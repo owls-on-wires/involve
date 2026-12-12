@@ -35,6 +35,16 @@
 //!   pin's point (within `PIN_GAP`'s top, the loop's own closure
 //!   tolerance), one pin through three parts; `|d - 2 r|` over
 //!   [`DISPLAY_FIT`] of `2 r`.
+//! - **WARN** `body N: shape` (rung AH.8, 1.23.0, goal-v1.23.0's item 5,
+//!   class `plausible`): a body's `shape` beside its given `mass` and
+//!   `inertia`, a diagonal of the inertia more than
+//!   [`SHAPE_INERTIA_FACTOR`] times off the solid's of that mass either way
+//!   (a box `m (b^2 + c^2) / 12`, a cylinder `m r^2 / 2` about its axis and
+//!   `m (3 r^2 + L^2) / 12` across it), the solid's principal inertia
+//!   turned into the body's frame by the shape's `offset` quaternion.  The
+//!   run never derives the inertia from the shape (the scene's numbers
+//!   stay as given); a maker who typed one in the wrong unit, or drew a
+//!   part ten times its size, sees it here.
 //!
 //! Lengths in millimetres, as every finding prints them.
 
@@ -43,7 +53,7 @@ use involve_geom::num::{add, cross, dot, matvec, norm, sub};
 use involve_geom::pose::quat_mat;
 use involve_scene::tendons::{CouplingRatio, TendonCoupling, TendonPin};
 use involve_scene::validate::PIN_GAP;
-use involve_scene::{Kind, Scene};
+use involve_scene::{Body, Kind, Scene};
 
 use crate::{Class, Finding, Findings, Level, mm};
 
@@ -55,6 +65,22 @@ use crate::{Class, Finding, Findings, Level, mm};
 /// `the_model_page_quotes_the_display_fit`.
 pub const DISPLAY_FIT: f64 = 0.005;
 
+/// How far a body's given inertia may be from its `shape`'s solid inertia
+/// of the same mass, as a factor either way, before the design check WARNs
+/// (rung AH.8, 1.23.0, the owner's ruling of 2026-12-10: 2).  A drawn
+/// shape is the part's envelope, not its mass distribution: a hollow part,
+/// a lightened one, a motor's rotor inside its can, all sit within a factor
+/// of 2 of the solid that bounds them (a thin-walled tube's `m r^2` about
+/// its axis is exactly twice the solid cylinder's `m r^2 / 2`, the extreme
+/// of a shell, and still not warned), while a unit slip (millimetres for metres is 10^6 on an inertia, grams for kilograms
+/// 10^3) or a part drawn at the wrong size lands far outside.  Not a value
+/// of `involve limits --json`, so `docs/model.md` quotes it beside this
+/// name, held by `the_model_page_quotes_the_shape_inertia_factor`.
+pub const SHAPE_INERTIA_FACTOR: f64 = 2.0;
+
+/// The axes' names as a finding prints them.
+const AXES: [&str; 3] = ["x", "y", "z"];
+
 /// Whether `x` is `want` within [`DISPLAY_FIT`] of `want`.
 #[must_use]
 pub fn fits(x: f64, want: f64) -> bool {
@@ -63,6 +89,9 @@ pub fn fits(x: f64, want: f64) -> bool {
 
 /// The display fields' WARNs (module doc).
 pub fn check(scene: &Scene, found: &mut Findings) {
+    for b in &scene.bodies {
+        shape(b, found);
+    }
     let Some(t) = &scene.tendons else { return };
     for c in &t.couplings {
         coupling(scene, c, found);
@@ -103,6 +132,85 @@ pub fn check(scene: &Scene, found: &mut Findings) {
     for p in &t.pins {
         pin(scene, p, found);
     }
+}
+
+/// The body-frame diagonal of `b`'s shape's solid inertia at its mass
+/// (kg m^2): the solid's principal inertia `p` about its centre turned by
+/// the shape's offset `R`, `I = R diag(p) R^T`, whose `k`-th diagonal is
+/// `sum_j R[k][j]^2 p[j]`.  `None` without a shape or a mass.
+#[must_use]
+pub fn shape_inertia(b: &Body) -> Option<[f64; 3]> {
+    let (sh, m) = (b.shape.as_ref()?, b.mass?);
+    let p = sh.solid.inertia(m);
+    let r = quat_mat(sh.quaternion);
+    Some(std::array::from_fn(|k| {
+        (0..3).map(|j| r[k][j] * r[k][j] * p[j]).sum()
+    }))
+}
+
+/// How far a given inertia diagonal `g` is from the shape's `s`, as a
+/// factor of at least 1 either way (a diagonal given as 0 against a solid,
+/// whose diagonals are all over 0, is infinitely far).
+#[must_use]
+pub fn shape_factor(g: f64, s: f64) -> f64 {
+    if g > 0.0 && s > 0.0 {
+        (g / s).max(s / g)
+    } else {
+        f64::INFINITY
+    }
+}
+
+/// A body's shape WARN (module doc): its worst axis, where that axis is
+/// more than [`SHAPE_INERTIA_FACTOR`] off.
+fn shape(b: &Body, found: &mut Findings) {
+    let (Some(sh), Some(mass), Some(given), Some(want)) =
+        (&b.shape, b.mass, b.inertia, shape_inertia(b))
+    else {
+        return;
+    };
+    let worst = (0..3)
+        .map(|k| (k, shape_factor(given[k][k], want[k])))
+        .filter(|(_, factor)| *factor > SHAPE_INERTIA_FACTOR)
+        .max_by(|x, y| x.1.total_cmp(&y.1));
+    let Some((k, off)) = worst else { return };
+    let solid = match sh.solid {
+        involve_scene::Solid::Box { size } => {
+            format!("box {} x {} x {}", mm(size[0]), mm(size[1]), mm(size[2]))
+        }
+        involve_scene::Solid::Cylinder { radius, length } => {
+            format!(
+                "cylinder of radius {} and length {}",
+                mm(radius),
+                mm(length)
+            )
+        }
+    };
+    found.add(
+        Finding::new(
+            Level::Warn,
+            Class::Plausible,
+            format!("body {}: shape", b.name),
+            format!(
+                "body {}: its inertia about its frame's {} is {:.4e} kg m^2, {:.3} times the \
+                 {:.4e} kg m^2 its shape, a {solid}, makes of its mass {} kg as a solid, past \
+                 SHAPE_INERTIA_FACTOR {SHAPE_INERTIA_FACTOR} either way: the run uses the \
+                 inertia given, so the part drawn or the inertia typed is not the part",
+                b.name,
+                AXES[k],
+                given[k][k],
+                given[k][k] / want[k],
+                want[k],
+                mass
+            ),
+        )
+        .body(&b.name)
+        .adjust(format!(
+            "an inertia about {} near the shape's {:.4e} kg m^2 (within a factor \
+             {SHAPE_INERTIA_FACTOR}), or the shape at the part's size",
+            AXES[k], want[k]
+        ))
+        .severity(off),
+    );
 }
 
 /// The unit axis (world, at the scene's pose) of a hinge body, if it is
@@ -307,7 +415,7 @@ fn pin(scene: &Scene, p: &TendonPin, found: &mut Findings) {
 
 #[cfg(test)]
 mod tests {
-    use super::{DISPLAY_FIT, fits};
+    use super::{DISPLAY_FIT, SHAPE_INERTIA_FACTOR, fits, shape_factor, shape_inertia};
     use crate::{Class, Level, design_check};
     use involve_scene::Scene;
     use involve_scene::json::{Json, loads};
@@ -332,7 +440,7 @@ mod tests {
     /// one none of that class, and no other finding of any class.
     #[test]
     fn each_display_warn_has_its_fixture_pair() {
-        let cases: [(&str, &str, Class, &str); 5] = [
+        let cases: [(&str, &str, Class, &str); 6] = [
             (
                 "teeth_off",
                 "teeth_fit",
@@ -358,6 +466,13 @@ mod tests {
                 "screw Nut: diameter",
             ),
             ("pin_off", "pin_fit", Class::Pin, "pin knuckle: diameter"),
+            // rung AH.8 (1.23.0): a body's shape against its given inertia
+            (
+                "shape_off",
+                "shape_fit",
+                Class::Plausible,
+                "body Lid: shape",
+            ),
         ];
         let list =
             loads(&std::fs::read_to_string(fixtures().join("fixtures.json")).unwrap_or_default())
@@ -422,7 +537,7 @@ mod tests {
                 n += 1;
             }
         }
-        assert_eq!(n, 2 * 5, "the five pairs' files");
+        assert_eq!(n, 2 * 6, "the six pairs' files");
     }
 
     /// The pairs straddle their thresholds as `make.py` says, re-derived
@@ -479,6 +594,118 @@ mod tests {
             let r = t.joints[0].pin.as_ref().unwrap().radius;
             assert!((t.pins[0].looks.diameter.unwrap() - 2.0 * r * f).abs() < 1e-12);
         }
+        // rung AH.8: the shape's solid inertia is SHAPE_INERTIA_FACTOR times 1.05 and over
+        // 1.05 the inertia given, on every axis (make.py's SHAPE_STEP)
+        for (case, k) in [
+            ("shape_off", SHAPE_INERTIA_FACTOR * 1.05),
+            ("shape_fit", SHAPE_INERTIA_FACTOR / 1.05),
+        ] {
+            let sc = load(case);
+            let b = sc.body("Lid").unwrap();
+            let (given, want) = (b.inertia.unwrap(), shape_inertia(b).unwrap());
+            for a in 0..3 {
+                assert!((want[a] / given[a][a] - k).abs() < 1e-9, "{case} {a}");
+                assert!((shape_factor(given[a][a], want[a]) - k).abs() < 1e-9);
+            }
+        }
+    }
+
+    /// The shape's solid inertia is the textbook's, turned by its offset:
+    /// a box's `m (b^2 + c^2) / 12` and a cylinder's `m r^2 / 2` and `m (3
+    /// r^2 + L^2) / 12`, the cylinder laid along x by a quarter turn about
+    /// y swapping its axis's diagonal onto x; the factor is symmetric and
+    /// infinite for a diagonal given as 0.
+    #[test]
+    fn the_shape_inertia_is_the_solids() {
+        let text = |shape: &str| {
+            format!(
+                r#"{{"involve_scene": 17, "bodies": [{{"name": "P", "kind": "hinge",
+                "axis": [0, 0, 1], "mass": 2.0, "shape": {shape}}}]}}"#
+            )
+        };
+        let one = |shape: &str| {
+            let sc = Scene::parse(&text(shape), None).unwrap();
+            shape_inertia(&sc.bodies[0]).unwrap()
+        };
+        let b = one(r#"{"type": "box", "size": [0.3, 0.2, 0.1]}"#);
+        let want = [
+            2.0 * (0.04 + 0.01) / 12.0,
+            2.0 * (0.09 + 0.01) / 12.0,
+            2.0 * (0.09 + 0.04) / 12.0,
+        ];
+        for k in 0..3 {
+            assert!((b[k] - want[k]).abs() < 1e-15, "box {k}");
+        }
+        let c = one(r#"{"type": "cylinder", "radius": 0.05, "length": 0.4}"#);
+        let (axial, across) = (2.0 * 0.0025 / 2.0, 2.0 * (3.0 * 0.0025 + 0.16) / 12.0);
+        assert!((c[2] - axial).abs() < 1e-15 && (c[0] - across).abs() < 1e-15);
+        let h = std::f64::consts::FRAC_1_SQRT_2;
+        let laid = one(&format!(
+            r#"{{"type": "cylinder", "radius": 0.05, "length": 0.4,
+            "offset": {{"quaternion": [0, {h}, 0, {h}]}}}}"#
+        ));
+        assert!((laid[0] - axial).abs() < 1e-12 && (laid[2] - across).abs() < 1e-12);
+        assert!((shape_factor(1.0, 3.0) - 3.0).abs() < 1e-15);
+        assert!((shape_factor(3.0, 1.0) - 3.0).abs() < 1e-15);
+        assert!(shape_factor(0.0, 1.0).is_infinite());
+        assert!(
+            SHAPE_INERTIA_FACTOR >= shape_factor(2.0, 1.0),
+            "a factor of 2 is not warned"
+        );
+    }
+
+    /// No solver reads a body's `shape` (rung AH.8's pass line): the
+    /// counterweight lid's ladder run with the warned fixture's box and
+    /// without it gives the same frames, poses and tendon arrays, value for
+    /// value, and the meta beside them (both read as the ladder's file, so
+    /// its path is the same); the scene's mass and inertia are
+    /// the numbers given, not the shape's (whose inertia is
+    /// `SHAPE_INERTIA_FACTOR x 1.05` of them, so a solver that read it would
+    /// move the lid differently).  The outputs are written from these
+    /// frames; `crates/scene/tests/shapes.rs` holds that no file under
+    /// `crates/tendon/src` or `crates/output/src` names the shape's types.
+    #[test]
+    fn a_shape_is_read_by_no_solver_and_its_inertia_stays_as_given() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        // both read as the ladder's file, so the meta's `scene` (its path) is the same
+        let path = root.join("tests/ladders/counterweight_lid/scene.json");
+        let read = |p: &std::path::Path| {
+            Scene::parse(&std::fs::read_to_string(p).unwrap(), Some(path.clone())).unwrap()
+        };
+        let plain = read(&path);
+        let shaped = read(&fixtures().join(format!("display/shape_off/{SCENE}")));
+        let (a, b) = (plain.body("Lid").unwrap(), shaped.body("Lid").unwrap());
+        assert!(a.shape.is_none() && b.shape.is_some());
+        assert_eq!((a.mass, a.inertia, a.com), (b.mass, b.inertia, b.com));
+        let want = shape_inertia(b).unwrap();
+        assert!(
+            (0..3).all(|k| (want[k] / b.inertia.unwrap()[k][k] - 1.0).abs() > 0.5),
+            "the shape's inertia is not the one given"
+        );
+        let duration = Some(0.2);
+        let (ra, rb) = (
+            involve_tendon::run::run(&plain, duration, None).unwrap(),
+            involve_tendon::run::run(&shaped, duration, None).unwrap(),
+        );
+        assert!(ra.error.is_none() && !ra.traj.is_empty());
+        let text = |r: &involve_tendon::run::Run| {
+            format!("{:?}", (&r.traj, &r.frames, &r.traj_meta, &r.error))
+        };
+        assert_eq!(text(&ra), text(&rb));
+        println!(
+            "counterweight_lid with and without a shape: {} frames, the same to the bit",
+            ra.traj.len()
+        );
+    }
+
+    /// `docs/model.md` quotes the shape's factor beside its name,
+    /// `SHAPE_INERTIA_FACTOR` (2), as [`DISPLAY_FIT`] is quoted.
+    #[test]
+    fn the_model_page_quotes_the_shape_inertia_factor() {
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/model.md");
+        let page = std::fs::read_to_string(&p).unwrap_or_default();
+        let want = format!("`SHAPE_INERTIA_FACTOR` ({SHAPE_INERTIA_FACTOR})");
+        assert!(page.contains(&want), "docs/model.md quotes {want}");
     }
 
     /// No ladder case and no docs example draws a display WARN: the rule

@@ -286,5 +286,17 @@
   "class": "pin",
   "want": "none",
   "why": "a loop pin's diameter half DISPLAY_FIT over twice its joint pin's radius"
+ },
+ {
+  "scene": "display/shape_off/scene.display",
+  "class": "plausible",
+  "want": "WARN",
+  "why": "a box whose solid inertia is SHAPE_INERTIA_FACTOR x 1.05 the inertia given"
+ },
+ {
+  "scene": "display/shape_fit/scene.display",
+  "class": "plausible",
+  "want": "none",
+  "why": "a box whose solid inertia is SHAPE_INERTIA_FACTOR / 1.05 the inertia given"
  }
 ]

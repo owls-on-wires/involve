@@ -132,6 +132,28 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          then said the step refused it).",
     ),
     (
+        "bodies[].shape",
+        "bodies[].shape: the solid drawn without a mesh",
+        "How the viewer draws a body that has no mesh (rung AH.8, 1.23.0): a `box` with its \
+         three sides, or a `cylinder` with its radius and its length along its axis (the \
+         shape's own z), in the body's frame, centred on the body's origin or placed by its \
+         `offset`.  Sizes are full lengths, as URDF's and SDF's are (not half sizes).  A \
+         `sphere` is a later addition.  No solver or output reads it: the body's mass and \
+         inertia stay the numbers the scene gives, never derived from it, and the design check \
+         only compares them (a WARN where a given inertia's diagonal is more than \
+         `SHAPE_INERTIA_FACTOR` times off the solid's of that mass, `model.md`, \"The design \
+         check\").  Refused by name: an unknown `type`, a missing side, a field of the other \
+         type, a field the shape does not have, null inside it.  A scene with one is written \
+         as version {DISPLAY_SCENE_VERSION}.",
+    ),
+    (
+        "bodies[].shape.offset",
+        "bodies[].shape.offset: where the shape sits",
+        "The shape's pose in the body's frame (rung AH.8): its origin and its orientation, as \
+         a body's own pose is written in the world.  Left out, the shape's frame is the \
+         body's.  It lists only these two fields.",
+    ),
+    (
         "bodies[].guides[]",
         "bodies[].guides[]: analytic contact patches",
         "The surfaces a cord or a stop meets, described exactly (a cylinder, a bore, a rounded \
@@ -784,6 +806,70 @@ pub const FIELDS: &[Field] = &[
          output reads it.  The viewer draws the body in it as given (rung F.9), and in its \
          kind's colour when it is left out.  Written only when given; a scene with one is \
          written as version 5.",
+    ),
+    f(
+        "bodies[].shape",
+        "object or null",
+        T,
+        &[],
+        "The solid the viewer draws the body as where it has no mesh: a box or a cylinder \
+         (below; rung AH.8, 1.23.0).  No solver or output reads it; the design check reads it \
+         only to warn where the body's given inertia is far from the solid's.  Null is not given, as \
+         a `color`'s is.  Written only when given; a scene with one is written as version \
+         {DISPLAY_SCENE_VERSION}.",
+    ),
+    f(
+        "bodies[].shape.type",
+        "\"box\" or \"cylinder\"",
+        R,
+        &[],
+        "The solid: a `box` (its `size`) or a `cylinder` (its `radius` and `length`).  Any \
+         other type is refused by name; a `sphere` is a later addition.",
+    ),
+    f(
+        "bodies[].shape.size",
+        "[x, y, z] (m)",
+        W("on a box"),
+        &["DISPLAY_LENGTH"],
+        "A box's three sides along the shape's x, y and z, full lengths, centred on its \
+         origin.  Required on a box (three numbers), refused on a cylinder.",
+    ),
+    f(
+        "bodies[].shape.radius",
+        "number (m)",
+        W("on a cylinder"),
+        &["DISPLAY_LENGTH"],
+        "A cylinder's radius.  Required on a cylinder, refused on a box.",
+    ),
+    f(
+        "bodies[].shape.length",
+        "number (m)",
+        W("on a cylinder"),
+        &["DISPLAY_LENGTH"],
+        "A cylinder's length along its axis, the shape's z, centred on its origin.  Required \
+         on a cylinder, refused on a box.",
+    ),
+    f(
+        "bodies[].shape.offset",
+        "object",
+        D("null (the body's frame)"),
+        &[],
+        "Where the shape sits in the body's frame (below).",
+    ),
+    f(
+        "bodies[].shape.offset.position",
+        "[x, y, z] (m)",
+        D("[0, 0, 0]"),
+        &["LENGTH"],
+        "The shape's origin in the body's frame.",
+    ),
+    f(
+        "bodies[].shape.offset.quaternion",
+        "[x, y, z, w]",
+        D("[0, 0, 0, 1]"),
+        &["QUATERNION"],
+        "The shape's orientation in the body's frame, x y z w (normalised where used, its \
+         length held as a body's quaternion's is).",
     ),
     // bodies[].guides[]
     f(
@@ -2809,7 +2895,7 @@ pub fn reference(ref_fallback_deg: f64) -> String {
          or what it is when left out, the bounds Involve holds it to, and what it is.  The \
          reader takes versions {} of the format, and the scene crate's writer \
          (`Scene::to_json`) writes version {} (a scene that gives a display field: how a part \
-         is drawn, read by no solver), {} (a scene with a force law), {} (a scene with a \
+         is drawn, read by no solver; a body's `shape` among them), {} (a scene with a force law), {} (a scene with a \
          joint of more than one \
          coordinate: a `ball`, a `cylindrical` joint, a `universal` or the tendon mode's `free` \
          body), {} (a scene with a cord's `closed` or a wrap's `teeth`), {} (a scene with a joint's `pin` or `pin_radius`), {} (a scene with a law), {} (a scene with a contact), {} (a scene with a \
@@ -3051,6 +3137,11 @@ mod tests {
     /// and first tendon cable as [`SPRINGS`] is (its file is outside rung
     /// F.3's paths too).
     const BODY_COLOR: &str = "\"#3366CC\"";
+    /// A body's `shape` of rung AH.8 (1.23.0), spliced onto the fixture's
+    /// first body as [`BODY_COLOR`] is, every field of a box and its offset
+    /// given (a cylinder's are on [`COUPLED_BODIES`]' pinion).
+    const BODY_SHAPE: &str = r#"{"type": "box", "size": [0.04, 0.02, 0.01],
+        "offset": {"position": [0.0, 0.0, 0.005], "quaternion": [0.0, 0.0, 0.0, 1.0]}}"#;
 
     /// The twisted segment of rung J.1 (1.9.0), spliced into the fixture's
     /// `tendons.cables` as [`SPRINGS`] is (its file is outside rung J.1's
@@ -3105,7 +3196,7 @@ mod tests {
     /// The two hinges [`COUPLINGS`] meshes, on the world as the arm is.
     const COUPLED_BODIES: &str = r#"[
         {"name": "Pinion", "kind": "hinge", "position": [0.2, 0.0, 0.0], "axis": [0.0, 1.0, 0.0],
-         "mass": 0.01},
+         "mass": 0.01, "shape": {"type": "cylinder", "radius": 0.01, "length": 0.005}},
         {"name": "Wheel", "kind": "hinge", "position": [0.2, 0.0, 0.024],
          "axis": [0.0, 1.0, 0.0], "mass": 0.03}
     ]"#;
@@ -3464,6 +3555,9 @@ mod tests {
         put_belt(list, &text);
         let bodies = &mut top.iter_mut().find(|(k, _)| k == "bodies").unwrap().1;
         put(bodies, "color", BODY_COLOR);
+        // rung AH.8 (1.23.0): a box with its offset on the first body, a cylinder on
+        // COUPLED_BODIES' pinion
+        put(bodies, "shape", BODY_SHAPE);
         let Json::Array(list) = bodies else {
             panic!("a list of bodies")
         };

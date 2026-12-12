@@ -12,13 +12,13 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 
 | Name | Bounds | Fields |
 |---|---|---|
-| LENGTH | a coordinate >= -1000 and <= 1000 m (each component) | `bodies[].position`, `bodies[].com`, `bodies[].point`, `bodies[].joint_point`, `cables[].points`, `cables[].pretension`, `scenario.loads[].point`, `tendons.cables[].nodes[].point`, `tendons.cables[].nodes[].pitch`, `tendons.cables[].nodes[].z`, `tendons.springs[].point_a`, `tendons.springs[].point_b`, `tendons.springs[].rest`, `tendons.springs[].rest_length`, `tendons.springs[].min_length`, `tendons.springs[].max_length`, `tendons.springs[].max_deflection`, `tendons.pins[].point_a`, `tendons.pins[].point_b`, `tendons.slots[].point_a`, `tendons.slots[].line_point`, `tendons.laws[].profile`, `tendons.laws[].point`, `tendons.forces[].point_a`, `tendons.forces[].point_b`, `tendons.forces[].table`, `tendons.forces[].rest_length` |
+| LENGTH | a coordinate >= -1000 and <= 1000 m (each component) | `bodies[].position`, `bodies[].com`, `bodies[].point`, `bodies[].joint_point`, `bodies[].shape.offset.position`, `cables[].points`, `cables[].pretension`, `scenario.loads[].point`, `tendons.cables[].nodes[].point`, `tendons.cables[].nodes[].pitch`, `tendons.cables[].nodes[].z`, `tendons.springs[].point_a`, `tendons.springs[].point_b`, `tendons.springs[].rest`, `tendons.springs[].rest_length`, `tendons.springs[].min_length`, `tendons.springs[].max_length`, `tendons.springs[].max_deflection`, `tendons.pins[].point_a`, `tendons.pins[].point_b`, `tendons.slots[].point_a`, `tendons.slots[].line_point`, `tendons.laws[].profile`, `tendons.laws[].point`, `tendons.forces[].point_a`, `tendons.forces[].point_b`, `tendons.forces[].table`, `tendons.forces[].rest_length` |
 | MASS | a mass >= 1e-6 and <= 10000 kg | `bodies[].mass` |
 | DENSITY | a density >= 1 and <= 1e5 kg/m^3 | `bodies[].density` |
 | INERTIA | an inertia's diagonal >= 1e-15 and <= 10000 kg m^2 | `bodies[].inertia` |
 | INERTIA_OFF | an inertia's product >= -10000 and <= 10000 kg m^2 | `bodies[].inertia` |
 | DIRECTION | a direction's length >= 1e-6 and <= 1e6 | `bodies[].axis`, `bodies[].axis_a`, `bodies[].axis_b`, `tendons.cables[].nodes[].normal`, `tendons.cables[].nodes[].axis`, `tendons.cables[].nodes[].ref`, `tendons.pins[].axis`, `tendons.slots[].line_dir`, `tendons.slots[].axis` |
-| QUATERNION | a quaternion's length >= 0.5 and <= 2 | `bodies[].quaternion` |
+| QUATERNION | a quaternion's length >= 0.5 and <= 2 | `bodies[].quaternion`, `bodies[].shape.offset.quaternion` |
 | DIAMETER | a diameter >= 1e-6 and <= 0.1 m | `cables[].diameter`, `tendons.cables[].diameter`, `tendons.springs[].diameter`, `tendons.springs[].wire_diameter` |
 | EA | an axial stiffness EA >= 1e-3 and <= 1e9 N | `cables[].EA`, `tendons.cables[].EA` |
 | CORD_DENSITY | a cord's density >= 1 and <= 1e5 kg/m^3 | `cables[].density` |
@@ -78,7 +78,7 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 | MAGNET_FORCE | a magnet's force >= 0 and <= 1e5 N | `tendons.forces[].F0`, `tendons.forces[].table` |
 | MAGNET_GAP | a magnet's gap scale >= 1e-6 and <= 1 m | `tendons.forces[].g0` |
 | FORCE_TABLE_ROWS | a magnet's table's rows >= 2 and <= 1024 | `tendons.forces[].table` |
-| DISPLAY_LENGTH | a display length >= 1e-6 and <= 1000 m | `scenario.stops[].depth`, `tendons.cables[].width`, `tendons.cables[].nodes[].width`, `tendons.cables[].nodes[].length`, `tendons.joints[].diameter`, `tendons.couplings[].face_width`, `tendons.pins[].diameter`, `tendons.slots[].diameter`, `tendons.forces[].size` |
+| DISPLAY_LENGTH | a display length >= 1e-6 and <= 1000 m | `bodies[].shape.size`, `bodies[].shape.radius`, `bodies[].shape.length`, `scenario.stops[].depth`, `tendons.cables[].width`, `tendons.cables[].nodes[].width`, `tendons.cables[].nodes[].length`, `tendons.joints[].diameter`, `tendons.couplings[].face_width`, `tendons.pins[].diameter`, `tendons.slots[].diameter`, `tendons.forces[].size` |
 | TEETH | a tooth count >= 1 and <= 10000 | `tendons.couplings[].teeth_a`, `tendons.couplings[].teeth_b` |
 
 ## scene_rules

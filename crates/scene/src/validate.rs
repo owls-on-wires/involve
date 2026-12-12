@@ -650,6 +650,11 @@ pub const RULES: &[&str] = &[
      numbers, to TEETH; a node's `width` is a `wrap`'s only, its `length` a `drum`'s only and \
      its `color` either's; a joint's `diameter` is a screw's only; a coupling's teeth are \
      given on a hinge's side only;",
+    // rung AH.8 (1.23.0)
+    "a body's `shape` (or null, not given) is a `box` with its `size`, three sides, or a \
+     `cylinder` with its `radius` and `length`, each held to DISPLAY_LENGTH, and no field of \
+     the other type; its `offset`, when given, lists only a `position`, held to LENGTH, and a \
+     `quaternion`, whose length QUATERNION holds; nothing in it is null;",
     // rung AA.2 (1.17.0)
     "a joint's `pin_radius` is a hinge's (`hinge` or `driven`), > 0 and held to RADIUS; its \
      `pin` is a hinge's or a slide's (refused on a `fixed`, `free` or `screw` body), lists \
@@ -1593,6 +1598,9 @@ impl Scene {
             if let Some(j) = b.joint_point {
                 check_each(&p.key("joint_point"), &j, &LENGTH)?;
             }
+            if let Some(sh) = &b.shape {
+                Self::shape_ranges(&p.key("shape"), sh)?;
+            }
         }
         for (i, c) in self.cables.iter().enumerate() {
             let p = root.key("cables").item(i, Some(&c.name));
@@ -1705,6 +1713,34 @@ impl Scene {
             Self::force_ranges(&root.key("tendons"), t)?;
         }
         self.looks_ranges(root)
+    }
+
+    /// Rule 3 for a body's `shape` (rung AH.8, 1.23.0, the owner's ruling Q4
+    /// (a)): every side, radius and length [`DISPLAY_LENGTH`], as every
+    /// display length; its offset's `position` [`LENGTH`] and its
+    /// quaternion's length [`QUATERNION`], as the body's own pose is held.
+    fn shape_ranges(p: &Path, sh: &crate::model::BodyShape) -> R {
+        use crate::model::Solid;
+        match sh.solid {
+            Solid::Box { size } => check_each(&p.key("size"), &size, &DISPLAY_LENGTH)?,
+            Solid::Cylinder { radius, length } => {
+                check(&p.key("radius"), radius, &DISPLAY_LENGTH)?;
+                check(&p.key("length"), length, &DISPLAY_LENGTH)?;
+            }
+        }
+        let o = p.key("offset");
+        check_each(&o.key("position"), &sh.position, &LENGTH)?;
+        let q = sh.quaternion;
+        let qn = q.iter().map(|x| x * x).sum::<f64>().sqrt();
+        if QUATERNION.admits(qn) {
+            Ok(())
+        } else {
+            Err(SceneError::new(
+                &o.key("quaternion"),
+                format!("{q:?} (length {})", num_text(qn)),
+                QUATERNION.expected(),
+            ))
+        }
     }
 
     /// Rule 3 for the display fields (rung AH.3, 1.23.0, the owner's ruling
@@ -2364,7 +2400,8 @@ pub const FORCE_TABLE_ROWS: Limit = lim(
 /// one row for all of them, as [`RADIUS`]): a coupling's `face_width`, a
 /// `wrap`'s and a tendon cord's `width`, a `drum`'s `length`, a pin's, a
 /// slot's and a screw's thread's `diameter`, a stop's `depth`, a force
-/// law's `size`.  Its numbers are [`RADIUS`]'s, so a part drawn is as small
+/// law's `size`; a body `shape`'s sides, radius and length (rung AH.8).
+/// Its numbers are [`RADIUS`]'s, so a part drawn is as small
 /// or as large as a part the solver reads may be; no bound relative to the
 /// scene's extent in this batch (Q4 (a)).
 pub const DISPLAY_LENGTH: Limit = lim(

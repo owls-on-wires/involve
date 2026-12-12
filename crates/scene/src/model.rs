@@ -279,6 +279,87 @@ pub struct Body {
     /// (rung F.3, 1.7.0); absent, the viewer colours it by its kind.  No
     /// solver, check or output reads it.
     pub color: Option<String>,
+    /// The solid the viewer draws it as when it has no mesh (rung AH.8,
+    /// 1.23.0, goal-v1.23.0's item 5: a box or a cylinder in its own frame,
+    /// optionally offset), if the scene gives one.  No solver, check or
+    /// output reads it: its mass and inertia stay the numbers the scene
+    /// gives, and the design check only compares them with it (a WARN past
+    /// a factor, `involve_design`'s `SHAPE_INERTIA_FACTOR`).
+    pub shape: Option<BodyShape>,
+}
+
+/// The types a body's `shape` may be (rung AH.8, the owner's ruling Q5
+/// (a)): a sphere is named in the format's docs as a later addition.
+pub const SHAPE_TYPES: [&str; 2] = ["box", "cylinder"];
+
+/// The solid of a body's `shape` (rung AH.8), its sizes full lengths as
+/// URDF's and SDF's are (not `MuJoCo`'s half sizes).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Solid {
+    /// `{type: box, size: [x, y, z]}`: its three sides along the shape's
+    /// own x, y and z (m).
+    Box {
+        /// Its sides (m).
+        size: [f64; 3],
+    },
+    /// `{type: cylinder, radius, length}`: its axis the shape's own z,
+    /// its length along it centred on the shape's origin (m).
+    Cylinder {
+        /// Its radius (m).
+        radius: f64,
+        /// Its length along its axis (m).
+        length: f64,
+    },
+}
+
+impl Solid {
+    /// The type as the scene names it.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Solid::Box { .. } => "box",
+            Solid::Cylinder { .. } => "cylinder",
+        }
+    }
+
+    /// Its principal inertia about its centre, along the shape's own x, y
+    /// and z, for a solid of mass `m` (kg m^2): a box's `m (b^2 + c^2) /
+    /// 12` about each side's axis, a cylinder's `m r^2 / 2` about its axis
+    /// (z) and `m (3 r^2 + L^2) / 12` across it.
+    #[must_use]
+    pub fn inertia(self, m: f64) -> [f64; 3] {
+        match self {
+            Solid::Box { size: [a, b, c] } => [
+                m * (b * b + c * c) / 12.0,
+                m * (a * a + c * c) / 12.0,
+                m * (a * a + b * b) / 12.0,
+            ],
+            Solid::Cylinder {
+                radius: r,
+                length: l,
+            } => {
+                let across = m * (3.0 * r * r + l * l) / 12.0;
+                [across, across, m * r * r / 2.0]
+            }
+        }
+    }
+}
+
+/// A body's `shape` (rung AH.8, 1.23.0): its solid and where it sits in
+/// the body's frame (its `offset`, the identity when left out).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BodyShape {
+    /// The solid.
+    pub solid: Solid,
+    /// The shape's origin in the body's frame (m): its `offset.position`,
+    /// `[0, 0, 0]` when left out.
+    pub position: [f64; 3],
+    /// The shape's orientation in the body's frame, x y z w as given (its
+    /// length held to `QUATERNION`'s bound, normalised where used): its
+    /// `offset.quaternion`, `[0, 0, 0, 1]` when left out.
+    pub quaternion: [f64; 4],
+    /// Whether the scene gave an `offset`.
+    pub offset: bool,
 }
 
 /// A particle-solver cable's pretension (`Cable.pretension`).
@@ -956,6 +1037,103 @@ fn body(v: &Json, path: Path) -> Result<Body, SceneError> {
             .some("color")
             .map(|v| color(v, &o.at("color")))
             .transpose()?,
+        // rung AH.8 (1.23.0): null is "not given", as the colour's is (both written only when set)
+        shape: o
+            .some("shape")
+            .map(|v| body_shape(v, o.at("shape")))
+            .transpose()?,
+    })
+}
+
+/// What a body's `shape` is, as a refusal says it (rung AH.8).
+const SHAPE_EXPECTED: &str = "a shape {\"type\": \"box\", \"size\": [x, y, z]} or {\"type\": \"cylinder\", \"radius\": r, \"length\": l}, optionally with an \"offset\" {\"position\", \"quaternion\"}";
+
+/// A body's `shape` (rung AH.8, 1.23.0): its type, the sizes that type
+/// needs and no other's, and its optional offset, each refused by name;
+/// null inside it is refused, as every display field's is (rung AH.3).
+fn body_shape(v: &Json, path: Path) -> Result<BodyShape, SceneError> {
+    if !matches!(v, Json::Object(_)) {
+        return Err(SceneError::value(&path, v, SHAPE_EXPECTED));
+    }
+    let o = Obj::of(v, path, "a body's shape")?;
+    unlisted(
+        o.kv,
+        &o.path,
+        &["type", "size", "radius", "length", "offset"],
+        "shape",
+    )?;
+    let ty = o.req(
+        "type",
+        "\"box\" or \"cylinder\" (a \"sphere\" is a later addition)",
+    )?;
+    let solid = match ty.as_str() {
+        Some("box") => {
+            for k in ["radius", "length"] {
+                if o.get(k).is_some() {
+                    return Err(SceneError::new(
+                        &o.at(k),
+                        format!("{k:?} on a box"),
+                        "a box's `size` [x, y, z] only (a `radius` and a `length` are a cylinder's)",
+                    ));
+                }
+            }
+            let what = "a box's three sides [x, y, z] (m)";
+            let s = nums(o.req("size", what)?, &o.at("size"), Some(3), what)?;
+            Solid::Box {
+                size: [s[0], s[1], s[2]],
+            }
+        }
+        Some("cylinder") => {
+            if o.get("size").is_some() {
+                return Err(SceneError::new(
+                    &o.at("size"),
+                    "\"size\" on a cylinder".to_string(),
+                    "a cylinder's `radius` and `length` only (a `size` is a box's)",
+                ));
+            }
+            let radius = num(o.req("radius", "a cylinder's radius (m)")?, &o.at("radius"))?;
+            let length = num(
+                o.req("length", "a cylinder's length along its axis (m)")?,
+                &o.at("length"),
+            )?;
+            Solid::Cylinder { radius, length }
+        }
+        _ => {
+            return Err(SceneError::value(
+                &o.at("type"),
+                ty,
+                "\"box\" or \"cylinder\" (a \"sphere\" is a later addition)",
+            ));
+        }
+    };
+    let (mut position, mut quaternion, mut offset) = ([0.0; 3], [0.0, 0.0, 0.0, 1.0], false);
+    if let Some(x) = o.get("offset") {
+        let off = Obj::of(
+            x,
+            o.at("offset"),
+            "a shape's offset {\"position\", \"quaternion\"}",
+        )?;
+        unlisted(
+            off.kv,
+            &off.path,
+            &["position", "quaternion"],
+            "shape's offset",
+        )?;
+        if let Some(p) = off.get("position") {
+            position = vec3(p, &off.at("position"))?;
+        }
+        if let Some(q) = off.get("quaternion") {
+            let what = "four numbers [x, y, z, w]";
+            let n = nums(q, &off.at("quaternion"), Some(4), what)?;
+            quaternion = [n[0], n[1], n[2], n[3]];
+        }
+        offset = true;
+    }
+    Ok(BodyShape {
+        solid,
+        position,
+        quaternion,
+        offset,
     })
 }
 

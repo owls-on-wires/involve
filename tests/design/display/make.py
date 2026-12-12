@@ -5,7 +5,7 @@ Run ONCE, by hand, from the repository's root (the standard library only):
 
     python3 -I tests/design/display/make.py
 
-It writes ten scenes, a pair for each WARN of `crates/design/src/displays.rs`
+It writes twelve scenes, a pair for each WARN of `crates/design/src/displays.rs`
 (the display fields a solver field contradicts), and puts their five pairs
 into `tests/design/fixtures.json` (its `display/` entries replaced, every
 other entry kept as it is), which `crates/involve/tests/design.rs` reads.
@@ -21,6 +21,7 @@ safe side of it: twice `DISPLAY_FIT` and half of it for the relative rules,
 
 import copy
 import json
+import math
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -184,12 +185,43 @@ def pin():
         write(rel, sc, "pin", want, why)
 
 
+# crates/design/src/displays.rs: SHAPE_INERTIA_FACTOR (rung AH.8), and the step
+# either side of it the shape's pair takes (a factor, as the rule is one)
+SHAPE_INERTIA_FACTOR = 2.0
+SHAPE_STEP = 1.05
+
+
+def shape():
+    """counterweight_lid's Lid (0.4 kg, its inertia given) with a box shape
+    (rung AH.8) solved from its own diagonals (a^2 = 6 (Iyy + Izz - Ixx) / m
+    and its cyclic siblings: the solid box whose inertia is the one given),
+    centred on its com, its sides scaled by the square root of
+    SHAPE_INERTIA_FACTOR times SHAPE_STEP and over it, so the shape's inertia
+    is that factor of the given one on every axis."""
+    for rel, k, want, why in [
+        ("shape_off", SHAPE_INERTIA_FACTOR * SHAPE_STEP, "WARN",
+         "a box whose solid inertia is SHAPE_INERTIA_FACTOR x 1.05 the inertia given"),
+        ("shape_fit", SHAPE_INERTIA_FACTOR / SHAPE_STEP, "none",
+         "a box whose solid inertia is SHAPE_INERTIA_FACTOR / 1.05 the inertia given"),
+    ]:
+        sc = ladder("counterweight_lid")
+        b = next(x for x in sc["bodies"] if x["name"] == "Lid")
+        m = b["mass"]
+        i = [b["inertia"][n][n] for n in range(3)]
+        sides = [math.sqrt(6.0 * (i[(n + 1) % 3] + i[(n + 2) % 3] - i[n]) / m)
+                 for n in range(3)]
+        b["shape"] = {"type": "box", "size": [x * math.sqrt(k) for x in sides],
+                      "offset": {"position": list(b["com"])}}
+        write(rel, sc, "plausible", want, why)
+
+
 def main():
     teeth()
     module()
     radii()
     screw()
     pin()
+    shape()
     with open(LIST) as f:
         listed = json.load(f)
     listed = [e for e in listed if not e["scene"].startswith("display/")]

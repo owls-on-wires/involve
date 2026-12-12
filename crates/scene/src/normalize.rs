@@ -80,6 +80,8 @@ pub(crate) const BODY: &[Field] = &[
     ("guides", Some(empty)),
     // rung F.3 (1.7.0): written only when set (WRITTEN_WHEN_SET)
     ("color", Some(null)),
+    // rung AH.8 (1.23.0): the solid drawn without a mesh, written only when set (WRITTEN_WHEN_SET)
+    ("shape", Some(null)),
 ];
 
 /// Fields written only when the scene sets them (not null): absent, they
@@ -94,10 +96,12 @@ pub(crate) const BODY: &[Field] = &[
 /// fifth: no scenario before it has one, so none writes it.  A body's
 /// `point`, `axis_a` and `axis_b` and a drive's `on` (rung AC.2, 1.19.0)
 /// are the sixth to ninth: no body or drive before them has one, so none
-/// writes them.  The names are looked up in every dataclass section, none
-/// of whose others has a field of these names.
+/// writes them.  A body's `shape` (rung AH.8, 1.23.0) is the tenth: no
+/// body before it has one, so none writes it.  The names are looked up in
+/// every dataclass section, none of whose others has a field of these
+/// names.
 pub(crate) const WRITTEN_WHEN_SET: &[&str] = &[
-    "parent", "color", "pitch", "hand", "contacts", "point", "axis_a", "axis_b", "on",
+    "parent", "color", "pitch", "hand", "contacts", "point", "axis_a", "axis_b", "on", "shape",
 ];
 
 /// `scene.Cable`'s fields (the particle solver's cables).
@@ -320,7 +324,8 @@ pub const FORCE_SCENE_VERSION: i64 = BALL_SCENE_VERSION + 1;
 /// scene without one is written as it was (2 to 16), byte for byte.  A
 /// field given and not null raises it (null is refused by the reader).
 /// No solver or output reads one, and the design check only to WARN
-/// ([`crate::tendons::Looks`]).
+/// ([`crate::tendons::Looks`]).  A body's `shape` (rung AH.8,
+/// [`DISPLAY_BODY_FIELDS`]) raises it too.
 pub const DISPLAY_SCENE_VERSION: i64 = FORCE_SCENE_VERSION + 1;
 /// The fields that raise the version written to [`DISPLAY_SCENE_VERSION`]
 /// (rung AH.3), as [`APPEARANCE_FIELDS`] lists its own: (the list, its
@@ -340,6 +345,13 @@ pub const DISPLAY_FIELDS: &[(&str, &[&str])] = &[
     ("scenario.stops", &["depth", "color"]),
     ("scenario.contacts", &["color"]),
 ];
+/// A body's fields that raise the version written to
+/// [`DISPLAY_SCENE_VERSION`] (rung AH.8, 1.23.0, goal-v1.23.0's item 5):
+/// its `shape`, the solid drawn where it has no mesh.  The same version as
+/// the other display fields: 1.23.0 is the release that writes it, and a
+/// reader of 1.22.0 or before refuses the version already.  Apart from
+/// [`DISPLAY_FIELDS`], whose every field is a [`crate::tendons::Looks`]'s.
+pub const DISPLAY_BODY_FIELDS: [&str; 1] = ["shape"];
 /// A tendon node's fields that raise the version to
 /// [`DISPLAY_SCENE_VERSION`] (rung AH.3): a `wrap`'s `width`, a `drum`'s
 /// `length`, and either's `color`.
@@ -422,7 +434,8 @@ fn appearance(d: &Json) -> bool {
 }
 
 /// Whether the document `d` gives a display field (rung AH.3): one of
-/// [`DISPLAY_FIELDS`] or [`DISPLAY_NODE_FIELDS`], or a coupling's pitch
+/// [`DISPLAY_FIELDS`], [`DISPLAY_BODY_FIELDS`] (rung AH.8) or
+/// [`DISPLAY_NODE_FIELDS`], or a coupling's pitch
 /// radius beside its `ratio`, each not null.
 fn displayed(d: &Json) -> bool {
     let radii_beside_ratio = d
@@ -434,6 +447,7 @@ fn displayed(d: &Json) -> bool {
             }))
         });
     gives(d, DISPLAY_FIELDS)
+        || gives(d, &[("bodies", &DISPLAY_BODY_FIELDS)])
         || any_node(d, |n| DISPLAY_NODE_FIELDS.iter().any(|k| given(n, k)))
         || radii_beside_ratio
 }

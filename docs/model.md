@@ -3383,7 +3383,19 @@ The classes, each with its rule:
   (400000000000) Pa, or its `break_load` over its section outside
   `design.strength_least` (1000000) to `design.strength_most`
   (6000000000) Pa; a friction coefficient outside `design.mu_least` (0)
-  to `design.mu_most` (1).
+  to `design.mu_most` (1). Since 1.23.0, a body's `shape` (the box or
+  cylinder drawn where it has no mesh, read by no solver and no output:
+  the run's mass and inertia are the numbers the scene gives, never
+  derived from it) beside its given `mass` and `inertia`: WARN when a
+  diagonal of the inertia is more than `SHAPE_INERTIA_FACTOR` (2) times
+  off, either way, the solid's of that mass, a box's `m (b^2 + c^2) / 12`
+  about each side's axis, a cylinder's `m r^2 / 2` about its axis and
+  `m (3 r^2 + L^2) / 12` across it, turned into the body's frame by the
+  shape's `offset` (`crates/design/src/displays.rs`). A shell is twice
+  its solid's inertia at most (a thin tube's `m r^2` against the rod's
+  `m r^2 / 2`), so a real part within its drawn envelope is not warned,
+  and a unit slip or a part drawn at the wrong size is; region `body
+  NAME: shape`, its worst axis named.
 - `units` (WARN): a mesh across less than `design.mesh_size_least`
   (0.0001) m or more than `design.mesh_size_most` (10) m; a cord's
   diameter outside `design.diameter_least` (1e-05) to
@@ -3434,9 +3446,12 @@ and `tests/design/spring/above_solid`),
 `tests/design/display/radii_off` and `tests/design/display/radii_fit`,
 `tests/design/display/screw_inside` and
 `tests/design/display/screw_outside`, `tests/design/display/pin_off` and
-`tests/design/display/pin_fit`), `each_display_pair_straddles_its_threshold`,
+`tests/design/display/pin_fit`, `tests/design/display/shape_off` and
+`tests/design/display/shape_fit`), `each_display_pair_straddles_its_threshold`,
 `no_ladder_case_or_example_draws_a_display_warn`,
-`the_model_page_quotes_the_display_fit`,
+`the_model_page_quotes_the_display_fit`, `the_shape_inertia_is_the_solids`,
+`the_model_page_quotes_the_shape_inertia_factor`,
+`a_shape_is_read_by_no_solver_and_its_inertia_stays_as_given`,
 `a_joint_springs_travel_is_refused_at_rest_and_along_the_stroke`,
 `the_ladders_contact_cases_draw_no_finding`,
 `a_contact_past_at_rest_is_refused_and_one_within_stop_past_is_not`,
