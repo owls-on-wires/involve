@@ -617,11 +617,13 @@ above (a magnet's three, a damper's one, a bumper's three). A bumper's
 or the length at the lay plus `preload / k`) when the tendon model builds
 and lays the scene, and null when it does not: the model's refusal of a
 bumper is most often its being laid compressed, so the scene's number is
-then no length at the lay. The scene format gives a force law no colour,
-so with `looks=1` each has its kind's from the server's one table
+then no length at the lay. With `looks=1` each has its kind's colour
+from the server's one table
 (`FORCE_COLOURS`: a magnet `#d0453a`, a damper `#8a6fc8`, a bumper
 `#a8643a`), as the bodies' kinds have theirs in `kind_colours`; without
-`forces`, `looks` adds nothing here. The app draws a magnet as its two
+`forces`, `looks` adds nothing here. The scene's own colour for a force
+law (`tendons.forces[].color`, rung AH.3) is `display=1`'s `scene_color`
+(below), named apart so this `color` stays its kind's. The app draws a magnet as its two
 faces, a damper as a dashpot and a bumper as a pad between the two points
 placed by their bodies' poses each frame, and names each with its force
 (`/api/turns?forces=1`). A scene with no force law answers `forces: []`.
