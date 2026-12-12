@@ -2915,7 +2915,7 @@ otherwise (the 1.23.0 tester's tape dispenser at rest
 stops on `the contact friction row of contact "latch"`, its residual many
 orders above its floor; stops of that round give both forms), and "its floor not read" where no ratio could be
 formed (the row's floor read as zero, or not read at all). A stop
-whose solve failed before Newton stalled says the first form alone. The step it
+whose solve failed before Newton stalled says only the first clause, up to `h = H s`. The step it
 fails at is the step over 2 to the `solver.halvings` (8), whatever the
 step is, so a shorter `tendons.settings.step` does not help a step that
 fails for its model's sake. Before 1.3.0 the case a maker met was a
