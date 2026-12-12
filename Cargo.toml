@@ -33,7 +33,13 @@ members = [
 exclude = ["fuzz", "vendor/tiny_http"]
 
 [workspace.package]
-# 1.22.0 (rung AG.7, the workflow: every run with --out DIR also leaves
+# 1.23.0 (rung AH.10, the parts drawn: every kind drawn as the scene
+# sizes it, from its kinematic fields and the flat optional display
+# fields (read by no solver, check or output; the design check WARNs
+# where a solver field contradicts one), `display=1` and `stops=1` on
+# the protocol, a stop drawn at last, the Components panel's choices, a
+# body without a mesh drawn from its `shape`, a box or a cylinder;
+# 1.22.0 was rung AG.7's, the workflow: every run with --out DIR also leaves
 # DIR/NAME.isim, one file to open or send, unless --no-pack; `involve
 # export` writes a run's table as CSV without NumPy; `pack` runs the
 # design check and prints its report, refusing on a start-check event as
@@ -150,7 +156,7 @@ exclude = ["fuzz", "vendor/tiny_http"]
 # masks that field as it masks summary.md's wall time, so a version bump
 # moves no golden (rung C.3 of goal-v1.4.0, which removed the hidden hook
 # that set the stamp back to the digests' 0.2.0).
-version = "1.22.0"
+version = "1.23.0"
 license = "Apache-2.0"
 # Edition 2024 (Rust 1.85+); the toolchain here is 1.93 (nixpkgs).
 edition = "2024"
