@@ -2904,11 +2904,10 @@ its own unit, and Q its ratio to the row's floor, `solver.floor_ulps` (4) times 
 reach of every quantity it depends on (the measure a step accepted "at
 float64's resolution" holds every row to): "at float64's floor" where Q
 is at most one, so the row is as close as float64 resolves it there and
-another row kept the step from being accepted (one stop of the 1.23.0 tester's round
-stops so, on a coupling row within its floor), "not at float64's floor" otherwise, the case of all but that one of
-the 1.23.0 tester's does-not-converge stops (its tape dispenser at rest
+another row kept the step from being accepted, "not at float64's floor"
+otherwise (the 1.23.0 tester's tape dispenser at rest
 stops on `the contact friction row of contact "latch"`, its residual many
-orders above its floor), and "its floor not read" where no ratio could be
+orders above its floor; stops of that round give both forms), and "its floor not read" where no ratio could be
 formed (the row's floor read as zero, or not read at all). A stop
 whose solve failed before Newton stalled says the first form alone. The step it
 fails at is the step over 2 to the `solver.halvings` (8), whatever the
