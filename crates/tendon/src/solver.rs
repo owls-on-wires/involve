@@ -1467,12 +1467,7 @@ impl Solver {
     )]
     pub fn new(model: Model) -> Result<Solver, Error> {
         let nq = model.nq();
-        let mut q = zeros(nq);
-        for (i, p) in model.pres.iter().enumerate() {
-            if let Some(p) = p {
-                q[i] = p.at(0.0);
-            }
-        }
+        let q = lay_q(&model);
         let nc = model.cables.len();
         let mut sol = Solver {
             t: 0.0,
@@ -1663,16 +1658,7 @@ impl Solver {
         let mut s = Vec::new();
         for (c, gc) in self.model.cables.iter_mut().zip(geo) {
             let k = c.k;
-            let t0: Vec<f64> = match &c.pre {
-                TendonPretension::Uniform(p) => vec![*p; k],
-                TendonPretension::PerSegment(v) => v.clone(),
-            };
-            if t0.len() != k {
-                return Err(Error::Scene(format!(
-                    "tendon {}: a pretension for each of its {k} segments",
-                    c.name
-                )));
-            }
+            let t0 = pretensions(c)?;
             let ell = &gc.ell;
             let mut l0: Vec<f64> = ell
                 .iter()
@@ -1722,37 +1708,14 @@ impl Solver {
     /// stiffness.  A spring laid with its ends at one point has no
     /// direction, and one whose preload leaves no rest length is no spring:
     /// both refused by name.
-    #[expect(
-        clippy::neg_cmp_op_on_partial_ord,
-        reason = "a negated comparison refuses NaN too"
-    )]
     fn lay_springs(&mut self, joints: &Joints) -> Result<(), Error> {
         let mut lens = Vec::with_capacity(self.model.springs.len());
         let mut dirs = Vec::with_capacity(self.model.springs.len());
         for sp in &mut self.model.springs {
-            let (xa, xb) = spring_ends(sp, joints);
-            let len = norm(sub(xb, xa));
-            if !(len > 0.0) {
-                return Err(Error::Scene(format!(
-                    "spring {}: laid with its two ends at one point (no direction to pull along)",
-                    sp.name
-                )));
-            }
-            sp.l0 = match sp.lay {
-                SpringLay::Preload(p) => len - p / sp.k,
-                SpringLay::RestLength(r) => r,
-            };
-            if !(sp.l0 > 0.0) {
-                return Err(Error::Scene(format!(
-                    "spring {}: its preload over its stiffness leaves no rest length \
-                     ({} m laid, {} m at rest)",
-                    sp.name,
-                    involve_scene::json::py_format_g(len, 6),
-                    involve_scene::json::py_format_g(sp.l0, 6)
-                )));
-            }
+            let (len, dir, l0) = spring_lay(sp, joints)?;
+            sp.l0 = l0;
             lens.push(len);
-            dirs.push(scale(1.0 / len, sub(xb, xa)));
+            dirs.push(dir);
         }
         self.spring_len = lens;
         self.spring_dir = dirs;
@@ -1770,22 +1733,11 @@ impl Solver {
     /// length is laid compressed without a `preload`: its push at t = 0
     /// would be a force the scene does not state, so it is refused by name
     /// (goal-v1.20.0's item 2), as the design check's REFUSE says it.
-    #[expect(
-        clippy::neg_cmp_op_on_partial_ord,
-        reason = "a negated comparison refuses NaN too"
-    )]
     fn lay_forces(&mut self, joints: &Joints) -> Result<(), Error> {
         let mut lens = Vec::with_capacity(self.model.forces.len());
         let mut dirs = Vec::with_capacity(self.model.forces.len());
         for f in &mut self.model.forces {
-            let (xa, xb) = force_ends(f, joints);
-            let len = norm(sub(xb, xa));
-            if !(len > 0.0) {
-                return Err(Error::Scene(format!(
-                    "force law {}: laid with its two ends at one point (no line to act along)",
-                    f.name
-                )));
-            }
+            let (len, dir) = force_line(f, joints)?;
             let tol = lay_rounding(f, joints);
             if let PairLaw::Bumper { k, lay, l0, .. } = &mut f.law {
                 *l0 = match *lay {
@@ -1815,7 +1767,7 @@ impl Solver {
                 };
             }
             lens.push(len);
-            dirs.push(scale(1.0 / len, sub(xb, xa)));
+            dirs.push(dir);
         }
         self.force_len = lens;
         self.force_dir = dirs;
@@ -7466,6 +7418,118 @@ pub(crate) fn bumper_law(k: f64, ch: f64, x: f64, rate: f64) -> (f64, f64, f64) 
     } else {
         (0.0, -k * x, 0.0)
     }
+}
+
+/// The refusals of the lay that read no cable's route (rung AJ.4, GitHub
+/// #24, triage 0028), in the order [`Solver::new`] meets them: each
+/// cable's pretension count, each spring laid with its ends at one point or
+/// at a preload over its stiffness that leaves no rest length, each force
+/// law laid with its ends at one point.  `involve check` calls it after
+/// `Model::new`, so it refuses what `involve run` refuses with run's words
+/// (`Solver::new` calls the same checks once, as it lays, so the words live
+/// in one place); it lays no route, only the joints at t = 0, so check does
+/// not lay twice.  A bumper laid compressed is not among them: the design
+/// check re-derives it as a REFUSE finding, which check writes.
+///
+/// # Errors
+///
+/// [`Error::Scene`] naming the cable, the spring or the force law, with the
+/// words `Solver::new` gives.
+pub fn lay_refusals(model: &Model) -> Result<(), Error> {
+    for c in &model.cables {
+        pretensions(c)?;
+    }
+    let joints = model.tree.at(&lay_q(model));
+    for sp in &model.springs {
+        spring_lay(sp, &joints)?;
+    }
+    for f in &model.forces {
+        force_line(f, &joints)?;
+    }
+    Ok(())
+}
+
+/// The coordinates at t = 0 (`Solver::new`'s first lines): a given
+/// coordinate at its table's value there, every other at 0.
+fn lay_q(model: &Model) -> Vec<f64> {
+    let mut q = zeros(model.nq());
+    for (i, p) in model.pres.iter().enumerate() {
+        if let Some(p) = p {
+            q[i] = p.at(0.0);
+        }
+    }
+    q
+}
+
+/// A cable's pretension at the lay, one a segment (`_lay`): refused by name
+/// when a list does not give one for each of its segments (rung AJ.4
+/// factored it out of the lay; the scene's reader refuses a list off the
+/// route's segment count first, so a scene file does not reach it).
+fn pretensions(c: &Cable) -> Result<Vec<f64>, Error> {
+    let k = c.k;
+    let t0: Vec<f64> = match &c.pre {
+        TendonPretension::Uniform(p) => vec![*p; k],
+        TendonPretension::PerSegment(v) => v.clone(),
+    };
+    if t0.len() != k {
+        return Err(Error::Scene(format!(
+            "tendon {}: a pretension for each of its {k} segments",
+            c.name
+        )));
+    }
+    Ok(t0)
+}
+
+/// A spring's laid length, unit direction and rest length at `joints`
+/// (rung E.2's lay, factored out at rung AJ.4): refused by name when its
+/// ends are at one point (no direction) or its preload over its stiffness
+/// leaves no rest length (the rest length must be > 0).
+#[expect(
+    clippy::neg_cmp_op_on_partial_ord,
+    reason = "a negated comparison refuses NaN too"
+)]
+fn spring_lay(sp: &Spring, joints: &Joints) -> Result<(f64, V3, f64), Error> {
+    let (xa, xb) = spring_ends(sp, joints);
+    let len = norm(sub(xb, xa));
+    if !(len > 0.0) {
+        return Err(Error::Scene(format!(
+            "spring {}: laid with its two ends at one point (no direction to pull along)",
+            sp.name
+        )));
+    }
+    let l0 = match sp.lay {
+        SpringLay::Preload(p) => len - p / sp.k,
+        SpringLay::RestLength(r) => r,
+    };
+    if !(l0 > 0.0) {
+        return Err(Error::Scene(format!(
+            "spring {}: its preload over its stiffness leaves no rest length \
+             ({} m laid, {} m at rest)",
+            sp.name,
+            involve_scene::json::py_format_g(len, 6),
+            involve_scene::json::py_format_g(l0, 6)
+        )));
+    }
+    Ok((len, scale(1.0 / len, sub(xb, xa)), l0))
+}
+
+/// A force law's laid length and unit direction at `joints` (rung AD.3's
+/// lay, factored out at rung AJ.4): refused by name when its ends are at
+/// one point (no line to act along).
+#[expect(
+    clippy::neg_cmp_op_on_partial_ord,
+    reason = "a negated comparison refuses NaN too"
+)]
+fn force_line(f: &PairForce, joints: &Joints) -> Result<(f64, V3), Error> {
+    let (xa, xb) = force_ends(f, joints);
+    let len = norm(sub(xb, xa));
+    if !(len > 0.0) {
+        return Err(Error::Scene(format!(
+            "force law {}: laid with its two ends at one point (no line to act along)",
+            f.name
+        )));
+    }
+    Ok((len, scale(1.0 / len, sub(xb, xa))))
 }
 
 /// A force law's two ends in the world at `joints` (rung AD.3), as a

@@ -1856,9 +1856,18 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             // mesh and density, which check passed and run refused: 1.3.0's
             // item 4): a scene with no `tendons` section is the
             // particle mode's, which check has always judged without one.
+            //
+            // Rung AJ.4 (GitHub #24, triage 0028): the lay's own refusals
+            // too (`involve_tendon::lay_refusals`, the checks `Solver::new`
+            // makes as it lays: a pretension count, a spring or force law
+            // laid with its ends at one point, a spring whose preload over
+            // its stiffness leaves no rest length), which check passed and
+            // run refused (65).  They lay no route, so check does not lay
+            // twice.
             if sc.tendons.is_some()
                 && let Err(e @ involve_tendon::Error::Scene(_)) =
                     involve_tendon::Model::new(&sc, None)
+                        .and_then(|m| involve_tendon::lay_refusals(&m))
             {
                 if let Some(code) = unbuilt_design_refusals(
                     &sc,

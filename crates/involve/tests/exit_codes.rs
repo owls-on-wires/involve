@@ -353,6 +353,84 @@ fn exit_65_check_refuses_what_run_refuses() {
     };
     assert_eq!(tail(&c), tail(&r));
     let _ = std::fs::remove_dir_all(&d);
+    // Rung AJ.4 (1.23.1, GitHub #24, triage 0028): the lay's own refusals
+    // (`involve_tendon::lay_refusals`, what `Solver::new` refuses as it lays),
+    // which check passed (0) and run refused (65).  docs/examples/10-spring
+    // with its design check off (so neither command's design gate speaks
+    // first) and one field edited: #24's spring, its preload over its
+    // stiffness past its laid length (#24's minimal: 0.04 m laid, k 10, preload
+    // 5); a pretension list off the cord's one segment (the scene's reader
+    // refuses it first, at the field, for both commands); the spring's far
+    // end on the carriage's point; and a magnet laid the same way.
+    let spring = std::fs::read_to_string(
+        involve_testkit::repo_root().join("docs/examples/10-spring/scene.json"),
+    )
+    .unwrap()
+    .replacen(r#""design_check": true"#, r#""design_check": false"#, 1);
+    let carriage = r#""position": [0.04, 0, 0]"#;
+    assert!(spring.contains(carriage), "the carriage sits at x = 0.04 m");
+    let preload = r#""stiffness": 200, "damping": 1, "preload": 2"#;
+    let frame_end = r#""body_b": "Frame", "point_b": [0, 0, 0]"#;
+    for (name, text, field, why) in [
+        (
+            "preload",
+            spring.replacen(preload, r#""stiffness": 10, "damping": 1, "preload": 5"#, 1),
+            "spring return",
+            "its preload over its stiffness leaves no rest length (0.04 m laid, -0.46 m at rest)",
+        ),
+        (
+            "pretension",
+            spring.replacen(r#""pretension": 2"#, r#""pretension": [2, 2]"#, 1),
+            "tendons.cables[0](pull).pretension",
+            "a tension for each of the route's 1 segments",
+        ),
+        (
+            "spring_point",
+            spring.replacen(
+                frame_end,
+                r#""body_b": "Frame", "point_b": [0.04, 0, 0]"#,
+                1,
+            ),
+            "spring return",
+            "laid with its two ends at one point (no direction to pull along)",
+        ),
+        (
+            "force_point",
+            spring.replacen(
+                r#""springs": ["#,
+                r#""forces": [{"kind": "magnet", "name": "catch", "body_a": "Carriage",
+                     "point_a": [0, 0, 0], "body_b": "Frame", "point_b": [0.04, 0, 0],
+                     "F0": 1, "g0": 0.004}],
+    "springs": ["#,
+                1,
+            ),
+            "force law catch",
+            "laid with its two ends at one point (no line to act along)",
+        ),
+    ] {
+        assert_ne!(text, spring, "{name}: the edit changed nothing");
+        let d = tmp(&format!("exit65check_{name}"));
+        std::fs::create_dir_all(&d).unwrap();
+        let sc = d.join("scene.json");
+        std::fs::write(&sc, &text).unwrap();
+        let c = run(&[&"check", &sc]);
+        expect(&c, 65, &["involve check", field, why]);
+        let r = run(&[&"run", &sc, &"--out", &d.join("out")]);
+        expect(&r, 65, &["involve run", field, why]);
+        assert!(
+            !d.join("out").join("summary.md").exists(),
+            "{name}: no run written"
+        );
+        // the same words after the command's name
+        let tail = |o: &Output| {
+            stderr(o)
+                .lines()
+                .find(|l| l.contains(why))
+                .map(|l| l[l.find(field).unwrap()..].to_string())
+        };
+        assert_eq!(tail(&c), tail(&r), "{name}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }
 
 /// Rung AF.7 (1.21.1, the owner's ruling Q5 (a)): a stop whose face's
