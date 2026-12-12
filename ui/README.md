@@ -1134,7 +1134,11 @@ and a joint's mark by its body, goes with that row). Its swatch is also a
 colour control: a click opens the system's colour picker, and the element
 is drawn in the colour picked, over every other rule (the scene's colour,
 its kind's, a cable's or contact's or stop's colour by its force), until it
-is given back. The swatch, the row's title and the tooltip in the view then
+is given back. The parts a row carries take its colour too: a cord's
+twisted segments in it (their runners and fibres in the fibres' shade of
+it), a body's screw thread and joint marks drawn off it as they are off the
+body's own, and its sheaves and drums where the scene gives them no colour
+of their own. The swatch, the row's title and the tooltip in the view then
 say "colour #rrggbb, chosen for this session (the scene is not changed)".
 While any colour is chosen a reset at the head of Components gives every
 row its own colour again. A colour is for the session only: it is kept in

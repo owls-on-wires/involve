@@ -365,7 +365,10 @@ column does not repeat them: its box shows and hides it (and what its
 row carries); its swatch is a colour control, the part drawn in the
 colour picked for the session over every other rule of its kind (the
 scene's, its kind's, a colour by its force), said as "chosen for this
-session", given back by the reset at Components' head and kept in the
+session" (what its row carries in it too: a cord's twisted segments and
+runners, `sleeveColour`'s `session` in `ui/src/twist.ts`, and a body's
+screw thread and joint marks drawn off it; held by `ui/e2e/components.spec.ts`'s
+carried checks), given back by the reset at Components' head and kept in the
 tab's memory (`colours` in `ui/src/viewmemory.ts`), never in the scene
 or a request; and Settings' "Parts drawn" draws every part as the scene
 sizes it or as the rule sizes a scene that gives none
