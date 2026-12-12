@@ -22,11 +22,13 @@
 //!   bodies fixed or prescribed, as a stop's (a free body may be brought to
 //!   its contact by the dynamics, which the check does not solve).
 //! - REFUSE the patches do not meet where the gap closes: at the pose where
-//!   it closes (for a pair the drives close, its closer a drive's
-//!   coordinate, the first pose along the stroke where the gap is within
-//!   `STOP_PAST`, rung AJ.5 and GitHub #28's dog clutch; else the lay's
-//!   linear closing, a slide's travel by the gap over its rate, or rest
-//!   where the gap is within `STOP_PAST`), the found point inside the face's
+//!   it closes (for a pair whose bodies are both fixed or prescribed, each
+//!   its own joint, or whose closer is a drive's coordinate, the first pose
+//!   along the stroke where the gap is within `STOP_PAST`, the run's behind
+//!   flag carried along it, rung AJ.5 and GitHub #28's dog clutch; else, or
+//!   where the stroke never closes it, the lay's linear closing, a slide's
+//!   travel by the gap over its rate, or rest where the gap is within
+//!   `STOP_PAST`), the found point inside the face's
 //!   extent (`Gap::inside`; a bore's: the two axial ranges overlap) and a's
 //!   patch facing b there ([`facing`]: an arc or a tube range that leaves
 //!   the direction toward b off the patch bears with its patch's edge,
@@ -173,25 +175,52 @@ fn rates(md: &Model, c: &Contact, q: &[f64], gp: &Gap) -> Vec<f64> {
 /// coordinates lerped between the two, as its sub-steps lerp them) where the
 /// gap reaches it, found by halving on the gap's sign: the stroke's poses are
 /// a sixteenth of the run apart, and a dog turning at 6 rad/s passes through
-/// its lug by 0.19 mm between two (the minimal's, 0.675 s to 0.75 s).  The
-/// halvings stop at `f64::MANTISSA_DIGITS`, where the step along the segment
-/// is under an ulp of its unit length; there the pose on the closed side is
-/// taken.  `None` where the gap is never within `STOP_PAST` at or after the
-/// first pose, or the first pose (rest) is already past, which the
-/// past-at-rest rule refuses on its own.  A gap that comes within and goes
-/// out again between two open poses is not seen, as the drives-move-it-past
-/// rule does not see it.  A loop's coordinates (rung W.5) between two poses
-/// are lerped too, not closed: the segment is the stroke's own sub-step.
+/// its lug by 0.19 mm between two (the minimal's, 0.675 s to 0.75 s).
+///
+/// The run's behind flag (Y.0 5.0, rule 3; the solver sets it where the core
+/// lies beyond the face's extent more than `STOP_PAST` behind its plane, keeps
+/// it while the core is more than that behind the plane or the gap past by
+/// more, and holds the pair open where it is set and the core inside the
+/// extent or the gap past) is carried pose to pose from rest: a pose it holds open neither
+/// closes the pair nor ends a halving.  Between two poses the walk cannot
+/// step as finely as the run, so a halving that ends with no pose within
+/// `STOP_PAST` (the halvings stop at `f64::MANTISSA_DIGITS`, where the step
+/// along the segment is under an ulp of its unit length) found a jump, not a
+/// closing: the closed form jumps only where the core crosses the extent's
+/// border behind the plane (rule 2's unsigned `|h| - r` to rule 1's `h - r`),
+/// which is where the run sets the flag, so the walk sets it and goes on
+/// (the verifier's probe at attempt 1: a lug carried into the extent behind
+/// the face, judged 6.4 mm past, where the run never meets the pair).
+///
+/// `None` where the gap is never within `STOP_PAST` at or after the first
+/// pose, or the first pose (rest) is already past, which the past-at-rest
+/// rule refuses on its own.  A gap that comes within and goes out again
+/// between two open poses is not seen, as the drives-move-it-past rule does
+/// not see it.  A loop's coordinates (rung W.5) between two poses are lerped
+/// too, not closed: the segment is the stroke's own sub-step.
 fn stroke_close(md: &Model, c: &Contact, s: &Stroke) -> Option<(Option<f64>, Vec<f64>)> {
     let gap = |q: &[f64]| gap_at(c, &md.tree.at(q).poses).map(|gp| gp.g);
+    let mut behind = false;
     let mut last: Option<(f64, &[f64])> = None;
     for p in &s.poses {
-        let g = gap_at(c, &p.poses)?.g;
+        let gp = gap_at(c, &p.poses)?;
+        // the solver's rule (solver.rs's commit): set beyond the extent and behind the plane,
+        // kept while behind the plane or past; at rest the first clause alone, as the lay's
+        behind = (!gp.inside && gp.h < -STOP_PAST)
+            || (behind && (gp.h < -STOP_PAST || gp.g < -STOP_PAST));
+        if behind && (gp.inside || gp.g < -STOP_PAST) {
+            // held open by the flag (inside the extent, or a step that starts through, the
+            // solver's `F and (S or inside)`): no closing, and no open end to halve from
+            last = None;
+            continue;
+        }
+        let g = gp.g;
         if g.abs() <= STOP_PAST {
             return Some((Some(p.t), p.q.clone()));
         }
         if g < -STOP_PAST {
-            // the pose before was open by more than STOP_PAST (within it, or past, returned)
+            // the pose before was open by more than STOP_PAST (within it returned, past or held
+            // by the flag continued); none only where rest itself is past
             let (t0, q0) = last?;
             // halve [0, 1] along q0 -> p.q, the open end lo, the past end hi
             let at = |u: f64| -> Vec<f64> {
@@ -210,7 +239,10 @@ fn stroke_close(md: &Model, c: &Contact, s: &Stroke) -> Option<(Option<f64>, Vec
                     hi = mid;
                 }
             }
-            return Some((Some(t0 + hi * (p.t - t0)), at(hi)));
+            // a jump, the core into the extent from behind: the run's flag holds it open
+            behind = true;
+            last = None;
+            continue;
         }
         last = Some((p.t, &p.q));
     }
@@ -334,14 +366,18 @@ pub fn check(scene: &Scene, s: &Stroke, found: &mut Findings) {
                 );
             }
         }
-        // do the patches meet where the gap closes?  A pair the drives close (its closer a
-        // drive's coordinate, as every coordinate that moves a pair of fixed or prescribed
-        // bodies is) is judged where the stroke closes it (rung AJ.5, GitHub #28: a dog the
-        // Shifter's table carries in from beside its face was judged at the lay's linear
-        // closing, the lug still beside it); a pair a free coordinate closes, or one the
-        // stroke never closes, where the lay's linear closing puts it, as before
+        // do the patches meet where the gap closes?  A pair whose bodies are both fixed or
+        // prescribed (each its own joint, as the rule above reads them), or one its closer a
+        // drive's coordinate, is judged where the stroke closes it (rung AJ.5, GitHub #28: a dog
+        // the Shifter's table carries in from beside its face was judged at the lay's linear
+        // closing, the lug still beside it; its Output a free hinge, its closer the Shifter): the
+        // stroke moves a drive's coordinate and holds a free one, so for both kinds the drives
+        // bring the patches together.  A pair a free coordinate closes, its bodies not both
+        // fixed or prescribed, or one the stroke never closes, where the lay's linear closing
+        // puts it, as before
+        let both_driven = fixed_or_driven(c.a) && fixed_or_driven(c.b);
         let on_stroke = closer
-            .filter(|&i| s.prescribed[i])
+            .filter(|&i| both_driven || s.prescribed[i])
             .and_then(|_| stroke_close(md, c, s));
         let q_close = match (on_stroke, closer) {
             (Some(tq), _) => Some(tq),
@@ -657,6 +693,156 @@ mod tests {
         );
         let gp = gap_at(dog, &st.model.tree.at(&q).poses).unwrap();
         assert!(gp.g.abs() <= STOP_PAST && gp.inside, "{gp:?}");
+    }
+
+    /// The fixture `contact/<name>`'s scene text with `edit` applied, and
+    /// its stroke's model built; the path kept so its meshes are read.
+    fn dog(name: &str, edit: &[(&str, &str)]) -> (Scene, Stroke) {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/design/contact")
+            .join(name)
+            .join("scene.json");
+        let mut t = std::fs::read_to_string(&path).unwrap();
+        for (from, to) in edit {
+            assert!(t.contains(from), "{from}");
+            t = t.replacen(from, to, 1);
+        }
+        let sc = Scene::parse(&t, Some(path)).unwrap();
+        sc.validate().unwrap();
+        let st = Stroke::new(&sc).unwrap().unwrap();
+        (sc, st)
+    }
+
+    /// The contact findings of a scene and its stroke, each as (level,
+    /// time, reason).
+    fn judged(sc: &Scene, st: &Stroke) -> Vec<(Level, f64, String)> {
+        let mut found = Findings::default();
+        check(sc, st, &mut found);
+        found
+            .list()
+            .iter()
+            .map(|f| (f.level, f.t, f.reason.clone()))
+            .collect()
+    }
+
+    const GEAR_TURNS: &str = r#""type": "velocity",
+   "velocity": 6.0"#;
+
+    /// The verifier's first probe at attempt 1: the Gear held by an angle
+    /// table half a radian past the lug's angle about x, so the dog's face
+    /// has passed the lug and the Shifter carries the lug into the face's
+    /// extent behind its plane.  The closed form jumps there from the
+    /// unsigned distance to the border to `h - r`, past by millimetres, and
+    /// the run's behind flag holds the pair open (`involve run` writes no
+    /// event).  The walk carries the flag, so the stroke never closes the
+    /// pair and the lay's linear closing judges it, as before the rung: a
+    /// REFUSE at rest's time, not a pose past by more than `STOP_PAST`.
+    #[test]
+    fn a_lug_carried_in_behind_the_face_is_held_open_by_the_flag() {
+        let held = (-0.013_f64).atan2(-0.003).rem_euclid(TAU) + 0.5;
+        let table = format!(r#""type": "angle", "angle": [[0, {held:e}], [10, {held:e}]]"#);
+        let (sc, st) = dog("dog_carried_in", &[(GEAR_TURNS, &table)]);
+        assert_eq!(stroke_close(&st.model, &st.model.contacts[0], &st), None);
+        let got = judged(&sc, &st);
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!((got[0].0, got[0].1), (Level::Refuse, 0.0), "{got:?}");
+        assert!(
+            got[0].2.contains("lies beyond Gear.dog's extent"),
+            "{got:?}"
+        );
+    }
+
+    /// The verifier's second probe at attempt 1: a free slide Carriage
+    /// between the Shifter and the Output, its axis chosen so its rate at
+    /// the lay is the largest (the closer, a free coordinate), and the
+    /// Output held by an angle table at 0.  Both bodies of the pair are then
+    /// fixed or prescribed, so the pair is judged on the stroke (which holds
+    /// the Carriage as laid): the face reaches the lug where it does in the
+    /// minimal, at the lug's angle over the Gear's rate, and the patches
+    /// meet there (before the rung: REFUSE at t 0, the lug beyond the
+    /// extent where the Carriage's linear closing put it).
+    #[test]
+    fn a_pair_of_prescribed_bodies_is_judged_on_the_stroke_whatever_its_closer() {
+        let carriage = r#"{"name": "Carriage", "kind": "slide", "parent": "Shifter", "position": [0, 0, 0], "axis": [7, 13, 13], "mass": 0.0003, "com": [0, 0, 0], "inertia": [[1e-09, 0, 0], [0, 1e-09, 0], [0, 0, 1e-09]]},
+  {
+   "name": "Output",
+   "kind": "hinge",
+   "parent": "Carriage","#;
+        let (sc, st) = dog(
+            "dog_carried_in",
+            &[
+                (
+                    r#"{
+   "name": "Output",
+   "kind": "hinge",
+   "parent": "Shifter","#,
+                    carriage,
+                ),
+                (
+                    r#""drives": ["#,
+                    r#""drives": [{"body": "Output", "type": "angle", "angle": [[0, 0], [10, 0]]},"#,
+                ),
+            ],
+        );
+        let md = &st.model;
+        let c = &md.contacts[0];
+        // the closer is the Carriage's slide, free
+        let rest = &st.poses[0];
+        let rate = rates(md, c, &rest.q, &gap_at(c, &rest.poses).unwrap());
+        let free = (0..md.nq())
+            .filter(|&i| !st.prescribed[i])
+            .collect::<Vec<_>>();
+        assert_eq!(free.len(), 1, "{free:?}");
+        assert_eq!(md.bodies[md.dofs[free[0]]].name, "Carriage");
+        assert!(
+            (0..md.nq()).all(|i| i == free[0] || rate[i].abs() < rate[free[0]].abs()),
+            "{rate:?}"
+        );
+        let (rate_gear, lug) = (6.0_f64, [-0.003_f64, -0.013_f64]);
+        let want = lug[1].atan2(lug[0]).rem_euclid(TAU) / rate_gear;
+        let (t, _) = stroke_close(md, c, &st).unwrap();
+        let t = t.unwrap();
+        assert!(
+            (t - want).abs() <= STOP_PAST / lug[0].hypot(lug[1]) / rate_gear,
+            "{t} {want}"
+        );
+        // the Output held, the Gear's turn carries the dog on through the lug: the drives-move-it-
+        // past REFUSE, alone (a patches-meet REFUSE, severity 1, would have replaced it in the
+        // region), at a stroke pose after the closing
+        let got = judged(&sc, &st);
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(got[0].0, Level::Refuse, "{got:?}");
+        assert!(got[0].1 > t, "{got:?}");
+        assert!(got[0].2.starts_with("the drives move it past"), "{got:?}");
+    }
+
+    /// The stroke pose's REFUSE (the verifier's minor note 3 at attempt 1):
+    /// the fixture `contact/dog_carried_away`, the minimal's lug a cylinder
+    /// of 0.5 mm about x whose arc (0.6 rad either side of +y) faces away
+    /// from the dog where the stroke closes the gap, is refused at that pose
+    /// (its time, near the minimal's), not at the lay; its arc turned to
+    /// face the dog (about -y), nothing.
+    #[test]
+    fn a_lug_carried_in_facing_away_is_refused_at_the_stroke_pose() {
+        let (sc, st) = dog("dog_carried_away", &[]);
+        let got = judged(&sc, &st);
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(got[0].0, Level::Refuse, "{got:?}");
+        let (t, _) = stroke_close(&st.model, &st.model.contacts[0], &st).unwrap();
+        assert_eq!(Some(got[0].1), t, "{got:?}");
+        assert!(t.is_some_and(|t| t > 0.7 && t < 0.8), "{t:?}");
+        assert!(
+            got[0].2.contains("Output.lug does not face Gear.dog there"),
+            "{got:?}"
+        );
+        let (sc, st) = dog(
+            "dog_carried_away",
+            &[(
+                "\"ref\": [\n      0,\n      1,",
+                "\"ref\": [\n      0,\n      -1,",
+            )],
+        );
+        assert_eq!(judged(&sc, &st), []);
     }
 
     /// [`facing`] on each patch kind: a point every way; a cylinder within

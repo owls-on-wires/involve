@@ -1,0 +1,276 @@
+{
+ "involve_scene": 16,
+ "mesh_deflection": 0.001,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "mesh": "minimal-frame.stl"
+  },
+  {
+   "name": "Anchor",
+   "kind": "fixed",
+   "position": [
+    0.025,
+    0.025,
+    -0.02
+   ],
+   "mesh": "minimal-anchor.stl"
+  },
+  {
+   "name": "Gear",
+   "kind": "hinge",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "mesh": "minimal-gear.stl",
+   "mass": 0.0004,
+   "com": [
+    0,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     1e-08,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-08,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-08
+    ]
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "dog",
+     "point": [
+      0,
+      0.013,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "u": [
+      0,
+      1,
+      0
+     ],
+     "u0": -0.003,
+     "u1": 0.003,
+     "v0": -0.002,
+     "v1": 0.002
+    }
+   ]
+  },
+  {
+   "name": "Shifter",
+   "kind": "slide",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "mesh": "minimal-shifter.stl",
+   "mass": 0.0003,
+   "com": [
+    -0.017,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     1e-09,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-09,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-09
+    ]
+   ]
+  },
+  {
+   "name": "Output",
+   "kind": "hinge",
+   "parent": "Shifter",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "mesh": "minimal-output.stl",
+   "mass": 0.005,
+   "com": [
+    0,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     1e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-06
+    ]
+   ],
+   "guides": [
+    {
+     "kind": "cylinder",
+     "name": "lug",
+     "point": [
+      -0.009,
+      -0.003,
+      -0.013
+     ],
+     "axis": [
+      1,
+      0,
+      0
+     ],
+     "radius": 0.0005,
+     "z0": -0.002,
+     "z1": 0.002,
+     "ref": [
+      0,
+      1,
+      0
+     ],
+     "a0": -0.6,
+     "a1": 0.6
+    }
+   ]
+  }
+ ],
+ "drives": [
+  {
+   "body": "Gear",
+   "type": "velocity",
+   "velocity": 6.0
+  },
+  {
+   "body": "Shifter",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     0.1,
+     0
+    ],
+    [
+     0.4,
+     0.009
+    ],
+    [
+     10,
+     0.009
+    ]
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 1.2,
+  "output_rate": 1000,
+  "contacts": [
+   {
+    "name": "dog",
+    "body_a": "Output",
+    "guide_a": "lug",
+    "body_b": "Gear",
+    "guide_b": "dog",
+    "mu": 0.0
+   }
+  ]
+ },
+ "solver": {
+  "mode": "tendon"
+ },
+ "tendons": {
+  "cables": [
+   {
+    "name": "stay",
+    "EA": 2000,
+    "diameter": 0.001,
+    "slack": 0.05,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Frame",
+      "point": [
+       0.025,
+       0.025,
+       -0.045
+      ]
+     },
+     {
+      "type": "end",
+      "body": "Anchor",
+      "point": [
+       0,
+       0,
+       0
+      ]
+     }
+    ]
+   }
+  ],
+  "springs": [
+   {
+    "name": "load",
+    "joint": "Output",
+    "stiffness": 0.001,
+    "rest": 0.0
+   }
+  ]
+ }
+}

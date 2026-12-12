@@ -36,6 +36,12 @@
   "why": "#28's control: the same table stopping 6.9 mm in, the lug 0.1 mm short of the dog's edge, so the patches never meet"
  },
  {
+  "scene": "contact/dog_carried_away/scene.json",
+  "class": "stop",
+  "want": "REFUSE",
+  "why": "#28's minimal with the lug a 0.5 mm cylinder whose arc faces away from the dog: refused at the pose where the stroke closes the gap, not at the lay, the patch's edge bearing there"
+ },
+ {
   "scene": "contact/dog_laid_in/scene.json",
   "class": "stop",
   "want": "none",
