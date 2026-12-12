@@ -51,6 +51,12 @@ export interface BodyInfo {
    *  from every other body; the app reads it through coords.ts jointOf
    *  (rung AC.9). */
   joint?: unknown;
+  /** The box or cylinder the scene gives the body to draw where it has no
+   *  mesh (rung AH.8's `bodies[].shape`), as the scene file gives it, null
+   *  where it gives none; asked for with `display=1`, absent from an answer
+   *  without it.  The app reads it through shape.ts decodeShape (rung
+   *  AH.9). */
+  shape?: unknown;
 }
 
 export interface CableInfo {

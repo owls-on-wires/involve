@@ -58,6 +58,7 @@ import { FileTree } from "./filetree";
 import { axisSum, bodyCoordinate, bodyForces, cableReadout, coordinateMagnitude, forcesWhy, isLinear, kindWords, rateFloor, readout, solverRate, speedAt, springReadout, type ElementReadout, type JointBody, type Readout, type ReadoutScales } from "./readout";
 import { type PlotScrewParts, fmtValue, frameAtX, limitLabelPlace, menuKey, overloadLimit, plotExtent, plotLimits, plotPath, plotRange, quantityKey, quantityOptions, quantityScale, runForceScale, series, seriesKey, valueAt, xOfFrame, yOfValue, type PlotCoupling, type PlotPin, type PlotLaw, type PlotLimit, type PlotRunner, type PlotTwist, type Quantity, type RunScale } from "./plot";
 import { Viewer } from "./viewer";
+import { decodeShape, drawnFromWords, shapeMesh } from "./shape";
 
 // Meshes fetched at once: the server decimates a big STL on first request
 // (seconds for r4's drum), so a few in parallel keep the rest coming.
@@ -1478,7 +1479,9 @@ function cableWords(el: HTMLElement, c: RunSummary["cables"][number], j: number)
  *  joint (rung AH.7: its own function, said again when its colour is
  *  chosen). */
 function bodyRowTitle(b: RunSummary["bodies"][number], i: number): string {
-  const mesh = b.mesh && "url" in b.mesh ? `${b.mesh.faces.toLocaleString()} faces in the STL` : b.mesh ? b.mesh.error : "no mesh";
+  // rung AH.9: a body with no mesh to draw drawn as its shape says so
+  const shape = drawnShape(b);
+  const mesh = b.mesh && "url" in b.mesh ? `${b.mesh.faces.toLocaleString()} faces in the STL` : shape ? `${b.mesh ? `${b.mesh.error}; ` : ""}${shapeLine(shape)}` : b.mesh ? b.mesh.error : "no mesh";
   // rung X.7: a screw's body says it carries its pitch line (screw.ts)
   const screw = S.screws.find((sc) => sc.index === i);
   // rung AC.9: a body of several coordinates' row says what its joint
@@ -2972,6 +2975,18 @@ function ropeNodesOf(run: RunSummary, nd: NodesAnswer): (NodeInfo[] | null)[] {
   return run.cables.map((c) => byName.get(c.name) ?? null);
 }
 
+/** The shape body `b` is drawn as (rung AH.9, shape.ts): the scene's,
+ *  where the body has no mesh to draw (none, or one the server could not
+ *  read); null where it has one, or gives none this release draws. */
+function drawnShape(b: RunSummary["bodies"][number]): ReturnType<typeof decodeShape> {
+  return b.mesh && "url" in b.mesh ? null : decodeShape(b.shape);
+}
+
+/** A shape's words in the units chosen (its row's title, its tooltip). */
+function shapeLine(shape: NonNullable<ReturnType<typeof decodeShape>>): string {
+  return drawnFromWords(shape, (m) => fmtLength(m), (m) => fmtLengthNumber(m));
+}
+
 /** The glyph plan (glyphs.ts) for a run: its bodies, and the scene's
  *  cords' nodes in the summary's cable order (matched by name: a run's
  *  cords are its trajectory's, a scene's its tendons'). */
@@ -2980,7 +2995,10 @@ function glyphPlan(run: RunSummary, nd: NodesAnswer) {
   const cables: CableNodes[] = run.cables.map((c) => byName.get(c.name) ?? { name: c.name, diameter: c.diameter ?? 0, nodes: [] });
   return planGlyphs(
     run.bodies.map((b) => ({
-      kind: b.kind, hasMesh: !!b.mesh && "url" in b.mesh, position: b.position, quaternion: b.quaternion, com: b.com,
+      // rung AH.9: a body drawn as its shape is a meshed body to the plan
+      // (no marker, knot or sheave on it: the part itself shows them); a
+      // body without one is planned as before, byte for byte
+      kind: b.kind, hasMesh: (!!b.mesh && "url" in b.mesh) || drawnShape(b) !== null, position: b.position, quaternion: b.quaternion, com: b.com,
     })),
     cables,
   );
@@ -3228,8 +3246,15 @@ function loadMeshes(run: RunSummary, gen: number): void {
       next();
     };
     if (!b.mesh || !("url" in b.mesh)) {
-      // drawn by its glyphs (setGlyphs): its wraps and drums, its cords'
-      // ends, its marker
+      // rung AH.9: drawn as the shape the scene gives it, through the
+      // mesh's own door (viewer.setMesh: its colour, edges, section, box,
+      // pick and row as a mesh's); without one, by its glyphs (setGlyphs):
+      // its wraps and drums, its cords' ends, its marker
+      const shape = drawnShape(b);
+      if (shape) {
+        const m = shapeMesh(shape);
+        viewer.setMesh(i, m, m.faces.length / 3);
+      }
       done();
       return;
     }
@@ -3240,8 +3265,14 @@ function loadMeshes(run: RunSummary, gen: number): void {
         const had = viewer.bodies[i]?.mesh !== null && viewer.bodies[i]?.faces !== 0;
         if (had) kept++;
         console.warn(`mesh ${b.name}: ${errText(e)}`);
-        markRow(i, `not loaded at ${levelName}: ${errText(e)}${had ? " (drawn as before)" : " (a marker)"}`);
-        viewer.setMarker(i); // only where nothing is drawn
+        // rung AH.9: where nothing is drawn, the shape the scene gives it,
+        // else a marker
+        const shape = had ? null : decodeShape(b.shape);
+        markRow(i, `not loaded at ${levelName}: ${errText(e)}${had ? " (drawn as before)" : shape ? " (its shape)" : " (a marker)"}`);
+        if (shape) {
+          const m = shapeMesh(shape);
+          viewer.setMesh(i, m, m.faces.length / 3);
+        } else viewer.setMarker(i); // only where nothing is drawn
         if (retryable(failureStatus(e))) again(i, b.name, 0);
       })
       .finally(done);
@@ -4209,7 +4240,9 @@ function updateTooltip(): void {
   if (!hit && body !== null) {
     // a body: its name and kind (F-3, the fix for U-9 and U-20)
     const b = S.run.bodies[body]!;
-    const t = bodyTip(b.name, b.kind, !!b.mesh && "url" in b.mesh);
+    // rung AH.9: a body drawn as its shape names it
+    const shape = drawnShape(b);
+    const t = shape ? bodyTip(b.name, b.kind, false, shapeLine(shape)) : bodyTip(b.name, b.kind, !!b.mesh && "url" in b.mesh);
     // its joint's reaction at the frame shown (rung AA.7, the owner's
     // ruling 7 (a)), where the run wrote it: nothing otherwise
     const re = reactionLine(reactionAt(S.store?.reactionNames ?? null, b.name, viewer.current?.reactions), { force: fmtForce, torque: fmtTorque }, reactionScale());
@@ -5837,6 +5870,8 @@ window.__involve = {
     return { parts, points, frame: eventFrame(points, viewer.modelSize) };
   },
   markers: () => viewer.markersDrawn(),
+  // rung AH.9: each body's surface drawn as a mesh (an STL or its shape)
+  meshes: () => viewer.meshesDrawn(),
   orthographic: () => viewer.isOrthographic,
   cameraWorld: () => viewer.cameraWorld(),
   memory: () => {

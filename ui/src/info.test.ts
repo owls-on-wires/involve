@@ -82,6 +82,8 @@ describe("bodyTip and gridText (F-3, F-5)", () => {
   it("names a body and its kind, and says when it has no mesh", () => {
     expect(bodyTip("LoadB", "slide", true)).toEqual({ name: "LoadB", detail: "slide" });
     expect(bodyTip("Post", "fixed", false).detail).toBe("fixed (no mesh: drawn from the scene)");
+    // rung AH.9: a body drawn as its shape says so, in the words given
+    expect(bodyTip("Car", "slide", false, "no mesh: drawn as its shape, a box 30.00 x 30.00 x 80.00 mm").detail).toBe("slide (no mesh: drawn as its shape, a box 30.00 x 30.00 x 80.00 mm)");
   });
   it("gives the grid's square in mm", () => {
     expect(gridText(0.048)).toBe("Grid: one square is 48.0 mm across.");

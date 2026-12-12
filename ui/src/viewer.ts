@@ -6034,6 +6034,37 @@ export class Viewer {
     }
   }
 
+  /** For the tests (rung AH.9): each body's surface drawn as a mesh (its
+   *  STL, or the shape the scene gives it, shape.ts), at the frame shown:
+   *  its triangles, its material's colour ("#rrggbb"), whether it is shown
+   *  and clipped by the section, and its vertices' least and greatest
+   *  coordinates in the world (metres, the scene's frame).  A marker is
+   *  not one (markersDrawn). */
+  meshesDrawn(): { body: number; faces: number; colour: string; shown: boolean; clipped: boolean; lo: number[]; hi: number[] }[] {
+    this.world.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(this.world.matrixWorld).invert();
+    const out: { body: number; faces: number; colour: string; shown: boolean; clipped: boolean; lo: number[]; hi: number[] }[] = [];
+    const v = new THREE.Vector3();
+    this.bodies.forEach((b, i) => {
+      const m = b.mesh;
+      if (!m || this.sized.has(m)) return;
+      const to = inv.clone().multiply(m.matrixWorld);
+      const pos = m.geometry.getAttribute("position");
+      const lo = [Infinity, Infinity, Infinity];
+      const hi = [-Infinity, -Infinity, -Infinity];
+      for (let k = 0; k < pos.count; k++) {
+        v.fromBufferAttribute(pos, k).applyMatrix4(to);
+        [v.x, v.y, v.z].forEach((x, a) => {
+          lo[a] = Math.min(lo[a]!, x);
+          hi[a] = Math.max(hi[a]!, x);
+        });
+      }
+      const mat = m.material as THREE.MeshPhongMaterial;
+      out.push({ body: i, faces: b.faces, colour: `#${mat.color.getHexString()}`, shown: b.visible && b.object.visible, clipped: (mat.clippingPlanes?.length ?? 0) > 0, lo, hi });
+    });
+    return out;
+  }
+
   /** For the tests: each marker's radius on screen now (pixels), by body. */
   markersDrawn(): { body: number; px: number; scale: number }[] {
     this.updateSized();

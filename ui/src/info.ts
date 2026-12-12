@@ -201,9 +201,11 @@ export function emptyRootText(roots: readonly string[]): string {
 /** The tooltip for a body under the pointer (rung N.6, F-3: before it,
  *  hovering a body did nothing and same-kind bodies looked alike): its
  *  name and its kind, and, for a body the scene gives no mesh, that what
- *  is drawn is the scene's geometry (glyphs.ts).  Text, not markup. */
-export function bodyTip(name: string, kind: string, hasMesh: boolean): { name: string; detail: string } {
-  return { name, detail: `${kind}${hasMesh ? "" : " (no mesh: drawn from the scene)"}` };
+ *  is drawn is the scene's geometry (glyphs.ts), or (rung AH.9) the words
+ *  `noMesh` gives for it: its shape (shape.ts drawnFromWords).  Text, not
+ *  markup. */
+export function bodyTip(name: string, kind: string, hasMesh: boolean, noMesh = "no mesh: drawn from the scene"): { name: string; detail: string } {
+  return { name, detail: `${kind}${hasMesh ? "" : ` (${noMesh})`}` };
 }
 
 /** The grid's cell in the legend (F-5): a cell is a tenth of the model's
