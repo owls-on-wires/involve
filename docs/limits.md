@@ -142,7 +142,7 @@ The tendon mode's numerical constants.  Each key is an object: `value`, `unit` (
 | `step_default` | 0.0001 | s | the step when `tendons.settings.step` is left out |
 | `newton_tol_default` | 1e-08 | N or N m | the residual a step is accepted at when `tendons.settings.newton_tol` is left out |
 | `newton_max_default` | 30 |  | Newton iterations before a step is halved, when `tendons.settings.newton_max` is left out |
-| `halvings` | 8 |  | how often a step may be halved before the run stops (the step does not converge; exit 1) |
+| `halvings` | 8 |  | how often a step may be halved before the run stops ("the step does not converge at h = H s: its worst row is the K row of E, residual R, not at float64's floor (Q times it)"; exit 1) |
 | `floor_ulps` | 4.0 |  | at the smallest step (or at any step where a taut cord's damping is at least the step), a residual within this many times one double's reach of every quantity it depends on (the unknowns, the body positions) is accepted |
 | `tangent_tol` | 1e-13 | m | the tangent points' iteration has converged when none moved by more than this |
 | `tangent_max` | 200 |  | the tangent iteration's most passes |

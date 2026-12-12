@@ -374,7 +374,7 @@ const SOLVER: &[Constant] = &[
         "halvings",
         int(solver::HALVINGS),
         "",
-        "how often a step may be halved before the run stops (the step does not converge; exit 1)",
+        "how often a step may be halved before the run stops (\"the step does not converge at h = H s: its worst row is the K row of E, residual R, not at float64's floor (Q times it)\"; exit 1)",
         "crates/geom/src/consts.rs: HALVINGS",
     ),
     c(

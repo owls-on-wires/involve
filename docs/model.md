@@ -2889,7 +2889,26 @@ every equation balances there, by Newton's method.
 A step that fails even at the floor, and in the rescue, stops the run: every file is written
 with the frames up to the last whole one, `involve run` exits 1 with
 "stopped at t = T s: TendonError: t = T s: the step does not converge at
-h = H s", and summary.md has an "ABORTED at t = ..." note. The step it
+h = H s: its worst row is the K row of E, residual R, not at float64's
+floor (Q times it)", and summary.md has an "ABORTED at t = ..." note
+with the same words. Since 1.23.1 the message names the row of the step's
+system with the largest residual when Newton stalled at that last step,
+before the rescue: K is its kind (momentum, node, stop, friction,
+runner, coupling, coupling loss, loop, contact, contact friction, law or
+law friction, the words `INVOLVE_TELEMETRY`'s `solver.stall` event
+writes) and E its element by the scene's names (`body "Lever"`, with its
+coordinate on a joint of more than one; `cable "tape"'s node 1 (a via)`;
+`stop "Frame.seat|Lever.under"`; `coupling "rack"`; `pin "knee"` or `slot
+"guide"`; `contact "latch"`; `law "click"`). R is that row's residual in
+its own unit, and Q its ratio to the row's floor, `solver.floor_ulps` (4) times one double's
+reach of every quantity it depends on (the measure a step accepted "at
+float64's resolution" holds every row to): "at float64's floor" where Q
+is at most one, so the row is as close as float64 resolves it there and
+another row kept the step from being accepted, "not at float64's floor"
+otherwise, the case of every stop of the 1.23.0 tester's round (its
+tape dispenser at rest stops on `the contact friction row of contact
+"latch"`, its residual many orders above its floor). A stop
+whose solve failed before Newton stalled says the first form alone. The step it
 fails at is the step over 2 to the `solver.halvings` (8), whatever the
 step is, so a shorter `tendons.settings.step` does not help a step that
 fails for its model's sake. Before 1.3.0 the case a maker met was a
@@ -2933,6 +2952,8 @@ moves such a run mid-run is the mechanism's sensitivity, not a change of
 the solver's.
 
 Proved by: `the_step_defaults_are_the_solvers`,
+`a_stop_that_does_not_converge_names_its_worst_row`,
+`stall_rows_of_every_kind_name_their_element`,
 `the_counterweight_pushed_at_0_7_s_runs_to_its_end`,
 `the_counterweight_900_m_out_runs_to_its_end`,
 `a_residual_within_one_double_of_its_root_is_at_the_floor`,

@@ -591,7 +591,13 @@ deepest a route went through a part (`inf mm`: more than 4 cord radii
 inside it, past what the check measures; see `events.csv`) - then the
 events grouped by monitor.
 A run that did not finish says why in a `stopped:` line (`stopped:
-interrupted at t = ...`, `--max-steps 523 reached`); a refused start says
+interrupted at t = ...`, `--max-steps 523 reached`); a run the step
+stopped has an `ABORTED at t = T s:` note with the error's words, for a
+step that does not converge (since 1.23.1) `t = T s: the step does not
+converge at h = H s: its worst row is the K row of E, residual R, not at
+float64's floor (Q times it)`, the row's kind, its element by the
+scene's names, its residual and its ratio to float64's floor (model.md,
+"The step"); a refused start says
 `refused to start` and lists what refused it. With the design check
 enforced (`--design`), its WARN findings are notes here.
 
