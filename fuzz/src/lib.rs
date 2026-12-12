@@ -480,6 +480,14 @@ pub fn app_root() -> &'static Path {
                 }
             }
         }
+        // rung AH.8 (1.23.0, AH.4's verifier's note 3): a scene alone that gives every
+        // display field (the scene crate's every-field scene, held to it by
+        // `the_fuzz_roots_display_scene_is_every_field`), so `display=1` reaches each
+        // field's given branch and not only its null one (the ladders give none)
+        let every = Path::new(env!("CARGO_MANIFEST_DIR")).join("scenes/every_display");
+        let dst = root.join("every_display");
+        let _ = std::fs::create_dir_all(&dst);
+        let _ = std::fs::copy(every.join("scene.json"), dst.join("scene.json"));
         // a twisted run (rung J.5): the packed ladder run, a container
         let _ = std::fs::copy(
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/ladders/twist_statics.isim"),

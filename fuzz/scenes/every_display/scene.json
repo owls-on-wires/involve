@@ -1,0 +1,1589 @@
+{
+ "involve_scene": 17,
+ "friction": [
+  [
+   "cord",
+   "frame",
+   0.2
+  ],
+  [
+   "cord",
+   "slider",
+   0.1
+  ]
+ ],
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "mesh": null,
+   "material": "frame",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 1.0,
+   "com": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "inertia": [
+    [
+     0.001,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.001,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.001
+    ]
+   ],
+   "density": 1000.0,
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "samples": 0.001,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": 0.001,
+   "play": 0.0,
+   "joint_point": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "tilt": null,
+   "wrap": true,
+   "guides": [
+    {
+     "kind": "cylinder",
+     "name": "post",
+     "point": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "ref": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "radius": 0.01,
+     "z0": -0.01,
+     "z1": 0.01,
+     "a0": 0.0,
+     "a1": 6.283185307179586
+    },
+    {
+     "kind": "bore",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "radius": 0.02,
+     "z0": 0.0,
+     "z1": 0.01
+    },
+    {
+     "kind": "edge",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "radius_major": 0.01,
+     "radius_minor": 0.001,
+     "a0": 0.0,
+     "a1": 1.0,
+     "b0": 0.0,
+     "b1": 1.5
+    },
+    {
+     "kind": "edge",
+     "axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "radius_major": 0.0,
+     "radius_minor": 0.001,
+     "z0": 0.0,
+     "z1": 0.01,
+     "b0": 0.0,
+     "b1": 1.5
+    },
+    {
+     "kind": "helix",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "radius": 0.01,
+     "groove_radius": 0.0005,
+     "z0": 0.0,
+     "z1": 0.01,
+     "pitch": 0.0012,
+     "hand": 1,
+     "phase": 0.0,
+     "extent": 1.5,
+     "crest": 0.0105,
+     "crest_z0": 0.0,
+     "crest_z1": 0.01
+    },
+    {
+     "kind": "aperture",
+     "normal": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "radius": 0.002,
+     "radius_out": 0.01
+    },
+    {
+     "kind": "face",
+     "name": "seat",
+     "point": [
+      0.0,
+      0.0,
+      0.05
+     ],
+     "normal": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "radius_in": 0.0,
+     "radius_out": 0.01,
+     "a0": 0.0,
+     "a1": 6.283185307179586
+    },
+    {
+     "kind": "face",
+     "name": "plate",
+     "normal": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "u": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "u0": -0.01,
+     "u1": 0.01,
+     "v0": -0.01,
+     "v1": 0.01
+    },
+    {
+     "kind": "rim",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "radius": 0.002,
+     "a0": 0.0,
+     "a1": 6.283185307179586,
+     "surface": {
+      "type": "plane",
+      "point": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "normal": [
+       0.0,
+       0.0,
+       1.0
+      ]
+     }
+    },
+    {
+     "kind": "rim",
+     "axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "radius": 0.001,
+     "surface": {
+      "type": "cylinder",
+      "point": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "radius": 0.005
+     }
+    }
+   ],
+   "color": "#3366CC",
+   "shape": {
+    "type": "box",
+    "size": [
+     0.04,
+     0.02,
+     0.01
+    ],
+    "offset": {
+     "position": [
+      0.0,
+      0.0,
+      0.005
+     ],
+     "quaternion": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    }
+   }
+  },
+  {
+   "name": "Slider",
+   "kind": "slide",
+   "mesh": null,
+   "material": "slider",
+   "position": [
+    0.0,
+    0.0,
+    -0.05
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": [
+    {
+     "kind": "face",
+     "name": "stop_face",
+     "normal": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "radius_out": 0.005
+    }
+   ]
+  },
+  {
+   "name": "Arm",
+   "kind": "hinge",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.1,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  },
+  {
+   "name": "Spool",
+   "kind": "driven",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.2
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "parent": "Frame",
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  },
+  {
+   "name": "Pinion",
+   "kind": "hinge",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.2,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": [],
+   "shape": {
+    "type": "cylinder",
+    "radius": 0.01,
+    "length": 0.005
+   }
+  },
+  {
+   "name": "Wheel",
+   "kind": "hinge",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.2,
+    0.0,
+    0.024
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.03,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  },
+  {
+   "name": "Lead",
+   "kind": "screw",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.3,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "com": null,
+   "inertia": [
+    [
+     1e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     2e-07
+    ]
+   ],
+   "density": null,
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "pitch": 0.002,
+   "hand": "left",
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  },
+  {
+   "name": "Cross",
+   "kind": "universal",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.5,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "com": null,
+   "inertia": [
+    [
+     1e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-06
+    ]
+   ],
+   "density": null,
+   "axis": null,
+   "point": [
+    0.0,
+    0.0,
+    0.01
+   ],
+   "axis_a": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "axis_b": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  },
+  {
+   "name": "Socket",
+   "kind": "ball",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.6,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "com": [
+    0.0,
+    0.0,
+    -0.02
+   ],
+   "inertia": [
+    [
+     1e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-06
+    ]
+   ],
+   "density": null,
+   "axis": null,
+   "point": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  },
+  {
+   "name": "Shaft",
+   "kind": "cylindrical",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.7,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "com": null,
+   "inertia": [
+    [
+     1e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-06
+    ]
+   ],
+   "density": null,
+   "axis": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  },
+  {
+   "name": "Loose",
+   "kind": "free",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.8,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "com": null,
+   "inertia": [
+    [
+     1e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-06
+    ]
+   ],
+   "density": null,
+   "axis": null,
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  }
+ ],
+ "cables": [
+  {
+   "name": "line",
+   "points": [
+    [
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     -0.1
+    ]
+   ],
+   "diameter": 0.0005,
+   "EA": 2000.0,
+   "density": 1100.0,
+   "material": "cord",
+   "features": [],
+   "pretension": 1.0,
+   "break_load": 100.0,
+   "safety_factor": 2.0,
+   "slack": 0.0,
+   "particles": false,
+   "drawn": null,
+   "running_tension": 1.0
+  }
+ ],
+ "drives": [
+  {
+   "body": "Spool",
+   "type": "angle",
+   "angle": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     1.0,
+     1.0
+    ]
+   ],
+   "velocity": null,
+   "stall_torque": null,
+   "noload_speed": null,
+   "duty": null,
+   "torque_limit": null,
+   "current": null,
+   "stall_window": null,
+   "stall_fraction": 0.05
+  },
+  {
+   "body": "Arm",
+   "type": "motor",
+   "angle": null,
+   "velocity": null,
+   "stall_torque": 0.1,
+   "noload_speed": 10.0,
+   "duty": [
+    [
+     0.0,
+     1.0
+    ]
+   ],
+   "torque_limit": 0.05,
+   "current": {
+    "i0": 0.1,
+    "i_stall": 1.0,
+    "limit": 0.8
+   },
+   "stall_window": 0.1,
+   "stall_fraction": 0.05
+  },
+  {
+   "body": "Slider",
+   "type": "velocity",
+   "angle": null,
+   "velocity": 0.01,
+   "stall_torque": null,
+   "noload_speed": null,
+   "duty": null,
+   "torque_limit": null,
+   "current": null,
+   "stall_window": null,
+   "stall_fraction": 0.05
+  },
+  {
+   "body": "Cross",
+   "type": "angle",
+   "on": "a",
+   "angle": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     1.0,
+     0.5
+    ]
+   ],
+   "velocity": null,
+   "stall_torque": null,
+   "noload_speed": null,
+   "duty": null,
+   "torque_limit": null,
+   "current": null,
+   "stall_window": null,
+   "stall_fraction": 0.05
+  },
+  {
+   "body": "Cross",
+   "type": "angle",
+   "on": "b",
+   "angle": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     1.0,
+     -0.5
+    ]
+   ],
+   "velocity": null,
+   "stall_torque": null,
+   "noload_speed": null,
+   "duty": null,
+   "torque_limit": null,
+   "current": null,
+   "stall_window": null,
+   "stall_fraction": 0.05
+  },
+  {
+   "body": "Shaft",
+   "type": "velocity",
+   "on": "travel",
+   "angle": null,
+   "velocity": 0.01,
+   "stall_torque": null,
+   "noload_speed": null,
+   "duty": null,
+   "torque_limit": null,
+   "current": null,
+   "stall_window": null,
+   "stall_fraction": 0.05
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 0.2,
+  "output_rate": 100.0,
+  "loads": [
+   {
+    "body": "Slider",
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "force": [
+     [
+      0.0,
+      0.0,
+      0.0,
+      -1.0
+     ],
+     [
+      0.2,
+      0.0,
+      0.0,
+      -1.0
+     ]
+    ]
+   }
+  ],
+  "expect": [],
+  "taut": [],
+  "stops": [
+   {
+    "body_a": "Frame",
+    "face_a": "seat",
+    "body_b": "Slider",
+    "face_b": "stop_face",
+    "depth": 0.002,
+    "color": "#ff0000"
+   }
+  ],
+  "contacts": [
+   {
+    "name": "touch",
+    "body_a": "Slider",
+    "guide_a": "stop_face",
+    "body_b": "Frame",
+    "guide_b": "plate",
+    "mu": 0.2,
+    "color": "#00aa00"
+   }
+  ]
+ },
+ "solver": {
+  "spacing": 0.0003,
+  "substep": 0.0001,
+  "iterations": 2,
+  "contact_margin": 0.0002,
+  "penetration_target": 1e-06,
+  "slack_tension": 0.001,
+  "damping": 0.0,
+  "damping_until": 0.1,
+  "theta": 0.5,
+  "beta_damping": 0.1,
+  "release_margin": 5e-05,
+  "friction_iterations": 4,
+  "lay_forces": false,
+  "crease": false,
+  "wrap": false,
+  "lay_settle": 0,
+  "adaptive": null,
+  "mode": "tendon",
+  "step": 0.0001,
+  "newton_tol": 1e-09,
+  "newton_max": 50
+ },
+ "mesh_deflection": 5e-07,
+ "min_wall": 0.0008,
+ "design_check": false,
+ "acknowledged": [
+  {
+   "region": "cord_clearance:*",
+   "reason": "a fixture of the format's every field"
+  }
+ ],
+ "tendons": {
+  "cables": [
+   {
+    "name": "rope",
+    "EA": 2000.0,
+    "diameter": 0.0005,
+    "material": "cord",
+    "damping": 0.005,
+    "pretension": 1.0,
+    "break_load": 100.0,
+    "safety_factor": 2.0,
+    "min_bend_radius": 0.001,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Slider",
+      "point": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "normal": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "material": "cord"
+     },
+     {
+      "type": "via",
+      "body": "Frame",
+      "point": [
+       0.0,
+       0.0,
+       0.05
+      ],
+      "normal": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turns": 0
+     },
+     {
+      "type": "wrap",
+      "body": "Frame",
+      "point": [
+       0.0,
+       0.0,
+       0.1
+      ],
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "ref": [
+       1.0,
+       0.0,
+       0.0
+      ],
+      "radius": 0.01,
+      "turns": 0,
+      "width": 0.006,
+      "color": "#778899"
+     },
+     {
+      "type": "drum",
+      "body": "Spool",
+      "point": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "ref": [
+       1.0,
+       0.0,
+       0.0
+      ],
+      "radius": 0.005,
+      "pitch": 0.0012,
+      "anchor": 0.0,
+      "z": 0.0,
+      "wound": 0.05,
+      "length": 0.03,
+      "color": "#445566"
+     }
+    ],
+    "color": "#ff8800",
+    "width": 0.003
+   },
+   {
+    "name": "tail",
+    "EA": 1000.0,
+    "diameter": 0.0004,
+    "slack": 0.001,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Arm",
+      "point": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     {
+      "type": "end",
+      "body": "Frame",
+      "point": [
+       0.1,
+       0.0,
+       0.0
+      ]
+     }
+    ]
+   },
+   {
+    "name": "sleeve",
+    "EA": 500,
+    "diameter": 0.0004,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Arm",
+      "point": [
+       0.0137,
+       0,
+       0
+      ],
+      "twist": {
+       "radius": 0.0137,
+       "turns": 10.8,
+       "axis": [
+        1,
+        0,
+        0
+       ],
+       "point": [
+        0,
+        0,
+        0
+       ],
+       "max_stretch": 1.3
+      }
+     },
+     {
+      "type": "end",
+      "body": "Slider",
+      "point": [
+       0.0137,
+       0,
+       0.168
+      ]
+     }
+    ]
+   },
+   {
+    "name": "sheath",
+    "EA": 500,
+    "diameter": 0.0004,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Frame",
+      "point": [
+       0.01,
+       0,
+       -0.01
+      ],
+      "twist": {
+       "radius": 0.01,
+       "axis": [
+        0,
+        0,
+        1
+       ],
+       "turns": 1,
+       "bears_on": [
+        {
+         "cable": "rope",
+         "node": 1
+        }
+       ]
+      }
+     },
+     {
+      "type": "runner",
+      "body": "Frame",
+      "guide": "post",
+      "point": [
+       0.01,
+       0,
+       0
+      ],
+      "twist": {
+       "turns": 1
+      },
+      "bears_on": [
+       {
+        "cable": "rope",
+        "node": 2
+       }
+      ]
+     },
+     {
+      "type": "end",
+      "body": "Frame",
+      "point": [
+       0.01,
+       0,
+       0.01
+      ]
+     }
+    ]
+   },
+   {
+    "name": "belt",
+    "closed": true,
+    "EA": 2000,
+    "diameter": 0.001,
+    "slack": 0,
+    "nodes": [
+     {
+      "type": "wrap",
+      "body": "Frame",
+      "point": [
+       0.2,
+       0,
+       0
+      ],
+      "axis": [
+       0,
+       1,
+       0
+      ],
+      "radius": 0.01,
+      "teeth": true
+     },
+     {
+      "type": "wrap",
+      "body": "Arm",
+      "point": [
+       0,
+       0,
+       0
+      ],
+      "axis": [
+       0,
+       1,
+       0
+      ],
+      "radius": 0.02
+     }
+    ]
+   }
+  ],
+  "joints": [
+   {
+    "body": "Slider",
+    "parent": "Frame",
+    "friction": true,
+    "mu": 0.2,
+    "drag": 0.01,
+    "radius": 0.0
+   },
+   {
+    "body": "Arm",
+    "noback": true,
+    "duty_cap": [
+     [
+      0.0,
+      1.0,
+      1.0
+     ],
+     [
+      1.0,
+      0.5,
+      0.5
+     ]
+    ],
+    "radius": 0.002,
+    "mu": 0.1,
+    "pin": {
+     "radius": 0.003,
+     "material": "steel",
+     "break_load": 500.0,
+     "safety_factor": 2.0
+    }
+   },
+   {
+    "body": "Lead",
+    "mu": 0.2,
+    "radius": 0.004,
+    "flank_angle": 0.25,
+    "drag": 0.01,
+    "diameter": 0.01
+   },
+   {
+    "body": "Spool",
+    "pin_radius": 0.002
+   },
+   {
+    "body": "Socket",
+    "damping": 0.01
+   }
+  ],
+  "settings": {
+   "step": 0.0001,
+   "newton_tol": 1e-08,
+   "newton_max": 30,
+   "route_check": true,
+   "route_interval": 0.0
+  },
+  "springs": [
+   {
+    "name": "return",
+    "body_a": "Slider",
+    "point_a": [
+     0,
+     0,
+     0.01
+    ],
+    "body_b": "Frame",
+    "point_b": [
+     0,
+     0,
+     0.05
+    ],
+    "stiffness": 200,
+    "damping": 0.5,
+    "preload": 1.5,
+    "min_length": 0.01,
+    "max_length": 0.08,
+    "diameter": 0.006,
+    "wire_diameter": 0.0008,
+    "turns": 7.5,
+    "color": "#c0ffee"
+   },
+   {
+    "name": "latch",
+    "body_a": "Arm",
+    "point_a": [
+     0.02,
+     0,
+     0
+    ],
+    "point_b": [
+     0.03,
+     0.01,
+     0
+    ],
+    "stiffness": 50,
+    "rest_length": 0.004
+   },
+   {
+    "name": "lid",
+    "joint": "Arm",
+    "stiffness": 0.2,
+    "damping": 0.02,
+    "rest": 1.2,
+    "max_deflection": 1.5,
+    "diameter": 0.01,
+    "wire_diameter": 0.001,
+    "turns": 4,
+    "color": "#336699"
+   },
+   {
+    "name": "nut",
+    "joint": "Lead",
+    "stiffness": 50,
+    "preload": 0.5
+   }
+  ],
+  "couplings": [
+   {
+    "name": "rack",
+    "body_a": "Arm",
+    "body_b": "Slider",
+    "pitch_radius_a": 0.01
+   },
+   {
+    "name": "mesh",
+    "body_a": "Pinion",
+    "body_b": "Wheel",
+    "pitch_radius_a": 0.006,
+    "pitch_radius_b": 0.018,
+    "face_width": 0.004,
+    "teeth_a": 12,
+    "teeth_b": 36,
+    "color": "#aa5500"
+   },
+   {
+    "name": "drive",
+    "body_a": "Arm",
+    "body_b": "Pinion",
+    "ratio": -2,
+    "efficiency": 0.9,
+    "backlash": 0.001,
+    "pitch_radius_a": 0.012,
+    "pitch_radius_b": 0.024
+   }
+  ],
+  "pins": [
+   {
+    "name": "knuckle",
+    "body_a": "Arm",
+    "point_a": [
+     0.05,
+     0.0,
+     0.012
+    ],
+    "body_b": "Wheel",
+    "point_b": [
+     -0.05,
+     0.0,
+     -0.012
+    ],
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "diameter": 0.004
+   }
+  ],
+  "slots": [
+   {
+    "name": "slot",
+    "body_a": "Slider",
+    "point_a": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "body_b": "Arm",
+    "line_point": [
+     -0.1,
+     0.0,
+     0.0
+    ],
+    "line_dir": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "diameter": 0.003
+   }
+  ],
+  "laws": [
+   {
+    "name": "lift",
+    "body_a": "Pinion",
+    "body_b": "Slider",
+    "sense": ">=",
+    "profile": [
+     [
+      0.0,
+      0.0
+     ],
+     [
+      0.5,
+      0.004
+     ],
+     [
+      1.0,
+      0.01
+     ]
+    ],
+    "interp": "spline",
+    "point": [
+     0.0,
+     0.0,
+     0.01
+    ],
+    "mu": 0.1
+   },
+   {
+    "name": "click",
+    "body_a": "Pinion",
+    "body_b": "Wheel",
+    "sense": "<=",
+    "profile": [
+     [
+      0.0,
+      0.0
+     ],
+     [
+      0.5,
+      0.2
+     ],
+     [
+      0.52,
+      0.0
+     ]
+    ],
+    "period": 0.52
+   }
+  ],
+  "forces": [
+   {
+    "name": "catch",
+    "kind": "magnet",
+    "body_a": "Pinion",
+    "point_a": [
+     0,
+     0,
+     0
+    ],
+    "body_b": "Slider",
+    "point_b": [
+     0.001,
+     0,
+     0
+    ],
+    "F0": 12.5,
+    "g0": 0.004,
+    "size": 0.01,
+    "color": "#cc3333"
+   },
+   {
+    "name": "latch",
+    "kind": "magnet",
+    "body_a": "Pinion",
+    "point_a": [
+     0,
+     0,
+     0
+    ],
+    "body_b": "Slider",
+    "point_b": [
+     0,
+     0.001,
+     0
+    ],
+    "table": [
+     [
+      0,
+      8
+     ],
+     [
+      0.001,
+      4
+     ],
+     [
+      0.003,
+      1
+     ],
+     [
+      0.006,
+      0
+     ]
+    ]
+   },
+   {
+    "name": "pad",
+    "kind": "bumper",
+    "body_a": "Slider",
+    "point_a": [
+     0,
+     0,
+     0
+    ],
+    "point_b": [
+     0,
+     0,
+     -0.011
+    ],
+    "stiffness": 1000,
+    "damping": 20,
+    "rest_length": 0.01
+   },
+   {
+    "name": "air",
+    "kind": "damper",
+    "body_a": "Slider",
+    "point_a": [
+     0,
+     0,
+     0
+    ],
+    "body_b": "Pinion",
+    "point_b": [
+     0,
+     0,
+     1
+    ],
+    "damping": 0.5
+   },
+   {
+    "name": "stop",
+    "kind": "bumper",
+    "body_a": "Slider",
+    "point_a": [
+     0,
+     0,
+     0
+    ],
+    "point_b": [
+     0,
+     0,
+     0.02
+    ],
+    "stiffness": 500,
+    "preload": 0.5
+   }
+  ]
+ }
+}

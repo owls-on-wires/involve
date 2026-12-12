@@ -4429,6 +4429,62 @@ mod tests {
         }
     }
 
+    /// The `api` fuzz target's display-bearing scene (rung AH.8, AH.4's
+    /// verifier's note 3: the shared root held no scene that gives a display
+    /// field, so `display=1` was fuzzed only on its null branches):
+    /// `fuzz/scenes/every_display/scene.json` is this table's every-field
+    /// scene with its splices, as Involve writes it, which gives every
+    /// display field the format has ([`crate::DISPLAY_FIELDS`],
+    /// [`crate::DISPLAY_NODE_FIELDS`], [`crate::DISPLAY_BODY_FIELDS`] and a
+    /// coupling's pitch radii beside its ratio), each at least once.
+    /// `involve_fuzz::app_root` copies it into the shared root.  On a
+    /// difference the bytes it should hold are written to the temporary
+    /// directory and the failure names the copy that puts them in place (no
+    /// environment variable: one read from `src/` is a variable of the
+    /// binary's, `docs/cli.md`'s table).
+    #[test]
+    fn the_fuzz_roots_display_scene_is_every_field() {
+        let doc = every_field();
+        let written = read(&doc).unwrap().to_json();
+        let gives = |list: &str, key: &str| {
+            let w = loads(&written).unwrap();
+            let items = list
+                .split('.')
+                .try_fold(&w, |v, k| v.get(k))
+                .cloned()
+                .unwrap_or(Json::Null);
+            matches!(&items, Json::Array(a) if a.iter().any(|x| {
+                x.get(key).is_some_and(|v| !matches!(v, Json::Null))
+                    || matches!(x.get("nodes"), Some(Json::Array(n)) if n.iter().any(|y| {
+                        y.get(key).is_some_and(|v| !matches!(v, Json::Null))
+                    }))
+            }))
+        };
+        for (list, keys) in crate::DISPLAY_FIELDS {
+            for k in *keys {
+                assert!(gives(list, k), "{list}[].{k}: not given");
+            }
+        }
+        for k in crate::DISPLAY_NODE_FIELDS {
+            assert!(gives("tendons.cables", k), "a node's {k}: not given");
+        }
+        for k in crate::DISPLAY_BODY_FIELDS {
+            assert!(gives("bodies", k), "a body's {k}: not given");
+        }
+        assert!(gives("tendons.couplings", "pitch_radius_a"));
+        let p = repo().join("fuzz/scenes/every_display/scene.json");
+        if std::fs::read_to_string(&p).unwrap_or_default() != written {
+            let want = std::env::temp_dir().join("every_display.json");
+            std::fs::write(&want, &written).unwrap();
+            panic!(
+                "{}: not this table's every-field scene as Involve writes it; its bytes are in \
+                 {} (cp it there)",
+                p.display(),
+                want.display()
+            );
+        }
+    }
+
     /// The versions in words (rung E.3): the rule's line and the version
     /// field's text say what [`crate::READ_VERSIONS`] holds, so a version
     /// added to the list fails here until the words follow it.

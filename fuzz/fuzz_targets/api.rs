@@ -57,7 +57,10 @@
 //! Since rung AH.4 (1.23.0) `display` reaches it through raw queries too
 //! (`/api/run?display=1`: each cable's `width`; `/api/nodes?...&display=1`:
 //! each kind's display fields, counted in its cap), over the runs and scenes
-//! alone already in the shared root.
+//! alone already in the shared root.  Since rung AH.8 (1.23.0) the shared
+//! root holds a scene alone that gives every display field and a body's
+//! `shape` (`fuzz/scenes/every_display`), so its seeds reach each field's
+//! given branch, and `/api/run?display=1` each body's `shape`.
 #![no_main]
 
 use std::fmt::Write;

@@ -799,3 +799,65 @@ fn the_apps_fixture_is_the_servers_answer() {
          -p involve-viewer --test display the_apps_fixture_is_the_servers_answer"
     );
 }
+
+/// The `api` fuzz target's display-bearing scene
+/// (`fuzz/scenes/every_display/scene.json`, the scene crate's every-field
+/// scene, rung AH.8 for AH.4's verifier's note 3) is answered with its
+/// display fields given, not null, on both endpoints, so the target's
+/// seeds over it reach the given branches: each kind's fields, each body's
+/// shape and each cord's width.
+#[test]
+fn the_fuzz_roots_display_scene_answers_its_fields_given() {
+    let p = repo().join("fuzz/scenes/every_display/scene.json");
+    let (app, id) = served("display-fuzz-scene", &std::fs::read_to_string(&p).unwrap());
+    let run = loads(&ok(&app, "/api/run", &format!("run={id}&display=1"))).unwrap();
+    let given = |j: &Json, list: &str, key: &str| -> usize {
+        match j.get(list) {
+            Some(Json::Array(a)) => a
+                .iter()
+                .filter(|x| x.get(key).is_some_and(|v| *v != Json::Null))
+                .count(),
+            _ => 0,
+        }
+    };
+    assert!(given(&run, "bodies", "shape") >= 2, "the shapes");
+    assert!(given(&run, "cables", "width") >= 1, "a cord's width");
+    let q = format!(
+        "run={id}&bends=1&couplings=1&pins=1&screws=1&contacts=1&forces=1&stops=1&display=1"
+    );
+    let nodes = loads(&ok(&app, "/api/nodes", &q)).unwrap();
+    for (list, key) in [
+        ("couplings", "face_width"),
+        ("couplings", "teeth_a"),
+        ("couplings", "drawn_radius_a"),
+        ("couplings", "color"),
+        ("pins", "diameter"),
+        ("slots", "diameter"),
+        ("screws", "diameter"),
+        ("contacts", "color"),
+        ("forces", "size"),
+        ("forces", "scene_color"),
+        ("stops", "depth"),
+        ("stops", "color"),
+    ] {
+        assert!(given(&nodes, list, key) >= 1, "{list}[].{key}: not given");
+    }
+    let wraps = match nodes.get("cables") {
+        Some(Json::Array(c)) => c
+            .iter()
+            .filter_map(|c| match c.get("nodes") {
+                Some(Json::Array(n)) => Some(n.clone()),
+                _ => None,
+            })
+            .flatten()
+            .filter(|n| {
+                ["width", "length"]
+                    .iter()
+                    .any(|k| n.get(k).is_some_and(|v| *v != Json::Null))
+            })
+            .count(),
+        _ => 0,
+    };
+    assert!(wraps >= 2, "a wrap's width and a drum's length");
+    println!("the fuzz root's display scene: every kind's fields given on both endpoints");
+}
