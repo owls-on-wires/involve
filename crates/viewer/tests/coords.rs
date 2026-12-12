@@ -675,7 +675,8 @@ fn the_protocol_names_the_parameter() {
         "`meta.coords`",
         "`coords: []`",
         "joints: { dofs: [{body, coord?, driven, drive, rate?}...], stops: [...] }",
-        "joint?}],",
+        // the body's list goes on past it since rung AH.8 (`shape?}],`, display=1's)
+        "joint?,",
         "joint: {kind,",
         "axis_a, axis_b}",
     ] {

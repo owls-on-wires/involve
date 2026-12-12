@@ -534,6 +534,8 @@ fn the_summary_gains_each_cords_width_last() {
                 panic!()
             };
             o.pop();
+            // rung AH.8: and each body's shape, null here
+            pop_shapes(&mut stripped, &Json::Null);
             assert_eq!(dumps(&stripped, &DumpOptions::fastapi()), plain, "{q}");
         }
     }
@@ -562,6 +564,90 @@ fn the_summary_gains_each_cords_width_last() {
         assert_eq!(c.get("width"), Some(&Json::Null), "{c:?}");
     }
     println!("{} particle cables: width null", cables.len());
+}
+
+/// Takes each body's `shape` off the end of its entry in a summary,
+/// checked to be its last; returns those that are not `none`, by name.
+fn pop_shapes(j: &mut Json, none: &Json) -> Vec<(String, Json)> {
+    let Some(Json::Array(bodies)) = (match j {
+        Json::Object(o) => o.iter_mut().find(|(k, _)| k == "bodies").map(|(_, v)| v),
+        _ => None,
+    }) else {
+        panic!("a summary's bodies")
+    };
+    let mut given = Vec::new();
+    for b in bodies.iter_mut() {
+        let name = b
+            .get("name")
+            .and_then(Json::as_str)
+            .unwrap_or("")
+            .to_string();
+        let Json::Object(o) = b else { panic!() };
+        let (k, v) = o.pop().unwrap();
+        assert_eq!(k, "shape", "{name}: the shape is the body's last field");
+        if &v != none {
+            given.push((name, v));
+        }
+    }
+    given
+}
+
+/// `/api/run?display=1`: each body's `shape` last (rung AH.8, 1.23.0),
+/// after its `joint` where it has one and after `looks`' `color` and
+/// `chain`'s `parent` when asked, as the scene's written form holds it,
+/// null where the scene gives none; the answer without it, and with
+/// `display=0`, byte for byte what it was, and with it nothing else moves.
+#[test]
+fn the_summary_gains_each_bodys_shape_last() {
+    let lid = ladder("counterweight_lid");
+    let boxed = r#"{"type": "box", "size": [0.2, 0.012, 0.012], "offset": {"position": [0.1, 0, 0], "quaternion": [0, 0, 0, 1]}}"#;
+    let tube = r#"{"type": "cylinder", "radius": 0.02, "length": 0.05}"#;
+    let given = give(
+        &give(
+            &lid,
+            &[Step::Key("bodies"), Step::At(1)],
+            &[("shape", loads(boxed).unwrap())],
+        ),
+        &[Step::Key("bodies"), Step::At(2)],
+        &[("shape", loads(tube).unwrap())],
+    );
+    let mut n = 0;
+    for (text, want) in [
+        (&lid, Vec::new()),
+        (
+            &given,
+            vec![
+                ("Lid".to_string(), loads(boxed).unwrap()),
+                ("Weight".to_string(), loads(tube).unwrap()),
+            ],
+        ),
+    ] {
+        let (app, id) = served(&format!("display-shape-{}", want.len()), text);
+        for base in ["", "&chain=1&looks=1"] {
+            let q = format!("run={id}{base}");
+            let plain = ok(&app, "/api/run", &q);
+            assert_eq!(plain, ok(&app, "/api/run", &format!("{q}&display=0")));
+            assert!(
+                !plain.contains("\"shape\""),
+                "{q}: no shape without display"
+            );
+            let mut j = loads(&ok(&app, "/api/run", &format!("{q}&display=1"))).unwrap();
+            assert_eq!(pop_shapes(&mut j, &Json::Null), want, "{q}");
+            let Some(Json::Array(cables)) = (match &mut j {
+                Json::Object(o) => o.iter_mut().find(|(k, _)| k == "cables").map(|(_, v)| v),
+                _ => None,
+            }) else {
+                panic!()
+            };
+            for c in cables.iter_mut() {
+                let Json::Object(o) = c else { panic!() };
+                assert_eq!(o.pop().map(|x| x.0).as_deref(), Some("width"));
+            }
+            assert_eq!(dumps(&j, &DumpOptions::fastapi()), plain, "{q}");
+            n += 1;
+        }
+    }
+    println!("{n} summaries: each body's shape last, as given or null");
 }
 
 /// Read as `looks` is, on both endpoints: `-1`, `x`, empty and a fraction

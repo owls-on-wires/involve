@@ -9,6 +9,7 @@
 //!                                        adds each body's parent (rung M.4b); &looks=1
 //!                                        each body's and cable's scene colour (rung F.4);
 //!                                        &display=1 each tendon cord's width (rung AH.4)
+//!                                        and each body's shape (rung AH.8)
 //! GET /api/frames?run=ID&start=I&count=N a chunk of frames (binary, IVF1)
 //! GET /api/mesh?run=ID&body=NAME&faces=B a body's mesh (binary, IVM1)
 //! GET /api/events?run=ID                 events.csv as JSON; &cords=1 adds each event's
@@ -1366,8 +1367,12 @@ impl App {
     /// to each cable a last field, `width` (after `looks`' `color` when both
     /// are asked): a tendon cord's display width (`tendons.cables[].width`,
     /// rung AH.3's ruling Q6 (a), so a flat belt reads as one), or null where
-    /// the scene gives none and for a particle cable.  The bodies have no
-    /// display field yet, and gain none.
+    /// the scene gives none and for a particle cable.  Since rung AH.8
+    /// (1.23.0) it adds to each body a last field, `shape` (after its
+    /// `joint`, when it has one): the box or cylinder the scene gives it to
+    /// draw where it has no mesh (`bodies[].shape`), as the scene's written
+    /// form holds it (`type`, a box's `size` or a cylinder's `radius` and
+    /// `length`, and its `offset` when given), or null.
     #[expect(
         clippy::many_single_char_names,
         reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
@@ -1589,6 +1594,11 @@ impl App {
                         ("axis_b".into(), field("axis_b")),
                     ]),
                 ));
+            }
+            if display {
+                // rung AH.8 (1.23.0): a body's shape, the solid drawn where it has no mesh, as
+                // the scene gives it (its written form's), null where it gives none; last
+                body.push(("shape".into(), field("shape")));
             }
             bodies.push(Json::Object(body));
         }
