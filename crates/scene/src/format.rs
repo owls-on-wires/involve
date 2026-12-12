@@ -2267,7 +2267,10 @@ pub const FIELDS: &[Field] = &[
         D("0 (laid at rest)"),
         &["FORCE", "JOINT_PRELOAD"],
         "Its force at the lay, positive stretched: the rest length is the lay's length less \
-         preload / k.  Not with `rest_length`.  A joint spring's is its moment or force at the \
+         preload / k, and must be > 0, so a preload is < k times the length at the lay (rung \
+         AJ.4, GitHub #24: one at or past it, or two ends laid at one point, is refused (65) \
+         naming the spring and both lengths, by `involve check` as by `involve run`).  Not with \
+         `rest_length`.  A joint spring's is its moment or force at the \
          lay, positive wound past its rest toward +q, so its rest is q0 = -preload / k (a lid \
          held up at +q is laid at a negative preload); not with `rest`, nor on a stiffness of \
          0.",

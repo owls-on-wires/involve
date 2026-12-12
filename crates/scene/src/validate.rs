@@ -579,7 +579,8 @@ pub const RULES: &[&str] = &[
      a `via` or a `wrap` of another tendon cable on the body of the node it is given on, each \
      such node once;",
     "a spring's `stiffness` is > 0 and its `damping` >= 0; it is laid at a `preload` or at a \
-     `rest_length` > 0, not both; its travel's `min_length` and `max_length`, each > 0, are \
+     `rest_length` > 0, not both, its ends apart at the lay and a `preload` < k times its \
+     length there (the rest length it leaves > 0, judged at the lay); its travel's `min_length` and `max_length`, each > 0, are \
      given with `min_length` < `max_length` when both are; its `diameter`, `wire_diameter` \
      and `turns`, when given, are > 0; its `body_a` and `body_b` are bodies of the scene;",
     // rung X.2 (1.14.0): the joint spring
