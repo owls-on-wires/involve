@@ -751,7 +751,8 @@ fn the_protocol_names_the_parameter() {
 /// The app's fixture (`ui/src/fixtures/display.json`, which
 /// `ui/src/decode.test.ts` decodes with `decodeDisplay`) is this server's
 /// own answers, so the two sides cannot drift: `/api/nodes?...&display=1`
-/// on the coupling case's and the latch's scenes given their display fields,
+/// on each kind's case's scene given its display fields (the slot's too,
+/// since rung AH.10),
 /// and `/api/run?display=1` on the tackle's with its cord's `width`.
 /// `INVOLVE_WRITE_DOCS=1` writes it (as the docs' generated pages are).
 #[test]
@@ -779,6 +780,10 @@ fn the_apps_fixture_is_the_servers_answer() {
         ("contact_stop".into(), nodes("contact_stop")),
         ("force".into(), nodes("force")),
         ("pin".into(), nodes("pin")),
+        // the slot's own answer, so the app's decoder meets a slot's
+        // `diameter` as the server writes it (rung AH.10, AH.4's verifier's
+        // note 4: the fixture had no slot entry)
+        ("slot".into(), nodes("slot")),
         ("screw".into(), nodes("screw")),
         ("wrap".into(), nodes("wrap")),
         ("drum".into(), nodes("drum")),

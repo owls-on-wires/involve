@@ -391,6 +391,69 @@
    }
   ]
  },
+ "slot": {
+  "cables": [
+   {
+    "name": "tie",
+    "diameter": 0.001,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Frame",
+      "body_index": 0,
+      "point": [
+       0.0,
+       0.0,
+       0.1
+      ],
+      "normal": null
+     },
+     {
+      "type": "end",
+      "body": "Anchor",
+      "body_index": 1,
+      "point": [
+       0.0,
+       0.0,
+       0.1
+      ],
+      "normal": null
+     }
+    ]
+   }
+  ],
+  "exact": true,
+  "slots": [
+   {
+    "name": "rod_slot",
+    "body_a": "Slider",
+    "body_a_index": 4,
+    "point_a": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "body_b": "Rod",
+    "body_b_index": 3,
+    "line_point": [
+     0.05,
+     0.0,
+     0.0
+    ],
+    "line_dir": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "axis": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "diameter": 0.002
+   }
+  ]
+ },
  "screw": {
   "cables": [
    {

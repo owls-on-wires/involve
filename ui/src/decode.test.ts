@@ -189,6 +189,8 @@ describe("display fields (display=1, rung AH.4)", () => {
     expect(force.color).not.toBe("#ff0000");
     expect(decodeDisplay("force", force)).toEqual({ size: 0.012, color: "#ff0000" });
     expect(decodeDisplay("pin", first("pin", "pins"))).toEqual({ diameter: 0.003 });
+    // a slot's own answer (rung AH.10, AH.4's verifier's note 4)
+    expect(decodeDisplay("slot", first("slot", "slots"))).toEqual({ diameter: 0.002 });
     expect(decodeDisplay("screw", first("screw", "screws"))).toEqual({ diameter: 0.01 });
     const nodes = (key: string) => (list(key, "cables") as { nodes: Record<string, unknown>[] }[]).flatMap((c) => c.nodes);
     const wrap = nodes("wrap").filter((n) => n.type === "wrap");
