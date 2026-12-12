@@ -1041,6 +1041,97 @@ fn a_motors_current_and_stall_are_its_monitors() {
     assert!(cur.iter().all(|c| c.is_nan()));
 }
 
+/// docs/model.md's "Drives" and "The events" (rung AJ.2, GitHub #11,
+/// triage 0015): a motor on a screw is judged on its rate of turn, `|k
+/// v|` with k = 2 pi / pitch, the rate its line reads, not on its travel's
+/// m/s.  #11's minimal scene (its meshes dropped: nothing touches them, and
+/// the run takes 1.23.0's same Newton iterations): one vertical right-hand
+/// screw lifting its own weight on a motor with a `stall_window`.  It turns
+/// near its no-load speed, far above the threshold, and writes no
+/// `motor_stall` (1.23.0 wrote one at one window, `speed` = its travel's
+/// 0.0185 m/s against 1.5 rad/s).  The same screw held by a cord along its
+/// axis, `slack` short of where it lifts to, with a current line: it turns
+/// freely, the cord catches it, the motor stalls, and `motor_stall`'s and
+/// every `motor_current`'s `speed` is |k v| at its frame (`tendon.npz`'s
+/// `v` is the travel's).
+#[test]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a frame index from an event's time times the rate, rounded: small and positive"
+)]
+fn a_screws_motor_monitors_read_its_turn_rate() {
+    let (pitch, stall, noload, fraction, window, rate) = (0.004, 0.01, 30.0, 0.05, 0.3, 1000.0);
+    let k = 2.0 * std::f64::consts::PI / pitch;
+    let threshold = fraction * noload;
+    let scene = |drive: &str, cable: &str| {
+        format!(
+            r#"{{"involve_scene": 16,
+ "bodies": [{{"name": "Frame", "kind": "fixed"}},
+  {{"name": "Screw", "kind": "screw", "position": [0, 0, 0], "axis": [0, 0, 1], "pitch": {pitch},
+    "hand": "right", "mass": 0.05, "com": [0, 0, 0],
+    "inertia": [[3.3e-6, 0, 0], [0, 3.3e-6, 0], [0, 0, 3.3e-6]]}}],
+ "drives": [{{"body": "Screw", "type": "motor", "stall_torque": {stall}, "noload_speed": {noload},
+   "stall_fraction": {fraction}, "duty": [[0, 1], [1, 1]], "stall_window": {window}{drive}}}],
+ "scenario": {{"gravity": [0, 0, -9.81], "duration": 1, "output_rate": {rate}}},
+ "solver": {{"mode": "tendon"}},
+ "tendons": {{"cables": [{{"name": "idle", "EA": 1000, "diameter": 0.001, "nodes": [
+   {{"type": "end", "body": "Frame", "point": [-0.04, 0, -0.05]}},
+   {{"type": "end", "body": "Frame", "point": [0.04, 0, -0.05]}}]}}{cable}]}}}}"#
+        )
+    };
+    let field = |row: &str, key: &str| -> f64 {
+        let v = row.split(&format!("{key}=")).nth(1).unwrap();
+        v.split(' ').next().unwrap().parse().unwrap()
+    };
+    let frame = |row: &str| -> usize {
+        let t: f64 = row.split(',').next().unwrap().parse().unwrap();
+        (t * rate).round() as usize
+    };
+    // #11's minimal scene: turning on its line at the run's end, above the threshold, no event
+    let r = run_scene("model_screw_motor_turning", &scene("", ""));
+    assert_eq!(r.names("dofs"), ["Screw"]);
+    let turn = k * r.last("v")[0];
+    assert!(turn > threshold, "{turn} rad/s against {threshold}");
+    let tau = stall * (1.0 - turn / noload);
+    assert!(tau > 0.0 && tau < stall, "lifting on its line: {tau} N m");
+    assert_eq!(r.events.lines().count(), 1, "{}", r.events);
+    // held by a cord along its axis: it stalls, and each event's speed is |k v| at its frame
+    let current = r#", "current": {"i0": 0.1, "i_stall": 2, "limit": 1}"#;
+    let hold = r#", {"name": "hold", "EA": 1000, "diameter": 0.001, "slack": 0.005, "nodes": [
+   {"type": "end", "body": "Screw", "point": [0, 0, 0]},
+   {"type": "end", "body": "Frame", "point": [0, 0, -0.05]}]}"#;
+    let r = run_scene("model_screw_motor_held", &scene(current, hold));
+    let rows: Vec<&str> = r.events.lines().skip(1).collect();
+    let stalls: Vec<&&str> = rows
+        .iter()
+        .filter(|row| row.contains(",motor_stall,Screw,"))
+        .collect();
+    assert_eq!(stalls.len(), 1, "{}", r.events);
+    let currents: Vec<&&str> = rows
+        .iter()
+        .filter(|row| row.contains(",motor_current,Screw,"))
+        .collect();
+    assert!(!currents.is_empty(), "{}", r.events);
+    for row in stalls.iter().chain(&currents) {
+        let want = (k * r.row("v", frame(row))[0]).abs();
+        let got = field(row, "speed");
+        assert!(
+            (got - want).abs() <= 1e-5 * want.max(1e-9),
+            "{row}: speed {got} against |k v| {want}"
+        );
+    }
+    let s = stalls[0];
+    assert!(field(s, "speed") < threshold, "{s}");
+    assert!((field(s, "threshold") - threshold).abs() < 1e-12, "{s}");
+    // a motor_current while the screw still turns: its speed is the turn's, k times the travel's
+    assert!(
+        currents.iter().any(|row| field(row, "speed") > threshold),
+        "{}",
+        r.events
+    );
+}
+
 /// docs/model.md's "Drives" (rung S.4, S.3's verifier's fault 1): a
 /// motor's current is its own torque's, never a no-back's hold.  A 0.1 kg
 /// arm 0.1 m out on a motor hinge, driven for 0.1 s and then held by its

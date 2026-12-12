@@ -22,8 +22,12 @@
 //!   does: rung S.4, S.3's verifier's fault 4).  The rating a run is
 //!   judged against is declared, the driver's continuous current for one.
 //!
-//! The speed is the joint's own rate, `|v|` (rad/s; relative to its parent
-//! for a hinge in a chain, which is what the motor's shaft turns at), and
+//! The speed is the rate the motor's shaft turns at, the rate its line
+//! reads: the joint's own rate `|v|` (rad/s; relative to its parent for a
+//! hinge in a chain) and on a screw its rate of turn `|k v|`, k its turn
+//! per metre ([`involve_tendon::model::Body::turn`]), never the travel's
+//! m/s (rung AJ.2, GitHub #11: a screw lifting at 29 rad/s of turn moved
+//! 0.0185 m/s, under a 1.5 rad/s threshold, and was called stalled); and
 //! the torque the motor's own on its line
 //! ([`involve_tendon::Solver::motor_applied`]; rung S.4: while a no-back
 //! holds the joint, the hold's reaction is not the motor's torque, and a
@@ -90,7 +94,10 @@ impl MotorMonitor {
             };
             let body = &md.bodies[w.body].name;
             let duty = m.duty(t);
-            let speed = sol.v[w.dof].abs();
+            // the motor's line on a screw reads its turn k v (rung X.3), so the stall and the
+            // current's speed do too (rung AJ.2, #11); a hinge or a slide has no turn
+            let k = md.bodies[w.body].turn().unwrap_or(1.0);
+            let speed = (k * sol.v[w.dof]).abs();
             let (tq, cur) = (tau[w.body], current[w.body]);
             let thresh = m.stall_fraction * m.w0.abs() * duty.abs();
             let stalled = duty != 0.0 && speed < thresh;
