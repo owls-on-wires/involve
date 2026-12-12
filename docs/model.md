@@ -1934,7 +1934,8 @@ along the line between its two ends:
 - it is laid at a `preload` (its force at the lay, so L0 is the lay's
   length less preload / k; zero lays it at rest) or at a `rest_length`.
   A preload that leaves no rest length, or two ends laid at one point
-  (no line to pull along), is refused (65) naming the spring;
+  (no line to pull along), is refused (65) naming the spring, by `check`
+  as by `run`;
 - it has no contact at zero length: a step that brings its two ends
   through each other stops the run (exit 1) naming the spring, as a
   span that runs out does.
@@ -3077,7 +3078,11 @@ refused (65) with the stop's own words, "stop A.f|B.g: the faces do not
 face each other (normals not opposed)" (since 1.21.1). A scene the
 tendon model cannot be built from (a body with nothing to move, a stop
 whose faces are not opposed, a motor on a slide) is refused by `check`
-with `run`'s words and status (65).
+with `run`'s words and status (65); since 1.23.1 so is one the lay
+cannot place (a spring whose preload over its stiffness leaves no rest
+length, a spring or force law laid with its two ends at one point). A
+bumper laid compressed is the design check's REFUSE at `check`, and
+a refusal (65) at `run`.
 
 `--no-check` skips the start checks and the design check; the run's
 monitors still report what happens, and a finished run's stdout says
