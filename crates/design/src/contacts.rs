@@ -22,8 +22,11 @@
 //!   bodies fixed or prescribed, as a stop's (a free body may be brought to
 //!   its contact by the dynamics, which the check does not solve).
 //! - REFUSE the patches do not meet where the gap closes: at the pose where
-//!   it closes (a slide's travel by the gap over its rate, or rest where
-//!   the gap is within `STOP_PAST`), the found point inside the face's
+//!   it closes (for a pair the drives close, its closer a drive's
+//!   coordinate, the first pose along the stroke where the gap is within
+//!   `STOP_PAST`, rung AJ.5 and GitHub #28's dog clutch; else the lay's
+//!   linear closing, a slide's travel by the gap over its rate, or rest
+//!   where the gap is within `STOP_PAST`), the found point inside the face's
 //!   extent (`Gap::inside`; a bore's: the two axial ranges overlap) and a's
 //!   patch facing b there ([`facing`]: an arc or a tube range that leaves
 //!   the direction toward b off the patch bears with its patch's edge,
@@ -163,6 +166,57 @@ fn rates(md: &Model, c: &Contact, q: &[f64], gp: &Gap) -> Vec<f64> {
     rate
 }
 
+/// The first pose along the stroke where the contact's gap comes within
+/// `STOP_PAST` (rung AJ.5, GitHub #28), as `(Some(t), q)`: a stroke pose
+/// whose gap is within it, else, between the last pose open by more and the
+/// first past by more, the pose on the stroke's own interpolation (the
+/// coordinates lerped between the two, as its sub-steps lerp them) where the
+/// gap reaches it, found by halving on the gap's sign: the stroke's poses are
+/// a sixteenth of the run apart, and a dog turning at 6 rad/s passes through
+/// its lug by 0.19 mm between two (the minimal's, 0.675 s to 0.75 s).  The
+/// halvings stop at `f64::MANTISSA_DIGITS`, where the step along the segment
+/// is under an ulp of its unit length; there the pose on the closed side is
+/// taken.  `None` where the gap is never within `STOP_PAST` at or after the
+/// first pose, or the first pose (rest) is already past, which the
+/// past-at-rest rule refuses on its own.  A gap that comes within and goes
+/// out again between two open poses is not seen, as the drives-move-it-past
+/// rule does not see it.  A loop's coordinates (rung W.5) between two poses
+/// are lerped too, not closed: the segment is the stroke's own sub-step.
+fn stroke_close(md: &Model, c: &Contact, s: &Stroke) -> Option<(Option<f64>, Vec<f64>)> {
+    let gap = |q: &[f64]| gap_at(c, &md.tree.at(q).poses).map(|gp| gp.g);
+    let mut last: Option<(f64, &[f64])> = None;
+    for p in &s.poses {
+        let g = gap_at(c, &p.poses)?.g;
+        if g.abs() <= STOP_PAST {
+            return Some((Some(p.t), p.q.clone()));
+        }
+        if g < -STOP_PAST {
+            // the pose before was open by more than STOP_PAST (within it, or past, returned)
+            let (t0, q0) = last?;
+            // halve [0, 1] along q0 -> p.q, the open end lo, the past end hi
+            let at = |u: f64| -> Vec<f64> {
+                q0.iter().zip(&p.q).map(|(a, b)| a + u * (b - a)).collect()
+            };
+            let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
+            for _ in 0..f64::MANTISSA_DIGITS {
+                let mid = 0.5 * (lo + hi);
+                let gm = gap(&at(mid))?;
+                if gm.abs() <= STOP_PAST {
+                    return Some((Some(t0 + mid * (p.t - t0)), at(mid)));
+                }
+                if gm > STOP_PAST {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            return Some((Some(t0 + hi * (p.t - t0)), at(hi)));
+        }
+        last = Some((p.t, &p.q));
+    }
+    None
+}
+
 /// The `stop` class's rules on each contact over the stroke (the module
 /// docs).
 #[expect(
@@ -280,17 +334,35 @@ pub fn check(scene: &Scene, s: &Stroke, found: &mut Findings) {
                 );
             }
         }
-        // do the patches meet where the gap closes?
-        let q_close = match closer {
-            Some(i) if md.tree.frames()[md.dofs[i]].joint == Joint::Slide => {
+        // do the patches meet where the gap closes?  A pair the drives close (its closer a
+        // drive's coordinate, as every coordinate that moves a pair of fixed or prescribed
+        // bodies is) is judged where the stroke closes it (rung AJ.5, GitHub #28: a dog the
+        // Shifter's table carries in from beside its face was judged at the lay's linear
+        // closing, the lug still beside it); a pair a free coordinate closes, or one the
+        // stroke never closes, where the lay's linear closing puts it, as before
+        let on_stroke = closer
+            .filter(|&i| s.prescribed[i])
+            .and_then(|_| stroke_close(md, c, s));
+        let q_close = match (on_stroke, closer) {
+            (Some(tq), _) => Some(tq),
+            (None, Some(i)) if md.tree.frames()[md.dofs[i]].joint == Joint::Slide => {
                 let mut q = rest.q.clone();
                 q[i] += -g0.g / rate[i];
-                Some(q)
+                Some((None, q))
             }
-            _ if g0.g.abs() <= STOP_PAST => Some(rest.q.clone()),
+            _ if g0.g.abs() <= STOP_PAST => Some((None, rest.q.clone())),
             _ => None,
         };
-        let Some(q) = q_close else { continue };
+        let Some((t_close, q)) = q_close else {
+            continue;
+        };
+        let mk = |level, reason: String| {
+            let f = mk(level, reason);
+            match t_close {
+                Some(t) => f.at(t),
+                None => f,
+            }
+        };
         let poses = md.tree.at(&q).poses;
         let Some(gc) = gap_at(c, &poses) else {
             continue;
@@ -546,6 +618,45 @@ mod tests {
             got[0].1.starts_with("a line contact not exact: Lever.tip touches Block.top along a line, borne at its middle, and Lever's joint tilts it"),
             "{got:?}"
         );
+    }
+
+    /// GitHub #28 (triage 0032), rung AJ.5: the fixture `contact/dog_carried_in`
+    /// (the report's minimal) is judged at the pose where the stroke closes its
+    /// gap, not at the lay's linear closing.  The dog's face lies in a plane
+    /// through the Gear's axis x (its point on +y, its normal +z, so the
+    /// Gear's positive turn carries it toward its normal), turning at the
+    /// drive's 6 rad/s; the Shifter's table has carried the lug to x = 0 by
+    /// 0.4 s, at (y, z) = (-3, -13) mm, so the face reaches it when it has
+    /// turned to the lug's angle about x, `atan2(-0.013, -0.003)` mod a turn,
+    /// at that over the rate (0.7476 s).  Found within `STOP_PAST` along
+    /// the face's turn at the lug's radius: within `STOP_PAST / r / rate` s
+    /// of it, a pose between the stroke's sampled ones.  Both the minimal
+    /// and its control's (the table stopping 0.1 mm short of the dog's
+    /// edge) closer is the Shifter, a drive's coordinate.
+    #[test]
+    fn a_pair_the_drives_close_is_judged_where_the_stroke_closes_it() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/design/contact/dog_carried_in");
+        let path = dir.join("scene.json");
+        let sc = Scene::parse(&std::fs::read_to_string(&path).unwrap(), Some(path)).unwrap();
+        sc.validate().unwrap();
+        let st = Stroke::new(&sc).unwrap().unwrap();
+        let dog = &st.model.contacts[0];
+        let (rate, lug) = (6.0_f64, [-0.003_f64, -0.013_f64]);
+        let want = lug[1].atan2(lug[0]).rem_euclid(TAU) / rate;
+        let radius = lug[0].hypot(lug[1]);
+        let (t, q) = stroke_close(&st.model, dog, &st).unwrap();
+        let t = t.unwrap();
+        assert!((t - want).abs() <= STOP_PAST / radius / rate, "{t} {want}");
+        // a pose between the sampled ones, the gap within STOP_PAST there
+        assert!(
+            st.poses
+                .iter()
+                .all(|p| (p.t - t).abs() > STOP_PAST / radius / rate),
+            "{t}"
+        );
+        let gp = gap_at(dog, &st.model.tree.at(&q).poses).unwrap();
+        assert!(gp.g.abs() <= STOP_PAST && gp.inside, "{gp:?}");
     }
 
     /// [`facing`] on each patch kind: a point every way; a cylinder within

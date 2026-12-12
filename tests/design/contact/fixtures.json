@@ -22,5 +22,23 @@
   "class": "stop",
   "want": "none",
   "why": "the collar's point 10 um inside the land's edge"
+ },
+ {
+  "scene": "contact/dog_carried_in/scene.json",
+  "class": "stop",
+  "want": "none",
+  "why": "GitHub #28's minimal (triage 0032): a lug laid 9 mm beside a turning dog, carried onto its middle by the Shifter's table before the dog comes round; judged where the stroke closes the gap, the patches meet"
+ },
+ {
+  "scene": "contact/dog_carried_short/scene.json",
+  "class": "stop",
+  "want": "REFUSE",
+  "why": "#28's control: the same table stopping 6.9 mm in, the lug 0.1 mm short of the dog's edge, so the patches never meet"
+ },
+ {
+  "scene": "contact/dog_laid_in/scene.json",
+  "class": "stop",
+  "want": "none",
+  "why": "#28's report's own control: the lug laid on the dog's middle, the table held; runs as the minimal does"
  }
 ]
