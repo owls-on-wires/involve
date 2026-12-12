@@ -216,9 +216,10 @@ A scene that gives one is written as version 17; every other scene as
 before, byte for byte (`crates/scene/tests/looks.rs`, `shapes.rs`). The
 joint spring's four fields already were (above). A field on a node type
 that has none is refused naming the type ("an end node"). The
-`scene_json` fuzz corpus gained 81 inputs over the fields and a scene
-stating version 18, refused as newer; `STABILITY.md`'s counts are held
-to `looks.rs` by a test.
+`scene_json` fuzz corpus gained 116 inputs: 81 over the fields (AH.3),
+1 stating version 18, refused as newer (AH.4), and 34 giving a body's
+shape (AH.8); `STABILITY.md`'s counts are held to `looks.rs` and
+`shapes.rs` by a test each.
 
 **`display=1`** (AH.4, AH.8, ruling Q1) on `/api/run` (each cord's
 `width`, each body's `shape` as the scene gives it) and `/api/nodes`
