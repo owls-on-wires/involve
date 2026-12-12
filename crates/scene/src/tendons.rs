@@ -1179,15 +1179,21 @@ const NODE_LOOKS: [(&str, &[&str]); 3] = [
 /// refused by name on a node of a type `t` that does not draw it (an `end`,
 /// a `via` or a `runner` has no sheave or barrel to size or colour).
 fn node_looks(o: &Obj, t: &str) -> Result<Looks, SceneError> {
+    // "an end node", "a via node" (AH.3's verifier's note 3: the refusal read "a end node")
+    let a = if t.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        "an"
+    } else {
+        "a"
+    };
     for (key, types) in NODE_LOOKS {
         if !types.contains(&t)
             && let Some(x) = o.get(key)
         {
             return Err(SceneError::new(
                 &o.at(key),
-                format!("{}, on a {t:?} node", x.brief()),
+                format!("{}, on {a} {t:?} node", x.brief()),
                 format!(
-                    "no {key} on a {t} node: a {} node's only",
+                    "no {key} on {a} {t} node: a {} node's only",
                     types.join(" or a ")
                 ),
             ));
