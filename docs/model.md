@@ -1456,7 +1456,11 @@ body; at the first frame the torque reads zero, so the current is `i0`
 than `stall_fraction` (a share; `scene-format.md` gives its default)
 of `noload_speed` x |duty|
 for `stall_window` seconds: the firmware's own stall, no encoder
-progress while driven. A motor without a `limit` is not judged for its
+progress while driven. The rate judged is the one in the motor's line:
+on a screw its rate of turn, |`2 pi / pitch` x the travel's rate| in
+rad/s, not the travel's m/s (since 1.23.1; 1.23.0 judged the travel's,
+and a screw lifting near its no-load speed was called stalled one
+window after its duty started). A motor without a `limit` is not judged for its
 current, one without a `stall_window` not for a stall. A stall shorter
 than a frame's interval is caught only if a frame falls in it, so a run
 that must time one finely writes more frames. Before 1.3.0 the tendon
@@ -1487,6 +1491,8 @@ copy of the Python engine patched with Involve's damped catch and its
 split, "Cords"),
 `a_drive_holds_a_two_link_arm_with_its_weights_moments`,
 `a_motors_current_and_stall_are_its_monitors`,
+`a_screws_motor_monitors_read_its_turn_rate` (a screw judged on its
+rate of turn),
 `a_spring_past_its_travel_is_one_event_and_one_inside_none`,
 `a_no_backs_hold_draws_no_motor_current`,
 `what_a_scene_may_not_ask_for_is_refused`,
@@ -3666,7 +3672,8 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   (m, L0).
 - `motor_stall` (`body`, the motor's): a motor stalled for its
   `stall_window` (see "Drives"), once a spell: a frame not stalled ends
-  the spell. Values: `speed` (rad/s, the joint's), `threshold` (rad/s,
+  the spell. Values: `speed` (rad/s, the joint's; a screw's rate of
+  turn), `threshold` (rad/s,
   `stall_fraction` x `noload_speed` x |duty|), `noload` (rad/s), `duty`,
   `since` (s, the spell's first frame), `window` (s), `torque` (N m,
   the motor's own on its line), `current` (A; nan without a current
@@ -3681,7 +3688,7 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   declare the rating to judge it against, a driver's continuous current
   for one. Values:
   `current`, `limit` (A), `torque` (N m, the motor's own), `duty`,
-  `speed` (rad/s).
+  `speed` (rad/s; a screw's rate of turn, as `motor_stall`'s).
 - `twist_slack` (`cable/body`, the segment's first node's body): a
   twisted segment gone slack, its helix shorter than its rest length
   (see "Twisted segments"), once a spell. A sleeve's each segment is its
@@ -3751,6 +3758,7 @@ summary.md lists the events grouped by kind after its notes.
 Proved by: `values_print_as_python`, `tests/smoke/T1/faults`,
 `a_segment_run_out_stops_the_run_with_its_event`,
 `a_motors_current_and_stall_are_its_monitors`,
+`a_screws_motor_monitors_read_its_turn_rate`,
 `the_smoke_runs_are_the_references_bits`, `t_1_route_events` (full
 tier), `faults_events_and_summary_equal_the_reference`,
 `refusals_equal_the_reference` (full tier), `twist_slack_is_one_event_a_spell`,
