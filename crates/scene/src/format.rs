@@ -2075,7 +2075,7 @@ pub const FIELDS: &[Field] = &[
         "number (m)",
         D("none (the viewer's rule sizes it)"),
         &["DISPLAY_LENGTH"],
-        "A screw's thread's drawn outer diameter, beside its mean `radius` (the design check is to warn under 2 x `radius`); refused on a joint whose body is not a screw.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
+        "A screw's thread's drawn outer diameter, beside its mean `radius`; refused on a joint whose body is not a screw.  No solver or output reads it (rung AH.3, 1.23.0); the design check reads it only to warn at or under 2 x `radius` (`screw N: diameter`, rung AH.4).  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
     ),
     // tendons.joints[].pin
     f(
@@ -2306,8 +2306,9 @@ pub const FIELDS: &[Field] = &[
         "`body_a`'s pitch radius, > 0: the ratio is derived from it (two hinges: the radii's \
          quotient, its sign from the axes and the mesh; a rack: the metres of rack a radian, \
          its sign from the pose).  Refused on a slide.  Beside a `ratio` on two hinges (rung \
-         AH.3, 1.23.0, ruling Q2 (a)) it is drawn and not read by the solver, the other side's \
-         drawn from the ratio when it is left out; a scene with one there is written as version \
+         AH.3, 1.23.0, ruling Q2 (a)) it is drawn and not read by the solver (the design check \
+         reads it only to warn where the two radii contradict the ratio or the teeth, rung \
+         AH.4), the other side's drawn from the ratio when it is left out; a scene with one there is written as version \
          {DISPLAY_SCENE_VERSION}.",
     ),
     f(
@@ -2348,14 +2349,14 @@ pub const FIELDS: &[Field] = &[
         "integer",
         D("none (the viewer's rule sizes it)"),
         &["TEETH"],
-        "`body_a`'s gear's tooth count (a worm's starts), drawn at it; refused on a slide's side (a rack is drawn from its pinion's pitch).  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
+        "`body_a`'s gear's tooth count (a worm's starts), drawn at it; refused on a slide's side (a rack is drawn from its pinion's pitch).  No solver or output reads it (rung AH.3, 1.23.0); the design check reads it only to warn where the teeth contradict the `ratio` (`teeth_a / teeth_b` against its size) or the pitch radii's module (`coupling N: teeth`, `coupling N: module`, rung AH.4).  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
     ),
     f(
         "tendons.couplings[].teeth_b",
         "integer",
         D("none (the viewer's rule sizes it)"),
         &["TEETH"],
-        "`body_b`'s gear's tooth count, as `teeth_a` is `body_a`'s.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
+        "`body_b`'s gear's tooth count, as `teeth_a` is `body_a`'s.  No solver or output reads it (rung AH.3, 1.23.0); the design check reads it only to warn, as `teeth_a`'s row says.  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
     ),
     f(
         "tendons.couplings[].color",
@@ -2417,7 +2418,7 @@ pub const FIELDS: &[Field] = &[
         "number (m)",
         D("none (the viewer's rule sizes it)"),
         &["DISPLAY_LENGTH"],
-        "The pin's drawn diameter.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
+        "The pin's drawn diameter.  No solver or output reads it (rung AH.3, 1.23.0); the design check reads it only to warn where it is not twice the `pin`'s `radius` of the joint the pin is the pin of (`pin N: diameter`, rung AH.4).  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
     ),
     f(
         "tendons.slots[].name",

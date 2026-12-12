@@ -99,12 +99,14 @@ const NODE_TYPES_IN_WORDS_BYTES: [u8; NODE_TYPES_IN_WORDS_LEN] = {
 /// here under one name so that what reads them is found by it.  Every one
 /// is optional and `None` when the scene does not give it: the viewer then
 /// draws the kind as its rule sizes it today, so a scene without them looks
-/// as it did and is written byte for byte as it was.  **No solver, check or
+/// as it did and is written byte for byte as it was.  **No solver and no
 /// output reads one**, as no solver reads a `color` (rung F.3):
 /// `crates/scene/tests/looks.rs` fails when a file under `crates/tendon/src`
-/// or `crates/output/src` names `looks` or `Looks`.  The design check may
-/// (goal-v1.23.0's WARN where a solver field contradicts one), a later
-/// rung's.
+/// or `crates/output/src` names `looks` or `Looks`.  The design check reads
+/// a coupling's teeth and its pitch radii beside a ratio, a pin's and a
+/// screw's `diameter` only to WARN where a solver field contradicts them
+/// (rung AH.4, `involve_design::displays`); nothing it refuses, and nothing
+/// a run computes, follows from one.
 ///
 /// Each element reads only its own fields (the format page's rows); the
 /// others stay `None`.  The lengths are held to `DISPLAY_LENGTH`, the
@@ -123,7 +125,8 @@ pub struct Looks {
     pub length: Option<f64>,
     /// A diameter (m): a pin's or a slot's pin, a screw's thread (its
     /// `tendons.joints[]` entry, beside the thread's mean `radius`, ruling
-    /// Q7 (a)).
+    /// Q7 (a)).  The design check reads a pin's against its joint's `pin`
+    /// radius and a screw's against twice its `radius`, to WARN (rung AH.4).
     pub diameter: Option<f64>,
     /// A stop's drawn block's depth behind its face (m).
     pub depth: Option<f64>,
@@ -133,7 +136,8 @@ pub struct Looks {
     /// A coupling's gears' face width, along their axes (m).
     pub face_width: Option<f64>,
     /// A coupling's `body_a` gear's tooth count (a hinge's side only; a
-    /// worm's starts).
+    /// worm's starts).  The design check reads both counts against the
+    /// `ratio` and the pitch radii's module, to WARN (rung AH.4).
     pub teeth_a: Option<i64>,
     /// A coupling's `body_b` gear's tooth count (a hinge's side only).
     pub teeth_b: Option<i64>,

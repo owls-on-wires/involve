@@ -319,7 +319,8 @@ pub const FORCE_SCENE_VERSION: i64 = BALL_SCENE_VERSION + 1;
 /// does not have (or, a stop's, reads it and draws nothing), and every
 /// scene without one is written as it was (2 to 16), byte for byte.  A
 /// field given and not null raises it (null is refused by the reader).
-/// No solver, check or output reads one ([`crate::tendons::Looks`]).
+/// No solver or output reads one, and the design check only to WARN
+/// ([`crate::tendons::Looks`]).
 pub const DISPLAY_SCENE_VERSION: i64 = FORCE_SCENE_VERSION + 1;
 /// The fields that raise the version written to [`DISPLAY_SCENE_VERSION`]
 /// (rung AH.3), as [`APPEARANCE_FIELDS`] lists its own: (the list, its

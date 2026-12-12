@@ -642,13 +642,14 @@ pub const RULES: &[&str] = &[
      `drum`'s, a force law's, a stop's, a contact's) is a string `\"#rrggbb\"`: a `#` and six \
      hexadecimal digits;",
     // rung AH.3 (1.23.0)
-    "a display field is read by no solver, check or output and is given or left out, never \
-     null: each length (a coupling's `face_width`, a `wrap`'s or a tendon cable's `width`, a \
-     `drum`'s `length`, a pin's, a slot's or a screw's joint's `diameter`, a stop's `depth`, a \
-     force law's `size`) is held to DISPLAY_LENGTH and a coupling's `teeth_a` and `teeth_b`, \
-     whole numbers, to TEETH; a node's `width` is a `wrap`'s only, its `length` a `drum`'s \
-     only and its `color` either's; a joint's `diameter` is a screw's only; a coupling's \
-     teeth are given on a hinge's side only;",
+    "a display field is read by no solver and no output, and by the design check only to \
+     warn where a solver field contradicts it; it is given or left out, never null: each \
+     length (a coupling's `face_width`, a `wrap`'s or a tendon cable's `width`, a `drum`'s \
+     `length`, a pin's, a slot's or a screw's joint's `diameter`, a stop's `depth`, a force \
+     law's `size`) is held to DISPLAY_LENGTH and a coupling's `teeth_a` and `teeth_b`, whole \
+     numbers, to TEETH; a node's `width` is a `wrap`'s only, its `length` a `drum`'s only and \
+     its `color` either's; a joint's `diameter` is a screw's only; a coupling's teeth are \
+     given on a hinge's side only;",
     // rung AA.2 (1.17.0)
     "a joint's `pin_radius` is a hinge's (`hinge` or `driven`), > 0 and held to RADIUS; its \
      `pin` is a hinge's or a slide's (refused on a `fixed`, `free` or `screw` body), lists \
@@ -2373,7 +2374,7 @@ pub const DISPLAY_LENGTH: Limit = lim(
     RADIUS.open_lo,
     RADIUS.hi,
     "as RADIUS (the ruling Q4 (a)): positive, a size of zero draws nothing; 1 km as LENGTH. \
-     No solver, check or output reads it",
+     No solver or output reads it; the design check warns where a solver field contradicts it",
 );
 /// A coupling's gear's tooth count (rung AH.3, 1.23.0, the owner's ruling
 /// Q4 (a)): `teeth_a` and `teeth_b`, whole numbers.
