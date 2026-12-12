@@ -1136,3 +1136,53 @@ fn a_telemetry_file_that_cannot_be_written_is_said_and_the_run_goes_on() {
     assert!(!stderr(&o).contains("INVOLVE_TELEMETRY"));
     assert_eq!(std::fs::metadata(&t).unwrap().len(), 0);
 }
+
+/// The stop names its row (rung AJ.1, goal-v1.23.1's item 1): GitHub #15's minimal scene (the
+/// triage of 2026-12-12, folder 0019: a blade pressed by a spring's 3 N preload through the
+/// contact `latch`, mu 0.3, onto a lever held on a stop, every body at rest) stops at 0.0885 s,
+/// as on 1.23.0, and the message says after 1.23.0's words the worst row of the step's solve
+/// at the halving's floor: its kind and element by the scene's names, its residual, and its
+/// ratio to float64's floor, which a residual that is real (not roundoff) leaves above 1.
+#[test]
+fn a_stop_that_does_not_converge_names_its_worst_row() {
+    let scene =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/stall/triage-0019-minimal.iscene");
+    let out = tmp("stall_row").join("run.isim");
+    let o = run(&[&"run", &scene, &"--out", &out, &"-q", &"--force"], &[]);
+    let e = stderr(&o);
+    assert_eq!(o.status.code(), Some(1), "{e}");
+    let prefix = "TendonError: t = 0.0885 s: the step does not converge at h = 3.91e-07 s: ";
+    let at = e
+        .find(prefix)
+        .unwrap_or_else(|| panic!("1.23.0's words: {e}"));
+    let tail = e[at + prefix.len()..].trim_end();
+    let row = "its worst row is the contact friction row of contact \"latch\", residual ";
+    let rest = tail
+        .strip_prefix(row)
+        .unwrap_or_else(|| panic!("the row: {tail}"));
+    let (resid, floor) = rest.split_once(", ").unwrap_or_else(|| panic!("{tail}"));
+    let resid: f64 = resid
+        .parse()
+        .unwrap_or_else(|_| panic!("the residual: {tail}"));
+    assert!(resid > 0.0 && resid.is_finite(), "{tail}");
+    let ratio = floor
+        .strip_prefix("not at float64's floor (")
+        .and_then(|r| r.strip_suffix(" times it)"))
+        .unwrap_or_else(|| panic!("the floor: {tail}"));
+    let ratio: f64 = ratio
+        .parse()
+        .unwrap_or_else(|_| panic!("the ratio: {tail}"));
+    assert!(ratio > 1.0, "{tail}");
+    // docs/model.md ("The step") quotes this run's row, its words between "its worst row is "
+    // and ", residual", in a code span broken across lines: the page holds them as the run
+    // prints them (ground rule 9)
+    let page =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/model.md"))
+            .unwrap();
+    let flat = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+    let said = &row["its worst row is ".len()..row.len() - ", residual ".len()];
+    assert!(
+        flat(&page).contains(&format!("`{}`", flat(said))),
+        "docs/model.md does not quote the run's `{said}`"
+    );
+}
