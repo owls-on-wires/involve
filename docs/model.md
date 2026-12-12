@@ -410,7 +410,10 @@ rate, a joint of more than one coordinate's n of them relative to its
 parent.
 
 A friction coefficient on a joint in a chain is taken since 1.17.0.
-Its normal force is the joint's reaction: what the parent exerts on the
+A joint is in a chain when it has a parent or carries a body: a hinge
+or a slide on the world that carries a body (a latch hinged on a sash,
+an arm on a carriage) is in a chain too, and its `mu` reads its
+reaction as a chained joint's does. Its normal force is the joint's reaction: what the parent exerts on the
 body through the joint, which carries the bodies beyond it and their
 inertia ("Friction at a joint"; "Reactions" under "The output
 quantities"). It is read from the last
@@ -473,6 +476,10 @@ recursion and its arrays, rung AA.3),
 `the_lags_gain_is_the_carried_bodies_mu_r_p_m_c_over_i`,
 `a_pins_friction_the_reaction_cannot_give_is_refused_by_name` (the
 friction that reads them, rung AA.4),
+`a_reaction_read_mu_is_refused_only_across_its_joints_subtree` and
+`exit_65_a_reaction_read_mu_only_beside_an_element_across_its_joint`
+(a world slide that carries a hinge reads its reaction, refused only
+for an element across its subtree, rung AJ.3),
 `the_quasi_static_reactions_are_the_carried_weights_and_loads`,
 `a_slides_pin_load_is_the_part_across_its_travel` (the design check's
 pin load, rung AA.5), `docs/examples/19-arm/claims.json` (a two-link
@@ -1129,7 +1136,10 @@ friction table alone gives a slide none. One entry for each body.
 A slide's friction is Coulomb: the force along its axis is at most mu
 times the normal force, plus `drag` (N). The normal force is the part
 across the slide's axis of the force on the body itself: its cords'
-pull, its weight and its loads (not a stop's force). While the force
+pull, its weight and its loads (not a stop's force). That is a slide on
+the world that carries no body; a slide that carries one, or has a
+parent, is in a chain and reads its reaction, which holds the bodies it
+carries (below). While the force
 needed to hold the slide is under that bound it sticks; past it, it
 slides and the friction is the bound, against the motion.
 
@@ -1209,7 +1219,10 @@ everything the joint carries.
 - A slide's force is at most `drag` + `mu` x the reaction across its
   axis.
 - A hinge on the world without a pin and a slide on the world keep
-  their normal force as above.
+  their normal force as above when they carry no body. A joint on the
+  world that carries a body is in a chain ("Parents and chains"): its
+  `mu` reads its reaction, which holds the bodies it carries, their
+  weight and their inertia.
 
 Reading the reaction one step late is first order in the step, as the
 step itself is. On the ladder's chained pendulum it moves the swing's
@@ -1239,13 +1252,22 @@ centre, as it is on any link: such a hold is refused. A `drag` holds a
 joint there, or a motor at its stall, as `docs/examples/19-arm` holds
 its arm, its pins' friction a band about the motors' hold.
 
-A `mu` that reads the reaction is also refused (65) on a model whose
-reactions leave an element out. Those elements are a coupling, a law, a
-runner, a twisted cord, or a friction against a body that is not the
-joint's parent (`meta.reaction_omits`). Their part across a joint is in
-no reaction, so the pin's load would be short of it: "... on a model
-whose reactions hold every force across a joint; found coupling:mesh
-...".
+A `mu` that reads the reaction is also refused (65) where an element
+the reactions leave out acts across its joint. Those elements are a
+coupling, a law, a runner, a twisted cord, or a friction against a body
+that is not the joint's parent (`meta.reaction_omits`), and such an
+element acts across a joint when some of the bodies it acts on are in
+the subtree the joint carries (its body and every body beyond it) and
+some are outside it. Its part across the joint is in no reaction, so
+the pin's load would be short of it: "... on a model whose reactions
+hold every force across a joint; found coupling:mesh ...", naming the
+first such joint and the elements across it. An element with all its
+bodies inside the subtree acts on it as an equal and opposite pair,
+whose sum the reaction does not need, and one with all its bodies
+outside acts on nothing the joint carries: neither is refused, so a
+rough slide that carries a latch runs beside a gear pair elsewhere in
+the machine. Before 1.23.1 any such element anywhere in the scene
+refused every `mu` that reads a reaction.
 
 A hinge's `mu` with neither a `radius` nor a pin radius is refused, and a hinge's entry
 may name a `parent` only when it is the hinge's own `bodies[].parent`:
@@ -1357,6 +1379,12 @@ as slide), `a_mu_beside_a_pin_reads_the_joints_reaction`,
 `the_lags_gain_is_the_carried_bodies_mu_r_p_m_c_over_i`,
 `a_pins_friction_the_reaction_cannot_give_is_refused_by_name`,
 `exit_65_a_pins_friction_the_reaction_cannot_give`,
+`a_reaction_read_mu_is_refused_only_across_its_joints_subtree` (the issue's
+two minimal scenes taken, a law from a gear to the carriage refused, a
+coupling inside the subtree taken, rung AJ.3),
+`exit_65_a_reaction_read_mu_only_beside_an_element_across_its_joint`
+(the scenes as the issue packed them checked and run; the law across
+refused by `check` and `run`),
 `docs/examples/16-lead-screw/claims.json` (the platform held by its
 thread's friction with the duty at zero, the friction torque the
 weight's moment through the thread, and with a coarser lead running

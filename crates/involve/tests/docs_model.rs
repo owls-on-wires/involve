@@ -2501,6 +2501,8 @@ fn the_reactions_sections_state_their_rules_and_name_their_proofs() {
                 "It is read from the last accepted step",
                 "What a chain may still not have:",
                 "\"Reactions\" under \"The output quantities\"",
+                // rung AJ.3 (GitHub #16, #31 item 2): a joint on the world that carries a body
+                "A joint is in a chain when it has a parent or carries a body",
             ],
         ),
         (
@@ -2514,6 +2516,11 @@ fn the_reactions_sections_state_their_rules_and_name_their_proofs() {
                 "the hold takes `mu` x `pin_radius` at least `d sin(theta)`",
                 "the gain is then at least `M d^2 sin(theta) / I_a`",
                 "Near hanging the hold is light, its gain small, and it runs.",
+                // rung AJ.3 (GitHub #16, #31 item 2): a carrying world joint reads its
+                // reaction, and the refusal's scope is the subtree the joint carries
+                "A joint on the world that carries a body is in a chain",
+                "some of the bodies it acts on are in the subtree the joint carries",
+                "neither is refused",
             ],
         ),
         (
@@ -2596,6 +2603,20 @@ fn the_reactions_sections_state_their_rules_and_name_their_proofs() {
         {
             assert!(
                 proved.contains(&p),
+                "docs/model.md's {title:?} does not name {p} among its proofs"
+            );
+        }
+    }
+    // rung AJ.3 (GitHub #16): the two sections that state the refusal's scope name its proofs
+    for title in ["Parents and chains", "Friction at a joint"] {
+        let flat = section(text, title);
+        let proved = &flat[flat.find("Proved by:").expect("its Proved by")..];
+        for p in [
+            "`a_reaction_read_mu_is_refused_only_across_its_joints_subtree`",
+            "`exit_65_a_reaction_read_mu_only_beside_an_element_across_its_joint`",
+        ] {
+            assert!(
+                proved.contains(p),
                 "docs/model.md's {title:?} does not name {p} among its proofs"
             );
         }
