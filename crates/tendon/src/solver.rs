@@ -870,6 +870,12 @@ pub struct Solver {
     /// accepted rather than stopping the run (rung M.4a, the
     /// counterweight's step; [`crate::linalg::at_float_floor`]).
     floor_ok: bool,
+    /// The worst row of the last Newton that stalled at the halving's
+    /// floor outside the rescue (rung AJ.1, [`Stall`]): cleared before each
+    /// step's own solve in `Solver::step_in` and read there for the stop's
+    /// message, "the step does not converge".  Set only where `floor_ok`, so
+    /// a step above the floor never computes it.
+    stall: Option<Stall>,
     /// Whether the step is being solved by the rescue, and which pass
     /// (rung G.3, `Solver::rescue`); `Rescue::Off` everywhere else.
     rescue: Rescue,
@@ -1520,6 +1526,7 @@ impl Solver {
             turn_jac: TurnJac::Jl,
             counters: Counters::default(),
             floor_ok: false,
+            stall: None,
             rescue: Rescue::Off,
             armed: 0,
             rescue_armed: RESCUE_ARMED,
@@ -4738,11 +4745,15 @@ impl Solver {
             self.stall_event(r, jm, x, &ev, ctx);
         }
         if !self.floor_may(&ev, ctx) {
+            self.note_stall(r, jm, x, &ev, ctx);
             return None;
         }
         if self.floor_accept(r, jm, x, &ev, ctx) {
             return Some(ev);
         }
+        // the last iterate's worst row, as the step's stop would name it (rung AJ.1); `best`
+        // accepted below leaves it unread
+        self.note_stall(r, jm, x, &ev, ctx);
         if best.is_empty() || best == x {
             return None;
         }
@@ -4764,48 +4775,7 @@ impl Solver {
     /// floor itself.
     fn stall_event(&self, r: &[f64], jm: &[f64], x: &[f64], ev: &Eval, ctx: &Ctx) {
         use crate::telemetry::{Val, event};
-        let (nf, ns, nst) = (ctx.free.len(), self.model.ns, self.model.stops.len());
-        let nw = 3 * self.model.laws.len();
-        let kind = |i: usize| {
-            if i < nf {
-                "momentum"
-            } else if i < nf + ns {
-                "node"
-            } else if i < nf + ns + nst {
-                "stop"
-            } else if i < nf + ns + nst + self.model.fric.len() {
-                "friction"
-            } else if i < nf + ns + nst + self.model.fric.len() + self.rz.len() {
-                "runner"
-            } else if i < nf
-                + ns
-                + nst
-                + self.model.fric.len()
-                + self.rz.len()
-                + self.model.couplings.len()
-            {
-                "coupling"
-            } else if i < nf
-                + ns
-                + nst
-                + self.model.fric.len()
-                + self.rz.len()
-                + self.model.couplings.len()
-                + self.model.lossy.len()
-            {
-                "coupling loss"
-            } else if i < r.len() - nw - 3 * self.model.contacts.len() {
-                "loop"
-            } else if i < r.len() - nw - 2 * self.model.contacts.len() {
-                "contact"
-            } else if i < r.len() - nw {
-                "contact friction"
-            } else if i < r.len() - nw / 3 {
-                "law"
-            } else {
-                "law friction"
-            }
-        };
+        let kind = |i: usize| self.row_element(i, &ctx.free, r.len()).0;
         let (mut big, mut at) = (0.0f64, 0usize);
         for (i, v) in r.iter().enumerate() {
             if v.abs() > big {
@@ -4835,6 +4805,126 @@ impl Solver {
                 ("floor", Val::Num(floor)),
             ],
         );
+    }
+
+    /// The row of the step's system at index `i` of `n` rows, with `free` the step's free
+    /// coordinates (rung AJ.1; the block arithmetic `stall_event` read since rung C.2): its kind,
+    /// the word telemetry's `solver.stall` writes (momentum, node, stop, friction, runner,
+    /// coupling, coupling loss, loop, contact, contact friction, law, law friction), and its
+    /// element by the scene's names: a body (and its coordinate, on a joint of more than one),
+    /// a cable's node (its index in the route, and its type), a stop, a coupling, a pin or a
+    /// slot, a contact, a law.  The blocks are `Solver::system`'s, in its order.
+    pub(crate) fn row_element(&self, i: usize, free: &[usize], n: usize) -> (&'static str, String) {
+        let md = &self.model;
+        let body = |q: usize| {
+            let b = &md.bodies[md.dofs[q]];
+            if b.frame.coords.len() > 1 {
+                format!("body {:?} coordinate {}", b.name, q - b.frame.coords.start)
+            } else {
+                format!("body {:?}", b.name)
+            }
+        };
+        let node = |ci: usize, k: usize| {
+            let c = &md.cables[ci];
+            format!("cable {:?}'s node {k} (a {})", c.name, c.types[k])
+        };
+        let (nf, ns, nst, nfr) = (free.len(), md.ns, md.stops.len(), md.fric.len());
+        let (nr, nc, nl) = (self.rz.len(), md.couplings.len(), md.lossy.len());
+        let (nk, nw) = (md.contacts.len(), md.laws.len());
+        let lb = nf + ns + nst + nfr + nr + nc + nl;
+        let kb = n.saturating_sub(3 * nw + 3 * nk);
+        let wb = kb + 3 * nk;
+        if i < nf {
+            ("momentum", body(free[i]))
+        } else if i < nf + ns {
+            let k = i - nf;
+            let at = md.cables.iter().enumerate().find_map(|(ci, c)| {
+                let p = c.sidx.iter().position(|&g| g == k)?;
+                Some(node(ci, if c.closed { p } else { p + 1 }))
+            });
+            (
+                "node",
+                at.unwrap_or_else(|| format!("material coordinate {k}")),
+            )
+        } else if i < nf + ns + nst {
+            ("stop", format!("stop {:?}", md.stops[i - nf - ns].name))
+        } else if i < nf + ns + nst + nfr {
+            let f = &md.fric[i - nf - ns - nst];
+            let b = &md.bodies[f.body];
+            ("friction", body(f.col(b)))
+        } else if i < nf + ns + nst + nfr + nr {
+            // two unknowns a runner, its z and its psi (rung K.3)
+            let ru = &md.runners[(i - nf - ns - nst - nfr) / 2];
+            ("runner", node(ru.cable, ru.node))
+        } else if i < lb - nl {
+            let c = &md.couplings[i - (lb - nl - nc)];
+            ("coupling", format!("coupling {:?}", c.name))
+        } else if i < lb {
+            let c = &md.couplings[md.lossy[i - (lb - nl)]];
+            ("coupling loss", format!("coupling {:?}", c.name))
+        } else if i < kb {
+            // a pin's two rows, a slot's one, pins first (rung W.3)
+            let mut at = lb;
+            let lp = md.loops.iter().find(|l| {
+                at += l.rows();
+                i < at
+            });
+            let what = lp.map_or_else(
+                || format!("loop row {}", i - lb),
+                |l| match l.closes {
+                    crate::loops::Closes::Pin { .. } => format!("pin {:?}", l.name),
+                    crate::loops::Closes::Slot { .. } => format!("slot {:?}", l.name),
+                },
+            );
+            ("loop", what)
+        } else if i < kb + nk {
+            ("contact", format!("contact {:?}", md.contacts[i - kb].name))
+        } else if i < wb {
+            // two friction rows a contact, after every normal row (rung Y.4)
+            let c = &md.contacts[(i - kb - nk) / 2];
+            ("contact friction", format!("contact {:?}", c.name))
+        } else if i < wb + 2 * nw {
+            // two rows a law, its even's then its odd's (rung Z.3)
+            ("law", format!("law {:?}", md.laws[(i - wb) / 2].name))
+        } else {
+            let k = (i - wb - 2 * nw).min(nw.saturating_sub(1));
+            ("law friction", format!("law {:?}", md.laws[k].name))
+        }
+    }
+
+    /// The worst row of a Newton that stalled (rung AJ.1): the largest `|r_i|`, the first of
+    /// equal ones, as `stall_event` finds it, its kind and element ([`Solver::row_element`]),
+    /// and its residual's ratio to its own floor (`crate::linalg::row_floor`, the reach of the
+    /// positions in it as `floor_accept` reads it).
+    fn stall_row(&self, r: &[f64], jm: &[f64], x: &[f64], ev: &Eval, ctx: &Ctx) -> Stall {
+        let (mut big, mut at) = (0.0f64, 0usize);
+        for (i, v) in r.iter().enumerate() {
+            if v.abs() > big {
+                (big, at) = (v.abs(), i);
+            }
+        }
+        let fixed = if self.positions_reach {
+            self.fixed_reach(ev, ctx, r.len())
+        } else {
+            zeros(r.len())
+        };
+        let ratio = crate::linalg::row_floor(jm, x, &fixed, at).map_or(f64::NAN, |f| big / f);
+        let (kind, element) = self.row_element(at, &ctx.free, r.len());
+        Stall {
+            kind,
+            element,
+            resid: big,
+            ratio,
+        }
+    }
+
+    /// Records the stalled Newton's worst row for the stop's message (rung AJ.1), at the
+    /// halving's floor outside the rescue alone: the solve `Solver::step_in` stops the run
+    /// after.  It reads the iterate and changes nothing the step reads.
+    fn note_stall(&mut self, r: &[f64], jm: &[f64], x: &[f64], ev: &Eval, ctx: &Ctx) {
+        if self.floor_ok && self.rescue == Rescue::Off {
+            self.stall = Some(self.stall_row(r, jm, x, ev, ctx));
+        }
     }
 
     /// Whether a step that Newton could not bring under `newton_tol` may be
@@ -5177,12 +5267,16 @@ impl Solver {
         let warm0 = self.warm.clone();
         let floor0 = self.counters.at_floor;
         self.floor_ok = depth >= HALVINGS;
+        self.stall = None;
         let mut res = self.solve(h, t1);
         // rung AA.4's measurement (test only): the reaction-read rows' loads solved within the step
         if self.pin_normal_from == PinNormalFrom::InStep && self.reads_reaction() {
             res = self.settle_and_resolve(res, h, t1, &warm0);
         }
         self.floor_ok = false;
+        // the worst row of this step's own solve, where it stalled at the halving's floor (rung
+        // AJ.1): the stop below names it; the rescue's solves leave it as it is
+        let stall = self.stall.take();
         let mut res = match res {
             Ok(r) => r,
             Err(Error::Tendon(_)) => None,
@@ -5287,9 +5381,10 @@ impl Solver {
                     return Err(Error::RanOut(Box::new(r)));
                 }
                 return Err(Error::Tendon(format!(
-                    "t = {} s: the step does not converge at h = {} s",
+                    "t = {} s: the step does not converge at h = {} s{}",
                     involve_scene::json::py_format_g(self.t, 6),
-                    involve_scene::json::py_format_g(h, 3)
+                    involve_scene::json::py_format_g(h, 3),
+                    stall.map_or_else(String::new, |w| w.said())
                 )));
             }
             self.counters.halvings += 1;
@@ -7768,6 +7863,41 @@ fn empty_eval() -> Eval {
     }
 }
 
+/// The worst row of a Newton that stalled at the halving's floor (rung AJ.1, goal-v1.23.1's
+/// item 1): what the stop "the step does not converge" says after its time and step.
+#[derive(Clone, Debug)]
+pub(crate) struct Stall {
+    /// Its kind, `Solver::row_element`'s word.
+    kind: &'static str,
+    /// Its element by the scene's names.
+    element: String,
+    /// Its residual, `|r_i|` (the row's own unit: N, N m, m/s ...).
+    resid: f64,
+    /// `resid` over the row's own floor (`crate::linalg::row_floor`): at float64's floor where
+    /// at most 1; NaN where the floor could not be read.
+    ratio: f64,
+}
+
+impl Stall {
+    /// The message's tail: `: its worst row is the <kind> row of <element>, residual R, (not)
+    /// at float64's floor (Q times it)`.
+    fn said(&self) -> String {
+        let g = |v: f64| involve_scene::json::py_format_g(v, 3);
+        let floor = if self.ratio.is_finite() {
+            let at = if self.ratio <= 1.0 { "at" } else { "not at" };
+            format!("{at} float64's floor ({} times it)", g(self.ratio))
+        } else {
+            "its floor not read".to_string()
+        };
+        format!(
+            ": its worst row is the {} row of {}, residual {}, {floor}",
+            self.kind,
+            self.element,
+            g(self.resid)
+        )
+    }
+}
+
 mod reaction;
 
 #[cfg(test)]
@@ -7781,6 +7911,9 @@ mod element_tests;
 
 #[cfg(test)]
 mod fric_tests;
+
+#[cfg(test)]
+mod stall_tests;
 
 #[cfg(test)]
 mod tests {

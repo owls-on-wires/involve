@@ -1,0 +1,205 @@
+//! Rung AJ.1's test of the stop's row (goal-v1.23.1's item 1): on one model with a row of every
+//! kind `Solver::row_element` names (the words telemetry's `solver.stall` has written since rung
+//! C.2), each row of the step's system maps to its kind and to its element by the scene's
+//! names.  The rows expected are written from the scene, element by element in the step's
+//! block order, and their count is held to the length of the step's unknowns as `Solver::solve`
+//! lays its predictor out from the solver's own state, so a block the map miscounts, or a kind
+//! the model lacks, fails here.
+
+use super::{Solver, Stall};
+use crate::model::Model;
+
+/// Every kind of row: a free hinge `Arm` with a joint drag (a friction row; its `mu` would read the reaction, which the couplings, laws and runners here leave short, rung AA.4), a face `pad` on a stop and
+/// a contact; a cord with a via (a node row); a sleeve of three runners driven at its end
+/// (`Tip`); a pinion and rack meshing at an efficiency under 1 (a coupling and its loss); a
+/// crank, rod and slider closed by a pin (a loop); a wheel and pawl on a law.
+const SCENE: &str = r#"{"involve_scene": 15, "mesh_deflection": 1e-6,
+ "friction": [["fabric", "rough", 0.3]],
+ "bodies": [
+  {"name": "Frame", "kind": "fixed", "material": "rough", "guides": [
+    {"kind": "face", "name": "seat", "point": [0, 0, -0.5], "normal": [0, 0, 1],
+     "u": [1, 0, 0], "u0": -1, "u1": 1, "v0": -1, "v1": 1},
+    {"kind": "cylinder", "name": "sleeve", "point": [0, 0, 0], "axis": [0, 0, 1],
+     "radius": 0.01, "z0": 0, "z1": 0.5}]},
+  {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
+  {"name": "Tip", "kind": "slide", "position": [0, 0, 0.4], "axis": [0, 0, 1], "mass": 0.01},
+  {"name": "Arm", "kind": "hinge", "axis": [0, -1, 0], "position": [0.3, 0, 0], "mass": 0.05,
+   "com": [0.03, 0, 0], "inertia": [[1e-6, 0, 0], [0, 2e-5, 0], [0, 0, 2e-5]],
+   "guides": [{"kind": "face", "name": "pad", "point": [0.05, 0, -0.02], "normal": [0, 0, -1],
+               "u": [1, 0, 0], "u0": -0.01, "u1": 0.01, "v0": -0.01, "v1": 0.01}]},
+  {"name": "Lid", "kind": "hinge", "axis": [0, -1, 0], "position": [-0.3, 0, 0], "mass": 0.05,
+   "com": [0.03, 0, 0], "inertia": [[1e-6, 0, 0], [0, 2e-5, 0], [0, 0, 2e-5]],
+   "guides": [{"kind": "face", "name": "foot", "point": [0.05, 0, -0.02], "normal": [0, 0, -1],
+               "u": [1, 0, 0], "u0": -0.01, "u1": 0.01, "v0": -0.01, "v1": 0.01}]},
+  {"name": "Pinion", "kind": "hinge", "position": [0, 2, 0.3], "axis": [1, 0, 0], "mass": 0.01,
+   "inertia": [[2e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]},
+  {"name": "Rack", "kind": "slide", "position": [0, 2.01, 0.3], "axis": [0, 0, 1], "mass": 0.5},
+  {"name": "Crank", "kind": "driven", "position": [0, 3, 0], "axis": [0, -1, 0], "mass": 0.01,
+   "com": [0.0075, 0, 0], "inertia": [[2e-7, 0, 0], [0, 2e-7, 0], [0, 0, 2e-7]]},
+  {"name": "Rod", "kind": "hinge", "parent": "Crank", "position": [0.015, 3, 0], "axis": [0, -1, 0],
+   "mass": 0.02, "com": [0.025, 0, 0], "inertia": [[4e-6, 0, 0], [0, 4e-6, 0], [0, 0, 4e-6]]},
+  {"name": "Slider", "kind": "slide", "position": [0.065, 3, 0], "axis": [1, 0, 0], "mass": 0.05},
+  {"name": "Wheel", "kind": "hinge", "position": [0, 4, 0.3], "axis": [0, -1, 0], "mass": 0.05,
+   "inertia": [[5e-6, 0, 0], [0, 1e-5, 0], [0, 0, 5e-6]]},
+  {"name": "Pawl", "kind": "hinge", "position": [-0.03, 4, 0.32], "axis": [0, -1, 0], "mass": 0.01,
+   "com": [0.02, 0, 0], "inertia": [[1e-7, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]}
+ ],
+ "drives": [
+  {"body": "Tip", "type": "angle", "angle": [[0, 0], [0.2, 0.002]]},
+  {"body": "Crank", "type": "angle", "angle": [[0, 0], [0.2, 0.1]]}
+ ],
+ "scenario": {"gravity": [0, 0, 0], "duration": 0.2, "output_rate": 100,
+  "stops": [{"body_a": "Frame", "face_a": "seat", "body_b": "Arm", "face_b": "pad"}],
+  "contacts": [{"name": "touch", "body_a": "Lid", "guide_a": "foot", "body_b": "Frame",
+                "guide_b": "seat", "mu": 0.2}]},
+ "solver": {"mode": "tendon"},
+ "tendons": {
+  "cables": [
+   {"name": "cord", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+    "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.9]},
+              {"type": "via", "body": "Anchor", "point": [0, 0, 1.0]},
+              {"type": "end", "body": "Anchor", "point": [0, 0, 0.9]}]},
+   {"name": "sleeve", "EA": 500, "diameter": 0.0004, "material": "fabric",
+    "nodes": [
+     {"type": "end", "body": "Frame", "point": [0.01, 0, 0],
+      "twist": {"radius": 0.01, "axis": [0, 0, 1], "point": [0, 0, 0], "turns": 1.1140846016432675}},
+     {"type": "runner", "body": "Frame", "guide": "sleeve", "point": [0.01, 0, 0.1],
+      "twist": {"turns": 1.1140846016432675}},
+     {"type": "runner", "body": "Frame", "guide": "sleeve", "point": [0.01, 0, 0.2],
+      "twist": {"turns": 1.1140846016432675}},
+     {"type": "runner", "body": "Frame", "guide": "sleeve", "point": [0.01, 0, 0.3],
+      "twist": {"turns": 1.1140846016432675}},
+     {"type": "end", "body": "Tip", "point": [0.01, 0, 0]}]}],
+  "joints": [{"body": "Arm", "drag": 0.002}],
+  "couplings": [{"name": "rack", "body_a": "Pinion", "body_b": "Rack", "pitch_radius_a": 0.01,
+                 "efficiency": 0.7, "backlash": 0}],
+  "pins": [{"name": "rod_slider", "body_a": "Rod", "point_a": [0.05, 0, 0], "body_b": "Slider",
+            "point_b": [0, 0, 0], "axis": [0, -1, 0]}],
+  "laws": [{"name": "hold", "body_a": "Wheel", "body_b": "Pawl", "sense": ">=",
+            "period": 0.5235987755982988, "point": [0.03, 0, 0],
+            "profile": [[0, 0], [0.5185987755982988, 0.2], [0.5235987755982988, 0]]}],
+  "settings": {"step": 0.001}}}"#;
+
+fn solver() -> Solver {
+    let sc = match involve_scene::Scene::parse(SCENE, None) {
+        Ok(s) => s,
+        Err(e) => panic!("the scene reads: {e}"),
+    };
+    if let Err(e) = sc.validate() {
+        panic!("the scene validates: {e}");
+    }
+    let md = Model::new(&sc, None).unwrap_or_else(|e| panic!("the model builds: {e}"));
+    Solver::new(md).unwrap_or_else(|e| panic!("the solver builds: {e}"))
+}
+
+/// The rows the scene's elements make, in the step's block order (`Solver::system`'s), each
+/// written from the scene: its kind and its element.
+fn expected(sol: &Solver, free: &[usize]) -> Vec<(&'static str, String)> {
+    let md = &sol.model;
+    let mut rows: Vec<(&'static str, String)> = free
+        .iter()
+        .map(|&q| ("momentum", format!("body {:?}", md.bodies[md.dofs[q]].name)))
+        .collect();
+    // the cord's via, node 1 of its route; the sleeve's runners are its nodes 1 to 3, each a
+    // material coordinate (a node row) before the runner block's z and psi
+    rows.push(("node", "cable \"cord\"'s node 1 (a via)".into()));
+    for k in 1..=3 {
+        rows.push(("node", format!("cable \"sleeve\"'s node {k} (a runner)")));
+    }
+    rows.push(("stop", "stop \"Frame.seat|Arm.pad\"".into()));
+    rows.push(("friction", "body \"Arm\"".into()));
+    for k in 1..=3 {
+        for _ in 0..2 {
+            rows.push(("runner", format!("cable \"sleeve\"'s node {k} (a runner)")));
+        }
+    }
+    rows.push(("coupling", "coupling \"rack\"".into()));
+    rows.push(("coupling loss", "coupling \"rack\"".into()));
+    for _ in 0..2 {
+        rows.push(("loop", "pin \"rod_slider\"".into()));
+    }
+    rows.push(("contact", "contact \"touch\"".into()));
+    for _ in 0..2 {
+        rows.push(("contact friction", "contact \"touch\"".into()));
+    }
+    for _ in 0..2 {
+        rows.push(("law", "law \"hold\"".into()));
+    }
+    rows.push(("law friction", "law \"hold\"".into()));
+    rows
+}
+
+#[test]
+fn stall_rows_of_every_kind_name_their_element() {
+    let sol = solver();
+    let md = &sol.model;
+    // the free coordinates at the lay: every one no drive prescribes
+    let free: Vec<usize> = (0..md.nq()).filter(|&i| md.pres[i].is_none()).collect();
+    let want = expected(&sol, &free);
+    // the step's unknowns as `Solver::solve` lays its predictor out, block by block from the
+    // solver's own state: the map's count must be the system's
+    let n = free.len()
+        + sol.s.len()
+        + sol.lam.len()
+        + sol.ff.len()
+        + sol.rz.len()
+        + sol.lc.len()
+        + sol.fl.len()
+        + sol.lp.len()
+        + sol.lk.len()
+        + sol.fk.len()
+        + sol.ll.len()
+        + sol.lf.len();
+    assert_eq!(
+        n,
+        want.len(),
+        "the rows the scene makes against the step's unknowns"
+    );
+    let got: Vec<(&'static str, String)> = (0..n).map(|i| sol.row_element(i, &free, n)).collect();
+    for (i, (g, w)) in got.iter().zip(&want).enumerate() {
+        assert_eq!(g, w, "row {i}");
+    }
+    // every kind `stall_event` names is among them
+    for kind in [
+        "momentum",
+        "node",
+        "stop",
+        "friction",
+        "runner",
+        "coupling",
+        "coupling loss",
+        "loop",
+        "contact",
+        "contact friction",
+        "law",
+        "law friction",
+    ] {
+        assert!(got.iter().any(|(k, _)| *k == kind), "no {kind} row");
+    }
+}
+
+#[test]
+fn stall_message_says_the_row_its_residual_and_the_floor() {
+    let above = Stall {
+        kind: "contact friction",
+        element: "contact \"touch\"".into(),
+        resid: 3.21e-5,
+        ratio: 4500.0,
+    };
+    assert_eq!(
+        above.said(),
+        ": its worst row is the contact friction row of contact \"touch\", residual 3.21e-05, \
+         not at float64's floor (4.5e+03 times it)"
+    );
+    let at = Stall {
+        kind: "momentum",
+        element: "body \"Arm\"".into(),
+        resid: 2e-8,
+        ratio: 0.5,
+    };
+    assert_eq!(
+        at.said(),
+        ": its worst row is the momentum row of body \"Arm\", residual 2e-08, at float64's floor \
+         (0.5 times it)"
+    );
+}

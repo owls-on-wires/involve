@@ -147,6 +147,21 @@ pub fn floor_ratio(j: &[f64], r: &[f64], x: &[f64], fixed: &[f64]) -> Option<(f6
     worst
 }
 
+/// Row i's own floor, `FLOOR_ULPS (sum_k |J_ik| ulp(x_k) + fixed_i)` (N, or
+/// the row's unit), the measure [`at_float_floor`] holds `|r_i|` to (rung
+/// AJ.1: the stop's message gives the worst row's residual over it).  None
+/// where a shape does not fit or i is not a row.
+#[must_use]
+pub fn row_floor(j: &[f64], x: &[f64], fixed: &[f64], i: usize) -> Option<f64> {
+    let n = x.len();
+    if j.len() != n * n || fixed.len() != n || i >= n {
+        return None;
+    }
+    let row = &j[i * n..(i + 1) * n];
+    let reach: f64 = row.iter().zip(x).map(|(a, &v)| a.abs() * ulp(v)).sum();
+    Some(FLOOR_ULPS * (reach + fixed[i]))
+}
+
 /// The distance from `v` to the next double away from zero (its unit in
 /// the last place; the smallest subnormal at 0), finite for every finite
 /// `v` (at `f64::MAX` the next double is infinite, so `|v| x EPSILON`
