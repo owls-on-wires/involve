@@ -1680,9 +1680,17 @@ whose bodies are both fixed or prescribed (each by its own joint, as the
 the coordinate that closes it best at the lay is a drive's (a lug on a
 free hinge carried by a prescribed shifter), is judged where the stroke
 closes it: at the first pose along the stroke where the gap is within
-`solver.stop_past` (1e-6) m, found between two of the stroke's poses on
-the stroke's own interpolation of the coordinates when the gap passes
-from open to past between them, the finding at that time. The run's
+`solver.stop_past` (1e-6) m, the finding at that time. The contact is
+walked between two of the stroke's poses in the stroke's own sub-steps
+(no body turning more than `design.hinge_substep` (0.39269908169872414)
+rad between two, the coordinates interpolated as the routes' are), and
+the pose is found between two of those where the gap passes from open to
+past, or the patch from in front of the face to behind its plane beyond
+its extent: a dog turning fast enough to sweep past its lug and out of
+its face's extent between two of the stroke's poses, the lug never past
+at either, is met where its face reaches the lug. A gap that comes
+within `solver.stop_past` (1e-6) m and opens again inside one sub-step
+is not seen. The run's
 behind flag is carried along the stroke as the run carries it: a patch
 that comes into the face's extent behind its plane is held open, its
 gap jumping there from the distance to the border to past by more than
@@ -1778,6 +1786,8 @@ its table stopping short, refused), with `tests/design/contact/dog_laid_in`
 `tests/design/contact/dog_carried_away` (the lug facing away, refused at
 the stroke's pose),
 `a_lug_carried_in_behind_the_face_is_held_open_by_the_flag`,
+`a_dog_that_sweeps_past_between_two_poses_is_judged_where_it_closes`,
+`a_face_that_passes_the_lug_beyond_its_extent_sets_the_flag_at_the_jump`,
 `a_pair_of_prescribed_bodies_is_judged_on_the_stroke_whatever_its_closer`,
 `a_lug_carried_in_facing_away_is_refused_at_the_stroke_pose`,
 `the_friction_rows_blocks_are_their_central_difference`,
@@ -3573,6 +3583,8 @@ and `tests/design/spring/above_solid`),
 `a_line_contact_a_joint_tilts_is_warned`,
 `a_pair_the_drives_close_is_judged_where_the_stroke_closes_it`,
 `a_lug_carried_in_behind_the_face_is_held_open_by_the_flag`,
+`a_dog_that_sweeps_past_between_two_poses_is_judged_where_it_closes`,
+`a_face_that_passes_the_lug_beyond_its_extent_sets_the_flag_at_the_jump`,
 `a_pair_of_prescribed_bodies_is_judged_on_the_stroke_whatever_its_closer`,
 `a_lug_carried_in_facing_away_is_refused_at_the_stroke_pose` (and the
 fixture pairs `tests/design/contact/past` and
