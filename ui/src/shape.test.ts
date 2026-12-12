@@ -158,3 +158,22 @@ describe("the words", () => {
     expect(drawnFromWords(read({ type: "cylinder", radius: 0.008, length: 0.08 }), mm, n)).toBe("no mesh: drawn as its shape, a cylinder 8.00 mm in radius, 80.00 mm long");
   });
 });
+
+describe("the guide's quote of the shapes fixture", () => {
+  // ui/README.md's "Using the viewer" (docs/viewer.md) quotes the car's
+  // tooltip: made here from ui/e2e/fixtures/shapes.json's own fields by the
+  // app's words (info.ts bodyTip, drawnFromWords) and its length formatter
+  // (units.ts, the default units), so the quote stays what the app says
+  it("quotes the car's tooltip as the app writes it", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const { fmtLength, fmtLengthNumber } = await import("./units");
+    const { bodyTip } = await import("./info");
+    const repo = path.resolve(__dirname, "..", "..");
+    const scene = JSON.parse(fs.readFileSync(path.join(repo, "ui", "e2e", "fixtures", "shapes.json"), "utf8")) as { bodies: { name: string; kind: string; shape: unknown }[] };
+    const guide = fs.readFileSync(path.join(repo, "ui", "README.md"), "utf8").replace(/\s+/g, " ");
+    const car = scene.bodies.find((b) => b.name === "Car")!;
+    const t = bodyTip(car.name, car.kind, false, drawnFromWords(read(car.shape), (m) => fmtLength(m), (m) => fmtLengthNumber(m)));
+    expect(guide).toContain(`("${t.name}: ${t.detail}")`);
+  });
+});

@@ -555,6 +555,20 @@ is then not widened to the run's take-offs: it is the scene's part), and
 each one's `color` its colour (its body's otherwise). The pointer on the
 body, and its read-out, then name them ("sheave of hoist: width 8.00 mm,
 colour #4682b4, the scene's").
+A body the scene gives a `shape` (1.23.0) is drawn as that solid where
+it has no mesh to draw: a `box` of its three sides, or a `cylinder` of
+its radius and of its length along its own z, in the body's frame,
+placed and turned by its `offset`, in the body's colour. It is drawn as
+a mesh is, not as the glyphs above: lit under the pointer, chosen by a
+click anywhere on it, boxed when chosen, cut by the section, fitted by
+the home view and Reset view, and shown, hidden and faded by its body's
+row, with no marker, knot or see-through sheave drawn on it (the part
+shows them). Its tooltip and its row say what it is ("Car: slide (no
+mesh: drawn as its shape, a box 30.00 x 30.00 x 80.00 mm)"). A body
+with a mesh is drawn as its mesh, and one whose shape this viewer does
+not know (a later release's) as if it gave none. "Parts drawn: as the
+rule sizes" keeps it, as it keeps a mesh: the shape is the part, not a
+size the rule would choose.
 A scene alone draws its cords as laid; a run whose cords never carry
 load says so in the legend instead of showing a scale.
 
