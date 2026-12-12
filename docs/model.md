@@ -1674,6 +1674,24 @@ refusal (`--no-check`), the solver meets the face at its border as
 above, so a block whose foot comes down beside a pad's edge passes the
 pad's plane with no event, its gap the distance to the border.
 
+**A pair the drives bring together.** Since 1.23.1 (GitHub #28), a pair
+whose gap the drives close (the coordinate that closes it best at the
+lay is a drive's, as every coordinate moving a pair of fixed or
+prescribed bodies is) is judged where the stroke closes it: at the first
+pose along the stroke where the gap is within `solver.stop_past` (1e-6)
+m, found between two of the stroke's poses on the stroke's own
+interpolation of the coordinates when the gap passes from open to past
+between them, the finding at that time. A dog clutch's lug laid beside
+its dog and carried onto it by a shifter's table before the dog comes
+round is judged with the lug where the table puts it, and passes; the
+same table stopping short of the dog's edge leaves the patches apart and
+is refused. A pair a free coordinate closes, or one the stroke never
+closes, is judged where the lay's linear closing puts it, as above. A
+dog turned by a motor is the second kind: the stroke holds a motor's
+joint at rest ("The design check"), so the dog never comes round in the
+stroke and its lug laid beside it is refused at the lay as before (an
+`acknowledged` entry notes it).
+
 **The normal force.** One row a contact, the stop's:
 `min(g - g_ref, gam lam) = 0`, `lam` the normal force (N). It pushes a
 along the normal and b the other way, never pulls, and is zero while the
@@ -1742,7 +1760,12 @@ pairs' gaps and points),
 `tests/design/contact/beside` and `tests/design/contact/on_edge` (a
 free part's landing: a slide no drive moves, held at its lay, its point
 refused at the lay just beyond the face's extent and passed just inside
-it),
+it), `a_pair_the_drives_close_is_judged_where_the_stroke_closes_it` and
+the fixture pair `tests/design/contact/dog_carried_in` and
+`tests/design/contact/dog_carried_short` (a pair the drives bring
+together: GitHub #28's minimal, passed where the stroke closes it, and
+its table stopping short, refused), with `tests/design/contact/dog_laid_in`
+(the lug laid on the dog, passed as the minimal is),
 `the_friction_rows_blocks_are_their_central_difference`,
 `a_planar_pairs_out_of_plane_row_is_null`,
 `a_contacts_mu_is_its_own_or_the_tables`,
@@ -3185,7 +3208,15 @@ The classes, each with its rule:
   move it past, or when its patches do not meet where the gap closes (the
   point found beyond the face's extent, a pin outside its bore's length,
   or `body_a`'s patch not facing the surface there: an arc or a tube
-  range that leaves its edge to bear); WARN when no joint can close it or
+  range that leaves its edge to bear); where the gap closes is, for a
+  pair the drives close (since 1.23.1: the coordinate that closes it best
+  at the lay a drive's, as for two fixed or prescribed bodies), the first
+  pose along the stroke where the gap is within `solver.stop_past` (1e-6)
+  m, the finding at its time, and for a pair a free coordinate closes, or
+  one the stroke never closes, the lay's linear closing (a slide's travel
+  by the gap over its rate, or rest where the gap is within it;
+  "Contacts", "A pair the drives bring together");
+  WARN when no joint can close it or
   the drives never close it, and where a line contact is not exact: a
   cylinder whose axis lies in the face's plane, or an edge's rim square to
   it, touches along a line (a circle) and the run bears it at one point
@@ -3524,9 +3555,12 @@ and `tests/design/spring/above_solid`),
 `a_contact_no_joint_closes_is_warned`,
 `a_contact_the_drives_move_past_or_never_close_is_judged_as_a_stop`,
 `a_patch_that_does_not_face_where_the_gap_closes_is_refused`,
-`a_line_contact_a_joint_tilts_is_warned` (and the fixture pairs
-`tests/design/contact/past` and `tests/design/contact/seated`,
-`tests/design/contact/beside` and `tests/design/contact/on_edge`),
+`a_line_contact_a_joint_tilts_is_warned`,
+`a_pair_the_drives_close_is_judged_where_the_stroke_closes_it` (and the
+fixture pairs `tests/design/contact/past` and
+`tests/design/contact/seated`, `tests/design/contact/beside` and
+`tests/design/contact/on_edge`, `tests/design/contact/dog_carried_in`
+and `tests/design/contact/dog_carried_short`),
 `the_pressure_angle_is_the_textbooks_and_the_jam_edge_is_one_over_mu`,
 `a_face_pushed_up_past_the_jam_angle_is_refused_and_one_under_it_is_not`,
 `a_lift_off_at_the_drives_rate_is_warned_at_z0s_omega_star`,
