@@ -1546,7 +1546,15 @@ for (const [w, h] of [
 // was.  Every request the page made meanwhile is searched for the colours
 // picked: none carries one (the choices are never sent).  At 1400 x 900 and
 // 360 x 740 in both themes, the panel shot with the colours chosen.
-type ChoiceCase = { run: keyof typeof ids; frame?: () => number; parts: { list: string; section: string; name: (p: Page) => Promise<string>; drawn: (p: Page) => Promise<string | null> }[] };
+//
+// Attempt 2 (the verifier's defect 1): a carried kind (components.ts
+// CARRIED) goes with its carrier's row, so the colour picked on the row
+// colours it too: the stroke's twisted segment (and the runners on such a
+// segment, drawn in its fibres' colour off the tube's) in its cord's colour
+// picked, the lead screw's line in its body's (jointMarkColours of the
+// body's colour, not the hex itself: it moves off its own and comes back).
+type Carried = { what: string; drawn: (p: Page) => Promise<string | null>; same: boolean };
+type ChoiceCase = { run: keyof typeof ids; frame?: () => number; parts: { list: string; section: string; name: (p: Page) => Promise<string>; drawn: (p: Page) => Promise<string | null>; carried?: Carried }[] };
 const first = (hook: string, field: string): ((p: Page) => Promise<string>) => async (p) => (await p.ev<any>(`window.__involve.${hook}()`))[field][0].name;
 const CHOICE_CASES: ChoiceCase[] = [
   {
@@ -1556,6 +1564,15 @@ const CHOICE_CASES: ChoiceCase[] = [
       { list: "#cableList", section: "cables", name: async (p) => p.ev<string>("document.querySelector('#cableList .component-pick').dataset.row"), drawn: async (p) => (await p.ev<any>("window.__involve.colours()")).drawn.cables[0] },
       { list: "#springList", section: "springs", name: first("springs", "info"), drawn: async (p) => (await p.ev<any>("window.__involve.colours()")).drawn.springs[0] },
     ],
+  },
+  {
+    run: "twist",
+    frame: () => TWIST_FRAME,
+    parts: [{ list: "#cableList", section: "cables", name: async (p) => (await p.ev<any>("window.__involve.twists()")).info[0].cable, drawn: cordDrawn, carried: { what: "its twisted segment", drawn: async (p) => (await p.ev<any>("window.__involve.twists()")).drawn[0].colour, same: true } }],
+  },
+  {
+    run: "lift",
+    parts: [{ list: "#bodyList", section: "bodies", name: async (p) => (await p.ev<any>("window.__involve.screws()")).info[0].name, drawn: async (p) => (await p.ev<any>("window.__involve.colours()")).drawn.bodies[(await p.ev<any>("window.__involve.screws()")).drawn[0].body], carried: { what: "its screw", drawn: async (p) => (await p.ev<any>("window.__involve.screws()")).drawn[0].colour, same: false } }],
   },
   { run: "belt", parts: [{ list: "#cableList", section: "cables", name: async (p) => p.ev<string>("document.querySelector('#cableList .component-pick').dataset.row"), drawn: async (p) => (await p.ev<any>("window.__involve.colours()")).drawn.cables[0] }] },
   { run: "train", parts: [{ list: "#couplingList", section: "couplings", name: first("couplings", "info"), drawn: async (p) => (await p.ev<any>("window.__involve.couplings()")).couplings[0].colour }] },
@@ -1572,6 +1589,14 @@ const CHOICE_CASES: ChoiceCase[] = [
     ],
   },
 ];
+/** The stroke's frame at which its twisted segment is drawn (the run's
+ *  series hold its twist and length; the verifier's probe's frame). */
+const TWIST_FRAME = 5;
+/** The twist run's cord as drawn, by its index among the cables. */
+async function cordDrawn(p: Page): Promise<string | null> {
+  const t = await p.ev<any>("window.__involve.twists()");
+  return (await p.ev<any>("window.__involve.colours()")).drawn.cables[t.info[0].cable_index];
+}
 /** A colour for the `n`th part picked, apart from every palette's. */
 const picked = (n: number): string => `#${(0x13a5c7 + n * 0x0b1f29).toString(16).slice(-6).padStart(6, "0")}`;
 /** The row of `list` whose colour control is the element `name`'s. */
@@ -1593,7 +1618,7 @@ for (const scheme of ["dark", "light"] as const) {
         const sent: string[] = [];
         p.page.on("request", (r) => sent.push(`${r.method()} ${r.url()} ${r.postData() ?? ""}`));
         await p.open(ids[c.run], c.frame?.());
-        const chosen: { row: string; section: string; name: string; before: string | null; hex: string; drawn: (p: Page) => Promise<string | null> }[] = [];
+        const chosen: { row: string; section: string; name: string; before: string | null; hex: string; drawn: (p: Page) => Promise<string | null>; carried?: Carried; carriedBefore: string | null }[] = [];
         expect(await p.page.locator("#resetColours").isHidden(), `${c.run}: no reset while none is chosen`).toBe(true);
         for (const part of c.parts) {
           const name = await part.name(p);
@@ -1602,23 +1627,28 @@ for (const scheme of ["dark", "light"] as const) {
           expect(before, `${c.run} ${name}: drawn`).not.toBeNull();
           const hex = picked(n++);
           expect(hex).not.toBe(before);
+          const carriedBefore = part.carried ? await part.carried.drawn(p) : null;
+          if (part.carried) expect(carriedBefore, `${c.run} ${name}: ${part.carried.what} drawn`).not.toBeNull();
           // its control named by its element (a label where the kind has a name)
           expect(await p.page.getAttribute(`${row} .component-pick`, "aria-label")).toBe(`colour of ${name} for this session`);
           await p.page.hover("#componentsTitle");
           await p.page.locator(`${row} .component-pick`).fill(hex);
           await expect.poll(() => part.drawn(p), { message: `${c.run} ${name}: drawn in the colour picked` }).toBe(hex);
+          if (part.carried?.same) await expect.poll(() => part.carried!.drawn(p), { message: `${c.run} ${name}: ${part.carried.what} in the colour picked` }).toBe(hex);
+          else if (part.carried) await expect.poll(() => part.carried!.drawn(p), { message: `${c.run} ${name}: ${part.carried.what} off its own colour` }).not.toBe(carriedBefore);
           const ch = await p.ev<any>("window.__involve.choices()");
           expect(ch.colours[part.section][name], `${c.run} ${name}: held`).toBe(hex);
           const sw = await p.ev<any>(`(() => { const s = document.querySelector(${JSON.stringify(`${row} .component-color`)}); return { colour: s.dataset.colour, source: s.dataset.source, words: s.title }; })()`);
           expect(sw).toEqual({ colour: hex, source: "session", words: colourWords({ colour: hex, source: "session" }) });
           expect(await p.page.getAttribute(`${row} .component-name`, "title"), `${name}: its row's title says it`).toContain(colourWords({ colour: hex, source: "session" }));
-          chosen.push({ row, section: part.section, name, before, hex, drawn: part.drawn });
+          chosen.push({ row, section: part.section, name, before, hex, drawn: part.drawn, carried: part.carried, carriedBefore });
         }
         expect(await p.page.locator("#resetColours").isVisible(), `${c.run}: the reset shown`).toBe(true);
         await p.shot(`choices-${c.run}-${w}-${scheme}`);
         await p.page.click("#resetColours");
         for (const x of chosen) {
           await expect.poll(() => x.drawn(p), { message: `${c.run} ${x.name}: its own colour again` }).toBe(x.before);
+          if (x.carried) await expect.poll(() => x.carried!.drawn(p), { message: `${c.run} ${x.name}: ${x.carried.what} in its own colour again` }).toBe(x.carriedBefore);
           expect(await p.ev<string>(`document.querySelector(${JSON.stringify(`${x.row} .component-color`)}).dataset.source`)).not.toBe("session");
         }
         expect((await p.ev<any>("window.__involve.choices()")).colours).toEqual({});
@@ -1632,6 +1662,30 @@ for (const scheme of ["dark", "light"] as const) {
     });
   }
 }
+
+// Attempt 2 (the verifier's defect 1, its probe's second half): with the
+// cables coloured by the scene (Settings' "Cable colours"), the twisted
+// segment takes its cord's picked colour as under tension, and its own (the
+// cord's scene colour or the route's grey) again after the reset.
+test("a twisted segment takes its cord's session colour with the cables coloured by the scene too", async ({ browser }) => {
+  const p = await Page.make(browser);
+  await p.page.addInitScript(() => localStorage.setItem("involve.settings", JSON.stringify({ cableColours: "scene" })));
+  await p.open(ids.twist, TWIST_FRAME);
+  expect((await p.ev<any>("window.__involve.colours()")).by).toBe("scene");
+  const tw = async (): Promise<string | null> => (await p.ev<any>("window.__involve.twists()")).drawn[0].colour;
+  const name = (await p.ev<any>("window.__involve.twists()")).info[0].cable;
+  const row = await rowOf(p, "#cableList", name);
+  const before = { cord: await cordDrawn(p), twist: await tw() };
+  expect(before.twist, "drawn at the frame").not.toBeNull();
+  await p.page.locator(`${row} .component-pick`).fill("#13a5c7");
+  await expect.poll(() => cordDrawn(p)).toBe("#13a5c7");
+  await expect.poll(tw, { message: "the twisted segment in its cord's colour" }).toBe("#13a5c7");
+  expect((await p.ev<any>("window.__involve.twists()")).drawn[0].source).toBe("session");
+  await p.page.click("#resetColours");
+  await expect.poll(async () => ({ cord: await cordDrawn(p), twist: await tw() })).toEqual(before);
+  expect(p.errors, p.errors.join("\n")).toEqual([]);
+  await p.close();
+});
 
 // Rung AH.7: a colour chosen is the tab's: a reload of the run keeps it (the
 // view's memory, session storage), another tab does not.

@@ -323,6 +323,18 @@ describe("the colours", () => {
       expect(stretchWords(info, sleeveColour(info, mid, "tension", false, p))).toMatch(/the viewer's/);
     });
 
+    it(`${theme}: a colour the cord's row was given for the session (rung AH.7) over the stretch's, the scene's and the route's`, () => {
+      const hex = "#13a5c7";
+      const want = { colour: hex, source: "session", fraction: null, slack: false };
+      // loaded, slack, a scene alone, by the scene with a colour of its own
+      expect(sleeveColour(info, 1 + (STRETCH_TOP - 1) / 2, "tension", false, p, hex)).toEqual(want);
+      expect(sleeveColour(info, 0.95, "tension", false, p, hex)).toEqual(want);
+      expect(sleeveColour(info, 1.06, "tension", true, p, hex)).toEqual(want);
+      expect(sleeveColour({ ...info, color: "#3366ff" }, 1.06, "scene", false, p, hex)).toEqual(want);
+      // none chosen: the rule as before
+      expect(sleeveColour(info, 0.95, "tension", false, p, null)).toEqual(sleeveColour(info, 0.95, "tension", false, p));
+    });
+
     it(`${theme}: the fibres stand off every colour the sleeve takes, as the wall is lit`, () => {
       // the wall is Phong-lit, the fibres unlit lines: what the eye
       // compares is the fibre against the wall lit darkest, at its middle

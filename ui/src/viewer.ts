@@ -1809,6 +1809,8 @@ export class Viewer {
       this.paintMark(b, i);
     }
     this.layCables(this.current);
+    // a twisted segment and its runners in their cord's (rung AH.7, attempt 2)
+    if (this.twistInfo.length) this.layTwists(this.current);
     if (this.springInfo.length) this.laySprings(this.current);
     if (this.couplingInfo.length) this.layCouplings(this.current);
     if (this.pinInfo.length) this.layPins(this.current);
@@ -4729,7 +4731,8 @@ export class Viewer {
    *  (rung K.8), its twist and length the frame's series (a frame without
    *  them draws none of its cord's tubes: no silent lay in their place),
    *  its slack's folds over its own span (`foldPlan`), its colour by its
-   *  stretch or its cord's (`sleeveColour`), and its fibres in a colour
+   *  stretch or its cord's or its cord's row's for the session
+   *  (`sleeveColour`), and its fibres in a colour
    *  off the tube's (`fibreColour`); each runner a collar round the tube
    *  at its place.  A tube on a body hidden, or of a cord hidden, is
    *  hidden with it, and the cord's runners with it. */
@@ -4768,7 +4771,7 @@ export class Viewer {
       for (const [node, p] of laid.places) runnerPlace.set(`${ci}:${node}`, p);
     }
     this.twistFolds = this.twistAt.map((a) => (a ? foldPlan(a.slack, a.radius, a.reach) : NO_FOLDS));
-    this.twistColour = this.twistAt.map((a, k) => (a ? sleeveColour(this.twistInfo[k]!, a.stretch, this.cableBy, routeOnly, this.palette) : null));
+    this.twistColour = this.twistAt.map((a, k) => (a ? sleeveColour(this.twistInfo[k]!, a.stretch, this.cableBy, routeOnly, this.palette, this.ov("cables", this.twistInfo[k]!.cable_index)?.colour ?? null) : null));
     this.twistVerts = this.twistInfo.map(() => 0);
     this.layRunners(runnerPlace);
     for (const o of [this.twistMesh, this.twistLines]) {

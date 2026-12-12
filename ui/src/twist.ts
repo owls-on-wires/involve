@@ -487,12 +487,16 @@ export function rampAt(ramp: readonly string[], fraction: number): string {
   return toHex([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]);
 }
 
-/** A sleeve's colour (the module's rule): in a scene alone (`routeOnly`) or
- *  coloured by the scene (`by`), its cord's scene colour or the route's
- *  grey; otherwise by its stretch: slack (not longer than its rest length,
- *  or no stretch known: never drawn as a load) in the theme's slack colour,
- *  loaded on the theme's ramp at (s - 1) / (top - 1), clamped at its top. */
-export function sleeveColour(t: Pick<TwistInfo, "color" | "max_stretch">, stretch: number | null, by: CableColouring, routeOnly: boolean, p: Palette): SleeveColour {
+/** A sleeve's colour (the module's rule): a colour its cord's Components
+ *  row was given for the session (`session`, rung AH.7: the twisted segment
+ *  is carried by its cord's row, so one cable is drawn in one colour) over
+ *  every other; in a scene alone (`routeOnly`) or coloured by the scene
+ *  (`by`), its cord's scene colour or the route's grey; otherwise by its
+ *  stretch: slack (not longer than its rest length, or no stretch known:
+ *  never drawn as a load) in the theme's slack colour, loaded on the
+ *  theme's ramp at (s - 1) / (top - 1), clamped at its top. */
+export function sleeveColour(t: Pick<TwistInfo, "color" | "max_stretch">, stretch: number | null, by: CableColouring, routeOnly: boolean, p: Palette, session: string | null = null): SleeveColour {
+  if (session !== null) return { colour: session, source: "session", fraction: null, slack: false };
   const use = cableColour(t.color, by, routeOnly, p);
   if (use.colour !== null) return { colour: use.colour, source: use.source, fraction: null, slack: false };
   if (stretch === null || !(stretch > 1)) return { colour: p.slack, source: "stretch", fraction: null, slack: true };
