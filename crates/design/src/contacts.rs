@@ -52,7 +52,7 @@ use involve_scene::Scene;
 use involve_tendon::model::{Contact, Model};
 
 use crate::stops::RATE_NONE;
-use crate::stroke::Stroke;
+use crate::stroke::{PoseRoutes, Stroke, chain_turn, lerp, substeps};
 use crate::{Class, Finding, Findings, Level, mm};
 
 /// An angle (rad) within which the direction toward b counts as on a's
@@ -169,84 +169,143 @@ fn rates(md: &Model, c: &Contact, q: &[f64], gp: &Gap) -> Vec<f64> {
 }
 
 /// The first pose along the stroke where the contact's gap comes within
-/// `STOP_PAST` (rung AJ.5, GitHub #28), as `(Some(t), q)`: a stroke pose
-/// whose gap is within it, else, between the last pose open by more and the
-/// first past by more, the pose on the stroke's own interpolation (the
-/// coordinates lerped between the two, as its sub-steps lerp them) where the
-/// gap reaches it, found by halving on the gap's sign: the stroke's poses are
-/// a sixteenth of the run apart, and a dog turning at 6 rad/s passes through
-/// its lug by 0.19 mm between two (the minimal's, 0.675 s to 0.75 s).
+/// `STOP_PAST` (rung AJ.5, GitHub #28), as `(Some(t), q)`.
+///
+/// The contact is walked in the stroke's own sub-steps between two poses
+/// (`stroke::substeps` of `stroke::chain_turn`, the coordinates lerped, as
+/// the routes are laid), so no body turns more than `HINGE_SUBSTEP` between
+/// two samples: the stroke's poses are a sixteenth of the run apart, and a
+/// dog turning faster than the face's extent's window at its lug's radius
+/// in a sixteenth (the fixture's ±0.72 rad, the verifier's probe at attempt
+/// 2: 11 rad/s over 3 s) steps from in front of the face to beyond its
+/// extent with no pose past between.
+///
+/// A sample within `STOP_PAST` is the pose.  Else, from the last open
+/// sample (its flag unset) to the next on the far side (past by more than
+/// `STOP_PAST`, or its core beyond the extent more than `STOP_PAST` behind
+/// the plane, where the run sets its flag), the pose between them where the
+/// gap reaches `STOP_PAST` is found by halving on that side: a dog turning
+/// at 6 rad/s passes through its lug by 0.19 mm between two stroke poses
+/// (the minimal's, 0.675 s to 0.75 s), and a face that sweeps past and out
+/// of its extent in one interval leaves the lug behind its plane.
 ///
 /// The run's behind flag (Y.0 5.0, rule 3; the solver sets it where the core
 /// lies beyond the face's extent more than `STOP_PAST` behind its plane, keeps
 /// it while the core is more than that behind the plane or the gap past by
 /// more, and holds the pair open where it is set and the core inside the
-/// extent or the gap past) is carried pose to pose from rest: a pose it holds open neither
-/// closes the pair nor ends a halving.  Between two poses the walk cannot
-/// step as finely as the run, so a halving that ends with no pose within
-/// `STOP_PAST` (the halvings stop at `f64::MANTISSA_DIGITS`, where the step
-/// along the segment is under an ulp of its unit length) found a jump, not a
-/// closing: the closed form jumps only where the core crosses the extent's
-/// border behind the plane (rule 2's unsigned `|h| - r` to rule 1's `h - r`),
+/// extent or the gap past) is carried sample to sample from rest: a sample
+/// it holds open neither closes the pair nor starts a halving.  A halving
+/// that ends with no pose within `STOP_PAST` (the halvings stop at
+/// `f64::MANTISSA_DIGITS`, where the step along the segment is under an ulp
+/// of its unit length) found a jump, not a closing: between the near side
+/// and the far the closed form jumps only where the core crosses the plane
+/// beyond the extent (rule 2's unsigned distance, open on both sides),
 /// which is where the run sets the flag, so the walk sets it and goes on
 /// (the verifier's probe at attempt 1: a lug carried into the extent behind
 /// the face, judged 6.4 mm past, where the run never meets the pair).
 ///
 /// `None` where the gap is never within `STOP_PAST` at or after the first
-/// pose, or the first pose (rest) is already past, which the past-at-rest
-/// rule refuses on its own.  A gap that comes within and goes out again
-/// between two open poses is not seen, as the drives-move-it-past rule does
-/// not see it.  A loop's coordinates (rung W.5) between two poses are lerped
-/// too, not closed: the segment is the stroke's own sub-step.
+/// pose, or a sample is past with no open sample before it (rest already
+/// past, which the past-at-rest rule refuses on its own).  A gap that comes
+/// within and goes out again between two open samples is not seen; a
+/// sub-step turns no body more than `HINGE_SUBSTEP`.  A loop's coordinates
+/// (rung W.5) between two poses are lerped too, not closed.
 fn stroke_close(md: &Model, c: &Contact, s: &Stroke) -> Option<(Option<f64>, Vec<f64>)> {
-    let gap = |q: &[f64]| gap_at(c, &md.tree.at(q).poses).map(|gp| gp.g);
     let mut behind = false;
-    let mut last: Option<(f64, &[f64])> = None;
-    for p in &s.poses {
-        let gp = gap_at(c, &p.poses)?;
-        // the solver's rule (solver.rs's commit): set beyond the extent and behind the plane,
-        // kept while behind the plane or past; at rest the first clause alone, as the lay's
-        behind = (!gp.inside && gp.h < -STOP_PAST)
-            || (behind && (gp.h < -STOP_PAST || gp.g < -STOP_PAST));
-        if behind && (gp.inside || gp.g < -STOP_PAST) {
-            // held open by the flag (inside the extent, or a step that starts through, the
-            // solver's `F and (S or inside)`): no closing, and no open end to halve from
-            last = None;
-            continue;
-        }
-        let g = gp.g;
-        if g.abs() <= STOP_PAST {
-            return Some((Some(p.t), p.q.clone()));
-        }
-        if g < -STOP_PAST {
-            // the pose before was open by more than STOP_PAST (within it returned, past or held
-            // by the flag continued); none only where rest itself is past
-            let (t0, q0) = last?;
-            // halve [0, 1] along q0 -> p.q, the open end lo, the past end hi
-            let at = |u: f64| -> Vec<f64> {
-                q0.iter().zip(&p.q).map(|(a, b)| a + u * (b - a)).collect()
-            };
-            let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
-            for _ in 0..f64::MANTISSA_DIGITS {
-                let mid = 0.5 * (lo + hi);
-                let gm = gap(&at(mid))?;
-                if gm.abs() <= STOP_PAST {
-                    return Some((Some(t0 + mid * (p.t - t0)), at(mid)));
+    // the last open sample, its flag unset: (t, q)
+    let mut last: Option<(f64, Vec<f64>)> = None;
+    let mut prev: Option<&PoseRoutes> = None;
+    for pose in &s.poses {
+        let count = prev.map_or(1, |from| substeps(chain_turn(md, &from.q, &pose.q)));
+        for step in 1..=count {
+            let (t, q, gp) = match prev {
+                Some(from) if step < count => {
+                    let q: Vec<f64> = from
+                        .q
+                        .iter()
+                        .zip(&pose.q)
+                        .map(|(&x0, &x1)| lerp(x0, x1, step, count))
+                        .collect();
+                    let gp = gap_at(c, &md.tree.at(&q).poses)?;
+                    (lerp(from.t, pose.t, step, count), q, gp)
                 }
-                if gm > STOP_PAST {
-                    lo = mid;
-                } else {
-                    hi = mid;
+                _ => (pose.t, pose.q.clone(), gap_at(c, &pose.poses)?),
+            };
+            if far(&gp)
+                && let Some(open) = last.take()
+            {
+                match halve(md, c, open, (t, &q))? {
+                    Halved::Close(tc, qc) => return Some((Some(tc), qc)),
+                    // the core across the plane beyond the extent: the run's flag
+                    Halved::Jump => behind = true,
                 }
             }
-            // a jump, the core into the extent from behind: the run's flag holds it open
-            behind = true;
-            last = None;
-            continue;
+            // the solver's rule (solver.rs's commit): set beyond the extent and behind the
+            // plane, kept while behind the plane or past; at rest the first clause alone
+            behind = (!gp.inside && gp.h < -STOP_PAST)
+                || (behind && (gp.h < -STOP_PAST || gp.g < -STOP_PAST));
+            if behind && (gp.inside || gp.g < -STOP_PAST) {
+                // held open by the flag (the solver's `F and (S or inside)`)
+                last = None;
+                continue;
+            }
+            if gp.g.abs() <= STOP_PAST {
+                return Some((Some(t), q));
+            }
+            if gp.g < -STOP_PAST {
+                // past with no open sample before it (rest, or after a stretch the flag held)
+                return None;
+            }
+            last = (!behind).then_some((t, q));
         }
-        last = Some((p.t, &p.q));
+        prev = Some(pose);
     }
     None
+}
+
+/// The far side of a contact's closing for [`stroke_close`]: past by more
+/// than `STOP_PAST`, or the core beyond the face's extent more than
+/// `STOP_PAST` behind its plane (where the run sets its behind flag).
+fn far(gp: &Gap) -> bool {
+    gp.g < -STOP_PAST || (!gp.inside && gp.h < -STOP_PAST)
+}
+
+/// What [`halve`] found between an open sample and a far one.
+enum Halved {
+    /// The pose where the gap is within `STOP_PAST`: its time and coordinates.
+    Close(f64, Vec<f64>),
+    /// No such pose: a jump, the core across the plane beyond the extent.
+    Jump,
+}
+
+/// Between an open sample `open` and a far one `to` (each `(t, q)`), the
+/// pose on the lerp of their coordinates where the gap is within
+/// `STOP_PAST`, found by halving on [`far`]; `None` for a pair not of the
+/// four.
+fn halve(md: &Model, c: &Contact, open: (f64, Vec<f64>), to: (f64, &[f64])) -> Option<Halved> {
+    let (t0, q0) = open;
+    let at = |u: f64| -> Vec<f64> {
+        q0.iter()
+            .zip(to.1)
+            .map(|(x0, x1)| x0 + u * (x1 - x0))
+            .collect()
+    };
+    // [0, 1] along q0 -> to's q, the open end lo, the far end hi
+    let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
+    for _ in 0..f64::MANTISSA_DIGITS {
+        let mid = 0.5 * (lo + hi);
+        let q = at(mid);
+        let gm = gap_at(c, &md.tree.at(&q).poses)?;
+        if gm.g.abs() <= STOP_PAST {
+            return Some(Halved::Close(t0 + mid * (to.0 - t0), q));
+        }
+        if far(&gm) {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    Some(Halved::Jump)
 }
 
 /// The `stop` class's rules on each contact over the stroke (the module
@@ -814,6 +873,113 @@ mod tests {
         assert_eq!(got[0].0, Level::Refuse, "{got:?}");
         assert!(got[0].1 > t, "{got:?}");
         assert!(got[0].2.starts_with("the drives move it past"), "{got:?}");
+    }
+
+    /// The verifier's probe at attempt 2: a dog turning faster than the
+    /// face's extent's window at the lug's radius (`acos(10 / 13.342)`,
+    /// ±0.72 rad) in a sixteenth of the run steps from in front of the face
+    /// to beyond its extent, behind its plane, between two stroke poses,
+    /// with no pose past between (at 14 rad/s over 1.2 s: 0.75 s in front by
+    /// 3.38 mm, 0.825 s beyond the extent).  The walk's sub-steps and its
+    /// far side (behind the plane beyond the extent) find the closing: on
+    /// the fixture at every speed from 4 to 24 rad/s in half steps, over the
+    /// fixture's 1.2 s and over 3 s, nothing is found, and the pose is where
+    /// the face has turned to the lug's angle about x (mod a turn), within
+    /// `STOP_PAST` at the lug's radius, the core inside the extent.  At
+    /// attempt 2 the check refused the clutch at t 0 at 14, 20.5 and 22
+    /// rad/s over 1.2 s and at 9.5, 11, 16.5 and up over 3 s.
+    #[test]
+    fn a_dog_that_sweeps_past_between_two_poses_is_judged_where_it_closes() {
+        let lug = [-0.003_f64, -0.013_f64];
+        let (phi, radius) = (lug[1].atan2(lug[0]).rem_euclid(TAU), lug[0].hypot(lug[1]));
+        for duration in ["1.2", "3"] {
+            for half in 8..=48_u32 {
+                let v = f64::from(half) / 2.0;
+                let (vel, dur) = (
+                    format!("\"velocity\": {v:?}"),
+                    format!("\"duration\": {duration}"),
+                );
+                let (sc, st) = dog(
+                    "dog_carried_in",
+                    &[("\"velocity\": 6.0", &vel), ("\"duration\": 1.2", &dur)],
+                );
+                assert_eq!(judged(&sc, &st), [], "{v} rad/s over {duration} s");
+                let c = &st.model.contacts[0];
+                let (t, q) = stroke_close(&st.model, c, &st).unwrap();
+                let t = t.unwrap();
+                let off = (v * t - phi + TAU / 2.0).rem_euclid(TAU) - TAU / 2.0;
+                assert!(off.abs() * radius <= STOP_PAST, "{v} {duration}: {t} {off}");
+                let gp = gap_at(c, &st.model.tree.at(&q).poses).unwrap();
+                assert!(
+                    gp.g.abs() <= STOP_PAST && gp.inside,
+                    "{v} {duration}: {gp:?}"
+                );
+            }
+        }
+    }
+
+    /// The jump alone (the verifier's minor note 2 at attempt 2): the Gear's
+    /// table turns the face from 0.15 rad short of the lug's angle about x
+    /// to 0.15 rad past it in the same interval (0.075 s to 0.15 s, one
+    /// sub-step) as the Shifter's carries the lug from 9 mm beside the
+    /// extent onto its middle.  At 0.075 s the pair is open in front, its
+    /// flag unset; at 0.15 s the core is inside the extent 2 mm behind the
+    /// plane, past.  The halving between them finds no pose within
+    /// `STOP_PAST`: the face crossed the lug's plane beyond the extent (at
+    /// half the interval the lug is 4.5 mm beside it), where the run sets
+    /// its flag, so the walk sets it there and the flag holds the pair
+    /// through the stretch behind the face.  The Gear's table then turns the
+    /// face a full turn on (0.4 s to 1.2 s), round to the lug again, which it
+    /// meets inside the extent: that is the pose, and nothing is found.
+    /// Without the flag set at the jump the past pose at 0.15 s ends the walk
+    /// (no open pose before it) and the lay's closing refuses the clutch at
+    /// t 0; without the flag's hold, the same.
+    #[test]
+    fn a_face_that_passes_the_lug_beyond_its_extent_sets_the_flag_at_the_jump() {
+        let phi = (-0.013_f64).atan2(-0.003).rem_euclid(TAU);
+        let table = format!(
+            r#""type": "angle", "angle": [[0, {:e}], [0.075, {:e}], [0.15, {:e}], [0.4, {:e}], [1.2, {:e}]]"#,
+            phi - 0.15,
+            phi - 0.15,
+            phi + 0.15,
+            phi + 0.15,
+            phi + 0.15 + TAU
+        );
+        let (sc, st) = dog(
+            "dog_carried_in",
+            &[
+                (GEAR_TURNS, &table),
+                (
+                    "0.1,\n     0\n    ],\n    [\n     0.4,",
+                    "0.075,\n     0\n    ],\n    [\n     0.15,",
+                ),
+            ],
+        );
+        let c = &st.model.contacts[0];
+        let at = |t: f64| st.poses.iter().find(|p| (p.t - t).abs() < 1e-12).unwrap();
+        let (open, past) = (
+            gap_at(c, &at(0.075).poses).unwrap(),
+            gap_at(c, &at(0.15).poses).unwrap(),
+        );
+        assert!(
+            !open.inside && open.h > 0.0 && open.g > STOP_PAST,
+            "{open:?}"
+        );
+        assert!(
+            past.inside && past.h < -STOP_PAST && past.g < -STOP_PAST,
+            "{past:?}"
+        );
+        let (t, q) = stroke_close(&st.model, c, &st).unwrap();
+        // the table's turn reaches the lug's angle a turn on, at 0.4 + 0.8 (TAU - 0.15) / TAU s
+        let want = 0.4 + 0.8 * (TAU - 0.15) / TAU;
+        let radius = 0.003_f64.hypot(0.013);
+        assert!(
+            t.is_some_and(|t| (t - want).abs() <= STOP_PAST / radius / (TAU / 0.8)),
+            "{t:?} {want}"
+        );
+        let gp = gap_at(c, &st.model.tree.at(&q).poses).unwrap();
+        assert!(gp.g.abs() <= STOP_PAST && gp.inside, "{gp:?}");
+        assert_eq!(judged(&sc, &st), []);
     }
 
     /// The stroke pose's REFUSE (the verifier's minor note 3 at attempt 1):

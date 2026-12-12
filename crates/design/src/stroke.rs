@@ -444,7 +444,7 @@ pub fn chain_turn(model: &Model, q0: &[f64], q1: &[f64]) -> f64 {
     reason = "the ceiling of a finite, non-negative ratio capped at MAX_SUBSTEPS"
 )]
 #[expect(clippy::cast_precision_loss, reason = "MAX_SUBSTEPS is exact in f64")]
-fn substeps(turn: f64) -> usize {
+pub(crate) fn substeps(turn: f64) -> usize {
     let n = (turn / HINGE_SUBSTEP).ceil();
     if n.is_nan() || n < 1.0 {
         1
@@ -460,7 +460,7 @@ fn substeps(turn: f64) -> usize {
     clippy::cast_precision_loss,
     reason = "sub-step counts at most MAX_SUBSTEPS: exact in f64"
 )]
-fn lerp(a: f64, b: f64, s: usize, n: usize) -> f64 {
+pub(crate) fn lerp(a: f64, b: f64, s: usize, n: usize) -> f64 {
     if s == n {
         b
     } else {
