@@ -2740,6 +2740,89 @@ check WARN (class `spring`, region `force <name>`; `model.md`, "The design check
 a `rest_length` longer than it is laid is refused (65) unless it says
 its `preload`.
 
+### A mechanism from shapes alone
+
+The sketch: the counterweight above, drawn without CAD. A maker with no
+mesh file still wants to see the parts: a beam across the top, a sheave
+under it, a car and a counterweight on the cord. How does the scene say
+what each looks like, and does that change the run?
+
+The fields: each body gives a `shape`, the solid the viewer draws it as
+where it has no mesh (`scene-format.md`, "bodies[].shape"): a `box` with
+its `size`, three full sides along the body's x, y and z, or a
+`cylinder` with its `radius` and its `length` along its own z, centred
+on the body's origin or placed by its `offset` (a `position` and a
+`quaternion` in the body's frame). The beam is a box 120 mm long,
+offset 35 mm up so it sits over the sheave; the sheave a cylinder of
+the wrap's radius to the cord's surface (its 20 mm to the cord's centre
+less half the cord's 2 mm), turned a
+quarter about x so its axis is the wrap's (0, 1, 0); the car a box and
+the counterweight a cylinder, each 80 mm tall about its slide's
+origin, the cord's ends on their tops. Each body's `color` is the
+colour its shape is drawn in. No solver, check or output reads a shape:
+the run's masses are the ones the scene gives, and a body's `inertia`,
+where it gives one, is held against its shape only by the design check,
+which warns when they are far apart (`model.md`, "The design check").
+A scene with a shape is version 17 of the format.
+
+`examples/23-shapes/scene.json`:
+
+```json
+{
+  "involve_scene": 17,
+  "bodies": [
+    {"name": "Beam", "kind": "fixed", "color": "#8a8f98",
+     "shape": {"type": "box", "size": [0.12, 0.012, 0.01],
+               "offset": {"position": [0, 0, 0.035]}}},
+    {"name": "Sheave", "kind": "fixed", "color": "#3a7bd5",
+     "shape": {"type": "cylinder", "radius": 0.019, "length": 0.008,
+               "offset": {"quaternion": [-0.7071068, 0, 0, 0.7071068]}}},
+    {"name": "Car", "kind": "slide", "position": [-0.02, 0, -0.3],
+     "axis": [0, 0, -1], "mass": 1.5, "color": "#c8553d",
+     "shape": {"type": "box", "size": [0.03, 0.03, 0.08]}},
+    {"name": "Counterweight", "kind": "slide", "position": [0.02, 0, -0.3],
+     "axis": [0, 0, 1], "mass": 1.2, "color": "#d9a400",
+     "shape": {"type": "cylinder", "radius": 0.008, "length": 0.08}}
+  ],
+  "scenario": {"duration": 0.3, "output_rate": 100},
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "cord", "EA": 4000, "diameter": 0.002, "damping": 0.004,
+       "pretension": 13.08,
+       "nodes": [
+         {"type": "end", "body": "Car", "point": [0, 0, 0.04]},
+         {"type": "wrap", "body": "Sheave", "point": [0, 0, 0],
+          "axis": [0, 1, 0], "radius": 0.02},
+         {"type": "end", "body": "Counterweight", "point": [0, 0, 0.04]}
+       ]}
+    ]
+  }
+}
+```
+
+Check it and run it:
+
+```
+involve check docs/examples/23-shapes/scene.json
+involve run docs/examples/23-shapes/scene.json --out shapes-run
+```
+
+The check passes with no finding, and the viewer draws each body as its
+shape, in its colour, as it draws a mesh: hovered, chosen, cut by the
+section and framed by the home view (`involve view shapes-run`;
+`viewer.md`). The run is the
+counterweight's first 0.3 s, before the car reaches where its buffer
+would be:
+
+- In 0.3 s the car drops a t^2 / 2 = 0.04905 m, a = 9.81 x (1.5 - 1.2) / (1.5 + 1.2) = 1.09 m/s^2, within 0.00005 m (`q[Car]@last`);
+- the counterweight rises as far, 0.04905 m within 0.00005 m (`q[Counterweight]@last`);
+- and the cord carries 2 x 1.5 x 1.2 x 9.81 / 2.7 = 13.08 N, its pretension, within 0.000001 N (`tension[cord:0]@last`).
+
+The numbers are the counterweight's own: the shapes change none of
+them. `the_shapes_drop_and_tension_are_derived_from_its_scene` computes
+them from the scene and holds this section and `claims.json` to them.
+
 ## Reading a scene back
 
 - A packed scene (`.iscene`) or run (`.isim`) is a zip archive:

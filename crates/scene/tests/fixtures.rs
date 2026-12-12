@@ -1062,6 +1062,30 @@ fn jointed_skipped(s: &Scene, p: &std::path::Path) -> bool {
     true
 }
 
+/// A scene that gives a body's `shape` (rung AH.8's display field; rung
+/// AH.9's `docs/examples/23-shapes` the first committed one).
+fn shaped(s: &Scene) -> bool {
+    s.bodies.iter().any(|b| b.shape.is_some())
+}
+
+/// Rung AH.9's skip in the walks of the rungs before it, as
+/// [`forced_skipped`] is rung AD.2's: a scene with a shape is written as
+/// the display version, and `shapes.rs`'s
+/// `the_committed_shapes_example_is_written_at_the_display_version` holds
+/// it to that, a fixed point; the walks before it keep the same scenes.
+fn shaped_skipped(s: &Scene, p: &std::path::Path) -> bool {
+    if !shaped(s) {
+        return false;
+    }
+    assert_eq!(
+        j(&s.to_json()).get("involve_scene"),
+        Some(&Json::Int(involve_scene::DISPLAY_SCENE_VERSION)),
+        "{}: a scene with a shape written as the display version",
+        p.display()
+    );
+    true
+}
+
 /// A scene with a force law (rung AD.2's field: its `tendons` gives
 /// `forces`, not null; an empty list raises the version as one law does;
 /// rung AD.1's three cases the first committed in its fields).
@@ -1079,6 +1103,12 @@ fn forced(s: &Scene) -> bool {
 /// Until rung AD.2 the reader refused such a scene, and each walk skipped
 /// it at its parse; this skip keeps the walks over the same scenes.
 fn forced_skipped(s: &Scene, p: &std::path::Path) -> bool {
+    // rung AH.9: every walk's chain of skips ends here, so a scene that
+    // gives a body's shape (`docs/examples/23-shapes`, the one committed)
+    // leaves every walk at this point, held by its own (`shapes.rs`)
+    if shaped_skipped(s, p) {
+        return true;
+    }
     if !forced(s) {
         return false;
     }
@@ -5027,6 +5057,10 @@ fn forces_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
+        // rung AH.9: a scene with a shape is the shapes' walk's (shapes.rs)
+        if shaped_skipped(&s, &p) {
+            continue;
+        }
         let written = s.to_json();
         if forced(&s) {
             assert_eq!(

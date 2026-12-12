@@ -637,6 +637,13 @@ fn looks_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
+        // rung AH.9: a scene that gives a body's shape is after the display
+        // fields, not before them: `shapes.rs` holds that the one committed
+        // (`docs/examples/23-shapes`) is the only one, and its own round trip
+        // at the display version
+        if s.bodies.iter().any(|b| b.shape.is_some()) {
+            continue;
+        }
         let t = s.tendons.as_ref();
         let mut every: Vec<&Looks> = Vec::new();
         every.extend(s.scenario.stops.iter().map(|x| &x.looks));

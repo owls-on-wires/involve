@@ -3973,3 +3973,55 @@ fn the_lids_closing_time_and_release_force_are_derived_from_its_scene() {
          drag {drag:.6} N)"
     );
 }
+
+/// docs/examples/23-shapes (rung AH.9, 1.23.0's item 5): a car and a
+/// counterweight over a fixed sheave under a beam, every body drawn from
+/// its `shape` and none from a mesh file.  The pair is Atwood's machine:
+/// a = g (Mc - Mw) / (Mc + Mw), so in the run's duration t the car drops
+/// a t^2 / 2 and the counterweight rises as far, and the cord, laid at the
+/// tension it carries while the pair moves, 2 Mc Mw g / (Mc + Mw), carries
+/// it still at the end.  Every number from the scene (its masses, its
+/// duration, the format's gravity), and the shapes change none of them:
+/// the solver reads no shape (`shapes.rs`).
+#[test]
+fn the_shapes_drop_and_tension_are_derived_from_its_scene() {
+    let name = "23-shapes";
+    let (sc, ex) = scene_and_expects(name);
+    let s = involve_scene::Scene::load(examples_dir().join(name).join("scene.json")).unwrap();
+    assert!(
+        s.bodies
+            .iter()
+            .all(|b| b.shape.is_some() && b.mesh.is_none()),
+        "{name}: every body a shape, none a mesh"
+    );
+    let (mc, mw) = (
+        f(body_of(&sc, "Car"), &["mass"]),
+        f(body_of(&sc, "Counterweight"), &["mass"]),
+    );
+    let g = -s.scenario.gravity[2];
+    let t = s.scenario.duration;
+    let a = g * (mc - mw) / (mc + mw);
+    let drop = a * t * t / 2.0;
+    let tension = 2.0 * mc * mw * g / (mc + mw);
+    let cord = at(&sc, &["tendons", "cables", "0"]);
+    assert!(
+        (f(cord, &["pretension"]) - tension).abs() < 1e-12,
+        "{name}: the cord is laid at the tension the moving pair carries"
+    );
+    // the claims, in claims.json's order
+    rounds_to("the car's drop", drop, &ex[0]);
+    rounds_to("the counterweight's rise", drop, &ex[1]);
+    rounds_to("the cord's tension", tension, &ex[2]);
+    let page = flat(&page());
+    for said in [
+        format!("In {t} s the car drops a t^2 / 2"),
+        format!("a = {g} x ({mc} - {mw}) / ({mc} + {mw}) = {a:.2} m/s^2"),
+        format!("2 x {mc} x {mw} x {g} / {:.1} = {tension:.2} N", mc + mw),
+    ] {
+        assert!(
+            page.contains(&flat(&said)),
+            "building-scenes.md does not say {said:?}"
+        );
+    }
+    println!("{name}: a {a:.6} m/s^2, drop {drop:.7} m in {t} s, tension {tension:.6} N");
+}

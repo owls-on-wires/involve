@@ -11,7 +11,10 @@
 //!   of the other type or none the shape has, null inside it, a length past
 //!   `DISPLAY_LENGTH`, an offset past `LENGTH` or `QUATERNION`;
 //! - no committed `*.json` scene gives one (ground rule 2: `looks.rs` holds
-//!   their written forms byte for byte), and no file under
+//!   their written forms byte for byte) but `docs/examples/23-shapes`
+//!   (rung AH.9, the owner's grant of 2026-12-12: a mechanism from shapes
+//!   alone), held by its own round trip at the display version, and no
+//!   file under
 //!   `crates/tendon/src`, `crates/output/src` or `crates/monitors/src` (the
 //!   start checks) names its types;
 //! - every display fixture under `tests/design/display` (AH.4's and this
@@ -32,6 +35,11 @@ use std::path::{Path, PathBuf};
 use involve_scene::json::{self, DumpOptions, Json};
 use involve_scene::validate::{DISPLAY_LENGTH, LENGTH, QUATERNION};
 use involve_scene::{DISPLAY_SCENE_VERSION, FORCE_SCENE_VERSION, SHAPE_TYPES, Scene, Solid};
+
+/// The one committed scene that gives a shape (rung AH.9): the docs
+/// example of a mechanism from shapes alone, no mesh file, which
+/// `docs/building-scenes.md` quotes and `docs_examples.rs` runs.
+const SHAPES_EXAMPLE: &str = "docs/examples/23-shapes/scene.json";
 
 /// The repository's root.
 fn root() -> PathBuf {
@@ -372,9 +380,10 @@ fn scenes_under(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// No committed `*.json` scene gives a shape (so `looks.rs`'s ground-rule-2
-/// guard, which holds their written forms under the display version and
-/// the golden and smoke ones to their own bytes, covers the shape too), and
+/// No committed `*.json` scene gives a shape but [`SHAPES_EXAMPLE`] (rung
+/// AH.9), held by its own round trip below (so `looks.rs`'s ground-rule-2
+/// guard, which holds the others' written forms under the display version
+/// and the golden and smoke ones to their own bytes, covers the shape too), and
 /// no file of the solver's, the outputs' or the start checks' crates names
 /// the shape's types or its field (the start checks since attempt 2, its
 /// verifier's note 4): what reads it is the viewer (its transport) and the
@@ -382,7 +391,7 @@ fn scenes_under(dir: &Path) -> Vec<PathBuf> {
 #[test]
 fn no_committed_scene_gives_a_shape_and_no_solver_names_one() {
     let root = root();
-    let mut n = 0;
+    let (mut n, mut shaped) = (0, Vec::new());
     for dir in [
         "tests/golden",
         "tests/smoke",
@@ -397,15 +406,18 @@ fn no_committed_scene_gives_a_shape_and_no_solver_names_one() {
             let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
                 continue;
             };
-            assert!(
-                s.bodies.iter().all(|b| b.shape.is_none()),
-                "{}: gives a shape",
-                p.display()
-            );
+            if s.bodies.iter().any(|b| b.shape.is_some()) {
+                shaped.push(p.strip_prefix(&root).unwrap_or(&p).to_path_buf());
+            }
             n += 1;
         }
     }
     assert!(n > 100, "{n} scenes");
+    assert_eq!(
+        shaped,
+        vec![PathBuf::from(SHAPES_EXAMPLE)],
+        "the committed scenes that give a shape"
+    );
     let mut files = 0;
     for dir in [
         "crates/tendon/src",
@@ -433,7 +445,56 @@ fn no_committed_scene_gives_a_shape_and_no_solver_names_one() {
         }
     }
     println!(
-        "{n} committed scenes give no shape; {files} solver, output and start-check files name none"
+        "{} of {n} committed scenes give no shape, {SHAPES_EXAMPLE} gives its own; {files} solver, \
+         output and start-check files name none",
+        n - 1
+    );
+}
+
+/// [`SHAPES_EXAMPLE`], the one committed scene that gives a shape, by its
+/// own round trip (as `looks.rs` holds every other): every body is drawn
+/// from a shape and none names a mesh (the example's point: no mesh file),
+/// the scene validates, its written form is at the display version and a
+/// fixed point, and each body's shape reads back as given.
+#[test]
+fn the_committed_shapes_example_is_written_at_the_display_version() {
+    let p = root().join(SHAPES_EXAMPLE);
+    let text = std::fs::read_to_string(&p).unwrap();
+    let s = Scene::parse(&text, Some(p.clone())).unwrap();
+    s.validate().unwrap();
+    assert!(
+        s.bodies
+            .iter()
+            .all(|b| b.shape.is_some() && b.mesh.is_none()),
+        "{SHAPES_EXAMPLE}: every body a shape, none a mesh"
+    );
+    assert!(
+        std::fs::read_dir(p.parent().unwrap())
+            .unwrap()
+            .flatten()
+            .all(|e| e.path().extension().is_none_or(|x| x != "stl")),
+        "{SHAPES_EXAMPLE}: its folder holds no mesh file"
+    );
+    let written = s.to_json();
+    assert_eq!(
+        version(&written),
+        Some(Json::Int(DISPLAY_SCENE_VERSION)),
+        "{SHAPES_EXAMPLE}: written at the display version"
+    );
+    assert_eq!(
+        version(&text),
+        Some(Json::Int(DISPLAY_SCENE_VERSION)),
+        "{SHAPES_EXAMPLE}: says the display version"
+    );
+    let again = Scene::parse(&written, None).unwrap();
+    assert_eq!(again.to_json(), written, "{SHAPES_EXAMPLE}: a fixed point");
+    for (a, b) in s.bodies.iter().zip(&again.bodies) {
+        assert_eq!(a.shape, b.shape, "{SHAPES_EXAMPLE}: {}'s shape", a.name);
+    }
+    println!(
+        "{SHAPES_EXAMPLE}: {} bodies, each a shape, written at version {DISPLAY_SCENE_VERSION}, a \
+         fixed point",
+        s.bodies.len()
     );
 }
 

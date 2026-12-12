@@ -1,0 +1,27 @@
+{
+  "check": {
+    "warn": [],
+    "noted": []
+  },
+  "events": [],
+  "claims": [
+    {
+      "says": "In 0.3 s the car drops a t^2 / 2 = 0.04905 m, a = 9.81 x (1.5 - 1.2) / (1.5 + 1.2) = 1.09 m/s^2, within 0.00005 m",
+      "of": "q[Car]@last",
+      "expect": "0.04905",
+      "tol": "0.00005"
+    },
+    {
+      "says": "the counterweight rises as far, 0.04905 m within 0.00005 m",
+      "of": "q[Counterweight]@last",
+      "expect": "0.04905",
+      "tol": "0.00005"
+    },
+    {
+      "says": "and the cord carries 2 x 1.5 x 1.2 x 9.81 / 2.7 = 13.08 N, its pretension, within 0.000001 N",
+      "of": "tension[cord:0]@last",
+      "expect": "13.08",
+      "tol": "0.000001"
+    }
+  ]
+}
