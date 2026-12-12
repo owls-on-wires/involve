@@ -68,14 +68,21 @@ pub const DISPLAY_FIT: f64 = 0.005;
 /// How far a body's given inertia may be from its `shape`'s solid inertia
 /// of the same mass, as a factor either way, before the design check WARNs
 /// (rung AH.8, 1.23.0, the owner's ruling of 2026-12-10: 2).  A drawn
-/// shape is the part's envelope, not its mass distribution: a hollow part,
-/// a lightened one, a motor's rotor inside its can, all sit within a factor
-/// of 2 of the solid that bounds them (a thin-walled tube's `m r^2` about
-/// its axis is exactly twice the solid cylinder's `m r^2 / 2`, the extreme
-/// of a shell, and still not warned), while a unit slip (millimetres for metres is 10^6 on an inertia, grams for kilograms
-/// 10^3) or a part drawn at the wrong size lands far outside.  Not a value
-/// of `involve limits --json`, so `docs/model.md` quotes it beside this
-/// name, held by `the_model_page_quotes_the_shape_inertia_factor`.
+/// shape is the part's envelope, not its mass distribution.  A hollow shell
+/// (a tube, a box's walls) sits within a factor of 2 of the solid that
+/// bounds it and is not warned: a thin-walled tube's `m r^2` about its axis
+/// is exactly twice the solid cylinder's `m r^2 / 2`, a shell's extreme.  A
+/// part whose mass sits at its envelope's corners or near its centre can be
+/// warned though it is real: a frame of four corner posts in a cube is 3
+/// times the solid's about the posts' axis, a dense core of 2/5 the drawn
+/// radius 0.16 times it (rung AH.8's attempt 2, its verifier's defect 1,
+/// `the_shape_margin_holds_shells_and_warns_frames_and_cores`); the WARN
+/// asks the maker to look, and a frame or core drawn as its envelope is
+/// acknowledged (an `acknowledged` pattern on `plausible:body N: shape`).
+/// A unit slip (millimetres for metres is 10^6 on an inertia, grams for
+/// kilograms 10^3) or a part drawn at the wrong size lands far outside.
+/// Not a value of `involve limits --json`, so `docs/model.md` quotes it
+/// beside this name, held by `the_model_page_quotes_the_shape_inertia_factor`.
 pub const SHAPE_INERTIA_FACTOR: f64 = 2.0;
 
 /// The axes' names as a finding prints them.
@@ -651,6 +658,53 @@ mod tests {
         assert!(
             SHAPE_INERTIA_FACTOR >= shape_factor(2.0, 1.0),
             "a factor of 2 is not warned"
+        );
+    }
+
+    /// The margin's claim (rung AH.8's attempt 2, its verifier's defect 1):
+    /// a hollow shell is within [`SHAPE_INERTIA_FACTOR`] of its solid on
+    /// every axis and not warned, while a frame of four corner posts in a
+    /// cube and a dense core inside a wider cylinder are past it and
+    /// warned, though both are real parts.  Each inertia is the textbook's
+    /// for the part, of the same mass as the solid.
+    #[test]
+    fn the_shape_margin_holds_shells_and_warns_frames_and_cores() {
+        let solid = |shape: &str| {
+            let text = format!(
+                r#"{{"involve_scene": 17, "bodies": [{{"name": "P", "kind": "hinge",
+                "axis": [0, 0, 1], "mass": 1.0, "shape": {shape}}}]}}"#
+            );
+            shape_inertia(&Scene::parse(&text, None).unwrap().bodies[0]).unwrap()
+        };
+        let worst = |given: [f64; 3], want: [f64; 3]| {
+            (0..3)
+                .map(|k| shape_factor(given[k], want[k]))
+                .fold(1.0_f64, f64::max)
+        };
+        // a thin-walled tube of radius r and length l, its mass on its wall
+        let (r, l) = (0.05_f64, 0.1_f64);
+        let cyl = solid(&format!(
+            r#"{{"type": "cylinder", "radius": {r}, "length": {l}}}"#
+        ));
+        let across = r * r / 2.0 + l * l / 12.0;
+        let tube = worst([across, across, r * r], cyl);
+        assert!(tube <= SHAPE_INERTIA_FACTOR, "a tube is {tube}");
+        // four corner posts at (+-a/2, +-a/2) along z in an a-sided cube:
+        // about z each is a^2/2 away squared; about x, a^2/4 plus the
+        // post's own length's a^2/12
+        let a = 0.2_f64;
+        let cube = solid(&format!(r#"{{"type": "box", "size": [{a}, {a}, {a}]}}"#));
+        let side = a * a / 4.0 + a * a / 12.0;
+        let posts = worst([side, side, a * a / 2.0], cube);
+        assert!((posts - 3.0).abs() < 1e-12 && posts > SHAPE_INERTIA_FACTOR);
+        // a solid core of radius rc = 2 r / 5 and the drawn length
+        let rc = 2.0 * r / 5.0;
+        let core_across = (3.0 * rc * rc + l * l) / 12.0;
+        let core = worst([core_across, core_across, rc * rc / 2.0], cyl);
+        assert!((core - 1.0 / 0.16).abs() < 1e-9 && core > SHAPE_INERTIA_FACTOR);
+        println!(
+            "tube {tube:.3}, corner posts {posts:.3}, core {core:.3} \
+             (SHAPE_INERTIA_FACTOR {SHAPE_INERTIA_FACTOR})"
         );
     }
 
