@@ -594,8 +594,8 @@ fn pop_shapes(j: &mut Json, none: &Json) -> Vec<(String, Json)> {
 
 /// `/api/run?display=1`: each body's `shape` last (rung AH.8, 1.23.0),
 /// after its `joint` where it has one and after `looks`' `color` and
-/// `chain`'s `parent` when asked, as the scene's written form holds it,
-/// null where the scene gives none; the answer without it, and with
+/// `chain`'s `parent` when asked, as the scene file gives it (a scene
+/// Involve wrote: its written form), null where the scene gives none; the answer without it, and with
 /// `display=0`, byte for byte what it was, and with it nothing else moves.
 #[test]
 fn the_summary_gains_each_bodys_shape_last() {
