@@ -35,7 +35,7 @@
 //!   pin's point (within `PIN_GAP`'s top, the loop's own closure
 //!   tolerance), one pin through three parts; `|d - 2 r|` over
 //!   [`DISPLAY_FIT`] of `2 r`.
-//! - **WARN** `body N: shape` (rung AH.8, 1.23.0, goal-v1.23.0's item 5,
+//! - **WARN** `body NAME: shape` (rung AH.8, 1.23.0, goal-v1.23.0's item 5,
 //!   class `plausible`): a body's `shape` beside its given `mass` and
 //!   `inertia`, a diagonal of the inertia more than
 //!   [`SHAPE_INERTIA_FACTOR`] times off the solid's of that mass either way
@@ -78,7 +78,7 @@ pub const DISPLAY_FIT: f64 = 0.005;
 /// radius 0.16 times it (rung AH.8's attempt 2, its verifier's defect 1,
 /// `the_shape_margin_holds_shells_and_warns_frames_and_cores`); the WARN
 /// asks the maker to look, and a frame or core drawn as its envelope is
-/// acknowledged (an `acknowledged` pattern on `plausible:body N: shape`).
+/// acknowledged (an `acknowledged` pattern on `plausible:body NAME: shape`).
 /// A unit slip (millimetres for metres is 10^6 on an inertia, grams for
 /// kilograms 10^3) or a part drawn at the wrong size lands far outside.
 /// Not a value of `involve limits --json`, so `docs/model.md` quotes it
