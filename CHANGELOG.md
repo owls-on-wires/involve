@@ -65,10 +65,368 @@ version name (v1.3, say) is not always its release (1.2.1):
 | AE | a strike held, a plot whole, the weekly run | 1.21.0 | the 1.21.0 section |
 | AF | the outputs held to hand predictions | 1.21.1 | the 1.21.1 section |
 | AG | one file out of every run | 1.22.0 | the 1.22.0 section |
+| AH | the parts drawn | 1.23.0 | the 1.23.0 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.23.0 - the parts drawn (tag `involve-v1.23.0`, 2026-12-12)
+
+The batch "the parts drawn" (rungs AH.0-AH.10). In a maker's words:
+**every part drawn as your scene sizes it; a body without CAD drawn from
+a box or a cylinder; a stop drawn at last.** Three kinds took their look
+from the scene (a body from its mesh and `color`, a cable from `color`
+and `diameter`, a spring from its coil's sizes and `color`); every other
+kind was a glyph the viewer's rule sized from the scene's extent (a
+coupling's circles at 2 % of the scene, a pin at 1 %, a screw's helix 10
+% of the scene long), a stop had no drawing at all (the peer table called
+it a finding for a later batch: this is that batch), and a body with no
+mesh was a marker. The viewer is how a design is checked by eye, and a
+picture the rule sized once made the owner ask whether a spring was
+hinged (1.7.0); a maker without CAD should still see their parts.
+
+What did not move: no golden byte (`regen-golden --dry-run` printed 0 of
+232 files and 0 of 32 smoke files at every rung and at the close, below),
+no solver line and none of a run's four files, no frozen viewer response
+(the 150 hold; the scene reaches the viewer through the scene endpoint,
+and the new data through two new parameters), no existing scene (every
+scene and example reads and writes byte for byte as 1.22.0 wrote it: a
+display field is written, as version 17, only by a scene that gives one),
+no existing picture (each new field's default is what the rule drew, and
+the no-shift test gained items 20 to 25), and no dependency (the lock
+files move by the workspace's own crates alone).
+
+### The owner's rulings
+
+Ruled 2026-12-10, before the rungs (the owner's) and at the plan (the
+owner's delegate, under the owner's standing word):
+
+- **Every kind is in scope**, the body's `shape` included; the fields
+  are flat on each element as the spring's are, not a `display` object;
+  the Components panel's choices follow the spring's precedent and never
+  write back to the scene.
+- **Q1, the transport**: (a), one new parameter `display=1` on
+  `/api/run` and `/api/nodes`, written into `ui/PROTOCOL.md` in the same
+  commit, bounded, refused by name, fuzzed; every existing answer,
+  `looks=1` included, byte for byte what it was.
+- **Q2, the coupling's radii**: (a), `pitch_radius_a` and `_b` may stand
+  beside a typed `ratio` (1.22.0 refused them there); the ratio rules the
+  solver, the radii are drawn, and the design check WARNs when they
+  disagree with the ratio or with the teeth.
+- **Q3, the panel's form**: (a), one Settings choice, "Parts drawn: as
+  the scene says / as the rule sizes", beside "Cable colours" and kept
+  as it is; a colour override per Components row for the session only;
+  show and hide per row as before.
+- **Q4, bounds**: (a), one `DISPLAY_LENGTH` row (as `RADIUS`) for every
+  display length and one `TEETH` row; no bound relative to the scene's
+  extent in this batch.
+- **Q5, shapes**: (a), `box` and `cylinder`; `sphere` named in the
+  format's docs as a later addition.
+- **Q6, `width`**: (a), on every tendon cord.
+- **Q7, the screw's `diameter`**: (a), on the screw's `tendons.joints[]`
+  entry beside `radius`, with the WARN at or under 2 x `radius`.
+- **The shape's inertia WARN** at `SHAPE_INERTIA_FACTOR` = 2.
+- On the stop (after AH.1): its guide paragraph in the viewer guide
+  (ruling 2), and its blocks picked only where they are drawn (ruling 3,
+  AH.6), so a small body under its own stops is chosen again.
+
+### The base and the premises corrected (rung AH.0)
+
+AH.0 wrote no product line: it read every kind's drawing field by field,
+shot 252 before-pictures (63 runs, both themes, 1400 and 360 px) and
+checked the plan's premises against the code. The corrected ones:
+
+- **The joint spring's four looks were already read and drawn** (since
+  1.14.0: `diameter`, `wire_diameter`, `turns`, `color` on a
+  `tendons.springs[]` entry naming a joint), so item 2 added no
+  joint-spring field. Its coil stays a line, not a tube at its wire
+  (below, *What waits*).
+- **The drum already drew its wound turns at its `pitch`** (the cord
+  draws them; the drum's glyph read `pitch` only for its length), so item
+  1 changed no drum drawing: AH.2 held it to `docs/examples/5-drum`'s own
+  numbers instead.
+- **A screw has no travel field**: its helix is drawn at its pitch, and
+  its length stays the rule's (10 % of the scene, the helix's length, not
+  its radius as the plan said).
+- **The coupling's "12 ticks"** are on a rack's line; a hinge's circles
+  are spoked. Its rules keep r_a / r_b = |ratio| (rule 2, a rack, draws
+  one circle).
+- **`READOUT_HINT` named five kinds** (body, cable, spring, coupling,
+  pin), and the stop had no peer-table row.
+- **The scene format's newest version was 16**; the display fields'
+  version is 17 (`DISPLAY_SCENE_VERSION`).
+
+### A stop drawn at last (items 1 and 3, rungs AH.1, AH.2, AH.6)
+
+**`/api/nodes?stops=1`** (AH.1): a last field `stops`, each stop named as
+the run names it (`A.fa|B.fb`, the joints series' that carries
+`stop_force`), its bodies by name and index and both faces as the
+contact's guide data in their bodies' frames; `[]` for none; byte for
+byte the old answer without it. The viewer draws each face as a block
+behind it in its body's frame (a rectangle's spans; an annulus from its
+inner to its outer radius, at 2 % of the scene's size, or twice its inner
+radius if larger, where it is unbounded), a quarter of the face's least
+span deep, as its edges over the bodies, placed by its body's pose each
+frame, coloured on the cords' ramp by its force (the route's grey in a
+scene alone). It has a Stops section in Components, a tooltip naming its
+force, and a `joint_past_stop` event chooses and marks it. AH.6 picks a
+block only where it is drawn (`pick.ts wireHit`: an edge within the
+pick's reach), so the counterweight's 24 x 23 px car at 360 px, which
+its three stops covered (9 of its 496 pixels chose it at AH.1), is
+chosen again, and draws the blocks' edges at an order of their own.
+
+### What the scene already sized (item 1, rungs AH.0, AH.2, AH.5)
+
+AH.0 found most of item 1 already drawn from the kinematic fields: a
+drum's barrel at its radius and a `wrap` node's sheave at its radius (on
+a body without a mesh; on a meshed body the mesh is the part, and
+drawing a glyph there would move existing pictures, so that stays), the
+drum's wound turns at its `pitch` (drawn by the cord), and a coupling's
+circles at radii that keep its ratio. So no drawing changed there: AH.2
+held the drum to `docs/examples/5-drum`'s own numbers (`rope.test`: its
+turns at its radius rising a pitch a turn from its anchor, to 1e-12 m; a
+1 % change of the rise fails it) and gave the drum its peer-table row;
+the stop was item 1's one new drawing (above). AH.5 also made a docs
+example's home view open at one framing (`13-sheath-core` at 1400 x 900
+had opened at one of two, 13 px apart, by a race with the events' line;
+no-shift item 22).
+
+### The display fields (item 2, rungs AH.3, AH.4, AH.8)
+
+Flat, optional, each with its row in `docs/scene-format.md`, its bound
+(`DISPLAY_LENGTH`, 1e-6 to 1000 m, every display length; `TEETH`, 1 to
+10000), its refusal by name at its field, and read by no solver, check
+or output, the design check aside (below):
+
+| Element | New fields |
+|---|---|
+| `tendons.couplings[]` | `face_width`, `teeth_a`, `teeth_b`, `color`; `pitch_radius_a` / `_b` now allowed beside a typed `ratio` (drawn, the other derived from the ratio where one is given) |
+| a `wrap` node (the sheave) | `width`, `color` |
+| a `drum` node | `length` (the barrel), `color` |
+| `tendons.pins[]`, `tendons.slots[]` | `diameter` |
+| a screw's `tendons.joints[]` entry | `diameter` (the thread's) |
+| `scenario.stops[]` | `depth` (face a's block), `color` |
+| `tendons.forces[]` (magnet, damper, bumper) | `size`, `color` |
+| `tendons.cables[]` (every cord, the belt among them) | `width` |
+| `scenario.contacts[]` | `color` (its size stays its force's) |
+| `bodies[]` | `shape`: a `box` with `size` [x, y, z], or a `cylinder` with `radius` and `length` along its z, in the body's frame, optionally `offset` (`position`, `quaternion`) |
+
+A scene that gives one is written as version 17; every other scene as
+before, byte for byte (`crates/scene/tests/looks.rs`, `shapes.rs`). The
+joint spring's four fields already were (above). A field on a node type
+that has none is refused naming the type ("an end node"). The
+`scene_json` fuzz corpus gained 81 inputs over the fields and a scene
+stating version 18, refused as newer; `STABILITY.md`'s counts are held
+to `looks.rs` by a test.
+
+**`display=1`** (AH.4, AH.8, ruling Q1) on `/api/run` (each cord's
+`width`, each body's `shape` as the scene gives it) and `/api/nodes`
+(each kind's fields after every other field of its entry, null where not
+given; a coupling's as `drawn_radius_a` / `_b`, the radii drawn; a force
+law's as `scene_color`, since `looks=1`'s `color` is its kind's), counted
+in each kind's cap, refused by name as `looks` is, in `ui/PROTOCOL.md`
+and `docs/protocol.md`; without it every answer is byte for byte
+1.22.0's. The `api` fuzz target's root holds a scene giving every
+display field and a shape, its corpus seeded over both parameters. The
+app asks `display=1` last and, from a server that refuses it by name,
+asks again without it.
+
+**The WARNs** (`crates/design/src/displays.rs`, `DISPLAY_FIT` = 0.005,
+each with a fixture pair under `tests/design/display/` straddling its
+threshold; no ladder case and no docs example draws one):
+
+- `coupling N: teeth`: `teeth_a` / `teeth_b` against a typed ratio's
+  size (a gear of more teeth turns slower, so |ratio| = z_a / z_b);
+- `coupling N: module`: two gears on parallel hinges whose modules 2 r /
+  z differ;
+- `coupling N: pitch radii`: radii drawn beside a typed ratio, r_a / r_b
+  not |ratio|;
+- `screw N: diameter`: a thread `diameter` at or under twice its mean
+  `radius`;
+- `pin N: diameter`: a loop pin's `diameter` against the joint pin it is
+  (a hinge of one of its bodies on its axis through its point);
+- `body NAME: shape` (class `plausible`): a diagonal of the given inertia
+  more than `SHAPE_INERTIA_FACTOR` (2) times off the shape's solid of the
+  given mass, either way: a unit slip or a part drawn at the wrong size;
+  a hollow shell is within the factor, a frame of corner posts (3.000)
+  or a dense core (0.16) is warned and acknowledged.
+
+### The drawings for the fields (item 3, rungs AH.5, AH.6)
+
+Each kind is drawn to its fields where given and to the rule where not,
+so a scene without them looks as it did (`turningcases.test` holds the
+modules' rule output for a scene with none to the record written before
+any drawing changed). A coupling as two gears of their pitch radii, both
+faces `face_width` apart, teeth drawn at the count where given
+(trapezoids, addendum one module and dedendum 1.25), none on crossed
+axes; a sheave at its width and a drum's barrel at its length, in their
+colours; a pin and a slot (as its walls) at the diameter; a thread at its
+diameter; face a's stop block at its `depth`, in its `color` before the
+ramp; a force law's glyph at its `size` and `color`; a contact's mark in
+its `color`; a cord the scene gives a `width` as a band that wide and its
+diameter thick, so a flat belt reads as one. Hover, the selection's
+read-out and the row name each field; `READOUT_HINT` now names the
+contact, runner, screw and joint spring too, nine kinds a click reads,
+and wraps within the width 1.22.0's hint took. Two fixtures carry the
+fields through the e2e suite, `ui/e2e/fixtures/turning.json` and
+`showing.json` (`involve check`: 0 WARN); the no-shift test gained items
+21 and 23.
+
+### The Components panel's choices (item 4, rung AH.7)
+
+Every row of every kind has the same three choices: shown or hidden (as
+since 1.7.0), a colour picked on its swatch for the session (over every
+other rule, the parts it carries taking it too, never written to the
+scene or sent, kept by a reload of the tab and not by another tab or
+run, a reset at Components' head), and Settings' "Parts drawn: as the
+scene says / as the rule sizes" (the second draws every part as a scene
+without the fields draws it; colours are not sizes and stay), kept in the
+browser and never sent. `partchoices.ts` is the pure part, with vitest;
+`components.spec` and no-shift item 24 the e2e.
+
+### A body without a mesh (item 5, rungs AH.8, AH.9)
+
+A body's `shape` (above) is drawn as a mesh is where the body has no
+mesh (`shape.ts`: a box of 12 triangles, a cylinder a 48-gon), in the
+body's `color`, lit, chosen, boxed, cut by the section, fitted by the
+home view and shown by its row, with no marker; the solver, the start
+checks and the outputs do not read it (the mass and inertia stay the
+body's given numbers). `docs/examples/23-shapes`, a car and a
+counterweight over a sheave from shapes alone, no mesh file, is quoted
+by `docs/building-scenes.md`'s recipe "A mechanism from shapes alone",
+run by `docs_examples` against Atwood's acceleration, drop and tension
+derived from its masses, and shipped as `examples/shapes.iscene` with
+its run. No-shift item 25.
+
+### The close (rung AH.10)
+
+Three earlier verifiers' notes first: `ui/src/fixtures/display.json`
+gains the slot's own answer and `decode.test` decodes it (AH.4's note
+4); `displays.rs`'s comments name the region `body NAME: shape`, as the
+program prints it (AH.8's note 2); README's examples are eight (AH.9's
+note 3).
+
+Version 1.23.0 (the workspace, `Cargo.lock` and `fuzz/Cargo.lock` by
+`cargo update --workspace --offline`, 13 and 10 entries, the workspace's
+own crates alone). The eight examples were packed again by `involve
+pack` (all 8 moved by their manifest's stamp, 5 a byte longer:
+`capstan.iscene` 1156 -> 1157, `drum.iscene` 47766 -> 47767,
+`faults.iscene` 2233 -> 2234, `shapes.iscene` 806 -> 807,
+`sheath.iscene` 716 -> 717). `tools/run_examples.sh` after the bump
+moved 174 of 174 files (the 83 ladder scenes by their version stamp, the
+91 runs by their meta stamp; `RED` empty); its print's example lines
+and total:
+
+```
+capstan.isim                         19051 bytes  moved
+drum.isim                            70301 bytes  moved
+faults.isim                          20546 bytes  moved
+hang.isim                            13805 bytes  moved
+shapes.isim                          14222 bytes  moved
+sheath.isim                         567908 bytes  moved
+stop.isim                            10988 bytes  moved
+twisted-string.isim                 307862 bytes  moved
+total of the runs                 11557136 bytes  91 runs; 174 of 174 files new or moved
+```
+
+A second run moved 0 of 174; `examples/README.md` unmoved (its sizes
+round the same). `tools/gen_format_docs.sh` moved `docs/cli.md` alone
+(its version, and the worked session's packed capstan a byte longer,
+771 B); `scene-format.md`, `limits.md`, `viewer.md`, `protocol.md` and
+`tests/limits_keys.txt` unmoved. `tests/runtimes.csv`'s AH rows: the
+ladders target at each AH rung's last commit, each tree by `git archive`
+with a fresh target, timed one after another (AH.1 11.1 s to AH.9 11.4,
+11.0 to 11.5 between; 1.22.0's tag 11.1 s in the same configuration):
+the display fields are read by no run.
+
+### What moved
+
+No golden byte. The `regen-golden --dry-run` of each rung, against the
+golden digests as G.3 left them (binary_commit 5c2a8c3bf4a0), printed
+`the digests file's entries that change: 0 of 232` and `moved: 0 of 32
+files`: AH.0 at 71ef1157, AH.1 at 9f1b8caf, AH.2 at 280c5967, AH.3 at
+c1f3fda1 (these four also against the previous outputs: `0 of 232
+files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton
+iterations 662105 -> 662105`), AH.4 at a8a50c37, AH.5 at 34c172d1, AH.6
+at 860e8a18, AH.8 at 8f2d9055 and AH.9 at 9dc83846 (AH.7 changed the app,
+its docs and tests alone, no writer), and the close at 52557c3f (the
+version bump, the examples, the pages and the runtimes in it), against
+AH.9's outputs:
+
+```
+  moved against the previous outputs: 0 of 232 files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton iterations 662105 -> 662105
+  the digests file's entries that change: 0 of 232 (old binary_commit 5c2a8c3bf4a0, new 52557c3fee48)
+  moved: 0 of 32 files
+```
+
+The shipped `.iscene` and `.isim` files moved by their version stamp, a
+named change of the close. New: the scene fields above (version 17); the
+parameters `stops=1` (`/api/nodes`) and `display=1` (`/api/run`,
+`/api/nodes`); the WARNs above; the bounds `DISPLAY_LENGTH` and `TEETH`;
+Settings' "Parts drawn" and the rows' session colours; the stop's
+drawing, Stops section and event mark; `docs/examples/23-shapes` and
+`examples/shapes.iscene`; the limits keys `scene_bounds.DISPLAY_LENGTH`
+and `scene_bounds.TEETH`. No new event, column or fuzz target (the
+`scene_json` and `api` corpora grew).
+
+### Known limits
+
+- **A stop outside the home view's box can start off-screen**: the home
+  view frames the bodies and cords as before, so no picture moves.
+- **A stop's `depth` sizes face a's block only**, as the format says;
+  face b keeps the rule's quarter of its least span. A face name shared
+  by several face guides of one body is drawn as the first, the one the
+  solver takes.
+- **Teeth are trapezoids**, not involutes: they show the count and the
+  mesh, not the tooth form; on crossed axes (a worm, a bevel) none is
+  drawn, and the tooltip says so. The module and pitch-radii WARNs are
+  not judged there either.
+- **A drum's barrel of a given `length` is never widened**: a run that
+  winds past it draws the cord leaving the barrel. A sheave or a drum on
+  a body with a mesh is not drawn (the mesh is the part).
+- **A pin, a slot and a screw have no `color`** (the format gives them
+  none); the width control does not widen the gears' outlines, a slot's
+  walls or a screw's helix (screen-space lines).
+- **The pin WARN judges a loop pin only where it is a joint's pin** (a
+  hinge of one of its bodies on its axis through its point); `DISPLAY_FIT`
+  catches one tooth on a gear of under 200 teeth, not larger.
+- **The shape WARN's factor of 2** warns a real part whose mass sits at
+  its envelope's corners or near its centre (the maker acknowledges it),
+  and is judged only where `mass` and `inertia` are both given. A shape
+  is drawn only where the body has no mesh; a cylinder is a 48-gon,
+  within r (1 - cos(pi/48)), 0.21 % of its radius.
+- **"Parts drawn: as the rule sizes" keeps a body's shape**, as it keeps
+  a mesh (AH.9's verifier's question 2: whether a shape is a size that
+  choice sets aside, drawing its body as the marker, is the owner's).
+- **A session colour** is per run and per tab; a chosen pin's selection
+  mark is measured against the palette's pin colour; a cable's picker
+  under "By tension" opens at black; a body's colour does not recolour a
+  wrap or drum with a scene `color` of its own.
+- **At 1000 x 700 with the column open** the run's card's one more hint
+  line moves the home view by that line (the relay 652.0 x 504.1 ->
+  652.0 x 488.7, `view.spec` test 15); at 1400 x 900, 1400 x 860 and 360
+  x 740 it does not move.
+- **A server before 1.23.0** answers `display=1` without the fields (it
+  reads only the parameters it knows), so each part is drawn by the rule.
+
+### What waits
+
+- **A band is picked on its centre line**, at the cord's thickness
+  radius plus the pick's reach, not across its drawn width (AH.6's
+  verifier's note 8): a later rung on cord picking.
+- **The joint spring's coil as the linear spring's**, a tube at its
+  wire: it would move every joint-spring picture (7 ladder cases and 3
+  examples, AH.0's count) unless drawn only where the scene gives
+  `wire_diameter`. Its coil keeps its sizes from the scene since 1.14.0
+  and is drawn as a line, its scene colour shown where no moment is read.
+- **A screw's helix over its travel**: no field gives the travel; the
+  helix is drawn at its pitch, its length the rule's.
+- **The drawn-line pick rule for the force laws, the laws and the
+  couplings** (AH.6 applied it to the stop): it would move where
+  `forcelaw.spec`'s hover at a glyph's dot lands.
+- **`sphere`** among the shapes (ruling Q5) and a bound relative to the
+  scene's extent (ruling Q4).
 
 ## 1.22.0 - one file out of every run (tag `involve-v1.22.0`, 2026-12-11)
 
