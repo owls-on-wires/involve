@@ -116,9 +116,9 @@ How the viewer draws a body that has no mesh (rung AH.8, 1.23.0): a `box` with i
 | Field | Type | Left out | Bounds | What it is |
 |---|---|---|---|---|
 | `type` | "box" or "cylinder" | required |  | The solid: a `box` (its `size`) or a `cylinder` (its `radius` and `length`).  Any other type is refused by name; a `sphere` is a later addition. |
-| `size` | [x, y, z] (m) | required on a box; else null | DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m | A box's three sides along the shape's x, y and z, full lengths, centred on its origin.  Required on a box (three numbers), refused on a cylinder. |
-| `radius` | number (m) | required on a cylinder; else null | DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m | A cylinder's radius.  Required on a cylinder, refused on a box. |
-| `length` | number (m) | required on a cylinder; else null | DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m | A cylinder's length along its axis, the shape's z, centred on its origin.  Required on a cylinder, refused on a box. |
+| `size` | [x, y, z] (m) | none; required on a box | DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m | A box's three sides along the shape's x, y and z, full lengths, centred on its origin.  Required on a box (three numbers), refused on a cylinder. |
+| `radius` | number (m) | none; required on a cylinder | DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m | A cylinder's radius.  Required on a cylinder, refused on a box. |
+| `length` | number (m) | none; required on a cylinder | DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m | A cylinder's length along its axis, the shape's z, centred on its origin.  Required on a cylinder, refused on a box. |
 | `offset` | object | null (the body's frame) |  | Where the shape sits in the body's frame (below). |
 
 ## bodies[].shape.offset: where the shape sits

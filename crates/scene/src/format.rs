@@ -43,7 +43,10 @@ pub enum Need {
     When(&'static str),
     /// Required on the node type named and refused on every other (rung
     /// K.2: a runner's `guide`): written "none; required on a runner", the
-    /// field being absent from every node but that type's.
+    /// field being absent from every node but that type's.  A body's
+    /// `shape` sides take it too (rung AH.8, its attempt 1's verifier's note
+    /// 5): a box's `size` is refused on a cylinder even as null, so its row
+    /// says "required on a box", not "else null".
     OnKind(&'static str),
 }
 
@@ -829,7 +832,7 @@ pub const FIELDS: &[Field] = &[
     f(
         "bodies[].shape.size",
         "[x, y, z] (m)",
-        W("on a box"),
+        Need::OnKind("box"),
         &["DISPLAY_LENGTH"],
         "A box's three sides along the shape's x, y and z, full lengths, centred on its \
          origin.  Required on a box (three numbers), refused on a cylinder.",
@@ -837,14 +840,14 @@ pub const FIELDS: &[Field] = &[
     f(
         "bodies[].shape.radius",
         "number (m)",
-        W("on a cylinder"),
+        Need::OnKind("cylinder"),
         &["DISPLAY_LENGTH"],
         "A cylinder's radius.  Required on a cylinder, refused on a box.",
     ),
     f(
         "bodies[].shape.length",
         "number (m)",
-        W("on a cylinder"),
+        Need::OnKind("cylinder"),
         &["DISPLAY_LENGTH"],
         "A cylinder's length along its axis, the shape's z, centred on its origin.  Required \
          on a cylinder, refused on a box.",
