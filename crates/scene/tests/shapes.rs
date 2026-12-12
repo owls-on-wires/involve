@@ -12,7 +12,8 @@
 //!   `DISPLAY_LENGTH`, an offset past `LENGTH` or `QUATERNION`;
 //! - no committed `*.json` scene gives one (ground rule 2: `looks.rs` holds
 //!   their written forms byte for byte), and no file under
-//!   `crates/tendon/src` or `crates/output/src` names its types;
+//!   `crates/tendon/src`, `crates/output/src` or `crates/monitors/src` (the
+//!   start checks) names its types;
 //! - every display fixture under `tests/design/display` (AH.4's and this
 //!   rung's) is Involve's written form: read and written back to its own
 //!   bytes (AH.4's verifier's note 6);
@@ -374,9 +375,10 @@ fn scenes_under(dir: &Path) -> Vec<PathBuf> {
 /// No committed `*.json` scene gives a shape (so `looks.rs`'s ground-rule-2
 /// guard, which holds their written forms under the display version and
 /// the golden and smoke ones to their own bytes, covers the shape too), and
-/// no file of the solver's or the outputs' crates names the shape's types
-/// or its field: what reads it is the viewer (its transport) and the design
-/// check's WARN.
+/// no file of the solver's, the outputs' or the start checks' crates names
+/// the shape's types or its field (the start checks since attempt 2, its
+/// verifier's note 4): what reads it is the viewer (its transport) and the
+/// design check's WARN.
 #[test]
 fn no_committed_scene_gives_a_shape_and_no_solver_names_one() {
     let root = root();
@@ -405,7 +407,11 @@ fn no_committed_scene_gives_a_shape_and_no_solver_names_one() {
     }
     assert!(n > 100, "{n} scenes");
     let mut files = 0;
-    for dir in ["crates/tendon/src", "crates/output/src"] {
+    for dir in [
+        "crates/tendon/src",
+        "crates/output/src",
+        "crates/monitors/src",
+    ] {
         let mut stack = vec![root.join(dir)];
         while let Some(x) = stack.pop() {
             for e in std::fs::read_dir(&x).unwrap().flatten() {
@@ -417,7 +423,7 @@ fn no_committed_scene_gives_a_shape_and_no_solver_names_one() {
                     for word in ["BodyShape", "Solid::", "SHAPE_TYPES", "\"shape\""] {
                         assert!(
                             !text.contains(word),
-                            "{} names {word}: a solver or an output reads a body's shape",
+                            "{} names {word}: a solver, an output or a start check reads a body's shape",
                             p.display()
                         );
                     }
@@ -426,7 +432,9 @@ fn no_committed_scene_gives_a_shape_and_no_solver_names_one() {
             }
         }
     }
-    println!("{n} committed scenes give no shape; {files} solver and output files name none");
+    println!(
+        "{n} committed scenes give no shape; {files} solver, output and start-check files name none"
+    );
 }
 
 /// The display fixtures (`tests/design/display/*/scene.display`, AH.4's
