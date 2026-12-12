@@ -72,7 +72,7 @@ environment:
                       JSON object a line (docs/cli.md, its Environment)
 
 The documentation is the folder docs/ (start with docs/README.md); the
-release ships it as involve-1.22.0-docs.tar.gz.
+release ships it as involve-1.23.0-docs.tar.gz.
 ```
 
 ## involve run
@@ -588,7 +588,7 @@ $ involve pack docs/examples/3-capstan -o capstan.iscene --name capstan
 docs/examples/3-capstan/scene.json: the start checks pass (path_invalid, guides_on_mesh)
 design check: 0 refuse, 0 warn, 0 noted (17 poses) - not enforced: the scene does not set design_check (involve run --design, or check --design, enforces it)
   note: stroke: rest and 16 poses over 0 - 0.3 s; drives: none (every joint held at rest)
-capstan.iscene: .iscene of "capstan", 2 members (0 meshes), 770 bytes
+capstan.iscene: .iscene of "capstan", 2 members (0 meshes), 771 bytes
 ```
 
 Exit status 0.
@@ -715,7 +715,7 @@ $ involve pack capstan/scene.json -o capstan-again.iscene --name capstan
 capstan/scene.json: the start checks pass (path_invalid, guides_on_mesh)
 design check: 0 refuse, 0 warn, 0 noted (17 poses) - not enforced: the scene does not set design_check (involve run --design, or check --design, enforces it)
   note: stroke: rest and 16 poses over 0 - 0.3 s; drives: none (every joint held at rest)
-capstan-again.iscene: .iscene of "capstan", 2 members (0 meshes), 770 bytes
+capstan-again.iscene: .iscene of "capstan", 2 members (0 meshes), 771 bytes
 ```
 
 Exit status 0.
@@ -726,7 +726,7 @@ Every bound and default the binary holds, as text (`--json`: one document). Its 
 
 ```
 $ involve limits
-Involve 1.22.0 (<commit>, <target>): the binary's limits.
+Involve 1.23.0 (<commit>, <target>): the binary's limits.
 `involve limits --json` gives them as one document; docs/limits.md says
 what each key is.
 
