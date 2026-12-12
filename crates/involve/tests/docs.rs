@@ -45,8 +45,10 @@ const EXAMPLES: [(&str, &str); 5] = [
 /// The examples packed from a docs example (rung J.8, 1.9.0): (name, its
 /// folder under `docs/examples/`).  The twisted segment's two, a
 /// twisted-string actuator and a sheath's stroke, ship as runs a reader
-/// opens without running anything, as the five smoke scenes do.
-const DOCS_EXAMPLES: [(&str, &str); 2] = [
+/// opens without running anything, as the five smoke scenes do; rung AH.9
+/// (1.23.0) adds a mechanism from shapes alone, no mesh file.
+const DOCS_EXAMPLES: [(&str, &str); 3] = [
+    ("shapes", "23-shapes"),
     ("sheath", "12-sheath"),
     ("twisted-string", "11-twisted-string"),
 ];

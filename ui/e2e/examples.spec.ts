@@ -1,15 +1,16 @@
 // The shipped examples (examples/*.iscene) in the viewer, each as a
 // scene alone and as its run (rung N.4, 1.1.0: the five smoke scenes, ten
 // openings; rung J.8, 1.9.0: and the twisted segment's two docs examples,
-// a twisted-string actuator and a sheath's stroke, fourteen), each held
-// to what it should show.
+// a twisted-string actuator and a sheath's stroke, fourteen; rung AH.9,
+// 1.23.0: and the mechanism from shapes alone, sixteen), each held to what
+// it should show.
 //
 // The examples are the smoke tests' scenes, packed: tendon scenes with no
 // meshes, or few.  Before N.4 a scene alone listed no cords (its cords are
 // under `tendons.cables`), a body with no mesh was a dot 1 % of the scene
 // (the drum example showed no drum, the capstan no post), and a run with
 // no loaded cord printed the scale's floor as its legend.  So, for each of
-// the fourteen:
+// the sixteen:
 //
 // - it opens with no error and a clean console;
 // - the cords the page lists, and the count in its info panel, are the
@@ -20,6 +21,9 @@
 //   or the shape the viewer draws from the node's geometry (glyphs.ts),
 //   at the node's radius less half the cord, and the pixels at the node
 //   on screen are not the background;
+// - every body with no mesh that gives a `shape` (rung AH.9: the shapes
+//   example's four) is drawn as that shape, a mesh of its triangles, and
+//   no marker; a wrap on such a body is the part itself, as on a mesh;
 // - the stop example's legend says no cord carries load, with no scale;
 //   a scene alone's says its routes are as laid.
 //
@@ -36,7 +40,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { BINARY, OUT, REPO, showView, startServer, type Server, shoot } from "./support";
 
-const NAMES = ["capstan", "hang", "drum", "stop", "faults", "twisted-string", "sheath"] as const;
+const NAMES = ["capstan", "hang", "drum", "stop", "faults", "twisted-string", "sheath", "shapes"] as const;
 const SHOTS = path.join(OUT, "examples");
 /** A pixel brighter than this (0..255, its brightest channel) is not the
  *  black background. */
@@ -163,12 +167,23 @@ async function holdTo(p: Page, name: string, kind: "scene" | "run"): Promise<voi
   // every wrap and drum: its body's mesh, or the glyph drawn from the node
   const glyphs: any[] = await p.page.evaluate("window.__involve.glyphs()");
   const bodies: any[] = sc.bodies;
+  // rung AH.9: a body with no mesh that gives a shape is drawn as it, a
+  // mesh of its triangles, and no marker (shape.ts, through viewer.setMesh)
+  const meshes: any[] = await p.page.evaluate("window.__involve.meshes()");
+  const markers: any[] = await p.page.evaluate("window.__involve.markers()");
+  bodies.forEach((b: any, i: number) => {
+    if (b.mesh || !b.shape) return;
+    const m = meshes.find((x) => x.body === i);
+    expect(m?.faces ?? 0, `${name} ${kind}: ${b.name} drawn as its shape`).toBeGreaterThan(0);
+    expect(markers.some((x) => x.body === i), `${name} ${kind}: ${b.name} has no marker`).toBe(false);
+  });
   for (const [j, c] of cords.entries()) {
     for (const [k, n] of c.nodes.entries()) {
       if (n.type !== "wrap" && n.type !== "drum") continue;
       const at = `${name} ${kind}: ${c.name} node ${k} (${n.type} on ${n.body})`;
       const b = bodies.find((x) => x.name === n.body);
-      if (b.mesh) continue; // the part itself (its mesh is loaded: ready)
+      // the part itself: its mesh (loaded: ready), or its shape (above)
+      if (b.mesh || b.shape) continue;
       const g = glyphs.find((x) => x.cable === j && x.node === k);
       expect(g, `${at}: nothing drawn`).toBeTruthy();
       expect(g.role).toBe(n.type);

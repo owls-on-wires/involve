@@ -756,8 +756,9 @@ holds the record's identity to the bit.
 ## The shipped examples
 
 `examples/` holds the smoke runs of the tests (`tests/smoke/T1/`) and,
-since rung J.8 (1.9.0), the twisted segment's two docs examples, packed
-by `involve pack`; `crates/involve/tests/docs.rs` holds each to its
+since rung J.8 (1.9.0), the twisted segment's two docs examples and,
+since rung AH.9 (1.23.0), the mechanism from shapes alone, packed by
+`involve pack`; `crates/involve/tests/docs.rs` holds each to its
 source, byte for byte, and to the events its run gives (the smoke run's,
 or the docs example's `claims.json`). `tools/run_examples.sh` writes
 their runs. After a change to the container
@@ -772,4 +773,5 @@ involve pack tests/smoke/T1/stop/scene.json -o examples/stop.iscene --name stop
 involve pack tests/smoke/T1/faults/scene.json -o examples/faults.iscene --name faults
 involve pack docs/examples/11-twisted-string/scene.json -o examples/twisted-string.iscene --name twisted-string
 involve pack docs/examples/12-sheath/scene.json -o examples/sheath.iscene --name sheath
+involve pack docs/examples/23-shapes/scene.json -o examples/shapes.iscene --name shapes
 ```

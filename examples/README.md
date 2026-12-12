@@ -1,6 +1,6 @@
 # Examples
 
-Seven small scenes, each one file (`.iscene`: the scene and its meshes),
+Eight small scenes, each one file (`.iscene`: the scene and its meshes),
 and beside each its run (`.isim`: the scene and what the run wrote), so
 the folder holds scenes and simulations. A run opens in the viewer without
 running anything:
@@ -44,6 +44,7 @@ by that command.
 | `faults.iscene` | 2.2 KB | a scene built to make every monitor fire | 41 frames, 6 events (a joint past its stop, a cord through a wall, a cord over its strength twice, a fold, an unwrap), listed in `summary.md` and in the viewer, on its track and in the View's Events; "Frame" under the view (or F) brings the chosen one into view, since each is a speck at the home view |
 | `twisted-string.iscene` | 0.7 KB | a twisted-string actuator: a small motor twisting a pair of strings that hold a 1 kg load on a slide below it, each string a cord with a `twist` (`docs/examples/11-twisted-string/`) | the motor spins up, the pair twists and shortens and lifts the load, and the motor slows and stalls where its torque holds the load: 401 frames, no events; the numbers, derived, are `docs/building-scenes.md`'s "A twisted string, whole" |
 | `sheath.iscene` | 0.7 KB | a fabric sleeve's stroke: a ring untwisting the sleeve laid 10.8 turns while the tip it covers runs out, both by their tables (`docs/examples/12-sheath/`) | the sleeve's helix falls under its rest length mid-stroke, so it goes slack there and is drawn with folds at the ring, then comes taut and pulls as it stretches: 101 frames, 1 event (`twist_slack`); the window, derived, is `docs/building-scenes.md`'s "A twisted sleeve, whole" |
+| `shapes.iscene` | 0.8 KB | a car and a counterweight on one cord over a fixed sheave under a beam, every body drawn from its `shape` (a box or a cylinder in its colour) and none from a mesh file (`docs/examples/23-shapes/`) | the car drops and the counterweight rises as Atwood's machine has them, each part drawn as its shape and carried by its body: 31 frames, no events; the numbers, derived, are `docs/building-scenes.md`'s "A mechanism from shapes alone" |
 
 `involve unpack examples/NAME.iscene -o DIR` gives the scene as a
 `scene.json` (with `involve.json`, the container's own manifest) and, for
