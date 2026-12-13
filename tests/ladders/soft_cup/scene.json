@@ -196,7 +196,7 @@
    -6.936718
   ],
   "duration": 0.1,
-  "output_rate": 2000,
+  "output_rate": 1000,
   "contacts": [
    {
     "name": "cup_wall",

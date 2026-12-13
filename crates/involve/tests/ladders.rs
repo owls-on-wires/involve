@@ -551,7 +551,9 @@ fn regularized_any(out: &Out) -> f64 {
 /// does not converge", its worst row `cup_wall`'s friction): two faces' friction holding one
 /// body's turn is statically indeterminate (the turn's moment balance fixes their difference,
 /// not their size), and the active-set Newton finds no rigid answer at the halving's floor.
-/// The fallback regularizes those steps, and arms the run (`SOFT_ARMED`).
+/// The fallback regularizes those steps, and arms the run (`SOFT_ARMED`).  Its frames are 1000 a
+/// second since #19's jam joined it (2000 before: the examples' runs together within
+/// `files.rs`'s bound with both; no tolerance here reads the frame interval).
 ///
 /// The derivation, from the time the disc is last seated on both faces (the last
 /// `contact_close` of either) to the run's end T:
@@ -911,7 +913,9 @@ impl Case for SoftDeadPoint {
 /// GitHub #19's minimal scene (rung AI.2; triage 0023, bin (c) of AI.0's derivation: a holding
 /// face past the jam angle with the wheel arriving), its table moved down by the exhibit's 1e-5
 /// rad so the pawl is laid seated (`Law::all`'s rule for every law case: the same face, slope
-/// and depth): a ratchet's `Wheel` (a hinge) turned by a
+/// and depth), and run for 0.02 s at 2000 frames a second (the exhibit's 0.05 s at 10000: its
+/// packed run, 59,531 bytes so, took the examples past `files.rs`'s bound; 14,976 so, a frame
+/// still before the arrival at 0.000526 s for the walk's catch): a ratchet's `Wheel` (a hinge) turned by a
 /// constant world load at a point of it into the steep face of its law `click` (`"<="`, the
 /// `Pawl`'s angle under the table of the wheel's), the face falling from the table's second row
 /// (its top knot, a crest after the flat the pawl rides) to its third at a slope `f'`, the

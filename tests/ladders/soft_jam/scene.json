@@ -95,8 +95,8 @@
    0,
    0
   ],
-  "duration": 0.05,
-  "output_rate": 10000,
+  "duration": 0.02,
+  "output_rate": 2000,
   "loads": [
    {
     "body": "Wheel",
