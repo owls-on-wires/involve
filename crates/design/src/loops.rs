@@ -9,7 +9,11 @@
 //!   drives give, or on the way to it: the drives over-constrain the loop
 //!   (two joints of a one-joint linkage driven by tables that disagree) or
 //!   drive it past its reach (a toggle pushed past straight).  Its region
-//!   `pin NAME` or `slot NAME`, at the first pose found.
+//!   `pin NAME` or `slot NAME`, at the first pose found.  And since rung
+//!   AJ.10 (1.23.1, GitHub #25) a WARN for one laid open within `eps_p`
+//!   (over `GAP_HOLD`) at the run's start beside a law laid at gap 0 on a
+//!   joint of the loop: the first step's closing displacement is one the
+//!   held law must open or push through.  Region `pin NAME: law LAW`.
 //! - **`singular`** (WARN): the first pose where a loop's rows, the columns
 //!   of the coordinates a drive gives there removed, have a scaled least
 //!   singular value under `sigma_s` = sqrt(`eps_p` / L) (the owner's
@@ -56,7 +60,7 @@
 //! method has high relative accuracy (Demmel and Veselic, 1992), so a
 //! value near zero is resolved, not lost under the largest's roundoff.
 
-use involve_geom::consts::NEWTON_MAX;
+use involve_geom::consts::{GAP_HOLD, NEWTON_MAX};
 use involve_geom::num::{norm, sub};
 use involve_geom::pose::Joint;
 use involve_scene::validate::PIN_GAP;
@@ -540,6 +544,85 @@ pub fn check(st: &Stroke, found: &mut Findings) {
         }
     }
     dead_with_friction(st, &closer.sets, found);
+    laid_open_beside_a_law(st, closer, found);
+}
+
+/// A pin laid open beside a law held at gap 0 (rung AJ.10, 1.23.1, GitHub
+/// #25's pin side, triage 0029; the `pin` class, a WARN): at the run's
+/// start (the scene's pose, each drive at its value at t = 0), a pin or
+/// slot whose gap is over `GAP_HOLD` (open, though within `eps_p`, which
+/// the reader passes as drawn closed) on a loop with a coordinate that a
+/// law laid at gap 0 (its gap `s (q_b - f(q_a))` within `GAP_HOLD`, as the
+/// step holds a closed law) reads. The run's first step closes the pin
+/// through the loop's rows, a fixed displacement whatever the step, so the
+/// law, held where it was, takes it as a position its rows cannot meet:
+/// its residual grows as one over the step squared, and #25's minimal
+/// (4.7e-8 m open, `newton_tol` 1e-10) stops 14 us in after a spurious
+/// `law_open`. The gap is judged against `GAP_HOLD` and not a fraction of
+/// `eps_p`: any displacement past it is one the held law must open or push
+/// through. Not judged: whether the law carries load there (no force
+/// exists before a step; #25's default `newton_tol` runs the same lay),
+/// and stops and contacts at gap 0 beside the pin. Region `pin NAME: law
+/// LAW`, one per pin and law.
+#[expect(
+    clippy::neg_cmp_op_on_partial_ord,
+    reason = "a negated comparison never warns on a NaN gap"
+)]
+fn laid_open_beside_a_law(st: &Stroke, closer: &Closer, found: &mut Findings) {
+    let model = &st.model;
+    let q0 = crate::stroke::q_at(model, 0.0);
+    let gaps = closer.gaps(model, &q0);
+    for set in &closer.sets {
+        let on = |i: usize| set.cols.iter().any(|c| c.0 == i) && !st.prescribed[i];
+        for &k in &set.loops {
+            let (lp, gap) = (&model.loops[k], gaps[k]);
+            // a NaN gap is the `pin` REFUSE's, not this
+            if !(gap > GAP_HOLD) {
+                continue;
+            }
+            let what = match lp.closes {
+                Closes::Pin { .. } => "pin",
+                Closes::Slot { .. } => "slot",
+            };
+            for l in &model.laws {
+                let g = l.at(q0[l.a], q0[l.b]).gap;
+                // laid open (or past, the law class's REFUSE) it is not held at 0
+                if !(g.abs() <= GAP_HOLD) || !(on(l.a) || on(l.b)) {
+                    continue;
+                }
+                let follows = if on(l.b) { l.b } else { l.a };
+                found.add(
+                    Finding::new(
+                        Level::Warn,
+                        Class::Pin,
+                        format!("{what} {}: law {}", lp.name, l.name),
+                        format!(
+                            "{}: its points are laid {} ({gap:.3e} m) apart at the run's start (within eps_p \
+                             = {}, which the reader passes as drawn closed) while law {} is laid \
+                             at gap {g:.3e} on {}, a joint of the loop: the first step closes \
+                             the {what} by moving the loop's joints, a fixed displacement \
+                             whatever the step, which the law held at gap 0 must open or push \
+                             through, and the step may not converge there (GitHub #25: 4.7e-8 m \
+                             open stopped in the first step at newton_tol 1e-10). Not judged: \
+                             whether the law carries load there",
+                            lp.at,
+                            fine_mm(gap),
+                            fine_mm(PIN_GAP.hi),
+                            l.name,
+                            model.bodies[model.dofs[follows]].name,
+                        ),
+                    )
+                    .body(&model.bodies[lp.a].name)
+                    .at(0.0)
+                    .adjust(format!(
+                        "lay the loop closed: write the {what}'s two points from one computed \
+                         point (to within {GAP_HOLD:e} m), or lay law {} open at the start",
+                        l.name
+                    )),
+                );
+            }
+        }
+    }
 }
 
 /// The friction rows on a model's coordinates (rung AJ.8, GitHub #22):

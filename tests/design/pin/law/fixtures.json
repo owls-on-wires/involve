@@ -1,0 +1,14 @@
+[
+ {
+  "scene": "pin/law/open/scene.json",
+  "class": "pin",
+  "want": "WARN",
+  "why": "GitHub #25's minimal (triage 0029): heel_pin laid 5e-8 m open, within eps_p, beside law esc_fixed laid at gap 0 on TypeBar, a joint of the loop"
+ },
+ {
+  "scene": "pin/law/closed/scene.json",
+  "class": "pin",
+  "want": "none",
+  "why": "the same scene with heel_pin laid closed (#25's minimal-closed): its point_a moved by the 5e-8 m"
+ }
+]

@@ -145,7 +145,9 @@ pub enum Class {
     /// self-locks against its own drive (rung U.5, 1.12.0).
     Coupling,
     /// A pin or slot the drives leave open at a pose: an over-constrained
-    /// table, or a drive past the loop's reach (rung W.5, 1.13.0).
+    /// table, or a drive past the loop's reach (rung W.5, 1.13.0); or one
+    /// laid open within `eps_p` beside a law held at gap 0 on the loop (a
+    /// WARN, rung AJ.10, 1.23.1, GitHub #25).
     Pin,
     /// A closed loop at a dead point as its drives move it (rung W.5,
     /// 1.13.0), or laid within its bound of a dead point with a friction
