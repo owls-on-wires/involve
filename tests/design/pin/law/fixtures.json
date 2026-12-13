@@ -10,5 +10,11 @@
   "class": "pin",
   "want": "none",
   "why": "the same scene with heel_pin laid closed (#25's minimal-closed): its point_a moved by the 5e-8 m"
+ },
+ {
+  "scene": "pin/law/driven/scene.json",
+  "class": "pin",
+  "want": "WARN",
+  "why": "the closed twin with the Key's drive at 0.002 rad at t = 0 (attempt 1's verifier's probe): laid closed, opened 0.128 mm at the run's start by the drive, beside law esc_fixed at gap 0; the reason names the drive, not eps_p"
  }
 ]

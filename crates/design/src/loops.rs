@@ -547,23 +547,33 @@ pub fn check(st: &Stroke, found: &mut Findings) {
     laid_open_beside_a_law(st, closer, found);
 }
 
-/// A pin laid open beside a law held at gap 0 (rung AJ.10, 1.23.1, GitHub
-/// #25's pin side, triage 0029; the `pin` class, a WARN): at the run's
-/// start (the scene's pose, each drive at its value at t = 0), a pin or
-/// slot whose gap is over `GAP_HOLD` (open, though within `eps_p`, which
-/// the reader passes as drawn closed) on a loop with a coordinate that a
-/// law laid at gap 0 (its gap `s (q_b - f(q_a))` within `GAP_HOLD`, as the
-/// step holds a closed law) reads. The run's first step closes the pin
-/// through the loop's rows, a fixed displacement whatever the step, so the
-/// law, held where it was, takes it as a position its rows cannot meet:
-/// its residual grows as one over the step squared, and #25's minimal
-/// (4.7e-8 m open, `newton_tol` 1e-10) stops 14 us in after a spurious
-/// `law_open`. The gap is judged against `GAP_HOLD` and not a fraction of
-/// `eps_p`: any displacement past it is one the held law must open or push
-/// through. Not judged: whether the law carries load there (no force
-/// exists before a step; #25's default `newton_tol` runs the same lay),
-/// and stops and contacts at gap 0 beside the pin. Region `pin NAME: law
-/// LAW`, one per pin and law.
+/// A pin open beside a law held at gap 0 at the run's start (rung AJ.10,
+/// 1.23.1, GitHub #25's pin side, triage 0029; the `pin` class, a WARN):
+/// at the run's start (the scene's pose, each drive at its value at
+/// t = 0), a pin or slot whose gap is over `GAP_HOLD` on a loop with a
+/// coordinate that a law at gap 0 there (its gap `s (q_b - f(q_a))`
+/// within `GAP_HOLD`, as the step holds a closed law) reads. The run's
+/// first step closes the pin through the loop's rows, a fixed displacement
+/// whatever the step, so the law, held where it was, takes it as a position
+/// its rows cannot meet: its residual grows as one over the step squared,
+/// and #25's minimal (5e-8 m open, `newton_tol` 1e-10) stops 14 us in
+/// after a spurious `law_open`. Two causes, told apart by the gap at the
+/// lay (every coordinate at 0, the pose the reader judges `PIN_GAP` at):
+///
+/// - laid open: the lay's gap is over `GAP_HOLD`, so within `eps_p` (the
+///   reader refuses past it); the way round is to lay the loop closed;
+/// - opened by a drive: the lay is closed and a drive's value at t = 0 is
+///   not its lay's 0 (attempt 2, the verifier's probe: #25's closed twin
+///   with the Key's drive at 0.002 rad at t = 0, 0.128 mm open, stops
+///   0.6 ms in); the reason names each such drive and its value, and the
+///   way round is to start it at 0 or lay the scene at its start pose.
+///
+/// The gap is judged against `GAP_HOLD` and not a fraction of `eps_p`: any
+/// displacement past it is one the held law must open or push through.
+/// Not judged: whether the law carries load there (no force exists before
+/// a step; #25's default `newton_tol` runs the same lay), and stops and
+/// contacts at gap 0 beside the pin. Region `pin NAME: law LAW` (`slot
+/// NAME: law LAW` for a slot), one per pin and law.
 #[expect(
     clippy::neg_cmp_op_on_partial_ord,
     reason = "a negated comparison never warns on a NaN gap"
@@ -572,8 +582,25 @@ fn laid_open_beside_a_law(st: &Stroke, closer: &Closer, found: &mut Findings) {
     let model = &st.model;
     let q0 = crate::stroke::q_at(model, 0.0);
     let gaps = closer.gaps(model, &q0);
+    let laid = closer.gaps(model, &vec![0.0; model.nq()]);
+    let name = |i: usize| model.bodies[model.dofs[i]].name.as_str();
     for set in &closer.sets {
         let on = |i: usize| set.cols.iter().any(|c| c.0 == i) && !st.prescribed[i];
+        // the drives whose value at t = 0 is not the lay's: the set's own
+        // first, every one where none of the set's moved
+        let moved = |own: bool| -> Vec<usize> {
+            (0..model.nq())
+                .filter(|&i| {
+                    model.pres[i].is_some()
+                        && q0[i] != 0.0
+                        && (!own || set.cols.iter().any(|c| c.0 == i))
+                })
+                .collect()
+        };
+        let drives = {
+            let own = moved(true);
+            if own.is_empty() { moved(false) } else { own }
+        };
         for &k in &set.loops {
             let (lp, gap) = (&model.loops[k], gaps[k]);
             // a NaN gap is the `pin` REFUSE's, not this
@@ -583,6 +610,26 @@ fn laid_open_beside_a_law(st: &Stroke, closer: &Closer, found: &mut Findings) {
             let what = match lp.closes {
                 Closes::Pin { .. } => "pin",
                 Closes::Slot { .. } => "slot",
+            };
+            // laid closed (to GAP_HOLD) and open at the start: a drive's
+            // start value opened it, which the reason names
+            let by_drive = laid[k] <= GAP_HOLD && !drives.is_empty();
+            let (cause, way) = if by_drive {
+                opened_by_drives(model, &drives, &q0, laid[k], gap)
+            } else {
+                (
+                    format!(
+                        "its points are {} ({gap:.3e} m) apart at the run's start (laid open by \
+                         {:.3e} m, within eps_p = {}, which the reader passes as drawn closed)",
+                        fine_mm(gap),
+                        laid[k],
+                        fine_mm(PIN_GAP.hi),
+                    ),
+                    format!(
+                        "lay the loop closed: write the {what}'s two points from one computed \
+                         point (to within {GAP_HOLD:e} m)"
+                    ),
+                )
             };
             for l in &model.laws {
                 let g = l.at(q0[l.a], q0[l.b]).gap;
@@ -597,32 +644,63 @@ fn laid_open_beside_a_law(st: &Stroke, closer: &Closer, found: &mut Findings) {
                         Class::Pin,
                         format!("{what} {}: law {}", lp.name, l.name),
                         format!(
-                            "{}: its points are laid {} ({gap:.3e} m) apart at the run's start (within eps_p \
-                             = {}, which the reader passes as drawn closed) while law {} is laid \
-                             at gap {g:.3e} on {}, a joint of the loop: the first step closes \
-                             the {what} by moving the loop's joints, a fixed displacement \
-                             whatever the step, which the law held at gap 0 must open or push \
-                             through, and the step may not converge there (GitHub #25: 4.7e-8 m \
-                             open stopped in the first step at newton_tol 1e-10). Not judged: \
-                             whether the law carries load there",
+                            "{}: {cause}, while law {} is at gap {g:.3e} there on {}, a joint \
+                             of the loop: the first step closes the {what} by moving the loop's \
+                             joints, a fixed displacement whatever the step, which the law held \
+                             at gap 0 must open or push through, and the step may not converge \
+                             there (GitHub #25: 5e-8 m laid open stopped in the first step at \
+                             newton_tol 1e-10). Not judged: whether the law carries load there",
                             lp.at,
-                            fine_mm(gap),
-                            fine_mm(PIN_GAP.hi),
                             l.name,
-                            model.bodies[model.dofs[follows]].name,
+                            name(follows),
                         ),
                     )
                     .body(&model.bodies[lp.a].name)
                     .at(0.0)
-                    .adjust(format!(
-                        "lay the loop closed: write the {what}'s two points from one computed \
-                         point (to within {GAP_HOLD:e} m), or lay law {} open at the start",
-                        l.name
-                    )),
+                    .adjust(format!("{way}, or lay law {} open at the start", l.name)),
                 );
             }
         }
     }
+}
+
+/// The words of [`laid_open_beside_a_law`]'s finding when the loop is laid
+/// closed and `drives` (their coordinates, each with its value at t = 0
+/// in `q0` not the lay's 0) open it to `gap` at the run's start: the
+/// cause, naming each drive and its start value, and the way round.
+fn opened_by_drives(
+    model: &Model,
+    drives: &[usize],
+    q0: &[f64],
+    laid: f64,
+    gap: f64,
+) -> (String, String) {
+    let one = drives.len() == 1;
+    let list: Vec<String> = drives
+        .iter()
+        .map(|&i| {
+            let body = &model.bodies[model.dofs[i]];
+            let unit = if body.is_slide() { "m" } else { "rad" };
+            format!("{} at {:.6e} {unit}", body.name, q0[i])
+        })
+        .collect();
+    (
+        format!(
+            "laid closed (its gap at the lay {laid:.3e} m, within {GAP_HOLD:e} m), its points are \
+             {} ({gap:.3e} m) apart at the run's start, where the drive{} of {} differ{} from the \
+             lay's 0",
+            fine_mm(gap),
+            if one { "" } else { "s" },
+            list.join(" and "),
+            if one { "s" } else { "" },
+        ),
+        format!(
+            "start the drive{} at the lay's value (0 at t = 0), or lay the scene at the drive{} \
+             start pose",
+            if one { "" } else { "s" },
+            if one { "'s" } else { "s'" },
+        ),
+    )
 }
 
 /// The friction rows on a model's coordinates (rung AJ.8, GitHub #22):

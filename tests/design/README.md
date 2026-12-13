@@ -65,9 +65,14 @@ type bar on the escapement wheel's law `esc_fixed` at gap 0, the pin
 laid 5e-8 m open in the first and closed in the second (`point_a`'s z
 0.04999999675 against 0.05000004675). `involve run` on the first stops
 14 us in on the law's row, and the second runs its 0.05 s with no
-event; `crates/involve/tests/design.rs`'s
+event. `pin/law/driven` (WARN) is the closed twin with the Key's drive
+at 0.002 rad at t = 0, its one change: laid closed, the drive opens the
+pin 0.128 mm at the run's start, and the reason names the drive rather
+than eps_p (rung AJ.10's attempt 2, the first attempt's verifier's
+probe); its run stops on the law's row too.
+`crates/involve/tests/design.rs`'s
 `a_pin_laid_open_beside_a_held_law_is_warned_and_its_closed_twin_not`
-holds both.
+holds all three.
 
 The contacts (rung Y.6, 1.15.0) are judged in the stop class, and their
 fixtures are made from the stop's scene by the same script, its
