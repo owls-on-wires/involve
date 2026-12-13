@@ -1257,7 +1257,8 @@ fn springs_leave_every_scene_before_them_byte_identical() {
     // added here in the commit that turns it green: rung Y.4's contact_detent, its plunger's
     // spring between points (contact_snap's springs are on joints, typed apart from these as
     // the torsion cases' are); rung Z.3's cam_lift, its follower's return spring; rung Z.4's
-    // cam_liftoff, its two followers' (off RED)
+    // cam_liftoff, its two followers' (off RED); rung AI.7's contact_latch_trip (#15's blade
+    // spring, between a point and the world)
     let want: std::collections::BTreeSet<String> = ladders
         .iter()
         .map(|p| case_of(p))
@@ -1267,6 +1268,7 @@ fn springs_leave_every_scene_before_them_byte_identical() {
             "contact_detent".to_string(),
             "cam_lift".to_string(),
             "cam_liftoff".to_string(),
+            "contact_latch_trip".to_string(),
         ])
         .collect();
     assert_eq!(sprung, want, "the ladder scenes with a spring");
@@ -2449,16 +2451,21 @@ fn runners_leave_every_scene_before_them_byte_identical() {
 /// contacts) and `soft_dead_point` (#22, a pin with a contact).  Rung AI.6
 /// adds bin (a)'s two, the same way: `coupling_idle_band` (#17, couplings
 /// with a motor's current and a cord) and `law_pin_lay` (#25, a law with a
-/// pin, a joint spring and a rack).
-const EXHIBIT_CASES: [&str; 8] = [
+/// pin, a joint spring and a rack).  Rung AI.7 renames `soft_dead_point` to `dead_point_rub`
+/// (the determined-row rule settles it rigidly) and adds bin (b)'s two, the same way:
+/// `contact_drag_held` (#20, a contact with a coupling, a joint damper and a load) and
+/// `contact_latch_trip` (#15, contacts with a stop, a cord on a drum, springs and a bumper).
+const EXHIBIT_CASES: [&str; 10] = [
     "belt_hold_slip",
+    "contact_drag_held",
+    "contact_latch_trip",
     "coupling_catch_loss",
     "coupling_idle_band",
+    "dead_point_rub",
     "drive_drag",
     "fourbar_drag",
     "law_pin_lay",
     "soft_cup",
-    "soft_dead_point",
 ];
 
 /// The scenes the couplings' walk leaves to a later family's (rung W.2's loops, X.2's screws,
@@ -3023,7 +3030,7 @@ fn loops_leave_every_scene_before_them_byte_identical() {
     // (`docs/examples/15-linkage`), each read from its folder
     let mut looped_scenes = loop_cases();
     looped_scenes.extend(docs_loop_examples());
-    // (rung AI.2) an exhibit's case with a contact (`soft_dead_point`'s pad) is written as the
+    // (rung AI.2) an exhibit's case with a contact (`dead_point_rub`'s pad) is written as the
     // contact's later version and skipped above (`newer_skipped`); the contacts' walk takes it
     looped_scenes.retain(|n| !(EXHIBIT_CASES.contains(&n.as_str()) && contacted(&ladder_scene(n))));
     // (rung AI.6) and one with a law (`law_pin_lay`'s escapement) is written as the law's version

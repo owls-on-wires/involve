@@ -456,7 +456,7 @@ const CASES: &[&dyn Case] = &[
     // step does not converge on 1.23.1's solver; the jam on the fallback's first form too, which
     // opened the law's friction at a crest) and green with the fallback in the step
     &SoftCup,
-    &SoftDeadPoint,
+    &DeadPointRub,
     &SoftJam,
     // rung AI.6 (1.24.0): bin (a) of AI.0's derivation, each its exhibit's minimal scene (#17's
     // idle gears at their bands' edges, #25's law held at gap 0 beside a pin laid open), committed
@@ -464,6 +464,12 @@ const CASES: &[&dyn Case] = &[
     // stops) and green with each row's gam in its own units
     &CouplingIdleBand,
     &LawPinLay,
+    // rung AI.7 (1.24.0): bin (b) of AI.0's derivation, the determined-row rule's: #20's head
+    // held by a contact with a drag behind a coupling, #15's lever held by its stop and its
+    // latch (#22's dead point is `dead_point_rub`, above), each red on 1.24.0's step before AI.7
+    // (the fallback regularizes #20's, #15's latch holds a least-norm share) and green with it
+    &ContactDragHeld,
+    &ContactLatchTrip,
 ];
 
 // -- each row's tolerance in its own units (rung AI.6, 1.24.0's item 8, bin (a)) -----------------------
@@ -618,6 +624,220 @@ impl Case for LawPinLay {
                 .count() as f64,
             out.run.halvings as f64,
         ]
+    }
+}
+
+// -- a row whose rate the other active rows fix (rung AI.7, 1.24.0's item 8, bin (b)) ----------------------
+
+/// A body point's moment about a hinge `name` (its axis through its origin, as laid) of a world
+/// force `f` at the body's local point `p`.
+fn moment_at(scene: &Json, name: &str, p: [f64; 3], f: [f64; 3]) -> f64 {
+    let b = body(scene, name);
+    let r = qrot(turn_of(b), p);
+    dot(cross(r, f), axis_of(scene, name))
+}
+
+/// GitHub #20's minimal scene (rung AI.7; triage 0024, AI.0's bin (b): a closed contact's
+/// normal and a drag's stick row fixing one rate), its meshes left out (`--no-check`), run to
+/// 0.5 s at 1000 frames a second: the `Head`, a free hinge about z with a damper, turned by a
+/// constant load of 1 N along y at a point 0.08 m out, presses its arm's point `stubA` on a face
+/// of the `Blocker`, a driven hinge whose `angle` table holds it to 0.4 s and then turns it
+/// away; the contact `lockA` has mu 0.3; the `Counter`, a hinge tied to the head by the coupling
+/// `counter` (ratio 0.5), carries a drag of 0.0005 N m.  The closed normal fixes the head's one
+/// rate and the coupling the counter's with it, so the drag's stick row (and the contact's
+/// tangent) repeated that rate: on 1.23.1 the step stopped at 0.4 s, the first instant the face
+/// moved, and on 1.24.0 before AI.7 the fallback regularized 10 steps there.  The determined-row
+/// rule gives each such row the slip at its rate's sign, 0 at rest.  Derived:
+///
+/// - **held**: at the hold's end (the blocker's table's second row) the face's push on the
+///   head balances the load's moment alone, `N = -M / l`, `M = (p_L x F) . a` the load's moment
+///   and `l = ((p_s - o) x n) . a` the push's lever per newton (`p_s` the arm's point, n the face's
+///   normal, a the head's axis); tolerance the contact's row and the head's momentum row each
+///   within `newton_tol`, `tol (1 + 1 / |l|)`;
+/// - **at rest**: the counter's drag 0 then (the determined row at rest), within `newton_tol`;
+/// - **carried back**: while the turning face carries the head back (the frames after the hold
+///   with `lockA` still closed), the counter's drag the slip against its rate, `-M_f sign(w)`,
+///   its largest miss within `newton_tol`;
+/// - **the clock's step**: no step halved (and none regularized, the harness's rule).
+///
+/// Static.
+struct ContactDragHeld;
+
+impl ContactDragHeld {
+    /// The hold's end (s): the blocker's table's second row.
+    fn hold(scene: &Json) -> f64 {
+        num(&arr(&arr(path(&arr(path(scene, &["drives"]))[0], &["angle"]))[1])[0])
+    }
+}
+
+impl Case for ContactDragHeld {
+    fn name(&self) -> &'static str {
+        "contact_drag_held"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let tol = newton_tol_of(scene);
+        let load = &arr(path(scene, &["scenario", "loads"]))[0];
+        let row = arr(&arr(path(load, &["force"]))[0]);
+        let f = [num(&row[1]), num(&row[2]), num(&row[3])];
+        let m = moment_at(scene, "Head", v3(path(load, &["point"])), f);
+        let stub = v3(path(guide_of(scene, "Head", "stubA"), &["point"]));
+        let n = qrot(
+            turn_of(body(scene, "Blocker")),
+            v3(path(guide_of(scene, "Blocker", "face"), &["normal"])),
+        );
+        let l = moment_at(scene, "Head", stub, n);
+        let drag = num(path(
+            &arr(path(scene, &["tendons", "joints"]))[0],
+            &["drag"],
+        ));
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "lockA's normal at the hold's end, the load's moment {m:.6} N m over the \
+                     push's lever {:.6} m: {:.9} (N)",
+                    l.abs(),
+                    -m / l
+                )),
+                value: -m / l,
+                tol: tol * (1.0 + 1.0 / l.abs()),
+            },
+            Expected {
+                quantity: "the counter's drag at the hold's end, 0: the determined row at rest (N m)",
+                value: 0.0,
+                tol,
+            },
+            Expected {
+                quantity: label(format!(
+                    "the counter's drag while the face carries the head back, its largest miss \
+                     of -{drag} sign(w) (N m)"
+                )),
+                value: 0.0,
+                tol,
+            },
+            Expected {
+                quantity: "steps halved, the hold and its release at the clock's step",
+                value: 0.0,
+                tol: 0.0,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let k = contact_index(sc, "lockA");
+        let drag = num(path(&arr(path(sc, &["tendons", "joints"]))[0], &["drag"]));
+        let fr = out
+            .run
+            .a("friction")
+            .col(out.run.idx("friction", "Counter|"));
+        let w = out.run.dof("v", "Counter");
+        let normal = out.run.a("contact_normal");
+        let fh = frame_before(&out.run.t, Self::hold(sc));
+        let miss = (fh + 1..out.run.t.len())
+            .take_while(|&f| normal.at(f, k) > 0.0)
+            .filter(|&f| w[f] != 0.0)
+            .map(|f| (fr[f] + drag * w[f].signum()).abs())
+            .fold(0.0, f64::max);
+        vec![normal.at(fh, k), fr[fh], miss, out.run.halvings as f64]
+    }
+}
+
+/// GitHub #15's minimal scene (rung AI.7; triage 0019, AI.0's bin (b): a lever held three
+/// ways), its meshes left out (`--no-check`), at 500 frames a second: a tape dispenser's
+/// `Blade`, a slide pressed by a spring with a 3 N preload through the contact `latch` (mu
+/// 0.3) onto the shelf of the `Lever`, a hinge a joint spring holds on a frame stop; the
+/// `Hand`, held by its `angle` table, its dog open from the lever's arm (the contact `trip`).
+/// Nothing is meant to move.  The stop and the latch's normal fix the lever's one rate and the
+/// blade's, so the latch's stuck tangent repeated them: on 1.23.1 the step stopped at 0.0885 s,
+/// and on 1.24.0 before AI.7 the latch's share of the hold was the least-norm one, 5.4e-4 N
+/// where nothing asks for friction, with a least-norm direction on the first steps.  The
+/// determined-row rule gives the latch's tangent the slip at its rate's sign, 0 at rest.  (The
+/// exhibit's full scene, the hand drawn out until its dog turns the lever at 0.375 s, stopped
+/// there on 1.24.0's step before AI.7 and runs through with the rule at its own step; at half
+/// it the dog's normal, a third row on the lever's one rate beside the stop's and the
+/// latch's, stops it both before the rule and with it: a normal row's redundancy, bin (b)'s
+/// coplanar family, AI.8's.)  Derived:
+///
+/// - **held**: at the latch's close and at the run's end, the latch's push on the blade is the
+///   spring's along the blade's axis u, `N = |P (d . u)| / |n . u|`, P the preload, d the
+///   spring's line, n the tooth's normal; tolerance the contact's row and the blade's momentum
+///   row each within `newton_tol`, twice it;
+/// - **at rest**: the latch's friction 0 at both (the determined row at rest), within
+///   `newton_tol`;
+/// - the run at its end.
+///
+/// Static.
+struct ContactLatchTrip;
+
+impl Case for ContactLatchTrip {
+    fn name(&self) -> &'static str {
+        "contact_latch_trip"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let tol = newton_tol_of(scene);
+        let sp = arr(path(scene, &["tendons", "springs"]))
+            .iter()
+            .find(|s| st(s, "name") == "blade_spring")
+            .unwrap();
+        let blade = body(scene, "Blade");
+        let pa = add(
+            v3(path(blade, &["position"])),
+            qrot(turn_of(blade), v3(path(sp, &["point_a"]))),
+        );
+        let d = unit(sub(v3(path(sp, &["point_b"])), pa));
+        let u = axis_of(scene, "Blade");
+        let n = qrot(
+            turn_of(blade),
+            v3(path(guide_of(scene, "Blade", "tooth"), &["normal"])),
+        );
+        let push = (num(path(sp, &["preload"])) * dot(d, u)).abs() / dot(n, u).abs();
+        let mut ex = Vec::new();
+        for at in ["its close", "the run's end"] {
+            ex.push(Expected {
+                quantity: label(format!(
+                    "latch's normal at {at}, the spring's preload along the blade's axis: \
+                     {push:.9} (N)"
+                )),
+                value: push,
+                tol: 2.0 * tol,
+            });
+            ex.push(Expected {
+                quantity: label(format!(
+                    "latch's friction at {at}, 0: the determined row at rest (N)"
+                )),
+                value: 0.0,
+                tol,
+            });
+        }
+        ex.push(Expected {
+            quantity: "the run's last frame, at its duration (s)",
+            value: num(path(scene, &["scenario", "duration"])),
+            tol: 1e-9,
+        });
+        ex
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let k = contact_index(sc, "latch");
+        let close = out
+            .run
+            .events
+            .iter()
+            .find(|e| e.monitor == "contact_close")
+            .map_or(0.0, |e| e.t);
+        let last = out.run.t.len() - 1;
+        let mut got = Vec::new();
+        for f in [frame_from(&out.run.t, close), last] {
+            got.push(out.run.a("contact_normal").at(f, k));
+            got.push(norm(contact_friction_at(out, k, f)));
+        }
+        got.push(out.run.t[last]);
+        got
     }
 }
 
@@ -926,56 +1146,44 @@ impl Case for SoftCup {
     }
 }
 
-/// GitHub #22's minimal scene (rung AI.2; triage 0026: AI.0 put it in bin (b), a dead point's
-/// stuck friction row repeating a rate the loop's rows fix, which the default `newton_tol`
-/// leaves stopping), its meshes left out (`--no-check`): a crank-rocker (a pin `knee` closing
-/// the coupler on the rocker) laid at its dead point, the crank's motor ramped in from rest,
-/// and on the rocker an arm, a hinge, whose pad rests by its weight on a fixed plate through
-/// the contact `rub` (mu 0.6).  On 1.23.1 the rigid step stopped at 0.0027 s ("the step does
-/// not converge", its worst row the loop's), the rocker still at its dead point and the pad
-/// stuck.  The fallback regularizes the steps through the dead point, as the rocker breaks
-/// away and the pad goes from stuck to slipping.
+/// GitHub #22's minimal scene (rung AI.2 as `soft_dead_point`, the fallback's; rung AI.7 as
+/// `dead_point_rub`, the rigid step's: triage 0026, AI.0's bin (b), a dead point's stuck
+/// friction row repeating a rate the loop's rows fix), its meshes left out (`--no-check`): a
+/// crank-rocker (a pin `knee` closing the coupler on the rocker) laid at its dead point, the
+/// crank's motor ramped in from rest, and on the rocker an arm, a hinge, whose pad rests by its
+/// weight on a fixed plate through the contact `rub` (mu 0.6).  On 1.23.1 the rigid step stopped
+/// at 0.0027 s ("the step does not converge", its worst row the loop's), the rocker at its dead
+/// point and the pad stuck; on 1.24.0 before AI.7 the fallback regularized 57 steps through it.
+/// The pad's tangent rows read the rocker's and the arm's rates, which the loop's rows and the
+/// pad's own normal fix (the crank free on its motor: at the dead point the rocker's rate is
+/// zero whatever the crank's): its stuck row added a third row on two directions.  The
+/// determined-row rule (`involve_tendon`'s `Solver::determined`) gives it the slip at its rate's
+/// sign, 0 at rest, and the step is rigid through.
 ///
-/// The derivation, over the fallback's window W (from the frame before its first regularized
-/// step to the frame after its last one's end):
+/// The derivation, at [`DEAD_POINT_AT`] (the rocker off its dead point, the arm still laid):
 ///
-/// - **seated**: rub's gap within `stop_past` at every frame of W;
-/// - **held**: at W's end the pad still rests on the plate by the arm's weight: the arm's
-///   moment about its own hinge (axis a through its origin o, as laid: the rocker has turned
-///   by under a nanoradian through W) balances the plate's push,
+/// - **seated**: rub's gap within `stop_past` at every frame from its close to then;
+/// - **held**: the pad rests on the plate by the arm's weight: the arm's moment about its own
+///   hinge (axis a through its origin o, as laid) balances the plate's push,
 ///   `N ((p - o) x n) . a = -m ((c - o) x g) . a`, p the pad's point, c the arm's centre of
 ///   mass, n the plate's normal.  Tolerance: the contact's row and the arm's momentum row each
 ///   within `newton_tol`, `tol (1 + 1 / l)`, l the push's lever `|((p - o) x n) . a|`;
-/// - the pad slipping at W's end (the rocker away from its dead point): its friction at its
-///   bound `mu N`, within mu times the normal's tolerance plus `newton_tol`;
-/// - **displacement within δ**: the pad's material point (the arm's, at the contact point at
-///   W's start) moved within δ over W ([`soft_creep`]): the regularized steps let it creep no
-///   farther than the bound;
-/// - **regularized**: at least one step the fallback solved.
+/// - **at rest at the close**: rub's friction 0 at its close's frame, the rocker at its dead
+///   point (the determined row at rest), within `newton_tol`;
+/// - **slipping**: rub's friction at its bound `mu N` at [`DEAD_POINT_AT`], the rocker moving
+///   (the determined row's slip), within mu times the normal's tolerance plus `newton_tol`;
+/// - **the clock's step**: no step halved (and, the harness's rule, none regularized: the case
+///   is not in [`REGULARIZED`]).
 ///
 /// The energy balance is the walk's, as every case's.  Static.
-struct SoftDeadPoint;
+struct DeadPointRub;
 
-impl SoftDeadPoint {
-    /// The window W's first and last frames (the case's doc), from the run's regularized
-    /// steps.
-    fn window(out: &Out) -> (usize, usize) {
-        let first = out
-            .regularized
-            .iter()
-            .map(|r| r.0)
-            .fold(f64::INFINITY, f64::min);
-        let end = out
-            .regularized
-            .iter()
-            .map(|r| r.0 + r.1)
-            .fold(f64::NEG_INFINITY, f64::max);
-        if !first.is_finite() {
-            return (0, 0);
-        }
-        (frame_before(&out.run.t, first), frame_from(&out.run.t, end))
-    }
+/// The time `dead_point_rub` is judged at (s): 10 ms, the rocker off its dead point (its rate
+/// some 4e-6 rad/s, against 5e-11 at the contact's close) and its arm at its lay within a
+/// nanoradian, the pad slipping.
+const DEAD_POINT_AT: f64 = 0.01;
 
+impl DeadPointRub {
     /// The arm's push from the plate, N, and its lever l (the case's doc).
     #[expect(
         clippy::many_single_char_names,
@@ -1003,9 +1211,9 @@ impl SoftDeadPoint {
     }
 }
 
-impl Case for SoftDeadPoint {
+impl Case for DeadPointRub {
     fn name(&self) -> &'static str {
-        "soft_dead_point"
+        "dead_point_rub"
     }
     fn tiers(&self) -> &'static [Tier] {
         &[Tier::Static]
@@ -1018,37 +1226,37 @@ impl Case for SoftDeadPoint {
             &arr(path(scene, &["scenario", "contacts"]))[contact_index(scene, "rub")],
             &["mu"],
         ));
-        let delta = soft_creep();
         vec![
             Expected {
-                quantity: "rub: seated over the fallback's window, its largest gap within stop_past (m)",
+                quantity: "rub: seated from its close, its largest gap within stop_past (m)",
                 value: 0.0,
-                tol: delta,
+                tol: limit("stop_past"),
             },
             Expected {
                 quantity: label(format!(
-                    "rub's normal at the window's end, the arm's weight's moment over the pad's \
+                    "rub's normal at {DEAD_POINT_AT} s, the arm's weight's moment over the pad's \
                      lever {lever:.6} m: {n:.9} (N)"
                 )),
                 value: n,
                 tol: tol_n,
             },
             Expected {
+                quantity: "rub's friction at its close, the rocker at its dead point: 0, the \
+                           determined row at rest (N)",
+                value: 0.0,
+                tol,
+            },
+            Expected {
                 quantity: label(format!(
-                    "rub's friction at the window's end, slipping at its bound mu N = {mu} x \
+                    "rub's friction at {DEAD_POINT_AT} s, slipping at its bound mu N = {mu} x \
                      {n:.9} (N)"
                 )),
                 value: mu * n,
                 tol: mu * tol_n + tol,
             },
             Expected {
-                quantity: "the pad's move over the fallback's window, within delta (m)",
+                quantity: "steps halved, the dead point at the clock's step",
                 value: 0.0,
-                tol: delta,
-            },
-            Expected {
-                quantity: "regularized steps (1 where any)",
-                value: 1.0,
                 tol: 0.0,
             },
         ]
@@ -1056,20 +1264,22 @@ impl Case for SoftDeadPoint {
     fn read(&self, out: &Out) -> Vec<f64> {
         let sc = &out.run.scene;
         let k = contact_index(sc, "rub");
-        let ia = body_index(sc, "Arm");
-        let (f0, f1) = Self::window(out);
-        let pt = out.run.a("contact_point");
-        let p0 = [pt.at(f0, 3 * k), pt.at(f0, 3 * k + 1), pt.at(f0, 3 * k + 2)];
-        let (x0, q0) = pose_at(out, f0, ia);
-        let (x1, q1) = pose_at(out, f1, ia);
-        let local = qrot(qinv(q0), sub(p0, x0));
-        let moved = norm(sub(add(x1, qrot(q1, local)), p0));
+        let close = out
+            .run
+            .events
+            .iter()
+            .find(|e| e.monitor == "contact_close")
+            .map_or(0.0, |e| e.t);
+        let (f0, f1) = (
+            frame_from(&out.run.t, close),
+            frame_from(&out.run.t, DEAD_POINT_AT),
+        );
         vec![
             largest_gap(out, k, f0, f1),
             out.run.a("contact_normal").at(f1, k),
+            norm(contact_friction_at(out, k, f0)),
             norm(contact_friction_at(out, k, f1)),
-            moved,
-            regularized_any(out),
+            out.run.halvings as f64,
         ]
     }
 }
@@ -22544,18 +22754,11 @@ const CATCHES: &[(&str, &str)] = &[
 /// the turn, which the floor's rounding of gravity's work ([`weight_rounding`]) now holds.  A
 /// run named here that takes no soft step at either step fails the walk; the ladder's `run`
 /// and `regularized.rs` hold every other run to taking none.
-const REGULARIZED: &[(&str, &str)] = &[
-    (
-        "soft_cup",
-        "#21's cup: two faces' friction holding the disc's turn, regularized from the faces' \
+const REGULARIZED: &[(&str, &str)] = &[(
+    "soft_cup",
+    "#21's cup: two faces' friction holding the disc's turn, regularized from the faces' \
          trade of its load on (rung AI.2)",
-    ),
-    (
-        "soft_dead_point",
-        "#22's crank-rocker through its dead point, the pad's stuck friction regularized as the \
-         rocker breaks away (rung AI.2)",
-    ),
-];
+)];
 
 /// The regularized steps' term at each frame of `walked` (rung AI.3, 1.24.0's item 7, the
 /// energy walk's booking of the switch): a step solved soft is a change of model at that step,
@@ -22568,8 +22771,9 @@ const REGULARIZED: &[(&str, &str)] = &[
 /// N the largest normal force up to the frame the step is booked at, and over the soft steps
 /// so far: at most AI.2's whole-run allowance δ Σ mu N (every step soft), and as much smaller
 /// as the run's soft time is a share of T.  Its rows, a contact's tangent pair, are the
-/// fallback's on the walked runs (`soft_cup`, `soft_dead_point`, whose scenes have contact
-/// friction only); a joint's, a law's or a coupling's friction is not in it.  A documented
+/// fallback's on the walked runs (`soft_cup`, whose scene has contact friction only, and
+/// until rung AI.7 `soft_dead_point`, which the determined-row rule made rigid as
+/// `dead_point_rub`); a joint's, a law's or a coupling's friction is not in it.  A documented
 /// limit, not a check (AI.3's verifier's minor 5): nothing here refuses a run named in
 /// [`REGULARIZED`] whose scene has one of those, and naming such a run would need its rows
 /// added to the term first.
@@ -22613,6 +22817,11 @@ fn soft_so_far(walked: &Walked) -> Vec<f64> {
 /// scene and fails a run with one that is not named here, and a run named
 /// here with none.
 const CORNERS: &[(&str, &str)] = &[
+    (
+        "contact_drag_held",
+        "#20's blocker's angle table, held to 0.4 s and then turned: its jump in rate carries the \
+         head back (rung AI.7)",
+    ),
     (
         "coupling_idle_band",
         "#17's shifter's angle table, held at 0 to 0.3 s and then moving: its jump in rate \

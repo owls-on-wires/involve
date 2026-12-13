@@ -1,0 +1,302 @@
+{
+ "involve_scene": 16,
+ "mesh_deflection": 1e-05,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed"
+  },
+  {
+   "name": "Anchor",
+   "kind": "fixed",
+   "position": [
+    0.18,
+    0.13,
+    0.0
+   ]
+  },
+  {
+   "name": "Head",
+   "kind": "hinge",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "mass": 0.0321703,
+   "com": [
+    0,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     4.05569e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     4.05569e-05,
+     0
+    ],
+    [
+     0,
+     0,
+     8.01424e-05
+    ]
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "stubA",
+     "point": [
+      0.03,
+      0.004,
+      0
+     ],
+     "normal": [
+      0,
+      1,
+      0
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.001,
+     "u1": 0.001,
+     "v0": -0.001,
+     "v1": 0.001
+    }
+   ]
+  },
+  {
+   "name": "Blocker",
+   "kind": "driven",
+   "position": [
+    0.03,
+    0.044,
+    0
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "mass": 0.00255936,
+   "com": [
+    0,
+    -0.0185,
+    0
+   ],
+   "inertia": [
+    [
+     4.08005e-07,
+     0,
+     0
+    ],
+    [
+     0,
+     2.1328e-08,
+     0
+    ],
+    [
+     0,
+     0,
+     4.02033e-07
+    ]
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "face",
+     "point": [
+      0,
+      -0.04,
+      0
+     ],
+     "normal": [
+      0,
+      -1,
+      0
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.002,
+     "u1": 0.002,
+     "v0": -0.004,
+     "v1": 0.004
+    }
+   ]
+  },
+  {
+   "name": "Counter",
+   "kind": "hinge",
+   "position": [
+    0.15,
+    0,
+    0.03
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "mass": 0.00623292,
+   "com": [
+    0,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     6.31603e-07,
+     0,
+     0
+    ],
+    [
+     0,
+     6.31603e-07,
+     0
+    ],
+    [
+     0,
+     0,
+     1.24658e-06
+    ]
+   ]
+  }
+ ],
+ "drives": [
+  {
+   "body": "Blocker",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0.0
+    ],
+    [
+     0.4,
+     0.0
+    ],
+    [
+     0.5,
+     0.2
+    ],
+    [
+     1.0,
+     0.2
+    ]
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 0.5,
+  "output_rate": 1000,
+  "loads": [
+   {
+    "body": "Head",
+    "point": [
+     0.08,
+     0,
+     0
+    ],
+    "force": [
+     [
+      0.0,
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      1.0,
+      0.0,
+      1.0,
+      0.0
+     ]
+    ]
+   }
+  ],
+  "contacts": [
+   {
+    "name": "lockA",
+    "body_a": "Head",
+    "guide_a": "stubA",
+    "body_b": "Blocker",
+    "guide_b": "face",
+    "mu": 0.3
+   }
+  ]
+ },
+ "solver": {
+  "mode": "tendon"
+ },
+ "tendons": {
+  "cables": [
+   {
+    "name": "stay",
+    "EA": 2000,
+    "diameter": 0.001,
+    "slack": 0.05,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Frame",
+      "point": [
+       0.18,
+       0.13,
+       -0.05
+      ]
+     },
+     {
+      "type": "end",
+      "body": "Anchor",
+      "point": [
+       0,
+       0,
+       0
+      ]
+     }
+    ]
+   }
+  ],
+  "joints": [
+   {
+    "body": "Counter",
+    "drag": 0.0005
+   }
+  ],
+  "springs": [
+   {
+    "name": "head_damper",
+    "joint": "Head",
+    "stiffness": 0.0,
+    "damping": 0.024
+   }
+  ],
+  "couplings": [
+   {
+    "name": "counter",
+    "body_a": "Head",
+    "body_b": "Counter",
+    "ratio": 0.5
+   }
+  ]
+ }
+}
