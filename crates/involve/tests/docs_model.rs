@@ -3615,6 +3615,52 @@ fn a_law_on_a_chained_follower_reads_and_pushes_its_joint_on_the_parent() {
     );
 }
 
+/// docs/model.md's "Laws between joints", its friction (#31 item 12, AJ.13
+/// attempt 2's verifier's note 4): a coaxial clutch's slip drag is a `drag`
+/// on `body_b`'s joint, and it acts on the slip only when `body_b` is
+/// parented on `body_a`; on a hinge on the world it acts against the frame.
+/// A driven turn A (an angle table, at rest to 0.05 s and at W after: a
+/// corner) and a coaxial B of I = 1e-4 kg m^2 with a drag D of 0.01 N m:
+/// parented on A, B's rate in the world rises at D / I after the corner
+/// (half W at 0.06 s); on the world, it stays at rest.
+#[test]
+fn a_coaxial_clutchs_drag_acts_on_the_slip_when_b_is_parented_on_a() {
+    let (w, d, i) = (2.0_f64, 0.01_f64, 1e-4_f64);
+    let scene = |parent: &str| {
+        format!(
+            r#"{{"involve_scene": 12,
+ "bodies": [{{"name": "Frame", "kind": "fixed"}},
+  {{"name": "A", "kind": "driven", "axis": [0, 0, 1], "mass": 0.05,
+    "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]}},
+  {{"name": "B", "kind": "hinge", {parent}"axis": [0, 0, 1], "mass": 0.05,
+    "inertia": [[1e-4, 0, 0], [0, 1e-4, 0], [0, 0, {i}]]}}],
+ "drives": [{{"body": "A", "type": "angle", "angle": [[0, 0], [0.05, 0], [1, {end}]]}}],
+ "scenario": {{"gravity": [0, 0, -9.81], "duration": 0.1, "output_rate": 100}},
+ "solver": {{"mode": "tendon"}},
+ "tendons": {{"settings": {{"step": 0.0001}},
+  "cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+    "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.3]}},
+              {{"type": "end", "body": "Frame", "point": [0, 0.5, 0.3]}}]}}],
+  "joints": [{{"body": "B", "drag": {d}}}]}}}}"#,
+            end = w * 0.95
+        )
+    };
+    let on_a = run_scene("model_clutch_drag_on_a", &scene(r#""parent": "A", "#));
+    let on_world = run_scene("model_clutch_drag_on_world", &scene(""));
+    // frame 6 is t = 0.06 s, 0.01 s after the corner
+    let (va, vb) = (on_a.row("v", 6)[0], on_a.row("v", 6)[1]);
+    let world = on_world.row("v", 6)[1];
+    println!(
+        "at 0.06 s: A at {va} rad/s; B parented on A at {} rad/s in the world against D t / I {}; \
+         B on the world at {world} rad/s",
+        va + vb,
+        d * 0.01 / i
+    );
+    assert!((va - w).abs() <= 1e-9, "{va}");
+    assert!((va + vb - d * 0.01 / i).abs() <= 1e-6 * w, "{}", va + vb);
+    assert!(world.abs() <= 1e-9, "{world}");
+}
+
 /// The geared pair of #31's items 8 and 18: a pinion (pitch radius 10 mm)
 /// given by `table` driving a gear (20 mm, 1e-5 kg m^2 about its axis)
 /// meshing outside, `backlash` rad, a step of `h`, a frame a step.
@@ -4049,7 +4095,7 @@ fn a_belt_runs_on_with_a_pulley_carried_along_its_axis() {
 /// sentence is in its section of docs/model.md, and the test that shows it
 /// is named in that section's Proved by.  (item, section, phrase, proof); a
 /// row whose phrase is reworded or whose proof is dropped fails by its item.
-const ISSUE_31: [(u8, &str, &str, &str); 28] = [
+const ISSUE_31: [(u8, &str, &str, &str); 29] = [
     (
         1,
         "Couplings",
@@ -4127,6 +4173,12 @@ const ISSUE_31: [(u8, &str, &str, &str); 28] = [
         "Laws between joints",
         "Two hinges on one axis",
         "a_coaxial_laws_point_has_no_normal_wherever_it_is",
+    ),
+    (
+        12,
+        "Laws between joints",
+        "parent `body_b` on `body_a`",
+        "a_coaxial_clutchs_drag_acts_on_the_slip_when_b_is_parented_on_a",
     ),
     (
         13,

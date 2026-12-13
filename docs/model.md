@@ -2078,7 +2078,10 @@ written as a law between the two turns) have no such point: wherever it
 is, both motions there are round the shared axis, so a law with friction
 between them is refused at any `point`. Such a clutch is a law without
 friction, and the drag it slips with is a `drag` on `body_b`'s joint
-(`tendons.joints[]`), which acts on its turn relative to its parent. The friction's work is booked in the energy record's `slide`
+(`tendons.joints[]`), which acts on its turn relative to its parent: so
+parent `body_b` on `body_a` (`parent` in its body entry) for the drag to
+act on the slip between them; on a hinge on the world it acts against
+the frame, and `body_a` turning carries nothing. The friction's work is booked in the energy record's `slide`
 ("The energy balance"). A drive pushing the follower up a face at the
 pressure angle phi needs `P tan(phi)` without friction and
 `P tan(phi + atan(mu))` with it, and a face at the jam angle,
@@ -2177,7 +2180,7 @@ a law's friction on that loop, warned as the contact's),
 `docs/examples/18-cam/claims.json` (a cam's lift
 at three angles, its lift-off speed read at its nose, and a ratchet's
 hold), `the_cams_lift_lift_off_speed_and_hold_are_derived_from_its_scene`;
-`a_law_on_a_chained_follower_reads_and_pushes_its_joint_on_the_parent` (rung AJ.13: a follower carried by a turning arm), `a_coaxial_laws_point_has_no_normal_wherever_it_is` (a clutch's point refused wherever it is).
+`a_law_on_a_chained_follower_reads_and_pushes_its_joint_on_the_parent` (rung AJ.13: a follower carried by a turning arm), `a_coaxial_laws_point_has_no_normal_wherever_it_is` (a clutch's point refused wherever it is), `a_coaxial_clutchs_drag_acts_on_the_slip_when_b_is_parented_on_a` (its drag on the slip with body_b parented on body_a, against the frame without).
 
 ## Springs
 
