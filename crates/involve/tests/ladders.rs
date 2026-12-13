@@ -460,12 +460,13 @@ const CASES: &[&dyn Case] = &[
 
 // -- the regularized fallback's cases (rung AI.2) --------------------------------------------------------
 
-/// The fallback's creep bound, δ (m): `involve_tendon`'s `SOFT_CREEP`, which is `STOP_PAST`
-/// (the depth past a face that is an event), read as the binary prints that (`stop_past`).
-/// A stuck row creeps at most this at its farthest point over the run while its load is
-/// within `1 / sqrt(2)` of its bound (`soft.rs`'s module doc; AI.1's `soft_incline_creep`).
+/// The fallback's creep bound, δ (m): `involve_geom::consts::SOFT_CREEP` (since rung AI.4,
+/// equal to `STOP_PAST`, the depth past a face that is an event), read as the binary prints
+/// it (`soft_creep`).  A stuck row creeps at most this at its farthest point over the run
+/// while its load is within `1 / sqrt(2)` of its bound (`soft.rs`'s comment; AI.1's
+/// `soft_incline_creep`).
 fn soft_creep() -> f64 {
-    limit("stop_past")
+    limit("soft_creep")
 }
 
 /// The frame at or after `t` (the run's frames' times).
@@ -22399,9 +22400,11 @@ const REGULARIZED: &[(&str, &str)] = &[
 /// N the largest normal force up to the frame the step is booked at, and over the soft steps
 /// so far: at most AI.2's whole-run allowance δ Σ mu N (every step soft), and as much smaller
 /// as the run's soft time is a share of T.  Its rows, a contact's tangent pair, are the
-/// fallback's on the walked runs (`soft_cup`, `soft_dead_point`); a joint's, a law's or a
-/// coupling's friction is not in it, and a run named in [`REGULARIZED`] that needs one fails
-/// the walk.
+/// fallback's on the walked runs (`soft_cup`, `soft_dead_point`, whose scenes have contact
+/// friction only); a joint's, a law's or a coupling's friction is not in it.  A documented
+/// limit, not a check (AI.3's verifier's minor 5): nothing here refuses a run named in
+/// [`REGULARIZED`] whose scene has one of those, and naming such a run would need its rows
+/// added to the term first.
 fn soft_so_far(walked: &Walked) -> Vec<f64> {
     let run = &walked.run;
     let contacts = run
@@ -23652,12 +23655,12 @@ fn body_gain(scene: &Json, traj: &Traj, t: &[f64]) -> Vec<f64> {
 }
 
 /// The rounding of gravity's work at each frame of `walked`, summed from the start (rung AI.3,
-/// AI.3's notes E2): each step a body's position is held to about one ulp of itself, so the
-/// work gravity books over a step carries `m |g| eps |X|` of rounding, which neither the
-/// travel's term (`newton_tol` times what moved, nothing at rest) nor the energy scale's (the
-/// run's energies, about zero at rest) holds.  Each step `FLOOR_ULPS eps` times the sum over
-/// the bodies of `m |g| |X|` at the frame, the frame's steps counted as [`scale_and_floor`]
-/// counts them.  Found on `soft_cup`'s disc at rest in its cup before the turn: its position
+/// AI.3's notes decision rule E3; E2, which took `FLOOR_ULPS` ulps, was reverted): each step a
+/// body's position is held to about one ulp of itself, so the work gravity books over a step
+/// carries `m |g| eps |X|` of rounding, which neither the travel's term (`newton_tol` times
+/// what moved, nothing at rest) nor the energy scale's (the run's energies, about zero at
+/// rest) holds.  Each step one ulp, `eps` times the sum over the bodies of `m |g| |X|` at the
+/// frame, the frame's steps counted as [`scale_and_floor`] counts them.  Found on `soft_cup`'s disc at rest in its cup before the turn: its position
 /// rounds one ulp a step (5e-15 m over 0.05 s at |X| 0.05 m), and the run at h books 6e-16 J
 /// of gravity's work on it that the run at h / 2 does not, against a floor of 2e-22 J; rung
 /// AI.2's allowance, taken from the run's start, hid it.
