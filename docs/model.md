@@ -2078,6 +2078,8 @@ face, rung AJ.9), `a_held_law_at_its_reach_writes_no_law_spell`
 events), `a_lay_at_a_dead_point_with_friction_on_the_loop_is_warned`
 and `tests/design/singular/dead_friction` (rung AJ.8: a friction row on a
 loop laid at its dead point, warned at the lay),
+`a_law_with_friction_on_the_loop_is_judged_as_a_contact_is` (rung AJ.10:
+a law's friction on that loop, warned as the contact's),
 `docs/examples/18-cam/claims.json` (a cam's lift
 at three angles, its lift-off speed read at its nose, and a ratchet's
 hold), `the_cams_lift_lift_off_speed_and_hold_are_derived_from_its_scene`.

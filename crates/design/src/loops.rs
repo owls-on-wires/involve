@@ -1117,6 +1117,45 @@ mod tests {
         }
     }
 
+    /// A law with friction on the loop is judged as the contact is (rung
+    /// AJ.10, AJ.8's verifier's note 4: no test showed the law's case):
+    /// #22's minimal with its pad at mu 0 (the `dead_friction_mu0` twin's
+    /// change) and a law `hold` from the Rocker to the Arm with mu 0.3
+    /// instead, its point off the two hinges' common axis so its contact
+    /// has a normal.  Its friction holds the Rocker's coordinate (the law's
+    /// `body_a`), so the loop is at the same dead point: one WARN, region
+    /// `loop knee: friction of law hold`; at mu 0 none.
+    #[test]
+    fn a_law_with_friction_on_the_loop_is_judged_as_a_contact_is() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/design/singular/dead_friction/scene.json");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let with_law = |mu: f64| {
+            let edited = text.replacen("\"mu\": 0.6", "\"mu\": 0", 1).replacen(
+                "\"tendons\": {",
+                &format!(
+                    "\"tendons\": {{\"laws\": [{{\"name\": \"hold\", \"body_a\": \"Rocker\", \
+                     \"body_b\": \"Arm\", \"profile\": [[-1, -1], [1, 1]], \"sense\": \">=\", \
+                     \"mu\": {mu}, \"point\": [0.05, 0.02, 0]}}],"
+                ),
+                1,
+            );
+            assert_ne!(edited, text);
+            let sc = involve_scene::Scene::parse(&edited, Some(path.clone())).unwrap();
+            sc.validate().unwrap();
+            singulars(&sc)
+        };
+        let found = with_law(0.3);
+        let [f] = found.as_slice() else {
+            panic!("{found:?}")
+        };
+        println!("{}: {}", f.region, f.reason);
+        assert_eq!(f.region, "loop knee: friction of law hold");
+        assert_eq!(f.body.as_deref(), Some("Rocker"));
+        let found = with_law(0.0);
+        assert!(found.is_empty(), "mu 0: {found:?}");
+    }
+
     /// The bound is `sigma_s`, the singular class's, on the ratio the
     /// pass line names: the minimal laid where its ratio is half and twice
     /// the bound (the lay the ratio crosses it at found by bisection, the
