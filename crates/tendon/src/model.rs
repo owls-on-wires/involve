@@ -4185,6 +4185,97 @@ mod tests {
         assert!(md.laws.is_empty());
     }
 
+    /// GitHub #31's item 12 (rung AJ.13): a law between two hinges on one
+    /// axis (a freewheel, a one-way clutch written as a law between the two
+    /// turns) has no admissible `point`.  Wherever the point is, `body_b`'s
+    /// motion there and `body_a`'s surface's are both round the shared
+    /// axis, so `|e x u|` is zero and every point is refused by name; the
+    /// law without friction builds.  model.md's "Its friction" says so, and
+    /// that the clutch's drag is a joint's `drag`.
+    #[test]
+    fn a_coaxial_laws_point_has_no_normal_wherever_it_is() {
+        let scene = |law: &str| {
+            let text = format!(
+                r#"{{"involve_scene": 12,
+                 "bodies": [{{"name": "Frame", "kind": "fixed"}},
+                            {{"name": "Hub", "kind": "driven", "axis": [0, 1, 0], "mass": 0.05,
+                              "inertia": [1e-5, 0, 0, 0, 1e-5, 0, 0, 0, 1e-5]}},
+                            {{"name": "Ring", "kind": "hinge", "axis": [0, 1, 0], "mass": 0.05,
+                              "inertia": [1e-5, 0, 0, 0, 1e-5, 0, 0, 0, 1e-5]}}],
+                 "drives": [{{"body": "Hub", "type": "angle", "angle": [[0, 0], [1, 1.5]]}}],
+                 "scenario": {{"gravity": [0, 0, -9.81]}},
+                 "solver": {{"mode": "tendon"}},
+                 "tendons": {{"cables": [
+                   {{"name": "cord", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.3]}},
+                               {{"type": "end", "body": "Frame", "point": [0, 0.5, 0.3]}}]}}],
+                   "laws": [{{"name": "clutch", "body_a": "Hub", "body_b": "Ring", "sense": ">=",
+                              "profile": [[0, 0], [1, 1]]{law}}}]}}}}"#
+            );
+            let s = involve_scene::Scene::parse(&text, None).unwrap();
+            s.validate().unwrap();
+            Model::new(&s, None)
+        };
+        assert!(scene("").is_ok(), "the frictionless clutch builds");
+        for point in [
+            "[0.02, 0, 0]",
+            "[0, 0, -0.03]",
+            "[0.01, 0.02, 0.01]",
+            "[0, 0, 0]",
+        ] {
+            let msg = match scene(&format!(r#", "point": {point}, "mu": 0.3"#)) {
+                Err(crate::Error::Scene(msg)) => msg,
+                Err(e) => panic!("{e}"),
+                Ok(_) => panic!("built at {point}"),
+            };
+            println!("point {point}: {msg}");
+            assert!(
+                msg.starts_with(
+                    "tendons.laws[0](clutch).point: expected a point where body_b's motion and \
+                     body_a's are not parallel"
+                ) && msg.contains("found |e x u| = 0 at the scene's pose"),
+                "{msg}"
+            );
+        }
+    }
+
+    /// GitHub #31's item 13 (rung AJ.13): a rack's pitch line is the line
+    /// through its slide's `position` along its `axis`.  `coupling_rack`'s
+    /// rack (its slide along x at the origin, the pinion's axis y at z =
+    /// 10 mm, its pitch radius 10 mm) moved 50 mm along its own axis is the
+    /// same mesh, its ratio unchanged; moved 1 mm across, toward the
+    /// pinion, its pitch line is 9 mm from the pinion's axis and the pose is
+    /// refused by name with that distance.
+    #[test]
+    fn a_racks_pitch_line_runs_through_its_slides_position_along_its_axis() {
+        let text = include_str!("../../../tests/ladders/coupling_rack/scene.json");
+        let rho = |at: &str| {
+            let t = text.replace(
+                "{\"name\": \"Rack\", \"kind\": \"slide\",",
+                &format!("{{\"name\": \"Rack\", \"kind\": \"slide\", \"position\": {at},"),
+            );
+            assert_ne!(t, text);
+            let s = involve_scene::Scene::parse(&t, None).unwrap();
+            s.validate().unwrap();
+            Model::new(&s, None).map(|m| m.couplings[0].rho)
+        };
+        let laid = rho("[0, 0, 0]").unwrap_or_else(|e| panic!("{e}"));
+        let along = rho("[0.05, 0, 0]").unwrap_or_else(|e| panic!("{e}"));
+        assert!((laid.abs() - 0.01).abs() <= 1e-15, "{laid}");
+        assert!((along - laid).abs() <= 0.0, "{along} against {laid}");
+        let msg = match rho("[0, 0, 0.001]") {
+            Err(crate::Error::Scene(msg)) => msg,
+            Err(e) => panic!("{e}"),
+            Ok(r) => panic!("built at {r}"),
+        };
+        println!("laid {laid} m/rad, 50 mm along {along} m/rad; 1 mm across: {msg}");
+        assert!(
+            msg.contains("the rack's pitch line is 0.009")
+                && msg.contains("its pitch radius 0.01 m"),
+            "{msg}"
+        );
+    }
+
     /// Rung AB.4 (1.18.0): a closed cord and a toothed wrap are built (rung
     /// AB.2 read them and the model refused them by name until the step
     /// solved them): the ladder's three belt cases, each cord closed, every

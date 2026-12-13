@@ -14791,6 +14791,35 @@ mod loop_drag_tests {
             .unwrap()
     }
 
+    /// GitHub #31's item 6 (rung AJ.13): a step whose Newton took the
+    /// least-norm direction is a `loop_singular` on every loop, whatever row
+    /// made the system singular.  The four-bar's lay is far from its dead
+    /// point (sigma over the bound, so a plain step begins no spell), but a
+    /// least-norm step there (a stuck friction row or a seated law that
+    /// repeats what the loop holds, a redundant contact) begins one on each
+    /// set, `least_norm` true and `sigma` the lay's own, over its bound.
+    #[test]
+    fn a_least_norm_step_is_a_loop_singular_on_every_loop_whatever_row_made_it() {
+        let sc = involve_scene::Scene::parse(FOURBAR_DRAG, None).unwrap();
+        let m = Model::new(&sc, None).unwrap();
+        let mut watch = super::LoopWatch::new(&m);
+        assert!(!watch.sets.is_empty());
+        let joints = m.tree.at(&vec![0.0; m.nq()]);
+        watch.step(&m, &joints, 1e-3, false);
+        assert!(watch.spells.is_empty(), "{:?}", watch.spells);
+        watch.step(&m, &joints, 2e-3, true);
+        println!(
+            "{:?}; bounds {:?}",
+            watch.spells,
+            watch.sets.iter().map(|s| s.bound).collect::<Vec<_>>()
+        );
+        assert_eq!(watch.spells.len(), watch.sets.len());
+        for sp in &watch.spells {
+            assert!(sp.least_norm);
+            assert!(sp.sigma > watch.sets[sp.set].bound, "{sp:?}");
+        }
+    }
+
     /// The rule's two sides at the lay (`Solver::loop_determined`): with the
     /// crank given, the loop's two rows fix the coupler's and the rocker's
     /// rates, so a row on the rocker's rate is in their span; with no drive
