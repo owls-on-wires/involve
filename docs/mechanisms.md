@@ -61,7 +61,13 @@ friction it names; the hold depends on the phase at which the wheel
 arrives at the knot, so a load or friction no variant names can stop the
 run with both attempts named, #19's ceiling: its stop needs an impulse in
 the law's normal rows (`model.md`, "Where the step cannot settle them
-yet").
+yet"). Two more are 1.24.0's, stops that had a rigid answer the step
+asked of each row to a tolerance its own coordinates do not set (GitHub
+#17 and #25): two gears at their bands' edges beside a heavy slide that
+no gear touches, and an escapement's law held at gap 0 while a pin laid
+open a fraction of a micrometre closes. Their cases run since 1.24.0,
+each row's tolerance read in its own units (`model.md`, "The step"),
+with no step halved.
 
 A mechanism may wait for more than one capability, and its row then
 names each, joined by "and". None does today: the snap-fit, which once
@@ -123,6 +129,7 @@ against a damper onto a pad.
 | two gears on a swinging arm | none | `coupling_arm` | runs |
 | a load that runs its gear backwards, slowed by the mesh's loss | none | `coupling_backdrive` | runs |
 | a train of three gears: its speed and its torque | none | `coupling_train` | runs |
+| two gears seated at their bands' edges beside a slide that no gear touches, one carried across its band by its own weight's moment | none | `coupling_idle_band` | runs |
 | a lossy gear taking up its backlash to turn a heavy sash: the loss its mesh books, its slip's work after the teeth meet | none | `coupling_catch_loss` | runs |
 | a four-bar linkage: a crank turning a rocker through a coupler | none | `fourbar` | runs |
 | a four-bar with friction at its rocker's pivot, its crank on a steady drive | none | `fourbar_drag` | runs |
@@ -155,6 +162,7 @@ against a damper onto a pad.
 | the same clicks with friction at the pawl's tip: the pawl slides up each back against it, drops off the face and lands, one click a tooth | none | `ratchet_clicks_mu` | runs |
 | an escapement-like catch: a pallet lifted off an escape wheel's tooth and let down again, letting the wound wheel go one tooth a lift | none | `escapement_catch` | runs |
 | the same escapement with its pallet let down slowly: the wheel strikes the next tooth's face while the pallet is still coming down, and stops there, one tooth a lift | none | `escapement_strike` | runs |
+| an escapement's wheel held on its type bar's law at gap 0 while a pin of the bar's linkage, laid open a fraction of a micrometre, closes in the first step | none | `law_pin_lay` | runs |
 | a wedge pushed under a pressed follower: the push it takes to lift the follower against the incline's friction, and to hold it as it comes back down | none | `law_wedge` | runs |
 | the same wedge without friction: the push it takes, the same forward and back | none | `law_wedge_smooth` | runs |
 | a wedge left to itself under a pressed follower: under the friction angle it holds, over it the follower drives it back | none | `law_wedge_lock` | runs |

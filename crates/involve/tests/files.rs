@@ -1067,7 +1067,20 @@ const IGNORED: &str = "involve.json's \"involve\", summary.md's wall time and ro
 /// (`12 * 1000 * 1000 - 10_170_339`), is for AD.4's `bumper_settle` and AD.6's
 /// example 22-lid, each expected under 200 kB.  It stays a guard: the next
 /// batch that crosses it asks again, with its number.
-const EXAMPLE_RUNS_MAX_BYTES: u64 = 12 * 1000 * 1000;
+///
+/// Rung AI.6 (1.24.0) crossed `12 * 1000 * 1000`: with bin (a)'s ladder cases
+/// `coupling_idle_band` (127,514 bytes) and `law_pin_lay` (44,082 bytes), and
+/// the ladder's runs AI.6's per-row gam moved, the runs measured 12,141,039
+/// bytes together.  The owner ruled in goal-v1.24.0's message (its "AI.2's
+/// verifier measured" ruling, as AD.3's of 2026-12-08 was) to raise the bound
+/// to `16 * 1000 * 1000` in the first rung whose runs cross 12 MB, the room
+/// left written here: 3,858,961 bytes (`16 * 1000 * 1000 - 12_141_039`), for
+/// this goal's remaining cases (AI.7's bin (b), AI.8's coplanar pair, AI.9's
+/// borders) and the next two batches'.  A run that alone adds more than
+/// 500 kB lowers its output rate instead, its case's tolerance re-derived
+/// from the frame, or asks.  It stays a guard: the batch that crosses it
+/// asks again, with its number.
+const EXAMPLE_RUNS_MAX_BYTES: u64 = 16 * 1000 * 1000;
 
 /// Rung E.4: `examples/` holds `README.md`, the scenes and one run beside
 /// each scene, nothing else; each committed `<name>.isim` is what this
