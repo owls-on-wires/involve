@@ -1742,8 +1742,10 @@ fn a_change_point_is_one_loop_singular_row() {
 ///   `friction_regularized` row in events.csv, in time order, naming the contact friction
 ///   row it softened, its `v_t` the summary's, and summary.md lists it; the row
 ///   `docs/outputs.md` shows is this run's, to the byte.
-/// - `soft_dead_point` (#22's dead point), whose run is rescued once too: the regularized
-///   lines come right after the rescue's.
+/// - `soft_dead_point` (#22's dead point): the same lines on a contact's friction on a loop.
+///   Its run was rescued once too until rung AI.6, the regularized lines right after the
+///   rescue's; with each row's gam its own (1.24.0's item 8) no step of it is rescued, and the
+///   lines follow the step counts as `soft_cup`'s do (the rescue's place held by `rescued`).
 /// - the `parallelogram` ladder case (no regularized step): none of the lines, no
 ///   `regularized` on stdout and no `friction_regularized` row.
 #[test]
@@ -1767,7 +1769,7 @@ fn a_regularized_run_counts_shows_and_names_its_softened_row() {
             .unwrap_or_else(|| panic!("no soft_creep in involve limits: {text}"))
     };
     let mut docs_row = None;
-    for (case, rescued) in [("soft_cup", false), ("soft_dead_point", true)] {
+    for (case, rescued) in [("soft_cup", false), ("soft_dead_point", false)] {
         let scene = root.join(format!("tests/ladders/{case}/scene.json"));
         let dir = out.join(case);
         let (code, stdout) = involve(&[
