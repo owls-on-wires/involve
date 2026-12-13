@@ -3015,7 +3015,18 @@ every equation balances there, by Newton's method.
   that does not fall as the step is halved (a cord with an `EA` of a
   million newtons and a segment of 0.14 mm at 0.16 m of cord resolves to
   2e-7 N, twenty times the default `newton_tol`; halving it to the
-  floor took each step 511 solves). The iterate judged is the one with the least
+  floor took each step 511 solves). The bodies' positions a residual
+  depends on are a cord's ends and, since 1.23.1, a
+  spring's, a damper's and a force law's: each acts along the line
+  between two world points, so one double of each end's largest
+  coordinate moves its force by its stiffness in the step (a spring's
+  `stiffness` plus its `damping` over h, a damper's `damping` over h, a
+  magnet's slope, an engaged bumper's as a spring's, an open one's none)
+  times that double, and a joint's row by as much again times how far
+  the joint moves the line. A heavily damped bumper at the smallest step
+  is a stiff spring: before 1.23.1 the floor did not count it, and a
+  tester's hand drill stopped where its bumpers carried a hundred newtons. The
+  iterate judged is the one with the least
   residual, where Newton's last has wandered off it. Such steps are
   counted: summary.md says "N steps accepted with the residual at
   float64's resolution (within 4 times one double's reach of every
@@ -3207,6 +3218,13 @@ Proved by: `the_step_defaults_are_the_solvers`,
 `a_stop_closing_far_out_is_accepted_at_the_halvings_floor_and_nowhere_earlier`,
 `a_stiff_damped_cord_at_a_fine_step_runs`,
 `fixed_reach_is_one_double_of_the_cords_ends`,
+`fixed_reach_is_one_double_of_a_force_elements_ends` (rung AJ.10: a
+spring's, a damper's, a magnet's and a bumper's reach, engaged and open),
+`a_damped_bumpers_reach_runs_14s_scene_past_its_stop` (the hand
+drill, past its stop of before),
+`fourteens_minimal_stops_on_a_friction_row_past_its_stop` (its issue's
+minimal, whose stop at a wheel's rest under friction the reach does not
+decide),
 `a_cords_run_depends_on_the_positions_reach`,
 `docs/examples/9-counterweight/claims.json` (the long undamped run),
 `a_long_runs_frames_are_counted_steps`, `steps_to_counts_a_frames_steps`,
@@ -3521,7 +3539,18 @@ The classes, each with its rule:
   eps_p), with a
   `pin` given on its `tendons.joints[]` entry, one pin through three
   parts, `diameter` not twice that `pin`'s `radius` within `DISPLAY_FIT`
-  (0.005); region `pin NAME: diameter`.
+  (0.005); region `pin NAME: diameter`. WARN (since 1.23.1, GitHub #25)
+  a pin or slot laid open at the run's start, its gap over
+  `solver.gap_hold` (1e-12) m though within eps_p, on a loop one of whose
+  joints a law reads that is laid closed (its gap within `solver.gap_hold` (1e-12) m): the
+  first step closes the pin by moving the loop's joints, the same
+  displacement whatever the step, which the law held where it is must
+  open or push through, and the step may not converge there (#25's
+  typewriter, laid 4.7e-8 m open, stopped in its first step). Region
+  `pin NAME: law LAW`, its reason the gap and the joint; the way round is
+  to lay the loop closed, the pin's two points written from one computed
+  point. Not judged: whether the law carries load there, and a stop or
+  contact laid closed beside the pin.
 - `singular` (WARN): the first pose where a loop's rows, the columns of
   the joints a drive gives removed, have a least singular value (a
   hinge's column over the loop's span L, the largest distance at the
@@ -3825,6 +3854,9 @@ and `tests/design/law/holding` and `tests/design/law/jam_down`),
 `an_over_constrained_loop_is_closed_by_least_squares`,
 `a_pin_the_drives_leave_open_is_refused_at_the_first_pose_past_eps_p` (the
 fixture pair `tests/design/pin/open` and `tests/design/pin/closed`),
+`a_pin_laid_open_beside_a_held_law_is_warned_and_its_closed_twin_not`
+(rung AJ.10, GitHub #25: the fixture pair `tests/design/pin/law/open`
+and `tests/design/pin/law/closed`),
 `the_toggle_draws_singular_at_its_toggle_and_none_before_it` (the
 fixtures `tests/design/singular/toggle`, `tests/design/singular/near` and
 `tests/design/singular/short`),
