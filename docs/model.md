@@ -3315,10 +3315,10 @@ every equation balances there, by Newton's method.
   single-valued law f = -B v / sqrt(v^2 + v_t^2) in place of Coulomb's
   box, B the row's bound and v its rate, so the stuck row's force has one
   value at every rate and Newton a slope everywhere. Its transition rate
-  v_t is the run's creep bound, `solver.stop_past` (1e-6) m, over the
+  v_t is the run's creep bound, `solver.soft_creep` (1e-6) m, over the
   run's duration and the row's lever (one for a point's rate, a turn's
   radius for a rate in rad/s): what the step gives up is stated, a stuck
-  row creeps at most `solver.stop_past` (1e-6) m at the farthest point
+  row creeps at most `solver.soft_creep` (1e-6) m at the farthest point
   it carries over the whole run while its load is within one over the
   square root of two of its bound (more as the load nears the bound), and
   a slipping row's force is short of its bound inside the transition
@@ -3520,6 +3520,84 @@ named), `soft_incline_creep`, `soft_slide_decel` and
 cup under `strict` stops, the message naming the setting and the
 fallback; with it false it runs) and
 `strict_moves_nothing_where_the_fallback_is_not_needed`.
+
+## Regularized friction
+
+Rigid bodies with Coulomb's friction have configurations with no answer
+and configurations with several: a free body held between two faces
+with friction on both, a crank-rocker started at its dead point with a
+stuck friction on its rocker, a ratchet's wheel driven into its pawl's
+face past the jam angle. There the rigid step's Newton has nothing to
+converge to, and before 1.24.0 the run stopped with "the step does not
+converge". Since 1.24.0 such a step is solved once more with every
+friction row regularized ("The step"): a joint's drag, a contact's
+tangent pair, a law's friction and a coupling's loss each take the smooth
+law `f = -B v / sqrt(v^2 + v_t^2)` in place of Coulomb's box, B the
+row's bound and v its rate. The rigid step is always tried first, so a run
+that never needs this takes every step as before, to the byte.
+
+**The transition rate is derived, not tuned.** v_t is the creep bound
+`solver.soft_creep` (1e-6) m over the run's duration T and the row's
+lever (one for a point's rate, a turn's radius for a rate in rad/s): at
+a stuck row's farthest point it is the bound over T, so over the whole
+run a row whose load stays within one over the square root of two of its
+bound creeps at most the bound, a length the drawing resolves (the
+depth past a face that is an event). A load nearer the bound creeps more,
+as `v_t s / sqrt(1 - s^2)`, s the load's share of the bound; a slipping row
+is Coulomb's once its rate is past the transition.
+
+**The answer near such a step is the regularized one.** From a
+regularized step on, the run is the answer of the smooth law at that
+step, not of the rigid one, which has none there: a held part may have
+crept by up to the bound, the friction's force at the step is the smooth
+law's, and the energy balance books the change of model at that step
+("The energy balance"). A run with regularized steps says so in four
+places, and a run without writes none of them:
+
+- summary.md, after the rescue's line: `N steps solved with friction
+  regularized at v_t = V m/s` (V the bound over T, with what it comes
+  from), then `largest creep under the regularized friction: C m at the
+  farthest point of the K row of E`, the friction row that crept the most
+  over the run's regularized steps and how far, its creep its slip at
+  its farthest point while its smooth law held it below its bound by more
+  than `newton_tol` (a row at its bound slides as Coulomb's would, and
+  its slip is not counted), or `none`;
+- the run's line on stdout, `, N regularized`;
+- a `friction_regularized` event at the end of the first such step,
+  naming the row it softened, the friction row that crept the most in it
+  (else the one held farthest below its bound): its kind (`row`), its
+  contact, law or coupling by name, and v_t ("The events", and
+  `outputs.md`);
+- the viewer, which says, marks and frames that event as it does a
+  loop's.
+
+`tendons.settings.strict` (default false) restores the rigid verdict:
+the regularized step is not tried, and the run stops where the rigid
+step and the rescue fail ("The step"). The fallback reaches friction
+rows only: a step whose normal rows have no answer (a body on four
+coplanar pads) still stops, both attempts named.
+
+Proved by: `soft_joint_rows_jacobian_is_its_central_difference`,
+`soft_contact_rows_jacobian_is_its_central_difference`,
+`soft_law_friction_rows_jacobian_is_its_central_difference`,
+`soft_coupling_loss_rows_jacobian_is_its_central_difference`,
+`the_smooth_sign_is_its_closed_form`, `soft_incline_creep` (a stuck
+row's creep rate in closed form), `soft_slide_decel`, `soft_hinge_hold`
+and `only_the_fallback_and_the_test_hook_set_the_soft_mode` (rung AI.1:
+the smooth law, its Jacobian and its creep);
+`tests/ladders/soft_cup/` and `tests/ladders/soft_dead_point/`, run by
+`every_ladder_case_holds` (rung AI.2: GitHub #21's disc held in a
+two-face cup and #22's crank-rocker through its dead point, each
+stopping before the regularized step and running through it, its creep
+within the bound), `a_regularized_step_is_counted`,
+`the_fallbacks_span_is_the_runs_duration_and_never_under_a_step` and
+`no_run_but_the_fallbacks_cases_regularizes_a_step` (rung AI.2: every
+other ladder case, docs example and smoke run takes none);
+`the_fallback_logs_its_first_step_its_row_and_its_creep`,
+`the_regularized_lines_are_said_only_when_a_step_was_regularized` and
+`a_regularized_run_counts_shows_and_names_its_softened_row` (rung AI.4:
+the summary's lines, stdout's count and the event, on the cup and the
+dead point, and none on a rigid run).
 
 ## The start checks
 
@@ -4396,6 +4474,17 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   pins' and slots' names, `|`-joined, pins first), `sigma` (the scaled
   least singular value at that step), `bound` and `least_norm` (True when
   the step took the least-norm direction).
+- `friction_regularized` (`body`, the body the softened row moves; since
+  1.24.0): the run's first step solved by the regularized fallback
+  ("Regularized friction"), once a run, at that step's end, written when
+  the run then fails or stops too. Not judged at a frame: the solver
+  books the step, and the run places the event among the others in time
+  order. Values: `row` (the kind of the row it softened, the friction row
+  that crept the most in that step, else the one held farthest below its
+  bound: `friction`, a joint's, `contact_friction`, `law_friction` or
+  `coupling_loss`), `contact`, `law` or `coupling` (its element's name;
+  none for a joint's friction, whose body is the event's) and `v_t` (m/s,
+  the transition rate at a row's farthest point).
 
 A refusal's events.csv holds the start checks' events (`path_invalid`,
 `guide_off_mesh`, at time zero) or the design check's REFUSE and WARN
@@ -4424,6 +4513,7 @@ tier), `faults_events_and_summary_equal_the_reference`,
 `a_coupling_band_crossing_is_one_event_row`,
 `loop_singular_is_one_event_through_a_change_point`,
 `a_change_point_is_one_loop_singular_row`,
+`a_regularized_run_counts_shows_and_names_its_softened_row`,
 `a_spell_after_the_last_frame_is_the_stopped_runs_event`,
 `a_spell_found_after_the_last_frame_is_written_when_the_run_fails`,
 `a_joint_spring_past_its_travel_is_one_event_and_one_inside_none`,
@@ -4494,7 +4584,7 @@ friction row takes the smooth law in place of Coulomb's box, so the
 answer near such a step is the regularized one: a stuck row may creep at
 its transition rate over the step, and the work the smooth law does that
 Coulomb's would not is at most the row's bound times that creep, mu N
-times `solver.stop_past` (1e-6) m times the step over the run's duration.
+times `solver.soft_creep` (1e-6) m times the step over the run's duration.
 The record books the step's friction as it books any (`slide`), and the
 balance carries the difference from the rigid answer from that step on;
 it is not first order in the step, since the run at the halved step
@@ -4715,6 +4805,7 @@ fails when a value is not the binary's.
 | `solver.split_strain` | 1 | newton_tol / EA | a crossing's least strain at the unsplit end, for a split |
 | `solver.splits_per_segment` | 1 |  | a step's splits for one segment, most |
 | `solver.split_iters` | 60 |  | the solves spent locating a split's instant, most |
+| `solver.soft_creep` | 1e-6 | m | the creep the regularized friction gives up: a stuck row's most at its farthest point over the run |
 | `solver.split_tol` | 1e-6 |  | a split's instant located within this share of the step |
 | `solver.thrust_lag` | 1 | steps | a thrust bearing's pull read this many steps before |
 | `solver.pin_lag_gain` | 0.5 |  | a reaction-read friction's lag gain, most |
