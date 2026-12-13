@@ -2070,8 +2070,9 @@ step),
 `a_wheel_past_whole_teeth_at_the_halvings_floor_stops_naming_the_law`,
 `a_law_le_without_force_writes_plus_zero` (rung Z.4's gap, spells and
 friction), `law_open_and_close_are_one_event_a_spell_at_the_step`,
-`a_law_knot_whose_slope_changes_by_roundoff_is_no_knot` (a periodic
-table's seam on a face, rung AJ.9), `a_held_law_at_its_reach_writes_no_law_spell`
+`a_law_knot_whose_slope_changes_by_roundoff_is_no_knot` and
+`a_law_seam_on_a_face_runs_past_its_stop` (a periodic table's seam on a
+face, rung AJ.9), `a_held_law_at_its_reach_writes_no_law_spell`
 (a law the step holds loaded writes no spell, rung AJ.9),
 `a_pawls_clicks_are_law_closes_each_on_the_next_tooth` (rung Z.5's
 events), `a_lay_at_a_dead_point_with_friction_on_the_loop_is_warned`

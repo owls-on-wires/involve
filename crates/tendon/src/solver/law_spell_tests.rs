@@ -1,6 +1,8 @@
-//! Rung AJ.9's test of a law's spells (goal-v1.23.1's item 8, GitHub #13, triage 0017): a law
-//! the step holds seated, its multiplier carrying its load, is closed though Newton leaves its
-//! gap past `GAP_HOLD` within the step's reach on the row.
+//! Rung AJ.9's tests of the law's step-side fixes (goal-v1.23.1's item 8), each on its report's
+//! scene: a law the step holds seated, its multiplier carrying its load, is closed though Newton
+//! leaves its gap past `GAP_HOLD` within the step's reach on the row (GitHub #13, triage 0017);
+//! and a periodic table whose seam lies in a face, read as no knot, runs past the stop its
+//! roundoff knot made (GitHub #12, triage 0016).
 
 use super::{GAP_HOLD, Solver, gam_of, law_open, law_reach};
 use crate::model::Model;
@@ -60,4 +62,34 @@ fn a_held_law_at_its_reach_writes_no_law_spell() {
     assert!(law_open(gap, tol, reach, tol));
     assert!(law_open(2.0 * reach, 5e-4, reach, tol));
     assert!(!law_open(GAP_HOLD, 0.0, reach, tol));
+}
+
+/// GitHub #12's probe (triage 0016, its meshes dropped): a pendulum escapement whose `entry`
+/// law's periodic table has its seam in the middle of its slope-20 lock face, its last row
+/// written to 12 digits; `newton_tol` 1e-6.
+const TRIAGE_0016_PROBE: &str = include_str!("../../tests/laws/triage-0016-probe.json");
+
+/// Where 1.23.0 stopped the probe: "the step does not converge" at t = 0.688030 s.
+const PROBE_STOP: f64 = 0.688_030;
+
+/// Rung AJ.9 (GitHub #12): the probe runs past its stop, a tenth of a second on, with no
+/// halved step: the seam a roundoff knot no longer gives the face a second row
+/// (`a_law_knot_whose_slope_changes_by_roundoff_is_no_knot`, in `law.rs`).
+#[test]
+fn a_law_seam_on_a_face_runs_past_its_stop() {
+    let sc = involve_scene::Scene::parse(TRIAGE_0016_PROBE, None).unwrap();
+    let mut sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
+    let entry = &sol.model.laws[0];
+    assert_eq!(entry.name, "entry");
+    let n = i64::try_from(entry.pieces()).unwrap();
+    assert!(!entry.convex(0) && !entry.convex(n), "the seam is no knot");
+    let t_end = PROBE_STOP + 0.1;
+    sol.advance(t_end)
+        .unwrap_or_else(|e| panic!("the probe stopped: {e}"));
+    println!(
+        "the probe at t = {:.6} s: {} steps, {} halved",
+        sol.t, sol.counters.steps, sol.counters.halvings
+    );
+    assert!(sol.t >= t_end - 1e-9);
+    assert_eq!(sol.counters.halvings, 0);
 }

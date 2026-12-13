@@ -1,0 +1,167 @@
+{
+ "involve_scene": 16,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed"
+  },
+  {
+   "name": "Pendulum",
+   "kind": "hinge",
+   "position": [0, 0, 0.5],
+   "axis": [0, 1, 0],
+   "mass": 0.130194,
+   "com": [0, 0.0192316, -0.223066],
+   "inertia": [
+    [0.0005663, 0, 0],
+    [0, 0.0005781, 0],
+    [0, 0, 1.74e-05]
+   ]
+  },
+  {
+   "name": "Wheel",
+   "kind": "hinge",
+   "position": [0, 0, 0.42],
+   "axis": [0, 1, 0],
+   "mass": 0.0137455,
+   "com": [0, -0.00277451, 0],
+   "inertia": [
+    [2.842e-06, 0, 0],
+    [0, 4.851e-06, 0],
+    [0, 0, 2.842e-06]
+   ]
+  },
+  {
+   "name": "Weight",
+   "kind": "slide",
+   "position": [0.008, -0.012, 0.25],
+   "axis": [0, 0, 1],
+   "mass": 0.261695,
+   "com": [0, 0, -0.025],
+   "inertia": [
+    [6.734e-05, 0, 0],
+    [0, 6.734e-05, 0],
+    [0, 0, 2.565e-05]
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [0, 0, -9.81],
+  "duration": 8.68,
+  "output_rate": 1000,
+  "loads": [
+   {
+    "body": "Pendulum",
+    "point": [0, 0.02, -0.25],
+    "force": [
+     [0, 0, 0, 0],
+     [0.1, 0, 0, 0],
+     [0.11, -1.6, 0, 0],
+     [0.12, -1.6, 0, 0],
+     [0.13, 0, 0, 0],
+     [8.68, 0, 0, 0]
+    ]
+   }
+  ]
+ },
+ "solver": {
+  "mode": "tendon"
+ },
+ "tendons": {
+  "cables": [
+   {
+    "name": "line",
+    "EA": 2000,
+    "diameter": 0.001,
+    "damping": 0.002,
+    "pretension": 2.567228,
+    "break_load": 60,
+    "nodes": [
+     {
+      "type": "drum",
+      "body": "Wheel",
+      "point": [0, -0.012, 0],
+      "axis": [0, 1, 0],
+      "radius": 0.008,
+      "pitch": 0.0012,
+      "z": -0.0036,
+      "wound": 18.849556
+     },
+     {
+      "type": "end",
+      "body": "Weight",
+      "point": [0, 0, 0]
+     }
+    ]
+   }
+  ],
+  "joints": [
+   {
+    "body": "Pendulum",
+    "drag": 0.0002
+   },
+   {
+    "body": "Wheel",
+    "drag": 5e-05
+   }
+  ],
+  "laws": [
+   {
+    "name": "entry",
+    "body_a": "Wheel",
+    "body_b": "Pendulum",
+    "sense": ">=",
+    "period": 0.20943951023931953,
+    "point": [0.04, 0, -0.04],
+    "mu": 0.02,
+    "profile": [
+     [0, 0],
+     [0.0015, 0.03],
+     [0.0815, 0.08],
+     [0.1005, -0.3],
+     [0.194439510239, -0.3],
+     [0.20943951023931953, 0]
+    ]
+   },
+   {
+    "name": "exit",
+    "body_a": "Wheel",
+    "body_b": "Pendulum",
+    "sense": "<=",
+    "period": 0.20943951023931953,
+    "point": [-0.04, 0, -0.04],
+    "mu": 0.02,
+    "profile": [
+     [-0.00421975511965976, 0.3],
+     [0.08971975511965977, 0.3],
+     [0.10621975511965977, -0.03],
+     [0.18621975511965977, -0.08],
+     [0.20521975511965976, 0.3]
+    ]
+   }
+  ],
+  "settings": {
+   "newton_tol": 1e-06
+  },
+  "forces": [
+   {
+    "name": "bob_damper",
+    "kind": "damper",
+    "body_a": "Pendulum",
+    "point_a": [0, 0.02, -0.25],
+    "point_b": [-0.75, 0.02, 0.25],
+    "damping": 0.08
+   },
+   {
+    "name": "floor_pad",
+    "kind": "bumper",
+    "body_a": "Weight",
+    "point_a": [0, 0, -0.05],
+    "point_b": [0.008, -0.012, 0.17545],
+    "stiffness": 3000,
+    "damping": 20,
+    "rest_length": 0.01
+   }
+  ]
+ }
+}
