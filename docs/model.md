@@ -1746,9 +1746,10 @@ record's `slide` ("The energy balance").
 
 **What it does not do.** It takes no energy back: a contact closing on a
 moving part stops it as a stop does, and what the part had shows in the
-balance. A contact between bodies each on one joint coordinate, or on
-chains of them, is what 1.15.0 runs; a body with more than one is a later
-batch's. A cylinder or an edge given over part of a turn (`a0`, `a1`) is
+balance. A contact's bodies may be on any joint: one coordinate, a
+chain of them, or (since 1.19.0) a joint of more than one coordinate, a
+free body among them, whose rows read its columns ("Every element on a
+joint of more than one coordinate"). A cylinder or an edge given over part of a turn (`a0`, `a1`) is
 met at its range's nearer end where its nearest point lies outside the
 range, but beyond a face's border the gap reads the whole cylinder's
 radius: such a patch must not pass a face's border while its nearest
@@ -1757,6 +1758,58 @@ finding). A hook seated on a stop and stuck at its tooth is held in two
 ways at once: the split between them is not determined, and the step
 takes the least-norm one (as a held train's, "Couplings"); the totals
 are.
+
+**Where the step cannot settle them yet.** Four configurations of
+contacts, and of a law's contact, have no rigid answer the step can
+always find, and a run of them may stop with "the step does not
+converge" (GitHub #19, #21, #23, #29): goal-v1.24.0's counted fallback
+is to finish them. Until then the design check names each at the lay, a
+WARN in the `stop` class (the law's in the `law` class), and none says
+whether the run will meet it ("The design check"):
+
+- *A holding face past the jam angle, with friction, that `body_a` can
+  reach with speed* (region `law NAME: holding jam`): a law's face that
+  no drive pushes up, at or past the jam angle `90 deg - atan(mu)`, with friction, on
+  a `body_a` no angle table or velocity prescribes, so a load, a cord or
+  a motor can turn it into the face. Stopping a part that arrives there
+  with speed takes an impulse, and the step's friction is a force on the
+  same step's normal (the Painleve jam, "Laws between joints"). The
+  triage's way round it: bring `body_a` to the face slowly (#19's
+  minimal with its load ramped in over 0.02 s ran), or no friction at the
+  point, the return holding the follower.
+- *A free body on two or more friction faces of a moving part* (region
+  `contacts A|B: friction faces`): a free body seated at the lay (its
+  gap within `solver.stop_past` (1e-6) m) on two or more of one part's
+  guides, each contact with friction, the part on a joint or carried by
+  one. As the part moves the faces trade the body's load, each face's
+  friction sticking or slipping on its own rows, and the states can flip
+  from one iterate to the next. Four pads on one face are one face (the
+  next rule's case). The way round it: friction on one face alone (#21's
+  cup with its wall frictionless ran).
+- *Four or more coplanar contacts between two bodies* (region `contacts
+  A|B|C|D: coplanar`): face contacts between the same two bodies whose
+  normals are within `COPLANAR_ANGLE` (1e-6 rad, a scene's seven digits
+  of an angle near a radian) and whose found points lie within
+  `COPLANAR_OFFSET`, which is `solver.stop_past` (1e-6) m, of one plane,
+  their gaps within it of each other. The plane's contacts hold three
+  directions, its normal force and two moments, so a fourth normal row
+  is one the others fix, the split among them is the step's least-norm
+  one, and a pad whose share passes through zero flips its row (without
+  friction too). The way round it: three pads (#23's tote on three of its
+  four ran).
+- *Near-coplanar handover faces* (region `contacts A|B: handover`): one
+  patch (the same `body_a` and `guide_a`) in contact with two faces
+  whose normals are within `COPLANAR_ANGLE` and whose planes are within
+  `COPLANAR_OFFSET`, a part handed from a shelf to a flap laid flush
+  with it. Where the patch passes from one face to the other, both hold
+  it along one normal, the second closing by grazing at the first's
+  border with no rate, and the two rows are one. The way round it: tilt
+  the second face so the two planes cross inside both faces' extents
+  (#29's plate turned 1e-4 rad to cross the shelf 0.2 mm before its
+  border ran, the can handed over); faces laid within the tolerance, or
+  crossing outside an extent, are not (#29's probes tilted to cross behind
+  the flap's hinge stopped, and a tilt past
+  `COPLANAR_ANGLE` is not warned).
 
 **What it writes.** `tendon.npz`'s `contact_normal` (N),
 `contact_friction` (N, the friction on body a as a world vector),
@@ -1807,7 +1860,20 @@ the stroke's pose),
 `a_contacts_friction_is_booked_as_slide`, `the_contact_cases_record`
 (rung Y.4's friction), `a_contact_adds_its_arrays`,
 `docs/examples/17-latch/claims.json` (a latch's holding force and release
-torque), `the_latchs_hold_release_and_open_lid_are_derived_from_its_scene`.
+torque), `the_latchs_hold_release_and_open_lid_are_derived_from_its_scene`; where
+the step cannot settle them yet (rung AJ.7):
+`each_several_contacts_warn_names_its_minimal_and_not_its_twin`,
+`the_coplanar_thresholds_are_straddled_by_their_constants`,
+`each_clean_twin_is_its_warned_scene_with_the_triages_one_change`,
+`a_holding_face_a_free_body_a_can_reach_is_warned_in_the_notes_place`,
+`the_contacts_limits_quote_the_coplanar_constants`, and the fixture
+pairs, each the triage's minimal and the twin it ran,
+`tests/design/law/holding_jam` and `tests/design/law/holding_jam_mu0`,
+`tests/design/contact/friction_faces` and
+`tests/design/contact/friction_face_one`,
+`tests/design/contact/coplanar_four` and
+`tests/design/contact/coplanar_three`, `tests/design/contact/handover`
+and `tests/design/contact/handover_tilted`.
 
 ## Laws between joints
 
@@ -1913,7 +1979,12 @@ hinge or a `slide`), not both given by a drive; a law over more is a
 later batch's. A cam's or a wheel's shape is not built from its table:
 the viewer draws the table, as a profile turning with `body_a`, and the
 parts' meshes, if any, are the maker's and are not met. It takes no
-energy back at a landing, as a stop does not. A follower seated on a
+energy back at a landing, as a stop does not, and it has no impulse: a
+`body_a` arriving with speed at a holding face past the jam angle, with
+friction, has no friction force that stops it on the step (the Painleve
+jam, GitHub #19), and the run may stop there; the design check warns
+of such a face ("Contacts", "Where the step cannot settle them yet").
+A follower seated on a
 steep face at a fine step can stop the run: the face's line reads q_a
 only to its slope times the spacing of doubles at q_a, and where that is
 coarser than the step's own reach on the row (its `newton_tol`, by
@@ -3260,7 +3331,14 @@ The classes, each with its rule:
   cylinder whose axis lies in the face's plane, or an edge's rim square to
   it, touches along a line (a circle) and the run bears it at one point
   of it, so a joint that tilts that line gets a moment from the one point
-  that is not the parts'.
+  that is not the parts'. Since 1.23.1 (GitHub #21, #23, #29) three WARNs
+  judge several contacts at once at the lay, each region naming its
+  contacts: a free body seated on two or more friction faces of a moving
+  part (`contacts A|B: friction faces`), four or more coplanar contacts
+  between two bodies (`contacts A|B|C|D: coplanar`), and one patch on two
+  near-coplanar faces (`contacts A|B: handover`), as "Contacts", "Where
+  the step cannot settle them yet" states them, with its tolerances and
+  the triage's ways round each.
 - `spring`: REFUSE when a spring's length, the distance
   between its two ends at the pose, is under its `min_length` or over
   its `max_length` at rest or at a pose of the stroke; the finding is
@@ -3429,9 +3507,15 @@ The classes, each with its rule:
   motor, and turning it the way the drive does moves the table into the
   follower) at or past the jam angle; its adjustment is the slope under
   which the face clears it. A face no drive pushes up at or past the jam
-  angle holds a load turning `body_a` into it whatever the follower's
-  return (a ratchet's tooth face): a note, OK, with its least pressure
-  angle and its margin past the jam angle. A frictionless law's jam angle
+  angle, on a `body_a` an angle table or a velocity prescribes, holds a
+  load turning `body_a` into it whatever the follower's return (a
+  ratchet's tooth face, the drive never turning the wheel into it): a
+  note, OK, with its least pressure angle and its margin past the jam
+  angle. Since 1.23.1 the same face with friction on a `body_a` nothing
+  prescribes is a WARN in the note's place (region `law NAME: holding
+  jam`, GitHub #19): a load can bring it into the face with speed, which
+  the step cannot stop ("Contacts", "Where the step cannot settle them
+  yet"); the rule does not judge whether it arrives with speed. A frictionless law's jam angle
   is 90 deg: none of its faces jams or holds so (its hold is its
   return's). WARN a lift-off within the stroke at the drive's rate:
   `body_a` driven by an angle table (each segment's rate) or a velocity,
@@ -3631,6 +3715,16 @@ and `tests/design/contact/dog_carried_short`, with
 `a_lift_off_at_the_drives_rate_is_warned_at_z0s_omega_star`,
 `a_splines_overshoot_past_its_rows_is_warned_and_a_linear_tables_not`,
 `a_holding_face_is_noted_with_its_margin_past_the_jam_angle`,
+`a_holding_face_a_free_body_a_can_reach_is_warned_in_the_notes_place`
+(the fixture pair `tests/design/law/holding_jam` and
+`tests/design/law/holding_jam_mu0`),
+`each_several_contacts_warn_names_its_minimal_and_not_its_twin`,
+`the_coplanar_thresholds_are_straddled_by_their_constants` (the fixture
+pairs `tests/design/contact/friction_faces` and
+`tests/design/contact/friction_face_one`,
+`tests/design/contact/coplanar_four` and
+`tests/design/contact/coplanar_three`, `tests/design/contact/handover`
+and `tests/design/contact/handover_tilted`),
 `belt_ratios_grip_binds_at_small_and_drives_at_its_torque_limit`,
 `a_belts_grip_is_its_ladder_cases_derived_slip_threshold`,
 `a_belt_the_derivation_does_not_cover_is_not_judged_and_an_end_is_refused`

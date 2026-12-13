@@ -1532,5 +1532,34 @@ mod tests {
         // beyond it, along the shelf's u, the plate rises over the shelf
         let beyond = involve_geom::num::add(x, scale(1e-3, su));
         assert!(dot(pn, sub(beyond, involve_geom::num::add(plate, pp))) < 0.0);
+        // the page quotes the tilt and where it crosses (in mm), as here
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/model.md");
+        let page = std::fs::read_to_string(p).unwrap().replace("\n  ", " ");
+        let quoted = format!(
+            "plate turned {TILT:e} rad to cross the shelf {} mm before its border",
+            -U_CROSS * 1e3
+        );
+        assert!(page.contains(&quoted), "{quoted}");
+    }
+
+    /// `docs/model.md`'s contacts section ("Where the step cannot settle
+    /// them yet") quotes [`COPLANAR_ANGLE`] by its value and names
+    /// [`COPLANAR_OFFSET`] as `solver.stop_past`, whose value the page's own
+    /// test holds: each constant is the one its doc derives it from.
+    #[test]
+    fn the_contacts_limits_quote_the_coplanar_constants() {
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/model.md");
+        // the page's lines joined, a bullet's continuation indented by two
+        let page = std::fs::read_to_string(p).unwrap().replace("\n  ", " ");
+        assert!((COPLANAR_ANGLE - FACING).abs() <= 0.0);
+        assert!((COPLANAR_OFFSET - STOP_PAST).abs() <= 0.0);
+        let angle = format!("`COPLANAR_ANGLE` ({COPLANAR_ANGLE:e} rad");
+        assert!(page.contains(&angle), "{angle}");
+        assert!(
+            page.contains("`COPLANAR_OFFSET`, which is `solver.stop_past`"),
+            "COPLANAR_OFFSET"
+        );
+        assert_eq!(COPLANAR_ROWS, 3, "the page says three directions");
+        assert!(page.contains("hold three directions, its normal force and two moments"));
     }
 }

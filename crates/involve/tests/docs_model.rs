@@ -477,7 +477,7 @@ fn unkeyed_at(text: &str, at: usize) -> bool {
 /// `involve limits --json` but is not that key's: (the phrase, the key it
 /// quotes when it does).  A phrase that quotes a key has its number held to
 /// the key's value; the others say what their number is.
-const UNKEYED: [(&str, Option<&str>); 13] = [
+const UNKEYED: [(&str, Option<&str>); 15] = [
     // a quoted summary line: FLOOR_ULPS
     ("within 4 times one double's", Some("solver.floor_ulps")),
     // counting: a route's segments and nodes, the stretch ratio, strain
@@ -506,6 +506,15 @@ const UNKEYED: [(&str, Option<&str>); 13] = [
     // key of the limits (design.mesh_size_least is 1e-4 too), held to it by design.rs's
     // `the_magnet_and_free_body_warns_say_what_they_do_not_count`
     ("`MAGNET_HOLD_RTOL` (1e-4 of F(L)", None),
+    // the coplanar contacts' angle (rung AJ.7): involve_design's COPLANAR_ANGLE (its FACING),
+    // not a key of the limits (solver.stop_past is 1e-6 too), held to it by contacts.rs's
+    // `the_contacts_limits_quote_the_coplanar_constants`
+    ("`COPLANAR_ANGLE` (1e-6 rad", None),
+    // the triage's handover workaround (rung AJ.7, GitHub #29): the plate's tilt, not a key of
+    // the limits (design.mesh_size_least is 1e-4 too), held to the fixture
+    // `tests/design/contact/handover_tilted` by contacts.rs's
+    // `each_clean_twin_is_its_warned_scene_with_the_triages_one_change`
+    ("plate turned 1e-4 rad to cross", None),
 ];
 
 /// The source files of the workspace's crates, read once.
