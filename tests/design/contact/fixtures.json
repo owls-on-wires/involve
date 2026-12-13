@@ -46,5 +46,47 @@
   "class": "stop",
   "want": "none",
   "why": "#28's report's own control: the lug laid on the dog's middle, the table held; runs as the minimal does"
+ },
+ {
+  "scene": "contact/friction_faces/scene.json",
+  "class": "stop",
+  "region": "contacts cup_wall|cup_floor: friction faces",
+  "want": "WARN",
+  "why": "GitHub #21's minimal (triage 0025): a free disc seated in a two-face cup on a driven arm, mu 0.5 on both faces (the run stops at 0.057682 s)"
+ },
+ {
+  "scene": "contact/friction_face_one/scene.json",
+  "class": "stop",
+  "region": "contacts cup_wall|cup_floor: friction faces",
+  "want": "none",
+  "why": "#21's minimal with the wall's mu 0: friction on one face alone (the run finishes)"
+ },
+ {
+  "scene": "contact/coplanar_four/scene.json",
+  "class": "stop",
+  "region": "contacts tote_c1|tote_c2|tote_c3|tote_c4: coplanar",
+  "want": "WARN",
+  "why": "GitHub #23's minimal (triage 0027): a free tote on four coplanar pads on a driven tray (the run stops at 0.350303 s)"
+ },
+ {
+  "scene": "contact/coplanar_three/scene.json",
+  "class": "stop",
+  "region": "contacts tote_c1|tote_c2|tote_c3: coplanar",
+  "want": "none",
+  "why": "#23's minimal on its first three pads, the triage's workaround (the run finishes)"
+ },
+ {
+  "scene": "contact/handover/scene.json",
+  "class": "stop",
+  "region": "contacts shelf|trap: handover",
+  "want": "WARN",
+  "why": "GitHub #29's minimal (triage 0033): a can rolling from a shelf onto a coplanar plate (the run stops at 0.143010 s)"
+ },
+ {
+  "scene": "contact/handover_tilted/scene.json",
+  "class": "stop",
+  "region": "contacts shelf|trap: handover",
+  "want": "none",
+  "why": "#29's minimal with the plate's face tilted 1e-4 rad to cross the shelf's plane 0.2 mm before its border, the triage's workaround (the run finishes, the can handed over at 0.156 s)"
  }
 ]

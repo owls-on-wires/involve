@@ -42,13 +42,14 @@
 //!   in a bore is never warned: the model refuses a pin its joints would
 //!   tilt (rung Y.3).
 
+use std::collections::BTreeMap;
 use std::f64::consts::TAU;
 
 use involve_geom::consts::STOP_PAST;
 use involve_geom::contact::{Convex, Gap, LINE, Surface, gap as pair_gap};
 use involve_geom::num::{V3, cross, dot, norm, scale, sub};
 use involve_geom::pose::{Joint, Pose};
-use involve_scene::Scene;
+use involve_scene::{Kind, Scene};
 use involve_tendon::model::{Contact, Model};
 
 use crate::stops::RATE_NONE;
@@ -60,6 +61,30 @@ use crate::{Class, Finding, Findings, Level, mm};
 /// radian, so a range drawn to end exactly where its patch faces the
 /// surface is met.
 pub const FACING: f64 = 1e-6;
+
+/// The angle (rad) within which two contacts' normals, or two faces', are
+/// one direction to the rules on several contacts ([`several`], rung AJ.7):
+/// [`FACING`], a scene's seven digits of an angle near a radian, so two
+/// faces a maker meant coplanar and wrote with rounded digits (GitHub
+/// #29's probe: a 4.5e-9 rad tilt at rest) are coplanar here, and the
+/// triage's workaround (the second face tilted 1e-4 rad, so the two planes
+/// cross inside both faces) is clear of it by two orders.
+pub const COPLANAR_ANGLE: f64 = FACING;
+
+/// The offset (m) within which two planes are one to the rules on several
+/// contacts ([`several`], rung AJ.7): `STOP_PAST`, the gap the run takes
+/// before it calls a contact past, so a step between two faces under it is
+/// one the run cannot tell from flush (GitHub #25's plate 3.955e-10 m below
+/// its shelf, #29's at 0); a micrometre is also under what a printed part
+/// holds.
+pub const COPLANAR_OFFSET: f64 = STOP_PAST;
+
+/// The directions the normal rows of contacts on one plane between two
+/// bodies hold (rung AJ.7, GitHub #23): the plane's normal force and its
+/// moments about two lines in it.  A contact past these is a row the others
+/// already fix: warned at `COPLANAR_ROWS + 1` (four pads), and three run
+/// (the triage's workaround).
+pub const COPLANAR_ROWS: usize = 3;
 
 /// The contact's gap at a pose: its two patches carried by their bodies'
 /// poses, the pair's closed form.  `None` for a pair not of the four,
@@ -518,6 +543,260 @@ pub fn check(scene: &Scene, s: &Stroke, found: &mut Findings) {
                  contacts at the line's ends"
                         .into(),
                 ),
+            );
+        }
+    }
+}
+
+/// The angle between two unit directions (rad, in [0, pi]), from both
+/// its sine and its cosine, so two nearly parallel ones read to an ulp.
+fn angle(a: V3, b: V3) -> f64 {
+    norm(cross(a, b)).atan2(dot(a, b))
+}
+
+/// A face's plane in the world, its point and unit normal; None for a bore.
+fn plane(sf: &Surface) -> Option<(V3, V3)> {
+    match *sf {
+        Surface::Rect { o, n, .. } | Surface::Annulus { o, n, .. } => Some((o, n)),
+        Surface::Bore { .. } => None,
+    }
+}
+
+/// A count as a finding's severity (a handful of contacts: exact in an f64).
+fn count(n: usize) -> f64 {
+    f64::from(u32::try_from(n).unwrap_or(u32::MAX))
+}
+
+/// A face contact at the lay for the coplanar rule: its index, its normal
+/// (from the lower-numbered body's side), its found point on the surface
+/// and its gap.
+type OnPlane = (usize, V3, V3, f64);
+
+/// Whether body `b` moves: a coordinate on its chain (its own joint or a
+/// parent's).
+fn moves(md: &Model, b: usize) -> bool {
+    md.tree
+        .chain(b)
+        .iter()
+        .any(|&x| md.bodies[x].dof().is_some())
+}
+
+/// The rules on several contacts at once, at the lay (rung AJ.7, 1.23.1's
+/// item 7: the WARNs before goal-v1.24.0's fallback), each a configuration
+/// the triage of 2026-12-12 found the rigid step cannot settle, each in the
+/// `stop` class (the contacts' class) with its own region, so it never
+/// meets a single contact's finding:
+///
+/// - `contacts <names>: friction faces` (GitHub #21): a free body seated at
+///   the lay (its gap within `STOP_PAST`) on two or more faces (guides) of
+///   one part that moves, each with friction: as the part moves the faces
+///   trade the body's load and each face's friction sticks or slips on its
+///   own rows, and the states can flip from one Newton iterate to the next.
+///   Faces, not contacts: four pads on one deck are one face (the
+///   coplanar rule's case).
+/// - `contacts <names>: coplanar` (GitHub #23): more than [`COPLANAR_ROWS`]
+///   face contacts between the same two bodies whose normals are within
+///   [`COPLANAR_ANGLE`], whose found points on the surface lie within
+///   [`COPLANAR_OFFSET`] of one plane and whose gaps are within it of each
+///   other: the fourth normal row is one the others fix, the split among
+///   them is the least-norm step's, and a pad's share through zero flips
+///   its branch (mu 0 stops too).
+/// - `contacts <a>|<b>: handover` (GitHub #29, #25's faces side): one patch
+///   (`body_a` and `guide_a`) in contact with two different faces whose
+///   normals are within [`COPLANAR_ANGLE`] and whose planes are within
+///   [`COPLANAR_OFFSET`]: where the patch passes from one to the other,
+///   both hold it along one normal, the second closing by grazing at the
+///   first's border.
+///
+/// None judges whether the configuration comes to pass in the run (the
+/// part moving enough, the patch reaching the border): each WARN says so.
+#[expect(
+    clippy::too_many_lines,
+    reason = "three rules over the same contacts at the lay, in the order the module doc states them"
+)]
+pub fn several(scene: &Scene, s: &Stroke, found: &mut Findings) {
+    let md = &s.model;
+    let Some(rest) = s.poses.first() else { return };
+    let n = md.contacts.len().min(scene.scenario.contacts.len());
+    let gaps: Vec<Option<Gap>> = md.contacts[..n]
+        .iter()
+        .map(|c| gap_at(c, &rest.poses))
+        .collect();
+    let guides = |k: usize| {
+        let sc = &scene.scenario.contacts[k];
+        (sc.guide_a.as_str(), sc.guide_b.as_str())
+    };
+    let names = |ks: &[usize]| {
+        ks.iter()
+            .map(|&k| md.contacts[k].name.as_str())
+            .collect::<Vec<_>>()
+            .join("|")
+    };
+    let body = |b: usize| md.bodies[b].name.as_str();
+
+    // friction faces (#21): by free body, then by the part its faces are on
+    for f in (0..md.bodies.len()).filter(|&b| md.bodies[b].kind == Kind::Free) {
+        let mut by_part: BTreeMap<usize, Vec<(usize, &str)>> = BTreeMap::new();
+        for (k, c) in md.contacts[..n].iter().enumerate() {
+            let (ga, gb) = guides(k);
+            let (part, face) = if c.a == f {
+                (c.b, gb)
+            } else if c.b == f {
+                (c.a, ga)
+            } else {
+                continue;
+            };
+            let seated = gaps[k].as_ref().is_some_and(|g| g.g.abs() <= STOP_PAST);
+            if part != f && c.mu > 0.0 && seated && moves(md, part) {
+                by_part.entry(part).or_default().push((k, face));
+            }
+        }
+        for (part, list) in by_part {
+            let mut faces: Vec<&str> = list.iter().map(|x| x.1).collect();
+            faces.sort_unstable();
+            faces.dedup();
+            if faces.len() < 2 {
+                continue;
+            }
+            let ks: Vec<usize> = list.iter().map(|x| x.0).collect();
+            let on = list
+                .iter()
+                .map(|&(k, face)| format!("{}.{face} (mu {})", body(part), md.contacts[k].mu))
+                .collect::<Vec<_>>()
+                .join(", ");
+            found.add(
+                Finding::new(
+                    Level::Warn,
+                    Class::Stop,
+                    format!("contacts {}: friction faces", names(&ks)),
+                    format!(
+                        "a free body on {} friction faces of a moving part: {} is seated at the \
+                         lay on {on}, and {} moves on its joint; as it moves the faces trade \
+                         the load and each face's friction sticks or slips on its own rows, \
+                         which the rigid step may not settle (GitHub #21). Not judged: whether \
+                         the part moves enough to trade it",
+                        faces.len(),
+                        body(f),
+                        body(part)
+                    ),
+                )
+                .body(body(f))
+                .adjust(format!(
+                    "friction on one of the faces alone (mu 0 on the others: #21's wall at mu \
+                     0 ran), or {} held by one face and a joint",
+                    body(f)
+                ))
+                .severity(count(faces.len())),
+            );
+        }
+    }
+
+    // coplanar (#23): by the pair of bodies, unordered, each contact's normal taken from the
+    // lower-numbered body's side
+    let mut by_pair: BTreeMap<(usize, usize), Vec<OnPlane>> = BTreeMap::new();
+    for (k, c) in md.contacts[..n].iter().enumerate() {
+        let Some(gp) = &gaps[k] else { continue };
+        if plane(&c.pb).is_none() {
+            continue;
+        }
+        let (key, nu) = if c.a < c.b {
+            ((c.a, c.b), gp.nu)
+        } else {
+            ((c.b, c.a), scale(-1.0, gp.nu))
+        };
+        by_pair.entry(key).or_default().push((k, nu, gp.pb, gp.g));
+    }
+    for ((lo, hi), list) in &by_pair {
+        if list.len() <= COPLANAR_ROWS {
+            continue;
+        }
+        // the largest set on one contact's plane
+        let best = list
+            .iter()
+            .map(|&(_, n0, p0, g0)| {
+                list.iter()
+                    .filter(|&&(_, nj, pj, gj)| {
+                        angle(n0, nj) <= COPLANAR_ANGLE
+                            && dot(n0, sub(pj, p0)).abs() <= COPLANAR_OFFSET
+                            && (gj - g0).abs() <= COPLANAR_OFFSET
+                    })
+                    .map(|x| x.0)
+                    .collect::<Vec<usize>>()
+            })
+            .max_by_key(Vec::len)
+            .unwrap_or_default();
+        if best.len() <= COPLANAR_ROWS {
+            continue;
+        }
+        found.add(
+            Finding::new(
+                Level::Warn,
+                Class::Stop,
+                format!("contacts {}: coplanar", names(&best)),
+                format!(
+                    "{} contacts on one plane between {} and {} (their normals within {COPLANAR_ANGLE:e} rad \
+                     and their points within {COPLANAR_OFFSET:e} m of one plane at the lay): \
+                     the plane's contacts hold {COPLANAR_ROWS} directions, its normal force and \
+                     two moments, so the rows past them are fixed by the others, the split \
+                     among them is the step's least-norm one, and a contact whose share passes \
+                     through zero can stop the step (GitHub #23, with mu 0 too). Not judged: \
+                     whether the shares pass through zero",
+                    best.len(),
+                    body(*lo),
+                    body(*hi)
+                ),
+            )
+            .body(body(md.contacts[best[0]].a))
+            .adjust(format!(
+                "bear it on {COPLANAR_ROWS} of them (#23's three pads ran), or one patch"
+            ))
+            .severity(count(best.len())),
+        );
+    }
+
+    // handover (#29, #25): one patch on two faces, pairwise
+    for i in 0..n {
+        for j in i + 1..n {
+            let (ci, cj) = (&md.contacts[i], &md.contacts[j]);
+            let ((ai, bi), (aj, bj)) = (guides(i), guides(j));
+            if ci.a != cj.a || ai != aj || (ci.b == cj.b && bi == bj) {
+                continue;
+            }
+            let (Some((oi, ni)), Some((oj, nj))) = (
+                plane(&ci.pb.at(&rest.poses[ci.b])),
+                plane(&cj.pb.at(&rest.poses[cj.b])),
+            ) else {
+                continue;
+            };
+            let (tilt, offset) = (angle(ni, nj), dot(ni, sub(oj, oi)).abs());
+            if tilt > COPLANAR_ANGLE || offset > COPLANAR_OFFSET {
+                continue;
+            }
+            found.add(
+                Finding::new(
+                    Level::Warn,
+                    Class::Stop,
+                    format!("contacts {}|{}: handover", ci.name, cj.name),
+                    format!(
+                        "near-coplanar handover faces: {}.{ai} meets {}.{bi} and {}.{bj}, \
+                         whose normals are {tilt:.3e} rad apart (within {COPLANAR_ANGLE:e}) and \
+                         whose planes are {offset:.3e} m apart (within {COPLANAR_OFFSET:e}) at \
+                         the lay; where the patch passes from one face to the other both hold \
+                         it along one normal, the second closing by grazing at the first's \
+                         border, and the step may not converge there (GitHub #29, #25). Not \
+                         judged: whether the patch reaches the border",
+                        body(ci.a),
+                        body(ci.b),
+                        body(cj.b)
+                    ),
+                )
+                .body(body(ci.a))
+                .adjust(
+                    "tilt the second face so the two planes cross inside both faces' extents \
+                     (1e-4 rad ran in #29's probes), or make the two one face"
+                        .into(),
+                )
+                .severity(offset),
             );
         }
     }
@@ -1051,5 +1330,207 @@ mod tests {
         // square on a face above it (nu = -z: b toward +z), within the tube; below, off it
         assert!(facing(&tor, [0.0, 0.0, -1.0]));
         assert!(!facing(&tor, z));
+    }
+
+    /// A fixture of rung AJ.7 (`tests/design/<rel>/scene.json`), read
+    /// without its meshes: the rules on several contacts read the guides
+    /// alone.
+    fn several_scene(rel: &str) -> Scene {
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/design")
+            .join(rel)
+            .join("scene.json");
+        let sc = Scene::parse(&std::fs::read_to_string(p).unwrap(), None).unwrap();
+        sc.validate().unwrap();
+        sc
+    }
+
+    /// The regions of a scene's findings that end with `kind` (": friction
+    /// faces", ": coplanar", ": handover").
+    fn several_regions(sc: &Scene, kind: &str) -> Vec<String> {
+        crate::design_check(sc)
+            .unwrap()
+            .findings
+            .iter()
+            .filter(|f| f.region.ends_with(kind))
+            .inspect(|f| assert_eq!((f.class, f.level), (Class::Stop, Level::Warn), "{f:?}"))
+            .map(|f| f.region.clone())
+            .collect()
+    }
+
+    /// Each rule on several contacts (rung AJ.7) names its triage minimal's
+    /// contacts at the lay, and is silent on the twin the triage ran: #21's
+    /// cup with its wall at mu 0, #23's tote on three pads, #29's plate
+    /// tilted to cross the shelf inside both faces.
+    #[test]
+    fn each_several_contacts_warn_names_its_minimal_and_not_its_twin() {
+        for (warned, clean, kind, region) in [
+            (
+                "contact/friction_faces",
+                "contact/friction_face_one",
+                ": friction faces",
+                "contacts cup_wall|cup_floor: friction faces",
+            ),
+            (
+                "contact/coplanar_four",
+                "contact/coplanar_three",
+                ": coplanar",
+                "contacts tote_c1|tote_c2|tote_c3|tote_c4: coplanar",
+            ),
+            (
+                "contact/handover",
+                "contact/handover_tilted",
+                ": handover",
+                "contacts shelf|trap: handover",
+            ),
+        ] {
+            assert_eq!(
+                several_regions(&several_scene(warned), kind),
+                [region],
+                "{warned}"
+            );
+            assert_eq!(
+                several_regions(&several_scene(clean), kind),
+                Vec::<String>::new(),
+                "{clean}"
+            );
+        }
+    }
+
+    /// The face `guide` of body `body` in `sc`: its point, normal and u.
+    fn face_of<'a>(
+        sc: &'a mut Scene,
+        body: &str,
+        guide: &str,
+    ) -> (&'a mut [f64; 3], &'a mut [f64; 3], &'a mut [f64; 3]) {
+        let b = sc.bodies.iter_mut().find(|b| b.name == body).unwrap();
+        let g = b
+            .guides
+            .iter_mut()
+            .find(|g| g.name.as_deref() == Some(guide))
+            .unwrap();
+        match &mut g.shape {
+            involve_scene::guides::Shape::Rectangle { normal, u, .. } => (&mut g.point, normal, u),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// `p` turned by `th` in the plane of the unit pair (n, u): n toward -u.
+    fn turn(p: V3, n: V3, u: V3, th: f64) -> V3 {
+        use involve_geom::num::add;
+        let (pn, pu) = (dot(p, n), dot(p, u));
+        let across = sub(p, add(scale(pn, n), scale(pu, u)));
+        let (cos, sin) = (th.cos(), th.sin());
+        let n2 = sub(scale(cos, n), scale(sin, u));
+        let u2 = add(scale(cos, u), scale(sin, n));
+        add(across, add(scale(pn, n2), scale(pu, u2)))
+    }
+
+    /// The handover's two thresholds straddled from #29's minimal (its
+    /// plate and its shelf one plane through the same point): the plate's
+    /// face turned about that point by half and twice [`COPLANAR_ANGLE`]
+    /// (its offset there still 0), and its body moved along the shelf's
+    /// normal by half and twice [`COPLANAR_OFFSET`]; the first of each
+    /// pair warned, the second not.  The coplanar rule's offset likewise:
+    /// #23's fourth pad raised by half and twice it, its gap then that far
+    /// from the other three's.
+    #[test]
+    fn the_coplanar_thresholds_are_straddled_by_their_constants() {
+        let base = several_scene("contact/handover");
+        let tilted = |th: f64| {
+            let mut sc = base.clone();
+            let (_, n, u) = face_of(&mut sc, "Frame", "shelf");
+            let (n, u) = (*n, *u);
+            let (_, pn, pu) = face_of(&mut sc, "Plate", "plate");
+            *pn = turn(*pn, n, u, th);
+            *pu = turn(*pu, n, u, th);
+            several_regions(&sc, ": handover").len()
+        };
+        assert_eq!(tilted(0.5 * COPLANAR_ANGLE), 1);
+        assert_eq!(tilted(2.0 * COPLANAR_ANGLE), 0);
+        let moved = |d: f64| {
+            let mut sc = base.clone();
+            let (_, n, _) = face_of(&mut sc, "Frame", "shelf");
+            let n = *n;
+            let b = sc.bodies.iter_mut().find(|b| b.name == "Plate").unwrap();
+            b.position = involve_geom::num::add(b.position, scale(d, n));
+            several_regions(&sc, ": handover").len()
+        };
+        assert_eq!(moved(0.5 * COPLANAR_OFFSET), 1);
+        assert_eq!(moved(2.0 * COPLANAR_OFFSET), 0);
+        let four = several_scene("contact/coplanar_four");
+        let raised = |d: f64| {
+            let mut sc = four.clone();
+            let (p, n, _) = face_of(&mut sc, "Tote", "c4");
+            // the pad's normal points down at the deck: raising it is against its normal
+            *p = sub(*p, scale(d, *n));
+            several_regions(&sc, ": coplanar").len()
+        };
+        assert_eq!(raised(0.5 * COPLANAR_OFFSET), 1);
+        assert_eq!(raised(2.0 * COPLANAR_OFFSET), 0);
+    }
+
+    /// Each clean twin is its warned scene with the one change
+    /// `tests/design/contact/several.py` states and the triage ran: the
+    /// wall's mu 0; the first three contacts; the plate's face turned
+    /// `TILT` (1e-4 rad) so its plane crosses the shelf's at `U_CROSS`
+    /// (-0.2 mm) along the shelf's u, inside both faces (the script's
+    /// constants, held here).
+    #[test]
+    fn each_clean_twin_is_its_warned_scene_with_the_triages_one_change() {
+        const TILT: f64 = 1e-4;
+        const U_CROSS: f64 = -2e-4;
+        let (w, c) = (
+            several_scene("contact/friction_faces"),
+            several_scene("contact/friction_face_one"),
+        );
+        assert_eq!(w.bodies, c.bodies);
+        let (wc, cc) = (&w.scenario.contacts, &c.scenario.contacts);
+        assert_eq!(wc.len(), cc.len());
+        for (a, b) in wc.iter().zip(cc) {
+            if a.name == "cup_wall" {
+                assert_eq!((a.mu, b.mu), (Some(0.5), Some(0.0)));
+            } else {
+                assert_eq!(a, b);
+            }
+        }
+        let (w, c) = (
+            several_scene("contact/coplanar_four"),
+            several_scene("contact/coplanar_three"),
+        );
+        assert_eq!(w.bodies, c.bodies);
+        assert_eq!(
+            w.scenario.contacts[..COPLANAR_ROWS],
+            c.scenario.contacts[..]
+        );
+        let (mut w, mut c) = (
+            several_scene("contact/handover"),
+            several_scene("contact/handover_tilted"),
+        );
+        assert_eq!(w.scenario.contacts, c.scenario.contacts);
+        let frame = w
+            .bodies
+            .iter()
+            .find(|b| b.name == "Frame")
+            .unwrap()
+            .position;
+        let plate = c
+            .bodies
+            .iter()
+            .find(|b| b.name == "Plate")
+            .unwrap()
+            .position;
+        let (sp, sn, su) = face_of(&mut w, "Frame", "shelf");
+        let (sp, sn, su) = (*sp, *sn, *su);
+        let (pp, pn, _) = face_of(&mut c, "Plate", "plate");
+        let (pp, pn) = (*pp, *pn);
+        assert!((angle(sn, pn) - TILT).abs() <= 1e-12, "{}", angle(sn, pn));
+        // the crossing: on the shelf's plane, U_CROSS along its u, on the plate's plane too
+        let x = involve_geom::num::add(involve_geom::num::add(frame, sp), scale(U_CROSS, su));
+        let on_plate = dot(pn, sub(x, involve_geom::num::add(plate, pp)));
+        assert!(on_plate.abs() <= 1e-15, "{on_plate:e}");
+        // beyond it, along the shelf's u, the plate rises over the shelf
+        let beyond = involve_geom::num::add(x, scale(1e-3, su));
+        assert!(dot(pn, sub(beyond, involve_geom::num::add(plate, pp))) < 0.0);
     }
 }

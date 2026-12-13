@@ -605,6 +605,9 @@ pub fn design_check(scene: &Scene) -> Result<Report, CheckError> {
             stops::check(scene, &st, &mut found);
             // the contacts, in the stop's class (rung Y.6, 1.15.0): nothing for a scene without one
             contacts::check(scene, &st, &mut found);
+            // the configurations of several contacts the rigid step cannot settle (rung AJ.7,
+            // 1.23.1's item 7): friction faces, coplanar contacts and a handover, at the lay
+            contacts::several(scene, &st, &mut found);
             // the laws (rung Z.5, 1.16.0): nothing for a scene without one
             laws::check(scene, &st, &mut found, &mut notes);
             // the closed loops (rung W.5, 1.13.0): nothing for a scene without a pin or slot

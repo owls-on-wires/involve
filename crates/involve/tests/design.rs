@@ -87,9 +87,12 @@ fn each_class_triggers_and_just_does_not() {
         "twist/fixtures.json",
         "pin/fixtures.json",
         "singular/fixtures.json",
-        // rung Y.6 (1.15.0): the stop class extended to the contacts (`contact/`)
+        // rung Y.6 (1.15.0): the stop class extended to the contacts (`contact/`); rung AJ.7
+        // (1.23.1, GitHub #21, #23, #29): the WARNs on several contacts, each triage minimal and
+        // its twin, matched by region (`contact/several.py`)
         "contact/fixtures.json",
-        // rung Z.5 (1.16.0): the laws' class (`law/`, made by `law/make.py`)
+        // rung Z.5 (1.16.0): the laws' class (`law/`, made by `law/make.py`); rung AJ.7 (GitHub
+        // #19): the holding jam, #19's minimal and its mu 0 twin
         "law/fixtures.json",
         // rung AA.5 (1.17.0): a pin's load, either side of its limit and of the share of it
         // (`pin/load/`, made by `pin/load/make.py`)
@@ -119,9 +122,13 @@ fn each_class_triggers_and_just_does_not() {
         // not enforced: the status is the start checks' alone
         assert_eq!(code, Some(0), "{scene}");
         assert_eq!(j.get("enforced"), Some(&Json::Bool(false)), "{scene}");
+        // rung AJ.7: an entry may name its finding's region, for a scene whose class has other
+        // findings beside it (#21's and #29's minimals carry a line contact's WARN in the stop
+        // class too); the level is then that region's alone
+        let region = f.get("region").and_then(Json::as_str);
         let of_class: Vec<&Json> = arr(j.get("findings").unwrap())
             .iter()
-            .filter(|x| s(x, "class") == class)
+            .filter(|x| s(x, "class") == class && region.is_none_or(|r| s(x, "region") == r))
             .collect();
         let got = match of_class.as_slice() {
             [] => "none",

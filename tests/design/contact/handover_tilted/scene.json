@@ -1,0 +1,188 @@
+{
+ "involve_scene": 16,
+ "mesh_deflection": 1e-05,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mesh": "meshes/frame-a2.stl",
+   "guides": [
+    {
+     "kind": "face",
+     "name": "shelf",
+     "point": [
+      0.0,
+      0.0,
+      0.15
+     ],
+     "normal": [
+      0.14943813247359922,
+      0.0,
+      0.9887710779360422
+     ],
+     "u": [
+      0.9887710779360422,
+      0.0,
+      -0.14943813247359922
+     ],
+     "u0": -0.16,
+     "u1": 0.0,
+     "v0": -0.012,
+     "v1": 0.012
+    }
+   ]
+  },
+  {
+   "name": "Can",
+   "kind": "free",
+   "position": [
+    -0.00947424281565492,
+    0.0,
+    0.16761359483665986
+   ],
+   "mesh": "meshes/can-a2.stl",
+   "mass": 0.0598120033,
+   "com": [
+    0,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     2.17715692e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     7.65593643e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     2.17715692e-05
+    ]
+   ],
+   "guides": [
+    {
+     "kind": "cylinder",
+     "name": "band",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "radius": 0.016,
+     "z0": -0.001,
+     "z1": 0.001
+    }
+   ]
+  },
+  {
+   "name": "Plate",
+   "kind": "fixed",
+   "position": [
+    -0.0029887626494719843,
+    0.0,
+    0.13022457844127916
+   ],
+   "mesh": "meshes/trap-a2.stl",
+   "guides": [
+    {
+     "kind": "face",
+     "name": "plate",
+     "point": [
+      0.0029887656372458576,
+      0.0,
+      0.019775441334291793
+     ],
+     "normal": [
+      0.14933925461877973,
+      0.0,
+      0.9887860168054093
+     ],
+     "u": [
+      0.9887860168054093,
+      0.0,
+      -0.14933925461877973
+     ],
+     "u0": -0.002,
+     "u1": 0.07,
+     "v0": -0.012,
+     "v1": 0.012
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 0.6,
+  "output_rate": 1000,
+  "contacts": [
+   {
+    "name": "shelf",
+    "body_a": "Can",
+    "guide_a": "band",
+    "body_b": "Frame",
+    "guide_b": "shelf",
+    "mu": 0.3
+   },
+   {
+    "name": "trap",
+    "body_a": "Can",
+    "guide_a": "band",
+    "body_b": "Plate",
+    "guide_b": "plate",
+    "mu": 0.3
+   }
+  ]
+ },
+ "solver": {
+  "mode": "tendon"
+ },
+ "tendons": {
+  "cables": [
+   {
+    "name": "tie",
+    "EA": 3.0,
+    "diameter": 0.0015,
+    "pretension": 0.3,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Frame",
+      "point": [
+       -0.2,
+       0.2,
+       0.3
+      ]
+     },
+     {
+      "type": "end",
+      "body": "Plate",
+      "point": [
+       0.0,
+       0.2,
+       0.0
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}
