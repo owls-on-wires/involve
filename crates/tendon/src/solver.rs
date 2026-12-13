@@ -5040,7 +5040,10 @@ impl Solver {
     /// row, `(g - g_ref) / gam`, moves one double of each face's world
     /// point over `gam`.  The friction rows read velocities and forces, not
     /// positions: 0.  Far from the origin is where this counts (ulp(900 m)
-    /// = 1.1e-13 m against ulp(0.3 m) = 5.6e-17 m).
+    /// = 1.1e-13 m against ulp(0.3 m) = 5.6e-17 m).  Since rung AJ.10
+    /// (1.23.1, GitHub #14) a spring and a force law (a magnet, a damper, a
+    /// bumper) have a cord's reach on the momentum rows, `|G_i| |kk|` times
+    /// one double of each end, kk its stiffness in the step (`force_reach`).
     fn fixed_reach(&self, ev: &Eval, ctx: &Ctx, n: usize) -> Vec<f64> {
         let md = &self.model;
         let (nq, ns) = (md.nq(), md.ns);
@@ -5099,6 +5102,7 @@ impl Solver {
                 out[nf + i] += (1.0 + e) * (dp[sa] + dp[sb]);
             }
         }
+        self.force_reach(ev, ctx, &mut out);
         let gam = gam_of(&md.m, h);
         for (i, st) in md.stops.iter().enumerate() {
             if ev.g[i] - ctx.gref[i] < gam * ev.lam[i] {
@@ -5153,6 +5157,39 @@ impl Solver {
             }
         }
         out
+    }
+
+    /// The springs' and the force laws' part of [`Solver::fixed_reach`]
+    /// (rung AJ.10, 1.23.1, GitHub #14's stiff side): each one's reach on
+    /// the free coordinates' momentum rows, added to `out`.
+    fn force_reach(&self, ev: &Eval, ctx: &Ctx, out: &mut [f64]) {
+        // the springs and the force laws (rung AJ.10, 1.23.1, GitHub #14's stiff side, triage
+        // 0018): each a force along the line between two world points, so its length resolves
+        // to one double of each end's largest coordinate and its force moves by its stiffness in
+        // the step (`kk`: k + c / h a spring's, c / h a damper's, dF/dL a magnet's, the engaged
+        // piece's a bumper's, 0 open) times that, a coordinate's momentum row by |G_i| times
+        // it, as a cord's.  #14's scene: a 1e5 N s/m damper at the floor's h = 3.91e-7 s is
+        // 2.6e11 N/m, so one double of its 0.01 m end (1.7e-18 m) is 4.4e-7 N, 44 times the
+        // default newton_tol, a reach no row counted before
+        let md = &self.model;
+        let far = |p: V3| crate::linalg::ulp(p[0].abs().max(p[1].abs()).max(p[2].abs()));
+        let elements = md
+            .springs
+            .iter()
+            .map(|sp| spring_ends(sp, &ev.joints))
+            .zip(&ev.springs)
+            .chain(
+                md.forces
+                    .iter()
+                    .map(|fl| force_ends(fl, &ev.joints))
+                    .zip(&ev.forces),
+            );
+        for ((xa, xb), se) in elements {
+            let dp = se.kk.abs() * (far(xa) + far(xb));
+            for (a, &i) in ctx.free.iter().enumerate() {
+                out[a] += se.g[i].abs() * dp;
+            }
+        }
     }
 
     /// Rung AA.4's in-step loads (the measurement's, [`PinNormalFrom::InStep`]):
@@ -9501,6 +9538,105 @@ mod tests {
             (damped - want_damped).abs() <= 1e-12 * want_damped,
             "{damped} against {want_damped}"
         );
+    }
+
+    /// Rung AJ.10's positions' reach of a spring, a damper and a force law
+    /// (1.23.1, GitHub #14's stiff side, triage 0018), beside the cord's:
+    /// each acts along the line between two world points, so the slide's
+    /// momentum row moves by `|G| |kk| (ulp(a) + ulp(b))`, a and b each
+    /// end's largest coordinate and kk the element's stiffness in the step:
+    /// a spring's k + c / h, a damper's c / h, a magnet's dF/dL (negative:
+    /// its size counts), an engaged bumper's k + c / h and an open one's 0.
+    /// Each laid along the slide's axis (G = 1) at x out, its slide's end at
+    /// `[x, 0, -q]` (q = h v) and its world end at `[x, 0, l_lay]`; read at
+    /// a step's end (the damper's part counted), 900 m out and at the
+    /// origin.  Before rung AJ.10 every one of these read 0: the row's
+    /// reach was the unknowns' alone.
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the elements' symbols: mass, stiffness, damping, step, rate, ends"
+    )]
+    fn fixed_reach_is_one_double_of_a_force_elements_ends() {
+        let (m, l_lay) = (0.2_f64, 0.01_f64);
+        let scene = |x: f64, element: &str| {
+            let text = format!(
+                r#"{{"involve_scene": 16,
+                 "bodies": [{{"name": "Top", "kind": "fixed", "position": [{x}, 0, 1]}},
+                            {{"name": "Post", "kind": "fixed", "position": [{x}, 0.05, 1]}},
+                            {{"name": "Load", "kind": "slide", "mass": {m}, "position": [{x}, 0, 0], "axis": [0, 0, -1]}}],
+                 "scenario": {{"gravity": [0, 0, 0]}},
+                 "solver": {{"mode": "tendon"}},
+                 "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
+                                         "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
+                                                   {{"type": "end", "body": "Post", "point": [0, 0, 0]}}]}}],
+                             {element}}}}}"#
+            );
+            let sc = involve_scene::Scene::parse(&text, None).unwrap();
+            sc.validate().unwrap();
+            Solver::new(Model::new(&sc, None).unwrap()).unwrap()
+        };
+        let ends = format!(r#""body_a": "Load", "point_a": [0, 0, 0], "point_b": [X, 0, {l_lay}]"#);
+        let (k, c) = (500.0_f64, 2.0_f64);
+        let spring = format!(
+            r#""springs": [{{"name": "s", {ends}, "stiffness": {k}, "damping": {c}, "preload": 0}}]"#
+        );
+        let force = |law: &str| format!(r#""forces": [{{"name": "f", {ends}, {law}}}]"#);
+        let damper = force(&format!(r#""kind": "damper", "damping": {c}"#));
+        let magnet = force(CLOSED);
+        // engaged: laid just touching (its rest length its laid length), read shortened
+        let bumper = force(&format!(
+            r#""kind": "bumper", "stiffness": {k}, "damping": {c}, "rest_length": {l_lay}"#
+        ));
+        for x in [900.0_f64, 0.0] {
+            for (what, element, dl) in [
+                ("spring", &spring, -1e-4),
+                ("damper", &damper, -1e-4),
+                ("magnet", &magnet, 1e-4),
+                ("bumper engaged", &bumper, -1e-4),
+                ("bumper open", &bumper, 1e-4),
+            ] {
+                let mut sol = scene(x, &element.replace('X', &format!("{x}")));
+                let h = sol.model.h;
+                let ctx = slide_ctx(h);
+                // the slide's rate that moves the element's length by dl over the step
+                let v = dl / h;
+                let (r, _, ev) = sol.system(&[v], &ctx).unwrap();
+                let fe = ev.springs.first().or(ev.forces.first()).unwrap();
+                assert!(
+                    (fe.g[0] - 1.0).abs() <= 4.0 * f64::EPSILON,
+                    "{what}: G {}",
+                    fe.g[0]
+                );
+                let q = h * v;
+                let a = ulp(x.max(q.abs()));
+                let b = ulp(x.max(l_lay));
+                let kk = match what {
+                    "spring" | "bumper engaged" => k + c / h,
+                    "damper" => c / h,
+                    "magnet" => fe.kk.abs(),
+                    _ => 0.0,
+                };
+                assert!(
+                    what != "magnet" || fe.kk < 0.0,
+                    "a magnet's slope is negative"
+                );
+                let want = kk * (a + b);
+                let got = sol.fixed_reach(&ev, &ctx, r.len())[0];
+                println!(
+                    "{what} at x = {x} m: kk {kk:.6e} N/m, reach {got:.6e} N against {want:.6e} N"
+                );
+                assert!(
+                    (got - want).abs() <= 1e-12 * want,
+                    "{what} at x = {x} m: {got:e} against {want:e}"
+                );
+                if what == "bumper open" {
+                    assert_eq!(got.to_bits(), 0, "an open bumper has no reach: {got:e}");
+                } else {
+                    assert!(got > 0.0, "{what}: no reach");
+                }
+            }
+        }
     }
 
     /// Rung C.2's coarse segment (`Solver::floor_may`, the fuzz timeout C.1's
