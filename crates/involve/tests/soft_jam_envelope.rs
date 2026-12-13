@@ -3,8 +3,10 @@
 //! on which attempt 2's knot rule stopped the run, both attempts failing on the law's rows
 //! (its verifier's probes and this attempt's): the load at 1, 2, 3, 3.5, 4.1 and 6 N
 //! (`soft_jam`'s 3.92), the face's mu at 0.2 and 0.5 (its 0.15), and 50000 frames a second
-//! over 0.001 and 0.005 s (its 2000 over 0.02).  Each variant is the case's scene with that
-//! one field changed; each jams (`mu kappa |J_t[b]|` grows with mu and does not read the
+//! over 0.001 and 0.005 s (its 2000 over 0.02); and (attempt 4) the face's mu from 1.05 to
+//! 10, most of which attempt 3's rule stopped, and mu 1.2 at 1 N, 10 N and 100000 frames a
+//! second (its verifier's probes).  Each variant is the case's scene with those fields
+//! changed; each jams (`mu kappa |J_t[b]|` grows with mu and does not read the
 //! load), so the wheel must stop at its face's top knot and the pawl stay at the table's value
 //! there, each within the creep bound at its lever, as `soft_jam` holds them.
 //!
@@ -53,10 +55,15 @@ fn edits() -> Vec<(String, Vec<(String, String)>)> {
             )
         })
         .collect();
-    // 0.2 and 0.5 stopped attempt 2's rule; 1.05 to 3 attempt 3's (its verifier's, the flat's
-    // contact force passing the face's at the solved knot once mu kappa |J_t[b]| is large, so
-    // the friction left the face's line): 1 and 3 jam rigidly, the rest through the fallback
-    for mu in ["0.2", "0.5", "1.05", "1.1", "1.2", "1.5", "2", "3"] {
+    // 0.2 and 0.5 stopped attempt 2's rule; 1.1 to 2, 4, 6 and 10 attempt 3's (its verifier's,
+    // and attempt 4's sweep: the flat's contact force passing the face's at the solved knot
+    // once mu kappa |J_t[b]| is large, so the friction left the face's line); 1.05, 3 and 4.75
+    // ran on both.  The measured bound of the face's friction: every variant to 4.75
+    // holds, and above it some do (6, 10) and some stop (5, `the_jam_past_its_measured_
+    // friction_stops_naming_both_attempts`)
+    for mu in [
+        "0.2", "0.5", "1.05", "1.1", "1.2", "1.5", "2", "3", "4", "4.75", "6", "10",
+    ] {
         edits.push((
             format!("mu_{mu}"),
             vec![(field("mu", "0.15"), field("mu", mu))],
@@ -181,4 +188,52 @@ fn the_jam_holds_across_its_loads_friction_and_grids() {
     }
     let _ = std::fs::remove_dir_all(&dir);
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The face's friction past the jam's measured bound (rung AI.2, attempt 4): `soft_jam`'s
+/// scene with the face's mu at 5 stops, both attempts named, at the hold after the arrival.
+/// The arrival's step is regularized and solved (the friction on the face's line, the row the
+/// step enters); the next step starts on the knot with both rows seated, the rigid step fails
+/// and so does the regularized one: the smooth law asks no friction of a wheel the two rows
+/// lock, while the hold needs the face's alone with the flat a creep open, a branch its
+/// Newton does not reach from the knot.  A documented limit (docs/model.md, "Where the step
+/// cannot settle them yet"), held here in both directions: a change that makes it run fails
+/// this test, so the limit and the pages move with it; one that stops it otherwise (a panic,
+/// another message) fails it too.
+#[test]
+fn the_jam_past_its_measured_friction_stops_naming_both_attempts() {
+    let root = involve_testkit::repo_root();
+    let base = std::fs::read_to_string(root.join("tests/ladders/soft_jam/scene.json")).unwrap();
+    let scene = variant(
+        &base,
+        &[("\"mu\": 0.15".to_string(), "\"mu\": 5".to_string())],
+    );
+    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "soft-jam-past-its-bound");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("scene.json");
+    std::fs::write(&path, scene).unwrap();
+    let o = std::process::Command::new(env!("CARGO_BIN_EXE_involve"))
+        .arg("run")
+        .arg(&path)
+        .arg("--out")
+        .arg(dir.join("out"))
+        .args(["--no-pack", "--quiet", "--no-check"])
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    let e = String::from_utf8_lossy(&o.stderr);
+    println!("mu 5: exit {:?}: {}", o.status.code(), e.trim_end());
+    assert_eq!(o.status.code(), Some(1), "{e}");
+    let (first, second) = e
+        .split_once("; nor does its regularized step (every friction row on the smooth law): ")
+        .unwrap_or_else(|| panic!("both attempts named: {e}"));
+    assert!(
+        first.contains("the step does not converge at h = ")
+            && first.contains("its worst row is the law"),
+        "the rigid attempt, on the law's rows: {first}"
+    );
+    assert!(
+        second.contains("its worst row is the law friction row of law \"click\""),
+        "the regularized attempt, on the law's friction: {second}"
+    );
 }

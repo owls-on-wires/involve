@@ -926,8 +926,8 @@ impl Case for SoftDeadPoint {
 /// and its friction row is opened (a third constraint on two coordinates for the box), so
 /// only a pull on the flat's row could keep the pawl from being cammed down, and there is no
 /// rigid answer.  The regularized step keeps the friction on the face's line there (the row
-/// carrying the larger contact force, `involve_tendon`'s `Solver::knot_on`: kappa times the
-/// row's multiplier) with the face's own multiplier its bound, and the face jams.
+/// the step enters, `involve_tendon`'s `Solver::knot_on`: open at the step's start, where the
+/// flat's was seated) with the face's own multiplier its bound, and the face jams.
 ///
 /// The derivation, from the scene: the law's point p (the pawl's, at the knot's pose), the
 /// columns of the two coordinates there, `e = a_b x (p - o_b)` and `u = a_a x (p - o_a)`, the
