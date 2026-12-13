@@ -533,9 +533,9 @@ crosses the dead travel and bears on the other wall:
 
 ```
 time,kind,where,value
-0.001000,contact_close,Driver,contact=pin_in_slot gap=6.50521e-19 normal=0.2 friction=0
+0.001000,contact_close,Driver,contact=pin_in_slot gap=8.89046e-18 normal=0.2 friction=0
 0.501000,contact_open,Driver,contact=pin_in_slot gap=1.08e-05
-0.600000,contact_close,Driver,contact=pin_in_slot gap=-4.33681e-19 normal=0.6 friction=0
+0.600000,contact_close,Driver,contact=pin_in_slot gap=-4.33681e-19 normal=0.2 friction=0
 ```
 
 and a collar's point set 1.5 um into its land at the scene's pose

@@ -2032,8 +2032,9 @@ stop's: `min(g - g_ref, gam lam) = 0`, `lam` the law's multiplier, never
 negative. It is zero while the follower is off its table (the law
 open), and holds g within `solver.gap_hold` (1e-12) of zero while the
 follower rides it (closed), to the step's reach on the row where that is
-wider (`newton_tol` times h squared over the largest coordinate's mass:
-Newton takes the row at a residual under `newton_tol`), so a law with its
+wider (`newton_tol` times its row's own scale, h squared over the
+follower's mass since 1.24.0, "The step": Newton takes the row at a
+residual under `newton_tol`), so a law with its
 load on it is closed at any gap within that reach ("The events",
 `law_open`). It acts on the two coordinates as a pair:
 `s lam` on b's, the push that keeps the follower on its side (N on a
@@ -2155,8 +2156,8 @@ A follower seated on a
 steep face at a fine step can stop the run: the face's line reads q_a
 only to its slope times the spacing of doubles at q_a, and where that is
 coarser than the step's own reach on the row (its `newton_tol`, by
-default `solver.newton_tol_default` (1e-8), times h squared over the
-largest coordinate's mass) the row opens and
+default `solver.newton_tol_default` (1e-8), times its row's own scale,
+"The step") the row opens and
 closes from one iterate to the next and the step does not converge.
 `escapement_strike`'s wheel, its face's slope 40, stops so at a step a
 hundredth of its scene's: "the step does not converge at h = 3.91e-09
@@ -2175,7 +2176,8 @@ increasing, a period that is not the table's span or a periodic table
 that does not close, a body with no joint, the two bodies one, and both
 coordinates given by drives.
 
-Proved by: `tests/ladders/cam_lift/`, `tests/ladders/cam_liftoff/`,
+Proved by: `tests/ladders/law_pin_lay/` (rung AI.6: GitHub #25's law held
+closed, its reach its own row's), `tests/ladders/cam_lift/`, `tests/ladders/cam_liftoff/`,
 `tests/ladders/ratchet_hold/`, `tests/ladders/ratchet_clicks/`,
 `tests/ladders/law_wedge/` (the law's five cases, each against its
 closed form: the lift curve, the lift-off speed run just under and just
@@ -2626,7 +2628,8 @@ those are what a claim reads. Two lossy meshes from one `body_a` held
 still (a pinion holding two racks, each with its load) are held the same
 way: each mesh's force is its own load's, determinate, and the holding of
 `body_a`'s one coordinate between their two losses is split as a held
-train's, the least-norm one at the first step from rest. Which end of
+train's, the least-norm one at the first step from rest and at any later
+step whose Newton moves it. Which end of
 its bound a held stage takes is where the step that stopped it left it.
 
 **What is refused.** The reader refuses by name (exit 65,
@@ -2655,7 +2658,7 @@ format's newest (`scene-format.md`).
 Proved by: `every_ladder_case_holds` (the coupling cases:
 `tests/ladders/coupling_arm/`, `tests/ladders/coupling_backdrive/`,
 `tests/ladders/coupling_backlash/`, `tests/ladders/coupling_catch_loss/`,
-`tests/ladders/coupling_hoist/`,
+`tests/ladders/coupling_hoist/`, `tests/ladders/coupling_idle_band/`,
 `tests/ladders/coupling_rack/`, `tests/ladders/coupling_train/`,
 `tests/ladders/coupling_worm/`),
 `a_coupling_at_backlash_zero_is_the_equality_and_takes_no_least_norm_direction`,
@@ -2829,7 +2832,7 @@ Components, and plots and exports their reactions. The scene crate's
 writer raises the version it writes for a scene with a pin or a slot
 to the format's newest (`scene-format.md`).
 
-Proved by: `tests/ladders/soft_dead_point/` (rung AI.2: a crank-rocker laid at its dead point, a pad's friction on its rocker's arm, run through its regularized steps), `every_ladder_case_holds` (the five loop cases:
+Proved by: `tests/ladders/soft_dead_point/` (rung AI.2: a crank-rocker laid at its dead point, a pad's friction on its rocker's arm, run through its regularized steps), `tests/ladders/law_pin_lay/` (rung AI.6: a pin laid open a fraction of a micrometre closed in the first step beside a law held closed), `every_ladder_case_holds` (the five loop cases:
 `tests/ladders/fourbar/`, the four-bar's angles against Freudenstein's
 equation at each pose; `tests/ladders/crank_slider/`, the slider's
 place against its closed form through a turn;
@@ -3179,6 +3182,26 @@ every equation balances there, by Newton's method.
   `tendons.settings.newton_tol`, `solver.newton_tol_default` (1e-8) N
   (or N m) when left out. Newton has `tendons.settings.newton_max`
   iterations, `solver.newton_max_default` (30) when left out.
+- A row's scale (since 1.24.0). A stop's, a contact's, a loop's, a
+  coupling's and a law's row reads its gap over a compliance, `(g -
+  g_ref) / gam`, so `newton_tol` on the row holds the gap to `newton_tol`
+  times gam. gam is the row's own: h squared over the mass the row moves,
+  seen along it, in the row's units (kg for a gap in metres, kg m^2 for a
+  coupling's or a law's angle): of the free coordinates the row moves, the
+  one it moves most, its mass over the square of its lever on the row (the
+  heavier of two it moves alike, a free body's three shifts as one and its
+  three turns as another), a law's its follower's, and a coordinate turned
+  by others through a mesh without backlash carries their inertia with it.
+  A coordinate a drive gives is no mass of any row's. Until 1.23.1 every
+  row took h squared over the scene's heaviest coordinate, slide or hinge:
+  a heavy slide a table held still beside small gears (a two-speed
+  gearbox's report) asked
+  each gear's band to a gap some ten thousand times finer than its own row
+  resolves, and the step halved to float64's floor; an escapement's law
+  held closed while a pin laid open closed in the first step (GitHub #25) read the
+  carriage's mass for its light type bar's, and stopped. Both run now with
+  no step halved. A held contact creeps by up to its own row's
+  resolution a step, as before, at its own scale.
 - A step that does not converge in those iterations is halved: it is
   taken again as two half steps, each of which may be halved again, at
   most `solver.halvings` (8) deep (the step over two to that power). A
@@ -3407,8 +3430,8 @@ accepted at, each in its own unit (N on a slide's momentum row, N m on a
 hinge's), so it is the run's force resolution, and two judgements read
 it: an open contact's force is zero to it (`contact_close` and
 `contact_open`, "The events"), and a law's gap is held to its reach on
-the row, `newton_tol` times h squared over the largest coordinate's mass
-(`law_open`). Leave it at its default unless a run stops with "the step
+the row, `newton_tol` times its row's own scale (`law_open`; "A row's
+scale" above). Leave it at its default unless a run stops with "the step
 does not converge" on a row "at float64's floor": that row cannot be
 resolved to the tolerance in float64 at the scale its stiffness gives it
 (the stiff damped cord above, a stiff bumper, a heavy chain's rows), and
@@ -3446,6 +3469,13 @@ moves such a run mid-run is the mechanism's sensitivity, not a change of
 the solver's.
 
 Proved by: `the_step_defaults_are_the_solvers`,
+`tests/ladders/coupling_idle_band/` (rung AI.6: the two-speed
+gearbox's gears at their bands' edges, no step halved), `tests/ladders/law_pin_lay/` (rung
+AI.6: GitHub #25's law held closed beside a pin laid open, no step
+halved), `a_pins_and_a_slots_jacobian_blocks_are_their_rows_central_difference`
+(each loop row's own gam, its Jacobian exact),
+`a_coupling_at_backlash_zero_is_the_equality_and_takes_no_least_norm_direction`
+(a mesh without backlash's train mass),
 `a_stop_that_does_not_converge_names_its_worst_row`,
 `stall_rows_of_every_kind_name_their_element`,
 `the_counterweight_pushed_at_0_7_s_runs_to_its_end`,
@@ -4393,7 +4423,9 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   follower lifting off its table (at a step's end its gap above
   `solver.gap_hold` (1e-12) and, besides, either its multiplier zero to
   the run's `newton_tol` or its gap past the step's reach on the row,
-  `newton_tol` times h squared over the largest coordinate's mass: a law
+  `newton_tol` times the row's own scale, h squared over the follower's
+  mass since 1.24.0 ("The step"; until 1.23.1 the scene's heaviest
+  coordinate's): a law
   the step holds with its load on it is not open at a gap Newton leaves
   within that reach) and landing back on it (open no longer): a
   cam's follower thrown and caught, a pawl riding off a tooth's crest and
@@ -4487,7 +4519,8 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   pose, so the first edge reached from it is no crossing, and a coupling
   with no backlash has no band and no event. At an edge is within the
   place a converged step leaves the teeth from it, `newton_tol` times the
-  row's scale (the step squared over the largest generalized mass). A
+  row's own scale (the step squared over the mass the coupling's row
+  moves, "The step"; over the largest generalized mass until 1.23.1). A
   reversal and its return within one output interval are not seen.
   Values: `coupling` (its name, as `meta.couplings` names it), `edge`
   (`upper`, d at half the backlash, or `lower`), `d` (`body_b`'s units) and

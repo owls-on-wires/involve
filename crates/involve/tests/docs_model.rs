@@ -3999,8 +3999,15 @@ fn a_damped_cords_ratio_damps_only_the_motion_that_stretches_it() {
 /// holding two racks through two self-locking meshes (efficiency 0.4) is
 /// held, each mesh's force its own rack's weight; the holding of the
 /// pinion's one coordinate between the two meshes' losses is split as a
-/// held train's is, the least-norm one at the first step from rest (one
-/// least-norm direction), and the totals are determinate.
+/// held train's is, the least-norm one at the first step from rest and at
+/// any later step whose Newton moves it, and the totals are determinate.
+/// Until 1.23.1 the run took one least-norm direction, its first step's;
+/// since rung AI.6 each mesh's row reads its own scale (the train's mass at
+/// its rack, the pinion and the other rack turned with it, 3.1 kg against
+/// the heavier rack's 2 kg every row read before), its predictor is under
+/// `newton_tol` on fewer steps, and each step whose Newton moves the split
+/// takes the least-norm one (48 of the run's 200 at AI.6's measurement):
+/// at least one, never more than the run's steps.
 #[test]
 #[expect(
     clippy::many_single_char_names,
@@ -4035,7 +4042,8 @@ fn a_pinion_holding_two_racks_through_lossy_meshes_holds_both() {
         (f[0] - g).abs() <= 1e-6 * g && (f[1] - 2.0 * g).abs() <= 1e-6 * g,
         "{f:?}"
     );
-    // the run's line (on standard output or error): one least-norm direction, the first step
+    // the run's line (on standard output or error): its least-norm directions, the first step's
+    // and any later step's whose Newton moves the split, at most one a step
     let d = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "model_two_racks_line");
     std::fs::create_dir_all(&d).unwrap();
     std::fs::write(d.join("scene.json"), &scene).unwrap();
@@ -4053,7 +4061,13 @@ fn a_pinion_holding_two_racks_through_lossy_meshes_holds_both() {
         String::from_utf8_lossy(&o.stderr)
     );
     println!("{line}");
-    assert!(line.contains(", 1 least-norm direction)"), "{line}");
+    let count = |key: &str| -> Option<u64> {
+        let at = line.find(key)?;
+        line[..at].rsplit([' ', '(']).next()?.parse().ok()
+    };
+    let least = count(" least-norm direction").unwrap_or(0);
+    let steps = count(" steps (").unwrap_or(0);
+    assert!(least >= 1 && least <= steps, "{line}");
 }
 
 /// docs/model.md's "wrap" (#31 item 32): a belt's pulley may travel along
