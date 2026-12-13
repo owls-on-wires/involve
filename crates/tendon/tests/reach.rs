@@ -40,16 +40,17 @@ const MINIMAL_STOP: f64 = 2.647_939;
 /// Rung AJ.10 (GitHub #14's stiff side): the scene runs past its stop.  The damper's stiffness
 /// in the step at the floor's h, 1e5 / 3.91e-7 = 2.6e11 N/m, times one double of the table's
 /// end is a force no row's reach counted; counted, the floor's acceptance and the rescue's
-/// Newton see those rows at float64's floor and the run goes on (its whole 2 s on the release
-/// binary: 17162 halved steps, 13344 at the floor, 13385 rescued).  Here to 0.5 s, past the
-/// stop, to keep the fast tier fast.
+/// Newton see those rows at float64's floor and the run goes on (its whole 2 s on AJ.10's
+/// release binary: 17162 halved steps, 13344 at the floor, 13385 rescued; at AI.6's, 25510
+/// halved, 10313 at the floor, 10401 rescued).  Here to 0.5 s, past the stop, to keep the fast
+/// tier fast.
 ///
 /// What the test holds is the outcome, the run reaching its end with no stop, not the path it
 /// took there.  Until rung AI.6 that path was the floor and the rescue, and the test asserted
 /// both counts above zero.  AI.6 (goal-v1.24.0's bin a, GitHub #17) gives each row its own gam,
 /// `h^2` over the row's own coordinate mass in place of the largest body's, so the contact row
-/// of `cut` is judged in its own units: the run no longer visits float64's floor and reaches
-/// 0.5 s with 0 steps at the floor and 0 rescued (11856 steps, 6856 halved, the owner's ruling on
+/// of `cut` is judged in its own units: to 0.5 s the run no longer visits float64's floor, and
+/// reaches it with 0 steps at the floor and 0 rescued (its whole 2 s still visits it, above) (11856 steps, 6856 halved, the owner's ruling on
 /// AI.6's attempt 3).  The improvement bin (a) promised drops both counts to zero, so they are
 /// printed, not asserted.
 #[test]

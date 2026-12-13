@@ -4514,9 +4514,9 @@ impl Solver {
     /// r = (phi - mid(-beta, phi - gam lc, beta)) / gam,   gam = h^2 / m_row
     /// ```
     ///
-    /// (`m_row` the larger mass of its two free coordinates, each in its own
-    /// units, rung AI.6's `gam_row`; `max(m)` over every coordinate until
-    /// 1.23.1).
+    /// (`m_row` the mass of the free coordinate the row moves most, its mass
+    /// over J^2, the larger mass on a tie, each in its own units, rung AI.6's
+    /// `gam_row`; `max(m)` over every coordinate until 1.23.1).
     ///
     /// the stop's two branches on one multiplier of either sign: inside the
     /// band `r = lc` (the teeth apart, no force, phi free; `dr/dlc` 1), past
@@ -7324,8 +7324,9 @@ impl Solver {
     }
 
     /// Law k's rows' compliance at the step h (rung AI.6, 1.24.0's item 8; GitHub #13's
-    /// reach): `h^2` over the larger mass of its two coordinates the last committed step
-    /// left free (each in its own units, kg or kg m^2), as its rows read it; `h^2 / max(m)`
+    /// reach): `h^2` over its follower's mass (b's, or a's where the step gives b: `gam_law`)
+    /// as the last committed step left the coordinates free (kg or kg m^2), as its rows read
+    /// it; `h^2 / max(m)`
     /// for a law both of whose coordinates are given.  What the monitor's `law_open` reach
     /// ([`law_reach`]) is read with.
     #[must_use]
@@ -7343,8 +7344,10 @@ impl Solver {
         )
     }
 
-    /// Coupling k's row's compliance at the step h (rung AI.6): `h^2` over the larger mass of
-    /// its two coordinates the last committed step left free, as its row reads it; what the
+    /// Coupling k's row's compliance at the step h (rung AI.6): `h^2` over the mass of the
+    /// coordinate its row moves most (`gam_row`: the one of larger |J|, its mass over J^2, the
+    /// larger mass on a tie) among those the last committed step left free, as its row reads
+    /// it; what the
     /// band's edge tolerance (`involve_tendon::run::coupling_edge_tol`) is read with.
     #[must_use]
     pub fn coupling_gam(&self, k: usize, h: f64) -> f64 {

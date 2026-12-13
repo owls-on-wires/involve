@@ -367,7 +367,8 @@ pub fn coupling_d(sol: &Solver, k: usize) -> f64 {
 /// (`Solver::coupling_rows`, linear in q), so a step converged to
 /// `newton_tol` leaves d within `newton_tol gam` of the edge, gam the
 /// coupling's own row's at the model's step ([`Solver::coupling_gam`]: h^2
-/// over the larger mass of its two free coordinates, rung AI.6, GitHub #17;
+/// over the mass of the free coordinate the row moves most, rung AI.6,
+/// GitHub #17;
 /// a halved step's is smaller), and d is that row's phi, computed as the row
 /// computes it (the same three terms in the same order), so no rounding of
 /// its own is added.  Until 1.23.1 gam was `h^2 / max(m)` over every
