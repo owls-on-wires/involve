@@ -1045,6 +1045,131 @@ fn a_motors_current_and_stall_are_its_monitors() {
     assert!(cur.iter().all(|c| c.is_nan()));
 }
 
+/// docs/model.md's "Drives" and outputs.md's `drive` and `motor_torque`
+/// rows (rung AJ.6, GitHub #26, triage 0030): a motor on a joint under an
+/// `angle` table acts all along, its line beside the table, and the table's
+/// `drive` is what it adds beyond the line.  #26's minimal scene, kept as
+/// the fixture `tests/design/free_body/motor_table`: two arms on hinges
+/// under one table, `WithMotor` with a motor (its duty constant), `NoMotor`
+/// without.  While the table runs (to its last time, 1.5 s) both follow it
+/// alike; `WithMotor`'s `drive` is `NoMotor`'s less the motor's line at the
+/// joint's rate, `stall_torque` u - (`stall_torque` / `noload_speed`) v, and
+/// its `motor_torque` reads that net drive, not the line; its
+/// `motor_current` is the line's, from the motor's own torque.  After the
+/// table, the motor alone: `drive` and `motor_torque` are its line.
+#[test]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    clippy::many_single_char_names,
+    reason = "a frame index from a time times the rate, rounded: small and positive; the \
+              scene's and the run's short names, as the other motor tests have them"
+)]
+fn a_motor_under_a_table_drives_beside_it() {
+    let sc = root().join("tests/design/free_body/motor_table/scene.json");
+    let scene = loads(&std::fs::read_to_string(&sc).unwrap()).unwrap();
+    let num = |j: &Json, path: &[&str]| -> f64 {
+        let mut x = j;
+        for k in path {
+            x = match (k.parse::<usize>(), x) {
+                (Ok(i), Json::Array(v)) => &v[i],
+                _ => x.get(k).unwrap(),
+            };
+        }
+        x.as_f64().unwrap()
+    };
+    let drives = scene.get("drives").unwrap();
+    let (stall, noload, duty) = (
+        num(drives, &["1", "stall_torque"]),
+        num(drives, &["1", "noload_speed"]),
+        num(drives, &["1", "duty", "0", "1"]),
+    );
+    assert_eq!(
+        num(drives, &["1", "duty", "1", "1"]).to_bits(),
+        duty.to_bits(),
+        "a constant duty"
+    );
+    let (i0, i_stall) = (
+        num(drives, &["1", "current", "i0"]),
+        num(drives, &["1", "current", "i_stall"]),
+    );
+    // the table's last time
+    let last = num(drives, &["0", "angle", "3", "0"]);
+    let rate = num(&scene, &["scenario", "output_rate"]);
+    let d = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "model_motor_table");
+    let o = Command::new(BIN)
+        .arg("run")
+        .arg(&sc)
+        .arg("--out")
+        .arg(&d)
+        .arg("-q")
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let mut tz = involve_viewer::npz::Npz::open(&d.join("tendon.npz")).unwrap();
+    let meta = loads(&tz.array("meta").unwrap().to_str().unwrap()).unwrap();
+    let dofs: Vec<&str> = match meta.get("dofs") {
+        Some(Json::Array(xs)) => xs.iter().map(|x| x.as_str().unwrap()).collect(),
+        _ => panic!("no dofs"),
+    };
+    assert_eq!(dofs, ["WithMotor", "NoMotor"]);
+    let drive = tz.array("drive").unwrap().to_f64().unwrap();
+    let v = tz.array("v").unwrap().to_f64().unwrap();
+    let q = tz.array("q").unwrap().to_f64().unwrap();
+    let mut jz = involve_viewer::npz::Npz::open(&d.join("trajectory.npz")).unwrap();
+    let tau = jz.array("motor_torque").unwrap().to_f64().unwrap();
+    let cur = jz.array("motor_current").unwrap().to_f64().unwrap();
+    // bodies: Frame, Anchor, WithMotor, NoMotor
+    let nb = 4;
+    let (with, without) = (2, 3);
+    let line = |f: usize| stall * duty - stall / noload * v[2 * f];
+    // the frames the report reads, under the table: at rest, on the ramp, held
+    for t in [0.25, 0.75, 0.999, 1.25] {
+        let f = (t * rate).round() as usize;
+        assert!(
+            (q[2 * f] - q[2 * f + 1]).abs() < 1e-12,
+            "t {t}: both follow the table"
+        );
+        let (dw, dn) = (drive[2 * f], drive[2 * f + 1]);
+        println!(
+            "t {t}: drive WithMotor {dw:.8}, NoMotor {dn:.8}, the motor's line {:.8}, \
+             motor_torque {:.8}, motor_current {:.6}",
+            line(f),
+            tau[nb * f + with],
+            cur[nb * f + with]
+        );
+        assert!(
+            (dw - (dn - line(f))).abs() < 1e-9,
+            "t {t}: {dw} against {dn} - {}",
+            line(f)
+        );
+        assert!(
+            (tau[nb * f + with] - dw).abs() < 1e-12,
+            "t {t}: motor_torque is the net drive"
+        );
+        assert!((tau[nb * f + without] - dn).abs() < 1e-12, "t {t}");
+        let want = i0 + (i_stall - i0) * line(f).abs() / stall;
+        assert!(
+            (cur[nb * f + with] - want).abs() < 1e-9,
+            "t {t}: {} against {want}",
+            cur[nb * f + with]
+        );
+    }
+    // after the table's last time the motor alone drives it: its torque is its line, and the
+    // drive the motor's (model.md: "For a motor alone, the motor's torque")
+    let f = ((last + 0.25) * rate).round() as usize;
+    println!(
+        "t {}: drive WithMotor {:.8}, motor_torque {:.8}, the line {:.8}",
+        f as f64 / rate,
+        drive[2 * f],
+        tau[nb * f + with],
+        line(f)
+    );
+    assert!((drive[2 * f] - line(f)).abs() < 1e-9, "{}", drive[2 * f]);
+    assert!((tau[nb * f + with] - line(f)).abs() < 1e-9);
+}
+
 /// docs/model.md's "Drives" and "The events" (rung AJ.2, GitHub #11,
 /// triage 0015): a motor on a screw is judged on its rate of turn, `|k
 /// v|` with k = 2 pi / pitch, the rate its line reads, not on its travel's

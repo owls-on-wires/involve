@@ -1456,7 +1456,14 @@ is refused (65) with "the body has no joint".
   decide it.
 
 A joint with both an `angle` table and a `motor` follows the table to
-its last time, then the motor drives it from there.
+its last time, then the motor drives it from there. The motor's line
+acts under the table too: while the table runs, the motor gives its
+torque at the joint's rate and duty, the table's drive supplies the rest
+(its `drive`, below, is what it adds beyond the line, and `motor_torque`
+on that joint reads the same net drive, not the motor's own), and the
+motor's current is its line's. The whole torque the table's motion
+takes is `drive` plus the line (the page says so since 1.23.1; the run
+has always done it).
 
 On a motor-driven hinge, `tendons.joints[]` adds two more:
 
@@ -1523,6 +1530,8 @@ split, "Cords"),
 rate of turn),
 `a_spring_past_its_travel_is_one_event_and_one_inside_none`,
 `a_no_backs_hold_draws_no_motor_current`,
+`a_motor_under_a_table_drives_beside_it` (a motor's line under an
+angle table, the drive the rest),
 `what_a_scene_may_not_ask_for_is_refused`,
 `docs/examples/4-lever/claims.json` (a motor stalled at its torque),
 `docs/examples/5-drum/claims.json` and `docs/examples/6-arm/claims.json`
