@@ -1845,8 +1845,8 @@ moments), but their stuck friction rows hold the body's motion along the
 plane several times over, so the split of the friction among the pads is
 the step's least-norm one at each step it sticks, each counted among
 `involve run`'s least-norm directions (the design fixture
-`contact/coplanar_three`'s tote takes one on hundreds of its steps, and
-none on frictionless pads), and after a catch a pad's share is where that
+`contact/coplanar_three`'s tote counts hundreds of least-norm directions
+over its run, and none on frictionless pads), and after a catch a pad's share is where that
 step left it. The friction's total and the body's motion are
 determinate; a pad's own `contact_friction` is one admissible split.
 
@@ -2697,7 +2697,7 @@ to (a toggle at straight), and refuses, `pin`, a loop the drives
 over-constrain or pull open ("The design check"). In a run, a step at
 a singular pose, its rows' least singular value under sqrt(eps_p / L)
 (`scene_bounds.PIN_GAP.high` (1e-6) m, L the loop's span), or one whose
-Newton took the least-norm direction with a loop row in it, is a
+Newton took the least-norm direction, is a
 `loop_singular` event, once a spell ("The events"). A loop there is the
 pins and slots joined by a joint coordinate their rows read, every
 coordinate on either pinned body's chain. The least-norm direction is the
@@ -4254,7 +4254,7 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   scene's pose to (the pose within eps_p of a dead point cannot be told
   from it at the scene's precision), or
   when the step's Newton took the least-norm direction (its system
-  singular) with a loop row in it. That is a toggle at its dead point (the
+  singular), whatever row made it so. That is a toggle at its dead point (the
   drive meets it) and a parallelogram through its flat pose (a change
   point, where two branches meet), and also any other row that left the
   step singular (a stuck friction row, a seated law or stop holding what
