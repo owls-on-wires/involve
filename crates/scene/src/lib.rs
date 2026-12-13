@@ -14,10 +14,11 @@
 //! for one with a joint of more than one coordinate, a ball, a cylindrical
 //! joint, a universal or the tendon mode's free body
 //! ([`BALL_SCENE_VERSION`], rung AC.2), 16 for one with a force law, a
-//! magnet, a damper or a bumper ([`FORCE_SCENE_VERSION`], rung AD.2) and
-//! 17 for one that gives a display field ([`DISPLAY_SCENE_VERSION`], rung
+//! magnet, a damper or a bumper ([`FORCE_SCENE_VERSION`], rung AD.2), 17
+//! for one that gives a display field ([`DISPLAY_SCENE_VERSION`], rung
 //! AH.3: how an element is drawn, [`tendons::Looks`]; and rung AH.8's
-//! body `shape`), byte for byte as
+//! body `shape`) and 18 for one that gives the tendon settings' `strict`
+//! ([`STRICT_SCENE_VERSION`], rung AI.3), byte for byte as
 //! the Python writer does (the Python engine's `involve/scene.py`,
 //! `Scene.save`); STL meshes as the Python engine loads
 //! them; guides as data.  Rung R.1 of phase R's specification
@@ -78,8 +79,8 @@ pub use normalize::{
     CONTACT_SCENE_VERSION, COUPLING_SCENE_VERSION, DISPLAY_BODY_FIELDS, DISPLAY_FIELDS,
     DISPLAY_NODE_FIELDS, DISPLAY_SCENE_VERSION, FORCE_SCENE_VERSION, LAW_SCENE_VERSION,
     LOOP_SCENE_VERSION, PIN_SCENE_VERSION, READ_VERSIONS, RUNNER_SCENE_VERSION, SCENE_VERSION,
-    SCREW_SCENE_VERSION, SPRING_SCENE_VERSION, TENDON_SCENE_VERSION, TWIST_SCENE_VERSION,
-    read_versions_words,
+    SCREW_SCENE_VERSION, SPRING_SCENE_VERSION, STRICT_SCENE_VERSION, TENDON_SCENE_VERSION,
+    TWIST_SCENE_VERSION, read_versions_words,
 };
 pub use read::is_color;
 pub use stl::{Mesh, StlError, load_stl, load_stl_valid, read_stl, read_stl_valid};

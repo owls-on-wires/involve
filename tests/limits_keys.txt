@@ -272,3 +272,4 @@ export.*.source
 design.wrap_side_margin
 scene_bounds.DISPLAY_LENGTH
 scene_bounds.TEETH
+scene_bounds.STRICT

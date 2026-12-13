@@ -1010,6 +1010,11 @@ pub struct TendonSettings {
     pub route_check: bool,
     /// The span checks at most this often (s; default 0: every frame).
     pub route_interval: f64,
+    /// The rigid verdict (rung AI.3, 1.24.0's item 4; default false): a step
+    /// whose rigid solve and rescue fail at the halving's floor stops the run,
+    /// as before 1.24.0, and the regularized fallback is not tried; the stop
+    /// names the setting and the fallback.  Read as `true` or `false` only.
+    pub strict: bool,
 }
 
 /// Refuses a field of `o` that the format's table does not list for
@@ -3543,6 +3548,7 @@ pub fn parse_tendons(
             newton_max: None,
             route_check: true,
             route_interval: 0.0,
+            strict: false,
         },
         Some(s) => {
             let s = Obj::of(
@@ -3558,6 +3564,8 @@ pub fn parse_tendons(
                 newton_max: s.int_strict("newton_max")?,
                 route_check: s.get("route_check").is_none_or(Json::truthy),
                 route_interval: s.f64_or("route_interval", 0.0)?,
+                // rung AI.3: true or false, null and anything else refused by name
+                strict: s.bool_or("strict", false)?,
             }
         }
     };

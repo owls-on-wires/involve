@@ -273,8 +273,9 @@ fn malformed_documents() {
     // screw's, 11 until rung Y.2 made 11 the contact's, 12 until rung Z.2 made 12 the law's, 13
     // until rung AA.2 made 13 the joint pin's, 14 until rung AB.2 made 14 the belt's, 15 until rung
     // AC.2 made 15 the joint of more than one coordinate's, 16 until rung AD.2 made 16 the force
-    // law's, 17 until rung AH.3 made 17 the display fields')
-    let past = involve_scene::DISPLAY_SCENE_VERSION + 1;
+    // law's, 17 until rung AH.3 made 17 the display fields', 18 until rung AI.3 made 18 the
+    // strict setting's)
+    let past = involve_scene::STRICT_SCENE_VERSION + 1;
     std::fs::write(&p, format!("{{\"involve_scene\": {past}}}")).unwrap();
     let e = Scene::load(&p).unwrap_err();
     assert_eq!(e.file.as_deref(), Some(p.display().to_string().as_str()));
@@ -1600,7 +1601,7 @@ fn a_size_or_a_colour_raises_the_version_written() {
     assert!(
         READ_VERSIONS
             .iter()
-            .all(|v| *v <= involve_scene::DISPLAY_SCENE_VERSION)
+            .all(|v| *v <= involve_scene::STRICT_SCENE_VERSION)
     );
     let version = |doc: &Json| {
         let s = read_valid(doc).unwrap();
@@ -2063,8 +2064,9 @@ fn a_twist_raises_the_version_written() {
     // (past the newest read: the coupling's since rung U.2, the loop's since rung W.2, the screw's
     // since rung X.2, the contact's since rung Y.2, the law's since rung Z.2, the joint pin's since
     // rung AA.2, the belt's since rung AB.2, the joint of more than one coordinate's since rung
-    // AC.2, the force law's since rung AD.2, the display fields' since rung AH.3)
-    let past = involve_scene::DISPLAY_SCENE_VERSION + 1;
+    // AC.2, the force law's since rung AD.2, the display fields' since rung AH.3, the strict
+    // setting's since rung AI.3)
+    let past = involve_scene::STRICT_SCENE_VERSION + 1;
     let mut next = d.clone();
     *at(&mut next, &["involve_scene"]) = Json::Int(past);
     let err = read_valid(&next).unwrap_err().to_string();
@@ -2235,7 +2237,7 @@ fn a_runner_raises_the_version_written() {
     // coordinate's since rung AC.2, the force law's since rung AD.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::DISPLAY_SCENE_VERSION)
+        Some(&involve_scene::STRICT_SCENE_VERSION)
     );
     let cables = |d: &Json| d.get("tendons").and_then(|t| t.get("cables")).cloned();
     let written = |doc: &Json| {
@@ -2498,7 +2500,7 @@ fn a_coupling_raises_the_version_written() {
     // coordinate's since rung AC.2, the force law's since rung AD.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::DISPLAY_SCENE_VERSION)
+        Some(&involve_scene::STRICT_SCENE_VERSION)
     );
     let couplings = |d: &Json| d.get("tendons").and_then(|t| t.get("couplings")).cloned();
     let written = |doc: &Json| {
@@ -2776,7 +2778,7 @@ fn a_loop_raises_the_version_written() {
     // coordinate's since rung AC.2, the force law's since rung AD.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::DISPLAY_SCENE_VERSION)
+        Some(&involve_scene::STRICT_SCENE_VERSION)
     );
     let loops = |d: &Json| {
         let t = d.get("tendons");
@@ -3104,7 +3106,7 @@ fn a_screw_or_a_joint_spring_raises_the_version_written() {
     // coordinate's since rung AC.2, the force law's since rung AD.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::DISPLAY_SCENE_VERSION)
+        Some(&involve_scene::STRICT_SCENE_VERSION)
     );
     let parts = |d: &Json| {
         (
@@ -3392,7 +3394,7 @@ fn a_contact_raises_the_version_written() {
     // coordinate's since rung AC.2, the force law's since rung AD.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::DISPLAY_SCENE_VERSION)
+        Some(&involve_scene::STRICT_SCENE_VERSION)
     );
     let contacts = |d: &Json| d.get("scenario").and_then(|x| x.get("contacts")).cloned();
     let written = |doc: &Json, name: &str| {
@@ -3685,7 +3687,7 @@ fn a_law_raises_the_version_written() {
     // coordinate's since rung AC.2, the force law's since rung AD.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::DISPLAY_SCENE_VERSION)
+        Some(&involve_scene::STRICT_SCENE_VERSION)
     );
     let laws = |d: &Json| d.get("tendons").and_then(|x| x.get("laws")).cloned();
     let written = |doc: &Json, name: &str| {
@@ -3988,7 +3990,7 @@ fn a_joint_pin_raises_the_version_written() {
     // rung AC.2, the force law's since rung AD.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::DISPLAY_SCENE_VERSION)
+        Some(&involve_scene::STRICT_SCENE_VERSION)
     );
     let joints = |d: &Json| d.get("tendons").and_then(|x| x.get("joints")).cloned();
     let written = |doc: &Json, name: &str| {
@@ -4303,7 +4305,7 @@ fn a_belt_raises_the_version_written() {
     // since rung AD.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::DISPLAY_SCENE_VERSION)
+        Some(&involve_scene::STRICT_SCENE_VERSION)
     );
     let cables = |d: &Json| d.get("tendons").and_then(|x| x.get("cables")).cloned();
     let written = |doc: &Json, name: &str| {
@@ -4687,7 +4689,7 @@ fn jointed_examples() -> Vec<String> {
 fn a_joint_of_more_than_one_coordinate_raises_the_version_written() {
     use involve_scene::{BALL_SCENE_VERSION, BELT_SCENE_VERSION, Kind, READ_VERSIONS};
     assert_eq!(BALL_SCENE_VERSION, BELT_SCENE_VERSION + 1);
-    let newest = involve_scene::DISPLAY_SCENE_VERSION;
+    let newest = involve_scene::STRICT_SCENE_VERSION;
     assert_eq!(READ_VERSIONS.iter().max(), Some(&newest));
     let written = |doc: &Json, name: &str| {
         let s = read_valid(doc).unwrap_or_else(|e| panic!("{name}: {e}"));
@@ -4964,7 +4966,7 @@ fn a_force_law_raises_the_version_written() {
     assert_eq!(FORCE_SCENE_VERSION, BALL_SCENE_VERSION + 1);
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::DISPLAY_SCENE_VERSION)
+        Some(&involve_scene::STRICT_SCENE_VERSION)
     );
     let written = |doc: &Json, name: &str| {
         let s = read_valid(doc).unwrap_or_else(|e| panic!("{name}: {e}"));

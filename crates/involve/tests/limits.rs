@@ -737,6 +737,7 @@ fn the_written_versions_are_the_sentences() {
     let ball = f64::from(i32::try_from(involve_scene::BALL_SCENE_VERSION).unwrap());
     let force = f64::from(i32::try_from(involve_scene::FORCE_SCENE_VERSION).unwrap());
     let display = f64::from(i32::try_from(involve_scene::DISPLAY_SCENE_VERSION).unwrap());
+    let strict = f64::from(i32::try_from(involve_scene::STRICT_SCENE_VERSION).unwrap());
     // the newest read is the force law's (rung AD.2; the joint of more than one coordinate's from
     // rung AC.2, the belt's from rung AB.2, the joint pin's from rung AA.2, the law's from rung
     // Z.2, the contact's from rung Y.2, the screw's from rung X.2, the loop's from rung W.2, the
@@ -744,8 +745,8 @@ fn the_written_versions_are_the_sentences() {
     // then), the joint's, the belt's, the pin's, the law's, the contact's, the screw's, the
     // loop's, the coupling's, the runner's, the twist's and the appearance's below it, and the
     // order the sentence states holds (rung AH.3: the display fields' the newest, the force
-    // law's below it)
-    assert_eq!(read.last().copied(), Some(display));
+    // law's below it; rung AI.3: the strict setting's the newest, the display fields' below it)
+    assert_eq!(read.last().copied(), Some(strict));
     assert!(
         read.contains(&spring)
             && read.contains(&appearance)
@@ -759,7 +760,8 @@ fn the_written_versions_are_the_sentences() {
             && read.contains(&pin)
             && read.contains(&belt)
             && read.contains(&ball)
-            && read.contains(&force),
+            && read.contains(&force)
+            && read.contains(&display),
         "{read:?}"
     );
     assert!(
@@ -776,9 +778,10 @@ fn the_written_versions_are_the_sentences() {
             && pin < belt
             && belt < ball
             && ball < force
-            && force < display,
+            && force < display
+            && display < strict,
         "{tendon} {spring} {appearance} {twist} {runner} {coupling} {looped} {screw} {contact} \
-         {law} {pin} {belt} {ball} {force} {display}"
+         {law} {pin} {belt} {ball} {force} {display} {strict}"
     );
     let what = written.get("what").and_then(Json::as_str).unwrap();
     assert!(
@@ -828,8 +831,12 @@ fn the_written_versions_are_the_sentences() {
                 "a force law (`tendons.forces`) to `crates/scene/src/normalize.rs: \
                  FORCE_SCENE_VERSION`"
             )
-            && what.contains("to the newest of `scene_read`")
-            && what.contains("a display field"),
+            && what.contains(
+                "a display field (how a part is drawn, read by no solver: a coupling's \
+                 `face_width`, a stop's `depth` ...) to `crates/scene/src/normalize.rs: \
+                 DISPLAY_SCENE_VERSION`"
+            )
+            && what.contains("the tendon settings' `strict` (the rigid verdict) to the newest of `scene_read`"),
         "{what}"
     );
     // the writer is the library's (the owner's ruling on attempt 3's question 4): the sentence

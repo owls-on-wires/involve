@@ -516,10 +516,10 @@ pub const GUIDE: Limit = lim(
 pub const RULES: &[&str] = &[
     // the versions in words are crate::read_versions_words()'s (rung E.3 raised them to 4, F.3 to 5,
     // J.1 to 6, K.2 to 7, U.2 to 8, W.2 to 9, X.2 to 10, Y.2 to 11, Z.2 to 12, AA.2 to 13, AB.2
-    // to 14, AC.2 to 15, AD.2 to 16, AH.3 to 17); a test below holds this line to it, so a version
-    // added to READ_VERSIONS fails it here
+    // to 14, AC.2 to 15, AD.2 to 16, AH.3 to 17, AI.3 to 18); a test below holds this line to it,
+    // so a version added to READ_VERSIONS fails it here
     "the file is one JSON object whose `involve_scene` is 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, \
-     13, 14, 15, 16 or 17;",
+     13, 14, 15, 16, 17 or 18;",
     "every number is finite: NaN, Infinity and numbers past 1.8e308 (`1e999`) are refused \
      where they stand, anywhere in the document;",
     "a number field holds a number (not a string or a boolean), an integer field an integer \
@@ -743,6 +743,7 @@ pub const LIMITS: &[(&str, Limit)] = &[
     ("FORCE_TABLE_ROWS", FORCE_TABLE_ROWS),
     ("DISPLAY_LENGTH", DISPLAY_LENGTH),
     ("TEETH", TEETH),
+    ("STRICT", STRICT),
 ];
 
 type R = Result<(), SceneError>;
@@ -2170,18 +2171,38 @@ impl Scene {
         Self::spring_ranges(&tp, t)?;
         Self::coupling_ranges(&tp, t)?;
         Self::loop_ranges(&tp, t)?;
-        let sp = tp.key("settings");
-        let s = &t.settings;
+        Self::settings_ranges(&tp.key("settings"), &t.settings)
+    }
+
+    /// The tendon settings' bounds (`sp` their path), apart from
+    /// [`Scene::tendon_ranges`] since rung AI.3 took it past the lint's limit.
+    fn settings_ranges(sp: &Path, s: &crate::tendons::TendonSettings) -> R {
         check_opt(&sp.key("step"), s.step, &STEP)?;
         check_opt(&sp.key("newton_tol"), s.newton_tol, &NEWTON_TOL)?;
         if let Some(n) = s.newton_max {
             check_int(&sp.key("newton_max"), n, &ITERATIONS)?;
         }
         check(&sp.key("route_interval"), s.route_interval, &TIME)?;
+        // the rigid verdict (rung AI.3): its two values, false 0 and true 1
+        check(&sp.key("strict"), f64::from(u8::from(s.strict)), &STRICT)?;
         Ok(())
     }
 }
 
+/// The tendon settings' `strict` (rung AI.3, 1.24.0's item 4), its two
+/// values as numbers, false 0 and true 1: the reader takes only `true` or
+/// `false` (`Obj::bool_or`, which refuses null, a 1 and a string by name),
+/// and [`LIMITS`] lists it so `involve limits` and `docs/limits.md` name the
+/// field beside the bound every other setting has.
+pub const STRICT: Limit = lim(
+    "the rigid verdict (false 0, true 1)",
+    "",
+    0.0,
+    false,
+    1.0,
+    "a switch, `true` or `false` only: on, a step the rigid solve cannot settle stops the run \
+     (the regularized fallback not tried); off, the default, the fallback solves it and counts it",
+);
 /// A tendon cord's laid slack (m): not negative.
 pub const SLACK: Limit = lim(
     "a slack",

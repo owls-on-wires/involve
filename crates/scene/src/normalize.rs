@@ -13,7 +13,7 @@
 //! scene has a `tendons` section (not null), else 2, whatever was read;
 //! 4 when it has a spring (rung E.3), and 5 when it gives a spring's size
 //! or a colour (rung F.3); each later rung's version is its constant below
-//! (a display field's, rung AH.3, the last).
+//! (the settings' `strict`, rung AI.3, the last).
 
 use crate::error::{Path, SceneError};
 use crate::json::Json;
@@ -327,6 +327,15 @@ pub const FORCE_SCENE_VERSION: i64 = BALL_SCENE_VERSION + 1;
 /// ([`crate::tendons::Looks`]).  A body's `shape` (rung AH.8,
 /// [`DISPLAY_BODY_FIELDS`]) raises it too.
 pub const DISPLAY_SCENE_VERSION: i64 = FORCE_SCENE_VERSION + 1;
+/// What a scene that gives the tendon settings' `strict` is written as (rung
+/// AI.3, 1.24.0's item 4: the rigid verdict, the regularized fallback not
+/// tried), the version after [`DISPLAY_SCENE_VERSION`], goal-v1.23.0's
+/// newest, raised as each before it was: a reader of 1.23.0 or before
+/// refuses such a scene by its version rather than by a field its settings
+/// do not list, and every scene without one is written as it was (2 to
+/// 17), byte for byte.  The key given raises it, `false` included (1.23.0's
+/// reader refuses the key itself; the reader refuses null).
+pub const STRICT_SCENE_VERSION: i64 = DISPLAY_SCENE_VERSION + 1;
 /// The fields that raise the version written to [`DISPLAY_SCENE_VERSION`]
 /// (rung AH.3), as [`APPEARANCE_FIELDS`] lists its own: (the list, its
 /// items' fields).  A node's are looked for in every tendon cable's route
@@ -371,7 +380,7 @@ pub const APPEARANCE_FIELDS: &[(&str, &[&str])] = &[
 ];
 /// The versions this reader takes (`scene.READ_VERSIONS`: version 1 files
 /// load unchanged, every later addition being optional).
-pub const READ_VERSIONS: [i64; 17] = [
+pub const READ_VERSIONS: [i64; 18] = [
     1,
     2,
     3,
@@ -389,6 +398,7 @@ pub const READ_VERSIONS: [i64; 17] = [
     BALL_SCENE_VERSION,
     FORCE_SCENE_VERSION,
     DISPLAY_SCENE_VERSION,
+    STRICT_SCENE_VERSION,
 ];
 
 /// Whether a node of the document `d` holds what `has` looks for.
@@ -611,7 +621,7 @@ fn jointed(d: &Json, tendons: Option<&Json>) -> bool {
     bodies || items(d.get("drives")).iter().any(|x| given(x, "on"))
 }
 
-/// The version a document is written as (rungs E.3 to AH.3): the newest
+/// The version a document is written as (rungs E.3 to AI.3): the newest
 /// whose field the document gives, `tendons` its tendons section when given
 /// and not null.
 fn written_version(d: &Json, tendons: Option<&Json>) -> i64 {
@@ -627,14 +637,20 @@ fn written_version(d: &Json, tendons: Option<&Json>) -> i64 {
     // `pin_radius` or `pin`, given and not null), a belt once more (rung AB.2: a cord's `closed`
     // or a node's `teeth`, given and not null), a joint of more than one coordinate once more
     // (rung AC.2: `jointed`), a force law once more (rung AD.2: the tendons section's `forces`,
-    // given and not null), a display field once more (rung AH.3: `displayed`)
+    // given and not null), a display field once more (rung AH.3: `displayed`), the settings'
+    // `strict` once more (rung AI.3: given and not null)
+    let strict = tendons
+        .and_then(|t| t.get("settings"))
+        .is_some_and(|s| given(s, "strict"));
     let forced = tendons.is_some_and(|t| given(t, "forces"));
     let pin = tendons.is_some_and(pinned);
     let lawed = tendons.is_some_and(|t| given(t, "laws"));
     let contacted = d.get("scenario").is_some_and(|x| given(x, "contacts"));
     let coupled = tendons.is_some_and(|t| given(t, "couplings"));
     let looped = tendons.is_some_and(|t| given(t, "pins") || given(t, "slots"));
-    if displayed(d) {
+    if strict {
+        STRICT_SCENE_VERSION
+    } else if displayed(d) {
         DISPLAY_SCENE_VERSION
     } else if forced {
         FORCE_SCENE_VERSION

@@ -219,9 +219,10 @@ const FORMATS: &[Constant] = &[
          more than one coordinate (a body of kind `ball`, `cylindrical` or `universal`, a \
          body's `point`, `axis_a` or `axis_b`, a drive's `on`, or a `free` body beside \
          `tendons`) to `crates/scene/src/normalize.rs: BALL_SCENE_VERSION`, a force law \
-         (`tendons.forces`) to `crates/scene/src/normalize.rs: FORCE_SCENE_VERSION`, and a \
+         (`tendons.forces`) to `crates/scene/src/normalize.rs: FORCE_SCENE_VERSION`, a \
          display field (how a part is drawn, read by no solver: a coupling's `face_width`, a \
-         stop's `depth` ...) to the newest of `scene_read`. \
+         stop's `depth` ...) to `crates/scene/src/normalize.rs: DISPLAY_SCENE_VERSION`, and \
+         the tendon settings' `strict` (the rigid verdict) to the newest of `scene_read`. \
          `involve pack` and `involve run` keep the version the file states",
         "crates/scene/src/normalize.rs: TENDON_SCENE_VERSION",
     ),

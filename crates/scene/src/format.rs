@@ -464,7 +464,7 @@ pub const FIELDS: &[Field] = &[
         "integer",
         R,
         &[],
-        "The format's version: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 or 17 (the scene crate's writer, \
+        "The format's version: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 or 18 (the scene crate's writer, \
          `Scene::to_json`, writes a scene with `tendons` as 3, one with a spring as 4, one \
          that gives a spring's size or a `color` as 5, one with a node's `twist` as 6, one \
          with a `runner` or a `bears_on` as 7, one with a coupling as 8, one with a pin or a \
@@ -474,7 +474,7 @@ pub const FIELDS: &[Field] = &[
          `universal` body, a body's `point`, `axis_a` or `axis_b`, a drive's `on` or a `free` \
          body beside `tendons` as 15, one with a force law (`tendons.forces`) as 16, one \
          that gives a display field (how a part is drawn: a coupling's `face_width`, a \
-         stop's `depth` ...) as 17; \
+         stop's `depth` ...) as 17, one that gives the tendon settings' `strict` as 18; \
          `involve pack` and `involve run` keep the version the file states).  Every version reads the same way; later versions only \
          added optional fields.",
     ),
@@ -2803,6 +2803,19 @@ pub const FIELDS: &[Field] = &[
         &["TIME"],
         "Check the spans at most this often.",
     ),
+    // rung AI.3 (1.24.0, item 4): the rigid verdict
+    f(
+        "tendons.settings.strict",
+        "boolean",
+        D("false"),
+        &["STRICT"],
+        "The rigid verdict (rung AI.3, 1.24.0): where a step's rigid solve and its rescue do \
+         not converge at the halving's floor, the run stops (\"the step does not converge\"), \
+         the message naming `strict` and the regularized fallback it did not try.  Off, that \
+         step is solved again with every friction row regularized and counted (`model.md`, \
+         \"The step\").  `true` or `false` only.  A scene that gives it is written as version \
+         {STRICT_SCENE_VERSION}.",
+    ),
 ];
 
 /// The section a field is in: its path up to the last `.`.
@@ -2879,6 +2892,11 @@ pub const REF_FALLBACK_DEG: &str = "{REF_FALLBACK_DEG}";
 /// the number themselves.
 pub const DISPLAY_VERSION: &str = "{DISPLAY_SCENE_VERSION}";
 
+/// The placeholder the `strict` setting's row writes for the version a scene
+/// that gives it is written as (rung AI.3): [`reference()`] puts
+/// [`crate::STRICT_SCENE_VERSION`] in its place, as [`DISPLAY_VERSION`].
+pub const STRICT_VERSION: &str = "{STRICT_SCENE_VERSION}";
+
 /// `docs/scene-format.md`: the format's reference, written from
 /// [`SECTIONS`], [`FIELDS`], the reader's tables, [`LIMITS`] and
 /// [`RULES`], with `ref_fallback_deg` (degrees) printed to one decimal for
@@ -2904,7 +2922,8 @@ pub fn reference(ref_fallback_deg: f64) -> String {
          This page lists every field, section by section: its type, whether it is required \
          or what it is when left out, the bounds Involve holds it to, and what it is.  The \
          reader takes versions {} of the format, and the scene crate's writer \
-         (`Scene::to_json`) writes version {} (a scene that gives a display field: how a part \
+         (`Scene::to_json`) writes version {} (a scene that gives the tendon settings' \
+         `strict`), {} (a scene that gives a display field: how a part \
          is drawn, read by no solver; a body's `shape` among them), {} (a scene with a force law), {} (a scene with a \
          joint of more than one \
          coordinate: a `ball`, a `cylindrical` joint, a `universal` or the tendon mode's `free` \
@@ -2918,6 +2937,7 @@ pub fn reference(ref_fallback_deg: f64) -> String {
             .map(ToString::to_string)
             .collect::<Vec<_>>()
             .join(", "),
+        crate::STRICT_SCENE_VERSION,
         crate::DISPLAY_SCENE_VERSION,
         crate::FORCE_SCENE_VERSION,
         crate::BALL_SCENE_VERSION,
@@ -3022,6 +3042,7 @@ pub fn reference(ref_fallback_deg: f64) -> String {
     );
     o.replace(REF_FALLBACK_DEG, &format!("{ref_fallback_deg:.1}"))
         .replace(DISPLAY_VERSION, &crate::DISPLAY_SCENE_VERSION.to_string())
+        .replace(STRICT_VERSION, &crate::STRICT_SCENE_VERSION.to_string())
 }
 
 /// The edits at most between an unknown top-level key and a field of the
@@ -3477,7 +3498,7 @@ mod tests {
         clippy::too_many_lines,
         reason = "one splice a rung, each beside the assertion that its file does not hold it yet (rung AC.2's the hundred-and-first line)"
     )]
-    fn every_field() -> Json {
+    fn every_display_field() -> Json {
         let p = repo().join("tests/format/every_field.json");
         let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
         let mut doc = loads(&text).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
@@ -3588,6 +3609,36 @@ mod tests {
         );
         scenario.push(("contacts".into(), loads(CONTACTS).unwrap()));
         doc
+    }
+
+    /// [`every_display_field`] with the tendon settings' `strict` (rung AI.3,
+    /// 1.24.0) at its default: every field of the table.  Apart, so the fuzz
+    /// root's display scene (`the_fuzz_roots_display_scene_is_every_field`),
+    /// written from the display fields alone, stays at the display version.
+    fn every_field() -> Json {
+        let mut doc = every_display_field();
+        let settings = path_mut(&mut doc, &["tendons", "settings"]);
+        let Json::Object(settings) = settings else {
+            panic!("tests/format/every_field.json: tendons.settings, an object")
+        };
+        assert!(
+            !settings.iter().any(|(k, _)| k == "strict"),
+            "the fixture holds strict: remove it here"
+        );
+        settings.push(("strict".into(), Json::Bool(false)));
+        doc
+    }
+
+    /// The object at `keys` in `doc`, each an object's key.
+    fn path_mut<'a>(doc: &'a mut Json, keys: &[&str]) -> &'a mut Json {
+        keys.iter().fold(doc, |v, k| {
+            let Json::Object(kv) = v else {
+                panic!("{k}: under an object")
+            };
+            kv.iter_mut()
+                .find(|(x, _)| x == k)
+                .map_or_else(|| panic!("{k}: given"), |(_, y)| y)
+        })
     }
 
     /// The page shows the spring (rung E.3, which ended rung E.2's
@@ -4454,7 +4505,7 @@ mod tests {
     /// binary's, `docs/cli.md`'s table).
     #[test]
     fn the_fuzz_roots_display_scene_is_every_field() {
-        let doc = every_field();
+        let doc = every_display_field();
         let written = read(&doc).unwrap().to_json();
         let gives = |list: &str, key: &str| {
             let w = loads(&written).unwrap();
@@ -4510,7 +4561,7 @@ mod tests {
             format!(
                 "{} or {}",
                 all[..all.len() - 1].join(", "),
-                crate::DISPLAY_SCENE_VERSION
+                crate::STRICT_SCENE_VERSION
             )
         );
         assert!(

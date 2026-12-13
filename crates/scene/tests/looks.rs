@@ -345,9 +345,10 @@ fn the_cases_name_the_nodes_they_mean() {
 #[test]
 fn each_display_field_is_read_written_and_raises_the_version() {
     assert_eq!(DISPLAY_SCENE_VERSION, FORCE_SCENE_VERSION + 1);
+    // (the newest read the strict setting's since rung AI.3, the one after it)
     assert_eq!(
         involve_scene::READ_VERSIONS.iter().max(),
-        Some(&DISPLAY_SCENE_VERSION)
+        Some(&(DISPLAY_SCENE_VERSION + 1))
     );
     for c in CASES {
         let name = format!("{} {:?}.{}", c.scene, c.path, c.key);
