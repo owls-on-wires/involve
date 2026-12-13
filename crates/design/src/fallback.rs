@@ -30,7 +30,8 @@ pub const STRICT: &str = "tendons.settings.strict";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reach {
     /// In its friction rows (a stuck friction no rigid answer settles): the regularized
-    /// step takes the place of the rigid one there, and the run goes on.
+    /// step takes the place of the rigid one there (#19's, #21's and #22's minimals run
+    /// through; #19's jam still stops at some frictions, both attempts named: AI.2's limit).
     Friction,
     /// In its normal rows (a row the others fix, a share through zero): the fallback
     /// regularizes friction rows only, so it leaves the stall as it is.
@@ -46,10 +47,11 @@ pub fn words(reach: Reach, strict: bool) -> String {
     match (reach, strict) {
         (Reach::Friction, false) => format!(
             "Where the rigid step fails there, the run takes the regularized fallback: it \
-             solves that step again with every friction row on a smooth law, counts it in \
-             summary.md and goes on, its answer near that step the regularized one, whose \
-             creep summary.md reports; `{STRICT}` true withholds the fallback and stops the \
-             run there instead"
+             solves that step again with every friction row on a smooth law and counts it in \
+             summary.md, its answer near that step the regularized one, whose creep \
+             summary.md reports (a regularized step that fails too stops the run, both \
+             attempts named); `{STRICT}` true withholds the fallback and stops the run there \
+             instead"
         ),
         (Reach::Friction, true) => format!(
             "The scene's `{STRICT}` is true: where the rigid step fails there, the run stops, \
@@ -188,10 +190,10 @@ mod tests {
     /// is not tried.
     #[test]
     fn the_words_say_what_the_run_does() {
-        assert!(words(Reach::Friction, false).contains("goes on"));
+        assert!(words(Reach::Friction, false).contains("its answer near that step"));
         assert!(words(Reach::Normal, false).contains("can still stop"));
         for reach in [Reach::Friction, Reach::Normal] {
-            assert!(!words(reach, true).contains("goes on"));
+            assert!(!words(reach, true).contains("its answer near that step"));
             assert!(words(reach, true).contains("is true"));
             assert!(words(reach, true).contains("not tried"));
             assert!(!words(reach, false).contains("is true"));

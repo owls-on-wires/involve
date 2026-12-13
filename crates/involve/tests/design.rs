@@ -2787,8 +2787,8 @@ fn strict_twin(dir: &Path, to: &Path) -> PathBuf {
 /// four coplanar pads with friction (`contact/coplanar_four`, region `contacts
 /// tote_c1|tote_c2|tote_c3|tote_c4: coplanar`).  Each reason names
 /// `tendons.settings.strict` and the regularized fallback.  As laid, the dead point's says
-/// the run goes on through the fallback, and its run does (exit 0, its regularized steps
-/// counted on stdout); the pads' says the fallback leaves their normal rows rigid and the run
+/// the fallback takes the step, its answer the regularized one, and its run runs through
+/// (exit 0, its regularized steps counted on stdout); the pads' says the fallback leaves their normal rows rigid and the run
 /// can still stop, and its run does (exit 1, "nor does its regularized step").  With
 /// `strict` true each says the fallback is not tried, and each run stops so, the stop naming
 /// `strict`.  Each clean twin (the crank laid 0.25 rad past, the tote on three pads) has no
@@ -2826,7 +2826,11 @@ fn the_fallbacks_warns_say_what_the_run_does() {
                 assert!(reason.contains(want), "{want} in {reason}");
             }
             assert_eq!(reason.contains("is true"), strict, "{reason}");
-            assert_eq!(reason.contains("goes on"), goes_on && !strict, "{reason}");
+            assert_eq!(
+                reason.contains("its answer near that step the regularized one"),
+                goes_on && !strict,
+                "{reason}"
+            );
             assert_eq!(reason.contains("can still stop"), !goes_on, "{reason}");
             let out = d.join(rel).join(format!("out-{strict}"));
             let o = run(&[&"run", sc, &"--out", &out, &"--no-pack", &"--no-check"]);

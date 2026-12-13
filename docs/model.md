@@ -4126,8 +4126,10 @@ GitHub #23); the others are the holding jam (`law NAME: holding jam`,
 handover (`contacts A|B: handover`, #29). What each says is what its
 fixture's run does. A stall in friction rows (the jam, the friction
 faces, the dead point) is one the fallback takes: the reason says the
-run solves that step again with every friction row on a smooth law,
-counts it and goes on, and that `strict` true stops it there instead
+run solves that step again with every friction row on a smooth law and
+counts it, its answer near that step the regularized one (a regularized
+step that fails too stops the run, as #19's jam does at some frictions),
+and that `strict` true stops it there instead
 (#22's minimal runs through its dead point with its regularized steps
 counted, and stops under `strict`, naming it). A stall in normal rows
 (the coplanar pads, the handover) is one it does not: the reason says
