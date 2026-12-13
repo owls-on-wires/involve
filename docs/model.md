@@ -252,7 +252,10 @@ kind:
 - a pin or a slot whose loop has such a joint is a spatial loop;
 - a twisted segment or a sleeve reads a hinge's turn;
 - a free body has no joint, so no joint friction;
-- a motor's torque, current and outputs belong to a body with one turn;
+- a motor's torque, current and outputs belong to a body with one turn
+  (a cylindrical joint's turn is driven by an angle or a velocity drive
+  `on` it, or by a belt from a pulley on a hinge that carries the motor:
+  a closed cord acts through its columns);
 - a ball's or a free body's turn is a rotation vector, which no table
   gives.
 
@@ -358,7 +361,8 @@ seam, `a_balls_q_is_its_turns_log_through_the_branch`; and
 `docs/examples/21-gimbal/claims.json` (a camera held level on a
 universal on a universal, level while the deck under it tilts, and
 off by the turns' commutator when they are undone in the wrong order),
-`the_gimbals_level_tilt_and_holding_torque_are_derived_from_its_scene`.
+`the_gimbals_level_tilt_and_holding_torque_are_derived_from_its_scene`;
+`a_cylindrical_joint_is_turned_by_a_belt_from_a_motor_on_a_hinge` (rung AJ.13: a motor on a cylindrical turn refused, a belt from a hinge's motor turning it).
 
 ## Parents and chains
 
@@ -634,7 +638,13 @@ cord from the slack one until both carry the load. A weight caught on a
 damped cord over a frictionless via is the Kelvin-Voigt cord's catch, one
 cord of the whole rest length: `m x'' = m g - k x - c x'` (k = `EA` /
 L0, c = `EA` `damping` / L0), its ringing decaying at its damping ratio,
-c / (2 sqrt(k m)). How near the run's peak tension is to that law's, at
+c / (2 sqrt(k m)). That ratio is one cord's along one weight's motion:
+the damper acts on the cord's stretch, so a mode of a larger mechanism
+is damped by it only as far as the mode stretches the cord, and a mode
+that barely does (a body ringing on a spring across the cord's line, a
+weight swinging on it) is barely damped by it whatever its `damping`:
+only the step's own damping takes that mode's energy ("The energy
+balance"). How near the run's peak tension is to that law's, at
 the default step, on sixty weights hung end to end (measured at rung
 P.1, 1.3.1, against S.2's verifier's model of the step): within
 about two percent up to a ratio of 0.8 (a stiff, lightly damped cord up
@@ -752,7 +762,8 @@ its grip kept), `tests/ladders/belt_slip` and
 pulley spinning under a frictionless belt past a segment's rest
 length), `an_open_cord_slipping_on_a_turning_wrap_runs_its_segment_out`
 (an open cord's slip, the limit), `docs/examples/20-belt/claims.json` (a turntable's speed ratio,
-r1 / r2 to a millionth).
+r1 / r2 to a millionth);
+`a_damped_cords_ratio_damps_only_the_motion_that_stretches_it` (rung AJ.13: the same damped cord along a ringing mass's motion and across it).
 
 ## Nodes
 
@@ -822,7 +833,11 @@ pi less phi, so a wrong side goes unreported only where the neighbours
 fold the cord back to within half the margin of straight back (the
 fold a via is refused for). When the two neighbours sit at different
 heights along the axis, the cord runs a helix between the tangent
-points.
+points. A belt's pulley may travel along its own axis (on a carriage
+that slides along it): its spans run from tangent to tangent wherever
+the pulleys are, out of one plane, and the belt drives as on fixed
+centres; no face width is read, so nothing keeps a belt on a pulley
+carried past where its face would end.
 
 The wrap's length is its arc (plus its rise, on a helix) and a whole
 circumference for each of `turns`. Its arc is split at a marker fixed on
@@ -1126,7 +1141,8 @@ a rising load, at its tensioner's grip); `t_1_capstan_120_0_1` (full tier),
 `a_damped_cord_relaxing_over_a_node_runs`; a drum's static tension:
 `every_ladder_case_holds` on `tests/ladders/winch_stall` (a motor's
 stall on a drum wound at a pitch, drawn for its lever and hung plumb at
-the stall, its span leaning on the lift).
+the stall, its span leaning on the lift);
+`a_belt_runs_on_with_a_pulley_carried_along_its_axis` (rung AJ.13: a belt's pulley on a carriage along its axis).
 
 ## Friction at a joint
 
@@ -1484,6 +1500,15 @@ is refused (65) with "the body has no joint".
   drawn one: a cord from a driven body's tip to a post has, at the first
   frame, the length the table's first value gives it.
 - `velocity`: q is the rate times t, from zero.
+
+  A table is read straight between its rows, so its rate jumps at each
+  row (a corner), as a `velocity` drive's does at t zero, and whatever
+  the drive carries seated (a gear in mesh, a body on a stop, a contact
+  or a law) takes that jump in one step: the seat's force there is the
+  impulse over the step, the momentum change over h, larger the shorter
+  the step, and a seat with play may part and meet again on it (its
+  events in pairs). Nothing smooths a drive's table; rows closer
+  together make each jump smaller.
 - `motor` (a hinge, or a screw, which counts as one for the motor's
   line, by the owner's ruling; on a slide refused with "motor on B:
   a hinge"):
@@ -1517,7 +1542,13 @@ On a motor-driven hinge, `tendons.joints[]` adds two more:
 - `noback`: a brake that acts only while the duty table reads exactly
   zero. `true` holds the joint still both ways; `1` lets it turn only
   the positive way, `-1` only the negative way. A `noback` or a
-  `duty_cap` on a joint with no motor is refused (65).
+  `duty_cap` on a joint with no motor is refused (65). The hold takes the
+  joint at the first step whose end reads the duty zero: a joint still
+  turning then is stopped in that one step, its momentum taken as an
+  impulse spread over the step (its `drive` reads `I w / h` there), as a
+  stop's catch takes it, and a part it drives through friction (a roller
+  pressed on it, a belt) meets that impulse through its friction alone,
+  slipping where it is past the friction's bound.
 
 A motor's `current` line ({`i0`, `i_stall`, `limit`}, amperes) gives
 its current from its own torque on its line: i = `i0` + (`i_stall` -
@@ -1589,7 +1620,8 @@ from rest, and the motor's line braking a screw that runs back);
 the joint's friction in a given drive (rung AF.3, 1.21.1):
 `every_ladder_case_holds` (`tests/ladders/drive_drag`, the drive at a
 steady rate the drag's),
-`a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame`.
+`a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame`;
+`a_no_backs_catch_stops_its_joint_in_one_step` (rung AJ.13: the hold's one-step catch, its drive I w / h), `a_tables_corner_is_an_impulse_through_a_seated_mesh` (a corner's impulse through a mesh, twice at half the step).
 
 ## Loads
 
@@ -1807,7 +1839,16 @@ point lies outside its range (Newton does not converge there; rung Y.9's
 finding). A hook seated on a stop and stuck at its tooth is held in two
 ways at once: the split between them is not determined, and the step
 takes the least-norm one (as a held train's, "Couplings"); the totals
-are.
+are. So is a body on three or more pads with friction: three pads'
+normal forces are determinate (they hold a plane's force and two
+moments), but their stuck friction rows hold the body's motion along the
+plane several times over, so the split of the friction among the pads is
+the step's least-norm one at each step it sticks, each counted among
+`involve run`'s least-norm directions (the design fixture
+`contact/coplanar_three`'s tote takes one on hundreds of its steps, and
+none on frictionless pads), and after a catch a pad's share is where that
+step left it. The friction's total and the body's motion are
+determinate; a pad's own `contact_friction` is one admissible split.
 
 **Where the step cannot settle them yet.** Four configurations of
 contacts, and of a law's contact, have no rigid answer the step can
@@ -1925,7 +1966,8 @@ pairs, each the triage's minimal and the twin it ran,
 `tests/design/contact/friction_face_one`,
 `tests/design/contact/coplanar_four` and
 `tests/design/contact/coplanar_three`, `tests/design/contact/handover`
-and `tests/design/contact/handover_tilted`.
+and `tests/design/contact/handover_tilted`;
+`a_body_on_three_friction_pads_takes_least_norm_steps` (rung AJ.13: three pads with friction, the split least-norm), `contacts_normal_and_the_two_friction_rows_on_every_kind` (a contact's rows on a body of each kind, a free body's among them).
 
 ## Laws between joints
 
@@ -1972,7 +2014,11 @@ load on it is closed at any gap within that reach ("The events",
 `s lam` on b's, the push that keeps the follower on its side (N on a
 slide, N m on a hinge), and `-s f'(q_a) lam` on a's, the same push
 through the table's slope (a cam's torque against its drive, a wheel's
-hold against its load). Without friction it does no work: closed, the
+hold against its load). Each coordinate is its joint's own, relative to
+its parent ("Parents and chains"): a follower on a slide an arm carries
+reads its travel along the arm, and the law's push acts in that joint,
+on the follower and back on the arm, so the arm's coordinate feels it
+through the chain as it feels its child's weight. Without friction it does no work: closed, the
 two coordinates move along the table, where `q_b' = f' q_a'`, and the
 pair's power `s lam (q_b' - f' q_a')` is zero. A gap below minus
 `solver.stop_past` (1e-6), in b's unit, raises `law_past` ("The
@@ -2027,7 +2073,12 @@ joint"): it sticks inside the bound and slips at it, against the slip.
 Seated at a tooth's foot, the two faces lock the pair and the friction
 carries nothing. A law with friction whose point has no normal at the
 scene's pose (b's motion there along a's surface's) is refused at its
-`point`. The friction's work is booked in the energy record's `slide`
+`point`. Two hinges on one axis (a freewheel, or a one-way clutch
+written as a law between the two turns) have no such point: wherever it
+is, both motions there are round the shared axis, so a law with friction
+between them is refused at any `point`. Such a clutch is a law without
+friction, and the drag it slips with is a `drag` on `body_b`'s joint
+(`tendons.joints[]`), which acts on its turn relative to its parent. The friction's work is booked in the energy record's `slide`
 ("The energy balance"). A drive pushing the follower up a face at the
 pressure angle phi needs `P tan(phi)` without friction and
 `P tan(phi + atan(mu))` with it, and a face at the jam angle,
@@ -2125,7 +2176,8 @@ loop laid at its dead point, warned at the lay),
 a law's friction on that loop, warned as the contact's),
 `docs/examples/18-cam/claims.json` (a cam's lift
 at three angles, its lift-off speed read at its nose, and a ratchet's
-hold), `the_cams_lift_lift_off_speed_and_hold_are_derived_from_its_scene`.
+hold), `the_cams_lift_lift_off_speed_and_hold_are_derived_from_its_scene`;
+`a_law_on_a_chained_follower_reads_and_pushes_its_joint_on_the_parent` (rung AJ.13: a follower carried by a turning arm), `a_coaxial_laws_point_has_no_normal_wherever_it_is` (a clutch's point refused wherever it is).
 
 ## Springs
 
@@ -2297,7 +2349,13 @@ line toward `body_b`'s point, and the opposite on `body_b`.
   `rest_length`, L0 itself, or at a `preload`, its push at the lay (L0
   the laid length plus preload / k); not both. A bumper given a
   `rest_length` longer than it is laid, with no `preload`, is refused
-  at the lay (65), as the design check refuses it. Its pressed spring,
+  at the lay (65), as the design check refuses it. A bumper holds
+  nothing across its line: its push is along the line between its ends,
+  so a body offset across it tilts the line and is pushed further off,
+  an inverted pendulum's offset `x0 cosh(sqrt(P / (m L)) t)` under a push
+  P at a length L, and a free body set on bumpers (rubber feet) is not
+  seated by them. Seat it on contacts, whose friction holds across their
+  face, or on a joint. Its pressed spring,
   half of k times (L0 - L) squared, is in `elastic`, and its damping's
   share of its push in `damp`, never negative (held at zero, the share is
   k (L0 - L) times a lengthening).
@@ -2363,7 +2421,8 @@ the viewer (rung AD.6): `a_force_scene_alone_and_its_run_answer_the_same_forces`
 (rung AD.8): `docs/examples/22-lid/claims.json` (the lid's closing time
 and its release force, its strike and its release),
 `the_lids_closing_time_and_release_force_are_derived_from_its_scene`,
-`the_energy_balance_holds_on_every_docs_example`.
+`the_energy_balance_holds_on_every_docs_example`;
+`a_bumper_line_pushes_a_body_off_it_sideways` (rung AJ.13: a bumper's push across its line, an inverted pendulum's), `a_magnet_square_to_its_joints_motion_is_not_judged` (the design check's magnet square to its joint).
 
 ## Couplings
 
@@ -2379,7 +2438,10 @@ gears they drew, and the mechanism is held to them.
 
 **The law.** The coupling holds `q_b - ratio q_a = d`, with `d` within
 the band `[-backlash / 2, backlash / 2]`, centred where the coupling is
-laid (the scene's pose). Its multiplier `lam` is the torque (N m, on a
+laid: `q_b - ratio q_a` at t zero, which is the scene's pose save where
+a drive's table gives its body another first value, the lay then at that
+value as the cords' is ("Drives"), so a pinion whose table starts away
+from its drawn angle meshes in the middle of its band there. Its multiplier `lam` is the torque (N m, on a
 hinge) or the force (N, on a slide) the mesh puts on `body_b`; the
 reaction on `body_a` is `-ratio lam`. `ratio` is `q_b` per `q_a`,
 signed: two gears meshing outside turn opposite ways. It may be typed,
@@ -2393,7 +2455,10 @@ how a maker who drew the gears knows it:
   ways;
 - a hinge and a slide (a rack and its pinion): the hinge's pitch radius
   alone, the metres of rack a radian, its sign from the side of the
-  pinion the rack lies on (a typed `ratio` there is refused).
+  pinion the rack lies on (a typed `ratio` there is refused). The rack's
+  pitch line is the line through the slide's `position` along its
+  `axis`: the slide is placed with that line the pinion's pitch radius
+  from the pinion's axis, anywhere along it.
 
 A pose the pitch radii do not fit (the axes' distance neither their
 sum nor their difference, or a rack's pitch line off the pinion's
@@ -2422,8 +2487,15 @@ so eta of its power reaches `body_b`. Driven back from `body_b`,
 eta (by `(1 - eta)^2 / eta`), so the order of the two
 bodies matters for a lossy mesh: a worm is `body_a`. Where `body_a` is
 given by a drive (an angle table or a velocity), the loss rides on
-`body_b`'s coordinate instead, its bound scaled by one over the ratio,
-and the drive supplies the loss, as a free `body_a`'s torque would. The loss's work is booked in the
+`body_b`'s coordinate instead (a given coordinate has no friction row of
+its own), its bound `c` times the force the mesh passes to `body_b` net
+of the loss, `body_a`'s bound scaled by one over the ratio, and the drive
+supplies the loss, as a free `body_a`'s torque would. It is the same
+form, not a second one: the drive reads `ratio W (1 + c)`, `ratio W /
+eta`, driving a load W, and `ratio W (1 - c)` driven back by it, as a
+free `body_a`'s torque does; the share `2 - 1 / eta` is the back-driven
+way's alone, whichever way `body_a` is moved (since 1.23.1 the page
+says so; the run has always done it). The loss's work is booked in the
 energy record's `slide`, with the joints' friction ("The energy
 balance"), and each coupling's own share is `tendon.npz`'s
 `coupling_loss`. A catch books the mesh's slip, not the catch's
@@ -2496,7 +2568,12 @@ and where no stage holds with room to spare (the first step from rest,
 a stage exactly at its bound) the least-norm one. So in a held lossy
 chain a stage's own `coupling_force` is one admissible split; the
 totals (the output torque, the speed, the loss) are determinate, and
-those are what a claim reads.
+those are what a claim reads. Two lossy meshes from one `body_a` held
+still (a pinion holding two racks, each with its load) are held the same
+way: each mesh's force is its own load's, determinate, and the holding of
+`body_a`'s one coordinate between their two losses is split as a held
+train's, the least-norm one at the first step from rest. Which end of
+its bound a held stage takes is where the step that stopped it left it.
 
 **What is refused.** The reader refuses by name (exit 65,
 `scene-format.md`'s rules): a coupling whose body has no joint
@@ -2562,7 +2639,8 @@ viewer's couplings, `ui/e2e/coupling.spec.ts` drawing and naming them),
 `docs/examples/14-gearbox/claims.json` (a motor through a two-stage
 reduction to a drum lifting a load: the output torque, the speed and
 the loss) and
-`the_gearboxs_operating_point_is_derived_from_its_scene`.
+`the_gearboxs_operating_point_is_derived_from_its_scene`;
+`a_couplings_band_is_centred_where_a_table_lays_body_a` (rung AJ.13: the band centred at a table's first value), `a_racks_pitch_line_runs_through_its_slides_position_along_its_axis`, `a_pinion_holding_two_racks_through_lossy_meshes_holds_both` (two lossy meshes from one pinion held).
 
 ## Closed loops
 
@@ -2620,7 +2698,14 @@ over-constrain or pull open ("The design check"). In a run, a step at
 a singular pose, its rows' least singular value under sqrt(eps_p / L)
 (`scene_bounds.PIN_GAP.high` (1e-6) m, L the loop's span), or one whose
 Newton took the least-norm direction with a loop row in it, is a
-`loop_singular` event, once a spell ("The events").
+`loop_singular` event, once a spell ("The events"). A loop there is the
+pins and slots joined by a joint coordinate their rows read, every
+coordinate on either pinned body's chain. The least-norm direction is the
+whole step's, so a step left singular by any row raises the event on
+every loop of the scene, at a pose far from a dead point: a stuck
+friction row or a seated law or stop that holds what the loop already
+holds, a redundant contact. Its `least_norm` is then True and its `sigma`
+over its `bound`; a dead point reads `sigma` under it.
 
 **What is refused.** The reader refuses by name (exit 65,
 `scene-format.md`'s rules): a body with no joint on its chain to the
@@ -2735,7 +2820,8 @@ viewer's pins, `ui/e2e/pin.spec.ts` drawing and naming them),
 `docs/examples/15-linkage/claims.json` (a crank-rocker four-bar with a
 motor and a load on its rocker: the rocker's sweep and the pin's peak
 reaction) and
-`the_linkages_sweep_and_peak_reaction_are_derived_from_its_scene`.
+`the_linkages_sweep_and_peak_reaction_are_derived_from_its_scene`;
+`a_least_norm_step_is_a_loop_singular_on_every_loop_whatever_row_made_it` (rung AJ.13).
 
 ## Twisted segments
 
@@ -3214,6 +3300,21 @@ stops so and its cord is stiff and damped, a larger
 `tendons.settings.newton_tol` (3e-8 N for that cord) is the way round
 it, at that tolerance's cost in every step.
 
+**Choosing `newton_tol`.** It is the residual every row of the step is
+accepted at, each in its own unit (N on a slide's momentum row, N m on a
+hinge's), so it is the run's force resolution, and two judgements read
+it: an open contact's force is zero to it (`contact_close` and
+`contact_open`, "The events"), and a law's gap is held to its reach on
+the row, `newton_tol` times h squared over the largest coordinate's mass
+(`law_open`). Leave it at its default unless a run stops with "the step
+does not converge" on a row "at float64's floor": that row cannot be
+resolved to the tolerance in float64 at the scale its stiffness gives it
+(the stiff damped cord above, a stiff bumper, a heavy chain's rows), and
+a larger tolerance is the way round it, as it is for that cord. Raising
+it coarsens both judgements by the same factor. A stop "not at
+float64's floor" names a row far from its floor, which the tolerance
+does not decide.
+
 A run without `damping` rings for as long as it runs, and takes its
 steps all the same: `building-scenes.md`'s counterweight, without
 `damping` and with its counterweight against its top stop, runs `20` s
@@ -3299,7 +3400,8 @@ friction_handover and chain_catch: a chain letting go of slides held by their dr
 slack chain coming taut across stuck slides, both run through their
 rescued steps; handover_corner: the chain letting go with a segment
 resting at its slack corner, run through the rescues the arming gives;
-unarmed, as 1.7.1 ran it, through its third pass).
+unarmed, as 1.7.1 ran it, through its third pass);
+`a_contacts_force_at_the_solvers_zero_writes_no_event` and `a_held_law_at_its_reach_writes_no_law_spell` (rung AJ.13: the two judgements the tolerance sets).
 
 ## The start checks
 
@@ -3505,7 +3607,10 @@ The classes, each with its rule:
   (1e-06), G the difference of the line's two ends read along its
   direction at rest, not of its length, so a magnet laid touching (its
   gap under the step) reads as any other. On a lone joint that is Q over G: a door's load along the line,
-  a lid's spring moment less its weight's over the magnet's lever. Stops,
+  a lid's spring moment less its weight's over the magnet's lever. A
+  magnet whose line no free joint moves along at rest (its line square
+  to every motion the drives leave free, G zero) has no pull to compare
+  and is not judged, and no note says so. Stops,
   contacts, pins, slots, laws between joints and couplings are left out, as for
   `pin_load`, and a bumper is counted at its push as laid, though a seat
   on the magnet's own points eases as soon as the gap opens. The WARN
@@ -3607,7 +3712,8 @@ The classes, each with its rule:
   scene's pose from one of its joints to a pin's point) under sqrt(eps_p
   / L): a dead point of the loop as its drives move it, the toggle at
   straight, where the drive no longer moves the other joints and a run
-  takes least-norm steps (`loop_singular`, "The events"). A loop here is
+  takes least-norm steps (`loop_singular`, "The events", which a run
+  also raises for a least-norm step any other row causes). A loop here is
   the run's: the pins and slots joined by a joint their rows read. Its
   region `loop PINS: JOINTS` names the loop's pins and slots and the
   driven joints; the reason gives the pose's time, the value and the
@@ -3635,7 +3741,11 @@ The classes, each with its rule:
   the run holds it to. WARN when such a screw has no drive: whatever
   moves it along its axis moves it the way it locks, so it stays where it
   is laid; its adjustment is a motor on it or a pitch over that
-  circumference times mu_eff. Where a drive turns it, a note instead,
+  circumference times mu_eff. Only a drive on the screw itself counts (an
+  angle, a velocity or a motor in `drives[]`): a screw turned through a
+  belt, a coupling or a law from a driven part is warned as undriven,
+  though the run turns it as the belt or the mesh drives it; read the
+  WARN there as its own load's not turning it. Where a drive turns it, a note instead,
   naming the angles and its raising efficiency tan(lambda) / tan(lambda +
   phi): the lead screw that holds its load with the motor off (an angle
   table or a velocity turns it whatever the thread's friction, and the
@@ -3722,7 +3832,9 @@ The classes, each with its rule:
   capstan bound (see "Friction at a node"). The binding pulley is the
   smaller mu theta of the motor's and its load's (a pulley fixed, driven
   or with anything on it but the belt; a free pulley is an idler, or the
-  load when the motor's is the only other), a `teeth` wrap left out. On
+  load when the motor's is the only other), a `teeth` wrap left out; a
+  belt whose wraps are all toothed cannot slip, has no binding pulley and
+  is not judged, and no note says so. On
   fixed centres `dT = (e - 1) S0 / (L + L_t (e - 1))`, `S0` the sum of
   the segments' rest lengths times the tensions they are laid at, `L`
   their sum, `L_t` the tight side's: for two pulleys at one pretension
@@ -3942,7 +4054,8 @@ friction that reads them, rung AA.4),
 pin load, rung AA.5), `docs/examples/19-arm/claims.json` (a two-link
 printed arm lifted by a motor at each joint: each pin's load at rest
 and its peak, each pin's friction over its load, and the design
-check's REFUSE on an undersized pin).
+check's REFUSE on an undersized pin);
+`a_belt_driven_self_locking_screw_is_warned_as_undriven` (rung AJ.13), `a_magnet_square_to_its_joints_motion_is_not_judged`, `a_belt_whose_wraps_are_all_toothed_is_not_judged_and_nothing_says_so`.
 
 ## The events
 
@@ -4013,7 +4126,11 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   loaded from the start closes at the first frame after it. Judged at the
   output frames: a spell shorter than an output interval is not seen.
   Values: `contact` (its name), `gap` (m), and on a close `normal` and
-  `friction` (N, the size of its friction vector).
+  `friction` (N, the size of its friction vector). These are the frame's
+  forces, the last step's: a contact that closed in the step ending at
+  that frame reads the force that stopped its approach, an impulse spread
+  over that one step, which grows as the step shrinks, not the load it
+  then rests under; read a seated contact's load at a later frame.
 - `contact_past` (`body`, the contact's `body_a`): a contact's gap below
   minus `solver.stop_past` (1e-6) m, as `joint_past_stop`. A patch open
   because it came round its face's edge from behind reads a gap that is
@@ -4030,8 +4147,11 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   a frame, so a click is counted the same at any output rate, and written
   even when the run fails or stops before the next frame (as
   `loop_singular`). A spell that opens and closes within one step is not
-  seen. Values: `law` (its name), `q_a` (`body_a`'s coordinate at that
-  step, rad or m), and on a close `tooth`: for a law with a `period`, the
+  seen. A spell is the follower off its table, not a tooth: a follower
+  lifted clear while the wheel turns several teeth under it is one spell,
+  one `law_open` and one `law_close`, so count teeth from the closes'
+  `tooth`, not from the closes. Values: `law` (its name), `q_a`
+  (`body_a`'s coordinate at that step, rad or m), and on a close `tooth`: for a law with a `period`, the
   whole periods `q_a` is past the table's first row (the tooth it landed
   on, one more at each click of a wheel turned forward), `None` for a
   table without one.
@@ -4132,7 +4252,11 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   when the step's Newton took the least-norm direction (its system
   singular) with a loop row in it. That is a toggle at its dead point (the
   drive meets it) and a parallelogram through its flat pose (a change
-  point, where two branches meet). Judged at every step, not at the
+  point, where two branches meet), and also any other row that left the
+  step singular (a stuck friction row, a seated law or stop holding what
+  the loop holds, a redundant contact): the least-norm direction is the
+  step's, so it is raised on every loop, with `least_norm` True and
+  `sigma` over its `bound` ("Closed loops"). Judged at every step, not at the
   output frames: the event is at the step the spell begins, a spell
   shorter than an output interval is seen, and a spell begun after the
   last frame is written when the run then fails or stops (a toggle driven
@@ -4189,13 +4313,16 @@ tier), `faults_events_and_summary_equal_the_reference`,
 `a_closed_cord_run_writes_n_segments_and_nodes_and_one_slip_event`,
 `a_magnet_pulled_off_is_one_release_and_one_holding_none`,
 `a_bumper_struck_is_one_event_a_closing_and_one_pressed_none`,
-`a_force_law_run_writes_its_release_and_strike_rows`.
+`a_force_law_run_writes_its_release_and_strike_rows`;
+`a_contact_closes_normal_is_its_closing_steps_impulse_over_the_step` (rung AJ.13), `a_periodic_laws_spell_may_pass_several_teeth`, `a_least_norm_step_is_a_loop_singular_on_every_loop_whatever_row_made_it`.
 
 ## The energy balance
 
 `tendon.npz`'s `energy` holds, at each frame, in joules: `in` (work done
 on the mechanism by the drives, gravity and the loads), `node` (lost to
-friction at vias, wraps and runners, the slides' drag included), `damp` (lost
+friction at vias, wraps and runners, a cord's drag where it slides
+over a node, `solver.node_drag` (1e-7), included; a joint's own `drag`, a
+slide's or a hinge's, is in `slide`), `damp` (lost
 in the cords' damping, with the stored energy a damped cord carries over
 its nodes: "Friction at a node"; in the springs' dampers; and since
 1.20.0 in a damper's and a bumper's),
@@ -4229,6 +4356,15 @@ it (T1/tackle_mu0's corners 3.456e-5 J). What it cannot tell: where the
 energy went, or whether a number is right. Involve does not warn about
 the balance.
 
+**The step's own damping, its rate.** Backward Euler takes from an
+undamped oscillation of angular frequency w the same share of its energy
+at every step: what it keeps is `1 / (1 + (w h)^2)` of what it had, so
+after a time t its energy is `(1 + (w h)^2)^(-t / h)` of the start's,
+about `exp(-w^2 h t)` while `w h` is small. That is a damping ratio of
+`w h / 2`, which halves with the step: a mode much faster than the
+motion a run is about (a stiff cord's, a contact's) is damped by the
+step at once, and a slow one keeps its energy for many periods.
+
 Involve's tests hold the record to this at every frame (the ladder
 harness's energy walk, `crates/involve/tests/ladders.rs`): every ladder
 case, docs example and golden run is run at its step and at half of it
@@ -4258,7 +4394,8 @@ a lever's tip books mu N times its travel), `the_contact_cases_record`
 `docs/examples/17-latch/claims.json` (a tooth sliding off a latch's nose,
 its friction in slide), `docs/examples/18-cam/claims.json` (a pawl's
 clicks, its landings named as catches), `hang_static_stretch`,
-`t_1_work` (full tier).
+`t_1_work` (full tier);
+`the_steps_own_damping_is_backward_eulers_rate` (rung AJ.13: backward Euler's share kept a step, at two steps), `a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame` (a joint's drag booked as slide).
 
 ## The output quantities
 

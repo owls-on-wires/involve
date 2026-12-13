@@ -655,6 +655,12 @@ impl Ran {
 /// `involve run -q` on `scene` (its JSON) in a scratch folder named
 /// `name`: the exit status, stderr, and the output folder.
 fn launch(name: &str, scene: &str) -> (Option<i32>, String, PathBuf) {
+    launch_with(name, scene, &[])
+}
+
+/// [`launch`] with `involve run`'s further arguments `args` (rung AJ.13:
+/// `--no-check` for a guide drawn on no mesh).
+fn launch_with(name: &str, scene: &str, args: &[&str]) -> (Option<i32>, String, PathBuf) {
     let d = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), name);
     std::fs::create_dir_all(&d).unwrap();
     let sc = d.join("scene.json");
@@ -666,6 +672,7 @@ fn launch(name: &str, scene: &str) -> (Option<i32>, String, PathBuf) {
         .arg("--out")
         .arg(&out)
         .arg("-q")
+        .args(args)
         .output()
         .unwrap();
     (
@@ -676,7 +683,12 @@ fn launch(name: &str, scene: &str) -> (Option<i32>, String, PathBuf) {
 }
 
 fn run_scene(name: &str, scene: &str) -> Ran {
-    let (code, err, out) = launch(name, scene);
+    run_scene_with(name, scene, &[])
+}
+
+/// [`run_scene`] with `involve run`'s further arguments `args`.
+fn run_scene_with(name: &str, scene: &str, args: &[&str]) -> Ran {
+    let (code, err, out) = launch_with(name, scene, args);
     assert_eq!(code, Some(0), "{name}: {err}");
     let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
     let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
@@ -3205,4 +3217,918 @@ fn the_force_laws_section_states_its_rules_and_names_its_proofs() {
         examples.len(),
         tests.len()
     );
+}
+
+// GitHub #31's doc items (rung AJ.13, 1.23.1's item 9): each sentence the
+// page gained for an item, shown on the smallest scene that shows it.
+
+/// `involve check --design` on `scene` (its JSON) in a scratch folder named
+/// `name`: its exit status and its standard output.
+fn design(name: &str, scene: &str) -> (Option<i32>, String) {
+    let d = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), name);
+    std::fs::create_dir_all(&d).unwrap();
+    let sc = d.join("scene.json");
+    std::fs::write(&sc, scene).unwrap();
+    let o = Command::new(BIN)
+        .arg("check")
+        .arg("--design")
+        .arg(&sc)
+        .output()
+        .unwrap();
+    (
+        o.status.code(),
+        String::from_utf8_lossy(&o.stdout).into_owned(),
+    )
+}
+
+/// docs/model.md's "Drives", `noback` (#31 item 14): the hold takes the
+/// joint at the first step whose end reads the duty zero, so a joint still
+/// turning is stopped in that one step.  A 0.05 kg arm on a vertical axis
+/// (gravity does no work on it) spun up by its motor at full duty for 0.1 s,
+/// its duty then stepped to zero over one step: at the frame before, the
+/// arm turns at some 40 rad/s; at the first frame read zero it is still,
+/// and the drive that held it there is the arm's momentum over the one
+/// step, `I w / h`, an impulse spread over the step.
+#[test]
+fn a_no_backs_catch_stops_its_joint_in_one_step() {
+    let (h, inertia) = (1e-4, 1e-4);
+    let scene = format!(
+        r#"{{"involve_scene": 3,
+ "bodies": [{{"name": "Hook", "kind": "fixed"}},
+  {{"name": "Arm", "kind": "hinge", "axis": [0, 0, 1], "mass": 0.05,
+    "inertia": [[{inertia}, 0, 0], [0, {inertia}, 0], [0, 0, {inertia}]]}}],
+ "drives": [{{"body": "Arm", "type": "motor", "stall_torque": 0.05, "noload_speed": 1000,
+   "duty": [[0, 1], [0.1, 1], [0.1001, 0]]}}],
+ "scenario": {{"duration": 0.102, "output_rate": {rate}, "gravity": [0, 0, -9.81]}},
+ "solver": {{"mode": "tendon"}},
+ "tendons": {{"joints": [{{"body": "Arm", "noback": true}}],
+  "settings": {{"step": {h}}},
+  "cables": [{{"name": "c", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+  "nodes": [{{"type": "end", "body": "Hook", "point": [0.1, 0, 0]}},
+            {{"type": "end", "body": "Hook", "point": [0.1, 0, 0.1]}}]}}]}}}}"#,
+        rate = 1.0 / h
+    );
+    let ran = run_scene("model_noback_catch", &scene);
+    let nf = {
+        let (_, shape, _) = ran.arrays.iter().find(|(n, _, _)| n == "t").unwrap();
+        shape[0]
+    };
+    let at = |f: usize| {
+        (
+            ran.row("t", f)[0],
+            ran.row("v", f)[0],
+            ran.row("drive", f)[0],
+        )
+    };
+    let caught = (0..nf)
+        .find(|&f| at(f).0 > 0.1 + 0.5 * h)
+        .expect("a frame past the duty's drop");
+    let (t0, w0, _) = at(caught - 1);
+    let (t1, w1, d1) = at(caught);
+    println!(
+        "frame {}: t {t0} s, the arm at {w0} rad/s; frame {caught}: t {t1} s, {w1} rad/s, \
+         the hold's torque {d1} N m against I w / h {}",
+        caught - 1,
+        inertia * w0 / h
+    );
+    assert!(w0 > 10.0, "the arm turns before the drop: {w0}");
+    assert!(w1.abs() <= 1e-9, "held in the one step: {w1}");
+    assert!(
+        (d1.abs() - inertia * w0 / h).abs() <= 0.05 * inertia * w0 / h,
+        "the hold's torque {d1} is the impulse over the step"
+    );
+    for f in caught..nf {
+        assert!(at(f).1.abs() <= 1e-9, "held after: {:?}", at(f));
+    }
+}
+
+/// docs/model.md's "The energy balance" (#31 item 16): the step's own
+/// damping is backward Euler's.  An undamped mass on a joint spring (1 kg,
+/// k 100 N/m, so w = 10 rad/s) laid 10 mm off its rest at a step of 1 ms:
+/// each step multiplies its energy by exactly `1 / (1 + (w h)^2)`, so after
+/// n steps kinetic plus elastic is the start's times that to the n, which
+/// is `exp(-w^2 h t)` while `w h` is small, a damping ratio of `w h / 2`;
+/// halving the step halves it.
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the closed form's symbols, as the doc names them"
+)]
+fn the_steps_own_damping_is_backward_eulers_rate() {
+    let (m, k, x0) = (1.0_f64, 100.0_f64, 0.01_f64);
+    let w = (k / m).sqrt();
+    for h in [1e-3_f64, 5e-4] {
+        let scene = format!(
+            r#"{{"involve_scene": 3,
+ "bodies": [{{"name": "Frame", "kind": "fixed"}},
+  {{"name": "M", "kind": "slide", "axis": [1, 0, 0], "mass": {m}}}],
+ "scenario": {{"duration": 1, "output_rate": 10, "gravity": [0, 0, -9.81]}},
+ "solver": {{"mode": "tendon"}},
+ "tendons": {{"settings": {{"step": {h}}},
+  "springs": [{{"name": "s", "joint": "M", "stiffness": {k}, "rest": {rest}}}],
+  "cables": [{{"name": "c", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+  "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
+            {{"type": "end", "body": "Frame", "point": [0, 0.1, 0.1]}}]}}]}}}}"#,
+            rest = -x0
+        );
+        let ran = run_scene(&format!("model_step_damping_{h}"), &scene);
+        let names = ran.names("energy");
+        let col = |n: &str| names.iter().position(|x| x == n).unwrap();
+        let e = |f: usize| {
+            let r = ran.row("energy", f);
+            r[col("kinetic")] + r[col("elastic")]
+        };
+        let start = 0.5 * k * x0 * x0;
+        assert!((e(0) - start).abs() <= 1e-12 * start, "{} {start}", e(0));
+        let n = (1.0 / h).round();
+        let want = (1.0 + (w * h).powi(2)).powf(-n);
+        let got = e(usize::MAX) / e(0);
+        println!(
+            "h {h} s: energy kept over {n} steps {got}, (1 + (w h)^2)^-n {want}, exp(-w^2 h t) {}, \
+             the ratio w h / 2 = {}",
+            (-w * w * h).exp(),
+            w * h / 2.0
+        );
+        assert!((got - want).abs() <= 1e-6 * want, "{got} against {want}");
+    }
+}
+
+/// docs/model.md's "The design check", `screw` (#31 item 21): only a drive
+/// on the screw itself counts.  A self-locking lead screw (pitch 2 mm, its
+/// thread's radius 4 mm, mu 0.2) turned by a belt from a motor's pulley is
+/// warned as undriven, though the run lifts it: the WARN says its own load
+/// cannot turn it, and nothing about the belt.
+#[test]
+fn a_belt_driven_self_locking_screw_is_warned_as_undriven() {
+    let scene = r#"{"involve_scene": 3, "friction": [["belt", "rubber", 0.5]],
+ "bodies": [{"name": "Frame", "kind": "fixed"},
+  {"name": "Pulley", "kind": "hinge", "position": [0.05, 0, 0.1], "axis": [0, 0, 1], "mass": 0.05,
+   "material": "rubber", "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 2e-5]]},
+  {"name": "Lead", "kind": "screw", "position": [0, 0, 0.1], "axis": [0, 0, 1], "pitch": 0.002,
+   "hand": "right", "mass": 2, "material": "rubber",
+   "inertia": [[1e-4, 0, 0], [0, 1e-4, 0], [0, 0, 2e-5]]}],
+ "drives": [{"body": "Pulley", "type": "motor", "stall_torque": 2, "noload_speed": 100,
+   "torque_limit": 0.1}],
+ "scenario": {"gravity": [0, 0, -9.81], "duration": 0.2, "output_rate": 100},
+ "solver": {"mode": "tendon"},
+ "tendons": {"cables": [{"name": "belt", "closed": true, "EA": 2000, "diameter": 0.001,
+   "material": "belt", "damping": 0.002, "pretension": 20,
+   "nodes": [{"type": "wrap", "body": "Pulley", "point": [0, 0, 0], "axis": [0, 0, 1], "radius": 0.01},
+             {"type": "wrap", "body": "Lead", "point": [0, 0, 0], "axis": [0, 0, 1], "radius": 0.01}]}],
+  "joints": [{"body": "Lead", "mu": 0.2, "radius": 0.004}],
+  "settings": {"step": 0.0001}}}"#;
+    let (code, out) = design("model_screw_belt_design", scene);
+    println!("{out}");
+    assert_eq!(code, Some(0), "a WARN and no REFUSE: {out}");
+    assert!(
+        out.contains("screw Lead: self-locking") && out.contains("no drive turns it"),
+        "{out}"
+    );
+    let ran = run_scene("model_screw_belt", scene);
+    let travel = ran.last("q")[1];
+    println!("the screw's travel at the end: {travel} m");
+    assert!(travel > 1e-3, "the belt lifts the screw: {travel}");
+}
+
+/// The frames of `ran`.
+fn frames(ran: &Ran) -> usize {
+    ran.arrays.iter().find(|(n, _, _)| n == "t").unwrap().1[0]
+}
+
+/// A value of `ran`'s events.csv row `row` (its `key=value` field).
+fn event_value(row: &str, key: &str) -> f64 {
+    let at = row
+        .find(&format!(" {key}="))
+        .unwrap_or_else(|| panic!("{key} in {row}"));
+    let v = &row[at + key.len() + 2..];
+    v.split([' ', ',']).next().unwrap().parse().unwrap()
+}
+
+/// docs/model.md's "The events", `contact_close` (#31 item 4): a close's
+/// `normal` is the frame's force, so a contact that closes at the step
+/// ending at that frame reads the force that stopped the approach, spread
+/// over that one step: an impulse over h, not the seated load.  A 0.1 kg
+/// nose dropped 1 mm onto a face, a frame a step: its close reads a
+/// hundred times its weight at h = 0.1 ms and more at half that step, its
+/// impulse never more than the momentum it stopped (plus the weight's over
+/// the step), and the last frame reads the weight, m g.
+#[test]
+fn a_contact_closes_normal_is_its_closing_steps_impulse_over_the_step() {
+    let (m, g, drop) = (0.1_f64, 9.81_f64, 0.001_f64);
+    let v = (2.0 * g * drop).sqrt();
+    let mut closes = Vec::new();
+    for h in [1e-4_f64, 5e-5] {
+        let scene = format!(
+            r#"{{"involve_scene": 16, "mesh_deflection": 1e-06,
+ "bodies": [{{"name": "Frame", "kind": "fixed",
+   "guides": [{{"kind": "face", "name": "top", "point": [0, 0, 0], "normal": [0, 0, 1], "u": [1, 0, 0],
+               "u0": -0.05, "u1": 0.05, "v0": -0.05, "v1": 0.05}}]}},
+  {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
+  {{"name": "Drop", "kind": "slide", "position": [0, 0, {drop}], "axis": [0, 0, 1], "mass": {m},
+   "guides": [{{"kind": "face", "name": "nose", "point": [0, 0, 0], "normal": [0, 0, -1], "u": [1, 0, 0],
+               "u0": -0.002, "u1": 0.002, "v0": -0.002, "v1": 0.002}}]}}],
+ "scenario": {{"gravity": [0, 0, -{g}], "duration": 0.03, "output_rate": {rate},
+  "contacts": [{{"name": "seat", "body_a": "Drop", "guide_a": "nose", "body_b": "Frame", "guide_b": "top"}}]}},
+ "solver": {{"mode": "tendon"}},
+ "tendons": {{"settings": {{"step": {h}}},
+  "cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+    "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0]}},
+              {{"type": "end", "body": "Anchor", "point": [0, 0, 0]}}]}}]}}}}"#,
+            rate = (1.0 / h).round()
+        );
+        let ran = run_scene_with(&format!("model_contact_close_{h}"), &scene, &["--no-check"]);
+        let rows: Vec<&str> = ran
+            .events
+            .lines()
+            .filter(|l| l.contains(",contact_close,"))
+            .collect();
+        assert_eq!(rows.len(), 1, "{}", ran.events);
+        let normal = event_value(rows[0], "normal");
+        let seated = ran.last("contact_normal")[0];
+        println!(
+            "h {h} s: the close's normal {normal} N (its impulse {} N s, the momentum stopped m v \
+             {} N s); the last frame's {seated} N against m g {}",
+            normal * h,
+            m * v,
+            m * g
+        );
+        assert!(normal > 50.0 * m * g, "an impact, not the load: {normal}");
+        assert!(normal * h <= m * v + m * g * h, "{normal}");
+        assert!((seated - m * g).abs() <= 1e-6 * m * g, "{seated}");
+        closes.push(normal);
+    }
+    assert!(
+        closes[1] > closes[0],
+        "the finer step's close is the larger: {closes:?}"
+    );
+}
+
+/// docs/model.md's "Laws between joints" (#31 item 7): a law on a chained
+/// `body_b` reads its coordinate relative to its parent, and its push acts
+/// on that joint, between the body and its parent.  A 0.1 kg follower on a
+/// slide carried by an arm turned at 20 rad/s about a vertical axis, held at
+/// its laid place on the arm (`q_b <= 0`) by a law from a cam held still:
+/// the arm turns 2 rad in the world while the follower's coordinate stays
+/// at its table's 0, and the law's force is the centripetal force the
+/// follower's circle takes, m w^2 r.
+#[test]
+fn a_law_on_a_chained_follower_reads_and_pushes_its_joint_on_the_parent() {
+    let (m, w, r) = (0.1_f64, 20.0_f64, 0.05_f64);
+    let scene = format!(
+        r#"{{"involve_scene": 12,
+ "bodies": [{{"name": "Frame", "kind": "fixed"}},
+  {{"name": "Cam", "kind": "driven", "position": [0, 0.3, 0], "axis": [0, 1, 0], "mass": 0.05,
+    "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]}},
+  {{"name": "Arm", "kind": "driven", "axis": [0, 0, 1], "mass": 0.05,
+    "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]}},
+  {{"name": "Follower", "kind": "slide", "parent": "Arm", "position": [{r}, 0, 0],
+    "axis": [1, 0, 0], "mass": {m}}}],
+ "drives": [{{"body": "Cam", "type": "angle", "angle": [[0, 0], [1, 0]]}},
+  {{"body": "Arm", "type": "velocity", "velocity": {w}}}],
+ "scenario": {{"gravity": [0, 0, -9.81], "duration": 0.1, "output_rate": 100}},
+ "solver": {{"mode": "tendon"}},
+ "tendons": {{"settings": {{"step": 0.0001}},
+  "cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+    "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.3]}},
+              {{"type": "end", "body": "Frame", "point": [0, 0.5, 0.3]}}]}}],
+  "laws": [{{"name": "keep", "body_a": "Cam", "body_b": "Follower", "sense": "<=",
+             "profile": [[0, 0], [1, 0]]}}]}}}}"#
+    );
+    let ran = run_scene("model_law_chained", &scene);
+    let q = ran.last("q");
+    let force = ran.last("law_force")[0];
+    println!(
+        "the arm at {} rad, the follower's coordinate on it {} m; the law's force {force} \
+         against m w^2 r {}",
+        q[1],
+        q[2],
+        m * w * w * r
+    );
+    assert!((q[1] - w * 0.1).abs() <= 1e-9, "{q:?}");
+    assert!(q[2].abs() <= 1e-9, "{q:?}");
+    assert!(
+        (force.abs() - m * w * w * r).abs() <= 1e-3 * m * w * w * r,
+        "{force}"
+    );
+}
+
+/// The geared pair of #31's items 8 and 18: a pinion (pitch radius 10 mm)
+/// given by `table` driving a gear (20 mm, 1e-5 kg m^2 about its axis)
+/// meshing outside, `backlash` rad, a step of `h`, a frame a step.
+fn gears(table: &str, backlash: f64, h: f64, duration: f64) -> String {
+    format!(
+        r#"{{"involve_scene": 8,
+ "bodies": [{{"name": "Frame", "kind": "fixed"}},
+  {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
+  {{"name": "Pinion", "kind": "driven", "position": [0, 0, 0.1], "axis": [1, 0, 0], "mass": 0.01,
+    "inertia": [[1e-6, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]}},
+  {{"name": "Gear", "kind": "hinge", "position": [0, 0.03, 0.1], "axis": [1, 0, 0], "mass": 0.03,
+    "inertia": [[1e-5, 0, 0], [0, 5e-6, 0], [0, 0, 5e-6]]}}],
+ "drives": [{{"body": "Pinion", "type": "angle", "angle": {table}}}],
+ "scenario": {{"gravity": [0, 0, -9.81], "duration": {duration}, "output_rate": {rate}}},
+ "solver": {{"mode": "tendon"}},
+ "tendons": {{"settings": {{"step": {h}}},
+  "cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+    "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
+              {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
+  "couplings": [{{"name": "mesh", "body_a": "Pinion", "body_b": "Gear",
+    "pitch_radius_a": 0.01, "pitch_radius_b": 0.02, "backlash": {backlash}}}]}}}}"#,
+        rate = (1.0 / h).round()
+    )
+}
+
+/// docs/model.md's "Couplings" (#31 item 8): the band is centred at the
+/// lay, where a table gives `body_a` its first value, not at the drawn
+/// pose.  The pinion's table starts at 0.5 rad (the drawn pose is 0) and
+/// turns it 3 rad/s; with a backlash of 0.2 rad the gear (ratio -1/2) is
+/// left still and unpushed until the pinion has turned half the band over
+/// the ratio, 0.2 rad from its table's start, at 1/15 s, and pushed from
+/// there.  Centred at the drawn pose the band would have been seated from
+/// the first step (d = 0.25 rad past its 0.1).
+#[test]
+fn a_couplings_band_is_centred_where_a_table_lays_body_a() {
+    let h = 1e-4;
+    let ran = run_scene(
+        "model_coupling_lay",
+        &gears("[[0, 0.5], [0.1, 0.8]]", 0.2, h, 0.1),
+    );
+    let first = (1..frames(&ran))
+        .find(|&f| ran.row("coupling_force", f)[0].abs() > 0.0)
+        .expect("the band seats");
+    let t = ran.row("t", first)[0];
+    let want = (0.1 / 0.5) / 3.0;
+    println!(
+        "the band first pushes at t {t} s (the pinion's turn from its start {}) against {want}; \
+         the gear before it {} rad",
+        3.0 * t,
+        ran.row("q", first - 1)[1]
+    );
+    assert!((t - want).abs() <= 2.0 * h, "{t} against {want}");
+    for f in 0..first {
+        assert!(ran.row("q", f)[1].abs() <= 1e-12, "frame {f}");
+    }
+    assert!(ran.last("q")[1].abs() > 1e-3);
+}
+
+/// docs/model.md's "Drives" (#31 item 18): a table's corner is a jump in
+/// the given rate, and whatever the drive carries seated (a gear in mesh,
+/// a body on a stop or a contact) takes that jump in the one step, as an
+/// impulse over the step.  The pinion's table holds 0 rad to 0.05 s, then
+/// turns 6 rad/s; at backlash 0 the gear's mesh force at the corner's step
+/// is the gear's momentum change over it, `I_B |ratio| 6 / h`, twice as
+/// large at half the step, and none once the rate is steady.
+#[test]
+fn a_tables_corner_is_an_impulse_through_a_seated_mesh() {
+    let (i_b, ratio, rate) = (1e-5_f64, 0.5_f64, 6.0_f64);
+    for h in [1e-4_f64, 5e-5] {
+        let ran = run_scene(
+            &format!("model_table_corner_{h}"),
+            &gears("[[0, 0], [0.05, 0], [0.1, 0.3]]", 0.0, h, 0.07),
+        );
+        let nf = frames(&ran);
+        let (f_max, peak) = (0..nf)
+            .map(|f| (f, ran.row("coupling_force", f)[0].abs()))
+            .fold((0, 0.0), |a, b| if b.1 > a.1 { b } else { a });
+        let want = i_b * ratio * rate / h;
+        println!(
+            "h {h} s: the mesh's peak {peak} N m at t {} s against I_B ratio w / h {want}; at the \
+             end {}",
+            ran.row("t", f_max)[0],
+            ran.last("coupling_force")[0]
+        );
+        assert!((ran.row("t", f_max)[0] - 0.05).abs() <= 1.5 * h);
+        assert!((peak - want).abs() <= 1e-3 * want, "{peak} against {want}");
+        assert!(ran.last("coupling_force")[0].abs() <= 1e-6 * want);
+    }
+}
+
+/// docs/model.md's "Force laws" (#31 item 9): a bumper pushes along the
+/// line between its ends, so across that line it holds nothing: pushed,
+/// the line tilts with the body's offset and its push grows the offset, an
+/// inverted pendulum's `x0 cosh(sqrt(P / (m L)) t)`.  A 0.1 kg body on a
+/// level slide along x, a soft bumper (100 N/m) from a world point 0.1 m
+/// under it laid at a 1 N preload, the body laid 1 mm off the point: it
+/// is pushed away along the slide, its offset after 0.2 s that law's
+/// (P / (m L) = 100 s^-2) within 2 %.  A free body set on such lines
+/// (rubber feet) is not seated by them.
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the closed form's symbols, as the doc names them"
+)]
+fn a_bumper_line_pushes_a_body_off_it_sideways() {
+    let (m, p, l, x0, t) = (0.1_f64, 1.0_f64, 0.1_f64, 0.001_f64, 0.2_f64);
+    let scene = format!(
+        r#"{{"involve_scene": 16,
+ "bodies": [{{"name": "Frame", "kind": "fixed"}},
+  {{"name": "Puck", "kind": "slide", "position": [{x0}, 0, 0], "axis": [1, 0, 0], "mass": {m}}}],
+ "scenario": {{"gravity": [0, 0, -9.81], "duration": {t}, "output_rate": 100}},
+ "solver": {{"mode": "tendon"}},
+ "tendons": {{"settings": {{"step": 0.0001}},
+  "cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+    "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.3]}},
+              {{"type": "end", "body": "Frame", "point": [0, 0.5, 0.3]}}]}}],
+  "forces": [{{"kind": "bumper", "name": "foot", "body_a": "Puck", "point_a": [0, 0, 0],
+    "point_b": [0, 0, -{l}], "stiffness": 100, "preload": {p}}}]}}}}"#
+    );
+    let ran = run_scene("model_bumper_sideways", &scene);
+    let x = x0 + ran.last("q")[0];
+    let want = x0 * ((p / (m * l)).sqrt() * t).cosh();
+    println!("the body's offset after {t} s: {x} m against x0 cosh(sqrt(P / (m L)) t) {want}");
+    assert!((x - want).abs() <= 0.02 * want, "{x} against {want}");
+}
+
+/// docs/model.md's "Contacts" (#31 item 10): a body held by the friction
+/// of three pads is held in more ways than it has motions, so the step's
+/// split of the friction among them is its least-norm one.  The design
+/// fixture `contact/coplanar_three` (a free tote on three pads with mu 0.25
+/// on a tray a table tilts) runs, its least-norm directions counted on
+/// `involve run`'s line; the same tote on frictionless pads takes none.
+#[test]
+fn a_body_on_three_friction_pads_takes_least_norm_steps() {
+    let text =
+        std::fs::read_to_string(root().join("tests/design/contact/coplanar_three/scene.json"))
+            .unwrap();
+    let count = |name: &str, text: &str| {
+        let d = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), name);
+        std::fs::create_dir_all(&d).unwrap();
+        // the fixture's meshes beside its scene
+        let meshes = root().join("tests/design/contact/coplanar_three/meshes");
+        std::fs::create_dir_all(d.join("meshes")).unwrap();
+        for e in std::fs::read_dir(&meshes).unwrap() {
+            let e = e.unwrap();
+            std::fs::copy(e.path(), d.join("meshes").join(e.file_name())).unwrap();
+        }
+        std::fs::write(d.join("scene.json"), text).unwrap();
+        let o = Command::new(BIN)
+            .arg("run")
+            .arg(d.join("scene.json"))
+            .arg("--out")
+            .arg(d.join("out"))
+            .arg("-q")
+            .output()
+            .unwrap();
+        // the run's line is on standard output, its notes on standard error
+        let err = format!(
+            "{}{}",
+            String::from_utf8_lossy(&o.stderr),
+            String::from_utf8_lossy(&o.stdout)
+        );
+        assert_eq!(o.status.code(), Some(0), "{err}");
+        let at = err
+            .find(" least-norm directions")
+            .unwrap_or_else(|| panic!("{err}"));
+        let n: u64 = err[..at]
+            .rsplit([' ', ','])
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        (n, err)
+    };
+    let (rough, line) = count("model_three_pads", &text);
+    let smooth_text = text.replace("\"mu\": 0.25", "\"mu\": 0.0");
+    assert_eq!(smooth_text.matches("\"mu\": 0.0").count(), 3);
+    let (smooth, _) = count("model_three_pads_mu0", &smooth_text);
+    println!("with friction: {line}; frictionless: {smooth} least-norm directions");
+    assert!(rough > 100, "{rough}");
+    assert_eq!(smooth, 0);
+}
+
+/// docs/model.md's "Every element on a joint of more than one coordinate"
+/// (#31 item 15): a motor on a cylindrical joint is refused, and a belt
+/// from a motor on a hinge turns it.  A spindle on a cylindrical joint
+/// (vertical) with a 10 mm wrap, belted to a motor's 10 mm pulley: the
+/// spindle turns with the pulley, within the belt's stretch; the motor
+/// put on the spindle's turn is refused with the words that name a drive
+/// on a coordinate.
+#[test]
+fn a_cylindrical_joint_is_turned_by_a_belt_from_a_motor_on_a_hinge() {
+    let scene = r#"{"involve_scene": 14, "friction": [["belt", "rubber", 0.5]],
+ "bodies": [{"name": "Frame", "kind": "fixed"},
+  {"name": "Pulley", "kind": "hinge", "position": [0.05, 0, 0.1], "axis": [0, 0, 1], "mass": 0.05,
+   "material": "rubber", "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 2e-5]]},
+  {"name": "Spindle", "kind": "cylindrical", "position": [0, 0, 0.1], "axis": [0, 0, 1], "mass": 0.2,
+   "material": "rubber", "inertia": [[1e-4, 0, 0], [0, 1e-4, 0], [0, 0, 2e-5]]}],
+ "drives": [{"body": "Pulley", "type": "motor", "stall_torque": 0.05, "noload_speed": 100}],
+ "scenario": {"gravity": [0, 0, -9.81], "duration": 0.1, "output_rate": 100},
+ "solver": {"mode": "tendon"},
+ "tendons": {"cables": [{"name": "belt", "closed": true, "EA": 2000, "diameter": 0.001,
+   "material": "belt", "damping": 0.002, "pretension": 20,
+   "nodes": [{"type": "wrap", "body": "Pulley", "point": [0, 0, 0], "axis": [0, 0, 1], "radius": 0.01},
+             {"type": "wrap", "body": "Spindle", "point": [0, 0, 0], "axis": [0, 0, 1], "radius": 0.01}]}],
+  "settings": {"step": 0.0001}}}"#;
+    let ran = run_scene("model_cylindrical_belt", scene);
+    let q = ran.last("q");
+    println!(
+        "the pulley at {} rad, the spindle's turn {} rad, its travel {} m",
+        q[0], q[1], q[2]
+    );
+    assert!(q[1] > 1.0 && (q[1] - q[0]).abs() <= 0.01 * q[0], "{q:?}");
+    let on = scene.replace(
+        r#"[{"body": "Pulley", "type": "motor","#,
+        r#"[{"body": "Spindle", "on": "turn", "type": "motor","#,
+    );
+    assert_ne!(on, scene);
+    let (code, err, _) = launch("model_cylindrical_motor", &on);
+    println!("{err}");
+    assert_eq!(code, Some(65), "{err}");
+    assert!(
+        err.contains("expected a motor on a hinge, a driven hinge or a screw")
+            && err.contains("takes an angle or a velocity drive on a coordinate"),
+        "{err}"
+    );
+}
+
+/// docs/model.md's "The events", `law_open` and `law_close` (#31 item 19):
+/// a spell is the follower off its table, not a tooth.  `ratchet_clicks`'
+/// pawl lifted onto a second law (a cap 0.3 rad up, the same period) by a
+/// load from 0.3 s to 0.9 s while the wheel turns on: one `law_open` and
+/// one `law_close` of the pawl for that lift, and the close's `tooth` four
+/// past the last one's, the teeth that went by under it; the clicks before
+/// and after are one tooth each.  Teeth are counted from `tooth`, not from
+/// the closes.
+#[test]
+fn a_periodic_laws_spell_may_pass_several_teeth() {
+    let text =
+        std::fs::read_to_string(root().join("tests/ladders/ratchet_clicks/scene.json")).unwrap();
+    let sc = text
+        .replace(
+            r#""duration": 4.5, "output_rate": 1000}"#,
+            r#""duration": 1.5, "output_rate": 100,
+  "loads": [{"body": "Pawl", "point": [0.02, 0, 0], "force": [[0, 0, 0, 0], [0.3, 0, 0, 0],
+            [0.301, 0, 0, 0.3], [0.9, 0, 0, 0.3], [0.901, 0, 0, 0]]}]}"#,
+        )
+        .replace(
+            r#""laws": ["#,
+            r#""laws": [{"name": "cap", "body_a": "Wheel", "body_b": "Pawl", "sense": "<=",
+            "period": 0.5235987755982988, "profile": [[0, 0.3], [0.5235987755982988, 0.3]]},"#,
+        );
+    assert!(sc.contains("\"loads\"") && sc.contains("\"cap\""), "{sc}");
+    let ran = run_scene("model_law_spell_teeth", &sc);
+    println!("{}", ran.events);
+    let pawl: Vec<(f64, &str, f64)> = ran
+        .events
+        .lines()
+        .filter(|l| l.contains("law=pawl"))
+        .map(|l| {
+            let t: f64 = l.split(',').next().unwrap().parse().unwrap();
+            let kind = l.split(',').nth(1).unwrap();
+            let tooth = if kind == "law_close" {
+                event_value(l, "tooth")
+            } else {
+                f64::NAN
+            };
+            (t, kind, tooth)
+        })
+        .collect();
+    let lifted: Vec<&(f64, &str, f64)> = pawl.iter().filter(|e| e.0 > 0.3 && e.0 < 0.95).collect();
+    assert_eq!(lifted.len(), 2, "{lifted:?}");
+    assert_eq!((lifted[0].1, lifted[1].1), ("law_open", "law_close"));
+    let closes: Vec<f64> = pawl
+        .iter()
+        .filter(|e| e.1 == "law_close")
+        .map(|e| e.2)
+        .collect();
+    let jumps: Vec<f64> = closes.windows(2).map(|w| w[1] - w[0]).collect();
+    println!("the pawl's closes' teeth {closes:?}, their steps {jumps:?}");
+    assert!(jumps.contains(&4.0), "{jumps:?}");
+    assert_eq!(jumps.iter().filter(|&&j| j > 1.0).count(), 1, "{jumps:?}");
+}
+
+/// docs/model.md's "Cords", the damped cord's catch (#31 item 17): the
+/// ratio `c / (2 sqrt(k m))` is one cord's along one weight's motion; a
+/// mode that barely stretches the cord is barely damped by it.  A 0.1 kg
+/// mass on a slide along x ringing on a joint spring (2000 N/m, laid 1 mm
+/// off its rest) and held by a cord at 10 N (k = EA / L0 = 2000 N/m,
+/// damping 2 ms: a ratio of 0.1 with the spring) run along x and across
+/// it, each with that damping and with none: along, the damping takes the
+/// ring's peak-to-peak from its first 50 ms to its last 50 ms down to under
+/// a hundredth of the undamped cord's share; across, the share kept is
+/// the undamped cord's within 2 % (what is lost is the step's own).
+#[test]
+fn a_damped_cords_ratio_damps_only_the_motion_that_stretches_it() {
+    let kept = |name: &str, anchor: &str, damping: f64| {
+        let scene = format!(
+            r#"{{"involve_scene": 14,
+ "bodies": [{{"name": "Frame", "kind": "fixed"}},
+  {{"name": "M", "kind": "slide", "axis": [1, 0, 0], "mass": 0.1}}],
+ "scenario": {{"gravity": [0, 0, -9.81], "duration": 0.3, "output_rate": 2000}},
+ "solver": {{"mode": "tendon"}},
+ "tendons": {{"settings": {{"step": 0.0001}},
+  "springs": [{{"name": "s", "joint": "M", "stiffness": 2000, "rest": -0.001}}],
+  "cables": [{{"name": "c", "EA": 200, "diameter": 0.001, "damping": {damping}, "pretension": 10,
+    "nodes": [{{"type": "end", "body": "Frame", "point": {anchor}}},
+              {{"type": "end", "body": "M", "point": [0, 0, 0]}}]}}]}}}}"#
+        );
+        let ran = run_scene(name, &scene);
+        let span = |from: f64, to: f64| {
+            let q: Vec<f64> = (0..frames(&ran))
+                .filter(|&f| (from..to).contains(&ran.row("t", f)[0]))
+                .map(|f| ran.row("q", f)[0])
+                .collect();
+            q.iter().copied().fold(f64::MIN, f64::max) - q.iter().copied().fold(f64::MAX, f64::min)
+        };
+        span(0.25, 0.31) / span(1e-9, 0.05)
+    };
+    let along = (
+        kept("model_kv_along", "[-0.1, 0, 0]", 0.002),
+        kept("model_kv_along_0", "[-0.1, 0, 0]", 0.0),
+    );
+    let across = (
+        kept("model_kv_across", "[0, -0.1, 0]", 0.002),
+        kept("model_kv_across_0", "[0, -0.1, 0]", 0.0),
+    );
+    println!(
+        "the ring's share kept, damped and undamped: along the cord {along:?}, across it {across:?}"
+    );
+    assert!(along.0 < 0.01 * along.1, "{along:?}");
+    assert!((across.0 - across.1).abs() <= 0.02 * across.1, "{across:?}");
+}
+
+/// docs/model.md's "Couplings", a held train (#31 item 25): a pinion
+/// holding two racks through two self-locking meshes (efficiency 0.4) is
+/// held, each mesh's force its own rack's weight; the holding of the
+/// pinion's one coordinate between the two meshes' losses is split as a
+/// held train's is, the least-norm one at the first step from rest (one
+/// least-norm direction), and the totals are determinate.
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the closed form's symbols, as the doc names them"
+)]
+fn a_pinion_holding_two_racks_through_lossy_meshes_holds_both() {
+    let g = 9.81;
+    let scene = format!(
+        r#"{{"involve_scene": 8,
+ "bodies": [{{"name": "Frame", "kind": "fixed"}},
+  {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
+  {{"name": "Pinion", "kind": "hinge", "position": [0, 0, 0.3], "axis": [1, 0, 0], "mass": 0.01,
+   "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]}},
+  {{"name": "Left", "kind": "slide", "position": [0, 0.01, 0.3], "axis": [0, 0, 1], "mass": 1}},
+  {{"name": "Right", "kind": "slide", "position": [0, -0.01, 0.3], "axis": [0, 0, 1], "mass": 2}}],
+ "scenario": {{"gravity": [0, 0, -{g}], "duration": 0.1, "output_rate": 100}},
+ "solver": {{"mode": "tendon"}},
+ "tendons": {{"settings": {{"step": 0.0005}},
+  "cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+    "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
+              {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
+  "couplings": [{{"name": "left", "body_a": "Pinion", "body_b": "Left", "pitch_radius_a": 0.01,
+                  "efficiency": 0.4}},
+                {{"name": "right", "body_a": "Pinion", "body_b": "Right", "pitch_radius_a": 0.01,
+                  "efficiency": 0.4}}]}}}}"#
+    );
+    let ran = run_scene("model_two_racks", &scene);
+    let (q, f) = (ran.last("q"), ran.last("coupling_force"));
+    println!("held: q {q:?}, the meshes' forces {f:?} against 1 g and 2 g");
+    assert!(q.iter().all(|x| x.abs() <= 1e-9), "{q:?}");
+    assert!(
+        (f[0] - g).abs() <= 1e-6 * g && (f[1] - 2.0 * g).abs() <= 1e-6 * g,
+        "{f:?}"
+    );
+    // the run's line (on standard output or error): one least-norm direction, the first step
+    let d = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "model_two_racks_line");
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(d.join("scene.json"), &scene).unwrap();
+    let o = Command::new(BIN)
+        .arg("run")
+        .arg(d.join("scene.json"))
+        .arg("--out")
+        .arg(d.join("again"))
+        .arg("-q")
+        .output()
+        .unwrap();
+    let line = format!(
+        "{}{}",
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    );
+    println!("{line}");
+    assert!(line.contains(", 1 least-norm direction)"), "{line}");
+}
+
+/// docs/model.md's "wrap" (#31 item 32): a belt's pulley may travel along
+/// its own axis.  `belt_ratio` with its large pulley on a carriage that a
+/// 0.5 N load slides along the pulleys' axis: the carriage goes the load's
+/// `F t^2 / (2 m)` (20 mm over the run), the belt's spans run from tangent
+/// to tangent out of one plane, and the large pulley turns as on fixed
+/// centres, the same angle within 1e-6 rad.
+#[test]
+fn a_belt_runs_on_with_a_pulley_carried_along_its_axis() {
+    let text = std::fs::read_to_string(root().join("tests/ladders/belt_ratio/scene.json")).unwrap();
+    let carried = text
+        .replace(
+            r#"  {"name": "Large", "kind": "hinge","#,
+            r#"  {"name": "Carriage", "kind": "slide", "position": [0.08, 0, 0], "axis": [0, 1, 0], "mass": 0.1},
+  {"name": "Large", "kind": "hinge", "parent": "Carriage","#,
+        )
+        .replace(
+            r#""duration": 0.2, "output_rate": 1000}"#,
+            r#""duration": 0.2, "output_rate": 1000,
+  "loads": [{"body": "Carriage", "force": [[0, 0, 0.5, 0], [1, 0, 0.5, 0]]}]}"#,
+        );
+    assert!(
+        carried.contains("Carriage") && carried.contains("loads"),
+        "{carried}"
+    );
+    let fixed = run_scene("model_belt_fixed", &text).last("q");
+    let moved = run_scene("model_belt_carried", &carried).last("q");
+    let want = 0.5 * 0.2 * 0.2 / (2.0 * (0.1 + 0.4));
+    println!(
+        "fixed centres: Large at {} rad; carried: the carriage {} m (F t^2 / 2m {want}), Large at {} rad",
+        fixed[1], moved[1], moved[2]
+    );
+    assert!((moved[1] - want).abs() <= 1e-3 * want, "{moved:?}");
+    assert!((moved[2] - fixed[1]).abs() <= 1e-6, "{moved:?} {fixed:?}");
+}
+
+/// GitHub #31's doc items (rung AJ.13, 1.23.1's item 9): each item's
+/// sentence is in its section of docs/model.md, and the test that shows it
+/// is named in that section's Proved by.  (item, section, phrase, proof); a
+/// row whose phrase is reworded or whose proof is dropped fails by its item.
+const ISSUE_31: [(u8, &str, &str, &str); 27] = [
+    (
+        1,
+        "Couplings",
+        "It is the same form, not a second one",
+        "a_couplings_loss_rides_on_bs_coordinate_scaled_by_one_over_the_ratio_where_a_is_given",
+    ),
+    (
+        2,
+        "Friction at a joint",
+        "A joint on the world that carries a body is in a chain",
+        "a_reaction_read_mu_is_refused_only_across_its_joints_subtree",
+    ),
+    (
+        3,
+        "The energy balance",
+        "a cord's drag where it slides over a node",
+        "a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame",
+    ),
+    (
+        4,
+        "The events",
+        "an impulse spread over that one step",
+        "a_contact_closes_normal_is_its_closing_steps_impulse_over_the_step",
+    ),
+    (
+        5,
+        "Drives",
+        "The motor's line acts under the table too",
+        "a_motor_under_a_table_drives_beside_it",
+    ),
+    (
+        6,
+        "Closed loops",
+        "a step left singular by any row raises the event on every loop",
+        "a_least_norm_step_is_a_loop_singular_on_every_loop_whatever_row_made_it",
+    ),
+    (
+        6,
+        "The events",
+        "also any other row that left the step singular",
+        "a_least_norm_step_is_a_loop_singular_on_every_loop_whatever_row_made_it",
+    ),
+    (
+        7,
+        "Laws between joints",
+        "Each coordinate is its joint's own, relative to its parent",
+        "a_law_on_a_chained_follower_reads_and_pushes_its_joint_on_the_parent",
+    ),
+    (
+        8,
+        "Couplings",
+        "a pinion whose table starts away from its drawn angle meshes in the middle of its band",
+        "a_couplings_band_is_centred_where_a_table_lays_body_a",
+    ),
+    (
+        9,
+        "Force laws",
+        "A bumper holds nothing across its line",
+        "a_bumper_line_pushes_a_body_off_it_sideways",
+    ),
+    (
+        10,
+        "Contacts",
+        "So is a body on three or more pads with friction",
+        "a_body_on_three_friction_pads_takes_least_norm_steps",
+    ),
+    (
+        12,
+        "Laws between joints",
+        "Two hinges on one axis",
+        "a_coaxial_laws_point_has_no_normal_wherever_it_is",
+    ),
+    (
+        13,
+        "Couplings",
+        "The rack's pitch line is the line through the slide's `position` along its `axis`",
+        "a_racks_pitch_line_runs_through_its_slides_position_along_its_axis",
+    ),
+    (
+        14,
+        "Drives",
+        "a joint still turning then is stopped in that one step",
+        "a_no_backs_catch_stops_its_joint_in_one_step",
+    ),
+    (
+        15,
+        "Bodies and their joints",
+        "or by a belt from a pulley on a hinge that carries the motor",
+        "a_cylindrical_joint_is_turned_by_a_belt_from_a_motor_on_a_hinge",
+    ),
+    (
+        16,
+        "The energy balance",
+        "That is a damping ratio of `w h / 2`",
+        "the_steps_own_damping_is_backward_eulers_rate",
+    ),
+    (
+        17,
+        "Cords",
+        "That ratio is one cord's along one weight's motion",
+        "a_damped_cords_ratio_damps_only_the_motion_that_stretches_it",
+    ),
+    (
+        18,
+        "Drives",
+        "the seat's force there is the impulse over the step",
+        "a_tables_corner_is_an_impulse_through_a_seated_mesh",
+    ),
+    (
+        19,
+        "The events",
+        "A spell is the follower off its table, not a tooth",
+        "a_periodic_laws_spell_may_pass_several_teeth",
+    ),
+    (
+        20,
+        "The step",
+        "Choosing `newton_tol`.",
+        "a_held_law_at_its_reach_writes_no_law_spell",
+    ),
+    (
+        21,
+        "The design check",
+        "Only a drive on the screw itself counts",
+        "a_belt_driven_self_locking_screw_is_warned_as_undriven",
+    ),
+    (
+        22,
+        "The design check",
+        "has no pull to compare and is not judged, and no note says so",
+        "a_magnet_square_to_its_joints_motion_is_not_judged",
+    ),
+    (
+        23,
+        "The design check",
+        "belt whose wraps are all toothed cannot slip",
+        "a_belt_whose_wraps_are_all_toothed_is_not_judged_and_nothing_says_so",
+    ),
+    (
+        25,
+        "Couplings",
+        "Two lossy meshes from one `body_a` held still",
+        "a_pinion_holding_two_racks_through_lossy_meshes_holds_both",
+    ),
+    (
+        26,
+        "The design check",
+        "It does not say the run lets the part go",
+        "the_magnet_and_free_body_warns_say_what_they_do_not_count",
+    ),
+    (
+        32,
+        "Nodes",
+        "A belt's pulley may travel along its own axis",
+        "a_belt_runs_on_with_a_pulley_carried_along_its_axis",
+    ),
+    (
+        33,
+        "Contacts",
+        "1.23.1 runs a contact on each of them",
+        "contacts_normal_and_the_two_friction_rows_on_every_kind",
+    ),
+];
+
+#[test]
+fn issue_31s_doc_items_are_stated_and_proved() {
+    let page = page();
+    let text = prose(&page);
+    for (item, title, phrase, proof) in ISSUE_31 {
+        let sec = section(text, title);
+        let at = sec
+            .find("Proved by:")
+            .unwrap_or_else(|| panic!("#31 item {item}: {title:?} has no Proved by"));
+        let phrase = phrase.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(
+            sec[..at].contains(&phrase),
+            "#31 item {item}: docs/model.md's {title:?} no longer says {phrase:?}"
+        );
+        assert!(
+            sec[at..].contains(&format!("`{proof}`")),
+            "#31 item {item}: {title:?}'s Proved by does not name {proof}"
+        );
+    }
+    println!("#31: {} sentences stated, each proof named", ISSUE_31.len());
 }

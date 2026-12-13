@@ -74,7 +74,7 @@ quantity, a row a frame, and a `meta` JSON naming the columns.
 | `wound` | F x drums | the length wound on each drum (m); `meta.drums` |
 | `stop_gap`, `stop_force` | F x stops | each stop's gap (m) and contact force (N); `meta.stops` |
 | `friction` | F x rows | each joint friction row's force (N, N m), on a coordinate a drive gives the slip's at its given rate, against it (since 1.21.1; 0 before, and 0 at a given rate of exactly 0, a `noback`'s hold); `meta.friction` (`body\|parent`; a row of a joint of more than one coordinate `body:coordinate\|`, one a coordinate, since 1.19.0) |
-| `energy` | F x 8 | the energy record (J), `meta.energy` names its columns: `in` (work done by the drives, gravity and the loads), `node` (dissipated by friction at vias and wraps, the slide's drag included; never negative), `damp` (in the cords' damping, with the stored energy a damped cord carries over its nodes), `slide` (at the joints: their friction, a driven joint's included since 1.21.1, and a coupling's mesh loss, `coupling_loss` below), `kinetic`, `elastic`, `start` (kinetic plus elastic at t = 0), and `balance` = in - (kinetic + elastic - start) - dissipated, which a good step keeps near 0 |
+| `energy` | F x 8 | the energy record (J), `meta.energy` names its columns: `in` (work done by the drives, gravity and the loads), `node` (dissipated by friction at vias and wraps, the cord's drag where it slides over a node, `solver.node_drag`, included; a joint's own `drag` is in `slide`; never negative), `damp` (in the cords' damping, with the stored energy a damped cord carries over its nodes), `slide` (at the joints: their friction, a driven joint's included since 1.21.1, and a coupling's mesh loss, `coupling_loss` below), `kinetic`, `elastic`, `start` (kinetic plus elastic at t = 0), and `balance` = in - (kinetic + elastic - start) - dissipated, which a good step keeps near 0 |
 
 A body on a joint of more than one coordinate (since 1.19.0) has that
 many adjacent columns in `q`, `v` and `drive`, in its joint's order, and
@@ -355,7 +355,10 @@ when it holds a comma or a quote).
   back to it: once a spell each, judged at the output
   frames, on the contact's `body_a`, its values `contact` (its `name`) and
   `gap` (m), and on a close `normal` and `friction` (N, the friction
-  vector's size); frame 0's force is 0, so a contact loaded from the start
+  vector's size, the frame's: a contact that closed in the step ending at
+  that frame reads the impulse that stopped its approach spread over the
+  step, not the load it then rests under, `docs/model.md`'s "The
+  events"); frame 0's force is 0, so a contact loaded from the start
   closes at the first frame after it), `contact_past` (a contact's gap below
   minus `solver.stop_past`, as `joint_past_stop`; on `body_a`, its values
   `contact` and `gap`),
