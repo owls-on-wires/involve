@@ -2204,6 +2204,12 @@ fn twists_leave_every_scene_before_them_byte_identical() {
 
 // -- the runner and the bears_on (rung K.2, 1.10.0) ---------------------------------------------
 
+/// Ladder case `name`'s scene, read (rung AI.2: an exhibit's case's features).
+fn ladder_scene(name: &str) -> Scene {
+    let p = involve_testkit::repo_root().join(format!("tests/ladders/{name}/scene.json"));
+    Scene::load(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+}
+
 /// A ladder case of rung K.1 as a document (`tests/ladders/<name>/scene.json`).
 fn ladder_doc(name: &str) -> Json {
     let p = involve_testkit::repo_root().join(format!("tests/ladders/{name}/scene.json"));
@@ -2435,12 +2441,17 @@ fn runners_leave_every_scene_before_them_byte_identical() {
 /// own rung's fields alone written as that rung's version: those walks
 /// leave these out, while every walk of the scenes with a feature takes
 /// them, and [`RED_READ`]'s and the byte-identity walks read them as every
-/// scene.  On `RED` or off it, they stay out of the version walks.
-const EXHIBIT_CASES: [&str; 4] = [
+/// scene.  On `RED` or off it, they stay out of the version walks.  Rung
+/// AI.2 (1.24.0) adds the regularized fallback's two, unpacked from the
+/// triage of 2026-12-12's exhibits: `soft_cup` (#21, a free body with
+/// contacts) and `soft_dead_point` (#22, a pin with a contact).
+const EXHIBIT_CASES: [&str; 6] = [
     "belt_hold_slip",
     "coupling_catch_loss",
     "drive_drag",
     "fourbar_drag",
+    "soft_cup",
+    "soft_dead_point",
 ];
 
 /// `cases` less [`EXHIBIT_CASES`] (rung AF.1): the family's cases written
@@ -2989,6 +3000,9 @@ fn loops_leave_every_scene_before_them_byte_identical() {
     // (`docs/examples/15-linkage`), each read from its folder
     let mut looped_scenes = loop_cases();
     looped_scenes.extend(docs_loop_examples());
+    // (rung AI.2) an exhibit's case with a contact (`soft_dead_point`'s pad) is written as the
+    // contact's later version and skipped above (`newer_skipped`); the contacts' walk takes it
+    looped_scenes.retain(|n| !(EXHIBIT_CASES.contains(&n.as_str()) && contacted(&ladder_scene(n))));
     looped_scenes.sort();
     assert_eq!(with, looped_scenes, "the scenes with a pin or a slot");
     assert!(
@@ -3392,7 +3406,8 @@ fn a_contact_raises_the_version_written() {
             x => panic!("{x:?}"),
         }
     };
-    let cases = contact_cases();
+    // (rung AI.2) the exhibits' cases left out, as every version walk leaves them
+    let cases = own_fields(contact_cases());
     assert_eq!(
         cases,
         [
@@ -3592,6 +3607,10 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
     // the ladder's seven and, from rung Y.9, the docs examples with a contact
     let mut contact_scenes = contact_cases();
     contact_scenes.extend(contact_folders("docs/examples"));
+    // (rung AI.2) an exhibit's case with a joint of more than one coordinate (`soft_cup`'s free
+    // disc) is written as that later version and skipped above (`newer_skipped`), as every walk
+    // of a rung before its feature skips it; the joints' walk takes it
+    contact_scenes.retain(|n| !(EXHIBIT_CASES.contains(&n.as_str()) && jointed(&ladder_scene(n))));
     contact_scenes.sort();
     assert_eq!(with, contact_scenes, "the scenes with a contact");
     assert!(
@@ -4679,7 +4698,8 @@ fn a_joint_of_more_than_one_coordinate_raises_the_version_written() {
             x => panic!("{x:?}"),
         }
     };
-    let cases = joint_cases();
+    // (rung AI.2) the exhibits' cases left out, as every version walk leaves them
+    let cases = own_fields(joint_cases());
     let want = [
         "conical_pendulum",
         "dropped_part",
