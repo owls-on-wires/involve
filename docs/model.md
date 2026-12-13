@@ -1881,13 +1881,14 @@ whether the run will meet it ("The design check"):
   under loads below and above the case's, with more friction on its face,
   and at a finer frame rate, each a run an earlier rule for the knot's
   friction stopped, the larger multiplier's or the larger contact
-  force's). That is measured on #19's ratchet, and on it within a bound
-  of its face's friction: every variant to `mu_4.75` holds, and above it
-  some do (`mu_6`, `mu_10`) while others stop, both attempts named, at
-  the hold after the arrival
-  (`the_jam_past_its_measured_friction_stops_naming_both_attempts`, at
-  the friction of `mu_5`). Another face's jam the regularized step has
-  not been run on may still stop, both attempts named.
+  force's). That is measured on #19's ratchet, at the variants that
+  test runs, and no bound of its face's friction says which jam holds:
+  runs at some frictions stop, both attempts named, between frictions
+  that hold (`the_jam_at_some_frictions_stops_naming_both_attempts`:
+  `mu` 1.55 between the variants `mu_1.54` and `mu_1.56`, and others above
+  it, each found by a sweep of the face's friction). So a jam with
+  friction on its face may still stop, on this ratchet or on another
+  face, both attempts named.
 - *A free body on two or more friction faces of a moving part* (region
   `contacts A|B: friction faces`): a free body seated at the lay (its
   gap within `solver.stop_past` (1e-6) m) on two or more of one part's
@@ -2137,9 +2138,10 @@ row's force alone, so a wheel arriving at the top of a holding face
 stops there with its follower held, each within the creep bound
 (`tests/ladders/soft_jam/`, and
 `the_jam_holds_across_its_loads_friction_and_grids` across the ratchet's
-loads, the frame rate and its face's friction within a measured bound).
-Its rows are measured on #19's ratchet only, and past that bound some
-of its runs still stop ("Where the step cannot settle them yet").
+loads, the frame rate and its face's friction at the variants it runs).
+Its rows are measured on #19's ratchet only, and no bound of the face's
+friction separates its runs that hold from those that still stop
+("Where the step cannot settle them yet").
 Nor does a law's friction settle a closed loop laid at a dead point: a
 law with `mu` whose stuck friction holds a joint of a loop that is at
 the dead point of its other joints with that joint held holds the same
@@ -2183,8 +2185,8 @@ a wheel arriving at a holding face past the jam angle, stopped at the
 face's top by the regularized step),
 `the_jam_holds_across_its_loads_friction_and_grids` (the same jam at the
 loads, friction and frame rates the knot's earlier rules stopped at),
-`the_jam_past_its_measured_friction_stops_naming_both_attempts` (past
-its friction's measured bound, the stop),
+`the_jam_at_some_frictions_stops_naming_both_attempts` (the frictions
+at which it stops, between frictions that hold),
 `soft_law_friction_at_a_knot_rides_the_row_the_step_enters` and
 `soft_law_friction_at_a_knot_rides_the_larger_contact_force` (the line
 the knot's friction rides), `tests/ladders/law_wedge_smooth/`,
@@ -3505,8 +3507,9 @@ ladder case, docs example and smoke run takes none),
 `a_regularized_step_is_counted` (the count, and the duration the rates
 come from), `the_jam_holds_across_its_loads_friction_and_grids` (#19's
 jam at the loads, friction and frame rates the knot's earlier rules
-stopped at), `the_jam_past_its_measured_friction_stops_naming_both_attempts`
-(past its friction's measured bound, both attempts named), `soft_incline_creep`, `soft_slide_decel` and
+stopped at), `the_jam_at_some_frictions_stops_naming_both_attempts`
+(the frictions at which it stops, between those that hold, both
+attempts named), `soft_incline_creep`, `soft_slide_decel` and
 `soft_hinge_hold` (the law's creep and its deceleration in closed form).
 
 ## The start checks

@@ -56,9 +56,11 @@ a ratchet's wheel driven into a holding face past the jam angle, and a
 linkage started from its dead point with a contact's friction on it.
 Their cases run since 1.24.0 through the regularized step, whose friction
 creeps by at most a stated bound (`model.md`, "The step"); the jam is
-measured on #19's ratchet only, across its load and the frame rate, and
-its face's friction within a measured bound past which some runs still
-stop (`model.md`, "Where the step cannot settle them yet").
+measured on #19's ratchet only, across its load, the frame rate and its
+face's friction at the values its tests run, and no bound of that
+friction says which jam holds: at some frictions between those that hold
+the run still stops, both attempts named (`model.md`, "Where the step
+cannot settle them yet").
 
 A mechanism may wait for more than one capability, and its row then
 names each, joined by "and". None does today: the snap-fit, which once
