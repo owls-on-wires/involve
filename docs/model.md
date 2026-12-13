@@ -2617,10 +2617,8 @@ region `loop PINS: friction of ELEMENT` ("The design check"), where the
 loop's rows, the held coordinate's column removed with the driven ones',
 have a least singular value under sqrt(eps_p / L) times their largest,
 the same bound as the run's `loop_singular`; it does not judge whether
-the friction sticks. The bound is wider than the stop (the step settles
-#22's minimal laid well inside it: rung AJ.8's record of the lays
-probed): it warns #22's minimal laid to about 0.028 rad past its dead
-point (`the_dead_points_bound_is_straddled_by_sigma_s` finds where, and
+the friction sticks. The bound is wider than the stop: it warns #22's
+minimal laid to about 0.028 rad past its dead point (`the_dead_points_bound_is_straddled_by_sigma_s` finds where, and
 holds this page to it). The way round it: lay the loop away from its
 dead point (#22's crank laid 0.25 rad past it,
 `tests/design/singular/dead_friction_past`, runs), or no friction on the
