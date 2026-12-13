@@ -4,7 +4,7 @@
 //! and a periodic table whose seam lies in a face, read as no knot, runs past the stop its
 //! roundoff knot made (GitHub #12, triage 0016).
 
-use super::{GAP_HOLD, Solver, gam_of, law_open, law_reach};
+use super::{GAP_HOLD, Solver, law_open, law_reach};
 use crate::model::Model;
 
 /// GitHub #13's minimal scene (triage 0017, its meshes dropped: they decide nothing here): a
@@ -23,7 +23,9 @@ fn a_held_law_at_its_reach_writes_no_law_spell() {
     let sc = involve_scene::Scene::parse(TRIAGE_0017, None).unwrap();
     let mut sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
     let tol = sol.model.newton_tol;
-    let reach = law_reach(tol, gam_of(&sol.model.m, sol.model.h));
+    // the law's own rows' gam (rung AI.6), as the watch reads it; the step's h is the model's
+    // on this run (no halving: the test's case)
+    let reach = law_reach(tol, sol.law_gam(0, sol.model.h));
     println!("newton_tol {tol:e}, reach {reach:.3e} (GAP_HOLD {GAP_HOLD:e})");
     assert!(reach > GAP_HOLD, "the case needs a reach past GAP_HOLD");
     let (mut past, mut widest, mut least) = (0usize, 0.0f64, f64::INFINITY);

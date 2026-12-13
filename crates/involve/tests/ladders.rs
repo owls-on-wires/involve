@@ -104,7 +104,9 @@
 //! [`RHO`] = `ORDER_BAND` / (2 (1 - `ORDER_BAND`)) bounds the second-order
 //! term while |D h / C| <= `ORDER_BAND`; F, the floor, is `newton_tol` times
 //! the travel so far plus `FLOOR_ULPS` eps n S plus the cords' strain
-//! rounding (`EA` |e| eps L a segment), for the run at h and twice for the
+//! rounding (`EA` |e| eps L a segment) plus a held contact's creep (its push
+//! times `newton_tol` gam a step, gam its row's own: [`held_creep`], rung
+//! AI.6), for the run at h and twice for the
 //! run at h / 2; K is a stop's catch, at each engagement the kinetic energy
 //! of the bodies the stop's push reaches the frame before plus the work
 //! gravity and the loads did on them over the frame, the sum cut to `in` +
@@ -2189,10 +2191,13 @@ fn hinge_terms(out: &Out, name: &str) -> (f64, f64, f64) {
 /// `newton_tol` each act on it as `(1 + |rho|) newton_tol`, so s is exact
 /// to `dur (1 + |rho|) newton_tol / (M_a + rho^2 M_b)`, a's rate to that
 /// and b's to |rho| times it.  The coupling's own row is exact to
-/// `newton_tol gam` in phi, `gam = h^2 / mmax`, which the step's next rate
-/// carries over h: `newton_tol gam / h` on b's rate.  This can exceed the
-/// lone coordinate's `dur newton_tol / M` (a light b on a heavy a), so a
-/// coupled body takes the larger.
+/// `newton_tol gam` in phi, gam its row's own since rung AI.6 (`h^2 J^2 / M`
+/// of the coordinate it moves most, `J` 1 on b and `rho` on a,
+/// `involve_tendon::solver`'s `gam_row`; `h^2 / mmax` over every coordinate
+/// until 1.23.1), at most `h^2 max(1 / M_b, rho^2 / M_a)`, which the step's
+/// next rate carries over h: `newton_tol gam / h` on b's rate.  This can
+/// exceed the lone coordinate's `dur newton_tol / M` (a light b on a heavy
+/// a), so a coupled body takes the larger.
 fn coupled_rate(sc: &Json, name: &str, dur: f64, tol: f64, h: f64) -> f64 {
     let Some(Json::Array(cs)) = sc.get("tendons").and_then(|t| t.get("couplings")) else {
         return 0.0;
@@ -2204,21 +2209,12 @@ fn coupled_rate(sc: &Json, name: &str, dur: f64, tol: f64, h: f64) -> f64 {
             hinge_inertia(sc, n)
         }
     };
-    let mmax = arr(path(sc, &["bodies"]))
-        .iter()
-        .filter(|b| {
-            matches!(
-                b.get("kind").and_then(Json::as_str),
-                Some("slide" | "hinge" | "driven")
-            )
-        })
-        .map(|b| own(st(b, "name")))
-        .fold(1e-12, f64::max);
-    let gam = h * h / mmax;
     let mut w = 0.0_f64;
     for c in cs {
         let cp = Coupling::named(sc, st(c, "name"));
         let rho = cp.rho.abs();
+        // the row's own gam, bounded (rung AI.6): a train behind either side only adds mass
+        let gam = h * h * (1.0 / own(&cp.b)).max(rho * rho / own(&cp.a));
         let s = dur * (1.0 + rho) * tol / (own(&cp.a) + rho * rho * own(&cp.b));
         if cp.a == name {
             w = w.max(s);
@@ -9107,7 +9103,8 @@ impl Case for CounterweightLid {
 /// b / xs^2; the motor's torque, xs times the force plus its slope times
 /// the drum's rate left; the stop's force at a frame, the slide's row's
 /// `newton_tol` and the load's momentum's change over the step, its gap
-/// held within `newton_tol gam`, 4 m `newton_tol` / `m_max` more (rung
+/// held within `newton_tol gam`, gam the stop's own (`h^2 / m`, rung AI.6),
+/// 4 `newton_tol` more (rung
 /// AF.7: the force dithers by 1e-8 N from frame to frame, and the last
 /// frame read 1.0012e-8 under its balance).  The catch is the energy
 /// walk's ([`CATCHES`]).
@@ -9482,11 +9479,12 @@ impl Case for WinchStall {
         );
         // the stop's force at a frame: the slide's row within newton_tol, and the load's
         // momentum's change over the step, its gap held by the stop's row within newton_tol gam
-        // (gam = h^2 / m_max, the solver's `gam_of`) at each step end, so its speed within 2
-        // newton_tol gam / h and its change within twice that: m 4 newton_tol gam / h^2 (rung
-        // AF.7: the force dithers by 1e-8 N from frame to frame on the scene at pitch 1 mm, and
-        // its last frame read -1.0012e-8)
-        let held = tol * (1.0 + 4.0 * wi.m / wi.m.max(wi.inertia));
+        // (gam the stop's own, h^2 / m on the load's slide, rung AI.6's `gam_row`; h^2 / m_max
+        // until 1.23.1, the same here, the load the heaviest coordinate) at each step end, so
+        // its speed within 2 newton_tol gam / h and its change within twice that: m 4
+        // newton_tol gam / h^2 = 4 newton_tol (rung AF.7: the force dithers by 1e-8 N from frame
+        // to frame on the scene at pitch 1 mm, and its last frame read -1.0012e-8)
+        let held = tol * (1.0 + 4.0);
         let rate_left = stall_left * fastest / (k * xs);
         vec![
             Expected {
@@ -23228,6 +23226,81 @@ fn bumper_compression(run: &Run, bps: &[Spring], i: usize) -> Vec<(f64, f64)> {
         .collect()
 }
 
+/// The held contacts' creep so far at each frame (J, rung AI.6): a contact's row,
+/// engaged, holds its gap within `newton_tol gam` of the gap it held at the step's start
+/// (`g_ref`, `GAP_HOLD`), so a held contact can creep by that a step and its push, N, does
+/// work over it that no account books: at most `N newton_tol gam` a step.  gam is the row's
+/// own since rung AI.6, `h^2 J^2 / m` of the coordinate the row moves most
+/// (`involve_tendon::solver`'s `gam_row`), here bounded from the scene by the largest
+/// `J^2 / m` of its two bodies' coordinates: a slide's `1 / m`, a hinge's `r^2 / I`, r the
+/// contact point's distance from its axis and I its inertia about it.  Until 1.23.1 every row
+/// read `h^2 / max(m)`, the scene's heaviest coordinate, and the creep was under the floor's
+/// other terms: `contact_lever_hold`'s contact moves only the lever (its block slides across
+/// the push), whose 6.52e-5 kg m^2 at its 0.06 m tip is 0.0181 kg along the row against the
+/// block's 0.2 kg it read before (0.2 / 0.0181, 11 times), so its hold creeps 11 times as far a
+/// step, and the balance's step-free part, -2.6e-12 J at the run's end, stood at 3.9 times its
+/// bound without this term (AI.6's measurement).  A contact with a body of another
+/// kind, or one on a chain, adds nothing (no ladder run's held contact has one).
+fn held_creep(run: &Run) -> Vec<f64> {
+    let frames = run.t.len();
+    let mut out = vec![0.0; frames];
+    let Some(Json::Array(contacts)) = run.scene.get("scenario").and_then(|s| s.get("contacts"))
+    else {
+        return out;
+    };
+    if contacts.is_empty() {
+        return out;
+    }
+    let sc = &run.scene;
+    let (tol, h) = (newton_tol_of(sc), step_of(sc));
+    let t_end = run.t[frames - 1];
+    let (normal, point) = (run.a("contact_normal"), run.a("contact_point"));
+    // the largest J^2 / m of one body's coordinates at the world point p; None for a kind
+    // this bound does not read
+    let reach = |name: &str, p: [f64; 3]| -> Option<f64> {
+        let b = body(sc, name);
+        if b.get("parent").is_some() {
+            return None;
+        }
+        match st(b, "kind") {
+            "fixed" => Some(0.0),
+            "slide" => Some(1.0 / mass(sc, name)),
+            "hinge" => {
+                let o = b.get("position").map_or([0.0; 3], v3);
+                let r = norm(cross(sub(p, o), axis_of(sc, name)));
+                Some(r * r / hinge_inertia(sc, name))
+            }
+            _ => None,
+        }
+    };
+    let mut sum = 0.0;
+    for (i, slot) in out.iter_mut().enumerate().skip(1) {
+        let steps = if t_end > 0.0 {
+            run.steps as f64 * (run.t[i] - run.t[i - 1]) / t_end
+        } else {
+            0.0
+        };
+        for (k, ct) in contacts.iter().enumerate() {
+            let push = normal.at(i, k).abs();
+            if push == 0.0 {
+                continue;
+            }
+            let at = [
+                point.at(i, 3 * k),
+                point.at(i, 3 * k + 1),
+                point.at(i, 3 * k + 2),
+            ];
+            let (Some(ja), Some(jb)) = (reach(st(ct, "body_a"), at), reach(st(ct, "body_b"), at))
+            else {
+                continue;
+            };
+            sum += push * tol * h * h * ja.max(jb) * steps;
+        }
+        *slot = sum;
+    }
+    out
+}
+
 /// The bumpers' share of the elastic energy's rounding at frame `i` (J,
 /// rung AD.4): [`spring_rounding`]'s of each one's compression, 0 open.
 fn bumper_rounding(run: &Run, bps: &[Spring], i: usize) -> f64 {
@@ -23267,7 +23340,8 @@ fn spring_rounding(run: &Run, sps: &[Spring], i: usize) -> f64 {
 /// S the largest of |in|, start, kinetic + elastic and the dissipated sum
 /// so far; F = `newton_tol` P + `FLOOR_ULPS` eps n S, P the travel so far
 /// (|dq| over the dofs, |d slide| over the inner nodes, |d length| over the
-/// segments, frame to frame) and n the steps so far.
+/// segments, frame to frame) and n the steps so far, plus the held
+/// contacts' creep ([`held_creep`], rung AI.6).
 fn scale_and_floor(run: &Run) -> (Vec<f64>, Vec<f64>) {
     let n = run.t.len();
     let tol = newton_tol_of(&run.scene);
@@ -23297,6 +23371,7 @@ fn scale_and_floor(run: &Run) -> (Vec<f64>, Vec<f64>) {
         strain_rounding(i) + spring_rounding(run, &sps, i) + bumper_rounding(run, &bps, i)
     };
     let at_start = strain_rounding(0);
+    let creep = held_creep(run);
     let [inn, kin, el, st, nd, dp, sl] =
         ["in", "kinetic", "elastic", "start", "node", "damp", "slide"].map(|k| ecol(run, k));
     let t_end = run.t[n - 1];
@@ -23323,7 +23398,13 @@ fn scale_and_floor(run: &Run) -> (Vec<f64>, Vec<f64>) {
             0.0
         };
         out_s.push(s);
-        out_f.push(tol * p + FLOOR_ULPS * f64::EPSILON * steps * s + strain_rounding(i) + at_start);
+        out_f.push(
+            tol * p
+                + FLOOR_ULPS * f64::EPSILON * steps * s
+                + strain_rounding(i)
+                + at_start
+                + creep[i],
+        );
     }
     (out_s, out_f)
 }
@@ -23606,7 +23687,9 @@ fn coupling_catches(
 
 /// The share of a coupling's half band within which [`coupling_catches`]
 /// reads it at its edge (rung U.3): the row holds a seated edge to
-/// `newton_tol` gam (`gam` = h^2 / mmax: 3.1e-10 rad on `coupling_backlash`,
+/// `newton_tol` gam (`gam` its row's own, h^2 / I of the driven gear, its one
+/// free coordinate, since rung AI.6, as `h^2 / mmax` was before:
+/// 1e-8 x (5e-4)^2 / 8e-6 = 3.1e-10 rad on `coupling_backlash`,
 /// 1.3e-8 of its half band of 0.025 rad), and a frame inside the band
 /// stands at least one step's travel from it (the driver at 0.5 rad/s a
 /// step of 5e-4 s, 2.5e-4 rad, 1e-2 of it), so 1e-6 parts the two by

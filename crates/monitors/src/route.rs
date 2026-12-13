@@ -39,7 +39,8 @@
 //!   (`involve_tendon::run::runner_end`).
 //! - `coupling_band` (rung U.5, 1.12.0's item 4): a coupling's teeth
 //!   come to the far edge of its backlash's band, the one opposite the edge
-//!   they last stood at (`involve_tendon::run::coupling_edge`): one event a
+//!   they last stood at (`involve_tendon::run::coupling_edge`, within
+//!   `newton_tol` times the coupling's own row's gam since rung AI.6): one event a
 //!   crossing of the dead band, a reversal that takes the slack up the
 //!   other way.  The first edge reached from the lay (the band is centred
 //!   there) is no crossing, and a coupling with no backlash has no band
@@ -508,8 +509,10 @@ impl RouteMonitor {
     ///   step's end, as `involve_tendon::solver::law_open` judges it since
     ///   rung AJ.9 (GitHub #13): the law's gap above `GAP_HOLD` and either
     ///   its multiplier at the solver's zero or its gap past the step's
-    ///   reach, `max(GAP_HOLD, newton_tol gam)` (a cam's follower thrown, a
-    ///   pawl riding off a tooth's crest);
+    ///   reach, `max(GAP_HOLD, newton_tol gam)`, gam the law's own rows'
+    ///   since rung AI.6 (`involve_tendon::solver::Solver::law_gam`: h^2
+    ///   over its follower's mass, not the scene's heaviest coordinate's)
+    ///   (a cam's follower thrown, a pawl riding off a tooth's crest);
     /// - `law_close`: it landed back on it (the follower's landing, the
     ///   pawl's click).
     ///

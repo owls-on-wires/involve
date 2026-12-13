@@ -781,6 +781,11 @@ pub struct Solver {
     /// step's end, its opens and closes counted there, and each spell's
     /// first step ([`LawWatch`]); empty without a law.
     pub law_watch: LawWatch,
+    /// The coordinates the last committed step left free (rung AI.6: its `Ctx::free`; at the
+    /// lay, every coordinate no table gives at t = 0), what a row's own gam ([`gam_row`]) is
+    /// read over where a monitor reads a reach after the step ([`Solver::law_gam`],
+    /// [`Solver::coupling_gam`]).
+    free: Vec<usize>,
     /// Each contact's behind flag at the last committed pose (rung Y.3; Y.0
     /// 5.0, rule 3): set where its core is beyond the face's extent and
     /// more than `STOP_PAST` behind the face's plane, kept until the patch
@@ -1460,10 +1465,11 @@ fn smooth_max(z: f64, mu: f64) -> (f64, f64) {
     }
 }
 
-/// The stops' compliance at the step h (N per m of gap, inverted): `h^2 /
-/// mmax`, mmax the largest generalized mass (rung U.3: one function, read by
-/// the stops' rows, the couplings' and their reach, so the three cannot
-/// part).
+/// The global compliance at the step h: `h^2 / mmax`, mmax the largest
+/// generalized mass over every coordinate (rung U.3).  Since rung AI.6
+/// (1.24.0's item 8, bin (a), GitHub #17) only the fallback of [`gam_row`]
+/// for a row that moves no free coordinate (no column, so nothing it
+/// scales), and the default the energy walk's and the tests' bounds quote.
 fn gam_of(m: &[f64], h: f64) -> f64 {
     let mmax = m
         .iter()
@@ -1471,6 +1477,140 @@ fn gam_of(m: &[f64], h: f64) -> f64 {
         .fold(f64::NEG_INFINITY, f64::max)
         .max(1e-12);
     h * h / mmax
+}
+
+/// A row's own compliance at the step h (rung AI.6, 1.24.0's item 8, bin
+/// (a); GitHub #17, triage 0021): `h^2 / m_row`, `m_row` the mass the row
+/// moves, in the row's own units (kg for a gap in metres, kg m^2 for a
+/// coupling's or a law's d in radians): over the free coordinates the row's
+/// Jacobian `j` reaches, the one it moves most (`|J_i|` the largest, to
+/// rounding), its mass seen along the row, `m_i / J_i^2`, the larger where
+/// two move it alike (a stop between two slides: the heavier).  A free body's
+/// three shifts are one coordinate here, and a ball's or a free body's three
+/// turns another (`group`, [`coord_groups`]): their `|J|` is the triple's
+/// length and their mass along the row `1 / sum(J_i^2 / m_i)`, so a contact's
+/// gam on a free body does not change with how the world's axes cut its
+/// normal (`soft_cup`'s invariance tier: read coordinate by coordinate, its
+/// rotated scene's disc took a third of its mass and ran without the
+/// fallback the scene as written needs).  `m` is each coordinate's train mass
+/// ([`Solver::train_masses`]: its own, and through a mesh without backlash
+/// what it drives).  A coordinate the step gives (a
+/// table, a held no-back) is no mass of the row's: the row's force does not
+/// move it.  A row that moves no free coordinate has no column and keeps
+/// [`gam_of`].
+///
+/// Read by the stops', couplings', loops', contacts' and laws' rows, by each
+/// one's engagement test where a friction row or the booking reads it, by
+/// `Solver::fixed_reach`, and by the monitors' reach on a law
+/// ([`Solver::law_gam`]) and a coupling ([`Solver::coupling_gam`]), so the row
+/// and what is said of it cannot part (U.3's reason for one function).
+///
+/// Until 1.23.1 every row took `h^2 / max(m)` over every coordinate,
+/// prescribed or free, kg and kg m^2 mixed: #17's gears (8.5e-7 kg m^2) beside
+/// a 0.0148 kg slide a table held still had coupling rows 17,000 times
+/// stiffer than their own coordinates make them, and Newton's `newton_tol`
+/// asked a band's seat to be 17,000 times finer than its own row resolves (the
+/// step halved to the floor; on 1.24.0's fallback it regularized 58 steps
+/// that had a rigid answer).  Why the mass seen along the row and not the
+/// coordinate's mass alone (AI.0's probe): a loop's row is a gap in metres on
+/// hinges whose mass is kg m^2, so the probe took a 0.1 m link's 3.3e-5 kg m^2
+/// for 3.3e-5 kg, a row 100 times too soft, and `toggle_clamp`'s Newton
+/// crept at the jaw's table's corner (the line search's merit no longer led
+/// by the loop's rows, the direction leaving out the loop force's turn with
+/// q).  Why the coordinate it moves most and not the Delassus diagonal
+/// `1 / sum(J_i^2 / m_i)` (`MuJoCo`'s and SAP's per-row scale): on a stop
+/// between two slides that is their reduced mass, lighter than either, and
+/// moves every mk2 golden whose finger's stops engage, where the heavier
+/// moves only the runs AI.0 named.  Why the train: `coupling_catch_loss`'s
+/// train (the sash on a mesh with backlash, an 8 kg wheel behind it on one
+/// without) caught with the sash's own 1e-5 kg m^2 put the band's switch,
+/// `phi - gam lc`, tens of radians past its edge at the catch's force, and
+/// the step regularized.
+fn gam_row(
+    (mass, group): (&[f64], &[usize]),
+    h: f64,
+    free: &[usize],
+    jac: impl Fn(usize) -> f64,
+) -> f64 {
+    // each group's |J|^2 and its inverse mass along the row, sum J_i^2 / m_i
+    let mut groups: Vec<(usize, f64, f64)> = Vec::new();
+    for &i in free {
+        let ji = jac(i);
+        if ji == 0.0 {
+            continue;
+        }
+        let grp = group.get(i).copied().unwrap_or(i);
+        let inv = ji * ji / mass[i].max(1e-12);
+        match groups.iter_mut().find(|acc| acc.0 == grp) {
+            Some(acc) => {
+                acc.1 += ji * ji;
+                acc.2 += inv;
+            }
+            None => groups.push((grp, ji * ji, inv)),
+        }
+    }
+    let most = groups.iter().map(|x| x.1).fold(0.0, f64::max);
+    let mrow = groups
+        .iter()
+        .filter(|x| most > 0.0 && x.1 >= (1.0 - ROW_TIE) * most)
+        .map(|x| 1.0 / x.2)
+        .fold(0.0, f64::max);
+    if mrow > 0.0 {
+        h * h / mrow.max(1e-12)
+    } else {
+        gam_of(mass, h)
+    }
+}
+
+/// Each coordinate's group for [`gam_row`] (rung AI.6): a free body's three shifts one group,
+/// a ball's or a free body's three turns another (each named by its first coordinate), every
+/// other coordinate its own.
+fn coord_groups(md: &crate::model::Model) -> Vec<usize> {
+    let mut g: Vec<usize> = (0..md.nq()).collect();
+    for b in &md.bodies {
+        let c = &b.frame.coords;
+        let shifts =
+            (b.frame.joint == involve_geom::pose::Joint::Free).then(|| c.start..c.start + 3);
+        for r in shifts.into_iter().chain(b.frame.turn_coords()) {
+            for i in r.clone() {
+                if let Some(x) = g.get_mut(i) {
+                    *x = r.start;
+                }
+            }
+        }
+    }
+    g
+}
+
+/// How alike two coordinates' `|J|` on a row must be for [`gam_row`] to read
+/// both as the one the row moves most (rung AI.6): a relative 1e-9, many
+/// roundings of a Jacobian's entry (the invariance tier's rotated scenes
+/// carry 1e-16 on an exact 1), far under any lever a maker draws.
+const ROW_TIE: f64 = 1e-9;
+
+/// A coupling's row's compliance (rung AI.6): [`gam_row`] on its two
+/// coordinates, b and a (the row's `J` is 1 on b and `-rho` on a, never 0).
+fn gam_coupling(m: (&[f64], &[usize]), h: f64, free: &[usize], c: &crate::model::Coupling) -> f64 {
+    gam_row(m, h, free, |q| {
+        if q == c.b {
+            1.0
+        } else if q == c.a {
+            -c.rho
+        } else {
+            0.0
+        }
+    })
+}
+
+/// A law's two rows' compliance (rung AI.6): [`gam_row`] on b, the
+/// coordinate its rows hold to a's table (its gap `s (q_b - f(q_a))` is in
+/// b's units, `J_b = s`), so its mass is b's; where the step gives b (a table
+/// drives the follower), on a, the coordinate its force then moves.  Not the
+/// line's slope on a: the two rows of a knot, and the monitor's reach, would
+/// then each change with the piece the step is on.
+fn gam_law(m: (&[f64], &[usize]), h: f64, free: &[usize], l: &crate::law::Law) -> f64 {
+    let on = if free.contains(&l.b) { l.b } else { l.a };
+    gam_row(m, h, free, |q| if q == on { 1.0 } else { 0.0 })
 }
 
 /// Column k of one row of `dQ/dq` (a row of kqq) through the step's update (rung AC.4): the
@@ -1543,6 +1683,9 @@ impl Solver {
             ll: zeros(2 * model.laws.len()),
             lf: zeros(model.laws.len()),
             law_watch: LawWatch::default(),
+            free: (0..model.nq())
+                .filter(|&i| model.pres[i].is_none() || model.released(i, 0.0))
+                .collect(),
             behind: vec![false; model.contacts.len()],
             frozen_contacts: false,
             eps_prev: vec![Vec::new(); nc],
@@ -2261,9 +2404,11 @@ impl Solver {
         let (lk, fk) = xk.split_at(nk);
         let (free, h) = (&ctx.free, ctx.h);
         let m = &self.model.m;
-        let gam = gam_of(m, h);
+        let gams = self.geometric_gams(ev, h, free).1;
         let rescue = self.rescue != Rescue::Off;
         for (k, c) in ev.ck.iter().enumerate() {
+            // the contact's normal row's own gam (rung AI.6), its engagement read as that row reads it
+            let gam = gams[k];
             let engaged = !c.open && c.gap.g - self.contact_gref(k) < gam * lk[k];
             let bound = c.mu * lk[k];
             let scale_g = free.iter().map(|&fi| c.j[fi].abs()).fold(1.0, f64::max);
@@ -3292,13 +3437,8 @@ impl Solver {
             // each law's friction J_t^T lf (rung Z.4; Z.0's section 4.3), on its two coordinates,
             // and the force's turn with q (the tangent's, through f'' and e and u) in kqq, so the
             // momentum rows' columns carry it, as the law's own f'' term
-            let on = self.law_contact_rows(
-                &ev.joints,
-                &ev.law,
-                &ev.q1,
-                ll,
-                Some(gam_of(&self.model.m, h)),
-            );
+            let gams = self.law_gams(h, &ctx.free);
+            let on = self.law_contact_rows(&ev.joints, &ev.law, &ev.q1, ll, Some(&gams));
             ev.slip = self.law_slips(&ev.joints, &ev.law, &on);
             for ((lw, sl), &f) in self.model.laws.iter().zip(&ev.slip).zip(lf) {
                 let Some(sl) = sl else { continue };
@@ -3332,6 +3472,8 @@ impl Solver {
             Vec::new()
         };
         let m = &self.model.m;
+        // each stop's, contact's and loop row's own gam (rung AI.6)
+        let (stop_gam, contact_gam, loop_gam) = self.geometric_gams(&ev, h, free);
         let coupled = &self.model.coupled;
         // momentum rows
         for (a, &i) in free.iter().enumerate() {
@@ -3537,7 +3679,8 @@ impl Solver {
         // roundoff gap, g_ref)
         for i in 0..nst {
             let row = nf + ns + i;
-            let gam = gam_of(m, h);
+            // the stop's own gam (rung AI.6): over the free coordinates its gap moves
+            let gam = stop_gam[i];
             let engaged = ev.g[i] - ctx.gref[i] < gam * lam[i];
             if rescue {
                 sig.push(u8::from(engaged));
@@ -3660,30 +3803,19 @@ impl Solver {
         }
         // the couplings' rows (rung U.3), then their losses' (rung U.4)
         if nc > 0 {
-            self.coupling_rows(
-                &ev,
-                ctx,
-                (cb, gam_of(m, h)),
-                (&mut r, &mut jm),
-                rescue.then_some(&mut sig),
-            );
+            self.coupling_rows(&ev, ctx, cb, (&mut r, &mut jm), rescue.then_some(&mut sig));
         }
         if nl > 0 {
-            self.loss_rows(
-                &ev,
-                ctx,
-                (cb, gam_of(m, h)),
-                (&mut r, &mut jm),
-                rescue.then_some(&mut sig),
-            );
+            self.loss_rows(&ev, ctx, cb, (&mut r, &mut jm), rescue.then_some(&mut sig));
         }
         // the loops' rows (rung W.3): each the equality phi(q1) / gam, the coupling's at backlash
         // 0, its columns h J / gam on the free rates (q1 = q0 + h v1); always seated, so no code
         // in the rescue's active set
         if np > 0 {
-            let gam = gam_of(m, h);
             for k in 0..np {
                 let row = pb + k;
+                // each loop row's own gam (rung AI.6): over the free coordinates it moves
+                let gam = loop_gam[k];
                 r[row] = phi[k] / gam;
                 for (a_, &fi) in free.iter().enumerate() {
                     jm[row * n + a_] = h * jp[k * nq + fi] / gam;
@@ -3694,9 +3826,10 @@ impl Solver {
         // 0 in N, g_ref the gap the contact held at the step's start where that is within
         // GAP_HOLD; a contact open by its behind flag is lk = 0
         if nk > 0 {
-            let gam = gam_of(m, h);
             for (k, c) in ev.ck.iter().enumerate() {
                 let row = kb + k;
+                // the contact's own gam (rung AI.6): over the free coordinates its gap moves
+                let gam = contact_gam[k];
                 let gref = self.contact_gref(k);
                 let engaged = !c.open && c.gap.g - gref < gam * lk[k];
                 if rescue {
@@ -4007,7 +4140,8 @@ impl Solver {
     /// The catch test: the band seated at the step's end (the row's own
     /// [`Solver::coupling_seat`] at `q1` and `lc`), and at its start either
     /// open (`|phi|` short of the edge by more than the edge's tolerance,
-    /// `newton_tol gam`, gam at the model's step, the largest) or with the
+    /// `newton_tol gam`, gam the coupling's own (rung AI.6) at the model's
+    /// step, the largest) or with the
     /// mesh's relative rate above what a seated mesh's rows leave it: two
     /// edges' tolerance and phi's rounding over the last step, `(2 newton_tol
     /// gam + 4 eps (|q_b| + |rho q_a| + |lay|)) / h_last`.  A seated train
@@ -4018,13 +4152,18 @@ impl Solver {
         reason = "the derivation's quantities, named as in the doc"
     )]
     fn loss_booking(&mut self, ev: &Eval, ctx: &Ctx, h: f64, dq: &[f64]) -> Vec<f64> {
-        let gam = gam_of(&self.model.m, h);
-        let edge_tol = self.model.newton_tol * gam_of(&self.model.m, self.model.h);
         let h0 = if self.h_last > 0.0 { self.h_last } else { h };
+        let mt = self.train_masses(&ctx.free).into_owned();
+        let groups = coord_groups(&self.model);
         let mut out = Vec::with_capacity(ev.fl.len());
         for (j, &f) in ev.fl.iter().enumerate() {
             let k = self.model.lossy[j];
             let c = &self.model.couplings[k];
+            // the coupling's own gam (rung AI.6): its seat as its row reads it, and its edge's
+            // tolerance at the model's step, as the monitor's (`run::coupling_edge_tol`)
+            let gam = gam_coupling((&mt, &groups), h, &ctx.free, c);
+            let edge_tol =
+                self.model.newton_tol * gam_coupling((&mt, &groups), self.model.h, &ctx.free, c);
             if c.beta <= 0.0 || Self::coupling_seat(c, &ev.q1, ev.lc[k], gam).1 == 0 {
                 out.push(f);
                 continue;
@@ -4222,7 +4361,7 @@ impl Solver {
         &self,
         ev: &Eval,
         ctx: &Ctx,
-        (cb, gam): (usize, f64),
+        cb: usize,
         (r, jm): (&mut [f64], &mut [f64]),
         mut sig: Option<&mut Vec<u8>>,
     ) {
@@ -4232,10 +4371,14 @@ impl Solver {
         let lb = cb + nc;
         // each loss row's free-a trial (rung U.4, attempt 2): (tr, N) where a
         // is free and the band closed, None otherwise
+        // each coupling's own gam (rung AI.6), its seat read as its row reads it
+        let mt = self.train_masses(&ctx.free);
+        let groups = coord_groups(&self.model);
+        let gam = |c: &crate::model::Coupling| gam_coupling((&mt, &groups), h, &ctx.free, c);
         let trial = |j: usize, k: usize| {
             let c = &self.model.couplings[k];
             let (f, l) = (ev.fl[j], ev.lc[k]);
-            if Self::coupling_seat(c, &ev.q1, l, gam).1 == 0 || ctx.presi.contains(&c.a) {
+            if Self::coupling_seat(c, &ev.q1, l, gam(c)).1 == 0 || ctx.presi.contains(&c.a) {
                 return None;
             }
             let kf = self.model.m[c.a].max(1e-12) / h;
@@ -4255,7 +4398,7 @@ impl Solver {
             let row = lb + j;
             let c = &self.model.couplings[k];
             let (f, l) = (ev.fl[j], ev.lc[k]);
-            let open = Self::coupling_seat(c, &ev.q1, l, gam).1 == 0;
+            let open = Self::coupling_seat(c, &ev.q1, l, gam(c)).1 == 0;
             let mut code = 0;
             if open {
                 r[row] = f;
@@ -4346,8 +4489,12 @@ impl Solver {
     /// (or N m): the band `|phi| <= beta` in mid form,
     ///
     /// ```text
-    /// r = (phi - mid(-beta, phi - gam lc, beta)) / gam,   gam = h^2 / mmax
+    /// r = (phi - mid(-beta, phi - gam lc, beta)) / gam,   gam = h^2 / m_row
     /// ```
+    ///
+    /// (`m_row` the larger mass of its two free coordinates, each in its own
+    /// units, rung AI.6's `gam_row`; `max(m)` over every coordinate until
+    /// 1.23.1).
     ///
     /// the stop's two branches on one multiplier of either sign: inside the
     /// band `r = lc` (the teeth apart, no force, phi free; `dr/dlc` 1), past
@@ -4376,14 +4523,17 @@ impl Solver {
         &self,
         ev: &Eval,
         ctx: &Ctx,
-        (cb, gam): (usize, f64),
+        cb: usize,
         (r, jm): (&mut [f64], &mut [f64]),
         mut sig: Option<&mut Vec<u8>>,
     ) {
         let n = r.len();
         let h = ctx.h;
+        let mt = self.train_masses(&ctx.free);
+        let groups = coord_groups(&self.model);
         for (k, c) in self.model.couplings.iter().enumerate() {
             let row = cb + k;
+            let gam = gam_coupling((&mt, &groups), h, &ctx.free, c);
             let (phi, side) = Self::coupling_seat(c, &ev.q1, ev.lc[k], gam);
             if let Some(sig) = sig.as_deref_mut() {
                 sig.push(match side {
@@ -5233,6 +5383,10 @@ impl Solver {
     /// (1.23.1, GitHub #14) a spring and a force law (a magnet, a damper, a
     /// bumper) have a cord's reach on the momentum rows, `|G_i| |kk|` times
     /// one double of each end, kk its stiffness in the step (`force_reach`).
+    #[expect(
+        clippy::too_many_lines,
+        reason = "every row kind's reach in the system's order; rung AI.6's own gams took it past the limit by its lines"
+    )]
     fn fixed_reach(&self, ev: &Eval, ctx: &Ctx, n: usize) -> Vec<f64> {
         let md = &self.model;
         let (nq, ns) = (md.nq(), md.ns);
@@ -5292,8 +5446,13 @@ impl Solver {
             }
         }
         self.force_reach(ev, ctx, &mut out);
-        let gam = gam_of(&md.m, h);
+        // each row's reach over its own gam (rung AI.6), as the row divides by it
+        let free = &ctx.free;
+        let mt = self.train_masses(free);
+        let groups = coord_groups(&self.model);
+        let (stop_gam, contact_gam, loop_gam) = self.geometric_gams(ev, h, free);
         for (i, st) in md.stops.iter().enumerate() {
+            let gam = stop_gam[i];
             if ev.g[i] - ctx.gref[i] < gam * ev.lam[i] {
                 let (pa, pb) = (&ev.joints.poses[st.a], &ev.joints.poses[st.b]);
                 out[nf + ns + i] = (far(pa.point(st.pa)) + far(pb.point(st.pb))) / gam;
@@ -5305,6 +5464,7 @@ impl Solver {
         // which no unknown's covers.  Open, it is lc, an unknown's alone: 0
         let cb = nf + ns + md.stops.len() + md.fric.len() + self.rz.len();
         for (k, c) in md.couplings.iter().enumerate() {
+            let gam = gam_coupling((&mt, &groups), h, free, c);
             if Self::coupling_seat(c, &ev.q1, ev.lc.get(k).copied().unwrap_or(0.0), gam).1 != 0 {
                 let u = crate::linalg::ulp;
                 out[cb + k] = (u(ev.q1[c.b]) + c.rho.abs() * u(ev.q1[c.a]) + u(c.lay)) / gam;
@@ -5312,17 +5472,19 @@ impl Solver {
         }
         // a loop's row (rung W.3): phi / gam from two world points, so one double of each over
         // gam, as a seated stop's
-        let mut row = cb + md.couplings.len() + md.lossy.len();
+        let lb = cb + md.couplings.len() + md.lossy.len();
+        let mut row = lb;
         for lp in &md.loops {
             let (xa, xr) = lp.ends(&ev.joints);
             for _ in 0..lp.rows() {
-                out[row] = (far(xa) + far(xr)) / gam;
+                out[row] = (far(xa) + far(xr)) / loop_gam[row - lb];
                 row += 1;
             }
         }
         // a contact's row (rung Y.3), engaged, is (g - g_ref) / gam from its two found points: one
         // double of each over gam, as a seated stop's
         for (k, c) in ev.ck.iter().enumerate() {
+            let gam = contact_gam[k];
             if !c.open && c.gap.g - self.contact_gref(k) < gam * ev.lk[k] {
                 out[row + k] = (far(c.gap.pa) + far(c.gap.pb)) / gam;
             }
@@ -5332,6 +5494,7 @@ impl Solver {
         // line's value, over gam, as a seated coupling's
         let wb = n - 3 * md.laws.len();
         for (k, lw) in md.laws.iter().enumerate() {
+            let gam = gam_law((&mt, &groups), h, free, lw);
             for j in 0..2 {
                 let Some(at) = ev.law.get(k) else { continue };
                 let Some((gap, fp)) = at.row(j, lw.s, ev.q1[lw.b]) else {
@@ -5514,8 +5677,8 @@ impl Solver {
         // a knot it passed (rung Z.3, `Solver::law_passed`), or (rung AE.2, issue 0003) past one
         // crest with the follower below it, carried into its own piece's line: halved as a step
         // that did not converge, and at the halving's floor the run stops naming it
-        if let Some((ev, _)) = &res
-            && let Some((name, pass)) = self.law_passed(ev, h)
+        if let Some((ev, c)) = &res
+            && let Some((name, pass)) = self.law_passed(ev, h, &c.free)
         {
             if depth >= HALVINGS {
                 let what = match pass {
@@ -6276,6 +6439,7 @@ impl Solver {
             .collect();
         // the step's end as its caller reckoned it on the run's clock (rung S.1), not t + h
         self.t = ctx.t1;
+        self.free.clone_from(&ctx.free);
         self.counters.steps += 1;
         self.seg_prev = self
             .last
@@ -6287,8 +6451,14 @@ impl Solver {
         // each law's open or closed at the step's end (rung Z.4): its spells found at the step,
         // so a count does not depend on the output rate; none without a law
         if !ev.law.is_empty() {
-            let reach = law_reach(self.model.newton_tol, gam_of(&self.model.m, h));
-            let rule = (reach, self.model.newton_tol);
+            // each law's reach on its own rows' gam (rung AI.6, GitHub #13's rule on #17's
+            // scale), over the coordinates this step left free, as its rows read it
+            let reach: Vec<f64> = self
+                .law_gams(h, &ctx.free)
+                .into_iter()
+                .map(|g| law_reach(self.model.newton_tol, g))
+                .collect();
+            let rule = (reach.as_slice(), self.model.newton_tol);
             self.law_watch
                 .step(self.t, (&ev.law, &ev.ll), &ev.q1, &self.model.laws, rule);
         }
@@ -7026,13 +7196,156 @@ impl Solver {
     /// ([`Solver::knot_on`]), so the friction the step keeps on at
     /// the knot ([`Solver::law_rows`]) slips along it (#19's jam: the
     /// face's, whose friction holds the pawl, not the crest's flat).
+    /// Each stop's, contact's and loop row's own gam at the step h (rung AI.6, `gam_row`), in
+    /// the model's order: (stops, contacts, loop rows).  Each row's `J` is read at the step's
+    /// start (the last committed evaluation's, as `g_ref` is), so a row's gam is one number over
+    /// the step's Newton and the row's Jacobian, `h J / gam`, is its exact derivative; `ev`'s,
+    /// at `q1`, where the start has none of that row (a test's hand-made state).  A stop's and
+    /// a contact's `J` and a loop's turn with the pose, so read at `q1` their gam would move
+    /// with the iterate and the row's residual by `phi dgam / gam^2`, which its columns leave
+    /// out (`a_pins_and_a_slots_jacobian_blocks_are_their_rows_central_difference`: 7e-5 of
+    /// the slot's row at the test's rates).
+    fn geometric_gams(&self, ev: &Eval, h: f64, free: &[usize]) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
+        let md = &self.model;
+        let nq = md.nq();
+        let mt = self.train_masses(free);
+        let groups = coord_groups(&self.model);
+        let jg = if self.last.jg.len() == ev.jg.len() {
+            &self.last.jg
+        } else {
+            &ev.jg
+        };
+        let stops = (0..md.stops.len())
+            .map(|i| gam_row((&mt, &groups), h, free, |q| jg[i * nq + q]))
+            .collect();
+        let contacts = ev
+            .ck
+            .iter()
+            .enumerate()
+            .map(|(k, c)| {
+                let j = self
+                    .last
+                    .ck
+                    .get(k)
+                    .filter(|c0| c0.j.len() == c.j.len())
+                    .map_or(&c.j, |c0| &c0.j);
+                gam_row((&mt, &groups), h, free, |q| j[q])
+            })
+            .collect();
+        let loops = if md.loops.is_empty() {
+            Vec::new()
+        } else {
+            let jp = crate::loops::rows(&md.loops, &md.tree, &self.last.joints, nq).1;
+            (0..jp.len() / nq.max(1))
+                .map(|k| gam_row((&mt, &groups), h, free, |q| jp[k * nq + q]))
+                .collect()
+        };
+        (stops, contacts, loops)
+    }
+
+    /// Each coordinate's train mass over the free coordinates `free` (rung AI.6, what
+    /// `gam_row` reads): its own generalized mass, and where a mesh without backlash ties it to
+    /// others (a coupling at backlash 0, `q_b = rho q_a + lay` at every step: the two one
+    /// coordinate), the train's inertia reflected onto it, `sum_k m_k (dq_k / dq_i)^2` over
+    /// the free coordinates the meshes reach from it.  A row on the sash of
+    /// `coupling_catch_loss`'s train moves the wheel its idler turns too.  The model's masses
+    /// as they are where no coupling is without backlash (every golden and smoke scene).
+    fn train_masses(&self, free: &[usize]) -> std::borrow::Cow<'_, [f64]> {
+        let md = &self.model;
+        let ties: Vec<&crate::model::Coupling> =
+            md.couplings.iter().filter(|c| c.beta <= 0.0).collect();
+        if ties.is_empty() {
+            return std::borrow::Cow::Borrowed(&md.m);
+        }
+        let mut out = md.m.clone();
+        for &i in free {
+            // each coordinate the meshes reach from i, and its rate per unit of i's
+            let mut reach: Vec<(usize, f64)> = vec![(i, 1.0)];
+            let mut next = 0;
+            while next < reach.len() {
+                let (q, r) = reach[next];
+                next += 1;
+                for c in &ties {
+                    let to = if c.a == q {
+                        Some((c.b, r * c.rho))
+                    } else if c.b == q && c.rho != 0.0 {
+                        Some((c.a, r / c.rho))
+                    } else {
+                        None
+                    };
+                    if let Some((k, rk)) = to
+                        && !reach.iter().any(|&(x, _)| x == k)
+                    {
+                        reach.push((k, rk));
+                    }
+                }
+            }
+            out[i] = reach
+                .iter()
+                .filter(|(k, _)| free.contains(k))
+                .map(|&(k, r)| md.m[k] * r * r)
+                .sum();
+        }
+        std::borrow::Cow::Owned(out)
+    }
+
+    /// Each law's rows' compliance at the step h over the free coordinates `free` (rung AI.6,
+    /// `gam_law`), in the model's order.
+    fn law_gams(&self, h: f64, free: &[usize]) -> Vec<f64> {
+        let mt = self.train_masses(free);
+        let groups = coord_groups(&self.model);
+        self.model
+            .laws
+            .iter()
+            .map(|l| gam_law((&mt, &groups), h, free, l))
+            .collect()
+    }
+
+    /// Law k's rows' compliance at the step h (rung AI.6, 1.24.0's item 8; GitHub #13's
+    /// reach): `h^2` over the larger mass of its two coordinates the last committed step
+    /// left free (each in its own units, kg or kg m^2), as its rows read it; `h^2 / max(m)`
+    /// for a law both of whose coordinates are given.  What the monitor's `law_open` reach
+    /// ([`law_reach`]) is read with.
+    #[must_use]
+    pub fn law_gam(&self, k: usize, h: f64) -> f64 {
+        self.model.laws.get(k).map_or_else(
+            || gam_of(&self.model.m, h),
+            |l| {
+                gam_law(
+                    (&self.train_masses(&self.free), &coord_groups(&self.model)),
+                    h,
+                    &self.free,
+                    l,
+                )
+            },
+        )
+    }
+
+    /// Coupling k's row's compliance at the step h (rung AI.6): `h^2` over the larger mass of
+    /// its two coordinates the last committed step left free, as its row reads it; what the
+    /// band's edge tolerance (`involve_tendon::run::coupling_edge_tol`) is read with.
+    #[must_use]
+    pub fn coupling_gam(&self, k: usize, h: f64) -> f64 {
+        self.model.couplings.get(k).map_or_else(
+            || gam_of(&self.model.m, h),
+            |c| {
+                gam_coupling(
+                    (&self.train_masses(&self.free), &coord_groups(&self.model)),
+                    h,
+                    &self.free,
+                    c,
+                )
+            },
+        )
+    }
+
     fn law_contact_rows(
         &self,
         joints: &Joints,
         at: &[crate::law::LawAt],
         q: &[f64],
         ll: &[f64],
-        gam: Option<f64>,
+        gam: Option<&[f64]>,
     ) -> Vec<Option<usize>> {
         self.model
             .laws
@@ -7043,7 +7356,7 @@ impl Solver {
                 let engaged = |j: usize| {
                     let lam = ll.get(2 * k + j).copied().unwrap_or(0.0);
                     a.row(j, l.s, q[l.b]).is_some_and(|(g, _)| match gam {
-                        Some(gam) => g - self.law_gref(k, j) < gam * lam,
+                        Some(gam) => g - self.law_gref(k, j) < gam[k] * lam,
                         None => lam > 0.0,
                     })
                 };
@@ -7051,7 +7364,7 @@ impl Solver {
                     (true, false) => Some(0),
                     (false, true) => Some(1),
                     (true, true) if self.soft.is_some() => {
-                        Some(self.knot_on(k, (joints, a), q, ll, gam))
+                        Some(self.knot_on(k, (joints, a), q, ll, gam.map(|g| g[k])))
                     }
                     _ => None,
                 }
@@ -7233,7 +7546,9 @@ impl Solver {
         mut sig: Option<&mut Vec<u8>>,
     ) {
         let n = r.len();
-        let (h, gam) = (ctx.h, gam_of(&self.model.m, ctx.h));
+        let h = ctx.h;
+        // each law's own gam (rung AI.6), over the coordinates the step leaves free
+        let gams = self.law_gams(h, &ctx.free);
         let nlaw = self.model.laws.len();
         // the friction rows' k along the step start's slip (rung Z.4): none without friction
         let start = if ev.slip.iter().any(Option::is_some) {
@@ -7245,6 +7560,7 @@ impl Solver {
         };
         for (k, l) in self.model.laws.iter().enumerate() {
             let at = &ev.law[k];
+            let gam = gams[k];
             let mut code = 0u8;
             for j in 0..2 {
                 let row = wb + 2 * k + j;
@@ -7552,11 +7868,15 @@ impl Solver {
     /// drive (its reach reaches the crest), a pawl riding a back over its
     /// tip (moving along its line: `law_split`'s ride), and one crossing a
     /// valley (a convex knot).
-    fn law_passed(&self, ev: &Eval, h: f64) -> Option<(String, LawPass)> {
-        // a seated row's gap, and its step's rate times h, are each within newton_tol gam of a
-        // ride's (the row's own tolerance, `|g - g_ref| / gam < newton_tol`)
-        let tol = GAP_HOLD.max(4.0 * self.model.newton_tol * gam_of(&self.model.m, h));
+    fn law_passed(&self, ev: &Eval, h: f64, free: &[usize]) -> Option<(String, LawPass)> {
+        let mt = self.train_masses(free);
+        let groups = coord_groups(&self.model);
         for (k, l) in self.model.laws.iter().enumerate() {
+            // a seated row's gap, and its step's rate times h, are each within newton_tol gam of a
+            // ride's (the row's own tolerance, `|g - g_ref| / gam < newton_tol`; gam the law's
+            // own, rung AI.6)
+            let tol =
+                GAP_HOLD.max(4.0 * self.model.newton_tol * gam_law((&mt, &groups), h, free, l));
             let (Some(a0), Some(a1)) = (self.last.law.get(k), ev.law.get(k)) else {
                 continue;
             };
@@ -8073,21 +8393,23 @@ impl LawWatch {
 
     /// The committed step ending at t, each law at its end (its table and
     /// its two rows' multipliers, `ll`, two a law): a change of state is a
-    /// spell.  `(reach, zero)` is [`law_open`]'s: the step's reach on a row
-    /// ([`law_reach`]) and the multiplier a disengaged row is converged to
-    /// (`newton_tol`).
+    /// spell.  `(reach, zero)` is [`law_open`]'s: the step's reach on each
+    /// law's rows ([`law_reach`] on the law's own gam, rung AI.6: one a law,
+    /// in the model's order) and the multiplier a disengaged row is
+    /// converged to (`newton_tol`).
     pub fn step(
         &mut self,
         t: f64,
         (at, ll): (&[crate::law::LawAt], &[f64]),
         q: &[f64],
         laws: &[crate::law::Law],
-        (reach, zero): (f64, f64),
+        (reach, zero): (&[f64], f64),
     ) {
         for (k, (a, l)) in at.iter().zip(laws).enumerate() {
             let lam = ll
                 .get(2 * k)
                 .map_or(0.0, |x| x + ll.get(2 * k + 1).map_or(0.0, |y| *y));
+            let reach = reach.get(k).copied().unwrap_or(GAP_HOLD);
             let open = law_open(a.gap, lam, reach, zero);
             if open == self.open[k] {
                 continue;
@@ -11341,7 +11663,10 @@ mod tests {
     /// and no step halved.  The gear's motion is the ratio's: `q_B` = rho `q_A`.
     /// The reduced inertia at the pinion, `I_A` + rho^2 `I_B`, takes the motor's
     /// torque, so the multiplier at the last step is the gear's own balance,
-    /// `I_B` `dv_B` / h (no other torque on the gear).
+    /// `I_B` `dv_B` / h (no other torque on the gear).  The row's gam is its own
+    /// (rung AI.6, `gam_row`): the gear's coordinate, the one it moves most
+    /// (|rho| = 1/2 < 1), its mass the train's at the gear, `I_B + I_A / rho^2`,
+    /// the mesh without backlash turning the pinion with it.
     #[test]
     fn a_coupling_at_backlash_zero_is_the_equality_and_takes_no_least_norm_direction() {
         let mut sol = geared(
@@ -11351,7 +11676,7 @@ mod tests {
         let h = sol.model.h;
         let ctx = geared_ctx(&sol, h);
         let rho = -R_A / R_B;
-        let gam = h * h / I_B;
+        let gam = h * h / (I_B + I_A / (rho * rho));
         // the row at the tie z = 0 and either side: phi / gam, never lc
         for (va, lc) in [(1.0, 0.0), (1.0, h * (0.5 - rho) / gam), (-3.0, 5.0)] {
             let x = [va, 0.5, lc];
@@ -11387,7 +11712,9 @@ mod tests {
     /// start coordinates, (ulp(`q1_B`) + |rho| ulp(`q1_A`) + ulp(lay)) / gam,
     /// 0 for an open row (lc, an unknown's alone).  The scene is turned
     /// first (q away from 0, so each ulp is the coordinates', not the
-    /// smallest double's).
+    /// smallest double's).  gam is the row's own (rung AI.6): `h^2 / I_B`
+    /// with backlash, `h^2 / (I_B + I_A / rho^2)` at backlash 0 (the train's
+    /// mass at the gear, the equality turning the pinion with it).
     #[test]
     fn a_couplings_row_is_in_the_rescues_sig_and_fixed_reach() {
         let b = 0.02;
@@ -11403,7 +11730,11 @@ mod tests {
             let h = 1e-3;
             let ctx = geared_ctx(&sol, h);
             let rho = -R_A / R_B;
-            let gam = h * h / I_B;
+            let gam = if backlash > 0.0 {
+                h * h / I_B
+            } else {
+                h * h / (I_B + I_A / (rho * rho))
+            };
             // lc in units of beta / gam, as the Jacobian's test takes each piece
             let x = [0.25 * phi / h / -rho, 0.75 * phi / h, lc * beta / gam];
             sol.rescue = Rescue::Slide;
@@ -11991,8 +12322,9 @@ mod tests {
     /// its smallest component x: t1 = n x x, t2 = n x t1), a hinge's column
     /// at a point `w x (x - pivot)` = (-z, 0, x) from its pivot, the slot's
     /// normal m = (-(R - C), 0, G) / L in the plane (L the coupler's length
-    /// to the pin), and gam = h^2 / mmax, mmax the peg's mass (the hinges'
-    /// inertias 1e-6 about y, under it).
+    /// to the pin), and each row's gam = `h^2 / m_row` (rung AI.6), `m_row` the
+    /// mass the row moves seen along it, `m_i / J_i^2` of the coordinate it
+    /// moves most (the heavier where two move it alike).
     #[test]
     #[expect(
         clippy::many_single_char_names,
@@ -12007,7 +12339,6 @@ mod tests {
         let n = nq + np;
         let mmax = sol.model.m.iter().copied().fold(0.0, f64::max);
         assert!((mmax - 0.01).abs() <= 0.0, "the peg's mass is mmax");
-        let gam = h * h / mmax;
         // the blocks at the pose, from the constants
         let (c, g, r) = (CRANK, GROUND, ROCKER);
         let l = g.hypot(r - c);
@@ -12020,6 +12351,15 @@ mod tests {
         let x0 = vec![0.0, 0.0, 0.0, 0.0, 0.5, -0.3, 0.2];
         let (_, jm, _) = sol.system(&x0, &ctx).unwrap();
         for (k, row) in want.iter().enumerate() {
+            // the row's own gam (rung AI.6, `gam_row`): the coordinate the row moves most, its
+            // mass seen along the row, m_i / J_i^2 (the heavier of two alike)
+            let most = row.iter().fold(0.0_f64, |a, v| a.max(v.abs()));
+            let mrow = (0..nq)
+                .filter(|&i| row[i].abs() >= (1.0 - super::ROW_TIE) * most)
+                .map(|i| sol.model.m[i] / (row[i] * row[i]))
+                .fold(0.0, f64::max);
+            let gam = h * h / mrow;
+            println!("row {k}: m_row {mrow:e} (mmax {mmax:e})");
             for (i, &j) in row.iter().enumerate() {
                 let scale: f64 = row.iter().map(|v| v.abs()).sum();
                 let tol = 8.0 * f64::EPSILON * scale;
@@ -13474,7 +13814,7 @@ mod law_tests {
             (
                 sol.last.law[0].at.piece,
                 ev.law[0].at.piece,
-                sol.law_passed(&ev, H),
+                sol.law_passed(&ev, H, &c.free),
             )
         };
         // one: struck on the face, the wheel at the step's rate carried past its crest at -P - W

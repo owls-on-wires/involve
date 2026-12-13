@@ -362,23 +362,20 @@ pub fn coupling_d(sol: &Solver, k: usize) -> f64 {
     sol.q[c.b] - c.rho * sol.q[c.a] - c.lay
 }
 
-/// How near a band's edge a coupling's d must be to stand at it (rung
+/// How near a band's edge coupling k's d must be to stand at it (rung
 /// U.5; b's units): a seated edge's row reads `(phi - edge) / gam`
 /// (`Solver::coupling_rows`, linear in q), so a step converged to
-/// `newton_tol` leaves d within `newton_tol gam` of the edge, gam = h^2 /
-/// mmax (the stops' and the couplings' compliance, `solver.rs`'s
-/// `gam_of`, at the model's step: a halved step's is smaller), and d is
-/// that row's phi, computed as the row computes it (the same three terms
-/// in the same order), so no rounding of its own is added.
+/// `newton_tol` leaves d within `newton_tol gam` of the edge, gam the
+/// coupling's own row's at the model's step ([`Solver::coupling_gam`]: h^2
+/// over the larger mass of its two free coordinates, rung AI.6, GitHub #17;
+/// a halved step's is smaller), and d is that row's phi, computed as the row
+/// computes it (the same three terms in the same order), so no rounding of
+/// its own is added.  Until 1.23.1 gam was `h^2 / max(m)` over every
+/// coordinate, the solver's then, so the rule and the row agree as they did.
 #[must_use]
-pub fn coupling_edge_tol(sol: &Solver) -> f64 {
+pub fn coupling_edge_tol(sol: &Solver, k: usize) -> f64 {
     let md = &sol.model;
-    let mmax =
-        md.m.iter()
-            .copied()
-            .fold(f64::NEG_INFINITY, f64::max)
-            .max(1e-12);
-    md.newton_tol * md.h * md.h / mmax
+    md.newton_tol * sol.coupling_gam(k, md.h)
 }
 
 /// Which edge of its band coupling k stands at (rung U.5): `Some(1)` at
@@ -394,7 +391,7 @@ pub fn coupling_edge(sol: &Solver, k: usize) -> Option<i8> {
         return None;
     }
     let d = coupling_d(sol, k);
-    let tol = coupling_edge_tol(sol);
+    let tol = coupling_edge_tol(sol, k);
     if d >= c.beta - tol {
         Some(1)
     } else if d <= -c.beta + tol {

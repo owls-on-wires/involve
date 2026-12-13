@@ -8,7 +8,9 @@
 //! Featherstone's chapter 8, its cut joint the maker's: the pin they
 //! declare, never one the program picks).  [`crate::solver`]'s step holds
 //! each row at zero as the coupling's equality is held (rung U.3): `phi(q1)
-//! / gam`, `gam = h^2 / mmax`, its columns `h J / gam` on the free rates and
+//! / gam`, `gam = h^2 / m_row` (rung AI.6: the largest mass among the free
+//! coordinates the row moves; `max(m)` over all until 1.23.1), its columns
+//! `h J / gam` on the free rates and
 //! `-J_i` on each momentum row (W.0-derive's section 4).
 //!
 //! - **A pin** makes `body_a`'s `point_a` and `body_b`'s `point_b` one point
