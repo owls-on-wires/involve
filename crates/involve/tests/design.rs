@@ -2745,3 +2745,118 @@ fn pack_reports_the_design_check_and_refuses_only_when_enforced() {
     assert!(std::fs::read(&quiet).unwrap() == std::fs::read(&plain).unwrap());
     let _ = std::fs::remove_dir_all(&d);
 }
+
+// ---- rung AI.5 (1.24.0's item 6): the WARNs at the lay name `strict` and the fallback ----
+
+/// A fixture's folder with its scene's tendon settings given `strict` true, written into
+/// `to` beside links to the folder's other files (its meshes), as `strict.rs` writes its
+/// scenes.
+fn strict_twin(dir: &Path, to: &Path) -> PathBuf {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(dir).unwrap().flatten() {
+        if e.file_name() != "scene.json" {
+            std::os::unix::fs::symlink(e.path(), to.join(e.file_name())).unwrap();
+        }
+    }
+    let mut d = loads(&std::fs::read_to_string(dir.join("scene.json")).unwrap()).unwrap();
+    let Json::Object(top) = &mut d else {
+        panic!("an object")
+    };
+    let Some((_, Json::Object(t))) = top.iter_mut().find(|(k, _)| k == "tendons") else {
+        panic!("{}: tendons", dir.display())
+    };
+    if !t.iter().any(|(k, _)| k == "settings") {
+        t.push(("settings".into(), Json::Object(Vec::new())));
+    }
+    let Some((_, Json::Object(s))) = t.iter_mut().find(|(k, _)| k == "settings") else {
+        panic!("{}: tendons.settings", dir.display())
+    };
+    s.push(("strict".into(), Json::Bool(true)));
+    let p = to.join("scene.json");
+    std::fs::write(
+        &p,
+        involve_scene::json::dumps(&d, &involve_scene::json::DumpOptions::scene()),
+    )
+    .unwrap();
+    p
+}
+
+/// The pass line's two WARNs (rung AI.5) through the binary, each held to what the run
+/// does: #22's crank-rocker laid at its dead point with its pad's friction
+/// (`singular/dead_friction`, region `loop knee: friction of contact rub`) and #23's tote on
+/// four coplanar pads with friction (`contact/coplanar_four`, region `contacts
+/// tote_c1|tote_c2|tote_c3|tote_c4: coplanar`).  Each reason names
+/// `tendons.settings.strict` and the regularized fallback.  As laid, the dead point's says
+/// the run goes on through the fallback, and its run does (exit 0, its regularized steps
+/// counted on stdout); the pads' says the fallback leaves their normal rows rigid and the run
+/// can still stop, and its run does (exit 1, "nor does its regularized step").  With
+/// `strict` true each says the fallback is not tried, and each run stops so, the stop naming
+/// `strict`.  Each clean twin (the crank laid 0.25 rad past, the tote on three pads) has no
+/// WARN of its region.
+#[test]
+fn the_fallbacks_warns_say_what_the_run_does() {
+    let d = tmp("fallback_warns");
+    for (rel, clean, region, goes_on) in [
+        (
+            "singular/dead_friction",
+            "singular/dead_friction_past",
+            "loop knee: friction of contact rub",
+            true,
+        ),
+        (
+            "contact/coplanar_four",
+            "contact/coplanar_three",
+            "contacts tote_c1|tote_c2|tote_c3|tote_c4: coplanar",
+            false,
+        ),
+    ] {
+        let laid = fixture(rel);
+        let twin = strict_twin(laid.parent().unwrap(), &d.join(rel).join("strict"));
+        for (sc, strict) in [(&laid, false), (&twin, true)] {
+            let (_, doc) = check_json(sc, &[]);
+            let f: Vec<&Json> = arr(doc.get("findings").unwrap())
+                .iter()
+                .filter(|f| s(f, "region") == region)
+                .collect();
+            assert_eq!(f.len(), 1, "{rel} strict {strict}: {doc:?}");
+            assert_eq!(s(f[0], "level"), "WARN");
+            let reason = s(f[0], "reason");
+            println!("{rel} (strict {strict}): {reason}");
+            for want in ["`tendons.settings.strict`", "regularized fallback"] {
+                assert!(reason.contains(want), "{want} in {reason}");
+            }
+            assert_eq!(reason.contains("is true"), strict, "{reason}");
+            assert_eq!(reason.contains("goes on"), goes_on && !strict, "{reason}");
+            assert_eq!(reason.contains("can still stop"), !goes_on, "{reason}");
+            let out = d.join(rel).join(format!("out-{strict}"));
+            let o = run(&[&"run", sc, &"--out", &out, &"--no-pack", &"--no-check"]);
+            let (so, se) = (text(&o.stdout), text(&o.stderr));
+            println!(
+                "  run: exit {:?}: {}{}",
+                o.status.code(),
+                so.trim(),
+                se.trim()
+            );
+            if goes_on && !strict {
+                assert_eq!(o.status.code(), Some(0), "{se}");
+                assert!(so.contains(" regularized)"), "{so}");
+            } else {
+                assert_eq!(o.status.code(), Some(1), "{so}");
+                assert!(se.contains("the step does not converge"), "{se}");
+                if strict {
+                    assert!(se.contains("`strict`") && se.contains("not tried"), "{se}");
+                } else {
+                    assert!(se.contains("nor does its regularized step"), "{se}");
+                }
+            }
+        }
+        let (_, doc) = check_json(&fixture(clean), &[]);
+        assert!(
+            arr(doc.get("findings").unwrap())
+                .iter()
+                .all(|f| !s(f, "region").ends_with(region.rsplit(": ").next().unwrap())),
+            "{clean}: {doc:?}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}

@@ -68,6 +68,7 @@ use involve_tendon::Model;
 use involve_tendon::linalg::newton_dir;
 use involve_tendon::loops::{Closes, rows, singular_bound};
 
+use crate::fallback::{self, Reach};
 use crate::stroke::Stroke;
 use crate::{Class, Finding, Findings, Level, mm};
 
@@ -826,11 +827,12 @@ fn dead_with_friction(st: &Stroke, sets: &[LoopSet], found: &mut Findings) {
                          {ratio:.3e} times their largest (hinge columns over its span L = {}), \
                          under sqrt(eps_p / L) = {:.3e}; there the loop and the stuck friction \
                          hold the same motion, which the rigid step may not settle (GitHub \
-                         #22). Not judged: whether the friction sticks",
+                         #22). Not judged: whether the friction sticks. {}",
                         pins.join(", "),
                         name(i),
                         mm(set.span),
-                        set.bound
+                        set.bound,
+                        fallback::words(Reach::Friction, model.strict)
                     ),
                 )
                 .body(name(i))

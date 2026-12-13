@@ -49,6 +49,9 @@
 //!   tendon mode that nothing is on (no cord, spring, force law, stop,
 //!   contact, pin or slot);
 //! - [`bodies`]: `plausible` and `units`, the numbers a scene states;
+//! - [`fallback`]: the sentence the WARNs of a configuration the rigid step
+//!   may not settle end with (rung AI.5, 1.24.0): what the regularized
+//!   fallback does for it, and `tendons.settings.strict`;
 //! - [`stroke`]: the poses the check judges (rest, then the scene's drives
 //!   sampled without solving) and the routes laid at them.
 //!
@@ -80,6 +83,7 @@ pub mod clearance;
 pub mod contacts;
 pub mod couplings;
 pub mod displays;
+pub mod fallback;
 pub mod fnmatch;
 pub mod forces;
 pub mod free;

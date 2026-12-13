@@ -52,6 +52,7 @@ use involve_geom::pose::{Joint, Pose};
 use involve_scene::{Kind, Scene};
 use involve_tendon::model::{Contact, Model};
 
+use crate::fallback::{self, Reach};
 use crate::stops::RATE_NONE;
 use crate::stroke::{PoseRoutes, Stroke, chain_turn, lerp, substeps};
 use crate::{Class, Finding, Findings, Level, mm};
@@ -674,10 +675,11 @@ pub fn several(scene: &Scene, s: &Stroke, found: &mut Findings) {
                          lay on {on}, and {} moves on its joint; as it moves the faces trade \
                          the load and each face's friction sticks or slips on its own rows, \
                          which the rigid step may not settle (GitHub #21). Not judged: whether \
-                         the part moves enough to trade it",
+                         the part moves enough to trade it. {}",
                         faces.len(),
                         body(f),
-                        body(part)
+                        body(part),
+                        fallback::words(Reach::Friction, md.strict)
                     ),
                 )
                 .body(body(f))
@@ -740,10 +742,11 @@ pub fn several(scene: &Scene, s: &Stroke, found: &mut Findings) {
                      two moments, so the rows past them are fixed by the others, the split \
                      among them is the step's least-norm one, and a contact whose share passes \
                      through zero can stop the step (GitHub #23, with mu 0 too). Not judged: \
-                     whether the shares pass through zero",
+                     whether the shares pass through zero. {}",
                     best.len(),
                     body(*lo),
-                    body(*hi)
+                    body(*hi),
+                    fallback::words(Reach::Normal, md.strict)
                 ),
             )
             .body(body(md.contacts[best[0]].a))
@@ -784,10 +787,11 @@ pub fn several(scene: &Scene, s: &Stroke, found: &mut Findings) {
                          the lay; where the patch passes from one face to the other both hold \
                          it along one normal, the second closing by grazing at the first's \
                          border, and the step may not converge there (GitHub #29, #25). Not \
-                         judged: whether the patch reaches the border",
+                         judged: whether the patch reaches the border. {}",
                         body(ci.a),
                         body(ci.b),
-                        body(cj.b)
+                        body(cj.b),
+                        fallback::words(Reach::Normal, md.strict)
                     ),
                 )
                 .body(body(ci.a))

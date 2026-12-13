@@ -96,6 +96,7 @@ use involve_scene::tendons::SpringLay;
 use involve_tendon::law::Law;
 use involve_tendon::model::Prescribed;
 
+use crate::fallback::{self, Reach};
 use crate::stroke::Stroke;
 use crate::{Class, Finding, Findings, Level, deg, mm};
 
@@ -398,7 +399,7 @@ fn holding_jam(st: &Stroke, l: &Law, phi: f64, sm: Sample, x0: f64, x1: f64, jam
              (mu {}) by {}, and no drive prescribes {a_name}, so a load, a cord or a motor can \
              bring it into the face with speed; stopping it there takes an impulse, which the \
              rigid step does not have, and the step may not converge where it arrives \
-             (GitHub #19). Not judged: whether it arrives with speed",
+             (GitHub #19). Not judged: whether it arrives with speed. {}",
             l.name,
             sm.piece,
             coord(st, ba, x0),
@@ -406,7 +407,8 @@ fn holding_jam(st: &Stroke, l: &Law, phi: f64, sm: Sample, x0: f64, x1: f64, jam
             deg(phi),
             deg(jam),
             l.mu,
-            deg(phi - jam)
+            deg(phi - jam),
+            fallback::words(Reach::Friction, st.model.strict)
         ),
     )
     .body(&st.model.bodies[bb].name)
