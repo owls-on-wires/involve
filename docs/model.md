@@ -1908,14 +1908,24 @@ the ends of a table without a period, its end piece's line goes on. A
 table closes under it, its last row's f its first's; q_a is wrapped into
 the span to its own double, so a wheel turned many times reads its tooth
 as finely as on its first turn. A tooth's face is rows of finite slope,
-not a drop.
+not a drop. A linear table's row is a corner only where its two pieces'
+slopes differ by more than roundoff, `KNOT_SLOPE_ROUNDOFF` of the larger
+slope (`crates/tendon/src/law.rs`, rung AJ.9): rows written to a dozen
+digits along one straight face, a periodic table's seam in the middle of
+a face among them, are one line, as rows exactly in line always were. A
+seam read as a corner gave its face a second row a hair under the table,
+and the step stopped where the wheel struck it.
 
 **The law and its force.** With `s = 1` for `">="` and `s = -1` for
 `"<="`, the gap `g = s (q_b - f(q_a))` is held at or above zero by one row, the
 stop's: `min(g - g_ref, gam lam) = 0`, `lam` the law's multiplier, never
 negative. It is zero while the follower is off its table (the law
 open), and holds g within `solver.gap_hold` (1e-12) of zero while the
-follower rides it (closed). It acts on the two coordinates as a pair:
+follower rides it (closed), to the step's reach on the row where that is
+wider (`newton_tol` times h squared over the largest coordinate's mass:
+Newton takes the row at a residual under `newton_tol`), so a law with its
+load on it is closed at any gap within that reach ("The events",
+`law_open`). It acts on the two coordinates as a pair:
 `s lam` on b's, the push that keeps the follower on its side (N on a
 slide, N m on a hinge), and `-s f'(q_a) lam` on a's, the same push
 through the table's slope (a cam's torque against its drive, a wheel's
@@ -2060,6 +2070,9 @@ step),
 `a_wheel_past_whole_teeth_at_the_halvings_floor_stops_naming_the_law`,
 `a_law_le_without_force_writes_plus_zero` (rung Z.4's gap, spells and
 friction), `law_open_and_close_are_one_event_a_spell_at_the_step`,
+`a_law_knot_whose_slope_changes_by_roundoff_is_no_knot` (a periodic
+table's seam on a face, rung AJ.9), `a_held_law_at_its_reach_writes_no_law_spell`
+(a law the step holds loaded writes no spell, rung AJ.9),
 `a_pawls_clicks_are_law_closes_each_on_the_next_tooth` (rung Z.5's
 events), `a_lay_at_a_dead_point_with_friction_on_the_loop_is_warned`
 and `tests/design/singular/dead_friction` (rung AJ.8: a friction row on a
@@ -3925,8 +3938,12 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   because it came round its face's edge from behind reads a gap that is
   never past, and raises none. Values: `contact`, `gap` (m).
 - `law_open` and `law_close` (`body`, the law's `body_b`): a law's
-  follower lifting off its table (its gap risen above `solver.gap_hold` (1e-12)
-  at a step's end) and landing back on it (the gap back within it): a
+  follower lifting off its table (at a step's end its gap above
+  `solver.gap_hold` (1e-12) and, besides, either its multiplier zero to
+  the run's `newton_tol` or its gap past the step's reach on the row,
+  `newton_tol` times h squared over the largest coordinate's mass: a law
+  the step holds with its load on it is not open at a gap Newton leaves
+  within that reach) and landing back on it (open no longer): a
   cam's follower thrown and caught, a pawl riding off a tooth's crest and
   clicking onto the next. Once a spell each, found at the step and not at
   a frame, so a click is counted the same at any output rate, and written
@@ -4084,6 +4101,7 @@ tier), `faults_events_and_summary_equal_the_reference`,
 `law_past_is_one_event_below_stop_past`,
 `a_law_spell_after_the_last_frame_is_the_stopped_runs_event`,
 `a_law_run_writes_its_open_and_close_rows_at_the_step`,
+`a_held_law_at_its_reach_writes_no_law_spell`,
 `a_rough_law_run_writes_law_friction_and_a_close_a_tooth`,
 `route_slip_is_one_event_a_spell_at_the_derived_pulley_and_none_held`,
 `an_open_cords_slipping_capstan_raises_no_route_slip`,
