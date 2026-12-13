@@ -445,6 +445,10 @@ const CASES: &[&dyn Case] = &[
     &DriveDrag,
     &CouplingCatchLoss,
     &FourBarDrag,
+    // rung AJ.11 (1.23.1): #27's minimal pair (triage 0031), a contact's push in the friction bound
+    // of a world slide and of a thread, on RED until the bounds read the contact
+    &ContactSlidePress,
+    &ContactScrewPush,
 ];
 
 // -- a run ---------------------------------------------------------------------------------------------
@@ -11926,6 +11930,473 @@ impl Case for ScrewLock {
         let (hold, slip, _) = Self::setting(&out.run.scene);
         let last = out.run.t.len() - 1;
         vec![hold.travel(out, last), slip.travel(out, last)]
+    }
+}
+
+// -- a contact's push in a joint's friction bound (rung AJ.11, 1.23.1's item 10; GitHub #27,
+// triage 0031) --------------------------------------------------------------------------------
+
+/// The one contact with an end on `name`: (its name, the body at its other
+/// end).
+fn contact_on(scene: &Json, name: &str) -> (String, String) {
+    let on: Vec<(String, String)> = arr(path(scene, &["scenario", "contacts"]))
+        .iter()
+        .filter_map(|c| {
+            let (a, b) = (st(c, "body_a"), st(c, "body_b"));
+            let other = if a == name {
+                b
+            } else if b == name {
+                a
+            } else {
+                return None;
+            };
+            assert!(
+                c.get("mu").is_none_or(|m| num(m) <= 0.0),
+                "{}: a contact with mu 0, so its own friction plays no part",
+                st(c, "name")
+            );
+            Some((st(c, "name").to_string(), other.to_string()))
+        })
+        .collect();
+    assert_eq!(on.len(), 1, "one contact on {name}");
+    on[0].clone()
+}
+
+/// A pusher pressing a contact: a slide on the world, at rest, its weight
+/// and its steady load along its own axis carried by the contact alone, so
+/// the push it gives is `-(m_p g + F_p) . a_p` along -`a_p` (N, the world
+/// vector of that force on what it presses).  Its axis is asserted along
+/// the face's normal (the pusher's guide's), so the contact's normal force
+/// is the push's size.
+fn pusher_push(scene: &Json, pusher: &str) -> [f64; 3] {
+    let b = body(scene, pusher);
+    assert_eq!(st(b, "kind"), "slide", "{pusher}: a slide");
+    assert!(b.get("parent").is_none(), "{pusher}: on the world");
+    let a = axis_of(scene, pusher);
+    let f = add(
+        scale(mass(scene, pusher), gravity(scene)),
+        steady_load(scene, pusher),
+    );
+    let along = dot(f, a);
+    assert!(
+        along < 0.0,
+        "{pusher}: pushed back along -axis onto the contact"
+    );
+    scale(along, a)
+}
+
+/// One world slide pressed by a contact ([`ContactSlidePress`]): its mass,
+/// its axis, its mu, the pull D along its axis (its load's and its weight's
+/// share), the force across its axis with the contact's push and without
+/// it, and the push's size `N_c`.
+struct PressedSlide {
+    name: &'static str,
+    contact: String,
+    m: f64,
+    mu: f64,
+    /// D, the force along the axis the joint's friction must hold (N).
+    pull: f64,
+    /// `|f_perp|` with the contact's push: m g, the load and the push across
+    /// the axis (N).
+    across: f64,
+    /// `|f_perp|` without it, 1.23.0's normal force (N).
+    across_alone: f64,
+    /// `N_c`, the contact's normal force (N).
+    push: f64,
+}
+
+impl PressedSlide {
+    fn of(scene: &Json, name: &'static str) -> PressedSlide {
+        let b = body(scene, name);
+        assert_eq!(st(b, "kind"), "slide", "{name}: a slide");
+        assert!(
+            b.get("parent").is_none(),
+            "{name}: on the world, carrying none"
+        );
+        let (drag, mu, _) = joint_friction(scene, name);
+        assert!(
+            drag <= 0.0 && mu > 0.0,
+            "{name}: Coulomb friction, mu > 0, no drag"
+        );
+        let a = axis_of(scene, name);
+        let (contact, pusher) = contact_on(scene, name);
+        let push = pusher_push(scene, &pusher);
+        assert!(
+            dot(push, a).abs() <= 1e-12 * norm(push),
+            "{name}: the push across its axis alone"
+        );
+        let m = mass(scene, name);
+        let own = add(scale(m, gravity(scene)), steady_load(scene, name));
+        let perp = |f: [f64; 3]| norm(sub(f, scale(dot(f, a), a)));
+        PressedSlide {
+            name,
+            contact,
+            m,
+            mu,
+            pull: dot(own, a),
+            across: perp(add(own, push)),
+            across_alone: perp(own),
+            push: norm(push),
+        }
+    }
+}
+
+/// #27's slide (rung AJ.11; GitHub #27, triage 0031's minimal scene's
+/// block): a block on a world slide with Coulomb friction mu, pressed
+/// across its axis by a presser (a vertical slide, its weight and a steady
+/// load down) through a point-on-face contact with mu 0, and pulled along
+/// its axis by a steady load.  The slide's normal force is the force on
+/// the body across its axis (model.md, "Friction at a joint"), and the
+/// contact's push is part of it: N = `|m g + F_load + N_c n|` across the
+/// axis, `N_c` = (`m_p` g + `F_p`) along the presser's axis.  Two blocks:
+///
+/// - `Hold`, the report's own (pull 1.5 N against mu N = 0.2 x (4.905 +
+///   10.981) = 3.1772 N): **it sticks**, its friction row -D and its rate
+///   0.  1.23.0 left the push out and its bound was mu m g = 0.981 N, under
+///   the pull: it slid at (D - mu m g) / m (1.038 m/s^2, the report's);
+/// - `Slip`, pulled past the bound (4 N): **it slides, its friction row
+///   -mu N** and its acceleration (D - mu N) / m (1.6456 m/s^2), where
+///   1.23.0 gave -mu m g and 6.038 m/s^2.
+///
+/// Both read at the run's end; each contact's normal force there is held
+/// to `N_c` (the presser at rest on the face).  The bound reads the
+/// contact's normal of the last accepted step (model.md's lag, as a
+/// reaction row's), so the first step reads none (`lk` is zero at the lay)
+/// and `Hold` slides that one step; by the end both read the push.
+/// Tolerances: a force row `newton_tol`; a rate `newton_tol` h / m (the
+/// stick row's residual k v, k = m / h); an acceleration from two frames'
+/// rates 2 `newton_tol` / m times the output rate's frames' steps (each
+/// step's residual a force).  Static.  On `RED` (the owner's ruling (a) of
+/// 1.21.0) until the slide's bound reads the contact.
+struct ContactSlidePress;
+
+impl ContactSlidePress {
+    /// (`Hold`, `Slip`).
+    fn setting(scene: &Json) -> (PressedSlide, PressedSlide) {
+        let (hold, slip) = (
+            PressedSlide::of(scene, "Hold"),
+            PressedSlide::of(scene, "Slip"),
+        );
+        assert!(
+            hold.pull.abs() < hold.mu * hold.across
+                && hold.pull.abs() > hold.mu * hold.across_alone,
+            "Hold: its pull {} under mu N = {} with the push, over mu N = {} without it: it shows \
+             #27",
+            hold.pull,
+            hold.mu * hold.across,
+            hold.mu * hold.across_alone
+        );
+        assert!(
+            slip.pull.abs() > slip.mu * slip.across,
+            "Slip: its pull {} over mu N = {}",
+            slip.pull,
+            slip.mu * slip.across
+        );
+        (hold, slip)
+    }
+}
+
+impl Case for ContactSlidePress {
+    fn name(&self) -> &'static str {
+        "slide_pressed"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let (hold, slip) = Self::setting(scene);
+        let tol = newton_tol_of(scene);
+        let frame = 1.0 / num(path(scene, &["scenario", "output_rate"]));
+        let b_slip = slip.mu * slip.across;
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "Hold's friction at the end, -D = {:.6} N, under mu N = {} x {:.6} N with \
+                     its contact's push {:.6} N across the axis (N)",
+                    -hold.pull, hold.mu, hold.across, hold.push
+                )),
+                value: -hold.pull,
+                tol,
+            },
+            Expected {
+                quantity: "Hold's rate at the end, 0: it sticks (m/s)",
+                value: 0.0,
+                tol: tol * h / hold.m,
+            },
+            Expected {
+                quantity: label(format!(
+                    "{}'s normal at the end, the presser's push N_c = {:.6} (N)",
+                    hold.contact, hold.push
+                )),
+                value: hold.push,
+                tol,
+            },
+            Expected {
+                quantity: label(format!(
+                    "Slip's friction at the end, -mu N = -{} x {:.6}, N with its contact's push \
+                     (N)",
+                    slip.mu, slip.across
+                )),
+                value: -b_slip.copysign(slip.pull),
+                tol,
+            },
+            Expected {
+                quantity: label(format!(
+                    "Slip's acceleration at the end, (D - mu N) / m = ({:.6} - {b_slip:.6}) / {} \
+                     (m/s^2)",
+                    slip.pull, slip.m
+                )),
+                value: (slip.pull - b_slip.copysign(slip.pull)) / slip.m,
+                tol: 2.0 * tol / slip.m * (frame / h).round(),
+            },
+            Expected {
+                quantity: label(format!(
+                    "{}'s normal at the end, the presser's push N_c = {:.6} (N)",
+                    slip.contact, slip.push
+                )),
+                value: slip.push,
+                tol,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let (hold, slip) = Self::setting(&out.run.scene);
+        let last = out.run.t.len() - 1;
+        let fr = |name: &str| {
+            out.run
+                .a("friction")
+                .col(out.run.idx("friction", &format!("{name}|")))[last]
+        };
+        let v = |name: &str| out.run.dof("v", name);
+        let vs = v(slip.name);
+        vec![
+            fr(hold.name),
+            v(hold.name)[last],
+            contact_force(out, &hold.contact)[last],
+            fr(slip.name),
+            (vs[last] - vs[last - 1]) * out.run.rate(),
+            contact_force(out, &slip.contact)[last],
+        ]
+    }
+}
+
+/// One screw on the world pushed down its axis by a ram through a contact
+/// ([`ContactScrewPush`]): the screw's thread, and the ram's mass and its
+/// steady load W down the axis.
+struct PushedScrew {
+    screw: Screw,
+    contact: String,
+    /// The ram's mass (kg).
+    m_r: f64,
+    /// W, the ram's load down the screw's axis (N).
+    w: f64,
+}
+
+impl PushedScrew {
+    fn of(scene: &Json, name: &'static str) -> PushedScrew {
+        let screw = Screw::of(scene, name);
+        let (contact, ram) = contact_on(scene, name);
+        let b = body(scene, &ram);
+        assert_eq!(st(b, "kind"), "slide", "{ram}: a slide");
+        assert!(b.get("parent").is_none(), "{ram}: on the world");
+        let a = axis_of(scene, &ram);
+        assert!(
+            (dot(a, screw.axis) - 1.0).abs() <= 1e-12,
+            "{ram}: along the screw's axis"
+        );
+        let load = steady_load(scene, &ram);
+        assert!(
+            norm(sub(load, scale(dot(load, a), a))) <= 1e-12 * norm(load),
+            "{ram}: its load along the axis"
+        );
+        PushedScrew {
+            screw,
+            contact,
+            m_r: mass(scene, &ram),
+            w: -dot(load, a),
+        }
+    }
+
+    /// The contact's push `N_c` = `m_r` (a + g) + W at the axial
+    /// acceleration a (up positive): the ram moves with the screw's tip.
+    fn push(&self, a: f64) -> f64 {
+        self.m_r * (a + self.screw.g) + self.w
+    }
+
+    /// The thread's normal force at the axial acceleration a with the
+    /// contact's push in it, `F_z` = -(`m_s` g + `N_c`) along the axis and
+    /// the push's generalised force on the travel the same (a push along
+    /// the axis at a point on it): N = cos(lambda) ((`m_s` - I / r^2) a +
+    /// `m_s` g + `N_c`), [`Screw::normal`]'s with `F_z` and Q = `F_z`.
+    fn normal(&self, a: f64) -> f64 {
+        let s = &self.screw;
+        let l = s.lambda();
+        l.cos() * ((s.m - s.inertia / (s.r() * s.r())) * a + s.m * s.g + self.push(a))
+    }
+
+    /// The axial acceleration (up positive) of a screw that back-drives
+    /// under its ram, the thread sliding at its bound `mu_eff` N /
+    /// sin(lambda): with k = `mu_eff` cot(lambda) and `M_s` = `m_s` + I (2
+    /// pi / p)^2 its generalised mass on the travel, `M_s` a = -(`m_s` g +
+    /// `N_c`) + k (N / cos(lambda)), `m_r` a = -`m_r` g - W + `N_c`, so a =
+    /// -(1 - k) ((`m_s` + `m_r`) g + W) / (`M_s` - k (`m_s` - I / r^2) + (1 -
+    /// k) `m_r`).  At `m_r` = W = 0 it is [`Screw::slip_acceleration`]'s
+    /// -g / (1 + rho cot(lambda) cot(lambda - phi)).
+    fn slip_acceleration(&self) -> f64 {
+        let s = &self.screw;
+        let k = s.mu / s.lambda().tan();
+        assert!(k < 1.0, "{}: lambda > phi, the screw back-drives", s.name);
+        let ms = s.m + s.inertia * (2.0 * PI / s.p).powi(2);
+        -(1.0 - k) * ((s.m + self.m_r) * s.g + self.w)
+            / (ms - k * (s.m - s.inertia / (s.r() * s.r())) + (1.0 - k) * self.m_r)
+    }
+}
+
+/// #27's thread (rung AJ.11; GitHub #27, triage 0031's minimal scene's
+/// screw): a screw on the world, its axis up, with a ram (a vertical slide,
+/// its weight and a steady load W down) resting on its tip through a
+/// point-on-face contact with mu 0, nothing else turning or pushing it.
+/// The thread's normal force N (model.md, "Friction at a joint") counts
+/// the axial force on the body and its generalised force on the travel,
+/// and the contact's push is part of both, as a bumper's is; the thread's
+/// bound on the travel is `mu_eff` |N| / sin(lambda).  Two screws on the
+/// one thread, by lead:
+///
+/// - `Hold`, the report's (lambda under phi, self-locking; W = 100 N):
+///   **it holds, its friction row the travel's demand (`m_s` + `m_r`) g +
+///   W** (101.2753 N, the report's bumper control's), its rate 0.  1.23.0's
+///   bound read its own weight alone, 0.614 N, and it ran back at 24.68
+///   m/s^2;
+/// - `Slip` (lambda over phi; W = 1 N): **it back-drives at
+///   [`PushedScrew::slip_acceleration`]**, its friction row `mu_eff` N /
+///   sin(lambda) with the push in N.
+///
+/// Each contact's normal at the end is held to `N_c` = `m_r` (a + g) + W.
+/// Both read at the run's end; the first step reads no push (the lag's,
+/// as [`ContactSlidePress`]'s).  Tolerances as [`ContactSlidePress`]'s, a
+/// rate's mass the screw's generalised mass with the ram's.  Static.  On
+/// `RED` until the thread's normal force reads the contact.
+struct ContactScrewPush;
+
+impl ContactScrewPush {
+    /// (`Hold`, `Slip`).
+    fn setting(scene: &Json) -> (PushedScrew, PushedScrew) {
+        let (hold, slip) = (
+            PushedScrew::of(scene, "Hold"),
+            PushedScrew::of(scene, "Slip"),
+        );
+        for (p, holds) in [(&hold, true), (&slip, false)] {
+            let s = &p.screw;
+            assert_eq!(
+                s.lambda() <= s.phi(),
+                holds,
+                "{}: on its side of the threshold, lambda - phi = {}",
+                s.name,
+                s.lambda() - s.phi()
+            );
+        }
+        let s = &hold.screw;
+        let alone = s.mu * s.lambda().cos() * s.m * s.g / s.lambda().sin();
+        let demand = (s.m + hold.m_r) * s.g + hold.w;
+        assert!(
+            alone < demand,
+            "Hold: its bound from its weight alone, {alone} N, under the demand {demand} N: it \
+             shows #27"
+        );
+        (hold, slip)
+    }
+}
+
+impl Case for ContactScrewPush {
+    fn name(&self) -> &'static str {
+        "thread_pushed"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let (hold, slip) = Self::setting(scene);
+        let tol = newton_tol_of(scene);
+        let frame = 1.0 / num(path(scene, &["scenario", "output_rate"]));
+        let hs = &hold.screw;
+        let demand = (hs.m + hold.m_r) * hs.g + hold.w;
+        let bound = hs.mu * hold.normal(0.0) / hs.lambda().sin();
+        assert!(demand < bound, "Hold: its demand under its bound");
+        let ss = &slip.screw;
+        let a = slip.slip_acceleration();
+        let n = slip.normal(a);
+        assert!(n > 0.0, "Slip: one flank carries the load");
+        let gmass =
+            |p: &PushedScrew| p.screw.m + p.screw.inertia * (2.0 * PI / p.screw.p).powi(2) + p.m_r;
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "Hold's friction at the end, the demand (m_s + m_r) g + W = {demand:.6} N, \
+                     under mu_eff N / sin(lambda) = {bound:.6} N with its contact's push (N)"
+                )),
+                value: demand,
+                tol,
+            },
+            Expected {
+                quantity: "Hold's rate at the end, 0: it holds (m/s)",
+                value: 0.0,
+                tol: tol * h / gmass(&hold),
+            },
+            Expected {
+                quantity: label(format!(
+                    "{}'s normal at the end, m_r g + W = {:.6} (N)",
+                    hold.contact,
+                    hold.push(0.0)
+                )),
+                value: hold.push(0.0),
+                tol,
+            },
+            Expected {
+                quantity: label(format!(
+                    "Slip's friction at the end, mu_eff N / sin(lambda), N = {n:.6} N with its \
+                     contact's push (N)"
+                )),
+                value: ss.mu * n / ss.lambda().sin(),
+                tol,
+            },
+            Expected {
+                quantity: label(format!(
+                    "Slip's acceleration at the end, -(1 - k) ((m_s + m_r) g + W) / (M_s - k (m_s - \
+                     I / r^2) + (1 - k) m_r), k = mu_eff cot(lambda) = {:.6} (m/s^2)",
+                    ss.mu / ss.lambda().tan()
+                )),
+                value: a,
+                tol: 2.0 * tol / gmass(&slip) * (frame / h).round(),
+            },
+            Expected {
+                quantity: label(format!(
+                    "{}'s normal at the end, m_r (a + g) + W = {:.6} (N)",
+                    slip.contact,
+                    slip.push(a)
+                )),
+                value: slip.push(a),
+                tol,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let (hold, slip) = Self::setting(&out.run.scene);
+        let last = out.run.t.len() - 1;
+        let fr = |name: &str| {
+            out.run
+                .a("friction")
+                .col(out.run.idx("friction", &format!("{name}|")))[last]
+        };
+        let v = |name: &str| out.run.dof("v", name);
+        let vs = v(slip.screw.name);
+        vec![
+            fr(hold.screw.name),
+            v(hold.screw.name)[last],
+            contact_force(out, &hold.contact)[last],
+            fr(slip.screw.name),
+            (vs[last] - vs[last - 1]) * out.run.rate(),
+            contact_force(out, &slip.contact)[last],
+        ]
     }
 }
 
@@ -23618,8 +24089,10 @@ fn books(case: &dyn Case) -> Vec<Row> {
 /// friction on a given coordinate (booked in its drive, its row and the
 /// energy), a lossy mesh's catch (its loss the mesh's slip work, not the
 /// catch's impulse) and a drag inside a pin loop (its row held beside the
-/// loop's).
-const CAPABILITIES: [&str; 16] = [
+/// loop's).  Rung AJ.11 (1.23.1): a contact's push in a joint's friction
+/// (GitHub #27: a contact pressing a world slide across its axis, or a
+/// screw along it, in the bound of the joint's friction).
+const CAPABILITIES: [&str; 17] = [
     "none",
     "the coupling",
     "the closed loop",
@@ -23636,6 +24109,7 @@ const CAPABILITIES: [&str; 16] = [
     "friction on a given coordinate",
     "a lossy mesh's catch",
     "a drag inside a pin loop",
+    "a contact's push in a joint's friction",
 ];
 
 /// The cases that wait for a capability the model does not have (rung
@@ -23728,7 +24202,11 @@ const RED: &[(&str, &str, &str)] = &[
     // held in its place on the arc and the material it moved remapped, and belt_hold_slip left.
     // Rung AF.6: a joint's friction row whose rate a loop's rows fix takes the slip at that
     // rate's sign, never a stick that repeats the loop's rows (`Solver::loop_determined`), and
-    // fourbar_drag left, the list empty again (its readers take an empty list, as at AD.4)
+    // fourbar_drag left, the list empty again (its readers take an empty list, as at AD.4).
+    // Rung AJ.11 (1.23.1): #27's pair (triage 0031), each red by its own number (each runs, exit
+    // 0, reads, and its held body slides: the friction row the bound without the contact's push)
+    ("slide_pressed", "a contact's push in a joint's friction", "Hold's friction at the end"),
+    ("thread_pushed", "a contact's push in a joint's friction", "Hold's friction at the end"),
 ];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the

@@ -3402,9 +3402,12 @@ fn a_contact_raises_the_version_written() {
             "contact_lever_drag",
             "contact_lever_hold",
             "contact_pin_slot",
-            "contact_snap"
+            "contact_snap",
+            "slide_pressed",
+            "thread_pushed"
         ],
-        "rung Y.1's six, the pin's journal a case of its own since rung Y.3"
+        "rung Y.1's six, the pin's journal a case of its own since rung Y.3, and (rung AJ.11, \
+         1.23.1) #27's pair, a contact pressing a world slide and a screw, in the contact's fields"
     );
     for name in &cases {
         let d = ladder_doc(name);
@@ -4450,7 +4453,9 @@ fn a_belt_raises_the_version_written() {
 /// on the arc, its material remapped after each step).  Rung AF.6:
 /// `fourbar_drag` left (a joint's friction whose rate a loop's rows fix
 /// takes the slip at that rate's sign), and the list is empty again.
-const RED_READ: [&str; 0] = [];
+/// Rung AJ.11 (1.23.1): #27's pair, on `RED` and run until the bounds of a
+/// world slide and a thread read a contact's push.
+const RED_READ: [&str; 2] = ["slide_pressed", "thread_pushed"];
 
 /// AB.1's skip lifted: each [`RED_READ`] case is on `RED`, reads, and is
 /// written as a fixed point; every other `RED` case is still refused by
