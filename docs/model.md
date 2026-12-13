@@ -4488,6 +4488,18 @@ it (T1/tackle_mu0's corners 3.456e-5 J). What it cannot tell: where the
 energy went, or whether a number is right. Involve does not warn about
 the balance.
 
+**A regularized step is a change of model at that step** (since
+1.24.0). On a step the regularized fallback solves ("The step"), every
+friction row takes the smooth law in place of Coulomb's box, so the
+answer near such a step is the regularized one: a stuck row may creep at
+its transition rate over the step, and the work the smooth law does that
+Coulomb's would not is at most the row's bound times that creep, mu N
+times `solver.stop_past` (1e-6) m times the step over the run's duration.
+The record books the step's friction as it books any (`slide`), and the
+balance carries the difference from the rigid answer from that step on;
+it is not first order in the step, since the run at the halved step
+takes other steps soft.
+
 **The step's own damping, its rate.** Backward Euler takes from an
 undamped oscillation of angular frequency w the same share of its energy
 at every step: what it keeps is `1 / (1 + (w h)^2)` of what it had, so
@@ -4505,11 +4517,16 @@ does not move with the step, twice the balance at the finer step less the
 balance at the coarser, is held within 0.125 of the coarser's (the
 second-order share a first-order method leaves) plus the arithmetic's
 floor (`newton_tol` times the travel, the steps' rounding, the cords'
-strain rounding) plus the named jumps: a stop's catch, at most the
-kinetic energy of the bodies the stop's push reaches, and a given
-motion's corners, half of dv^T M dv each, derived from the scene. A run with
+strain rounding, and since 1.24.0 gravity's work over one rounding of
+each body's position a step, which a body at rest under friction books)
+plus the named jumps: a stop's catch, at most the
+kinetic energy of the bodies the stop's push reaches, a given
+motion's corners, half of dv^T M dv each, derived from the scene, and
+(since 1.24.0) each regularized step, booked at its step as a change of
+model, its contacts' mu N times the creep bound times the step over the
+duration, read from the run's own `solver.regularized` events. A run with
 a catch or a corner it is not named for fails, and so does a named run
-with none. Each run is also held to its own record at every frame: the
+with none; a run named for regularized steps that takes none fails too. Each run is also held to its own record at every frame: the
 balance equal to `in` - (kinetic + elastic - start) - (node + damp +
 slide) to the rounding, `start` constant, `node` and `damp` never below
 zero, `slide` not below minus the floor, and summary.md's line the last
@@ -4527,7 +4544,11 @@ a lever's tip books mu N times its travel), `the_contact_cases_record`
 its friction in slide), `docs/examples/18-cam/claims.json` (a pawl's
 clicks, its landings named as catches), `hang_static_stretch`,
 `t_1_work` (full tier);
-`the_steps_own_damping_is_backward_eulers_rate` (rung AJ.13: backward Euler's share kept a step, at two steps), `a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame` (a joint's drag booked as slide).
+`the_steps_own_damping_is_backward_eulers_rate` (rung AJ.13: backward Euler's share kept a step, at two steps), `a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame` (a joint's drag booked as slide);
+`the_energy_balance_holds_on_every_ladder_case` for the regularized
+step's booking (rung AI.3: the ladder's cup, #21's disc in a two-face
+cup, and its dead point each book their soft steps at the step, the term
+named in the walk's soft columns, and their balances close).
 
 ## The output quantities
 

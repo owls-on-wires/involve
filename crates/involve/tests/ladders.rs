@@ -22366,14 +22366,15 @@ const CATCHES: &[(&str, &str)] = &[
 /// The runs whose steps the regularized fallback takes (rung AI.2, `Counters::regularized`),
 /// each with why: on those steps every friction row is the smooth law, not Coulomb's box, so
 /// the run at h and the run at h / 2 may take different steps on it, and the balance's
-/// step-free part carries what the law gives up, which is not first order in h.  What it
-/// gives up is bounded (`soft.rs`): a stuck row creeps at most δ at the farthest point it
-/// carries over the run (the walk's [`soft_creep`], `STOP_PAST`) while its load is within `1
-/// / sqrt(2)` of its bound, so the work the law does that Coulomb's would not is at most the
-/// row's bound times δ.  The walk takes, at each frame, δ times the sum over the scene's
-/// contacts of mu times the largest normal force so far ([`regularized_so_far`]), once for
-/// the run at h and twice for the run at h / 2, as a catch's.  The ladder holds every other
-/// run to taking no regularized step (`run`'s guard), so only a run named here carries it.
+/// step-free part carries what the law gives up, which is not first order in h.  Since rung
+/// AI.3 (1.24.0's item 7) a step solved soft is booked as a change of model at that step
+/// ([`soft_so_far`]: from the first frame after it, by the steps the run took soft, read from
+/// its own telemetry), once for the run at h and twice for the run at h / 2, as a catch's,
+/// and the table names the term (`soft`: the steps at h and at h / 2; `soft (J)`: the term by
+/// the end).  Rung AI.2 took δ Σ mu N from the run's start; that hid `soft_cup`'s rest before
+/// the turn, which the floor's rounding of gravity's work ([`weight_rounding`]) now holds.  A
+/// run named here that takes no soft step at either step fails the walk; the ladder's `run`
+/// and `regularized.rs` hold every other run to taking none.
 const REGULARIZED: &[(&str, &str)] = &[
     (
         "soft_cup",
@@ -22387,24 +22388,47 @@ const REGULARIZED: &[(&str, &str)] = &[
     ),
 ];
 
-/// The regularized fallback's allowance at each frame of `run` (rung AI.2, [`REGULARIZED`]): δ
-/// times the sum over its contacts of mu times the largest normal force up to that frame.
-fn regularized_so_far(run: &Run) -> Vec<f64> {
+/// The regularized steps' term at each frame of `walked` (rung AI.3, 1.24.0's item 7, the
+/// energy walk's booking of the switch): a step solved soft is a change of model at that step,
+/// booked from the first frame after its start (as a corner is, [`corners_so_far`]) and only
+/// by the steps the run took soft, not from the run's start.  The step of length `h_k` changes
+/// the friction law of each row for `h_k`: a stuck row moves at most its transition rate `v_t`
+/// over it, `v_t` = `δ / T` at the contact's point (δ the creep bound [`soft_creep`], T the run's
+/// duration, `Soft::vt`), so the work the smooth law does that Coulomb's would not is at most
+/// the row's bound mu N times δ `h_k` / T.  The term is that summed over the scene's contacts,
+/// N the largest normal force up to the frame the step is booked at, and over the soft steps
+/// so far: at most AI.2's whole-run allowance δ Σ mu N (every step soft), and as much smaller
+/// as the run's soft time is a share of T.  Its rows, a contact's tangent pair, are the
+/// fallback's on the walked runs (`soft_cup`, `soft_dead_point`); a joint's, a law's or a
+/// coupling's friction is not in it, and a run named in [`REGULARIZED`] that needs one fails
+/// the walk.
+fn soft_so_far(walked: &Walked) -> Vec<f64> {
+    let run = &walked.run;
     let contacts = run
         .scene
         .get("scenario")
         .and_then(|s| s.get("contacts"))
         .map_or(&[][..], arr);
+    let duration = num(path(&run.scene, &["scenario", "duration"]));
     let delta = soft_creep();
     let mut most = vec![0.0_f64; contacts.len()];
+    let mut booked = vec![false; walked.soft.len()];
+    let mut sum = 0.0;
     (0..run.t.len())
         .map(|i| {
-            let mut sum = 0.0;
+            let mut bound = 0.0;
             for (k, c) in contacts.iter().enumerate() {
                 most[k] = most[k].max(run.a("contact_normal").at(i, k).abs());
-                sum += num(path(c, &["mu"])) * most[k];
+                bound += num(path(c, &["mu"])) * most[k];
             }
-            delta * sum
+            for (k, &(t, h)) in walked.soft.iter().enumerate() {
+                if !booked[k] && t < run.t[i] {
+                    booked[k] = true;
+                    sum += delta * bound * h / duration.max(h);
+                }
+            }
+            // 0.0 + : an empty sum is -0.0
+            0.0 + sum
         })
         .collect()
 }
@@ -22932,6 +22956,11 @@ struct Walked {
     /// trajectory.npz's `X`, `V`, `W` and `Q` ([`Traj`]): the catch term's
     /// bodies' kinetic energy and the work done on them (C.5).
     traj: Traj,
+    /// The steps the regularized fallback solved, each its start and length (s), from the
+    /// run's own `solver.regularized` telemetry (rung AI.3): read for a run named in
+    /// [`REGULARIZED`], run alone for it ([`walk_runs`]); empty for every other run, which
+    /// `regularized.rs` and the ladder's `run` hold to taking none.
+    soft: Vec<(f64, f64)>,
 }
 
 /// trajectory.npz's arrays by name, each its shape and its values.
@@ -23620,6 +23649,40 @@ fn body_gain(scene: &Json, traj: &Traj, t: &[f64]) -> Vec<f64> {
         }
     }
     out
+}
+
+/// The rounding of gravity's work at each frame of `walked`, summed from the start (rung AI.3,
+/// AI.3's notes E2): each step a body's position is held to about one ulp of itself, so the
+/// work gravity books over a step carries `m |g| eps |X|` of rounding, which neither the
+/// travel's term (`newton_tol` times what moved, nothing at rest) nor the energy scale's (the
+/// run's energies, about zero at rest) holds.  Each step `FLOOR_ULPS eps` times the sum over
+/// the bodies of `m |g| |X|` at the frame, the frame's steps counted as [`scale_and_floor`]
+/// counts them.  Found on `soft_cup`'s disc at rest in its cup before the turn: its position
+/// rounds one ulp a step (5e-15 m over 0.05 s at |X| 0.05 m), and the run at h books 6e-16 J
+/// of gravity's work on it that the run at h / 2 does not, against a floor of 2e-22 J; rung
+/// AI.2's allowance, taken from the run's start, hid it.
+fn weight_rounding(walked: &Walked) -> Vec<f64> {
+    let run = &walked.run;
+    let model = involve_scene::Scene::from_json(&run.scene, None).unwrap();
+    let g = norm(model.scenario.gravity);
+    let (_, links) = links(&run.scene);
+    let n = run.t.len();
+    let t_end = run.t[n - 1];
+    let mut sum = 0.0;
+    (0..n)
+        .map(|i| {
+            if i > 0 && t_end > 0.0 {
+                let weight: f64 = links
+                    .iter()
+                    .enumerate()
+                    .map(|(b, l)| l.mass * g * norm(tv::<3>(&walked.traj, "X", i, b)))
+                    .sum();
+                let steps = run.steps as f64 * (run.t[i] - run.t[i - 1]) / t_end;
+                sum += f64::EPSILON * steps * weight;
+            }
+            sum
+        })
+        .collect()
 }
 
 /// A field of a body that the format lets be left out or `null`.
@@ -24561,6 +24624,9 @@ struct Bound {
     /// The given motion's corners within the run ([`corners`]): how many,
     /// and the energy they take by the run's end (J).
     corners: (usize, f64),
+    /// The regularized steps (rung AI.3, [`soft_so_far`]): how many at h and at h / 2, and the
+    /// term they book in the bound by the run's end (J, R's weights: once at h, twice at h / 2).
+    soft: (usize, usize, f64),
 }
 
 /// The corners' energy so far at each of `times`: every corner before the
@@ -24597,17 +24663,40 @@ fn bound(wa: &Walked, wb: &Walked, named: (bool, bool, bool), exempt: &[(f64, f6
     }
     let (sa, fa) = scale_and_floor(a);
     let (_, fb) = scale_and_floor(b);
+    // (rung AI.3) the rounding of gravity's work, in the floor of both runs
+    let (wra, wrb) = (weight_rounding(wa), weight_rounding(wb));
+    let fa: Vec<f64> = fa.iter().zip(&wra).map(|(f, w)| f + w).collect();
+    let fb: Vec<f64> = fb.iter().zip(&wrb).map(|(f, w)| f + w).collect();
     let (ka, ta) = catches(wa);
     let (kb, tb) = catches(wb);
     let given = corners(&a.scene);
     let (ca, cb) = (corners_so_far(&given, &a.t), corners_so_far(&given, &b.t));
     let (ba, bb) = (ecol(a, "balance"), ecol(b, "balance"));
-    // (rung AI.2) the regularized fallback's allowance, for a run named in REGULARIZED only
+    // (rung AI.3) the regularized steps' term, booked at each soft step: for a run named in
+    // REGULARIZED only (the only runs whose soft steps the walk reads)
     let (ga, gb) = if named.2 {
-        (regularized_so_far(a), regularized_so_far(b))
+        (soft_so_far(wa), soft_so_far(wb))
     } else {
         (vec![0.0; a.t.len()], vec![0.0; b.t.len()])
     };
+    // the term is the switch's at its step: nothing booked at a frame no soft step precedes, and
+    // never less than the frame before (the guard on the booking, not on its size)
+    for (w, g) in [(wa, &ga), (wb, &gb)] {
+        let first = w.soft.iter().map(|s| s.0).fold(f64::INFINITY, f64::min);
+        for (i, &t) in w.run.t.iter().enumerate() {
+            assert!(
+                t > first || g[i] == 0.0,
+                "{}: {} J booked at t = {t} s, before its first soft step ({first} s)",
+                w.name,
+                g[i]
+            );
+            assert!(
+                i == 0 || g[i] >= g[i - 1],
+                "{}: the soft term falls at t = {t} s",
+                w.name
+            );
+        }
+    }
     let (mut worst, mut at, mut outside) = (0.0_f64, 0.0, 0);
     let (mut judged, mut judged_at, mut outside_at) = (0.0_f64, 0.0, Vec::new());
     for i in 0..n {
@@ -24652,6 +24741,7 @@ fn bound(wa: &Walked, wb: &Walked, named: (bool, bool, bool), exempt: &[(f64, f6
         scale_end: sa[n - 1],
         catches: (ta, tb),
         corners: (given.iter().filter(|c| c.0 < a.t[n - 1]).count(), ca[n - 1]),
+        soft: (wa.soft.len(), wb.soft.len(), ga[n - 1] + 2.0 * gb[n - 1]),
     }
 }
 
@@ -24729,6 +24819,19 @@ impl Walk {
         if named && !cornered {
             out.push("named in CORNERS, and its given motion has no corner".into());
         }
+        // (rung AI.3) a run named in REGULARIZED books its soft steps, at both steps; one that
+        // takes none at either is named for nothing
+        let named = REGULARIZED.iter().any(|(n, _)| *n == self.name);
+        let soft = b.soft.0 > 0 || b.soft.1 > 0;
+        if named && !soft {
+            out.push("named in REGULARIZED, and no step is regularized at either step".into());
+        }
+        if soft && !named {
+            out.push(format!(
+                "{} steps regularized at h and {} at h / 2, and the run is not named in REGULARIZED",
+                b.soft.0, b.soft.1
+            ));
+        }
         let at = |d: u32| {
             if d == 1 {
                 "h".to_string()
@@ -24779,7 +24882,7 @@ impl Walk {
         let b = &self.bound;
         let least = |i: usize| self.records[0].least[i].min(self.records[1].least[i]);
         format!(
-            "{:<34} {:>7} {:>5} {:>9.3e} {:>8.4} {:>4} {:>11.4e} {:>11.4e} {:>10.3e} {:>9.2e} {:>9.2e} {:>9.2e} {:>9.2e} {:>3} {:>5} {:>9.3e} {}",
+            "{:<34} {:>7} {:>5} {:>9.3e} {:>8.4} {:>4} {:>11.4e} {:>11.4e} {:>10.3e} {:>9.2e} {:>9.2e} {:>9.2e} {:>9.2e} {:>3} {:>5} {:>9.3e} {:>9} {:>9.3e} {}",
             self.name,
             if self.steps == (1, 2) {
                 "h,h/2".to_string()
@@ -24800,6 +24903,8 @@ impl Walk {
             b.catches.0.len(),
             b.corners.0,
             b.corners.1,
+            format!("{}/{}", b.soft.0, b.soft.1),
+            b.soft.2,
             if !self.faults(true).is_empty() && self.faults(false).is_empty() {
                 "finding"
             } else if self.faults(false).is_empty() {
@@ -24814,7 +24919,7 @@ impl Walk {
 /// The table's header.
 fn walk_header() -> String {
     format!(
-        "{:<34} {:>7} {:>5} {:>9} {:>8} {:>4} {:>11} {:>11} {:>10} {:>9} {:>9} {:>9} {:>9} {:>3} {:>5} {:>9} pass",
+        "{:<34} {:>7} {:>5} {:>9} {:>8} {:>4} {:>11} {:>11} {:>10} {:>9} {:>9} {:>9} {:>9} {:>3} {:>5} {:>9} {:>9} {:>9} pass",
         "run",
         "steps",
         "frms",
@@ -24830,7 +24935,9 @@ fn walk_header() -> String {
         "slide min",
         "cat",
         "crn",
-        "crn (J)"
+        "crn (J)",
+        "soft",
+        "soft (J)"
     )
 }
 
@@ -24886,6 +24993,50 @@ fn stepped(dir: &Path, root: &Path, rel: &str, div: u32) -> PathBuf {
     p
 }
 
+/// The steps a run's regularized fallback solved, each its start and length (s).
+type SoftSteps = Vec<(f64, f64)>;
+
+/// A pair named in [`REGULARIZED`] walked alone (rung AI.3): each of its two scenes in its own
+/// process, under `out`, with its telemetry, the folders and the soft steps read from it.
+fn walk_alone(
+    tag: &str,
+    out: &Path,
+    scenes: [&PathBuf; 2],
+    flags: &[String],
+) -> ((PathBuf, PathBuf), (SoftSteps, SoftSteps)) {
+    let folder = |s: &Path| out.join(s.parent().unwrap().file_name().unwrap());
+    let mut got = Vec::new();
+    for (k, scene) in scenes.iter().enumerate() {
+        let tel = out.with_file_name(format!(
+            "{}-soft{k}.jsonl",
+            out.file_name().unwrap().to_string_lossy()
+        ));
+        let o = Command::new(BIN)
+            .env("INVOLVE_TELEMETRY", &tel)
+            .arg("run")
+            .arg(scene)
+            .arg("--out")
+            .arg(folder(scene))
+            .arg("--no-pack")
+            .args(flags)
+            .output()
+            .expect("the binary runs");
+        assert!(
+            o.status.success(),
+            "{tag}: involve run exit {:?}\n{}\n{}",
+            o.status.code(),
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr)
+        );
+        got.push(regularized(&tel).0);
+    }
+    let fine = got.pop().unwrap();
+    (
+        (folder(scenes[0]), folder(scenes[1])),
+        (got.pop().unwrap(), fine),
+    )
+}
+
 /// Runs each named scene folder as written and with its step halved
 /// ([`stepped`]), or for a run in [`FINE`] at half and a quarter of its
 /// step, one `involve run ... --jobs` for each set of flags, and reads
@@ -24907,13 +25058,40 @@ fn walk_runs(tag: &str, scenes: &[(String, PathBuf, Vec<String>)]) -> Vec<(Walke
         let fine = stepped(dir, &mirror, &rel, d1);
         pairs.push((name.clone(), coarse, fine, fl.clone()));
     }
-    let mut groups: BTreeMap<Vec<String>, Vec<usize>> = BTreeMap::new();
+    // (rung AI.3) a run named in REGULARIZED in its own group, each of its two scenes its own
+    // process with its telemetry (one file a process, its events naming no run): the soft steps
+    // the walk books ([`soft_so_far`])
+    let mut groups: BTreeMap<(Vec<String>, usize), Vec<usize>> = BTreeMap::new();
     for (i, p) in pairs.iter().enumerate() {
-        groups.entry(p.3.clone()).or_default().push(i);
+        let alone = if REGULARIZED.iter().any(|(n, _)| *n == p.0) {
+            i + 1
+        } else {
+            0
+        };
+        groups.entry((p.3.clone(), alone)).or_default().push(i);
     }
     let mut outs: Vec<Option<(PathBuf, PathBuf)>> = vec![None; pairs.len()];
-    for (g, (fl, idx)) in groups.iter().enumerate() {
-        let out = root.join(format!("out{g}"));
+    let mut softs: Vec<(SoftSteps, SoftSteps)> = vec![Default::default(); pairs.len()];
+    for (g, ((fl, alone), idx)) in groups.iter().enumerate() {
+        if *alone > 0 {
+            let i = idx[0];
+            let (o, s) = walk_alone(
+                tag,
+                &root.join(format!("out{g}")),
+                [&pairs[i].1, &pairs[i].2],
+                fl,
+            );
+            outs[i] = Some(o);
+            softs[i] = s;
+        }
+    }
+    let groups: Vec<(&Vec<String>, &Vec<usize>)> = groups
+        .iter()
+        .filter(|((_, alone), _)| *alone == 0)
+        .map(|((fl, _), idx)| (fl, idx))
+        .collect();
+    for (g, &(fl, idx)) in groups.iter().enumerate() {
+        let out = root.join(format!("grouped{g}"));
         let mut cmd = Command::new(BIN);
         cmd.arg("run");
         for &i in idx {
@@ -24938,19 +25116,21 @@ fn walk_runs(tag: &str, scenes: &[(String, PathBuf, Vec<String>)]) -> Vec<(Walke
             outs[i] = Some((folder(&pairs[i].1), folder(&pairs[i].2)));
         }
     }
-    let read = |name: String, scene: &Path, dir: &Path| Walked {
+    let read = |name: String, scene: &Path, dir: &Path, soft: SoftSteps| Walked {
         name,
         run: read_run(scene, dir, 0.0),
         summary: std::fs::read_to_string(dir.join("summary.md")).unwrap(),
         traj: traj_of(dir),
+        soft,
     };
     let walked = pairs
         .iter()
         .zip(outs)
-        .map(|((name, s1, s2, _), o)| {
+        .zip(softs)
+        .map(|(((name, s1, s2, _), o), (soft1, soft2))| {
             let (d1, d2) = o.unwrap();
-            let a = read(name.clone(), s1, &d1);
-            let b = read(format!("{name}@h/{}", pair_of(name).1), s2, &d2);
+            let a = read(name.clone(), s1, &d1, soft1);
+            let b = read(format!("{name}@h/{}", pair_of(name).1), s2, &d2, soft2);
             let (ha, hb) = (
                 num(path(&a.run.meta, &["step"])),
                 num(path(&b.run.meta, &["step"])),
