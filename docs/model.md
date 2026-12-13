@@ -1876,7 +1876,13 @@ whether the run will meet it ("The design check"):
   point, the return holding the follower. Since 1.24.0 the regularized
   step stops it at the face's top, the follower held by its friction
   (`tests/ladders/soft_jam/`: #19's wheel at the knot and its pawl at the
-  table's value, each within the creep bound).
+  table's value, each within the creep bound; and
+  `the_jam_holds_across_its_loads_friction_and_grids`: the same ratchet
+  under loads below and above the case's, with more friction on its face,
+  and at a finer frame rate, each a run the fallback's first rule
+  stopped). That is measured on #19's ratchet: another face's jam the
+  regularized step has not been run on may still stop, both attempts
+  named.
 - *A free body on two or more friction faces of a moving part* (region
   `contacts A|B: friction faces`): a free body seated at the lay (its
   gap within `solver.stop_past` (1e-6) m) on two or more of one part's
@@ -2118,9 +2124,14 @@ Since 1.24.0 the regularized step ("The step") does: at a convex knot
 of the table, where both of the law's rows close and the rigid step
 leaves its friction off (a third row on two coordinates for Coulomb's
 box), it keeps the friction on, along the line of the row carrying the
-larger force and bounded by that row's force alone, so a wheel arriving
-at the top of a holding face stops there with its follower held, each
-within the creep bound (`tests/ladders/soft_jam/`).
+larger contact force (each row's multiplier, or how far its iterate
+stands past its line, times the contact's normal force per unit of it)
+and bounded by that row's force alone, so a wheel arriving at the top of
+a holding face stops there with its follower held, each within the creep
+bound (`tests/ladders/soft_jam/`, and
+`the_jam_holds_across_its_loads_friction_and_grids` across the ratchet's
+loads, its face's friction and the frame rate). Its rows are measured on
+#19's ratchet only ("Where the step cannot settle them yet").
 Nor does a law's friction settle a closed loop laid at a dead point: a
 law with `mu` whose stuck friction holds a joint of a loop that is at
 the dead point of its other joints with that joint held holds the same
@@ -2161,7 +2172,11 @@ closed form: the lift curve, the lift-off speed run just under and just
 over, the ratchet holding its load, the clicks counted against the turn,
 the wedge's push with friction), `tests/ladders/soft_jam/` (rung AI.2:
 a wheel arriving at a holding face past the jam angle, stopped at the
-face's top by the regularized step), `tests/ladders/law_wedge_smooth/`,
+face's top by the regularized step),
+`the_jam_holds_across_its_loads_friction_and_grids` (the same jam at the
+loads, friction and frame rates the fallback's first rule stopped at),
+`soft_law_friction_at_a_knot_rides_the_larger_contact_force` (the line
+the knot's friction rides), `tests/ladders/law_wedge_smooth/`,
 `tests/ladders/law_wedge_lock/`, `tests/ladders/ratchet_clicks_tenth/`,
 `tests/ladders/ratchet_clicks_mu/`, `tests/ladders/escapement_catch/` (a
 pallet lifted off its wheel's tooth letting it go one tooth a lift),
@@ -3306,9 +3321,10 @@ every equation balances there, by Newton's method.
   solved, its Newton iterations and the duration its rates came from).
   It reaches friction rows only, and a law's at a convex knot of its
   table, where both its rows close and the rigid step leaves the
-  friction off, it keeps on, along the row carrying the larger force and
-  bounded by that row's alone (a ratchet's wheel arriving at a holding
-  face past the jam angle stops there, "Laws between joints"). A step
+  friction off, it keeps on, along the row carrying the larger contact
+  force and bounded by that row's alone (#19's ratchet's wheel arriving
+  at a holding face past the jam angle stops there, "Laws between
+  joints", measured on that ratchet only). A step
   whose normal rows have no answer (a body on four coplanar pads, GitHub
   #23) still stops, both attempts named.
 - When the Jacobian is singular (a pivot under `solver.singular_pivot`
@@ -3474,7 +3490,9 @@ ladder case, docs example and smoke run takes none),
 `only_the_fallback_and_the_test_hook_set_the_soft_mode`,
 `the_fallbacks_span_is_the_runs_duration_and_never_under_a_step` and
 `a_regularized_step_is_counted` (the count, and the duration the rates
-come from), `soft_incline_creep`, `soft_slide_decel` and
+come from), `the_jam_holds_across_its_loads_friction_and_grids` (#19's
+jam at the loads, friction and frame rates the fallback's first rule
+stopped at), `soft_incline_creep`, `soft_slide_decel` and
 `soft_hinge_hold` (the law's creep and its deceleration in closed form).
 
 ## The start checks
@@ -3858,8 +3876,9 @@ The classes, each with its rule:
   angle. Since 1.23.1 the same face with friction on a `body_a` nothing
   prescribes is a WARN in the note's place (region `law NAME: holding
   jam`, GitHub #19): a load can bring it into the face with speed, which
-  the rigid step cannot stop and the regularized step does since 1.24.0
-  ("Contacts", "Where the step cannot settle them yet"); the rule does not judge whether it arrives with speed. A frictionless law's jam angle
+  the rigid step cannot stop; the regularized step stops #19's ratchet
+  since 1.24.0, and another face may still stop the run ("Contacts",
+  "Where the step cannot settle them yet"); the rule does not judge whether it arrives with speed. A frictionless law's jam angle
   is 90 deg: none of its faces jams or holds so (its hold is its
   return's). WARN a lift-off within the stroke at the drive's rate:
   `body_a` driven by an angle table (each segment's rate) or a velocity,
