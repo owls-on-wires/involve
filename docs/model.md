@@ -4150,7 +4150,8 @@ regularized fallback does there and names `tendons.settings.strict`, as
 the scene gives it. Two are the decision's own: a loop laid at a dead
 point with a stuck friction on it (`singular`, region `loop PINS:
 friction of ELEMENT`, GitHub #22) and a body on four or more coplanar
-contacts with friction (`stop`, region `contacts A|B|C|D: coplanar`,
+contacts with friction (with or without friction, as "Contacts" states
+it; `stop`, region `contacts A|B|C|D: coplanar`,
 GitHub #23); the others are the holding jam (`law NAME: holding jam`,
 #19), the friction faces (`contacts A|B: friction faces`, #21) and the
 handover (`contacts A|B: handover`, #29). What each says is what its
