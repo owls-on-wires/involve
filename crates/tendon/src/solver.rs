@@ -918,6 +918,10 @@ pub struct Solver {
     /// The closed loops' singular watch (rung W.4, `loop_singular`):
     /// empty for a model without a pin or a slot.
     pub loop_watch: LoopWatch,
+    /// The regularized friction law (rung AI.1, `soft`): Some in place of
+    /// every box-form friction row's Coulomb box, None in every run (only
+    /// the unit tests' hook, `Solver::soft_for_test`, sets it).
+    soft: Option<soft::Soft>,
 }
 
 /// The steps from `t0` to `t_end` at the step `h` (rung S.1, the clock as
@@ -1531,6 +1535,7 @@ impl Solver {
             prev_spans: Vec::new(),
             span_ref: Vec::new(),
             loop_watch: LoopWatch::new(&model),
+            soft: None,
             q,
             model,
         };
@@ -2207,6 +2212,16 @@ impl Solver {
             let engaged = !c.open && c.gap.g - self.contact_gref(k) < gam * lk[k];
             let bound = c.mu * lk[k];
             let scale_g = free.iter().map(|&fi| c.j[fi].abs()).fold(1.0, f64::max);
+            if let Some(sf) = self.soft {
+                Self::soft_contact_pair(
+                    (ev, ctx, sf),
+                    (k, kb, engaged, scale_g, lk[k]),
+                    fk,
+                    (r, jm),
+                    rescue.then_some(&mut *sig),
+                );
+                continue;
+            }
             for (j, jt) in c.jt.iter().enumerate() {
                 let row = kb + nk + 2 * k + j;
                 let f = fk[2 * k + j];
@@ -3501,6 +3516,30 @@ impl Solver {
                     1 + u8::from(tr > 0.0)
                 });
             }
+            // the soft mode (rung AI.1, `soft`): r = ff + B phi(v), phi = v / sqrt(v^2 + v_t^2),
+            // on every row, given and determined ones too (phi(0) = 0 is the held row's zero);
+            // columns B phi' J_f on the free rates (the J_f turn left out, as the stick row
+            // leaves it), and the bound's own, phi times the slip's (h dnf, dnfv, dnf on s)
+            if let Some(sf) = self.soft {
+                let (p, dp) = soft::phi(vr, sf.vt(self.coord_lever(fr.col(b))));
+                r[row] = ff[i] + nmax * p;
+                jm[row * n + row] = 1.0;
+                let w = nq + ns;
+                for (a, &fi) in free.iter().enumerate() {
+                    jm[row * n + a] += nmax * dp * ev.jf[i * nq + fi] + p * h * ev.dnf[i * w + fi];
+                }
+                let dv = ev.dnfv[i];
+                if dv != 0.0 {
+                    let own = b.dof();
+                    if let Some(a) = free.iter().position(|&fi| Some(fi) == own) {
+                        jm[row * n + a] += p * dv;
+                    }
+                }
+                for c in 0..ns {
+                    jm[row * n + nf + c] += p * ev.dnf[i * w + nq + c];
+                }
+                continue;
+            }
             let given = !free.iter().any(|&fi| ev.jf[i * nq + fi] != 0.0);
             // a free joint whose rate a closed loop's rows fix (rung AF.6, issue 0009: a four-bar
             // on a drive, its rocker's drag): its stick would repeat the loop's rows, a singular
@@ -4160,6 +4199,28 @@ impl Solver {
             if open {
                 r[row] = f;
                 jm[row * n + row] = 1.0;
+            } else if let Some(sf) = self.soft {
+                // the soft mode (rung AI.1, `soft`), on every closed row (the held-downstream
+                // rule's f = 0 too: it exists for the box's repeated stick, and the soft row has
+                // 1 on f): r = f + B phi(v_a), v_t a's ([`Solver::coord_lever`]).  a given: the
+                // box's sign(rho v_a) smoothed, r = f + loss |lc + f| sign(rho) phi(v_a), its
+                // columns on f and lc; a free: B = loss |rho lc|, B phi' on a's rate, phi loss
+                // |rho| sign(lc) on lc
+                let (p, dp) = soft::phi(ev.v1[c.a], sf.vt(self.coord_lever(c.a)));
+                jm[row * n + row] = 1.0;
+                if ctx.presi.contains(&c.a) {
+                    let (p, sl) = (1.0f64.copysign(c.rho) * p, 1.0f64.copysign(l + f));
+                    r[row] = f + c.loss * (l + f).abs() * p;
+                    jm[row * n + row] += c.loss * sl * p;
+                    jm[row * n + cb + k] = c.loss * sl * p;
+                } else {
+                    let bound = c.loss * (c.rho * l).abs();
+                    r[row] = f + bound * p;
+                    if let Some(a_) = ctx.free.iter().position(|&fi| fi == c.a) {
+                        jm[row * n + a_] = bound * dp;
+                    }
+                    jm[row * n + cb + k] = p * c.loss * c.rho.abs() * 1.0f64.copysign(l);
+                }
             } else if trial(j, k).is_some_and(|(tr, bound)| tr.abs() <= bound) && held(k) {
                 r[row] = f;
                 jm[row * n + row] = 1.0;
@@ -7073,6 +7134,27 @@ impl Solver {
             return Some(3);
         }
         let wb = n - 3 * self.model.laws.len();
+        // the soft mode (rung AI.1, `soft`), in place of the box and of the kinematic cap alike
+        // (its row has 1 on f, so the one-free case is regular too): r = f + B phi(v_t), v_t the
+        // slip's rate at the law's point (lever 1), columns B phi' (J_t + h (dJ_t/dq) . v1) on
+        // the free rates (the turn in, as the stick row has it), and the bound's own, phi times
+        // the slip's: mu kappa on each multiplier, mu lam h dkappa/dq on the free rates
+        if let Some(sf) = self.soft {
+            let (p, dp) = soft::phi(vr, sf.vt(1.0));
+            r[row] = f + bound * p;
+            jm[row * n + row] = 1.0;
+            for j in 0..2 {
+                jm[row * n + wb + 2 * k + j] = p * l.mu * sl.kappa;
+            }
+            for q in 0..2 {
+                if let Some(col) = at(q) {
+                    let turn = sl.dj[0][q] * ev.v1[c[0]] + sl.dj[1][q] * ev.v1[c[1]];
+                    jm[row * n + col] +=
+                        bound * dp * (sl.j[q] + h * turn) + p * l.mu * lam * h * sl.dkappa[q];
+                }
+            }
+            return Some(0);
+        }
         // one coordinate free, the other given (rung Z.4, attempt 2): the kinematic slip's
         // capped viscous row, `r = f - clip(-k v_s, -B, B)` (below), in place of the box
         if let (Some(cf), None) | (None, Some(cf)) = (at(0), at(1)) {
@@ -8102,6 +8184,11 @@ impl Stall {
 }
 
 mod reaction;
+
+mod soft;
+
+#[cfg(test)]
+mod soft_tests;
 
 #[cfg(test)]
 mod contact_tests;
