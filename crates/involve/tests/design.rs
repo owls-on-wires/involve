@@ -2421,8 +2421,8 @@ fn magnet_hold_rtol() -> f64 {
 ///   laid at the balance, scene 83's 7.5e-6 over it), under (1 + 2 rtol)
 ///   F(L) a WARN; `force/make.py`'s copy of the constant is the source's.
 /// - Its words name what it leaves out (the stops, contacts, pins, slots,
-///   laws and couplings, and a bumper's push easing as the gap opens) and
-///   no longer say "lets go at the run's start": #30's minimal scene
+///   laws between joints and couplings, and a bumper's push easing as the
+///   gap opens) and no longer say "lets go at the run's start": #30's minimal scene
 ///   (`force/gate_on_rest`, a gate resting on a world face, its magnet
 ///   under the weight along its line) is warned, and its run holds the
 ///   gate on the face: no `magnet_release`, the contact closed.
@@ -2476,7 +2476,8 @@ fn the_magnet_and_free_body_warns_say_what_they_do_not_count() {
         said(
             &f[0],
             &[
-                "Not counted: what the stops, contacts, pins, slots, laws and couplings carry",
+                "Not counted: what the stops, contacts, pins, slots, laws between joints and \
+                 couplings carry",
                 "a bumper's push easing as the gap opens",
             ],
         );

@@ -1,7 +1,7 @@
 """The force laws' fixtures (rung AD.5, 1.20.0; goal-v1.20.0's item 4), in
 the spring class, each a step either side of its threshold:
 
-- a magnet that cannot hold at rest (WARN): the ladder's `magnet_latch`
+- a magnet that does not alone hold its part at rest (WARN): the ladder's `magnet_latch`
   door (F0 12.5 N, g0 4 mm, seated at a 1 mm gap, so its pull there is
   F(L_s) = F0 (g0 / (g0 + L_s))^2 = 8 N) under a constant opening load of
   1.01 and 0.99 times F(L_s) (`magnet_weak`, `magnet_holds`); and a lid on

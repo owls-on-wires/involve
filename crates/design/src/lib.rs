@@ -133,8 +133,8 @@ pub enum Class {
     Stop,
     /// A spring beyond its travel at rest or along the stroke (rung E.3,
     /// 1.6.0); since rung AD.5 (1.20.0) a force law, a spring's sibling: a
-    /// magnet that cannot hold at rest, a bumper laid compressed without
-    /// `preload` (`forces`).
+    /// magnet that does not alone hold its part at rest, a bumper laid
+    /// compressed without `preload` (`forces`).
     Spring,
     /// A twisted segment stretched past its `max_stretch` at rest or along
     /// the stroke (rung J.4, 1.9.0).

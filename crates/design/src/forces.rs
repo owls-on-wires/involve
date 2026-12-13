@@ -1,6 +1,6 @@
 //! The force laws in the `spring` class (rung AD.5, goal-v1.20.0's item 4):
-//! a magnet that cannot hold at rest (WARN), a bumper laid compressed
-//! without `preload` (REFUSE).  The force laws are the spring's siblings,
+//! a magnet that does not alone hold its part at rest (WARN), a bumper laid
+//! compressed without `preload` (REFUSE).  The force laws are the spring's siblings,
 //! each a force along the line between two points (`tendons.forces[]`), so
 //! their findings join the spring's class, each in its own region, `force
 //! <name>`, as a spring's sizes have theirs.
@@ -46,8 +46,9 @@
 //! seat it leaves out may carry what the magnet does not (#30's gate resting
 //! on a face, scene 83's boom on its seat: each run holds).  It now says the
 //! magnet alone does not hold the part, and names what is not counted: what
-//! the stops, contacts, pins, slots, laws and couplings carry, and a
-//! bumper's push easing as the gap opens.
+//! the stops, contacts, pins, slots, laws between joints (`tendons.laws[]`,
+//! not the force laws) and couplings carry, and a bumper's push easing as
+//! the gap opens.
 //!
 //! **A bumper laid compressed without `preload`.**  Judged by the run's own
 //! lay (`Solver::new`, AD.4's `lay_forces`, its laid length's rounding
@@ -311,8 +312,8 @@ pub fn check(st: &Stroke, found: &mut Findings) {
                      the rest of the scene puts on it there (gravity, the loads at t = 0, the \
                      springs, the cords at their lay's tension and the other force laws, on the \
                      joints no drive gives): the magnet alone does not hold it there. Not \
-                     counted: what the stops, contacts, pins, slots, laws and couplings carry, \
-                     nor a bumper's push easing as the gap opens (it is taken as laid); the run \
+                     counted: what the stops, contacts, pins, slots, laws between joints and \
+                     couplings carry, nor a bumper's push easing as the gap opens (it is taken as laid); the run \
                      solves them all",
                     f.name,
                     newtons(hold),
