@@ -58,5 +58,17 @@
   "class": "law",
   "want": "REFUSE",
   "why": "jam mirrored: sense <= and its table negated, the follower pushed down past the jam angle"
+ },
+ {
+  "scene": "law/holding_jam/scene.json",
+  "class": "law",
+  "want": "WARN",
+  "why": "GitHub #19's minimal (triage 0023): a wheel no drive prescribes, under a step load, on a ratchet law whose holding face is past the jam angle with mu 0.15: the holding jam WARN in the note's place (the run stops at 0.000526 s)"
+ },
+ {
+  "scene": "law/holding_jam_mu0/scene.json",
+  "class": "law",
+  "want": "none",
+  "why": "#19's minimal-mu0: the law's mu 0, so no face is past the jam angle (the run finishes)"
  }
 ]

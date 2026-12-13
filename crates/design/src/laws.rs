@@ -41,7 +41,21 @@
 //!   ratchet's tooth face, a self-locking pawl).  The note gives the
 //!   pressure angle and its margin past the jam angle, the least over the
 //!   face.  A frictionless law has no such face: its jam angle is 90 deg,
-//!   and its hold is its return's (the ladder's `ratchet_hold`).
+//!   and its hold is its return's (the ladder's `ratchet_hold`).  Since
+//!   rung AJ.7 the note is given only where `body_a`'s coordinate is
+//!   prescribed (the drive never turns it into the face); elsewhere the
+//!   holding jam WARN below takes its place.
+//! - **WARN** (`law <name>: holding jam`, rung AJ.7, GitHub #19) such a
+//!   holding face where the law has friction (mu > 0) and `body_a`'s
+//!   coordinate is not prescribed (no angle table, no velocity: a load,
+//!   gravity, a cord or a motor turns it), so `body_a` can arrive at the
+//!   face with speed: past the jam angle the force-level rigid problem has
+//!   no friction force that stops it (the Painleve jam; stopping it takes
+//!   an impulse), and the step may not converge there.  The WARN takes
+//!   the note's place for that law, since the note's "whatever the
+//!   follower's return" is what the run cannot give; it does not judge
+//!   whether `body_a` does arrive with speed (#19's `minimal-ramp`, the
+//!   load ramped in, runs).
 //! - **WARN** (`law <name>: lift-off`) a lift-off within the stroke at the
 //!   drive's rate: `body_a` prescribed (an angle table at each of its
 //!   segments' rates, a velocity), `body_b` a lone joint (not in a chain,
@@ -68,7 +82,7 @@
 //! pressure angle and gets a note; a motor-driven `body_a` has no rate
 //! before the run, so its lift-off is not judged (a note says so).
 //! Regions: `law <name>: past at rest`, `law <name>: jam`, `law <name>:
-//! lift-off`, `law <name>: overshoot`.  Angles in degrees, lengths in millimetres.
+//! holding jam`, `law <name>: lift-off`, `law <name>: overshoot`.  Angles in degrees, lengths in millimetres.
 
 #![expect(
     clippy::many_single_char_names,
@@ -341,6 +355,14 @@ fn faces(st: &Stroke, l: &Law, rest: &[f64], found: &mut Findings, notes: &mut V
         .min_by(|x, y| x.0.total_cmp(&y.0));
     if let Some((phi, sm)) = face {
         let (x0, x1) = (l.x[sm.piece], l.x[sm.piece + 1]);
+        if l.mu > 0.0 && !st.prescribed[l.a] {
+            // rung AJ.7 (GitHub #19): a holding face past the jam angle with friction, body_a's
+            // coordinate free, so a load, gravity, a cord or a motor can bring it into the face
+            // with speed: the rigid step has no force that stops it there (the Painleve jam, an
+            // impulse's work), and the note's promise is withdrawn for it
+            found.add(holding_jam(st, l, phi, sm, x0, x1, jam));
+            return;
+        }
         notes.push(format!(
             "law {}: OK, a holding face: piece {} (q_a {} to {}) is never pushed up by a drive, \
              and its pressure angle is at least {}, past the jam angle 90 deg - atan(mu) = {} \
@@ -356,6 +378,45 @@ fn faces(st: &Stroke, l: &Law, rest: &[f64], found: &mut Findings, notes: &mut V
             deg(phi - jam)
         ));
     }
+}
+
+/// The holding jam WARN (module doc; rung AJ.7, GitHub #19): a holding face
+/// past the jam angle, with friction, that `body_a` can reach with speed.
+fn holding_jam(st: &Stroke, l: &Law, phi: f64, sm: Sample, x0: f64, x1: f64, jam: f64) -> Finding {
+    let (ba, bb) = l.bodies;
+    let a_name = &st.model.bodies[ba].name;
+    // the slope at which the face's least pressure angle is the jam angle, as the jam REFUSE
+    // scales it
+    let clear = sm.fp.abs() * jam.tan() / phi.tan();
+    Finding::new(
+        Level::Warn,
+        Class::Law,
+        format!("law {}: holding jam", l.name),
+        format!(
+            "law {}: a holding face past the jam angle with friction: piece {} (q_a {} to {}) \
+             holds at a pressure angle of at least {}, past the jam angle 90 deg - atan(mu) = {} \
+             (mu {}) by {}, and no drive prescribes {a_name}, so a load, a cord or a motor can \
+             bring it into the face with speed; stopping it there takes an impulse, which the \
+             rigid step does not have, and the step may not converge where it arrives \
+             (GitHub #19). Not judged: whether it arrives with speed",
+            l.name,
+            sm.piece,
+            coord(st, ba, x0),
+            coord(st, ba, x1),
+            deg(phi),
+            deg(jam),
+            l.mu,
+            deg(phi - jam)
+        ),
+    )
+    .body(&st.model.bodies[bb].name)
+    .adjust(format!(
+        "bring {a_name} to the face slowly (a load ramped in), or a face under the jam angle (a \
+         slope under {clear:.6}, now {:.6}) with a return that holds the follower, or mu 0 at \
+         the point",
+        sm.fp.abs()
+    ))
+    .severity(phi - jam)
 }
 
 /// The generalized force on b's coordinate with b on the table at `q`,
@@ -965,6 +1026,48 @@ mod tests {
             deg(least - jam)
         );
         println!("{note}");
+    }
+
+    /// `law/holding_jam` (GitHub #19's minimal: a wheel no drive prescribes
+    /// under a step load, its ratchet law's holding face past the jam angle
+    /// with mu 0.15): the holding jam WARN in the note's place, its least
+    /// pressure angle and margin as the note gave them (84.25 deg, 2.78 deg
+    /// past 81.47 deg on 1.23.0, the triage's print); `law/holding_jam_mu0`
+    /// (#19's `minimal-mu0`, which runs): neither, a frictionless face being
+    /// no holding face.
+    #[test]
+    fn a_holding_face_a_free_body_a_can_reach_is_warned_in_the_notes_place() {
+        let (found, notes) = judged("holding_jam");
+        assert_eq!(found.len(), 1, "{found:?}");
+        let f = &found[0];
+        assert_eq!(
+            (f.level, f.region.as_str()),
+            (Level::Warn, "law click: holding jam")
+        );
+        let jam = jam_angle(0.15);
+        assert!(
+            f.reason.contains("at least 84.25 deg")
+                && f.reason.contains(&format!("= {} (mu 0.15)", deg(jam)))
+                && f.reason.contains("no drive prescribes Wheel")
+                && f.reason.contains("GitHub #19"),
+            "{}",
+            f.reason
+        );
+        assert!(
+            !notes.iter().any(|n| n.starts_with("law click: OK")),
+            "{notes:?}"
+        );
+        println!(
+            "{}\n  -> {}",
+            f.reason,
+            f.adjustment.as_deref().unwrap_or("")
+        );
+        let (none, notes) = judged("holding_jam_mu0");
+        assert!(none.is_empty(), "{none:?}");
+        assert!(
+            !notes.iter().any(|n| n.contains("holding face")),
+            "{notes:?}"
+        );
     }
 
     /// The two rows of a fixture's first law, (x0, y0) and (x1, y1).
