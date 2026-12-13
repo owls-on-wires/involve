@@ -2157,9 +2157,10 @@ with none is written as it always was. `tendon.npz` has each force law's
 gap) at every frame, named by `meta.forces` (each its `name` and its
 `kind`) in the scene's order; a run with none writes neither, nor the
 meta's key. A magnet letting go is a `magnet_release` event, a bumper
-closing a `bumper_strike` ("The events"); a magnet that cannot hold what
-it faces at rest is a WARN and a bumper laid pressed a REFUSE of the
-design check's `spring` class ("The design check"). The viewer draws a
+closing a `bumper_strike` ("The events"); a magnet whose pull at rest is
+under what the rest of the scene opens it with, the stops, contacts and
+seats under the part not counted, is a WARN and a bumper laid pressed a
+REFUSE of the design check's `spring` class ("The design check"). The viewer draws a
 magnet as its two faces, a damper as a dashpot and a bumper as a pad,
 each between its points, names each with its force under the pointer,
 lists them in Components with show and hide, and plots and exports their
@@ -3283,7 +3284,18 @@ The classes, each with its rule:
   direction at rest, not of its length, so a magnet laid touching (its
   gap under the step) reads as any other. On a lone joint that is Q over G: a door's load along the line,
   a lid's spring moment less its weight's over the magnet's lever. Stops,
-  contacts, pins and laws are left out, as for `pin_load`. REFUSE a
+  contacts, pins, slots, laws and couplings are left out, as for
+  `pin_load`, and a bumper is counted at its push as laid, though a seat
+  on the magnet's own points eases as soon as the gap opens. The WARN
+  needs P* over F(L) by more than `MAGNET_HOLD_RTOL` (1e-4 of F(L),
+  `crates/design/src/forces.rs`; since 1.23.1, where 1.23.0 compared
+  exactly and warned a seat laid at the balance with a pull and a need
+  equal in every digit it printed). It says the magnet alone does not hold the part there and names
+  what it did not count: what the stops, contacts, pins, slots, laws and
+  couplings carry, and a bumper's push easing as the gap opens. It does
+  not say the run lets the part go: a gate resting on a face, or a boom
+  on its seat, is warned and held (1.23.0's words, "lets go at the run's
+  start", predicted what the rule cannot see). REFUSE a
   bumper laid compressed without `preload`, its `rest_length` longer than
   its laid length beyond the lay's rounding: judged by the run's own lay,
   so the check and `involve run` (exit 65) refuse the same bumper, and the
@@ -3473,14 +3485,17 @@ The classes, each with its rule:
   why. A closed cord with an `end` node is the reader's refusal, before
   the check.
 - `free_body` (WARN, since 1.19.0): a free body of the tendon mode
-  that nothing can hold at rest: no cord's node, spring's end, stop's or
-  contact's face, pin or slot is on it or on a body it carries. Under
-  gravity it falls from the first step and nothing catches it; without
-  gravity it stays where it is laid only because nothing pushes it. Not a
-  REFUSE: a part in free fall may be the design, and a cord tied to it
+  that nothing can hold at rest: no cord's node, spring's end, force
+  law's end (since 1.23.1: a magnet, damper or bumper on it counts, so a
+  load hung on a magnet is not warned), stop's or contact's face, pin or
+  slot is on it or on a body it carries, so only gravity and the scene's
+  loads act on it. The rule counts what is on the body, not whether it
+  holds it, and the WARN says what it does not count, the loads as a
+  hold; it predicts no motion (1.23.0's "falls from the first step"). Not
+  a REFUSE: a part in free fall may be the design, and a cord tied to it
   counts even slack at rest, since it catches the part when it comes
-  taut. Region `body B: free`, its adjustment a cord, a spring, a stop or
-  a contact on it. A ball joint has no class here: there is no pose of
+  taut. Region `body B: free`, its adjustment a cord, a spring, a force
+  law, a stop or a contact on it. A ball joint has no class here: there is no pose of
   it to refuse. Its coordinates are the rotation vector of its turn and
   its rate the angular velocity, and a step turns it by the product
   `exp(h w) exp(phi)` (see "Bodies and their joints"), so its columns are
@@ -3535,6 +3550,12 @@ Proved by: `each_class_triggers_and_just_does_not`,
 `a_free_body_nothing_holds_is_warned_and_one_its_child_holds_is_not` (and
 the fixtures `tests/design/free_body/loose`,
 `tests/design/free_body/floating` and `tests/design/free_body/held`),
+`a_force_law_on_a_free_body_counts_as_on_it`,
+`the_magnet_and_free_body_warns_say_what_they_do_not_count` (the magnet's
+tolerance either side, a gate resting on a face warned and held, the
+part on a magnet: `tests/design/force/magnet_balance`,
+`tests/design/force/magnet_past_balance`,
+`tests/design/force/gate_on_rest`, `tests/design/free_body/on_magnet`),
 `a_balls_q_is_its_turns_log_through_the_branch`,
 `an_acknowledged_finding_is_noted_and_never_refuses`,
 `run_enforced_refuses_before_the_solve`,

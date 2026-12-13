@@ -30,6 +30,24 @@
   "why": "the door at 0.1 m, its point at 0.2 m over a plate at 0.3 m, a gap of the sum's rounding alone, under 0.99 F0: it holds"
  },
  {
+  "scene": "force/magnet_balance/scene.json",
+  "class": "spring",
+  "want": "none",
+  "why": "the latch's door under (1 + MAGNET_HOLD_RTOL / 2) F(L_s): at the balance within the tolerance, no finding"
+ },
+ {
+  "scene": "force/magnet_past_balance/scene.json",
+  "class": "spring",
+  "want": "WARN",
+  "why": "the same at (1 + 2 MAGNET_HOLD_RTOL) F(L_s): past the tolerance, warned"
+ },
+ {
+  "scene": "force/gate_on_rest/scene.json",
+  "class": "spring",
+  "want": "WARN",
+  "why": "#30's minimal scene: a gate resting on a world face, its magnet under the weight along its line; the contact is not counted, and the WARN says so"
+ },
+ {
   "scene": "force/lid_weak/scene.json",
   "class": "spring",
   "want": "WARN",

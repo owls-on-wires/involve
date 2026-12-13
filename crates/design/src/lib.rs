@@ -163,8 +163,9 @@ pub enum Class {
     /// torque, or carries it within its `safety_factor` (rung AB.5,
     /// 1.18.0).
     Belt,
-    /// A free body of the tendon mode that no cord, spring, stop, contact,
-    /// pin or slot reaches: nothing can hold it at rest (rung AC.7, 1.19.0).
+    /// A free body of the tendon mode that no cord, spring, force law,
+    /// stop, contact, pin or slot reaches: nothing can hold it at rest (rung
+    /// AC.7, 1.19.0; the force laws counted since rung AJ.6).
     FreeBody,
     /// A mass, inertia, stiffness, strength or friction out of range.
     Plausible,

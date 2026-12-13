@@ -1,0 +1,27 @@
+{
+ "involve_scene": 16,
+ "bodies": [
+  {"name": "Frame", "kind": "fixed"},
+  {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
+  {"name": "Part", "kind": "free", "position": [0, 0, -0.18], "mass": 0.1,
+   "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]}
+ ],
+ "scenario": {"gravity": [0, 0, -9.81], "duration": 0.01, "output_rate": 1000},
+ "solver": {"mode": "tendon"},
+ "tendons": {
+  "cables": [
+   {"name": "cord", "EA": 500, "diameter": 0.001, "slack": 0.02,
+    "nodes": [
+     {"type": "end", "body": "Frame", "point": [0, 0, 0]},
+     {"type": "end", "body": "Anchor", "point": [0, 0, 0]}
+    ]}
+  ],
+  "forces": [
+   {"name": "hold", "kind": "magnet", "body_a": "Part", "point_a": [0, 0, 0],
+    "point_b": [0, 0, -0.179], "F0": 12.5, "g0": 0.004},
+   {"name": "seat", "kind": "bumper", "body_a": "Part", "point_a": [0, 0, 0],
+    "point_b": [0, 0, -0.179], "stiffness": 100000, "damping": 5, "preload": 7.0}
+  ],
+  "settings": {"step": 0.0001}
+ }
+}

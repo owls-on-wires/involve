@@ -1,0 +1,180 @@
+{
+ "involve_scene": 16,
+ "mesh_deflection": 1e-05,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "mesh": "meshes/frame.stl",
+   "guides": [
+    {
+     "kind": "face",
+     "name": "rest",
+     "point": [
+      0.05,
+      0,
+      0.096
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.004,
+     "u1": 0.004,
+     "v0": -0.008,
+     "v1": 0.008
+    }
+   ]
+  },
+  {
+   "name": "Anchor",
+   "kind": "fixed",
+   "position": [
+    0.2,
+    0.05,
+    0.0
+   ],
+   "mesh": "meshes/anchor.stl"
+  },
+  {
+   "name": "Gate",
+   "kind": "hinge",
+   "position": [
+    0.0,
+    0.0,
+    0.1
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "mesh": "meshes/gate.stl",
+   "mass": 0.01,
+   "com": [
+    0.03,
+    0.0,
+    -0.002
+   ],
+   "inertia": [
+    [
+     3.47e-07,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     3.01e-06,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     3.33e-06
+    ]
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "nose",
+     "point": [
+      0.05,
+      0,
+      -0.004
+     ],
+     "normal": [
+      0,
+      0,
+      -1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.002,
+     "u1": 0.002,
+     "v0": -0.004,
+     "v1": 0.004
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 0.5,
+  "output_rate": 1000,
+  "contacts": [
+   {
+    "name": "rest",
+    "body_a": "Gate",
+    "guide_a": "nose",
+    "body_b": "Frame",
+    "guide_b": "rest",
+    "mu": 0.0
+   }
+  ]
+ },
+ "solver": {
+  "mode": "tendon"
+ },
+ "tendons": {
+  "cables": [
+   {
+    "name": "stay",
+    "EA": 2000,
+    "diameter": 0.001,
+    "slack": 0.05,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Frame",
+      "point": [
+       0.2,
+       0.05,
+       -0.01
+      ]
+     },
+     {
+      "type": "end",
+      "body": "Anchor",
+      "point": [
+       0,
+       0,
+       0
+      ]
+     }
+    ]
+   }
+  ],
+  "forces": [
+   {
+    "name": "gate_magnet",
+    "kind": "magnet",
+    "body_a": "Gate",
+    "point_a": [
+     0.04,
+     0,
+     0
+    ],
+    "point_b": [
+     0.04,
+     0,
+     0.10025
+    ],
+    "F0": 0.05,
+    "g0": 0.001
+   }
+  ]
+ }
+}

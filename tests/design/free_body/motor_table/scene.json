@@ -1,0 +1,204 @@
+{
+ "involve_scene": 16,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "mesh": "meshes/m-frame.stl"
+  },
+  {
+   "name": "Anchor",
+   "kind": "fixed",
+   "position": [
+    0.0,
+    0.3,
+    -0.2
+   ],
+   "mesh": "meshes/m-anchor.stl"
+  },
+  {
+   "name": "WithMotor",
+   "kind": "hinge",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ],
+   "mesh": "meshes/m-arm.stl",
+   "mass": 0.1,
+   "com": [
+    0.1,
+    0.0,
+    0.0
+   ],
+   "inertia": [
+    [
+     1.66667e-06,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.000333333,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.000333333
+    ]
+   ]
+  },
+  {
+   "name": "NoMotor",
+   "kind": "hinge",
+   "position": [
+    0.0,
+    0.1,
+    0.0
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ],
+   "mesh": "meshes/m-arm.stl",
+   "mass": 0.1,
+   "com": [
+    0.1,
+    0.0,
+    0.0
+   ],
+   "inertia": [
+    [
+     1.66667e-06,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.000333333,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.000333333
+    ]
+   ]
+  }
+ ],
+ "drives": [
+  {
+   "body": "WithMotor",
+   "type": "angle",
+   "angle": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.5,
+     0.0
+    ],
+    [
+     1.0,
+     0.5
+    ],
+    [
+     1.5,
+     0.5
+    ]
+   ]
+  },
+  {
+   "body": "WithMotor",
+   "type": "motor",
+   "stall_torque": 0.1,
+   "noload_speed": 10.0,
+   "duty": [
+    [
+     0.0,
+     0.5
+    ],
+    [
+     2.0,
+     0.5
+    ]
+   ],
+   "current": {
+    "i0": 0.1,
+    "i_stall": 2.0
+   }
+  },
+  {
+   "body": "NoMotor",
+   "type": "angle",
+   "angle": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.5,
+     0.0
+    ],
+    [
+     1.0,
+     0.5
+    ],
+    [
+     1.5,
+     0.5
+    ]
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 2.0,
+  "output_rate": 1000
+ },
+ "solver": {
+  "mode": "tendon"
+ },
+ "tendons": {
+  "cables": [
+   {
+    "name": "stay",
+    "EA": 2000,
+    "diameter": 0.001,
+    "slack": 0.05,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Frame",
+      "point": [
+       -0.01,
+       0.3,
+       -0.2
+      ]
+     },
+     {
+      "type": "end",
+      "body": "Anchor",
+      "point": [
+       0,
+       0,
+       0
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

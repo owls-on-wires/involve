@@ -97,7 +97,16 @@ the frame to a fixed anchor and nothing is on the part, which falls under
 gravity) and `free_body/floating` (WARN: the same with no gravity, the
 part held by nothing though nothing moves it). The rule is the scene's
 alone (no stroke is posed), so no threshold sits between the pair: the
-safe side is a cord on the part.
+safe side is a cord on the part. Rung AJ.6 (1.23.1, GitHub #30 and #26)
+added two, also by hand: `free_body/on_magnet` (none: the loose part hung
+on a magnet seated by a bumper on the same two points, as #30's
+`free.iscene` hangs its load; a force law on the part counts since
+1.23.1, and the run holds it) and `free_body/motor_table` (none: #26's
+minimal scene as its report packed it, two arms on hinges under one
+`angle` table, one with a motor; no free body, and
+`crates/involve/tests/docs_model.rs`'s
+`a_motor_under_a_table_drives_beside_it` runs it for model.md's
+"Drives").
 
 The force laws (rung AD.5, 1.20.0) are judged in the spring class, each
 region `force <name>`, and their fixtures are made by their own script
@@ -126,7 +135,16 @@ seat kept, the frame and the door boxes), at 1.01 and 0.99 of its pull
 there: WARN and none, and the run agrees (a `magnet_release`, none);
 `force/magnet_rounded_holds` is the seatless door at x 0.1 with its point
 at 0.2 over a plate at 0.3, a gap of the sum's rounding alone, under 0.99
-F0: none. `fixtures.json` lists them beside
+F0: none. Rung AJ.6 (1.23.1, GitHub #30) added the magnet's relative
+tolerance, `MAGNET_HOLD_RTOL` in `crates/design/src/forces.rs` (the
+script's `RTOL`, a copy `design.rs` holds to the source):
+`force/magnet_balance` and `force/magnet_past_balance` are the seatless
+door under (1 + RTOL / 2) and (1 + 2 RTOL) F(L_s): none and WARN; and
+`force/gate_on_rest` is #30's minimal scene as its report packed it (its
+meshes under `meshes/`), which the script lists without writing: a 10 g
+gate on a hinge, its nose on a world face (a contact), its magnet under
+the weight along its line: WARN, the contact not counted and the WARN
+saying so, while the run holds the gate. `fixtures.json` lists them beside
 the scenes, and `crates/involve/tests/design.rs` reads it.
 
 The wrap's side (rung AG.5, 1.22.0) is judged in the `wrap_angle`

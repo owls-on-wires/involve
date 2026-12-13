@@ -30,12 +30,24 @@
 //! for a lone coordinate, where `P* = Q_i / G_i`; for a chained coordinate
 //! its own body's alone, as a stop's compliance reads it, an approximation
 //! of the chain's coupled inertia.  WARN when the magnet's pull at its gap at
-//! rest, `F(L)`, is under `P*`: it lets go at the run's start.  `P*` at or
-//! under zero (the rest pushes the line shut, or moves it not at all) is no
-//! finding.  Stops, contacts, pins and slots, laws and couplings need the
-//! solve's multipliers and are left out, as `pin_load` leaves them: a seat
-//! that holds the door shut takes the closing push, not the opening pull,
-//! so the opening load the magnet faces is the one counted.
+//! rest, `F(L)`, is under `P*` by more than [`MAGNET_HOLD_RTOL`] of itself:
+//! the magnet alone does not hold the part there.  `P*` at or under zero
+//! (the rest pushes the line shut, or moves it not at all) is no finding.
+//! Stops, contacts, pins and slots, laws and couplings need the solve's
+//! multipliers and are left out, as `pin_load` leaves them: a seat that
+//! holds the door shut takes the closing push, not the opening pull, so the
+//! opening load the magnet faces is the one counted.  A bumper is counted at
+//! its push as laid, a fixed load, though its push eases as soon as the gap
+//! opens (a seat on the magnet's own points, laid at the balance).
+//!
+//! **What the WARN says** (rung AJ.6, GitHub #30, triage 0034).  Until
+//! 1.23.0 it said the magnet "cannot hold at rest, and lets go at the run's
+//! start": a prediction the rule cannot make, since a contact, a stop or a
+//! seat it leaves out may carry what the magnet does not (#30's gate resting
+//! on a face, scene 83's boom on its seat: each run holds).  It now says the
+//! magnet alone does not hold the part, and names what is not counted: what
+//! the stops, contacts, pins, slots, laws and couplings carry, and a
+//! bumper's push easing as the gap opens.
 //!
 //! **A bumper laid compressed without `preload`.**  Judged by the run's own
 //! lay (`Solver::new`, AD.4's `lay_forces`, its laid length's rounding
@@ -63,6 +75,20 @@ use crate::{Class, Finding, Findings, Level, mm};
 /// projects on the line's direction at rest, so a gap under the step (a
 /// magnet laid touching) reads as any other (rung AD.5's attempt 2).
 pub const FD_STEP: f64 = 1e-6;
+
+/// The magnet WARN's relative tolerance (rung AJ.6, GitHub #30): a magnet
+/// is warned only where the pull it needs, `P*`, is over its pull at its
+/// gap, `F(L)`, by more than this share of `F(L)`.  Until 1.23.0 the
+/// comparison was exact, so a seat laid at the balance was warned "1.3223 N
+/// under 1.3223 N" (#30's `balance.iscene`, scene 83: `P*` over `F(L)` by
+/// 7.5e-6 of it, a balance worked to the digits its maker wrote; scene 100,
+/// written at full precision, by the sums' rounding).  Within 1e-4 the two
+/// agree to the four significant figures the WARN prints, so a finding there
+/// would read as a pull equal to its load; the check's own error is far
+/// under it ([`FD_STEP`]'s rounding, 2e-10 of the place) and the fixtures'
+/// 1 % margins far over it (`tests/design/force/`: `magnet_balance` at 1 +
+/// this / 2, none, and `magnet_past_balance` at 1 + 2 this, WARN).
+pub const MAGNET_HOLD_RTOL: f64 = 1e-4;
 
 /// A force on a body at a point of its own frame (N, world).
 struct PointForce {
@@ -250,8 +276,9 @@ fn needed(st: &Stroke, k: usize) -> Option<(f64, f64)> {
     (den > 0.0).then(|| (num / den, gap))
 }
 
-/// The force laws' findings (module doc): each magnet that cannot hold at
-/// rest a WARN, each bumper laid compressed without `preload` a REFUSE.
+/// The force laws' findings (module doc): each magnet that alone does not
+/// hold at rest a WARN, each bumper laid compressed without `preload` a
+/// REFUSE.
 pub fn check(st: &Stroke, found: &mut Findings) {
     let md = &st.model;
     for (k, f) in md.forces.iter().enumerate() {
@@ -262,7 +289,8 @@ pub fn check(st: &Stroke, found: &mut Findings) {
             continue;
         };
         let hold = m.at(gap).0;
-        if hold.is_nan() || need.is_nan() || hold >= need {
+        // within the relative tolerance, a balance (MAGNET_HOLD_RTOL's doc)
+        if hold.is_nan() || need.is_nan() || hold * (1.0 + MAGNET_HOLD_RTOL) >= need {
             continue;
         }
         let scaled = match m {
@@ -282,8 +310,10 @@ pub fn check(st: &Stroke, found: &mut Findings) {
                     "magnet {} pulls {} at its gap {} at rest, under the {} along its line that \
                      the rest of the scene puts on it there (gravity, the loads at t = 0, the \
                      springs, the cords at their lay's tension and the other force laws, on the \
-                     joints no drive gives): it cannot hold at rest, and lets go at the run's \
-                     start",
+                     joints no drive gives): the magnet alone does not hold it there. Not \
+                     counted: what the stops, contacts, pins, slots, laws and couplings carry, \
+                     nor a bumper's push easing as the gap opens (it is taken as laid); the run \
+                     solves them all",
                     f.name,
                     newtons(hold),
                     mm(gap),

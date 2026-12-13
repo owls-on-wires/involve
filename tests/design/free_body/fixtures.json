@@ -16,5 +16,17 @@
   "class": "free_body",
   "want": "none",
   "why": "the same part, its cord tied to it (slack at rest: the cord catches it, as the ladder's free_drop)"
+ },
+ {
+  "scene": "free_body/on_magnet/scene.json",
+  "class": "free_body",
+  "want": "none",
+  "why": "the loose part hung on a magnet seated by a bumper on the same points (#30's free.iscene, a load on a magnet): a force law on it counts as on it (rung AJ.6)"
+ },
+ {
+  "scene": "free_body/motor_table/scene.json",
+  "class": "free_body",
+  "want": "none",
+  "why": "#26's minimal scene: two arms on hinges under one angle table, one with a motor; no free body, no finding (the motor's line acting under the table is the run's: a_motor_under_a_table_drives_beside_it)"
  }
 ]

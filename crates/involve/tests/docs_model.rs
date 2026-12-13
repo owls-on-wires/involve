@@ -477,7 +477,7 @@ fn unkeyed_at(text: &str, at: usize) -> bool {
 /// `involve limits --json` but is not that key's: (the phrase, the key it
 /// quotes when it does).  A phrase that quotes a key has its number held to
 /// the key's value; the others say what their number is.
-const UNKEYED: [(&str, Option<&str>); 12] = [
+const UNKEYED: [(&str, Option<&str>); 13] = [
     // a quoted summary line: FLOOR_ULPS
     ("within 4 times one double's", Some("solver.floor_ulps")),
     // counting: a route's segments and nodes, the stretch ratio, strain
@@ -502,6 +502,10 @@ const UNKEYED: [(&str, Option<&str>); 12] = [
     // a docs example's folder name, not the scene format's version (rung AA.2:
     // PIN_SCENE_VERSION made 13 a value of `scene_read`)
     ("(13-sheath-core's", None),
+    // the magnet WARN's relative tolerance (rung AJ.6): involve_design's MAGNET_HOLD_RTOL, not a
+    // key of the limits (design.mesh_size_least is 1e-4 too), held to it by design.rs's
+    // `the_magnet_and_free_body_warns_say_what_they_do_not_count`
+    ("`MAGNET_HOLD_RTOL` (1e-4 of F(L)", None),
 ];
 
 /// The source files of the workspace's crates, read once.

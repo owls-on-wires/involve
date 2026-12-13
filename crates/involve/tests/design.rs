@@ -98,11 +98,13 @@ fn each_class_triggers_and_just_does_not() {
         // over its safety_factor (`belt/`, made by `belt/make.py`)
         "belt/fixtures.json",
         // rung AC.7 (1.19.0): a free body nothing holds, under gravity and without, and the
-        // same part tied by its cord (`free_body/`, written by hand)
+        // same part tied by its cord (`free_body/`, written by hand); rung AJ.6 (GitHub #30
+        // and #26): the part hung on a magnet (a force law counts) and #26's minimal scene
         "free_body/fixtures.json",
         // rung AD.5 (1.20.0): the force laws in the spring class, a magnet that cannot hold at
         // rest and a bumper laid compressed without preload, each either side of its threshold
-        // (`force/`, made by `force/make.py`)
+        // (`force/`, made by `force/make.py`); rung AJ.6 (GitHub #30): the magnet's relative
+        // tolerance either side and #30's minimal scene, a gate resting on a contact
         "force/fixtures.json",
     ]
     .iter()
@@ -2394,6 +2396,124 @@ fn force_touching(
     );
     assert!(load("magnet_rounded_holds") < f0 * (g0 / (g0 + gap)).powi(2));
     assert!(findings_of(&force("magnet_rounded_holds"), "spring").is_empty());
+}
+
+/// `involve_design::forces::MAGNET_HOLD_RTOL`, read from the design crate's
+/// source (this crate does not depend on it): the magnet WARN's relative
+/// tolerance.
+fn magnet_hold_rtol() -> f64 {
+    let src =
+        std::fs::read_to_string(involve_testkit::repo_root().join("crates/design/src/forces.rs"))
+            .unwrap();
+    let head = "pub const MAGNET_HOLD_RTOL: f64 = ";
+    let at = src.find(head).expect("forces.rs: MAGNET_HOLD_RTOL") + head.len();
+    src[at..at + src[at..].find(';').unwrap()]
+        .trim()
+        .parse()
+        .unwrap()
+}
+
+/// Rung AJ.6 (GitHub #30, triage 0034): the magnet and `free_body` WARNs
+/// say what they do not count, and neither predicts the run.
+///
+/// - The magnet WARN compares with `MAGNET_HOLD_RTOL`, relative to the
+///   pull: the latch's door under (1 + rtol / 2) F(L) is no finding (a seat
+///   laid at the balance, scene 83's 7.5e-6 over it), under (1 + 2 rtol)
+///   F(L) a WARN; `force/make.py`'s copy of the constant is the source's.
+/// - Its words name what it leaves out (the stops, contacts, pins, slots,
+///   laws and couplings, and a bumper's push easing as the gap opens) and
+///   no longer say "lets go at the run's start": #30's minimal scene
+///   (`force/gate_on_rest`, a gate resting on a world face, its magnet
+///   under the weight along its line) is warned, and its run holds the
+///   gate on the face: no `magnet_release`, the contact closed.
+/// - `free_body` counts a force law on the body: the loose part hung on a
+///   magnet (`free_body/on_magnet`) is no finding and its run holds it;
+///   `free_body/loose` is warned in words that name what the rule weighs
+///   and not "falls from the first step".
+#[test]
+fn the_magnet_and_free_body_warns_say_what_they_do_not_count() {
+    let force = |name: &str| fixture(&format!("force/{name}"));
+    let rtol = magnet_hold_rtol();
+    let make = std::fs::read_to_string(fixtures_dir().join("force/make.py")).unwrap();
+    assert!(
+        make.contains(&format!("\nRTOL = {rtol:e}\n")),
+        "force/make.py's RTOL is not MAGNET_HOLD_RTOL = {rtol:e}"
+    );
+    // docs/model.md quotes it ("The design check", `spring`; docs_model.rs's UNKEYED)
+    let page = std::fs::read_to_string(involve_testkit::repo_root().join("docs/model.md")).unwrap();
+    assert!(
+        page.contains(&format!("`MAGNET_HOLD_RTOL` ({rtol:e} of F(L)")),
+        "docs/model.md does not quote MAGNET_HOLD_RTOL = {rtol:e}"
+    );
+    // the door's load against F(L_s) = F0 (g0 / (g0 + L))^2, L the plate's 1 mm
+    let share = |name: &str| {
+        let sc = scene_json(&force(name));
+        let f = |k: &str| at(&sc, &["tendons", "forces", "0", k]);
+        let gap = -at(&sc, &["tendons", "forces", "0", "point_b", "0"]);
+        let hold = f("F0") * (f("g0") / (f("g0") + gap)).powi(2);
+        at(&sc, &["scenario", "loads", "0", "force", "0", "1"]) / hold - 1.0
+    };
+    for (name, times, want) in [("magnet_balance", 0.5, 0), ("magnet_past_balance", 2.0, 1)] {
+        let over = share(name);
+        println!("{name}: the load over the pull by {over:e} (rtol {rtol:e})");
+        assert!((over / rtol - times).abs() < 1e-6, "{name}: {over:e}");
+        let found = findings_of(&force(name), "spring");
+        assert_eq!(found.len(), want, "{name}: {found:?}");
+    }
+    let said = |x: &Json, not: &[&str]| {
+        let r = s(x, "reason");
+        for gone in ["lets go", "run's start", "falls from", "nothing catches"] {
+            assert!(!r.contains(gone), "a prediction of the run, {gone:?}: {r}");
+        }
+        for n in not {
+            assert!(r.contains(n), "{n:?} not said: {r}");
+        }
+    };
+    for name in ["magnet_past_balance", "magnet_weak", "gate_on_rest"] {
+        let f = findings_of(&force(name), "spring");
+        assert_eq!(f.len(), 1, "{name}: {f:?}");
+        println!("{name}: {}", s(&f[0], "reason"));
+        said(
+            &f[0],
+            &[
+                "Not counted: what the stops, contacts, pins, slots, laws and couplings carry",
+                "a bumper's push easing as the gap opens",
+            ],
+        );
+    }
+    // the gate's run: held on its face by the contact the WARN does not count
+    let d = tmp("design_gate_on_rest");
+    let o = run(&[&"run", &force("gate_on_rest"), &"--out", &d, &"-q"]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    let ev = std::fs::read_to_string(d.join("events.csv")).unwrap();
+    println!("gate_on_rest's run:\n{ev}");
+    assert!(!ev.contains(",magnet_release,"), "{ev}");
+    assert!(ev.contains(",contact_close,Gate,contact=rest "), "{ev}");
+    // free_body: a force law counts; the loose part's words
+    let free = |name: &str| fixture(&format!("free_body/{name}"));
+    assert!(findings_of(&free("on_magnet"), "free_body").is_empty());
+    let f = findings_of(&free("loose"), "free_body");
+    assert_eq!(f.len(), 1, "{f:?}");
+    println!("loose: {}", s(&f[0], "reason"));
+    said(
+        &f[0],
+        &[
+            "no cord, spring, force law, stop, contact, pin or slot is on it",
+            "Not counted: the loads, as a hold",
+        ],
+    );
+    let d = tmp("design_on_magnet");
+    let o = run(&[&"run", &free("on_magnet"), &"--out", &d, &"-q"]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    let mut z = involve_viewer::npz::Npz::open(&d.join("tendon.npz")).unwrap();
+    let len = z.array("force_law_length").unwrap().to_f64().unwrap();
+    // both laws on the same two points: every column is the one gap
+    let laid = len[0];
+    let most = len.iter().map(|l| (l - laid).abs()).fold(0.0, f64::max);
+    println!("on_magnet: the magnet's gap {laid} m laid, off it by {most:e} m at most");
+    // held at its seat: the gap moves by the seat's give alone (its push over its stiffness,
+    // 7 N / 1e5 N/m = 7e-5 m at most), not the part's fall (g t^2 / 2 = 4.9e-4 m in 0.01 s)
+    assert!(most < 1e-4, "{most:e}");
 }
 
 /// The bumpers of [`a_magnet_that_cannot_hold_is_warned_and_a_bumper_laid_compressed_refused`].

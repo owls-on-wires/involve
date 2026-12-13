@@ -23,7 +23,20 @@ the spring class, each a step either side of its threshold:
   its pull there (`magnet_touching_weak`, WARN, `magnet_touching_holds`,
   none), and the door at x 0.011 with its point at 0.025 over a plate at
   0.036, a gap of the sum's rounding alone, under 0.99 of its F0
-  (`magnet_rounded_holds`, none).
+  (`magnet_rounded_holds`, none);
+- the magnet's relative tolerance (rung AJ.6, GitHub #30): the WARN only
+  when the need is over the pull by more than `MAGNET_HOLD_RTOL` of it
+  (`crates/design/src/forces.rs`; RTOL below is a copy, which
+  `crates/involve/tests/design.rs` holds to the source): the latch's door
+  under 1 + RTOL / 2 (`magnet_balance`, none: a seat laid at the balance
+  to the digits a maker writes) and 1 + 2 RTOL (`magnet_past_balance`,
+  WARN) times F(L_s);
+- #30's minimal scene (rung AJ.6; triage 0034), written by hand from the
+  report's `minimal.iscene` (unpacked: its meshes under `meshes/`) and
+  listed here as it is (`gate_on_rest`, WARN): a 10 g gate on a hinge,
+  its nose resting on a world face (a contact), its magnet weaker than
+  the weight along its line.  The contact is not counted, so it is
+  warned, and the WARN says so; the run holds it on the face.
 
     python3 -I tests/design/force/make.py
 
@@ -41,6 +54,8 @@ HOLD = F0 * (G0 / (G0 + GAP)) ** 2
 TOUCH = 1e-9
 M, C, A, REST, G = 0.1, 0.08, 0.1, 1.2, 9.81
 K_STAR = (HOLD * A + M * G * C) / REST
+# crates/design/src/forces.rs: MAGNET_HOLD_RTOL (design.rs reads the source and holds this to it)
+RTOL = 1e-4
 
 
 def ladder(case):
@@ -152,6 +167,12 @@ FIXTURES = [
      "the same under 0.99 of its pull: it holds (a gap under the difference's step read rightly)"),
     ("magnet_rounded_holds", latch(0.99 * F0, door=(0.1, 0.2, 0.3)), "none",
      "the door at 0.1 m, its point at 0.2 m over a plate at 0.3 m, a gap of the sum's rounding alone, under 0.99 F0: it holds"),
+    ("magnet_balance", latch((1 + RTOL / 2) * HOLD), "none",
+     "the latch's door under (1 + MAGNET_HOLD_RTOL / 2) F(L_s): at the balance within the tolerance, no finding"),
+    ("magnet_past_balance", latch((1 + 2 * RTOL) * HOLD), "WARN",
+     "the same at (1 + 2 MAGNET_HOLD_RTOL) F(L_s): past the tolerance, warned"),
+    ("gate_on_rest", None, "WARN",
+     "#30's minimal scene: a gate resting on a world face, its magnet under the weight along its line; the contact is not counted, and the WARN says so"),
     ("lid_weak", lid(1.01 * K_STAR), "WARN",
      "a lid whose torsion spring, at 1.01 k*, lifts its tip harder than the magnet there pulls"),
     ("lid_holds", lid(0.99 * K_STAR), "none", "the same at 0.99 k*: the magnet holds it shut"),
@@ -164,6 +185,11 @@ FIXTURES = [
 out = []
 for name, sc, want, why in FIXTURES:
     d = os.path.join(HERE, name)
+    if sc is None:
+        # written by hand, kept as it is (the docstring)
+        assert os.path.exists(os.path.join(d, "scene.json")), name
+        out.append({"scene": f"force/{name}/scene.json", "class": "spring", "want": want, "why": why})
+        continue
     os.makedirs(d, exist_ok=True)
     for mesh, data in sc.pop("meshes", {}).items():
         with open(os.path.join(d, mesh), "wb") as f:
