@@ -909,7 +909,9 @@ impl Case for SoftDeadPoint {
 }
 
 /// GitHub #19's minimal scene (rung AI.2; triage 0023, bin (c) of AI.0's derivation: a holding
-/// face past the jam angle with the wheel arriving): a ratchet's `Wheel` (a hinge) turned by a
+/// face past the jam angle with the wheel arriving), its table moved down by the exhibit's 1e-5
+/// rad so the pawl is laid seated (`Law::all`'s rule for every law case: the same face, slope
+/// and depth): a ratchet's `Wheel` (a hinge) turned by a
 /// constant world load at a point of it into the steep face of its law `click` (`"<="`, the
 /// `Pawl`'s angle under the table of the wheel's), the face falling from the table's second row
 /// (its top knot, a crest after the flat the pawl rides) to its third at a slope `f'`, the
@@ -939,9 +941,11 @@ impl Case for SoftDeadPoint {
 ///
 /// - **held**: the wheel at the face's top knot within `delta / r_a` (`r_a = |u|`, the wheel's
 ///   lever at p), the pawl at the knot's value within `delta / r_b` (`r_b = |e|`);
-/// - the law's force on the wheel (`law_reaction`) `-T_a` within `r newton_tol` (r the load's
-///   arm, as `ratchet_hold`'s), on the pawl (`law_force`) `-T_b` within `newton_tol`, and its
-///   friction (`law_friction`) f within the two balances' tolerances through their inverse;
+/// - the law's force on the wheel (`law_reaction`) `-T_a` and on the pawl (`law_force`) `-T_b`,
+///   each within `newton_tol`: each is its coordinate's momentum row (N m on a hinge, `M (v1 -
+///   v0) / h - Q`) at rest, which Newton takes under `newton_tol` (`ratchet_hold`'s tighter `r
+///   newton_tol` on the wheel missed the moved run by 5.2e-10 N m of its 1e-10), and its
+///   friction (`law_friction`) f within the two through the balances' inverse;
 /// - the face's load ratio, read from the outputs (`l = s (law_force - J_t[b] f)`), within
 ///   `1 / sqrt(2)`;
 /// - **displacement within δ**: from the frame after the first regularized step (the arrival)
@@ -964,9 +968,8 @@ struct Jam {
     kappa: f64,
     mu: f64,
     s: f64,
-    /// The load's moment on the wheel at the knot and its arm; the spring's on the pawl.
+    /// The load's moment on the wheel at the knot; the spring's on the pawl.
     ta: f64,
-    arm: f64,
     tb: f64,
     /// The held state's l and f, and the inverse of the balances' matrix.
     l: f64,
@@ -1030,7 +1033,6 @@ impl SoftJam {
             v3(path(load, &["point"])),
         );
         let ta = dot(cross(r, force), aa);
-        let arm = norm(sub(r, scale(dot(r, aa), aa)));
         let spring = arr(path(scene, &["tendons", "springs"]))
             .iter()
             .find(|sp| st(sp, "joint") == nb)
@@ -1060,7 +1062,6 @@ impl SoftJam {
             mu,
             s,
             ta,
-            arm,
             tb,
             l,
             f,
@@ -1080,7 +1081,7 @@ impl Case for SoftJam {
         let j = Self::jam(scene);
         let tol = newton_tol_of(scene);
         let delta = soft_creep();
-        let tol_f = j.inv[1][0].abs() * j.arm * tol + j.inv[1][1].abs() * tol;
+        let tol_f = (j.inv[1][0].abs() + j.inv[1][1].abs()) * tol;
         vec![
             Expected {
                 quantity: label(format!(
@@ -1106,7 +1107,7 @@ impl Case for SoftJam {
                     -j.ta
                 )),
                 value: -j.ta,
-                tol: j.arm * tol,
+                tol,
             },
             Expected {
                 quantity: label(format!(
@@ -5836,12 +5837,14 @@ fn every_law_case_derives_on_its_scene_and_moved() {
             "ratchet_clicks_mu",
             "law_wedge",
             "law_wedge_smooth",
-            "law_wedge_lock"
+            "law_wedge_lock",
+            "soft_jam"
         ],
-        "the law's eleven cases (rung Z.3: law_wedge's mu = 0 quantity a case of its own; rung Z.4: \
+        "the law's twelve cases (rung Z.3: law_wedge's mu = 0 quantity a case of its own; rung Z.4: \
          ratchet_clicks at a tenth of its output rate and with friction, and the wedges left to \
          themselves; rung Z.8: the escapement-like catch; rung AE.1: issue 0003's escapement, \
-         its pallet still coming down at the strike)"
+         its pallet still coming down at the strike; rung AI.2: #19's jam, the regularized \
+         fallback's)"
     );
     for c in laws {
         let scene = read_json(&folder(c.name()).join("scene.json"));
