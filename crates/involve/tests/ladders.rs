@@ -450,10 +450,12 @@ const CASES: &[&dyn Case] = &[
     &ContactSlidePress,
     &ContactScrewPush,
     // rung AI.2 (1.24.0): the regularized fallback's cases, bin (c) of AI.0's derivation (#21's
-    // cup) and #22's dead point, each its exhibit's minimal scene, committed red (the step does
-    // not converge on 1.23.1's solver) and green with the fallback in the step
+    // cup, #19's jam) and #22's dead point, each its exhibit's minimal scene, committed red (the
+    // step does not converge on 1.23.1's solver; the jam on the fallback's first form too, which
+    // opened the law's friction at a crest) and green with the fallback in the step
     &SoftCup,
     &SoftDeadPoint,
+    &SoftJam,
 ];
 
 // -- the regularized fallback's cases (rung AI.2) --------------------------------------------------------
@@ -900,6 +902,276 @@ impl Case for SoftDeadPoint {
             largest_gap(out, k, f0, f1),
             out.run.a("contact_normal").at(f1, k),
             norm(contact_friction_at(out, k, f1)),
+            moved,
+            regularized_any(out),
+        ]
+    }
+}
+
+/// GitHub #19's minimal scene (rung AI.2; triage 0023, bin (c) of AI.0's derivation: a holding
+/// face past the jam angle with the wheel arriving): a ratchet's `Wheel` (a hinge) turned by a
+/// constant world load at a point of it into the steep face of its law `click` (`"<="`, the
+/// `Pawl`'s angle under the table of the wheel's), the face falling from the table's second row
+/// (its top knot, a crest after the flat the pawl rides) to its third at a slope `f'`, the
+/// light `Pawl` (a hinge) held up against the table by a weak spring, the law's friction mu.
+/// On 1.23.1 the rigid step stopped at 0.000526 s ("the step does not converge", its worst row
+/// the law's): the wheel reaches the crest at 24.6 rad/s, where the law's two rows both engage
+/// and its friction row is opened (a third constraint on two coordinates for the box), so
+/// only a pull on the flat's row could keep the pawl from being cammed down, and there is no
+/// rigid answer.  The regularized step keeps the friction on the face's line there (the row
+/// carrying the larger multiplier) with the face's own multiplier its bound, and the face jams.
+///
+/// The derivation, from the scene: the law's point p (the pawl's, at the knot's pose), the
+/// columns of the two coordinates there, `e = a_b x (p - o_b)` and `u = a_a x (p - o_a)`, the
+/// face's tangent `t = f' e - u`, so the friction's columns `J_t = (-t^ . u, t^ . e)` and the
+/// normal force per unit multiplier `kappa = |t| / |e x u|` (`involve_tendon::law::slip`'s,
+/// Z.0's section 4.3).  The face jams iff the friction can hold the pawl against the face's
+/// push, `mu kappa |J_t[b]| > 1` (asserted).  Held at rest on the face alone (the flat's row
+/// open), each coordinate's balance, the load's moment `T_a` about the wheel's axis at the knot
+/// and the spring's `T_b = k (rest - f(knot))` on the pawl:
+///
+/// ```text
+/// T_a - s f' l + J_t[a] f = 0        T_b + s l + J_t[b] f = 0
+/// ```
+///
+/// fixes the face's multiplier l (> 0, asserted) and the friction f, and the load ratio `|f| /
+/// (mu kappa l)` (within `1 / sqrt(2)`, asserted: the creep bound's condition).  At the end T:
+///
+/// - **held**: the wheel at the face's top knot within `delta / r_a` (`r_a = |u|`, the wheel's
+///   lever at p), the pawl at the knot's value within `delta / r_b` (`r_b = |e|`);
+/// - the law's force on the wheel (`law_reaction`) `-T_a` within `r newton_tol` (r the load's
+///   arm, as `ratchet_hold`'s), on the pawl (`law_force`) `-T_b` within `newton_tol`, and its
+///   friction (`law_friction`) f within the two balances' tolerances through their inverse;
+/// - the face's load ratio, read from the outputs (`l = s (law_force - J_t[b] f)`), within
+///   `1 / sqrt(2)`;
+/// - **displacement within δ**: from the frame after the first regularized step (the arrival)
+///   to T, the larger of the wheel's and the pawl's moves at p, `r_a |dq_a|` and `r_b |dq_b|`;
+/// - **regularized**: at least one step the fallback solved.
+///
+/// The energy balance is the walk's: the arrival is the law's catch (named in [`CATCHES`]).
+/// Static.
+struct SoftJam;
+
+/// The jam's numbers from a scene (the case's doc).
+struct Jam {
+    /// The face's top knot (rad of the wheel) and the table's value there (rad of the pawl).
+    knot: f64,
+    y: f64,
+    /// The levers at p: `r_a = |u|`, `r_b = |e|`.
+    levers: [f64; 2],
+    /// `J_t`, kappa, mu, s.
+    jt: [f64; 2],
+    kappa: f64,
+    mu: f64,
+    s: f64,
+    /// The load's moment on the wheel at the knot and its arm; the spring's on the pawl.
+    ta: f64,
+    arm: f64,
+    tb: f64,
+    /// The held state's l and f, and the inverse of the balances' matrix.
+    l: f64,
+    f: f64,
+    inv: [[f64; 2]; 2],
+}
+
+impl SoftJam {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's symbols (the case's doc): e, u, t, p, s, l, f"
+    )]
+    fn jam(scene: &Json) -> Jam {
+        let law = &arr(path(scene, &["tendons", "laws"]))[0];
+        let (na, nb) = (st(law, "body_a"), st(law, "body_b"));
+        let s = match st(law, "sense") {
+            ">=" => 1.0,
+            _ => -1.0,
+        };
+        let rows: Vec<Vec<f64>> = arr(path(law, &["profile"]))
+            .iter()
+            .map(common::nums)
+            .collect();
+        let (knot, y) = (rows[1][0], rows[1][1]);
+        let fp = (rows[2][1] - rows[1][1]) / (rows[2][0] - rows[1][0]);
+        let (wa, wb) = (body(scene, na), body(scene, nb));
+        let (oa, ob) = (v3(path(wa, &["position"])), v3(path(wb, &["position"])));
+        let (aa, ab) = (unit(v3(path(wa, &["axis"]))), unit(v3(path(wb, &["axis"]))));
+        let p = add(
+            ob,
+            qrot(
+                qmul(axis_turn(ab, y), turn_of(wb)),
+                v3(path(law, &["point"])),
+            ),
+        );
+        let e = cross(ab, sub(p, ob));
+        let u = cross(aa, sub(p, oa));
+        let t = sub(scale(fp, e), u);
+        let th = scale(1.0 / norm(t), t);
+        let jt = [-dot(th, u), dot(th, e)];
+        let kappa = norm(t) / norm(cross(e, u));
+        let mu = num(path(law, &["mu"]));
+        assert!(
+            mu * kappa * jt[1].abs() > 1.0,
+            "the face jams: mu kappa |J_t[b]| = {} over 1",
+            mu * kappa * jt[1].abs()
+        );
+        // the load's moment about the wheel's axis, its point turned to the knot
+        let rows_l = load_rows(scene, na);
+        let force = rows_l[rows_l.len() - 1].1;
+        assert!(
+            rows_l.iter().all(|r| norm(sub(r.1, force)) <= 0.0),
+            "{na}'s load is constant"
+        );
+        let load = arr(path(scene, &["scenario", "loads"]))
+            .iter()
+            .find(|l| st(l, "body") == na)
+            .unwrap();
+        let r = qrot(
+            qmul(axis_turn(aa, knot), turn_of(wa)),
+            v3(path(load, &["point"])),
+        );
+        let ta = dot(cross(r, force), aa);
+        let arm = norm(sub(r, scale(dot(r, aa), aa)));
+        let spring = arr(path(scene, &["tendons", "springs"]))
+            .iter()
+            .find(|sp| st(sp, "joint") == nb)
+            .unwrap();
+        let tb = num(path(spring, &["stiffness"])) * (num(path(spring, &["rest"])) - y);
+        // [-s f', J_t[a]; s, J_t[b]] (l, f) = (-T_a, -T_b)
+        let m = [[-s * fp, jt[0]], [s, jt[1]]];
+        let det = m[0][0] * m[1][1] - m[0][1] * m[1][0];
+        let inv = [
+            [m[1][1] / det, -m[0][1] / det],
+            [-m[1][0] / det, m[0][0] / det],
+        ];
+        let l = -inv[0][0] * ta - inv[0][1] * tb;
+        let f = -inv[1][0] * ta - inv[1][1] * tb;
+        assert!(l > 0.0, "the face pushes: l = {l}");
+        let ratio = f.abs() / (mu * kappa * l);
+        assert!(
+            ratio <= std::f64::consts::FRAC_1_SQRT_2,
+            "the held load ratio {ratio} within 1 / sqrt(2)"
+        );
+        Jam {
+            knot,
+            y,
+            levers: [norm(u), norm(e)],
+            jt,
+            kappa,
+            mu,
+            s,
+            ta,
+            arm,
+            tb,
+            l,
+            f,
+            inv,
+        }
+    }
+}
+
+impl Case for SoftJam {
+    fn name(&self) -> &'static str {
+        "soft_jam"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let j = Self::jam(scene);
+        let tol = newton_tol_of(scene);
+        let delta = soft_creep();
+        let tol_f = j.inv[1][0].abs() * j.arm * tol + j.inv[1][1].abs() * tol;
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "the wheel at the face's top knot {} rad at the end, within delta / r_a, r_a \
+                     = {:.6} m (rad)",
+                    j.knot, j.levers[0]
+                )),
+                value: j.knot,
+                tol: delta / j.levers[0],
+            },
+            Expected {
+                quantity: label(format!(
+                    "the pawl at the table's value there, {} rad, within delta / r_b, r_b = \
+                     {:.6} m (rad)",
+                    j.y, j.levers[1]
+                )),
+                value: j.y,
+                tol: delta / j.levers[1],
+            },
+            Expected {
+                quantity: label(format!(
+                    "the law's force on the wheel at the end, -T_a = {:.9} N m (law_reaction)",
+                    -j.ta
+                )),
+                value: -j.ta,
+                tol: j.arm * tol,
+            },
+            Expected {
+                quantity: label(format!(
+                    "the law's force on the pawl at the end, -T_b = {:.9} N m (law_force)",
+                    -j.tb
+                )),
+                value: -j.tb,
+                tol,
+            },
+            Expected {
+                quantity: label(format!(
+                    "the face's friction at the end, from the two balances (l = {:.9}, kappa = \
+                     {:.6}): {:.9} N (law_friction)",
+                    j.l, j.kappa, j.f
+                )),
+                value: j.f,
+                tol: tol_f,
+            },
+            Expected {
+                quantity: "the face's load ratio |f| / (mu kappa l) at the end, within 1 / sqrt(2)",
+                value: 0.0,
+                tol: std::f64::consts::FRAC_1_SQRT_2,
+            },
+            Expected {
+                quantity: "the wheel's and the pawl's moves at p from the arrival on, within \
+                           delta (m)",
+                value: 0.0,
+                tol: delta,
+            },
+            Expected {
+                quantity: "regularized steps (1 where any)",
+                value: 1.0,
+                tol: 0.0,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let j = Self::jam(sc);
+        let law = &arr(path(sc, &["tendons", "laws"]))[0];
+        let (na, nb, name) = (st(law, "body_a"), st(law, "body_b"), st(law, "name"));
+        let last = out.run.t.len() - 1;
+        let (qa, qb) = (out.run.dof("q", na), out.run.dof("q", nb));
+        let force = law_col(out, "law_force", name)[last];
+        let fric = law_col(out, "law_friction", name)[last];
+        let l = j.s * (force - j.jt[1] * fric);
+        let first = out
+            .regularized
+            .iter()
+            .map(|r| r.0 + r.1)
+            .fold(f64::INFINITY, f64::min);
+        let f0 = if first.is_finite() {
+            frame_from(&out.run.t, first)
+        } else {
+            last
+        };
+        let moved =
+            (j.levers[0] * (qa[last] - qa[f0]).abs()).max(j.levers[1] * (qb[last] - qb[f0]).abs());
+        vec![
+            qa[last],
+            qb[last],
+            law_col(out, "law_reaction", name)[last],
+            force,
+            fric,
+            fric.abs() / (j.mu * j.kappa * l),
             moved,
             regularized_any(out),
         ]
@@ -21915,6 +22187,11 @@ const FLOOR_ULPS: f64 = 16.0;
 /// and fails a run with one that is not named here, and a run named here
 /// with none.
 const CATCHES: &[(&str, &str)] = &[
+    (
+        "soft_jam",
+        "#19's wheel arriving at its law's face past the jam angle and stopped there at once, the \
+         law's catch (rung AI.2: the step the regularized fallback takes)",
+    ),
     (
         "soft_cup",
         "the disc thrown off the cup's wall and floor by the turn's start and landing back on \
