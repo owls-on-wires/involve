@@ -54,7 +54,10 @@ export interface KindChoices {
   /** The scene's size fields of its entries, by the answer's own names,
    *  that "as the rule sizes" sets aside; empty for a kind whose size is
    *  its own kinematics' or its force's (a body's mesh, a contact's mark,
-   *  a law's profile). */
+   *  a law's profile).  A body's `shape` is not one: it is the body's
+   *  geometry where it has no mesh, and the rule keeps it as it keeps a
+   *  mesh (goal-v1.23.1 item 11, rung AJ.12; partchoices.test.ts "keeps a
+   *  body's shape"). */
   sizes: readonly string[];
 }
 
