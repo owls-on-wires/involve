@@ -79,6 +79,15 @@ import { lawOfEvent } from "./law";
 import { forceOfEvent } from "./forcelaw";
 import { stopOfEvent } from "./stop";
 
+// The regularized fallback (rung AI.4, 1.24.0's item 2).
+// `friction_regularized` (the run's first step solved with every friction
+// row regularized, crates/cli's `soft_event`) names the row it softened:
+// a contact's in `values.contact`, a law's in `values.law`, a coupling's
+// loss in `values.coupling`, each marked as that element's own events are
+// (its dot at the contact point, the follower's point, the mesh), the
+// body not boxed; a joint's friction names no element, and its body
+// (`where`) is boxed, as a joint's events are.
+
 // A force law (rung AD.7, 1.20.0).  `magnet_release` and `bumper_strike`
 // (rung AD.5) name the force law in `values.force_law` and its body_a in
 // `where`; the mark is the force law's (`force`, its index in forcelaw.ts
@@ -255,11 +264,14 @@ export function eventMark(e: RunEvent, names: MarkNames): EventMark | null {
   if (jointSpring >= 0) return { body: null, cable: null, segment: null, node: null, point: null, jointSpring };
   // a contact's event (rung Y.8): by its `contact` value alone, the dot at
   // its point, no box
-  const contact = e.kind.startsWith("contact_") ? contactOfEvent(e.values, names.contacts ?? []) : -1;
+  // (rung AI.4: and a friction_regularized naming a contact's row, as
+  // loop_singular's is marked by its pin)
+  const contact = e.kind.startsWith("contact_") || e.kind === "friction_regularized" ? contactOfEvent(e.values, names.contacts ?? []) : -1;
   if (contact >= 0) return { body: null, cable: null, segment: null, node: null, point: null, contact };
   // a law's event (rung Z.7): by its `law` value alone, the dot at the
   // follower's point, no box
-  const law = e.kind.startsWith("law_") ? lawOfEvent(e.values, names.laws ?? []) : -1;
+  // (rung AI.4: and a friction_regularized naming a law's friction row)
+  const law = e.kind.startsWith("law_") || e.kind === "friction_regularized" ? lawOfEvent(e.values, names.laws ?? []) : -1;
   if (law >= 0) return { body: null, cable: null, segment: null, node: null, point: null, law };
   // a force law's event (rung AD.7): by its `force_law` value alone, the
   // dot at its glyph, no box

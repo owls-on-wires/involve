@@ -442,7 +442,10 @@ export function revealScroll(row: { top: number; bottom: number }, box: { top: n
  *  (one `tendons.springs` list).  Since rung AH.1 (1.23.0) the stop a
  *  `joint_past_stop`'s `stop` value names (its `where` the stop's body_b),
  *  by that value alone; a stop the run does not list selects nothing, as
- *  before. */
+ *  before.  Since rung AI.4 (1.24.0) a `friction_regularized` names the
+ *  row it softened by its element's value (`contact`, `law`, `coupling`)
+ *  and is selected by it through the same rules, kind-free; one naming a
+ *  joint's friction selects nothing, its body boxed at Frame. */
 export function eventSelection(
   e: RunEvent | null | undefined,
   mark: EventMark | null,

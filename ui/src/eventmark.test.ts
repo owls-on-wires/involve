@@ -3,9 +3,10 @@ import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { NodeInfo, RunEvent } from "./api";
 import { eventLine, eventValueWords, rowParts, rowValues } from "./events";
-import { fmtLength } from "./units";
+import { fmtLength, fmtNumber } from "./units";
 import { formatNewtons } from "./tension";
 import { boxEdges, eventMark, markWords, markedPoint, markedSegments, nodePoints, type EventMark, type MarkNames } from "./eventmark";
+import { eventSelection } from "./selection";
 import type { Place } from "./rope";
 
 // The shipped faults example's scene, as its events name it (examples/
@@ -343,5 +344,76 @@ describe("a belt's events (AB.7)", () => {
     // an open cord's off line is as before: from before to after its wraps
     const open: Place[] = [{ kind: "off", from: 0, to: 2, nodes: [1], undrawn: 0 }];
     expect([0, 1, 2].map((g) => markedSegments(over(g), [0], open, ns))).toEqual([[0], [0], []]);
+  });
+});
+
+// Rung AI.4 (1.24.0's item 2): the regularized fallback's event,
+// `friction_regularized`, at the run's first step solved with every
+// friction row regularized (crates/cli's `soft_event`), naming the row it
+// softened.  Its row here is the one docs/outputs.md shows, the ladder's
+// soft_cup run's (held to that run's events.csv by crates/involve/tests/
+// outputs.rs' a_regularized_run_counts_shows_and_names_its_softened_row):
+// marked and selected as its element's own events are, as loop_singular is
+// by its pin; said as a sentence; its v_t a rate in the settings' length.
+describe("the regularized fallback's event (friction_regularized, rung AI.4)", () => {
+  const ladder = (c: string) => JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", c, "scene.json"), "utf8"));
+  const cup = ladder("soft_cup");
+  const bodies: string[] = cup.bodies.map((b: { name: string }) => b.name);
+  const contacts: string[] = cup.scenario.contacts.map((c: { name: string }) => c.name);
+  const outputs = fs.readFileSync(path.resolve(__dirname, "..", "..", "docs", "outputs.md"), "utf8");
+  const line = outputs.split("\n").find((l) => l.includes(",friction_regularized,"))!;
+  // the row as the server reads it (`/api/events`: key=value, numbers parsed)
+  const [, kind, where, value] = line.split(",");
+  const values: RunEvent["values"] = Object.fromEntries(value!.split(" ").map((kv) => kv.split("=")).map(([k, v]) => [k!, Number.isFinite(Number(v)) ? Number(v) : v!]));
+  const soft = ev(kind!, where!, values, null, where!);
+  const names: MarkNames = { bodies, cables: [], starts: [], nodes: [], contacts };
+
+  it("is the docs page's row, a contact's friction on the disc", () => {
+    expect(line.startsWith("0.057682,friction_regularized,Disc,")).toBe(true);
+    expect(values).toEqual({ row: "contact_friction", contact: "cup_wall", v_t: 1e-5 });
+  });
+
+  it("names its contact by its value, the dot its own, no body boxed", () => {
+    const k = contacts.indexOf("cup_wall");
+    expect(k).toBeGreaterThanOrEqual(0);
+    expect(eventMark(soft, names)).toEqual({ body: null, cable: null, segment: null, node: null, point: null, contact: k });
+    expect(markWords(eventMark(soft, names)!, bodies, [], [], [], [], contacts)).toContain("cup_wall");
+    // selected as its contact (the Frame button's selection), as a
+    // loop_singular is as its pin
+    expect(eventSelection(soft, eventMark(soft, names), [], [], [], [], contacts)).toEqual({ kind: "contact", index: k });
+    // a run whose contacts are not known: its body
+    expect(eventMark(soft, { ...names, contacts: undefined })).toEqual({ body: bodies.indexOf("Disc"), cable: null, segment: null, node: null, point: null });
+  });
+
+  it("a law's row by its law, a coupling's loss by its coupling, a joint's friction by its body", () => {
+    const jam = ladder("soft_jam");
+    const laws: string[] = jam.tendons.laws.map((l: { name: string }) => l.name);
+    const lawEv = ev("friction_regularized", "Pawl", { row: "law_friction", law: laws[0]!, v_t: 5e-5 }, null, "Pawl");
+    const jb: string[] = jam.bodies.map((b: { name: string }) => b.name);
+    expect(eventMark(lawEv, { bodies: jb, cables: [], starts: [], nodes: [], laws })).toEqual({ body: null, cable: null, segment: null, node: null, point: null, law: 0 });
+    expect(eventSelection(lawEv, null, [], [], [], [], [], laws)).toEqual({ kind: "law", index: 0 });
+    const meshEv = ev("friction_regularized", "Driven", { row: "coupling_loss", coupling: "mesh", v_t: 1e-5 }, null, "Driven");
+    expect(eventMark(meshEv, { bodies: ["Driver", "Driven"], cables: [], starts: [], nodes: [], couplings: ["mesh"] })).toEqual({ body: null, cable: null, segment: null, node: null, point: null, coupling: 0 });
+    expect(eventSelection(meshEv, null, [], ["mesh"])).toEqual({ kind: "coupling", index: 0 });
+    const joint = ev("friction_regularized", "Arm", { row: "friction", v_t: 1e-5 }, null, "Arm");
+    expect(eventMark(joint, names)).toEqual({ body: bodies.indexOf("Arm"), cable: null, segment: null, node: null, point: null });
+    expect(eventSelection(joint, eventMark(joint, names), [])).toBeNull();
+  });
+
+  it("reads as a sentence, the row it softened and why, on its body; its v_t a rate after", () => {
+    const vt = `v_t ${fmtLength(1e-5)}/s`;
+    expect(eventValueWords("v_t", 1e-5, "friction_regularized")).toBe(vt);
+    expect(eventLine("57.7 ms", soft)).toBe(`57.7 ms  friction_regularized  Disc: contact cup_wall's friction regularized: the step had no rigid answer, on Disc, ${vt}`);
+    expect(eventLine("1 ms", { kind: "friction_regularized", where: "Pawl", values: { row: "law_friction", law: "click", v_t: 1e-5 } })).toBe(`1 ms  friction_regularized  Pawl: law click's friction regularized: the step had no rigid answer, on Pawl, ${vt}`);
+    expect(eventLine("1 ms", { kind: "friction_regularized", where: "Driven", values: { row: "coupling_loss", coupling: "mesh", v_t: 1e-5 } })).toContain("coupling mesh's loss regularized");
+    expect(eventLine("1 ms", { kind: "friction_regularized", where: "Arm", values: { row: "friction", v_t: 1e-5 } })).toContain("Arm's joint friction regularized");
+    // another kind's v_t keeps its plain number
+    expect(eventValueWords("v_t", 1e-5, "cable_overload")).toBe(`v_t ${fmtNumber(1e-5)}`);
+  });
+
+  it("its row wraps the sentence and keeps its v_t whole", () => {
+    const parts = rowParts(soft.values, soft);
+    expect(parts.map((v) => v.words)).toEqual(rowValues(soft.values, soft));
+    expect(parts.map((v) => v.wraps)).toEqual([true, false]);
   });
 });

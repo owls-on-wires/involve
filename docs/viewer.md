@@ -827,7 +827,13 @@ compared as a stop is: its three values both ways and their difference,
 and each of its two parts' read-out lists its normal force after the
 stops' ("contact nose_on_tooth: ... now, ... pinned, difference ..."). A `contact_close`, `contact_open` or `contact_past` event selects it
 at Frame, its dot drawn at its contact point at the frame shown (open or
-closed). Contacts are drawn over the bodies, as the marks are (a contact
+closed); so does a `friction_regularized` event (1.24.0: the run's first
+step solved with its friction regularized, where the rigid step had no
+answer) whose softened row is the contact's friction, its row saying
+"contact NAME's friction regularized: the step had no rigid answer, on
+BODY" and its `v_t` a rate in the settings' length; one whose row is a
+law's friction selects the law, a coupling's loss the coupling, and a
+joint's friction boxes its body. Contacts are drawn over the bodies, as the marks are (a contact
 point lies on two parts' surfaces), and are picked in front of them. The
 server sends the contacts with the nodes (`/api/nodes?contacts=1`) and
 their series with the turns (`/api/turns?contacts=1`); an older server

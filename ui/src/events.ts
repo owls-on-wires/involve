@@ -107,6 +107,17 @@ export function eventSentence(e: { kind: string; where: string; values: Record<s
     const who = names.length === 1 ? `${names[0]!}'s loop` : `the loop of ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]!}`;
     return `${who} at a singular pose, on ${e.where}`;
   }
+  // the run's first regularized step (rung AI.4's `friction_regularized`,
+  // 1.24.0's item 2: "the viewer shows it as it shows the other
+  // fallbacks"): the row it softened, by its element where the event
+  // names one (`contact`, `law`, `coupling`) else as a joint's on its body
+  // (`where`), and why, "contact cup_wall's friction regularized: the
+  // step had no rigid answer, on Disc"; its v_t follows (FRICTION_UNITS)
+  if (e.kind === "friction_regularized") {
+    const named = (["contact", "law", "coupling"] as const).find((k) => typeof e.values[k] === "string" && e.values[k] !== "");
+    const what = named === undefined ? `${e.where}'s joint friction` : `${named} ${String(e.values[named])}'s ${named === "coupling" ? "loss" : "friction"}`;
+    return `${what} regularized: the step had no rigid answer, on ${e.where}`;
+  }
   if (e.kind === "coupling_band") {
     const c = e.values.coupling;
     const edge = e.values.edge;
@@ -138,7 +149,7 @@ export function eventSentence(e: { kind: string; where: string; values: Record<s
 
 /** The keys an event's sentence says (`eventSentence`), left out of its
  *  values after it. */
-const SAID: Record<string, readonly string[]> = { route_run_out: ["segment", "node"], twist_slack: ["segment"], runner_end: ["node", "end"], coupling_band: ["coupling", "edge"], loop_singular: ["pins"] };
+const SAID: Record<string, readonly string[]> = { route_run_out: ["segment", "node"], twist_slack: ["segment"], runner_end: ["node", "end"], coupling_band: ["coupling", "edge"], loop_singular: ["pins"], friction_regularized: ["row", "contact", "law", "coupling"] };
 
 /** A `runner_end`'s values (rung K.8): its place along the guide a length,
  *  its friction and normal force forces, in the settings' units; kept to
@@ -204,6 +215,11 @@ function valueWords(values: Record<string, number | string | boolean | null>, e?
   return lead !== null ? [lead, ...words] : words;
 }
 
+/** A `friction_regularized` event's values in units (rung AI.4): its
+ *  `v_t`, the transition rate at a row's farthest point (m/s in the
+ *  file), in the settings' length a second. */
+const FRICTION_RATES = new Set(["v_t"]);
+
 /** The motor monitors' values and their units (rung S.3, 1.3.0's
  *  item 6: `motor_stall`, `motor_current`, crates/monitors' motor.rs).
  *  Their `limit` is a current, not the overload's force, so the units
@@ -229,6 +245,7 @@ export function eventValueWords(key: string, v: number | string | boolean | null
     if (law === null) return `${key} ${fmtNumber(v)}`;
     return `${key} ${coordWords(side === "a" ? law.slideA : law.slideB, v)}`;
   }
+  if (kind === "friction_regularized" && FRICTION_RATES.has(key) && typeof v === "number" && Number.isFinite(v)) return `${key} ${fmtLength(v)}/s`;
   const motor = kind !== undefined && kind.startsWith("motor_") ? MOTOR_UNITS[key] : undefined;
   if (motor !== undefined && typeof v === "number" && Number.isFinite(v)) return `${key} ${fmtNumber(v)} ${motor}`;
   if (DEPTHS.has(key) && infinite(v)) return `${key} ${DEEP_WORDS}`;
