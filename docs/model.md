@@ -1813,7 +1813,9 @@ whether the run will meet it ("The design check"):
   border with no rate, and the two rows are one. The way round it: tilt
   the second face so the two planes cross inside both faces' extents
   (#29's plate turned 1e-4 rad to cross the shelf 0.2 mm before its
-  border ran, the can handed over); faces laid within the tolerance, or
+  border ran, the can handed over, and so did 3e-5 rad), or no friction
+  on either contact (#29's minimal with both frictionless ran, the can
+  sliding over); faces laid within the tolerance, or
   crossing outside an extent, are not (#29's probes tilted to cross behind
   the flap's hinge stopped, and a tilt past
   `COPLANAR_ANGLE` is not warned).

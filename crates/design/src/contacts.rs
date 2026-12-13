@@ -793,7 +793,9 @@ pub fn several(scene: &Scene, s: &Stroke, found: &mut Findings) {
                 .body(body(ci.a))
                 .adjust(
                     "tilt the second face so the two planes cross inside both faces' extents \
-                     (1e-4 rad ran in #29's probes), or make the two one face"
+                     (1e-4 rad ran in #29's probes, and 3e-5 rad), or no friction on either \
+                     contact (#29's minimal with both frictionless ran, the part sliding over), \
+                     or make the two one face"
                         .into(),
                 )
                 .severity(offset),
