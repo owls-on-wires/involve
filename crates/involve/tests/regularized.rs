@@ -158,7 +158,9 @@ fn no_run_but_the_fallbacks_cases_regularizes_a_step() {
         "{rest} runs regularized none (every ladder case, docs example and smoke run but the \
          fallback's); the fallback's cases: {soft:?}"
     );
-    // the pass line's three bin-c cases (rung AI.2): #21's cup, #19's jam, #22's dead point
-    assert!(soft.len() >= 3, "the fallback's cases: {soft:?}");
+    // the pass line's bin-c cases (rung AI.2): #21's cup and #19's jam; #22's dead point was
+    // the third until rung AI.7's determined-row rule settled it rigidly (`dead_point_rub`,
+    // which regularizes none, as the rest)
+    assert!(soft.len() >= 2, "the fallback's cases: {soft:?}");
     assert!(faults.is_empty(), "{faults:#?}");
 }

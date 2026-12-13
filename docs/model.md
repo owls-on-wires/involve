@@ -1387,6 +1387,44 @@ direction (a `loop_singular` event) and the run stopped at the rocker's
 first reversal. A `mu` on a joint a loop moves is still refused
 ("Closed loops").
 
+**A row whose rate the other rows fix (1.24.0).** The loop's case above
+is one case of a rule the step applies to every friction row of box
+form, a joint's `drag` or `mu`, a lossy coupling's loss ("Couplings")
+and each of a contact's two tangent rows ("Contacts"): where the rows
+that fix a rate at the step (a loop's pins and slots, a coupling seated
+at a band's edge or without backlash, a contact's or a law's closed
+normal, and the stuck rows of a joint or a mesh the rule kept before
+it) already fix the rate the friction reads, its stick would hold that
+rate a second time, so it takes the slip at that rate's sign, its bound
+against the motion, and zero where the rate is at rest within its stick
+row's own reach (`|k v| < newton_tol`, k the row's `m / h`). The rows
+that fix the rate carry the load; where they are still singular (a loop
+at its dead point) the least-norm split shares it. The order is fixed:
+the lossy meshes nearest the load first (a held train's split, below),
+then the joints', each kept where it sticks with its force inside its
+bound by more than twice `newton_tol`; a contact's tangent rows come
+last and are never kept, so two faces' friction on one free body (#21's
+cup) stays the fallback's ("Regularized friction"), and a contact that
+shares its two bodies with another (a part handed from one face to the
+next) keeps its stick. An engaged stop counts as a row that fixes a
+rate for a contact's friction (a tape dispenser's lever on its stop with its latch),
+not for a joint's: a slide's `drag` held against a stop keeps its
+least-norm split with the stop's force, as before 1.24.0. Before it,
+each of these stuck rows repeated a rate and the step took a
+least-norm direction, or stopped where the load moved: a turnstile's head
+pressed on a face with a drag behind a coupling, a tape dispenser's lever
+held by its stop, its latch's normal and the latch's stuck friction, #22's
+crank-rocker at its dead point under a stuck pad, a worm turntable's worm with a
+drag on its table. A loss row's stick reads the train's mass (a mesh without
+backlash makes its two coordinates one): any k gives the same box at a
+solution, but the turntable's worm, its own inertia small beside the
+table's as the mesh reflects it, read its trial by its force alone and
+Newton chose a stick the train had left. What remains of the turntable
+is a self-locking worm lowering a load it overhauls, which has no rigid
+answer at a short step (the worm's friction grows as the mesh's force
+falls, a negative inertia): the fallback takes those steps in its
+minimal, and its full scene still stops ("Couplings").
+
 Proved by: `the_model_pages_statements_hold_on_small_scenes`,
 the joints of more than one coordinate (rung AC.6):
 `each_rows_bound_is_derived_from_its_scenes_constants`,
@@ -1486,7 +1524,18 @@ friction the slip against its rate, no singular step),
 `a_drag_inside_a_driven_loop_slips_at_the_loops_rate_through_a_reversal`,
 `a_rate_a_loop_fixes_is_determined_and_a_free_loops_is_not`,
 `a_drag_inside_an_undriven_loop_holds_it_against_a_weak_motor` (a joint
-the loop leaves free keeps its stick).
+the loop leaves free keeps its stick);
+a row whose rate the other rows fix (rung AI.7, 1.24.0):
+`every_ladder_case_holds` (`tests/ladders/contact_drag_held`, the turnstile's
+head held by a face alone, its counter's drag nothing at rest and the
+slip against its rate while the face carries the head back;
+`tests/ladders/contact_latch_trip`, the tape dispenser's latch, its friction nothing
+where its stop and its push hold the lever; `tests/ladders/dead_point_rub`,
+#22's pad, nothing at the dead point and slipping at its bound as the
+rocker breaks away, no step regularized),
+`a_held_two_stage_coupling_train_is_held_by_the_stage_nearest_the_load`
+(the held train's split, the rule's other case),
+`the_contact_cases_record` (the rest band's work bounded).
 
 ## Drives
 
@@ -1830,19 +1879,24 @@ settle, stopping with "the step does not converge" and the row it
 failed on named: those named below ("Where the step cannot settle them
 yet") and a loop laid at a dead point with a contact's friction on it
 ("Closed loops"), each of which the design check warns of at the lay.
-Since 1.24.0 the regularized step ("The step") finishes three of them,
+Since 1.24.0 the regularized step ("The step") finishes two of them,
 a law's holding face past the jam angle reached with speed (#19's
-ratchet), a free body on two friction faces of a moving part (#21's
-cup) and the loop at its dead point with a contact's friction (#22's
-crank-rocker); the others still stop. A cylinder or an edge given over part of a turn (`a0`, `a1`) is
+ratchet) and a free body on two friction faces of a moving part (#21's
+cup), and the rigid step settles a third, the loop at its dead point
+with a contact's friction (#22's crank-rocker: the pad's tangent rows
+read a rate the loop and its normal fix, "A row whose rate the other
+rows fix" in "Friction at a joint"); the others still stop. A cylinder or an edge given over part of a turn (`a0`, `a1`) is
 met at its range's nearer end where its nearest point lies outside the
 range, but beyond a face's border the gap reads the whole cylinder's
 radius: such a patch must not pass a face's border while its nearest
 point lies outside its range (Newton does not converge there; rung Y.9's
 finding). A hook seated on a stop and stuck at its tooth is held in two
-ways at once: the split between them is not determined, and the step
-takes the least-norm one (as a held train's, "Couplings"); the totals
-are. So is a body on three or more pads with friction: three pads'
+ways at once: since 1.24.0 the tooth's friction, whose rate the stop
+and the tooth's normal fix, is the slip at that rate's sign and nothing
+at rest, the stop and the normal carrying the hold. Where two stuck rows
+still hold one motion and no row fixes it besides, the split between
+them is not determined, and the step takes the least-norm one (as a
+held train's, "Couplings"; the hook's before 1.24.0); the totals are. So is a body on three or more pads with friction: three pads'
 normal forces are determinate (they hold a plane's force and two
 moments), but their stuck friction rows hold the body's motion along the
 plane several times over, so the split of the friction among the pads is
@@ -1934,9 +1988,12 @@ turn, not parallel to its pin or without clearance, a `mu` past its
 bound, and a pin a joint of its bodies would tilt in its bore.
 
 Proved by: `tests/ladders/contact_lever_hold/`,
-`tests/ladders/soft_cup/`, `tests/ladders/soft_jam/` and
-`tests/ladders/soft_dead_point/` (rung AI.2: #21's cup, #19's jam and
-#22's crank-rocker, run through their regularized steps),
+`tests/ladders/soft_cup/` and `tests/ladders/soft_jam/` (rung AI.2:
+#21's cup and #19's jam, run through their regularized steps),
+`tests/ladders/dead_point_rub/`, `tests/ladders/contact_drag_held/` and
+`tests/ladders/contact_latch_trip/` (rung AI.7: #22's crank-rocker, the turnstile's
+head and the tape dispenser's latch, each a contact's friction whose rate the other
+rows fix, rigid through),
 `a_stop_that_does_not_converge_names_its_worst_row` (#23's four
 coplanar pads, both attempts named),
 `tests/ladders/contact_lever_drag/`, `tests/ladders/contact_pin_slot/`,
@@ -2614,7 +2671,11 @@ coupling.
 **A held train is statically indeterminate.** A chain of lossy stages
 held still (a self-locking train with its load on it) can be held by
 any split of the holding between its stages within their bounds. The
-step takes the textbook's split, the stage nearest the load holding it,
+step takes the textbook's split, the stage nearest the load holding it
+(since 1.24.0 one case of "A row whose rate the other rows fix",
+"Friction at a joint": a stage whose rate the held stage downstream fixes
+through its mesh is nothing at rest; a `drag` on a joint the held train
+fixes, nothing too),
 and where no stage holds with room to spare (the first step from rest,
 a stage exactly at its bound) the least-norm one. So in a held lossy
 chain a stage's own `coupling_force` is one admissible split; the
@@ -2626,6 +2687,21 @@ way: each mesh's force is its own load's, determinate, and the holding of
 train's, the least-norm one at the first step from rest and at any later
 step whose Newton moves it. Which end of
 its bound a held stage takes is where the step that stopped it left it.
+
+**A self-locking worm lowering its load.** A worm of efficiency one
+half or less whose motor turns it the way its load overhauls (a
+turntable whose weight helps the drive) has no rigid answer at a short
+step: lowering, the mesh's force falls as the table speeds up, and the
+worm's friction, its bound c |ratio lam|, falls with it, so the faster
+the table the less holds the worm back, a negative inertia (the
+worm's own beside the table's through the ratio times `1 - c`). The
+step finds the answer only where the step is long enough for the jump
+it makes; below, the regularized step takes it, and where that fails
+too the run stops, both attempts named: a worm turntable with a drag on
+its table runs its minimal so since 1.24.0 (its drag's row the
+determined one, "A row whose rate the other rows fix" in "Friction at a
+joint"), and its full scene still stops when its table first overhauls
+the worm.
 
 **What is refused.** The reader refuses by name (exit 65,
 `scene-format.md`'s rules): a coupling whose body has no joint
@@ -2780,7 +2856,10 @@ stick would hold that rate at zero a third time beside the pin's two
 rows, and the step would be singular at rest and at every reversal.
 So the rates come from the loop, the drag from their sign, and the
 pin's reaction from the bodies' momentum ("Friction at a joint"). A
-joint the loop leaves a motion of its own keeps its stick.
+joint the loop leaves a motion of its own keeps its stick. Since 1.24.0
+a contact's friction on a part of the loop is taken the same way, and
+any row that fixes the rate besides the pins' ("A row whose rate the
+other rows fix" in "Friction at a joint").
 
 **A dead point with friction on the loop (1.23.1).** A friction row that
 sticks holds the motion it reads, as a drive would: a contact's friction
@@ -2792,12 +2871,17 @@ loop's rows and the stuck friction hold the same motion, the split
 between the pin's force along the coupler and the friction is not
 determined, and the step may not settle it: #22's minimal
 (`tests/design/singular/dead_friction`) stopped in its first
-milliseconds before 1.24.0, its worst row the pin's, and stops so under
-`tendons.settings.strict`; since 1.24.0 it runs through on the
-regularized step ("Regularized friction"). A drag whose rate the loop fixes is the slip's
-(the paragraph above), but at the dead point the loop no longer fixes it
-and its stick returns; a contact's friction and a law's keep their stick
-in any loop. The design check warns at the lay, `singular` with the
+milliseconds before 1.24.0, its worst row the pin's; 1.24.0's
+regularized step ("Regularized friction") first ran it through, and
+since its determined-row rule the rigid step does, `strict` or not: the
+pad's tangent rows read the rocker's and the arm's rates, which the
+loop's rows and the pad's normal fix (at the dead point the rocker's
+rate is nothing whatever the crank's), so the pad is nothing at rest and
+slips at its bound as the rocker breaks away. A drag whose rate the loop
+fixes is the slip's (the paragraph above); where the loop's rows at its
+dead point no longer fix it (their span, within sigma_s, no longer holds
+the drag's row) its stick returns; a law's friction keeps its stick in
+any loop. The design check warns at the lay, `singular` with the
 region `loop PINS: friction of ELEMENT` ("The design check"), where the
 loop's rows, the held coordinate's column removed with the driven ones',
 have a least singular value under sqrt(eps_p / L) times their largest,
@@ -2827,7 +2911,7 @@ Components, and plots and exports their reactions. The scene crate's
 writer raises the version it writes for a scene with a pin or a slot
 to the format's newest (`scene-format.md`).
 
-Proved by: `tests/ladders/soft_dead_point/` (rung AI.2: a crank-rocker laid at its dead point, a pad's friction on its rocker's arm, run through its regularized steps), `tests/ladders/law_pin_lay/` (rung AI.6: a pin laid open a fraction of a micrometre closed in the first step beside a law held closed), `every_ladder_case_holds` (the five loop cases:
+Proved by: `tests/ladders/dead_point_rub/` (rung AI.2 as the fallback's case, rung AI.7 rigid: a crank-rocker laid at its dead point, a pad's friction on its rocker's arm, nothing at rest and slipping at its bound, no step regularized), `tests/ladders/law_pin_lay/` (rung AI.6: a pin laid open a fraction of a micrometre closed in the first step beside a law held closed), `every_ladder_case_holds` (the five loop cases:
 `tests/ladders/fourbar/`, the four-bar's angles against Freudenstein's
 equation at each pose; `tests/ladders/crank_slider/`, the slider's
 place against its closed form through a turn;
@@ -3529,15 +3613,15 @@ rescued steps; handover_corner: the chain letting go with a segment
 resting at its slack corner, run through the rescues the arming gives;
 unarmed, as 1.7.1 ran it, through its third pass);
 `a_contacts_force_at_the_solvers_zero_writes_no_event` and `a_held_law_at_its_reach_writes_no_law_spell` (rung AJ.13: the two judgements the tolerance sets);
-`tests/ladders/soft_cup/`, `tests/ladders/soft_jam/` and
-`tests/ladders/soft_dead_point/`, run by
+`tests/ladders/soft_cup/` and `tests/ladders/soft_jam/`, run by
 `every_ladder_case_holds` and walked by
 `the_energy_balance_holds_on_every_ladder_case` (rung AI.2: GitHub #21's
-disc in a two-face cup, #19's wheel jammed at its law's face, its
-arrival the walk's catch at a convex knot, and #22's crank-rocker
-through its dead point,
+disc in a two-face cup and #19's wheel jammed at its law's face, its
+arrival the walk's catch at a convex knot,
 each stopping before the regularized step and running through it, seated
-or held, its creep within the bound, at least one step regularized), `no_run_but_the_fallbacks_cases_regularizes_a_step` (every
+or held, its creep within the bound, at least one step regularized;
+#22's crank-rocker through its dead point was the third until rung AI.7
+settled it rigidly, `tests/ladders/dead_point_rub/`), `no_run_but_the_fallbacks_cases_regularizes_a_step` (every
 ladder case, docs example and smoke run takes none),
 `only_the_fallback_and_the_test_hook_set_the_soft_mode`,
 `the_fallbacks_span_is_the_runs_duration_and_never_under_a_step` and
@@ -3555,9 +3639,11 @@ fallback; with it false it runs) and
 
 Rigid bodies with Coulomb's friction have configurations with no answer
 and configurations with several: a free body held between two faces
-with friction on both, a crank-rocker started at its dead point with a
-stuck friction on its rocker, a ratchet's wheel driven into its pawl's
-face past the jam angle. There the rigid step's Newton has nothing to
+with friction on both, a self-locking worm lowering the load it
+overhauls, a ratchet's wheel driven into its pawl's face past the jam
+angle (a crank-rocker started at its dead point with a stuck friction on
+its rocker was one until 1.24.0's determined-row rule, "A row whose
+rate the other rows fix" in "Friction at a joint", settled it rigidly). There the rigid step's Newton has nothing to
 converge to, and before 1.24.0 the run stopped with "the step does not
 converge". Since 1.24.0 such a step is solved once more with every
 friction row regularized ("The step"): a joint's drag, a contact's
@@ -3615,19 +3701,19 @@ Proved by: `soft_joint_rows_jacobian_is_its_central_difference`,
 row's creep rate in closed form), `soft_slide_decel`, `soft_hinge_hold`
 and `only_the_fallback_and_the_test_hook_set_the_soft_mode` (rung AI.1:
 the smooth law, its Jacobian and its creep);
-`tests/ladders/soft_cup/` and `tests/ladders/soft_dead_point/`, run by
+`tests/ladders/soft_cup/`, run by
 `every_ladder_case_holds` (rung AI.2: GitHub #21's disc held in a
-two-face cup and #22's crank-rocker through its dead point, each
-stopping before the regularized step and running through it, its creep
-within the bound), `a_regularized_step_is_counted`,
+two-face cup, stopping before the regularized step and running through
+it, its creep within the bound; #22's crank-rocker through its dead
+point was its twin until rung AI.7 settled it rigidly), `a_regularized_step_is_counted`,
 `the_fallbacks_span_is_the_runs_duration_and_never_under_a_step` and
 `no_run_but_the_fallbacks_cases_regularizes_a_step` (rung AI.2: every
 other ladder case, docs example and smoke run takes none);
 `the_fallback_logs_its_first_step_its_row_and_its_creep`,
 `the_regularized_lines_are_said_only_when_a_step_was_regularized` and
 `a_regularized_run_counts_shows_and_names_its_softened_row` (rung AI.4:
-the summary's lines, stdout's count and the event, on the cup and the
-dead point, and none on a rigid run).
+the summary's lines, stdout's count and the event, on the cup, and
+none on a rigid run).
 
 ## The start checks
 
@@ -4142,15 +4228,18 @@ run solves that step again with every friction row on a smooth law and
 counts it, its answer near that step the regularized one (a regularized
 step that fails too stops the run, both attempts named),
 and that `strict` true stops it there instead
-(#22's minimal runs through its dead point with its regularized steps
-counted, and stops under `strict`, naming it). A stall in normal rows
+(#22's minimal ran through its dead point with its regularized steps
+counted, and stopped under `strict`, until 1.24.0's determined-row rule
+settled its dead point rigidly: it runs through with no step
+regularized, `strict` or not, and its WARN, whose words are conditional,
+still fires). A stall in normal rows
 (the coplanar pads, the handover) is one it does not: the reason says
 the fallback leaves those rows rigid, so the run can still stop there
 with or without `strict`, both attempts named (#23's minimal stops so).
 A scene that sets `strict` true reads, in each, that the fallback is not
 tried. None of the five fires on a docs example or on a ladder case
-other than the three the fallback is for, `tests/ladders/soft_cup`,
-`tests/ladders/soft_dead_point` and `tests/ladders/soft_jam`, which are
+other than the three of their configurations, `tests/ladders/soft_cup`,
+`tests/ladders/dead_point_rub` and `tests/ladders/soft_jam`, which are
 #21's, #22's and #19's scenes and draw their own issue's WARN.
 
 A finding's region names where it is (`cable/segment k/body`,

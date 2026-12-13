@@ -49,11 +49,10 @@ One is a fix of 1.23.1's, a fault a maker found in 1.23.0: a contact's
 push in a joint's friction (a presser foot pressing a block across its
 slide, or a ram's load on a lead screw's tip, in the bound of the
 slide's or the thread's friction, as a bumper's push is; run since
-1.23.1). Three are 1.24.0's, configurations with no rigid answer the step
-can find, which stopped with "the step does not converge" (GitHub #21,
-#19 and #22): a body held by the friction of two faces of a moving part,
-a ratchet's wheel driven into a holding face past the jam angle, and a
-linkage started from its dead point with a contact's friction on it.
+1.23.1). Two are 1.24.0's, configurations with no rigid answer the step
+can find, which stopped with "the step does not converge" (GitHub #21
+and #19): a body held by the friction of two faces of a moving part and
+a ratchet's wheel driven into a holding face past the jam angle.
 Their cases run since 1.24.0 through the regularized step, whose friction
 creeps by at most a stated bound (`model.md`, "The step"). The jam's
 case holds on its scene, and each of its variants holds at the load and
@@ -65,7 +64,14 @@ asked of each row to a tolerance its own coordinates do not set (GitHub
 no gear touches, and an escapement's law held at gap 0 while a pin laid
 open a fraction of a micrometre closes. Their cases run since 1.24.0,
 each row's tolerance read in its own units (`model.md`, "The step"),
-with no step halved.
+with no step halved. Three more are 1.24.0's, stops where a friction
+held a rate the mechanism already fixed, so its stuck row repeated
+another (GitHub #20, #15 and #22): a part pressed on a face with a drag
+behind a gear, a blade's latch on a lever held on its stop, and a
+linkage started from its dead point with a contact's friction on it
+(which the regularized step first took). Their cases run rigid since
+1.24.0, such a friction taking the slip at the rate the mechanism sets,
+nothing at rest (`model.md`, "A row whose rate the other rows fix").
 
 A mechanism may wait for more than one capability, and its row then
 names each, joined by "and". None does today: the snap-fit, which once
@@ -139,7 +145,6 @@ against a damper onto a pad.
 | a lead screw that holds its load with no torque, or slips, by its lead against its thread's friction | none | `screw_lock` | runs |
 | a block on a rough slide pressed by a presser foot: it holds a pull under its friction with the foot's push, and slides past it | none | `slide_pressed` | runs |
 | a disc held in a cup by the friction of both its faces while the cup's arm turns: the faces' friction, which the rigid step cannot settle, taken by the regularized step | none | `soft_cup` | runs |
-| a crank-rocker started from its dead point with a pad's friction on its rocker's arm: the dead point, which the rigid step cannot settle, taken by the regularized step | none | `soft_dead_point` | runs |
 | a ratchet's wheel driven into its pawl's holding face past the jam angle: the jam, which the rigid step cannot settle, taken by the regularized step, the wheel stopped at the face's top | none | `soft_jam` | runs |
 | a lead screw loaded through a contact at its tip: it holds the load by its thread's friction, or back-drives, by its lead | none | `thread_pushed` | runs |
 | a lid on a torsion spring, resting where the spring holds its weight | none | `torsion_lid` | runs |
@@ -150,6 +155,9 @@ against a damper onto a pad.
 | a pin in a slot with play: the travel lost when the drive reverses | none | `contact_pin_slot` | runs |
 | a shaft in its bearing: the torque to start it turning against the bearing's friction | none | `contact_journal` | runs |
 | a latch hook catching a bar: it holds the bar's pull with no effort, and takes a torque to open | none | `contact_latch` | runs |
+| a part pressed on a face with a drag behind a gear: the face holds it alone, the drag nothing, and the drag slips against the gear's turn while the face carries the part back | none | `contact_drag_held` | runs |
+| a blade pressed by its spring on a lever's shelf, the lever held on its stop: the spring's push held by the stop and the shelf, the shelf's friction nothing | none | `contact_latch_trip` | runs |
+| a crank-rocker started from its dead point with a pad's friction on its rocker's arm: the pad nothing at the dead point and slipping at its bound as the rocker breaks away | none | `dead_point_rub` | runs |
 | a detent: a spring-loaded nose in a V notch, and the push that clicks it out | none | `contact_detent` | runs |
 | a snap-fit: a printed hook flexing over a lip, the force to push it in and to pull it out | none | `contact_snap` | runs |
 | a cam and follower: the lift its profile gives the follower as the cam turns | none | `cam_lift` | runs |
