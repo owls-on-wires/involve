@@ -108,6 +108,32 @@ minimal scene as its report packed it, two arms on hinges under one
 `a_motor_under_a_table_drives_beside_it` runs it for model.md's
 "Drives").
 
+The WARNs before the fallback (rung AJ.7, 1.23.1, GitHub #19, #21, #23
+and #29) are four pairs, each a triage minimal (issues/triage-2026-12-12)
+committed as its report packed it, its meshes under `meshes/`, and its
+twin, the one change the triage ran, written beside it by
+`contact/several.py` (`python3 -I tests/design/contact/several.py`):
+`law/holding_jam` (WARN, region `law click: holding jam`: #19's wheel
+under a step load on a ratchet law with mu 0.15, its holding face past
+the jam angle) and `law/holding_jam_mu0` (none, the law's mu 0);
+`contact/friction_faces` (WARN, `contacts cup_wall|cup_floor: friction
+faces`: #21's free disc in a two-face cup on a driven arm) and
+`contact/friction_face_one` (none, the wall's mu 0);
+`contact/coplanar_four` (WARN, `contacts
+tote_c1|tote_c2|tote_c3|tote_c4: coplanar`: #23's free tote on four
+coplanar pads) and `contact/coplanar_three` (none, its first three);
+`contact/handover` (WARN, `contacts shelf|trap: handover`: #29's can
+handed from a shelf to a coplanar plate) and `contact/handover_tilted`
+(none, the plate's face turned 1e-4 rad to cross the shelf's plane 0.2
+mm before its border, inside both faces). Each warned scene stops its run
+and each twin runs. The contact entries name their region in
+`contact/fixtures.json`, since #21's and #29's minimals carry a line
+contact's WARN in the stop class beside it; `crates/design/src/contacts.rs`'s
+`each_clean_twin_is_its_warned_scene_with_the_triages_one_change` holds
+each twin to its change, and
+`the_coplanar_thresholds_are_straddled_by_their_constants` straddles
+`COPLANAR_ANGLE` and `COPLANAR_OFFSET` from the minimals.
+
 The force laws (rung AD.5, 1.20.0) are judged in the spring class, each
 region `force <name>`, and their fixtures are made by their own script
 from the ladder's `magnet_latch` and `bumper_settle` (its docstring
