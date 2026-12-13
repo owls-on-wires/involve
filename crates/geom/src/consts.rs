@@ -82,6 +82,18 @@ pub const FOLD_MARGIN: f64 = 1.0 * std::f64::consts::PI / 180.0;
 /// is ~1e-9).
 pub const STOP_PAST: f64 = 1e-6;
 
+/// m: the creep the regularized friction fallback gives up, δ (rung AI.1, 1.24.0's item 3;
+/// AI.0-derive section 5.1; moved here from `involve_tendon`'s `solver::soft` at rung AI.4 so
+/// `involve limits` prints it): the most a stuck friction row may move, at the farthest point
+/// it carries, over the whole run, while its load is within `1 / sqrt(2)` of its bound.  It
+/// is the length the model already declares the resolution of a drawn mechanism,
+/// [`STOP_PAST`] (equal to the validator's `PIN_GAP`, two points at six significant digits,
+/// `2 x 0.5e-6` m).  The 1.24.0 batch's ruling Q2 names `MESH_FIT` for it; that constant is
+/// a relative share with no unit, of the same value, so the length is this one.  Each row's
+/// transition velocity is `SOFT_CREEP / (lever T)`, T the run's duration, and summary.md
+/// states the point's, `SOFT_CREEP / T`, beside the creep the run measured.
+pub const SOFT_CREEP: f64 = STOP_PAST;
+
 /// The most the dot product of a stop's two face normals may be, each in
 /// the world at the scene's pose: the faces must face each other, their
 /// normals opposed to within about 2.6 deg (acos(0.999)), or the stop is

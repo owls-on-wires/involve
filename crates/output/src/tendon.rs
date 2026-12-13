@@ -577,15 +577,32 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
         let at = 3 + usize::from(c.at_floor > 0) + usize::from(c.splits > 0);
         notes.insert(at, rescue_note(c.rescued, c.smoothed));
     }
-    // steps whose couplings' loss was booked at the step's end force over the whole step, the
-    // solver having halved or split it (rung U.5, `involve_tendon::run::LossBook`): said only
-    // when there were any, after the rescue's line, so a run with none writes the lines it
-    // always did
-    if run.loss_split > 0 {
+    // steps the regularized fallback solved (rung AI.4, 1.24.0's item 2: counted, shown, never
+    // silent): their count with the transition velocity, and the run's largest creep with its
+    // row (`involve_tendon::solver::SoftLog`), said only when there were any, after the
+    // rescue's line, so a run with none (every golden run) writes the lines it always did
+    let soft = if c.regularized > 0 {
         let at = 3
             + usize::from(c.at_floor > 0)
             + usize::from(c.splits > 0)
             + usize::from(c.rescued > 0);
+        let [count, creep] = soft_notes(c.regularized, &run.solver.soft_log);
+        notes.insert(at, count);
+        notes.insert(at + 1, creep);
+        2
+    } else {
+        0
+    };
+    // steps whose couplings' loss was booked at the step's end force over the whole step, the
+    // solver having halved or split it (rung U.5, `involve_tendon::run::LossBook`): said only
+    // when there were any, after the rescue's line (since rung AI.4 after the regularized
+    // steps' two), so a run with none writes the lines it always did
+    if run.loss_split > 0 {
+        let at = 3
+            + usize::from(c.at_floor > 0)
+            + usize::from(c.splits > 0)
+            + usize::from(c.rescued > 0)
+            + soft;
         notes.insert(
             at,
             format!(
@@ -651,6 +668,42 @@ pub fn rescue_note(rescued: usize, smoothed: usize) -> String {
         "{rescued} step{} solved by the rescue ({smoothed} of them by its third pass)",
         if rescued == 1 { "" } else { "s" }
     )
+}
+
+/// summary.md's two lines for the regularized fallback (rung AI.4, 1.24.0's item 2): the
+/// steps it solved (`Counters::regularized`) and the transition velocity at a row's farthest
+/// point, `SOFT_CREEP / T` (each row's own is that over its lever), with what it comes from;
+/// then the run's largest creep (`SoftLog::largest`) and its row, beside the bound
+/// `SOFT_CREEP`, or that no row crept.
+#[must_use]
+pub fn soft_notes(regularized: usize, log: &involve_tendon::solver::SoftLog) -> [String; 2] {
+    let g = |v: f64| py_format_g(v, 3);
+    let delta = involve_tendon::solver::SOFT_CREEP;
+    let count = format!(
+        "{regularized} step{} solved with friction regularized at v_t = {} m/s (at a row's \
+         farthest point: {} m over the run's {} s, each row's v_t that over its lever)",
+        if regularized == 1 { "" } else { "s" },
+        g(log.vt()),
+        g(delta),
+        g(log.span)
+    );
+    let creep = log.largest().map_or_else(
+        || {
+            "largest creep under the regularized friction: none (no friction row held below \
+             its bound)"
+                .to_string()
+        },
+        |(row, c)| {
+            format!(
+                "largest creep under the regularized friction: {} m at the farthest point of {} \
+                 (bounded by {} m while a row's load is within 1/sqrt(2) of its bound)",
+                g(*c),
+                row.said(),
+                g(delta)
+            )
+        },
+    );
+    [count, creep]
 }
 
 #[cfg(test)]
@@ -939,6 +992,92 @@ mod tests {
             "{notes:?}"
         );
         assert!(notes[6].starts_with("wall time"), "{notes:?}");
+    }
+
+    /// The regularized fallback's two lines (rung AI.4, 1.24.0's item 2): said only when a
+    /// step was regularized, right after the rescue's line and before the lossy coupling's;
+    /// the count with `v_t = SOFT_CREEP / T`, then the largest creep and its row, or none.
+    #[test]
+    fn the_regularized_lines_are_said_only_when_a_step_was_regularized() {
+        use involve_tendon::solver::{SOFT_CREEP, SoftLog, SoftRow};
+        let sc = involve_scene::Scene::parse(HANG, None).unwrap();
+        let mut run = involve_tendon::run(&sc, None, None).unwrap();
+        let worst = std::collections::BTreeMap::new();
+        let route = RouteNotes {
+            checks: 0,
+            cpu: 0.0,
+            worst: &worst,
+        };
+        let plain = run_notes(&run, &route, 0.0);
+        assert!(
+            !plain.iter().any(|n| n.contains("regularized")),
+            "{plain:?}"
+        );
+        // the run's own T, 0.01 s: v_t = SOFT_CREEP / T
+        let span = sc.scenario.duration;
+        run.solver.counters.regularized = 3;
+        run.solver.soft_log = SoftLog {
+            first: None,
+            span,
+            creep: vec![],
+        };
+        let notes = run_notes(&run, &route, 0.0);
+        assert_eq!(notes.len(), plain.len() + 2);
+        let g = |v: f64| py_format_g(v, 3);
+        assert_eq!(
+            notes[3],
+            format!(
+                "3 steps solved with friction regularized at v_t = {} m/s (at a row's farthest \
+                 point: {} m over the run's {} s, each row's v_t that over its lever)",
+                g(SOFT_CREEP / span),
+                g(SOFT_CREEP),
+                g(span)
+            )
+        );
+        assert_eq!(
+            notes[4],
+            "largest creep under the regularized friction: none (no friction row held below its \
+             bound)"
+        );
+        let row = |name: &str| SoftRow {
+            kind: "contact friction",
+            element: format!("contact {name:?}"),
+            body: "Disc".into(),
+            named: Some(("contact", name.into())),
+        };
+        // the largest of the rows' creeps, the first of equal ones
+        run.solver.soft_log.creep = vec![
+            (row("wall"), 2e-7),
+            (row("floor"), 5e-7),
+            (row("lid"), 5e-7),
+        ];
+        run.solver.counters.regularized = 1;
+        run.solver.counters.rescued = 1;
+        run.loss_split = 1;
+        let notes = run_notes(&run, &route, 0.0);
+        assert_eq!(notes.len(), plain.len() + 4);
+        assert!(
+            notes[3].starts_with("1 step solved by the rescue"),
+            "{notes:?}"
+        );
+        assert!(
+            notes[4].starts_with("1 step solved with friction regularized at v_t = "),
+            "{notes:?}"
+        );
+        assert_eq!(
+            notes[5],
+            format!(
+                "largest creep under the regularized friction: 5e-07 m at the farthest point of \
+                 the contact friction row of contact \"floor\" (bounded by {} m while a row's load \
+                 is within 1/sqrt(2) of its bound)",
+                g(SOFT_CREEP)
+            )
+        );
+        assert!(
+            notes[6].starts_with("1 step halved or split with a lossy coupling"),
+            "{notes:?}"
+        );
+        assert!(notes[7].starts_with("wall time"), "{notes:?}");
     }
 
     /// The couplings' split-step line (rung U.5): said only when a step

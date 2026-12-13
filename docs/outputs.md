@@ -423,7 +423,19 @@ when it holds a comma or a quote).
   the next output frame (a toggle driven past its dead point), on the
   first pin's `body_a`, its values `pins` (the loop's pins' and slots'
   names, `|`-joined), `sigma`, `bound` and `least_norm` (`True` when the
-  step's solve was singular)); in a
+  step's solve was singular)) and `friction_regularized` (since 1.24.0:
+  the run's first step solved by the regularized fallback, every
+  friction row on the smooth law where the rigid step and the rescue
+  could not settle it; one event a run, at that step's end, written even
+  when the run stops after it; on the body the row it softened moves,
+  its values `row` (that row's kind: `friction`, a joint's,
+  `contact_friction`, `law_friction` or `coupling_loss`), the value naming
+  its element as that element's own events do (`contact`, `law` or
+  `coupling`; none for a joint's friction, its body the `where`) and
+  `v_t` (m/s, the transition velocity at a row's farthest point); the row
+  it softened is the friction row that crept the most in that step, else
+  the one held farthest below its bound; summary.md counts the steps and
+  says the run's largest creep; `model.md`, "Regularized friction"); in a
   refusal, the start checks' `path_invalid` (a particle cable, `cables[]`,
   laid through a part; a tendon cord through a part is a
   `route_through_body` event of the run instead)
@@ -459,6 +471,17 @@ last output frame before it (`model.md`, "Nodes"):
 ```
 time,kind,where,value
 0.457900,route_run_out,slips/Smooth,segment=1 node=1 span=2.05808e-05 length=0.0260635 rest=0.0260307 step_failed=False
+```
+
+A `friction_regularized` row: the `soft_cup` ladder case (GitHub #21's
+cup: a free disc seated on a hinged cup's wall and floor, both with
+friction; its turn's start throws the disc off the faces and it lands
+back on each), where the friction holding the disc's turn on the wall,
+which the rigid step cannot settle, is taken by the regularized step:
+
+```
+time,kind,where,value
+0.057682,friction_regularized,Disc,row=contact_friction contact=cup_wall v_t=1e-05
 ```
 
 A `route_slip` row: two pulleys of 10 and 25 mm radius 80 mm apart under
@@ -588,7 +611,17 @@ otherwise have stopped, or at half the step or below for 2^(halvings-1)
 clock steps after a rescue solved one, and that the rescue then solved:
 `N steps solved by the rescue (M of them by its third pass)`, and the
 run's line on stdout adds `, N rescued`; each is a
-`solver.rescue` event under `INVOLVE_TELEMETRY`), the steps halved or
+`solver.rescue` event under `INVOLVE_TELEMETRY`), the steps the
+regularized fallback solved (only when there were any, since 1.24.0: a
+step the rigid solve and the rescue both failed, solved again with every
+friction row on the smooth law; `model.md`, "Regularized friction") in
+two lines, `N steps solved with friction regularized at v_t = V m/s (at a
+row's farthest point: 1e-06 m over the run's T s, each row's v_t that over
+its lever)` and `largest creep under the regularized friction: C m at the
+farthest point of the K row of E (bounded by 1e-06 m while a row's load is
+within 1/sqrt(2) of its bound)` (or `none` where no row was held below its
+bound), the run's line on stdout adding `, N regularized`, and its first
+such step a `friction_regularized` event, the steps halved or
 split in a run with a lossy coupling (only when there were any: `N steps
 halved or split with a lossy coupling: its coupling_loss booked at the
 step's end force over the whole step`), the wall time, the

@@ -448,6 +448,15 @@ const SOLVER: &[Constant] = &[
         "a stop's gap below minus this is `joint_past_stop`, a contact's is `contact_past`, and a law's (in its body_b coordinate's unit, m or rad) is `law_past`",
         "crates/geom/src/consts.rs: STOP_PAST",
     ),
+    // rung AI.4 (1.24.0, the ruling's item 3): the fallback's creep bound, a key as every
+    // constant of consts.rs is
+    c(
+        "soft_creep",
+        Value::Float(solver::SOFT_CREEP),
+        "m",
+        "the creep the regularized friction fallback gives up: the most a stuck friction row moves at its farthest point over the run (its load within 1/sqrt(2) of its bound); each row's transition velocity is this over its lever times the run's duration",
+        "crates/geom/src/consts.rs: SOFT_CREEP",
+    ),
     c(
         "stop_opposed",
         Value::Float(solver::STOP_OPPOSED),

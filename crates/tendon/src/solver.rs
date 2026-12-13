@@ -970,6 +970,10 @@ pub struct Solver {
     /// that solved and counted down at each clock step's start; zero until
     /// the run's first regularized step.
     soft_armed: usize,
+    /// What the regularized fallback did (rung AI.4, 1.24.0's item 2): its first step, its T
+    /// and each friction row's creep, which summary.md and the run's
+    /// `friction_regularized` event say; empty in a run that took none.
+    pub soft_log: SoftLog,
 }
 
 /// The steps from `t0` to `t_end` at the step `h` (rung S.1, the clock as
@@ -1586,6 +1590,7 @@ impl Solver {
             soft: None,
             span: 0.0,
             soft_armed: 0,
+            soft_log: SoftLog::default(),
             q,
             model,
         };
@@ -4947,14 +4952,7 @@ impl Solver {
     /// slot, a contact, a law.  The blocks are `Solver::system`'s, in its order.
     pub(crate) fn row_element(&self, i: usize, free: &[usize], n: usize) -> (&'static str, String) {
         let md = &self.model;
-        let body = |q: usize| {
-            let b = &md.bodies[md.dofs[q]];
-            if b.frame.coords.len() > 1 {
-                format!("body {:?} coordinate {}", b.name, q - b.frame.coords.start)
-            } else {
-                format!("body {:?}", b.name)
-            }
-        };
+        let body = |q: usize| self.coord_name(q);
         let node = |ci: usize, k: usize| {
             let c = &md.cables[ci];
             format!("cable {:?}'s node {k} (a {})", c.name, c.types[k])
@@ -5020,6 +5018,18 @@ impl Solver {
         } else {
             let k = (i - wb - 2 * nw).min(nw.saturating_sub(1));
             ("law friction", format!("law {:?}", md.laws[k].name))
+        }
+    }
+
+    /// Coordinate `q` by the scene's names (rung AJ.1's words, a function of its own since rung
+    /// AI.4): its body, and its coordinate on a joint of more than one.
+    pub(crate) fn coord_name(&self, q: usize) -> String {
+        let md = &self.model;
+        let b = &md.bodies[md.dofs[q]];
+        if b.frame.coords.len() > 1 {
+            format!("body {:?} coordinate {}", b.name, q - b.frame.coords.start)
+        } else {
+            format!("body {:?}", b.name)
         }
     }
 
@@ -5492,7 +5502,8 @@ impl Solver {
         // well, the stop names both attempts' worst rows
         let mut soft_stall = None;
         if fallback && res.is_none() {
-            let (r, st) = self.regularize(h, t1, &warm0)?;
+            let stalled = stall.as_ref().map(Stall::row);
+            let (r, st) = self.regularize(h, t1, &warm0, stalled)?;
             res = r;
             soft_stall = st;
             if res.is_some() {
@@ -8392,6 +8403,12 @@ pub(crate) struct Stall {
 }
 
 impl Stall {
+    /// `the <kind> row of <element>` (rung AI.4: the regularized step's event says the rigid
+    /// attempt's worst row in the stop's words).
+    fn row(&self) -> String {
+        format!("the {} row of {}", self.kind, self.element)
+    }
+
     /// The message's tail: `: its worst row is the <kind> row of <element>, residual R, (not)
     /// at float64's floor (Q times it)`.
     fn said(&self) -> String {
@@ -8414,6 +8431,7 @@ impl Stall {
 mod reaction;
 
 mod soft;
+pub use soft::{SOFT_CREEP, SoftFirst, SoftLog, SoftRow};
 
 #[cfg(test)]
 mod soft_tests;

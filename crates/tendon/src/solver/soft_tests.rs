@@ -873,6 +873,56 @@ fn a_regularized_step_is_counted() {
     );
 }
 
+/// Rung AI.4 (1.24.0's item 2): the fallback's log, which summary.md and the run's
+/// `friction_regularized` event read.  #22's dead point to 4 ms: its first regularized step
+/// ends after the run's start and within it, softens the pad's contact friction row (`rub`,
+/// on the arm, the scene's one friction row), the rigid attempt's worst row beside it; the
+/// T is the run's, so the point's `v_t` is `SOFT_CREEP / T`; every creep booked is positive
+/// and its largest within the bound.  A rigid run's log is empty.
+#[test]
+fn the_fallback_logs_its_first_step_its_row_and_its_creep() {
+    let sc = involve_scene::Scene::parse(DEAD_POINT, None).unwrap_or_else(|e| panic!("{e}"));
+    let run = crate::run::run(&sc, Some(0.004), None).unwrap_or_else(|e| panic!("{e}"));
+    let log = &run.solver.soft_log;
+    let first = log
+        .first
+        .as_ref()
+        .unwrap_or_else(|| panic!("no first step: {log:?}"));
+    println!("#22's dead point to 4 ms: {first:?}, creep {:?}", log.creep);
+    assert!(first.t > 0.0 && first.t <= 0.004, "{first:?}");
+    let row = first
+        .row
+        .as_ref()
+        .unwrap_or_else(|| panic!("no row: {first:?}"));
+    assert_eq!(row.kind, "contact friction");
+    assert_eq!(row.element, "contact \"rub\"");
+    assert_eq!(row.body, "Arm");
+    assert_eq!(row.named, Some(("contact", "rub".to_string())));
+    assert_eq!(row.said(), "the contact friction row of contact \"rub\"");
+    assert!(
+        first
+            .stalled
+            .as_ref()
+            .is_some_and(|s| s.starts_with("the ")),
+        "{first:?}"
+    );
+    assert_eq!(log.span.to_bits(), 0.004_f64.to_bits());
+    assert_eq!(log.vt().to_bits(), (SOFT_CREEP / 0.004).to_bits());
+    assert!(log.creep.iter().all(|(_, c)| *c > 0.0), "{log:?}");
+    if let Some((_, c)) = log.largest() {
+        assert!(*c <= SOFT_CREEP, "{log:?}");
+    }
+    let sc = involve_scene::Scene::parse(&slide_scene(0.2, 0.5, [0.0, 0.0, -1.0]), None)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let run = crate::run::run(&sc, None, None).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        run.solver.soft_log,
+        super::SoftLog::default(),
+        "a rigid run logs none"
+    );
+    assert_eq!(run.solver.soft_log.vt().to_bits(), 0.0_f64.to_bits());
+}
+
 /// GitHub #19's minimal scene, the ladder's `soft_jam` (rung AI.2): a ratchet's wheel driven by
 /// a constant load into its law's holding face past the jam angle, its light pawl on a spring.
 const JAM: &str = include_str!("../../../../tests/ladders/soft_jam/scene.json");

@@ -154,6 +154,7 @@ The tendon mode's numerical constants.  Each key is an object: `value`, `unit` (
 | `route_reach` | 0.002 | m | a span's start is classed inside or outside by its nearest face within this |
 | `fold_margin` | 0.017453292519943295 | rad | a via without a normal folds when its spans are within this of 180 deg (`route_fold`) |
 | `stop_past` | 1e-06 | m | a stop's gap below minus this is `joint_past_stop`, a contact's is `contact_past`, and a law's (in its body_b coordinate's unit, m or rad) is `law_past` |
+| `soft_creep` | 1e-06 | m | the creep the regularized friction fallback gives up: the most a stuck friction row moves at its farthest point over the run (its load within 1/sqrt(2) of its bound); each row's transition velocity is this over its lever times the run's duration |
 | `stop_opposed` | -0.999 |  | the most the dot product of a stop's two face normals (in the world, at the scene's pose) may be; a stop whose faces are not that opposed is refused (65) |
 | `thrust_lag` | 1 | steps | a hinge thrust bearing's normal force is the axial pull this many steps before |
 | `pin_lag_gain` | 0.5 |  | a joint's mu that reads its reaction (in a chain, or a hinge's at a pin radius) feeds back on itself through the lag with the gain mu pin_radius M d / I_a of the bodies it carries; one at or past this is refused (65) |

@@ -1732,6 +1732,165 @@ fn a_change_point_is_one_loop_singular_row() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
+/// Rung AI.4 (1.24.0's item 2, "counted, shown, never silent") through the binary: a run with
+/// regularized steps says them in four places, and a run without writes none of them.
+///
+/// - `soft_cup` (GitHub #21's cup, AI.2's ladder case): summary.md's two lines after the
+///   rescue's place, `N steps solved with friction regularized at v_t = SOFT_CREEP / T m/s`
+///   (T the scene's duration) and the largest creep with its row, within the bound
+///   `soft_creep` (`involve limits`); stdout's `, N regularized` with the same N; one
+///   `friction_regularized` row in events.csv, in time order, naming the contact friction
+///   row it softened, its `v_t` the summary's, and summary.md lists it; the row
+///   `docs/outputs.md` shows is this run's, to the byte.
+/// - `soft_dead_point` (#22's dead point), whose run is rescued once too: the regularized
+///   lines come right after the rescue's.
+/// - the `parallelogram` ladder case (no regularized step): none of the lines, no
+///   `regularized` on stdout and no `friction_regularized` row.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the four places a regularized step is said, on two runs and a rigid one, in one pass over the files"
+)]
+fn a_regularized_run_counts_shows_and_names_its_softened_row() {
+    let root = involve_testkit::repo_root();
+    let out = scratch("soft-steps");
+    let _ = std::fs::remove_dir_all(&out);
+    let g = |v: f64| involve_scene::json::py_format_g(v, 3);
+    let delta = {
+        let (code, text) = involve(&["limits", "--json"]);
+        assert_eq!(code, 0);
+        let j = involve_scene::json::loads(&text).unwrap();
+        j.get("solver")
+            .and_then(|c| c.get("soft_creep"))
+            .and_then(|k| k.get("value"))
+            .and_then(involve_scene::json::Json::as_f64)
+            .unwrap_or_else(|| panic!("no soft_creep in involve limits: {text}"))
+    };
+    let mut docs_row = None;
+    for (case, rescued) in [("soft_cup", false), ("soft_dead_point", true)] {
+        let scene = root.join(format!("tests/ladders/{case}/scene.json"));
+        let dir = out.join(case);
+        let (code, stdout) = involve(&[
+            "run",
+            "--no-check",
+            scene.to_str().unwrap(),
+            "--out",
+            dir.to_str().unwrap(),
+        ]);
+        assert_eq!(code, 0, "{stdout}");
+        let sc = involve_scene::Scene::load(&scene).unwrap();
+        let span = sc.scenario.duration;
+        let summary = std::fs::read_to_string(dir.join("summary.md")).unwrap();
+        let notes: Vec<&str> = summary
+            .lines()
+            .filter_map(|l| l.strip_prefix("- "))
+            .collect();
+        let at = notes
+            .iter()
+            .position(|l| l.contains(" solved with friction regularized at v_t = "))
+            .unwrap_or_else(|| panic!("{case}: no regularized line: {summary}"));
+        let n: usize = notes[at].split(' ').next().unwrap().parse().unwrap();
+        println!("{case}: {}\n{case}: {}", notes[at], notes[at + 1]);
+        assert!(n > 0);
+        assert_eq!(
+            notes[at],
+            format!(
+                "{n} step{} solved with friction regularized at v_t = {} m/s (at a row's farthest \
+                 point: {} m over the run's {} s, each row's v_t that over its lever)",
+                if n == 1 { "" } else { "s" },
+                g(delta / span),
+                g(delta),
+                g(span)
+            )
+        );
+        // the rescue's line, where the run has one, right before
+        assert_eq!(
+            notes[at - 1].contains(" solved by the rescue ("),
+            rescued,
+            "{case}: {summary}"
+        );
+        let creep = notes[at + 1]
+            .strip_prefix("largest creep under the regularized friction: ")
+            .unwrap_or_else(|| panic!("{case}: {}", notes[at + 1]));
+        let (c, rest) = creep
+            .split_once(" m at the farthest point of the ")
+            .unwrap();
+        let c: f64 = c.parse().unwrap();
+        assert!(c > 0.0 && c <= delta, "{case}: creep {c} past {delta}");
+        assert!(
+            rest.starts_with("contact friction row of contact \""),
+            "{rest}"
+        );
+        assert!(
+            rest.ends_with(&format!(
+                "(bounded by {} m while a row's load is within 1/sqrt(2) of its bound)",
+                g(delta)
+            )),
+            "{rest}"
+        );
+        assert!(
+            stdout.contains(&format!(", {n} regularized), ")),
+            "{case}: stdout: {stdout}"
+        );
+        let events = std::fs::read_to_string(dir.join("events.csv")).unwrap();
+        let times: Vec<f64> = events
+            .lines()
+            .skip(1)
+            .map(|l| l.split(',').next().unwrap().parse().unwrap())
+            .collect();
+        assert!(times.windows(2).all(|w| w[0] <= w[1]), "{events}");
+        let rows: Vec<&str> = events
+            .lines()
+            .filter(|l| l.split(',').nth(1) == Some("friction_regularized"))
+            .collect();
+        assert_eq!(rows.len(), 1, "{events}");
+        println!("{case}: {}", rows[0]);
+        // on the disc (the cup) or the arm (the dead point's pad), its contact named, its v_t
+        // the summary's (events.csv's %.6g)
+        let v_t = involve_scene::json::py_format_g(delta / span, 6);
+        let (_, place) = rows[0].split_once(",friction_regularized,").unwrap();
+        let (body, values) = place.split_once(',').unwrap();
+        assert!(["Disc", "Arm"].contains(&body), "{}", rows[0]);
+        assert!(
+            values.starts_with("row=contact_friction contact="),
+            "{}",
+            rows[0]
+        );
+        assert!(values.ends_with(&format!(" v_t={v_t}")), "{}", rows[0]);
+        assert!(
+            summary.contains("friction_regularized x 1")
+                && summary.contains("\n## friction_regularized\n"),
+            "{summary}"
+        );
+        if case == "soft_cup" {
+            docs_row = Some(rows[0].to_string());
+        }
+    }
+    let row = docs_row.unwrap();
+    let docs = std::fs::read_to_string(root.join("docs/outputs.md")).unwrap();
+    assert!(
+        docs.contains(&format!("\n{row}\n")),
+        "docs/outputs.md's friction_regularized row is not this run's: {row}"
+    );
+    // a run without a regularized step: none of it
+    let scene = root.join("tests/ladders/parallelogram/scene.json");
+    let dir = out.join("plain");
+    let (code, stdout) = involve(&[
+        "run",
+        "--no-check",
+        scene.to_str().unwrap(),
+        "--out",
+        dir.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 0, "{stdout}");
+    let summary = std::fs::read_to_string(dir.join("summary.md")).unwrap();
+    let events = std::fs::read_to_string(dir.join("events.csv")).unwrap();
+    assert!(!summary.contains("regularized"), "{summary}");
+    assert!(!stdout.contains("regularized"), "{stdout}");
+    assert!(!events.contains("friction_regularized"), "{events}");
+    let _ = std::fs::remove_dir_all(&out);
+}
+
 /// Rung W.4, attempt 4 (its verifier's defect 1) through the binary: the
 /// `toggle_clamp` ladder case with its jaw driven past the straight pose
 /// (two links of length l from the hinge at the origin, the jaw laid at x0:

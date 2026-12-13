@@ -1645,6 +1645,13 @@ fn run_into(
         )
     };
     progress.clear(err);
+    // the run's first regularized step (rung AI.4, 1.24.0's item 2): its event, in time order
+    // among the monitors' (`friction_regularized`); none in a run that took none, so its
+    // events.csv is the bytes it always was
+    if let Some(ev) = soft_event(&run.solver.soft_log) {
+        let at = mon.events.partition_point(|e| e.t <= ev.t);
+        mon.events.insert(at, ev);
+    }
     // a segment run out stopped the run (rung S.1): its event, the run's last
     if let Some(involve_tendon::Error::RanOut(r)) = &run.error {
         mon.ran_out(r);
@@ -1752,12 +1759,19 @@ fn run_into(
     } else {
         String::new()
     };
+    // steps the regularized fallback solved (rung AI.4, 1.24.0's item 2), named only when there
+    // were any, after the rescued, so a run that never needs it prints the line it always did
+    let regularized = if c.regularized > 0 {
+        format!(", {} regularized", c.regularized)
+    } else {
+        String::new()
+    };
     // each count's noun as many as it counts (M.6, the stranger's walk 2:
     // "1 events"); summary.md's own line is an output file and keeps its
     // "event(s)"
     let _ = writeln!(
         out,
-        "{}, {}, {} ({} halved, {}, {}{floor}{split}{rescued}), {wall:.2} s -> {}",
+        "{}, {}, {} ({} halved, {}, {}{floor}{split}{rescued}{regularized}), {wall:.2} s -> {}",
         counted(run.traj.len(), "frame"),
         counted(mon.events.len(), "event"),
         counted(c.steps, "step"),
@@ -1768,6 +1782,39 @@ fn run_into(
             .display()
     );
     0
+}
+
+/// The `friction_regularized` event (rung AI.4, 1.24.0's item 2: "an event marks the first
+/// such step with the row it softened"), None in a run that took no regularized step.  At the
+/// first regularized step's end; its `where` the body the softened row moves; its values the
+/// row's kind (`row`, its words joined by `_`: `friction`, `contact_friction`,
+/// `law_friction`, `coupling_loss`), the value naming its element as that element's own
+/// events do (`contact`, `law` or `coupling`; none for a joint's friction, whose body is its
+/// `where`) and the transition velocity at a row's farthest point (`v_t`, m/s,
+/// `SoftLog::vt`).  Made here rather than among the monitors' events
+/// (`involve_monitors::RouteMonitor`), which read the frames: the solver books the step
+/// (`involve_tendon::solver::SoftLog`), and the run inserts the event in time order.
+#[must_use]
+pub fn soft_event(log: &involve_tendon::solver::SoftLog) -> Option<involve_monitors::Event> {
+    use involve_monitors::Value;
+    let first = log.first.as_ref()?;
+    let mut detail = Vec::new();
+    let mut body = None;
+    if let Some(row) = &first.row {
+        detail.push(("row".to_string(), Value::Str(row.kind.replace(' ', "_"))));
+        if let Some((k, name)) = &row.named {
+            detail.push(((*k).to_string(), Value::Str(name.clone())));
+        }
+        body = Some(row.body.clone());
+    }
+    detail.push(("v_t".to_string(), Value::Float(log.vt())));
+    Some(involve_monitors::Event {
+        t: first.t,
+        monitor: "friction_regularized".into(),
+        cable: None,
+        body,
+        detail,
+    })
 }
 
 /// `n` and its noun, plural but for one: "1 event", "0 events", "6 events".

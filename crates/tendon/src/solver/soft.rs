@@ -25,40 +25,153 @@
 //! the sources to hold that these two are all (`soft_tests`'
 //! `only_the_fallback_and_the_test_hook_set_the_soft_mode`).
 
-use involve_geom::consts::STOP_PAST;
+pub use involve_geom::consts::SOFT_CREEP;
 use involve_geom::pose::Joint;
 use involve_geom::route::Warm;
 
 use super::{Ctx, Eval, NULL_ROW, Solver, Stall};
 use crate::Error;
 
-/// m: the creep the regularized law gives up, δ (AI.0-derive section 5.1): the most a stuck
-/// row may move, at the farthest point it carries, over the whole run.  It is the length the
-/// model already declares the resolution of a drawn mechanism, `STOP_PAST` (a stop's depth
-/// past its face that is an event, 1e-6 m; equal to the validator's `PIN_GAP`, two points
-/// at six significant digits, `2 x 0.5e-6` m).
-///
-/// The transition velocity of a row is the one expression [`Soft::vt`] computes from it:
-///
-/// ```text
-/// v_t = SOFT_CREEP / (lever T)
-/// ```
-///
-/// T the run's duration, `lever` the row's (m per unit of its rate: 1 for a point's
-/// velocity, the turn's lever for a rate in rad/s, [`Solver::coord_lever`]).  What it bounds:
-/// a stuck row under a load ratio `s = F / B` settles where `B phi(v) = F`, the rate `v_t s
-/// / sqrt(1 - s^2)`, so over the run's T it creeps `v_t T s / sqrt(1 - s^2) = (SOFT_CREEP /
-/// lever) s / sqrt(1 - s^2)`, and its farthest point `SOFT_CREEP s / sqrt(1 - s^2)`: at most
-/// `SOFT_CREEP` for `s <= 1 / sqrt(2)`, and growing without bound as the load nears the
-/// bound (`soft_incline_creep` holds the rate).  AI.0's section 5.4 derived the flat bound
-/// `v_t T` for the saturated ramp `B clamp(v / v_t, -1, 1)`; the pass line's law is the
-/// smooth one (C-infinity, no kink for Newton), which trades that flat bound for this one.
-/// It lives here, not in `involve_geom::consts`: every constant there is a key `involve
-/// limits` prints, whose printer is not this rung's (AI.2's report, deferred).
-pub(crate) const SOFT_CREEP: f64 = STOP_PAST;
+// The creep the regularized law gives up, δ = `SOFT_CREEP` (`involve_geom::consts`, since
+// rung AI.4, where `involve limits` prints it as `soft_creep`; AI.0-derive section 5.1).  The
+// transition velocity of a row is the one expression [`Soft::vt`] computes from it:
+//
+//     v_t = SOFT_CREEP / (lever T)
+//
+// T the run's duration, `lever` the row's (m per unit of its rate: 1 for a point's velocity,
+// the turn's lever for a rate in rad/s, [`Solver::coord_lever`]).  What it bounds: a stuck row
+// under a load ratio `s = F / B` settles where `B phi(v) = F`, the rate `v_t s / sqrt(1 -
+// s^2)`, so over the run's T it creeps `v_t T s / sqrt(1 - s^2) = (SOFT_CREEP / lever) s /
+// sqrt(1 - s^2)`, and its farthest point `SOFT_CREEP s / sqrt(1 - s^2)`: at most `SOFT_CREEP`
+// for `s <= 1 / sqrt(2)`, and growing without bound as the load nears the bound
+// (`soft_incline_creep` holds the rate).  AI.0's section 5.4 derived the flat bound `v_t T`
+// for the saturated ramp `B clamp(v / v_t, -1, 1)`; the pass line's law is the smooth one
+// (C-infinity, no kink for Newton), which trades that flat bound for this one.  What a run
+// measured is said in summary.md (rung AI.4, `SoftLog`).
 
 /// A step's solve: its evaluation and context where it converged (`Solver::solve`'s).
 type Solved = Option<(Eval, Ctx)>;
+
+/// A friction row by the scene's names (rung AI.4, 1.24.0's item 2): its kind, the word the
+/// stop's message and telemetry's `solver.stall` use (`friction`, `contact friction`, `law
+/// friction`, `coupling loss`), its element (`body "Arm"`, `contact "cup_wall"`, ...), the body
+/// its rate moves (an event's `where`) and, for a contact's, a law's or a coupling's row, the
+/// value naming it as that element's own events do (`contact`, `law`, `coupling`), by which
+/// the viewer marks it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SoftRow {
+    /// Its kind (`Solver::row_element`'s word).
+    pub kind: &'static str,
+    /// Its element by the scene's names, as the stop's message says it.
+    pub element: String,
+    /// The body its rate moves, by name.
+    pub body: String,
+    /// The event value naming its element (`contact`, `law` or `coupling`, and the name), None
+    /// for a joint's friction, whose body is its element.
+    pub named: Option<(&'static str, String)>,
+}
+
+impl SoftRow {
+    /// `the <kind> row of <element>`, the stop's words for a row.
+    #[must_use]
+    pub fn said(&self) -> String {
+        format!("the {} row of {}", self.kind, self.element)
+    }
+}
+
+/// The run's first regularized step (rung AI.4): when it ended, the row it softened (the
+/// friction row that crept the most in it, else the one its smooth law held farthest below
+/// its bound; None where no friction row carried a bound) and the rigid attempt's worst row
+/// where that attempt named one (the stop's words; often not a friction row: a pin's loop
+/// row on #22's dead point).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SoftFirst {
+    /// The step's end (s).
+    pub t: f64,
+    /// The row it softened.
+    pub row: Option<SoftRow>,
+    /// The rigid attempt's worst row, `the <kind> row of <element>`.
+    pub stalled: Option<String>,
+}
+
+/// What the regularized fallback did over a run (rung AI.4, 1.24.0's item 2, "counted,
+/// shown, never silent"), beside `Counters::regularized`, which counts its steps: the first
+/// step, the T its transition velocities came from, and each friction row's creep.
+///
+/// The creep of a row is its slip at its farthest point, `|rate| lever h`, summed over the
+/// regularized steps on which its smooth law held it short of its Coulomb bound by more than
+/// `newton_tol` (`B - |f| > newton_tol`): there the smooth law, not Coulomb's box, decided
+/// the row, a stuck row creeping at `v_t s / sqrt(1 - s^2)`.  A row at its bound within the
+/// tolerance slides as Coulomb's would, and its slip is not creep.  A row whose rate no free
+/// coordinate carries (a prescribed joint's) is not read.  Booked where the fallback's solve
+/// converged, as `Counters::regularized` counts it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SoftLog {
+    /// The first regularized step, None in a run that took none.
+    pub first: Option<SoftFirst>,
+    /// The T (s) the transition velocities were derived over (`Solver::soft_span`), 0 in a
+    /// run that took none.
+    pub span: f64,
+    /// Each row that crept, in the order it first did, and its creep (m).
+    pub creep: Vec<(SoftRow, f64)>,
+}
+
+impl SoftLog {
+    /// The transition velocity at a row's farthest point (m/s), `SOFT_CREEP / T`; each row's
+    /// own is this over its lever.  0 in a run that took no regularized step.
+    #[must_use]
+    pub fn vt(&self) -> f64 {
+        if self.span > 0.0 {
+            SOFT_CREEP / self.span
+        } else {
+            0.0
+        }
+    }
+
+    /// The row that crept the most, and its creep (m); the first of equal ones.
+    #[must_use]
+    pub fn largest(&self) -> Option<&(SoftRow, f64)> {
+        first_max(self.creep.iter(), |r| r.1)
+    }
+
+    /// Books one regularized step's rows (`Solver::soft_rows`) ending at `t1`: each row's
+    /// creep added to its sum, and the first step's row (the largest creep in it, else the
+    /// largest shortfall) with the rigid attempt's worst row (`stalled`).
+    fn book(&mut self, t1: f64, rows: Vec<(SoftRow, f64, f64)>, stalled: Option<String>) {
+        if self.first.is_none() {
+            let crept = first_max(rows.iter().filter(|r| r.1 > 0.0), |r| r.1);
+            let row = crept
+                .or_else(|| first_max(rows.iter(), |r| r.2))
+                .map(|r| r.0.clone());
+            self.first = Some(SoftFirst {
+                t: t1,
+                row,
+                stalled,
+            });
+        }
+        for (row, creep, _) in rows {
+            if creep <= 0.0 {
+                continue;
+            }
+            if let Some(e) = self.creep.iter_mut().find(|e| e.0 == row) {
+                e.1 += creep;
+            } else {
+                self.creep.push((row, creep));
+            }
+        }
+    }
+}
+
+/// The first of the items with the largest `key`, None for none.
+fn first_max<'a, T>(items: impl Iterator<Item = &'a T>, key: impl Fn(&T) -> f64) -> Option<&'a T> {
+    let mut best: Option<&'a T> = None;
+    for x in items {
+        if best.is_none_or(|b| key(x) > key(b)) {
+            best = Some(x);
+        }
+    }
+    best
+}
 
 /// The soft mode's parameter: the run's duration T, which turns [`SOFT_CREEP`] into each
 /// row's transition velocity.
@@ -101,6 +214,9 @@ impl Solver {
     /// `RESCUE_DEPTH` in a run a regularized step has armed: so a run whose rigid step never
     /// fails at the floor is decided as before, to the byte.
     ///
+    /// `stalled` is the rigid attempt's worst row in the stop's words, booked with the run's
+    /// first regularized step ([`SoftLog`]).
+    ///
     /// Returns the solved step, if any, and the worst row of its Newton where it stalled
     /// (the stop's second attempt, [`Stall`]).  A solved one is counted in
     /// `Counters::regularized`; each attempt is a `solver.regularized` event under
@@ -115,6 +231,7 @@ impl Solver {
         h: f64,
         t1: f64,
         warm0: &[Warm],
+        stalled: Option<String>,
     ) -> Result<(Solved, Option<Stall>), Error> {
         let iters0 = self.counters.newton_iters;
         let duration = self.soft_span();
@@ -131,8 +248,12 @@ impl Solver {
             Err(Error::Tendon(_)) => None,
             Err(e) => return Err(e),
         };
-        if res.is_some() {
+        if let Some((ev, ctx)) = &res {
             self.counters.regularized += 1;
+            // what it did, for summary.md and the run's event (rung AI.4)
+            let rows = self.soft_rows(ev, ctx);
+            self.soft_log.span = duration;
+            self.soft_log.book(t1, rows, stalled);
         }
         if crate::telemetry::on() {
             use crate::telemetry::{Val, event};
@@ -149,6 +270,101 @@ impl Solver {
             );
         }
         Ok((res, stall))
+    }
+
+    /// Each friction row of a solved regularized step (rung AI.4, [`SoftLog`]): the row by
+    /// the scene's names, its creep in the step (m at its farthest point; 0 where its force is
+    /// within `newton_tol` of its bound, or it carries none) and its shortfall `B - |f|` (its
+    /// own unit; 0 where it carries no bound).  Every box-form row the soft mode regularizes:
+    /// a joint's friction, a contact's tangent pair (its rate the pair's norm, lever 1: the
+    /// Jacobian carries the point's), a law's friction (lever 1, its bound `mu kappa` times
+    /// its two multipliers), a lossy coupling's (on a free a).  A row no free coordinate
+    /// carries is left out: its rate is a drive's.
+    fn soft_rows(&self, ev: &Eval, ctx: &Ctx) -> Vec<(SoftRow, f64, f64)> {
+        let md = &self.model;
+        let (free, h, tol) = (&ctx.free, ctx.h, md.newton_tol);
+        let nq = ev.v1.len();
+        let dot = |j: &[f64]| (0..nq).map(|c| j[c] * ev.v1[c]).fold(0.0, |s, x| s + x);
+        let free_in = |j: &[f64]| free.iter().any(|&fi| j.get(fi).is_some_and(|x| *x != 0.0));
+        let body_of = |q: usize| md.bodies[md.dofs[q]].name.clone();
+        // the step's creep: the slip at the farthest point where the bound was not reached
+        let book = |v: f64, lever: f64, bound: f64, f: f64| {
+            let short = (bound - f.abs()).max(0.0);
+            let creep = if bound > 0.0 && short > tol {
+                v.abs() * lever * h
+            } else {
+                0.0
+            };
+            (creep, if bound > 0.0 { short } else { 0.0 })
+        };
+        let mut out = Vec::new();
+        for (i, fr) in md.fric.iter().enumerate() {
+            let jf = &ev.jf[i * nq..(i + 1) * nq];
+            if !free_in(jf) {
+                continue;
+            }
+            let b = &md.bodies[fr.body];
+            let col = fr.col(b);
+            let (creep, short) = book(dot(jf), self.coord_lever(col), ev.nf[i], ev.ff[i]);
+            let (kind, element) = ("friction", self.coord_name(col));
+            let row = SoftRow {
+                kind,
+                element,
+                body: b.name.clone(),
+                named: None,
+            };
+            out.push((row, creep, short));
+        }
+        for (k, c) in ev.ck.iter().enumerate() {
+            if c.open || !(free_in(&c.jt[0]) || free_in(&c.jt[1])) {
+                continue;
+            }
+            let v = dot(&c.jt[0]).hypot(dot(&c.jt[1]));
+            let f = ev.fk[2 * k].hypot(ev.fk[2 * k + 1]);
+            let (creep, short) = book(v, 1.0, c.mu * ev.lk[k], f);
+            let mc = &md.contacts[k];
+            let row = SoftRow {
+                kind: "contact friction",
+                element: format!("contact {:?}", mc.name),
+                body: md.bodies[mc.a].name.clone(),
+                named: Some(("contact", mc.name.clone())),
+            };
+            out.push((row, creep, short));
+        }
+        for (k, l) in md.laws.iter().enumerate() {
+            let Some(Some(sl)) = ev.slip.get(k) else {
+                continue;
+            };
+            if l.mu <= 0.0 || !(free.contains(&l.a) || free.contains(&l.b)) {
+                continue;
+            }
+            let v = sl.j[0] * ev.v1[l.a] + sl.j[1] * ev.v1[l.b];
+            let bound = l.mu * sl.kappa * (ev.ll[2 * k] + ev.ll[2 * k + 1]);
+            let (creep, short) = book(v, 1.0, bound, ev.lf[k]);
+            let row = SoftRow {
+                kind: "law friction",
+                element: format!("law {:?}", l.name),
+                body: body_of(l.b),
+                named: Some(("law", l.name.clone())),
+            };
+            out.push((row, creep, short));
+        }
+        for (j, &k) in md.lossy.iter().enumerate() {
+            let c = &md.couplings[k];
+            if !free.contains(&c.a) {
+                continue;
+            }
+            let bound = c.loss * (c.rho * ev.lc[k]).abs();
+            let (creep, short) = book(ev.v1[c.a], self.coord_lever(c.a), bound, ev.fl[j]);
+            let row = SoftRow {
+                kind: "coupling loss",
+                element: format!("coupling {:?}", c.name),
+                body: body_of(c.a),
+                named: Some(("coupling", c.name.clone())),
+            };
+            out.push((row, creep, short));
+        }
+        out
     }
 
     /// Sets the soft mode for a run of `duration` s (rung AI.1): with
