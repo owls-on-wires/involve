@@ -6997,8 +6997,9 @@ impl Solver {
     /// with mu 0.1 at 7 N, t = 0.1584 s; attempt 3's sweep, 5 of 186 runs).
     ///
     /// Both engaged (a convex knot), None, but in the regularized step
-    /// (rung AI.2, `soft`): there the row carrying the larger contact
-    /// force ([`Solver::knot_on`]), so the friction the step keeps on at
+    /// (rung AI.2, `soft`): there the row the step enters, or on a knot
+    /// it starts on the row carrying the larger contact force
+    /// ([`Solver::knot_on`]), so the friction the step keeps on at
     /// the knot ([`Solver::law_rows`]) slips along it (#19's jam: the
     /// face's, whose friction holds the pawl, not the crest's flat).
     fn law_contact_rows(
@@ -7035,7 +7036,10 @@ impl Solver {
     }
 
     /// The row law k's friction rides at a convex knot in the regularized step (rung AI.2),
-    /// both rows engaged: the row carrying the larger contact force, `kappa_j` times its
+    /// both rows engaged: the row the step enters, where one row was open at the step's start
+    /// and the other was not (its line, extended to the start's `q_a`, more than `GAP_HOLD`
+    /// from b's start); else, a knot the step starts on, the row carrying the larger contact
+    /// force, `kappa_j` times its
     /// margin `gam l_j - (g_j - g_ref)` (the semi-smooth row's own `min(g - g_ref, gam l)`
     /// read as how far past its switch it stands; the multiplier itself where no `gam` is
     /// given, the step start's, a committed step's gaps at their `g_ref`).  `kappa_j =
@@ -7054,6 +7058,16 @@ impl Solver {
     /// `gam l` about 1e-7).  With mu 0.2 to 0.8 the solved knot's flat multiplier passes the
     /// face's (2.99 against 2.62 at mu 0.2), while the face's kappa is 10.76 times the flat's,
     /// so the contact is the face's: `kappa` weighs it.
+    ///
+    /// Why the entered row first (attempt 4, traced on the same jam with the face's mu 1.5,
+    /// which attempt 3's verifier found stopping from mu 1.1 to 2): there the face's friction
+    /// pulls the pawl down so hard (`mu kappa |J_t[b]|` = mu x 10.71) that the flat's push
+    /// balancing it carries the larger contact force at the solved knot (kappa l: 100 x 40
+    /// against the face's 1076 x 2.66), so the force rule put the friction on the flat's line
+    /// at the solution and on the face's one iterate short of it.  Newton's full step, to the
+    /// knot, was refused every iterate (its friction row's residual 1718 on the flat's line),
+    /// the backtracking halved the face's gap each iterate and the step stalled.  The row the
+    /// step enters does not change along Newton's path: it is read from the step's start.
     #[expect(
         clippy::many_single_char_names,
         reason = "the derivation's symbols (Z.0-derive section 4): k the law, a its table's place, q, e, u, p, l"
@@ -7082,6 +7096,19 @@ impl Solver {
             );
             norm(sub(scale(line.fp, e), u))
         };
+        // the row the step enters: open at the step's start (its line, extended to the start's
+        // q_a, past GAP_HOLD from b's start) where the other was not
+        let open = |j: usize| {
+            a.rows[j].is_some_and(|line| {
+                let at0 = line.f + line.fp * (self.q[l.a] - q[l.a]);
+                l.s * (self.q[l.b] - at0) > GAP_HOLD
+            })
+        };
+        match (open(0), open(1)) {
+            (true, false) => return 0,
+            (false, true) => return 1,
+            _ => {}
+        }
         let force = |j: usize| {
             let lam = ll.get(2 * k + j).copied().unwrap_or(0.0);
             let margin = match (gam, a.row(j, l.s, q[l.b])) {
@@ -7228,8 +7255,9 @@ impl Solver {
             // pawl with mu: a least-norm direction each step and the hold pawl let go): open there,
             // the two normals carrying the contact's whole force.  Not in the regularized step
             // (rung AI.2, `soft`): its friction row has 1 on f, a function of the rate and not a
-            // third constraint, so it stays on, along the row carrying the larger contact force
-            // (`on`, `Solver::knot_on`) and bounded by that row's alone.  GitHub #19's jam: the
+            // third constraint, so it stays on, along the row the step enters or, on a knot it starts
+            // on, the one carrying the larger contact force (`on`, `Solver::knot_on`), and
+            // bounded by that row's alone.  GitHub #19's jam: the
             // wheel reaching the crest with both rows engaged and the friction off, Newton held
             // the pawl up by a pull on the flat's row (multipliers -0.809 and +0.811) and cycled;
             // the face's friction holds it (mu kappa |J_t[b]| = 0.15 x 1076.085 x 0.0099567 =
@@ -7270,8 +7298,8 @@ impl Solver {
     ///   point's turn).
     ///
     /// In the regularized step (rung AI.2) at a convex knot, both rows
-    /// engaged, `on` names the row the friction is on (the larger
-    /// multiplier, [`Solver::law_rows`]), and the bound is that row's
+    /// engaged, `on` names the row the friction is on ([`Solver::knot_on`]:
+    /// the row the step enters, else the larger contact force), and the bound is that row's
     /// alone, `mu kappa l_on`; None elsewhere, where the open row's
     /// multiplier is 0 at a solution and the sum is the box's.
     ///

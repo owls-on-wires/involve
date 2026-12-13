@@ -53,12 +53,33 @@ fn edits() -> Vec<(String, Vec<(String, String)>)> {
             )
         })
         .collect();
-    for mu in ["0.2", "0.5"] {
+    // 0.2 and 0.5 stopped attempt 2's rule; 1.05 to 3 attempt 3's (its verifier's, the flat's
+    // contact force passing the face's at the solved knot once mu kappa |J_t[b]| is large, so
+    // the friction left the face's line): 1 and 3 jam rigidly, the rest through the fallback
+    for mu in ["0.2", "0.5", "1.05", "1.1", "1.2", "1.5", "2", "3"] {
         edits.push((
             format!("mu_{mu}"),
             vec![(field("mu", "0.15"), field("mu", mu))],
         ));
     }
+    // attempt 3's verifier's: mu 1.2 at 1 N and 10 N, and at 100000 frames a second
+    for f in ["1", "10"] {
+        edits.push((
+            format!("mu_1.2_load_{f}"),
+            vec![
+                (field("mu", "0.15"), field("mu", "1.2")),
+                ("3.92".to_string(), f.to_string()),
+            ],
+        ));
+    }
+    edits.push((
+        "mu_1.2_grid_0.002_100000".to_string(),
+        vec![
+            (field("mu", "0.15"), field("mu", "1.2")),
+            (field("duration", "0.02"), field("duration", "0.002")),
+            (field("output_rate", "2000"), field("output_rate", "100000")),
+        ],
+    ));
     for d in ["0.001", "0.005"] {
         edits.push((
             format!("grid_{d}_50000"),

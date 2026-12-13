@@ -994,3 +994,66 @@ fn soft_law_friction_at_a_knot_rides_the_larger_contact_force() {
         );
     }
 }
+
+/// Rung AI.2, attempt 4: at a convex knot the step enters (one row open at the step's start,
+/// its line extended to the start's `q_a` more than `GAP_HOLD` from b's start, the other
+/// seated), the friction rides the row the step enters, whatever the contact forces; the
+/// force rule (`soft_law_friction_at_a_knot_rides_the_larger_contact_force`) is for a knot
+/// the step starts on.  GitHub #19's jam with mu 1.1 to 2: the wheel arriving from the crest
+/// into the face, the face's friction (`mu kappa |J_t[b]|` = mu x 10.71) pulls the pawl so hard
+/// that the flat's push balancing it, `kappa_0 l_0`, passes the face's `kappa_1 l_1` at the
+/// solved knot (100 x 40 against 1076 x 2.66 at mu 1.5): the force rule put the friction on
+/// the flat's line there, and on the face's line one iterate short of it, so Newton's full
+/// step was refused every iterate and the regularized step stopped.  The start on the crest
+/// a millionth of a radian short of the knot, the iterate at the knot: the friction on the
+/// face's line at multipliers on both sides of the force rule's switch.
+#[test]
+fn soft_law_friction_at_a_knot_rides_the_row_the_step_enters() {
+    let mut sol = built(JAM);
+    let d = 1e-6;
+    sol.q = vec![0.01 - d, 0.0];
+    sol.last.law = sol.laws_at(&sol.q);
+    let h = 1e-4;
+    let ctx = step_ctx(&sol, h, &[]);
+    sol.soft_for_test(T);
+    let mut slip = |l0: f64, l1: f64| {
+        let x = vec![d / h, 0.0, l0, l1, 0.0];
+        let (_, _, ev) = sol.system(&x, &ctx).unwrap_or_else(|e| panic!("{e}"));
+        assert!(
+            ev.law[0].rows.iter().all(Option::is_some),
+            "both rows at the knot: q_a {}",
+            ev.q1[0]
+        );
+        ev.slip[0].unwrap_or_else(|| panic!("the law's friction"))
+    };
+    // the force rule's switch, kappa_1 / kappa_0, each read where the step starts on the knot
+    // and only its row is loaded (as the force rule's test reads them)
+    let ratio = {
+        let mut on = built(JAM);
+        on.q = vec![0.01, 0.0];
+        on.last.law = on.laws_at(&on.q);
+        let ctx = step_ctx(&on, h, &[]);
+        on.soft_for_test(T);
+        let mut kappa = |l0: f64, l1: f64| {
+            let (_, _, ev) = on
+                .system(&[0.0, 0.0, l0, l1, 0.0], &ctx)
+                .unwrap_or_else(|e| panic!("{e}"));
+            ev.slip[0]
+                .unwrap_or_else(|| panic!("the law's friction"))
+                .kappa
+        };
+        kappa(0.0, 1.0) / kappa(1.0, 0.0)
+    };
+    assert!(ratio > 1.0, "the face's kappa over the flat's: {ratio}");
+    let l1 = 2.66;
+    for (l0, what) in [
+        (0.5 * l1 * ratio, "below the force rule's switch"),
+        (2.0 * l1 * ratio, "above it (the jam's knot at mu 1.5)"),
+    ] {
+        let fp = slip(l0, l1).fp;
+        assert!(
+            (fp + 15.0).abs() <= 1e-9,
+            "{what} (l_0 {l0}, l_1 {l1}): the friction on f' {fp}, not the face's -15"
+        );
+    }
+}
