@@ -48,7 +48,8 @@ the friction at the rate the linkage moves it; run since 1.21.1).
 One is a fix of 1.23.1's, a fault a maker found in 1.23.0: a contact's
 push in a joint's friction (a presser foot pressing a block across its
 slide, or a ram's load on a lead screw's tip, in the bound of the
-slide's or the thread's friction, as a bumper's push is).
+slide's or the thread's friction, as a bumper's push is; run since
+1.23.1).
 
 A mechanism may wait for more than one capability, and its row then
 names each, joined by "and". None does today: the snap-fit, which once
@@ -119,8 +120,8 @@ against a damper onto a pad.
 | a toggle clamp, its force growing as the links straighten | none | `toggle_clamp` | runs |
 | a lead screw lifting a load, and the torque it takes | none | `screw_lift` | runs |
 | a lead screw that holds its load with no torque, or slips, by its lead against its thread's friction | none | `screw_lock` | runs |
-| a block on a rough slide pressed by a presser foot: it holds a pull under its friction with the foot's push, and slides past it | a contact's push in a joint's friction | `slide_pressed` | waits for a contact's push in a joint's friction |
-| a lead screw loaded through a contact at its tip: it holds the load by its thread's friction, or back-drives, by its lead | a contact's push in a joint's friction | `thread_pushed` | waits for a contact's push in a joint's friction |
+| a block on a rough slide pressed by a presser foot: it holds a pull under its friction with the foot's push, and slides past it | none | `slide_pressed` | runs |
+| a lead screw loaded through a contact at its tip: it holds the load by its thread's friction, or back-drives, by its lead | none | `thread_pushed` | runs |
 | a lid on a torsion spring, resting where the spring holds its weight | none | `torsion_lid` | runs |
 | a living hinge: a printed flap bending on its thin web | none | `living_hinge` | runs |
 | a lid released on its torsion spring, swinging to rest under its damper | none | `torsion_swing` | runs |

@@ -446,7 +446,7 @@ const CASES: &[&dyn Case] = &[
     &CouplingCatchLoss,
     &FourBarDrag,
     // rung AJ.11 (1.23.1): #27's minimal pair (triage 0031), a contact's push in the friction bound
-    // of a world slide and of a thread, on RED until the bounds read the contact
+    // of a world slide and of a thread, on RED until the bounds read the contact (the same rung)
     &ContactSlidePress,
     &ContactScrewPush,
 ];
@@ -12067,7 +12067,8 @@ impl PressedSlide {
 /// stick row's residual k v, k = m / h); an acceleration from two frames'
 /// rates 2 `newton_tol` / m times the output rate's frames' steps (each
 /// step's residual a force).  Static.  On `RED` (the owner's ruling (a) of
-/// 1.21.0) until the slide's bound reads the contact.
+/// 1.21.0) from rung AJ.11's first commit until the slide's bound read the
+/// contact (`Solver::contact_push`, the same rung).
 struct ContactSlidePress;
 
 impl ContactSlidePress {
@@ -12275,7 +12276,8 @@ impl PushedScrew {
 /// Both read at the run's end; the first step reads no push (the lag's,
 /// as [`ContactSlidePress`]'s).  Tolerances as [`ContactSlidePress`]'s, a
 /// rate's mass the screw's generalised mass with the ram's.  Static.  On
-/// `RED` until the thread's normal force reads the contact.
+/// `RED` from rung AJ.11's first commit until the thread's normal force read
+/// the contact (`Solver::contact_push`, the same rung).
 struct ContactScrewPush;
 
 impl ContactScrewPush {
@@ -12397,6 +12399,303 @@ impl Case for ContactScrewPush {
             (vs[last] - vs[last - 1]) * out.run.rate(),
             contact_force(out, &slip.contact)[last],
         ]
+    }
+}
+
+/// A held body's place after its first steps under a lagged push (rung
+/// AJ.11; [`the_contact_pair_matches_its_bumper_twin_but_for_the_first_steps_slip`]):
+/// backward Euler on its coordinate alone, `gm` its generalised mass with
+/// what moves with it, from rest at the step `h`, each step's friction the
+/// one that sticks (`gm (0 - v) / h - demand`) when that is within the
+/// bound, else the bound against the motion; the bound `normal(a, lag)`
+/// (N, the coefficient in it, asserted positive and linear in the step's
+/// acceleration a, as the thread's inertia term makes it) reads `lag`,
+/// the push of the step before (0 at the first: the lay solves no
+/// contact), and each step's push is `push(a)`.  It returns the place
+/// where the body comes to rest, once a step sticks at rest on the steady
+/// push; no more than `steps` steps.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the step's symbols: h, v, q, a and the bound b"
+)]
+fn lagged_settle(
+    h: f64,
+    gm: f64,
+    demand: f64,
+    normal: &dyn Fn(f64, f64) -> f64,
+    push: &dyn Fn(f64) -> f64,
+    steps: usize,
+) -> f64 {
+    let (mut v, mut q, mut lag) = (0.0_f64, 0.0, 0.0);
+    for _ in 0..steps {
+        let a_stick = -v / h;
+        let need = gm * a_stick - demand;
+        let b = normal(a_stick, lag);
+        assert!(b > 0.0, "the bound's normal force positive");
+        let a = if need.abs() <= b {
+            a_stick
+        } else {
+            // f = -s B(a) against the motion, B linear in a: gm a = demand - s (b0 + b1 a)
+            let s = -need.signum();
+            let (b0, b1) = (normal(0.0, lag), normal(1.0, lag) - normal(0.0, lag));
+            (demand - s * b0) / (gm + s * b1)
+        };
+        let settled = v == 0.0 && a == 0.0 && (lag - push(0.0)).abs() <= 0.0;
+        v += a * h;
+        q += v * h;
+        lag = push(a);
+        if settled {
+            return q;
+        }
+    }
+    panic!("not at rest after {steps} steps")
+}
+
+/// The bumper twin of a scene with contacts (rung AJ.11; GitHub #27's
+/// control, triage 0031's `minimal-control`): each contact replaced by a
+/// bumper between the same two bodies, laid at `push(contact)`, the
+/// contact's push at rest, along face a's normal: `point_a` is face a's
+/// point moved `TWIN_LENGTH` back along its normal into body a, `point_b`
+/// face b's point, so the bumper's line is the contact's normal and its
+/// length `TWIN_LENGTH` at the lay.  Its stiffness puts the push at
+/// `TWIN_SQUEEZE` of compression, and its damping is `TWIN_DAMPING` times
+/// that (the report's control: 2e6 N/m and 2000 N s/m at 100.981 N).
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a contact's two bodies a and b, its normal n, its push p and the stiffness k"
+)]
+fn bumper_twin(scene: &Json, push: &dyn Fn(&str) -> f64) -> Json {
+    let mut tw = scene.clone();
+    let guide = |body_name: &str, g: &str| -> Json {
+        arr(path(body(scene, body_name), &["guides"]))
+            .iter()
+            .find(|x| st(x, "name") == g)
+            .unwrap_or_else(|| panic!("{body_name}: no guide {g}"))
+            .clone()
+    };
+    let mut bumpers = Vec::new();
+    for c in arr(path(scene, &["scenario", "contacts"])) {
+        let (a, b) = (st(c, "body_a"), st(c, "body_b"));
+        let (ga, gb) = (guide(a, st(c, "guide_a")), guide(b, st(c, "guide_b")));
+        assert!(
+            st(&ga, "kind") == "face" && st(&gb, "kind") == "face",
+            "{}: a face on a face, its point on a its own",
+            st(c, "name")
+        );
+        let n = v3(path(&ga, &["normal"]));
+        let pa = sub(v3(path(&ga, &["point"])), scale(TWIN_LENGTH / norm(n), n));
+        let p = push(st(c, "name"));
+        let k = p / TWIN_SQUEEZE;
+        bumpers.push(
+            loads(&format!(
+                "{{\"name\": {:?}, \"kind\": \"bumper\", \"body_a\": {a:?}, \"point_a\": [{}, {}, \
+                 {}], \"body_b\": {b:?}, \"point_b\": {}, \"stiffness\": {k}, \"damping\": {}, \
+                 \"preload\": {p}}}",
+                st(c, "name"),
+                pa[0],
+                pa[1],
+                pa[2],
+                dumps(path(&gb, &["point"]), &DumpOptions::scene()),
+                TWIN_DAMPING * k
+            ))
+            .unwrap(),
+        );
+    }
+    let Json::Object(kv) = path_mut(&mut tw, &["scenario"]) else {
+        panic!("a scenario")
+    };
+    kv.retain(|(k, _)| k != "contacts");
+    *path_mut(&mut tw, &["tendons", "forces"]) = Json::Array(bumpers);
+    tw
+}
+
+/// The bumper twin's length at the lay (m): any, the contact's line not
+/// moving across it while the bodies it holds stand (`bumper_twin`).
+const TWIN_LENGTH: f64 = 0.03;
+
+/// The bumper twin's compression at its push (m): the report's control's,
+/// 100.981 N on 2e6 N/m, 5e-5 m.
+const TWIN_SQUEEZE: f64 = 5e-5;
+
+/// The bumper twin's damping over its stiffness (s): the report's
+/// control's, 2000 over 2e6.
+const TWIN_DAMPING: f64 = 1e-3;
+
+/// A held body in the twin's comparison: (its name, its generalised mass
+/// with what moves with it, its place after its first steps' slip).
+type Held = (&'static str, f64, f64);
+
+/// Each contact's push at rest by its name, [`bumper_twin`]'s.
+type Pushes = Box<dyn Fn(&str) -> f64>;
+
+/// The most steps [`lagged_settle`] takes to rest (the cases come to rest in
+/// two and three).
+const FIRST_STEPS: usize = 100;
+
+/// #27's pair against its bumper twin (rung AJ.11; GitHub #27, triage
+/// 0031): the report's control replaced each contact by a bumper laid at
+/// the same push, and the joint's friction held as the page says; with the
+/// contact's push in the bounds the contact scene matches it.  Each of
+/// `slide_pressed` and `thread_pushed` is run beside its [`bumper_twin`]
+/// (each contact's push at rest its case's: the presser's, the ram's), and
+/// for each body that holds (`Hold`, block and screw) at the run's end:
+///
+/// - **its friction row the twin's**, within `newton_tol`, the rows'
+///   acceptance;
+/// - **its rate the twin's**, 0, within the stick row's residual, `newton_tol`
+///   h / M;
+/// - **its place the twin's plus the first steps' slip** ([`lagged_settle`]):
+///   the bound reads the contact's normal of the last accepted step, and at
+///   the first step that is the lay's, which solves no contact (`lk` 0), so
+///   that step's bound is the one without the push and the body slides a
+///   step; the next step's bound reads the push the first step gave, and
+///   stops it if that holds the momentum the first step gave it too, else
+///   slows it, and so on.  The block stops at its second step (1.038e-8 m,
+///   (P - mu m g) h^2 / m at the case's h = 1e-4 s); the screw falls its
+///   first step at -24.685 m/s^2 (the rate 1.23.0's run fell at), its second
+///   step's bound (168.7 N with the push of 98.51 N the first step gave)
+///   under the 202 N that would stop it there, and stops at its third
+///   (-3.285e-7 m).  The twin's bumper is in its step and holds from the
+///   first.  Within `newton_tol` h^2 / M a step over the run's steps;
+///
+/// and for `thread_pushed`'s `Slip`, back-driving, its acceleration and its
+/// friction row at the end the twin's, within the case's tolerances (the
+/// twin's bumper, laid at the push at rest, rings into the fall, and its
+/// damping has spent the ring by the end: the comparison holds it).  The
+/// slide's `Slip` is not compared: its block slides under the presser, and
+/// a bumper's line between two points tilts with the slide where a face's
+/// normal does not.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    clippy::many_single_char_names,
+    reason = "the two cases' twins and the derivation of each comparison, read in order, in the \
+              step's symbols (h, the runs a and b)"
+)]
+fn the_contact_pair_matches_its_bumper_twin_but_for_the_first_steps_slip() {
+    for case in ["slide_pressed", "thread_pushed"] {
+        let dir = folder(case);
+        let scene = read_json(&dir.join("scene.json"));
+        let fl = flags(case);
+        let h = step_of(&scene);
+        let tol = newton_tol_of(&scene);
+        let steps = (num(path(&scene, &["scenario", "duration"])) / h).round();
+        // (the held body, its generalised mass on its coordinate, its first step's slip)
+        let (held, push): (Vec<Held>, Pushes) = if case == "slide_pressed" {
+            let (hold, slip) = ContactSlidePress::setting(&scene);
+            // the push across the axis, beside the body's own force there (asserted collinear,
+            // so the normal force is the sum of their sizes): the presser at rest, its push the
+            // same at every step
+            assert!(
+                (hold.across - hold.across_alone - hold.push).abs() <= 1e-12 * hold.across,
+                "Hold: its push along its own force across the axis"
+            );
+            let normal = |_a: f64, lag: f64| hold.mu * (hold.across_alone + lag);
+            let settled =
+                lagged_settle(h, hold.m, hold.pull, &normal, &|_a| hold.push, FIRST_STEPS);
+            let pushes = [
+                (hold.contact.clone(), hold.push),
+                (slip.contact.clone(), slip.push),
+            ];
+            (
+                vec![(hold.name, hold.m, settled)],
+                Box::new(move |c: &str| pushes.iter().find(|(n, _)| n == c).unwrap().1),
+            )
+        } else {
+            let (hold, slip) = ContactScrewPush::setting(&scene);
+            let s = &hold.screw;
+            let gm = s.m + s.inertia * (2.0 * PI / s.p).powi(2) + hold.m_r;
+            // the thread's bound on the travel, mu_eff N / sin(lambda), N = cos(lambda) ((m_s -
+            // I / r^2) a + m_s g + N_c) with the push N_c of the step before
+            // ([`PushedScrew::normal`]'s, its push lagged)
+            let normal = |a: f64, lag: f64| {
+                s.mu / s.lambda().tan()
+                    * ((s.m - s.inertia / (s.r() * s.r())) * a + s.m * s.g + lag)
+            };
+            let settled = lagged_settle(
+                h,
+                gm,
+                -((s.m + hold.m_r) * s.g + hold.w),
+                &normal,
+                &|a| hold.push(a),
+                FIRST_STEPS,
+            );
+            let pushes = [
+                (hold.contact.clone(), hold.push(0.0)),
+                (slip.contact.clone(), slip.push(0.0)),
+            ];
+            (
+                vec![(s.name, gm, settled)],
+                Box::new(move |c: &str| pushes.iter().find(|(n, _)| n == c).unwrap().1),
+            )
+        };
+        let twin = bumper_twin(&scene, &*push);
+        let tw_path = write_scene(&twin, &format!("{case}-twin"));
+        let (a, b) = (
+            run(&dir.join("scene.json"), &fl, &format!("{case}-contact")),
+            run(&tw_path, &fl, &format!("{case}-twin")),
+        );
+        let _ = std::fs::remove_dir_all(tw_path.parent().unwrap());
+        let last = a.run.t.len() - 1;
+        assert_eq!(last, b.run.t.len() - 1, "{case}: the twins' frames");
+        let fr = |o: &Out, name: &str| {
+            o.run
+                .a("friction")
+                .col(o.run.idx("friction", &format!("{name}|")))[last]
+        };
+        for &(name, gm, slip1) in &held {
+            let (fa, fb) = (fr(&a, name), fr(&b, name));
+            let (va, vb) = (a.run.dof("v", name)[last], b.run.dof("v", name)[last]);
+            let (qa, qb) = (a.run.dof("q", name)[last], b.run.dof("q", name)[last]);
+            println!(
+                "{case} {name}: friction {fa:.10e} against the twin's {fb:.10e}; rate {va:.3e} \
+                 and {vb:.3e}; place {qa:.10e} against the twin's {qb:.10e} plus the first \
+                 steps' slip {slip1:.10e} (off by {:.3e})",
+                qa - qb - slip1
+            );
+            assert!(
+                (fa - fb).abs() <= tol,
+                "{case} {name}: friction {fa} against its twin's {fb}, over newton_tol {tol}"
+            );
+            assert!(
+                va.abs() <= tol * h / gm && vb.abs() <= tol * h / gm,
+                "{case} {name}: rates {va} and {vb}, held to 0 within {}",
+                tol * h / gm
+            );
+            assert!(
+                (qa - qb - slip1).abs() <= steps * tol * h * h / gm,
+                "{case} {name}: its place {qa} against the twin's {qb} plus the first steps' slip \
+                 {slip1}: the lag is not its first steps'"
+            );
+        }
+        if case == "thread_pushed" {
+            let (_, slip) = ContactScrewPush::setting(&scene);
+            let s = &slip.screw;
+            let gm = s.m + s.inertia * (2.0 * PI / s.p).powi(2) + slip.m_r;
+            let frame = 1.0 / num(path(&scene, &["scenario", "output_rate"]));
+            let acc = |o: &Out| {
+                let v = o.run.dof("v", s.name);
+                (v[last] - v[last - 1]) * o.run.rate()
+            };
+            let (aa, ab) = (acc(&a), acc(&b));
+            let (fa, fb) = (fr(&a, s.name), fr(&b, s.name));
+            let a_tol = 2.0 * tol / gm * (frame / h).round();
+            println!(
+                "{case} Slip: acceleration {aa:.10e} against the twin's {ab:.10e} (off by \
+                 {:.3e}, tolerance {a_tol:.3e}); friction {fa:.10e} against {fb:.10e} (off by \
+                 {:.3e})",
+                aa - ab,
+                fa - fb
+            );
+            assert!(
+                (aa - ab).abs() <= a_tol,
+                "{case} Slip: acceleration {aa} against its twin's {ab}"
+            );
+            assert!(
+                (fa - fb).abs() <= tol,
+                "{case} Slip: friction {fa} against its twin's {fb}"
+            );
+        }
     }
 }
 
@@ -21518,6 +21817,13 @@ const ENERGY_FINDINGS: &[(&str, Frames, &str)] = &[
         Frames::Windows(LATCH_RELEASE),
         LATCH_LET_GO,
     ),
+    // rung AJ.11 (1.23.1): #27's pair, the lagged push's first steps
+    (
+        "slide_pressed",
+        Frames::Windows(PRESSED_START),
+        LAGGED_PUSH_START,
+    ),
+    ("thread_pushed", Frames::All, LAGGED_PUSH_START),
 ];
 
 /// The frames a finding leaves out of the verdict.
@@ -21666,6 +21972,39 @@ const LATCH_RELEASE: &[(f64, f64)] = &[(0.728, 0.728)];
 const LATCH_LET_GO: &str = "the lid's nose, a point, leaves the tooth's border within a step, so its 7.75 N falls \
      to zero in one step: the frame after the release holds that step's balance alone, not yet first order \
      (ratio 3.03 for 2 there, 1.95 at the next frame)";
+
+/// `slide_pressed`'s window (rung AJ.11): its first three frames, 0.001 to
+/// 0.003 s, the walk's frames outside the bound, measured on its first walk
+/// ([`LAGGED_PUSH_START`]); every frame after them is judged.
+const PRESSED_START: &[(f64, f64)] = &[(0.001, 0.003)];
+
+/// A finding's reason (rung AJ.11, measured when #27's pair joined the walk
+/// off `RED`): a world slide's and a thread's friction bound reads a
+/// contact's push of the last accepted step (`Solver::contact_push`), and
+/// at the first step that is the lay's, which solves no contact, so a body
+/// the push holds slides from rest for a step (`thread_pushed`'s screw two,
+/// under a 100 N load: the second step's bound reads the push the first
+/// gave, 98.51 N, and does not stop the first step's speed) and then
+/// sticks.  The stick takes the speed those steps gave, `M (a_1 h)^2 / 2`
+/// and its like, into the balance: a loss in h^2, set at the first frame
+/// and constant after it.  The balance's ratio from a step to its half at
+/// the first frame is 2.80 and 2.50 (h, h / 2, h / 4) on `slide_pressed`
+/// and 3.94 and 3.89 on `thread_pushed`, and R = 2 B(h / 2) - B(h) is
+/// -4.488e-8 J and -9.69e-6 J there and the same at the run's end (-4.488e-8
+/// and -1.034e-5 J), where B(h) is 1.363e-5 and 7.640e-5 J (a probe of rung
+/// AJ.11's, not kept: the two cases' scenes at h, h / 2 and h / 4).  An h^2
+/// term in B reads as -1/2 of itself in R, which the bound's model (B the
+/// sum of C h and B0) takes for a step-free part.  `slide_pressed`'s first-order balance
+/// (its sliding block's) outgrows it by its fourth frame; `thread_pushed`'s
+/// (its back-driving screw's) stays near it for the run (R about RHO B(h)
+/// at the end), so the run is a finding at every frame, its records and
+/// their identities judged throughout.  Its slip is held step by step by
+/// `the_contact_pair_matches_its_bumper_twin_but_for_the_first_steps_slip`
+/// (the held bodies' places to the first steps' slip derived, within
+/// `newton_tol` h^2 / M a step).
+const LAGGED_PUSH_START: &str = "a body held by a contact's lagged push slides from rest for its first step or two \
+     (the lay solves no contact, so the first step's bound reads none), and the stick that follows takes that \
+     speed's energy into the balance: an h^2 loss set at the first frame (ratio 3.94 for 2 on thread_pushed)";
 
 /// A finding's reason (C.5, C.4b's verifier's fault 2): `T1/faults` starts
 /// with body B 1 mm into its stop, and the first step pushes it out, an
@@ -24203,10 +24542,10 @@ const RED: &[(&str, &str, &str)] = &[
     // Rung AF.6: a joint's friction row whose rate a loop's rows fix takes the slip at that
     // rate's sign, never a stick that repeats the loop's rows (`Solver::loop_determined`), and
     // fourbar_drag left, the list empty again (its readers take an empty list, as at AD.4).
-    // Rung AJ.11 (1.23.1): #27's pair (triage 0031), each red by its own number (each runs, exit
-    // 0, reads, and its held body slides: the friction row the bound without the contact's push)
-    ("slide_pressed", "a contact's push in a joint's friction", "Hold's friction at the end"),
-    ("thread_pushed", "a contact's push in a joint's friction", "Hold's friction at the end"),
+    // Rung AJ.11 (1.23.1): #27's pair (triage 0031), each red by its own number (each ran, exit
+    // 0, read, and its held body slid: the friction row the bound without the contact's push),
+    // left in the commit whose world slide and thread read the contact's push
+    // (`Solver::contact_push`), the list empty again
 ];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the

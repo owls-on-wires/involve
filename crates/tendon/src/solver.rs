@@ -1939,6 +1939,50 @@ impl Solver {
         self.thrust = thrust;
     }
 
+    /// The push the contacts gave `body` at the last committed step (rung
+    /// AJ.11, 1.23.1's item 10; GitHub #27, triage 0031): each contact
+    /// with an end on it, its normal force `lk` along its normal at the
+    /// last committed pose (`+lk nu` on body a, `-lk nu` on body b), summed
+    /// as a world force, and the same forces' generalised force on the
+    /// coordinate `dof` (`lk` times the contact's row there, as `J^T lk`
+    /// enters the step's Q).  None when no contact with an end on the body
+    /// pushes, so a scene without one adds nothing and its bits stay.
+    ///
+    /// The world slide's and the thread's friction bounds read it (the
+    /// force on the body, its part across the slide's axis or along the
+    /// screw's), lagged one step as `THRUST_LAG`'s pull and the reaction rows'
+    /// `pin_normal` are (the owner's ruling 2 (a) of 1.17.0: first order,
+    /// no Jacobian column): a contact's normal is a multiplier of the step,
+    /// and the bound in the step's own Newton would tie each friction row
+    /// to it.  At the first step the last committed step is the lay, which
+    /// solves no contact (`lk` zero there), so that step's bound reads no
+    /// push.  The contact's own friction force (`fk`) is not read: item 10
+    /// names its normal.
+    fn contact_push(&self, body: usize, dof: usize) -> Option<(V3, f64)> {
+        let mut push = None;
+        for (k, c) in self.model.contacts.iter().enumerate() {
+            let sign = if c.a == body {
+                1.0
+            } else if c.b == body {
+                -1.0
+            } else {
+                continue;
+            };
+            let (Some(ev), Some(&l)) = (self.last.ck.get(k), self.lk.get(k)) else {
+                continue;
+            };
+            // an open contact carries none (and its normal may be the closed form's NaN where
+            // no gap was found): nothing to add
+            if l == 0.0 {
+                continue;
+            }
+            let (f, q) = push.get_or_insert(([0.0; 3], 0.0));
+            *f = add(*f, scale(sign * l, ev.gap.nu));
+            *q += l * ev.j[dof];
+        }
+        push
+    }
+
     /// A stop's gap, its Jacobian, and face b's point (`_stop_gap`).
     fn stop_gap(&self, k: usize, joints: &Joints) -> (f64, Vec<f64>) {
         let md = &self.model;
@@ -2763,7 +2807,15 @@ impl Solver {
                         fz -= je.m;
                     }
                 }
-                let qd = qc[bdof] + qe[bdof] + qm[bdof];
+                let mut qd = qc[bdof] + qe[bdof] + qm[bdof];
+                // a contact's push on the screw (rung AJ.11, GitHub #27): its normal of the last
+                // committed step, in F_z along the axis and in Q on the travel, as a bumper's
+                // force enters both through f3 and qc (`contact_push`; a ram's load on the tip,
+                // which 1.23.0 left out and the thread ran back under), no `dnf` column
+                if let Some((f, q)) = self.contact_push(fr.body, bdof) {
+                    fz += dot(f, ax);
+                    qd += q;
+                }
                 let acc = (v1[bdof] - self.v[bdof]) / h;
                 let n = th.normal(acc, fz, qd);
                 let per = fr.mu * th.per_normal();
@@ -2858,7 +2910,14 @@ impl Solver {
                     nf[i] += fr.mu * fr.radius * self.thrust[fr.body];
                     continue;
                 }
-                let ftot = self.add_loads(fr.body, add(f3[fr.body], scale(b.mass, md.g)), t1);
+                let mut ftot = self.add_loads(fr.body, add(f3[fr.body], scale(b.mass, md.g)), t1);
+                // a contact's push on the body (rung AJ.11, GitHub #27): its normal of the last
+                // committed step, the part across the axis in the normal force (a presser foot or
+                // a latch pressing the slide, which 1.23.0 left out), no column in `dnf` below:
+                // `e` turns with it, its size does not move with the step's unknowns
+                if let Some((f, _)) = self.contact_push(fr.body, bdof) {
+                    ftot = add(ftot, f);
+                }
                 let ax = dot(ftot, b.frame.axis);
                 let fp = sub(ftot, scale(ax, b.frame.axis));
                 let fpn = norm(fp);
