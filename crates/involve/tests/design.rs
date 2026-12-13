@@ -98,7 +98,8 @@ fn each_class_triggers_and_just_does_not() {
         // (`pin/load/`, made by `pin/load/make.py`)
         "pin/load/fixtures.json",
         // rung AJ.10 (1.23.1, GitHub #25's pin side): a pin laid open within eps_p beside a law
-        // held at gap 0, #25's minimal and its closed twin (`pin/law/`, its meshes dropped)
+        // held at gap 0, #25's minimal and its closed twin (`pin/law/`, its meshes dropped);
+        // since rung AI.6 (1.24.0) none of the three is warned, the WARN retired
         "pin/law/fixtures.json",
         // rung AB.5 (1.18.0): a belt's grip, either side of the capstan limit and of the limit
         // over its safety_factor (`belt/`, made by `belt/make.py`)
@@ -2040,101 +2041,29 @@ fn a_pin_past_its_limit_is_refused_and_past_its_share_warned() {
 
 // ---- rung AJ.10 (1.23.1, GitHub #25's pin side): a pin laid open beside a held law ----
 
-/// The pin class's WARN for a pin laid open within `eps_p` beside a law
-/// held at gap 0 (rung AJ.10, triage 0029): #25's minimal (`pin/law/open`)
-/// gives one finding, region `pin heel_pin: law esc_fixed`, whose gap is
-/// the twins' own difference (their `point_a`'s z, the closed twin's gap
-/// under `GAP_HOLD`, 1e-12 m), and whose run stops on that law's row;
-/// the closed twin gives none and runs its whole duration with no event.
-/// The closed twin with its drive started off the lay (`pin/law/driven`,
-/// the Key at 0.002 rad at t = 0; attempt 1's verifier's probe) is warned
-/// with the drive named and no word of `eps_p`, its gap the pin's points'
-/// distance at that start pose, and its run stops on the law's row too.
+/// GitHub #25's pin side (triage 0029): `pin/law/open` (#25's minimal, `heel_pin` laid 5e-8 m
+/// open beside law `esc_fixed` held at gap 0), its closed twin `pin/law/closed`, and
+/// `pin/law/driven` (the closed twin with the Key's drive at 0.002 rad at t = 0, the pin
+/// 0.128 mm open at the start).  Rung AJ.10 warned the first and third (region `pin heel_pin:
+/// law esc_fixed`), predicting the stop each run made on the law's row in its first step.
+/// Rung AI.6 (1.24.0's item 8, bin (a)) gives each row its own gam, the law's its follower's
+/// mass, not the scene's largest, and the step settles the pin's closing: all three run their
+/// whole duration with no step halved, so the WARN, predicting a stop the step no longer
+/// makes, was retired (the owner's ruling on AI.6; #30's lesson: a finding is what its
+/// fixture's run does).  Held here both ways: no `pin` finding on any of the three, and each
+/// run exits 0 with no step halved (a change that brings the stop back fails here).
 #[test]
-fn a_pin_laid_open_beside_a_held_law_is_warned_and_its_closed_twin_not() {
-    let (open, closed) = (fixture("pin/law/open"), fixture("pin/law/closed"));
-    let z = |sc: &Path| {
-        let j = scene_json(sc);
-        let pin = &arr(j.get("tendons").unwrap().get("pins").unwrap())[0];
-        arr(pin.get("point_a").unwrap())[2].as_f64().unwrap()
-    };
-    let opened = (z(&open) - z(&closed)).abs();
-    let f = findings_of(&open, "pin");
-    assert_eq!(f.len(), 1, "{f:?}");
-    let f = &f[0];
-    assert_eq!(s(f, "level"), "WARN");
-    assert_eq!(s(f, "region"), "pin heel_pin: law esc_fixed");
-    let reason = s(f, "reason");
-    // the gap in metres, `(G m) apart` as the reason prints it
-    let gap_of = |reason: &str| -> f64 {
-        reason
-            .split(" m) apart")
-            .next()
-            .and_then(|x| x.rsplit('(').next())
-            .and_then(|x| x.parse().ok())
-            .unwrap_or_else(|| panic!("no gap in metres: {reason}"))
-    };
-    let gap = gap_of(reason);
-    assert!(
-        (gap - opened).abs() <= 1e-3 * opened,
-        "gap {gap:e} m against the twins' {opened:e} m"
-    );
-    for want in [
-        "within eps_p",
-        "law esc_fixed is at gap",
-        "on TypeBar",
-        "GitHub #25",
-    ] {
-        assert!(reason.contains(want), "{want} in {reason}");
-    }
-    assert!(
-        s(f, "adjustment").starts_with("lay the loop closed"),
-        "{f:?}"
-    );
-    assert!(findings_of(&closed, "pin").is_empty());
-    // the closed twin, its drive started off the lay: the drive named, not
-    // eps_p, and the gap at the start pose past eps_p (PIN_GAP's top), so
-    // "within eps_p" would be false of it
-    let driven = fixture("pin/law/driven");
-    let doc = scene_json(&driven);
-    let angle = arr(&arr(arr(doc.get("drives").unwrap())[0].get("angle").unwrap())[0])[1]
-        .as_f64()
-        .unwrap();
-    let f = findings_of(&driven, "pin");
-    assert_eq!(f.len(), 1, "{f:?}");
-    let f = &f[0];
-    assert_eq!(s(f, "region"), "pin heel_pin: law esc_fixed");
-    let reason = s(f, "reason");
-    for want in [
-        "laid closed",
-        &format!("the drive of Key at {angle:.6e} rad differs from the lay's 0"),
-        "law esc_fixed is at gap",
-    ] {
-        assert!(reason.contains(want), "{want} in {reason}");
-    }
-    assert!(!reason.contains("eps_p"), "{reason}");
-    assert!(
-        gap_of(reason) > involve_scene::validate::PIN_GAP.hi,
-        "{reason}"
-    );
-    assert!(
-        s(f, "adjustment").starts_with("start the drive at the lay's value"),
-        "{f:?}"
-    );
-    // the runs: the open lay stops on the law's row, the closed one runs
+fn a_pin_laid_open_beside_a_held_law_runs_and_is_not_warned() {
     let d = tmp("pin_law");
-    let o = run(&[&"run", &open, &"--out", &d.join("open.isim")]);
-    let err = text(&o.stderr);
-    assert_eq!(o.status.code(), Some(1), "{err}");
-    assert!(err.contains("law row of law \"esc_fixed\""), "{err}");
-    let o = run(&[&"run", &closed, &"--out", &d.join("closed.isim")]);
-    let out = text(&o.stdout);
-    assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
-    assert!(out.contains(" 0 events, "), "{out}");
-    let o = run(&[&"run", &driven, &"--out", &d.join("driven.isim")]);
-    let err = text(&o.stderr);
-    assert_eq!(o.status.code(), Some(1), "{err}");
-    assert!(err.contains("law row of law \"esc_fixed\""), "{err}");
+    for twin in ["open", "closed", "driven"] {
+        let sc = fixture(&format!("pin/law/{twin}"));
+        let f = findings_of(&sc, "pin");
+        assert!(f.is_empty(), "{twin}: {f:?}");
+        let o = run(&[&"run", &sc, &"--out", &d.join(format!("{twin}.isim"))]);
+        let out = text(&o.stdout);
+        assert_eq!(o.status.code(), Some(0), "{twin}: {}", text(&o.stderr));
+        assert!(out.contains("(0 halved,"), "{twin}: {out}");
+    }
     let _ = std::fs::remove_dir_all(&d);
 }
 

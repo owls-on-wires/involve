@@ -2,8 +2,8 @@
  {
   "scene": "pin/law/open/scene.json",
   "class": "pin",
-  "want": "WARN",
-  "why": "GitHub #25's minimal (triage 0029): heel_pin laid 5e-8 m open, within eps_p, beside law esc_fixed laid at gap 0 on TypeBar, a joint of the loop"
+  "want": "none",
+  "why": "GitHub #25's minimal (triage 0029): heel_pin laid 5e-8 m open, within eps_p, beside law esc_fixed laid at gap 0 on TypeBar, a joint of the loop; WARN from rung AJ.10, none since rung AI.6, whose step (each row's gam in its own units) runs it"
  },
  {
   "scene": "pin/law/closed/scene.json",
@@ -14,7 +14,7 @@
  {
   "scene": "pin/law/driven/scene.json",
   "class": "pin",
-  "want": "WARN",
-  "why": "the closed twin with the Key's drive at 0.002 rad at t = 0 (attempt 1's verifier's probe): laid closed, opened 0.128 mm at the run's start by the drive, beside law esc_fixed at gap 0; the reason names the drive, not eps_p"
+  "want": "none",
+  "why": "the closed twin with the Key's drive at 0.002 rad at t = 0 (AJ.10's attempt 1's verifier's probe): laid closed, opened 0.128 mm at the run's start by the drive, beside law esc_fixed at gap 0; WARN from rung AJ.10, none since rung AI.6, whose step runs it"
  }
 ]
