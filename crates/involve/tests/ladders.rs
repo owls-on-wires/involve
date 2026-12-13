@@ -449,7 +449,462 @@ const CASES: &[&dyn Case] = &[
     // of a world slide and of a thread, on RED until the bounds read the contact (the same rung)
     &ContactSlidePress,
     &ContactScrewPush,
+    // rung AI.2 (1.24.0): the regularized fallback's cases, bin (c) of AI.0's derivation (#21's
+    // cup) and #22's dead point, each its exhibit's minimal scene, committed red (the step does
+    // not converge on 1.23.1's solver) and green with the fallback in the step
+    &SoftCup,
+    &SoftDeadPoint,
 ];
+
+// -- the regularized fallback's cases (rung AI.2) --------------------------------------------------------
+
+/// The fallback's creep bound, δ (m): `involve_tendon`'s `SOFT_CREEP`, which is `STOP_PAST`
+/// (the depth past a face that is an event), read as the binary prints that (`stop_past`).
+/// A stuck row creeps at most this at its farthest point over the run while its load is
+/// within `1 / sqrt(2)` of its bound (`soft.rs`'s module doc; AI.1's `soft_incline_creep`).
+fn soft_creep() -> f64 {
+    limit("stop_past")
+}
+
+/// The frame at or after `t` (the run's frames' times).
+fn frame_from(times: &[f64], t: f64) -> usize {
+    times
+        .iter()
+        .position(|&x| x >= t - 1e-12)
+        .unwrap_or(times.len() - 1)
+}
+
+/// The frame at or before `t`.
+fn frame_before(times: &[f64], t: f64) -> usize {
+    times.iter().rposition(|&x| x <= t + 1e-12).unwrap_or(0)
+}
+
+/// Body `bi`'s place and turn at frame `f` (trajectory.npz's `X` and `Q`, the scene's bodies'
+/// order).
+fn pose_at(out: &Out, f: usize, bi: usize) -> ([f64; 3], [f64; 4]) {
+    let (xs, x) = &out.traj["X"];
+    let (qs, q) = &out.traj["Q"];
+    let (nx, nq) = (xs[1] * 3, qs[1] * 4);
+    let xb = &x[f * nx + 3 * bi..f * nx + 3 * bi + 3];
+    let qb = &q[f * nq + 4 * bi..f * nq + 4 * bi + 4];
+    ([xb[0], xb[1], xb[2]], [qb[0], qb[1], qb[2], qb[3]])
+}
+
+/// Contact `name`'s index among the scenario's contacts.
+fn contact_index(scene: &Json, name: &str) -> usize {
+    arr(path(scene, &["scenario", "contacts"]))
+        .iter()
+        .position(|c| st(c, "name") == name)
+        .unwrap_or_else(|| panic!("no contact {name}"))
+}
+
+/// Guide `guide` of body `name`, as JSON.
+fn guide_of<'a>(scene: &'a Json, name: &str, guide: &str) -> &'a Json {
+    arr(path(body(scene, name), &["guides"]))
+        .iter()
+        .find(|g| st(g, "name") == guide)
+        .unwrap_or_else(|| panic!("{name} has no guide {guide}"))
+}
+
+/// A body's quaternion at the lay (identity where the scene gives none).
+fn turn_of(b: &Json) -> [f64; 4] {
+    b.get("quaternion").map_or([0.0, 0.0, 0.0, 1.0], |q| {
+        let v = common::nums(q);
+        [v[0], v[1], v[2], v[3]]
+    })
+}
+
+/// The turn of `angle` rad about the unit axis `a`.
+fn axis_turn(a: [f64; 3], angle: f64) -> [f64; 4] {
+    let (s, c) = (0.5 * angle).sin_cos();
+    [a[0] * s, a[1] * s, a[2] * s, c]
+}
+
+/// The largest |gap| of contact column `k` over frames `f0..=f1`.
+fn largest_gap(out: &Out, k: usize, f0: usize, f1: usize) -> f64 {
+    let g = out.run.a("contact_gap");
+    (f0..=f1).map(|f| g.at(f, k).abs()).fold(0.0, f64::max)
+}
+
+/// Contact column `k`'s friction force at frame `f` (world, N).
+fn contact_friction_at(out: &Out, k: usize, f: usize) -> [f64; 3] {
+    let fr = out.run.a("contact_friction");
+    [fr.at(f, 3 * k), fr.at(f, 3 * k + 1), fr.at(f, 3 * k + 2)]
+}
+
+/// 1 where the run regularized a step, else 0 (the cases' last row: the fallback is what
+/// they are for).
+fn regularized_any(out: &Out) -> f64 {
+    if out.regularized.is_empty() { 0.0 } else { 1.0 }
+}
+
+/// GitHub #21's minimal scene (rung AI.2; triage 0025, bin (c) of AI.0's derivation: a free
+/// body on two friction faces of a moving part), its meshes left out (`--no-check`): a free
+/// disc (the trebuchet's projectile, radius R) seated in a right-angle cup on an arm, a hinge
+/// whose axis runs through its frame's origin, against a wall and a floor, both mu 0.5,
+/// gravity into the cup's corner; the arm held by its `angle` table until its second row, then
+/// turned at the table's last slope, w.  The turn's start is a corner of the given motion,
+/// which catches the disc (the walk's [`CORNERS`]); the disc leaves a face and lands back,
+/// and on 1.23.1 the rigid step stopped as the faces traded its load (0.057682 s, "the step
+/// does not converge", its worst row `cup_wall`'s friction): two faces' friction holding one
+/// body's turn is statically indeterminate (the turn's moment balance fixes their difference,
+/// not their size), and the active-set Newton finds no rigid answer at the halving's floor.
+/// The fallback regularizes those steps, and arms the run (`SOFT_ARMED`).
+///
+/// The derivation, from the time the disc is last seated on both faces (the last
+/// `contact_close` of either) to the run's end T:
+///
+/// - **seated**: each face's gap within `stop_past` at every frame (a gap past it is an
+///   event);
+/// - **held**: the faces' push on the disc, at T, is what keeps it riding the arm: the disc's
+///   centre c (the arm's frame, as laid: it does not move on the arm while seated) turns at w
+///   about the axis a through the arm's origin, so its acceleration is the centripetal `-w^2
+///   r`, `r = c - (c . a) a`; the push is `m (-w^2 r - g')`, `g'` gravity in the arm's frame
+///   at T (the arm turned by its table's last value about a), along each face's normal.
+///   Tolerance: backward Euler's lag of a circle's acceleration, `m w^3 |r| h` (the step's
+///   velocity is a chord, its change a step behind), plus the two faces' rows' `newton_tol`;
+/// - **displacement within δ**: the disc's slip on the cup over the hold, R times its turn on
+///   the arm plus its centre's move on the arm, within δ ([`soft_creep`]: the creep bound
+///   while the faces' load ratio is within `1 / sqrt(2)`);
+/// - that load ratio at T, `|F| / (mu N)` the larger of the two faces', within `1 / sqrt(2)`;
+/// - **regularized**: at least one step the fallback solved.
+///
+/// The energy balance is the walk's: the case is walked at h and h / 2 as every case, its
+/// catch at the table's corner named in [`CORNERS`].  The friction is not derived: its size
+/// is the indeterminate one, set by the catch.  Static.
+struct SoftCup;
+
+/// The cup's numbers, from a scene: (disc mass, its radius, its centre on the arm, the arm's
+/// axis on its frame, the arm's last angle and its last rate, gravity on the arm's frame at
+/// the end, the wall's and the floor's normals on the arm's frame).
+struct Cup {
+    m: f64,
+    radius: f64,
+    c: [f64; 3],
+    w: f64,
+    r: [f64; 3],
+    g: [f64; 3],
+    normals: [[f64; 3]; 2],
+}
+
+impl SoftCup {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's symbols (the case's doc): o, a, c, g, r, w, and a table's rows"
+    )]
+    fn cup(scene: &Json) -> Cup {
+        let arm = body(scene, "Arm");
+        let disc = body(scene, "Disc");
+        let q0 = turn_of(arm);
+        let o = v3(path(arm, &["position"]));
+        let axis = unit(v3(path(arm, &["axis"])));
+        let a = qrot(qinv(q0), axis);
+        let c = qrot(qinv(q0), sub(v3(path(disc, &["position"])), o));
+        let drive = arr(path(scene, &["drives"]))
+            .iter()
+            .find(|d| st(d, "body") == "Arm")
+            .unwrap();
+        let rows: Vec<Vec<f64>> = arr(path(drive, &["angle"]))
+            .iter()
+            .map(common::nums)
+            .collect();
+        let (p, l) = (&rows[rows.len() - 2], &rows[rows.len() - 1]);
+        let dur = num(path(scene, &["scenario", "duration"]));
+        assert!(
+            (l[0] - dur).abs() <= 1e-12,
+            "the arm's table ends at the run's end"
+        );
+        let w = (l[1] - p[1]) / (l[0] - p[0]);
+        let turn = qmul(axis_turn(axis, l[1]), q0);
+        let g = qrot(qinv(turn), gravity(scene));
+        let r = sub(c, scale(dot(c, a), a));
+        let normal = |n: &str| unit(v3(path(guide_of(scene, "Arm", n), &["normal"])));
+        Cup {
+            m: num(path(disc, &["mass"])),
+            radius: num(path(guide_of(scene, "Disc", "rim"), &["radius"])),
+            c,
+            w,
+            r,
+            g,
+            normals: [normal("wall"), normal("floor")],
+        }
+    }
+
+    /// The frame from which the disc is seated on both faces: at or after the last
+    /// `contact_close` of either face.
+    fn seated_from(out: &Out) -> usize {
+        let t = out
+            .run
+            .events
+            .iter()
+            .filter(|e| e.monitor == "contact_close")
+            .filter(|e| {
+                e.detail
+                    .iter()
+                    .any(|(k, v)| k == "contact" && (v == "cup_wall" || v == "cup_floor"))
+            })
+            .map(|e| e.t)
+            .fold(0.0, f64::max);
+        frame_from(&out.run.t, t)
+    }
+}
+
+impl Case for SoftCup {
+    fn name(&self) -> &'static str {
+        "soft_cup"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let cp = Self::cup(scene);
+        let tol = newton_tol_of(scene);
+        let delta = soft_creep();
+        let push = scale(cp.m, sub(scale(-cp.w * cp.w, cp.r), cp.g));
+        let lag = cp.m * cp.w.abs().powi(3) * norm(cp.r) * h + 2.0 * tol;
+        let mut ex = Vec::new();
+        for face in ["cup_wall", "cup_floor"] {
+            ex.push(Expected {
+                quantity: label(format!(
+                    "{face}: seated over the hold, its largest gap within stop_past (m)"
+                )),
+                value: 0.0,
+                tol: delta,
+            });
+        }
+        for (k, face) in ["wall", "floor"].iter().enumerate() {
+            ex.push(Expected {
+                quantity: label(format!(
+                    "the cup's push on the disc along the {face}'s normal at the end, m (-w^2 r \
+                     - g') = {:.9} (N)",
+                    dot(push, cp.normals[k])
+                )),
+                value: dot(push, cp.normals[k]),
+                tol: lag,
+            });
+        }
+        ex.push(Expected {
+            quantity: label(format!(
+                "the disc's slip on the cup over the hold, R = {} m times its turn on the arm \
+                 plus its centre's move, within delta (m)",
+                cp.radius
+            )),
+            value: 0.0,
+            tol: delta,
+        });
+        ex.push(Expected {
+            quantity: "the faces' load ratio |F| / (mu N) at the end, within 1 / sqrt(2)",
+            value: 0.0,
+            tol: std::f64::consts::FRAC_1_SQRT_2,
+        });
+        ex.push(Expected {
+            quantity: "regularized steps (1 where any)",
+            value: 1.0,
+            tol: 0.0,
+        });
+        let _ = cp.c;
+        ex
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let cp = Self::cup(sc);
+        let (ia, id) = (body_index(sc, "Arm"), body_index(sc, "Disc"));
+        let ks = [
+            contact_index(sc, "cup_wall"),
+            contact_index(sc, "cup_floor"),
+        ];
+        let last = out.run.t.len() - 1;
+        let f0 = Self::seated_from(out);
+        let mut got = Vec::new();
+        for &k in &ks {
+            got.push(largest_gap(out, k, f0, last));
+        }
+        // the faces' push at the end, on the arm's frame
+        let (_, qa) = pose_at(out, last, ia);
+        let n = out.run.a("contact_normal");
+        let mut push = [0.0; 3];
+        for (j, &k) in ks.iter().enumerate() {
+            let nw = qrot(qa, cp.normals[j]);
+            push = add(
+                push,
+                add(scale(n.at(last, k), nw), contact_friction_at(out, k, last)),
+            );
+        }
+        let push = qrot(qinv(qa), push);
+        for nrm in cp.normals {
+            got.push(dot(push, nrm));
+        }
+        // the slip: the disc's turn and place on the arm, from the hold's start to the end
+        let on_arm = |f: usize| {
+            let (xa, qa) = pose_at(out, f, ia);
+            let (xd, qd) = pose_at(out, f, id);
+            (qmul(qinv(qa), qd), qrot(qinv(qa), sub(xd, xa)))
+        };
+        let (r0, p0) = on_arm(f0);
+        let (r1, p1) = on_arm(last);
+        let d = qmul(r1, qinv(r0));
+        let turn = 2.0 * norm([d[0], d[1], d[2]]).atan2(d[3].abs());
+        got.push(cp.radius * turn + norm(sub(p1, p0)));
+        let ratio = ks
+            .iter()
+            .map(|&k| {
+                let mu = num(path(&arr(path(sc, &["scenario", "contacts"]))[k], &["mu"]));
+                norm(contact_friction_at(out, k, last)) / (mu * n.at(last, k))
+            })
+            .fold(0.0, f64::max);
+        got.push(ratio);
+        got.push(regularized_any(out));
+        got
+    }
+}
+
+/// GitHub #22's minimal scene (rung AI.2; triage 0026: AI.0 put it in bin (b), a dead point's
+/// stuck friction row repeating a rate the loop's rows fix, which the default `newton_tol`
+/// leaves stopping), its meshes left out (`--no-check`): a crank-rocker (a pin `knee` closing
+/// the coupler on the rocker) laid at its dead point, the crank's motor ramped in from rest,
+/// and on the rocker an arm, a hinge, whose pad rests by its weight on a fixed plate through
+/// the contact `rub` (mu 0.6).  On 1.23.1 the rigid step stopped at 0.0027 s ("the step does
+/// not converge", its worst row the loop's), the rocker still at its dead point and the pad
+/// stuck.  The fallback regularizes the steps through the dead point, as the rocker breaks
+/// away and the pad goes from stuck to slipping.
+///
+/// The derivation, over the fallback's window W (from the frame before its first regularized
+/// step to the frame after its last one's end):
+///
+/// - **seated**: rub's gap within `stop_past` at every frame of W;
+/// - **held**: at W's end the pad still rests on the plate by the arm's weight: the arm's
+///   moment about its own hinge (axis a through its origin o, as laid: the rocker has turned
+///   by under a nanoradian through W) balances the plate's push,
+///   `N ((p - o) x n) . a = -m ((c - o) x g) . a`, p the pad's point, c the arm's centre of
+///   mass, n the plate's normal.  Tolerance: the contact's row and the arm's momentum row each
+///   within `newton_tol`, `tol (1 + 1 / l)`, l the push's lever `|((p - o) x n) . a|`;
+/// - the pad slipping at W's end (the rocker away from its dead point): its friction at its
+///   bound `mu N`, within mu times the normal's tolerance plus `newton_tol`;
+/// - **displacement within δ**: the pad's material point (the arm's, at the contact point at
+///   W's start) moved within δ over W ([`soft_creep`]): the regularized steps let it creep no
+///   farther than the bound;
+/// - **regularized**: at least one step the fallback solved.
+///
+/// The energy balance is the walk's, as every case's.  Static.
+struct SoftDeadPoint;
+
+impl SoftDeadPoint {
+    /// The window W's first and last frames (the case's doc), from the run's regularized
+    /// steps.
+    fn window(out: &Out) -> (usize, usize) {
+        let first = out
+            .regularized
+            .iter()
+            .map(|r| r.0)
+            .fold(f64::INFINITY, f64::min);
+        let end = out
+            .regularized
+            .iter()
+            .map(|r| r.0 + r.1)
+            .fold(f64::NEG_INFINITY, f64::max);
+        if !first.is_finite() {
+            return (0, 0);
+        }
+        (frame_before(&out.run.t, first), frame_from(&out.run.t, end))
+    }
+
+    /// The arm's push from the plate, N, and its lever l (the case's doc).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's symbols (the case's doc): o, a, c, p, n, m"
+    )]
+    fn push(scene: &Json) -> (f64, f64) {
+        let arm = body(scene, "Arm");
+        let q0 = turn_of(arm);
+        let o = v3(path(arm, &["position"]));
+        let a = unit(v3(path(arm, &["axis"])));
+        let c = add(o, qrot(q0, v3(path(arm, &["com"]))));
+        let p = add(
+            o,
+            qrot(q0, v3(path(guide_of(scene, "Arm", "pad"), &["point"]))),
+        );
+        let plate = body(scene, "Plate");
+        let n = unit(qrot(
+            turn_of(plate),
+            v3(path(guide_of(scene, "Plate", "top"), &["normal"])),
+        ));
+        let m = num(path(arm, &["mass"]));
+        let lever = dot(cross(sub(p, o), n), a);
+        let load = -m * dot(cross(sub(c, o), gravity(scene)), a);
+        (load / lever, lever.abs())
+    }
+}
+
+impl Case for SoftDeadPoint {
+    fn name(&self) -> &'static str {
+        "soft_dead_point"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let (n, lever) = Self::push(scene);
+        let tol = newton_tol_of(scene);
+        let tol_n = tol * (1.0 + 1.0 / lever);
+        let mu = num(path(
+            &arr(path(scene, &["scenario", "contacts"]))[contact_index(scene, "rub")],
+            &["mu"],
+        ));
+        let delta = soft_creep();
+        vec![
+            Expected {
+                quantity: "rub: seated over the fallback's window, its largest gap within stop_past (m)",
+                value: 0.0,
+                tol: delta,
+            },
+            Expected {
+                quantity: label(format!(
+                    "rub's normal at the window's end, the arm's weight's moment over the pad's \
+                     lever {lever:.6} m: {n:.9} (N)"
+                )),
+                value: n,
+                tol: tol_n,
+            },
+            Expected {
+                quantity: label(format!(
+                    "rub's friction at the window's end, slipping at its bound mu N = {mu} x \
+                     {n:.9} (N)"
+                )),
+                value: mu * n,
+                tol: mu * tol_n + tol,
+            },
+            Expected {
+                quantity: "the pad's move over the fallback's window, within delta (m)",
+                value: 0.0,
+                tol: delta,
+            },
+            Expected {
+                quantity: "regularized steps (1 where any)",
+                value: 1.0,
+                tol: 0.0,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let k = contact_index(sc, "rub");
+        let ia = body_index(sc, "Arm");
+        let (f0, f1) = Self::window(out);
+        let pt = out.run.a("contact_point");
+        let p0 = [pt.at(f0, 3 * k), pt.at(f0, 3 * k + 1), pt.at(f0, 3 * k + 2)];
+        let (x0, q0) = pose_at(out, f0, ia);
+        let (x1, q1) = pose_at(out, f1, ia);
+        let local = qrot(qinv(q0), sub(p0, x0));
+        let moved = norm(sub(add(x1, qrot(q1, local)), p0));
+        vec![
+            largest_gap(out, k, f0, f1),
+            out.run.a("contact_normal").at(f1, k),
+            norm(contact_friction_at(out, k, f1)),
+            moved,
+            regularized_any(out),
+        ]
+    }
+}
 
 // -- a run ---------------------------------------------------------------------------------------------
 
@@ -462,6 +917,39 @@ struct Out {
     /// tendon.npz, trajectory.npz, events.csv as written, and summary.md
     /// with what a run cannot repeat masked ([`masked`]).
     bytes: Vec<(&'static str, Vec<u8>)>,
+    /// The steps the regularized fallback solved (rung AI.2,
+    /// `Counters::regularized`), each its start and length (s), from the
+    /// run's `solver.regularized` telemetry events ([`regularized`]); empty
+    /// where the run read without telemetry ([`read_out`]'s other callers).
+    regularized: Vec<(f64, f64)>,
+}
+
+/// The `solver.regularized` events of a run's telemetry file `tel` (rung AI.2): the solved
+/// ones' (start, length), and how many were tried and failed.  A missing file reads as none,
+/// as a run with telemetry on and no event (`involve_tendon::telemetry`: the file is made at
+/// the run's start) is an empty one.
+fn regularized(tel: &Path) -> (Vec<(f64, f64)>, usize) {
+    let text = std::fs::read_to_string(tel).unwrap_or_default();
+    let (mut solved, mut failed) = (Vec::new(), 0);
+    for line in text.lines() {
+        let j = loads(line).unwrap_or_else(|e| panic!("{}: {e}: {line}", tel.display()));
+        if j.get("name").and_then(Json::as_str) != Some("solver.regularized") {
+            continue;
+        }
+        let v = path(&j, &["value"]);
+        if num(path(v, &["solved"])) > 0.0 {
+            solved.push((num(path(v, &["t"])), num(path(v, &["h"]))));
+        } else {
+            failed += 1;
+        }
+    }
+    (solved, failed)
+}
+
+/// Whether a case is one of the regularized fallback's (rung AI.2, the `soft_*` cases): the
+/// only ladder cases on which [`run`] lets a run regularize a step.
+fn soft_case(tag: &str) -> bool {
+    tag.starts_with("soft_")
 }
 
 // `Out::array` (rung Q.7), trajectory.npz's array by name failing on one not written, went at
@@ -491,8 +979,13 @@ const FILES: [&str; 4] = ["tendon.npz", "trajectory.npz", "events.csv", "summary
 /// `involve run SCENE --out DIR FLAGS`, read back, the folder removed.
 fn run(scene: &Path, flags: &[String], tag: &str) -> Out {
     let out = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), &format!("ladders-{tag}"));
+    // the run's telemetry beside its folder (rung AI.2): its regularized steps, which no case
+    // but a `soft_*` one may take
+    let tel = out.with_extension("jsonl");
+    let _ = std::fs::remove_file(&tel);
     let t0 = Instant::now();
     let o = Command::new(BIN)
+        .env("INVOLVE_TELEMETRY", &tel)
         .arg("run")
         .arg(scene)
         .arg("--out")
@@ -510,8 +1003,20 @@ fn run(scene: &Path, flags: &[String], tag: &str) -> Out {
         String::from_utf8_lossy(&o.stdout),
         String::from_utf8_lossy(&o.stderr)
     );
-    let read = read_out(scene, &out, wall);
+    let mut read = read_out(scene, &out, wall);
     let _ = std::fs::remove_dir_all(&out);
+    let (solved, failed) = regularized(&tel);
+    let _ = std::fs::remove_file(&tel);
+    // the guard on the fallback (rung AI.2): every run of every other case takes its rigid step
+    // at every leaf, so its closed form is the rigid model's (AI.0's section 5.5: the ladder's
+    // holding tolerances are newton_tol's, 2000 times under the fallback's creep)
+    assert!(
+        soft_case(tag) || (solved.is_empty() && failed == 0),
+        "{tag}: the regularized fallback fired ({} solved, {failed} failed): a finding (rung \
+         AI.2's stop condition), not a tolerance",
+        solved.len()
+    );
+    read.regularized = solved;
     read
 }
 
@@ -537,7 +1042,12 @@ fn read_out(scene: &Path, out: &Path, wall: f64) -> Out {
             }
         })
         .collect();
-    Out { run, traj, bytes }
+    Out {
+        run,
+        traj,
+        bytes,
+        regularized: Vec::new(),
+    }
 }
 
 /// The case's folder.
@@ -21406,6 +21916,12 @@ const FLOOR_ULPS: f64 = 16.0;
 /// with none.
 const CATCHES: &[(&str, &str)] = &[
     (
+        "soft_cup",
+        "the disc thrown off the cup's wall and floor by the turn's start and landing back on \
+         each, the two faces trading its load (rung AI.2: the steps the regularized fallback \
+         takes)",
+    ),
+    (
         "cam_liftoff",
         "the fast follower, lifted off its cam before th*, landing back on the return (rung Z.4: \
          a law's catch, `law_touch`)",
@@ -21528,6 +22044,52 @@ const CATCHES: &[(&str, &str)] = &[
     ("L5/sweep_mu0.15", "mk2's carriage on its end stops"),
 ];
 
+/// The runs whose steps the regularized fallback takes (rung AI.2, `Counters::regularized`),
+/// each with why: on those steps every friction row is the smooth law, not Coulomb's box, so
+/// the run at h and the run at h / 2 may take different steps on it, and the balance's
+/// step-free part carries what the law gives up, which is not first order in h.  What it
+/// gives up is bounded (`soft.rs`): a stuck row creeps at most δ at the farthest point it
+/// carries over the run (the walk's [`soft_creep`], `STOP_PAST`) while its load is within `1
+/// / sqrt(2)` of its bound, so the work the law does that Coulomb's would not is at most the
+/// row's bound times δ.  The walk takes, at each frame, δ times the sum over the scene's
+/// contacts of mu times the largest normal force so far ([`regularized_so_far`]), once for
+/// the run at h and twice for the run at h / 2, as a catch's.  The ladder holds every other
+/// run to taking no regularized step (`run`'s guard), so only a run named here carries it.
+const REGULARIZED: &[(&str, &str)] = &[
+    (
+        "soft_cup",
+        "#21's cup: two faces' friction holding the disc's turn, regularized from the faces' \
+         trade of its load on (rung AI.2)",
+    ),
+    (
+        "soft_dead_point",
+        "#22's crank-rocker through its dead point, the pad's stuck friction regularized as the \
+         rocker breaks away (rung AI.2)",
+    ),
+];
+
+/// The regularized fallback's allowance at each frame of `run` (rung AI.2, [`REGULARIZED`]): δ
+/// times the sum over its contacts of mu times the largest normal force up to that frame.
+fn regularized_so_far(run: &Run) -> Vec<f64> {
+    let contacts = run
+        .scene
+        .get("scenario")
+        .and_then(|s| s.get("contacts"))
+        .map_or(&[][..], arr);
+    let delta = soft_creep();
+    let mut most = vec![0.0_f64; contacts.len()];
+    (0..run.t.len())
+        .map(|i| {
+            let mut sum = 0.0;
+            for (k, c) in contacts.iter().enumerate() {
+                most[k] = most[k].max(run.a("contact_normal").at(i, k).abs());
+                sum += num(path(c, &["mu"])) * most[k];
+            }
+            delta * sum
+        })
+        .collect()
+}
+
 /// The runs whose given motion has corners ([`corners`]), each with what
 /// gives it: the second jump the balance may make (C.4c, the main session's
 /// ruling on C.4b's first finding).  An `angle` table at the scene's step,
@@ -21537,6 +22099,11 @@ const CATCHES: &[(&str, &str)] = &[
 /// scene and fails a run with one that is not named here, and a run named
 /// here with none.
 const CORNERS: &[(&str, &str)] = &[
+    (
+        "soft_cup",
+        "the arm's angle table, held and then turned at its last slope from rest: the cup's jump \
+         in rate catches the disc (rung AI.2)",
+    ),
     (
         "law_wedge",
         "law_wedge_smooth's table, the incline with friction: started, stopped and reversed, the \
@@ -23674,7 +24241,7 @@ fn corners_so_far(corners: &[(f64, f64)], times: &[f64]) -> Vec<f64> {
 /// enters as a catch does, once for the run at h and twice for the run at h
 /// / 2 (R's weights): a step that is not on the table's rows meets a corner
 /// in part, in two steps, so R can carry from minus one to two of it.
-fn bound(wa: &Walked, wb: &Walked, named: (bool, bool), exempt: &[(f64, f64)]) -> Bound {
+fn bound(wa: &Walked, wb: &Walked, named: (bool, bool, bool), exempt: &[(f64, f64)]) -> Bound {
     let (a, b) = (&wa.run, &wb.run);
     let exempted = |t: f64| {
         let slack = 1e-9 * t.abs().max(1.0);
@@ -23698,6 +24265,12 @@ fn bound(wa: &Walked, wb: &Walked, named: (bool, bool), exempt: &[(f64, f64)]) -
     let given = corners(&a.scene);
     let (ca, cb) = (corners_so_far(&given, &a.t), corners_so_far(&given, &b.t));
     let (ba, bb) = (ecol(a, "balance"), ecol(b, "balance"));
+    // (rung AI.2) the regularized fallback's allowance, for a run named in REGULARIZED only
+    let (ga, gb) = if named.2 {
+        (regularized_so_far(a), regularized_so_far(b))
+    } else {
+        (vec![0.0; a.t.len()], vec![0.0; b.t.len()])
+    };
     let (mut worst, mut at, mut outside) = (0.0_f64, 0.0, 0);
     let (mut judged, mut judged_at, mut outside_at) = (0.0_f64, 0.0, Vec::new());
     for i in 0..n {
@@ -23706,7 +24279,9 @@ fn bound(wa: &Walked, wb: &Walked, named: (bool, bool), exempt: &[(f64, f64)]) -
             + fa[i]
             + 2.0 * fb[i]
             + if named.0 { ka[i] + 2.0 * kb[i] } else { 0.0 }
-            + if named.1 { ca[i] + 2.0 * cb[i] } else { 0.0 };
+            + if named.1 { ca[i] + 2.0 * cb[i] } else { 0.0 }
+            + ga[i]
+            + 2.0 * gb[i];
         let share = if r == 0.0 {
             0.0
         } else if rhs > 0.0 {
@@ -23758,6 +24333,7 @@ impl Walk {
         let named = (
             CATCHES.iter().any(|(n, _)| *n == a.name),
             CORNERS.iter().any(|(n, _)| *n == a.name),
+            REGULARIZED.iter().any(|(n, _)| *n == a.name),
         );
         Walk {
             name: a.name.clone(),
