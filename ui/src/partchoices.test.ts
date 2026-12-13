@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import { decodeDisplay, springLooks, type DisplayKind, type SpringInfo } from "./api";
 import { CARRIED, COLUMN_KINDS, LISTED_IN, columnColours, elementKinds, type ColumnKind } from "./components";
 import { jointSpringsOf } from "./jointspring";
+import { decodeShape } from "./shape";
 import { CHOICES_MAX, KIND_CHOICES, NODE_SIZES, asDrawn, choiceColour, choicesFor, choicesMissing, choicesOf, chosenCount, readColourChoices, resetWords, rowColours, rowLabels, ruleSized, sessionUse, sizeFields, viewerColours, withColour, withSessionColours } from "./partchoices";
 import { PALETTES, colourWords } from "./theme";
 
@@ -131,6 +132,58 @@ describe("as the rule sizes (ruleSized)", () => {
   it("as the scene says is the answer itself", () => {
     for (const a of all) expect(asDrawn(a, "scene")).toBe(a);
     for (const a of all) expect(asDrawn(a, "rule")).toEqual(ruleSized(a));
+  });
+
+  // AJ.12 (goal-v1.23.1 item 11, AH.9's open question): a body's `shape` is
+  // its geometry where it has no mesh, not a display field; the rule sizes
+  // glyphs and parts drawn from display fields and never drops a mesh, so
+  // it never drops a shape either.  `bodies` has `sizes: []` (AJ.0's audit),
+  // so this holds with no code change; the test keeps it so.
+  it("keeps a body's shape (and its mesh), while every size field of the table is still nulled", () => {
+    const shapes = [
+      { type: "box", size: [0.2, 0.1, 0.05] },
+      { type: "cylinder", radius: 0.03, length: 0.4, offset: { position: [0, 0, 0.1], quaternion: [0, 0, 0.7071067811865476, 0.7071067811865476] } },
+    ];
+    const bodies = [
+      { name: "Car", index: 0, mesh: null, shape: shapes[0] },
+      { name: "Weight", index: 1, mesh: null, shape: shapes[1] },
+      { name: "Frame", index: 2, mesh: { url: "/api/mesh?body=2" }, shape: null },
+    ];
+    // one entry of every other kind, each size field the table names given,
+    // and a cord's sheave and drum nodes (NODE_SIZES)
+    const sized = (fields: readonly string[]): Record<string, unknown> => Object.fromEntries(fields.map((f, i) => [f, i + 1]));
+    const answer: Record<string, unknown> = { bodies };
+    for (const [kind, c] of Object.entries(KIND_CHOICES)) if (kind !== "bodies") answer[kind] = [{ name: `${kind}1`, color: "#123456", ...sized(c.sizes) }];
+    (answer.cables as Record<string, unknown>[])[0]!.nodes = Object.entries(NODE_SIZES).map(([type, f]) => ({ type, body: "Car", ...sized(f) }));
+    const before = structuredClone(answer);
+    for (const r of [ruleSized(answer), asDrawn(answer, "rule")]) {
+      const out = r as Record<string, unknown>;
+      // the bodies as they were: shape, mesh and every other field
+      expect(out.bodies).toEqual(before.bodies);
+      (out.bodies as { shape: unknown }[]).forEach((b, i) => expect(decodeShape(b.shape)).toEqual(decodeShape(bodies[i]!.shape)));
+      expect(decodeShape((out.bodies as { shape: unknown }[])[0]!.shape)).not.toBeNull();
+      expect(decodeShape((out.bodies as { shape: unknown }[])[1]!.shape)).not.toBeNull();
+      // and still every size field of KIND_CHOICES and NODE_SIZES null, so the
+      // shape is kept by the table, not by a ruleSized that does nothing
+      let nulled = 0;
+      for (const [kind, c] of Object.entries(KIND_CHOICES)) {
+        const [e] = out[kind] as Record<string, unknown>[];
+        for (const f of c.sizes) {
+          expect(e![f], `${kind}.${f}`).toBeNull();
+          nulled++;
+        }
+        if (kind !== "bodies") expect(e!.color).toBe("#123456");
+      }
+      for (const n of (out.cables as { nodes: Record<string, unknown>[] }[])[0]!.nodes) {
+        for (const f of NODE_SIZES[n.type as string]!) {
+          expect(n[f], `node:${n.type as string}.${f}`).toBeNull();
+          nulled++;
+        }
+      }
+      expect(nulled).toBe(sizeFields().reduce((s, x) => s + x.fields.length, 0));
+    }
+    // the answer itself not touched
+    expect(answer).toEqual(before);
   });
 
   it("names every size field once, the table's and the nodes'", () => {
