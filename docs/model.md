@@ -1691,8 +1691,10 @@ free hinge carried by a prescribed shifter), is judged where the stroke
 closes it: at the first pose along the stroke where the gap is within
 `solver.stop_past` (1e-6) m, the finding at that time. The contact is
 walked between two of the stroke's poses in the stroke's own sub-steps
-(no body turning more than `design.hinge_substep` (0.39269908169872414)
-rad between two, the coordinates interpolated as the routes' are), and
+(the hinges up any body's chain turning, summed, no more than
+`design.hinge_substep` (0.39269908169872414) rad between two: a screw's
+turn, a ball's and a free body's are not counted; the coordinates
+interpolated as the routes' are), and
 the pose is found between two of those where the gap passes from open to
 past, or the patch from in front of the face to behind its plane beyond
 its extent: a dog turning fast enough to sweep past its lug and out of
@@ -3166,7 +3168,8 @@ rate gives is where its drive puts it then, without solving; every other
 joint is held at its scene pose (a joint only a motor moves too, and a
 note says so). Between two poses the routes are re-laid in sub-steps of
 at most `design.hinge_substep` (0.39269908169872414) rad of any body's
-turn.
+turn on the hinges up its chain, summed (a screw's turn, a ball's and a
+free body's are not counted).
 
 A closed loop (pins and slots) is closed at every pose: the joints its
 rows read that no drive gives follow the drives. At each sub-step,
