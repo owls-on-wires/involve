@@ -38,6 +38,21 @@
 
 use crate::Error;
 
+/// Relative: a linear table's knot whose two slopes differ by no more than
+/// this times the larger's size is no knot (neither convex nor concave;
+/// rung AJ.9, GitHub #12, triage 0016).  A row written to `d` significant
+/// digits moves by up to `0.5e-(d-1)` of itself, so a piece's chord slope
+/// moves by about that times `|y| / |dy| + |x| / |dx|`: #12's seam, rows to
+/// 12 digits on a piece 0.015 rad long at `q_a` 0.19, is 2.13e-11, under
+/// this by 47 times; 12-digit rows (5e-12 of themselves) stay under it on
+/// pieces down to a hundredth of their coordinate and their value (`2 x
+/// 100 x 5e-12`).  A real corner it reads as none turns by under
+/// 1e-9 of its slope: its two lines part by under `1e-9 |f'| dx` across a
+/// piece `dx`, 3e-10 rad on #12's slope-20 face, under any part's
+/// tolerance.  No shipped table has a knot in (0, 1e-9] (AJ.0's audit,
+/// query (c)), so none reads differently.
+pub const KNOT_SLOPE_ROUNDOFF: f64 = 1e-9;
+
 /// A law compiled for the step (rung Z.3): the table, its moments, its
 /// two coordinates and its sense.
 #[derive(Clone, Debug)]
@@ -321,31 +336,48 @@ impl Law {
     /// Whether the knot between global pieces `g - 1` and `g` is convex for
     /// the law's side: a linear table's corner where `s (f'_right -
     /// f'_left) > 0`, both pieces the table's (a table without a period
-    /// has no knot at its ends).  A spline has none (it is C^1).
+    /// has no knot at its ends), and the change more than roundoff
+    /// (`Law::turn`, rung AJ.9).  A spline has none (it is C^1).
     #[must_use]
-    #[expect(clippy::cast_possible_wrap, reason = "a piece count under LAW_ROWS")]
     pub fn convex(&self, g: i64) -> bool {
-        let n = self.pieces() as i64;
-        if self.spline || (self.period.is_none() && (g <= 0 || g >= n)) {
-            return false;
-        }
-        let (l, r) = (self.slope(g - 1), self.slope(g));
-        self.s * (r - l) > 0.0
+        self.turn(g) > 0.0
     }
 
     /// Whether the knot between global pieces `g - 1` and `g` is a crest
     /// for the law's side: a linear table's corner where `s (f'_right -
     /// f'_left) < 0`, the follower's side of it a convex region's outside
     /// (a ratchet tooth's tip, a polyline cam's corner), which a chord
-    /// between two points on the follower's side can pass below.
+    /// between two points on the follower's side can pass below; the
+    /// change more than roundoff (`Law::turn`, rung AJ.9).
     #[must_use]
-    #[expect(clippy::cast_possible_wrap, reason = "a piece count under LAW_ROWS")]
     pub fn concave(&self, g: i64) -> bool {
+        self.turn(g) < 0.0
+    }
+
+    /// The knot between global pieces `g - 1` and `g` for the law's side:
+    /// `s (f'_right - f'_left)`, or 0 where there is no knot: on a spline,
+    /// at a table's ends without a period, and (rung AJ.9, GitHub #12) where
+    /// the slopes differ by no more than [`KNOT_SLOPE_ROUNDOFF`] of the
+    /// larger's size.  Two rows written to 12 digits on one straight face
+    /// differ there by roundoff (#12's seam: 19.99999999957395 against 20,
+    /// 2.13e-11 relative), and the sign test read it as a convex knot,
+    /// whose second row, the next piece's line, lay 1.78e-12 rad under the
+    /// table: two rows nearly coincident, the step's residual growing with
+    /// each halving to its stop (triage 0016).  Under the threshold the
+    /// knot is neither convex nor concave, as rows exactly collinear always
+    /// were: the table and its value are as written, only the knot's
+    /// reading moves.
+    #[expect(clippy::cast_possible_wrap, reason = "a piece count under LAW_ROWS")]
+    fn turn(&self, g: i64) -> f64 {
         let n = self.pieces() as i64;
         if self.spline || (self.period.is_none() && (g <= 0 || g >= n)) {
-            return false;
+            return 0.0;
         }
-        self.s * (self.slope(g) - self.slope(g - 1)) < 0.0
+        let (l, r) = (self.slope(g - 1), self.slope(g));
+        if (r - l).abs() <= KNOT_SLOPE_ROUNDOFF * l.abs().max(r.abs()) {
+            return 0.0;
+        }
+        self.s * (r - l)
     }
 
     /// A linear table's global piece's slope, its chord's.
@@ -597,5 +629,135 @@ pub fn slip(
         dtn: [fpp * jb, dtn],
         fp,
         fpp,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{KNOT_SLOPE_ROUNDOFF, Law};
+
+    /// A linear law of sense `s` on `rows`, alone (no bodies, no point),
+    /// with a period of the rows' span or none.
+    fn linear(rows: &[[f64; 2]], s: f64, periodic: bool) -> Law {
+        let x: Vec<f64> = rows.iter().map(|r| r[0]).collect();
+        let span = x[x.len() - 1] - x[0];
+        Law {
+            name: "law".into(),
+            a: 0,
+            b: 1,
+            s,
+            y: rows.iter().map(|r| r[1]).collect(),
+            m: vec![0.0; x.len()],
+            x,
+            period: periodic.then_some(span),
+            spline: false,
+            bodies: (0, 0),
+            point: None,
+            mu: 0.0,
+        }
+    }
+
+    /// The relative slope change at knot `g` (`|r - l| / max(|l|, |r|)`).
+    fn change(l: &Law, g: i64) -> f64 {
+        let (a, b) = (l.slope(g - 1), l.slope(g));
+        (b - a).abs() / a.abs().max(b.abs())
+    }
+
+    /// Rung AJ.9 (GitHub #12, triage 0016): the probe's `entry` law, a
+    /// periodic table whose seam lies in the middle of its slope-20 lock
+    /// face, its last row written to 12 digits, has no knot at the seam
+    /// (it read as convex, its second row 1.78e-12 rad under the table, and
+    /// the run stopped at 0.688 s); the scene's `exit` law's roundoff knot
+    /// at row 2 is none either.  A real corner at the seam (slope 25 or 15,
+    /// the triage's probes that ran) is still a knot, and the table's own
+    /// corners keep their kinds.
+    #[test]
+    fn a_law_knot_whose_slope_changes_by_roundoff_is_no_knot() {
+        let period = 0.209_439_510_239_319_53;
+        let entry = linear(
+            &[
+                [0.0, 0.0],
+                [0.0015, 0.03],
+                [0.0815, 0.08],
+                [0.1005, -0.3],
+                [0.194_439_510_239, -0.3],
+                [period, 0.0],
+            ],
+            1.0,
+            true,
+        );
+        let n = 5;
+        // the seam is knot 0 (and n, a wrap on): pieces n - 1 and 0
+        let seam = change(&entry, 0);
+        println!(
+            "entry's seam: slopes {} and {}, change {seam:.3e} relative",
+            entry.slope(-1),
+            entry.slope(0)
+        );
+        assert!(seam > 0.0 && seam <= KNOT_SLOPE_ROUNDOFF, "{seam:e}");
+        for g in [0, n, -n] {
+            assert!(
+                !entry.convex(g) && !entry.concave(g),
+                "the seam at knot {g}"
+            );
+        }
+        // the table's own corners: 1 and 3 are crests (the slope falls), 2 and 4 feet
+        assert!(entry.concave(1) && entry.concave(2) && entry.convex(3) && entry.convex(4));
+        // no second row across the seam: on piece 0 (its other end a crest) one row holds the
+        // face; on the last piece the other row is the foot's, across its lower end
+        for qa in [0.0, 1e-4, 1e-3] {
+            let at = entry.at(qa, 0.0);
+            assert_eq!(
+                at.rows.iter().filter(|r| r.is_some()).count(),
+                1,
+                "q_a {qa}"
+            );
+        }
+        for qa in [-1e-4, period - 1e-4] {
+            let at = entry.at(qa, 0.0);
+            let other: Vec<i64> = at
+                .rows
+                .iter()
+                .flatten()
+                .map(|r| r.piece)
+                .filter(|&p| p != at.at.piece)
+                .collect();
+            assert_eq!(other, [at.at.piece - 1], "q_a {qa}");
+        }
+        // a real corner at the seam: the first piece's slope 25 or 15 against 20
+        for (f1, kind) in [(0.0375, "convex"), (0.0225, "concave")] {
+            let mut real = entry.clone();
+            real.y[1] = f1;
+            let c = change(&real, 0);
+            println!("seam with slope {}: change {c:.3e}, {kind}", real.slope(0));
+            assert_eq!(
+                (real.convex(0), real.concave(0)),
+                (kind == "convex", kind == "concave")
+            );
+        }
+        // the scene's exit law ("<="), row 2 within its slope -20 face by roundoff
+        let exit = linear(
+            &[
+                [0.0, 0.3],
+                [0.089_719_755_12, 0.3],
+                [0.104_719_755_12, 0.0],
+                [0.106_219_755_12, -0.03],
+                [0.186_219_755_12, -0.08],
+                [0.205_219_755_12, 0.3],
+                [period, 0.3],
+            ],
+            -1.0,
+            true,
+        );
+        let row2 = change(&exit, 2);
+        println!(
+            "exit's row 2: slopes {} and {}, change {row2:.3e} relative",
+            exit.slope(1),
+            exit.slope(2)
+        );
+        assert!(row2 > 0.0 && row2 <= KNOT_SLOPE_ROUNDOFF, "{row2:e}");
+        assert!(!exit.convex(2) && !exit.concave(2));
+        // "<=": the high flat's edge (slope 0 to -20) is a foot for its side, the face's top a crest
+        assert!(exit.convex(1) && exit.concave(4));
     }
 }
