@@ -55,12 +55,13 @@ can find, which stopped with "the step does not converge" (GitHub #21,
 a ratchet's wheel driven into a holding face past the jam angle, and a
 linkage started from its dead point with a contact's friction on it.
 Their cases run since 1.24.0 through the regularized step, whose friction
-creeps by at most a stated bound (`model.md`, "The step"); the jam is
-measured on #19's ratchet only, across its load, the frame rate and its
-face's friction at the values its tests run, and no bound of that
-friction says which jam holds: at some frictions between those that hold
-the run still stops, both attempts named (`model.md`, "Where the step
-cannot settle them yet").
+creeps by at most a stated bound (`model.md`, "The step"). The jam's
+case holds on its scene, and each of its variants holds at the load and
+friction it names; the hold depends on the phase at which the wheel
+arrives at the knot, so a load or friction no variant names can stop the
+run with both attempts named, #19's ceiling: its stop needs an impulse in
+the law's normal rows (`model.md`, "Where the step cannot settle them
+yet").
 
 A mechanism may wait for more than one capability, and its row then
 names each, joined by "and". None does today: the snap-fit, which once
