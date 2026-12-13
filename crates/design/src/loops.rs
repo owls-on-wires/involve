@@ -1068,6 +1068,16 @@ mod tests {
             assert_eq!(singulars(&sc).len(), usize::from(warned), "{k}");
         }
         println!("the ratio meets sigma_s {bound:.4e} at {at:.6e} rad past the dead point");
+        // model.md's "Closed loops" quotes where, to its millirad
+        let page = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/model.md"),
+        )
+        .unwrap()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+        let quoted = format!("laid to about {at:.3} rad past its dead point");
+        assert!(page.contains(&quoted), "{quoted}");
         // the 0.25 rad twin: the report's fields, the crank's angle 0.25 rad on, the ratio past
         let past = dead_fixture("dead_friction_past");
         let turn = |sc: &involve_scene::Scene| {

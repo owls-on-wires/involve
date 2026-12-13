@@ -1749,7 +1749,14 @@ moving part stops it as a stop does, and what the part had shows in the
 balance. A contact's bodies may be on any joint: one coordinate, a
 chain of them, or (since 1.19.0) a joint of more than one coordinate, a
 free body among them, whose rows read its columns ("Every element on a
-joint of more than one coordinate"). A cylinder or an edge given over part of a turn (`a0`, `a1`) is
+joint of more than one coordinate"). 1.23.1 runs a contact on each of
+them; what it does not yet run is a configuration the rigid step cannot
+settle, stopping with "the step does not converge" and the row it
+failed on named: those named below ("Where the step cannot settle them
+yet") and a loop laid at a dead point with a contact's friction on it
+("Closed loops"), each of which the design check warns of at the lay.
+Those stops are goal-v1.24.0's, whose counted fallback is to finish
+them. A cylinder or an edge given over part of a turn (`a0`, `a1`) is
 met at its range's nearer end where its nearest point lies outside the
 range, but beyond a face's border the gap reads the whole cylinder's
 radius: such a patch must not pass a face's border while its nearest
@@ -1984,6 +1991,15 @@ energy back at a landing, as a stop does not, and it has no impulse: a
 friction, has no friction force that stops it on the step (the Painleve
 jam, GitHub #19), and the run may stop there; the design check warns
 of such a face ("Contacts", "Where the step cannot settle them yet").
+Nor does a law's friction settle a closed loop laid at a dead point: a
+law with `mu` whose stuck friction holds a joint of a loop that is at
+the dead point of its other joints with that joint held holds the same
+motion as the loop's rows, and the run may stop there (GitHub #22's
+case, there a contact's pad); the design check warns at the lay
+(`singular`, region `loop PINS: friction of law NAME`), and the way
+round it is the loop laid away from its dead point (#22's crank 0.25
+rad past it ran) or no friction at the point ("Closed loops", "A dead
+point with friction on the loop").
 A follower seated on a
 steep face at a fine step can stop the run: the face's line reads q_a
 only to its slope times the spacing of doubles at q_a, and where that is
@@ -2043,7 +2059,10 @@ step),
 `a_law_le_without_force_writes_plus_zero` (rung Z.4's gap, spells and
 friction), `law_open_and_close_are_one_event_a_spell_at_the_step`,
 `a_pawls_clicks_are_law_closes_each_on_the_next_tooth` (rung Z.5's
-events), `docs/examples/18-cam/claims.json` (a cam's lift
+events), `a_lay_at_a_dead_point_with_friction_on_the_loop_is_warned`
+and `tests/design/singular/dead_friction` (rung AJ.8: a friction row on a
+loop laid at its dead point, warned at the lay),
+`docs/examples/18-cam/claims.json` (a cam's lift
 at three angles, its lift-off speed read at its nose, and a ratchet's
 hold), `the_cams_lift_lift_off_speed_and_hold_are_derived_from_its_scene`.
 
@@ -2565,6 +2584,34 @@ So the rates come from the loop, the drag from their sign, and the
 pin's reaction from the bodies' momentum ("Friction at a joint"). A
 joint the loop leaves a motion of its own keeps its stick.
 
+**A dead point with friction on the loop (1.23.1).** A friction row that
+sticks holds the motion it reads, as a drive would: a contact's friction
+(a pad on a part of the loop or on a part it carries), a joint's `drag`,
+a law's friction. Where the loop is laid at a dead point of its other
+joints with that coordinate held (a crank-rocker with crank and coupler
+in line, its rocker held by a pad's stuck friction: GitHub #22), the
+loop's rows and the stuck friction hold the same motion, the split
+between the pin's force along the coupler and the friction is not
+determined, and the step may not settle it: #22's minimal
+(`tests/design/singular/dead_friction`) stops in its first milliseconds,
+its worst row the pin's. A drag whose rate the loop fixes is the slip's
+(the paragraph above), but at the dead point the loop no longer fixes it
+and its stick returns; a contact's friction and a law's keep their stick
+in any loop. The design check warns at the lay, `singular` with the
+region `loop PINS: friction of ELEMENT` ("The design check"), where the
+loop's rows, the held coordinate's column removed with the driven ones',
+have a least singular value under sqrt(eps_p / L) times their largest,
+the same bound as the run's `loop_singular`; it does not judge whether
+the friction sticks. The bound is wider than the stop (the step settles
+#22's minimal laid well inside it: rung AJ.8's record of the lays
+probed): it warns #22's minimal laid to about 0.028 rad past its dead
+point (`the_dead_points_bound_is_straddled_by_sigma_s` finds where, and
+holds this page to it). The way round it: lay the loop away from its
+dead point (#22's crank laid 0.25 rad past it,
+`tests/design/singular/dead_friction_past`, runs), or no friction on the
+held part (its pad frictionless,
+`tests/design/singular/dead_friction_mu0`, runs).
+
 **What a run writes.** `tendon.npz` has `pin_force`, each pin's and
 slot's force on its `body_a` in the world, three columns a loop, the
 pins then the slots; `pin_reaction`, each pin's two components along
@@ -2604,6 +2651,13 @@ rocker's angle the drag-free linkage's),
 `a_rate_a_loop_fixes_is_determined_and_a_free_loops_is_not`,
 `a_drag_inside_an_undriven_loop_holds_it_against_a_weak_motor` (a drag
 inside a loop),
+`a_lay_at_a_dead_point_with_friction_on_the_loop_is_warned`,
+`the_dead_points_bound_is_straddled_by_sigma_s`,
+`a_friction_row_that_over_constrains_the_loop_is_not_judged` (rung AJ.8:
+a dead point with friction on the loop, the fixtures
+`tests/design/singular/dead_friction`,
+`tests/design/singular/dead_friction_past` and
+`tests/design/singular/dead_friction_mu0`),
 `a_pin_or_a_slot_is_refused_by_name`,
 `a_loop_raises_the_version_written` (the reader and the writer),
 `the_energy_balance_holds_on_every_ladder_case`,
@@ -3465,7 +3519,20 @@ The classes, each with its rule:
   region `loop PINS: JOINTS` names the loop's pins and slots and the
   driven joints; the reason gives the pose's time, the value and the
   bound. A loop with more rows than free joints is the `pin` class's, and
-  one no drive moves is not judged.
+  one no drive moves is not judged. Since 1.23.1 (GitHub #22) a second
+  WARN in the class judges the lay itself, a loop a drive moves or not:
+  for each friction row on the loop (a contact with `mu` over zero, on
+  the coordinates of its two bodies' chains; a joint's `mu` or `drag`,
+  on its own; a law with `mu`, on its two), the loop's rows with that
+  coordinate's column removed beside the driven ones' have a least
+  singular value under sqrt(eps_p / L) times their largest, the stuck
+  friction holding the joint as a drive would and the loop at the dead
+  point of the others. Its region `loop PINS: friction of ELEMENT`
+  (`contact NAME`, `joint BODY`, `law NAME`), its reason the joint held,
+  the ratio and the bound; a block left with more rows than joints is
+  not judged (the run's `loop_determined` takes it). "Closed loops", "A
+  dead point with friction on the loop", says what the run does there
+  and the ways round it.
 - `screw`: judged from the scene alone, before the stroke, as the
   coupling's lock is. A screw's thread self-locks when its lead angle is
   at or under its friction angle, mu_eff = `mu / cos(flank_angle)` at or
@@ -3747,6 +3814,12 @@ fixture pair `tests/design/pin/open` and `tests/design/pin/closed`),
 `the_toggle_draws_singular_at_its_toggle_and_none_before_it` (the
 fixtures `tests/design/singular/toggle`, `tests/design/singular/near` and
 `tests/design/singular/short`),
+`a_lay_at_a_dead_point_with_friction_on_the_loop_is_warned`,
+`the_dead_points_bound_is_straddled_by_sigma_s`,
+`a_friction_row_that_over_constrains_the_loop_is_not_judged` (rung AJ.8,
+the fixtures `tests/design/singular/dead_friction`,
+`tests/design/singular/dead_friction_past` and
+`tests/design/singular/dead_friction_mu0`),
 `the_quasi_static_reactions_are_the_carried_weights_and_loads`,
 `a_pin_past_its_limit_is_refused_and_past_its_share_warned` (the fixture
 pairs `tests/design/pin/load/past` and `tests/design/pin/load/within`,
