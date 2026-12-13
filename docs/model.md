@@ -2169,9 +2169,10 @@ gap) at every frame, named by `meta.forces` (each its `name` and its
 `kind`) in the scene's order; a run with none writes neither, nor the
 meta's key. A magnet letting go is a `magnet_release` event, a bumper
 closing a `bumper_strike` ("The events"); a magnet whose pull at rest is
-under what the rest of the scene opens it with, the stops, contacts and
-seats under the part not counted, is a WARN and a bumper laid pressed a
-REFUSE of the design check's `spring` class ("The design check"). The viewer draws a
+under what the rest of the scene opens it with (a seat bumper taken at its
+push as laid, its easing as the gap opens not counted, nor what the stops,
+contacts, pins, slots, laws between joints and couplings carry) is a WARN
+and a bumper laid pressed a REFUSE of the design check's `spring` class ("The design check"). The viewer draws a
 magnet as its two faces, a damper as a dashpot and a bumper as a pad,
 each between its points, names each with its force under the pointer,
 lists them in Components with show and hide, and plots and exports their
@@ -3296,15 +3297,15 @@ The classes, each with its rule:
   direction at rest, not of its length, so a magnet laid touching (its
   gap under the step) reads as any other. On a lone joint that is Q over G: a door's load along the line,
   a lid's spring moment less its weight's over the magnet's lever. Stops,
-  contacts, pins, slots, laws and couplings are left out, as for
+  contacts, pins, slots, laws between joints and couplings are left out, as for
   `pin_load`, and a bumper is counted at its push as laid, though a seat
   on the magnet's own points eases as soon as the gap opens. The WARN
   needs P* over F(L) by more than `MAGNET_HOLD_RTOL` (1e-4 of F(L),
   `crates/design/src/forces.rs`; since 1.23.1, where 1.23.0 compared
   exactly and warned a seat laid at the balance with a pull and a need
   equal in every digit it printed). It says the magnet alone does not hold the part there and names
-  what it did not count: what the stops, contacts, pins, slots, laws and
-  couplings carry, and a bumper's push easing as the gap opens. It does
+  what it did not count: what the stops, contacts, pins, slots, laws
+  between joints and couplings carry, and a bumper's push easing as the gap opens. It does
   not say the run lets the part go: a gate resting on a face, or a boom
   on its seat, is warned and held (1.23.0's words, "lets go at the run's
   start", predicted what the rule cannot see). REFUSE a
