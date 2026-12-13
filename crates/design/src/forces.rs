@@ -388,3 +388,45 @@ fn bumpers(st: &Stroke, found: &mut Findings) {
         );
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::stroke::Stroke;
+
+    /// GitHub #31's item 22 (rung AJ.13): a magnet whose line lies square
+    /// to every motion the drives leave free (G = dL/dq zero at the lay) has
+    /// no pull to compare with its need, so `needed` reads none and the
+    /// class says nothing, neither a WARN nor a note, though nothing holds
+    /// the joint (model.md's design check states it).  `force/magnet_weak`
+    /// (the door on its x slide under 1.01 times the catch's pull) warns;
+    /// the same door with the catch's Frame end moved from x to y, the line
+    /// across the slide, is not judged at all.
+    #[test]
+    fn a_magnet_square_to_its_joints_motion_is_not_judged() {
+        let text = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tests/design/force/magnet_weak/scene.json"),
+        )
+        .unwrap();
+        let judged = |text: &str| {
+            let sc = involve_scene::Scene::parse(text, None).unwrap();
+            let st = Stroke::new(&sc).unwrap().unwrap();
+            let mut found = crate::Findings::default();
+            super::check(&st, &mut found);
+            (super::needed(&st, 0), found.list().len())
+        };
+        let along = judged(&text);
+        let square = text.replace(
+            "\"point_b\": [\n     -0.001,\n     0,\n     0\n    ]",
+            "\"point_b\": [\n     0,\n     -0.001,\n     0\n    ]",
+        );
+        assert_ne!(square, text, "the catch's end moved");
+        let across = judged(&square);
+        println!(
+            "along the slide: need and gap {:?}, {} finding(s); square to it: {:?}, {}",
+            along.0, along.1, across.0, across.1
+        );
+        assert!(along.0.is_some() && along.1 == 1, "{along:?}");
+        assert_eq!(across, (None, 0));
+    }
+}

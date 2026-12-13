@@ -706,4 +706,27 @@ mod tests {
         assert!((drive - 0.025).abs() < 1e-15);
         assert!(cap > drive);
     }
+
+    /// GitHub #31's item 23 (rung AJ.13): a belt whose every wrap is
+    /// toothed has no binding pulley, so its grip is not judged, and the
+    /// class says nothing of it, neither a finding nor a note (model.md's
+    /// `belt` bullet states it): `belt_ratio` with both wraps `teeth`.
+    #[test]
+    fn a_belt_whose_wraps_are_all_toothed_is_not_judged_and_nothing_says_so() {
+        let toothed =
+            text("belt_ratio").replace("\"radius\": 0.01}", "\"radius\": 0.01, \"teeth\": true}");
+        let toothed = toothed.replace("\"radius\": 0.025}", "\"radius\": 0.025, \"teeth\": true}");
+        assert_eq!(toothed.matches("\"teeth\": true").count(), 2);
+        let st = stroke_of(&toothed);
+        let g = grip(&st, 0).unwrap().unwrap();
+        assert_eq!((g.binding, g.ways.len()), (None, 0), "{g:?}");
+        let (mut found, mut notes) = (crate::Findings::default(), Vec::new());
+        super::check(&st, &mut found, &mut notes);
+        println!(
+            "all toothed: {g:?}; {} findings, notes {notes:?}",
+            found.list().len()
+        );
+        assert!(found.list().is_empty(), "{:?}", found.list());
+        assert!(notes.is_empty(), "{notes:?}");
+    }
 }
