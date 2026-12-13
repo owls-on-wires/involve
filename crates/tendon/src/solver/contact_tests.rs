@@ -778,3 +778,72 @@ fn the_contact_cases_record() {
         }
     }
 }
+
+/// Rung AJ.11 (1.23.1's item 10; GitHub #27, triage 0031): a contact's push
+/// of the step before is in a world slide's and a thread's friction bound
+/// (`Solver::contact_push`), on the ladder's two scenes, read here from
+/// `tests/ladders/` (`slide_pressed`, `thread_pushed`).  At the lay no push
+/// is read (the lay solves no contact, its `lk` zero), and none on a body
+/// no contact touches.  After a run of 10 ms, every body at rest on its
+/// push but the sliding ones: each contact's push on each of its ends is
+/// `+-lk nu` exactly, its generalised force on the end's coordinate `lk`
+/// times the contact's row there; and each held body's bound at the last
+/// step is its normal force with the push in it, the slide's `mu |m g +
+/// push|` across its axis, the thread's `mu_eff N / sin(lambda)`, N =
+/// cos(lambda) (`m_s` g + `N_c`) at rest (its axial force and its Q the
+/// same push), within a 1e-12 share (the push read a step late, steady).
+#[test]
+fn a_contacts_push_of_the_step_before_is_in_a_slides_and_a_threads_bound() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/ladders");
+    for case in ["slide_pressed", "thread_pushed"] {
+        let sc = involve_scene::Scene::load(root.join(case).join("scene.json")).unwrap();
+        let mut sol = solver(&sc);
+        let md = sol.model.clone();
+        let hold = md.bodies.iter().position(|b| b.name == "Hold").unwrap();
+        let row = md.fric.iter().position(|f| f.body == hold).unwrap();
+        let dof = md.fric[row].col(&md.bodies[hold]);
+        assert!(
+            sol.contact_push(hold, dof).is_none(),
+            "{case}: no push at the lay"
+        );
+        assert!(
+            sol.contact_push(0, 0).is_none(),
+            "{case}: none on a body no contact touches"
+        );
+        sol.advance_until(0.01, &mut |_: &Solver| None).unwrap();
+        for (k, c) in md.contacts.iter().enumerate() {
+            let (lk, ev) = (sol.lk[k], &sol.last.ck[k]);
+            assert!(lk > 0.0, "{case}: contact {k} pushes");
+            for (end, sign) in [(c.a, 1.0), (c.b, -1.0)] {
+                let d = md.bodies[end].dof().unwrap();
+                let (f, q) = sol.contact_push(end, d).unwrap();
+                for (fi, ni) in f.iter().zip(ev.gap.nu) {
+                    assert_eq!(*fi, sign * lk * ni, "{case}: the push on {end}");
+                }
+                assert_eq!(q, lk * ev.j[d], "{case}: its generalised force on {end}");
+            }
+        }
+        let k = md
+            .contacts
+            .iter()
+            .position(|c| c.a == hold || c.b == hold)
+            .unwrap();
+        let n_c = sol.lk[k];
+        let b = &md.bodies[hold];
+        let g = dot(md.g, md.g).sqrt();
+        let fr = &md.fric[row];
+        let want = if let Some(th) = &fr.thread {
+            // at rest: N = cos(lambda) (m_s g + N_c), the inertia term's acceleration 0
+            fr.mu * th.per_normal() * th.cos * (b.mass * g + n_c)
+        } else {
+            // the push straight down, the weight's way, across a level slide's axis
+            fr.mu * (b.mass * g + n_c)
+        };
+        let got = sol.last.nf[row];
+        println!("{case}: Hold's bound {got:.12e} against {want:.12e}, its push {n_c:.9} N");
+        assert!(
+            (got - want).abs() <= 1e-12 * want,
+            "{case}: Hold's bound {got} against {want}"
+        );
+    }
+}

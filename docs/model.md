@@ -1136,12 +1136,32 @@ friction table alone gives a slide none. One entry for each body.
 A slide's friction is Coulomb: the force along its axis is at most mu
 times the normal force, plus `drag` (N). The normal force is the part
 across the slide's axis of the force on the body itself: its cords'
-pull, its weight and its loads (not a stop's force). That is a slide on
+pull, its springs' and force laws' push, its weight, its loads and
+each contact's push on it (not a stop's force, nor a coupling's, a
+loop's or a law's). That is a slide on
 the world that carries no body; a slide that carries one, or has a
 parent, is in a chain and reads its reaction, which holds the bodies it
 carries (below). While the force
 needed to hold the slide is under that bound it sticks; past it, it
 slides and the friction is the bound, against the motion.
+
+**A contact's push (1.23.1).** A contact with an end on the slide's
+body (a presser foot, a latch, a clamp pad) pushes it with its normal
+force along the contact's normal, and that push is in the normal force
+above, its part across the axis, as a bumper's is. It is the contact's
+normal force of the step before, as a reaction is read below: a
+contact's force is solved within the step, and reading it there would
+tie the friction's bound to it. Its own friction (a contact with a
+`mu`) is not counted, only its normal force. At the first step the
+step before is the lay, which solves no contact, so that step's bound
+has no push in it: a body the push alone holds slides for that step
+and sticks from the next, or, if the push the first step gave cannot
+stop what it moved, from the one after (`tests/ladders/slide_pressed`'s
+held block slides one step, `tests/ladders/thread_pushed`'s
+self-locking screw under its ram two; each place is derived in
+`the_contact_pair_matches_its_bumper_twin_but_for_the_first_steps_slip`). Before
+1.23.1 the push was left out: the presser's block held mu m g alone,
+and slid under a pull its foot should have held.
 
 - mu is the entry's own `mu`; without one, the friction table's for the
   body's material and its `parent`'s; with neither, zero.
@@ -1177,7 +1197,17 @@ N, the axial force on the body, its torque about the axis and its
 acceleration's share (`cos(lambda) (m - I / r^2)` times it), all read
 within the step itself, not from the step before; along the thread the
 friction is at most mu_eff |N|, which on the travel is a bound of
-mu_eff |N| / sin(lambda). What follows is the textbook square thread's:
+mu_eff |N| / sin(lambda). The axial force and the torque are those of
+the screw's cords, springs, force laws, joint spring, weight and loads,
+and (since 1.23.1) each contact's push on it, a ram's or a load's tip
+on the screw: the contact's normal force of the step before, its part
+along the axis in the axial force and its moment in the torque, as a
+bumper's push is in both (the slide's paragraph above says why the step
+before, and what the first step does). A stop's, a coupling's, a loop's
+or a law's force is not counted. Before 1.23.1 a contact's push was
+left out: a self-locking screw loaded through a contact at its tip read
+the bound of its own weight alone and ran back under the load.
+What follows is the textbook square thread's:
 
 - raising a load W at a steady speed takes the torque W r
   tan(lambda + phi), r the `radius`, of which `W pitch / (2 pi)` lifts
@@ -1389,6 +1419,19 @@ refused by `check` and `run`),
 thread's friction with the duty at zero, the friction torque the
 weight's moment through the thread, and with a coarser lead running
 back down);
+a contact's push in the bound (rung AJ.11, 1.23.1, GitHub #27):
+`every_ladder_case_holds` (`tests/ladders/slide_pressed`, a block on a
+world slide pressed by a presser foot's contact, held under mu times
+its weight and the foot's push and sliding past it at that friction;
+`tests/ladders/thread_pushed`, a self-locking screw holding a ram's
+load through a contact at its tip, and a screw back-driving under its
+ram with the push in its thread's N),
+`the_contact_pair_matches_its_bumper_twin_but_for_the_first_steps_slip`
+(each case against its twin with a bumper for each contact: the
+friction rows and rates the twin's, the held bodies' places the twin's
+plus the first steps' slip derived),
+`a_contacts_push_of_the_step_before_is_in_a_slides_and_a_threads_bound`
+(the bound's push, unit by unit, on a step's evaluation);
 the joints' reactions (rungs AA.1 to AA.8, 1.17.0):
 `every_ladder_case_holds` (`tests/ladders/chain_reactions`, a two-link
 chain's reactions at each hinge against its statics;

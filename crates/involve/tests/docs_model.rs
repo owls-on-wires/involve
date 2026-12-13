@@ -2779,6 +2779,45 @@ fn the_reactions_sections_state_their_rules_and_name_their_proofs() {
     }
 }
 
+/// Rung AJ.11 (1.23.1, GitHub #27): "Friction at a joint" says what a world
+/// slide's normal force and a thread's N count, a contact's push among them
+/// (its normal of the step before, not its friction, and none at the first
+/// step), what they leave out, and names the pair's proofs.
+#[test]
+fn the_friction_section_counts_a_contacts_push() {
+    let page = page();
+    let text = prose(&page);
+    let flat = section(text, "Friction at a joint");
+    for said in [
+        "its cords' pull, its springs' and force laws' push, its weight, its loads and each \
+         contact's push on it (not a stop's force, nor a coupling's, a loop's or a law's)",
+        "**A contact's push (1.23.1).**",
+        "It is the contact's normal force of the step before",
+        "Its own friction (a contact with a `mu`) is not counted, only its normal force.",
+        "At the first step the step before is the lay, which solves no contact",
+        "The axial force and the torque are those of the screw's cords, springs, force laws, \
+         joint spring, weight and loads, and (since 1.23.1) each contact's push on it",
+        "A stop's, a coupling's, a loop's or a law's force is not counted.",
+    ] {
+        assert!(
+            flat.contains(said),
+            "docs/model.md's \"Friction at a joint\" does not say {said:?}"
+        );
+    }
+    let proved = &flat[flat.find("Proved by:").expect("its Proved by")..];
+    for p in [
+        "`tests/ladders/slide_pressed`",
+        "`tests/ladders/thread_pushed`",
+        "`the_contact_pair_matches_its_bumper_twin_but_for_the_first_steps_slip`",
+        "`a_contacts_push_of_the_step_before_is_in_a_slides_and_a_threads_bound`",
+    ] {
+        assert!(
+            proved.contains(p),
+            "docs/model.md's \"Friction at a joint\" does not name {p} among its proofs"
+        );
+    }
+}
+
 /// Rung AB.8 (1.18.0): the belt on the page.  "Cords" has the closed cord
 /// (its route's segments, what is refused, the circle of `s`, the lay, no
 /// creep stated as a limit, a belt's slip and an open cord's, since rung
