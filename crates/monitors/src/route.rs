@@ -1834,8 +1834,12 @@ mod tests {
     /// of backlash 0.05 rad, the band centred at the lay): an event a
     /// reversal of the drive's table, each at the first frame the teeth
     /// stand at the far edge (`coupling_edge`), naming the coupling on the
-    /// driven body, its d at that edge and its force against the drag; the
-    /// first edge the teeth reach from the lay is no crossing.  The reversals
+    /// driven body, its d at that edge (within the row's own resolution,
+    /// `run::coupling_edge_tol`, which the monitor reads) and its force: since
+    /// rung AI.7's determined-row rule the catch step's force carries the
+    /// impulse that brings the driven up to the driver's rate plus the drag
+    /// (on the case, -0.006 = 0.004 + 0.002), still against the edge's side;
+    /// the first edge the teeth reach from the lay is no crossing.  The reversals
     /// are counted from the table (a change of its slope's sign), so the
     /// case's one turn gives one event, and a table turned twice
     /// (forward, back, forward) two, upper then lower.  At backlash 0 the
@@ -1864,7 +1868,7 @@ mod tests {
                 t.replace(&table, tab).replace(BAND, band)
             });
             let mut mon = RouteMonitor::new(&sc).unwrap();
-            let mut frames: Vec<(f64, Option<i8>, f64, f64)> = Vec::new();
+            let mut frames: Vec<(f64, Option<i8>, f64, f64, f64)> = Vec::new();
             let run = involve_tendon::run::run_with(&sc, None, None, &mut |sol, last| {
                 mon.check(sol, 0.0, last);
                 frames.push((
@@ -1872,6 +1876,7 @@ mod tests {
                     involve_tendon::run::coupling_edge(sol, 0),
                     involve_tendon::run::coupling_d(sol, 0),
                     sol.lc[0],
+                    involve_tendon::run::coupling_edge_tol(sol, 0),
                 ));
             })
             .unwrap();
@@ -1916,8 +1921,11 @@ mod tests {
                     Some(&Value::Str(if edge > 0 { "upper" } else { "lower" }.into()))
                 );
                 assert_eq!(e.get("d"), Some(&Value::Float(f.2)));
-                assert!((f.2 - f64::from(edge) * beta).abs() <= 1e-12, "{f:?}");
-                // the teeth carry the driven against its drag: lam opposes the edge's side
+                // at the edge within the row's own resolution (newton_tol x its gam), the
+                // tolerance coupling_edge itself reads (the owner's ruling on AI.7)
+                assert!((f.2 - f64::from(edge) * beta).abs() <= f.4, "{f:?}");
+                // the teeth carry the driven up to its rate and against its drag: lam opposes the
+                // edge's side
                 assert_eq!(e.get("force"), Some(&Value::Float(f.3)));
                 assert!(f.3 * f64::from(edge) < 0.0, "{f:?}");
             }
