@@ -1,6 +1,6 @@
 {
  "what": "Involve's golden digests (goal-v1.4.0, rule 1; the owner's ruling after V.0): the binary's digest of every output file of the 58 golden runs, each scene run from tests/golden/ by its relative path (so the scene path in the npz meta and summary.md is a constant), summary.md with its wall time and route-check CPU masked, trajectory.npz over its members with the meta's writer version masked, and each run's step counts. Written by tools/golden's regen-golden; crates/involve/tests/golden.rs runs them and compares (tools/golden/src/lib.rs defines them).",
- "binary_commit": "5c2a8c3bf4a0",
+ "binary_commit": "313fde596183",
  "runs": {
   "L5/cycle": {
    "command": "involve run L5/cycle/scene.json --out DIR",
@@ -51,14 +51,14 @@
    "command": "involve run L5/cycle_horizontal/scene.json --out DIR",
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
-    "summary.md": "a4e90cede1cab20bf943955240b69664e909329534a64798493d59ef2d664da1",
-    "tendon.npz": "c21e22f3c3d29f28032dfdcb499ebd3320ee59707c2ad47cd52780adc2ff997f",
-    "trajectory.npz": "c165b3dd54bbc4ec2ec830bd931647d446454bb68e714a89413c17ec7afb6f93"
+    "summary.md": "1eaab123d96f94356b89708e461762d6c31a04730cab3e7659ae521237016010",
+    "tendon.npz": "60c4e1758fbafcf646fa9b1f26c8f3aa83b26e1a3796a1f104217fe9865461f1",
+    "trajectory.npz": "c7ef9007cacee7a34d148cbdf0b90bd4198a4412a44b84a6115b22bf33c3cff2"
    },
    "counts": {
     "steps": 4540,
     "halved": 10,
-    "newton": 13993,
+    "newton": 14206,
     "frames": 4531
    }
   },
@@ -126,14 +126,14 @@
    "command": "involve run L5/push_mu0/scene.json --out DIR",
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
-    "summary.md": "08abeef5cc0b6261c0af124274ac6981c8bf43ce6d2fed63d6a28d6f20f4af55",
-    "tendon.npz": "047dbdb3b93af16c7ca0b7273fd95bbde5159c79435542a1294fdb8241f1501e",
-    "trajectory.npz": "359661f1e71fe4573f4bd7d06108a6b75748955be120c2d5c4bee0b72ca0696d"
+    "summary.md": "2c7088ea910065d908ec8fae76f1f4466d9f6426db7a016aeca0ef8ae27ceb86",
+    "tendon.npz": "61f206ee86c5e6120fdad1827c19e4ef194bb96d3f48f3b6836efd00fccd19e6",
+    "trajectory.npz": "66c353efb448cbcac5d5b2e0d0b607bb9f4154f53d6544fe1705d7fdfac95ae2"
    },
    "counts": {
     "steps": 1071,
     "halved": 1,
-    "newton": 2153,
+    "newton": 2154,
     "frames": 1071
    }
   },
@@ -157,8 +157,8 @@
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "d09bdb1ffd913778507473c8c10d6fbb6e2247f8b0bbd0e53da1dbfba36206e1",
-    "tendon.npz": "4a47ac04fb74b5468a3275d6ea80d1883f985bafc3cab09a9a49d15c8722a01d",
-    "trajectory.npz": "125aff42f6e84abcd0d98a8aa1b4093b6a37eddc2f6550c4a1352185478338ea"
+    "tendon.npz": "f147c1280b34527b4053ad275e3305ae9d151324cd5d132ba0cb56b9fc651d07",
+    "trajectory.npz": "aa5b1b9f8718d09cc6ae927885fe48760be38a8ab93645334d35b6fc89e755cb"
    },
    "counts": {
     "steps": 10300,
@@ -847,8 +847,8 @@
    "files": {
     "events.csv": "2784849248d2df7114e3ef26164d783c1c135ffbadec1cd93d619721f6515f4e",
     "summary.md": "ff81d9ed1f5f98480011484af98103d0957feb58dc8b4b2a5a52b654638bd904",
-    "tendon.npz": "430f750b01d2685d41b0c341d8c3c0213c4331b998eadfac39aa42a7b49c710f",
-    "trajectory.npz": "15fc6089650c70edf463f46672ddc23615ecd2d3f529274c381d6985da04590f"
+    "tendon.npz": "9e23f494a35d70d4c36a2f649870c126f177ecf6d1da3fe38b42c0c85e6e4a75",
+    "trajectory.npz": "4887bb6ed91efb3d464ab936a3dbee2cd3cdd02c1aefd7cc6e8d2d3bfc681ece"
    },
    "counts": {
     "steps": 25,
