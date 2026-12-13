@@ -879,14 +879,15 @@ const JAM: &str = include_str!("../../../../tests/ladders/soft_jam/scene.json");
 
 /// Rung AI.2: at a convex knot of a law's table, both its rows engaged, the regularized step
 /// keeps the law's friction on (the rigid step's box opens it there: a third constraint on
-/// two coordinates), along the line of the row with the larger multiplier and bounded by that
-/// row's alone, `f + mu kappa l_on phi(v_s)`; the other row's multiplier has no column in it.
-/// The jam's wheel at its face's top knot (`q_a` 0.01 rad), the pawl on the crest, the face's
-/// row (odd, 1) carrying 0.5 and the flat's 0.2: the slip along the face (f' = -15), the row's
-/// value and its Jacobian against the central difference at each `AT` multiple of `v_t`; and
-/// the rigid step's row there is `r = f`.
+/// two coordinates), along the line of the row carrying the larger contact force (`kappa_j`
+/// times its margin, `Solver::knot_on`) and bounded by that row's alone, `f + mu kappa l_on
+/// phi(v_s)`; the other row's multiplier has no column in it.  The jam's wheel at its face's
+/// top knot (`q_a` 0.01 rad), the pawl on the crest, the face's row (odd, 1) carrying 0.5 and
+/// the flat's 0.2: the slip along the face (f' = -15), the row's value and its Jacobian
+/// against the central difference at each `AT` multiple of `v_t`; and the rigid step's row
+/// there is `r = f`.
 #[test]
-fn soft_law_friction_at_a_knot_rides_the_larger_row() {
+fn soft_law_friction_at_a_knot_rides_the_row_of_the_larger_force() {
     let mut sol = built(JAM);
     sol.q = vec![0.01, 0.0];
     sol.last.law = sol.laws_at(&sol.q);
@@ -935,6 +936,61 @@ fn soft_law_friction_at_a_knot_rides_the_larger_row() {
             &ctx,
             (&[4], 0.0),
             &format!("law at a knot, v = {a} v_t"),
+        );
+    }
+}
+
+/// Rung AI.2, attempt 3: the line the knot's friction rides is the row carrying the larger
+/// contact force, `kappa_j l_j` (a solved knot's gaps at their `g_ref`, so each row's margin
+/// is `gam l_j`), not the larger multiplier.  The jam's face is steep (f' = -15), its kappa
+/// the flat's times `|f' e - u| / |u|`, so the face carries the contact at multipliers where
+/// the flat's is the larger: GitHub #19's jam with mu 0.2 to 0.8, and at 1 to 6 N with mu
+/// 0.15, stopped with the friction on the flat's line.  Derived from the two lines' kappa,
+/// each read off the slip the step builds where its row is the only one loaded: the face's
+/// below `l_0 / l_1 = kappa_1 / kappa_0`, the flat's above it, each side at one part in 1e6;
+/// and the flat's multiplier at 0.5 against the face's 0.2 (the old rule's flat) on the
+/// face's side.
+#[test]
+fn soft_law_friction_at_a_knot_rides_the_larger_contact_force() {
+    let mut sol = built(JAM);
+    sol.q = vec![0.01, 0.0];
+    sol.last.law = sol.laws_at(&sol.q);
+    let h = 1e-4;
+    let ctx = step_ctx(&sol, h, &[]);
+    sol.soft_for_test(T);
+    // the slip the step builds at the knot at rest, the law's multipliers (l_0, l_1)
+    let mut slip = |l0: f64, l1: f64| {
+        let x = vec![0.0, 0.0, l0, l1, 0.0];
+        let (_, _, ev) = sol.system(&x, &ctx).unwrap_or_else(|e| panic!("{e}"));
+        ev.slip[0].unwrap_or_else(|| panic!("the law's friction"))
+    };
+    let face = slip(0.0, 1.0);
+    let flat = slip(1.0, 0.0);
+    assert!(
+        (face.fp + 15.0).abs() <= 1e-9,
+        "the face's line: {}",
+        face.fp
+    );
+    assert!(flat.fp.abs() <= 1e-9, "the flat's line: {}", flat.fp);
+    let ratio = face.kappa / flat.kappa;
+    println!(
+        "kappa: the face's {} and the flat's {}, the switch at l_0 / l_1 = {ratio}",
+        face.kappa, flat.kappa
+    );
+    assert!(
+        ratio > 0.5 / 0.2,
+        "the face's kappa over the flat's: {ratio}"
+    );
+    let l1 = 0.2;
+    for (l0, want, what) in [
+        (0.5, -15.0, "the flat's multiplier the larger"),
+        (l1 * ratio * (1.0 - 1e-6), -15.0, "just below the switch"),
+        (l1 * ratio * (1.0 + 1e-6), 0.0, "just above the switch"),
+    ] {
+        let fp = slip(l0, l1).fp;
+        assert!(
+            (fp - want).abs() <= 1e-9,
+            "{what} (l_0 {l0}, l_1 {l1}): the friction on f' {fp}, not {want}"
         );
     }
 }

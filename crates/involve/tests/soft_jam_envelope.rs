@@ -1,0 +1,163 @@
+//! The regularized step's jam beyond its ladder case (rung AI.2, attempt 3): GitHub #19's
+//! ratchet, the ladder's `soft_jam`, run at the loads, friction coefficients and frame grids
+//! on which attempt 2's knot rule stopped the run, both attempts failing on the law's rows
+//! (its verifier's probes and this attempt's): the load at 1, 2, 3, 3.5, 4.1 and 6 N
+//! (`soft_jam`'s 3.92), the face's mu at 0.2 and 0.5 (its 0.15), and 50000 frames a second
+//! over 0.001 and 0.005 s (its 2000 over 0.02).  Each variant is the case's scene with that
+//! one field changed; each jams (`mu kappa |J_t[b]|` grows with mu and does not read the
+//! load), so the wheel must stop at its face's top knot and the pawl stay at the table's value
+//! there, each within the creep bound at its lever, as `soft_jam` holds them.
+//!
+//! The pages' claim that the regularized step stops a wheel arriving at a holding face past
+//! the jam angle (docs/model.md's "Laws between joints" and "The step") rests on this test as
+//! well as on the ladder's case: a change to the knot rule that loses one of these variants
+//! fails here, not in a user's run.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
+mod common;
+
+use std::path::PathBuf;
+
+use common::{arr, nums, path, read_json, run_scenes, v3};
+use involve_geom::consts::STOP_PAST;
+
+/// `soft_jam`'s scene with `from` replaced by `to` (each a field's text as the scene writes
+/// it), failing where `from` is not in it so a moved scene cannot pass by changing nothing.
+fn variant(base: &str, edits: &[(String, String)]) -> String {
+    let mut s = base.to_string();
+    for (from, to) in edits {
+        assert!(s.contains(from), "soft_jam's scene has no {from:?}");
+        s = s.replace(from, to);
+    }
+    s
+}
+
+/// The variants, each its name and its edits (a field's text in `soft_jam`'s scene, its text
+/// in the variant): the loads, the face's mu and the frame grids at which attempt 2's knot
+/// rule stopped the run.
+fn edits() -> Vec<(String, Vec<(String, String)>)> {
+    // (name, [(a field's text in the scene, its text in the variant)])
+    let field = |k: &str, v: &str| format!("\"{k}\": {v}");
+    let mut edits: Vec<(String, Vec<(String, String)>)> = ["1", "2", "3", "3.5", "4.1", "6"]
+        .iter()
+        .map(|f| {
+            (
+                format!("load_{f}"),
+                vec![("3.92".to_string(), (*f).to_string())],
+            )
+        })
+        .collect();
+    for mu in ["0.2", "0.5"] {
+        edits.push((
+            format!("mu_{mu}"),
+            vec![(field("mu", "0.15"), field("mu", mu))],
+        ));
+    }
+    for d in ["0.001", "0.005"] {
+        edits.push((
+            format!("grid_{d}_50000"),
+            vec![
+                (field("duration", "0.02"), field("duration", d)),
+                (field("output_rate", "2000"), field("output_rate", "50000")),
+            ],
+        ));
+    }
+    edits
+}
+
+/// The jam's variants run to their end, the wheel stopped at the face's top knot and the
+/// pawl at the table's value there, each within `STOP_PAST` at its lever (`r_a`, the law's
+/// point's distance from the wheel's axis; `r_b`, from the pawl's), every frame from the
+/// first at or past the knot to the last.
+#[test]
+fn the_jam_holds_across_its_loads_friction_and_grids() {
+    let root = involve_testkit::repo_root();
+    let case = root.join("tests/ladders/soft_jam/scene.json");
+    let base = std::fs::read_to_string(&case).unwrap();
+    let scene = read_json(&case);
+    // the law's point p in the world at the lay, and the two levers (both axes along x)
+    let law = &arr(path(&scene, &["tendons", "laws"]))[0];
+    let bodies = arr(path(&scene, &["bodies"]));
+    let pawl = bodies
+        .iter()
+        .find(|b| b.get("name").and_then(|n| n.as_str()) == Some("Pawl"))
+        .unwrap();
+    let wheel = bodies
+        .iter()
+        .find(|b| b.get("name").and_then(|n| n.as_str()) == Some("Wheel"))
+        .unwrap();
+    let pt = v3(path(law, &["point"]));
+    let (ob, oa) = (
+        v3(path(pawl, &["position"])),
+        v3(path(wheel, &["position"])),
+    );
+    let p = [ob[0] + pt[0], ob[1] + pt[1], ob[2] + pt[2]];
+    let off_x = |a: [f64; 3], b: [f64; 3]| (a[1] - b[1]).hypot(a[2] - b[2]);
+    let (r_a, r_b) = (off_x(p, oa), off_x(p, ob));
+    // the face's top knot: the table's second row
+    let knot = nums(&arr(path(law, &["profile"]))[1]);
+    let (wheel_at, pawl_at) = (knot[0], knot[1]);
+    let edits = edits();
+    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "soft-jam-envelope-scenes");
+    let scenes: Vec<PathBuf> = edits
+        .iter()
+        .map(|(name, e)| {
+            let d = dir.join(name);
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join("scene.json"), variant(&base, e)).unwrap();
+            d.join("scene.json")
+        })
+        .collect();
+    let jobs = std::thread::available_parallelism().map_or(4, std::num::NonZeroUsize::get);
+    let (runs, _) = run_scenes(
+        "soft-jam-envelope",
+        &scenes,
+        &["--no-pack", "--quiet", "--no-check"],
+        jobs,
+    );
+    let (tol_a, tol_b) = (STOP_PAST / r_a, STOP_PAST / r_b);
+    let mut faults = Vec::new();
+    for (run, (name, _)) in runs.iter().zip(&edits) {
+        let q = run.a("q");
+        let (ia, ib) = (run.idx("dofs", "Wheel"), run.idx("dofs", "Pawl"));
+        let at: Vec<usize> = (0..q.rows)
+            .filter(|&i| q.at(i, ia) >= wheel_at - tol_a)
+            .collect();
+        if at.is_empty() {
+            faults.push(format!("{name}: the wheel never reached its knot"));
+            continue;
+        }
+        let worst_a = at
+            .iter()
+            .map(|&i| (q.at(i, ia) - wheel_at).abs())
+            .fold(0.0, f64::max);
+        let worst_b = at
+            .iter()
+            .map(|&i| (q.at(i, ib) - pawl_at).abs())
+            .fold(0.0, f64::max);
+        let end = q.last()[ia];
+        println!(
+            "{name}: {} frames, {} at the knot; the wheel within {worst_a:.3e} rad of it \
+             (tolerance {tol_a:.3e}), the pawl within {worst_b:.3e} (tolerance {tol_b:.3e}); \
+             {} steps, {} halved",
+            q.rows,
+            at.len(),
+            run.steps,
+            run.halvings
+        );
+        if worst_a > tol_a || worst_b > tol_b || (end - wheel_at).abs() > tol_a {
+            faults.push(format!(
+                "{name}: wheel {worst_a:.3e} past its {tol_a:.3e}, pawl {worst_b:.3e} past its \
+                 {tol_b:.3e}, the wheel's last {end}"
+            ));
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(faults.is_empty(), "{faults:#?}");
+}

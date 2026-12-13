@@ -1632,7 +1632,7 @@ impl Solver {
         }
         sol.last.law = sol.laws_at(&sol.q); // the first step's g_ref reads them (rung Z.3)
         sol.law_watch = LawWatch::at_lay(&sol.last.law);
-        let on = sol.law_contact_rows(&sol.last.law, &sol.q, &sol.ll, None);
+        let on = sol.law_contact_rows(&sol.last.joints, &sol.last.law, &sol.q, &sol.ll, None);
         sol.last.slip = sol.law_slips(&sol.last.joints, &sol.last.law, &on);
         sol.last.lf.clone_from(&sol.lf);
         sol.track_spans();
@@ -3279,7 +3279,13 @@ impl Solver {
             // each law's friction J_t^T lf (rung Z.4; Z.0's section 4.3), on its two coordinates,
             // and the force's turn with q (the tangent's, through f'' and e and u) in kqq, so the
             // momentum rows' columns carry it, as the law's own f'' term
-            let on = self.law_contact_rows(&ev.law, &ev.q1, ll, Some(gam_of(&self.model.m, h)));
+            let on = self.law_contact_rows(
+                &ev.joints,
+                &ev.law,
+                &ev.q1,
+                ll,
+                Some(gam_of(&self.model.m, h)),
+            );
             ev.slip = self.law_slips(&ev.joints, &ev.law, &on);
             for ((lw, sl), &f) in self.model.laws.iter().zip(&ev.slip).zip(lf) {
                 let Some(sl) = sl else { continue };
@@ -6991,12 +6997,13 @@ impl Solver {
     /// with mu 0.1 at 7 N, t = 0.1584 s; attempt 3's sweep, 5 of 186 runs).
     ///
     /// Both engaged (a convex knot), None, but in the regularized step
-    /// (rung AI.2, `soft`): there the row with the larger multiplier, the
-    /// line carrying the contact's force, so the friction the step keeps
-    /// on at the knot ([`Solver::law_rows`]) slips along it (#19's jam: the
+    /// (rung AI.2, `soft`): there the row carrying the larger contact
+    /// force ([`Solver::knot_on`]), so the friction the step keeps on at
+    /// the knot ([`Solver::law_rows`]) slips along it (#19's jam: the
     /// face's, whose friction holds the pawl, not the crest's flat).
     fn law_contact_rows(
         &self,
+        joints: &Joints,
         at: &[crate::law::LawAt],
         q: &[f64],
         ll: &[f64],
@@ -7019,13 +7026,71 @@ impl Solver {
                     (true, false) => Some(0),
                     (false, true) => Some(1),
                     (true, true) if self.soft.is_some() => {
-                        let lam = |j: usize| ll.get(2 * k + j).copied().unwrap_or(0.0);
-                        Some(usize::from(lam(1) > lam(0)))
+                        Some(self.knot_on(k, (joints, a), q, ll, gam))
                     }
                     _ => None,
                 }
             })
             .collect()
+    }
+
+    /// The row law k's friction rides at a convex knot in the regularized step (rung AI.2),
+    /// both rows engaged: the row carrying the larger contact force, `kappa_j` times its
+    /// margin `gam l_j - (g_j - g_ref)` (the semi-smooth row's own `min(g - g_ref, gam l)`
+    /// read as how far past its switch it stands; the multiplier itself where no `gam` is
+    /// given, the step start's, a committed step's gaps at their `g_ref`).  `kappa_j =
+    /// |f'_j e - u| / |e x u|`, the contact's normal force per unit of row j's multiplier
+    /// ([`crate::law::slip`]); the two rows share its denominator, so their numerators are
+    /// compared.  This is the corner contact of the other engines (Bullet's and ODE's: each
+    /// line's friction bounded by its own normal force) with one friction unknown, put on
+    /// the line that carries the contact.
+    ///
+    /// Why both parts (attempt 3, traced on GitHub #19's jam): the larger multiplier alone
+    /// (attempt 2's rule) put the friction on the flat's line at the step's first iterate,
+    /// its multipliers the step before's (the seated flat's 0.0024 against the face's 0), and
+    /// Newton went to a pawl rising against a pulling flat (multipliers about -2.5 and +2.5)
+    /// and cycled there: the jam stopped at 1, 2, 3, 3.5, 4.1 and 6 N.  The margin's gap
+    /// term picks the face the wheel has gone into (1.35e-4 rad past its line at 2 N against
+    /// `gam l` about 1e-7).  With mu 0.2 to 0.8 the solved knot's flat multiplier passes the
+    /// face's (2.99 against 2.62 at mu 0.2), while the face's kappa is 10.76 times the flat's,
+    /// so the contact is the face's: `kappa` weighs it.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's symbols (Z.0-derive section 4): k the law, a its table's place, q, e, u, p, l"
+    )]
+    fn knot_on(
+        &self,
+        k: usize,
+        (joints, a): (&Joints, &crate::law::LawAt),
+        q: &[f64],
+        ll: &[f64],
+        gam: Option<f64>,
+    ) -> usize {
+        let md = &self.model;
+        let l = &md.laws[k];
+        // |t_j| = |f'_j e - u|, kappa_j's numerator (its denominator |e x u| the two rows')
+        let tn = |j: usize| -> f64 {
+            let (Some(point), Some(line)) = (l.point, a.rows[j]) else {
+                return 1.0;
+            };
+            let kin = md.tree.has_chains().then(|| md.tree.kin(joints));
+            let (ba, bb) = l.bodies;
+            let p = joints.poses[bb].point(point);
+            let (e, u) = (
+                self.law_col(kin.as_ref(), bb, l.b, p),
+                self.law_col(kin.as_ref(), ba, l.a, p),
+            );
+            norm(sub(scale(line.fp, e), u))
+        };
+        let force = |j: usize| {
+            let lam = ll.get(2 * k + j).copied().unwrap_or(0.0);
+            let margin = match (gam, a.row(j, l.s, q[l.b])) {
+                (Some(gam), Some((g, _))) => gam * lam - (g - self.law_gref(k, j)),
+                _ => lam,
+            };
+            tn(j) * margin
+        };
+        usize::from(force(1) > force(0))
     }
 
     /// Each law's friction geometry at `joints` ([`crate::law::Slip`], rung
@@ -7045,20 +7110,7 @@ impl Solver {
         let md = &self.model;
         let rough = md.laws.iter().any(|l| l.mu > 0.0 && l.point.is_some());
         let kin = (rough && md.tree.has_chains()).then(|| md.tree.kin(joints));
-        let col = |body: usize, coord: usize, x: V3| -> V3 {
-            match &kin {
-                Some(k) if md.tree.in_chain(body) => {
-                    let mut out = [0.0; 3];
-                    k.each_col(body, x, &mut |i, c| {
-                        if i == coord {
-                            out = c;
-                        }
-                    });
-                    out
-                }
-                _ => md.bodies[body].frame.jac_col(x),
-            }
-        };
+        let col = |body: usize, coord: usize, x: V3| self.law_col(kin.as_ref(), body, coord, x);
         md.laws
             .iter()
             .zip(at)
@@ -7074,6 +7126,30 @@ impl Solver {
                 Some(crate::law::slip((line.fp, line.fpp), (e, u), (de, du)))
             })
             .collect()
+    }
+
+    /// Coordinate `coord`'s column at the world point `x` of `body` (a chained body's
+    /// through its chain, `kin`; else its frame's), as [`Solver::law_slips`] reads e and u.
+    fn law_col(
+        &self,
+        kin: Option<&involve_geom::chain::Kin<'_>>,
+        body: usize,
+        coord: usize,
+        x: V3,
+    ) -> V3 {
+        let md = &self.model;
+        match kin {
+            Some(k) if md.tree.in_chain(body) => {
+                let mut out = [0.0; 3];
+                k.each_col(body, x, &mut |i, c| {
+                    if i == coord {
+                        out = c;
+                    }
+                });
+                out
+            }
+            _ => md.bodies[body].frame.jac_col(x),
+        }
     }
 
     /// Law k's row j's `g_ref`: its gap at the last committed step where
@@ -7110,7 +7186,8 @@ impl Solver {
         let nlaw = self.model.laws.len();
         // the friction rows' k along the step start's slip (rung Z.4): none without friction
         let start = if ev.slip.iter().any(Option::is_some) {
-            let on = self.law_contact_rows(&self.last.law, &self.q, &self.ll, None);
+            let on =
+                self.law_contact_rows(&self.last.joints, &self.last.law, &self.q, &self.ll, None);
             self.law_slips(&self.last.joints, &self.last.law, &on)
         } else {
             Vec::new()
@@ -7151,18 +7228,17 @@ impl Solver {
             // pawl with mu: a least-norm direction each step and the hold pawl let go): open there,
             // the two normals carrying the contact's whole force.  Not in the regularized step
             // (rung AI.2, `soft`): its friction row has 1 on f, a function of the rate and not a
-            // third constraint, so it stays on, along the row with the larger multiplier
-            // (`on`, as `law_contact_rows`) and bounded by that row's alone.  GitHub #19's jam:
-            // the wheel reaching the crest at 24.6 rad/s with both rows engaged and the friction
-            // off, Newton held the pawl up by a pull on the flat's row (multipliers -0.809 and
-            // +0.811) and cycled; the face's friction holds it (mu kappa |J_t[b]| = 10.7 > 1),
+            // third constraint, so it stays on, along the row carrying the larger contact force
+            // (`on`, `Solver::knot_on`) and bounded by that row's alone.  GitHub #19's jam: the
+            // wheel reaching the crest with both rows engaged and the friction off, Newton held
+            // the pawl up by a pull on the flat's row (multipliers -0.809 and +0.811) and cycled;
+            // the face's friction holds it (mu kappa |J_t[b]| = 0.15 x 1076.085 x 0.0099567 =
+            // 1.607 > 1),
             // and with the bound mu kappa (l_0 + l_1) the flat's push counted in the face's bound
             // and the pawl's balance had no answer (l_0 = 0.61 l_1 with the face's alone)
             let one = code == 1 || code == 2 || (code == 3 && self.soft.is_some());
-            let on = match code {
-                3 => Some(usize::from(ev.ll[2 * k + 1] > ev.ll[2 * k])),
-                _ => None,
-            };
+            let on = (code == 3 && self.soft.is_some())
+                .then(|| self.knot_on(k, (&ev.joints, at), &ev.q1, &ev.ll, Some(gam)));
             let branch = self.law_friction_row(ev, ctx, (k, one, row, &start), on, (r, jm));
             if let (Some(sig), Some(b)) = (sig.as_deref_mut(), branch) {
                 sig.push(b);
