@@ -3404,8 +3404,8 @@ float64's resolution" holds every row to): "at float64's floor" where Q
 is at most one, so the row is as close as float64 resolves it there and
 another row kept the step from being accepted, "not at float64's floor"
 otherwise (GitHub #23's tote on four coplanar pads stops on `the
-contact row of contact "tote_c2"` and its regularized step on
-`tote_c1`'s, each residual many orders above its floor; the 1.23.0
+contact row of contact "tote_c3"` and its regularized step on
+`tote_c4`'s, each residual many orders above its floor; the 1.23.0
 tester's tape dispenser, which stopped on its latch's friction row, and
 #19's ratchet, its wheel driven into a holding face past the jam angle,
 run since 1.24.0 through their regularized steps), and "its floor not read" where no ratio could be

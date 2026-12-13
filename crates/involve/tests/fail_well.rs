@@ -1149,7 +1149,11 @@ fn a_telemetry_file_that_cannot_be_written_is_said_and_the_run_goes_on() {
 /// step stops on a contact row as well (the smooth law reaches only friction rows), so the
 /// message names both.  Until rung AI.2 this test ran #15's latch (triage 0019), and in AI.2's
 /// first form #19's jam (triage 0023), both of which the fallback now finishes (the jam is the
-/// ladder's `soft_jam`); a rung that answers bin (b) moves it again.
+/// ladder's `soft_jam`); a rung that answers bin (b) moves it again.  Since rung AI.6 (each
+/// row's gam in its own units: the pads' rows read the tote's mass along each, not the
+/// scene's largest) the rigid step's worst row is pad `tote_c3` and the regularized step's
+/// `tote_c4` (`tote_c2` and `tote_c1` before): four rows on three directions, which one is
+/// worst follows the rows' scale, the stop's time does not move.
 #[test]
 fn a_stop_that_does_not_converge_names_its_worst_row() {
     let scene = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1168,7 +1172,7 @@ fn a_stop_that_does_not_converge_names_its_worst_row() {
     let (tail, soft) = tail
         .split_once(second)
         .unwrap_or_else(|| panic!("the regularized step's attempt: {tail}"));
-    let soft_row = "its worst row is the contact row of contact \"tote_c1\", residual ";
+    let soft_row = "its worst row is the contact row of contact \"tote_c4\", residual ";
     let soft_rest = soft
         .strip_prefix(soft_row)
         .unwrap_or_else(|| panic!("the regularized step's row: {soft}"));
@@ -1183,7 +1187,7 @@ fn a_stop_that_does_not_converge_names_its_worst_row() {
         soft_floor.starts_with("not at float64's floor (") && soft_floor.ends_with(" times it)"),
         "the regularized step's floor: {soft}"
     );
-    let row = "its worst row is the contact row of contact \"tote_c2\", residual ";
+    let row = "its worst row is the contact row of contact \"tote_c3\", residual ";
     let rest = tail
         .strip_prefix(row)
         .unwrap_or_else(|| panic!("the row: {tail}"));
