@@ -2446,15 +2446,38 @@ fn runners_leave_every_scene_before_them_byte_identical() {
 /// scene.  On `RED` or off it, they stay out of the version walks.  Rung
 /// AI.2 (1.24.0) adds the regularized fallback's two, unpacked from the
 /// triage of 2026-12-12's exhibits: `soft_cup` (#21, a free body with
-/// contacts) and `soft_dead_point` (#22, a pin with a contact).
-const EXHIBIT_CASES: [&str; 6] = [
+/// contacts) and `soft_dead_point` (#22, a pin with a contact).  Rung AI.6
+/// adds bin (a)'s two, the same way: `coupling_idle_band` (#17, couplings
+/// with a motor's current and a cord) and `law_pin_lay` (#25, a law with a
+/// pin, a joint spring and a rack).
+const EXHIBIT_CASES: [&str; 8] = [
     "belt_hold_slip",
     "coupling_catch_loss",
+    "coupling_idle_band",
     "drive_drag",
     "fourbar_drag",
+    "law_pin_lay",
     "soft_cup",
     "soft_dead_point",
 ];
+
+/// The scenes the couplings' walk leaves to a later family's (rung W.2's loops, X.2's screws,
+/// Y.2's contacts, Z.2's laws and AA.2's on): each written as its own version, held by its walk.
+fn coupling_walk_skips(s: &Scene, p: &std::path::Path) -> bool {
+    since_pin_skipped(s, p)
+        || lawed_skipped(s, p)
+        || contacted_skipped(s, p)
+        || screwed_skipped(s, p)
+        || looped_skipped(s, p)
+}
+
+/// Whether ladder case `name` is one of [`EXHIBIT_CASES`] that a walk's skip (`skipped`, the
+/// walk's own predicate) leaves out (rung AI.6): an exhibit's case is written as its latest
+/// family's version, and that family's walk takes it.
+fn exhibit_skipped(name: &str, skipped: impl Fn(&Scene, &std::path::Path) -> bool) -> bool {
+    let p = involve_testkit::repo_root().join(format!("tests/ladders/{name}/scene.json"));
+    EXHIBIT_CASES.contains(&name) && skipped(&ladder_scene(name), &p)
+}
 
 /// `cases` less [`EXHIBIT_CASES`] (rung AF.1): the family's cases written
 /// in its own rung's fields.
@@ -2638,12 +2661,7 @@ fn couplings_leave_every_scene_before_them_byte_identical() {
         let written = s.to_json();
         // rung W.2: a scene with a pin or a slot (the closed loop's five ladder cases, read since
         // then) is written as the loop's version, held by its own walk
-        if since_pin_skipped(&s, &p)
-            || lawed_skipped(&s, &p)
-            || contacted_skipped(&s, &p)
-            || screwed_skipped(&s, &p)
-            || looped_skipped(&s, &p)
-        {
+        if coupling_walk_skips(&s, &p) {
             continue;
         }
         if coupled(&s) {
@@ -2699,6 +2717,9 @@ fn couplings_leave_every_scene_before_them_byte_identical() {
     // rung U.8: the docs example 14-gearbox is the eighth, a scene written for 1.12.0
     let mut want = coupling_cases();
     want.push("14-gearbox".to_string());
+    // (rung AI.6) an exhibit's case with a later family's fields (`coupling_idle_band`'s motor
+    // current and cord, written as their version) is skipped above; its family's walk takes it
+    want.retain(|n| !exhibit_skipped(n, coupling_walk_skips));
     want.sort();
     assert_eq!(
         with, want,
@@ -3005,6 +3026,10 @@ fn loops_leave_every_scene_before_them_byte_identical() {
     // (rung AI.2) an exhibit's case with a contact (`soft_dead_point`'s pad) is written as the
     // contact's later version and skipped above (`newer_skipped`); the contacts' walk takes it
     looped_scenes.retain(|n| !(EXHIBIT_CASES.contains(&n.as_str()) && contacted(&ladder_scene(n))));
+    // (rung AI.6) and one with a law (`law_pin_lay`'s escapement) is written as the law's version
+    // and skipped above (`newer_skipped`); the laws' walk takes it
+    looped_scenes
+        .retain(|n| !exhibit_skipped(n, |s, p| newer_skipped(s, p) || screwed_skipped(s, p)));
     looped_scenes.sort();
     assert_eq!(with, looped_scenes, "the scenes with a pin or a slot");
     assert!(
@@ -3629,12 +3654,15 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
 /// rung AE.1's `escapement_strike`, issue 0003's, its pallet still coming
 /// down at the strike; rung AI.2's `soft_jam`, GitHub #19's ratchet jammed
 /// at its face, the regularized fallback's case, its fields all the law's
-/// and before), in the folders' order.
-const LAW_CASES: [&str; 12] = [
+/// and before; rung AI.6's `law_pin_lay`, GitHub #25's law held at gap 0
+/// beside a pin laid open, an exhibit's case, [`EXHIBIT_CASES`]), in the
+/// folders' order.
+const LAW_CASES: [&str; 13] = [
     "cam_lift",
     "cam_liftoff",
     "escapement_catch",
     "escapement_strike",
+    "law_pin_lay",
     "law_wedge",
     "law_wedge_lock",
     "law_wedge_smooth",

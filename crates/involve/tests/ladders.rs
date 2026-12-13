@@ -456,7 +456,168 @@ const CASES: &[&dyn Case] = &[
     &SoftCup,
     &SoftDeadPoint,
     &SoftJam,
+    // rung AI.6 (1.24.0): bin (a) of AI.0's derivation, each its exhibit's minimal scene (#17's
+    // idle gears at their bands' edges, #25's law held at gap 0 beside a pin laid open), committed
+    // red (on 1.24.0's solver before AI.6 the gears' step halves and regularizes, the law's
+    // stops) and green with each row's gam in its own units
+    &CouplingIdleBand,
+    &LawPinLay,
 ];
+
+// -- each row's tolerance in its own units (rung AI.6, 1.24.0's item 8, bin (a)) -----------------------
+
+/// GitHub #17's minimal scene (triage 0021, its meshes dropped; their masses and inertias are
+/// the scene's): a motor on `MotorShaft` (stall 0.008 N m, no-load 30 rad/s, its duty ramped to
+/// -1 by 0.02 s) turns two loose gears through two lossy meshes with backlash, `first` (rho
+/// -1/3) and `second` (rho -1), each gear's centre of mass off its axis, so gravity's moment
+/// carries it across its band; beside them `Shifter`, a 0.0148 kg slide its `angle` table holds
+/// still, which no row of the gears touches.  Until 1.23.1 every row's gam was `h^2 / max(m)`
+/// over every coordinate, the shifter's kg against the gears' 2e-7 to 8.5e-7 kg m^2, so each
+/// band's seated row was some 17,000 times stiffer than its gears make it, and the step halved
+/// to float64's floor (1.23.1 stopped at 0.145240 s; 1.24.0's fallback before AI.6 finished it
+/// with 4394 halved steps and 58 regularized).  Derived, at the scene's step h:
+///
+/// - **each band's edge**: the largest `|coupling_d|` over the run is `backlash / 2`, a seated
+///   edge's row holding d there within `newton_tol gam`, gam the row's own, at most `h^2
+///   max(1 / I_b, rho^2 / I_a)` (`I` each gear's or the shaft's inertia about its axis);
+/// - **the clock's step**: no step halved (and, the harness's rule, none regularized).
+///
+/// Static.
+struct CouplingIdleBand;
+
+impl Case for CouplingIdleBand {
+    fn name(&self) -> &'static str {
+        "coupling_idle_band"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let tol = newton_tol_of(scene);
+        let mut ex: Vec<Expected> = arr(path(scene, &["tendons", "couplings"]))
+            .iter()
+            .map(|c| {
+                let cp = Coupling::named(scene, st(c, "name"));
+                let beta = num(path(c, &["backlash"]));
+                let rho = cp.rho.abs();
+                let gam = h
+                    * h
+                    * (1.0 / hinge_inertia(scene, &cp.b))
+                        .max(rho * rho / hinge_inertia(scene, &cp.a));
+                Expected {
+                    quantity: label(format!(
+                        "{}: the largest |coupling_d| over the run, its band's edge, backlash / 2 \
+                         (rad)",
+                        st(c, "name")
+                    )),
+                    value: beta / 2.0,
+                    tol: tol * gam,
+                }
+            })
+            .collect();
+        ex.push(Expected {
+            quantity: "steps halved, the bands seated at the clock's step",
+            value: 0.0,
+            tol: 0.0,
+        });
+        ex
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let d = out.run.a("coupling_d");
+        let mut got: Vec<f64> = arr(path(sc, &["tendons", "couplings"]))
+            .iter()
+            .map(|c| {
+                let k = out.run.idx("couplings", st(c, "name"));
+                (0..out.run.t.len())
+                    .map(|f| d.at(f, k).abs())
+                    .fold(0.0, f64::max)
+            })
+            .collect();
+        got.push(out.run.halvings as f64);
+        got
+    }
+}
+
+/// GitHub #25's minimal scene, its pin side (triage 0029, its meshes dropped): a typewriter's
+/// escapement, `Key` on a flat `angle` table, `Link` hinged on it and `TypeBar` on the frame,
+/// closed by the pin `heel_pin` laid open by 5e-8 m (its point written from an unrounded
+/// foot); the law `esc_fixed` holds the `EscWheel`, pressed by its joint spring (preload
+/// -0.0134 N m) and carrying the 0.25 kg `Carriage` on a rack, against `TypeBar` at gap 0;
+/// `newton_tol` 1e-10.  The first step closes the pin through the loop's rows, moving the
+/// type bar, the law's follower, by a fixed displacement whatever h.  Until 1.23.1 the law's
+/// row read `h^2 / max(m)`, the carriage's 0.25 kg, against the type bar's 2.7e-6 kg m^2: its
+/// residual for that move, `(g - g_ref) / gam`, grew as 1 / h^2 with each halving and the step
+/// stopped (0.000014 s, both attempts named on 1.24.0's fallback).  Derived:
+///
+/// - **the wheel's balance**: the law's force on the wheel (`law_reaction`) is its spring's
+///   moment (`joint_spring_moment`) at the end, within `newton_tol` (the wheel's momentum
+///   row; its centre of mass on its axis, the rack's carriage at rest on a level slide);
+/// - **held at gap 0**: the largest `|law_gap|` over the run within the law's reach, `max(
+///   GAP_HOLD, newton_tol gam)`, gam its row's own, `h^2 / I` of the type bar about its axis;
+/// - **never open**: no `law_open` event;
+/// - **the clock's step**: no step halved.
+///
+/// Static.
+struct LawPinLay;
+
+impl Case for LawPinLay {
+    fn name(&self) -> &'static str {
+        "law_pin_lay"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let tol = newton_tol_of(scene);
+        let law = &arr(path(scene, &["tendons", "laws"]))[0];
+        let gam = h * h / hinge_inertia(scene, st(law, "body_b"));
+        vec![
+            Expected {
+                quantity: "the wheel's balance at the end, law_reaction - joint_spring_moment (N m)",
+                value: 0.0,
+                tol,
+            },
+            Expected {
+                quantity: "the largest |law_gap| over the run, held at 0 within max(GAP_HOLD, \
+                           newton_tol h^2 / I_b) (rad)",
+                value: 0.0,
+                tol: limit("gap_hold").max(tol * gam),
+            },
+            Expected {
+                quantity: "law_open events, none: the law held the run through",
+                value: 0.0,
+                tol: 0.0,
+            },
+            Expected {
+                quantity: "steps halved, the pin closed at the clock's step",
+                value: 0.0,
+                tol: 0.0,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let law = st(&arr(path(sc, &["tendons", "laws"]))[0], "name").to_string();
+        let spring = st(&arr(path(sc, &["tendons", "springs"]))[0], "name").to_string();
+        let last = out.run.t.len() - 1;
+        let moment = out
+            .run
+            .a("joint_spring_moment")
+            .col(out.run.idx("joint_springs", &spring))[last];
+        let gap = law_col(out, "law_gap", &law);
+        vec![
+            law_col(out, "law_reaction", &law)[last] - moment,
+            gap.iter().fold(0.0, |m, g| m.max(g.abs())),
+            out.run
+                .events
+                .iter()
+                .filter(|e| e.monitor == "law_open")
+                .count() as f64,
+            out.run.halvings as f64,
+        ]
+    }
+}
 
 // -- the regularized fallback's cases (rung AI.2) --------------------------------------------------------
 
@@ -5845,13 +6006,14 @@ fn every_law_case_derives_on_its_scene_and_moved() {
             "law_wedge",
             "law_wedge_smooth",
             "law_wedge_lock",
-            "soft_jam"
+            "soft_jam",
+            "law_pin_lay"
         ],
-        "the law's twelve cases (rung Z.3: law_wedge's mu = 0 quantity a case of its own; rung Z.4: \
-         ratchet_clicks at a tenth of its output rate and with friction, and the wedges left to \
-         themselves; rung Z.8: the escapement-like catch; rung AE.1: issue 0003's escapement, \
+        "the law's thirteen cases (rung Z.3: law_wedge's mu = 0 quantity a case of its own; rung \
+         Z.4: ratchet_clicks at a tenth of its output rate and with friction, and the wedges left \
+         to themselves; rung Z.8: the escapement-like catch; rung AE.1: issue 0003's escapement, \
          its pallet still coming down at the strike; rung AI.2: #19's jam, the regularized \
-         fallback's)"
+         fallback's; rung AI.6: #25's law held at gap 0 beside a pin laid open)"
     );
     for c in laws {
         let scene = read_json(&folder(c.name()).join("scene.json"));
@@ -15656,7 +15818,9 @@ impl Law {
                     period,
                     mu: l.get("mu").map(num),
                     spline,
-                    point: v3(path(l, &["point"])),
+                    // a law without friction may give no point (rung AI.6: #25's escapement, the
+                    // first such case); b's origin then, which only a frame reads
+                    point: l.get("point").map_or([0.0; 3], v3),
                 };
                 if let Some(p) = period {
                     assert!(
@@ -22231,6 +22395,12 @@ const FLOOR_ULPS: f64 = 16.0;
 /// with none.
 const CATCHES: &[(&str, &str)] = &[
     (
+        "coupling_idle_band",
+        "#17's gears, each caught at its band's edge as the motor's ramp spins the shaft up, and \
+         G2 carried across its band by gravity's moment on its lug and caught at the far edge \
+         (rung AI.6)",
+    ),
+    (
         "soft_jam",
         "#19's wheel arriving at its law's face past the jam angle and stopped there at once, the \
          law's catch (rung AI.2: the step the regularized fallback takes)",
@@ -22445,6 +22615,11 @@ fn soft_so_far(walked: &Walked) -> Vec<f64> {
 /// scene and fails a run with one that is not named here, and a run named
 /// here with none.
 const CORNERS: &[(&str, &str)] = &[
+    (
+        "coupling_idle_band",
+        "#17's shifter's angle table, held at 0 to 0.3 s and then moving: its jump in rate \
+         (rung AI.6)",
+    ),
     (
         "soft_cup",
         "the arm's angle table, held and then turned at its last slope from rest: the cup's jump \
@@ -22730,6 +22905,8 @@ const ENERGY_FINDINGS: &[(&str, Frames, &str)] = &[
         Frames::Windows(LATCH_RELEASE),
         LATCH_LET_GO,
     ),
+    // rung AI.6 (1.24.0): #25's pin, laid open and closed by the first step
+    ("law_pin_lay", Frames::All, PIN_LAID_OPEN),
     // rung AJ.11 (1.23.1): #27's pair, the lagged push's first steps
     (
         "slide_pressed",
@@ -22885,6 +23062,17 @@ const LATCH_RELEASE: &[(f64, f64)] = &[(0.728, 0.728)];
 const LATCH_LET_GO: &str = "the lid's nose, a point, leaves the tooth's border within a step, so its 7.75 N falls \
      to zero in one step: the frame after the release holds that step's balance alone, not yet first order \
      (ratio 3.03 for 2 there, 1.95 at the next frame)";
+
+/// `law_pin_lay`'s finding (rung AI.6, GitHub #25's pin side): the pin `heel_pin` is laid open
+/// by 5e-8 m, and the loop's rows close it in the first step, a fixed displacement whatever h
+/// (the type bar turned 4.9e-6 rad in one step, the wheel 2.1e-7 rad with it at the law's
+/// slope), so that step's work is no first-order part: the walk's first walk read B(h) = R =
+/// 5.36e-10 J from the first frame on, the same at h and h / 2 (7.9 times the bound at
+/// 0.0005 s), and nothing after it (the mechanism held still).  The lay, not the step: a pin
+/// laid closed (the exhibit's `minimal-closed`) has none.
+const PIN_LAID_OPEN: &str = "the pin laid open by 5e-8 m is closed by the loop's rows in the first step, a fixed \
+     displacement whatever h, so that step's work is the same at h and h / 2 (5.36e-10 J from the first frame on): \
+     the lay's, not a first-order part of the step";
 
 /// `slide_pressed`'s window (rung AJ.11): its first three frames, 0.001 to
 /// 0.003 s, the walk's frames outside the bound, measured on its first walk
