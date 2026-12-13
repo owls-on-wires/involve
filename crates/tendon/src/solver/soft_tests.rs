@@ -103,15 +103,22 @@ const T: f64 = 0.1;
 /// transition, at its knee, and far into the slip where the bound's own columns dominate.
 const AT: [f64; 4] = [0.3, -1.0, 2.5, 1e3];
 
-/// Rung AI.1's guard (the pass line's "no run reaches the mode"): the mode is set in one place,
-/// `Solver::soft_for_test`, and that function is compiled only into the unit tests
+/// Rung AI.1's guard, as rung AI.2 left it (the fallback is the one way a run reaches the
+/// mode): the mode is set in two places alone, `Solver::regularize`'s body (on for its one
+/// solve, then off) and `Solver::soft_for_test`'s, the hook compiled only into the unit tests
 /// (`#[cfg(test)]` the line above it).  Every source file of the crate is read; a line that
-/// assigns the field (`soft =`, `soft: Some(`, `soft.insert`, `soft.replace`,
-/// `soft.get_or_insert`) anywhere else fails, and so does `soft: None` other than once (the
-/// constructor's).  The patterns are built at run time so this file's own text does not
-/// match them.
+/// assigns the field (`soft =`, `soft.insert`, `soft.replace`, `soft.get_or_insert`) or
+/// initialises it (`soft:` followed by anything but the constructor's `None` or the field's
+/// type, `Option<`: so `soft: Some(`, `soft: Option::Some(` and `soft: mode,` alike, AI.1's
+/// verifier's minor note 9) anywhere else fails, and so does `soft: None` other than once.
+/// The field's name must stand alone (`soft_armed` is another field).  The patterns are
+/// built at run time so this file's own text does not match them.
 #[test]
-fn only_the_test_hook_sets_the_soft_mode() {
+#[expect(
+    clippy::too_many_lines,
+    reason = "one guard over the crate's sources: its two places, the hook's and the fallback's, read together"
+)]
+fn only_the_fallback_and_the_test_hook_set_the_soft_mode() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = Vec::new();
     let mut stack = vec![root];
@@ -127,29 +134,60 @@ fn only_the_test_hook_sets_the_soft_mode() {
     }
     assert!(files.len() > 10, "the crate's sources: {files:?}");
     let field = ["so", "ft"].concat();
-    let sets = [
-        format!("{field} = "),
-        format!("{field}: Some("),
-        format!("{field}.insert("),
-        format!("{field}.replace("),
-        format!("{field}.get_or_insert"),
-    ];
-    let none = format!("{field}: None");
+    // each place the field's name stands alone in a line's code, and what follows it
+    let alone = |code: &str| -> Vec<String> {
+        let mut out = Vec::new();
+        let mut from = 0;
+        while let Some(i) = code[from..].find(field.as_str()) {
+            let at = from + i;
+            let end = at + field.len();
+            let before = code[..at].chars().next_back();
+            let after = code[end..].chars().next();
+            let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
+            if !word(before) && !word(after) {
+                out.push(code[end..].to_string());
+            }
+            from = end;
+        }
+        out
+    };
+    let sets = |rest: &str| {
+        rest.starts_with(" = ")
+            || rest.starts_with(".insert(")
+            || rest.starts_with(".replace(")
+            || rest.starts_with(".get_or_insert")
+            || (rest.starts_with(':')
+                && !rest.starts_with("::")
+                && !rest.starts_with(": None")
+                && !rest.starts_with(": Option<"))
+    };
     let hook = format!("fn {field}_for_test(");
-    let (mut hits, mut nones, mut hooks) = (Vec::new(), 0, Vec::new());
+    let fallback = ["fn regu", "larize("].concat();
+    let (mut hits, mut nones, mut hooks, mut fallbacks) = (Vec::new(), 0, Vec::new(), Vec::new());
     for f in &files {
         let text = std::fs::read_to_string(f).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
         let lines: Vec<&str> = text.lines().collect();
         for (i, l) in lines.iter().enumerate() {
             let code = l.split("//").next().unwrap_or("");
-            if sets.iter().any(|s| code.contains(s.as_str())) {
-                hits.push((f.clone(), i));
-            }
-            if code.contains(none.as_str()) {
-                nones += 1;
+            for rest in alone(code) {
+                if sets(&rest) {
+                    hits.push((f.clone(), i, rest.clone()));
+                }
+                if rest.starts_with(": None") {
+                    nones += 1;
+                }
             }
             if code.contains(hook.as_str()) {
                 hooks.push((f.clone(), i, i > 0 && lines[i - 1].trim() == "#[cfg(test)]"));
+            }
+            if code.contains(fallback.as_str()) {
+                // the function's body: to the next line that closes at its indentation
+                let indent = l.len() - l.trim_start().len();
+                let close = format!("{}}}", " ".repeat(indent));
+                let end = (i + 1..lines.len())
+                    .find(|&k| lines[k] == close)
+                    .unwrap_or(lines.len());
+                fallbacks.push((f.clone(), i, end));
             }
         }
     }
@@ -163,21 +201,46 @@ fn only_the_test_hook_sets_the_soft_mode() {
         hf.ends_with("solver/soft.rs"),
         "the hook is in the soft module: {hooks:?}"
     );
-    assert_eq!(
-        hits.len(),
-        1,
-        "the mode is set in one place, the hook: {hits:?}"
-    );
+    assert_eq!(fallbacks.len(), 1, "one fallback: {fallbacks:?}");
+    let (ff, f0, f1) = &fallbacks[0];
     assert!(
-        hits[0].0 == *hf && hits[0].1 > *hl && hits[0].1 <= hl + 2,
-        "the one place that sets the mode is the hook's body: {hits:?}, hook {hooks:?}"
+        ff.ends_with("solver/soft.rs"),
+        "the fallback is in the soft module: {fallbacks:?}"
+    );
+    let in_hook =
+        |h: &(std::path::PathBuf, usize, String)| h.0 == *hf && h.1 > *hl && h.1 <= hl + 2;
+    let in_fallback =
+        |h: &(std::path::PathBuf, usize, String)| h.0 == *ff && h.1 > *f0 && h.1 < *f1;
+    let stray: Vec<_> = hits
+        .iter()
+        .filter(|h| !in_hook(h) && !in_fallback(h))
+        .collect();
+    assert!(
+        stray.is_empty(),
+        "the mode set outside the fallback and the hook: {stray:?}"
+    );
+    assert_eq!(
+        hits.iter().filter(|h| in_hook(h)).count(),
+        1,
+        "the hook sets the mode once: {hits:?}"
+    );
+    // the fallback sets it on, once, and off, once, after
+    let fb: Vec<_> = hits.iter().filter(|h| in_fallback(h)).collect();
+    assert_eq!(fb.len(), 2, "the fallback's on and off: {fb:?}");
+    assert!(
+        fb[0].2.starts_with(" = Some(") && fb[1].2.starts_with(" = None"),
+        "the fallback sets the mode on, then off: {fb:?}"
     );
     assert_eq!(nones, 1, "the constructor leaves the mode off, once");
     println!(
-        "{} sources read; the mode set at {}:{} alone, in the #[cfg(test)] hook",
+        "{} sources read; the mode set in the fallback ({}:{}..{}) and the #[cfg(test)] hook \
+         ({}:{}) alone",
         files.len(),
-        hits[0].0.display(),
-        hits[0].1 + 1
+        ff.display(),
+        f0 + 1,
+        f1 + 1,
+        hf.display(),
+        hl + 1
     );
 }
 
@@ -744,5 +807,68 @@ fn soft_hinge_hold() {
     assert!(
         (w - want).abs() <= 1e-6 * want.abs(),
         "the creep {w} against {want}"
+    );
+}
+
+/// Rung AI.2 (AI.1's verifier's minor note 10): the fallback's T, which turns `SOFT_CREEP`
+/// into each row's `v_t`, is the run's duration as `run::prepare` sets it, and never under one
+/// scene step: a solver built without a duration (0), a negative one or a NaN takes the step,
+/// so `v_t` is never infinite (a T of 0) nor over `SOFT_CREEP / (lever h)`.
+#[test]
+fn the_fallbacks_span_is_the_runs_duration_and_never_under_a_step() {
+    let mut sol = built(&slide_scene(0.2, 0.5, [0.0, 0.0, -1.0]));
+    let h = sol.model.h;
+    assert!(h > 0.0, "the scene's step {h}");
+    assert_eq!(
+        sol.span.to_bits(),
+        0.0_f64.to_bits(),
+        "a solver built without a duration"
+    );
+    for (span, want) in [
+        (0.0, h),
+        (-1.0, h),
+        (f64::NAN, h),
+        (0.5 * h, h),
+        (3.0 * h, 3.0 * h),
+        (T, T),
+    ] {
+        sol.span = span;
+        assert_eq!(sol.soft_span().to_bits(), want.to_bits(), "span {span}");
+    }
+    // run::prepare sets it from the run's duration, the scenario's or the one asked for
+    let sc = involve_scene::Scene::parse(&slide_scene(0.2, 0.5, [0.0, 0.0, -1.0]), None)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let r = crate::run::run(&sc, None, None).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(r.solver.span.to_bits(), sc.scenario.duration.to_bits());
+    let r = crate::run::run(&sc, Some(10.0 * h), None).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(r.solver.span.to_bits(), (10.0 * h).to_bits());
+}
+
+/// GitHub #22's minimal scene, the ladder's `soft_dead_point` (rung AI.2): a crank-rocker laid
+/// at its dead point, a pad on the rocker's arm resting on a plate with friction.
+const DEAD_POINT: &str = include_str!("../../../../tests/ladders/soft_dead_point/scene.json");
+
+/// Rung AI.2: a run whose rigid step fails at the halving's floor, and whose rescue fails
+/// there too, regularizes the step and goes on, and `Counters::regularized` counts each step
+/// the fallback solved.  #22's dead point, run to 4 ms (its rigid step stopped at 2.7 ms on
+/// 1.23.1): it finishes, with at least one regularized step; and a run that never needs the
+/// fallback (the slide of `soft_slide_decel`'s scene, rigid) counts none.
+#[test]
+fn a_regularized_step_is_counted() {
+    let sc = involve_scene::Scene::parse(DEAD_POINT, None).unwrap_or_else(|e| panic!("{e}"));
+    let run = crate::run::run(&sc, Some(0.004), None).unwrap_or_else(|e| panic!("{e}"));
+    let c = run.solver.counters;
+    assert!(c.regularized > 0, "no step regularized: {c:?}");
+    assert_eq!(run.solver.span.to_bits(), 0.004_f64.to_bits());
+    println!(
+        "#22's dead point to 4 ms: {} steps, {} halved, {} regularized, {} rescued",
+        c.steps, c.halvings, c.regularized, c.rescued
+    );
+    let sc = involve_scene::Scene::parse(&slide_scene(0.2, 0.5, [0.0, 0.0, -1.0]), None)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let run = crate::run::run(&sc, None, None).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        run.solver.counters.regularized, 0,
+        "a rigid run regularizes none"
     );
 }

@@ -293,7 +293,7 @@ coordinate, a ball's or a free body's turn moved as the step moves it.
 Where the element is refused, the test holds the refusal's words. The
 table above is the tests' list, and a test fails when they differ.
 
-Proved by: `hang_static_stretch`,
+Proved by: `tests/ladders/soft_cup` (rung AI.2: a free disc seated on two friction faces of a hinged cup, run through its regularized steps), `hang_static_stretch`,
 `the_list_is_ac0s_inventory_on_the_model_page`,
 `every_inventoried_element_has_its_test` and each row's test
 (`stops_on_every_kind`, `contacts_normal_and_the_two_friction_rows_on_every_kind`,
@@ -448,7 +448,7 @@ force that does it, and gives no body a second parent, so the chain's
 inertia above is each body's on its own chain, loop or no loop ("Closed
 loops").
 
-Proved by: `a_two_link_arm_stands_at_its_static_angles`,
+Proved by: `tests/ladders/soft_cup` (a free body among the regularized fallback's cases, rung AI.2), `a_two_link_arm_stands_at_its_static_angles`,
 `a_drive_holds_a_two_link_arm_with_its_weights_moments`,
 `a_two_link_arm_swings_at_its_modes_frequencies`,
 `what_a_chain_may_not_ask_for_is_refused`,
@@ -1830,8 +1830,10 @@ settle, stopping with "the step does not converge" and the row it
 failed on named: those named below ("Where the step cannot settle them
 yet") and a loop laid at a dead point with a contact's friction on it
 ("Closed loops"), each of which the design check warns of at the lay.
-Those stops are goal-v1.24.0's, whose counted fallback is to finish
-them. A cylinder or an edge given over part of a turn (`a0`, `a1`) is
+Since 1.24.0 the regularized step ("The step") finishes two of them, a
+free body on two friction faces of a moving part (#21's cup) and the
+loop at its dead point with a contact's friction (#22's crank-rocker);
+the others still stop. A cylinder or an edge given over part of a turn (`a0`, `a1`) is
 met at its range's nearer end where its nearest point lies outside the
 range, but beyond a face's border the gap reads the whole cylinder's
 radius: such a patch must not pass a face's border while its nearest
@@ -1853,8 +1855,11 @@ determinate; a pad's own `contact_friction` is one admissible split.
 **Where the step cannot settle them yet.** Four configurations of
 contacts, and of a law's contact, have no rigid answer the step can
 always find, and a run of them may stop with "the step does not
-converge" (GitHub #19, #21, #23, #29): goal-v1.24.0's counted fallback
-is to finish them. Until then the design check names each at the lay, a
+converge" (GitHub #19, #21, #23, #29). Since 1.24.0 the regularized
+step ("The step") finishes the second, #21's cup; the first still stops,
+its jam in the law's normal rows, which the regularized step does not
+reach (both attempts named); the third and fourth are a later rung's.
+The design check names each at the lay, a
 WARN in the `stop` class (the law's in the `law` class), and none says
 whether the run will meet it ("The design check"):
 
@@ -1916,6 +1921,10 @@ turn, not parallel to its pin or without clearance, a `mu` past its
 bound, and a pin a joint of its bodies would tilt in its bore.
 
 Proved by: `tests/ladders/contact_lever_hold/`,
+`tests/ladders/soft_cup/` and `tests/ladders/soft_dead_point/` (rung
+AI.2: #21's cup and #22's crank-rocker, run through their regularized
+steps), `a_stop_that_does_not_converge_names_its_worst_row` (#19's jam,
+both attempts named),
 `tests/ladders/contact_lever_drag/`, `tests/ladders/contact_pin_slot/`,
 `tests/ladders/contact_journal/`, `tests/ladders/contact_latch/`,
 `tests/ladders/contact_detent/`, `tests/ladders/contact_snap/` (the
@@ -2773,7 +2782,7 @@ Components, and plots and exports their reactions. The scene crate's
 writer raises the version it writes for a scene with a pin or a slot
 to the format's newest (`scene-format.md`).
 
-Proved by: `every_ladder_case_holds` (the five loop cases:
+Proved by: `tests/ladders/soft_dead_point/` (rung AI.2: a crank-rocker laid at its dead point, a pad's friction on its rocker's arm, run through its regularized steps), `every_ladder_case_holds` (the five loop cases:
 `tests/ladders/fourbar/`, the four-bar's angles against Freudenstein's
 equation at each pose; `tests/ladders/crank_slider/`, the slider's
 place against its closed form through a turn;
@@ -3260,16 +3269,42 @@ every equation balances there, by Newton's method.
   iterations), and a rescued step accepted
   with an equation left at float64's floor (not one that converged under
   `newton_tol`) counts among the steps accepted at float64's resolution.
+- Where the rescue fails too, the step is solved once more as a
+  regularized step (since 1.24.0): every friction row (a joint's drag, a
+  contact's tangent pair, a law's, a coupling's loss) takes the smooth,
+  single-valued law f = -B v / sqrt(v^2 + v_t^2) in place of Coulomb's
+  box, B the row's bound and v its rate, so the stuck row's force has one
+  value at every rate and Newton a slope everywhere. Its transition rate
+  v_t is the run's creep bound, `solver.stop_past` (1e-6) m, over the
+  run's duration and the row's lever (one for a point's rate, a turn's
+  radius for a rate in rad/s): what the step gives up is stated, a stuck
+  row creeps at most `solver.stop_past` (1e-6) m at the farthest point
+  it carries over the whole run while its load is within one over the
+  square root of two of its bound (more as the load nears the bound), and
+  a slipping row's force is short of its bound inside the transition
+  only. It acts only where the run would otherwise stop, so a run that
+  never needs it takes every step as before. A regularized step that
+  solved arms the run as a rescue does: within the same count of clock
+  steps after it, a step that fails at the rescue's depth is regularized
+  there before it is halved deeper. Each regularized step is counted
+  (`Counters::regularized`) and is a `solver.regularized` event under
+  `INVOLVE_TELEMETRY` (the step's start and length, whether it was
+  solved, its Newton iterations and the duration its rates came from).
+  It reaches friction rows only: a step whose normal rows have no answer
+  (a ratchet's wheel arriving at a holding face past the jam angle,
+  whose stop takes an impulse) still stops, both attempts named.
 - When the Jacobian is singular (a pivot under `solver.singular_pivot`
   (1e-13) times the largest), the step takes the least-norm direction: a
   seated stop and a stuck friction on one joint share their load where
   the last step left it. These are counted as "least-norm directions".
 
-A step that fails even at the floor, and in the rescue, stops the run: every file is written
+A step that fails even at the floor, in the rescue and regularized, stops the run: every file is written
 with the frames up to the last whole one, `involve run` exits 1 with
 "stopped at t = T s: TendonError: t = T s: the step does not converge at
 h = H s: its worst row is the K row of E, residual R, not at float64's
-floor (Q times it)", and summary.md has an "ABORTED at t = ..." note
+floor (Q times it); nor does its regularized step (every friction row on
+the smooth law): its worst row is ...", the second attempt's row in the
+same words, and summary.md has an "ABORTED at t = ..." note
 with the same words. Since 1.23.1 the message names the row of the step's
 system with the largest residual when Newton stalled at that last step,
 before the rescue: K is its kind (momentum, node, stop, friction,
@@ -3284,9 +3319,11 @@ reach of every quantity it depends on (the measure a step accepted "at
 float64's resolution" holds every row to): "at float64's floor" where Q
 is at most one, so the row is as close as float64 resolves it there and
 another row kept the step from being accepted, "not at float64's floor"
-otherwise (the 1.23.0 tester's tape dispenser at rest
-stops on `the contact friction row of contact "latch"`, its residual many
-orders above its floor; stops of that round give both forms), and "its floor not read" where no ratio could be
+otherwise (GitHub #19's ratchet, its wheel driven into a holding face
+past the jam angle, stops on `the law row of law "click"` in both
+attempts, its residual many orders above its floor; the 1.23.0 tester's
+tape dispenser, which stopped on its latch's friction row, runs since
+1.24.0 through its regularized steps), and "its floor not read" where no ratio could be
 formed (the row's floor read as zero, or not read at all). A stop
 whose solve failed before Newton stalled says only the first clause, up to `h = H s`. The step it
 fails at is the step over 2 to the `solver.halvings` (8), whatever the
@@ -3404,7 +3441,19 @@ slack chain coming taut across stuck slides, both run through their
 rescued steps; handover_corner: the chain letting go with a segment
 resting at its slack corner, run through the rescues the arming gives;
 unarmed, as 1.7.1 ran it, through its third pass);
-`a_contacts_force_at_the_solvers_zero_writes_no_event` and `a_held_law_at_its_reach_writes_no_law_spell` (rung AJ.13: the two judgements the tolerance sets).
+`a_contacts_force_at_the_solvers_zero_writes_no_event` and `a_held_law_at_its_reach_writes_no_law_spell` (rung AJ.13: the two judgements the tolerance sets);
+`tests/ladders/soft_cup/` and `tests/ladders/soft_dead_point/`, run by
+`every_ladder_case_holds` and walked by
+`the_energy_balance_holds_on_every_ladder_case` (rung AI.2: GitHub #21's
+disc in a two-face cup and #22's crank-rocker through its dead point,
+each stopping before the regularized step and running through it, seated
+or held, its creep within the bound, at least one step regularized), `no_run_but_the_fallbacks_cases_regularizes_a_step` (every
+ladder case, docs example and smoke run takes none),
+`only_the_fallback_and_the_test_hook_set_the_soft_mode`,
+`the_fallbacks_span_is_the_runs_duration_and_never_under_a_step` and
+`a_regularized_step_is_counted` (the count, and the duration the rates
+come from), `soft_incline_creep`, `soft_slide_decel` and
+`soft_hinge_hold` (the law's creep and its deceleration in closed form).
 
 ## The start checks
 

@@ -16,15 +16,21 @@
 //! row's force is short of `B` by `B (1 - v / sqrt(v^2 + v_t^2))`, at most `B (v_t / v)^2 /
 //! 2` at a speed `v >> v_t`.
 //!
-//! No run reaches the mode in this rung: the one place that sets it is
-//! [`Solver::soft_for_test`], compiled only into the crate's unit tests, and a test reads
-//! the sources to hold that (`soft_tests`' `only_the_test_hook_sets_the_soft_mode`).  The
-//! fallback that counts it and the telemetry that names it are a later rung's.
+//! A run reaches the mode only through the fallback (rung AI.2, [`Solver::regularize`]): a
+//! leaf of the halving whose own solve and whose rescue both failed at the floor, where the
+//! run would otherwise stop, is solved again in the mode, counted in
+//! `Counters::regularized` and said as a `solver.regularized` event under
+//! `INVOLVE_TELEMETRY`; the mode is cleared after that one solve.  The other place that sets
+//! it is [`Solver::soft_for_test`], compiled only into the crate's unit tests; a test reads
+//! the sources to hold that these two are all (`soft_tests`'
+//! `only_the_fallback_and_the_test_hook_set_the_soft_mode`).
 
 use involve_geom::consts::STOP_PAST;
 use involve_geom::pose::Joint;
+use involve_geom::route::Warm;
 
-use super::{Ctx, Eval, NULL_ROW, Solver};
+use super::{Ctx, Eval, NULL_ROW, Solver, Stall};
+use crate::Error;
 
 /// m: the creep the regularized law gives up, δ (AI.0-derive section 5.1): the most a stuck
 /// row may move, at the farthest point it carries, over the whole run.  It is the length the
@@ -47,10 +53,12 @@ use super::{Ctx, Eval, NULL_ROW, Solver};
 /// bound (`soft_incline_creep` holds the rate).  AI.0's section 5.4 derived the flat bound
 /// `v_t T` for the saturated ramp `B clamp(v / v_t, -1, 1)`; the pass line's law is the
 /// smooth one (C-infinity, no kink for Newton), which trades that flat bound for this one.
-/// It lives here, not in `involve_geom::consts`, while no run reaches the mode: every
-/// constant there is a key `involve limits` prints, and this one is not a limit of a run
-/// yet.
+/// It lives here, not in `involve_geom::consts`: every constant there is a key `involve
+/// limits` prints, whose printer is not this rung's (AI.2's report, deferred).
 pub(crate) const SOFT_CREEP: f64 = STOP_PAST;
+
+/// A step's solve: its evaluation and context where it converged (`Solver::solve`'s).
+type Solved = Option<(Eval, Ctx)>;
 
 /// The soft mode's parameter: the run's duration T, which turns [`SOFT_CREEP`] into each
 /// row's transition velocity.
@@ -76,8 +84,76 @@ pub(crate) fn phi(v: f64, vt: f64) -> (f64, f64) {
 }
 
 impl Solver {
-    /// Sets the soft mode for a run of `duration` s (rung AI.1): the one place the mode is
-    /// set, and only the crate's unit tests compile it.
+    /// The T the fallback derives its transition velocities over (rung AI.2): the run's
+    /// duration as `run::prepare` sets it, but never under one scene step.  A solver built
+    /// without a duration (0), or a run shorter than one step, takes the step: a T under one
+    /// step would give a `v_t` over `SOFT_CREEP / (lever h)`, a creep over a single step past
+    /// `SOFT_CREEP` (AI.1's verifier's minor note 10; `f64::max` also passes over a NaN).
+    pub(crate) fn soft_span(&self) -> f64 {
+        self.span.max(self.model.h)
+    }
+
+    /// The regularized fallback (rung AI.2, 1.24.0's item 1): the step of h ending at `t1`
+    /// solved again, from the same predictor and warm start (`warm0`) as the rescue's, with
+    /// every box-form friction row on the smooth law (the soft mode, for this one solve), at
+    /// the halving's floor's acceptance.  Called by `Solver::step_in` only where the step's
+    /// own solve and the rescue both failed, at the halving's floor or (`SOFT_ARMED`) at
+    /// `RESCUE_DEPTH` in a run a regularized step has armed: so a run whose rigid step never
+    /// fails at the floor is decided as before, to the byte.
+    ///
+    /// Returns the solved step, if any, and the worst row of its Newton where it stalled
+    /// (the stop's second attempt, [`Stall`]).  A solved one is counted in
+    /// `Counters::regularized`; each attempt is a `solver.regularized` event under
+    /// `INVOLVE_TELEMETRY` (the step's start and length, whether it was solved, its Newton
+    /// iterations, and the T its `v_t` came from).
+    ///
+    /// # Errors
+    ///
+    /// A solve's error other than its not converging (a scene's, a run out), as the rescue.
+    pub(super) fn regularize(
+        &mut self,
+        h: f64,
+        t1: f64,
+        warm0: &[Warm],
+    ) -> Result<(Solved, Option<Stall>), Error> {
+        let iters0 = self.counters.newton_iters;
+        let duration = self.soft_span();
+        self.warm = warm0.to_vec();
+        self.soft = Some(Soft { duration });
+        self.floor_ok = true;
+        self.stall = None;
+        let r = self.solve(h, t1);
+        self.soft = None;
+        self.floor_ok = false;
+        let stall = self.stall.take();
+        let res = match r {
+            Ok(r) => r,
+            Err(Error::Tendon(_)) => None,
+            Err(e) => return Err(e),
+        };
+        if res.is_some() {
+            self.counters.regularized += 1;
+        }
+        if crate::telemetry::on() {
+            use crate::telemetry::{Val, event};
+            event(
+                "solver.regularized",
+                "event",
+                &[
+                    ("t", Val::Num(self.t)),
+                    ("h", Val::Num(h)),
+                    ("solved", Val::Int(usize::from(res.is_some()))),
+                    ("newton", Val::Int(self.counters.newton_iters - iters0)),
+                    ("span", Val::Num(duration)),
+                ],
+            );
+        }
+        Ok((res, stall))
+    }
+
+    /// Sets the soft mode for a run of `duration` s (rung AI.1): with
+    /// [`Solver::regularize`], the one place the mode is set, and only the crate's unit tests
+    /// compile it.
     #[cfg(test)]
     pub(crate) fn soft_for_test(&mut self, duration: f64) {
         self.soft = Some(Soft { duration });

@@ -1137,26 +1137,52 @@ fn a_telemetry_file_that_cannot_be_written_is_said_and_the_run_goes_on() {
     assert_eq!(std::fs::metadata(&t).unwrap().len(), 0);
 }
 
-/// The stop names its row (rung AJ.1, goal-v1.23.1's item 1): GitHub #15's minimal scene (the
-/// triage of 2026-12-12, folder 0019: a blade pressed by a spring's 3 N preload through the
-/// contact `latch`, mu 0.3, onto a lever held on a stop, every body at rest) stops at 0.0885 s,
-/// as on 1.23.0, and the message says after 1.23.0's words the worst row of the step's solve
-/// at the halving's floor: its kind and element by the scene's names, its residual, and its
-/// ratio to float64's floor, which a residual that is real (not roundoff) leaves above 1.
+/// The stop names its row (rung AJ.1, goal-v1.23.1's item 1), and since rung AI.2 (1.24.0's
+/// item 1) both attempts: the rigid step's at the halving's floor, and its regularized
+/// fallback's, tried there after the rescue (`Solver::regularize`), each its worst row in the
+/// same words: its kind and element by the scene's names, its residual, and its ratio to
+/// float64's floor, which a residual that is real (not roundoff) leaves above 1.
+///
+/// The scene is GitHub #19's minimal one (the triage of 2026-12-12, folder 0023, its meshes
+/// left out): a ratchet's wheel driven at a holding face past the jam angle `90 deg -
+/// atan(mu)` by a constant load, its pawl light on a spring.  It stops at 0.000526 s as on
+/// 1.23.1, and the regularized step stops on the same row: the jam stalls the law's normal
+/// rows, not its friction's (the smooth law reaches only friction rows), so the fallback has
+/// no answer for it either (AI.2's record: three attempts at the soft solve, the ceiling).
+/// Until rung AI.2 this test ran #15's latch (triage 0019), which the fallback now finishes.
 #[test]
 fn a_stop_that_does_not_converge_names_its_worst_row() {
-    let scene =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/stall/triage-0019-minimal.iscene");
+    let scene = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/stall/triage-0023-minimal.json");
     let out = tmp("stall_row").join("run.isim");
     let o = run(&[&"run", &scene, &"--out", &out, &"-q", &"--force"], &[]);
     let e = stderr(&o);
     assert_eq!(o.status.code(), Some(1), "{e}");
-    let prefix = "TendonError: t = 0.0885 s: the step does not converge at h = 3.91e-07 s: ";
+    let prefix = "TendonError: t = 0.000525781 s: the step does not converge at h = 3.91e-07 s: ";
     let at = e
         .find(prefix)
         .unwrap_or_else(|| panic!("1.23.0's words: {e}"));
     let tail = e[at + prefix.len()..].trim_end();
-    let row = "its worst row is the contact friction row of contact \"latch\", residual ";
+    // the two attempts (rung AI.2): the rigid step's, then its regularized step's
+    let second = "; nor does its regularized step (every friction row on the smooth law): ";
+    let (tail, soft) = tail
+        .split_once(second)
+        .unwrap_or_else(|| panic!("the regularized step's attempt: {tail}"));
+    let soft_row = "its worst row is the law row of law \"click\", residual ";
+    let soft_rest = soft
+        .strip_prefix(soft_row)
+        .unwrap_or_else(|| panic!("the regularized step's row: {soft}"));
+    let (soft_resid, soft_floor) = soft_rest
+        .split_once(", ")
+        .unwrap_or_else(|| panic!("{soft}"));
+    let soft_resid: f64 = soft_resid
+        .parse()
+        .unwrap_or_else(|_| panic!("the regularized step's residual: {soft}"));
+    assert!(soft_resid > 0.0 && soft_resid.is_finite(), "{soft}");
+    assert!(
+        soft_floor.starts_with("not at float64's floor (") && soft_floor.ends_with(" times it)"),
+        "the regularized step's floor: {soft}"
+    );
+    let row = "its worst row is the law row of law \"click\", residual ";
     let rest = tail
         .strip_prefix(row)
         .unwrap_or_else(|| panic!("the row: {tail}"));

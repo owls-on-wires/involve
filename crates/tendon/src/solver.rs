@@ -132,6 +132,21 @@ const RESCUE_DEPTH: usize = 1;
 /// rule dearer, the choice here inside that flat range.
 const RESCUE_ARMED: usize = 1 << (HALVINGS - 1);
 
+/// The clock steps a regularized step that solved arms the run for (rung AI.2, 1.24.0's
+/// item 1: [`Solver::step`]): within this many clock steps after it, a step that fails at
+/// [`RESCUE_DEPTH`] or deeper is given to the regularized fallback at that depth before it is
+/// halved again, as [`RESCUE_ARMED`] does for the rescue, and each regularized step that solves
+/// arms the run anew.  The same count as the rescue's, for the same reason (a fallback at depth
+/// 1 stands in for the `2^(HALVINGS - 1)` floor leaves under it).
+///
+/// Why armed (AI.2's rule R1, wall times of the bin-c exhibits' minimal scenes, best of three):
+/// at the floor's leaves alone, #21's cup did not finish in 300 s (cut at 0.06 s of its 0.1)
+/// and #22's dead point took 17.0 s (660 leaves regularized); armed with the rescue tried first
+/// at depth 1, 14.4 s and 0.30 s; armed with the fallback at once, 1.63 s and 0.30 s (851 and
+/// 12 regularized steps).  The last is kept.  Armed only by a regularized step that solved, so
+/// a run whose rigid step never fails at the floor takes every step as before.
+const SOFT_ARMED: usize = RESCUE_ARMED;
+
 /// The bisections that locate where the active set changes along Newton's
 /// direction (rung G.3, the rescue's breakpoint step): the step's share
 /// halves each time, and 64 reach adjacent doubles from [0, 1] (a double's
@@ -653,6 +668,19 @@ pub struct Counters {
     /// `rescued`, which it is part of; zero on every run that never needs
     /// the rescue.
     pub early: usize,
+    /// Steps the regularized fallback solved (rung AI.2, 1.24.0's item 1:
+    /// `Solver::regularize`): a leaf of the halving whose own solve and
+    /// whose rescue both failed, where the run would otherwise stop ("the
+    /// step does not converge"), solved again with every box-form friction
+    /// row on the smooth law `f = -B v / sqrt(v^2 + v_t^2)` (`soft.rs`,
+    /// `v_t = SOFT_CREEP / (lever T)`).  Its step is not the rigid answer:
+    /// a stuck row creeps, at most `SOFT_CREEP` at its farthest point over
+    /// the run while its load is within `1 / sqrt(2)` of its bound.  Each is
+    /// a `solver.regularized` event under `INVOLVE_TELEMETRY`; zero on every
+    /// run whose rigid step never fails at the floor (every golden run,
+    /// every ladder case but the `soft_*` ones, every docs example: the
+    /// guard test `regularized.rs`).
+    pub regularized: usize,
 }
 
 /// Where a reaction-read friction row's normal force comes from (rung
@@ -919,9 +947,21 @@ pub struct Solver {
     /// empty for a model without a pin or a slot.
     pub loop_watch: LoopWatch,
     /// The regularized friction law (rung AI.1, `soft`): Some in place of
-    /// every box-form friction row's Coulomb box, None in every run (only
-    /// the unit tests' hook, `Solver::soft_for_test`, sets it).
+    /// every box-form friction row's Coulomb box, None everywhere but the
+    /// regularized fallback's solve (rung AI.2, `Solver::regularize`, which
+    /// sets it for that one solve and clears it) and the unit tests' hook,
+    /// `Solver::soft_for_test`.
     soft: Option<soft::Soft>,
+    /// The run's duration T (s) the fallback's transition velocities are
+    /// derived over (rung AI.2, `v_t = SOFT_CREEP / (lever T)`): set by
+    /// `run::prepare`; 0 on a solver built without it, which the fallback
+    /// takes as one scene step (`Solver::soft_span`).
+    pub(crate) span: f64,
+    /// The clock steps the run is armed for the fallback (rung AI.2,
+    /// [`SOFT_ARMED`]): as `armed` for the rescue, set by a regularized step
+    /// that solved and counted down at each clock step's start; zero until
+    /// the run's first regularized step.
+    soft_armed: usize,
 }
 
 /// The steps from `t0` to `t_end` at the step `h` (rung S.1, the clock as
@@ -1536,6 +1576,8 @@ impl Solver {
             span_ref: Vec::new(),
             loop_watch: LoopWatch::new(&model),
             soft: None,
+            span: 0.0,
+            soft_armed: 0,
             q,
             model,
         };
@@ -4502,8 +4544,11 @@ impl Solver {
             // the rescue's Newton (rung G.3) does not chase rows at float64's floor
             // (`Solver::floor_filter`): its direction is from R with those rows zeroed, and the
             // step is taken once every other row is under newton_tol
-            let rf = match self.rescue {
-                Rescue::Off => None,
+            // and neither does the regularized fallback's (rung AI.2, `Solver::regularize`): at
+            // the halving's floor a contact's or a loop's row stands at float64's floor while the
+            // smooth friction rows settle (#21's and #22's minimal scenes stopped there without it)
+            let rf = match (self.rescue, self.soft) {
+                (Rescue::Off, None) => None,
                 _ => Some(self.floor_filter(&r, &jm, &x, &ev, &ctx)),
             };
             if rf
@@ -5356,6 +5401,7 @@ impl Solver {
     pub fn step(&mut self, h: f64, t1: f64, depth: usize) -> Result<(), Error> {
         // one clock step of the arming spent (rung H.3, `RESCUE_ARMED`)
         self.armed = self.armed.saturating_sub(1);
+        self.soft_armed = self.soft_armed.saturating_sub(1);
         self.step_in(h, t1, depth, &[])
     }
 
@@ -5363,6 +5409,10 @@ impl Solver {
     /// already been split for (`done`), each split at most
     /// `SPLITS_PER_SEGMENT` times in one step; a halved or split step's parts
     /// carry its list.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the step's halving tree and its last resorts in one procedure: rung AI.2's regularized fallback, beside the rescue, took it past the limit"
+    )]
     fn step_in(
         &mut self,
         h: f64,
@@ -5396,10 +5446,18 @@ impl Solver {
         // test hook that leaves the positions' reach out (`positions_reach`).  Since rung H.3
         // also at RESCUE_DEPTH or deeper while a rescue that solved has the run armed
         // (`RESCUE_ARMED`): issue 0001's crawl, every leaf of each step's halving tree rescued
+        // (rung AI.2) the regularized fallback after the rescue at the halving's floor, and where a
+        // regularized step that solved has the run armed (`SOFT_ARMED`) at RESCUE_DEPTH too, there
+        // without the rescue first (AI.2's rule R1: #21's minimal 14.4 s with it, 1.63 s without);
+        // the rescue's own arming does not reach the fallback, so a run that is only rescued is as
+        // before
+        let reach = res.is_none() && self.positions_reach && self.running_out().is_none();
+        let fallback = res.is_none()
+            && (depth >= HALVINGS || (self.soft_armed > 0 && depth >= RESCUE_DEPTH))
+            && reach;
         if res.is_none()
             && (depth >= HALVINGS || (self.armed > 0 && depth >= RESCUE_DEPTH))
-            && self.positions_reach
-            && self.running_out().is_none()
+            && reach
         {
             res = self.rescue(h, t1, &warm0)?;
             if res.is_some() {
@@ -5411,6 +5469,18 @@ impl Solver {
                 if depth < HALVINGS {
                     self.counters.early += 1;
                 }
+            }
+        }
+        // the regularized fallback (rung AI.2, 1.24.0's item 1) where the rescue failed too: the
+        // step solved again with every friction row on the smooth law, counted; where it fails as
+        // well, the stop names both attempts' worst rows
+        let mut soft_stall = None;
+        if fallback && res.is_none() {
+            let (r, st) = self.regularize(h, t1, &warm0)?;
+            res = r;
+            soft_stall = st;
+            if res.is_some() {
+                self.soft_armed = SOFT_ARMED + 1;
             }
         }
         // a law whose q_a the step carried past a whole piece of its table with the follower below
@@ -5489,8 +5559,18 @@ impl Solver {
                 if let Some(r) = self.running_out() {
                     return Err(Error::RanOut(Box::new(r)));
                 }
+                // the regularized step's own attempt, where it was made (rung AI.2): named after the
+                // rigid step's, its worst row in the same words
+                let second = if fallback {
+                    format!(
+                        "; nor does its regularized step (every friction row on the smooth law){}",
+                        soft_stall.map_or_else(String::new, |w| w.said())
+                    )
+                } else {
+                    String::new()
+                };
                 return Err(Error::Tendon(format!(
-                    "t = {} s: the step does not converge at h = {} s{}",
+                    "t = {} s: the step does not converge at h = {} s{}{second}",
                     involve_scene::json::py_format_g(self.t, 6),
                     involve_scene::json::py_format_g(h, 3),
                     stall.map_or_else(String::new, |w| w.said())

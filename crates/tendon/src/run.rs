@@ -1005,8 +1005,11 @@ pub struct Prepared {
 /// As [`run`].
 pub fn prepare(sc: &Scene, duration: Option<f64>, step: Option<f64>) -> Result<Prepared, Error> {
     let model = Model::new(sc, step)?;
-    let solver = Solver::new(model)?;
+    let mut solver = Solver::new(model)?;
     let t_end = duration.unwrap_or(sc.scenario.duration);
+    // the run's duration, over which the regularized fallback derives its transition velocities
+    // (rung AI.2, `SOFT_CREEP / (lever T)`)
+    solver.span = t_end;
     let nfr = frame_count(sc, duration).unwrap_or(0);
     // dict(sol.traj_meta(), output_rate=sc.scenario.output_rate, duration=T): the rate as
     // the scene holds it (an int stays an int, as Python's Scenario keeps the JSON's
