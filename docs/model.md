@@ -1882,12 +1882,10 @@ regularized fallback does there and names `tendons.settings.strict`
   `the_jam_holds_across_its_loads_friction_and_grids` holds at the load,
   the face's friction and the frame rate it names, each a run an earlier
   rule for the knot's friction stopped. The hold depends on the phase at
-  which the wheel arrives at the knot, so a load or a friction the
-  variants do not name, however near one of theirs, can stop the run,
-  both attempts named (`the_jam_at_some_frictions_stops_naming_both_attempts`
-  pins such stops): #19's ceiling, whose stop needs an impulse in the
-  law's normal rows. A jam with friction on its face, on this ratchet or
-  another, may still stop so.
+  which the wheel arrives at the knot, so the variants say nothing of a
+  load or a friction they do not name. A jam with friction on its face,
+  on this ratchet or another, may still stop the run: #19's ceiling,
+  whose stop needs an impulse in the law's normal rows.
 - *A free body on two or more friction faces of a moving part* (region
   `contacts A|B: friction faces`): a free body seated at the lay (its
   gap within `solver.stop_past` (1e-6) m) on two or more of one part's
@@ -2140,9 +2138,8 @@ stops there with its follower held, each within the creep bound
 `the_jam_holds_across_its_loads_friction_and_grids` across the ratchet's
 loads, the frame rate and its face's friction at the variants it names,
 each held at its own values). The hold depends on the phase at which the
-wheel arrives at the knot, so a load or a friction no variant names can
-still stop the run, both attempts named: #19's ceiling, an impulse in the
-law's normal rows ("Where the step cannot settle them yet").
+wheel arrives at the knot, so the variants say nothing of a load or a
+friction they do not name ("Where the step cannot settle them yet").
 Nor does a law's friction settle a closed loop laid at a dead point: a
 law with `mu` whose stuck friction holds a joint of a loop that is at
 the dead point of its other joints with that joint held holds the same
@@ -2187,8 +2184,6 @@ a wheel arriving at a holding face past the jam angle, stopped at the
 face's top by the regularized step),
 `the_jam_holds_across_its_loads_friction_and_grids` (the same jam at the
 loads, friction and frame rates the knot's earlier rules stopped at),
-`the_jam_at_some_frictions_stops_naming_both_attempts` (frictions,
-named only in that test, at which it stops with both attempts named),
 `soft_law_friction_at_a_knot_rides_the_row_the_step_enters` and
 `soft_law_friction_at_a_knot_rides_the_larger_contact_force` (the line
 the knot's friction rides), `tests/ladders/law_wedge_smooth/`,
@@ -3549,9 +3544,7 @@ ladder case, docs example and smoke run takes none),
 `a_regularized_step_is_counted` (the count, and the duration the rates
 come from), `the_jam_holds_across_its_loads_friction_and_grids` (#19's
 jam at the loads, friction and frame rates the knot's earlier rules
-stopped at), `the_jam_at_some_frictions_stops_naming_both_attempts`
-(frictions, named only in that test, at which it stops, both attempts
-named), `soft_incline_creep`, `soft_slide_decel` and
+stopped at), `soft_incline_creep`, `soft_slide_decel` and
 `soft_hinge_hold` (the law's creep and its deceleration in closed form),
 `the_cup_under_strict_stops_naming_the_setting_and_the_fallback` (#21's
 cup under `strict` stops, the message naming the setting and the
@@ -4159,7 +4152,7 @@ fixture's run does. A stall in friction rows (the jam, the friction
 faces, the dead point) is one the fallback takes: the reason says the
 run solves that step again with every friction row on a smooth law and
 counts it, its answer near that step the regularized one (a regularized
-step that fails too stops the run, as #19's jam does at some frictions),
+step that fails too stops the run, both attempts named),
 and that `strict` true stops it there instead
 (#22's minimal runs through its dead point with its regularized steps
 counted, and stops under `strict`, naming it). A stall in normal rows

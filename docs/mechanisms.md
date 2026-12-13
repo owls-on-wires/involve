@@ -57,10 +57,8 @@ linkage started from its dead point with a contact's friction on it.
 Their cases run since 1.24.0 through the regularized step, whose friction
 creeps by at most a stated bound (`model.md`, "The step"). The jam's
 case holds on its scene, and each of its variants holds at the load and
-friction it names; the hold depends on the phase at which the wheel
-arrives at the knot, so a load or friction no variant names can stop the
-run with both attempts named, #19's ceiling: its stop needs an impulse in
-the law's normal rows (`model.md`, "Where the step cannot settle them
+friction it names, and the variants say nothing of a load or friction
+they do not name (`model.md`, "Where the step cannot settle them
 yet"). Two more are 1.24.0's, stops that had a rigid answer the step
 asked of each row to a tolerance its own coordinates do not set (GitHub
 #17 and #25): two gears at their bands' edges beside a heavy slide that

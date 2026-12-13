@@ -14,8 +14,9 @@
 //!
 //! The pages (docs/model.md, docs/mechanisms.md, examples/README.md) say that each variant
 //! here holds at the load and friction it names, and nothing more: the hold depends on the
-//! phase at which the wheel arrives at the knot, so a value no variant names may stop (rung
-//! AI.2, attempt 6's ruling: no page quotes a stop, a bound or a range between variants).  A
+//! phase at which the wheel arrives at the knot, so the pages say nothing of a value no
+//! variant names (rung AI.2, attempt 6's ruling: no page quotes a stop, a bound or a range
+//! between variants; `the_pages_quote_no_stop_of_the_jam` holds them to it).  A
 //! change to the knot rule that loses one of these variants fails here, not in a user's run.
 
 #![allow(
@@ -195,95 +196,24 @@ fn the_jam_holds_across_its_loads_friction_and_grids() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// The face's friction at which the jam stops (rung AI.2, attempts 4 to 6): `soft_jam`'s
-/// scene with only the face's mu changed stops, both attempts named, at each of `STOPS`, the
-/// values sweeps found stopping: at 0.05 steps from 0.1 to 4.75 and at 1 from 5 to 10
-/// (attempt 4's verifier's and attempt 5's, the release binary at 47b159cc), and at 0.01 steps
-/// from 0.1 to 1.6 (attempt 5's verifier's, at e6002c90: 1.28, 1.29, 1.33, 1.48 and 1.49, with
-/// 1.27, 1.3, 1.32, 1.34, 1.47 and 1.5 holding).  Values that hold sit on both sides of each
-/// stop, at every step a sweep tried: the hold depends on the phase at which the wheel arrives
-/// at the knot, so no interval of the face's friction holds and no stop is the lowest.  At mu
-/// 5, traced: the arrival's step is regularized and solved (the friction on the face's line,
-/// the row the step enters); the next step starts on the knot with both rows seated, the rigid
-/// step fails and so does the regularized one: the smooth law asks no friction of a wheel the
-/// two rows lock, while the hold needs the face's alone with the flat a creep open, a branch
-/// its Newton does not reach from the knot.  A documented limit (#19's ceiling: an impulse in
-/// the law's normal rows; docs/model.md, "Where the step cannot settle them yet"), held here in
-/// both directions: a change that makes one of them run fails this test, so the limit moves
-/// with it; one that stops it otherwise (a panic, another message) fails it too.  The stops are
-/// listed here and nowhere else: the pages quote none (attempt 6's ruling), which the end of
-/// this test checks.
+/// The pages say what the variants above prove and nothing more (rung AI.2, attempt 6's
+/// ruling, kept by rung AI.6's).  Until rung AI.6 a second test here pinned 17 frictions of
+/// the face (1.28 to 9) at which the jam stopped, both attempts named, and the pages said
+/// that a load or friction no variant names could stop the run so.  With each row's gam in
+/// its own units (1.24.0's item 8, bin (a)) every one of them runs (exit 0 at each, this
+/// rung's report), so the list went and with it the sentences it proved; whether #19's
+/// ceiling paragraph stays is the exhibit's re-run's to decide (rung AI.11).  This test keeps
+/// the pages from saying again what no test shows: none of the phrases that ordered or
+/// bounded a stop of the jam against a value that holds (attempts 2 to 5), and none that
+/// said the jam stops at a value no variant names.
 #[test]
-fn the_jam_at_some_frictions_stops_naming_both_attempts() {
-    const STOPS: [&str; 17] = [
-        "1.28", "1.29", "1.33", "1.48", "1.49", "1.55", "1.6", "2.85", "2.9", "3.25", "3.35",
-        "3.65", "3.7", "5", "7", "8", "9",
-    ];
+fn the_pages_quote_no_stop_of_the_jam() {
     let root = involve_testkit::repo_root();
-    let base = std::fs::read_to_string(root.join("tests/ladders/soft_jam/scene.json")).unwrap();
-    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "soft-jam-stops");
     let mut faults = Vec::new();
-    for mu in STOPS {
-        let scene = variant(
-            &base,
-            &[("\"mu\": 0.15".to_string(), format!("\"mu\": {mu}"))],
-        );
-        let sub = dir.join(mu);
-        std::fs::create_dir_all(&sub).unwrap();
-        let path = sub.join("scene.json");
-        std::fs::write(&path, scene).unwrap();
-        let o = std::process::Command::new(env!("CARGO_BIN_EXE_involve"))
-            .arg("run")
-            .arg(&path)
-            .arg("--out")
-            .arg(sub.join("out"))
-            .args(["--no-pack", "--quiet", "--no-check"])
-            .output()
-            .unwrap();
-        let e = String::from_utf8_lossy(&o.stderr);
-        println!("mu {mu}: exit {:?}: {}", o.status.code(), e.trim_end());
-        if o.status.code() != Some(1) {
-            faults.push(format!("mu {mu}: exit {:?}, not 1: {e}", o.status.code()));
-            continue;
-        }
-        let Some((first, second)) = e
-            .split_once("; nor does its regularized step (every friction row on the smooth law): ")
-        else {
-            faults.push(format!("mu {mu}: both attempts not named: {e}"));
-            continue;
-        };
-        if !(first.contains("the step does not converge at h = ")
-            && first.contains("its worst row is the law"))
-        {
-            faults.push(format!(
-                "mu {mu}: the rigid attempt, not on the law's rows: {first}"
-            ));
-        }
-        if !second.contains("its worst row is the law friction row of law \"click\"") {
-            faults.push(format!(
-                "mu {mu}: the regularized attempt, not on the law's friction: {second}"
-            ));
-        }
-    }
-    let _ = std::fs::remove_dir_all(&dir);
-    // the pages quote no stop and no bound (rung AI.2, attempt 6's ruling): no value of
-    // `STOPS` written as a friction, and none of the phrases that ordered a stop against a
-    // value that holds or bounded the face's friction in attempts 2 to 5
     for page in ["docs/model.md", "docs/mechanisms.md", "examples/README.md"] {
         let text = std::fs::read_to_string(root.join(page)).unwrap();
-        for mu in STOPS {
-            for quote in [
-                format!("`mu` {mu} "),
-                format!("`mu` {mu},"),
-                format!("mu {mu} "),
-                format!("mu {mu},"),
-                format!("mu_{mu}`"),
-            ] {
-                if text.contains(&quote) {
-                    faults.push(format!("{page} quotes a stop: {quote:?}"));
-                }
-            }
-        }
+        // a page wraps its lines, so a phrase is matched with its spaces and newlines alike
+        let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
         for phrase in [
             "between frictions that hold",
             "between those that hold",
@@ -291,9 +221,14 @@ fn the_jam_at_some_frictions_stops_naming_both_attempts() {
             "bound of its face's friction",
             "bound of the face's friction",
             "the lowest stop",
+            "the_jam_at_some_frictions_stops_naming_both_attempts",
+            "jam does at some frictions",
+            "can stop the run with both attempts named",
+            "can stop the run, both attempts named",
+            "can still stop the run, both attempts named",
         ] {
-            if text.contains(phrase) {
-                faults.push(format!("{page} bounds or orders the stops: {phrase:?}"));
+            if flat.contains(phrase) {
+                faults.push(format!("{page} says the jam stops: {phrase:?}"));
             }
         }
     }

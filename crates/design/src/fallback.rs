@@ -31,7 +31,8 @@ pub const STRICT: &str = "tendons.settings.strict";
 pub enum Reach {
     /// In its friction rows (a stuck friction no rigid answer settles): the regularized
     /// step takes the place of the rigid one there (#19's, #21's and #22's minimals run
-    /// through; #19's jam still stops at some frictions, both attempts named: AI.2's limit).
+    /// through, and #19's jam at every friction AI.2 found it stopping at since rung AI.6's
+    /// per-row gam).
     Friction,
     /// In its normal rows (a row the others fix, a share through zero): the fallback
     /// regularizes friction rows only, so it leaves the stall as it is.
