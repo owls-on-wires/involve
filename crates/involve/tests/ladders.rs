@@ -15775,6 +15775,39 @@ impl Law {
         }
     }
 
+    /// The follower's gap at the convex knots of a linear table (rung AI.2, the walk's catch at
+    /// a knot, [`catches`]): at each knot whose two pieces' lines both bound the follower,
+    /// `s (f'_r - f'_l) > 0` (a crest for `"<="`, a valley for `">="`: the solver's two rows
+    /// there, the neighbour's line across a convex knot), the larger of the two lines' gaps
+    /// `s (q_b - L(q_a))`, and the least of those over the knots (infinite where there is
+    /// none).  It is within the model's resolution only where the follower stands on both lines
+    /// at once: a follower riding over a crest has the line it is leaving open, one stopped at
+    /// the crest has both closed.  A spline's table has no such knot (its slope is continuous).
+    /// A periodic table's ends are one knot; each line is read at the `q_a` nearest the knot
+    /// (`q_a` plus whole periods).
+    fn knot_gap(&self, qa: f64, qb: f64) -> f64 {
+        if self.spline {
+            return f64::INFINITY;
+        }
+        let n = self.rows.len() - 1;
+        let p = self.period.unwrap_or(0.0);
+        let near = |xk: f64| self.period.map_or(qa, |p| qa + ((xk - qa) / p).round() * p);
+        (1..n)
+            .map(|k| (k, k - 1, 0.0))
+            .chain(self.period.map(|_| (0, n - 1, p)))
+            .map(|(k, left, shift)| {
+                let x = near(self.rows[k][0]);
+                // the periodic table's end: its last piece reads x one period on
+                let (fl, fr) = (self.on(left, x + shift), self.on(k, x));
+                if self.sense * (fr[1] - fl[1]) > 0.0 {
+                    (self.sense * (qb - fl[0])).max(self.sense * (qb - fr[0]))
+                } else {
+                    f64::INFINITY
+                }
+            })
+            .fold(f64::INFINITY, f64::min)
+    }
+
     /// The most negative moment, at a knot (f'' is linear on each piece): (-M*, the knot's index
     /// k, its `q_a`, its f).
     fn most_negative_moment(&self) -> (f64, usize, f64, f64) {
@@ -23142,6 +23175,7 @@ fn catches(walked: &Walked) -> (Vec<f64>, Vec<f64>) {
     let nb = arr(path(&run.scene, &["bodies"])).len();
     let [inn, st] = ["in", "start"].map(|c| ecol(run, c));
     let laws = law_touch(run);
+    let past = limit("stop_past");
     let mut acc = 0.0;
     for i in 1..n {
         for (j, bodies) in stops.iter().enumerate() {
@@ -23168,9 +23202,18 @@ fn catches(walked: &Walked) -> (Vec<f64>, Vec<f64>) {
         // the gap read from q through the table ([`law_touch`]); the bodies it reaches as a
         // coupling's, and its bound the coupling's (a given cam or wedge may drive the catch, so
         // the caught body's energy before it does not bound it: 1/2 m dv^2 <= m (v0^2 + v1^2))
+        // and (rung AI.2) a seated law's catch at a convex knot: the follower already on the
+        // table, and the knot's second line closing at the frame ([`Law::knot_gap`]: open past
+        // `stop_past` the frame before, within it at the frame), as #19's wheel arriving at the
+        // crest of its face and stopped there (`soft_jam`); the same bound.  `stop_past`, not
+        // `gap_hold`: a law's gap past it is an event (`law_past`), the model's resolution, where
+        // a seated follower's gaps cross 1e-12 back and forth (the escapements' valleys, the
+        // jam's creep: 130 to 152 frames of a run read so)
         for lt in &laws {
             let (before, now) = (lt.force[i - 1].abs(), lt.force[i].abs());
-            if before <= 0.0 && now > 0.0 && lt.gap[i - 1] > hold {
+            let opened = before <= 0.0 && now > 0.0 && lt.gap[i - 1] > hold;
+            let knotted = before > 0.0 && lt.knot[i] <= past && lt.knot[i - 1] > past;
+            if opened || knotted {
                 let next = (i + 1).min(n - 1);
                 let sum =
                     |e: &[f64], f: usize| lt.bodies.iter().map(|&b| e[f * nb + b]).sum::<f64>();
@@ -23204,6 +23247,9 @@ fn catches(walked: &Walked) -> (Vec<f64>, Vec<f64>) {
 struct LawTouch {
     force: Vec<f64>,
     gap: Vec<f64>,
+    /// The follower's gap at the table's convex knots at each frame ([`Law::knot_gap`], rung
+    /// AI.2).
+    knot: Vec<f64>,
     bodies: Vec<usize>,
 }
 
@@ -23239,6 +23285,11 @@ fn law_touch(run: &Run) -> Vec<LawTouch> {
                     .iter()
                     .zip(&qb)
                     .map(|(a, b)| l.sense * (b - l.at(*a)[0]))
+                    .collect(),
+                knot: qa
+                    .iter()
+                    .zip(&qb)
+                    .map(|(a, b)| l.knot_gap(*a, *b))
                     .collect(),
                 bodies: (0..nb)
                     .filter(|&y| chain_of(&links, y).iter().any(|j| joints.contains(j)))

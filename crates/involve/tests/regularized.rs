@@ -24,8 +24,6 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use involve_scene::json::Json;
-
 const BIN: &str = env!("CARGO_BIN_EXE_involve");
 
 /// One run to guard: its label, its scene, the flags it runs with.
@@ -160,83 +158,7 @@ fn no_run_but_the_fallbacks_cases_regularizes_a_step() {
         "{rest} runs regularized none (every ladder case, docs example and smoke run but the \
          fallback's); the fallback's cases: {soft:?}"
     );
-    assert!(soft.len() >= 2, "the fallback's cases: {soft:?}");
+    // the pass line's three bin-c cases (rung AI.2): #21's cup, #19's jam, #22's dead point
+    assert!(soft.len() >= 3, "the fallback's cases: {soft:?}");
     assert!(faults.is_empty(), "{faults:#?}");
-}
-
-/// GitHub #19's jam (rung AI.2's third case, `soft_jam`, the ladder's red rung): its minimal
-/// scene (`tests/stall/triage-0023-minimal.json`, the triage of 2026-12-12's folder 0023, its
-/// meshes left out), a ratchet's wheel turned by a constant load into a holding face past the
-/// jam angle `90 deg - atan(mu)`, its light pawl on a spring.  What should happen (model.md,
-/// "Laws between joints"; the design check's note): the face holds the wheel, which stops at
-/// the face's top knot, the second row of the law's table, and stays there: its angle at the
-/// run's end within the creep bound `stop_past` over the law's point's radius (the regularized
-/// fallback's δ at the farthest point the row carries), and at least one step regularized.
-///
-/// Ignored: the step cannot answer it yet.  The wheel arrives at the face at 24.6 rad/s, and
-/// stopping it takes an impulse; the stall is in the law's normal rows at the knot (a period-4
-/// cycle between the crest's row and the face's), which the smooth law, on friction rows only,
-/// does not reach.  Rung AI.2's three attempts (its record): the soft solve with the rescue's
-/// breakpoint search and four times the iterations; continuation in `v_t` from a million times
-/// its value down (by tens, twos and square roots of two: each folds at about 0.02 m/s, 2^10
-/// times the derived `v_t`); and a start with every free rate at rest; each at every depth of
-/// the halving.  Both attempts' stop is `fail_well.rs`'s
-/// `a_stop_that_does_not_converge_names_its_worst_row`.
-#[test]
-#[ignore = "GitHub #19's jam: its stop takes an impulse in the law's normal rows, which the regularized step does not reach (rung AI.2's ceiling)"]
-fn soft_jam_holds_the_wheel_at_its_face() {
-    let scene = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/stall/triage-0023-minimal.json");
-    let g = Guarded {
-        label: "soft_jam".into(),
-        scene: scene.clone(),
-        flags: vec!["--quiet".into()],
-    };
-    assert!(regularized(&g, usize::MAX) > 0, "a step regularized");
-    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "regularized-jam");
-    let o = Command::new(BIN)
-        .arg("run")
-        .arg(&scene)
-        .arg("--out")
-        .arg(dir.join("out"))
-        .arg("--no-pack")
-        .arg("--quiet")
-        .output()
-        .unwrap();
-    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
-    let sc = involve_scene::json::loads(&std::fs::read_to_string(&scene).unwrap()).unwrap();
-    let items = |j: &Json| match j {
-        Json::Array(v) => v.clone(),
-        _ => panic!("not an array"),
-    };
-    let law = items(sc.get("tendons").and_then(|t| t.get("laws")).unwrap())[0].clone();
-    let knot = items(&items(law.get("profile").unwrap())[1])[0]
-        .as_f64()
-        .unwrap();
-    let radius = items(law.get("point").unwrap())
-        .iter()
-        .map(|x| x.as_f64().unwrap().powi(2))
-        .sum::<f64>()
-        .sqrt();
-    let o = Command::new(BIN)
-        .args(["limits", "--json"])
-        .output()
-        .unwrap();
-    let limits = involve_scene::json::loads(&String::from_utf8(o.stdout).unwrap()).unwrap();
-    let delta = limits
-        .get("solver")
-        .and_then(|s| s.get("stop_past"))
-        .and_then(|s| s.get("value"))
-        .and_then(Json::as_f64)
-        .unwrap();
-    let mut z = involve_viewer::npz::Npz::open(&dir.join("out/tendon.npz")).unwrap();
-    let q = z.array("q").unwrap();
-    let cols = q.shape[1];
-    let q = q.to_f64().unwrap();
-    // the wheel is the scene's first moving body, its coordinate the first
-    let end = q[q.len() - cols];
-    assert!(
-        (end - knot).abs() <= delta / radius,
-        "the wheel at {end} rad, against the face's top {knot} within {} rad",
-        delta / radius
-    );
 }

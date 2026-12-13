@@ -49,10 +49,11 @@ One is a fix of 1.23.1's, a fault a maker found in 1.23.0: a contact's
 push in a joint's friction (a presser foot pressing a block across its
 slide, or a ram's load on a lead screw's tip, in the bound of the
 slide's or the thread's friction, as a bumper's push is; run since
-1.23.1). Two are 1.24.0's, configurations with no rigid answer the step
-can find, which stopped with "the step does not converge" (GitHub #21
-and #22): a body held by the friction of two faces of a moving part, and
-a linkage started from its dead point with a contact's friction on it.
+1.23.1). Three are 1.24.0's, configurations with no rigid answer the step
+can find, which stopped with "the step does not converge" (GitHub #21,
+#19 and #22): a body held by the friction of two faces of a moving part,
+a ratchet's wheel driven into a holding face past the jam angle, and a
+linkage started from its dead point with a contact's friction on it.
 They run since 1.24.0 through the regularized step, whose friction
 creeps by at most a stated bound (`model.md`, "The step").
 
@@ -128,6 +129,7 @@ against a damper onto a pad.
 | a block on a rough slide pressed by a presser foot: it holds a pull under its friction with the foot's push, and slides past it | none | `slide_pressed` | runs |
 | a disc held in a cup by the friction of both its faces while the cup's arm turns: the faces' friction, which the rigid step cannot settle, taken by the regularized step | none | `soft_cup` | runs |
 | a crank-rocker started from its dead point with a pad's friction on its rocker's arm: the dead point, which the rigid step cannot settle, taken by the regularized step | none | `soft_dead_point` | runs |
+| a ratchet's wheel driven into its pawl's holding face past the jam angle: the jam, which the rigid step cannot settle, taken by the regularized step, the wheel stopped at the face's top | none | `soft_jam` | runs |
 | a lead screw loaded through a contact at its tip: it holds the load by its thread's friction, or back-drives, by its lead | none | `thread_pushed` | runs |
 | a lid on a torsion spring, resting where the spring holds its weight | none | `torsion_lid` | runs |
 | a living hinge: a printed flap bending on its thin web | none | `living_hinge` | runs |

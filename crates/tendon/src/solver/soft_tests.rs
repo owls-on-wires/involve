@@ -872,3 +872,69 @@ fn a_regularized_step_is_counted() {
         "a rigid run regularizes none"
     );
 }
+
+/// GitHub #19's minimal scene, the ladder's `soft_jam` (rung AI.2): a ratchet's wheel driven by
+/// a constant load into its law's holding face past the jam angle, its light pawl on a spring.
+const JAM: &str = include_str!("../../../../tests/ladders/soft_jam/scene.json");
+
+/// Rung AI.2: at a convex knot of a law's table, both its rows engaged, the regularized step
+/// keeps the law's friction on (the rigid step's box opens it there: a third constraint on
+/// two coordinates), along the line of the row with the larger multiplier and bounded by that
+/// row's alone, `f + mu kappa l_on phi(v_s)`; the other row's multiplier has no column in it.
+/// The jam's wheel at its face's top knot (`q_a` 0.01 rad), the pawl on the crest, the face's
+/// row (odd, 1) carrying 0.5 and the flat's 0.2: the slip along the face (f' = -15), the row's
+/// value and its Jacobian against the central difference at each `AT` multiple of `v_t`; and
+/// the rigid step's row there is `r = f`.
+#[test]
+fn soft_law_friction_at_a_knot_rides_the_larger_row() {
+    let mut sol = built(JAM);
+    sol.q = vec![0.01, 0.0];
+    sol.last.law = sol.laws_at(&sol.q);
+    let h = 1e-4;
+    let ctx = step_ctx(&sol, h, &[]);
+    let mu = sol.model.laws[0].mu;
+    let x0 = vec![0.0, 0.0, 0.2, 0.5, 0.05];
+    let (r, ..) = sol.system(&x0, &ctx).unwrap_or_else(|e| panic!("{e}"));
+    assert!(
+        (r[4] - x0[4]).abs() <= 0.0,
+        "the rigid step's friction at the knot is open: {}",
+        r[4]
+    );
+    sol.soft_for_test(T);
+    let vt = SOFT_CREEP / T;
+    for a in AT {
+        let mut x = x0.clone();
+        let (_, _, ev) = sol.system(&x, &ctx).unwrap_or_else(|e| panic!("{e}"));
+        assert!(
+            ev.law[0].rows.iter().all(Option::is_some),
+            "both rows at the knot"
+        );
+        let sl = ev.slip[0].unwrap_or_else(|| panic!("the law's friction"));
+        assert!(
+            (sl.fp + 15.0).abs() <= 1e-9,
+            "the slip along the face: {}",
+            sl.fp
+        );
+        x[1] = a * vt / sl.j[1];
+        let (r, jm, ev) = sol.system(&x, &ctx).unwrap_or_else(|e| panic!("{e}"));
+        let sl = ev.slip[0].unwrap_or_else(|| panic!("the law's friction"));
+        let v = sl.j[0] * ev.v1[0] + sl.j[1] * ev.v1[1];
+        let want = x[4] + mu * sl.kappa * x[3] * phi(v, vt).0;
+        assert!(
+            (r[4] - want).abs() <= 1e-12 * want.abs().max(1.0),
+            "at {a} v_t: {} against {want}",
+            r[4]
+        );
+        assert!(
+            jm[4 * x.len() + 2].abs() <= 0.0,
+            "the flat's multiplier has no column"
+        );
+        central(
+            &mut sol,
+            &x,
+            &ctx,
+            (&[4], 0.0),
+            &format!("law at a knot, v = {a} v_t"),
+        );
+    }
+}

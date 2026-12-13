@@ -6989,6 +6989,12 @@ impl Solver {
     /// -0.799)) while the normal stayed on the face, and Newton went round
     /// three iterates at every h down to the halvings' floor (`ratchet_hold`
     /// with mu 0.1 at 7 N, t = 0.1584 s; attempt 3's sweep, 5 of 186 runs).
+    ///
+    /// Both engaged (a convex knot), None, but in the regularized step
+    /// (rung AI.2, `soft`): there the row with the larger multiplier, the
+    /// line carrying the contact's force, so the friction the step keeps
+    /// on at the knot ([`Solver::law_rows`]) slips along it (#19's jam: the
+    /// face's, whose friction holds the pawl, not the crest's flat).
     fn law_contact_rows(
         &self,
         at: &[crate::law::LawAt],
@@ -7012,6 +7018,10 @@ impl Solver {
                 match (engaged(0), engaged(1)) {
                     (true, false) => Some(0),
                     (false, true) => Some(1),
+                    (true, true) if self.soft.is_some() => {
+                        let lam = |j: usize| ll.get(2 * k + j).copied().unwrap_or(0.0);
+                        Some(usize::from(lam(1) > lam(0)))
+                    }
                     _ => None,
                 }
             })
@@ -7139,9 +7149,21 @@ impl Solver {
             // seated in a valley (both rows engaged: rung Z.4, attempt 2) the two lines lock both
             // coordinates, so a friction row on them is a third constraint on two (ratchet_hold's
             // pawl with mu: a least-norm direction each step and the hold pawl let go): open there,
-            // the two normals carrying the contact's whole force
-            let one = code == 1 || code == 2;
-            let branch = self.law_friction_row(ev, ctx, (k, one, row, &start), (r, jm));
+            // the two normals carrying the contact's whole force.  Not in the regularized step
+            // (rung AI.2, `soft`): its friction row has 1 on f, a function of the rate and not a
+            // third constraint, so it stays on, along the row with the larger multiplier
+            // (`on`, as `law_contact_rows`) and bounded by that row's alone.  GitHub #19's jam:
+            // the wheel reaching the crest at 24.6 rad/s with both rows engaged and the friction
+            // off, Newton held the pawl up by a pull on the flat's row (multipliers -0.809 and
+            // +0.811) and cycled; the face's friction holds it (mu kappa |J_t[b]| = 10.7 > 1),
+            // and with the bound mu kappa (l_0 + l_1) the flat's push counted in the face's bound
+            // and the pawl's balance had no answer (l_0 = 0.61 l_1 with the face's alone)
+            let one = code == 1 || code == 2 || (code == 3 && self.soft.is_some());
+            let on = match code {
+                3 => Some(usize::from(ev.ll[2 * k + 1] > ev.ll[2 * k])),
+                _ => None,
+            };
+            let branch = self.law_friction_row(ev, ctx, (k, one, row, &start), on, (r, jm));
             if let (Some(sig), Some(b)) = (sig.as_deref_mut(), branch) {
                 sig.push(b);
             }
@@ -7171,6 +7193,12 @@ impl Solver {
     ///   (E.1's lesson, Z.0 4.3: the bound's q column, through f'' and the
     ///   point's turn).
     ///
+    /// In the regularized step (rung AI.2) at a convex knot, both rows
+    /// engaged, `on` names the row the friction is on (the larger
+    /// multiplier, [`Solver::law_rows`]), and the bound is that row's
+    /// alone, `mu kappa l_on`; None elsewhere, where the open row's
+    /// multiplier is 0 at a solution and the sum is the box's.
+    ///
     /// The row's branch for the rescue's active set (as a contact's: 3
     /// open or null, 0 stick, 1 and 2 the two slips), None for a law
     /// without friction, which adds nothing to it.
@@ -7183,6 +7211,7 @@ impl Solver {
         ev: &Eval,
         ctx: &Ctx,
         (k, engaged, row, start): (usize, bool, usize, &[Option<crate::law::Slip>]),
+        on: Option<usize>,
         (r, jm): (&mut [f64], &mut [f64]),
     ) -> Option<u8> {
         let n = r.len();
@@ -7220,10 +7249,12 @@ impl Solver {
         // the free rates (the turn in, as the stick row has it), and the bound's own, phi times
         // the slip's: mu kappa on each multiplier, mu lam h dkappa/dq on the free rates
         if let Some(sf) = self.soft {
+            let lam = on.map_or(lam, |j| ev.ll[2 * k + j]);
+            let bound = l.mu * sl.kappa * lam;
             let (p, dp) = soft::phi(vr, sf.vt(1.0));
             r[row] = f + bound * p;
             jm[row * n + row] = 1.0;
-            for j in 0..2 {
+            for j in (0..2).filter(|&j| on.is_none_or(|o| o == j)) {
                 jm[row * n + wb + 2 * k + j] = p * l.mu * sl.kappa;
             }
             for q in 0..2 {

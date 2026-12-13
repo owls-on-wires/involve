@@ -1830,10 +1830,11 @@ settle, stopping with "the step does not converge" and the row it
 failed on named: those named below ("Where the step cannot settle them
 yet") and a loop laid at a dead point with a contact's friction on it
 ("Closed loops"), each of which the design check warns of at the lay.
-Since 1.24.0 the regularized step ("The step") finishes two of them, a
-free body on two friction faces of a moving part (#21's cup) and the
-loop at its dead point with a contact's friction (#22's crank-rocker);
-the others still stop. A cylinder or an edge given over part of a turn (`a0`, `a1`) is
+Since 1.24.0 the regularized step ("The step") finishes three of them,
+a law's holding face past the jam angle reached with speed (#19's
+ratchet), a free body on two friction faces of a moving part (#21's
+cup) and the loop at its dead point with a contact's friction (#22's
+crank-rocker); the others still stop. A cylinder or an edge given over part of a turn (`a0`, `a1`) is
 met at its range's nearer end where its nearest point lies outside the
 range, but beyond a face's border the gap reads the whole cylinder's
 radius: such a patch must not pass a face's border while its nearest
@@ -1856,9 +1857,9 @@ determinate; a pad's own `contact_friction` is one admissible split.
 contacts, and of a law's contact, have no rigid answer the step can
 always find, and a run of them may stop with "the step does not
 converge" (GitHub #19, #21, #23, #29). Since 1.24.0 the regularized
-step ("The step") finishes the second, #21's cup; the first still stops,
-its jam in the law's normal rows, which the regularized step does not
-reach (both attempts named); the third and fourth are a later rung's.
+step ("The step") finishes the first two, #19's jam and #21's cup; the
+third and fourth still stop (both attempts named) and are a later
+rung's.
 The design check names each at the lay, a
 WARN in the `stop` class (the law's in the `law` class), and none says
 whether the run will meet it ("The design check"):
@@ -1872,7 +1873,10 @@ whether the run will meet it ("The design check"):
   same step's normal (the Painleve jam, "Laws between joints"). The
   triage's way round it: bring `body_a` to the face slowly (#19's
   minimal with its load ramped in over 0.02 s ran), or no friction at the
-  point, the return holding the follower.
+  point, the return holding the follower. Since 1.24.0 the regularized
+  step stops it at the face's top, the follower held by its friction
+  (`tests/ladders/soft_jam/`: #19's wheel at the knot and its pawl at the
+  table's value, each within the creep bound).
 - *A free body on two or more friction faces of a moving part* (region
   `contacts A|B: friction faces`): a free body seated at the lay (its
   gap within `solver.stop_past` (1e-6) m) on two or more of one part's
@@ -1921,10 +1925,11 @@ turn, not parallel to its pin or without clearance, a `mu` past its
 bound, and a pin a joint of its bodies would tilt in its bore.
 
 Proved by: `tests/ladders/contact_lever_hold/`,
-`tests/ladders/soft_cup/` and `tests/ladders/soft_dead_point/` (rung
-AI.2: #21's cup and #22's crank-rocker, run through their regularized
-steps), `a_stop_that_does_not_converge_names_its_worst_row` (#19's jam,
-both attempts named),
+`tests/ladders/soft_cup/`, `tests/ladders/soft_jam/` and
+`tests/ladders/soft_dead_point/` (rung AI.2: #21's cup, #19's jam and
+#22's crank-rocker, run through their regularized steps),
+`a_stop_that_does_not_converge_names_its_worst_row` (#23's four
+coplanar pads, both attempts named),
 `tests/ladders/contact_lever_drag/`, `tests/ladders/contact_pin_slot/`,
 `tests/ladders/contact_journal/`, `tests/ladders/contact_latch/`,
 `tests/ladders/contact_detent/`, `tests/ladders/contact_snap/` (the
@@ -2107,8 +2112,15 @@ parts' meshes, if any, are the maker's and are not met. It takes no
 energy back at a landing, as a stop does not, and it has no impulse: a
 `body_a` arriving with speed at a holding face past the jam angle, with
 friction, has no friction force that stops it on the step (the Painleve
-jam, GitHub #19), and the run may stop there; the design check warns
+jam, GitHub #19), and the rigid step may not settle it; the design check warns
 of such a face ("Contacts", "Where the step cannot settle them yet").
+Since 1.24.0 the regularized step ("The step") does: at a convex knot
+of the table, where both of the law's rows close and the rigid step
+leaves its friction off (a third row on two coordinates for Coulomb's
+box), it keeps the friction on, along the line of the row carrying the
+larger force and bounded by that row's force alone, so a wheel arriving
+at the top of a holding face stops there with its follower held, each
+within the creep bound (`tests/ladders/soft_jam/`).
 Nor does a law's friction settle a closed loop laid at a dead point: a
 law with `mu` whose stuck friction holds a joint of a loop that is at
 the dead point of its other joints with that joint held holds the same
@@ -2147,7 +2159,9 @@ Proved by: `tests/ladders/cam_lift/`, `tests/ladders/cam_liftoff/`,
 `tests/ladders/law_wedge/` (the law's five cases, each against its
 closed form: the lift curve, the lift-off speed run just under and just
 over, the ratchet holding its load, the clicks counted against the turn,
-the wedge's push with friction), `tests/ladders/law_wedge_smooth/`,
+the wedge's push with friction), `tests/ladders/soft_jam/` (rung AI.2:
+a wheel arriving at a holding face past the jam angle, stopped at the
+face's top by the regularized step), `tests/ladders/law_wedge_smooth/`,
 `tests/ladders/law_wedge_lock/`, `tests/ladders/ratchet_clicks_tenth/`,
 `tests/ladders/ratchet_clicks_mu/`, `tests/ladders/escapement_catch/` (a
 pallet lifted off its wheel's tooth letting it go one tooth a lift),
@@ -3290,9 +3304,13 @@ every equation balances there, by Newton's method.
   (`Counters::regularized`) and is a `solver.regularized` event under
   `INVOLVE_TELEMETRY` (the step's start and length, whether it was
   solved, its Newton iterations and the duration its rates came from).
-  It reaches friction rows only: a step whose normal rows have no answer
-  (a ratchet's wheel arriving at a holding face past the jam angle,
-  whose stop takes an impulse) still stops, both attempts named.
+  It reaches friction rows only, and a law's at a convex knot of its
+  table, where both its rows close and the rigid step leaves the
+  friction off, it keeps on, along the row carrying the larger force and
+  bounded by that row's alone (a ratchet's wheel arriving at a holding
+  face past the jam angle stops there, "Laws between joints"). A step
+  whose normal rows have no answer (a body on four coplanar pads, GitHub
+  #23) still stops, both attempts named.
 - When the Jacobian is singular (a pivot under `solver.singular_pivot`
   (1e-13) times the largest), the step takes the least-norm direction: a
   seated stop and a stuck friction on one joint share their load where
@@ -3319,11 +3337,12 @@ reach of every quantity it depends on (the measure a step accepted "at
 float64's resolution" holds every row to): "at float64's floor" where Q
 is at most one, so the row is as close as float64 resolves it there and
 another row kept the step from being accepted, "not at float64's floor"
-otherwise (GitHub #19's ratchet, its wheel driven into a holding face
-past the jam angle, stops on `the law row of law "click"` in both
-attempts, its residual many orders above its floor; the 1.23.0 tester's
-tape dispenser, which stopped on its latch's friction row, runs since
-1.24.0 through its regularized steps), and "its floor not read" where no ratio could be
+otherwise (GitHub #23's tote on four coplanar pads stops on `the
+contact row of contact "tote_c2"` and its regularized step on
+`tote_c1`'s, each residual many orders above its floor; the 1.23.0
+tester's tape dispenser, which stopped on its latch's friction row, and
+#19's ratchet, its wheel driven into a holding face past the jam angle,
+run since 1.24.0 through their regularized steps), and "its floor not read" where no ratio could be
 formed (the row's floor read as zero, or not read at all). A stop
 whose solve failed before Newton stalled says only the first clause, up to `h = H s`. The step it
 fails at is the step over 2 to the `solver.halvings` (8), whatever the
@@ -3442,10 +3461,13 @@ rescued steps; handover_corner: the chain letting go with a segment
 resting at its slack corner, run through the rescues the arming gives;
 unarmed, as 1.7.1 ran it, through its third pass);
 `a_contacts_force_at_the_solvers_zero_writes_no_event` and `a_held_law_at_its_reach_writes_no_law_spell` (rung AJ.13: the two judgements the tolerance sets);
-`tests/ladders/soft_cup/` and `tests/ladders/soft_dead_point/`, run by
+`tests/ladders/soft_cup/`, `tests/ladders/soft_jam/` and
+`tests/ladders/soft_dead_point/`, run by
 `every_ladder_case_holds` and walked by
 `the_energy_balance_holds_on_every_ladder_case` (rung AI.2: GitHub #21's
-disc in a two-face cup and #22's crank-rocker through its dead point,
+disc in a two-face cup, #19's wheel jammed at its law's face, its
+arrival the walk's catch at a convex knot, and #22's crank-rocker
+through its dead point,
 each stopping before the regularized step and running through it, seated
 or held, its creep within the bound, at least one step regularized), `no_run_but_the_fallbacks_cases_regularizes_a_step` (every
 ladder case, docs example and smoke run takes none),
@@ -3836,8 +3858,8 @@ The classes, each with its rule:
   angle. Since 1.23.1 the same face with friction on a `body_a` nothing
   prescribes is a WARN in the note's place (region `law NAME: holding
   jam`, GitHub #19): a load can bring it into the face with speed, which
-  the step cannot stop ("Contacts", "Where the step cannot settle them
-  yet"); the rule does not judge whether it arrives with speed. A frictionless law's jam angle
+  the rigid step cannot stop and the regularized step does since 1.24.0
+  ("Contacts", "Where the step cannot settle them yet"); the rule does not judge whether it arrives with speed. A frictionless law's jam angle
   is 90 deg: none of its faces jams or holds so (its hold is its
   return's). WARN a lift-off within the stroke at the drive's rate:
   `body_a` driven by an angle table (each segment's rate) or a velocity,

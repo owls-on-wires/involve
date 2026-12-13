@@ -3625,8 +3625,10 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
 /// with friction, and `law_wedge_lock`, the wedges left to themselves; rung
 /// Z.8's `escapement_catch`, a pallet letting its wheel go a tooth a lift;
 /// rung AE.1's `escapement_strike`, issue 0003's, its pallet still coming
-/// down at the strike), in the folders' order.
-const LAW_CASES: [&str; 11] = [
+/// down at the strike; rung AI.2's `soft_jam`, GitHub #19's ratchet jammed
+/// at its face, the regularized fallback's case, its fields all the law's
+/// and before), in the folders' order.
+const LAW_CASES: [&str; 12] = [
     "cam_lift",
     "cam_liftoff",
     "escapement_catch",
@@ -3638,6 +3640,7 @@ const LAW_CASES: [&str; 11] = [
     "ratchet_clicks_mu",
     "ratchet_clicks_tenth",
     "ratchet_hold",
+    "soft_jam",
 ];
 
 /// The ladder folders whose `scene.json` gives `tendons.laws` (rung Z.1's
@@ -3699,7 +3702,7 @@ fn a_law_raises_the_version_written() {
     let cases = law_cases();
     assert_eq!(
         cases, LAW_CASES,
-        "rung Z.1's five, Z.3's one, Z.4's three, Z.8's one and AE.1's one"
+        "rung Z.1's five, Z.3's one, Z.4's three, Z.8's one, AE.1's one and AI.2's one"
     );
     for name in &cases {
         let d = ladder_doc(name);
