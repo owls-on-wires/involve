@@ -17,7 +17,12 @@
 //!   of the loop as those drives move it (the toggle at straight), where
 //!   the drive no longer determines the other joints and a run takes
 //!   least-norm steps (`loop_singular`).  Its region `loop PINS: COORDS`,
-//!   naming the loop's pins and slots and the driven coordinates.
+//!   naming the loop's pins and slots and the driven coordinates.  And
+//!   since rung AJ.8 (1.23.1, GitHub #22) the lay within that bound of a
+//!   dead point with friction on the loop: a coordinate a friction row
+//!   holds removed beside the driven ones, the rows' least singular value
+//!   under `sigma_s` times their largest ([`ratio_held`]), region `loop
+//!   PINS: friction of ELEMENT`.
 //!
 //! **The loops as the run watches them.**  A loop here is rung W.4's
 //! `LoopSet`: the pins and slots joined by a coordinate either one's rows
@@ -195,16 +200,33 @@ pub fn sets(model: &Model, prescribed: &[bool]) -> Vec<LoopSet> {
 /// it has more rows than columns, infinite with no row (one-sided Jacobi on
 /// its rows; the module doc).
 #[must_use]
-#[expect(
-    clippy::many_single_char_names,
-    reason = "the symbols of the method it implements (a matrix, its sizes, its rows)"
-)]
 pub fn least_singular(a: &[f64], m: usize, n: usize) -> f64 {
     if m == 0 {
         return f64::INFINITY;
     }
     if m > n {
         return 0.0;
+    }
+    singular_values(a, m, n)
+        .first()
+        .copied()
+        .unwrap_or(f64::INFINITY)
+}
+
+/// The `m` singular values of the `m` x `n` row-major matrix `a`, `m` no
+/// more than `n`, least first (one-sided Jacobi on its rows, as
+/// [`least_singular`]; rung AJ.8 reads the largest too, for the dead
+/// point's ratio).  Empty with no row, and with more rows than columns
+/// (whose least is 0, [`least_singular`]'s answer): Jacobi on the rows
+/// finds the values only where they are at most as many as the columns.
+#[must_use]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (a matrix, its sizes, its rows)"
+)]
+pub fn singular_values(a: &[f64], m: usize, n: usize) -> Vec<f64> {
+    if m == 0 || m > n {
+        return Vec::new();
     }
     let dot = |x: &[f64], y: &[f64]| x.iter().zip(y).map(|(p, q)| p * q).sum::<f64>();
     let mut v: Vec<Vec<f64>> = (0..m).map(|r| a[r * n..(r + 1) * n].to_vec()).collect();
@@ -233,9 +255,9 @@ pub fn least_singular(a: &[f64], m: usize, n: usize) -> f64 {
             break;
         }
     }
-    v.iter()
-        .map(|x| dot(x, x).sqrt())
-        .fold(f64::INFINITY, f64::min)
+    let mut sv: Vec<f64> = v.iter().map(|x| dot(x, x).sqrt()).collect();
+    sv.sort_by(f64::total_cmp);
+    sv
 }
 
 /// A set's scaled least singular value at `q` over its coordinates no
@@ -517,11 +539,153 @@ pub fn check(st: &Stroke, found: &mut Findings) {
             break;
         }
     }
+    dead_with_friction(st, &closer.sets, found);
+}
+
+/// The friction rows on a model's coordinates (rung AJ.8, GitHub #22):
+/// each element with friction, by the words its finding names it with,
+/// and the coordinates its stuck friction can hold. A contact with `mu`
+/// over zero holds the coordinates on its two bodies' chains; a joint's
+/// friction (its `mu` or its `drag`) its own coordinate; a law with `mu`
+/// over zero its two (`body_a`'s and `body_b`'s).
+#[must_use]
+pub fn friction_holds(model: &Model) -> Vec<(String, Vec<usize>)> {
+    let tree = &model.tree;
+    let on = |body: usize| {
+        tree.chain(body)
+            .iter()
+            .filter_map(|&b| tree.frames()[b].dof)
+    };
+    let mut out: Vec<(String, Vec<usize>)> = Vec::new();
+    for c in model.contacts.iter().filter(|c| c.mu > 0.0) {
+        let mut cs: Vec<usize> = on(c.a).chain(on(c.b)).collect();
+        cs.sort_unstable();
+        cs.dedup();
+        out.push((format!("contact {}", c.name), cs));
+    }
+    for f in model.fric.iter().filter(|f| f.mu > 0.0 || f.drag > 0.0) {
+        if let Some(i) = tree.frames()[f.body].dof {
+            out.push((format!("joint {}", model.bodies[f.body].name), vec![i]));
+        }
+    }
+    for l in model.laws.iter().filter(|l| l.mu > 0.0) {
+        let mut cs = vec![l.a, l.b];
+        cs.dedup();
+        out.push((format!("law {}", l.name), cs));
+    }
+    out
+}
+
+/// A set's conditioning at `q` with coordinate `held` removed beside the
+/// ones a drive gives (rung AJ.8): its scaled rows' least singular value
+/// over their largest, the inverse condition number (Salisbury and
+/// Craig's index; notes.md), or None where it is not judged: `held` not
+/// one of the set's free coordinates, no column left, or more rows than
+/// columns (over-constrained: a stuck friction there holds the loop
+/// whatever its pose).
+#[must_use]
+pub fn ratio_held(
+    model: &Model,
+    set: &LoopSet,
+    prescribed: &[bool],
+    held: usize,
+    q: &[f64],
+) -> Option<f64> {
+    if prescribed.get(held).copied().unwrap_or(true) || !set.cols.iter().any(|c| c.0 == held) {
+        return None;
+    }
+    let rest: Vec<&(usize, usize, f64)> = set
+        .cols
+        .iter()
+        .filter(|c| !prescribed[c.0] && c.0 != held)
+        .collect();
+    if rest.is_empty() || set.rows.len() > rest.len() {
+        return None;
+    }
+    let nq = model.nq();
+    let (_, jac) = rows(&model.loops, &model.tree, &model.tree.at(q), nq);
+    let a: Vec<f64> = set
+        .rows
+        .iter()
+        .flat_map(|&r| rest.iter().map(move |c| (r, c)))
+        .map(|(r, c)| jac[r * nq + c.0] * c.2)
+        .collect();
+    let sv = singular_values(&a, set.rows.len(), rest.len());
+    let (lo, hi) = (sv.first()?, sv.last()?);
+    // a block of zeros is no loop's: not judged
+    (*hi > 0.0).then(|| lo / hi)
+}
+
+/// The dead point with friction on the loop (rung AJ.8, GitHub #22; the
+/// `singular` class, a WARN): at the rest pose, a loop whose rows, the
+/// column of a coordinate a friction row holds removed with the driven
+/// ones, have a least singular value under `sigma_s` = sqrt(`eps_p` / L)
+/// times their largest. A stuck friction holds its coordinate as a drive
+/// would, so the loop is then at the dead point of the other joints (the
+/// crank-rocker laid with crank and coupler in line, its rocker held by a
+/// pad), the loop and the friction hold one motion, and the rigid step
+/// may not settle the split (#22's minimal stops 2.7 ms in). The bound is
+/// the `singular` class's and the run's `loop_singular` one (W.0-derive's
+/// section 9): a lay within `eps_p` of a dead point cannot be told from
+/// it at the scene's precision. The lay alone is judged: a loop a motor
+/// alone drives is held there by the stroke, and the run meets it at
+/// once. Region `loop PINS: friction of ELEMENT`.
+fn dead_with_friction(st: &Stroke, sets: &[LoopSet], found: &mut Findings) {
+    let model = &st.model;
+    let Some(rest) = st.poses.first() else { return };
+    let holds = friction_holds(model);
+    let name = |i: usize| model.bodies[model.dofs[i]].name.as_str();
+    for set in sets {
+        let pins: Vec<&str> = set
+            .loops
+            .iter()
+            .map(|&k| model.loops[k].name.as_str())
+            .collect();
+        for (what, coords) in &holds {
+            // the coordinate whose removal leaves the loop nearest its dead point
+            let Some((i, ratio)) = coords
+                .iter()
+                .filter_map(|&i| ratio_held(model, set, &st.prescribed, i, &rest.q).map(|r| (i, r)))
+                .min_by(|x, y| x.1.total_cmp(&y.1))
+            else {
+                continue;
+            };
+            if ratio.is_nan() || ratio >= set.bound {
+                continue;
+            }
+            found.add(
+                Finding::new(
+                    Level::Warn,
+                    Class::Singular,
+                    format!("loop {}: friction of {what}", pins.join(", ")),
+                    format!(
+                        "the loop of {} is laid at a dead point with friction on it: its rows \
+                         over the other joints, {}'s column removed (the {what}'s friction, \
+                         stuck, holds it as a drive would), have a least singular value \
+                         {ratio:.3e} times their largest (hinge columns over its span L = {}), \
+                         under sqrt(eps_p / L) = {:.3e}; there the loop and the stuck friction \
+                         hold the same motion, which the rigid step may not settle (GitHub \
+                         #22). Not judged: whether the friction sticks",
+                        pins.join(", "),
+                        name(i),
+                        mm(set.span),
+                        set.bound
+                    ),
+                )
+                .body(name(i))
+                .at(rest.t)
+                .adjust(format!(
+                    "lay the loop away from its dead point (#22's crank laid 0.25 rad past it \
+                     ran), or no friction on the {what} (mu 0 ran)"
+                )),
+            );
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{least_singular, sets, sigma_free};
+    use super::{friction_holds, least_singular, ratio_held, sets, sigma_free, singular_values};
     use crate::stroke::Stroke;
     use involve_geom::num::V3;
     use involve_scene::validate::PIN_GAP;
@@ -765,6 +929,191 @@ mod tests {
         // the over-constrained loop is the pin's: no singular measure
         let set = &c.sets[0];
         assert!(sigma_free(&st.model, set, &st.prescribed, &st.poses[0].q).is_none());
+    }
+
+    /// A fixture under `tests/design/singular/` (rung AJ.8), read with its
+    /// path so its meshes resolve.
+    fn dead_fixture(name: &str) -> involve_scene::Scene {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/design/singular")
+            .join(name)
+            .join("scene.json");
+        let sc = involve_scene::Scene::parse(&std::fs::read_to_string(&path).unwrap(), Some(path))
+            .unwrap();
+        sc.validate().unwrap();
+        sc
+    }
+
+    fn scene_body<'a>(sc: &'a involve_scene::Scene, name: &str) -> &'a involve_scene::Body {
+        sc.bodies.iter().find(|b| b.name == name).unwrap()
+    }
+
+    /// The singular class's findings of a scene's design check.
+    fn singulars(sc: &involve_scene::Scene) -> Vec<crate::Finding> {
+        crate::design_check(sc)
+            .unwrap()
+            .findings
+            .into_iter()
+            .filter(|f| f.class == crate::Class::Singular)
+            .collect()
+    }
+
+    /// The minimal's loop (rung AJ.8): the knee's set, the Rocker's
+    /// coordinate (the one the pad's friction holds), the set's bound and
+    /// the ratio with that column removed at the lay.
+    fn knee(sc: &involve_scene::Scene) -> (f64, f64) {
+        let st = Stroke::new(sc).unwrap().unwrap();
+        let set = &st.closer.as_ref().unwrap().sets[0];
+        let rocker = coord(&st, "Rocker");
+        let r = ratio_held(&st.model, set, &st.prescribed, rocker, &st.poses[0].q).unwrap();
+        // the lay closes: the pin within eps_p
+        assert!(st.gaps[0][0] <= PIN_GAP.hi, "{:?}", st.gaps[0]);
+        (r, set.bound)
+    }
+
+    /// #22's minimal laid `delta` rad past its dead point: the Crank's end
+    /// turned by delta about its hinge, the knee where the coupler's and
+    /// the rocker's circles meet on the lay's branch, every length read off
+    /// the minimal (as notes.md's `gen.py`, and `dead.py`'s 0.25 rad twin).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the circles' symbols: link lengths, points, the chord's parts"
+    )]
+    fn laid_past(base: &involve_scene::Scene, delta: f64) -> involve_scene::Scene {
+        let mut sc = base.clone();
+        let (o, g) = (
+            scene_body(base, "Crank").position,
+            scene_body(base, "Rocker").position,
+        );
+        let b0 = scene_body(base, "Coupler").position;
+        let pin = &base.tendons.as_ref().unwrap().pins[0];
+        let (c, l, r) = (
+            (b0[0] - o[0]).hypot(b0[1] - o[1]),
+            pin.point_a[0].hypot(pin.point_a[1]),
+            pin.point_b[0].hypot(pin.point_b[1]),
+        );
+        let th = (b0[1] - o[1]).atan2(b0[0] - o[0]) + delta;
+        let b = [o[0] + c * th.cos(), o[1] + c * th.sin()];
+        let (dx, dy) = (g[0] - b[0], g[1] - b[1]);
+        let d = dx.hypot(dy);
+        let a = (l * l - r * r + d * d) / (2.0 * d);
+        let h = (l * l - a * a).max(0.0).sqrt();
+        let (ux, uy) = (dx / d, dy / d);
+        // the lay's branch: the knee above the line of centres, as #22's is
+        let p = [b[0] + a * ux - h * uy, b[1] + a * uy + h * ux];
+        for body in &mut sc.bodies {
+            if body.name == "Coupler" {
+                body.position = [b[0], b[1], 0.0];
+            }
+        }
+        let pin = &mut sc.tendons.as_mut().unwrap().pins[0];
+        pin.point_a = [p[0] - b[0], p[1] - b[1], 0.0];
+        pin.point_b = [p[0] - g[0], p[1] - g[1], 0.0];
+        sc
+    }
+
+    /// Rung AJ.8's pass line (GitHub #22): #22's minimal, a crank-rocker
+    /// laid at its dead point with the pad's friction on the rocker, is
+    /// warned by name at the lay; its twins, the crank laid 0.25 rad past
+    /// and the pad at mu 0 (each runs, notes.md), are not.
+    #[test]
+    fn a_lay_at_a_dead_point_with_friction_on_the_loop_is_warned() {
+        let found = singulars(&dead_fixture("dead_friction"));
+        let [f] = found.as_slice() else {
+            panic!("{found:?}")
+        };
+        println!("{}: {}", f.region, f.reason);
+        assert_eq!(f.level, crate::Level::Warn);
+        assert_eq!(f.region, "loop knee: friction of contact rub");
+        assert_eq!(f.body.as_deref(), Some("Rocker"));
+        assert!(f.t == 0.0, "{}", f.t);
+        assert!(f.reason.contains("GitHub #22"), "{}", f.reason);
+        for twin in ["dead_friction_past", "dead_friction_mu0"] {
+            let found = singulars(&dead_fixture(twin));
+            assert!(found.is_empty(), "{twin}: {found:?}");
+        }
+    }
+
+    /// The bound is `sigma_s`, the singular class's, on the ratio the
+    /// pass line names: the minimal laid where its ratio is half and twice
+    /// the bound (the lay the ratio crosses it at found by bisection, the
+    /// ratio near linear in the angle there) is warned and not; the
+    /// minimal's own ratio is at roundoff and the 0.25 rad twin's is past
+    /// the bound, at the angle `dead.py` says (its pin closed within
+    /// `eps_p`), and the mu 0 twin is the minimal but for its `mu`.
+    #[test]
+    fn the_dead_points_bound_is_straddled_by_sigma_s() {
+        let base = dead_fixture("dead_friction");
+        let (r0, bound) = knee(&base);
+        assert!(r0 < 1e-12, "{r0:e}");
+        // bisection on the angle past the dead point for the ratio at the bound
+        let (mut lo, mut hi) = (0.0_f64, 0.25_f64);
+        for _ in 0..60 {
+            let mid = f64::midpoint(lo, hi);
+            if knee(&laid_past(&base, mid)).0 < bound {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        let at = f64::midpoint(lo, hi);
+        for (k, warned) in [(0.5, true), (2.0, false)] {
+            let sc = laid_past(&base, at * k);
+            let (r, b) = knee(&sc);
+            println!(
+                "laid {:.6e} rad past: ratio {r:.4e} against sigma_s {b:.4e}",
+                at * k
+            );
+            assert_eq!(r < b, warned, "{k}");
+            assert_eq!(singulars(&sc).len(), usize::from(warned), "{k}");
+        }
+        println!("the ratio meets sigma_s {bound:.4e} at {at:.6e} rad past the dead point");
+        // the 0.25 rad twin: the report's fields, the crank's angle 0.25 rad on, the ratio past
+        let past = dead_fixture("dead_friction_past");
+        let turn = |sc: &involve_scene::Scene| {
+            let p = scene_body(sc, "Coupler").position;
+            p[1].atan2(p[0])
+        };
+        assert!((turn(&past) - turn(&base) - 0.25).abs() < 1e-12);
+        let (r, b) = knee(&past);
+        println!("dead_friction_past: ratio {r:.4e} against sigma_s {b:.4e}");
+        assert!(r > b, "{r:e} {b:e}");
+        // the mu 0 twin: the minimal's text with the contact's one mu 0 and nothing else
+        let text = |name: &str| {
+            std::fs::read_to_string(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../tests/design/singular")
+                    .join(name)
+                    .join("scene.json"),
+            )
+            .unwrap()
+        };
+        let (minimal, mu0) = (text("dead_friction"), text("dead_friction_mu0"));
+        assert_eq!(minimal.matches("\"mu\": 0.6").count(), 1);
+        assert_eq!(minimal.replace("\"mu\": 0.6", "\"mu\": 0.0"), mu0);
+        assert_eq!(
+            dead_fixture("dead_friction_mu0").scenario.contacts[0].mu,
+            Some(0.0)
+        );
+    }
+
+    /// The friction rows a loop reads (rung AJ.8): the ladder's four-bar
+    /// with a drag on its rocker (`fourbar_drag`, rung AF.6) lists the
+    /// joint's friction on the Rocker, but with the Crank driven and the
+    /// Rocker held two rows are left over one column: over-constrained,
+    /// not judged (the run's `loop_determined` takes that case), so no
+    /// finding; the singular values are Jacobi's, least first.
+    #[test]
+    fn a_friction_row_that_over_constrains_the_loop_is_not_judged() {
+        let st = ladder("fourbar_drag", |t| t);
+        let rocker = coord(&st, "Rocker");
+        let holds = friction_holds(&st.model);
+        assert_eq!(holds, vec![("joint Rocker".to_string(), vec![rocker])]);
+        let set = &st.closer.as_ref().unwrap().sets[0];
+        assert!(ratio_held(&st.model, set, &st.prescribed, rocker, &st.poses[0].q).is_none());
+        let sv = singular_values(&[3.0, 0.0, 0.0, 0.0, 0.5, 0.0], 2, 3);
+        assert_eq!(sv, vec![0.5, 3.0]);
+        assert!(singular_values(&[1.0, 2.0], 2, 1).is_empty());
     }
 
     #[test]

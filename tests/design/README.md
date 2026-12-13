@@ -134,6 +134,22 @@ each twin to its change, and
 `the_coplanar_thresholds_are_straddled_by_their_constants` straddles
 `COPLANAR_ANGLE` and `COPLANAR_OFFSET` from the minimals.
 
+The fifth, the dead point with friction on the loop (rung AJ.8, GitHub
+#22), is judged in the singular class and lists itself in
+`singular/fixtures.json` by region: `singular/dead_friction` (WARN,
+`loop knee: friction of contact rub`) is #22's minimal as its report
+wrote it, its meshes under `meshes/` (a crank-rocker laid with crank and
+coupler in line, a pad with mu 0.6 resting on a plate from an arm on the
+rocker, the crank on a slow motor), and `singular/dead.py` (`python3 -I
+tests/design/singular/dead.py`) writes its twins beside it, each a
+change the report ran: `singular/dead_friction_past` (none, the crank
+laid 0.25 rad past the dead point, the report's three fields) and
+`singular/dead_friction_mu0` (none, the pad's mu 0). The minimal's run
+stops at 0.0027 s and both twins run. `crates/design/src/loops.rs`'s
+`the_dead_points_bound_is_straddled_by_sigma_s` lays the minimal where
+its ratio is half and twice the bound and holds both twins to their
+change.
+
 The force laws (rung AD.5, 1.20.0) are judged in the spring class, each
 region `force <name>`, and their fixtures are made by their own script
 from the ladder's `magnet_latch` and `bumper_settle` (its docstring

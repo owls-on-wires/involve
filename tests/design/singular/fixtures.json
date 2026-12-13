@@ -16,5 +16,26 @@
   "class": "singular",
   "want": "none",
   "why": "the jaw driven to where the links' least singular value is 1.05 sigma_s"
+ },
+ {
+  "scene": "singular/dead_friction/scene.json",
+  "class": "singular",
+  "region": "loop knee: friction of contact rub",
+  "want": "WARN",
+  "why": "GitHub #22's minimal (triage 0026): a crank-rocker laid at its dead point, crank and coupler in line, with a pad's friction (mu 0.6) on the rocker (the run stops at 0.0027 s)"
+ },
+ {
+  "scene": "singular/dead_friction_past/scene.json",
+  "class": "singular",
+  "region": "loop knee: friction of contact rub",
+  "want": "none",
+  "why": "#22's minimal with the crank laid 0.25 rad past the dead point, the report's three fields (the run finishes)"
+ },
+ {
+  "scene": "singular/dead_friction_mu0/scene.json",
+  "class": "singular",
+  "region": "loop knee: friction of contact rub",
+  "want": "none",
+  "why": "#22's minimal with the pad's mu 0, the report's other probe (the run finishes)"
  }
 ]

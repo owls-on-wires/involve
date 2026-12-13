@@ -1,0 +1,316 @@
+{
+ "involve_scene": 16,
+ "mesh_deflection": 1e-06,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "mesh": "meshes/m-frame.stl"
+  },
+  {
+   "name": "Plate",
+   "kind": "fixed",
+   "mesh": "meshes/m-plate.stl",
+   "guides": [
+    {
+     "kind": "face",
+     "name": "top",
+     "point": [
+      0.08,
+      0.1,
+      0.025
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.03,
+     "u1": 0.03,
+     "v0": -0.03,
+     "v1": 0.03
+    }
+   ]
+  },
+  {
+   "name": "Crank",
+   "kind": "hinge",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "mesh": "meshes/m-crank.stl",
+   "mass": 0.5,
+   "com": [
+    0.0,
+    0.0,
+    -0.0035
+   ],
+   "inertia": [
+    [
+     0.0006,
+     0,
+     0
+    ],
+    [
+     0,
+     0.0006,
+     0
+    ],
+    [
+     0,
+     0,
+     0.0012
+    ]
+   ]
+  },
+  {
+   "name": "Coupler",
+   "kind": "hinge",
+   "parent": "Crank",
+   "position": [
+    0.018181818181818184,
+    0.008331955809010617,
+    0
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "mesh": "meshes/m-coupler.stl",
+   "mass": 0.02,
+   "com": [
+    0.045,
+    0.0,
+    0.007
+   ],
+   "inertia": [
+    [
+     1e-07,
+     0,
+     0
+    ],
+    [
+     0,
+     1.4e-05,
+     0
+    ],
+    [
+     0,
+     0,
+     1.4e-05
+    ]
+   ]
+  },
+  {
+   "name": "Rocker",
+   "kind": "hinge",
+   "position": [
+    0.08,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "mesh": "meshes/m-rocker.stl",
+   "mass": 0.02,
+   "com": [
+    0.0,
+    0.025,
+    0.002
+   ],
+   "inertia": [
+    [
+     4e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-07,
+     0
+    ],
+    [
+     0,
+     0,
+     4e-06
+    ]
+   ]
+  },
+  {
+   "name": "Arm",
+   "kind": "hinge",
+   "parent": "Rocker",
+   "position": [
+    0.08,
+    0,
+    0.025
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "mesh": "meshes/m-arm.stl",
+   "mass": 0.2,
+   "com": [
+    0.0,
+    0.05,
+    0.003
+   ],
+   "inertia": [
+    [
+     0.00017,
+     0,
+     0
+    ],
+    [
+     0,
+     2e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     0.00017
+    ]
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "pad",
+     "point": [
+      0,
+      0.1,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      -1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.004,
+     "u1": 0.004,
+     "v0": -0.005,
+     "v1": 0.005
+    }
+   ]
+  }
+ ],
+ "drives": [
+  {
+   "body": "Crank",
+   "type": "motor",
+   "stall_torque": 0.05,
+   "noload_speed": 10,
+   "duty": [
+    [
+     0,
+     0
+    ],
+    [
+     0.05,
+     1
+    ],
+    [
+     1.0,
+     1
+    ]
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 0.5,
+  "output_rate": 1000,
+  "contacts": [
+   {
+    "name": "rub",
+    "body_a": "Arm",
+    "guide_a": "pad",
+    "body_b": "Plate",
+    "guide_b": "top",
+    "mu": 0.6
+   }
+  ]
+ },
+ "solver": {
+  "mode": "tendon"
+ },
+ "tendons": {
+  "cables": [
+   {
+    "name": "stay",
+    "EA": 2000,
+    "diameter": 0.001,
+    "slack": 0.002,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Frame",
+      "point": [
+       0.0,
+       -0.01,
+       -0.5
+      ]
+     },
+     {
+      "type": "end",
+      "body": "Frame",
+      "point": [
+       0.08,
+       -0.01,
+       -0.5
+      ]
+     }
+    ]
+   }
+  ],
+  "pins": [
+   {
+    "name": "knee",
+    "body_a": "Coupler",
+    "point_a": [
+     0.08181818181818182,
+     0.03749380114054778,
+     0
+    ],
+    "body_b": "Rocker",
+    "point_b": [
+     0.02,
+     0.0458257569495584,
+     0
+    ],
+    "axis": [
+     0,
+     0,
+     1
+    ]
+   }
+  ]
+ }
+}
