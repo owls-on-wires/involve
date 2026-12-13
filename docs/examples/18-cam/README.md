@@ -97,6 +97,14 @@ at its angle there, m_p g c cos(q_p) = 0.00193537 N m, its `law_force`. The face
 enough to keep it down: the shaft's torque would lift the pawl over it only past
 s1 W = 0.0364 N m.
 
+The claim on `law_reaction` holds it within `newton_tol`, the settings' default
+(`involve_geom::consts::NEWTON_TOL`), 1e-8 N m. The reaction is read off the cam's own
+balance, and that row is solved to `newton_tol` in its own units, N m. Since 1.24.0 (AI.6)
+each row's tolerance has been scaled by that row's own coordinate mass. Before that, the law
+row read the follower's mass, 0.1 kg. That left its last iterate far inside the tolerance, so
+a 1e-9 bound held by that margin and not by the solve. Measured since then, the error is
+2.67e-9 N m, inside the row's own tolerance.
+
 ## What the run shows besides
 
 - `law_open` and `law_close` on the pawl once a turn: it leaves the crest and lands on the ramp

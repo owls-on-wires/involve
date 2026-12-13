@@ -41,10 +41,10 @@
       "tol": "0.1"
     },
     {
-      "says": "With the duty at zero the ratchet holds the cam on its rise: the pawl's `law_reaction` is the follower's push turned through the table's slope at the face, F(f(pi/4)) f'(pi/4) = 0.004278444 N m, within 0.000000001 N m",
+      "says": "With the duty at zero the ratchet holds the cam on its rise: the pawl's `law_reaction` is the follower's push turned through the table's slope at the face, F(f(pi/4)) f'(pi/4) = 0.004278444 N m, within 0.00000001 N m, newton_tol, the tolerance in N m of the cam's own row",
       "of": "law_reaction[hold]@last",
       "expect": "0.004278444",
-      "tol": "0.000000001"
+      "tol": "0.00000001"
     },
     {
       "says": "The pawl, seated at its tooth's foot, presses with its weight's moment, m_p g c cos(q_p) = 0.00193537 N m, its `law_force`, within 0.00000001 N m",

@@ -2917,6 +2917,21 @@ fn the_cams_lift_lift_off_speed_and_hold_are_derived_from_its_scene() {
     let f_hold = return_at(lift_f);
     let t_hold = f_hold * slope_f;
     rounds_to("the hold's torque", t_hold, &ex[4]);
+    // AI.6: the reaction is read off the cam's own balance, a row solved to
+    // newton_tol in its own unit (N m) since each row's gam is its own, so
+    // the claim holds it within newton_tol, the default the scene keeps.
+    assert!(
+        sc.get("tendons")
+            .and_then(|t| t.get("settings"))
+            .and_then(|s| s.get("newton_tol"))
+            .is_none(),
+        "the cam keeps the default newton_tol"
+    );
+    assert_eq!(
+        tol(4),
+        involve_geom::consts::NEWTON_TOL,
+        "the hold's tolerance is newton_tol, the cam row's own"
+    );
     // the pawl starts on its ramp, touching (q_p = 0 at q_a = 0)
     let s0 = (hy[1] - hy[0]) / (hx[1] - hx[0]);
     assert!(
