@@ -33,7 +33,17 @@ members = [
 exclude = ["fuzz", "vendor/tiny_http"]
 
 [workspace.package]
-# 1.23.0 (rung AH.10, the parts drawn: every kind drawn as the scene
+# 1.23.1 (rung AJ.14, a patch on a tester's reports, GitHub #11 to #31:
+# a stop that does not converge names its worst row; a screw's motor
+# monitors read its turn rate; the reaction refusal narrowed to the
+# reacting joint's subtree; `check` refuses what `run` refuses at the
+# lay; patches-meet judged at the stroke pose; the magnet and free_body
+# WARNs say what they do not count; WARNs before the fallback (a
+# holding jam, friction faces, coplanar contacts, a handover, a dead
+# point with friction, a pin laid open beside a law); a law's spell by
+# its multiplier; a knot at roundoff no knot; a contact's lagged push in
+# a world slide's and a thread's friction bound; #31's doc items;
+# 1.23.0 was rung AH.10's, the parts drawn: every kind drawn as the scene
 # sizes it, from its kinematic fields and the flat optional display
 # fields (read by no solver, check or output; the design check WARNs
 # where a solver field contradicts one), `display=1` and `stops=1` on
@@ -156,7 +166,7 @@ exclude = ["fuzz", "vendor/tiny_http"]
 # masks that field as it masks summary.md's wall time, so a version bump
 # moves no golden (rung C.3 of goal-v1.4.0, which removed the hidden hook
 # that set the stamp back to the digests' 0.2.0).
-version = "1.23.0"
+version = "1.23.1"
 license = "Apache-2.0"
 # Edition 2024 (Rust 1.85+); the toolchain here is 1.93 (nixpkgs).
 edition = "2024"
