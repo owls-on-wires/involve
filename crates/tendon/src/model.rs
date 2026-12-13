@@ -2092,6 +2092,12 @@ pub struct Model {
     pub newton_tol: f64,
     /// Newton iterations before a step is halved.
     pub newton_max: usize,
+    /// The rigid verdict (rung AI.3, `tendons.settings.strict`): the
+    /// regularized fallback is not tried, and a step whose rigid solve and
+    /// rescue fail at the halving's floor stops the run, the message naming
+    /// the setting and the fallback.  False (the default) where the scene
+    /// does not give it; the rigid attempt is the same either way.
+    pub strict: bool,
     /// The scene's file, as given (tendon.npz's meta).
     pub scene_path: Option<String>,
     /// Whether each body's `tendons.joints[]` entry declares a pin (rung
@@ -2994,6 +3000,7 @@ impl Model {
             h,
             newton_tol,
             newton_max,
+            strict: st.strict,
             scene_path: sc.path.as_ref().map(|p| p.to_string_lossy().into_owned()),
             pinned,
         };

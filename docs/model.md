@@ -3340,7 +3340,13 @@ every equation balances there, by Newton's method.
   the wheel's phase at the knot, and a value they do not name can stop).
   A step
   whose normal rows have no answer (a body on four coplanar pads, GitHub
-  #23) still stops, both attempts named.
+  #23) still stops, both attempts named. `tendons.settings.strict`
+  (since 1.24.0, default false) restores the rigid verdict: the
+  regularized step is not tried, and a step whose rigid solve and rescue
+  fail at the floor stops the run, the message adding "the regularized
+  fallback was not tried: the scene's `strict` (tendons.settings) is
+  true". The rigid attempt is the same with it on or off, so a run that
+  never needs the fallback is the same to the byte.
 - When the Jacobian is singular (a pivot under `solver.singular_pivot`
   (1e-13) times the largest), the step takes the least-norm direction: a
   seated stop and a stuck friction on one joint share their load where
@@ -3509,7 +3515,11 @@ jam at the loads, friction and frame rates the knot's earlier rules
 stopped at), `the_jam_at_some_frictions_stops_naming_both_attempts`
 (frictions, named only in that test, at which it stops, both attempts
 named), `soft_incline_creep`, `soft_slide_decel` and
-`soft_hinge_hold` (the law's creep and its deceleration in closed form).
+`soft_hinge_hold` (the law's creep and its deceleration in closed form),
+`the_cup_under_strict_stops_naming_the_setting_and_the_fallback` (#21's
+cup under `strict` stops, the message naming the setting and the
+fallback; with it false it runs) and
+`strict_moves_nothing_where_the_fallback_is_not_needed`.
 
 ## The start checks
 

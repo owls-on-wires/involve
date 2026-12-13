@@ -132,6 +132,14 @@ const RESCUE_DEPTH: usize = 1;
 /// rule dearer, the choice here inside that flat range.
 const RESCUE_ARMED: usize = 1 << (HALVINGS - 1);
 
+/// What a stop under `tendons.settings.strict` adds to the rigid step's own
+/// words (rung AI.3, 1.24.0's item 4, the decision "`strict` restores the
+/// stop"): the setting, and the fallback it withheld, so the message says how
+/// to get an answer.
+pub const STRICT_STOP: &str = "; the regularized fallback was not tried: the scene's \
+     `strict` (tendons.settings) is true, the rigid verdict (left out or false, the step is \
+     solved again with every friction row regularized, and counted)";
+
 /// The clock steps a regularized step that solved arms the run for (rung AI.2, 1.24.0's
 /// item 1: [`Solver::step`]): within this many clock steps after it, a step that fails at
 /// [`RESCUE_DEPTH`] or deeper is given to the regularized fallback at that depth before it is
@@ -5458,7 +5466,9 @@ impl Solver {
         // the rescue's own arming does not reach the fallback, so a run that is only rescued is as
         // before
         let reach = res.is_none() && self.positions_reach && self.running_out().is_none();
+        // (rung AI.3) never under `strict`: the rigid verdict, the stop below saying so
         let fallback = res.is_none()
+            && !self.model.strict
             && (depth >= HALVINGS || (self.soft_armed > 0 && depth >= RESCUE_DEPTH))
             && reach;
         if res.is_none()
@@ -5567,11 +5577,14 @@ impl Solver {
                 }
                 // the regularized step's own attempt, where it was made (rung AI.2): named after the
                 // rigid step's, its worst row in the same words
+                // or, under `strict` (rung AI.3), that it was not tried and why
                 let second = if fallback {
                     format!(
                         "; nor does its regularized step (every friction row on the smooth law){}",
                         soft_stall.map_or_else(String::new, |w| w.said())
                     )
+                } else if self.model.strict && self.positions_reach {
+                    STRICT_STOP.to_string()
                 } else {
                     String::new()
                 };
