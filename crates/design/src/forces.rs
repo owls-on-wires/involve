@@ -33,7 +33,7 @@
 //! rest, `F(L)`, is under `P*` by more than [`MAGNET_HOLD_RTOL`] of itself:
 //! the magnet alone does not hold the part there.  `P*` at or under zero
 //! (the rest pushes the line shut, or moves it not at all) is no finding.
-//! Stops, contacts, pins and slots, laws and couplings need the solve's
+//! Stops, contacts, pins and slots, laws between joints and couplings need the solve's
 //! multipliers and are left out, as `pin_load` leaves them: a seat that
 //! holds the door shut takes the closing push, not the opening pull, so the
 //! opening load the magnet faces is the one counted.  A bumper is counted at
