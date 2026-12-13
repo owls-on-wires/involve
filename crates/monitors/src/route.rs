@@ -504,9 +504,12 @@ impl RouteMonitor {
     /// `body_b` (the follower: the law's `point` is b's, as the stop's past
     /// is on its point's body):
     ///
-    /// - `law_open`: the follower lifted off its table, the law's gap risen
-    ///   above `GAP_HOLD` at a committed step's end (a cam's follower
-    ///   thrown, a pawl riding off a tooth's crest);
+    /// - `law_open`: the follower lifted off its table at a committed
+    ///   step's end, as `involve_tendon::solver::law_open` judges it since
+    ///   rung AJ.9 (GitHub #13): the law's gap above `GAP_HOLD` and either
+    ///   its multiplier at the solver's zero or its gap past the step's
+    ///   reach, `max(GAP_HOLD, newton_tol gam)` (a cam's follower thrown, a
+    ///   pawl riding off a tooth's crest);
     /// - `law_close`: it landed back on it (the follower's landing, the
     ///   pawl's click).
     ///
