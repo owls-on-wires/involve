@@ -2777,7 +2777,10 @@ pub const FIELDS: &[Field] = &[
         "number (N or N m)",
         D("1e-8"),
         &["NEWTON_TOL"],
-        "The Newton residual a step is accepted at.",
+        "The Newton residual a step is accepted at, each row in its own unit: the run's force \
+         resolution, to which an open contact's force is zero and a law's gap is held.  Raised only \
+         for a run that stops on a row at float64's floor (`model.md`, \"The step\", choosing \
+         `newton_tol`).",
     ),
     f(
         "tendons.settings.newton_max",
