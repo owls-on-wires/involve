@@ -1,0 +1,500 @@
+{
+ "involve_scene": 16,
+ "mesh_deflection": 1e-06,
+ "acknowledged": [
+  {
+   "region": "stop:contact cut",
+   "reason": "the work's face stands 10 mm ahead of the bit's tip at rest; the feed closes it near 0.5 s"
+  }
+ ],
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed"
+  },
+  {
+   "name": "Crank",
+   "kind": "hinge",
+   "position": [
+    -0.06,
+    0.05,
+    0.3
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "mass": 0.25,
+   "com": [
+    0.03,
+    0.0,
+    0.0
+   ],
+   "inertia": [
+    [
+     0.0002,
+     0,
+     0
+    ],
+    [
+     0,
+     0.0004,
+     0
+    ],
+    [
+     0,
+     0,
+     0.0003
+    ]
+   ]
+  },
+  {
+   "name": "Chuck",
+   "kind": "hinge",
+   "position": [
+    0,
+    0,
+    0.3
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "mass": 0.4,
+   "com": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "inertia": [
+    [
+     0.00012,
+     0,
+     0
+    ],
+    [
+     0,
+     0.0003,
+     0
+    ],
+    [
+     0,
+     0,
+     0.0003
+    ]
+   ]
+  },
+  {
+   "name": "Spindle",
+   "kind": "cylindrical",
+   "parent": "Chuck",
+   "position": [
+    0,
+    0,
+    0.3
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "mass": 0.05,
+   "com": [
+    0.03,
+    0.0,
+    0.0
+   ],
+   "inertia": [
+    [
+     4e-07,
+     0,
+     0
+    ],
+    [
+     0,
+     0.0001,
+     0
+    ],
+    [
+     0,
+     0,
+     0.0001
+    ]
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "lip",
+     "point": [
+      0.12,
+      0,
+      0.003
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ],
+     "u": [
+      0,
+      1,
+      0
+     ],
+     "u0": -0.0005,
+     "u1": 0.0005,
+     "v0": -0.0005,
+     "v1": 0.0005
+    }
+   ]
+  },
+  {
+   "name": "Table",
+   "kind": "slide",
+   "position": [
+    0.2,
+    0,
+    0.3
+   ],
+   "axis": [
+    -1,
+    0,
+    0
+   ],
+   "mass": 2.0,
+   "guides": [
+    {
+     "kind": "face",
+     "name": "face",
+     "point": [
+      -0.07,
+      0,
+      0
+     ],
+     "normal": [
+      -1,
+      0,
+      0
+     ],
+     "radius_out": 0.02
+    }
+   ]
+  },
+  {
+   "name": "Feed",
+   "kind": "screw",
+   "position": [
+    0.3,
+    0,
+    0.3
+   ],
+   "axis": [
+    -1,
+    0,
+    0
+   ],
+   "pitch": 0.0015,
+   "hand": "right",
+   "mass": 0.3,
+   "com": [
+    0.05,
+    0.0,
+    0.0
+   ],
+   "inertia": [
+    [
+     5e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     0.001,
+     0
+    ],
+    [
+     0,
+     0,
+     0.001
+    ]
+   ]
+  }
+ ],
+ "drives": [
+  {
+   "body": "Crank",
+   "type": "angle",
+   "angle": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.02,
+     0.006283185
+    ],
+    [
+     0.04,
+     0.025132741
+    ],
+    [
+     0.06,
+     0.056548668
+    ],
+    [
+     0.08,
+     0.100530965
+    ],
+    [
+     0.1,
+     0.157079633
+    ],
+    [
+     0.12,
+     0.226194671
+    ],
+    [
+     0.14,
+     0.30787608
+    ],
+    [
+     0.16,
+     0.40212386
+    ],
+    [
+     0.18,
+     0.50893801
+    ],
+    [
+     0.2,
+     0.628318531
+    ],
+    [
+     1.0,
+     5.654866776
+    ]
+   ]
+  },
+  {
+   "body": "Crank",
+   "type": "motor",
+   "stall_torque": 2.0,
+   "noload_speed": 12.0,
+   "torque_limit": 1.2,
+   "stall_window": 0.1
+  },
+  {
+   "body": "Spindle",
+   "type": "angle",
+   "on": "turn",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     2.0,
+     0
+    ]
+   ]
+  },
+  {
+   "body": "Feed",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     0.3,
+     0
+    ],
+    [
+     0.4,
+     0.0099
+    ],
+    [
+     1.2,
+     0.0107
+    ],
+    [
+     1.6,
+     0.0115
+    ],
+    [
+     2.0,
+     0.0131
+    ]
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 2.0,
+  "output_rate": 1000,
+  "loads": [
+   {
+    "body": "Spindle",
+    "point": [
+     0.1,
+     0,
+     0
+    ],
+    "force": [
+     [
+      0,
+      0,
+      4.0,
+      0
+     ],
+     [
+      2.0,
+      0,
+      4.0,
+      0
+     ]
+    ]
+   }
+  ],
+  "contacts": [
+   {
+    "name": "cut",
+    "body_a": "Spindle",
+    "guide_a": "lip",
+    "body_b": "Table",
+    "guide_b": "face",
+    "mu": 0.3
+   }
+  ]
+ },
+ "solver": {
+  "mode": "tendon"
+ },
+ "tendons": {
+  "cables": [
+   {
+    "name": "depth",
+    "EA": 20000,
+    "diameter": 0.002,
+    "slack": 0.03,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Table",
+      "point": [
+       0.04,
+       0,
+       -0.03
+      ]
+     },
+     {
+      "type": "via",
+      "body": "Frame",
+      "point": [
+       0.25,
+       0,
+       0.2
+      ]
+     },
+     {
+      "type": "end",
+      "body": "Frame",
+      "point": [
+       0.25,
+       0,
+       0.02
+      ]
+     }
+    ]
+   }
+  ],
+  "joints": [
+   {
+    "body": "Feed",
+    "mu": 0.15,
+    "radius": 0.005,
+    "flank_angle": 0.52
+   },
+   {
+    "body": "Crank",
+    "drag": 0.02
+   },
+   {
+    "body": "Chuck",
+    "drag": 0.005
+   }
+  ],
+  "springs": [
+   {
+    "name": "return",
+    "body_a": "Table",
+    "point_a": [
+     0.0,
+     0,
+     -0.04
+    ],
+    "point_b": [
+     0.8,
+     0,
+     0.26
+    ],
+    "stiffness": 10.0,
+    "preload": 5.0
+   }
+  ],
+  "couplings": [
+   {
+    "name": "bevel",
+    "body_a": "Crank",
+    "body_b": "Chuck",
+    "ratio": 4.0,
+    "efficiency": 0.9
+   }
+  ],
+  "forces": [
+   {
+    "name": "thrust",
+    "kind": "bumper",
+    "body_a": "Spindle",
+    "point_a": [
+     -0.06,
+     0.0,
+     0.0
+    ],
+    "point_b": [
+     -0.1,
+     0.0,
+     0.3
+    ],
+    "stiffness": 2000000.0,
+    "damping": 200.0,
+    "preload": 0.0
+   },
+   {
+    "name": "cutting",
+    "kind": "bumper",
+    "body_a": "Table",
+    "point_a": [
+     0.04,
+     0,
+     0
+    ],
+    "body_b": "Feed",
+    "point_b": [
+     -0.04,
+     0,
+     0
+    ],
+    "stiffness": 2000.0,
+    "damping": 100000.0,
+    "preload": 5.0
+   }
+  ]
+ }
+}
