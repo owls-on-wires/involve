@@ -4132,9 +4132,18 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   rests under. The gap's row holds the gap at the step's end, so the
   closing step only brings the gap to zero, leaving the body at minus the
   gap it started from over `h`, and the next step stops the rest: the
-  close's `normal` is any part of the impact `m v / h`, set by where in
-  the step the gap closed, and it and the next frame's sum to `m v / h`
-  plus two steps' weight. Read a seated contact's load at a later frame.
+  closing step's `normal` is any part of the impact `m v / h`, set by
+  where in the step the gap closed, and it and the next step's sum to
+  `m v / h` plus two steps' weight. At an `output_rate` of one frame a
+  step those are the close's frame and the next. At a coarser rate a
+  frame is still only the step that ends at it, so the close's `normal`
+  is one of three forces, by where the closing step ends against the
+  frames: the closing step's share (if it ends at the frame), the
+  stopping step's force (the rest of the impact and a weight, if the
+  closing step ends one step before it), or the seated load itself (if
+  both end before it); the next frame then reads the seated load, and no
+  two frames sum to the impact. Read an impact from a run at one frame a
+  step, and a seated contact's load at a later frame.
 - `contact_past` (`body`, the contact's `body_a`): a contact's gap below
   minus `solver.stop_past` (1e-6) m, as `joint_past_stop`. A patch open
   because it came round its face's edge from behind reads a gap that is

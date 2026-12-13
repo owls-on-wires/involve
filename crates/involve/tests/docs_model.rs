@@ -3404,24 +3404,11 @@ fn event_value(row: &str, key: &str) -> f64 {
     v.split([' ', ',']).next().unwrap().parse().unwrap()
 }
 
-/// docs/model.md's "The events", `contact_close` (#31 item 4): a close's
-/// `normal` is the frame's force, so a contact that closes in the step
-/// ending at that frame reads that step's share of the impact, not the
-/// seated load.  The step's gap row is position-level (g + h v >= 0), so
-/// the closing step only brings the gap to zero, its velocity `-z_p / h`
-/// with `z_p` the gap at the frame before, and the next step stops the
-/// rest: `N_f = m (|v_p| - z_p / h) / h + m g`, and
-/// `N_f + N_{f+1} = m |v_p| / h + 2 m g` (rung AJ.13 attempt 2, the verifier's defect 1).  A 0.1 kg nose
-/// dropped about 1 mm onto a face, h = 0.1 ms, a frame a step: three drops
-/// a few micrometres apart split the same impact differently, and the
-/// last frame reads the weight, m g.
-#[test]
-fn a_contact_closes_normal_is_its_closing_steps_share_of_the_impact() {
-    let (m, g, h) = (0.1_f64, 9.81_f64, 1e-4_f64);
-    let mut shares = Vec::new();
-    for drop in [0.001_f64, 0.001_002, 0.001_003] {
-        let scene = format!(
-            r#"{{"involve_scene": 16, "mesh_deflection": 1e-06,
+/// The 0.1 kg nose of `a_contact_closes_normal_is_its_closing_steps_share_of_the_impact`
+/// dropped `drop` m onto a face, a step of `h`, `rate` frames a second.
+fn contact_drop(drop: f64, m: f64, g: f64, h: f64, rate: f64) -> String {
+    format!(
+        r#"{{"involve_scene": 16, "mesh_deflection": 1e-06,
  "bodies": [{{"name": "Frame", "kind": "fixed",
    "guides": [{{"kind": "face", "name": "top", "point": [0, 0, 0], "normal": [0, 0, 1], "u": [1, 0, 0],
                "u0": -0.05, "u1": 0.05, "v0": -0.05, "v1": 0.05}}]}},
@@ -3435,25 +3422,60 @@ fn a_contact_closes_normal_is_its_closing_steps_share_of_the_impact() {
  "tendons": {{"settings": {{"step": {h}}},
   "cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0]}},
-              {{"type": "end", "body": "Anchor", "point": [0, 0, 0]}}]}}]}}}}"#,
-            rate = (1.0 / h).round()
-        );
+              {{"type": "end", "body": "Anchor", "point": [0, 0, 0]}}]}}]}}}}"#
+    )
+}
+
+/// `ran`'s one `contact_close` row's `normal`.
+fn close_normal(ran: &Ran) -> f64 {
+    let rows: Vec<&str> = ran
+        .events
+        .lines()
+        .filter(|l| l.contains(",contact_close,"))
+        .collect();
+    assert_eq!(rows.len(), 1, "{}", ran.events);
+    event_value(rows[0], "normal")
+}
+
+/// The first frame of `ran` whose contact normal is above zero.
+fn first_pressed(ran: &Ran) -> usize {
+    (0..frames(ran))
+        .find(|&f| ran.row("contact_normal", f)[0] > 0.0)
+        .unwrap()
+}
+
+/// docs/model.md's "The events", `contact_close` (#31 item 4): a close's
+/// `normal` is the frame's force, so a contact that closes in the step
+/// ending at that frame reads that step's share of the impact, not the
+/// seated load.  The step's gap row is position-level (g + h v >= 0), so
+/// the closing step only brings the gap to zero, its velocity `-z_p / h`
+/// with `z_p` the gap at the frame before, and the next step stops the
+/// rest: `N_f = m (|v_p| - z_p / h) / h + m g`, and
+/// `N_f + N_{f+1} = m |v_p| / h + 2 m g` at a frame a step (rung AJ.13
+/// attempt 2, the verifier's defect 1).  A 0.1 kg nose dropped about 1 mm
+/// onto a face, h = 0.1 ms, a frame a step: three drops a few micrometres
+/// apart split the same impact differently, and the last frame reads the
+/// weight, m g.
+///
+/// At a coarser `output_rate` (attempt 3, the verifier's defect 1 of
+/// attempt 2) a frame is the last step's force and no sum: the same scene
+/// at ten steps a frame reads, at the close's frame, the closing step's
+/// share, the stopping step's force or the seated load m g, by where the
+/// closing step ends against the frames; each drop below lands in one.
+#[test]
+fn a_contact_closes_normal_is_its_closing_steps_share_of_the_impact() {
+    let (m, g, h) = (0.1_f64, 9.81_f64, 1e-4_f64);
+    let mut shares = Vec::new();
+    for drop in [0.001_f64, 0.001_002, 0.001_003] {
+        let scene = contact_drop(drop, m, g, h, (1.0 / h).round());
         let ran = run_scene_with(
             &format!("model_contact_close_{drop}"),
             &scene,
             &["--no-check"],
         );
-        let rows: Vec<&str> = ran
-            .events
-            .lines()
-            .filter(|l| l.contains(",contact_close,"))
-            .collect();
-        assert_eq!(rows.len(), 1, "{}", ran.events);
-        let normal = event_value(rows[0], "normal");
+        let normal = close_normal(&ran);
         // the closing frame: the first whose normal is the event's
-        let f = (0..frames(&ran))
-            .find(|&f| ran.row("contact_normal", f)[0] > 0.0)
-            .unwrap();
+        let f = first_pressed(&ran);
         assert!((ran.row("contact_normal", f)[0] - normal).abs() <= 1e-9 * normal);
         let (z_p, v_p) = (drop + ran.row("q", f - 1)[0], ran.row("v", f - 1)[0]);
         let next = ran.row("contact_normal", f + 1)[0];
@@ -3482,6 +3504,66 @@ fn a_contact_closes_normal_is_its_closing_steps_share_of_the_impact() {
             (lo.min(n), hi.max(n))
         });
     assert!(hi - lo > 0.1 * shares[0].1, "{shares:?}");
+
+    // a coarse frame: `per` steps a frame
+    let per = 10_u32;
+    let coarse_rate = (1.0 / (h * f64::from(per))).round();
+    let mut classes = Vec::new();
+    for drop in [0.001_097_f64, 0.001_095, 0.001] {
+        let fine = run_scene_with(
+            &format!("model_contact_close_fine_{drop}"),
+            &contact_drop(drop, m, g, h, (1.0 / h).round()),
+            &["--no-check"],
+        );
+        let coarse = run_scene_with(
+            &format!("model_contact_close_coarse_{drop}"),
+            &contact_drop(drop, m, g, h, coarse_rate),
+            &["--no-check"],
+        );
+        let normal = close_normal(&coarse);
+        let big = first_pressed(&coarse);
+        // the coarse frame is the fine run's step at the same time
+        let at = big * usize::try_from(per).unwrap();
+        let t_fine = fine.row("t", at)[0];
+        let t_coarse = coarse.row("t", big)[0];
+        assert!((t_fine - t_coarse).abs() <= 1e-12, "{t_fine} {t_coarse}");
+        let step = fine.row("contact_normal", at)[0];
+        assert!((normal - step).abs() <= 1e-9 * step, "{normal} {step}");
+        let f = first_pressed(&fine);
+        let sum = m * fine.row("v", f - 1)[0].abs() / h + 2.0 * m * g;
+        let next = coarse.row("contact_normal", big + 1)[0];
+        let class = match at - f {
+            0 => "the closing step's share",
+            1 => "the stopping step's force",
+            _ => "the seated load",
+        };
+        println!(
+            "drop {drop} m at {coarse_rate} frames/s: the close at {t_coarse} s reads {normal} N, \
+             the fine run's step there (step {at}, the gap closed at step {f}): {class}; the next \
+             frame {next} N, the two {} against the frame-a-step sum {sum}",
+            normal + next
+        );
+        // whatever the close read, the next coarse frame is seated
+        assert!((next - m * g).abs() <= 1e-6 * m * g, "{next}");
+        if at - f >= 2 {
+            assert!((normal - m * g).abs() <= 1e-6 * m * g, "{normal}");
+        } else {
+            assert!(
+                (normal + next - sum).abs() > 1e-2 * sum,
+                "no sum at a coarse frame"
+            );
+        }
+        classes.push(class);
+    }
+    assert_eq!(
+        classes,
+        [
+            "the closing step's share",
+            "the stopping step's force",
+            "the seated load"
+        ],
+        "each drop lands in its own reading"
+    );
 }
 
 /// docs/model.md's "Laws between joints" (#31 item 7): a law on a chained
@@ -3967,7 +4049,7 @@ fn a_belt_runs_on_with_a_pulley_carried_along_its_axis() {
 /// sentence is in its section of docs/model.md, and the test that shows it
 /// is named in that section's Proved by.  (item, section, phrase, proof); a
 /// row whose phrase is reworded or whose proof is dropped fails by its item.
-const ISSUE_31: [(u8, &str, &str, &str); 27] = [
+const ISSUE_31: [(u8, &str, &str, &str); 28] = [
     (
         1,
         "Couplings",
@@ -3990,6 +4072,12 @@ const ISSUE_31: [(u8, &str, &str, &str); 27] = [
         4,
         "The events",
         "the closing step only brings the gap to zero",
+        "a_contact_closes_normal_is_its_closing_steps_share_of_the_impact",
+    ),
+    (
+        4,
+        "The events",
+        "At a coarser rate a frame is still only the step that ends at it",
         "a_contact_closes_normal_is_its_closing_steps_share_of_the_impact",
     ),
     (
