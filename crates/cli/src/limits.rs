@@ -472,7 +472,7 @@ const SOLVER: &[Constant] = &[
         "gap_hold",
         Value::Float(solver::GAP_HOLD),
         "m",
-        "a closed stop's gap within this of zero is held through the step; a law's gap (in its body_b coordinate's unit, m or rad) above it is open, its spells `law_open` and `law_close`",
+        "a closed stop's gap within this of zero is held through the step; a law's gap (in its body_b coordinate's unit, m or rad) above it is open where, besides, the law's force is zero to `newton_tol` or its gap is past the step's reach on the row, `newton_tol` h^2 over the largest coordinate's mass (since 1.23.1), its spells `law_open` and `law_close`",
         "crates/geom/src/consts.rs: GAP_HOLD",
     ),
     c(

@@ -156,7 +156,7 @@ The tendon mode's numerical constants.  Each key is an object: `value`, `unit` (
 | `stop_opposed` | -0.999 |  | the most the dot product of a stop's two face normals (in the world, at the scene's pose) may be; a stop whose faces are not that opposed is refused (65) |
 | `thrust_lag` | 1 | steps | a hinge thrust bearing's normal force is the axial pull this many steps before |
 | `pin_lag_gain` | 0.5 |  | a joint's mu that reads its reaction (in a chain, or a hinge's at a pin radius) feeds back on itself through the lag with the gain mu pin_radius M d / I_a of the bodies it carries; one at or past this is refused (65) |
-| `gap_hold` | 1e-12 | m | a closed stop's gap within this of zero is held through the step; a law's gap (in its body_b coordinate's unit, m or rad) above it is open, its spells `law_open` and `law_close` |
+| `gap_hold` | 1e-12 | m | a closed stop's gap within this of zero is held through the step; a law's gap (in its body_b coordinate's unit, m or rad) above it is open where, besides, the law's force is zero to `newton_tol` or its gap is past the step's reach on the row, `newton_tol` h^2 over the largest coordinate's mass (since 1.23.1), its spells `law_open` and `law_close` |
 | `singular_pivot` | 1e-13 |  | an LU pivot under this fraction of the largest marks the step's Jacobian singular |
 | `node_drag` | 1e-07 | N s/m | the viscous drag on every node's slide rate |
 | `run_out_steps` | 10.0 | steps | a step failing at the smallest step is a segment's run-out (`route_run_out`) when a span or a rest length, shrinking at its last rate, would reach zero within this many steps |
