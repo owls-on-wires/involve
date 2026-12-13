@@ -2716,10 +2716,13 @@ fn strict_twin(dir: &Path, to: &Path) -> PathBuf {
 /// four coplanar pads with friction (`contact/coplanar_four`, region `contacts
 /// tote_c1|tote_c2|tote_c3|tote_c4: coplanar`).  Each reason names
 /// `tendons.settings.strict` and the regularized fallback.  As laid, the dead point's says
-/// the fallback takes the step, its answer the regularized one, and its run runs through
-/// (exit 0, its regularized steps counted on stdout); the pads' says the fallback leaves their normal rows rigid and the run
-/// can still stop, and its run does (exit 1, "nor does its regularized step").  With
-/// `strict` true each says the fallback is not tried, and each run stops so, the stop naming
+/// the fallback takes the step where the rigid one fails, its answer the regularized one; since
+/// rung AI.7 its rigid step does not fail (the determined-row rule: the pad's stuck row repeats
+/// a rate the loop and its normal fix), so its run runs through with no step regularized,
+/// `strict` true or not (exit 0, no `regularized` on stdout; until AI.7 it ran through the
+/// fallback and, strict, stopped).  The pads' says the fallback leaves their normal rows rigid
+/// and the run can still stop, and its run does (exit 1, "nor does its regularized step");
+/// with `strict` true it says the fallback is not tried, and the run stops so, the stop naming
 /// `strict`.  Each clean twin (the crank laid 0.25 rad past, the tote on three pads) has no
 /// WARN of its region.
 #[test]
@@ -2770,9 +2773,10 @@ fn the_fallbacks_warns_say_what_the_run_does() {
                 so.trim(),
                 se.trim()
             );
-            if goes_on && !strict {
+            if goes_on {
+                // rigid through since rung AI.7, strict or not
                 assert_eq!(o.status.code(), Some(0), "{se}");
-                assert!(so.contains(" regularized)"), "{so}");
+                assert!(!so.contains(" regularized"), "{so}");
             } else {
                 assert_eq!(o.status.code(), Some(1), "{so}");
                 assert!(se.contains("the step does not converge"), "{se}");

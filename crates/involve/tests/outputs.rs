@@ -1742,16 +1742,15 @@ fn a_change_point_is_one_loop_singular_row() {
 ///   `friction_regularized` row in events.csv, in time order, naming the contact friction
 ///   row it softened, its `v_t` the summary's, and summary.md lists it; the row
 ///   `docs/outputs.md` shows is this run's, to the byte.
-/// - `soft_dead_point` (#22's dead point): the same lines on a contact's friction on a loop.
-///   Its run was rescued once too until rung AI.6, the regularized lines right after the
-///   rescue's; with each row's gam its own (1.24.0's item 8) no step of it is rescued, and the
-///   lines follow the step counts as `soft_cup`'s do (the rescue's place held by `rescued`).
+/// - `soft_dead_point` (#22's dead point) was the second run, the same lines on a contact's
+///   friction on a loop, until rung AI.7: the determined-row rule settles its dead point
+///   rigidly (`dead_point_rub`, no regularized step), so `soft_cup` is the run this reads.
 /// - the `parallelogram` ladder case (no regularized step): none of the lines, no
 ///   `regularized` on stdout and no `friction_regularized` row.
 #[test]
 #[expect(
     clippy::too_many_lines,
-    reason = "the four places a regularized step is said, on two runs and a rigid one, in one pass over the files"
+    reason = "the four places a regularized step is said, on a regularized run and a rigid one, in one pass over the files"
 )]
 fn a_regularized_run_counts_shows_and_names_its_softened_row() {
     let root = involve_testkit::repo_root();
@@ -1769,7 +1768,8 @@ fn a_regularized_run_counts_shows_and_names_its_softened_row() {
             .unwrap_or_else(|| panic!("no soft_creep in involve limits: {text}"))
     };
     let mut docs_row = None;
-    for (case, rescued) in [("soft_cup", false), ("soft_dead_point", false)] {
+    {
+        let (case, rescued) = ("soft_cup", false);
         let scene = root.join(format!("tests/ladders/{case}/scene.json"));
         let dir = out.join(case);
         let (code, stdout) = involve(&[
@@ -1847,7 +1847,7 @@ fn a_regularized_run_counts_shows_and_names_its_softened_row() {
             .collect();
         assert_eq!(rows.len(), 1, "{events}");
         println!("{case}: {}", rows[0]);
-        // on the disc (the cup) or the arm (the dead point's pad), its contact named, its v_t
+        // on the disc (the cup), its contact named, its v_t
         // the summary's (events.csv's %.6g)
         let v_t = involve_scene::json::py_format_g(delta / span, 6);
         let (_, place) = rows[0].split_once(",friction_regularized,").unwrap();

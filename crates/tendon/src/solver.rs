@@ -2393,11 +2393,11 @@ impl Solver {
         &self,
         ev: &Eval,
         ctx: &Ctx,
-        block: (usize, &[f64]),
+        block: (usize, &[f64], &determined::Determined),
         out: (&mut [f64], &mut [f64]),
         sig: &mut Vec<u8>,
     ) {
-        let (kb, xk) = block;
+        let (kb, xk, det) = block;
         let (r, jm) = out;
         let n = r.len();
         let nk = ev.ck.len();
@@ -2449,6 +2449,18 @@ impl Solver {
                 if null || !engaged || bound <= 0.0 {
                     r[row] = f;
                     jm[row * n + row] = 1.0;
+                } else if det.contact(k, j) {
+                    // a tangent whose rate the other active rows fix (rung AI.7,
+                    // `Solver::determined`): the slip at its rate's sign, 0 at rest within the
+                    // stick row's own acceptance
+                    jm[row * n + row] = 1.0;
+                    if (kf * vr).abs() < self.model.newton_tol {
+                        r[row] = f;
+                    } else {
+                        let sgn = -(1.0f64.copysign(vr));
+                        r[row] = f - sgn * bound;
+                        jm[row * n + kb + k] = -sgn * c.mu;
+                    }
                 } else if tr.abs() <= bound {
                     r[row] = kf * vr;
                     for (a, &fi) in free.iter().enumerate() {
@@ -3474,6 +3486,9 @@ impl Solver {
         let m = &self.model.m;
         // each stop's, contact's and loop row's own gam (rung AI.6)
         let (stop_gam, contact_gam, loop_gam) = self.geometric_gams(&ev, h, free);
+        // the friction rows whose rates the other active rows fix (rung AI.7, `determined`)
+        let det = self.determined(&ev, ctx, &jp, &jw);
+        let rest = self.model.newton_tol;
         let coupled = &self.model.coupled;
         // momentum rows
         for (a, &i) in free.iter().enumerate() {
@@ -3745,16 +3760,18 @@ impl Solver {
                 continue;
             }
             let given = !free.iter().any(|&fi| ev.jf[i * nq + fi] != 0.0);
-            // a free joint whose rate a closed loop's rows fix (rung AF.6, issue 0009: a four-bar
-            // on a drive, its rocker's drag): its stick would repeat the loop's rows, a singular
-            // saddle at rest and at every reversal, so it takes the slip at its rate's sign as a
-            // given coordinate's does (`Solver::loop_determined`)
-            let determined =
-                !given && np > 0 && self.loop_determined(&ev.jf[i * nq..(i + 1) * nq], &jp, free);
-            if (given || determined) && vr == 0.0 {
+            // a free joint whose rate the other active rows fix (rung AF.6, issue 0009: a
+            // four-bar on a drive, its rocker's drag; rung AI.7, every fixing row: a contact's
+            // normal, a seated coupling, a law, a stuck row kept before it): its stick would
+            // repeat those rows, a singular saddle at rest and at every reversal, so it takes the
+            // slip at its rate's sign as a given coordinate's does (`Solver::determined`), and 0
+            // where that rate is at rest within the stick row's own acceptance, `|k v| <
+            // newton_tol`
+            let determined = !given && det.joint(i);
+            if (given && vr == 0.0) || (determined && (kf * vr).abs() < rest) {
                 // the joint held (prescribed) at a rate of exactly 0 (a no-back's hold): its
                 // motion is given and still, so its friction does no work and enters no free row -
-                // zero, not undetermined (rung 5.2)
+                // zero, not undetermined (rung 5.2); a determined row at rest the same (rung AI.7)
                 r[row] = ff[i];
                 jm[row * n + row] = 1.0;
             } else if !given && !determined && tr.abs() <= nmax {
@@ -3806,7 +3823,13 @@ impl Solver {
             self.coupling_rows(&ev, ctx, cb, (&mut r, &mut jm), rescue.then_some(&mut sig));
         }
         if nl > 0 {
-            self.loss_rows(&ev, ctx, cb, (&mut r, &mut jm), rescue.then_some(&mut sig));
+            self.loss_rows(
+                &ev,
+                ctx,
+                (cb, &det),
+                (&mut r, &mut jm),
+                rescue.then_some(&mut sig),
+            );
         }
         // the loops' rows (rung W.3): each the equality phi(q1) / gam, the coupling's at backlash
         // 0, its columns h J / gam on the free rates (q1 = q0 + h v1); always seated, so no code
@@ -3846,7 +3869,13 @@ impl Solver {
                     jm[row * n + row] = CONTACT_OPEN_SCALE;
                 }
             }
-            self.contact_friction_rows(&ev, ctx, (kb, &x[kb..wb]), (&mut r, &mut jm), &mut sig);
+            self.contact_friction_rows(
+                &ev,
+                ctx,
+                (kb, &x[kb..wb], &det),
+                (&mut r, &mut jm),
+                &mut sig,
+            );
         }
         // the laws' rows (rung Z.3), last
         if nw > 0 {
@@ -4361,7 +4390,7 @@ impl Solver {
         &self,
         ev: &Eval,
         ctx: &Ctx,
-        cb: usize,
+        (cb, det): (usize, &determined::Determined),
         (r, jm): (&mut [f64], &mut [f64]),
         mut sig: Option<&mut Vec<u8>>,
     ) {
@@ -4369,31 +4398,10 @@ impl Solver {
         let h = ctx.h;
         let nc = self.model.couplings.len();
         let lb = cb + nc;
-        // each loss row's free-a trial (rung U.4, attempt 2): (tr, N) where a
-        // is free and the band closed, None otherwise
         // each coupling's own gam (rung AI.6), its seat read as its row reads it
         let mt = self.train_masses(&ctx.free);
         let groups = coord_groups(&self.model);
         let gam = |c: &crate::model::Coupling| gam_coupling((&mt, &groups), h, &ctx.free, c);
-        let trial = |j: usize, k: usize| {
-            let c = &self.model.couplings[k];
-            let (f, l) = (ev.fl[j], ev.lc[k]);
-            if Self::coupling_seat(c, &ev.q1, l, gam(c)).1 == 0 || ctx.presi.contains(&c.a) {
-                return None;
-            }
-            let kf = self.model.m[c.a].max(1e-12) / h;
-            Some((f - kf * ev.v1[c.a], c.loss * (c.rho * l).abs()))
-        };
-        // held downstream: a stage whose b is the a of a lossy stage sticking
-        // with strict slack (the held chain, U.4 attempt 1's verifier's
-        // question 2); `loss_rows`' doc says why its row is `f = 0`
-        let held = |k: usize| {
-            let b = self.model.couplings[k].b;
-            self.model.lossy.iter().enumerate().any(|(j2, &k2)| {
-                self.model.couplings[k2].a == b
-                    && trial(j2, k2).is_some_and(|(tr, bound)| tr.abs() < bound)
-            })
-        };
         for (j, &k) in self.model.lossy.iter().enumerate() {
             let row = lb + j;
             let c = &self.model.couplings[k];
@@ -4425,10 +4433,24 @@ impl Solver {
                     }
                     jm[row * n + cb + k] = p * c.loss * c.rho.abs() * 1.0f64.copysign(l);
                 }
-            } else if trial(j, k).is_some_and(|(tr, bound)| tr.abs() <= bound) && held(k) {
-                r[row] = f;
-                jm[row * n + row] = 1.0;
-                code = 3;
+            } else if det.loss(j) {
+                // held downstream (rung U.4, attempt 2), and with it every loss row whose a's rate
+                // the other active rows fix (rung AI.7, `Solver::determined`): the slip at a's
+                // rate's sign, 0 at rest within the stick row's own acceptance
+                let kf = mt[c.a].max(1e-12) / h;
+                let v = ev.v1[c.a];
+                if (kf * v).abs() < self.model.newton_tol {
+                    r[row] = f;
+                    jm[row * n + row] = 1.0;
+                    code = 3;
+                } else {
+                    let bound = c.loss * (c.rho * l).abs();
+                    let st = -(1.0f64.copysign(v));
+                    r[row] = f - bound * st;
+                    jm[row * n + row] = 1.0;
+                    jm[row * n + cb + k] = -st * c.loss * c.rho.abs() * 1.0f64.copysign(l);
+                    code = 1 + u8::from(st > 0.0);
+                }
             } else if ctx.presi.contains(&c.a) {
                 let w = c.rho * ev.v1[c.a];
                 if w == 0.0 {
@@ -4442,7 +4464,7 @@ impl Solver {
                     code = if w > 0.0 { 1 } else { 2 };
                 }
             } else {
-                let kf = self.model.m[c.a].max(1e-12) / h;
+                let kf = mt[c.a].max(1e-12) / h;
                 let tr = f - kf * ev.v1[c.a];
                 let bound = c.loss * (c.rho * l).abs();
                 if tr.abs() <= bound {
@@ -7920,77 +7942,6 @@ impl Solver {
         None
     }
 
-    /// Whether a friction row's relative rate (its Jacobian row `jf`, over
-    /// the model's coordinates) is fixed by the closed loops' rows `jp` (at
-    /// the iterate, [`crate::loops::rows`]) over the free coordinates `free`
-    /// (rung AF.6, issue 0009, AF.0-derive's section 5): its free columns all
-    /// in one [`LoopSet`]'s, and the row, over that set's free columns at
-    /// their scales, in the span of the set's rows there, its share outside
-    /// that span under the set's `sigma_s` ([`LoopSet::bound`]) of its norm.
-    ///
-    /// Why: a four-bar on a drive has no free motion, so its rocker's rate is
-    /// the crank's times Freudenstein's slope.  A stick row on the rocker
-    /// (`v_r = 0`) then repeats a rate the loop's two rows already fix: three
-    /// rate rows on two free rates, the saddle singular at the lay (Newton's
-    /// least-norm direction, a `loop_singular` at sigma 0.305 against the
-    /// bound 0.0023) and unholdable at the rocker's reversal (0009 stopped at
-    /// 0.5054 s, "the step does not converge").  Such a row's friction is
-    /// the slip at the rate the loop sets, as a given coordinate's (rung
-    /// AF.3): the loop's rows give the rates, the row the friction at their
-    /// sign, the momentum rows the pin's reaction; no stick to choose, no
-    /// new unknown.  A loop that leaves the joint a free motion (an undriven
-    /// four-bar) is not this case: its row keeps its stick.  Involve's own
-    /// arithmetic (a modified Gram-Schmidt over the set's rows, ground rule
-    /// 6: nalgebra's SVD decides no step); a row of the set's that the
-    /// earlier ones span past `sigma_s` (a loop at its dead point) adds no
-    /// direction, so there the stick returns, and `loop_singular` names the
-    /// pose.
-    fn loop_determined(&self, jf: &[f64], jp: &[f64], free: &[usize]) -> bool {
-        let nq = self.model.nq();
-        let moved: Vec<usize> = free.iter().copied().filter(|&c| jf[c] != 0.0).collect();
-        let Some(set) = self
-            .loop_watch
-            .sets
-            .iter()
-            .find(|set| moved.iter().all(|&c| set.cols.iter().any(|&(i, _)| i == c)))
-        else {
-            return false;
-        };
-        if moved.is_empty() {
-            return false;
-        }
-        let cols: Vec<(usize, f64)> = set
-            .cols
-            .iter()
-            .copied()
-            .filter(|(i, _)| free.contains(i))
-            .collect();
-        let dot = |x: &[f64], y: &[f64]| x.iter().zip(y).fold(0.0, |s, (a, b)| s + a * b);
-        let mut basis: Vec<Vec<f64>> = Vec::with_capacity(set.rows.len());
-        let out = |mut v: Vec<f64>, basis: &[Vec<f64>]| {
-            for b in basis {
-                let p = dot(b, &v);
-                for (x, y) in v.iter_mut().zip(b) {
-                    *x -= p * y;
-                }
-            }
-            v
-        };
-        for &row in &set.rows {
-            let r: Vec<f64> = cols.iter().map(|&(c, w)| jp[row * nq + c] * w).collect();
-            let n0 = dot(&r, &r).sqrt();
-            let v = out(r, &basis);
-            let n = dot(&v, &v).sqrt();
-            if n > set.bound * n0 {
-                basis.push(v.iter().map(|x| x / n).collect());
-            }
-        }
-        let x: Vec<f64> = cols.iter().map(|&(c, w)| jf[c] * w).collect();
-        let n0 = dot(&x, &x).sqrt();
-        let v = out(x, &basis);
-        n0 > 0.0 && dot(&v, &v).sqrt() < set.bound * n0
-    }
-
     /// The share of the solved step `ev` (of its h, from its start) at which
     /// a law's `q_a` reaches a crest it crossed (rung Z.3), where the step
     /// must be split there: None where no law needs it.
@@ -8751,6 +8702,8 @@ impl Stall {
 }
 
 mod reaction;
+
+mod determined;
 
 mod soft;
 pub use soft::{SOFT_CREEP, SoftFirst, SoftLog, SoftRow};
@@ -11902,7 +11855,8 @@ mod tests {
     }
 
     /// Rung U.4's pass line, the loss row's bound and its lc column: in the
-    /// scene's numbers (c = 1 / eta - 1 at eta 0.8, rho = +`R_P`, k = `I_P` / h),
+    /// scene's numbers (c = 1 / eta - 1 at eta 0.8, rho = +`R_P`, k the train's
+    /// mass on a over h, `I_P + R_P^2 M_L` since rung AI.7, `I_P` before),
     /// the row is the friction row's clip with the bound c |rho lc| (its
     /// value in each slip, to the bit's rounding), its lc column `-sign(tr)
     /// c |rho| sign(lc)` from the constants, and every block of the 4 x 4
@@ -11939,7 +11893,10 @@ mod tests {
             gref: Vec::new(),
             mom0: Vec::new(),
         };
-        let kf = I_P / h;
+        // the stick's k (rung AI.7): the train's mass on a, the rack's reflected through the
+        // mesh at backlash 0 (`Solver::train_masses`)
+        let kf = (I_P + R_P * R_P * M_L) / h;
+        assert_eq!(kf, sol.train_masses(&ctx.free)[0] / h);
         let (va, lc) = (1.0, 2.0);
         let bound = c * (rho * lc).abs();
         // (piece, lc, f): tr = f - kf v_a against the bound; a negative lc's column flips

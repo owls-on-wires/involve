@@ -1,0 +1,509 @@
+//! The determined-row rule (rung AI.7, 1.24.0's item 8, bin (b); AI.0-derive's section 6.3):
+//! one rule for every box-form friction row of the rigid step (a joint's friction, a lossy
+//! coupling's loss row on a free a, each tangent row of a contact's friction) whose rate the
+//! other active rows fix.
+//!
+//! Such a row's stick, `k v = 0`, repeats a rate those rows already hold: one more rate row
+//! than the free rates it reads, the step's saddle singular, and the split of the holding
+//! between the rows undetermined (least-norm took one on each step, and the step failed where
+//! the load moved: GitHub #10's worm with a drag on its table, #15's lever held by its latch's
+//! normal and its stuck friction, #20's head pressed on a face with a drag behind a coupling,
+//! #22's rocker at its dead point under a stuck pad).  A pivoting solver leaves such a row out
+//! of its basis; the rule here does the same, row by row in a fixed order, and gives the row
+//! the force the mechanism fixes: the slip at its rate's sign, `f = -B sign(J v)`, as a given
+//! coordinate's (rung AF.3), and `f = 0` where its rate is at rest within the step's
+//! resolution (`|k v| < newton_tol`, k the row's own stick `m / h`: the band the stick row
+//! itself accepts).  The rows that remain carry the load; where they are still singular (a
+//! loop at its dead point), the least-norm direction shares it, as before.
+//!
+//! It generalises two rules of before, which are now its two cases: AF.6's
+//! `Solver::loop_determined` (a joint's friction whose rate a pin loop fixes, issue 0009) and
+//! U.4's "held downstream" split (a lossy stage whose rate the stuck stage nearest the load
+//! fixes through its coupling, `Solver::loss_rows`).
+//!
+//! **The fixers** (rows that fix a rate, over the free rates): every loop row; each coupling
+//! row seated at a band's edge or at backlash 0; each engaged contact normal; each engaged law
+//! row; and, for the contacts' tangent rows alone, each engaged stop.  A joint's or a loss
+//! row's rate is not judged against a stop: AI.0's probe (`probe-det.diff`) counted a slide's
+//! drag against an engaged stop and moved 45 of the 232 golden files (mk2's L5 cycles, a
+//! millimetre), so a stop beside a drag keeps its least-norm split (a documented limit of the
+//! rung); no golden or smoke scene has a contact, so #15's lever (its stop, its latch's normal
+//! and its latch's stuck friction) is judged with its stop.
+//!
+//! **The kept stuck rows**, in a fixed order: the loss rows downstream first (the stage
+//! nearest the load holds first, U.4's textbook split), then the joints' friction rows, each
+//! in the model's order.  A row of that list is determined where its Jacobian lies in the span
+//! of the fixers and of the rows kept before it; otherwise it is kept where it sticks with its
+//! force inside its bound by more than `2 newton_tol` (U.4's strict slack: a row at its bound
+//! cannot hold alone, and the next row takes the rest; the margin because a slipping row
+//! converges within `newton_tol` of its bound).  The contacts' tangent rows come last and are
+//! never kept: two faces' friction on one free body (#21's cup, the ladder's `soft_cup`) is
+//! the statically indeterminate stick AI.0 put in bin (c), which stays the fallback's.
+//!
+//! A loss row's stick reads the train's mass on its a (AI.6's `train_masses`: a mesh without
+//! backlash ties a to its b), not a's alone: #10's worm, 2.92e-8 kg m^2 beside its table's
+//! 8.6e-5 through a ratio of 0.04, read its trial `f - k v` by its force alone, and Newton
+//! chose the stick at a rate the train had left (the step at 0.2015 s backtracked to a stop).
+//! Any positive k gives the same box at a solution.
+//!
+//! **The span test** is Involve's own arithmetic (ground rule 6): a modified Gram-Schmidt over
+//! the free rates, each column weighted to a length (a loop set's columns by its own weights,
+//! W.4's `1 / L` a hinge's, so AF.6's test is unchanged; any other turn by `1 /` its lever,
+//! `Solver::coord_lever`), a row's share outside the span under tau of its norm: tau the loop
+//! set's `sigma_s` where the row reads a loop set's coordinate (W.4's precision: a pose within
+//! `eps_p` of a dependency cannot be told from it), else `NULL_ROW` (the dependencies of the
+//! other fixers are structural: a column zero by geometry, its roundoff a million times under).
+
+use super::{Ctx, Eval, NULL_ROW, Solver, coord_groups, gam_coupling};
+
+/// Which of a step's box-form friction rows the other active rows determine at an iterate
+/// (rung AI.7, [`Solver::determined`]): each the model's order (`Model::fric`, `Model::lossy`,
+/// `Model::contacts` with its two tangents).  All false in the regularized step, whose rows
+/// are each a function of their rate.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Determined {
+    /// Each joint friction row.
+    pub(super) joint: Vec<bool>,
+    /// Each loss row.
+    pub(super) loss: Vec<bool>,
+    /// Each contact's two tangent rows.
+    pub(super) contact: Vec<[bool; 2]>,
+}
+
+impl Determined {
+    /// A joint friction row `i` (false past the list's end: an iterate built without the rule).
+    pub(super) fn joint(&self, i: usize) -> bool {
+        self.joint.get(i).copied().unwrap_or(false)
+    }
+
+    /// Loss row `j`.
+    pub(super) fn loss(&self, j: usize) -> bool {
+        self.loss.get(j).copied().unwrap_or(false)
+    }
+
+    /// Contact `k`'s tangent row `t`.
+    pub(super) fn contact(&self, k: usize, t: usize) -> bool {
+        self.contact.get(k).is_some_and(|p| p[t])
+    }
+}
+
+/// The span of the rows that fix a rate, over the free rates at their weights: an
+/// orthonormal basis by modified Gram-Schmidt.
+pub(super) struct Span {
+    /// Each free rate's weight (its column's, in the order of `Ctx::free`).
+    w: Vec<f64>,
+    /// The basis.
+    basis: Vec<Vec<f64>>,
+}
+
+impl Span {
+    /// An empty span over free rates weighted `w`.
+    pub(super) fn new(w: Vec<f64>) -> Span {
+        Span {
+            w,
+            basis: Vec::new(),
+        }
+    }
+
+    /// A row over the model's coordinates (`row(q)`), read on the free rates `free` at their
+    /// weights.
+    fn scaled(&self, free: &[usize], row: impl Fn(usize) -> f64) -> Vec<f64> {
+        free.iter()
+            .zip(&self.w)
+            .map(|(&c, &w)| row(c) * w)
+            .collect()
+    }
+
+    /// `v` less its projection on the basis, and `v`'s norm before it.
+    fn out(&self, mut v: Vec<f64>) -> (Vec<f64>, f64) {
+        let dot = |x: &[f64], y: &[f64]| x.iter().zip(y).fold(0.0, |s, (a, b)| s + a * b);
+        let n0 = dot(&v, &v).sqrt();
+        for b in &self.basis {
+            let p = dot(b, &v);
+            for (x, y) in v.iter_mut().zip(b) {
+                *x -= p * y;
+            }
+        }
+        (v, n0)
+    }
+
+    /// Whether the row's share outside the span is under `tau` of its norm (a zero row is
+    /// not: it moves no free rate, and its own rule, the null row's, takes it).
+    fn spans(&self, v: Vec<f64>, tau: f64) -> bool {
+        let (v, n0) = self.out(v);
+        let n = v.iter().fold(0.0, |s, x| s + x * x).sqrt();
+        n0 > 0.0 && n < tau * n0
+    }
+
+    /// Adds the row where its share outside the span is over `tau` of its norm, and says
+    /// whether it did.
+    fn add(&mut self, v: Vec<f64>, tau: f64) -> bool {
+        let (v, n0) = self.out(v);
+        let n = v.iter().fold(0.0, |s, x| s + x * x).sqrt();
+        let new = n0 > 0.0 && n > tau * n0;
+        if new {
+            self.basis.push(v.iter().map(|x| x / n).collect());
+        }
+        new
+    }
+}
+
+/// The rows that fix a rate at an iterate ([`Solver::fixers`]).
+struct Fixers {
+    /// Their span over the free rates.
+    span: Span,
+    /// Each coupling seated (at a band's edge or at backlash 0).
+    seated: Vec<bool>,
+    /// Each contact engaged.
+    engaged: Vec<bool>,
+    /// Each stop's own gam (empty without a contact: the stops fix the contacts' rows alone).
+    stop_gam: Vec<f64>,
+}
+
+/// A box row the rule reads: which list it is in and its index there, its Jacobian over the
+/// model's coordinates, and whether its trial is strictly inside its bound.
+struct Candidate {
+    /// 0 a joint friction row, 1 a loss row, 2 a contact's tangent row.
+    list: u8,
+    /// Its index in its list (a contact's tangent: `2 k + t`).
+    i: usize,
+    /// Its rate's Jacobian over the model's coordinates.
+    j: Vec<f64>,
+    /// Its trial strictly inside its bound (stuck with slack).
+    slack: bool,
+}
+
+impl Solver {
+    /// Each free rate's weight in the span test (rung AI.7): a loop set's column's own
+    /// (W.4's, `LoopSet::cols`), else `1 / Solver::coord_lever` (a turn's rate to its
+    /// farthest point's speed; 1 a travel's).
+    fn span_weights(&self, free: &[usize]) -> Vec<f64> {
+        free.iter()
+            .map(|&c| {
+                self.loop_watch
+                    .sets
+                    .iter()
+                    .find_map(|s| s.cols.iter().find(|&&(i, _)| i == c).map(|&(_, w)| w))
+                    .unwrap_or_else(|| 1.0 / self.coord_lever(c).max(f64::MIN_POSITIVE))
+            })
+            .collect()
+    }
+
+    /// A row's tolerance in the span test (rung AI.7): the largest `sigma_s` of a loop set
+    /// whose coordinates its free columns read, at least `NULL_ROW`.
+    fn span_tau(&self, free: &[usize], row: impl Fn(usize) -> f64) -> f64 {
+        free.iter()
+            .filter(|&&c| row(c) != 0.0)
+            .flat_map(|&c| {
+                self.loop_watch
+                    .sets
+                    .iter()
+                    .filter(move |s| s.cols.iter().any(|&(i, _)| i == c))
+                    .map(|s| s.bound)
+            })
+            .fold(NULL_ROW, f64::max)
+    }
+
+    /// The loops' rows `jp` (over the model's `nq` coordinates) added to `span`, each at its
+    /// tolerance.
+    fn span_loops(&self, span: &mut Span, jp: &[f64], free: &[usize]) {
+        let nq = self.model.nq();
+        for k in 0..jp.len() / nq.max(1) {
+            let row = |c: usize| jp[k * nq + c];
+            let _ = span.add(span.scaled(free, row), self.span_tau(free, row));
+        }
+    }
+
+    /// Whether a friction row's relative rate (its Jacobian row `jf`, over the model's
+    /// coordinates) is fixed by the closed loops' rows `jp` (at the iterate,
+    /// [`crate::loops::rows`]) over the free coordinates `free` (rung AF.6, issue 0009,
+    /// AF.0-derive's section 5): [`Solver::determined`]'s span test with the loops' rows
+    /// alone as the fixers (rung AI.7, which made AF.6's rule its case).
+    ///
+    /// Why: a four-bar on a drive has no free motion, so its rocker's rate is the crank's
+    /// times Freudenstein's slope.  A stick row on the rocker (`v_r = 0`) then repeats a rate
+    /// the loop's two rows already fix: three rate rows on two free rates, the saddle singular
+    /// at the lay (Newton's least-norm direction, a `loop_singular` at sigma 0.305 against the
+    /// bound 0.0023) and unholdable at the rocker's reversal (0009 stopped at 0.5054 s, "the
+    /// step does not converge").  Such a row's friction is the slip at the rate the loop sets,
+    /// as a given coordinate's (rung AF.3).  A loop that leaves the joint a free motion (an
+    /// undriven four-bar) is not this case: its row keeps its stick.  A row of the set's that
+    /// the earlier ones span past `sigma_s` (a loop at its dead point) adds no direction, so
+    /// there the stick returns, and `loop_singular` names the pose.  The step reads the
+    /// whole rule; AF.6's test reads this case of it.
+    #[cfg(test)]
+    pub(super) fn loop_determined(&self, jf: &[f64], jp: &[f64], free: &[usize]) -> bool {
+        let mut span = Span::new(self.span_weights(free));
+        self.span_loops(&mut span, jp, free);
+        let row = |c: usize| jf[c];
+        let v = span.scaled(free, row);
+        span.spans(v, self.span_tau(free, row))
+    }
+
+    /// The determined-row rule at an iterate (rung AI.7, the module's doc): which friction
+    /// rows the other active rows determine, `ev` the iterate's evaluation (its contacts, laws
+    /// and multipliers set by `Solver::system`), `jp` the loops' rows and `jw` the laws'
+    /// Jacobians at it.  All false in the regularized step.
+    pub(super) fn determined(
+        &self,
+        ev: &Eval,
+        ctx: &Ctx,
+        jp: &[f64],
+        jw: &[(f64, f64)],
+    ) -> Determined {
+        let md = &self.model;
+        let (nq, free) = (md.nq(), &ctx.free);
+        let mut out = Determined {
+            joint: vec![false; md.fric.len()],
+            loss: vec![false; md.lossy.len()],
+            contact: vec![[false; 2]; ev.ck.len()],
+        };
+        if self.soft.is_some() || free.is_empty() {
+            return out;
+        }
+        let fx = self.fixers(ev, ctx, jp, jw);
+        let mut span = fx.span;
+        let mut stops_in = false;
+        for cd in self.candidates(ev, ctx, (&fx.seated, &fx.engaged)) {
+            if cd.list == 2 && !stops_in {
+                // the engaged stops, fixers of the contacts' rows alone: no golden or smoke scene
+                // has a contact, so they move none of its files there (AI.0's probe counted a stop
+                // against a joint's drag and moved 45 of 232)
+                stops_in = true;
+                for (i, &gam) in fx.stop_gam.iter().enumerate() {
+                    if ev.g[i] - ctx.gref[i] < gam * ev.lam[i] {
+                        let row = |q: usize| ev.jg[i * nq + q];
+                        let v = span.scaled(free, row);
+                        let _ = span.add(v, self.span_tau(free, row));
+                    }
+                }
+            }
+            let row = |q: usize| cd.j[q];
+            let v = span.scaled(free, row);
+            let tau = self.span_tau(free, row);
+            if span.spans(v.clone(), tau) {
+                match cd.list {
+                    0 => out.joint[cd.i] = true,
+                    1 => out.loss[cd.i] = true,
+                    _ => out.contact[cd.i / 2][cd.i % 2] = true,
+                }
+            } else if cd.slack && cd.list != 2 {
+                // kept: a joint's or a loss row's stick; a contact's tangent is never kept (the
+                // module's doc: #21's cup, two faces' friction on one free body, stays the
+                // fallback's)
+                let _ = span.add(v, tau);
+            }
+        }
+        out
+    }
+
+    /// The rows that fix a rate at an iterate (rung AI.7, [`Solver::determined`]): their span,
+    /// and which couplings are seated and which contacts engaged (each read as its row in
+    /// `Solver::system` reads it), with the stops' own gams for the contacts' rows.
+    fn fixers(&self, ev: &Eval, ctx: &Ctx, jp: &[f64], jw: &[(f64, f64)]) -> Fixers {
+        let md = &self.model;
+        let (h, free) = (ctx.h, &ctx.free);
+        let mut span = Span::new(self.span_weights(free));
+        let fix = |span: &mut Span, row: &dyn Fn(usize) -> f64| {
+            let v = span.scaled(free, row);
+            span.add(v, self.span_tau(free, row))
+        };
+        self.span_loops(&mut span, jp, free);
+        let mt = self.train_masses(free);
+        let groups = coord_groups(md);
+        let mut seated = vec![false; md.couplings.len()];
+        for (k, c) in md.couplings.iter().enumerate() {
+            let gam = gam_coupling((&mt, &groups), h, free, c);
+            let lc = ev.lc.get(k).copied().unwrap_or(0.0);
+            seated[k] = Self::coupling_seat(c, &ev.q1, lc, gam).1 != 0;
+            if seated[k] {
+                let _ = fix(&mut span, &|q: usize| {
+                    f64::from(u8::from(q == c.b)) - c.rho * f64::from(u8::from(q == c.a))
+                });
+            }
+        }
+        let (stop_gam, cgam) = if ev.ck.is_empty() {
+            (Vec::new(), Vec::new())
+        } else {
+            let (s, c, _) = self.geometric_gams(ev, h, free);
+            (s, c)
+        };
+        let engaged: Vec<bool> = ev
+            .ck
+            .iter()
+            .enumerate()
+            .map(|(k, c)| !c.open && c.gap.g - self.contact_gref(k) < cgam[k] * ev.lk[k])
+            .collect();
+        for (k, c) in ev.ck.iter().enumerate() {
+            if engaged[k] {
+                let _ = fix(&mut span, &|q: usize| c.j[q]);
+            }
+        }
+        // a contact that shares its two bodies with another contact is judged no further: its
+        // tangent rows keep their stick (two faces of one pair are the handover's and the
+        // coplanar pads' family, bin (b)'s and the borders' of AI.8 and AI.9, whose normals
+        // join on one rate between Newton's iterates: #20's detent at its ramp's crest, the
+        // ramp's and the back's, stopped there with the rule and ran without it)
+        let pair = |k: usize| {
+            let c = &md.contacts[k];
+            (c.a.min(c.b), c.a.max(c.b))
+        };
+        let engaged: Vec<bool> = (0..ev.ck.len())
+            .map(|k| engaged[k] && !(0..ev.ck.len()).any(|o| o != k && pair(o) == pair(k)))
+            .collect();
+        if !md.laws.is_empty() && ev.law.len() == md.laws.len() {
+            let gams = self.law_gams(h, free);
+            for (k, l) in md.laws.iter().enumerate() {
+                for jr in 0..2 {
+                    let lam = ev.ll[2 * k + jr];
+                    let on = ev.law[k]
+                        .row(jr, l.s, ev.q1[l.b])
+                        .is_some_and(|(g, _)| g - self.law_gref(k, jr) < gams[k] * lam);
+                    if on {
+                        let (ja, jb) = jw[2 * k + jr];
+                        let _ = fix(&mut span, &|q: usize| {
+                            f64::from(u8::from(q == l.a)) * ja + f64::from(u8::from(q == l.b)) * jb
+                        });
+                    }
+                }
+            }
+        }
+        Fixers {
+            span,
+            seated,
+            engaged,
+            stop_gam,
+        }
+    }
+
+    /// The box rows in the rule's order (rung AI.7, [`Solver::determined`]): the loss rows on
+    /// a free a of a seated coupling, downstream first; the joints' rows on a free coordinate;
+    /// the engaged contacts' tangent rows that move a free coordinate.  `(seated, engaged)`
+    /// as [`Solver::fixers`] read them.
+    fn candidates(
+        &self,
+        ev: &Eval,
+        ctx: &Ctx,
+        (seated, engaged): (&[bool], &[bool]),
+    ) -> Vec<Candidate> {
+        let md = &self.model;
+        let (nq, h, free) = (md.nq(), ctx.h, &ctx.free);
+        // a row holds with slack where it sticks (its trial within its bound) and its force is
+        // inside the bound by more than twice the step's resolution of a row, newton_tol (N):
+        // a slipping row converges with its force within newton_tol of its bound, so a force
+        // nearer than that to it could be either, and the margin of two keeps a gap between
+        // the slip's converged forces and the kept stick's (the trial is not read for the
+        // margin: at v = 0 it is the bound less `k v`, which at a halved step's k reaches past
+        // newton_tol by roundoff)
+        let tol = 2.0 * md.newton_tol;
+        let mt = self.train_masses(free);
+        let mut cands: Vec<Candidate> = Vec::new();
+        for j in self.losses_downstream_first() {
+            let k = md.lossy[j];
+            let c = &md.couplings[k];
+            if !seated[k] || ctx.presi.contains(&c.a) || !free.contains(&c.a) {
+                continue;
+            }
+            let kf = mt[c.a].max(1e-12) / h;
+            let tr = ev.fl[j] - kf * ev.v1[c.a];
+            let bound = c.loss * (c.rho * ev.lc[k]).abs();
+            let mut jr = vec![0.0; nq];
+            jr[c.a] = 1.0;
+            cands.push(Candidate {
+                list: 1,
+                i: j,
+                j: jr,
+                slack: tr.abs() <= bound && ev.fl[j].abs() < bound - tol,
+            });
+        }
+        for (i, fr) in md.fric.iter().enumerate() {
+            let jf = &ev.jf[i * nq..(i + 1) * nq];
+            if !free.iter().any(|&fi| jf[fi] != 0.0) {
+                continue;
+            }
+            let b = &md.bodies[fr.body];
+            let gm = if fr.coord.is_some() {
+                md.m[fr.col(b)]
+            } else {
+                b.gmass
+            };
+            let kf = gm.max(1e-12) / h;
+            let vr = (0..nq).fold(0.0, |s, c| s + jf[c] * ev.v1[c]);
+            let tr = ev.ff[i] - kf * vr;
+            cands.push(Candidate {
+                list: 0,
+                i,
+                j: jf.to_vec(),
+                slack: tr.abs() <= ev.nf[i] && ev.ff[i].abs() < ev.nf[i] - tol,
+            });
+        }
+        for (k, c) in ev.ck.iter().enumerate() {
+            let bound = c.mu * ev.lk[k];
+            if !engaged[k] || bound <= 0.0 {
+                continue;
+            }
+            let scale_g = free.iter().map(|&fi| c.j[fi].abs()).fold(1.0, f64::max);
+            for (t, jt) in c.jt.iter().enumerate() {
+                if !free.iter().any(|&fi| jt[fi].abs() > NULL_ROW * scale_g) {
+                    continue;
+                }
+                let (kf, vr) = self.contact_stick(ev, ctx, jt);
+                let tr = ev.fk[2 * k + t] - kf * vr;
+                cands.push(Candidate {
+                    list: 2,
+                    i: 2 * k + t,
+                    j: jt.clone(),
+                    slack: tr.abs() <= bound && ev.fk[2 * k + t].abs() < bound - tol,
+                });
+            }
+        }
+        cands
+    }
+
+    /// A contact's tangent row's stick (rung Y.4, `Solver::contact_friction_rows`): its `k =
+    /// m_eff / h` along `jt` over the free coordinates it reaches, each its generalised mass,
+    /// and its rate `jt . v1`.
+    pub(super) fn contact_stick(&self, ev: &Eval, ctx: &Ctx, jt: &[f64]) -> (f64, f64) {
+        let m = &self.model.m;
+        let inv: f64 = ctx
+            .free
+            .iter()
+            .map(|&fi| jt[fi] * jt[fi] / m[fi].max(1e-12))
+            .sum();
+        let kf = if inv > 0.0 { 1.0 / (inv * ctx.h) } else { 0.0 };
+        let vr = (0..jt.len()).fold(0.0, |s, i| s + jt[i] * ev.v1[i]);
+        (kf, vr)
+    }
+
+    /// The loss rows' indices (in `Model::lossy`) in the rule's order (rung AI.7): the stage
+    /// nearest the load first, a stage whose a is another lossy stage's b before that stage
+    /// (U.4's held downstream: the load's torque reaches the stage nearest it first), else the
+    /// model's order.
+    fn losses_downstream_first(&self) -> Vec<usize> {
+        let md = &self.model;
+        let n = md.lossy.len();
+        // each stage's depth: how many lossy stages feed it, through their b's
+        let mut depth = vec![0usize; n];
+        for _ in 0..n {
+            let mut moved = false;
+            for j in 0..n {
+                let a = md.couplings[md.lossy[j]].a;
+                let d = (0..n)
+                    .filter(|&u| md.couplings[md.lossy[u]].b == a)
+                    .map(|u| depth[u] + 1)
+                    .max()
+                    .unwrap_or(0);
+                if d > depth[j] && d <= n {
+                    depth[j] = d;
+                    moved = true;
+                }
+            }
+            if !moved {
+                break;
+            }
+        }
+        let mut order: Vec<usize> = (0..n).collect();
+        order.sort_by_key(|&j| std::cmp::Reverse(depth[j]));
+        order
+    }
+}

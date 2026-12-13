@@ -16,7 +16,9 @@
 //! What the fallback does is measured, not assumed (AI.5's notes, `involve run` on each
 //! warned fixture at a5550ada): it finishes the three whose stall is in friction rows
 //! ([`Reach::Friction`]: #19's minimal with 1 regularized step, #21's with 851, #22's with
-//! 12), and not the two whose stall is in normal rows ([`Reach::Normal`]: #23's minimal
+//! 12; since rung AI.7's determined-row rule #22's runs rigid, no step regularized, its
+//! pad's stuck row being one the loop and its normal fix), and not the two whose stall is in
+//! normal rows ([`Reach::Normal`]: #23's minimal
 //! stops at 0.350303 s and #29's at 0.143010 s, both attempts named), the redundant rows of
 //! AI.0's bin (b), which the fallback leaves rigid.  `crates/involve/tests/design.rs`'s
 //! `the_fallbacks_warns_say_what_the_run_does` holds the pass line's two (#22's and #23's)
@@ -201,12 +203,15 @@ mod tests {
         }
     }
 
-    /// The ladder's cases the fallback is for (rung AI.2: `REGULARIZED` in
-    /// `crates/involve/tests/ladders.rs`), each its issue's configuration, and the WARN its
-    /// scene draws.
+    /// The ladder's cases of the configurations the family judges (rung AI.2: the fallback's,
+    /// `REGULARIZED` in `crates/involve/tests/ladders.rs`), each its issue's configuration,
+    /// and the WARN its scene draws, in the folders' order.  #22's dead point was the
+    /// fallback's `soft_dead_point` until rung AI.7, whose determined-row rule settles it
+    /// rigidly (`dead_point_rub`, no step regularized); its scene still draws its WARN, whose
+    /// words are conditional ("where the rigid step fails there").
     const FALLBACK_CASES: [(&str, &str); 3] = [
+        ("dead_point_rub", "loop knee: friction of contact rub"),
         ("soft_cup", "contacts cup_wall|cup_floor: friction faces"),
-        ("soft_dead_point", "loop knee: friction of contact rub"),
         ("soft_jam", "law click: holding jam"),
     ];
 

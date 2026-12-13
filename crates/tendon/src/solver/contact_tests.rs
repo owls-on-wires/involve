@@ -661,7 +661,13 @@ fn a_contacts_friction_is_booked_as_slide() {
 /// `booked` is held to `coulomb` within [`DISSIPATION_AGREE`] of the
 /// larger of the case's loss and, where the loss is nil (the stuck cases),
 /// the work the Newton tolerance leaves, `newton_tol` (a slip's, m/s) times
-/// the run's length times `mu lam`'s largest;
+/// the run's length times `mu lam`'s largest, plus, since rung AI.7, the
+/// determined rows' rest band: a tangent whose rate the other active rows fix
+/// is `f = 0` while `|k v| < newton_tol` (k its stick's `m_eff / h`), its rate
+/// there the fixers' to their tolerance, not 0 (`contact_latch_trip`'s latch
+/// creeps under 3e-9 m/s while its lever's stop holds its gap within
+/// `newton_tol gam`), so Coulomb's sum counts `mu lam min(|v_t|, newton_tol /
+/// k) h` a step that the booking does not;
 /// `box` to `coulomb` within the same, and the solver's `e_slide` to
 /// `booked` where the scene has no other friction (no joint friction, no
 /// lossy coupling), within [`DISSIPATION_AGREE`] too: the booking uses each
@@ -673,6 +679,28 @@ fn a_contacts_friction_is_booked_as_slide() {
 /// the rule's bound, far above that and far below any branch's error (a
 /// stuck row booked as slipping is the whole loss).
 const DISSIPATION_AGREE: f64 = 1e-6;
+
+/// A contact's share of the determined rows' rest band over a step (rung AI.7, the record's
+/// doc): each tangent's `|v_t|` up to `newton_tol / k`, k its stick's `m_eff / h` over the
+/// model's coordinates, times `mu lam h` (`bound_h`).
+fn rest_band(s: &Solver, jts: &[Vec<f64>; 2], vt: [f64; 2], bound_h: f64) -> f64 {
+    jts.iter()
+        .zip(vt)
+        .map(|(jt, v)| {
+            let inv: f64 = jt
+                .iter()
+                .zip(&s.model.m)
+                .map(|(j, m)| j * j / m.max(1e-12))
+                .sum();
+            let h = s.model.h;
+            if inv > 0.0 {
+                bound_h.abs() * v.abs().min(s.model.newton_tol * inv * h)
+            } else {
+                0.0
+            }
+        })
+        .sum()
+}
 
 #[test]
 fn the_contact_cases_record() {
@@ -697,6 +725,8 @@ fn the_contact_cases_record() {
             // slip seen, for the agreement's scale
             let mut diss = [0.0f64; 3];
             let (mut most_bound, mut most_slip) = (0.0f64, 0.0f64);
+            // the determined rows' rest band (rung AI.7): mu lam min(|v_t|, newton_tol / k) h
+            let mut band = 0.0f64;
             let mut t_prev = sol.t;
             let end = sol.advance_until(t_end, &mut |s: &Solver| {
                 let h = s.t - t_prev;
@@ -714,6 +744,7 @@ fn the_contact_cases_record() {
                     diss[2] += bound * (vt[0].abs() + vt[1].abs()) * h;
                     most_bound = most_bound.max(bound.abs());
                     most_slip = most_slip.max(vt[0].hypot(vt[1]));
+                    band += rest_band(s, &c.jt, vt, bound * h);
                 }
                 None
             });
@@ -763,8 +794,8 @@ fn the_contact_cases_record() {
                     if other { " (with other friction)" } else { "" },
                 );
                 assert!(
-                    (booked - coulomb).abs() <= DISSIPATION_AGREE * scale,
-                    "{name}: the friction's work is Coulomb's loss"
+                    (booked - coulomb).abs() <= DISSIPATION_AGREE * scale + band,
+                    "{name}: the friction's work is Coulomb's loss (rest band {band:.3e} J)"
                 );
                 assert!(
                     (boxed - coulomb).abs() <= DISSIPATION_AGREE * scale,

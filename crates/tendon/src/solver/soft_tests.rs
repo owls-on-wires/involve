@@ -844,24 +844,30 @@ fn the_fallbacks_span_is_the_runs_duration_and_never_under_a_step() {
     assert_eq!(r.solver.span.to_bits(), (10.0 * h).to_bits());
 }
 
-/// GitHub #22's minimal scene, the ladder's `soft_dead_point` (rung AI.2): a crank-rocker laid
-/// at its dead point, a pad on the rocker's arm resting on a plate with friction.
-const DEAD_POINT: &str = include_str!("../../../../tests/ladders/soft_dead_point/scene.json");
+/// GitHub #21's minimal scene, the ladder's `soft_cup` (rung AI.2): a free disc seated in a
+/// right-angle cup on an arm a table turns, against two faces with friction.  It replaced #22's
+/// dead point (`soft_dead_point`) here at rung AI.7, whose determined-row rule settles that
+/// one rigidly: the pad's stuck row repeated a rate the loop and its normal fix.
+const CUP: &str = include_str!("../../../../tests/ladders/soft_cup/scene.json");
+
+/// The time #21's cup is run to here (s): past its first regularized step (0.057682 s, the
+/// faces trading the disc's load after the arm's table turns it at 0.05 s), within its 0.1 s.
+const CUP_TO: f64 = 0.06;
 
 /// Rung AI.2: a run whose rigid step fails at the halving's floor, and whose rescue fails
 /// there too, regularizes the step and goes on, and `Counters::regularized` counts each step
-/// the fallback solved.  #22's dead point, run to 4 ms (its rigid step stopped at 2.7 ms on
+/// the fallback solved.  #21's cup, run to [`CUP_TO`] (its rigid step stopped at 0.057682 s on
 /// 1.23.1): it finishes, with at least one regularized step; and a run that never needs the
 /// fallback (the slide of `soft_slide_decel`'s scene, rigid) counts none.
 #[test]
 fn a_regularized_step_is_counted() {
-    let sc = involve_scene::Scene::parse(DEAD_POINT, None).unwrap_or_else(|e| panic!("{e}"));
-    let run = crate::run::run(&sc, Some(0.004), None).unwrap_or_else(|e| panic!("{e}"));
+    let sc = involve_scene::Scene::parse(CUP, None).unwrap_or_else(|e| panic!("{e}"));
+    let run = crate::run::run(&sc, Some(CUP_TO), None).unwrap_or_else(|e| panic!("{e}"));
     let c = run.solver.counters;
     assert!(c.regularized > 0, "no step regularized: {c:?}");
-    assert_eq!(run.solver.span.to_bits(), 0.004_f64.to_bits());
+    assert_eq!(run.solver.span.to_bits(), CUP_TO.to_bits());
     println!(
-        "#22's dead point to 4 ms: {} steps, {} halved, {} regularized, {} rescued",
+        "#21's cup to {CUP_TO} s: {} steps, {} halved, {} regularized, {} rescued",
         c.steps, c.halvings, c.regularized, c.rescued
     );
     let sc = involve_scene::Scene::parse(&slide_scene(0.2, 0.5, [0.0, 0.0, -1.0]), None)
@@ -874,31 +880,35 @@ fn a_regularized_step_is_counted() {
 }
 
 /// Rung AI.4 (1.24.0's item 2): the fallback's log, which summary.md and the run's
-/// `friction_regularized` event read.  #22's dead point to 4 ms: its first regularized step
-/// ends after the run's start and within it, softens the pad's contact friction row (`rub`,
-/// on the arm, the scene's one friction row), the rigid attempt's worst row beside it; the
-/// T is the run's, so the point's `v_t` is `SOFT_CREEP / T`; every creep booked is positive
-/// and its largest within the bound.  A rigid run's log is empty.
+/// `friction_regularized` event read.  #21's cup to [`CUP_TO`] (#22's dead point before rung
+/// AI.7): its first regularized step ends after the run's start and within it, softens a
+/// friction row of the disc's two faces (`cup_wall`, the contact's, on the disc), the rigid
+/// attempt's worst row beside it; the T is the run's, so the point's `v_t` is `SOFT_CREEP /
+/// T`; every creep booked is positive and its largest within the bound.  A rigid run's log is
+/// empty.
 #[test]
 fn the_fallback_logs_its_first_step_its_row_and_its_creep() {
-    let sc = involve_scene::Scene::parse(DEAD_POINT, None).unwrap_or_else(|e| panic!("{e}"));
-    let run = crate::run::run(&sc, Some(0.004), None).unwrap_or_else(|e| panic!("{e}"));
+    let sc = involve_scene::Scene::parse(CUP, None).unwrap_or_else(|e| panic!("{e}"));
+    let run = crate::run::run(&sc, Some(CUP_TO), None).unwrap_or_else(|e| panic!("{e}"));
     let log = &run.solver.soft_log;
     let first = log
         .first
         .as_ref()
         .unwrap_or_else(|| panic!("no first step: {log:?}"));
-    println!("#22's dead point to 4 ms: {first:?}, creep {:?}", log.creep);
-    assert!(first.t > 0.0 && first.t <= 0.004, "{first:?}");
+    println!("#21's cup to {CUP_TO} s: {first:?}, creep {:?}", log.creep);
+    assert!(first.t > 0.0 && first.t <= CUP_TO, "{first:?}");
     let row = first
         .row
         .as_ref()
         .unwrap_or_else(|| panic!("no row: {first:?}"));
     assert_eq!(row.kind, "contact friction");
-    assert_eq!(row.element, "contact \"rub\"");
-    assert_eq!(row.body, "Arm");
-    assert_eq!(row.named, Some(("contact", "rub".to_string())));
-    assert_eq!(row.said(), "the contact friction row of contact \"rub\"");
+    assert_eq!(row.element, "contact \"cup_wall\"");
+    assert_eq!(row.body, "Disc");
+    assert_eq!(row.named, Some(("contact", "cup_wall".to_string())));
+    assert_eq!(
+        row.said(),
+        "the contact friction row of contact \"cup_wall\""
+    );
     assert!(
         first
             .stalled
@@ -906,8 +916,8 @@ fn the_fallback_logs_its_first_step_its_row_and_its_creep() {
             .is_some_and(|s| s.starts_with("the ")),
         "{first:?}"
     );
-    assert_eq!(log.span.to_bits(), 0.004_f64.to_bits());
-    assert_eq!(log.vt().to_bits(), (SOFT_CREEP / 0.004).to_bits());
+    assert_eq!(log.span.to_bits(), CUP_TO.to_bits());
+    assert_eq!(log.vt().to_bits(), (SOFT_CREEP / CUP_TO).to_bits());
     assert!(log.creep.iter().all(|(_, c)| *c > 0.0), "{log:?}");
     if let Some((_, c)) = log.largest() {
         assert!(*c <= SOFT_CREEP, "{log:?}");
