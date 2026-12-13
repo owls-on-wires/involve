@@ -1341,4 +1341,29 @@ mod tests {
         let got = least_singular(&[a, b, 0.0, d], 2, 2);
         assert!(((got - want) / want).abs() < 1e-12, "{got:e} {want:e}");
     }
+
+    /// AJ.10's verifier's minor note 2 (rung AJ.11): `opened_by_drives` names
+    /// each drive's start value in its coordinate's unit, a slide's in m and
+    /// a hinge's in rad, read off the body's kind.  On the crank-slider's
+    /// ladder scene, its `Crank` a hinge and its `Slider` a slide, both
+    /// named as drives off the lay's 0.
+    #[test]
+    fn a_drive_that_opens_a_pin_is_named_in_its_coordinates_unit() {
+        let st = ladder("crank_slider", |t| t);
+        let (crank, slider) = (coord(&st, "Crank"), coord(&st, "Slider"));
+        let mut q0 = vec![0.0; st.model.nq()];
+        (q0[crank], q0[slider]) = (0.1, 0.002);
+        let (cause, way) = super::opened_by_drives(&st.model, &[crank, slider], &q0, 0.0, 1e-4);
+        println!("{cause}\n{way}");
+        for said in [
+            "the drives of Crank at 1.000000e-1 rad and Slider at 2.000000e-3 m differ from the \
+             lay's 0",
+            "start the drives at the lay's value",
+        ] {
+            assert!(
+                cause.contains(said) || way.contains(said),
+                "the finding's words do not say {said:?}"
+            );
+        }
+    }
 }
