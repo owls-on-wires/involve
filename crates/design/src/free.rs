@@ -3,7 +3,7 @@
 //! coordinates, on the world: a free body with a `parent` is refused by the
 //! reader) judged from the scene alone, before any stroke is posed.
 //!
-//! - **WARN** a free body that nothing can hold at rest: no cord's node, no
+//! - **WARN** a free body that nothing is on: no cord's node, no
 //!   spring's end, no force law's end (`tendons.forces[]`: a magnet, a
 //!   damper, a bumper; since rung AJ.6), no stop's or contact's face and no
 //!   pin or slot is on it, nor on any body it carries (a body whose chain
@@ -103,7 +103,7 @@ pub fn check(scene: &Scene, found: &mut Findings) {
                 Class::FreeBody,
                 format!("body {}: free", b.name),
                 format!(
-                    "nothing can hold it at rest: no cord, spring, force law, stop, contact, pin \
+                    "nothing is on it: no cord, spring, force law, stop, contact, pin \
                      or slot is on it or on a body it carries, so only {what} act on it. Not \
                      counted: the loads, as a hold (the rule counts what is on the body, not \
                      whether it holds it); the run steps it"

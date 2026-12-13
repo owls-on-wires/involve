@@ -45,7 +45,8 @@
 //!   WARN past it over the cord's `safety_factor`, a loop its derivation
 //!   does not cover named in the notes;
 //! - [`free`]: `free_body` (rung AC.7, 1.19.0), each free body of the
-//!   tendon mode that nothing can hold at rest;
+//!   tendon mode that nothing is on (no cord, spring, force law, stop,
+//!   contact, pin or slot);
 //! - [`bodies`]: `plausible` and `units`, the numbers a scene states;
 //! - [`stroke`]: the poses the check judges (rest, then the scene's drives
 //!   sampled without solving) and the routes laid at them.
@@ -164,7 +165,7 @@ pub enum Class {
     /// 1.18.0).
     Belt,
     /// A free body of the tendon mode that no cord, spring, force law,
-    /// stop, contact, pin or slot reaches: nothing can hold it at rest (rung
+    /// stop, contact, pin or slot reaches: nothing is on it (rung
     /// AC.7, 1.19.0; the force laws counted since rung AJ.6).
     FreeBody,
     /// A mass, inertia, stiffness, strength or friction out of range.

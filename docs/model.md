@@ -3582,7 +3582,7 @@ The classes, each with its rule:
   why. A closed cord with an `end` node is the reader's refusal, before
   the check.
 - `free_body` (WARN, since 1.19.0): a free body of the tendon mode
-  that nothing can hold at rest: no cord's node, spring's end, force
+  that nothing is on: no cord's node, spring's end, force
   law's end (since 1.23.1: a magnet, damper or bumper on it counts, so a
   load hung on a magnet is not warned), stop's or contact's face, pin or
   slot is on it or on a body it carries, so only gravity and the scene's
