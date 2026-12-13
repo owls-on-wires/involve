@@ -1862,7 +1862,9 @@ third and fourth still stop (both attempts named) and are a later
 rung's.
 The design check names each at the lay, a
 WARN in the `stop` class (the law's in the `law` class), and none says
-whether the run will meet it ("The design check"):
+whether the run will meet it; since 1.24.0 each says what the
+regularized fallback does there and names `tendons.settings.strict`
+("The design check", "The WARNs at the lay that name `strict`"):
 
 - *A holding face past the jam angle, with friction, that `body_a` can
   reach with speed* (region `law NAME: holding jam`): a law's face that
@@ -2791,8 +2793,10 @@ in line, its rocker held by a pad's stuck friction: GitHub #22), the
 loop's rows and the stuck friction hold the same motion, the split
 between the pin's force along the coupler and the friction is not
 determined, and the step may not settle it: #22's minimal
-(`tests/design/singular/dead_friction`) stops in its first milliseconds,
-its worst row the pin's. A drag whose rate the loop fixes is the slip's
+(`tests/design/singular/dead_friction`) stopped in its first
+milliseconds before 1.24.0, its worst row the pin's, and stops so under
+`tendons.settings.strict`; since 1.24.0 it runs through on the
+regularized step ("Regularized friction"). A drag whose rate the loop fixes is the slip's
 (the paragraph above), but at the dead point the loop no longer fixes it
 and its stick returns; a contact's friction and a law's keep their stick
 in any loop. The design check warns at the lay, `singular` with the
@@ -2800,7 +2804,10 @@ region `loop PINS: friction of ELEMENT` ("The design check"), where the
 loop's rows, the held coordinate's column removed with the driven ones',
 have a least singular value under sqrt(eps_p / L) times their largest,
 the same bound as the run's `loop_singular`; it does not judge whether
-the friction sticks. The bound is wider than the stop: it warns #22's
+the friction sticks. Since 1.24.0 its reason says the run takes the
+regularized fallback where the rigid step fails there, and that
+`tendons.settings.strict` true stops it instead ("The design check",
+"The WARNs at the lay that name `strict`"). The bound is wider than the stop: it warns #22's
 minimal laid to about 0.028 rad past its dead point (`the_dead_points_bound_is_straddled_by_sigma_s` finds where, and
 holds this page to it). The way round it: lay the loop away from its
 dead point (#22's crank laid 0.25 rad past it,
@@ -4106,12 +4113,47 @@ The classes, each with its rule:
   `design.gravity_tolerance` (0.05) of `design.gravity_standard` (9.81)
   m/s^2; a span longer than `design.span_most` (10) m.
 
+**The WARNs at the lay that name `strict` (1.24.0).** Five WARNs
+judge a configuration the rigid step may not settle ("Regularized
+friction"), and since 1.24.0 each ends its reason with what the
+regularized fallback does there and names `tendons.settings.strict`, as
+the scene gives it. Two are the decision's own: a loop laid at a dead
+point with a stuck friction on it (`singular`, region `loop PINS:
+friction of ELEMENT`, GitHub #22) and a body on four or more coplanar
+contacts with friction (`stop`, region `contacts A|B|C|D: coplanar`,
+GitHub #23); the others are the holding jam (`law NAME: holding jam`,
+#19), the friction faces (`contacts A|B: friction faces`, #21) and the
+handover (`contacts A|B: handover`, #29). What each says is what its
+fixture's run does. A stall in friction rows (the jam, the friction
+faces, the dead point) is one the fallback takes: the reason says the
+run solves that step again with every friction row on a smooth law,
+counts it and goes on, and that `strict` true stops it there instead
+(#22's minimal runs through its dead point with its regularized steps
+counted, and stops under `strict`, naming it). A stall in normal rows
+(the coplanar pads, the handover) is one it does not: the reason says
+the fallback leaves those rows rigid, so the run can still stop there
+with or without `strict`, both attempts named (#23's minimal stops so).
+A scene that sets `strict` true reads, in each, that the fallback is not
+tried. None of the five fires on a docs example or on a ladder case
+other than the three the fallback is for, `tests/ladders/soft_cup`,
+`tests/ladders/soft_dead_point` and `tests/ladders/soft_jam`, which are
+#21's, #22's and #19's scenes and draw their own issue's WARN.
+
 A finding's region names where it is (`cable/segment k/body`,
 `cable/node k`, `stop A.f|B.g`, `body B/mass`); its reason gives the
 rule and the numbers in millimetres and degrees; its adjustment, when
 the rule can name one, the change that clears it.
 
 Proved by: `each_class_triggers_and_just_does_not`,
+`each_fallback_warn_names_strict_and_the_fallback`,
+`the_words_say_what_the_run_does`,
+`no_fallback_warn_on_a_docs_example_or_a_ladder_case_but_the_fallbacks`,
+`the_fallbacks_warns_say_what_the_run_does` (rung AI.5: the WARNs at
+the lay that name `strict`, the fixture pairs
+`tests/design/singular/dead_friction` and
+`tests/design/singular/dead_friction_past`,
+`tests/design/contact/coplanar_four` and
+`tests/design/contact/coplanar_three`),
 `the_table_names_each_finding`, `check_refuses_when_enforced`,
 `a_free_body_nothing_holds_is_warned_and_one_its_child_holds_is_not` (and
 the fixtures `tests/design/free_body/loose`,

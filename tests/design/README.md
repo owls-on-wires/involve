@@ -170,6 +170,20 @@ stops at 0.0027 s and both twins run. `crates/design/src/loops.rs`'s
 its ratio is half and twice the bound and holds both twins to their
 change.
 
+Since rung AI.5 (1.24.0's item 6) the five WARNs above (the holding
+jam, the friction faces, the coplanar pads, the handover and the dead
+point with friction) end their reason with what the regularized
+fallback does for the configuration and name `tendons.settings.strict`
+(`crates/design/src/fallback.rs`). No fixture changed: the warned and
+clean pairs are the ones above, and the pass line's two, #22's
+`singular/dead_friction` against `singular/dead_friction_past` and
+#23's `contact/coplanar_four` against `contact/coplanar_three`, are held
+to their runs by `crates/involve/tests/design.rs`'s
+`the_fallbacks_warns_say_what_the_run_does`, each warned scene also
+given `strict` true in a scratch folder (none committed: no committed
+scene gives `strict`, as the scene crate's
+`no_committed_scene_gives_strict` holds).
+
 The force laws (rung AD.5, 1.20.0) are judged in the spring class, each
 region `force <name>`, and their fixtures are made by their own script
 from the ladder's `magnet_latch` and `bumper_settle` (its docstring
