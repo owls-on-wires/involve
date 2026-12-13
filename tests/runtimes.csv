@@ -498,3 +498,30 @@ AH.6,11.0,860e8a18
 AH.7,11.0,e8787b08
 AH.8,11.1,8f2d9055
 AH.9,11.4,9dc83846
+# The AJ rows (rung AJ.14, 1.23.1): as the AH rows were taken, the
+# ladders target alone on each rung's last commit's tree by git archive,
+# each built with a fresh target folder of its own by `cargo test -j 6 -p
+# involve --test ladders --no-run` (through nix-shell), all fourteen
+# (1.23.0's tag among them) built first, pruned to the test executable and
+# the binary it runs, and then timed one after another at AJ.14 in one
+# configuration, the executable run directly from crates/involve. In
+# this configuration 1.23.0's tag took 11.0 s (AH.9's row said 11.4).
+# AJ.0 wrote no product commit (an audit), so it has no row, nor AJ.14
+# (its commits hold these rows). Every row exits 0; the times are the
+# second of two passes (the first's 10.1 to 11.2 s, 1.23.0's 11.0),
+# under a load average of 15 to 27 from work outside this session's
+# sandbox. AJ.11's two ladder cases (slide_pressed, thread_pushed) did
+# not move it.
+AJ.1,11.0,2b32ef92
+AJ.2,11.4,ad692f58
+AJ.3,11.3,33aef95b
+AJ.4,11.1,3d4493c4
+AJ.5,11.3,d3a33bcf
+AJ.6,10.5,0d7c2381
+AJ.7,11.3,d1d1f9d4
+AJ.8,11.3,b03bcf68
+AJ.9,11.2,0fcd70ca
+AJ.10,10.9,9bd5669c
+AJ.11,10.8,6649ec40
+AJ.12,10.6,21e43dd4
+AJ.13,10.6,143fb0c7
