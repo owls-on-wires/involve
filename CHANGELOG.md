@@ -66,10 +66,406 @@ version name (v1.3, say) is not always its release (1.2.1):
 | AF | the outputs held to hand predictions | 1.21.1 | the 1.21.1 section |
 | AG | one file out of every run | 1.22.0 | the 1.22.0 section |
 | AH | the parts drawn | 1.23.0 | the 1.23.0 section |
+| AJ | fixes after the viewer batch | 1.23.1 | the 1.23.1 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.23.1 - fixes after the viewer batch (tag `involve-v1.23.1`, 2026-12-13)
+
+The batch "fixes after the viewer batch" (rungs AJ.0-AJ.14), a patch: no
+new capability, kind, scene field, parameter or endpoint. In a maker's
+words: **a stop that does not converge says which row failed; a check
+passes only what the run runs; a design check WARNs where the step
+cannot settle a lay yet, and no WARN predicts the run.** Twenty-two
+reports from a tester who built mechanisms from the docs alone (GitHub
+#10 to #31) all still reproduced on 1.23.0 (rung AJ.0 re-ran every
+minimal scene: each stop and refusal to the triage's digit). Fourteen
+are stops of the rigid step, the work of goal-v1.24.0 (below, "What
+waits"); the rest are defects a maker meets before or beside the step:
+a monitor in the wrong unit (#11), a refusal wider than its reason
+(#16), a check that passes what the run refuses (#24), a friction bound
+that leaves a contact out (#27), a design check that refuses a working
+clutch (#28), two WARNs that predict a run they cannot (#30), an event
+written by the gap alone (#13), a roundoff knot (#12), and the docs
+items (#26, #31). Each cause was located to its file and line in the
+triage, and each fix is small.
+
+What did not move: no golden byte (`regen-golden --dry-run` printed 0
+of 232 files and 0 of 32 smoke files at every rung and at the close,
+the release's one named move, #27's, included: no golden run has a
+contact pressing a world slide or a screw with `mu`), no scene field
+or scene version (every scene reads and writes as 1.23.0 wrote it), no
+viewer response (the 150 hold; `ui/` gained a test and a comment), no
+protocol, no limits key, no budget, and no dependency (the lock files
+move by the workspace's own crates alone). Two shipped runs moved by
+#13's rule (below), and every shipped scene and run by its version
+stamp at the close.
+
+### The base and the audit (rung AJ.0)
+
+AJ.0 re-ran each report's minimal scene with 1.23.0's binary (folder
+0014 is #10, and #N is 0014 + (N - 10)): every stop at the triage's time
+(#10 0.201450 s, #12's probe 0.688030 s, #14's minimal 2.647939 s
+and its full scene 0.485150 s, #15 0.088500 s, #17 0.145240 s, #18 0.866026 s, #19 0.000526
+s, #20 0.400000 s, #21 0.057682 s, #22 0.002700 s, #23 0.350303 s, #25
+0.000014 s, #29 0.143010 s), #11's `motor_stall` at 0.3 s on a travel of
+0.0185 m/s against a threshold of 1.5 rad/s, #13's 4254 law events, #16
+refused by check and run, #24 passed by check and refused by run, #28's
+REFUSE. No stop's message named a row. Its query for #27 found no
+golden or shipped run with a contact on a world slide or a screw with
+`mu` (17 such joints; the one contact on them is in the fuzz root
+`every_display`, which no run ships), so #27's fix was predicted to move
+0 of 232 before any code, and it moved 0.
+
+### The stop names its row (item 1, rung AJ.1; every stop)
+
+`the step does not converge at h = H s` said only `h`; the solver
+already knew the worst row. The message keeps 1.23.0's words and adds
+the row's kind and element by the scene's names, its residual, and
+whether it sat at float64's floor (4f9dbb59):
+
+```
+t = 0.0885 s: the step does not converge at h = 3.91e-07 s: its worst row is the contact friction row of contact "latch", residual 0.0198, not at float64's floor (1.2e+15 times it)
+```
+
+"at float64's floor (Q times it)" where Q <= 1, "its floor not read"
+where no ratio could be formed, and the prefix alone where the solve
+failed before Newton stalled. The twelve kinds are `stall_event`'s since
+C.2, each mapped to its element by `Solver::row_element`
+(`stall_rows_of_every_kind_name_their_element`); the floor is the
+measure `at_float_floor` holds each row to (`linalg::row_floor`). #15's
+minimal is `fail_well.rs`'s `a_stop_that_does_not_converge_names_its_worst_row`
+(28d6c0d3). `STABILITY.md`'s row for the stop, model.md's "The step",
+outputs.md's `ABORTED` note and limits.md's `halvings` line quote the new
+form (3285193b, 599d489c, 2b32ef92, ad692f58). No output byte but the
+message moved. Each 1.23.0 stop now names its row, among them: #10
+coupling loss row of `worm`, #15 contact friction row of `latch`, #17
+coupling row of `second` (at float64's floor, 0.23 times it), #18
+momentum row of `Pin`, #19 law row of `click`, #22 loop row of pin
+`knee`, #23 contact row of `tote_c2`, #25 law row of `esc_fixed`.
+
+### A screw's motor monitors read its turn (item 2, #11, rung AJ.2)
+
+`motor_stall` and `motor_current` on a screw judged its travel in m/s
+against a threshold in rad/s. They now read `|k v|`, k the screw's turn
+per metre (2 pi / pitch), the rate the motor's own line uses (e304b11a):
+#11's minimal writes no `motor_stall` (1.23.0: one at 0.3 s); a held
+screw's stall reads 7.93e-5 rad/s, its current's speed 15.4252 rad/s
+where 1.23.0 read 0.0098 m/s. `a_screws_motor_monitors_read_its_turn_rate`
+stands beside `a_motors_current_and_stall_are_its_monitors`; model.md's
+"Drives" and "The events" say so (65f5ae58). No shipped run moved.
+
+### The reaction refusal narrowed (item 3, #16, rung AJ.3)
+
+A reaction-read `mu` was refused scene-wide where any element the
+reaction omits existed. `Model::reaction_omits` now returns each
+element with its bodies, and `refuse_unread_normals` refuses only an
+element with bodies both inside and outside the subtree the reacting
+joint carries (an element wholly inside or wholly outside cancels in
+the subtree's sum) (f915a6ac). #16's minimal and its chained-slide
+variant are fixtures under `crates/involve/tests/reactions/`. model.md
+says a joint on the world that carries a body is in a chain and reads
+its reaction (#31 item 2), and states the refusal's scope (33aef95b).
+
+### `check` refuses what `run` refuses (item 4, #24, rung AJ.4)
+
+The lay's refusals lived in `Solver::new`, which `check` never built.
+They are factored into `lay_refusals` (a cable's pretension count, a
+spring's preload leaving no rest length, a spring or a force law laid
+with its ends at one point), run by `involve check` after `Model::new`,
+exit 65 with run's words (d10881f0; the same expressions, so the same
+arithmetic). `exit_65_check_refuses_what_run_refuses` gains the four
+cases. scene-format.md's `preload` row states the bound, a preload under
+k times the length at the lay (b2bd81ca; its words corrected at
+cef25793, AJ.4's verifier's note 3); model.md's "Springs" and "The start
+checks" (3d4493c4).
+
+### Patches-meet at the stroke pose (item 5, #28, rung AJ.5)
+
+A dog carried into its lug by a drive was judged at the lay's linear
+closing and refused, though it ran. A pair whose bodies are both fixed
+or prescribed, or whose closer is a drive's, is now judged at the first
+stroke pose where its gap is within `solver.stop_past`, the contact
+walked in the stroke's own sub-steps and the pose bisected where the gap
+passes to past or the patch to behind its plane beyond the extent;
+the run's behind flag is carried along (b1b4cf3e, fef53e63, ba32f277).
+A pair a free coordinate closes keeps the lay's linear closing. The
+fixtures under `tests/design/contact/`: `dog_carried_in` (#28's minimal,
+none), `dog_carried_short` (its control, REFUSE), `dog_laid_in` (none)
+and `dog_carried_away` (a dog that sweeps past its lug, REFUSE). model.md
+names the pose (b3b040f7, 3e7fd84c, d3a33bcf).
+
+### The magnet and free_body WARNs say what they do not count (item 6, #30 and #26, rung AJ.6)
+
+The magnet WARN compares with a relative tolerance, `MAGNET_HOLD_RTOL`
+(1e-4 of its pull; #30's balance at 1.3223 N under 1.3223 N is no
+longer warned), free_body counts force laws, and neither predicts the
+run: each says what it does not count (c9dd17c0, b50e723f, 0d7c2381;
+free_body opens "nothing is on it", ab8e25c8). #26: model.md's
+"Drives" and outputs.md's `motor_torque` and `drive` rows say a motor's
+line acts under an angle table and the drive is what the table adds
+beyond it, proved by `a_motor_under_a_table_drives_beside_it`
+(eadff9c2). model.md says the contact's walk and the routes' sub-steps
+count the hinges up a body's chain (713061ff).
+
+### The WARNs before the fallback (item 7, #19, #21, #22, #23, #29, #25's faces; rungs AJ.7, AJ.8)
+
+Five configurations the rigid step cannot settle yet are named at the
+lay, each with the triage's way round it, and each a fixture pair (the
+report's minimal and a twin that is not warned):
+
+- **`law NAME: holding jam`** (#19, 3427b7d0): a holding face past the
+  jam angle, 90 deg - atan(mu), with `mu > 0`, whose `body_a` no table
+  or velocity prescribes, in place of the OK note that promised the
+  hold. `law/holding_jam` and `law/holding_jam_mu0`.
+- **`contacts A|B: friction faces`** (#21, cc7946bd): a free body seated
+  on two or more friction guides of a moving part. Way round: friction on
+  one face, or the load ramped in.
+- **`contacts A|B|C|D: coplanar`** (#23): more than `COPLANAR_ROWS` (3)
+  contacts between two bodies on one plane (`COPLANAR_ANGLE` 1e-6 rad,
+  `COPLANAR_OFFSET` 1e-6 m). Way round: three pads.
+- **`contacts A|B: handover`** (#29, #25's faces side): one patch on two
+  faces within `COPLANAR_ANGLE` and `COPLANAR_OFFSET`. Way round: a
+  1e-4 rad tilt (or 3e-5 rad) so the planes cross inside both extents, or
+  both contacts frictionless (b03bcf68, AJ.7's verifier's note 6).
+- **`loop PINS: friction of ELEMENT`** (#22, 5619f6d2): a loop laid within
+  `sigma_s = sqrt(eps_p / L)` of a dead point with a friction row on it
+  (its rows' least singular value over their largest, the held column
+  removed). Way round: 0.25 rad past the dead point, or no friction
+  (`singular/dead_friction`, `_past`, `_mu0`).
+
+model.md's "Contacts" gains "Where the step cannot settle them yet",
+"Closed loops" "A dead point with friction on the loop", "Laws between
+joints" the limit sentences, and "The design check" each WARN (96a9e0f2,
+e762daf6); its "a later batch's" line on a contact's joints is corrected
+(#31 item 33).
+
+### The step's cheap fixes (item 8, #13, #12, #25's pin side, #14's stiff side; rungs AJ.9, AJ.10)
+
+- **#13** (4d310ba1): a law is open only with its multiplier at the
+  solver's zero or its gap past `max(GAP_HOLD, newton_tol gam)`, the
+  step's reach; events only, the step's rows unchanged. #13's minimal
+  writes 0 law events where 1.23.0 wrote 4254. Two shipped runs moved
+  (9b7249aa): `escapement_strike`'s 392 spurious `law_open` / `law_close`
+  rows went (404 events to 12), and `escapement_catch`'s third lift's
+  `law_open` lands at 0.6067 s as its first two. model.md and
+  outputs.md say so (84346116), and limits.md's `gap_hold` line
+  (e53a6360).
+- **#12** (72aa32df): a slope change no larger than
+  `KNOT_SLOPE_ROUNDOFF` (1e-9) of the slopes is no knot in `Law::convex`
+  and `Law::concave`; #12's probe runs past 1.23.0's stop at 0.688030 s
+  with no halved step (0fcd70ca).
+- **#25's pin side** (41166f94, 9bd5669c): the pin class WARNs a pin
+  laid open within eps_p beside a law held at gap 0 on its loop, and
+  tells it from one a drive's start value opens on a closed lay, naming
+  the drive (`pin/law/open` and `pin/law/closed`).
+- **#14's stiff side** (1a4a1c41): `fixed_reach` counts each spring's,
+  damper's and force law's ends, its stiffness in the step times one
+  double of its ends' points, as a cord's; #14's scene runs past 1.23.0's
+  stop at 0.485150 s (ccfbd8d3). Its minimal's Coulomb side still stops.
+- model.md's "The step" and the pin bullet (45662c85); a law's friction
+  on a loop at its dead point warned as a contact's (f5dd7ff4, AJ.8's
+  verifier's note 4).
+
+### A contact's push in a joint's friction bound (item 10, #27, rung AJ.11)
+
+The contact's push of the last accepted step, lagged one step as the
+reaction rows and `THRUST_LAG` are, enters the friction bound of a world
+slide (across its axis, in its normal force) and of a thread (along the
+screw, in its N) (6d769411). #27's minimal pair became two ladder
+cases, red first by their own numbers (dc4cea60):
+
+| case | quantity | answer | 1.23.0 | 1.23.1 |
+|---|---|---|---|---|
+| `slide_pressed` | Hold's friction, -D (N) | -1.5 | -0.981 | -1.5 |
+| `slide_pressed` | Slip's acceleration, (D - mu N)/m (m/s^2) | 1.6456 | 6.038 | 1.6456 |
+| `thread_pushed` | Hold's friction, (m_s + m_r) g + W (N) | 101.2753 | 0.61435 | 101.2753 |
+| `thread_pushed` | Slip's friction, mu_eff N / sin(lambda) (N) | 0.80960983 | 0.13207 | 0.80960983 |
+
+The contact scene matches its bumper twin but for the first steps' slip
+(`the_contact_pair_matches_its_bumper_twin_but_for_the_first_steps_slip`,
+the place within 5e-17 m of the derived slip). The rung's decision rule
+R3 ("more than one step's slack means the lag is wrong") was amended
+when `thread_pushed` needed two: the two-step slip was derived
+(`lagged_settle`) rather than the lag re-read (AJ.11's verifier's note
+9). The cases ship under `examples/ladders/` (473b4cfa); model.md's
+"Friction at a joint" says what each bound counts (324ed31f). This was
+the release's one named golden move: it moved 0 of 232, as AJ.0
+predicted.
+
+### As the rule sizes keeps a shape (item 11, rung AJ.12)
+
+AH.9's open question, decided: "Parts drawn: as the rule sizes" keeps a
+body's shape, as it keeps a mesh. The viewer already did (a body's
+choices have no size field); a vitest now holds it (37620796, 21e43dd4),
+and 1.23.0's known-limits line on it is removed.
+
+### #31's doc items (item 9, rung AJ.13)
+
+The twenty items still applying and the four partly applying are on
+the pages, each section's "Proved by" naming the test that shows it on
+its smallest scene (16919257 and fourteen new run cases in
+`docs_model.rs`, held by `issue_31s_doc_items_are_stated_and_proved`, 29
+sentences); item 3 is reworded (a node's drag is `node`, a joint's in
+`slide`); item 4 says a `contact_close`'s `normal` is its closing step's
+share of the impact and what a coarser `output_rate` reads (0e36c942,
+205216e5); item 12 says a coaxial clutch's drag acts on the slip with
+`body_b` parented on `body_a` (143fb0c7). Items 11, 24 and 28 to 31 are
+answered on the issue as not changes (an existing passage states each).
+scene-format.md's `newton_tol` row (811917c9) and README's design-class
+table (aa9c7d47, 30de5049) follow.
+
+### The close (rung AJ.14)
+
+AJ.9's verifier's note 6 first: route.rs's `law_spells` doc defines
+`law_open` by the new rule (d101f71d). Version 1.23.1 (the workspace,
+`Cargo.lock` and `fuzz/Cargo.lock` by `cargo update --workspace
+--offline`, 13 and 10 entries, the workspace's own crates alone; the
+scene version unchanged). The eight examples were packed again by
+`involve pack` (8 of 8 moved by their manifest's stamp, `capstan.iscene`
+1157 -> 1156 B). `tools/run_examples.sh` after the bump moved 178 of 178
+files (85 ladder scenes and 93 runs, each member equal to 1.23.0's with
+the version and commit masked); its example lines and total:
+
+```
+capstan.isim                         19050 bytes  moved
+drum.isim                            70301 bytes  moved
+faults.isim                          20546 bytes  moved
+hang.isim                            13805 bytes  moved
+shapes.isim                          14223 bytes  moved
+sheath.isim                         567908 bytes  moved
+stop.isim                            10988 bytes  moved
+twisted-string.isim                 307863 bytes  moved
+total of the runs                 11628313 bytes  93 runs; 178 of 178 files new or moved
+```
+
+A second run moved 0 of 178; `examples/README.md` unmoved.
+`tools/gen_format_docs.sh` moved `docs/cli.md` alone (its version, and
+the worked session's packed capstan a byte shorter, 770 B);
+`scene-format.md`, `limits.md`, `viewer.md`, `protocol.md` and
+`tests/limits_keys.txt` unmoved. `tests/runtimes.csv`'s AJ rows: the
+ladders target at each AJ rung's last commit, each tree by `git archive`
+with a fresh target, timed one after another (AJ.1 11.0 s to AJ.13 10.6,
+10.5 to 11.4 between; 1.23.0's tag 11.0 s in the same configuration):
+AJ.11's two new ladder cases did not move it.
+
+### What moved
+
+No golden byte. Each rung's `regen-golden --dry-run`, against the golden
+digests as G.3 left them (binary_commit 5c2a8c3bf4a0), printed `the
+digests file's entries that change: 0 of 232` and `moved: 0 of 32
+files`: AJ.0 at f63a4f49, AJ.1 at 4f9dbb59, AJ.2 at ad692f58, AJ.3 at
+f915a6ac, AJ.4 at d10881f0, AJ.5 at d3a33bcf, AJ.6 at 0d7c2381, AJ.7 at
+d1d1f9d4, AJ.8 at b03bcf68, AJ.9 at 0fcd70ca, AJ.10 at 9bd5669c, AJ.11 at
+6d769411 (the named change, #27's:
+
+```
+regen-golden: rung AJ.11, binary target/release/involve (6d76941134a5), 58 golden runs in 17.6 s, 8 smoke runs in 0.8 s
+cause: #27: a contact's lagged push in the friction bound of a world slide and a thread
+  the digests file's entries that change: 0 of 232 (old binary_commit 5c2a8c3bf4a0, new 6d76941134a5)
+  moved: 0 of 32 files
+```
+
+), AJ.12 and AJ.13 changed no writer (a test, comments and pages), and
+the close at 06ac7404 (the version bump, the examples, the pages and
+the runtimes in it):
+
+```
+  the digests file's entries that change: 0 of 232 (old binary_commit 5c2a8c3bf4a0, new 06ac7404031d)
+  moved: 0 of 32 files
+```
+
+The shipped runs that moved, each a named change: `escapement_strike`
+and `escapement_catch` at AJ.9 (#13's rule: events.csv, summary.md's
+event lines and tendon.npz's `law_opens` / `law_closes`; 75105 -> 70387
+B and 58433 -> 58434 B); new at AJ.11, `slide_pressed` and
+`thread_pushed` with their runs. Every shipped scene and run by its
+version stamp at the close. New: the WARNs above; the stop's words; the
+constants `MAGNET_HOLD_RTOL`, `KNOT_SLOPE_ROUNDOFF`, `COPLANAR_ANGLE`,
+`COPLANAR_OFFSET` and `COPLANAR_ROWS` (none an `involve limits` key;
+the coplanar three are `FACING`, `STOP_PAST` and three rows); no new event, column,
+field or fuzz target.
+
+### The issues
+
+| issue | what | fixed by | on GitHub |
+|---|---|---|---|
+| #11 | `motor_stall` on a screw in m/s | e304b11a | closes |
+| #12 | a roundoff knot in a 12-digit table | 72aa32df, 0fcd70ca | closes (its probe runs) |
+| #13 | `law_open` by the gap alone | 4d310ba1 | closes |
+| #14 | a counter's stop: stiff side, Coulomb side | 1a4a1c41 (stiff side) | open for 1.24.0 (Coulomb side) |
+| #16 | the reaction refusal scene-wide | f915a6ac, 33aef95b | closes |
+| #19 | a pawl past the jam angle | 3427b7d0 (WARN) | open for 1.24.0 |
+| #21 | a free body on two friction faces | cc7946bd (WARN) | open for 1.24.0 |
+| #22 | a dead point at the lay with friction | 5619f6d2 (WARN) | open for 1.24.0 |
+| #23 | four coplanar contacts | cc7946bd (WARN) | open for 1.24.0 |
+| #24 | check passes what run refuses | d10881f0 | closes |
+| #25 | an open pin beside a held law; a handover | 41166f94, 9bd5669c, cc7946bd (WARNs) | open for 1.24.0 |
+| #26 | a drive under a table | eadff9c2 | closes |
+| #27 | a contact's push out of a friction bound | 6d769411 | closes |
+| #28 | patches-meet at the lay's closing | b1b4cf3e, fef53e63, ba32f277 | closes |
+| #29 | a handover at a face's border | cc7946bd (WARN) | open for 1.24.0 |
+| #30 | WARNs that predict the run | c9dd17c0 | closes |
+| #31 | the docs list | 16919257 (and AJ.13's others) | closes |
+
+Every stop, #10, #15, #17, #18 and #20 among them, names its row
+(4f9dbb59).
+
+### Known limits
+
+- **The worst row is the largest residual's**, and its floor ratio is
+  that row's own: a stop can say "at float64's floor" while another,
+  smaller row is above its floor (#17's coupling `second`, 0.23 times
+  it). The row is the step's own solve at the halving's floor, not the
+  rescue's; ratios near 1e15 are stuck friction rows at rest, whose
+  floor is subnormal-scale.
+- **A contact's push in a joint's friction bound is lagged one step**:
+  none at the first step, so a pressed slide slips by the first steps'
+  slip (1.0e-8 m on `slide_pressed`) before it holds; a contact's
+  friction is not counted in the bound, only its normal.
+- **Patches-meet at the stroke pose** keeps the lay's verdict for a dog
+  turning into its lug from behind, a pair the stroke never closes.
+- **A law laid with its gap between `GAP_HOLD` and the step's reach** is
+  read open at the lay by the gap alone (no multiplier exists there), so
+  a first step that holds it loaded writes a `law_close` for a spell
+  that never opened (AJ.9's verifier's note 7); no shipped run has one.
+- **The WARNs before the fallback** judge the lay alone: a
+  configuration reached later in the run (a jam reached by a turn, a
+  coplanar set made by motion) is not warned, and a WARNed lay may still
+  run (#25's `scene-tol-default` runs and is warned).
+- **#14's minimal is a record, not a guard**: the Coulomb side's stop is
+  printed by a test, not asserted as a failure.
+
+### What waits
+
+The fourteen stops of the triage's count, goal-v1.24.0's (the counted
+friction fallback, the determined-row rule, the coplanar merge, per-row
+gam and the border split). After 1.23.1 two of them run: #12's probe (a
+roundoff knot no knot) and #14's scene (its stiff side). The twelve
+that still stop each name their row, and six are warned at the lay:
+
+| issue | stop on 1.23.0 | 1.23.1 |
+|---|---|---|
+| #10 | 0.201450 s | names its row |
+| #14's minimal | 2.647939 s | names its row (2.648307 s, contact `brake`'s friction) |
+| #15 | 0.088500 s | names its row |
+| #17 | 0.145240 s | names its row |
+| #18 | 0.866026 s | names its row |
+| #19 | 0.000526 s | WARN `holding jam` |
+| #20 | 0.400000 s | names its row |
+| #21 | 0.057682 s | WARN `friction faces` |
+| #22 | 0.002700 s | WARN `friction of ELEMENT` |
+| #23 | 0.350303 s | WARN `coplanar` |
+| #25 | 0.000014 s | WARN `pin ... law` and `handover` |
+| #29 | 0.143010 s | WARN `handover` |
+
+Also waiting: naming the row with the largest floor ratio when the
+largest residual is within its floor (AJ.1's verifier's note 2);
+#31 items 18's `spline` drives, 24 and 28 to 31 (features); and #31
+item 27's per-radian arm of the report's scene 90 (not in the
+repository).
 
 ## 1.23.0 - the parts drawn (tag `involve-v1.23.0`, 2026-12-12)
 
@@ -397,9 +793,6 @@ and `scene_bounds.TEETH`. No new event, column or fuzz target (the
   and is judged only where `mass` and `inertia` are both given. A shape
   is drawn only where the body has no mesh; a cylinder is a 48-gon,
   within r (1 - cos(pi/48)), 0.21 % of its radius.
-- **"Parts drawn: as the rule sizes" keeps a body's shape**, as it keeps
-  a mesh (AH.9's verifier's question 2: whether a shape is a size that
-  choice sets aside, drawing its body as the marker, is the owner's).
 - **A session colour** is per run and per tab; a chosen pin's selection
   mark is measured against the palette's pin colour; a cable's picker
   under "By tension" opens at black; a body's colour does not recolour a
