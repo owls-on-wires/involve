@@ -1,0 +1,63 @@
+//! Rung AJ.9's test of a law's spells (goal-v1.23.1's item 8, GitHub #13, triage 0017): a law
+//! the step holds seated, its multiplier carrying its load, is closed though Newton leaves its
+//! gap past `GAP_HOLD` within the step's reach on the row.
+
+use super::{GAP_HOLD, Solver, gam_of, law_open, law_reach};
+use crate::model::Model;
+
+/// GitHub #13's minimal scene (triage 0017, its meshes dropped: they decide nothing here): a
+/// motor turns the Shaft, whose spline law `drive` (781 rows, a Geneva-like step with a dwell
+/// of slope 2e-4) carries the Units drum against its 0.0005 N m drag; a stay cable between two
+/// fixed bodies, which a tendon scene needs.  `newton_tol` is the default.
+const TRIAGE_0017: &str = include_str!("../../tests/laws/triage-0017-minimal.json");
+
+/// Rung AJ.9 (GitHub #13): the drive law, pushed all the while, never opens.  Over the
+/// minimal's run (its `duration`, 3 s, where 1.23.0 wrote 2127 spurious pairs) its gap passes `GAP_HOLD` with its multiplier at its load (the case: counted at each
+/// step, the test fails if it never does), each such step within the step's reach on the row;
+/// the watch writes no spell.  The rule itself: a gap past the reach is open whatever the
+/// multiplier, and a gap past `GAP_HOLD` with the multiplier zero is open.
+#[test]
+fn a_held_law_at_its_reach_writes_no_law_spell() {
+    let sc = involve_scene::Scene::parse(TRIAGE_0017, None).unwrap();
+    let mut sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
+    let tol = sol.model.newton_tol;
+    let reach = law_reach(tol, gam_of(&sol.model.m, sol.model.h));
+    println!("newton_tol {tol:e}, reach {reach:.3e} (GAP_HOLD {GAP_HOLD:e})");
+    assert!(reach > GAP_HOLD, "the case needs a reach past GAP_HOLD");
+    let (mut past, mut widest, mut least) = (0usize, 0.0f64, f64::INFINITY);
+    sol.advance_until(sc.scenario.duration, &mut |s: &Solver| {
+        let gap = s.last.law[0].gap;
+        let lam = s.ll[0] + s.ll[1];
+        if gap > GAP_HOLD {
+            past += 1;
+            widest = widest.max(gap);
+            least = least.min(lam);
+        }
+        None
+    })
+    .unwrap();
+    println!(
+        "{past} steps with the gap past GAP_HOLD, the widest {widest:.3e}, the least multiplier \
+         there {least:.3e}; opens {:?}, closes {:?}",
+        sol.law_watch.opens, sol.law_watch.closes
+    );
+    assert!(
+        past > 0,
+        "no step left the gap past GAP_HOLD: the case is not #13's"
+    );
+    assert!(widest <= reach, "a gap {widest:e} past the reach {reach:e}");
+    assert!(
+        least > tol,
+        "the law unloaded at a gap past GAP_HOLD: {least:e}"
+    );
+    assert_eq!(sol.law_watch.opens, [0]);
+    assert_eq!(sol.law_watch.closes, [0]);
+    assert!(sol.law_watch.spells.is_empty());
+    // the rule at its edges: open past the reach at any load, and past GAP_HOLD unloaded
+    let gap = 0.5 * (GAP_HOLD + reach);
+    assert!(!law_open(gap, 5e-4, reach, tol));
+    assert!(law_open(gap, 0.0, reach, tol));
+    assert!(law_open(gap, tol, reach, tol));
+    assert!(law_open(2.0 * reach, 5e-4, reach, tol));
+    assert!(!law_open(GAP_HOLD, 0.0, reach, tol));
+}

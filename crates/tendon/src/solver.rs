@@ -6020,8 +6020,10 @@ impl Solver {
         // each law's open or closed at the step's end (rung Z.4): its spells found at the step,
         // so a count does not depend on the output rate; none without a law
         if !ev.law.is_empty() {
+            let reach = law_reach(self.model.newton_tol, gam_of(&self.model.m, h));
+            let rule = (reach, self.model.newton_tol);
             self.law_watch
-                .step(self.t, &ev.law, &ev.q1, &self.model.laws);
+                .step(self.t, (&ev.law, &ev.ll), &ev.q1, &self.model.laws, rule);
         }
         // the joints' reactions at the step's end (rung AA.3), the loads read at t1
         self.set_reactions(&ev, mom0.as_deref(), h, ctx.t1);
@@ -7577,6 +7579,32 @@ fn spring_ends(sp: &Spring, joints: &Joints) -> (V3, V3) {
     (xa, xb)
 }
 
+/// The step's reach on a law's row (rung AJ.9, GitHub #13; m or rad, b's
+/// unit): `max(GAP_HOLD, newton_tol gam)`.  Newton accepts an engaged row
+/// at a residual `(g - g_ref) / gam` under `newton_tol`, so a converged
+/// step leaves a seated law's gap anywhere within `newton_tol gam` of its
+/// hold: #13's counter, `newton_tol` 1e-8 and gam = h^2 / m = (1e-4)^2 /
+/// 1.71322e-5, reached 5.84e-12 rad, six times `GAP_HOLD`.
+#[must_use]
+pub fn law_reach(newton_tol: f64, gam: f64) -> f64 {
+    GAP_HOLD.max(newton_tol * gam)
+}
+
+/// Whether a law is open at a committed step's end (rung AJ.9, GitHub #13,
+/// triage 0017; the law side of rung AF.2's contact rule): its gap above
+/// `GAP_HOLD`, and either its multiplier `lam` (its two rows', N or N m)
+/// no more than `zero`, the zero a disengaged row is converged to (its
+/// residual is `lam` itself, held under `newton_tol`), or its gap past
+/// `reach` ([`law_reach`]), which no converged engaged row leaves.  Until
+/// 1.23.0 the gap alone decided: #13's counter, its drive law pushing at
+/// 4.6e-4 N m or more all the run, wrote 7247 `law_open` / `law_close`
+/// pairs as Newton's iterate left its gap between 1e-12 and 5.8e-12 rad.
+/// Only the spells read it: the step's rows are as before.
+#[must_use]
+pub fn law_open(gap: f64, lam: f64, reach: f64, zero: f64) -> bool {
+    gap > GAP_HOLD && (lam <= zero || gap > reach)
+}
+
 /// One law's spell begun at a committed step (rung Z.4, goal-v1.16.0's
 /// item 1: the follower's lift-off and landing, the pawl's click): found at
 /// the step's end, so its instant is the step's and not a frame's.
@@ -7586,7 +7614,7 @@ pub struct LawSpell {
     pub t: f64,
     /// Which law (the model's order, `meta.laws`).
     pub law: usize,
-    /// An open (true: the gap rose above `GAP_HOLD`) or a close.
+    /// An open (true: the law came open, [`LawWatch`]'s rule) or a close.
     pub open: bool,
     /// Body a's coordinate there (rad or m): where on the table it happened.
     pub q_a: f64,
@@ -7594,8 +7622,10 @@ pub struct LawSpell {
 
 /// Each law's open state and its spells (rung Z.4): a law is open at a
 /// committed step's end where its table's gap, `s (q_b - f(q_a))`, exceeds
-/// `GAP_HOLD` (the gap a seated row holds, `law_gref`), closed otherwise;
-/// an open is a closed step followed by an open one, a close the reverse.
+/// `GAP_HOLD` (the gap a seated row holds, `law_gref`) and (rung AJ.9,
+/// GitHub #13) either its multiplier is zero or its gap is past the step's
+/// reach on its row ([`law_open`]); closed otherwise.
+/// An open is a closed step followed by an open one, a close the reverse.
 /// A step's end, not a frame: the ratchet's clicks counted at an output
 /// rate a tenth of its case's are the same count (`ratchet_clicks_tenth`).
 /// The lay's state is the start's, no spell.  The route monitor turns
@@ -7624,11 +7654,24 @@ impl LawWatch {
         }
     }
 
-    /// The committed step ending at t, each law at its end: a change of
-    /// state is a spell.
-    pub fn step(&mut self, t: f64, at: &[crate::law::LawAt], q: &[f64], laws: &[crate::law::Law]) {
+    /// The committed step ending at t, each law at its end (its table and
+    /// its two rows' multipliers, `ll`, two a law): a change of state is a
+    /// spell.  `(reach, zero)` is [`law_open`]'s: the step's reach on a row
+    /// ([`law_reach`]) and the multiplier a disengaged row is converged to
+    /// (`newton_tol`).
+    pub fn step(
+        &mut self,
+        t: f64,
+        (at, ll): (&[crate::law::LawAt], &[f64]),
+        q: &[f64],
+        laws: &[crate::law::Law],
+        (reach, zero): (f64, f64),
+    ) {
         for (k, (a, l)) in at.iter().zip(laws).enumerate() {
-            let open = a.gap > GAP_HOLD;
+            let lam = ll
+                .get(2 * k)
+                .map_or(0.0, |x| x + ll.get(2 * k + 1).map_or(0.0, |y| *y));
+            let open = law_open(a.gap, lam, reach, zero);
             if open == self.open[k] {
                 continue;
             }
@@ -7978,6 +8021,9 @@ mod fric_tests;
 
 #[cfg(test)]
 mod stall_tests;
+
+#[cfg(test)]
+mod law_spell_tests;
 
 #[cfg(test)]
 mod tests {
