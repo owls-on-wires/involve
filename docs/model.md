@@ -4128,9 +4128,13 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   Values: `contact` (its name), `gap` (m), and on a close `normal` and
   `friction` (N, the size of its friction vector). These are the frame's
   forces, the last step's: a contact that closed in the step ending at
-  that frame reads the force that stopped its approach, an impulse spread
-  over that one step, which grows as the step shrinks, not the load it
-  then rests under; read a seated contact's load at a later frame.
+  that frame reads that step's share of the impact, not the load it then
+  rests under. The gap's row holds the gap at the step's end, so the
+  closing step only brings the gap to zero, leaving the body at minus the
+  gap it started from over `h`, and the next step stops the rest: the
+  close's `normal` is any part of the impact `m v / h`, set by where in
+  the step the gap closed, and it and the next frame's sum to `m v / h`
+  plus two steps' weight. Read a seated contact's load at a later frame.
 - `contact_past` (`body`, the contact's `body_a`): a contact's gap below
   minus `solver.stop_past` (1e-6) m, as `joint_past_stop`. A patch open
   because it came round its face's edge from behind reads a gap that is
@@ -4314,7 +4318,7 @@ tier), `faults_events_and_summary_equal_the_reference`,
 `a_magnet_pulled_off_is_one_release_and_one_holding_none`,
 `a_bumper_struck_is_one_event_a_closing_and_one_pressed_none`,
 `a_force_law_run_writes_its_release_and_strike_rows`;
-`a_contact_closes_normal_is_its_closing_steps_impulse_over_the_step` (rung AJ.13), `a_periodic_laws_spell_may_pass_several_teeth`, `a_least_norm_step_is_a_loop_singular_on_every_loop_whatever_row_made_it`.
+`a_contact_closes_normal_is_its_closing_steps_share_of_the_impact` (rung AJ.13), `a_periodic_laws_spell_may_pass_several_teeth`, `a_least_norm_step_is_a_loop_singular_on_every_loop_whatever_row_made_it`.
 
 ## The energy balance
 

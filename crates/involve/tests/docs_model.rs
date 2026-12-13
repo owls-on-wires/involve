@@ -3405,19 +3405,21 @@ fn event_value(row: &str, key: &str) -> f64 {
 }
 
 /// docs/model.md's "The events", `contact_close` (#31 item 4): a close's
-/// `normal` is the frame's force, so a contact that closes at the step
-/// ending at that frame reads the force that stopped the approach, spread
-/// over that one step: an impulse over h, not the seated load.  A 0.1 kg
-/// nose dropped 1 mm onto a face, a frame a step: its close reads a
-/// hundred times its weight at h = 0.1 ms and more at half that step, its
-/// impulse never more than the momentum it stopped (plus the weight's over
-/// the step), and the last frame reads the weight, m g.
+/// `normal` is the frame's force, so a contact that closes in the step
+/// ending at that frame reads that step's share of the impact, not the
+/// seated load.  The step's gap row is position-level (g + h v >= 0), so
+/// the closing step only brings the gap to zero, its velocity `-z_p / h`
+/// with `z_p` the gap at the frame before, and the next step stops the
+/// rest: `N_f = m (|v_p| - z_p / h) / h + m g`, and
+/// `N_f + N_{f+1} = m |v_p| / h + 2 m g` (rung AJ.13 attempt 2, the verifier's defect 1).  A 0.1 kg nose
+/// dropped about 1 mm onto a face, h = 0.1 ms, a frame a step: three drops
+/// a few micrometres apart split the same impact differently, and the
+/// last frame reads the weight, m g.
 #[test]
-fn a_contact_closes_normal_is_its_closing_steps_impulse_over_the_step() {
-    let (m, g, drop) = (0.1_f64, 9.81_f64, 0.001_f64);
-    let v = (2.0 * g * drop).sqrt();
-    let mut closes = Vec::new();
-    for h in [1e-4_f64, 5e-5] {
+fn a_contact_closes_normal_is_its_closing_steps_share_of_the_impact() {
+    let (m, g, h) = (0.1_f64, 9.81_f64, 1e-4_f64);
+    let mut shares = Vec::new();
+    for drop in [0.001_f64, 0.001_002, 0.001_003] {
         let scene = format!(
             r#"{{"involve_scene": 16, "mesh_deflection": 1e-06,
  "bodies": [{{"name": "Frame", "kind": "fixed",
@@ -3436,7 +3438,11 @@ fn a_contact_closes_normal_is_its_closing_steps_impulse_over_the_step() {
               {{"type": "end", "body": "Anchor", "point": [0, 0, 0]}}]}}]}}}}"#,
             rate = (1.0 / h).round()
         );
-        let ran = run_scene_with(&format!("model_contact_close_{h}"), &scene, &["--no-check"]);
+        let ran = run_scene_with(
+            &format!("model_contact_close_{drop}"),
+            &scene,
+            &["--no-check"],
+        );
         let rows: Vec<&str> = ran
             .events
             .lines()
@@ -3444,23 +3450,38 @@ fn a_contact_closes_normal_is_its_closing_steps_impulse_over_the_step() {
             .collect();
         assert_eq!(rows.len(), 1, "{}", ran.events);
         let normal = event_value(rows[0], "normal");
+        // the closing frame: the first whose normal is the event's
+        let f = (0..frames(&ran))
+            .find(|&f| ran.row("contact_normal", f)[0] > 0.0)
+            .unwrap();
+        assert!((ran.row("contact_normal", f)[0] - normal).abs() <= 1e-9 * normal);
+        let (z_p, v_p) = (drop + ran.row("q", f - 1)[0], ran.row("v", f - 1)[0]);
+        let next = ran.row("contact_normal", f + 1)[0];
+        let share = m * (v_p.abs() - z_p / h) / h + m * g;
+        let sum = m * v_p.abs() / h + 2.0 * m * g;
         let seated = ran.last("contact_normal")[0];
         println!(
-            "h {h} s: the close's normal {normal} N (its impulse {} N s, the momentum stopped m v \
-             {} N s); the last frame's {seated} N against m g {}",
-            normal * h,
-            m * v,
+            "drop {drop} m: the close's normal {normal} N against m (|v_p| - z_p / h) / h + m g \
+             {share}; the next frame's {next} N, the two {} against m |v_p| / h + 2 m g {sum}; \
+             the last frame's {seated} N against m g {}",
+            normal + next,
             m * g
         );
-        assert!(normal > 50.0 * m * g, "an impact, not the load: {normal}");
-        assert!(normal * h <= m * v + m * g * h, "{normal}");
+        assert!((normal - share).abs() <= 1e-6 * sum, "{normal} {share}");
+        assert!((normal + next - sum).abs() <= 1e-6 * sum, "{next} {sum}");
+        assert!(ran.row("v", f + 1)[0].abs() <= 1e-9, "stopped at f + 1");
         assert!((seated - m * g).abs() <= 1e-6 * m * g, "{seated}");
-        closes.push(normal);
+        shares.push((normal, sum));
     }
-    assert!(
-        closes[1] > closes[0],
-        "the finer step's close is the larger: {closes:?}"
-    );
+    // the split is where in the step the gap closed: drops 2 and 3
+    // micrometres apart move the close's normal by more than a tenth of the
+    // impact's m |v_p| / h
+    let (lo, hi) = shares
+        .iter()
+        .fold((f64::MAX, f64::MIN), |(lo, hi), &(n, _)| {
+            (lo.min(n), hi.max(n))
+        });
+    assert!(hi - lo > 0.1 * shares[0].1, "{shares:?}");
 }
 
 /// docs/model.md's "Laws between joints" (#31 item 7): a law on a chained
@@ -3968,8 +3989,8 @@ const ISSUE_31: [(u8, &str, &str, &str); 27] = [
     (
         4,
         "The events",
-        "an impulse spread over that one step",
-        "a_contact_closes_normal_is_its_closing_steps_impulse_over_the_step",
+        "the closing step only brings the gap to zero",
+        "a_contact_closes_normal_is_its_closing_steps_share_of_the_impact",
     ),
     (
         5,

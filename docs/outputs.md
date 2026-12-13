@@ -356,9 +356,9 @@ when it holds a comma or a quote).
   frames, on the contact's `body_a`, its values `contact` (its `name`) and
   `gap` (m), and on a close `normal` and `friction` (N, the friction
   vector's size, the frame's: a contact that closed in the step ending at
-  that frame reads the impulse that stopped its approach spread over the
-  step, not the load it then rests under, `docs/model.md`'s "The
-  events"); frame 0's force is 0, so a contact loaded from the start
+  that frame reads that step's share of the impact, any part of `m v / h`
+  with the rest in the next frame, not the load it then rests under,
+  `docs/model.md`'s "The events"); frame 0's force is 0, so a contact loaded from the start
   closes at the first frame after it), `contact_past` (a contact's gap below
   minus `solver.stop_past`, as `joint_past_stop`; on `body_a`, its values
   `contact` and `gap`),
