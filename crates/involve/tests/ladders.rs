@@ -491,6 +491,10 @@ const CASES: &[&dyn Case] = &[
     // verifier's probe A of attempt 2, written fresh), red on attempt 2's step (a pad 25 % past
     // its own box) and green with each member's box read in its own frame
     &ContactCoplanarFrames,
+    // rung AI.9: a loaded point carried past its face's border (GitHub #18's minimal scene,
+    // exhibit 0022, written fresh), red on 1.24.0's step before AI.9 (the step does not
+    // converge at the crossing) and green with the step split there and the point let go
+    &ContactBorderDrop,
 ];
 
 // -- each row's tolerance in its own units (rung AI.6, 1.24.0's item 8, bin (a)) -----------------------
@@ -1836,6 +1840,151 @@ impl Case for ContactCoplanarFrames {
     }
     fn read(&self, out: &Out) -> Vec<f64> {
         ContactCoplanarMixedMu.read(out)
+    }
+}
+
+/// GitHub #18's minimal scene (rung AI.9; exhibit 0022, written fresh from its numbers), its
+/// meshes left out (`--no-check`), at 1000 frames a second: a `Pin` (a 0.1 g slide along z,
+/// pressed down by its joint spring `press`, 500 N/m, preload 2 N, damping 1 N s/m) on the
+/// face `top` of a `Table` that a velocity drive moves along x at -0.01 m/s; the face rises
+/// toward +x at 30 degrees and its top border lies 10 mm up its slope from the pin's tip;
+/// contact `tip`, mu 0.2.  The tip rides up the face and reaches its border at `t_c`; past it
+/// there is no face, and the pin, let go, falls to its spring's rest.  On 1.23.1 and on 1.24.0's
+/// step before AI.9 the run stopped at 0.866026 s, every halving of the crossing's step failing
+/// (released there, the tip's free path curves back under the extent within 7.8e-7 s, 1.5e-8 m
+/// behind the plane, where the face read a penetration; `involve_tendon::solver`'s `border`).
+/// Derived from the scene, with `n` and `u` the face's normal and slope, `a_p` the pin's axis,
+/// `a_t` the table's and `V` its rate: the tip held on the plane moves along `a_p` at `v_z = V (n .
+/// a_t) / (n . a_p)`, so its point slides over the face at `w = v_z a_p - V a_t` and reaches the
+/// border at `t_c = (u1 - u_0) / (w . u)`; the pin's balance along its axis, its spring pushing
+/// `-(preload + k q) - c v_z`, its weight `m g . a_p` and the friction `-mu N w / |w|`, puts the
+/// normal at `N(t) = (preload + k v_z t + c v_z - m g . a_p) / (n . a_p - mu (w / |w|) . a_p)`:
+///
+/// - **on the face**, at the first frame past half the climb: N there, within twice
+///   `newton_tol` (the row and the momentum row it is read through);
+/// - **let go at the border**: the first frame from the close on with the tip's normal at 0 is
+///   the first frame at or after `t_c`, within half a frame;
+/// - **off the face**: the tip's normal at every frame from there on 0, within
+///   `contact_force_tol` (`newton_tol`, the open row's own);
+/// - **at rest**: the pin at its spring's rest under its weight at the run's end, `q = (m g .
+///   a_p - preload) / k`, within `newton_tol / k` (the momentum row's tolerance over the
+///   spring's stiffness; the overdamped pin's slow mode, rate `k / c`, has decayed by `e^-60`).
+///
+/// Static.
+struct ContactBorderDrop;
+
+impl ContactBorderDrop {
+    /// (`t_c`, the normal at `t`, the rest's q, the pin's mass and the spring's k).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the balance it derives (n, u, w, k, c, m)"
+    )]
+    fn climb(scene: &Json) -> (f64, impl Fn(f64) -> f64, f64, f64) {
+        let a_t = axis_of(scene, "Table");
+        let a_p = axis_of(scene, "Pin");
+        let top = guide_of(scene, "Table", "top");
+        let (face, n, u, _) = ContactCoplanarHandover::face(scene, "Table", "top");
+        let pin = body(scene, "Pin");
+        let tip = add(
+            pin.get("position").map_or([0.0; 3], v3),
+            qrot(
+                turn_of(pin),
+                v3(path(guide_of(scene, "Pin", "tip"), &["point"])),
+            ),
+        );
+        let drive = arr(path(scene, &["drives"]))
+            .iter()
+            .find(|d| st(d, "body") == "Table")
+            .unwrap_or_else(|| panic!("no drive on the Table"));
+        let vt = num(path(drive, &["velocity"]));
+        let vz = vt * dot(n, a_t) / dot(n, a_p);
+        let w = sub(scale(vz, a_p), scale(vt, a_t));
+        let t_c = (num(path(top, &["u1"])) - dot(sub(tip, face), u)) / dot(w, u);
+        let sp = &arr(path(scene, &["tendons", "springs"]))[0];
+        let (k, pre, c) = (
+            num(path(sp, &["stiffness"])),
+            num(path(sp, &["preload"])),
+            num(path(sp, &["damping"])),
+        );
+        let m = mass(scene, "Pin");
+        let mg = m * dot(gravity(scene), a_p);
+        let mu = num(path(
+            &arr(path(scene, &["scenario", "contacts"]))[0],
+            &["mu"],
+        ));
+        let lean = dot(n, a_p) - mu * dot(unit(w), a_p);
+        let normal = move |t: f64| (pre + k * vz * t + c * vz - mg) / lean;
+        (t_c, normal, (mg - pre) / k, k)
+    }
+
+    /// The frames' rate (frames a second).
+    fn rate(scene: &Json) -> f64 {
+        num(path(scene, &["scenario", "output_rate"]))
+    }
+}
+
+impl Case for ContactBorderDrop {
+    fn name(&self) -> &'static str {
+        "contact_border_drop"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let tol = newton_tol_of(scene);
+        let (t_c, normal, rest, k) = Self::climb(scene);
+        let rate = Self::rate(scene);
+        let half = (t_c / 2.0 * rate).ceil() / rate;
+        let off = (t_c * rate - 1e-9).ceil() / rate;
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "tip's normal on the face ({half:.6} s), the pin's balance: {:.9} (N)",
+                    normal(half)
+                )),
+                value: normal(half),
+                tol: 2.0 * tol,
+            },
+            Expected {
+                quantity: label(format!(
+                    "the first frame with the tip let go, at or after the border's t_c = \
+                     {t_c:.9} s (s)"
+                )),
+                value: off,
+                tol: 0.5 / rate,
+            },
+            Expected {
+                quantity: "tip's largest normal from that frame on, let go: 0 (N)",
+                value: 0.0,
+                // `involve_tendon::solver::contact_force_tol`: newton_tol over the open row's
+                // scale, `CONTACT_OPEN_SCALE` (1 N per N)
+                tol,
+            },
+            Expected {
+                quantity: label(format!(
+                    "the pin at its spring's rest at the end, (m g . a - preload) / k: {rest:.9} (m)"
+                )),
+                value: rest,
+                tol: tol / k,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let (t_c, _, _, _) = Self::climb(sc);
+        let rate = Self::rate(sc);
+        let half = (t_c / 2.0 * rate).ceil() / rate;
+        let normal = out.run.a("contact_normal");
+        let ki = contact_index(sc, "tip");
+        let f_half = frame_from(&out.run.t, half);
+        let first = (f_half..normal.rows)
+            .find(|&f| normal.at(f, ki) == 0.0)
+            .unwrap_or(normal.rows - 1);
+        let after = (first..normal.rows)
+            .map(|f| normal.at(f, ki).abs())
+            .fold(0.0, f64::max);
+        let q = out.run.a("q").last()[out.run.idx("dofs", "Pin")];
+        vec![normal.at(f_half, ki), out.run.t[first], after, q]
     }
 }
 
@@ -23825,6 +23974,11 @@ fn soft_so_far(walked: &Walked) -> Vec<f64> {
 /// scene and fails a run with one that is not named here, and a run named
 /// here with none.
 const CORNERS: &[(&str, &str)] = &[
+    (
+        "contact_border_drop",
+        "#18's table, its velocity drive starting at speed: one jump in rate at the start, which \
+         carries the pin up the ramp's slope (rung AI.9)",
+    ),
     (
         "contact_coplanar_frames",
         "contact_coplanar_mixed_mu's tray's angle table, the pad tote_c1's frame turned 45 \

@@ -1,0 +1,162 @@
+{
+ "involve_scene": 16,
+ "mesh_deflection": 1e-05,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "Table",
+   "kind": "slide",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "mass": 0.001,
+   "guides": [
+    {
+     "kind": "face",
+     "name": "top",
+     "point": [
+      0,
+      0,
+      0.01
+     ],
+     "normal": [
+      -0.49999999999999994,
+      0,
+      0.8660254037844387
+     ],
+     "u": [
+      0.8660254037844387,
+      0,
+      0.49999999999999994
+     ],
+     "u0": -0.01,
+     "u1": 0.005,
+     "v0": -0.005,
+     "v1": 0.005
+    }
+   ]
+  },
+  {
+   "name": "Pin",
+   "kind": "slide",
+   "position": [
+    -0.004330127018922193,
+    0.0,
+    0.007500000000000001
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "mass": 0.0001,
+   "guides": [
+    {
+     "kind": "face",
+     "name": "tip",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      -1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.001,
+     "u1": 0.001,
+     "v0": -0.001,
+     "v1": 0.001
+    }
+   ]
+  }
+ ],
+ "drives": [
+  {
+   "body": "Table",
+   "type": "velocity",
+   "velocity": -0.01
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 1.0,
+  "output_rate": 1000,
+  "contacts": [
+   {
+    "name": "tip",
+    "body_a": "Pin",
+    "guide_a": "tip",
+    "body_b": "Table",
+    "guide_b": "top",
+    "mu": 0.2
+   }
+  ]
+ },
+ "solver": {
+  "mode": "tendon"
+ },
+ "tendons": {
+  "cables": [
+   {
+    "name": "tie",
+    "EA": 1000,
+    "diameter": 0.001,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Frame",
+      "point": [
+       -0.03,
+       0,
+       0
+      ]
+     },
+     {
+      "type": "end",
+      "body": "Frame",
+      "point": [
+       -0.02,
+       0,
+       0
+      ]
+     }
+    ]
+   }
+  ],
+  "springs": [
+   {
+    "name": "press",
+    "joint": "Pin",
+    "stiffness": 500,
+    "preload": 2.0,
+    "damping": 1.0
+   }
+  ]
+ }
+}

@@ -2463,9 +2463,12 @@ fn runners_leave_every_scene_before_them_byte_identical() {
 /// verifier's probes written fresh rather than an exhibit's: `contact_coplanar_mixed_mu` (#23's
 /// tote on pads of unequal mu) and `contact_coplanar_twist` (a free body on four contacts on a
 /// fixed body under two loads); its third attempt adds one more, the same way:
-/// `contact_coplanar_frames` (the mixed-mu tote with one pad's frame turned).
-const EXHIBIT_CASES: [&str; 16] = [
+/// `contact_coplanar_frames` (the mixed-mu tote with one pad's frame turned).  Rung AI.9 adds
+/// the borders family's one, the same way: `contact_border_drop` (#18, a point contact on a
+/// velocity-driven slide's face, a joint spring and a cord between two fixed bodies).
+const EXHIBIT_CASES: [&str; 17] = [
     "belt_hold_slip",
+    "contact_border_drop",
     "contact_coplanar_four",
     "contact_coplanar_frames",
     "contact_coplanar_handover",
