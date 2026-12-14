@@ -510,10 +510,12 @@ fn regen(a: &Args) -> Result<String, String> {
         for (from, to) in &writes {
             std::fs::copy(from, to).map_err(|e| format!("{}: {e}", to.display()))?;
         }
-        // the bookkeeping line
+        // the bookkeeping line; the rung's letter names its batch (CHANGELOG.md's opening
+        // table), so the line names no goal: it named goal-v1.4.0 for every rung until AI.12
+        // (AI.6's verifier's minor note 8)
         let date = output(&repo, "date", &["+%Y-%m-%d"])?.trim().to_string();
         let line = format!(
-            "{date}, Involve rung {} (goal-v1.4.0 item 3; tools/golden's regen-golden): {} The golden digests \
+            "{date}, Involve rung {} (tools/golden's regen-golden): {} The golden digests \
              (tests/golden_digests.json) made again by the release binary at commit {commit} from \
              tests/golden/ (the T1, T2 and L5 runs' scenes and meshes): {} of {} digest entries \
              changed{}; the smoke subset's four files a run \
