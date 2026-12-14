@@ -51,6 +51,7 @@
 pub mod chain;
 pub mod consts;
 pub mod contact;
+pub mod fit;
 pub mod mesh;
 pub mod num;
 pub mod pose;
