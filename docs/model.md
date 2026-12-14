@@ -293,7 +293,7 @@ coordinate, a ball's or a free body's turn moved as the step moves it.
 Where the element is refused, the test holds the refusal's words. The
 table above is the tests' list, and a test fails when they differ.
 
-Proved by: `tests/ladders/soft_cup` (rung AI.2: a free disc seated on two friction faces of a hinged cup, run through its regularized steps), `tests/ladders/contact_coplanar_four` and `tests/ladders/contact_coplanar_handover` (rung AI.8: a free tote on four coplanar pads and a free can on two coplanar faces, each one patch), `hang_static_stretch`,
+Proved by: `tests/ladders/soft_cup` (rung AI.2: a free disc seated on two friction faces of a hinged cup, run through its regularized steps), `tests/ladders/contact_coplanar_four`, `tests/ladders/contact_coplanar_handover`, `tests/ladders/contact_coplanar_twist` and `tests/ladders/contact_coplanar_mixed_mu` (rung AI.8: a free tote on four coplanar pads, a free can on two coplanar faces, a tote turned on its pads and pads of unequal mu, each one patch), `hang_static_stretch`,
 `the_list_is_ac0s_inventory_on_the_model_page`,
 `every_inventoried_element_has_its_test` and each row's test
 (`stops_on_every_kind`, `contacts_normal_and_the_two_friction_rows_on_every_kind`,
@@ -448,7 +448,7 @@ force that does it, and gives no body a second parent, so the chain's
 inertia above is each body's on its own chain, loop or no loop ("Closed
 loops").
 
-Proved by: `tests/ladders/soft_cup` (a free body among the regularized fallback's cases, rung AI.2), `tests/ladders/contact_coplanar_four` and `tests/ladders/contact_coplanar_handover` (free bodies on one patch, rung AI.8), `a_two_link_arm_stands_at_its_static_angles`,
+Proved by: `tests/ladders/soft_cup` (a free body among the regularized fallback's cases, rung AI.2), `tests/ladders/contact_coplanar_four`, `tests/ladders/contact_coplanar_handover`, `tests/ladders/contact_coplanar_twist` and `tests/ladders/contact_coplanar_mixed_mu` (free bodies on one patch, rung AI.8), `a_two_link_arm_stands_at_its_static_angles`,
 `a_drive_holds_a_two_link_arm_with_its_weights_moments`,
 `a_two_link_arm_swings_at_its_modes_frequencies`,
 `what_a_chain_may_not_ask_for_is_refused`,
@@ -1876,8 +1876,13 @@ along which neither body can move (a lever's tip along its own axis)
 carries no force, and an open contact's rows carry none. The bound holds
 each direction on its own, a box rather than Coulomb's circle, so where
 the slip is diagonal to the two the friction's resultant can reach the
-square root of two times `mu lam`: a known limit, which no ladder case
-meets (each slips along one direction, the other carrying nothing). The
+square root of two times `mu lam`: a known limit, which the ladder's
+contact cases meet in two places only, each pad of a tote spun on its
+four pads sliding on a circle at its box's corner and a tote whose pads
+have unequal `mu` slipping for a few steps where its tray's table stops
+(`tests/ladders/contact_coplanar_twist/` and
+`tests/ladders/contact_coplanar_mixed_mu/`; every other case slips along
+one direction, the other carrying nothing). The
 friction's work, its force times its slip, is booked in the energy
 record's `slide` ("The energy balance").
 
@@ -1907,12 +1912,30 @@ are the moments that put the load's centre where it is (points within
 `solver.stop_past` (1e-6) m of each other are one point, with no tilt
 there); the members carry the least-norm split of that load, written as
 rows rather than left to a singular pivot. The friction is one pair at
-the load's centre (each member's share of the step start's load, the
-members' centroid where the patch carried nothing): its rows the box,
-or the regularized step's smooth law, on the pair's total, bound by the
-sum of each member's `mu` times its share, its rate the slip at that
-centre; each member's own `contact_friction` is its share of the pair.
-After the step the patch is kept where its members still meet those
+the load's centre and, where the members' points spread, a twist about
+the normal: the members' own boxes (each `mu lam` of its own) allow the
+patch the pair's total within the sum of the members' `mu lam` along
+each direction and, at that total, a twist between the two extremes
+those boxes give it, exactly (the box holds each direction on its own,
+so each extreme is the members raised to their bounds in the order of
+their arms). While the patch sticks (the stick's trial, the pair's rate
+at the load's centre and the twist's spin, each at its row's stiffness,
+within that set) its rows hold the three rates the plane leaves, three
+rows on three rates where the members' own stuck rows were twice their
+number, and each member carries its share: its own `mu lam` times one
+rigid field over the patch, the split that puts every member at its
+bound when the pair is at its own (so with equal `mu` each member's
+share of the load), drawn toward a split within every member's box as
+far as needed where pads of unequal `mu` ask a twist of some. Once the
+trial leaves that set the patch slides, and each member's rows are its
+own contact's, its force against its own slip as before 1.24.0, the box
+law's answer to a slide and a turn together (a tote spun on its four
+pads: each at its box's corner, their moment `sum mu lam (|r_x| +
+|r_y|)` about its centre); a patch whose members meet at one point (a
+band on two faces) has no twist, its pair a box on each direction and
+each member `mu lam` of its own over their sum of the total. In the
+regularized step each member takes its own smooth law. Each member's
+own `contact_friction` is its share. After the step the patch is kept where its members still meet those
 conditions and the load's centre lies within `solver.stop_past` (1e-6) m
 of the members' hull; otherwise the step is solved again with each
 contact its own rows (a body tipping about an edge of its pads, as #23's
@@ -1926,11 +1949,11 @@ to the border less the patch's radius, is never under the other's, so
 the border's corner adds no row (#29's can rolls onto the plate held by
 the shelf, the two one patch where the faces overlap, and onto the
 plate alone past the shelf's end). Each step solved again is counted
-and is a `solver.patch` event under `INVOLVE_TELEMETRY`. A patch has no
-torsional friction: its one pair at the load's centre holds the slip
-there and not a turn about the normal, so a body on pads turns freely
-about the patch's normal where nothing else holds it (no ladder case
-turns one; a documented limit).
+and is a `solver.patch` event under `INVOLVE_TELEMETRY`. A tote on
+four pads under a couple below its pads' friction torque stays still
+(`tests/ladders/contact_coplanar_twist/`), and pads of unequal `mu` each
+stay within their own box while their tote rides a tilting tray
+(`tests/ladders/contact_coplanar_mixed_mu/`).
 
 **What it does not do.** It takes no energy back: a contact closing on a
 moving part stops it as a stop does, and what the part had shows in the
@@ -1975,8 +1998,9 @@ that diagonal once its tray tilts, the load's centre past the pads'
 hull, so its steps are solved pad by pad and count hundreds of
 least-norm directions over its run (and none on frictionless pads). On
 a patch that holds, the friction is its one pair, split by the members'
-shares. The friction's total and the body's motion are determinate; a
-pad's own `contact_friction` is one admissible split.
+shares of the pair and the twist, each within its own box. The
+friction's total and the body's motion are determinate; a pad's own
+`contact_friction` is one admissible split.
 
 **Where the step cannot settle them yet.** Four configurations of
 contacts, and of a law's contact, have no rigid answer the step can
@@ -2083,11 +2107,20 @@ that holds the rate its drags then read, rigid through),
 coplanar pads under a tilting table and #29's can handed from a shelf to
 a coplanar plate, each one patch, its least-norm split and its friction
 at the load's centre against the closed form),
+`tests/ladders/contact_coplanar_twist/` and
+`tests/ladders/contact_coplanar_mixed_mu/` (rung AI.8, its second attempt: a
+tote held by its pads' twist under one couple and spun under a larger,
+each pad then at its box's corner and their moment the box law's, and
+pads of unequal `mu` each within its own box under a tilting tray),
 `four_coplanar_pads_have_a_mean_two_tilts_and_one_null_mode`,
 `two_members_at_one_point_have_the_mean_and_one_null_mode`,
 `the_hull_holds_its_corners_and_its_inside_and_refuses_past_its_margin`,
 `the_parallel_tolerance_is_the_held_gap_over_the_reach` (the patch's
-modes, hull and tolerance), `the_coplanar_pads_and_the_handover_run_and_are_not_warned`
+modes, hull and tolerance),
+`the_split_keeps_every_member_in_its_box_where_the_mu_differ`,
+`equal_mu_splits_a_pull_by_the_loads`, `the_twist_range_is_the_box_laws`,
+`the_fits_columns_are_its_central_difference` (the friction's split and
+the twist's range), `the_coplanar_pads_and_the_handover_run_and_are_not_warned`
 (the two minimals run, unwarned),
 `a_stop_that_does_not_converge_names_its_worst_row` (a self-locking
 worm overhauled by its load, both attempts named),

@@ -78,7 +78,9 @@ on four coplanar pads riding a tray an angle table tilts, and a can
 rolled from a shelf onto a plate laid flush with it. Their cases run
 rigid since 1.24.0, such contacts one patch with one normal row and one
 friction pair at the load's centre (`model.md`, "Coplanar contacts, one
-patch").
+patch"). Two cases beside them hold the patch's friction to each pad's
+own: a box twisted on its four pads, held and then spun, and a box on
+pads of two frictions riding a tilting tray.
 
 A mechanism may wait for more than one capability, and its row then
 names each, joined by "and". None does today: the snap-fit, which once
@@ -168,6 +170,8 @@ against a damper onto a pad.
 | a wheel braked to rest with a drag on each part it turns (a bicycle's wheel, its bike and its odometer), then held against a hill: each drag slipping at its bound while it rolls, and at rest the brake's friction carrying the hill alone, each drag nothing | none | `coupling_brake_rest` | runs |
 | a box on four coplanar pads riding a tray an angle table tilts: each pad's share of the load and of the friction at the load's centre, level and held tilted | none | `contact_coplanar_four` | runs |
 | a can rolled from a shelf onto a plate laid flush with it: the shelf's load handed to the plate, shared half and half where the two overlap | none | `contact_coplanar_handover` | runs |
+| a box on four pads twisted by a couple: held by the pads' friction under a small one, each pad's share of the twist, and spun by a larger, each pad sliding at its friction's full share | none | `contact_coplanar_twist` | runs |
+| a box on four pads of two frictions riding a tray an angle table tilts: no pad carrying more friction than its own, the box held where the pads' frictions together hold it | none | `contact_coplanar_mixed_mu` | runs |
 | a detent: a spring-loaded nose in a V notch, and the push that clicks it out | none | `contact_detent` | runs |
 | a snap-fit: a printed hook flexing over a lip, the force to push it in and to pull it out | none | `contact_snap` | runs |
 | a cam and follower: the lift its profile gives the follower as the cam turns | none | `cam_lift` | runs |
