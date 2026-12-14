@@ -28,6 +28,7 @@ usage: involve COMMAND [ARGS]
 commands:
   run      run a scene and write its outputs (.isim or a folder)
   check    judge a scene without running it: the start checks, the design check
+  guides   a mesh's faces, cylinders, bores and edges as guides[] entries
   view     open a run or a scene in the browser (serves one file)
   serve    serve every run and scene under folders to the browser
   pack     pack a scene and its meshes into one .iscene (or a run into .isim)
@@ -240,6 +241,41 @@ as a table.  SCENE as for involve run.
 
 exit status: 0 the scene may start, 2 it would be refused, 64 usage, 65
 the scene is not valid, 74 a file not read.
+";
+
+/// `involve help guides` (rung AK.2 of 1.25.0).
+pub const GUIDES: &str = "\
+involve guides: a mesh's analytic patches as ready guides[] entries.
+
+usage: involve guides MESH.stl [--deflection D] [--json]
+
+Reads the STL as a scene's mesh is read (in the body's frame, metres) and
+splits its facets into patches: a face (an annulus, or the least
+rectangle about it), a cylinder or a bore, a sharp edge (straight, or a
+circle) and a rim where a bore leaves a face.  Two facets turning by less
+than 0.5 rad are a curve's chords (OCCT's default angular deflection);
+more is a sharp edge.  Each patch is judged by the start check's own rule
+(guides_on_mesh) on this mesh before it prints: one that rule refuses is
+withheld, and said so on stderr.  Prints the entries as a JSON array,
+each named KIND-K, ready to paste into a body's guides and trim; on
+stderr the mesh_deflection to give the scene, then a line a patch (its
+kind, facets or edges, and residual: the farthest its vertices are from
+it, in metres).  Fillets, tori and grooves are not fitted yet: stderr
+counts their facets as unfitted.
+
+  --deflection D    the mesh's chordal deflection (m, within a scene's
+                    mesh_deflection bounds: involve limits, DEFLECTION):
+                    chords whose sagitta passes it are faces, not a
+                    curve.  Default: inferred from the mesh's own
+                    dihedral angles, R (1 - cos(delta / 2)) on each
+                    curved patch, the largest.
+  --json            one JSON document instead: guides, mesh_deflection,
+                    inferred, patches (name, kind, facets or edges,
+                    residual), withheld and unfitted.  Default: the
+                    guides[] array, the rest on stderr.
+
+exit status: 0 done, 64 usage, 65 the mesh is not valid, 74 a file not
+read.
 ";
 
 /// `involve help view`.
@@ -461,9 +497,10 @@ and why.
 pub const HIDDEN: [&str; 1] = ["--panic-for-test"];
 
 /// The commands, each with its text, in the overview's order.
-pub const COMMANDS: [(&str, &str); 10] = [
+pub const COMMANDS: [(&str, &str); 11] = [
     ("run", RUN),
     ("check", CHECK),
+    ("guides", GUIDES),
     ("view", VIEW),
     ("serve", SERVE),
     ("pack", PACK),
@@ -556,9 +593,11 @@ mod tests {
         let lib = include_str!("lib.rs");
         let files = include_str!("files.rs");
         let export = include_str!("export.rs");
+        let guides = include_str!("guides.rs");
         let cases = [
             ("run", lib, "run_cmd"),
             ("check", lib, "check_cmd"),
+            ("guides", guides, "guides_cmd"),
             ("serve", lib, "serve_cmd"),
             ("view", files, "view_cmd"),
             ("pack", files, "pack_cmd"),

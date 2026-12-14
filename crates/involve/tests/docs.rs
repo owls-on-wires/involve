@@ -1180,7 +1180,8 @@ fn cli_page() -> String {
     );
     p.push_str(
         "Contents: [involve](#involve), then each command ([run](#involve-run), \
-         [check](#involve-check), [view](#involve-view), [serve](#involve-serve), \
+         [check](#involve-check), [guides](#involve-guides), [view](#involve-view), \
+         [serve](#involve-serve), \
          [pack](#involve-pack), [unpack](#involve-unpack), [export](#involve-export), \
          [version](#involve-version), \
          [limits](#involve-limits), [help](#involve-help)), [Flags](#flags), [Exit \

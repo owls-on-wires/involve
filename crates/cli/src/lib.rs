@@ -11,6 +11,7 @@
 //! involve unpack x.iscene|x.isim -o DIR                           (rung V.1)
 //! involve view FILE [--port P]                                    (rung V.1)
 //! involve export RUN [--table T] [--columns a,b] [--frames F..T] -o x.csv   (rung AG.4)
+//! involve guides MESH.stl [--deflection D] [--json]              (rung AK.2: the fitter)
 //! involve run ... [--force] [--max-steps N] [--max-wall S] [--max-memory SIZE]
 //!                 [--dry-run] [-q|--quiet] [--progress]            (rung V.4: runctl)
 //! ```
@@ -45,6 +46,7 @@ pub mod cpu;
 pub mod export;
 pub mod files;
 pub mod gpu;
+pub mod guides;
 pub mod help;
 pub mod limits;
 pub mod runctl;
@@ -241,6 +243,7 @@ pub fn main_with(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i
         },
         "run" => run_cmd(&args[1..], out, err),
         "check" => check_cmd(&args[1..], out, err),
+        "guides" => guides::guides_cmd(&args[1..], out, err),
         "serve" => serve_cmd(&args[1..], out, err),
         "view" => files::view_cmd(&args[1..], out, err),
         "pack" => files::pack_cmd(&args[1..], out, err),

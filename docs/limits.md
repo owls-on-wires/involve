@@ -4,7 +4,7 @@
 
 `involve limits` prints the binary's constants: the scene format's bounds, the formats' versions, the run's defaults and caps, the solver's tolerances, the design check's thresholds, the viewer's server bounds and the exit statuses.  `involve limits --json` prints the same as one JSON document, for an agent or a scene builder to read instead of guessing.  Every value is the constant the code enforces (its `source` names it), never a number written twice.  A key, once printed, is never renamed or dropped: others read it (`tests/limits_keys.txt` holds every key printed so far).
 
-The document's top-level keys: `involve_limits` (this document's version, 1), `version` (the version block of `involve version --json`: `version`, `commit`, `target`, `features`; not its `gpu`, which probes this machine), `scene_bounds`, `scene_rules`, `formats`, `mesh`, `run`, `export`, `solver`, `start`, `design`, `server` and `exit_statuses`.
+The document's top-level keys: `involve_limits` (this document's version, 1), `version` (the version block of `involve version --json`: `version`, `commit`, `target`, `features`; not its `gpu`, which probes this machine), `scene_bounds`, `scene_rules`, `formats`, `mesh`, `run`, `export`, `solver`, `start`, `design`, `fit`, `server` and `exit_statuses`.
 
 ## scene_bounds
 
@@ -227,6 +227,16 @@ The design check's thresholds (involve check).  Each key is an object: `value`, 
 | `spring_wire_share` | 0.5 |  | the share of a spring's `diameter` its `wire_diameter` must be under (at it or over, warned: the coil has no bore) |
 | `pin_load_share` | 0.5 |  | the share of a pin's limit, `break_load` / `safety_factor`, its load across it may reach before it is warned (`pin_load`; past the limit it is refused) |
 | `force_fd_step` | 1e-06 | m or rad | the central difference's step on a coordinate for a magnet's load at rest, the generalized force on it and its line's dL/dq (`spring`'s force laws) |
+
+## fit
+
+The fitter's rules (involve guides).  Each key is an object: `value`, `unit` (empty for a count or a ratio), `what` and `source` (the constant in the code).
+
+| Key | Value | Unit | What |
+|---|---|---|---|
+| `curve_dihedral` | 0.5 | rad | two facets turning by less than this are a curve's chords, more a sharp edge (OCCT BRepMesh's default angular deflection) |
+| `f32_unit_roundoff` | 5.960464477539063e-08 |  | an STL's float32 coordinate is within this share of its value: a stored vertex within it times its reach of its surface |
+| `vertex_roundoffs` | 8.0 |  | a fitted plane, line or circle holds every vertex within this many f32_unit_roundoff times the mesh's reach (a curved one within a quarter of the deflection, if more) |
 
 ## server
 

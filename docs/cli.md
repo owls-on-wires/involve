@@ -4,7 +4,7 @@
 
 Involve is one program, `involve`, with a command for each thing it does. This page is its help, every command's in full, then a table of every flag with its default and the numbers `involve limits --json` holds for it, the exit statuses, the environment variables it reads, and a worked session with the real output. The help is the source: the page is written from what the binary prints, so the two cannot differ.
 
-Contents: [involve](#involve), then each command ([run](#involve-run), [check](#involve-check), [view](#involve-view), [serve](#involve-serve), [pack](#involve-pack), [unpack](#involve-unpack), [export](#involve-export), [version](#involve-version), [limits](#involve-limits), [help](#involve-help)), [Flags](#flags), [Exit statuses](#exit-statuses), [Environment](#environment), [A worked session](#a-worked-session).
+Contents: [involve](#involve), then each command ([run](#involve-run), [check](#involve-check), [guides](#involve-guides), [view](#involve-view), [serve](#involve-serve), [pack](#involve-pack), [unpack](#involve-unpack), [export](#involve-export), [version](#involve-version), [limits](#involve-limits), [help](#involve-help)), [Flags](#flags), [Exit statuses](#exit-statuses), [Environment](#environment), [A worked session](#a-worked-session).
 
 ## involve
 
@@ -24,6 +24,7 @@ usage: involve COMMAND [ARGS]
 commands:
   run      run a scene and write its outputs (.isim or a folder)
   check    judge a scene without running it: the start checks, the design check
+  guides   a mesh's faces, cylinders, bores and edges as guides[] entries
   view     open a run or a scene in the browser (serves one file)
   serve    serve every run and scene under folders to the browser
   pack     pack a scene and its meshes into one .iscene (or a run into .isim)
@@ -239,6 +240,44 @@ as a table.  SCENE as for involve run.
 
 exit status: 0 the scene may start, 2 it would be refused, 64 usage, 65
 the scene is not valid, 74 a file not read.
+```
+
+## involve guides
+
+`involve help guides` (or `involve guides --help`):
+
+```
+involve guides: a mesh's analytic patches as ready guides[] entries.
+
+usage: involve guides MESH.stl [--deflection D] [--json]
+
+Reads the STL as a scene's mesh is read (in the body's frame, metres) and
+splits its facets into patches: a face (an annulus, or the least
+rectangle about it), a cylinder or a bore, a sharp edge (straight, or a
+circle) and a rim where a bore leaves a face.  Two facets turning by less
+than 0.5 rad are a curve's chords (OCCT's default angular deflection);
+more is a sharp edge.  Each patch is judged by the start check's own rule
+(guides_on_mesh) on this mesh before it prints: one that rule refuses is
+withheld, and said so on stderr.  Prints the entries as a JSON array,
+each named KIND-K, ready to paste into a body's guides and trim; on
+stderr the mesh_deflection to give the scene, then a line a patch (its
+kind, facets or edges, and residual: the farthest its vertices are from
+it, in metres).  Fillets, tori and grooves are not fitted yet: stderr
+counts their facets as unfitted.
+
+  --deflection D    the mesh's chordal deflection (m, within a scene's
+                    mesh_deflection bounds: involve limits, DEFLECTION):
+                    chords whose sagitta passes it are faces, not a
+                    curve.  Default: inferred from the mesh's own
+                    dihedral angles, R (1 - cos(delta / 2)) on each
+                    curved patch, the largest.
+  --json            one JSON document instead: guides, mesh_deflection,
+                    inferred, patches (name, kind, facets or edges,
+                    residual), withheld and unfitted.  Default: the
+                    guides[] array, the rest on stderr.
+
+exit status: 0 done, 64 usage, 65 the mesh is not valid, 74 a file not
+read.
 ```
 
 ## involve view
@@ -501,6 +540,8 @@ Every flag of every command: what it takes, its default in its help's own words,
 | check | `--out` | `DIR` | nothing is written |  |  |
 | check | `--design` |  | the scene's "design_check" decides; a finding that is not enforced never changes the status |  |  |
 | check | `--json` |  | a table |  |  |
+| guides | `--deflection` | `D` | inferred from the mesh's own dihedral angles, R (1 - cos(delta / 2)) on each curved patch, the largest |  |  |
+| guides | `--json` |  | the guides[] array, the rest on stderr |  |  |
 | view | `--port` | `P` | 0, a free one the system picks | 0 to 65535 |  |
 | view | `--no-browser` |  | the desktop's opener (xdg-open or gio, open, start) is asked to open the address and not waited for ("asked xdg-open to open ..."); when none starts, the address is printed again with a note, and an opener that ends in failure says so with the address |  |  |
 | serve | `--root` | `DIR\|FILE` | the current folder |  |  |
@@ -742,7 +783,7 @@ run: involve run's defaults and caps
   duration_most                 3600.0 s                 the longest `--duration` (and `scenario.duration`, scene_bounds.DURATION), above 0
   thread_stack                  16777216 bytes           a run's thread's stack, whatever thread it runs on
 
-[... export, solver, start, design, server, exit_statuses ...]
+[... export, solver, start, design, fit, server, exit_statuses ...]
 ```
 
 Exit status 0.

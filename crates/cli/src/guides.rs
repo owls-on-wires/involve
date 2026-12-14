@@ -1,0 +1,204 @@
+//! `involve guides MESH` (rung AK.2 of 1.25.0, item 2's first part): a
+//! mesh's analytic patches as ready `guides[]` entries.  The STL is read
+//! by the reader a scene's meshes are (`load_stl_valid`), segmented by
+//! `involve_geom::fit`, and every patch judged by the start check's own
+//! rule on that mesh (`involve_monitors::fit`): what prints is what
+//! `involve check` takes, and a patch it would refuse is withheld and said
+//! so on stderr.
+//!
+//! Standard output: the entries as one JSON array (each named
+//! `<kind>-<k>`), or under `--json` one document a program reads:
+//! `guides`, `mesh_deflection`, `inferred`, `patches` (a guide each, in
+//! its order: `name`, `kind`, `facets` or `edges`, `residual`),
+//! `withheld` and `unfitted`.  Standard error: the deflection and how it
+//! was found, then a line a patch.  The exit statuses are `involve
+//! check`'s: 0, 64 usage, 65 the mesh is not valid, 74 not read.
+
+use std::io::Write;
+
+use involve_geom::fit::Count;
+use involve_monitors::fit::{Guides, count_words, guides};
+use involve_scene::json::{DumpOptions, Json, dumps};
+use involve_scene::stl::{Cause, load_stl_valid};
+use involve_scene::validate::DEFLECTION;
+
+use crate::{EXIT_DATA, EXIT_IO, EXIT_USAGE};
+
+/// The fitter itself, for the `fit` fuzz target (`fuzz/fuzz_targets/fit.rs`),
+/// which reaches the geometry crate through this one.
+pub use involve_geom::fit::{Fit, fit};
+
+/// A string as a JSON string.
+fn text(s: &str) -> String {
+    dumps(&Json::Str(s.to_string()), &DumpOptions::compact())
+}
+
+fn num(x: f64) -> String {
+    if x.is_finite() {
+        format!("{x:?}")
+    } else {
+        "null".into()
+    }
+}
+
+/// A count as its JSON member: `"facets": 96` or `"edges": 48`.
+fn count_member(c: Count) -> String {
+    match c {
+        Count::Facets(n) => format!("\"facets\": {n}"),
+        Count::Edges(n) => format!("\"edges\": {n}"),
+    }
+}
+
+/// The `--json` document.
+fn document(g: &Guides) -> String {
+    let entries: Vec<String> = g.kept.iter().map(|k| format!("    {}", k.entry)).collect();
+    let patches: Vec<String> = g
+        .kept
+        .iter()
+        .map(|k| {
+            format!(
+                "    {{\"name\": {}, \"kind\": \"{}\", {}, \"residual\": {}}}",
+                text(&k.name),
+                k.patch.shape.kind(),
+                count_member(k.patch.count),
+                num(k.patch.residual)
+            )
+        })
+        .collect();
+    let withheld: Vec<String> = g
+        .withheld
+        .iter()
+        .map(|w| {
+            format!(
+                "    {{\"kind\": \"{}\", {}, \"residual\": {}, \"why\": {}, \"entry\": {}}}",
+                w.patch.shape.kind(),
+                count_member(w.patch.count),
+                num(w.patch.residual),
+                text(&w.why),
+                w.entry
+            )
+        })
+        .collect();
+    let unfitted: Vec<String> = g
+        .unfitted
+        .iter()
+        .map(|u| {
+            format!(
+                "    {{{}, \"why\": {}}}",
+                count_member(u.count),
+                text(&u.why)
+            )
+        })
+        .collect();
+    let list = |v: &[String]| {
+        if v.is_empty() {
+            "[]".to_string()
+        } else {
+            format!("[\n{}\n  ]", v.join(",\n"))
+        }
+    };
+    format!(
+        "{{\n  \"guides\": {},\n  \"mesh_deflection\": {},\n  \"inferred\": {},\n  \"patches\": \
+         {},\n  \"withheld\": {},\n  \"unfitted\": {}\n}}\n",
+        list(&entries),
+        num(g.deflection),
+        g.inferred,
+        list(&patches),
+        list(&withheld),
+        list(&unfitted)
+    )
+}
+
+/// `involve guides MESH [--deflection D] [--json]`.
+pub fn guides_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let usage = |err: &mut dyn Write, msg: &str| {
+        let _ = writeln!(
+            err,
+            "involve guides: {msg}\nusage: involve guides MESH.stl [--deflection D] [--json]"
+        );
+        EXIT_USAGE
+    };
+    let (mut mesh, mut deflection, mut json) = (None, None, false);
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--deflection" => match it.next().map(|d| (d, d.parse::<f64>())) {
+                Some((_, Ok(d))) if DEFLECTION.lo < d && d <= DEFLECTION.hi => {
+                    deflection = Some(d);
+                }
+                Some((raw, _)) => {
+                    return usage(
+                        err,
+                        &format!(
+                            "--deflection {raw:?} is not a deflection > {:e} m and <= {:e} m \
+                             (involve limits: DEFLECTION)",
+                            DEFLECTION.lo, DEFLECTION.hi
+                        ),
+                    );
+                }
+                None => return usage(err, "--deflection needs a length in metres"),
+            },
+            "--json" => json = true,
+            s if s.starts_with('-') => return usage(err, &format!("unknown option {s:?}")),
+            s => {
+                if mesh.is_some() {
+                    return usage(err, &format!("one mesh, got a second: {s:?}"));
+                }
+                mesh = Some(s.to_string());
+            }
+        }
+    }
+    let Some(mesh) = mesh else {
+        return usage(err, "a mesh (an STL file)");
+    };
+    let m = match load_stl_valid(&mesh) {
+        Ok(m) => m,
+        Err(e) => {
+            let _ = writeln!(err, "involve guides: {e}");
+            return match e.cause {
+                Cause::Data => EXIT_DATA,
+                Cause::Io => EXIT_IO,
+            };
+        }
+    };
+    let g = guides(&m, deflection);
+    let how = if g.inferred {
+        "inferred from the mesh's dihedral angles"
+    } else {
+        "as given"
+    };
+    let _ = writeln!(err, "mesh_deflection {:e} m ({how})", g.deflection);
+    for k in &g.kept {
+        let _ = writeln!(
+            err,
+            "{}: {}, {}, residual {:.3e} m",
+            k.name,
+            k.patch.shape.kind(),
+            count_words(k.patch.count),
+            k.patch.residual
+        );
+    }
+    for w in &g.withheld {
+        let _ = writeln!(
+            err,
+            "withheld: a {}, {}: {}",
+            w.patch.shape.kind(),
+            count_words(w.patch.count),
+            w.why
+        );
+    }
+    for u in &g.unfitted {
+        let _ = writeln!(err, "unfitted: {}: {}", count_words(u.count), u.why);
+    }
+    if json {
+        let _ = write!(out, "{}", document(&g));
+    } else {
+        let entries: Vec<String> = g.kept.iter().map(|k| format!("  {}", k.entry)).collect();
+        if entries.is_empty() {
+            let _ = writeln!(out, "[]");
+        } else {
+            let _ = writeln!(out, "[\n{}\n]", entries.join(",\n"));
+        }
+    }
+    0
+}

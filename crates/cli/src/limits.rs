@@ -886,6 +886,31 @@ const START: &[Constant] = &[
     ),
 ];
 
+/// The fitter (`involve guides`, rung AK.2 of 1.25.0).
+const FIT: &[Constant] = &[
+    c(
+        "curve_dihedral",
+        Value::Float(involve_geom::fit::CURVE_DIHEDRAL),
+        "rad",
+        "two facets turning by less than this are a curve's chords, more a sharp edge (OCCT BRepMesh's default angular deflection)",
+        "crates/geom/src/fit.rs: CURVE_DIHEDRAL",
+    ),
+    c(
+        "f32_unit_roundoff",
+        Value::Float(involve_geom::fit::U32),
+        "",
+        "an STL's float32 coordinate is within this share of its value: a stored vertex within it times its reach of its surface",
+        "crates/geom/src/fit.rs: U32",
+    ),
+    c(
+        "vertex_roundoffs",
+        Value::Float(involve_geom::fit::VERTEX_ULPS),
+        "",
+        "a fitted plane, line or circle holds every vertex within this many f32_unit_roundoff times the mesh's reach (a curved one within a quarter of the deflection, if more)",
+        "crates/geom/src/fit.rs: VERTEX_ULPS",
+    ),
+];
+
 /// The viewer's server (`involve serve`, `involve view`).
 const SERVER: &[Constant] = &[
     c(
@@ -1239,6 +1264,11 @@ pub const TABLE: &[Section] = &[
         key: "design",
         what: "the design check's thresholds (involve check)",
         constants: DESIGN,
+    },
+    Section {
+        key: "fit",
+        what: "the fitter's rules (involve guides)",
+        constants: FIT,
     },
     Section {
         key: "server",

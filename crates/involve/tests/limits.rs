@@ -176,7 +176,7 @@ fn written(x: f64) -> String {
 
 /// Numbers in a help that are not a bound of the limits table: (command,
 /// "" the overview; the words), each with why.
-const NOT_BOUNDS: [(&str, &str); 18] = [
+const NOT_BOUNDS: [(&str, &str); 19] = [
     ("", "3-capstan"),      // a docs example's folder, in the overview's Try
     ("run", "512M, 16G"),   // the size syntax's examples
     ("view", "0 to 65535"), // a port number's range (TCP's 16 bits), not Involve's
@@ -196,8 +196,9 @@ const NOT_BOUNDS: [(&str, &str); 18] = [
     // measurement, not a bound, held to tests/budgets.toml's AG.2 comment
     // by `the_no_pack_share_is_the_budgets_measurement` below
     ("run", PACK_SHARE),
-    ("export", "RFC 4180"),        // the CSV's standard (rung AG.4)
+    ("export", "RFC 4180"),               // the CSV's standard (rung AG.4)
     ("export", "tension[cord:0]"), // a column's name in the claims notation, a segment's index
+    ("guides", "R (1 - cos(delta / 2))"), // the sagitta's formula (rung AK.2)
 ];
 
 /// The words run's help says beside `--no-pack`, the pack's share of the
@@ -330,6 +331,13 @@ fn every_helps_numbers_are_the_tables() {
         (
             "serve",
             format!("({} s at most)", written(v("server", "shutdown_grace"))),
+        ),
+        (
+            "guides",
+            format!(
+                "turning by less than {} rad",
+                written(v("fit", "curve_dihedral"))
+            ),
         ),
     ];
     let statuses: Vec<String> = match doc.get("exit_statuses") {
@@ -510,6 +518,8 @@ fn every_constant_of_the_solver_the_design_check_and_the_run_is_a_key() {
         "crates/monitors/src/guides.rs",
         "crates/scene/src/json.rs",
         "crates/viewer/src/npz.rs",
+        // rung AK.2 (1.25.0): the fitter's rules
+        "crates/geom/src/fit.rs",
     ];
     // public constants of those files that are arithmetic, not bounds: 2 pi and a full turn's
     // test (`guides.rs`)

@@ -274,3 +274,11 @@ scene_bounds.DISPLAY_LENGTH
 scene_bounds.TEETH
 scene_bounds.STRICT
 solver.soft_creep
+fit
+fit.curve_dihedral
+fit.f32_unit_roundoff
+fit.vertex_roundoffs
+fit.*.value
+fit.*.unit
+fit.*.what
+fit.*.source
