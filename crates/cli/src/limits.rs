@@ -382,7 +382,7 @@ const SOLVER: &[Constant] = &[
         "floor_ulps",
         Value::Float(solver::FLOOR_ULPS),
         "",
-        "at the smallest step (or at any step where a taut cord's damping is at least the step), a residual within this many times one double's reach of every quantity it depends on (the unknowns, the body positions) is accepted",
+        "at the smallest step (or at any step where a taut cord's damping is at least the step, a taut segment's tension or an engaged stop's, contact's, pin's or slot's gap row resolves no finer than newton_tol), a residual within this many times one double's reach of every quantity it depends on (the unknowns, the body positions) is accepted",
         "crates/geom/src/consts.rs: FLOOR_ULPS",
     ),
     c(
