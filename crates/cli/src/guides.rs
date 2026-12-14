@@ -109,6 +109,15 @@ fn document(g: &Guides) -> String {
     )
 }
 
+/// The indefinite article a kind's name takes (`an edge`, `a face`: AK.2's
+/// verifier's minor note).
+fn article(kind: &str) -> &'static str {
+    if kind.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        "an"
+    } else {
+        "a"
+    }
+}
 /// `involve guides MESH [--deflection D] [--json]`.
 pub fn guides_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
@@ -162,10 +171,14 @@ pub fn guides_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> 
         }
     };
     let g = guides(&m, deflection);
-    let how = if g.inferred {
-        "inferred from the mesh's dihedral angles"
-    } else {
-        "as given"
+    // AK.2's verifier (minor): a mesh with no curve infers no deflection
+    // from its dihedral angles, so the line names the float32 floor it is
+    let how = match (g.inferred, g.curved) {
+        (true, true) => "inferred from the mesh's dihedral angles",
+        (true, false) => {
+            "no curved patch: the float32 floor 2 U32 |p|max, held within the format's bounds"
+        }
+        (false, _) => "as given",
     };
     let _ = writeln!(err, "mesh_deflection {:e} m ({how})", g.deflection);
     for k in &g.kept {
@@ -181,7 +194,8 @@ pub fn guides_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> 
     for w in &g.withheld {
         let _ = writeln!(
             err,
-            "withheld: a {}, {}: {}",
+            "withheld: {} {}, {}: {}",
+            article(w.patch.shape.kind()),
             w.patch.shape.kind(),
             count_words(w.patch.count),
             w.why
@@ -201,4 +215,39 @@ pub fn guides_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> 
         }
     }
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{article, guides_cmd};
+
+    /// AK.2's verifier's minor notes: `an edge`, and a mesh with no curve
+    /// says its deflection is the float32 floor, not its dihedral angles'.
+    #[test]
+    fn the_stderr_lines_say_an_edge_and_name_the_floor() {
+        assert_eq!(
+            ["edge", "aperture", "face", "rim", "bore"].map(article),
+            ["an", "an", "a", "a", "a"]
+        );
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let line = |mesh: &str| {
+            let path = root.join(mesh).display().to_string();
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let code = guides_cmd(&[path], &mut out, &mut err);
+            let text = String::from_utf8_lossy(&err).into_owned();
+            assert_eq!(code, 0, "{mesh}: {text}");
+            text.lines().next().unwrap_or_default().to_string()
+        };
+        let flat = line("docs/examples/17-latch/frame.stl");
+        let round = line("docs/examples/8-mesh/post.stl");
+        println!("{flat}\n{round}");
+        assert!(
+            flat.contains("no curved patch: the float32 floor"),
+            "{flat}"
+        );
+        assert!(
+            round.contains("inferred from the mesh's dihedral angles"),
+            "{round}"
+        );
+    }
 }

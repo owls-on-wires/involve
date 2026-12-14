@@ -302,6 +302,9 @@ pub struct Fit {
     pub deflection: f64,
     /// Whether `deflection` was inferred (not given).
     pub inferred: bool,
+    /// Whether an inferred `deflection` is a curved patch's sagitta (false:
+    /// no curve was found, and it is the float32 term).
+    pub curved: bool,
     /// What found no kind.
     pub unfitted: Vec<Unfitted>,
 }
@@ -1050,6 +1053,7 @@ pub fn fit(vertices: &[V3], faces: &[[u32; 3]], deflection: Option<f64>) -> Fit 
         }
     }
     let inferred = deflection.is_none();
+    let any_curve = sags.iter().any(|&s| s > tol.f32_term);
     let d = deflection.unwrap_or_else(|| sags.iter().copied().fold(tol.f32_term, f64::max));
     let tol_curved = tol.v.max(d / 4.0);
     for r in &mut regions {
@@ -1334,6 +1338,7 @@ pub fn fit(vertices: &[V3], faces: &[[u32; 3]], deflection: Option<f64>) -> Fit 
         patches,
         deflection: d,
         inferred,
+        curved: any_curve,
         unfitted,
     }
 }

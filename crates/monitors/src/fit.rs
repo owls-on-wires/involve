@@ -57,6 +57,10 @@ pub struct Guides {
     pub deflection: f64,
     /// Whether it was inferred from the mesh (not given).
     pub inferred: bool,
+    /// Whether an inferred deflection is a curved patch's sagitta (false: a
+    /// mesh of flats alone, and it is the float32 term or the format's
+    /// least bound).
+    pub curved: bool,
     /// What the fitter found no kind for.
     pub unfitted: Vec<Unfitted>,
 }
@@ -336,6 +340,7 @@ pub fn guides(mesh: &Mesh, deflection: Option<f64>) -> Guides {
         patches,
         deflection: d,
         inferred,
+        curved,
         unfitted,
     } = fit(&mesh.vertices, &mesh.faces, deflection);
     let (kept, withheld) = judge(mesh, &patches, d);
@@ -344,6 +349,7 @@ pub fn guides(mesh: &Mesh, deflection: Option<f64>) -> Guides {
         withheld,
         deflection: declared(d),
         inferred,
+        curved,
         unfitted,
     }
 }
