@@ -808,9 +808,12 @@ holds folders and cases equal; `every_derived_patch_is_on_its_mesh`
 holds the derivation itself to `involve check`'s `guides_on_mesh` on the
 generated mesh, so a wrong answer is caught before the fitter is
 written against it; `every_fit_case_holds` prints a row a patch. A case
-on the harness's `RED` waits for the command and is held red by name
-(`involve guides` refused as an unknown command, exit 64); it leaves
-`RED` in the commit whose fitter passes its rows.
+on the harness's `RED` was held red by name while the command did not
+exist (`involve guides` refused as an unknown command, exit 64); since
+rung AK.2 the command runs on every case, which must still succeed
+(exit 0, a document), and a red case's patch rows print `red`, or `red
+(holds)` once they would all pass. It leaves `RED` in the commit of the
+rung that names it, whose fitter passes its rows.
 
 ## The shipped examples
 
