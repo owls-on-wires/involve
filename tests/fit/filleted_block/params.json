@@ -1,0 +1,7 @@
+{
+  "shape": "filleted_block",
+  "size": [0.03, 0.02, 0.015],
+  "fillet": 0.004,
+  "segments": 8,
+  "pose": {"position": [0.004, 0.01, -0.02], "quaternion": [-0.2, 0.25, 0.1, 0.94]}
+}

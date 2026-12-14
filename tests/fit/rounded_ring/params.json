@@ -1,0 +1,10 @@
+{
+  "shape": "rounded_ring",
+  "segments": 48,
+  "rounding_segments": 8,
+  "radius_in": 0.008,
+  "radius_out": 0.015,
+  "height": 0.006,
+  "rounding": 0.002,
+  "pose": {"position": [0.01, 0.0, -0.015], "quaternion": [0.15, 0.15, -0.3, 0.93]}
+}

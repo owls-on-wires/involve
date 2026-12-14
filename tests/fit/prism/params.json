@@ -1,0 +1,8 @@
+{
+  "shape": "prism",
+  "sides": 48,
+  "radius": 0.015,
+  "height": 0.01,
+  "facetted_sides": 6,
+  "pose": {"position": [0.012, -0.007, 0.031], "quaternion": [0.1, 0.2, 0.3, 0.9]}
+}

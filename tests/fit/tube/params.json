@@ -1,0 +1,8 @@
+{
+  "shape": "tube",
+  "segments": 48,
+  "radius_in": 0.006,
+  "radius_out": 0.01,
+  "height": 0.012,
+  "pose": {"position": [-0.02, 0.015, 0.005], "quaternion": [0.3, -0.1, 0.2, 0.92]}
+}
