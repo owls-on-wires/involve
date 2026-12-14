@@ -1497,6 +1497,37 @@ fn smooth_max(z: f64, mu: f64) -> (f64, f64) {
     }
 }
 
+/// One double of a world point: `ulp` of its largest coordinate (rung M.4b's measure, a
+/// position's reach in `Solver::fixed_reach`).
+fn far_point(p: V3) -> f64 {
+    crate::linalg::ulp(p[0].abs().max(p[1].abs()).max(p[2].abs()))
+}
+
+/// The coordinates' part of a gap row's resolution (rung AI.11b; GitHub #28's full scene,
+/// exhibit 0032): each coordinate `q1_i` the gap's two points are posed from resolves to
+/// one double, which moves the gap by `|J_i|` times it, so `sum_i |J_i| ulp(q1_i)` in
+/// metres.  The found points' own double (`far_point`) does not hold it: a hinge turned
+/// through tens of radians resolves its angle to `ulp(60)` = 7.1e-15 rad, 9.2e-17 m at a
+/// 0.013 m lever, where the point's coordinates near 0.022 m resolve to 3.5e-18 m.  #28's
+/// gear G2 had turned that far when its dog caught the Output (2.237 s), and the dog's
+/// row, over its gam, stood at 1.5e-7 to 2.2e-7 N against a reach of 4 x 3.2e-8 N from the
+/// points alone: refused at the floor at every depth, until the run stopped.  A coupling's
+/// row has counted `ulp(q1)` since rung U.3.
+fn coord_reach(jac: &[f64], q1: &[f64]) -> f64 {
+    jac.iter()
+        .zip(q1)
+        .map(|(a, &q)| a.abs() * crate::linalg::ulp(q))
+        .sum()
+}
+
+/// A contact's gap's resolution at its evaluation, in metres (rung AI.11b): one double of
+/// each found point (rung Y.3's reach) and each coordinate's one double times the gap's
+/// rate on it ([`coord_reach`]).  What `Solver::fixed_reach` divides by the row's gam, and
+/// `Solver::coarse_gap_row` holds against `newton_tol`.
+fn contact_reach(ev: &Eval, c: &ContactEval) -> f64 {
+    far_point(c.gap.pa) + far_point(c.gap.pb) + coord_reach(&c.j, &ev.q1)
+}
+
 /// The global compliance at the step h: `h^2 / mmax`, mmax the largest
 /// generalized mass over every coordinate (rung U.3).  Since rung AI.6
 /// (1.24.0's item 8, bin (a), GitHub #17) only the fallback of [`gam_row`]
@@ -4810,6 +4841,7 @@ impl Solver {
         // last iterate can be out of the floor's reach where an earlier one was in it
         // (`accept_stalled`)
         let mut best = (f64::INFINITY, Vec::new());
+        let mut coarse: Option<bool> = None;
         let iters = match self.rescue {
             Rescue::Off => self.model.newton_max,
             _ => RESCUE_NEWTON * self.model.newton_max,
@@ -4840,6 +4872,19 @@ impl Solver {
             {
                 self.counters.at_floor += 1;
                 return Ok(Some((ev, ctx)));
+            }
+            // a step with an engaged gap row coarser than newton_tol (rung AI.11b,
+            // `Solver::coarse_gap_row`) is taken once every other row is under it, as the
+            // rescue's: halving makes that row coarser, so Newton chasing it spends its
+            // iterations for a floor `accept_stalled` would take at their end.  Asked once a
+            // step, at its first iterate over newton_tol; the direction is R's as before
+            if rf.is_none() {
+                let c = *coarse.get_or_insert_with(|| self.coarse_gap_row(&ev, &ctx).is_some());
+                if c && max_abs(&self.floor_filter(&r, &jm, &x, &ev, &ctx)) < self.model.newton_tol
+                {
+                    self.counters.at_floor += 1;
+                    return Ok(Some((ev, ctx)));
+                }
             }
             let (dx, how) =
                 newton_dir(&jm, rf.as_deref().unwrap_or(&r)).map_err(|e| Error::Numerical(e.0))?;
@@ -5375,6 +5420,75 @@ impl Solver {
                 .zip(&ev.segs)
                 .any(|(c, sg)| c.beta >= ctx.h && sg.p.iter().any(|&p| p > 0.0))
             || self.coarse_segment(ev, ctx.h).is_some()
+            || self.coarse_gap_row(ev, ctx).is_some()
+    }
+
+    /// The first engaged gap row whose value one double of its two world points moves by
+    /// `newton_tol` or more (rung AI.11b, 1.24.0's item 8, bin (a); GitHub #28's full scene,
+    /// exhibit 0032): a stop's, contact's or loop's row is `(g - g_ref) / gam`, its two points
+    /// resolve to `ulp` of each one's largest coordinate (`fixed_reach`'s measure), so the
+    /// row to their sum over its own gam, `h^2 / m_row` ([`gam_row`]).  That grows as
+    /// `1 / h^2` as the step halves, so a step stalled on such a row at its float floor could
+    /// never come under `newton_tol` by halving: [`Solver::floor_may`] accepts it at the floor
+    /// at any depth, as rung C.2's coarse segment.  As (stop i, contact k, loop row l): 0, 1
+    /// or 2 and the row's index.  None where every engaged gap row resolves finer, or where
+    /// the positions' reach is off.
+    ///
+    /// The scene: #28's gearbox, whose dogs each join the 0.4 kg Output's hinge to a light
+    /// gear's on the same axis, so their `|J|` tie and the row's mass is the Output's,
+    /// 3.16e-4 kg m^2 over the lug's 0.013 m squared, 1.87 kg (rung AI.6; 1.23.1 read
+    /// `max(m)`, the Shifter's 0.415 kg).  At its step 2e-5 s, one double of the found points
+    /// at x = 0.022 m (3.5e-18 m each) over `gam` = 4e-10 / 1.87 is 3.2e-8 N, over the
+    /// default `newton_tol`.  From the dog's catch on, each step stalled there, went down two
+    /// halvings and was rescued (60508 rescues against 1.23.1's 164), until one at the
+    /// halving's floor, 2^9 x 2^9 times coarser, stood at 1.5 times its floor and the run
+    /// stopped at 2.236 s.
+    fn coarse_gap_row(&self, ev: &Eval, ctx: &Ctx) -> Option<(u8, usize)> {
+        if !self.positions_reach {
+            return None;
+        }
+        let md = &self.model;
+        let tol = md.newton_tol;
+        let (stop_gam, contact_gam, loop_gam) = self.geometric_gams(ev, ctx.h, &ctx.free);
+        for (i, &gam) in stop_gam.iter().enumerate() {
+            if ev.g[i] - ctx.gref[i] < gam * ev.lam[i] && self.stop_reach(ev, i) / gam >= tol {
+                return Some((0, i));
+            }
+        }
+        for (k, c) in ev.ck.iter().enumerate() {
+            if self.released.contains(&k) || self.patches.iter().any(|p| p.members.contains(&k)) {
+                continue;
+            }
+            let gam = contact_gam[k];
+            if !c.open
+                && c.gap.g - self.contact_gref(k) < gam * ev.lk[k]
+                && contact_reach(ev, c) / gam >= tol
+            {
+                return Some((1, k));
+            }
+        }
+        let mut row = 0;
+        for lp in &md.loops {
+            let (xa, xr) = lp.ends(&ev.joints);
+            for _ in 0..lp.rows() {
+                if (far_point(xa) + far_point(xr)) / loop_gam[row] >= tol {
+                    return Some((2, row));
+                }
+                row += 1;
+            }
+        }
+        None
+    }
+
+    /// Stop i's gap's resolution at `ev` in metres (rung AI.11b, `contact_reach`'s for a
+    /// stop): one double of each of its two world points, and each coordinate's one double
+    /// times the gap's rate on it, `sum_i |J_i| ulp(q1_i)`.
+    fn stop_reach(&self, ev: &Eval, i: usize) -> f64 {
+        let st = &self.model.stops[i];
+        let nq = self.model.nq();
+        let (pa, pb) = (&ev.joints.poses[st.a], &ev.joints.poses[st.b]);
+        let jac = ev.jg.get(i * nq..(i + 1) * nq).unwrap_or(&[]);
+        far_point(pa.point(st.pa)) + far_point(pb.point(st.pb)) + coord_reach(jac, &ev.q1)
     }
 
     /// The first taut segment (cable, segment) whose tension one double of a
@@ -5430,7 +5544,9 @@ impl Solver {
         } else {
             zeros(r.len())
         };
-        let ok = crate::linalg::at_float_floor(jm, r, x, &fixed);
+        let ok = crate::linalg::at_float_floor(jm, r, x, &fixed)
+            || (self.coarse_gap_row(ev, ctx).is_some()
+                && max_abs(&self.floor_filter(r, jm, x, ev, ctx)) < self.model.newton_tol);
         if ok {
             self.counters.at_floor += 1;
         }
@@ -5565,11 +5681,9 @@ impl Solver {
         let mt = self.train_masses(free);
         let groups = coord_groups(&self.model);
         let (stop_gam, contact_gam, loop_gam) = self.geometric_gams(ev, h, free);
-        for (i, st) in md.stops.iter().enumerate() {
-            let gam = stop_gam[i];
+        for (i, &gam) in stop_gam.iter().enumerate() {
             if ev.g[i] - ctx.gref[i] < gam * ev.lam[i] {
-                let (pa, pb) = (&ev.joints.poses[st.a], &ev.joints.poses[st.b]);
-                out[nf + ns + i] = (far(pa.point(st.pa)) + far(pb.point(st.pb))) / gam;
+                out[nf + ns + i] = self.stop_reach(ev, i) / gam;
             }
         }
         // a coupling's row (rung U.3): seated (or the equality at backlash 0) it is phi / gam
@@ -5603,7 +5717,7 @@ impl Solver {
                 continue;
             }
             if !c.open && c.gap.g - self.contact_gref(k) < gam * ev.lk[k] {
-                out[row + k] = (far(c.gap.pa) + far(c.gap.pb)) / gam;
+                out[row + k] = contact_reach(ev, c) / gam;
             }
         }
         // a patch's held modes (rung AI.8), engaged, combine their members' gaps by the mode's
