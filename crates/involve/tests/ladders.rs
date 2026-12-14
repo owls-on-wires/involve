@@ -384,6 +384,9 @@ const CASES: &[&dyn Case] = &[
     // rewritten into goal-v1.15.0's fields on Y.0's derivation (the lever's split into its hold and
     // its drag, six), the snap-fit's beam 1.14.0's joint spring, all six on RED
     &ContactLeverHold,
+    // rung AI.11b (1.24.0): GitHub #28's dog clutch's catch, its contact row coarser than
+    // newton_tol over its own gam
+    &ContactDogCatch,
     &ContactLeverDrag,
     &ContactPinSlot,
     // rung Y.3: the journal split from the pin's case, on RED until the contacts' friction
@@ -16094,6 +16097,114 @@ impl Case for ContactLeverHold {
     }
 }
 
+/// Rung AI.11b (1.24.0; GitHub #28's full scene, exhibit 0032's two-speed
+/// gearbox): a dog clutch's catch held, the contact's normal row closing on
+/// a heavy output where one double of its gap, over the row's own gam, is
+/// coarser than `newton_tol`.  A light `Gear` (a hinge on its axis, its
+/// motor at full duty) carries a radial face `dog`; a heavy `Output`,
+/// held by its joint drag D over the motor's stall torque `T_s`, turns on
+/// the same axis on a `Shifter` slide a table moves along it, which brings
+/// the lug in after the gear has turned some tens of radians.  The dog
+/// catches the lug, the gear stalls against it and the Output's drag holds
+/// both, so at the run's end:
+///
+/// - **the dog's normal force, N = `T_s` / r**: the gear's balance, its
+///   motor at stall (speed 0) against the normal, whose arm about the axis
+///   is the lug's radius r, the lug's normal along its rotation there
+///   (asserted, so the arm is r and not less);
+/// - **the gear's drift over the hold's last `HOLD` s, 0**.
+///
+/// Its two coordinates' `|J|` on the row tie (one radius, one axis), so the
+/// row's mass is the Output's, its inertia over r^2 (rung AI.6's
+/// `gam_row`), and at the scene's step one double of the found points over
+/// that gam is over `newton_tol`; at the catch the gear's angle, tens of
+/// radians, resolves to `ulp(q)` times r more.  Before AI.11b the step
+/// stalled there at every halving and the run stopped at the catch ("the
+/// contact row of contact \"dog\" ... not at float64's floor (2.83 times
+/// it)", 1.834471 s): the row's floor counted neither the coordinates'
+/// doubles nor that halving makes it coarser.
+///
+/// Static.  Tolerances: the gear's momentum row's acceptance, `newton_tol`
+/// (N m) over the arm onto N; the drift a residual torque `newton_tol` makes
+/// over `HOLD` on the gear's inertia, `newton_tol HOLD^2 / I`.
+struct ContactDogCatch;
+
+impl ContactDogCatch {
+    /// The hold read at the run's end, s: the run's last 0.2 s, after the catch.
+    const HOLD: f64 = 0.2;
+
+    /// (`T_s`, r, the gear's inertia about its axis, the run's duration).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn of(scene: &Json) -> (f64, f64, f64, f64) {
+        no_gravity(scene);
+        let (ts, _, limit) = motor_line(scene, "Gear");
+        assert!(limit.is_none(), "the gear's motor without a torque limit");
+        let (og, ag) = hinge_on_world(scene, "Gear");
+        let out = body(scene, "Output");
+        let oo = out.get("position").map_or([0.0; 3], v3);
+        let ao = axis_of(scene, "Output");
+        assert!(
+            norm(cross(ag, ao)) <= 1e-12 && norm(cross(sub(oo, og), ag)) <= 1e-12,
+            "the Output on the gear's axis: their |J| on the dog's row tie"
+        );
+        let g = guide_of(scene, "Output", "lug");
+        let p = add(oo, qrot(body_turn(out), v3(path(g, &["point"]))));
+        let n = world_dir(scene, "Output", v3(path(g, &["normal"])));
+        let d = sub(p, og);
+        let radial = sub(d, scale(dot(d, ag), ag));
+        let r = norm(radial);
+        assert!(
+            dot(n, ag).abs() <= 1e-12 && dot(n, radial).abs() <= 1e-12 * r,
+            "the lug's normal along its rotation: the normal's arm is the radius"
+        );
+        let drag = arr(path(scene, &["tendons", "joints"]))
+            .iter()
+            .find(|j| st(j, "body") == "Output")
+            .map_or(0.0, |j| num(path(j, &["drag"])));
+        assert!(drag > ts, "the Output's drag holds the stalled motor");
+        let w = hinge_inertia(scene, "Gear");
+        let t = num(path(scene, &["scenario", "duration"]));
+        (ts, r, w, t)
+    }
+}
+
+impl Case for ContactDogCatch {
+    fn name(&self) -> &'static str {
+        "contact_dog_catch"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let (ts, r, i, _) = Self::of(scene);
+        let tol = newton_tol_of(scene);
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "dog's normal force, T_s / r, r = {r} m (N; contact_normal)"
+                )),
+                value: ts / r,
+                tol: tol / r,
+            },
+            Expected {
+                quantity: "gear's drift over the hold, its motor stalled on the dog (rad)",
+                value: 0.0,
+                tol: tol * Self::HOLD * Self::HOLD / i,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let (_, _, _, t) = Self::of(&out.run.scene);
+        let last = out.run.t.len() - 1;
+        let from = frame_from(&out.run.t, t - Self::HOLD);
+        let q = out.run.dof("q", "Gear");
+        vec![contact_force(out, "dog")[last], q[last] - q[from]]
+    }
+}
+
 // The proposal (the section's head): as `contact_lever_hold`'s, the pull over mu N.
 /// Q.0's row 26 dragging (rung Y.1, Y.0's 9.1 and its M5): the lever and
 /// block of [`ContactLeverHold`] ([`LeverTip`]), the pull F over mu N, so
@@ -23750,6 +23861,11 @@ const FLOOR_ULPS: f64 = 16.0;
 /// with none.
 const CATCHES: &[(&str, &str)] = &[
     (
+        "contact_dog_catch",
+        "#28's dog clutch: the gear's dog, turning at its motor's speed, catching the Output's \
+         lug and stopped there at once, the contact's catch (rung AI.11b)",
+    ),
+    (
         "contact_coplanar_handover",
         "#29's can, its band over the plate's back border, the plate's face taking half the load \
          as the two faces become one patch (rung AI.8)",
@@ -23974,6 +24090,11 @@ fn soft_so_far(walked: &Walked) -> Vec<f64> {
 /// scene and fails a run with one that is not named here, and a run named
 /// here with none.
 const CORNERS: &[(&str, &str)] = &[
+    (
+        "contact_dog_catch",
+        "#28's shifter's angle table, held at 0 to 1.6 s, moved to its stop and held there: its two \
+         jumps in rate carry the Output along its axis (rung AI.11b)",
+    ),
     (
         "contact_border_drop",
         "#18's table, its velocity drive starting at speed: one jump in rate at the start, which \
