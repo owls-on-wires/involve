@@ -56,7 +56,10 @@
 //! that crashes on a red case fails.  Until rung AK.2 the command did not
 //! exist and a red case was held by its refusal (`unknown command
 //! "guides"`, exit 64); since then the fitter runs on every case, and a
-//! case leaves RED only by its rung, when its rows hold.
+//! case leaves RED only by its rung, when its rows hold.  Since rung AK.3
+//! RED is empty: every case's rows must hold, and
+//! `each_fit_case_prints_the_same_bytes_twice` holds each run's output to
+//! the same bytes on a second run.
 //!
 //! **The oracle's own check**: every derived patch, written as a guide of a
 //! fixed body whose mesh is the run's STL, passes `involve check`'s
@@ -103,18 +106,9 @@ const CURVE_DIHEDRAL: f64 = 0.5;
 
 /// The cases committed red, and what each waits for in 1.25.0's plan.
 /// Emptied as the fitter passes them: the prism left at rung AK.2 (faces,
-/// cylinders, sharp edges and the deflection).
-const RED: &[(&str, &str)] = &[
-    // its rows hold since AK.2 (the rim and the annulus with a hole came
-    // with the faces and bores); it leaves RED with its rung's siblings
-    ("tube", "its rung (AK.3), which takes it off RED"),
-    (
-        "filleted_block",
-        "the fillet, a straight edge of radius_minor > 0 (AK.3)",
-    ),
-    ("holed_plate", "the aperture beside the rectangle (AK.3)"),
-    ("rounded_ring", "the torus edge (AK.3)"),
-];
+/// cylinders, sharp edges and the deflection), the other four at AK.3 (the
+/// tube's rims, the fillet as a straight edge, the aperture, the torus).
+const RED: &[(&str, &str)] = &[];
 
 /// A case: its folder's name and its derivation.
 struct Case {
@@ -1930,6 +1924,51 @@ fn every_fit_case_holds() {
         failed.is_empty(),
         "fit ladder rows that do not hold: {failed:#?}"
     );
+}
+
+/// The fitter's output is a function of the mesh alone (rung AK.3's pass
+/// line): each run of each case, fitted twice, prints the same bytes on
+/// stdout and on stderr.
+#[test]
+fn each_fit_case_prints_the_same_bytes_twice() {
+    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "fit-twice");
+    let mut n = 0;
+    for case in CASES {
+        for run in runs(case) {
+            let (stl, _) = write_mesh(case.name, &run, &dir);
+            let mut words = vec!["guides".to_string(), stl.display().to_string()];
+            if let Some(d) = run.deflection {
+                words.push("--deflection".into());
+                words.push(format!("{d:e}"));
+            }
+            for json in [false, true] {
+                let mut w = words.clone();
+                if json {
+                    w.push("--json".into());
+                }
+                let argv: Vec<&str> = w.iter().map(String::as_str).collect();
+                let first = involve(&argv);
+                let second = involve(&argv);
+                assert_eq!(first.0, 0, "{} ({}): {}", case.name, run.label, first.2);
+                assert!(
+                    first == second,
+                    "{} ({}), --json {json}: two runs differ",
+                    case.name,
+                    run.label
+                );
+                println!(
+                    "{:<15} {:<34} --json {json:<5}  {} + {} bytes, twice the same",
+                    case.name,
+                    run.label,
+                    first.1.len(),
+                    first.2.len()
+                );
+                n += 1;
+            }
+        }
+    }
+    let runs_n: usize = CASES.iter().map(|c| runs(c).len()).sum();
+    assert_eq!(n, 2 * runs_n, "every run, with and without --json");
 }
 
 /// The oracle's check is not vacuous: the tube's outside a millimetre
