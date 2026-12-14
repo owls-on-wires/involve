@@ -31,8 +31,8 @@
 //!   against the joint pin it is;
 //! - [`loops`]: `pin` and `singular` (rung W.5, 1.13.0), each closed loop
 //!   closed at every pose of the stroke: a pin the drives leave open, a
-//!   loop at a dead point as its drives move it, a loop laid at a dead
-//!   point with friction on it (rung AJ.8);
+//!   loop at a dead point as its drives move it (rung AJ.8's loop laid
+//!   at a dead point with friction on it retired at rung AI.7);
 //! - [`laws`]: `law` (rung Z.5, 1.16.0), each law between two joints: a
 //!   face its drive pushes up at or past the jam angle, a holding face's
 //!   margin (a note), a lift-off along the stroke at the drive's rate, and
@@ -154,8 +154,9 @@ pub enum Class {
     /// GitHub #25) was retired at rung AI.6 (1.24.0), whose step runs it.
     Pin,
     /// A closed loop at a dead point as its drives move it (rung W.5,
-    /// 1.13.0), or laid within its bound of a dead point with a friction
-    /// row on the loop (rung AJ.8, 1.23.1, GitHub #22).
+    /// 1.13.0).  Rung AJ.8's WARN for one laid at a dead point with a
+    /// friction row on the loop (1.23.1, GitHub #22) was retired at rung
+    /// AI.7 (1.24.0), whose determined-row rule runs it rigidly.
     Singular,
     /// A screw that self-locks with no drive to turn it (rung X.5,
     /// 1.14.0).
@@ -619,9 +620,7 @@ pub fn design_check(scene: &Scene) -> Result<Report, CheckError> {
             contacts::several(scene, &st, &mut found);
             // the laws (rung Z.5, 1.16.0): nothing for a scene without one
             laws::check(scene, &st, &mut found, &mut notes);
-            // the closed loops (rung W.5, 1.13.0): nothing for a scene without a pin or slot;
-            // since rung AJ.8 (1.23.1's item 7, GitHub #22) the lay within the bound of a dead
-            // point with friction on the loop too
+            // the closed loops (rung W.5, 1.13.0): nothing for a scene without a pin or slot
             loops::check(&st, &mut found);
             // each pin's load against its break_load (rung AA.5, 1.17.0): nothing for a scene
             // without a pin that gives one

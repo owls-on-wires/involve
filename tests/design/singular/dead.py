@@ -4,8 +4,9 @@ Run ONCE, by hand, from the repository's root (the standard library only):
 
     python3 -I tests/design/singular/dead.py
 
-No test runs it or any Python; the files it writes are committed. The warned
-scene, singular/dead_friction, is GitHub #22's minimal (issues/triage-2026-12-12,
+No test runs it or any Python; the files it writes are committed. The scene
+rung AJ.8 warned (a WARN rung AI.7 retired: its run is rigid since the
+determined-row rule), singular/dead_friction, is GitHub #22's minimal (issues/triage-2026-12-12,
 0026/minimal.json) committed as its report wrote it, its meshes under its
 `meshes/`: a crank-rocker (crank 20 mm, coupler 90 mm, rocker 50 mm, ground
 80 mm) laid at its extended dead point, crank and coupler in line, an arm on

@@ -2710,90 +2710,104 @@ fn strict_twin(dir: &Path, to: &Path) -> PathBuf {
     p
 }
 
-/// The pass line's two WARNs (rung AI.5) through the binary, each held to what the run
-/// does: #22's crank-rocker laid at its dead point with its pad's friction
-/// (`singular/dead_friction`, region `loop knee: friction of contact rub`) and #23's tote on
-/// four coplanar pads with friction (`contact/coplanar_four`, region `contacts
-/// tote_c1|tote_c2|tote_c3|tote_c4: coplanar`).  Each reason names
-/// `tendons.settings.strict` and the regularized fallback.  As laid, the dead point's says
-/// the fallback takes the step where the rigid one fails, its answer the regularized one; since
-/// rung AI.7 its rigid step does not fail (the determined-row rule: the pad's stuck row repeats
-/// a rate the loop and its normal fix), so its run runs through with no step regularized,
-/// `strict` true or not (exit 0, no `regularized` on stdout; until AI.7 it ran through the
-/// fallback and, strict, stopped).  The pads' says the fallback leaves their normal rows rigid
-/// and the run can still stop, and its run does (exit 1, "nor does its regularized step");
-/// with `strict` true it says the fallback is not tried, and the run stops so, the stop naming
-/// `strict`.  Each clean twin (the crank laid 0.25 rad past, the tote on three pads) has no
-/// WARN of its region.
+/// The pass line's WARN (rung AI.5) through the binary, held to what the run does: #23's
+/// tote on four coplanar pads with friction (`contact/coplanar_four`, region `contacts
+/// tote_c1|tote_c2|tote_c3|tote_c4: coplanar`).  Its reason names `tendons.settings.strict`
+/// and the regularized fallback, says the fallback leaves the normal rows rigid and the run
+/// can still stop, and its run does (exit 1, "nor does its regularized step"); with `strict`
+/// true it says the fallback is not tried, and the run stops so, the stop naming `strict`.
+/// The clean twin (the tote on three pads) has no WARN of its region.  AI.5's other one, #22's
+/// dead point with friction, was retired at rung AI.7: its run is held by
+/// `a_dead_point_with_friction_runs_and_is_not_warned`.
 #[test]
 fn the_fallbacks_warns_say_what_the_run_does() {
     let d = tmp("fallback_warns");
-    for (rel, clean, region, goes_on) in [
-        (
-            "singular/dead_friction",
-            "singular/dead_friction_past",
-            "loop knee: friction of contact rub",
-            true,
-        ),
-        (
-            "contact/coplanar_four",
-            "contact/coplanar_three",
-            "contacts tote_c1|tote_c2|tote_c3|tote_c4: coplanar",
-            false,
-        ),
-    ] {
-        let laid = fixture(rel);
-        let twin = strict_twin(laid.parent().unwrap(), &d.join(rel).join("strict"));
-        for (sc, strict) in [(&laid, false), (&twin, true)] {
-            let (_, doc) = check_json(sc, &[]);
-            let f: Vec<&Json> = arr(doc.get("findings").unwrap())
-                .iter()
-                .filter(|f| s(f, "region") == region)
-                .collect();
-            assert_eq!(f.len(), 1, "{rel} strict {strict}: {doc:?}");
-            assert_eq!(s(f[0], "level"), "WARN");
-            let reason = s(f[0], "reason");
-            println!("{rel} (strict {strict}): {reason}");
-            for want in ["`tendons.settings.strict`", "regularized fallback"] {
-                assert!(reason.contains(want), "{want} in {reason}");
-            }
-            assert_eq!(reason.contains("is true"), strict, "{reason}");
-            assert_eq!(
-                reason.contains("its answer near that step the regularized one"),
-                goes_on && !strict,
-                "{reason}"
-            );
-            assert_eq!(reason.contains("can still stop"), !goes_on, "{reason}");
-            let out = d.join(rel).join(format!("out-{strict}"));
-            let o = run(&[&"run", sc, &"--out", &out, &"--no-pack", &"--no-check"]);
-            let (so, se) = (text(&o.stdout), text(&o.stderr));
-            println!(
-                "  run: exit {:?}: {}{}",
-                o.status.code(),
-                so.trim(),
-                se.trim()
-            );
-            if goes_on {
-                // rigid through since rung AI.7, strict or not
-                assert_eq!(o.status.code(), Some(0), "{se}");
-                assert!(!so.contains(" regularized"), "{so}");
-            } else {
-                assert_eq!(o.status.code(), Some(1), "{so}");
-                assert!(se.contains("the step does not converge"), "{se}");
-                if strict {
-                    assert!(se.contains("`strict`") && se.contains("not tried"), "{se}");
-                } else {
-                    assert!(se.contains("nor does its regularized step"), "{se}");
-                }
-            }
+    let (rel, clean, region) = (
+        "contact/coplanar_four",
+        "contact/coplanar_three",
+        "contacts tote_c1|tote_c2|tote_c3|tote_c4: coplanar",
+    );
+    let laid = fixture(rel);
+    let twin = strict_twin(laid.parent().unwrap(), &d.join(rel).join("strict"));
+    for (sc, strict) in [(&laid, false), (&twin, true)] {
+        let (_, doc) = check_json(sc, &[]);
+        let f: Vec<&Json> = arr(doc.get("findings").unwrap())
+            .iter()
+            .filter(|f| s(f, "region") == region)
+            .collect();
+        assert_eq!(f.len(), 1, "{rel} strict {strict}: {doc:?}");
+        assert_eq!(s(f[0], "level"), "WARN");
+        let reason = s(f[0], "reason");
+        println!("{rel} (strict {strict}): {reason}");
+        for want in ["`tendons.settings.strict`", "regularized fallback"] {
+            assert!(reason.contains(want), "{want} in {reason}");
         }
-        let (_, doc) = check_json(&fixture(clean), &[]);
+        assert_eq!(reason.contains("is true"), strict, "{reason}");
         assert!(
-            arr(doc.get("findings").unwrap())
-                .iter()
-                .all(|f| !s(f, "region").ends_with(region.rsplit(": ").next().unwrap())),
-            "{clean}: {doc:?}"
+            !reason.contains("its answer near that step the regularized one"),
+            "{reason}"
         );
+        assert!(reason.contains("can still stop"), "{reason}");
+        let out = d.join(rel).join(format!("out-{strict}"));
+        let o = run(&[&"run", sc, &"--out", &out, &"--no-pack", &"--no-check"]);
+        let (so, se) = (text(&o.stdout), text(&o.stderr));
+        println!(
+            "  run: exit {:?}: {}{}",
+            o.status.code(),
+            so.trim(),
+            se.trim()
+        );
+        assert_eq!(o.status.code(), Some(1), "{so}");
+        assert!(se.contains("the step does not converge"), "{se}");
+        if strict {
+            assert!(se.contains("`strict`") && se.contains("not tried"), "{se}");
+        } else {
+            assert!(se.contains("nor does its regularized step"), "{se}");
+        }
+    }
+    let (_, doc) = check_json(&fixture(clean), &[]);
+    assert!(
+        arr(doc.get("findings").unwrap())
+            .iter()
+            .all(|f| !s(f, "region").ends_with(": coplanar")),
+        "{clean}: {doc:?}"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// GitHub #22 (triage 0026): `singular/dead_friction` (#22's minimal, a crank-rocker laid at
+/// its dead point with a pad's friction on the rocker), its twins `singular/dead_friction_past`
+/// (the crank laid 0.25 rad past) and `singular/dead_friction_mu0` (the pad at mu 0).  Rung
+/// AJ.8 warned the first (region `loop knee: friction of contact rub`), predicting the stop
+/// its run made 2.7 ms in; rung AI.2's fallback ran it with regularized steps, and rung
+/// AI.7's determined-row rule (the pad's stuck row repeats a rate the loop's rows and the
+/// pad's normal fix, so it takes the slip at its rate's sign) runs it rigidly.  A WARN
+/// predicting a stop the step no longer makes is a wrong one, so the owner's ruling on AI.7
+/// retired it, as AJ.10's pin WARN was at AI.6 (#30's lesson).  Held here both ways: no
+/// `singular` finding on any of the three, and each run exits 0 with no step regularized,
+/// the minimal with `strict` true too (a change that brings the stop back fails here).
+#[test]
+fn a_dead_point_with_friction_runs_and_is_not_warned() {
+    let d = tmp("dead_friction");
+    let minimal = fixture("singular/dead_friction");
+    let strict = strict_twin(
+        minimal.parent().unwrap(),
+        &d.join("dead_friction").join("strict"),
+    );
+    for (name, sc) in [
+        ("dead_friction", minimal.clone()),
+        ("dead_friction_past", fixture("singular/dead_friction_past")),
+        ("dead_friction_mu0", fixture("singular/dead_friction_mu0")),
+        ("dead_friction strict", strict),
+    ] {
+        let f = findings_of(&sc, "singular");
+        assert!(f.is_empty(), "{name}: {f:?}");
+        let out = d.join("out").join(name.replace(' ', "_"));
+        let o = run(&[&"run", &sc, &"--out", &out, &"--no-pack", &"--no-check"]);
+        let so = text(&o.stdout);
+        println!("{name}: exit {:?}: {}", o.status.code(), so.trim());
+        assert_eq!(o.status.code(), Some(0), "{name}: {}", text(&o.stderr));
+        assert!(!so.contains(" regularized"), "{name}: {so}");
     }
     let _ = std::fs::remove_dir_all(&d);
 }

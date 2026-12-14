@@ -153,9 +153,10 @@ each twin to its change, and
 `COPLANAR_ANGLE` and `COPLANAR_OFFSET` from the minimals.
 
 The fifth, the dead point with friction on the loop (rung AJ.8, GitHub
-#22), is judged in the singular class and lists itself in
-`singular/fixtures.json` by region: `singular/dead_friction` (WARN,
-`loop knee: friction of contact rub`) is #22's minimal as its report
+#22), was judged in the singular class until rung AI.7 retired it, and
+lists itself in `singular/fixtures.json` by region: `singular/dead_friction`
+(none since AI.7; AJ.8's WARN was `loop knee: friction of contact rub`) is
+#22's minimal as its report
 wrote it, its meshes under `meshes/` (a crank-rocker laid with crank and
 coupler in line, a pad with mu 0.6 resting on a plate from an arm on the
 rocker, the crank on a slow motor), and `singular/dead.py` (`python3 -I
@@ -163,21 +164,23 @@ tests/design/singular/dead.py`) writes its twins beside it, each a
 change the report ran: `singular/dead_friction_past` (none, the crank
 laid 0.25 rad past the dead point, the report's three fields) and
 `singular/dead_friction_mu0` (none, the pad's mu 0). The minimal's run
-stops at 0.0027 s and both twins run. `crates/design/src/loops.rs`'s
-`the_dead_points_bound_is_straddled_by_sigma_s` lays the minimal where
-its ratio is half and twice the bound and holds both twins to their
-change.
+stopped at 0.0027 s until rung AI.7, whose determined-row rule (the pad's
+stuck row repeats a rate the loop and the pad's normal fix, so it takes
+the slip at its rate's sign) runs it rigidly with no step regularized, as
+both twins run; a WARN predicting a stop the step no longer makes is a
+wrong one, so the owner's ruling on AI.7 retired it, as AJ.10's pin WARN
+was at AI.6. `crates/involve/tests/design.rs`'s
+`a_dead_point_with_friction_runs_and_is_not_warned` holds the three to
+no finding and to their runs.
 
-Since rung AI.5 (1.24.0's item 6) the five WARNs above (the holding
-jam, the friction faces, the coplanar pads, the handover and the dead
-point with friction) end their reason with what the regularized
+Since rung AI.5 (1.24.0's item 6) the WARNs above (the holding jam, the
+friction faces, the coplanar pads and the handover; the dead point with
+friction too until AI.7 retired it) end their reason with what the regularized
 fallback does for the configuration and name `tendons.settings.strict`
 (`crates/design/src/fallback.rs`). No fixture changed: the warned and
-clean pairs are the ones above, and the pass line's two, #22's
-`singular/dead_friction` against `singular/dead_friction_past` and
-#23's `contact/coplanar_four` against `contact/coplanar_three`, are held
-to their runs by `crates/involve/tests/design.rs`'s
-`the_fallbacks_warns_say_what_the_run_does`, each warned scene also
+clean pairs are the ones above, and #23's `contact/coplanar_four`
+against `contact/coplanar_three` is held to its runs by `crates/involve/tests/design.rs`'s
+`the_fallbacks_warns_say_what_the_run_does`, the warned scene also
 given `strict` true in a scratch folder (none committed: no committed
 scene gives `strict`, as the scene crate's
 `no_committed_scene_gives_strict` holds).

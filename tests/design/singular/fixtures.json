@@ -21,8 +21,8 @@
   "scene": "singular/dead_friction/scene.json",
   "class": "singular",
   "region": "loop knee: friction of contact rub",
-  "want": "WARN",
-  "why": "GitHub #22's minimal (triage 0026): a crank-rocker laid at its dead point, crank and coupler in line, with a pad's friction (mu 0.6) on the rocker (the run stops at 0.0027 s)"
+  "want": "none",
+  "why": "GitHub #22's minimal (triage 0026): a crank-rocker laid at its dead point, crank and coupler in line, with a pad's friction (mu 0.6) on the rocker; rung AJ.8 warned it (the run stopped at 0.0027 s), rung AI.7's determined-row rule runs it rigidly and retired the WARN"
  },
  {
   "scene": "singular/dead_friction_past/scene.json",

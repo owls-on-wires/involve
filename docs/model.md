@@ -1878,14 +1878,14 @@ them; what it does not yet run is a configuration the rigid step cannot
 settle, stopping with "the step does not converge" and the row it
 failed on named: those named below ("Where the step cannot settle them
 yet") and a loop laid at a dead point with a contact's friction on it
-("Closed loops"), each of which the design check warns of at the lay.
+("Closed loops"), each of which 1.23.1's design check warned of at the lay.
 Since 1.24.0 the regularized step ("The step") finishes two of them,
 a law's holding face past the jam angle reached with speed (#19's
 ratchet) and a free body on two friction faces of a moving part (#21's
 cup), and the rigid step settles a third, the loop at its dead point
 with a contact's friction (#22's crank-rocker: the pad's tangent rows
 read a rate the loop and its normal fix, "A row whose rate the other
-rows fix" in "Friction at a joint"); the others still stop. A cylinder or an edge given over part of a turn (`a0`, `a1`) is
+rows fix" in "Friction at a joint"), and its WARN is retired; the others still stop. A cylinder or an edge given over part of a turn (`a0`, `a1`) is
 met at its range's nearer end where its nearest point lies outside the
 range, but beyond a face's border the gap reads the whole cylinder's
 radius: such a patch must not pass a face's border while its nearest
@@ -2200,12 +2200,11 @@ friction they do not name ("Where the step cannot settle them yet").
 Nor does a law's friction settle a closed loop laid at a dead point: a
 law with `mu` whose stuck friction holds a joint of a loop that is at
 the dead point of its other joints with that joint held holds the same
-motion as the loop's rows, and the run may stop there (GitHub #22's
-case, there a contact's pad); the design check warns at the lay
-(`singular`, region `loop PINS: friction of law NAME`), and the way
-round it is the loop laid away from its dead point (#22's crank 0.25
-rad past it ran) or no friction at the point ("Closed loops", "A dead
-point with friction on the loop").
+motion as the loop's rows (GitHub #22's case, there a contact's pad).
+1.23.1's design check warned of it at the lay; since 1.24.0 the WARN is
+retired: a law's friction keeps its stick in any loop, and the run
+settles #22's contact case rigidly ("Closed loops", "A dead point with
+friction on the loop").
 A follower seated on a
 steep face at a fine step can stop the run: the face's line reads q_a
 only to its slope times the spacing of doubles at q_a, and where that is
@@ -2277,11 +2276,9 @@ friction), `law_open_and_close_are_one_event_a_spell_at_the_step`,
 face, rung AJ.9), `a_held_law_at_its_reach_writes_no_law_spell`
 (a law the step holds loaded writes no spell, rung AJ.9),
 `a_pawls_clicks_are_law_closes_each_on_the_next_tooth` (rung Z.5's
-events), `a_lay_at_a_dead_point_with_friction_on_the_loop_is_warned`
-and `tests/design/singular/dead_friction` (rung AJ.8: a friction row on a
-loop laid at its dead point, warned at the lay),
-`a_law_with_friction_on_the_loop_is_judged_as_a_contact_is` (rung AJ.10:
-a law's friction on that loop, warned as the contact's),
+events), `a_dead_point_with_friction_runs_and_is_not_warned`
+and `tests/design/singular/dead_friction` (rungs AJ.8 and AI.7: a friction
+row on a loop laid at its dead point, run rigidly and not warned),
 `docs/examples/18-cam/claims.json` (a cam's lift
 at three angles, its lift-off speed read at its nose, and a ratchet's
 hold), `the_cams_lift_lift_off_speed_and_hold_are_derived_from_its_scene`;
@@ -2881,21 +2878,14 @@ slips at its bound as the rocker breaks away. A drag whose rate the loop
 fixes is the slip's (the paragraph above); where the loop's rows at its
 dead point no longer fix it (their span, within sigma_s, no longer holds
 the drag's row) its stick returns; a law's friction keeps its stick in
-any loop. The design check warns at the lay, `singular` with the
-region `loop PINS: friction of ELEMENT` ("The design check"), where the
-loop's rows, the held coordinate's column removed with the driven ones',
-have a least singular value under sqrt(eps_p / L) times their largest,
-the same bound as the run's `loop_singular`; it does not judge whether
-the friction sticks. Since 1.24.0 its reason says the run takes the
-regularized fallback where the rigid step fails there, and that
-`tendons.settings.strict` true stops it instead ("The design check",
-"The WARNs at the lay that name `strict`"). The bound is wider than the stop: it warns #22's
-minimal laid to about 0.028 rad past its dead point (`the_dead_points_bound_is_straddled_by_sigma_s` finds where, and
-holds this page to it). The way round it: lay the loop away from its
-dead point (#22's crank laid 0.25 rad past it,
-`tests/design/singular/dead_friction_past`, runs), or no friction on the
-held part (its pad frictionless,
-`tests/design/singular/dead_friction_mu0`, runs).
+any loop. 1.23.1's design check warned of the lay (`singular`, region
+`loop PINS: friction of ELEMENT`), predicting the stop; since 1.24.0 the
+step no longer makes it, so the WARN is retired, a finding that predicts
+a stop the step does not make being a wrong one: #22's minimal and its
+twins, the crank laid 0.25 rad past
+(`tests/design/singular/dead_friction_past`) and the pad frictionless
+(`tests/design/singular/dead_friction_mu0`), each run with no step
+regularized and no finding.
 
 **What a run writes.** `tendon.npz` has `pin_force`, each pin's and
 slot's force on its `body_a` in the world, three columns a loop, the
@@ -2936,10 +2926,9 @@ rocker's angle the drag-free linkage's),
 `a_rate_a_loop_fixes_is_determined_and_a_free_loops_is_not`,
 `a_drag_inside_an_undriven_loop_holds_it_against_a_weak_motor` (a drag
 inside a loop),
-`a_lay_at_a_dead_point_with_friction_on_the_loop_is_warned`,
-`the_dead_points_bound_is_straddled_by_sigma_s`,
-`a_friction_row_that_over_constrains_the_loop_is_not_judged` (rung AJ.8:
-a dead point with friction on the loop, the fixtures
+`a_dead_point_with_friction_runs_and_is_not_warned` (rungs AJ.8 and
+AI.7: a dead point with friction on the loop, run and not warned, the
+fixtures
 `tests/design/singular/dead_friction`,
 `tests/design/singular/dead_friction_past` and
 `tests/design/singular/dead_friction_mu0`),
@@ -4018,20 +4007,11 @@ The classes, each with its rule:
   region `loop PINS: JOINTS` names the loop's pins and slots and the
   driven joints; the reason gives the pose's time, the value and the
   bound. A loop with more rows than free joints is the `pin` class's, and
-  one no drive moves is not judged. Since 1.23.1 (GitHub #22) a second
-  WARN in the class judges the lay itself, a loop a drive moves or not:
-  for each friction row on the loop (a contact with `mu` over zero, on
-  the coordinates of its two bodies' chains; a joint's `mu` or `drag`,
-  on its own; a law with `mu`, on its two), the loop's rows with that
-  coordinate's column removed beside the driven ones' have a least
-  singular value under sqrt(eps_p / L) times their largest, the stuck
-  friction holding the joint as a drive would and the loop at the dead
-  point of the others. Its region `loop PINS: friction of ELEMENT`
-  (`contact NAME`, `joint BODY`, `law NAME`), its reason the joint held,
-  the ratio and the bound; a block left with more rows than joints is
-  not judged (the run's `loop_determined` takes it). "Closed loops", "A
-  dead point with friction on the loop", says what the run does there
-  and the ways round it.
+  one no drive moves is not judged. 1.23.1 (GitHub #22) added a second
+  WARN in the class, a loop laid at a dead point with a friction row on
+  it (region `loop PINS: friction of ELEMENT`), predicting a stop; since
+  1.24.0 the run settles that lay rigidly, so the WARN is retired
+  ("Closed loops", "A dead point with friction on the loop").
 - `screw`: judged from the scene alone, before the stroke, as the
   coupling's lock is. A screw's thread self-locks when its lead angle is
   at or under its friction angle, mu_eff = `mu / cos(flank_angle)` at or
@@ -4210,37 +4190,33 @@ The classes, each with its rule:
   `design.gravity_tolerance` (0.05) of `design.gravity_standard` (9.81)
   m/s^2; a span longer than `design.span_most` (10) m.
 
-**The WARNs at the lay that name `strict` (1.24.0).** Five WARNs
+**The WARNs at the lay that name `strict` (1.24.0).** Four WARNs
 judge a configuration the rigid step may not settle ("Regularized
 friction"), and since 1.24.0 each ends its reason with what the
 regularized fallback does there and names `tendons.settings.strict`, as
-the scene gives it. Two are the decision's own: a loop laid at a dead
-point with a stuck friction on it (`singular`, region `loop PINS:
-friction of ELEMENT`, GitHub #22) and a body on four or more coplanar
-contacts (with or without friction, as "Contacts" states
-it; `stop`, region `contacts A|B|C|D: coplanar`,
-GitHub #23); the others are the holding jam (`law NAME: holding jam`,
+the scene gives it. One is the decision's own: a body on four or more
+coplanar contacts (with or without friction, as "Contacts" states it;
+`stop`, region `contacts A|B|C|D: coplanar`, GitHub #23); the decision's
+other, a loop laid at a dead point with a stuck friction on it (`loop
+PINS: friction of ELEMENT`, GitHub #22), is retired, since 1.24.0's
+determined-row rule settles its dead point rigidly, no step regularized,
+`strict` or not. The others are the holding jam (`law NAME: holding jam`,
 #19), the friction faces (`contacts A|B: friction faces`, #21) and the
 handover (`contacts A|B: handover`, #29). What each says is what its
 fixture's run does. A stall in friction rows (the jam, the friction
-faces, the dead point) is one the fallback takes: the reason says the
+faces) is one the fallback takes: the reason says the
 run solves that step again with every friction row on a smooth law and
 counts it, its answer near that step the regularized one (a regularized
 step that fails too stops the run, both attempts named),
-and that `strict` true stops it there instead
-(#22's minimal ran through its dead point with its regularized steps
-counted, and stopped under `strict`, until 1.24.0's determined-row rule
-settled its dead point rigidly: it runs through with no step
-regularized, `strict` or not, and its WARN, whose words are conditional,
-still fires). A stall in normal rows
+and that `strict` true stops it there instead. A stall in normal rows
 (the coplanar pads, the handover) is one it does not: the reason says
 the fallback leaves those rows rigid, so the run can still stop there
 with or without `strict`, both attempts named (#23's minimal stops so).
 A scene that sets `strict` true reads, in each, that the fallback is not
-tried. None of the five fires on a docs example or on a ladder case
-other than the three of their configurations, `tests/ladders/soft_cup`,
-`tests/ladders/dead_point_rub` and `tests/ladders/soft_jam`, which are
-#21's, #22's and #19's scenes and draw their own issue's WARN.
+tried. None of the four fires on a docs example or on a ladder case
+other than the two of their configurations, `tests/ladders/soft_cup` and
+`tests/ladders/soft_jam`, which are #21's and #19's scenes and draw their
+own issue's WARN; #22's `tests/ladders/dead_point_rub` draws none.
 
 A finding's region names where it is (`cable/segment k/body`,
 `cable/node k`, `stop A.f|B.g`, `body B/mass`); its reason gives the
@@ -4252,9 +4228,7 @@ Proved by: `each_class_triggers_and_just_does_not`,
 `the_words_say_what_the_run_does`,
 `no_fallback_warn_on_a_docs_example_or_a_ladder_case_but_the_fallbacks`,
 `the_fallbacks_warns_say_what_the_run_does` (rung AI.5: the WARNs at
-the lay that name `strict`, the fixture pairs
-`tests/design/singular/dead_friction` and
-`tests/design/singular/dead_friction_past`,
+the lay that name `strict`, the fixture pair
 `tests/design/contact/coplanar_four` and
 `tests/design/contact/coplanar_three`),
 `the_table_names_each_finding`, `check_refuses_when_enforced`,
@@ -4364,10 +4338,8 @@ and `tests/design/pin/law/driven`, none warned since 1.24.0, each run),
 `the_toggle_draws_singular_at_its_toggle_and_none_before_it` (the
 fixtures `tests/design/singular/toggle`, `tests/design/singular/near` and
 `tests/design/singular/short`),
-`a_lay_at_a_dead_point_with_friction_on_the_loop_is_warned`,
-`the_dead_points_bound_is_straddled_by_sigma_s`,
-`a_friction_row_that_over_constrains_the_loop_is_not_judged` (rung AJ.8,
-the fixtures `tests/design/singular/dead_friction`,
+`a_dead_point_with_friction_runs_and_is_not_warned` (rungs AJ.8 and
+AI.7, none warned since 1.24.0, each run: the fixtures `tests/design/singular/dead_friction`,
 `tests/design/singular/dead_friction_past` and
 `tests/design/singular/dead_friction_mu0`),
 `the_quasi_static_reactions_are_the_carried_weights_and_loads`,
@@ -4785,8 +4757,9 @@ clicks, its landings named as catches), `hang_static_stretch`,
 `the_steps_own_damping_is_backward_eulers_rate` (rung AJ.13: backward Euler's share kept a step, at two steps), `a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame` (a joint's drag booked as slide);
 `the_energy_balance_holds_on_every_ladder_case` for the regularized
 step's booking (rung AI.3: the ladder's cup, #21's disc in a two-face
-cup, and its dead point each book their soft steps at the step, the term
-named in the walk's soft columns, and their balances close).
+cup, books its soft steps at the step, the term named in the walk's soft
+columns, and its balance closes; #22's dead point did too until rung
+AI.7 ran it rigid).
 
 ## The output quantities
 
