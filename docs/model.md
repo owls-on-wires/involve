@@ -293,7 +293,7 @@ coordinate, a ball's or a free body's turn moved as the step moves it.
 Where the element is refused, the test holds the refusal's words. The
 table above is the tests' list, and a test fails when they differ.
 
-Proved by: `tests/ladders/soft_cup` (rung AI.2: a free disc seated on two friction faces of a hinged cup, run through its regularized steps), `hang_static_stretch`,
+Proved by: `tests/ladders/soft_cup` (rung AI.2: a free disc seated on two friction faces of a hinged cup, run through its regularized steps), `tests/ladders/contact_coplanar_four` and `tests/ladders/contact_coplanar_handover` (rung AI.8: a free tote on four coplanar pads and a free can on two coplanar faces, each one patch), `hang_static_stretch`,
 `the_list_is_ac0s_inventory_on_the_model_page`,
 `every_inventoried_element_has_its_test` and each row's test
 (`stops_on_every_kind`, `contacts_normal_and_the_two_friction_rows_on_every_kind`,
@@ -448,7 +448,7 @@ force that does it, and gives no body a second parent, so the chain's
 inertia above is each body's on its own chain, loop or no loop ("Closed
 loops").
 
-Proved by: `tests/ladders/soft_cup` (a free body among the regularized fallback's cases, rung AI.2), `a_two_link_arm_stands_at_its_static_angles`,
+Proved by: `tests/ladders/soft_cup` (a free body among the regularized fallback's cases, rung AI.2), `tests/ladders/contact_coplanar_four` and `tests/ladders/contact_coplanar_handover` (free bodies on one patch, rung AI.8), `a_two_link_arm_stands_at_its_static_angles`,
 `a_drive_holds_a_two_link_arm_with_its_weights_moments`,
 `a_two_link_arm_swings_at_its_modes_frequencies`,
 `what_a_chain_may_not_ask_for_is_refused`,
@@ -1881,6 +1881,57 @@ meets (each slips along one direction, the other carrying nothing). The
 friction's work, its force times its slip, is booked in the energy
 record's `slide` ("The energy balance").
 
+**Coplanar contacts, one patch.** Since 1.24.0 contacts on one body
+pair (a fixed body counting as the world, so a part on two fixed
+bodies' faces is one pair) whose normals are parallel and whose faces
+are coplanar solve as one patch: one normal row and one friction pair
+at the load's centre. A body on four pads has four normal rows on the
+three directions a plane holds (its push and two tilts), and a band on
+two coplanar faces two rows on one, so their split is not determined;
+before 1.24.0 the step took the least-norm one, and where a rate step or
+a handover sent one member's share through zero its row flipped and the
+step did not converge (GitHub #23's tote on four pads under a tilting
+table, #29's can handed from a shelf to a coplanar plate). The members
+are found at each step's start: normals parallel within
+`solver.gap_hold` (1e-12) m over the patch's reach (the farthest
+member's point from the first's, at least `solver.stop_past` (1e-6) m:
+two normals that far apart part their planes by no gap the model
+measures across the patch), face b's points on one plane within
+`solver.gap_hold` (1e-12) m, their gaps within `solver.stop_past` (1e-6)
+m of each other, and the gaps on one plane of body a (each combination
+the plane does not see within twice `solver.gap_hold` (1e-12) m). Over the members
+the step writes one normal row on their mean gap, `min(G - G_ref, gam
+lam)` as every contact's, engaged where the lowest member touches, and
+two rows holding the patch's tilts while it is engaged, whose forces
+are the moments that put the load's centre where it is (points within
+`solver.stop_past` (1e-6) m of each other are one point, with no tilt
+there); the members carry the least-norm split of that load, written as
+rows rather than left to a singular pivot. The friction is one pair at
+the load's centre (each member's share of the step start's load, the
+members' centroid where the patch carried nothing): its rows the box,
+or the regularized step's smooth law, on the pair's total, bound by the
+sum of each member's `mu` times its share, its rate the slip at that
+centre; each member's own `contact_friction` is its share of the pair.
+After the step the patch is kept where its members still meet those
+conditions and the load's centre lies within `solver.stop_past` (1e-6) m
+of the members' hull; otherwise the step is solved again with each
+contact its own rows (a body tipping about an edge of its pads, as #23's
+tote does for two steps when its table's rate steps up, the tray
+dropping away faster than the tote falls, before it lands flat again). A contact past its
+face's border whose patch, the same guide of the same body on the same
+pair, is over another contact's coplanar face (their normals within
+`solver.gap_hold` (1e-12) m over `solver.stop_past` (1e-6) m, their
+planes within `solver.stop_past` (1e-6) m) is held open for the step: its gap, the distance
+to the border less the patch's radius, is never under the other's, so
+the border's corner adds no row (#29's can rolls onto the plate held by
+the shelf, the two one patch where the faces overlap, and onto the
+plate alone past the shelf's end). Each step solved again is counted
+and is a `solver.patch` event under `INVOLVE_TELEMETRY`. A patch has no
+torsional friction: its one pair at the load's centre holds the slip
+there and not a turn about the normal, so a body on pads turns freely
+about the patch's normal where nothing else holds it (no ladder case
+turns one; a documented limit).
+
 **What it does not do.** It takes no energy back: a contact closing on a
 moving part stops it as a stop does, and what the part had shows in the
 balance. A contact's bodies may be on any joint: one coordinate, a
@@ -1898,7 +1949,9 @@ ratchet) and a free body on two friction faces of a moving part (#21's
 cup), and the rigid step settles a third, the loop at its dead point
 with a contact's friction (#22's crank-rocker: the pad's tangent rows
 read a rate the loop and its normal fix, "A row whose rate the other
-rows fix" in "Friction at a joint"), and its WARN is retired; the others still stop. A cylinder or an edge given over part of a turn (`a0`, `a1`) is
+rows fix" in "Friction at a joint"), and its WARN is retired; and the
+rigid step settles the last two, four coplanar pads (#23's tote) and a
+handover between coplanar faces (#29's can), as one patch (above). A cylinder or an edge given over part of a turn (`a0`, `a1`) is
 met at its range's nearer end where its nearest point lies outside the
 range, but beyond a face's border the gap reads the whole cylinder's
 radius: such a patch must not pass a face's border while its nearest
@@ -1909,24 +1962,33 @@ and the tooth's normal fix, is the slip at that rate's sign and nothing
 at rest, the stop and the normal carrying the hold. Where two stuck rows
 still hold one motion and no row fixes it besides, the split between
 them is not determined, and the step takes the least-norm one (as a
-held train's, "Couplings"; the hook's before 1.24.0); the totals are. So is a body on three or more pads with friction: three pads'
-normal forces are determinate (they hold a plane's force and two
-moments), but their stuck friction rows hold the body's motion along the
-plane several times over, so the split of the friction among the pads is
-the step's least-norm one at each step it sticks, each counted among
-`involve run`'s least-norm directions (the design fixture
-`contact/coplanar_three`'s tote counts hundreds of least-norm directions
-over its run, and none on frictionless pads), and after a catch a pad's share is where that
-step left it. The friction's total and the body's motion are
-determinate; a pad's own `contact_friction` is one admissible split.
+held train's, "Couplings"; the hook's before 1.24.0); the totals are. So is a body on three or more pads with friction where its pads
+are not one patch at the step: three pads' normal forces are
+determinate (they hold a plane's force and two moments), but their
+stuck friction rows hold the body's motion along the plane several
+times over, so the split of the friction among the pads is the step's
+least-norm one at each step it sticks, each counted among `involve
+run`'s least-norm directions, and after a catch a pad's share is where
+that step left it. The design fixture `contact/coplanar_three`'s tote,
+its centre of mass over the diagonal of its three pads, rocks about
+that diagonal once its tray tilts, the load's centre past the pads'
+hull, so its steps are solved pad by pad and count hundreds of
+least-norm directions over its run (and none on frictionless pads). On
+a patch that holds, the friction is its one pair, split by the members'
+shares. The friction's total and the body's motion are determinate; a
+pad's own `contact_friction` is one admissible split.
 
 **Where the step cannot settle them yet.** Four configurations of
 contacts, and of a law's contact, have no rigid answer the step can
 always find, and a run of them may stop with "the step does not
 converge" (GitHub #19, #21, #23, #29). Since 1.24.0 the regularized
-step ("The step") finishes the first two, #19's jam and #21's cup; the
-third and fourth still stop (both attempts named) and are a later
-rung's.
+step ("The step") finishes the first two, #19's jam and #21's cup, and
+the patch ("Coplanar contacts, one patch") settles the third and
+fourth rigidly where their contacts are on one body pair (#23's tote on
+its tray, #29's can on two fixed faces: their minimal scenes run, and
+#29's with the can started 88 mm further back too); a handover between
+faces of two bodies that move apart (#25's plate on its hinged trap)
+still stops, both attempts named.
 The design check names each at the lay, a
 WARN in the `stop` class (the law's in the `law` class), and none says
 whether the run will meet it; since 1.24.0 each says what the
@@ -1972,7 +2034,11 @@ regularized fallback does there and names `tendons.settings.strict`
   is one the others fix, the split among them is the step's least-norm
   one, and a pad whose share passes through zero flips its row (without
   friction too). The way round it: three pads (#23's tote on three of its
-  four ran).
+  four ran). Since 1.24.0 a set the step solves as one patch is not
+  warned (#23's tote is not): the WARN is left for a set the patch's
+  tighter tolerances leave apart (normals within `COPLANAR_ANGLE` but not
+  within the patch's, a pad off its body's plane, or contacts written
+  each way round between the two bodies).
 - *Near-coplanar handover faces* (region `contacts A|B: handover`): one
   patch (the same `body_a` and `guide_a`) in contact with two faces
   whose normals are within `COPLANAR_ANGLE` and whose planes are within
@@ -1987,7 +2053,11 @@ regularized fallback does there and names `tendons.settings.strict`
   sliding over); faces laid within the tolerance, or
   crossing outside an extent, are not (#29's probes tilted to cross behind
   the flap's hinge stopped, and a tilt past
-  `COPLANAR_ANGLE` is not warned).
+  `COPLANAR_ANGLE` is not warned). Since 1.24.0 a handover between two
+  faces on one body pair (both fixed, or on one body) is the step's
+  ("Coplanar contacts, one patch") and is not warned (#29's minimal is
+  not); the WARN is left for faces on two bodies that move apart (#25's
+  plate on its hinged trap).
 
 **What it writes.** `tendon.npz`'s `contact_normal` (N),
 `contact_friction` (N, the friction on body a as a world vector),
@@ -2008,8 +2078,19 @@ Proved by: `tests/ladders/contact_lever_hold/`,
 AI.7: #22's crank-rocker, the turnstile's head, the tape dispenser's latch and the
 braked bicycle wheel, each a contact's friction whose rate the other rows fix or
 that holds the rate its drags then read, rigid through),
-`a_stop_that_does_not_converge_names_its_worst_row` (#23's four
-coplanar pads, both attempts named),
+`tests/ladders/contact_coplanar_four/` and
+`tests/ladders/contact_coplanar_handover/` (rung AI.8: #23's tote on four
+coplanar pads under a tilting table and #29's can handed from a shelf to
+a coplanar plate, each one patch, its least-norm split and its friction
+at the load's centre against the closed form),
+`four_coplanar_pads_have_a_mean_two_tilts_and_one_null_mode`,
+`two_members_at_one_point_have_the_mean_and_one_null_mode`,
+`the_hull_holds_its_corners_and_its_inside_and_refuses_past_its_margin`,
+`the_parallel_tolerance_is_the_held_gap_over_the_reach` (the patch's
+modes, hull and tolerance), `the_coplanar_pads_and_the_handover_run_and_are_not_warned`
+(the two minimals run, unwarned),
+`a_stop_that_does_not_converge_names_its_worst_row` (a self-locking
+worm overhauled by its load, both attempts named),
 `tests/ladders/contact_lever_drag/`, `tests/ladders/contact_pin_slot/`,
 `tests/ladders/contact_journal/`, `tests/ladders/contact_latch/`,
 `tests/ladders/contact_detent/`, `tests/ladders/contact_snap/` (the
@@ -3452,8 +3533,10 @@ every equation balances there, by Newton's method.
   variants its tests name, "Laws between joints"; the hold depends on
   the wheel's phase at the knot, and a value they do not name can stop).
   A step
-  whose normal rows have no answer (a body on four coplanar pads, GitHub
-  #23) still stops, both attempts named. `tendons.settings.strict`
+  whose normal rows have no answer (a handover between faces of two
+  bodies that move apart, GitHub #25's plate on its hinged trap) still
+  stops, both attempts named; a body on four coplanar pads (#23) is one
+  patch since 1.24.0 ("Contacts"). `tendons.settings.strict`
   (since 1.24.0, default false) restores the rigid verdict: the
   regularized step is not tried, and a step whose rigid solve and rescue
   fail at the floor stops the run, the message adding "the regularized
@@ -3486,12 +3569,14 @@ reach of every quantity it depends on (the measure a step accepted "at
 float64's resolution" holds every row to): "at float64's floor" where Q
 is at most one, so the row is as close as float64 resolves it there and
 another row kept the step from being accepted, "not at float64's floor"
-otherwise (GitHub #23's tote on four coplanar pads stops on `the
-contact row of contact "tote_c3"` and its regularized step on
-`tote_c4`'s, each residual many orders above its floor; the 1.23.0
+otherwise (a worm turntable, its self-locking worm overhauled by the
+table it drives, stops on `the coupling loss row of
+coupling "worm"` and its regularized step on `the friction row of body
+"Table"`, each residual many orders above its floor; the 1.23.0
 tester's tape dispenser, which stopped on its latch's friction row, and
 #19's ratchet, its wheel driven into a holding face past the jam angle,
-run since 1.24.0 through their regularized steps), and "its floor not read" where no ratio could be
+run since 1.24.0 through their regularized steps, and #23's tote on
+four coplanar pads since 1.24.0 as one patch, "Contacts"), and "its floor not read" where no ratio could be
 formed (the row's floor read as zero, or not read at all). A stop
 whose solve failed before Newton stalled says only the first clause, up to `h = H s`. The step it
 fails at is the step over 2 to the `solver.halvings` (8), whatever the
@@ -3694,8 +3779,9 @@ places, and a run without writes none of them:
 `tendons.settings.strict` (default false) restores the rigid verdict:
 the regularized step is not tried, and the run stops where the rigid
 step and the rescue fail ("The step"). The fallback reaches friction
-rows only: a step whose normal rows have no answer (a body on four
-coplanar pads) still stops, both attempts named.
+rows only: a step whose normal rows have no answer (a handover between
+faces of two bodies that move apart, #25's) still stops, both attempts
+named; a body on four coplanar pads is one patch ("Contacts").
 
 Proved by: `soft_joint_rows_jacobian_is_its_central_difference`,
 `soft_contact_rows_jacobian_is_its_central_difference`,
@@ -3887,7 +3973,8 @@ The classes, each with its rule:
   between two bodies (`contacts A|B|C|D: coplanar`), and one patch on two
   near-coplanar faces (`contacts A|B: handover`), as "Contacts", "Where
   the step cannot settle them yet" states them, with its tolerances and
-  the triage's ways round each.
+  the triage's ways round each; since 1.24.0 the last two leave the sets
+  the step solves as one patch, or hands over, unwarned.
 - `spring`: REFUSE when a spring's length, the distance
   between its two ends at the pose, is under its `min_length` or over
   its `max_length` at rest or at a pose of the stroke; the finding is
@@ -4226,7 +4313,10 @@ step that fails too stops the run, both attempts named),
 and that `strict` true stops it there instead. A stall in normal rows
 (the coplanar pads, the handover) is one it does not: the reason says
 the fallback leaves those rows rigid, so the run can still stop there
-with or without `strict`, both attempts named (#23's minimal stops so).
+with or without `strict`, both attempts named (#23's minimal stopped
+so until 1.24.0's patch; the two WARNs now leave what the patch settles
+unwarned, #23's and #29's minimals among it, and fire on what it leaves
+apart, a handover between faces of two bodies that move apart).
 A scene that sets `strict` true reads, in each, that the fallback is not
 tried. None of the four fires on a docs example or on a ladder case
 other than the two of their configurations, `tests/ladders/soft_cup` and
@@ -4242,10 +4332,10 @@ Proved by: `each_class_triggers_and_just_does_not`,
 `each_fallback_warn_names_strict_and_the_fallback`,
 `the_words_say_what_the_run_does`,
 `no_fallback_warn_on_a_docs_example_or_a_ladder_case_but_the_fallbacks`,
-`the_fallbacks_warns_say_what_the_run_does` (rung AI.5: the WARNs at
-the lay that name `strict`, the fixture pair
-`tests/design/contact/coplanar_four` and
-`tests/design/contact/coplanar_three`),
+`the_coplanar_pads_and_the_handover_run_and_are_not_warned` (rung AI.8,
+in place of AI.5's run of the warned pads: the fixtures
+`tests/design/contact/coplanar_four` and `tests/design/contact/handover`
+run, unwarned, laid and under `strict`),
 `the_table_names_each_finding`, `check_refuses_when_enforced`,
 `a_free_body_nothing_holds_is_warned_and_one_its_child_holds_is_not` (and
 the fixtures `tests/design/free_body/loose`,

@@ -72,6 +72,13 @@ linkage started from its dead point with a contact's friction on it
 (which the regularized step first took). Their cases run rigid since
 1.24.0, such a friction taking the slip at the rate the mechanism sets,
 nothing at rest (`model.md`, "A row whose rate the other rows fix").
+Two more are 1.24.0's, stops where contacts on one pair of parts held
+one plane more ways than it has directions (GitHub #23 and #29): a box
+on four coplanar pads riding a tray an angle table tilts, and a can
+rolled from a shelf onto a plate laid flush with it. Their cases run
+rigid since 1.24.0, such contacts one patch with one normal row and one
+friction pair at the load's centre (`model.md`, "Coplanar contacts, one
+patch").
 
 A mechanism may wait for more than one capability, and its row then
 names each, joined by "and". None does today: the snap-fit, which once
@@ -159,6 +166,8 @@ against a damper onto a pad.
 | a blade pressed by its spring on a lever's shelf, the lever held on its stop: the spring's push held by the stop and the shelf, the shelf's friction nothing | none | `contact_latch_trip` | runs |
 | a crank-rocker started from its dead point with a pad's friction on its rocker's arm: the pad nothing at the dead point and slipping at its bound as the rocker breaks away | none | `dead_point_rub` | runs |
 | a wheel braked to rest with a drag on each part it turns (a bicycle's wheel, its bike and its odometer), then held against a hill: each drag slipping at its bound while it rolls, and at rest the brake's friction carrying the hill alone, each drag nothing | none | `coupling_brake_rest` | runs |
+| a box on four coplanar pads riding a tray an angle table tilts: each pad's share of the load and of the friction at the load's centre, level and held tilted | none | `contact_coplanar_four` | runs |
+| a can rolled from a shelf onto a plate laid flush with it: the shelf's load handed to the plate, shared half and half where the two overlap | none | `contact_coplanar_handover` | runs |
 | a detent: a spring-loaded nose in a V notch, and the push that clicks it out | none | `contact_detent` | runs |
 | a snap-fit: a printed hook flexing over a lip, the force to push it in and to pull it out | none | `contact_snap` | runs |
 | a cam and follower: the lift its profile gives the follower as the cam turns | none | `cam_lift` | runs |
