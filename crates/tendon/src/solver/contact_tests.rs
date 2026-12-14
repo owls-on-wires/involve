@@ -940,3 +940,103 @@ fn a_contacts_push_of_the_step_before_is_in_a_slides_and_a_threads_bound() {
         );
     }
 }
+
+/// A puck held at one point by two pads with different friction frames (rung AI.12, AI.8's
+/// verifier's probe G and minor note 2: the one-point patch's turned-member branch,
+/// `turned && leaves` in `patch.rs`, which no case reached): a 0.4 kg puck on a deck at its
+/// own origin, pad `c1` (`mu1` 0.25) along the deck's axes and pad `c2` (`mu2` 0.4) turned
+/// 45 degrees, pulled along x at its centre by a force ramped at `RATE` = 2 N/s.  Each pad
+/// carries `N = m g / 2` = 1.962 N.  On the lead's axes the turned pad's box is
+/// `mu2 N / (|cos 45| + |sin 45|)` (`kappa`), so the patch's bound along x is
+/// `F_in = (mu1 + mu2 / sqrt 2) N` = 1.0455 N; in its own frame the pull is its diagonal, so
+/// its own box gives `mu2 N sqrt 2` along x, and the members' own rows hold to
+/// `F_own = (mu1 + mu2 sqrt 2) N` = 1.6003 N.  The branch is the difference: where a member
+/// is turned and the trial leaves the patch's box, each member takes its own rows, so the
+/// puck holds from `F_in / RATE` = 0.523 s to `F_own / RATE` = 0.800 s (it would slide from
+/// 0.523 s on the patch's box) and slides after, its friction `F_own`, so from the break
+/// `x = RATE (t - t_b)^3 / (6 m)`.  Every step each pad's friction is within its own box
+/// along its own tangents (`|f_a| <= mu N`, to `newton_tol`).
+#[test]
+fn a_one_point_patch_with_a_turned_pad_holds_to_its_members_own_boxes() {
+    const RATE: f64 = 2.0;
+    let text = r#"{"involve_scene": 16, "mesh_deflection": 1e-6,
+      "bodies": [
+        {"name": "Frame", "kind": "fixed", "guides": [
+          {"kind": "face", "name": "deck", "point": [0, 0, 0], "normal": [0, 0, 1], "u": [1, 0, 0],
+           "u0": -0.1, "u1": 0.1, "v0": -0.1, "v1": 0.1}]},
+        {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
+        {"name": "Puck", "kind": "free", "position": [0, 0, 0], "mass": 0.4, "com": [0, 0, 0],
+         "inertia": [[0.00015, 0, 0], [0, 0.00015, 0], [0, 0, 0.00024]],
+         "guides": [
+          {"kind": "face", "name": "c1", "point": [0, 0, 0], "normal": [0, 0, -1], "u": [1, 0, 0],
+           "u0": -0.002, "u1": 0.002, "v0": -0.002, "v1": 0.002},
+          {"kind": "face", "name": "c2", "point": [0, 0, 0], "normal": [0, 0, -1], "u": [1, 1, 0],
+           "u0": -0.002, "u1": 0.002, "v0": -0.002, "v1": 0.002}]}],
+      "scenario": {"gravity": [0, 0, -9.81], "duration": 1.0, "output_rate": 1000,
+        "contacts": [
+          {"name": "puck_c1", "body_a": "Puck", "guide_a": "c1", "body_b": "Frame", "guide_b": "deck", "mu": 0.25},
+          {"name": "puck_c2", "body_a": "Puck", "guide_a": "c2", "body_b": "Frame", "guide_b": "deck", "mu": 0.4}],
+        "loads": [{"body": "Puck", "point": [0, 0, 0], "force": [[0, 0, 0, 0], [1, 2, 0, 0]]}]},
+      "solver": {"mode": "tendon"},
+      "tendons": {"cables": [
+        {"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+         "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.3]},
+                   {"type": "end", "body": "Anchor", "point": [0, 0, 0.3]}]}],
+        "settings": {"step": 0.0001}}}"#;
+    let sc = involve_scene::Scene::parse(text, None).unwrap();
+    sc.validate().unwrap();
+    let mut sol = solver(&sc);
+    let (m, g) = (0.4, 9.81);
+    let (mu1, mu2) = (0.25, 0.4);
+    let n = m * g / 2.0;
+    let f_in = (mu1 + mu2 / 2f64.sqrt()) * n;
+    let f_own = (mu1 + mu2 * 2f64.sqrt()) * n;
+    let (t_in, t_b) = (f_in / RATE, f_own / RATE);
+    let tol = sol.model.newton_tol;
+    let puck = 2;
+    let x0 = sol.last.joints.poses[puck].p[0];
+    let mut worst = 0.0f64;
+    let mut held_past_in = false;
+    let mut x_at = Vec::new();
+    let end = sol.advance_until(1.0, &mut |s: &Solver| {
+        for (k, c) in s.contacts_at().iter().enumerate() {
+            let bound = c.mu * s.last.lk[k];
+            for a in 0..2 {
+                worst = worst.max(s.last.fk[2 * k + a].abs() - bound);
+            }
+        }
+        let x = s.last.joints.poses[puck].p[0] - x0;
+        // held well past the patch's own bound, short of the members'
+        if (s.t - 0.7).abs() < 0.5e-4 {
+            held_past_in = x.abs() <= tol;
+        }
+        if (s.t - 1.0).abs() < 0.5e-4 {
+            x_at.push(x);
+        }
+        None
+    });
+    assert!(matches!(end, Ok(None)), "{end:?}");
+    assert!(t_in < 0.7 && 0.7 < t_b, "{t_in} {t_b}");
+    // the branch hands the members their own rows inside the same solve (no re-solve, so no
+    // counter): its mark is the hold between the two bounds
+    assert!(
+        held_past_in,
+        "the puck slid before 0.7 s, past the patch's box ({f_in} N at {t_in} s) but under its \
+         members' own ({f_own} N at {t_b} s)"
+    );
+    assert!(
+        worst <= tol,
+        "a pad's friction past its own box by {worst} N"
+    );
+    // from the break at t_b: x = RATE (t - t_b)^3 / (6 m); implicit Euler's position lags by
+    // about one step's travel at the end's speed, RATE (1 - t_b)^2 / (2 m) h, which the
+    // tolerance takes twice
+    let x_end = RATE * (1.0 - t_b).powi(3) / (6.0 * m);
+    let lag = 2.0 * RATE * (1.0 - t_b).powi(2) / (2.0 * m) * sol.model.h;
+    let x = x_at.last().copied().unwrap_or(f64::NAN);
+    assert!(
+        (x - x_end).abs() <= lag,
+        "the puck's travel at 1 s {x} m, its closed form {x_end} m (the members' own boxes, \
+         {f_own} N, from {t_b} s), within {lag} m"
+    );
+}
