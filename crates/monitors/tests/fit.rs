@@ -20,7 +20,7 @@
 use std::f64::consts::PI;
 use std::path::PathBuf;
 
-use involve_geom::fit::{Count, Shape, U32, fit};
+use involve_geom::fit::{CURVE_DIHEDRAL, Count, Shape, U32, fit};
 use involve_monitors::fit::{guides, judge};
 use involve_scene::Scene;
 use involve_scene::stl::{Mesh, load_stl_valid};
@@ -173,4 +173,57 @@ fn a_planted_wrong_candidate_is_withheld() {
     let names: Vec<&str> = kept.iter().map(|k| k.name.as_str()).collect();
     assert_eq!(names[0], "cylinder-1");
     assert_eq!(names[1], "face-2");
+}
+
+#[test]
+fn a_fillet_of_too_few_chords_prints_faces_the_start_check_passes() {
+    // rung AK.3's second attempt (attempt 1's verifier, defect 1): the
+    // block's 4 mm fillet in 2 or 3 chords (each turning more than
+    // CURVE_DIHEDRAL) had a face and its neighbouring chord printed as a
+    // cylinder through three points, its radius inflating the deflection;
+    // now every guide is a face or a sharp edge, each one the start check
+    // passes at the float32 floor's deflection, and in 8 chords the
+    // fillet's own sagitta is the deflection
+    use involve_testkit::meshgen::{Pose, Shape as Part, generate};
+    for segments in [2_u32, 3, 8] {
+        let part = Part::FilletedBlock {
+            size: [0.03, 0.02, 0.015],
+            fillet: 0.004,
+            segments,
+        };
+        let stl = generate(&part, &Pose::IDENTITY).unwrap().stl();
+        let m = involve_scene::stl::read_stl_valid(&stl).unwrap();
+        let g = guides(&m, None);
+        let kinds: Vec<&str> = g.kept.iter().map(|k| k.patch.shape.kind()).collect();
+        let fillets = g
+            .kept
+            .iter()
+            .filter(|k| matches!(k.patch.shape, Shape::Fillet { .. }))
+            .count();
+        println!(
+            "{segments} chords: {} kept, {} withheld, {} unfitted, {fillets} fillet, deflection \
+             {:.3e} m (curved {})",
+            g.kept.len(),
+            g.withheld.len(),
+            g.unfitted.len(),
+            g.deflection,
+            g.curved
+        );
+        assert!(g.withheld.is_empty() && g.unfitted.is_empty(), "{kinds:?}");
+        assert!(g.kept.iter().all(|k| k.verdict.on_mesh));
+        assert!(!kinds.contains(&"cylinder"), "{kinds:?}");
+        if PI / 2.0 / f64::from(segments) >= CURVE_DIHEDRAL {
+            // a quarter round in so few chords turns each by more than
+            // CURVE_DIHEDRAL: no curve, the float32 floor's deflection
+            assert!(!g.curved && fillets == 0, "{kinds:?}");
+        } else {
+            let want = 0.004 * (1.0 - (PI / 4.0 / f64::from(segments)).cos());
+            assert!(g.curved && fillets == 1, "{kinds:?}");
+            assert!(
+                (g.deflection - want).abs() <= 1e-3 * want,
+                "{}",
+                g.deflection
+            );
+        }
+    }
 }

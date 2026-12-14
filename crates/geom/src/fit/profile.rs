@@ -598,8 +598,9 @@ fn pieces(
             all_arcs.push((a, whole));
         }
         // the rest: each run of segments off the arcs, split into lines
-        // where it turns; a run that turns (lines meeting at a smooth bend
-        // with no arc between) is a freeform curve's chords, no face
+        // where it turns; a run that turns through MIN_ARC_CHORDS or more
+        // lines between its bends (chords meeting at smooth bends with no
+        // arc through them) is a freeform curve's chords, no face
         let node_at = |j: usize| p.nodes[ch.nodes[j % ch.nodes.len()]];
         let mut j = 0;
         while j < k {
@@ -611,17 +612,28 @@ fn pieces(
             while e + 1 < k && elem[ch.segs[e + 1]].is_none() {
                 e += 1;
             }
-            let bends =
-                (j + 1..=e).any(|q| off_line(node_at(q - 1), node_at(q + 1), node_at(q)) > tol);
-            let id = if bends {
+            let bends: Vec<usize> = (j + 1..=e)
+                .filter(|&q| off_line(node_at(q - 1), node_at(q + 1), node_at(q)) > tol)
+                .collect();
+            // the lines between two bends are a curve's chords only when
+            // there are MIN_ARC_CHORDS of them (rung AK.3's second attempt:
+            // a face meeting one chord, or two chords between two faces,
+            // is no evidence of a curve, the constant's rule, and stays
+            // faces, split at each bend)
+            if bends.len() > MIN_ARC_CHORDS {
                 free += 1;
-                Element::Free(free - 1)
+                for q in j..=e {
+                    elem[ch.segs[q]] = Some(Element::Free(free - 1));
+                }
             } else {
-                lines += 1;
-                Element::Line(lines - 1)
-            };
-            for q in j..=e {
-                elem[ch.segs[q]] = Some(id);
+                let mut from = j;
+                for to in bends.iter().copied().chain([e + 1]) {
+                    lines += 1;
+                    for q in from..to {
+                        elem[ch.segs[q]] = Some(Element::Line(lines - 1));
+                    }
+                    from = to;
+                }
             }
             j = e + 1;
         }

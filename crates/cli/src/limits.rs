@@ -913,7 +913,7 @@ const FIT: &[Constant] = &[
         "arc_chords_least",
         int(involve_geom::fit::MIN_ARC_CHORDS),
         "chords",
-        "the fewest chords of a smooth region's profile on one circle that are an arc (a fillet or a torus edge); fewer stay faces or unfitted",
+        "the fewest chords of a smooth region on one circle that are a curve (a cylinder, a bore, a fillet or a torus edge, whose sagitta the inferred deflection is); a bend of fewer stays faces, and as many or more on no circle stay unfitted",
         "crates/geom/src/fit.rs: MIN_ARC_CHORDS",
     ),
 ];

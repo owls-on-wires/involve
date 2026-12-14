@@ -25,8 +25,9 @@
 //!    concentric, else the least-area rectangle about it, a side on a hull
 //!    edge: Freeman and Shapira 1975); one whose vertices lie on one
 //!    cylinder (its axis the normals' least eigenvector, its section
-//!    Kasa's algebraic circle) is a **cylinder**, or a **bore** when its
-//!    normals point at the axis; a face that is no annulus also gives each round hole in it as an
+//!    Kasa's algebraic circle) and on at least [`MIN_ARC_CHORDS`] flats
+//!    (facets joined across coplanar smooth edges) is a **cylinder**, or a
+//!    **bore** when its normals point at the axis; a face that is no annulus also gives each round hole in it as an
 //!    **aperture** on the same facets, out to the nearest other boundary
 //!    (rung AK.3, the owner's Q5 (a));
 //! 4. a region that is neither (rung AK.3) is reduced to its 2-D profile,
@@ -36,7 +37,9 @@
 //!    [`MIN_ARC_CHORDS`] chords are a straight **edge** (a fillet,
 //!    `radius_major` 0, when convex: a band tangent to a face is an edge,
 //!    not a cylinder) or a torus **edge**, and whose lines are fitted as
-//!    any region (faces, cylinders, bores);
+//!    any region (faces, cylinders, bores); a bend of fewer than
+//!    [`MIN_ARC_CHORDS`] chords between two lines is no curve and its
+//!    lines are faces;
 //! 5. the sharp mesh edges between two regions, chained, are an **edge**
 //!    (straight, or a circle about its axis: `radius_minor` 0, the owner's
 //!    Q4 (a): every one printed), or a **rim** where a bore meets a face,
@@ -89,6 +92,10 @@ pub const VERTEX_ULPS: f64 = 8.0;
 /// AK.3): three points always lie on some circle, so a bend of two chords
 /// is no evidence of a curve and stays two faces; OCCT's 0.5 rad angular
 /// deflection ([`CURVE_DIHEDRAL`]) cuts a quarter round into at least four.
+/// A cylinder or a bore needs as many flats (AK.3's second attempt: a
+/// face and the chord beside it, or a crease, had been fitted as a
+/// cylinder through its three profile points), so the inferred deflection
+/// is a sagitta of such curves only.
 pub const MIN_ARC_CHORDS: usize = 3;
 
 mod profile;
@@ -988,30 +995,24 @@ pub fn fit(vertices: &[V3], faces: &[[u32; 3]], deflection: Option<f64>) -> Fit 
         region_of[f] = id;
     }
     set_deltas(&edges, &smooth, &turns, &region_of, &mut regions);
-    // 3. planes and cylinders
+    // 3. planes and cylinders, a region's flats its facets joined across
+    // coplanar smooth edges (a cylinder needs MIN_ARC_CHORDS of them)
+    let mut flat_sets = Sets::new(m.f.len());
+    for (k, e) in edges.iter().enumerate() {
+        if smooth[k] && coplanar(&m, e, tol.v) {
+            flat_sets.join(e.facets[0], e.facets[1]);
+        }
+    }
+    let flat_of: Vec<u32> = (0..m.f.len())
+        .map(|f| flat_sets.find(u32::try_from(f).unwrap_or(u32::MAX)))
+        .collect();
     let mut sags: Vec<f64> = Vec::new();
     for r in &mut regions {
-        plane_or_cylinder(&m, r, tol.v, &mut sags);
+        plane_or_cylinder(&m, r, &flat_of, tol.v, &mut sags);
     }
     // 3b. a region neither is decomposed by its profile (rung AK.3): its
-    // flats joined across coplanar smooth edges, then lines and arcs
+    // flats, then lines and arcs
     if regions.iter().any(|r| matches!(r.surface, Surface::None)) {
-        let mut flat_sets = Sets::new(m.f.len());
-        for (k, e) in edges.iter().enumerate() {
-            let (f, g) = (e.facets[0], e.facets.get(1).copied().unwrap_or(e.facets[0]));
-            if smooth[k]
-                && matches!(
-                    regions[region_of[f as usize] as usize].surface,
-                    Surface::None
-                )
-                && coplanar(&m, e, tol.v)
-            {
-                flat_sets.join(f, g);
-            }
-        }
-        let flat_of: Vec<u32> = (0..m.f.len())
-            .map(|f| flat_sets.find(u32::try_from(f).unwrap_or(u32::MAX)))
-            .collect();
         let mut next: Vec<Region> = Vec::with_capacity(regions.len());
         for r in regions {
             if !matches!(r.surface, Surface::None) {
@@ -1048,7 +1049,7 @@ pub fn fit(vertices: &[V3], faces: &[[u32; 3]], deflection: Option<f64>) -> Fit 
         set_deltas(&edges, &smooth, &turns, &region_of, &mut regions);
         for r in &mut regions {
             if matches!(r.surface, Surface::None) && r.why.is_none() {
-                plane_or_cylinder(&m, r, tol.v, &mut sags);
+                plane_or_cylinder(&m, r, &flat_of, tol.v, &mut sags);
             }
         }
     }
@@ -1544,14 +1545,25 @@ fn set_deltas(
     }
 }
 
-/// A region fitted as a plane, else a cylinder (rules 3 and 4 of the
-/// module's method), its sagitta kept when curved.
-fn plane_or_cylinder(m: &Mesh, r: &mut Region, tol_v: f64, sags: &mut Vec<f64>) {
+/// A region fitted as a plane, else a cylinder of at least
+/// [`MIN_ARC_CHORDS`] flats (`flat_of`: each facet's flat; rules 3 and 4
+/// of the module's method), its sagitta kept when curved.
+fn plane_or_cylinder(m: &Mesh, r: &mut Region, flat_of: &[u32], tol_v: f64, sags: &mut Vec<f64>) {
     let vs = m.vertices_of(&r.facets);
     let (o, normal, res) = fit_plane(m, &r.facets, &vs);
     if res <= tol_v {
         r.surface = Surface::Plane { point: o, normal };
         r.residual = res;
+        return;
+    }
+    // a cylinder is a curve's evidence only from MIN_ARC_CHORDS flats on
+    // it (rung AK.3's second attempt, attempt 1's verifier's defect 1):
+    // one or two flats' profile is three points, which always lie on some
+    // circle, so a face and the chord beside it, or a crease, came out a
+    // cylinder of any radius, and its sagitta the mesh's deflection; such
+    // a region goes on to its profile, where a bend under MIN_ARC_CHORDS
+    // chords stays faces
+    if flats(r, flat_of) < MIN_ARC_CHORDS {
         return;
     }
     if let Some((axis_point, axis, radius, res)) = fit_cylinder(m, &r.facets, &vs) {
@@ -1566,6 +1578,14 @@ fn plane_or_cylinder(m: &Mesh, r: &mut Region, tol_v: f64, sags: &mut Vec<f64>) 
             sags.push(sag);
         }
     }
+}
+
+/// How many flats a region's facets lie on (`flat_of`: each facet's).
+fn flats(r: &Region, flat_of: &[u32]) -> usize {
+    let mut ids: Vec<u32> = r.facets.iter().map(|&f| flat_of[f as usize]).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids.len()
 }
 
 /// Whether an edge's two facets are one plane: each one's far vertex within

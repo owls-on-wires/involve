@@ -353,3 +353,148 @@ fn a_rounded_rim_about_an_axis_is_a_torus_edge() {
     ));
     assert!(f.unfitted.is_empty(), "{:#?}", f.unfitted);
 }
+
+/// The block whose fillet is cut into `segments` chords, each turning a
+/// quarter turn over `segments` (rung AK.3's second attempt: 2 and 3 turn
+/// 45 and 30 degrees, both above [`CURVE_DIHEDRAL`], so each chord is its
+/// own region or shares one with the face it meets at half its turn).
+fn coarse_block(segments: u32) -> Part {
+    let Part::FilletedBlock { size, fillet, .. } = BLOCK else {
+        unreachable!()
+    };
+    Part::FilletedBlock {
+        size,
+        fillet,
+        segments,
+    }
+}
+
+/// Whether a fit has a curve in it: a cylinder, a bore, a fillet or a
+/// torus (every kind whose sagitta enters the inferred deflection).
+fn curved(f: &Fit) -> Vec<&'static str> {
+    f.patches
+        .iter()
+        .filter(|p| {
+            matches!(
+                p.shape,
+                Shape::Cylinder { .. } | Shape::Fillet { .. } | Shape::Torus { .. }
+            )
+        })
+        .map(|p| p.shape.kind())
+        .collect()
+}
+
+#[test]
+fn a_bend_of_fewer_chords_than_an_arc_needs_stays_faces() {
+    // rung AK.3's second attempt (attempt 1's verifier, defect 1): a face
+    // and the chord it meets at 15 degrees (the 3-chord block), or at
+    // 22.5 (the 2-chord one), are two flats, whose profile's three points
+    // always lie on some circle; they are no evidence of a curve and stay
+    // faces, and the deflection inferred is the float32 floor's, no
+    // curve's
+    for segments in [2, 3] {
+        let (f, p_max) = fitted(&coarse_block(segments), None);
+        let faces = f
+            .patches
+            .iter()
+            .filter(|p| matches!(p.shape, Shape::Rectangle { .. }))
+            .count();
+        println!(
+            "{segments} chords: {faces} rectangles, curves {:?}, deflection {:.3e} m (inferred \
+             {}, curved {}), {} unfitted",
+            curved(&f),
+            f.deflection,
+            f.inferred,
+            f.curved,
+            f.unfitted.len()
+        );
+        assert!(curved(&f).is_empty(), "{segments} chords: {f:#?}");
+        // the four sides, the chords, the two ends
+        assert_eq!(faces, 6 + segments as usize, "{segments} chords: {f:#?}");
+        assert!(f.unfitted.is_empty(), "{:#?}", f.unfitted);
+        assert!(f.inferred && !f.curved);
+        assert!(f.deflection <= 2.0 * U32 * p_max * (1.0 + 1e-12));
+    }
+}
+
+/// An open strip along y (`width`) whose section is a face of `flat`
+/// along +x to the origin, then `chords` chords of an arc of radius `r`
+/// turning `turn` in all, then a face of `flat` again; wound so its
+/// normals point away from the arc's centre (a convex blend), its
+/// vertices rounded to float32.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the rounding to float32 is the point"
+)]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a quad's corners a, b, c, d, as the generators name them"
+)]
+fn strip(flat: f64, r: f64, turn: f64, chords: u32, width: f64) -> (Vec<V3>, Vec<[u32; 3]>) {
+    let mut sec: Vec<[f64; 2]> = vec![[-flat, 0.0]];
+    for k in 0..=chords {
+        let phi = turn * f64::from(k) / f64::from(chords);
+        sec.push([r * phi.sin(), r * (1.0 - phi.cos())]);
+    }
+    let end = sec[sec.len() - 1];
+    sec.push([end[0] + flat * turn.cos(), end[1] + flat * turn.sin()]);
+    let mut v = Vec::new();
+    for y in [0.0, width] {
+        for p in &sec {
+            v.push([p[0], y, p[1]].map(|x| f64::from(x as f32)));
+        }
+    }
+    let n = u32::try_from(sec.len()).unwrap();
+    let mut f = Vec::new();
+    for i in 0..n - 1 {
+        let (a, b, c, d) = (i, i + 1, n + i + 1, n + i);
+        f.push([a, c, b]);
+        f.push([a, d, c]);
+    }
+    (v, f)
+}
+
+#[test]
+fn a_smooth_bend_is_a_fillet_from_three_chords_and_faces_under_three() {
+    // a smooth region (every turn 0.3 rad, under CURVE_DIHEDRAL): two
+    // chords between two faces are four faces; three chords are a fillet
+    // of the arc's radius between two faces, and its sagitta the
+    // deflection
+    let (r, step) = (0.005, 0.3);
+    for chords in [2_u32, 3] {
+        let (v, faces) = strip(0.01, r, step * f64::from(chords), chords, 0.02);
+        let p_max = v.iter().map(|p| norm(*p)).fold(0.0, f64::max);
+        let f = fit(&v, &faces, None);
+        let rects = f
+            .patches
+            .iter()
+            .filter(|p| matches!(p.shape, Shape::Rectangle { .. }))
+            .count();
+        println!(
+            "{chords} chords of {step} rad: {rects} rectangles, curves {:?}, deflection {:.3e} m",
+            curved(&f),
+            f.deflection
+        );
+        assert!(f.unfitted.is_empty(), "{:#?}", f.unfitted);
+        if chords < 3 {
+            assert!(curved(&f).is_empty(), "{f:#?}");
+            assert_eq!(rects, 2 + chords as usize, "{f:#?}");
+            assert!(!f.curved);
+        } else {
+            assert_eq!(curved(&f), ["edge"], "{f:#?}");
+            assert_eq!(rects, 2, "{f:#?}");
+            let sag = sagitta(r, step);
+            let tol = 8.0 * U32 * p_max;
+            let radius = f
+                .patches
+                .iter()
+                .find_map(|p| match p.shape {
+                    Shape::Fillet { radius, .. } => Some(radius),
+                    _ => None,
+                })
+                .unwrap();
+            assert!((radius - r).abs() <= tol, "{radius}");
+            assert!((f.deflection - sag).abs() <= tol, "{} {sag}", f.deflection);
+        }
+    }
+}
