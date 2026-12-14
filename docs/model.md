@@ -1915,7 +1915,8 @@ rows rather than left to a singular pivot. The friction is one pair at
 the load's centre and, where the members' points spread, a twist about
 the normal: the members' own boxes (each `mu lam` of its own, along its
 own face's tangents) allow the patch the pair's total within the sum
-of the members' `mu lam` along each direction and, at that total, a twist between the two extremes
+of the members' `mu lam` along each direction and, at that total, a
+twist between the two extremes
 those boxes give it, exactly (the box holds each direction on its own,
 so each extreme is the members raised to their bounds in the order of
 their arms). While the patch sticks (the stick's trial, the pair's rate
