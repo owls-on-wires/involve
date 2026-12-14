@@ -123,4 +123,5 @@ pub fn scratch(tmp: &str, name: &str) -> PathBuf {
 /// cache entries are verified with it; re-exported so the tests' paths stay).
 pub use involve_atomic::sha256::{Sha256, sha256};
 
+pub mod meshgen;
 pub mod scenegen;
