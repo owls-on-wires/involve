@@ -498,3 +498,65 @@ fn a_smooth_bend_is_a_fillet_from_three_chords_and_faces_under_three() {
         }
     }
 }
+
+#[test]
+fn an_off_centre_hole_is_an_aperture_out_to_its_nearest_side() {
+    // the plate's hole moved to (6, 3) mm (each vertex on the hole's
+    // circle and the bore moved with it): the sides are 20 - 6, 20 - 3,
+    // 20 + 3 and 20 + 6 mm away, so the nearest, x = 20 mm, is told from
+    // any other
+    let Part::HoledPlate {
+        half_width,
+        hole_radius,
+        segments,
+        ..
+    } = PLATE
+    else {
+        unreachable!()
+    };
+    let (dx, dy) = (0.006, 0.003);
+    let g = generate(&PLATE, &Pose::IDENTITY).unwrap();
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the rounding to float32 is the point"
+    )]
+    let v: Vec<V3> = g
+        .vertices
+        .iter()
+        .map(|p| {
+            let on_hole = ((p[0] * p[0] + p[1] * p[1]).sqrt() - hole_radius).abs() < 1e-9;
+            let q = if on_hole {
+                [p[0] + dx, p[1] + dy, p[2]]
+            } else {
+                *p
+            };
+            q.map(|x| f64::from(x as f32))
+        })
+        .collect();
+    let p_max = v.iter().map(|p| norm(*p)).fold(0.0, f64::max);
+    let f = fit(&v, &g.faces, None);
+    let tol = sagitta(hole_radius, 2.0 * PI / f64::from(segments)) + 2.0 * U32 * p_max;
+    let want = half_width - dx;
+    let mut seen = 0;
+    for p in &f.patches {
+        let Shape::Aperture {
+            point, radius_out, ..
+        } = p.shape
+        else {
+            continue;
+        };
+        println!(
+            "aperture at ({:.6}, {:.6}): radius_out {radius_out} (want {want}; the others {}, \
+             {}, {})",
+            point[0],
+            point[1],
+            half_width - dy,
+            half_width + dy,
+            half_width + dx
+        );
+        assert!((point[0] - dx).abs() <= tol && (point[1] - dy).abs() <= tol);
+        assert!((radius_out - want).abs() <= tol, "{radius_out}");
+        seen += 1;
+    }
+    assert_eq!(seen, 2, "{f:#?}");
+}
