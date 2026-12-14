@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { NodeInfo, RunEvent } from "./api";
-import { eventLine, eventValueWords, rowParts, rowValues } from "./events";
+import { eventLine, eventSentence, eventValueWords, rowParts, rowValues } from "./events";
 import { fmtLength, fmtNumber } from "./units";
 import { formatNewtons } from "./tension";
 import { boxEdges, eventMark, markWords, markedPoint, markedSegments, nodePoints, type EventMark, type MarkNames } from "./eventmark";
@@ -407,6 +407,8 @@ describe("the regularized fallback's event (friction_regularized, rung AI.4)", (
     expect(eventLine("1 ms", { kind: "friction_regularized", where: "Pawl", values: { row: "law_friction", law: "click", v_t: 1e-5 } })).toBe(`1 ms  friction_regularized  Pawl: law click's friction regularized: the step had no rigid answer, on Pawl, ${vt}`);
     expect(eventLine("1 ms", { kind: "friction_regularized", where: "Driven", values: { row: "coupling_loss", coupling: "mesh", v_t: 1e-5 } })).toContain("coupling mesh's loss regularized");
     expect(eventLine("1 ms", { kind: "friction_regularized", where: "Arm", values: { row: "friction", v_t: 1e-5 } })).toContain("Arm's joint friction regularized");
+    // a soft step with no row names no element and no body (AI.4's verifier's minor note 2)
+    expect(eventSentence({ kind: "friction_regularized", where: "", values: { v_t: 1e-5 } })).toBe("a step regularized: it had no rigid answer");
     // another kind's v_t keeps its plain number
     expect(eventValueWords("v_t", 1e-5, "cable_overload")).toBe(`v_t ${fmtNumber(1e-5)}`);
   });

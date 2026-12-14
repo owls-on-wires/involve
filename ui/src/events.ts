@@ -112,9 +112,14 @@ export function eventSentence(e: { kind: string; where: string; values: Record<s
   // fallbacks"): the row it softened, by its element where the event
   // names one (`contact`, `law`, `coupling`) else as a joint's on its body
   // (`where`), and why, "contact cup_wall's friction regularized: the
-  // step had no rigid answer, on Disc"; its v_t follows (FRICTION_UNITS)
+  // step had no rigid answer, on Disc"; its v_t follows (FRICTION_UNITS).
+  // An event with no row (`SoftFirst::row` None: no friction row carried a
+  // bound, so neither an element nor a body to name) says only that the
+  // step was regularized, never "'s joint friction ... on " (AI.4's
+  // verifier's minor note 2, fixed at AI.12)
   if (e.kind === "friction_regularized") {
     const named = (["contact", "law", "coupling"] as const).find((k) => typeof e.values[k] === "string" && e.values[k] !== "");
+    if (named === undefined && e.where === "") return "a step regularized: it had no rigid answer";
     const what = named === undefined ? `${e.where}'s joint friction` : `${named} ${String(e.values[named])}'s ${named === "coupling" ? "loss" : "friction"}`;
     return `${what} regularized: the step had no rigid answer, on ${e.where}`;
   }
