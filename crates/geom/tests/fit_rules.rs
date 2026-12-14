@@ -1,0 +1,355 @@
+//! The fitter's rules for edges, apertures and rims (rung AK.3 of 1.25.0),
+//! each on a part `involve-testkit`'s `meshgen` writes from its parameters,
+//! its vertices rounded to float32 as an STL stores them:
+//!
+//! - a band tangent to two faces is a straight `edge` (`radius_major` 0,
+//!   `radius_minor` the fillet's), not a cylinder, and the faces beside it
+//!   are faces of their own;
+//! - a dihedral above [`CURVE_DIHEDRAL`] is a sharp edge (`radius_minor` 0),
+//!   one under it a curve's chord;
+//! - a round hole in a face that is not round is an `aperture` beside the
+//!   face's rectangle, its `radius_out` the nearest outer boundary;
+//! - where a bore meets a face there is a `rim`, in the face's plane;
+//! - a rounded rim about an axis is a torus `edge`.
+//!
+//! Tolerances are derived as the fit ladder's are: a length within the
+//! part's largest chord sagitta plus `2 U32 |p|max`.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "a test crate: a failed test is a panic"
+)]
+
+use std::f64::consts::PI;
+
+use involve_geom::V3;
+use involve_geom::fit::{CURVE_DIHEDRAL, Count, Fit, Shape, U32, fit};
+use involve_testkit::meshgen::{Pose, Shape as Part, generate};
+
+/// The part's mesh as an STL stores it (each coordinate rounded to f32).
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the rounding to float32 is the point"
+)]
+fn fitted(part: &Part, deflection: Option<f64>) -> (Fit, f64) {
+    let g = generate(part, &Pose::IDENTITY).unwrap();
+    let v: Vec<V3> = g
+        .vertices
+        .iter()
+        .map(|p| p.map(|x| f64::from(x as f32)))
+        .collect();
+    let p_max = v.iter().map(|p| norm(*p)).fold(0.0, f64::max);
+    (fit(&v, &g.faces, deflection), p_max)
+}
+
+fn norm(a: V3) -> f64 {
+    a.iter().map(|x| x * x).sum::<f64>().sqrt()
+}
+
+fn dot(a: V3, b: V3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn sagitta(r: f64, phi: f64) -> f64 {
+    r * (1.0 - (phi / 2.0).cos())
+}
+
+const BLOCK: Part = Part::FilletedBlock {
+    size: [0.03, 0.02, 0.015],
+    fillet: 0.004,
+    segments: 8,
+};
+
+const PLATE: Part = Part::HoledPlate {
+    half_width: 0.02,
+    thickness: 0.003,
+    hole_radius: 0.005,
+    segments: 48,
+};
+
+#[test]
+fn a_band_tangent_to_two_faces_is_a_straight_edge_not_a_cylinder() {
+    let Part::FilletedBlock {
+        size,
+        fillet,
+        segments,
+    } = BLOCK
+    else {
+        unreachable!()
+    };
+    let (f, p_max) = fitted(&BLOCK, None);
+    let tol = sagitta(fillet, PI / 2.0 / f64::from(segments)) + 2.0 * U32 * p_max;
+    assert!(
+        f.patches
+            .iter()
+            .all(|p| !matches!(p.shape, Shape::Cylinder { .. })),
+        "no cylinder: {f:#?}"
+    );
+    let fillets: Vec<_> = f
+        .patches
+        .iter()
+        .filter_map(|p| match p.shape {
+            Shape::Fillet {
+                point,
+                axis,
+                radius,
+                length,
+                b,
+                ..
+            } => Some((point, axis, radius, length, b, p.count)),
+            _ => None,
+        })
+        .collect();
+    let [(point, axis, radius, length, b, count)] = fillets[..] else {
+        panic!("one fillet: {f:#?}")
+    };
+    println!("the fillet: radius {radius} (want {fillet}), length {length}, b {b:?}, {count:?}");
+    assert!((radius - fillet).abs() <= tol);
+    assert!((length - size[1]).abs() <= tol);
+    assert!((axis[1].abs() - 1.0).abs() <= tol / fillet);
+    // its axis is the fillet's centre line, x = a - rho, z = c - rho
+    assert!((point[0] - (size[0] - fillet)).abs() <= tol);
+    assert!((point[2] - (size[2] - fillet)).abs() <= tol);
+    let (b0, b1) = b.expect("a quarter turn, not the whole");
+    assert!((b1 - b0 - PI / 2.0).abs() <= tol / fillet, "{b0} {b1}");
+    assert_eq!(count, Count::Facets(2 * segments as usize));
+    // the faces tangent to it are faces of their own: six rectangles, the
+    // two beside the fillet two facets each
+    let faces: Vec<_> = f
+        .patches
+        .iter()
+        .filter(|p| matches!(p.shape, Shape::Rectangle { .. }))
+        .map(|p| p.count)
+        .collect();
+    assert_eq!(faces.len(), 6, "{faces:?}");
+    assert!(f.unfitted.is_empty(), "{:#?}", f.unfitted);
+    // its sagitta is the mesh's deflection
+    assert!((f.deflection - sagitta(fillet, PI / 2.0 / f64::from(segments))).abs() <= 1e-3 * tol);
+}
+
+#[test]
+fn a_dihedral_above_the_threshold_is_a_sharp_edge() {
+    // the block's right angles: eleven straight lines and the fillet's two
+    // quarter circles, every one of radius_minor 0
+    let (f, _) = fitted(&BLOCK, None);
+    let lines = f
+        .patches
+        .iter()
+        .filter(|p| matches!(p.shape, Shape::Line { .. }))
+        .count();
+    let quarters = f
+        .patches
+        .iter()
+        .filter(|p| matches!(p.shape, Shape::Circle { a: Some(_), .. }))
+        .count();
+    assert_eq!((lines, quarters), (11, 2), "{f:#?}");
+    // the threshold itself: the most sides whose turn is still above it
+    // are faces and lines, one more side is a curve
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a small whole count of sides"
+    )]
+    let sharp = (2.0 * PI / CURVE_DIHEDRAL).floor() as u32;
+    assert!(2.0 * PI / f64::from(sharp) > CURVE_DIHEDRAL);
+    assert!(2.0 * PI / f64::from(sharp + 1) < CURVE_DIHEDRAL);
+    let prism = |sides| Part::Prism {
+        sides,
+        radius: 0.01,
+        height: 0.02,
+    };
+    let (coarse, _) = fitted(&prism(sharp), None);
+    let n = sharp as usize;
+    let coarse_lines = coarse
+        .patches
+        .iter()
+        .filter(|p| matches!(p.shape, Shape::Line { .. }))
+        .count();
+    assert_eq!(coarse_lines, 3 * n, "{sharp} sides: {coarse:#?}");
+    assert!(
+        coarse
+            .patches
+            .iter()
+            .all(|p| !matches!(p.shape, Shape::Cylinder { .. }))
+    );
+    let (fine, _) = fitted(&prism(sharp + 1), None);
+    assert_eq!(
+        fine.patches
+            .iter()
+            .filter(|p| matches!(p.shape, Shape::Cylinder { .. }))
+            .count(),
+        1,
+        "{} sides: {fine:#?}",
+        sharp + 1
+    );
+    println!(
+        "{sharp} sides (turn {:.4} rad): {coarse_lines} sharp lines; {} sides (turn {:.4} rad): a \
+         cylinder",
+        2.0 * PI / f64::from(sharp),
+        sharp + 1,
+        2.0 * PI / f64::from(sharp + 1)
+    );
+}
+
+#[test]
+fn a_round_hole_in_a_square_face_is_an_aperture_out_to_the_nearest_side() {
+    let Part::HoledPlate {
+        half_width,
+        thickness,
+        hole_radius,
+        segments,
+    } = PLATE
+    else {
+        unreachable!()
+    };
+    let (f, p_max) = fitted(&PLATE, None);
+    let tol = sagitta(hole_radius, 2.0 * PI / f64::from(segments)) + 2.0 * U32 * p_max;
+    let mut seen = Vec::new();
+    for (i, p) in f.patches.iter().enumerate() {
+        let Shape::Aperture {
+            point,
+            normal,
+            radius,
+            radius_out,
+        } = p.shape
+        else {
+            continue;
+        };
+        println!(
+            "aperture at z {:.6}: radius {radius} (want {hole_radius}), radius_out {radius_out} \
+             (want {half_width})",
+            point[2]
+        );
+        assert!((radius - hole_radius).abs() <= tol);
+        assert!((radius_out - half_width).abs() <= tol);
+        assert!(point[0].abs() <= tol && point[1].abs() <= tol);
+        assert!((normal[2].abs() - 1.0).abs() <= tol / hole_radius);
+        // beside the face's rectangle, on the same facets
+        let face = &f.patches[i - 1];
+        assert!(
+            matches!(face.shape, Shape::Rectangle { normal: n, .. } if dot(n, normal) > 0.5),
+            "{face:?}"
+        );
+        assert_eq!(face.count, p.count);
+        assert_eq!(p.count, Count::Facets(2 * segments as usize));
+        seen.push(point[2]);
+    }
+    seen.sort_by(f64::total_cmp);
+    assert_eq!(seen.len(), 2, "{f:#?}");
+    assert!(seen[0].abs() <= tol && (seen[1] - thickness).abs() <= tol);
+}
+
+#[test]
+fn where_a_bore_meets_a_face_there_is_a_rim_in_the_faces_plane() {
+    let Part::HoledPlate {
+        hole_radius,
+        segments,
+        ..
+    } = PLATE
+    else {
+        unreachable!()
+    };
+    let (f, p_max) = fitted(&PLATE, None);
+    let tol = sagitta(hole_radius, 2.0 * PI / f64::from(segments)) + 2.0 * U32 * p_max;
+    let faces: Vec<(V3, V3)> = f
+        .patches
+        .iter()
+        .filter_map(|p| match p.shape {
+            Shape::Rectangle { point, normal, .. } => Some((point, normal)),
+            _ => None,
+        })
+        .collect();
+    let mut rims = 0;
+    for p in &f.patches {
+        let Shape::Rim {
+            point,
+            radius,
+            plane_point,
+            plane_normal,
+            a,
+            ..
+        } = p.shape
+        else {
+            continue;
+        };
+        rims += 1;
+        assert!((radius - hole_radius).abs() <= tol && a.is_none());
+        // the plane is the face's: a face of that normal holds the rim's
+        // circle and its plane's point
+        let face = faces
+            .iter()
+            .find(|(_, n)| dot(*n, plane_normal) > 1.0 - tol / hole_radius)
+            .unwrap_or_else(|| panic!("no face of the rim's normal {plane_normal:?}"));
+        let off = |q: V3| {
+            dot(
+                [q[0] - face.0[0], q[1] - face.0[1], q[2] - face.0[2]],
+                face.1,
+            )
+        };
+        println!(
+            "rim: its plane {:.3e} m and its centre {:.3e} m off the face's",
+            off(plane_point),
+            off(point)
+        );
+        assert!(off(plane_point).abs() <= tol && off(point).abs() <= tol);
+        assert_eq!(p.count, Count::Edges(segments as usize));
+    }
+    assert_eq!(rims, 2, "{f:#?}");
+}
+
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the ring's symbols as the fit ladder's derivation names them"
+)]
+fn a_rounded_rim_about_an_axis_is_a_torus_edge() {
+    let (n, m, ri, ro, h, rho) = (48, 8, 0.008, 0.015, 0.006, 0.002);
+    let part = Part::RoundedRing {
+        segments: n,
+        rounding_segments: m,
+        radius_in: ri,
+        radius_out: ro,
+        height: h,
+        rounding: rho,
+    };
+    let (f, p_max) = fitted(&part, None);
+    let tol = sagitta(ro, 2.0 * PI / f64::from(n)) + 2.0 * U32 * p_max;
+    let tori: Vec<_> = f
+        .patches
+        .iter()
+        .filter_map(|p| match p.shape {
+            Shape::Torus {
+                point,
+                radius_major,
+                radius_minor,
+                a,
+                b,
+                ..
+            } => Some((point, radius_major, radius_minor, a, b, p.count)),
+            _ => None,
+        })
+        .collect();
+    let [(point, big, small, a, b, count)] = tori[..] else {
+        panic!("one torus: {f:#?}")
+    };
+    println!(
+        "the torus: R {big} (want {}), r {small} (want {rho}), b {b:?}",
+        ro - rho
+    );
+    assert!((big - (ro - rho)).abs() <= tol && (small - rho).abs() <= tol);
+    assert!((point[2] - (h - rho)).abs() <= tol && a.is_none());
+    let (b0, b1) = b.expect("a quarter of the tube");
+    assert!((b1 - b0 - PI / 2.0).abs() <= tol / rho);
+    assert_eq!(count, Count::Facets(2 * (n * m) as usize));
+    // the cylinder and the top annulus beside it are their own patches
+    assert!(f.patches.iter().any(
+        |p| matches!(p.shape, Shape::Cylinder { inside: false, length, .. } if (length - (h - rho)).abs() <= tol)
+    ));
+    assert!(f.patches.iter().any(
+        |p| matches!(p.shape, Shape::Annulus { radius_out, .. } if (radius_out - (ro - rho)).abs() <= tol)
+    ));
+    assert!(f.unfitted.is_empty(), "{:#?}", f.unfitted);
+}
