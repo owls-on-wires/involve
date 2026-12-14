@@ -33,7 +33,15 @@ members = [
 exclude = ["fuzz", "vendor/tiny_http"]
 
 [workspace.package]
-# 1.23.1 (rung AJ.14, a patch on a tester's reports, GitHub #11 to #31:
+# 1.24.0 (rung AI.12, a run that finishes and says what it gave up:
+# each row's tolerance in its own units; the determined-row rule; one
+# patch for coplanar contacts with its torsional row; a loaded point
+# split at its face's border; a coarse gap row accepted at float64's
+# floor; the regularized friction fallback where the rigid step has no
+# answer, its v_t = SOFT_CREEP / T, counted, evented and shown, its
+# creep reported, `strict` restoring the stop; the invariant tester;
+# the dead-point and pin-beside-a-law WARNs retired);
+# 1.23.1 was rung AJ.14's, a patch on a tester's reports, GitHub #11 to #31:
 # a stop that does not converge names its worst row; a screw's motor
 # monitors read its turn rate; the reaction refusal narrowed to the
 # reacting joint's subtree; `check` refuses what `run` refuses at the
@@ -166,7 +174,7 @@ exclude = ["fuzz", "vendor/tiny_http"]
 # masks that field as it masks summary.md's wall time, so a version bump
 # moves no golden (rung C.3 of goal-v1.4.0, which removed the hidden hook
 # that set the stamp back to the digests' 0.2.0).
-version = "1.23.1"
+version = "1.24.0"
 license = "Apache-2.0"
 # Edition 2024 (Rust 1.85+); the toolchain here is 1.93 (nixpkgs).
 edition = "2024"
