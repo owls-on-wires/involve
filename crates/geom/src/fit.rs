@@ -927,17 +927,43 @@ fn round_loop(
     Some((add(o, add(scale(c[0], e1), scale(c[1], e2))), r))
 }
 
-/// The boundary loops of a set of facets: its directed edges with no
-/// facet of the set across them, chained head to tail.
-fn loops(m: &Mesh, inside: &dyn Fn(u32) -> bool, edges: &[Edge]) -> Vec<Vec<u32>> {
-    // a boundary edge: one facet of the set on it, directed as that facet
-    // winds it
-    let mut directed: Vec<(u32, u32)> = Vec::new();
-    for e in edges {
-        let mut mine = e.facets.iter().copied().filter(|&f| inside(f));
-        let (Some(f), None) = (mine.next(), mine.next()) else {
-            continue;
-        };
+/// Each region's boundary edges, from one pass over the mesh's edges: an
+/// edge with exactly one facet of a region on it, and that facet (rung
+/// AK.4: each plane region's loops had walked every edge of the mesh, a
+/// cost of regions times edges, half the largest reference mesh's 85.6 G
+/// instructions under callgrind).
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a mesh's edge indices are below 3 times its facets', u32 (the scene's Mesh)"
+)]
+fn boundaries(edges: &[Edge], region_of: &[u32], regions: usize) -> Vec<Vec<(u32, u32)>> {
+    let mut out: Vec<Vec<(u32, u32)>> = vec![Vec::new(); regions];
+    for (k, e) in edges.iter().enumerate() {
+        for &f in &e.facets {
+            let r = region_of[f as usize];
+            let mine = e
+                .facets
+                .iter()
+                .filter(|&&g| region_of[g as usize] == r)
+                .count();
+            if mine == 1
+                && let Some(b) = out.get_mut(r as usize)
+            {
+                b.push((k as u32, f));
+            }
+        }
+    }
+    out
+}
+
+/// The boundary loops of a set of facets from its boundary edges
+/// (`boundary`: each an edge with one facet of the set on it, and that
+/// facet, [`boundaries`]): those edges directed as their facets wind them,
+/// chained head to tail.
+fn loops(m: &Mesh, boundary: &[(u32, u32)], edges: &[Edge]) -> Vec<Vec<u32>> {
+    let mut directed: Vec<(u32, u32)> = Vec::with_capacity(boundary.len());
+    for &(k, f) in boundary {
+        let e = &edges[k as usize];
         let t = m.f[f as usize];
         let fwd = (0..3).any(|k| t[k] == e.a && t[(k + 1) % 3] == e.b);
         directed.push(if fwd { (e.a, e.b) } else { (e.b, e.a) });
@@ -1180,6 +1206,7 @@ pub fn fit(vertices: &[V3], faces: &[[u32; 3]], deflection: Option<f64>) -> Fit 
             }
         }
     }
+    let boundary = boundaries(&edges, &region_of, regions.len());
     let mut cylinders = Vec::new();
     let mut faces_out = Vec::new();
     let mut blends: Vec<(u32, Patch)> = Vec::new();
@@ -1290,8 +1317,7 @@ pub fn fit(vertices: &[V3], faces: &[[u32; 3]], deflection: Option<f64>) -> Fit 
                 ));
             }
             &Surface::Plane { point, normal } => {
-                let inside = |f: u32| region_of[f as usize] as usize == ri;
-                let lps = loops(&m, &inside, &edges);
+                let lps = loops(&m, &boundary[ri], &edges);
                 let round: Vec<Option<(V3, f64)>> = lps
                     .iter()
                     .map(|lp| round_loop(&m, lp, (point, normal), tol_curved, deflection))

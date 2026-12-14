@@ -301,8 +301,10 @@ fn declared(d: f64) -> f64 {
 /// 65536 sides judged at its float32 floor (about 5.8 M samples, 2.5 GB
 /// and 43 s in release, measured at AK.4) is judged, and a facet a
 /// kilometre wide at that deflection, which the STL reader takes (1e12
-/// samples), is withheld and said; about 430 B a sample, so the bound on
-/// one judgement's memory is some 7 GB.
+/// samples), is withheld and said.  Measured at AK.4, a sample costs 130
+/// B (a face 2 m square, 44 M samples, 5.8 GB) to 430 B (that cylinder),
+/// so one judgement at the bound takes some 2 to 7 GB; the face 2 m
+/// square is past it and withheld (a reference mesh's, `r26`'s plane).
 pub const FIT_SAMPLES_MAX: usize = 1 << 24;
 
 /// Every candidate judged on the mesh by the start check's rule at the
