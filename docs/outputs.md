@@ -628,7 +628,16 @@ again of a step with coplanar contacts on one patch: R with a member past
 its face's border held open, S with each contact on its own rows`, a step
 solved again both ways counting in both, the run's line on stdout adding
 `, N patch re-solves`; each is a `solver.patch` event under
-`INVOLVE_TELEMETRY`), the steps halved or
+`INVOLVE_TELEMETRY`), the loaded points let go at a face's border (only
+when there were any, since 1.24.0; `model.md`, "The gap and its normal":
+`N loaded points let go at their face's border: C at the crossing
+located, R over a whole step at the halving's floor`, the step that
+carried one past the border split at the crossing and counted in the
+split line, `N steps split at the instant a loaded point reached its
+face's border (each counted once above)`, with each kind's count where
+two kinds split a run, the run's line on stdout adding `, N let go at a
+border`; each is a `solver.border` event under `INVOLVE_TELEMETRY`), the
+steps halved or
 split in a run with a lossy coupling (only when there were any: `N steps
 halved or split with a lossy coupling: its coupling_loss booked at the
 step's end force over the whole step`), the wall time, the

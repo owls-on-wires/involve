@@ -1810,6 +1810,86 @@ fn a_patchs_solves_again_are_said_in_the_summary_and_on_stdout() {
     }
 }
 
+/// Rung AI.9 (the owner's ruling Q5 (a): the record says how often each path was taken): a
+/// loaded point let go at its face's border is said in summary.md and on stdout, beside the
+/// split that located it.
+///
+/// - `contact_border_drop` (#18's pin, carried past its ramp's top border): summary.md's split
+///   line `1 step split at the instant a loaded point reached its face's border (each counted
+///   once above)` and its let-go line `N loaded point(s) let go at its/their face's border: C at
+///   the crossing located, R over a whole step at the halving's floor`, N = C + R, one let go
+///   at the crossing located; stdout's `, 1 split` and `, N let go at a border` with the same N;
+/// - the `parallelogram` ladder case (no contact): neither.
+///
+/// `docs/outputs.md` quotes the let-go line and stdout's form.
+#[test]
+fn a_point_let_go_at_its_border_is_said_in_the_summary_and_on_stdout() {
+    let root = involve_testkit::repo_root();
+    let docs = std::fs::read_to_string(root.join("docs/outputs.md")).unwrap();
+    let docs = docs.split_whitespace().collect::<Vec<_>>().join(" ");
+    for quoted in [
+        "`N loaded points let go at their face's border: C at the crossing located, R over a \
+         whole step at the halving's floor`",
+        "`, N let go at a border`",
+        "`N steps split at the instant a loaded point reached its face's border (each counted \
+         once above)`",
+    ] {
+        assert!(
+            docs.contains(quoted),
+            "docs/outputs.md does not quote {quoted}"
+        );
+    }
+    let out = scratch("border-let-go");
+    let _ = std::fs::remove_dir_all(&out);
+    for case in ["contact_border_drop", "parallelogram"] {
+        let scene = root.join(format!("tests/ladders/{case}/scene.json"));
+        let dir = out.join(case);
+        let (code, stdout) = involve(&[
+            "run",
+            "--no-check",
+            scene.to_str().unwrap(),
+            "--out",
+            dir.to_str().unwrap(),
+        ]);
+        assert_eq!(code, 0, "{stdout}");
+        let summary = std::fs::read_to_string(dir.join("summary.md")).unwrap();
+        let lines: Vec<&str> = summary
+            .lines()
+            .filter_map(|l| l.strip_prefix("- "))
+            .collect();
+        let line = lines.iter().find(|l| l.contains(" let go at "));
+        if case == "parallelogram" {
+            assert!(line.is_none(), "{case}: {summary}");
+            assert!(!stdout.contains("let go"), "{case}: {stdout}");
+            continue;
+        }
+        assert!(
+            lines.contains(
+                &"1 step split at the instant a loaded point reached its face's border (each \
+                  counted once above)"
+            ),
+            "{case}: {summary}"
+        );
+        let line = line.unwrap_or_else(|| panic!("{case}: no let-go line: {summary}"));
+        println!("{case}: {line}");
+        let num = |s: &str| -> usize { s.parse().unwrap_or_else(|_| panic!("{case}: {line}")) };
+        let (n, rest) = line.split_once(' ').unwrap();
+        let (_, counts) = rest.split_once(" face's border: ").unwrap();
+        let (c, rest) = counts.split_once(" at the crossing located, ").unwrap();
+        let (r, _) = rest
+            .split_once(" over a whole step at the halving's floor")
+            .unwrap();
+        let (n, c, r) = (num(n), num(c), num(r));
+        assert_eq!(n, c + r, "{case}: {line}");
+        assert!(c > 0, "{case}: {line}");
+        assert!(stdout.contains(", 1 split"), "{case}: stdout: {stdout}");
+        assert!(
+            stdout.contains(&format!(", {n} let go at a border), ")),
+            "{case}: stdout: {stdout}"
+        );
+    }
+}
+
 /// Rung AI.4 (1.24.0's item 2, "counted, shown, never silent") through the binary: a run with
 /// regularized steps says them in four places, and a run without writes none of them.
 ///

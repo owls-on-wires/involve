@@ -566,7 +566,7 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
     // split a run; a run without a law's split writes the line it always did
     if c.splits > 0 {
         let at = if c.at_floor > 0 { 4 } else { 3 };
-        notes.insert(at, split_note(c.splits, c.law_splits));
+        notes.insert(at, split_note(c.splits, c.law_splits, c.border_splits));
     }
     // steps the rescue solved (rung G.3, issue 0001: at the halving's floor, and since rung H.3 above
     // it while a rescue that solved has the run armed), and how many of those its third pass did
@@ -585,41 +585,7 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
     // lines go in turn
     let after =
         3 + usize::from(c.at_floor > 0) + usize::from(c.splits > 0) + usize::from(c.rescued > 0);
-    let soft = if c.regularized > 0 {
-        let at = after;
-        let [count, creep] = soft_notes(c.regularized, &run.solver.soft_log);
-        notes.insert(at, count);
-        notes.insert(at + 1, creep);
-        2
-    } else {
-        0
-    };
-    // steps solved again for a coplanar patch (rung AI.8, the owner's ruling 3 on its second
-    // attempt: the patch's re-solves shown beside the other fallbacks', not only in
-    // telemetry): said only when there were any, after the regularized steps' lines, so a run
-    // with no patch (every golden run: none has a contact) writes the lines it always did
-    let patch = if c.patch_releases + c.patch_splits > 0 {
-        notes.insert(after + soft, patch_note(c.patch_releases, c.patch_splits));
-        1
-    } else {
-        0
-    };
-    // steps whose couplings' loss was booked at the step's end force over the whole step, the
-    // solver having halved or split it (rung U.5, `involve_tendon::run::LossBook`): said only
-    // when there were any, after the rescue's line (since rung AI.4 after the regularized
-    // steps' two, since rung AI.8 after the patch's), so a run with none writes the lines it
-    // always did
-    if run.loss_split > 0 {
-        notes.insert(
-            after + soft + patch,
-            format!(
-                "{} step{} halved or split with a lossy coupling: its coupling_loss booked at \
-                 the step's end force over the whole step",
-                run.loss_split,
-                if run.loss_split == 1 { "" } else { "s" }
-            ),
-        );
-    }
+    fallback_notes(run, &mut notes, after);
     for ((cable, j, body), d) in route.worst {
         notes.push(format!(
             "route {cable} segment {j} in {body}: deepest {} mm",
@@ -642,26 +608,103 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
     notes
 }
 
-/// summary.md's split line (rung P.1; rung Z.3: `law` of the `splits` a law's crest's,
-/// `Counters::law_splits`): a damped segment's words alone where no split was a law's, so every
-/// run before Z.3 writes the line it did, a law's own where every split was one, and both counts
-/// where both kinds split the run.
-fn split_note(splits: usize, law: usize) -> String {
-    let steps = format!("{splits} step{}", if splits == 1 { "" } else { "s" });
-    let damped = splits - law;
-    if law == 0 {
-        format!("{steps} split at the instant a damped segment came taut (each counted once above)")
-    } else if damped == 0 {
-        format!(
-            "{steps} split at the instant a law's follower reached a crest of its table (each \
-             counted once above)"
-        )
+/// The fallbacks' lines of summary.md (rung AI.9 took them out of [`run_notes`]: its own
+/// line made that too long), each at `after` and on: the regularized steps' two (rung AI.4),
+/// the coplanar patch's (rung AI.8), the border's let-go line (rung AI.9) and the lossy
+/// coupling's (rung U.5), each said only when there were any.
+fn fallback_notes(run: &Run, notes: &mut Vec<String>, after: usize) {
+    let c = &run.solver.counters;
+    let soft = if c.regularized > 0 {
+        let at = after;
+        let [count, creep] = soft_notes(c.regularized, &run.solver.soft_log);
+        notes.insert(at, count);
+        notes.insert(at + 1, creep);
+        2
     } else {
+        0
+    };
+    // steps solved again for a coplanar patch (rung AI.8, the owner's ruling 3 on its second
+    // attempt: the patch's re-solves shown beside the other fallbacks', not only in
+    // telemetry): said only when there were any, after the regularized steps' lines, so a run
+    // with no patch (every golden run: none has a contact) writes the lines it always did
+    let patch = if c.patch_releases + c.patch_splits > 0 {
+        notes.insert(after + soft, patch_note(c.patch_releases, c.patch_splits));
+        1
+    } else {
+        0
+    };
+    // loaded points let go at their face's border (rung AI.9, the owner's ruling Q5 (a): how
+    // often each path was taken, the located crossing and the halving floor's whole step),
+    // said only when there were any, after the patch's line, so a run that never lets one go
+    // (every golden run: none has a contact) writes the lines it always did
+    let border = if c.border_crossings + c.border_releases > 0 {
+        notes.insert(
+            after + soft + patch,
+            border_note(c.border_crossings, c.border_releases),
+        );
+        1
+    } else {
+        0
+    };
+    // steps whose couplings' loss was booked at the step's end force over the whole step, the
+    // solver having halved or split it (rung U.5, `involve_tendon::run::LossBook`): said only
+    // when there were any, after the rescue's line (since rung AI.4 after the regularized
+    // steps' two, since rung AI.8 after the patch's), so a run with none writes the lines it
+    // always did
+    if run.loss_split > 0 {
+        notes.insert(
+            after + soft + patch + border,
+            format!(
+                "{} step{} halved or split with a lossy coupling: its coupling_loss booked at \
+                 the step's end force over the whole step",
+                run.loss_split,
+                if run.loss_split == 1 { "" } else { "s" }
+            ),
+        );
+    }
+}
+
+/// summary.md's split line (rung P.1; rung Z.3: `law` of the `splits` a law's crest's,
+/// `Counters::law_splits`; rung AI.9: `border` of them a loaded point's face's border's,
+/// `Counters::border_splits`): one kind's own words where every split was of that kind, so
+/// every run before Z.3 writes the line it did, and each kind's count where two or more split
+/// the run.
+fn split_note(splits: usize, law: usize, border: usize) -> String {
+    let steps = format!("{splits} step{}", if splits == 1 { "" } else { "s" });
+    let damped = splits - law - border;
+    let kinds = [
+        (damped, "a damped segment came taut"),
+        (law, "a law's follower reached a crest of its table"),
+        (border, "a loaded point reached its face's border"),
+    ];
+    let some: Vec<&(usize, &str)> = kinds.iter().filter(|(n, _)| *n > 0).collect();
+    if let [(_, what)] = some.as_slice() {
+        format!("{steps} split at the instant {what} (each counted once above)")
+    } else {
+        let each: Vec<String> = some
+            .iter()
+            .map(|(n, what)| format!("{n} at the instant {what}"))
+            .collect();
         format!(
-            "{steps} split: {damped} at the instant a damped segment came taut, {law} at the \
-             instant a law's follower reached a crest of its table (each counted once above)"
+            "{steps} split: {} (each counted once above)",
+            each.join(", ")
         )
     }
+}
+
+/// summary.md's line for the loaded points let go at their face's border (rung AI.9;
+/// `model.md`, "The gap and its normal"): at the crossing the split located
+/// (`Counters::border_crossings`) and over a whole step at the halving's floor, the crossing
+/// not located (`Counters::border_releases`).
+#[must_use]
+pub fn border_note(crossings: usize, releases: usize) -> String {
+    let n = crossings + releases;
+    format!(
+        "{n} loaded point{} let go at {} face's border: {crossings} at the crossing located, \
+         {releases} over a whole step at the halving's floor",
+        if n == 1 { "" } else { "s" },
+        if n == 1 { "its" } else { "their" }
+    )
 }
 
 /// summary.md's line for a coplanar patch's steps solved again (rung AI.8; `model.md`,
@@ -976,6 +1019,59 @@ mod tests {
             notes[3],
             "3 steps split: 1 at the instant a damped segment came taut, 2 at the instant a law's \
              follower reached a crest of its table (each counted once above)"
+        );
+        // (rung AI.9) a loaded point's border: its own words alone, each count beside the others
+        run.solver.counters.splits = 1;
+        run.solver.counters.law_splits = 0;
+        run.solver.counters.border_splits = 1;
+        let notes = run_notes(&run, &route, 0.0);
+        assert_eq!(
+            notes[3],
+            "1 step split at the instant a loaded point reached its face's border (each counted \
+             once above)"
+        );
+        run.solver.counters.splits = 4;
+        run.solver.counters.law_splits = 2;
+        let notes = run_notes(&run, &route, 0.0);
+        assert_eq!(
+            notes[3],
+            "4 steps split: 1 at the instant a damped segment came taut, 2 at the instant a law's \
+             follower reached a crest of its table, 1 at the instant a loaded point reached its \
+             face's border (each counted once above)"
+        );
+    }
+
+    /// The border's let-go line (rung AI.9): said only when a loaded point was let go at its
+    /// face's border, after the patch's line, each path's count in it.
+    #[test]
+    fn the_border_line_is_said_only_when_a_point_was_let_go() {
+        let sc = involve_scene::Scene::parse(HANG, None).unwrap();
+        let mut run = involve_tendon::run(&sc, None, None).unwrap();
+        let worst = std::collections::BTreeMap::new();
+        let route = RouteNotes {
+            checks: 0,
+            cpu: 0.0,
+            worst: &worst,
+        };
+        let plain = run_notes(&run, &route, 0.0);
+        assert!(!plain.iter().any(|n| n.contains("let go")), "{plain:?}");
+        run.solver.counters.border_crossings = 1;
+        let notes = run_notes(&run, &route, 0.0);
+        assert_eq!(notes.len(), plain.len() + 1);
+        assert_eq!(
+            notes[3],
+            "1 loaded point let go at its face's border: 1 at the crossing located, 0 over a \
+             whole step at the halving's floor"
+        );
+        run.solver.counters.border_releases = 2;
+        run.solver.counters.patch_splits = 1;
+        let notes = run_notes(&run, &route, 0.0);
+        assert_eq!(notes.len(), plain.len() + 2);
+        assert!(notes[3].starts_with("1 solve again"), "{notes:?}");
+        assert_eq!(
+            notes[4],
+            "3 loaded points let go at their face's border: 1 at the crossing located, 2 over a \
+             whole step at the halving's floor"
         );
     }
 

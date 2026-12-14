@@ -1777,12 +1777,22 @@ fn run_into(
     } else {
         String::new()
     };
+    // loaded points let go at their face's border (rung AI.9), named only when there were any,
+    // after the patch's, so a run that never lets one go prints the line it always did
+    let border = if c.border_crossings + c.border_releases > 0 {
+        format!(
+            ", {} let go at a border",
+            c.border_crossings + c.border_releases
+        )
+    } else {
+        String::new()
+    };
     // each count's noun as many as it counts (M.6, the stranger's walk 2:
     // "1 events"); summary.md's own line is an output file and keeps its
     // "event(s)"
     let _ = writeln!(
         out,
-        "{}, {}, {} ({} halved, {}, {}{floor}{split}{rescued}{regularized}{patch}), {wall:.2} s -> {}",
+        "{}, {}, {} ({} halved, {}, {}{floor}{split}{rescued}{regularized}{patch}{border}), {wall:.2} s -> {}",
         counted(run.traj.len(), "frame"),
         counted(mon.events.len(), "event"),
         counted(c.steps, "step"),
