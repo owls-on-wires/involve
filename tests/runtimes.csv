@@ -537,3 +537,33 @@ AJ.13,10.6,143fb0c7
 # average of 8 to 10 from work outside this session; the release
 # profile, CI's full tier, took 13.8 s with the same step count.
 AI.10,17.0,143d650e
+# The AI ladder rows (rung AI.12, 1.24.0): as the AJ rows were taken, the
+# ladders target alone on each AI rung's last commit's tree by git
+# archive, each built with a fresh target folder of its own by `cargo test
+# -j 6 -p involve --test ladders --no-run` (through nix-shell), all twelve
+# (1.23.1's tag among them) built first, pruned to the test executable and
+# the binary it runs, and then timed one after another at AI.12 in one
+# configuration, the executable run directly from crates/involve. In this
+# configuration 1.23.1's tag took 10.8 s (AJ.13's row said 10.6). AI.0 and
+# AI.11 wrote no product commit (an audit and a record), so they have no
+# row, nor AI.12 (its commits hold these rows); AI.10's row here is the
+# ladders target, not the tester's time of the row above. Every row exits
+# 0; the times are the second of two passes (the first's 12.6 to 33.5 s,
+# 1.23.1's 13.3), under a load average of 10 to 28 from work outside this
+# session's sandbox. The growth is the batch's fifteen ladder cases (85 to
+# 100) and their steps: the fallback's (AI.2), the energy walk running
+# each regularized case again alone for its telemetry (AI.3, 12.1 to 14.7
+# s), AI.7's four, AI.8's five coplanar cases with the patch's least-norm
+# blend (AI.8 the largest step, 18.1 to 24.7 s), the border's and the dog
+# clutch's.
+AI.1,11.3,f3ef3c1e
+AI.2,12.1,1896e6ca
+AI.3,14.7,a6872ecc
+AI.4,15.3,a5550ada
+AI.5,14.7,411a3c45
+AI.6,15.3,c21b8982
+AI.7,18.1,42e400d0
+AI.8,24.7,39c03b4b
+AI.9,26.5,a3f45212
+AI.10,23.7,7f1601a8
+AI.11b,25.6,ed457cc5
