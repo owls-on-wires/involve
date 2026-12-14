@@ -158,6 +158,7 @@ against a damper onto a pad.
 | a part pressed on a face with a drag behind a gear: the face holds it alone, the drag nothing, and the drag slips against the gear's turn while the face carries the part back | none | `contact_drag_held` | runs |
 | a blade pressed by its spring on a lever's shelf, the lever held on its stop: the spring's push held by the stop and the shelf, the shelf's friction nothing | none | `contact_latch_trip` | runs |
 | a crank-rocker started from its dead point with a pad's friction on its rocker's arm: the pad nothing at the dead point and slipping at its bound as the rocker breaks away | none | `dead_point_rub` | runs |
+| a wheel braked to rest with a drag on each part it turns (a bicycle's wheel, its bike and its odometer), then held against a hill: each drag slipping at its bound while it rolls, and at rest the brake's friction carrying the hill alone, each drag nothing | none | `coupling_brake_rest` | runs |
 | a detent: a spring-loaded nose in a V notch, and the push that clicks it out | none | `contact_detent` | runs |
 | a snap-fit: a printed hook flexing over a lip, the force to push it in and to pull it out | none | `contact_snap` | runs |
 | a cam and follower: the lift its profile gives the follower as the cam turns | none | `cam_lift` | runs |

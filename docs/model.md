@@ -1396,17 +1396,25 @@ at a band's edge or without backlash, a contact's or a law's closed
 normal, and the stuck rows of a joint or a mesh the rule kept before
 it) already fix the rate the friction reads, its stick would hold that
 rate a second time, so it takes the slip at that rate's sign, its bound
-against the motion, and zero where the rate is at rest within its stick
-row's own reach (`|k v| < newton_tol`, k the row's `m / h`). The rows
+against the motion, and zero where the rate is at rest: within its stick
+row's own reach (`|k v| < newton_tol`, k the row's `m / h`), or within
+float64's floor of the rate, four doubles of each coordinate it reads
+over the step (the rows that hold a body still read its place, so a rate
+at rest resolves no finer than that). The rows
 that fix the rate carry the load; where they are still singular (a loop
 at its dead point) the least-norm split shares it. The order is fixed:
 the lossy meshes nearest the load first (a held train's split, below),
-then the joints', each kept where it sticks with its force inside its
-bound by more than twice `newton_tol`; a contact's tangent rows come
-last and are never kept, so two faces' friction on one free body (#21's
-cup) stays the fallback's ("Regularized friction"), and a contact that
-shares its two bodies with another (a part handed from one face to the
-next) keeps its stick. An engaged stop counts as a row that fixes a
+then a contact's tangent rows, then the joints', each kept where it
+sticks with its force inside its bound by more than twice `newton_tol`.
+A pressed contact comes before the joints because it is where a
+mechanism is made to hold (a brake, a latch, a clamp), a joint's drag a
+bearing's loss beside it: a bicycle's wheel braked to rest with a hill
+on its bike holds by its brake, each drag determined and zero at rest,
+where the drag kept first could not hold the hill and the choice went
+round. A contact that shares its two bodies with another (two faces of
+one cup, a part handed from one face to the next) is not judged and
+keeps its stick, so two faces' friction on one free body (#21's cup)
+stays the fallback's ("Regularized friction"). An engaged stop counts as a row that fixes a
 rate for a contact's friction (a tape dispenser's lever on its stop with its latch),
 not for a joint's: a slide's `drag` held against a stop keeps its
 least-norm split with the stop's force, as before 1.24.0. Before it,
@@ -1415,7 +1423,9 @@ least-norm direction, or stopped where the load moved: a turnstile's head
 pressed on a face with a drag behind a coupling, a tape dispenser's lever
 held by its stop, its latch's normal and the latch's stuck friction, #22's
 crank-rocker at its dead point under a stuck pad, a worm turntable's worm with a
-drag on its table. A loss row's stick reads the train's mass (a mesh without
+drag on its table, a bicycle's wheel braked to rest at a `newton_tol` far
+finer than the default, with a drag on each of its three
+coordinates (the fallback took its hold). A loss row's stick reads the train's mass (a mesh without
 backlash makes its two coordinates one): any k gives the same box at a
 solution, but the turntable's worm, its own inertia small beside the
 table's as the mesh reflects it, read its trial by its force alone and
@@ -1532,7 +1542,10 @@ slip against its rate while the face carries the head back;
 `tests/ladders/contact_latch_trip`, the tape dispenser's latch, its friction nothing
 where its stop and its push hold the lever; `tests/ladders/dead_point_rub`,
 #22's pad, nothing at the dead point and slipping at its bound as the
-rocker breaks away, no step regularized),
+rocker breaks away, no step regularized; `tests/ladders/coupling_brake_rest`,
+the bicycle's wheel at its scene's fine Newton tolerance, its drags slipping at
+their bounds while it rolls and nothing once its brake holds it, the
+brake's friction the hill's through the coupling, no step regularized),
 `a_held_two_stage_coupling_train_is_held_by_the_stage_nearest_the_load`
 (the held train's split, the rule's other case),
 `the_contact_cases_record` (the rest band's work bounded).
@@ -1990,10 +2003,11 @@ bound, and a pin a joint of its bodies would tilt in its bore.
 Proved by: `tests/ladders/contact_lever_hold/`,
 `tests/ladders/soft_cup/` and `tests/ladders/soft_jam/` (rung AI.2:
 #21's cup and #19's jam, run through their regularized steps),
-`tests/ladders/dead_point_rub/`, `tests/ladders/contact_drag_held/` and
-`tests/ladders/contact_latch_trip/` (rung AI.7: #22's crank-rocker, the turnstile's
-head and the tape dispenser's latch, each a contact's friction whose rate the other
-rows fix, rigid through),
+`tests/ladders/dead_point_rub/`, `tests/ladders/contact_drag_held/`,
+`tests/ladders/contact_latch_trip/` and `tests/ladders/coupling_brake_rest/` (rung
+AI.7: #22's crank-rocker, the turnstile's head, the tape dispenser's latch and the
+braked bicycle wheel, each a contact's friction whose rate the other rows fix or
+that holds the rate its drags then read, rigid through),
 `a_stop_that_does_not_converge_names_its_worst_row` (#23's four
 coplanar pads, both attempts named),
 `tests/ladders/contact_lever_drag/`, `tests/ladders/contact_pin_slot/`,
@@ -2725,7 +2739,8 @@ format's newest (`scene-format.md`).
 
 Proved by: `every_ladder_case_holds` (the coupling cases:
 `tests/ladders/coupling_arm/`, `tests/ladders/coupling_backdrive/`,
-`tests/ladders/coupling_backlash/`, `tests/ladders/coupling_catch_loss/`,
+`tests/ladders/coupling_backlash/`, `tests/ladders/coupling_brake_rest/`,
+`tests/ladders/coupling_catch_loss/`,
 `tests/ladders/coupling_hoist/`, `tests/ladders/coupling_idle_band/`,
 `tests/ladders/coupling_rack/`, `tests/ladders/coupling_train/`,
 `tests/ladders/coupling_worm/`),
