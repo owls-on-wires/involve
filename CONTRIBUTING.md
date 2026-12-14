@@ -813,7 +813,11 @@ exist (`involve guides` refused as an unknown command, exit 64); since
 rung AK.2 the command runs on every case, which must still succeed
 (exit 0, a document), and a red case's patch rows print `red`, or `red
 (holds)` once they would all pass. It leaves `RED` in the commit of the
-rung that names it, whose fitter passes its rows.
+rung that names it, whose fitter passes its rows. Since rung AK.3 `RED`
+is empty and every case's rows must hold; a new case enters on it, red,
+as the first commit of its rung. `each_fit_case_prints_the_same_bytes_twice`
+runs every case twice, with and without `--json`, and fails on a byte of
+difference: the fitter's output is a function of the mesh alone.
 
 ## The shipped examples
 
