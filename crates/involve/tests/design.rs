@@ -2710,68 +2710,41 @@ fn strict_twin(dir: &Path, to: &Path) -> PathBuf {
     p
 }
 
-/// The pass line's WARN (rung AI.5) through the binary, held to what the run does: #23's
-/// tote on four coplanar pads with friction (`contact/coplanar_four`, region `contacts
-/// tote_c1|tote_c2|tote_c3|tote_c4: coplanar`).  Its reason names `tendons.settings.strict`
-/// and the regularized fallback, says the fallback leaves the normal rows rigid and the run
-/// can still stop, and its run does (exit 1, "nor does its regularized step"); with `strict`
-/// true it says the fallback is not tried, and the run stops so, the stop naming `strict`.
-/// The clean twin (the tote on three pads) has no WARN of its region.  AI.5's other one, #22's
-/// dead point with friction, was retired at rung AI.7: its run is held by
-/// `a_dead_point_with_friction_runs_and_is_not_warned`.
+/// GitHub #23's and #29's minimals (`contact/coplanar_four`, a free tote on four coplanar
+/// pads on a tray an angle table tilts; `contact/handover`, a can rolled from a fixed shelf
+/// onto a coplanar fixed plate).  Rung AJ.7 warned both (regions `contacts
+/// tote_c1|tote_c2|tote_c3|tote_c4: coplanar` and `contacts shelf|trap: handover`), and rung
+/// AI.5 held #23's WARN here to its run, which stopped at 0.350303 s with both attempts named
+/// (`the_fallbacks_warns_say_what_the_run_does`).  Since rung AI.8 the step solves the four
+/// pads as one patch and takes the can from the shelf to the plate (the face it is past held
+/// open, the two one patch over the overlap), so both run rigidly; a WARN predicting a stop the
+/// step no longer makes is a wrong one (the owner's rule since AI.6, #30's lesson), and the two
+/// rules leave the sets the step settles unwarned.  Held here both ways: no finding of either
+/// rule's region on either, and each run exits 0 with no step regularized, as laid and with
+/// `strict` true (a change that brings the stop back fails here).
 #[test]
-fn the_fallbacks_warns_say_what_the_run_does() {
-    let d = tmp("fallback_warns");
-    let (rel, clean, region) = (
-        "contact/coplanar_four",
-        "contact/coplanar_three",
-        "contacts tote_c1|tote_c2|tote_c3|tote_c4: coplanar",
-    );
-    let laid = fixture(rel);
-    let twin = strict_twin(laid.parent().unwrap(), &d.join(rel).join("strict"));
-    for (sc, strict) in [(&laid, false), (&twin, true)] {
-        let (_, doc) = check_json(sc, &[]);
-        let f: Vec<&Json> = arr(doc.get("findings").unwrap())
-            .iter()
-            .filter(|f| s(f, "region") == region)
-            .collect();
-        assert_eq!(f.len(), 1, "{rel} strict {strict}: {doc:?}");
-        assert_eq!(s(f[0], "level"), "WARN");
-        let reason = s(f[0], "reason");
-        println!("{rel} (strict {strict}): {reason}");
-        for want in ["`tendons.settings.strict`", "regularized fallback"] {
-            assert!(reason.contains(want), "{want} in {reason}");
-        }
-        assert_eq!(reason.contains("is true"), strict, "{reason}");
-        assert!(
-            !reason.contains("its answer near that step the regularized one"),
-            "{reason}"
-        );
-        assert!(reason.contains("can still stop"), "{reason}");
-        let out = d.join(rel).join(format!("out-{strict}"));
-        let o = run(&[&"run", sc, &"--out", &out, &"--no-pack", &"--no-check"]);
-        let (so, se) = (text(&o.stdout), text(&o.stderr));
-        println!(
-            "  run: exit {:?}: {}{}",
-            o.status.code(),
-            so.trim(),
-            se.trim()
-        );
-        assert_eq!(o.status.code(), Some(1), "{so}");
-        assert!(se.contains("the step does not converge"), "{se}");
-        if strict {
-            assert!(se.contains("`strict`") && se.contains("not tried"), "{se}");
-        } else {
-            assert!(se.contains("nor does its regularized step"), "{se}");
+fn the_coplanar_pads_and_the_handover_run_and_are_not_warned() {
+    let d = tmp("coplanar_runs");
+    for (rel, suffix) in [
+        ("contact/coplanar_four", ": coplanar"),
+        ("contact/handover", ": handover"),
+    ] {
+        let laid = fixture(rel);
+        let strict = strict_twin(laid.parent().unwrap(), &d.join(rel).join("strict"));
+        for (sc, how) in [(laid, "laid"), (strict, "strict")] {
+            let f: Vec<Json> = findings_of(&sc, "stop")
+                .into_iter()
+                .filter(|f| s(f, "region").ends_with(suffix))
+                .collect();
+            assert!(f.is_empty(), "{rel} {how}: {f:?}");
+            let out = d.join(rel).join(format!("out-{how}"));
+            let o = run(&[&"run", &sc, &"--out", &out, &"--no-pack", &"--no-check"]);
+            let so = text(&o.stdout);
+            println!("{rel} ({how}): exit {:?}: {}", o.status.code(), so.trim());
+            assert_eq!(o.status.code(), Some(0), "{rel} {how}: {}", text(&o.stderr));
+            assert!(!so.contains(" regularized"), "{rel} {how}: {so}");
         }
     }
-    let (_, doc) = check_json(&fixture(clean), &[]);
-    assert!(
-        arr(doc.get("findings").unwrap())
-            .iter()
-            .all(|f| !s(f, "region").ends_with(": coplanar")),
-        "{clean}: {doc:?}"
-    );
     let _ = std::fs::remove_dir_all(&d);
 }
 

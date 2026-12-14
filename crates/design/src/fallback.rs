@@ -19,11 +19,19 @@
 //! warned fixture at a5550ada): it finishes those whose stall is in friction rows
 //! ([`Reach::Friction`]: #19's minimal with 1 regularized step, #21's with 851; #22's took
 //! 12 until rung AI.7's determined-row rule, since which it runs rigid and is not warned),
-//! and not the two whose stall is in normal rows ([`Reach::Normal`]: #23's minimal stops at
+//! and not the two whose stall is in normal rows ([`Reach::Normal`]: #23's minimal stopped at
 //! 0.350303 s and #29's at 0.143010 s, both attempts named), the redundant rows of AI.0's
-//! bin (b), which the fallback leaves rigid.  `crates/involve/tests/design.rs`'s
-//! `the_fallbacks_warns_say_what_the_run_does` holds #23's to its run through the binary,
-//! and `a_dead_point_with_friction_runs_and_is_not_warned` #22's.
+//! bin (b), which the fallback leaves rigid.  Since rung AI.8 the step solves those two
+//! rigidly (coplanar parallel-normal contacts on one pair one patch, a handover between two
+//! coplanar faces of one pair taken by the face the patch is over), and the coplanar and
+//! handover rules leave such sets unwarned (`involve_tendon::solver::patch::one_patch` and
+//! `handed_over`, the step's own predicates): #23's and #29's minimals are among the clean
+//! fixtures, and the normal reach's words stand for the sets those rules still warn of (a
+//! handover between faces of two bodies that move apart, #25's plate on its hinged trap,
+//! which still stops).  `crates/involve/tests/design.rs`'s
+//! `the_coplanar_pads_and_the_handover_run_and_are_not_warned` holds #23's and #29's
+//! minimals to their runs through the binary, and
+//! `a_dead_point_with_friction_runs_and_is_not_warned` #22's.
 
 /// The setting that withholds the fallback, as a WARN names it (the format's row,
 /// `crates/scene/src/format.rs`).
@@ -111,8 +119,9 @@ mod tests {
     }
 
     /// The warned fixtures of the family (rung AJ.7), each its one WARN's region, class and
-    /// reach.
-    const WARNED: [(&str, &str, Class, Reach); 4] = [
+    /// reach; #23's coplanar pads and #29's handover left at rung AI.8 (the step settles
+    /// both, and they are among the clean below).
+    const WARNED: [(&str, &str, Class, Reach); 2] = [
         (
             "law/holding_jam",
             "law click: holding jam",
@@ -124,18 +133,6 @@ mod tests {
             "contacts cup_wall|cup_floor: friction faces",
             Class::Stop,
             Reach::Friction,
-        ),
-        (
-            "contact/coplanar_four",
-            "contacts tote_c1|tote_c2|tote_c3|tote_c4: coplanar",
-            Class::Stop,
-            Reach::Normal,
-        ),
-        (
-            "contact/handover",
-            "contacts shelf|trap: handover",
-            Class::Stop,
-            Reach::Normal,
         ),
     ];
 
@@ -173,7 +170,9 @@ mod tests {
             "singular/dead_friction",
             "singular/dead_friction_past",
             "singular/dead_friction_mu0",
+            "contact/coplanar_four",
             "contact/coplanar_three",
+            "contact/handover",
             "contact/handover_tilted",
         ] {
             let path = root().join("tests/design").join(clean).join("scene.json");

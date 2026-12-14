@@ -137,14 +137,20 @@ the jam angle) and `law/holding_jam_mu0` (none, the law's mu 0);
 `contact/friction_faces` (WARN, `contacts cup_wall|cup_floor: friction
 faces`: #21's free disc in a two-face cup on a driven arm) and
 `contact/friction_face_one` (none, the wall's mu 0);
-`contact/coplanar_four` (WARN, `contacts
-tote_c1|tote_c2|tote_c3|tote_c4: coplanar`: #23's free tote on four
-coplanar pads) and `contact/coplanar_three` (none, its first three);
-`contact/handover` (WARN, `contacts shelf|trap: handover`: #29's can
-handed from a shelf to a coplanar plate) and `contact/handover_tilted`
-(none, the plate's face turned 1e-4 rad to cross the shelf's plane 0.2
-mm before its border, inside both faces). Each warned scene stops its run
-and each twin runs. The contact entries name their region in
+`contact/coplanar_four` (none since rung AI.8, WARN `contacts
+tote_c1|tote_c2|tote_c3|tote_c4: coplanar` before: #23's free tote on
+four coplanar pads) and `contact/coplanar_three` (none, its first three);
+`contact/handover` (none since rung AI.8, WARN `contacts shelf|trap:
+handover` before: #29's can handed from a shelf to a coplanar plate) and
+`contact/handover_tilted` (none, the plate's face turned 1e-4 rad to
+cross the shelf's plane 0.2 mm before its border, inside both faces).
+Each warned scene stopped its run and each twin ran; since rung AI.8
+the step solves #23's pads as one patch and takes #29's handover (both
+faces fixed), so both minimals run, and a finding predicting a stop the
+step no longer makes is a wrong one: the two rules leave such sets
+unwarned (the step's own predicates, `one_patch` and `handed_over`), and
+`crates/design/src/contacts.rs`'s unit tests hold them on #23's fourth
+pad raised off the others' plane and #29's plate on a hinge of its own. The contact entries name their region in
 `contact/fixtures.json`, since #21's and #29's minimals carry a line
 contact's WARN in the stop class beside it; `crates/design/src/contacts.rs`'s
 `each_clean_twin_is_its_warned_scene_with_the_triages_one_change` holds
@@ -178,11 +184,13 @@ friction faces, the coplanar pads and the handover; the dead point with
 friction too until AI.7 retired it) end their reason with what the regularized
 fallback does for the configuration and name `tendons.settings.strict`
 (`crates/design/src/fallback.rs`). No fixture changed: the warned and
-clean pairs are the ones above, and #23's `contact/coplanar_four`
-against `contact/coplanar_three` is held to its runs by `crates/involve/tests/design.rs`'s
-`the_fallbacks_warns_say_what_the_run_does`, the warned scene also
-given `strict` true in a scratch folder (none committed: no committed
-scene gives `strict`, as the scene crate's
+clean pairs are the ones above. #23's `contact/coplanar_four` was held to
+its stop by `crates/involve/tests/design.rs`'s
+`the_fallbacks_warns_say_what_the_run_does` until rung AI.8, since which
+`the_coplanar_pads_and_the_handover_run_and_are_not_warned` holds it and
+#29's `contact/handover` to no finding of their rules and to their runs,
+each also given `strict` true in a scratch folder (none committed: no
+committed scene gives `strict`, as the scene crate's
 `no_committed_scene_gives_strict` holds).
 
 The force laws (rung AD.5, 1.20.0) are judged in the spring class, each

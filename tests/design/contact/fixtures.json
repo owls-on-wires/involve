@@ -65,8 +65,8 @@
   "scene": "contact/coplanar_four/scene.json",
   "class": "stop",
   "region": "contacts tote_c1|tote_c2|tote_c3|tote_c4: coplanar",
-  "want": "WARN",
-  "why": "GitHub #23's minimal (triage 0027): a free tote on four coplanar pads on a driven tray (the run stops at 0.350303 s)"
+  "want": "none",
+  "why": "GitHub #23's minimal (triage 0027): a free tote on four coplanar pads on a driven tray, one patch to the step since 1.24.0 (the run finishes; it stopped at 0.350303 s before)"
  },
  {
   "scene": "contact/coplanar_three/scene.json",
@@ -79,8 +79,8 @@
   "scene": "contact/handover/scene.json",
   "class": "stop",
   "region": "contacts shelf|trap: handover",
-  "want": "WARN",
-  "why": "GitHub #29's minimal (triage 0033): a can rolling from a shelf onto a coplanar plate (the run stops at 0.143010 s)"
+  "want": "none",
+  "why": "GitHub #29's minimal (triage 0033): a can rolling from a shelf onto a coplanar plate, both faces fixed, the handover the step takes since 1.24.0 (the run finishes; it stopped at 0.143010 s on 1.23.1)"
  },
  {
   "scene": "contact/handover_tilted/scene.json",
