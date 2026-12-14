@@ -2459,11 +2459,16 @@ fn runners_leave_every_scene_before_them_byte_identical() {
 /// couplings, three drags and a damped joint spring), the same way.  Rung AI.8 adds bin (b)'s
 /// coplanar pair, the same way: `contact_coplanar_four` (#23, a free body on four contacts
 /// under an angle table) and `contact_coplanar_handover` (#29, a free body on two contacts and
-/// a cord between two fixed bodies).
-const EXHIBIT_CASES: [&str; 13] = [
+/// a cord between two fixed bodies); its second attempt adds two more, the same way, its
+/// verifier's probes written fresh rather than an exhibit's: `contact_coplanar_mixed_mu` (#23's
+/// tote on pads of unequal mu) and `contact_coplanar_twist` (a free body on four contacts on a
+/// fixed body under two loads).
+const EXHIBIT_CASES: [&str; 15] = [
     "belt_hold_slip",
     "contact_coplanar_four",
     "contact_coplanar_handover",
+    "contact_coplanar_mixed_mu",
+    "contact_coplanar_twist",
     "contact_drag_held",
     "contact_latch_trip",
     "coupling_brake_rest",

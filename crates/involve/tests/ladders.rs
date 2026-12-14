@@ -481,6 +481,12 @@ const CASES: &[&dyn Case] = &[
     // with coplanar parallel-normal contacts on one pair solved as one patch
     &ContactCoplanarFour,
     &ContactCoplanarHandover,
+    // rung AI.8, attempt 2: the patch's friction by its members' own boxes (the verifier's two
+    // probes of attempt 1, written fresh), red on attempt 1's step (the tote turns freely under a
+    // couple below its pads' friction torque; the low-mu pads carry twice their bound) and green
+    // with the twist and the split by the members' bounds
+    &ContactCoplanarTwist,
+    &ContactCoplanarMixedMu,
 ];
 
 // -- each row's tolerance in its own units (rung AI.6, 1.24.0's item 8, bin (a)) -----------------------
@@ -1397,6 +1403,405 @@ impl Case for ContactCoplanarHandover {
         let i = out.run.idx("dofs", "Can");
         let v = out.run.a("v");
         got.push(dot([v.at(f, i), v.at(f, i + 1), v.at(f, i + 2)], down));
+        got
+    }
+}
+
+/// A table's value at `t` (`[t, x, y, z]` rows, linear between them, held past its ends).
+fn table_at(rows: &[Json], t: f64) -> [f64; 3] {
+    let r: Vec<[f64; 4]> = rows
+        .iter()
+        .map(|x| {
+            let v = common::nums(x);
+            [v[0], v[1], v[2], v[3]]
+        })
+        .collect();
+    let pick = |i: usize| [r[i][1], r[i][2], r[i][3]];
+    if t <= r[0][0] {
+        return pick(0);
+    }
+    for w in r.windows(2) {
+        if t <= w[1][0] {
+            let s = (t - w[0][0]) / (w[1][0] - w[0][0]);
+            return [1, 2, 3].map(|j| w[0][j] + s * (w[1][j] - w[0][j]));
+        }
+    }
+    pick(r.len() - 1)
+}
+
+/// A tote seated on four coplanar pads of one body's face (rung AI.8's attempt 2): the deck's
+/// normal, the pads' points and the tote's centre of mass at the lay, each pad's frame (its
+/// guide's `u` made normal to the deck's normal, then the normal across it), its mu, and the
+/// load's split at the centre of mass's foot ([`least_norm_shares`]).
+struct Pads {
+    n: [f64; 3],
+    com: [f64; 3],
+    pts: Vec<[f64; 3]>,
+    frames: Vec<[[f64; 3]; 2]>,
+    mu: Vec<f64>,
+    shares: Vec<f64>,
+}
+
+impl Pads {
+    /// The pads' contacts, in the scene's order.
+    const NAMES: [&'static str; 4] = ["tote_c1", "tote_c2", "tote_c3", "tote_c4"];
+
+    /// The pads of the tote on `deck_body`'s `deck`, at the lay.
+    fn of(scene: &Json, deck_body: &str) -> Self {
+        let grav = v3(path(scene, &["scenario", "gravity"]));
+        let deck = guide_of(scene, deck_body, "deck");
+        let n = unit(qrot(
+            turn_of(body(scene, deck_body)),
+            v3(path(deck, &["normal"])),
+        ));
+        let tote = body(scene, "Tote");
+        let (x, r) = (v3(path(tote, &["position"])), turn_of(tote));
+        let com = add(x, qrot(r, v3(path(tote, &["com"]))));
+        let contacts = arr(path(scene, &["scenario", "contacts"]));
+        let (mut pts, mut frames, mut mus) = (Vec::new(), Vec::new(), Vec::new());
+        for c in Self::NAMES {
+            let ct = &contacts[contact_index(scene, c)];
+            let gd = guide_of(scene, "Tote", st(ct, "guide_a"));
+            pts.push(add(x, qrot(r, v3(path(gd, &["point"])))));
+            let u = qrot(r, v3(path(gd, &["u"])));
+            let t1 = unit(sub(u, scale(dot(u, n), n)));
+            frames.push([t1, cross(n, t1)]);
+            mus.push(num(path(ct, &["mu"])));
+        }
+        let m = num(path(tote, &["mass"]));
+        let gn = dot(grav, n);
+        let centre = add(com, scale(dot(sub(pts[0], com), n) / gn, grav));
+        let shares = least_norm_shares(&pts, n, centre, -m * gn);
+        Pads {
+            n,
+            com,
+            pts,
+            frames,
+            mu: mus,
+            shares,
+        }
+    }
+
+    /// Each pad's point from `o` in its own frame.
+    fn arms(&self, o: [f64; 3]) -> Vec<[f64; 2]> {
+        self.pts
+            .iter()
+            .zip(&self.frames)
+            .map(|(&p, f)| [dot(sub(p, o), f[0]), dot(sub(p, o), f[1])])
+            .collect()
+    }
+}
+
+/// The twist about a patch's normal (rung AI.8's attempt 2; the verifier's probe of attempt
+/// 1, written fresh): #23's tote on its four pads (mu 0.25) on the fixed `deck` of `Frame`,
+/// level, turned by a world couple (`loads`, two opposite forces at 20 mm either side of its
+/// centre) of 0.008 N m to 0.2 s, then of 0.06 N m from 0.21 s, at 500 frames a second.  On
+/// 1.24.0's step before attempt 2 the patch had no friction about its normal and the tote
+/// turned under the first couple (the verifier's probe: 2.8 rad in 0.5 s), where 1.23.1 held
+/// it; with the patch's twist it holds, and slides under the second.  Derived from the scene,
+/// each pad's load `N_i` its least-norm share of `m g` ([`least_norm_shares`]), `s_i = mu_i
+/// N_i`, each pad's arm `r_i` from the tote's centre in its own frame:
+///
+/// - **held**, at the couple's second row (0.2 s): each pad's friction `s_i |r_i| |tau| /
+///   sum s_j |r_j|^2` (the split's rigid fit: each pad's force over its bound one turn's
+///   field, the total nil), the tote's spin about the normal 0 within the momentum rows'
+///   `newton_tol` over every step to then, `t newton_tol / I_n`;
+/// - **sliding**, at the run's end: each pad's normal its share and its friction `s_i
+///   |(sgn r_y, sgn r_x)|` (each pad slides on a circle about the centre, along its frame's
+///   diagonal: the box's corner, `sqrt 2 mu N`), their moment about the centre `sum s_i
+///   (|r_x| + |r_y|)` against the couple's, the box law's friction torque (0.053 N m here,
+///   under the second couple, over the first);
+///
+///   each force and moment within twice `newton_tol` (the row and the momentum row it is
+///   read through), times the arm for the moment;
+/// - **the clock's step**: no step halved.
+///
+/// Dynamic past 0.2 s; its derivations are each phase's statics or the box's corner.
+struct ContactCoplanarTwist;
+
+impl ContactCoplanarTwist {
+    /// The couple's moment about the deck's normal at `t` at the lay's pose.
+    fn couple(scene: &Json, at: f64, pads: &Pads) -> f64 {
+        let tote = body(scene, "Tote");
+        let (x, turn) = (v3(path(tote, &["position"])), turn_of(tote));
+        arr(path(scene, &["scenario", "loads"]))
+            .iter()
+            .map(|l| {
+                let pt = add(x, qrot(turn, v3(path(l, &["point"]))));
+                let f = table_at(arr(path(l, &["force"])), at);
+                dot(cross(sub(pt, pads.com), f), pads.n)
+            })
+            .sum()
+    }
+
+    /// The couple's tables' second row's time: the hold's frame.
+    fn held_at(scene: &Json) -> f64 {
+        let l0 = &arr(path(scene, &["scenario", "loads"]))[0];
+        num(&arr(&arr(path(l0, &["force"]))[1])[0])
+    }
+
+    /// The tote's inertia about the deck's normal.
+    fn inertia_n(scene: &Json, n: [f64; 3]) -> f64 {
+        let tote = body(scene, "Tote");
+        let nb = qrot(qinv(turn_of(tote)), n);
+        let im: Vec<[f64; 3]> = arr(path(tote, &["inertia"])).iter().map(v3).collect();
+        dot(nb, [dot(im[0], nb), dot(im[1], nb), dot(im[2], nb)])
+    }
+}
+
+impl Case for ContactCoplanarTwist {
+    fn name(&self) -> &'static str {
+        "contact_coplanar_twist"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let tol = newton_tol_of(scene);
+        let pads = Pads::of(scene, "Frame");
+        let th = Self::held_at(scene);
+        let tau = Self::couple(scene, th, &pads);
+        let s: Vec<f64> = pads
+            .mu
+            .iter()
+            .zip(&pads.shares)
+            .map(|(u, l)| u * l)
+            .collect();
+        let sum_s: f64 = s.iter().sum();
+        // the split's centre, its bounds' centroid
+        let c = scale(
+            1.0 / sum_s,
+            pads.pts
+                .iter()
+                .zip(&s)
+                .fold([0.0; 3], |a, (&p, &w)| add(a, scale(w, p))),
+        );
+        let arms_c = pads.arms(c);
+        let j: f64 = arms_c
+            .iter()
+            .zip(&s)
+            .map(|(r, w)| w * (r[0] * r[0] + r[1] * r[1]))
+            .sum();
+        let mut ex = Vec::new();
+        for ((name, r), w) in Pads::NAMES.iter().zip(&arms_c).zip(&s) {
+            let f = w * r[0].hypot(r[1]) * tau.abs() / j;
+            ex.push(Expected {
+                quantity: label(format!(
+                    "{name}'s friction held by the twist under the first couple: {f:.9} (N)"
+                )),
+                value: f,
+                tol: 2.0 * tol,
+            });
+        }
+        let i_n = Self::inertia_n(scene, pads.n);
+        ex.push(Expected {
+            quantity: label(format!(
+                "the tote's spin about the deck's normal under the first couple, held: 0 \
+                 (rad/s, within t newton_tol / I_n, I_n {i_n:.6e} kg m^2)"
+            )),
+            value: 0.0,
+            tol: th * tol / i_n,
+        });
+        let arms = pads.arms(pads.com);
+        for (name, l) in Pads::NAMES.iter().zip(&pads.shares) {
+            ex.push(Expected {
+                quantity: label(format!(
+                    "{name}'s normal, the tote sliding on it: {l:.9} (N)"
+                )),
+                value: *l,
+                tol: 2.0 * tol,
+            });
+        }
+        let sgn = |x: f64| -> f64 { if x == 0.0 { 0.0 } else { 1.0 } };
+        for ((name, r), w) in Pads::NAMES.iter().zip(&arms).zip(&s) {
+            let f = w * sgn(r[1]).hypot(sgn(r[0]));
+            ex.push(Expected {
+                quantity: label(format!(
+                    "{name}'s friction, sliding on a circle about the centre, its box's corner: \
+                     {f:.9} (N)"
+                )),
+                value: f,
+                tol: 2.0 * tol,
+            });
+        }
+        let tau_f: f64 = arms
+            .iter()
+            .zip(&s)
+            .map(|(r, w)| w * (r[0].abs() + r[1].abs()))
+            .sum();
+        let last = num(path(scene, &["scenario", "duration"]));
+        let reach = arms.iter().map(|r| r[0].hypot(r[1])).fold(0.0, f64::max);
+        let tau_f = -tau_f.copysign(Self::couple(scene, last, &pads));
+        ex.push(Expected {
+            quantity: label(format!(
+                "the pads' friction torque about the tote's centre, sliding, the box law's \
+                 sum mu N (|r_x| + |r_y|) against the couple: {tau_f:.9} (N m)"
+            )),
+            value: tau_f,
+            tol: 2.0 * tol * reach,
+        });
+        ex.push(Expected {
+            quantity: "steps halved, the couple's step at the clock's step",
+            value: 0.0,
+            tol: 0.0,
+        });
+        ex
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let pads = Pads::of(sc, "Frame");
+        let held = frame_before(&out.run.t, Self::held_at(sc));
+        let last = out.run.t.len() - 1;
+        let ks: Vec<usize> = Pads::NAMES.iter().map(|c| contact_index(sc, c)).collect();
+        let mut got: Vec<f64> = ks
+            .iter()
+            .map(|&k| norm(contact_friction_at(out, k, held)))
+            .collect();
+        let bi = body_index(sc, "Tote");
+        let (ws, w) = &out.traj["W"];
+        let nw = ws[1] * 3;
+        let wb = &w[held * nw + 3 * bi..held * nw + 3 * bi + 3];
+        got.push(dot([wb[0], wb[1], wb[2]], pads.n));
+        let normal = out.run.a("contact_normal");
+        got.extend(ks.iter().map(|&k| normal.at(last, k)));
+        got.extend(ks.iter().map(|&k| norm(contact_friction_at(out, k, last))));
+        let (x, _) = pose_at(out, last, bi);
+        let pts = out.run.a("contact_point");
+        let torque: f64 = ks
+            .iter()
+            .map(|&k| {
+                let p = [
+                    pts.at(last, 3 * k),
+                    pts.at(last, 3 * k + 1),
+                    pts.at(last, 3 * k + 2),
+                ];
+                dot(cross(sub(p, x), contact_friction_at(out, k, last)), pads.n)
+            })
+            .sum();
+        got.push(torque);
+        got.push(out.run.halvings as f64);
+        got
+    }
+}
+
+/// Pads of unequal mu on one patch (rung AI.8's attempt 2; the verifier's probe of attempt 1,
+/// written fresh): #23's tote on its four pads, `tote_c1` and `tote_c2` at mu 0.1 and
+/// `tote_c3` and `tote_c4` at 0.4, on the tray of `contact_coplanar_four` whose `angle` table
+/// tilts it from 0.35 s at 0.1 rad/s to 0.2 rad at 2.3 s and holds it, at 100 frames a
+/// second.  tan 0.2 is under the pads' mean mu, and their boxes hold the tote (the
+/// high-mu pads' forces across the slope taking the moment the low-mu pads leave).  On 1.24.0's
+/// step before attempt 2 the patch split its friction by the pads' loads, so the low-mu pads
+/// carried twice their own bound (the verifier's probe: 1.99 `mu N`); split by the pads'
+/// bounds, every pad within its box.  Derived from the scene:
+///
+/// - **every pad within its own box**: the largest excess over the run of a pad's friction
+///   along either tangent of its frame (its guide's `u` turned with the tote, made normal to
+///   the deck's normal turned with the tray) over its `mu N`, 0 within twice `newton_tol`;
+/// - **held tilted**, at the run's end: the pads' normals' sum `m g cos(theta)` and the pair's
+///   friction `m |g_t|`, within twice `newton_tol`, and the tote at rest, its speed within the
+///   momentum rows' `t newton_tol / m`.  Not each pad's share: the table's stop at 2.3 s is a
+///   jump in rate (6 mm/s at the tote) no friction carries within a step, so the tote slips
+///   for a few steps and turns by some 6e-6 rad, which moves the downhill pads' split by 7e-7
+///   N from the lay's (the slip diagonal to the pads' frames the contacts' record names).
+///
+/// Static at its end.
+struct ContactCoplanarMixedMu;
+
+impl Case for ContactCoplanarMixedMu {
+    fn name(&self) -> &'static str {
+        "contact_coplanar_mixed_mu"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let tol = newton_tol_of(scene);
+        let rows = ContactCoplanarFour::table(scene);
+        let (_, load, pair) = ContactCoplanarFour::split(scene, rows[rows.len() - 1][1]);
+        let mut ex = vec![Expected {
+            quantity: "every pad's friction past its own box along its frame's tangents, the \
+                       largest over the run: 0 (N)",
+            value: 0.0,
+            tol: 2.0 * tol,
+        }];
+        ex.push(Expected {
+            quantity: label(format!(
+                "the pads' normals on the tray held tilted, their sum m g cos(theta): {load:.9} (N)"
+            )),
+            value: load,
+            tol: 2.0 * tol,
+        });
+        ex.push(Expected {
+            quantity: label(format!(
+                "the pads' friction on the tray held tilted, the pair's m |g_t|: {pair:.9} (N)"
+            )),
+            value: pair,
+            tol: 2.0 * tol,
+        });
+        let dur = num(path(scene, &["scenario", "duration"]));
+        let m = num(path(body(scene, "Tote"), &["mass"]));
+        ex.push(Expected {
+            quantity: "the tote's speed at the run's end, held: 0 (m/s, within t newton_tol / m)",
+            value: 0.0,
+            tol: dur * tol / m,
+        });
+        ex
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let tray = body(sc, "Tray");
+        let deck_n = v3(path(guide_of(sc, "Tray", "deck"), &["normal"]));
+        let (ti, bi) = (body_index(sc, "Tray"), body_index(sc, "Tote"));
+        let tote = body(sc, "Tote");
+        let r0 = turn_of(tote);
+        let ks: Vec<usize> = Pads::NAMES.iter().map(|c| contact_index(sc, c)).collect();
+        let contacts = arr(path(sc, &["scenario", "contacts"]));
+        let us: Vec<[f64; 3]> = ks
+            .iter()
+            .map(|&k| {
+                let gd = guide_of(sc, "Tote", st(&contacts[k], "guide_a"));
+                qrot(r0, v3(path(gd, &["u"])))
+            })
+            .collect();
+        let mus: Vec<f64> = ks
+            .iter()
+            .map(|&k| num(path(&contacts[k], &["mu"])))
+            .collect();
+        let normal = out.run.a("contact_normal");
+        let mut excess: f64 = 0.0;
+        for f in 0..out.run.t.len() {
+            let (_, qt) = pose_at(out, f, ti);
+            let (_, qb) = pose_at(out, f, bi);
+            // the tray's and the tote's turns from the lay
+            let n = unit(qrot(
+                qmul(qt, qinv(turn_of(tray))),
+                qrot(turn_of(tray), deck_n),
+            ));
+            let turn_b = qmul(qb, qinv(r0));
+            for (i, &k) in ks.iter().enumerate() {
+                let u = qrot(turn_b, us[i]);
+                let t1 = unit(sub(u, scale(dot(u, n), n)));
+                let fr = contact_friction_at(out, k, f);
+                let bound = mus[i] * normal.at(f, k);
+                for t in [t1, cross(n, t1)] {
+                    excess = excess.max(dot(fr, t).abs() - bound);
+                }
+            }
+        }
+        let last = out.run.t.len() - 1;
+        let mut got = vec![excess];
+        got.push(ks.iter().map(|&k| normal.at(last, k)).sum());
+        let total = ks
+            .iter()
+            .fold([0.0; 3], |a, &k| add(a, contact_friction_at(out, k, last)));
+        got.push(norm(total));
+        let (vs, v) = &out.traj["V"];
+        let nv = vs[1] * 3;
+        got.push(norm([
+            v[last * nv + 3 * bi],
+            v[last * nv + 3 * bi + 1],
+            v[last * nv + 3 * bi + 2],
+        ]));
         got
     }
 }
@@ -23388,6 +23793,12 @@ fn soft_so_far(walked: &Walked) -> Vec<f64> {
 /// here with none.
 const CORNERS: &[(&str, &str)] = &[
     (
+        "contact_coplanar_mixed_mu",
+        "#23's tray's angle table with the pads at mu 0.1 and 0.4, held level to 0.3 s, tilted at \
+         0.1 rad/s from 0.35 s and stopped at 2.3 s: its three jumps in rate carry the tote, which \
+         slips for a few steps at the stop (rung AI.8, attempt 2)",
+    ),
+    (
         "contact_coplanar_four",
         "#23's tray's angle table, held level to 0.3 s and then tilted by two rows of rising \
          rate to its last at 0.4 s: its three jumps in rate carry the tote, which lifts off for two \
@@ -23697,6 +24108,12 @@ const ENERGY_FINDINGS: &[(&str, Frames, &str)] = &[
         LAGGED_PUSH_START,
     ),
     ("thread_pushed", Frames::All, LAGGED_PUSH_START),
+    // rung AI.8, attempt 2: the twist case's hold, nothing moving but its rows' creep
+    (
+        "contact_coplanar_twist",
+        Frames::Windows(TWIST_HELD),
+        HELD_CREEP,
+    ),
 ];
 
 /// The frames a finding leaves out of the verdict.
@@ -23856,6 +24273,23 @@ const LATCH_LET_GO: &str = "the lid's nose, a point, leaves the tooth's border w
 const PIN_LAID_OPEN: &str = "the pin laid open by 5e-8 m is closed by the loop's rows in the first step, a fixed \
      displacement whatever h, so that step's work is the same at h and h / 2 (5.36e-10 J from the first frame on): \
      the lay's, not a first-order part of the step";
+
+/// `contact_coplanar_twist`'s window (rung AI.8, attempt 2): its hold, from the first frame
+/// to the couple's step (0.2 to 0.21 s), the frames the walk finds outside the bound
+/// ([`HELD_CREEP`]); every frame after it, the tote sliding, is judged.
+const TWIST_HELD: &[(f64, f64)] = &[(0.0, 0.21)];
+
+/// A finding's reason (rung AI.8, attempt 2, measured when the twist case joined the walk):
+/// held by its pads' twist against the first couple, the tote does not move, and every account
+/// but gravity's work is nil; that work is `m g` times the creep the patch's normal rows accept
+/// within `newton_tol gam` a step (the tote's height creeping by 1.2e-13 m by 0.2 s at h, by
+/// a different amount of the other sign at h / 2: 4.6e-13 J and 4.0e-13 J of balance), while
+/// the floor reads `newton_tol` times the path, 1e-21 J, and the run's scale is the balance
+/// itself.  `contact_coplanar_four` creeps the same way, but alike at h and h / 2, so its R
+/// cancels it.  Once the tote slides, the walk holds the run (R = -1.9e-10 J at its end).
+const HELD_CREEP: &str = "the tote held still against a couple, every account nil but gravity's work on the creep the \
+     patch's rows accept within newton_tol a step (1e-13 m by 0.2 s, its sign not the same at h and h / 2), \
+     above a floor of newton_tol times a path of 1e-13 m";
 
 /// `slide_pressed`'s window (rung AJ.11): its first three frames, 0.001 to
 /// 0.003 s, the walk's frames outside the bound, measured on its first walk
