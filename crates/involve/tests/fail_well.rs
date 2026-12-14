@@ -1148,8 +1148,9 @@ fn a_telemetry_file_that_cannot_be_written_is_said_and_the_run_goes_on() {
 /// guide): a self-locking worm (efficiency 0.3) whose table, carrying a slug off its axle
 /// and a drag, overhauls it and runs into the band's far edge.  The owner's ruling on AI.7
 /// accepts it as a configuration with no rigid answer below a step of about 6e-5 s (a
-/// negative effective inertia), which the regularized fallback does not take either (its
-/// loss row is not among the rows the smooth law reaches), so the run stops at 1.343513 s
+/// negative effective inertia), which the regularized fallback does not take either (the
+/// smooth law reaches the coupling's loss row too, and the regularized step still fails, on
+/// the table's drag), so the run stops at 1.343513 s
 /// and the message names both attempts: the rigid step's on the coupling's loss row, the
 /// regularized step's on the table's drag.  Until rung AI.2 this test ran #15's latch
 /// (triage 0019), in AI.2's first form #19's jam (triage 0023), and from AI.5 to AI.7 #23's
