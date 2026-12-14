@@ -689,6 +689,16 @@ pub struct Counters {
     /// every ladder case but the `soft_*` ones, every docs example: the
     /// guard test `regularized.rs`).
     pub regularized: usize,
+    /// Steps solved again with no patch (rung AI.8, `Solver::patch_holds`): a step whose
+    /// coplanar contacts were solved as one patch and whose solution left a member off the
+    /// patch's plane (a face's border rounded) or the load's centre outside the members'
+    /// hull (a tip about an edge).  0 in a run with no patch.
+    pub patch_splits: usize,
+    /// Steps solved again with a patch's member released (rung AI.8,
+    /// `Solver::patch_holds`): its point carried past its face's border, its gap rounding the
+    /// corner while the patch's other members hold the plane (#29's can leaving the shelf
+    /// for the plate).  0 in a run with no patch.
+    pub patch_releases: usize,
 }
 
 /// Where a reaction-read friction row's normal force comes from (rung
@@ -797,6 +807,13 @@ pub struct Solver {
     /// re-found point's Newton iterations are measured (Y.0's section 7).
     /// Never set outside `contact_tests`.
     pub(crate) frozen_contacts: bool,
+    /// The step's patches (rung AI.8, [`patch`]): coplanar parallel-normal contacts on one
+    /// body pair, found at each step's start; empty without them.
+    patches: Vec<patch::Patch>,
+    /// The contacts the step is solved again with open (rung AI.8, `Solver::patch_holds`): a
+    /// patch's member whose point the step carried past its face's border, so that its gap
+    /// rounds the border's corner while the patch's other members hold the plane.
+    released: Vec<usize>,
     /// The last committed step's strains, a cable each (the damping's
     /// rate).
     eps_prev: Vec<Vec<f64>>,
@@ -1688,6 +1705,8 @@ impl Solver {
                 .collect(),
             behind: vec![false; model.contacts.len()],
             frozen_contacts: false,
+            patches: Vec::new(),
+            released: Vec::new(),
             eps_prev: vec![Vec::new(); nc],
             spring_len: Vec::new(),
             spring_dir: Vec::new(),
@@ -2393,11 +2412,11 @@ impl Solver {
         &self,
         ev: &Eval,
         ctx: &Ctx,
-        block: (usize, &[f64], &determined::Determined),
+        block: (usize, &[f64], &determined::Determined, &[bool]),
         out: (&mut [f64], &mut [f64]),
         sig: &mut Vec<u8>,
     ) {
-        let (kb, xk, det) = block;
+        let (kb, xk, det, patch_on) = block;
         let (r, jm) = out;
         let n = r.len();
         let nk = ev.ck.len();
@@ -2406,10 +2425,25 @@ impl Solver {
         let m = &self.model.m;
         let gams = self.geometric_gams(ev, h, free).1;
         let rescue = self.rescue != Rescue::Off;
+        // each patch's pair at its load's centre and its members' shares (rung AI.8)
+        for (p, &on) in self.patches.iter().zip(patch_on) {
+            self.patch_friction_rows(
+                p,
+                (ev, free, h, self.soft.map(|sf| sf.vt(1.0))),
+                (kb, nk, xk, on),
+                (&mut *r, &mut *jm),
+                rescue.then_some(&mut *sig),
+            );
+        }
         for (k, c) in ev.ck.iter().enumerate() {
+            if self.patches.iter().any(|p| p.members.contains(&k)) {
+                continue;
+            }
             // the contact's normal row's own gam (rung AI.6), its engagement read as that row reads it
             let gam = gams[k];
-            let engaged = !c.open && c.gap.g - self.contact_gref(k) < gam * lk[k];
+            let engaged = !c.open
+                && !self.released.contains(&k)
+                && c.gap.g - self.contact_gref(k) < gam * lk[k];
             let bound = c.mu * lk[k];
             let scale_g = free.iter().map(|&fi| c.j[fi].abs()).fold(1.0, f64::max);
             if let Some(sf) = self.soft {
@@ -3851,8 +3885,29 @@ impl Solver {
         // 0 in N, g_ref the gap the contact held at the step's start where that is within
         // GAP_HOLD; a contact open by its behind flag is lk = 0
         if nk > 0 {
+            // each patch's rows (rung AI.8, `patch`): its members' normal rows its modes
+            let patch_on: Vec<bool> = self
+                .patches
+                .iter()
+                .map(|p| self.patch_normal_rows(p, (&ev, free, h), (kb, lk), (&mut r, &mut jm)))
+                .collect();
             for (k, c) in ev.ck.iter().enumerate() {
                 let row = kb + k;
+                if self.released.contains(&k) {
+                    // a released member (rung AI.8): open for the step
+                    if rescue {
+                        sig.push(0);
+                    }
+                    r[row] = CONTACT_OPEN_SCALE * lk[k];
+                    jm[row * n + row] = CONTACT_OPEN_SCALE;
+                    continue;
+                }
+                if let Some(pi) = self.patches.iter().position(|p| p.members.contains(&k)) {
+                    if rescue {
+                        sig.push(u8::from(patch_on[pi]));
+                    }
+                    continue;
+                }
                 // the contact's own gam (rung AI.6): over the free coordinates its gap moves
                 let gam = contact_gam[k];
                 let gref = self.contact_gref(k);
@@ -3874,7 +3929,7 @@ impl Solver {
             self.contact_friction_rows(
                 &ev,
                 ctx,
-                (kb, &x[kb..wb], &det),
+                (kb, &x[kb..wb], &det, &patch_on),
                 (&mut r, &mut jm),
                 &mut sig,
             );
@@ -5511,8 +5566,23 @@ impl Solver {
         // double of each over gam, as a seated stop's
         for (k, c) in ev.ck.iter().enumerate() {
             let gam = contact_gam[k];
+            if self.released.contains(&k) || self.patches.iter().any(|p| p.members.contains(&k)) {
+                continue;
+            }
             if !c.open && c.gap.g - self.contact_gref(k) < gam * ev.lk[k] {
                 out[row + k] = (far(c.gap.pa) + far(c.gap.pb)) / gam;
+            }
+        }
+        // a patch's held modes (rung AI.8), engaged, combine their members' gaps by the mode's
+        // weights over the mode's gam: one double of each member's two found points, weighted;
+        // its null modes and an open patch's rows are its forces', an unknown's alone
+        for p in &self.patches {
+            for (s, reach) in self
+                .patch_reach(p, ev, h, free, &far)
+                .into_iter()
+                .enumerate()
+            {
+                out[row + p.members[s]] = reach;
             }
         }
         // a law's row (rung Z.3), engaged, is (g - g_ref) / gam from the two coordinates q1 and
@@ -5640,7 +5710,9 @@ impl Solver {
         let floor0 = self.counters.at_floor;
         self.floor_ok = depth >= HALVINGS;
         self.stall = None;
-        let mut res = self.solve(h, t1);
+        // the patches at the step's start and the step solved again where one did not hold
+        // (rung AI.8, `Solver::solve_shaped`)
+        let mut res = self.solve_shaped(h, t1, &warm0, floor0);
         // rung AA.4's measurement (test only): the reaction-read rows' loads solved within the step
         if self.pin_normal_from == PinNormalFrom::InStep && self.reads_reaction() {
             res = self.settle_and_resolve(res, h, t1, &warm0);
@@ -8713,6 +8785,8 @@ mod reaction;
 mod determined;
 
 mod soft;
+
+pub mod patch;
 pub use soft::{SOFT_CREEP, SoftFirst, SoftLog, SoftRow};
 
 #[cfg(test)]

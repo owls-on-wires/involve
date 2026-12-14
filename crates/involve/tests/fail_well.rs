@@ -1143,26 +1143,26 @@ fn a_telemetry_file_that_cannot_be_written_is_said_and_the_run_goes_on() {
 /// same words: its kind and element by the scene's names, its residual, and its ratio to
 /// float64's floor, which a residual that is real (not roundoff) leaves above 1.
 ///
-/// The scene is GitHub #23's (`tests/design/contact/coplanar_four`, the design check's
-/// exhibit): a tote on four coplanar pads, four normal rows on three directions (AI.0's bin
-/// (b), redundant rows; friction not involved).  It stops at 0.350303 s, and the regularized
-/// step stops on a contact row as well (the smooth law reaches only friction rows), so the
-/// message names both.  Until rung AI.2 this test ran #15's latch (triage 0019), and in AI.2's
-/// first form #19's jam (triage 0023), both of which the fallback now finishes (the jam is the
-/// ladder's `soft_jam`); a rung that answers bin (b) moves it again.  Since rung AI.6 (each
-/// row's gam in its own units: the pads' rows read the tote's mass along each, not the
-/// scene's largest) the rigid step's worst row is pad `tote_c3` and the regularized step's
-/// `tote_c4` (`tote_c2` and `tote_c1` before): four rows on three directions, which one is
-/// worst follows the rows' scale, the stop's time does not move.
+/// The scene is GitHub #10's worm turntable (`tests/stall/worm_overhauled.json`, exhibit
+/// 0014's full scene written fresh from its numbers, its meshes left out: no body has a
+/// guide): a self-locking worm (efficiency 0.3) whose table, carrying a slug off its axle
+/// and a drag, overhauls it and runs into the band's far edge.  The owner's ruling on AI.7
+/// accepts it as a configuration with no rigid answer below a step of about 6e-5 s (a
+/// negative effective inertia), which the regularized fallback does not take either (its
+/// loss row is not among the rows the smooth law reaches), so the run stops at 1.343513 s
+/// and the message names both attempts: the rigid step's on the coupling's loss row, the
+/// regularized step's on the table's drag.  Until rung AI.2 this test ran #15's latch
+/// (triage 0019), in AI.2's first form #19's jam (triage 0023), and from AI.5 to AI.7 #23's
+/// tote on four coplanar pads (`tests/design/contact/coplanar_four`), each of which the
+/// step now finishes (the tote since rung AI.8, its pads one patch).
 #[test]
 fn a_stop_that_does_not_converge_names_its_worst_row() {
-    let scene = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/design/contact/coplanar_four/scene.json");
+    let scene = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/stall/worm_overhauled.json");
     let out = tmp("stall_row").join("run.isim");
     let o = run(&[&"run", &scene, &"--out", &out, &"-q", &"--force"], &[]);
     let e = stderr(&o);
     assert_eq!(o.status.code(), Some(1), "{e}");
-    let prefix = "TendonError: t = 0.350303 s: the step does not converge at h = 3.91e-07 s: ";
+    let prefix = "TendonError: t = 1.34351 s: the step does not converge at h = 3.91e-07 s: ";
     let at = e
         .find(prefix)
         .unwrap_or_else(|| panic!("1.23.0's words: {e}"));
@@ -1172,7 +1172,7 @@ fn a_stop_that_does_not_converge_names_its_worst_row() {
     let (tail, soft) = tail
         .split_once(second)
         .unwrap_or_else(|| panic!("the regularized step's attempt: {tail}"));
-    let soft_row = "its worst row is the contact row of contact \"tote_c4\", residual ";
+    let soft_row = "its worst row is the friction row of body \"Table\", residual ";
     let soft_rest = soft
         .strip_prefix(soft_row)
         .unwrap_or_else(|| panic!("the regularized step's row: {soft}"));
@@ -1187,7 +1187,7 @@ fn a_stop_that_does_not_converge_names_its_worst_row() {
         soft_floor.starts_with("not at float64's floor (") && soft_floor.ends_with(" times it)"),
         "the regularized step's floor: {soft}"
     );
-    let row = "its worst row is the contact row of contact \"tote_c3\", residual ";
+    let row = "its worst row is the coupling loss row of coupling \"worm\", residual ";
     let rest = tail
         .strip_prefix(row)
         .unwrap_or_else(|| panic!("the row: {tail}"));
