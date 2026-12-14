@@ -184,9 +184,10 @@ mod tests {
         }
     }
 
-    /// The four sentences differ where they must: the friction reach's says the run goes
-    /// on, the normal reach's that it can still stop, and a strict scene's that the fallback
-    /// is not tried.
+    /// The four sentences differ where they must: the friction reach's says what the run
+    /// gives near the step (`its answer near that step`, since rung AI.5's 411a3c45 took
+    /// "goes on" out of it; AI.5's verifier's minor note 3, fixed at AI.12), the normal
+    /// reach's that it can still stop, and a strict scene's that the fallback is not tried.
     #[test]
     fn the_words_say_what_the_run_does() {
         assert!(words(Reach::Friction, false).contains("its answer near that step"));
