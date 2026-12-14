@@ -31,14 +31,27 @@
 //! and its latch's stuck friction) is judged with its stop.
 //!
 //! **The kept stuck rows**, in a fixed order: the loss rows downstream first (the stage
-//! nearest the load holds first, U.4's textbook split), then the joints' friction rows, each
-//! in the model's order.  A row of that list is determined where its Jacobian lies in the span
-//! of the fixers and of the rows kept before it; otherwise it is kept where it sticks with its
-//! force inside its bound by more than `2 newton_tol` (U.4's strict slack: a row at its bound
-//! cannot hold alone, and the next row takes the rest; the margin because a slipping row
-//! converges within `newton_tol` of its bound).  The contacts' tangent rows come last and are
-//! never kept: two faces' friction on one free body (#21's cup, the ladder's `soft_cup`) is
-//! the statically indeterminate stick AI.0 put in bin (c), which stays the fallback's.
+//! nearest the load holds first, U.4's textbook split), then the engaged contacts' tangent
+//! rows, then the joints' friction rows, each in the model's order.  A row of that list is
+//! determined where its Jacobian lies in the span of the fixers and of the rows kept before
+//! it; otherwise it is kept where it sticks with its force inside its bound by more than `2
+//! newton_tol` (U.4's strict slack: a row at its bound cannot hold alone, and the next row
+//! takes the rest; the margin because a slipping row converges within `newton_tol` of its
+//! bound).  Two faces of one pair of bodies (#21's cup, the ladder's `soft_cup`, the
+//! statically indeterminate stick AI.0 put in bin (c)) are not candidates at all
+//! ([`Solver::fixers`]' shared pair), so their stick stays the fallback's.
+//!
+//! Why the contacts before the joints (rung AI.7, attempt 3; GitHub #14's Coulomb side,
+//! issues/0018's minimal): a pressed contact is where a mechanism is made to hold (a brake, a
+//! latch, a clamp), a joint's drag a bearing's loss beside it.  The bicycle's wheel at rest
+//! under its brake with a 1 N hill load on the bike carries four rows on its one rate (the
+//! brake's tangent, 3.48 N; the bike's, the wheel's and the odometer's drags, 0.4 N, 0.002 N
+//! m and 0.0005 N m).  With the brake's tangent never kept, the bike's drag was kept first,
+//! could not hold the load alone, and the next iterate kept another: the rule's choice went
+//! round, 23053 least-norm directions and 23 steps regularized at the scene's `newton_tol`
+//! 1e-12.  Kept first, the brake holds and the drags are determined: 17 least-norm directions
+//! and none regularized.  No golden or smoke scene has a contact, so the order moves none of
+//! their files.
 //!
 //! A loss row's stick reads the train's mass on its a (AI.6's `train_masses`: a mesh without
 //! backlash ties a to its b), not a's alone: #10's worm, 2.92e-8 kg m^2 beside its table's
@@ -54,7 +67,7 @@
 //! `eps_p` of a dependency cannot be told from it), else `NULL_ROW` (the dependencies of the
 //! other fixers are structural: a column zero by geometry, its roundoff a million times under).
 
-use super::{Ctx, Eval, NULL_ROW, Solver, coord_groups, gam_coupling};
+use super::{Ctx, Eval, FLOOR_ULPS, NULL_ROW, Solver, coord_groups, gam_coupling};
 
 /// Which of a step's box-form friction rows the other active rows determine at an iterate
 /// (rung AI.7, [`Solver::determined`]): each the model's order (`Model::fric`, `Model::lossy`,
@@ -89,6 +102,7 @@ impl Determined {
 
 /// The span of the rows that fix a rate, over the free rates at their weights: an
 /// orthonormal basis by modified Gram-Schmidt.
+#[derive(Clone)]
 pub(super) struct Span {
     /// Each free rate's weight (its column's, in the order of `Ctx::free`).
     w: Vec<f64>,
@@ -263,35 +277,42 @@ impl Solver {
         }
         let fx = self.fixers(ev, ctx, jp, jw);
         let mut span = fx.span;
-        let mut stops_in = false;
+        // the contacts' rows are judged against the engaged stops too; the joints' and the loss
+        // rows' are not (the module's doc: a stop beside a drag keeps its least-norm split), so
+        // the contacts read a copy with the stops in, made at the first contact's row, and a
+        // contact's tangent kept enters both
+        let mut cspan: Option<Span> = None;
         for cd in self.candidates(ev, ctx, (&fx.seated, &fx.engaged)) {
-            if cd.list == 2 && !stops_in {
-                // the engaged stops, fixers of the contacts' rows alone: no golden or smoke scene
-                // has a contact, so they move none of its files there (AI.0's probe counted a stop
-                // against a joint's drag and moved 45 of 232)
-                stops_in = true;
-                for (i, &gam) in fx.stop_gam.iter().enumerate() {
-                    if ev.g[i] - ctx.gref[i] < gam * ev.lam[i] {
-                        let row = |q: usize| ev.jg[i * nq + q];
-                        let v = span.scaled(free, row);
-                        let _ = span.add(v, self.span_tau(free, row));
-                    }
-                }
-            }
             let row = |q: usize| cd.j[q];
-            let v = span.scaled(free, row);
             let tau = self.span_tau(free, row);
-            if span.spans(v.clone(), tau) {
+            let sp = if cd.list == 2 {
+                cspan.get_or_insert_with(|| {
+                    let mut s = span.clone();
+                    for (i, &gam) in fx.stop_gam.iter().enumerate() {
+                        if ev.g[i] - ctx.gref[i] < gam * ev.lam[i] {
+                            let row = |q: usize| ev.jg[i * nq + q];
+                            let v = s.scaled(free, row);
+                            let _ = s.add(v, self.span_tau(free, row));
+                        }
+                    }
+                    s
+                })
+            } else {
+                &mut span
+            };
+            let v = sp.scaled(free, row);
+            if sp.spans(v.clone(), tau) {
                 match cd.list {
                     0 => out.joint[cd.i] = true,
                     1 => out.loss[cd.i] = true,
                     _ => out.contact[cd.i / 2][cd.i % 2] = true,
                 }
-            } else if cd.slack && cd.list != 2 {
-                // kept: a joint's or a loss row's stick; a contact's tangent is never kept (the
-                // module's doc: #21's cup, two faces' friction on one free body, stays the
-                // fallback's)
-                let _ = span.add(v, tau);
+            } else if cd.slack {
+                // kept: its stick holds the rate for the rows after it
+                let _ = sp.add(v.clone(), tau);
+                if cd.list == 2 {
+                    let _ = span.add(v, tau);
+                }
             }
         }
         out
@@ -377,9 +398,9 @@ impl Solver {
     }
 
     /// The box rows in the rule's order (rung AI.7, [`Solver::determined`]): the loss rows on
-    /// a free a of a seated coupling, downstream first; the joints' rows on a free coordinate;
-    /// the engaged contacts' tangent rows that move a free coordinate.  `(seated, engaged)`
-    /// as [`Solver::fixers`] read them.
+    /// a free a of a seated coupling, downstream first; the engaged contacts' tangent rows that
+    /// move a free coordinate; the joints' rows on a free coordinate.  `(seated, engaged)` as
+    /// [`Solver::fixers`] read them.
     fn candidates(
         &self,
         ev: &Eval,
@@ -416,6 +437,26 @@ impl Solver {
                 slack: tr.abs() <= bound && ev.fl[j].abs() < bound - tol,
             });
         }
+        for (k, c) in ev.ck.iter().enumerate() {
+            let bound = c.mu * ev.lk[k];
+            if !engaged[k] || bound <= 0.0 {
+                continue;
+            }
+            let scale_g = free.iter().map(|&fi| c.j[fi].abs()).fold(1.0, f64::max);
+            for (t, jt) in c.jt.iter().enumerate() {
+                if !free.iter().any(|&fi| jt[fi].abs() > NULL_ROW * scale_g) {
+                    continue;
+                }
+                let (kf, vr) = self.contact_stick(ev, ctx, jt);
+                let tr = ev.fk[2 * k + t] - kf * vr;
+                cands.push(Candidate {
+                    list: 2,
+                    i: 2 * k + t,
+                    j: jt.clone(),
+                    slack: tr.abs() <= bound && ev.fk[2 * k + t].abs() < bound - tol,
+                });
+            }
+        }
         for (i, fr) in md.fric.iter().enumerate() {
             let jf = &ev.jf[i * nq..(i + 1) * nq];
             if !free.iter().any(|&fi| jf[fi] != 0.0) {
@@ -437,27 +478,34 @@ impl Solver {
                 slack: tr.abs() <= ev.nf[i] && ev.ff[i].abs() < ev.nf[i] - tol,
             });
         }
-        for (k, c) in ev.ck.iter().enumerate() {
-            let bound = c.mu * ev.lk[k];
-            if !engaged[k] || bound <= 0.0 {
-                continue;
-            }
-            let scale_g = free.iter().map(|&fi| c.j[fi].abs()).fold(1.0, f64::max);
-            for (t, jt) in c.jt.iter().enumerate() {
-                if !free.iter().any(|&fi| jt[fi].abs() > NULL_ROW * scale_g) {
-                    continue;
-                }
-                let (kf, vr) = self.contact_stick(ev, ctx, jt);
-                let tr = ev.fk[2 * k + t] - kf * vr;
-                cands.push(Candidate {
-                    list: 2,
-                    i: 2 * k + t,
-                    j: jt.clone(),
-                    slack: tr.abs() <= bound && ev.fk[2 * k + t].abs() < bound - tol,
-                });
-            }
-        }
         cands
+    }
+
+    /// Whether a determined row's rate `v` (rung AI.7) is at rest: within the stick row's own
+    /// acceptance, `|k v| < newton_tol` (k its stick, `m / h`), or within float64's floor of
+    /// the rate the step's rows can tell from rest, `FLOOR_ULPS` doubles of each coordinate
+    /// the rate reads over the step, `FLOOR_ULPS sum_c |J_c| ulp(q1_c) / h` (`j` the row's
+    /// Jacobian over the model's coordinates, `q1` the iterate's).
+    ///
+    /// Why the floor (rung AI.7, attempt 3; GitHub #14's Coulomb side, issues/0018's
+    /// minimal): a coupling's row and a contact's read the positions, so a rate the rows hold
+    /// at rest is resolved only to one double of `q` over `h`.  The bicycle's wheel braked to
+    /// rest with its 0.8 kg bike coupled at the tread wobbled at 1e-12 m/s every step (ulp of
+    /// its 1.6 m over 1e-4 s is 2.2e-12), while the stick's acceptance at the scene's
+    /// `newton_tol` 1e-12 is 1e-12 / (0.8 / 1e-4) = 1.25e-16 m/s: the rule read the sign of
+    /// the roundoff, the drags flipped between their bounds every frame, and 23 steps the
+    /// flips did not settle went to the regularized fallback.  At the default `newton_tol`
+    /// the acceptance is the larger, 1.25e-12 m/s there, so the floor moves nothing a run
+    /// at the default decides.
+    pub(super) fn determined_rest(&self, k: f64, v: f64, j: &[f64], q1: &[f64], h: f64) -> bool {
+        if (k * v).abs() < self.model.newton_tol {
+            return true;
+        }
+        let reach = j
+            .iter()
+            .zip(q1)
+            .fold(0.0, |s, (a, &q)| s + a.abs() * crate::linalg::ulp(q));
+        v.abs() <= FLOOR_ULPS * reach / h
     }
 
     /// A contact's tangent row's stick (rung Y.4, `Solver::contact_friction_rows`): its `k =

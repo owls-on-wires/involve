@@ -2454,7 +2454,7 @@ impl Solver {
                     // `Solver::determined`): the slip at its rate's sign, 0 at rest within the
                     // stick row's own acceptance
                     jm[row * n + row] = 1.0;
-                    if (kf * vr).abs() < self.model.newton_tol {
+                    if self.determined_rest(kf, vr, jt, &ev.q1, h) {
                         r[row] = f;
                     } else {
                         let sgn = -(1.0f64.copysign(vr));
@@ -3488,7 +3488,6 @@ impl Solver {
         let (stop_gam, contact_gam, loop_gam) = self.geometric_gams(&ev, h, free);
         // the friction rows whose rates the other active rows fix (rung AI.7, `determined`)
         let det = self.determined(&ev, ctx, &jp, &jw);
-        let rest = self.model.newton_tol;
         let coupled = &self.model.coupled;
         // momentum rows
         for (a, &i) in free.iter().enumerate() {
@@ -3768,7 +3767,10 @@ impl Solver {
             // where that rate is at rest within the stick row's own acceptance, `|k v| <
             // newton_tol`
             let determined = !given && det.joint(i);
-            if (given && vr == 0.0) || (determined && (kf * vr).abs() < rest) {
+            if (given && vr == 0.0)
+                || (determined
+                    && self.determined_rest(kf, vr, &ev.jf[i * nq..(i + 1) * nq], &ev.q1, h))
+            {
                 // the joint held (prescribed) at a rate of exactly 0 (a no-back's hold): its
                 // motion is given and still, so its friction does no work and enters no free row -
                 // zero, not undetermined (rung 5.2); a determined row at rest the same (rung AI.7)
@@ -4439,7 +4441,9 @@ impl Solver {
                 // rate's sign, 0 at rest within the stick row's own acceptance
                 let kf = mt[c.a].max(1e-12) / h;
                 let v = ev.v1[c.a];
-                if (kf * v).abs() < self.model.newton_tol {
+                let mut ja = vec![0.0; ev.q1.len()];
+                ja[c.a] = 1.0;
+                if self.determined_rest(kf, v, &ja, &ev.q1, h) {
                     r[row] = f;
                     jm[row * n + row] = 1.0;
                     code = 3;
