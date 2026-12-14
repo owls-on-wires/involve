@@ -786,6 +786,32 @@ spring's two accounts (it asserts slides and fixed bodies today, and a
 hinge needs its inertia and angle added the same way), and the walk
 holds the record's identity to the bit.
 
+**A capability that reads a mesh: the fit ladder** (rung AK.1, 1.25.0,
+the owner's Q1 (a)). `involve guides`, the fitter that turns an STL into
+`guides[]` entries, enters by a ladder of its own, beside
+`tests/ladders/` and not in it: a case is a folder `tests/fit/<name>/`
+holding `params.json` alone (a part's parameters and its pose) and a
+value in `crates/involve/tests/fit_ladder.rs`'s `CASES`, whose `runs`
+derive from those parameters, by the harness's own arithmetic, each run's
+mesh and the patches the fitter must return: kind, fields as the format
+names them, and a count (`facets` for a surface, `edges` for a sharp
+edge or a rim), with length and direction tolerances derived from the
+chords' sagitta and the STL's f32 rounding. The mesh is written at test
+time by `involve-testkit`'s `meshgen` (its module docs state the
+tessellation the counts come from), which holds every stored vertex on
+its analytic surface within `f32_bound` before any fitter is judged; no
+STL is committed, so nothing is transcribed. The comparison is geometric
+(an axis up to sign, a range by its ends' directions, a rectangle by
+holding the face's hull at the least area), so any of a patch's
+equivalent writings passes. `fit_folders_and_cases_match_one_for_one`
+holds folders and cases equal; `every_derived_patch_is_on_its_mesh`
+holds the derivation itself to `involve check`'s `guides_on_mesh` on the
+generated mesh, so a wrong answer is caught before the fitter is
+written against it; `every_fit_case_holds` prints a row a patch. A case
+on the harness's `RED` waits for the command and is held red by name
+(`involve guides` refused as an unknown command, exit 64); it leaves
+`RED` in the commit whose fitter passes its rows.
+
 ## The shipped examples
 
 `examples/` holds the smoke runs of the tests (`tests/smoke/T1/`) and,
