@@ -1,0 +1,307 @@
+//! The fitter's verdict (rung AK.2 of 1.25.0): the patches
+//! `involve_geom::fit` proposes for a mesh, each written as the `guides[]`
+//! entry a user would paste, read back by the scene's own reader, and
+//! judged on the mesh it came from by the start check's own rule
+//! ([`MeshJudge::verdict`], `guide_verdicts`' per-mesh core).  A guide that
+//! rule does not pass is withheld, never printed: what `involve guides`
+//! prints is what `involve check` takes.
+//!
+//! The judgement is the one a scene holding the printed guides would get:
+//! its `mesh_deflection` the deflection printed beside them (inferred, or
+//! given), its particle spacing the format's default (read from the
+//! reader, not restated here).
+
+use std::fmt::Write as _;
+
+use involve_geom::V3;
+use involve_geom::fit::{Count, Fit, Patch, Range, Shape, Unfitted, fit};
+use involve_scene::Scene;
+use involve_scene::guides::Guide;
+use involve_scene::stl::Mesh;
+use involve_scene::validate::DEFLECTION;
+
+use crate::check::{GuideVerdict, MeshJudge};
+
+/// A patch that passed: its name, its `guides[]` entry and its verdict.
+#[derive(Clone, Debug)]
+pub struct Kept {
+    /// Its generated name (`<kind>-<k>`, k its 1-based place in the list).
+    pub name: String,
+    /// The patch.
+    pub patch: Patch,
+    /// The `guides[]` entry, JSON text on one line.
+    pub entry: String,
+    /// The start check's verdict on it.
+    pub verdict: GuideVerdict,
+}
+
+/// A patch the start check's rule did not pass, and why.
+#[derive(Clone, Debug)]
+pub struct Withheld {
+    /// The patch.
+    pub patch: Patch,
+    /// The entry it would have printed as (named `withheld-<k>`).
+    pub entry: String,
+    /// Why: the verdict's numbers, or the reader's refusal.
+    pub why: String,
+}
+
+/// What the fitter gives for a mesh, judged.
+#[derive(Clone, Debug)]
+pub struct Guides {
+    /// The guides that pass, in the printed order.
+    pub kept: Vec<Kept>,
+    /// The candidates withheld.
+    pub withheld: Vec<Withheld>,
+    /// The `mesh_deflection` the guides were judged at (m).
+    pub deflection: f64,
+    /// Whether it was inferred from the mesh (not given).
+    pub inferred: bool,
+    /// What the fitter found no kind for.
+    pub unfitted: Vec<Unfitted>,
+}
+
+/// A number as JSON: Rust's shortest form that reads back to the same
+/// double.
+fn num(x: f64) -> String {
+    if x.is_finite() {
+        format!("{x:?}")
+    } else {
+        "null".into()
+    }
+}
+
+fn vec3(v: V3) -> String {
+    format!("[{}, {}, {}]", num(v[0]), num(v[1]), num(v[2]))
+}
+
+/// A patch as a `guides[]` entry named `name`: the format's fields, a
+/// range written only when it is not the whole turn.
+#[must_use]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one arm a kind, each its fields in the format's order"
+)]
+pub fn entry(p: &Patch, name: &str) -> String {
+    let mut s = format!(
+        "{{\"kind\": \"{}\", \"name\": \"{}\"",
+        p.shape.kind(),
+        name.replace('\\', "\\\\").replace('"', "\\\"")
+    );
+    let mut put = |k: &str, v: String| {
+        let _ = write!(s, ", \"{k}\": {v}");
+    };
+    let range = |put: &mut dyn FnMut(&str, String), a: Range| {
+        if let Some((a0, a1)) = a {
+            put("a0", num(a0));
+            put("a1", num(a1));
+        }
+    };
+    match &p.shape {
+        Shape::Cylinder {
+            point,
+            axis,
+            reference,
+            radius,
+            length,
+            a,
+            ..
+        } => {
+            put("point", vec3(*point));
+            put("axis", vec3(*axis));
+            put("ref", vec3(*reference));
+            put("radius", num(*radius));
+            put("z0", num(0.0));
+            put("z1", num(*length));
+            range(&mut put, *a);
+        }
+        Shape::Annulus {
+            point,
+            normal,
+            reference,
+            radius_in,
+            radius_out,
+        } => {
+            put("point", vec3(*point));
+            put("normal", vec3(*normal));
+            put("ref", vec3(*reference));
+            put("radius_in", num(*radius_in));
+            put("radius_out", num(*radius_out));
+        }
+        Shape::Rectangle {
+            point,
+            normal,
+            u,
+            u1,
+            v1,
+        } => {
+            put("point", vec3(*point));
+            put("normal", vec3(*normal));
+            put("u", vec3(*u));
+            put("u0", num(0.0));
+            put("u1", num(*u1));
+            put("v0", num(0.0));
+            put("v1", num(*v1));
+        }
+        Shape::Circle {
+            point,
+            axis,
+            reference,
+            radius,
+            a,
+        } => {
+            put("point", vec3(*point));
+            put("axis", vec3(*axis));
+            put("ref", vec3(*reference));
+            put("radius_major", num(*radius));
+            put("radius_minor", num(0.0));
+            range(&mut put, *a);
+        }
+        Shape::Line {
+            point,
+            axis,
+            length,
+        } => {
+            put("point", vec3(*point));
+            put("axis", vec3(*axis));
+            put("radius_major", num(0.0));
+            put("radius_minor", num(0.0));
+            put("z0", num(0.0));
+            put("z1", num(*length));
+        }
+        Shape::Rim {
+            point,
+            axis,
+            reference,
+            radius,
+            a,
+            plane_point,
+            plane_normal,
+        } => {
+            put("point", vec3(*point));
+            put("axis", vec3(*axis));
+            put("ref", vec3(*reference));
+            put("radius", num(*radius));
+            range(&mut put, *a);
+            put(
+                "surface",
+                format!(
+                    "{{\"type\": \"plane\", \"point\": {}, \"normal\": {}}}",
+                    vec3(*plane_point),
+                    vec3(*plane_normal)
+                ),
+            );
+        }
+    }
+    s.push('}');
+    s
+}
+
+/// A scene holding `entry` as its one body's one guide, at `deflection`:
+/// what a user pasting it gets, read by the scene's reader.
+fn scene_with(entry: &str, deflection: f64) -> Result<Scene, String> {
+    let text = format!(
+        "{{\"involve_scene\": 3, \"mesh_deflection\": {}, \"bodies\": [{{\"name\": \"Part\", \
+         \"kind\": \"fixed\", \"guides\": [{entry}]}}]}}",
+        num(deflection)
+    );
+    Scene::parse(&text, None).map_err(|e| format!("the scene reader refuses it: {e}"))
+}
+
+/// The guide `entry` is, as the reader reads it, and the scene's spacing.
+fn read_guide(entry: &str, deflection: f64) -> Result<(Guide, f64), String> {
+    let sc = scene_with(entry, deflection)?;
+    let spacing = sc.solver.spacing;
+    sc.bodies
+        .into_iter()
+        .next()
+        .and_then(|b| b.guides.into_iter().next())
+        .map(|g| (g, spacing))
+        .ok_or_else(|| "the scene reader read no guide".into())
+}
+
+/// Why a verdict refuses, in its own numbers.
+fn why(v: &GuideVerdict) -> String {
+    format!(
+        "the start check's rule refuses it: least distance {:.3e} m, {} of {} samples within {:.3e} \
+         m, {} inside the part, {} facing the wrong way",
+        v.least, v.samples_on, v.samples, v.tolerance, v.samples_inside, v.facing_wrong
+    )
+}
+
+/// The deflection the guides are judged at: the fitter's, held inside the
+/// format's bound (`DEFLECTION`'s open least value: a mesh of flats alone
+/// near its origin infers a float32 term that can fall under it).
+fn declared(d: f64) -> f64 {
+    if d > DEFLECTION.lo {
+        d
+    } else {
+        2.0 * DEFLECTION.lo
+    }
+}
+
+/// Every candidate judged on the mesh by the start check's rule at the
+/// deflection `deflection`: the ones that pass, named in their order, and
+/// the ones withheld.
+#[must_use]
+pub fn judge(mesh: &Mesh, candidates: &[Patch], deflection: f64) -> (Vec<Kept>, Vec<Withheld>) {
+    let mj = MeshJudge::new(&mesh.vertices, &mesh.faces);
+    let d = declared(deflection);
+    let (mut kept, mut withheld): (Vec<Kept>, Vec<Withheld>) = (Vec::new(), Vec::new());
+    for p in candidates {
+        let name = format!("{}-{}", p.shape.kind(), kept.len() + 1);
+        let e = entry(p, &name);
+        let verdict = read_guide(&e, d).and_then(|(g, spacing)| {
+            mj.verdict(&g, spacing, d)
+                .map_err(|e| format!("its samples cannot be made: {}", e.0))
+        });
+        match verdict {
+            Ok(v) if v.on_mesh => kept.push(Kept {
+                name,
+                patch: p.clone(),
+                entry: e,
+                verdict: v,
+            }),
+            Ok(v) => withheld.push(Withheld {
+                patch: p.clone(),
+                entry: entry(p, &format!("withheld-{}", withheld.len() + 1)),
+                why: why(&v),
+            }),
+            Err(w) => withheld.push(Withheld {
+                patch: p.clone(),
+                entry: entry(p, &format!("withheld-{}", withheld.len() + 1)),
+                why: w,
+            }),
+        }
+    }
+    (kept, withheld)
+}
+
+/// The mesh fitted (`involve_geom::fit`) and every patch judged
+/// ([`judge`]); `deflection`, when given, is the tolerance.
+#[must_use]
+pub fn guides(mesh: &Mesh, deflection: Option<f64>) -> Guides {
+    let Fit {
+        patches,
+        deflection: d,
+        inferred,
+        unfitted,
+    } = fit(&mesh.vertices, &mesh.faces, deflection);
+    let (kept, withheld) = judge(mesh, &patches, d);
+    Guides {
+        kept,
+        withheld,
+        deflection: declared(d),
+        inferred,
+        unfitted,
+    }
+}
+
+/// A patch's count as `involve guides` prints it: `96 facets`, `48 edges`.
+#[must_use]
+pub fn count_words(c: Count) -> String {
+    match c {
+        Count::Facets(n) => format!("{n} facets"),
+        Count::Edges(n) => format!("{n} edges"),
+    }
+}

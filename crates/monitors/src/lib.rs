@@ -18,6 +18,8 @@
 //!   own tessellation, with a coverage rule whose uncovered extents are
 //!   warnings);
 //! - [`guides`]: a guide's patch sampled as points (the check's input);
+//! - [`fit`]: the fitter's patches judged by the start check's own rule
+//!   (rung AK.2 of 1.25.0), what `involve guides` prints;
 //! - [`route`]: the route monitor, checked at every output frame;
 //! - [`motor`]: the motor monitors (`motor_stall`, `motor_current`; rung
 //!   S.3), checked with it.
@@ -32,6 +34,7 @@
 
 pub mod check;
 pub mod event;
+pub mod fit;
 pub mod guides;
 pub mod motor;
 pub mod route;
