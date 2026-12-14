@@ -45,3 +45,8 @@ gpu = ["involve-cli/gpu"]
 # profile, the reference set and valgrind, and take minutes.
 #   cargo test --release -p involve --features budgets --test budgets
 budgets = []
+# The full tier (rung V.6's `reference`, the testkit's), named here too so
+# this crate's tests alone run it (rung AI.10: the invariant tester,
+# `cargo test -p involve --features reference --test invariants`); the
+# workspace's `cargo test --all --features reference` turns on both.
+reference = ["involve-testkit/reference"]
