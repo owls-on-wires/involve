@@ -2462,10 +2462,12 @@ fn runners_leave_every_scene_before_them_byte_identical() {
 /// a cord between two fixed bodies); its second attempt adds two more, the same way, its
 /// verifier's probes written fresh rather than an exhibit's: `contact_coplanar_mixed_mu` (#23's
 /// tote on pads of unequal mu) and `contact_coplanar_twist` (a free body on four contacts on a
-/// fixed body under two loads).
-const EXHIBIT_CASES: [&str; 15] = [
+/// fixed body under two loads); its third attempt adds one more, the same way:
+/// `contact_coplanar_frames` (the mixed-mu tote with one pad's frame turned).
+const EXHIBIT_CASES: [&str; 16] = [
     "belt_hold_slip",
     "contact_coplanar_four",
+    "contact_coplanar_frames",
     "contact_coplanar_handover",
     "contact_coplanar_mixed_mu",
     "contact_coplanar_twist",

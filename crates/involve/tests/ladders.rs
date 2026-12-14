@@ -487,6 +487,10 @@ const CASES: &[&dyn Case] = &[
     // with the twist and the split by the members' bounds
     &ContactCoplanarTwist,
     &ContactCoplanarMixedMu,
+    // rung AI.8, attempt 3: the members' boxes each along its own frame's tangents (the
+    // verifier's probe A of attempt 2, written fresh), red on attempt 2's step (a pad 25 % past
+    // its own box) and green with each member's box read in its own frame
+    &ContactCoplanarFrames,
 ];
 
 // -- each row's tolerance in its own units (rung AI.6, 1.24.0's item 8, bin (a)) -----------------------
@@ -1803,6 +1807,35 @@ impl Case for ContactCoplanarMixedMu {
             v[last * nv + 3 * bi + 2],
         ]));
         got
+    }
+}
+
+/// Pads whose frames differ on one patch (rung AI.8's attempt 3; the verifier's probe A of
+/// attempt 2, written fresh): `contact_coplanar_mixed_mu`'s tote, pads and tray, with
+/// `tote_c1`'s face's `u` turned 45 degrees about its normal (`[1, 1, 0]`), a valid scene
+/// whose pad 1.23.1 bound by its own frame.  On attempt 2's step the patch read every member's
+/// box along the lead's tangents, so a pad carried friction past its own `mu N` along its own
+/// (the probe: `tote_c2` at 1.246 of its box); read in each member's own frame (a lead-frame
+/// box of half-width `mu_i lk_i / kappa_i` inside the member's own, `kappa_i` the turn's
+/// `|cos| + |sin|`, the members on their own rows where that refuses the stick), every pad
+/// within its box.  Derived from the scene as `ContactCoplanarMixedMu`'s, whose quantities
+/// read each pad's box along its own guide's `u` already: every pad within its own box over
+/// the run, the normals' sum and the pair's friction held tilted, the tote at rest.  Static
+/// at its end.
+struct ContactCoplanarFrames;
+
+impl Case for ContactCoplanarFrames {
+    fn name(&self) -> &'static str {
+        "contact_coplanar_frames"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        ContactCoplanarMixedMu.derive(scene, h)
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        ContactCoplanarMixedMu.read(out)
     }
 }
 
@@ -23792,6 +23825,12 @@ fn soft_so_far(walked: &Walked) -> Vec<f64> {
 /// scene and fails a run with one that is not named here, and a run named
 /// here with none.
 const CORNERS: &[(&str, &str)] = &[
+    (
+        "contact_coplanar_frames",
+        "contact_coplanar_mixed_mu's tray's angle table, the pad tote_c1's frame turned 45 \
+         degrees: its three jumps in rate carry the tote, which slips for a few steps at the stop \
+         (rung AI.8, attempt 3)",
+    ),
     (
         "contact_coplanar_mixed_mu",
         "#23's tray's angle table with the pads at mu 0.1 and 0.4, held level to 0.3 s, tilted at \
