@@ -122,3 +122,5 @@ pub fn scratch(tmp: &str, name: &str) -> PathBuf {
 /// SHA-256 (moved to `involve-atomic` in rung V.5, where the viewer's
 /// cache entries are verified with it; re-exported so the tests' paths stay).
 pub use involve_atomic::sha256::{Sha256, sha256};
+
+pub mod scenegen;
