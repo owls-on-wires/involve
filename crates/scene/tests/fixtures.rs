@@ -2456,9 +2456,14 @@ fn runners_leave_every_scene_before_them_byte_identical() {
 /// `contact_drag_held` (#20, a contact with a coupling, a joint damper and a load) and
 /// `contact_latch_trip` (#15, contacts with a stop, a cord on a drum, springs and a bumper);
 /// its third attempt adds `coupling_brake_rest` (#14's Coulomb side, a contact with two
-/// couplings, three drags and a damped joint spring), the same way.
-const EXHIBIT_CASES: [&str; 11] = [
+/// couplings, three drags and a damped joint spring), the same way.  Rung AI.8 adds bin (b)'s
+/// coplanar pair, the same way: `contact_coplanar_four` (#23, a free body on four contacts
+/// under an angle table) and `contact_coplanar_handover` (#29, a free body on two contacts and
+/// a cord between two fixed bodies).
+const EXHIBIT_CASES: [&str; 13] = [
     "belt_hold_slip",
+    "contact_coplanar_four",
+    "contact_coplanar_handover",
     "contact_drag_held",
     "contact_latch_trip",
     "coupling_brake_rest",

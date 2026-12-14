@@ -475,6 +475,12 @@ const CASES: &[&dyn Case] = &[
     // hold's split least-norm) and at the rule's first two attempts (0a4b1cde: 4), green with
     // the brake's tangent kept before the drags (f9fd7937: none)
     &CouplingBrakeRest,
+    // rung AI.8 (1.24.0): bin (b)'s coplanar family, each its exhibit's minimal scene (#23's tote
+    // on four pads under a tilting table, #29's can handed from a shelf to a coplanar plate),
+    // red on 1.24.0's step before AI.8 (each stops: a pad's or the trap's normal row) and green
+    // with coplanar parallel-normal contacts on one pair solved as one patch
+    &ContactCoplanarFour,
+    &ContactCoplanarHandover,
 ];
 
 // -- each row's tolerance in its own units (rung AI.6, 1.24.0's item 8, bin (a)) -----------------------
@@ -1033,6 +1039,365 @@ impl Case for CouplingBrakeRest {
             norm(contact_friction_at(out, k, last)),
             rest,
         ]
+    }
+}
+
+// -- coplanar parallel-normal contacts as one patch (rung AI.8, 1.24.0's item 8, bin (b)) ----------------
+
+/// The least-norm split of a patch's load over its members (rung AI.8): `N` at the load's
+/// centre `c`, over member points `p` in the patch's plane (normal `n`): the shares `l`
+/// with `sum l = N` and `sum l (p - o) = N (c - o)` in the plane, of least `|l|`, `o` the
+/// members' centroid (`l = A^T (A A^T)^-1 b`, A's rows 1 and each in-plane coordinate whose
+/// spread is a tilt: the patch's modes).
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the split it computes (p, n, c, o, the least-norm system's A, b, y)"
+)]
+fn least_norm_shares(p: &[[f64; 3]], n: [f64; 3], c: [f64; 3], load: f64) -> Vec<f64> {
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a patch's member count, a handful"
+    )]
+    let k = p.len() as f64;
+    let o = scale(1.0 / k, p.iter().fold([0.0; 3], |s, &x| add(s, x)));
+    // an in-plane basis: the first member's offset made normal to n, then n x it
+    let e1 = unit(sub(sub(p[0], o), scale(dot(sub(p[0], o), n), n)));
+    let e2 = cross(n, e1);
+    let mut rows: Vec<Vec<f64>> = vec![vec![1.0; p.len()]];
+    let mut rhs = vec![load];
+    for e in [e1, e2] {
+        let x: Vec<f64> = p.iter().map(|&pi| dot(sub(pi, o), e)).collect();
+        if x.iter().map(|v| v * v).sum::<f64>().sqrt() > 1e-6 {
+            rows.push(x);
+            rhs.push(load * dot(sub(c, o), e));
+        }
+    }
+    // (A A^T) y = b, then l = A^T y (a 3 x 3 at most, Gauss without pivoting: A A^T is
+    // positive definite)
+    let r = rows.len();
+    let mut g: Vec<Vec<f64>> = (0..r)
+        .map(|i| {
+            let mut row: Vec<f64> = (0..r)
+                .map(|j| rows[i].iter().zip(&rows[j]).map(|(a, b)| a * b).sum())
+                .collect();
+            row.push(rhs[i]);
+            row
+        })
+        .collect();
+    for i in 0..r {
+        for j in i + 1..r {
+            let f = g[j][i] / g[i][i];
+            let (top, rest) = g.split_at_mut(j);
+            for (x, &y) in rest[0].iter_mut().zip(&top[i]).skip(i) {
+                *x -= f * y;
+            }
+        }
+    }
+    let mut y = vec![0.0; r];
+    for i in (0..r).rev() {
+        let s: f64 = (i + 1..r).map(|j| g[i][j] * y[j]).sum();
+        y[i] = (g[i][r] - s) / g[i][i];
+    }
+    (0..p.len())
+        .map(|m| (0..r).map(|i| rows[i][m] * y[i]).sum())
+        .collect()
+}
+
+/// GitHub #23's minimal scene (rung AI.8; triage 0027, AI.0's bin (b): four normal rows on the
+/// three directions a plane holds), its meshes left out (`--no-check`), at 500 frames a
+/// second: a `Tote` (a free 0.4 kg box) seated on four coplanar pads (`tote_c1` to `tote_c4`,
+/// each a 4 mm face at a corner of its base, mu 0.25) on the `deck` of a `Tray`, a hinge whose
+/// `angle` table holds it level to 0.3 s and then tilts it by two rows of rising rate
+/// (0.0123 rad/s, then 0.0369 rad/s from 0.35 s) to its last row, 0.00246 rad at 0.4 s, held
+/// after.  On 1.23.1 and on 1.24.0's step before AI.8 the run stopped at 0.350303 s, a third of
+/// a millisecond past the rate's step: the least-norm split of the four rows sent a pad's
+/// share through zero, its branch flipped and Newton cycled (both attempts, the rigid and the
+/// regularized, named a pad's normal row).  Solved as one patch, the four pads are one normal
+/// row and two tilts at the load's centre, their split the least-norm one written as rows.
+/// Derived from the scene, each pad's share of the load `N = -m g . n` (n the deck's normal)
+/// at the load's centre, where the line through the tote's centre of mass along gravity meets
+/// the pads' plane ([`least_norm_shares`]):
+///
+/// - **level**: at the table's second row (0.3 s, the tray not yet moved), each pad's normal,
+///   `m g / 4` where the centre of mass is over the pads' centroid;
+/// - **tilted and held**: at the run's end, gravity read in the tray's frame turned by the
+///   table's last row, each pad's normal (the downhill pair `N / 4 (1 + h_c tan(theta) / a)`,
+///   `h_c` the centre of mass's height over the pads, `a` their half-spacing) and each pad's
+///   friction its share of the pair at the load's centre, `(l_i / N) m |g_t|`;
+///
+///   each within twice `newton_tol` (the patch's row and the momentum row it is read through);
+/// - **the clock's step**: no step halved.
+///
+/// Static.
+struct ContactCoplanarFour;
+
+impl ContactCoplanarFour {
+    /// The pads' contacts, in the scene's order.
+    const PADS: [&'static str; 4] = ["tote_c1", "tote_c2", "tote_c3", "tote_c4"];
+
+    /// The angle table's rows ([t, angle]).
+    fn table(scene: &Json) -> Vec<[f64; 2]> {
+        arr(path(&arr(path(scene, &["drives"]))[0], &["angle"]))
+            .iter()
+            .map(|r| {
+                let r = arr(r);
+                [num(&r[0]), num(&r[1])]
+            })
+            .collect()
+    }
+
+    /// Each pad's normal and the pair's friction, the tray turned by `theta` from the lay:
+    /// gravity read in the tray's frame, the pads and the centre of mass at the lay.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the statics it derives (g, n, m, x, r)"
+    )]
+    fn split(scene: &Json, theta: f64) -> (Vec<f64>, f64, f64) {
+        let tray = body(scene, "Tray");
+        let turn = axis_turn(unit(v3(path(tray, &["axis"]))), theta);
+        let g = qrot(qinv(turn), v3(path(scene, &["scenario", "gravity"])));
+        let deck = guide_of(scene, "Tray", "deck");
+        let n = unit(qrot(turn_of(tray), v3(path(deck, &["normal"]))));
+        let tote = body(scene, "Tote");
+        let (x, r) = (v3(path(tote, &["position"])), turn_of(tote));
+        let com = add(x, qrot(r, v3(path(tote, &["com"]))));
+        let pads: Vec<[f64; 3]> = Self::PADS
+            .iter()
+            .map(|c| {
+                let ct = &arr(path(scene, &["scenario", "contacts"]))[contact_index(scene, c)];
+                let gd = guide_of(scene, "Tote", st(ct, "guide_a"));
+                add(x, qrot(r, v3(path(gd, &["point"]))))
+            })
+            .collect();
+        let m = num(path(tote, &["mass"]));
+        let gn = dot(g, n);
+        let load = -m * gn;
+        let centre = add(com, scale(dot(sub(pads[0], com), n) / gn, g));
+        let gt = norm(sub(g, scale(gn, n)));
+        (least_norm_shares(&pads, n, centre, load), load, m * gt)
+    }
+}
+
+impl Case for ContactCoplanarFour {
+    fn name(&self) -> &'static str {
+        "contact_coplanar_four"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let tol = newton_tol_of(scene);
+        let rows = Self::table(scene);
+        let (level, _, _) = Self::split(scene, rows[1][1]);
+        let (held, load, pair) = Self::split(scene, rows[rows.len() - 1][1]);
+        let mut ex = Vec::new();
+        for (c, l) in Self::PADS.iter().zip(&level) {
+            ex.push(Expected {
+                quantity: label(format!(
+                    "{c}'s normal on the level tray, its least-norm share at the load's \
+                     centre: {l:.9} (N)"
+                )),
+                value: *l,
+                tol: 2.0 * tol,
+            });
+        }
+        for (c, l) in Self::PADS.iter().zip(&held) {
+            ex.push(Expected {
+                quantity: label(format!(
+                    "{c}'s normal on the tray held tilted, its least-norm share: {l:.9} (N)"
+                )),
+                value: *l,
+                tol: 2.0 * tol,
+            });
+        }
+        for (c, l) in Self::PADS.iter().zip(&held) {
+            let f = l / load * pair;
+            ex.push(Expected {
+                quantity: label(format!(
+                    "{c}'s friction on the tray held tilted, its share of the pair at the \
+                     load's centre: {f:.9} (N)"
+                )),
+                value: f,
+                tol: 2.0 * tol,
+            });
+        }
+        ex.push(Expected {
+            quantity: "steps halved, the table's rate steps at the clock's step",
+            value: 0.0,
+            tol: 0.0,
+        });
+        ex
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let rows = Self::table(sc);
+        let level = frame_before(&out.run.t, rows[1][0]);
+        let last = out.run.t.len() - 1;
+        let normal = out.run.a("contact_normal");
+        let ks: Vec<usize> = Self::PADS.iter().map(|c| contact_index(sc, c)).collect();
+        let mut got: Vec<f64> = ks.iter().map(|&k| normal.at(level, k)).collect();
+        got.extend(ks.iter().map(|&k| normal.at(last, k)));
+        got.extend(ks.iter().map(|&k| norm(contact_friction_at(out, k, last))));
+        got.push(out.run.halvings as f64);
+        got
+    }
+}
+
+/// GitHub #29's minimal scene (rung AI.8; triage 0033, AI.0's bin (b): two parallel-normal
+/// contacts on one line), its meshes left out (`--no-check`), at 1000 frames a second: a
+/// `Can` (a free 0.0598 kg solid cylinder, its `band` of radius 16 mm) rolls from rest down
+/// the `shelf`, a face of the fixed `Frame` sloping at 0.149 rad, onto the `plate`, a face of
+/// the fixed `Plate` in the shelf's plane that overlaps it by 2 mm; contacts `shelf` and
+/// `trap`, mu 0.3 each.  The exhibit's 0.6 s is cut to 0.4 s, before the can reaches the
+/// plate's far end (0.4096 s): rounding that border's corner as it falls off is a lone
+/// contact's border, the borders family's (AI.0's), whose halved steps the contacts' record
+/// books at the clock step's end where the step books each half.  On 1.23.1 the run stopped at 0.143010 s
+/// as the band reached the plate's back border, and on 1.24.0's step before AI.8 at 0.162613
+/// s, past the shelf's front border: over the overlap both rows are one row (one point, one
+/// normal), the shelf carried the whole load and the trap none, and handing it over as the
+/// shelf's border was rounded stalled Newton (both attempts named the trap's row).  Solved as
+/// one patch, the two faces are one normal row at one point and the split the least-norm one;
+/// the shelf, carried past its border within a step, is released and the step solved again
+/// (`Solver::patch_holds`).  Derived from the scene, the band rolling without slip down the
+/// slope, `a = |g_t| m R^2 / (I + m R^2)` (I the can's inertia about the band's axis), the
+/// band's line at `u0 + a t^2 / 2` along the shelf's u, so it meets the plate's back border,
+/// the shelf's front one and the plate's end at the times that puts at -0.002, 0 and 0.07 m:
+///
+/// - **on the shelf**, at the first frame halfway to the plate: the shelf's normal `N = -m g .
+///   n`, the trap's 0;
+/// - **in the overlap**, at the first frame halfway across it: each face's normal `N / 2`, the
+///   least-norm split at one point;
+/// - **on the plate**, at the first frame halfway from the shelf's border to the plate's end:
+///   the trap's normal N, the shelf's 0;
+/// - at each of the three, the friction's total the rolling's, `m |g_t| I / (I + m R^2)`;
+///
+///   each force within twice `newton_tol` (the row and the momentum row it is read through);
+/// - **the roll**, on the plate: the can's speed along the slope `a t`, within the momentum
+///   rows' `newton_tol` over every step to then, `t newton_tol / m`.
+///
+/// Static.
+struct ContactCoplanarHandover;
+
+impl ContactCoplanarHandover {
+    /// A face's world point, its normal and its u, and its extent along u.
+    fn face(scene: &Json, b: &str, gd: &str) -> ([f64; 3], [f64; 3], [f64; 3], [f64; 2]) {
+        let bj = body(scene, b);
+        let (x, r) = (bj.get("position").map_or([0.0; 3], v3), turn_of(bj));
+        let g = guide_of(scene, b, gd);
+        (
+            add(x, qrot(r, v3(path(g, &["point"])))),
+            unit(qrot(r, v3(path(g, &["normal"])))),
+            unit(qrot(r, v3(path(g, &["u"])))),
+            [num(path(g, &["u0"])), num(path(g, &["u1"]))],
+        )
+    }
+
+    /// The roll: (N, the rolling's friction, a, the three frames' times, the slope's
+    /// direction).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the roll it derives (m, n, u, g, a)"
+    )]
+    fn roll(scene: &Json) -> (f64, f64, f64, [f64; 3], [f64; 3]) {
+        let can = body(scene, "Can");
+        let m = num(path(can, &["mass"]));
+        let band = guide_of(scene, "Can", "band");
+        let ax = unit(v3(path(band, &["axis"])));
+        let ii = arr(path(can, &["inertia"]));
+        let im: Vec<[f64; 3]> = ii.iter().map(v3).collect();
+        let i_axis = dot(ax, [dot(im[0], ax), dot(im[1], ax), dot(im[2], ax)]);
+        let rad = num(path(band, &["radius"]));
+        let (ps, n, u, es) = Self::face(scene, "Frame", "shelf");
+        let (pp, _, _, ep) = Self::face(scene, "Plate", "plate");
+        let g = v3(path(scene, &["scenario", "gravity"]));
+        let gn = dot(g, n);
+        let gt = sub(g, scale(gn, n));
+        let mr2 = m * rad * rad;
+        let a = norm(gt) * mr2 / (i_axis + mr2);
+        let down = unit(gt);
+        // the band's line along the shelf's u at the lay, and the plate's ends there
+        let u0 = dot(sub(v3(path(can, &["position"])), ps), u);
+        let off = dot(sub(pp, ps), u);
+        let at = |x: f64| (2.0 * (x - u0) / (a * dot(down, u))).sqrt();
+        let (t_in, t_out, t_end) = (at(off + ep[0]), at(es[1]), at(off + ep[1]));
+        // each instant on the run's frames: the first frame at or after it
+        let rate = num(path(scene, &["scenario", "output_rate"]));
+        let on_frame = |t: f64| (t * rate).ceil() / rate;
+        (
+            -m * gn,
+            m * norm(gt) * i_axis / (i_axis + mr2),
+            a,
+            [
+                on_frame(t_in / 2.0),
+                on_frame(f64::midpoint(t_in, t_out)),
+                on_frame(f64::midpoint(t_out, t_end)),
+            ],
+            down,
+        )
+    }
+}
+
+impl Case for ContactCoplanarHandover {
+    fn name(&self) -> &'static str {
+        "contact_coplanar_handover"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let tol = newton_tol_of(scene);
+        let (load, fric, a, ts, _) = Self::roll(scene);
+        let m = num(path(body(scene, "Can"), &["mass"]));
+        let mut ex = Vec::new();
+        let shares = [[load, 0.0], [load / 2.0, load / 2.0], [0.0, load]];
+        let wheres = ["on the shelf", "in the overlap", "on the plate"];
+        for ((w, s), t) in wheres.iter().zip(shares).zip(ts) {
+            for (c, l) in ["shelf", "trap"].iter().zip(s) {
+                ex.push(Expected {
+                    quantity: label(format!("{c}'s normal {w} ({t:.6} s): {l:.9} (N)")),
+                    value: l,
+                    tol: 2.0 * tol,
+                });
+            }
+            ex.push(Expected {
+                quantity: label(format!(
+                    "the friction's total {w}, the rolling's: {fric:.9} (N)"
+                )),
+                value: fric,
+                tol: 2.0 * tol,
+            });
+        }
+        ex.push(Expected {
+            quantity: label(format!(
+                "the can's speed down the slope on the plate ({:.6} s), a t: {:.9} (m/s)",
+                ts[2],
+                a * ts[2]
+            )),
+            value: a * ts[2],
+            tol: ts[2] * tol / m,
+        });
+        ex
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let (_, _, _, ts, down) = Self::roll(sc);
+        let normal = out.run.a("contact_normal");
+        let ks = [contact_index(sc, "shelf"), contact_index(sc, "trap")];
+        let mut got = Vec::new();
+        for t in ts {
+            let f = frame_from(&out.run.t, t);
+            got.extend(ks.iter().map(|&k| normal.at(f, k)));
+            got.push(
+                ks.iter()
+                    .map(|&k| norm(contact_friction_at(out, k, f)))
+                    .sum(),
+            );
+        }
+        let f = frame_from(&out.run.t, ts[2]);
+        let i = out.run.idx("dofs", "Can");
+        let v = out.run.a("v");
+        got.push(dot([v.at(f, i), v.at(f, i + 1), v.at(f, i + 2)], down));
+        got
     }
 }
 
@@ -22798,6 +23163,11 @@ const FLOOR_ULPS: f64 = 16.0;
 /// with none.
 const CATCHES: &[(&str, &str)] = &[
     (
+        "contact_coplanar_handover",
+        "#29's can, its band over the plate's back border, the plate's face taking half the load \
+         as the two faces become one patch (rung AI.8)",
+    ),
+    (
         "coupling_brake_rest",
         "#14's brake shoe, driven onto the wheel's tread by its load's ramp and caught there, the \
          contact's catch (rung AI.7, attempt 3)",
@@ -23017,6 +23387,12 @@ fn soft_so_far(walked: &Walked) -> Vec<f64> {
 /// scene and fails a run with one that is not named here, and a run named
 /// here with none.
 const CORNERS: &[(&str, &str)] = &[
+    (
+        "contact_coplanar_four",
+        "#23's tray's angle table, held level to 0.3 s and then tilted by two rows of rising \
+         rate to its last at 0.4 s: its three jumps in rate carry the tote, which lifts off for two \
+         steps at the second and lands flat (rung AI.8)",
+    ),
     (
         "contact_drag_held",
         "#20's blocker's angle table, held to 0.4 s and then turned: its jump in rate carries the \
