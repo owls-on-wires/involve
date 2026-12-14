@@ -30,7 +30,8 @@
 //! Counted in `border_crossings`.  At the halving's floor a crossing still farther into the
 //! step than that is let go over the whole step instead (the ruling's fallback, "released only
 //! where the split cannot locate the crossing within the halvings"), counted in
-//! `border_releases`.
+//! `Counters::border_releases` (the run's count; not `Solver::border_releases`, rung AI.8's
+//! handover's list of the patch members it holds open for a step, which shares the name).
 //!
 //! A patch with a radius (a cylinder, an edge) rounds the corner: its gap beyond the border is
 //! its core's distance to the corner less its radius, whose gradient exists there, so it is
@@ -60,7 +61,8 @@ impl Solver {
     /// the split and the release read: a `point` patch, closed (not open by its flag, its
     /// normal force above `contact_force_tol`), not let go already, and
     /// neither a coplanar patch's member nor held open by AI.8's handover
-    /// (`Solver::border_releases`), whose own rules carry it past a border.
+    /// (`Solver::border_releases`, AI.8's handover, not the counter `Counters::border_releases`
+    /// this module counts), whose own rules carry it past a border.
     fn loaded_point(&self, k: usize) -> bool {
         let md = &self.model;
         let Some(c0) = self.last.ck.get(k) else {
