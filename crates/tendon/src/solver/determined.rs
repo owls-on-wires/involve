@@ -42,7 +42,7 @@
 //! ([`Solver::fixers`]' shared pair), so their stick stays the fallback's.
 //!
 //! Why the contacts before the joints (rung AI.7, attempt 3; GitHub #14's Coulomb side,
-//! issues/0018's minimal): a pressed contact is where a mechanism is made to hold (a brake, a
+//! triage 0018's minimal): a pressed contact is where a mechanism is made to hold (a brake, a
 //! latch, a clamp), a joint's drag a bearing's loss beside it.  The bicycle's wheel at rest
 //! under its brake with a 1 N hill load on the bike carries four rows on its one rate (the
 //! brake's tangent, 3.48 N; the bike's, the wheel's and the odometer's drags, 0.4 N, 0.002 N
@@ -487,7 +487,7 @@ impl Solver {
     /// the rate reads over the step, `FLOOR_ULPS sum_c |J_c| ulp(q1_c) / h` (`j` the row's
     /// Jacobian over the model's coordinates, `q1` the iterate's).
     ///
-    /// Why the floor (rung AI.7, attempt 3; GitHub #14's Coulomb side, issues/0018's
+    /// Why the floor (rung AI.7, attempt 3; GitHub #14's Coulomb side, triage 0018's
     /// minimal): a coupling's row and a contact's read the positions, so a rate the rows hold
     /// at rest is resolved only to one double of `q` over `h`.  The bicycle's wheel braked to
     /// rest with its 0.8 kg bike coupled at the tread wobbled at 1e-12 m/s every step (ulp of
