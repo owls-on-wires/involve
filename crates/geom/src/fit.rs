@@ -46,10 +46,17 @@
 //!    (straight, or a circle about its axis: `radius_minor` 0, the owner's
 //!    Q4 (a): every one printed), or a **rim** where a bore meets a face,
 //!    its plane the face's (Q5 (a));
-//! 6. a curved region's chordal **deflection** is `R (1 - cos(delta / 2))`,
-//!    R its radius and delta the largest dihedral between its facets (a
-//!    torus's the larger of its arc's and its rings' chords'); the mesh's
-//!    is the largest (or the one given).
+//! 6. a curved region's chordal **deflection** is the sagitta of its
+//!    fitted radius R over its widest chord c, `R (1 - cos(theta / 2))`
+//!    with `c = 2 R sin(theta / 2)`, c measured across the axis between
+//!    two stored vertices (rung AK.4: a dihedral between thin facets is
+//!    float32 noise, and the inferred value was neither bounded nor
+//!    monotone in the sides; a torus's the larger of its arc's and its
+//!    rings' chords'); the mesh's is the largest, at least the float32
+//!    floor `2 U32 |p|max` (or the one given).  A cylinder is accepted
+//!    against a tolerance the mesh fixes, never its own sagitta: its
+//!    vertices within [`VERTEX_ULPS`] `U32 |p|max` of it after a geometric
+//!    (Gauss-Newton) refinement, or within the deflection given.
 //!
 //! A region that is none of these (a groove, a cone, a sphere, a freeform
 //! curve's chords) is returned as [`Unfitted`], not guessed at.  The
@@ -340,7 +347,8 @@ struct Region {
     facets: Vec<u32>,
     surface: Surface,
     residual: f64,
-    /// The largest dihedral across its smooth edges (rad).
+    /// The largest dihedral across its smooth edges (rad): a cylinder's
+    /// angle range's gap (since rung AK.4 no longer its sagitta).
     delta: f64,
     /// An arc of an extrusion's profile (rung AK.3): a cylinder printed as
     /// a straight `edge` when convex.
@@ -758,11 +766,115 @@ fn fit_cylinder(m: &Mesh, facets: &[u32], vs: &[u32]) -> Option<(V3, V3, f64, f6
         .collect();
     let (c, radius) = circle_2d(&pts)?;
     let axis_point = add(o, add(scale(c[0], e1), scale(c[1], e2)));
+    let (axis_point, axis, radius) = refine_cylinder(m, vs, (axis_point, axis, radius));
     let res = vs
         .iter()
         .map(|&i| (norm(radial(sub(m.vtx(i), axis_point), axis)) - radius).abs())
         .fold(0.0, f64::max);
     (res.is_finite()).then_some((axis_point, axis, radius, res))
+}
+
+/// The most Gauss-Newton steps [`refine_cylinder`] takes: each about
+/// doubles the correct digits once near, and the start is within a few
+/// ulp-scale tilts of the answer.
+const REFINE_STEPS: usize = 8;
+
+/// A cylinder through vertices refined by Gauss-Newton on their orthogonal
+/// distances (rung AK.4): the axis's direction (two parameters), its point
+/// across it (two) and the radius, from a start `(point, axis, radius)`;
+/// the start itself where a step does not lower the sum of squares.
+///
+/// Why (rung AK.4, the owner's ruling 1 held a cylinder to the vertex
+/// tolerance, not to its own sagitta): the start's axis is the facets'
+/// normals' least eigenvector, and a long cylinder's facets are thin, so
+/// their float32 corners tilt it, and a true cylinder of the reference set
+/// (mk2's 9 mm outside, 0.197 m long) stood 1.86e-7 m off its vertices
+/// against a vertex tolerance of 9.4e-8.  The geometric fit is the
+/// reference one (Lukács, Marshall and Martin 1998; ISO 10360-6); the
+/// acceptance stays the largest distance against a fixed tolerance.
+fn refine_cylinder(m: &Mesh, vs: &[u32], start: (V3, V3, f64)) -> (V3, V3, f64) {
+    let (mut point, mut axis, mut radius) = start;
+    // the vertices about their centroid, for conditioning
+    #[expect(clippy::cast_precision_loss, reason = "a vertex count, below 2^53")]
+    let k = vs.len() as f64;
+    let o = scale(
+        1.0 / k,
+        vs.iter().fold([0.0; 3], |acc, &i| add(acc, m.vtx(i))),
+    );
+    let sum_sq = |point: V3, axis: V3, radius: f64| -> f64 {
+        vs.iter()
+            .map(|&i| (norm(radial(sub(m.vtx(i), point), axis)) - radius).powi(2))
+            .sum()
+    };
+    // the axis's point nearest the centroid
+    point = add(point, scale(dot(sub(o, point), axis), axis));
+    let mut best = sum_sq(point, axis, radius);
+    for _ in 0..REFINE_STEPS {
+        let e1 = default_ref(axis);
+        let e2 = cross(axis, e1);
+        // J^T J and J^T r over (alpha, beta, gamma, delta, rho): the axis
+        // turned toward e1 and e2, the point moved along them, the radius
+        let mut jtj = [[0.0; 5]; 5];
+        let mut jtr = [0.0; 5];
+        for &i in vs {
+            let d = sub(m.vtx(i), point);
+            let q = radial(d, axis);
+            let rho = norm(q);
+            if rho.is_nan() || rho <= 0.0 {
+                continue;
+            }
+            let n = scale(1.0 / rho, q);
+            let h = dot(d, axis);
+            let (n1, n2) = (dot(n, e1), dot(n, e2));
+            let j = [-h * n1, -h * n2, -n1, -n2, -1.0];
+            let r = rho - radius;
+            for a in 0..5 {
+                for b in 0..5 {
+                    jtj[a][b] += j[a] * j[b];
+                }
+                jtr[a] += j[a] * r;
+            }
+        }
+        let Some(step) = solve_n(jtj, jtr.map(|x| -x)) else {
+            break;
+        };
+        let axis2 = unit(add(axis, add(scale(step[0], e1), scale(step[1], e2))));
+        let point2 = add(point, add(scale(step[2], e1), scale(step[3], e2)));
+        let radius2 = radius + step[4];
+        let s2 = sum_sq(point2, axis2, radius2);
+        if s2.is_nan() || s2 >= best {
+            break;
+        }
+        (point, axis, radius, best) = (point2, axis2, radius2, s2);
+    }
+    (point, axis, radius)
+}
+
+/// An N x N linear system by Gaussian elimination with partial pivoting;
+/// None when singular or not finite.
+fn solve_n<const N: usize>(mut m: [[f64; N]; N], mut r: [f64; N]) -> Option<[f64; N]> {
+    for c in 0..N {
+        let p = (c..N).max_by(|&i, &j| m[i][c].abs().total_cmp(&m[j][c].abs()))?;
+        if m[p][c].abs() <= f64::MIN_POSITIVE || m[p][c].is_nan() {
+            return None;
+        }
+        m.swap(c, p);
+        r.swap(c, p);
+        for i in c + 1..N {
+            let f = m[i][c] / m[c][c];
+            let pivot = m[c];
+            for (mij, pj) in m[i].iter_mut().zip(pivot).skip(c) {
+                *mij -= f * pj;
+            }
+            r[i] -= f * r[c];
+        }
+    }
+    let mut x = [0.0; N];
+    for c in (0..N).rev() {
+        let s: f64 = (c + 1..N).map(|j| m[c][j] * x[j]).sum();
+        x[c] = (r[c] - s) / m[c][c];
+    }
+    x.iter().all(|v| v.is_finite()).then_some(x)
 }
 
 /// A boundary loop of a plane region as a circle: its centre (3-D), its
@@ -1002,8 +1114,14 @@ pub fn fit(vertices: &[V3], faces: &[[u32; 3]], deflection: Option<f64>) -> Fit 
     // MIN_ARC_CHORDS of them)
     let flat_of = flats_of(&m, &edges, &smooth, tol.v);
     let mut sags: Vec<f64> = Vec::new();
+    // a cylinder's acceptance: fixed by the mesh, never by the candidate
+    // (rung AK.4, the owner's ruling 1): the vertex tolerance, or the
+    // deflection given (an export whose vertices stand off their surface
+    // by up to it: mk2's, by 5e-7 m on its declared 5e-7, measured at
+    // AK.4)
+    let tol_fit = deflection.map_or(tol.v, |d| tol.v.max(d));
     for r in &mut regions {
-        plane_or_cylinder(&m, r, &flat_of, tol.v, &mut sags);
+        plane_or_cylinder(&m, r, &flat_of, (tol.v, tol_fit), &mut sags);
     }
     // 3b. a region neither is decomposed by its profile (rung AK.3): its
     // flats, then lines and arcs
@@ -1044,7 +1162,7 @@ pub fn fit(vertices: &[V3], faces: &[[u32; 3]], deflection: Option<f64>) -> Fit 
         set_deltas(&edges, &smooth, &turns, &region_of, &mut regions);
         for r in &mut regions {
             if matches!(r.surface, Surface::None) && r.why.is_none() {
-                plane_or_cylinder(&m, r, &flat_of, tol.v, &mut sags);
+                plane_or_cylinder(&m, r, &flat_of, (tol.v, tol_fit), &mut sags);
             }
         }
     }
@@ -1542,8 +1660,16 @@ fn set_deltas(
 
 /// A region fitted as a plane, else a cylinder of at least
 /// [`MIN_ARC_CHORDS`] flats (`flat_of`: each facet's flat; rules 3 and 4
-/// of the module's method), its sagitta kept when curved.
-fn plane_or_cylinder(m: &Mesh, r: &mut Region, flat_of: &[u32], tol_v: f64, sags: &mut Vec<f64>) {
+/// of the module's method), its sagitta kept when curved; `(tol_v,
+/// tol_fit)`: the vertex tolerance a plane is held to, and the one a
+/// cylinder is (the vertex tolerance, or a given deflection).
+fn plane_or_cylinder(
+    m: &Mesh,
+    r: &mut Region,
+    flat_of: &[u32],
+    (tol_v, tol_fit): (f64, f64),
+    sags: &mut Vec<f64>,
+) {
     let vs = m.vertices_of(&r.facets);
     let (o, normal, res) = fit_plane(m, &r.facets, &vs);
     if res <= tol_v {
@@ -1561,18 +1687,55 @@ fn plane_or_cylinder(m: &Mesh, r: &mut Region, flat_of: &[u32], tol_v: f64, sags
     if flats(r, flat_of) < MIN_ARC_CHORDS {
         return;
     }
-    if let Some((axis_point, axis, radius, res)) = fit_cylinder(m, &r.facets, &vs) {
-        let sag = radius * (1.0 - (r.delta / 2.0).cos());
-        if res <= tol_v.max(sag / 4.0) {
-            r.surface = Surface::Cylinder {
-                axis_point,
-                axis,
-                radius,
-            };
-            r.residual = res;
-            sags.push(sag);
+    // held to a tolerance the candidate does not set (rung AK.4, the
+    // owner's ruling 1): until AK.4 it was `tol_v.max(sag / 4)`, the sag
+    // the very radius being judged gave, so four flats on no circle passed
+    // as a cylinder of a wrong radius whose sagitta then loosened every
+    // guide's tolerance
+    if let Some((axis_point, axis, radius, res)) = fit_cylinder(m, &r.facets, &vs)
+        && res <= tol_fit
+    {
+        r.surface = Surface::Cylinder {
+            axis_point,
+            axis,
+            radius,
+        };
+        r.residual = res;
+        sags.push(sagitta(radius, chord(m, &r.facets, axis)));
+    }
+}
+
+/// The sagitta of a chord `c` of a circle of radius `r`, `r - sqrt(r^2 -
+/// (c / 2)^2)` (`r (1 - cos(theta / 2))`, theta the angle the chord spans),
+/// in the form that does not cancel: `(c / 2)^2 / (r + sqrt(r^2 - (c /
+/// 2)^2))`; a chord past the diameter is the radius's.
+fn sagitta(r: f64, c: f64) -> f64 {
+    let h2 = (c / 2.0).powi(2);
+    h2 / (r + (r * r - h2).max(0.0).sqrt())
+}
+
+/// A curved region's chord: the largest extent of a facet's corners across
+/// the `axis` (in its section's plane), each a difference of two stored
+/// vertices.
+///
+/// Rung AK.4 (AK.3's third verifier, note 5; the owner's ruling 3): the
+/// sagitta had been `R (1 - cos(delta / 2))`, delta the region's largest
+/// dihedral, and a dihedral between thin facets carries `U32 |p| / h` of
+/// float32 noise, h the facet's height over the edge: a cylinder of 32768
+/// sides at 0.5 m inferred 1.21e-6 m against its true 4.6e-11, and the
+/// value was not monotone in the sides.  A chord's length carries `U32 |p|
+/// / c` of its own, so the sagitta from the fitted radius and the measured
+/// chord is the tessellation's, as OCCT's `BRepMesh` states its own
+/// deflection from the radius and the chord it cut.
+fn chord(m: &Mesh, facets: &[u32], axis: V3) -> f64 {
+    let mut c: f64 = 0.0;
+    for &f in facets {
+        let t = m.f[f as usize].map(|i| m.vtx(i));
+        for (a, b) in [(0, 1), (1, 2), (2, 0)] {
+            c = c.max(norm(radial(sub(t[b], t[a]), axis)));
         }
     }
+    c
 }
 
 /// Each facet's flat, labelled by the flat's least facet: facets grown

@@ -913,7 +913,7 @@ const FIT: &[Constant] = &[
         "arc_chords_least",
         int(involve_geom::fit::MIN_ARC_CHORDS),
         "chords",
-        "the fewest chords of a smooth region on one circle that are a curve (a cylinder, a bore, a fillet or a torus edge, whose sagitta the inferred deflection is); a bend of fewer stays faces, and as many or more on no circle stay unfitted; a cylinder or a bore holds at any count, a profile's arc (a fillet or a torus) only while two of its chords' sagitta, r δ² / 2, stands clear of the vertex tolerance (finer, it splits or stays unfitted)",
+        "the fewest chords of a smooth region on one circle that are a curve (a cylinder, a bore, a fillet or a torus edge, whose sagitta the inferred deflection is); a bend of fewer stays faces, and as many or more on no circle stay unfitted; a cylinder or a bore holds at any count; a profile's arc (a fillet or a torus) is grown while two of its chords' sagitta, r δ² / 2, stands clear of the vertex tolerance, and arcs turning one way that one circle holds whole, the lines between them included, are one arc (rung AK.4: a 4 mm fillet of 512 chords is one fillet); finer still (1024 chords there), it stays unfitted, and no split arc sets the deflection, an arc's sagitta being its fitted radius's over its widest chord",
         "crates/geom/src/fit.rs: MIN_ARC_CHORDS",
     ),
 ];

@@ -283,22 +283,45 @@ fn profile(m: &Mesh, fl: &[Flat], vs: &[u32], frame: Frame, tol: f64) -> Option<
     let pts: Vec<[f64; 2]> = vs.iter().map(|&i| frame.map(m.vtx(i))).collect();
     let mut order: Vec<usize> = (0..pts.len()).collect();
     order.sort_by(|&i, &j| pts[i][0].total_cmp(&pts[j][0]).then(i.cmp(&j)));
-    // nodes: a point within tol of a node's first point is that node
+    // nodes: a point within tol of a node's first point is that node, the
+    // latest node made when several are (the points taken by x); the
+    // nodes found through a grid of tol-wide cells, the 3 x 3 about a
+    // point holding every node within tol of it (rung AK.4: a sweep over
+    // the nodes within tol in x was quadratic where every point has one x,
+    // a cylinder's radius about its own axis, 2.6 times the largest
+    // reference mesh's whole fit once its cylinders reached the profile)
+    let cell = |p: [f64; 2]| {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a cell index: the cast saturates (and a NaN is 0), and the neighbours are \
+                      found by saturating steps"
+        )]
+        let c = |x: f64| (x / tol).floor() as i64;
+        (c(p[0]), c(p[1]))
+    };
+    let mut grid: std::collections::HashMap<(i64, i64), Vec<usize>> =
+        std::collections::HashMap::new();
     let mut reps: Vec<usize> = Vec::new();
     let mut node_of = vec![0usize; pts.len()];
     for &i in &order {
-        let mut found = None;
-        for (k, &r) in reps.iter().enumerate().rev() {
-            if pts[r][0] < pts[i][0] - tol {
-                break;
-            }
-            if d2(pts[r], pts[i]) <= tol {
-                found = Some(k);
-                break;
+        let (cx, cy) = cell(pts[i]);
+        let mut found: Option<usize> = None;
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                for &k in grid
+                    .get(&(cx.saturating_add(dx), cy.saturating_add(dy)))
+                    .into_iter()
+                    .flatten()
+                {
+                    if found.is_none_or(|f| k > f) && d2(pts[reps[k]], pts[i]) <= tol {
+                        found = Some(k);
+                    }
+                }
             }
         }
         node_of[i] = found.unwrap_or_else(|| {
             reps.push(i);
+            grid.entry((cx, cy)).or_default().push(reps.len() - 1);
             reps.len() - 1
         });
         if 2 * reps.len() > pts.len() {
@@ -439,6 +462,10 @@ struct Arc {
     clippy::cast_sign_loss,
     reason = "a chain's places, far below 2^31, wrapped round a closed chain"
 )]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the runs grown, then taken longest first, then merged (rung AK.4), each reading the one before"
+)]
 fn arcs(ch: &Chain, nodes: &[[f64; 2]], tol: f64) -> Vec<Arc> {
     let k = ch.segs.len() as i64;
     let nn = ch.nodes.len() as i64;
@@ -501,12 +528,12 @@ fn arcs(ch: &Chain, nodes: &[[f64; 2]], tol: f64) -> Vec<Arc> {
     }
     runs.sort_by(|x, y| y.0.cmp(&x.0).then(x.1.cmp(&y.1)));
     let mut taken = vec![false; k as usize];
-    let mut out = Vec::new();
+    let mut found: Vec<(i64, i64, i8)> = Vec::new();
     for (len, s, e) in runs {
         if len < MIN_ARC_CHORDS || (s..=e).any(|q| taken[q.rem_euclid(k) as usize]) {
             continue;
         }
-        let Some((c, r)) = fits(s, e) else { continue };
+        let Some((_, r)) = fits(s, e) else { continue };
         // each chord under the angular deflection: a curve's, not a face's
         let chords_ok = (s..=e).all(|q| match (at(q), at(q + 1)) {
             (Some(a), Some(b)) => 2.0 * (d2(a, b) / (2.0 * r)).min(1.0).asin() < CURVE_DIHEDRAL,
@@ -518,14 +545,62 @@ fn arcs(ch: &Chain, nodes: &[[f64; 2]], tol: f64) -> Vec<Arc> {
         for q in s..=e {
             taken[q.rem_euclid(k) as usize] = true;
         }
-        out.push(Arc {
-            start: s.rem_euclid(k) as usize,
-            len,
-            centre: c,
-            radius: r,
-        });
+        found.push((s, e, turn(s + 1)));
     }
-    out
+    // two arcs turning one way whose nodes, the lines between them
+    // included, lie on one circle are one arc (rung AK.4, AK.3's third
+    // verifier's note 4): a fine arc's run breaks wherever a node's turn
+    // over its two neighbours, about r delta^2 / 2, falls within the
+    // tolerance (a fillet of 512 chords split into 34 short fillets), and
+    // the circle through the whole is the region-growing merge's model
+    // test (Rabbani et al. 2006), the one `fits` holds each run to; only
+    // arcs are merged, so a straight run is never one
+    found.sort_by_key(|a| a.0.rem_euclid(k));
+    let chords_ok = |s: i64, e: i64, r: f64| {
+        (s..=e).all(|q| match (at(q), at(q + 1)) {
+            (Some(a), Some(b)) => 2.0 * (d2(a, b) / (2.0 * r)).min(1.0).asin() < CURVE_DIHEDRAL,
+            _ => false,
+        })
+    };
+    let mut merged: Vec<(i64, i64, i8)> = Vec::new();
+    for (s, e, sgn) in found {
+        let (s, e) = (s.rem_euclid(k), s.rem_euclid(k) + (e - s));
+        if let Some(last) = merged.last_mut()
+            && last.2 == sgn
+            && s > last.1
+            && fits(last.0, e).is_some_and(|(_, r)| chords_ok(last.0, e, r))
+        {
+            last.1 = e;
+            continue;
+        }
+        merged.push((s, e, sgn));
+    }
+    // round a closed chain: the last and the first
+    if ch.closed && merged.len() > 1 {
+        let (first, last) = (merged[0], merged[merged.len() - 1]);
+        let e = first.1 + k;
+        if last.2 == first.2
+            && e - last.0 < k
+            && fits(last.0, e).is_some_and(|(_, r)| chords_ok(last.0, e, r))
+        {
+            merged.remove(0);
+            if let Some(l) = merged.last_mut() {
+                l.1 = e;
+            }
+        }
+    }
+    merged
+        .into_iter()
+        .filter_map(|(s, e, _)| {
+            let (c, r) = fits(s, e)?;
+            Some(Arc {
+                start: s.rem_euclid(k) as usize,
+                len: (e - s + 1) as usize,
+                centre: c,
+                radius: r,
+            })
+        })
+        .collect()
 }
 
 /// A region decomposed into the pieces of its profile, or None when it has

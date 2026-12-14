@@ -569,8 +569,10 @@ fn a_fine_fillet_is_one_straight_edge_while_its_chords_sagitta_clears_the_tolera
     // The profile's arc has a ceiling of its own, recorded in the
     // `fit.arc_chords_least` row: each node's turn is told from its two
     // neighbours, off their line by about r δ² / 2, so once that nears the
-    // vertex tolerance the arc splits (this block at 512 chords) or stays
-    // unfitted (1024), before and after the flats' change alike
+    // vertex tolerance the arc split (this block at 512 chords, until rung
+    // AK.4 merged the arcs one circle holds whole:
+    // `a_fillet_past_the_fine_arc_ceiling_is_no_run_of_short_fillets_and_sets_no_deflection`)
+    // or stays unfitted (1024)
     let Part::FilletedBlock { fillet, .. } = BLOCK else {
         unreachable!()
     };
@@ -597,6 +599,209 @@ fn a_fine_fillet_is_one_straight_edge_while_its_chords_sagitta_clears_the_tolera
             f.unfitted.is_empty(),
             "{segments} chords: {:#?}",
             f.unfitted
+        );
+    }
+}
+
+/// The part's mesh placed by `pose`, as an STL stores it.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the rounding to float32 is the point"
+)]
+fn fitted_at(part: &Part, pose: &Pose) -> (Fit, f64) {
+    let g = generate(part, pose).unwrap();
+    let v: Vec<V3> = g
+        .vertices
+        .iter()
+        .map(|p| p.map(|x| f64::from(x as f32)))
+        .collect();
+    let p_max = v.iter().map(|p| norm(*p)).fold(0.0, f64::max);
+    (fit(&v, &g.faces, None), p_max)
+}
+
+/// The float32 floor of an inferred deflection, `2 U32 |p|max` (the
+/// fitter's `Fit::deflection` on a mesh with no curve above it).
+fn floor(p_max: f64) -> f64 {
+    2.0 * U32 * p_max
+}
+
+/// How far an inferred deflection may stand from a mesh's true chordal
+/// sagitta (rung AK.4, AK.3's third verifier's notes 4 and 5): within
+/// this factor of it, or at the float32 floor when the sagitta is under
+/// the floor.
+const SAG_FACTOR: f64 = 4.0;
+
+/// Whether `d`, inferred, is the true sagitta `sag` within [`SAG_FACTOR`]
+/// or the float32 floor of a mesh reaching `p_max`.
+fn deflection_holds(d: f64, sag: f64, p_max: f64) -> bool {
+    let fl = floor(p_max);
+    let hi = (SAG_FACTOR * sag).max(fl) * (1.0 + 1e-12);
+    let lo = (sag / SAG_FACTOR).min(fl);
+    lo <= d && d <= hi
+}
+
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a quad's corners a, b, c, d and the strip's radius r, as the generators name them"
+)]
+fn a_four_flat_bend_on_no_circle_is_no_cylinder_and_moves_no_deflection() {
+    // rung AK.4 (AK.3's second verifier, note 2; the owner's ruling 1):
+    // the acceptance tolerance of a cylinder was `tol_v.max(sag / 4)`, its
+    // sag from the very radius being judged, so four flats on no circle
+    // were a cylinder whose sagitta then set the mesh's deflection.  Here
+    // an open strip of four chords of a 20 mm circle, 0.2 rad each, its
+    // middle node pushed 10 µm off the circle: no circle holds its five
+    // profile points within the vertex tolerance, so it is four faces (or
+    // withheld), and the deflection stays the float32 floor
+    let (r, step, bump, width) = (0.02, 0.2, 1e-5, 0.01);
+    let sec: Vec<[f64; 2]> = (0..5)
+        .map(|k| {
+            let phi = step * f64::from(k);
+            let rr = if k == 2 { r + bump } else { r };
+            [rr * phi.sin(), r - rr * phi.cos()]
+        })
+        .collect();
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the rounding to float32 is the point"
+    )]
+    let v: Vec<V3> = [0.0, width]
+        .iter()
+        .flat_map(|&y| {
+            sec.iter()
+                .map(move |p| [p[0], y, p[1]].map(|x| f64::from(x as f32)))
+        })
+        .collect();
+    let mut faces = Vec::new();
+    for i in 0..4_u32 {
+        let (a, b, c, d) = (i, i + 1, 5 + i + 1, 5 + i);
+        faces.push([a, c, b]);
+        faces.push([a, d, c]);
+    }
+    let p_max = v.iter().map(|p| norm(*p)).fold(0.0, f64::max);
+    let f = fit(&v, &faces, None);
+    println!(
+        "a four-flat bend {bump} m off its circle: curves {:?}, {} faces, deflection {:.3e} m \
+         (floor {:.3e}), {} unfitted",
+        curved(&f),
+        f.patches
+            .iter()
+            .filter(|p| p.shape.kind() == "face")
+            .count(),
+        f.deflection,
+        floor(p_max),
+        f.unfitted.len()
+    );
+    assert!(curved(&f).is_empty(), "{f:#?}");
+    assert!(f.inferred && !f.curved, "{f:#?}");
+    assert!(f.deflection <= floor(p_max) * (1.0 + 1e-12), "{f:#?}");
+}
+
+#[test]
+fn a_fine_cylinders_deflection_is_its_sagitta_or_the_floor_and_falls_with_its_sides() {
+    // rung AK.4 (AK.3's third verifier, note 5; the owner's ruling 3): the
+    // inferred deflection was R (1 - cos(delta / 2)), delta the region's
+    // largest dihedral, which on chords a few ulp wide is float32 noise
+    // (1.21e-6 m at 32768 sides and 0.5 m against a true 4.6e-11 m), and
+    // not monotone in the side count; it is now the fitted radius's
+    // sagitta over the measured chord, within SAG_FACTOR of the true one or
+    // the floor, and never rises as the sides double
+    let cases: [(u32, f64, f64); 4] = [
+        (65_536, 0.01, 0.0),
+        (32_768, 0.01, 0.5),
+        (16_384, 0.001, 1.0),
+        (4096, 0.006, 0.3),
+    ];
+    for (sides, radius, x) in cases {
+        let part = Part::Prism {
+            sides,
+            radius,
+            height: 2.0 * radius,
+        };
+        let pose = Pose {
+            position: [x, 0.0, 0.0],
+            quaternion: [0.0, 0.0, 0.0, 1.0],
+        };
+        let (f, p_max) = fitted_at(&part, &pose);
+        let sag = sagitta(radius, 2.0 * PI / f64::from(sides));
+        println!(
+            "{sides} sides of {radius} m at x {x}: deflection {:.3e} m, true sagitta {sag:.3e}, \
+             floor {:.3e}, curves {:?}",
+            f.deflection,
+            floor(p_max),
+            curved(&f)
+        );
+        assert_eq!(curved(&f), ["cylinder"], "{sides} sides: {:#?}", f.unfitted);
+        assert!(
+            deflection_holds(f.deflection, sag, p_max),
+            "{sides} sides at {x}: {:.3e} against {sag:.3e} (floor {:.3e})",
+            f.deflection,
+            floor(p_max)
+        );
+    }
+    let mut last = f64::INFINITY;
+    for k in 6..=16 {
+        let sides = 1_u32 << k;
+        let part = Part::Prism {
+            sides,
+            radius: 0.01,
+            height: 0.02,
+        };
+        let (f, p_max) = fitted_at(&part, &Pose::IDENTITY);
+        let sag = sagitta(0.01, 2.0 * PI / f64::from(sides));
+        println!(
+            "{sides} sides: deflection {:.3e} m (true {sag:.3e}, floor {:.3e})",
+            f.deflection,
+            floor(p_max)
+        );
+        assert!(deflection_holds(f.deflection, sag, p_max), "{sides} sides");
+        // never above the value at half the sides, but where both are the
+        // floor (2 U32 |p|max, whose |p|max moves by an ulp with the
+        // vertices)
+        assert!(
+            f.deflection <= last.max(floor(p_max)) * (1.0 + 1e-12),
+            "{sides} sides: {:.3e} above {last:.3e} at half the sides",
+            f.deflection
+        );
+        last = f.deflection;
+    }
+}
+
+#[test]
+fn a_fillet_past_the_fine_arc_ceiling_is_no_run_of_short_fillets_and_sets_no_deflection() {
+    // rung AK.4 (AK.3's third verifier, note 4; the owner's ruling 3): at
+    // 512 chords the profile's arc split into 53 fillets of 3.93 to 3.99
+    // mm and the deflection inferred was 4.56e-6 m against a true sagitta
+    // of 4.7e-9; one fillet now, or faces with no short fillets, and the
+    // deflection within SAG_FACTOR of the true one or the floor
+    let Part::FilletedBlock { fillet, .. } = BLOCK else {
+        unreachable!()
+    };
+    for segments in [64, 256, 512, 1024, 2048] {
+        let (f, p_max) = fitted(&coarse_block(segments), None);
+        let fillets: Vec<f64> = f
+            .patches
+            .iter()
+            .filter_map(|p| match p.shape {
+                Shape::Fillet { radius, .. } => Some(radius),
+                _ => None,
+            })
+            .collect();
+        let sag = sagitta(fillet, PI / 2.0 / f64::from(segments));
+        println!(
+            "{segments} chords: {} fillets {fillets:?}, deflection {:.3e} m (true {sag:.3e}, \
+             floor {:.3e}), {} unfitted",
+            fillets.len(),
+            f.deflection,
+            floor(p_max),
+            f.unfitted.len()
+        );
+        assert!(fillets.len() <= 1, "{segments} chords: {fillets:?}");
+        assert!(
+            deflection_holds(f.deflection, sag, p_max),
+            "{segments} chords: {:.3e} against {sag:.3e}",
+            f.deflection
         );
     }
 }
