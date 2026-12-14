@@ -689,6 +689,11 @@ const DISSIPATION_AGREE: f64 = 1e-6;
 /// `coulomb` ([`the_contact_cases_record`]'s doc).
 const DIAGONAL: &[(&str, &str)] = &[
     (
+        "contact_coplanar_frames",
+        "contact_coplanar_mixed_mu's tote with tote_c1's frame turned 45 degrees (rung AI.8's \
+         attempt 3): the tote's slip at the table's steps runs along the turned pad's diagonal",
+    ),
+    (
         "contact_coplanar_mixed_mu",
         "the tote's pads at mu 0.1 and 0.4, the tray's table stopping at 2.3 s: the tote, riding \
          it at 6 mm/s, slips for a few steps with a twist the unequal pads put in it",

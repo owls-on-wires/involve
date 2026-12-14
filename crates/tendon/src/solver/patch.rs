@@ -571,7 +571,10 @@ impl Solver {
     /// Without a spread (#29's band at one point) the pair's rows are a box each, stick or
     /// slip as a contact's, and the split `s_i / B` of the total, so a member at the pair's
     /// bound carries its own `mu_i lk_i` (attempt 2: the split by the members' bounds, not
-    /// their loads).  In the regularized step each member takes its own smooth law: a force
+    /// their loads).  A member whose face's `u` turns its frame from the lead's has its box
+    /// read on the lead's axes as the largest inside its own, `s_i / kappa_i` (attempt 3:
+    /// each member's box along its own tangents), and where a patch with such a member does
+    /// not stick its members' rows are their own contacts' (`contact_coplanar_frames`).  In the regularized step each member takes its own smooth law: a force
     /// its slip fixes has no redundancy to remove.
     #[expect(
         clippy::too_many_lines,
@@ -594,15 +597,6 @@ impl Solver {
         let m = &self.model.m;
         let (lk, fk) = xk.split_at(nk);
         let lead = &ev.ck[p.members[0]];
-        let mu: Vec<f64> = p.members.iter().map(|&k| ev.ck[k].mu).collect();
-        // each member's own bound, s_i = mu_i lk_i, and the pair's, their sum
-        let sb: Vec<f64> = p
-            .members
-            .iter()
-            .zip(&mu)
-            .map(|(&k, &u)| u * lk[k])
-            .collect();
-        let bound: f64 = sb.iter().sum();
         // each member's frame in the lead's: c[i][a][b] = t_lead_a . t_i_b (the identity where
         // the members share body a's direction, as #23's and #29's do)
         let c: Vec<[[f64; 2]; 2]> = p
@@ -613,6 +607,54 @@ impl Solver {
                 [0, 1].map(|a| [0, 1].map(|b| dot(lead.t[a], t[b])))
             })
             .collect();
+        // each member's box on the lead's axes (attempt 3, the owner's ruling 1 on attempt 2's
+        // verifier's defect 1): a member's own box is its own frame's, turned in the plane by
+        // theta_i from the lead's where its face's `u` differs (a valid scene, each contact
+        // bound in its own frame on 1.23.1).  The largest box on the lead's axes inside it has
+        // half-width `s_i / kappa_i`, `kappa_i = max_b (|c_i_0b| + |c_i_1b|)` (`|cos| + |sin|`
+        // of the turn; 1 at a multiple of 90 degrees, sqrt 2 at 45): a lead-frame force within
+        // it has `|f . t_i_b| <= s_i` on each of the member's own axes.  So the patch's set is
+        // read with `mu_i / kappa_i` throughout, and where it refuses the stick the members go
+        // to their own rows, each its own box in its own frame, so the inner box costs no
+        // stick the members' boxes hold.  A member whose frame is the lead's bit for bit (one
+        // face's `u`, every case's but `contact_coplanar_frames`) keeps `kappa_i = 1` exactly,
+        // its arithmetic unchanged by a double.
+        let kappa: Vec<f64> = p
+            .members
+            .iter()
+            .zip(&c)
+            .map(|(&k, ci)| {
+                let same = ev.ck[k]
+                    .t
+                    .iter()
+                    .flatten()
+                    .zip(lead.t.iter().flatten())
+                    .all(|(x, y)| x.to_bits() == y.to_bits());
+                if same {
+                    1.0
+                } else {
+                    (0..2)
+                        .map(|b| ci[0][b].abs() + ci[1][b].abs())
+                        .fold(1.0, f64::max)
+                }
+            })
+            .collect();
+        let turned = kappa.iter().any(|&x| x > 1.0);
+        let mu: Vec<f64> = p
+            .members
+            .iter()
+            .zip(&kappa)
+            .map(|(&k, &x)| ev.ck[k].mu / x)
+            .collect();
+        // each member's own bound, s_i = mu_i lk_i (on the lead's axes, over kappa_i), and the
+        // pair's, their sum
+        let sb: Vec<f64> = p
+            .members
+            .iter()
+            .zip(&mu)
+            .map(|(&k, &u)| u * lk[k])
+            .collect();
+        let bound: f64 = sb.iter().sum();
         let row_of = |i: usize, a: usize| kb + nk + 2 * p.members[i] + a;
         let col_f = |i: usize, b: usize| kb + nk + 2 * p.members[i] + b;
         // each member's force in the lead's frame, and the pair's total
@@ -710,6 +752,17 @@ impl Solver {
         let twist = p.twist.filter(|&t| t > 0 && t < nm);
         // the pair's rows on a patch with no twist: each a box, stick or slip
         let Some(t) = twist else {
+            // a turned member's box on the lead's axes is inside its own (`kappa`), so a slide
+            // at the patch's bound would be less friction than the members' own boxes give:
+            // where a member is turned and the trial leaves the box on an axis, each member's
+            // rows are its own contact's (attempt 3)
+            let leaves = (0..2).any(|a| !null[a] && (total[a] - kf[a] * vr[a]).abs() > bound);
+            if turned && leaves {
+                if let Some(s) = sig.as_deref_mut() {
+                    s.push(4);
+                }
+                return true;
+            }
             for a in 0..2 {
                 let row = row_of(0, a);
                 let tr = total[a] - kf[a] * vr[a];
