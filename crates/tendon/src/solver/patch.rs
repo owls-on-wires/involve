@@ -295,8 +295,9 @@ impl Solver {
     /// distance to the border less the patch's radius) whose patch, the same guide of the same
     /// body on the same pair, is inside the extent of another contact's face lying in the same
     /// plane (normals parallel within [`patch_parallel`] at [`PATCH_POINT`], the planes within
-    /// [`PATCH_POINT`]: the design check's `COPLANAR_ANGLE` and `COPLANAR_OFFSET`, the same
-    /// two numbers).  Its gap is never under the other's less the planes' offset (a patch's
+    /// [`PATCH_POINT`]: equal to the design check's `COPLANAR_ANGLE` and `COPLANAR_OFFSET`,
+    /// derived apart and held equal by its test
+    /// `the_coplanar_tolerances_are_the_steps_handover_tolerances`).  Its gap is never under the other's less the planes' offset (a patch's
     /// distance to a point of a plane is at least its height over the plane), so the other
     /// face holds the patch and the border's corner adds no row: holding it open drops no
     /// constraint, and where its face lies above the other's by more than `GAP_HOLD` at the

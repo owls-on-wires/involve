@@ -843,6 +843,28 @@ mod tests {
         "contact_snap",
     ];
 
+    /// Rung AI.8's verifier's note 7: the step's handover (`Solver::border_releases`, through
+    /// `involve_tendon::solver::patch::handed_over`) reads two faces as one plane within
+    /// `patch_parallel(PATCH_POINT)` rad and `PATCH_POINT` m, and the coplanar and handover
+    /// rules here within [`COPLANAR_ANGLE`] and [`COPLANAR_OFFSET`]: two derivations (the
+    /// held gap over the resolution, a scene's seven digits of an angle; the resolution, the
+    /// run's past) that give the same two numbers today.  A finding left unwarned because the
+    /// step settles it must read the step's own tolerances, so a change to either side fails
+    /// here.
+    #[test]
+    fn the_coplanar_tolerances_are_the_steps_handover_tolerances() {
+        use involve_tendon::solver::patch::{PATCH_POINT, patch_parallel};
+        let angle = patch_parallel(PATCH_POINT);
+        assert!(
+            (COPLANAR_ANGLE - angle).abs() <= f64::EPSILON * angle,
+            "{COPLANAR_ANGLE} rad against the step's {angle}"
+        );
+        assert!(
+            (COPLANAR_OFFSET - PATCH_POINT).abs() <= f64::EPSILON * PATCH_POINT,
+            "{COPLANAR_OFFSET} m against the step's {PATCH_POINT}"
+        );
+    }
+
     fn text(case: &str) -> String {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/ladders")
