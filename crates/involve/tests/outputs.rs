@@ -1732,6 +1732,84 @@ fn a_change_point_is_one_loop_singular_row() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
+/// Rung AI.8 (the owner's ruling 3 on its second attempt, "no silent fallbacks"): a coplanar
+/// patch's steps solved again are said in summary.md and on stdout, not only in telemetry.
+///
+/// - `contact_coplanar_handover` (#29's can, handed from a shelf to a coplanar plate): its
+///   shelf's member carried past the shelf's border and held open, a solve again with a
+///   member released;
+/// - `contact_coplanar_four` (#23's tote, lifted off its tray by the table's rate step and
+///   landing on an edge): solves again with each contact on its own rows;
+///
+/// each run's summary.md line (`N solves again of a step with coplanar contacts on one
+/// patch: R with a member past its face's border held open, S with each contact on its own
+/// rows`, N = R + S, at least one solve again of the case's kind) and its stdout's
+/// `, N patch re-solve(s)` with the same N; and the `parallelogram` ladder case (no contact)
+/// neither.  `docs/outputs.md` quotes both forms.
+#[test]
+fn a_patchs_solves_again_are_said_in_the_summary_and_on_stdout() {
+    let root = involve_testkit::repo_root();
+    let docs = std::fs::read_to_string(root.join("docs/outputs.md")).unwrap();
+    let docs = docs.split_whitespace().collect::<Vec<_>>().join(" ");
+    for quoted in [
+        "`N solves again of a step with coplanar contacts on one patch: R with a member past its \
+         face's border held open, S with each contact on its own rows`",
+        "`, N patch re-solves`",
+    ] {
+        assert!(
+            docs.contains(quoted),
+            "docs/outputs.md does not quote {quoted}"
+        );
+    }
+    let out = scratch("patch-solves");
+    let _ = std::fs::remove_dir_all(&out);
+    for (case, released) in [
+        ("contact_coplanar_handover", true),
+        ("contact_coplanar_four", false),
+        ("parallelogram", false),
+    ] {
+        let scene = root.join(format!("tests/ladders/{case}/scene.json"));
+        let dir = out.join(case);
+        let (code, stdout) = involve(&[
+            "run",
+            "--no-check",
+            scene.to_str().unwrap(),
+            "--out",
+            dir.to_str().unwrap(),
+        ]);
+        assert_eq!(code, 0, "{stdout}");
+        let summary = std::fs::read_to_string(dir.join("summary.md")).unwrap();
+        let line = summary
+            .lines()
+            .filter_map(|l| l.strip_prefix("- "))
+            .find(|l| l.contains(" of a step with coplanar contacts on one patch: "));
+        if case == "parallelogram" {
+            assert!(line.is_none(), "{case}: {summary}");
+            assert!(!stdout.contains("patch re-solve"), "{case}: {stdout}");
+            continue;
+        }
+        let line = line.unwrap_or_else(|| panic!("{case}: no patch line: {summary}"));
+        println!("{case}: {line}");
+        let num = |s: &str| -> usize { s.parse().unwrap_or_else(|_| panic!("{case}: {line}")) };
+        let (n, rest) = line.split_once(' ').unwrap();
+        let (_, counts) = rest.split_once("one patch: ").unwrap();
+        let (r, rest) = counts
+            .split_once(" with a member past its face's border held open, ")
+            .unwrap();
+        let (sp, _) = rest
+            .split_once(" with each contact on its own rows")
+            .unwrap();
+        let (n, r, sp) = (num(n), num(r), num(sp));
+        assert_eq!(n, r + sp, "{case}: {line}");
+        assert!(if released { r > 0 } else { sp > 0 }, "{case}: {line}");
+        let noun = if n == 1 { "re-solve" } else { "re-solves" };
+        assert!(
+            stdout.contains(&format!(", {n} patch {noun}), ")),
+            "{case}: stdout: {stdout}"
+        );
+    }
+}
+
 /// Rung AI.4 (1.24.0's item 2, "counted, shown, never silent") through the binary: a run with
 /// regularized steps says them in four places, and a run without writes none of them.
 ///

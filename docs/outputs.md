@@ -621,7 +621,14 @@ its lever)` and `largest creep under the regularized friction: C m at the
 farthest point of the K row of E (bounded by 1e-06 m while a row's load is
 within 1/sqrt(2) of its bound)` (or `none` where no row was held below its
 bound), the run's line on stdout adding `, N regularized`, and its first
-such step a `friction_regularized` event, the steps halved or
+such step a `friction_regularized` event, the solves again of a step
+whose coplanar contacts the step took as one patch (only when there were
+any, since 1.24.0; `model.md`, "Coplanar contacts, one patch": `N solves
+again of a step with coplanar contacts on one patch: R with a member past
+its face's border held open, S with each contact on its own rows`, a step
+solved again both ways counting in both, the run's line on stdout adding
+`, N patch re-solves`; each is a `solver.patch` event under
+`INVOLVE_TELEMETRY`), the steps halved or
 split in a run with a lossy coupling (only when there were any: `N steps
 halved or split with a lossy coupling: its coupling_loss booked at the
 step's end force over the whole step`), the wall time, the

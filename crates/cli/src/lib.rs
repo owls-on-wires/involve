@@ -1766,12 +1766,23 @@ fn run_into(
     } else {
         String::new()
     };
+    // a coplanar patch's steps solved again (rung AI.8, the owner's ruling 3 on its second
+    // attempt: shown beside the other fallbacks'), named only when there were any, after the
+    // regularized, so a run with no patch prints the line it always did
+    let patch = if c.patch_releases + c.patch_splits > 0 {
+        format!(
+            ", {}",
+            counted(c.patch_releases + c.patch_splits, "patch re-solve")
+        )
+    } else {
+        String::new()
+    };
     // each count's noun as many as it counts (M.6, the stranger's walk 2:
     // "1 events"); summary.md's own line is an output file and keeps its
     // "event(s)"
     let _ = writeln!(
         out,
-        "{}, {}, {} ({} halved, {}, {}{floor}{split}{rescued}{regularized}), {wall:.2} s -> {}",
+        "{}, {}, {} ({} halved, {}, {}{floor}{split}{rescued}{regularized}{patch}), {wall:.2} s -> {}",
         counted(run.traj.len(), "frame"),
         counted(mon.events.len(), "event"),
         counted(c.steps, "step"),

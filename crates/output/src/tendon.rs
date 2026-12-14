@@ -581,11 +581,12 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
     // silent): their count with the transition velocity, and the run's largest creep with its
     // row (`involve_tendon::solver::SoftLog`), said only when there were any, after the
     // rescue's line, so a run with none (every golden run) writes the lines it always did
+    // the place after the floor's, the split's and the rescue's lines, where the fallbacks'
+    // lines go in turn
+    let after =
+        3 + usize::from(c.at_floor > 0) + usize::from(c.splits > 0) + usize::from(c.rescued > 0);
     let soft = if c.regularized > 0 {
-        let at = 3
-            + usize::from(c.at_floor > 0)
-            + usize::from(c.splits > 0)
-            + usize::from(c.rescued > 0);
+        let at = after;
         let [count, creep] = soft_notes(c.regularized, &run.solver.soft_log);
         notes.insert(at, count);
         notes.insert(at + 1, creep);
@@ -593,18 +594,24 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
     } else {
         0
     };
+    // steps solved again for a coplanar patch (rung AI.8, the owner's ruling 3 on its second
+    // attempt: the patch's re-solves shown beside the other fallbacks', not only in
+    // telemetry): said only when there were any, after the regularized steps' lines, so a run
+    // with no patch (every golden run: none has a contact) writes the lines it always did
+    let patch = if c.patch_releases + c.patch_splits > 0 {
+        notes.insert(after + soft, patch_note(c.patch_releases, c.patch_splits));
+        1
+    } else {
+        0
+    };
     // steps whose couplings' loss was booked at the step's end force over the whole step, the
     // solver having halved or split it (rung U.5, `involve_tendon::run::LossBook`): said only
     // when there were any, after the rescue's line (since rung AI.4 after the regularized
-    // steps' two), so a run with none writes the lines it always did
+    // steps' two, since rung AI.8 after the patch's), so a run with none writes the lines it
+    // always did
     if run.loss_split > 0 {
-        let at = 3
-            + usize::from(c.at_floor > 0)
-            + usize::from(c.splits > 0)
-            + usize::from(c.rescued > 0)
-            + soft;
         notes.insert(
-            at,
+            after + soft + patch,
             format!(
                 "{} step{} halved or split with a lossy coupling: its coupling_loss booked at \
                  the step's end force over the whole step",
@@ -655,6 +662,22 @@ fn split_note(splits: usize, law: usize) -> String {
              instant a law's follower reached a crest of its table (each counted once above)"
         )
     }
+}
+
+/// summary.md's line for a coplanar patch's steps solved again (rung AI.8; `model.md`,
+/// "Coplanar contacts, one patch"): the solves again with a member the step carried past its
+/// face's border held open (`Counters::patch_releases`) and with each contact on its own rows
+/// (`Counters::patch_splits`, a patch that did not hold: a body tipping about an edge,
+/// landing on one).  A step solved again with a member released and then with no patch counts
+/// in both, so the total is solves, not steps.
+#[must_use]
+pub fn patch_note(releases: usize, splits: usize) -> String {
+    let n = releases + splits;
+    format!(
+        "{n} solve{} again of a step with coplanar contacts on one patch: {releases} with a \
+         member past its face's border held open, {splits} with each contact on its own rows",
+        if n == 1 { "" } else { "s" }
+    )
 }
 
 /// summary.md's rescue line (rung H.2): the steps the rescue solved and, of
@@ -1078,6 +1101,50 @@ mod tests {
             "{notes:?}"
         );
         assert!(notes[7].starts_with("wall time"), "{notes:?}");
+    }
+
+    /// The coplanar patch's line (rung AI.8, the owner's ruling 3 on its second attempt): said
+    /// only when a patch's step was solved again, after the regularized steps' lines and
+    /// before the lossy coupling's; its count the two kinds' sum.
+    #[test]
+    fn the_patch_line_is_said_only_when_a_patch_step_was_solved_again() {
+        let sc = involve_scene::Scene::parse(HANG, None).unwrap();
+        let mut run = involve_tendon::run(&sc, None, None).unwrap();
+        let worst = std::collections::BTreeMap::new();
+        let route = RouteNotes {
+            checks: 0,
+            cpu: 0.0,
+            worst: &worst,
+        };
+        let plain = run_notes(&run, &route, 0.0);
+        assert!(!plain.iter().any(|n| n.contains("patch")), "{plain:?}");
+        run.solver.counters.patch_releases = 1;
+        let notes = run_notes(&run, &route, 0.0);
+        assert_eq!(notes.len(), plain.len() + 1);
+        assert_eq!(
+            notes[3],
+            "1 solve again of a step with coplanar contacts on one patch: 1 with a member past \
+             its face's border held open, 0 with each contact on its own rows"
+        );
+        run.solver.counters.patch_splits = 2;
+        run.solver.counters.regularized = 1;
+        run.solver.soft_log.span = sc.scenario.duration;
+        run.loss_split = 1;
+        let notes = run_notes(&run, &route, 0.0);
+        assert_eq!(notes.len(), plain.len() + 4);
+        assert!(
+            notes[3].starts_with("1 step solved with friction regularized"),
+            "{notes:?}"
+        );
+        assert_eq!(
+            notes[5],
+            "3 solves again of a step with coplanar contacts on one patch: 1 with a member past \
+             its face's border held open, 2 with each contact on its own rows"
+        );
+        assert!(
+            notes[6].starts_with("1 step halved or split with a lossy coupling"),
+            "{notes:?}"
+        );
     }
 
     /// The couplings' split-step line (rung U.5): said only when a step
