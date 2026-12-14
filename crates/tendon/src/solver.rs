@@ -1523,7 +1523,7 @@ fn coord_reach(jac: &[f64], q1: &[f64]) -> f64 {
 /// A contact's gap's resolution at its evaluation, in metres (rung AI.11b): one double of
 /// each found point (rung Y.3's reach) and each coordinate's one double times the gap's
 /// rate on it ([`coord_reach`]).  What `Solver::fixed_reach` divides by the row's gam, and
-/// `Solver::coarse_gap_row` holds against `newton_tol`.
+/// `Solver::coarse_gap_rows` holds against `newton_tol`.
 fn contact_reach(ev: &Eval, c: &ContactEval) -> f64 {
     far_point(c.gap.pa) + far_point(c.gap.pb) + coord_reach(&c.j, &ev.q1)
 }
@@ -4841,7 +4841,6 @@ impl Solver {
         // last iterate can be out of the floor's reach where an earlier one was in it
         // (`accept_stalled`)
         let mut best = (f64::INFINITY, Vec::new());
-        let mut coarse: Option<bool> = None;
         let iters = match self.rescue {
             Rescue::Off => self.model.newton_max,
             _ => RESCUE_NEWTON * self.model.newton_max,
@@ -4872,19 +4871,6 @@ impl Solver {
             {
                 self.counters.at_floor += 1;
                 return Ok(Some((ev, ctx)));
-            }
-            // a step with an engaged gap row coarser than newton_tol (rung AI.11b,
-            // `Solver::coarse_gap_row`) is taken once every other row is under it, as the
-            // rescue's: halving makes that row coarser, so Newton chasing it spends its
-            // iterations for a floor `accept_stalled` would take at their end.  Asked once a
-            // step, at its first iterate over newton_tol; the direction is R's as before
-            if rf.is_none() {
-                let c = *coarse.get_or_insert_with(|| self.coarse_gap_row(&ev, &ctx).is_some());
-                if c && max_abs(&self.floor_filter(&r, &jm, &x, &ev, &ctx)) < self.model.newton_tol
-                {
-                    self.counters.at_floor += 1;
-                    return Ok(Some((ev, ctx)));
-                }
             }
             let (dx, how) =
                 newton_dir(&jm, rf.as_deref().unwrap_or(&r)).map_err(|e| Error::Numerical(e.0))?;
@@ -5189,7 +5175,7 @@ impl Solver {
         if crate::telemetry::on() {
             self.stall_event(r, jm, x, &ev, ctx);
         }
-        if !self.floor_may(&ev, ctx) {
+        if !self.floor_may(&ev, ctx, r.len()) {
             self.note_stall(r, jm, x, &ev, ctx);
             return None;
         }
@@ -5411,7 +5397,7 @@ impl Solver {
     /// iterations on a node row standing at 3.6e-8 N at every depth, and
     /// the 256 leaves accepted at the floor: 2 ms of scene in 61 s.  mk2's
     /// cords (`EA` 5904 N, the same 0.14 mm segment) resolve to 1.2e-9 N.
-    fn floor_may(&self, ev: &Eval, ctx: &Ctx) -> bool {
+    fn floor_may(&self, ev: &Eval, ctx: &Ctx, n: usize) -> bool {
         self.floor_ok
             || self
                 .model
@@ -5420,19 +5406,21 @@ impl Solver {
                 .zip(&ev.segs)
                 .any(|(c, sg)| c.beta >= ctx.h && sg.p.iter().any(|&p| p > 0.0))
             || self.coarse_segment(ev, ctx.h).is_some()
-            || self.coarse_gap_row(ev, ctx).is_some()
+            || !self.coarse_gap_rows(ev, ctx, n).is_empty()
     }
 
-    /// The first engaged gap row whose value one double of its two world points moves by
-    /// `newton_tol` or more (rung AI.11b, 1.24.0's item 8, bin (a); GitHub #28's full scene,
-    /// exhibit 0032): a stop's, contact's or loop's row is `(g - g_ref) / gam`, its two points
-    /// resolve to `ulp` of each one's largest coordinate (`fixed_reach`'s measure), so the
-    /// row to their sum over its own gam, `h^2 / m_row` ([`gam_row`]).  That grows as
-    /// `1 / h^2` as the step halves, so a step stalled on such a row at its float floor could
-    /// never come under `newton_tol` by halving: [`Solver::floor_may`] accepts it at the floor
-    /// at any depth, as rung C.2's coarse segment.  As (stop i, contact k, loop row l): 0, 1
-    /// or 2 and the row's index.  None where every engaged gap row resolves finer, or where
-    /// the positions' reach is off.
+    /// The engaged gap rows whose value their resolution moves by `newton_tol` or more, as
+    /// indices of the step's system of `n` rows (rung AI.11b, 1.24.0's item 8, bin (a);
+    /// GitHub #28's full scene, exhibit 0032): a stop's, contact's or loop's row is
+    /// `(g - g_ref) / gam`, its gap resolving to one double of each of its two world points
+    /// and, for a stop's and a contact's, of each coordinate times the gap's rate on it
+    /// (`stop_reach`, `contact_reach`; a loop's its two points'), so the row to that over its
+    /// own gam, `h^2 / m_row` ([`gam_row`]).  That grows as `1 / h^2` as the step halves, so a
+    /// step stalled on such a row at its float floor could never come under `newton_tol` by
+    /// halving: [`Solver::floor_may`] accepts it at the floor at any depth, as rung C.2's
+    /// coarse segment, where those rows are at their floor and every other row is under
+    /// `newton_tol` ([`Solver::coarse_solved`]).  Empty where every engaged gap row resolves
+    /// finer, or where the positions' reach is off.
     ///
     /// The scene: #28's gearbox, whose dogs each join the 0.4 kg Output's hinge to a light
     /// gear's on the same axis, so their `|J|` tie and the row's mass is the Output's,
@@ -5443,16 +5431,33 @@ impl Solver {
     /// halvings and was rescued (60508 rescues against 1.23.1's 164), until one at the
     /// halving's floor, 2^9 x 2^9 times coarser, stood at 1.5 times its floor and the run
     /// stopped at 2.236 s.
-    fn coarse_gap_row(&self, ev: &Eval, ctx: &Ctx) -> Option<(u8, usize)> {
+    fn coarse_gap_rows(&self, ev: &Eval, ctx: &Ctx, n: usize) -> Vec<usize> {
+        let mut out = Vec::new();
         if !self.positions_reach {
-            return None;
+            return out;
         }
         let md = &self.model;
         let tol = md.newton_tol;
+        // the rows' places in the step's system, as `Solver::row_element` reads them
+        let nf = ctx.free.len();
+        let (nst, nk) = (md.stops.len(), md.contacts.len());
+        let lb =
+            nf + md.ns + nst + md.fric.len() + self.rz.len() + md.couplings.len() + md.lossy.len();
+        let kb = n.saturating_sub(3 * md.laws.len() + 3 * nk);
         let (stop_gam, contact_gam, loop_gam) = self.geometric_gams(ev, ctx.h, &ctx.free);
         for (i, &gam) in stop_gam.iter().enumerate() {
             if ev.g[i] - ctx.gref[i] < gam * ev.lam[i] && self.stop_reach(ev, i) / gam >= tol {
-                return Some((0, i));
+                out.push(nf + md.ns + i);
+            }
+        }
+        let mut row = 0;
+        for lp in &md.loops {
+            let (xa, xr) = lp.ends(&ev.joints);
+            for _ in 0..lp.rows() {
+                if (far_point(xa) + far_point(xr)) / loop_gam[row] >= tol {
+                    out.push(lb + row);
+                }
+                row += 1;
             }
         }
         for (k, c) in ev.ck.iter().enumerate() {
@@ -5464,20 +5469,49 @@ impl Solver {
                 && c.gap.g - self.contact_gref(k) < gam * ev.lk[k]
                 && contact_reach(ev, c) / gam >= tol
             {
-                return Some((1, k));
+                out.push(kb + k);
             }
         }
-        let mut row = 0;
-        for lp in &md.loops {
-            let (xa, xr) = lp.ends(&ev.joints);
-            for _ in 0..lp.rows() {
-                if (far_point(xa) + far_point(xr)) / loop_gam[row] >= tol {
-                    return Some((2, row));
-                }
-                row += 1;
-            }
+        out
+    }
+
+    /// Whether the step's residual `r` is solved but for coarse gap rows (rung AI.11b): each
+    /// of `rows` ([`Solver::coarse_gap_rows`]) within its float64 floor, `FLOOR_ULPS` times
+    /// one double's reach of every quantity it depends on (the unknowns' and the positions',
+    /// `Solver::fixed_reach`; [`crate::linalg::at_float_floor`]'s measure), and every other
+    /// row under `newton_tol`.  Only the rows proved coarse are let off, and only on a
+    /// Newton that stalled (`Solver::floor_accept`, as a step at the halving's floor is):
+    /// asked at every iterate, it took steps of #29's control (exhibit 0033) a Newton still
+    /// converging would have gone past, and that run stopped at 0.548 s on its can's momentum
+    /// row (with the rescue's `Solver::floor_filter`, which lets off any row at its floor, and
+    /// with this test alike).  The price is the stalled Newton's iterations on each such
+    /// step: #28's full scene runs in about 72 s where 1.23.1 took 10 s.
+    fn coarse_solved(
+        &self,
+        (r, jm, x): (&[f64], &[f64], &[f64]),
+        ev: &Eval,
+        ctx: &Ctx,
+        rows: &[usize],
+    ) -> bool {
+        let n = r.len();
+        let tol = self.model.newton_tol;
+        if rows.is_empty() || jm.len() != n * n || x.len() != n {
+            return false;
         }
-        None
+        let fixed = self.fixed_reach(ev, ctx, n);
+        r.iter().enumerate().all(|(i, &ri)| {
+            if ri.abs() < tol {
+                return true;
+            }
+            rows.contains(&i) && {
+                let reach: f64 = jm[i * n..(i + 1) * n]
+                    .iter()
+                    .zip(x)
+                    .map(|(a, &v)| a.abs() * crate::linalg::ulp(v))
+                    .sum();
+                ri.abs() <= FLOOR_ULPS * (reach + fixed[i])
+            }
+        })
     }
 
     /// Stop i's gap's resolution at `ev` in metres (rung AI.11b, `contact_reach`'s for a
@@ -5545,8 +5579,7 @@ impl Solver {
             zeros(r.len())
         };
         let ok = crate::linalg::at_float_floor(jm, r, x, &fixed)
-            || (self.coarse_gap_row(ev, ctx).is_some()
-                && max_abs(&self.floor_filter(r, jm, x, ev, ctx)) < self.model.newton_tol);
+            || self.coarse_solved((r, jm, x), ev, ctx, &self.coarse_gap_rows(ev, ctx, r.len()));
         if ok {
             self.counters.at_floor += 1;
         }
@@ -10616,6 +10649,32 @@ mod tests {
         let mut sol = hang(0.0, None);
         sol.model.newton_tol = 1e-300;
         assert_eq!(sol.coarse_segment(&sol.last, sol.model.h), None);
+    }
+
+    /// Rung AI.11b's gap reach (`coord_reach`, GitHub #28's full scene): a gap row resolves
+    /// to each coordinate's one double times the gap's rate on it, `sum_i |J_i| ulp(q1_i)`,
+    /// so a hinge turned through tens of radians reads a coarser gap than one at its lay.
+    /// #28's dog at the catch: its gear at 60 rad and its output at 8 rad, each at the lug's
+    /// 0.013 m, the gear's double the larger by `ulp(60) / ulp(8)` = 2^-47 / 2^-49 = 4; a coordinate the row
+    /// does not move (`J_i` = 0) adds nothing however far it has turned.
+    #[test]
+    fn a_gap_rows_reach_counts_each_coordinates_double_times_its_rate() {
+        let r = 0.013;
+        let jac = [0.0, r, -r];
+        let q1 = [1e6, 60.0, 8.0];
+        let want = r * ulp(60.0) + r * ulp(8.0);
+        assert!((super::coord_reach(&jac, &q1) - want).abs() <= f64::EPSILON * want);
+        assert!(
+            (ulp(60.0) / ulp(8.0) - 2f64.powi(-47) / 2f64.powi(-49)).abs() <= 0.0,
+            "{}",
+            ulp(60.0) / ulp(8.0)
+        );
+        assert!(
+            super::coord_reach(&jac, &q1) > 9e-17,
+            "{}",
+            super::coord_reach(&jac, &q1)
+        );
+        assert!((super::coord_reach(&[0.0; 3], &q1)).abs() <= 0.0);
     }
 
     /// Rung S.1's clock: an interval the step divides is that many steps
