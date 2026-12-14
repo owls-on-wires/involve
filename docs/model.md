@@ -3753,7 +3753,7 @@ coarser than the tolerance, the dog's force against the closed form),
 `the_locate_lands_on_the_slack_side_within_its_tolerance`,
 `a_crossing_held_at_its_rest_length_is_located`,
 `the_locate_halves_its_bracket_in_any_three_solves`,
-`a_stop_closing_far_out_is_accepted_at_the_halvings_floor_and_nowhere_earlier`,
+`a_stop_closing_far_out_is_taken_at_its_step_as_a_coarse_gap_row`,
 `a_stiff_damped_cord_at_a_fine_step_runs`,
 `fixed_reach_is_one_double_of_the_cords_ends`,
 `fixed_reach_is_one_double_of_a_force_elements_ends` (rung AJ.10: a

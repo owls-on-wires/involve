@@ -1,12 +1,10 @@
-//! The halving's floor end to end (rung C.2b, C.2's verifier's fault 4): a
-//! step whose Newton stalls at every depth and that only the floor's own
-//! acceptance (`floor_ok`, depth `HALVINGS`, rung M.4a) takes.  Since rung
-//! C.2's fuzz fix the calibrations' floor scene (the undamped counterweight
-//! at `newton_tol` 1e-14 N) is accepted at its own size as a coarse segment,
-//! and no other test reached the last halving; the unit tests of
-//! `at_float_floor` and `fixed_reach` held the arithmetic, not the path
-//! through `Solver::step_in`, `floor_may` and `accept_stalled` that a run
-//! takes there.
+//! A step whose Newton stalls at float64's floor, end to end (rung C.2b, C.2's verifier's
+//! fault 4): the path through `Solver::step_in`, `floor_may` and `accept_stalled` that a run
+//! takes there, which the unit tests of `at_float_floor` and `fixed_reach` hold only as
+//! arithmetic.  Until rung AI.11b this scene's stop stalled at every depth and only the
+//! halving's floor (`floor_ok`, depth `HALVINGS`, rung M.4a) took it; since AI.11b its row is a
+//! coarse gap row (`Solver::coarse_gap_rows`: its gap's resolution over its own gam over
+//! `newton_tol`, more so at each halving), taken where it stalls, at the scene's step.
 
 #![allow(
     clippy::unwrap_used,
@@ -29,7 +27,7 @@ use involve_tendon::run;
 /// step is the run's only stall.
 ///
 /// Why it stalls at every depth.  The stop's row is `(g - g_ref) / gam` with
-/// `gam = h^2 / mmax` (`mmax` the largest mass, 100 kg): an error in the gap
+/// `gam = h^2 / m` (the block's 100 kg, the one mass the row moves): an error in the gap
 /// of `e` is `e mmax / h^2` newtons, 1e10 e at the scene's step and four
 /// times that at each halving.  The gap is a dot product of the tilted unit
 /// normal with the difference of two world points 100 m out, whose
@@ -38,12 +36,16 @@ use involve_tendon::run;
 /// not zero: 4.5e-17 m at the scene's step (the telemetry's first stall,
 /// 4.45e-7 N, 45 times `newton_tol`).  Halving the step does not refine
 /// the gap's grid and multiplies its weight by four, so a part converges
-/// only where its own gap happens to land nearer; most do not.  Why the
-/// floor is what takes it, and only at the last halving: with the tether
-/// slack no segment is taut, so neither of `floor_may`'s other doors opens
-/// (a damped cord's step, rung S.3; a coarse segment, rung C.2), and the
-/// first stall's residual is already within the float floor's reach (its
-/// ratio 3.9e-4), refused above the floor by depth alone.  The same block
+/// only where its own gap happens to land nearer; most do not.  Until rung
+/// AI.11b the floor took it, and only at the last halving: with the tether
+/// slack no segment is taut, so neither of `floor_may`'s doors but depth
+/// opened (a damped cord's step, rung S.3; a coarse segment, rung C.2), and
+/// the first stall's residual was already within the float floor's reach (its
+/// ratio 3.9e-4), refused above the floor by depth alone, and the step went
+/// down all `HALVINGS` halvings for it.  Since AI.11b the stop's own door
+/// opens: one double of its two points 100 m out over its gam is about
+/// 1.4e-14 m x 100 kg / (1e-4 s)^2 = 1.4e-4 N, over `newton_tol`, so the step
+/// is taken at its size where it stalls (`Solver::coarse_gap_rows`).  The same block
 /// tilted at 0.9 m, or on an axis-aligned slide at 0.9 m and 10 m,
 /// converges at the step: the gap can reach zero there
 /// (C.2b's probe's sweep, not kept).
@@ -84,15 +86,15 @@ fn field(line: &str, key: &str) -> f64 {
     rest[..end].parse().unwrap()
 }
 
-/// The run completes with parts taken at the floor, the tether slack
-/// throughout; and its telemetry, from a child process, has a stall
-/// (`solver.stall`, rung C.2) at every depth from the scene's step to the
-/// last halving, `floor_ok` at that depth only, and as many parts at the
-/// floor as stalls there: each part that stalled at the last halving was
-/// taken there, and nothing that stalled above it was.  The steps to 20.8
-/// ms converge at their size.
+/// The run completes with its stall taken at float64's floor at the scene's
+/// step, never halved, the tether slack throughout; and its telemetry, from a
+/// child process, has its stalls (`solver.stall`, rung C.2) at the scene's
+/// step only, none with `floor_ok` (the halving's floor is not what takes
+/// it), within the floor's reach, and as many as the steps at the floor:
+/// each one taken where it stalled.  The steps to 20.8 ms converge at their
+/// size.
 #[test]
-fn a_stop_closing_far_out_is_accepted_at_the_halvings_floor_and_nowhere_earlier() {
+fn a_stop_closing_far_out_is_taken_at_its_step_as_a_coarse_gap_row() {
     let sc = Scene::parse(SCENE, None).unwrap();
     if std::env::var_os(CHILD).is_some() {
         run(&sc, None, None).unwrap();
@@ -105,9 +107,9 @@ fn a_stop_closing_far_out_is_accepted_at_the_halvings_floor_and_nowhere_earlier(
     // 0.0209 s of 1e-4 s steps
     let steps = 209;
     assert!((r.frames.last().unwrap().t - 0.0209).abs() < 1e-12);
-    assert_eq!(c.steps, steps + c.halvings, "{c:?}");
-    assert!(c.halvings >= HALVINGS && c.at_floor > 0, "{c:?}");
-    // the tether slack in every frame: no segment taut, so `floor_may`'s depth is its only door
+    assert_eq!(c.steps, steps, "{c:?}");
+    assert!(c.halvings == 0 && c.at_floor > 0, "{c:?}");
+    // the tether slack in every frame: no segment taut, so the stop's is `floor_may`'s door
     for f in &r.frames {
         assert!(
             f.tension.iter().all(|&p| p <= 0.0),
@@ -121,7 +123,7 @@ fn a_stop_closing_far_out_is_accepted_at_the_halvings_floor_and_nowhere_earlier(
 
     let tel = Path::new(env!("CARGO_TARGET_TMPDIR")).join("floor_stall.jsonl");
     let _ = std::fs::remove_file(&tel);
-    let name = "a_stop_closing_far_out_is_accepted_at_the_halvings_floor_and_nowhere_earlier";
+    let name = "a_stop_closing_far_out_is_taken_at_its_step_as_a_coarse_gap_row";
     let child = Command::new(std::env::current_exe().unwrap())
         .args([name, "--exact", "--test-threads", "1"])
         .env(CHILD, "1")
@@ -146,18 +148,12 @@ fn a_stop_closing_far_out_is_accepted_at_the_halvings_floor_and_nowhere_earlier(
             (depth, field(l, "floor_ok"), field(l, "floor_ratio"))
         })
         .collect();
-    // a stall at every depth, the first at the scene's step and within the floor's reach
-    for d in 0..=HALVINGS {
-        assert!(stalls.iter().any(|s| s.0 == d), "no stall at depth {d}");
-    }
-    assert_eq!(stalls[0].0, 0);
-    assert!(stalls[0].2 < 1.0, "{:?}", stalls[0]);
-    // the floor allowed at the last halving only, and each part stalled there accepted there:
-    // the parts at the floor are the stalls at depth HALVINGS, none taken earlier
+    // every stall at the scene's step, within the floor's reach, not the halving's floor's,
+    // and each taken there: the steps at the floor are the stalls
+    assert!(!stalls.is_empty());
     for s in &stalls {
-        assert_eq!(s.1 > 0.5, s.0 == HALVINGS, "{s:?}");
+        assert!(s.0 == 0 && s.1 < 0.5 && s.2 < 1.0, "{s:?}");
     }
-    let leaves = stalls.iter().filter(|s| s.0 == HALVINGS).count();
-    assert_eq!(leaves, c.at_floor, "{c:?}");
+    assert_eq!(stalls.len(), c.at_floor, "{c:?}");
     let _ = std::fs::remove_file(&tel);
 }
