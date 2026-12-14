@@ -67,10 +67,494 @@ version name (v1.3, say) is not always its release (1.2.1):
 | AG | one file out of every run | 1.22.0 | the 1.22.0 section |
 | AH | the parts drawn | 1.23.0 | the 1.23.0 section |
 | AJ | fixes after the viewer batch | 1.23.1 | the 1.23.1 section |
+| AI | a run that finishes, and says what it gave up | 1.24.0 | the 1.24.0 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.24.0 - a run that finishes, and says what it gave up (tag `involve-v1.24.0`, 2026-12-14)
+
+The batch "a run that finishes" (rungs AI.0-AI.12, AI.11b among them).
+In a maker's words: **a run that finishes, and says what it gave up.**
+A tester who built mechanisms from the docs alone filed fourteen reports
+whose run stopped with "the step does not converge" part of the way in
+(GitHub #10 to #31; 1.23.1 named each stop's row, "What waits" there).
+For a maker on a first run, a stop after seconds of computing is the
+costliest outcome the tool has. The owner decided on 2026-12-10 that the
+engine gives an answer on the first run without tuning, with the
+accuracy it gave up stated, rather than stop. Involve keeps the rigid
+problem: most stops were defects of the step, and each was fixed rigidly
+(each row's tolerance in its own units, the determined-row rule, one
+patch for coplanar contacts, a point let go at its face's border, a
+coarse gap row taken at float64's floor). Where Coulomb friction has no
+rigid answer (the Painleve class: a jam, a free part on two friction
+faces), the step is solved again with the friction rows regularized, as
+the other engines solve every step (MuJoCo's soft constraints, Drake's
+SAP, ODE's CFM), and the run counts it, marks it, shows it and reports
+the creep it allowed. `tendons.settings.strict` restores the stop.
+
+Of the 32 scenes the triage counted as stopping on 1.23.1 (each report's
+minimal, scene and twins, #15's lever-heavy twin among them), 21 finish
+rigid at 1.24.0, 7 finish through the fallback (each stopping under
+`strict`, the largest creep 2.25e-7 m), and 4 still stop, both attempts
+named (below, "What waits" and "Known regressions"). No golden byte
+moved but AI.6's named move (10 of 232, AI.0's list in advance). One new
+scene field (`strict`, scene version 18 where a scene gives it); no new
+endpoint or parameter; one new event (`friction_regularized`), one new
+limits key (`solver.soft_creep`), new summary.md and stdout counts.
+
+### The audit (rung AI.0)
+
+AI.0 re-ran every stopping report's exhibit on 1.23.1 (55 scenes and 29
+one-field probes, with `INVOLVE_TELEMETRY`) and classified each stop
+before any remedy, its row's builder by file and line, into three bins:
+**(a) tolerance scaling** (a row's band that does not scale with the
+step, the mass or the row's units: #17, #25's pin side), **(b) redundant
+rows** (rank deficient but solvable: #10, #14's Coulomb side, #15, #20,
+#22, #23, #29's minimal), **(c) no rigid solution** (#19, #21), and the
+**borders** (#18, #25's faces, #29's far minimal). #22 was moved from
+(c) to (b). It probed each remedy with `regen-golden --dry-run` in a
+throwaway copy and named the golden files each would move before any
+code: the per-row gam 10 of 232 and 2 of 32 smoke files
+(`L5/cycle_horizontal` x3, `L5/push_mu0` x3, `L5/stroke_lock_shim` x2,
+`T2/r4_broken` x2; smoke `T2/r4_broken` x2), the determined-row rule,
+the coplanar merge and the borders none. It derived the transition
+velocity (below) and found that no capstan node row is among bin (c)'s
+friction rows, so the fallback leaves node rows out (the owner's Q3).
+
+### The fallback: regularized friction (items 1, 2, 3 and 5; rungs AI.1, AI.2, AI.4)
+
+The step tries the rigid solve as before, halving and rescuing as
+before. Only where a leaf's rigid solve and its rescue both fail at the
+halving's floor does `Solver::regularize` solve that step again from the
+same start with every box-form friction row (a joint's, a contact's
+tangent pair as a disc, a law's friction, a coupling's loss; a capstan's
+node rows stay rigid) on the smooth law `f = -B v / sqrt(v^2 + v_t^2)`
+with its analytic Jacobian (AI.1, f3ef3c1e; each row kind's columns held
+to a central difference in `soft_tests.rs`). It is counted in
+`Counters::regularized`, and a run a regularized step has solved is
+armed (the soft solve also at the rescue's depth): on #21's and #22's
+minimals, armed 1.63 s and 0.30 s, unarmed over 300 s and 17.0 s (AI.2's
+decision rule, measured before; e6d96f73). A regularized step that fails
+too stops the run as before, the message naming both attempts:
+
+```
+... the step does not converge at h = 3.91e-07 s: its worst row is ...; nor does its regularized step (every friction row on the smooth law): its worst row is ...
+```
+
+A scene whose rigid step never fails at the floor is decided as before,
+to the byte: no golden run, docs example, smoke run or ladder case but
+the fallback's own regularizes a step (`regularized.rs`).
+
+**v_t is derived, not tuned** (decision 3, the owner's Q2). A stuck row
+on the smooth law creeps at `v_t s / sqrt(1 - s^2)` under a load at the
+share `s` of its bound, so over the run's duration T it creeps at most
+`v_t T` at its farthest point while `s <= 1/sqrt(2)`. Held below what the
+outputs resolve, `v_t T = SOFT_CREEP`, and `v_t = SOFT_CREEP / (lever T)`
+in a row's own units (a hinge's through its lever, a contact's at its
+drawn point). `SOFT_CREEP` is `solver.soft_creep` in `involve limits`,
+1e-6 m, the constant `STOP_PAST` (Q2 named `MESH_FIT`, whose value is the
+same 1e-6 but a unitless share; AI.4's D5 took the length). One
+expression, `Soft::vt`, computes it; T is the run's duration, never
+under one step (`Solver::soft_span`, AI.1's verifier's note 10).
+
+**Counted, shown, never silent** (decision 2; AI.4, a1a174a0 to
+a5550ada). summary.md, after the rescue's line and only where a step was
+regularized:
+
+```
+851 steps solved with friction regularized at v_t = 1e-05 m/s (at a row's farthest point: 1e-06 m over the run's 0.1 s, each row's v_t that over its lever)
+largest creep under the regularized friction: 2.25e-07 m at the farthest point of the contact friction row of contact "cup_floor" (bounded by 1e-06 m while a row's load is within 1/sqrt(2) of its bound)
+```
+
+stdout's count line gains `, N regularized`; events.csv gains a
+`friction_regularized` event at the first such step, naming the row it
+softened and `v_t` (`0.057682,friction_regularized,Disc,row=contact_friction contact=cup_wall v_t=1e-05`);
+the viewer says, marks and selects it as it does `loop_singular` ("contact
+cup_wall's friction regularized: the step had no rigid answer, on
+Disc"; `ui/e2e/regularized.spec.ts`), and an event with no row reads "a
+step regularized: it had no rigid answer" (AI.12, AI.4's verifier's note
+2). A row's creep is its slip at its farthest point summed over the
+regularized steps on which the smooth law held it short of its bound by
+more than `newton_tol` (a row at its bound slides as Coulomb's would).
+`docs/model.md`'s new section "Regularized friction" states all of it,
+with its Proved by.
+
+The bin-(c) ladder cases (AI.2), each red before the fallback and green
+after, each held seated or held within the creep bound, its energy
+balance closing, its regularized count above zero: `soft_cup` (#21's
+free disc on two friction faces of a hinged cup: 851 regularized steps,
+creep 2.25e-7 m) and `soft_jam` (#19's ratchet wheel driven into its
+law's face past the jam angle: 1 step, creep 1.25e-8 m; its friction at
+a convex knot of the table rides the row the step enters, 6bc1137a).
+`soft_dead_point` (#22) was AI.2's third and went at AI.7, whose rule
+settles #22 rigidly. `soft_jam_envelope.rs` holds the jam across its
+named loads, frictions and frame rates; AI.2's 17 pinned stopping
+frictions (1.28 to 9) all run since AI.6's per-row gam, so the pinned
+list and every page sentence it proved went (0554e5e4), and AI.12 took
+out the last, #19's ceiling sentence in "Where the step cannot settle
+them yet": #19's own exhibits finish (below).
+
+### `strict` (item 4, rung AI.3)
+
+`tendons.settings.strict`, a bool, default false (261d4dd6, b189b102):
+read `true` or `false` only (null, a number, a string, a list or an
+object refused by name at `tendons.settings.strict`), written back only
+where a scene gives it, and a scene that gives it written as version 18
+(`STRICT_SCENE_VERSION`), so 1.23.1 refuses it by its version; every
+scene without it reads and writes as before (`looks.rs`, `fixtures.rs`,
+the oracles). Under `strict` the fallback is not tried and the stop
+says so:
+
+```
+...; the regularized fallback was not tried: the scene's `strict` (tendons.settings) is true, the rigid verdict (left out or false, the step is solved again with every friction row regularized, and counted)
+```
+
+Its `validate::LIMITS` row, 12 inputs in the `scene_json` fuzz corpus,
+`STABILITY.md`'s words (69 range bounds) and `crates/scene/tests/strict.rs`
+came with it. No committed scene sets it.
+
+### The energy walk books the switch (item 7, rung AI.3)
+
+A regularized step is a change of model at that step (3b59d6bc): the
+ladders' energy walk books it from the frame after it, the scene's
+contacts' `mu N` times `solver.soft_creep` times the step over T, read
+from the run's own `solver.regularized` telemetry, in two new columns;
+a run named in `REGULARIZED` with no soft step fails it. Gravity's work
+on a body at rest rounds one ulp a step (`weight_rounding`, decision
+rule E3). `docs/model.md`'s "The energy balance" says the answer near
+such a step is the regularized one. The term covers contact rows: no
+case names a joint's, law's or coupling's (a documented limit).
+
+### The WARNs at the lay (item 6, rungs AI.5, AI.6, AI.7, AI.8)
+
+The five WARNs 1.23.1 put before the fallback each end, since AI.5
+(bbabc745, 411a3c45), with what the run does there and
+`tendons.settings.strict`, following the scene's own setting: a stall in
+friction rows (the holding jam, #19; the friction faces, #21) "takes the
+regularized fallback ... its answer near that step the regularized one
+... `tendons.settings.strict` true withholds the fallback and stops the
+run there instead"; a stall in normal rows (the coplanar pads, #23; the
+handover, #29) "leaves these normal rows rigid, so the run can still
+stop here". Two WARNs were **retired**, since a finding that predicts a
+stop the step no longer makes is a wrong finding (#30's lesson): AJ.10's
+**pin or slot laid open beside a law** (#25's pin side; c33decc8, AI.6's
+ruling 2 (d)) and AJ.8's **loop at a dead point with friction** (`loop
+PINS: friction of ELEMENT`, #22; 9e43f038, AI.7's ruling 3), each scene
+now running rigid. The coplanar and handover WARNs leave unwarned what
+the patch settles (33db8eef), and fire on what it leaves apart. No WARN
+of the family fires on a docs example or a ladder case but the
+fallback's two (`soft_cup`, `soft_jam`), each on its own issue's scene.
+
+### Bin (a): each row's tolerance in its own units (item 8, rung AI.6)
+
+Every stop's, contact's, loop's, coupling's and law's row read its gap
+over one gam, `h^2 / max(m)`, the heaviest coordinate's: a light gear
+beside a heavy one read its band in the heavy one's units, and stalled
+(#17's coupling `second`; #25's law `esc_fixed`). Each row now reads its
+own, `gam_row = h^2 / m_row`, the mass the row moves seen along it
+(de258c65), in the solver and at the monitors' event rule. Ladder cases
+`coupling_idle_band` (#17) and `law_pin_lay` (#25), red at cf3a320a,
+green after. The named golden move, AI.0's list and nothing else
+(65fc3c91):
+
+```
+regen-golden: rung AI.6, binary .../target/release/involve (313fde596183), 58 golden runs in 17.5 s, 8 smoke runs in 0.8 s
+cause: per-row gam: each row in its own units, GitHub #17
+before: out/golden/411a3c45e14a/golden (232 of 232 files are the digests file's, binary_commit 5c2a8c3bf4a0; 0 differ)
+  L5/cycle_horizontal          summary,tendon,trajectory q  2.35e-12  tension   4.48e-8  steps 4540, halved 10, Newton 13993 -> 14206
+  L5/push_mu0                  summary,tendon,trajectory q  2.38e-14  tension   1.66e-8  steps 1071, halved 1, Newton 2153 -> 2154
+  L5/stroke_lock_shim          tendon,trajectory        q  2.22e-16  tension  1.95e-10  steps 10300, halved 0, Newton 25884
+  T2/r4_broken                 tendon,trajectory        q  1.30e-27  tension         0  steps 25, halved 0, Newton 42
+  moved against the previous outputs: 10 of 232 files, 4 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton iterations 662105 -> 662319
+  the digests file's entries that change: 10 of 232 (old binary_commit 5c2a8c3bf4a0, new 313fde596183)
+the smoke subset
+  T2/r4_broken                 tendon,trajectory        q  1.30e-27  tension         0  steps 25, halved 0, Newton 42
+  moved: 2 of 32 files
+```
+
+(313fde59 is de258c65's tree, under the commit's name before its message
+was rewritten to cite exhibits by number; the digests file names the
+binary by it.) 28 ladder runs moved with it (dd858618; the examples'
+bound raised to `EXAMPLE_RUNS_MAX_BYTES` = 16 * 1000 * 1000, as ruled).
+`docs/examples/18-cam`'s `law_reaction` claim holds within `newton_tol`
+(1e-8 N m), the tolerance of the cam's own row (measured 2.67e-9 N m;
+4161f0ad). `docs/model.md`'s "The step" says what a row's scale is.
+
+### Bin (b): the determined-row rule (item 8, rung AI.7)
+
+AF.6's `loop_determined` and U.4's held-downstream split are one rule
+(c61462bb, `solver/determined.rs`): a box friction row whose rate the
+other engaged rows already fix (a joint's, a loss row on a free
+coordinate, a contact's tangent) is not a stick row of its own but takes
+the force that rate leaves, so a stuck row no longer repeats a rate and
+the step no longer takes a least-norm direction or stops where the load
+moves. An engaged contact's stuck tangent is judged before the joints'
+drags (a pressed contact is where a mechanism holds; 8278ed0a), and a
+determined row at rest within float64's floor of its rate is at rest.
+Ladder cases `contact_drag_held` (#20), `contact_latch_trip` (#15),
+`dead_point_rub` (#22) and `coupling_brake_rest` (#14's Coulomb side),
+each red before and green after; regen-golden 0 of 232 and 0 of 32. Two
+event values moved, as the rule's consequence (no golden):
+`coupling_backlash`'s catch force and `contact_pin_slot`'s re-close
+normal; `docs/outputs.md` states the new values, and the monitors' band
+test reads `run::coupling_edge_tol` (1931105f).
+
+### Bin (b): coplanar contacts as one patch (item 8, rung AI.8)
+
+Contacts on one body pair whose normals are parallel within
+`patch_parallel = solver.gap_hold / max(reach, PATCH_POINT)` and whose
+found points lie on one plane within `PATCH_POINT` (`solver.stop_past`)
+are solved as one patch (93f0580e): one normal row engaged at the load's
+centre, the plane's two tilts, and one friction pair there, plus a
+torsional row about the normal through the centre where the points
+spread (its bound the members' `mu_i lk_i` times their arms, MuJoCo's
+`condim` 4 the prior art), each judged stuck or slipping as a box. The
+friction is split by the members' own bounds (`mu_i lk_i / sum mu_j
+lk_j`, 5deb4e6b), and each member's box read along its own face's
+tangents: a member turned by theta has on the lead's axes the box `mu
+lam / (|cos theta| + |sin theta|)` that fits inside its own, and where
+that refuses the stick each member takes its own contact's rows (7449a207;
+at one point, only where the turn gives up more than `newton_tol` of
+the member's bound, 39c03b4b). A patch whose solution leaves a member off
+the plane, or the load's centre outside the hull, is solved again
+without it, and a member carried past its face's border at a handover
+is held open. summary.md: `N solves again of a step with coplanar
+contacts on one patch: R with a member past its face's border held
+open, S with each contact on its own rows`; stdout `, N patch
+re-solves`. Ladder cases `contact_coplanar_four` (#23),
+`contact_coplanar_handover` (#29), `contact_coplanar_twist`,
+`contact_coplanar_mixed_mu` and `contact_coplanar_frames`, each red
+before; a solver-level test of the one-point patch with a turned member
+(AI.12, AI.8's verifier's probe G: held past the patch's box, 1.0455 N,
+to the members' own, 1.6004 N, red with the branch taken out). The
+verifier's probe A's largest excess over a pad's own box is 9.7e-9 N,
+within `newton_tol` (AI.8's report wrote about 1.1e-8 N). regen-golden 0
+of 232 (no golden scene has a contact).
+
+### The borders (item 8, rung AI.9)
+
+A step that does not converge carrying a loaded point (a face's `point`,
+closed, loaded, not a patch member) past its face's border is split at
+the crossing, found by 64 bisections of the share along the start's
+relative velocity on the face's own extent test, as `law_split` splits
+at a crest (0d8218f6, `solver/border.rs`, the owner's Q5 (a)); each part
+one halving deeper. A point within `SPLIT_LEAST` of the scene's step of
+its border at a step's start is let go there: held open while less than
+`solver.stop_past` in front of the plane. At the halving's floor a
+crossing farther in is let go over the whole step. A step that solves is
+never split, and a remainder step that solves with the point at the
+corner is taken as it solved. summary.md's split line names a border
+split; a new line `N loaded points let go at their face's border: C at
+the crossing located, R over a whole step at the halving's floor`;
+stdout `, N let go at a border`. On the three exhibits: #18's minimal 1
+split and 1 let go at the crossing, its scene 1 let go, none over a
+whole step (and no exhibit or case of the batch reaches the whole-step
+release; `border.rs` says why). The counter of whole-step releases is
+`Counters::border_floor_releases` since AI.12 (AI.9's verifier's note
+7). Ladder case `contact_border_drop` (#18's minimal), red at 39c03b4b,
+green after; regen-golden 0 of 232.
+
+### A coarse gap row at float64's floor (rung AI.11b)
+
+AI.11's re-run found #28's full scene (exhibit 0032), which ran on 1.23.1,
+stopping from AI.6 on: its dog's contact row on a heavy output, a gear
+turned tens of radians, read over its own small gam, resolved no finer
+than `newton_tol` (a found point's double near 0.022 m over gam is 3.2e-8
+N, and the coordinate's, 7e-15 rad at 60 rad times its 0.013 m lever,
+4.3e-7 N). A stop's and a contact's gap row now counts each coordinate's
+double times the gap's rate on it (`coord_reach`, `contact_reach`), and
+a stop's, contact's or loop's row coarser than `newton_tol` over its own
+gam is accepted at float64's floor on a step whose Newton stalled, at
+any depth, every other row under `newton_tol` (b25eb26c, 9e528a02). #28's
+scene runs again (150000 steps, 0 halved, 0 rescued, its events those
+of 1.23.1). Ladder case `contact_dog_catch`, red before and green
+after; `floor.rs`'s far stop is taken at its step (095b96ae).
+`coupling_brake_rest`'s shipped run moved in its last digits.
+regen-golden 0 of 232.
+
+### The invariant tester (item 9, rung AI.10)
+
+`crates/involve/tests/invariants.rs`'s `random_scenes_keep_the_invariants`
+(the full tier): **seed 20261214, 500 scenes** from `involve-testkit`'s
+`scenegen` (splitmix64, no dependency; seven productions: belt, gears,
+hang, lift, press, spring slide, swing), each valid, run at h, h/2, h/4
+and under a load of half `newton_tol` on a body of each module where it
+has a lever, and held to five invariants that need no known answer: the
+energy balance; a closed cord's rest length and material coordinate;
+every loss term shrinking under step refinement; events consistent with
+gaps and the solver's tolerance; and the metamorphic check (forces
+within `newton_tol` change no event, and every perturbed run moves). All
+500 hold; the **allowlist is empty** (Q4 (b)), so no exhibit was filed.
+Its cost is a step count, not a wall time: `tests/budgets.toml`'s
+`[steps.invariants]`, 8,058,418 steps measured against a budget of
+8,310,143 (the nominal 8,058,320 times 1 + RHO / 4), printed with
+whether it moved. Seeds 1 to 3 at 1000 scenes each fail none since the
+bounds gained their derived terms (a lightly damped cord's share
+`z^2/((2+z)(4+z))`, a slip onset's lag). `each_invariant_fails_on_its_defect`
+holds each invariant to its own defect in the fast tier.
+
+### The exhibits after the batch (rung AI.11, AI.11b)
+
+| outcome at 1.24.0 | scenes |
+|---|---|
+| finishes rigid (a defect, fixed) | 21: #14's minimal; #15's minimal, scene and lever-heavy-mesh; #17's minimal and scene; #18's minimal and scene; #19's attempt1; #20's minimal, minimal-own-drag and scene; #22's minimal and scene; #23's minimal, mu0 and scene; #25's minimal and scene; #29's minimal and minimal-far (7 at AI.6, 7 at AI.7, 5 at AI.8, 2 at AI.9) |
+| finishes through the fallback (no rigid answer; `strict` stops each) | 7: #10's minimal (31 steps, creep 1.04e-7 m), #19's minimal (1), scene (2) and fine (2), #20's contact (1), #21's minimal (851, 2.25e-7 m) and scene (282) |
+| still stops, both attempts named | 4: #10's scene, #25's faces side, #29's scene, #15's lever-heavy twin |
+
+#28's full scene, which ran on 1.23.1, runs (AI.11b). #21's control
+finishes through 281 regularized steps (a control, not counted).
+
+### The close (rung AI.12)
+
+The minors of the batch's verifiers ruled to the close: the
+`friction_regularized` event with no row (0a217b8a); `fallback.rs`'s
+test doc (e60a6aef); regen-golden's bookkeeping line names no goal
+(b2dd40a0); the counter's rename and `border.rs`'s reason no test
+reaches the whole-step release (a4e00e3e); the invariant tester's count
+printed beside `measured_steps` (2ea3c893); README's design-check table
+(0f3c6c70); `involve limits`' `floor_ulps` line (ea4f871d); model.md's
+#19 ceiling, the loops' coarse rows, the border remainder and a
+re-wrapped paragraph (157c257a); the turned-member test (f2d5e31c).
+Version 1.24.0 (the workspace, `Cargo.lock` and `fuzz/Cargo.lock` by
+`cargo update --workspace --offline`, 13 and 10 entries, the workspace's
+own crates alone; 51982d2e). The eight examples packed again (8 of 8
+moved by their manifest's stamp; capstan, hang, stop and twisted-string
+a byte longer). `tools/run_examples.sh` after the bump:
+
+```
+capstan.isim                         19052 bytes  moved
+drum.isim                            70301 bytes  moved
+faults.isim                          20546 bytes  moved
+hang.isim                            13806 bytes  moved
+shapes.isim                          14222 bytes  moved
+sheath.isim                         567908 bytes  moved
+stop.isim                            10988 bytes  moved
+twisted-string.isim                 307861 bytes  moved
+total of the runs                 13167928 bytes  108 runs; 208 of 208 files new or moved
+```
+
+A second run moved 0 of 208; `examples/README.md` unmoved (74a67937).
+`tools/gen_format_docs.sh` moved `docs/cli.md` alone (its version, and
+the worked session's capstan a byte longer, 771 B; 133a063d);
+`scene-format.md`, `limits.md` (moved at ea4f871d by the `floor_ulps`
+line), `viewer.md`, `protocol.md` and `tests/limits_keys.txt` unmoved.
+`tests/runtimes.csv`'s AI rows: the ladders target at each AI rung's last
+commit, each tree by `git archive` with a fresh target, timed one after
+another (AI.1 11.3 s to AI.11b 25.6 s; 1.23.1's tag 10.8 s in the same
+configuration; f044c78c): the batch's fifteen ladder cases and the
+energy walk's alone runs of the regularized cases more than double it,
+AI.8's coplanar cases the largest step (18.1 to 24.7 s).
+
+### What moved
+
+One named golden move, AI.6's (above). Every other rung's
+`regen-golden --dry-run` printed `0 of 232` and `moved: 0 of 32 files`:
+against binary_commit 5c2a8c3bf4a0, AI.0 at 8e85ba88 (the base), AI.1
+at f3ef3c1e, AI.2 at 6bc1137a and 1896e6ca, AI.3 at a6872ecc, AI.4 at a5550ada, AI.5
+at 411a3c45; against 313fde596183 (AI.6's), AI.6 at c9cdd580, AI.7 at
+ac7a44f3, AI.8 at 39c03b4b, AI.9 at a3f45212, AI.10 (no writer
+changed), AI.11 (no commit), AI.11b at ed457cc5 (its gate's golden
+tests), and the close at f044c78c (the version bump, the examples, the pages and the
+runtimes in it):
+
+```
+regen-golden: rung AI.12, binary .../target/release/involve (f044c78c2bdd), 58 golden runs in 18.6 s, 8 smoke runs in 0.8 s
+cause: close
+  the digests file's entries that change: 0 of 232 (old binary_commit 313fde596183, new f044c78c2bdd)
+  moved: 0 of 32 files
+```
+
+The shipped runs that moved, each a named change: AI.2's three fallback
+cases new (`soft_dead_point` removed at AI.7); 28 ladder runs at AI.6
+(dd858618); AI.7's four cases new and the moved event values (f3b0cd8e,
+ebda05fa); AI.8's five cases new, and three runs' summary.md by the
+patch line (3805528d, e6913383, d98aa62b); `contact_border_drop` new
+(a3f45212); `contact_dog_catch` new and `coupling_brake_rest`'s last
+digits (63f71fb0); every shipped scene and run by its version stamp at
+the close. New: the scene field `tendons.settings.strict` (version 18);
+the limits key `solver.soft_creep`; the event `friction_regularized`;
+summary.md's regularized, patch and border lines and stdout's counts;
+the counters `regularized`, `patch_splits`, `patch_releases`,
+`border_splits`, `border_crossings`, `border_floor_releases`; the
+telemetry events `solver.regularized` and `solver.border`; fifteen ladder
+cases (85 to 100). Retired: two WARNs (above).
+
+### The issues
+
+| issue | what | fixed by | on GitHub |
+|---|---|---|---|
+| #10 | a self-locking worm's turntable | the fallback (its minimal, 31 regularized steps) | open: its scene still stops |
+| #14 | a brake's stop, Coulomb side | 8278ed0a (AI.7) | closes |
+| #15 | a lever held three ways | de258c65, c61462bb | closes (its lever-heavy twin a known regression) |
+| #17 | gears at their bands' edges | de258c65 (AI.6) | closes |
+| #18 | a pin past its ramp's border | 0d8218f6 (AI.9) | closes |
+| #19 | a pawl past the jam angle | the fallback (1 or 2 regularized steps) | closes |
+| #20 | a head pressed, a drag behind a coupling | c61462bb (AI.7) | closes |
+| #21 | a free part in a two-face cup | the fallback (851 and 282 steps) | closes |
+| #22 | a crank-rocker at its dead point | c61462bb (AI.7) | closes |
+| #23 | four coplanar pads | 93f0580e (AI.8) | closes |
+| #25 | a pin beside a held law; faces | de258c65 (pin side) | open: its faces side still stops |
+| #28 | a gearbox's dogs (the full scene, again) | b25eb26c (AI.11b) | stays closed |
+| #29 | a can handed between faces | 93f0580e (minimals) | open: its full scene still stops |
+
+### Known regressions
+
+- **#15's lever-heavy twin** (exhibit 0019's `lever-heavy`, a scene the
+  report's author built beside the minimal) ran on 1.23.1 (9014 steps)
+  and stops at 1.24.0 at 0.375000 s on contact "trip", both attempts
+  named. The cause (AI.7's diagnosis): the dog's touch lands within a
+  window from 2e-13 m outside to 1e-11 m inside a step's end while the
+  lever is seated on its stop; the stop's row and the trip's normal row
+  are then redundant and inconsistent on the lever's one rate, and the
+  semismooth step has no pivot to open the stop. AI.6's per-row gam
+  moved the seat by about 1e-12 m and with it the side of the step the
+  touch lands on (the same window exists on 1.23.1 at a shifted offset);
+  the twin with its dog moved 1 um either way runs. The remedy, a
+  redundancy-aware active set for normal rows, is a later batch's.
+
+### Known limits and costs
+
+- **The creep bound holds while a row's load is within 1/sqrt(2) of its
+  bound**; nearer the bound the smooth law creeps faster
+  (`v_t s / sqrt(1 - s^2)`). A row at its bound within `newton_tol` is
+  booked as sliding, not creeping.
+- **A row's lever reads some of a body's points**: its radius of
+  gyration and its stop faces, not its cord nodes or contact patches.
+- **The fallback regularizes friction rows only**: a stall in normal
+  rows (redundant normals not on one patch, a cylinder handed between
+  two body pairs) still stops, both attempts named.
+- **The energy walk's soft term covers contact rows**, not a joint's,
+  law's or coupling's friction.
+- **#19's jam holds on its case and the envelope's named variants**; the
+  hold depends on the phase at which the wheel arrives at the knot.
+- **The patch's blend costs least-norm directions** where a patch with a
+  turned member, or a sliding patch, hands its members their own rows:
+  the mixed-mu probe 1.87 s against 0.56 s before the patch; #23's full
+  scene 14,961 least-norm directions where it took 106. Recorded, not
+  budgeted; the performance batch after 1.25.0 takes it as a baseline.
+- **A coarse gap row spends its Newton budget** before it is accepted at
+  the floor: #28's full scene takes about 71 s where 1.23.1 took 10 s.
+- **A point within `SPLIT_LEAST` of a step of its border is let go at
+  the step's start**, up to `SPLIT_LEAST h |w|` early (3.9e-9 m on #18).
+- **The viewer shows the fallback's event**, not the patch's re-solves or
+  the border's let-go (summary.md and stdout count both).
+
+### What waits
+
+- **#10's full scene**: a self-locking worm lowering the load it
+  overhauls has no rigid answer below a step of about 6e-5 s (a negative
+  effective inertia), and its regularized step fails too; the energy
+  walk's soft term for loss and joint rows comes first.
+- **#25's faces side and #29's full scene**: a cylinder band handed
+  between faces of two body pairs, which neither the point split nor the
+  same-pair patch takes.
+- **#15's lever-heavy twin** and the redundancy-aware active set for
+  normal rows.
+- **#19's jam at a load or friction no variant names**: an impulse in
+  the law's normal rows.
+- The invariant tester's allowlist is empty; nothing waits there.
 
 ## 1.23.1 - fixes after the viewer batch (tag `involve-v1.23.1`, 2026-12-13)
 
