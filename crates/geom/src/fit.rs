@@ -26,8 +26,10 @@
 //!    edge: Freeman and Shapira 1975); one whose vertices lie on one
 //!    cylinder (its axis the normals' least eigenvector, its section
 //!    Kasa's algebraic circle) and on at least [`MIN_ARC_CHORDS`] flats
-//!    (facets joined across coplanar smooth edges) is a **cylinder**, or a
-//!    **bore** when its normals point at the axis; a face that is no annulus also gives each round hole in it as an
+//!    (facets grown across coplanar smooth edges, each on its flat's
+//!    seed's plane, so a fine curve's chords do not chain into one) is a
+//!    **cylinder**, or a **bore** when its normals point at the axis; a
+//!    face that is no annulus also gives each round hole in it as an
 //!    **aperture** on the same facets, out to the nearest other boundary
 //!    (rung AK.3, the owner's Q5 (a));
 //! 4. a region that is neither (rung AK.3) is reduced to its 2-D profile,
@@ -995,17 +997,10 @@ pub fn fit(vertices: &[V3], faces: &[[u32; 3]], deflection: Option<f64>) -> Fit 
         region_of[f] = id;
     }
     set_deltas(&edges, &smooth, &turns, &region_of, &mut regions);
-    // 3. planes and cylinders, a region's flats its facets joined across
-    // coplanar smooth edges (a cylinder needs MIN_ARC_CHORDS of them)
-    let mut flat_sets = Sets::new(m.f.len());
-    for (k, e) in edges.iter().enumerate() {
-        if smooth[k] && coplanar(&m, e, tol.v) {
-            flat_sets.join(e.facets[0], e.facets[1]);
-        }
-    }
-    let flat_of: Vec<u32> = (0..m.f.len())
-        .map(|f| flat_sets.find(u32::try_from(f).unwrap_or(u32::MAX)))
-        .collect();
+    // 3. planes and cylinders, a region's flats its facets grown across
+    // coplanar smooth edges on their seed's plane (a cylinder needs
+    // MIN_ARC_CHORDS of them)
+    let flat_of = flats_of(&m, &edges, &smooth, tol.v);
     let mut sags: Vec<f64> = Vec::new();
     for r in &mut regions {
         plane_or_cylinder(&m, r, &flat_of, tol.v, &mut sags);
@@ -1580,6 +1575,88 @@ fn plane_or_cylinder(m: &Mesh, r: &mut Region, flat_of: &[u32], tol_v: f64, sags
     }
 }
 
+/// Each facet's flat, labelled by the flat's least facet: facets grown
+/// across smooth edges whose two facets are coplanar (`coplanar`, within
+/// `tol`), a facet joining only when its corners lie within `tol` of the
+/// flat's seed's plane, the seeds taken largest facet first.
+///
+/// Rung AK.3's third attempt (attempt 2's verifier's defect 1): joined
+/// edge by edge alone (a union-find of the coplanar edges), the flats
+/// chained along a fine curve, whose neighbouring chords are offset by
+/// about `r δ²`, under `tol` once δ is small, so a cylinder of thousands
+/// of sides (or a small pin far from the origin) was one flat and refused
+/// as no curve. Testing a candidate against the region's model and not the
+/// neighbour it is reached from is region growing's remedy for that
+/// leakage (Rabbani et al. 2006; CGAL's Shape Detection); the largest
+/// facet is the seed whose normal its float32 corners disturb least.
+fn flats_of(m: &Mesh, edges: &[Edge], smooth: &[bool], tol: f64) -> Vec<u32> {
+    let n = m.f.len();
+    // each facet's neighbours across a smooth, coplanar edge, as offsets
+    // into one list (a CSR adjacency)
+    let pairs: Vec<[u32; 2]> = edges
+        .iter()
+        .enumerate()
+        .filter(|&(k, e)| smooth[k] && coplanar(m, e, tol))
+        .map(|(_, e)| [e.facets[0], e.facets[1]])
+        .collect();
+    let mut start = vec![0_usize; n + 1];
+    for p in &pairs {
+        start[p[0] as usize + 1] += 1;
+        start[p[1] as usize + 1] += 1;
+    }
+    for i in 0..n {
+        start[i + 1] += start[i];
+    }
+    let mut next = start.clone();
+    let mut adj = vec![0_u32; start[n]];
+    for p in &pairs {
+        for (a, b) in [(p[0], p[1]), (p[1], p[0])] {
+            adj[next[a as usize]] = b;
+            next[a as usize] += 1;
+        }
+    }
+    let mut order: Vec<u32> = (0..n)
+        .map(|f| u32::try_from(f).unwrap_or(u32::MAX))
+        .collect();
+    order.sort_by(|&a, &b| {
+        m.a2[b as usize]
+            .total_cmp(&m.a2[a as usize])
+            .then(a.cmp(&b))
+    });
+    let mut flat_of = vec![u32::MAX; n];
+    let mut stack: Vec<u32> = Vec::new();
+    let mut members: Vec<u32> = Vec::new();
+    for &seed in &order {
+        if flat_of[seed as usize] != u32::MAX {
+            continue;
+        }
+        let (p0, nrm) = (m.vtx(m.f[seed as usize][0]), m.n[seed as usize]);
+        let on = |g: u32| {
+            m.f[g as usize]
+                .into_iter()
+                .all(|v| dot(sub(m.vtx(v), p0), nrm).abs() <= tol)
+        };
+        members.clear();
+        flat_of[seed as usize] = seed;
+        members.push(seed);
+        stack.push(seed);
+        while let Some(f) = stack.pop() {
+            for &g in &adj[start[f as usize]..start[f as usize + 1]] {
+                if flat_of[g as usize] == u32::MAX && on(g) {
+                    flat_of[g as usize] = seed;
+                    members.push(g);
+                    stack.push(g);
+                }
+            }
+        }
+        let least = members.iter().copied().min().unwrap_or(seed);
+        for &g in &members {
+            flat_of[g as usize] = least;
+        }
+    }
+    flat_of
+}
+
 /// How many flats a region's facets lie on (`flat_of`: each facet's).
 fn flats(r: &Region, flat_of: &[u32]) -> usize {
     let mut ids: Vec<u32> = r.facets.iter().map(|&f| flat_of[f as usize]).collect();
@@ -1684,6 +1761,41 @@ mod tests {
         for p in &fit.patches[3..] {
             assert!(matches!(p.shape, Shape::Circle { a: None, .. }));
             assert_eq!(p.count, Count::Edges(n));
+        }
+    }
+
+    /// A fine cylinder is one, however small its chords' turn (rung AK.3's
+    /// third attempt, attempt 2's verifier's defect 1): two neighbouring
+    /// chords are offset by about `r δ²`, under the vertex tolerance once
+    /// the sides are many or the part is far from the origin, so flats
+    /// joined edge by edge chained round the whole circle into one flat
+    /// and the cylinder, under `MIN_ARC_CHORDS` flats, was reported
+    /// unfitted. Each case's sides are past where the chaining began: a
+    /// 10 mm cylinder at the origin (about 9000 sides) and a 1 mm pin
+    /// 0.2 m out (about 700).
+    #[test]
+    fn a_fine_cylinder_is_a_cylinder_near_or_far_from_the_origin() {
+        for (n, r, h, x) in [
+            (16_384, 0.01, 0.02, 0.0),
+            (1024, 0.001, 0.002, 0.2),
+            (2048, 0.001, 0.002, 0.2),
+        ] {
+            let (mut v, f) = prism(n, r, h);
+            for p in &mut v {
+                p[0] += x;
+            }
+            let fit = fit(&v, &f, None);
+            let Some(Shape::Cylinder { radius, .. }) = fit.patches.first().map(|p| &p.shape) else {
+                panic!(
+                    "{n} sides of {r} m at x {x}: no cylinder: {:?}",
+                    fit.unfitted
+                );
+            };
+            assert!((radius - r).abs() < 1e-6 * r, "{n} sides: radius {radius}");
+            // every side's sagitta, r (1 - cos(π / n)), is under the
+            // float32 floor here, so the deflection is that floor and
+            // `curved` is false: the cylinder is fitted all the same
+            assert_eq!(fit.patches[0].count, Count::Facets(2 * n), "{n} sides");
         }
     }
 
