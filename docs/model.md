@@ -1804,7 +1804,22 @@ is the distance to the border's nearest point less the patch's radius,
 with no sign, so a part passing the end of a face rounds its corner and
 goes on. A patch that has gone behind a face beyond its extent is held
 open until it is clear of the face's plane again, so a face is never met
-from behind.
+from behind. A point (a face's `point`, of no radius) that a load holds
+on a face and a step carries past its border is let go there, since
+1.24.0: a corner of no radius holds nothing, and the point,
+pressed behind the plane by the load it bore, would come back under the
+face's extent within a fraction of a microsecond, where the face would
+read it as passing through. A step that does not converge with such a
+point is split at the instant the point reaches the border, found along
+the step's start rates as a law's crest is, each part one halving deeper
+(the split line of `summary.md`); the point is let go at that instant and
+held open while it is less than `solver.stop_past` (1e-6) m in front of
+the plane, and from there on as any patch behind a face. Where the
+halvings cannot locate the instant, the point is let go over the whole
+step that crosses. `summary.md` counts both, "N loaded points let go at
+their face's border". A step that solves carrying such a point past its
+border is taken as it solved (a latch's nose leaving its tooth), and a
+patch with a radius rounds the corner as above.
 
 **A free part's landing.** The design check judges a contact at the
 poses of its stroke ("The design check"), and the stroke moves only what
@@ -2127,6 +2142,8 @@ pads of unequal `mu` each within its own box under a tilting tray),
 `tests/ladders/contact_coplanar_frames/` (its third attempt: those pads
 with one pad's frame turned 45 degrees, each within its own box along its
 own tangents),
+`tests/ladders/contact_border_drop/` (rung AI.9: a pin carried past its
+ramp's top border, let go at the crossing and at its spring's rest),
 `four_coplanar_pads_have_a_mean_two_tilts_and_one_null_mode`,
 `two_members_at_one_point_have_the_mean_and_one_null_mode`,
 `the_hull_holds_its_corners_and_its_inside_and_refuses_past_its_margin`,
