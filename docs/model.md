@@ -763,7 +763,9 @@ pulley spinning under a frictionless belt past a segment's rest
 length), `an_open_cord_slipping_on_a_turning_wrap_runs_its_segment_out`
 (an open cord's slip, the limit), `docs/examples/20-belt/claims.json` (a turntable's speed ratio,
 r1 / r2 to a millionth);
-`a_damped_cords_ratio_damps_only_the_motion_that_stretches_it` (rung AJ.13: the same damped cord along a ringing mass's motion and across it).
+`a_damped_cords_ratio_damps_only_the_motion_that_stretches_it` (rung AJ.13: the same damped cord along a ringing mass's motion and across it);
+`random_scenes_keep_the_invariants` (full tier: rung AI.10, every
+generated belt's rest length and circle of `s` at every frame).
 
 ## Nodes
 
@@ -4826,7 +4828,10 @@ tier), `faults_events_and_summary_equal_the_reference`,
 `a_magnet_pulled_off_is_one_release_and_one_holding_none`,
 `a_bumper_struck_is_one_event_a_closing_and_one_pressed_none`,
 `a_force_law_run_writes_its_release_and_strike_rows`;
-`a_contact_closes_normal_is_its_closing_steps_share_of_the_impact` (rung AJ.13), `a_periodic_laws_spell_may_pass_several_teeth`, `a_least_norm_step_is_a_loop_singular_on_every_loop_whatever_row_made_it`.
+`a_contact_closes_normal_is_its_closing_steps_share_of_the_impact` (rung AJ.13), `a_periodic_laws_spell_may_pass_several_teeth`, `a_least_norm_step_is_a_loop_singular_on_every_loop_whatever_row_made_it`;
+`random_scenes_keep_the_invariants` (full tier: rung AI.10, every
+generated contact's events and pushes against its gaps, and the same
+events under a load of half the Newton tolerance).
 
 ## The energy balance
 
@@ -4912,6 +4917,33 @@ slide) to the rounding, `start` constant, `node` and `damp` never below
 zero, `slide` not below minus the floor, and summary.md's line the last
 frame's.
 
+**On scenes nobody wrote** (since 1.24.0). The full tier also runs the
+invariant tester (`crates/involve/tests/invariants.rs`): scenes drawn by
+a seeded generator from the format's grammar (pendulums with a joint's
+drag, slides on springs against their friction, a block pressed through
+a contact with friction, a pin lifted off a face, two hinges in a lossy
+mesh, a belt under a motor, a weight on a damped cord, one to three in a
+scene), each valid, each run at its step, at a half and at a quarter of
+it, and with a load of half `newton_tol` on one body. Each is held to
+what any run must keep, with no known answer: the record closes; the
+balance is never below minus the floor; its step-free part, extrapolated
+through the balance's first and second orders from the three steps (a
+load meeting stuck friction at the start books a second-order part at
+its first step, which two steps would read as step-free), is within the
+bound above with no named jump (the generator lays no catch and no
+corner); a belt's rest length and its circle of `s` are kept at every
+frame; every loss the record books (`node`, `damp`, `slide`, each
+coupling's loss, and the balance) changes no more from the half step to
+the quarter than from the step to the half, its largest change over the
+run (a slide stopped by its friction cancels its first-order part where
+it sticks, so the last frame alone can read the stick's own
+quantization); the contacts' events and pushes agree with their gaps to
+the row's reach; and the half-`newton_tol` load changes no event, so no
+event turns on an exact zero of a solver quantity. The seed and the
+count are printed; a scene that fails is written whole under
+`out/invariants/<seed>/`, and fails the test unless its seed is listed
+with the issue filed for it.
+
 Proved by: `the_energy_balance_holds_on_every_ladder_case`,
 `the_energy_balance_holds_on_every_docs_example`,
 `the_energy_balance_holds_on_every_golden_run` (full tier),
@@ -4929,7 +4961,11 @@ clicks, its landings named as catches), `hang_static_stretch`,
 step's booking (rung AI.3: the ladder's cup, #21's disc in a two-face
 cup, books its soft steps at the step, the term named in the walk's soft
 columns, and its balance closes; #22's dead point did too until rung
-AI.7 ran it rigid).
+AI.7 ran it rigid);
+`random_scenes_keep_the_invariants` (full tier) and
+`each_invariant_fails_on_its_defect` (rung AI.10: the invariant tester,
+and its five checks each failing on a run read back with its defect
+written in).
 
 ## The output quantities
 
