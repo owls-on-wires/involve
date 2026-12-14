@@ -639,7 +639,6 @@ impl Solver {
                 }
             })
             .collect();
-        let turned = kappa.iter().any(|&x| x > 1.0);
         let mu: Vec<f64> = p
             .members
             .iter()
@@ -655,6 +654,14 @@ impl Solver {
             .map(|(&k, &u)| u * lk[k])
             .collect();
         let bound: f64 = sb.iter().sum();
+        // a member turned by more than the step resolves: its inner box gives up more than
+        // `newton_tol` (N, the friction rows' own tolerance) of its own bound, `s_i (1 - 1 /
+        // kappa_i)`, the inner bound `sb_i` times `kappa_i - 1` (no exact-zero threshold on
+        // kappa: a frame a few doubles off the lead's gives up nothing the step reads)
+        let turned = sb
+            .iter()
+            .zip(&kappa)
+            .any(|(&s, &x)| (x - 1.0) * s > self.model.newton_tol);
         let row_of = |i: usize, a: usize| kb + nk + 2 * p.members[i] + a;
         let col_f = |i: usize, b: usize| kb + nk + 2 * p.members[i] + b;
         // each member's force in the lead's frame, and the pair's total
