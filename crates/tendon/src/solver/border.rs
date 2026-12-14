@@ -30,8 +30,22 @@
 //! Counted in `border_crossings`.  At the halving's floor a crossing still farther into the
 //! step than that is let go over the whole step instead (the ruling's fallback, "released only
 //! where the split cannot locate the crossing within the halvings"), counted in
-//! `Counters::border_releases` (the run's count; not `Solver::border_releases`, rung AI.8's
-//! handover's list of the patch members it holds open for a step, which shares the name).
+//! `Counters::border_floor_releases` (named apart from `Solver::border_releases`, rung AI.8's
+//! handover's list of the patch members it holds open for a step, at rung AI.12: AI.9's
+//! verifier's minor note 7).
+//!
+//! **Why no test reaches the whole-step release** (AI.9's verifier's note 6, ruled to AI.12:
+//! a test, or the reason none can).  A step at the floor reached by halvings alone is the
+//! scene's step over `2^HALVINGS`, which is `SPLIT_LEAST` of it, so any crossing within it
+//! lies within `SPLIT_LEAST` of the scene's step of its start and is taken at the crossing
+//! (`Border::AtStart`), never released whole.  A split's first part ends at the crossing its
+//! bisection found, so the same point read again from the same start does not leave the face
+//! within it.  The release is reached only where another split (a law's crest, a cord coming
+//! taut) has made a step at the floor longer than `SPLIT_LEAST` of the scene's step and the
+//! point's path bends from its start's rates enough to cross within it: no exhibit, probe or
+//! case of the batch reaches it (AI.9's record: 0 on its three exhibits), and a scene built to
+//! would hold the coincidence, not the rule.  Its count is shown (`summary.md`'s border line)
+//! wherever it fires.
 //!
 //! A patch with a radius (a cylinder, an edge) rounds the corner: its gap beyond the border is
 //! its core's distance to the corner less its radius, whose gradient exists there, so it is
@@ -61,8 +75,7 @@ impl Solver {
     /// the split and the release read: a `point` patch, closed (not open by its flag, its
     /// normal force above `contact_force_tol`), not let go already, and
     /// neither a coplanar patch's member nor held open by AI.8's handover
-    /// (`Solver::border_releases`, AI.8's handover, not the counter `Counters::border_releases`
-    /// this module counts), whose own rules carry it past a border.
+    /// (`Solver::border_releases`, AI.8's handover), whose own rules carry it past a border.
     fn loaded_point(&self, k: usize) -> bool {
         let md = &self.model;
         let Some(c0) = self.last.ck.get(k) else {

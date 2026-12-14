@@ -637,10 +637,10 @@ fn fallback_notes(run: &Run, notes: &mut Vec<String>, after: usize) {
     // often each path was taken, the located crossing and the halving floor's whole step),
     // said only when there were any, after the patch's line, so a run that never lets one go
     // (every golden run: none has a contact) writes the lines it always did
-    let border = if c.border_crossings + c.border_releases > 0 {
+    let border = if c.border_crossings + c.border_floor_releases > 0 {
         notes.insert(
             after + soft + patch,
-            border_note(c.border_crossings, c.border_releases),
+            border_note(c.border_crossings, c.border_floor_releases),
         );
         1
     } else {
@@ -695,7 +695,7 @@ fn split_note(splits: usize, law: usize, border: usize) -> String {
 /// summary.md's line for the loaded points let go at their face's border (rung AI.9;
 /// `model.md`, "The gap and its normal"): at the crossing the split located
 /// (`Counters::border_crossings`) and over a whole step at the halving's floor, the crossing
-/// not located (`Counters::border_releases`).
+/// not located (`Counters::border_floor_releases`).
 #[must_use]
 pub fn border_note(crossings: usize, releases: usize) -> String {
     let n = crossings + releases;
@@ -1063,7 +1063,7 @@ mod tests {
             "1 loaded point let go at its face's border: 1 at the crossing located, 0 over a \
              whole step at the halving's floor"
         );
-        run.solver.counters.border_releases = 2;
+        run.solver.counters.border_floor_releases = 2;
         run.solver.counters.patch_splits = 1;
         let notes = run_notes(&run, &route, 0.0);
         assert_eq!(notes.len(), plain.len() + 2);

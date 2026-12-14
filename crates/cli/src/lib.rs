@@ -1779,10 +1779,10 @@ fn run_into(
     };
     // loaded points let go at their face's border (rung AI.9), named only when there were any,
     // after the patch's, so a run that never lets one go prints the line it always did
-    let border = if c.border_crossings + c.border_releases > 0 {
+    let border = if c.border_crossings + c.border_floor_releases > 0 {
         format!(
             ", {} let go at a border",
-            c.border_crossings + c.border_releases
+            c.border_crossings + c.border_floor_releases
         )
     } else {
         String::new()

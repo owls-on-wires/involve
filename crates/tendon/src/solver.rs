@@ -709,7 +709,7 @@ pub struct Counters {
     /// Loaded points let go over a whole step at the halving's floor (rung AI.9, the owner's
     /// ruling Q5 (a)'s fallback): the step did not converge and the crossing lay farther into
     /// it than the split could locate.  0 in a run with no contact.
-    pub border_releases: usize,
+    pub border_floor_releases: usize,
 }
 
 /// Where a reaction-read friction row's normal force comes from (rung
@@ -5742,8 +5742,10 @@ impl Solver {
                 row += 1;
             }
         }
-        // a contact's row (rung Y.3), engaged, is (g - g_ref) / gam from its two found points: one
-        // double of each over gam, as a seated stop's
+        // a contact's row (rung Y.3), engaged, is (g - g_ref) / gam from its two found points
+        // posed from its bodies' coordinates: one double of each point, and since rung AI.11b one
+        // double of each coordinate times the gap's rate on it, over gam (`contact_reach`;
+        // AI.11b's verifier's minor note 8)
         for (k, c) in ev.ck.iter().enumerate() {
             let gam = contact_gam[k];
             if self.released.contains(&k) || self.patches.iter().any(|p| p.members.contains(&k)) {
@@ -5944,7 +5946,7 @@ impl Solver {
                     self.warm = warm0;
                     self.counters.at_floor = floor0;
                     self.let_go(k);
-                    self.counters.border_releases += 1;
+                    self.counters.border_floor_releases += 1;
                     return self.step_in(h, t1, depth, done);
                 }
             }
