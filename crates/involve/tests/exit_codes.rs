@@ -1159,3 +1159,94 @@ fn exit_65_an_export_of_a_run_with_no_trajectory() {
     expect(&o, 74, &["nothing.isim", "no such file"]);
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// A binary STL of `tris` (each three corners), as an exporter writes it.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the STL's format is f32 and a u32 count"
+)]
+fn stl_of(tris: &[[[f64; 3]; 3]]) -> Vec<u8> {
+    let mut b = vec![b' '; 80];
+    b.extend_from_slice(&(tris.len() as u32).to_le_bytes());
+    for t in tris {
+        b.extend_from_slice(&[0u8; 12]);
+        for p in t {
+            for x in p {
+                b.extend_from_slice(&(*x as f32).to_le_bytes());
+            }
+        }
+        b.extend_from_slice(&[0u8; 2]);
+    }
+    b
+}
+
+#[test]
+fn involve_guides_exits_0_64_65_and_74_by_name() {
+    // rung AK.4: `involve guides` exits as `involve check` does, each
+    // refusal naming what it is about
+    let d = tmp("guides-exits");
+    std::fs::create_dir_all(&d).unwrap();
+    let post = involve_testkit::repo_root().join("docs/examples/8-mesh/post.stl");
+    // 0: the manual's post, its guides on stdout
+    let o = run(&[&"guides", &post]);
+    expect(&o, 0, &["mesh_deflection"]);
+    assert!(String::from_utf8_lossy(&o.stdout).contains("\"name\": \"cylinder-1\""));
+    // 64: no mesh, an unknown option, a kind the format does not name, a
+    // deflection out of the format's bounds
+    expect(&run(&[&"guides"]), 64, &["a mesh", "usage: involve guides"]);
+    expect(&run(&[&"guides", &post, &"--fast"]), 64, &["\"--fast\""]);
+    expect(
+        &run(&[&"guides", &post, &"--kinds", &"face,groove"]),
+        64,
+        &["\"groove\" is not a guide kind", "cylinder, bore, edge"],
+    );
+    expect(
+        &run(&[&"guides", &post, &"--deflection", &"-1"]),
+        64,
+        &["--deflection", "DEFLECTION"],
+    );
+    // 65: bytes that are no STL, a NaN coordinate, and a mesh so far from
+    // its origin that its float32 floor (2 U32 |p|max) is past the format's
+    // bound on a deflection (AK.2's verifier's note 1: one facet at 100 km)
+    let junk = d.join("junk.stl");
+    std::fs::write(&junk, b"solid nothing here\nendsolid\x00\x01").unwrap();
+    expect(&run(&[&"guides", &junk]), 65, &[junk.to_str().unwrap()]);
+    let nan = involve_testkit::repo_root().join("crates/scene/tests/fixtures/nan_binary.stl");
+    expect(&run(&[&"guides", &nan]), 65, &["NaN"]);
+    let far = d.join("far.stl");
+    let k = 1e5;
+    std::fs::write(
+        &far,
+        stl_of(&[[[k, k, k], [k + 0.01, k, k], [k, k + 0.01, k]]]),
+    )
+    .unwrap();
+    let o = run(&[&"guides", &far]);
+    let bound = format!(
+        "past the format's bound of {:e} m",
+        involve_scene::validate::DEFLECTION.hi
+    );
+    expect(
+        &o,
+        65,
+        &[
+            far.to_str().unwrap(),
+            "the inferred mesh_deflection",
+            "the float32 floor",
+            &bound,
+            "--deflection",
+            "nearer its body's origin",
+        ],
+    );
+    assert!(o.stdout.is_empty(), "nothing printed past the bound");
+    // the same mesh given a deflection in bounds is fitted
+    expect(
+        &run(&[&"guides", &far, &"--deflection", &"1e-3"]),
+        0,
+        &["as given"],
+    );
+    // 74: no such file, a folder
+    let none = d.join("none.stl");
+    expect(&run(&[&"guides", &none]), 74, &[none.to_str().unwrap()]);
+    expect(&run(&[&"guides", &d]), 74, &[d.to_str().unwrap()]);
+    let _ = std::fs::remove_dir_all(&d);
+}
