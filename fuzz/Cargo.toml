@@ -84,6 +84,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "guides"
+path = "fuzz_targets/guides.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "viewer_mesh"
 path = "fuzz_targets/viewer_mesh.rs"
 test = false
