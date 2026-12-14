@@ -174,23 +174,33 @@ The full tier also runs the invariant tester
 from the ladder: `SCENES` scenes drawn from `SEED` by the generator in
 `involve-testkit` (`scenegen`, splitmix64, no dependency), each valid,
 each run at its step, at h / 2 and h / 4 and under a load of half
-`newton_tol`, and held to five invariants that need no known answer
-(`docs/model.md`, "The energy balance"). It prints the seed, the count
-and a row a scene. A scene that fails is written whole to
-`out/invariants/<seed>/` (its four scenes and a `README.md` with each
-failure's numbers; `involve run h.json --out o --no-pack --no-check`
-reproduces it) and fails the test. Read it as any first red: a failure
-of the model is filed as an issue with the folder as its exhibit, and
-its seed goes on the test's `ALLOWLIST` beside the issue's number until
-the fix (the owner's ruling Q4 (b) of 1.24.0: never silent, the list
-printed and counted, a listed seed that holds fails until it leaves the
-list, and a release with a listed seed names it in its CHANGELOG
-section); a failure of the generator (a scene the reader refuses) or of
-a check's own derivation is fixed where it is, never listed. Its wall
-time is held to `tests/budgets.toml`'s `[wall.invariants]`.
-`cargo test -p involve --features reference --test invariants` runs it
-alone; `each_invariant_fails_on_its_defect` (the fast tier) holds each
-check able to fail.
+`newton_tol` on a body of each module (where it has a lever on the
+body's coordinate; a perturbed run equal to its base run fails), and
+held to five invariants that need no known answer (`docs/model.md`, "The
+energy balance"). It writes the seed, the count and the solver steps to
+stderr (past libtest's capture) and, with a row a scene, to
+`out/invariants/<seed>/summary.txt`, pass or fail. A scene that fails is
+written whole to `out/invariants/<seed>/` (its four scenes and a
+`README.md` with each failure's numbers; `involve run h.json --out o
+--no-pack --no-check` reproduces it) and fails the test. Read it as any
+first red: a failure of the model is filed as an issue with the folder
+as its exhibit, and its seed goes on the test's `ALLOWLIST` beside the
+issue's number until the fix (the owner's ruling Q4 (b) of 1.24.0: never
+silent, the list printed and counted, a listed seed that holds fails
+until it leaves the list, and a release with a listed seed names it in
+its CHANGELOG section); a failure of the generator (a scene the reader
+refuses) or of a check's own derivation is fixed where it is, never
+listed (1.24.0's three on seeds 1 to 3 were the bounds' own: a lightly
+damped cord, a slip onset's lag, a run that halved its steps; each term
+is derived in the test's doc). Its solver steps, the four runs of every
+scene, are held to `tests/budgets.toml`'s `[steps.invariants]` (a count,
+not a wall time: the test holds no clock; the wall time is recorded in
+`tests/runtimes.csv`). `cargo test -p involve --features reference
+--test invariants` runs it alone, and with `INVOLVE_INVARIANTS_SEED` and
+`INVOLVE_INVARIANTS_SCENES` set it runs a probe on another seed or count
+(said in its print, no step budget held);
+`each_invariant_fails_on_its_defect` (the fast tier) holds each check
+able to fail.
 
 ## Output bytes
 

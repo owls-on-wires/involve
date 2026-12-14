@@ -235,6 +235,18 @@ fn read_four(dir: &Path) -> Vec<Done> {
         .collect()
 }
 
+/// The steps of a loss's rate its comparison allows a located onset
+/// ([`losses`]): the lags of h and h / 2 differ by up to h, of h / 2 and
+/// h / 4 by up to h / 2, so h + h / 2.
+const ONSET_LAG: f64 = 1.0 + 0.5;
+
+/// The share a cord's damping `tau` passes `RHO` below, as a share of the
+/// step: 1 / z where z^2 / ((2 + z)(4 + z)) = `RHO` = 1/8, i.e.
+/// 7 z^2 - 6 z - 8 = 0 ([`share`]), so 7 / (3 + 65^(1/2)).
+fn tau_crossing() -> f64 {
+    7.0 / (3.0 + 65f64.sqrt())
+}
+
 /// The refinement's fourth step, h / 8: run only for a scene one of whose
 /// runs at h, h / 2 and h / 4 halved a step ([`refinement`]).
 const FINER: (&str, Variant) = ("h8", Variant::Refined(8));
@@ -743,7 +755,7 @@ fn losses(runs: [&Done; 3]) -> (Vec<LossRow>, Vec<String>) {
                     let dt = t[i] - t[i - 1];
                     rate = rate.max((l1[i] - l1[i - 1]).abs() / dt);
                 }
-                1.5 * h * rate
+                ONSET_LAG * h * rate
             })
             .collect();
         // the halved steps' term ([`refinement`]): each run's first-order
@@ -1610,7 +1622,7 @@ fn the_refinements_terms_are_their_derivations() {
             );
         }
     }
-    let crossing = (3.0 + 65f64.sqrt()) / 7.0;
+    let crossing = 1.0 / tau_crossing();
     assert!((limit(crossing) - RHO).abs() < 1e-15, "{}", limit(crossing));
     // `share` on a one-hang scene: its cord's damping given by hand
     let g = (0..10_000)
@@ -1657,9 +1669,10 @@ fn the_refinements_terms_are_their_derivations() {
 /// `docs/model.md`'s paragraph on the tester ("The energy balance", "On
 /// scenes nobody wrote") states the generator's numbers as the code has them
 /// (ground rule 9): the modules a scene holds, one to
-/// `scenegen::MAX_MODULES`, and the metamorphic load, [`PERTURB_SHARE`] of
-/// `newton_tol`, each read here from its constant and written as the page
-/// words it.
+/// `scenegen::MAX_MODULES`, the metamorphic load, [`PERTURB_SHARE`] of
+/// `newton_tol` on a body of each module, and the halved share past which
+/// the refinement reads a halving finer, [`HALVED_MAX`], a quarter of `RHO`,
+/// each read here from its constant and written as the page words it.
 #[test]
 fn the_model_page_states_the_testers_numbers() {
     let page = std::fs::read_to_string(involve_testkit::repo_root().join("docs/model.md")).unwrap();
@@ -1675,8 +1688,21 @@ fn the_model_page_states_the_testers_numbers() {
         0.25 => "a quarter of",
         x => panic!("PERTURB_SHARE {x}: say it on docs/model.md and here"),
     };
-    let load = format!("a load of {share} `newton_tol` on one body");
+    let load = format!("a load of {share} `newton_tol` on one body of each module");
     assert!(flat.contains(&load), "docs/model.md: no {load:?}");
     let changes = format!("the {share}-`newton_tol` load changes no event");
     assert!(flat.contains(&changes), "docs/model.md: no {changes:?}");
+    let quarter = match RHO / HALVED_MAX {
+        4.0 => "a quarter of the walk's share",
+        x => panic!("RHO / HALVED_MAX {x}: say it on docs/model.md and here"),
+    };
+    let halved = format!("more than {quarter} of its time at halved steps");
+    assert!(flat.contains(&halved), "docs/model.md: no {halved:?}");
+    let tau = format!("below `tau` of about {:.2} h", tau_crossing());
+    assert!(flat.contains(&tau), "docs/model.md: no {tau:?}");
+    let lag = match ONSET_LAG {
+        1.5 => "one and a half steps of its rate",
+        x => panic!("ONSET_LAG {x}: say it on docs/model.md and here"),
+    };
+    assert!(flat.contains(lag), "docs/model.md: no {lag:?}");
 }

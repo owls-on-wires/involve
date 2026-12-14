@@ -525,3 +525,15 @@ AJ.10,10.9,9bd5669c
 AJ.11,10.8,6649ec40
 AJ.12,10.6,21e43dd4
 AJ.13,10.6,143fb0c7
+# The AI.10 row (rung AI.10, 1.24.0's item 9): not a gate's or a ladder
+# walk's time, so it compares with no row above. It is the invariant
+# tester's own wall time, `random_scenes_keep_the_invariants` as its
+# print gives it (seed 20261214, 500 scenes, four runs each, 8,058,418
+# solver steps), measured 2026-12-14 at the commit that moved its budget
+# from the clock to the step count (tests/budgets.toml's
+# [steps.invariants]; the owner's direction of 2026-12-12: no test holds
+# a wall time). The dev profile's (`cargo test -p involve --features
+# reference --test invariants`, opt-level 1), 20 threads, under a load
+# average of 8 to 10 from work outside this session; the release
+# profile, CI's full tier, took 13.8 s with the same step count.
+AI.10,17.0,143d650e

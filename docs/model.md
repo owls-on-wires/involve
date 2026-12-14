@@ -4924,25 +4924,37 @@ drag, slides on springs against their friction, a block pressed through
 a contact with friction, a pin lifted off a face, two hinges in a lossy
 mesh, a belt under a motor, a weight on a damped cord, one to three in a
 scene), each valid, each run at its step, at a half and at a quarter of
-it, and with a load of half `newton_tol` on one body. Each is held to
-what any run must keep, with no known answer: the record closes; the
-balance is never below minus the floor; its step-free part, extrapolated
-through the balance's first and second orders from the three steps (a
-load meeting stuck friction at the start books a second-order part at
-its first step, which two steps would read as step-free), is within the
-bound above with no named jump (the generator lays no catch and no
-corner); a belt's rest length and its circle of `s` are kept at every
-frame; every loss the record books (`node`, `damp`, `slide`, each
-coupling's loss, and the balance) changes no more from the half step to
-the quarter than from the step to the half, its largest change over the
-run (a slide stopped by its friction cancels its first-order part where
-it sticks, so the last frame alone can read the stick's own
-quantization); the contacts' events and pushes agree with their gaps to
-the row's reach; and the half-`newton_tol` load changes no event, so no
-event turns on an exact zero of a solver quantity. The seed and the
-count are printed; a scene that fails is written whole under
-`out/invariants/<seed>/`, and fails the test unless its seed is listed
-with the issue filed for it.
+it, and with a load of half `newton_tol` on one body of each module,
+placed where it has a lever on that body's coordinate (a hinge's off its
+axis, a slide's along it). Each is held to what any run must keep, with
+no known answer: the record closes; the balance is never below minus the
+floor; its step-free part, extrapolated through the balance's first and
+second orders from the three steps (a load meeting stuck friction at the
+start books a second-order part at its first step, which two steps would
+read as step-free), is within the bound above with no named jump (the
+generator lays no catch and no corner), its share widened where a cord's
+own damping `tau` is light beside the step's: the step takes the share
+`z / (1 + z)` of a mode's loss, `z = h / tau`, rational in h, which the
+extrapolation leaves `z^2 / ((2 + z)(4 + z))` of, past the walk's share
+below `tau` of about 0.63 h; a belt's rest length and its circle of `s`
+are kept at every frame; every loss the record books (`node`, `damp`,
+`slide`, each coupling's loss, and the balance) changes no more from the
+half step to the quarter than from the step to the half, its largest
+change over the run (a slide stopped by its friction cancels its
+first-order part where it sticks, so the last frame alone can read the
+stick's own quantization), allowing a slip's onset its lag (a threshold
+the step locates at its end starts a loss up to a step late, so up to
+one and a half steps of its rate between the comparisons); a run that
+spent more than a quarter of the walk's share of its time at halved
+steps was at half its step there, and the three are then read a halving
+finer (at a half, a quarter and an eighth); the contacts' events and
+pushes agree with their gaps to the row's reach; and the
+half-`newton_tol` load changes no event, so no event turns on an exact
+zero of a solver quantity, while the perturbed run's frames differ from
+the run's (a load that moves nothing checks nothing). The seed, the
+count and the steps are printed; a scene that fails is written whole
+under `out/invariants/<seed>/`, and fails the test unless its seed is
+listed with the issue filed for it.
 
 Proved by: `the_energy_balance_holds_on_every_ladder_case`,
 `the_energy_balance_holds_on_every_docs_example`,
@@ -4962,10 +4974,12 @@ step's booking (rung AI.3: the ladder's cup, #21's disc in a two-face
 cup, books its soft steps at the step, the term named in the walk's soft
 columns, and its balance closes; #22's dead point did too until rung
 AI.7 ran it rigid);
-`random_scenes_keep_the_invariants` (full tier) and
-`each_invariant_fails_on_its_defect` (rung AI.10: the invariant tester,
-and its five checks each failing on a run read back with its defect
-written in).
+`random_scenes_keep_the_invariants` (full tier),
+`each_invariant_fails_on_its_defect` and
+`the_refinements_terms_are_their_derivations` (rung AI.10: the invariant
+tester, its checks each failing on a run read back with its defect
+written in, and the extrapolation's term for a lightly damped cord
+against its closed form).
 
 ## The output quantities
 
