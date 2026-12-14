@@ -471,9 +471,9 @@ const CASES: &[&dyn Case] = &[
     &ContactDragHeld,
     &ContactLatchTrip,
     // rung AI.7, attempt 3: #14's Coulomb side, the wheel's train braked to rest at the scene's
-    // newton_tol 1e-12, red on 1.24.0's step before AI.7 (613 steps regularized, the hold's
-    // split least-norm) and at the rule's first two attempts (2), green with the brake's tangent
-    // kept before the drags
+    // newton_tol 1e-12, red on 1.24.0's step before AI.7 (c9cdd580: 27 steps regularized, the
+    // hold's split least-norm) and at the rule's first two attempts (0a4b1cde: 4), green with
+    // the brake's tangent kept before the drags (f9fd7937: none)
     &CouplingBrakeRest,
 ];
 
@@ -862,9 +862,10 @@ impl Case for ContactLatchTrip {
 ///
 /// At rest the brake's tangent and the three drags each fix the wheel's one rate: the stick
 /// of all four is singular, and on 1.24.0's step before AI.7 the split went to least-norm (the
-/// brake 0.892 N, the bike's drag 0.103 N) and 613 steps to the regularized fallback; at
-/// AI.7's first two attempts the brake's tangent was never kept, the bike's drag (0.4 N) was
-/// kept and could not hold the hill, and the rule's choice went round (2 steps regularized).
+/// brake 0.892 N, the bike's drag 0.103 N) and 27 steps to the regularized fallback (the
+/// binary of c9cdd580 on this scene); at AI.7's first two attempts the brake's tangent was
+/// never kept, the bike's drag (0.4 N) was kept and could not hold the hill, and the rule's
+/// choice went round (4 steps regularized, 0a4b1cde's binary).
 /// With the pressed contact's tangent kept before the drags, the brake holds and each drag is
 /// determined, 0 at rest.  Derived:
 ///
@@ -883,9 +884,10 @@ impl Case for ContactLatchTrip {
 ///   here), so a rate at rest resolves to one double of the brake's world point `p` over h, at
 ///   most `eps |p| / h`, and the momentum row's `M (v1 - v0) / h` carries twice that, `2 M eps
 ///   |p| / h^2`, M the shoe's mass for the normal and the train's at the tread for the
-///   friction, `I_w / R^2 + m_bike (r_pitch / R)^2 + I_odo (rho / R)^2` (measured at the
-///   scene's lay: 5.6e-12 N and 4.6e-11 N against 9.9e-12 N and 2.4e-9 N; moved, both grow
-///   with the moved positions' doubles);
+///   friction, `I_w / R^2 + m_bike (r_pitch / R)^2 + I_odo (rho / R)^2` (at the scene's lay,
+///   f9fd7937: misses 3.8e-12 N and 7.1e-12 N against tolerances of 1.6e-11 N and 3.3e-9 N,
+///   `2 newton_tol + 2 M eps |p| / h^2` with the shoe's 0.0036 kg and the train's 0.85 kg;
+///   moved, both tolerances grow with the moved positions' doubles);
 /// - **at rest**: each drag 0 then (the determined rows at rest), the largest within
 ///   `newton_tol`.
 ///
