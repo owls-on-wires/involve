@@ -3464,6 +3464,7 @@ fn a_contact_raises_the_version_written() {
         cases,
         [
             "contact_detent",
+            "contact_dog_catch",
             "contact_journal",
             "contact_latch",
             "contact_lever_drag",
@@ -3474,7 +3475,8 @@ fn a_contact_raises_the_version_written() {
             "thread_pushed"
         ],
         "rung Y.1's six, the pin's journal a case of its own since rung Y.3, and (rung AJ.11, \
-         1.23.1) #27's pair, a contact pressing a world slide and a screw, in the contact's fields"
+         1.23.1) #27's pair, a contact pressing a world slide and a screw, and (rung AI.11b) #28's \
+         dog clutch's catch, in the contact's fields"
     );
     for name in &cases {
         let d = ladder_doc(name);
