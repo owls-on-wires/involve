@@ -44,7 +44,7 @@ use involve_tendon::interp::interp;
 
 use crate::event::{Event, Value};
 use crate::guides::{Code, Compiled, SampleError, compile, curvature_radius, sample, sample_count};
-use involve_scene::guides::HUGE;
+use involve_scene::guides::{Guide, HUGE};
 use involve_scene::stl::Cause;
 
 /// Why the checks could not be made (Python raises there and the run
@@ -1125,18 +1125,6 @@ pub const DENSE_MAX: usize = 1 << 22;
 /// # Errors
 ///
 /// A body's mesh that is missing or does not read, or a guide that cannot be compiled.
-#[expect(
-    clippy::many_single_char_names,
-    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
-)]
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "counts, indices and whole turns far below 2^53: exact in f64"
-)]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one guide's judgement in the order the rule states it: sample, resample, count, place"
-)]
 pub fn guide_verdicts(scene: &Scene) -> Result<Vec<GuideVerdict>, CheckError> {
     if !scene.bodies.iter().any(|b| !b.guides.is_empty()) {
         return Ok(Vec::new());
@@ -1159,11 +1147,9 @@ pub fn guide_verdicts(scene: &Scene) -> Result<Vec<GuideVerdict>, CheckError> {
                 b.name
             ))
         })??;
-        let mq = MeshQuery::from_arrays(&m.vertices, &m.faces);
-        let vf = VertexFaces::new(mq.vertices.len(), &mq.faces);
+        let mj = MeshJudge::new(&m.vertices, &m.faces);
         for (i, g) in b.guides.iter().enumerate() {
-            let cg = compile(g);
-            let err = |e: SampleError| {
+            let mut v = mj.verdict(g, sp, declared).map_err(|e| {
                 // the guide as the scene reader names a field
                 // (`bodies[2](drum).guides[0](top)`)
                 let gl = g
@@ -1171,87 +1157,129 @@ pub fn guide_verdicts(scene: &Scene) -> Result<Vec<GuideVerdict>, CheckError> {
                     .as_deref()
                     .map_or(String::new(), |n| format!("({n})"));
                 CheckError::data(format!("bodies[{bi}]({}).guides[{i}]{gl}: {}", b.name, e.0))
-            };
-            let mut j = judge(&mq, &vf, &cg, sp, declared, declared).map_err(err)?;
-            let mut not_resampled = None;
-            if j.least() > TOLERANCE_DEFLECTIONS * declared
-                && j.deflection > declared
-                && curvature_radius(&cg).is_finite()
-            {
-                let dense = declared * declared / (4.0 * j.deflection);
-                // the dense sampling's size before it is made (rung V.4): a
-                // guide far from a coarse mesh asks for millions of samples
-                // (V.F's verifier: 20.6 M, 2.7 GB for one cylinder 0.1 mm
-                // off); past DENSE_MAX it is judged at the first step, where
-                // it touches nowhere and is refused, and a warning says so
-                let wanted =
-                    sample_count(&cg, guide_step(sp, dense, &cg), helix_along(sp, dense, &cg));
-                match wanted {
-                    Some(k) if k <= DENSE_MAX => {
-                        j = judge(&mq, &vf, &cg, sp, declared, dense).map_err(err)?;
-                    }
-                    k => not_resampled = Some(k.unwrap_or(usize::MAX)),
-                }
-            }
-            let n = j.x.len();
-            let tol = TOLERANCE_DEFLECTIONS * j.deflection;
-            let least = j.least();
-            let on: Vec<bool> = j.off.iter().map(|&o| o <= tol).collect();
-            let inside: Vec<bool> = j.sd.iter().map(|&d| d < -tol).collect();
-            let uncovered: Vec<bool> = on.iter().zip(&inside).map(|(&o, &i)| !o && !i).collect();
-            let samples_on = on.iter().filter(|&&o| o).count();
-            let samples_inside = inside.iter().filter(|&&i| i).count();
-            // the first largest, an infinite distance counting as the largest
-            let key = |v: f64| if v.is_finite() { v } else { 1e300 };
-            let mut k = 0;
-            for q in 1..n {
-                if key(j.off[q]) > key(j.off[k]) {
-                    k = q;
-                }
-            }
-            let worst = j.off.get(k).copied().unwrap_or(0.0);
-            let touches = least <= TOLERANCE_DEFLECTIONS * declared;
-            let covered = samples_on as f64 >= MIN_COVERAGE * n as f64;
-            let any_wrong = j.wrong.iter().any(|&w| w);
-            let on_mesh = n == 0 || (touches && covered && samples_inside == 0 && !any_wrong);
-            let w = if samples_inside > 0 {
-                // the deepest: the first least signed distance
-                let mut d = 0;
-                for q in 1..n {
-                    if j.sd[q] < j.sd[d] || j.sd[d].is_nan() {
-                        d = q;
-                    }
-                }
-                d
-            } else if (!touches || !covered) || !any_wrong {
-                k
-            } else {
-                j.wrong.iter().position(|&w| w).unwrap_or(k)
-            };
-            let any_uncovered = uncovered.iter().any(|&u| u);
-            out.push(GuideVerdict {
-                body: b.name.clone(),
-                guide: i,
-                name: g.name.clone(),
-                kind: g.kind().into(),
-                samples: n,
-                samples_on,
-                samples_inside,
-                least,
-                worst,
-                at: j.x.get(w).copied().unwrap_or([f64::NAN; 3]),
-                distance: j.off.get(w).copied().unwrap_or(0.0),
-                facing_wrong: j.wrong.iter().filter(|&&w| w).count(),
-                facets: j.facets,
-                deflection: j.deflection,
-                tolerance: tol,
-                uncovered: any_uncovered.then(|| uncovered_extent(&cg, &j.x, &uncovered)),
-                on_mesh,
-                not_resampled,
-            });
+            })?;
+            v.body.clone_from(&b.name);
+            v.guide = i;
+            out.push(v);
         }
     }
     Ok(out)
+}
+
+/// A mesh ready to judge guides on (rung AK.2 of 1.25.0): its hierarchy
+/// and each vertex's facets, built once.  [`MeshJudge::verdict`] is
+/// [`guide_verdicts`]' per-mesh core, the one rule the start check and the
+/// fitter (`crate::fit`) both judge a guide by.
+pub struct MeshJudge {
+    mq: MeshQuery,
+    vf: VertexFaces,
+}
+
+impl MeshJudge {
+    /// The mesh's query structures, from its vertices and facets (the
+    /// body's frame).
+    #[must_use]
+    pub fn new(vertices: &[V3], faces: &[[u32; 3]]) -> Self {
+        let mq = MeshQuery::from_arrays(vertices, faces);
+        let vf = VertexFaces::new(mq.vertices.len(), &mq.faces);
+        Self { mq, vf }
+    }
+
+    /// One guide judged on this mesh by [`guide_verdicts`]' rule, at the
+    /// particle spacing `sp` and the declared deflection `declared`; its
+    /// `body` is empty and its `guide` 0 (the caller's to set).
+    ///
+    /// # Errors
+    ///
+    /// A guide whose samples cannot be made.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "counts, indices and whole turns far below 2^53: exact in f64"
+    )]
+    pub fn verdict(&self, g: &Guide, sp: f64, declared: f64) -> Result<GuideVerdict, SampleError> {
+        let (mq, vf) = (&self.mq, &self.vf);
+        let cg = compile(g);
+        let mut j = judge(mq, vf, &cg, sp, declared, declared)?;
+        let mut not_resampled = None;
+        if j.least() > TOLERANCE_DEFLECTIONS * declared
+            && j.deflection > declared
+            && curvature_radius(&cg).is_finite()
+        {
+            let dense = declared * declared / (4.0 * j.deflection);
+            // the dense sampling's size before it is made (rung V.4): a
+            // guide far from a coarse mesh asks for millions of samples
+            // (V.F's verifier: 20.6 M, 2.7 GB for one cylinder 0.1 mm
+            // off); past DENSE_MAX it is judged at the first step, where
+            // it touches nowhere and is refused, and a warning says so
+            let wanted = sample_count(&cg, guide_step(sp, dense, &cg), helix_along(sp, dense, &cg));
+            match wanted {
+                Some(k) if k <= DENSE_MAX => {
+                    j = judge(mq, vf, &cg, sp, declared, dense)?;
+                }
+                k => not_resampled = Some(k.unwrap_or(usize::MAX)),
+            }
+        }
+        let n = j.x.len();
+        let tol = TOLERANCE_DEFLECTIONS * j.deflection;
+        let least = j.least();
+        let on: Vec<bool> = j.off.iter().map(|&o| o <= tol).collect();
+        let inside: Vec<bool> = j.sd.iter().map(|&d| d < -tol).collect();
+        let uncovered: Vec<bool> = on.iter().zip(&inside).map(|(&o, &i)| !o && !i).collect();
+        let samples_on = on.iter().filter(|&&o| o).count();
+        let samples_inside = inside.iter().filter(|&&i| i).count();
+        // the first largest, an infinite distance counting as the largest
+        let key = |v: f64| if v.is_finite() { v } else { 1e300 };
+        let mut k = 0;
+        for q in 1..n {
+            if key(j.off[q]) > key(j.off[k]) {
+                k = q;
+            }
+        }
+        let worst = j.off.get(k).copied().unwrap_or(0.0);
+        let touches = least <= TOLERANCE_DEFLECTIONS * declared;
+        let covered = samples_on as f64 >= MIN_COVERAGE * n as f64;
+        let any_wrong = j.wrong.iter().any(|&w| w);
+        let on_mesh = n == 0 || (touches && covered && samples_inside == 0 && !any_wrong);
+        let w = if samples_inside > 0 {
+            // the deepest: the first least signed distance
+            let mut d = 0;
+            for q in 1..n {
+                if j.sd[q] < j.sd[d] || j.sd[d].is_nan() {
+                    d = q;
+                }
+            }
+            d
+        } else if (!touches || !covered) || !any_wrong {
+            k
+        } else {
+            j.wrong.iter().position(|&w| w).unwrap_or(k)
+        };
+        let any_uncovered = uncovered.iter().any(|&u| u);
+        Ok(GuideVerdict {
+            body: String::new(),
+            guide: 0,
+            name: g.name.clone(),
+            kind: g.kind().into(),
+            samples: n,
+            samples_on,
+            samples_inside,
+            least,
+            worst,
+            at: j.x.get(w).copied().unwrap_or([f64::NAN; 3]),
+            distance: j.off.get(w).copied().unwrap_or(0.0),
+            facing_wrong: j.wrong.iter().filter(|&&w| w).count(),
+            facets: j.facets,
+            deflection: j.deflection,
+            tolerance: tol,
+            uncovered: any_uncovered.then(|| uncovered_extent(&cg, &j.x, &uncovered)),
+            on_mesh,
+            not_resampled,
+        })
+    }
 }
 
 /// Python's `round(x, 9)`: the double nearest the decimal rounded to nine
