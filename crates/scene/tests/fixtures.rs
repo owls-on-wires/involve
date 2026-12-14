@@ -2454,11 +2454,14 @@ fn runners_leave_every_scene_before_them_byte_identical() {
 /// pin, a joint spring and a rack).  Rung AI.7 renames `soft_dead_point` to `dead_point_rub`
 /// (the determined-row rule settles it rigidly) and adds bin (b)'s two, the same way:
 /// `contact_drag_held` (#20, a contact with a coupling, a joint damper and a load) and
-/// `contact_latch_trip` (#15, contacts with a stop, a cord on a drum, springs and a bumper).
-const EXHIBIT_CASES: [&str; 10] = [
+/// `contact_latch_trip` (#15, contacts with a stop, a cord on a drum, springs and a bumper);
+/// its third attempt adds `coupling_brake_rest` (#14's Coulomb side, a contact with two
+/// couplings, three drags and a damped joint spring), the same way.
+const EXHIBIT_CASES: [&str; 11] = [
     "belt_hold_slip",
     "contact_drag_held",
     "contact_latch_trip",
+    "coupling_brake_rest",
     "coupling_catch_loss",
     "coupling_idle_band",
     "dead_point_rub",

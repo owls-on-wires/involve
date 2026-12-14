@@ -1,0 +1,374 @@
+{
+ "involve_scene": 16,
+ "mesh_deflection": 2e-05,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed"
+  },
+  {
+   "name": "Anchor",
+   "kind": "fixed",
+   "position": [
+    0.15,
+    0.08,
+    -0.1
+   ]
+  },
+  {
+   "name": "Wheel",
+   "kind": "hinge",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "mass": 0.0726207,
+   "com": [
+    -7.46483e-19,
+    0.015,
+    1.11972e-18
+   ],
+   "inertia": [
+    [
+     0.000199077,
+     0.0,
+     -5.0822e-21
+    ],
+    [
+     0.0,
+     0.000395781,
+     0.0
+    ],
+    [
+     -5.0822e-21,
+     0.0,
+     0.000199077
+    ]
+   ],
+   "guides": [
+    {
+     "kind": "cylinder",
+     "name": "tread",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "radius": 0.085,
+     "z0": 0.008,
+     "z1": 0.022
+    }
+   ]
+  },
+  {
+   "name": "Bike",
+   "kind": "slide",
+   "position": [
+    0,
+    0.06,
+    0.085
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "mass": 0.8,
+   "com": [
+    0.0,
+    0.0,
+    0.015
+   ],
+   "inertia": [
+    [
+     0.000346667,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.00106667,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0012
+    ]
+   ]
+  },
+  {
+   "name": "Shoe",
+   "kind": "slide",
+   "position": [
+    -0.08600000000000001,
+    0.015,
+    0
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "mass": 0.0035712,
+   "com": [
+    -0.005,
+    0.0,
+    0.0
+   ],
+   "inertia": [
+    [
+     2.14272e-07,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     2.01178e-07,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     7.26144e-08
+    ]
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "pad",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ],
+     "u": [
+      0,
+      1,
+      0
+     ],
+     "u0": -0.005,
+     "u1": 0.005,
+     "v0": -0.01,
+     "v1": 0.01
+    }
+   ]
+  },
+  {
+   "name": "Odometer",
+   "kind": "hinge",
+   "position": [
+    0.05,
+    0.04,
+    -0.05
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "mass": 0.00224385,
+   "com": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "inertia": [
+    [
+     8.37704e-08,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.61557e-07,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     8.37704e-08
+    ]
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 0.5,
+  "output_rate": 1000,
+  "loads": [
+   {
+    "body": "Bike",
+    "force": [
+     [
+      0,
+      0.6,
+      0,
+      0
+     ],
+     [
+      0.15,
+      0.6,
+      0,
+      0
+     ],
+     [
+      0.2,
+      0,
+      0,
+      0
+     ],
+     [
+      0.25,
+      0,
+      0,
+      0
+     ],
+     [
+      0.3,
+      -1.0,
+      0,
+      0
+     ],
+     [
+      0.5,
+      -1.0,
+      0,
+      0
+     ]
+    ]
+   },
+   {
+    "body": "Shoe",
+    "force": [
+     [
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0.2,
+      0,
+      0,
+      0
+     ],
+     [
+      0.22,
+      6.0,
+      0,
+      0
+     ],
+     [
+      0.5,
+      6.0,
+      0,
+      0
+     ]
+    ]
+   }
+  ],
+  "contacts": [
+   {
+    "name": "brake",
+    "body_a": "Wheel",
+    "guide_a": "tread",
+    "body_b": "Shoe",
+    "guide_b": "pad",
+    "mu": 0.6
+   }
+  ]
+ },
+ "solver": {
+  "mode": "tendon"
+ },
+ "tendons": {
+  "settings": {
+   "newton_tol": 1e-12
+  },
+  "cables": [
+   {
+    "name": "stay",
+    "EA": 2000,
+    "diameter": 0.001,
+    "slack": 0.05,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Frame",
+      "point": [
+       0.15,
+       0.08,
+       -0.15
+      ]
+     },
+     {
+      "type": "end",
+      "body": "Anchor",
+      "point": [
+       0,
+       0,
+       0
+      ]
+     }
+    ]
+   }
+  ],
+  "joints": [
+   {
+    "body": "Bike",
+    "drag": 0.4
+   },
+   {
+    "body": "Wheel",
+    "drag": 0.002
+   },
+   {
+    "body": "Odometer",
+    "drag": 0.0005
+   }
+  ],
+  "springs": [
+   {
+    "name": "shoe_return",
+    "joint": "Shoe",
+    "stiffness": 200.0,
+    "damping": 3.0
+   }
+  ],
+  "couplings": [
+   {
+    "name": "road",
+    "body_a": "Wheel",
+    "body_b": "Bike",
+    "pitch_radius_a": 0.085
+   },
+   {
+    "name": "odo",
+    "body_a": "Wheel",
+    "body_b": "Odometer",
+    "ratio": 0.1
+   }
+  ]
+ }
+}

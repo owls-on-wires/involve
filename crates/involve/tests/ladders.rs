@@ -470,6 +470,11 @@ const CASES: &[&dyn Case] = &[
     // (the fallback regularizes #20's, #15's latch holds a least-norm share) and green with it
     &ContactDragHeld,
     &ContactLatchTrip,
+    // rung AI.7, attempt 3: #14's Coulomb side, the wheel's train braked to rest at the scene's
+    // newton_tol 1e-12, red on 1.24.0's step before AI.7 (613 steps regularized, the hold's
+    // split least-norm) and at the rule's first two attempts (2), green with the brake's tangent
+    // kept before the drags
+    &CouplingBrakeRest,
 ];
 
 // -- each row's tolerance in its own units (rung AI.6, 1.24.0's item 8, bin (a)) -----------------------
@@ -838,6 +843,194 @@ impl Case for ContactLatchTrip {
         }
         got.push(out.run.t[last]);
         got
+    }
+}
+
+/// GitHub #14's Coulomb side (rung AI.7, attempt 3; triage 0018's `minimal`, AI.0's bin (b):
+/// four friction rows on one rate through two couplings), reduced to the wheel's train and run
+/// at the scene's own `newton_tol`, 1e-12, its meshes left out (`--no-check`), at 1000 frames
+/// a second: the bicycle's `Wheel` (a hinge) drives its `Bike` (a 0.8 kg slide) through the
+/// coupling `road` at the tread's radius and its `Odometer` through `odo` (ratio 0.1), each
+/// of the three with a drag; a push on the bike (0.6 N, ramped off by 0.2 s) rolls them, the
+/// `Shoe` (a slide on a 200 N/m return spring damped at 3 N s/m, the exhibit's damper moved onto
+/// the spring) is pressed by 6 N onto the
+/// wheel's tread through the contact `brake` (mu 0.6) from 0.2 s, and a hill's 1 N on the
+/// bike is ramped in once the wheel rests.  The exhibit's chain, crank, hub and freewheel are
+/// left out: the law stays open through the hold, and the train's rows alone carried the
+/// stalls (the 23 regularized steps of the minimal at AI.7's first two attempts were all in
+/// the rest hold, the drags' rows with the brake's tangent).
+///
+/// At rest the brake's tangent and the three drags each fix the wheel's one rate: the stick
+/// of all four is singular, and on 1.24.0's step before AI.7 the split went to least-norm (the
+/// brake 0.892 N, the bike's drag 0.103 N) and 613 steps to the regularized fallback; at
+/// AI.7's first two attempts the brake's tangent was never kept, the bike's drag (0.4 N) was
+/// kept and could not hold the hill, and the rule's choice went round (2 steps regularized).
+/// With the pressed contact's tangent kept before the drags, the brake holds and each drag is
+/// determined, 0 at rest.  Derived:
+///
+/// - **rolling**: before the brake (the shoe's load table's second row, 0.2 s), each drag the
+///   slip against its rate, `-B sign(v)`, its largest miss within `newton_tol`;
+/// - **pressed**: at the run's end the brake's normal is the shoe's load along its axis less
+///   its return spring at the gap the shoe closed, `N = |F . u| - k g0`, g0 the pad's plane's
+///   distance from the tread's axis less the tread's radius;
+/// - **held**: at the run's end the brake's friction carries the hill through the coupling,
+///   `|F_hill . u_bike| r_pitch / R` (the bike's force over the pitch radius is the wheel's
+///   moment, over the tread's radius the brake's force);
+///
+///   each of the two within twice `newton_tol` (the force's row and the momentum row it is
+///   read through) plus the inertial term's floor: the rows that hold the shoe and the train at
+///   rest read positions (the contact's world points, the couplings' coordinates, no larger
+///   here), so a rate at rest resolves to one double of the brake's world point `p` over h, at
+///   most `eps |p| / h`, and the momentum row's `M (v1 - v0) / h` carries twice that, `2 M eps
+///   |p| / h^2`, M the shoe's mass for the normal and the train's at the tread for the
+///   friction, `I_w / R^2 + m_bike (r_pitch / R)^2 + I_odo (rho / R)^2` (measured at the
+///   scene's lay: 5.6e-12 N and 4.6e-11 N against 9.9e-12 N and 2.4e-9 N; moved, both grow
+///   with the moved positions' doubles);
+/// - **at rest**: each drag 0 then (the determined rows at rest), the largest within
+///   `newton_tol`.
+///
+/// Static.
+struct CouplingBrakeRest;
+
+impl CouplingBrakeRest {
+    /// Row `row` of body `name`'s load table (None the last), its time and force.
+    fn load_row(scene: &Json, name: &str, row: Option<usize>) -> (f64, [f64; 3]) {
+        let load = arr(path(scene, &["scenario", "loads"]))
+            .iter()
+            .find(|l| st(l, "body") == name)
+            .unwrap_or_else(|| panic!("no load on {name}"));
+        let rows = arr(path(load, &["force"]));
+        let r = arr(&rows[row.unwrap_or(rows.len() - 1)]);
+        (num(&r[0]), [num(&r[1]), num(&r[2]), num(&r[3])])
+    }
+
+    /// The three drags' bodies, in the scene's order.
+    const DRAGS: [&'static str; 3] = ["Bike", "Wheel", "Odometer"];
+}
+
+impl Case for CouplingBrakeRest {
+    fn name(&self) -> &'static str {
+        "coupling_brake_rest"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc (p, n, c, r, k, h)"
+    )]
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let tol = newton_tol_of(scene);
+        let shoe = body(scene, "Shoe");
+        let wheel = body(scene, "Wheel");
+        let pad = guide_of(scene, "Shoe", "pad");
+        let tread = guide_of(scene, "Wheel", "tread");
+        let p = add(
+            v3(path(shoe, &["position"])),
+            qrot(turn_of(shoe), v3(path(pad, &["point"]))),
+        );
+        let n = qrot(turn_of(shoe), v3(path(pad, &["normal"])));
+        let c = add(
+            v3(path(wheel, &["position"])),
+            qrot(turn_of(wheel), v3(path(tread, &["point"]))),
+        );
+        let r = num(path(tread, &["radius"]));
+        let g0 = dot(sub(p, c), n).abs() - r;
+        let spring = arr(path(scene, &["tendons", "springs"]))
+            .iter()
+            .find(|s| st(s, "joint") == "Shoe")
+            .unwrap();
+        let k = num(path(spring, &["stiffness"]));
+        let push = dot(
+            Self::load_row(scene, "Shoe", None).1,
+            axis_of(scene, "Shoe"),
+        )
+        .abs();
+        let normal = push - k * g0;
+        let road = arr(path(scene, &["tendons", "couplings"]))
+            .iter()
+            .find(|c| st(c, "name") == "road")
+            .unwrap();
+        let pitch = num(path(road, &["pitch_radius_a"]));
+        let hill = dot(
+            Self::load_row(scene, "Bike", None).1,
+            axis_of(scene, "Bike"),
+        )
+        .abs();
+        let held = hill * pitch / r;
+        let odo = arr(path(scene, &["tendons", "couplings"]))
+            .iter()
+            .find(|c| st(c, "name") == "odo")
+            .unwrap();
+        let rho = num(path(odo, &["ratio"]));
+        let train = hinge_inertia(scene, "Wheel") / (r * r)
+            + mass(scene, "Bike") * (pitch / r).powi(2)
+            + hinge_inertia(scene, "Odometer") * (rho / r).powi(2);
+        let floor = |m: f64| {
+            2.0 * m * f64::EPSILON * p.iter().fold(0.0, |a: f64, x| a.max(x.abs())) / (h * h)
+        };
+        vec![
+            Expected {
+                quantity: "the drags before the brake, their largest miss of -B sign(v) (N, N m)",
+                value: 0.0,
+                tol,
+            },
+            Expected {
+                quantity: label(format!(
+                    "brake's normal at the run's end, the shoe's load {push} N less its spring \
+                     {k} N/m at the gap it closed {g0:.6} m: {normal:.9} (N)"
+                )),
+                value: normal,
+                tol: 2.0 * tol + floor(mass(scene, "Shoe")),
+            },
+            Expected {
+                quantity: label(format!(
+                    "brake's friction at the run's end, the hill {hill} N through the pitch \
+                     radius {pitch} m over the tread's {r} m: {held:.9} (N)"
+                )),
+                value: held,
+                tol: 2.0 * tol + floor(train),
+            },
+            Expected {
+                quantity: "the drags at the run's end, the largest: 0, the determined rows at rest",
+                value: 0.0,
+                tol,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let k = contact_index(sc, "brake");
+        let fr = out.run.a("friction");
+        let cols: Vec<usize> = Self::DRAGS
+            .iter()
+            .map(|b| out.run.idx("friction", &format!("{b}|")))
+            .collect();
+        let drags: Vec<f64> = Self::DRAGS
+            .iter()
+            .map(|b| {
+                let j = arr(path(sc, &["tendons", "joints"]))
+                    .iter()
+                    .find(|j| st(j, "body") == *b)
+                    .unwrap();
+                num(path(j, &["drag"]))
+            })
+            .collect();
+        let vs: Vec<Vec<f64>> = Self::DRAGS.iter().map(|b| out.run.dof("v", b)).collect();
+        let fb = frame_before(&out.run.t, Self::load_row(sc, "Shoe", Some(1)).0);
+        let last = out.run.t.len() - 1;
+        let rolling = (0..3)
+            .map(|i| (fr.at(fb, cols[i]) + drags[i] * vs[i][fb].signum()).abs())
+            .fold(0.0, f64::max);
+        let rest = (0..3)
+            .map(|i| fr.at(last, cols[i]).abs())
+            .fold(0.0, f64::max);
+        vec![
+            rolling,
+            out.run.a("contact_normal").at(last, k),
+            norm(contact_friction_at(out, k, last)),
+            rest,
+        ]
     }
 }
 
@@ -22602,6 +22795,11 @@ const FLOOR_ULPS: f64 = 16.0;
 /// and fails a run with one that is not named here, and a run named here
 /// with none.
 const CATCHES: &[(&str, &str)] = &[
+    (
+        "coupling_brake_rest",
+        "#14's brake shoe, driven onto the wheel's tread by its load's ramp and caught there, the \
+         contact's catch (rung AI.7, attempt 3)",
+    ),
     (
         "coupling_idle_band",
         "#17's gears, each caught at its band's edge as the motor's ramp spins the shaft up, and \
