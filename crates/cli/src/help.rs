@@ -251,8 +251,10 @@ usage: involve guides MESH.stl [--deflection D] [--json]
 
 Reads the STL as a scene's mesh is read (in the body's frame, metres) and
 splits its facets into patches: a face (an annulus, or the least
-rectangle about it), a cylinder or a bore, a sharp edge (straight, or a
-circle) and a rim where a bore leaves a face.  Two facets turning by less
+rectangle about it and an aperture for each round hole in it), a
+cylinder or a bore, an edge (a band tangent to a face: a fillet, straight
+or about an axis; or a sharp edge, straight or a circle) and a rim where
+a bore leaves a face.  Two facets turning by less
 than 0.5 rad are a curve's chords (OCCT's default angular deflection);
 more is a sharp edge.  Each patch is judged by the start check's own rule
 (guides_on_mesh) on this mesh before it prints: one that rule refuses is
@@ -260,8 +262,8 @@ withheld, and said so on stderr.  Prints the entries as a JSON array,
 each named KIND-K, ready to paste into a body's guides and trim; on
 stderr the mesh_deflection to give the scene, then a line a patch (its
 kind, facets or edges, and residual: the farthest its vertices are from
-it, in metres).  Fillets, tori and grooves are not fitted yet: stderr
-counts their facets as unfitted.
+it, in metres).  Grooves, cones, spheres and freeform blends are not
+fitted: stderr counts their facets as unfitted.
 
   --deflection D    the mesh's chordal deflection (m, within a scene's
                     mesh_deflection bounds: involve limits, DEFLECTION):

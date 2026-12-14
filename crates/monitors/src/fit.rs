@@ -169,6 +169,57 @@ pub fn entry(p: &Patch, name: &str) -> String {
             put("z0", num(0.0));
             put("z1", num(*length));
         }
+        Shape::Fillet {
+            point,
+            axis,
+            reference,
+            radius,
+            length,
+            b,
+        } => {
+            put("point", vec3(*point));
+            put("axis", vec3(*axis));
+            put("ref", vec3(*reference));
+            put("radius_major", num(0.0));
+            put("radius_minor", num(*radius));
+            put("z0", num(0.0));
+            put("z1", num(*length));
+            if let Some((b0, b1)) = b {
+                put("b0", num(*b0));
+                put("b1", num(*b1));
+            }
+        }
+        Shape::Torus {
+            point,
+            axis,
+            reference,
+            radius_major,
+            radius_minor,
+            a,
+            b,
+        } => {
+            put("point", vec3(*point));
+            put("axis", vec3(*axis));
+            put("ref", vec3(*reference));
+            put("radius_major", num(*radius_major));
+            put("radius_minor", num(*radius_minor));
+            range(&mut put, *a);
+            if let Some((b0, b1)) = b {
+                put("b0", num(*b0));
+                put("b1", num(*b1));
+            }
+        }
+        Shape::Aperture {
+            point,
+            normal,
+            radius,
+            radius_out,
+        } => {
+            put("point", vec3(*point));
+            put("normal", vec3(*normal));
+            put("radius", num(*radius));
+            put("radius_out", num(*radius_out));
+        }
         Shape::Rim {
             point,
             axis,

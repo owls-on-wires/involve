@@ -26,19 +26,30 @@
 //!    edge: Freeman and Shapira 1975); one whose vertices lie on one
 //!    cylinder (its axis the normals' least eigenvector, its section
 //!    Kasa's algebraic circle) is a **cylinder**, or a **bore** when its
-//!    normals point at the axis;
-//! 4. the sharp mesh edges between two regions, chained, are an **edge**
+//!    normals point at the axis; a face that is no annulus also gives each round hole in it as an
+//!    **aperture** on the same facets, out to the nearest other boundary
+//!    (rung AK.3, the owner's Q5 (a));
+//! 4. a region that is neither (rung AK.3) is reduced to its 2-D profile,
+//!    an extrusion's section or a surface of revolution's meridian (the
+//!    `profile` module: Benkő and Várady 2004; the axis of revolution by
+//!    Pottmann and Randrup 1998), whose arcs of at least
+//!    [`MIN_ARC_CHORDS`] chords are a straight **edge** (a fillet,
+//!    `radius_major` 0, when convex: a band tangent to a face is an edge,
+//!    not a cylinder) or a torus **edge**, and whose lines are fitted as
+//!    any region (faces, cylinders, bores);
+//! 5. the sharp mesh edges between two regions, chained, are an **edge**
 //!    (straight, or a circle about its axis: `radius_minor` 0, the owner's
-//!    Q4 (a): every one printed), or a **rim** where a bore meets a face
-//!    (Q5 (a));
-//! 5. a curved region's chordal **deflection** is `R (1 - cos(delta / 2))`,
-//!    R its radius and delta the largest dihedral between its facets; the
-//!    mesh's is the largest (or the one given).
+//!    Q4 (a): every one printed), or a **rim** where a bore meets a face,
+//!    its plane the face's (Q5 (a));
+//! 6. a curved region's chordal **deflection** is `R (1 - cos(delta / 2))`,
+//!    R its radius and delta the largest dihedral between its facets (a
+//!    torus's the larger of its arc's and its rings' chords'); the mesh's
+//!    is the largest (or the one given).
 //!
-//! A region that is none of these (a fillet, a torus, a groove: later
-//! rungs) is returned as [`Unfitted`], not guessed at.  The fitter only
-//! proposes: `involve-monitors`' `fit` judges every patch with the start
-//! check's own rule before it is printed.
+//! A region that is none of these (a groove, a cone, a sphere, a freeform
+//! curve's chords) is returned as [`Unfitted`], not guessed at.  The
+//! fitter only proposes: `involve-monitors`' `fit` judges every patch with
+//! the start check's own rule before it is printed.
 //!
 //! **Tolerances, derived.**  A float32 coordinate is within `U32 |x|` of
 //! the double it was rounded from (`U32 = 2^-24`, the unit roundoff), so a
@@ -73,6 +84,14 @@ pub const U32: f64 = f32::EPSILON as f64 / 2.0;
 /// normal or radius is a few vertices' difference (8 leaves a factor of
 /// two over the four a centre and a radius can each carry).
 pub const VERTEX_ULPS: f64 = 8.0;
+
+/// The fewest chords an arc of a smooth region's profile is made of (rung
+/// AK.3): three points always lie on some circle, so a bend of two chords
+/// is no evidence of a curve and stays two faces; OCCT's 0.5 rad angular
+/// deflection ([`CURVE_DIHEDRAL`]) cuts a quarter round into at least four.
+pub const MIN_ARC_CHORDS: usize = 3;
+
+mod profile;
 
 /// A patch's count: the facets fitted to a surface, or the mesh edges along
 /// a curve (a sharp edge or a rim).
@@ -161,6 +180,57 @@ pub enum Shape {
         /// The length (`z1`).
         length: f64,
     },
+    /// `edge`, straight and round (rung AK.3): a fillet, the cylinder of
+    /// `radius` round `point + z axis`, z in `[0, length]`, over `b` about
+    /// it from `reference` (`radius_major` 0, `radius_minor` the radius): a
+    /// band of a smooth region's profile tangent to a face.
+    Fillet {
+        /// A point of its axis, at its lower end (`z0` 0).
+        point: V3,
+        /// The axis (unit).
+        axis: V3,
+        /// Where `b` is measured from (unit, perpendicular to the axis).
+        reference: V3,
+        /// The radius (`radius_minor`).
+        radius: f64,
+        /// The length along the axis (`z1`).
+        length: f64,
+        /// The range about the axis, or the whole turn.
+        b: Range,
+    },
+    /// `edge`, a torus (rung AK.3): the tube of `radius_minor` round the
+    /// circle of `radius_major` about `axis` through `point`, over `a` about
+    /// the axis and `b` round the tube (from the outward radial toward
+    /// +axis).
+    Torus {
+        /// The centre.
+        point: V3,
+        /// The axis (unit).
+        axis: V3,
+        /// Where `a` is measured from.
+        reference: V3,
+        /// The circle's radius.
+        radius_major: f64,
+        /// The tube's radius.
+        radius_minor: f64,
+        /// The range about the axis, or the whole turn.
+        a: Range,
+        /// The range round the tube, or the whole tube.
+        b: Range,
+    },
+    /// `aperture` (rung AK.3, the owner's Q5 (a)): a round hole in a face
+    /// that is no annulus, the face's points between `radius` and
+    /// `radius_out` of `point`.
+    Aperture {
+        /// The hole's centre.
+        point: V3,
+        /// The face's outward normal (unit).
+        normal: V3,
+        /// The hole's radius.
+        radius: f64,
+        /// The nearest other boundary of the face from the centre.
+        radius_out: f64,
+    },
     /// `rim`: a bore's sharp exit through a plane.
     Rim {
         /// The circle's centre.
@@ -188,7 +258,10 @@ impl Shape {
             Self::Cylinder { inside: false, .. } => "cylinder",
             Self::Cylinder { inside: true, .. } => "bore",
             Self::Annulus { .. } | Self::Rectangle { .. } => "face",
-            Self::Circle { .. } | Self::Line { .. } => "edge",
+            Self::Circle { .. } | Self::Line { .. } | Self::Fillet { .. } | Self::Torus { .. } => {
+                "edge"
+            }
+            Self::Aperture { .. } => "aperture",
             Self::Rim { .. } => "rim",
         }
     }
@@ -205,8 +278,9 @@ pub struct Patch {
     pub residual: f64,
 }
 
-/// A region the fitter found no kind for (a fillet, a torus, a groove:
-/// kinds later rungs fit), or a chain of sharp edges on no line or circle.
+/// A region the fitter found no kind for (a groove, a cone, a sphere, a
+/// freeform curve's chords), or a chain of sharp edges on no line or
+/// circle.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Unfitted {
     /// Facets or mesh edges.
@@ -218,8 +292,9 @@ pub struct Unfitted {
 /// What [`fit`] returns.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fit {
-    /// The patches, in the printed order: cylinders, bores, faces, edges,
-    /// rims, each kind by its first facet (or mesh edge).
+    /// The patches, in the printed order: cylinders, bores, faces (each
+    /// with its apertures after it), round edges (fillets and tori, by
+    /// their first facet), sharp edges, rims (by their first mesh edge).
     pub patches: Vec<Patch>,
     /// The mesh's chordal deflection: the one given, else the largest
     /// curved region's sagitta, else the float32 term `2 U32 |p|max` (a
@@ -243,6 +318,8 @@ enum Surface {
         axis: V3,
         radius: f64,
     },
+    /// A piece of a decomposed region's profile (rung AK.3).
+    Torus(profile::Torus),
     None,
 }
 
@@ -253,6 +330,27 @@ struct Region {
     residual: f64,
     /// The largest dihedral across its smooth edges (rad).
     delta: f64,
+    /// An arc of an extrusion's profile (rung AK.3): a cylinder printed as
+    /// a straight `edge` when convex.
+    blend: bool,
+    /// A piece of a decomposed region's profile.
+    piece: bool,
+    /// Why it is unfitted, when a decomposition said.
+    why: Option<String>,
+}
+
+impl Region {
+    const fn new(facets: Vec<u32>) -> Self {
+        Self {
+            facets,
+            surface: Surface::None,
+            residual: f64::INFINITY,
+            delta: 0.0,
+            blend: false,
+            piece: false,
+            why: None,
+        }
+    }
 }
 
 /// The mesh as the fitter reads it: vertices welded by their exact
@@ -339,9 +437,10 @@ pub fn default_ref(axis: V3) -> V3 {
     unit(radial(w, ax))
 }
 
-/// The eigenvector of a symmetric 3 x 3's least eigenvalue (cyclic Jacobi
-/// rotations: the matrix is small and the method needs no pivoting rule).
-fn least_eigenvector(m: [[f64; 3]; 3]) -> V3 {
+/// A symmetric 3 x 3's eigenvalues and eigenvectors (the columns of the
+/// second), by cyclic Jacobi rotations: the matrix is small and the method
+/// needs no pivoting rule.
+fn jacobi(m: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3]) {
     let mut a = m;
     let mut v = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
     for _ in 0..64 {
@@ -374,9 +473,13 @@ fn least_eigenvector(m: [[f64; 3]; 3]) -> V3 {
             }
         }
     }
-    let k = (0..3)
-        .min_by(|&i, &j| a[i][i].total_cmp(&a[j][j]))
-        .unwrap_or(0);
+    ([a[0][0], a[1][1], a[2][2]], v)
+}
+
+/// The eigenvector of a symmetric 3 x 3's least eigenvalue.
+fn least_eigenvector(m: [[f64; 3]; 3]) -> V3 {
+    let (l, v) = jacobi(m);
+    let k = (0..3).min_by(|&i, &j| l[i].total_cmp(&l[j])).unwrap_or(0);
     unit([v[0][k], v[1][k], v[2][k]])
 }
 
@@ -867,64 +970,82 @@ pub fn fit(vertices: &[V3], faces: &[[u32; 3]], deflection: Option<f64>) -> Fit 
         }
     }
     // 2. regions, by their least facet
-    let mut root_of: Vec<u32> = Vec::with_capacity(m.f.len());
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "a mesh's facet indices are u32 (the scene's Mesh)"
-    )]
-    for f in 0..m.f.len() as u32 {
-        root_of.push(sets.find(f));
-    }
     let mut region_of = vec![u32::MAX; m.f.len()];
     let mut regions: Vec<Region> = Vec::new();
     for f in 0..m.f.len() {
-        let r = root_of[f] as usize;
+        let r = sets.find(u32::try_from(f).unwrap_or(u32::MAX)) as usize;
         if region_of[r] == u32::MAX {
-            #[expect(
-                clippy::cast_possible_truncation,
-                reason = "at most one region a facet"
-            )]
-            {
-                region_of[r] = regions.len() as u32;
-            }
-            regions.push(Region {
-                facets: Vec::new(),
-                surface: Surface::None,
-                residual: f64::INFINITY,
-                delta: 0.0,
-            });
+            region_of[r] = u32::try_from(regions.len()).unwrap_or(u32::MAX);
+            regions.push(Region::new(Vec::new()));
         }
         let id = region_of[r];
-        #[expect(clippy::cast_possible_truncation, reason = "a facet index, u32")]
-        regions[id as usize].facets.push(f as u32);
+        regions[id as usize]
+            .facets
+            .push(u32::try_from(f).unwrap_or(u32::MAX));
         region_of[f] = id;
     }
-    for (k, e) in edges.iter().enumerate() {
-        if smooth[k] {
-            let r = &mut regions[region_of[e.facets[0] as usize] as usize];
-            r.delta = r.delta.max(turns[k]);
-        }
-    }
+    set_deltas(&edges, &smooth, &turns, &region_of, &mut regions);
     // 3. planes and cylinders
     let mut sags: Vec<f64> = Vec::new();
     for r in &mut regions {
-        let vs = m.vertices_of(&r.facets);
-        let (o, normal, res) = fit_plane(&m, &r.facets, &vs);
-        if res <= tol.v {
-            r.surface = Surface::Plane { point: o, normal };
-            r.residual = res;
-            continue;
+        plane_or_cylinder(&m, r, tol.v, &mut sags);
+    }
+    // 3b. a region neither is decomposed by its profile (rung AK.3): its
+    // flats joined across coplanar smooth edges, then lines and arcs
+    if regions.iter().any(|r| matches!(r.surface, Surface::None)) {
+        let mut flat_sets = Sets::new(m.f.len());
+        for (k, e) in edges.iter().enumerate() {
+            let (f, g) = (e.facets[0], e.facets.get(1).copied().unwrap_or(e.facets[0]));
+            if smooth[k]
+                && matches!(
+                    regions[region_of[f as usize] as usize].surface,
+                    Surface::None
+                )
+                && coplanar(&m, e, tol.v)
+            {
+                flat_sets.join(f, g);
+            }
         }
-        if let Some((axis_point, axis, radius, res)) = fit_cylinder(&m, &r.facets, &vs) {
-            let sag = radius * (1.0 - (r.delta / 2.0).cos());
-            if res <= tol.v.max(sag / 4.0) {
-                r.surface = Surface::Cylinder {
-                    axis_point,
-                    axis,
-                    radius,
-                };
-                r.residual = res;
-                sags.push(sag);
+        let flat_of: Vec<u32> = (0..m.f.len())
+            .map(|f| flat_sets.find(u32::try_from(f).unwrap_or(u32::MAX)))
+            .collect();
+        let mut next: Vec<Region> = Vec::with_capacity(regions.len());
+        for r in regions {
+            if !matches!(r.surface, Surface::None) {
+                next.push(r);
+                continue;
+            }
+            let Some(pieces) = profile::decompose(&m, &r.facets, &flat_of, tol.v) else {
+                next.push(r);
+                continue;
+            };
+            for pc in pieces {
+                let mut piece = Region::new(pc.facets);
+                piece.piece = true;
+                match pc.kind {
+                    profile::Kind::Line => {}
+                    profile::Kind::Arc => piece.blend = true,
+                    profile::Kind::Torus(t) => {
+                        piece.residual = t.residual;
+                        sags.push(t.sag);
+                        piece.surface = Surface::Torus(t);
+                    }
+                    profile::Kind::Unfit(why) => piece.why = Some(why),
+                }
+                next.push(piece);
+            }
+        }
+        next.sort_by_key(|r| r.facets.first().copied());
+        regions = next;
+        for (id, r) in regions.iter().enumerate() {
+            for &f in &r.facets {
+                region_of[f as usize] = u32::try_from(id).unwrap_or(u32::MAX);
+            }
+        }
+        set_deltas(&edges, &smooth, &turns, &region_of, &mut regions);
+        for r in &mut regions {
+            if matches!(r.surface, Surface::None) && r.why.is_none() {
+                plane_or_cylinder(&m, r, tol.v, &mut sags);
             }
         }
     }
@@ -932,7 +1053,7 @@ pub fn fit(vertices: &[V3], faces: &[[u32; 3]], deflection: Option<f64>) -> Fit 
     let d = deflection.unwrap_or_else(|| sags.iter().copied().fold(tol.f32_term, f64::max));
     let tol_curved = tol.v.max(d / 4.0);
     for r in &mut regions {
-        if matches!(r.surface, Surface::None) {
+        if matches!(r.surface, Surface::None) && r.why.is_none() {
             let vs = m.vertices_of(&r.facets);
             let (o, normal, res) = fit_plane(&m, &r.facets, &vs);
             if res <= tol_curved {
@@ -943,28 +1064,60 @@ pub fn fit(vertices: &[V3], faces: &[[u32; 3]], deflection: Option<f64>) -> Fit 
     }
     let mut cylinders = Vec::new();
     let mut faces_out = Vec::new();
+    let mut blends: Vec<(u32, Patch)> = Vec::new();
     let mut unfitted = Vec::new();
     for (ri, r) in regions.iter().enumerate() {
         let vs = m.vertices_of(&r.facets);
         let count = Count::Facets(r.facets.len());
-        match r.surface {
+        match &r.surface {
             Surface::None => unfitted.push(Unfitted {
                 count,
-                why: "on no plane or cylinder (a fillet, a torus or a groove: later kinds)".into(),
+                why: r.why.clone().unwrap_or_else(|| {
+                    if r.piece {
+                        "a piece of a profile on no plane or cylinder (a cone: no guide kind \
+                         names one)"
+                    } else {
+                        "on no plane or cylinder, and no extrusion's or revolution's profile of \
+                         lines and arcs (a groove, a sweep or a freeform surface)"
+                    }
+                    .into()
+                }),
             }),
-            Surface::Cylinder {
+            Surface::Torus(t) => {
+                let reference = default_ref(t.axis);
+                let e2 = cross(t.axis, reference);
+                let mut az: Vec<f64> = vs
+                    .iter()
+                    .map(|&i| {
+                        let dv = sub(m.vtx(i), t.point);
+                        dot(dv, e2).atan2(dot(dv, reference))
+                    })
+                    .collect();
+                let a = range_of(&mut az, 1.5 * t.ring_step);
+                blends.push((
+                    r.facets[0],
+                    Patch {
+                        shape: Shape::Torus {
+                            point: t.point,
+                            axis: t.axis,
+                            reference,
+                            radius_major: t.radius_major,
+                            radius_minor: t.radius_minor,
+                            a,
+                            b: t.b,
+                        },
+                        count,
+                        residual: r.residual,
+                    },
+                ));
+            }
+            &Surface::Cylinder {
                 axis_point,
                 axis,
                 radius,
             } => {
                 // outward normals away from the axis: a cylinder
-                let mut out = 0.0;
-                for &f in &r.facets {
-                    let t = m.f[f as usize];
-                    let c = scale(1.0 / 3.0, add(add(m.vtx(t[0]), m.vtx(t[1])), m.vtx(t[2])));
-                    out +=
-                        m.a2[f as usize] * dot(m.n[f as usize], radial(sub(c, axis_point), axis));
-                }
+                let inside = cylinder_inside(&m, &r.facets, axis_point, axis);
                 let reference = default_ref(axis);
                 let e2 = cross(axis, reference);
                 let zs = vs.iter().map(|&i| dot(sub(m.vtx(i), axis_point), axis));
@@ -974,18 +1127,39 @@ pub fn fit(vertices: &[V3], faces: &[[u32; 3]], deflection: Option<f64>) -> Fit 
                 let mut az: Vec<f64> = vs
                     .iter()
                     .map(|&i| {
-                        let d = sub(m.vtx(i), axis_point);
-                        dot(d, e2).atan2(dot(d, reference))
+                        let dv = sub(m.vtx(i), axis_point);
+                        dot(dv, e2).atan2(dot(dv, reference))
                     })
                     .collect();
                 let a = range_of(&mut az, 1.5 * r.delta);
+                let point = add(axis_point, scale(z0, axis));
+                if r.blend && !inside {
+                    // a convex band of an extrusion's profile, tangent to a
+                    // face: a straight edge, not a cylinder (rung AK.3)
+                    blends.push((
+                        r.facets[0],
+                        Patch {
+                            shape: Shape::Fillet {
+                                point,
+                                axis,
+                                reference,
+                                radius,
+                                length: z1 - z0,
+                                b: a,
+                            },
+                            count,
+                            residual: r.residual,
+                        },
+                    ));
+                    continue;
+                }
                 cylinders.push((
-                    out < 0.0,
+                    inside,
                     ri,
                     Patch {
                         shape: Shape::Cylinder {
-                            inside: out < 0.0,
-                            point: add(axis_point, scale(z0, axis)),
+                            inside,
+                            point,
                             axis,
                             reference,
                             radius,
@@ -997,7 +1171,7 @@ pub fn fit(vertices: &[V3], faces: &[[u32; 3]], deflection: Option<f64>) -> Fit 
                     },
                 ));
             }
-            Surface::Plane { point, normal } => {
+            &Surface::Plane { point, normal } => {
                 let inside = |f: u32| region_of[f as usize] as usize == ri;
                 let lps = loops(&m, &inside, &edges);
                 let round: Vec<Option<(V3, f64)>> = lps
@@ -1024,35 +1198,64 @@ pub fn fit(vertices: &[V3], faces: &[[u32; 3]], deflection: Option<f64>) -> Fit 
                         _ => None,
                     }
                 });
-                let shape = if let Some((c, ri2, ro)) = annulus {
-                    Some(Shape::Annulus {
-                        point: c,
-                        normal,
-                        reference: default_ref(normal),
-                        radius_in: ri2,
-                        radius_out: ro,
-                    })
-                } else {
-                    least_rectangle(&m, &vs, point, normal).map(|(corner, u, u1, v1)| {
-                        Shape::Rectangle {
-                            point: corner,
+                if let Some((c, ri2, ro)) = annulus {
+                    faces_out.push(Patch {
+                        shape: Shape::Annulus {
+                            point: c,
                             normal,
-                            u,
-                            u1,
-                            v1,
-                        }
-                    })
-                };
-                match shape {
-                    Some(shape) => faces_out.push(Patch {
-                        shape,
+                            reference: default_ref(normal),
+                            radius_in: ri2,
+                            radius_out: ro,
+                        },
                         count,
                         residual: r.residual,
-                    }),
-                    None => unfitted.push(Unfitted {
+                    });
+                    continue;
+                }
+                let Some((corner, u, u1, v1)) = least_rectangle(&m, &vs, point, normal) else {
+                    unfitted.push(Unfitted {
                         count,
                         why: "a plane with no rectangle about it".into(),
-                    }),
+                    });
+                    continue;
+                };
+                faces_out.push(Patch {
+                    shape: Shape::Rectangle {
+                        point: corner,
+                        normal,
+                        u,
+                        u1,
+                        v1,
+                    },
+                    count,
+                    residual: r.residual,
+                });
+                // a round hole in a face that is no annulus: an aperture
+                // on the same facets, out to the nearest other boundary
+                // (rung AK.3, the owner's Q5 (a))
+                for (i, rd) in round.iter().enumerate() {
+                    let Some((c, rr)) = *rd else { continue };
+                    if Some(i) == outer {
+                        continue;
+                    }
+                    let radius_out = lps
+                        .iter()
+                        .enumerate()
+                        .filter(|&(j, _)| j != i)
+                        .map(|(_, lp)| loop_distance(&m, lp, c))
+                        .fold(f64::INFINITY, f64::min);
+                    if radius_out.is_finite() && radius_out > rr {
+                        faces_out.push(Patch {
+                            shape: Shape::Aperture {
+                                point: c,
+                                normal,
+                                radius: rr,
+                                radius_out,
+                            },
+                            count,
+                            residual: r.residual,
+                        });
+                    }
                 }
             }
         }
@@ -1114,6 +1317,10 @@ pub fn fit(vertices: &[V3], faces: &[[u32; 3]], deflection: Option<f64>) -> Fit 
         );
     }
     patches.extend(faces_out);
+    // the round edges (fillets and tori, by their first facet), then the
+    // sharp ones (by their first mesh edge)
+    blends.sort_by_key(|b| b.0);
+    patches.extend(blends.into_iter().map(|b| b.1));
     curves.sort_by_key(|c| c.0);
     for rim in [false, true] {
         patches.extend(
@@ -1292,13 +1499,100 @@ fn bore_inside(m: &Mesh, pair: (&Region, &Region)) -> bool {
     else {
         return false;
     };
+    cylinder_inside(m, &r.facets, axis_point, axis)
+}
+
+/// Whether facets fitted to a cylinder face its axis (a bore): their
+/// area-weighted normals point at it.
+fn cylinder_inside(m: &Mesh, facets: &[u32], axis_point: V3, axis: V3) -> bool {
     let mut out = 0.0;
-    for &f in &r.facets {
+    for &f in facets {
         let t = m.f[f as usize];
         let c = scale(1.0 / 3.0, add(add(m.vtx(t[0]), m.vtx(t[1])), m.vtx(t[2])));
         out += m.a2[f as usize] * dot(m.n[f as usize], radial(sub(c, axis_point), axis));
     }
     out < 0.0
+}
+
+/// Each region's largest dihedral across its own smooth edges.
+fn set_deltas(
+    edges: &[Edge],
+    smooth: &[bool],
+    turns: &[f64],
+    region_of: &[u32],
+    regions: &mut [Region],
+) {
+    for r in regions.iter_mut() {
+        r.delta = 0.0;
+    }
+    for (k, e) in edges.iter().enumerate() {
+        if smooth[k] {
+            let (a, b) = (
+                region_of[e.facets[0] as usize],
+                region_of[e.facets[1] as usize],
+            );
+            if a == b {
+                let r = &mut regions[a as usize];
+                r.delta = r.delta.max(turns[k]);
+            }
+        }
+    }
+}
+
+/// A region fitted as a plane, else a cylinder (rules 3 and 4 of the
+/// module's method), its sagitta kept when curved.
+fn plane_or_cylinder(m: &Mesh, r: &mut Region, tol_v: f64, sags: &mut Vec<f64>) {
+    let vs = m.vertices_of(&r.facets);
+    let (o, normal, res) = fit_plane(m, &r.facets, &vs);
+    if res <= tol_v {
+        r.surface = Surface::Plane { point: o, normal };
+        r.residual = res;
+        return;
+    }
+    if let Some((axis_point, axis, radius, res)) = fit_cylinder(m, &r.facets, &vs) {
+        let sag = radius * (1.0 - (r.delta / 2.0).cos());
+        if res <= tol_v.max(sag / 4.0) {
+            r.surface = Surface::Cylinder {
+                axis_point,
+                axis,
+                radius,
+            };
+            r.residual = res;
+            sags.push(sag);
+        }
+    }
+}
+
+/// Whether an edge's two facets are one plane: each one's far vertex within
+/// `tol` of the other's plane.
+fn coplanar(m: &Mesh, e: &Edge, tol: f64) -> bool {
+    let [f, g] = [e.facets[0], e.facets[1]];
+    let far = |h: u32| {
+        m.f[h as usize]
+            .into_iter()
+            .find(|&v| v != e.a && v != e.b)
+            .unwrap_or(e.a)
+    };
+    let off = |h: u32, v: u32| dot(sub(m.vtx(v), m.vtx(e.a)), m.n[h as usize]).abs();
+    off(f, far(g)) <= tol && off(g, far(f)) <= tol
+}
+
+/// The least distance from `c` to a boundary loop's edges.
+fn loop_distance(m: &Mesh, lp: &[u32], c: V3) -> f64 {
+    let k = lp.len();
+    (0..k)
+        .map(|i| {
+            let (a, b) = (m.vtx(lp[i]), m.vtx(lp[(i + 1) % k]));
+            let ab = sub(b, a);
+            let l2 = dot(ab, ab);
+            let t = if l2 > 0.0 {
+                (dot(sub(c, a), ab) / l2).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            norm(sub(c, add(a, scale(t, ab))))
+        })
+        .fold(f64::INFINITY, f64::min)
 }
 
 #[cfg(test)]

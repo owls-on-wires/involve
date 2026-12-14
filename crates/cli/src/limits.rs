@@ -909,6 +909,13 @@ const FIT: &[Constant] = &[
         "a fitted plane, line or circle holds every vertex within this many f32_unit_roundoff times the mesh's reach (a curved one within a quarter of the deflection, if more)",
         "crates/geom/src/fit.rs: VERTEX_ULPS",
     ),
+    c(
+        "arc_chords_least",
+        int(involve_geom::fit::MIN_ARC_CHORDS),
+        "chords",
+        "the fewest chords of a smooth region's profile on one circle that are an arc (a fillet or a torus edge); fewer stay faces or unfitted",
+        "crates/geom/src/fit.rs: MIN_ARC_CHORDS",
+    ),
 ];
 
 /// The viewer's server (`involve serve`, `involve view`).
