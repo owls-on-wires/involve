@@ -2425,25 +2425,38 @@ impl Solver {
         let m = &self.model.m;
         let gams = self.geometric_gams(ev, h, free).1;
         let rescue = self.rescue != Rescue::Off;
-        // each patch's pair at its load's centre and its members' shares (rung AI.8)
-        for (p, &on) in self.patches.iter().zip(patch_on) {
-            self.patch_friction_rows(
-                p,
-                (ev, free, h, self.soft.map(|sf| sf.vt(1.0))),
-                (kb, nk, xk, on),
-                (&mut *r, &mut *jm),
-                rescue.then_some(&mut *sig),
-            );
-        }
+        // each patch's pair at its load's centre and its members' shares (rung AI.8), and
+        // whether it slides, its members' rows then each its own contact's (attempt 2)
+        let slides: Vec<bool> = self
+            .patches
+            .iter()
+            .zip(patch_on)
+            .map(|(p, &on)| {
+                self.patch_friction_rows(
+                    p,
+                    (ev, free, h, self.soft.is_some()),
+                    (kb, nk, xk, on),
+                    (&mut *r, &mut *jm),
+                    rescue.then_some(&mut *sig),
+                )
+            })
+            .collect();
         for (k, c) in ev.ck.iter().enumerate() {
-            if self.patches.iter().any(|p| p.members.contains(&k)) {
+            let patch = self.patches.iter().position(|p| p.members.contains(&k));
+            if patch.is_some_and(|pi| !slides[pi]) {
                 continue;
             }
-            // the contact's normal row's own gam (rung AI.6), its engagement read as that row reads it
+            // the contact's normal row's own gam (rung AI.6), its engagement read as that row
+            // reads it; a sliding patch's member's its patch's (rung AI.8)
             let gam = gams[k];
-            let engaged = !c.open
-                && !self.released.contains(&k)
-                && c.gap.g - self.contact_gref(k) < gam * lk[k];
+            let engaged = patch.map_or_else(
+                || {
+                    !c.open
+                        && !self.released.contains(&k)
+                        && c.gap.g - self.contact_gref(k) < gam * lk[k]
+                },
+                |pi| patch_on[pi],
+            );
             let bound = c.mu * lk[k];
             let scale_g = free.iter().map(|&fi| c.j[fi].abs()).fold(1.0, f64::max);
             if let Some(sf) = self.soft {

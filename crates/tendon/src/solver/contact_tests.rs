@@ -656,7 +656,8 @@ fn a_contacts_friction_is_booked_as_slide() {
 ///   `-f . v_t = mu lam |v_t|` of maximal dissipation;
 /// - `box`, the box law's bound `sum_k mu_k lam_k (|v_1| + |v_2|) h`, which
 ///   exceeds `coulomb` only on a slip diagonal to the frame (ruling 4 (a)'s
-///   anisotropy; every case slips along one tangent, the other a null row).
+///   anisotropy; every case slips along one tangent, the other a null row,
+///   but those named in [`DIAGONAL`]).
 ///
 /// `booked` is held to `coulomb` within [`DISSIPATION_AGREE`] of the
 /// larger of the case's loss and, where the loss is nil (the stuck cases),
@@ -668,7 +669,9 @@ fn a_contacts_friction_is_booked_as_slide() {
 /// creeps under 3e-9 m/s while its lever's stop holds its gap within
 /// `newton_tol gam`), so Coulomb's sum counts `mu lam min(|v_t|, newton_tol /
 /// k) h` a step that the booking does not;
-/// `box` to `coulomb` within the same, and the solver's `e_slide` to
+/// `box` to `coulomb` within the same (a case in [`DIAGONAL`]: `booked` to
+/// `box`, the law's own loss, and `box` above `coulomb` by more than the
+/// same, so the list names only cases that slip diagonally), and the solver's `e_slide` to
 /// `booked` where the scene has no other friction (no joint friction, no
 /// lossy coupling), within [`DISSIPATION_AGREE`] too: the booking uses each
 /// coordinate's `dq`, the record `v h`, equal on a free coordinate.
@@ -679,6 +682,23 @@ fn a_contacts_friction_is_booked_as_slide() {
 /// the rule's bound, far above that and far below any branch's error (a
 /// stuck row booked as slipping is the whole loss).
 const DISSIPATION_AGREE: f64 = 1e-6;
+
+/// The contact cases whose slip is diagonal to their frames (rung AI.8's attempt 2), each with
+/// where: the box law (each tangent its own `mu lam`, ruling 4 (a)) books `|v_1| + |v_2|`
+/// there, more than Coulomb's circle, and the record holds `booked` to `box` in place of
+/// `coulomb` ([`the_contact_cases_record`]'s doc).
+const DIAGONAL: &[(&str, &str)] = &[
+    (
+        "contact_coplanar_mixed_mu",
+        "the tote's pads at mu 0.1 and 0.4, the tray's table stopping at 2.3 s: the tote, riding \
+         it at 6 mm/s, slips for a few steps with a twist the unequal pads put in it",
+    ),
+    (
+        "contact_coplanar_twist",
+        "the tote spun on its four pads by a couple above their friction torque: each pad slides \
+         on a circle about the tote's centre, along its frame's diagonal",
+    ),
+];
 
 /// A contact's share of the determined rows' rest band over a step (rung AI.7, the record's
 /// doc): each tangent's `|v_t|` up to `newton_tol / k`, k its stick's `m_eff / h` over the
@@ -703,6 +723,10 @@ fn rest_band(s: &Solver, jts: &[Vec<f64>; 2], vt: [f64; 2], bound_h: f64) -> f64
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the record's runs and its three agreements, with the diagonal cases' (rung AI.8), in one place"
+)]
 fn the_contact_cases_record() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/ladders");
     let mut names: Vec<String> = std::fs::read_dir(&root)
@@ -793,14 +817,26 @@ fn the_contact_cases_record() {
                     sol.e_slide,
                     if other { " (with other friction)" } else { "" },
                 );
-                assert!(
-                    (booked - coulomb).abs() <= DISSIPATION_AGREE * scale + band,
-                    "{name}: the friction's work is Coulomb's loss (rest band {band:.3e} J)"
-                );
-                assert!(
-                    (boxed - coulomb).abs() <= DISSIPATION_AGREE * scale,
-                    "{name}: no slip diagonal to the frame"
-                );
+                if DIAGONAL.iter().any(|(n, _)| n == name) {
+                    let scale = boxed.abs().max(scale);
+                    assert!(
+                        (booked - boxed).abs() <= DISSIPATION_AGREE * scale + band,
+                        "{name}: the friction's work is the box law's loss (rest band {band:.3e} J)"
+                    );
+                    assert!(
+                        boxed - coulomb > DISSIPATION_AGREE * scale,
+                        "{name}: named in DIAGONAL, a slip diagonal to the frame"
+                    );
+                } else {
+                    assert!(
+                        (booked - coulomb).abs() <= DISSIPATION_AGREE * scale + band,
+                        "{name}: the friction's work is Coulomb's loss (rest band {band:.3e} J)"
+                    );
+                    assert!(
+                        (boxed - coulomb).abs() <= DISSIPATION_AGREE * scale,
+                        "{name}: no slip diagonal to the frame"
+                    );
+                }
                 assert!(
                     other || (sol.e_slide - booked).abs() <= DISSIPATION_AGREE * scale,
                     "{name}: e_slide is the friction's work"

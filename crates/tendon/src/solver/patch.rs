@@ -24,13 +24,17 @@
 //! - the rest, the null modes: their forces zero, so the members carry the least-norm split
 //!   of the patch's resultant, a row and not a singular pivot.
 //!
-//! Its friction is **one pair at the load's centre**: the lead member's two rows the box (or
-//! the regularized fallback's smooth law) on the pair's total in the lead's frame, its bound
-//! `sum mu_i lk_i`, its rate the slip at the step start's centre (each member's slip row
-//! weighted by its share of the start's load, the centroid where the patch carried nothing);
-//! every other member's two rows its share of the step's own load times the total, so a
-//! slipping member's force is its own `mu lk_i`.  No torsional friction: a patch turns freely
-//! about its normal (a documented limit, `docs/model.md`).
+//! Its friction is **one pair at the load's centre** and, where the members' points spread, a
+//! **twist about the normal** (attempt 2, the verifier's two defects of attempt 1: a split by
+//! the loads put a low-mu member past its own bound, and a patch with no twist turned freely
+//! under a couple its pads held on 1.23.1).  The members' own boxes (`|f_i_a| <= mu_i lk_i`)
+//! allow the patch a set of wrenches, found exactly (`twist_range`).  While the patch sticks
+//! (the stick's trial within that set) the pair's rows and the twist's hold the three rates
+//! the plane leaves and the members' rows are the split (`split_forces`: each member's force
+//! its own bound times one rigid field, drawn toward a split within every box where unequal
+//! mu ask it); once it slides, each member's rows are its own contact's
+//! (`Solver::contact_friction_rows`), its force against its own slip, as on 1.23.1.  The
+//! regularized fallback's step gives each member its own smooth law.
 //!
 //! A contact past its face's border whose patch is over another contact's coplanar face on
 //! the same pair is held open for the step (`Solver::border_releases`, [`handed_over`]): its
@@ -94,8 +98,14 @@ pub(super) struct Patch {
     pub(super) modes: Vec<Vec<f64>>,
     /// The modes held while the patch is engaged: the mean and the tilts (1 to 3).
     pub(super) held: usize,
-    /// Each member's share of the step start's load (sum 1), where the pair's rate is read.
+    /// Each member's share of the step start's bound (`mu_i lk_i` over their sum, sum 1;
+    /// the even split where the patch carried nothing), where the pair's rate and the
+    /// twist's are read.
     pub(super) w: Vec<f64>,
+    /// The member whose first friction row is the patch's twist about its normal (the
+    /// farthest from the lead at the step's start), where the members' points spread in the
+    /// plane by more than [`PATCH_POINT`]; None for members at one point (#29's band).
+    pub(super) twist: Option<usize>,
 }
 
 /// Whether body b moves (a coordinate of its own or a chain's): a body that does not is the
@@ -361,9 +371,11 @@ impl Solver {
             }
             let p: Vec<V3> = members.iter().map(|&m| ck[m].gap.p).collect();
             let (modes, held) = modes(&p, plane_basis(ck[k].gap.nu));
+            // each member's bound at the start, mu_i lk_i (rung AI.8's attempt 2: the split
+            // and the rate's centre by the members' own bounds, not their loads)
             let loads: Vec<f64> = members
                 .iter()
-                .map(|&m| self.lk.get(m).copied().unwrap_or(0.0))
+                .map(|&m| ck[m].mu * self.lk.get(m).copied().unwrap_or(0.0))
                 .collect();
             let total: f64 = loads.iter().sum();
             #[expect(
@@ -376,11 +388,21 @@ impl Solver {
             } else {
                 vec![even; members.len()]
             };
+            // the twist's member: the farthest from the lead, where the points spread
+            let twist = (held > 1)
+                .then(|| {
+                    (1..p.len())
+                        .map(|i| (i, norm(sub(p[i], p[0]))))
+                        .fold((0, 0.0), |acc, x| if x.1 > acc.1 { x } else { acc })
+                })
+                .filter(|&(_, d)| d > PATCH_POINT)
+                .map(|(i, _)| i);
             let patch = Patch {
                 members,
                 modes,
                 held,
                 w,
+                twist,
             };
             if Self::flat(ck, &patch) {
                 out.push(patch);
@@ -522,12 +544,37 @@ impl Solver {
     }
 
     /// Patch `p`'s friction rows (rung AI.8): one pair at the load's centre on the lead's two
-    /// rows, every other member's its share of it; the box, or the regularized fallback's
-    /// smooth law where `soft` gives its transition velocity.  `(kb, nk)` the contact block's
-    /// first row and its contact count, `xk` its normal then friction forces.
+    /// rows, a twist about the normal where the members' points spread, and the members'
+    /// split; true where the patch slides, its members' rows then each its own contact's
+    /// (`Solver::contact_friction_rows`).  `(kb, nk)` the contact block's first row and its
+    /// contact count, `xk` its normal then friction forces, `soft` the regularized fallback's
+    /// transition velocity in its step.
+    ///
+    /// The members' own boxes (`|f_i_a| <= s_i`, `s_i = mu_i lk_i`, the box form every contact's
+    /// friction takes) allow the patch a set of wrenches: the pair's total within `B = sum s_i`
+    /// on each axis and, at that total, a twist between the two extremes the members' boxes
+    /// give it (`twist_range`, exact: the box separates the axes).  Where the members' points
+    /// spread (a twist member, `Patch::twist`):
+    ///
+    /// - **sticking**, the stick's trial (each rate's row at its stiffness, the pair's at the
+    ///   load's centre and the twist's spin, as `contact_friction_rows` tries a contact's)
+    ///   within that set: the pair's two rows and the twist's hold the three rates the plane
+    ///   leaves (no slip at the centre, no spin), and the members' rows are the split
+    ///   (`split_forces`): three rows on three rates, where the members' own stick rows were
+    ///   `2 n` on three, the redundancy whose least-norm direction the patch exists to remove;
+    /// - **sliding**, the trial outside it: each member's rows its own contact's, its force
+    ///   against its own slip, the box's answer to a slide and a spin together (a member's
+    ///   force fixed by its own slip, no redundancy left but the axes a slide leaves stuck),
+    ///   as on 1.23.1.
+    ///
+    /// Without a spread (#29's band at one point) the pair's rows are a box each, stick or
+    /// slip as a contact's, and the split `s_i / B` of the total, so a member at the pair's
+    /// bound carries its own `mu_i lk_i` (attempt 2: the split by the members' bounds, not
+    /// their loads).  In the regularized step each member takes its own smooth law: a force
+    /// its slip fixes has no redundancy to remove.
     #[expect(
         clippy::too_many_lines,
-        reason = "the pair's three branches (open, box, smooth) and the shares' rows in one place, as `contact_friction_rows` holds a contact's"
+        reason = "the pair's and the twist's branches and the split's rows in one place, as `contact_friction_rows` holds a contact's"
     )]
     #[expect(
         clippy::many_single_char_names,
@@ -536,17 +583,25 @@ impl Solver {
     pub(super) fn patch_friction_rows(
         &self,
         p: &Patch,
-        (ev, free, h, soft): (&Eval, &[usize], f64, Option<f64>),
+        (ev, free, h, soft): (&Eval, &[usize], f64, bool),
         (kb, nk, xk, engaged): (usize, usize, &[f64], bool),
         (r, jm): (&mut [f64], &mut [f64]),
         sig: Option<&mut Vec<u8>>,
-    ) {
+    ) -> bool {
         let n = r.len();
+        let nm = p.members.len();
         let m = &self.model.m;
         let (lk, fk) = xk.split_at(nk);
         let lead = &ev.ck[p.members[0]];
         let mu: Vec<f64> = p.members.iter().map(|&k| ev.ck[k].mu).collect();
-        let bound: f64 = p.members.iter().zip(&mu).map(|(&k, &u)| u * lk[k]).sum();
+        // each member's own bound, s_i = mu_i lk_i, and the pair's, their sum
+        let sb: Vec<f64> = p
+            .members
+            .iter()
+            .zip(&mu)
+            .map(|(&k, &u)| u * lk[k])
+            .collect();
+        let bound: f64 = sb.iter().sum();
         // each member's frame in the lead's: c[i][a][b] = t_lead_a . t_i_b (the identity where
         // the members share body a's direction, as #23's and #29's do)
         let c: Vec<[[f64; 2]; 2]> = p
@@ -559,19 +614,20 @@ impl Solver {
             .collect();
         let row_of = |i: usize, a: usize| kb + nk + 2 * p.members[i] + a;
         let col_f = |i: usize, b: usize| kb + nk + 2 * p.members[i] + b;
-        // the pair's total in the lead's frame
-        let total = [0, 1].map(|a| {
-            (0..p.members.len())
-                .map(|i| {
+        // each member's force in the lead's frame, and the pair's total
+        let fl: Vec<[f64; 2]> = (0..nm)
+            .map(|i| {
+                [0, 1].map(|a| {
                     (0..2)
                         .map(|b| c[i][a][b] * fk[2 * p.members[i] + b])
                         .sum::<f64>()
                 })
-                .sum::<f64>()
-        });
+            })
+            .collect();
+        let total = [0, 1].map(|a| fl.iter().map(|f| f[a]).sum::<f64>());
         let mut sig = sig;
         if !engaged || bound <= 0.0 {
-            for i in 0..p.members.len() {
+            for i in 0..nm {
                 for a in 0..2 {
                     let row = row_of(i, a);
                     r[row] = fk[2 * p.members[i] + a];
@@ -581,19 +637,43 @@ impl Solver {
                     }
                 }
             }
-            return;
+            return false;
         }
-        // the rate at the load's centre along the lead's tangents: the shares' combination of
-        // each member's slip rows at its drawn point, in the lead's frame
+        if soft {
+            if let Some(s) = sig.as_deref_mut() {
+                s.push(4);
+            }
+            return true;
+        }
+        // the lead-frame columns of a combination `by(i, a)` of the members' forces
+        let lead_cols = |row: usize, by: &dyn Fn(usize, usize) -> f64, jm: &mut [f64]| {
+            for i in 0..nm {
+                for b in 0..2 {
+                    jm[row * n + col_f(i, b)] += (0..2).map(|a| by(i, a) * c[i][a][b]).sum::<f64>();
+                }
+            }
+        };
+        // each member's slip rows in the lead's frame, and the rate at the load's centre: the
+        // start's shares' combination of them
         let nq = lead.j.len();
+        let slips: Vec<[Vec<f64>; 2]> = (0..nm)
+            .map(|i| {
+                [0, 1].map(|a| {
+                    let mut row = vec![0.0; nq];
+                    for (cb, jt) in c[i][a].iter().zip(&ev.ck[p.members[i]].jt) {
+                        for (x, &y) in row.iter_mut().zip(jt) {
+                            *x += cb * y;
+                        }
+                    }
+                    row
+                })
+            })
+            .collect();
         let jc: [Vec<f64>; 2] = [0, 1].map(|a| {
             let mut row = vec![0.0; nq];
-            for (i, &k) in p.members.iter().enumerate() {
-                for (cb, jt) in c[i][a].iter().zip(&ev.ck[k].jt) {
-                    let wc = p.w[i] * cb;
-                    for (x, &y) in row.iter_mut().zip(jt) {
-                        *x += wc * y;
-                    }
+            for (i, si) in slips.iter().enumerate() {
+                for (x, &y) in row.iter_mut().zip(&si[a]) {
+                    *x += p.w[i] * y;
                 }
             }
             row
@@ -605,63 +685,45 @@ impl Solver {
             .fold(1.0, f64::max);
         let null = [0, 1].map(|a| !free.iter().any(|&fi| jc[a][fi].abs() > NULL_ROW * scale_g));
         let vr = [0, 1].map(|a| (0..nq).map(|i| jc[a][i] * ev.v1[i]).sum::<f64>());
-        // the total's columns on each member's forces
-        let total_cols = |row: usize, a: usize, by: f64, jm: &mut [f64]| {
-            for i in 0..p.members.len() {
-                for b in 0..2 {
-                    jm[row * n + col_f(i, b)] += by * c[i][a][b];
-                }
-            }
+        // each rate's stiffness: its effective mass over the free coordinates, over h
+        let stiff = |row: &[f64]| {
+            let inv: f64 = free
+                .iter()
+                .map(|&fi| row[fi] * row[fi] / m[fi].max(1e-12))
+                .sum();
+            if inv > 0.0 { 1.0 / (inv * h) } else { 0.0 }
         };
-        if let Some(vt) = soft {
-            // the smooth law on the pair (`Solver::soft_contact_pair`'s form)
-            let live = [0, 1].map(|a| !null[a]);
-            let s2 = (0..2)
-                .filter(|&a| live[a])
-                .fold(vt * vt, |s, a| s + vr[a] * vr[a]);
-            let s = s2.sqrt();
+        let kf = [stiff(&jc[0]), stiff(&jc[1])];
+        let pair_cols = |row: usize, a: usize, jm: &mut [f64]| {
+            lead_cols(row, &|_, x| f64::from(u8::from(x == a)), jm);
+        };
+        // the members' points from the lead's, in the lead's frame
+        let q: Vec<[f64; 2]> = p
+            .members
+            .iter()
+            .map(|&k| {
+                let d = sub(ev.ck[k].gap.p, lead.gap.p);
+                [dot(d, lead.t[0]), dot(d, lead.t[1])]
+            })
+            .collect();
+        let twist = p.twist.filter(|&t| t > 0 && t < nm);
+        // the pair's rows on a patch with no twist: each a box, stick or slip
+        let Some(t) = twist else {
             for a in 0..2 {
                 let row = row_of(0, a);
-                r[row] = total[a];
-                total_cols(row, a, 1.0, jm);
-                if live[a] {
-                    r[row] += bound * vr[a] / s;
-                    for (&k, &u) in p.members.iter().zip(&mu) {
-                        jm[row * n + kb + k] += u * vr[a] / s;
-                    }
-                    for b in (0..2).filter(|&b| live[b]) {
-                        let d =
-                            bound * (f64::from(u8::from(a == b)) / s - vr[a] * vr[b] / (s2 * s));
-                        for (x, &fi) in free.iter().enumerate() {
-                            jm[row * n + x] += d * jc[b][fi];
-                        }
-                    }
-                }
-                if let Some(sg) = sig.as_deref_mut() {
-                    sg.push(0);
-                }
-            }
-        } else {
-            for a in 0..2 {
-                let row = row_of(0, a);
-                let inv: f64 = free
-                    .iter()
-                    .map(|&fi| jc[a][fi] * jc[a][fi] / m[fi].max(1e-12))
-                    .sum();
-                let kf = if inv > 0.0 { 1.0 / (inv * h) } else { 0.0 };
-                let tr = total[a] - kf * vr[a];
+                let tr = total[a] - kf[a] * vr[a];
                 if null[a] {
                     r[row] = total[a];
-                    total_cols(row, a, 1.0, jm);
+                    pair_cols(row, a, jm);
                 } else if tr.abs() <= bound {
-                    r[row] = kf * vr[a];
+                    r[row] = kf[a] * vr[a];
                     for (x, &fi) in free.iter().enumerate() {
-                        jm[row * n + x] = kf * jc[a][fi];
+                        jm[row * n + x] = kf[a] * jc[a][fi];
                     }
                 } else {
                     let sgn = 1.0f64.copysign(tr);
                     r[row] = total[a] - sgn * bound;
-                    total_cols(row, a, 1.0, jm);
+                    pair_cols(row, a, jm);
                     for (&k, &u) in p.members.iter().zip(&mu) {
                         jm[row * n + kb + k] += -sgn * u;
                     }
@@ -676,33 +738,191 @@ impl Solver {
                     });
                 }
             }
-        }
-        // every other member: its share of the pair, f_i (in the lead's frame) = (lk_i / N) F,
-        // its share of the step's own load, so a slipping member's force is its own mu lk_i (the
-        // pair at its bound); with its columns on the forces (lk_i / N's on each lk: 1 / N on
-        // its own less lk_i / N^2 on every member's)
-        let carried: f64 = p.members.iter().map(|&k| lk[k]).sum();
-        for i in 1..p.members.len() {
-            let li = lk[p.members[i]];
-            // the step start's share where the iterate's members carry nothing between them
-            let share = if carried > 0.0 { li / carried } else { p.w[i] };
-            for a in 0..2 {
-                let row = row_of(i, a);
-                let own: f64 = (0..2).map(|b| c[i][a][b] * fk[2 * p.members[i] + b]).sum();
-                r[row] = own - share * total[a];
-                for b in 0..2 {
-                    jm[row * n + col_f(i, b)] += c[i][a][b];
-                }
-                total_cols(row, a, -share, jm);
-                for &k in p.members.iter().filter(|_| carried > 0.0) {
-                    let d =
-                        f64::from(u8::from(k == p.members[i])) / carried - li / (carried * carried);
-                    jm[row * n + kb + k] -= total[a] * d;
-                }
-                if let Some(sg) = sig.as_deref_mut() {
-                    sg.push(0);
+            Self::split_rows(p, (&q, &sb, &fl, &mu, &c), (kb, nk, n, None), (r, jm), sig);
+            return false;
+        };
+        // the twist about the start's shares' centre, and its spin there from the members' slips
+        let cw = [0, 1].map(|a| (0..nm).map(|i| p.w[i] * q[i][a]).sum::<f64>());
+        let rw: Vec<[f64; 2]> = q.iter().map(|x| [x[0] - cw[0], x[1] - cw[1]]).collect();
+        let tau: f64 = (0..nm)
+            .map(|j| rw[j][0] * fl[j][1] - rw[j][1] * fl[j][0])
+            .sum();
+        let jw_den: f64 = (0..nm).map(|i| p.w[i] * norm2(rw[i]).powi(2)).sum();
+        let rho = rw.iter().map(|x| norm2(*x)).fold(0.0, f64::max);
+        let mut jw = vec![0.0; nq];
+        if jw_den > 0.0 {
+            for (i, si) in slips.iter().enumerate() {
+                let perp = [-rw[i][1], rw[i][0]];
+                for a in 0..2 {
+                    let wa = p.w[i] * perp[a] / jw_den;
+                    for (x, &y) in jw.iter_mut().zip(&si[a]) {
+                        *x += wa * y;
+                    }
                 }
             }
+        }
+        let tnull = !free
+            .iter()
+            .any(|&fi| jw[fi].abs() * rho > NULL_ROW * scale_g);
+        let omega: f64 = (0..nq).map(|i| jw[i] * ev.v1[i]).sum();
+        let kt = stiff(&jw);
+        // the stick's trial, within the members' boxes' set or not
+        let ft = [0, 1].map(|a| {
+            if null[a] {
+                0.0
+            } else {
+                total[a] - kf[a] * vr[a]
+            }
+        });
+        let tt = if tnull { 0.0 } else { tau - kt * omega };
+        let sp: Vec<f64> = sb.iter().map(|x| x.max(0.0)).collect();
+        let (lo, hi) = twist_range(&q, &sp, ft);
+        let shift = cw[0] * ft[1] - cw[1] * ft[0];
+        let inside = ft.iter().all(|x| x.abs() <= bound) && (lo - shift..=hi - shift).contains(&tt);
+        if !inside {
+            if let Some(s) = sig.as_deref_mut() {
+                s.push(4);
+            }
+            return true;
+        }
+        // sticking: the pair's rates and the spin held, each null one's force zero
+        for a in 0..2 {
+            let row = row_of(0, a);
+            if null[a] {
+                r[row] = total[a];
+                pair_cols(row, a, jm);
+            } else {
+                r[row] = kf[a] * vr[a];
+                for (x, &fi) in free.iter().enumerate() {
+                    jm[row * n + x] = kf[a] * jc[a][fi];
+                }
+            }
+        }
+        let row = row_of(t, 0);
+        if tnull {
+            r[row] = tau;
+            lead_cols(row, &|j, a| if a == 0 { -rw[j][1] } else { rw[j][0] }, jm);
+        } else {
+            r[row] = kt * omega;
+            for (x, &fi) in free.iter().enumerate() {
+                jm[row * n + x] = kt * jw[fi];
+            }
+        }
+        if let Some(sg) = sig.as_deref_mut() {
+            sg.extend([0, 1].map(|a| if null[a] { 3 } else { 0 }));
+            sg.push(if tnull { 3 } else { 0 });
+        }
+        Self::split_rows(
+            p,
+            (&q, &sb, &fl, &mu, &c),
+            (kb, nk, n, Some(t)),
+            (r, jm),
+            sig,
+        );
+        false
+    }
+
+    /// The split's rows of patch `p` (rung AI.8's attempt 2): every member's but the lead's
+    /// its force less its share (`split_forces`), the twist member's (`twist`) along its arm
+    /// from the lead alone, the split's sum and moment fixing the rest of it; their columns
+    /// by central differences over the members' lead-frame forces and their bounds
+    /// ([`SPLIT_DIFF`]).  `(q, sb, fl, mu, c)` the members' points, bounds, lead-frame forces,
+    /// mu and frames (`Solver::patch_friction_rows`), `(kb, nk, n)` the contact block's first
+    /// row, its contact count and the system's size.
+    #[expect(
+        clippy::type_complexity,
+        reason = "the members' quantities `patch_friction_rows` derived, passed as one tuple"
+    )]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of `patch_friction_rows`'s derivation (p, q, c, n, r)"
+    )]
+    fn split_rows(
+        p: &Patch,
+        (q, sb, fl, mu, c): (&[[f64; 2]], &[f64], &[[f64; 2]], &[f64], &[[[f64; 2]; 2]]),
+        (kb, nk, n, twist): (usize, usize, usize, Option<usize>),
+        (r, jm): (&mut [f64], &mut [f64]),
+        sig: Option<&mut Vec<u8>>,
+    ) {
+        let nm = p.members.len();
+        let tw = twist.is_some();
+        let bound: f64 = sb.iter().sum();
+        let row_of = |i: usize, a: usize| kb + nk + 2 * p.members[i] + a;
+        let (base, fitted) = split_forces(q, sb, fl, tw);
+        let hd = SPLIT_DIFF * bound;
+        let fit = Fit::of(q, sb, fl, tw);
+        let diff = |u: &[[f64; 2]], d: &[[f64; 2]]| -> Vec<[f64; 2]> {
+            (0..nm)
+                .map(|i| [0, 1].map(|a| (u[i][a] - d[i][a]) / (2.0 * hd)))
+                .collect()
+        };
+        // dfl[j][b][i][a] = d split_i_a / d fl_j_b; dsb[m][i][a] = d split_i_a / d s_m
+        let dfl: Vec<[Vec<[f64; 2]>; 2]> = (0..nm)
+            .map(|j| {
+                [0, 1].map(|b| {
+                    if fitted {
+                        return (0..nm)
+                            .map(|i| [0, 1].map(|a| fit.d_force(i, j)[a][b]))
+                            .collect();
+                    }
+                    let (mut up, mut dn) = (fl.to_vec(), fl.to_vec());
+                    up[j][b] += hd;
+                    dn[j][b] -= hd;
+                    diff(
+                        &split_forces(q, sb, &up, tw).0,
+                        &split_forces(q, sb, &dn, tw).0,
+                    )
+                })
+            })
+            .collect();
+        let dsb: Vec<Vec<[f64; 2]>> = (0..nm)
+            .map(|mi| {
+                if fitted {
+                    return (0..nm).map(|i| fit.d_bound(i, mi)).collect();
+                }
+                let (mut up, mut dn) = (sb.to_vec(), sb.to_vec());
+                up[mi] += hd;
+                dn[mi] -= hd;
+                diff(
+                    &split_forces(q, &up, fl, tw).0,
+                    &split_forces(q, &dn, fl, tw).0,
+                )
+            })
+            .collect();
+        let mut one = |i: usize, dir: [f64; 2], row: usize| {
+            r[row] = (0..2).map(|a| dir[a] * (fl[i][a] - base[i][a])).sum();
+            for j in 0..nm {
+                for b in 0..2 {
+                    let d: f64 = (0..2)
+                        .map(|a| {
+                            let own = if j == i { c[j][a][b] } else { 0.0 };
+                            let by: f64 = (0..2).map(|x| dfl[j][x][i][a] * c[j][x][b]).sum();
+                            dir[a] * (own - by)
+                        })
+                        .sum();
+                    jm[row * n + kb + nk + 2 * p.members[j] + b] += d;
+                }
+            }
+            for (mi, &k) in p.members.iter().enumerate() {
+                let d: f64 = (0..2).map(|a| dir[a] * dsb[mi][i][a]).sum();
+                jm[row * n + kb + k] -= mu[mi] * d;
+            }
+        };
+        for i in (1..nm).filter(|&i| Some(i) != twist) {
+            one(i, [1.0, 0.0], row_of(i, 0));
+            one(i, [0.0, 1.0], row_of(i, 1));
+        }
+        if let Some(t) = twist {
+            let arm = norm2(q[t]);
+            let along = if arm > 0.0 {
+                [q[t][0] / arm, q[t][1] / arm]
+            } else {
+                [1.0, 0.0]
+            };
+            one(t, along, row_of(t, 1));
+        }
+        if let Some(sg) = sig {
+            sg.extend(std::iter::repeat_n(0, 2 * (nm - 1) - usize::from(tw)));
         }
     }
 
@@ -867,6 +1087,276 @@ impl Solver {
     }
 }
 
+/// The central difference's step for the patch's split and its twist's range, over the
+/// pair's bound (rung AI.8's attempt 2): both are piecewise linear in the members' forces
+/// (exact on a piece) and rational in their bounds, so the step only has to clear float64's
+/// rounding of a force at the bound's scale (`1e-16` over the step, `1e-10` of a column) and
+/// stay inside a piece.
+pub const SPLIT_DIFF: f64 = 1e-6;
+
+/// The extreme of `sum coef_i s_i a_i` over `a_i` in `[-1, 1]` with `sum s_i a_i = target`
+/// (`s_i >= 0`, the target held to `[-sum s, sum s]`): the members raised from -1 in the
+/// order of their coefficients (highest first for the most, `up`; lowest first for the
+/// least; ties in the members' order), a fractional knapsack.  The `a_i` and the extreme.
+fn extreme(coef: &[f64], s: &[f64], target: f64, up: bool) -> (Vec<f64>, f64) {
+    let cap: f64 = s.iter().sum();
+    let mut order: Vec<usize> = (0..s.len()).collect();
+    order.sort_by(|&x, &y| {
+        let o = coef[x].total_cmp(&coef[y]);
+        (if up { o.reverse() } else { o }).then(x.cmp(&y))
+    });
+    let mut a = vec![0.0; s.len()];
+    let mut need = target.clamp(-cap, cap) + cap;
+    for i in order {
+        if s[i] <= 0.0 {
+            continue;
+        }
+        let raise = need.min(2.0 * s[i]).max(0.0);
+        a[i] = -1.0 + raise / s[i];
+        need -= raise;
+    }
+    let v = (0..s.len()).map(|i| coef[i] * s[i] * a[i]).sum();
+    (a, v)
+}
+
+/// The least and the most twist about the lead's point (in its frame) a patch's members can
+/// carry at the pair's total `f`, each member within its own box (`|f_i_a| <= s_i`, `q_i`
+/// its point): the box separates the axes, so each end is the sum of the two axes'
+/// extremes (`extreme`), the moment `q x f` reading `-q_y f_x + q_x f_y` (rung AI.8's
+/// attempt 2).
+fn twist_range(q: &[[f64; 2]], s: &[f64], f: [f64; 2]) -> (f64, f64) {
+    let cx: Vec<f64> = q.iter().map(|x| -x[1]).collect();
+    let cy: Vec<f64> = q.iter().map(|x| x[0]).collect();
+    let lo = extreme(&cx, s, f[0], false).1 + extreme(&cy, s, f[1], false).1;
+    let hi = extreme(&cx, s, f[0], true).1 + extreme(&cy, s, f[1], true).1;
+    (lo, hi)
+}
+
+/// The members' share of their forces `fl` (lead frame, `q` their points, `s` their bounds
+/// `mu_i lk_i`, `twist` where the patch has one; rung AI.8's attempt 2): what each carries
+/// of the pair's total and twist.
+///
+/// Without a twist, `s_i / B` of the total (`B = sum s`): a member at the pair's bound
+/// carries its own `mu_i lk_i`.  With one, the `s`-weighted fit of each member's force over
+/// its bound to one rigid in-plane field, `f_i = s_i E_i x` (`E_i = [I, q_i_perp]`,
+/// `x = M^-1 sum E_j^T f_j`, `M = sum s_i E_i^T E_i`), the members' loads' split where it
+/// keeps each member in its box; where it does not (members with unequal mu, whose fit puts
+/// the total at their bounds' centre and asks a twist of some), the fit drawn toward a split
+/// within every box with the same total and twist (the blend of the two splits of the
+/// twist's extremes, `twist_range`) just as far as every box needs.  The sum and the moment
+/// are the members' own wherever the pair's and the twist's rows hold them in their
+/// ranges, so the rows the patch takes from it (every member's but the lead's, the twist
+/// member's along its arm alone) are independent.
+fn split_forces(q: &[[f64; 2]], s: &[f64], fl: &[[f64; 2]], twist: bool) -> (Vec<[f64; 2]>, bool) {
+    let nm = q.len();
+    let fit = Fit::of(q, s, fl, twist);
+    let pfit: Vec<[f64; 2]> = (0..nm).map(|i| fit.at(i)).collect();
+    let sp: Vec<f64> = s.iter().map(|x| x.max(0.0)).collect();
+    if !twist || (0..nm).all(|i| pfit[i].iter().all(|x| x.abs() <= sp[i])) {
+        return (pfit, true);
+    }
+    let total = [0, 1].map(|a| fl.iter().map(|f| f[a]).sum::<f64>());
+    // the twist's two extremes' splits, blended to the members' twist
+    // each axis's coefficients in the moment about the lead (`-q_y f_x + q_x f_y`), and its
+    // least and most splits: ends[a] = ((a_i, moment) least, (a_i, moment) most)
+    let coef: [Vec<f64>; 2] = [
+        q.iter().map(|x| -x[1]).collect(),
+        q.iter().map(|x| x[0]).collect(),
+    ];
+    let ends = [0, 1].map(|a| {
+        (
+            extreme(&coef[a], &sp, total[a], false),
+            extreme(&coef[a], &sp, total[a], true),
+        )
+    });
+    let (lo, hi) = (ends[0].0.1 + ends[1].0.1, ends[0].1.1 + ends[1].1.1);
+    let tau0: f64 = (0..nm)
+        .map(|i| q[i][0] * fl[i][1] - q[i][1] * fl[i][0])
+        .sum();
+    let lam = if hi > lo {
+        ((tau0 - lo) / (hi - lo)).clamp(0.0, 1.0)
+    } else {
+        0.5
+    };
+    let inside: Vec<[f64; 2]> = (0..nm)
+        .map(|i| {
+            [0, 1].map(|a| {
+                let (least, most) = (&ends[a].0.0, &ends[a].1.0);
+                sp[i] * (least[i] + lam * (most[i] - least[i]))
+            })
+        })
+        .collect();
+    // the most of the fit every box allows
+    let mut most: f64 = 1.0;
+    for i in 0..nm {
+        for a in 0..2 {
+            let (g0, d) = (inside[i][a], pfit[i][a] - inside[i][a]);
+            if (g0 + d).abs() > sp[i] && d != 0.0 {
+                let lim = (sp[i].copysign(d) - g0) / d;
+                most = most.min(lim.max(0.0));
+            }
+        }
+    }
+    (
+        (0..nm)
+            .map(|i| [0, 1].map(|a| inside[i][a] + most * (pfit[i][a] - inside[i][a])))
+            .collect(),
+        false,
+    )
+}
+
+/// The split's rigid fit (rung AI.8's attempt 2, `split_forces`): `f_i = s_i E_i x`,
+/// `x = M^-1 sum E_j^T f_j`, `E_i = [I, q_i_perp]` (its first two columns alone without a
+/// twist, `dim` 2, where it is `s_i / B` of the total), `M = sum s_i E_i^T E_i`; with its
+/// exact columns, so that a stuck patch's step, a linear system, solves in one iteration to
+/// float64's rounding (central differences there left 1e-10 of a force in the tote's
+/// momentum row each step, a creep the energy walk reads).
+struct Fit {
+    q: Vec<[f64; 2]>,
+    s: Vec<f64>,
+    dim: usize,
+    minv: [[f64; 3]; 3],
+    x: [f64; 3],
+}
+
+impl Fit {
+    fn of(q: &[[f64; 2]], s: &[f64], fl: &[[f64; 2]], twist: bool) -> Self {
+        let dim = if twist { 3 } else { 2 };
+        let mut fit = Fit {
+            q: q.to_vec(),
+            s: s.to_vec(),
+            dim,
+            minv: [[0.0; 3]; 3],
+            x: [0.0; 3],
+        };
+        let mut mm = [[0.0; 3]; 3];
+        for (i, &si) in s.iter().enumerate() {
+            let t = fit.ete(i);
+            for (row, trow) in mm.iter_mut().zip(&t) {
+                for (m, tv) in row.iter_mut().zip(trow) {
+                    *m += si * tv;
+                }
+            }
+        }
+        fit.minv = inverse(mm, dim);
+        let mut g = [0.0; 3];
+        for (j, f) in fl.iter().enumerate() {
+            let e = fit.e(j);
+            for (x, gx) in g.iter_mut().enumerate().take(dim) {
+                *gx += e[0][x] * f[0] + e[1][x] * f[1];
+            }
+        }
+        fit.x = fit.mv(&fit.minv, g);
+        fit
+    }
+
+    /// `E_i`, its third column zero without a twist.
+    fn e(&self, i: usize) -> [[f64; 3]; 2] {
+        let t = if self.dim == 3 { 1.0 } else { 0.0 };
+        [[1.0, 0.0, -t * self.q[i][1]], [0.0, 1.0, t * self.q[i][0]]]
+    }
+
+    /// `E_i^T E_i`.
+    fn ete(&self, i: usize) -> [[f64; 3]; 3] {
+        let e = self.e(i);
+        [0, 1, 2].map(|x| [0, 1, 2].map(|y| e[0][x] * e[0][y] + e[1][x] * e[1][y]))
+    }
+
+    fn mv(&self, a: &[[f64; 3]; 3], v: [f64; 3]) -> [f64; 3] {
+        [0, 1, 2].map(|x| (0..self.dim).map(|y| a[x][y] * v[y]).sum::<f64>())
+    }
+
+    /// `E_i v`.
+    fn ev(&self, i: usize, v: [f64; 3]) -> [f64; 2] {
+        let e = self.e(i);
+        [0, 1].map(|a| (0..self.dim).map(|x| e[a][x] * v[x]).sum::<f64>())
+    }
+
+    /// Member i's share, `s_i E_i x`.
+    fn at(&self, i: usize) -> [f64; 2] {
+        let ex = self.ev(i, self.x);
+        [self.s[i] * ex[0], self.s[i] * ex[1]]
+    }
+
+    /// `d f_i_a / d fl_j_b = s_i (E_i M^-1 E_j^T)_ab`.
+    fn d_force(&self, i: usize, j: usize) -> [[f64; 2]; 2] {
+        let ej = self.e(j);
+        [0, 1].map(|a| {
+            [0, 1].map(|b| {
+                let col = self.mv(&self.minv, [ej[b][0], ej[b][1], ej[b][2]]);
+                self.s[i] * self.ev(i, col)[a]
+            })
+        })
+    }
+
+    /// `d f_i / d s_m = delta_im E_i x + s_i E_i dx`, `dx = -M^-1 E_m^T E_m x`.
+    fn d_bound(&self, i: usize, m: usize) -> [f64; 2] {
+        let dx = self.mv(&self.minv, self.mv(&self.ete(m), self.x));
+        let (ex, edx) = (self.ev(i, self.x), self.ev(i, dx));
+        let own = if i == m { 1.0 } else { 0.0 };
+        [0, 1].map(|a| own * ex[a] - self.s[i] * edx[a])
+    }
+}
+
+/// The length of a vector of the plane.
+fn norm2(v: [f64; 2]) -> f64 {
+    v[0].hypot(v[1])
+}
+
+/// The inverse of the leading `dim` by `dim` block of `m` (rung AI.8's attempt 2: the
+/// split's fit, `dim` 2 or 3), by Gauss-Jordan elimination with partial pivoting; a pivot
+/// under `1e-12` of the block's largest entry leaves its column out (zero in the inverse):
+/// a patch whose bound one member carries alone (the others lifted, `s_i = 0`) has no twist
+/// the fit can place, and its rows read the members' forces alone there.
+fn inverse(m: [[f64; 3]; 3], dim: usize) -> [[f64; 3]; 3] {
+    let mut a = m;
+    let mut inv = [[0.0; 3]; 3];
+    for (i, row) in inv.iter_mut().enumerate().take(dim) {
+        row[i] = 1.0;
+    }
+    let big = (0..dim)
+        .flat_map(|x| (0..dim).map(move |y| (x, y)))
+        .map(|(x, y)| m[x][y].abs())
+        .fold(0.0, f64::max);
+    let mut used = [false; 3];
+    let mut piv = [usize::MAX; 3];
+    for col in 0..dim {
+        let Some(pr) = (0..dim)
+            .filter(|&x| !used[x])
+            .max_by(|&x, &y| a[x][col].abs().total_cmp(&a[y][col].abs()))
+        else {
+            break;
+        };
+        if a[pr][col].abs() <= 1e-12 * big {
+            continue;
+        }
+        used[pr] = true;
+        piv[col] = pr;
+        let d = a[pr][col];
+        for y in 0..dim {
+            a[pr][y] /= d;
+            inv[pr][y] /= d;
+        }
+        for x in (0..dim).filter(|&x| x != pr) {
+            let f = a[x][col];
+            if f != 0.0 {
+                for y in 0..dim {
+                    a[x][y] -= f * a[pr][y];
+                    inv[x][y] -= f * inv[pr][y];
+                }
+            }
+        }
+    }
+    // row piv[col] of the reduced system holds the inverse's row col
+    let mut out = [[0.0; 3]; 3];
+    for col in 0..dim {
+        if piv[col] != usize::MAX {
+            out[col] = inv[piv[col]];
+        }
+    }
+    out
+}
+
 /// Whether `c` lies within `margin` of the convex hull of `pts` (2-D): a point, a segment or
 /// a polygon, as the points span.
 fn in_hull(pts: &[[f64; 2]], c: [f64; 2], margin: f64) -> bool {
@@ -965,6 +1455,140 @@ mod tests {
         let seg = [[0.0, 0.0], [1.0, 0.0]];
         assert!(in_hull(&seg, [0.5, 0.0], 1e-6));
         assert!(!in_hull(&seg, [0.5, 1e-3], 1e-6));
+    }
+
+    /// Four pads at the corners of a 54 mm square, from the first (#23's tote's), and the
+    /// split's moment about the first.
+    const SQUARE: [[f64; 2]; 4] = [[0.0, 0.0], [-0.054, 0.0], [-0.054, -0.054], [0.0, -0.054]];
+
+    fn moment(q: &[[f64; 2]], f: &[[f64; 2]]) -> f64 {
+        q.iter()
+            .zip(f)
+            .map(|(p, x)| p[0] * x[1] - p[1] * x[0])
+            .sum()
+    }
+
+    fn total(f: &[[f64; 2]]) -> [f64; 2] {
+        [0, 1].map(|a| f.iter().map(|x| x[a]).sum::<f64>())
+    }
+
+    /// Rung AI.8's attempt 2, the verifier's first defect: pads of unequal mu (0.1 and 0.4,
+    /// each carrying 0.98 N) hold a pull of 0.7 N along x with no twist about their centre,
+    /// within the members' boxes (the high-mu pads' forces across x take the moment the
+    /// low-mu pads leave), and the split keeps every pad within its own `mu lam` on each axis
+    /// with the members' total and moment; split by the loads (attempt 1's) the low-mu pads
+    /// carried 0.175 N against their 0.098 N.
+    #[test]
+    fn the_split_keeps_every_member_in_its_box_where_the_mu_differ() {
+        let s = [0.098, 0.098, 0.392, 0.392];
+        // the whole pull on the lead, its moment about the square's centre nil
+        let mut fl = vec![[0.0; 2]; 4];
+        fl[0] = [0.7, 0.0];
+        // the same total at the centre: its moment about the lead `c x F`, put in as two
+        // opposite forces along y at the lead and its neighbour (-0.054 m along x)
+        let c = [-0.027, -0.027];
+        let m_lead = c[0] * 0.0 - c[1] * 0.7;
+        fl[1] = [0.0, m_lead / -0.054];
+        fl[0][1] -= fl[1][1];
+        let (sp, fitted) = split_forces(&SQUARE, &s, &fl, true);
+        assert!(!fitted, "the rigid fit leaves a box: {sp:?}");
+        for (i, f) in sp.iter().enumerate() {
+            for x in f {
+                assert!(
+                    x.abs() <= s[i] * (1.0 + 1e-12),
+                    "pad {i}: {f:?} over {}",
+                    s[i]
+                );
+            }
+        }
+        let (t0, t1) = (total(&fl), total(&sp));
+        assert!((t0[0] - t1[0]).abs() < 1e-12 && (t0[1] - t1[1]).abs() < 1e-12);
+        assert!((moment(&SQUARE, &fl) - moment(&SQUARE, &sp)).abs() < 1e-12);
+    }
+
+    /// With equal mu the split of a pull is each member's share of the load, the split by the
+    /// members' bounds attempt 1 wrote as the loads' (so no ladder value moves).
+    #[test]
+    fn equal_mu_splits_a_pull_by_the_loads() {
+        let loads = [1.0, 0.9, 0.8, 1.1];
+        let s: Vec<f64> = loads.iter().map(|l| 0.25 * l).collect();
+        let fit = Fit::of(
+            &SQUARE,
+            &s,
+            &[[0.3, -0.1], [0.0; 2], [0.0; 2], [0.0; 2]],
+            false,
+        );
+        for (i, l) in loads.iter().enumerate() {
+            let want = [0.3 * l / 3.8, -0.1 * l / 3.8];
+            let got = fit.at(i);
+            assert!((got[0] - want[0]).abs() < 1e-15 && (got[1] - want[1]).abs() < 1e-15);
+        }
+    }
+
+    /// The twist's range is the box law's: at no pull, four equal pads at one radius `a sqrt 2`
+    /// turn against `sum s (|x| + |y|)` about their centre, `4 s 2 a`; a pull at the pair's
+    /// bound along x leaves no twist the members' x forces can give, only what their y forces
+    /// can, `4 s a` about the centre.
+    #[test]
+    fn the_twist_range_is_the_box_laws() {
+        let (s, a) = (0.245, 0.027);
+        let sp = [s; 4];
+        let (lo, hi) = twist_range(&SQUARE, &sp, [0.0, 0.0]);
+        // about the lead; at no pull the same about the centre
+        assert!((hi - 8.0 * s * a).abs() < 1e-15 && (lo + 8.0 * s * a).abs() < 1e-15);
+        let f = [4.0 * s, 0.0];
+        let (lo, hi) = twist_range(&SQUARE, &sp, f);
+        // the pull's moment about the lead, moved to the centre
+        let shift = -a * f[1] + a * f[0];
+        assert!((hi - shift - 4.0 * s * a).abs() < 1e-15, "{hi} {shift}");
+        assert!((lo - shift + 4.0 * s * a).abs() < 1e-15, "{lo} {shift}");
+    }
+
+    /// The rigid fit's columns are its central difference, on the members' forces and on their
+    /// bounds, with a twist and without.
+    #[test]
+    fn the_fits_columns_are_its_central_difference() {
+        let s = [0.2, 0.15, 0.3, 0.25];
+        let fl = [[0.01, 0.02], [-0.03, 0.005], [0.0, -0.01], [0.02, 0.01]];
+        for twist in [true, false] {
+            let fit = Fit::of(&SQUARE, &s, &fl, twist);
+            let d = 1e-6;
+            for j in 0..4 {
+                for b in 0..2 {
+                    let (mut up, mut dn) = (fl, fl);
+                    up[j][b] += d;
+                    dn[j][b] -= d;
+                    let (u, w) = (
+                        Fit::of(&SQUARE, &s, &up, twist),
+                        Fit::of(&SQUARE, &s, &dn, twist),
+                    );
+                    for i in 0..4 {
+                        for a in 0..2 {
+                            let fd = (u.at(i)[a] - w.at(i)[a]) / (2.0 * d);
+                            let an = fit.d_force(i, j)[a][b];
+                            assert!(
+                                (fd - an).abs() < 1e-8,
+                                "{twist} f {i} {a} {j} {b}: {fd} {an}"
+                            );
+                        }
+                    }
+                }
+                let (mut up, mut dn) = (s, s);
+                up[j] += d;
+                dn[j] -= d;
+                let (u, w) = (
+                    Fit::of(&SQUARE, &up, &fl, twist),
+                    Fit::of(&SQUARE, &dn, &fl, twist),
+                );
+                for i in 0..4 {
+                    for a in 0..2 {
+                        let fd = (u.at(i)[a] - w.at(i)[a]) / (2.0 * d);
+                        let an = fit.d_bound(i, j)[a];
+                        assert!((fd - an).abs() < 1e-8, "{twist} s {i} {a} {j}: {fd} {an}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]
