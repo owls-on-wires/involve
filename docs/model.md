@@ -293,7 +293,7 @@ coordinate, a ball's or a free body's turn moved as the step moves it.
 Where the element is refused, the test holds the refusal's words. The
 table above is the tests' list, and a test fails when they differ.
 
-Proved by: `tests/ladders/soft_cup` (rung AI.2: a free disc seated on two friction faces of a hinged cup, run through its regularized steps), `tests/ladders/contact_coplanar_four`, `tests/ladders/contact_coplanar_handover`, `tests/ladders/contact_coplanar_twist` and `tests/ladders/contact_coplanar_mixed_mu` (rung AI.8: a free tote on four coplanar pads, a free can on two coplanar faces, a tote turned on its pads and pads of unequal mu, each one patch), `hang_static_stretch`,
+Proved by: `tests/ladders/soft_cup` (rung AI.2: a free disc seated on two friction faces of a hinged cup, run through its regularized steps), `tests/ladders/contact_coplanar_four`, `tests/ladders/contact_coplanar_handover`, `tests/ladders/contact_coplanar_twist`, `tests/ladders/contact_coplanar_mixed_mu` and `tests/ladders/contact_coplanar_frames` (rung AI.8: a free tote on four coplanar pads, a free can on two coplanar faces, a tote turned on its pads, pads of unequal mu and a pad whose frame is turned, each one patch), `hang_static_stretch`,
 `the_list_is_ac0s_inventory_on_the_model_page`,
 `every_inventoried_element_has_its_test` and each row's test
 (`stops_on_every_kind`, `contacts_normal_and_the_two_friction_rows_on_every_kind`,
@@ -448,7 +448,7 @@ force that does it, and gives no body a second parent, so the chain's
 inertia above is each body's on its own chain, loop or no loop ("Closed
 loops").
 
-Proved by: `tests/ladders/soft_cup` (a free body among the regularized fallback's cases, rung AI.2), `tests/ladders/contact_coplanar_four`, `tests/ladders/contact_coplanar_handover`, `tests/ladders/contact_coplanar_twist` and `tests/ladders/contact_coplanar_mixed_mu` (free bodies on one patch, rung AI.8), `a_two_link_arm_stands_at_its_static_angles`,
+Proved by: `tests/ladders/soft_cup` (a free body among the regularized fallback's cases, rung AI.2), `tests/ladders/contact_coplanar_four`, `tests/ladders/contact_coplanar_handover`, `tests/ladders/contact_coplanar_twist`, `tests/ladders/contact_coplanar_mixed_mu` and `tests/ladders/contact_coplanar_frames` (free bodies on one patch, rung AI.8), `a_two_link_arm_stands_at_its_static_angles`,
 `a_drive_holds_a_two_link_arm_with_its_weights_moments`,
 `a_two_link_arm_swings_at_its_modes_frequencies`,
 `what_a_chain_may_not_ask_for_is_refused`,
@@ -1913,9 +1913,9 @@ are the moments that put the load's centre where it is (points within
 there); the members carry the least-norm split of that load, written as
 rows rather than left to a singular pivot. The friction is one pair at
 the load's centre and, where the members' points spread, a twist about
-the normal: the members' own boxes (each `mu lam` of its own) allow the
-patch the pair's total within the sum of the members' `mu lam` along
-each direction and, at that total, a twist between the two extremes
+the normal: the members' own boxes (each `mu lam` of its own, along its
+own face's tangents) allow the patch the pair's total within the sum
+of the members' `mu lam` along each direction and, at that total, a twist between the two extremes
 those boxes give it, exactly (the box holds each direction on its own,
 so each extreme is the members raised to their bounds in the order of
 their arms). While the patch sticks (the stick's trial, the pair's rate
@@ -1933,8 +1933,16 @@ law's answer to a slide and a turn together (a tote spun on its four
 pads: each at its box's corner, their moment `sum mu lam (|r_x| +
 |r_y|)` about its centre); a patch whose members meet at one point (a
 band on two faces) has no twist, its pair a box on each direction and
-each member `mu lam` of its own over their sum of the total. In the
-regularized step each member takes its own smooth law. Each member's
+each member `mu lam` of its own over their sum of the total. The set is
+read along the first member's tangents; a member whose face's `u` turns
+its tangents from those by an angle `theta` has there the largest box
+inside its own, `mu lam / (|cos theta| + |sin theta|)` (its own at a
+quarter turn, `1/sqrt(2)` of it at 45 degrees), so the patch's split
+keeps it within its own box along its own tangents, and where that
+smaller set refuses the stick (or the trial of a patch at one point
+leaves it) each member's rows are its own contact's, each its own box,
+as before 1.24.0. In the regularized step each member takes its own
+smooth law. Each member's
 own `contact_friction` is its share. After the step the patch is kept where its members still meet those
 conditions and the load's centre lies within `solver.stop_past` (1e-6) m
 of the members' hull; otherwise the step is solved again with each
@@ -1948,12 +1956,15 @@ planes within `solver.stop_past` (1e-6) m) is held open for the step: its gap, t
 to the border less the patch's radius, is never under the other's, so
 the border's corner adds no row (#29's can rolls onto the plate held by
 the shelf, the two one patch where the faces overlap, and onto the
-plate alone past the shelf's end). Each step solved again is counted
-and is a `solver.patch` event under `INVOLVE_TELEMETRY`. A tote on
+plate alone past the shelf's end). Each step solved again is counted,
+in `summary.md` and on the run's line on stdout (`outputs.md`), and is a
+`solver.patch` event under `INVOLVE_TELEMETRY`. A tote on
 four pads under a couple below its pads' friction torque stays still
 (`tests/ladders/contact_coplanar_twist/`), and pads of unequal `mu` each
 stay within their own box while their tote rides a tilting tray
-(`tests/ladders/contact_coplanar_mixed_mu/`).
+(`tests/ladders/contact_coplanar_mixed_mu/`), as they do with one
+pad's frame turned 45 degrees from the others'
+(`tests/ladders/contact_coplanar_frames/`).
 
 **What it does not do.** It takes no energy back: a contact closing on a
 moving part stops it as a stop does, and what the part had shows in the
@@ -2112,6 +2123,9 @@ at the load's centre against the closed form),
 tote held by its pads' twist under one couple and spun under a larger,
 each pad then at its box's corner and their moment the box law's, and
 pads of unequal `mu` each within its own box under a tilting tray),
+`tests/ladders/contact_coplanar_frames/` (its third attempt: those pads
+with one pad's frame turned 45 degrees, each within its own box along its
+own tangents),
 `four_coplanar_pads_have_a_mean_two_tilts_and_one_null_mode`,
 `two_members_at_one_point_have_the_mean_and_one_null_mode`,
 `the_hull_holds_its_corners_and_its_inside_and_refuses_past_its_margin`,
