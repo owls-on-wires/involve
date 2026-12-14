@@ -237,7 +237,7 @@ The fitter's rules (involve guides).  Each key is an object: `value`, `unit` (em
 | `curve_dihedral` | 0.5 | rad | two facets turning by less than this are a curve's chords, more a sharp edge (OCCT BRepMesh's default angular deflection) |
 | `f32_unit_roundoff` | 5.960464477539063e-08 |  | an STL's float32 coordinate is within this share of its value: a stored vertex within it times its reach of its surface |
 | `vertex_roundoffs` | 8.0 |  | a fitted plane, line or circle holds every vertex within this many f32_unit_roundoff times the mesh's reach (a curved one within a quarter of the deflection, if more) |
-| `arc_chords_least` | 3 | chords | the fewest chords of a smooth region on one circle that are a curve (a cylinder, a bore, a fillet or a torus edge, whose sagitta the inferred deflection is); a bend of fewer stays faces, and as many or more on no circle stay unfitted |
+| `arc_chords_least` | 3 | chords | the fewest chords of a smooth region on one circle that are a curve (a cylinder, a bore, a fillet or a torus edge, whose sagitta the inferred deflection is); a bend of fewer stays faces, and as many or more on no circle stay unfitted; a cylinder or a bore holds at any count, a profile's arc (a fillet or a torus) only while two of its chords' sagitta, r δ² / 2, stands clear of the vertex tolerance (finer, it splits or stays unfitted) |
 
 ## server
 

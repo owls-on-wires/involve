@@ -560,3 +560,43 @@ fn an_off_centre_hole_is_an_aperture_out_to_its_nearest_side() {
     }
     assert_eq!(seen, 2, "{f:#?}");
 }
+
+#[test]
+fn a_fine_fillet_is_one_straight_edge_while_its_chords_sagitta_clears_the_tolerance() {
+    // rung AK.3's third attempt (attempt 2's verifier, defect 1): flats
+    // are grown on their seed's plane, so a fine curve's chords no longer
+    // chain into one flat; this guards the fillets that held before it.
+    // The profile's arc has a ceiling of its own, recorded in the
+    // `fit.arc_chords_least` row: each node's turn is told from its two
+    // neighbours, off their line by about r δ² / 2, so once that nears the
+    // vertex tolerance the arc splits (this block at 512 chords) or stays
+    // unfitted (1024), before and after the flats' change alike
+    let Part::FilletedBlock { fillet, .. } = BLOCK else {
+        unreachable!()
+    };
+    for segments in [64, 256] {
+        let (f, _) = fitted(&coarse_block(segments), None);
+        let fillets: Vec<f64> = f
+            .patches
+            .iter()
+            .filter_map(|p| match p.shape {
+                Shape::Fillet { radius, .. } => Some(radius),
+                _ => None,
+            })
+            .collect();
+        println!(
+            "{segments} chords: fillets {fillets:?}, {} unfitted",
+            f.unfitted.len()
+        );
+        assert_eq!(fillets.len(), 1, "{segments} chords: {f:#?}");
+        assert!(
+            (fillets[0] - fillet).abs() < 1e-6 * fillet,
+            "{segments} chords: {fillets:?}"
+        );
+        assert!(
+            f.unfitted.is_empty(),
+            "{segments} chords: {:#?}",
+            f.unfitted
+        );
+    }
+}
