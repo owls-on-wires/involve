@@ -683,6 +683,19 @@ fn a_contacts_friction_is_booked_as_slide() {
 /// stuck row booked as slipping is the whole loss).
 const DISSIPATION_AGREE: f64 = 1e-6;
 
+/// The contact cases with a step split at a loaded point's border (rung AI.9, `border`), each
+/// with where: the record reads each clock step at its end (`Solver::advance_until`'s callback),
+/// so a split step's first part, the point still sliding on its face with its friction at the
+/// bound, is booked by the solver's `e_slide` and not by the record, which reads the second
+/// part's let-go contact, its force 0.  There the record holds `e_slide` to the friction's work
+/// within the largest work a whole step booked (`mu lam |v_slip| h`), which the part's, a share
+/// of a step at the same force and slip, does not exceed.
+const BORDER_SPLIT: &[(&str, &str)] = &[(
+    "contact_border_drop",
+    "#18's pin let go at its ramp's top border, 0.254 of the way into the step at 0.866 s: the \
+     first part's 3.45e-7 J of friction booked by the step alone",
+)];
+
 /// The contact cases whose slip is diagonal to their frames (rung AI.8's attempt 2), each with
 /// where: the box law (each tangent its own `mu lam`, ruling 4 (a)) books `|v_1| + |v_2|`
 /// there, more than Coulomb's circle, and the record holds `booked` to `box` in place of
@@ -754,6 +767,8 @@ fn the_contact_cases_record() {
             // slip seen, for the agreement's scale
             let mut diss = [0.0f64; 3];
             let (mut most_bound, mut most_slip) = (0.0f64, 0.0f64);
+            // the largest work one step booked (rung AI.9, `BORDER_SPLIT`)
+            let mut most_step = 0.0f64;
             // the determined rows' rest band (rung AI.7): mu lam min(|v_t|, newton_tol / k) h
             let mut band = 0.0f64;
             let mut t_prev = sol.t;
@@ -773,6 +788,7 @@ fn the_contact_cases_record() {
                     diss[2] += bound * (vt[0].abs() + vt[1].abs()) * h;
                     most_bound = most_bound.max(bound.abs());
                     most_slip = most_slip.max(vt[0].hypot(vt[1]));
+                    most_step = most_step.max(bound.abs() * vt[0].hypot(vt[1]) * h);
                     band += rest_band(s, &c.jt, vt, bound * h);
                 }
                 None
@@ -842,8 +858,13 @@ fn the_contact_cases_record() {
                         "{name}: no slip diagonal to the frame"
                     );
                 }
+                let split = if BORDER_SPLIT.iter().any(|(n, _)| n == name) {
+                    most_step
+                } else {
+                    0.0
+                };
                 assert!(
-                    other || (sol.e_slide - booked).abs() <= DISSIPATION_AGREE * scale,
+                    other || (sol.e_slide - booked).abs() <= DISSIPATION_AGREE * scale + split,
                     "{name}: e_slide is the friction's work"
                 );
             }

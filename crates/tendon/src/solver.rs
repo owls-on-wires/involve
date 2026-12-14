@@ -699,6 +699,17 @@ pub struct Counters {
     /// corner while the patch's other members hold the plane (#29's can leaving the shelf
     /// for the plate).  0 in a run with no patch.
     pub patch_releases: usize,
+    /// Of `splits`, the steps split at the instant a loaded point reached its face's border
+    /// (rung AI.9, `Solver::border_cross`).  0 in a run with no contact.
+    pub border_splits: usize,
+    /// Loaded points let go at their face's border where a step's start found them within
+    /// `SPLIT_LEAST` of the scene's step of it (rung AI.9): the split's crossing, located.
+    /// 0 in a run with no contact.
+    pub border_crossings: usize,
+    /// Loaded points let go over a whole step at the halving's floor (rung AI.9, the owner's
+    /// ruling Q5 (a)'s fallback): the step did not converge and the crossing lay farther into
+    /// it than the split could locate.  0 in a run with no contact.
+    pub border_releases: usize,
 }
 
 /// Where a reaction-read friction row's normal force comes from (rung
@@ -801,6 +812,10 @@ pub struct Solver {
     /// more than `STOP_PAST` behind the face's plane, kept until the patch
     /// is clear of the face; empty without a contact.
     behind: Vec<bool>,
+    /// Each contact's behind flag set at its face's border (rung AI.9, `border`): a loaded
+    /// point let go there, its flag kept while the point is less than `STOP_PAST` in front of
+    /// the plane; empty without a contact.
+    rounded: Vec<bool>,
     /// The record's frozen point (rung Y.4, a test's switch only): each
     /// contact found at the step's start and its two material points carried
     /// with their bodies to q1, `MuJoCo`'s practice, against which the
@@ -1704,6 +1719,7 @@ impl Solver {
                 .filter(|&i| model.pres[i].is_none() || model.released(i, 0.0))
                 .collect(),
             behind: vec![false; model.contacts.len()],
+            rounded: vec![false; model.contacts.len()],
             frozen_contacts: false,
             patches: Vec::new(),
             released: Vec::new(),
@@ -2359,11 +2375,14 @@ impl Solver {
     /// 5.0, rule 3): with the flag `F` and `S` (the step started through:
     /// its gap at the step's start under `-STOP_PAST`) both the step
     /// start's, the pair is open where `F and (S or inside)`, inside the
-    /// extent at q1; its column then reads `max(|g'|, -h)`.
+    /// extent at q1, and (rung AI.9) a point let go at its border on either
+    /// side of it, `F and R`; its column then reads `max(|g'|, -h)`.
     fn open_by_flag(&self, ck: &mut [ContactEval]) {
         for (k, c) in ck.iter_mut().enumerate() {
             let through = self.last.ck.get(k).is_some_and(|c0| c0.gap.g < -STOP_PAST);
-            c.open = self.behind[k] && (through || c.gap.inside);
+            // (rung AI.9) a point let go at its border is open on either side of it: a corner
+            // of no radius holds nothing, and its iterates cross the border both ways
+            c.open = self.behind[k] && (through || c.gap.inside || self.rounded[k]);
             if c.open {
                 c.column = c.gap.g.abs().max(-c.gap.h);
             }
@@ -2375,7 +2394,8 @@ impl Solver {
     /// not open by its flag there), else 0.
     fn contact_gref(&self, k: usize) -> f64 {
         self.last.ck.get(k).map_or(0.0, |c| {
-            if !c.open && c.gap.g.abs() <= GAP_HOLD {
+            // a point let go at its border (rung AI.9) holds no gap
+            if !c.open && !self.rounded[k] && c.gap.g.abs() <= GAP_HOLD {
                 c.gap.g
             } else {
                 0.0
@@ -5739,6 +5759,49 @@ impl Solver {
             Err(Error::Tendon(_)) => None,
             Err(e) => return Err(e),
         };
+        // a step that did not converge carrying a loaded point past its face's border (rung
+        // AI.9, `border`, the owner's ruling Q5 (a)): the point let go at the step's start where
+        // its crossing is there; above the halving's floor the step split at the crossing as at
+        // a law's crest, each part one halving deeper (so the splits are bounded as the halvings
+        // are) and the two one step of the clock's count; at the floor, solved again with the
+        // point let go over the whole step; each solved afresh from the step's start.  Only where
+        // the step did not converge (AI.9's rule R4): a step that solved is never split for a
+        // border, so every run that passed its borders runs as it did (`dead_point_rub`'s pad
+        // leaving its plate, the latch's nose its tooth)
+        if res.is_none()
+            && let Some(b) = self.border_cross(h)
+        {
+            self.border_event(h, depth, b);
+            match b {
+                border::Border::AtStart(k) => {
+                    self.warm = warm0;
+                    self.counters.at_floor = floor0;
+                    self.let_go(k);
+                    self.counters.border_crossings += 1;
+                    return self.step_in(h, t1, depth, done);
+                }
+                border::Border::Split(_, frac) if depth < HALVINGS => {
+                    self.warm = warm0;
+                    self.counters.at_floor = floor0;
+                    self.counters.splits += 1;
+                    self.counters.border_splits += 1;
+                    let x = frac * h;
+                    let t0 = self.t;
+                    let parts = self
+                        .step_in(x, t0 + x, depth + 1, done)
+                        .and_then(|()| self.step_in(h - x, t1, depth + 1, done));
+                    self.counters.steps = self.counters.steps.saturating_sub(1);
+                    return parts;
+                }
+                border::Border::Split(k, _) => {
+                    self.warm = warm0;
+                    self.counters.at_floor = floor0;
+                    self.let_go(k);
+                    self.counters.border_releases += 1;
+                    return self.step_in(h, t1, depth, done);
+                }
+            }
+        }
         // the rescue (rung G.3) where the run would stop for the step's sake alone: a segment
         // within one step of running out stops it first, as before (rung S.1); not under the
         // test hook that leaves the positions' reach out (`positions_reach`).  Since rung H.3
@@ -6521,11 +6584,8 @@ impl Solver {
         if !ev.ck.is_empty() {
             self.lk.clone_from(&ev.lk);
             self.fk.clone_from(&ev.fk);
-            for (flag, c) in self.behind.iter_mut().zip(&ev.ck) {
-                let (g, h_) = (c.gap.g, c.gap.h);
-                *flag = (!c.gap.inside && h_ < -STOP_PAST)
-                    || (*flag && (h_ < -STOP_PAST || g < -STOP_PAST));
-            }
+            // (rung AI.9) a flag set at a border kept as `Solver::keep_behind` says
+            self.keep_behind(&ev);
         }
         // before the time moves on: the loads in the bearing's pull are read at the step's start,
         // as _commit calls _set_thrust before the time moves
@@ -8797,6 +8857,8 @@ mod reaction;
 
 mod determined;
 
+/// A loaded point carried past its face's border (rung AI.9).
+mod border;
 mod soft;
 
 pub mod patch;
