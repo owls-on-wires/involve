@@ -247,7 +247,7 @@ the scene is not valid, 74 a file not read.
 pub const GUIDES: &str = "\
 involve guides: a mesh's analytic patches as ready guides[] entries.
 
-usage: involve guides MESH.stl [--deflection D] [--json]
+usage: involve guides MESH.stl [--deflection D] [--kinds K,...] [--json]
 
 Reads the STL as a scene's mesh is read (in the body's frame, metres) and
 splits its facets into patches: a face (an annulus, or the least
@@ -268,9 +268,17 @@ fitted: stderr counts their facets as unfitted.
   --deflection D    the mesh's chordal deflection (m, within a scene's
                     mesh_deflection bounds: involve limits, DEFLECTION):
                     chords whose sagitta passes it are faces, not a
-                    curve.  Default: inferred from the mesh's own
-                    dihedral angles, R (1 - cos(delta / 2)) on each
-                    curved patch, the largest.
+                    curve, and a cylinder's vertices may stand off it by
+                    up to D.  Default: inferred from the mesh, each
+                    curved patch's sagitta R - sqrt(R^2 - c^2 / 4) over
+                    its fitted radius R and its widest chord c, the
+                    largest, and a cylinder held to the float32 bound of
+                    its vertices; a mesh inferring more than the format
+                    takes (far from its origin) is refused, 65.
+  --kinds K,...     print only these kinds (of cylinder, bore, edge,
+                    helix, aperture, face, rim; comma-separated), named
+                    in their own order; another word is refused, 64.
+                    Default: every kind found.
   --json            one JSON document instead: guides, mesh_deflection,
                     inferred, patches (name, kind, facets or edges,
                     residual), withheld and unfitted.  Default: the

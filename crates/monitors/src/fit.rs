@@ -332,10 +332,46 @@ pub fn judge(mesh: &Mesh, candidates: &[Patch], deflection: f64) -> (Vec<Kept>, 
     (kept, withheld)
 }
 
-/// The mesh fitted (`involve_geom::fit`) and every patch judged
-/// ([`judge`]); `deflection`, when given, is the tolerance.
-#[must_use]
-pub fn guides(mesh: &Mesh, deflection: Option<f64>) -> Guides {
+/// Why a mesh's guides are not printed (rung AK.4, the owner's ruling 1
+/// on AK.2's verifier's note 1): the deflection inferred for it is past
+/// the format's bound, so no scene could hold the guides it would print.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Unbounded {
+    /// The deflection inferred (m).
+    pub deflection: f64,
+    /// Whether it is the float32 floor `2 U32 |p|max` (no curved patch's
+    /// sagitta above it).
+    pub floor: bool,
+}
+
+impl std::fmt::Display for Unbounded {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let source = if self.floor {
+            "the float32 floor 2 U32 |p|max, the mesh's farthest vertex being that far from its \
+             origin"
+        } else {
+            "a curved patch's chordal sagitta"
+        };
+        write!(
+            f,
+            "the inferred mesh_deflection {:e} m ({source}) is past the format's bound of {:e} m \
+             (involve limits: DEFLECTION); give one with --deflection D, or export the mesh nearer \
+             its body's origin",
+            self.deflection, DEFLECTION.hi
+        )
+    }
+}
+
+/// The mesh fitted (`involve_geom::fit`) and every patch of a kind in
+/// `kinds` (all of them when empty) judged ([`judge`]), so the names count
+/// the printed guides only; `deflection`, when given, is the tolerance.
+///
+/// # Errors
+///
+/// An inferred deflection past [`DEFLECTION`]'s bound ([`Unbounded`]): a
+/// mesh far from its origin infers the float32 floor, `2 U32 |p|max`, and
+/// at 100 km that is 2e-2 m (AK.2's verifier's note 1).
+pub fn guides(mesh: &Mesh, deflection: Option<f64>, kinds: &[&str]) -> Result<Guides, Unbounded> {
     let Fit {
         patches,
         deflection: d,
@@ -343,15 +379,25 @@ pub fn guides(mesh: &Mesh, deflection: Option<f64>) -> Guides {
         curved,
         unfitted,
     } = fit(&mesh.vertices, &mesh.faces, deflection);
-    let (kept, withheld) = judge(mesh, &patches, d);
-    Guides {
+    if inferred && (d.is_nan() || d > DEFLECTION.hi) {
+        return Err(Unbounded {
+            deflection: d,
+            floor: !curved,
+        });
+    }
+    let chosen: Vec<Patch> = patches
+        .into_iter()
+        .filter(|p| kinds.is_empty() || kinds.contains(&p.shape.kind()))
+        .collect();
+    let (kept, withheld) = judge(mesh, &chosen, d);
+    Ok(Guides {
         kept,
         withheld,
         deflection: declared(d),
         inferred,
         curved,
         unfitted,
-    }
+    })
 }
 
 /// A patch's count as `involve guides` prints it: `96 facets`, `48 edges`.

@@ -11,7 +11,7 @@
 //! involve unpack x.iscene|x.isim -o DIR                           (rung V.1)
 //! involve view FILE [--port P]                                    (rung V.1)
 //! involve export RUN [--table T] [--columns a,b] [--frames F..T] -o x.csv   (rung AG.4)
-//! involve guides MESH.stl [--deflection D] [--json]              (rung AK.2: the fitter)
+//! involve guides MESH.stl [--deflection D] [--kinds K,...] [--json]   (rung AK.2: the fitter; AK.4: --kinds)
 //! involve run ... [--force] [--max-steps N] [--max-wall S] [--max-memory SIZE]
 //!                 [--dry-run] [-q|--quiet] [--progress]            (rung V.4: runctl)
 //! ```

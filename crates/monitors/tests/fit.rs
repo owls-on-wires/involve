@@ -62,7 +62,7 @@ fn the_post_is_one_cylinder_of_the_scenes_radius_and_two_faces() {
     let m = post();
     let (r, axis) = scene_bar();
     let n = sides(&m);
-    let g = guides(&m, None);
+    let g = guides(&m, None, &[]).unwrap();
     for k in &g.kept {
         println!(
             "{}: {} {} residual {:.3e} m: {}",
@@ -193,7 +193,7 @@ fn a_fillet_of_too_few_chords_prints_faces_the_start_check_passes() {
         };
         let stl = generate(&part, &Pose::IDENTITY).unwrap().stl();
         let m = involve_scene::stl::read_stl_valid(&stl).unwrap();
-        let g = guides(&m, None);
+        let g = guides(&m, None, &[]).unwrap();
         let kinds: Vec<&str> = g.kept.iter().map(|k| k.patch.shape.kind()).collect();
         let fillets = g
             .kept

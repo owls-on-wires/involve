@@ -18,6 +18,7 @@ use std::io::Write;
 
 use involve_geom::fit::Count;
 use involve_monitors::fit::{Guides, count_words, guides};
+use involve_scene::guides::KINDS;
 use involve_scene::json::{DumpOptions, Json, dumps};
 use involve_scene::stl::{Cause, load_stl_valid};
 use involve_scene::validate::DEFLECTION;
@@ -118,65 +119,19 @@ fn article(kind: &str) -> &'static str {
         "a"
     }
 }
-/// `involve guides MESH [--deflection D] [--json]`.
-pub fn guides_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let usage = |err: &mut dyn Write, msg: &str| {
-        let _ = writeln!(
-            err,
-            "involve guides: {msg}\nusage: involve guides MESH.stl [--deflection D] [--json]"
-        );
-        EXIT_USAGE
-    };
-    let (mut mesh, mut deflection, mut json) = (None, None, false);
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            "--deflection" => match it.next().map(|d| (d, d.parse::<f64>())) {
-                Some((_, Ok(d))) if DEFLECTION.lo < d && d <= DEFLECTION.hi => {
-                    deflection = Some(d);
-                }
-                Some((raw, _)) => {
-                    return usage(
-                        err,
-                        &format!(
-                            "--deflection {raw:?} is not a deflection > {:e} m and <= {:e} m \
-                             (involve limits: DEFLECTION)",
-                            DEFLECTION.lo, DEFLECTION.hi
-                        ),
-                    );
-                }
-                None => return usage(err, "--deflection needs a length in metres"),
-            },
-            "--json" => json = true,
-            s if s.starts_with('-') => return usage(err, &format!("unknown option {s:?}")),
-            s => {
-                if mesh.is_some() {
-                    return usage(err, &format!("one mesh, got a second: {s:?}"));
-                }
-                mesh = Some(s.to_string());
-            }
-        }
-    }
-    let Some(mesh) = mesh else {
-        return usage(err, "a mesh (an STL file)");
-    };
-    let m = match load_stl_valid(&mesh) {
-        Ok(m) => m,
-        Err(e) => {
-            let _ = writeln!(err, "involve guides: {e}");
-            return match e.cause {
-                Cause::Data => EXIT_DATA,
-                Cause::Io => EXIT_IO,
-            };
-        }
-    };
-    let g = guides(&m, deflection);
+/// Standard error's report: the deflection and how it was found, then a
+/// line a printed guide, a withheld candidate and an unfitted region.
+fn report(g: &Guides, err: &mut dyn Write) {
     // AK.2's verifier (minor): a mesh with no curve infers no deflection
-    // from its dihedral angles, so the line names the float32 floor it is
+    // from its dihedral angles, so the line names the float32 floor it is;
+    // AK.3's third verifier (note 6): a fine cylinder whose sagitta is
+    // under that floor is fitted all the same, so the words say the
+    // sagitta, not the patch, is what is missing
     let how = match (g.inferred, g.curved) {
-        (true, true) => "inferred from the mesh's dihedral angles",
+        (true, true) => "inferred: the largest curved patch's chordal sagitta",
         (true, false) => {
-            "no curved patch: the float32 floor 2 U32 |p|max, held within the format's bounds"
+            "no curved patch's sagitta above the float32 floor 2 U32 |p|max: that floor, held \
+             within the format's bounds"
         }
         (false, _) => "as given",
     };
@@ -204,6 +159,103 @@ pub fn guides_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> 
     for u in &g.unfitted {
         let _ = writeln!(err, "unfitted: {}: {}", count_words(u.count), u.why);
     }
+}
+
+/// `--kinds`' list (rung AK.4): each a guide kind the format names, once;
+/// another word is refused by name, with the list.
+fn parse_kinds(list: &str) -> Result<Vec<&'static str>, String> {
+    let mut kinds: Vec<&'static str> = Vec::new();
+    for k in list.split(',') {
+        let Some(&known) = KINDS.iter().find(|&&known| known == k) else {
+            return Err(format!(
+                "--kinds: {k:?} is not a guide kind; the kinds are {}",
+                KINDS.join(", ")
+            ));
+        };
+        if !kinds.contains(&known) {
+            kinds.push(known);
+        }
+    }
+    Ok(kinds)
+}
+
+/// `involve guides MESH [--deflection D] [--kinds K,...] [--json]`.
+pub fn guides_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let usage = |err: &mut dyn Write, msg: &str| {
+        let _ = writeln!(
+            err,
+            "involve guides: {msg}\nusage: involve guides MESH.stl [--deflection D] [--kinds K,...] \
+             [--json]"
+        );
+        EXIT_USAGE
+    };
+    let (mut mesh, mut deflection, mut json) = (None, None, false);
+    let mut kinds: Vec<&'static str> = Vec::new();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--deflection" => match it.next().map(|d| (d, d.parse::<f64>())) {
+                Some((_, Ok(d))) if DEFLECTION.lo < d && d <= DEFLECTION.hi => {
+                    deflection = Some(d);
+                }
+                Some((raw, _)) => {
+                    return usage(
+                        err,
+                        &format!(
+                            "--deflection {raw:?} is not a deflection > {:e} m and <= {:e} m \
+                             (involve limits: DEFLECTION)",
+                            DEFLECTION.lo, DEFLECTION.hi
+                        ),
+                    );
+                }
+                None => return usage(err, "--deflection needs a length in metres"),
+            },
+            "--kinds" => match it.next().map(|l| parse_kinds(l)) {
+                Some(Ok(k)) => kinds = k,
+                Some(Err(msg)) => return usage(err, &msg),
+                None => {
+                    return usage(
+                        err,
+                        &format!(
+                            "--kinds needs a comma-separated list of {}",
+                            KINDS.join(", ")
+                        ),
+                    );
+                }
+            },
+            "--json" => json = true,
+            s if s.starts_with('-') => return usage(err, &format!("unknown option {s:?}")),
+            s => {
+                if mesh.is_some() {
+                    return usage(err, &format!("one mesh, got a second: {s:?}"));
+                }
+                mesh = Some(s.to_string());
+            }
+        }
+    }
+    let Some(mesh) = mesh else {
+        return usage(err, "a mesh (an STL file)");
+    };
+    let m = match load_stl_valid(&mesh) {
+        Ok(m) => m,
+        Err(e) => {
+            let _ = writeln!(err, "involve guides: {e}");
+            return match e.cause {
+                Cause::Data => EXIT_DATA,
+                Cause::Io => EXIT_IO,
+            };
+        }
+    };
+    let g = match guides(&m, deflection, &kinds) {
+        Ok(g) => g,
+        Err(e) => {
+            // past the format's bound: no scene could hold what would
+            // print (rung AK.4, AK.2's verifier's note 1)
+            let _ = writeln!(err, "involve guides: {mesh}: {e}");
+            return EXIT_DATA;
+        }
+    };
+    report(&g, err);
     if json {
         let _ = write!(out, "{}", document(&g));
     } else {
@@ -219,7 +271,46 @@ pub fn guides_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> 
 
 #[cfg(test)]
 mod tests {
-    use super::{article, guides_cmd};
+    use super::{KINDS, article, guides_cmd};
+
+    /// `involve help guides` names the kinds `--kinds` takes as the scene
+    /// format's list has them (ground rule 9: a number or a list on a page
+    /// from the code), and `--kinds` refuses another word by name, 64.
+    #[test]
+    fn the_kinds_flag_takes_the_formats_kinds_and_refuses_another_by_name() {
+        let help = crate::help::GUIDES
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let want = format!("(of {}; comma-separated)", KINDS.join(", "));
+        assert!(help.contains(&want), "the help does not say {want:?}");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let post = root
+            .join("docs/examples/8-mesh/post.stl")
+            .display()
+            .to_string();
+        let run = |kinds: &str| {
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let code = guides_cmd(
+                &[post.clone(), "--kinds".into(), kinds.into()],
+                &mut out,
+                &mut err,
+            );
+            (
+                code,
+                String::from_utf8_lossy(&out).into_owned(),
+                String::from_utf8_lossy(&err).into_owned(),
+            )
+        };
+        let (code, _, err) = run("face,groove");
+        println!("{err}");
+        assert_eq!(code, crate::EXIT_USAGE);
+        assert!(err.contains("\"groove\" is not a guide kind"), "{err}");
+        let (code, out, err) = run("face");
+        assert_eq!(code, 0, "{err}");
+        assert!(out.contains("\"name\": \"face-1\"") && out.contains("\"name\": \"face-2\""));
+        assert!(!out.contains("cylinder"), "{out}");
+    }
 
     /// AK.2's verifier's minor notes: `an edge`, and a mesh with no curve
     /// says its deflection is the float32 floor, not its dihedral angles'.
@@ -242,11 +333,11 @@ mod tests {
         let round = line("docs/examples/8-mesh/post.stl");
         println!("{flat}\n{round}");
         assert!(
-            flat.contains("no curved patch: the float32 floor"),
+            flat.contains("no curved patch's sagitta above the float32 floor"),
             "{flat}"
         );
         assert!(
-            round.contains("inferred from the mesh's dihedral angles"),
+            round.contains("inferred: the largest curved patch's chordal sagitta"),
             "{round}"
         );
     }
