@@ -116,6 +116,37 @@ measured_v6 = 7384852284
 fail_over = 0.05
 
 # ---------------------------------------------------------------------
+# `involve guides` on the reference set's largest mesh (rung AK.4, 1.25.0;
+# the owner's Q2 (b)): mk2's B, 2,659,610 facets, fitted and every patch
+# judged by the start check's rule (the verification included), with
+# --json; `guides_instructions_within_their_budget` reads this section (a
+# mesh, not a scene: the runs' loop above skips it).  Q2's bound is four
+# times `involve check`'s cost of reading that mesh with one guide, the
+# plan's measurement (`check_one_guide`, 14.875 G, times `bound_factor`:
+# 59.5 G); the baseline must stay under it with its margin, which the test
+# asserts.  Measured at AK.4 on the release binary of 6cab1543 (rustc
+# 1.93.1): 48,973,075,210.  The rung's starting binary (b1c8f293) counted
+# 85,596,039,466, over the bound: each plane region's boundary loops
+# walked every edge of the mesh (6cab1543 collects them in one pass);
+# the rung's own changes before that fix (the cylinders' Gauss-Newton
+# refinement, the profile's grid, the arcs' merge, the patch bound) had
+# brought it to 91,756,229,095.  Wall time and peak memory are not
+# budgeted (the batch's decision: nothing in it depends on wall-clock
+# time); tests/runtimes.csv records them.
+# ---------------------------------------------------------------------
+
+[instructions.guides_largest]
+mesh = "oracles/sources/exports/mk2/meshes/B-1fce1caa6037.stl"
+flags = "--json"
+facets = 2659610
+baseline = 48973075210
+baseline_date = "2026-12-14"
+baseline_commit = "6cab1543"
+check_one_guide = 14875000000
+bound_factor = 4
+fail_over = 0.05
+
+# ---------------------------------------------------------------------
 # Startup to the first frame: `involve serve` started cold on a root
 # holding the L5 cycle's frozen run (4,531 frames) and a link to its
 # meshes; the time from the process's spawn to the last byte of the

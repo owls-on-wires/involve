@@ -234,6 +234,9 @@ fn instruction_counts_within_their_budgets() {
             name.strip_prefix("instructions.")
                 .map(|n| (n.to_string(), b))
         })
+        // the runs' budgets: a scene each (`guides_largest` is a mesh's,
+        // `guides_instructions_within_their_budget` below)
+        .filter(|(_, b)| b.contains_key("scene"))
         .map(|(name, b)| {
             let work = scratch(&format!("budget-{name}"));
             let scene = scene_for(&root, st(b, "scene"), num(b, "duration"), &work);
@@ -272,6 +275,98 @@ fn instruction_counts_within_their_budgets() {
         }
     }
     assert!(over.is_empty(), "over budget:\n{}", over.join("\n"));
+}
+
+/// `involve guides` on the largest mesh of the reference set under
+/// callgrind (rung AK.4 of 1.25.0, the owner's Q2 (b)): its `Collected`
+/// count within `fail_over` of the baseline, and under Q2's bound, four
+/// times `involve check`'s cost of reading that mesh with one guide (the
+/// plan's measurement, `check_one_guide` times `bound_factor`); the
+/// mesh's facet count held to the one measured, so a changed reference
+/// set is said rather than measured against the wrong baseline.  Wall time
+/// is printed, not budgeted (the batch's decision: nothing depends on
+/// it; `tests/runtimes.csv` records it).
+#[test]
+fn guides_instructions_within_their_budget() {
+    release_profile();
+    let all = budgets();
+    let b = all
+        .get("instructions.guides_largest")
+        .expect("budgets.toml: no [instructions.guides_largest]");
+    let mesh = involve_testkit::reference_dir().join(st(b, "mesh"));
+    let bytes = std::fs::read(&mesh).unwrap_or_else(|e| {
+        panic!(
+            "{}: {e} (the budget is measured on the reference set's largest mesh: \
+             tools/fetch_reference.sh, README.md 'The reference set')",
+            mesh.display()
+        )
+    });
+    let facets = bytes
+        .get(80..84)
+        .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        .unwrap_or_default();
+    // a count below 2^32, exact in f64: equal or not the same mesh
+    assert!(
+        (f64::from(facets) - num(b, "facets")).abs() < 0.5,
+        "{}: {facets} facets, not the mesh the baseline measured",
+        mesh.display()
+    );
+    let _one = ONE_AT_A_TIME
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let work = scratch("budget-guides");
+    let mut c = Command::new("valgrind");
+    let mut file = std::ffi::OsString::from("--callgrind-out-file=");
+    file.push(work.join("callgrind.out"));
+    c.arg("--tool=callgrind")
+        .arg(file)
+        .arg(BIN)
+        .arg("guides")
+        .arg(&mesh)
+        .args(st(b, "flags").split_whitespace())
+        .stdout(Stdio::null());
+    let started = Instant::now();
+    let out = c.output().unwrap_or_else(|e| {
+        panic!("valgrind: {e} (the budgets need valgrind on PATH: nix-shell -p valgrind)")
+    });
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        out.status.success(),
+        "involve guides {} under callgrind: {:?}\n{err}",
+        mesh.display(),
+        out.status
+    );
+    let n: u64 = err
+        .lines()
+        .find_map(|l| l.split("Collected : ").nth(1))
+        .and_then(|n| n.trim().parse().ok())
+        .unwrap_or_else(|| panic!("no `Collected :` line in callgrind's output:\n{err}"));
+    let base = num(b, "baseline");
+    let limit = base * (1.0 + num(b, "fail_over"));
+    let bound = num(b, "check_one_guide") * num(b, "bound_factor");
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "an instruction count below 2^53 is exact in f64; this is ~1e10"
+    )]
+    let nf = n as f64;
+    println!(
+        "budget: guides_largest: {n} instructions, {:+.2} % on the baseline {base:.4e} ({} {}), \
+         limit {limit:.4e}, Q2's bound {bound:.4e} ({:.1} % of it); {:.0} s under callgrind",
+        (nf / base - 1.0) * 100.0,
+        st(b, "baseline_date"),
+        st(b, "baseline_commit"),
+        100.0 * nf / bound,
+        started.elapsed().as_secs_f64()
+    );
+    assert!(
+        limit <= bound,
+        "budgets.toml: guides_largest's limit {limit:.4e} is past Q2's bound {bound:.4e}"
+    );
+    assert!(
+        nf <= limit,
+        "guides_largest over budget: {n} against {limit:.4e}"
+    );
+    let _ = std::fs::remove_dir_all(&work);
 }
 
 /// A running `involve serve`, killed when dropped (a failed test leaves no

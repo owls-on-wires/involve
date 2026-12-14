@@ -567,3 +567,13 @@ AI.8,24.7,39c03b4b
 AI.9,26.5,a3f45212
 AI.10,23.7,7f1601a8
 AI.11b,25.6,ed457cc5
+# The AK.4 row (rung AK.4, 1.25.0): another measure, `involve guides` on the
+# reference set's largest mesh, mk2's B-1fce1caa6037.stl (2,659,610
+# facets), with --json, the release binary of the commit named, the least
+# of three wall times under a load average of 3 to 5 (a release build
+# beside it). Its peak resident set was 1,227,136 KB. AK.2's binary took
+# 8.6 s (1.19 GB) on this mesh and the rung's starting one (b1c8f293) 9.2
+# s (1,186,424 KB), measured in AK.4's session. Not a budget:
+# tests/budgets.toml's [instructions.guides_largest] counts its
+# instructions.
+AK.4,5.8,6cab1543
