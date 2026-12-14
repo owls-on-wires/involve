@@ -153,10 +153,13 @@ runs = 3
 # of a run's time the refinement takes at halved steps before it reads one
 # halving finer, each halved step one step more.  So
 # fail_at_steps = ceil(nominal_steps x (1 + HALVED_MAX)), which the test
-# checks against its expression.  Measured 2026-12-14 at the commit that
-# added it: 8,058,418 steps, 98 over the nominal (25 halved steps at h in
-# 4 scenes, the rest at h/2 and h/4; no h/8 run).  The wall time is
-# recorded in tests/runtimes.csv, never held.
+# checks against its expression.  `measured_steps` and `measured_date` are
+# the record of the measurement at the commit that added it (8,058,418
+# steps, 98 over the nominal: 25 halved steps at h in 4 scenes, the rest
+# at h/2 and h/4; no h/8 run), not a bound: the test prints its own count
+# beside `measured_steps` and says whether it moved (rung AI.12, AI.10's
+# verifier's minor note 6).  The wall time is recorded in
+# tests/runtimes.csv, never held.
 # ---------------------------------------------------------------------
 
 [steps.invariants]

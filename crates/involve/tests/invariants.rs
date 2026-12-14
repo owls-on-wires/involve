@@ -1396,12 +1396,22 @@ fn random_scenes_keep_the_invariants() {
         failed.len()
     );
     let (limit, file_nominal) = (budget("fail_at_steps"), budget("nominal_steps"));
+    // the record's measured count, printed beside this run's so that a move
+    // shows in the log (AI.10's verifier's minor note 6, at AI.12: a key no
+    // code read went stale silently); a record, not held
+    let measured = budget("measured_steps");
     let _ = writeln!(
         head,
         "solver steps, the four runs of every scene and the h/8 runs: {steps}, of which the \
          durations over the steps give {nominal} (budget {limit}, tests/budgets.toml \
-         [steps.invariants]{}); wall time {wall:.1} s on {jobs} threads (recorded, not held)",
-        if probe { ", not held by a probe" } else { "" }
+         [steps.invariants]{}; its measured_steps {measured}, {} by this run); wall time \
+         {wall:.1} s on {jobs} threads (recorded, not held)",
+        if probe { ", not held by a probe" } else { "" },
+        if steps == measured {
+            "unmoved".to_string()
+        } else {
+            format!("moved {:+}", i128::from(steps) - i128::from(measured))
+        }
     );
     // past libtest's capture (println! and eprintln! are captured on a pass,
     // a write to the handle is not), and into the run's folder, pass or fail
