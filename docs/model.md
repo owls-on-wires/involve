@@ -1399,8 +1399,8 @@ rate a second time, so it takes the slip at that rate's sign, its bound
 against the motion, and zero where the rate is at rest: within its stick
 row's own reach (`|k v| < newton_tol`, k the row's `m / h`), or within
 float64's floor of the rate, `solver.floor_ulps` (4) doubles of each
-coordinate it reads over the step (the rows that hold a body still read its place, so a rate
-at rest resolves no finer than that). The rows
+coordinate it reads over the step (the rows that hold a body still read
+its place, so a rate at rest resolves no finer than that). The rows
 that fix the rate carry the load; where they are still singular (a loop
 at its dead point) the least-norm split shares it. The order is fixed:
 the lossy meshes nearest the load first (a held train's split, below),
