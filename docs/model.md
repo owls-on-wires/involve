@@ -1395,47 +1395,48 @@ form, a joint's `drag` or `mu`, a lossy coupling's loss ("Couplings")
 and each of a contact's two tangent rows ("Contacts"): where the rows
 that fix a rate at the step (a loop's pins and slots, a coupling seated
 at a band's edge or without backlash, a contact's or a law's closed
-normal, and the stuck rows of a joint or a mesh the rule kept before
-it) already fix the rate the friction reads, its stick would hold that
-rate a second time, so it takes the slip at that rate's sign, its bound
+normal, and the stuck rows of a joint or a mesh the rule kept before it)
+already fix the rate the friction reads, its stick would hold that rate
+a second time, so it takes the slip at that rate's sign, its bound
 against the motion, and zero where the rate is at rest: within its stick
 row's own reach (`|k v| < newton_tol`, k the row's `m / h`), or within
 float64's floor of the rate, `solver.floor_ulps` (4) doubles of each
 coordinate it reads over the step (the rows that hold a body still read
-its place, so a rate at rest resolves no finer than that). The rows
-that fix the rate carry the load; where they are still singular (a loop
-at its dead point) the least-norm split shares it. The order is fixed:
-the lossy meshes nearest the load first (a held train's split, below),
-then a contact's tangent rows, then the joints', each kept where it
-sticks with its force inside its bound by more than twice `newton_tol`.
-A pressed contact comes before the joints because it is where a
-mechanism is made to hold (a brake, a latch, a clamp), a joint's drag a
-bearing's loss beside it: a bicycle's wheel braked to rest with a hill
-on its bike holds by its brake, each drag determined and zero at rest,
-where the drag kept first could not hold the hill and the choice went
-round. A contact that shares its two bodies with another (two faces of
-one cup, a part handed from one face to the next) is not judged and
-keeps its stick, so two faces' friction on one free body (#21's cup)
-stays the fallback's ("Regularized friction"). An engaged stop counts as a row that fixes a
-rate for a contact's friction (a tape dispenser's lever on its stop with its latch),
-not for a joint's: a slide's `drag` held against a stop keeps its
-least-norm split with the stop's force, as before 1.24.0. Before it,
-each of these stuck rows repeated a rate and the step took a
-least-norm direction, or stopped where the load moved: a turnstile's head
-pressed on a face with a drag behind a coupling, a tape dispenser's lever
-held by its stop, its latch's normal and the latch's stuck friction, #22's
-crank-rocker at its dead point under a stuck pad, a worm turntable's worm with a
-drag on its table, a bicycle's wheel braked to rest at a `newton_tol` far
-finer than the default, with a drag on each of its three
-coordinates (the fallback took its hold). A loss row's stick reads the train's mass (a mesh without
-backlash makes its two coordinates one): any k gives the same box at a
-solution, but the turntable's worm, its own inertia small beside the
-table's as the mesh reflects it, read its trial by its force alone and
-Newton chose a stick the train had left. What remains of the turntable
-is a self-locking worm lowering a load it overhauls, which has no rigid
-answer at a short step (the worm's friction grows as the mesh's force
-falls, a negative inertia): the fallback takes those steps in its
-minimal, and its full scene still stops ("Couplings").
+its place, so a rate at rest resolves no finer than that). The rows that
+fix the rate carry the load; where they are still singular (a loop at
+its dead point) the least-norm split shares it. The order is fixed: the
+lossy meshes nearest the load first (a held train's split, below), then
+a contact's tangent rows, then the joints', each kept where it sticks
+with its force inside its bound by more than twice `newton_tol`. A
+pressed contact comes before the joints because it is where a mechanism
+is made to hold (a brake, a latch, a clamp), a joint's drag a bearing's
+loss beside it: a bicycle's wheel braked to rest with a hill on its bike
+holds by its brake, each drag determined and zero at rest, where the
+drag kept first could not hold the hill and the choice went round. A
+contact that shares its two bodies with another (two faces of one cup, a
+part handed from one face to the next) is not judged and keeps its
+stick, so two faces' friction on one free body (#21's cup) stays the
+fallback's ("Regularized friction"). An engaged stop counts as a row
+that fixes a rate for a contact's friction (a tape dispenser's lever on
+its stop with its latch), not for a joint's: a slide's `drag` held
+against a stop keeps its least-norm split with the stop's force, as
+before 1.24.0. Before it, each of these stuck rows repeated a rate and
+the step took a least-norm direction, or stopped where the load moved: a
+turnstile's head pressed on a face with a drag behind a coupling, a tape
+dispenser's lever held by its stop, its latch's normal and the latch's
+stuck friction, #22's crank-rocker at its dead point under a stuck pad,
+a worm turntable's worm with a drag on its table, a bicycle's wheel
+braked to rest at a `newton_tol` far finer than the default, with a drag
+on each of its three coordinates (the fallback took its hold). A loss
+row's stick reads the train's mass (a mesh without backlash makes its
+two coordinates one): any k gives the same box at a solution, but the
+turntable's worm, its own inertia small beside the table's as the mesh
+reflects it, read its trial by its force alone and Newton chose a stick
+the train had left. What remains of the turntable is a self-locking worm
+lowering a load it overhauls, which has no rigid answer at a short step
+(the worm's friction grows as the mesh's force falls, a negative
+inertia): the fallback takes those steps in its minimal, and its full
+scene still stops ("Couplings").
 
 Proved by: `the_model_pages_statements_hold_on_small_scenes`,
 the joints of more than one coordinate (rung AC.6):
@@ -1816,7 +1817,9 @@ point is split at the instant the point reaches the border, found along
 the step's start rates as a law's crest is, each part one halving deeper
 (the split line of `summary.md`); the point is let go at that instant and
 held open while it is less than `solver.stop_past` (1e-6) m in front of
-the plane, and from there on as any patch behind a face. Where the
+the plane, and from there on as any patch behind a face. A remainder
+step that solves with the point still at the corner is taken as it
+solved, the point let go only where that step does not converge. Where the
 halvings cannot locate the instant, the point is let go over the whole
 step that crosses. `summary.md` counts both, "N loaded points let go at
 their face's border". A step that solves carrying such a point past its
@@ -2065,9 +2068,7 @@ regularized fallback does there and names `tendons.settings.strict`
   the face's friction and the frame rate it names, each a run an earlier
   rule for the knot's friction stopped. The hold depends on the phase at
   which the wheel arrives at the knot, so the variants say nothing of a
-  load or a friction they do not name. A jam with friction on its face,
-  on this ratchet or another, may still stop the run: #19's ceiling,
-  whose stop needs an impulse in the law's normal rows.
+  load or a friction they do not name.
 - *A free body on two or more friction faces of a moving part* (region
   `contacts A|B: friction faces`): a free body seated at the lay (its
   gap within `solver.stop_past` (1e-6) m) on two or more of one part's
@@ -3678,7 +3679,8 @@ float64's floor" names a row far from its floor, which the tolerance
 does not decide.
 
 A stop's or a contact's row that the arithmetic cannot resolve to
-`newton_tol` is not halved for it (since 1.24.0). Its row is its gap over
+`newton_tol` is not halved for it (since 1.24.0), nor a loop's (a pin's
+or a slot's, whose reach is its two world points' doubles alone). Its row is its gap over
 its own scale (the step squared over the mass it moves, "A row's scale"
 above), and the gap resolves to no finer than one double of each world
 point it is measured between and one double of each coordinate those

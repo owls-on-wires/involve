@@ -201,11 +201,13 @@ fn the_jam_holds_across_its_loads_friction_and_grids() {
 /// the face (1.28 to 9) at which the jam stopped, both attempts named, and the pages said
 /// that a load or friction no variant names could stop the run so.  With each row's gam in
 /// its own units (1.24.0's item 8, bin (a)) every one of them runs (exit 0 at each, this
-/// rung's report), so the list went and with it the sentences it proved; whether #19's
-/// ceiling paragraph stays is the exhibit's re-run's to decide (rung AI.11).  This test keeps
-/// the pages from saying again what no test shows: none of the phrases that ordered or
-/// bounded a stop of the jam against a value that holds (attempts 2 to 5), and none that
-/// said the jam stops at a value no variant names.
+/// rung's report), so the list went and with it the sentences it proved.  #19's ceiling
+/// sentence ("may still stop the run: #19's ceiling") went at rung AI.12: AI.11's re-run of
+/// the report's exhibits (exhibit 0023's minimal, scene and fine) finished each, through one
+/// or two regularized steps.  This test keeps the pages from saying again what no test
+/// shows: none of the phrases that ordered or bounded a stop of the jam against a value
+/// that holds (attempts 2 to 5), none that said the jam stops at a value no variant names,
+/// and not the ceiling.
 #[test]
 fn the_pages_quote_no_stop_of_the_jam() {
     let root = involve_testkit::repo_root();
@@ -221,6 +223,7 @@ fn the_pages_quote_no_stop_of_the_jam() {
             "bound of its face's friction",
             "bound of the face's friction",
             "the lowest stop",
+            "#19's ceiling",
             "the_jam_at_some_frictions_stops_naming_both_attempts",
             "jam does at some frictions",
             "can stop the run with both attempts named",
