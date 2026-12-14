@@ -49,10 +49,14 @@
 //! and `patches` (one a guide, in its order: `name`, `kind`, `facets` or
 //! `edges`, `residual`).
 //!
-//! **Red.**  A case on [`RED`] is not compared: its row says `red`, and the
-//! command must refuse as it does today, by name with exit 64 (`involve:
-//! unknown command "guides"`), so a fitter that lands half-way cannot pass
-//! by accident and a case leaves RED only when its rows hold.
+//! **Red.**  A case on [`RED`] is compared but its patch rows do not fail:
+//! they say `red`, and the test prints whether they would all hold (`red
+//! (holds)`: the case may leave RED at its rung).  The command itself must
+//! run on it (exit 0, a document): that row keeps its state, so a fitter
+//! that crashes on a red case fails.  Until rung AK.2 the command did not
+//! exist and a red case was held by its refusal (`unknown command
+//! "guides"`, exit 64); since then the fitter runs on every case, and a
+//! case leaves RED only by its rung, when its rows hold.
 //!
 //! **The oracle's own check**: every derived patch, written as a guide of a
 //! fixed body whose mesh is the run's STL, passes `involve check`'s
@@ -97,14 +101,19 @@ const FULL: f64 = TWO_PI - 1e-12;
 /// is above it: six faces.
 const CURVE_DIHEDRAL: f64 = 0.5;
 
-/// The cases committed red, and what each waits for: the fitter and its
-/// command (rung AK.3 of 1.25.0's plan).  Emptied as the fitter passes them.
+/// The cases committed red, and what each waits for in 1.25.0's plan.
+/// Emptied as the fitter passes them: the prism left at rung AK.2 (faces,
+/// cylinders, sharp edges and the deflection).
 const RED: &[(&str, &str)] = &[
-    ("prism", "involve guides"),
-    ("tube", "involve guides"),
-    ("filleted_block", "involve guides"),
-    ("holed_plate", "involve guides"),
-    ("rounded_ring", "involve guides"),
+    // its rows hold since AK.2 (the rim and the annulus with a hole came
+    // with the faces and bores); it leaves RED with its rung's siblings
+    ("tube", "its rung (AK.3), which takes it off RED"),
+    (
+        "filleted_block",
+        "the fillet, a straight edge of radius_minor > 0 (AK.3)",
+    ),
+    ("holed_plate", "the aperture beside the rectangle (AK.3)"),
+    ("rounded_ring", "the torus edge (AK.3)"),
 ];
 
 /// A case: its folder's name and its derivation.
@@ -1601,8 +1610,24 @@ struct Row {
     state: &'static str,
 }
 
-/// The fitter on a run: the rows of its patches and its deflection.
+/// The fitter on a run: the rows of its patches and its deflection; a case
+/// on [`RED`] has its patch rows marked `red` (`red (holds)` when every row
+/// holds), the command's own row kept.
 fn judge_run(case: &str, run: &Run, stl: &Path) -> Vec<Row> {
+    let mut rows = compare_run(case, run, stl);
+    if RED.iter().any(|(n, _)| *n == case) {
+        let holds = rows.iter().all(|r| r.state == "yes");
+        for r in &mut rows {
+            if r.what != "the command" && r.what != "its JSON" {
+                r.state = if holds { "red (holds)" } else { "red" };
+            }
+        }
+    }
+    rows
+}
+
+/// The fitter's document on a run against the run's patches.
+fn compare_run(case: &str, run: &Run, stl: &Path) -> Vec<Row> {
     let mut words = vec![
         "guides".to_string(),
         stl.display().to_string(),
@@ -1623,32 +1648,6 @@ fn judge_run(case: &str, run: &Run, stl: &Path) -> Vec<Row> {
         ratio,
         state,
     };
-    if let Some((_, awaits)) = RED.iter().find(|(n, _)| *n == case) {
-        // red: the command is refused as unknown, by name, exit 64
-        let refused = code == 64 && stderr.contains("unknown command \"guides\"");
-        let state = if refused { "red" } else { "NOT RED" };
-        let mut rows: Vec<Row> = run
-            .want
-            .iter()
-            .map(|w| {
-                row(
-                    w.patch.brief(),
-                    count_text(w.count),
-                    "-".into(),
-                    f64::NAN,
-                    state,
-                )
-            })
-            .collect();
-        rows.push(row(
-            "mesh_deflection".into(),
-            format!("{:.6e}", run.mesh_deflection),
-            format!("exit {code}: waits for {awaits}"),
-            f64::NAN,
-            state,
-        ));
-        return rows;
-    }
     let mut rows = Vec::new();
     if code != 0 {
         rows.push(row(
@@ -1924,7 +1923,7 @@ fn every_fit_case_holds() {
     }
     let failed: Vec<String> = rows
         .iter()
-        .filter(|r| r.state != "yes" && r.state != "red")
+        .filter(|r| !matches!(r.state, "yes" | "red" | "red (holds)"))
         .map(|r| format!("{} ({}): {} [{}]", r.case, r.run, r.what, r.state))
         .collect();
     assert!(
