@@ -1552,7 +1552,16 @@ fn fit_dir() -> PathBuf {
 fn params(case: &Case) -> Json {
     let path = fit_dir().join(case.name).join("params.json");
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    loads(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    let p = loads(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    // the case is chosen by its folder's name; the file's `shape` names it
+    // too, held equal so the two never drift (AK.1's verifier's minor note)
+    assert_eq!(
+        p.get("shape").and_then(Json::as_str),
+        Some(case.name),
+        "{}: its shape is its folder's name",
+        path.display()
+    );
+    p
 }
 
 fn runs(case: &Case) -> Vec<Run> {
