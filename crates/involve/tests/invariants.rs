@@ -10,7 +10,11 @@
 //! it runs (a scene the generator makes that the reader refuses is the
 //! generator's fault, and fails here by name).  Each is run four times: at
 //! its step h, at h / 2 and at h / 4, and at h with a load of
-//! [`PERTURB_SHARE`] times `newton_tol` on one moving body.  The invariants:
+//! [`PERTURB_SHARE`] times `newton_tol` on one moving body of each module,
+//! where it has a lever on the body's coordinate (`scenegen::Perturb`); a
+//! scene one of whose first three runs spent more than [`HALVED_MAX`] of its
+//! time at halved steps is also run at h / 8 ([`refinement`]).  The
+//! invariants:
 //!
 //! 1. **The energy balance** (`docs/model.md`, "The energy balance"): the
 //!    record closes (`balance` is `in` less the change of kinetic plus
@@ -18,7 +22,9 @@
 //!    minus the floor (backward Euler makes no energy), and its part that
 //!    does not move with the step, R, extrapolated from h, h/2 and h/4
 //!    through its first and second orders ([`energy`] says why three), is
-//!    within the ladder walk's bound with no named jump: `RHO` |B(h)| plus
+//!    within the ladder walk's bound with no named jump: `RHO` |B(h)| (or a
+//!    lightly damped cord's larger share, [`share`], and the halved steps'
+//!    term) plus
 //!    the runs' floors ([`floor`]: `newton_tol` times the travel, the steps'
 //!    rounding, the strain rounding, gravity's work rounding, the held
 //!    contacts' creep, each as `ladders.rs`'s `scale_and_floor` derives it).
@@ -31,9 +37,9 @@
 //!    record books (`node`, `damp`, `slide`, each coupling's
 //!    `coupling_loss`) and the balance itself at the run's end: its change
 //!    from h / 2 to h / 4 no larger than from h to h / 2, to the three runs'
-//!    floors.  A loss that converges with the step shrinks; one that carries
-//!    a step-dependent jump (a catch booked as its impulse, 1.21.1's #9)
-//!    does not.
+//!    floors and a located onset's lag ([`losses`]).  A loss that converges
+//!    with the step shrinks; one that carries a step-dependent jump (a catch
+//!    booked as its impulse, 1.21.1's #9) does not.
 //! 4. **Events consistent with the gaps, within `newton_tol`**: at every
 //!    frame a contact pushing has its gap within the row's reach (`newton_tol`
 //!    h^2 over the lighter body's mass, the distance a solve at the
@@ -45,7 +51,8 @@
 //!    events alternate, close first.
 //! 5. **No exact-zero threshold on a solver quantity** (metamorphic): the
 //!    perturbed run's events (time, kind, where and the element they name)
-//!    are the unperturbed run's.
+//!    are the unperturbed run's, and its frames are not (a load that moves
+//!    nothing checks nothing).
 //!
 //! A scene that fails is written whole as an exhibit under
 //! `out/invariants/<seed>/` (its four scenes and what failed, the numbers
@@ -55,8 +62,12 @@
 //! that passes fails the test until it leaves the list, and a release with
 //! a non-empty list names it in its CHANGELOG section.
 //!
-//! The full tier only (`cargo test --all --features reference`), under the
-//! wall-time budget `tests/budgets.toml`'s `[wall.invariants]` gives.
+//! The full tier only (`cargo test --all --features reference`), its solver
+//! steps under `tests/budgets.toml`'s `[steps.invariants]` (a count: no test
+//! here reads the clock but to print the wall time).  The seed, the count
+//! and the steps go to stderr past libtest's capture and to
+//! `out/invariants/<seed>/summary.txt`; `INVOLVE_INVARIANTS_SEED` and
+//! `INVOLVE_INVARIANTS_SCENES` run a probe on another seed or count.
 
 #![allow(
     clippy::unwrap_used,
@@ -88,7 +99,7 @@ use std::time::Instant;
 use common::{Run, arr, num, path, read_run, st};
 use involve_geom::consts::{GAP_HOLD, NEWTON_TOL, STOP_PAST};
 use involve_scene::json::Json;
-use involve_testkit::scenegen::{self, Generated, STEP, Variant};
+use involve_testkit::scenegen::{self, Generated, Perturb, STEP, Variant};
 
 const BIN: &str = env!("CARGO_BIN_EXE_involve");
 
@@ -222,6 +233,132 @@ fn read_four(dir: &Path) -> Vec<Done> {
             read_one(&sub.join("scene.json"), &sub.join("out"))
         })
         .collect()
+}
+
+/// The refinement's fourth step, h / 8: run only for a scene one of whose
+/// runs at h, h / 2 and h / 4 halved a step ([`refinement`]).
+const FINER: (&str, Variant) = ("h8", Variant::Refined(8));
+
+/// The share of a run's time its halved steps took, at most: each halving
+/// re-solves at most one of its steps, so the halved time is at most the
+/// halvings times its step, over its duration.
+fn halved_share(d: &Done) -> f64 {
+    let t_end = d.run.t[d.run.t.len() - 1];
+    if t_end > 0.0 {
+        d.run.halvings as f64 * step(&d.run) / t_end
+    } else {
+        0.0
+    }
+}
+
+/// The largest halved share ([`halved_share`]) a run of the refinement may
+/// have: `RHO` / 4, where its term in the energy bound,
+/// (s(h) / 3 + s(h/2) + 2 s(h/4) / 3) |B(h)| at most 2 s |B(h)| ([`energy`]),
+/// is half the walk's own share `RHO`.
+const HALVED_MAX: f64 = RHO / 4.0;
+
+/// The three runs the refinement invariants (1's extrapolation, 3) read,
+/// as indices into `done`: h, h / 2 and h / 4, or h / 2, h / 4 and h / 8
+/// when one of the first three spent more than [`HALVED_MAX`] of its time
+/// at halved steps; `Err` when the finer three do as well.
+///
+/// Why (seed 1's scene 10046329060777484927, a press, a hang and a belt,
+/// 2026-12-14): its run at h halved every step from t = 0.066 s on (516
+/// halved, the step at h not converging while the belt slips; its runs at
+/// h / 2 and h / 4 halved none), so from there it ran at h / 2: the
+/// balance's change from h to h / 2 stopped at 2.925e-5 J while the change
+/// from h / 2 to h / 4 grew on (to 4.56e-5 J at the end), and the energy's
+/// R and the node and balance losses read the frozen change as a
+/// refinement that did not converge.  The extrapolation's weights and the
+/// losses' comparison hold for runs each at its nominal step; a run that
+/// halved was at half of it for a part nobody records frame by frame
+/// (summary.md's count is the run's), which shortens its first-order part
+/// there by up to half, so up to its halved share s of it.  A few halvings
+/// (a press's first steps, 8 at each step, s 0.4 % at h) enter the bounds
+/// as that term; a share past [`HALVED_MAX`] moves the refinement a halving
+/// finer (that scene's s at h is 0.44; at h / 8 it halves none).
+fn refinement(g: &Generated, dir: &Path, done: &mut Vec<Done>) -> Result<[usize; 3], String> {
+    let over =
+        |done: &[Done], tri: [usize; 3]| tri.iter().any(|&i| halved_share(&done[i]) > HALVED_MAX);
+    if !over(done, [0, 1, 2]) {
+        return Ok([0, 1, 2]);
+    }
+    let sub = dir.join(FINER.0);
+    std::fs::create_dir_all(&sub).unwrap();
+    let p = sub.join("scene.json");
+    std::fs::write(&p, g.json(FINER.1)).unwrap();
+    if let Err(e) = involve_scene::Scene::load_valid(&p) {
+        panic!(
+            "the generator wrote an invalid scene (seed {}, {}): {e}",
+            g.seed, FINER.0
+        );
+    }
+    run_one(&p, &sub.join("out")).map_err(|e| format!("{}: {e}", FINER.0))?;
+    done.push(read_one(&p, &sub.join("out")));
+    let tri = [1, 2, done.len() - 1];
+    if over(done, tri) {
+        return Err(format!(
+            "refinement: the runs at h, h/2 and h/4 spent {:?} of their time at halved steps, and \
+             at h/2, h/4 and h/8 {:?}, past {HALVED_MAX} each: no three runs at their own steps \
+             to read the refinement on",
+            [0, 1, 2].map(|i| halved_share(&done[i])),
+            tri.map(|i| halved_share(&done[i]))
+        ));
+    }
+    Ok(tri)
+}
+
+/// The share of |B(h)| the three-run extrapolation may leave of the
+/// balance's step-dependent part: the ladder walk's `RHO`, or more where a
+/// cord's own damping is light beside the method's.
+///
+/// The term (seed 2's scene 16971083396956400870, a weight on a cord of
+/// `damping` 5.40e-5 s, R/bound 1.0005 under `RHO` alone).  Backward Euler
+/// takes a mode's energy at a damping ratio of w h / 2 (`docs/model.md`,
+/// "The energy balance"; `the_steps_own_damping_is_backward_eulers_rate`),
+/// and a cord's material damping tau (tension EA (strain + tau strain
+/// rate)) at w tau / 2: of the energy the mode loses, the method books the
+/// share z / (1 + z) in the balance, z = h / tau, whatever w is.  That is
+/// rational in h, not a polynomial: B = E z / (1 + z) at h, E z / (2 + z) at
+/// h / 2, E z / (4 + z) at h / 4, and R = (8 B(h/4) - 6 B(h/2) + B(h)) / 3
+/// = E z^3 / ((1 + z)(2 + z)(4 + z)) (the numerator's z and z^2 terms
+/// cancel: 8 (2 + z)(1 + z) - 6 (4 + z)(1 + z) + (4 + z)(2 + z) = 3 z^2), so
+/// R / B(h) = z^2 / ((2 + z)(4 + z)), which passes `RHO` = 1/8 at
+/// 7 z^2 - 6 z - 8 = 0, z = (3 + 65^(1/2)) / 7, about 1.58: a cord damped
+/// less than about 0.63 h.  The mode's energy decays only in part when
+/// w^2 (h + tau) T is not large, B = E h / (h + tau) (1 - exp(-w^2 (h + tau)
+/// T)); swept over w^2 tau T from 1e-6 to 1e6 (the notes), the share's
+/// largest is its fully decayed limit above.  An undamped cord (tau 0) has
+/// z infinite and the share 1: its whole loss is the method's.  The cords
+/// counted are those that carry a moving body (the stand-in `tie` between
+/// two fixed bodies has no mode).  A spring's mode needs no term: the
+/// generator's springs have w^2 = k / m at most 1e4 s^-2 (1000 N/m on the
+/// press's 0.1 kg block), so its undamped exponent w^2 h T is at most 0.3,
+/// where the three-run R leaves under a hundredth of B (the exponential's
+/// third order, x^3 / 48 of x).
+fn share(d: &Done) -> f64 {
+    let sc = &d.run.scene;
+    let h = step(&d.run);
+    let moving = |name: &str| {
+        body(sc, name)
+            .and_then(|b| b.get("kind"))
+            .and_then(Json::as_str)
+            .is_some_and(|k| k != "fixed")
+    };
+    let z = list(sc, &["tendons", "cables"])
+        .iter()
+        .filter(|c| list(c, &["nodes"]).iter().any(|n| moving(st(n, "body"))))
+        .map(|c| {
+            let tau = c.get("damping").map_or(0.0, num);
+            if tau > 0.0 { h / tau } else { f64::INFINITY }
+        })
+        .fold(0.0_f64, f64::max);
+    let g = if z.is_finite() {
+        z * z / ((2.0 + z) * (4.0 + z))
+    } else {
+        1.0
+    };
+    RHO.max(g)
 }
 
 /// The energy record's column `key`.
@@ -387,8 +524,10 @@ fn floor(d: &Done) -> (Vec<f64>, Vec<f64>) {
 
 /// Invariant 1: the record closes, the balance is never below minus the
 /// floor, and its step-free part R, extrapolated from the three runs, is
-/// within the walk's share of B(h) and the floors.  Returns the worst share
-/// of the bound and the faults.
+/// within the walk's share of B(h) ([`share`]: `RHO`, or a lightly damped
+/// cord's), the halved steps' term ([`refinement`]) and the floors.  `runs` are three runs at h', h' / 2 and h' / 4
+/// ([`refinement`]; h' is h but for a scene whose runs halved).  Returns
+/// the worst share of the bound and the faults.
 ///
 /// The extrapolation.  The ladder walk reads R = 2 B(h/2) - B(h), which is
 /// the step-free part where the balance is first order, B = C h + R, and
@@ -407,13 +546,19 @@ fn floor(d: &Done) -> (Vec<f64>, Vec<f64>) {
 /// itself in both forms.
 fn energy(runs: [&Done; 3]) -> (f64, Vec<String>) {
     let mut faults = Vec::new();
+    let rho = share(runs[0]);
+    // the halved steps' term ([`refinement`]): each run's first-order part
+    // short by up to its halved share s, weighted as the extrapolation
+    // weighs the runs (1/3, 6/3 of a half, 8/3 of a quarter of B(h))
+    let halved =
+        halved_share(runs[0]) / 3.0 + halved_share(runs[1]) + 2.0 * halved_share(runs[2]) / 3.0;
     let (sa, fa) = floor(runs[0]);
     let (_, fb) = floor(runs[1]);
     let (_, fc) = floor(runs[2]);
     for (d, f, label) in [
-        (runs[0], &fa, "h"),
-        (runs[1], &fb, "h/2"),
-        (runs[2], &fc, "h/4"),
+        (runs[0], &fa, "h'"),
+        (runs[1], &fb, "h'/2"),
+        (runs[2], &fc, "h'/4"),
     ] {
         let r = &d.run;
         let [inn, kin, el, start, nd, dp, sl, bal] = [
@@ -446,17 +591,22 @@ fn energy(runs: [&Done; 3]) -> (f64, Vec<String>) {
     let mut worst = 0.0_f64;
     for i in 0..n {
         let r = (8.0 * bc[i] - 6.0 * bb[i] + ba[i]) / 3.0;
-        let rhs = RHO * ba[i].abs() + (8.0 * fc[i] + 6.0 * fb[i] + fa[i]) / 3.0;
+        let rhs = (rho + halved) * ba[i].abs() + (8.0 * fc[i] + 6.0 * fb[i] + fa[i]) / 3.0;
         let share = if r == 0.0 { 0.0 } else { r.abs() / rhs };
         if share > worst || share.is_nan() {
             worst = share;
         }
         if !(share <= 1.0) {
             faults.push(format!(
-                "energy: at t = {} s the balance's step-free part R = (8 B(h/4) - 6 B(h/2) + B(h)) \
-                 / 3 = {r:e} J is outside its bound {rhs:e} J (B(h) {:e}, B(h/2) {:e}, B(h/4) {:e}, \
-                 scale {:e})",
-                runs[0].run.t[i], ba[i], bb[i], bc[i], sa[i]
+                "energy: at t = {} s the balance's step-free part R = (8 B(h'/4) - 6 B(h'/2) + \
+                 B(h')) / 3 = {r:e} J is outside its bound {rhs:e} J (h' {} s; B(h') {:e}, B(h'/2) \
+                 {:e}, B(h'/4) {:e}, scale {:e}, share {rho})",
+                runs[0].run.t[i],
+                step(&runs[0].run),
+                ba[i],
+                bb[i],
+                bc[i],
+                sa[i]
             ));
             break;
         }
@@ -542,6 +692,21 @@ fn closed_cords(d: &Done) -> (usize, Vec<String>) {
 /// the end is the stick's own quantization at the step, the same size at
 /// h / 2 as at h (1.63 times it there).  The end is one point of the loss's
 /// history; the largest change over the run is the history's.
+///
+/// The onset's lag (seed 1's scene 14081734840272072245, a belt that slips
+/// from 0.088 s on: the node loss's change at the end 1.90e-6 J from h to
+/// h / 2 and 2.63e-6 J from h / 2 to h / 4; at h / 8 and h / 16, 0.69e-6 and
+/// 0.50e-6 J, converging).  A loss that starts at a threshold the step
+/// locates at its end (a capstan's slip, `route_slip`; a joint's or a
+/// contact's stick released) starts a lag in [0, h) late, so its history
+/// at h is shifted by that lag, and its value at a frame by the lag times
+/// its rate there: the belt's changes are 14 and 19 microseconds of its
+/// 0.136 W at the end.  The lags of h and h / 2 differ by -h / 2 to h, of
+/// h / 2 and h / 4 by -h / 4 to h / 2, so the later change can exceed the
+/// earlier by the rate P times h + h / 2 with the regular part shrinking:
+/// the comparison at a frame allows 1.5 h' P, P the coarsest run's largest
+/// rate of the term up to that frame (the coarsest run's, so a defect
+/// written into the finer runs is not allowed for by its own rate).
 fn losses(runs: [&Done; 3]) -> (Vec<LossRow>, Vec<String>) {
     let ends: Vec<f64> = runs.iter().map(|d| *floor(d).1.last().unwrap()).collect();
     let allowance: f64 = ends.iter().sum();
@@ -559,6 +724,7 @@ fn losses(runs: [&Done; 3]) -> (Vec<LossRow>, Vec<String>) {
     }
     let mut table = Vec::new();
     let mut faults = Vec::new();
+    let (t, h) = (&runs[0].run.t, step(&runs[0].run));
     for (name, [l1, l2, l4]) in terms {
         let n = l1.len().min(l2.len()).min(l4.len());
         // the largest change of each refinement over the frames, and where
@@ -569,12 +735,36 @@ fn losses(runs: [&Done; 3]) -> (Vec<LossRow>, Vec<String>) {
             })
         };
         let ((d1, i1), (d2, i2)) = (most(&l1, &l2), most(&l2, &l4));
-        if !(d2 <= d1 + allowance) {
+        // the onset's lag at each frame: 1.5 h' times the largest rate so far
+        let mut rate = 0.0_f64;
+        let lag: Vec<f64> = (0..n)
+            .map(|i| {
+                if i > 0 {
+                    let dt = t[i] - t[i - 1];
+                    rate = rate.max((l1[i] - l1[i - 1]).abs() / dt);
+                }
+                1.5 * h * rate
+            })
+            .collect();
+        // the halved steps' term ([`refinement`]): each run's first-order
+        // part, at most 2 d1 at h' (it halves a halving), short by its share
+        let halved = 2.0 * d1 * runs.iter().map(|d| halved_share(d)).sum::<f64>();
+        let over = (0..n).find(|&i| !((l2[i] - l4[i]).abs() - lag[i] <= d1 + allowance + halved));
+        if let Some(i) = over {
             faults.push(format!(
-                "loss {name}: its change under refinement grows: at most {d1:e} J from h to h/2 \
-                 (t = {} s: {:e}, {:e}), {d2:e} J from h/2 to h/4 (t = {} s: {:e}, {:e}); the \
-                 floors {allowance:e} J",
-                runs[0].run.t[i1], l1[i1], l2[i1], runs[0].run.t[i2], l2[i2], l4[i2]
+                "loss {name}: its change under refinement grows: at most {d1:e} J from h' to h'/2 \
+                 (t = {} s: {:e}, {:e}), {:e} J from h'/2 to h'/4 at t = {} s ({:e}, {:e}; its \
+                 largest {d2:e} J at {} s), past the onset's lag {:e} J (h' {h} s); the floors \
+                 {allowance:e} J",
+                t[i1],
+                l1[i1],
+                l2[i1],
+                (l2[i] - l4[i]).abs(),
+                t[i],
+                l2[i],
+                l4[i],
+                t[i2],
+                lag[i]
             ));
         }
         table.push((name, d1, d2, allowance));
@@ -720,22 +910,76 @@ fn key(e: &common::Event) -> String {
     )
 }
 
-/// Invariant 5: the perturbed run's events are the run's.
-fn metamorphic(a: &Done, p: &Done, perturb: &(String, [f64; 3])) -> Vec<String> {
+/// The loads as the messages print them: each body, point and direction.
+fn loads(perturb: &[Perturb]) -> String {
+    perturb
+        .iter()
+        .map(|p| format!("{} at {:?} along {:?}", p.body, p.point, p.dir))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// Whether two runs of a scene wrote the same frames: every array of
+/// tendon.npz and the trajectory's positions equal to the bit.
+fn same_frames(a: &Done, p: &Done) -> bool {
+    let bits = |x: &[f64], y: &[f64]| {
+        x.len() == y.len() && x.iter().zip(y).all(|(u, v)| u.to_bits() == v.to_bits())
+    };
+    bits(&a.x, &p.x)
+        && a.run.arrays.len() == p.run.arrays.len()
+        && a.run.arrays.iter().all(|(name, m)| {
+            p.run
+                .arrays
+                .get(name)
+                .is_some_and(|q| m.rows == q.rows && m.cols == q.cols && bits(&m.data, &q.data))
+        })
+}
+
+/// Invariant 5: the perturbed run's events are the run's, and its frames
+/// are not (a load that moves nothing perturbs nothing: the verifier's
+/// defect 1 of attempt 1, 128 of 500 runs their base runs to the bit).
+fn metamorphic(a: &Done, p: &Done, perturb: &[Perturb]) -> Vec<String> {
+    let mut faults = Vec::new();
+    if same_frames(a, p) {
+        faults.push(format!(
+            "metamorphic: the loads of {} N ({}) moved nothing: the perturbed run's frames are the \
+             run's to the bit, so its events are under no check",
+            PERTURB_SHARE * NEWTON_TOL,
+            loads(perturb)
+        ));
+    }
     let (ka, kp): (Vec<String>, Vec<String>) = (
         a.run.events.iter().map(key).collect(),
         p.run.events.iter().map(key).collect(),
     );
-    if ka == kp {
-        return Vec::new();
+    if ka != kp {
+        faults.push(format!(
+            "metamorphic: the loads of {} N ({}) changed the events:\n      unperturbed {ka:?}\n      \
+             perturbed   {kp:?}",
+            PERTURB_SHARE * NEWTON_TOL,
+            loads(perturb)
+        ));
     }
-    vec![format!(
-        "metamorphic: a load of {} N on {} along {:?} changed the events:\n      unperturbed {ka:?}\n      \
-         perturbed   {kp:?}",
-        PERTURB_SHARE * NEWTON_TOL,
-        perturb.0,
-        perturb.1
-    )]
+    faults
+}
+
+/// The module an event belongs to: the `k` of the `M<k>` prefix the
+/// generator gives every body, cord, contact and coupling of module `k`
+/// (`None` for the stand-in cord's and the scene's own).
+fn module_of(e: &common::Event) -> Option<usize> {
+    let mut names = e
+        .cable
+        .iter()
+        .chain(e.body.iter())
+        .chain(e.detail.iter().map(|(_, v)| v));
+    names.find_map(|x| {
+        let rest = x.strip_prefix('M')?;
+        let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        let tail = &rest[digits.len()..];
+        (!digits.is_empty() && tail.starts_with(char::is_alphabetic))
+            .then(|| digits.parse().ok())
+            .flatten()
+    })
 }
 
 /// A loss term's row: its name, its largest change from h to h/2 and from
@@ -756,6 +1000,17 @@ struct Verdict {
     closed: usize,
     events: usize,
     losses: Vec<LossRow>,
+    /// The solver steps the four runs took together (summary.md's).
+    steps: usize,
+    /// The run at h's events of each module, by its production's name
+    /// (each under the metamorphic check, its module loaded), and whether
+    /// the module's bodies' positions moved under the load.
+    module_events: Vec<(&'static str, usize, bool)>,
+    /// Whether the perturbed run's frames differ from the run's.
+    perturbed_moved: bool,
+    /// 1 where the refinement was read one halving finer ([`refinement`]),
+    /// else 0.
+    refined: usize,
 }
 
 /// The four runs of scene `g` in `dir` ([`write_four`] wrote them), and
@@ -773,13 +1028,21 @@ fn check(g: &Generated, dir: &Path) -> Verdict {
             closed: 0,
             events: 0,
             losses: Vec::new(),
+            steps: 0,
+            module_events: Vec::new(),
+            perturbed_moved: false,
+            refined: 0,
         };
     }
-    judge(g, &read_four(dir))
+    let mut done = read_four(dir);
+    let tri = refinement(g, dir, &mut done);
+    judge(g, &done, tri)
 }
 
-/// The five invariants on scene `g`'s four runs, read back.
-fn judge(g: &Generated, done: &[Done]) -> Verdict {
+/// The five invariants on scene `g`'s four runs, read back (and its run at
+/// h / 8 where [`refinement`] ran one): the refinement's on the three runs
+/// `tri` names, or its fault.
+fn judge(g: &Generated, done: &[Done], tri: Result<[usize; 3], String>) -> Verdict {
     let mut v = Verdict {
         seed: g.seed,
         kinds: g.kinds(),
@@ -790,11 +1053,50 @@ fn judge(g: &Generated, done: &[Done]) -> Verdict {
         closed: 0,
         events: 0,
         losses: Vec::new(),
+        steps: done.iter().map(|d| d.run.steps).sum(),
+        refined: tri.as_ref().map_or(0, |t| t[0]),
+        module_events: Vec::new(),
+        perturbed_moved: !same_frames(&done[0], &done[3]),
     };
-    let (worst, f1) = energy([&done[0], &done[1], &done[2]]);
+    let kinds = g.kinds();
+    let (a, p) = (&done[0], &done[3]);
+    // a module moved: one of its bodies' joint coordinates or speeds
+    // (tendon.npz's `q` and `v`, a column a dof) differs to the bit (a
+    // hinge's position is its origin, on its axis, so `X` would not say)
+    let dofs = a.run.names("dofs");
+    v.module_events = kinds
+        .iter()
+        .enumerate()
+        .map(|(m, k)| {
+            let prefix = format!("M{m}");
+            let moved = dofs.iter().enumerate().any(|(j, name)| {
+                name.strip_prefix(&prefix)
+                    .is_some_and(|r| r.starts_with(char::is_alphabetic))
+                    && ["q", "v"].iter().any(|arr| {
+                        let (x, y) = (a.run.a(arr), p.run.a(arr));
+                        (0..x.rows.min(y.rows))
+                            .any(|i| x.at(i, j).to_bits() != y.at(i, j).to_bits())
+                    })
+            });
+            (*k, 0, moved)
+        })
+        .collect();
+    for e in &done[0].run.events {
+        if let Some(m) = module_of(e)
+            && let Some(slot) = v.module_events.get_mut(m)
+        {
+            slot.1 += 1;
+        }
+    }
+    let ((worst, f1), (table, f3)) = match tri {
+        Ok([a, b, c]) => (
+            energy([&done[a], &done[b], &done[c]]),
+            losses([&done[a], &done[b], &done[c]]),
+        ),
+        Err(e) => ((f64::NAN, vec![e]), (Vec::new(), Vec::new())),
+    };
     let (closed, f2) = closed_cords(&done[0]);
     let (_, f2b) = closed_cords(&done[1]);
-    let (table, f3) = losses([&done[0], &done[1], &done[2]]);
     let (events, f4) = events_and_gaps(&done[0]);
     let (_, f4b) = events_and_gaps(&done[3]);
     let f4b: Vec<String> = f4b.into_iter().map(|f| format!("perturbed: {f}")).collect();
@@ -811,21 +1113,62 @@ fn judge(g: &Generated, done: &[Done]) -> Verdict {
     v
 }
 
-/// `tests/budgets.toml`'s `[wall.invariants]` `fail_at_s`: the test's wall
-/// time budget (s).
-fn budget() -> f64 {
+/// `tests/budgets.toml`'s `[steps.invariants]` key `key`: the tester's
+/// step budget, a count the test reads and fails over (the owner's
+/// direction of 2026-12-12: nothing in a test depends on the clock).
+fn budget(key: &str) -> u64 {
     let p = involve_testkit::repo_root().join("tests/budgets.toml");
     let text = std::fs::read_to_string(&p).unwrap();
     let mut inside = false;
     for line in text.lines() {
         let line = line.trim();
         if line.starts_with('[') {
-            inside = line == "[wall.invariants]";
-        } else if inside && let Some(v) = line.strip_prefix("fail_at_s") {
-            return v.trim_start_matches([' ', '=']).trim().parse().unwrap();
+            inside = line == "[steps.invariants]";
+        } else if inside
+            && let Some((k, v)) = line.split_once('=')
+            && k.trim() == key
+        {
+            return v.trim().parse().unwrap();
         }
     }
-    panic!("tests/budgets.toml: no [wall.invariants] fail_at_s");
+    panic!("tests/budgets.toml: no [steps.invariants] {key}");
+}
+
+/// The steps scene `g`'s four runs take with none halved: its duration over
+/// each run's step, `RUNS`' divisors 1, 2, 4 and 1 (the generator's cost).
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a duration of at most 0.3 s over a step of 1e-4 s: a count under 4,000"
+)]
+fn nominal_steps(g: &Generated) -> u64 {
+    RUNS.iter()
+        .map(|(_, v)| {
+            let d = match v {
+                Variant::Refined(d) => f64::from(*d),
+                _ => 1.0,
+            };
+            (g.duration / (STEP / d)).round() as u64
+        })
+        .sum()
+}
+
+/// The run's seed and count: [`SEED`] and [`SCENES`], or a probe's,
+/// `INVOLVE_INVARIANTS_SEED` and `INVOLVE_INVARIANTS_SCENES` (CONTRIBUTING.md:
+/// how a failure on another seed is reproduced).  A probe says so, and holds
+/// no step budget (the budget is [`SEED`]'s [`SCENES`]'), never silently.
+fn seed_and_count() -> (u64, u64, bool) {
+    let var = |k: &str| {
+        std::env::var(k)
+            .ok()
+            .map(|v| v.parse::<u64>().unwrap_or_else(|e| panic!("{k}={v}: {e}")))
+    };
+    let (seed, count) = (
+        var("INVOLVE_INVARIANTS_SEED"),
+        var("INVOLVE_INVARIANTS_SCENES"),
+    );
+    let probe = seed.is_some() || count.is_some();
+    (seed.unwrap_or(SEED), count.unwrap_or(SCENES), probe)
 }
 
 /// Writes scene `g`'s exhibit, its four scenes and what failed, under
@@ -836,20 +1179,20 @@ fn exhibit(g: &Generated, v: &Verdict) -> PathBuf {
         .join(g.seed.to_string());
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    for (name, variant) in RUNS {
+    for (name, variant) in RUNS.into_iter().chain([FINER]) {
         std::fs::write(dir.join(format!("{name}.json")), g.json(variant)).unwrap();
     }
     let mut text = format!(
         "# The invariant tester's exhibit: scene seed {} (run seed {SEED}, \
          crates/involve/tests/invariants.rs)\n\nmodules: {:?}; duration {} s; step {STEP} s \
-         (h.json), h / 2 (h2.json), h / 4 (h4.json), and h with a load of {} N on {} along {:?} \
+         (h.json), h / 2 (h2.json), h / 4 (h4.json), h / 8 (h8.json: read where a run of the \
+         first three halved a step), and h with loads of {} N ({}) \
          (perturbed.json)\n\nRun: involve run h.json --out out --no-pack --no-check\n\n",
         g.seed,
         v.kinds,
         g.duration,
         PERTURB_SHARE * NEWTON_TOL,
-        g.perturb.0,
-        g.perturb.1
+        loads(&g.perturb)
     );
     for f in &v.faults {
         let _ = writeln!(text, "- {f}");
@@ -872,8 +1215,12 @@ fn full_tier_only() -> Option<()> {
 
 /// The pass line's test (rung AI.10): [`SCENES`] scenes from [`SEED`], each
 /// valid, run four times and held to the five invariants; a failing scene
-/// written as an exhibit and failing the test unless listed; the whole
-/// within its wall-time budget.
+/// written as an exhibit and failing the test unless listed; the four runs'
+/// solver steps together within `tests/budgets.toml`'s `[steps.invariants]`,
+/// so the generator's cost cannot grow silently.  The seed, the count, the
+/// steps and the wall time (recorded, never asserted) go to stderr past
+/// libtest's capture and to `out/invariants/<seed>/summary.txt`, pass or
+/// fail.
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -884,9 +1231,10 @@ fn random_scenes_keep_the_invariants() {
         return;
     };
     let t0 = Instant::now();
+    let (seed, count, probe) = seed_and_count();
     let root = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "invariants");
-    let scenes: Vec<Generated> = (0..SCENES)
-        .map(|k| Generated::new(scenegen::scene_seed(SEED, k)))
+    let scenes: Vec<Generated> = (0..count)
+        .map(|k| Generated::new(scenegen::scene_seed(seed, k)))
         .collect();
     // every scene written and valid before any runs
     for g in &scenes {
@@ -917,25 +1265,23 @@ fn random_scenes_keep_the_invariants() {
     let wall = t0.elapsed().as_secs_f64();
 
     let mut table = format!(
-        "the invariant tester: seed {SEED}, {SCENES} scenes, each at h = {STEP} s, h/2, h/4 and \
-         perturbed by {} N\n{:<22} {:<34} {:>9} {:>6} {:>4} {:>6} {:>6}  {}\n",
-        PERTURB_SHARE * NEWTON_TOL,
-        "scene seed",
-        "modules",
-        "R/bound",
-        "halved",
-        "soft",
-        "belts",
-        "events",
-        "verdict"
+        "{:<22} {:<34} {:>9} {:>6} {:>4} {:>6} {:>6} {:>7}  {}\n",
+        "scene seed", "modules", "R/bound", "halved", "soft", "belts", "events", "steps", "verdict"
     );
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut under_check: BTreeMap<&str, (usize, usize, usize)> = BTreeMap::new();
     let mut failed = Vec::new();
     let mut listed = Vec::new();
     let mut ratios: Vec<(String, f64)> = Vec::new();
     for (k, v) in &verdicts {
         for kind in &v.kinds {
             *counts.entry(kind).or_default() += 1;
+        }
+        for (kind, n, moved) in &v.module_events {
+            let e = under_check.entry(kind).or_default();
+            e.0 += usize::from(*moved);
+            e.1 += usize::from(*n > 0);
+            e.2 += n;
         }
         for (name, d1, d2, floors) in &v.losses {
             // a change within the floors is the arithmetic's: its ratio says nothing
@@ -972,30 +1318,21 @@ fn random_scenes_keep_the_invariants() {
         };
         let _ = writeln!(
             table,
-            "{:<22} {:<34} {:>9.3e} {:>6} {:>4} {:>6} {:>6}  {verdict}",
+            "{:<22} {:<34} {:>9.3e} {:>6} {:>4} {:>6} {:>6} {:>7}  {verdict}",
             v.seed,
             v.kinds.join(","),
             v.worst,
             v.halved,
             v.soft,
             v.closed,
-            v.events
+            v.events,
+            v.steps
         );
     }
-    let _ = writeln!(table, "productions drawn: {counts:?}");
     let total = |f: fn(&Verdict) -> usize| -> (usize, usize) {
         let n: Vec<usize> = verdicts.iter().map(|(_, v)| f(v)).collect();
         (n.iter().filter(|&&x| x > 0).count(), n.iter().sum())
     };
-    let _ = writeln!(
-        table,
-        "at h, (scenes with any, their sum): halved steps {:?}, regularized steps {:?}, \
-         belts {:?}, contact events {:?}",
-        total(|v| v.halved),
-        total(|v| v.soft),
-        total(|v| v.closed),
-        total(|v| v.events)
-    );
     let mut by: BTreeMap<String, (f64, f64)> = BTreeMap::new();
     for (name, r) in &ratios {
         let term = name.split(' ').next().unwrap_or(name).to_string();
@@ -1003,28 +1340,73 @@ fn random_scenes_keep_the_invariants() {
         e.0 = e.0.min(*r);
         e.1 = e.1.max(*r);
     }
+    let steps: u64 = verdicts.iter().map(|(_, v)| v.steps as u64).sum();
+    let nominal: u64 = scenes.iter().map(nominal_steps).sum();
+    let unmoved = verdicts.iter().filter(|(_, v)| !v.perturbed_moved).count();
+    let mut head = format!(
+        "the invariant tester: seed {seed}, {count} scenes{}, each at h = {STEP} s, h/2, h/4 and \
+         perturbed by {} N a module\n",
+        if probe {
+            " (a probe: INVOLVE_INVARIANTS_SEED or _SCENES set; no step budget held)"
+        } else {
+            ""
+        },
+        PERTURB_SHARE * NEWTON_TOL,
+    );
+    let _ = writeln!(head, "productions drawn: {counts:?}");
     let _ = writeln!(
-        table,
+        head,
+        "the metamorphic check, a production's (modules whose bodies the loads moved, modules \
+         with events, their events at h): \
+         {under_check:?}; perturbed runs equal to their base runs: {unmoved}"
+    );
+    let _ = writeln!(
+        head,
+        "at h, (scenes with any, their sum): halved steps {:?}, regularized steps {:?}, \
+         belts {:?}, contact events {:?}; the refinement read at h/2, h/4 and h/8 (a run halved): \
+         {}",
+        total(|v| v.halved),
+        total(|v| v.soft),
+        total(|v| v.closed),
+        total(|v| v.events),
+        total(|v| v.refined).0
+    );
+    let _ = writeln!(
+        head,
         "the losses' refinement, the largest change h/2 to h/4 over the largest h to h/2, least \
          and most over the scenes where the latter is over the floors: {by:?}"
     );
     let _ = writeln!(
-        table,
-        "allowlist: {} listed, {} failing and listed {listed:?}",
+        head,
+        "allowlist: {} listed, {} failing and listed {listed:?}; {} failing and not listed",
         ALLOWLIST.len(),
-        listed.len()
+        listed.len(),
+        failed.len()
     );
-    let limit = budget();
+    let (limit, file_nominal) = (budget("fail_at_steps"), budget("nominal_steps"));
     let _ = writeln!(
-        table,
-        "wall time {wall:.1} s on {jobs} threads (budget {limit} s, tests/budgets.toml [wall.invariants])"
+        head,
+        "solver steps, the four runs of every scene and the h/8 runs: {steps}, of which the \
+         durations over the steps give {nominal} (budget {limit}, tests/budgets.toml \
+         [steps.invariants]{}); wall time {wall:.1} s on {jobs} threads (recorded, not held)",
+        if probe { ", not held by a probe" } else { "" }
     );
+    // past libtest's capture (println! and eprintln! are captured on a pass,
+    // a write to the handle is not), and into the run's folder, pass or fail
+    let _ = std::io::Write::write_all(&mut std::io::stderr(), head.as_bytes());
+    let dir = involve_testkit::repo_root()
+        .join("out/invariants")
+        .join(seed.to_string());
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("summary.txt"), format!("{head}\n{table}")).unwrap();
     println!("{table}");
-    for (s, _) in ALLOWLIST {
-        assert!(
-            verdicts.iter().any(|(_, v)| v.seed == *s),
-            "ALLOWLIST names scene seed {s}, which seed {SEED}'s {SCENES} scenes do not draw"
-        );
+    if !probe {
+        for (s, _) in ALLOWLIST {
+            assert!(
+                verdicts.iter().any(|(_, v)| v.seed == *s),
+                "ALLOWLIST names scene seed {s}, which seed {SEED}'s {SCENES} scenes do not draw"
+            );
+        }
     }
     assert!(
         failed.is_empty(),
@@ -1032,9 +1414,28 @@ fn random_scenes_keep_the_invariants() {
         failed.len(),
         failed.join("\n")
     );
+    // the budget is its expression: the nominal count with the halvings'
+    // margin the refinement accepts, HALVED_MAX of each run's steps
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_precision_loss,
+        reason = "a step count near 1e7, exact in f64, rounded up"
+    )]
+    let derived = (file_nominal as f64 * (1.0 + HALVED_MAX)).ceil() as u64;
+    assert_eq!(
+        limit, derived,
+        "tests/budgets.toml [steps.invariants]: fail_at_steps is nominal_steps x (1 + HALVED_MAX)"
+    );
     assert!(
-        wall <= limit,
-        "the invariant tester took {wall:.1} s, over its budget of {limit} s"
+        probe || nominal == file_nominal,
+        "the generator's scenes take {nominal} steps at their nominal steps, tests/budgets.toml's \
+         nominal_steps {file_nominal}: a change to the generator's cost is a named change there"
+    );
+    assert!(
+        probe || steps <= limit,
+        "the invariant tester's scenes took {steps} solver steps, over their budget of {limit} \
+         (tests/budgets.toml [steps.invariants]): the generator's cost grew"
     );
 }
 
@@ -1060,11 +1461,20 @@ fn bump(run: &mut Run, name: &str, col: usize, from: usize, by: f64) {
 }
 
 /// Each invariant can fail (rung AI.10's guard on the guard): one generated
-/// scene with a belt, a press and a lift, run four times, holds all five;
-/// then each run read back again with one defect of the kind its invariant
-/// is for written into it, and that invariant, and only it, says so.  The
-/// fast tier's proof that the tester's checks are live (the scene's four
-/// runs take about a second); the full tier's 500 scenes are
+/// scene with a belt, a press and a lift, run four times, holds all five,
+/// its perturbed run moved by its loads; then the runs read back again with
+/// one defect written in, and each defect raises its own invariant's
+/// faults and no other's: an unbooked loss (`in` and the balance up at
+/// h, h/2 and h/4) the energy balance's; a belt's rest length moved the
+/// closed cord's; a slide loss that jumps at h/4 alone (booked against
+/// `in`, so the balance and the record are untouched: attempt 1 booked it
+/// against the balance, which raised the energy balance and the balance's
+/// loss beside it) the loss's, `loss slide`; a close at an open gap the
+/// events'; the perturbed run's first event a frame late the metamorphic
+/// check's; the perturbed run replaced by the run itself (a load that moves
+/// nothing, attempt 1's defect) the metamorphic check's "moved nothing".
+/// The fast tier's proof that the tester's checks are live (the scene's
+/// four runs take about a second); the full tier's 500 scenes are
 /// [`random_scenes_keep_the_invariants`].
 #[test]
 fn each_invariant_fails_on_its_defect() {
@@ -1073,7 +1483,7 @@ fn each_invariant_fails_on_its_defect() {
     write_four(&g, &dir);
     let ran = run_four(&dir);
     assert!(ran.is_empty(), "seed {}: {ran:?}", g.seed);
-    let clean = judge(&g, &read_four(&dir));
+    let clean = judge(&g, &read_four(&dir), Ok([0, 1, 2]));
     assert!(
         clean.faults.is_empty(),
         "seed {}: {:#?}",
@@ -1081,16 +1491,18 @@ fn each_invariant_fails_on_its_defect() {
         clean.faults
     );
     assert!(
-        clean.closed >= 1 && clean.events >= 2,
-        "seed {}: {} belts, {} events",
+        clean.closed >= 1 && clean.events >= 2 && clean.perturbed_moved && clean.halved == 0,
+        "seed {}: {} belts, {} events, perturbed run moved {}, {} halved",
         g.seed,
         clean.closed,
-        clean.events
+        clean.events,
+        clean.perturbed_moved,
+        clean.halved
     );
     let mutated = |what: &str, f: &dyn Fn(&mut [Done])| -> Vec<String> {
         let mut done = read_four(&dir);
         f(&mut done);
-        let v = judge(&g, &done);
+        let v = judge(&g, &done, Ok([0, 1, 2]));
         println!("{what}: {:?}", v.faults);
         v.faults
     };
@@ -1127,12 +1539,12 @@ fn each_invariant_fails_on_its_defect() {
     let f = mutated("a loss that does not converge", &|d| {
         let run = &mut d[2].run;
         let (n, j) = (run.t.len(), run.idx("energy", "slide"));
-        let b = run.idx("energy", "balance");
+        let i = run.idx("energy", "in");
         bump(run, "energy", j, n - 1, 1e-3 * scale);
-        // the record still closes: the balance carries it back
-        bump(run, "energy", b, n - 1, -1e-3 * scale);
+        // the record still closes and the balance is untouched: `in` books it
+        bump(run, "energy", i, n - 1, 1e-3 * scale);
     });
-    assert!(f.iter().any(|x| x.starts_with("loss slide")), "{f:?}");
+    assert!(only(&f, "loss slide"), "{f:?}");
     // 4. a close event at a frame whose gap is open by a micrometre
     let f = mutated("a close at an open gap", &|d| {
         let run = &mut d[0].run;
@@ -1161,6 +1573,84 @@ fn each_invariant_fails_on_its_defect() {
         run.events[0].t += 1e-3;
     });
     assert!(only(&f, "metamorphic:"), "{f:?}");
+    // 6. a load that moves nothing: the perturbed run is the run itself
+    let f = mutated("a perturbation that moves nothing", &|d| {
+        let h = dir.join(RUNS[0].0);
+        d[3] = read_one(&h.join("scene.json"), &h.join("out"));
+    });
+    assert!(
+        only(&f, "metamorphic:") && f.iter().any(|x| x.contains("moved nothing")),
+        "{f:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The refinement's terms are their derivations ([`share`], [`losses`]): the
+/// three-run extrapolation of a loss rational in the step, E z / (k + z) at
+/// h / k, leaves z^2 / ((2 + z)(4 + z)) of B(h), which meets `RHO` at
+/// z = (3 + 65^(1/2)) / 7; with the mode's decay partial,
+/// B = h / (h + tau) (1 - exp(-w^2 (h + tau) T)), the share over w^2 tau T
+/// from 1e-6 to 1e6 is never past that limit; and `share` gives it for a
+/// cord of damping tau beside a moving body, `RHO` for a cord well damped.
+#[test]
+fn the_refinements_terms_are_their_derivations() {
+    let three = |b: &dyn Fn(f64) -> f64| (8.0 * b(4.0) - 6.0 * b(2.0) + b(1.0)) / 3.0;
+    let limit = |z: f64| z * z / ((2.0 + z) * (4.0 + z));
+    for z in [0.05, 0.3, 1.0, 1.85, 4.0, 30.0] {
+        let r = three(&|k| z / (k + z));
+        assert!((r / (z / (1.0 + z)) - limit(z)).abs() < 1e-12, "z {z}");
+        for e in -60..=60 {
+            let y = 10f64.powf(f64::from(e) / 10.0);
+            // tau 1, h z: w^2 T = y
+            let b = |k: f64| z / k / (z / k + 1.0) * (1.0 - (-y * (z / k + 1.0)).exp());
+            let partial = three(&b) / b(1.0);
+            assert!(
+                partial.abs() <= limit(z) * (1.0 + 1e-9),
+                "z {z}, w^2 tau T {y}"
+            );
+        }
+    }
+    let crossing = (3.0 + 65f64.sqrt()) / 7.0;
+    assert!((limit(crossing) - RHO).abs() < 1e-15, "{}", limit(crossing));
+    // `share` on a one-hang scene: its cord's damping given by hand
+    let g = (0..10_000)
+        .map(|k| Generated::new(scenegen::scene_seed(SEED, k)))
+        .find(|g| g.kinds() == ["hang"])
+        .expect("a scene of one hang among the first 10,000");
+    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "invariants-share");
+    write_four(&g, &dir);
+    let ran = run_four(&dir);
+    assert!(ran.is_empty(), "seed {}: {ran:?}", g.seed);
+    let mut d = read_four(&dir).swap_remove(0);
+    let cord = |sc: &mut Json, tau: f64| {
+        let Json::Object(top) = sc else {
+            panic!("the scene")
+        };
+        let tendons = top.iter_mut().find(|(k, _)| k == "tendons").unwrap();
+        let Json::Object(t) = &mut tendons.1 else {
+            panic!("tendons")
+        };
+        let cables = t.iter_mut().find(|(k, _)| k == "cables").unwrap();
+        let Json::Array(cs) = &mut cables.1 else {
+            panic!("cables")
+        };
+        let Json::Object(c) = &mut cs[1] else {
+            panic!("the hang's cord")
+        };
+        c.retain(|(k, _)| k != "damping");
+        c.push(("damping".to_string(), Json::Float(tau)));
+    };
+    let h = STEP;
+    for (tau, want) in [
+        (1.0, RHO),
+        (h / 1.85, limit(1.85)),
+        (h / 30.0, limit(30.0)),
+        (0.0, 1.0),
+    ] {
+        cord(&mut d.run.scene, tau);
+        let got = share(&d);
+        assert!((got - want).abs() < 1e-12, "tau {tau}: {got}, want {want}");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -171,8 +171,28 @@ struct Module {
     p: Vec<f64>,
 }
 
-/// A generated scene: its seed, its modules, its duration, and the load the
-/// metamorphic run adds.
+/// One of the metamorphic run's loads: a body, a point of it (its own
+/// frame) and the load's unit direction (the world's).
+///
+/// Placed where the load has a lever on the body's own coordinate (rung
+/// AI.10's second attempt, the verifier's defect 1: a load at the centre of
+/// mass of a pulley, which the tendon mode takes at its origin on the axis,
+/// has no moment, and 128 of the 500 perturbed runs were their base runs):
+/// a slide's along its axis, at its origin; a hinge's at a point off its
+/// axis at the body's own scale (a pendulum's arm, a pulley's radius),
+/// across the lever, so its moment at the lay is the load times that lever.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Perturb {
+    /// The body loaded.
+    pub body: String,
+    /// The point loaded, in the body's frame (m).
+    pub point: [f64; 3],
+    /// The load's unit direction, in the world.
+    pub dir: [f64; 3],
+}
+
+/// A generated scene: its seed, its modules, its duration, and the loads
+/// the metamorphic run adds.
 #[derive(Clone, Debug)]
 pub struct Generated {
     /// The scene's own seed (`scene_seed`'s), the exhibit's folder name.
@@ -180,8 +200,10 @@ pub struct Generated {
     modules: Vec<Module>,
     /// The run's duration (s).
     pub duration: f64,
-    /// The body the metamorphic run loads, and the load's unit direction.
-    pub perturb: (String, [f64; 3]),
+    /// The metamorphic run's loads: one a module, on one of its moving
+    /// bodies drawn, so every module's events are under the check (modules
+    /// share no geometry: a load on one cannot move another).
+    pub perturb: Vec<Perturb>,
 }
 
 /// How a scene is rendered: as drawn, at its step divided, or with the
@@ -192,8 +214,8 @@ pub enum Variant {
     Base,
     /// At [`STEP`] over this divisor (2 and 4: the refinement's runs).
     Refined(u32),
-    /// At [`STEP`], with a constant load of this many newtons on
-    /// `Generated::perturb`'s body along its direction.
+    /// At [`STEP`], with a constant load of this many newtons at each of
+    /// `Generated::perturb`'s points along its direction.
     Perturbed(f64),
 }
 
@@ -225,8 +247,21 @@ struct Parts {
     couplings: Vec<String>,
     /// The belt's friction pair's mu, where a belt is drawn.
     belt_mu: Option<f64>,
-    /// The bodies that move (the metamorphic load's candidates).
-    moving: Vec<String>,
+    /// The bodies that move, each with the point and direction a load on
+    /// it is placed at (the metamorphic load's candidates; [`Perturb`]).
+    moving: Vec<([f64; 3], [f64; 3], String)>,
+}
+
+/// A slide's load: at its origin, along its axis `axis`.
+fn along(name: &str, axis: [f64; 3]) -> ([f64; 3], [f64; 3], String) {
+    ([0.0; 3], axis, name.to_string())
+}
+
+/// A hinge's load (every generated hinge turns about the world's y through
+/// its origin): at `lever` along its x, across the lever along z, so its
+/// moment about the axis at the lay is the load times `lever`.
+fn across(name: &str, lever: f64) -> ([f64; 3], [f64; 3], String) {
+    ([lever, 0.0, 0.0], [0.0, 0.0, 1.0], name.to_string())
 }
 
 impl Generated {
@@ -244,18 +279,29 @@ impl Generated {
             })
             .collect();
         let duration = (g.range(0.1, 0.3) * 1000.0).round() / 1000.0;
-        let mut parts = Parts::default();
-        for (k, m) in modules.iter().enumerate() {
-            m.render(k, duration, &mut parts);
-        }
-        let body = parts.moving[g.below(parts.moving.len())].clone();
-        let (z, phi) = (g.range(-1.0, 1.0), g.range(0.0, std::f64::consts::TAU));
-        let r = (1.0 - z * z).sqrt();
+        // the loads are drawn after every module and the duration, so the
+        // scenes (and their runs but the perturbed one) are attempt 1's
+        let perturb = modules
+            .iter()
+            .enumerate()
+            .map(|(k, m)| {
+                let mut parts = Parts::default();
+                m.render(k, duration, &mut parts);
+                let (point, dir, body) = parts.moving[g.below(parts.moving.len())].clone();
+                let sign = if g.chance(0.5) { 1.0 } else { -1.0 };
+                Perturb {
+                    body,
+                    point,
+                    // a zero component stays 0, not -0 (the scene text reads plainer)
+                    dir: dir.map(|c| if c == 0.0 { 0.0 } else { sign * c }),
+                }
+            })
+            .collect();
         Self {
             seed,
             modules,
             duration,
-            perturb: (body, [r * phi.cos(), r * phi.sin(), z]),
+            perturb,
         }
     }
 
@@ -274,18 +320,21 @@ impl Generated {
         }
         let t = self.duration;
         if let Variant::Perturbed(size) = variant {
-            let f = self.perturb.1.map(|c| c * size);
-            parts.loads.push(format!(
-                r#"{{"body": "{}", "force": [[0, {}, {}, {}], [{}, {}, {}, {}]]}}"#,
-                self.perturb.0,
-                n(f[0]),
-                n(f[1]),
-                n(f[2]),
-                n(t),
-                n(f[0]),
-                n(f[1]),
-                n(f[2])
-            ));
+            for p in &self.perturb {
+                let f = p.dir.map(|c| c * size);
+                parts.loads.push(format!(
+                    r#"{{"body": "{}", "point": {}, "force": [[0, {}, {}, {}], [{}, {}, {}, {}]]}}"#,
+                    p.body,
+                    v(p.point),
+                    n(f[0]),
+                    n(f[1]),
+                    n(f[2]),
+                    n(t),
+                    n(f[0]),
+                    n(f[1]),
+                    n(f[2])
+                ));
+            }
         }
         let step = match variant {
             Variant::Refined(d) => STEP / f64::from(d),
@@ -382,7 +431,7 @@ impl Module {
                     out.joints
                         .push(format!(r#"{{"body": "{name}", "drag": {}}}"#, n(drag)));
                 }
-                out.moving.push(name);
+                out.moving.push(across(&name, arm));
             }
             Kind::SpringSlide => {
                 let (m, kk, mu) = (at(0, 0.05, 0.3), at(1, 50.0, 500.0), at(2, 0.05, 0.5));
@@ -408,7 +457,7 @@ impl Module {
                 ));
                 out.joints
                     .push(format!(r#"{{"body": "{name}", "mu": {}}}"#, n(mu)));
-                out.moving.push(name);
+                out.moving.push(along(&name, [1.0, 0.0, 0.0]));
             }
             Kind::Press => {
                 let (mb, mp, mu) = (at(0, 0.1, 0.5), at(1, 0.02, 0.1), at(2, 0.05, 0.5));
@@ -453,8 +502,8 @@ impl Module {
                     out.joints
                         .push(format!(r#"{{"body": "{block}", "mu": {}}}"#, n(mu_j)));
                 }
-                out.moving.push(block);
-                out.moving.push(presser);
+                out.moving.push(along(&block, [1.0, 0.0, 0.0]));
+                out.moving.push(along(&presser, [0.0, 0.0, 1.0]));
             }
             Kind::Lift => {
                 let m = at(0, 0.01, 0.1);
@@ -480,7 +529,7 @@ impl Module {
                     r#"{{"name": "{pre}seat", "body_a": "{pin}", "guide_a": "tip", "body_b": "{base}", "guide_b": "top", "mu": {}}}"#,
                     n(at(2, 0.0, 0.5))
                 ));
-                out.moving.push(pin);
+                out.moving.push(along(&pin, [0.0, 0.0, 1.0]));
             }
             Kind::Gears => {
                 let (m, arm, phi) = (at(0, 0.02, 0.2), at(1, 0.03, 0.1), at(2, 0.3, 1.2));
@@ -507,8 +556,8 @@ impl Module {
                     n(ratio),
                     n(eff)
                 ));
-                out.moving.push(a);
-                out.moving.push(b);
+                out.moving.push(across(&a, arm));
+                out.moving.push(across(&b, arm));
             }
             Kind::Belt => {
                 let (r1, r2) = (at(0, 0.008, 0.015), at(1, 0.015, 0.03));
@@ -540,8 +589,8 @@ impl Module {
                     n(r1),
                     n(r2)
                 ));
-                out.moving.push(small);
-                out.moving.push(large);
+                out.moving.push(across(&small, r1));
+                out.moving.push(across(&large, r2));
             }
             Kind::Hang => {
                 let (m, ea, len) = (at(0, 0.02, 0.2), at(1, 200.0, 2000.0), at(2, 0.05, 0.15));
@@ -558,7 +607,7 @@ impl Module {
                     n(damping),
                     v([0.0, y, 0.0])
                 ));
-                out.moving.push(name);
+                out.moving.push(along(&name, [0.0, 0.0, 1.0]));
             }
         }
     }
@@ -606,9 +655,41 @@ mod tests {
         assert!(a.json(Variant::Refined(4)).contains("\"step\": 2.5e-5"));
         assert!(a.json(Variant::Base).contains("\"step\": 0.0001"));
         let pert = a.json(Variant::Perturbed(5e-9));
-        assert!(pert.contains(&format!("\"body\": \"{}\"", a.perturb.0)));
-        let d = a.perturb.1;
-        assert!(((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() - 1.0).abs() < 1e-12);
+        assert_eq!(a.perturb.len(), a.kinds().len(), "a load a module");
+        for p in &a.perturb {
+            assert!(pert.contains(&format!("\"body\": \"{}\", \"point\"", p.body)));
+            let d = p.dir;
+            assert!(((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() - 1.0).abs() < 1e-12);
+        }
+    }
+
+    /// Every load has a lever on its body's coordinate (the verifier's defect
+    /// 1 of attempt 1): a hinge's (every generated hinge turns about y
+    /// through its origin) is off the axis and across it, its moment about y
+    /// at the lay, `point x dir`'s y, at least a millimetre's lever; a
+    /// slide's is along the slide's axis.  Over the first thousand scenes,
+    /// so every production's bodies are met.
+    #[test]
+    fn every_load_has_a_lever() {
+        for k in 0..1000 {
+            let g = Generated::new(scene_seed(2026, k));
+            let text = g.json(Variant::Base);
+            for p in &g.perturb {
+                let at = text.find(&format!("\"name\": \"{}\"", p.body)).unwrap_or(0);
+                let decl = &text[at..text[at..].find('}').map_or(text.len(), |e| at + e)];
+                let moment = p.point[2] * p.dir[0] - p.point[0] * p.dir[2];
+                if decl.contains("\"hinge\"") {
+                    assert!(moment.abs() >= 1e-3, "{}: {p:?}", g.seed);
+                } else {
+                    assert!(decl.contains("\"slide\""), "{}: {decl}", g.seed);
+                    let along_x = decl.contains("\"axis\": [1, 0, 0]");
+                    let along_z = decl.contains("\"axis\": [0, 0, 1]");
+                    let on = if along_x { p.dir[0] } else { p.dir[2] };
+                    assert!(along_x ^ along_z, "{}: {decl}", g.seed);
+                    assert!((on.abs() - 1.0).abs() < 1e-15, "{}: {p:?} {decl}", g.seed);
+                }
+            }
+        }
     }
 
     /// Over the first hundred seeds every production is drawn (the grammar

@@ -135,26 +135,32 @@ fail_at_s = 0.2
 runs = 3
 
 # ---------------------------------------------------------------------
-# The invariant tester's wall time (rung AI.10, 1.24.0's item 9):
+# The invariant tester's cost (rung AI.10, 1.24.0's item 9), as a count of
+# solver steps, not a wall time (the owner's direction of 2026-12-12:
+# nothing in a test depends on the clock, and this host is contended):
 # crates/involve/tests/invariants.rs's `random_scenes_keep_the_invariants`
-# reads `fail_at_s` here itself and fails over it (the full tier, not this
+# reads this section itself and fails over it (the full tier, not this
 # file's budgets test, which reads the sections above by their prefixes).
-# Its SCENES scenes are four runs each (h, h/2, h/4, perturbed), every run
-# its own process, as many at once as the machine has threads.  Measured
-# 2026-12-14 on the development machine (20 threads, contended) at the
-# commit that added it: 16.1 s in the dev profile (opt-level 1,
-# `cargo test -p involve --features reference --test invariants`);
-# 13.8 s in the release profile (CI's `--release` full tier): the runs are
-# small, so the processes' start and the files dominate, not the
-# arithmetic.  The limit is 120 s: 7.5 times the slower profile's,
-# for a contended host or a runner with a quarter of the threads (CI's:
-# 4), where the same work takes five times the wall time.  A wall time
-# is noisy on a shared host, which is why the margin; the count of scenes
-# moves this budget, and a change to either is a named change.
+#
+# `nominal_steps` is the generator's cost: the SEED's SCENES scenes' four
+# runs (h, h/2, h/4 and the perturbed one at h) with none halved, each
+# scene's duration over each run's step, summed; the test computes it from
+# the scenes and fails when it is not this number, so a change to the
+# generator's draws or to SCENES moves it here by name.  The runs' own
+# count (summary.md's steps, every halving and every h/8 run the
+# refinement adds where a run halved past HALVED_MAX of its time) may
+# exceed it by HALVED_MAX = RHO / 4 = 0.125 / 4 = 0.03125 of it: the share
+# of a run's time the refinement takes at halved steps before it reads one
+# halving finer, each halved step one step more.  So
+# fail_at_steps = ceil(nominal_steps x (1 + HALVED_MAX)), which the test
+# checks against its expression.  Measured 2026-12-14 at the commit that
+# added it: 8,058,418 steps, 98 over the nominal (25 halved steps at h in
+# 4 scenes, the rest at h/2 and h/4; no h/8 run).  The wall time is
+# recorded in tests/runtimes.csv, never held.
 # ---------------------------------------------------------------------
 
-[wall.invariants]
-measured_dev_s = 16.1
-measured_release_s = 13.8
-baseline_date = "2026-12-14"
-fail_at_s = 120
+[steps.invariants]
+nominal_steps = 8058320
+measured_steps = 8058418
+measured_date = "2026-12-14"
+fail_at_steps = 8310143
