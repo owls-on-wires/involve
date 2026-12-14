@@ -11901,7 +11901,13 @@ mod tests {
             mom0: Vec::new(),
         };
         // the stick's k (rung AI.7): the train's mass on a, the rack's reflected through the
-        // mesh at backlash 0 (`Solver::train_masses`)
+        // mesh at backlash 0 (`Solver::train_masses`).  Why the edit (the owner's ruling on
+        // AI.7): a loss row whose rate the seated mesh fixes reads the train's inertia in its
+        // stick, `(I_P + R_P^2 M_L) / h`, where U.4 wrote the pinion's alone, `I_P / h`; the
+        // constant is the determined-row rule's consequence (GitHub #10's worm, read by its
+        // force alone with its own 2.92e-8 kg m^2, chose the stick at a rate the train had
+        // left), and U.4's behavioural cases (the bound, the slip's columns, the central
+        // difference) are unchanged
         let kf = (I_P + R_P * R_P * M_L) / h;
         assert_eq!(kf, sol.train_masses(&ctx.free)[0] / h);
         let (va, lc) = (1.0, 2.0);

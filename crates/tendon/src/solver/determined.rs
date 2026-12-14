@@ -494,9 +494,13 @@ impl Solver {
     /// its 1.6 m over 1e-4 s is 2.2e-12), while the stick's acceptance at the scene's
     /// `newton_tol` 1e-12 is 1e-12 / (0.8 / 1e-4) = 1.25e-16 m/s: the rule read the sign of
     /// the roundoff, the drags flipped between their bounds every frame, and 23 steps the
-    /// flips did not settle went to the regularized fallback.  At the default `newton_tol`
-    /// the acceptance is the larger, 1.25e-12 m/s there, so the floor moves nothing a run
-    /// at the default decides.
+    /// flips did not settle went to the regularized fallback.  At the default `newton_tol`,
+    /// 1e-8, the acceptance there is 1e-8 / (0.8 / 1e-4) = 1.25e-12 m/s, and the floor is the
+    /// larger only where `FLOOR_ULPS ulp(q) / h` passes it: at h = 1e-4 s a coordinate of 0.25
+    /// m or more (ulp(q) 5.6e-17 m from 0.25 m, 2.8e-17 m under it), so at the default the
+    /// floor can decide rest for a body that far from the origin, and the rest band then grows
+    /// with its distance.  No golden or smoke scene has a contact, a coupling or a loop, so it
+    /// moves none of their files (regen-golden 0 of 232, rung AI.7).
     pub(super) fn determined_rest(&self, k: f64, v: f64, j: &[f64], q1: &[f64], h: f64) -> bool {
         if (k * v).abs() < self.model.newton_tol {
             return true;
