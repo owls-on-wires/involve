@@ -165,6 +165,7 @@ against a damper onto a pad.
 | a living hinge: a printed flap bending on its thin web | none | `living_hinge` | runs |
 | a lid released on its torsion spring, swinging to rest under its damper | none | `torsion_swing` | runs |
 | a lever's round tip pressing on a block, its friction holding the block against a pull | none | `contact_lever_hold` | runs |
+| a dog clutch's catch: a light gear's dog, turned tens of radians by its motor, catches a heavy output held by its drag on the same axis and stalls on it, the dog's force the motor's stall torque over the lug's radius | none | `contact_dog_catch` | runs |
 | a lever's round tip pressing on a block that slides under it, its friction dragging the block | none | `contact_lever_drag` | runs |
 | a pin in a slot with play: the travel lost when the drive reverses | none | `contact_pin_slot` | runs |
 | a shaft in its bearing: the torque to start it turning against the bearing's friction | none | `contact_journal` | runs |

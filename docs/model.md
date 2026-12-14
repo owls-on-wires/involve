@@ -2124,6 +2124,8 @@ turn, not parallel to its pin or without clearance, a `mu` past its
 bound, and a pin a joint of its bodies would tilt in its bore.
 
 Proved by: `tests/ladders/contact_lever_hold/`,
+`tests/ladders/contact_dog_catch/` (rung AI.11b: GitHub #28's dog clutch,
+its normal row closing on a heavy output coarser than the tolerance),
 `tests/ladders/soft_cup/` and `tests/ladders/soft_jam/` (rung AI.2:
 #21's cup and #19's jam, run through their regularized steps),
 `tests/ladders/dead_point_rub/`, `tests/ladders/contact_drag_held/`,
@@ -3675,6 +3677,26 @@ it coarsens both judgements by the same factor. A stop "not at
 float64's floor" names a row far from its floor, which the tolerance
 does not decide.
 
+A stop's or a contact's row that the arithmetic cannot resolve to
+`newton_tol` is not halved for it (since 1.24.0). Its row is its gap over
+its own scale (the step squared over the mass it moves, "A row's scale"
+above), and the gap resolves to no finer than one double of each world
+point it is measured between and one double of each coordinate those
+points are posed from, times the gap's rate on it: a hinge turned
+through tens of radians reads its angle to about 7e-15 rad, near 1e-16 m
+at a lever of a centimetre. Over a heavy part's scale at a short step that is more than
+`newton_tol`, and halving the step makes it four times more each time. A
+step whose Newton stalls with such a row within `solver.floor_ulps` (4)
+doubles of its reach and every other row under `newton_tol` is accepted
+at that step, counted among the steps accepted at float64's resolution.
+GitHub #28's two-speed gearbox, whose dog clutches each join its heavy
+output to a light gear on the same axis, stopped at its second dog's
+catch on 1.24.0's own row scales until this, after rescuing nearly every
+step from its first dog's catch on; it runs to its end, the dogs
+catching as on 1.23.1. The Newton is not cut short for it: a stalled
+step spends its iterations first, so such a run takes the longer for it
+(that gearbox about seven times 1.23.1's wall time).
+
 A run without `damping` rings for as long as it runs, and takes its
 steps all the same: `building-scenes.md`'s counterweight, without
 `damping` and with its counterweight against its top stop, runs `20` s
@@ -3707,7 +3729,10 @@ Proved by: `the_step_defaults_are_the_solvers`,
 `tests/ladders/coupling_idle_band/` (rung AI.6: the two-speed
 gearbox's gears at their bands' edges, no step halved), `tests/ladders/law_pin_lay/` (rung
 AI.6: GitHub #25's law held closed beside a pin laid open, no step
-halved), `a_pins_and_a_slots_jacobian_blocks_are_their_rows_central_difference`
+halved), `tests/ladders/contact_dog_catch/` (rung AI.11b:
+GitHub #28's dog clutch caught after tens of radians, its contact row
+coarser than the tolerance, the dog's force against the closed form),
+`a_gap_rows_reach_counts_each_coordinates_double_times_its_rate`, `a_pins_and_a_slots_jacobian_blocks_are_their_rows_central_difference`
 (each loop row's own gam, its Jacobian exact),
 `a_coupling_at_backlash_zero_is_the_equality_and_takes_no_least_norm_direction`
 (a mesh without backlash's train mass),
