@@ -295,11 +295,34 @@ fn declared(d: f64) -> f64 {
     }
 }
 
+/// The most samples the start check's first pass may make of one candidate
+/// before the fitter withholds it unjudged (rung AK.4): four times the
+/// check's own [`DENSE_MAX`](crate::check::DENSE_MAX), so a cylinder of
+/// 65536 sides judged at its float32 floor (about 5.8 M samples, 2.5 GB
+/// and 43 s in release, measured at AK.4) is judged, and a facet a
+/// kilometre wide at that deflection, which the STL reader takes (1e12
+/// samples), is withheld and said; about 430 B a sample, so the bound on
+/// one judgement's memory is some 7 GB.
+pub const FIT_SAMPLES_MAX: usize = 1 << 24;
+
 /// Every candidate judged on the mesh by the start check's rule at the
 /// deflection `deflection`: the ones that pass, named in their order, and
-/// the ones withheld.
+/// the ones withheld ([`judge_at_most`] at [`FIT_SAMPLES_MAX`]).
 #[must_use]
 pub fn judge(mesh: &Mesh, candidates: &[Patch], deflection: f64) -> (Vec<Kept>, Vec<Withheld>) {
+    judge_at_most(mesh, candidates, deflection, FIT_SAMPLES_MAX)
+}
+
+/// [`judge`], a candidate whose first sampling passes `most` samples
+/// withheld before any is made (the `guides` fuzz target passes a bound
+/// libFuzzer's time and memory limits hold).
+#[must_use]
+pub fn judge_at_most(
+    mesh: &Mesh,
+    candidates: &[Patch],
+    deflection: f64,
+    most: usize,
+) -> (Vec<Kept>, Vec<Withheld>) {
     let mj = MeshJudge::new(&mesh.vertices, &mesh.faces);
     let d = declared(deflection);
     let (mut kept, mut withheld): (Vec<Kept>, Vec<Withheld>) = (Vec::new(), Vec::new());
@@ -307,6 +330,21 @@ pub fn judge(mesh: &Mesh, candidates: &[Patch], deflection: f64) -> (Vec<Kept>, 
         let name = format!("{}-{}", p.shape.kind(), kept.len() + 1);
         let e = entry(p, &name);
         let verdict = read_guide(&e, d).and_then(|(g, spacing)| {
+            // a candidate whose first pass alone passes `most` samples is
+            // withheld before any is made (rung AK.4: a facet a kilometre
+            // wide, which the STL reader takes, at a float32 deflection
+            // asked for 1e12 of them; the fuzz target `guides`)
+            match MeshJudge::first_samples(&g, spacing, d) {
+                Some(k) if k <= most => {}
+                k => {
+                    return Err(format!(
+                        "its first sampling would make {} samples, past the {most} the fitter \
+                         judges (involve limits: fit.patch_samples_most): a patch too large for its \
+                         deflection",
+                        k.map_or_else(|| "more than usize's".to_string(), |k| k.to_string())
+                    ));
+                }
+            }
             mj.verdict(&g, spacing, d)
                 .map_err(|e| format!("its samples cannot be made: {}", e.0))
         });
@@ -372,6 +410,20 @@ impl std::fmt::Display for Unbounded {
 /// mesh far from its origin infers the float32 floor, `2 U32 |p|max`, and
 /// at 100 km that is 2e-2 m (AK.2's verifier's note 1).
 pub fn guides(mesh: &Mesh, deflection: Option<f64>, kinds: &[&str]) -> Result<Guides, Unbounded> {
+    guides_at_most(mesh, deflection, kinds, FIT_SAMPLES_MAX)
+}
+
+/// [`guides`], each candidate judged by [`judge_at_most`] with `most`.
+///
+/// # Errors
+///
+/// As [`guides`].
+pub fn guides_at_most(
+    mesh: &Mesh,
+    deflection: Option<f64>,
+    kinds: &[&str],
+    most: usize,
+) -> Result<Guides, Unbounded> {
     let Fit {
         patches,
         deflection: d,
@@ -389,7 +441,7 @@ pub fn guides(mesh: &Mesh, deflection: Option<f64>, kinds: &[&str]) -> Result<Gu
         .into_iter()
         .filter(|p| kinds.is_empty() || kinds.contains(&p.shape.kind()))
         .collect();
-    let (kept, withheld) = judge(mesh, &chosen, d);
+    let (kept, withheld) = judge_at_most(mesh, &chosen, d, most);
     Ok(Guides {
         kept,
         withheld,

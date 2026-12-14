@@ -910,6 +910,13 @@ const FIT: &[Constant] = &[
         "crates/geom/src/fit.rs: VERTEX_ULPS",
     ),
     c(
+        "patch_samples_most",
+        int(involve_monitors::fit::FIT_SAMPLES_MAX),
+        "samples",
+        "the most samples the start check's first pass may make of one fitted patch before involve guides withholds it unjudged and says so (four times check.guide_dense_most: a cylinder of 65536 sides at its float32 floor is judged; a facet a kilometre wide at that deflection is not)",
+        "crates/monitors/src/fit.rs: FIT_SAMPLES_MAX",
+    ),
+    c(
         "arc_chords_least",
         int(involve_geom::fit::MIN_ARC_CHORDS),
         "chords",

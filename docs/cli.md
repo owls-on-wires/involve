@@ -274,12 +274,13 @@ fitted: stderr counts their facets as unfitted.
                     up to D.  Default: inferred from the mesh, each
                     curved patch's sagitta R - sqrt(R^2 - c^2 / 4) over
                     its fitted radius R and its widest chord c, the
-                    largest, and a cylinder held to the float32 bound of
-                    its vertices; a mesh inferring more than the format
-                    takes (far from its origin) is refused, 65.
+                    largest, and a cylinder held to its vertices' own
+                    rounding to single precision; a mesh inferring more
+                    than the format takes (far from its origin) is
+                    refused (65).
   --kinds K,...     print only these kinds (of cylinder, bore, edge,
                     helix, aperture, face, rim; comma-separated), named
-                    in their own order; another word is refused, 64.
+                    in their own order; another word is refused (64).
                     Default: every kind found.
   --json            one JSON document instead: guides, mesh_deflection,
                     inferred, patches (name, kind, facets or edges,
@@ -550,7 +551,7 @@ Every flag of every command: what it takes, its default in its help's own words,
 | check | `--out` | `DIR` | nothing is written |  |  |
 | check | `--design` |  | the scene's "design_check" decides; a finding that is not enforced never changes the status |  |  |
 | check | `--json` |  | a table |  |  |
-| guides | `--deflection` | `D` | inferred from the mesh, each curved patch's sagitta R - sqrt(R^2 - c^2 / 4) over its fitted radius R and its widest chord c, the largest, and a cylinder held to the float32 bound of its vertices; a mesh inferring more than the format takes (far from its origin) is refused, 65 |  |  |
+| guides | `--deflection` | `D` | inferred from the mesh, each curved patch's sagitta R - sqrt(R^2 - c^2 / 4) over its fitted radius R and its widest chord c, the largest, and a cylinder held to its vertices' own rounding to single precision; a mesh inferring more than the format takes (far from its origin) is refused (65) |  |  |
 | guides | `--kinds` | `K,...` | every kind found |  |  |
 | guides | `--json` |  | the guides[] array, the rest on stderr |  |  |
 | view | `--port` | `P` | 0, a free one the system picks | 0 to 65535 |  |

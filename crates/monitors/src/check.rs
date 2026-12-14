@@ -1185,6 +1185,23 @@ impl MeshJudge {
         Self { mq, vf }
     }
 
+    /// How many samples the first pass of [`MeshJudge::verdict`] makes of
+    /// `g` at the particle spacing `sp` and the declared deflection
+    /// `declared`, reckoned without making them (`None` when the guide
+    /// cannot be sampled, or the count passes `usize`): the fitter
+    /// (`crate::fit`, rung AK.4) withholds a candidate past [`DENSE_MAX`]
+    /// before it is judged, so a mesh's patch the size of a field, at a
+    /// float32 deflection, is said rather than sampled out of memory.
+    #[must_use]
+    pub fn first_samples(g: &Guide, sp: f64, declared: f64) -> Option<usize> {
+        let cg = compile(g);
+        sample_count(
+            &cg,
+            guide_step(sp, declared, &cg),
+            helix_along(sp, declared, &cg),
+        )
+    }
+
     /// One guide judged on this mesh by [`guide_verdicts`]' rule, at the
     /// particle spacing `sp` and the declared deflection `declared`; its
     /// `body` is empty and its `guide` 0 (the caller's to set).

@@ -196,9 +196,11 @@ const NOT_BOUNDS: [(&str, &str); 19] = [
     // measurement, not a bound, held to tests/budgets.toml's AG.2 comment
     // by `the_no_pack_share_is_the_budgets_measurement` below
     ("run", PACK_SHARE),
-    ("export", "RFC 4180"),               // the CSV's standard (rung AG.4)
+    ("export", "RFC 4180"),        // the CSV's standard (rung AG.4)
     ("export", "tension[cord:0]"), // a column's name in the claims notation, a segment's index
-    ("guides", "R (1 - cos(delta / 2))"), // the sagitta's formula (rung AK.2)
+    // the sagitta's formula over a radius and a chord (rung AK.4; AK.2's
+    // was over the dihedral)
+    ("guides", "R - sqrt(R^2 - c^2 / 4)"),
 ];
 
 /// The words run's help says beside `--no-pack`, the pack's share of the

@@ -272,12 +272,13 @@ fitted: stderr counts their facets as unfitted.
                     up to D.  Default: inferred from the mesh, each
                     curved patch's sagitta R - sqrt(R^2 - c^2 / 4) over
                     its fitted radius R and its widest chord c, the
-                    largest, and a cylinder held to the float32 bound of
-                    its vertices; a mesh inferring more than the format
-                    takes (far from its origin) is refused, 65.
+                    largest, and a cylinder held to its vertices' own
+                    rounding to single precision; a mesh inferring more
+                    than the format takes (far from its origin) is
+                    refused (65).
   --kinds K,...     print only these kinds (of cylinder, bore, edge,
                     helix, aperture, face, rim; comma-separated), named
-                    in their own order; another word is refused, 64.
+                    in their own order; another word is refused (64).
                     Default: every kind found.
   --json            one JSON document instead: guides, mesh_deflection,
                     inferred, patches (name, kind, facets or edges,

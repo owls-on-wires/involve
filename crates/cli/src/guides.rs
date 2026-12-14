@@ -17,7 +17,11 @@
 use std::io::Write;
 
 use involve_geom::fit::Count;
-use involve_monitors::fit::{Guides, count_words, guides};
+use involve_monitors::fit::count_words;
+/// The command's path from a read mesh (rung AK.4: the `guides` fuzz
+/// target runs it as the command does): the fitter, each patch's entry
+/// written, read back by the scene's reader and judged on its mesh.
+pub use involve_monitors::fit::{Guides, guides, guides_at_most};
 use involve_scene::guides::KINDS;
 use involve_scene::json::{DumpOptions, Json, dumps};
 use involve_scene::stl::{Cause, load_stl_valid};
@@ -50,8 +54,9 @@ fn count_member(c: Count) -> String {
     }
 }
 
-/// The `--json` document.
-fn document(g: &Guides) -> String {
+/// The `--json` document (the `guides` fuzz target reads it back).
+#[must_use]
+pub fn document(g: &Guides) -> String {
     let entries: Vec<String> = g.kept.iter().map(|k| format!("    {}", k.entry)).collect();
     let patches: Vec<String> = g
         .kept
