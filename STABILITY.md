@@ -158,7 +158,7 @@ rung C.2, the Scene JSON row). CI runs each 2 minutes on its schedule.
 
 `export_args` ran 60 s twice at AG.4 (294,617 and 138,524 inputs, the second on the target as committed) with none of them.
 
-`guides` ran 60 s twice at AK.4 (341 and 285 inputs, each fitted and judged under the fuzzing build's instrumentation; peak RSS 517 and 511 MB) with none of them, on the target as committed; its first runs, before the target's sampling bound, timed out on the manual's post mutated to a face 71.5 m long (3.6 M samples), a cost the bound states.
+`guides` ran 60 s twice at AK.4's third attempt (202 and 204 inputs, each fitted and judged and the printed set validated as one scene, under the fuzzing build's instrumentation; peak RSS 607 and 597 MB) with none of them, on the target as committed (its earlier runs, 341 and 285 inputs at 517 and 511 MB, were on the target before the scene's validation joined it); its first runs, before the target's sampling bound, timed out on the manual's post mutated to a face 71.5 m long (3.6 M samples), a cost the bound states.
 
 Not fuzzed: the command line but `involve export`'s arguments, `summary.md` (served, not parsed), the
 start checks' geometry (`scene_mutate` skips them), and the solver past
