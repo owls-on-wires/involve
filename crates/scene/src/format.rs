@@ -5424,4 +5424,117 @@ mod tests {
         }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
+
+    // ---- rung AK.9: every refusal names its field and an adjustment ----
+
+    /// A refusal as the pass line of rung AK.9 holds it: a field path, an
+    /// adjustment, and the message the `path: expected X; found Y` prefix
+    /// with `; adjust: ...` appended (the owner's Q8).  `Err` says what is
+    /// wrong with it.
+    fn adjusted(e: &crate::SceneError) -> Result<(), String> {
+        let prefix = format!("{}: expected {}; found {}", e.field, e.expected, e.found);
+        if e.field.is_empty() {
+            return Err(format!("no field path: {e}"));
+        }
+        if e.adjust.trim().is_empty() {
+            return Err(format!("no adjustment: {e}"));
+        }
+        if e.to_string() != format!("{prefix}; adjust: {}", e.adjust) {
+            return Err(format!("not the prefix and its adjustment: {e}"));
+        }
+        Ok(())
+    }
+
+    /// Rung AK.9's pass line: each limit, type and missing-field refusal
+    /// the every-field scene's mutations reach (a field's numbers at
+    /// +-1e30, every number or the last, as `each_bound_is_the_validators`
+    /// probes them; [`other_forms`] in its place; the field left out; an
+    /// unknown field in each section) names its field's path and carries
+    /// an adjustment.  A refusal by a bound carries the bound's own
+    /// ([`Limit::adjustment`] of the value found, or of its size for a
+    /// signed ratio), and a field left out the words that name it.
+    #[test]
+    fn every_refusal_names_its_field_and_an_adjustment() {
+        let base = every_field();
+        let mut wrong = Vec::new();
+        let (mut limits, mut rules, mut types, mut missing, mut unknown) = (0, 0, 0, 0, 0);
+        for fld in FIELDS {
+            let (section, key) = (section_of(fld.path), name_of(fld.path));
+            let orig = find_slot(&mut base.clone(), section, key).clone();
+            // the bounds: every number of the value, or its last, past both ends
+            let bounds = [(1e30, 1_000_000_000_000i64), (-1e30, -1_000_000_000_000)]
+                .into_iter()
+                .flat_map(|(x, i)| [every_number(&orig, x, i), last_number(&orig, x, i)]);
+            for (probe, is_bound) in bounds
+                .map(|p| (p, true))
+                .chain(other_forms().into_iter().map(|p| (p, false)))
+            {
+                let mut doc = base.clone();
+                *find_slot(&mut doc, section, key) = probe.clone();
+                let Err(e) = read(&doc) else { continue };
+                if let Err(w) = adjusted(&e) {
+                    wrong.push(format!("{} = {}: {w}", fld.path, probe.brief()));
+                    continue;
+                }
+                let bound = LIMITS.iter().find(|(_, l)| e.expected == l.expected());
+                match (bound, e.found.parse::<f64>()) {
+                    (Some((name, l)), Ok(x)) => {
+                        limits += 1;
+                        let own = l.adjustment(x);
+                        let size = l.adjustment(x.abs());
+                        if e.adjust != own && !e.adjust.starts_with(&size) {
+                            wrong.push(format!(
+                                "{} = {}: refused by {name}, adjusted {:?}, not {own:?}",
+                                fld.path,
+                                probe.brief(),
+                                e.adjust
+                            ));
+                        }
+                    }
+                    _ if is_bound => rules += 1,
+                    _ => types += 1,
+                }
+            }
+            // the field left out
+            let mut doc = base.clone();
+            if let Some(Json::Object(kv)) = find_mut(&mut doc, section, key) {
+                kv.retain(|(k, _)| k != key);
+                if let Err(e) = read(&doc) {
+                    missing += 1;
+                    if let Err(w) = adjusted(&e) {
+                        wrong.push(format!("{} left out: {w}", fld.path));
+                    } else if e.found.starts_with("nothing") && !e.adjust.contains('`') {
+                        wrong.push(format!(
+                            "{} left out: the adjustment names no field: {e}",
+                            fld.path
+                        ));
+                    }
+                }
+            }
+        }
+        // a field the format does not have, in each section
+        for (section, _, _) in SECTIONS {
+            let mut doc = base.clone();
+            let Some(Json::Object(kv)) = find_where(&mut doc, section, &|_| true) else {
+                continue;
+            };
+            kv.push(("zz_not_a_field".into(), Json::Int(1)));
+            if let Err(e) = read(&doc) {
+                unknown += 1;
+                if let Err(w) = adjusted(&e) {
+                    wrong.push(format!("{section}.zz_not_a_field: {w}"));
+                }
+            }
+        }
+        println!(
+            "{limits} refusals by a bound, {rules} of a bound's probe by another rule, {types} by \
+             a type or form, {missing} of a field left out, {unknown} of an unknown field: each \
+             names its field and an adjustment"
+        );
+        assert!(
+            limits > 0 && types > 0 && missing > 0 && unknown > 0,
+            "the probes reach too little"
+        );
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
 }
