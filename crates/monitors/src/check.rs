@@ -1421,6 +1421,30 @@ pub fn round9(x: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    /// `body_at` (AK.10's verifier's note 3, its test AK.11's verifier's
+    /// note 4): the scene's own body at its index; a clone of it, not the
+    /// same object, by its name at the same index; a body the scene does not
+    /// hold, by its name and no index (never index 0).
+    #[test]
+    fn body_at_finds_by_identity_else_by_name_else_names_it_without_an_index() {
+        let Ok(sc) = involve_scene::Scene::parse(
+            r#"{"involve_scene": 3, "bodies": [
+                {"name": "Frame", "kind": "fixed"},
+                {"name": "Arm", "kind": "free", "mass": 1}]}"#,
+            None,
+        ) else {
+            panic!("the scene reads");
+        };
+        let own = &sc.bodies[1];
+        assert_eq!(super::body_at(&sc, own).to_string(), "bodies[1](Arm)");
+        let clone = own.clone();
+        assert!(!std::ptr::eq(own, &raw const clone));
+        assert_eq!(super::body_at(&sc, &clone).to_string(), "bodies[1](Arm)");
+        let mut stranger = own.clone();
+        stranger.name = "Ghost".to_string();
+        assert_eq!(super::body_at(&sc, &stranger).to_string(), "bodies(Ghost)");
+    }
+
     /// The fitter's bound on a groove's chord (rung AK.6) is this file's
     /// bound on a tessellation's turn, so a helix the fitter takes from a
     /// drum's sharp chords is one whose facets the start check reads as its
