@@ -44,8 +44,26 @@ jobs:
   checks:
     name: fmt, clippy, doc, fast tier
     runs-on: ubuntu-24.04
+    env:
+      # 1.25.0's push (run 49616838171, 2026-12-15) filled the runner's
+      # disk eight minutes into `cargo test --all`: the fast tier's debug
+      # build had grown to about 12 GB of full debuginfo (each test binary
+      # 180 MB), on a runner image with about 20 GB free. Line tables keep
+      # the panics' file:line and cut the build's size by more than half;
+      # codegen is unchanged, so no test's verdict depends on it.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@v4
+      # The image ships toolchains this job never uses (.NET, Android,
+      # Haskell, CodeQL), about 25 GB; dropped before the build for the
+      # same reason as the debuginfo setting above, with the free space
+      # printed before and after so a regrowth shows in the log.
+      - name: free the runner's disk
+        run: |
+          df -h / | tail -n 1
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h / | tail -n 1
       # rust-toolchain.toml pins the version and its components
       - run: rustup show active-toolchain
       # rustfmt.toml's Google-style options are rustfmt's unstable ones: a
@@ -72,6 +90,8 @@ jobs:
       # job 6m56s before C.3 and 8m48s after
       - run: cargo test --all --locked
         env: { INVOLVE_REQUIRE_QEMU: "1" }
+      # the headroom after the tier, for the next time the build grows
+      - run: df -h / | tail -n 1 && du -sh target
 
   deny:
     # rung V.6: licenses, advisories, duplicate versions, sources
