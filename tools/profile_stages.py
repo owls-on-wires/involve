@@ -67,7 +67,11 @@ FILE_RULES = [
     ("writers", r"^crates/output/"),
     ("pack", r"^crates/container/"),
     ("scene read", r"^crates/scene/"),
-    ("Newton solve", r"^crates/(tendon|geom)/"),
+    # crates/geom's other files (route, chain, pose, num, twist) are shared
+    # geometry: they name no stage, so an instruction there goes to the
+    # function it was inlined into or to its callers (the solver's
+    # residual in a run, the fitter in `involve guides`)
+    ("Newton solve", r"^crates/tendon/"),
 ]
 
 # (stage, regex on a demangled symbol), first match wins: for a function
@@ -81,7 +85,7 @@ SYMBOL_RULES = [
     ("writers", r"involve_output::"),
     ("pack", r"involve_container::"),
     ("scene read", r"involve_scene::"),
-    ("Newton solve", r"involve_(tendon|geom)::"),
+    ("Newton solve", r"involve_tendon::"),
 ]
 
 # a registry or vendored crate's source: nalgebra is the least-norm's SVD
