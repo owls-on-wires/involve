@@ -448,6 +448,106 @@ fn the_drums_hub_grooves_print_as_helices_check_takes() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A helix moved off its groove names the helix fitted there (rung AK.6,
+/// on AK.5's hint: a helix had no distance before, and its hint said none
+/// was fitted): L5's drum's first fitted groove with its radius 0.3 mm
+/// larger is refused, the line after the event names the helix of its
+/// groove's radius and pitch, and the entry it prints, pasted back, passes.
+#[test]
+fn a_helix_off_its_drum_names_the_helix_fitted_there() {
+    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "guides-hint-drum");
+    let mesh = involve_testkit::repo_root().join("tests/golden/L5/meshes/Drum-t7e9579f9aaa6.stl");
+    let (code, out, err) = involve(&[
+        "guides",
+        &mesh.display().to_string(),
+        "--kinds",
+        "helix",
+        "--json",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let doc = loads(&out).unwrap();
+    let d = dumps(doc.get("mesh_deflection").unwrap(), &DumpOptions::compact());
+    let Some(Json::Array(helices)) = doc.get("guides") else {
+        panic!("no guides")
+    };
+    let fitted = helices[0].clone();
+    let radius = fitted.get("radius").and_then(Json::as_f64).unwrap();
+    let Json::Object(kv) = fitted.clone() else {
+        panic!("an entry")
+    };
+    let moved = Json::Object(
+        kv.into_iter()
+            .map(|(k, v)| match k.as_str() {
+                "radius" => (k, Json::Float(radius + 3e-4)),
+                "name" => (k, Json::Str("groove".into())),
+                _ => (k, v),
+            })
+            .collect(),
+    );
+    let moved = dumps(&moved, &DumpOptions::compact());
+    let scene = dir.join("off.json");
+    std::fs::write(&scene, scene_with(&mesh, &format!("[{moved}]"), &d)).unwrap();
+    let (code, _, err) = involve(&["check", &scene.display().to_string()]);
+    assert_eq!(code, 2, "{err}");
+    let lines: Vec<&str> = err.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| l.starts_with("guide_off_mesh: None / Part: guide=0 name=groove kind=helix "))
+        .unwrap_or_else(|| panic!("the event line: {err}"));
+    println!("{}\n{}\n{}", lines[at], lines[at + 1], lines[at + 2]);
+    let hint = lines[at + 1];
+    // "...; the helix fitted there has radius R, groove_radius G and pitch
+    // P about (X, Y, Z) through (...)": each number the fitted one, rounded
+    // at the decimals it is printed with
+    let Some((head, said)) = hint.split_once("; the helix fitted there has radius ") else {
+        panic!("{hint}")
+    };
+    assert!(head.starts_with("guide `groove` is "), "{hint}");
+    let words: Vec<String> = said
+        .replace([',', '(', ')'], " ")
+        .split_whitespace()
+        .map(str::to_string)
+        .collect();
+    let at_word = |w: &str| {
+        words
+            .iter()
+            .position(|x| x == w)
+            .unwrap_or_else(|| panic!("{hint}"))
+    };
+    let rounds_from = |printed: &str, value: f64| {
+        let decimals = printed.split_once('.').map_or(0, |(_, d)| d.len());
+        let x: f64 = printed
+            .parse()
+            .unwrap_or_else(|_| panic!("{printed} in {hint}"));
+        (x - value).abs() <= 0.5 * 10f64.powi(-i32::try_from(decimals).unwrap()) * (1.0 + 1e-9)
+    };
+    let field = |k: &str| fitted.get(k).and_then(Json::as_f64).unwrap();
+    assert!(rounds_from(&words[0], radius), "radius: {hint}");
+    assert!(
+        rounds_from(&words[at_word("groove_radius") + 1], field("groove_radius")),
+        "{hint}"
+    );
+    assert!(
+        rounds_from(&words[at_word("pitch") + 1], field("pitch")),
+        "{hint}"
+    );
+    let axis = vec3_of(fitted.get("axis").unwrap());
+    let about = at_word("about");
+    for (k, a) in axis.iter().enumerate() {
+        assert!(rounds_from(&words[about + 1 + k], *a), "axis: {hint}");
+    }
+    let entry = lines[at + 2]
+        .strip_prefix("  as a guide: ")
+        .unwrap_or_else(|| panic!("the entry follows: {err}"));
+    std::fs::write(&scene, scene_with(&mesh, &format!("[{entry}]"), &d)).unwrap();
+    let (code, out, err) = involve(&["check", &scene.display().to_string()]);
+    assert!(
+        code == 0 && !format!("{out}{err}").contains("guide_off_mesh"),
+        "{out}{err}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A probe mesh of the verifiers' (AK.3's third verifier, kept by the
 /// owner's ruling 2 for AK.4's every-mesh test): its part, its pose, its
 /// true chordal sagitta and the kinds it must print.
