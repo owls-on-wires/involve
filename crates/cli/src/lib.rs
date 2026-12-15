@@ -218,6 +218,7 @@ pub fn main_with(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i
     match cmd.as_str() {
         "version" | "--version" | "-V" => version_cmd(&args[1..], out, err),
         "limits" => limits_cmd(&args[1..], out, err),
+        "schema" => schema_cmd(&args[1..], out, err),
         "help" | "--help" | "-h" => match args.get(1..).unwrap_or_default() {
             [] => {
                 let _ = write!(out, "{}", help::OVERVIEW);
@@ -282,6 +283,34 @@ fn limits_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 
     };
     let _ = write!(out, "{text}");
     0
+}
+
+/// `involve schema` (rung AK.8 of 1.25.0): the scene format as a JSON
+/// Schema 2020-12 document, written from the format's own tables
+/// (`involve_scene::schema::text`), as `docs/scene.schema.json` holds it.
+/// It takes no argument; a table the schema's generator cannot map is a bug
+/// (exit 70), which the scene crate's tests catch before a release.
+fn schema_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    if let Some(a) = args.first() {
+        let _ = writeln!(
+            err,
+            "involve schema: unknown argument {a:?}\nusage: involve schema"
+        );
+        return EXIT_USAGE;
+    }
+    match involve_scene::schema::text(involve_geom::consts::ref_fallback_deg()) {
+        Ok(text) => {
+            if write!(out, "{text}").and_then(|()| out.flush()).is_err() {
+                let _ = writeln!(err, "involve schema: standard output could not be written");
+                return EXIT_IO;
+            }
+            0
+        }
+        Err(e) => {
+            let _ = writeln!(err, "involve schema: a bug in Involve: {e}");
+            EXIT_BUG
+        }
+    }
 }
 
 /// `involve version [--json]`: the version, the commit, the target and

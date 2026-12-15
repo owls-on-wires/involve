@@ -36,6 +36,7 @@ commands:
   export   write a table of a run (.isim or folder) as CSV
   version  the version, commit, target and GPU (--json for a document)
   limits   the binary's constants: bounds, defaults, caps (--json)
+  schema   the scene format as a JSON Schema, for an editor or a validator
   help     this text, or one command's (involve help run)
 
 A scene is a scene.json with the meshes (STL) it names beside it, a folder
@@ -509,6 +510,25 @@ renamed or dropped.
                     section a block and a constant a line.
 ";
 
+/// `involve help schema` (rung AK.8 of 1.25.0).
+pub const SCHEMA: &str = "\
+involve schema: the scene format as a JSON Schema document (the draft
+its $schema names), for an editor's completion and for validating a
+scene before a run.
+
+usage: involve schema
+
+Prints one JSON document on stdout, written from the same tables as
+docs/scene-format.md: every field with its type, its default where it has
+one, whether it is required, and the bounds involve limits prints.
+docs/scene.schema.json is this output.  The schema refuses only what the
+reader refuses; the rules between fields (a parent chain, two axes
+across, a pin's two points meeting) are involve check's.  It takes no
+flags.
+
+exit status: 0 printed, 64 usage, 74 standard output not written.
+";
+
 /// `involve help help`.
 pub const HELP: &str = "\
 involve help: the command line's documentation.
@@ -527,7 +547,7 @@ and why.
 pub const HIDDEN: [&str; 1] = ["--panic-for-test"];
 
 /// The commands, each with its text, in the overview's order.
-pub const COMMANDS: [(&str, &str); 11] = [
+pub const COMMANDS: [(&str, &str); 12] = [
     ("run", RUN),
     ("check", CHECK),
     ("guides", GUIDES),
@@ -538,6 +558,7 @@ pub const COMMANDS: [(&str, &str); 11] = [
     ("export", EXPORT),
     ("version", VERSION),
     ("limits", LIMITS),
+    ("schema", SCHEMA),
     ("help", HELP),
 ];
 
