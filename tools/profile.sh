@@ -29,7 +29,9 @@
 #
 # The instruction count is the budgets' own: valgrind --tool=callgrind's
 # `Collected` total for the one process, every thread, start and writes
-# included (crates/involve/tests/budgets.rs, `callgrind`).  It does not
+# included (crates/involve/tests/budgets.rs, `callgrind`); its positions
+# are written uncompressed and DHAT's frames with their full paths, for
+# tools/profile_stages.py (neither moves a count).  It does not
 # depend on the host's load; it does move by a few thousand instructions
 # with the environment's and the paths' sizes, which is why
 # tests/budgets.toml allows 0.03 % between two measures of one binary.
@@ -167,11 +169,11 @@ for scene in "${scenes[@]}"; do
     status=$?
     set -e
     end=$(date +%s.%N)
-    valgrind --tool=callgrind --callgrind-out-file="$w/callgrind.out" \
+    valgrind --tool=callgrind --compress-pos=no --callgrind-out-file="$w/callgrind.out" \
         "${cg[@]}" >/dev/null 2>"$w/cg.err" &
     cgpid=$!
     if [ "$dhat" = 1 ]; then
-        valgrind --tool=dhat --dhat-out-file="$w/dhat.json" \
+        valgrind --tool=dhat --fullpath-after= --dhat-out-file="$w/dhat.json" \
             "${dh[@]}" >/dev/null 2>"$w/dhat.err" &
         dhpid=$!
         wait "$dhpid" || true
