@@ -68,10 +68,355 @@ version name (v1.3, say) is not always its release (1.2.1):
 | AH | the parts drawn | 1.23.0 | the 1.23.0 section |
 | AJ | fixes after the viewer batch | 1.23.1 | the 1.23.1 section |
 | AI | a run that finishes, and says what it gave up | 1.24.0 | the 1.24.0 section |
+| AK | guides from the mesh | 1.25.0 | the 1.25.0 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.25.0 - a scene's guides from its mesh (tag `involve-v1.25.0`, 2026-12-15)
+
+The batch "guides from the mesh" (rungs AK.1-AK.14, AK.13b among them).
+In a maker's words: **the numbers a guide needs come from the part, not
+from a ruler.** A guide is one of seven analytic patches (`cylinder`,
+`bore`, `edge`, `helix`, `aperture`, `face`, `rim`) in a body's frame;
+cords wrap them, stops and contacts name them, and the start check
+`guides_on_mesh` holds each to the body's STL. Before this batch a maker
+with an exported or downloaded STL read a hole's centre and radius off a
+viewer, typed them in, ran `check` and read how far off they were; an
+agent, which cannot look at the mesh, guessed. The owner's premise for
+the first release (2026-12-03) is that agents build the scenes and people
+review them, so the authoring interface is the format, the docs, the
+refusals and the check loop: this batch fits the guides from the mesh,
+names the fix in the refusal, ships the format as a JSON Schema, gives
+every refusal a field path and an adjustment, and prints the laid scene
+as text.
+
+New: the commands `involve guides` and `involve schema`, and `involve
+check`'s `--lay` and `--lay-svg FILE`; `guide_off_mesh`'s hint; the
+refusals' `; adjust: ...`; the file `docs/scene.schema.json`; the limits
+section `fit` (`curve_dihedral`, `f32_unit_roundoff`, `vertex_roundoffs`,
+`arc_chords_least`, `patch_samples_most`, `hint_samples_most`,
+`helix_chord_turn`); the fuzz targets `fit` and `guides`; the fit ladder
+(`tests/fit/`, seven cases). No golden byte moved (every rung's
+`regen-golden --dry-run` printed `0 of 232`). No scene field (the scene
+format stays at version 18), no viewer endpoint or parameter, no event.
+One validation tightened: every numeric field of a guide is now held to
+the format's coordinate bound, 1 km either way (`validate::GUIDE`, AK.13b;
+before, a guide's `point` alone was), so a scene with a guide radius or
+range past 1000 m, which no mesh within the STL reader's bounds could
+carry, is refused by name.
+
+### The fitter (items 1 and 4; rungs AK.1 to AK.4)
+
+`involve_geom::fit` takes a body's mesh (the scene crate's `Mesh`, in the
+body's frame and in metres) and splits its facets into patches. For a
+facetted CAD export this is region growing on facet normals, not scan
+reconstruction: facets turning by less than `fit.curve_dihedral`, 0.5 rad
+(OCCT BRepMesh's default angular deflection; the owner's Q3 (a)), are a
+curve's chords, and more is a sharp edge, so a hexagonal prism's 60
+degrees stays six faces. A region on one plane is a `face` (an exact
+annulus, or the least rectangle about it with an `aperture` for each
+round hole, `radius_out` the nearest side: Q5 (a)); a region whose
+normals are all perpendicular to one line is a `cylinder`, or a `bore`
+when they point in; a smooth band an extrusion's or a revolution's
+profile of lines and arcs (Pottmann and Randrup's line complex for the
+axis) is a fillet (`edge`, `radius_major` 0) or a torus (`edge` about an
+axis); a dihedral sharper than the curve's is a sharp `edge`
+(`radius_minor` 0, straight or a circle), every one printed (Q4 (a)); a
+`rim` at every exit where a bore meets a face. A curve is accepted only
+from `fit.arc_chords_least` (3) chords (AK.3: two flats always lie on a
+circle through their three profile points, and were printed as a wrong
+cylinder), and its acceptance tolerance never depends on its own radius
+(AK.4: the profile's circle-fit residual against the declared deflection
+or the float32 floor). Prior art: the RANSAC shape-detection family
+(Schnabel 2007; CGAL's Shape Detection; FreeCAD's reverse-engineering
+workbench) is for noisy point clouds and is C++; what is borrowed is the
+kinds and the residual as the acceptance test, what is different is that
+a facetted CAD mesh has a stated deflection, so normal clustering is
+enough and the deflection is the tolerance.
+
+The tolerance is the mesh's own chordal deflection, given (`--deflection
+D`) or inferred: each accepted curved patch's sagitta `R - sqrt(R^2 - c^2
+/ 4)` over its fitted radius and its widest chord, the largest, and never
+less than the float32 floor of the mesh's vertices (`2 U32 |p|max`, the
+`f32_unit_roundoff` and `vertex_roundoffs` keys). The inference is
+monotone and bounded (AK.4): a dihedral within the float32 floor of its
+vertices contributes the floor, not its noise, and a fillet split past the
+fine-arc ceiling is not printed as many short fillets. On the manual's
+post (128 sides, radius 0.015 m) it is 4.517722160989757e-6 m, which is
+0.015 (1 - cos(pi/128)). A mesh whose inferred value passes the format's
+bound (1e-2 m) is refused by name, exit 65, with the remedy its source
+admits: a mesh nearer its body's origin where the float32 floor is the
+source, `--deflection D` where a coarse curve's sagitta is.
+
+Every patch is judged before it prints by the start check's own rule on
+the mesh it came from: the entry written, read back by `Scene::parse`,
+held to `Scene::validate` (AK.4's first attempt printed guides past the
+format's bounds on a mesh reaching past 1000 m), and judged by
+`MeshJudge::verdict`, the core `guides_on_mesh` uses. One the rule
+refuses is withheld and said so on stderr, by its kind and facet count; a
+patch past `fit.patch_samples_most` (2^24) first samples is withheld
+unjudged. So a printed guide passes `involve check` on its mesh: the
+fast tier's `every_valid_mesh_gives_guides_involve_check_takes` holds it
+for every mesh under `docs/examples/` and the fixtures (74 meshes, 73
+round-tripped, 1 not valid: `nan_binary.stl`), and the verifiers'
+probes (a 65536-sided cylinder, a 1 mm pin at 1 m in 16384 sides, a fine
+tube at 0.3 m, a box from 999 to 1001 m) round-trip too.
+
+The ladder (Q1 (a)): `involve-testkit`'s `meshgen` writes a prism, a
+tube, a filleted block, a holed plate, a rounded ring, a block and a
+drum's groove from their parameters, each facet tagged with its exact
+surface; `crates/involve/tests/fit_ladder.rs` derives each case's patches
+(kind, fields, count) from `tests/fit/<case>/params.json` alone and holds
+the command's output to them within derived tolerances. Each case was
+red before its fitter (AK.1's five on `RED` by `unknown command
+"guides"`, AK.6's groove and AK.7's block on theirs), and `RED` is empty.
+CONTRIBUTING's "Adding a capability" says how a fit case enters.
+
+### `involve guides` (item 2; rungs AK.2, AK.4, AK.7)
+
+`involve guides MESH.stl [--deflection D] [--kinds K,...] [--json]` reads
+the STL through the scene's reader and prints a JSON array of `guides[]`
+entries named `KIND-K` (`face-1`, `bore-2`, ...), ready to paste and trim:
+the angle and z ranges come from the facets present. On stderr: the
+`mesh_deflection` (inferred or given, saying which, and naming the
+float32 floor when that is its source: "no curved patch's sagitta above
+the float32 floor"), a line a patch (kind, facets or edges, residual in
+metres), the withheld and the unfitted facets. `--kinds` filters (an
+unknown kind refused, 64); `--json` gives one document (guides,
+`mesh_deflection`, `inferred`, patches, withheld, unfitted, shape). A
+flag given twice is refused (64). Exit statuses as `involve check`'s: 0,
+64, 65, 74. Where the whole mesh is one cylinder (two discs of its
+radius closing it) or one box (six whole rectangles), and the mesh is
+closed (every directed edge once and its reverse once), stderr and
+`--json` also offer the body's `shape` (AK.7): 38 boxes and 5 cylinders
+among the example and fixture meshes, each drawing its part without the
+mesh. The fuzz target `guides` runs the whole command path
+(`read_stl_valid`, the fitter, the entry writer, the read-back and the
+judge); `STABILITY.md`'s row says so.
+
+The fitter's cost on the reference set's largest mesh (mk2's
+B-1fce1caa6037.stl, 2,659,610 facets), with the verification, is held
+under callgrind (`tests/budgets.toml`, `[instructions.guides_largest]`;
+the owner's Q2 (b): four times `involve check`'s cost of reading that
+mesh with one guide, 14.875 G, so 59.5 G): baseline 48,973,075,210
+instructions at AK.4 (6cab1543; its starting binary counted
+85,596,039,466, over the bound, each plane region's boundary walking
+every edge of the mesh), 49,329,275,992 after AK.6's helix and AK.7
+(82.9 % of the bound, +0.73 %), `fail_over` 0.05. No wall-clock bound
+anywhere in the batch; `tests/runtimes.csv` records the wall time (AK.4
+5.8 s; the close 5.28 s, 1.2 GB peak resident, 344 guides printed, 83
+withheld, 5950 regions unfitted).
+
+### The hint (item 3; rungs AK.5, AK.13b)
+
+`guide_off_mesh` names the fix: after the unchanged event line, `involve
+check` (and `pack`) print the nearest fitted patch of the guide's kind
+and the entry it would be (Q6 (a)): "guide `bar` is 1.0e-3 m off its
+mesh; the cylinder fitted there has radius 0.015 about (0, 1, 0)", then
+`  as a guide: {...}`. A guide on its patch's surface whose range runs
+past the patch is told by how much ("the guide's range runs 3.5e-2 m past
+the cylinder fitted there", AK.13b), and a guide whose patch is withheld
+says none is kept. `check --json` writes `{"refused": N,
+"guide_off_mesh": [...]}`. `events.csv` and `summary.md` do not move;
+`involve run` prints no hint. The hint fits the body once, of the
+guide's kind, within `fit.hint_samples_most` (4096) samples a patch; on
+mk2's B it costs `check` 2.5 s more than `run`'s refusal (7.5 against 5.0
+s, `tests/runtimes.csv`'s AK.5 row).
+
+### The helix (item 5; rungs AK.6, AK.13b)
+
+A drum's groove prints as a `helix` (Q10 (a): the groove's tube, not
+the crest): the unfitted regions sharing one screw, refined until every
+along-edge closes within the vertex tolerance, with the fitted cylinder
+bands coaxial with them, their axial section's concave arcs of at least
+`fit.arc_chords_least` chords, each chord turning under
+`fit.helix_chord_turn` (pi/3, the start check's own bound on a
+tessellation, held equal by a test). A sweep grows over its neighbours on
+its refined screw, so a coarse groove of one turn is one helix. Its phase
+is reduced to one turn (a coil swept over whole turns prints 0, not
+6.2831853; AK.13b). The ladder's coil residual is 4.06e-7 m (bound 6.3e-7
+m); the L5 hub's 2.1e-8 m. The least lead that fits is derived, `span /
+(1 - width / pitch)`: 0.0023642 m on the ladder coil's three coarse
+chords (measured between 0.0023641205 and 0.0023641663 m), 0.0017398621
+m at four chords, 0.000525 m on the L5 hub, and one helix at every lead
+it fits (`the_coil_fits_down_to_its_least_lead_as_one_helix`; 60 leads
+from 0.0003 to 0.0094 m never more than one helix).
+
+### `involve schema` (item 7; rungs AK.8, AK.13b)
+
+`involve schema` prints the scene format as a JSON Schema (2020-12)
+written from the tables `tools/gen_format_docs.sh` reads (`format::FIELDS`,
+the reader's defaults, `validate::LIMITS`), shipped as
+`docs/scene.schema.json` (161,165 bytes) by that script and held to the
+code by `the_scene_schema_is_what_the_code_writes`. Involve's own
+validator for the subset it writes (Q7 (a), no new dependency) holds
+every committed scene the reader takes (216 containers, every example
+and fixture), each limit's out-of-range value (165 probes) and each
+required field's removal (111), and the reverse: no value the reader
+takes is refused by the schema (26,064 probes on the docs examples, 0
+refused by the schema alone; the verifier's 5.9 M mutations likewise).
+The schema refuses only what the reader refuses and takes the older forms
+the reader still reads; the rules between fields (a parent chain, two
+axes across, a pin's points meeting, a clearance) are `involve check`'s.
+Every numeric guide field carries the coordinate bound (AK.13b). The VS
+Code extension's `jsonValidation` names it for `scene.json` and
+`*.scene.json` (an `.iscene` is a zip, so not those).
+
+### The refusals for an agent's reading (item 8; rungs AK.9, AK.10, AK.13b)
+
+Every reader and start-check refusal names its field's path and an
+adjustment, appended as `; adjust: ...` after `found`, the `path:
+expected X; found Y` prefix byte-identical (Q8 (a)): "bodies[1](B).mass:
+expected a mass >= 1e-6 and <= 10000 kg; found -1.0; adjust: raise it to
+1e-6 kg or more (the value with its sign flipped, 1, is inside)". A
+bound's adjustment is derived from its limit (the bound, a sign flip or a
+thousandfold slip that lands inside, `Limit::between` where both ends
+matter), a type's and a missing field's from the field, an unknown
+field's names the nearest known one, every other rule's is written at
+it. AK.9's table holds the reader's 243 sites, 153 bound call sites, 31
+STL and JSON rows, 80 tendon and 10 start-check rows; AK.10 brought the
+tendon model (`involve_tendon::refuse`, 87 sites before, 93 after) and
+the start checks (`CheckError::refuse`) to the same form, held by
+`refusal_form.rs` in both crates, and `an_adjustment_followed_leads_to_a_scene_that_reads`;
+AK.13b's table lists the 9 rows whose words moved after (no path,
+expected, found or exit status among them). The fuzz corpora keep every
+refusal reachable (29 seeds for the rules no mutation reached).
+
+### The lay as text and as a drawing (item 9; rungs AK.11, AK.12, AK.13b)
+
+`involve check SCENE --lay` prints each route's nodes' places, each
+segment's length, rest length and tension at rest, and each contact's
+gap, as a table or under `--json`, so an agent inspects a scene with no
+browser. "At rest" is the run's frame 0 (Q9 (a), no static solve),
+tested equal to `tendon.npz`'s first row and to the viewer's lay bit for
+bit on every docs example. Under `--lay` the design check is not run and
+stdout is the lay or nothing; `--lay --design` is refused (64); a scene
+with no tendons says so and exits 0. `--lay-svg FILE` writes the lay as
+three orthographic views (front, top, side, third-angle), cords as
+polylines in world metres, curved nodes' circles under exact affine
+transforms, each view's label sized to its own view; no raster (a static
+binary). An option given as the file (`--lay-svg --json`) is refused by
+name (64).
+
+### The manual (item 10; rung AK.13)
+
+`docs/building-scenes.md`'s step 8 derives the post's guide with
+`involve guides` (the command, its stdout and stderr), trims the cylinder
+to the scene's band, and shows the hint a millimetre off; the page quotes
+`make_post.py`'s own print of the deflection, `4.518e-06`, held by
+`docs_examples.rs`.
+
+### The close (rung AK.14)
+
+README.md gains its `involve guides` and `involve schema` sections beside
+`involve limits`', and its quoted mass refusal ends with its adjustment
+(910c758b); step 8's deflection paragraph and `docs/model.md`'s overrun
+quote rewrapped (5d206951). Version 1.25.0 (the workspace, `Cargo.lock`
+and `fuzz/Cargo.lock` by `cargo update --workspace --offline`, 13 and 10
+entries, the workspace's own crates alone; cfcae667). The eight examples
+packed again (8 of 8 moved by their manifest's stamp).
+`tools/run_examples.sh` after the bump:
+
+```
+capstan.isim                         19050 bytes  moved
+drum.isim                            70302 bytes  moved
+faults.isim                          20547 bytes  moved
+hang.isim                            13807 bytes  moved
+shapes.isim                          14223 bytes  moved
+sheath.isim                         567907 bytes  moved
+stop.isim                            10988 bytes  moved
+twisted-string.isim                 307862 bytes  moved
+total of the runs                 13167921 bytes  108 runs; 208 of 208 files new or moved
+```
+
+A second run moved 0 of 208; `examples/README.md` unmoved (3d7cef9d).
+`tools/gen_format_docs.sh` moved `docs/cli.md` alone (its version;
+61c0cdf7); `scene-format.md`, `scene.schema.json`, `limits.md`,
+`viewer.md`, `protocol.md` and `tests/limits_keys.txt` unmoved.
+`tests/runtimes.csv`'s AK.14 row: AK.4's measure again (245d88d2).
+
+### What moved
+
+No golden byte. Every rung's `regen-golden --dry-run` that ran printed
+`0 of 232` and `moved: 0 of 32 files` against binary_commit
+313fde596183: AK.1 at b72cf7f5, AK.2 at 4babcc68, AK.3 at b1c8f293, AK.4
+at 73b8117d, AK.5 at 0d604a77, AK.6 at 20697e6a, AK.7 (its second
+attempt), AK.9 at b3a50ce2, AK.10 at 2241c388, AK.11 at a74d2d10, AK.13b
+at b06245a4 (AK.8, AK.12 and AK.13 touched no writer), and the close:
+
+```
+regen-golden: rung AK.14, binary .../target/release/involve (5d2069513bae), 58 golden runs in 17.8 s, 8 smoke runs in 0.8 s
+cause: the close: version 1.25.0, pages and examples, no code
+  the digests file's entries that change: 0 of 232 (old binary_commit 313fde596183, new 5d2069513bae)
+  moved: 0 of 32 files
+```
+
+The shipped runs moved by their version stamp alone. Refusal words moved
+where AK.9, AK.10 and AK.13b's tables say, each prefix unchanged.
+
+### Known limits and costs
+
+- **Recall over the reference set's oracle guides is low**: of 1082
+  guides the reference scenes give, `involve guides` prints a match for
+  99 (9.1 %) at the inferred deflection and 171 (15.8 %) at the scenes'
+  5e-7 m (held as a floor by the full tier's
+  `the_reference_scenes_guides_recall_by_kind`): apertures 12 of 12,
+  bores 22 (52) of 257, cylinders 6 (51) of 237, faces 50 (35) of 452,
+  rims 9 (21) of 66, edges 0 of 28, helices 0 of 30. The reference meshes
+  are freely tessellated exports: most of their curved surfaces are one
+  smooth region with blends that is no single extrusion. A printed guide
+  still passes the judge; what is lost is recall.
+- **A `rim` on a cylindrical `surface` is not fitted**: a rim is printed
+  only where a bore meets a plane face; a rim whose surface is a
+  cylinder waits for a patch batch.
+- **The helix's crest is not fitted** (Q10 (a)): `crest`, `crest_z0` and
+  `crest_z1` are never printed; the groove's tube is, and the land
+  between turns counts as unfitted. Blade grooves (vertices at chord
+  midpoints) and the reference drums (r4's hub one region of 75,203
+  facets) print no helix. A groove's sagitta enters the inferred
+  deflection (T2's drum 1.7e-9 to 8.66e-6 m).
+- **The smallest fitted lead** is `span / (1 - width / pitch)` (0.0023642
+  m on the ladder coil's three coarse chords); a **steep lead** (above
+  about 0.0058 m on a 0.005 m drum, a lead angle over about 0.18 of a
+  turn per circumference) was seen to print no helix at some leads, and
+  that bound is not measured.
+- **No fillet or torus is fitted on any shipped or reference mesh**: a
+  CAD blend that runs round a corner is one smooth region that is no
+  single extrusion and stays unfitted (0 of the oracles' 28 edges). The
+  ladder's fillets and tori fit; past 1024 chords a fillet is faces.
+- **A coarse part about 1 m across is withheld whole** by
+  `fit.patch_samples_most` (2^24): a 24-sided cylinder of radius 1 m and
+  height 0.5 m infers 8.555e-3 m, its side would take 34.9 M first
+  samples and each cap 69.9 M, and only its two edges print.
+- **A hexagonal prism's caps are withheld** at the inferred deflection:
+  their least rectangle (Q5 (a)) spans off the mesh, while the six sides
+  print as six faces (Q3); with `--deflection 1e-3` all eight print.
+- **A box with a T-junction, or any mesh not closed, is offered no
+  `shape`**; the offer is for a whole mesh that is one cylinder or one
+  box only (43 of the 73 valid example and fixture meshes).
+- **`--lay` prints cords and contacts only**: point springs and force
+  laws are left to the viewer.
+- **The hint** reads the guide's kind and place, not its angle ranges;
+  it names kept patches only.
+- **The schema** carries four relational rules as the reader's
+  (`CHAIN`, `PIN_GAP`, `AXES_PARALLEL`, `CLEARANCE`), and a size limit
+  at the top only.
+- **The fitter's memory** on mk2's B is about 1.2 GB peak resident:
+  recorded, not budgeted (the performance batch takes it).
+
+### What waits
+
+- A `rim` on a cylindrical `surface` and the helix's crest, both for a
+  patch batch (the plan's item 5 decision), with grooves whose vertices
+  sit at chord midpoints and free sweeps.
+- The steep-lead bound, measured.
+- `--lay`'s springs and force laws.
+- The fitter's recall on freely tessellated exports (a mesh-wide noise
+  estimate; blends round a corner).
+- The run budgets' drift AK.4 measured (mk2_cycle +4.33 %, r4_stroke
+  +3.95 %, within their `fail_over` of 5 %).
 
 ## 1.24.0 - a run that finishes, and says what it gave up (tag `involve-v1.24.0`, 2026-12-14)
 
