@@ -78,6 +78,10 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
         panic!("printed guides the format refuses: {e}");
     }
     let offered = offer(&g);
+    assert!(
+        offered.shape.is_none() || g.cover.closed,
+        "a shape offered for an open mesh"
+    );
     if let Some(w) = &offered.shape
         && let Err(e) = scene_with_shape(&w.entry)
     {
