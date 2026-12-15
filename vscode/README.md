@@ -26,6 +26,19 @@ page as it is (its frame and view); one opened after takes the new
 theme. The webview's own background is the editor's while the viewer
 loads.
 
+## Validating scenes
+
+The extension validates a scene against Involve's scene schema as it is
+edited: a file named `scene.json` or `*.scene.json` is checked against
+`docs/scene.schema.json` (what `involve schema` prints, copied into the
+package by `npm run compile`), so the editor completes its keys and
+underlines a field the schema refuses, a guide's number past its bound
+among them. The schema refuses only what Involve's reader refuses; the
+reader refuses more (a rule between fields, a name), so `involve check`
+stays the judge. An `.iscene` is a zip of a scene and its meshes, which
+the editor does not open as JSON: its scene is validated when it is
+written, as `scene.json`, before `involve pack` packs it.
+
 ## Settings
 
 - `involve.path`: the `involve` binary. Empty (the default): `involve` on

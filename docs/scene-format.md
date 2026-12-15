@@ -139,33 +139,33 @@ The surfaces a cord or a stop meets, described exactly (a cylinder, a bore, a ro
 | `kind` | "cylinder", "bore", "edge", "helix", "aperture", "face" or "rim" | required |  | What patch it is: `cylinder` (met from outside) and `bore` (from inside): `axis`, `radius`, `z0`-`z1` along the axis, `a0`-`a1` about it.  `edge`: a rounded edge, the tube of `radius_minor` round a circle of `radius_major` about `axis` (a torus; `a0`-`a1` about the axis, `b0`-`b1` round the tube from the outward radial toward +axis), or with `radius_major` 0 a straight fillet along `axis` (`z0`-`z1`, `b0`-`b1` about the line); `radius_minor` 0 is the sharp edge itself.  `helix`: a drum's groove (`axis`, `radius` of the cutter's centre line, `groove_radius`, `z0`-`z1`, `pitch`, `hand`, `phase`, `extent`, and optionally the land: `crest`, `crest_z0`, `crest_z1`). `aperture`: a plane with a round hole (`normal`, `radius`, `radius_out`).  `face`: a flat face, an annulus (`normal`, `radius_in`, `radius_out`, `a0`-`a1`) or, with `u`, a rectangle (`normal`, `u`, `u0`-`u1`, `v0`-`v1`).  `rim`: a round hole's sharp exit (`axis`, `radius`, `a0`-`a1`, `surface`). |
 | `name` | string or null | null |  | Its name: several patches of one surface share it, and a stop names its faces by it. |
 | `point` | [x, y, z] (m) | [0, 0, 0] | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | Its centre or origin, in the body's frame. |
-| `axis` | [x, y, z] | required |  | cylinder, bore, edge, helix, rim: the axis (not zero; made unit). |
-| `ref` | [x, y, z] or null | from world x |  | Where angles about the axis (or a face's normal) are measured from. |
-| `radius` | number (m) | required |  | cylinder, bore, rim: the radius; helix: the cutter's centre line's radius; aperture: the hole's. |
-| `z0` | number (m) | required |  | cylinder, bore, helix, a straight edge: where the patch starts along the axis from `point`. |
-| `z1` | number (m) | required |  | ... and where it ends. |
-| `a0` | number (rad) | 0 |  | cylinder, bore, edge (a torus), face (an annulus), rim: where the range about the axis starts. |
-| `a1` | number (rad) | 2 pi |  | ... and where it ends (a range of a turn or more is the whole turn). |
-| `b0` | number (rad) | 0 |  | edge: where the range round the tube starts. |
-| `b1` | number (rad) | 2 pi |  | edge: ... and where it ends. |
-| `radius_major` | number (m) | required |  | edge: the rim circle's radius (0: a straight edge). |
-| `radius_minor` | number (m) | required |  | edge: the rounding's radius (0: the sharp edge). |
-| `groove_radius` | number (m) | required |  | helix: the groove tube's radius, between 0 and `radius`. |
-| `pitch` | number (m) | required |  | helix: the axial advance a turn, > 0. |
-| `hand` | number | 1 |  | helix: its sign is the helix's hand (0 counts as +1). |
-| `phase` | number (rad) | 0 |  | helix: the centre line's angle at `z0`. |
-| `extent` | number (rad) | required |  | helix: the groove's angular extent below the crest, in (0, pi]. |
-| `crest` | number (m) or null | no land |  | helix: the land's radius between the grooves. |
-| `crest_z0` | number (m) | z0 - pitch / 2 |  | helix: where the land starts. |
-| `crest_z1` | number (m) | z1 + pitch / 2 |  | helix: where the land ends. |
-| `normal` | [x, y, z] | required |  | aperture, face: the plane's outward normal. |
-| `radius_in` | number (m) | 0 |  | face (an annulus): the inner radius. |
-| `radius_out` | number (m) or null | unbounded |  | face (an annulus), aperture: the outer radius (null or 0: unbounded). |
-| `u` | [x, y, z] | an annulus |  | face: given, the face is a rectangle with this first direction (its part in the plane); the second is `normal x u`. |
-| `u0` | number (m) | required |  | face (a rectangle): from, along u. |
-| `u1` | number (m) | required |  | face (a rectangle): to, along u. |
-| `v0` | number (m) | required |  | face (a rectangle): from, along v. |
-| `v1` | number (m) | required |  | face (a rectangle): to, along v. |
+| `axis` | [x, y, z] | required | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | cylinder, bore, edge, helix, rim: the axis (not zero; made unit). |
+| `ref` | [x, y, z] or null | from world x | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | Where angles about the axis (or a face's normal) are measured from. |
+| `radius` | number (m) | required | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | cylinder, bore, rim: the radius; helix: the cutter's centre line's radius; aperture: the hole's. |
+| `z0` | number (m) | required | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | cylinder, bore, helix, a straight edge: where the patch starts along the axis from `point`. |
+| `z1` | number (m) | required | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | ... and where it ends. |
+| `a0` | number (rad) | 0 | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | cylinder, bore, edge (a torus), face (an annulus), rim: where the range about the axis starts. |
+| `a1` | number (rad) | 2 pi | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | ... and where it ends (a range of a turn or more is the whole turn). |
+| `b0` | number (rad) | 0 | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | edge: where the range round the tube starts. |
+| `b1` | number (rad) | 2 pi | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | edge: ... and where it ends. |
+| `radius_major` | number (m) | required | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | edge: the rim circle's radius (0: a straight edge). |
+| `radius_minor` | number (m) | required | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | edge: the rounding's radius (0: the sharp edge). |
+| `groove_radius` | number (m) | required | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | helix: the groove tube's radius, between 0 and `radius`. |
+| `pitch` | number (m) | required | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | helix: the axial advance a turn, > 0. |
+| `hand` | number | 1 | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | helix: its sign is the helix's hand (0 counts as +1). |
+| `phase` | number (rad) | 0 | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | helix: the centre line's angle at `z0`. |
+| `extent` | number (rad) | required | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | helix: the groove's angular extent below the crest, in (0, pi]. |
+| `crest` | number (m) or null | no land | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | helix: the land's radius between the grooves. |
+| `crest_z0` | number (m) | z0 - pitch / 2 | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | helix: where the land starts. |
+| `crest_z1` | number (m) | z1 + pitch / 2 | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | helix: where the land ends. |
+| `normal` | [x, y, z] | required | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | aperture, face: the plane's outward normal. |
+| `radius_in` | number (m) | 0 | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | face (an annulus): the inner radius. |
+| `radius_out` | number (m) or null | unbounded | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | face (an annulus), aperture: the outer radius (null or 0: unbounded). |
+| `u` | [x, y, z] | an annulus | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | face: given, the face is a rectangle with this first direction (its part in the plane); the second is `normal x u`. |
+| `u0` | number (m) | required | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | face (a rectangle): from, along u. |
+| `u1` | number (m) | required | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | face (a rectangle): to, along u. |
+| `v0` | number (m) | required | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | face (a rectangle): from, along v. |
+| `v1` | number (m) | required | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | face (a rectangle): to, along v. |
 | `surface` | object | required |  | rim: the surface the hole exits through (below). |
 
 ## bodies[].guides[].surface: what a rim's hole exits through
@@ -175,10 +175,10 @@ A `plane` (`point`, `normal`) or a `cylinder` (a tube's wall: `point` on its axi
 | Field | Type | Left out | Bounds | What it is |
 |---|---|---|---|---|
 | `type` | "plane" or "cylinder" | required |  | Which surface. |
-| `point` | [x, y, z] (m) | required |  | A point of the plane, or of the cylinder's axis. |
-| `normal` | [x, y, z] | required |  | plane: its normal (not along the hole). |
-| `axis` | [x, y, z] | required |  | cylinder: its axis. |
-| `radius` | number (m) | required |  | cylinder: its radius, larger than the hole's. |
+| `point` | [x, y, z] (m) | required | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | A point of the plane, or of the cylinder's axis. |
+| `normal` | [x, y, z] | required | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | plane: its normal (not along the hole). |
+| `axis` | [x, y, z] | required | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | cylinder: its axis. |
+| `radius` | number (m) | required | GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component | cylinder: its radius, larger than the hole's. |
 
 ## cables[]: the particle solver's cables
 

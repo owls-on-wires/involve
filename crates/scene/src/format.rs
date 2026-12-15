@@ -911,21 +911,21 @@ pub const FIELDS: &[Field] = &[
         "bodies[].guides[].axis",
         "[x, y, z]",
         R,
-        &[],
+        &["GUIDE"],
         "cylinder, bore, edge, helix, rim: the axis (not zero; made unit).",
     ),
     f(
         "bodies[].guides[].ref",
         "[x, y, z] or null",
         D("from world x"),
-        &[],
+        &["GUIDE"],
         "Where angles about the axis (or a face's normal) are measured from.",
     ),
     f(
         "bodies[].guides[].radius",
         "number (m)",
         R,
-        &[],
+        &["GUIDE"],
         "cylinder, bore, rim: the radius; helix: the cutter's centre line's radius; aperture: \
          the hole's.",
     ),
@@ -933,7 +933,7 @@ pub const FIELDS: &[Field] = &[
         "bodies[].guides[].z0",
         "number (m)",
         R,
-        &[],
+        &["GUIDE"],
         "cylinder, bore, helix, a straight edge: where the patch starts along the axis from \
          `point`.",
     ),
@@ -941,14 +941,14 @@ pub const FIELDS: &[Field] = &[
         "bodies[].guides[].z1",
         "number (m)",
         R,
-        &[],
+        &["GUIDE"],
         "... and where it ends.",
     ),
     f(
         "bodies[].guides[].a0",
         "number (rad)",
         D("0"),
-        &[],
+        &["GUIDE"],
         "cylinder, bore, edge (a torus), face (an annulus), rim: where the range about the axis \
          starts.",
     ),
@@ -956,119 +956,119 @@ pub const FIELDS: &[Field] = &[
         "bodies[].guides[].a1",
         "number (rad)",
         D("2 pi"),
-        &[],
+        &["GUIDE"],
         "... and where it ends (a range of a turn or more is the whole turn).",
     ),
     f(
         "bodies[].guides[].b0",
         "number (rad)",
         D("0"),
-        &[],
+        &["GUIDE"],
         "edge: where the range round the tube starts.",
     ),
     f(
         "bodies[].guides[].b1",
         "number (rad)",
         D("2 pi"),
-        &[],
+        &["GUIDE"],
         "edge: ... and where it ends.",
     ),
     f(
         "bodies[].guides[].radius_major",
         "number (m)",
         R,
-        &[],
+        &["GUIDE"],
         "edge: the rim circle's radius (0: a straight edge).",
     ),
     f(
         "bodies[].guides[].radius_minor",
         "number (m)",
         R,
-        &[],
+        &["GUIDE"],
         "edge: the rounding's radius (0: the sharp edge).",
     ),
     f(
         "bodies[].guides[].groove_radius",
         "number (m)",
         R,
-        &[],
+        &["GUIDE"],
         "helix: the groove tube's radius, between 0 and `radius`.",
     ),
     f(
         "bodies[].guides[].pitch",
         "number (m)",
         R,
-        &[],
+        &["GUIDE"],
         "helix: the axial advance a turn, > 0.",
     ),
     f(
         "bodies[].guides[].hand",
         "number",
         D("1"),
-        &[],
+        &["GUIDE"],
         "helix: its sign is the helix's hand (0 counts as +1).",
     ),
     f(
         "bodies[].guides[].phase",
         "number (rad)",
         D("0"),
-        &[],
+        &["GUIDE"],
         "helix: the centre line's angle at `z0`.",
     ),
     f(
         "bodies[].guides[].extent",
         "number (rad)",
         R,
-        &[],
+        &["GUIDE"],
         "helix: the groove's angular extent below the crest, in (0, pi].",
     ),
     f(
         "bodies[].guides[].crest",
         "number (m) or null",
         D("no land"),
-        &[],
+        &["GUIDE"],
         "helix: the land's radius between the grooves.",
     ),
     f(
         "bodies[].guides[].crest_z0",
         "number (m)",
         D("z0 - pitch / 2"),
-        &[],
+        &["GUIDE"],
         "helix: where the land starts.",
     ),
     f(
         "bodies[].guides[].crest_z1",
         "number (m)",
         D("z1 + pitch / 2"),
-        &[],
+        &["GUIDE"],
         "helix: where the land ends.",
     ),
     f(
         "bodies[].guides[].normal",
         "[x, y, z]",
         R,
-        &[],
+        &["GUIDE"],
         "aperture, face: the plane's outward normal.",
     ),
     f(
         "bodies[].guides[].radius_in",
         "number (m)",
         D("0"),
-        &[],
+        &["GUIDE"],
         "face (an annulus): the inner radius.",
     ),
     f(
         "bodies[].guides[].radius_out",
         "number (m) or null",
         D("unbounded"),
-        &[],
+        &["GUIDE"],
         "face (an annulus), aperture: the outer radius (null or 0: unbounded).",
     ),
     f(
         "bodies[].guides[].u",
         "[x, y, z]",
         D("an annulus"),
-        &[],
+        &["GUIDE"],
         "face: given, the face is a rectangle with this first direction (its part in the \
          plane); the second is `normal x u`.",
     ),
@@ -1076,28 +1076,28 @@ pub const FIELDS: &[Field] = &[
         "bodies[].guides[].u0",
         "number (m)",
         R,
-        &[],
+        &["GUIDE"],
         "face (a rectangle): from, along u.",
     ),
     f(
         "bodies[].guides[].u1",
         "number (m)",
         R,
-        &[],
+        &["GUIDE"],
         "face (a rectangle): to, along u.",
     ),
     f(
         "bodies[].guides[].v0",
         "number (m)",
         R,
-        &[],
+        &["GUIDE"],
         "face (a rectangle): from, along v.",
     ),
     f(
         "bodies[].guides[].v1",
         "number (m)",
         R,
-        &[],
+        &["GUIDE"],
         "face (a rectangle): to, along v.",
     ),
     f(
@@ -1119,28 +1119,28 @@ pub const FIELDS: &[Field] = &[
         "bodies[].guides[].surface.point",
         "[x, y, z] (m)",
         R,
-        &[],
+        &["GUIDE"],
         "A point of the plane, or of the cylinder's axis.",
     ),
     f(
         "bodies[].guides[].surface.normal",
         "[x, y, z]",
         R,
-        &[],
+        &["GUIDE"],
         "plane: its normal (not along the hole).",
     ),
     f(
         "bodies[].guides[].surface.axis",
         "[x, y, z]",
         R,
-        &[],
+        &["GUIDE"],
         "cylinder: its axis.",
     ),
     f(
         "bodies[].guides[].surface.radius",
         "number (m)",
         R,
-        &[],
+        &["GUIDE"],
         "cylinder: its radius, larger than the hole's.",
     ),
     // cables[]
@@ -4757,7 +4757,9 @@ mod tests {
     /// Each bound the table names is the one the input rules refuse an
     /// out-of-range value of that field with; a numeric field the table
     /// gives no bound is refused by no bound (a guide's numbers excepted:
-    /// GUIDE bounds them all, after the guide's own rules).
+    /// GUIDE bounds them all, after the guide's own rules, and the table
+    /// names it on each since rung AK.13b, so a probe its own rule refuses
+    /// first is taken as that rule's).
     #[test]
     fn each_bound_is_the_validators() {
         let base = every_field();
@@ -4813,6 +4815,11 @@ mod tests {
                     "{}: the validator bounds it by {n}, the table names no bound",
                     fld.path
                 ),
+                // a guide's own rule (a groove's radius under its
+                // helix's, a range in order) refuses the probe at the
+                // field before GUIDE is reached (rung AK.13b: GUIDE named
+                // on every number of a guide, as the reader holds it)
+                (None, false) if in_guide && fld.limits == ["GUIDE"] && matched.is_some() => {}
                 (None, false) => panic!(
                     "{}: the table names {:?}, but no out-of-range value is refused by it",
                     fld.path, fld.limits

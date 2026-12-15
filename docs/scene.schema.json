@@ -487,94 +487,128 @@
                       "maxItems": 3
                     },
                     "axis": {
-                      "description": "cylinder, bore, edge, helix, rim: the axis (not zero; made unit). Left out: required.",
+                      "description": "cylinder, bore, edge, helix, rim: the axis (not zero; made unit). Left out: required. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
                       "type": "array",
                       "items": {
-                        "type": "number"
+                        "type": "number",
+                        "minimum": -1000.0,
+                        "maximum": 1000.0
                       },
                       "minItems": 3,
                       "maxItems": 3
                     },
                     "ref": {
-                      "description": "Where angles about the axis (or a face's normal) are measured from. Left out: from world x.",
+                      "description": "Where angles about the axis (or a face's normal) are measured from. Left out: from world x. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
                       "type": [
                         "array",
                         "null"
                       ],
                       "items": {
-                        "type": "number"
+                        "type": "number",
+                        "minimum": -1000.0,
+                        "maximum": 1000.0
                       },
                       "minItems": 3,
                       "maxItems": 3
                     },
                     "radius": {
-                      "description": "cylinder, bore, rim: the radius; helix: the cutter's centre line's radius; aperture: the hole's. Left out: required.",
-                      "type": "number"
+                      "description": "cylinder, bore, rim: the radius; helix: the cutter's centre line's radius; aperture: the hole's. Left out: required. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
                     },
                     "z0": {
-                      "description": "cylinder, bore, helix, a straight edge: where the patch starts along the axis from `point`. Left out: required.",
-                      "type": "number"
+                      "description": "cylinder, bore, helix, a straight edge: where the patch starts along the axis from `point`. Left out: required. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
                     },
                     "z1": {
-                      "description": "... and where it ends. Left out: required.",
-                      "type": "number"
+                      "description": "... and where it ends. Left out: required. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
                     },
                     "a0": {
-                      "description": "cylinder, bore, edge (a torus), face (an annulus), rim: where the range about the axis starts. Left out: 0.",
+                      "description": "cylinder, bore, edge (a torus), face (an annulus), rim: where the range about the axis starts. Left out: 0. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
                       "default": 0,
-                      "type": "number"
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
                     },
                     "a1": {
-                      "description": "... and where it ends (a range of a turn or more is the whole turn). Left out: 2 pi.",
-                      "type": "number"
+                      "description": "... and where it ends (a range of a turn or more is the whole turn). Left out: 2 pi. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
                     },
                     "b0": {
-                      "description": "edge: where the range round the tube starts. Left out: 0.",
+                      "description": "edge: where the range round the tube starts. Left out: 0. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
                       "default": 0,
-                      "type": "number"
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
                     },
                     "b1": {
-                      "description": "edge: ... and where it ends. Left out: 2 pi.",
-                      "type": "number"
+                      "description": "edge: ... and where it ends. Left out: 2 pi. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
                     },
                     "radius_major": {
-                      "description": "edge: the rim circle's radius (0: a straight edge). Left out: required.",
-                      "type": "number"
+                      "description": "edge: the rim circle's radius (0: a straight edge). Left out: required. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
                     },
                     "radius_minor": {
-                      "description": "edge: the rounding's radius (0: the sharp edge). Left out: required.",
-                      "type": "number"
+                      "description": "edge: the rounding's radius (0: the sharp edge). Left out: required. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
                     },
                     "groove_radius": {
-                      "description": "helix: the groove tube's radius, between 0 and `radius`. Left out: required.",
-                      "type": "number"
+                      "description": "helix: the groove tube's radius, between 0 and `radius`. Left out: required. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
                     },
                     "pitch": {
-                      "description": "helix: the axial advance a turn, > 0. Left out: required.",
-                      "type": "number"
+                      "description": "helix: the axial advance a turn, > 0. Left out: required. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
                     },
                     "hand": {
-                      "description": "helix: its sign is the helix's hand (0 counts as +1). Left out: 1.",
+                      "description": "helix: its sign is the helix's hand (0 counts as +1). Left out: 1. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
                       "default": 1,
-                      "type": "number"
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
                     },
                     "phase": {
-                      "description": "helix: the centre line's angle at `z0`. Left out: 0.",
+                      "description": "helix: the centre line's angle at `z0`. Left out: 0. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
                       "default": 0,
-                      "type": "number"
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
                     },
                     "extent": {
-                      "description": "helix: the groove's angular extent below the crest, in (0, pi]. Left out: required.",
-                      "type": "number"
+                      "description": "helix: the groove's angular extent below the crest, in (0, pi]. Left out: required. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
                     },
                     "crest": {
-                      "description": "helix: the land's radius between the grooves. Left out: no land. Read as left out: false, \"\", [], {}.",
+                      "description": "helix: the land's radius between the grooves. Left out: no land. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component. Read as left out: false, \"\", [], {}.",
                       "anyOf": [
                         {
                           "type": [
                             "number",
                             "null"
-                          ]
+                          ],
+                          "minimum": -1000.0,
+                          "maximum": 1000.0
                         },
                         {
                           "enum": [
@@ -587,58 +621,78 @@
                       ]
                     },
                     "crest_z0": {
-                      "description": "helix: where the land starts. Left out: z0 - pitch / 2.",
-                      "type": "number"
+                      "description": "helix: where the land starts. Left out: z0 - pitch / 2. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
                     },
                     "crest_z1": {
-                      "description": "helix: where the land ends. Left out: z1 + pitch / 2.",
-                      "type": "number"
+                      "description": "helix: where the land ends. Left out: z1 + pitch / 2. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
                     },
                     "normal": {
-                      "description": "aperture, face: the plane's outward normal. Left out: required.",
+                      "description": "aperture, face: the plane's outward normal. Left out: required. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
                       "type": "array",
                       "items": {
-                        "type": "number"
+                        "type": "number",
+                        "minimum": -1000.0,
+                        "maximum": 1000.0
                       },
                       "minItems": 3,
                       "maxItems": 3
                     },
                     "radius_in": {
-                      "description": "face (an annulus): the inner radius. Left out: 0.",
+                      "description": "face (an annulus): the inner radius. Left out: 0. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
                       "default": 0,
-                      "type": "number"
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
                     },
                     "radius_out": {
-                      "description": "face (an annulus), aperture: the outer radius (null or 0: unbounded). Left out: unbounded.",
+                      "description": "face (an annulus), aperture: the outer radius (null or 0: unbounded). Left out: unbounded. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
                       "type": [
                         "number",
                         "null"
-                      ]
+                      ],
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
                     },
                     "u": {
-                      "description": "face: given, the face is a rectangle with this first direction (its part in the plane); the second is `normal x u`. Left out: an annulus.",
+                      "description": "face: given, the face is a rectangle with this first direction (its part in the plane); the second is `normal x u`. Left out: an annulus. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
                       "type": "array",
                       "items": {
-                        "type": "number"
+                        "type": "number",
+                        "minimum": -1000.0,
+                        "maximum": 1000.0
                       },
                       "minItems": 3,
                       "maxItems": 3
                     },
                     "u0": {
-                      "description": "face (a rectangle): from, along u. Left out: required.",
-                      "type": "number"
+                      "description": "face (a rectangle): from, along u. Left out: required. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
                     },
                     "u1": {
-                      "description": "face (a rectangle): to, along u. Left out: required.",
-                      "type": "number"
+                      "description": "face (a rectangle): to, along u. Left out: required. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
                     },
                     "v0": {
-                      "description": "face (a rectangle): from, along v. Left out: required.",
-                      "type": "number"
+                      "description": "face (a rectangle): from, along v. Left out: required. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
                     },
                     "v1": {
-                      "description": "face (a rectangle): to, along v. Left out: required.",
-                      "type": "number"
+                      "description": "face (a rectangle): to, along v. Left out: required. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
                     },
                     "surface": {
                       "description": "rim: the surface the hole exits through (below). Left out: required.",
@@ -654,35 +708,43 @@
                           ]
                         },
                         "point": {
-                          "description": "A point of the plane, or of the cylinder's axis. Left out: required.",
+                          "description": "A point of the plane, or of the cylinder's axis. Left out: required. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
                           "type": "array",
                           "items": {
-                            "type": "number"
+                            "type": "number",
+                            "minimum": -1000.0,
+                            "maximum": 1000.0
                           },
                           "minItems": 3,
                           "maxItems": 3
                         },
                         "normal": {
-                          "description": "plane: its normal (not along the hole). Left out: required.",
+                          "description": "plane: its normal (not along the hole). Left out: required. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
                           "type": "array",
                           "items": {
-                            "type": "number"
+                            "type": "number",
+                            "minimum": -1000.0,
+                            "maximum": 1000.0
                           },
                           "minItems": 3,
                           "maxItems": 3
                         },
                         "axis": {
-                          "description": "cylinder: its axis. Left out: required.",
+                          "description": "cylinder: its axis. Left out: required. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
                           "type": "array",
                           "items": {
-                            "type": "number"
+                            "type": "number",
+                            "minimum": -1000.0,
+                            "maximum": 1000.0
                           },
                           "minItems": 3,
                           "maxItems": 3
                         },
                         "radius": {
-                          "description": "cylinder: its radius, larger than the hole's. Left out: required.",
-                          "type": "number"
+                          "description": "cylinder: its radius, larger than the hole's. Left out: required. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
+                          "type": "number",
+                          "minimum": -1000.0,
+                          "maximum": 1000.0
                         }
                       },
                       "required": [

@@ -915,6 +915,27 @@ fn exit_74_a_file_that_cannot_be_read_or_written() {
             let o = c.output().unwrap();
             expect(&o, 74, &["standard output could not be written"]);
         }
+        // involve schema says it once, in main's line, as involve limits
+        // does (AK.8's verifier's note: rung AK.13b holds it)
+        let said: Vec<String> = ["schema", "limits"]
+            .iter()
+            .map(|cmd| {
+                let full = std::fs::OpenOptions::new()
+                    .write(true)
+                    .open("/dev/full")
+                    .unwrap();
+                let o = Command::new(env!("CARGO_BIN_EXE_involve"))
+                    .arg(cmd)
+                    .stdout(full)
+                    .output()
+                    .unwrap();
+                expect(&o, 74, &["standard output could not be written"]);
+                let e = stderr(&o);
+                assert_eq!(e.lines().count(), 1, "{cmd}: one line: {e}");
+                e
+            })
+            .collect();
+        assert_eq!(said[0], said[1], "schema's line is limits'");
     }
     let _ = std::fs::remove_dir_all(&d);
 }

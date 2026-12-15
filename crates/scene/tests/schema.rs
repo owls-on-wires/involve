@@ -479,3 +479,92 @@ fn no_form_the_reader_takes_in_a_docs_example_is_refused() {
         files.len()
     );
 }
+
+/// Every number of every guide in `tests/format/every_field.json` (each
+/// guide field the format names has a slot there), set past `GUIDE` on
+/// either side, is refused by the schema as by the reader (rung AK.13b,
+/// AK.8's verifier's note 1: the schema held `GUIDE` on `point` alone,
+/// and an editor took a guide's `radius` of 13674.3 that the reader
+/// refuses); the fields reached are every guide field the table bounds by
+/// `GUIDE`, and every numeric one.  `no_form_the_reader_takes_in_a_docs_example_is_refused`
+/// and the format's own probe hold that the bound refuses nothing the
+/// reader takes.
+#[test]
+fn every_guide_number_past_its_bound_is_refused_by_both() {
+    use involve_scene::validate::GUIDE;
+    let s = the_schema();
+    let path = repo().join("tests/format/every_field.json");
+    let doc = loads(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let mut paths = Vec::new();
+    key_paths(&doc, &mut Vec::new(), &mut paths);
+    // a numeric leaf under bodies[i].guides[j], and its field's pattern
+    let mut reached = std::collections::BTreeSet::new();
+    let mut probes = 0;
+    for steps in &paths {
+        let in_guide = matches!(
+            steps.as_slice(),
+            [Step::Key(b), Step::Item(_), Step::Key(g), Step::Item(_), Step::Key(_), ..]
+                if b == "bodies" && g == "guides"
+        );
+        if !in_guide {
+            continue;
+        }
+        let mut leaves = Vec::new();
+        let mut d = doc.clone();
+        let v = at_mut(&mut d, steps).clone();
+        match &v {
+            Json::Int(_) | Json::Float(_) => leaves.push(steps.clone()),
+            Json::Array(a) => {
+                for (i, x) in a.iter().enumerate() {
+                    if matches!(x, Json::Int(_) | Json::Float(_)) {
+                        let mut s2 = steps.clone();
+                        s2.push(Step::Item(i));
+                        leaves.push(s2);
+                    }
+                }
+            }
+            _ => {}
+        }
+        let field = steps
+            .iter()
+            .map(|s| match s {
+                Step::Key(k) => format!(".{k}"),
+                Step::Item(_) => "[]".into(),
+            })
+            .collect::<String>();
+        for leaf in &leaves {
+            for x in [2.0 * GUIDE.hi, 2.0 * GUIDE.lo] {
+                let mut d = doc.clone();
+                *at_mut(&mut d, leaf) = Json::Float(x);
+                probes += 1;
+                let reader = Scene::from_json(&d, Some(path.clone())).and_then(|x| x.validate());
+                assert!(reader.is_err(), "{leaf:?} = {x}: the reader takes it");
+                assert!(
+                    validate(&s, &d).is_err(),
+                    "{leaf:?} = {x}: the schema takes what the reader refuses by GUIDE"
+                );
+            }
+            reached.insert(field[1..].to_string());
+        }
+    }
+    let bounded: Vec<&str> = FIELDS
+        .iter()
+        .filter(|f| f.path.starts_with("bodies[].guides[]."))
+        .filter(|f| f.limits.contains(&"GUIDE"))
+        .map(|f| f.path)
+        .collect();
+    let missing: Vec<&&str> = bounded.iter().filter(|p| !reached.contains(**p)).collect();
+    assert!(missing.is_empty(), "guide fields not reached: {missing:?}");
+    let unbounded: Vec<&String> = reached
+        .iter()
+        .filter(|p| !bounded.contains(&p.as_str()))
+        .collect();
+    assert!(
+        unbounded.is_empty(),
+        "guide numbers the table bounds by no GUIDE: {unbounded:?}"
+    );
+    println!(
+        "{} guide fields bounded by GUIDE, {probes} probes past it, each refused by both",
+        bounded.len()
+    );
+}
