@@ -513,7 +513,7 @@ A refusal exits 65 and names the file and the field:
 
 ```
 $ involve check s.json
-involve check: s.json: bodies[1](B).mass: expected a mass >= 1e-6 and <= 10000 kg; found -1.0
+involve check: s.json: bodies[1](B).mass: expected a mass >= 1e-6 and <= 10000 kg; found -1.0; adjust: raise it to 1e-6 kg or more (the value with its sign flipped, 1, is inside)
 ```
 
 The viewer refuses a damaged `events.csv` by row and an npz whose header
@@ -653,6 +653,63 @@ design check's thresholds, the viewer's server bounds and the exit
 statuses. Each value is the constant the code enforces, named in its
 `source`. `docs/limits.md` says what every key is; a key, once printed, is
 never renamed or dropped.
+
+## `involve guides`
+
+```
+$ involve guides post.stl                    # guides[] on stdout, the rest on stderr
+$ involve guides post.stl --kinds cylinder   # one kind (or several, comma-separated)
+$ involve guides post.stl --json             # one document for a program
+```
+
+A body's guides (the analytic patches its cords wrap, its stops name, its
+contacts pair) fitted from its own STL, in the body's frame and in metres,
+so nothing is read off a viewer and typed in. The mesh's facets are split
+into patches - a `face`, a `cylinder` or a `bore`, an `edge` (a fillet, a
+torus, or a sharp edge with `radius_minor` 0), an `aperture` for a round
+hole in a face, a `rim` where a bore leaves a face, and a `helix` for a
+drum's groove tube - and each is judged by the start check's own rule,
+`guides_on_mesh`, on the mesh it came from before it prints: one the rule
+refuses is withheld and said so on stderr. stdout is a JSON array of
+entries named `cylinder-1`, `face-2`, ..., ready to paste into a body's
+`guides` and trim (each range comes from the facets present). stderr gives
+the `mesh_deflection` to give the scene (inferred from the curved patches'
+chordal sagitta, or `--deflection D`) and a line a patch with its facets
+and its residual; where the whole mesh is one cylinder or one box, closed,
+it also gives the body's `shape`. On the manual's post
+(`docs/examples/8-mesh/post.stl`, 128 sides of radius 0.015 m):
+
+```
+mesh_deflection 4.517722160989757e-6 m (inferred: the largest curved patch's chordal sagitta)
+cylinder-1: cylinder, 256 facets, residual 4.375e-10 m
+face-2: face, 128 facets, residual 0.000e0 m
+...
+```
+
+The inferred value is 0.015 (1 - cos(pi/128)), the post's own sagitta.
+A guide that `involve check` finds off its mesh (`guide_off_mesh`) is
+told the patch of its kind fitted nearest it ("the cylinder fitted there
+has radius 0.015 about (0, 1, 0)"). Cones, spheres, freeform blends and a
+groove's land are not fitted; stderr counts their facets. Exit statuses
+as `involve check`'s: 0, 64 usage, 65 a mesh that is not valid, 74 a
+file not read. `involve help guides` says every rule;
+`docs/building-scenes.md`'s step 8 derives the post's guide with it.
+
+## `involve schema`
+
+```
+$ involve schema > scene.schema.json
+```
+
+The scene format as a JSON Schema document, written from the same tables
+as `docs/scene-format.md` (every field's type, default, requiredness and
+the bounds `involve limits` prints); `docs/scene.schema.json` is its
+output, and a test fails when the two differ. It refuses only what the
+reader refuses, and every scene under `docs/examples/`, `examples/` and
+the fixtures validates against it, so an editor completes and checks a
+scene before a run (the VS Code extension under `vscode/` names it for
+`scene.json` and `*.scene.json`). The rules between fields (a parent
+chain, a pin's two points meeting) stay `involve check`'s.
 
 ## The design check
 
