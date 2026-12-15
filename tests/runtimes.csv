@@ -598,3 +598,22 @@ AK.5,7.5,0d604a77
 # inferred, the three outputs byte-identical. The instruction count is
 # tests/budgets.toml's [instructions.guides_largest]. Not a budget.
 AK.14,5.28,cfcae667
+# AL.1 (1.26.0's item 0, the baseline): the 1.25.0 release binary
+# (involve-v1.25.0, 9271dbf5, the commit named) on the budget runs of
+# tests/budgets.toml, each the least of three native wall times under a
+# load average of 15 to 19 (the rung's valgrind sweep and other sessions
+# beside it), so they read high against the rows above: r4's stroke with
+# --no-check --no-pack (0.81, 0.90, 0.67 s); r4's stroke with --no-pack,
+# the start checks on (0.89, 0.76, 0.91 s); mk2's cycle cut to 2.6 s with
+# --no-check --no-pack (2.20, 2.70, 2.74 s); `involve guides` on mk2's
+# B-1fce1caa6037.stl with --json (7.38, 8.20, 8.75 s; AK.14's 5.28 s was
+# at a load of about 3); and issue 0001's minimal scene, run once in the
+# sweep at a load of about 10 to 17 (87.8 s; 45,893 steps, 413 halved, 284
+# rescued, 16,168 least-norm directions). The instruction counts beside
+# them are .external/handoff/AL.1-baseline.md's, from tools/profile.sh.
+# Not budgets.
+AL.1,0.67,9271dbf5
+AL.1,0.76,9271dbf5
+AL.1,2.20,9271dbf5
+AL.1,7.38,9271dbf5
+AL.1,87.8,9271dbf5
