@@ -108,7 +108,10 @@ const CURVE_DIHEDRAL: f64 = 0.5;
 /// Emptied as the fitter passes them: the prism left at rung AK.2 (faces,
 /// cylinders, sharp edges and the deflection), the other four at AK.3 (the
 /// tube's rims, the fillet as a straight edge, the aperture, the torus).
-const RED: &[(&str, &str)] = &[];
+const RED: &[(&str, &str)] = &[(
+    "drum_groove",
+    "AK.6: the helix (the groove's tube, no crest)",
+)];
 
 /// A case: its folder's name and its derivation.
 struct Case {
@@ -137,6 +140,10 @@ const CASES: &[Case] = &[
         name: "rounded_ring",
         runs: rounded_ring,
     },
+    Case {
+        name: "drum_groove",
+        runs: drum_groove,
+    },
 ];
 
 /// One invocation of the fitter: the mesh's parameters and pose, the
@@ -146,6 +153,9 @@ struct Run {
     shape: Shape,
     pose: Pose,
     deflection: Option<f64>,
+    /// `--kinds`, when the run asks only for some (rung AK.6: the grooved
+    /// coil's helix; its land and sides are the other cases' kinds).
+    kinds: Option<&'static str>,
     want: Vec<Want>,
     /// The `mesh_deflection` it must report: the largest sagitta of the
     /// curved patches (inferred), or the one given.
@@ -269,6 +279,21 @@ enum Patch {
         arc: Arc,
         plane: (V3, V3),
     },
+    /// A groove's tube (rung AK.6): the centre line of `radius` about `axis`
+    /// through `point`, at `phase` from `e1` when `z` is `z.0`, advancing
+    /// `pitch` a turn of `hand`.
+    Helix {
+        point: V3,
+        axis: V3,
+        e1: V3,
+        radius: f64,
+        groove_radius: f64,
+        pitch: f64,
+        hand: f64,
+        phase: f64,
+        extent: f64,
+        z: (f64, f64),
+    },
 }
 
 impl Patch {
@@ -281,6 +306,32 @@ impl Patch {
             Self::Annulus { .. } | Self::Rect { .. } => "face",
             Self::Aperture { .. } => "aperture",
             Self::Rim { .. } => "rim",
+            Self::Helix { .. } => "helix",
+        }
+    }
+
+    /// A helix's centre line at `z` along its axis (from its point).
+    fn centre_at(&self, at: f64) -> V3 {
+        match *self {
+            Self::Helix {
+                point,
+                axis,
+                e1,
+                radius,
+                pitch,
+                hand,
+                phase,
+                z,
+                ..
+            } => {
+                let th = phase + hand * TWO_PI / pitch * (at - z.0);
+                let e2 = cross(axis, e1);
+                add(
+                    add(point, scale(at, axis)),
+                    scale(radius, add(scale(th.cos(), e1), scale(th.sin(), e2))),
+                )
+            }
+            _ => [f64::NAN; 3],
         }
     }
 
@@ -295,6 +346,7 @@ impl Patch {
             Self::Rect { .. } => "face (rectangle)",
             Self::Aperture { .. } => "aperture",
             Self::Rim { .. } => "rim",
+            Self::Helix { .. } => "helix",
         }
     }
 
@@ -322,6 +374,20 @@ impl Patch {
                 radius, radius_out, ..
             } => format!("{} r {radius:.6} out {radius_out:.6}", self.form()),
             Self::Rim { radius, .. } => format!("{} r {radius:.6}", self.form()),
+            Self::Helix {
+                radius,
+                groove_radius,
+                pitch,
+                hand,
+                extent,
+                z,
+                ..
+            } => format!(
+                "{} r {radius:.6} g {groove_radius:.6} pitch {pitch:.6} hand {hand} extent \
+                 {extent:.4} len {:.6}",
+                self.form(),
+                z.1 - z.0
+            ),
         }
     }
 
@@ -427,6 +493,29 @@ impl Patch {
                 radius: *radius,
                 arc: arc(a),
                 plane: (p(plane.0), t(plane.1)),
+            },
+            Self::Helix {
+                point,
+                axis,
+                e1,
+                radius,
+                groove_radius,
+                pitch,
+                hand,
+                phase,
+                extent,
+                z,
+            } => Self::Helix {
+                point: p(*point),
+                axis: t(*axis),
+                e1: t(*e1),
+                radius: *radius,
+                groove_radius: *groove_radius,
+                pitch: *pitch,
+                hand: *hand,
+                phase: *phase,
+                extent: *extent,
+                z: *z,
             },
         }
     }
@@ -552,6 +641,30 @@ impl Patch {
                     ),
                 );
             }
+            Self::Helix {
+                point,
+                axis,
+                e1,
+                radius,
+                groove_radius,
+                pitch,
+                hand,
+                phase,
+                extent,
+                z,
+            } => {
+                put("point", vec3(*point));
+                put("axis", vec3(*axis));
+                put("ref", vec3(*e1));
+                put("radius", num(*radius));
+                put("groove_radius", num(*groove_radius));
+                put("z0", num(z.0));
+                put("z1", num(z.1));
+                put("pitch", num(*pitch));
+                put("hand", num(*hand));
+                put("phase", num(*phase));
+                put("extent", num(*extent));
+            }
         }
         s.push('}');
         s
@@ -660,6 +773,22 @@ impl Patch {
                     radius: f("radius")?,
                     arc: arc(axis, "a0", "a1"),
                     plane: (sp, unit(sn)),
+                }
+            }
+            "helix" => {
+                let axis = unit(v("axis")?);
+                Self::Helix {
+                    point,
+                    axis,
+                    e1: reference.map_or_else(|| default_ref(axis), |r| unit(radial(r, axis))),
+                    radius: f("radius")?,
+                    groove_radius: f("groove_radius")?,
+                    pitch: f("pitch")?,
+                    // the format's sign of `hand` (0 counts as +1)
+                    hand: if fd("hand", 1.0) < 0.0 { -1.0 } else { 1.0 },
+                    phase: fd("phase", 0.0),
+                    extent: f("extent")?,
+                    z: (f("z0")?, f("z1")?),
                 }
             }
             other => return Err(format!("a guide of kind {other:?}, not one the ladder has")),
@@ -925,6 +1054,54 @@ impl Judge {
                 self.arc("a range", wc, gc);
                 self.same("surface normal", wq.1, gq.1);
                 self.len("surface plane", dot(sub(gq.0, wq.0), wq.1).abs());
+            }
+            (
+                w @ Patch::Helix {
+                    axis: wa,
+                    radius: wr,
+                    groove_radius: wg,
+                    pitch: wp,
+                    hand: wh,
+                    extent: we,
+                    z: wz,
+                    ..
+                },
+                g @ Patch::Helix {
+                    axis: ga,
+                    radius: gr,
+                    groove_radius: gg,
+                    pitch: gp,
+                    hand: gh,
+                    extent: ge,
+                    z: gz,
+                    ..
+                },
+            ) => {
+                // the hand is the axis's sign free (z and theta both turn
+                // over), so it is compared as given; the centre line's two
+                // ends as a set and its middle place the phase and the z
+                // range whichever way the axis points
+                self.parallel("axis", *wa, *ga);
+                self.len("radius", (wr - gr).abs());
+                self.len("groove_radius", (wg - gg).abs());
+                self.len("pitch", (wp - gp).abs());
+                let same_hand = (*wh < 0.0) == (*gh < 0.0);
+                self.put("hand", if same_hand { 0.0 } else { f64::INFINITY });
+                self.ang("extent", (we - ge).abs());
+                self.len(
+                    "centre line ends",
+                    pair(
+                        [w.centre_at(wz.0), w.centre_at(wz.1)],
+                        [g.centre_at(gz.0), g.centre_at(gz.1)],
+                    ),
+                );
+                self.len(
+                    "centre line middle",
+                    norm(sub(
+                        w.centre_at(f64::midpoint(wz.0, wz.1)),
+                        g.centre_at(f64::midpoint(gz.0, gz.1)),
+                    )),
+                );
             }
             _ => self.put("form", f64::INFINITY),
         }
@@ -1192,6 +1369,7 @@ fn prism(p: &Json) -> Result<Vec<Run>, String> {
         },
         pose,
         deflection: None,
+        kinds: None,
         want: posed(want, &pose),
         mesh_deflection: sag,
         tol_deflection: t.deflection,
@@ -1233,6 +1411,7 @@ fn prism(p: &Json) -> Result<Vec<Run>, String> {
             },
             pose,
             deflection: Some(given),
+            kinds: None,
             want: posed(want, &pose),
             mesh_deflection: given,
             tol_deflection: 0.0,
@@ -1276,6 +1455,7 @@ fn tube(p: &Json) -> Result<Vec<Run>, String> {
         },
         pose,
         deflection: None,
+        kinds: None,
         want: posed(want, &pose),
         mesh_deflection: sag,
         tol_deflection: t.deflection,
@@ -1333,6 +1513,7 @@ fn rounded_ring(p: &Json) -> Result<Vec<Run>, String> {
         },
         pose,
         deflection: None,
+        kinds: None,
         want: posed(want, &pose),
         mesh_deflection: sag,
         tol_deflection: t.deflection,
@@ -1432,6 +1613,7 @@ fn filleted_block(p: &Json) -> Result<Vec<Run>, String> {
         },
         pose,
         deflection: None,
+        kinds: None,
         want: posed(want, &pose),
         mesh_deflection: sag,
         tol_deflection: t.deflection,
@@ -1535,12 +1717,124 @@ fn holed_plate(p: &Json) -> Result<Vec<Run>, String> {
         },
         pose,
         deflection: None,
+        kinds: None,
         want: posed(want, &pose),
         mesh_deflection: sag,
         tol_deflection: tl.deflection,
         tol_len: tl.len,
         tol_ang: tl.ang,
     }])
+}
+
+/// The grooved coil (rung AK.6, 1.25.0's item 5): its groove's tube, a
+/// `helix` (no crest: the land is not asked for), in two runs: `segments`
+/// chords across the groove, each turning under [`CURVE_DIHEDRAL`] (one
+/// smooth region), and `segments_coarse`, each turning by more but under
+/// the start check's `MAX_TESSELLATION_TURN` (pi / 3), as the example
+/// kit's drums are cut (T2's and L5's: four chords of 30 degrees), with the
+/// other hand.  The coil's section is the meshgen's: the land at `radius -
+/// groove_radius cos(extent)`, swept from `phase` for `turns` turns of the
+/// screw `z = zeta + k theta`, `k = hand pitch / (2 pi)`, so the centre line
+/// runs from z = `k phase` to `k (phase + 2 pi turns)` and is at `phase`
+/// about z (from +x) at its lower end either way (whole turns).  The
+/// deflection is the larger of the land's chord over a station step and
+/// the groove's over a chord (the land, a cylinder's band, is fitted and
+/// is the largest radius; the inner side's is smaller).
+fn drum_groove(p: &Json) -> Result<Vec<Run>, String> {
+    let (r, g, e) = (
+        param(p, "radius")?,
+        param(p, "groove_radius")?,
+        param(p, "extent")?,
+    );
+    let (pitch, hand0, phase) = (param(p, "pitch")?, param(p, "hand")?, param(p, "phase")?);
+    let (turns, n) = (count(p, "turns")?, count(p, "stations")?);
+    let (m_fine, m_coarse) = (count(p, "segments")?, count(p, "segments_coarse")?);
+    let (radius_in, width) = (param(p, "radius_in")?, param(p, "width")?);
+    let pose = pose(p)?;
+    let land = r - g * e.cos();
+    let phi = TWO_PI / f64::from(n);
+    // the start check's MAX_TESSELLATION_TURN: the most a chord may turn
+    // and still read as a curve's tessellation
+    let tessellation = PI / 3.0;
+    let mut out = Vec::new();
+    for (m, hand) in [(m_fine, hand0), (m_coarse, -hand0)] {
+        let db = 2.0 * e / f64::from(m);
+        let fine = m == m_fine;
+        if fine && db >= CURVE_DIHEDRAL {
+            return Err(format!(
+                "segments {m}: chords of {db} rad are not one smooth region"
+            ));
+        }
+        if !fine && !(CURVE_DIHEDRAL..tessellation).contains(&db) {
+            return Err(format!(
+                "segments_coarse {m}: chords of {db} rad are not the drums' sharp chords"
+            ));
+        }
+        if (m as usize) < involve_geom::fit::MIN_ARC_CHORDS {
+            return Err(format!("segments {m}: fewer chords than an arc needs"));
+        }
+        let k = hand * pitch / TWO_PI;
+        let sweep = TWO_PI * f64::from(turns);
+        let (za, zb) = (k * phase, k * (phase + sweep));
+        let z = (za.min(zb), za.max(zb));
+        let want = vec![Want {
+            patch: Patch::Helix {
+                point: [0.0; 3],
+                axis: Z,
+                e1: X,
+                radius: r,
+                groove_radius: g,
+                pitch,
+                hand,
+                phase: phase.rem_euclid(TWO_PI),
+                extent: e,
+                z,
+            },
+            count: Count::Facets(2 * (m * n * turns) as usize),
+            hull: None,
+        }];
+        let (sag_land, sag_groove) = (sagitta(land, phi), sagitta(g, db));
+        let (sag, r_max, step) = if sag_land >= sag_groove {
+            (sag_land, land, phi)
+        } else {
+            (sag_groove, g, db)
+        };
+        // the shortest mesh edge: a groove chord, a land band's width, a
+        // station's chord on the inner side, the cap's fan to the groove's
+        // bottom
+        let l_min = chord(g, db)
+            .min(width / 2.0 - g * e.sin())
+            .min(chord(radius_in, phi))
+            .min((r - g - radius_in) / 2.0)
+            .min(land - radius_in);
+        let reach = land.hypot(za.abs().max(zb.abs()) + width / 2.0);
+        let t = tolerances(&pose, sag, reach, l_min, r_max, step);
+        out.push(Run {
+            label: format!("{m} chords, hand {hand}"),
+            shape: Shape::DrumGroove {
+                radius: r,
+                groove_radius: g,
+                extent: e,
+                pitch,
+                hand,
+                phase,
+                turns,
+                stations: n,
+                segments: m,
+                radius_in,
+                width,
+            },
+            pose,
+            deflection: None,
+            kinds: Some("helix"),
+            want: posed(want, &pose),
+            mesh_deflection: sag,
+            tol_deflection: t.deflection,
+            tol_len: t.len,
+            tol_ang: t.ang,
+        });
+    }
+    Ok(out)
 }
 
 // ------------------------------------------------------------- the harness
@@ -1639,6 +1933,10 @@ fn compare_run(case: &str, run: &Run, stl: &Path) -> Vec<Row> {
     if let Some(d) = run.deflection {
         words.push("--deflection".into());
         words.push(format!("{d:e}"));
+    }
+    if let Some(k) = run.kinds {
+        words.push("--kinds".into());
+        words.push(k.into());
     }
     let argv: Vec<&str> = words.iter().map(String::as_str).collect();
     let (code, stdout, stderr) = involve(&argv);

@@ -817,7 +817,11 @@ rung that names it, whose fitter passes its rows. Since rung AK.3 `RED`
 is empty and every case's rows must hold; a new case enters on it, red,
 as the first commit of its rung. `each_fit_case_prints_the_same_bytes_twice`
 runs every case twice, with and without `--json`, and fails on a byte of
-difference: the fitter's output is a function of the mesh alone.
+difference: the fitter's output is a function of the mesh alone. A run
+may ask `--kinds` for the kinds it states and no others (rung AK.6's
+grooved coil asks `helix`: its land is a cylinder's helical band and its
+sides helicoids, no patch another case does not already hold), and its
+`mesh_deflection` row is still the whole mesh's.
 
 ## The shipped examples
 

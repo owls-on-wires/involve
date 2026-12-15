@@ -1,5 +1,5 @@
 //! The fit ladder's meshes (rung AK.1, 1.25.0's item 4): binary STL files
-//! of five CAD-like parts written from their parameters, so the patches a
+//! of six CAD-like parts written from their parameters, so the patches a
 //! fitter should find in them are known exactly and nothing is
 //! transcribed.  `crates/involve/tests/fit_ladder.rs` reads each case's
 //! `tests/fit/<case>/params.json`, builds a [`Shape`] and a [`Pose`] from
@@ -8,7 +8,7 @@
 //! (never from this module's surfaces).
 //!
 //! Every facet carries the analytic [`Surface`] it was cut from (a plane, a
-//! cylinder or a torus), and [`GenMesh::check_on_surfaces`] holds every
+//! cylinder, a torus or a screw surface), and [`GenMesh::check_on_surfaces`] holds every
 //! vertex of every facet, as the STL stores it (f32), to that surface
 //! within [`f32_bound`], and every facet's winding to the surface's
 //! outward side: a generator that wrote a vertex off its surface, or a
@@ -39,6 +39,12 @@
 //!   corners are rays' points); each face is the quad strip between the two
 //!   rings (2 n facets), the bore 2 n facets, and each side the quads
 //!   between its `n / 4 + 1` points top and bottom (2 n facets in all).
+//!
+//! - **The grooved coil** ([`Shape::DrumGroove`], rung AK.6): its axial
+//!   section's `segments + 5` nodes swept by the screw in `stations` steps
+//!   a turn over `turns` turns, each section segment between two stations
+//!   a quad (2 facets: `2 (segments + 5) stations turns` in all), each cap
+//!   a fan of `segments + 5` facets about the section's centre.
 //!
 //! Every part is built in its own frame and then posed (a rotation, then
 //! a translation) in f64 before it is written, so a fitter that assumed
@@ -112,7 +118,7 @@ impl Pose {
     }
 }
 
-/// One of the five parts, by its parameters (m; counts of steps).
+/// One of the six parts, by its parameters (m; counts of steps).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Shape {
     /// A regular `sides`-gon of circumradius `radius` about z, from z = 0
@@ -180,6 +186,40 @@ pub enum Shape {
         /// The hole's steps (a multiple of 8, at least 8).
         segments: u32,
     },
+    /// A coil with a drum's groove on its outer face (rung AK.6): the
+    /// axial section from `radius_in` to the land, `width` along z about
+    /// zeta = 0, whose outer side is cut by the groove's circle of
+    /// `groove_radius` about (`radius`, 0) over `extent` either side of the
+    /// inward radial (the land at `radius - groove_radius cos(extent)`),
+    /// swept about z by the screw `z = zeta + k theta`, `k = hand pitch /
+    /// (2 pi)`, from theta = 0 for `turns` turns in `stations` steps a turn,
+    /// and capped by its two meridian sections (theta from `phase`).
+    DrumGroove {
+        /// The groove's centre line's radius.
+        radius: f64,
+        /// The groove's radius.
+        groove_radius: f64,
+        /// The groove's half-angle about the inward radial (rad), where it
+        /// meets the land.
+        extent: f64,
+        /// The axial advance a turn.
+        pitch: f64,
+        /// The hand: +1 right, -1 left.
+        hand: f64,
+        /// The angle about z (from +x) of the first station, where the
+        /// groove's centre line is at z = `k phase`.
+        phase: f64,
+        /// The whole turns swept (at least 1).
+        turns: u32,
+        /// The steps a turn (at least 3).
+        stations: u32,
+        /// The chords across the groove (at least 1).
+        segments: u32,
+        /// The coil's inner radius.
+        radius_in: f64,
+        /// The section's axial width, under the pitch.
+        width: f64,
+    },
 }
 
 /// An analytic surface a facet was cut from, in the posed frame.
@@ -217,6 +257,42 @@ pub enum Surface {
         /// The tube's radius.
         minor: f64,
     },
+    /// A screw surface (rung AK.6): the section `curve`, given in the axial
+    /// half-plane's `(rho, zeta)` (the distance from `axis` through `point`
+    /// and `zeta = z - k theta`, theta about `axis` from `reference`), swept
+    /// by the screw of `k` (m a radian).
+    Helical {
+        /// A point of the axis (z and theta 0).
+        point: V3,
+        /// Its unit axis.
+        axis: V3,
+        /// Where theta is measured from (unit, across the axis).
+        reference: V3,
+        /// The advance a radian (`hand pitch / (2 pi)`).
+        k: f64,
+        /// The section.
+        curve: Section,
+    },
+}
+
+/// A screw surface's section in its axial half-plane `(rho, zeta)`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Section {
+    /// The circle of `radius` about `(rho, zeta)`; the part outside it (a
+    /// groove: the outward side faces the centre).
+    Groove {
+        /// The centre.
+        centre: [f64; 2],
+        /// The radius.
+        radius: f64,
+    },
+    /// The line through `point` whose outward unit normal is `normal`.
+    Line {
+        /// A point of it.
+        point: [f64; 2],
+        /// Its outward unit normal.
+        normal: [f64; 2],
+    },
 }
 
 impl Surface {
@@ -242,6 +318,23 @@ impl Surface {
                 (norm(radial(d, axis)) - major).hypot(z) - minor
             }
             .abs(),
+            Self::Helical {
+                point,
+                axis,
+                reference,
+                k,
+                curve,
+            } => {
+                // the section's distance over the map's Lipschitz constant
+                // at p: d rho = e_rho . dx and d zeta = (e_z - (k / rho)
+                // e_theta) . dx, orthogonal rows of norms 1 and sqrt(1 +
+                // (k / rho)^2), so a point within D of the surface maps
+                // within D sqrt(1 + (k / rho)^2) of the section (to first
+                // order), and this is at most the 3-D distance
+                let (q, _, _) = screw_map(p, point, axis, reference, k, curve.zeta());
+                let lip = (1.0 + (k / q[0]).powi(2)).sqrt();
+                curve.distance(q) / lip
+            }
         }
     }
 
@@ -271,6 +364,23 @@ impl Surface {
                 let c = if n > 0.0 { scale(major / n, r) } else { r };
                 sub(d, c)
             }
+            Self::Helical {
+                point,
+                axis,
+                reference,
+                k,
+                curve,
+            } => {
+                // the section's outward normal (n_rho, n_zeta) is the
+                // surface's along e_rho and (e_z - (k / rho) e_theta), the
+                // gradients of rho and zeta
+                let (q, e_rho, e_theta) = screw_map(p, point, axis, reference, k, curve.zeta());
+                let [nr, nz] = curve.outward(q);
+                add(
+                    scale(nr, e_rho),
+                    scale(nz, sub(axis, scale(k / q[0], e_theta))),
+                )
+            }
         }
     }
 
@@ -281,6 +391,7 @@ impl Surface {
             Self::Plane { .. } => 0.0,
             Self::Cylinder { radius, .. } => radius,
             Self::Torus { major, minor, .. } => major + minor,
+            Self::Helical { curve, .. } => curve.reach(),
         }
     }
 
@@ -312,8 +423,81 @@ impl Surface {
                 major,
                 minor,
             },
+            Self::Helical {
+                point,
+                axis,
+                reference,
+                k,
+                curve,
+            } => Self::Helical {
+                point: pose.place(point),
+                axis: pose.turn(axis),
+                reference: pose.turn(reference),
+                k,
+                curve,
+            },
         }
     }
+}
+
+impl Section {
+    /// The zeta about which a point's zeta is wrapped (within half a pitch).
+    const fn zeta(&self) -> f64 {
+        match *self {
+            Self::Groove { centre, .. } => centre[1],
+            Self::Line { point, .. } => point[1],
+        }
+    }
+
+    fn distance(&self, q: [f64; 2]) -> f64 {
+        match *self {
+            Self::Groove { centre, radius } => {
+                ((q[0] - centre[0]).hypot(q[1] - centre[1]) - radius).abs()
+            }
+            Self::Line { point, normal } => {
+                ((q[0] - point[0]) * normal[0] + (q[1] - point[1]) * normal[1]).abs()
+            }
+        }
+    }
+
+    fn outward(&self, q: [f64; 2]) -> [f64; 2] {
+        match *self {
+            Self::Groove { centre, .. } => [centre[0] - q[0], centre[1] - q[1]],
+            Self::Line { normal, .. } => normal,
+        }
+    }
+
+    /// Its size for [`f32_bound`]: the farthest it reaches from the axis.
+    const fn reach(&self) -> f64 {
+        match *self {
+            Self::Groove { centre, radius } => centre[0] + radius,
+            Self::Line { point, .. } => point[0],
+        }
+    }
+}
+
+/// `p` in a screw's axial half-plane: `(rho, zeta)`, zeta wrapped within
+/// half a pitch (`2 pi |k|`) of `zeta_ref`, and the radial and tangential
+/// unit directions at p.
+fn screw_map(
+    p: V3,
+    point: V3,
+    axis: V3,
+    reference: V3,
+    k: f64,
+    zeta_ref: f64,
+) -> ([f64; 2], V3, V3) {
+    let d = sub(p, point);
+    let z = dot(d, axis);
+    let r = radial(d, axis);
+    let rho = norm(r);
+    let e2 = cross(axis, reference);
+    let theta = dot(r, e2).atan2(dot(r, reference));
+    let pitch = 2.0 * PI * k.abs();
+    let zeta = z - k * theta;
+    let zeta = zeta_ref + (zeta - zeta_ref + pitch / 2.0).rem_euclid(pitch) - pitch / 2.0;
+    let e_rho = scale(1.0 / rho, r);
+    ([rho, zeta], e_rho, cross(axis, e_rho))
 }
 
 /// A generated mesh: its vertices (f64, posed, before the STL's f32), its
@@ -559,10 +743,15 @@ pub fn generate(shape: &Shape, pose: &Pose) -> Result<GenMesh, String> {
             hole_radius,
             segments,
         } => b.plate(half_width, thickness, hole_radius, segments),
+        Shape::DrumGroove { .. } => b.drum_groove(shape),
     }
     Ok(b.posed(pose))
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one arm a shape, each its parameters' rules, side by side"
+)]
 fn validate(shape: &Shape) -> Result<(), String> {
     let positive = |name: &str, x: f64| {
         if x.is_finite() && x > 0.0 {
@@ -650,7 +839,109 @@ fn validate(shape: &Shape) -> Result<(), String> {
             positive("hole_radius", hole_radius)?;
             under("hole_radius", hole_radius, half_width)
         }
+        Shape::DrumGroove {
+            radius,
+            groove_radius,
+            extent,
+            pitch,
+            hand,
+            phase,
+            turns,
+            stations,
+            segments,
+            radius_in,
+            width,
+        } => {
+            if !phase.is_finite() {
+                return Err(format!("phase must be finite, not {phase}"));
+            }
+            least("turns", turns, 1)?;
+            least("stations", stations, 3)?;
+            least("segments", segments, 1)?;
+            positive("groove_radius", groove_radius)?;
+            positive("pitch", pitch)?;
+            positive("radius_in", radius_in)?;
+            positive("extent", extent)?;
+            if !matches!(hand.abs().total_cmp(&1.0), std::cmp::Ordering::Equal) {
+                return Err(format!("hand must be 1 or -1, not {hand}"));
+            }
+            under("extent", extent, PI / 2.0)?;
+            let land = radius - groove_radius * extent.cos();
+            under("radius_in", radius_in, radius - groove_radius)?;
+            under(
+                "the groove's width",
+                2.0 * groove_radius * extent.sin(),
+                width,
+            )?;
+            under("width", width, pitch)?;
+            // the caps are fans about the point midway between the inner
+            // side and the groove's bottom: every section node must be in
+            // its sight (a groove node's segment reaches its circle from
+            // outside it, any other's stays off the circle)
+            let (c, nodes) = groove_section(shape);
+            for q in nodes {
+                if !in_sight(c, q, [radius, 0.0], groove_radius) {
+                    return Err(format!(
+                        "the section's node {q:?} is not in sight of the cap's centre {c:?}: the \
+                         groove {groove_radius} at {radius} cuts the fan (land {land})"
+                    ));
+                }
+            }
+            Ok(())
+        }
     }
+}
+
+/// [`Shape::DrumGroove`]'s axial section `(rho, zeta)`: the caps' fan
+/// centre and the section's nodes counter-clockwise (the material on
+/// their left) from the inner bottom corner: the bottom's outer corner,
+/// the land below the groove, the groove's `segments + 1` nodes from
+/// `-extent` to `extent` about the inward radial, the land above, and
+/// the top's two corners.
+fn groove_section(shape: &Shape) -> ([f64; 2], Vec<[f64; 2]>) {
+    let Shape::DrumGroove {
+        radius,
+        groove_radius: g,
+        extent,
+        segments: m,
+        radius_in,
+        width,
+        ..
+    } = *shape
+    else {
+        return ([0.0; 2], Vec::new());
+    };
+    let h = width / 2.0;
+    let land = radius - g * extent.cos();
+    let mut nodes = vec![[radius_in, -h], [land, -h]];
+    for i in 0..=m {
+        // b from -extent to extent, the ends exact on the land
+        let b = extent * (2.0 * f64::from(i) / f64::from(m) - 1.0);
+        nodes.push(if i == 0 {
+            [land, -g * extent.sin()]
+        } else if i == m {
+            [land, g * extent.sin()]
+        } else {
+            [radius - g * b.cos(), g * b.sin()]
+        });
+    }
+    nodes.extend([[land, h], [radius_in, h]]);
+    ([f64::midpoint(radius_in, radius - g), 0.0], nodes)
+}
+
+/// Whether the segment from `c` to `q` keeps out of the circle of `r`
+/// about `o` (`q` itself may lie on it, reached from outside).
+fn in_sight(c: [f64; 2], q: [f64; 2], o: [f64; 2], r: f64) -> bool {
+    let d = [q[0] - c[0], q[1] - c[1]];
+    let w = [o[0] - c[0], o[1] - c[1]];
+    let qo = [q[0] - o[0], q[1] - o[1]];
+    let on = (qo[0].hypot(qo[1]) - r).abs() <= 1e-12 * r;
+    if on {
+        // the segment arrives from outside: (q - o) . (c - o) >= r^2
+        return -qo[0] * w[0] - qo[1] * w[1] >= r * r;
+    }
+    let t = ((w[0] * d[0] + w[1] * d[1]) / (d[0] * d[0] + d[1] * d[1])).clamp(0.0, 1.0);
+    (c[0] + t * d[0] - o[0]).hypot(c[1] + t * d[1] - o[1]) > r
 }
 
 /// (sin, cos) of the `i`-th of `m` steps over a quarter turn, the ends
@@ -858,6 +1149,103 @@ impl Builder {
         }
     }
 
+    /// [`Shape::DrumGroove`]: its section ([`groove_section`]) swept by
+    /// the screw, each section segment between two stations a quad cut
+    /// from its screw surface (the land a cylinder), the two caps fans
+    /// about the section's centre in their meridian planes.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a station's index, below the turns times the stations, far below u32::MAX"
+    )]
+    fn drum_groove(&mut self, shape: &Shape) {
+        let Shape::DrumGroove {
+            radius,
+            groove_radius,
+            pitch,
+            hand,
+            phase,
+            turns,
+            stations: n,
+            radius_in,
+            ..
+        } = *shape
+        else {
+            return;
+        };
+        let k = hand * pitch / (2.0 * PI);
+        let (centre, nodes) = groove_section(shape);
+        let land = nodes[1][0];
+        let z = [0.0, 0.0, 1.0];
+        let x = [1.0, 0.0, 0.0];
+        let helical = |curve: Section| Surface::Helical {
+            point: [0.0; 3],
+            axis: z,
+            reference: x,
+            k,
+            curve,
+        };
+        let line = |point: [f64; 2], normal: [f64; 2]| helical(Section::Line { point, normal });
+        let groove = helical(Section::Groove {
+            centre: [radius, 0.0],
+            radius: groove_radius,
+        });
+        let last = nodes.len() - 1;
+        let m = last - 4;
+        // segment j joins node j to j + 1, the last back to node 0
+        let mut surfaces = vec![line(nodes[0], [0.0, -1.0]), cylinder([0.0; 3], land, false)];
+        surfaces.extend(std::iter::repeat_n(groove, m));
+        surfaces.extend([
+            cylinder([0.0; 3], land, false),
+            line(nodes[last], [0.0, 1.0]),
+            cylinder([0.0; 3], radius_in, true),
+        ]);
+        let count = (turns * n + 1) as usize;
+        let station = |i: usize| {
+            #[expect(
+                clippy::cast_precision_loss,
+                reason = "a station's index, far below 2^53"
+            )]
+            let theta = phase + 2.0 * PI * i as f64 / f64::from(n);
+            // exact at the quarter turns when the sweep starts at +x
+            let (c, s) = if phase == 0.0 {
+                turn((i % n as usize) as u32, n)
+            } else {
+                (theta.cos(), theta.sin())
+            };
+            (c, s, k * theta)
+        };
+        let place = |q: [f64; 2], (c, s, dz): (f64, f64, f64)| [q[0] * c, q[0] * s, q[1] + dz];
+        let rings: Vec<Vec<u32>> = (0..count)
+            .map(|i| {
+                let st = station(i);
+                nodes.iter().map(|&q| self.vertex(place(q, st))).collect()
+            })
+            .collect();
+        for (j, &surface) in surfaces.iter().enumerate() {
+            let s = self.surface(surface);
+            let j1 = (j + 1) % nodes.len();
+            for i in 0..count - 1 {
+                let (p, q) = (&rings[i], &rings[i + 1]);
+                self.quad([p[j], q[j], q[j1], p[j1]], s);
+            }
+        }
+        for (i, outward) in [(0, -1.0), (count - 1, 1.0)] {
+            let st = station(i);
+            let c = self.vertex(place(centre, st));
+            let normal = [-st.1 * outward, st.0 * outward, 0.0];
+            let s = self.surface(plane([0.0; 3], normal));
+            let ring = rings[i].clone();
+            for j in 0..ring.len() {
+                let j1 = (j + 1) % ring.len();
+                if outward < 0.0 {
+                    self.tri([c, ring[j], ring[j1]], s);
+                } else {
+                    self.tri([c, ring[j1], ring[j]], s);
+                }
+            }
+        }
+    }
+
     fn posed(self, pose: &Pose) -> GenMesh {
         GenMesh {
             vertices: self.vertices.iter().map(|&p| pose.place(p)).collect(),
@@ -915,7 +1303,7 @@ mod tests {
         quaternion: [0.2, -0.3, 0.4, 0.84],
     };
 
-    fn shapes() -> [Shape; 5] {
+    fn shapes() -> [Shape; 6] {
         [
             Shape::Prism {
                 sides: 48,
@@ -946,6 +1334,19 @@ mod tests {
                 thickness: 0.003,
                 hole_radius: 0.005,
                 segments: 48,
+            },
+            Shape::DrumGroove {
+                radius: 0.012,
+                groove_radius: 0.0008,
+                extent: 0.9,
+                pitch: 0.003,
+                hand: -1.0,
+                phase: 0.7,
+                turns: 3,
+                stations: 48,
+                segments: 4,
+                radius_in: 0.006,
+                width: 0.0024,
             },
         ]
     }
@@ -995,8 +1396,10 @@ mod tests {
         // prism: 2 caps of n + sides 2 n; tube: 4 segments of 2 n; ring:
         // 4 segments of 2 n and the rounding's 2 n m; block: 4 flat sides'
         // quads, the fillet's m quads, two fans of (m + 4) - 2; plate: top,
-        // bottom, bore and sides, 2 n each
+        // bottom, bore and sides, 2 n each; the grooved coil: its section's
+        // g + 5 segments of 2 n a turn over t turns, two fans of g + 5
         let (n, m) = (48, 8);
+        let (g, t) = (4, 3);
         assert_eq!(
             counts,
             [
@@ -1004,7 +1407,8 @@ mod tests {
                 8 * n,
                 8 * n + 2 * n * m,
                 2 * (4 + m) + 2 * (m + 2),
-                8 * n
+                8 * n,
+                2 * (g + 5) * n * t + 2 * (g + 5)
             ]
         );
     }
@@ -1062,6 +1466,33 @@ mod tests {
                 size: [0.01, 0.01, 0.01],
                 fillet: 0.01,
                 segments: 4,
+            },
+            // a groove wider than the coil, and one whose cap fan would cut it
+            Shape::DrumGroove {
+                radius: 0.012,
+                groove_radius: 0.002,
+                extent: 0.9,
+                pitch: 0.003,
+                hand: 1.0,
+                phase: 0.0,
+                turns: 1,
+                stations: 48,
+                segments: 4,
+                radius_in: 0.006,
+                width: 0.0024,
+            },
+            Shape::DrumGroove {
+                radius: 0.012,
+                groove_radius: 0.0008,
+                extent: 1.5,
+                pitch: 0.03,
+                hand: 1.0,
+                phase: 0.0,
+                turns: 1,
+                stations: 48,
+                segments: 4,
+                radius_in: 0.0108,
+                width: 0.024,
             },
         ];
         for s in bad {
