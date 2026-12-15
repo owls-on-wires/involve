@@ -617,3 +617,21 @@ AL.1,0.76,9271dbf5
 AL.1,2.20,9271dbf5
 AL.1,7.38,9271dbf5
 AL.1,87.8,9271dbf5
+# AL.2 (1.26.0's item 0, the budgets): the release binary built at
+# d9be3c4c, whose product source is 9271dbf5's (the 1.25.0 tag, the commit
+# named), on the three scenes tests/budgets.toml added a class each, each
+# the least of three native wall times at a load average of about 3 to 6:
+# [instructions.contact], the mixed-mu ladder case with --quiet --no-check
+# --no-pack (1.544, 1.533, 1.543 s); [instructions.mesh_heavy], the L5
+# cycle cut to 0.1 s with --no-pack (0.312, 0.323, 0.316 s);
+# [instructions.cord_chain], tests/golden/budget_cord_chain with --no-pack
+# (0.454, 0.452, 0.452 s); and the startup budget's wall time, which
+# tests/budgets.toml held until AL.2 (0.2 s; now
+# [startup.mk2_cycle_first_chunk] counts instructions and bytes read):
+# `involve serve` spawned to the last byte of the first IVF1 chunk,
+# printed by budgets.rs's startup test on three starts (0.050, 0.050,
+# 0.048 s). The counts are tests/budgets.toml's. Not budgets.
+AL.2,1.53,9271dbf5
+AL.2,0.31,9271dbf5
+AL.2,0.45,9271dbf5
+AL.2,0.048,9271dbf5
