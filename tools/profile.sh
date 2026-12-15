@@ -45,6 +45,18 @@
 # count.  `exit` is the run's status: a scene that stops (a triage
 # scene's does-not-converge) is measured to its stop and said so.
 #
+# The by-stage profile (tools/profile_stages.py DIR, on a row kept with
+# --keep DIR) needs symbols and line tables, which the release profile
+# strips: give --bin a build of the same tree with release's settings and
+# both kept (its count is the release binary's within 0.03 %; AL.1 measured
+# 0.0012 % on r4's stroke):
+#
+#   cargo build --locked --profile profiling \
+#     --config 'profile.profiling.inherits="release"' \
+#     --config 'profile.profiling.strip=false' \
+#     --config 'profile.profiling.debug="line-tables-only"' -p involve --bin involve
+#   tools/profile.sh --bin target/profiling/involve --keep DIR SCENE
+#
 # Needs valgrind and python3 on PATH (nix-shell -p valgrind python3).
 # Wall time is printed beside the counts and asserted nowhere (the owner,
 # 2026-12-12).
@@ -68,7 +80,7 @@ while [ $# -gt 0 ]; do
     --no-dhat) dhat=0; shift ;;
     --keep) keep="$2"; shift 2 ;;
     --no-header) header=0; shift ;;
-    -h | --help) sed -n '2,45p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h | --help) sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d'; exit 0 ;;
     --*) echo "tools/profile.sh: unknown option $1" >&2; exit 64 ;;
     *) scenes+=("$1"); shift ;;
     esac
@@ -225,13 +237,13 @@ EOF
             cp "$w/native/summary.md" "$keep/$slug/"
         fi
     fi
-    shown="$f"
+    shown="${f:-none}"
     if [ -n "$duration" ]; then
         shown="$shown (duration $duration)"
     fi
     if [ "$guides" = 1 ]; then
         shown="guides $shown"
     fi
-    echo "| $scene | ${shown:-none} | $status | $instr | $peak | $blocks | $bytes | $frames | $steps | $halved | $newton | $leastnorm | $wall |"
+    echo "| $scene | $shown | $status | $instr | $peak | $blocks | $bytes | $frames | $steps | $halved | $newton | $leastnorm | $wall |"
     rm -rf "$w"
 done
