@@ -217,7 +217,7 @@ is not valid, 74 a file not read or written (involve --help lists all).
 ```
 involve check: judge a scene without running it.
 
-usage: involve check SCENE [--out DIR] [--design] [--json]
+usage: involve check SCENE [--out DIR] [--design] [--json] [--lay]
 
 The start checks first, as involve run makes them (a particle cable,
 cables[], laid through a part; a guide face off its part's mesh), each
@@ -247,9 +247,24 @@ as a table.  SCENE as for involve run.
                     refused guide's body, guide, name, kind, off and near
                     (m), fitted (its entry, or null) and says (the
                     line)}.  Default: a table.
+  --lay             once the start checks pass, the scene at the lay in
+                    place of the design check (which is not run): each
+                    cord's nodes and their places in the world (m; a
+                    wrap's three: in-tangent point, marker, out-tangent
+                    point; a drum's take-off), each segment's length, rest
+                    length (m) and tension (N), and each contact's gap
+                    (m), as a run's frame 0 holds them.  Under --json one
+                    document: "scene", "tendons" (true), "cables"
+                    (each "name", "closed", "nodes": each "body",
+                    "type", "places"; "segments": each "length",
+                    "rest", "tension"), "contacts" (each "name",
+                    "gap").  A scene with no tendons section says so
+                    ("tendons": false) and exits 0.  Default: the design
+                    check.
 
-exit status: 0 the scene may start, 2 it would be refused, 64 usage, 65
-the scene is not valid, 74 a file not read.
+exit status: 0 the scene may start, 1 (--lay) its lay failed as a run's
+would, 2 it would be refused, 64 usage, 65 the scene is not valid, 74 a
+file not read.
 ```
 
 ## involve guides
@@ -594,6 +609,7 @@ Every flag of every command: what it takes, its default in its help's own words,
 | check | `--out` | `DIR` | nothing is written |  |  |
 | check | `--design` |  | the scene's "design_check" decides; a finding that is not enforced never changes the status |  |  |
 | check | `--json` |  | a table |  |  |
+| check | `--lay` |  | the design check |  |  |
 | guides | `--deflection` | `D` | inferred from the mesh, each curved patch's sagitta R - sqrt(R^2 - c^2 / 4) over its fitted radius R and its widest chord c, the largest, and a cylinder held to its vertices' own rounding to single precision; a mesh inferring more than the format takes (far from its origin) is refused (65) |  |  |
 | guides | `--kinds` | `K,...` | every kind found |  |  |
 | guides | `--json` |  | the guides[] array, the rest on stderr |  |  |

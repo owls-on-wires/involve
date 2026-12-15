@@ -218,7 +218,7 @@ is not valid, 74 a file not read or written (involve --help lists all).
 pub const CHECK: &str = "\
 involve check: judge a scene without running it.
 
-usage: involve check SCENE [--out DIR] [--design] [--json]
+usage: involve check SCENE [--out DIR] [--design] [--json] [--lay]
 
 The start checks first, as involve run makes them (a particle cable,
 cables[], laid through a part; a guide face off its part's mesh), each
@@ -248,9 +248,24 @@ as a table.  SCENE as for involve run.
                     refused guide's body, guide, name, kind, off and near
                     (m), fitted (its entry, or null) and says (the
                     line)}.  Default: a table.
+  --lay             once the start checks pass, the scene at the lay in
+                    place of the design check (which is not run): each
+                    cord's nodes and their places in the world (m; a
+                    wrap's three: in-tangent point, marker, out-tangent
+                    point; a drum's take-off), each segment's length, rest
+                    length (m) and tension (N), and each contact's gap
+                    (m), as a run's frame 0 holds them.  Under --json one
+                    document: \"scene\", \"tendons\" (true), \"cables\"
+                    (each \"name\", \"closed\", \"nodes\": each \"body\",
+                    \"type\", \"places\"; \"segments\": each \"length\",
+                    \"rest\", \"tension\"), \"contacts\" (each \"name\",
+                    \"gap\").  A scene with no tendons section says so
+                    (\"tendons\": false) and exits 0.  Default: the design
+                    check.
 
-exit status: 0 the scene may start, 2 it would be refused, 64 usage, 65
-the scene is not valid, 74 a file not read.
+exit status: 0 the scene may start, 1 (--lay) its lay failed as a run's
+would, 2 it would be refused, 64 usage, 65 the scene is not valid, 74 a
+file not read.
 ";
 
 /// `involve help guides` (rung AK.2 of 1.25.0).

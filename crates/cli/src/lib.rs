@@ -48,6 +48,7 @@ pub mod files;
 pub mod gpu;
 pub mod guides;
 pub mod help;
+pub mod lay;
 pub mod limits;
 pub mod runctl;
 
@@ -1949,17 +1950,26 @@ fn refusal_json(events: usize, hints: &[Option<involve_monitors::fit::Hint>]) ->
 /// checks, or by a design REFUSE when the design check is enforced: the
 /// scene's `design_check`, or `--design`), 64 a usage error, 65 the scene
 /// is not valid, 74 a file not read or written.
+///
+/// `--lay` (rung AK.11 of 1.25.0) prints the scene at the lay in place of
+/// the design check's findings ([`lay`]): a table, or under `--json` one
+/// document; a scene with no `tendons` section says so and exits 0.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one command's flow in its order: the arguments, the scene, the start checks, the \
+              lay's refusals, then the lay (rung AK.11) or the design check"
+)]
 fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
         let _ = writeln!(
             err,
             "involve check: {msg}\nusage: involve check scene.json|x.iscene|x.isim [--out DIR] \
-             [--design] [--json]"
+             [--design] [--json] [--lay]"
         );
         EXIT_USAGE
     };
     let (mut scene, mut dir) = (None, None);
-    let (mut design, mut json) = (false, false);
+    let (mut design, mut json, mut lay) = (false, false, false);
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -1969,6 +1979,7 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             },
             "--design" => design = true,
             "--json" => json = true,
+            "--lay" => lay = true,
             s if s.starts_with('-') => return usage(err, &format!("unknown option {s:?}")),
             s => {
                 if scene.is_some() {
@@ -1988,9 +1999,16 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             return f.status;
         }
     };
-    // on stdout, or on stderr beside the start checks' line under --json
+    // rung AK.11: a scene with no cords lays nothing; said, and not an error (the start
+    // checks are a particle scene's own, which `--lay` does not ask for)
+    if lay && sc.tendons.is_none() {
+        let _ = write!(out, "{}", lay::untendoned(&scene, json));
+        return 0;
+    }
+    // on stdout, or on stderr beside the start checks' line under --json (and under --lay,
+    // whose stdout is the lay)
     for n in near_miss_notes(&scene, container.as_deref()) {
-        if json {
+        if json || lay {
             let _ = writeln!(err, "{n}");
         } else {
             let _ = writeln!(out, "{n}");
@@ -2045,6 +2063,11 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                 return EXIT_DATA;
             }
             let pass = format!("{scene}: the start checks pass (path_invalid, guides_on_mesh)");
+            if lay {
+                // rung AK.11: the lay in place of the design check, its line on stderr
+                let _ = writeln!(err, "{pass}");
+                return lay::print(&sc, &scene, json, out, err);
+            }
             if json {
                 let _ = writeln!(err, "{pass}");
             } else {
