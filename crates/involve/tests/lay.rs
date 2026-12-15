@@ -688,9 +688,21 @@ fn an_option_given_as_a_file_is_refused_by_name() {
     let scene = involve_testkit::repo_root().join("docs/examples/1-hang/scene.json");
     let scene = scene.display().to_string();
     for (args, flag, what) in [
-        (vec!["check", &scene, "--lay-svg", "--json"], "--lay-svg", "a file"),
-        (vec!["check", &scene, "--out", "--json"], "--out", "a folder"),
-        (vec!["check", &scene, "--lay", "--out", "-x"], "--out", "a folder"),
+        (
+            vec!["check", &scene, "--lay-svg", "--json"],
+            "--lay-svg",
+            "a file",
+        ),
+        (
+            vec!["check", &scene, "--out", "--json"],
+            "--out",
+            "a folder",
+        ),
+        (
+            vec!["check", &scene, "--lay", "--out", "-x"],
+            "--out",
+            "a folder",
+        ),
         (vec!["run", &scene, "--out", "--quiet"], "--out", "a folder"),
     ] {
         let (code, out, err) = involve(&args);
@@ -704,4 +716,84 @@ fn an_option_given_as_a_file_is_refused_by_name() {
         );
         assert!(!std::path::Path::new(given).exists(), "{given} written");
     }
+}
+
+/// Each view's label fits its own view (rung AK.13b, AK.12's verifier's
+/// note 1: on 5-drum the front's label ran over the side's and the top's
+/// off the page, its size the whole lay's): for every docs example with
+/// tendons, each `<text>` is written `textLength` long (so every renderer
+/// draws it that long), and that run, from the label's `x`, ends inside
+/// the box drawn after it (its view's) and inside the page; its baseline
+/// sits above the box and its font's em inside the page.  Two labels in
+/// one row (the front's and the side's) then cannot meet, their views
+/// being apart by the band.  The picture was looked at, rendered by
+/// headless Chromium, for 5-drum and 20-belt.
+#[test]
+fn each_views_label_fits_its_view() {
+    let dir = std::env::temp_dir().join(format!("involve-lay-labels-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut labels = 0;
+    for scene in tendon_examples() {
+        let name = scene
+            .parent()
+            .unwrap()
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        let file = dir.join(format!("{name}.svg"));
+        let (code, _, err) = involve(&[
+            "check",
+            scene.to_str().unwrap(),
+            "--lay-svg",
+            file.to_str().unwrap(),
+        ]);
+        assert_eq!(code, 0, "{name}: {err}");
+        let svg = std::fs::read_to_string(&file).unwrap();
+        let num = |tag: &str, k: &str| -> f64 {
+            attr(tag, k)
+                .unwrap_or_else(|| panic!("{name}: no {k} in {tag}"))
+                .parse()
+                .unwrap()
+        };
+        let svg_tag = svg[svg.find("<svg ").unwrap()..].split('>').next().unwrap();
+        let view_box: Vec<f64> = attr(svg_tag, "viewBox")
+            .unwrap()
+            .split(' ')
+            .map(|x| x.parse().unwrap())
+            .collect();
+        let (page_w, page_h) = (view_box[2], view_box[3]);
+        let mut seen = 0;
+        for (at, _) in svg.match_indices("<text ") {
+            let text = svg[at..].split('>').next().unwrap();
+            let after = &svg[at..];
+            let rect = after[after.find("<rect ").unwrap()..]
+                .split('>')
+                .next()
+                .unwrap();
+            let (x, y, size, run) = (
+                num(text, "x"),
+                num(text, "y"),
+                num(text, "font-size"),
+                num(text, "textLength"),
+            );
+            let (left, top, width) = (num(rect, "x"), num(rect, "y"), num(rect, "width"));
+            assert_eq!(attr(text, "lengthAdjust"), Some("spacingAndGlyphs"));
+            println!(
+                "{name}: label at {x:.4} runs {run:.4} m in a view {width:.4} m wide, font {size:.4} m"
+            );
+            assert!(
+                x >= left && x + run <= left + width,
+                "{name}: {text} past {rect}"
+            );
+            assert!(x + run <= page_w, "{name}: {text} off the page");
+            assert!(y <= top && y - size >= 0.0 && y <= page_h, "{name}: {text}");
+            assert!(size > 0.0, "{name}: {text}");
+            seen += 1;
+        }
+        assert_eq!(seen, 3, "{name}: three labels");
+        labels += seen;
+    }
+    assert!(labels > 0);
+    let _ = std::fs::remove_dir_all(&dir);
 }

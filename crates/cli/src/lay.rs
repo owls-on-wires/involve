@@ -372,6 +372,16 @@ const PAD: f64 = 0.08;
 /// views, as a fraction of the largest extent.
 const BAND: f64 = 0.12;
 
+/// A label's advance per character, in ems: sans-serif's widest lowercase
+/// and digits run about 0.55 em on average (`DejaVu Sans`, Helvetica), so 0.6
+/// bounds the label's run, and the label is written `textLength` long,
+/// its characters at this advance, so every renderer draws it that long.
+/// Its font is sized so that length fits its own view's width (rung
+/// AK.13b, AK.12's verifier's note 1: sized to the whole lay, 5-drum's
+/// narrow front view's label ran over the side view's and the top's off
+/// the page).
+const GLYPH: f64 = 0.6;
+
 /// The extent of a lay with none (one point, or no cords): a centimetre,
 /// so the picture still has a size.
 const POINT_EXTENT: f64 = 0.01;
@@ -490,6 +500,23 @@ impl Frame {
     }
 }
 
+/// A view's label: "front: x across, z up (m)".
+fn label(name: &str, h: usize, v: usize) -> String {
+    format!("{name}: {} across, {} up (m)", AXES[h], AXES[v])
+}
+
+/// A label's font size and its run (m): 0.45 of the band, or less so that
+/// its characters at [`GLYPH`] ems each fit `width`, its view's.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a label's few dozen characters, exact in f64"
+)]
+fn label_size(label: &str, band: f64, width: f64) -> (f64, f64) {
+    let n = label.chars().count() as f64;
+    let size = (0.45 * band).min(width / (n * GLYPH));
+    (size, (n * GLYPH * size).min(width))
+}
+
 impl Lay {
     /// `--lay-svg`'s picture (rung AK.12): the cords' polylines through
     /// their places (a closed cord's first again at its end) and their
@@ -585,15 +612,17 @@ impl Lay {
             "<g data-view=\"{name}\" data-across=\"{}\" data-up=\"{}\">",
             AXES[h], AXES[v]
         );
+        let (size, length) = label_size(&label(name, h, v), band, frame.width(h));
         let _ = writeln!(
             s,
             "<text x=\"{}\" y=\"{}\" font-family=\"sans-serif\" font-size=\"{}\" \
-             fill=\"#333333\">{name}: {} across, {} up (m)</text>",
+             textLength=\"{}\" lengthAdjust=\"spacingAndGlyphs\" \
+             fill=\"#333333\">{}</text>",
             num(left),
             num(top - 0.3 * band),
-            num(0.45 * band),
-            AXES[h],
-            AXES[v]
+            num(size),
+            num(length),
+            label(name, h, v)
         );
         let _ = writeln!(
             s,
