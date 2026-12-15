@@ -1947,12 +1947,12 @@ fn cable(v: &Json, path: Path, bodies: &[Body]) -> Result<TendonCable, SceneErro
                 o.get(key).map_or("nothing".into(), Json::brief),
                 format!("{key} > 0"),
                 // a number's bound says where it goes, the sign or a x1000 slip named (rung AK.10,
-                // AK.9's verifier's note 5: "-5" was told "above 0", which the bound then refused)
-                match (key, o.get(key).and_then(Json::as_f64)) {
-                    ("EA", Some(x)) => crate::validate::EA.adjustment(x),
-                    ("EA", None) => "set `EA` above 0 (N): the cord's axial stiffness".into(),
-                    (_, Some(x)) => crate::validate::DIAMETER.adjustment(x),
-                    _ => "set `diameter` above 0 (m)".into(),
+                // AK.9's verifier's note 5: "-5" was told "above 0", which the bound then refused);
+                // the bound's two ends, "set `EA` between 1e-3 and 1e9 N" (rung AK.13b)
+                if key == "EA" {
+                    crate::validate::EA.between(key, o.get(key).and_then(Json::as_f64))
+                } else {
+                    crate::validate::DIAMETER.between(key, o.get(key).and_then(Json::as_f64))
                 },
             ));
         }

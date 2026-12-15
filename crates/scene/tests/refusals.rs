@@ -422,7 +422,8 @@ fn stability_md_quotes_the_count() {
 /// Rung AK.10 (AK.9's verifier's notes 5 and 6): three adjustments that,
 /// followed, led to another refusal or to nothing.  A cord's `EA` of -5 was
 /// told "set `EA` above 0", which the bound then refused at 1e-4: its
-/// adjustment is now the bound's, the sign flip named.  A node's `body` in
+/// adjustment is now the bound's two ends, "set `EA` between 1e-3 and 1e9
+/// N" (rung AK.13b), the sign flip named.  A node's `body` in
 /// a scene with no bodies offered "the scene's bodies: none": it now says
 /// to add one first.  A bound whose unit carries a qualifier read "lower it
 /// to 1000 m (each component) or less": the qualifier follows the bound's
@@ -448,13 +449,23 @@ fn an_adjustment_followed_leads_to_a_scene_that_reads() {
     let a = r#"{"name": "A", "kind": "fixed"}"#;
     let e = refusal(&cord("-5", a));
     assert_eq!(e.field, "tendons.cables[0](c).EA", "{e}");
-    assert_eq!(
-        e.adjust,
-        involve_scene::validate::EA.adjustment(-5.0),
-        "the bound's own adjustment"
+    // the bound's two ends (rung AK.13b): "set `EA` between 1e-3 and 1e9 N", derived
+    let ea = involve_scene::validate::EA;
+    assert!(
+        e.adjust
+            .starts_with(&format!("set `EA` between {:e} and {:e} N", ea.lo, ea.hi)),
+        "{e}"
     );
+    assert_eq!(e.adjust, ea.between("EA", Some(-5.0)), "the bound's own");
     assert!(
         e.adjust.contains("with its sign flipped, 5, is inside"),
+        "{e}"
+    );
+    // at 0, no slip lands inside: the bound alone
+    let e = refusal(&cord("0", a));
+    assert_eq!(
+        e.adjust,
+        format!("set `EA` between {:e} and {:e} N", ea.lo, ea.hi),
         "{e}"
     );
     // followed, it reads

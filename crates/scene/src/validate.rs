@@ -40,7 +40,6 @@
 //! length) or on its norm (a direction, which the model makes unit).
 
 use std::collections::{HashMap, HashSet};
-use std::fmt::Write as _;
 
 use crate::error::{Path, SceneError};
 use crate::json::Json;
@@ -117,15 +116,46 @@ impl Limit {
         } else {
             format!("raise it to {}{unit} or more{qualifier}", show(self.lo))
         };
+        out.push_str(&self.slip(x));
+        out
+    }
+
+    /// " (the value with its sign flipped, 5, is inside)": the first of
+    /// the slips [`Limit::adjustment`] names that lands `x` inside, or
+    /// nothing.
+    fn slip(&self, x: f64) -> String {
         let slips = [
             (-x, "with its sign flipped"),
             (x / 1000.0, "divided by 1000"),
             (x * 1000.0, "multiplied by 1000"),
         ];
-        if let Some((y, how)) = slips.iter().find(|(y, _)| y.abs() > 0.0 && self.admits(*y)) {
-            let _ = write!(out, " (the value {how}, {}, is inside)", show(*y));
-        }
-        out
+        slips
+            .iter()
+            .find(|(y, _)| y.abs() > 0.0 && self.admits(*y))
+            .map_or_else(String::new, |(y, how)| {
+                format!(" (the value {how}, {}, is inside)", show(*y))
+            })
+    }
+
+    /// What to change field `key`'s value `x` to when a rule before this
+    /// bound refused it (a cord's `EA` not above 0, rung AK.13b, AK.9's
+    /// verifier's note 5): "set `EA` between 1e-3 and 1e9 N", the bound
+    /// itself, never "above 0", which the bound would refuse next; a slip
+    /// named as [`Limit::adjustment`] names it.
+    #[must_use]
+    pub fn between(&self, key: &str, x: Option<f64>) -> String {
+        let (unit, qualifier) = match self.unit.split_once(" (") {
+            Some((u, q)) => (format!(" {u}"), format!(" ({q}")),
+            None if self.unit.is_empty() => (String::new(), String::new()),
+            None => (format!(" {}", self.unit), String::new()),
+        };
+        let lo = if self.open_lo { "above " } else { "" };
+        format!(
+            "set `{key}` between {lo}{} and {}{unit}{qualifier}{}",
+            show(self.lo),
+            show(self.hi),
+            x.map_or_else(String::new, |x| self.slip(x))
+        )
     }
 }
 
