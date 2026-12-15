@@ -1648,13 +1648,17 @@ fn an_unbounded_deflection_names_the_remedy_of_its_source() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A withheld patch's reason names its own entry (`withheld-K`, as the
-/// document's `withheld` list writes it), never a kept guide's name (AK.4's
-/// verifier's note 5, ruled for AK.7): on a box from 999 to 1001 m some
+/// A withheld patch's reason names the patch by its kind and facet count,
+/// never by the one-guide scene's path the judge read it in (AK.4's third
+/// verifier's note 5: `guides[0](edge-11)` repeated across withheld lines
+/// and equalled a printed guide's name; AK.7 named it `withheld-K`, rung
+/// AK.13b drops the provisional name): on a box from 999 to 1001 m some
 /// patches are withheld by the format's bound on a guide's numbers, whose
-/// refusal gives the field's path.
+/// refusal gives the field, and others print.  No withheld reason, in the
+/// document or on stderr, contains a printed guide's name; each entry is
+/// still the document's `withheld-K`.
 #[test]
-fn a_withheld_patchs_reason_names_its_own_entry() {
+fn a_withheld_patchs_reason_names_it_by_kind_and_facets() {
     let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "guides-withheld-name");
     let pose = Pose {
         position: [0.0, 0.0, involve_scene::validate::GUIDE.hi - 1.0],
@@ -1667,13 +1671,28 @@ fn a_withheld_patchs_reason_names_its_own_entry() {
     };
     let stl = dir.join("box_999_to_1001.stl");
     std::fs::write(&stl, generate(&shape, &pose).unwrap().stl()).unwrap();
-    let (code, out, err) = guides_at(&[&stl.display().to_string(), "--json"]);
+    let path = stl.display().to_string();
+    let (code, out, err) = guides_at(&[&path, "--json"]);
     assert_eq!(code, 0, "{err}");
     let doc = loads(&out).unwrap();
     let Some(Json::Array(withheld)) = doc.get("withheld") else {
         panic!("{out}")
     };
-    let mut named = 0;
+    let Some(Json::Array(printed)) = doc.get("guides") else {
+        panic!("{out}")
+    };
+    let printed_names: Vec<&str> = printed
+        .iter()
+        .filter_map(|g| g.get("name").and_then(Json::as_str))
+        .collect();
+    assert!(!printed_names.is_empty() && !withheld.is_empty(), "{out}");
+    let (_, _, text_err) = guides_at(&[&path]);
+    let lines: Vec<&str> = text_err
+        .lines()
+        .filter(|l| l.starts_with("withheld: "))
+        .collect();
+    assert_eq!(lines.len(), withheld.len(), "{text_err}");
+    let mut fields = 0;
     for (k, w) in withheld.iter().enumerate() {
         let why = w.get("why").and_then(Json::as_str).unwrap_or_default();
         let own = format!("withheld-{}", k + 1);
@@ -1683,15 +1702,31 @@ fn a_withheld_patchs_reason_names_its_own_entry() {
                 .and_then(Json::as_str),
             Some(own.as_str())
         );
-        if let Some(i) = why.find("guides[0](") {
-            let rest = &why[i + "guides[0](".len()..];
-            let name = &rest[..rest.find(')').unwrap_or(rest.len())];
-            println!("{own}: {why}");
-            assert_eq!(name, own, "{why}");
-            named += 1;
+        let kind = w.get("kind").and_then(Json::as_str).unwrap_or_default();
+        let count = match (
+            w.get("facets").and_then(Json::as_f64),
+            w.get("edges").and_then(Json::as_f64),
+        ) {
+            (Some(1.0), _) => "1 facet".to_string(),
+            (Some(n), _) => format!("{n} facets"),
+            (_, Some(1.0)) => "1 edge".to_string(),
+            (_, Some(n)) => format!("{n} edges"),
+            _ => panic!("no count: {w:?}"),
+        };
+        println!("{own}: {why}");
+        assert!(!why.contains("guides[0]") && !why.contains(&own), "{why}");
+        for n in &printed_names {
+            assert!(!why.contains(n), "{n} in {why}");
+            assert!(!lines[k].contains(n), "{n} in {}", lines[k]);
         }
+        if why.starts_with("the scene format refuses it: ") {
+            let said = format!("the {kind} of {count}, its ");
+            assert!(why.contains(&said), "{said} not in {why}");
+            fields += 1;
+        }
+        assert!(lines[k].ends_with(why), "{} against {why}", lines[k]);
     }
-    assert!(named > 0, "no withheld reason gives a path: {out}");
+    assert!(fields > 0, "no withheld reason gives a field: {out}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

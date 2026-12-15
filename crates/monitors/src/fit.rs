@@ -329,6 +329,20 @@ fn read_guide(entry: &str, deflection: f64) -> Result<(Guide, f64), String> {
         .ok_or_else(|| "the scene reader read no guide".into())
 }
 
+/// A reader's refusal of a withheld candidate with its one-guide scene's
+/// path (`bodies[0](Part).guides[0](withheld-3).point[2]`) said as the
+/// patch it is, by kind and facet count (`the face of 2 facets, its
+/// point[2]`): the scene is the judge's own, not the user's, so its body
+/// and its provisional name are nothing the user can find (AK.4's third
+/// verifier's note 5, rung AK.13b: the name repeated across withheld lines
+/// and could read as a printed guide's).
+fn unnamed(why: &str, provisional: &str, p: &Patch) -> String {
+    let at = format!("bodies[0](Part).guides[0]({provisional})");
+    let patch = format!("the {} of {}", p.shape.kind(), count_words(p.count));
+    why.replace(&format!("{at}."), &format!("{patch}, its "))
+        .replace(&at, &patch)
+}
+
 /// Why a verdict refuses, in its own numbers.
 fn why(v: &GuideVerdict) -> String {
     format!(
@@ -383,11 +397,12 @@ pub fn judge_at_most(
     let d = declared(deflection);
     let (mut kept, mut withheld): (Vec<Kept>, Vec<Withheld>) = (Vec::new(), Vec::new());
     for p in candidates {
-        // judged under the name it prints with if withheld, so a refusal's
-        // field path (`guides[0](withheld-3).point[0]`) names that entry,
-        // not a kept guide's name it would have taken (AK.4's verifier's
-        // note 5, ruled for AK.7); a kept one is written again under its
-        // own (the verdict does not read the name)
+        // judged under the name its entry prints with if withheld, never a
+        // kept guide's name it would have taken (AK.4's verifier's note 5,
+        // ruled for AK.7), and a refusal's path names the patch by kind
+        // and facet count, not by that provisional name (rung AK.13b,
+        // [`unnamed`]); a kept one is written again under its own (the
+        // verdict does not read the name)
         let provisional = format!("withheld-{}", withheld.len() + 1);
         let e = entry(p, &provisional);
         let verdict = read_guide(&e, d).and_then(|(g, spacing)| {
@@ -427,7 +442,7 @@ pub fn judge_at_most(
             Err(w) => withheld.push(Withheld {
                 patch: p.clone(),
                 entry: e,
-                why: w,
+                why: unnamed(&w, &provisional, p),
             }),
         }
     }
