@@ -2831,7 +2831,7 @@ pub fn name_of(path: &str) -> &str {
 }
 
 /// The reader's table for a dataclass section, if `section` is one.
-fn table_of(section: &str) -> Option<&'static [normalize::Field]> {
+pub(crate) fn table_of(section: &str) -> Option<&'static [normalize::Field]> {
     match section {
         "bodies[]" => Some(normalize::BODY),
         "cables[]" => Some(normalize::CABLE),
@@ -4897,5 +4897,405 @@ mod tests {
                 near_misses(&t)
             );
         }
+    }
+
+    // ---- rung AK.8: the JSON Schema against the reader (crate::schema) ----
+
+    /// Which objects [`find_where`] takes: an object's fields.
+    type Pick<'p> = &'p dyn Fn(&[(String, Json)]) -> bool;
+
+    /// The first object at `section` (a pattern) in `doc` that `pick` takes.
+    fn find_where<'a>(doc: &'a mut Json, section: &str, pick: Pick) -> Option<&'a mut Json> {
+        fn walk<'a>(v: &'a mut Json, parts: &[&str], pick: Pick) -> Option<&'a mut Json> {
+            match parts.split_first() {
+                None => match v {
+                    Json::Object(kv) if pick(kv) => Some(v),
+                    _ => None,
+                },
+                Some((first, rest)) => {
+                    let (name, items) = match first.strip_suffix("[]") {
+                        Some(n) => (n, true),
+                        None => (*first, false),
+                    };
+                    let Json::Object(kv) = v else { return None };
+                    let child = kv.iter_mut().find(|(k, _)| k == name).map(|(_, c)| c)?;
+                    if items {
+                        let Json::Array(a) = child else { return None };
+                        a.iter_mut().find_map(|x| walk(x, rest, pick))
+                    } else {
+                        walk(child, rest, pick)
+                    }
+                }
+            }
+        }
+        let parts: Vec<&str> = if section.is_empty() {
+            Vec::new()
+        } else {
+            section.split('.').collect()
+        };
+        walk(doc, &parts, pick)
+    }
+
+    /// The schema's verdict and the reader's on `doc`: (schema refuses,
+    /// reader refuses, the reader's refusal).
+    fn verdicts(schema: &Json, doc: &Json) -> (bool, bool, String) {
+        let s = crate::schema::validate(schema, doc).is_err();
+        match read(doc) {
+            Ok(_) => (s, false, String::new()),
+            Err(e) => (s, true, e.to_string()),
+        }
+    }
+
+    /// The value past `l` on the side where it bounds the schema's range
+    /// `r` (its top, else its bottom), whole for an integer field; `None`
+    /// where `l` is inside another limit of the same number on both sides.
+    #[allow(
+        clippy::float_cmp,
+        reason = "the range's ends are the limits' own constants, copied"
+    )]
+    fn past(l: &Limit, norm: bool, r: crate::schema::Range, int: bool) -> Option<Json> {
+        let (lo, open_lo, hi) = if norm {
+            (-l.hi, false, l.hi)
+        } else {
+            (l.lo, l.open_lo, l.hi)
+        };
+        let x = if hi == r.hi {
+            if int { hi + 1.0 } else { hi * 2.0 + 1.0 }
+        } else if lo == r.lo && open_lo == r.open_lo {
+            if open_lo { lo } else { lo - lo.abs().max(1.0) }
+        } else {
+            return None;
+        };
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "an integer field's bound, at most 1e9, plus one"
+        )]
+        Some(if int {
+            Json::Int(x as i64)
+        } else {
+            Json::Float(x)
+        })
+    }
+
+    /// `orig` (a field's value in the every-field scene) with `x` where
+    /// `route` puts a limit's number: the number itself, a vector's first
+    /// component, a list's first item, a table's last row's column (its last
+    /// number for the field's own limits), an inertia's first diagonal or
+    /// product.  `None` where the value has no such place (a table field
+    /// given as a plain number).
+    fn place(orig: &Json, route: &crate::schema::Route, x: &Json, n: usize) -> Option<Json> {
+        use crate::schema::Route;
+        let mut v = orig.clone();
+        match (route, &mut v) {
+            (Route::Own, Json::Int(_) | Json::Float(_) | Json::Null) => return Some(x.clone()),
+            (Route::Own, Json::Array(items)) => match items.last_mut() {
+                Some(Json::Array(row)) => *row.last_mut()? = x.clone(),
+                Some(_) => items[0] = x.clone(),
+                None => return None,
+            },
+            (Route::Column(i), Json::Array(items)) => {
+                let Some(Json::Array(row)) = items.last_mut() else {
+                    return None;
+                };
+                *row.get_mut(*i)? = x.clone();
+            }
+            (Route::Diagonal | Route::Products, Json::Array(items)) => {
+                let off = usize::from(*route == Route::Products);
+                match items.first_mut() {
+                    Some(Json::Array(row)) => *row.get_mut(off)? = x.clone(),
+                    Some(_) => *items.get_mut(off)? = x.clone(),
+                    None => return None,
+                }
+            }
+            (Route::Count, Json::Array(items)) => {
+                let last = items.last()?.clone();
+                items.resize(n, last);
+            }
+            (Route::Switch, _) => return Some(Json::Int(2)),
+            _ => return None,
+        }
+        Some(v)
+    }
+
+    /// Each limit's out-of-range value is refused by both the schema and
+    /// the reader (the pass line of rung AK.8): every (field, limit) the
+    /// schema holds is probed just past the limit where it bounds the
+    /// field's range, at the place its route says, in the every-field scene;
+    /// every limit of `LIMITS` the schema holds is probed at least once, and
+    /// the relational ones (`schema::RELATIONAL`) are the reader's alone.
+    #[test]
+    fn each_limit_out_of_range_is_refused_by_the_schema_and_the_reader() {
+        use crate::schema::{self, NORMS, Route};
+        let sch = schema::schema().unwrap();
+        let base = every_field();
+        assert_eq!(schema::validate(&sch, &base), Ok(()));
+        let mut held: BTreeSet<&str> = BTreeSet::new();
+        let (mut probes, mut by_words, mut inside) = (0, 0, Vec::new());
+        for fld in FIELDS {
+            let (section, key) = (section_of(fld.path), name_of(fld.path));
+            let orig = find_slot(&mut base.clone(), section, key).clone();
+            let routes = schema::routes(fld).unwrap();
+            let int = fld.ty.starts_with("integer");
+            for (name, route) in &routes {
+                if *route == Route::Relational {
+                    continue;
+                }
+                let l = limit(name).unwrap();
+                let together: Vec<&str> = routes
+                    .iter()
+                    .filter(|(_, r)| r == route)
+                    .map(|(n, _)| *n)
+                    .collect();
+                let (x, n) = match route {
+                    Route::Count => {
+                        let r = schema::range_named(&together).unwrap();
+                        #[expect(
+                            clippy::cast_possible_truncation,
+                            clippy::cast_sign_loss,
+                            reason = "a count's bound, at most 1024, plus one"
+                        )]
+                        let n = r.hi as usize + 1;
+                        (Json::Null, n)
+                    }
+                    Route::Switch => (Json::Int(2), 0),
+                    _ => {
+                        let r = schema::range_named(&together).unwrap();
+                        let Some(x) = past(l, NORMS.contains(name), r, int) else {
+                            inside.push(format!("{} {name}", fld.path));
+                            continue;
+                        };
+                        (x, 0)
+                    }
+                };
+                let Some(probe) = place(&orig, route, &x, n) else {
+                    inside.push(format!(
+                        "{} {name} (no place in {})",
+                        fld.path,
+                        orig.brief()
+                    ));
+                    continue;
+                };
+                let mut doc = base.clone();
+                *find_slot(&mut doc, section, key) = probe.clone();
+                let (by_schema, by_reader, why) = verdicts(&sch, &doc);
+                assert!(
+                    by_schema && by_reader,
+                    "{} {name} ({route:?}) at {}: the schema refuses it {by_schema}, the reader \
+                     {by_reader} ({why})",
+                    fld.path,
+                    probe.brief()
+                );
+                probes += 1;
+                if why.contains(&l.expected()) {
+                    by_words += 1;
+                }
+                held.insert(name);
+            }
+        }
+        for (n, _) in LIMITS {
+            let relational = schema::RELATIONAL.iter().any(|(_, l, _)| l == n);
+            assert!(
+                held.contains(n) || relational,
+                "{n}: no probe of it refused by both"
+            );
+        }
+        println!(
+            "{probes} probes, each refused by both ({by_words} by the reader in the limit's own \
+             words), {} limits held of {}; not probed (inside another limit of the same number, \
+             or no place): {inside:?}",
+            held.len(),
+            LIMITS.len()
+        );
+    }
+
+    /// The probes of `each_bound_is_the_validators` (every number of a
+    /// field, or its last, at +-1e30): whatever the schema refuses the
+    /// reader refuses - the schema is never stricter than the reader.
+    #[test]
+    fn the_schema_refuses_no_value_the_reader_takes() {
+        let sch = crate::schema::schema().unwrap();
+        let base = every_field();
+        let (mut refused, mut stricter) = (0, Vec::new());
+        for fld in FIELDS {
+            let (section, key) = (section_of(fld.path), name_of(fld.path));
+            let orig = find_slot(&mut base.clone(), section, key).clone();
+            let probes = [
+                (1e30, 1_000_000_000_000i64),
+                (-1e30, -1_000_000_000_000),
+                (0.0, 0),
+            ]
+            .into_iter()
+            .flat_map(|(x, i)| [every_number(&orig, x, i), last_number(&orig, x, i)]);
+            for probe in probes {
+                let mut doc = base.clone();
+                *find_slot(&mut doc, section, key) = probe.clone();
+                let (by_schema, by_reader, _) = verdicts(&sch, &doc);
+                if by_schema && !by_reader {
+                    stricter.push(format!(
+                        "{} = {}: {:?}",
+                        fld.path,
+                        probe.brief(),
+                        crate::schema::validate(&sch, &doc)
+                    ));
+                }
+                refused += usize::from(by_schema);
+            }
+        }
+        assert!(
+            stricter.is_empty(),
+            "the schema refuses what the reader takes:\n{}",
+            stricter.join("\n")
+        );
+        println!("{refused} probes the schema refused, each the reader too");
+    }
+
+    /// Each required field's removal is refused by both the schema and the
+    /// reader (the pass line of rung AK.8): a field required everywhere from
+    /// the first object that has it; one a discriminator's value requires
+    /// (`schema::KINDED`) from the first object of that value, each value
+    /// found in the every-field scene; one another field needs
+    /// (`schema::DEPENDENT`) from the first object that gives that field.
+    /// Every field a kind requires (`Need::OnKind`) is listed under it.
+    #[test]
+    fn each_required_field_removed_is_refused_by_the_schema_and_the_reader() {
+        use crate::schema::{self, DEPENDENT, KINDED};
+        let sch = schema::schema().unwrap();
+        let base = every_field();
+        let kinded = |path: &str| {
+            let (section, key) = (section_of(path), name_of(path));
+            KINDED.iter().any(|(p, _, kinds)| {
+                kinds.iter().any(|(_, fs)| {
+                    fs.iter().any(|f| {
+                        // `twist.radius` under `tendons.cables[].nodes[]`
+                        let full = format!("{p}.{f}");
+                        full == path || (*p == section && *f == key)
+                    })
+                })
+            }) || DEPENDENT
+                .iter()
+                .any(|(p, _, needs)| *p == section && needs.contains(&key))
+        };
+        let mut removals = Vec::new();
+        for fld in FIELDS {
+            if let Need::OnKind(_) = fld.need {
+                assert!(
+                    kinded(fld.path),
+                    "{}: required on a kind KINDED does not list",
+                    fld.path
+                );
+            }
+            let req = match fld.need {
+                Need::Required => true,
+                Need::Table => need_text(fld) == "required",
+                _ => false,
+            };
+            if !req || kinded(fld.path) {
+                continue;
+            }
+            let (section, key) = (section_of(fld.path), name_of(fld.path));
+            let mut doc = base.clone();
+            let Some(Json::Object(kv)) = find_mut(&mut doc, section, key) else {
+                panic!("{}: not in the every-field scene", fld.path)
+            };
+            kv.retain(|(k, _)| k != key);
+            removals.push((fld.path.to_string(), doc));
+        }
+        for (section, disc, kinds) in KINDED {
+            for (kind, fields) in *kinds {
+                for f in *fields {
+                    let mut doc = base.clone();
+                    let Some(Json::Object(kv)) = find_where(&mut doc, section, &|kv| {
+                        kv.iter()
+                            .any(|(k, v)| k == disc && v.as_str() == Some(kind))
+                            && f.split_once('.')
+                                .is_none_or(|(o, _)| kv.iter().any(|(k, _)| k == o))
+                    }) else {
+                        panic!("{section}: no {disc} {kind:?} in the every-field scene (for {f})")
+                    };
+                    match f.split_once('.') {
+                        None => kv.retain(|(k, _)| k != f),
+                        Some((o, n)) => {
+                            if let Some((_, Json::Object(inner))) =
+                                kv.iter_mut().find(|(k, _)| k == o)
+                            {
+                                inner.retain(|(k, _)| k != n);
+                            }
+                        }
+                    }
+                    removals.push((format!("{section}.{f} on {disc} {kind}"), doc));
+                }
+            }
+        }
+        for (section, given, needs) in DEPENDENT {
+            for n in *needs {
+                let mut doc = base.clone();
+                let Some(Json::Object(kv)) =
+                    find_where(&mut doc, section, &|kv| kv.iter().any(|(k, _)| k == given))
+                else {
+                    panic!("{section}: none gives {given}")
+                };
+                kv.retain(|(k, _)| k != n);
+                removals.push((format!("{section}.{n} beside {given}"), doc));
+            }
+        }
+        for (what, doc) in &removals {
+            let (by_schema, by_reader, why) = verdicts(&sch, doc);
+            assert!(
+                by_schema && by_reader,
+                "{what} removed: the schema refuses it {by_schema}, the reader {by_reader} ({why}); \
+                 the schema: {:?}",
+                crate::schema::validate(&sch, doc)
+            );
+        }
+        println!("{} removals, each refused by both", removals.len());
+    }
+
+    /// A field the reader keeps as read (`schema::kept_as_read`) takes a
+    /// value of any type, so its schema asserts none.
+    #[test]
+    fn a_field_kept_as_read_takes_any_value() {
+        let base = every_field();
+        let mut n = 0;
+        for fld in FIELDS.iter().filter(|f| crate::schema::kept_as_read(f)) {
+            let (section, key) = (section_of(fld.path), name_of(fld.path));
+            for v in [
+                Json::Str("anything".into()),
+                Json::Int(5),
+                Json::Object(vec![("a".into(), Json::Null)]),
+            ] {
+                let mut doc = base.clone();
+                *find_slot(&mut doc, section, key) = v.clone();
+                read(&doc).unwrap_or_else(|e| panic!("{} = {}: {e}", fld.path, v.brief()));
+            }
+            n += 1;
+        }
+        assert!(n > 0, "no field is kept as read");
+    }
+
+    /// The objects the schema closes (`additionalProperties: false`,
+    /// `schema::CLOSED`) are those whose unknown field the reader refuses:
+    /// an unknown field added to the first object of each section of the
+    /// every-field scene is refused by both or by neither.
+    #[test]
+    fn the_closed_objects_are_the_readers() {
+        let sch = crate::schema::schema().unwrap();
+        let base = every_field();
+        let mut wrong = Vec::new();
+        for (section, _, _) in SECTIONS {
+            let mut doc = base.clone();
+            let Some(Json::Object(kv)) = find_where(&mut doc, section, &|_| true) else {
+                panic!("{section}: no object in the every-field scene")
+            };
+            kv.push(("zz_not_a_field".into(), Json::Int(1)));
+            let (by_schema, by_reader, why) = verdicts(&sch, &doc);
+            let closed = crate::schema::CLOSED.contains(section);
+            if by_reader != closed || by_schema != closed {
+                wrong.push(format!(
+                    "{section:?}: CLOSED says {closed}, the reader refuses an unknown field \
+                     {by_reader} ({why}), the schema {by_schema}"
+                ));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 }

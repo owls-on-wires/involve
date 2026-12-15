@@ -43,6 +43,9 @@
 //! - [`format`](mod@format): the format's reference - every field, its type, its
 //!   default, its bound and its meaning - from which `docs/scene-format.md`
 //!   is written (rung V.9; its tests hold it to the reader and the rules).
+//! - [`schema`]: the format as a JSON Schema 2020-12 document written from
+//!   the same tables (rung AK.8; `docs/scene.schema.json`, `involve
+//!   schema`), and the validator for the subset of the vocabulary it uses.
 //! - [`stl`]: binary and ASCII STL into an indexed mesh with trimesh's
 //!   vertex merge, so the arrays equal those `proximity.MeshQuery` is built
 //!   from.
@@ -63,6 +66,7 @@ pub mod members;
 mod model;
 mod normalize;
 mod read;
+pub mod schema;
 pub mod stl;
 pub mod tendons;
 pub mod validate;

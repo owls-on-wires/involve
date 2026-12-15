@@ -1,0 +1,353 @@
+//! The scene format's JSON Schema (rung AK.8 of 1.25.0): every field's type
+//! words have a mapping and every limit a route; the validator reads the
+//! subset it was written for and refuses any other keyword; and every
+//! committed scene the reader takes, the schema takes (the scenes under
+//! `docs/examples/`, `tests/ladders/`, `tests/design/`, `tests/smoke/`,
+//! `tests/format/` and this crate's fixtures; the packed examples under
+//! `examples/` are `crates/involve/tests/schema.rs`'s, which reads the
+//! containers).  The probes of each bound and each required field, refused
+//! by both the schema and the reader, are `crate::format`'s unit tests
+//! (they splice the every-field scene those tests build).
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
+mod common;
+
+use std::path::{Path, PathBuf};
+
+use involve_scene::format::FIELDS;
+use involve_scene::json::{Json, loads};
+use involve_scene::schema::{
+    self, Alt, Base, KEYWORDS, Pattern, RELATIONAL, Route, parse_type, routes, validate,
+};
+use involve_scene::validate::LIMITS;
+use involve_scene::{READ_VERSIONS, Scene};
+
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn the_schema() -> Json {
+    schema::schema().unwrap_or_else(|e| panic!("the schema: {e}"))
+}
+
+/// Every row's type words parse, and an unknown phrase is an error that
+/// names it (the pass line's "a test fails on any `ty` phrase without a
+/// mapping").
+#[test]
+fn every_type_phrase_has_a_mapping() {
+    let mut unmapped = Vec::new();
+    for f in FIELDS {
+        if let Err(e) = parse_type(f.ty) {
+            unmapped.push(format!("{}: {e}", f.path));
+        }
+    }
+    assert!(
+        unmapped.is_empty(),
+        "type words with no mapping:\n{}",
+        unmapped.join("\n")
+    );
+    for words in [
+        "a frobnicator",
+        "number (m) or a frobnicator",
+        "[[t, q]] (s)",
+        "[x, y, z",
+    ] {
+        let e = parse_type(words).expect_err(words);
+        assert!(e.contains("no mapping"), "{words}: {e}");
+    }
+    // a few phrases' readings, as the schema writes them
+    assert_eq!(
+        parse_type("number (N; a joint spring's N m on a hinge)").unwrap(),
+        vec![Alt::Base(Base::Number)]
+    );
+    assert_eq!(
+        parse_type("\"right\", \"left\" or null").unwrap(),
+        vec![
+            Alt::Literal(Json::Str("right".into())),
+            Alt::Literal(Json::Str("left".into())),
+            Alt::Literal(Json::Null)
+        ]
+    );
+    assert_eq!(
+        parse_type("3x3 (or 9 numbers) (kg m^2) or null").unwrap(),
+        vec![Alt::Base(Base::Inertia), Alt::Literal(Json::Null)]
+    );
+    assert_eq!(
+        parse_type("true, 1, -1 or null").unwrap(),
+        vec![
+            Alt::Literal(Json::Bool(true)),
+            Alt::Literal(Json::Int(1)),
+            Alt::Literal(Json::Int(-1)),
+            Alt::Literal(Json::Null)
+        ]
+    );
+}
+
+/// Every limit a row names reaches the schema by one route, and every
+/// limit of `LIMITS` is named by a row; the relational ones are the only
+/// limits the schema does not hold, each named with its reason.
+#[test]
+fn every_limit_has_a_route() {
+    let mut used = std::collections::BTreeSet::new();
+    for f in FIELDS {
+        let r = routes(f).unwrap_or_else(|e| panic!("{e}"));
+        // each limit by one route at least (a table's limit may bound its
+        // plain number and a column), and no route a limit the row does not name
+        for n in f.limits {
+            assert!(
+                r.iter().any(|(x, _)| x == n),
+                "{}: {n} has no route",
+                f.path
+            );
+        }
+        for (n, _) in &r {
+            assert!(f.limits.contains(n), "{}: a route for {n}", f.path);
+        }
+        for (n, route) in r {
+            if route != Route::Relational {
+                used.insert(n);
+            }
+        }
+    }
+    for (n, _) in LIMITS {
+        let relational = RELATIONAL.iter().any(|(_, l, _)| l == n);
+        assert!(
+            used.contains(n) || relational,
+            "{n}: no field takes it into the schema, and it is not relational"
+        );
+    }
+    let only_relational: Vec<&str> = LIMITS
+        .iter()
+        .map(|(n, _)| *n)
+        .filter(|n| !used.contains(n))
+        .collect();
+    println!("limits the schema does not hold (the reader's): {only_relational:?}");
+}
+
+/// The schema uses the subset's keywords only (the validator would refuse
+/// any other), declares 2020-12, and its version is the reader's.
+#[test]
+fn the_schema_is_in_the_subset_and_declares_its_dialect() {
+    /// The keywords of the schema `v` (a name map's keys, `properties`'
+    /// and `dependentRequired`'s, are names, and a `default` is data).
+    fn keys(v: &Json, names: bool, out: &mut Vec<String>) {
+        match v {
+            Json::Object(kv) => {
+                for (k, x) in kv {
+                    if names {
+                        keys(x, false, out);
+                        continue;
+                    }
+                    out.push(k.clone());
+                    match k.as_str() {
+                        "default" | "enum" | "required" | "dependentRequired" => {}
+                        "properties" => keys(x, true, out),
+                        _ => keys(x, false, out),
+                    }
+                }
+            }
+            Json::Array(a) => a.iter().for_each(|x| keys(x, false, out)),
+            _ => {}
+        }
+    }
+    let s = the_schema();
+    let mut all = Vec::new();
+    keys(&s, false, &mut all);
+    let outside: Vec<&String> = all
+        .iter()
+        .filter(|k| !KEYWORDS.contains(&k.as_str()))
+        .collect();
+    assert!(
+        outside.is_empty(),
+        "keywords outside the subset: {outside:?}"
+    );
+    assert_eq!(
+        s.get("$schema").and_then(Json::as_str),
+        Some(schema::DIALECT)
+    );
+    let v = s
+        .get("properties")
+        .and_then(|p| p.get("involve_scene"))
+        .and_then(|p| p.get("enum"));
+    assert_eq!(
+        v,
+        Some(&Json::Array(
+            READ_VERSIONS.iter().map(|x| Json::Int(*x)).collect()
+        ))
+    );
+    // validating against itself breaches only where a scene's rules do,
+    // never with an unknown keyword
+    let r = validate(&s, &loads(r#"{"involve_scene": 3, "bodies": []}"#).unwrap());
+    assert_eq!(r, Ok(()));
+}
+
+/// The validator's keywords, each on a value it takes and one it refuses.
+#[test]
+fn the_validator_reads_each_keyword() {
+    let cases: &[(&str, &str, bool)] = &[
+        (r#"{"type": "integer"}"#, "3.0", true),
+        (r#"{"type": "integer"}"#, "3.5", false),
+        (r#"{"type": "number"}"#, "true", false),
+        (r#"{"type": ["number", "null"]}"#, "null", true),
+        (r#"{"enum": [1, "a"]}"#, "1.0", true),
+        (r#"{"enum": [1, "a"]}"#, "\"b\"", false),
+        (r#"{"minimum": 0}"#, "0", true),
+        (r#"{"exclusiveMinimum": 0}"#, "0", false),
+        (r#"{"maximum": 1}"#, "1.5", false),
+        (r#"{"exclusiveMaximum": 1}"#, "0.5", true),
+        (r#"{"minimum": 0}"#, "\"not a number\"", true),
+        (r#"{"minItems": 2}"#, "[1]", false),
+        (r#"{"maxItems": 2}"#, "[1, 2, 3]", false),
+        (r#"{"items": {"type": "number"}}"#, "[1, \"x\"]", false),
+        (
+            r#"{"prefixItems": [{"type": "string"}], "items": {"type": "number"}}"#,
+            "[\"a\", 1]",
+            true,
+        ),
+        (
+            r#"{"prefixItems": [{"type": "string"}], "items": false}"#,
+            "[\"a\", 1]",
+            false,
+        ),
+        (r#"{"required": ["a"]}"#, "{\"b\": 1}", false),
+        (
+            r#"{"properties": {"a": {"type": "string"}}}"#,
+            "{\"a\": 1}",
+            false,
+        ),
+        (
+            r#"{"properties": {"a": {}}, "additionalProperties": false}"#,
+            "{\"a\": 1, \"b\": 2}",
+            false,
+        ),
+        (r#"{"properties": {"a": {}}}"#, "{\"a\": 1, \"b\": 2}", true),
+        (
+            r#"{"anyOf": [{"type": "string"}, {"type": "number"}]}"#,
+            "1",
+            true,
+        ),
+        (
+            r#"{"anyOf": [{"type": "string"}, {"type": "number"}]}"#,
+            "null",
+            false,
+        ),
+        (r#"{"pattern": "^#[0-9a-fA-F]{6}$"}"#, "\"#a0B1c2\"", true),
+        (r#"{"pattern": "^#[0-9a-fA-F]{6}$"}"#, "\"#a0B1c\"", false),
+        (r#"{"pattern": "^#[0-9a-fA-F]{6}$"}"#, "\"#a0B1c2d\"", false),
+        (
+            r#"{"description": "x", "default": 1, "title": "t", "$comment": "c"}"#,
+            "2",
+            true,
+        ),
+    ];
+    for (s, v, ok) in cases {
+        let r = validate(&loads(s).unwrap(), &loads(v).unwrap());
+        assert_eq!(r.is_ok(), *ok, "{s} on {v}: {r:?}");
+    }
+    // a keyword outside the subset is refused, not ignored
+    for s in [
+        r#"{"oneOf": []}"#,
+        r##"{"$ref": "#"}"##,
+        r#"{"if": {}}"#,
+        r#"{"pattern": "^a+$"}"#,
+    ] {
+        let r = validate(&loads(s).unwrap(), &loads("\"a\"").unwrap());
+        assert!(r.is_err(), "{s}: {r:?}");
+    }
+    assert!(Pattern::parse("^#[0-9a-fA-F]{6}$").is_some());
+    assert!(Pattern::parse("#[0-9]").is_none());
+}
+
+/// The committed scenes under `dirs`: every `.json` file that names
+/// `involve_scene`.
+fn scenes(dirs: &[PathBuf]) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut stack = dirs.to_vec();
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else {
+            continue;
+        };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if p.extension().is_some_and(|x| x == "json")
+                && std::fs::read_to_string(&p).is_ok_and(|t| t.contains("\"involve_scene\""))
+            {
+                out.push(p);
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// Every committed scene the reader takes (read and validated), the schema
+/// takes; the count of each folder's, and of the scenes the reader refuses
+/// (a ladder's waiting case, a fixture of a refusal) with the schema's
+/// verdict on them, printed.
+#[test]
+fn every_committed_scene_the_reader_takes_validates() {
+    let s = the_schema();
+    let root = repo();
+    let dirs = [
+        "docs/examples",
+        "tests/ladders",
+        "tests/design",
+        "tests/smoke",
+        "tests/format",
+        "crates/scene/tests/fixtures",
+    ];
+    let mut failures = Vec::new();
+    for dir in dirs {
+        let files = scenes(&[root.join(dir)]);
+        assert!(!files.is_empty(), "{dir}: no scenes");
+        let (mut taken, mut refused, mut both) = (0, 0, 0);
+        for p in &files {
+            let text = std::fs::read_to_string(p).unwrap();
+            let Ok(doc) = loads(&text) else {
+                refused += 1;
+                continue;
+            };
+            let read = Scene::from_json(&doc, Some(p.clone())).and_then(|x| x.validate());
+            let verdict = validate(&s, &doc);
+            if read.is_ok() {
+                taken += 1;
+                if let Err(b) = verdict {
+                    failures.push(format!(
+                        "{}: {}",
+                        p.strip_prefix(&root).unwrap_or(p).display(),
+                        b.iter()
+                            .take(3)
+                            .map(ToString::to_string)
+                            .collect::<Vec<_>>()
+                            .join("; ")
+                    ));
+                }
+            } else {
+                refused += 1;
+                if verdict.is_err() {
+                    both += 1;
+                }
+            }
+        }
+        println!(
+            "{dir}: {} scenes, {taken} the reader takes (each validates), {refused} it refuses \
+             ({both} of them the schema too)",
+            files.len()
+        );
+        assert!(taken > 0, "{dir}: the reader takes none");
+    }
+    assert!(
+        failures.is_empty(),
+        "{} scenes the reader takes break the schema:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
