@@ -822,6 +822,14 @@ may ask `--kinds` for the kinds it states and no others (rung AK.6's
 grooved coil asks `helix`: its land is a cylinder's helical band and its
 sides helicoids, no patch another case does not already hold), and its
 `mesh_deflection` row is still the whole mesh's.
+Every run also has a `shape` row (rung AK.7): a run states the body's
+`shape` the whole mesh is (a cylinder, its centre, axis, radius and
+length; or a box, its centre, three sides' directions and sizes, any
+order and sign), derived from its parameters, or none, and the document
+must offer exactly that; `each_offered_shape_draws_its_part_without_the_mesh`
+puts each offered shape in the oracle's scene for the mesh and holds it
+to `involve check`, and the runs that offer one to the cases that state
+one (the prism's fine run and the plain `block`).
 
 ## The shipped examples
 

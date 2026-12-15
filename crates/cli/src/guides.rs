@@ -10,8 +10,10 @@
 //! `<kind>-<k>`), or under `--json` one document a program reads:
 //! `guides`, `mesh_deflection`, `inferred`, `patches` (a guide each, in
 //! its order: `name`, `kind`, `facets` or `edges`, `residual`),
-//! `withheld` and `unfitted`.  Standard error: the deflection and how it
-//! was found, then a line a patch.  The exit statuses are `involve
+//! `withheld` and `unfitted`, and `shape` where the whole mesh is one
+//! cylinder or one box (rung AK.7).  Standard error: the deflection and
+//! how it was found, then a line a patch, then the shape's line.  A flag
+//! given twice is refused.  The exit statuses are `involve
 //! check`'s: 0, 64 usage, 65 the mesh is not valid, 74 not read.
 
 use std::io::Write;
@@ -22,7 +24,7 @@ use involve_monitors::fit::count_words;
 /// target runs it as the command does): the fitter, each patch's entry
 /// written, read back by the scene's reader and validator, and judged on
 /// its mesh; `scene_with` reads the printed set back as one scene.
-pub use involve_monitors::fit::{Guides, guides, guides_at_most, scene_with};
+pub use involve_monitors::fit::{Guides, guides, guides_at_most, scene_with, scene_with_shape};
 use involve_scene::guides::KINDS;
 use involve_scene::json::{DumpOptions, Json, dumps};
 use involve_scene::stl::{Cause, load_stl_valid};
@@ -32,7 +34,7 @@ use crate::{EXIT_DATA, EXIT_IO, EXIT_USAGE};
 
 /// The fitter itself, for the `fit` fuzz target (`fuzz/fuzz_targets/fit.rs`),
 /// which reaches the geometry crate through this one.
-pub use involve_geom::fit::{Fit, fit};
+pub use involve_geom::fit::{BodyShape, Fit, Solid, body_shape, fit};
 
 /// A string as a JSON string.
 fn text(s: &str) -> String {
@@ -104,9 +106,15 @@ pub fn document(g: &Guides) -> String {
             format!("[\n{}\n  ]", v.join(",\n"))
         }
     };
+    // a body's `shape` only where the whole mesh is one (rung AK.7): the
+    // key is absent otherwise, so a program reads its presence
+    let shape = g
+        .shape
+        .as_ref()
+        .map_or_else(String::new, |w| format!(",\n  \"shape\": {}", w.entry));
     format!(
         "{{\n  \"guides\": {},\n  \"mesh_deflection\": {},\n  \"inferred\": {},\n  \"patches\": \
-         {},\n  \"withheld\": {},\n  \"unfitted\": {}\n}}\n",
+         {},\n  \"withheld\": {},\n  \"unfitted\": {}{shape}\n}}\n",
         list(&entries),
         num(g.deflection),
         g.inferred,
@@ -165,6 +173,22 @@ fn report(g: &Guides, err: &mut dyn Write) {
     for u in &g.unfitted {
         let _ = writeln!(err, "unfitted: {}: {}", count_words(u.count), u.why);
     }
+    // rung AK.7: the whole mesh as a body's `shape`, said in text mode
+    // here (stdout stays the guides' array) and keyed under --json
+    if let Some(w) = &g.shape {
+        let what = match w.kind() {
+            "box" => "six rectangles tiling one box",
+            _ => "one cylinder closed by two discs of its radius",
+        };
+        let _ = writeln!(
+            err,
+            "shape: the whole mesh is {what}; a body drawn without it takes \"shape\": {}",
+            w.entry
+        );
+    }
+    if let Some(why) = &g.shape_withheld {
+        let _ = writeln!(err, "shape withheld: {why}");
+    }
 }
 
 /// `--kinds`' list (rung AK.4): each a guide kind the format names, once;
@@ -197,8 +221,17 @@ pub fn guides_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> 
     };
     let (mut mesh, mut deflection, mut json) = (None, None, false);
     let mut kinds: Vec<&'static str> = Vec::new();
+    let mut seen: Vec<&str> = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
+        // a flag given twice is refused by name, not the last one taken
+        // (AK.4's first verifier's note, ruled for AK.7)
+        if matches!(a.as_str(), "--deflection" | "--kinds" | "--json") {
+            if seen.contains(&a.as_str()) {
+                return usage(err, &format!("{a} given twice"));
+            }
+            seen.push(a.as_str());
+        }
         match a.as_str() {
             "--deflection" => match it.next().map(|d| (d, d.parse::<f64>())) {
                 Some((_, Ok(d))) if DEFLECTION.lo < d && d <= DEFLECTION.hi => {

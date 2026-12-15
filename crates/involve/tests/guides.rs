@@ -168,6 +168,29 @@ fn round_trip_given(stl: &Path, dir: &Path, tag: &str, flags: &[&str]) -> Result
             "involve check refuses the printed guides (exit {status}):\n{check_out}{check_err}"
         ));
     }
+    // rung AK.7: a body's shape, where offered, draws the part with the mesh
+    // removed: the same scene, `"shape"` for `"mesh"` and no guides, is one
+    // `involve check` reads and validates
+    if let Some(shape) = doc.get("shape") {
+        let mesh = format!("\"mesh\": {},", text(&stl.display().to_string()));
+        let no_mesh = scene_with(stl, "[]", &dumps(d, &DumpOptions::compact())).replacen(
+            &mesh,
+            &format!("\"shape\": {},", dumps(shape, &DumpOptions::compact())),
+            1,
+        );
+        if no_mesh.contains("\"mesh\"") {
+            return Err(format!("the scene still names its mesh: {no_mesh}"));
+        }
+        let path = dir.join(format!("{tag}-shape.json"));
+        std::fs::write(&path, &no_mesh).unwrap();
+        let (status, out, err) = involve(&["check", &path.display().to_string()]);
+        if status != 0 {
+            return Err(format!(
+                "involve check refuses the offered shape with the mesh removed (exit \
+                 {status}):\n{out}{err}"
+            ));
+        }
+    }
     Ok(Trip {
         printed: count("guides"),
         withheld: count("withheld"),
@@ -234,13 +257,19 @@ fn every_valid_mesh_gives_guides_involve_check_takes() {
             Ok(Some(t)) => {
                 ok += 1;
                 println!(
-                    "{rel}: {} printed, {} withheld, {} unfitted, mesh_deflection {}: check exit 0",
+                    "{rel}: {} printed, {} withheld, {} unfitted, mesh_deflection {}{}: check exit 0",
                     t.printed,
                     t.withheld,
                     t.unfitted,
                     t.doc
                         .get("mesh_deflection")
                         .map(Json::brief)
+                        .unwrap_or_default(),
+                    t.doc
+                        .get("shape")
+                        .and_then(|s| s.get("type"))
+                        .and_then(Json::as_str)
+                        .map(|k| format!(", shape {k} (checked without the mesh)"))
                         .unwrap_or_default()
                 );
             }
@@ -1425,3 +1454,233 @@ fn the_reference_scenes_guides_recall_by_kind() {
 /// declared deflection given (the floor
 /// `the_reference_scenes_guides_recall_by_kind` holds).
 const RECALL_AK4: [usize; 2] = [99, 171];
+
+// ---------------------------------------------------------------------
+// A body's `shape` from the fitter, and the command's flags (rung AK.7)
+
+/// `involve guides` with `args`, from the repository's root.
+fn guides_at(args: &[&str]) -> (i32, String, String) {
+    let mut a = vec!["guides"];
+    a.extend_from_slice(args);
+    involve(&a)
+}
+
+/// The pass line of rung AK.7 on the docs' own meshes: the manual's post
+/// (step 8's prism of 256 sides, radius 0.015 m, 0.03 m long about y) is
+/// one cylinder, the latch's frame one box, and its hook (a box with a
+/// notch) none; under `--json` the document has `shape` only where there
+/// is one, and text mode says it on stderr with stdout the guides alone.
+/// A cube 0.5 m on a side at 1.5 times `LENGTH`'s bound (its float32
+/// floor 2e-4 m, in bounds) is recognised but its centre is past `LENGTH`:
+/// the shape is withheld, said so, and not printed.
+#[test]
+fn the_whole_mesh_is_offered_as_a_shape_only_where_it_is_one() {
+    let root = involve_testkit::repo_root();
+    let at = |rel: &str| root.join(rel).display().to_string();
+    let doc = |path: &str| {
+        let (code, out, err) = guides_at(&[path, "--json"]);
+        assert_eq!(code, 0, "{path}: {err}");
+        loads(&out).unwrap()
+    };
+    let the_post = doc(&at("docs/examples/8-mesh/post.stl"));
+    let s = the_post.get("shape").expect("the post is one cylinder");
+    println!("post: {}", dumps(s, &DumpOptions::compact()));
+    let f = |k: &str| s.get(k).and_then(Json::as_f64).unwrap();
+    // the post's numbers within its printed deflection (step 8: radius
+    // 0.015, length 0.03 in float32, centred on the body's origin)
+    let d = the_post
+        .get("mesh_deflection")
+        .and_then(Json::as_f64)
+        .unwrap();
+    assert_eq!(s.get("type").and_then(Json::as_str), Some("cylinder"));
+    assert!((f("radius") - 0.015).abs() <= d, "{s:?}");
+    assert!((f("length") - 0.03).abs() <= d, "{s:?}");
+    let off = s.get("offset").unwrap();
+    let p = vec3_of(off.get("position").unwrap());
+    assert!(p.iter().all(|c| c.abs() <= d), "{p:?}");
+    // its axis, the shape's z turned by the quaternion, is y
+    let q: Vec<f64> = match off.get("quaternion") {
+        Some(Json::Array(a)) => a.iter().filter_map(Json::as_f64).collect(),
+        _ => Vec::new(),
+    };
+    let (x, y, z, w) = (q[0], q[1], q[2], q[3]);
+    let axis = [
+        2.0 * (x * z + w * y),
+        2.0 * (y * z - w * x),
+        1.0 - 2.0 * (x * x + y * y),
+    ];
+    assert!((axis[1].abs() - 1.0).abs() < 1e-12, "{axis:?}");
+    let frame = doc(&at("docs/examples/17-latch/frame.stl"));
+    let s = frame.get("shape").expect("the latch's frame is one box");
+    println!("frame: {}", dumps(s, &DumpOptions::compact()));
+    assert_eq!(s.get("type").and_then(Json::as_str), Some("box"));
+    let hook = doc(&at("docs/examples/17-latch/hook.stl"));
+    assert!(hook.get("shape").is_none(), "{hook:?}");
+    // text mode: stderr says it, stdout is the guides' array alone
+    let (code, out, err) = guides_at(&[&at("docs/examples/8-mesh/post.stl")]);
+    assert_eq!(code, 0);
+    assert!(
+        loads(&out).is_ok_and(|j| matches!(j, Json::Array(_))),
+        "{out}"
+    );
+    let line = err.lines().find(|l| l.starts_with("shape: ")).unwrap();
+    println!("{line}");
+    assert!(
+        line.contains("one cylinder closed by two discs of its radius"),
+        "{line}"
+    );
+    let (_, _, err) = guides_at(&[&at("docs/examples/17-latch/hook.stl")]);
+    assert!(!err.contains("shape"), "{err}");
+    // recognised, but past the format's bound on its centre: withheld
+    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "guides-shape-far");
+    let far = 1.5 * involve_scene::validate::LENGTH.hi;
+    let stl = dir.join("cube_far.stl");
+    let pose = Pose {
+        position: [far, 0.0, 0.0],
+        quaternion: [0.0, 0.0, 0.0, 1.0],
+    };
+    let cube = Shape::Block {
+        size: [0.5, 0.5, 0.5],
+    };
+    std::fs::write(&stl, generate(&cube, &pose).unwrap().stl()).unwrap();
+    let stl = stl.display().to_string();
+    let (code, out, err) = guides_at(&[&stl, "--json"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(loads(&out).unwrap().get("shape").is_none(), "{out}");
+    let line = err
+        .lines()
+        .find(|l| l.starts_with("shape withheld: "))
+        .unwrap_or_else(|| panic!("no withheld shape said: {err}"));
+    println!("{line}");
+    assert!(line.contains("the scene format refuses it"), "{line}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A flag given twice is refused by name, 64 (AK.4's first verifier's
+/// note, ruled for AK.7), not the last one taken.
+#[test]
+fn a_flag_given_twice_is_refused_by_name() {
+    let post = involve_testkit::repo_root()
+        .join("docs/examples/8-mesh/post.stl")
+        .display()
+        .to_string();
+    for twice in [
+        vec!["--deflection", "1e-3", "--deflection", "2e-3"],
+        vec!["--json", "--json"],
+        vec!["--kinds", "face", "--kinds", "edge"],
+    ] {
+        let mut args = vec![post.as_str()];
+        args.extend_from_slice(&twice);
+        let (code, out, err) = guides_at(&args);
+        println!(
+            "{twice:?}: exit {code}: {}",
+            err.lines().next().unwrap_or("")
+        );
+        assert_eq!(code, 64, "{twice:?}: {err}");
+        assert!(err.contains(&format!("{} given twice", twice[0])), "{err}");
+        assert!(out.is_empty(), "{out}");
+    }
+}
+
+/// An inferred deflection past the format's bound names the remedy that
+/// fits its source (AK.4's first verifier's note, ruled for AK.7): a
+/// coarse curve's sagitta (a 24-sided prism 2 m in radius near its origin:
+/// `2 (1 - cos(pi / 24))` m, past `DEFLECTION`'s bound) is told a finer
+/// chordal tolerance and `--deflection`, never to move the mesh, which
+/// cannot help; the float32 floor (a 10 mm box at 1e5 m) is told to move
+/// it nearer its origin, never a finer tolerance.
+#[test]
+fn an_unbounded_deflection_names_the_remedy_of_its_source() {
+    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "guides-unbounded");
+    let far = 100.0 * involve_scene::validate::GUIDE.hi;
+    let sagitta_of =
+        |sides: u32, r: f64| r * (1.0 - (std::f64::consts::PI / f64::from(sides)).cos());
+    assert!(sagitta_of(24, 2.0) > DEFLECTION.hi);
+    let cases = [
+        (
+            "coarse",
+            Shape::Prism {
+                sides: 24,
+                radius: 2.0,
+                height: 0.1,
+            },
+            [0.0; 3],
+            "finer chordal tolerance",
+            "nearer its body's origin",
+        ),
+        (
+            "far",
+            Shape::Block {
+                size: [0.01, 0.01, 0.01],
+            },
+            [far, far, far],
+            "nearer its body's origin",
+            "finer chordal tolerance",
+        ),
+    ];
+    for (tag, shape, at, says, not) in cases {
+        let pose = Pose {
+            position: at,
+            quaternion: [0.0, 0.0, 0.0, 1.0],
+        };
+        let stl = dir.join(format!("{tag}.stl"));
+        std::fs::write(&stl, generate(&shape, &pose).unwrap().stl()).unwrap();
+        let (code, out, err) = guides_at(&[&stl.display().to_string()]);
+        println!("{tag}: exit {code}: {}", err.trim());
+        assert_eq!(code, 65, "{tag}: {err}");
+        assert!(out.is_empty());
+        assert!(
+            err.contains(says) && err.contains("--deflection D"),
+            "{tag}: {err}"
+        );
+        assert!(!err.contains(not), "{tag}: {err}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A withheld patch's reason names its own entry (`withheld-K`, as the
+/// document's `withheld` list writes it), never a kept guide's name (AK.4's
+/// verifier's note 5, ruled for AK.7): on a box from 999 to 1001 m some
+/// patches are withheld by the format's bound on a guide's numbers, whose
+/// refusal gives the field's path.
+#[test]
+fn a_withheld_patchs_reason_names_its_own_entry() {
+    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "guides-withheld-name");
+    let pose = Pose {
+        position: [0.0, 0.0, involve_scene::validate::GUIDE.hi - 1.0],
+        quaternion: [0.0, 0.0, 0.0, 1.0],
+    };
+    let shape = Shape::Prism {
+        sides: 4,
+        radius: 0.007,
+        height: 2.0,
+    };
+    let stl = dir.join("box_999_to_1001.stl");
+    std::fs::write(&stl, generate(&shape, &pose).unwrap().stl()).unwrap();
+    let (code, out, err) = guides_at(&[&stl.display().to_string(), "--json"]);
+    assert_eq!(code, 0, "{err}");
+    let doc = loads(&out).unwrap();
+    let Some(Json::Array(withheld)) = doc.get("withheld") else {
+        panic!("{out}")
+    };
+    let mut named = 0;
+    for (k, w) in withheld.iter().enumerate() {
+        let why = w.get("why").and_then(Json::as_str).unwrap_or_default();
+        let own = format!("withheld-{}", k + 1);
+        assert_eq!(
+            w.get("entry")
+                .and_then(|e| e.get("name"))
+                .and_then(Json::as_str),
+            Some(own.as_str())
+        );
+        if let Some(i) = why.find("guides[0](") {
+            let rest = &why[i + "guides[0](".len()..];
+            let name = &rest[..rest.find(')').unwrap_or(rest.len())];
+            println!("{own}: {why}");
+            assert_eq!(name, own, "{why}");
+            named += 1;
+        }
+    }
+    assert!(named > 0, "no withheld reason gives a path: {out}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

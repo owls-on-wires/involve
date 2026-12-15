@@ -1,5 +1,5 @@
 //! The fit ladder's meshes (rung AK.1, 1.25.0's item 4): binary STL files
-//! of six CAD-like parts written from their parameters, so the patches a
+//! of seven CAD-like parts written from their parameters, so the patches a
 //! fitter should find in them are known exactly and nothing is
 //! transcribed.  `crates/involve/tests/fit_ladder.rs` reads each case's
 //! `tests/fit/<case>/params.json`, builds a [`Shape`] and a [`Pose`] from

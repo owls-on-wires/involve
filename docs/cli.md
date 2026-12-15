@@ -278,7 +278,11 @@ into a body's guides and trim; on stderr the mesh_deflection to give the
 scene, then a line a patch (its kind, facets or edges, and residual: the
 farthest its vertices are from it, in metres).  Cones, spheres, freeform
 blends and a groove's land are not fitted: stderr counts their facets as
-unfitted.
+unfitted.  Where the whole mesh is one cylinder (one cylinder and two full
+discs of its radius closing it) or one box (six rectangles, each a whole
+face of their box), stderr also gives the body's shape it is (its type,
+sizes and offset), which draws the body with the mesh removed; any other
+mesh has none.  A flag given twice is refused (64).
 
   --deflection D    the mesh's chordal deflection (m, within a scene's
                     mesh_deflection bounds: involve limits, DEFLECTION):
@@ -297,8 +301,9 @@ unfitted.
                     Default: every kind found.
   --json            one JSON document instead: guides, mesh_deflection,
                     inferred, patches (name, kind, facets or edges,
-                    residual), withheld and unfitted.  Default: the
-                    guides[] array, the rest on stderr.
+                    residual), withheld and unfitted, and shape only
+                    where the mesh is one cylinder or one box.  Default:
+                    the guides[] array, the rest on stderr.
 
 exit status: 0 done, 64 usage, 65 the mesh is not valid, 74 a file not
 read.

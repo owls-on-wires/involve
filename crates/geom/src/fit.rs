@@ -107,9 +107,11 @@ pub const VERTEX_ULPS: f64 = 8.0;
 /// is a sagitta of such curves only.
 pub const MIN_ARC_CHORDS: usize = 3;
 
+mod body;
 mod helix;
 mod profile;
 
+pub use body::{BodyShape, Solid, body_shape};
 pub use helix::HelixLine;
 
 /// The most a helical sweep's section chord may turn and still be a

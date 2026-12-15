@@ -95,7 +95,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use involve_geom::consts::REF_FALLBACK_X;
-use involve_scene::json::{Json, loads};
+use involve_scene::json::{DumpOptions, Json, dumps, loads};
 use involve_testkit::meshgen::{self, GenMesh, Pose, Shape, U32};
 
 type V3 = [f64; 3];
@@ -114,17 +114,10 @@ const CURVE_DIHEDRAL: f64 = 0.5;
 /// Emptied as the fitter passes them: the prism left at rung AK.2 (faces,
 /// cylinders, sharp edges and the deflection), the other four at AK.3 (the
 /// tube's rims, the fillet as a straight edge, the aperture, the torus),
-/// the grooved coil at AK.6 (the helix), which entered on it red.
-const RED: &[(&str, &str)] = &[
-    (
-        "prism",
-        "AK.7: the body's shape (a cylinder) where the whole mesh is one",
-    ),
-    (
-        "block",
-        "AK.7: the body's shape (a box) where the whole mesh is one",
-    ),
-];
+/// the grooved coil at AK.6 (the helix), which entered on it red, and the
+/// prism and the plain block at AK.7 (the body's `shape`), which entered
+/// on it red for their shape rows.
+const RED: &[(&str, &str)] = &[];
 
 /// A case: its folder's name and its derivation.
 struct Case {
@@ -2604,6 +2597,83 @@ fn derived_doc(run: &Run, shift: V3) -> Json {
         patches.join(", ")
     );
     loads(&text).unwrap_or_else(|e| panic!("{e}: {text}"))
+}
+
+/// The shape `involve guides` offers (rung AK.7's pass line), put in the
+/// part's place with its mesh removed, is a scene `involve check` reads
+/// and validates: the oracle's scene with `"shape"` for `"mesh"` and no
+/// guides.  Every run with a body offers one (the prism's cylinder and the
+/// block's box), and no other run does; text mode says it on stderr, its
+/// stdout the guides alone.
+#[test]
+fn each_offered_shape_draws_its_part_without_the_mesh() {
+    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "fit-shape");
+    let mut offered = Vec::new();
+    for case in CASES {
+        for (k, run) in runs(case).iter().enumerate() {
+            let (stl, _) = write_mesh(case.name, run, &dir);
+            let mut words = vec!["guides".to_string(), stl.display().to_string()];
+            if let Some(d) = run.deflection {
+                words.push("--deflection".into());
+                words.push(format!("{d:e}"));
+            }
+            let text_argv: Vec<&str> = words.iter().map(String::as_str).collect();
+            let mut json_argv = text_argv.clone();
+            json_argv.push("--json");
+            let (code, stdout, stderr) = involve(&json_argv);
+            assert_eq!(code, 0, "{} ({}): {stderr}", case.name, run.label);
+            let doc = loads(&stdout).unwrap_or_else(|e| panic!("{e}: {stdout}"));
+            let (code, text_out, text_err) = involve(&text_argv);
+            assert_eq!(code, 0, "{text_err}");
+            assert!(!text_out.contains("\"shape\""), "{text_out}");
+            let Some(shape) = doc.get("shape") else {
+                assert!(
+                    run.body.is_none(),
+                    "{} ({}): no shape offered",
+                    case.name,
+                    run.label
+                );
+                assert!(!text_err.contains("shape"), "{text_err}");
+                continue;
+            };
+            assert!(
+                run.body.is_some(),
+                "{} ({}): a shape offered on a part that is none: {shape:?}",
+                case.name,
+                run.label
+            );
+            let text = dumps(shape, &DumpOptions::compact());
+            assert!(
+                text_err
+                    .lines()
+                    .any(|l| l.starts_with("shape: ") && l.ends_with(&format!("\"shape\": {text}"))),
+                "{} ({}): stderr does not give the shape {text}:\n{text_err}",
+                case.name,
+                run.label
+            );
+            let mesh = format!(
+                "\"mesh\": {:?},",
+                stl.file_name()
+                    .map(|f| f.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            );
+            let scene =
+                oracle_scene(run, &stl, &[]).replacen(&mesh, &format!("\"shape\": {text},"), 1);
+            assert!(!scene.contains("\"mesh\""), "{scene}");
+            let path = dir.join(format!("{}-{k}-shape.json", case.name));
+            std::fs::write(&path, &scene).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            let (code, out, err) = involve(&["check", &path.display().to_string()]);
+            println!(
+                "{} ({}): {text}\n  involve check, no mesh: exit {code} {}",
+                case.name,
+                run.label,
+                out.trim()
+            );
+            assert_eq!(code, 0, "{scene}\n{out}\n{err}");
+            offered.push(case.name);
+        }
+    }
+    assert_eq!(offered, ["prism", "block"], "the runs that offer a shape");
 }
 
 /// The matcher takes each run's derivation, written as the fitter's
