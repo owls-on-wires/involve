@@ -510,6 +510,32 @@ fn checks(
     cmd: &str,
     err: &mut dyn Write,
 ) -> Result<Option<Vec<involve_monitors::Event>>, i32> {
+    Ok(checks_hinted(sc, scene, dir, cmd, false, err)?.map(|(events, _)| events))
+}
+
+/// A refusal's events and, under `involve check`, each one's hint
+/// (`involve_monitors::fit::hints`; `None` for an event that has none).
+type Hinted = (
+    Vec<involve_monitors::Event>,
+    Vec<Option<involve_monitors::fit::Hint>>,
+);
+
+/// [`checks`], and with `hint` (`involve check`'s, rung AK.5 of 1.25.0)
+/// each `guide_off_mesh` event's line followed by its hint: the patch of
+/// the guide's kind the fitter finds nearest it on its mesh, or that none
+/// is near, and that patch as a guides[] entry named as the guide.  The
+/// event's line, events.csv and summary.md do not move.  `involve pack`
+/// prints it too (its lines are check's); `involve run` does not (the
+/// owner's Q6 (a): the hint is check's, and a run's start is not slowed by
+/// a fit).
+fn checks_hinted(
+    sc: &involve_scene::Scene,
+    scene: &str,
+    dir: Option<&std::path::Path>,
+    cmd: &str,
+    hint: bool,
+    err: &mut dyn Write,
+) -> Result<Option<Hinted>, i32> {
     match involve_monitors::start_checks(sc) {
         Err(e) => {
             // a mesh not valid, a guide that cannot be sampled: the
@@ -548,8 +574,21 @@ fn checks(
                     return Err(EXIT_IO);
                 }
             }
-            print_events(err, &events);
-            Ok(Some(events))
+            let hints = if hint {
+                involve_monitors::fit::hints(sc, &events)
+            } else {
+                vec![None; events.len()]
+            };
+            for (e, h) in events.iter().zip(&hints) {
+                print_events(err, std::slice::from_ref(e));
+                if let Some(h) = h {
+                    let _ = writeln!(err, "{}", h.line());
+                    if let Some(k) = &h.fitted {
+                        let _ = writeln!(err, "  as a guide: {}", k.entry);
+                    }
+                }
+            }
+            Ok(Some((events, hints)))
         }
     }
 }
@@ -1851,6 +1890,23 @@ pub fn counted(n: usize, noun: &str) -> String {
     }
 }
 
+/// `involve check --json`'s document when the start checks refuse (rung
+/// AK.5 of 1.25.0): the count of events, and each guide off its mesh with
+/// the patch the fitter finds nearest it (`Hint::json`).
+fn refusal_json(events: usize, hints: &[Option<involve_monitors::fit::Hint>]) -> String {
+    let list: Vec<String> = hints
+        .iter()
+        .flatten()
+        .map(|h| format!("    {}", h.json()))
+        .collect();
+    let body = if list.is_empty() {
+        "[]".to_string()
+    } else {
+        format!("[\n{}\n  ]", list.join(",\n"))
+    };
+    format!("{{\n  \"refused\": {events},\n  \"guide_off_mesh\": {body}\n}}")
+}
+
 /// `involve check scene.json [--out DIR] [--design] [--json]`: the start
 /// checks (`check.start_checks`: `path_invalid`, then `guides_on_mesh`), as
 /// `involve run` makes them before a start, then the design check (rung
@@ -1909,10 +1965,13 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             let _ = writeln!(out, "{n}");
         }
     }
-    match checks(&sc, &scene, dir.as_deref(), "check", err) {
+    match checks_hinted(&sc, &scene, dir.as_deref(), "check", true, err) {
         Err(code) => code,
-        Ok(Some(events)) => {
+        Ok(Some((events, hints))) => {
             let _ = writeln!(err, "refused to start: {} event(s)", events.len());
+            if json {
+                let _ = writeln!(out, "{}", refusal_json(events.len(), &hints));
+            }
             EXIT_REFUSED
         }
         Ok(None) => {

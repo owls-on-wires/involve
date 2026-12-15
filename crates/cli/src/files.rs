@@ -164,8 +164,10 @@ fn pack_checks(src: &str, design: bool, err: &mut dyn Write) -> Result<(), i32> 
     let Ok((sc, _, scene)) = crate::load_scene(src) else {
         return Ok(());
     };
-    match crate::checks(&sc, &scene, None, "pack", err)? {
-        Some(events) => {
+    // the hint after a guide off its mesh too (rung AK.5): pack's lines
+    // are check's
+    match crate::checks_hinted(&sc, &scene, None, "pack", true, err)? {
+        Some((events, _)) => {
             let _ = writeln!(err, "refused to start: {} event(s)", events.len());
             return Err(not_packed(err));
         }

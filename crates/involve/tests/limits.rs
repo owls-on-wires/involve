@@ -176,7 +176,7 @@ fn written(x: f64) -> String {
 
 /// Numbers in a help that are not a bound of the limits table: (command,
 /// "" the overview; the words), each with why.
-const NOT_BOUNDS: [(&str, &str); 19] = [
+const NOT_BOUNDS: [(&str, &str); 20] = [
     ("", "3-capstan"),      // a docs example's folder, in the overview's Try
     ("run", "512M, 16G"),   // the size syntax's examples
     ("view", "0 to 65535"), // a port number's range (TCP's 16 bits), not Involve's
@@ -201,6 +201,14 @@ const NOT_BOUNDS: [(&str, &str); 19] = [
     // the sagitta's formula over a radius and a chord (rung AK.4; AK.2's
     // was over the dihedral)
     ("guides", "R - sqrt(R^2 - c^2 / 4)"),
+    // the hint's example (rung AK.5): docs/examples/8-mesh's guide a millimetre off its post, the
+    // line involve check prints, held to it by guides.rs's
+    // `a_guide_off_its_mesh_names_the_cylinder_fitted_there`
+    (
+        "check",
+        "(\"guide `bar` is 1.0e-3 m off its mesh; the cylinder fitted there has radius 0.015 \
+         about (0, 1, 0)\")",
+    ),
 ];
 
 /// The words run's help says beside `--no-pack`, the pack's share of the

@@ -470,6 +470,272 @@ fn a_mesh_past_the_formats_bound_prints_only_guides_check_takes() {
 }
 
 // ---------------------------------------------------------------------
+// `guide_off_mesh` names the fix (rung AK.5 of 1.25.0, the batch's item 3)
+
+/// `docs/examples/8-mesh` copied into `dir` with each of `edits` (text
+/// replaced) applied to its scene: the scene's path.
+fn eight_mesh_edited(dir: &Path, edits: &[(String, String)]) -> PathBuf {
+    let ex = involve_testkit::repo_root().join("docs/examples/8-mesh");
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::copy(ex.join("post.stl"), dir.join("post.stl")).unwrap();
+    let mut scene = std::fs::read_to_string(ex.join("scene.json")).unwrap();
+    for (from, to) in edits {
+        assert!(scene.contains(from.as_str()), "the example holds {from:?}");
+        scene = scene.replacen(from.as_str(), to, 1);
+    }
+    let p = dir.join("scene.json");
+    std::fs::write(&p, scene).unwrap();
+    p
+}
+
+/// The example's own variant: its claims' first `replace` pair (the
+/// guide's `radius` 0.015 made 0.016, a millimetre off the bar).
+fn eight_mesh_variant() -> (String, String) {
+    let claims = std::fs::read_to_string(
+        involve_testkit::repo_root().join("docs/examples/8-mesh/claims.json"),
+    )
+    .unwrap();
+    let doc = loads(&claims).unwrap();
+    let Some(Json::Array(pair)) = doc
+        .get("variants")
+        .and_then(|v| match v {
+            Json::Array(v) => v.first(),
+            _ => None,
+        })
+        .and_then(|v| v.get("replace"))
+    else {
+        panic!("8-mesh's claims have a variant with a replace pair")
+    };
+    (
+        pair[0].as_str().unwrap().to_string(),
+        pair[1].as_str().unwrap().to_string(),
+    )
+}
+
+/// `x` at `dec` decimals, trailing zeros trimmed, `-0` as `0`.
+fn trimmed(x: f64, dec: usize) -> String {
+    let s = format!("{x:.dec$}");
+    let s = if s.contains('.') {
+        s.trim_end_matches('0').trim_end_matches('.').to_string()
+    } else {
+        s
+    };
+    if s == "-0" { "0".into() } else { s }
+}
+
+/// The decimals that resolve `step`, `ceil(-log10(step))`.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a step between 1e-17 and 1: 0 to 17 decimals"
+)]
+fn decimals_of(step: f64) -> usize {
+    (-step.log10()).ceil().clamp(0.0, 17.0) as usize
+}
+
+/// The batch's own example: 8-mesh's guide `bar` made 0.016 in radius is
+/// refused, and the line after the unchanged event line names the cylinder
+/// the fitter finds on `post.stl`.  Every number in it is derived here
+/// from the scene and the mesh: the fitter run on the mesh read as the
+/// reader reads it (`involve_geom::fit`, the deflection inferred, as
+/// `involve guides` infers it) gives the cylinder's radius `r`, axis and
+/// length and the mesh's deflection `d`; the guide is `0.016 - r` off it
+/// (its samples all lie on its own radius about the same axis); the radius
+/// is printed at the decimals that resolve the tolerance it is judged at
+/// (`start.guide_tolerance_deflections` times `d`, read from `involve
+/// limits --json`), the axis at that tolerance over the patch's size.  The
+/// help's quoted example is the same line, as is `docs/model.md`'s, and the entry printed after it,
+/// pasted over the guide, passes `involve check`.  Under `--json` the
+/// refusal's document holds the same in `guide_off_mesh`.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    clippy::float_cmp,
+    reason = "one example's line, help, page, paste and document, in the order a user meets them; \
+              the fitter's radius is compared bit for bit, as printed"
+)]
+fn a_guide_off_its_mesh_names_the_cylinder_fitted_there() {
+    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "guides-hint-8mesh");
+    let (from, to) = eight_mesh_variant();
+    let scene = eight_mesh_edited(&dir, &[(from, to)]);
+    let doc = loads(&std::fs::read_to_string(&scene).unwrap()).unwrap();
+    let Some(Json::Array(bodies)) = doc.get("bodies") else {
+        panic!("bodies")
+    };
+    let guide = match bodies[0].get("guides") {
+        Some(Json::Array(g)) => g[0].clone(),
+        _ => panic!("a guide"),
+    };
+    let radius_given = f(&guide, "radius", f64::NAN);
+    let mesh = read_stl_valid(&std::fs::read(dir.join("post.stl")).unwrap()).unwrap();
+    let fitted = involve_geom::fit::fit(&mesh.vertices, &mesh.faces, None);
+    let cylinders: Vec<_> = fitted
+        .patches
+        .iter()
+        .filter_map(|p| match &p.shape {
+            involve_geom::fit::Shape::Cylinder {
+                inside: false,
+                axis,
+                radius,
+                length,
+                ..
+            } => Some((*axis, *radius, *length)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(cylinders.len(), 1, "post.stl is one cylinder");
+    let (axis, r, length) = cylinders[0];
+    let (code, out, _) = involve(&["limits", "--json"]);
+    assert_eq!(code, 0);
+    let k = loads(&out)
+        .unwrap()
+        .get("start")
+        .and_then(|s| s.get("guide_tolerance_deflections"))
+        .and_then(|g| g.get("value"))
+        .and_then(Json::as_f64)
+        .unwrap();
+    let tol = k * fitted.deflection;
+    let dir_dec = decimals_of(tol / r.max(length));
+    let want = format!(
+        "guide `bar` is {:.1e} m off its mesh; the cylinder fitted there has radius {} about ({}, \
+         {}, {})",
+        radius_given - r,
+        trimmed(r, decimals_of(tol)),
+        trimmed(axis[0], dir_dec),
+        trimmed(axis[1], dir_dec),
+        trimmed(axis[2], dir_dec)
+    );
+    let path = scene.display().to_string();
+    let (code, _, err) = involve(&["check", &path]);
+    assert_eq!(code, 2, "{err}");
+    let lines: Vec<&str> = err.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| l.starts_with("guide_off_mesh: None / Post: guide=0 name=bar kind=cylinder "))
+        .unwrap_or_else(|| panic!("the event line, unchanged: {err}"));
+    println!("{}\n{}\n{}", lines[at], lines[at + 1], lines[at + 2]);
+    assert_eq!(lines[at + 1], want, "{err}");
+    // the help's example is this line
+    let (_, help, _) = involve(&["help", "check"]);
+    let flat = help.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        flat.contains(&format!("(\"{want}\")")),
+        "involve help check quotes {want:?}"
+    );
+    // and so is docs/model.md's, in its start checks' section
+    let model =
+        std::fs::read_to_string(involve_testkit::repo_root().join("docs/model.md")).unwrap();
+    let model = model.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        model.contains(&format!("\"{want}\"")),
+        "docs/model.md quotes {want:?}"
+    );
+    // the entry after it, pasted over the guide, passes
+    let entry = lines[at + 2]
+        .strip_prefix("  as a guide: ")
+        .unwrap_or_else(|| panic!("the entry follows: {err}"));
+    let entry_json = loads(entry).unwrap();
+    assert_eq!(
+        f(&entry_json, "radius", f64::NAN),
+        r,
+        "the fitter's radius, every bit"
+    );
+    assert_eq!(entry_json.get("name").and_then(Json::as_str), Some("bar"));
+    let original = std::fs::read_to_string(&scene).unwrap();
+    let start = original
+        .find("{\"kind\": \"cylinder\", \"name\": \"bar\"")
+        .unwrap();
+    let end = start + original[start..].find('}').unwrap() + 1;
+    let pasted = dir.join("pasted.json");
+    std::fs::write(
+        &pasted,
+        format!("{}{entry}{}", &original[..start], &original[end..]),
+    )
+    .unwrap();
+    let (code, _, err2) = involve(&["check", &pasted.display().to_string()]);
+    assert_eq!(
+        code, 0,
+        "the fitted entry pasted over the guide passes: {err2}"
+    );
+    // --json: the refusal's document
+    let (code, out, err3) = involve(&["check", &path, "--json"]);
+    assert_eq!(code, 2, "{err3}");
+    assert!(err3.contains(&want), "{err3}");
+    let doc =
+        loads(&out).unwrap_or_else(|e| panic!("check --json's refusal is JSON: {e:?}\n{out}"));
+    assert_eq!(doc.get("refused").and_then(Json::as_f64), Some(1.0));
+    let Some(Json::Array(hints)) = doc.get("guide_off_mesh") else {
+        panic!("guide_off_mesh: {out}")
+    };
+    assert_eq!(hints.len(), 1, "{out}");
+    let h = &hints[0];
+    assert_eq!(h.get("body").and_then(Json::as_str), Some("Post"));
+    assert_eq!(h.get("name").and_then(Json::as_str), Some("bar"));
+    assert_eq!(h.get("kind").and_then(Json::as_str), Some("cylinder"));
+    assert_eq!(h.get("says").and_then(Json::as_str), Some(want.as_str()));
+    let off = f(h, "off", f64::NAN);
+    assert!(
+        (off - (radius_given - r)).abs() <= tol,
+        "off {off} against {}",
+        radius_given - r
+    );
+    let fit_r = h
+        .get("fitted")
+        .map_or(f64::NAN, |e| f(e, "radius", f64::NAN));
+    assert_eq!(fit_r, r, "{out}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A kind with no fitted patch near says so (rung AK.5): on 8-mesh's
+/// post, a `bore` where the bar is (no bore is fitted on a solid post: it
+/// is refused facing the wrong way), and the bar's cylinder moved 0.2 m
+/// along x, farther from the post's one cylinder than its own size (half
+/// its samples' bounding-box diagonal, the reach of "near"), each says
+/// that none of its kind is fitted within that reach, and prints no
+/// entry.  The scene's other numbers, and so the events' lines, are the
+/// example's.
+#[test]
+fn a_guide_with_no_patch_of_its_kind_near_says_so() {
+    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "guides-hint-none");
+    for (tag, from, to, kind) in [
+        (
+            "bore",
+            "\"kind\": \"cylinder\", \"name\": \"bar\"",
+            "\"kind\": \"bore\", \"name\": \"bar\"",
+            "bore",
+        ),
+        (
+            "far",
+            "\"name\": \"bar\", \"point\": [0, 0, 0]",
+            "\"name\": \"bar\", \"point\": [0.2, 0, 0]",
+            "cylinder",
+        ),
+    ] {
+        let scene = eight_mesh_edited(&dir.join(tag), &[(from.into(), to.into())]);
+        let (code, _, err) = involve(&["check", &scene.display().to_string()]);
+        assert_eq!(code, 2, "{tag}: {err}");
+        let lines: Vec<&str> = err.lines().collect();
+        let at = lines
+            .iter()
+            .position(|l| {
+                l.starts_with(&format!(
+                    "guide_off_mesh: None / Post: guide=0 name=bar kind={kind} "
+                ))
+            })
+            .unwrap_or_else(|| panic!("{tag}: the event line: {err}"));
+        println!("{tag}: {}", lines[at + 1]);
+        assert!(
+            lines[at + 1].starts_with("guide `bar` is ")
+                && lines[at + 1].contains(&format!(" m off its mesh; no {kind} is fitted within "))
+                && lines[at + 1].ends_with(" m of it (the guide's own size)"),
+            "{tag}: {err}"
+        );
+        assert!(!err.contains("  as a guide: "), "{tag}: no entry: {err}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---------------------------------------------------------------------
 // Recall of the reference scenes' guides (the full tier)
 
 fn f(g: &Json, k: &str, default: f64) -> f64 {

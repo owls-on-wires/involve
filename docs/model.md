@@ -3928,6 +3928,27 @@ kinds that refused) before the events.
   warning: both printed, neither written to the run's files, neither
   refusing.
 
+`involve check` names the fix for a guide off its mesh (since 1.25.0):
+after each `guide_off_mesh` event's line, unchanged, it fits the body's
+mesh as `involve guides` does (the deflection inferred) and prints the
+patch of the guide's kind whose surface lies nearest the guide's
+samples, "guide `bar` is 1.0e-3 m off its mesh; the cylinder fitted
+there has radius 0.015 about (0, 1, 0)" on `docs/examples/8-mesh` with
+its guide's `radius` made 0.016, then that patch as a `guides[]` entry
+named as the guide, which passes the check where it is pasted. The
+distance is the guide's samples' largest from the fitted surface (at
+most `fit.hint_samples_most` (4096) of them), the lengths are rounded
+where the patch's tolerance resolves them and the directions at that
+tolerance over its size. A patch farther than the guide's own size
+(half its samples' bounding-box diagonal) is another feature: then the
+line says that no patch of the kind is fitted within that reach, and
+how far off the guide is where the event points. `check --json` writes
+the refusal's document on stdout, `{"refused": N, "guide_off_mesh":
+[...]}`, each hint with the body, the guide, `off`, `near`, `fitted` (the
+entry, or null) and `says` (the line). `involve pack` prints the same
+lines as `check`; `involve run` prints no hint; events.csv and
+summary.md do not change.
+
 A scene with guides and no `mesh_deflection`, or a body with guides and
 no mesh, is not valid (65). Before both checks, each stop's two faces
 are held to face each other at the scene's pose (the stop's rule,
@@ -3955,7 +3976,9 @@ Proved by: `exit_2_a_scene_the_start_checks_refuse`,
 `a_guide_moved_off_its_mesh_is_refused` (full tier),
 `a_guide_far_off_a_coarse_mesh_is_not_resampled_past_the_cap` (full
 tier), `start_checks_pass_where_the_manifest_says` (full tier),
-`refusals_equal_the_reference` (full tier).
+`refusals_equal_the_reference` (full tier),
+`a_guide_off_its_mesh_names_the_cylinder_fitted_there`,
+`a_guide_with_no_patch_of_its_kind_near_says_so`.
 
 ## The design check
 
@@ -5189,6 +5212,7 @@ fails when a value is not the binary's.
 | `start.guide_tolerance_deflections` | 2 | deflections | a guide's samples' reach of its mesh |
 | `start.guide_coverage_least` | 0.75 |  | the share of a guide's samples on its mesh |
 | `start.guide_dense_most` | 4194304 | samples | the most a guide is resampled at |
+| `fit.hint_samples_most` | 4096 | samples | a refused guide's samples measured against each fitted patch, most |
 | `design.stroke_poses` | 16 |  | the stroke's poses |
 | `design.hinge_substep` | 0.39269908169872414 | rad | the largest turn between route evaluations |
 | `design.cord_clearance` | 0.0001 | m | a cord's clearance beyond its radius |

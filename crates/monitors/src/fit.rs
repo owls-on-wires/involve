@@ -15,12 +15,15 @@ use std::fmt::Write as _;
 
 use involve_geom::V3;
 use involve_geom::fit::{Count, Fit, Patch, Range, Shape, Unfitted, fit};
+use involve_geom::num::{dot, norm, scale, sub};
 use involve_scene::Scene;
 use involve_scene::guides::Guide;
 use involve_scene::stl::Mesh;
 use involve_scene::validate::DEFLECTION;
 
 use crate::check::{GuideVerdict, MeshJudge};
+use crate::event::{Event, Value};
+use crate::guides::{Code, Compiled, compile, sample, sample_count};
 
 /// A patch that passed: its name, its `guides[]` entry and its verdict.
 #[derive(Clone, Debug)]
@@ -487,5 +490,502 @@ pub fn count_words(c: Count) -> String {
         Count::Edges(1) => "1 edge".into(),
         Count::Facets(n) => format!("{n} facets"),
         Count::Edges(n) => format!("{n} edges"),
+    }
+}
+
+/// The most samples of a refused guide [`hints`] measures against each
+/// fitted patch (rung AK.5): the guide resampled at the particle spacing,
+/// the step doubled until its count is at most this, so a face a metre
+/// square is not measured at millions of points against every face the
+/// mesh has.  4096 = 2^12 points bound a patch's misplacement to well
+/// under its own size, which is the distance printed to one figure.
+pub const HINT_SAMPLES: usize = 1 << 12;
+
+/// What `involve check` says after a `guide_off_mesh` event (rung AK.5 of
+/// 1.25.0, the batch's item 3): the patch of the guide's kind the fitter
+/// finds nearest it on its body's mesh, or that none is near.
+#[derive(Clone, Debug)]
+pub struct Hint {
+    /// The body.
+    pub body: String,
+    /// The guide's index in the body's list.
+    pub guide: usize,
+    /// The guide's name, if it has one.
+    pub name: Option<String>,
+    /// The guide's kind.
+    pub kind: String,
+    /// How far off the guide is (m): its samples' largest distance to the
+    /// fitted patch when one is near, else the event's `distance` (where
+    /// the start check's refusal points).
+    pub off: f64,
+    /// The reach of "near" (m): half the diagonal of the guide's samples'
+    /// bounding box, the guide's own size; a patch farther than that is
+    /// another feature, not the one the guide was meant for.
+    pub near: f64,
+    /// The nearest fitted patch within `near`, its entry named as the
+    /// guide.
+    pub fitted: Option<Kept>,
+    /// Why no patch of the kind was fitted on the mesh at all (the
+    /// fitter's refusal), when it gave none.
+    pub unfitted: Option<String>,
+}
+
+/// `x` to `dec` decimals with its trailing zeros (and a bare point)
+/// trimmed, `-0` as `0`: `0.015000` is `0.015`, `1.0000` is `1`.
+fn fixed(x: f64, dec: usize) -> String {
+    let mut s = format!("{x:.dec$}");
+    if s.contains('.') {
+        while s.ends_with('0') {
+            s.pop();
+        }
+        if s.ends_with('.') {
+            s.pop();
+        }
+    }
+    if s == "-0" { "0".into() } else { s }
+}
+
+/// The decimals that resolve `step`: `ceil(-log10(step))`, held in 0 to
+/// 17 (a double's digits).
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "clamped to 0..=17 first"
+)]
+fn decimals(step: f64) -> usize {
+    let d = -step.log10();
+    if d.is_finite() {
+        d.ceil().clamp(0.0, 17.0) as usize
+    } else {
+        6
+    }
+}
+
+/// A shape's words after "has": the fields that place it, lengths and
+/// points at `dl` decimals, directions at `dd`.  A cylinder's or a bore's
+/// point is left to the entry printed after the line (the batch's own
+/// example names its radius and axis only); a circle's, a torus's, an
+/// aperture's and a rim's centre is said, being what tells one apart
+/// from its twin on the part's other side.
+fn shape_words(s: &Shape, dl: usize, dd: usize) -> String {
+    let l = |x: f64| fixed(x, dl);
+    let v = |x: V3, d: usize| {
+        format!(
+            "({}, {}, {})",
+            fixed(x[0], d),
+            fixed(x[1], d),
+            fixed(x[2], d)
+        )
+    };
+    match s {
+        Shape::Cylinder { radius, axis, .. } => {
+            format!("radius {} about {}", l(*radius), v(*axis, dd))
+        }
+        Shape::Annulus {
+            point,
+            normal,
+            radius_in,
+            radius_out,
+            ..
+        } => format!(
+            "radius_in {} and radius_out {} about {} through {}",
+            l(*radius_in),
+            l(*radius_out),
+            v(*normal, dd),
+            v(*point, dl)
+        ),
+        Shape::Rectangle { point, normal, .. } => {
+            format!("normal {} through {}", v(*normal, dd), v(*point, dl))
+        }
+        Shape::Circle {
+            point,
+            radius,
+            axis,
+            ..
+        } => format!(
+            "radius_major {} about {} at {}",
+            l(*radius),
+            v(*axis, dd),
+            v(*point, dl)
+        ),
+        Shape::Line { point, axis, .. } => {
+            format!("direction {} through {}", v(*axis, dd), v(*point, dl))
+        }
+        Shape::Fillet {
+            point,
+            radius,
+            axis,
+            ..
+        } => format!(
+            "radius_minor {} along {} through {}",
+            l(*radius),
+            v(*axis, dd),
+            v(*point, dl)
+        ),
+        Shape::Torus {
+            point,
+            radius_major,
+            radius_minor,
+            axis,
+            ..
+        } => format!(
+            "radius_major {} and radius_minor {} about {} at {}",
+            l(*radius_major),
+            l(*radius_minor),
+            v(*axis, dd),
+            v(*point, dl)
+        ),
+        Shape::Aperture {
+            point,
+            radius,
+            normal,
+            ..
+        } => format!(
+            "radius {} about {} at {}",
+            l(*radius),
+            v(*normal, dd),
+            v(*point, dl)
+        ),
+        Shape::Rim {
+            point,
+            radius,
+            axis,
+            ..
+        } => format!(
+            "radius {} about {} at {}",
+            l(*radius),
+            v(*axis, dd),
+            v(*point, dl)
+        ),
+    }
+}
+
+/// A shape's size: its largest length field (m), the scale its
+/// directions are resolved against.
+fn shape_size(s: &Shape) -> f64 {
+    match s {
+        Shape::Cylinder { radius, length, .. } | Shape::Fillet { radius, length, .. } => {
+            radius.max(*length)
+        }
+        Shape::Annulus { radius_out, .. } | Shape::Aperture { radius_out, .. } => *radius_out,
+        Shape::Rectangle { u1, v1, .. } => u1.max(*v1),
+        Shape::Circle { radius, .. } | Shape::Rim { radius, .. } => *radius,
+        Shape::Line { length, .. } => *length,
+        Shape::Torus {
+            radius_major,
+            radius_minor,
+            ..
+        } => radius_major + radius_minor,
+    }
+}
+
+impl Hint {
+    /// The line `involve check` prints after the event: "guide `bar` is
+    /// 1.0e-3 m off its mesh; the cylinder fitted there has radius 0.015
+    /// about (0, 1, 0)".  The patch's lengths are rounded at the decimal
+    /// of the tolerance it was judged at, its directions at that tolerance
+    /// over its size, trailing zeros trimmed.
+    #[must_use]
+    pub fn line(&self) -> String {
+        let who = self.name.as_ref().map_or_else(
+            || format!("guide {}", self.guide),
+            |n| format!("guide `{n}`"),
+        );
+        let head = format!("{who} is {:.1e} m off its mesh", self.off);
+        let kind = &self.kind;
+        match (&self.fitted, &self.unfitted) {
+            (Some(k), _) => {
+                let tol = k.verdict.tolerance;
+                let dl = decimals(tol);
+                let dd = decimals(tol / shape_size(&k.patch.shape));
+                format!(
+                    "{head}; the {} fitted there has {}",
+                    k.patch.shape.kind(),
+                    shape_words(&k.patch.shape, dl, dd)
+                )
+            }
+            (None, Some(why)) => format!("{head}; no {kind} is fitted on its mesh: {why}"),
+            (None, None) if self.near.is_finite() => format!(
+                "{head}; no {kind} is fitted within {:.1e} m of it (the guide's own size)",
+                self.near
+            ),
+            (None, None) => format!("{head}; no {kind} is fitted on its mesh"),
+        }
+    }
+
+    /// The hint as a JSON object (`involve check --json`'s
+    /// `guide_off_mesh` list): the body, the guide's index, name and
+    /// kind, `off` and `near` (m), `fitted` the entry (or null) and
+    /// `says` the line.
+    #[must_use]
+    pub fn json(&self) -> String {
+        format!(
+            "{{\"body\": {}, \"guide\": {}, \"name\": {}, \"kind\": {}, \"off\": {}, \"near\": {}, \
+             \"fitted\": {}, \"says\": {}}}",
+            jstr(&self.body),
+            self.guide,
+            self.name.as_deref().map_or_else(|| "null".into(), jstr),
+            jstr(&self.kind),
+            num(self.off),
+            num(self.near),
+            self.fitted
+                .as_ref()
+                .map_or_else(|| "null".into(), |k| k.entry.clone()),
+            jstr(&self.line())
+        )
+    }
+}
+
+/// A JSON string literal.
+fn jstr(s: &str) -> String {
+    let mut o = String::with_capacity(s.len() + 2);
+    o.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => o.push_str("\\\""),
+            '\\' => o.push_str("\\\\"),
+            c if (c as u32) < 0x20 => {
+                let _ = write!(o, "\\u{:04x}", c as u32);
+            }
+            c => o.push(c),
+        }
+    }
+    o.push('"');
+    o
+}
+
+/// `x`'s distance to a compiled patch's surface (m): its axial and
+/// in-plane extents clamped, its angle ranges not (a patch is measured
+/// as the whole turn of its surface); NaN for a helix, which the fitter
+/// does not fit.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the geometry (a point x, its offset d, height h, in-plane s and t)"
+)]
+fn surface_distance(g: &Compiled, x: V3) -> f64 {
+    let d = sub(x, g.p);
+    let h = dot(d, g.ax);
+    let rho = norm(sub(d, scale(h, g.ax)));
+    let out = |v: f64, lo: f64, hi: f64| (lo - v).max(v - hi).max(0.0);
+    match g.code {
+        Code::Cyl => (rho - g.r).hypot(out(h, g.z0, g.z1)),
+        Code::Torus => ((rho - g.r).hypot(h) - g.rm).abs(),
+        Code::Annulus => h.hypot(out(rho, g.rin, g.rout)),
+        Code::Rect => {
+            let (s, t) = (dot(d, g.e1), dot(d, g.e2));
+            h.hypot(out(s, g.u0, g.u1)).hypot(out(t, g.v0, g.v1))
+        }
+        Code::Rim => {
+            let across = if g.stype == 0 {
+                dot(sub(x, g.sp), g.sn)
+            } else {
+                let e = sub(x, g.sp);
+                norm(sub(e, scale(dot(e, g.sn), g.sn))) - g.sr
+            };
+            (rho - g.r).hypot(across)
+        }
+        Code::Helix => f64::NAN,
+    }
+}
+
+/// The guide's samples for [`hints`]: at the spacing `sp`, the step
+/// doubled until there are at most [`HINT_SAMPLES`] (empty when it cannot
+/// be sampled).
+fn hint_samples(g: &Compiled, sp: f64) -> Vec<V3> {
+    let mut step = sp;
+    for _ in 0..64 {
+        match sample_count(g, step, None) {
+            Some(n) if n <= HINT_SAMPLES => {
+                return sample(g, step, None).map(|(x, _)| x).unwrap_or_default();
+            }
+            Some(_) => step *= 2.0,
+            None => return Vec::new(),
+        }
+    }
+    Vec::new()
+}
+
+/// Half the diagonal of the points' bounding box (+inf with none).
+fn half_diagonal(x: &[V3]) -> f64 {
+    if x.is_empty() {
+        return f64::INFINITY;
+    }
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for p in x {
+        for k in 0..3 {
+            lo[k] = lo[k].min(p[k]);
+            hi[k] = hi[k].max(p[k]);
+        }
+    }
+    0.5 * norm(sub(hi, lo))
+}
+
+/// One hint per event (rung AK.5), `None` for an event that is not a
+/// `guide_off_mesh`: each refused guide's body's mesh fitted once, as
+/// `involve guides MESH` fits it (its inferred deflection, the kinds
+/// refused on that body), and the kept patch of the guide's kind whose
+/// surface lies nearest the guide's samples (their largest distance to
+/// it, [`HINT_SAMPLES`] at most) named when it is within the guide's own
+/// size.  A mesh that does not read gives no hint (the start checks read
+/// it already, so it does).
+#[must_use]
+pub fn hints(scene: &Scene, events: &[Event]) -> Vec<Option<Hint>> {
+    let off: Vec<Option<(usize, usize, f64)>> = events
+        .iter()
+        .map(|e| {
+            if e.monitor != "guide_off_mesh" {
+                return None;
+            }
+            let bi = scene
+                .bodies
+                .iter()
+                .position(|b| Some(&b.name) == e.body.as_ref())?;
+            let gi = match e.get("guide")? {
+                Value::Int(i) => usize::try_from(*i).ok()?,
+                _ => return None,
+            };
+            scene.bodies[bi].guides.get(gi)?;
+            // where the event points, the distance there: the least is no
+            // measure of a guide half on its mesh and half inside the part
+            // (L5's lock shims: 8.7e-12 m least, 1.9e-4 m where it points)
+            let distance = e
+                .get("distance")
+                .and_then(Value::as_f64)
+                .unwrap_or(f64::NAN);
+            Some((bi, gi, distance))
+        })
+        .collect();
+    let mut fitted: Vec<(usize, Option<Result<Guides, Unbounded>>)> = Vec::new();
+    for &(bi, _, _) in off.iter().flatten() {
+        if fitted.iter().any(|(b, _)| *b == bi) {
+            continue;
+        }
+        let b = &scene.bodies[bi];
+        let mut kinds: Vec<&str> = off
+            .iter()
+            .flatten()
+            .filter(|(b2, _, _)| *b2 == bi)
+            .map(|&(_, gi, _)| b.guides[gi].kind())
+            .collect();
+        kinds.sort_unstable();
+        kinds.dedup();
+        let g = crate::check::load_body_mesh(scene, b)
+            .and_then(Result::ok)
+            .map(|m| guides(&m, None, &kinds));
+        fitted.push((bi, g));
+    }
+    off.iter()
+        .map(|o| {
+            let &(bi, gi, distance) = o.as_ref()?;
+            let b = &scene.bodies[bi];
+            let g = &b.guides[gi];
+            let found = fitted.iter().find(|(b2, _)| *b2 == bi)?.1.as_ref()?;
+            let cg = compile(g);
+            let x = hint_samples(&cg, scene.solver.spacing);
+            let near = half_diagonal(&x);
+            let mut hint = Hint {
+                body: b.name.clone(),
+                guide: gi,
+                name: g.name.clone(),
+                kind: g.kind().into(),
+                off: distance,
+                near,
+                fitted: None,
+                unfitted: None,
+            };
+            let (kept, d0) = match found {
+                Ok(f) => (&f.kept, f.deflection),
+                Err(u) => {
+                    hint.unfitted = Some(u.to_string());
+                    return Some(hint);
+                }
+            };
+            let mut best: Option<(f64, &Kept)> = None;
+            for k in kept.iter().filter(|k| k.patch.shape.kind() == g.kind()) {
+                let Ok((pg, _)) = read_guide(&k.entry, d0) else {
+                    continue;
+                };
+                let pc = compile(&pg);
+                let d = x
+                    .iter()
+                    .map(|&p| surface_distance(&pc, p))
+                    .fold(
+                        0.0_f64,
+                        |a, e| if e.is_nan() { f64::INFINITY } else { a.max(e) },
+                    );
+                if !x.is_empty() && d <= near && best.is_none_or(|(bd, _)| d < bd) {
+                    best = Some((d, k));
+                }
+            }
+            if let Some((d, k)) = best {
+                let name = g.name.clone().unwrap_or_else(|| k.name.clone());
+                hint.off = d;
+                hint.fitted = Some(Kept {
+                    name: name.clone(),
+                    patch: k.patch.clone(),
+                    entry: entry(&k.patch, &name),
+                    verdict: k.verdict.clone(),
+                });
+            }
+            Some(hint)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Compiled, compile, decimals, fixed, read_guide, surface_distance};
+
+    /// A guide entry compiled, as [`super::hints`] compiles a kept patch's.
+    fn compiled(entry: &str) -> Option<Compiled> {
+        read_guide(entry, 1e-6).ok().map(|(g, _)| compile(&g))
+    }
+
+    #[test]
+    fn numbers_are_trimmed_at_the_decimals_their_step_resolves() {
+        assert_eq!(decimals(9.0e-6), 6);
+        assert_eq!(decimals(1e-3), 3);
+        assert_eq!(decimals(3.0e-4), 4);
+        assert_eq!(decimals(2.0), 0);
+        assert_eq!(fixed(0.015_000_000_043_951_193, 6), "0.015");
+        assert_eq!(fixed(1.0, 4), "1");
+        assert_eq!(fixed(-1e-61, 4), "0");
+        assert_eq!(fixed(-0.25, 4), "-0.25");
+        assert_eq!(fixed(12.0, 0), "12");
+    }
+
+    /// Each kind's distance from points whose distance is known: on the
+    /// surface 0, off it by the offset, past an axial or in-plane end by
+    /// the hypotenuse.
+    #[test]
+    fn a_points_distance_to_each_kind_of_patch() {
+        let near = |a: f64, b: f64| (a - b).abs() <= 1e-12;
+        let cyl = compiled(
+            r#"{"kind": "cylinder", "point": [0, 0, 0], "axis": [0, 0, 1], "radius": 0.01, "z0": 0, "z1": 0.02}"#,
+       ).unwrap();
+        assert!(near(surface_distance(&cyl, [0.01, 0.0, 0.01]), 0.0));
+        assert!(near(surface_distance(&cyl, [0.011, 0.0, 0.01]), 0.001));
+        assert!(near(surface_distance(&cyl, [0.0, 0.013, 0.024]), 0.005));
+        let ring = compiled(
+            r#"{"kind": "face", "point": [0, 0, 0], "normal": [0, 0, 1], "radius_in": 0.01, "radius_out": 0.02}"#,
+       ).unwrap();
+        assert!(near(surface_distance(&ring, [0.0, 0.015, 0.0]), 0.0));
+        assert!(near(surface_distance(&ring, [0.0, 0.015, 0.002]), 0.002));
+        assert!(near(surface_distance(&ring, [0.0, 0.006, 0.003]), 0.005));
+        let rect = compiled(
+            r#"{"kind": "face", "point": [0, 0, 0], "normal": [0, 0, 1], "u": [1, 0, 0], "u0": 0, "u1": 0.01, "v0": 0, "v1": 0.01}"#,
+       ).unwrap();
+        assert!(near(surface_distance(&rect, [0.005, 0.005, 0.001]), 0.001));
+        assert!(near(surface_distance(&rect, [0.013, 0.005, 0.004]), 0.005));
+        let torus = compiled(
+            r#"{"kind": "edge", "point": [0, 0, 0], "axis": [0, 0, 1], "radius_major": 0.02, "radius_minor": 0.003}"#,
+       ).unwrap();
+        assert!(near(surface_distance(&torus, [0.023, 0.0, 0.0]), 0.0));
+        assert!(near(surface_distance(&torus, [0.0, 0.02, 0.005]), 0.002));
+        let rim = compiled(
+            r#"{"kind": "rim", "point": [0, 0, 0], "axis": [0, 0, 1], "radius": 0.01, "surface": {"type": "plane", "point": [0, 0, 0.005], "normal": [0, 0, 1]}}"#,
+       ).unwrap();
+        assert!(near(surface_distance(&rim, [0.01, 0.0, 0.005]), 0.0));
+        assert!(near(surface_distance(&rim, [0.013, 0.0, 0.009]), 0.005));
     }
 }

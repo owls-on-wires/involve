@@ -223,7 +223,12 @@ The start checks first, as involve run makes them (a particle cable,
 cables[], laid through a part; a guide face off its part's mesh), each
 event on stderr; a tendon cord through a part is not judged there, but is
 the design check's cord_clearance finding and the run's
-route_through_body event.  Then the design check: the routes laid at rest
+route_through_body event.  A guide_off_mesh event is followed by a line
+naming the fix: the patch of the guide's kind that involve guides fits
+nearest it on the mesh (\"guide `bar` is 1.0e-3 m off its mesh; the
+cylinder fitted there has radius 0.015 about (0, 1, 0)\") and that patch
+as a guides[] entry, or that no patch of the kind is fitted within the
+guide's own size.  Then the design check: the routes laid at rest
 and along the drives' stroke, and each finding (REFUSE or WARN, its class,
 the region, the reason and, when it can be named, the adjustment) printed
 as a table.  SCENE as for involve run.
@@ -236,8 +241,12 @@ as a table.  SCENE as for involve run.
                     \"design_check\" decides; a finding that is not
                     enforced never changes the status.
   --json            the design check's findings as a JSON document on
-                    stdout (the start checks' line goes to stderr).
-                    Default: a table.
+                    stdout (the start checks' line goes to stderr); when
+                    the start checks refuse, the document is {\"refused\":
+                    the events, \"guide_off_mesh\": each refused guide's
+                    body, guide, name, kind, off and near (m), fitted (its
+                    entry, or null) and says (the line)}.  Default: a
+                    table.
 
 exit status: 0 the scene may start, 2 it would be refused, 64 usage, 65
 the scene is not valid, 74 a file not read.

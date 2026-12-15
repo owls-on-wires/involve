@@ -477,7 +477,7 @@ fn unkeyed_at(text: &str, at: usize) -> bool {
 /// `involve limits --json` but is not that key's: (the phrase, the key it
 /// quotes when it does).  A phrase that quotes a key has its number held to
 /// the key's value; the others say what their number is.
-const UNKEYED: [(&str, Option<&str>); 15] = [
+const UNKEYED: [(&str, Option<&str>); 17] = [
     // a quoted summary line: FLOOR_ULPS
     ("within 4 times one double's", Some("solver.floor_ulps")),
     // counting: a route's segments and nodes, the stretch ratio, strain
@@ -515,6 +515,11 @@ const UNKEYED: [(&str, Option<&str>); 15] = [
     // `tests/design/contact/handover_tilted` by contacts.rs's
     // `each_clean_twin_is_its_warned_scene_with_the_triages_one_change`
     ("plate turned 1e-4 rad to cross", None),
+    // the start checks' quoted hint (rung AK.5): 8-mesh's guide a millimetre off its post, the
+    // line `involve check` prints, held to it by guides.rs's
+    // `a_guide_off_its_mesh_names_the_cylinder_fitted_there`
+    ("guide `bar` is 1.0e-3 m off", None),
+    ("radius 0.015 about (0, 1, 0)", None),
 ];
 
 /// The source files of the workspace's crates, read once.

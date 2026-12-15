@@ -917,6 +917,13 @@ const FIT: &[Constant] = &[
         "crates/monitors/src/fit.rs: FIT_SAMPLES_MAX",
     ),
     c(
+        "hint_samples_most",
+        int(involve_monitors::fit::HINT_SAMPLES),
+        "samples",
+        "the most samples of a guide involve check refuses as guide_off_mesh that are measured against each patch of its kind involve guides fits on its mesh, to name the nearest (the guide resampled at the particle spacing, the step doubled until it has at most this many); the patch is named when their largest distance to it is within the guide's own size, half its samples' bounding-box diagonal",
+        "crates/monitors/src/fit.rs: HINT_SAMPLES",
+    ),
+    c(
         "arc_chords_least",
         int(involve_geom::fit::MIN_ARC_CHORDS),
         "chords",
