@@ -231,7 +231,7 @@ naming the fix: the patch of the guide's kind that involve guides fits
 nearest it on the mesh (\"guide `bar` is 1.0e-3 m off its mesh; the
 cylinder fitted there has radius 0.015 about (0, 1, 0)\") and that patch
 as a guides[] entry; a guide on that patch's surface whose range runs
-past it is told by how much (\"the guide's range runs 3.5e-2 m past the
+past it is told by how much (\"the guide's range runs ... m past the
 cylinder fitted there, which has ...\"); else that no patch of the kind
 is kept (fitted and passing the start check's rule) within the guide's
 own size.  Then the design check: the routes laid at rest
