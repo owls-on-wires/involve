@@ -54,6 +54,15 @@
         }
       ]
     },
+    "jsonValidation": [
+      {
+        "fileMatch": [
+          "scene.json",
+          "*.scene.json"
+        ],
+        "url": "./out/scene.schema.json"
+      }
+    ],
     "configuration": {
       "title": "Involve",
       "properties": {
@@ -74,7 +83,7 @@
   },
   "scripts": {
     "vscode:prepublish": "npm run compile",
-    "compile": "tsc -p ./",
+    "compile": "tsc -p ./ && node -e \"require('fs').copyFileSync('../docs/scene.schema.json', 'out/scene.schema.json')\"",
     "test": "node --test out/test/serve.test.js",
     "package": "vsce package --skip-license --allow-missing-repository --out involve-viewer.vsix",
     "e2e": "node out/e2e/code-server.js"
