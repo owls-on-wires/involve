@@ -2749,6 +2749,189 @@ fn the_matcher_holds_the_derivation_and_refuses_it_moved() {
     }
 }
 
+// ------------------------------------------------------------ the least lead
+
+/// The axial span of a groove's widest chord: the meshgen's section nodes
+/// at `b_i = extent (2 i / m - 1)` about the inward radial, at `g sin(b_i)`
+/// along the axis, so its largest step, the chord at the inward radial (2
+/// g sin(extent / m) for an odd m, g sin(2 extent / m) for an even).
+fn widest_chord_span(g: f64, extent: f64, m: u32) -> f64 {
+    let b = |i: u32| extent * (2.0 * f64::from(i) / f64::from(m) - 1.0);
+    (0..m)
+        .map(|i| g * (b(i + 1).sin() - b(i).sin()))
+        .fold(0.0, f64::max)
+}
+
+/// The helices printed and the regions unfitted, or the generator's refusal.
+type Fitted = Result<(usize, usize), String>;
+
+/// What `involve guides --kinds helix --json` gave for a coil at a lead:
+/// the helices printed and the regions unfitted, or the generator's
+/// refusal (no valid coil at that lead: its section wider than its width).
+fn helices_at(shape: &Shape, pose: &Pose, dir: &Path) -> Fitted {
+    let mesh = meshgen::generate(shape, pose)?;
+    let stl = dir.join("coil.stl");
+    std::fs::write(&stl, mesh.stl()).unwrap();
+    let (code, out, err) = involve(&[
+        "guides",
+        &stl.display().to_string(),
+        "--kinds",
+        "helix",
+        "--json",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let doc = loads(&out).unwrap();
+    let len = |k: &str| match doc.get(k) {
+        Some(Json::Array(a)) => a.len(),
+        _ => panic!("{k}: {out}"),
+    };
+    Ok((len("guides"), len("unfitted")))
+}
+
+/// The least lead (rung AK.13b): each of `drum_groove`'s runs, its width a
+/// fixed share of its pitch (`params.json`'s width over its pitch), has its
+/// lead halved from `params.json`'s until the coil prints no helix (or
+/// the generator refuses it: halved once, the section is wider than the
+/// width at the ladder's share), then bisected between the last lead that
+/// fitted and the first that did not to `pitch / 2^15` (about 1e-7 m on
+/// the ladder's 3 mm), since the halving alone brackets the bound only
+/// within a factor of two.  The bound is derived: the fitter wraps the
+/// section's `zeta` into a pitch-long window that opens past the widest
+/// gap of its vertices' `zeta` (`fit/helix.rs`'s sweep), taken to be the
+/// clearance between turns, `pitch - width`; when the groove's widest
+/// chord spans more along the axis ([`widest_chord_span`]), the window
+/// opens inside the groove, its arc is cut in two of fewer than
+/// `MIN_ARC_CHORDS` chords each, and no helix is printed.  So the least
+/// lead is `span / (1 - width / pitch)`, held inside the bisection's
+/// bracket for each run: the drums' three chords (the asked coil), the
+/// four fine chords (an even count, one smooth region) and the short
+/// coil of 16 stations.  Every lead that fits prints exactly one helix
+/// (none fragments into several) and every lead under the bound prints
+/// none.  The coarse run's bound is the sentence in `fit.helix_chord_turn`
+/// (`involve limits --json`), held here to the number derived.
+#[test]
+fn the_coil_fits_down_to_its_least_lead_as_one_helix() {
+    let case = CASES.iter().find(|c| c.name == "drum_groove").unwrap();
+    let p = params(case);
+    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "fit-least-lead");
+    let (pitch0, width0) = (param(&p, "pitch").unwrap(), param(&p, "width").unwrap());
+    let share = width0 / pitch0;
+    let resolution = pitch0 / 2f64.powi(15);
+    let mut coarse_least = None;
+    for run in runs(case) {
+        let Shape::DrumGroove {
+            groove_radius: g,
+            extent,
+            segments: m,
+            stations,
+            ..
+        } = run.shape
+        else {
+            panic!("{}: not a coil", run.label)
+        };
+        let at = |lead: f64| {
+            let mut s = run.shape;
+            if let Shape::DrumGroove { pitch, width, .. } = &mut s {
+                *pitch = lead;
+                *width = share * lead;
+            }
+            helices_at(&s, &run.pose, &dir)
+        };
+        let span = widest_chord_span(g, extent, m);
+        let least = span / (1.0 - share);
+        // the bound is the fitter's, not the generator's: a coil at it is
+        // valid (its groove's width 2 g sin(extent) under its width) ...
+        assert!(
+            2.0 * g * extent.sin() < share * least,
+            "{}: the least lead {least} is the generator's",
+            run.label
+        );
+        // ... and the land beside the groove spans less than the chord, so
+        // the widest gap is the chord or the clearance, as derived
+        assert!(share * least / 2.0 - g * extent.sin() < span);
+        let mut rows: Vec<(f64, Fitted)> = Vec::new();
+        let mut lead = pitch0;
+        loop {
+            let got = at(lead);
+            let fitted = matches!(got, Ok((h, _)) if h > 0);
+            rows.push((lead, got));
+            if !fitted {
+                break;
+            }
+            lead /= 2.0;
+        }
+        let halvings = rows.len();
+        let (mut lo, mut hi) = (lead, 2.0 * lead);
+        assert!(halvings > 1, "{}: the ladder's own lead fits", run.label);
+        while hi - lo > resolution {
+            let mid = f64::midpoint(lo, hi);
+            let got = at(mid);
+            if matches!(got, Ok((h, _)) if h > 0) {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+            rows.push((mid, got));
+        }
+        println!(
+            "{} (width {share:.3} of the pitch): halved, then bisected",
+            run.label
+        );
+        println!("  {:>22}  {:>7}  unfitted", "pitch (m)", "helices");
+        for (i, (lead, got)) in rows.iter().enumerate() {
+            if i == halvings {
+                println!("  -- bisection to {resolution:e} m");
+            }
+            match got {
+                Ok((h, u)) => println!("  {lead:>22}  {h:>7}  {u}"),
+                Err(e) => println!("  {lead:>22}  refused  {e}"),
+            }
+        }
+        println!("  least lead fitted: in ({lo}, {hi}]; derived {span} / (1 - {share}) = {least}");
+        assert!(
+            lo < least && least <= hi,
+            "{}: the derived least lead {least} outside the measured ({lo}, {hi}]",
+            run.label
+        );
+        // one helix wherever the coil fits, none under the bound
+        for (lead, got) in &rows {
+            let want = usize::from(*lead >= hi);
+            match got {
+                Ok((h, _)) => assert_eq!(*h, want, "{} at {lead}", run.label),
+                Err(e) => assert!(*lead < least, "{} at {lead}: {e}", run.label),
+            }
+        }
+        if m == count(&p, "segments_coarse").unwrap() && stations == count(&p, "stations").unwrap()
+        {
+            coarse_least = Some((m, least));
+        }
+    }
+    // the limits table's sentence: the drums' chords over the ladder's turns
+    let (m, least) = coarse_least.expect("the coarse run of the ladder's stations");
+    let (code, out, err) = involve(&["limits", "--json"]);
+    assert_eq!(code, 0, "{err}");
+    let doc = loads(&out).unwrap();
+    let what = doc
+        .get("fit")
+        .and_then(|f| f.get("helix_chord_turn"))
+        .and_then(|k| k.get("what"))
+        .and_then(Json::as_str)
+        .unwrap()
+        .to_string();
+    let said = format!(
+        "drum_groove at its {m} coarse chords (groove_radius {} m, extent {} rad, its width \
+         scaled with the pitch from {width0} m at {pitch0} m) is fitted down to a lead of \
+         {least:.7} m",
+        param(&p, "groove_radius").unwrap(),
+        param(&p, "extent").unwrap(),
+    );
+    assert!(
+        what.contains(&said),
+        "fit.helix_chord_turn says\n{what}\nnot\n{said}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 // ---------------------------------------------------------------- numbers
 
 /// `guides.default_ref(axis)`: world x made perpendicular to the axis, or

@@ -899,7 +899,7 @@ const FIT: &[Constant] = &[
         "helix_chord_turn",
         Value::Float(involve_geom::fit::HELIX_CHORD_TURN),
         "rad",
-        "the most a groove's chord may turn across a helical sweep's section and still be a helix's (rung AK.6): the start check's own bound on a tessellation, past curve_dihedral, since a helicoid strip is no face (a drum's groove cut in chords of 30 degrees is a helix; a hexagon's 60 is not a curve)",
+        "the most a groove's chord may turn across a helical sweep's section and still be a helix's (rung AK.6): the start check's own bound on a tessellation, past curve_dihedral, since a helicoid strip is no face (a drum's groove cut in chords of 30 degrees is a helix; a hexagon's 60 is not a curve). A coil is fitted only while the clearance between its turns (the pitch less the section's axial width) is wider than the axial span of its groove's widest chord, the one at the inward radial (2 groove_radius sin(extent / m) for m chords, m odd; groove_radius sin(2 extent / m), m even): the section is wrapped into a pitch-long window that opens at the widest gap of its vertices' axial places, so a wider chord cuts the groove's arc there (rung AK.13b). The least lead is that span over one less the width's share of the pitch: the fit ladder's drum_groove at its 3 coarse chords (groove_radius 0.0008 m, extent 0.9 rad, its width scaled with the pitch from 0.0024 m at 0.003 m) is fitted down to a lead of 0.0023642 m and not under it, as one helix at every lead it fits",
         "crates/geom/src/fit.rs: HELIX_CHORD_TURN",
     ),
     c(
