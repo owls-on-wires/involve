@@ -603,6 +603,11 @@ pub struct Hint {
     /// Why no patch of the kind was fitted on the mesh at all (the
     /// fitter's refusal), when it gave none.
     pub unfitted: Option<String>,
+    /// Whether the guide lies on the fitted patch's surface and its range
+    /// runs past the patch (rung AK.13b, AK.5's verifier's note 3: 8-mesh's
+    /// `bar` with `z1` 0.05 runs past the post's end): then `off` is how
+    /// far, and the line says the range overruns rather than the place.
+    pub overrun: bool,
 }
 
 /// `x` to `dec` decimals with its trailing zeros (and a bare point)
@@ -794,6 +799,18 @@ impl Hint {
         let head = format!("{who} is {:.1e} m off its mesh", self.off);
         let kind = &self.kind;
         match (&self.fitted, &self.unfitted) {
+            (Some(k), _) if self.overrun => {
+                let tol = k.verdict.tolerance;
+                let dl = decimals(tol);
+                let dd = decimals(tol / shape_size(&k.patch.shape));
+                format!(
+                    "{head}; the guide's range runs {:.1e} m past the {} fitted there, which has \
+                     {}",
+                    self.off,
+                    k.patch.shape.kind(),
+                    shape_words(&k.patch.shape, dl, dd)
+                )
+            }
             (Some(k), _) => {
                 let tol = k.verdict.tolerance;
                 let dl = decimals(tol);
@@ -805,11 +822,14 @@ impl Hint {
                 )
             }
             (None, Some(why)) => format!("{head}; no {kind} is fitted on its mesh: {why}"),
+            // "kept", not "fitted" (AK.5's verifier's note 5, rung AK.13b): a
+            // patch the fitter found there and the start check's rule withheld
+            // (L5's face `top`) is fitted all the same, and not offered
             (None, None) if self.near.is_finite() => format!(
-                "{head}; no {kind} is fitted within {:.1e} m of it (the guide's own size)",
+                "{head}; no {kind} is kept within {:.1e} m of it (the guide's own size)",
                 self.near
             ),
-            (None, None) => format!("{head}; no {kind} is fitted on its mesh"),
+            (None, None) => format!("{head}; no {kind} is kept on its mesh"),
         }
     }
 
@@ -855,19 +875,29 @@ fn jstr(s: &str) -> String {
 }
 
 /// `x`'s distance to a compiled patch's surface (m): its axial and
-/// in-plane extents clamped, its angle ranges not (a patch is measured
-/// as the whole turn of its surface); a helix's the distance from its
+/// in-plane extents clamped when `clamp` (else its whole unbounded
+/// surface, rung AK.13b), its angle ranges never (a patch is measured as
+/// the whole turn of its surface); a helix's the distance from its
 /// groove's tube about its centre line over its z range (rung AK.6), its
 /// extent not clamped.
 #[expect(
     clippy::many_single_char_names,
     reason = "the symbols of the geometry (a point x, its offset d, height h, in-plane s and t)"
 )]
-fn surface_distance(g: &Compiled, x: V3) -> f64 {
+fn surface_distance(g: &Compiled, x: V3, clamp: bool) -> f64 {
     let d = sub(x, g.p);
     let h = dot(d, g.ax);
     let rho = norm(sub(d, scale(h, g.ax)));
-    let out = |v: f64, lo: f64, hi: f64| (lo - v).max(v - hi).max(0.0);
+    // with `clamp` false the extents are not clamped either: the distance
+    // to the patch's whole surface, of which an overrun is told (rung
+    // AK.13b)
+    let out = |v: f64, lo: f64, hi: f64| {
+        if clamp {
+            (lo - v).max(v - hi).max(0.0)
+        } else {
+            0.0
+        }
+    };
     match g.code {
         Code::Cyl => (rho - g.r).hypot(out(h, g.z0, g.z1)),
         Code::Torus => ((rho - g.r).hypot(h) - g.rm).abs(),
@@ -895,7 +925,7 @@ fn surface_distance(g: &Compiled, x: V3) -> f64 {
                 phase: g.phase,
                 z: (g.z0, g.z1),
             };
-            (line.distance(x, true) - g.rm).abs()
+            (line.distance(x, clamp) - g.rm).abs()
         }
     }
 }
@@ -1004,6 +1034,7 @@ pub fn hints(scene: &Scene, events: &[Event]) -> Vec<Option<Hint>> {
                 near,
                 fitted: None,
                 unfitted: None,
+                overrun: false,
             };
             let (kept, d0) = match found {
                 Ok(f) => (&f.kept, f.deflection),
@@ -1012,26 +1043,34 @@ pub fn hints(scene: &Scene, events: &[Event]) -> Vec<Option<Hint>> {
                     return Some(hint);
                 }
             };
-            let mut best: Option<(f64, &Kept)> = None;
+            // the samples' largest distance to a point set, NaN as far
+            let largest = |f: &dyn Fn(V3) -> f64| {
+                x.iter().map(|&p| f(p)).fold(0.0_f64, |a, e| {
+                    if e.is_nan() { f64::INFINITY } else { a.max(e) }
+                })
+            };
+            let mut best: Option<(f64, bool, &Kept)> = None;
             for k in kept.iter().filter(|k| k.patch.shape.kind() == g.kind()) {
                 let Ok((pg, _)) = read_guide(&k.entry, d0) else {
                     continue;
                 };
                 let pc = compile(&pg);
-                let d = x
-                    .iter()
-                    .map(|&p| surface_distance(&pc, p))
-                    .fold(
-                        0.0_f64,
-                        |a, e| if e.is_nan() { f64::INFINITY } else { a.max(e) },
-                    );
-                if !x.is_empty() && d <= near && best.is_none_or(|(bd, _)| d < bd) {
-                    best = Some((d, k));
+                let d = largest(&|p| surface_distance(&pc, p, true));
+                // on the patch's surface, its extents not clamped, within
+                // the tolerance it was judged at, and past it clamped: the
+                // guide's range overruns the patch by `d` (rung AK.13b), a
+                // patch offered however far the overrun reaches, since the
+                // surface it lies on is the one it was meant for
+                let on = largest(&|p| surface_distance(&pc, p, false)) <= k.verdict.tolerance;
+                let over = on && d > k.verdict.tolerance;
+                if !x.is_empty() && (d <= near || over) && best.is_none_or(|(bd, _, _)| d < bd) {
+                    best = Some((d, over, k));
                 }
             }
-            if let Some((d, k)) = best {
+            if let Some((d, over, k)) = best {
                 let name = g.name.clone().unwrap_or_else(|| k.name.clone());
                 hint.off = d;
+                hint.overrun = over;
                 hint.fitted = Some(Kept {
                     name: name.clone(),
                     patch: k.patch.clone(),
@@ -1075,30 +1114,54 @@ mod tests {
         let cyl = compiled(
             r#"{"kind": "cylinder", "point": [0, 0, 0], "axis": [0, 0, 1], "radius": 0.01, "z0": 0, "z1": 0.02}"#,
        ).unwrap();
-        assert!(near(surface_distance(&cyl, [0.01, 0.0, 0.01]), 0.0));
-        assert!(near(surface_distance(&cyl, [0.011, 0.0, 0.01]), 0.001));
-        assert!(near(surface_distance(&cyl, [0.0, 0.013, 0.024]), 0.005));
+        assert!(near(surface_distance(&cyl, [0.01, 0.0, 0.01], true), 0.0));
+        assert!(near(
+            surface_distance(&cyl, [0.011, 0.0, 0.01], true),
+            0.001
+        ));
+        assert!(near(
+            surface_distance(&cyl, [0.0, 0.013, 0.024], true),
+            0.005
+        ));
         let ring = compiled(
             r#"{"kind": "face", "point": [0, 0, 0], "normal": [0, 0, 1], "radius_in": 0.01, "radius_out": 0.02}"#,
        ).unwrap();
-        assert!(near(surface_distance(&ring, [0.0, 0.015, 0.0]), 0.0));
-        assert!(near(surface_distance(&ring, [0.0, 0.015, 0.002]), 0.002));
-        assert!(near(surface_distance(&ring, [0.0, 0.006, 0.003]), 0.005));
+        assert!(near(surface_distance(&ring, [0.0, 0.015, 0.0], true), 0.0));
+        assert!(near(
+            surface_distance(&ring, [0.0, 0.015, 0.002], true),
+            0.002
+        ));
+        assert!(near(
+            surface_distance(&ring, [0.0, 0.006, 0.003], true),
+            0.005
+        ));
         let rect = compiled(
             r#"{"kind": "face", "point": [0, 0, 0], "normal": [0, 0, 1], "u": [1, 0, 0], "u0": 0, "u1": 0.01, "v0": 0, "v1": 0.01}"#,
        ).unwrap();
-        assert!(near(surface_distance(&rect, [0.005, 0.005, 0.001]), 0.001));
-        assert!(near(surface_distance(&rect, [0.013, 0.005, 0.004]), 0.005));
+        assert!(near(
+            surface_distance(&rect, [0.005, 0.005, 0.001], true),
+            0.001
+        ));
+        assert!(near(
+            surface_distance(&rect, [0.013, 0.005, 0.004], true),
+            0.005
+        ));
         let torus = compiled(
             r#"{"kind": "edge", "point": [0, 0, 0], "axis": [0, 0, 1], "radius_major": 0.02, "radius_minor": 0.003}"#,
        ).unwrap();
-        assert!(near(surface_distance(&torus, [0.023, 0.0, 0.0]), 0.0));
-        assert!(near(surface_distance(&torus, [0.0, 0.02, 0.005]), 0.002));
+        assert!(near(surface_distance(&torus, [0.023, 0.0, 0.0], true), 0.0));
+        assert!(near(
+            surface_distance(&torus, [0.0, 0.02, 0.005], true),
+            0.002
+        ));
         let rim = compiled(
             r#"{"kind": "rim", "point": [0, 0, 0], "axis": [0, 0, 1], "radius": 0.01, "surface": {"type": "plane", "point": [0, 0, 0.005], "normal": [0, 0, 1]}}"#,
        ).unwrap();
-        assert!(near(surface_distance(&rim, [0.01, 0.0, 0.005]), 0.0));
-        assert!(near(surface_distance(&rim, [0.013, 0.0, 0.009]), 0.005));
+        assert!(near(surface_distance(&rim, [0.01, 0.0, 0.005], true), 0.0));
+        assert!(near(
+            surface_distance(&rim, [0.013, 0.0, 0.009], true),
+            0.005
+        ));
         // a helix (rung AK.6): its centre line at a quarter turn is (0,
         // 0.01, 0.001); along the inward radial from it the tube is 1 mm
         // off, then 3 mm off its centre (the next turn is 5 mm away); past
@@ -1106,8 +1169,17 @@ mod tests {
         let helix = compiled(
             r#"{"kind": "helix", "point": [0, 0, 0], "axis": [0, 0, 1], "radius": 0.01, "groove_radius": 0.001, "z0": 0, "z1": 0.02, "pitch": 0.004, "hand": 1, "phase": 0, "extent": 1}"#,
        ).unwrap();
-        assert!(near(surface_distance(&helix, [0.0, 0.009, 0.001]), 0.0));
-        assert!(near(surface_distance(&helix, [0.0, 0.007, 0.001]), 0.002));
-        assert!(near(surface_distance(&helix, [0.01, 0.0, -0.003]), 0.002));
+        assert!(near(
+            surface_distance(&helix, [0.0, 0.009, 0.001], true),
+            0.0
+        ));
+        assert!(near(
+            surface_distance(&helix, [0.0, 0.007, 0.001], true),
+            0.002
+        ));
+        assert!(near(
+            surface_distance(&helix, [0.01, 0.0, -0.003], true),
+            0.002
+        ));
     }
 }

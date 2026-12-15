@@ -1015,7 +1015,7 @@ fn a_guide_off_its_mesh_names_the_cylinder_fitted_there() {
 /// is refused facing the wrong way), and the bar's cylinder moved 0.2 m
 /// along x, farther from the post's one cylinder than its own size (half
 /// its samples' bounding-box diagonal, the reach of "near"), each says
-/// that none of its kind is fitted within that reach, and prints no
+/// that none of its kind is kept within that reach, and prints no
 /// entry.  The scene's other numbers, and so the events' lines, are the
 /// example's.
 #[test]
@@ -1050,7 +1050,7 @@ fn a_guide_with_no_patch_of_its_kind_near_says_so() {
         println!("{tag}: {}", lines[at + 1]);
         assert!(
             lines[at + 1].starts_with("guide `bar` is ")
-                && lines[at + 1].contains(&format!(" m off its mesh; no {kind} is fitted within "))
+                && lines[at + 1].contains(&format!(" m off its mesh; no {kind} is kept within "))
                 && lines[at + 1].ends_with(" m of it (the guide's own size)"),
             "{tag}: {err}"
         );
@@ -1061,6 +1061,170 @@ fn a_guide_with_no_patch_of_its_kind_near_says_so() {
 
 // ---------------------------------------------------------------------
 // Recall of the reference scenes' guides (the full tier)
+
+/// A guide on its patch's surface whose range runs past the patch is told
+/// the overrun (rung AK.13b, AK.5's verifier's note 3): 8-mesh's `bar`
+/// with `z1` 0.05 lies on the post's cylinder and runs past its end, which
+/// "no cylinder is fitted within" its own size misread.  The overrun is
+/// derived from the entry printed after the line: the guide's end
+/// (`point + z1 axis`) along the fitted axis from the fitted point, less
+/// the fitted `z1`; the radius and the axis are the entry's at the
+/// decimals the tolerance resolves, as the radius-0.016 line prints them.
+#[test]
+fn a_guide_whose_range_overruns_its_cylinder_is_told_by_how_much() {
+    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "guides-hint-overrun");
+    let (from, to) = (
+        "\"z0\": -0.005, \"z1\": 0.005".to_string(),
+        "\"z0\": -0.005, \"z1\": 0.05".to_string(),
+    );
+    let scene = eight_mesh_edited(&dir, &[(from, to)]);
+    let doc = loads(&std::fs::read_to_string(&scene).unwrap()).unwrap();
+    let Some(Json::Array(bodies)) = doc.get("bodies") else {
+        panic!("bodies")
+    };
+    let guide = match bodies[0].get("guides") {
+        Some(Json::Array(g)) => g[0].clone(),
+        _ => panic!("a guide"),
+    };
+    let (gp, ga, gz1) = (
+        v3(&guide, "point").unwrap(),
+        v3(&guide, "axis").unwrap(),
+        f(&guide, "z1", f64::NAN),
+    );
+    let (code, _, err) = involve(&["check", &scene.display().to_string()]);
+    assert_eq!(code, 2, "{err}");
+    let lines: Vec<&str> = err.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| l.starts_with("guide_off_mesh: None / Post: guide=0 name=bar kind=cylinder "))
+        .unwrap_or_else(|| panic!("the event line: {err}"));
+    println!("{}\n{}", lines[at + 1], lines[at + 2]);
+    let entry = loads(
+        lines[at + 2]
+            .strip_prefix("  as a guide: ")
+            .unwrap_or_else(|| panic!("the entry follows: {err}")),
+    )
+    .unwrap();
+    let (fp, fa, fz1, r) = (
+        v3(&entry, "point").unwrap(),
+        v3(&entry, "axis").unwrap(),
+        f(&entry, "z1", f64::NAN),
+        f(&entry, "radius", f64::NAN),
+    );
+    let end: V3 = std::array::from_fn(|i| gp[i] + gz1 * ga[i] - fp[i]);
+    let over = end[0] * fa[0] + end[1] * fa[1] + end[2] * fa[2] - fz1;
+    assert!(over > 0.0, "the guide's end is past the patch's: {over}");
+    let (code, out, _) = involve(&["limits", "--json"]);
+    assert_eq!(code, 0);
+    let k = loads(&out)
+        .unwrap()
+        .get("start")
+        .and_then(|s| s.get("guide_tolerance_deflections"))
+        .and_then(|g| g.get("value"))
+        .and_then(Json::as_f64)
+        .unwrap();
+    let mesh = read_stl_valid(&std::fs::read(dir.join("post.stl")).unwrap()).unwrap();
+    let tol = k * involve_geom::fit::fit(&mesh.vertices, &mesh.faces, None).deflection;
+    let dir_dec = decimals_of(tol / r.max(fz1));
+    let want = format!(
+        "guide `bar` is {over:.1e} m off its mesh; the guide's range runs {over:.1e} m past the \
+         cylinder fitted there, which has radius {} about ({}, {}, {})",
+        trimmed(r, decimals_of(tol)),
+        trimmed(fa[0], dir_dec),
+        trimmed(fa[1], dir_dec),
+        trimmed(fa[2], dir_dec)
+    );
+    assert_eq!(lines[at + 1], want, "{err}");
+    assert_eq!(entry.get("name").and_then(Json::as_str), Some("bar"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A guide where the fitter fits a patch of its kind and the start check's
+/// rule withholds it is told that none is kept, not that none is fitted
+/// (rung AK.13b, AK.5's verifier's note 5): L5's part A carries its face
+/// `top` (the annulus at z 0.197 about +z), whose fitted rectangles at
+/// that plane `involve guides --kinds face` withholds; the guide moved 0.3
+/// mm along its normal reads "no face is kept within".  The scene is one
+/// body on the golden mesh, named by its path in the tree.
+#[test]
+fn a_guide_on_a_withheld_patch_says_none_is_kept() {
+    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "guides-hint-kept");
+    let mesh = involve_testkit::repo_root().join("tests/golden/L5/meshes/A-t7e9579f9aaa6.stl");
+    let golden = loads(
+        &std::fs::read_to_string(
+            involve_testkit::repo_root().join("tests/golden/L5/push/scene.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let Some(Json::Array(bodies)) = golden.get("bodies") else {
+        panic!("bodies")
+    };
+    let Some(Json::Array(guides)) = bodies[0].get("guides") else {
+        panic!("A's guides")
+    };
+    let top = guides
+        .iter()
+        .find(|g| g.get("name").and_then(Json::as_str) == Some("top"))
+        .unwrap();
+    let (p, n) = (v3(top, "point").unwrap(), v3(top, "normal").unwrap());
+    let moved = 3e-4;
+    // the face's plane carries fitted faces, every one withheld
+    let (code, out, err) = guides_at(&[&mesh.display().to_string(), "--kinds", "face", "--json"]);
+    assert_eq!(code, 0, "{err}");
+    let doc = loads(&out).unwrap();
+    let on_plane = |list: &str| -> usize {
+        let Some(Json::Array(v)) = doc.get(list) else {
+            panic!("{list}: {out}")
+        };
+        v.iter()
+            .map(|w| w.get("entry").unwrap_or(w))
+            .filter(|e| {
+                let (q, m) = (v3(e, "point").unwrap(), v3(e, "normal").unwrap());
+                let h = (q[0] - p[0]) * n[0] + (q[1] - p[1]) * n[1] + (q[2] - p[2]) * n[2];
+                h.abs() < 1e-6 && m[0] * n[0] + m[1] * n[1] + m[2] * n[2] > 1.0 - 1e-9
+            })
+            .count()
+    };
+    let (withheld, kept) = (on_plane("withheld"), on_plane("guides"));
+    println!("on top's plane: {withheld} withheld, {kept} kept");
+    assert!(withheld > 0 && kept == 0, "{out}");
+    let scene = dir.join("scene.json");
+    std::fs::write(
+        &scene,
+        format!(
+            "{{\"involve_scene\": 3, \"mesh_deflection\": {}, \"bodies\": [{{\"name\": \"A\", \
+             \"kind\": \"fixed\", \"mesh\": {:?}, \"guides\": [{{\"kind\": \"face\", \"name\": \
+             \"top\", \"point\": [{}, {}, {}], \"normal\": [{}, {}, {}], \"ref\": [1, 0, 0], \
+             \"radius_in\": {}, \"radius_out\": {}}}]}}]}}",
+            f(&golden, "mesh_deflection", f64::NAN),
+            mesh.display().to_string(),
+            p[0] + moved * n[0],
+            p[1] + moved * n[1],
+            p[2] + moved * n[2],
+            n[0],
+            n[1],
+            n[2],
+            f(top, "radius_in", f64::NAN),
+            f(top, "radius_out", f64::NAN),
+        ),
+    )
+    .unwrap();
+    let (code, _, err) = involve(&["check", &scene.display().to_string()]);
+    assert_eq!(code, 2, "{err}");
+    let line = err
+        .lines()
+        .find(|l| l.starts_with("guide `top` is "))
+        .unwrap_or_else(|| panic!("the hint: {err}"));
+    println!("{line}");
+    assert!(
+        line.contains(" m off its mesh; no face is kept within ")
+            && line.ends_with(" m of it (the guide's own size)"),
+        "{line}"
+    );
+    assert!(!err.contains("fitted within"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
 
 fn f(g: &Json, k: &str, default: f64) -> f64 {
     g.get(k).and_then(Json::as_f64).unwrap_or(default)

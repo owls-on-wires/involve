@@ -3952,8 +3952,16 @@ most `fit.hint_samples_most` (4096) of them), the lengths are rounded
 where the patch's tolerance resolves them and the directions at that
 tolerance over its size. A patch farther than the guide's own size
 (half its samples' bounding-box diagonal) is another feature: then the
-line says that no patch of the kind is fitted within that reach, and
-how far off the guide is where the event points. `check --json` writes
+line says that no patch of the kind is kept within that reach ("kept":
+a patch the fitter finds there and the start check's rule withholds,
+as `involve guides` withholds it, is not offered), and how far off the
+guide is where the event points. A guide that lies on a patch's surface
+(within its tolerance, the patch's extents not clamped) and whose range
+runs past the patch is told so however far it runs: with `z1` moved
+past the post's end on the same example, "guide `bar` is 3.5e-2 m off its mesh; the guide's
+range runs 3.5e-2 m past the cylinder fitted there, which has
+radius 0.015 about (0, 1, 0)", the post's cylinder ending 3.5e-2 m
+before the guide's `z1` along its axis. `check --json` writes
 the refusal's document on stdout, `{"refused": N, "guide_off_mesh":
 [...]}`, each hint with the body, the guide, `off`, `near`, `fitted` (the
 entry, or null) and `says` (the line). `involve pack` prints the same
@@ -3991,7 +3999,9 @@ Proved by: `exit_2_a_scene_the_start_checks_refuse`,
 tier), `start_checks_pass_where_the_manifest_says` (full tier),
 `refusals_equal_the_reference` (full tier),
 `a_guide_off_its_mesh_names_the_cylinder_fitted_there`,
-`a_guide_with_no_patch_of_its_kind_near_says_so`.
+`a_guide_with_no_patch_of_its_kind_near_says_so`,
+`a_guide_whose_range_overruns_its_cylinder_is_told_by_how_much`,
+`a_guide_on_a_withheld_patch_says_none_is_kept`.
 
 ## The design check
 
