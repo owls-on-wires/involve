@@ -4081,6 +4081,15 @@ fn fenced(lines: &[&str]) -> Vec<String> {
     out
 }
 
+/// `x` as Python's `f"{x:.3e}"` writes it: Rust's `{:.3e}` mantissa, the
+/// exponent signed and at least two digits (`4.518e-06`).
+fn py_3e(x: f64) -> String {
+    let s = format!("{x:.3e}");
+    let (m, e) = s.split_once('e').unwrap();
+    let e: i32 = e.parse().unwrap();
+    format!("{m}e{}{:02}", if e < 0 { '-' } else { '+' }, e.abs())
+}
+
 /// The command step 8 runs to derive the post's guide (rung AK.13).
 const STEP_8_GUIDES: &str = "involve guides docs/examples/8-mesh/post.stl";
 
@@ -4233,12 +4242,23 @@ fn step_8_derives_the_posts_guide_with_involve_guides() {
         ),
         format!("is `z0` {} to `z1` {}", at_dec(bz0), at_dec(bz1)),
         format!("{d:.3e} m, which is {} (1 - cos(pi / {sides}))", at_dec(r)),
+        // the script's own print of it, Python's `.3e` (rung AK.13b, AK.13's verifier's
+        // note 5: the page said "what the script prints" beside Rust's form)
+        format!(
+            "the value the script prints for its {sides} sides in Python's form, `{}`",
+            py_3e(d)
+        ),
     ] {
         assert!(
             flat_page.contains(&flat(&said)),
             "building-scenes.md's step 8 does not say {said:?}"
         );
     }
+    let script = std::fs::read_to_string(root().join("docs/examples/8-mesh/make_post.py")).unwrap();
+    assert!(
+        script.contains("{deflection:.3e} m inside the circle"),
+        "make_post.py prints its deflection in Python's .3e"
+    );
     println!(
         "step 8: {STEP_8_GUIDES}: {} entries; {name} r {r} from z {z0} to {z1}; the scene's band {from}..{to}; deflection {d:.3e} (sagitta {sagitta:.3e}, {sides} sides)",
         entries.len()

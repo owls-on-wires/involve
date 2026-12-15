@@ -945,20 +945,48 @@ fn a_guide_off_its_mesh_names_the_cylinder_fitted_there() {
         model.contains(&format!("\"{want}\"")),
         "docs/model.md quotes {want:?}"
     );
-    // and the manual's step 8 shows it as the line after the event's, a block of its own (rung
-    // AK.13: the 'a millimetre off' paragraph)
+    // and the manual's step 8 shows it as the line after the event's, a block of its own in
+    // the 'a millimetre off' paragraph (rung AK.13), the block inside step 8's lines and the
+    // sentence after it naming the `as a guide:` entry that follows (rung AK.13b, AK.13's
+    // verifier's note 4: the block was held anywhere on the page)
     let manual =
         std::fs::read_to_string(involve_testkit::repo_root().join("docs/building-scenes.md"))
             .unwrap();
+    let step8: Vec<&str> = manual
+        .lines()
+        .skip_while(|l| !l.starts_with("## Step 8:"))
+        .skip(1)
+        .take_while(|l| !l.starts_with("## "))
+        .collect();
+    let off = step8
+        .iter()
+        .position(|l| l.contains("(a millimetre"))
+        .unwrap_or_else(|| panic!("step 8 has its 'a millimetre off' paragraph"));
+    let block = (off..step8.len().saturating_sub(2))
+        .find(|&i| step8[i] == "```" && step8[i + 1] == want && step8[i + 2] == "```")
+        .unwrap_or_else(|| panic!("step 8 shows {want:?} as a block after 'a millimetre off'"));
+    // the paragraph runs on to the line before the block's blank one
     assert!(
-        manual.contains(&format!("```\n{want}\n```")),
-        "docs/building-scenes.md shows {want:?} as a block"
+        block > off + 1
+            && step8[block - 1].is_empty()
+            && step8[off..block - 1].iter().all(|l| !l.is_empty()),
+        "the block follows the 'a millimetre off' paragraph, no paragraph between"
     );
-    // the entry after it, pasted over the guide, passes
+    // the entry after it: `  as a guide: ` and the guide's own name, as the page says
     let entry = lines[at + 2]
         .strip_prefix("  as a guide: ")
         .unwrap_or_else(|| panic!("the entry follows: {err}"));
     let entry_json = loads(entry).unwrap();
+    let named = entry_json.get("name").and_then(Json::as_str).unwrap();
+    let after = step8[block + 3..]
+        .iter()
+        .find(|l| !l.is_empty())
+        .unwrap_or_else(|| panic!("step 8 goes on after the block"));
+    let said = format!("and the line after it is that cylinder as a guide named `{named}`");
+    assert!(
+        after.starts_with(&said),
+        "step 8's line after the block says {said:?}: {after:?}"
+    );
     assert_eq!(
         f(&entry_json, "radius", f64::NAN),
         r,
