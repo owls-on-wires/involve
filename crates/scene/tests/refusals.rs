@@ -418,3 +418,66 @@ fn stability_md_quotes_the_count() {
     );
     assert!(page.contains(&said), "STABILITY.md does not say {said:?}");
 }
+
+/// Rung AK.10 (AK.9's verifier's notes 5 and 6): three adjustments that,
+/// followed, led to another refusal or to nothing.  A cord's `EA` of -5 was
+/// told "set `EA` above 0", which the bound then refused at 1e-4: its
+/// adjustment is now the bound's, the sign flip named.  A node's `body` in
+/// a scene with no bodies offered "the scene's bodies: none": it now says
+/// to add one first.  A bound whose unit carries a qualifier read "lower it
+/// to 1000 m (each component) or less": the qualifier follows the bound's
+/// words now.
+#[test]
+fn an_adjustment_followed_leads_to_a_scene_that_reads() {
+    let refusal = |text: &str| {
+        let e = Scene::parse(text, None)
+            .and_then(|sc| sc.validate().map(|()| sc))
+            .err()
+            .unwrap_or_else(|| panic!("read: {text}"));
+        println!("{e}");
+        e
+    };
+    let cord = |ea: &str, bodies: &str| {
+        format!(
+            r#"{{"involve_scene": 3, "bodies": [{bodies}], "solver": {{"mode": "tendon"}},
+             "tendons": {{"cables": [{{"name": "c", "EA": {ea}, "diameter": 0.001,
+               "nodes": [{{"type": "end", "body": "A", "point": [0, 0, 0]}},
+                         {{"type": "end", "body": "A", "point": [0, 0, 1]}}]}}]}}}}"#
+        )
+    };
+    let a = r#"{"name": "A", "kind": "fixed"}"#;
+    let e = refusal(&cord("-5", a));
+    assert_eq!(e.field, "tendons.cables[0](c).EA", "{e}");
+    assert_eq!(
+        e.adjust,
+        involve_scene::validate::EA.adjustment(-5.0),
+        "the bound's own adjustment"
+    );
+    assert!(
+        e.adjust.contains("with its sign flipped, 5, is inside"),
+        "{e}"
+    );
+    // followed, it reads
+    let ok = cord("5", a);
+    Scene::parse(&ok, None).unwrap().validate().unwrap();
+    let e = refusal(&cord("2000", ""));
+    assert!(
+        e.adjust
+            .ends_with("the scene has none: add the body to `bodies` first"),
+        "{e}"
+    );
+    let far = format!(
+        r#"{{"involve_scene": 3, "bodies": [{a}, {{"name": "B", "kind": "fixed", "position": [0, 0, 5000]}}],
+         "solver": {{"mode": "tendon"}},
+         "tendons": {{"cables": [{{"name": "c", "EA": 2000, "diameter": 0.001,
+           "nodes": [{{"type": "end", "body": "A", "point": [0, 0, 0]}},
+                     {{"type": "end", "body": "B", "point": [0, 0, 0]}}]}}]}}}}"#
+    );
+    let e = refusal(&far);
+    assert_eq!(e.field, "bodies[1](B).position[2]", "{e}");
+    assert!(
+        e.adjust
+            .starts_with("lower it to 1000 m or less (each component)"),
+        "{e}"
+    );
+}

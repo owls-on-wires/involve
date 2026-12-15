@@ -101,19 +101,21 @@ impl Limit {
     /// A NaN, never admitted, is told to be a number within the bounds.
     #[must_use]
     pub fn adjustment(&self, x: f64) -> String {
-        let unit = if self.unit.is_empty() {
-            String::new()
-        } else {
-            format!(" {}", self.unit)
+        // a unit's qualifier, `m (each component)`, after the bound's words, not inside them
+        // (rung AK.10, AK.9's verifier's note 6: "lower it to 1000 m (each component) or less")
+        let (unit, qualifier) = match self.unit.split_once(" (") {
+            Some((u, q)) => (format!(" {u}"), format!(" ({q}")),
+            None if self.unit.is_empty() => (String::new(), String::new()),
+            None => (format!(" {}", self.unit), String::new()),
         };
         let mut out = if x > self.hi {
-            format!("lower it to {}{unit} or less", show(self.hi))
+            format!("lower it to {}{unit} or less{qualifier}", show(self.hi))
         } else if x.is_nan() {
             return format!("write a number within the bounds, {}", self.expected());
         } else if self.open_lo {
-            format!("raise it above {}{unit}", show(self.lo))
+            format!("raise it above {}{unit}{qualifier}", show(self.lo))
         } else {
-            format!("raise it to {}{unit} or more", show(self.lo))
+            format!("raise it to {}{unit} or more{qualifier}", show(self.lo))
         };
         let slips = [
             (-x, "with its sign flipped"),
