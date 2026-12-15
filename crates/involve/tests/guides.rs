@@ -263,6 +263,191 @@ fn every_valid_mesh_gives_guides_involve_check_takes() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A golden scene's drum nodes on its body `Drum` (rung AK.6): each
+/// node's axis and the point its winding starts at (body frame), the
+/// cord's radius about the axis and its pitch.
+struct DrumNode {
+    axis: V3,
+    at: V3,
+    radius: f64,
+    pitch: f64,
+}
+
+fn vec3_of(j: &Json) -> V3 {
+    let v: Vec<f64> = match j {
+        Json::Array(a) => a.iter().filter_map(Json::as_f64).collect(),
+        _ => Vec::new(),
+    };
+    assert_eq!(v.len(), 3, "a vector of three numbers: {}", j.brief());
+    [v[0], v[1], v[2]]
+}
+
+/// The scene's drum nodes on `Drum`, and that body's mesh's path.
+fn drum_nodes(scene: &Path) -> (PathBuf, Vec<DrumNode>) {
+    let sc = loads(&std::fs::read_to_string(scene).unwrap()).unwrap();
+    let Some(Json::Array(bodies)) = sc.get("bodies") else {
+        panic!("{}: no bodies", scene.display())
+    };
+    let drum = bodies
+        .iter()
+        .find(|b| b.get("name").and_then(Json::as_str) == Some("Drum"))
+        .expect("a body Drum");
+    let mesh = scene
+        .parent()
+        .unwrap()
+        .join(drum.get("mesh").and_then(Json::as_str).unwrap());
+    let mut nodes = Vec::new();
+    let Some(Json::Array(cables)) = sc.get("tendons").and_then(|t| t.get("cables")) else {
+        panic!("{}: no cables", scene.display())
+    };
+    for c in cables {
+        let Some(Json::Array(ns)) = c.get("nodes") else {
+            continue;
+        };
+        for n in ns {
+            if n.get("type").and_then(Json::as_str) != Some("drum")
+                || n.get("body").and_then(Json::as_str) != Some("Drum")
+            {
+                continue;
+            }
+            let (p, a) = (
+                vec3_of(n.get("point").unwrap()),
+                vec3_of(n.get("axis").unwrap()),
+            );
+            let l = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
+            let axis = [a[0] / l, a[1] / l, a[2] / l];
+            let z = n.get("z").and_then(Json::as_f64).unwrap();
+            nodes.push(DrumNode {
+                axis,
+                at: [p[0] + z * axis[0], p[1] + z * axis[1], p[2] + z * axis[2]],
+                radius: n.get("radius").and_then(Json::as_f64).unwrap(),
+                pitch: n.get("pitch").and_then(Json::as_f64).unwrap().abs(),
+            });
+        }
+    }
+    (mesh, nodes)
+}
+
+/// Whether a printed helix holds a drum node: coaxial, of its pitch, the
+/// cord's radius within the groove's, the node's start within its axial
+/// range; `tol` the printed deflection.
+fn holds(h: &Json, n: &DrumNode, tol: f64) -> bool {
+    let f = |k: &str| h.get(k).and_then(Json::as_f64).unwrap();
+    let (p, a) = (
+        vec3_of(h.get("point").unwrap()),
+        vec3_of(h.get("axis").unwrap()),
+    );
+    let cross = [
+        a[1] * n.axis[2] - a[2] * n.axis[1],
+        a[2] * n.axis[0] - a[0] * n.axis[2],
+        a[0] * n.axis[1] - a[1] * n.axis[0],
+    ];
+    let tilt = (cross[0] * cross[0] + cross[1] * cross[1] + cross[2] * cross[2]).sqrt();
+    let d = [n.at[0] - p[0], n.at[1] - p[1], n.at[2] - p[2]];
+    let along = d[0] * a[0] + d[1] * a[1] + d[2] * a[2];
+    let off = [
+        d[0] - along * a[0],
+        d[1] - along * a[1],
+        d[2] - along * a[2],
+    ];
+    let off = (off[0] * off[0] + off[1] * off[1] + off[2] * off[2]).sqrt();
+    tilt <= tol / f("radius")
+        && off <= tol
+        && (f("pitch") - n.pitch).abs() <= tol
+        && (f("radius") - n.radius).abs() <= f("groove_radius")
+        && (f("z0") - tol..=f("z1") + tol).contains(&along)
+}
+
+/// The pass line of rung AK.6: the drums of the golden T2 and L5 runs (the
+/// example kit's, a hub and a blade, three grooves each, a cord wound in
+/// each) print their hub's three grooves as helices that `involve check`
+/// takes (the round trip of the every-mesh test), each holding the golden
+/// scene's drum node wound in it (coaxial, of its pitch, the cord's radius
+/// within the groove's); every helix printed holds a node.  The blade's
+/// grooves are not fitted: their facets each have a vertex at a ring
+/// chord's middle, 1.3e-5 m inside the groove (T2's blade; L5's alike),
+/// so no facet is a sweep's two-node segment (the record's documented
+/// limit); their nodes are listed.
+#[test]
+fn the_drums_hub_grooves_print_as_helices_check_takes() {
+    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "guides-drums");
+    let root = involve_testkit::repo_root();
+    for scene in [
+        "tests/golden/T2/r4_stroke/scene.json",
+        "tests/golden/L5/push/scene.json",
+    ] {
+        let (mesh, nodes) = drum_nodes(&root.join(scene));
+        let trip = round_trip(&mesh, &dir, &scene.replace(['/', '.'], "_")).unwrap();
+        let tol = trip
+            .doc
+            .get("mesh_deflection")
+            .and_then(Json::as_f64)
+            .unwrap();
+        let Some(Json::Array(guides)) = trip.doc.get("guides") else {
+            panic!("{scene}: no guides")
+        };
+        let helices: Vec<&Json> = guides
+            .iter()
+            .filter(|g| g.get("kind").and_then(Json::as_str) == Some("helix"))
+            .collect();
+        let hub = nodes.iter().map(|n| n.radius).fold(f64::INFINITY, f64::min);
+        let (on_hub, on_blade): (Vec<&DrumNode>, Vec<&DrumNode>) =
+            nodes.iter().partition(|n| (n.radius - hub).abs() <= tol);
+        assert!(
+            !on_hub.is_empty() && !on_blade.is_empty(),
+            "{scene}: a hub and a blade"
+        );
+        let mut taken = vec![false; helices.len()];
+        for n in &on_hub {
+            let i = (0..helices.len())
+                .find(|&i| !taken[i] && holds(helices[i], n, tol))
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{scene}: the hub's node at {:?} (radius {}, pitch {}) holds no printed \
+                         helix of {}",
+                        n.at,
+                        n.radius,
+                        n.pitch,
+                        helices.len()
+                    )
+                });
+            taken[i] = true;
+            println!(
+                "{scene}: hub node at z {:.6} m held by {}",
+                n.at[2],
+                helices[i].get("name").and_then(Json::as_str).unwrap()
+            );
+        }
+        for (i, h) in helices.iter().enumerate() {
+            assert!(
+                taken[i] || nodes.iter().any(|n| holds(h, n, tol)),
+                "{scene}: a printed helix holds no drum node: {}",
+                h.brief()
+            );
+        }
+        for n in &on_blade {
+            println!(
+                "{scene}: blade node at z {:.6} m, radius {}: {}",
+                n.at[2],
+                n.radius,
+                if helices.iter().any(|h| holds(h, n, tol)) {
+                    "held"
+                } else {
+                    "not fitted (the documented limit)"
+                }
+            );
+        }
+        println!(
+            "{scene}: {} helices printed of {} drum nodes, mesh_deflection {tol:e}, {} printed in \
+             all, check exit 0",
+            helices.len(),
+            nodes.len(),
+            trip.printed
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A probe mesh of the verifiers' (AK.3's third verifier, kept by the
 /// owner's ruling 2 for AK.4's every-mesh test): its part, its pose, its
 /// true chordal sagitta and the kinds it must print.
