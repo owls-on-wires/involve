@@ -40,6 +40,7 @@
 //! length) or on its norm (a direction, which the model makes unit).
 
 use std::collections::{HashMap, HashSet};
+use std::fmt::Write as _;
 
 use crate::error::{Path, SceneError};
 use crate::json::Json;
@@ -90,6 +91,39 @@ impl Limit {
             format!(" {}", self.unit)
         };
         format!("{} {lo} and <= {}{unit}", self.what, show(self.hi))
+    }
+
+    /// What to change `x`, refused by this bound, to (rung AK.9): the
+    /// side to move it to, the bound itself where it is admitted, and,
+    /// when one of them lands inside, the value with its sign flipped or
+    /// scaled by 1000 either way, the slips the bounds are drawn to catch
+    /// (a sign, millimetres written as metres, grams as kilograms).
+    /// A NaN, never admitted, is told to be a number within the bounds.
+    #[must_use]
+    pub fn adjustment(&self, x: f64) -> String {
+        let unit = if self.unit.is_empty() {
+            String::new()
+        } else {
+            format!(" {}", self.unit)
+        };
+        let mut out = if x > self.hi {
+            format!("lower it to {}{unit} or less", show(self.hi))
+        } else if x.is_nan() {
+            return format!("write a number within the bounds, {}", self.expected());
+        } else if self.open_lo {
+            format!("raise it above {}{unit}", show(self.lo))
+        } else {
+            format!("raise it to {}{unit} or more", show(self.lo))
+        };
+        let slips = [
+            (-x, "with its sign flipped"),
+            (x / 1000.0, "divided by 1000"),
+            (x * 1000.0, "multiplied by 1000"),
+        ];
+        if let Some((y, how)) = slips.iter().find(|(y, _)| y.abs() > 0.0 && self.admits(*y)) {
+            let _ = write!(out, " (the value {how}, {}, is inside)", show(*y));
+        }
+        out
     }
 }
 
@@ -753,7 +787,7 @@ fn check(p: &Path, x: f64, l: &Limit) -> R {
     if l.admits(x) {
         Ok(())
     } else {
-        Err(SceneError::new(p, num_text(x), l.expected()))
+        Err(SceneError::limit(p, x, num_text(x), l))
     }
 }
 
@@ -763,7 +797,12 @@ fn check_size(p: &Path, x: f64, l: &Limit) -> R {
     if l.admits(x.abs()) {
         Ok(())
     } else {
-        Err(SceneError::new(p, num_text(x), l.expected()))
+        Err(
+            SceneError::limit(p, x.abs(), num_text(x), l).adjusted(format!(
+                "{}, its size (the sign is kept)",
+                l.adjustment(x.abs())
+            )),
+        )
     }
 }
 
@@ -813,6 +852,10 @@ fn across(p: &Path, a: [f64; 3], b: [f64; 3]) -> R {
                  most {} (AXES_PARALLEL's bound, the tolerance on a unit axis)",
                 num_text(AXES_PARALLEL.hi)
             ),
+            format!(
+                "turn `axis_b` square to `axis_a` (their dot product 0), e.g. {}",
+                show3(sub(b, scale(dot(a, b) / dot(a, a), a)))
+            ),
         ))
     }
 }
@@ -827,6 +870,14 @@ fn check_dir(p: &Path, v: [f64; 3]) -> R {
             p,
             format!("{v:?} (length {})", num_text(n)),
             DIRECTION.expected(),
+            if n > 0.0 && n.is_finite() {
+                format!(
+                    "write a unit vector, {} made unit",
+                    show3(scale(1.0 / n, v))
+                )
+            } else {
+                "write a direction of length 1, [0, 0, 1] for +z".to_string()
+            },
         ))
     }
 }
@@ -869,7 +920,11 @@ fn scale(k: f64, a: [f64; 3]) -> [f64; 3] {
 /// it (`QUATERNION` holds its length in [0.5, 2]); `v + 2 w (u x v) + 2 u x
 /// (u x v)`, u the quaternion's vector part.
 fn turn(body: &crate::model::Body, v: [f64; 3]) -> [f64; 3] {
-    let q = body.quaternion;
+    rotate(body.quaternion, v)
+}
+
+/// `v` turned by the quaternion `q` (x, y, z, w) made unit.
+fn rotate(q: [f64; 4], v: [f64; 3]) -> [f64; 3] {
     let len = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
     let (axis, w) = ([q[0] / len, q[1] / len, q[2] / len], q[3] / len);
     let cross = |a: [f64; 3], c: [f64; 3]| {
@@ -899,6 +954,31 @@ fn world(body: &crate::model::Body, p: [f64; 3]) -> [f64; 3] {
     ]
 }
 
+/// A world point `w` in `body`'s frame at the scene's pose, the inverse
+/// of [`world`]: the point a refusal's adjustment names (rung AK.9, a pin
+/// drawn open: where its `point_b` would close it).
+fn local(body: &crate::model::Body, w: [f64; 3]) -> [f64; 3] {
+    let q = body.quaternion;
+    rotate([-q[0], -q[1], -q[2], q[3]], sub(w, body.position))
+}
+
+/// A quaternion's adjustment (rung AK.9): the quaternion made unit, which
+/// the model would have turned by, or the identity where it has no
+/// length to divide by.
+fn quat_adjust(q: [f64; 4], len: f64) -> String {
+    if len > 0.0 && len.is_finite() {
+        format!(
+            "write it made unit, [{}, {}, {}, {}] (x, y, z, w)",
+            num_text(q[0] / len),
+            num_text(q[1] / len),
+            num_text(q[2] / len),
+            num_text(q[3] / len)
+        )
+    } else {
+        "write a unit quaternion (x, y, z, w), [0, 0, 0, 1] for no turn".to_string()
+    }
+}
+
 /// Rule 1: every number in `v` finite, the first that is not named.
 fn finite(v: &Json, p: &Path) -> R {
     match v {
@@ -913,6 +993,8 @@ fn finite(v: &Json, p: &Path) -> R {
                 format!("{} (not a finite number)", v.brief()),
                 "a finite number (NaN, Infinity and numbers past 1.8e308 such as 1e999 are not \
                  quantities)",
+                "write a finite number in its place (a quantity of the scene's units), or remove the \
+                 field where it has a default",
             ))
         }
         Json::Array(a) => {
@@ -980,6 +1062,7 @@ fn body_chains(bp: &Path, bodies: &[crate::model::Body], known: &dyn Fn(Path, &s
                 &at,
                 format!("{p:?}, the body itself"),
                 "the name of another body (a joint is on a body other than its own)",
+                "name another body as `parent`, or remove `parent` for a joint on the world",
             ));
         }
     }
@@ -996,6 +1079,8 @@ fn body_chains(bp: &Path, bodies: &[crate::model::Body], known: &dyn Fn(Path, &s
                     format!("the chain {}", chain.join(" -> ")),
                     "a chain of parents that ends at the world (a body cannot be carried by \
                      itself, directly or round a cycle)",
+                    "break the cycle: give one body of the chain a `parent` outside it, or none (the \
+                     world)",
                 ));
             }
             if chain.len() > bodies.len() + 1 {
@@ -1045,6 +1130,8 @@ fn joint_chains(jp: &Path, t: &crate::tendons::Tendons) -> R {
                     format!("the chain {}", chain.join(" -> ")),
                     "a parent chain that ends (a body cannot slide on itself, directly or \
                      round a cycle)",
+                    "break the cycle: give one joint of the chain a `parent` outside it, or none (the \
+                     world)",
                 ));
             }
             if chain.len() > t.joints.len() + 1 {
@@ -1127,6 +1214,7 @@ impl Scene {
                         &p.key(bk),
                         format!("{body:?}"),
                         "the name of a body of the scene",
+                        format!("name one of the scene's bodies: {}", self.body_names()),
                     ));
                 };
                 if bk == "body_b" && c.body_a == c.body_b {
@@ -1135,6 +1223,7 @@ impl Scene {
                         format!("{body:?}, body_a too"),
                         "a body other than body_a: a contact's two guides are on two bodies \
                          (two patches of one body never move apart)",
+                        "name the other body as `body_b`, the one `guide_b` is on",
                     ));
                 }
                 let g = Self::contact_guide(&p.key(gk), b, guide, kinds, side)?;
@@ -1157,6 +1246,7 @@ impl Scene {
                         b.kind()
                     ),
                     format!("one of the four pairs: {}", four.join(", ")),
+                    "pick `guide_a` and `guide_b` to make one of the four pairs, the convex side first",
                 ));
             };
             if pair == crate::ContactPair::CylinderInBore {
@@ -1164,6 +1254,13 @@ impl Scene {
             }
         }
         Ok(())
+    }
+
+    /// The scene's body names in order, as an adjustment offers them
+    /// (rung AK.9): `Frame, Arm, Weight`.
+    fn body_names(&self) -> String {
+        let names: Vec<&str> = self.bodies.iter().map(|b| b.name.as_str()).collect();
+        names.join(", ")
     }
 
     /// A contact's guide on `b` named `guide`, at the path `at` (rung Y.2):
@@ -1202,6 +1299,11 @@ impl Scene {
                         }
                     ),
                     format!("the name of a guide on body {body}"),
+                    if all.is_empty() {
+                        format!("name a guide of body {body} (`guides[].name`), then name it here")
+                    } else {
+                        format!("name one of body {body}'s guides: {}", all.join(", "))
+                    },
                 ));
             }
             more => {
@@ -1212,6 +1314,9 @@ impl Scene {
                         more.len()
                     ),
                     "the name of one guide of its body: a contact's point is found on one patch",
+                    format!(
+                        "rename all but one of body {body}'s guides named {guide:?}, or name another"
+                    ),
                 ));
             }
         };
@@ -1220,6 +1325,10 @@ impl Scene {
                 at,
                 format!("{guide:?}, a {} guide", g.kind()),
                 side,
+                format!(
+                    "name a guide of the kind the side takes ({}), or turn the contact round",
+                    kinds.join(", ")
+                ),
             ));
         }
         Ok(g)
@@ -1264,6 +1373,7 @@ impl Scene {
                 "a full-turn bore (a1 - a0 >= 2 pi): a partial bore's ends are edges inside \
                  it, not one of the four pairs (a slot's round end is a bore of its own, its \
                  flats faces)",
+                "set the bore's `a0` and `a1` a full turn apart (0 and 2 pi), or meet its flats as `face`s",
             ));
         }
         let unit = |v: [f64; 3]| scale(1.0 / norm(v), v);
@@ -1285,6 +1395,8 @@ impl Scene {
                     num_text(sine)
                 ),
                 AXES_PARALLEL.expected(),
+                "turn the bore's and the cylinder's axes parallel at the scene's pose (their bodies' \
+                 quaternions and the guides' `axis`)",
             ));
         }
         let clearance = big - r;
@@ -1298,6 +1410,12 @@ impl Scene {
                     num_text(clearance)
                 ),
                 CLEARANCE.expected(),
+                format!(
+                    "make the bore's radius larger than the cylinder's by the clearance: {} m \
+                     or more over {} m (or the cylinder's smaller)",
+                    num_text(CLEARANCE.lo),
+                    num_text(*r)
+                ),
             ));
         }
         Ok(())
@@ -1342,6 +1460,10 @@ impl Scene {
                     past + 1
                 ),
                 PINS.expected(),
+                format!(
+                    "remove pins or slots until {} loops at most remain",
+                    num_text(PINS.hi)
+                ),
             ));
         }
         for (p, a, b) in &all {
@@ -1353,6 +1475,10 @@ impl Scene {
                         "a body with a joint coordinate on its chain to the world (a `hinge`, \
                          a `driven` hinge or a `slide`, itself or a parent): a pin or a slot \
                          on a body that cannot move closes its loop on the world",
+                        format!(
+                            "name a body that moves (a hinge, a driven hinge or a slide on its chain), \
+                     or give {body:?} or a parent such a joint"
+                        ),
                     ));
                 }
             }
@@ -1383,6 +1509,12 @@ impl Scene {
                         show3(wb)
                     ),
                     PIN_GAP.expected(),
+                    format!(
+                        "move `point_b` to {} (`point_a`'s place in {}'s frame), or `point_a` onto \
+                         it, so the pin closes at the scene's pose",
+                        show3(local(body_b, wa)),
+                        x.body_b
+                    ),
                 ));
             }
         }
@@ -1409,6 +1541,8 @@ impl Scene {
                         show3(unit)
                     ),
                     PIN_GAP.expected(),
+                    "move `point_a` onto the slot's line, or the line (its `point_b`, `axis`) through it, \
+                         at the scene's pose",
                 ));
             }
         }
@@ -1448,6 +1582,7 @@ impl Scene {
                 &root.key("bodies"),
                 "no bodies",
                 "at least one body (a scene with nothing in it has nothing to run)",
+                "add a body to `bodies`: one fixed body is the least scene",
             ));
         }
         let bp = root.key("bodies");
@@ -1456,9 +1591,13 @@ impl Scene {
                 &bp.item(i, Some(n)).key("name"),
                 format!("{n:?}, the name of an earlier body"),
                 "a name no other body has (nodes, joints, drives and stops name bodies)",
+                format!(
+                    "rename this body or the earlier {n:?}, and what names it (nodes, joints, drives, stops)"
+                ),
             ));
         }
         let names: HashSet<&str> = self.bodies.iter().map(|b| b.name.as_str()).collect();
+        let listing = self.body_names();
         let known = |p: Path, b: &str| -> R {
             if names.contains(b) {
                 Ok(())
@@ -1467,6 +1606,7 @@ impl Scene {
                     &p,
                     format!("{b:?}"),
                     "the name of a body of the scene",
+                    format!("name one of the scene's bodies: {listing}"),
                 ))
             }
         };
@@ -1476,6 +1616,7 @@ impl Scene {
                 &cp.item(i, Some(n)).key("name"),
                 format!("{n:?}, the name of an earlier cable"),
                 "a name no other cable has",
+                format!("rename this cable or the earlier {n:?}"),
             ));
         }
         for (i, c) in self.cables.iter().enumerate() {
@@ -1484,6 +1625,7 @@ impl Scene {
                     &cp.item(i, Some(&c.name)).key("points"),
                     format!("{} point(s)", c.points.len()),
                     "a route of at least two points (one segment)",
+                    "give `points` at least two points, the cable's two ends",
                 ));
             }
         }
@@ -1512,6 +1654,9 @@ impl Scene {
                 &tp.key("cables").item(i, Some(n)).key("name"),
                 format!("{n:?}, the name of an earlier cable"),
                 "a name no other tendon cable has (events and the viewer name cables)",
+                format!(
+                    "rename this cable or the earlier {n:?}, and what names it (bears_on, events)"
+                ),
             ));
         }
         let jp = tp.key("joints");
@@ -1520,6 +1665,9 @@ impl Scene {
                 &jp.item(i, Some(n)).key("body"),
                 format!("{n:?}, a body an earlier joint already names"),
                 "one joint entry for each body",
+                format!(
+                    "merge the two entries for {n:?} into one joint, or point one at another body"
+                ),
             ));
         }
         joint_chains(&jp, t)
@@ -1551,6 +1699,7 @@ impl Scene {
                     &p.key("quaternion"),
                     format!("{q:?} (length {})", num_text(qn)),
                     QUATERNION.expected(),
+                    quat_adjust(q, qn),
                 ));
             }
             check_opt(&p.key("mass"), b.mass, &MASS)?;
@@ -1741,6 +1890,7 @@ impl Scene {
                 &o.key("quaternion"),
                 format!("{q:?} (length {})", num_text(qn)),
                 QUATERNION.expected(),
+                quat_adjust(q, qn),
             ))
         }
     }
@@ -1831,6 +1981,10 @@ impl Scene {
                     &p.key("profile"),
                     format!("{} rows", x.profile.len()),
                     LAW_ROWS.expected(),
+                    format!(
+                        "thin `profile` to {} rows at most, its turning points kept",
+                        num_text(LAW_ROWS.hi)
+                    ),
                 ));
             }
             let (ua, ub) = (unit(&x.body_a), unit(&x.body_b));
@@ -1905,6 +2059,7 @@ impl Scene {
                     &p.key("max_length"),
                     format!("{hi}, with min_length {lo}"),
                     "a longest length over min_length (the travel is min_length to max_length)",
+                    "raise `max_length` above `min_length`, or lower `min_length` below it",
                 ));
             }
         }
@@ -1963,6 +2118,10 @@ impl Scene {
                             &tp,
                             format!("{} rows", rows.len()),
                             FORCE_TABLE_ROWS.expected(),
+                            format!(
+                                "thin the table to {} rows at most, its first and last kept",
+                                num_text(FORCE_TABLE_ROWS.hi)
+                            ),
                         ));
                     }
                     for (k, r) in rows.iter().enumerate() {
@@ -2010,6 +2169,7 @@ impl Scene {
                 &tp.item(0, None).item(0, None),
                 first[0].to_string(),
                 "a first gap of 0 (the table starts at contact)",
+                "start the table with a row at gap 0, the force at contact",
             ));
         }
         for (k, w) in rows.windows(2).enumerate() {
@@ -2020,6 +2180,7 @@ impl Scene {
                     &at.item(0, None),
                     format!("gap {} after the row before's {}", b[0], a[0]),
                     "gaps strictly increasing down the table",
+                    "sort the rows by gap, and merge or drop a repeated gap",
                 ));
             }
             if b[1] > a[1] {
@@ -2027,6 +2188,7 @@ impl Scene {
                     &at.item(1, None),
                     format!("force {} after the row before's {}", b[1], a[1]),
                     "forces never rising down the table (a magnet's pull falls with its gap)",
+                    "lower this row's force to the row before's or less, or reorder the rows by gap",
                 ));
             }
         }
@@ -2037,6 +2199,7 @@ impl Scene {
                 &tp.item(rows.len() - 1, None).item(1, None),
                 last[1].to_string(),
                 "a last force of 0 (the pull meets the zero past the table)",
+                "end the table with a row of force 0, at the gap past which the magnet no longer pulls",
             ));
         }
         Ok(())

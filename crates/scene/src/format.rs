@@ -2955,11 +2955,19 @@ pub fn reference(ref_fallback_deg: f64) -> String {
         crate::TENDON_SCENE_VERSION,
         crate::SCENE_VERSION,
     );
+    // the example refusal, made as the reader makes it (rung AK.9: its
+    // adjustment is the bound's own, so the page cannot drift from it)
+    let mass = crate::error::Path::root()
+        .key("bodies")
+        .item(1, Some("B"))
+        .key("mass");
+    let refusal =
+        crate::SceneError::limit(&mass, -1.0, "-1.0", &crate::validate::MASS).in_file("s.json");
     let _ = writeln!(
         o,
         "A scene that breaks a rule is refused when it is read, by every command (exit 65), \
-         with the file, the field's path and what was expected:\n\n```\ninvolve check: s.json: \
-         bodies[1](B).mass: expected a mass >= 1e-6 and <= 10000 kg; found -1.0\n```\n"
+         with the file, the field's path, what was expected, what was found and what to \
+         change (`; adjust: ...`):\n\n```\ninvolve check: {refusal}\n```\n"
     );
     let _ = writeln!(o, "## Contents\n");
     for (path, title, _) in SECTIONS {
@@ -3097,6 +3105,21 @@ fn same_words(key: &str, field: &str) -> bool {
     f.len() > 1 && words(key) == f
 }
 
+/// The name of `names` that `key` is a near miss of: within
+/// [`NEAR_EDITS`] edits (and closer than half its length), else its words
+/// in another order; the closest, the first of equals.  What
+/// [`near_misses`] names a top-level key's field by, and what the
+/// adjustment of a field the format does not have offers (rung AK.9).
+pub(crate) fn nearest<'n>(key: &str, names: &[&'n str]) -> Option<&'n str> {
+    names
+        .iter()
+        .map(|n| (edits(key, n), *n))
+        .filter(|(e, n)| *e <= NEAR_EDITS && 2 * *e < n.chars().count())
+        .min_by_key(|(e, _)| *e)
+        .map(|(_, n)| n)
+        .or_else(|| names.iter().copied().find(|n| same_words(key, n)))
+}
+
 /// The top-level keys of a scene's text that the format does not have and
 /// that are within [`NEAR_EDITS`] of a field the document has (and closer
 /// than half its length), or are its words in another order (`check_design`;
@@ -3119,14 +3142,7 @@ pub fn near_misses(text: &str) -> Vec<(String, &'static str)> {
         if known.contains(&k.as_str()) {
             continue;
         }
-        let best = known
-            .iter()
-            .map(|n| (edits(k, n), *n))
-            .filter(|(e, n)| *e <= NEAR_EDITS && 2 * *e < n.chars().count())
-            .min_by_key(|(e, _)| *e)
-            .map(|(_, n)| n)
-            .or_else(|| known.iter().copied().find(|n| same_words(k, n)));
-        if let Some(n) = best {
+        if let Some(n) = nearest(k, &known) {
             out.push((k.clone(), n));
         }
     }

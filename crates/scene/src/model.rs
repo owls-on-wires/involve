@@ -687,7 +687,8 @@ fn kind(o: &Obj) -> Result<Kind, SceneError> {
             &o.at("kind"),
             v,
             format!("a body kind, one of {}", KINDS.join(", ")),
-        )),
+        )
+        .adjusted(format!("set `kind` to one of {}", KINDS.join(", ")))),
     }
 }
 
@@ -713,6 +714,11 @@ fn multi_masses(bodies: &[Body], at: &Path) -> Result<(), SceneError> {
                 &p.key("parent"),
                 format!("{parent:?} on a free body"),
                 "no parent: a free body is on the world (its six coordinates are the world's)",
+                format!(
+                    "remove `parent` from the free body {:?}, or change its `kind` to a joint on \
+                     that parent",
+                    b.name
+                ),
             ));
         }
         if b.mass.is_none() {
@@ -765,6 +771,11 @@ fn drives_on(bodies: &[Body], drives: &[Drive], tendon: bool, at: &Path) -> Resu
                 ),
                 "a drive on a joint whose coordinate a table gives: a ball's and a free body's \
                  turn is a rotation vector, not an angle, and neither takes a drive",
+                format!(
+                    "remove this drive, or set its `body` to a body other than {:?} that is \
+                     not a ball or a free body",
+                    b.name
+                ),
             ));
         }
         match (b.kind.driven_on(), &d.on) {
@@ -788,6 +799,7 @@ fn drives_on(bodies: &[Body], drives: &[Drive], tendon: bool, at: &Path) -> Resu
                         quoted_or(names),
                         b.kind.name()
                     ),
+                    format!("set `on` to {}", quoted_or(names)),
                 ));
             }
             (None, Some(on)) => {
@@ -797,6 +809,7 @@ fn drives_on(bodies: &[Body], drives: &[Drive], tendon: bool, at: &Path) -> Resu
                     "no on: a drive names its coordinate on a cylindrical joint (\"turn\" or \
                      \"travel\") or a universal (\"a\" or \"b\") only; on any other body it \
                      drives its one coordinate",
+                    format!("remove `on` (body {} has one coordinate to drive)", b.name),
                 ));
             }
             _ => {}
@@ -833,7 +846,8 @@ fn mode(o: &Obj) -> Result<Mode, SceneError> {
             &o.at("mode"),
             v,
             format!("a solver mode, one of {}", MODES.join(", ")),
-        )),
+        )
+        .adjusted(format!("set `mode` to one of {}", MODES.join(", ")))),
     }
 }
 
@@ -868,6 +882,7 @@ fn thread(o: &Obj, kind: Kind) -> Result<(Option<f64>, Option<Hand>), SceneError
                 &o.at(key),
                 format!("{} on a {} body", v.brief(), kind.name()),
                 format!("no {key}: a screw's thread only (`kind` \"screw\")"),
+                format!("remove `{key}`, or set `kind` to \"screw\""),
             ));
         }
         return Ok((None, None));
@@ -875,7 +890,12 @@ fn thread(o: &Obj, kind: Kind) -> Result<(Option<f64>, Option<Hand>), SceneError
     let what = "a screw's pitch, its travel a turn, > 0 and finite (m)";
     let p = num(o.req("pitch", what)?, &o.at("pitch"))?;
     if !(p > 0.0 && p.is_finite()) {
-        return Err(SceneError::new(&o.at("pitch"), p.to_string(), what));
+        return Err(SceneError::new(
+            &o.at("pitch"),
+            p.to_string(),
+            what,
+            "set `pitch` to the screw's travel a turn, a finite number > 0 (m)",
+        ));
     }
     let what = "a screw's hand, \"right\" or \"left\" (a right-hand screw turning positively \
                 about its axis advances along it)";
@@ -883,7 +903,10 @@ fn thread(o: &Obj, kind: Kind) -> Result<(Option<f64>, Option<Hand>), SceneError
     let hand = match h.as_str() {
         Some("right") => Hand::Right,
         Some("left") => Hand::Left,
-        _ => return Err(SceneError::value(&o.at("hand"), h, what)),
+        _ => {
+            return Err(SceneError::value(&o.at("hand"), h, what)
+                .adjusted("set `hand` to \"right\" or \"left\""));
+        }
     };
     Ok((Some(p), Some(hand)))
 }
@@ -940,6 +963,7 @@ fn joint_fields(o: &Obj, kind: Kind) -> Result<JointFields, SceneError> {
                         },
                         kinds.join(" or ")
                     ),
+                    format!("remove `{key}`, or set `kind` to {}", kinds.join(" or ")),
                 ));
             }
             continue;
@@ -955,6 +979,11 @@ fn joint_fields(o: &Obj, kind: Kind) -> Result<JointFields, SceneError> {
             format!("{} on a {} body", v.brief(), kind.name()),
             "no axis on a ball or a universal: a ball turns about its `point` every way, and a \
              universal's axes are its `axis_a` and `axis_b`",
+            if kind == Kind::Ball {
+                "remove `axis` (a ball turns about its `point`)"
+            } else {
+                "remove `axis` (a universal's axes are its `axis_a` and `axis_b`)"
+            },
         ));
     }
     Ok((out[0], out[1], out[2]))
@@ -1053,7 +1082,10 @@ const SHAPE_EXPECTED: &str = "a shape {\"type\": \"box\", \"size\": [x, y, z]} o
 /// null inside it is refused, as every display field's is (rung AH.3).
 fn body_shape(v: &Json, path: Path) -> Result<BodyShape, SceneError> {
     if !matches!(v, Json::Object(_)) {
-        return Err(SceneError::value(&path, v, SHAPE_EXPECTED));
+        return Err(SceneError::value(&path, v, SHAPE_EXPECTED).adjusted(
+            "replace `shape` with an object {\"type\": \"box\", \"size\": [x, y, z]} or \
+             {\"type\": \"cylinder\", \"radius\": r, \"length\": l}",
+        ));
     }
     let o = Obj::of(v, path, "a body's shape")?;
     unlisted(
@@ -1074,6 +1106,9 @@ fn body_shape(v: &Json, path: Path) -> Result<BodyShape, SceneError> {
                         &o.at(k),
                         format!("{k:?} on a box"),
                         "a box's `size` [x, y, z] only (a `radius` and a `length` are a cylinder's)",
+                        format!(
+                            "remove `{k}`, giving the box's sides in `size`, or set `type` to \"cylinder\""
+                        ),
                     ));
                 }
             }
@@ -1089,6 +1124,7 @@ fn body_shape(v: &Json, path: Path) -> Result<BodyShape, SceneError> {
                     &o.at("size"),
                     "\"size\" on a cylinder".to_string(),
                     "a cylinder's `radius` and `length` only (a `size` is a box's)",
+                    "remove `size`, giving the cylinder's `radius` and `length`, or set `type` to \"box\"",
                 ));
             }
             let radius = num(o.req("radius", "a cylinder's radius (m)")?, &o.at("radius"))?;
@@ -1103,7 +1139,8 @@ fn body_shape(v: &Json, path: Path) -> Result<BodyShape, SceneError> {
                 &o.at("type"),
                 ty,
                 "\"box\" or \"cylinder\" (a \"sphere\" is a later addition)",
-            ));
+            )
+            .adjusted("set `type` to \"box\" or \"cylinder\""));
         }
     };
     let (mut position, mut quaternion, mut offset) = ([0.0; 3], [0.0, 0.0, 0.0, 1.0], false);
@@ -1192,7 +1229,8 @@ fn drive(v: &Json, path: Path) -> Result<Drive, SceneError> {
                 &o.at("type"),
                 t,
                 "a drive type: angle, velocity or motor",
-            ));
+            )
+            .adjusted("set `type` to \"angle\", \"velocity\" or \"motor\""));
         }
     };
     let current = match o.some("current") {
@@ -1322,6 +1360,7 @@ fn contacts(o: &Obj) -> Result<Vec<Contact>, SceneError> {
             &o.at("contacts").item(i, Some(&c.name)).key("name"),
             format!("{:?}, a second time", c.name),
             "a name unique among the contacts (outputs and events name a contact by it)",
+            format!("rename this contact or the earlier {:?}", c.name),
         ));
     }
     Ok(out)
@@ -1408,6 +1447,7 @@ impl Scene {
                 &Path::root(),
                 format!("the file could not be read ({e})"),
                 "a scene file",
+                "give the path of a scene file that exists and can be read",
             )
             .in_file(&shown)
         })?;
@@ -1416,6 +1456,7 @@ impl Scene {
                 &Path::root(),
                 format!("bytes that are not UTF-8 ({e})"),
                 "a UTF-8 JSON file",
+                "save the file as UTF-8",
             )
             .in_file(&shown)
         })?;
@@ -1434,6 +1475,7 @@ impl Scene {
                 &Path::root(),
                 format!("text that is not JSON: {e}"),
                 "a JSON object (a scene)",
+                "correct the JSON at the place the parser names",
             )
         })?;
         Scene::from_json(&d, path)
@@ -1500,6 +1542,10 @@ impl Scene {
                 return Err(SceneError::missing(
                     &p,
                     "a tendons section with at least one cable (solver.mode is 'tendon'; a mechanism with no cord may carry one between two fixed bodies)",
+                )
+                .adjusted(
+                    "add a `tendons` section with at least one cable, or set `solver.mode` to \
+                     \"dynamic\" or \"quasistatic\"",
                 ));
             };
             // tendon.validate's order: a section with cables, then the mode, then the routes
@@ -1508,6 +1554,7 @@ impl Scene {
                     &p.key("cables"),
                     t.get("cables").map_or("nothing".into(), Json::brief),
                     "a tendons section with at least one cable (a mechanism with no cord may carry one between two fixed bodies)",
+                    "add at least one cable to `tendons.cables`, or remove the `tendons` section",
                 ));
             }
             if s.solver.mode != Mode::Tendon {
@@ -1520,6 +1567,7 @@ impl Scene {
                     &m,
                     found,
                     "\"tendon\" (a scene with tendons runs in the tendon mode)",
+                    "set `solver.mode` to \"tendon\", or remove the `tendons` section",
                 ));
             }
             let t = parse_tendons(t, &p, &s.bodies, &s.drives)?;
@@ -1542,6 +1590,8 @@ impl Scene {
                 format!("{:?} in a scene with no tendons section", b.kind.name()),
                 "a ball, a cylindrical joint or a universal in the tendon mode only (a scene \
                  with a `tendons` section)",
+                "change this body's `kind`, or add a `tendons` section and set `solver.mode` to \
+                 \"tendon\"",
             ));
         }
         drives_on(&s.bodies, &s.drives, s.tendons.is_some(), &d.at("drives"))?;
@@ -1571,6 +1621,7 @@ impl Scene {
                 self.mesh_deflection
                     .map_or("nothing".to_string(), |m| m.to_string()),
                 "the deflection the meshes were made at, > 0 (a scene with guides: guides_on_mesh floors each guide's derived deflection at it)",
+                "set `mesh_deflection` to the deflection the meshes were made at, a number > 0",
             ));
         }
         for (i, st) in self.scenario.stops.iter().enumerate() {
@@ -1584,6 +1635,14 @@ impl Scene {
                         &p.key(bk),
                         format!("{b:?}"),
                         "the name of a body of the scene",
+                        format!(
+                            "set `{bk}` to one of the scene's bodies: {}",
+                            self.bodies
+                                .iter()
+                                .map(|x| x.name.as_str())
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        ),
                     ));
                 };
                 if !body
@@ -1608,6 +1667,15 @@ impl Scene {
                             }
                         ),
                         format!("the name of a face guide on body {b}"),
+                        if faces.is_empty() {
+                            format!("add a face guide named {face:?} to body {b}")
+                        } else {
+                            format!(
+                                "set `{fk}` to one of {}, or add a face guide named {face:?} to \
+                                 body {b}",
+                                faces.join(", ")
+                            )
+                        },
                     ));
                 }
             }

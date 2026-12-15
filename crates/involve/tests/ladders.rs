@@ -28162,12 +28162,15 @@ fn red_check_at(
     // is the kind, so a third column passes there as the found value ending a path that ends in
     // `.kind`, and only so: `kind` itself would pass any kind's refusal (rung Q.4, the screw
     // joint; the later `ball` and `free` cases the same).
+    // The finding ends before the adjustment rung AK.9 appends (`; adjust: ...`, the owner's
+    // Q8), which names kinds of its own (`set `kind` to one of ...`).
+    let finding = first.split_once("; adjust: ").map_or(first, |(f, _)| f);
     let refusal_names = |field: &str| {
         if path_named
             .rsplit_once('.')
             .is_some_and(|(_, last)| last == "kind")
         {
-            first.ends_with(&format!("; found {field:?}"))
+            finding.ends_with(&format!("; found {field:?}"))
         } else {
             !path_named.is_empty() && path_named.ends_with(field)
         }

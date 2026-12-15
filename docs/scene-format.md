@@ -4,10 +4,10 @@
 
 A scene is a JSON file (`scene.json`) with the meshes it names beside it, or the same packed into one `.iscene` (`involve pack`; docs/outputs.md describes the container).  This page lists every field, section by section: its type, whether it is required or what it is when left out, the bounds Involve holds it to, and what it is.  The reader takes versions 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 of the format, and the scene crate's writer (`Scene::to_json`) writes version 18 (a scene that gives the tendon settings' `strict`), 17 (a scene that gives a display field: how a part is drawn, read by no solver; a body's `shape` among them), 16 (a scene with a force law), 15 (a scene with a joint of more than one coordinate: a `ball`, a `cylindrical` joint, a `universal` or the tendon mode's `free` body), 14 (a scene with a cord's `closed` or a wrap's `teeth`), 13 (a scene with a joint's `pin` or `pin_radius`), 12 (a scene with a law), 11 (a scene with a contact), 10 (a scene with a screw or a joint spring), 9 (a scene with a pin or a slot), 8 (a scene with a coupling), 7 (a scene with a runner or a `bears_on`), 6 (a scene with a twisted segment), 5 (a scene that gives a spring's size or a colour), 4 (a scene with a spring), 3 (a scene with `tendons`) or 2; `involve pack` and `involve run` keep the version the file states.
 
-A scene that breaks a rule is refused when it is read, by every command (exit 65), with the file, the field's path and what was expected:
+A scene that breaks a rule is refused when it is read, by every command (exit 65), with the file, the field's path, what was expected, what was found and what to change (`; adjust: ...`):
 
 ```
-involve check: s.json: bodies[1](B).mass: expected a mass >= 1e-6 and <= 10000 kg; found -1.0
+involve check: s.json: bodies[1](B).mass: expected a mass >= 1e-6 and <= 10000 kg; found -1.0; adjust: raise it to 1e-6 kg or more (the value with its sign flipped, 1, is inside)
 ```
 
 ## Contents

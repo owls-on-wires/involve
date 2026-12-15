@@ -107,7 +107,10 @@ impl<'a> Obj<'a> {
                 &self.at(key),
                 &Json::Null,
                 "a value, or the field left out for its default (Python converts it, and null does not convert)",
-            )),
+            )
+            .adjusted(format!(
+                "remove `{key}` to take its default, or write a value in place of null"
+            ))),
             v => Ok(v),
         }
     }
@@ -213,6 +216,10 @@ pub(crate) fn unlisted(
             v.brief()
         ),
         format!("one of {whose} fields: {}", names.join(", ")),
+        match crate::format::nearest(k, names) {
+            Some(n) => format!("rename `{k}` to `{n}`, or remove it"),
+            None => format!("remove `{k}`, or rename it to one of the fields listed"),
+        },
     ))
 }
 

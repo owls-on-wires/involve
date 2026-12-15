@@ -275,6 +275,7 @@ fn direction(o: &Obj, key: &str) -> Result<[f64; 3], SceneError> {
             &o.at(key),
             format!("{v:?}, a zero vector"),
             "a direction (not zero)",
+            format!("set `{key}` to a direction other than [0, 0, 0]"),
         ));
     }
     Ok(v)
@@ -303,6 +304,7 @@ fn reference(o: &Obj, axis: [f64; 3]) -> Result<Option<[f64; 3]>, SceneError> {
             &o.at("ref"),
             format!("{r:?}, along the axis"),
             "a direction with a part perpendicular to the axis",
+            "set `ref` to a direction off the axis, or remove it",
         ));
     }
     Ok(Some(r))
@@ -317,6 +319,7 @@ fn span(o: &Obj, k0: &str, k1: &str) -> Result<Span, SceneError> {
             &o.at(k1),
             format!("{k0} {a0}, {k1} {a1}: the range runs backwards"),
             format!("{k1} >= {k0}"),
+            format!("set `{k1}` to {a0} or more, or swap `{k0}` and `{k1}`"),
         ));
     }
     Ok(Span { a0, a1 })
@@ -355,7 +358,8 @@ pub fn parse_guide(v: &Json, path: &Path) -> Result<Guide, SceneError> {
             &o.at("kind"),
             o.get("kind").unwrap_or(&Json::Null),
             format!("one of {}", KINDS.join(", ")),
-        ));
+        )
+        .adjusted(format!("set `kind` to one of {}", KINDS.join(", "))));
     }
     let name = match o.get("name") {
         None | Some(Json::Null) => None,
@@ -396,6 +400,7 @@ pub fn parse_guide(v: &Json, path: &Path) -> Result<Guide, SceneError> {
                     }),
                     format!("radius_major {rr}, radius_minor {rho}"),
                     "edge radii >= 0",
+                    "set `radius_major` and `radius_minor` to 0 or more",
                 ));
             }
             if rr == 0.0 {
@@ -440,6 +445,18 @@ pub fn parse_guide(v: &Json, path: &Path) -> Result<Guide, SceneError> {
                         "pitch {pitch}, groove_radius {groove_radius}, radius {radius}, extent {extent}"
                     ),
                     "a helix with pitch > 0, 0 < groove_radius < radius, 0 < extent <= pi",
+                    if !(pitch > 0.0) {
+                        "raise `pitch` above 0".to_string()
+                    } else if !(groove_radius > 0.0) {
+                        "raise `groove_radius` above 0".to_string()
+                    } else if !(radius > groove_radius) {
+                        format!(
+                            "raise `radius` above {groove_radius}, or lower `groove_radius` below \
+                             {radius}"
+                        )
+                    } else {
+                        format!("set `extent` above 0 and at most pi ({PI})")
+                    },
                 ));
             }
             let crest = if o.get("crest").is_some_and(Json::truthy) {
@@ -461,6 +478,15 @@ pub fn parse_guide(v: &Json, path: &Path) -> Result<Guide, SceneError> {
                             2.0 * w_e
                         ),
                         "a crest at or above the tube's extent, the openings narrower than the pitch, crest_z1 > crest_z0",
+                        if !(c.radius >= r_e - 1e-12) {
+                            format!("raise `crest` to {r_e} or more")
+                        } else if !(2.0 * w_e < pitch) {
+                            "raise `pitch`, or lower `groove_radius` or `extent`, so the openings \
+                             are narrower than the pitch"
+                                .to_string()
+                        } else {
+                            "set `crest_z1` above `crest_z0`".to_string()
+                        },
                     ));
                 }
                 Some(c)
@@ -501,6 +527,7 @@ pub fn parse_guide(v: &Json, path: &Path) -> Result<Guide, SceneError> {
                     &o.at("u"),
                     format!("{u:?}, along the normal"),
                     "a direction in the face's plane",
+                    "set `u` to a direction off the `normal`",
                 ));
             }
             Shape::Rectangle {
@@ -547,6 +574,7 @@ pub fn parse_guide(v: &Json, path: &Path) -> Result<Guide, SceneError> {
                             &su.at("normal"),
                             "a plane along the hole's axis",
                             "a plane the hole crosses",
+                            "tilt the surface's `normal` toward the hole's `axis`",
                         ));
                     }
                     RimSurface::Plane {
@@ -562,6 +590,7 @@ pub fn parse_guide(v: &Json, path: &Path) -> Result<Guide, SceneError> {
                             &su.at("radius"),
                             format!("{sr}, the hole's radius {radius}"),
                             "a cylinder wider than the hole",
+                            format!("raise the surface's `radius` above the hole's {radius}"),
                         ));
                     }
                     RimSurface::Cylinder {
@@ -575,6 +604,7 @@ pub fn parse_guide(v: &Json, path: &Path) -> Result<Guide, SceneError> {
                         &su.at("type"),
                         format!("{t:?}"),
                         "plane or cylinder",
+                        "set the surface's `type` to \"plane\" or \"cylinder\"",
                     ));
                 }
             };
@@ -583,6 +613,7 @@ pub fn parse_guide(v: &Json, path: &Path) -> Result<Guide, SceneError> {
                     &o.at("radius"),
                     radius.to_string(),
                     "a rim radius > 0",
+                    "raise `radius` above 0",
                 ));
             }
             Shape::Rim {
@@ -597,21 +628,26 @@ pub fn parse_guide(v: &Json, path: &Path) -> Result<Guide, SceneError> {
     let annulus = match &shape {
         Shape::Aperture {
             radius, radius_out, ..
-        } => Some((*radius, *radius_out)),
+        } => Some(("radius", *radius, *radius_out)),
         Shape::Annulus {
             radius_in,
             radius_out,
             ..
-        } => Some((*radius_in, *radius_out)),
+        } => Some(("radius_in", *radius_in, *radius_out)),
         _ => None,
     };
-    if let Some((rin, rout)) = annulus
+    if let Some((inner, rin, rout)) = annulus
         && !(0.0 <= rin && rin < rout)
     {
         return Err(SceneError::new(
             path,
             format!("radius (in) {rin}, radius_out {rout}"),
             "an annulus with 0 <= radius (in) < radius_out",
+            if 0.0 <= rin {
+                format!("raise `radius_out` above {rin}, or lower `{inner}` below {rout}")
+            } else {
+                format!("raise `{inner}` to 0 or more")
+            },
         ));
     }
     Ok(Guide { name, point, shape })

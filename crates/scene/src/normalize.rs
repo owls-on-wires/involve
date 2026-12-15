@@ -706,7 +706,11 @@ pub(crate) fn normalize(d: &Json) -> Result<(Json, i64), SceneError> {
                     "the scene format's version, {} (this reader's)",
                     read_versions_words()
                 ),
-            ),
+            )
+            .adjusted(format!(
+                "set `involve_scene` to {}, or read the scene with the involve that wrote it",
+                read_versions_words()
+            )),
         }
     })?;
     let tendons = d.get("tendons").filter(|t| !matches!(t, Json::Null));

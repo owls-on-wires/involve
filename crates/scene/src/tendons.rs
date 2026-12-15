@@ -1056,6 +1056,10 @@ fn or_zero(o: &Obj, key: &str) -> Result<f64, SceneError> {
     clippy::many_single_char_names,
     reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
 )]
+#[expect(
+    clippy::too_many_lines,
+    reason = "each refusal with its adjustment (rung AK.9): the rules read in order, one place"
+)]
 fn node(
     v: &Json,
     path: Path,
@@ -1090,7 +1094,11 @@ fn node(
                 &o.at("body"),
                 x,
                 format!("the name of a body of the scene (cable {cable}, node {k})"),
-            ));
+            )
+            .adjusted(format!(
+                "replace `body` with the name of one of the scene's bodies: {}",
+                names_of_bodies(bodies)
+            )));
         }
         None => {
             return Err(SceneError::missing(
@@ -1107,6 +1115,8 @@ fn node(
             &o.at("type"),
             format!("{t:?} at an end of the route"),
             "'end' or 'drum' at a route's end",
+            "make the route's first and last nodes an 'end' or a 'drum', or move this node inside \
+             the route",
         ));
     }
     if !end && !matches!(t, "via" | "wrap" | "runner") {
@@ -1114,6 +1124,10 @@ fn node(
             &o.at("type"),
             format!("{t:?} inside the route"),
             "'via', 'wrap' or 'runner' inside a route",
+            format!(
+                "change `type` to 'via', 'wrap' or 'runner', or move this {t} node to an end of the \
+                 route"
+            ),
         ));
     }
     runner_only(&o, t)?;
@@ -1122,6 +1136,7 @@ fn node(
             &o.at("radius"),
             o.get("radius").map_or("nothing".to_string(), Json::brief),
             format!("a {t}'s radius > 0"),
+            format!("give the {t} a `radius` above 0 (m): the radius the cord wraps at"),
         ));
     }
     let point = o.vec3("point")?;
@@ -1201,6 +1216,14 @@ fn node_looks(o: &Obj, t: &str) -> Result<Looks, SceneError> {
                     "no {key} on {a} {t} node: a {} node's only",
                     types.join(" or a ")
                 ),
+                format!(
+                    "remove `{key}` from this node, or change its `type` to {}",
+                    types
+                        .iter()
+                        .map(|t| format!("'{t}'"))
+                        .collect::<Vec<_>>()
+                        .join(" or ")
+                ),
             ));
         }
     }
@@ -1248,6 +1271,7 @@ fn node_teeth(o: &Obj, t: &str) -> Result<bool, SceneError> {
             &o.at("teeth"),
             format!("{}, on {} {t:?}", x.brief(), article(t)),
             "`teeth` on a 'wrap' only (a toothed pulley the cord does not slip on)",
+            "remove `teeth` from this node, or change its `type` to 'wrap'",
         ));
     }
     o.bool_or("teeth", false)
@@ -1274,6 +1298,7 @@ fn closed_node(o: &Obj, t: &str, closed: bool) -> Result<(), SceneError> {
             &o.at("type"),
             format!("{} {t:?} on a closed cord", article(t)),
             format!("'via' or 'wrap' on a closed cord ({why})"),
+            "change `type` to 'via' or 'wrap', or open the cord (`closed` false) to give it ends",
         ));
     }
     for key in ["twist", "bears_on"] {
@@ -1284,6 +1309,9 @@ fn closed_node(o: &Obj, t: &str, closed: bool) -> Result<(), SceneError> {
                 format!(
                     "no `{key}` on a closed cord (a twist and the pressure it bears are a \
                      twisted sleeve's, whose segments run between ends)"
+                ),
+                format!(
+                    "remove `{key}` from this node, or open the cord (`closed` false) to twist it"
                 ),
             ));
         }
@@ -1313,6 +1341,7 @@ fn runner_only(o: &Obj, t: &str) -> Result<(), SceneError> {
                 &o.at(key),
                 format!("{}, on {t:?}", x.brief()),
                 what,
+                format!("remove `{key}` from this node, or change its `type` to 'runner'"),
             ));
         }
     }
@@ -1352,13 +1381,21 @@ fn runner_track(o: &Obj, body: &str, bodies: &[Body]) -> Result<(String, Track),
                 &at,
                 x,
                 format!("the name of a cylinder guide of body {body} (a runner's track)"),
-            ));
+            )
+            .adjusted(format!(
+                "replace `guide` with the name of one of body {body}'s cylinder guides: {}",
+                names_of_guides(bodies, body)
+            )));
         }
         None => {
             return Err(SceneError::missing(
                 &at,
                 format!("the name of a cylinder guide of body {body} (a runner's track)"),
-            ));
+            )
+            .adjusted(format!(
+                "add the field `guide`: the name of one of body {body}'s cylinder guides: {}",
+                names_of_guides(bodies, body)
+            )));
         }
     };
     let own: Vec<&Guide> = bodies
@@ -1372,16 +1409,25 @@ fn runner_track(o: &Obj, body: &str, bodies: &[Body]) -> Result<(String, Track),
              own body's guide; {body}'s guides: {})",
             names_of_guides(bodies, body)
         );
+        let adjust = format!(
+            "name one of body {body}'s cylinder guides ({}), or add a cylinder guide named \
+             {name:?} to body {body}",
+            names_of_guides(bodies, body)
+        );
         return Err(
             match bodies.iter().find(|b| !guides_named(b, &name).is_empty()) {
                 Some(other) => SceneError::new(
                     &at,
                     format!("{name:?}, a guide of body {}, another body", other.name),
                     expected,
+                    adjust,
                 ),
-                None => {
-                    SceneError::new(&at, format!("{name:?}, which no guide is named"), expected)
-                }
+                None => SceneError::new(
+                    &at,
+                    format!("{name:?}, which no guide is named"),
+                    expected,
+                    adjust,
+                ),
             },
         );
     };
@@ -1390,6 +1436,7 @@ fn runner_track(o: &Obj, body: &str, bodies: &[Body]) -> Result<(String, Track),
             &at,
             format!("{name:?}, the name of {} guides of body {body}", own.len()),
             "the name of one cylinder guide (a runner's track is one cylinder)",
+            format!("rename all but one of body {body}'s guides named {name:?}"),
         ));
     }
     match g.shape {
@@ -1414,6 +1461,11 @@ fn runner_track(o: &Obj, body: &str, bodies: &[Body]) -> Result<(String, Track),
             &at,
             format!("{name:?}, {} {} guide", article(g.kind()), g.kind()),
             RUNNER_GUIDE,
+            format!(
+                "name a cylinder guide of body {body} ({}), or make guide {name:?} a cylinder \
+                 touched from outside",
+                names_of_guides(bodies, body)
+            ),
         )),
     }
 }
@@ -1431,6 +1483,25 @@ fn article(word: &str) -> &'static str {
         "an"
     } else {
         "a"
+    }
+}
+
+/// The names of the scene's bodies, in words, for an adjustment.
+fn names_of_bodies(bodies: &[Body]) -> String {
+    let names: Vec<&str> = bodies.iter().map(|b| b.name.as_str()).collect();
+    quoted(&names)
+}
+
+/// The names `names`, each quoted, in words, for an adjustment.
+fn quoted(names: &[&str]) -> String {
+    if names.is_empty() {
+        "none".into()
+    } else {
+        names
+            .iter()
+            .map(|n| format!("{n:?}"))
+            .collect::<Vec<_>>()
+            .join(", ")
     }
 }
 
@@ -1474,6 +1545,7 @@ fn bears_on(o: &Obj) -> Result<Vec<BearsOn>, SceneError> {
                     &x.at("node"),
                     node.to_string(),
                     "the node's index in the cord's route, from 0",
+                    "set `node` to the index of a node of that cord, counting its first node as 0",
                 )
             })?;
             Ok(BearsOn { cable, node })
@@ -1501,7 +1573,15 @@ fn node_twist(
                 } else {
                     format!("a twist on {t:?}, node {k} of the route")
                 };
-                return Err(SceneError::new(&o.at("twist"), place, TWIST_PLACE));
+                let adjust = if k == last {
+                    "move the `twist` to the node before, the segment's first".to_string()
+                } else {
+                    format!(
+                        "remove the `twist` from this {t} node, or put it on an 'end' or a \
+                         'runner' that starts the twisted segment"
+                    )
+                };
+                return Err(SceneError::new(&o.at("twist"), place, TWIST_PLACE, adjust));
             }
             Ok(Some(twist(v, o.at("twist"), track)?))
         }
@@ -1548,6 +1628,10 @@ fn twist(v: &Json, path: Path, track: Option<Track>) -> Result<Twist, SceneError
                     format!("{}, on a runner's twist", x.brief()),
                     "a runner's twist without a radius, an axis or a point: it lies on the \
                      runner's guide, whose cylinder they are",
+                    format!(
+                        "remove `{key}` from the twist; to change the cylinder, change the \
+                         runner's guide"
+                    ),
                 ));
             }
         }
@@ -1566,6 +1650,7 @@ fn twist(v: &Json, path: Path, track: Option<Track>) -> Result<Twist, SceneError
             &o.at("radius"),
             radius.to_string(),
             "a twist's radius > 0 (m)",
+            "set `radius` above 0 (m): the radius of the core the cords twist round",
         ));
     }
     let axis = o.vec3("axis")?;
@@ -1574,6 +1659,7 @@ fn twist(v: &Json, path: Path, track: Option<Track>) -> Result<Twist, SceneError
             &o.at("axis"),
             format!("{axis:?}, a zero vector"),
             "a direction (not zero)",
+            "give `axis` a direction along the twist's core, e.g. [0, 0, 1]",
         ));
     }
     Ok(Twist {
@@ -1609,6 +1695,10 @@ fn route_places(nodes: &[Node], paths: &[Path]) -> Result<(), SceneError> {
                         kinds()
                     ),
                     TWIST_PLACE,
+                    format!(
+                        "make node {} an 'end' or a 'runner', or remove the `twist` from node {k}",
+                        k + 1
+                    ),
                 ));
             }
         }
@@ -1641,6 +1731,8 @@ fn route_places(nodes: &[Node], paths: &[Path]) -> Result<(), SceneError> {
                     kinds()
                 ),
                 RUNNER_PLACE,
+                "give a `twist` to the runner's segments that are not beside an 'end', or change \
+                 this node's `type` to 'via'",
             ));
         }
     }
@@ -1653,6 +1745,10 @@ fn route_places(nodes: &[Node], paths: &[Path]) -> Result<(), SceneError> {
 /// the pressure adds to) on the same body as the node it is given on (the
 /// twisted segment's first node, or the runner), and each such node once
 /// for that node.  Each refused by name at the item's field.
+#[expect(
+    clippy::too_many_lines,
+    reason = "each refusal with its adjustment (rung AK.9): the rules read in order, one place"
+)]
 fn bears_on_resolved(cables: &[TendonCable], paths: &[Path]) -> Result<(), SceneError> {
     for (c, cp) in cables.iter().zip(paths) {
         for (k, n) in c.nodes.iter().enumerate() {
@@ -1682,6 +1778,15 @@ fn bears_on_resolved(cables: &[TendonCable], paths: &[Path]) -> Result<(), Scene
                                     names.join(", ")
                                 }
                             ),
+                            if names.is_empty() {
+                                format!("add a tendon cable named {:?} to bear on", b.cable)
+                            } else {
+                                format!(
+                                    "set `cable` to one of {}, or add a tendon cable named {:?}",
+                                    names.join(", "),
+                                    b.cable
+                                )
+                            },
                         ));
                     };
                     if other.name == c.name {
@@ -1690,6 +1795,10 @@ fn bears_on_resolved(cables: &[TendonCable], paths: &[Path]) -> Result<(), Scene
                             format!("{:?}, the cord the pressure is on", b.cable),
                             "another cord's node (a cord's pressure bears on what runs inside \
                              it, not on its own route)",
+                            format!(
+                                "set `cable` to the cord that runs inside {:?}, or remove this item",
+                                c.name
+                            ),
                         ));
                     }
                     open_bearing(other, &ip)?;
@@ -1707,6 +1816,7 @@ fn bears_on_resolved(cables: &[TendonCable], paths: &[Path]) -> Result<(), Scene
                                 other.name,
                                 other.nodes.len() - 1
                             ),
+                            format!("set `node` to an index from 0 to {}", other.nodes.len() - 1),
                         ));
                     };
                     if target.body != n.body {
@@ -1721,6 +1831,11 @@ fn bears_on_resolved(cables: &[TendonCable], paths: &[Path]) -> Result<(), Scene
                                  given on)",
                                 n.body
                             ),
+                            format!(
+                                "set `node` to a via or wrap of cord {} on body {}, or remove this \
+                                 item",
+                                other.name, n.body
+                            ),
                         ));
                     }
                     if !matches!(target.type_name(), "via" | "wrap") {
@@ -1734,6 +1849,10 @@ fn bears_on_resolved(cables: &[TendonCable], paths: &[Path]) -> Result<(), Scene
                                 target.type_name()
                             ),
                             "a via or a wrap (a node whose friction the pressure adds to)",
+                            format!(
+                                "set `node` to the index of a via or a wrap of cord {}",
+                                other.name
+                            ),
                         ));
                     }
                     if list[..j].contains(b) {
@@ -1741,6 +1860,7 @@ fn bears_on_resolved(cables: &[TendonCable], paths: &[Path]) -> Result<(), Scene
                             &ip,
                             format!("node {} of cord {}, a second time", b.node, other.name),
                             "each node once in a bears_on",
+                            "remove this item: the node is already listed",
                         ));
                     }
                 }
@@ -1761,6 +1881,10 @@ fn open_bearing(other: &TendonCable, ip: &Path) -> Result<(), SceneError> {
             format!("{:?}, a closed cord", other.name),
             "an open cord's node (no `bears_on` on a closed cord: a belt's grip on its pulleys \
              is its tension's alone)",
+            format!(
+                "remove this item, or open cord {:?} (`closed` false)",
+                other.name
+            ),
         ));
     }
     Ok(())
@@ -1769,6 +1893,10 @@ fn open_bearing(other: &TendonCable, ip: &Path) -> Result<(), SceneError> {
 #[expect(
     clippy::neg_cmp_op_on_partial_ord,
     reason = "a negated comparison fails NaN too, as the Python rule (not x > y) does"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "each refusal with its adjustment (rung AK.9): the rules read in order, one place"
 )]
 fn cable(v: &Json, path: Path, bodies: &[Body]) -> Result<TendonCable, SceneError> {
     let o = Obj::of(v, path, "a tendon cable {name, EA, diameter, nodes, ...}")?;
@@ -1782,6 +1910,7 @@ fn cable(v: &Json, path: Path, bodies: &[Body]) -> Result<TendonCable, SceneErro
             &o.at("nodes"),
             format!("{} node(s) on a closed cord", raw_nodes.len()),
             "a closed cord's route of at least two nodes (a belt round two pulleys at least)",
+            "give `nodes` at least two entries, a 'wrap' for each pulley",
         ));
     }
     if raw_nodes.len() < 2 {
@@ -1789,6 +1918,7 @@ fn cable(v: &Json, path: Path, bodies: &[Body]) -> Result<TendonCable, SceneErro
             &o.at("nodes"),
             format!("{} node(s)", raw_nodes.len()),
             "a route of at least two nodes",
+            "give `nodes` at least two entries, an end at each side",
         ));
     }
     let last = raw_nodes.len() - 1;
@@ -1805,6 +1935,11 @@ fn cable(v: &Json, path: Path, bodies: &[Body]) -> Result<TendonCable, SceneErro
                 &o.at(key),
                 o.get(key).map_or("nothing".into(), Json::brief),
                 format!("{key} > 0"),
+                if key == "EA" {
+                    "set `EA` above 0 (N): the cord's axial stiffness"
+                } else {
+                    "set `diameter` above 0 (m)"
+                },
             ));
         }
     }
@@ -1813,6 +1948,7 @@ fn cable(v: &Json, path: Path, bodies: &[Body]) -> Result<TendonCable, SceneErro
             &o.at("slack"),
             "both slack and pretension",
             "laid either at a pretension or slack, not both",
+            "remove `slack` or `pretension`",
         ));
     }
     // a closed cord's length comes from how it is laid (rung AB.2, ruling 4 (a)): with neither
@@ -1824,6 +1960,7 @@ fn cable(v: &Json, path: Path, bodies: &[Body]) -> Result<TendonCable, SceneErro
             "a closed cord with neither pretension nor slack",
             "a closed cord laid at a `pretension` (N) or a `slack` (m): a belt's initial \
              tension or its length; `\"slack\": 0` lays it at its route's length",
+            "add a `pretension` (N) or a `slack` (m), e.g. `\"slack\": 0`",
         ));
     }
     // a closed route's segments are one for each node, the last from the last node back to the
@@ -1845,6 +1982,7 @@ fn cable(v: &Json, path: Path, bodies: &[Body]) -> Result<TendonCable, SceneErro
                     &o.at("pretension"),
                     format!("{} tensions", t.len()),
                     format!("a tension for each of the route's {segments} segments"),
+                    format!("give `pretension` {segments} tensions, or one number for all"),
                 ));
             }
             TendonPretension::PerSegment(t)
@@ -1896,11 +2034,12 @@ fn joint(v: &Json, path: Path, all: &[Body]) -> Result<TendonJoint, SceneError> 
     listed(&o, "tendons.joints[]", "tendon joint")?;
     let known = |key: &str, x: Option<&Json>| match x {
         Some(Json::Str(b)) if bodies.contains(&b.as_str()) => Ok(b.clone()),
-        Some(x) => Err(SceneError::value(
-            &o.at(key),
-            x,
-            "the name of a body of the scene",
-        )),
+        Some(x) => Err(
+            SceneError::value(&o.at(key), x, "the name of a body of the scene").adjusted(format!(
+                "replace `{key}` with the name of one of the scene's bodies: {}",
+                quoted(bodies)
+            )),
+        ),
         None => Err(SceneError::missing(
             &o.at(key),
             "the name of a body of the scene",
@@ -1933,7 +2072,10 @@ fn joint(v: &Json, path: Path, all: &[Body]) -> Result<TendonJoint, SceneError> 
             let ok = rows.windows(2).all(|w| w[1][0] - w[0][0] > 0.0)
                 && rows.iter().all(|r| r[1] >= 0.0 && r[2] >= 0.0);
             if !ok {
-                return Err(SceneError::value(&o.at("duty_cap"), t, what));
+                return Err(SceneError::value(&o.at("duty_cap"), t, what).adjusted(
+                    "order `duty_cap`'s rows by increasing angle, each angle once, and raise \
+                     any cap below 0 to 0 or more",
+                ));
             }
             Some(rows.into_iter().map(|r| [r[0], r[1], r[2]]).collect())
         }
@@ -1944,6 +2086,7 @@ fn joint(v: &Json, path: Path, all: &[Body]) -> Result<TendonJoint, SceneError> 
             &o.at("drag"),
             drag.to_string(),
             "a drag >= 0",
+            "set `drag` to 0 or more",
         ));
     }
     // a slide reads float(j["mu"]) whenever the key is there, so null is refused
@@ -1962,6 +2105,7 @@ fn joint(v: &Json, path: Path, all: &[Body]) -> Result<TendonJoint, SceneError> 
                     kind.map_or("?", Kind::name)
                 ),
                 "no flank_angle: a screw's thread only (the body's `kind` \"screw\")",
+                format!("remove `flank_angle`, or make body {body}'s `kind` \"screw\""),
             ));
         }
     } else if let Some(m) = mu
@@ -1975,6 +2119,7 @@ fn joint(v: &Json, path: Path, all: &[Body]) -> Result<TendonJoint, SceneError> 
             },
             "the thread's mean radius > 0 (m; half its pitch diameter) beside a screw's mu: its \
              lead angle, atan(pitch / (2 pi radius)), sets the thread's friction",
+            "set `radius` to the thread's mean radius (m), above 0, or remove `mu`",
         ));
     }
     let (pin_radius, pin) = joint_pin(&o, &body, kind)?;
@@ -2013,6 +2158,7 @@ fn joint_looks(o: &Obj, body: &str, kind: Option<Kind>) -> Result<Looks, SceneEr
                 kind.map_or("?", Kind::name)
             ),
             "no diameter: a screw's thread only (the body's `kind` \"screw\")",
+            format!("remove `diameter`, or make body {body}'s `kind` \"screw\""),
         ));
     }
     looks_of(o, &["diameter"])
@@ -2036,6 +2182,10 @@ fn joint_damping(o: &Obj, body: &str, kind: Option<Kind>) -> Result<Option<f64>,
             ),
             "no damping: a ball's turn only (the body's `kind` \"ball\"); a hinge's or a \
              slide's damper is a joint spring's (`tendons.springs[]` with `joint`)",
+            format!(
+                "remove `damping`, and damp body {body}'s joint with a spring in \
+                 `tendons.springs[]` that names it in `joint`"
+            ),
         ));
     }
     Ok(damping)
@@ -2063,7 +2213,12 @@ fn joint_pin(
         if r > 0.0 {
             Ok(())
         } else {
-            Err(SceneError::new(p, r.to_string(), what))
+            Err(SceneError::new(
+                p,
+                r.to_string(),
+                what,
+                format!("set `{}` above 0 (m)", p.name()),
+            ))
         }
     };
     let pin_radius = o.f64_strict("pin_radius")?;
@@ -2080,6 +2235,10 @@ fn joint_pin(
                 "no pin_radius: a hinge's (the body's `kind` \"hinge\" or \"driven\"), or a \
                  ball's, a cylindrical's or a universal's, the radius its friction acts at \
                  against the pin's radial load",
+                format!(
+                    "remove `pin_radius`, or make body {body}'s `kind` one of \"hinge\", \
+                     \"driven\", \"ball\", \"cylindrical\", \"universal\""
+                ),
             ));
         }
         positive_radius(&o.at("pin_radius"), r, "a pin radius > 0 (m)")?;
@@ -2100,6 +2259,9 @@ fn joint_pin(
             "no pin: a pin is a hinge's or a slide's joint (the body's `kind` \"hinge\", \
              \"driven\" or \"slide\"); a fixed or free body has no joint, and a screw's \
              reaction is neither a hinge's radial load nor a slide's normal one",
+            format!(
+                "remove `pin`, or make body {body}'s `kind` \"hinge\", \"driven\" or \"slide\""
+            ),
         ));
     }
     let radius = po.f64("radius")?;
@@ -2112,6 +2274,7 @@ fn joint_pin(
             &po.at("break_load"),
             b.to_string(),
             "a breaking load > 0 (N): zero would judge every load an overload",
+            "set `break_load` above 0 (N), or remove it to judge no overload",
         ));
     }
     let safety_factor = po.f64_or("safety_factor", 1.0)?;
@@ -2121,6 +2284,7 @@ fn joint_pin(
             safety_factor.to_string(),
             "a safety factor >= 1: the pin's limit is its breaking load over it, and a factor \
              below 1 would set the limit past the load it breaks at",
+            "raise `safety_factor` to 1 or more, or remove it (1 when left out)",
         ));
     }
     if let Some(r) = pin_radius
@@ -2131,6 +2295,7 @@ fn joint_pin(
             format!("{r}, beside the pin's radius {radius}"),
             "the pin's radius once: `pin_radius` equal to `pin.radius`, or one of them left \
              out (a hinge has one pin)",
+            format!("set `pin_radius` to {radius}, the pin's radius, or remove it"),
         ));
     }
     Ok((
@@ -2187,6 +2352,7 @@ fn any_spring(v: &Json, path: Path, index: usize, all: &[Body]) -> Result<AnySpr
                     &o.at(key),
                     format!("{}, on a spring with no joint", x.brief()),
                     format!("no {key} without `joint`: {why}"),
+                    format!("remove `{key}`, or name the joint the spring acts on in `joint`"),
                 ));
             }
         }
@@ -2252,7 +2418,12 @@ fn joint_spring(o: &Obj, index: usize, all: &[Body]) -> Result<TendonJointSpring
                 &o.at("joint"),
                 given,
                 "the name of a body of the scene",
-            ));
+            )
+            .adjusted(format!(
+                "replace `joint` with the name of one of the scene's bodies with one joint \
+                 coordinate: {}",
+                one_coordinate(all)
+            )));
         }
         Some(b) if !b.kind.has_coordinate() => {
             return Err(SceneError::new(
@@ -2260,6 +2431,10 @@ fn joint_spring(o: &Obj, index: usize, all: &[Body]) -> Result<TendonJointSpring
                 format!("{:?}, a {} body", b.name, b.kind.name()),
                 "the name of a body with one joint coordinate (a hinge, a driven hinge, a slide \
                  or a screw): a joint spring acts on it",
+                format!(
+                    "name a body with one joint coordinate in `joint`: {}",
+                    one_coordinate(all)
+                ),
             ));
         }
         Some(b) => b,
@@ -2270,6 +2445,9 @@ fn joint_spring(o: &Obj, index: usize, all: &[Body]) -> Result<TendonJointSpring
                 &o.at(key),
                 format!("{}, beside joint {:?}", x.brief(), joint.name),
                 format!("no {key} on a joint spring: {why}"),
+                format!(
+                    "remove `{key}`, or remove `joint` to make this a spring between two points"
+                ),
             ));
         }
     }
@@ -2286,6 +2464,7 @@ fn joint_spring(o: &Obj, index: usize, all: &[Body]) -> Result<TendonJointSpring
             &o.at("stiffness"),
             stiffness.to_string(),
             format!("a stiffness >= 0 ({k_unit})"),
+            format!("set `stiffness` to 0 or more ({k_unit})"),
         ));
     }
     let damping = o.f64_or("damping", 0.0)?;
@@ -2294,6 +2473,7 @@ fn joint_spring(o: &Obj, index: usize, all: &[Body]) -> Result<TendonJointSpring
             &o.at("damping"),
             damping.to_string(),
             format!("a damping coefficient >= 0 ({c_unit})"),
+            format!("set `damping` to 0 or more ({c_unit})"),
         ));
     }
     if stiffness == 0.0 && damping == 0.0 {
@@ -2304,6 +2484,7 @@ fn joint_spring(o: &Obj, index: usize, all: &[Body]) -> Result<TendonJointSpring
                 "a stiffness > 0 ({k_unit}), or a damping > 0 beside a stiffness of 0 (a pure \
                  damper): a joint spring of neither holds nothing"
             ),
+            format!("raise `stiffness` above 0 ({k_unit}), or give a `damping` above 0 ({c_unit})"),
         ));
     }
     let preload = o.f64_strict("preload")?;
@@ -2314,6 +2495,7 @@ fn joint_spring(o: &Obj, index: usize, all: &[Body]) -> Result<TendonJointSpring
                 &o.at("rest"),
                 "both preload and rest",
                 "laid either at a preload or at a rest, not both",
+                "remove `rest` or `preload`",
             ));
         }
         (Some(_), None) | (None, Some(_)) if stiffness == 0.0 => {
@@ -2322,6 +2504,7 @@ fn joint_spring(o: &Obj, index: usize, all: &[Body]) -> Result<TendonJointSpring
                 &o.at(key),
                 format!("a {key} on a spring of stiffness 0"),
                 "no preload or rest on a pure damper (stiffness 0): it has no rest to give",
+                format!("remove `{key}`, or raise `stiffness` above 0 ({k_unit})"),
             ));
         }
         (None, Some(q0)) => JointSpringLay::Rest(q0),
@@ -2368,11 +2551,12 @@ fn spring(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonSpring, SceneEr
     )?;
     let known = |key: &str, x: Option<&Json>| match x {
         Some(Json::Str(b)) if bodies.contains(&b.as_str()) => Ok(b.clone()),
-        Some(x) => Err(SceneError::value(
-            &o.at(key),
-            x,
-            "the name of a body of the scene",
-        )),
+        Some(x) => Err(
+            SceneError::value(&o.at(key), x, "the name of a body of the scene").adjusted(format!(
+                "replace `{key}` with the name of one of the scene's bodies: {}",
+                quoted(bodies)
+            )),
+        ),
         None => Err(SceneError::missing(
             &o.at(key),
             "the name of a body of the scene",
@@ -2392,6 +2576,7 @@ fn spring(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonSpring, SceneEr
             &o.at("stiffness"),
             stiffness.to_string(),
             "a stiffness > 0 (N/m)",
+            "raise `stiffness` above 0 (N/m)",
         ));
     }
     let damping = o.f64_or("damping", 0.0)?;
@@ -2400,6 +2585,7 @@ fn spring(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonSpring, SceneEr
             &o.at("damping"),
             damping.to_string(),
             "a damping coefficient >= 0 (N s/m)",
+            "set `damping` to 0 or more (N s/m)",
         ));
     }
     let preload = o.f64_strict("preload")?;
@@ -2410,6 +2596,7 @@ fn spring(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonSpring, SceneEr
                 &o.at("rest_length"),
                 "both preload and rest_length",
                 "laid either at a preload or at a rest length, not both",
+                "remove `rest_length` or `preload`",
             ));
         }
         (_, Some(l)) if !(l > 0.0) => {
@@ -2417,6 +2604,7 @@ fn spring(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonSpring, SceneEr
                 &o.at("rest_length"),
                 l.to_string(),
                 "a rest length > 0 (m)",
+                "raise `rest_length` above 0 (m)",
             ));
         }
         (_, Some(l)) => SpringLay::RestLength(l),
@@ -2482,6 +2670,29 @@ fn coordinate(b: &Body) -> Result<Coordinate, &'static str> {
     }
 }
 
+/// The names of the bodies of `all` with one joint coordinate (a joint
+/// spring's), in words, for an adjustment.
+fn one_coordinate(all: &[Body]) -> String {
+    let names: Vec<&str> = all
+        .iter()
+        .filter(|b| b.kind.has_coordinate())
+        .map(|b| b.name.as_str())
+        .collect();
+    quoted(&names)
+}
+
+/// The names of the bodies of `all` a coupling or a law may name (a hinge,
+/// a driven hinge, a slide: [`coordinate`]'s), in words, for an
+/// adjustment.
+fn coordinated(all: &[Body]) -> String {
+    let names: Vec<&str> = all
+        .iter()
+        .filter(|b| coordinate(b).is_ok())
+        .map(|b| b.name.as_str())
+        .collect();
+    quoted(&names)
+}
+
 /// The words every refusal of a coupling's body says it expected.
 const COUPLED_BODY: &str =
     "the name of a body with one joint coordinate (a hinge, a driven hinge or a slide)";
@@ -2526,10 +2737,22 @@ fn coupling(
                 &o.at(key),
                 o.get(key).unwrap_or(&Json::Null),
                 COUPLED_BODY,
-            ));
+            )
+            .adjusted(format!(
+                "replace `{key}` with the name of a hinge, a driven hinge or a slide: {}",
+                coordinated(all)
+            )));
         };
         let c = coordinate(b).map_err(|why| {
-            SceneError::new(&o.at(key), format!("{:?}, {why}", b.name), COUPLED_BODY)
+            SceneError::new(
+                &o.at(key),
+                format!("{:?}, {why}", b.name),
+                COUPLED_BODY,
+                format!(
+                    "name a hinge, a driven hinge or a slide in `{key}`: {}",
+                    coordinated(all)
+                ),
+            )
         })?;
         Ok((b, c))
     };
@@ -2540,6 +2763,7 @@ fn coupling(
             &o.at("body_b"),
             format!("{:?}, body_a's too", b.name),
             "a body other than body_a (a coupling is between two bodies' coordinates)",
+            format!("name in `body_b` a body other than {:?}", a.name),
         ));
     }
     if a.parent != b.parent {
@@ -2560,6 +2784,13 @@ fn coupling(
             "a body whose joint is on body_a's parent (both on the world, or both on one body): \
              a coupling across a moving carrier, a planetary train's, is not one ratio between \
              two coordinates (Willis's row has three), and the tendon mode has none",
+            format!(
+                "name in `body_b` a body whose `parent` is {}, or move {:?} onto that parent",
+                a.parent
+                    .as_deref()
+                    .map_or("the world".to_string(), |p| format!("{p:?}")),
+                b.name
+            ),
         ));
     }
     // both coordinates given (rung U.0 §11 item 9): the row would have no free coordinate to
@@ -2578,6 +2809,10 @@ fn coupling(
             ),
             "at most one of the two coordinates given by a drive (an angle table or a \
              velocity): with both given the coupling holds nothing",
+            format!(
+                "remove the angle or velocity drive on {:?} or on {:?}, or remove this coupling",
+                a.name, b.name
+            ),
         ));
     }
     let ratio_given = o.f64_strict("ratio")?;
@@ -2587,6 +2822,7 @@ fn coupling(
                 &o.at(key),
                 r.to_string(),
                 "a pitch radius > 0 (m), finite",
+                format!("set `{key}` to a radius above 0 (m)"),
             )),
             r => Ok(r),
         }
@@ -2607,6 +2843,8 @@ fn coupling(
                 format!("{} on a hinge and a slide", ratio_given.unwrap_or(0.0)),
                 "no ratio on a hinge and a slide (a rack): the hinge's pitch radius \
                  (pitch_radius_a or pitch_radius_b) gives it, metres of rack a radian",
+                "remove `ratio`, and give the hinge's pitch radius in `pitch_radius_a` or \
+                 `pitch_radius_b`, the one of its side",
             ));
         }
         (Coordinate::Angle, Coordinate::Travel, None)
@@ -2621,6 +2859,7 @@ fn coupling(
                     &o.at(slide.0),
                     format!("a pitch radius on the slide of {pair}"),
                     "a pitch radius on the hinge only (a rack has a pitch line, not a circle)",
+                    format!("remove `{}`; give the hinge's in `{}`", slide.0, hinge.0),
                 ));
             }
             if hinge.1.is_none() {
@@ -2646,6 +2885,7 @@ fn coupling(
                     &o.at(key),
                     format!("a pitch radius on {pair}"),
                     "a pitch radius on a hinge only: two slides are coupled by a ratio",
+                    format!("remove `{key}`"),
                 ));
             }
             if !(r != 0.0 && r.is_finite()) {
@@ -2653,6 +2893,8 @@ fn coupling(
                     &o.at("ratio"),
                     r.to_string(),
                     "a ratio other than 0 and finite (q_b per q_a)",
+                    "set `ratio` to a finite number other than 0: body_b's travel for one of \
+                     body_a's",
                 ));
             }
             CouplingRatio::Given(r)
@@ -2663,19 +2905,24 @@ fn coupling(
                 return Err(SceneError::missing(
                     &o.at("ratio"),
                     "a ratio (q_b per q_a), or both pitch radii, on two hinges",
+                )
+                .adjusted(
+                    "add a `ratio` (q_b per q_a), or both `pitch_radius_a` and `pitch_radius_b`",
                 ));
             }
             (Some(_), None) => {
                 return Err(SceneError::missing(
                     &o.at("pitch_radius_b"),
                     "both pitch radii on two hinges (the ratio is their quotient)",
-                ));
+                )
+                .adjusted("add `pitch_radius_b`, body_b's pitch radius (m), or give a `ratio`"));
             }
             (None, Some(_)) => {
                 return Err(SceneError::missing(
                     &o.at("pitch_radius_a"),
                     "both pitch radii on two hinges (the ratio is their quotient)",
-                ));
+                )
+                .adjusted("add `pitch_radius_a`, body_a's pitch radius (m), or give a `ratio`"));
             }
         },
         (Coordinate::Travel, Coordinate::Travel, None) => {
@@ -2689,6 +2936,7 @@ fn coupling(
                     &o.at(key),
                     format!("a pitch radius on {pair}"),
                     "a pitch radius on a hinge only: two slides are coupled by a ratio",
+                    format!("remove `{key}`, and give a `ratio` (q_b per q_a)"),
                 ));
             }
             return Err(SceneError::missing(
@@ -2703,6 +2951,7 @@ fn coupling(
             &o.at("efficiency"),
             efficiency.to_string(),
             "an efficiency in (0, 1]: over 0, at most 1",
+            "set `efficiency` above 0 and at most 1, or remove it (1 when left out)",
         ));
     }
     let backlash = o.f64_or("backlash", 0.0)?;
@@ -2711,6 +2960,7 @@ fn coupling(
             &o.at("backlash"),
             backlash.to_string(),
             "a backlash >= 0, finite (in body_b's units: rad on a hinge, m on a slide)",
+            "set `backlash` to 0 or more, or remove it (0 when left out)",
         ));
     }
     // its display fields (rung AH.3, 1.23.0): the teeth on a hinge's side only, a slide's rack
@@ -2723,6 +2973,7 @@ fn coupling(
                 &o.at(key),
                 format!("{}, on the slide {}", x.brief(), body.name),
                 "teeth on a hinge's side only (a rack is drawn from its pinion's pitch)",
+                format!("remove `{key}`: the rack is drawn from its pinion's teeth"),
             ));
         }
     }
@@ -2796,6 +3047,12 @@ fn couplings_acyclic(couplings: &[TendonCoupling], at: &Path) -> Result<(), Scen
                 ),
                 "a coupling that closes no cycle of couplings (two bodies are joined by one \
                  chain of couplings at most: a cycle holds a coordinate twice)",
+                format!(
+                    "remove this coupling, or one of {}, which join {:?} and {:?} already",
+                    names.join(", "),
+                    c.body_a,
+                    c.body_b
+                ),
             ));
         }
     }
@@ -2813,7 +3070,12 @@ const LOOP_BODY: &str = "the name of a body of the scene";
 fn loop_bodies(o: &Obj, bodies: &[&str]) -> Result<(String, String), SceneError> {
     let known = |key: &str| match o.get(key) {
         Some(Json::Str(b)) if bodies.contains(&b.as_str()) => Ok(b.clone()),
-        Some(x) => Err(SceneError::value(&o.at(key), x, LOOP_BODY)),
+        Some(x) => Err(
+            SceneError::value(&o.at(key), x, LOOP_BODY).adjusted(format!(
+                "replace `{key}` with the name of one of the scene's bodies: {}",
+                quoted(bodies)
+            )),
+        ),
         None => Err(SceneError::missing(&o.at(key), LOOP_BODY)),
     };
     let a = known("body_a")?;
@@ -2824,6 +3086,7 @@ fn loop_bodies(o: &Obj, bodies: &[&str]) -> Result<(String, String), SceneError>
             format!("{b:?}, body_a's too"),
             "a body other than body_a (a pin or a slot joins two bodies: on one body it \
              holds nothing)",
+            format!("name in `body_b` a body other than {a:?}"),
         ));
     }
     Ok((a, b))
@@ -2839,6 +3102,7 @@ fn loop_direction(o: &Obj, key: &str, what: &str) -> Result<[f64; 3], SceneError
             &o.at(key),
             format!("{v:?}, the zero vector"),
             format!("{what}, not zero (it is made unit)"),
+            format!("give `{key}` a direction, at least one of its three numbers not 0"),
         ));
     }
     Ok(v)
@@ -2920,6 +3184,7 @@ fn loops(o: &Obj, bodies: &[&str]) -> Result<(Vec<TendonPin>, Vec<TendonSlot>), 
                 &o.at(list).item(i, Some(name)).key("name"),
                 format!("{name:?}, a second time (the first among the {first})"),
                 "a name unique among the pins and the slots",
+                format!("rename this one: one of the {first} already has the name {name:?}"),
             ));
         }
         seen.push((list, name));
@@ -2968,14 +3233,25 @@ fn law(v: &Json, path: Path, all: &[Body], drives: &[Drive]) -> Result<TendonLaw
             Some(_) => None,
         };
         let Some(b) = b else {
-            return Err(SceneError::value(
-                &o.at(key),
-                o.get(key).unwrap_or(&Json::Null),
-                LAW_BODY,
-            ));
+            return Err(
+                SceneError::value(&o.at(key), o.get(key).unwrap_or(&Json::Null), LAW_BODY)
+                    .adjusted(format!(
+                        "replace `{key}` with the name of a hinge, a driven hinge or a slide: {}",
+                        coordinated(all)
+                    )),
+            );
         };
-        coordinate(b)
-            .map_err(|why| SceneError::new(&o.at(key), format!("{:?}, {why}", b.name), LAW_BODY))?;
+        coordinate(b).map_err(|why| {
+            SceneError::new(
+                &o.at(key),
+                format!("{:?}, {why}", b.name),
+                LAW_BODY,
+                format!(
+                    "name a hinge, a driven hinge or a slide in `{key}`: {}",
+                    coordinated(all)
+                ),
+            )
+        })?;
         Ok(b)
     };
     let a = body("body_a")?;
@@ -2985,6 +3261,7 @@ fn law(v: &Json, path: Path, all: &[Body], drives: &[Drive]) -> Result<TendonLaw
             &o.at("body_b"),
             format!("{:?}, body_a's too", b.name),
             "a body other than body_a (a law is between two bodies' coordinates)",
+            format!("name in `body_b` a body other than {:?}", a.name),
         ));
     }
     // both coordinates given: the row would have no free coordinate to hold, as a coupling's
@@ -3003,6 +3280,10 @@ fn law(v: &Json, path: Path, all: &[Body], drives: &[Drive]) -> Result<TendonLaw
             ),
             "at most one of the two coordinates given by a drive (an angle table or a \
              velocity): with both given the law holds nothing",
+            format!(
+                "remove the angle or velocity drive on {:?} or on {:?}, or remove this law",
+                a.name, b.name
+            ),
         ));
     }
     let rows = match o.get("profile") {
@@ -3034,6 +3315,10 @@ fn law(v: &Json, path: Path, all: &[Body], drives: &[Drive]) -> Result<TendonLaw
                 format!("q_a {q} after the row before's {}", prev[0]),
                 "q_a strictly increasing down the table (a q_a twice is a drop the law cannot \
                  hold: write a face as rows of finite slope)",
+                format!(
+                    "raise this row's q_a above {}, or order the rows by increasing q_a",
+                    prev[0]
+                ),
             ));
         }
         profile.push([q, f]);
@@ -3043,6 +3328,7 @@ fn law(v: &Json, path: Path, all: &[Body], drives: &[Drive]) -> Result<TendonLaw
             &o.at("profile"),
             format!("{} row(s)", profile.len()),
             "a table of two rows or more (a span to read between)",
+            "give `profile` at least two rows [q_a, f]",
         ));
     }
     let sense = match o.get("sense") {
@@ -3100,6 +3386,9 @@ fn law(v: &Json, path: Path, all: &[Body], drives: &[Drive]) -> Result<TendonLaw
                 ),
                 "a period that is the table's span, its last row's q_a less its first's (a \
                  periodic table is one period)",
+                format!(
+                    "set `period` to {span}, the table's span, or make the table one period long"
+                ),
             ));
         }
         if !((last[1] - first[1]).abs() <= 0.0) {
@@ -3112,6 +3401,7 @@ fn law(v: &Json, path: Path, all: &[Body], drives: &[Drive]) -> Result<TendonLaw
                 ),
                 "a periodic table that closes, its last row's f its first's (a jump at the \
                  wrap is a drop the law cannot hold: write a face as rows of finite slope)",
+                format!("set the last row's f to {}, the first row's", first[1]),
             ));
         }
     }
@@ -3125,6 +3415,7 @@ fn law(v: &Json, path: Path, all: &[Body], drives: &[Drive]) -> Result<TendonLaw
             &o.at("mu"),
             format!("{} without a point", mu.unwrap_or(0.0)),
             "a mu beside a point on body_b (friction acts where the two touch, at the point)",
+            "add a `point` on body_b where the two touch, or remove `mu`",
         ));
     }
     Ok(TendonLaw {
@@ -3154,6 +3445,7 @@ fn laws(o: &Obj, all: &[Body], drives: &[Drive]) -> Result<Vec<TendonLaw>, Scene
                 &o.at("laws").item(i, Some(&x.name)).key("name"),
                 format!("{:?}, a second time", x.name),
                 "a name unique among the laws",
+                format!("rename this law: another already has the name {:?}", x.name),
             ));
         }
     }
@@ -3236,17 +3528,19 @@ fn force(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonForce, SceneErro
                         whose.join(" and "),
                         own.join(", ")
                     ),
+                    format!("remove `{key}`: a {kind}'s fields are {}", own.join(", ")),
                 ));
             }
         }
     }
     let known = |key: &str, x: Option<&Json>| match x {
         Some(Json::Str(b)) if bodies.contains(&b.as_str()) => Ok(b.clone()),
-        Some(x) => Err(SceneError::value(
-            &o.at(key),
-            x,
-            "the name of a body of the scene",
-        )),
+        Some(x) => Err(
+            SceneError::value(&o.at(key), x, "the name of a body of the scene").adjusted(format!(
+                "replace `{key}` with the name of one of the scene's bodies: {}",
+                quoted(bodies)
+            )),
+        ),
         None => Err(SceneError::missing(
             &o.at(key),
             "the name of a body of the scene",
@@ -3269,6 +3563,7 @@ fn force(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonForce, SceneErro
                         &o.at("table"),
                         "both F0 and table",
                         "a magnet given either by F0 and g0 or by a table, not both",
+                        "remove `table`, or remove `F0` and `g0`",
                     ));
                 }
                 (None, None) => {
@@ -3276,7 +3571,8 @@ fn force(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonForce, SceneErro
                         &o.at("F0"),
                         "a magnet's pull: F0 and g0 (F0 (g0 / (g0 + g))^2), or a table of \
                          [gap, force] rows",
-                    ));
+                    )
+                    .adjusted("add `F0` (N) and `g0` (m), or a `table` of [gap, force] rows"));
                 }
                 (Some(f0), None) => {
                     if !(f0 > 0.0) {
@@ -3284,6 +3580,7 @@ fn force(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonForce, SceneErro
                             &o.at("F0"),
                             f0.to_string(),
                             "a magnet's pull at no gap > 0 (N)",
+                            "raise `F0` above 0 (N)",
                         ));
                     }
                     let Some(g0) = o.f64_strict("g0")? else {
@@ -3297,6 +3594,7 @@ fn force(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonForce, SceneErro
                             &o.at("g0"),
                             g0.to_string(),
                             "a gap scale > 0 (m)",
+                            "raise `g0` above 0 (m)",
                         ));
                     }
                     ForceLaw::Magnet(MagnetLaw::Closed { f0, g0 })
@@ -3307,6 +3605,7 @@ fn force(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonForce, SceneErro
                             &o.at("g0"),
                             format!("{}, beside a table", x.brief()),
                             "no g0 beside a table: g0 is the closed form's, with F0",
+                            "remove `g0`, or replace `table` with `F0`",
                         ));
                     }
                     let Json::Array(rows) = t else {
@@ -3342,6 +3641,7 @@ fn force(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonForce, SceneErro
                     &o.at("damping"),
                     damping.to_string(),
                     "a damping coefficient > 0 (N s/m): a damper of none resists nothing",
+                    "raise `damping` above 0 (N s/m)",
                 ));
             }
             ForceLaw::Damper { damping }
@@ -3358,6 +3658,7 @@ fn force(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonForce, SceneErro
                     &o.at("stiffness"),
                     stiffness.to_string(),
                     "a stiffness > 0 (N/m)",
+                    "raise `stiffness` above 0 (N/m)",
                 ));
             }
             let damping = o.f64_strict("damping")?.unwrap_or(0.0);
@@ -3366,6 +3667,7 @@ fn force(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonForce, SceneErro
                     &o.at("damping"),
                     damping.to_string(),
                     "a damping coefficient >= 0 (N s/m)",
+                    "set `damping` to 0 or more (N s/m), or remove it (0 when left out)",
                 ));
             }
             let lay = match (o.f64_strict("preload")?, o.f64_strict("rest_length")?) {
@@ -3374,6 +3676,7 @@ fn force(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonForce, SceneErro
                         &o.at("rest_length"),
                         "both preload and rest_length",
                         "laid either at a preload or at a rest length, not both",
+                        "remove `rest_length` or `preload`",
                     ));
                 }
                 (_, Some(l)) if !(l > 0.0) => {
@@ -3381,6 +3684,7 @@ fn force(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonForce, SceneErro
                         &o.at("rest_length"),
                         l.to_string(),
                         "a rest length > 0 (m)",
+                        "raise `rest_length` above 0 (m)",
                     ));
                 }
                 (_, Some(l)) => BumperLay::RestLength(l),
@@ -3389,6 +3693,7 @@ fn force(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonForce, SceneErro
                         &o.at("preload"),
                         p.to_string(),
                         "a bumper's push at the lay >= 0 (N): a bumper never pulls",
+                        "set `preload` to 0 or more (N), or lay the bumper by its `rest_length`",
                     ));
                 }
                 (p, None) => BumperLay::Preload(p.unwrap_or(0.0)),
@@ -3425,6 +3730,10 @@ fn forces(o: &Obj, bodies: &[&str]) -> Result<Vec<TendonForce>, SceneError> {
                 &o.at("forces").item(i, Some(&x.name)).key("name"),
                 format!("{:?}, a second time", x.name),
                 "a name unique among the force laws",
+                format!(
+                    "rename this force law: another already has the name {:?}",
+                    x.name
+                ),
             ));
         }
     }
@@ -3440,7 +3749,12 @@ fn forces(o: &Obj, bodies: &[&str]) -> Result<Vec<TendonForce>, SceneError> {
 )]
 fn above_zero(o: &Obj, key: &str, what: &str) -> Result<Option<f64>, SceneError> {
     match o.f64_strict(key)? {
-        Some(x) if !(x > 0.0) => Err(SceneError::new(&o.at(key), x.to_string(), what)),
+        Some(x) if !(x > 0.0) => Err(SceneError::new(
+            &o.at(key),
+            x.to_string(),
+            what,
+            format!("set `{key}` above 0, or remove it"),
+        )),
         x => Ok(x),
     }
 }
@@ -3486,6 +3800,7 @@ pub fn parse_tendons(
             &o.at("cables"),
             o.get("cables").map_or("nothing".into(), Json::brief),
             "a tendons section with at least one cable (a mechanism with no cord may carry one between two fixed bodies)",
+            "add a cable to `cables`: with no cord to model, one between two fixed bodies",
         ));
     }
     let listed_cables = o.list("cables", "tendon cables")?;
@@ -3514,6 +3829,10 @@ pub fn parse_tendons(
                 &o.at("springs").item(i, Some(sp.name())).key("name"),
                 format!("{:?}, a second time", sp.name()),
                 "a name unique among the springs",
+                format!(
+                    "rename this spring: another already has the name {:?}",
+                    sp.name()
+                ),
             ));
         }
     }
@@ -3536,6 +3855,10 @@ pub fn parse_tendons(
                 &o.at("couplings").item(i, Some(&c.name)).key("name"),
                 format!("{:?}, a second time", c.name),
                 "a name unique among the couplings",
+                format!(
+                    "rename this coupling: another already has the name {:?}",
+                    c.name
+                ),
             ));
         }
     }
