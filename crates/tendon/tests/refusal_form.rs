@@ -189,3 +189,32 @@ fn each_section_s_refusal_names_its_field_and_an_adjustment() {
         holds_the_form(&m, path);
     }
 }
+
+/// A point spring's place in `springs` (the list that holds the joint
+/// springs too) is the scene crate's `Tendons::spring_index`, called by
+/// model.rs's `spring_at`, and model.rs counts it no other way (AK.10's
+/// verifier's note 2: one fact, one place; AK.11 made the call, rung
+/// AK.13b holds it).
+#[test]
+fn a_point_springs_place_is_the_scene_crates_spring_index() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/model.rs");
+    let text = std::fs::read_to_string(src).unwrap();
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        flat.contains(
+            "let spring_at = |p: usize, name: &str| crate::at::tendons(\"springs\", \
+             td.spring_index(p), name);"
+        ),
+        "spring_at calls Tendons::spring_index"
+    );
+    // every other path into springs[] is a joint spring's, at the index
+    // the scene crate stored with it
+    for (i, _) in flat.match_indices("crate::at::tendons(\"springs\", ") {
+        let arg = &flat[i + "crate::at::tendons(\"springs\", ".len()..];
+        assert!(
+            arg.starts_with("td.spring_index(p),") || arg.starts_with("x.index,"),
+            "springs[] named at a place counted in model.rs: {}",
+            &arg[..arg.len().min(60)]
+        );
+    }
+}

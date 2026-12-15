@@ -118,3 +118,39 @@ fn each_start_check_refusal_names_its_field_and_an_adjustment() {
         holds_the_form(&e.0, path);
     }
 }
+
+/// The particle cap's refusal (`check.particles`) names the spacing once,
+/// in its `found` (AK.10's verifier's note 1: it read "1e-7 m: cable
+/// rope's points at solver.spacing 1e-7 m are ...", the spacing twice;
+/// AK.11 dropped the lead, rung AK.13b holds it): a particle cable a
+/// kilometre long at the least spacing is more than
+/// `involve_monitors::guides::MAX_COUNT` particles.
+#[test]
+fn the_particle_caps_refusal_names_the_spacing_once() {
+    let spacing = involve_scene::validate::SPACING.lo;
+    let length = -involve_scene::validate::LENGTH.lo;
+    let text = format!(
+        r#"{{"involve_scene": 3, "solver": {{"spacing": {spacing:e}}},
+ "bodies": [{{"name": "Top", "kind": "fixed"}}],
+ "cables": [{{"name": "rope", "EA": 2000, "diameter": 0.001, "points": [[0, 0, 0], [0, 0, -{length}]]}}]}}"#
+    );
+    let sc = Scene::parse(&text, None).unwrap();
+    sc.validate().unwrap();
+    #[expect(clippy::cast_precision_loss, reason = "2^32 is exact in f64")]
+    let cap = involve_monitors::guides::MAX_COUNT as f64;
+    assert!(length / spacing > cap, "the cable is past the cap");
+    let e = involve_monitors::check::particles(&sc, &sc.cables[0])
+        .map(|_| ())
+        .expect_err("refused past the cap")
+        .to_string();
+    println!("{e}");
+    let shown = format!("{spacing:e} m");
+    assert_eq!(e.matches(&shown).count(), 1, "the spacing once: {e}");
+    assert!(
+        e.contains(&format!(
+            "; found cable rope's points at solver.spacing {shown} are more than "
+        )),
+        "{e}"
+    );
+    assert!(e.starts_with("solver.spacing: expected "), "{e}");
+}
