@@ -235,6 +235,7 @@ The fitter's rules (involve guides).  Each key is an object: `value`, `unit` (em
 | Key | Value | Unit | What |
 |---|---|---|---|
 | `curve_dihedral` | 0.5 | rad | two facets turning by less than this are a curve's chords, more a sharp edge (OCCT BRepMesh's default angular deflection) |
+| `helix_chord_turn` | 1.0471975511965976 | rad | the most a groove's chord may turn across a helical sweep's section and still be a helix's (rung AK.6): the start check's own bound on a tessellation, past curve_dihedral, since a helicoid strip is no face (a drum's groove cut in chords of 30 degrees is a helix; a hexagon's 60 is not a curve) |
 | `f32_unit_roundoff` | 5.960464477539063e-08 |  | an STL's float32 coordinate is within this share of its value: a stored vertex within it times its reach of its surface |
 | `vertex_roundoffs` | 8.0 |  | a fitted plane, line or circle holds every vertex within this many f32_unit_roundoff times the mesh's reach (a curved one within a quarter of the deflection, if more) |
 | `patch_samples_most` | 16777216 | samples | the most samples the start check's first pass may make of one fitted patch before involve guides withholds it unjudged and says so (four times check.guide_dense_most: a cylinder of 65536 sides at its float32 floor is judged; a facet a kilometre wide at that deflection is not) |

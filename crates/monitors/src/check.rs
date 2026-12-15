@@ -1309,3 +1309,18 @@ pub fn round9(x: f64) -> f64 {
     }
     format!("{x:.9}").parse().unwrap_or(x)
 }
+
+#[cfg(test)]
+mod tests {
+    /// The fitter's bound on a groove's chord (rung AK.6) is this file's
+    /// bound on a tessellation's turn, so a helix the fitter takes from a
+    /// drum's sharp chords is one whose facets the start check reads as its
+    /// tessellation (a change to either is a change to both).
+    #[test]
+    fn a_grooves_chord_bound_is_the_start_checks_tessellation_bound() {
+        assert_eq!(
+            involve_geom::fit::HELIX_CHORD_TURN.to_bits(),
+            super::MAX_TESSELLATION_TURN.to_bits()
+        );
+    }
+}

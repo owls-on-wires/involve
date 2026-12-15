@@ -107,7 +107,20 @@ pub const VERTEX_ULPS: f64 = 8.0;
 /// is a sagitta of such curves only.
 pub const MIN_ARC_CHORDS: usize = 3;
 
+mod helix;
 mod profile;
+
+pub use helix::HelixLine;
+
+/// The most a helical sweep's section chord may turn and still be a
+/// groove's chord (rad, rung AK.6): the start check's own bound for a
+/// facet pair read as a curve's tessellation (`check.rs`'s
+/// `MAX_TESSELLATION_TURN`, pi / 3, held equal by a test there).  A
+/// helicoid strip is no face any guide names, so [`CURVE_DIHEDRAL`]'s
+/// work (faces against chords) does not arise: the example kit's drums
+/// cut their groove into chords of 30 degrees, a hexagon's 60 is not a
+/// curve.
+pub const HELIX_CHORD_TURN: f64 = std::f64::consts::PI / 3.0;
 
 /// A patch's count: the facets fitted to a surface, or the mesh edges along
 /// a curve (a sharp edge or a rim).
@@ -247,6 +260,33 @@ pub enum Shape {
         /// The nearest other boundary of the face from the centre.
         radius_out: f64,
     },
+    /// `helix` (rung AK.6): a drum's groove, the tube of `groove_radius`
+    /// about the centre line of `radius` about `axis`, at `phase` from
+    /// `reference` (toward `axis x reference`) at `point` (`z0` 0),
+    /// advancing `pitch` a turn of `hand`, to `length` along the axis, over
+    /// `extent` either side of the inward radial (no crest).
+    Helix {
+        /// The axis's point at the centre line's lower end.
+        point: V3,
+        /// The axis (unit).
+        axis: V3,
+        /// Where the phase is measured from.
+        reference: V3,
+        /// The centre line's radius.
+        radius: f64,
+        /// The groove's radius.
+        groove_radius: f64,
+        /// The advance a turn.
+        pitch: f64,
+        /// +1 (right) or -1 (left).
+        hand: f64,
+        /// The centre line's angle at `point` (rad).
+        phase: f64,
+        /// The half-angle about the inward radial (rad).
+        extent: f64,
+        /// The axial length (`z1`).
+        length: f64,
+    },
     /// `rim`: a bore's sharp exit through a plane.
     Rim {
         /// The circle's centre.
@@ -279,6 +319,7 @@ impl Shape {
             }
             Self::Aperture { .. } => "aperture",
             Self::Rim { .. } => "rim",
+            Self::Helix { .. } => "helix",
         }
     }
 }
@@ -308,7 +349,8 @@ pub struct Unfitted {
 /// What [`fit`] returns.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fit {
-    /// The patches, in the printed order: cylinders, bores, faces (each
+    /// The patches, in the printed order: cylinders, bores, helices (by
+    /// their first facet), faces (each
     /// with its apertures after it), round edges (fillets and tori, by
     /// their first facet), sharp edges, rims (by their first mesh edge).
     pub patches: Vec<Patch>,
@@ -339,6 +381,8 @@ enum Surface {
     },
     /// A piece of a decomposed region's profile (rung AK.3).
     Torus(profile::Torus),
+    /// A groove of a helical sweep (rung AK.6).
+    Helix(helix::Helix),
     None,
 }
 
@@ -1192,6 +1236,48 @@ pub fn fit(vertices: &[V3], faces: &[[u32; 3]], deflection: Option<f64>) -> Fit 
             }
         }
     }
+    // 3c. a helical sweep's grooves (rung AK.6): the unfitted regions
+    // sharing one screw, their section's concave arcs (the `helix`
+    // module); the facets a helix takes leave their regions, whose rest
+    // keeps what it was
+    let found = helix::find(&m, &edges, &regions, &region_of, tol_fit);
+    if !found.is_empty() {
+        let mut taken = vec![false; m.f.len()];
+        let mut next: Vec<Region> = Vec::with_capacity(regions.len() + found.len());
+        for (fs, h) in found {
+            for &f in &fs {
+                taken[f as usize] = true;
+            }
+            sags.push(h.sag);
+            let mut r = Region::new(fs);
+            r.residual = h.residual;
+            r.surface = Surface::Helix(h);
+            next.push(r);
+        }
+        for r in regions {
+            if r.facets.iter().any(|&f| taken[f as usize]) {
+                let rest: Vec<u32> = r
+                    .facets
+                    .iter()
+                    .copied()
+                    .filter(|&f| !taken[f as usize])
+                    .collect();
+                if !rest.is_empty() {
+                    next.push(Region { facets: rest, ..r });
+                }
+            } else {
+                next.push(r);
+            }
+        }
+        next.sort_by_key(|r| r.facets.first().copied());
+        regions = next;
+        for (id, r) in regions.iter().enumerate() {
+            for &f in &r.facets {
+                region_of[f as usize] = u32::try_from(id).unwrap_or(u32::MAX);
+            }
+        }
+        set_deltas(&edges, &smooth, &turns, &region_of, &mut regions);
+    }
     let inferred = deflection.is_none();
     let any_curve = sags.iter().any(|&s| s > tol.f32_term);
     let d = deflection.unwrap_or_else(|| sags.iter().copied().fold(tol.f32_term, f64::max));
@@ -1208,6 +1294,7 @@ pub fn fit(vertices: &[V3], faces: &[[u32; 3]], deflection: Option<f64>) -> Fit 
     }
     let boundary = boundaries(&edges, &region_of, regions.len());
     let mut cylinders = Vec::new();
+    let mut helices = Vec::new();
     let mut faces_out = Vec::new();
     let mut blends: Vec<(u32, Patch)> = Vec::new();
     let mut unfitted = Vec::new();
@@ -1227,6 +1314,22 @@ pub fn fit(vertices: &[V3], faces: &[[u32; 3]], deflection: Option<f64>) -> Fit 
                     }
                     .into()
                 }),
+            }),
+            Surface::Helix(h) => helices.push(Patch {
+                shape: Shape::Helix {
+                    point: h.point,
+                    axis: h.axis,
+                    reference: h.reference,
+                    radius: h.radius,
+                    groove_radius: h.groove_radius,
+                    pitch: h.pitch,
+                    hand: h.hand,
+                    phase: h.phase,
+                    extent: h.extent,
+                    length: h.length,
+                },
+                count,
+                residual: r.residual,
             }),
             Surface::Torus(t) => {
                 let reference = default_ref(t.axis);
@@ -1450,7 +1553,7 @@ pub fn fit(vertices: &[V3], faces: &[[u32; 3]], deflection: Option<f64>) -> Fit 
         }
         i = j;
     }
-    // 5. the order: cylinders, bores, faces, edges, rims
+    // 5. the order: cylinders, bores, helices, faces, edges, rims
     let mut patches: Vec<Patch> = Vec::new();
     for bore in [false, true] {
         patches.extend(
@@ -1460,6 +1563,7 @@ pub fn fit(vertices: &[V3], faces: &[[u32; 3]], deflection: Option<f64>) -> Fit 
                 .map(|c| c.2.clone()),
         );
     }
+    patches.extend(helices);
     patches.extend(faces_out);
     // the round edges (fillets and tori, by their first facet), then the
     // sharp ones (by their first mesh edge)

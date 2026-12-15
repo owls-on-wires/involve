@@ -896,6 +896,13 @@ const FIT: &[Constant] = &[
         "crates/geom/src/fit.rs: CURVE_DIHEDRAL",
     ),
     c(
+        "helix_chord_turn",
+        Value::Float(involve_geom::fit::HELIX_CHORD_TURN),
+        "rad",
+        "the most a groove's chord may turn across a helical sweep's section and still be a helix's (rung AK.6): the start check's own bound on a tessellation, past curve_dihedral, since a helicoid strip is no face (a drum's groove cut in chords of 30 degrees is a helix; a hexagon's 60 is not a curve)",
+        "crates/geom/src/fit.rs: HELIX_CHORD_TURN",
+    ),
+    c(
         "f32_unit_roundoff",
         Value::Float(involve_geom::fit::U32),
         "",

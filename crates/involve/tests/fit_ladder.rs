@@ -30,7 +30,12 @@
 //!   containing the face's hull and by its area, so any of several equally
 //!   small ones passes); a round hole in a non-round face is an `aperture`
 //!   (`radius_out` the nearest outer boundary) beside that rectangle, on
-//!   the same facets.
+//!   the same facets;
+//! - a helical sweep's section arc of at least `MIN_ARC_CHORDS` chords,
+//!   each turning under the start check's tessellation bound (pi / 3, even
+//!   past [`CURVE_DIHEDRAL`]: a helicoid strip is no face), concave and
+//!   straddling the inward radial, is a `helix` (rung AK.6, the owner's Q10
+//!   (a): the groove's tube, its extent the arc's half-angle, no crest).
 //!
 //! **The comparison** is geometric, never the numbers one writer chose: an
 //! axis up to its sign, a cylinder's `point` anywhere on its axis and its
@@ -57,7 +62,8 @@
 //! exist and a red case was held by its refusal (`unknown command
 //! "guides"`, exit 64); since then the fitter runs on every case, and a
 //! case leaves RED only by its rung, when its rows hold.  Since rung AK.3
-//! RED is empty: every case's rows must hold, and
+//! RED is empty between rungs (the grooved coil entered on it at AK.6 and
+//! left in the same rung): every case's rows must hold, and
 //! `each_fit_case_prints_the_same_bytes_twice` holds each run's output to
 //! the same bytes on a second run.
 //!
@@ -107,11 +113,9 @@ const CURVE_DIHEDRAL: f64 = 0.5;
 /// The cases committed red, and what each waits for in 1.25.0's plan.
 /// Emptied as the fitter passes them: the prism left at rung AK.2 (faces,
 /// cylinders, sharp edges and the deflection), the other four at AK.3 (the
-/// tube's rims, the fillet as a straight edge, the aperture, the torus).
-const RED: &[(&str, &str)] = &[(
-    "drum_groove",
-    "AK.6: the helix (the groove's tube, no crest)",
-)];
+/// tube's rims, the fillet as a straight edge, the aperture, the torus),
+/// the grooved coil at AK.6 (the helix), which entered on it red.
+const RED: &[(&str, &str)] = &[];
 
 /// A case: its folder's name and its derivation.
 struct Case {
@@ -1753,9 +1757,9 @@ fn drum_groove(p: &Json) -> Result<Vec<Run>, String> {
     let pose = pose(p)?;
     let land = r - g * e.cos();
     let phi = TWO_PI / f64::from(n);
-    // the start check's MAX_TESSELLATION_TURN: the most a chord may turn
-    // and still read as a curve's tessellation
-    let tessellation = PI / 3.0;
+    // the most a groove's chord may turn and still read as a curve's
+    // tessellation (the start check's MAX_TESSELLATION_TURN)
+    let tessellation = involve_geom::fit::HELIX_CHORD_TURN;
     let mut out = Vec::new();
     for (m, hand) in [(m_fine, hand0), (m_coarse, -hand0)] {
         let db = 2.0 * e / f64::from(m);

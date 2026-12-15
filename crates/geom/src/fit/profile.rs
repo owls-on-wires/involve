@@ -130,10 +130,10 @@ struct Seg {
 /// A chain of segments: its nodes in order and the segments between
 /// (segment `j` joins nodes `j` and `j + 1`, the last back to the first
 /// when closed).
-struct Chain {
-    nodes: Vec<usize>,
-    segs: Vec<usize>,
-    closed: bool,
+pub(super) struct Chain {
+    pub nodes: Vec<usize>,
+    pub segs: Vec<usize>,
+    pub closed: bool,
 }
 
 /// The profile of a region under a frame.
@@ -445,17 +445,18 @@ fn profile(m: &Mesh, fl: &[Flat], vs: &[u32], frame: Frame, tol: f64) -> Option<
 
 /// An arc of a chain: its first segment's place, its segment count, its
 /// circle.
-struct Arc {
-    start: usize,
-    len: usize,
-    centre: [f64; 2],
-    radius: f64,
+pub(super) struct Arc {
+    pub start: usize,
+    pub len: usize,
+    pub centre: [f64; 2],
+    pub radius: f64,
 }
 
 /// The arcs of a chain (the module's rule), each a run of at least
 /// [`MIN_ARC_CHORDS`] chords on one circle within `tol`, turning one way,
-/// each chord under [`CURVE_DIHEDRAL`]; longest first, none sharing a
-/// segment.
+/// each chord under `max_turn` ([`CURVE_DIHEDRAL`] for a profile; a
+/// helical sweep's section passes the start check's tessellation bound,
+/// rung AK.6); longest first, none sharing a segment.
 #[expect(
     clippy::cast_possible_wrap,
     clippy::cast_possible_truncation,
@@ -466,7 +467,7 @@ struct Arc {
     clippy::too_many_lines,
     reason = "the runs grown, then taken longest first, then merged (rung AK.4), each reading the one before"
 )]
-fn arcs(ch: &Chain, nodes: &[[f64; 2]], tol: f64) -> Vec<Arc> {
+pub(super) fn arcs(ch: &Chain, nodes: &[[f64; 2]], tol: f64, max_turn: f64) -> Vec<Arc> {
     let k = ch.segs.len() as i64;
     let nn = ch.nodes.len() as i64;
     if k < 2 {
@@ -536,7 +537,7 @@ fn arcs(ch: &Chain, nodes: &[[f64; 2]], tol: f64) -> Vec<Arc> {
         let Some((_, r)) = fits(s, e) else { continue };
         // each chord under the angular deflection: a curve's, not a face's
         let chords_ok = (s..=e).all(|q| match (at(q), at(q + 1)) {
-            (Some(a), Some(b)) => 2.0 * (d2(a, b) / (2.0 * r)).min(1.0).asin() < CURVE_DIHEDRAL,
+            (Some(a), Some(b)) => 2.0 * (d2(a, b) / (2.0 * r)).min(1.0).asin() < max_turn,
             _ => false,
         });
         if !chords_ok {
@@ -558,7 +559,7 @@ fn arcs(ch: &Chain, nodes: &[[f64; 2]], tol: f64) -> Vec<Arc> {
     found.sort_by_key(|a| a.0.rem_euclid(k));
     let chords_ok = |s: i64, e: i64, r: f64| {
         (s..=e).all(|q| match (at(q), at(q + 1)) {
-            (Some(a), Some(b)) => 2.0 * (d2(a, b) / (2.0 * r)).min(1.0).asin() < CURVE_DIHEDRAL,
+            (Some(a), Some(b)) => 2.0 * (d2(a, b) / (2.0 * r)).min(1.0).asin() < max_turn,
             _ => false,
         })
     };
@@ -665,7 +666,7 @@ fn pieces(
     let (mut lines, mut free) = (0, 0);
     for ch in &p.chains {
         let k = ch.segs.len();
-        for a in arcs(ch, &p.nodes, tol) {
+        for a in arcs(ch, &p.nodes, tol, CURVE_DIHEDRAL) {
             let whole = ch.closed && a.len == k;
             for q in 0..a.len {
                 elem[ch.segs[(a.start + q) % k]] = Some(Element::Arc(all_arcs.len()));

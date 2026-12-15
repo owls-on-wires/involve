@@ -14,7 +14,7 @@
 use std::fmt::Write as _;
 
 use involve_geom::V3;
-use involve_geom::fit::{Count, Fit, Patch, Range, Shape, Unfitted, fit};
+use involve_geom::fit::{Count, Fit, HelixLine, Patch, Range, Shape, Unfitted, fit};
 use involve_geom::num::{dot, norm, scale, sub};
 use involve_scene::Scene;
 use involve_scene::guides::Guide;
@@ -249,6 +249,30 @@ pub fn entry(p: &Patch, name: &str) -> String {
                     vec3(*plane_normal)
                 ),
             );
+        }
+        Shape::Helix {
+            point,
+            axis,
+            reference,
+            radius,
+            groove_radius,
+            pitch,
+            hand,
+            phase,
+            extent,
+            length,
+        } => {
+            put("point", vec3(*point));
+            put("axis", vec3(*axis));
+            put("ref", vec3(*reference));
+            put("radius", num(*radius));
+            put("groove_radius", num(*groove_radius));
+            put("z0", num(0.0));
+            put("z1", num(*length));
+            put("pitch", num(*pitch));
+            put("hand", num(*hand));
+            put("phase", num(*phase));
+            put("extent", num(*extent));
         }
     }
     s.push('}');
@@ -567,6 +591,10 @@ fn decimals(step: f64) -> usize {
 /// example names its radius and axis only); a circle's, a torus's, an
 /// aperture's and a rim's centre is said, being what tells one apart
 /// from its twin on the part's other side.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one arm a kind, each its placing fields, side by side"
+)]
 fn shape_words(s: &Shape, dl: usize, dd: usize) -> String {
     let l = |x: f64| fixed(x, dl);
     let v = |x: V3, d: usize| {
@@ -657,6 +685,21 @@ fn shape_words(s: &Shape, dl: usize, dd: usize) -> String {
             v(*axis, dd),
             v(*point, dl)
         ),
+        Shape::Helix {
+            point,
+            radius,
+            groove_radius,
+            pitch,
+            axis,
+            ..
+        } => format!(
+            "radius {}, groove_radius {} and pitch {} about {} through {}",
+            l(*radius),
+            l(*groove_radius),
+            l(*pitch),
+            v(*axis, dd),
+            v(*point, dl)
+        ),
     }
 }
 
@@ -676,6 +719,12 @@ fn shape_size(s: &Shape) -> f64 {
             radius_minor,
             ..
         } => radius_major + radius_minor,
+        Shape::Helix {
+            radius,
+            groove_radius,
+            length,
+            ..
+        } => (radius + groove_radius).max(*length),
     }
 }
 
@@ -756,8 +805,9 @@ fn jstr(s: &str) -> String {
 
 /// `x`'s distance to a compiled patch's surface (m): its axial and
 /// in-plane extents clamped, its angle ranges not (a patch is measured
-/// as the whole turn of its surface); NaN for a helix, which the fitter
-/// does not fit.
+/// as the whole turn of its surface); a helix's the distance from its
+/// groove's tube about its centre line over its z range (rung AK.6), its
+/// extent not clamped.
 #[expect(
     clippy::many_single_char_names,
     reason = "the symbols of the geometry (a point x, its offset d, height h, in-plane s and t)"
@@ -784,7 +834,18 @@ fn surface_distance(g: &Compiled, x: V3) -> f64 {
             };
             (rho - g.r).hypot(across)
         }
-        Code::Helix => f64::NAN,
+        Code::Helix => {
+            let line = HelixLine {
+                point: g.p,
+                axis: g.ax,
+                e1: g.e1,
+                radius: g.r,
+                k: g.hand * g.pitch / std::f64::consts::TAU,
+                phase: g.phase,
+                z: (g.z0, g.z1),
+            };
+            (line.distance(x, true) - g.rm).abs()
+        }
     }
 }
 
@@ -987,5 +1048,15 @@ mod tests {
        ).unwrap();
         assert!(near(surface_distance(&rim, [0.01, 0.0, 0.005]), 0.0));
         assert!(near(surface_distance(&rim, [0.013, 0.0, 0.009]), 0.005));
+        // a helix (rung AK.6): its centre line at a quarter turn is (0,
+        // 0.01, 0.001); along the inward radial from it the tube is 1 mm
+        // off, then 3 mm off its centre (the next turn is 5 mm away); past
+        // its lower end the end of its centre line is the nearest
+        let helix = compiled(
+            r#"{"kind": "helix", "point": [0, 0, 0], "axis": [0, 0, 1], "radius": 0.01, "groove_radius": 0.001, "z0": 0, "z1": 0.02, "pitch": 0.004, "hand": 1, "phase": 0, "extent": 1}"#,
+       ).unwrap();
+        assert!(near(surface_distance(&helix, [0.0, 0.009, 0.001]), 0.0));
+        assert!(near(surface_distance(&helix, [0.0, 0.007, 0.001]), 0.002));
+        assert!(near(surface_distance(&helix, [0.01, 0.0, -0.003]), 0.002));
     }
 }
