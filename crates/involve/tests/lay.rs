@@ -256,3 +256,131 @@ fn a_scene_with_no_tendons_says_so_and_exits_0() {
     assert_eq!(doc.get("cables"), Some(&Json::Array(Vec::new())));
     assert_eq!(doc.get("contacts"), Some(&Json::Array(Vec::new())));
 }
+
+/// 4-lever made a scene whose design check refuses and is enforced: the
+/// lever driven through an angle (attempt 1's verifier's finding 1).  With
+/// `force`, a magnet laid with its two ends at one point, which the tendon
+/// model refuses as it lays (`involve_tendon::lay_refusals`).  The folder
+/// is the test's own under the temporary directory, the meshes copied.
+fn refused_lever(tag: &str, force: bool) -> PathBuf {
+    let src = root().join("docs/examples/4-lever");
+    let dir = std::env::temp_dir().join(format!("involve-lay-{tag}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for m in ["frame.stl", "lever.stl"] {
+        std::fs::copy(src.join(m), dir.join(m)).unwrap();
+    }
+    let text = std::fs::read_to_string(src.join("scene.json")).unwrap();
+    let mut edits = vec![
+        (
+            "\"involve_scene\": 3,",
+            "\"involve_scene\": 3, \"design_check\": true,",
+        ),
+        (
+            "{\"name\": \"Lever\", \"kind\": \"hinge\",",
+            "{\"name\": \"Lever\", \"kind\": \"driven\",",
+        ),
+        (
+            "{\"body\": \"Lever\", \"type\": \"motor\", \"stall_torque\": 1.5,\n     \"noload_speed\": 6, \"duty\": [[0, -1], [1, -1]]}",
+            "{\"body\": \"Lever\", \"type\": \"angle\", \"angle\": [[0, 0], [1, -1.0]]}",
+        ),
+    ];
+    if force {
+        edits.push((
+            "  \"tendons\": {\n",
+            "  \"tendons\": {\n    \"forces\": [{\"kind\": \"magnet\", \"name\": \"catch\", \
+             \"body_a\": \"Weight\", \"point_a\": [0, 0, 0], \"body_b\": \"Frame\", \
+             \"point_b\": [0.173205, 0, -0.1], \"F0\": 1, \"g0\": 0.004}],\n",
+        ));
+    }
+    let mut text = text;
+    for (from, to) in edits {
+        assert_eq!(
+            text.matches(from).count(),
+            1,
+            "4-lever's scene lacks {from:?}"
+        );
+        text = text.replace(from, to);
+    }
+    let scene = dir.join("scene.json");
+    std::fs::write(&scene, text).unwrap();
+    scene
+}
+
+/// Under `--lay` the design check is not run, refused or not, and stdout
+/// holds the lay or nothing (attempt 1's verifier's defect 1): a lay the
+/// tendon model refuses is its refusal on stderr and 65, though the design
+/// check, enforced, would refuse the scene (2) without `--lay`; and
+/// `--design` beside `--lay` is refused by name (64), not dropped.
+#[test]
+fn under_lay_the_design_check_is_not_run_and_stdout_is_the_lay_or_nothing() {
+    // the design check refuses the driven lever, enforced; --lay lays it
+    let scene = refused_lever("design", false);
+    let s = scene.to_str().unwrap();
+    let (code, out, err) = involve(&["check", s, "--json"]);
+    assert_eq!(code, 2, "the design check refuses:\n{out}\n{err}");
+    assert!(out.contains("\"enforced\""), "{out}");
+    let (code, out, err) = involve(&["check", s, "--lay", "--json"]);
+    assert_eq!(code, 0, "{out}\n{err}");
+    assert_eq!(loads(&out).unwrap().get("tendons"), Some(&Json::Bool(true)));
+    let (code, out, err) = involve(&["check", s, "--lay", "--design"]);
+    assert_eq!(code, 64, "{out}\n{err}");
+    assert!(out.is_empty(), "{out}");
+    assert!(err.contains("--lay does not run the design check"), "{err}");
+    std::fs::remove_dir_all(scene.parent().unwrap()).unwrap();
+
+    // and with a force laid at one point: the lay's refusal, not the design's
+    let scene = refused_lever("lay", true);
+    let s = scene.to_str().unwrap();
+    let (code, out, err) = involve(&["check", s, "--json"]);
+    assert_eq!(
+        code, 2,
+        "without --lay the design check speaks:\n{out}\n{err}"
+    );
+    for args in [
+        vec!["check", s, "--lay", "--json"],
+        vec!["check", s, "--lay"],
+    ] {
+        let (code, out, err) = involve(&args);
+        println!("{args:?}: {code}\n{err}");
+        assert_eq!(code, 65, "{out}\n{err}");
+        assert!(out.is_empty(), "stdout is the lay or nothing:\n{out}");
+        assert!(err.contains("catch"), "the refusal names the force:\n{err}");
+        assert!(!err.contains("design check"), "{err}");
+    }
+    std::fs::remove_dir_all(scene.parent().unwrap()).unwrap();
+}
+
+/// Under `--lay --json` a start check's refusal is said on stderr only:
+/// stdout is the lay or nothing.  4-lever's pad moved a millimetre off the
+/// frame's mesh is refused by `guides_on_mesh` (2).
+#[test]
+fn under_lay_a_start_checks_refusal_is_on_stderr_only() {
+    let src = root().join("docs/examples/4-lever");
+    let dir = std::env::temp_dir().join(format!("involve-lay-start-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for m in ["frame.stl", "lever.stl"] {
+        std::fs::copy(src.join(m), dir.join(m)).unwrap();
+    }
+    let text = std::fs::read_to_string(src.join("scene.json")).unwrap();
+    let from = "\"point\": [0.175, 0, 0.1086603]";
+    assert_eq!(text.matches(from).count(), 1);
+    let scene = dir.join("scene.json");
+    std::fs::write(
+        &scene,
+        text.replace(from, "\"point\": [0.175, 0, 0.1096603]"),
+    )
+    .unwrap();
+    let s = scene.to_str().unwrap();
+    let (code, out, _) = involve(&["check", s, "--json"]);
+    assert_eq!(code, 2, "{out}");
+    assert!(
+        out.contains("\"refused\""),
+        "without --lay the refusal's document:\n{out}"
+    );
+    let (code, out, err) = involve(&["check", s, "--lay", "--json"]);
+    println!("{err}");
+    assert_eq!(code, 2, "{out}\n{err}");
+    assert!(out.is_empty(), "stdout is the lay or nothing:\n{out}");
+    assert!(err.contains("guide_off_mesh"), "{err}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

@@ -57,7 +57,8 @@ prints this text on stderr and exits 64 (no command given).
 exit status:
   0   done
   1   the run stopped (the step failed, an interrupt, --max-steps or
-      --max-wall; its frames up to then are written)
+      --max-wall; its frames up to then are written), or involve check
+      --lay's lay failed as a run's first step would
   2   refused to start: the start checks or an enforced design check
       (involve check says why), or more frames than --max-frames or
       --max-memory allow
@@ -260,7 +261,11 @@ as a table.  SCENE as for involve run.
                     \"type\", \"places\"; \"segments\": each \"length\",
                     \"rest\", \"tension\"), \"contacts\" (each \"name\",
                     \"gap\").  A scene with no tendons section says so
-                    (\"tendons\": false) and exits 0.  Default: the design
+                    (\"tendons\": false) and exits 0.  Stdout holds the
+                    lay or nothing: a start check's refusal (2) and a lay
+                    the tendon model refuses (65) are said on stderr only,
+                    and with --design the command line is refused (64),
+                    as the design check is not run.  Default: the design
                     check.
 
 exit status: 0 the scene may start, 1 (--lay) its lay failed as a run's

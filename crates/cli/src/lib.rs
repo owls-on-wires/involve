@@ -1992,6 +1992,15 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let Some(scene) = scene else {
         return usage(err, "a scene");
     };
+    // rung AK.11 (attempt 1's verifier's note 2): --lay does not run the design check,
+    // so a --design beside it would be dropped without a word; refused by name instead
+    if lay && design {
+        return usage(
+            err,
+            "--lay does not run the design check, so --design has nothing to judge; \
+             drop one of them",
+        );
+    }
     let (sc, container, scene) = match load_scene(&scene) {
         Ok(x) => x,
         Err(f) => {
@@ -2018,7 +2027,9 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         Err(code) => code,
         Ok(Some((events, hints))) => {
             let _ = writeln!(err, "refused to start: {} event(s)", events.len());
-            if json {
+            // under --lay, stdout is the lay's document or nothing (rung AK.11): the
+            // events and their hints are on stderr already
+            if json && !lay {
                 let _ = writeln!(out, "{}", refusal_json(events.len(), &hints));
             }
             EXIT_REFUSED
@@ -2048,6 +2059,13 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                     involve_tendon::Model::new(&sc, None)
                         .and_then(|m| involve_tendon::lay_refusals(&m))
             {
+                // rung AK.11 (attempt 1's verifier's defect 1): under --lay the design
+                // check is not run, refused or not, so stdout holds the lay or nothing;
+                // the lay's refusal on stderr with its status
+                if lay {
+                    let _ = writeln!(err, "involve check: {scene}: {e}");
+                    return EXIT_DATA;
+                }
                 if let Some(code) = unbuilt_design_refusals(
                     &sc,
                     &scene,
