@@ -32,9 +32,20 @@
 # included (crates/involve/tests/budgets.rs, `callgrind`); its positions
 # are written uncompressed and DHAT's frames with their full paths, for
 # tools/profile_stages.py (neither moves a count).  It does not
-# depend on the host's load; it does move by a few thousand instructions
-# with the environment's and the paths' sizes, which is why
-# tests/budgets.toml allows 0.03 % between two measures of one binary.
+# depend on the host's load.  It does depend on the environment's bytes
+# and the paths' lengths (the stack's start and the buffers' alignment
+# move with them): AL.1's verifier counted r4's stroke 1,731,223
+# instructions (0.023 %) apart from two shells, and AL.2 measured up to
+# 2.5 M (0.04 %) between out folders of other lengths.  So every process
+# here (the native run, callgrind's, DHAT's) runs as budgets.rs's `Stage`
+# runs the budgets (rung AL.2): under `env -i`, from a folder
+# /tmp/ib<ten digits> holding a copy of the binary (run as ./involve) and
+# links `repo` (this repository) and `ref` (its reference/), given the
+# scene as repo/... or ref/... (a scene outside the repository by its
+# own path) and `--out out`.  The binary reads no variable on these paths
+# but its hidden test hooks (INVOLVE_TEST_*), which must stay unset.  Two
+# such stages agree within 2 k instructions from any shell, and a row is
+# the budget's own count for the same command.
 #
 # The memory numbers are DHAT's: `peak heap` is the bytes live at t-gmax
 # (the heap's maximum, the number massif's peak snapshot samples), `blocks`
@@ -100,8 +111,40 @@ for tool in valgrind python3; do
     fi
 done
 bin="$(cd "$(dirname "$bin")" && pwd)/$(basename "$bin")"
+# valgrind by its path: the measured commands run under `env -i`, with no PATH
+valgrind="$(command -v valgrind)"
 work="$(mktemp -d "${TMPDIR:-/tmp}/involve-profile.XXXXXX")"
-trap 'rm -rf "$work"' EXIT
+stages=()
+trap 'rm -rf "$work" "${stages[@]}"' EXIT
+
+# a stage (budgets.rs's `Stage`): /tmp/ib and ten digits, the binary
+# copied in, links to the repository and its reference set; its path in
+# $stage (a global, not printed: a counter bumped in $(...) would not
+# persist, and two stages would share a name)
+staged=0
+stage=""
+new_stage() {
+    staged=$((staged + 1))
+    stage="$(printf '/tmp/ib%010d' $((($$ * 1000 + staged) % 10000000000)))"
+    stages+=("$stage")
+    rm -rf "$stage"
+    mkdir -p "$stage"
+    cp "$bin" "$stage/involve"
+    ln -s "$here" "$stage/repo"
+    ln -s "$here/reference" "$stage/ref"
+}
+
+# SCENE as the stage names it: ref/... under reference/, repo/... under
+# the repository, else its own path
+in_stage() {
+    local abs
+    abs="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
+    case "$abs" in
+    "$here"/reference/*) printf 'ref/%s' "${abs#"$here"/reference/}" ;;
+    "$here"/*) printf 'repo/%s' "${abs#"$here"/}" ;;
+    *) printf '%s' "$abs" ;;
+    esac
+}
 
 # the flags a scene runs with: --flags, else its ladder case's file
 scene_flags() {
@@ -125,7 +168,9 @@ scene_flags() {
     esac
 }
 
-# a copy of SCENE with scenario.duration = D, beside a link to its meshes
+# a copy of SCENE with scenario.duration = D in the stage DST, beside a
+# link to its meshes, written in Involve's form (indent 1, the bytes
+# budgets.rs's scene_for writes: the copy's bytes are read, and counted)
 with_duration() {
     local src="$1" d="$2" dst="$3"
     mkdir -p "$dst/scene"
@@ -137,20 +182,29 @@ with open(src) as f:
     scene = json.load(f)
 scene["scenario"]["duration"] = d
 with open(dst, "w") as f:
-    json.dump(scene, f, indent=2)
+    json.dump(scene, f, indent=1)
 EOF
-    printf '%s' "$dst/scene/scene.json"
+    printf 'scene/scene.json'
 }
 
-# the command's words for SCENE: run or guides, its flags, its out folder
+# the command's words for SCENE (as the stage names it), from its stage:
+# run or guides, its flags, the out folder `out`
 command_for() {
-    local scene="$1" f="$2" out="$3"
+    local scene="$1" f="$2"
     if [ "$guides" = 1 ]; then
         # shellcheck disable=SC2086 # the flags are words
-        printf '%s\0' "$bin" guides "$scene" $f
+        printf '%s\0' ./involve guides "$scene" $f
     else
         # shellcheck disable=SC2086 # the flags are words
-        printf '%s\0' "$bin" run "$scene" $f --out "$out"
+        printf '%s\0' ./involve run "$scene" $f --out out
+    fi
+}
+
+# a stage for SCENE in $stage (with --duration, its copy written there)
+stage_for() {
+    new_stage
+    if [ -n "$duration" ]; then
+        with_duration "$1" "$duration" "$stage" >/dev/null
     fi
 }
 
@@ -165,28 +219,33 @@ for scene in "${scenes[@]}"; do
     w="$work/$n"
     mkdir -p "$w"
     f="$(scene_flags "$scene")"
-    run_scene="$scene"
+    # each process in a stage of its own (budgets.rs's `Stage`)
+    run_scene="$(in_stage "$scene")"
     if [ -n "$duration" ]; then
-        run_scene="$(with_duration "$scene" "$duration" "$w/dur")"
+        run_scene="scene/scene.json"
     fi
-    mapfile -d '' -t native < <(command_for "$run_scene" "$f" "$w/native")
-    mapfile -d '' -t cg < <(command_for "$run_scene" "$f" "$w/cg")
-    mapfile -d '' -t dh < <(command_for "$run_scene" "$f" "$w/dhat")
+    stage_for "$scene"
+    st_native="$stage"
+    stage_for "$scene"
+    st_cg="$stage"
+    stage_for "$scene"
+    st_dh="$stage"
+    mapfile -d '' -t cmd < <(command_for "$run_scene" "$f")
 
     # the native run, for its counts and its wall time; the two valgrinds
     # side by side (the counts do not depend on load)
     start=$(date +%s.%N)
     set +e
-    "${native[@]}" >"$w/native.out" 2>"$w/native.err"
+    (cd "$st_native" && env -i "${cmd[@]}") >"$w/native.out" 2>"$w/native.err"
     status=$?
     set -e
     end=$(date +%s.%N)
-    valgrind --tool=callgrind --compress-pos=no --callgrind-out-file="$w/callgrind.out" \
-        "${cg[@]}" >/dev/null 2>"$w/cg.err" &
+    (cd "$st_cg" && env -i "$valgrind" --tool=callgrind --compress-pos=no \
+        --callgrind-out-file="$w/callgrind.out" "${cmd[@]}") >/dev/null 2>"$w/cg.err" &
     cgpid=$!
     if [ "$dhat" = 1 ]; then
-        valgrind --tool=dhat --fullpath-after= --dhat-out-file="$w/dhat.json" \
-            "${dh[@]}" >/dev/null 2>"$w/dhat.err" &
+        (cd "$st_dh" && env -i "$valgrind" --tool=dhat --fullpath-after= \
+            --dhat-out-file="$w/dhat.json" "${cmd[@]}") >/dev/null 2>"$w/dhat.err" &
         dhpid=$!
         wait "$dhpid" || true
     fi
@@ -233,8 +292,8 @@ EOF
         if [ "$dhat" = 1 ]; then
             cp "$w/dhat.json" "$w/dhat.err" "$keep/$slug/"
         fi
-        if [ -f "$w/native/summary.md" ]; then
-            cp "$w/native/summary.md" "$keep/$slug/"
+        if [ -f "$st_native/out/summary.md" ]; then
+            cp "$st_native/out/summary.md" "$keep/$slug/"
         fi
     fi
     shown="${f:-none}"
@@ -245,5 +304,5 @@ EOF
         shown="guides $shown"
     fi
     echo "| $scene | $shown | $status | $instr | $peak | $blocks | $bytes | $frames | $steps | $halved | $newton | $leastnorm | $wall |"
-    rm -rf "$w"
+    rm -rf "$w" "$st_native" "$st_cg" "$st_dh"
 done
