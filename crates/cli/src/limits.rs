@@ -1311,7 +1311,7 @@ pub const EXIT_STATUSES: &[(i32, &str)] = &[
     (0, "done"),
     (
         crate::EXIT_STOPPED,
-        "the run stopped (the step failed, an interrupt, --max-steps or --max-wall); its frames up to then are written",
+        "the run stopped (the step failed, an interrupt, --max-steps or --max-wall); its frames up to then are written; or involve check --lay's lay failed as a run's first step would",
     ),
     (
         crate::EXIT_REFUSED,

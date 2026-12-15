@@ -298,7 +298,7 @@ Each status as a string key, its meaning the value (`involve --help` lists the s
 | Status | Meaning |
 |---|---|
 | 0 | done |
-| 1 | the run stopped (the step failed, an interrupt, --max-steps or --max-wall); its frames up to then are written |
+| 1 | the run stopped (the step failed, an interrupt, --max-steps or --max-wall); its frames up to then are written; or involve check --lay's lay failed as a run's first step would |
 | 2 | refused to start: the start checks, an enforced design check, or more frames than --max-frames or --max-memory allow |
 | 64 | the command line is wrong |
 | 65 | an input was read and is not valid (a scene, a container, a mesh) |
