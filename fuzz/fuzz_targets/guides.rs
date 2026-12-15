@@ -14,10 +14,12 @@
 //! at the printed deflection, pass the format's validator (`Scene::validate`,
 //! as `involve check` runs it before judging: AK.4 attempt 1's verifier
 //! found guides past `validate::GUIDE`'s ±1000 m printed from a mesh the STL
-//! reader takes, which this target did not then check).
+//! reader takes, which this target did not then check); and a body's shape
+//! offered (rung AK.7) reads back in a body with no mesh and passes the
+//! validator, and the document has a `shape` exactly when one is offered.
 #![no_main]
 
-use involve_cli::guides::{document, guides_at_most, scene_with};
+use involve_cli::guides::{document, guides_at_most, scene_with, scene_with_shape};
 use involve_scene::guides::KINDS;
 use involve_scene::json::loads;
 use involve_scene::read_stl_valid;
@@ -75,9 +77,18 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
     if let Err(e) = scene_with(&entries, g.deflection) {
         panic!("printed guides the format refuses: {e}");
     }
+    if let Some(w) = &g.shape
+        && let Err(e) = scene_with_shape(&w.entry)
+    {
+        panic!("an offered shape the format refuses: {e}");
+    }
     let doc = document(&g);
-    assert!(
-        loads(&doc).is_ok(),
-        "the --json document does not read: {doc}"
+    let Ok(read) = loads(&doc) else {
+        panic!("the --json document does not read: {doc}");
+    };
+    assert_eq!(
+        read.get("shape").is_some(),
+        g.shape.is_some(),
+        "the document's shape is not the one offered: {doc}"
     );
 });
