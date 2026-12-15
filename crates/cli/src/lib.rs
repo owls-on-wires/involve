@@ -866,6 +866,10 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     while let Some(a) = it.next() {
         match a.as_str() {
             "--out" => match it.next() {
+                // the next option, not a folder (rung AK.13b, as check's --out)
+                Some(d) if d.starts_with('-') => {
+                    return usage(err, &format!("--out needs a folder, not the option {d:?}"));
+                }
                 Some(d) => dir = Some(d.clone()),
                 None => return usage(err, "--out needs a folder"),
             },
@@ -1974,7 +1978,13 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
+            // a value that starts with `-` is the next option, not a file or a folder
+            // (AK.12's verifier's note 2: `--lay-svg --json` wrote a file named
+            // `--json`), refused by name (rung AK.13b)
             "--out" => match it.next() {
+                Some(d) if d.starts_with('-') => {
+                    return usage(err, &format!("--out needs a folder, not the option {d:?}"));
+                }
                 Some(d) => dir = Some(std::path::PathBuf::from(d)),
                 None => return usage(err, "--out needs a folder"),
             },
@@ -1983,6 +1993,9 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             "--lay" => lay = true,
             // rung AK.12: the lay's picture beside it, so --lay-svg is --lay too
             "--lay-svg" => match it.next() {
+                Some(f) if f.starts_with('-') => {
+                    return usage(err, &format!("--lay-svg needs a file, not the option {f:?}"));
+                }
                 Some(f) => {
                     svg = Some(std::path::PathBuf::from(f));
                     lay = true;

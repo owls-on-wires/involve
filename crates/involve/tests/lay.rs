@@ -189,25 +189,27 @@ fn the_lay_is_the_runs_frame_0_and_the_viewers_lay() {
         // AK.11's verifier's minor note 2 (rung AK.12): the count held whatever it
         // is, so a document that dropped every contact of a run that has some fails
         // (a run with none writes no `contacts` list in its meta)
-        let in_run = match run.meta.get("contacts") {
-            Some(Json::Array(a)) => a.len(),
-            _ => 0,
+        // (rung AK.13b: the count is run.names("contacts")' itself, held before
+        // any contact is read, none where the meta has no list)
+        let names = match run.meta.get("contacts") {
+            Some(Json::Array(_)) => run.names("contacts"),
+            _ => Vec::new(),
         };
-        assert_eq!(contacts.len(), in_run, "{name}: contacts, document and run");
-        if !contacts.is_empty() {
-            let names = run.names("contacts");
-            assert_eq!(names.len(), contacts.len(), "{name}: contacts");
-            for (i, c) in contacts.iter().enumerate() {
-                assert_eq!(c.get("name").unwrap().as_str(), Some(names[i].as_str()));
-                let want = run.a("contact_gap").at(0, i);
-                let got = f(c.get("gap").unwrap());
-                assert!(
-                    got.to_bits() == want.to_bits(),
-                    "{name}: contact {} gap {got:e} but contact_gap at frame 0 is {want:e}",
-                    names[i]
-                );
-                contacts_seen += 1;
-            }
+        assert_eq!(
+            contacts.len(),
+            names.len(),
+            "{name}: contacts, document and run"
+        );
+        for (i, c) in contacts.iter().enumerate() {
+            assert_eq!(c.get("name").unwrap().as_str(), Some(names[i].as_str()));
+            let want = run.a("contact_gap").at(0, i);
+            let got = f(c.get("gap").unwrap());
+            assert!(
+                got.to_bits() == want.to_bits(),
+                "{name}: contact {} gap {got:e} but contact_gap at frame 0 is {want:e}",
+                names[i]
+            );
+            contacts_seen += 1;
         }
 
         let places = places_are_the_viewers(&name, scene, &doc);
@@ -674,4 +676,32 @@ fn the_svg_of_no_tendons_is_three_empty_views_and_a_file_not_written_is_74() {
     let (code, out, _) = involve(&["check", t, "--design", "--lay-svg", file.to_str().unwrap()]);
     assert_eq!((code, out.as_str()), (64, ""));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A file or folder that starts with `-` is the next option, refused by
+/// name with 64 (AK.12's verifier's note 2: `check S --lay-svg --json`
+/// exited 0 and wrote a file named `--json`; `--out --json` did the same):
+/// `check`'s `--lay-svg` and `--out`, and `run`'s `--out`, say which
+/// option they were given, and nothing is written in the working folder.
+#[test]
+fn an_option_given_as_a_file_is_refused_by_name() {
+    let scene = involve_testkit::repo_root().join("docs/examples/1-hang/scene.json");
+    let scene = scene.display().to_string();
+    for (args, flag, what) in [
+        (vec!["check", &scene, "--lay-svg", "--json"], "--lay-svg", "a file"),
+        (vec!["check", &scene, "--out", "--json"], "--out", "a folder"),
+        (vec!["check", &scene, "--lay", "--out", "-x"], "--out", "a folder"),
+        (vec!["run", &scene, "--out", "--quiet"], "--out", "a folder"),
+    ] {
+        let (code, out, err) = involve(&args);
+        println!("{args:?}: {code}: {}", err.lines().next().unwrap_or(""));
+        assert_eq!(code, 64, "{args:?}: {err}");
+        assert!(out.is_empty(), "{args:?}: {out}");
+        let given = args.last().unwrap();
+        assert!(
+            err.contains(&format!("{flag} needs {what}, not the option {given:?}")),
+            "{args:?}: {err}"
+        );
+        assert!(!std::path::Path::new(given).exists(), "{given} written");
+    }
 }
