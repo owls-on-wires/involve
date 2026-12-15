@@ -1,0 +1,386 @@
+//! The scene reader's refusals an agent reads (rung AK.9, 1.25.0, item 8:
+//! the refusal audit).  Every `SceneError` names its field's path and an
+//! adjustment, appended as `; adjust: ...` after `found` with the
+//! `path: expected X; found Y` prefix byte-identical (the owner's Q8).
+//!
+//! `format.rs`'s `every_refusal_names_its_field_and_an_adjustment` holds
+//! that for each refusal the every-field scene's mutations reach (a bound,
+//! a type, a field left out, a field the format does not have).  The audit
+//! (`.external`'s table of every site, rebuilt from the source) found 27
+//! rules that neither those mutations nor any file of the scene reader's
+//! fuzz corpus reached: a rim's surface, a helix's crest, a runner's guide
+//! of the wrong type, a `bears_on` on an end or at a negative node, a cord
+//! both slack and pretensioned, a spring's, a coupling's and a force law's
+//! own rules, the names that must be unique, the parent chains that must
+//! end.  Each is one edit of a committed scene here, refused at its field
+//! with its own words and an adjustment, and each is in
+//! `fuzz/corpus/scene_json`, so the fuzzer starts from every refusal
+//! (`INVOLVE_WRITE_CORPUS=1` writes a missing one).  The two the reader's
+//! text cannot reach (a scene file that does not exist, a file that is not
+//! UTF-8) are `Scene::load`'s, held here to the same form on files.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
+use std::path::PathBuf;
+
+use involve_scene::Scene;
+use involve_scene::json::{self, DumpOptions, Json};
+
+fn root() -> PathBuf {
+    involve_testkit::repo_root()
+}
+
+/// One refusal: what it is, the committed scene it edits, the edits (a
+/// path of keys and indices, `/`-separated, and the JSON put there, or
+/// `None` to remove the field), and the start of the words the rule
+/// expects, as its site writes them.
+struct Case {
+    what: &'static str,
+    base: &'static str,
+    edits: &'static [(&'static str, Option<&'static str>)],
+    expected: &'static str,
+}
+
+const EVERY: &str = "tests/format/every_field.json";
+const COUPLING: &str = "tests/ladders/coupling_backdrive/scene.json";
+const SPRING: &str = "tests/ladders/spring_preload/scene.json";
+const SLEEVE: &str = "tests/ladders/sleeve_strings/scene.json";
+const RUNNER: &str = "tests/ladders/sleeve_friction/scene.json";
+const LAW: &str = "tests/ladders/law_wedge_smooth/scene.json";
+const MAGNET: &str = "tests/ladders/magnet_latch/scene.json";
+const BUMPER: &str = "tests/ladders/bumper_settle/scene.json";
+const TORSION: &str = "tests/ladders/torsion_lid/scene.json";
+
+const CASES: &[Case] = &[
+    Case {
+        what: "a helix's crest inside its tube",
+        base: EVERY,
+        edits: &[("bodies/0/guides/4/crest", Some("0.001"))],
+        expected: "a crest at or above the tube's extent",
+    },
+    Case {
+        what: "a rim's plane along its hole",
+        base: EVERY,
+        edits: &[("bodies/0/guides/8/surface/normal", Some("[1, 0, 0]"))],
+        expected: "a plane the hole crosses",
+    },
+    Case {
+        what: "a rim's surface of no kind",
+        base: EVERY,
+        edits: &[("bodies/0/guides/8/surface/type", Some("\"cone\""))],
+        expected: "plane or cylinder",
+    },
+    Case {
+        what: "a rim of no radius",
+        base: EVERY,
+        edits: &[("bodies/0/guides/8/radius", Some("0"))],
+        expected: "a rim radius > 0",
+    },
+    Case {
+        what: "a runner's guide not a name",
+        base: RUNNER,
+        edits: &[("tendons/cables/0/nodes/1/guide", Some("1"))],
+        expected: "the name of a cylinder guide of body Core",
+    },
+    Case {
+        what: "a bears_on at a negative node",
+        base: SLEEVE,
+        edits: &[("tendons/cables/0/nodes/0/twist/bears_on/0/node", Some("-1"))],
+        expected: "the node's index in the cord's route, from 0",
+    },
+    Case {
+        what: "a bears_on on another cord's end",
+        base: SLEEVE,
+        edits: &[
+            ("tendons/cables/1/nodes/0/body", Some("\"Core\"")),
+            ("tendons/cables/0/nodes/0/twist/bears_on/0/node", Some("0")),
+        ],
+        expected: "a via or a wrap",
+    },
+    Case {
+        what: "a cord both pretensioned and slack",
+        base: EVERY,
+        edits: &[("tendons/cables/0/slack", Some("0.01"))],
+        expected: "laid either at a pretension or slack, not both",
+    },
+    Case {
+        what: "a joint spring's negative stiffness",
+        base: TORSION,
+        edits: &[("tendons/springs/0/stiffness", Some("-1"))],
+        expected: "a stiffness >= 0",
+    },
+    Case {
+        what: "a spring's negative damping",
+        base: SPRING,
+        edits: &[("tendons/springs/0/damping", Some("-1"))],
+        expected: "a damping coefficient >= 0",
+    },
+    Case {
+        what: "two springs of one name",
+        base: SPRING,
+        edits: &[(
+            "tendons/springs/1",
+            Some(
+                r#"{"name": "spring", "body_a": "Weight", "point_a": [0, 0, 0], "point_b": [0, 0, 0], "stiffness": 50}"#,
+            ),
+        )],
+        expected: "a name unique among the springs",
+    },
+    Case {
+        what: "a rack's pitch radius of 0",
+        base: COUPLING,
+        edits: &[("tendons/couplings/0/pitch_radius_a", Some("0"))],
+        expected: "a pitch radius > 0 (m), finite",
+    },
+    Case {
+        what: "a rack with no pitch radius",
+        base: COUPLING,
+        edits: &[("tendons/couplings/0/pitch_radius_a", None)],
+        expected: "the hinge's pitch radius (m)",
+    },
+    Case {
+        what: "a pitch radius on two slides",
+        base: COUPLING,
+        edits: &[("bodies/2/kind", Some("\"slide\""))],
+        expected: "a pitch radius on a hinge only",
+    },
+    Case {
+        what: "two slides with no ratio",
+        base: COUPLING,
+        edits: &[
+            ("bodies/2/kind", Some("\"slide\"")),
+            ("tendons/couplings/0/pitch_radius_a", None),
+        ],
+        expected: "a ratio (q_b per q_a) on two slides",
+    },
+    Case {
+        what: "two hinges with neither ratio nor pitch radii",
+        base: COUPLING,
+        edits: &[
+            ("bodies/3/kind", Some("\"hinge\"")),
+            (
+                "bodies/3/inertia",
+                Some("[[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]"),
+            ),
+            ("tendons/couplings/0/pitch_radius_a", None),
+        ],
+        expected: "a ratio (q_b per q_a), or both pitch radii, on two hinges",
+    },
+    Case {
+        what: "two hinges with one pitch radius",
+        base: COUPLING,
+        edits: &[
+            ("bodies/3/kind", Some("\"hinge\"")),
+            (
+                "bodies/3/inertia",
+                Some("[[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]"),
+            ),
+        ],
+        expected: "both pitch radii on two hinges",
+    },
+    Case {
+        what: "two couplings of one name",
+        base: COUPLING,
+        edits: &[(
+            "tendons/couplings/1",
+            Some(
+                r#"{"name": "rack", "body_a": "Pinion", "body_b": "Load", "pitch_radius_a": 0.01}"#,
+            ),
+        )],
+        expected: "a name unique among the couplings",
+    },
+    Case {
+        what: "a law with no profile",
+        base: LAW,
+        edits: &[("tendons/laws/0/profile", None)],
+        expected: "the law's table, rows [q_a, f], two or more",
+    },
+    Case {
+        what: "a magnet's gap scale of 0",
+        base: MAGNET,
+        edits: &[("tendons/forces/0/g0", Some("0"))],
+        expected: "a gap scale > 0 (m)",
+    },
+    Case {
+        what: "a bumper with no stiffness",
+        base: BUMPER,
+        edits: &[("tendons/forces/0/stiffness", None)],
+        expected: "a bumper's stiffness > 0 (N/m)",
+    },
+    Case {
+        what: "a tendon scene with no cable",
+        base: COUPLING,
+        edits: &[("tendons/cables", Some("[]"))],
+        expected: "a tendons section with at least one cable",
+    },
+    Case {
+        what: "a body its own parent",
+        base: EVERY,
+        edits: &[("bodies/3/parent", Some("\"Spool\""))],
+        expected: "the name of another body",
+    },
+    Case {
+        what: "two bodies each the other's parent",
+        base: EVERY,
+        edits: &[
+            ("bodies/3/parent", Some("\"Arm\"")),
+            ("bodies/2/parent", Some("\"Spool\"")),
+        ],
+        expected: "a chain of parents that ends at the world",
+    },
+    Case {
+        what: "two joints each the other's parent",
+        base: EVERY,
+        edits: &[
+            ("tendons/joints/0/parent", Some("\"Arm\"")),
+            ("tendons/joints/1/parent", Some("\"Slider\"")),
+        ],
+        expected: "a parent chain that ends",
+    },
+    Case {
+        what: "two particle cables of one name",
+        base: EVERY,
+        edits: &[(
+            "cables/1",
+            Some(
+                r#"{"name": "line", "points": [[0, 0, 0], [0, 0, -0.1]], "diameter": 0.0005, "EA": 2000, "density": 1100, "material": "cord", "features": [], "pretension": 1, "break_load": 100, "safety_factor": 2, "slack": 0, "particles": false, "drawn": null, "running_tension": 1}"#,
+            ),
+        )],
+        expected: "a name no other cable has",
+    },
+    Case {
+        what: "two joint entries for one body",
+        base: EVERY,
+        edits: &[("tendons/joints/1/body", Some("\"Slider\""))],
+        expected: "one joint entry for each body",
+    },
+];
+
+/// `doc` with `value` at `path` (a key, an index, or one past an array's
+/// end to append), or the field removed when `value` is `None`.
+fn edit(doc: &mut Json, path: &str, value: Option<&str>) {
+    let (parent, last) = path.rsplit_once('/').unwrap_or(("", path));
+    let mut at = doc;
+    for k in parent.split('/').filter(|k| !k.is_empty()) {
+        at = match at {
+            Json::Object(kv) => &mut kv.iter_mut().find(|(n, _)| n == k).unwrap().1,
+            Json::Array(a) => &mut a[k.parse::<usize>().unwrap()],
+            _ => panic!("{path}: {k} is not in an object or an array"),
+        };
+    }
+    let value = value.map(|v| json::loads(v).unwrap());
+    match (at, value) {
+        (Json::Object(kv), None) => kv.retain(|(n, _)| n != last),
+        (Json::Object(kv), Some(v)) => match kv.iter_mut().find(|(n, _)| n == last) {
+            Some(slot) => slot.1 = v,
+            None => kv.push((last.to_string(), v)),
+        },
+        (Json::Array(a), Some(v)) => {
+            let i = last.parse::<usize>().unwrap();
+            if i == a.len() {
+                a.push(v);
+            } else {
+                a[i] = v;
+            }
+        }
+        _ => panic!("{path}: no such place"),
+    }
+}
+
+/// A case's scene text: its base with its edits, as Involve writes JSON.
+fn text(c: &Case) -> String {
+    let base = std::fs::read_to_string(root().join(c.base)).unwrap();
+    let mut doc = json::loads(&base).unwrap();
+    for (path, value) in c.edits {
+        edit(&mut doc, path, *value);
+    }
+    json::dumps(&doc, &DumpOptions::scene())
+}
+
+/// A corpus file's name for `text`: its SHA-256's first 40 hex digits, as
+/// `strict.rs`, `looks.rs` and `shapes.rs` name their own.
+fn corpus_name(text: &str) -> String {
+    let mut h = involve_testkit::Sha256::default();
+    h.update(text.as_bytes());
+    h.hex()[..40].to_string()
+}
+
+/// Each case is refused at a field by its rule's own words, with an
+/// adjustment appended after the unchanged prefix, and its scene is in the
+/// scene reader's fuzz corpus.
+#[test]
+fn each_rule_no_mutation_reaches_is_refused_with_an_adjustment_and_in_the_corpus() {
+    let write = std::env::var_os("INVOLVE_WRITE_CORPUS").is_some();
+    let corpus = root().join("fuzz/corpus/scene_json");
+    let mut wrong = Vec::new();
+    for c in CASES {
+        let t = text(c);
+        let r = Scene::parse(&t, None).and_then(|s| s.validate().map(|()| s));
+        let Err(e) = r else {
+            wrong.push(format!("{}: read", c.what));
+            continue;
+        };
+        let prefix = format!("{}: expected {}; found {}", e.field, e.expected, e.found);
+        if !e.expected.starts_with(c.expected) {
+            wrong.push(format!("{}: refused by another rule: {e}", c.what));
+        } else if e.field.is_empty() || e.adjust.trim().is_empty() {
+            wrong.push(format!("{}: no field or no adjustment: {e}", c.what));
+        } else if e.to_string() != format!("{prefix}; adjust: {}", e.adjust) {
+            wrong.push(format!(
+                "{}: not the prefix and its adjustment: {e}",
+                c.what
+            ));
+        } else {
+            println!("{}: {e}", c.what);
+        }
+        let p = corpus.join(corpus_name(&t));
+        if write && !p.exists() {
+            std::fs::write(&p, &t).unwrap();
+        }
+        if std::fs::read_to_string(&p).unwrap_or_default() != t {
+            wrong.push(format!(
+                "{}: not in {} (INVOLVE_WRITE_CORPUS=1 writes it)",
+                c.what,
+                p.display()
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    println!(
+        "{} rules, each refused with its adjustment and in the corpus",
+        CASES.len()
+    );
+}
+
+/// The two refusals of a file, not of its text (`Scene::load`): one that
+/// does not read and one that is not UTF-8, each said of the document
+/// (`the scene`), with the file, and an adjustment.
+#[test]
+fn a_scene_file_that_does_not_read_is_refused_with_an_adjustment() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("ak9-refusals");
+    std::fs::create_dir_all(&dir).unwrap();
+    let latin = dir.join("latin1.json");
+    std::fs::write(&latin, b"{\"bodies\": [{\"name\": \"Gr\xfcn\"}]}").unwrap();
+    for (file, expected) in [
+        (dir.join("absent.json"), "a scene file"),
+        (latin, "a UTF-8 JSON file"),
+    ] {
+        let e = Scene::load(&file).unwrap_err();
+        assert_eq!(e.expected, expected, "{e}");
+        assert!(!e.adjust.trim().is_empty(), "{e}");
+        let shown = file.display().to_string();
+        assert_eq!(
+            e.to_string(),
+            format!(
+                "{shown}: the scene: expected {expected}; found {}; adjust: {}",
+                e.found, e.adjust
+            )
+        );
+        println!("{e}");
+    }
+}
