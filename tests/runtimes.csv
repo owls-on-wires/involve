@@ -577,3 +577,12 @@ AI.11b,25.6,ed457cc5
 # tests/budgets.toml's [instructions.guides_largest] counts its
 # instructions.
 AK.4,5.8,6cab1543
+# AK.5: `involve check` on a scene whose one body has mk2's B
+# (B-1fce1caa6037.stl, 2,659,610 facets) and one cylinder guide 1.6 mm off
+# it, refused (exit 2) with the hint (`no cylinder is fitted within
+# 1.4e-2 m of it`), the release binary of the commit named, the lesser of
+# two wall times under a load average of 2.5 to 3.7: 7.5 s, peak resident
+# set 1,234,232 KB. `involve run` refusing the same scene, which prints no
+# hint, took 5.0 s (1,172,824 KB): the hint's fit, of cylinders alone, is
+# the other 2.5 s. Not a budget.
+AK.5,7.5,0d604a77
