@@ -384,3 +384,14 @@ fn a_scene_file_that_does_not_read_is_refused_with_an_adjustment() {
         println!("{e}");
     }
 }
+
+/// `STABILITY.md` quotes this file's count of corpus inputs as it is.
+#[test]
+fn stability_md_quotes_the_count() {
+    let page = std::fs::read_to_string(root().join("STABILITY.md")).unwrap();
+    let said = format!(
+        "{} inputs held by `each_rule_no_mutation_reaches_is_refused_with_an_adjustment_and_in_the_corpus`",
+        CASES.len()
+    );
+    assert!(page.contains(&said), "STABILITY.md does not say {said:?}");
+}
