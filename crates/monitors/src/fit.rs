@@ -14,9 +14,7 @@
 use std::fmt::Write as _;
 
 use involve_geom::V3;
-use involve_geom::fit::{
-    BodyShape, Count, Fit, HelixLine, Patch, Range, Shape, Solid, Unfitted, body_shape, fit,
-};
+use involve_geom::fit::{Count, Fit, HelixLine, Patch, Range, Shape, Unfitted, fit};
 use involve_geom::num::{dot, norm, scale, sub};
 use involve_scene::Scene;
 use involve_scene::guides::Guide;
@@ -68,77 +66,14 @@ pub struct Guides {
     pub curved: bool,
     /// What the fitter found no kind for.
     pub unfitted: Vec<Unfitted>,
-    /// The body's `shape` the whole mesh is (rung AK.7): one cylinder
-    /// closed by its two discs, or one box tiled by its six rectangles,
-    /// read back and validated in a body with no mesh; none for any other
-    /// mesh.
-    pub shape: Option<Whole>,
-    /// A shape recognised but refused by the scene's reader or validator
-    /// (its sizes past `DISPLAY_LENGTH`, its centre past `LENGTH`), and
-    /// why: said on stderr, never printed.
-    pub shape_withheld: Option<String>,
-}
-
-/// The whole mesh as a body's `shape` (rung AK.7).
-#[derive(Clone, Debug)]
-pub struct Whole {
-    /// The solid and its place, as derived from the patches.
-    pub shape: BodyShape,
-    /// The `shape` member's value, JSON text on one line.
-    pub entry: String,
-}
-
-impl Whole {
-    /// Its type as the format names it: `cylinder` or `box`.
-    #[must_use]
-    pub fn kind(&self) -> &'static str {
-        match self.shape.solid {
-            Solid::Box { .. } => "box",
-            Solid::Cylinder { .. } => "cylinder",
-        }
-    }
-}
-
-/// A body's `shape` as the format writes it: its type, its sizes and its
-/// `offset` (position and quaternion, always written: the fitted solid
-/// sits where the mesh has it, rarely at the body's origin).
-#[must_use]
-pub fn shape_entry(s: &BodyShape) -> String {
-    let sizes = match s.solid {
-        Solid::Box { size } => format!("\"type\": \"box\", \"size\": {}", vec3(size)),
-        Solid::Cylinder { radius, length } => format!(
-            "\"type\": \"cylinder\", \"radius\": {}, \"length\": {}",
-            num(radius),
-            num(length)
-        ),
-    };
-    let q = s.quaternion;
-    format!(
-        "{{{sizes}, \"offset\": {{\"position\": {}, \"quaternion\": [{}, {}, {}, {}]}}}}",
-        vec3(s.position),
-        num(q[0]),
-        num(q[1]),
-        num(q[2]),
-        num(q[3])
-    )
-}
-
-/// A scene whose one body has no mesh and `shape` as its shape, read by
-/// the scene's reader and held to its validator (rung AK.7: the shape
-/// printed is one a scene with the mesh removed takes).
-///
-/// # Errors
-///
-/// The reader's or the validator's refusal, in its words.
-pub fn scene_with_shape(shape: &str) -> Result<Scene, String> {
-    let text = format!(
-        "{{\"involve_scene\": 3, \"bodies\": [{{\"name\": \"Part\", \"kind\": \"fixed\", \
-         \"shape\": {shape}}}]}}"
-    );
-    let sc = Scene::parse(&text, None).map_err(|e| format!("the scene reader refuses it: {e}"))?;
-    sc.validate()
-        .map_err(|e| format!("the scene format refuses it: {e}"))?;
-    Ok(sc)
+    /// Every patch the fitter found, whatever `--kinds` keeps (rung AK.7):
+    /// `involve guides` asks of them whether the whole mesh is one body
+    /// `shape`.  That question is the command's (`involve_cli::guides`),
+    /// not this crate's: no start check, solver or output names a body's
+    /// shape (`crates/scene/tests/shapes.rs` holds it).
+    pub patches: Vec<Patch>,
+    /// The mesh's facet count, which the patches must cover whole.
+    pub facets: usize,
 }
 
 /// A number as JSON: Rust's shortest form that reads back to the same
@@ -570,25 +505,10 @@ pub fn guides_at_most(
             floor: !curved,
         });
     }
-    // the shape is the whole mesh's, from every patch whatever `--kinds`
-    // keeps (rung AK.7), at the deflection the guides are judged at
-    let (shape, shape_withheld) = if unfitted.is_empty() {
-        match body_shape(&patches, mesh.faces.len(), declared(d)) {
-            Some(s) => {
-                let entry = shape_entry(&s);
-                match scene_with_shape(&entry) {
-                    Ok(_) => (Some(Whole { shape: s, entry }), None),
-                    Err(why) => (None, Some(why)),
-                }
-            }
-            None => (None, None),
-        }
-    } else {
-        (None, None)
-    };
     let chosen: Vec<Patch> = patches
-        .into_iter()
+        .iter()
         .filter(|p| kinds.is_empty() || kinds.contains(&p.shape.kind()))
+        .cloned()
         .collect();
     let (kept, withheld) = judge_at_most(mesh, &chosen, d, most);
     Ok(Guides {
@@ -598,8 +518,8 @@ pub fn guides_at_most(
         inferred,
         curved,
         unfitted,
-        shape,
-        shape_withheld,
+        facets: mesh.faces.len(),
+        patches,
     })
 }
 
