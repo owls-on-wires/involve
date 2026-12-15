@@ -3483,14 +3483,10 @@ impl Model {
             })
         };
         // point spring p's place in the scene's `springs`, which holds the joint springs too
-        // (each knows its index): the p-th place no joint spring takes
-        let spring_at = |p: usize, name: &str| {
-            let i = (0..)
-                .filter(|i| td.joint_springs.iter().all(|x| x.index != *i))
-                .nth(p)
-                .unwrap_or(p);
-            crate::at::tendons("springs", i, name)
-        };
+        // (each knows its index): the p-th place no joint spring takes, the scene crate's
+        // own count (AK.10's verifier's note 2: one fact, one place)
+        let spring_at =
+            |p: usize, name: &str| crate::at::tendons("springs", td.spring_index(p), name);
         let springs = td
             .springs
             .iter()
