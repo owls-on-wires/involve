@@ -873,17 +873,67 @@ hold?
 
 The fields: the post's `mesh`, `post.stl`, is in its body's frame and
 in metres; `examples/8-mesh/make_post.py` (Python, standard library
-only) writes it as a prism of 128 flat sides. A guide
-describes the surface exactly where a cord or a stop meets it: here a
-`cylinder` of `radius` 0.015 about the bar's axis, a band from `z0` to
-`z1` along it. The start checks hold every guide to its body's mesh,
-within a tolerance scaled by `mesh_deflection`, the chordal deflection
-the mesh was made at (`model.md`, "The start checks", gives the rule);
-the script prints its own, 0.015 (1 - cos(pi / 128)) = 4.518e-06 m,
-and the scene says 5e-6. The wrap's `radius` is the cord's centre line,
-the bar's radius and half the cord's diameter, 0.0155 m, and its `turns`
-1 adds a whole turn to the friction (and a circumference to the cord's
-length).
+only) writes it as a prism of 128 flat sides. A guide describes the
+surface exactly where a cord or a stop meets it: here a `cylinder` about
+the bar's axis, a band along it. Its numbers are not read off a drawing
+and typed: `involve guides` fits them from the mesh, from the folder
+that holds `docs/`:
+
+```
+involve guides docs/examples/8-mesh/post.stl
+```
+
+On standard output it prints a ready `guides[]` entry for each patch of
+the mesh it fitted:
+
+```
+[
+  {"kind": "cylinder", "name": "cylinder-1", "point": [-1.378634319417862e-19, -0.014999999664723873, 2.0587606034280394e-19], "axis": [1.001714578968223e-61, 1.0, 1.2164048078536867e-43], "ref": [1.0, -1.001714578968223e-61, -1.218490429954078e-104], "radius": 0.015000000043951193, "z0": 0.0, "z1": 0.029999999329447746},
+  {"kind": "face", "name": "face-2", "point": [3.29034063954013e-19, -0.014999999664723873, 6.029227540609848e-19], "normal": [0.0, -1.0, 0.0], "ref": [1.0, 0.0, 0.0], "radius_in": 0.0, "radius_out": 0.015000000043951208},
+  {"kind": "face", "name": "face-3", "point": [-3.29034063954013e-19, 0.014999999664723873, -4.4116299077633044e-20], "normal": [0.0, 1.0, 0.0], "ref": [1.0, 0.0, 0.0], "radius_in": 0.0, "radius_out": 0.015000000043951207},
+  {"kind": "edge", "name": "edge-4", "point": [-3.29034063954013e-19, -0.014999999664723873, 6.029227540609848e-19], "axis": [1.001714578968223e-61, 1.0, 1.2164048078536867e-43], "ref": [1.0, -1.001714578968223e-61, -1.218490429954078e-104], "radius_major": 0.015000000043951208, "radius_minor": 0.0},
+  {"kind": "edge", "name": "edge-5", "point": [-3.29034063954013e-19, 0.014999999664723873, 6.029227540609848e-19], "axis": [1.001714578968223e-61, 1.0, 1.2164048078536867e-43], "ref": [1.0, -1.001714578968223e-61, -1.218490429954078e-104], "radius_major": 0.015000000043951208, "radius_minor": 0.0}
+]
+```
+
+and on standard error the `mesh_deflection` it inferred, one line a
+patch (its kind, the facets it holds, or for an edge the mesh's edges,
+and its residual, how far they stand off it), and,
+since the whole part is one cylinder, the `shape` a body drawn without
+its mesh would take:
+
+```
+mesh_deflection 4.517722160989757e-6 m (inferred: the largest curved patch's chordal sagitta)
+cylinder-1: cylinder, 256 facets, residual 4.375e-10 m
+face-2: face, 128 facets, residual 0.000e0 m
+face-3: face, 128 facets, residual 0.000e0 m
+edge-4: edge, 128 edges, residual 4.375e-10 m
+edge-5: edge, 128 edges, residual 4.375e-10 m
+shape: the whole mesh is one cylinder closed by two discs of its radius; a body drawn without it takes "shape": {"type": "cylinder", "radius": 0.015000000043951193, "length": 0.029999999329447746, "offset": {"position": [0.0, 0.0, 0.0], "quaternion": [-0.7071067811865476, 0.0, 0.0, 0.7071067811865476]}}
+```
+
+`cylinder-1` is the bar: `radius` 0.015 about `axis` (0, 1, 0) (the
+components of the order of 1e-19 and less are the float's rounding, and
+read as 0). Its `point` is the bar's end, y = -0.015, and its band runs
+from `z0` 0 to `z1` 0.03 along the axis from there: the whole bar, which
+is what the facets present give. `face-2` and `face-3` are the bar's two
+ends, `edge-4` and `edge-5` the sharp rims where they meet its side; the
+cord meets none of them, so none is pasted. The cord meets the bar in
+its middle, so the cylinder is trimmed to the band it needs there, 0.01
+wide: z 0.01 to 0.02 from the bar's end, which measured from the bar's
+middle (the `point` moved along the axis to the origin, and rounded to
+0) is `z0` -0.005 to `z1` 0.005. Named `bar`, that is the scene's guide.
+Finding the band was the fitter's work; trimming it is the reader's.
+
+The start checks hold every guide to its body's mesh, within a
+tolerance scaled by `mesh_deflection`, the chordal deflection the mesh
+was made at (`model.md`, "The start checks", gives the rule).
+`involve guides` inferred it from the sides' own sagitta, 4.518e-6 m,
+which is 0.015 (1 - cos(pi / 128)), what the script prints for its 128
+sides, and the scene says 5e-6. The wrap's `radius` is the cord's centre
+line, the bar's radius and half the cord's diameter, 0.0155 m, and its
+`turns` 1 adds a whole turn to the friction (and a circumference to the
+cord's length).
 
 `examples/8-mesh/scene.json`:
 
@@ -931,7 +981,15 @@ The check passes with no finding: the guide lies on the mesh, and the
 cord's spans touch the bar only where they meet the wrap, which is the
 node's own contact. Change the guide's `radius` to 0.016 (a millimetre
 off the bar) and `involve check` exits 2 with a `guide_off_mesh` event,
-which names the guide and how far off it is.
+which names the guide and how far off it is. The line after the event's
+names the fix, the cylinder `involve guides` fits on the mesh there:
+
+```
+guide `bar` is 1.0e-3 m off its mesh; the cylinder fitted there has radius 0.015 about (0, 1, 0)
+```
+
+and the line after it is that cylinder as a guide named `bar`, to paste
+over the one refused and trim as above.
 
 With theta = pi + 2 pi = 3 pi, e^(mu theta) = e^(0.1 x 3 pi) = 2.566,
 more than the 2 the load needs:

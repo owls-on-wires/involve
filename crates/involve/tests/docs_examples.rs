@@ -4051,3 +4051,196 @@ fn the_shapes_drop_and_tension_are_derived_from_its_scene() {
     }
     println!("{name}: a {a:.6} m/s^2, drop {drop:.7} m in {t} s, tension {tension:.6} N");
 }
+
+/// `x` at `dec` decimals, trailing zeros trimmed, `-0` as `0` (as the
+/// start checks' hint prints its numbers, guides.rs's `trimmed`).
+fn trimmed(x: f64, dec: usize) -> String {
+    let s = format!("{x:.dec$}");
+    let s = if s.contains('.') {
+        s.trim_end_matches('0').trim_end_matches('.').to_string()
+    } else {
+        s
+    };
+    if s == "-0" { "0".into() } else { s }
+}
+
+/// The fenced blocks of `lines`, each with its body joined by newlines.
+fn fenced(lines: &[&str]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut body: Option<Vec<&str>> = None;
+    for l in lines {
+        if l.starts_with("```") {
+            match body.take() {
+                Some(b) => out.push(b.join("\n")),
+                None => body = Some(Vec::new()),
+            }
+        } else if let Some(b) = body.as_mut() {
+            b.push(l);
+        }
+    }
+    out
+}
+
+/// The command step 8 runs to derive the post's guide (rung AK.13).
+const STEP_8_GUIDES: &str = "involve guides docs/examples/8-mesh/post.stl";
+
+/// Rung AK.13 (1.25.0, item 10): step 8 derives the post's guide with
+/// `involve guides` rather than by hand.  The page shows the command, then
+/// its standard output and its standard error as two blocks, each the
+/// binary's bytes (the streams apart: their interleaving is a pipe's, not
+/// the binary's).  The prose that trims the printed cylinder to the scene's
+/// band is derived here: the printed `cylinder-1`'s radius, axis, end and
+/// length at the decimals the start check's tolerance resolves
+/// (`start.guide_tolerance_deflections` times the scene's
+/// `mesh_deflection`); the scene's guide `bar` lies on it (axis parallel,
+/// radius equal, point on its axis, within that tolerance) and its band,
+/// measured from the printed `point`, is inside the printed `z0`..`z1`, the
+/// page's "z A to B from the bar's end"; and the inferred deflection is the
+/// sides' sagitta, `r (1 - cos(pi / n))` for the n sides of the cylinder's
+/// facets (two a side), under the scene's.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one step's command, its two streams and the trimming the page derives from them, in the page's order"
+)]
+fn step_8_derives_the_posts_guide_with_involve_guides() {
+    let page = page();
+    let lines: Vec<&str> = page
+        .lines()
+        .skip_while(|l| !l.starts_with("## Step 8:"))
+        .skip(1)
+        .take_while(|l| !l.starts_with("## "))
+        .collect();
+    assert!(!lines.is_empty(), "building-scenes.md has its step 8");
+    let blocks = fenced(&lines);
+    let at_cmd = blocks
+        .iter()
+        .position(|b| b == STEP_8_GUIDES)
+        .unwrap_or_else(|| panic!("step 8 shows {STEP_8_GUIDES:?} as a block of its own"));
+    let words: Vec<&str> = STEP_8_GUIDES.split_whitespace().skip(1).collect();
+    let printed = Command::new(BIN)
+        .current_dir(root())
+        .args(&words)
+        .output()
+        .unwrap();
+    assert_eq!(printed.status.code(), Some(0), "{STEP_8_GUIDES} exits 0");
+    let out = String::from_utf8(printed.stdout).unwrap();
+    let err = String::from_utf8(printed.stderr).unwrap();
+    assert_eq!(
+        blocks.get(at_cmd + 1).map(String::as_str),
+        Some(out.trim_end()),
+        "step 8's block after the command is not what it prints on standard output"
+    );
+    assert_eq!(
+        blocks.get(at_cmd + 2).map(String::as_str),
+        Some(err.trim_end()),
+        "step 8's second block after the command is not what it prints on standard error"
+    );
+    // the printed cylinder
+    let Json::Array(entries) = loads(&out).unwrap() else {
+        panic!("involve guides prints a list: {out}")
+    };
+    let cyl: Vec<&Json> = entries
+        .iter()
+        .filter(|e| e.get("kind").and_then(Json::as_str) == Some("cylinder"))
+        .collect();
+    assert_eq!(cyl.len(), 1, "post.stl is one cylinder: {out}");
+    let cyl = cyl[0];
+    let name = cyl.get("name").and_then(Json::as_str).unwrap();
+    let v3 = |j: &Json, k: &str| -> [f64; 3] { [0, 1, 2].map(|i| f(j, &[k, &i.to_string()])) };
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let (p, axis, r) = (v3(cyl, "point"), v3(cyl, "axis"), f(cyl, &["radius"]));
+    let (z0, z1) = (f(cyl, &["z0"]), f(cyl, &["z1"]));
+    // the scene's guide and the tolerance it is held at
+    let (sc, _) = scene_and_expects("8-mesh");
+    let post = body_of(&sc, "Post");
+    let bar = at(post, &["guides", "0"]);
+    assert_eq!(bar.get("name").and_then(Json::as_str), Some("bar"));
+    let limits = run(&[&"limits", &"--json"]);
+    assert_eq!(limits.status.code(), Some(0));
+    let k = f(
+        &loads(&String::from_utf8(limits.stdout).unwrap()).unwrap(),
+        &["start", "guide_tolerance_deflections", "value"],
+    );
+    let d_scene = f(&sc, &["mesh_deflection"]);
+    let tol = k * d_scene;
+    // the decimals that resolve the tolerance, ceil(-log10(tol))
+    let dec: usize = format!("{:.0}", (-tol.log10()).ceil().clamp(0.0, 17.0))
+        .parse()
+        .unwrap();
+    let (bp, baxis, br) = (v3(bar, "point"), v3(bar, "axis"), f(bar, &["radius"]));
+    let (bz0, bz1) = (f(bar, &["z0"]), f(bar, &["z1"]));
+    assert!(
+        (dot(axis, baxis).abs() - 1.0).abs() <= tol / z1.max(r),
+        "the scene's axis is the printed one"
+    );
+    assert!(
+        (br - r).abs() <= tol,
+        "the scene's radius {br} is the printed {r}"
+    );
+    let rel = [bp[0] - p[0], bp[1] - p[1], bp[2] - p[2]];
+    let along = dot(rel, axis);
+    let off_axis = (dot(rel, rel) - along * along).max(0.0).sqrt();
+    assert!(
+        off_axis <= tol,
+        "the scene's point is on the printed axis ({off_axis} off)"
+    );
+    let (from, to) = (along + bz0, along + bz1);
+    assert!(
+        z0 - tol <= from && from < to && to <= z1 + tol,
+        "the scene's band {from}..{to} from the printed point is inside the printed {z0}..{z1}"
+    );
+    // the inferred deflection, the sides' sagitta
+    let d_line = err.lines().next().unwrap();
+    let d: f64 = d_line
+        .strip_prefix("mesh_deflection ")
+        .and_then(|s| s.split_whitespace().next())
+        .and_then(|s| s.parse().ok())
+        .unwrap_or_else(|| panic!("stderr's first line is the deflection: {d_line}"));
+    let facets: f64 = err
+        .lines()
+        .find_map(|l| l.strip_prefix(&format!("{name}: cylinder, ")))
+        .and_then(|s| s.split_whitespace().next())
+        .and_then(|s| s.parse().ok())
+        .unwrap_or_else(|| panic!("stderr names {name}'s facets: {err}"));
+    let sides = facets / 2.0;
+    let sagitta = r * (1.0 - (std::f64::consts::PI / sides).cos());
+    assert!(
+        (d - sagitta).abs() <= 1e-3 * sagitta && d <= d_scene,
+        "inferred {d}, the sides' sagitta {sagitta}, the scene's {d_scene}"
+    );
+    let flat_page = flat(&lines.join("\n"));
+    let at_dec = |x: f64| trimmed(x, dec);
+    for said in [
+        format!(
+            "`{name}` is the bar: `radius` {} about `axis` ({}, {}, {})",
+            at_dec(r),
+            at_dec(axis[0]),
+            at_dec(axis[1]),
+            at_dec(axis[2])
+        ),
+        format!("Its `point` is the bar's end, y = {}", at_dec(p[1])),
+        format!(
+            "from `z0` {} to `z1` {} along the axis",
+            at_dec(z0),
+            at_dec(z1)
+        ),
+        format!(
+            "the band it needs there, {} wide: z {} to {} from the bar's end",
+            at_dec(to - from),
+            at_dec(from),
+            at_dec(to)
+        ),
+        format!("is `z0` {} to `z1` {}", at_dec(bz0), at_dec(bz1)),
+        format!("{d:.3e} m, which is {} (1 - cos(pi / {sides}))", at_dec(r)),
+    ] {
+        assert!(
+            flat_page.contains(&flat(&said)),
+            "building-scenes.md's step 8 does not say {said:?}"
+        );
+    }
+    println!(
+        "step 8: {STEP_8_GUIDES}: {} entries; {name} r {r} from z {z0} to {z1}; the scene's band {from}..{to}; deflection {d:.3e} (sagitta {sagitta:.3e}, {sides} sides)",
+        entries.len()
+    );
+}
