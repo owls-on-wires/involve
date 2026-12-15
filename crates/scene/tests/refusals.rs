@@ -6,7 +6,7 @@
 //! `format.rs`'s `every_refusal_names_its_field_and_an_adjustment` holds
 //! that for each refusal the every-field scene's mutations reach (a bound,
 //! a type, a field left out, a field the format does not have).  The audit
-//! (`.external`'s table of every site, rebuilt from the source) found 27
+//! (rung AK.9's table of every site, in its record, rebuilt from the source) found the
 //! rules that neither those mutations nor any file of the scene reader's
 //! fuzz corpus reached: a rim's surface, a helix's crest, a runner's guide
 //! of the wrong type, a `bears_on` on an end or at a negative node, a cord
@@ -150,6 +150,15 @@ const CASES: &[Case] = &[
         expected: "a pitch radius on a hinge only",
     },
     Case {
+        what: "a pitch radius beside a ratio on two slides",
+        base: COUPLING,
+        edits: &[
+            ("bodies/2/kind", Some("\"slide\"")),
+            ("tendons/couplings/0/ratio", Some("0.5")),
+        ],
+        expected: "a pitch radius on a hinge only",
+    },
+    Case {
         what: "two slides with no ratio",
         base: COUPLING,
         edits: &[
@@ -180,6 +189,20 @@ const CASES: &[Case] = &[
                 "bodies/3/inertia",
                 Some("[[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]"),
             ),
+        ],
+        expected: "both pitch radii on two hinges",
+    },
+    Case {
+        what: "two hinges with body_b's pitch radius alone",
+        base: COUPLING,
+        edits: &[
+            ("bodies/3/kind", Some("\"hinge\"")),
+            (
+                "bodies/3/inertia",
+                Some("[[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]"),
+            ),
+            ("tendons/couplings/0/pitch_radius_a", None),
+            ("tendons/couplings/0/pitch_radius_b", Some("0.02")),
         ],
         expected: "both pitch radii on two hinges",
     },

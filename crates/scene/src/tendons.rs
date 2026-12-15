@@ -3800,7 +3800,7 @@ pub fn parse_tendons(
             &o.at("cables"),
             o.get("cables").map_or("nothing".into(), Json::brief),
             "a tendons section with at least one cable (a mechanism with no cord may carry one between two fixed bodies)",
-            "add a cable to `cables`: with no cord to model, one between two fixed bodies",
+            "add at least one cable to `tendons.cables`, or remove the `tendons` section",
         ));
     }
     let listed_cables = o.list("cables", "tendon cables")?;
