@@ -858,7 +858,8 @@ fn decimals_of(step: f64) -> usize {
 /// is printed at the decimals that resolve the tolerance it is judged at
 /// (`start.guide_tolerance_deflections` times `d`, read from `involve
 /// limits --json`), the axis at that tolerance over the patch's size.  The
-/// help's quoted example is the same line, as is `docs/model.md`'s, and the entry printed after it,
+/// help's quoted example is the same line, as is `docs/model.md`'s and the block
+/// `docs/building-scenes.md`'s step 8 shows (rung AK.13), and the entry printed after it,
 /// pasted over the guide, passes `involve check`.  Under `--json` the
 /// refusal's document holds the same in `guide_off_mesh`.
 #[test]
@@ -943,6 +944,15 @@ fn a_guide_off_its_mesh_names_the_cylinder_fitted_there() {
     assert!(
         model.contains(&format!("\"{want}\"")),
         "docs/model.md quotes {want:?}"
+    );
+    // and the manual's step 8 shows it as the line after the event's, a block of its own (rung
+    // AK.13: the 'a millimetre off' paragraph)
+    let manual =
+        std::fs::read_to_string(involve_testkit::repo_root().join("docs/building-scenes.md"))
+            .unwrap();
+    assert!(
+        manual.contains(&format!("```\n{want}\n```")),
+        "docs/building-scenes.md shows {want:?} as a block"
     );
     // the entry after it, pasted over the guide, passes
     let entry = lines[at + 2]
