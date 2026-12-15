@@ -25,7 +25,7 @@ its first visit).  What reaches the top unclaimed is "other".  The bytes and
 blocks are DHAT's: each allocation site's stack, innermost frame first, is
 given to the stage of the first frame that names one.
 
-Prior art (.external/handoff/notes.md of AL.1): callgrind_annotate's self and
+Prior art (AL.1's notes, the rung's record): callgrind_annotate's self and
 inclusive costs, rustc-perf's per-function profiles; the proportional
 propagation through the call graph is gprof's (Graham, Kessler and McKusick,
 1982), which hands a routine's time to its callers by their call counts;

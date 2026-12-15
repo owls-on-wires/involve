@@ -610,7 +610,7 @@ AK.14,5.28,cfcae667
 # at a load of about 3); and issue 0001's minimal scene, run once in the
 # sweep at a load of about 10 to 17 (87.8 s; 45,893 steps, 413 halved, 284
 # rescued, 16,168 least-norm directions). The instruction counts beside
-# them are .external/handoff/AL.1-baseline.md's, from tools/profile.sh.
+# them are in AL.1's record (its baseline table), from tools/profile.sh.
 # Not budgets.
 AL.1,0.67,9271dbf5
 AL.1,0.76,9271dbf5
