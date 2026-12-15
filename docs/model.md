@@ -3958,10 +3958,11 @@ as `involve guides` withholds it, is not offered), and how far off the
 guide is where the event points. A guide that lies on a patch's surface
 (within its tolerance, the patch's extents not clamped) and whose range
 runs past the patch is told so however far it runs: with `z1` moved
-past the post's end on the same example, "guide `bar` is 3.5e-2 m off its mesh; the guide's
-range runs 3.5e-2 m past the cylinder fitted there, which has
-radius 0.015 about (0, 1, 0)", the post's cylinder ending 3.5e-2 m
-before the guide's `z1` along its axis. `check --json` writes
+past the post's end on the same example, "guide `bar` is 3.5e-2 m off
+its mesh; the guide's range runs 3.5e-2 m past the cylinder fitted
+there, which has radius 0.015 about (0, 1, 0)", the post's cylinder
+ending 3.5e-2 m before the guide's `z1` along its axis. `check --json`
+writes
 the refusal's document on stdout, `{"refused": N, "guide_off_mesh":
 [...]}`, each hint with the body, the guide, `off`, `near`, `fitted` (the
 entry, or null) and `says` (the line). `involve pack` prints the same

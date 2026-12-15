@@ -930,10 +930,10 @@ tolerance scaled by `mesh_deflection`, the chordal deflection the mesh
 was made at (`model.md`, "The start checks", gives the rule).
 `involve guides` inferred it from the sides' own sagitta, 4.518e-6 m,
 which is 0.015 (1 - cos(pi / 128)), the value the script prints for its
-128 sides in Python's form, `4.518e-06`, and the scene says 5e-6. The wrap's `radius` is the cord's centre
-line, the bar's radius and half the cord's diameter, 0.0155 m, and its
-`turns` 1 adds a whole turn to the friction (and a circumference to the
-cord's length).
+128 sides in Python's form, `4.518e-06`, and the scene says 5e-6. The
+wrap's `radius` is the cord's centre line, the bar's radius and half the
+cord's diameter, 0.0155 m, and its `turns` 1 adds a whole turn to the
+friction (and a circumference to the cord's length).
 
 `examples/8-mesh/scene.json`:
 
