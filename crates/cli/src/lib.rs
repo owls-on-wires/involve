@@ -1994,7 +1994,10 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             // rung AK.12: the lay's picture beside it, so --lay-svg is --lay too
             "--lay-svg" => match it.next() {
                 Some(f) if f.starts_with('-') => {
-                    return usage(err, &format!("--lay-svg needs a file, not the option {f:?}"));
+                    return usage(
+                        err,
+                        &format!("--lay-svg needs a file, not the option {f:?}"),
+                    );
                 }
                 Some(f) => {
                     svg = Some(std::path::PathBuf::from(f));
