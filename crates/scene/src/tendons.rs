@@ -1489,7 +1489,18 @@ fn article(word: &str) -> &'static str {
 /// The names of the scene's bodies, in words, for an adjustment.
 fn names_of_bodies(bodies: &[Body]) -> String {
     let names: Vec<&str> = bodies.iter().map(|b| b.name.as_str()).collect();
-    quoted(&names)
+    offered_bodies(&names)
+}
+
+/// The scene's body names `names` offered by an adjustment (`"Top", "Load"`), or, in a scene
+/// with none, what to do first (rung AK.10, AK.9's verifier's note 5: "...: none" pointed at
+/// nothing to name).
+pub(crate) fn offered_bodies(names: &[&str]) -> String {
+    if names.is_empty() {
+        "the scene has none: add the body to `bodies` first".into()
+    } else {
+        quoted(names)
+    }
 }
 
 /// The names `names`, each quoted, in words, for an adjustment.
@@ -1935,10 +1946,13 @@ fn cable(v: &Json, path: Path, bodies: &[Body]) -> Result<TendonCable, SceneErro
                 &o.at(key),
                 o.get(key).map_or("nothing".into(), Json::brief),
                 format!("{key} > 0"),
-                if key == "EA" {
-                    "set `EA` above 0 (N): the cord's axial stiffness"
-                } else {
-                    "set `diameter` above 0 (m)"
+                // a number's bound says where it goes, the sign or a x1000 slip named (rung AK.10,
+                // AK.9's verifier's note 5: "-5" was told "above 0", which the bound then refused)
+                match (key, o.get(key).and_then(Json::as_f64)) {
+                    ("EA", Some(x)) => crate::validate::EA.adjustment(x),
+                    ("EA", None) => "set `EA` above 0 (N): the cord's axial stiffness".into(),
+                    (_, Some(x)) => crate::validate::DIAMETER.adjustment(x),
+                    _ => "set `diameter` above 0 (m)".into(),
                 },
             ));
         }
@@ -2037,7 +2051,7 @@ fn joint(v: &Json, path: Path, all: &[Body]) -> Result<TendonJoint, SceneError> 
         Some(x) => Err(
             SceneError::value(&o.at(key), x, "the name of a body of the scene").adjusted(format!(
                 "replace `{key}` with the name of one of the scene's bodies: {}",
-                quoted(bodies)
+                offered_bodies(bodies)
             )),
         ),
         None => Err(SceneError::missing(
@@ -2554,7 +2568,7 @@ fn spring(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonSpring, SceneEr
         Some(x) => Err(
             SceneError::value(&o.at(key), x, "the name of a body of the scene").adjusted(format!(
                 "replace `{key}` with the name of one of the scene's bodies: {}",
-                quoted(bodies)
+                offered_bodies(bodies)
             )),
         ),
         None => Err(SceneError::missing(
@@ -3073,7 +3087,7 @@ fn loop_bodies(o: &Obj, bodies: &[&str]) -> Result<(String, String), SceneError>
         Some(x) => Err(
             SceneError::value(&o.at(key), x, LOOP_BODY).adjusted(format!(
                 "replace `{key}` with the name of one of the scene's bodies: {}",
-                quoted(bodies)
+                offered_bodies(bodies)
             )),
         ),
         None => Err(SceneError::missing(&o.at(key), LOOP_BODY)),
@@ -3538,7 +3552,7 @@ fn force(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonForce, SceneErro
         Some(x) => Err(
             SceneError::value(&o.at(key), x, "the name of a body of the scene").adjusted(format!(
                 "replace `{key}` with the name of one of the scene's bodies: {}",
-                quoted(bodies)
+                offered_bodies(bodies)
             )),
         ),
         None => Err(SceneError::missing(

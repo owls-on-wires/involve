@@ -1637,11 +1637,13 @@ impl Scene {
                         "the name of a body of the scene",
                         format!(
                             "set `{bk}` to one of the scene's bodies: {}",
-                            self.bodies
-                                .iter()
-                                .map(|x| x.name.as_str())
-                                .collect::<Vec<_>>()
-                                .join(", ")
+                            crate::tendons::offered_bodies(
+                                &self
+                                    .bodies
+                                    .iter()
+                                    .map(|x| x.name.as_str())
+                                    .collect::<Vec<_>>()
+                            )
                         ),
                     ));
                 };
