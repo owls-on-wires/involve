@@ -278,9 +278,10 @@ farthest its vertices are from it, in metres).  Cones, spheres, freeform
 blends and a groove's land are not fitted: stderr counts their facets as
 unfitted.  Where the whole mesh is one cylinder (one cylinder and two full
 discs of its radius closing it) or one box (six rectangles, each a whole
-face of their box), stderr also gives the body's shape it is (its type,
+face of their box), and the mesh is closed (every edge in two facets,
+wound one way each), stderr also gives the body's shape it is (its type,
 sizes and offset), which draws the body with the mesh removed; any other
-mesh has none.  A flag given twice is refused (64).
+mesh, an open one included, has none.  A flag given twice is refused (64).
 
   --deflection D    the mesh's chordal deflection (m, within a scene's
                     mesh_deflection bounds: involve limits, DEFLECTION):

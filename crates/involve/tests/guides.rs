@@ -1731,3 +1731,92 @@ fn a_helix_swept_from_phase_zero_prints_phase_zero() {
     assert!(seen > 0, "no helix fitted on the coils");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// An open mesh is offered no shape (AK.7 attempt 2's verifier's defect):
+/// a box 0.03 x 0.02 x 0.01 m missing any one of its twelve triangles,
+/// and a 64-sided prism (the ladder's cylinder) missing one side facet or
+/// the two of one quad, each gives no `shape` key under `--json` and no
+/// shape line on stderr, though every facet left is in a patch whose
+/// numbers name the whole solid (a lone triangle's least rectangle is its
+/// whole face).  The closed meshes they were cut from are offered theirs.
+#[test]
+fn an_open_mesh_is_offered_no_shape() {
+    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "guides-shape-open");
+    let pose = Pose {
+        position: [0.0; 3],
+        quaternion: [0.0, 0.0, 0.0, 1.0],
+    };
+    let offered = |tag: &str, mesh: &involve_testkit::meshgen::GenMesh| {
+        let stl = dir.join(format!("{tag}.stl"));
+        std::fs::write(&stl, mesh.stl()).unwrap();
+        let stl = stl.display().to_string();
+        let (code, out, err) = guides_at(&[&stl, "--json"]);
+        assert_eq!(code, 0, "{tag}: {err}");
+        let kind = loads(&out)
+            .unwrap()
+            .get("shape")
+            .and_then(|s| s.get("type").and_then(Json::as_str).map(str::to_string));
+        let (code, _, err) = guides_at(&[&stl]);
+        assert_eq!(code, 0, "{tag}: {err}");
+        let said = err.lines().any(|l| l.starts_with("shape"));
+        assert_eq!(
+            said,
+            kind.is_some(),
+            "{tag}: stderr and --json differ: {err}"
+        );
+        kind
+    };
+    let block = generate(
+        &Shape::Block {
+            size: [0.03, 0.02, 0.01],
+        },
+        &pose,
+    )
+    .unwrap();
+    assert_eq!(offered("box", &block).as_deref(), Some("box"));
+    for k in 0..block.faces.len() {
+        let mut open = block.clone();
+        open.faces.remove(k);
+        open.surface_of.remove(k);
+        let got = offered(&format!("box-without-{k}"), &open);
+        println!("box without facet {k}: shape {got:?}");
+        assert_eq!(got, None, "a box missing facet {k}");
+    }
+    let prism = generate(
+        &Shape::Prism {
+            sides: 64,
+            radius: 0.01,
+            height: 0.02,
+        },
+        &pose,
+    )
+    .unwrap();
+    assert_eq!(offered("cylinder", &prism).as_deref(), Some("cylinder"));
+    // the side's facets: those whose normal has no z (the caps' are +-z)
+    let side: Vec<usize> = (0..prism.faces.len())
+        .filter(|&k| {
+            let [a, b, c] = prism.faces[k].map(|i| prism.vertices[i as usize]);
+            let (u, v) = (sub(b, a), sub(c, a));
+            unit(cross(u, v))[2].abs() < 1e-9
+        })
+        .collect();
+    assert_eq!(side.len(), 2 * 64);
+    // one quad's two triangles share an edge
+    let (q0, q1) = (side[0], side[1]);
+    let shared = prism.faces[q0]
+        .iter()
+        .filter(|i| prism.faces[q1].contains(i))
+        .count();
+    assert_eq!(shared, 2, "facets {q0} and {q1} are not one quad");
+    for (tag, gone) in [("one", vec![q0]), ("quad", vec![q1, q0])] {
+        let mut open = prism.clone();
+        for k in gone {
+            open.faces.remove(k);
+            open.surface_of.remove(k);
+        }
+        let got = offered(&format!("cylinder-without-{tag}"), &open);
+        println!("cylinder without {tag} side facet(s): shape {got:?}");
+        assert_eq!(got, None, "a cylinder missing {tag}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

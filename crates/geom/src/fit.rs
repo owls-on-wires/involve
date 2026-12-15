@@ -111,7 +111,7 @@ mod body;
 mod helix;
 mod profile;
 
-pub use body::{BodyShape, Solid, body_shape};
+pub use body::{BodyShape, Cover, Solid, body_shape};
 pub use helix::HelixLine;
 
 /// The most a helical sweep's section chord may turn and still be a

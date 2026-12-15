@@ -14,7 +14,7 @@
 use std::fmt::Write as _;
 
 use involve_geom::V3;
-use involve_geom::fit::{Count, Fit, HelixLine, Patch, Range, Shape, Unfitted, fit};
+use involve_geom::fit::{Count, Cover, Fit, HelixLine, Patch, Range, Shape, Unfitted, fit};
 use involve_geom::num::{dot, norm, scale, sub};
 use involve_scene::Scene;
 use involve_scene::guides::Guide;
@@ -72,8 +72,13 @@ pub struct Guides {
     /// not this crate's: no start check, solver or output names a body's
     /// shape (`crates/scene/tests/shapes.rs` holds it).
     pub patches: Vec<Patch>,
-    /// The mesh's facet count, which the patches must cover whole.
-    pub facets: usize,
+    /// The mesh's facet count, which the patches must cover whole, and
+    /// whether the facets close (rung AK.7, attempt 3: a shape is offered
+    /// for a closed mesh only).  Closedness is found only where a shape
+    /// could be offered at all (no unfitted region, three or six surface
+    /// patches), so the largest mesh's budget pays no sort of its edges;
+    /// elsewhere it reads `false`.
+    pub cover: Cover,
 }
 
 /// A number as JSON: Rust's shortest form that reads back to the same
@@ -511,6 +516,18 @@ pub fn guides_at_most(
         .cloned()
         .collect();
     let (kept, withheld) = judge_at_most(mesh, &chosen, d, most);
+    let surfaces = patches
+        .iter()
+        .filter(|p| matches!(p.count, Count::Facets(_)))
+        .count();
+    let cover = if unfitted.is_empty() && matches!(surfaces, 3 | 6) {
+        Cover::of(&mesh.faces)
+    } else {
+        Cover {
+            facets: mesh.faces.len(),
+            closed: false,
+        }
+    };
     Ok(Guides {
         kept,
         withheld,
@@ -518,7 +535,7 @@ pub fn guides_at_most(
         inferred,
         curved,
         unfitted,
-        facets: mesh.faces.len(),
+        cover,
         patches,
     })
 }

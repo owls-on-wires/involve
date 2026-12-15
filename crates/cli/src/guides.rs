@@ -35,7 +35,7 @@ use crate::{EXIT_DATA, EXIT_IO, EXIT_USAGE};
 
 /// The fitter itself, for the `fit` fuzz target (`fuzz/fuzz_targets/fit.rs`),
 /// which reaches the geometry crate through this one.
-pub use involve_geom::fit::{BodyShape, Fit, Solid, body_shape, fit};
+pub use involve_geom::fit::{BodyShape, Cover, Fit, Solid, body_shape, fit};
 
 /// A string as a JSON string.
 fn text(s: &str) -> String {
@@ -92,13 +92,18 @@ pub struct Offer {
 
 /// The shape the whole mesh is, from every patch the fitter found whatever
 /// `--kinds` keeps, at the deflection the guides are judged at; none where
-/// any region went unfitted.
+/// any region went unfitted or the mesh is open (AK.7 attempt 2's
+/// verifier: a box missing a triangle was offered whole; `body_shape`
+/// holds the mesh's [`Cover`]).  A withheld surface patch alone does not
+/// refuse it: a box past `GUIDE`'s bound has its faces withheld by the
+/// format, not by the mesh, and its shape is recognised and said withheld
+/// for its own reason.
 #[must_use]
 pub fn offer(g: &Guides) -> Offer {
     if !g.unfitted.is_empty() {
         return Offer::default();
     }
-    let Some(s) = body_shape(&g.patches, g.facets, g.deflection) else {
+    let Some(s) = body_shape(&g.patches, g.cover, g.deflection) else {
         return Offer::default();
     };
     let entry = shape_entry(&s);

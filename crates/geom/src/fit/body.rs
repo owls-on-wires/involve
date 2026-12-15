@@ -14,6 +14,14 @@
 //! offered only when every facet of the mesh is in the recognised patches
 //! and each patch closes the solid where it should: a disc's centre at an
 //! end of the axis, a rectangle's four corners at the box's corners.
+//!
+//! Those tests bound where the facets lie, not that they cover: a lone
+//! triangle's least rectangle is its whole face (AK.7 attempt 2's
+//! verifier: a box missing a triangle, a cylinder missing a side facet,
+//! each offered whole).  So the mesh must also be closed ([`Cover`]): a
+//! closed surface lying within a solid's boundary, which is a topological
+//! sphere, is either empty or the whole boundary, as a B-rep's closed shell
+//! is in CAD's recognition.
 
 use super::{Count, Patch, Shape};
 use crate::num::{M3, V3, add, cross, dot, mat_quat, norm, scale, sub};
@@ -47,6 +55,43 @@ pub struct BodyShape {
     pub quaternion: [f64; 4],
 }
 
+/// What the mesh's facets cover: their count, which the patches used must
+/// hold whole, and whether they close (rung AK.7, attempt 3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cover {
+    /// The mesh's facet count.
+    pub facets: usize,
+    /// Whether every directed edge is used once and its reverse once: a
+    /// closed, consistently wound 2-manifold (the half-edge pairing; trimesh's
+    /// `is_watertight` and `is_winding_consistent` together).  A missing
+    /// facet leaves its edges unpaired; a duplicated facet uses one twice.
+    pub closed: bool,
+}
+
+impl Cover {
+    /// The cover of an indexed mesh's `faces`.
+    #[must_use]
+    pub fn of(faces: &[[u32; 3]]) -> Self {
+        let mut directed: Vec<(u32, u32)> = faces
+            .iter()
+            .flat_map(|f| [(f[0], f[1]), (f[1], f[2]), (f[2], f[0])])
+            .collect();
+        directed.sort_unstable();
+        // each directed edge once (a repeat is a duplicated or inverted
+        // facet), no degenerate edge, and its reverse present
+        let once = directed.windows(2).all(|w| w[0] != w[1]);
+        let closed = !faces.is_empty()
+            && once
+            && directed
+                .iter()
+                .all(|&(a, b)| a != b && directed.binary_search(&(b, a)).is_ok());
+        Self {
+            facets: faces.len(),
+            closed,
+        }
+    }
+}
+
 /// The tolerance's multiple of the deflection: a recognised patch's
 /// numbers differ from the solid's by its chords' sagitta at most (a disc's
 /// facetted rim is from `r cos(phi / 2)` to `r`), and from each other by
@@ -56,11 +101,15 @@ pub struct BodyShape {
 const TOL_DEFLECTIONS: f64 = 4.0;
 
 /// The shape the whole mesh is, if it is one cylinder or one box, from the
-/// fitter's `patches` on a mesh of `facets` facets at `deflection`: within
+/// fitter's `patches` on a mesh whose facets `cover` (closed, every one in
+/// a patch used) at `deflection`: within
 /// `4 deflection` plus the largest residual of the patches used, lengths;
 /// directions within that over the solid's shortest side.
 #[must_use]
-pub fn body_shape(patches: &[Patch], facets: usize, deflection: f64) -> Option<BodyShape> {
+pub fn body_shape(patches: &[Patch], cover: Cover, deflection: f64) -> Option<BodyShape> {
+    if !cover.closed {
+        return None;
+    }
     // every facet in a surface patch, every curve patch a sharp edge (a
     // circle or a line): no unfitted region, no aperture, rim or helix
     let mut surfaces: Vec<&Patch> = Vec::new();
@@ -75,7 +124,7 @@ pub fn body_shape(patches: &[Patch], facets: usize, deflection: f64) -> Option<B
             _ => return None,
         }
     }
-    if covered != facets || !deflection.is_finite() {
+    if covered != cover.facets || !deflection.is_finite() {
         return None;
     }
     let residual = surfaces.iter().map(|p| p.residual).fold(0.0, f64::max);
@@ -340,7 +389,7 @@ fn frame_of(z: V3) -> M3 {
 
 #[cfg(test)]
 mod tests {
-    use super::{BodyShape, Solid, body_shape};
+    use super::{BodyShape, Cover, Solid, body_shape};
     use crate::fit::{Count, Patch, Shape};
     use crate::num::{V3, cross};
 
@@ -383,7 +432,11 @@ mod tests {
                 assert!(v.iter().all(|c| c.is_finite()));
             }
         }
-        let got = body_shape(&f, 12, 1e-9);
+        let whole = Cover {
+            facets: 12,
+            closed: true,
+        };
+        let got = body_shape(&f, whole, 1e-9);
         assert_eq!(
             got,
             Some(BodyShape {
@@ -394,9 +447,24 @@ mod tests {
                 quaternion: [0.0, 0.0, 0.0, 1.0],
             })
         );
-        assert_eq!(body_shape(&f[..5], 10, 1e-9), None);
+        let ten = Cover {
+            facets: 10,
+            closed: true,
+        };
+        assert_eq!(body_shape(&f[..5], ten, 1e-9), None);
         // a facet more than the patches hold: not the whole mesh
-        assert_eq!(body_shape(&f, 13, 1e-9), None);
+        let more = Cover {
+            facets: 13,
+            closed: true,
+        };
+        assert_eq!(body_shape(&f, more, 1e-9), None);
+        // every facet in a patch, but the mesh open (attempt 2's verifier:
+        // a face's lone triangle has its whole face for least rectangle)
+        let open = Cover {
+            facets: 12,
+            closed: false,
+        };
+        assert_eq!(body_shape(&f, open, 1e-9), None);
         // a face short of its box's: not a tiling
         let mut short = f.clone();
         short[1] = rect(
@@ -406,6 +474,28 @@ mod tests {
             0.02,
             0.02,
         );
-        assert_eq!(body_shape(&short, 12, 1e-9), None);
+        assert_eq!(body_shape(&short, whole, 1e-9), None);
+    }
+}
+
+#[cfg(test)]
+mod cover {
+    use super::Cover;
+
+    /// A tetrahedron, wound outward.
+    const TET: [[u32; 3]; 4] = [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]];
+
+    #[test]
+    fn a_closed_mesh_covers_and_a_missing_duplicated_or_flipped_facet_does_not() {
+        assert!(Cover::of(&TET).closed);
+        assert_eq!(Cover::of(&TET).facets, TET.len());
+        assert!(!Cover::of(&TET[1..]).closed, "missing a facet");
+        let mut twice = TET.to_vec();
+        twice.push(TET[0]);
+        assert!(!Cover::of(&twice).closed, "a facet twice");
+        let mut flipped = TET;
+        flipped[0] = [0, 1, 2];
+        assert!(!Cover::of(&flipped).closed, "a facet wound inward");
+        assert!(!Cover::of(&[]).closed, "no facet");
     }
 }

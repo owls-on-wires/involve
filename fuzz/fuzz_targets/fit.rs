@@ -6,7 +6,7 @@
 //! is one, of finite, positive sizes and a unit quaternion.
 #![no_main]
 
-use involve_cli::guides::{Solid, body_shape, fit};
+use involve_cli::guides::{Cover, Solid, body_shape, fit};
 use involve_scene::read_stl_valid;
 
 libfuzzer_sys::fuzz_target!(|data: &[u8]| {
@@ -20,7 +20,7 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
         for p in &f.patches {
             assert!(p.residual.is_finite(), "a residual not finite: {p:?}");
         }
-        if let Some(s) = body_shape(&f.patches, m.faces.len(), f.deflection) {
+        if let Some(s) = body_shape(&f.patches, Cover::of(&m.faces), f.deflection) {
             let sizes = match s.solid {
                 Solid::Box { size } => size.to_vec(),
                 Solid::Cylinder { radius, length } => vec![radius, length],
