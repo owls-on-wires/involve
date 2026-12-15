@@ -1684,3 +1684,50 @@ fn a_withheld_patchs_reason_names_its_own_entry() {
     assert!(named > 0, "no withheld reason gives a path: {out}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A helix's printed `phase` is in `[0, 2 pi)` and reads 0, not 2 pi, for
+/// a coil swept from phase 0 (AK.6's verifier's minor note 3: a coil of
+/// one turn in 13 stations printed 6.2831853): a phase within the vertex
+/// tolerance's angle (`tol / |k|`) of a whole turn is the turn's start.
+#[test]
+fn a_helix_swept_from_phase_zero_prints_phase_zero() {
+    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "guides-phase-zero");
+    let mut seen = 0;
+    for (stations, hand) in [(13, 1.0), (13, -1.0), (16, 1.0), (24, -1.0)] {
+        let coil = Shape::DrumGroove {
+            radius: 0.01,
+            groove_radius: 0.0005,
+            extent: 0.9,
+            pitch: 0.002,
+            hand,
+            phase: 0.0,
+            turns: 1,
+            stations,
+            segments: 4,
+            radius_in: 0.006,
+            width: 0.0016,
+        };
+        let stl = dir.join(format!("coil_{stations}_{hand}.stl"));
+        std::fs::write(&stl, generate(&coil, &Pose::IDENTITY).unwrap().stl()).unwrap();
+        let (code, out, err) =
+            guides_at(&[&stl.display().to_string(), "--kinds", "helix", "--json"]);
+        assert_eq!(code, 0, "{err}");
+        let doc = loads(&out).unwrap();
+        let Some(Json::Array(g)) = doc.get("guides") else {
+            panic!("{out}")
+        };
+        for h in g {
+            let phase = h.get("phase").and_then(Json::as_f64).unwrap_or(0.0);
+            println!("{stations} stations, hand {hand}: phase {phase:?}");
+            assert!(
+                (0.0..std::f64::consts::TAU).contains(&phase),
+                "phase {phase} not in [0, 2 pi)"
+            );
+            // a coil swept from 0 starts at 0, not a hair either side
+            assert!(phase.to_bits() == 0, "phase {phase:?}, not 0");
+            seen += 1;
+        }
+    }
+    assert!(seen > 0, "no helix fitted on the coils");
+    let _ = std::fs::remove_dir_all(&dir);
+}

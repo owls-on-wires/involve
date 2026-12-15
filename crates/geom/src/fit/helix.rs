@@ -37,8 +37,10 @@
 //! circle, which is how the kit's drums measure (the rings of L5's hub
 //! groove sit on one axial circle to the STL's precision); the format's
 //! `helix` is the pipe about the centre line, which differs from it by at
-//! most `rho (sec(alpha) - 1)` (`tan(alpha) = |k| / R`, 2.7e-8 m on L5's
-//! hub).  The residual printed is the vertices' distance from the pipe.
+//! most `groove_radius (sec(alpha) - 1)` (`tan(alpha) = |k| / R`, 2.7e-8 m
+//! on L5's hub: 0.00021 m times 1.282e-4; AK.6's verifier's minor note
+//! 4, the groove's radius, not the drum's).  The residual printed is the
+//! vertices' distance from the pipe.
 
 use super::profile::{Chain, arcs};
 use super::{
@@ -811,6 +813,17 @@ fn sweep(
                 continue;
             }
             let phase = ((z0 - c[1]) / s.k).rem_euclid(TAU);
+            // a phase within the vertex tolerance's angle of a whole turn is
+            // the turn's start (AK.6's verifier's minor note 3: a coil swept
+            // from 0 printed 2 pi - 5e-11): turning the centre line by
+            // delta moves it |k| delta along the axis, so a snap of delta
+            // with |k| delta <= tol moves it within the vertices' rounding
+            // (the residual below is the snapped line's)
+            let phase = if phase.min(TAU - phase) * s.k.abs() <= tol {
+                0.0
+            } else {
+                phase
+            };
             // its sagitta: the section's chords, and the rings' chords
             let mut sag: f64 = 0.0;
             for w in node_ids.windows(2) {
