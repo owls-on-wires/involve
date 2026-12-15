@@ -115,7 +115,16 @@ const CURVE_DIHEDRAL: f64 = 0.5;
 /// cylinders, sharp edges and the deflection), the other four at AK.3 (the
 /// tube's rims, the fillet as a straight edge, the aperture, the torus),
 /// the grooved coil at AK.6 (the helix), which entered on it red.
-const RED: &[(&str, &str)] = &[];
+const RED: &[(&str, &str)] = &[
+    (
+        "prism",
+        "AK.7: the body's shape (a cylinder) where the whole mesh is one",
+    ),
+    (
+        "block",
+        "AK.7: the body's shape (a box) where the whole mesh is one",
+    ),
+];
 
 /// A case: its folder's name and its derivation.
 struct Case {
@@ -148,6 +157,10 @@ const CASES: &[Case] = &[
         name: "drum_groove",
         runs: drum_groove,
     },
+    Case {
+        name: "block",
+        runs: block,
+    },
 ];
 
 /// One invocation of the fitter: the mesh's parameters and pose, the
@@ -160,6 +173,10 @@ struct Run {
     /// `--kinds`, when the run asks only for some (rung AK.6: the grooved
     /// coil's helix; its land and sides are the other cases' kinds).
     kinds: Option<&'static str>,
+    /// The body's `shape` the whole mesh is (rung AK.7): a cylinder (the
+    /// prism of fine sides) or a box (the plain block); none for every
+    /// other run, which `involve guides` must not offer one on.
+    body: Option<Body>,
     want: Vec<Want>,
     /// The `mesh_deflection` it must report: the largest sagitta of the
     /// curved patches (inferred), or the one given.
@@ -177,6 +194,24 @@ struct Want {
     /// A rectangle's face: its hull's corners (the rectangle must hold
     /// them) and the least rectangle's area.
     hull: Option<(Vec<V3>, f64)>,
+}
+
+/// A body's `shape` the whole mesh is (rung AK.7), placed: a cylinder by
+/// its centre and axis (either sign), a box by its centre and its three
+/// sides' directions (either sign, any order).
+#[derive(Clone, Copy, Debug)]
+enum Body {
+    Cylinder {
+        centre: V3,
+        axis: V3,
+        radius: f64,
+        length: f64,
+    },
+    Box {
+        centre: V3,
+        axes: [V3; 3],
+        size: V3,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1374,6 +1409,14 @@ fn prism(p: &Json) -> Result<Vec<Run>, String> {
         pose,
         deflection: None,
         kinds: None,
+        // the whole prism is its cylinder: about its axis, centred half its
+        // height up (AK.7)
+        body: Some(Body::Cylinder {
+            centre: pose.place([0.0, 0.0, h / 2.0]),
+            axis: pose.turn(Z),
+            radius: r,
+            length: h,
+        }),
         want: posed(want, &pose),
         mesh_deflection: sag,
         tol_deflection: t.deflection,
@@ -1416,6 +1459,7 @@ fn prism(p: &Json) -> Result<Vec<Run>, String> {
             pose,
             deflection: Some(given),
             kinds: None,
+            body: None,
             want: posed(want, &pose),
             mesh_deflection: given,
             tol_deflection: 0.0,
@@ -1460,6 +1504,7 @@ fn tube(p: &Json) -> Result<Vec<Run>, String> {
         pose,
         deflection: None,
         kinds: None,
+        body: None,
         want: posed(want, &pose),
         mesh_deflection: sag,
         tol_deflection: t.deflection,
@@ -1518,6 +1563,7 @@ fn rounded_ring(p: &Json) -> Result<Vec<Run>, String> {
         pose,
         deflection: None,
         kinds: None,
+        body: None,
         want: posed(want, &pose),
         mesh_deflection: sag,
         tol_deflection: t.deflection,
@@ -1618,6 +1664,7 @@ fn filleted_block(p: &Json) -> Result<Vec<Run>, String> {
         pose,
         deflection: None,
         kinds: None,
+        body: None,
         want: posed(want, &pose),
         mesh_deflection: sag,
         tol_deflection: t.deflection,
@@ -1722,6 +1769,7 @@ fn holed_plate(p: &Json) -> Result<Vec<Run>, String> {
         pose,
         deflection: None,
         kinds: None,
+        body: None,
         want: posed(want, &pose),
         mesh_deflection: sag,
         tol_deflection: tl.deflection,
@@ -1844,6 +1892,7 @@ fn drum_groove(p: &Json) -> Result<Vec<Run>, String> {
             pose,
             deflection: None,
             kinds: Some("helix"),
+            body: None,
             want: posed(want, &pose),
             mesh_deflection: sag,
             tol_deflection: t.deflection,
@@ -1852,6 +1901,74 @@ fn drum_groove(p: &Json) -> Result<Vec<Run>, String> {
         });
     }
     Ok(out)
+}
+
+/// The plain block (rung AK.7): six rectangles, each its whole face (two
+/// facets), and twelve sharp straight edges of one mesh edge each; no
+/// curve, so the deflection inferred is the float32 floor `2 U32 |p|max`,
+/// `|p|max` the farthest posed corner; and the whole mesh is one box, the
+/// body's `shape` centred at the box's middle along the posed x, y and z.
+fn block(p: &Json) -> Result<Vec<Run>, String> {
+    let size = vec_of(p.get("size").ok_or("params.json: no size")?)?;
+    let pose = pose(p)?;
+    let [a, b, c] = size;
+    let rect = |corners: [V3; 4], normal: V3| least_rect(&corners, normal, 2);
+    let mut want = vec![
+        rect([[0.0; 3], [0.0, b, 0.0], [a, b, 0.0], [a, 0.0, 0.0]], NZ),
+        rect([[0.0, 0.0, c], [a, 0.0, c], [a, b, c], [0.0, b, c]], Z),
+        rect([[a, 0.0, 0.0], [a, b, 0.0], [a, b, c], [a, 0.0, c]], X),
+        rect(
+            [[0.0; 3], [0.0, 0.0, c], [0.0, b, c], [0.0, b, 0.0]],
+            [-1.0, 0.0, 0.0],
+        ),
+        rect(
+            [[0.0; 3], [a, 0.0, 0.0], [a, 0.0, c], [0.0, 0.0, c]],
+            [0.0, -1.0, 0.0],
+        ),
+        rect(
+            [[0.0, b, 0.0], [0.0, b, c], [a, b, c], [a, b, 0.0]],
+            [0.0, 1.0, 0.0],
+        ),
+    ];
+    let corners: Vec<V3> = (0..8)
+        .map(|k| {
+            let on = |bit: u32, x: f64| if k >> bit & 1 == 1 { x } else { 0.0 };
+            [on(0, a), on(1, b), on(2, c)]
+        })
+        .collect();
+    // the twelve edges: each pair of corners one bit apart
+    for (i, &s) in corners.iter().enumerate() {
+        for bit in 0..3 {
+            if i >> bit & 1 == 0 {
+                want.push(line(s, corners[i | 1 << bit], 1));
+            }
+        }
+    }
+    let p_max = corners
+        .iter()
+        .map(|&q| norm(pose.place(q)))
+        .fold(0.0, f64::max);
+    let floor = 2.0 * U32 * p_max;
+    let t = tolerances(&pose, 0.0, norm(size), a.min(b).min(c), 0.0, 0.0);
+    Ok(vec![Run {
+        label: "plain".into(),
+        shape: Shape::Block { size },
+        pose,
+        deflection: None,
+        kinds: None,
+        body: Some(Body::Box {
+            centre: pose.place(scale(0.5, size)),
+            axes: [pose.turn(X), pose.turn([0.0, 1.0, 0.0]), pose.turn(Z)],
+            size,
+        }),
+        want: posed(want, &pose),
+        mesh_deflection: floor,
+        // each stored coordinate within U32 of its double, so |p|max within
+        // U32 |p|max of the posed corner's, and the floor within twice that
+        tol_deflection: 2.0 * U32 * (2.0 * U32 * p_max),
+        tol_len: t.len,
+        tol_ang: t.ang,
+    }])
 }
 
 // ------------------------------------------------------------- the harness
@@ -2084,6 +2201,7 @@ fn judge_doc(case: &str, run: &Run, doc: &Json) -> Vec<Row> {
             "NO",
         ));
     }
+    rows.push(shape_row(case, run, doc.get("shape")));
     let d = doc
         .get("mesh_deflection")
         .and_then(Json::as_f64)
@@ -2104,6 +2222,103 @@ fn judge_doc(case: &str, run: &Run, doc: &Json) -> Vec<Row> {
         if ratio <= 1.0 { "yes" } else { "NO" },
     ));
     rows
+}
+
+/// The rotation of the unit quaternion `q` (x y z w) applied to `v`.
+fn quat_turn(q: [f64; 4], v: V3) -> V3 {
+    let n = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
+    let (u, w) = ([q[0] / n, q[1] / n, q[2] / n], q[3] / n);
+    // v + 2 w (u x v) + 2 u x (u x v)
+    let t = scale(2.0, cross(u, v));
+    add(add(v, scale(w, t)), cross(u, t))
+}
+
+/// The document's `shape` (rung AK.7) against the run's body: its type,
+/// sizes, centre and axes within the run's tolerances, or absent where the
+/// run has none.
+fn shape_row(case: &str, run: &Run, got: Option<&Json>) -> Row {
+    let row = |want: String, got: String, ratio: f64| Row {
+        case: case.into(),
+        run: run.label.clone(),
+        what: "shape".into(),
+        want,
+        got,
+        ratio,
+        state: if ratio <= 1.0 { "yes" } else { "NO" },
+    };
+    let Some(want) = run.body else {
+        return match got {
+            None => row("none".into(), "none".into(), 0.0),
+            Some(g) => row("none".into(), format!("{g:?}"), f64::INFINITY),
+        };
+    };
+    let wtext = match want {
+        Body::Cylinder { radius, length, .. } => {
+            format!("cylinder r {radius:.4e} l {length:.4e}")
+        }
+        Body::Box { size, .. } => format!("box {:.4e} {:.4e} {:.4e}", size[0], size[1], size[2]),
+    };
+    let Some(g) = got else {
+        return row(wtext, "none".into(), f64::INFINITY);
+    };
+    let ty = g.get("type").and_then(Json::as_str).unwrap_or("");
+    let off = g.get("offset");
+    let position = off
+        .and_then(|o| o.get("position"))
+        .and_then(|v| vec_of(v).ok())
+        .unwrap_or([f64::NAN; 3]);
+    let q: [f64; 4] = match off.and_then(|o| o.get("quaternion")) {
+        Some(Json::Array(a)) if a.len() == 4 => {
+            let c = |k: usize| a[k].as_f64().unwrap_or(f64::NAN);
+            [c(0), c(1), c(2), c(3)]
+        }
+        _ => [f64::NAN; 4],
+    };
+    let (tl, ta) = (run.tol_len, run.tol_ang);
+    // a direction up to its sign
+    let along = |w: V3, g: V3| norm(sub(w, g)).min(norm(add(w, g)));
+    let (ratio, text) = match want {
+        Body::Cylinder {
+            centre,
+            axis,
+            radius,
+            length,
+        } if ty == "cylinder" => {
+            let num = |k: &str| g.get(k).and_then(Json::as_f64).unwrap_or(f64::NAN);
+            let (r, l) = (num("radius"), num("length"));
+            let worst = [
+                (r - radius).abs() / tl,
+                (l - length).abs() / tl,
+                norm(sub(position, centre)) / tl,
+                along(axis, quat_turn(q, Z)) / ta,
+            ]
+            .into_iter()
+            .fold(0.0, f64::max);
+            (worst, format!("cylinder r {r:.6e} l {l:.6e}"))
+        }
+        Body::Box { centre, axes, size } if ty == "box" => {
+            let s = g
+                .get("size")
+                .and_then(|v| vec_of(v).ok())
+                .unwrap_or([f64::NAN; 3]);
+            let mine = [X, [0.0, 1.0, 0.0], Z].map(|e| quat_turn(q, e));
+            let mut worst = norm(sub(position, centre)) / tl;
+            for k in 0..3 {
+                // the printed side along the wanted one's direction
+                let best = (0..3)
+                    .map(|j| (along(axes[k], mine[j]) / ta).max((s[j] - size[k]).abs() / tl))
+                    .fold(f64::INFINITY, f64::min);
+                worst = worst.max(best);
+            }
+            (worst, format!("box {:.6e} {:.6e} {:.6e}", s[0], s[1], s[2]))
+        }
+        _ => (f64::INFINITY, format!("{g:?}")),
+    };
+    row(
+        wtext,
+        text,
+        if ratio.is_nan() { f64::INFINITY } else { ratio },
+    )
 }
 
 #[expect(
@@ -2344,8 +2559,46 @@ fn derived_doc(run: &Run, shift: V3) -> Json {
             w.patch.kind()
         ));
     }
+    // the body's shape as the format writes it: both bodies are the part's
+    // own z (a cylinder's axis) or x, y, z (a box's sides) turned by the
+    // run's pose, so its quaternion is the pose's
+    let q = run.pose.quaternion;
+    let offset = |c: V3| {
+        let c = add(c, shift);
+        format!(
+            "\"offset\": {{\"position\": [{}, {}, {}], \"quaternion\": [{}, {}, {}, {}]}}",
+            num(c[0]),
+            num(c[1]),
+            num(c[2]),
+            num(q[0]),
+            num(q[1]),
+            num(q[2]),
+            num(q[3])
+        )
+    };
+    let shape = match run.body {
+        None => String::new(),
+        Some(Body::Cylinder {
+            centre,
+            radius,
+            length,
+            ..
+        }) => format!(
+            ", \"shape\": {{\"type\": \"cylinder\", \"radius\": {}, \"length\": {}, {}}}",
+            num(radius),
+            num(length),
+            offset(centre)
+        ),
+        Some(Body::Box { centre, size, .. }) => format!(
+            ", \"shape\": {{\"type\": \"box\", \"size\": [{}, {}, {}], {}}}",
+            num(size[0]),
+            num(size[1]),
+            num(size[2]),
+            offset(centre)
+        ),
+    };
     let text = format!(
-        "{{\"guides\": [{}], \"mesh_deflection\": {}, \"patches\": [{}]}}",
+        "{{\"guides\": [{}], \"mesh_deflection\": {}, \"patches\": [{}]{shape}}}",
         guides.join(", "),
         num(run.mesh_deflection),
         patches.join(", ")
@@ -2376,7 +2629,12 @@ fn the_matcher_holds_the_derivation_and_refuses_it_moved() {
             let rows = judge_doc(case.name, &run, &derived_doc(&run, d));
             let passed: Vec<&Row> = rows
                 .iter()
-                .filter(|r| r.state == "yes" && r.what != "mesh_deflection")
+                // a run with no body has none moved: its shape row stays `none`
+                .filter(|r| {
+                    r.state == "yes"
+                        && r.what != "mesh_deflection"
+                        && (r.what != "shape" || run.body.is_some())
+                })
                 .collect();
             assert!(
                 passed.is_empty(),

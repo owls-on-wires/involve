@@ -26,7 +26,7 @@
 //!   end on the axis is `n` facets (a fan about the axis vertex).  So a
 //!   prism's caps are fans about their centres and a quarter-turn rounding
 //!   of `m` steps is `2 n m` facets.
-//! - **Extruded** ([`Shape::FilletedBlock`]): a profile in the (x, z)
+//! - **Extruded** ([`Shape::FilletedBlock`], [`Shape::Block`]): a profile in the (x, z)
 //!   plane swept along y from 0 to the block's depth; each profile segment
 //!   is one quad (two facets), and each end a fan about the profile's first
 //!   point (the profile's point count less two facets).  The block's profile
@@ -172,6 +172,12 @@ pub enum Shape {
         fillet: f64,
         /// The steps across the fillet's quarter turn (at least 1).
         segments: u32,
+    },
+    /// The plain box from the origin to `size` (x, y, z) (rung AK.7: a mesh
+    /// that is one box, so the fitter offers a body's `shape`).
+    Block {
+        /// The box's sides along x, y and z.
+        size: V3,
     },
     /// A square plate of half-width `half_width` about z, from z = 0 to
     /// `thickness`, with a round hole of `hole_radius` about z in `segments`
@@ -737,6 +743,20 @@ pub fn generate(shape: &Shape, pose: &Pose) -> Result<GenMesh, String> {
                 plane([0.0, depth, 0.0], [0.0, 1.0, 0.0]),
             );
         }
+        Shape::Block {
+            size: [a, depth, c],
+        } => b.extrude(
+            &[(0.0, 0.0), (a, 0.0), (a, c), (0.0, c)],
+            &[
+                plane([0.0; 3], [0.0, 0.0, -1.0]),
+                plane([a, 0.0, 0.0], [1.0, 0.0, 0.0]),
+                plane([0.0, 0.0, c], [0.0, 0.0, 1.0]),
+                plane([0.0; 3], [-1.0, 0.0, 0.0]),
+            ],
+            depth,
+            plane([0.0; 3], [0.0, -1.0, 0.0]),
+            plane([0.0, depth, 0.0], [0.0, 1.0, 0.0]),
+        ),
         Shape::HoledPlate {
             half_width,
             thickness,
@@ -824,6 +844,12 @@ fn validate(shape: &Shape) -> Result<(), String> {
             positive("fillet", fillet)?;
             under("fillet", fillet, size[0])?;
             under("fillet", fillet, size[2])
+        }
+        Shape::Block { size } => {
+            for x in size {
+                positive("size", x)?;
+            }
+            Ok(())
         }
         Shape::HoledPlate {
             half_width,
@@ -1303,7 +1329,7 @@ mod tests {
         quaternion: [0.2, -0.3, 0.4, 0.84],
     };
 
-    fn shapes() -> [Shape; 6] {
+    fn shapes() -> [Shape; 7] {
         [
             Shape::Prism {
                 sides: 48,
@@ -1334,6 +1360,9 @@ mod tests {
                 thickness: 0.003,
                 hole_radius: 0.005,
                 segments: 48,
+            },
+            Shape::Block {
+                size: [0.03, 0.02, 0.015],
             },
             Shape::DrumGroove {
                 radius: 0.012,
@@ -1396,7 +1425,8 @@ mod tests {
         // prism: 2 caps of n + sides 2 n; tube: 4 segments of 2 n; ring:
         // 4 segments of 2 n and the rounding's 2 n m; block: 4 flat sides'
         // quads, the fillet's m quads, two fans of (m + 4) - 2; plate: top,
-        // bottom, bore and sides, 2 n each; the grooved coil: its section's
+        // bottom, bore and sides, 2 n each; the plain block: 4 sides' quads
+        // and two fans of 4 - 2; the grooved coil: its section's
         // g + 5 segments of 2 n a turn over t turns, two fans of g + 5
         let (n, m) = (48, 8);
         let (g, t) = (4, 3);
@@ -1408,6 +1438,7 @@ mod tests {
                 8 * n + 2 * n * m,
                 2 * (4 + m) + 2 * (m + 2),
                 8 * n,
+                2 * 4 + 2 * (4 - 2),
                 2 * (g + 5) * n * t + 2 * (g + 5)
             ]
         );
