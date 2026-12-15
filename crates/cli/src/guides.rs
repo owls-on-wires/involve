@@ -20,8 +20,9 @@ use involve_geom::fit::Count;
 use involve_monitors::fit::count_words;
 /// The command's path from a read mesh (rung AK.4: the `guides` fuzz
 /// target runs it as the command does): the fitter, each patch's entry
-/// written, read back by the scene's reader and judged on its mesh.
-pub use involve_monitors::fit::{Guides, guides, guides_at_most};
+/// written, read back by the scene's reader and validator, and judged on
+/// its mesh; `scene_with` reads the printed set back as one scene.
+pub use involve_monitors::fit::{Guides, guides, guides_at_most, scene_with};
 use involve_scene::guides::KINDS;
 use involve_scene::json::{DumpOptions, Json, dumps};
 use involve_scene::stl::{Cause, load_stl_valid};

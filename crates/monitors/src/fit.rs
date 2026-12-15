@@ -252,20 +252,34 @@ pub fn entry(p: &Patch, name: &str) -> String {
     s
 }
 
-/// A scene holding `entry` as its one body's one guide, at `deflection`:
-/// what a user pasting it gets, read by the scene's reader.
-fn scene_with(entry: &str, deflection: f64) -> Result<Scene, String> {
+/// A scene holding `entries` as its one body's guides, at `deflection`:
+/// what a user pasting them gets, read by the scene's reader and held to
+/// the format's rules by its validator, as `involve check` holds it before
+/// any guide is judged on a mesh (rung AK.4, attempt 2: a guide's numbers
+/// are bounded by `validate::GUIDE` while the STL reader takes vertices
+/// far past it, so a patch of a mesh that straddles the bound read back
+/// whole, was judged on its mesh, printed, and `check` then refused it).
+///
+/// # Errors
+///
+/// The reader's or the validator's refusal, in its words (the field's
+/// path, the bound, the value found).
+pub fn scene_with(entries: &[&str], deflection: f64) -> Result<Scene, String> {
     let text = format!(
         "{{\"involve_scene\": 3, \"mesh_deflection\": {}, \"bodies\": [{{\"name\": \"Part\", \
-         \"kind\": \"fixed\", \"guides\": [{entry}]}}]}}",
-        num(deflection)
+         \"kind\": \"fixed\", \"guides\": [{}]}}]}}",
+        num(deflection),
+        entries.join(", ")
     );
-    Scene::parse(&text, None).map_err(|e| format!("the scene reader refuses it: {e}"))
+    let sc = Scene::parse(&text, None).map_err(|e| format!("the scene reader refuses it: {e}"))?;
+    sc.validate()
+        .map_err(|e| format!("the scene format refuses it: {e}"))?;
+    Ok(sc)
 }
 
 /// The guide `entry` is, as the reader reads it, and the scene's spacing.
 fn read_guide(entry: &str, deflection: f64) -> Result<(Guide, f64), String> {
-    let sc = scene_with(entry, deflection)?;
+    let sc = scene_with(&[entry], deflection)?;
     let spacing = sc.solver.spacing;
     sc.bodies
         .into_iter()
@@ -386,17 +400,26 @@ pub struct Unbounded {
 
 impl std::fmt::Display for Unbounded {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let source = if self.floor {
-            "the float32 floor 2 U32 |p|max, the mesh's farthest vertex being that far from its \
-             origin"
+        // only the remedy that moves the source (AK.4 attempt 1's
+        // verifier, note 2: a coarse curve's sagitta is no nearer the
+        // bound for a mesh moved to its origin)
+        let (source, remedy) = if self.floor {
+            (
+                "the float32 floor 2 U32 |p|max, the mesh's farthest vertex being that far from \
+                 its origin",
+                "give one with --deflection D, or export the mesh nearer its body's origin",
+            )
         } else {
-            "a curved patch's chordal sagitta"
+            (
+                "a curved patch's chordal sagitta",
+                "give one with --deflection D (its coarse curves then print as faces), or export \
+                 the mesh with a finer chordal tolerance",
+            )
         };
         write!(
             f,
             "the inferred mesh_deflection {:e} m ({source}) is past the format's bound of {:e} m \
-             (involve limits: DEFLECTION); give one with --deflection D, or export the mesh nearer \
-             its body's origin",
+             (involve limits: DEFLECTION); {remedy}",
             self.deflection, DEFLECTION.hi
         )
     }
@@ -454,10 +477,14 @@ pub fn guides_at_most(
     })
 }
 
-/// A patch's count as `involve guides` prints it: `96 facets`, `48 edges`.
+/// A patch's count as `involve guides` prints it: `96 facets`, `48 edges`,
+/// `1 facet`.
 #[must_use]
 pub fn count_words(c: Count) -> String {
     match c {
+        // one facet, one edge (AK.4 attempt 1's verifier, note 3)
+        Count::Facets(1) => "1 facet".into(),
+        Count::Edges(1) => "1 edge".into(),
         Count::Facets(n) => format!("{n} facets"),
         Count::Edges(n) => format!("{n} edges"),
     }

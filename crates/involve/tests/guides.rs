@@ -136,7 +136,15 @@ struct Trip {
 /// `involve guides MESH --json`, then `involve check` on the scene of what
 /// it printed: the document, or why the round trip failed.
 fn round_trip(stl: &Path, dir: &Path, tag: &str) -> Result<Trip, String> {
-    let (code, out, err) = involve(&["guides", &stl.display().to_string(), "--json"]);
+    round_trip_given(stl, dir, tag, &[])
+}
+
+/// [`round_trip`], `involve guides` given the flags `flags` too.
+fn round_trip_given(stl: &Path, dir: &Path, tag: &str, flags: &[&str]) -> Result<Trip, String> {
+    let path = stl.display().to_string();
+    let mut args = vec!["guides", path.as_str(), "--json"];
+    args.extend_from_slice(flags);
+    let (code, out, err) = involve(&args);
     if code != 0 {
         return Err(format!("involve guides exits {code}: {err}"));
     }
@@ -380,6 +388,83 @@ fn the_verifiers_probe_meshes_round_trip_and_infer_their_own_sagitta_or_the_floo
             };
             assert_eq!(fillets, 1, "{}: {fillets} fillets", p.name);
         }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Rung AK.4, attempt 2 (its first attempt's verifier, defect 1, the three
+/// reproductions): a mesh the STL reader takes past the format's bound on
+/// a guide's numbers (`validate::GUIDE`, ±1000 m) prints only guides
+/// `involve check` takes, the rest withheld by the validator's words; a
+/// box from 999 to 1001 m, a 16-sided 5 mm pin at 3000 m, and a 10 mm box
+/// at 1e5 m given `--deflection 1e-2` (the remedy the refusal of its
+/// inferred deflection names) each round-trip, exit 0.
+#[test]
+fn a_mesh_past_the_formats_bound_prints_only_guides_check_takes() {
+    use involve_scene::validate::GUIDE;
+    let far = 100.0 * GUIDE.hi;
+    let coarse = format!("{:e}", DEFLECTION.hi);
+    let cases: [(&str, Shape, V3, Vec<&str>); 3] = [
+        (
+            "box_999_to_1001",
+            Shape::Prism {
+                sides: 4,
+                radius: 0.007,
+                height: 2.0,
+            },
+            [0.0, 0.0, GUIDE.hi - 1.0],
+            vec![],
+        ),
+        (
+            "pin_at_3000",
+            Shape::Prism {
+                sides: 16,
+                radius: 0.005,
+                height: 0.01,
+            },
+            [3.0 * GUIDE.hi, 0.0, 0.0],
+            vec![],
+        ),
+        (
+            "box_at_1e5_given",
+            Shape::Prism {
+                sides: 4,
+                radius: 0.007,
+                height: 0.01,
+            },
+            [far, far, far],
+            vec!["--deflection", coarse.as_str()],
+        ),
+    ];
+    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "guides-far");
+    for (tag, shape, at, flags) in &cases {
+        let pose = Pose {
+            position: *at,
+            quaternion: [0.0, 0.0, 0.0, 1.0],
+        };
+        let stl = dir.join(format!("{tag}.stl"));
+        std::fs::write(&stl, generate(shape, &pose).unwrap().stl()).unwrap();
+        let t = round_trip_given(&stl, &dir, tag, flags).unwrap_or_else(|e| panic!("{tag}: {e}"));
+        let why: Vec<&str> = match t.doc.get("withheld") {
+            Some(Json::Array(v)) => v
+                .iter()
+                .filter_map(|w| w.get("why").and_then(Json::as_str))
+                .collect(),
+            _ => Vec::new(),
+        };
+        println!(
+            "{tag}: {} printed, {} withheld ({} by the format's bound): check exit 0",
+            t.printed,
+            t.withheld,
+            why.iter()
+                .filter(|w| w.contains("the scene format refuses it"))
+                .count()
+        );
+        assert!(
+            why.iter()
+                .any(|w| w.contains("the scene format refuses it")),
+            "{tag}: nothing withheld by the format's bound"
+        );
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

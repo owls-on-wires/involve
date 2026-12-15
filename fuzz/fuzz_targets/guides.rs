@@ -4,16 +4,20 @@
 //! bounds), the second the kinds (a bit each of the format's seven, none
 //! set meaning all), the rest is the STL.  What `read_stl_valid` takes runs
 //! through `involve_geom::fit`, each patch's `guides[]` entry written, read
-//! back by `Scene::parse` and judged by `MeshJudge::verdict` (the start
+//! back by `Scene::parse` and `Scene::validate`, judged by `MeshJudge::verdict` (the start
 //! check's rule), as the command runs them, a candidate's first sampling
 //! bounded at `MOST` (the command's bound is `FIT_SAMPLES_MAX`); an
 //! inferred deflection past the format's bound is refused by name.
 //! Neither panics; the `--json` document reads back as JSON; every printed
 //! guide is of a kind asked for and was judged on the mesh; the deflection
-//! is finite and positive.
+//! is finite and positive; and the printed guides, read back as one scene
+//! at the printed deflection, pass the format's validator (`Scene::validate`,
+//! as `involve check` runs it before judging: AK.4 attempt 1's verifier
+//! found guides past `validate::GUIDE`'s ±1000 m printed from a mesh the STL
+//! reader takes, which this target did not then check).
 #![no_main]
 
-use involve_cli::guides::{document, guides_at_most};
+use involve_cli::guides::{document, guides_at_most, scene_with};
 use involve_scene::guides::KINDS;
 use involve_scene::json::loads;
 use involve_scene::read_stl_valid;
@@ -66,6 +70,10 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
             "a guide of a kind not asked for: {}",
             k.entry
         );
+    }
+    let entries: Vec<&str> = g.kept.iter().map(|k| k.entry.as_str()).collect();
+    if let Err(e) = scene_with(&entries, g.deflection) {
+        panic!("printed guides the format refuses: {e}");
     }
     let doc = document(&g);
     assert!(

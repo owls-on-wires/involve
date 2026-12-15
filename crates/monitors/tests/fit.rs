@@ -227,3 +227,99 @@ fn a_fillet_of_too_few_chords_prints_faces_the_start_check_passes() {
         }
     }
 }
+
+/// Rung AK.4, attempt 2 (its first attempt's verifier, defect 1): a guide's
+/// numbers are bounded by the format (`validate::GUIDE`, ±1000 m) and the
+/// STL reader takes vertices far past it, so a patch on a mesh that
+/// straddles the bound is withheld, the validator's refusal its reason, and
+/// every printed guide is one the format holds: the kept entries, read back
+/// as one scene at the printed deflection, validate.  A box from 999 to
+/// 1001 m keeps the faces and edges inside the bound; a pin at 3000 m keeps
+/// none.
+#[test]
+fn a_patch_past_the_formats_bound_is_withheld_and_the_printed_set_validates() {
+    use involve_monitors::fit::scene_with;
+    use involve_scene::validate::GUIDE;
+    use involve_testkit::meshgen::{Pose, Shape as Part, generate};
+    // a square prism 2 m long along z, its middle at z = GUIDE.hi: half its
+    // faces' numbers inside the bound, half past it
+    let cases = [
+        (
+            "box from 999 to 1001 m",
+            Part::Prism {
+                sides: 4,
+                radius: 0.007,
+                height: 2.0,
+            },
+            [0.0, 0.0, GUIDE.hi - 1.0],
+            true,
+        ),
+        (
+            "16-sided 5 mm pin at 3000 m",
+            Part::Prism {
+                sides: 16,
+                radius: 0.005,
+                height: 0.01,
+            },
+            [3.0 * GUIDE.hi, 0.0, 0.0],
+            false,
+        ),
+    ];
+    for (name, part, at, some_kept) in cases {
+        let pose = Pose {
+            position: at,
+            quaternion: [0.0, 0.0, 0.0, 1.0],
+        };
+        let stl = generate(&part, &pose).unwrap().stl();
+        let m = involve_scene::stl::read_stl_valid(&stl).unwrap();
+        let g = guides(&m, None, &[]).unwrap();
+        println!(
+            "{name}: {} kept, {} withheld, deflection {:.3e} m",
+            g.kept.len(),
+            g.withheld.len(),
+            g.deflection
+        );
+        for w in &g.withheld {
+            println!("  withheld: {}", w.why);
+        }
+        assert!(!g.withheld.is_empty(), "{name}: nothing withheld");
+        assert!(
+            g.withheld
+                .iter()
+                .all(|w| w.why.contains("the scene format refuses it") && w.why.contains("guide")),
+            "{name}: a withheld patch's reason is not the format's bound"
+        );
+        assert_eq!(!g.kept.is_empty(), some_kept, "{name}");
+        let entries: Vec<&str> = g.kept.iter().map(|k| k.entry.as_str()).collect();
+        if let Err(e) = scene_with(&entries, g.deflection) {
+            panic!("{name}: the printed guides do not validate: {e}");
+        }
+    }
+}
+
+/// AK.4 attempt 1's verifier, notes 2 and 3: a count of one is singular,
+/// and the refusal of an inferred deflection past the format's bound names
+/// only the remedy that moves its source (a mesh nearer its origin lowers
+/// the float32 floor, not a coarse curve's sagitta).
+#[test]
+fn one_facet_is_singular_and_the_unbounded_refusal_names_its_own_remedy() {
+    use involve_monitors::fit::{Unbounded, count_words};
+    assert_eq!(count_words(Count::Facets(1)), "1 facet");
+    assert_eq!(count_words(Count::Edges(1)), "1 edge");
+    assert_eq!(count_words(Count::Facets(2)), "2 facets");
+    assert_eq!(count_words(Count::Edges(48)), "48 edges");
+    let floor = Unbounded {
+        deflection: 2e-2,
+        floor: true,
+    }
+    .to_string();
+    let sagitta = Unbounded {
+        deflection: 1.711e-2,
+        floor: false,
+    }
+    .to_string();
+    println!("{floor}\n{sagitta}");
+    assert!(floor.contains("--deflection D") && floor.contains("nearer its body's origin"));
+    assert!(sagitta.contains("--deflection D") && !sagitta.contains("origin"));
+    assert!(sagitta.contains("finer chordal tolerance"));
+}
