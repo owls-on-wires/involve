@@ -82,14 +82,22 @@ impl CheckError {
     }
 }
 
-/// `bodies[i](name)`, body `b`'s path as the reader writes it.
+/// `bodies[i](name)`, body `b`'s path as the reader writes it: its index
+/// in `scene` found by identity, else by its name (a body cloned from the
+/// scene's, as a caller of the public [`load_body_mesh`] may pass; names
+/// are unique in a valid scene).  A body that is not the scene's by
+/// either is named without an index (`bodies(name)`), never given another
+/// body's (AK.10's verifier's note 3: it fell back to index 0).
 fn body_at(scene: &Scene, b: &involve_scene::Body) -> Path {
     let i = scene
         .bodies
         .iter()
         .position(|x| std::ptr::eq(x, b))
-        .unwrap_or(0);
-    Path::root().key("bodies").item(i, Some(&b.name))
+        .or_else(|| scene.bodies.iter().position(|x| x.name == b.name));
+    match i {
+        Some(i) => Path::root().key("bodies").item(i, Some(&b.name)),
+        None => Path::root().key(&format!("bodies({})", b.name)),
+    }
 }
 
 impl std::fmt::Display for CheckError {
@@ -298,8 +306,7 @@ pub fn particles(scene: &Scene, c: &involve_scene::Cable) -> Result<Particles, C
             CheckError::refuse(
                 &Path::root().key("solver").key("spacing"),
                 format!(
-                    "{:e} m: cable {}'s points at solver.spacing {:e} m are more than {} particles",
-                    scene.solver.spacing,
+                    "cable {}'s points at solver.spacing {:e} m are more than {} particles",
                     c.name,
                     scene.solver.spacing,
                     crate::guides::MAX_COUNT
