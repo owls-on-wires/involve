@@ -300,8 +300,10 @@ fn schema_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 
     }
     match involve_scene::schema::text(involve_geom::consts::ref_fallback_deg()) {
         Ok(text) => {
+            // `main` says why stdout failed, once (attempt 2 of AK.8: a
+            // line of the command's own beside it said it twice, where
+            // `involve limits` says it once)
             if write!(out, "{text}").and_then(|()| out.flush()).is_err() {
-                let _ = writeln!(err, "involve schema: standard output could not be written");
                 return EXIT_IO;
             }
             0
