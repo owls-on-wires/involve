@@ -31,7 +31,10 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
             );
             let q = s.quaternion;
             let n = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
-            assert!((n - 1.0).abs() < 1e-9, "a shape's quaternion not unit: {s:?}");
+            assert!(
+                (n - 1.0).abs() < 1e-9,
+                "a shape's quaternion not unit: {s:?}"
+            );
             assert!(
                 s.position.iter().all(|c| c.is_finite()),
                 "a shape's centre not finite: {s:?}"

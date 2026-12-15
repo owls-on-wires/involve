@@ -69,7 +69,8 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
         let spring = SPRING
             .get_or_init(|| Scene::load(involve_fuzz::smoke().join("T1/spring/scene.json")).ok());
         for sc in [Some(sc), spring.as_ref()].into_iter().flatten() {
-            if let Ok(s) = Springs::read(Src::Bytes(bytes.clone()), Path::new("fuzz.npz"), sc, frames)
+            if let Ok(s) =
+                Springs::read(Src::Bytes(bytes.clone()), Path::new("fuzz.npz"), sc, frames)
             {
                 let _ = s.json(0, 8);
                 let _ = s.json(frames.saturating_sub(1), usize::MAX);
@@ -80,7 +81,8 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
             Scene::load(involve_fuzz::ladders().join("twist_statics/scene.json")).ok()
         });
         for sc in [Some(sc), twist.as_ref()].into_iter().flatten() {
-            if let Ok(t) = Twists::read(Src::Bytes(bytes.clone()), Path::new("fuzz.npz"), sc, frames)
+            if let Ok(t) =
+                Twists::read(Src::Bytes(bytes.clone()), Path::new("fuzz.npz"), sc, frames)
             {
                 let _ = t.json(0, 8);
                 let _ = t.json(frames.saturating_sub(1), usize::MAX);
@@ -91,7 +93,8 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
             Scene::load(involve_fuzz::ladders().join("bumper_settle/scene.json")).ok()
         });
         for sc in [Some(sc), force.as_ref()].into_iter().flatten() {
-            if let Ok(f) = Forces::read(Src::Bytes(bytes.clone()), Path::new("fuzz.npz"), sc, frames)
+            if let Ok(f) =
+                Forces::read(Src::Bytes(bytes.clone()), Path::new("fuzz.npz"), sc, frames)
             {
                 let _ = f.json(0, 8);
                 let _ = f.json(frames.saturating_sub(1), usize::MAX);

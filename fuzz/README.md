@@ -90,8 +90,17 @@ cargo +nightly-2025-12-04 fuzz cmin <target> fuzz/corpus/<target>
 `Cargo.toml` excludes it): libFuzzer's flags are nightly ones, and its two
 dependencies, `libfuzzer-sys` 0.4.13 and `arbitrary` 1.5.0, are the
 fuzzing's, never the binary's.  Its `Cargo.lock` is committed.  Its lints
-are the workspace's, checked with the stable toolchain:
+are the workspace's, checked with the stable toolchain, and its format is
+CI's nightly rustfmt's, the workspace's own check
+(`cargo +nightly-2025-12-04 fmt --all --check`), given the crate's
+manifest since the workspace excludes it:
 
 ```
-cd fuzz && cargo clippy --all-targets -- -D warnings && cargo fmt --check
+cd fuzz && cargo clippy --all-targets -- -D warnings
+cargo +nightly-2025-12-04 fmt --manifest-path fuzz/Cargo.toml --check
 ```
+
+Both are run by hand, before a commit that touches `fuzz/`: the gate's
+`fmt` step formats the workspace, which excludes this crate, so nothing
+runs them for you (rung AK.13b, AK.7's second verifier's note 5: the
+crate had drifted from rustfmt's form).

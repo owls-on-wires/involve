@@ -74,23 +74,29 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
         );
     }
     let entries: Vec<&str> = g.kept.iter().map(|k| k.entry.as_str()).collect();
-    if let Err(e) = scene_with(&entries, g.deflection) {
-        panic!("printed guides the format refuses: {e}");
-    }
+    let read_back = scene_with(&entries, g.deflection);
+    assert!(
+        read_back.is_ok(),
+        "printed guides the format refuses: {:?}",
+        read_back.err()
+    );
     let offered = offer(&g);
     assert!(
         offered.shape.is_none() || g.cover.closed,
         "a shape offered for an open mesh"
     );
-    if let Some(w) = &offered.shape
-        && let Err(e) = scene_with_shape(&w.entry)
-    {
-        panic!("an offered shape the format refuses: {e}");
+    if let Some(w) = &offered.shape {
+        let read_back = scene_with_shape(&w.entry);
+        assert!(
+            read_back.is_ok(),
+            "an offered shape the format refuses: {:?}",
+            read_back.err()
+        );
     }
     let doc = document(&g);
-    let Ok(read) = loads(&doc) else {
-        panic!("the --json document does not read: {doc}");
-    };
+    let read = loads(&doc);
+    assert!(read.is_ok(), "the --json document does not read: {doc}");
+    let Ok(read) = read else { return };
     assert_eq!(
         read.get("shape").is_some(),
         offered.shape.is_some(),
