@@ -13,7 +13,34 @@
 # The file is read by the test's own parser, which takes only what is
 # written here: `[section.name]` headers, `key = value` with a value a
 # number or a "string" without escapes, and comment lines.  Anything else
-# is refused by line number.
+# is refused by line number, and so is a section kind or a key the test
+# does not read (rung AL.2: budgets.rs's SCHEMA lists each kind's keys,
+# so a misspelt baseline is refused, not read as absent).
+#
+# Every budget is a count, never a wall time (the owner, 2026-12-12; the
+# startup's wall-clock budget became a count at AL.2, the owner's Q1 (a)):
+# instructions under callgrind, the heap's peak and the allocations under
+# DHAT, bytes read, solver steps.  Wall times are recorded in
+# tests/runtimes.csv and held nowhere.
+#
+# The fixed stage (rung AL.2, AL.1's verifier's note 1): every measured
+# process runs as budgets.rs's `Stage` runs it, and tools/profile.sh the
+# same way: an empty environment (`env -i`; the binary reads no variable
+# on these paths but its hidden test hooks, which must stay unset), from
+# a folder /tmp/ib<ten digits> of one length on every host and checkout,
+# holding a copy of the binary (./involve) and links `repo` and `ref`, the
+# scene given as repo/... (a cut copy as scene/scene.json), `--out out`.
+# A count moves with the environment's bytes and the paths' lengths (the
+# stack's start and the buffers' alignment move with them, not by a step
+# of 1 byte to 1 instruction): AL.1's verifier counted r4's stroke
+# 1,731,223 instructions (0.023 %) apart from two shells, not the "few
+# thousand" this file said before, and AL.2 measured it from 6,298,543,408
+# to 6,301,109,533 (0.041 %) with the out folder's path alone changed,
+# and 1.9 M apart with the environment alone grown by 64 kB.  Staged, two
+# parent shells (one with that 64 kB more) and two stage names counted
+# r4's stroke within 1,544 instructions; tools/profile.sh's row and this
+# test's count agree within 1,583 (AL.2's record).  DHAT's bytes and
+# blocks repeat to the unit between two staged runs.
 
 # ---------------------------------------------------------------------
 # Instruction counts: valgrind's callgrind, the total `Collected` of the
@@ -31,8 +58,8 @@
 # whole cycle 45.71 G (45.91 G with the checks); r4's stroke 7.22 G
 # (+1.0 %), 7.39 G with the checks.  `measured_v6` is the test's own
 # count on the binary `cargo test --release` built (within 0.03 % of a
-# `cargo build --release` binary's: the environment's size moves a count
-# by a few thousand instructions).  The budgets keep R.8's
+# `cargo build --release` binary's; V.6 put the difference down to the
+# environment's size, which AL.2 measured at 0.023 % and removed, above).  The budgets keep R.8's
 # definition so R.8's numbers stay the baseline, and a third budget holds
 # the start checks (V.F's rule) on r4's stroke, its baseline V.6's own.
 #
@@ -78,41 +105,110 @@
 # count for packing the scene and its meshes alone: the rest is the
 # meshes' deflate.  The baselines do not move: --no-pack writes the bytes
 # and runs the instructions it ran before.
+#
+# 2026-12-15 (rung AL.2, 1.26.0; the owner's ruling on AL.1's record): the
+# three run budgets are re-based to AL.1's counts on the 1.25.0 binary
+# (the tag involve-v1.25.0, 9271dbf5; AL.1's baseline table), `fail_over`
+# kept at 0.05.  `previous_baseline` is d4a8b488's (2026-11-15); the new
+# baseline over it: r4_stroke 6,297,457,919 / 6,057,396,125 = 1.0396
+# (+3.96 %), mk2_cycle 21,359,005,796 / 20,465,705,932 = 1.0436 (+4.36 %),
+# r4_stroke_checked 6,464,461,769 / 6,222,390,788 = 1.0389 (+3.89 %).
+# The drift came in the releases 1.5.0 to 1.25.0, each step a named change
+# within the margin, never re-based: CHANGELOG.md's 1.14.0 section records
+# mk2_cycle at +2.80 % (X.4), its 1.25.0 section +4.33 % and +3.95 % (AK.4),
+# and 1.24.0's row scales and regularized friction fallback are among the
+# changes between.  So the drift is accepted by name, not absorbed, and the
+# new baselines leave the batch's optimizations the whole 5 % (1.26.0's
+# CHANGELOG section carries the line).  The budgets measure in AL.2's fixed
+# stage (above); AL.1 counted in a shell's environment and paths, and the
+# stage counts r4_stroke +0.029 %, mk2_cycle -0.036 % and
+# r4_stroke_checked -0.037 % on AL.1's (6,299,254,826, 21,351,375,226 and
+# 6,462,095,862 at AL.2), the layout's effect the header measures, inside
+# the margin (AL.2's record gives each budget's count both ways).
+#
+# AL.2 adds a scene a class where the three runs had none (1.26.0's item
+# 0), each a committed file, `--no-pack` as every run budget, measured on
+# the release binary built at d9be3c4c, whose product source (crates/,
+# ui/, Cargo.toml, Cargo.lock) is 9271dbf5's (`git diff --stat
+# involve-v1.25.0 d9be3c4c` on them is empty), so the 1.25.0 binary:
+#
+#   contact      tests/ladders/contact_coplanar_mixed_mu, the patch's
+#                mixed-mu case the 1.24.0 record names (its blend's least-
+#                norm directions), with its ladder flags;
+#   mesh_heavy   the L5 cycle to 0.1 s with the start checks on: the nine
+#                meshes (11.8 MB of STL) read, indexed and queried; AL.2's
+#                profile gives the mesh query 46.6 % and the scene read
+#                13.2 % of its instructions, the meshes 94 % of its peak;
+#   cord_chain   tests/golden/budget_cord_chain, written for AL.2: sixteen
+#                pendulums hinged 0.1 m apart and linked in series by 15
+#                cords, the first released at 0.3 rad (the owner's Q5
+#                chain family at one size; no committed scene had more
+#                than 7 cords); the Newton solve is 96.5 % of it.
 # ---------------------------------------------------------------------
 
 [instructions.r4_stroke]
-scene = "T2/r4_stroke/scene.json"
+scene = "tests/golden/T2/r4_stroke/scene.json"
 flags = "--no-check --no-pack"
 # 0: the scene's own duration
 duration = 0
-baseline = 6057396125
-baseline_date = "2026-11-15"
-baseline_commit = "d4a8b488"
+baseline = 6297457919
+baseline_date = "2026-12-15"
+baseline_commit = "9271dbf5"
+previous_baseline = 6057396125
 measured_v6 = 7221998688
 fail_over = 0.05
 
 [instructions.mk2_cycle]
-scene = "L5/cycle/scene.json"
+scene = "tests/golden/L5/cycle/scene.json"
 flags = "--no-check --no-pack"
 # R.8 counted the cycle to t = 2.6 s; the test writes a copy of the scene
 # with this duration beside a link to its meshes
 duration = 2.6
-baseline = 20465705932
-baseline_date = "2026-11-15"
-baseline_commit = "d4a8b488"
+baseline = 21359005796
+baseline_date = "2026-12-15"
+baseline_commit = "9271dbf5"
+previous_baseline = 20465705932
 measured_v6 = 26632171345
 fail_over = 0.05
 
 [instructions.r4_stroke_checked]
-scene = "T2/r4_stroke/scene.json"
+scene = "tests/golden/T2/r4_stroke/scene.json"
 # the start checks on, as `involve run` runs by default (V.F's guides on
 # their meshes, the route checks): their cost has a budget of its own
 flags = "--no-pack"
 duration = 0
-baseline = 6222390788
-baseline_date = "2026-11-15"
-baseline_commit = "d4a8b488"
+baseline = 6464461769
+baseline_date = "2026-12-15"
+baseline_commit = "9271dbf5"
+previous_baseline = 6222390788
 measured_v6 = 7384852284
+fail_over = 0.05
+
+[instructions.contact]
+scene = "tests/ladders/contact_coplanar_mixed_mu/scene.json"
+flags = "--quiet --no-check --no-pack"
+duration = 0
+baseline = 23002478844
+baseline_date = "2026-12-15"
+baseline_commit = "9271dbf5"
+fail_over = 0.05
+
+[instructions.mesh_heavy]
+scene = "tests/golden/L5/cycle/scene.json"
+flags = "--no-pack"
+duration = 0.1
+baseline = 2597263749
+baseline_date = "2026-12-15"
+baseline_commit = "9271dbf5"
+fail_over = 0.05
+
+[instructions.cord_chain]
+scene = "tests/golden/budget_cord_chain/scene.json"
+flags = "--no-pack"
+duration = 0
+baseline = 6645139778
+baseline_date = "2026-12-15"
+baseline_commit = "9271dbf5"
 fail_over = 0.05
 
 # ---------------------------------------------------------------------
@@ -147,23 +243,129 @@ bound_factor = 4
 fail_over = 0.05
 
 # ---------------------------------------------------------------------
-# Startup to the first frame: `involve serve` started cold on a root
-# holding the L5 cycle's frozen run (4,531 frames) and a link to its
-# meshes; the time from the process's spawn to the last byte of the
-# first IVF1 chunk, through GET /api/runs, /api/run and /api/frames with
-# the server's own chunk_frames.  R.8's 0.053 s was measured from the
-# first request (the server already listening); this test counts the
-# server's start as well, the stricter reading, and reports both.  Wall
-# time is noisy on a shared host: three runs, the least.
+# Memory as counts (rung AL.2, 1.26.0's item 0): valgrind's DHAT on the
+# command of the [instructions.*] section of the same name (its scene or
+# mesh, its flags, its duration, the fixed stage), one DHAT run
+# giving both.  `[heap.*]` is the bytes live at t-gmax (DHAT's `At t-gmax`,
+# the heap's peak, the number massif's peak snapshot samples);
+# `[allocations.*]` the blocks allocated over the run (DHAT's `Total: ...
+# in M blocks`), the per-step allocations AL.1's profile put at 26.41 % of
+# r4_stroke's instructions in the allocator.  guides_largest's heap is the
+# fitter's on mk2's B (1.25.0's record: about 1.2 GB resident, "recorded,
+# not budgeted (the performance batch takes it)").  `fail_over` 0.05 as
+# the instructions'.  Measured at AL.2 on the release binary built at
+# d9be3c4c (9271dbf5's product source): two staged runs gave every heap
+# and block count to the unit.
+# ---------------------------------------------------------------------
+
+[heap.r4_stroke]
+baseline = 34953315
+baseline_date = "2026-12-15"
+baseline_commit = "9271dbf5"
+fail_over = 0.05
+
+[heap.mk2_cycle]
+baseline = 137385151
+baseline_date = "2026-12-15"
+baseline_commit = "9271dbf5"
+fail_over = 0.05
+
+[heap.r4_stroke_checked]
+baseline = 34953305
+baseline_date = "2026-12-15"
+baseline_commit = "9271dbf5"
+fail_over = 0.05
+
+[heap.contact]
+baseline = 974634
+baseline_date = "2026-12-15"
+baseline_commit = "9271dbf5"
+fail_over = 0.05
+
+[heap.mesh_heavy]
+baseline = 100249647
+baseline_date = "2026-12-15"
+baseline_commit = "9271dbf5"
+fail_over = 0.05
+
+[heap.cord_chain]
+baseline = 1228906
+baseline_date = "2026-12-15"
+baseline_commit = "9271dbf5"
+fail_over = 0.05
+
+[heap.guides_largest]
+baseline = 1215773341
+baseline_date = "2026-12-15"
+baseline_commit = "9271dbf5"
+fail_over = 0.05
+
+[allocations.r4_stroke]
+baseline = 5046402
+baseline_date = "2026-12-15"
+baseline_commit = "9271dbf5"
+fail_over = 0.05
+
+[allocations.mk2_cycle]
+baseline = 9871343
+baseline_date = "2026-12-15"
+baseline_commit = "9271dbf5"
+fail_over = 0.05
+
+[allocations.r4_stroke_checked]
+baseline = 5090961
+baseline_date = "2026-12-15"
+baseline_commit = "9271dbf5"
+fail_over = 0.05
+
+[allocations.contact]
+baseline = 41350224
+baseline_date = "2026-12-15"
+baseline_commit = "9271dbf5"
+fail_over = 0.05
+
+[allocations.mesh_heavy]
+baseline = 690232
+baseline_date = "2026-12-15"
+baseline_commit = "9271dbf5"
+fail_over = 0.05
+
+[allocations.cord_chain]
+baseline = 8464567
+baseline_date = "2026-12-15"
+baseline_commit = "9271dbf5"
+fail_over = 0.05
+
+[allocations.guides_largest]
+baseline = 9986595
+baseline_date = "2026-12-15"
+baseline_commit = "9271dbf5"
+fail_over = 0.05
+
+# ---------------------------------------------------------------------
+# Startup to the first frame, as counts (rung AL.2, the owner's Q1 (a)):
+# `involve serve` started cold on a root holding the L5 cycle's run (4,531
+# frames, written by the binary first) and a link to its meshes, then GET
+# /api/runs, /api/run and /api/frames with the server's own chunk_frames,
+# as R.8's bench.  `baseline` is callgrind's count from the process's
+# start to the last byte of the first IVF1 chunk (a `vgdb --pid=PID dump`
+# then, the process killed after); `baseline_bytes_read` the bytes the
+# server read by then (/proc/PID/io's rchar, files and sockets, from a
+# native start).  The idle workers' 100 ms polls add a few thousand
+# instructions a tick, the dump's spread (AL.2: 26,643 in 295 M between
+# two staged starts, 0.009 %).  The wall time this budget held until AL.2
+# (R.8's 0.053 s from the first request, b45e5f4, 2026-11-10; a 0.2 s
+# limit from the spawn) is a row of tests/runtimes.csv now, recorded and
+# never held.
 # ---------------------------------------------------------------------
 
 [startup.mk2_cycle_first_chunk]
-run = "L5/cycle"
-baseline_s = 0.053
-baseline_date = "2026-11-10"
-baseline_commit = "b45e5f4"
-fail_at_s = 0.2
-runs = 3
+run = "tests/golden/L5/cycle"
+baseline = 295409180
+baseline_bytes_read = 3605883
+baseline_date = "2026-12-15"
+baseline_commit = "9271dbf5"
+fail_over = 0.05
 
 # ---------------------------------------------------------------------
 # The invariant tester's cost (rung AI.10, 1.24.0's item 9), as a count of

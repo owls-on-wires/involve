@@ -163,11 +163,20 @@ needs `reference/`, which `tools/fetch_reference.sh` downloads from the
 newest release that carries it and `tools/check_reference.sh --from`
 unpacks (README's "The reference set" also says how the archive reaches
 a release: the maintainer packs and uploads it by hand). The
-budgets (`tests/budgets.toml`) fail a change that makes a run 5 % more
-instructions or the viewer's first frame slower than 0.2 s; a baseline
-moves only as a named change, its date, commit and reason in the file's
-header and the batch's CHANGELOG section (rung C.2 re-based all three
-on the new LU, -23 to -27 %).
+budgets (`tests/budgets.toml`) are counts, never wall times: they fail a
+change that makes a budget scene's run 5 % more instructions (callgrind),
+its heap's peak or its allocations 5 % more (DHAT's bytes at t-gmax and
+total blocks), or the viewer's start to its first frame 5 % more
+instructions or bytes read (rung AL.2 made that one a count; it was 0.2 s
+of wall time). The scenes are one a class: r4's stroke and mk2's cycle,
+a contact case, a mesh-heavy run and a chain of cords. Each process is
+measured from a fixed stage (`budgets.rs`'s `Stage`: an empty
+environment, a folder of one length, relative paths), since a count
+moves 0.04 % with the environment and the paths; `tools/profile.sh`
+measures any scene the same way, so its row is the budget's count. A
+baseline moves only as a named change, its date, commit and reason in
+the file's header and the batch's CHANGELOG section (rung C.2 re-based
+all three on the new LU, -23 to -27 %; AL.2 to 1.25.0's counts).
 
 The full tier also runs the invariant tester
 (`crates/involve/tests/invariants.rs`, rung AI.10), a gate step apart
