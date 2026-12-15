@@ -220,6 +220,7 @@ pub const CHECK: &str = "\
 involve check: judge a scene without running it.
 
 usage: involve check SCENE [--out DIR] [--design] [--json] [--lay]
+                     [--lay-svg FILE]
 
 The start checks first, as involve run makes them (a particle cable,
 cables[], laid through a part; a guide face off its part's mesh), each
@@ -267,10 +268,23 @@ as a table.  SCENE as for involve run.
                     and with --design the command line is refused (64),
                     as the design check is not run.  Default: the design
                     check.
+  --lay-svg FILE    --lay, and the lay drawn into FILE as SVG (vector
+                    only, no raster): three orthographic views at one
+                    scale, third-angle, front (x across, z up) with top
+                    (x across, y up) above it and side (y across, z up)
+                    to its right.  Each cord is a <polyline> through its
+                    places, its points in world metres (as --json writes
+                    them) under the view's flipping group; each wrap's or
+                    drum's circle (a drum's at its take-off) a unit
+                    <circle> under the matrix that projects it, or the
+                    <line> it is seen edge-on.  The same lay writes the
+                    same bytes.  A scene with no tendons section writes
+                    the three views empty.  74 when FILE is not written,
+                    and then stdout holds nothing.  Default: no picture.
 
 exit status: 0 the scene may start, 1 (--lay) its lay failed as a run's
 would, 2 it would be refused, 64 usage, 65 the scene is not valid, 74 a
-file not read.
+file not read (or --lay-svg's not written).
 ";
 
 /// `involve help guides` (rung AK.2 of 1.25.0).

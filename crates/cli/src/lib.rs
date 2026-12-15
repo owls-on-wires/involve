@@ -1964,12 +1964,13 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         let _ = writeln!(
             err,
             "involve check: {msg}\nusage: involve check scene.json|x.iscene|x.isim [--out DIR] \
-             [--design] [--json] [--lay]"
+             [--design] [--json] [--lay] [--lay-svg FILE]"
         );
         EXIT_USAGE
     };
     let (mut scene, mut dir) = (None, None);
     let (mut design, mut json, mut lay) = (false, false, false);
+    let mut svg: Option<std::path::PathBuf> = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -1980,6 +1981,14 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             "--design" => design = true,
             "--json" => json = true,
             "--lay" => lay = true,
+            // rung AK.12: the lay's picture beside it, so --lay-svg is --lay too
+            "--lay-svg" => match it.next() {
+                Some(f) => {
+                    svg = Some(std::path::PathBuf::from(f));
+                    lay = true;
+                }
+                None => return usage(err, "--lay-svg needs a file"),
+            },
             s if s.starts_with('-') => return usage(err, &format!("unknown option {s:?}")),
             s => {
                 if scene.is_some() {
@@ -2011,6 +2020,13 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     // rung AK.11: a scene with no cords lays nothing; said, and not an error (the start
     // checks are a particle scene's own, which `--lay` does not ask for)
     if lay && sc.tendons.is_none() {
+        // rung AK.12: the picture is written still, its three views empty, so a
+        // status of 0 always means the file is there
+        if let Some(file) = &svg
+            && let Err(code) = lay::write_svg(&lay::Lay::default(), &scene, file, err)
+        {
+            return code;
+        }
         let _ = write!(out, "{}", lay::untendoned(&scene, json));
         return 0;
     }
@@ -2084,7 +2100,7 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             if lay {
                 // rung AK.11: the lay in place of the design check, its line on stderr
                 let _ = writeln!(err, "{pass}");
-                return lay::print(&sc, &scene, json, out, err);
+                return lay::print(&sc, &scene, json, svg.as_deref(), out, err);
             }
             if json {
                 let _ = writeln!(err, "{pass}");

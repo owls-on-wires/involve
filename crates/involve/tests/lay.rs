@@ -392,3 +392,286 @@ fn under_lay_a_start_checks_refusal_is_on_stderr_only() {
     assert!(err.contains("guide_off_mesh"), "{err}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+// ---- rung AK.12: `--lay-svg FILE`, the lay drawn ----
+
+/// One element of the picture: its tag name, the view it is in (its
+/// `data-view`, `data-across` and `data-up`), and the tag's text.
+struct Element {
+    name: String,
+    view: Option<(String, usize, usize)>,
+    tag: String,
+}
+
+/// An attribute's value in one tag's text.
+fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    let key = format!(" {name}=\"");
+    let i = tag.find(&key)? + key.len();
+    let j = tag[i..].find('"')? + i;
+    Some(&tag[i..j])
+}
+
+fn axis(name: &str) -> usize {
+    ["x", "y", "z"]
+        .iter()
+        .position(|a| *a == name)
+        .unwrap_or_else(|| panic!("not an axis: {name}"))
+}
+
+/// The picture's elements in order, each with the view it sits in.
+fn elements(svg: &str) -> Vec<Element> {
+    let mut view = None;
+    let mut v = Vec::new();
+    for piece in svg.split('<').skip(1) {
+        let tag = piece.split('>').next().unwrap().to_string();
+        let name = tag
+            .split(|c: char| c.is_whitespace() || c == '/')
+            .next()
+            .unwrap()
+            .to_string();
+        if name == "g"
+            && let Some(n) = attr(&tag, "data-view")
+        {
+            view = Some((
+                n.to_string(),
+                axis(attr(&tag, "data-across").unwrap()),
+                axis(attr(&tag, "data-up").unwrap()),
+            ));
+        }
+        v.push(Element {
+            name,
+            view: view.clone(),
+            tag,
+        });
+    }
+    v
+}
+
+fn nums(s: &str) -> Vec<f64> {
+    s.split([' ', ','])
+        .filter(|x| !x.is_empty())
+        .map(|x| x.parse::<f64>().unwrap_or_else(|e| panic!("{x:?}: {e}")))
+        .collect()
+}
+
+/// The three views the help names, in its words: front (x across, z up),
+/// top (x, y), side (y, z).
+const VIEWS: [(&str, usize, usize); 3] = [("front", 0, 2), ("top", 0, 1), ("side", 1, 2)];
+
+/// `--lay-svg`'s picture against `--lay --json`'s document (the pass line):
+/// three views, as the help names them; in each, a cord's `<polyline>`
+/// points are its places (a closed cord's first again at its end) under
+/// the view's projection, bit for bit; each curved node (a wrap's three
+/// places, or a drum) has its circle, and its places mapped back through
+/// the circle's matrix are on the unit circle (seen edge-on, on its
+/// segment); no raster.  The count of polyline points and circles checked.
+fn the_picture_is_the_documents(name: &str, svg: &str, doc: &Json) -> (usize, usize) {
+    assert!(svg.starts_with("<?xml"), "{name}: not an SVG document");
+    for raster in ["<image", "data:", "base64", "<foreignObject"] {
+        assert!(!svg.contains(raster), "{name}: the picture holds {raster}");
+    }
+    let els = elements(svg);
+    let views: Vec<(String, usize, usize)> = els
+        .iter()
+        .filter(|e| e.name == "g" && attr(&e.tag, "data-view").is_some())
+        .map(|e| e.view.clone().unwrap())
+        .collect();
+    let want: Vec<(String, usize, usize)> = VIEWS
+        .iter()
+        .map(|(n, h, v)| ((*n).to_string(), *h, *v))
+        .collect();
+    assert_eq!(views, want, "{name}: the views");
+    let cables = arr(doc.get("cables").unwrap());
+    let (mut points, mut circles) = (0, 0);
+    for (view, h, v) in &want {
+        let here = |kind: &str| -> Vec<&Element> {
+            els.iter()
+                .filter(|e| e.name == kind && e.view.as_ref().is_some_and(|w| &w.0 == view))
+                .collect()
+        };
+        let lines = here("polyline");
+        assert_eq!(
+            lines.len(),
+            cables.len(),
+            "{name} {view}: one polyline a cord"
+        );
+        for (ci, (c, el)) in cables.iter().zip(&lines).enumerate() {
+            assert_eq!(attr(&el.tag, "data-cord"), Some(ci.to_string().as_str()));
+            let mut want: Vec<[u64; 2]> = arr(c.get("nodes").unwrap())
+                .iter()
+                .flat_map(|n| arr(n.get("places").unwrap()).iter().map(common::v3))
+                .map(|p| [p[*h].to_bits(), p[*v].to_bits()])
+                .collect();
+            if c.get("closed") == Some(&Json::Bool(true))
+                && let Some(&p0) = want.first()
+            {
+                want.push(p0);
+            }
+            let got: Vec<[u64; 2]> = nums(attr(&el.tag, "points").unwrap())
+                .chunks(2)
+                .map(|p| [p[0].to_bits(), p[1].to_bits()])
+                .collect();
+            assert_eq!(
+                got, want,
+                "{name} {view}: cord {ci}'s polyline is not its places projected"
+            );
+            points += got.len();
+        }
+        // the curved nodes' circles
+        let mut drawn: Vec<&Element> = here("circle");
+        drawn.extend(here("line"));
+        let mut curved = 0;
+        for (ci, c) in cables.iter().enumerate() {
+            for (k, n) in arr(c.get("nodes").unwrap()).iter().enumerate() {
+                let places: Vec<[f64; 2]> = arr(n.get("places").unwrap())
+                    .iter()
+                    .map(common::v3)
+                    .map(|p| [p[*h], p[*v]])
+                    .collect();
+                if places.len() != 3 && n.get("type").and_then(Json::as_str) != Some("drum") {
+                    continue;
+                }
+                curved += 1;
+                let (cs, ks) = (ci.to_string(), k.to_string());
+                let el = drawn
+                    .iter()
+                    .find(|e| {
+                        attr(&e.tag, "data-cord") == Some(cs.as_str())
+                            && attr(&e.tag, "data-node") == Some(ks.as_str())
+                    })
+                    .unwrap_or_else(|| panic!("{name} {view}: cord {ci} node {k}: no circle"));
+                for p in &places {
+                    on_circle(name, view, el, *p);
+                }
+                circles += 1;
+            }
+        }
+        assert_eq!(
+            drawn.len(),
+            curved,
+            "{name} {view}: one circle a curved node"
+        );
+    }
+    (points, circles)
+}
+
+/// `p` (a place, projected) lies on the circle `el` draws: through the
+/// inverse of a `<circle>`'s matrix at unit distance from its centre, or
+/// on a `<line>`'s segment; to 1e-9 of the circle's size (a few roundings
+/// of the matrix's arithmetic).
+#[expect(
+    clippy::many_single_char_names,
+    reason = "an SVG matrix's six entries by SVG's own names, a to f"
+)]
+fn on_circle(name: &str, view: &str, el: &Element, p: [f64; 2]) {
+    if el.name == "circle" {
+        let t = attr(&el.tag, "transform").unwrap();
+        let m = nums(t.trim_start_matches("matrix(").trim_end_matches(')'));
+        let [a, b, c, d, e, f] = m[..] else {
+            panic!("{name} {view}: matrix {t}")
+        };
+        let det = a * d - b * c;
+        assert!(det != 0.0, "{name} {view}: a singular circle {t}");
+        let (x, y) = (p[0] - e, p[1] - f);
+        let (u, w) = ((d * x - c * y) / det, (a * y - b * x) / det);
+        let off = (u.hypot(w) - 1.0).abs();
+        assert!(
+            off < 1e-9,
+            "{name} {view}: {p:?} is {off:e} off its circle {t}"
+        );
+    } else {
+        let g = |k| attr(&el.tag, k).unwrap().parse::<f64>().unwrap();
+        let (x1, y1, x2, y2) = (g("x1"), g("y1"), g("x2"), g("y2"));
+        let len = (x2 - x1).hypot(y2 - y1);
+        let cross = ((x2 - x1) * (p[1] - y1) - (y2 - y1) * (p[0] - x1)).abs() / len;
+        let along = ((x2 - x1) * (p[0] - x1) + (y2 - y1) * (p[1] - y1)) / (len * len);
+        assert!(
+            cross < 1e-9 * len && (-1e-9..=1.0 + 1e-9).contains(&along),
+            "{name} {view}: {p:?} is off its edge-on circle {}",
+            el.tag
+        );
+    }
+}
+
+/// The pass line: for every docs example with tendons, `check --lay-svg
+/// FILE` writes the picture of `--lay --json`'s places under each view's
+/// projection, with stdout `--lay --json`'s own; two runs write the same
+/// bytes.
+#[test]
+fn the_svg_is_the_lays_places_projected_and_the_same_bytes_twice() {
+    let dir = std::env::temp_dir().join(format!("involve-lay-svg-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut circles_seen = 0;
+    for scene in tendon_examples() {
+        let s = scene.to_str().unwrap();
+        let name = scene
+            .parent()
+            .unwrap()
+            .file_name()
+            .unwrap()
+            .to_string_lossy();
+        let (code, json, err) = involve(&["check", s, "--lay", "--json"]);
+        assert_eq!(code, 0, "{err}");
+        let doc = loads(&json).unwrap();
+        let mut bytes = Vec::new();
+        for run in ["a", "b"] {
+            let file = dir.join(format!("{name}-{run}.svg"));
+            let f = file.to_str().unwrap();
+            let (code, out, err) = involve(&["check", s, "--json", "--lay-svg", f]);
+            assert_eq!(code, 0, "{name}: --lay-svg exit {code}\n{err}");
+            assert_eq!(
+                out, json,
+                "{name}: --lay-svg's stdout is not --lay --json's"
+            );
+            bytes.push(std::fs::read(&file).unwrap());
+        }
+        assert!(
+            bytes[0] == bytes[1],
+            "{name}: two runs wrote different pictures"
+        );
+        let svg = String::from_utf8(bytes.swap_remove(0)).unwrap();
+        let (points, circles) = the_picture_is_the_documents(&name, &svg, &doc);
+        println!("{name}: 3 views, {points} polyline points, {circles} circles: equal");
+        circles_seen += circles;
+    }
+    assert!(circles_seen > 0, "no docs example with a wrap or a drum");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A scene with no tendons section writes the three views, empty, and
+/// exits 0; a picture not written is 74 with stdout empty; `--lay-svg`
+/// with no file, or beside `--design`, is usage (64).
+#[test]
+fn the_svg_of_no_tendons_is_three_empty_views_and_a_file_not_written_is_74() {
+    let dir = std::env::temp_dir().join(format!("involve-lay-svg-no-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let scene = root().join("crates/scene/tests/fixtures/scene_v2_body.json");
+    let s = scene.to_str().unwrap();
+    let file = dir.join("none.svg");
+    let (code, out, err) = involve(&["check", s, "--lay-svg", file.to_str().unwrap()]);
+    assert_eq!(code, 0, "{out}\n{err}");
+    assert_eq!(out, format!("{s}: no tendons section: nothing is laid\n"));
+    let svg = std::fs::read_to_string(&file).unwrap();
+    let doc = loads(r#"{"cables": []}"#).unwrap();
+    assert_eq!(
+        the_picture_is_the_documents("no tendons", &svg, &doc),
+        (0, 0)
+    );
+
+    let three = root().join("docs/examples/3-capstan/scene.json");
+    let t = three.to_str().unwrap();
+    let missing = dir.join("no-such-folder/x.svg");
+    let (code, out, err) = involve(&["check", t, "--lay-svg", missing.to_str().unwrap()]);
+    assert_eq!(code, 74, "{out}\n{err}");
+    assert_eq!(
+        out, "",
+        "stdout holds nothing when the picture is not written"
+    );
+    assert!(err.contains("involve check: --lay-svg: "), "{err}");
+
+    let (code, out, _) = involve(&["check", t, "--lay-svg"]);
+    assert_eq!((code, out.as_str()), (64, ""));
+    let (code, out, _) = involve(&["check", t, "--design", "--lay-svg", file.to_str().unwrap()]);
+    assert_eq!((code, out.as_str()), (64, ""));
+    let _ = std::fs::remove_dir_all(&dir);
+}

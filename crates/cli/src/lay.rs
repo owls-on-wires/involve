@@ -26,6 +26,7 @@
 
 use std::fmt::Write as _;
 use std::io::Write;
+use std::path::Path;
 
 use involve_geom::num::V3;
 use involve_geom::route::NodeGeom;
@@ -50,6 +51,26 @@ pub struct Node {
     /// Its places in the world (m): one, or a wrap's three (in-tangent
     /// point, marker, out-tangent point).
     pub places: Vec<V3>,
+    /// A curved node's (a wrap's or a drum's) circle in the world at the
+    /// lay; `None` for an end or a via (rung AK.12: what `--lay-svg`
+    /// draws round the node).
+    pub circle: Option<Ring>,
+}
+
+/// A curved node's circle in the world (rung AK.12): the same evaluation's
+/// centre and basis (`NodeWorld`'s `c`, `a`, `e1`, `e2`) and its radius.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ring {
+    /// Its centre on the axis (m).
+    pub c: V3,
+    /// Its unit axis.
+    pub a: V3,
+    /// Where its angles are measured from (unit, across the axis).
+    pub e1: V3,
+    /// `a x e1`.
+    pub e2: V3,
+    /// The cord's centre radius (m).
+    pub r: f64,
 }
 
 /// One segment at the lay: segment j runs from node j to node j + 1 (a
@@ -87,7 +108,7 @@ pub struct Contact {
 }
 
 /// The scene at the lay.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Lay {
     /// The cords, in `tendons.cables` order.
     pub cords: Vec<Cord>,
@@ -140,6 +161,13 @@ pub fn lay(sc: &Scene) -> Result<Lay, involve_tendon::Error> {
                     .unwrap_or_default(),
                 kind: c.types.get(k).copied().unwrap_or_default().to_string(),
                 places: places(&n.geom, w),
+                circle: n.circle().map(|ci| Ring {
+                    c: w.c,
+                    a: w.a,
+                    e1: w.e1,
+                    e2: w.e2,
+                    r: ci.r,
+                }),
             })
             .collect();
         let segments = s
@@ -327,13 +355,356 @@ impl Lay {
     }
 }
 
+/// The three views `--lay-svg` draws (rung AK.12), third-angle as a
+/// drawing office lays them: each its name, the world axis drawn across
+/// (to the right) and the one drawn up.  Front looks along +y, top down
+/// -z, the right side along -x.
+pub const VIEWS: [(&str, usize, usize); 3] = [("front", 0, 2), ("top", 0, 1), ("side", 1, 2)];
+
+/// The axes' names, for the views' labels.
+const AXES: [&str; 3] = ["x", "y", "z"];
+
+/// The margin round the drawing, as a fraction of its largest extent: so
+/// a cord on its bounds is not drawn on a view's frame.
+const PAD: f64 = 0.08;
+
+/// The band above each view that holds its label, and the gap between
+/// views, as a fraction of the largest extent.
+const BAND: f64 = 0.12;
+
+/// The extent of a lay with none (one point, or no cords): a centimetre,
+/// so the picture still has a size.
+const POINT_EXTENT: f64 = 0.01;
+
+/// The picture's larger side in pixels (its `width` or `height`; the
+/// drawing itself is in metres, its `viewBox`).
+const PIXELS: f64 = 960.0;
+
+/// A float in the picture: Python's repr, the shortest digits that read
+/// back to the same number, as `--lay --json` writes its places.
+fn num(x: f64) -> String {
+    involve_scene::json::py_float_repr(x)
+}
+
+/// Text for an attribute or an element: `&`, `<`, `>`, `"`, `'` escaped.
+fn xml(s: &str) -> String {
+    let mut o = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '&' => o.push_str("&amp;"),
+            '<' => o.push_str("&lt;"),
+            '>' => o.push_str("&gt;"),
+            '"' => o.push_str("&quot;"),
+            '\'' => o.push_str("&apos;"),
+            c => o.push(c),
+        }
+    }
+    o
+}
+
+/// A node's circle as `--lay-svg` draws it: a wrap's as laid; a drum's
+/// moved along its axis to its take-off's station, so the take-off (on
+/// the helix, not the drum's reference circle) lies on the circle drawn.
+fn drawn(n: &Node) -> Option<Ring> {
+    let ring = n.circle?;
+    // a drum has its one place, the take-off; a wrap its three
+    if let [p] = n.places.as_slice() {
+        let d = involve_geom::num::sub(*p, ring.c);
+        let s = involve_geom::num::dot(d, ring.a);
+        return Some(Ring {
+            c: involve_geom::num::add(ring.c, involve_geom::num::scale(s, ring.a)),
+            ..ring
+        });
+    }
+    Some(ring)
+}
+
+/// The picture's frame: the padded bounds (m), the band above each view,
+/// and the page's width and height (m).
+struct Frame {
+    lo: V3,
+    hi: V3,
+    band: f64,
+    page: (f64, f64),
+}
+
+impl Frame {
+    /// The bounds of every place and every circle's extent along each
+    /// axis, padded ([`PAD`]); a lay with no extent gets [`POINT_EXTENT`].
+    fn new<'a>(places: impl Iterator<Item = &'a V3>, rings: &[(usize, usize, Ring)]) -> Frame {
+        let mut lo = [f64::INFINITY; 3];
+        let mut hi = [f64::NEG_INFINITY; 3];
+        let mut take = |p: V3, half: V3| {
+            for k in 0..3 {
+                lo[k] = lo[k].min(p[k] - half[k]);
+                hi[k] = hi[k].max(p[k] + half[k]);
+            }
+        };
+        for p in places {
+            take(*p, [0.0; 3]);
+        }
+        for (_, _, ring) in rings {
+            // a circle about the unit axis a reaches r sqrt(1 - a_k^2) along axis k
+            take(
+                ring.c,
+                ring.a
+                    .map(|ak| ring.r.abs() * (1.0 - ak * ak).max(0.0).sqrt()),
+            );
+        }
+        if !lo[0].is_finite() {
+            lo = [0.0; 3];
+            hi = [0.0; 3];
+        }
+        let ext = (0..3).map(|k| hi[k] - lo[k]).fold(0.0, f64::max);
+        let ext = if ext > 0.0 { ext } else { POINT_EXTENT };
+        let (pad, band) = (PAD * ext, BAND * ext);
+        let lo = lo.map(|x| x - pad);
+        let hi = hi.map(|x| x + pad);
+        let w = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
+        Frame {
+            lo,
+            hi,
+            band,
+            page: (w[0] + band + w[1], band + w[1] + band + w[2]),
+        }
+    }
+
+    /// The width of the drawing along axis `k` (m).
+    fn width(&self, k: usize) -> f64 {
+        self.hi[k] - self.lo[k]
+    }
+
+    /// Each view's box on the page (left, top) and the translation of its
+    /// flip, world (across, up) going to (across + tx, ty - up): in
+    /// [`VIEWS`]' order, the front below the top view (x in one column),
+    /// the side right of the front (z in one row).
+    fn boxes(&self) -> [(f64, f64, f64, f64); 3] {
+        let (band, lo, hi) = (self.band, self.lo, self.hi);
+        let (wx, wy) = (self.width(0), self.width(1));
+        let row = 2.0 * band + wy;
+        [
+            (0.0, row, -lo[0], row + hi[2]),
+            (0.0, band, -lo[0], band + hi[1]),
+            (wx + band, row, wx + band - lo[1], row + hi[2]),
+        ]
+    }
+}
+
+impl Lay {
+    /// `--lay-svg`'s picture (rung AK.12): the cords' polylines through
+    /// their places (a closed cord's first again at its end) and their
+    /// curved nodes' circles, in three orthographic views at one scale,
+    /// third-angle (the top view above the front, the side to its right).
+    ///
+    /// Each view is a group whose `transform` flips y and places it, so its
+    /// points are written in world metres as they are: a `<polyline>` a
+    /// cord (`data-cord`, its index in `cables`) whose points are its
+    /// places' (across, up) coordinates in the digits `--lay --json`
+    /// writes; a circle the unit `<circle>` under the `matrix` that maps it
+    /// onto the projected circle (`data-cord`, `data-node`), or the
+    /// `<line>` it projects to seen edge-on.  The bytes depend on the lay
+    /// alone.
+    ///
+    /// # Errors
+    ///
+    /// A place or a circle that is not a finite number (a lay that has
+    /// one draws nothing).
+    pub fn svg(&self, scene: &str) -> Result<String, String> {
+        let rings: Vec<(usize, usize, Ring)> = self
+            .cords
+            .iter()
+            .enumerate()
+            .flat_map(|(ci, c)| {
+                c.nodes
+                    .iter()
+                    .enumerate()
+                    .filter_map(move |(k, n)| drawn(n).map(|ring| (ci, k, ring)))
+            })
+            .collect();
+        let finite = |v: &V3| v.iter().all(|x| x.is_finite());
+        let places = self
+            .cords
+            .iter()
+            .flat_map(|c| c.nodes.iter().flat_map(|n| n.places.iter()));
+        if !places.clone().all(finite)
+            || !rings.iter().all(|(_, _, ring)| {
+                [ring.c, ring.a, ring.e1, ring.e2].iter().all(finite) && ring.r.is_finite()
+            })
+        {
+            return Err(
+                "the lay has a place or a circle that is not a finite number; \
+                        no picture is drawn"
+                    .into(),
+            );
+        }
+        let frame = Frame::new(places, &rings);
+        let (page_w, page_h) = frame.page;
+        let px = PIXELS / page_w.max(page_h);
+        let mut s = String::new();
+        let _ = writeln!(s, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
+        let _ = writeln!(
+            s,
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{:.0}\" height=\"{:.0}\" \
+             viewBox=\"0 0 {} {}\">",
+            page_w * px,
+            page_h * px,
+            num(page_w),
+            num(page_h)
+        );
+        let _ = writeln!(
+            s,
+            "<title>{}: the lay (a run's frame 0), front, top and side, in metres</title>",
+            xml(scene)
+        );
+        let _ = writeln!(
+            s,
+            "<rect x=\"0\" y=\"0\" width=\"{}\" height=\"{}\" fill=\"#ffffff\"/>",
+            num(page_w),
+            num(page_h)
+        );
+        for (&view, &place) in VIEWS.iter().zip(&frame.boxes()) {
+            self.view(&mut s, &frame, view, place, &rings);
+        }
+        let _ = writeln!(s, "</svg>");
+        Ok(s)
+    }
+
+    /// One view: its label, its box, and in its flipping group the circles,
+    /// then the cords over them.
+    fn view(
+        &self,
+        s: &mut String,
+        frame: &Frame,
+        (name, h, v): (&str, usize, usize),
+        (left, top, tx, ty): (f64, f64, f64, f64),
+        rings: &[(usize, usize, Ring)],
+    ) {
+        let band = frame.band;
+        let _ = writeln!(
+            s,
+            "<g data-view=\"{name}\" data-across=\"{}\" data-up=\"{}\">",
+            AXES[h], AXES[v]
+        );
+        let _ = writeln!(
+            s,
+            "<text x=\"{}\" y=\"{}\" font-family=\"sans-serif\" font-size=\"{}\" \
+             fill=\"#333333\">{name}: {} across, {} up (m)</text>",
+            num(left),
+            num(top - 0.3 * band),
+            num(0.45 * band),
+            AXES[h],
+            AXES[v]
+        );
+        let _ = writeln!(
+            s,
+            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"none\" \
+             stroke=\"#c8c8c8\" stroke-width=\"1\" vector-effect=\"non-scaling-stroke\"/>",
+            num(left),
+            num(top),
+            num(frame.width(h)),
+            num(frame.width(v))
+        );
+        let _ = writeln!(
+            s,
+            "<g transform=\"matrix(1 0 0 -1 {} {})\">",
+            num(tx),
+            num(ty)
+        );
+        for (ci, k, ring) in rings {
+            circle(s, (*ci, *k), ring, (h, v));
+        }
+        for (ci, c) in self.cords.iter().enumerate() {
+            let mut pts: Vec<&V3> = c.nodes.iter().flat_map(|n| n.places.iter()).collect();
+            if c.closed
+                && let Some(&p0) = pts.first()
+            {
+                pts.push(p0);
+            }
+            let points: Vec<String> = pts
+                .iter()
+                .map(|p| format!("{},{}", num(p[h]), num(p[v])))
+                .collect();
+            let _ = writeln!(
+                s,
+                "<polyline data-cord=\"{ci}\" points=\"{}\" fill=\"none\" stroke=\"#1f5fa8\" \
+                 stroke-width=\"2\" stroke-linejoin=\"round\" \
+                 vector-effect=\"non-scaling-stroke\"><title>cord {}</title></polyline>",
+                points.join(" "),
+                xml(&c.name)
+            );
+        }
+        let _ = writeln!(s, "</g>\n</g>");
+    }
+}
+
+/// One circle (cord `ci`'s node `k`) in a view whose across and up axes
+/// are `h` and `v`: the unit circle under the matrix whose columns are the
+/// projected `r e1`, `r e2` and the projected centre; seen edge-on (that
+/// matrix singular, which SVG does not draw) the segment it projects to.
+fn circle(s: &mut String, (ci, k): (usize, usize), ring: &Ring, (h, v): (usize, usize)) {
+    let col1 = (ring.r * ring.e1[h], ring.r * ring.e1[v]);
+    let col2 = (ring.r * ring.e2[h], ring.r * ring.e2[v]);
+    let style = "fill=\"none\" stroke=\"#9a9a9a\" stroke-width=\"1\" \
+                 vector-effect=\"non-scaling-stroke\"";
+    if col1.0 * col2.1 - col1.1 * col2.0 != 0.0 {
+        let _ = writeln!(
+            s,
+            "<circle data-cord=\"{ci}\" data-node=\"{k}\" cx=\"0\" cy=\"0\" r=\"1\" \
+             transform=\"matrix({} {} {} {} {} {})\" {style}/>",
+            num(col1.0),
+            num(col1.1),
+            num(col2.0),
+            num(col2.1),
+            num(ring.c[h]),
+            num(ring.c[v])
+        );
+        return;
+    }
+    // edge-on: both columns along one line; the circle's points c' + cos t col1
+    // + sin t col2 reach |(col1, col2)| either side of c' along it
+    let along = if col1.0.hypot(col1.1) >= col2.0.hypot(col2.1) {
+        col1
+    } else {
+        col2
+    };
+    let norm = along.0.hypot(along.1);
+    if norm == 0.0 {
+        return;
+    }
+    let reach = col1.0.hypot(col1.1).hypot(col2.0.hypot(col2.1));
+    let (dx, dy) = (reach * along.0 / norm, reach * along.1 / norm);
+    let _ = writeln!(
+        s,
+        "<line data-cord=\"{ci}\" data-node=\"{k}\" x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" \
+         {style}/>",
+        num(ring.c[h] - dx),
+        num(ring.c[v] - dy),
+        num(ring.c[h] + dx),
+        num(ring.c[v] + dy)
+    );
+}
+
 /// `--lay` once the start checks pass: the lay on `out` (a table, or
 /// under `json` the document) and 0, or the tendon mode's refusal on `err`
 /// with `involve run`'s status for it (65 the scene, 1 a lay that fails
-/// as a run's first evaluation would).
-pub fn print(sc: &Scene, scene: &str, json: bool, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+/// as a run's first evaluation would).  With `svg` (`--lay-svg FILE`,
+/// rung AK.12) the picture is written to FILE whole first; a picture not
+/// written is 74 with nothing on `out`.
+pub fn print(
+    sc: &Scene,
+    scene: &str,
+    json: bool,
+    svg: Option<&Path>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     match lay(sc) {
         Ok(l) => {
+            if let Some(file) = svg
+                && let Err(code) = write_svg(&l, scene, file, err)
+            {
+                return code;
+            }
             let text = if json { l.json(scene) } else { l.table(scene) };
             let _ = write!(out, "{text}");
             0
@@ -343,6 +714,27 @@ pub fn print(sc: &Scene, scene: &str, json: bool, out: &mut dyn Write, err: &mut
             crate::setup_status(&e)
         }
     }
+}
+
+/// `--lay-svg FILE`: the picture written whole (`involve_atomic`), or the
+/// status and its line on `err` (1 a lay with a place that is not a
+/// number, 74 a file not written).
+///
+/// # Errors
+///
+/// The exit status, its reason written on `err`.
+pub fn write_svg(l: &Lay, scene: &str, file: &Path, err: &mut dyn Write) -> Result<(), i32> {
+    let bytes = match l.svg(scene) {
+        Ok(b) => b,
+        Err(e) => {
+            let _ = writeln!(err, "involve check: {scene}: {e}");
+            return Err(crate::EXIT_STOPPED);
+        }
+    };
+    involve_atomic::write_file(file, bytes.as_bytes()).map_err(|e| {
+        let _ = writeln!(err, "involve check: --lay-svg: {e}");
+        crate::EXIT_IO
+    })
 }
 
 /// What `--lay` prints for a scene with no `tendons` section: the line,
@@ -394,6 +786,7 @@ mod tests {
                     body: "B".into(),
                     kind: "end".into(),
                     places: vec![[0.0; 3]],
+                    circle: None,
                 }],
                 segments: vec![Segment {
                     length: 1.0,
