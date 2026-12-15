@@ -586,3 +586,15 @@ AK.4,5.8,6cab1543
 # hint, took 5.0 s (1,172,824 KB): the hint's fit, of cylinders alone, is
 # the other 2.5 s. Not a budget.
 AK.5,7.5,0d604a77
+# AK.14 (the close, 1.25.0): the AK.4 row's measure again, so the two
+# compare: `involve guides` on mk2's B-1fce1caa6037.stl (2,659,610 facets)
+# with --json, the release binary built from the tree of the version's
+# commit named (it says b06245a495aa-dirty, built before that commit; its
+# code is AK.13b's, b06245a4, with AK.6's helix and the hint, the lay and
+# the refusals' wording since AK.4), the least of three wall times (5.30,
+# 5.28, 5.28 s) under a load average of about 3;
+# peak resident set 1,203,560 to 1,229,964 KB; 344 guides printed, 83
+# withheld, 5950 regions unfitted, mesh_deflection 2.494057208159572e-7 m
+# inferred, the three outputs byte-identical. The instruction count is
+# tests/budgets.toml's [instructions.guides_largest]. Not a budget.
+AK.14,5.28,cfcae667
