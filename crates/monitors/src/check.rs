@@ -38,8 +38,9 @@ use involve_geom::mesh::MeshQuery;
 use involve_geom::num::{
     V3, add, cross, dot, norm, np_linspace, pairwise_sum, py_max, py_min, py_round, scale, sub,
 };
-use involve_scene::Scene;
+use involve_scene::error::Path;
 use involve_scene::json::Json;
+use involve_scene::{Scene, SceneError};
 use involve_tendon::interp::interp;
 
 use crate::event::{Event, Value};
@@ -62,6 +63,33 @@ impl CheckError {
     pub fn data(message: String) -> Self {
         CheckError(message, Cause::Data)
     }
+
+    /// The refusal of the scene's field at `path` (rung AK.10, 1.25.0's item 8, part 2) in the
+    /// reader's own form, `path: expected X; found Y; adjust: Z` (`SceneError`'s `Display`, so
+    /// the two never differ), with its cause.  Every message this module makes is made here.
+    #[must_use]
+    pub fn refuse(
+        path: &Path,
+        found: impl Into<String>,
+        expected: impl Into<String>,
+        adjust: impl Into<String>,
+        cause: Cause,
+    ) -> Self {
+        CheckError(
+            SceneError::new(path, found, expected, adjust).to_string(),
+            cause,
+        )
+    }
+}
+
+/// `bodies[i](name)`, body `b`'s path as the reader writes it.
+fn body_at(scene: &Scene, b: &involve_scene::Body) -> Path {
+    let i = scene
+        .bodies
+        .iter()
+        .position(|x| std::ptr::eq(x, b))
+        .unwrap_or(0);
+    Path::root().key("bodies").item(i, Some(&b.name))
 }
 
 impl std::fmt::Display for CheckError {
@@ -95,12 +123,29 @@ fn load_mesh(
             // container's member); the label only when it has none
             .map_err(|e| {
                 let cause = e.cause;
-                let message = if e.file.is_some() {
+                let found = if e.file.is_some() {
                     e.to_string()
                 } else {
                     format!("{label}: {e}")
                 };
-                CheckError(message, cause)
+                // rung AK.10: the body's `mesh` named, and what to do by whose fault it is
+                let adjust = match cause {
+                    Cause::Io => {
+                        "point `mesh` at an STL file this user can read (a path relative to the \
+                         scene's folder), or make the file readable"
+                    }
+                    Cause::Data => {
+                        "export the part again as an STL (binary or ASCII), in metres and the \
+                         body's frame, or point `mesh` at one that reads"
+                    }
+                };
+                CheckError::refuse(
+                    &body_at(scene, b).key("mesh"),
+                    found,
+                    "an STL mesh that reads",
+                    adjust,
+                    cause,
+                )
             }),
     )
 }
@@ -203,14 +248,14 @@ pub fn stops_opposed(scene: &Scene) -> Result<(), CheckError> {
     if scene.solver.mode != involve_scene::Mode::Tendon {
         return Ok(());
     }
-    for s in &scene.scenario.stops {
+    for (i, s) in scene.scenario.stops.iter().enumerate() {
         if let (Some(na), Some(nb)) = (normal(&s.body_a, &s.face_a), normal(&s.body_b, &s.face_b))
             && dot(na, nb) > involve_geom::consts::STOP_OPPOSED
         {
-            return Err(CheckError::data(format!(
-                "stop {}.{}|{}.{}: the faces do not face each other (normals not opposed)",
-                s.body_a, s.face_a, s.body_b, s.face_b
-            )));
+            // the model's own refusal, path and adjustment (rung AK.10): one text, two places
+            return Err(CheckError::data(
+                involve_tendon::model::stop_not_opposed(scene, i).to_string(),
+            ));
         }
     }
     Ok(())
@@ -243,12 +288,34 @@ pub fn particles(scene: &Scene, c: &involve_scene::Cable) -> Result<Particles, C
         (c.points.clone(), s)
     } else {
         resample(&c.points, scene.solver.spacing).ok_or_else(|| {
-            CheckError::data(format!(
-                "cable {}: its points at solver.spacing {:e} m are more than {} particles",
-                c.name,
-                scene.solver.spacing,
-                crate::guides::MAX_COUNT
-            ))
+            // the spacing the cable's length needs to stay within the count (rung AK.10)
+            let length: f64 = c.points.windows(2).map(|w| norm(sub(w[1], w[0]))).sum();
+            #[expect(
+                clippy::cast_precision_loss,
+                reason = "MAX_COUNT, a count far below 2^52"
+            )]
+            let least = length / crate::guides::MAX_COUNT as f64;
+            CheckError::refuse(
+                &Path::root().key("solver").key("spacing"),
+                format!(
+                    "{:e} m: cable {}'s points at solver.spacing {:e} m are more than {} particles",
+                    scene.solver.spacing,
+                    c.name,
+                    scene.solver.spacing,
+                    crate::guides::MAX_COUNT
+                ),
+                format!(
+                    "a spacing that lays each cable in at most {} particles",
+                    crate::guides::MAX_COUNT
+                ),
+                format!(
+                    "raise `spacing` to {least:e} m or more (cable {}'s length {length:e} m over \
+                     {}), or shorten the cable",
+                    c.name,
+                    crate::guides::MAX_COUNT
+                ),
+                Cause::Data,
+            )
         })?
     };
     let mut r = vec![c.diameter / 2.0; x.len()];
@@ -363,10 +430,14 @@ pub fn path_invalid(scene: &Scene) -> Result<Vec<Event>, CheckError> {
     for b in &scene.bodies {
         if let Some(label) = scene.mesh_label(b) {
             if !scene.mesh_exists(b) {
-                return Err(CheckError::data(format!(
-                    "body {}: its mesh {label} does not exist",
-                    b.name
-                )));
+                return Err(CheckError::refuse(
+                    &body_at(scene, b).key("mesh"),
+                    format!("body {}: its mesh {label} does not exist", b.name),
+                    "a mesh file that exists",
+                    "point `mesh` at the body's STL (a path relative to the scene's folder, or a \
+                     member of its container), or remove `mesh`",
+                    Cause::Data,
+                ));
             }
             paths.push(b);
         }
@@ -1130,9 +1201,15 @@ pub fn guide_verdicts(scene: &Scene) -> Result<Vec<GuideVerdict>, CheckError> {
         return Ok(Vec::new());
     }
     let declared = scene.mesh_deflection.ok_or_else(|| {
-        CheckError::data(
-            "guides_on_mesh: the scene has guides but no mesh_deflection (Python: float(None))"
-                .into(),
+        CheckError::refuse(
+            &Path::root().key("mesh_deflection"),
+            "nothing (the field is missing): guides_on_mesh: the scene has guides but no \
+             mesh_deflection (Python: float(None))",
+            "the meshes' chordal deflection (m), the floor guides_on_mesh judges a guide's \
+             distance to its mesh against",
+            "add the field `mesh_deflection`: the deflection the meshes were exported at (m); \
+             `involve guides MESH` prints the one it infers from a mesh",
+            Cause::Data,
         )
     })?;
     let sp = scene.solver.spacing;
@@ -1142,21 +1219,46 @@ pub fn guide_verdicts(scene: &Scene) -> Result<Vec<GuideVerdict>, CheckError> {
             continue;
         }
         let m = load_mesh(scene, b).ok_or_else(|| {
-            CheckError::data(format!(
-                "guides_on_mesh: bodies[{bi}]({}) has guides but no mesh",
-                b.name
-            ))
+            CheckError::refuse(
+                &body_at(scene, b).key("mesh"),
+                format!(
+                    "nothing: guides_on_mesh: bodies[{bi}]({}) has guides but no mesh",
+                    b.name
+                ),
+                "a mesh for a body with guides (guides_on_mesh holds each guide to it)",
+                "add `mesh`: the body's STL, in metres and its frame, or remove its `guides`",
+                Cause::Data,
+            )
         })??;
         let mj = MeshJudge::new(&m.vertices, &m.faces);
         for (i, g) in b.guides.iter().enumerate() {
             let mut v = mj.verdict(g, sp, declared).map_err(|e| {
                 // the guide as the scene reader names a field
-                // (`bodies[2](drum).guides[0](top)`)
-                let gl = g
-                    .name
-                    .as_deref()
-                    .map_or(String::new(), |n| format!("({n})"));
-                CheckError::data(format!("bodies[{bi}]({}).guides[{i}]{gl}: {}", b.name, e.0))
+                // (`bodies[2](drum).guides[0](top)`); the sampler's two refusals, an aperture with
+                // no outer radius and a guide out of all proportion to the step, each its fix
+                // (rung AK.10)
+                let at = body_at(scene, b).key("guides").item(i, g.name.as_deref());
+                let (at, adjust) = if e.0.contains("radius_out") {
+                    (
+                        at.key("radius_out"),
+                        "add the field `radius_out`: the outer radius of the face the hole is in \
+                         (m)",
+                    )
+                } else {
+                    (
+                        at,
+                        "bring the guide's extent, radius or angle span to its part's size (m and \
+                         rad: a millimetre written as a metre is 1000 times it), or raise \
+                         `solver.spacing`",
+                    )
+                };
+                CheckError::refuse(
+                    &at,
+                    e.0,
+                    "a guide the start check can sample at the scene's spacing",
+                    adjust,
+                    Cause::Data,
+                )
             })?;
             v.body.clone_from(&b.name);
             v.guide = i;
