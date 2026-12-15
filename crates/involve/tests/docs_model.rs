@@ -849,7 +849,11 @@ fn a_wraps_side_and_a_nodes_ref_are_as_the_page_says() {
     );
     let along = drum_ref("model_ref_along", "[1, 0, 0]", "[1, 0, 0]", below_x).unwrap_err();
     assert!(
-        along.starts_with("Some(65)") && along.contains("tendon c: a zero direction"),
+        along.starts_with("Some(65)")
+            && along.contains(
+                "tendons.cables[0](c).nodes[0](Drum).ref: expected a ref across the node's axis"
+            )
+            && along.contains("; adjust: set `ref` to a direction not along `axis`"),
         "{along}"
     );
 }
@@ -950,8 +954,11 @@ fn a_slide_naming_a_hinge_on_the_world_as_its_parent_is_refused() {
   "joints": [{{"body": "S", "parent": "{parent}", "mu": 0.3}}]}}}}"#
         )
     };
-    let words = "slide friction on S: its entry names the parent Plate, a hinge on the world \
-                 that does not carry S; a slide's parent for friction is the body it slides on";
+    // rung AK.10: the field's path as the reader writes it, then the words
+    let words = "tendons.joints[0](S).parent: expected the body the slide slides on for its \
+                 friction (a fixed body, a slide on the world, or its own bodies[].parent); \
+                 found slide friction on S: its entry names the parent Plate, a hinge on the \
+                 world that does not carry S; adjust: ";
     let (code, err, out) = launch("model_slide_on_hinge", &scene("Plate"));
     assert_eq!(code, Some(65), "{err}");
     assert!(err.contains(words), "{err}");

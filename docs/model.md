@@ -76,8 +76,9 @@ it: none, one (q), or since 1.19.0 two, three or six:
   `tendons.joints[]` entry ("Friction at a joint").
 - `driven`: a hinge whose motion a drive gives. It must have a drive (an
   `angle` table, a `velocity` or a `motor`); without one the scene is
-  refused (65) with "body B: driven without a drive (an angle table, a
-  velocity or a motor)". A `hinge` may have a drive too; `driven` only
+  refused (65) with "bodies[i](B).kind: expected a driven body with a
+  drive; found "driven", driven without a drive (an angle table, a
+  velocity or a motor); adjust: ...". A `hinge` may have a drive too; `driven` only
   insists on it.
 - `ball` (1.19.0): three coordinates, `rx`, `ry` and `rz`, the
   rotation vector phi of the body's turn about its `point`, in its
@@ -118,7 +119,7 @@ it: none, one (q), or since 1.19.0 two, three or six:
 Each of the four needs its `mass` and its `inertia`. Without its
 `inertia` it is refused (65) by name, as a hinge with nothing to move is
 (below): "bodies[i](B).inertia: expected an inertia about the com, body
-frame (kg m^2): a ball body turns with it; found nothing".
+frame (kg m^2): a ball body turns with it; found nothing; adjust: ...".
 A drive gives one of a cylindrical joint's or a universal's coordinates,
 named by its `on` (`"turn"` or `"travel"`, `"a"` or `"b"`): an `angle`
 table, in rad on a turn and m on a travel. A ball's and a free body's
@@ -204,15 +205,19 @@ What resists a joint's motion, its generalised mass:
 Left out, `com` is the body's origin and `inertia` is zero (the tendon
 mode does not compute them from the mesh). So a hinge whose `com` is on
 its axis and which has no `inertia` has nothing to move; a moving body
-with no mass about its joint is refused (65) with "body B: moves on its
-joint with no mass (or inertia about the axis)", unless an `angle` table
+with no mass about its joint is refused (65) with "bodies[i](B).mass:
+expected a mass (and an inertia about its axis if it turns) on a body
+that moves; found ...: moves on its joint with no mass (or inertia
+about the axis); adjust: ...", unless an `angle` table
 or a `velocity` gives its motion (a motor does not). A moving body whose
 `mass` would come from its `density` and mesh is refused by `involve
-check` and `involve run` alike (65, "body B: a mass from its mesh and
-density is not in the tendon mode; give the body its mass (kg), and its
-com and inertia if it turns"), and so is a fixed body that a parent
-carries, whose weight is on the parent ("... give the body its mass
-(kg): its parent carries its weight"): the tendon mode needs `mass`, and
+check` and `involve run` alike (65, "bodies[i](B).mass: expected a
+body's mass (kg): a mass from its mesh and density is not in the tendon
+mode; found nothing, beside a density ... and a mesh; adjust:
+give the body its mass (kg), and its com and inertia if it turns"), and
+so is a fixed body that a parent carries, whose weight is on the parent
+("...; adjust: give the body its mass (kg): its parent carries its
+weight"): the tendon mode needs `mass`, and
 reads no `density` beside one. A fixed body on the world has no use for
 a mass, and its `density` is read as nothing. It does not weigh the mesh
 because a mesh's volume is a mass only where the mesh is closed and
@@ -887,7 +892,10 @@ a drum's or a wrap's `ref` is the x of its body's frame made
 perpendicular to the axis, or the frame's y when the axis is within
 25.8 degrees of x (its x part `solver.ref_fallback_x` (0.9) of its
 length or more). A `ref` along
-the axis is refused (65) with "tendon C: a zero direction". From the
+the axis is refused (65) with "tendons.cables[i](c).nodes[k](C).ref:
+expected a ref across the node's axis (where its angles start); found
+...; adjust: set `ref` to a direction not along `axis`, or remove it
+...". From the
 anchor the cord runs **positively about the axis** to the take-off,
 where the free span leaves the drum on a tangent toward its neighbour.
 
@@ -1189,10 +1197,10 @@ and slid under a pull its foot should have held.
   back. With no parent, the world is both: the `mu` acts against the
   world and the reaction goes to it. A hinge on the world (or a driven
   body) named as `parent` is refused by `involve check` and `involve
-  run` (65): "slide friction on S: its entry names the parent P, a hinge
-  on the world that does not carry S; a slide's parent for friction is
-  the body it slides on (a fixed body, a slide on the world, or its own
-  bodies[].parent)". A slide whose axis is fixed in the world cannot
+  run` (65): "tendons.joints[i](S).parent: expected the body the slide
+  slides on for its friction (a fixed body, a slide on the world, or its
+  own bodies[].parent); found slide friction on S: its entry names the
+  parent P, a hinge on the world that does not carry S; adjust: ...". A slide whose axis is fixed in the world cannot
   ride on a turning body, so the relative motion and the reaction's
   moment about the hinge would describe no mechanism; a slide the hinge
   carries is a body with the hinge as its `bodies[].parent`, whose joint
@@ -1244,8 +1252,8 @@ A self-locking thread with too little inertia about its axis has two
 ways to slip, and no step can say which it takes (its Painleve case:
 it is unique only while `mu_eff tan(lambda) |m r^2 - I| < tan(lambda)^2
 m r^2 + I`); such a screw is refused (65) with
-"tendons.joints[](B).mu: expected a thread inside its Painleve bound
-... give the screw its inertia about its axis". A screw's travel is not
+"tendons.joints[i](B).mu: expected a thread inside its Painleve bound
+...; adjust: give the screw its inertia about its axis ...". A screw's travel is not
 an angle, so a `noback` or a `duty_cap` on one is refused (65).
 
 A hinge has `drag` (a constant friction torque, N m) and a thrust
@@ -1283,8 +1291,8 @@ the joint carries, d their centre's distance from the axis, and `I_a`
 their inertia about it. So the lag feeds back with the gain `mu`
 `pin_radius` M d / `I_a`, read at the scene's pose. A gain at or past
 `solver.pin_lag_gain` (0.5) is refused (65) by `involve check` and
-`involve run`: "tendons.joints[](B).mu:
-expected a pin's friction whose lag feeds back under ...".
+`involve run`: "tendons.joints[i](B).mu:
+expected a pin's friction whose lag feeds back under ...; adjust: ...".
 
 What the bound asks of a joint held by its pin's friction alone (a stiff
 elbow) depends on where the carried centre hangs. Let theta be the
@@ -1319,9 +1327,11 @@ refused every `mu` that reads a reaction.
 
 A hinge's `mu` with neither a `radius` nor a pin radius is refused, and a hinge's entry
 may name a `parent` only when it is the hinge's own `bodies[].parent`:
-on a hinge on the world it is refused (65) with "hinge friction on B:
-its entry names the parent P, but the hinge is on the world (no
-bodies[].parent)".
+on a hinge on the world it is refused (65) with
+"tendons.joints[i](B).parent: expected only the hinge's own
+bodies[].parent, or no parent; found hinge friction on B: its entry
+names the parent P, but the hinge is on the world (no bodies[].parent);
+adjust: remove `parent`: the hinge turns against the world".
 
 **The joints of more than one coordinate (1.19.0).** A ball, a
 cylindrical joint and a universal take friction too, a row of its own
@@ -1575,8 +1585,9 @@ is refused (65) with "the body has no joint".
   events in pairs). Nothing smooths a drive's table; rows closer
   together make each jump smaller.
 - `motor` (a hinge, or a screw, which counts as one for the motor's
-  line, by the owner's ruling; on a slide refused with "motor on B:
-  a hinge"):
+  line, by the owner's ruling; on a slide refused with
+  "drives[i](B).body: expected motor on B: a hinge, a driven hinge or a
+  screw; found ...; adjust: ..."):
   a DC motor's torque line, torque = `stall_torque` x u -
   (`stall_torque` / `noload_speed`) x the joint's rate, u the duty. The
   duty is the `duty` table's value at t (linear, held at its ends), or a
@@ -3955,8 +3966,10 @@ are held to face each other at the scene's pose (the stop's rule,
 "Stops"): a face whose `normal` is written flipped points into its part,
 which `guides_on_mesh` would count as `facing_wrong` and refuse as
 `guide_off_mesh`, so the stop's rule is judged first and the scene is
-refused (65) with the stop's own words, "stop A.f|B.g: the faces do not
-face each other (normals not opposed)" (since 1.21.1). A scene the
+refused (65) with the stop's own words, "scenario.stops[i].face_b:
+expected two faces whose normals oppose ...; found stop A.f|B.g: the
+faces do not face each other (normals not opposed); adjust: flip ..."
+(since 1.21.1; the path and the adjustment since 1.25.0). A scene the
 tendon model cannot be built from (a body with nothing to move, a stop
 whose faces are not opposed, a motor on a slide) is refused by `check`
 with `run`'s words and status (65); since 1.23.1 so is one the lay

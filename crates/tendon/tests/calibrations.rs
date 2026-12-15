@@ -336,7 +336,9 @@ fn what_a_scene_may_not_ask_for_is_refused() {
     match run(&Scene::parse(&text, None).unwrap(), None, None) {
         Err(Error::Scene(m)) => assert!(
             m.contains(
-                "body Crank: driven without a drive (an angle table, a velocity or a motor)"
+                "bodies[1](Crank).kind: expected a driven body with a drive; found \"driven\", \
+                 driven without a drive (an angle table, a velocity or a motor); adjust: add a \
+                 `drives[]` entry with `body` \"Crank\""
             ),
             "{m}"
         ),

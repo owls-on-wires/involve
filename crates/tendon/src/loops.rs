@@ -257,21 +257,37 @@ pub fn build(
     // every coordinate, a joint of more than one's each (rung AC.4)
     let nq = bodies.iter().map(|b| b.frame.joint.n()).sum();
     let joints = tree.at(&vec![0.0; nq]);
-    let index = |at: &str, name: &str| {
+    // the reader's form (rung AK.10): the field's path, what it holds, and the fix
+    let index = |at: &str, side: &str, name: &str| {
         bodies.iter().position(|b| b.name == name).ok_or_else(|| {
-            Error::Scene(format!(
-                "{at}: expected the name of a body of the scene; found {name:?}"
-            ))
+            crate::refuse(
+                format!("{at}.{side}"),
+                format!("{name:?}"),
+                "the name of a body of the scene",
+                format!(
+                    "set `{side}` to one of the scene's bodies: {}",
+                    crate::at::names(bodies.iter().map(|b| b.name.as_str()))
+                ),
+            )
         })
     };
     let unit = |at: &str, field: &str, v: V3| {
-        involve_geom::pose::unit(v)
-            .ok_or_else(|| Error::Scene(format!("{at}.{field}: expected a direction, not zero")))
+        involve_geom::pose::unit(v).ok_or_else(|| {
+            crate::refuse(
+                format!("{at}.{field}"),
+                format!("{v:?}"),
+                "a direction, not zero",
+                format!("set `{field}` to a direction of length above zero"),
+            )
+        })
     };
     let mut loops = Vec::new();
     for (k, p) in td.pins.iter().enumerate() {
         let at = format!("tendons.pins[{k}]({})", p.name);
-        let (a, b) = (index(&at, &p.body_a)?, index(&at, &p.body_b)?);
+        let (a, b) = (
+            index(&at, "body_a", &p.body_a)?,
+            index(&at, "body_b", &p.body_b)?,
+        );
         let n = unit(&at, "axis", joints.poses[a].dir(p.axis))?;
         // t1 = unit(n x e_k), e_k the world axis of n's smallest component (never parallel to
         // it), t2 = n x t1
@@ -296,16 +312,21 @@ pub fn build(
     }
     for (k, s) in td.slots.iter().enumerate() {
         let at = format!("tendons.slots[{k}]({})", s.name);
-        let (a, b) = (index(&at, &s.body_a)?, index(&at, &s.body_b)?);
+        let (a, b) = (
+            index(&at, "body_a", &s.body_a)?,
+            index(&at, "body_b", &s.body_b)?,
+        );
         let axis = unit(&at, "axis", s.axis)?;
         let line = unit(&at, "line_dir", s.line_dir)?;
         let across = cross(axis, line);
         if norm(across) <= f64::EPSILON {
-            return Err(Error::Scene(format!(
-                "{at}.axis: expected an axis across the slot's line (axis x line_dir not zero: \
-                 the slot's one row is normal to both); found axis {:?} along line_dir {:?}",
-                s.axis, s.line_dir
-            )));
+            return Err(crate::refuse(
+                format!("{at}.axis"),
+                format!("axis {:?} along line_dir {:?}", s.axis, s.line_dir),
+                "an axis across the slot's line (axis x line_dir not zero: the slot's one row is \
+                 normal to both)",
+                "set `axis` to the loop's axis, normal to the plane the slot's `line_dir` lies in",
+            ));
         }
         loops.push(Loop {
             name: s.name.clone(),
@@ -343,13 +364,23 @@ fn planar(lp: &Loop, bodies: &[Body], tree: &Tree, joints: &Joints) -> Result<()
     let l = span(lp, tree, joints);
     let tol = PIN_GAP.hi / (2.0 * l);
     let refuse = |what: String| {
-        Error::Scene(format!(
-            "{}: expected a planar loop (every joint on {}'s and {}'s chains a hinge about the \
-             loop's axis or a slide across it, within eps_p / (2 L) = {tol:e} rad, L = {l} m \
-             its span); found {what}: a spatial loop (a pin of three rows, a spherical joint) \
-             waits for a later batch (more joints)",
-            lp.at, bodies[lp.a].name, bodies[lp.b].name
-        ))
+        crate::refuse(
+            &lp.at,
+            format!(
+                "{what}: a spatial loop (a pin of three rows, a spherical joint) waits for a later \
+                 batch (more joints)"
+            ),
+            format!(
+                "a planar loop (every joint on {}'s and {}'s chains a hinge about the loop's axis \
+                 or a slide across it, within eps_p / (2 L) = {tol:e} rad, L = {l} m its span)",
+                bodies[lp.a].name, bodies[lp.b].name
+            ),
+            format!(
+                "write every hinge's `axis` on the two chains parallel to the loop's `axis` {:?} \
+                 in the world and every slide's across it, or close the loop with other bodies",
+                lp.n
+            ),
+        )
     };
     for (body, _) in coords(lp, tree) {
         let u = axis_at(tree, joints, body);
@@ -455,13 +486,19 @@ fn rank(loops: &[Loop], bodies: &[Body], tree: &Tree, joints: &Joints) -> Result
     for (k, lp) in loops.iter().enumerate() {
         let own = sigma(&[lp]);
         if own < bound {
-            return Err(Error::Scene(format!(
-                "{}: expected a loop off a change point at the scene's pose (its rows' least \
-                 singular value at least sqrt(eps_p / L) = {bound:e}, L = {l} m); found {own:e}: \
-                 at rest on a change point two branches of the mechanism meet and its motion is \
-                 not determined (lay the scene off it)",
-                lp.at
-            )));
+            return Err(crate::refuse(
+                &lp.at,
+                format!(
+                    "{own:e}: at rest on a change point two branches of the mechanism meet and \
+                     its motion is not determined (lay the scene off it)"
+                ),
+                format!(
+                    "a loop off a change point at the scene's pose (its rows' least singular \
+                     value at least sqrt(eps_p / L) = {bound:e}, L = {l} m)"
+                ),
+                "lay the scene off the change point: turn a body of the loop a little from its \
+                 aligned pose (its position and quaternion), or move a pin's point",
+            ));
         }
         let upto: Vec<&Loop> = loops[..=k].iter().collect();
         let all = sigma(&upto);
@@ -479,13 +516,17 @@ fn rank(loops: &[Loop], bodies: &[Body], tree: &Tree, joints: &Joints) -> Result
                 || "the loops before it".to_string(),
                 |j| format!("{} ({:?})", loops[j].at, loops[j].name),
             );
-            return Err(Error::Scene(format!(
-                "{}: expected a pin or slot that closes a loop of its own; found {:?} and {with} \
-                 closing one loop in one plane, a redundant pin (their rows' least singular value \
-                 {all:e} at the scene's pose, under sqrt(eps_p / L) = {bound:e}): remove one of \
-                 the pair",
-                lp.at, lp.name
-            )));
+            return Err(crate::refuse(
+                &lp.at,
+                format!(
+                    "{:?} and {with} closing one loop in one plane, a redundant pin (their rows' \
+                     least singular value {all:e} at the scene's pose, under sqrt(eps_p / L) = \
+                     {bound:e})",
+                    lp.name
+                ),
+                "a pin or slot that closes a loop of its own",
+                format!("remove one of the pair: {:?} or {with}", lp.name),
+            ));
         }
     }
     Ok(())
@@ -506,6 +547,7 @@ pub fn refuse_looped_mu(
     fric: &[Fric],
     bodies: &[Body],
     tree: &Tree,
+    entries: &[involve_scene::tendons::TendonJoint],
 ) -> Result<(), Error> {
     for fr in fric.iter().filter(|f| f.mu > 0.0) {
         let Some(i) = bodies[fr.body].dof() else {
@@ -515,12 +557,19 @@ pub fn refuse_looped_mu(
             .iter()
             .find(|lp| coords(lp, tree).iter().any(|&(_, j)| j == i))
         {
-            return Err(Error::Scene(format!(
-                "joint friction on {}: expected no mu on a joint a closed loop moves ({}: its \
-                 bound reads the forces on the body, not the loop's reaction); found mu {}; its \
-                 drag is taken",
-                bodies[fr.body].name, lp.at, fr.mu
-            )));
+            let name = &bodies[fr.body].name;
+            let i = entries.iter().position(|j| &j.body == name).unwrap_or(0);
+            return Err(crate::refuse(
+                crate::at::tendons("joints", i, name).key("mu"),
+                format!("mu {} on joint friction on {name}", fr.mu),
+                format!(
+                    "no mu on a joint a closed loop moves ({}: its bound reads the forces on the \
+                     body, not the loop's reaction)",
+                    lp.at
+                ),
+                "remove `mu`, and give the joint a `drag` (a constant bound, taken in a loop) if \
+                 it rubs",
+            ));
         }
     }
     Ok(())
@@ -746,8 +795,9 @@ pub(crate) mod tests {
         let msg = refused(&joints(r#"{"body": "Rocker", "mu": 0.2, "radius": 0.005}"#));
         println!("{msg}");
         assert!(
-            msg.starts_with("joint friction on Rocker: expected no mu on a joint a closed loop moves (tendons.pins[0](knee)")
-                && msg.contains("its drag is taken"),
+            msg.starts_with("tendons.joints[0](Rocker).mu: expected no mu on a joint a closed loop moves (tendons.pins[0](knee)")
+                && msg.contains("found mu 0.2")
+                && msg.contains("; adjust: remove `mu`, and give the joint a `drag`"),
             "{msg}"
         );
         let dragged = joints(r#"{"body": "Rocker", "drag": 0.001}"#);

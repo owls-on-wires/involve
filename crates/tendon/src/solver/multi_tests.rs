@@ -299,7 +299,8 @@ fn a_damping_on_any_body_but_a_ball_is_refused_by_the_model_too() {
         refused(&sc),
         format!(
             "tendons.joints[0](Spindle).damping: expected no damping: a ball's turn only; found \
-             {c} on body Spindle, a driven body"
+             {c} on body Spindle, a driven body; adjust: remove `damping`; a hinge's or a slide's \
+             damper is a joint spring's (tendons.springs[] with `joint` and `damping`)"
         )
     );
     let free = r#"{"name": "Part", "kind": "free", "position": [0.3, 0, 0], "mass": 0.12,
@@ -316,7 +317,8 @@ fn a_damping_on_any_body_but_a_ball_is_refused_by_the_model_too() {
         refused(&sc),
         format!(
             "tendons.joints[0](Part).damping: expected no damping: a ball's turn only; found {c} \
-             on body Part, a free body"
+             on body Part, a free body; adjust: remove `damping`; a hinge's or a slide's damper is \
+             a joint spring's (tendons.springs[] with `joint` and `damping`)"
         )
     );
 }

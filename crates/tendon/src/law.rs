@@ -146,16 +146,45 @@ impl Law {
     ) -> Result<Law, Error> {
         let x: Vec<f64> = l.profile.iter().map(|r| r[0]).collect();
         let y: Vec<f64> = l.profile.iter().map(|r| r[1]).collect();
-        let refuse = |why: &str| Err(Error::Scene(format!("{at}.profile: expected {why}")));
+        // the reader's form (rung AK.10): the profile's path, what it holds, and the fix
+        let refuse = |found: String, why: &str, adjust: String| {
+            Err(crate::refuse(format!("{at}.profile"), found, why, adjust))
+        };
         if x.len() < 2 {
-            return refuse("a table of two rows or more");
+            return refuse(
+                format!("{} rows", x.len()),
+                "a table of two rows or more",
+                "give `profile` two rows [q_a, q_b] or more".to_string(),
+            );
         }
-        if !x.windows(2).all(|w| w[1] > w[0]) {
-            return refuse("q_a strictly increasing down the table");
+        if let Some(k) = x
+            .windows(2)
+            .position(|w| w[1].partial_cmp(&w[0]) != Some(std::cmp::Ordering::Greater))
+        {
+            return refuse(
+                format!(
+                    "row {} at q_a {} after row {k} at {}",
+                    k + 1,
+                    x[k + 1],
+                    x[k]
+                ),
+                "q_a strictly increasing down the table",
+                format!(
+                    "order the rows by q_a and drop a repeated one (rows {k} and {})",
+                    k + 1
+                ),
+            );
         }
         let n = x.len() - 1;
         if l.period.is_some() && (y[n] - y[0]).abs() > 0.0 {
-            return refuse("a periodic table that closes, its last row's f its first's");
+            return refuse(
+                format!("a last row's f {} and a first's {}", y[n], y[0]),
+                "a periodic table that closes, its last row's f its first's",
+                format!(
+                    "set the last row's q_b to {}, the first's, or remove `period`",
+                    y[0]
+                ),
+            );
         }
         let spline = l.interp == involve_scene::tendons::LawInterp::Spline;
         let m = match (spline, l.period) {

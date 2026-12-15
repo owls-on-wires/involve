@@ -888,8 +888,9 @@ fn check_motor(k: usize) -> String {
                 k,
                 &drive("motor", on, MOTOR),
                 &[
-                    "drive on B: expected a motor on a hinge, a driven hinge or a screw",
+                    "drives[0](B).type: expected a motor on a hinge, a driven hinge or a screw",
                     &format!("found it on {on:?} of B, a {} joint", KIND_NAMES[k]),
+                    "; adjust: drive B's coordinate with an `angle` or a `velocity`",
                 ],
             )
         })

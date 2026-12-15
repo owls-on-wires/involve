@@ -367,9 +367,16 @@ fn bumpers(st: &Stroke, found: &mut Findings) {
         let Err(involve_tendon::Error::Scene(msg)) = involve_tendon::Solver::new(one) else {
             continue;
         };
-        if !msg.starts_with(&head) {
+        // since rung AK.10 the lay's refusal is in the reader's form, `tendons.forces[i](pad)
+        // .rest_length: expected ...; found <these words>; adjust: ...`: the finding keeps the
+        // words it had (its own adjustment follows), the part from the head to the adjustment
+        let Some(at) = msg.find(&head) else {
             continue;
-        }
+        };
+        let msg = msg[at..]
+            .split_once("; adjust: ")
+            .map_or(&msg[at..], |(words, _)| words)
+            .to_string();
         found.add(
             Finding::new(
                 Level::Refuse,

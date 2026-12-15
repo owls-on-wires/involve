@@ -504,7 +504,7 @@ fn exit_65_a_pins_friction_the_reaction_cannot_give() {
                 r#""mu": 0.9, "pin_radius": 0.06"#,
                 1,
             ),
-            "tendons.joints[](Bob).mu",
+            "tendons.joints[0](Bob).mu",
             "whose lag feeds back under",
         ),
         (
@@ -514,7 +514,7 @@ fn exit_65_a_pins_friction_the_reaction_cannot_give() {
                 r#""joints": [{"body": "Pinion", "mu": 0.2, "pin_radius": 0.002}], "settings": {"step": 0.0005}"#,
                 1,
             ),
-            "tendons.joints[](Pinion).mu",
+            "tendons.joints[0](Pinion).mu",
             "found coupling:mesh",
         ),
     ] {
@@ -583,7 +583,7 @@ fn exit_65_a_reaction_read_mu_only_beside_an_element_across_its_joint() {
     std::fs::create_dir_all(&d).unwrap();
     let sc = d.join("scene.json");
     std::fs::write(&sc, &across).unwrap();
-    let field = "tendons.joints[](Carriage).mu";
+    let field = "tendons.joints[0](Carriage).mu";
     let why = "expected a mu that reads its joint's reaction (a joint in a chain, or a hinge at \
                a pin radius) on a model whose reactions hold every force across a joint; found \
                law:lock acting between bodies not through a joint, whose part across the joint \
@@ -735,8 +735,9 @@ fn a_twisted_segment_runs_and_one_out_of_its_bounds_or_its_axis_is_refused_65() 
     std::fs::write(&tilted, edited).unwrap();
     let out3 = d.join("out3");
     let names = [
-        "tendon sleeve",
-        "nodes[0].twist",
+        // rung AK.10: the field's path as the reader writes it, and an adjustment
+        "tendons.cables[0](sleeve).nodes[0](Ring).twist: expected",
+        "; adjust: write body Ring's `axis` parallel to the twist's `axis`",
         "body Ring's hinge turns about an axis not parallel to the twist's: 1.000e-3 rad off it",
     ];
     expect(&run(&[&"run", &tilted, &"--out", &out3]), 65, &names);
@@ -768,8 +769,10 @@ fn a_mass_from_density_is_refused_saying_to_give_the_mass() {
         )
     });
     let words = [
-        "body B: a mass from its mesh and density is not in the tendon mode",
-        "give the body its mass (kg), and its com and inertia if it turns",
+        // rung AK.10: the field's path as the reader writes it, the words as before
+        "bodies[1](B).mass: expected a body's mass (kg): a mass from its mesh and density is not \
+         in the tendon mode",
+        "; adjust: give the body its mass (kg), and its com and inertia if it turns",
     ];
     let checked = run(&[&"check", &sc]);
     expect(&checked, 65, &words);
@@ -792,8 +795,9 @@ fn a_mass_from_density_is_refused_saying_to_give_the_mass() {
         )
     });
     let carried = [
-        "body A: a mass from its mesh and density is not in the tendon mode",
-        "give the body its mass (kg): its parent carries its weight",
+        "bodies[0](A).mass: expected a body's mass (kg): a mass from its mesh and density is not \
+         in the tendon mode",
+        "; adjust: give the body its mass (kg): its parent carries its weight",
     ];
     for o in [
         run(&[&"check", &sc3]),

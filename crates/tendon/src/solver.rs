@@ -1925,9 +1925,9 @@ impl Solver {
     /// a drum's wound strain the laid strain of its segment.
     fn lay(&mut self, geo: &[CableGeometry]) -> Result<(), Error> {
         let mut s = Vec::new();
-        for (c, gc) in self.model.cables.iter_mut().zip(geo) {
+        for (i, (c, gc)) in self.model.cables.iter_mut().zip(geo).enumerate() {
             let k = c.k;
-            let t0 = pretensions(c)?;
+            let t0 = pretensions(i, c)?;
             let ell = &gc.ell;
             let mut l0: Vec<f64> = ell
                 .iter()
@@ -2021,15 +2021,26 @@ impl Solver {
                         // lay ~ k eps |x|, nothing the scene left unstated). The refusal also
                         // prints the shortfall, so its two lengths never read equal.
                         if len < r - tol {
-                            return Err(Error::Scene(format!(
-                                "force law {}: a bumper laid compressed without preload ({} m \
-                                 laid, {} m shorter than its rest_length {} m: give its push at \
-                                 the lay as preload)",
-                                f.name,
-                                involve_scene::json::py_format_g(len, 6),
-                                involve_scene::json::py_format_g(r - len, 6),
-                                involve_scene::json::py_format_g(r, 6)
-                            )));
+                            return Err(crate::refuse(
+                                format!("{}.rest_length", f.at),
+                                format!(
+                                    "force law {}: a bumper laid compressed without preload ({} \
+                                     m laid, {} m shorter than its rest_length {} m: give its \
+                                     push at the lay as preload)",
+                                    f.name,
+                                    involve_scene::json::py_format_g(len, 6),
+                                    involve_scene::json::py_format_g(r - len, 6),
+                                    involve_scene::json::py_format_g(r, 6)
+                                ),
+                                "a bumper laid at or beyond its rest length, or its push at the \
+                                 lay given as preload",
+                                // the laid length to the last digit: a rest length the 6
+                                // digits above round to it may still be over it
+                                format!(
+                                    "set `rest_length` to {len} m or less, or replace it with a \
+                                     `preload` (N)"
+                                ),
+                            ));
                         }
                         r
                     }
@@ -8427,8 +8438,8 @@ pub(crate) fn bumper_law(k: f64, ch: f64, x: f64, rate: f64) -> (f64, f64, f64) 
 /// [`Error::Scene`] naming the cable, the spring or the force law, with the
 /// words `Solver::new` gives.
 pub fn lay_refusals(model: &Model) -> Result<(), Error> {
-    for c in &model.cables {
-        pretensions(c)?;
+    for (i, c) in model.cables.iter().enumerate() {
+        pretensions(i, c)?;
     }
     let joints = model.tree.at(&lay_q(model));
     for sp in &model.springs {
@@ -8456,17 +8467,22 @@ fn lay_q(model: &Model) -> Vec<f64> {
 /// when a list does not give one for each of its segments (rung AJ.4
 /// factored it out of the lay; the scene's reader refuses a list off the
 /// route's segment count first, so a scene file does not reach it).
-fn pretensions(c: &Cable) -> Result<Vec<f64>, Error> {
+fn pretensions(i: usize, c: &Cable) -> Result<Vec<f64>, Error> {
     let k = c.k;
     let t0: Vec<f64> = match &c.pre {
         TendonPretension::Uniform(p) => vec![*p; k],
         TendonPretension::PerSegment(v) => v.clone(),
     };
     if t0.len() != k {
-        return Err(Error::Scene(format!(
-            "tendon {}: a pretension for each of its {k} segments",
-            c.name
-        )));
+        return Err(crate::refuse(
+            crate::at::tendons("cables", i, &c.name).key("pretension"),
+            format!("{} tensions", t0.len()),
+            format!(
+                "tendon {}: a pretension for each of its {k} segments",
+                c.name
+            ),
+            format!("give `pretension` {k} tensions (N), or one for every segment"),
+        ));
     }
     Ok(t0)
 }
@@ -8483,23 +8499,38 @@ fn spring_lay(sp: &Spring, joints: &Joints) -> Result<(f64, V3, f64), Error> {
     let (xa, xb) = spring_ends(sp, joints);
     let len = norm(sub(xb, xa));
     if !(len > 0.0) {
-        return Err(Error::Scene(format!(
-            "spring {}: laid with its two ends at one point (no direction to pull along)",
-            sp.name
-        )));
+        return Err(crate::refuse(
+            &sp.at,
+            format!(
+                "spring {}: laid with its two ends at one point (no direction to pull along)",
+                sp.name
+            ),
+            "a spring whose two ends are apart at the lay",
+            "move `point_a` or `point_b` (or a body's position) so the ends are apart at the \
+             scene's pose",
+        ));
     }
     let l0 = match sp.lay {
         SpringLay::Preload(p) => len - p / sp.k,
         SpringLay::RestLength(r) => r,
     };
     if !(l0 > 0.0) {
-        return Err(Error::Scene(format!(
-            "spring {}: its preload over its stiffness leaves no rest length \
-             ({} m laid, {} m at rest)",
-            sp.name,
-            involve_scene::json::py_format_g(len, 6),
-            involve_scene::json::py_format_g(l0, 6)
-        )));
+        return Err(crate::refuse(
+            format!("{}.preload", sp.at),
+            format!(
+                "spring {}: its preload over its stiffness leaves no rest length ({} m laid, {} m \
+                 at rest)",
+                sp.name,
+                involve_scene::json::py_format_g(len, 6),
+                involve_scene::json::py_format_g(l0, 6)
+            ),
+            "a preload under stiffness times the laid length (a rest length above 0)",
+            format!(
+                "lower `preload` under {} N, or raise `stiffness`, or give a `rest_length` \
+                 instead",
+                involve_scene::json::py_format_g(sp.k * len, 6)
+            ),
+        ));
     }
     Ok((len, scale(1.0 / len, sub(xb, xa)), l0))
 }
@@ -8515,10 +8546,16 @@ fn force_line(f: &PairForce, joints: &Joints) -> Result<(f64, V3), Error> {
     let (xa, xb) = force_ends(f, joints);
     let len = norm(sub(xb, xa));
     if !(len > 0.0) {
-        return Err(Error::Scene(format!(
-            "force law {}: laid with its two ends at one point (no line to act along)",
-            f.name
-        )));
+        return Err(crate::refuse(
+            &f.at,
+            format!(
+                "force law {}: laid with its two ends at one point (no line to act along)",
+                f.name
+            ),
+            "a force law whose two ends are apart at the lay",
+            "move `point_a` or `point_b` (or a body's position) so the ends are apart at the \
+             scene's pose",
+        ));
     }
     Ok((len, scale(1.0 / len, sub(xb, xa))))
 }
@@ -10017,7 +10054,10 @@ mod tests {
             };
             assert_eq!(
                 e,
-                "force law catch: laid with its two ends at one point (no line to act along)"
+                "tendons.forces[0](catch): expected a force law whose two ends are apart at the \
+                 lay; found force law catch: laid with its two ends at one point (no line to act \
+                 along); adjust: move `point_a` or `point_b` (or a body's position) so the ends \
+                 are apart at the scene's pose"
             );
         }
     }
@@ -10282,9 +10322,13 @@ mod tests {
         let e = refused(lay(0.0, 0.01, &bumper(r#""rest_length": 0.012"#)));
         assert_eq!(
             e,
-            "force law pad: a bumper laid compressed without preload (0.01 m laid, 0.002 m \
-             shorter than its rest_length 0.012 m: give its push at the lay as preload)"
+            "tendons.forces[0](pad).rest_length: expected a bumper laid at or beyond its rest \
+             length, or its push at the lay given as preload; found force law pad: a bumper laid \
+             compressed without preload (0.01 m laid, 0.002 m shorter than its rest_length 0.012 \
+             m: give its push at the lay as preload); adjust: set `rest_length` to 0.01 m or \
+             less, or replace it with a `preload` (N)"
         );
+        // the adjustment's length to the last digit, the six above rounding it (rung AK.10)
         // AD.4's attempt 2 (its verify's defect 1): a bumper stated touching, its rest
         // length its laid length, builds wherever it sits, though 0.036 - 0.025 rounds to
         // 0.010999999999999996 (below 0.011) where 0.1 - 0.089 does not; the rounding is
@@ -10310,8 +10354,14 @@ mod tests {
         let e = refused(lay(0.036, 0.025, &bumper(r#""rest_length": 0.0110000001"#)));
         assert_eq!(
             e,
-            "force law pad: a bumper laid compressed without preload (0.011 m laid, 1e-10 m \
-             shorter than its rest_length 0.011 m: give its push at the lay as preload)"
+            format!(
+                "tendons.forces[0](pad).rest_length: expected a bumper laid at or beyond its rest \
+                 length, or its push at the lay given as preload; found force law pad: a bumper \
+                 laid compressed without preload (0.011 m laid, 1e-10 m shorter than its \
+                 rest_length 0.011 m: give its push at the lay as preload); adjust: set \
+                 `rest_length` to {} m or less, or replace it with a `preload` (N)",
+                0.036 - 0.025
+            )
         );
         for lay in [r#""rest_length": 0.01"#, r#""rest_length": 0.008"#] {
             let _ = pulled(&bumper(lay), [0.0, 0.0, 0.01], 0.0);
@@ -11034,10 +11084,11 @@ mod tests {
             panic!("a hinge 1e-3 rad off the twist's axis is refused");
         };
         assert!(
-            msg.contains(
-                "tendon string: nodes[0].twist: body Ring's hinge turns about an axis \
-                          not parallel to the twist's"
-            ),
+            msg.starts_with("tendons.cables[0](string).nodes[0](Ring).twist: expected")
+                && msg.contains(
+                    "found body Ring's hinge turns about an axis not parallel to the twist's"
+                )
+                && msg.contains("; adjust: write body Ring's `axis` parallel"),
             "{msg}"
         );
         for axis in ["[0, 0, 1]", "[0, 0, -1]"] {
@@ -15073,9 +15124,10 @@ mod pin_friction_refusals {
         assert_ne!(big, CHAIN_PENDULUM);
         let msg = refusal(&big);
         assert!(
-            msg.starts_with("tendons.joints[](Bob).mu: expected a pin's friction whose lag feeds")
+            msg.starts_with("tendons.joints[0](Bob).mu: expected a pin's friction whose lag feeds")
                 && msg.contains(&format!("under {PIN_LAG_GAIN}"))
-                && msg.contains("found 5.39"),
+                && msg.contains("found 5.39")
+                && msg.contains("; adjust: give its bodies their inertia about the axis"),
             "{msg}"
         );
         // just under it the same pendulum runs: mu 0.8 at 60 mm, 0.48
@@ -15094,7 +15146,7 @@ mod pin_friction_refusals {
         assert_ne!(coupled, COUPLING_ARM);
         let msg = refusal(&coupled);
         assert!(
-            msg.starts_with("tendons.joints[](Pinion).mu: expected a mu that reads its joint's")
+            msg.starts_with("tendons.joints[0](Pinion).mu: expected a mu that reads its joint's")
                 && msg.contains("found coupling:mesh acting between bodies not through a joint"),
             "{msg}"
         );
@@ -15158,11 +15210,13 @@ mod pin_friction_refusals {
         println!("across: {msg}");
         assert_eq!(
             msg,
-            "tendons.joints[](Carriage).mu: expected a mu that reads its joint's reaction (a \
+            "tendons.joints[0](Carriage).mu: expected a mu that reads its joint's reaction (a \
              joint in a chain, or a hinge at a pin radius) on a model whose reactions hold every \
              force across a joint; found law:lock acting between bodies not through a joint, \
              whose part across the joint the reaction leaves out (joint friction on \
-             Carriage: its normal force would be short of it)"
+             Carriage: its normal force would be short of it); adjust: remove `mu` (a `drag` is \
+             not read from the reaction), or move law:lock so that it acts on bodies all on one \
+             side of Carriage's joint"
         );
         // both gears hung on the carriage: the coupling inside the subtree it carries
         let mut within = TRIAGE_0020.to_string();

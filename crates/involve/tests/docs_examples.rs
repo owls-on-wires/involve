@@ -835,11 +835,22 @@ fn a_tendon_scene_with_no_cable_is_refused_by_name_as_the_page_says() {
             "the page does not quote {said:?}"
         );
     }
-    // the model's own refusal, quoted by the page, is the tendon crate's words
+    // the model's own refusal, quoted by the page, is the tendon crate's words (since rung
+    // AK.10 in the reader's form: the path, what is expected, what was found, an adjustment)
     let model = std::fs::read_to_string(root().join("crates/tendon/src/model.rs")).unwrap();
-    let words = "tendons: a section with at least one cable";
-    assert!(model.contains(&format!("Error::Scene(\"{words}\".into())")));
-    assert!(page.contains(&format!("`{words}`")));
+    let (path, expected, found) = (
+        "Path::root().key(\"tendons\")",
+        "a section with at least one cable",
+        "nothing (the section is missing)",
+    );
+    let squash = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        squash(&model).contains(&format!("{path}, \"{found}\", \"{expected}\",")),
+        "the model's no-tendons refusal"
+    );
+    assert!(page.contains(&format!(
+        "`tendons: expected {expected}; found {found}; adjust: ...`"
+    )));
     let _ = std::fs::remove_dir_all(&scratch);
 }
 

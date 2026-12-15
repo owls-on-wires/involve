@@ -77,6 +77,90 @@ pub use run::{Prepared, Run, Stopped, frame_count, prepare, run, run_with};
 pub use solver::{Counters, ENERGY_KEYS, NodeTerms, Solver, TState, lay_refusals, steps_to};
 pub use traj::TrajFrame;
 
+/// A refusal of the scene's field at `field` (rung AK.10, 1.25.0's item 8,
+/// part 2): in the reader's own form, `field: expected X; found Y; adjust:
+/// Z`, made by [`involve_scene::SceneError`]'s `Display` so that the two
+/// never differ, its path the document's as the reader writes it
+/// (`tendons.cables[0](rope).nodes[2]`, `bodies[2](drum).guides[0](top)`:
+/// [`at`]) and its adjustment an imperative naming the field or the value.
+/// The arguments in [`involve_scene::SceneError::new`]'s order.  Every
+/// [`Error::Scene`] this crate makes is made here: the source test
+/// `every_scene_error_is_a_refusal` fails on one made another way.
+pub(crate) fn refuse(
+    field: impl std::fmt::Display,
+    found: impl Into<String>,
+    expected: impl Into<String>,
+    adjust: impl Into<String>,
+) -> Error {
+    scene(&involve_scene::SceneError {
+        file: None,
+        field: field.to_string(),
+        found: found.into(),
+        expected: expected.into(),
+        adjust: adjust.into(),
+    })
+}
+
+/// A [`involve_scene::SceneError`] made the tendon mode's refusal (its text, [`refuse`]'s form).
+pub(crate) fn scene(e: &involve_scene::SceneError) -> Error {
+    Error::Scene(e.to_string())
+}
+
+/// The paths of the scene's items a refusal names (rung AK.10), as the
+/// reader labels them (`involve_scene::error::Path`: an item's index and
+/// its name, or its body's, in parentheses).
+pub(crate) mod at {
+    use involve_scene::error::Path;
+
+    /// `bodies[i](name)`.
+    pub fn body(i: usize, name: &str) -> Path {
+        Path::root().key("bodies").item(i, Some(name))
+    }
+
+    /// `tendons.<list>[i](label)`: a cable, a joint (labelled by its
+    /// body), a spring, a coupling, a law, a pin, a slot, a force law.
+    pub fn tendons(list: &str, i: usize, label: &str) -> Path {
+        Path::root().key("tendons").key(list).item(i, Some(label))
+    }
+
+    /// `drives[i](body)`.
+    pub fn drive(i: usize, body: &str) -> Path {
+        Path::root().key("drives").item(i, Some(body))
+    }
+
+    /// `scenario.<list>[i]`, labelled where the reader labels it (a
+    /// contact by its name; a stop has none).
+    pub fn scenario(list: &str, i: usize, label: Option<&str>) -> Path {
+        Path::root().key("scenario").key(list).item(i, label)
+    }
+
+    /// Body `bi`'s guide named `guide` in `sc` (`bodies[2](drum).guides[0](top)`),
+    /// or the body's `guides` when it has no guide of that name.
+    pub fn guide(sc: &involve_scene::Scene, bi: usize, guide: &str) -> Path {
+        let b = &sc.bodies[bi];
+        let p = body(bi, &b.name).key("guides");
+        match b
+            .guides
+            .iter()
+            .position(|g| g.name.as_deref() == Some(guide))
+        {
+            Some(k) => p.item(k, Some(guide)),
+            None => p,
+        }
+    }
+
+    /// The names in `names`, quoted and joined (`"a", "b"`), or `none`:
+    /// what an adjustment offers.
+    pub fn names<'a>(names: impl IntoIterator<Item = &'a str>) -> String {
+        let v: Vec<String> = names.into_iter().map(|n| format!("{n:?}")).collect();
+        if v.is_empty() {
+            "none".to_string()
+        } else {
+            v.join(", ")
+        }
+    }
+}
+
 /// Why the tendon mode stopped or refused.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Error {

@@ -32,10 +32,11 @@ A scene that `involve run` can run has:
   `pack` alike (`pack --no-check` too), whose reader stops it before
   the model and the start checks see it (`tendons.cables: expected a
   tendons section with at least one cable (a mechanism with no cord may
-  carry one between two fixed bodies); found []`, or `tendons: expected
-  ...` with no section at all), and the model refuses a scene with no
-  tendons section by name of its own (`tendons: a section with at least
-  one cable`). So a mechanism with no cord (an arm its drives hold)
+  carry one between two fixed bodies); found []; adjust: ...`, or
+  `tendons: expected ...` with no section at all), and the model refuses
+  a scene with no tendons section by name of its own (`tendons: expected
+  a section with at least one cable; found nothing (the section is
+  missing); adjust: ...`). So a mechanism with no cord (an arm its drives hold)
   carries one between two fixed bodies, an `end` on each: nothing it
   touches moves, so it changes nothing (`model.md`, "Cords").
 
