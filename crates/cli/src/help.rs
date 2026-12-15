@@ -243,10 +243,10 @@ as a table.  SCENE as for involve run.
   --json            the design check's findings as a JSON document on
                     stdout (the start checks' line goes to stderr); when
                     the start checks refuse, the document is {\"refused\":
-                    the events, \"guide_off_mesh\": each refused guide's
-                    body, guide, name, kind, off and near (m), fitted (its
-                    entry, or null) and says (the line)}.  Default: a
-                    table.
+                    the count of events, \"guide_off_mesh\": each
+                    refused guide's body, guide, name, kind, off and near
+                    (m), fitted (its entry, or null) and says (the
+                    line)}.  Default: a table.
 
 exit status: 0 the scene may start, 2 it would be refused, 64 usage, 65
 the scene is not valid, 74 a file not read.
