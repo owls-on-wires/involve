@@ -249,14 +249,16 @@ from 0.0003 to 0.0094 m never more than one helix).
 `involve schema` prints the scene format as a JSON Schema (2020-12)
 written from the tables `tools/gen_format_docs.sh` reads (`format::FIELDS`,
 the reader's defaults, `validate::LIMITS`), shipped as
-`docs/scene.schema.json` (161,165 bytes) by that script and held to the
-code by `the_scene_schema_is_what_the_code_writes`. Involve's own
-validator for the subset it writes (Q7 (a), no new dependency) holds
+`docs/scene.schema.json` (166,534 bytes at the close) by that script and
+held to the code by `the_scene_schema_is_what_the_code_writes`. Involve's
+own validator for the subset it writes (Q7 (a), no new dependency) holds
 every committed scene the reader takes (216 containers, every example
-and fixture), each limit's out-of-range value (165 probes) and each
-required field's removal (111), and the reverse: no value the reader
-takes is refused by the schema (26,064 probes on the docs examples, 0
-refused by the schema alone; the verifier's 5.9 M mutations likewise).
+and fixture), each limit's out-of-range value (196 probes, 182 refused by
+the reader in the limit's own words), each guide number past the
+coordinate bound (208 probes, AK.13b) and each required field's removal
+(111), and the reverse: no value the reader takes is refused by the
+schema (26,064 probes on the docs examples, 0 refused by the schema
+alone; the verifier's 5.9 M mutations likewise).
 The schema refuses only what the reader refuses and takes the older forms
 the reader still reads; the rules between fields (a parent chain, two
 axes across, a pin's points meeting, a clearance) are `involve check`'s.
