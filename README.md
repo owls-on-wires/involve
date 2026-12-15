@@ -31,6 +31,11 @@ release page (`involve-v1.25.0`):
 | `involve-1.25.0-docs.tar.gz` | the documentation, the folder `docs/` |
 | `SHA256SUMS` | the checksums of all of the above |
 
+The two Linux binaries are on every release; the macOS and Windows ones
+are built when asked for (the owner runs CI's `targets=extra` on the
+tag, which adds them and their checksums to the release), so a release
+may carry the Linux two alone.
+
 The steps below are for Linux x86-64; on another platform use its file's
 name (on Windows, run `involve.exe` in PowerShell or a terminal: `tar`
 ships with Windows 10 and later).
@@ -612,8 +617,9 @@ one platform's binary where it runs - `involve version`, a clean run (the
 binary alone with a smoke scene in an empty folder and an empty
 environment, then `--force` over its own files), and the smoke subset
 judged by the tolerances in `crates/involve/tests/platform.rs` (to the
-bit on x86-64 Linux). CI runs it on each of the four targets' own
-machines; here the arm64 binary runs under qemu
+bit on x86-64 Linux). CI runs it on each built target's own machine (the
+two Linux targets on a tag; macOS and Windows when asked for, see the
+quick start); here the arm64 binary runs under qemu
 (`tools/platform-check.sh involve-aarch64 qemu-aarch64`).
 `PLATFORM_CHECK_FULL=1` adds the 38 reference runs.
 
