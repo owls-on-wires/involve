@@ -7,7 +7,6 @@
   "properties": {
     "involve_scene": {
       "description": "The format's version: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 or 18 (the scene crate's writer, `Scene::to_json`, writes a scene with `tendons` as 3, one with a spring as 4, one that gives a spring's size or a `color` as 5, one with a node's `twist` as 6, one with a `runner` or a `bears_on` as 7, one with a coupling as 8, one with a pin or a slot as 9, one with a screw or a joint spring as 10, one with a contact as 11, one with a law as 12, one with a joint's `pin` or `pin_radius` as 13, one with a cord's `closed` or a wrap's `teeth` as 14, one with a `ball`, `cylindrical` or `universal` body, a body's `point`, `axis_a` or `axis_b`, a drive's `on` or a `free` body beside `tendons` as 15, one with a force law (`tendons.forces`) as 16, one that gives a display field (how a part is drawn: a coupling's `face_width`, a stop's `depth` ...) as 17, one that gives the tendon settings' `strict` as 18; `involve pack` and `involve run` keep the version the file states).  Every version reads the same way; later versions only added optional fields. Left out: required.",
-      "type": "integer",
       "enum": [
         1,
         2,
@@ -26,7 +25,8 @@
         15,
         16,
         17,
-        18
+        18,
+        true
       ]
     },
     "friction": {
@@ -369,8 +369,17 @@
             "maxItems": 3
           },
           "parent": {
-            "description": "The body its joint is on (a serial joint): an elbow's parent is the upper arm.  Left out, the world, as in every scene before it.  The body's `position`, `quaternion` and `axis` are given at the scene's pose like any other's and move with its parent's; its coordinate (a slide's travel, a hinge's angle, a drive's table) is relative to the parent, and the trajectory's poses are in the world.  A fixed body with a parent is carried by it.  Another body of the scene, not itself, its chain of parents ending at the world.  Written only when given. Left out: absent (and not written). Bounds: CHAIN: a chain's depth (the parents above a body) >= 0 and <= 16.",
-            "type": "string"
+            "description": "The body its joint is on (a serial joint): an elbow's parent is the upper arm.  Left out, the world, as in every scene before it.  The body's `position`, `quaternion` and `axis` are given at the scene's pose like any other's and move with its parent's; its coordinate (a slide's travel, a hinge's angle, a drive's table) is relative to the parent, and the trajectory's poses are in the world.  A fixed body with a parent is carried by it.  Another body of the scene, not itself, its chain of parents ending at the world.  Written only when given. Left out: absent (and not written). Bounds: CHAIN: a chain's depth (the parents above a body) >= 0 and <= 16. Read as left out: null.",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
           },
           "samples": {
             "description": "(particle solver) The spacing of its surface samples. Left out: null. Bounds: SPACING: a spacing >= 1e-7 and <= 1 m.",
@@ -427,231 +436,71 @@
             "default": null
           },
           "wrap": {
-            "description": "(particle solver) Its wrap features. Left out: true.",
-            "default": true,
-            "type": "boolean"
+            "description": "(particle solver) Its wrap features. Left out: true. Read by its truth: any other value is taken, null, 0, \"\", [] and {} as false.",
+            "default": true
           },
           "guides": {
-            "description": "Its guides (below). Left out: [].",
+            "description": "Its guides (below). Left out: []. Read as left out: null.",
             "default": [],
-            "type": "array",
-            "items": {
-              "title": "bodies[].guides[]: analytic contact patches",
-              "description": "The surfaces a cord or a stop meets, described exactly (a cylinder, a bore, a rounded edge, a drum's helical groove, a hole, a flat face, a hole's rim) in the body's frame. The start checks hold each guide to its body's mesh (it must lie on it: the scene's `mesh_deflection` is the floor of the tolerance), stops name face guides, and the design check measures bends against them.  Angles about a guide's `axis` are measured from `ref` (its part across the axis) toward `axis x ref`; without `ref`, from world x made perpendicular to the axis (world y for an axis within 25.8 deg of x).  Which fields a guide has depends on its `kind`; every number of a guide is bounded by GUIDE.",
-              "type": "object",
-              "properties": {
-                "kind": {
-                  "description": "What patch it is: `cylinder` (met from outside) and `bore` (from inside): `axis`, `radius`, `z0`-`z1` along the axis, `a0`-`a1` about it.  `edge`: a rounded edge, the tube of `radius_minor` round a circle of `radius_major` about `axis` (a torus; `a0`-`a1` about the axis, `b0`-`b1` round the tube from the outward radial toward +axis), or with `radius_major` 0 a straight fillet along `axis` (`z0`-`z1`, `b0`-`b1` about the line); `radius_minor` 0 is the sharp edge itself.  `helix`: a drum's groove (`axis`, `radius` of the cutter's centre line, `groove_radius`, `z0`-`z1`, `pitch`, `hand`, `phase`, `extent`, and optionally the land: `crest`, `crest_z0`, `crest_z1`). `aperture`: a plane with a round hole (`normal`, `radius`, `radius_out`).  `face`: a flat face, an annulus (`normal`, `radius_in`, `radius_out`, `a0`-`a1`) or, with `u`, a rectangle (`normal`, `u`, `u0`-`u1`, `v0`-`v1`).  `rim`: a round hole's sharp exit (`axis`, `radius`, `a0`-`a1`, `surface`). Left out: required.",
-                  "enum": [
-                    "cylinder",
-                    "bore",
-                    "edge",
-                    "helix",
-                    "aperture",
-                    "face",
-                    "rim"
-                  ]
-                },
-                "name": {
-                  "description": "Its name: several patches of one surface share it, and a stop names its faces by it. Left out: null.",
-                  "default": null,
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "point": {
-                  "description": "Its centre or origin, in the body's frame. Left out: [0, 0, 0]. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
-                  "default": [
-                    0,
-                    0,
-                    0
-                  ],
-                  "type": "array",
-                  "items": {
-                    "type": "number",
-                    "minimum": -1000.0,
-                    "maximum": 1000.0
-                  },
-                  "minItems": 3,
-                  "maxItems": 3
-                },
-                "axis": {
-                  "description": "cylinder, bore, edge, helix, rim: the axis (not zero; made unit). Left out: required.",
-                  "type": "array",
-                  "items": {
-                    "type": "number"
-                  },
-                  "minItems": 3,
-                  "maxItems": 3
-                },
-                "ref": {
-                  "description": "Where angles about the axis (or a face's normal) are measured from. Left out: from world x.",
-                  "type": [
-                    "array",
-                    "null"
-                  ],
-                  "items": {
-                    "type": "number"
-                  },
-                  "minItems": 3,
-                  "maxItems": 3
-                },
-                "radius": {
-                  "description": "cylinder, bore, rim: the radius; helix: the cutter's centre line's radius; aperture: the hole's. Left out: required.",
-                  "type": "number"
-                },
-                "z0": {
-                  "description": "cylinder, bore, helix, a straight edge: where the patch starts along the axis from `point`. Left out: required.",
-                  "type": "number"
-                },
-                "z1": {
-                  "description": "... and where it ends. Left out: required.",
-                  "type": "number"
-                },
-                "a0": {
-                  "description": "cylinder, bore, edge (a torus), face (an annulus), rim: where the range about the axis starts. Left out: 0.",
-                  "default": 0,
-                  "type": "number"
-                },
-                "a1": {
-                  "description": "... and where it ends (a range of a turn or more is the whole turn). Left out: 2 pi.",
-                  "type": "number"
-                },
-                "b0": {
-                  "description": "edge: where the range round the tube starts. Left out: 0.",
-                  "default": 0,
-                  "type": "number"
-                },
-                "b1": {
-                  "description": "edge: ... and where it ends. Left out: 2 pi.",
-                  "type": "number"
-                },
-                "radius_major": {
-                  "description": "edge: the rim circle's radius (0: a straight edge). Left out: required.",
-                  "type": "number"
-                },
-                "radius_minor": {
-                  "description": "edge: the rounding's radius (0: the sharp edge). Left out: required.",
-                  "type": "number"
-                },
-                "groove_radius": {
-                  "description": "helix: the groove tube's radius, between 0 and `radius`. Left out: required.",
-                  "type": "number"
-                },
-                "pitch": {
-                  "description": "helix: the axial advance a turn, > 0. Left out: required.",
-                  "type": "number"
-                },
-                "hand": {
-                  "description": "helix: its sign is the helix's hand (0 counts as +1). Left out: 1.",
-                  "default": 1,
-                  "type": "number"
-                },
-                "phase": {
-                  "description": "helix: the centre line's angle at `z0`. Left out: 0.",
-                  "default": 0,
-                  "type": "number"
-                },
-                "extent": {
-                  "description": "helix: the groove's angular extent below the crest, in (0, pi]. Left out: required.",
-                  "type": "number"
-                },
-                "crest": {
-                  "description": "helix: the land's radius between the grooves. Left out: no land.",
-                  "type": [
-                    "number",
-                    "null"
-                  ]
-                },
-                "crest_z0": {
-                  "description": "helix: where the land starts. Left out: z0 - pitch / 2.",
-                  "type": "number"
-                },
-                "crest_z1": {
-                  "description": "helix: where the land ends. Left out: z1 + pitch / 2.",
-                  "type": "number"
-                },
-                "normal": {
-                  "description": "aperture, face: the plane's outward normal. Left out: required.",
-                  "type": "array",
-                  "items": {
-                    "type": "number"
-                  },
-                  "minItems": 3,
-                  "maxItems": 3
-                },
-                "radius_in": {
-                  "description": "face (an annulus): the inner radius. Left out: 0.",
-                  "default": 0,
-                  "type": "number"
-                },
-                "radius_out": {
-                  "description": "face (an annulus), aperture: the outer radius (null or 0: unbounded). Left out: unbounded.",
-                  "type": [
-                    "number",
-                    "null"
-                  ]
-                },
-                "u": {
-                  "description": "face: given, the face is a rectangle with this first direction (its part in the plane); the second is `normal x u`. Left out: an annulus.",
-                  "type": "array",
-                  "items": {
-                    "type": "number"
-                  },
-                  "minItems": 3,
-                  "maxItems": 3
-                },
-                "u0": {
-                  "description": "face (a rectangle): from, along u. Left out: required.",
-                  "type": "number"
-                },
-                "u1": {
-                  "description": "face (a rectangle): to, along u. Left out: required.",
-                  "type": "number"
-                },
-                "v0": {
-                  "description": "face (a rectangle): from, along v. Left out: required.",
-                  "type": "number"
-                },
-                "v1": {
-                  "description": "face (a rectangle): to, along v. Left out: required.",
-                  "type": "number"
-                },
-                "surface": {
-                  "description": "rim: the surface the hole exits through (below). Left out: required.",
-                  "title": "bodies[].guides[].surface: what a rim's hole exits through",
-                  "description": "A `plane` (`point`, `normal`) or a `cylinder` (a tube's wall: `point` on its axis, `axis`, `radius`, wider than the hole).",
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "title": "bodies[].guides[]: analytic contact patches",
+                  "description": "The surfaces a cord or a stop meets, described exactly (a cylinder, a bore, a rounded edge, a drum's helical groove, a hole, a flat face, a hole's rim) in the body's frame. The start checks hold each guide to its body's mesh (it must lie on it: the scene's `mesh_deflection` is the floor of the tolerance), stops name face guides, and the design check measures bends against them.  Angles about a guide's `axis` are measured from `ref` (its part across the axis) toward `axis x ref`; without `ref`, from world x made perpendicular to the axis (world y for an axis within 25.8 deg of x).  Which fields a guide has depends on its `kind`; every number of a guide is bounded by GUIDE.",
                   "type": "object",
                   "properties": {
-                    "type": {
-                      "description": "Which surface. Left out: required.",
+                    "kind": {
+                      "description": "What patch it is: `cylinder` (met from outside) and `bore` (from inside): `axis`, `radius`, `z0`-`z1` along the axis, `a0`-`a1` about it.  `edge`: a rounded edge, the tube of `radius_minor` round a circle of `radius_major` about `axis` (a torus; `a0`-`a1` about the axis, `b0`-`b1` round the tube from the outward radial toward +axis), or with `radius_major` 0 a straight fillet along `axis` (`z0`-`z1`, `b0`-`b1` about the line); `radius_minor` 0 is the sharp edge itself.  `helix`: a drum's groove (`axis`, `radius` of the cutter's centre line, `groove_radius`, `z0`-`z1`, `pitch`, `hand`, `phase`, `extent`, and optionally the land: `crest`, `crest_z0`, `crest_z1`). `aperture`: a plane with a round hole (`normal`, `radius`, `radius_out`).  `face`: a flat face, an annulus (`normal`, `radius_in`, `radius_out`, `a0`-`a1`) or, with `u`, a rectangle (`normal`, `u`, `u0`-`u1`, `v0`-`v1`).  `rim`: a round hole's sharp exit (`axis`, `radius`, `a0`-`a1`, `surface`). Left out: required.",
                       "enum": [
-                        "plane",
-                        "cylinder"
+                        "cylinder",
+                        "bore",
+                        "edge",
+                        "helix",
+                        "aperture",
+                        "face",
+                        "rim"
+                      ]
+                    },
+                    "name": {
+                      "description": "Its name: several patches of one surface share it, and a stop names its faces by it. Left out: null.",
+                      "default": null,
+                      "type": [
+                        "string",
+                        "null"
                       ]
                     },
                     "point": {
-                      "description": "A point of the plane, or of the cylinder's axis. Left out: required.",
+                      "description": "Its centre or origin, in the body's frame. Left out: [0, 0, 0]. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
+                      "default": [
+                        0,
+                        0,
+                        0
+                      ],
                       "type": "array",
                       "items": {
-                        "type": "number"
-                      },
-                      "minItems": 3,
-                      "maxItems": 3
-                    },
-                    "normal": {
-                      "description": "plane: its normal (not along the hole). Left out: required.",
-                      "type": "array",
-                      "items": {
-                        "type": "number"
+                        "type": "number",
+                        "minimum": -1000.0,
+                        "maximum": 1000.0
                       },
                       "minItems": 3,
                       "maxItems": 3
                     },
                     "axis": {
-                      "description": "cylinder: its axis. Left out: required.",
+                      "description": "cylinder, bore, edge, helix, rim: the axis (not zero; made unit). Left out: required.",
                       "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "ref": {
+                      "description": "Where angles about the axis (or a face's normal) are measured from. Left out: from world x.",
+                      "type": [
+                        "array",
+                        "null"
+                      ],
                       "items": {
                         "type": "number"
                       },
@@ -659,20 +508,308 @@
                       "maxItems": 3
                     },
                     "radius": {
-                      "description": "cylinder: its radius, larger than the hole's. Left out: required.",
+                      "description": "cylinder, bore, rim: the radius; helix: the cutter's centre line's radius; aperture: the hole's. Left out: required.",
                       "type": "number"
+                    },
+                    "z0": {
+                      "description": "cylinder, bore, helix, a straight edge: where the patch starts along the axis from `point`. Left out: required.",
+                      "type": "number"
+                    },
+                    "z1": {
+                      "description": "... and where it ends. Left out: required.",
+                      "type": "number"
+                    },
+                    "a0": {
+                      "description": "cylinder, bore, edge (a torus), face (an annulus), rim: where the range about the axis starts. Left out: 0.",
+                      "default": 0,
+                      "type": "number"
+                    },
+                    "a1": {
+                      "description": "... and where it ends (a range of a turn or more is the whole turn). Left out: 2 pi.",
+                      "type": "number"
+                    },
+                    "b0": {
+                      "description": "edge: where the range round the tube starts. Left out: 0.",
+                      "default": 0,
+                      "type": "number"
+                    },
+                    "b1": {
+                      "description": "edge: ... and where it ends. Left out: 2 pi.",
+                      "type": "number"
+                    },
+                    "radius_major": {
+                      "description": "edge: the rim circle's radius (0: a straight edge). Left out: required.",
+                      "type": "number"
+                    },
+                    "radius_minor": {
+                      "description": "edge: the rounding's radius (0: the sharp edge). Left out: required.",
+                      "type": "number"
+                    },
+                    "groove_radius": {
+                      "description": "helix: the groove tube's radius, between 0 and `radius`. Left out: required.",
+                      "type": "number"
+                    },
+                    "pitch": {
+                      "description": "helix: the axial advance a turn, > 0. Left out: required.",
+                      "type": "number"
+                    },
+                    "hand": {
+                      "description": "helix: its sign is the helix's hand (0 counts as +1). Left out: 1.",
+                      "default": 1,
+                      "type": "number"
+                    },
+                    "phase": {
+                      "description": "helix: the centre line's angle at `z0`. Left out: 0.",
+                      "default": 0,
+                      "type": "number"
+                    },
+                    "extent": {
+                      "description": "helix: the groove's angular extent below the crest, in (0, pi]. Left out: required.",
+                      "type": "number"
+                    },
+                    "crest": {
+                      "description": "helix: the land's radius between the grooves. Left out: no land. Read as left out: false, \"\", [], {}.",
+                      "anyOf": [
+                        {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        {
+                          "enum": [
+                            false,
+                            "",
+                            [],
+                            {}
+                          ]
+                        }
+                      ]
+                    },
+                    "crest_z0": {
+                      "description": "helix: where the land starts. Left out: z0 - pitch / 2.",
+                      "type": "number"
+                    },
+                    "crest_z1": {
+                      "description": "helix: where the land ends. Left out: z1 + pitch / 2.",
+                      "type": "number"
+                    },
+                    "normal": {
+                      "description": "aperture, face: the plane's outward normal. Left out: required.",
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "radius_in": {
+                      "description": "face (an annulus): the inner radius. Left out: 0.",
+                      "default": 0,
+                      "type": "number"
+                    },
+                    "radius_out": {
+                      "description": "face (an annulus), aperture: the outer radius (null or 0: unbounded). Left out: unbounded.",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "u": {
+                      "description": "face: given, the face is a rectangle with this first direction (its part in the plane); the second is `normal x u`. Left out: an annulus.",
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "u0": {
+                      "description": "face (a rectangle): from, along u. Left out: required.",
+                      "type": "number"
+                    },
+                    "u1": {
+                      "description": "face (a rectangle): to, along u. Left out: required.",
+                      "type": "number"
+                    },
+                    "v0": {
+                      "description": "face (a rectangle): from, along v. Left out: required.",
+                      "type": "number"
+                    },
+                    "v1": {
+                      "description": "face (a rectangle): to, along v. Left out: required.",
+                      "type": "number"
+                    },
+                    "surface": {
+                      "description": "rim: the surface the hole exits through (below). Left out: required.",
+                      "title": "bodies[].guides[].surface: what a rim's hole exits through",
+                      "description": "A `plane` (`point`, `normal`) or a `cylinder` (a tube's wall: `point` on its axis, `axis`, `radius`, wider than the hole).",
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "Which surface. Left out: required.",
+                          "enum": [
+                            "plane",
+                            "cylinder"
+                          ]
+                        },
+                        "point": {
+                          "description": "A point of the plane, or of the cylinder's axis. Left out: required.",
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        "normal": {
+                          "description": "plane: its normal (not along the hole). Left out: required.",
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        "axis": {
+                          "description": "cylinder: its axis. Left out: required.",
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        "radius": {
+                          "description": "cylinder: its radius, larger than the hole's. Left out: required.",
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "point"
+                      ],
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "type": {
+                              "enum": [
+                                "plane"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "normal"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "type": {
+                              "enum": [
+                                "cylinder"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "axis",
+                            "radius"
+                          ]
+                        }
+                      ]
                     }
                   },
                   "required": [
-                    "type",
-                    "point"
+                    "kind"
                   ],
+                  "dependentRequired": {
+                    "u": [
+                      "u0",
+                      "u1",
+                      "v0",
+                      "v1"
+                    ]
+                  },
                   "anyOf": [
                     {
                       "properties": {
-                        "type": {
+                        "kind": {
                           "enum": [
-                            "plane"
+                            "cylinder"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "axis",
+                        "radius",
+                        "z0",
+                        "z1"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "bore"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "axis",
+                        "radius",
+                        "z0",
+                        "z1"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "edge"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "axis",
+                        "radius_major",
+                        "radius_minor"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "helix"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "axis",
+                        "radius",
+                        "groove_radius",
+                        "z0",
+                        "z1",
+                        "pitch",
+                        "extent"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "aperture"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "normal",
+                        "radius"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "face"
                           ]
                         }
                       },
@@ -682,135 +819,27 @@
                     },
                     {
                       "properties": {
-                        "type": {
+                        "kind": {
                           "enum": [
-                            "cylinder"
+                            "rim"
                           ]
                         }
                       },
                       "required": [
                         "axis",
-                        "radius"
+                        "radius",
+                        "surface"
                       ]
                     }
                   ]
                 }
               },
-              "required": [
-                "kind"
-              ],
-              "dependentRequired": {
-                "u": [
-                  "u0",
-                  "u1",
-                  "v0",
-                  "v1"
+              {
+                "enum": [
+                  null
                 ]
-              },
-              "anyOf": [
-                {
-                  "properties": {
-                    "kind": {
-                      "enum": [
-                        "cylinder"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "axis",
-                    "radius",
-                    "z0",
-                    "z1"
-                  ]
-                },
-                {
-                  "properties": {
-                    "kind": {
-                      "enum": [
-                        "bore"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "axis",
-                    "radius",
-                    "z0",
-                    "z1"
-                  ]
-                },
-                {
-                  "properties": {
-                    "kind": {
-                      "enum": [
-                        "edge"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "axis",
-                    "radius_major",
-                    "radius_minor"
-                  ]
-                },
-                {
-                  "properties": {
-                    "kind": {
-                      "enum": [
-                        "helix"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "axis",
-                    "radius",
-                    "groove_radius",
-                    "z0",
-                    "z1",
-                    "pitch",
-                    "extent"
-                  ]
-                },
-                {
-                  "properties": {
-                    "kind": {
-                      "enum": [
-                        "aperture"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "normal",
-                    "radius"
-                  ]
-                },
-                {
-                  "properties": {
-                    "kind": {
-                      "enum": [
-                        "face"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "normal"
-                  ]
-                },
-                {
-                  "properties": {
-                    "kind": {
-                      "enum": [
-                        "rim"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "axis",
-                    "radius",
-                    "surface"
-                  ]
-                }
-              ]
-            }
+              }
+            ]
           },
           "color": {
             "description": "Its colour: a `#` and six hexadecimal digits (rung F.3, 1.7.0).  No solver, check or output reads it.  The viewer draws the body in it as given (rung F.9), and in its kind's colour when it is left out.  Written only when given; a scene with one is written as version 5. Left out: absent (and not written).",
@@ -1064,9 +1093,8 @@
             "maximum": 1.0
           },
           "particles": {
-            "description": "The points are the particles. Left out: false.",
-            "default": false,
-            "type": "boolean"
+            "description": "The points are the particles. Left out: false. Read by its truth: any other value is taken, null, 0, \"\", [] and {} as false.",
+            "default": false
           },
           "drawn": {
             "description": "The route as drawn; kept as read. Left out: null.",
@@ -1313,66 +1341,75 @@
           "maximum": 1000000.0
         },
         "loads": {
-          "description": "External loads (below). Left out: [].",
+          "description": "External loads (below). Left out: []. Read as left out: null.",
           "default": [],
-          "type": "array",
-          "items": {
-            "title": "scenario.loads[]: external forces",
-            "description": "A force on a body, from a table of times.",
-            "type": "object",
-            "properties": {
-              "body": {
-                "description": "The body loaded. Left out: required.",
-                "type": "string"
-              },
-              "point": {
-                "description": "Where, in the body's frame. Left out: the body's centre of mass. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
-                "type": "array",
-                "items": {
-                  "type": "number",
-                  "minimum": -1000.0,
-                  "maximum": 1000.0
-                },
-                "minItems": 3,
-                "maxItems": 3
-              },
-              "force": {
-                "description": "The force (N, world frame) at time t (s), linear between rows. Left out: required. Bounds: TABLE_TIME: a table's time >= -3600 and <= 3600 s; FORCE: a force >= -1e7 and <= 1e7 N (each component).",
-                "type": "array",
-                "items": {
-                  "type": "array",
-                  "prefixItems": [
-                    {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "title": "scenario.loads[]: external forces",
+                "description": "A force on a body, from a table of times.",
+                "type": "object",
+                "properties": {
+                  "body": {
+                    "description": "The body loaded. Left out: required.",
+                    "type": "string"
+                  },
+                  "point": {
+                    "description": "Where, in the body's frame. Left out: the body's centre of mass. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
+                    "type": "array",
+                    "items": {
                       "type": "number",
-                      "minimum": -3600.0,
-                      "maximum": 3600.0
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
                     },
-                    {
-                      "type": "number",
-                      "minimum": -10000000.0,
-                      "maximum": 10000000.0
-                    },
-                    {
-                      "type": "number",
-                      "minimum": -10000000.0,
-                      "maximum": 10000000.0
-                    },
-                    {
-                      "type": "number",
-                      "minimum": -10000000.0,
-                      "maximum": 10000000.0
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "force": {
+                    "description": "The force (N, world frame) at time t (s), linear between rows. Left out: required. Bounds: TABLE_TIME: a table's time >= -3600 and <= 3600 s; FORCE: a force >= -1e7 and <= 1e7 N (each component).",
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "prefixItems": [
+                        {
+                          "type": "number",
+                          "minimum": -3600.0,
+                          "maximum": 3600.0
+                        },
+                        {
+                          "type": "number",
+                          "minimum": -10000000.0,
+                          "maximum": 10000000.0
+                        },
+                        {
+                          "type": "number",
+                          "minimum": -10000000.0,
+                          "maximum": 10000000.0
+                        },
+                        {
+                          "type": "number",
+                          "minimum": -10000000.0,
+                          "maximum": 10000000.0
+                        }
+                      ],
+                      "items": false,
+                      "minItems": 4
                     }
-                  ],
-                  "items": false,
-                  "minItems": 4
-                }
+                  }
+                },
+                "required": [
+                  "body",
+                  "force"
+                ]
               }
             },
-            "required": [
-              "body",
-              "force"
-            ]
-          }
+            {
+              "enum": [
+                null
+              ]
+            }
+          ]
         },
         "expect": {
           "description": "(particle solver) The strokes its monitors judge; kept as read. Left out: [].",
@@ -1383,99 +1420,117 @@
           "default": []
         },
         "stops": {
-          "description": "Joint stops (below). Left out: [].",
+          "description": "Joint stops (below). Left out: []. Read as left out: null.",
           "default": [],
-          "type": "array",
-          "items": {
-            "title": "scenario.stops[]: faces that meet",
-            "description": "Two face guides (on two bodies) that stop a joint when they meet.",
-            "type": "object",
-            "properties": {
-              "body_a": {
-                "description": "One body. Left out: required.",
-                "type": "string"
-              },
-              "face_a": {
-                "description": "The name of a `face` guide on `body_a`. Left out: required.",
-                "type": "string"
-              },
-              "body_b": {
-                "description": "The other body. Left out: required.",
-                "type": "string"
-              },
-              "face_b": {
-                "description": "The name of a `face` guide on `body_b`: the joint stops where the two faces meet. Left out: required.",
-                "type": "string"
-              },
-              "depth": {
-                "description": "The depth of the block drawn behind face a, along its normal.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version 17. Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
-                "type": "number",
-                "minimum": 1e-06,
-                "maximum": 1000.0
-              },
-              "color": {
-                "description": "The colour its block is drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  No solver, check or output reads it.  A scene with one is written as version 17. Left out: none (the viewer's rule colours it).",
-                "type": "string",
-                "pattern": "^#[0-9a-fA-F]{6}$"
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "title": "scenario.stops[]: faces that meet",
+                "description": "Two face guides (on two bodies) that stop a joint when they meet.",
+                "type": "object",
+                "properties": {
+                  "body_a": {
+                    "description": "One body. Left out: required.",
+                    "type": "string"
+                  },
+                  "face_a": {
+                    "description": "The name of a `face` guide on `body_a`. Left out: required.",
+                    "type": "string"
+                  },
+                  "body_b": {
+                    "description": "The other body. Left out: required.",
+                    "type": "string"
+                  },
+                  "face_b": {
+                    "description": "The name of a `face` guide on `body_b`: the joint stops where the two faces meet. Left out: required.",
+                    "type": "string"
+                  },
+                  "depth": {
+                    "description": "The depth of the block drawn behind face a, along its normal.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version 17. Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
+                    "type": "number",
+                    "minimum": 1e-06,
+                    "maximum": 1000.0
+                  },
+                  "color": {
+                    "description": "The colour its block is drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  No solver, check or output reads it.  A scene with one is written as version 17. Left out: none (the viewer's rule colours it).",
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  }
+                },
+                "required": [
+                  "body_a",
+                  "face_a",
+                  "body_b",
+                  "face_b"
+                ]
               }
             },
-            "required": [
-              "body_a",
-              "face_a",
-              "body_b",
-              "face_b"
-            ]
-          }
+            {
+              "enum": [
+                null
+              ]
+            }
+          ]
         },
         "contacts": {
-          "description": "Contacts between patches (below).  Written only when given; a scene with one (an empty list included) is written as version 11. Left out: absent (and not written).",
-          "type": "array",
-          "items": {
-            "title": "scenario.contacts[]: patches that touch",
-            "description": "Two guides on two bodies that touch (rung Y.2, 1.15.0): a latch's hook on its catch, a detent's nose on its notch, a pin in its slot.  The contact is one-sided, a normal force that pushes and never pulls and is zero while the gap is open, with Coulomb friction in the plane where they touch; it takes no energy back.  The two guides' kinds make one of four pairs: a point on a face (`guide_a` a `face`, its `point`), a cylinder on a face, a cylinder in a bore (a full turn, parallel to the cylinder, the clearance their radii's difference), an edge on a face (a torus, or a straight fillet).  A scene with one is written as version 11.  The tendon mode refuses a contact by name until the step has its rows.",
-            "type": "object",
-            "properties": {
-              "name": {
-                "description": "Its name, unique among the contacts (outputs and events name it). Left out: required.",
-                "type": "string"
-              },
-              "body_a": {
-                "description": "The body of the convex side. Left out: required.",
-                "type": "string"
-              },
-              "guide_a": {
-                "description": "The name of one guide on `body_a`: a `face` (its `point` is what touches), a `cylinder` or an `edge`. Left out: required.",
-                "type": "string"
-              },
-              "body_b": {
-                "description": "The body of the surface it meets, not `body_a`. Left out: required.",
-                "type": "string"
-              },
-              "guide_b": {
-                "description": "The name of one guide on `body_b`: a `face`, or a `bore` for a `cylinder`; the two make one of the four pairs (the section's text). Left out: required. Bounds: AXES_PARALLEL: the sine of the angle between a contact's pin and its bore, and the cosine of the angle between a universal's two axes >= 0 and <= 1e-12; CLEARANCE: a pin's clearance in its bore (the bore's radius less the pin's) > 1e-12 and <= 1000 m.",
-                "type": "string"
-              },
-              "mu": {
-                "description": "The friction coefficient between the two patches. Left out: the friction table's for the two bodies' materials, else 0. Bounds: MU: a friction coefficient >= 0 and <= 100.",
-                "type": "number",
-                "minimum": 0.0,
-                "maximum": 100.0
-              },
-              "color": {
-                "description": "The colour its mark is drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  No solver, check or output reads it.  A scene with one is written as version 17. Left out: none (the viewer's rule colours it).",
-                "type": "string",
-                "pattern": "^#[0-9a-fA-F]{6}$"
+          "description": "Contacts between patches (below).  Written only when given; a scene with one (an empty list included) is written as version 11. Left out: absent (and not written). Read as left out: null.",
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "title": "scenario.contacts[]: patches that touch",
+                "description": "Two guides on two bodies that touch (rung Y.2, 1.15.0): a latch's hook on its catch, a detent's nose on its notch, a pin in its slot.  The contact is one-sided, a normal force that pushes and never pulls and is zero while the gap is open, with Coulomb friction in the plane where they touch; it takes no energy back.  The two guides' kinds make one of four pairs: a point on a face (`guide_a` a `face`, its `point`), a cylinder on a face, a cylinder in a bore (a full turn, parallel to the cylinder, the clearance their radii's difference), an edge on a face (a torus, or a straight fillet).  A scene with one is written as version 11.  The tendon mode refuses a contact by name until the step has its rows.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "Its name, unique among the contacts (outputs and events name it). Left out: required.",
+                    "type": "string"
+                  },
+                  "body_a": {
+                    "description": "The body of the convex side. Left out: required.",
+                    "type": "string"
+                  },
+                  "guide_a": {
+                    "description": "The name of one guide on `body_a`: a `face` (its `point` is what touches), a `cylinder` or an `edge`. Left out: required.",
+                    "type": "string"
+                  },
+                  "body_b": {
+                    "description": "The body of the surface it meets, not `body_a`. Left out: required.",
+                    "type": "string"
+                  },
+                  "guide_b": {
+                    "description": "The name of one guide on `body_b`: a `face`, or a `bore` for a `cylinder`; the two make one of the four pairs (the section's text). Left out: required. Bounds: AXES_PARALLEL: the sine of the angle between a contact's pin and its bore, and the cosine of the angle between a universal's two axes >= 0 and <= 1e-12; CLEARANCE: a pin's clearance in its bore (the bore's radius less the pin's) > 1e-12 and <= 1000 m.",
+                    "type": "string"
+                  },
+                  "mu": {
+                    "description": "The friction coefficient between the two patches. Left out: the friction table's for the two bodies' materials, else 0. Bounds: MU: a friction coefficient >= 0 and <= 100.",
+                    "type": "number",
+                    "minimum": 0.0,
+                    "maximum": 100.0
+                  },
+                  "color": {
+                    "description": "The colour its mark is drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  No solver, check or output reads it.  A scene with one is written as version 17. Left out: none (the viewer's rule colours it).",
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  }
+                },
+                "required": [
+                  "name",
+                  "body_a",
+                  "guide_a",
+                  "body_b",
+                  "guide_b"
+                ],
+                "additionalProperties": false
               }
             },
-            "required": [
-              "name",
-              "body_a",
-              "guide_a",
-              "body_b",
-              "guide_b"
-            ],
-            "additionalProperties": false
-          }
+            {
+              "enum": [
+                null
+              ]
+            }
+          ]
         }
       },
       "additionalProperties": false
@@ -1570,19 +1625,16 @@
           "maximum": 1000000000
         },
         "lay_forces": {
-          "description": "(particle solver) Left out: false.",
-          "default": false,
-          "type": "boolean"
+          "description": "(particle solver) Left out: false. Read by its truth: any other value is taken, null, 0, \"\", [] and {} as false.",
+          "default": false
         },
         "crease": {
-          "description": "(particle solver) Left out: false.",
-          "default": false,
-          "type": "boolean"
+          "description": "(particle solver) Left out: false. Read by its truth: any other value is taken, null, 0, \"\", [] and {} as false.",
+          "default": false
         },
         "wrap": {
-          "description": "(particle solver) Left out: false.",
-          "default": false,
-          "type": "boolean"
+          "description": "(particle solver) Left out: false. Read by its truth: any other value is taken, null, 0, \"\", [] and {} as false.",
+          "default": false
         },
         "lay_settle": {
           "description": "(particle solver) Left out: 0. Bounds: COUNT: a count >= 0 and <= 1e9.",
@@ -1657,36 +1709,45 @@
       "maximum": 1.0
     },
     "design_check": {
-      "description": "true enforces the design check on `involve run`: a REFUSE finding stops the run before it starts (as `--design` does). Left out: false.",
-      "default": false,
-      "type": "boolean"
+      "description": "true enforces the design check on `involve run`: a REFUSE finding stops the run before it starts (as `--design` does). Left out: false. Read by its truth: any other value is taken, null, 0, \"\", [] and {} as false.",
+      "default": false
     },
     "acknowledged": {
-      "description": "Design findings accepted (below). Left out: [].",
+      "description": "Design findings accepted (below). Left out: []. Read as left out: \"\", {}.",
       "default": [],
-      "type": "array",
-      "items": {
-        "title": "acknowledged[]: design findings accepted",
-        "description": "Each entry turns the design check's findings it matches into notes that never refuse (`involve check`; README, \"The design check\").",
-        "type": "object",
-        "properties": {
-          "region": {
-            "description": "A shell pattern on a finding's `class:region` (`cord_clearance:S_*/segment 0/Drum`). Left out: required.",
-            "type": "string"
-          },
-          "reason": {
-            "description": "Why it is accepted, shown beside the finding. Left out: null.",
-            "default": null,
-            "type": [
-              "string",
-              "null"
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "title": "acknowledged[]: design findings accepted",
+            "description": "Each entry turns the design check's findings it matches into notes that never refuse (`involve check`; README, \"The design check\").",
+            "type": "object",
+            "properties": {
+              "region": {
+                "description": "A shell pattern on a finding's `class:region` (`cord_clearance:S_*/segment 0/Drum`). Left out: required.",
+                "type": "string"
+              },
+              "reason": {
+                "description": "Why it is accepted, shown beside the finding. Left out: null.",
+                "default": null,
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "region"
             ]
           }
         },
-        "required": [
-          "region"
-        ]
-      }
+        {
+          "enum": [
+            "",
+            {}
+          ]
+        }
+      ]
     },
     "tendons": {
       "description": "The tendon mode's section (below).  v1 runs only the tendon mode: `involve run` refuses a scene without it (the particle solver's scenes are read, not run). Left out: required when solver.mode is \"tendon\"; else null.",
@@ -1734,7 +1795,7 @@
                 "maximum": 10.0
               },
               "pretension": {
-                "description": "The tension it is laid at: one for every segment, or one for each segment (nodes - 1; on a `closed` cord, one for each node).  Not with `slack`. Left out: 0 (laid at rest). Bounds: TENSION: a tension >= 0 and <= 1e7 N.",
+                "description": "The tension it is laid at: one for every segment, or one for each segment (nodes - 1; on a `closed` cord, one for each node).  Not with `slack`. Left out: 0 (laid at rest). Bounds: TENSION: a tension >= 0 and <= 1e7 N. Read as left out: null, false, \"\", {}.",
                 "default": 0,
                 "anyOf": [
                   {
@@ -1749,15 +1810,36 @@
                       "minimum": 0.0,
                       "maximum": 10000000.0
                     }
+                  },
+                  {
+                    "enum": [
+                      null,
+                      false,
+                      "",
+                      {}
+                    ]
                   }
                 ]
               },
               "slack": {
-                "description": "Laid this much longer than its route.  Not with `pretension`. Left out: 0. Bounds: SLACK: a slack >= 0 and <= 1000 m.",
+                "description": "Laid this much longer than its route.  Not with `pretension`. Left out: 0. Bounds: SLACK: a slack >= 0 and <= 1000 m. Read as left out: null, false, \"\", [], {}.",
                 "default": 0,
-                "type": "number",
-                "minimum": 0.0,
-                "maximum": 1000.0
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0.0,
+                    "maximum": 1000.0
+                  },
+                  {
+                    "enum": [
+                      null,
+                      false,
+                      "",
+                      [],
+                      {}
+                    ]
+                  }
+                ]
               },
               "break_load": {
                 "description": "The breaking load `cable_overload` judges against. Left out: null (not judged). Bounds: BREAK_LOAD: a breaking load > 0 and <= 1e7 N.",
@@ -2137,751 +2219,848 @@
           }
         },
         "joints": {
-          "description": "Joint friction and limits (below). Left out: [].",
+          "description": "Joint friction and limits (below). Left out: []. Read as left out: null.",
           "default": [],
-          "type": "array",
-          "items": {
-            "title": "tendons.joints[]: joint friction and limits",
-            "description": "One entry for each body whose joint has friction, drag, a thrust bearing, a no-back or a duty cap.  On a screw (rung X.2, 1.14.0) it is the thread's: its `mu` with the thread's mean `radius` (refused without it) and an optional `flank_angle`, the effective coefficient `mu / cos(flank_angle)`, and its `drag` in N along the travel.  A hinge's entry may give its `pin_radius` (rung AA.2, 1.17.0), the radius its friction acts at against the pin's radial load, and a hinge's or a slide's its `pin` (below), what the design check holds the joint's load to.  A scene with either is written as version 13.  The tendon mode refuses a `mu` beside a pin radius by name (a joint in a chain, or a hinge on the world) until the step reads the joint's reaction.  A ball's entry gives its `damping` (rung AC.4, 1.19.0): its turn's viscous damping against its parent.  Since rung AC.6 the joints of more than one coordinate have friction, a row on each coordinate, its normal force the joint's reaction: a ball's `mu` with its `pin_radius` and a `drag`; a cylindrical's `mu` (its travel's row, a slide's) with a `pin_radius` or a `radius` for its turn's (a hinge's); a universal's `mu` with a `pin_radius` or a `radius`, and a `drag`, on each axis.  The tendon mode refuses by name a ball's `radius`, a cylindrical's `drag`, a `mu` without the radius it acts at, and any friction on a free body.",
-            "type": "object",
-            "properties": {
-              "body": {
-                "description": "The body on the joint (one entry each). Left out: required.",
-                "type": "string"
-              },
-              "parent": {
-                "description": "The body it slides on: the friction table's other material, and where the reaction goes.  With none, the world is both: a slide's `mu` (its own, given here) acts against the world and the reaction goes to it.  A fixed body, a slide on the world, or the body's own `bodies[].parent`; a hinge on the world that does not carry the body is refused (65).  The chain of parents must end. Left out: null.",
-                "default": null,
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "friction": {
-                "description": "false switches the joint's friction off. Left out: true.",
-                "default": true,
-                "type": "boolean"
-              },
-              "mu": {
-                "description": "A slide's coefficient against its `parent`, or against the world with none; a hinge's thrust bearing's (with `radius`, no parent needed) and its pin's (with a pin radius, rung AA.2), a hinge's refused with neither; a screw's thread's (with its `radius`, refused without it; rung X.2). Left out: the friction table's. Bounds: MU: a friction coefficient >= 0 and <= 100.",
-                "type": [
-                  "number",
-                  "null"
-                ],
-                "minimum": 0.0,
-                "maximum": 100.0
-              },
-              "drag": {
-                "description": "A constant Coulomb drag (N on a slide or along a screw's travel, N m on a hinge). Left out: 0. Bounds: DRAG: a drag >= 0 and <= 1e6 N or N m.",
-                "default": 0,
-                "type": "number",
-                "minimum": 0.0,
-                "maximum": 1000000.0
-              },
-              "radius": {
-                "description": "A hinge's thrust bearing radius; a screw's thread's mean radius (half its pitch diameter), from which its lead angle atan(pitch / (2 pi radius)) (rung X.2). Left out: 0 (no bearing). Bounds: BEARING: a bearing radius >= 0 and <= 1000 m.",
-                "default": 0,
-                "type": "number",
-                "minimum": 0.0,
-                "maximum": 1000.0
-              },
-              "flank_angle": {
-                "description": "A screw's thread's flank angle in the plane normal to the thread (rung X.2, 1.14.0): the thread's friction is `mu / cos(flank_angle)` (a metric thread's is about 0.52, an Acme thread's 0.25).  Refused on a joint that is not a screw's. Left out: 0 (a square thread). Bounds: FLANK_ANGLE: a thread's flank angle >= 0 and <= 1 rad.",
-                "default": 0,
-                "type": "number",
-                "minimum": 0.0,
-                "maximum": 1.0
-              },
-              "noback": {
-                "description": "A no-back on a motor-driven hinge: true holds it both ways while the duty is 0; +1 or -1 holds it except turning that way. Left out: null.",
-                "default": null,
-                "enum": [
-                  true,
-                  1,
-                  -1,
-                  null
-                ]
-              },
-              "duty_cap": {
-                "description": "The motor's duty capped by the joint's angle, linear between rows (angles increasing, caps >= 0). Left out: null. Bounds: DRIVE_VALUE: a drive's angle, position or speed >= -10000 and <= 10000 rad, m, rad/s or m/s; DUTY_CAP: a duty cap >= 0 and <= 1000.",
-                "default": null,
-                "type": [
-                  "array",
-                  "null"
-                ],
-                "items": {
-                  "type": "array",
-                  "prefixItems": [
-                    {
-                      "type": "number",
-                      "minimum": -10000.0,
-                      "maximum": 10000.0
-                    },
-                    {
-                      "type": "number",
-                      "minimum": 0.0,
-                      "maximum": 1000.0
-                    },
-                    {
-                      "type": "number",
-                      "minimum": 0.0,
-                      "maximum": 1000.0
-                    }
-                  ],
-                  "items": false,
-                  "minItems": 3
-                }
-              },
-              "pin_radius": {
-                "description": "A hinge's pin radius, > 0: its friction torque against the pin's radial load is `mu` times it times that load, beside the thrust bearing's (`radius`).  Since rung AC.6 (1.19.0) also a ball's (its ball's radius: each of its three rows `mu` times it times its whole reaction force), a cylindrical joint's (its shaft's, on its turn's row) and a universal's (on each axis's row).  Refused on any other body. Left out: null (the `pin`'s `radius`, else none). Bounds: RADIUS: a radius >= 1e-6 and <= 1000 m.",
-                "type": "number",
-                "minimum": 1e-06,
-                "maximum": 1000.0
-              },
-              "pin": {
-                "description": "The joint's pin (below). Left out: null (no pin).",
-                "title": "tendons.joints[].pin: the joint's pin",
-                "description": "The pin a hinge turns on or a slide rides on (rung AA.2, 1.17.0): its radius, its material and the load it breaks at, as a cord's (`break_load` over `safety_factor` is its limit).  A hinge's friction radius is its `radius` when the entry gives no `pin_radius` (one pin: the two given unequal are refused).  Refused by name on a body with no joint (`fixed` or `free`) and on a `screw`, and with a radius or a `break_load` at or below 0 or a `safety_factor` below 1.",
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "title": "tendons.joints[]: joint friction and limits",
+                "description": "One entry for each body whose joint has friction, drag, a thrust bearing, a no-back or a duty cap.  On a screw (rung X.2, 1.14.0) it is the thread's: its `mu` with the thread's mean `radius` (refused without it) and an optional `flank_angle`, the effective coefficient `mu / cos(flank_angle)`, and its `drag` in N along the travel.  A hinge's entry may give its `pin_radius` (rung AA.2, 1.17.0), the radius its friction acts at against the pin's radial load, and a hinge's or a slide's its `pin` (below), what the design check holds the joint's load to.  A scene with either is written as version 13.  The tendon mode refuses a `mu` beside a pin radius by name (a joint in a chain, or a hinge on the world) until the step reads the joint's reaction.  A ball's entry gives its `damping` (rung AC.4, 1.19.0): its turn's viscous damping against its parent.  Since rung AC.6 the joints of more than one coordinate have friction, a row on each coordinate, its normal force the joint's reaction: a ball's `mu` with its `pin_radius` and a `drag`; a cylindrical's `mu` (its travel's row, a slide's) with a `pin_radius` or a `radius` for its turn's (a hinge's); a universal's `mu` with a `pin_radius` or a `radius`, and a `drag`, on each axis.  The tendon mode refuses by name a ball's `radius`, a cylindrical's `drag`, a `mu` without the radius it acts at, and any friction on a free body.",
                 "type": "object",
                 "properties": {
+                  "body": {
+                    "description": "The body on the joint (one entry each). Left out: required.",
+                    "type": "string"
+                  },
+                  "parent": {
+                    "description": "The body it slides on: the friction table's other material, and where the reaction goes.  With none, the world is both: a slide's `mu` (its own, given here) acts against the world and the reaction goes to it.  A fixed body, a slide on the world, or the body's own `bodies[].parent`; a hinge on the world that does not carry the body is refused (65).  The chain of parents must end. Left out: null.",
+                    "default": null,
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "friction": {
+                    "description": "false switches the joint's friction off. Left out: true. Read by its truth: any other value is taken, null, 0, \"\", [] and {} as false.",
+                    "default": true
+                  },
+                  "mu": {
+                    "description": "A slide's coefficient against its `parent`, or against the world with none; a hinge's thrust bearing's (with `radius`, no parent needed) and its pin's (with a pin radius, rung AA.2), a hinge's refused with neither; a screw's thread's (with its `radius`, refused without it; rung X.2). Left out: the friction table's. Bounds: MU: a friction coefficient >= 0 and <= 100.",
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "minimum": 0.0,
+                    "maximum": 100.0
+                  },
+                  "drag": {
+                    "description": "A constant Coulomb drag (N on a slide or along a screw's travel, N m on a hinge). Left out: 0. Bounds: DRAG: a drag >= 0 and <= 1e6 N or N m. Read as left out: null, false, \"\", [], {}.",
+                    "default": 0,
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0.0,
+                        "maximum": 1000000.0
+                      },
+                      {
+                        "enum": [
+                          null,
+                          false,
+                          "",
+                          [],
+                          {}
+                        ]
+                      }
+                    ]
+                  },
                   "radius": {
-                    "description": "The pin's radius, > 0. Left out: required. Bounds: RADIUS: a radius >= 1e-6 and <= 1000 m.",
+                    "description": "A hinge's thrust bearing radius; a screw's thread's mean radius (half its pitch diameter), from which its lead angle atan(pitch / (2 pi radius)) (rung X.2). Left out: 0 (no bearing). Bounds: BEARING: a bearing radius >= 0 and <= 1000 m. Read as left out: null, false, \"\", [], {}.",
+                    "default": 0,
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0.0,
+                        "maximum": 1000.0
+                      },
+                      {
+                        "enum": [
+                          null,
+                          false,
+                          "",
+                          [],
+                          {}
+                        ]
+                      }
+                    ]
+                  },
+                  "flank_angle": {
+                    "description": "A screw's thread's flank angle in the plane normal to the thread (rung X.2, 1.14.0): the thread's friction is `mu / cos(flank_angle)` (a metric thread's is about 0.52, an Acme thread's 0.25).  Refused on a joint that is not a screw's. Left out: 0 (a square thread). Bounds: FLANK_ANGLE: a thread's flank angle >= 0 and <= 1 rad.",
+                    "default": 0,
+                    "type": "number",
+                    "minimum": 0.0,
+                    "maximum": 1.0
+                  },
+                  "noback": {
+                    "description": "A no-back on a motor-driven hinge: true holds it both ways while the duty is 0; +1 or -1 holds it except turning that way. Left out: null. Read as left out: false.",
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "enum": [
+                          true,
+                          1,
+                          -1,
+                          null
+                        ]
+                      },
+                      {
+                        "enum": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  "duty_cap": {
+                    "description": "The motor's duty capped by the joint's angle, linear between rows (angles increasing, caps >= 0). Left out: null. Bounds: DRIVE_VALUE: a drive's angle, position or speed >= -10000 and <= 10000 rad, m, rad/s or m/s; DUTY_CAP: a duty cap >= 0 and <= 1000.",
+                    "default": null,
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "array",
+                      "prefixItems": [
+                        {
+                          "type": "number",
+                          "minimum": -10000.0,
+                          "maximum": 10000.0
+                        },
+                        {
+                          "type": "number",
+                          "minimum": 0.0,
+                          "maximum": 1000.0
+                        },
+                        {
+                          "type": "number",
+                          "minimum": 0.0,
+                          "maximum": 1000.0
+                        }
+                      ],
+                      "items": false,
+                      "minItems": 3
+                    }
+                  },
+                  "pin_radius": {
+                    "description": "A hinge's pin radius, > 0: its friction torque against the pin's radial load is `mu` times it times that load, beside the thrust bearing's (`radius`).  Since rung AC.6 (1.19.0) also a ball's (its ball's radius: each of its three rows `mu` times it times its whole reaction force), a cylindrical joint's (its shaft's, on its turn's row) and a universal's (on each axis's row).  Refused on any other body. Left out: null (the `pin`'s `radius`, else none). Bounds: RADIUS: a radius >= 1e-6 and <= 1000 m.",
                     "type": "number",
                     "minimum": 1e-06,
                     "maximum": 1000.0
                   },
-                  "material": {
-                    "description": "The pin's material, as the friction table names it. Left out: null (not given).",
-                    "type": "string"
+                  "pin": {
+                    "description": "The joint's pin (below). Left out: null (no pin).",
+                    "title": "tendons.joints[].pin: the joint's pin",
+                    "description": "The pin a hinge turns on or a slide rides on (rung AA.2, 1.17.0): its radius, its material and the load it breaks at, as a cord's (`break_load` over `safety_factor` is its limit).  A hinge's friction radius is its `radius` when the entry gives no `pin_radius` (one pin: the two given unequal are refused).  Refused by name on a body with no joint (`fixed` or `free`) and on a `screw`, and with a radius or a `break_load` at or below 0 or a `safety_factor` below 1.",
+                    "type": "object",
+                    "properties": {
+                      "radius": {
+                        "description": "The pin's radius, > 0. Left out: required. Bounds: RADIUS: a radius >= 1e-6 and <= 1000 m.",
+                        "type": "number",
+                        "minimum": 1e-06,
+                        "maximum": 1000.0
+                      },
+                      "material": {
+                        "description": "The pin's material, as the friction table names it. Left out: null (not given).",
+                        "type": "string"
+                      },
+                      "break_load": {
+                        "description": "The load across the pin it breaks at (a hinge's radial load, a slide's normal one), > 0. Left out: null (not judged). Bounds: BREAK_LOAD: a breaking load > 0 and <= 1e7 N.",
+                        "type": "number",
+                        "exclusiveMinimum": 0.0,
+                        "maximum": 10000000.0
+                      },
+                      "safety_factor": {
+                        "description": "`break_load` / `safety_factor` is the pin's limit; >= 1. Left out: 1. Bounds: SAFETY_FACTOR: a safety factor > 0 and <= 1000.",
+                        "default": 1,
+                        "type": "number",
+                        "exclusiveMinimum": 0.0,
+                        "maximum": 1000.0
+                      }
+                    },
+                    "required": [
+                      "radius"
+                    ],
+                    "additionalProperties": false
                   },
-                  "break_load": {
-                    "description": "The load across the pin it breaks at (a hinge's radial load, a slide's normal one), > 0. Left out: null (not judged). Bounds: BREAK_LOAD: a breaking load > 0 and <= 1e7 N.",
+                  "damping": {
+                    "description": "A ball's viscous damping on its turn relative to its parent: a torque `-c w` against its relative angular velocity w (MuJoCo's joint `damping` on a ball).  Refused on a body that is not a ball (a hinge's or a slide's damper is a joint spring's). Left out: null (none). Bounds: JOINT_DAMPING: a joint spring's damping >= 0 and <= 1e6 N m s/rad or N s/m.",
                     "type": "number",
-                    "exclusiveMinimum": 0.0,
-                    "maximum": 10000000.0
+                    "minimum": 0.0,
+                    "maximum": 1000000.0
                   },
-                  "safety_factor": {
-                    "description": "`break_load` / `safety_factor` is the pin's limit; >= 1. Left out: 1. Bounds: SAFETY_FACTOR: a safety factor > 0 and <= 1000.",
-                    "default": 1,
+                  "diameter": {
+                    "description": "A screw's thread's drawn outer diameter, beside its mean `radius`; refused on a joint whose body is not a screw.  No solver or output reads it (rung AH.3, 1.23.0); the design check reads it only to warn at or under 2 x `radius` (`screw N: diameter`, rung AH.4).  A scene with one is written as version 17. Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
                     "type": "number",
-                    "exclusiveMinimum": 0.0,
+                    "minimum": 1e-06,
                     "maximum": 1000.0
                   }
                 },
                 "required": [
-                  "radius"
+                  "body"
                 ],
                 "additionalProperties": false
-              },
-              "damping": {
-                "description": "A ball's viscous damping on its turn relative to its parent: a torque `-c w` against its relative angular velocity w (MuJoCo's joint `damping` on a ball).  Refused on a body that is not a ball (a hinge's or a slide's damper is a joint spring's). Left out: null (none). Bounds: JOINT_DAMPING: a joint spring's damping >= 0 and <= 1e6 N m s/rad or N s/m.",
-                "type": "number",
-                "minimum": 0.0,
-                "maximum": 1000000.0
-              },
-              "diameter": {
-                "description": "A screw's thread's drawn outer diameter, beside its mean `radius`; refused on a joint whose body is not a screw.  No solver or output reads it (rung AH.3, 1.23.0); the design check reads it only to warn at or under 2 x `radius` (`screw N: diameter`, rung AH.4).  A scene with one is written as version 17. Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
-                "type": "number",
-                "minimum": 1e-06,
-                "maximum": 1000.0
               }
             },
-            "required": [
-              "body"
-            ],
-            "additionalProperties": false
-          }
+            {
+              "enum": [
+                null
+              ]
+            }
+          ]
         },
         "springs": {
-          "description": "Linear springs (below; rung E.2, 1.6.0). Left out: [].",
+          "description": "Linear springs (below; rung E.2, 1.6.0). Left out: []. Read as left out: null.",
           "default": [],
-          "type": "array",
-          "items": {
-            "title": "tendons.springs[]: linear springs",
-            "description": "A spring with a damper between a point of one body and a point of another, or of the world (rung E.2, 1.6.0).  Its force along the line between them is k (L - L0) + c dL/dt, positive stretched: it pulls when stretched and pushes when compressed.  A scene with a spring is written as version 4 (rung E.3).  Its travel, `min_length` to `max_length`, is judged, not enforced: the design check refuses a spring beyond it at rest or along the stroke, and a run's `spring_travel` event says when it leaves it.  Its sizes, `diameter`, `wire_diameter` and `turns` (rung F.3, 1.7.0), are optional and read by no solver and no output: the stiffness stays `stiffness`, and the design check judges them.  A spring that names a `joint` (rung X.2, 1.14.0) is a joint spring: no points, it acts on that body's own coordinate q (rad on a hinge, m on a slide or a screw), its moment or force k (q - q0) + c dq/dt, positive wound past its rest q0 toward +q (a torsion spring on a lid, a living hinge's web); it is laid at a `preload` (q0 = -preload / k) or at a `rest` (q0), not both, and its travel is `max_deflection`.  A scene with one is written as version 10.  The tendon mode runs it since rung X.4 (`model.md`, \"Springs\").",
-            "type": "object",
-            "properties": {
-              "name": {
-                "description": "Its name, unique among the springs (tendon.npz's `meta.springs`, its events and the viewer name it). Left out: required.",
-                "type": "string"
-              },
-              "joint": {
-                "description": "The body whose joint it acts on (a joint spring, rung X.2, 1.14.0): one with a joint coordinate, a `hinge`, a `driven` hinge, a `slide` or a `screw` (not `fixed`).  Refused beside `body_a`, `point_a`, `body_b`, `point_b`, `rest_length`, `min_length` and `max_length`.  A scene with one is written as version 10. Left out: null (a spring between two points).",
-                "type": "string"
-              },
-              "body_a": {
-                "description": "The body at its first end. Left out: required without `joint`; else null.",
-                "type": "string"
-              },
-              "point_a": {
-                "description": "Its first end (`body_a`'s frame). Left out: required without `joint`; else null. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
-                "type": "array",
-                "items": {
-                  "type": "number",
-                  "minimum": -1000.0,
-                  "maximum": 1000.0
-                },
-                "minItems": 3,
-                "maxItems": 3
-              },
-              "body_b": {
-                "description": "The body at its second end; left out, the spring is on the world. Left out: null (the world).",
-                "default": null,
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "point_b": {
-                "description": "Its second end (`body_b`'s frame, or the world's without `body_b`). Left out: required without `joint`; else null. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
-                "type": "array",
-                "items": {
-                  "type": "number",
-                  "minimum": -1000.0,
-                  "maximum": 1000.0
-                },
-                "minItems": 3,
-                "maxItems": 3
-              },
-              "stiffness": {
-                "description": "Its stiffness k, > 0; a joint spring's >= 0, 0 only beside a damping > 0 (a pure damper). Left out: required. Bounds: STIFFNESS: a spring's stiffness > 0 and <= 1e9 N/m; JOINT_STIFFNESS: a joint spring's stiffness >= 0 and <= 1e9 N m/rad or N/m.",
-                "type": "number",
-                "minimum": 0.0,
-                "maximum": 1000000000.0
-              },
-              "damping": {
-                "description": "Its damper's coefficient c, >= 0. Left out: 0. Bounds: SPRING_DAMPING: a spring's damping >= 0 and <= 1e6 N s/m; JOINT_DAMPING: a joint spring's damping >= 0 and <= 1e6 N m s/rad or N s/m.",
-                "default": 0,
-                "type": "number",
-                "minimum": 0.0,
-                "maximum": 1000000.0
-              },
-              "preload": {
-                "description": "Its force at the lay, positive stretched: the rest length is the lay's length less preload / k, and must be > 0, so a preload is < k times the length at the lay (rung AJ.4, GitHub #24: one at or past it, or two ends laid at one point, is refused (65) naming the spring (and, for the preload, both lengths), by `involve check` as by `involve run`).  Not with `rest_length`.  A joint spring's is its moment or force at the lay, positive wound past its rest toward +q, so its rest is q0 = -preload / k (a lid held up at +q is laid at a negative preload); not with `rest`, nor on a stiffness of 0. Left out: 0 (laid at rest). Bounds: FORCE: a force >= -1e7 and <= 1e7 N (each component); JOINT_PRELOAD: a joint spring's preload >= -1e7 and <= 1e7 N m or N.",
-                "default": 0,
-                "type": "number",
-                "minimum": -10000000.0,
-                "maximum": 10000000.0
-              },
-              "rest": {
-                "description": "A joint spring's rest coordinate q0, where its elastic moment or force is zero (rung X.2).  Not with `preload`, nor on a stiffness of 0; refused without `joint`. Left out: from `preload`. Bounds: ANGLE: an angle >= -10000 and <= 10000 rad; LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
-                "type": "number",
-                "minimum": -10000.0,
-                "maximum": 10000.0
-              },
-              "rest_length": {
-                "description": "Its rest length L0, > 0.  Not with `preload`. Left out: from the lay and `preload`. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
-                "type": "number",
-                "minimum": -1000.0,
-                "maximum": 1000.0
-              },
-              "min_length": {
-                "description": "Its travel's shortest length, > 0 (a compression spring's solid length): judged, not enforced (rung E.3). Left out: null (no shortest). Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
-                "type": "number",
-                "minimum": -1000.0,
-                "maximum": 1000.0
-              },
-              "max_length": {
-                "description": "Its travel's longest length, > 0 and over `min_length` (an extension spring's longest before it yields): judged, not enforced. Left out: null (no longest). Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
-                "type": "number",
-                "minimum": -1000.0,
-                "maximum": 1000.0
-              },
-              "max_deflection": {
-                "description": "A joint spring's travel: its largest deflection from its rest, |q - q0|, > 0 (rung X.2; the owner's ruling 9 (a): `min_length` and `max_length` are refused on a joint spring).  Judged, not enforced; refused without `joint`. Left out: null (no largest). Bounds: ANGLE: an angle >= -10000 and <= 10000 rad; LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
-                "type": "number",
-                "minimum": -10000.0,
-                "maximum": 10000.0
-              },
-              "diameter": {
-                "description": "Its coil's outer diameter, > 0.  The solver does not read it (nor `wire_diameter` or `turns`): the stiffness is `stiffness`.  The viewer draws the coil at it, with `wire_diameter` and `turns`, and its own size for any of the three left out (it says which).  A scene that gives a spring's size is written as version 5. Left out: null (none given). Bounds: DIAMETER: a diameter >= 1e-6 and <= 0.1 m.",
-                "type": "number",
-                "minimum": 1e-06,
-                "maximum": 0.1
-              },
-              "wire_diameter": {
-                "description": "Its wire's diameter, > 0.  The design check warns when it is not under half of `diameter` (no bore left), and with `turns` judges `min_length` against the solid height. Left out: null. Bounds: DIAMETER: a diameter >= 1e-6 and <= 0.1 m.",
-                "type": "number",
-                "minimum": 1e-06,
-                "maximum": 0.1
-              },
-              "turns": {
-                "description": "Its active coils, > 0 (a fraction is allowed: 7.5).  The design check warns when `min_length` is under the solid height, (`turns` + the end coils) x `wire_diameter`. Left out: null (none given). Bounds: TURNS: turns >= 0 and <= 10000.",
-                "type": "number",
-                "minimum": 0.0,
-                "maximum": 10000.0
-              },
-              "color": {
-                "description": "Its colour: a `#` and six hexadecimal digits.  No solver, check or output reads it.  The viewer draws the coil in it as given (rung F.9), and in its own magenta when it is left out.  A scene with one is written as version 5. Left out: null (none given).",
-                "type": "string",
-                "pattern": "^#[0-9a-fA-F]{6}$"
-              }
-            },
-            "required": [
-              "name",
-              "stiffness"
-            ],
-            "additionalProperties": false
-          }
-        },
-        "couplings": {
-          "description": "Couplings between two joint coordinates (below; rung U.2, 1.12.0). Left out: [].",
-          "default": [],
-          "type": "array",
-          "items": {
-            "title": "tendons.couplings[]: gears, racks and worms",
-            "description": "A ratio between two bodies' joint coordinates, as two gears, a rack and its pinion, a worm and its wheel or a gear train's mesh holds it, with a loss and a dead band (rung U.2, 1.12.0): `body_b`'s coordinate follows `body_a`'s at the ratio, within the `backlash` either way of where they are laid.  No teeth are modelled: the teeth decide the ratio, the efficiency and the backlash, and the scene says them.  The ratio is given as a number (`ratio`, q_b per q_a) on two hinges or two slides, or derived from the pitch radii: both on two hinges, the hinge's alone on a hinge and a slide (a rack, its metres a radian; a `ratio` there is refused).  The two bodies each have one joint coordinate (a `hinge`, a `driven` hinge or a `slide`), their joints on one parent (a planetary train's moving carrier is refused), not both given by a drive; couplings close no cycle over the bodies.  A scene with one is written as version 8.  The tendon mode runs it (rungs U.3 and U.4): the ratio and the band as a row of the step with its multiplier, the torque or force on `body_b`, and an `efficiency` under 1 as a friction bounded by (1 / efficiency - 1) times the torque the mesh passes, on `body_a`'s coordinate, or on `body_b`'s (the bound scaled by 1 / |ratio|) where `body_a` is given by a drive, so a mesh under one half cannot be driven back (a worm's self-locking); its loss is booked in the energy record's `slide`.  A pose the pitch radii do not fit is refused by name.",
-            "type": "object",
-            "properties": {
-              "name": {
-                "description": "Its name, unique among the couplings. Left out: required.",
-                "type": "string"
-              },
-              "body_a": {
-                "description": "The body whose coordinate drives (q_a): a `hinge`, a `driven` hinge or a `slide`. Left out: required.",
-                "type": "string"
-              },
-              "body_b": {
-                "description": "The body whose coordinate follows (q_b): a `hinge`, a `driven` hinge or a `slide`, another than `body_a`, its joint on `body_a`'s parent. Left out: required.",
-                "type": "string"
-              },
-              "ratio": {
-                "description": "q_b per q_a, signed (an external mesh's reversal is written by the driven axis's sign), not 0.  Refused on a hinge and a slide.  Beside it on two hinges either pitch radius or both may stand (rung AH.3, 1.23.0, ruling Q2 (a)): the ratio rules the solver, the radii are drawn. Left out: required on two slides, and on two hinges without both pitch radii; else null. Bounds: RATIO: a ratio's size (its sign free) >= 1e-4 and <= 10000.",
-                "type": "number",
-                "minimum": -10000.0,
-                "maximum": 10000.0
-              },
-              "pitch_radius_a": {
-                "description": "`body_a`'s pitch radius, > 0: the ratio is derived from it (two hinges: the radii's quotient, its sign from the axes and the mesh; a rack: the metres of rack a radian, its sign from the pose).  Refused on a slide.  Beside a `ratio` on two hinges (rung AH.3, 1.23.0, ruling Q2 (a)) it is drawn and not read by the solver (the design check reads it only to warn where the two radii contradict the ratio or the teeth, rung AH.4), the other side's drawn from the ratio when it is left out; a scene with one there is written as version 17. Left out: required on a hinge and a slide whose hinge is `body_a`, and on two hinges without a `ratio`; else null. Bounds: PITCH_RADIUS: a pitch radius >= 1e-4 and <= 1 m.",
-                "type": "number",
-                "minimum": 0.0001,
-                "maximum": 1.0
-              },
-              "pitch_radius_b": {
-                "description": "`body_b`'s pitch radius, > 0, as `pitch_radius_a` is `body_a`'s. Left out: required on a hinge and a slide whose hinge is `body_b`, and on two hinges without a `ratio`; else null. Bounds: PITCH_RADIUS: a pitch radius >= 1e-4 and <= 1 m.",
-                "type": "number",
-                "minimum": 0.0001,
-                "maximum": 1.0
-              },
-              "efficiency": {
-                "description": "The share of the power it passes when `body_a` drives, in (0, 1]; driven back from `body_b` it passes 2 - 1 / efficiency, so the order of the two bodies matters for a lossy mesh (a worm is `body_a`), and under one half it cannot be driven back (a worm's self-locking). Left out: 1.",
-                "default": 1,
-                "type": "number"
-              },
-              "backlash": {
-                "description": "Its dead band, >= 0, in `body_b`'s units (rad on a hinge, m on a slide), centred where the coupling is laid: within it the coupling holds nothing. Left out: 0. Bounds: BACKLASH: a backlash >= 0 and <= 1 rad or m.",
-                "default": 0,
-                "type": "number",
-                "minimum": 0.0,
-                "maximum": 1.0
-              },
-              "face_width": {
-                "description": "Its gears' face width along their axes.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version 17. Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
-                "type": "number",
-                "minimum": 1e-06,
-                "maximum": 1000.0
-              },
-              "teeth_a": {
-                "description": "`body_a`'s gear's tooth count (a worm's starts), drawn at it; refused on a slide's side (a rack is drawn from its pinion's pitch).  No solver or output reads it (rung AH.3, 1.23.0); the design check reads it only to warn where the teeth contradict the `ratio` (`teeth_a / teeth_b` against its size) or the pitch radii's module (`coupling N: teeth`, `coupling N: module`, rung AH.4).  A scene with one is written as version 17. Left out: none (the viewer's rule sizes it). Bounds: TEETH: a tooth count >= 1 and <= 10000.",
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 10000
-              },
-              "teeth_b": {
-                "description": "`body_b`'s gear's tooth count, as `teeth_a` is `body_a`'s.  No solver or output reads it (rung AH.3, 1.23.0); the design check reads it only to warn, as `teeth_a`'s row says.  A scene with one is written as version 17. Left out: none (the viewer's rule sizes it). Bounds: TEETH: a tooth count >= 1 and <= 10000.",
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 10000
-              },
-              "color": {
-                "description": "The colour its gears are drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  No solver, check or output reads it.  A scene with one is written as version 17. Left out: none (the viewer's rule colours it).",
-                "type": "string",
-                "pattern": "^#[0-9a-fA-F]{6}$"
-              }
-            },
-            "required": [
-              "name",
-              "body_a",
-              "body_b"
-            ],
-            "additionalProperties": false
-          }
-        },
-        "pins": {
-          "description": "Pins that close a loop (below; rung W.2, 1.13.0). Left out: []. Bounds: PINS: a scene's loops (its pins and slots together) >= 0 and <= 4.",
-          "default": [],
-          "type": "array",
-          "items": {
-            "title": "tendons.pins[]: pins that close a loop",
-            "description": "A pin joining a point of one body to a point of another (rung W.2, 1.13.0): a linkage's joint where its bodies' tree closes into a loop (a four-bar's coupler on its rocker, a crank-slider's rod on its slider).  Each body keeps its own joint on its own chain; the pin makes `body_a`'s `point_a` and `body_b`'s `point_b`, each in its own body's frame, one point in the plane normal to `axis` (given in `body_a`'s frame), about which the two turn freely.  Which joint of the loop is the pin is the maker's choice.  Each body has a joint coordinate on its chain to the world (a `hinge`, a `driven` hinge or a `slide`, itself or a parent), the two are not one body, the axis is not zero, and the scene is drawn closed: the two points meet at the scene's pose within PIN_GAP, the distance named when they do not (the reader never moves a body to close a pin).  Pins and slots together are at most PINS a scene, and their names are unique among both.  A scene with one is written as version 9.  The tendon mode closes the loop by the pin's force (rung W.3): its two rows enter the step, their multipliers the pin's reaction (`model.md`, \"Closed loops\").",
-            "type": "object",
-            "properties": {
-              "name": {
-                "description": "Its name, unique among the pins and the slots. Left out: required.",
-                "type": "string"
-              },
-              "body_a": {
-                "description": "The first body: a body with a joint coordinate on its chain to the world. Left out: required.",
-                "type": "string"
-              },
-              "point_a": {
-                "description": "The pin's point in `body_a`'s frame. Left out: required. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component); PIN_GAP: a pin's or a slot's gap at the scene's pose >= 0 and <= 1e-6 m.",
-                "type": "array",
-                "items": {
-                  "type": "number",
-                  "minimum": -1000.0,
-                  "maximum": 1000.0
-                },
-                "minItems": 3,
-                "maxItems": 3
-              },
-              "body_b": {
-                "description": "The second body, another than `body_a`, with a joint coordinate on its chain to the world. Left out: required.",
-                "type": "string"
-              },
-              "point_b": {
-                "description": "The pin's point in `body_b`'s frame: at the scene's pose, where `point_a` is. Left out: required. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component); PIN_GAP: a pin's or a slot's gap at the scene's pose >= 0 and <= 1e-6 m.",
-                "type": "array",
-                "items": {
-                  "type": "number",
-                  "minimum": -1000.0,
-                  "maximum": 1000.0
-                },
-                "minItems": 3,
-                "maxItems": 3
-              },
-              "axis": {
-                "description": "The axis the two bodies turn about at the pin, in `body_a`'s frame, not zero: the points are one in the plane normal to it. Left out: required. Bounds: DIRECTION: a direction's length >= 1e-6 and <= 1e6.",
-                "type": "array",
-                "items": {
-                  "type": "number",
-                  "minimum": -1000000.0,
-                  "maximum": 1000000.0
-                },
-                "minItems": 3,
-                "maxItems": 3
-              },
-              "diameter": {
-                "description": "The pin's drawn diameter.  No solver or output reads it (rung AH.3, 1.23.0); the design check reads it only to warn where it is not twice the `pin`'s `radius` of the joint the pin is the pin of (`pin N: diameter`, rung AH.4).  A scene with one is written as version 17. Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
-                "type": "number",
-                "minimum": 1e-06,
-                "maximum": 1000.0
-              }
-            },
-            "required": [
-              "name",
-              "body_a",
-              "point_a",
-              "body_b",
-              "point_b",
-              "axis"
-            ],
-            "additionalProperties": false
-          },
-          "maxItems": 4
-        },
-        "slots": {
-          "description": "Slots that close a loop (below; rung W.2, 1.13.0). Left out: []. Bounds: PINS: a scene's loops (its pins and slots together) >= 0 and <= 4.",
-          "default": [],
-          "type": "array",
-          "items": {
-            "title": "tendons.slots[]: slots that close a loop",
-            "description": "A point of one body riding on a line of another (rung W.2, 1.13.0): a pin in a slot, a slotted lever.  `body_a`'s `point_a` (in its frame) stays on the line through `line_point` along `line_dir` (both in `body_b`'s frame), in the one direction normal to the line and to `axis` (in `body_b`'s frame too).  Its bodies, its directions, its name and the count are held as a pin's are, and the point lies on the line at the scene's pose within PIN_GAP.  A scene with one is written as version 9.  The tendon mode closes the loop by the slot's force (rung W.3): its one row enters the step, its multiplier the slot's reaction (`model.md`, \"Closed loops\").",
-            "type": "object",
-            "properties": {
-              "name": {
-                "description": "Its name, unique among the pins and the slots. Left out: required.",
-                "type": "string"
-              },
-              "body_a": {
-                "description": "The body whose point rides in the slot: a body with a joint coordinate on its chain to the world. Left out: required.",
-                "type": "string"
-              },
-              "point_a": {
-                "description": "That point in `body_a`'s frame: at the scene's pose, on the line. Left out: required. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component); PIN_GAP: a pin's or a slot's gap at the scene's pose >= 0 and <= 1e-6 m.",
-                "type": "array",
-                "items": {
-                  "type": "number",
-                  "minimum": -1000.0,
-                  "maximum": 1000.0
-                },
-                "minItems": 3,
-                "maxItems": 3
-              },
-              "body_b": {
-                "description": "The slotted body, another than `body_a`, with a joint coordinate on its chain to the world. Left out: required.",
-                "type": "string"
-              },
-              "line_point": {
-                "description": "A point of the slot's line in `body_b`'s frame. Left out: required. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
-                "type": "array",
-                "items": {
-                  "type": "number",
-                  "minimum": -1000.0,
-                  "maximum": 1000.0
-                },
-                "minItems": 3,
-                "maxItems": 3
-              },
-              "line_dir": {
-                "description": "The slot's line's direction in `body_b`'s frame, not zero. Left out: required. Bounds: DIRECTION: a direction's length >= 1e-6 and <= 1e6.",
-                "type": "array",
-                "items": {
-                  "type": "number",
-                  "minimum": -1000000.0,
-                  "maximum": 1000000.0
-                },
-                "minItems": 3,
-                "maxItems": 3
-              },
-              "axis": {
-                "description": "The axis the loop turns about, in `body_b`'s frame, not zero: the point is held to the line in the direction normal to both. Left out: required. Bounds: DIRECTION: a direction's length >= 1e-6 and <= 1e6.",
-                "type": "array",
-                "items": {
-                  "type": "number",
-                  "minimum": -1000000.0,
-                  "maximum": 1000000.0
-                },
-                "minItems": 3,
-                "maxItems": 3
-              },
-              "diameter": {
-                "description": "The riding pin's drawn diameter.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version 17. Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
-                "type": "number",
-                "minimum": 1e-06,
-                "maximum": 1000.0
-              }
-            },
-            "required": [
-              "name",
-              "body_a",
-              "point_a",
-              "body_b",
-              "line_point",
-              "line_dir",
-              "axis"
-            ],
-            "additionalProperties": false
-          },
-          "maxItems": 4
-        },
-        "laws": {
-          "description": "Laws between two joint coordinates: cams, ratchets, detents (below; rung Z.2, 1.16.0). Left out: [].",
-          "default": [],
-          "type": "array",
-          "items": {
-            "title": "tendons.laws[]: laws between two joints",
-            "description": "A one-sided law between two bodies' joint coordinates, given as a table (rung Z.2, 1.16.0): `body_b`'s coordinate stays on one side of `f(q_a)`, `f` read from `profile`, rows of (q_a, f) with `q_a` strictly increasing: a cam's lift against its angle, a ratchet's pawl against its wheel, a detent's notch.  The follower may leave its profile (the law opens) and land on it again; the force that holds it there is never negative.  `sense` says which side: `\">=\"` (q_b >= f(q_a), a follower pressed onto its cam) or `\"<=\"`; a two-sided law (a grooved cam) is two entries, one of each.  Between rows the table is read straight (`interp` `\"linear\"`, the default) or as the cubic spline through the rows (`\"spline\"`, smooth to its second derivative, what a lift-off claim reads).  A `period` makes the table repeat in `q_a` (a ratchet's tooth pitch): it is the table's span, its last row's `q_a` less its first's, and the table closes, its last row's `f` its first's; a tooth's face is written as rows of finite slope, not as a drop.  Each body has one joint coordinate (a `hinge`, a `driven` hinge or a `slide`), the two are not one body and not both given by a drive.  `point`, on `body_b` in its frame, is where the two touch (a knife edge, a roller's centre, a pawl's tip), and friction acts there: a `mu` is refused without one.  A scene with one is written as version 12.  The tendon mode refuses a law by name until the step has its rows (rung Z.3).",
-            "type": "object",
-            "properties": {
-              "name": {
-                "description": "Its name, unique among the laws. Left out: required.",
-                "type": "string"
-              },
-              "body_a": {
-                "description": "The body whose coordinate the table reads (q_a: the cam, the wheel): a `hinge`, a `driven` hinge or a `slide`. Left out: required.",
-                "type": "string"
-              },
-              "body_b": {
-                "description": "The body whose coordinate the law bounds (q_b: the follower, the pawl): a `hinge`, a `driven` hinge or a `slide`, another than `body_a`, the two not both given by a drive. Left out: required.",
-                "type": "string"
-              },
-              "profile": {
-                "description": "The table: two rows or more, `q_a` strictly increasing, each `q_a` in `body_a`'s unit and each `f` in `body_b`'s (rad on a hinge, held to ANGLE; m on a slide, held to LENGTH). Left out: required. Bounds: LAW_ROWS: a law's table's rows >= 2 and <= 1024; ANGLE: an angle >= -10000 and <= 10000 rad; LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
-                "type": "array",
-                "items": {
-                  "type": "array",
-                  "prefixItems": [
-                    {
-                      "type": "number",
-                      "minimum": -10000.0,
-                      "maximum": 10000.0
-                    },
-                    {
-                      "type": "number",
-                      "minimum": -10000.0,
-                      "maximum": 10000.0
-                    }
-                  ],
-                  "items": false,
-                  "minItems": 2
-                },
-                "minItems": 2,
-                "maxItems": 1024
-              },
-              "sense": {
-                "description": "`\">=\"` (q_b >= f(q_a)) or `\"<=\"` (q_b <= f(q_a)). Left out: required.",
-                "type": "string"
-              },
-              "period": {
-                "description": "The period in q_a: the table's span (its last row's `q_a` less its first's, to the rounding of that subtraction), the table closing under it (its last row's `f` its first's). Left out: null (the table does not repeat).",
-                "type": "number"
-              },
-              "interp": {
-                "description": "How the table is read between rows: `\"linear\"` or `\"spline\"` (the cubic spline through the rows, natural without a period and periodic with one). Left out: \"linear\".",
-                "default": "linear",
-                "type": "string"
-              },
-              "point": {
-                "description": "Where the two touch, a point of `body_b` in its frame: what friction, the pressure angle and the drawing read. Left out: null (none). Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
-                "type": "array",
-                "items": {
-                  "type": "number",
-                  "minimum": -1000.0,
-                  "maximum": 1000.0
-                },
-                "minItems": 3,
-                "maxItems": 3
-              },
-              "mu": {
-                "description": "The friction coefficient at `point`; refused without a `point`. Left out: the friction table's for the two bodies' materials (0 without a `point`). Bounds: MU: a friction coefficient >= 0 and <= 100.",
-                "type": "number",
-                "minimum": 0.0,
-                "maximum": 100.0
-              }
-            },
-            "required": [
-              "name",
-              "body_a",
-              "body_b",
-              "profile",
-              "sense"
-            ],
-            "additionalProperties": false
-          }
-        },
-        "forces": {
-          "description": "Force laws between two points: magnets, dampers, bumpers (below; rung AD.2, 1.20.0). Left out: [].",
-          "default": [],
-          "type": "array",
-          "items": {
-            "title": "tendons.forces[]: magnets, dampers and bumpers",
-            "description": "A force between a point of one body and a point of another, or of the world, given by a law of their distance L and its rate (rung AD.2, 1.20.0), along the line between them as a spring's is; `kind` says which.  A `magnet` pulls with `F0 (g0 / (g0 + g))^2`, the gap g the distance between its two points (no axis, no dipole's torque): `F0` is its pull with the points together and `g0` the gap at which the pull has fallen to a quarter, so its holding force at a seat is the law at the seat's gap; or by a `table` of [gap, force] rows read straight between rows, its first gap 0, its gaps increasing, its forces never rising and never negative and its last force 0 (the pull meets the zero beyond the table), not both.  A `damper` resists at `damping` times dL/dt, no stiffness.  A `bumper` pushes only while compressed, shorter than its free length L0, with `stiffness` (L0 - L) - `damping` dL/dt, and never pulls (a push the damping would turn into a pull is held at 0); it is laid at a `rest_length` L0 or at a `preload`, its push at the lay (L0 = L + preload / k), not both.  A field of another kind is refused by name.  A scene with one is written as version 16.  The tendon mode runs each (`model.md`, \"Force laws\").",
-            "type": "object",
-            "properties": {
-              "name": {
-                "description": "Its name, unique among the force laws. Left out: required.",
-                "type": "string"
-              },
-              "kind": {
-                "description": "`\"magnet\"`, `\"damper\"` or `\"bumper\"`. Left out: required.",
-                "type": "string"
-              },
-              "body_a": {
-                "description": "The body at its first end. Left out: required.",
-                "type": "string"
-              },
-              "point_a": {
-                "description": "Its first end (`body_a`'s frame). Left out: required. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
-                "type": "array",
-                "items": {
-                  "type": "number",
-                  "minimum": -1000.0,
-                  "maximum": 1000.0
-                },
-                "minItems": 3,
-                "maxItems": 3
-              },
-              "body_b": {
-                "description": "The body at its second end; left out, the law is on the world. Left out: null (the world).",
-                "default": null,
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "point_b": {
-                "description": "Its second end (`body_b`'s frame, or the world's without `body_b`). Left out: required. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
-                "type": "array",
-                "items": {
-                  "type": "number",
-                  "minimum": -1000.0,
-                  "maximum": 1000.0
-                },
-                "minItems": 3,
-                "maxItems": 3
-              },
-              "F0": {
-                "description": "A magnet's pull with its two points together, > 0: its law is F0 (g0 / (g0 + g))^2.  Not with `table`. Left out: required on a magnet without `table`; else null. Bounds: MAGNET_FORCE: a magnet's force >= 0 and <= 1e5 N.",
-                "type": "number",
-                "minimum": 0.0,
-                "maximum": 100000.0
-              },
-              "g0": {
-                "description": "A magnet's gap scale, > 0: the gap at which its pull is F0 / 4.  Refused beside `table`. Left out: required beside `F0`; else null. Bounds: MAGNET_GAP: a magnet's gap scale >= 1e-6 and <= 1 m.",
-                "type": "number",
-                "minimum": 1e-06,
-                "maximum": 1.0
-              },
-              "table": {
-                "description": "A magnet's pull against its gap, read straight between rows and 0 past the last: the first gap 0, the gaps strictly increasing, the forces never rising and never negative, the last force 0.  Not with `F0`. Left out: required on a magnet without `F0`; else null. Bounds: FORCE_TABLE_ROWS: a magnet's table's rows >= 2 and <= 1024; LENGTH: a coordinate >= -1000 and <= 1000 m (each component); MAGNET_FORCE: a magnet's force >= 0 and <= 1e5 N.",
-                "type": "array",
-                "items": {
-                  "type": "array",
-                  "prefixItems": [
-                    {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "title": "tendons.springs[]: linear springs",
+                "description": "A spring with a damper between a point of one body and a point of another, or of the world (rung E.2, 1.6.0).  Its force along the line between them is k (L - L0) + c dL/dt, positive stretched: it pulls when stretched and pushes when compressed.  A scene with a spring is written as version 4 (rung E.3).  Its travel, `min_length` to `max_length`, is judged, not enforced: the design check refuses a spring beyond it at rest or along the stroke, and a run's `spring_travel` event says when it leaves it.  Its sizes, `diameter`, `wire_diameter` and `turns` (rung F.3, 1.7.0), are optional and read by no solver and no output: the stiffness stays `stiffness`, and the design check judges them.  A spring that names a `joint` (rung X.2, 1.14.0) is a joint spring: no points, it acts on that body's own coordinate q (rad on a hinge, m on a slide or a screw), its moment or force k (q - q0) + c dq/dt, positive wound past its rest q0 toward +q (a torsion spring on a lid, a living hinge's web); it is laid at a `preload` (q0 = -preload / k) or at a `rest` (q0), not both, and its travel is `max_deflection`.  A scene with one is written as version 10.  The tendon mode runs it since rung X.4 (`model.md`, \"Springs\").",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "Its name, unique among the springs (tendon.npz's `meta.springs`, its events and the viewer name it). Left out: required.",
+                    "type": "string"
+                  },
+                  "joint": {
+                    "description": "The body whose joint it acts on (a joint spring, rung X.2, 1.14.0): one with a joint coordinate, a `hinge`, a `driven` hinge, a `slide` or a `screw` (not `fixed`).  Refused beside `body_a`, `point_a`, `body_b`, `point_b`, `rest_length`, `min_length` and `max_length`.  A scene with one is written as version 10. Left out: null (a spring between two points).",
+                    "type": "string"
+                  },
+                  "body_a": {
+                    "description": "The body at its first end. Left out: required without `joint`; else null.",
+                    "type": "string"
+                  },
+                  "point_a": {
+                    "description": "Its first end (`body_a`'s frame). Left out: required without `joint`; else null. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
+                    "type": "array",
+                    "items": {
                       "type": "number",
                       "minimum": -1000.0,
                       "maximum": 1000.0
                     },
-                    {
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "body_b": {
+                    "description": "The body at its second end; left out, the spring is on the world. Left out: null (the world).",
+                    "default": null,
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "point_b": {
+                    "description": "Its second end (`body_b`'s frame, or the world's without `body_b`). Left out: required without `joint`; else null. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
+                    "type": "array",
+                    "items": {
                       "type": "number",
-                      "minimum": 0.0,
-                      "maximum": 100000.0
-                    }
-                  ],
-                  "items": false,
-                  "minItems": 2
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "stiffness": {
+                    "description": "Its stiffness k, > 0; a joint spring's >= 0, 0 only beside a damping > 0 (a pure damper). Left out: required. Bounds: STIFFNESS: a spring's stiffness > 0 and <= 1e9 N/m; JOINT_STIFFNESS: a joint spring's stiffness >= 0 and <= 1e9 N m/rad or N/m.",
+                    "type": "number",
+                    "minimum": 0.0,
+                    "maximum": 1000000000.0
+                  },
+                  "damping": {
+                    "description": "Its damper's coefficient c, >= 0. Left out: 0. Bounds: SPRING_DAMPING: a spring's damping >= 0 and <= 1e6 N s/m; JOINT_DAMPING: a joint spring's damping >= 0 and <= 1e6 N m s/rad or N s/m.",
+                    "default": 0,
+                    "type": "number",
+                    "minimum": 0.0,
+                    "maximum": 1000000.0
+                  },
+                  "preload": {
+                    "description": "Its force at the lay, positive stretched: the rest length is the lay's length less preload / k, and must be > 0, so a preload is < k times the length at the lay (rung AJ.4, GitHub #24: one at or past it, or two ends laid at one point, is refused (65) naming the spring (and, for the preload, both lengths), by `involve check` as by `involve run`).  Not with `rest_length`.  A joint spring's is its moment or force at the lay, positive wound past its rest toward +q, so its rest is q0 = -preload / k (a lid held up at +q is laid at a negative preload); not with `rest`, nor on a stiffness of 0. Left out: 0 (laid at rest). Bounds: FORCE: a force >= -1e7 and <= 1e7 N (each component); JOINT_PRELOAD: a joint spring's preload >= -1e7 and <= 1e7 N m or N.",
+                    "default": 0,
+                    "type": "number",
+                    "minimum": -10000000.0,
+                    "maximum": 10000000.0
+                  },
+                  "rest": {
+                    "description": "A joint spring's rest coordinate q0, where its elastic moment or force is zero (rung X.2).  Not with `preload`, nor on a stiffness of 0; refused without `joint`. Left out: from `preload`. Bounds: ANGLE: an angle >= -10000 and <= 10000 rad; LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
+                    "type": "number",
+                    "minimum": -10000.0,
+                    "maximum": 10000.0
+                  },
+                  "rest_length": {
+                    "description": "Its rest length L0, > 0.  Not with `preload`. Left out: from the lay and `preload`. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
+                    "type": "number",
+                    "minimum": -1000.0,
+                    "maximum": 1000.0
+                  },
+                  "min_length": {
+                    "description": "Its travel's shortest length, > 0 (a compression spring's solid length): judged, not enforced (rung E.3). Left out: null (no shortest). Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
+                    "type": "number",
+                    "minimum": -1000.0,
+                    "maximum": 1000.0
+                  },
+                  "max_length": {
+                    "description": "Its travel's longest length, > 0 and over `min_length` (an extension spring's longest before it yields): judged, not enforced. Left out: null (no longest). Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
+                    "type": "number",
+                    "minimum": -1000.0,
+                    "maximum": 1000.0
+                  },
+                  "max_deflection": {
+                    "description": "A joint spring's travel: its largest deflection from its rest, |q - q0|, > 0 (rung X.2; the owner's ruling 9 (a): `min_length` and `max_length` are refused on a joint spring).  Judged, not enforced; refused without `joint`. Left out: null (no largest). Bounds: ANGLE: an angle >= -10000 and <= 10000 rad; LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
+                    "type": "number",
+                    "minimum": -10000.0,
+                    "maximum": 10000.0
+                  },
+                  "diameter": {
+                    "description": "Its coil's outer diameter, > 0.  The solver does not read it (nor `wire_diameter` or `turns`): the stiffness is `stiffness`.  The viewer draws the coil at it, with `wire_diameter` and `turns`, and its own size for any of the three left out (it says which).  A scene that gives a spring's size is written as version 5. Left out: null (none given). Bounds: DIAMETER: a diameter >= 1e-6 and <= 0.1 m.",
+                    "type": "number",
+                    "minimum": 1e-06,
+                    "maximum": 0.1
+                  },
+                  "wire_diameter": {
+                    "description": "Its wire's diameter, > 0.  The design check warns when it is not under half of `diameter` (no bore left), and with `turns` judges `min_length` against the solid height. Left out: null. Bounds: DIAMETER: a diameter >= 1e-6 and <= 0.1 m.",
+                    "type": "number",
+                    "minimum": 1e-06,
+                    "maximum": 0.1
+                  },
+                  "turns": {
+                    "description": "Its active coils, > 0 (a fraction is allowed: 7.5).  The design check warns when `min_length` is under the solid height, (`turns` + the end coils) x `wire_diameter`. Left out: null (none given). Bounds: TURNS: turns >= 0 and <= 10000.",
+                    "type": "number",
+                    "minimum": 0.0,
+                    "maximum": 10000.0
+                  },
+                  "color": {
+                    "description": "Its colour: a `#` and six hexadecimal digits.  No solver, check or output reads it.  The viewer draws the coil in it as given (rung F.9), and in its own magenta when it is left out.  A scene with one is written as version 5. Left out: null (none given).",
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  }
                 },
-                "minItems": 2,
-                "maxItems": 1024
-              },
-              "damping": {
-                "description": "A damper's coefficient, > 0; a bumper's, >= 0. Left out: 0 on a bumper; required on a damper. Bounds: SPRING_DAMPING: a spring's damping >= 0 and <= 1e6 N s/m.",
-                "type": "number",
-                "minimum": 0.0,
-                "maximum": 1000000.0
-              },
-              "stiffness": {
-                "description": "A bumper's stiffness k, > 0. Left out: required on a bumper; else null. Bounds: STIFFNESS: a spring's stiffness > 0 and <= 1e9 N/m.",
-                "type": "number",
-                "exclusiveMinimum": 0.0,
-                "maximum": 1000000000.0
-              },
-              "rest_length": {
-                "description": "A bumper's free length L0, > 0: it pushes while shorter.  Not with `preload`. Left out: from the lay and `preload`. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
-                "type": "number",
-                "minimum": -1000.0,
-                "maximum": 1000.0
-              },
-              "preload": {
-                "description": "A bumper's push at the lay, >= 0: its free length is the lay's length plus preload / k.  Not with `rest_length`. Left out: 0 (laid just touching). Bounds: FORCE: a force >= -1e7 and <= 1e7 N (each component).",
-                "default": 0,
-                "type": "number",
-                "minimum": -10000000.0,
-                "maximum": 10000000.0
-              },
-              "size": {
-                "description": "Its glyph's size across its line: a magnet's faces, a damper's or a bumper's barrel.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version 17. Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
-                "type": "number",
-                "minimum": 1e-06,
-                "maximum": 1000.0
-              },
-              "color": {
-                "description": "The colour its glyph is drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  No solver, check or output reads it.  A scene with one is written as version 17. Left out: none (the viewer's rule colours it).",
-                "type": "string",
-                "pattern": "^#[0-9a-fA-F]{6}$"
+                "required": [
+                  "name",
+                  "stiffness"
+                ],
+                "additionalProperties": false
               }
             },
-            "required": [
-              "name",
-              "kind",
-              "body_a",
-              "point_a",
-              "point_b"
-            ],
-            "additionalProperties": false
-          }
+            {
+              "enum": [
+                null
+              ]
+            }
+          ]
+        },
+        "couplings": {
+          "description": "Couplings between two joint coordinates (below; rung U.2, 1.12.0). Left out: []. Read as left out: null.",
+          "default": [],
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "title": "tendons.couplings[]: gears, racks and worms",
+                "description": "A ratio between two bodies' joint coordinates, as two gears, a rack and its pinion, a worm and its wheel or a gear train's mesh holds it, with a loss and a dead band (rung U.2, 1.12.0): `body_b`'s coordinate follows `body_a`'s at the ratio, within the `backlash` either way of where they are laid.  No teeth are modelled: the teeth decide the ratio, the efficiency and the backlash, and the scene says them.  The ratio is given as a number (`ratio`, q_b per q_a) on two hinges or two slides, or derived from the pitch radii: both on two hinges, the hinge's alone on a hinge and a slide (a rack, its metres a radian; a `ratio` there is refused).  The two bodies each have one joint coordinate (a `hinge`, a `driven` hinge or a `slide`), their joints on one parent (a planetary train's moving carrier is refused), not both given by a drive; couplings close no cycle over the bodies.  A scene with one is written as version 8.  The tendon mode runs it (rungs U.3 and U.4): the ratio and the band as a row of the step with its multiplier, the torque or force on `body_b`, and an `efficiency` under 1 as a friction bounded by (1 / efficiency - 1) times the torque the mesh passes, on `body_a`'s coordinate, or on `body_b`'s (the bound scaled by 1 / |ratio|) where `body_a` is given by a drive, so a mesh under one half cannot be driven back (a worm's self-locking); its loss is booked in the energy record's `slide`.  A pose the pitch radii do not fit is refused by name.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "Its name, unique among the couplings. Left out: required.",
+                    "type": "string"
+                  },
+                  "body_a": {
+                    "description": "The body whose coordinate drives (q_a): a `hinge`, a `driven` hinge or a `slide`. Left out: required.",
+                    "type": "string"
+                  },
+                  "body_b": {
+                    "description": "The body whose coordinate follows (q_b): a `hinge`, a `driven` hinge or a `slide`, another than `body_a`, its joint on `body_a`'s parent. Left out: required.",
+                    "type": "string"
+                  },
+                  "ratio": {
+                    "description": "q_b per q_a, signed (an external mesh's reversal is written by the driven axis's sign), not 0.  Refused on a hinge and a slide.  Beside it on two hinges either pitch radius or both may stand (rung AH.3, 1.23.0, ruling Q2 (a)): the ratio rules the solver, the radii are drawn. Left out: required on two slides, and on two hinges without both pitch radii; else null. Bounds: RATIO: a ratio's size (its sign free) >= 1e-4 and <= 10000.",
+                    "type": "number",
+                    "minimum": -10000.0,
+                    "maximum": 10000.0
+                  },
+                  "pitch_radius_a": {
+                    "description": "`body_a`'s pitch radius, > 0: the ratio is derived from it (two hinges: the radii's quotient, its sign from the axes and the mesh; a rack: the metres of rack a radian, its sign from the pose).  Refused on a slide.  Beside a `ratio` on two hinges (rung AH.3, 1.23.0, ruling Q2 (a)) it is drawn and not read by the solver (the design check reads it only to warn where the two radii contradict the ratio or the teeth, rung AH.4), the other side's drawn from the ratio when it is left out; a scene with one there is written as version 17. Left out: required on a hinge and a slide whose hinge is `body_a`, and on two hinges without a `ratio`; else null. Bounds: PITCH_RADIUS: a pitch radius >= 1e-4 and <= 1 m.",
+                    "type": "number",
+                    "minimum": 0.0001,
+                    "maximum": 1.0
+                  },
+                  "pitch_radius_b": {
+                    "description": "`body_b`'s pitch radius, > 0, as `pitch_radius_a` is `body_a`'s. Left out: required on a hinge and a slide whose hinge is `body_b`, and on two hinges without a `ratio`; else null. Bounds: PITCH_RADIUS: a pitch radius >= 1e-4 and <= 1 m.",
+                    "type": "number",
+                    "minimum": 0.0001,
+                    "maximum": 1.0
+                  },
+                  "efficiency": {
+                    "description": "The share of the power it passes when `body_a` drives, in (0, 1]; driven back from `body_b` it passes 2 - 1 / efficiency, so the order of the two bodies matters for a lossy mesh (a worm is `body_a`), and under one half it cannot be driven back (a worm's self-locking). Left out: 1.",
+                    "default": 1,
+                    "type": "number"
+                  },
+                  "backlash": {
+                    "description": "Its dead band, >= 0, in `body_b`'s units (rad on a hinge, m on a slide), centred where the coupling is laid: within it the coupling holds nothing. Left out: 0. Bounds: BACKLASH: a backlash >= 0 and <= 1 rad or m.",
+                    "default": 0,
+                    "type": "number",
+                    "minimum": 0.0,
+                    "maximum": 1.0
+                  },
+                  "face_width": {
+                    "description": "Its gears' face width along their axes.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version 17. Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
+                    "type": "number",
+                    "minimum": 1e-06,
+                    "maximum": 1000.0
+                  },
+                  "teeth_a": {
+                    "description": "`body_a`'s gear's tooth count (a worm's starts), drawn at it; refused on a slide's side (a rack is drawn from its pinion's pitch).  No solver or output reads it (rung AH.3, 1.23.0); the design check reads it only to warn where the teeth contradict the `ratio` (`teeth_a / teeth_b` against its size) or the pitch radii's module (`coupling N: teeth`, `coupling N: module`, rung AH.4).  A scene with one is written as version 17. Left out: none (the viewer's rule sizes it). Bounds: TEETH: a tooth count >= 1 and <= 10000.",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000
+                  },
+                  "teeth_b": {
+                    "description": "`body_b`'s gear's tooth count, as `teeth_a` is `body_a`'s.  No solver or output reads it (rung AH.3, 1.23.0); the design check reads it only to warn, as `teeth_a`'s row says.  A scene with one is written as version 17. Left out: none (the viewer's rule sizes it). Bounds: TEETH: a tooth count >= 1 and <= 10000.",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000
+                  },
+                  "color": {
+                    "description": "The colour its gears are drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  No solver, check or output reads it.  A scene with one is written as version 17. Left out: none (the viewer's rule colours it).",
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  }
+                },
+                "required": [
+                  "name",
+                  "body_a",
+                  "body_b"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "enum": [
+                null
+              ]
+            }
+          ]
+        },
+        "pins": {
+          "description": "Pins that close a loop (below; rung W.2, 1.13.0). Left out: []. Bounds: PINS: a scene's loops (its pins and slots together) >= 0 and <= 4. Read as left out: null.",
+          "default": [],
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "title": "tendons.pins[]: pins that close a loop",
+                "description": "A pin joining a point of one body to a point of another (rung W.2, 1.13.0): a linkage's joint where its bodies' tree closes into a loop (a four-bar's coupler on its rocker, a crank-slider's rod on its slider).  Each body keeps its own joint on its own chain; the pin makes `body_a`'s `point_a` and `body_b`'s `point_b`, each in its own body's frame, one point in the plane normal to `axis` (given in `body_a`'s frame), about which the two turn freely.  Which joint of the loop is the pin is the maker's choice.  Each body has a joint coordinate on its chain to the world (a `hinge`, a `driven` hinge or a `slide`, itself or a parent), the two are not one body, the axis is not zero, and the scene is drawn closed: the two points meet at the scene's pose within PIN_GAP, the distance named when they do not (the reader never moves a body to close a pin).  Pins and slots together are at most PINS a scene, and their names are unique among both.  A scene with one is written as version 9.  The tendon mode closes the loop by the pin's force (rung W.3): its two rows enter the step, their multipliers the pin's reaction (`model.md`, \"Closed loops\").",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "Its name, unique among the pins and the slots. Left out: required.",
+                    "type": "string"
+                  },
+                  "body_a": {
+                    "description": "The first body: a body with a joint coordinate on its chain to the world. Left out: required.",
+                    "type": "string"
+                  },
+                  "point_a": {
+                    "description": "The pin's point in `body_a`'s frame. Left out: required. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component); PIN_GAP: a pin's or a slot's gap at the scene's pose >= 0 and <= 1e-6 m.",
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "body_b": {
+                    "description": "The second body, another than `body_a`, with a joint coordinate on its chain to the world. Left out: required.",
+                    "type": "string"
+                  },
+                  "point_b": {
+                    "description": "The pin's point in `body_b`'s frame: at the scene's pose, where `point_a` is. Left out: required. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component); PIN_GAP: a pin's or a slot's gap at the scene's pose >= 0 and <= 1e-6 m.",
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "axis": {
+                    "description": "The axis the two bodies turn about at the pin, in `body_a`'s frame, not zero: the points are one in the plane normal to it. Left out: required. Bounds: DIRECTION: a direction's length >= 1e-6 and <= 1e6.",
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": -1000000.0,
+                      "maximum": 1000000.0
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "diameter": {
+                    "description": "The pin's drawn diameter.  No solver or output reads it (rung AH.3, 1.23.0); the design check reads it only to warn where it is not twice the `pin`'s `radius` of the joint the pin is the pin of (`pin N: diameter`, rung AH.4).  A scene with one is written as version 17. Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
+                    "type": "number",
+                    "minimum": 1e-06,
+                    "maximum": 1000.0
+                  }
+                },
+                "required": [
+                  "name",
+                  "body_a",
+                  "point_a",
+                  "body_b",
+                  "point_b",
+                  "axis"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 4
+            },
+            {
+              "enum": [
+                null
+              ]
+            }
+          ]
+        },
+        "slots": {
+          "description": "Slots that close a loop (below; rung W.2, 1.13.0). Left out: []. Bounds: PINS: a scene's loops (its pins and slots together) >= 0 and <= 4. Read as left out: null.",
+          "default": [],
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "title": "tendons.slots[]: slots that close a loop",
+                "description": "A point of one body riding on a line of another (rung W.2, 1.13.0): a pin in a slot, a slotted lever.  `body_a`'s `point_a` (in its frame) stays on the line through `line_point` along `line_dir` (both in `body_b`'s frame), in the one direction normal to the line and to `axis` (in `body_b`'s frame too).  Its bodies, its directions, its name and the count are held as a pin's are, and the point lies on the line at the scene's pose within PIN_GAP.  A scene with one is written as version 9.  The tendon mode closes the loop by the slot's force (rung W.3): its one row enters the step, its multiplier the slot's reaction (`model.md`, \"Closed loops\").",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "Its name, unique among the pins and the slots. Left out: required.",
+                    "type": "string"
+                  },
+                  "body_a": {
+                    "description": "The body whose point rides in the slot: a body with a joint coordinate on its chain to the world. Left out: required.",
+                    "type": "string"
+                  },
+                  "point_a": {
+                    "description": "That point in `body_a`'s frame: at the scene's pose, on the line. Left out: required. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component); PIN_GAP: a pin's or a slot's gap at the scene's pose >= 0 and <= 1e-6 m.",
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "body_b": {
+                    "description": "The slotted body, another than `body_a`, with a joint coordinate on its chain to the world. Left out: required.",
+                    "type": "string"
+                  },
+                  "line_point": {
+                    "description": "A point of the slot's line in `body_b`'s frame. Left out: required. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "line_dir": {
+                    "description": "The slot's line's direction in `body_b`'s frame, not zero. Left out: required. Bounds: DIRECTION: a direction's length >= 1e-6 and <= 1e6.",
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": -1000000.0,
+                      "maximum": 1000000.0
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "axis": {
+                    "description": "The axis the loop turns about, in `body_b`'s frame, not zero: the point is held to the line in the direction normal to both. Left out: required. Bounds: DIRECTION: a direction's length >= 1e-6 and <= 1e6.",
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": -1000000.0,
+                      "maximum": 1000000.0
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "diameter": {
+                    "description": "The riding pin's drawn diameter.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version 17. Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
+                    "type": "number",
+                    "minimum": 1e-06,
+                    "maximum": 1000.0
+                  }
+                },
+                "required": [
+                  "name",
+                  "body_a",
+                  "point_a",
+                  "body_b",
+                  "line_point",
+                  "line_dir",
+                  "axis"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 4
+            },
+            {
+              "enum": [
+                null
+              ]
+            }
+          ]
+        },
+        "laws": {
+          "description": "Laws between two joint coordinates: cams, ratchets, detents (below; rung Z.2, 1.16.0). Left out: []. Read as left out: null.",
+          "default": [],
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "title": "tendons.laws[]: laws between two joints",
+                "description": "A one-sided law between two bodies' joint coordinates, given as a table (rung Z.2, 1.16.0): `body_b`'s coordinate stays on one side of `f(q_a)`, `f` read from `profile`, rows of (q_a, f) with `q_a` strictly increasing: a cam's lift against its angle, a ratchet's pawl against its wheel, a detent's notch.  The follower may leave its profile (the law opens) and land on it again; the force that holds it there is never negative.  `sense` says which side: `\">=\"` (q_b >= f(q_a), a follower pressed onto its cam) or `\"<=\"`; a two-sided law (a grooved cam) is two entries, one of each.  Between rows the table is read straight (`interp` `\"linear\"`, the default) or as the cubic spline through the rows (`\"spline\"`, smooth to its second derivative, what a lift-off claim reads).  A `period` makes the table repeat in `q_a` (a ratchet's tooth pitch): it is the table's span, its last row's `q_a` less its first's, and the table closes, its last row's `f` its first's; a tooth's face is written as rows of finite slope, not as a drop.  Each body has one joint coordinate (a `hinge`, a `driven` hinge or a `slide`), the two are not one body and not both given by a drive.  `point`, on `body_b` in its frame, is where the two touch (a knife edge, a roller's centre, a pawl's tip), and friction acts there: a `mu` is refused without one.  A scene with one is written as version 12.  The tendon mode refuses a law by name until the step has its rows (rung Z.3).",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "Its name, unique among the laws. Left out: required.",
+                    "type": "string"
+                  },
+                  "body_a": {
+                    "description": "The body whose coordinate the table reads (q_a: the cam, the wheel): a `hinge`, a `driven` hinge or a `slide`. Left out: required.",
+                    "type": "string"
+                  },
+                  "body_b": {
+                    "description": "The body whose coordinate the law bounds (q_b: the follower, the pawl): a `hinge`, a `driven` hinge or a `slide`, another than `body_a`, the two not both given by a drive. Left out: required.",
+                    "type": "string"
+                  },
+                  "profile": {
+                    "description": "The table: two rows or more, `q_a` strictly increasing, each `q_a` in `body_a`'s unit and each `f` in `body_b`'s (rad on a hinge, held to ANGLE; m on a slide, held to LENGTH). Left out: required. Bounds: LAW_ROWS: a law's table's rows >= 2 and <= 1024; ANGLE: an angle >= -10000 and <= 10000 rad; LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "prefixItems": [
+                        {
+                          "type": "number",
+                          "minimum": -10000.0,
+                          "maximum": 10000.0
+                        },
+                        {
+                          "type": "number",
+                          "minimum": -10000.0,
+                          "maximum": 10000.0
+                        }
+                      ],
+                      "items": false,
+                      "minItems": 2
+                    },
+                    "minItems": 2,
+                    "maxItems": 1024
+                  },
+                  "sense": {
+                    "description": "`\">=\"` (q_b >= f(q_a)) or `\"<=\"` (q_b <= f(q_a)). Left out: required.",
+                    "type": "string"
+                  },
+                  "period": {
+                    "description": "The period in q_a: the table's span (its last row's `q_a` less its first's, to the rounding of that subtraction), the table closing under it (its last row's `f` its first's). Left out: null (the table does not repeat).",
+                    "type": "number"
+                  },
+                  "interp": {
+                    "description": "How the table is read between rows: `\"linear\"` or `\"spline\"` (the cubic spline through the rows, natural without a period and periodic with one). Left out: \"linear\".",
+                    "default": "linear",
+                    "type": "string"
+                  },
+                  "point": {
+                    "description": "Where the two touch, a point of `body_b` in its frame: what friction, the pressure angle and the drawing read. Left out: null (none). Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "mu": {
+                    "description": "The friction coefficient at `point`; refused without a `point`. Left out: the friction table's for the two bodies' materials (0 without a `point`). Bounds: MU: a friction coefficient >= 0 and <= 100.",
+                    "type": "number",
+                    "minimum": 0.0,
+                    "maximum": 100.0
+                  }
+                },
+                "required": [
+                  "name",
+                  "body_a",
+                  "body_b",
+                  "profile",
+                  "sense"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "enum": [
+                null
+              ]
+            }
+          ]
+        },
+        "forces": {
+          "description": "Force laws between two points: magnets, dampers, bumpers (below; rung AD.2, 1.20.0). Left out: []. Read as left out: null.",
+          "default": [],
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "title": "tendons.forces[]: magnets, dampers and bumpers",
+                "description": "A force between a point of one body and a point of another, or of the world, given by a law of their distance L and its rate (rung AD.2, 1.20.0), along the line between them as a spring's is; `kind` says which.  A `magnet` pulls with `F0 (g0 / (g0 + g))^2`, the gap g the distance between its two points (no axis, no dipole's torque): `F0` is its pull with the points together and `g0` the gap at which the pull has fallen to a quarter, so its holding force at a seat is the law at the seat's gap; or by a `table` of [gap, force] rows read straight between rows, its first gap 0, its gaps increasing, its forces never rising and never negative and its last force 0 (the pull meets the zero beyond the table), not both.  A `damper` resists at `damping` times dL/dt, no stiffness.  A `bumper` pushes only while compressed, shorter than its free length L0, with `stiffness` (L0 - L) - `damping` dL/dt, and never pulls (a push the damping would turn into a pull is held at 0); it is laid at a `rest_length` L0 or at a `preload`, its push at the lay (L0 = L + preload / k), not both.  A field of another kind is refused by name.  A scene with one is written as version 16.  The tendon mode runs each (`model.md`, \"Force laws\").",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "Its name, unique among the force laws. Left out: required.",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "`\"magnet\"`, `\"damper\"` or `\"bumper\"`. Left out: required.",
+                    "type": "string"
+                  },
+                  "body_a": {
+                    "description": "The body at its first end. Left out: required.",
+                    "type": "string"
+                  },
+                  "point_a": {
+                    "description": "Its first end (`body_a`'s frame). Left out: required. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "body_b": {
+                    "description": "The body at its second end; left out, the law is on the world. Left out: null (the world).",
+                    "default": null,
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "point_b": {
+                    "description": "Its second end (`body_b`'s frame, or the world's without `body_b`). Left out: required. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": -1000.0,
+                      "maximum": 1000.0
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "F0": {
+                    "description": "A magnet's pull with its two points together, > 0: its law is F0 (g0 / (g0 + g))^2.  Not with `table`. Left out: required on a magnet without `table`; else null. Bounds: MAGNET_FORCE: a magnet's force >= 0 and <= 1e5 N.",
+                    "type": "number",
+                    "minimum": 0.0,
+                    "maximum": 100000.0
+                  },
+                  "g0": {
+                    "description": "A magnet's gap scale, > 0: the gap at which its pull is F0 / 4.  Refused beside `table`. Left out: required beside `F0`; else null. Bounds: MAGNET_GAP: a magnet's gap scale >= 1e-6 and <= 1 m.",
+                    "type": "number",
+                    "minimum": 1e-06,
+                    "maximum": 1.0
+                  },
+                  "table": {
+                    "description": "A magnet's pull against its gap, read straight between rows and 0 past the last: the first gap 0, the gaps strictly increasing, the forces never rising and never negative, the last force 0.  Not with `F0`. Left out: required on a magnet without `F0`; else null. Bounds: FORCE_TABLE_ROWS: a magnet's table's rows >= 2 and <= 1024; LENGTH: a coordinate >= -1000 and <= 1000 m (each component); MAGNET_FORCE: a magnet's force >= 0 and <= 1e5 N.",
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "prefixItems": [
+                        {
+                          "type": "number",
+                          "minimum": -1000.0,
+                          "maximum": 1000.0
+                        },
+                        {
+                          "type": "number",
+                          "minimum": 0.0,
+                          "maximum": 100000.0
+                        }
+                      ],
+                      "items": false,
+                      "minItems": 2
+                    },
+                    "minItems": 2,
+                    "maxItems": 1024
+                  },
+                  "damping": {
+                    "description": "A damper's coefficient, > 0; a bumper's, >= 0. Left out: 0 on a bumper; required on a damper. Bounds: SPRING_DAMPING: a spring's damping >= 0 and <= 1e6 N s/m.",
+                    "type": "number",
+                    "minimum": 0.0,
+                    "maximum": 1000000.0
+                  },
+                  "stiffness": {
+                    "description": "A bumper's stiffness k, > 0. Left out: required on a bumper; else null. Bounds: STIFFNESS: a spring's stiffness > 0 and <= 1e9 N/m.",
+                    "type": "number",
+                    "exclusiveMinimum": 0.0,
+                    "maximum": 1000000000.0
+                  },
+                  "rest_length": {
+                    "description": "A bumper's free length L0, > 0: it pushes while shorter.  Not with `preload`. Left out: from the lay and `preload`. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
+                    "type": "number",
+                    "minimum": -1000.0,
+                    "maximum": 1000.0
+                  },
+                  "preload": {
+                    "description": "A bumper's push at the lay, >= 0: its free length is the lay's length plus preload / k.  Not with `rest_length`. Left out: 0 (laid just touching). Bounds: FORCE: a force >= -1e7 and <= 1e7 N (each component).",
+                    "default": 0,
+                    "type": "number",
+                    "minimum": -10000000.0,
+                    "maximum": 10000000.0
+                  },
+                  "size": {
+                    "description": "Its glyph's size across its line: a magnet's faces, a damper's or a bumper's barrel.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version 17. Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
+                    "type": "number",
+                    "minimum": 1e-06,
+                    "maximum": 1000.0
+                  },
+                  "color": {
+                    "description": "The colour its glyph is drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  No solver, check or output reads it.  A scene with one is written as version 17. Left out: none (the viewer's rule colours it).",
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  }
+                },
+                "required": [
+                  "name",
+                  "kind",
+                  "body_a",
+                  "point_a",
+                  "point_b"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "enum": [
+                null
+              ]
+            }
+          ]
         },
         "settings": {
           "description": "The step (below). Left out: every field its default.",
@@ -2911,9 +3090,8 @@
               "maximum": 1000000
             },
             "route_check": {
-              "description": "Check each span against the meshes (`route_through_body`). Left out: true.",
-              "default": true,
-              "type": "boolean"
+              "description": "Check each span against the meshes (`route_through_body`). Left out: true. Read by its truth: any other value is taken, null, 0, \"\", [] and {} as false.",
+              "default": true
             },
             "route_interval": {
               "description": "Check the spans at most this often. Left out: 0 (every frame). Bounds: TIME: a time >= 0 and <= 3600 s.",

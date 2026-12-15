@@ -10,8 +10,16 @@
 //!
 //! The schema is a sound over-approximation of the reader: whatever it
 //! refuses the reader refuses (`crate::format`'s tests probe every bound and
-//! every required field both ways), and every scene the reader takes it
+//! every required field both ways, and set each field of the every-field
+//! scene, and each key of every docs example, to null, booleans, numbers,
+//! strings, lists and an object), and every scene the reader takes it
 //! takes (`crates/scene/tests/schema.rs`, `crates/involve/tests/schema.rs`).
+//! The forms the reader takes beyond a field's documented type - a switch
+//! read by its truth ([`TRUTH_READ`]), a falsy value read as the field left
+//! out ([`LEFT_OUT_AS`]), `true` as version 1 ([`VERSION_ALIASES`]) - the
+//! schema takes too (attempt 2 of the rung, after its verifier found
+//! attempt 1's schema refusing `"design_check": 1`, which `involve check`
+//! runs).
 //! What it does not express stays the reader's: the rules between fields
 //! (a parent chain's depth, two axes across each other, a pin's two points
 //! meeting, which fields a body's kind needs), named in each field's
@@ -268,6 +276,75 @@ pub const KINDED: &[Kinded] = &[
 /// rectangle and gives its four sides.
 pub const DEPENDENT: &[(&str, &str, &[&str])] =
     &[("bodies[].guides[]", "u", &["u0", "u1", "v0", "v1"])];
+
+/// The switches the reader reads by their truth (`boolean` in
+/// `model.rs`, `is_none_or(Json::truthy)` for `route_check`, both Python's
+/// `if x:`): any value is taken, null, `false`, `0`, `""`, `[]` and `{}`
+/// read as false and every other as true.  Their schema asserts no type
+/// (attempt 2 of rung AK.8: attempt 1's `boolean` refused `"design_check":
+/// 1`, which `involve check` runs); the description says the format's
+/// words.  The boolean fields not listed (`closed`, `teeth`, `strict`) the
+/// reader holds to a boolean.  A test holds the list to the reader both
+/// ways: each listed field takes every probe form, and each boolean field
+/// not listed refuses a string.
+pub const TRUTH_READ: &[&str] = &[
+    "design_check",
+    "bodies[].wrap",
+    "cables[].particles",
+    "solver.lay_forces",
+    "solver.crease",
+    "solver.wrap",
+    "tendons.joints[].friction",
+    "tendons.settings.route_check",
+];
+
+/// The values the reader reads as the field left out, beyond its type's
+/// own (`null` where the type words say `or null`): (the field, the values
+/// as JSON text).  A section's list takes null as empty, and `acknowledged`
+/// (`as_list`) an empty string or object; a number read through `or_zero`
+/// (Python's `x or 0`), a parent through `string_opt`, a crest or a
+/// `noback` through their truth, take the falsy values listed.  The schema writes each as one
+/// more `enum` branch (attempt 2 of rung AK.8, its verifier's finding).
+/// A test holds each listed value to the reader (taken at the field), and
+/// the probe `the_schema_refuses_no_value_the_reader_takes` finds any the
+/// list is missing.
+pub const LEFT_OUT_AS: &[(&str, &[&str])] = &[
+    ("acknowledged", &["\"\"", "{}"]),
+    ("bodies[].parent", &["null"]),
+    ("bodies[].guides", &["null"]),
+    ("bodies[].guides[].crest", &["false", "\"\"", "[]", "{}"]),
+    ("scenario.loads", &["null"]),
+    ("scenario.stops", &["null"]),
+    ("scenario.contacts", &["null"]),
+    ("tendons.joints", &["null"]),
+    ("tendons.springs", &["null"]),
+    ("tendons.couplings", &["null"]),
+    ("tendons.pins", &["null"]),
+    ("tendons.slots", &["null"]),
+    ("tendons.laws", &["null"]),
+    ("tendons.forces", &["null"]),
+    (
+        "tendons.cables[].pretension",
+        &["null", "false", "\"\"", "{}"],
+    ),
+    (
+        "tendons.cables[].slack",
+        &["null", "false", "\"\"", "[]", "{}"],
+    ),
+    (
+        "tendons.joints[].drag",
+        &["null", "false", "\"\"", "[]", "{}"],
+    ),
+    (
+        "tendons.joints[].radius",
+        &["null", "false", "\"\"", "[]", "{}"],
+    ),
+    ("tendons.joints[].noback", &["false"]),
+];
+
+/// The values the reader takes as a version beside [`crate::READ_VERSIONS`]:
+/// `true`, which `normalize::version` reads as 1 (Python's `True == 1`).
+pub const VERSION_ALIASES: &[&str] = &["true"];
 
 /// A column of a table's rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -904,14 +981,35 @@ fn field_schema(field: &Field) -> Result<Json, String> {
         }
         one
     };
-    // the version: one of the versions the reader takes
+    // the version: one of the versions the reader takes, and its aliases
     if field.path == "involve_scene" {
-        schema.set(
-            "enum",
-            Json::Array(crate::READ_VERSIONS.iter().map(|v| Json::Int(*v)).collect()),
+        let mut versions: Vec<Json> = crate::READ_VERSIONS.iter().map(|v| Json::Int(*v)).collect();
+        versions.extend(
+            VERSION_ALIASES
+                .iter()
+                .map(|t| parsed(t))
+                .collect::<Result<Vec<_>, _>>()?,
+        );
+        schema = obj(vec![("enum", Json::Array(versions))]);
+    }
+    let mut description = describe(field);
+    if TRUTH_READ.contains(&field.path) {
+        // any value: the reader reads it by its truth
+        schema = obj(vec![]);
+        description.push_str(
+            " Read by its truth: any other value is taken, null, 0, \"\", [] and {} as false.",
         );
     }
-    let mut kv = vec![("description".to_string(), s(&describe(field)))];
+    if let Some((_, values)) = LEFT_OUT_AS.iter().find(|(p, _)| *p == field.path) {
+        let values = values
+            .iter()
+            .map(|t| parsed(t))
+            .collect::<Result<Vec<_>, _>>()?;
+        let words: Vec<String> = values.iter().map(Json::brief).collect();
+        let _ = write!(description, " Read as left out: {}.", words.join(", "));
+        schema = or_values(schema, values);
+    }
+    let mut kv = vec![("description".to_string(), s(&description))];
     if let Some(d) = default_of(field, &schema) {
         kv.push(("default".into(), d));
     }
@@ -919,6 +1017,25 @@ fn field_schema(field: &Field) -> Result<Json, String> {
         kv.extend(rest);
     }
     Ok(Json::Object(kv))
+}
+
+/// A JSON text of one of this module's tables, parsed.
+fn parsed(text: &str) -> Result<Json, String> {
+    loads(text).map_err(|e| format!("{text}: {e}"))
+}
+
+/// `schema` that also takes each of `values`: one `enum` branch beside
+/// its `anyOf` branches, or an `anyOf` of the two.
+fn or_values(schema: Json, values: Vec<Json>) -> Json {
+    let branch = obj(vec![("enum", Json::Array(values))]);
+    let Json::Object(mut kv) = schema else {
+        return schema;
+    };
+    if let Some((_, Json::Array(branches))) = kv.iter_mut().find(|(k, _)| k == "anyOf") {
+        branches.push(branch);
+        return Json::Object(kv);
+    }
+    obj(vec![("anyOf", Json::Array(vec![Json::Object(kv), branch]))])
 }
 
 /// `schema` that also takes null: `null` added to its `type`, or an

@@ -522,9 +522,10 @@ Prints one JSON document on stdout, written from the same tables as
 docs/scene-format.md: every field with its type, its default where it has
 one, whether it is required, and the bounds involve limits prints.
 docs/scene.schema.json is this output.  The schema refuses only what the
-reader refuses; the rules between fields (a parent chain, two axes
-across, a pin's two points meeting) are involve check's.  It takes no
-flags.
+reader refuses, and takes the older forms the reader still reads (a
+switch written as a number, null for a list); the rules between fields (a parent
+chain, two axes across, a pin's two points meeting) are involve check's.
+It takes no flags.
 
 exit status: 0 printed, 64 usage, 74 standard output not written.
 ";

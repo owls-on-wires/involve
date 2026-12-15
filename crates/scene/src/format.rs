@@ -4766,7 +4766,8 @@ mod tests {
             // times, that every number at once would break first)
             let probes = [(1e30, 1_000_000_000_000i64), (-1e30, -1_000_000_000_000)]
                 .into_iter()
-                .flat_map(|(x, i)| [every_number(&orig, x, i), last_number(&orig, x, i)]);
+                .flat_map(|(x, i)| [every_number(&orig, x, i), last_number(&orig, x, i)])
+                .chain(other_forms());
             for probe in probes {
                 let mut doc = base.clone();
                 *find_slot(&mut doc, section, key) = probe;
@@ -5108,9 +5109,37 @@ mod tests {
         );
     }
 
+    /// The forms a field is set to beside its numbers in
+    /// `the_schema_refuses_no_value_the_reader_takes` (attempt 2 of rung
+    /// AK.8, after its verifier found the reader taking null, `0` and `1`
+    /// where attempt 1's schema refused them): null, each boolean, small
+    /// numbers, the empty string and another, an empty list, a vector, a
+    /// one-item list and an empty object.
+    fn other_forms() -> Vec<Json> {
+        let mut forms = vec![
+            Json::Null,
+            Json::Bool(true),
+            Json::Bool(false),
+            Json::Int(0),
+            Json::Int(1),
+            Json::Int(-1),
+            Json::Int(2),
+            Json::Float(0.5),
+            Json::Float(0.0),
+            Json::Str(String::new()),
+            Json::Str("x".into()),
+            Json::Array(Vec::new()),
+            Json::Object(Vec::new()),
+        ];
+        forms.push(Json::Array(vec![Json::Float(0.5); 3]));
+        forms.push(Json::Array(vec![Json::Float(0.5)]));
+        forms
+    }
+
     /// The probes of `each_bound_is_the_validators` (every number of a
-    /// field, or its last, at +-1e30): whatever the schema refuses the
-    /// reader refuses - the schema is never stricter than the reader.
+    /// field, or its last, at +-1e30 and 0) and [`other_forms`]: whatever
+    /// the schema refuses the reader refuses - the schema is never stricter
+    /// than the reader.
     #[test]
     fn the_schema_refuses_no_value_the_reader_takes() {
         let sch = crate::schema::schema().unwrap();
@@ -5125,7 +5154,8 @@ mod tests {
                 (0.0, 0),
             ]
             .into_iter()
-            .flat_map(|(x, i)| [every_number(&orig, x, i), last_number(&orig, x, i)]);
+            .flat_map(|(x, i)| [every_number(&orig, x, i), last_number(&orig, x, i)])
+            .chain(other_forms());
             for probe in probes {
                 let mut doc = base.clone();
                 *find_slot(&mut doc, section, key) = probe.clone();
@@ -5248,6 +5278,86 @@ mod tests {
             );
         }
         println!("{} removals, each refused by both", removals.len());
+    }
+
+    /// The tables of the forms the schema takes beyond a field's type
+    /// (attempt 2 of rung AK.8) are the reader's: each `TRUTH_READ` switch
+    /// takes every probe form of `other_forms`, and each boolean field not
+    /// listed refuses a string; each `LEFT_OUT_AS` value is taken at its
+    /// field, in the every-field scene or, where that scene's other fields
+    /// need it given (a stop naming a guide), in a docs example; and each
+    /// `VERSION_ALIASES` value is taken as the version.
+    #[test]
+    fn the_schemas_extra_forms_are_the_readers() {
+        use crate::schema::{LEFT_OUT_AS, TRUTH_READ, VERSION_ALIASES};
+        let base = every_field();
+        let examples: Vec<Json> = {
+            let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples");
+            let mut names: Vec<_> = std::fs::read_dir(&dir)
+                .unwrap()
+                .flatten()
+                .map(|e| e.path().join("scene.json"))
+                .filter(|p| p.is_file())
+                .collect();
+            names.sort();
+            names
+                .iter()
+                .map(|p| loads(&std::fs::read_to_string(p).unwrap()).unwrap())
+                .collect()
+        };
+        assert!(!examples.is_empty(), "no docs example");
+        // taken at the field's first place in some context
+        let taken = |path: &str, v: &Json| {
+            let (section, key) = (section_of(path), name_of(path));
+            std::iter::once(&base).chain(&examples).any(|d| {
+                let mut doc = d.clone();
+                let Some(slot) = find_mut(&mut doc, section, key) else {
+                    return false;
+                };
+                slot.set(key, v.clone());
+                read(&doc).is_ok()
+            })
+        };
+        for path in TRUTH_READ {
+            let fld = FIELDS.iter().find(|f| f.path == *path).unwrap();
+            assert_eq!(fld.ty, "boolean", "{path}: a switch");
+            for v in other_forms() {
+                assert!(taken(path, &v), "{path} = {}: refused", v.brief());
+            }
+        }
+        for fld in FIELDS.iter().filter(|f| f.ty == "boolean") {
+            if !TRUTH_READ.contains(&fld.path) {
+                assert!(
+                    !taken(fld.path, &Json::Str("x".into())),
+                    "{}: read by its truth, and TRUTH_READ does not list it",
+                    fld.path
+                );
+            }
+        }
+        let mut n = 0;
+        for (path, values) in LEFT_OUT_AS {
+            assert!(
+                FIELDS.iter().any(|f| f.path == *path),
+                "{path}: no such field"
+            );
+            for t in *values {
+                let v = loads(t).unwrap();
+                assert!(taken(path, &v), "{path} = {t}: refused");
+                n += 1;
+            }
+        }
+        for t in VERSION_ALIASES {
+            assert!(
+                taken("involve_scene", &loads(t).unwrap()),
+                "version {t}: refused"
+            );
+        }
+        println!(
+            "{} switches read by their truth, {n} values read as left out on {} fields, each \
+             the reader's",
+            TRUTH_READ.len(),
+            LEFT_OUT_AS.len()
+        );
     }
 
     /// A field the reader keeps as read (`schema::kept_as_read`) takes a

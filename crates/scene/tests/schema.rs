@@ -23,7 +23,8 @@ use std::path::{Path, PathBuf};
 use involve_scene::format::FIELDS;
 use involve_scene::json::{Json, loads};
 use involve_scene::schema::{
-    self, Alt, Base, KEYWORDS, Pattern, RELATIONAL, Route, parse_type, routes, validate,
+    self, Alt, Base, KEYWORDS, Pattern, RELATIONAL, Route, VERSION_ALIASES, parse_type, routes,
+    validate,
 };
 use involve_scene::validate::LIMITS;
 use involve_scene::{READ_VERSIONS, Scene};
@@ -131,7 +132,7 @@ fn every_limit_has_a_route() {
 }
 
 /// The schema uses the subset's keywords only (the validator would refuse
-/// any other), declares 2020-12, and its version is the reader's.
+/// any other), declares 2020-12, and its versions are the reader's.
 #[test]
 fn the_schema_is_in_the_subset_and_declares_its_dialect() {
     /// The keywords of the schema `v` (a name map's keys, `properties`'
@@ -175,12 +176,11 @@ fn the_schema_is_in_the_subset_and_declares_its_dialect() {
         .get("properties")
         .and_then(|p| p.get("involve_scene"))
         .and_then(|p| p.get("enum"));
-    assert_eq!(
-        v,
-        Some(&Json::Array(
-            READ_VERSIONS.iter().map(|x| Json::Int(*x)).collect()
-        ))
-    );
+    // the versions the reader takes, then the values it reads as one
+    // (`schema::VERSION_ALIASES`, attempt 2)
+    let mut versions: Vec<Json> = READ_VERSIONS.iter().map(|x| Json::Int(*x)).collect();
+    versions.extend(VERSION_ALIASES.iter().map(|t| loads(t).unwrap()));
+    assert_eq!(v, Some(&Json::Array(versions)));
     // validating against itself breaches only where a scene's rules do,
     // never with an unknown keyword
     let r = validate(&s, &loads(r#"{"involve_scene": 3, "bodies": []}"#).unwrap());
@@ -349,5 +349,133 @@ fn every_committed_scene_the_reader_takes_validates() {
         "{} scenes the reader takes break the schema:\n{}",
         failures.len(),
         failures.join("\n")
+    );
+}
+
+/// The forms a key of a docs example is set to in
+/// `no_form_the_reader_takes_in_a_docs_example_is_refused`: null, each
+/// boolean, numbers small and large, strings, lists and an object (the
+/// probe attempt 1 of rung AK.8's verifier ran in Python, here a test).
+fn forms() -> Vec<Json> {
+    [
+        "null",
+        "true",
+        "false",
+        "0",
+        "1",
+        "-1",
+        "2",
+        "0.5",
+        "1e9",
+        "-1e9",
+        "\"\"",
+        "\"x\"",
+        "[]",
+        "{}",
+        "[0.5, 0.5, 0.5]",
+        "[0.5]",
+    ]
+    .iter()
+    .map(|t| loads(t).unwrap())
+    .collect()
+}
+
+/// Every key at every depth of `v`, as the list of steps to it (a key, or
+/// an index in a list).
+fn key_paths(v: &Json, at: &mut Vec<Step>, out: &mut Vec<Vec<Step>>) {
+    match v {
+        Json::Object(kv) => {
+            for (k, x) in kv {
+                at.push(Step::Key(k.clone()));
+                out.push(at.clone());
+                key_paths(x, at, out);
+                at.pop();
+            }
+        }
+        Json::Array(a) => {
+            for (i, x) in a.iter().enumerate() {
+                at.push(Step::Item(i));
+                key_paths(x, at, out);
+                at.pop();
+            }
+        }
+        _ => {}
+    }
+}
+
+/// One step of a path into a document.
+#[derive(Clone, Debug)]
+enum Step {
+    Key(String),
+    Item(usize),
+}
+
+/// The value at `steps` in `doc`.
+fn at_mut<'a>(doc: &'a mut Json, steps: &[Step]) -> &'a mut Json {
+    steps.iter().fold(doc, |v, s| match (s, v) {
+        (Step::Key(k), Json::Object(kv)) => {
+            kv.iter_mut().find(|(x, _)| x == k).map(|(_, y)| y).unwrap()
+        }
+        (Step::Item(i), Json::Array(a)) => &mut a[*i],
+        (s, _) => panic!("{s:?}: not in the document"),
+    })
+}
+
+/// Whatever the schema refuses the reader refuses, on every docs example
+/// with each key at every depth set to each of [`forms`] (attempt 2 of rung
+/// AK.8: attempt 1's schema refused `"design_check": 1`, null lists and
+/// `"involve_scene": true`, which the reader takes and `involve check`
+/// runs).  The every-field scene's probe (`crate::format`'s
+/// `the_schema_refuses_no_value_the_reader_takes`) reaches each field once;
+/// this one reaches them in the contexts the examples give.
+#[test]
+fn no_form_the_reader_takes_in_a_docs_example_is_refused() {
+    let s = the_schema();
+    let root = repo();
+    let files = scenes(&[root.join("docs/examples")]);
+    assert!(!files.is_empty(), "docs/examples: no scenes");
+    let forms = forms();
+    let (mut probes, mut taken, mut by_both, mut by_reader) = (0, 0, 0, 0);
+    let mut stricter = Vec::new();
+    for p in &files {
+        let doc = loads(&std::fs::read_to_string(p).unwrap()).unwrap();
+        let mut paths = Vec::new();
+        key_paths(&doc, &mut Vec::new(), &mut paths);
+        for steps in &paths {
+            for f in &forms {
+                let mut d = doc.clone();
+                *at_mut(&mut d, steps) = f.clone();
+                probes += 1;
+                let reader = Scene::from_json(&d, Some(p.clone())).and_then(|x| x.validate());
+                let schema = validate(&s, &d);
+                match (reader.is_ok(), schema.is_ok()) {
+                    (true, false) => stricter.push(format!(
+                        "{} {steps:?} = {}: {:?}",
+                        p.strip_prefix(&root).unwrap_or(p).display(),
+                        f.brief(),
+                        schema
+                            .err()
+                            .unwrap_or_default()
+                            .first()
+                            .map(ToString::to_string)
+                    )),
+                    (true, true) => taken += 1,
+                    (false, false) => by_both += 1,
+                    (false, true) => by_reader += 1,
+                }
+            }
+        }
+    }
+    assert!(
+        stricter.is_empty(),
+        "{} forms the reader takes and the schema refuses:\n{}",
+        stricter.len(),
+        stricter.join("\n")
+    );
+    println!(
+        "{} docs examples, {probes} probes: {taken} taken by both, {by_both} refused by both, \
+         {by_reader} by the reader alone (a rule between fields, a name, a bound's bottom), \
+         none by the schema alone",
+        files.len()
     );
 }
