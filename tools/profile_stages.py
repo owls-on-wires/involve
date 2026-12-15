@@ -30,6 +30,11 @@ inclusive costs, rustc-perf's per-function profiles; the proportional
 propagation through the call graph is gprof's (Graham, Kessler and McKusick,
 1982), which hands a routine's time to its callers by their call counts;
 here by their inclusive cost, which callgrind records exactly.
+
+A row kept from a binary without line tables (the stripped release binary)
+gives no instruction a position under crates/, so every stage would read 0 %
+and "other" 100 %: the script refuses it by name and exits 65 rather than
+print that table (AL.1 attempt 1's verifier's note 3: no silent fallback).
 """
 
 import json
@@ -343,6 +348,19 @@ def main(argv):
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     cls = Classifier(root)
     total, by_stage, by_file, by_fn, fn_stage, alloc, mem = instructions_by_stage(os.path.join(folder, "callgrind.out"), cls)
+    # A stripped binary's callgrind.out names no source file of Involve's:
+    # the stages could only be read from symbols it does not have either, and
+    # the table would be "other" alone.  Refused, not printed (no silent
+    # fallback; the header says which build to profile).
+    if not any(f.startswith("crates/") for f in by_file):
+        print(
+            f"profile_stages: {folder}/callgrind.out has no instruction at a source "
+            "position under crates/: the binary had no line tables (the release "
+            "profile strips them); keep the row from the profiling build that "
+            "tools/profile.sh's header gives",
+            file=sys.stderr,
+        )
+        return 65
     dh = os.path.join(folder, "dhat.json")
     have_dhat = os.path.exists(dh)
     if have_dhat:
