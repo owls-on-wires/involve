@@ -186,6 +186,14 @@ fn the_lay_is_the_runs_frame_0_and_the_viewers_lay() {
 
         // the contacts: each gap is contact_gap at frame 0
         let contacts = arr(doc.get("contacts").unwrap());
+        // AK.11's verifier's minor note 2 (rung AK.12): the count held whatever it
+        // is, so a document that dropped every contact of a run that has some fails
+        // (a run with none writes no `contacts` list in its meta)
+        let in_run = match run.meta.get("contacts") {
+            Some(Json::Array(a)) => a.len(),
+            _ => 0,
+        };
+        assert_eq!(contacts.len(), in_run, "{name}: contacts, document and run");
         if !contacts.is_empty() {
             let names = run.names("contacts");
             assert_eq!(names.len(), contacts.len(), "{name}: contacts");
