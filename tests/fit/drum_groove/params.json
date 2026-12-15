@@ -10,6 +10,8 @@
   "stations": 48,
   "segments": 4,
   "segments_coarse": 3,
+  "turns_short": 1,
+  "stations_short": 16,
   "radius_in": 0.006,
   "width": 0.0024,
   "pose": {"position": [0.015, -0.01, 0.02], "quaternion": [-0.2, 0.35, 0.1, 0.9]}

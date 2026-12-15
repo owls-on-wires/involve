@@ -51,9 +51,13 @@ use std::f64::consts::{PI, TAU};
 /// The most a mesh edge's direction may turn from the screw's velocity at
 /// its middle and still be read as running along the sweep (rad): a
 /// helix's chord over a station of angle `phi` turns from the velocity at
-/// its middle by about `(|k| / R) phi^2 / 12`, far under it, and a rung
-/// or a diagonal across the sweep by the angle the section turns, far over.
-pub(super) const ALONG: f64 = 0.1;
+/// its middle by about `(|k| / R) phi^2 / 12`, far under it (2e-5 rad on
+/// T2's hub), and a quad's diagonal by `atan(across / along)`, its sides'
+/// ratio: 0.02 takes a quad 50 times longer along the sweep than across it
+/// for a ring (rung AK.6: at 0.1, a coil of 16 stations a turn, whose
+/// diagonals turn by 0.106 rad, and T2's hub, by 0.15, were near enough
+/// to be misread).  The edges are read again on the refined screw.
+pub(super) const ALONG: f64 = 0.02;
 
 /// How tightly a region's facets must hold the screw's complex to be a
 /// candidate sweep: the area-weighted rms of `n . v / |v|` (rad).  A
@@ -213,17 +217,19 @@ pub(super) fn find(
         if screw { g.1.push(ri) } else { g.2.push(ri) }
     }
     let mut out = Vec::new();
+    // a region one sweep has grown over is no other's
+    let mut claimed = vec![false; regions.len()];
     for (_, members, bands) in &groups {
-        if members.is_empty() {
+        if members.is_empty() || members.iter().chain(bands).any(|&r| claimed[r]) {
             continue;
         }
-        let mut facets: Vec<u32> = members
-            .iter()
-            .chain(bands)
-            .flat_map(|&ri| regions[ri].facets.iter().copied())
-            .collect();
-        facets.sort_unstable();
-        out.extend(sweep(m, edges, region_of, members, &facets, tol));
+        let group = Group {
+            regions,
+            region_of,
+            members: members.clone(),
+            bands: bands.clone(),
+        };
+        out.extend(sweep(m, edges, group, &mut claimed, tol));
     }
     out.sort_by_key(|(f, _)| f.first().copied());
     out
@@ -316,24 +322,31 @@ fn complex(m: &Mesh, facets: &[u32]) -> Option<(Screw, f64)> {
         axis,
         k: dot(axis, mom),
     };
-    // its tightness: the rms of n . v / |v| over the facets
-    let (mut e2, mut rsum) = (0.0, 0.0);
+    let (rms, radius) = tightness(m, facets, &screw);
+    let finite = screw.point.iter().chain(&screw.axis).all(|x| x.is_finite())
+        && screw.k.is_finite()
+        && radius.is_finite();
+    (finite && rms <= SWEEP_RMS && radius > 0.0).then_some((screw, radius))
+}
+
+/// How tightly the facets hold a screw: the area-weighted rms of `n . v /
+/// |v|` over them (rad), and their mean distance from its axis (NaN for
+/// facets of no area).
+fn tightness(m: &Mesh, facets: &[u32], screw: &Screw) -> (f64, f64) {
+    let (mut w, mut e2, mut rsum) = (0.0, 0.0, 0.0);
     for &f in facets {
         let wt = m.a2[f as usize];
-        let x = cen(f);
+        let t = m.f[f as usize];
+        let x = scale(1.0 / 3.0, add(add(m.vtx(t[0]), m.vtx(t[1])), m.vtx(t[2])));
         let v = screw.velocity(x);
         let vn = norm(v);
         if vn > 0.0 {
             e2 += wt * (dot(m.n[f as usize], v) / vn).powi(2);
         }
-        rsum += wt * norm(radial(sub(x, screw.point), axis));
+        rsum += wt * norm(radial(sub(x, screw.point), screw.axis));
+        w += wt;
     }
-    let rms = (e2 / w).sqrt();
-    let radius = rsum / w;
-    let finite = screw.point.iter().chain(&screw.axis).all(|x| x.is_finite())
-        && screw.k.is_finite()
-        && radius.is_finite();
-    (finite && rms <= SWEEP_RMS && radius > 0.0).then_some((screw, radius))
+    ((e2 / w).sqrt(), rsum / w)
 }
 
 /// The mesh edges among `facets` that run along the screw (their
@@ -434,8 +447,142 @@ fn refine(m: &Mesh, along: &[(u32, u32)], start: Screw, radius: f64, tol: f64) -
         .then_some(s)
 }
 
-/// One sweep's grooves: its screw refined, its section's arcs that are
-/// grooves as helices.
+/// A sweep's regions: the ones with a screw of their own or grown over
+/// (`members`, whose along-edges refine it) and the cylinder bands beside
+/// them.
+struct Group<'a> {
+    regions: &'a [Region],
+    region_of: &'a [u32],
+    members: Vec<usize>,
+    bands: Vec<usize>,
+}
+
+impl Group<'_> {
+    fn facets(&self) -> Vec<u32> {
+        let mut f: Vec<u32> = self
+            .members
+            .iter()
+            .chain(&self.bands)
+            .flat_map(|&ri| self.regions[ri].facets.iter().copied())
+            .collect();
+        f.sort_unstable();
+        f
+    }
+
+    /// The screw refined on the members' along-edges from `start`, the
+    /// edges read again on the refined screw and the screw refined on them
+    /// when they differ.
+    fn refine(
+        &self,
+        m: &Mesh,
+        edges: &[super::Edge],
+        start: Screw,
+        radius: f64,
+        tol: f64,
+    ) -> Option<Screw> {
+        let mut member = vec![false; self.regions.len()];
+        for &r in &self.members {
+            member[r] = true;
+        }
+        let inside = |f: u32| member[self.region_of[f as usize] as usize];
+        let along = along_edges(m, edges, &inside, &start);
+        let first = refine(m, &along, start, radius, tol)?;
+        let again = along_edges(m, edges, &inside, &first);
+        if again == along {
+            Some(first)
+        } else {
+            refine(m, &again, first, radius, tol)
+        }
+    }
+
+    /// The group grown over its neighbours as region growing grows a
+    /// region, by the model and not by the neighbour reached (Rabbani et
+    /// al. 2006): an unfitted region whose facets hold the screw (within
+    /// [`SWEEP_RMS`]) and whose along-edges close within `tol` (a chord
+    /// strip whose own complex is ill-conditioned: a coarse groove's
+    /// strip over one turn, 32 facets, measured at AK.6 off by a right
+    /// angle), and a cylinder band coaxial with it; until none joins.
+    /// Whether any did.
+    fn grow(
+        &mut self,
+        m: &Mesh,
+        edges: &[super::Edge],
+        s: &Screw,
+        claimed: &[bool],
+        tol: f64,
+    ) -> bool {
+        let n = self.regions.len();
+        let mut inside = vec![false; n];
+        for &r in self.members.iter().chain(&self.bands) {
+            inside[r] = true;
+        }
+        let mut tried = vec![false; n];
+        let mut grew = false;
+        loop {
+            let mut added = false;
+            for e in edges {
+                if e.facets.len() != 2 {
+                    continue;
+                }
+                let (a, b) = (
+                    self.region_of[e.facets[0] as usize] as usize,
+                    self.region_of[e.facets[1] as usize] as usize,
+                );
+                if inside[a] == inside[b] {
+                    continue;
+                }
+                let q = if inside[a] { b } else { a };
+                if tried[q] || claimed[q] {
+                    continue;
+                }
+                tried[q] = true;
+                let r = &self.regions[q];
+                match r.surface {
+                    Surface::None => {
+                        let (rms, _) = tightness(m, &r.facets, s);
+                        let own = |f: u32| self.region_of[f as usize] as usize == q;
+                        let along = along_edges(m, edges, &own, s);
+                        let mut mis = Vec::new();
+                        misfits(m, &along, s, &mut mis);
+                        if rms <= SWEEP_RMS
+                            && !along.is_empty()
+                            && mis.iter().all(|x| x.abs() <= tol)
+                        {
+                            inside[q] = true;
+                            self.members.push(q);
+                            added = true;
+                        }
+                    }
+                    Surface::Cylinder {
+                        axis_point, axis, ..
+                    } => {
+                        let (_, radius) = tightness(m, &r.facets, s);
+                        let tilt = norm(cross(s.axis, axis));
+                        let apart = norm(radial(sub(axis_point, s.point), s.axis));
+                        if tilt <= SCREW_AGREE && apart <= SCREW_AGREE * radius {
+                            inside[q] = true;
+                            self.bands.push(q);
+                            added = true;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if !added {
+                break;
+            }
+            grew = true;
+            // a region tried before the group reached its other side may
+            // join now
+            tried.fill(false);
+        }
+        grew
+    }
+}
+
+/// One sweep's grooves: its screw refined, the group grown over its
+/// neighbours on it, its section's arcs that are grooves as helices; the
+/// group's regions marked `claimed`.
 #[expect(
     clippy::too_many_lines,
     reason = "the screw, the section, its chains and each arc's helix in their order, each reading the one before"
@@ -443,19 +590,27 @@ fn refine(m: &Mesh, along: &[(u32, u32)], start: Screw, radius: f64, tol: f64) -
 fn sweep(
     m: &Mesh,
     edges: &[super::Edge],
-    region_of: &[u32],
-    members: &[usize],
-    facets: &[u32],
+    mut group: Group<'_>,
+    claimed: &mut [bool],
     tol: f64,
 ) -> Vec<(Vec<u32>, Helix)> {
-    let Some((start, radius)) = complex(m, facets) else {
+    let Some((start, radius)) = complex(m, &group.facets()) else {
         return Vec::new();
     };
-    let inside = |f: u32| members.contains(&(region_of[f as usize] as usize));
-    let along = along_edges(m, edges, &inside, &start);
-    let Some(s) = refine(m, &along, start, radius, tol) else {
+    let Some(mut s) = group.refine(m, edges, start, radius, tol) else {
         return Vec::new();
     };
+    if group.grow(m, edges, &s, claimed, tol) {
+        let Some(again) = group.refine(m, edges, s, radius, tol) else {
+            return Vec::new();
+        };
+        s = again;
+    }
+    for &r in group.members.iter().chain(&group.bands) {
+        claimed[r] = true;
+    }
+    let facets = group.facets();
+    let facets = facets.as_slice();
     let pitch = TAU * s.k.abs();
     if pitch.is_nan() || pitch <= tol {
         return Vec::new();

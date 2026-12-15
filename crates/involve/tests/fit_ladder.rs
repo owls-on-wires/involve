@@ -1731,12 +1731,15 @@ fn holed_plate(p: &Json) -> Result<Vec<Run>, String> {
 }
 
 /// The grooved coil (rung AK.6, 1.25.0's item 5): its groove's tube, a
-/// `helix` (no crest: the land is not asked for), in two runs: `segments`
+/// `helix` (no crest: the land is not asked for), in three runs: `segments`
 /// chords across the groove, each turning under [`CURVE_DIHEDRAL`] (one
 /// smooth region), and `segments_coarse`, each turning by more but under
 /// the start check's `MAX_TESSELLATION_TURN` (pi / 3), as the example
 /// kit's drums are cut (T2's and L5's: four chords of 30 degrees), with the
-/// other hand.  The coil's section is the meshgen's: the land at `radius -
+/// other hand; and those coarse chords over `turns_short` turns of
+/// `stations_short` (one of 16: each chord's strip 32 facets, whose own
+/// screw is ill-conditioned, so the sweep grows over it on the screw of
+/// its neighbours).  The coil's section is the meshgen's: the land at `radius -
 /// groove_radius cos(extent)`, swept from `phase` for `turns` turns of the
 /// screw `z = zeta + k theta`, `k = hand pitch / (2 pi)`, so the centre line
 /// runs from z = `k phase` to `k (phase + 2 pi turns)` and is at `phase`
@@ -1756,12 +1759,22 @@ fn drum_groove(p: &Json) -> Result<Vec<Run>, String> {
     let (radius_in, width) = (param(p, "radius_in")?, param(p, "width")?);
     let pose = pose(p)?;
     let land = r - g * e.cos();
-    let phi = TWO_PI / f64::from(n);
     // the most a groove's chord may turn and still read as a curve's
     // tessellation (the start check's MAX_TESSELLATION_TURN)
     let tessellation = involve_geom::fit::HELIX_CHORD_TURN;
     let mut out = Vec::new();
-    for (m, hand) in [(m_fine, hand0), (m_coarse, -hand0)] {
+    let (turns_short, n_short) = (count(p, "turns_short")?, count(p, "stations_short")?);
+    for (m, hand, turns, n) in [
+        (m_fine, hand0, turns, n),
+        (m_coarse, -hand0, turns, n),
+        (m_coarse, hand0, turns_short, n_short),
+    ] {
+        let phi = TWO_PI / f64::from(n);
+        if phi >= CURVE_DIHEDRAL {
+            return Err(format!(
+                "{n} stations a turn: the sweep's own chords are not a curve's"
+            ));
+        }
         let db = 2.0 * e / f64::from(m);
         let fine = m == m_fine;
         if fine && db >= CURVE_DIHEDRAL {
@@ -1814,7 +1827,7 @@ fn drum_groove(p: &Json) -> Result<Vec<Run>, String> {
         let reach = land.hypot(za.abs().max(zb.abs()) + width / 2.0);
         let t = tolerances(&pose, sag, reach, l_min, r_max, step);
         out.push(Run {
-            label: format!("{m} chords, hand {hand}"),
+            label: format!("{m} chords, hand {hand}, {turns} x {n}"),
             shape: Shape::DrumGroove {
                 radius: r,
                 groove_radius: g,
