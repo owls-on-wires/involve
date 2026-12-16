@@ -130,7 +130,7 @@ against a damper onto a pad.
 | a lid on a hinge, held open by a counterweight on a cord through an eye | none | `counterweight_lid` | runs |
 | a weight on a ramp held by a string | none | `static_incline` | runs |
 | a block and tackle | none | `tackle`, `friction_tackle` | runs |
-| a cord round a post that slips, or holds (a bollard, a capstan) | none | `capstan_slip`, `post_wrap`, `loaded_wrap` | runs |
+| a cord round a post that slips, or holds (a bollard, a capstan) | none | `capstan_slip`, `capstan_short_span`, `post_wrap`, `loaded_wrap` | runs |
 | a lever held by a cord, lifting a weight | none | `hinge_lever` | runs |
 | a spring-loaded plunger dropping onto its stop | none | `spring_stop` | runs |
 | a spring dragging a part across a rough slide | none | `spring_slip` | runs |
