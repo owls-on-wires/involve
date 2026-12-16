@@ -5,7 +5,8 @@
 //! key and its unit).
 //!
 //! Derived, never transcribed: every value below is the constant the code
-//! enforces, named where it is defined (`involve_viewer::config::URL_MAX`,
+//! enforces (but the `scale` section's, what the release measured: rung
+//! AL.4), named where it is defined (`involve_viewer::config::URL_MAX`,
 //! `involve_scene::validate::LIMITS`, ...), never a number written again
 //! here.  [`TABLE`] is the one table the command and its tests read; the
 //! scene's bounds come from `validate::LIMITS` itself, with the fields
@@ -1270,8 +1271,10 @@ const EXPORT: &[Constant] = &[
 
 /// The peak heap the scale ladder's largest sizes stay under (bytes):
 /// the batch's decision, 4e9 B of DHAT's t-gmax, so the stress test runs
-/// on a CI runner.
-pub const SCALE_HEAP_UNDER: f64 = 4e9;
+/// on a CI runner.  A whole number of bytes, so the page prints it as
+/// every other byte count (AL.4's verifier's note on its first attempt's
+/// `4000000000.0`); the tests take their `f64` from it.
+pub const SCALE_HEAP_UNDER: u64 = 4_000_000_000;
 /// The share of [`SCALE_HEAP_UNDER`] a family's largest size keeps clear
 /// of it (the owner's ruling on AL.3's record: a size within 3 % of the
 /// cap, the drum's 2496 at 1.1 % under, gives way to the next measured
@@ -1325,9 +1328,9 @@ pub const SCALE_MESH_HEAP_EXPONENT: f64 = 0.948;
 const SCALE: &[Constant] = &[
     c(
         "heap_under",
-        Value::Float(SCALE_HEAP_UNDER),
+        int64(SCALE_HEAP_UNDER),
         "bytes",
-        "the peak heap (requested bytes live at once) each family's largest size below stays under, by at least margin of it; past it a run needs more memory than a 4 GB machine is sure to give, and stops with the system's out-of-memory error",
+        "the peak heap each family's largest size below stays under, by at least margin of it: the bytes the run requested from the allocator and held at once, as DHAT counts them (its t-gmax), not the memory the system gave it, which can be less (a block allocated zeroed and left mostly unwritten counts whole here; the contacts' resident memory near their largest size is about half their heap, tests/scale/at4gb.csv's max_rss beside its heap)",
         "crates/cli/src/limits.rs: SCALE_HEAP_UNDER",
     ),
     c(
@@ -1348,14 +1351,14 @@ const SCALE: &[Constant] = &[
         "frame_heap",
         int(SCALE_FRAME_HEAP),
         "bytes",
-        "the heap each written frame adds, a body a frame: a run's peak heap is about a family's heap at its size plus this times its bodies times its frames past `frames`; a long run's frames are capped by run.max_memory_default",
+        "the most heap a written frame added, a body a frame, measured on the chain family's runs that differ in their frames alone (tests/scale/at4gb.csv's frames rows): a run's peak heap is about a family's heap at its size plus this times its bodies times its frames past `frames`, an estimate from the chain alone (the other families' frames rows are not measured); a long run's frames are capped by run.max_memory_default",
         "crates/cli/src/limits.rs: SCALE_FRAME_HEAP",
     ),
     c(
         "chain_largest",
         int(SCALE_CHAIN_LARGEST),
         "pendulums",
-        "the most pendulums, each hinged to the frame and linked to the next by a cord, measured to run under heap_under",
+        "the most pendulums, each hinged to the frame and linked to the next by a cord, measured to run under heap_under less margin",
         "crates/cli/src/limits.rs: SCALE_CHAIN_LARGEST",
     ),
     c(
@@ -1383,7 +1386,7 @@ const SCALE: &[Constant] = &[
         "drum_largest",
         int(SCALE_DRUM_LARGEST),
         "cords",
-        "the most cords over one drum, each with its own weight, measured to run under heap_under",
+        "the most cords over one drum, each with its own weight, measured to run under heap_under less margin",
         "crates/cli/src/limits.rs: SCALE_DRUM_LARGEST",
     ),
     c(
@@ -1411,7 +1414,7 @@ const SCALE: &[Constant] = &[
         "contacts_largest",
         int(SCALE_CONTACTS_LARGEST),
         "contacts",
-        "the most pins seated on one face, each its own pair of bodies, measured to run under heap_under",
+        "the most pins seated on one face, each its own pair of bodies, measured to run under heap_under less margin",
         "crates/cli/src/limits.rs: SCALE_CONTACTS_LARGEST",
     ),
     c(
@@ -1439,7 +1442,7 @@ const SCALE: &[Constant] = &[
         "mesh_largest",
         int(SCALE_MESH_LARGEST),
         "facets",
-        "the most facets of one mesh under one guide, read, indexed and checked at the start, measured to run under heap_under (below mesh.faces_most, which memory meets first)",
+        "the most facets of one mesh under one guide, read, indexed and checked at the start, measured to run under heap_under less margin (below mesh.faces_most, which memory meets first)",
         "crates/cli/src/limits.rs: SCALE_MESH_LARGEST",
     ),
     c(
@@ -1515,7 +1518,7 @@ pub const TABLE: &[Section] = &[
     },
     Section {
         key: "scale",
-        what: "what this release measured of a scene's cost as it grows, not a bound it enforces: four families of scenes, each run one step at the largest size whose peak heap stays under heap_under, and the powers of N its cost grows by",
+        what: "what this release measured of a scene's cost as it grows, not a bound it enforces: four families of scenes, each run one step at the largest size whose peak heap stays under heap_under less margin, and the powers of N its cost grows by",
         constants: SCALE,
     },
 ];
@@ -1751,10 +1754,12 @@ pub fn reference() -> String {
          <!-- Generated by tools/gen_format_docs.sh from crates/cli/src/limits.rs; do not edit. -->\n\n\
          `involve limits` prints the binary's constants: the scene format's bounds, the formats' \
          versions, the run's defaults and caps, the solver's tolerances, the design check's \
-         thresholds, the viewer's server bounds and the exit statuses.  `involve limits --json` \
-         prints the same as one JSON document, for an agent or a scene builder to read instead of \
-         guessing.  Every value is the constant the code enforces (its `source` names it), never \
-         a number written twice.  A key, once printed, is never renamed or dropped: others read \
+         thresholds, the viewer's server bounds, what this release measured of a scene's cost as \
+         it grows (`scale`) and the exit statuses.  `involve limits --json` prints the same as one \
+         JSON document, for an agent or a scene builder to read instead of guessing.  Every value \
+         but the `scale` section's is the constant the code enforces; the `scale` section's are \
+         measurements, each held by a test to the measurement it comes from.  Every value's \
+         `source` names its constant, never a number written twice.  A key, once printed, is never renamed or dropped: others read \
          it (`tests/limits_keys.txt` holds every key printed so far).\n\n\
          The document's top-level keys: `involve_limits` (this document's version, ",
     );

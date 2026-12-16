@@ -87,7 +87,7 @@ const BIN: &str = env!("CARGO_BIN_EXE_involve");
 /// The heap the scale ladder's largest size stays under (bytes): the
 /// batch's decision, 4 GB of DHAT's t-gmax, so the stress test runs on
 /// the runner; the limits page's `scale.heap_under` since AL.4.
-const HEAP_CAP: f64 = lim::SCALE_HEAP_UNDER;
+const HEAP_CAP: f64 = lim::SCALE_HEAP_UNDER as f64;
 
 /// The size at which the chain's, the drum's and the contacts' texts are
 /// read to show that no format bound comes before memory: 2^14, above
@@ -768,6 +768,35 @@ fn the_limits_page_holds_the_measured_laws() {
             near.b
         );
     }
+    // The page's `heap_under` says the bound is requested bytes, not
+    // resident memory, which "can be less": the contacts' resident memory
+    // near their largest size "about half" their heap (AL.4's verifier's
+    // defect on the first attempt's out-of-memory sentence).  "About
+    // half" held as within [0.4, 0.6] of the heap, at the stress size's
+    // own row of at4gb.csv; a re-measurement that moves it past that
+    // fails here until the page's words move with it.
+    let contacts = stress_size(&peaks, Family::Contacts);
+    let rss = peaks
+        .iter()
+        .find(|p| {
+            p.family == Family::Contacts && p.n == contacts.n && p.steps == 1 && p.rss_kib.is_some()
+        })
+        .and_then(|p| p.rss_kib)
+        .map_or_else(
+            || panic!("at4gb.csv: no max_rss_kib at contacts {}", contacts.n),
+            |k| k * 1024.0,
+        );
+    let share = rss / contacts.heap;
+    println!(
+        "contacts {}: resident {rss:.0} B of a heap of {:.0} B ({share:.3})",
+        contacts.n, contacts.heap
+    );
+    assert!(
+        (0.4..=0.6).contains(&share),
+        "contacts {}: the resident memory is {share:.3} of the heap, not about half as the \
+         limits page's heap_under says",
+        contacts.n
+    );
     let mut most: f64 = 0.0;
     for a in &peaks {
         for b in &peaks {
