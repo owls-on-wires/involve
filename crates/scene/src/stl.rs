@@ -266,6 +266,147 @@ pub const MAX_FACES: usize = 10_000_000;
 /// bound a thousand times, for seconds a mesh (the `viewer_mesh` fuzz target).
 pub const MAX_COORDINATE: f64 = 1e6;
 
+/// The bytes a facet of a scene's mesh holds in memory once read and
+/// indexed (rung AL.11, 1.26.0's item 4): what
+/// [`Scene::mesh_bytes`](crate::Scene::mesh_bytes) multiplies a mesh's
+/// facet count by.  A run holds each body's mesh as the route monitor's
+/// tree (`involve_geom::mesh::MeshQuery::from_arrays`), and the scene's
+/// own `Mesh` is dropped once its tree is built.  Measured by DHAT
+/// (`involve run --dry-run --no-check`, the release binary, the sites by
+/// the profiling build's lines), a facet's bytes in the tree:
+///
+/// - the seven feature normals (`pn`), 7 x 3 x 8 = 168;
+/// - the corners (`tri`), 3 x 3 x 8 = 72;
+/// - each face's box, its low and high corners and its centre, 3 x 24 = 72;
+/// - the nodes, 64 bytes each (two corners of 24 and three `u32`, 60,
+///   aligned to 8), one per two facets (a leaf holds at most four), 32;
+/// - the vertices, 24 each, half a vertex a facet (a closed surface's
+///   count), 12; the faces, three `u32`, 12;
+/// - the box's radius, 8; the small or big list, 4; `is_small`, 1; the
+///   order, 4.
+///
+/// That is 385, held through the run; and beside the mesh whose tree is
+/// being built, which is when the heap peaks, its signed volumes, 8, and
+/// the scene's `Mesh` it is built from, its vertices as the reader holds
+/// them (24, a vertex a facet of capacity) and its faces (12): 44.  385 +
+/// 44 = 429, DHAT's slope to the byte: 28,139,245 and 112,484,082 bytes at
+/// t-gmax on the scale ladder's mesh family at 65,536 and 262,144 facets,
+/// (112,484,082 - 28,139,245) / 196,608 = 429.0.  On mk2's cycle the same
+/// sites sum to 424.4 a facet (its nodes 38.7, the scene's copy its drum's
+/// alone) and the whole process to 425.5 (100,249,378 bytes over its
+/// 235,602 facets).  Counting the 44 for every mesh, where only the one
+/// being built holds it, puts a scene of many meshes at most 44 / 429 =
+/// 10 % high.
+pub const FACET_BYTES: u64 = (168 + 72 + 72 + 32 + 12 + 12 + 8 + 4 + 1 + 4) + (8 + 24 + 12);
+
+/// The most bytes a scene's meshes may take together, as
+/// [`FACET_BYTES`] reckons them (rung AL.11, the owner's Q2 (a)): a fixed
+/// 4 GiB, equal to `involve run`'s `--max-memory` default and separate
+/// from it (that one is the frames'), so the same scene is refused or run
+/// alike on every machine.  Past it a scene is refused before any mesh is
+/// read (exit 2), naming its total and this cap.  At [`FACET_BYTES`] it is
+/// 10,011,578 facets (`(4 << 30) / 429`, rounded down), about [`MAX_FACES`], one mesh's
+/// most: two meshes near that bound pass it.
+pub const MESHES_MOST: u64 = 4 << 30;
+
+/// The facets the STL `bytes` holds, counted without building its mesh
+/// (rung AL.11): a binary STL's header count, when the bytes are a binary
+/// STL of that count (as [`read_stl`] decides it); otherwise the ASCII
+/// text's `vertex` keywords (any case) over three, which is the reader's
+/// face count for an ASCII STL whose every corner is one `vertex` line, and
+/// a count the reader then refuses for one that is not an STL at all.
+#[must_use]
+pub fn count_facets(bytes: &[u8]) -> u64 {
+    if let Some(n) = binary_count(bytes.len() as u64, bytes) {
+        return n;
+    }
+    let mut seen = VertexWords::default();
+    seen.feed(bytes);
+    seen.facets()
+}
+
+/// [`count_facets`] of the file at `path`, read no further than it needs: a
+/// binary STL's header and its length, or an ASCII STL's text streamed.
+///
+/// # Errors
+///
+/// The file cannot be opened or read ([`Cause::Io`]), named.
+pub fn count_facets_file(path: impl AsRef<Path>) -> Result<u64, StlError> {
+    use std::io::Read;
+    let path = path.as_ref();
+    let fail = |e: std::io::Error| StlError {
+        file: Some(path.display().to_string()),
+        message: format!("could not be read: {e}"),
+        cause: Cause::Io,
+    };
+    let mut f = std::fs::File::open(path).map_err(fail)?;
+    let len = f.metadata().map_err(fail)?.len();
+    let mut head = Vec::with_capacity(HEADER);
+    (&mut f)
+        .take(HEADER as u64)
+        .read_to_end(&mut head)
+        .map_err(fail)?;
+    if let Some(n) = binary_count(len, &head) {
+        return Ok(n);
+    }
+    let mut seen = VertexWords::default();
+    seen.feed(&head);
+    let mut buf = vec![0u8; 1 << 16];
+    loop {
+        let k = f.read(&mut buf).map_err(fail)?;
+        if k == 0 {
+            return Ok(seen.facets());
+        }
+        seen.feed(&buf[..k]);
+    }
+}
+
+/// A binary STL's facet count from its length and its first bytes: the
+/// header's count when the length is exactly the header and that many
+/// records, as [`read_stl`] decides binary.
+fn binary_count(len: u64, head: &[u8]) -> Option<u64> {
+    let c = head.get(80..HEADER)?;
+    let n = u64::from(u32::from_le_bytes([c[0], c[1], c[2], c[3]]));
+    let body = u128::from(len).checked_sub(HEADER as u128)?;
+    (body == u128::from(n) * FACE as u128).then_some(n)
+}
+
+/// The `vertex` keywords of a text fed in pieces, in any case (the reader
+/// lower-cases the text before it splits it at them).  The word has no
+/// proper prefix that is also its suffix, so a mismatch restarts the match
+/// at the byte itself.
+#[derive(Default)]
+struct VertexWords {
+    /// The bytes of `vertex` matched so far.
+    at: usize,
+    /// The words seen.
+    words: u64,
+}
+
+impl VertexWords {
+    const WORD: &'static [u8] = b"vertex";
+
+    fn feed(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            let b = b.to_ascii_lowercase();
+            if b == Self::WORD[self.at] {
+                self.at += 1;
+                if self.at == Self::WORD.len() {
+                    self.words += 1;
+                    self.at = 0;
+                }
+            } else {
+                self.at = usize::from(b == Self::WORD[0]);
+            }
+        }
+    }
+
+    /// Three corners a facet.
+    fn facets(&self) -> u64 {
+        self.words / 3
+    }
+}
+
 /// [`load_stl`] with the input rules of rung V.3 ([`read_stl_valid`]):
 /// what the program reads a scene's mesh with.
 ///

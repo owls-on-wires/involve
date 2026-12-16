@@ -287,6 +287,20 @@ const MESH: &[Constant] = &[
         "the decimals a vertex is rounded to when an STL's corners are merged into vertices",
         "crates/scene/src/stl.rs: MERGE_DIGITS",
     ),
+    c(
+        "facet_bytes",
+        int64(involve_scene::stl::FACET_BYTES),
+        "bytes",
+        "the memory a mesh's facet takes read and indexed (its tree), measured by DHAT: a scene's meshes are sized as their facets times this, from the files' headers, before any is read (involve run --dry-run prints the total)",
+        "crates/scene/src/stl.rs: FACET_BYTES",
+    ),
+    c(
+        "memory_most",
+        int64(involve_scene::stl::MESHES_MOST),
+        "bytes",
+        "the most a scene's meshes may take together (facet_bytes a facet), the engine's hard cap, with no flag and separate from run.max_memory_default (the frames'): past it involve run and involve check refuse the scene before reading a mesh (2), naming the total; the viewer's server.mesh_cache is another bound, on the decimated display meshes it keeps, which it evicts past it and never refuses for",
+        "crates/scene/src/stl.rs: MESHES_MOST",
+    ),
 ];
 
 /// `involve run`'s defaults and caps.

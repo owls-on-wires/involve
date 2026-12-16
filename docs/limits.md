@@ -109,6 +109,8 @@ A scene's meshes (STL), as the reader holds them.  Each key is an object: `value
 | `faces_most` | 10000000 |  | the most facets an STL may have (refused past it, naming the file) |
 | `coordinate_most` | 1000000.0 | m | the largest coordinate a mesh may hold, either sign |
 | `merge_digits` | 8 |  | the decimals a vertex is rounded to when an STL's corners are merged into vertices |
+| `facet_bytes` | 429 | bytes | the memory a mesh's facet takes read and indexed (its tree), measured by DHAT: a scene's meshes are sized as their facets times this, from the files' headers, before any is read (involve run --dry-run prints the total) |
+| `memory_most` | 4294967296 | bytes | the most a scene's meshes may take together (facet_bytes a facet), the engine's hard cap, with no flag and separate from run.max_memory_default (the frames'): past it involve run and involve check refuse the scene before reading a mesh (2), naming the total; the viewer's server.mesh_cache is another bound, on the decimated display meshes it keeps, which it evicts past it and never refuses for |
 
 ## run
 

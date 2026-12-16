@@ -26,7 +26,9 @@ use crate::json::{self, DumpOptions, Json};
 use crate::members::MemberSource;
 use crate::normalize::normalize;
 use crate::read::{Obj, color, int, num, nums, string, table, unlisted, vec3};
-use crate::stl::{Mesh, StlError, load_stl_valid, read_stl_valid};
+use crate::stl::{
+    FACET_BYTES, Mesh, StlError, count_facets, count_facets_file, load_stl_valid, read_stl_valid,
+};
 use crate::tendons::{Looks, Tendons, looks_of, parse_tendons};
 
 /// Body kinds (`scene.KINDS`).
@@ -634,6 +636,27 @@ pub struct Acknowledged {
     pub region: String,
     /// Why it is accepted.
     pub reason: Option<String>,
+}
+
+/// One body's mesh as [`Scene::mesh_bytes`] sizes it (rung AL.11).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MeshSize {
+    /// The body's index in [`Scene::bodies`].
+    pub body: usize,
+    /// Its mesh's facets, counted without reading the mesh.
+    pub facets: u64,
+    /// The bytes they take read and indexed: `facets` times
+    /// [`FACET_BYTES`].
+    pub bytes: u64,
+}
+
+impl MeshSize {
+    /// The scene's total: every mesh's bytes, saturating (a sum past
+    /// `u64` is past any cap).
+    #[must_use]
+    pub fn total(sizes: &[MeshSize]) -> u64 {
+        sizes.iter().fold(0u64, |t, m| t.saturating_add(m.bytes))
+    }
 }
 
 /// A scene: the typed model, the document it was read from, and the file.
@@ -1799,7 +1822,7 @@ impl Scene {
     ///
     /// None for a scene read from a container ([`Scene::members`]): its
     /// meshes are members, not files, and are read with
-    /// [`Scene::load_mesh`] / [`Scene::mesh_bytes`].
+    /// [`Scene::load_mesh`] / [`Scene::mesh_file_bytes`].
     pub fn mesh_path(&self, body: &Body) -> Option<PathBuf> {
         if self.members.is_some() {
             return None;
@@ -1837,16 +1860,50 @@ impl Scene {
         }
     }
 
-    /// The bytes of a body's mesh (the file's, or the member's read into
-    /// memory), None for a body without one.
+    /// The bytes of a body's mesh file (the file's, or the member's read
+    /// into memory), None for a body without one.  Named `mesh_bytes` until
+    /// rung AL.11, which gave that name to the meshes' sizing; nothing
+    /// called it by the old name.
     #[must_use]
-    pub fn mesh_bytes(&self, body: &Body) -> Option<Result<Vec<u8>, String>> {
+    pub fn mesh_file_bytes(&self, body: &Body) -> Option<Result<Vec<u8>, String>> {
         match &self.members {
             Some(m) => body.mesh.as_ref().map(|n| m.0.read(n)),
             None => self
                 .mesh_path(body)
                 .map(|p| std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))),
         }
+    }
+
+    /// Each body's mesh's bytes in memory once read and indexed (rung
+    /// AL.11, 1.26.0's item 4), reckoned before any mesh is read: its
+    /// facets ([`count_facets_file`] of its file, the header of a binary
+    /// STL and the text of an ASCII one; [`count_facets`] of a container's
+    /// member) times [`FACET_BYTES`], which derives the bytes a facet and
+    /// its tree hold.  A body in `bodies` order, each mesh as often as
+    /// bodies name it (the run reads it once a body).  A body whose mesh is
+    /// not there, or cannot be read to be counted, is left out: the reader
+    /// that follows refuses it by name ([`Scene::load_mesh`]), or, where
+    /// no reader asks for it, it takes no memory.
+    #[must_use]
+    pub fn mesh_bytes(&self) -> Vec<MeshSize> {
+        let mut sizes = Vec::new();
+        for (i, b) in self.bodies.iter().enumerate() {
+            if b.mesh.is_none() || !self.mesh_exists(b) {
+                continue;
+            }
+            let facets = match (&self.members, &b.mesh) {
+                (Some(m), Some(n)) => m.0.read(n).ok().map(|bytes| count_facets(&bytes)),
+                _ => self.mesh_path(b).and_then(|p| count_facets_file(p).ok()),
+            };
+            if let Some(facets) = facets {
+                sizes.push(MeshSize {
+                    body: i,
+                    facets,
+                    bytes: facets.saturating_mul(FACET_BYTES),
+                });
+            }
+        }
+        sizes
     }
 
     /// A body's mesh read ([`load_stl_valid`] of its file, or

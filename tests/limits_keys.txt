@@ -311,3 +311,5 @@ scale.*.value
 scale.*.unit
 scale.*.what
 scale.*.source
+mesh.facet_bytes
+mesh.memory_most
