@@ -139,11 +139,10 @@ pub struct KeptFaces {
     /// The skin, in piece lengths.
     pieces: f64,
     ends: Option<(V3, V3)>,
-    /// The mesh the list was built on: its face count and its box's bits
-    /// (a list asked of another mesh is rebuilt, never read).
-    mesh: (usize, [u64; 6]),
+    /// The mesh the list was built on: its face count and a hash of its
+    /// box's bits (a list asked of another mesh is rebuilt, never read).
+    mesh: (usize, u64),
     faces: Vec<u32>,
-    narrow: Vec<u32>,
     /// How many times the list has been built (its first build counted).
     pub builds: usize,
 }
@@ -163,9 +162,8 @@ impl KeptFaces {
         KeptFaces {
             pieces,
             ends: None,
-            mesh: (0, [0; 6]),
+            mesh: (0, 0),
             faces: Vec::new(),
-            narrow: Vec::new(),
             builds: 0,
         }
     }
@@ -180,18 +178,6 @@ impl KeptFaces {
     #[must_use]
     pub fn faces(&self) -> &[u32] {
         &self.faces
-    }
-
-    /// A piece's candidates from the narrowed list: the faces whose own box
-    /// the piece's slab meets, in increasing order (`segment_faces`' test
-    /// and order).
-    fn piece(&self, mq: &MeshQuery, a: V3, dirn: V3, out: &mut Vec<u32>) {
-        out.clear();
-        for &f in &self.narrow {
-            if slab(a, dirn, mq.lo[f as usize], mq.hi[f as usize]) {
-                out.push(f);
-            }
-        }
     }
 }
 
@@ -961,7 +947,8 @@ impl MeshQuery {
     pub fn kept_piece_faces(&self, a: V3, b: V3, kept: &mut KeptFaces) -> Vec<Vec<u32>> {
         let mut all = Vec::new();
         let mut stack = Vec::new();
-        let ok = self.keep(a, b, kept, &mut stack);
+        let mut narrow = Vec::new();
+        let ok = self.keep(a, b, kept, &mut stack, &mut narrow);
         self.chunk_hits(
             0,
             a,
@@ -970,7 +957,7 @@ impl MeshQuery {
             &mut Vec::new(),
             |p, dirn, faces| {
                 if ok {
-                    kept.piece(self, p, dirn, faces);
+                    self.narrow_piece(&narrow, p, dirn, faces);
                 } else {
                     self.segment_faces(p, dirn, faces, &mut stack);
                 }
@@ -1004,25 +991,34 @@ impl MeshQuery {
     #[must_use]
     pub fn segment_hits_kept(&self, p0: &[V3], p1: &[V3], kept: &mut [KeptFaces]) -> Vec<Hit> {
         let mut out = Vec::new();
-        let (mut faces, mut stack) = (Vec::new(), Vec::new());
+        let (mut faces, mut stack, mut narrow) = (Vec::new(), Vec::new(), Vec::new());
         for (i, (&a0, &b0)) in p0.iter().zip(p1).enumerate() {
-            let mut k = kept.get_mut(i);
-            if let Some(kk) = k.as_deref_mut()
-                && !self.keep(a0, b0, kk, &mut stack)
-            {
-                k = None;
-            }
-            let Some(k) = k else {
+            let ok = kept
+                .get_mut(i)
+                .is_some_and(|k| self.keep(a0, b0, k, &mut stack, &mut narrow));
+            if ok {
+                self.chunk_hits(i, a0, b0, &mut faces, &mut out, |a, dirn, faces| {
+                    self.narrow_piece(&narrow, a, dirn, faces);
+                });
+            } else {
                 self.chunk_hits(i, a0, b0, &mut faces, &mut out, |a, dirn, faces| {
                     self.segment_faces(a, dirn, faces, &mut stack);
                 });
-                continue;
-            };
-            self.chunk_hits(i, a0, b0, &mut faces, &mut out, |a, dirn, faces| {
-                k.piece(self, a, dirn, faces);
-            });
+            }
         }
         out
+    }
+
+    /// A piece's candidates from a segment's narrowed list: the faces whose
+    /// own box the piece's slab meets, in increasing order (`segment_faces`'
+    /// test and order).
+    fn narrow_piece(&self, narrow: &[u32], a: V3, dirn: V3, out: &mut Vec<u32>) {
+        out.clear();
+        for &f in narrow {
+            if slab(a, dirn, self.lo[f as usize], self.hi[f as usize]) {
+                out.push(f);
+            }
+        }
     }
 
     /// The margin (m) a box is grown by so that a test on one segment holds
@@ -1048,23 +1044,34 @@ impl MeshQuery {
 
     /// Refreshes segment a -> b's kept list (rebuilt if either end has left
     /// the skin of the ends it was built for) and narrows it to the faces
-    /// whose box, grown by the margin, the segment's slab meets.  False for
+    /// whose box, grown by the margin, the segment's slab meets (into
+    /// `narrow`, the caller's: one a call, not one a list).  False for
     /// a segment with a coordinate that is not finite (walked as today), or
     /// a mesh with no face.
     #[expect(
         clippy::many_single_char_names,
         reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
     )]
-    fn keep(&self, a: V3, b: V3, kept: &mut KeptFaces, stack: &mut Vec<u32>) -> bool {
+    fn keep(
+        &self,
+        a: V3,
+        b: V3,
+        kept: &mut KeptFaces,
+        stack: &mut Vec<u32>,
+        narrow: &mut Vec<u32>,
+    ) -> bool {
         if self.nodes.is_empty() || !a.iter().chain(&b).all(|x| x.is_finite()) {
             return false;
         }
         let skin = kept.skin(self);
         let (lo, hi) = self.bbox;
-        let mesh = (
-            self.faces.len(),
-            [lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]].map(f64::to_bits),
-        );
+        // FNV-1a over the box's six words
+        let hash = [lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]]
+            .iter()
+            .fold(0xcbf2_9ce4_8422_2325_u64, |h, x| {
+                (h ^ x.to_bits()).wrapping_mul(0x0100_0000_01b3)
+            });
+        let mesh = (self.faces.len(), hash);
         let within = |p: V3, q: V3| (0..3).all(|k| (p[k] - q[k]).abs() <= skin);
         let stands = kept.mesh == mesh
             && kept
@@ -1086,11 +1093,11 @@ impl MeshQuery {
         }
         let m = self.margin(a, b);
         let dirn = sub(b, a);
-        kept.narrow.clear();
+        narrow.clear();
         for &f in &kept.faces {
             let (l, h) = (self.lo[f as usize], self.hi[f as usize]);
             if slab(a, dirn, grow(l, -m), grow(h, m)) {
-                kept.narrow.push(f);
+                narrow.push(f);
             }
         }
         true

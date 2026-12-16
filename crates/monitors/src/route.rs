@@ -1004,6 +1004,14 @@ impl RouteMonitor {
             self.t_route = Some(t);
             self.route_checks += 1;
         }
+        // the run's last check: the kept lists are read by no later one, so
+        // their memory goes back before the outputs are written (rung AL.9:
+        // r4's stroke peaks in its writers, where the lists held 66 kB)
+        if last {
+            for k in &mut self.kept {
+                *k = Vec::new();
+            }
+        }
         // the motors' stall and current (rung S.3, 1.3.0's item 6)
         self.motors.check(sol, &mut self.events);
         self.events.len() - new0
