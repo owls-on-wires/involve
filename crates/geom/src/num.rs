@@ -150,9 +150,16 @@ pub fn rowmat(x: V3, m: &M3) -> V3 {
 /// summed in order, a column at a time.
 #[must_use]
 pub fn vecmat(x: V3, m: [&[f64]; 3]) -> Vec<f64> {
-    (0..m[0].len())
-        .map(|c| (x[0] * m[0][c] + x[1] * m[1][c]) + x[2] * m[2][c])
-        .collect()
+    let mut out = Vec::new();
+    vecmat_into(x, m, &mut out);
+    out
+}
+
+/// [`vecmat`] written into `out` (cleared first): the same sums, in
+/// storage the caller keeps (rung AL.8, a drum's `dpsi` row).
+pub fn vecmat_into(x: V3, m: [&[f64]; 3], out: &mut Vec<f64>) {
+    out.clear();
+    out.extend((0..m[0].len()).map(|c| (x[0] * m[0][c] + x[1] * m[1][c]) + x[2] * m[2][c]));
 }
 
 /// The transpose.

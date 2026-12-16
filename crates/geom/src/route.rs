@@ -53,7 +53,7 @@
 
 use crate::consts::{INSIDE_EPS, TANGENT_MAX, TANGENT_TOL};
 use crate::num::{
-    V3, add, cross, div, dot, norm, py_hypot, py_max, py_min, py_mod, scale, sub, vecmat,
+    V3, add, cross, div, dot, norm, py_hypot, py_max, py_min, py_mod, scale, sub, vecmat_into,
 };
 use crate::pose::{Frame, GeomError, Pose, near, perp, unit};
 
@@ -306,8 +306,9 @@ pub struct DrumTakeoff {
     pub wound: f64,
 }
 
-/// A route's geometry at q (`_geometry`'s per-cable output).
-#[derive(Clone, Debug, PartialEq)]
+/// A route's geometry at q (`_geometry`'s per-cable output; its default
+/// is empty, the storage [`RouteStore`] starts from).
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct CableGeometry {
     /// Each node's world data.
     pub w: Vec<NodeWorld>,
@@ -571,6 +572,10 @@ pub trait PointRates {
     fn each_vel(&self, b: usize, x: V3, u: V3, f: impl FnMut(usize, f64));
     /// `jac(b, x)`: the 3 x nq Jacobian of body b's point at world x.
     fn jac(&self, b: usize, x: V3, nq: usize) -> [Vec<f64>; 3];
+    /// [`PointRates::jac`] written into `out`'s three rows, each resized to
+    /// nq: the same values, in storage the caller keeps between calls (rung
+    /// AL.8: a drum's two Jacobians were six allocations an evaluation).
+    fn jac_into(&self, b: usize, x: V3, nq: usize, out: &mut [Vec<f64>; 3]);
 }
 
 impl PointRates for [Frame] {
@@ -583,6 +588,10 @@ impl PointRates for [Frame] {
     fn jac(&self, b: usize, x: V3, nq: usize) -> [Vec<f64>; 3] {
         self[b].jac(x, nq)
     }
+
+    fn jac_into(&self, b: usize, x: V3, nq: usize, out: &mut [Vec<f64>; 3]) {
+        self[b].jac_into(x, nq, out);
+    }
 }
 
 impl PointRates for Vec<Frame> {
@@ -593,6 +602,10 @@ impl PointRates for Vec<Frame> {
     fn jac(&self, b: usize, x: V3, nq: usize) -> [Vec<f64>; 3] {
         self.as_slice().jac(b, x, nq)
     }
+
+    fn jac_into(&self, b: usize, x: V3, nq: usize, out: &mut [Vec<f64>; 3]) {
+        self.as_slice().jac_into(b, x, nq, out);
+    }
 }
 
 impl PointRates for crate::chain::Kin<'_> {
@@ -602,6 +615,10 @@ impl PointRates for crate::chain::Kin<'_> {
 
     fn jac(&self, b: usize, x: V3, nq: usize) -> [Vec<f64>; 3] {
         crate::chain::Kin::jac(self, b, x, nq)
+    }
+
+    fn jac_into(&self, b: usize, x: V3, nq: usize, out: &mut [Vec<f64>; 3]) {
+        crate::chain::Kin::jac_into(self, b, x, nq, out);
     }
 }
 
@@ -623,10 +640,53 @@ impl PointRates for crate::chain::Kin<'_> {
 /// and the design check's stroke, which call this on every cord of a model,
 /// each lay a belt as a belt, none indexing a node before node 0.
 #[must_use]
-#[expect(
-    clippy::many_single_char_names,
-    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
-)]
+pub fn cable_geometry<J: PointRates + ?Sized>(
+    nodes: &[RouteNode],
+    frames: &J,
+    poses: &[Pose],
+    nq: usize,
+    refs: Option<&[Option<Branch>]>,
+    warm: Option<&[Option<(V3, V3)>]>,
+) -> CableGeometry {
+    cable_geometry_in(
+        nodes,
+        frames,
+        poses,
+        nq,
+        refs,
+        warm,
+        &mut RouteStore::default(),
+    )
+}
+
+/// What a caller keeps between one cable's route evaluations so that the
+/// next one allocates nothing it already had (rung AL.8, 1.26.0's item 3):
+/// a discarded evaluation's geometry, whose Vecs [`cable_geometry_in`]
+/// clears and refills, and the drums' two Jacobians' rows.  Storage only:
+/// every value is written as a fresh `vec![0.0; n]` or `collect` would
+/// write it, in the same order, so a route's bits do not depend on what the
+/// store held (`a_reused_store_gives_the_routes_bits` holds that).  The
+/// solver keeps one a cable; AL.1's profile had the route's allocations at
+/// about a third of r4's blocks, one evaluation's Vecs freed and allocated
+/// again at the next.
+#[derive(Debug, Default)]
+pub struct RouteStore {
+    /// A discarded evaluation's geometry (None: allocate afresh).  The
+    /// solver puts one back when it drops an evaluation it no longer reads.
+    pub spare: Option<CableGeometry>,
+    /// The drum's point's Jacobian on its pulling body, then that less the
+    /// drum body's (`m` of `dpsi = gpsi @ m`).
+    jp: [Vec<f64>; 3],
+    /// The drum body's Jacobian at the same point.
+    jd: [Vec<f64>; 3],
+}
+
+/// [`cable_geometry`] in the storage `store` holds (rung AL.8): its spare
+/// geometry's Vecs cleared and refilled, the drums' Jacobians in its rows.
+/// The result is [`cable_geometry`]'s to the bit; a closed route
+/// ([`closed_cable_geometry`]) allocates as it did and leaves the store's
+/// spare where it was.
+#[must_use]
 #[expect(
     clippy::too_many_lines,
     reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
@@ -635,16 +695,18 @@ impl PointRates for crate::chain::Kin<'_> {
     clippy::cast_precision_loss,
     reason = "counts, indices and whole turns far below 2^53: exact in f64"
 )]
-// one copy, called from the solver, the viewer's lay and the design check's stroke: inlined
-// into each it was three, 26 KB of the binary's size budget (rung M.4b)
+// one copy, called (through `cable_geometry` too) from the solver, the viewer's lay and the
+// design check's stroke: inlined into each it was three, 26 KB of the binary's size budget
+// (rung M.4b; the body moved here at AL.8)
 #[inline(never)]
-pub fn cable_geometry<J: PointRates + ?Sized>(
+pub fn cable_geometry_in<J: PointRates + ?Sized>(
     nodes: &[RouteNode],
     frames: &J,
     poses: &[Pose],
     nq: usize,
     refs: Option<&[Option<Branch>]>,
     warm: Option<&[Option<(V3, V3)>]>,
+    store: &mut RouteStore,
 ) -> CableGeometry {
     if nodes
         .first()
@@ -654,7 +716,27 @@ pub fn cable_geometry<J: PointRates + ?Sized>(
     }
     let init = refs.is_none();
     let kk = nodes.len() - 1; // K, the number of segments
-    let mut w: Vec<NodeWorld> = Vec::with_capacity(nodes.len());
+    // the spare's storage (rung AL.8), each Vec cleared below before it is written
+    // the spare's storage (rung AL.8): each Vec is cleared before it is written, a twist's and a
+    // sleeve's parts are dropped (the solver sets them again on the result)
+    let CableGeometry {
+        mut w,
+        mut ell,
+        mut g,
+        mut dl0,
+        mut theta,
+        mut spans,
+        mut drums,
+        mut pts,
+        mut pseg,
+        refs: mut nref,
+        warm: mut warm_out,
+        ..
+    } = store.spare.take().unwrap_or_default();
+    // exact, as `with_capacity` sized them: a run's last evaluation outlives its steps, and
+    // capacity grown by doubling there was 13 kB of r4's peak heap (AL.8's record)
+    w.clear();
+    w.reserve_exact(nodes.len());
     for n in nodes {
         let pose = &poses[n.body];
         let mut nw = NodeWorld::default();
@@ -679,10 +761,11 @@ pub fn cable_geometry<J: PointRates + ?Sized>(
         w.push(nw);
     }
     let curved: Vec<usize> = (0..nodes.len()).filter(|&k| nodes[k].curved()).collect();
-    let mut nref: Refs = match refs {
-        Some(r) => r.to_vec(),
-        None => vec![None; nodes.len()],
-    };
+    nref.clear();
+    match refs {
+        Some(r) => nref.extend_from_slice(r),
+        None => nref.resize(nodes.len(), None),
+    }
     // The tangent points' fixed point (Gauss-Seidel over the curved nodes),
     // started from the last evaluation's (rung T.2: Newton evaluates near
     // the same state every time; from the centres it took ~4 passes, from
@@ -735,21 +818,26 @@ pub fn cable_geometry<J: PointRates + ?Sized>(
             break;
         }
     }
-    let warm_out: Warm = (0..nodes.len())
-        .map(|k| {
-            if nodes[k].curved() {
-                Some((w[k].inp, w[k].out))
-            } else {
-                None
-            }
-        })
-        .collect();
+    warm_out.clear();
+    warm_out.extend((0..nodes.len()).map(|k| {
+        if nodes[k].curved() {
+            Some((w[k].inp, w[k].out))
+        } else {
+            None
+        }
+    }));
     // segments
-    let mut ell = vec![0.0; kk];
-    let mut g = vec![0.0; kk * nq];
-    let mut dl0 = vec![0.0; kk * nq];
-    let mut theta = vec![0.0; kk + 1];
-    let mut spans = Vec::with_capacity(kk);
+    for (v, n) in [
+        (&mut ell, kk),
+        (&mut g, kk * nq),
+        (&mut dl0, kk * nq),
+        (&mut theta, kk + 1),
+    ] {
+        v.clear();
+        v.resize(n, 0.0);
+    }
+    spans.clear();
+    spans.reserve_exact(kk);
     for j in 0..kk {
         let (ba, bb) = (nodes[j].body, nodes[j + 1].body);
         let (a_pt, b_pt) = (w[j].out, w[j + 1].inp);
@@ -769,7 +857,8 @@ pub fn cable_geometry<J: PointRates + ?Sized>(
             len,
         });
     }
-    let mut drums = Vec::new();
+    // the spare's take-offs' dpsi rows refilled in order (rung AL.8); `nd` counts this route's
+    let mut nd = 0;
     for k in 0..nodes.len() {
         match &nodes[k].geom {
             NodeGeom::Wrap { .. } => {
@@ -799,35 +888,42 @@ pub fn cable_geometry<J: PointRates + ?Sized>(
                 let xt = w[k].inp;
                 let wv = sub(xt, p_pt);
                 let wv = div(wv, py_max(norm(wv), 1e-300));
-                // dpsi = gpsi @ (jac(Pb, P) - jac(drum body, P))
-                let jp = frames.jac(pb, p_pt, nq);
-                let jd = frames.jac(nodes[k].body, p_pt, nq);
-                let m: [Vec<f64>; 3] = std::array::from_fn(|r| {
-                    jp[r]
-                        .iter()
-                        .zip(&jd[r])
-                        .map(|(x, y)| x - y)
-                        .collect::<Vec<f64>>()
-                });
-                let dpsi = vecmat(w[k].gpsi, [&m[0], &m[1], &m[2]]);
+                // dpsi = gpsi @ (jac(Pb, P) - jac(drum body, P)), the difference m written over
+                // jac(Pb, P)'s rows in the store (rung AL.8; each element x - y as it was)
+                let (jp, jd) = (&mut store.jp, &mut store.jd);
+                frames.jac_into(pb, p_pt, nq, jp);
+                frames.jac_into(nodes[k].body, p_pt, nq, jd);
+                for (mr, dr) in jp.iter_mut().zip(jd.iter()) {
+                    for (x, y) in mr.iter_mut().zip(dr) {
+                        *x -= y;
+                    }
+                }
+                let wound = winding.xs * (w[k].psi - winding.psi_a);
+                if nd == drums.len() {
+                    drums.push(DrumTakeoff {
+                        k,
+                        j,
+                        dpsi: Vec::new(),
+                        wound,
+                    });
+                }
+                let dt = &mut drums[nd];
+                (dt.k, dt.j, dt.wound) = (k, j, wound);
+                nd += 1;
+                vecmat_into(w[k].gpsi, [&jp[0], &jp[1], &jp[2]], &mut dt.dpsi);
                 let s = dot(wv, w[k].xp);
-                for (i, dp) in dpsi.iter().enumerate() {
+                for (i, dp) in dt.dpsi.iter().enumerate() {
                     g[j * nq + i] += s * dp;
                     dl0[j * nq + i] = -winding.xs * dp;
                 }
-                drums.push(DrumTakeoff {
-                    k,
-                    j,
-                    dpsi,
-                    wound: winding.xs * (w[k].psi - winding.psi_a),
-                });
             }
             NodeGeom::End { .. } => {}
         }
     }
+    drums.truncate(nd);
     // the polyline (output and the route check's points)
-    let mut pts = Vec::new();
-    let mut pseg = Vec::new();
+    pts.clear();
+    pseg.clear();
     for k in 0..nodes.len() {
         match nodes[k].geom {
             NodeGeom::End { .. } | NodeGeom::Via { .. } => {
@@ -874,8 +970,22 @@ pub fn s_nodes(
     end_drum: Option<(f64, f64, f64)>,
     s_end: f64,
 ) -> Vec<f64> {
+    let mut sn = Vec::new();
+    s_nodes_into(&mut sn, inner, start_drum, end_drum, s_end);
+    sn
+}
+
+/// [`s_nodes`] written into `sn` (cleared first; rung AL.8).
+pub fn s_nodes_into(
+    sn: &mut Vec<f64>,
+    inner: &[f64],
+    start_drum: Option<(f64, f64)>,
+    end_drum: Option<(f64, f64, f64)>,
+    s_end: f64,
+) {
     let k = inner.len() + 1;
-    let mut sn = vec![0.0; k + 1];
+    sn.clear();
+    sn.resize(k + 1, 0.0);
     sn[1..k].copy_from_slice(inner);
     sn[0] = match start_drum {
         Some((wound, eps_w)) => wound / (1.0 + eps_w),
@@ -885,14 +995,21 @@ pub fn s_nodes(
         Some((wound, eps_w, stot)) => stot - wound / (1.0 + eps_w),
         None => s_end,
     };
-    sn
 }
 
 /// The segments' rest lengths from the nodes' material coordinates,
 /// `L0_j = s_(j+1) - s_j` (`np.diff`).
 #[must_use]
 pub fn rest_lengths(sn: &[f64]) -> Vec<f64> {
-    sn.windows(2).map(|p| p[1] - p[0]).collect()
+    let mut l0 = Vec::new();
+    rest_lengths_into(&mut l0, sn);
+    l0
+}
+
+/// [`rest_lengths`] written into `l0` (cleared first; rung AL.8).
+pub fn rest_lengths_into(l0: &mut Vec<f64>, sn: &[f64]) {
+    l0.clear();
+    l0.extend(sn.windows(2).map(|p| p[1] - p[0]));
 }
 
 /// `d(L0_j)/d(inner_i)`: +1 where node i + 1 ends segment j, -1 where it
@@ -913,7 +1030,14 @@ pub fn rest_length_ds(j: usize, i: usize) -> f64 {
 /// zero for every other segment.
 #[must_use]
 pub fn rest_length_dq(geo: &CableGeometry, eps_w: &[(usize, f64)]) -> Vec<f64> {
-    let mut out = geo.dl0.clone();
+    let mut out = Vec::new();
+    rest_length_dq_into(&mut out, geo, eps_w);
+    out
+}
+
+/// [`rest_length_dq`] written into `out` (its storage reused; rung AL.8).
+pub fn rest_length_dq_into(out: &mut Vec<f64>, geo: &CableGeometry, eps_w: &[(usize, f64)]) {
+    out.clone_from(&geo.dl0);
     for d in &geo.drums {
         let ew = eps_w
             .iter()
@@ -923,7 +1047,6 @@ pub fn rest_length_dq(geo: &CableGeometry, eps_w: &[(usize, f64)]) -> Vec<f64> {
             *v /= 1.0 + ew;
         }
     }
-    out
 }
 
 /// One node's world data before the tangent iteration (a closed route's;
@@ -1226,8 +1349,10 @@ mod tests {
     //! term), and sum L0 = S.
 
     use super::{
-        Circle, NodeGeom, RouteNode, closed_axis, closed_cable_geometry, crossing,
-        rest_length_ds_closed, rest_lengths_closed, s_nodes_closed, wrap,
+        Circle, NodeGeom, RouteNode, RouteStore, cable_geometry, cable_geometry_in, closed_axis,
+        closed_cable_geometry, crossing, rest_length_dq, rest_length_dq_into,
+        rest_length_ds_closed, rest_lengths, rest_lengths_closed, rest_lengths_into, s_nodes,
+        s_nodes_closed, s_nodes_into, winding, wrap,
     };
     use crate::num::{V3, sub};
     use crate::pose::{Frame, Joint, Pose};
@@ -1449,5 +1574,108 @@ mod tests {
                 }
             }
         }
+    }
+    /// Rung AL.8: a route evaluated in a store's storage is the fresh
+    /// evaluation's to the bit, whatever the store held: two open routes
+    /// with a drum (one at each end) and a wrap, on a hinge and a slide,
+    /// each evaluated at a run of coordinates with the store's spare the
+    /// last result (a drum's take-off, a wrap's tangent points, the
+    /// Jacobian rows all refilled), then with the other route's spare, of
+    /// other lengths.  `assert_eq!` on the whole `CableGeometry` compares
+    /// every f64 by `==`, so a -0.0 for a 0.0 would pass; the bits are
+    /// compared too, Vec by Vec.
+    #[test]
+    fn a_reused_store_gives_the_routes_bits() {
+        let fr = vec![
+            Frame::new(Joint::Fixed, [0.0; 3], ID, None, None).unwrap(),
+            Frame::new(Joint::Hinge, [0.0; 3], ID, Some(Y), Some(0)).unwrap(),
+            Frame::new(
+                Joint::Slide,
+                [0.2, 0.0, 0.0],
+                ID,
+                Some([1.0, 0.0, 0.0]),
+                Some(1),
+            )
+            .unwrap(),
+        ];
+        let drum = RouteNode {
+            body: 1,
+            geom: NodeGeom::Drum {
+                circle: Circle::new([0.0; 3], Y, None, 0.01).unwrap(),
+                winding: winding(0.01, 1e-3, 0.0, 0.0, 10.0),
+            },
+        };
+        let wrap_ = RouteNode {
+            body: 0,
+            geom: NodeGeom::Wrap {
+                circle: Circle::new([0.1, 0.0, 0.05], Y, None, 0.005).unwrap(),
+                turns: 0,
+            },
+        };
+        let end = RouteNode {
+            body: 2,
+            geom: NodeGeom::End {
+                p: [0.0, 0.0, 0.0],
+                normal: None,
+            },
+        };
+        let routes = [
+            vec![drum.clone(), wrap_.clone(), end.clone()],
+            vec![end.clone(), wrap_.clone(), end.clone(), drum.clone()],
+        ];
+        let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<u64>>();
+        let same = |a: &super::CableGeometry, b: &super::CableGeometry| {
+            assert_eq!(a, b);
+            for (x, y) in [
+                (&a.ell, &b.ell),
+                (&a.g, &b.g),
+                (&a.dl0, &b.dl0),
+                (&a.theta, &b.theta),
+            ] {
+                assert_eq!(bits(x), bits(y));
+            }
+            for (x, y) in a.drums.iter().zip(&b.drums) {
+                assert_eq!(bits(&x.dpsi), bits(&y.dpsi));
+            }
+        };
+        let mut stores = [RouteStore::default(), RouteStore::default()];
+        let mut drums_seen = 0;
+        for step in 0..6 {
+            let q = [0.05 * f64::from(step) - 0.1, 1e-3 * f64::from(step)];
+            let ps = poses(&fr, &q);
+            for (ri, nodes) in routes.iter().enumerate() {
+                let lay = cable_geometry(nodes, &fr, &ps, 2, None, None);
+                let refs = lay.commit_refs(nodes);
+                let fresh = cable_geometry(nodes, &fr, &ps, 2, Some(&refs), Some(&lay.warm));
+                // this route's own store, its spare the last step's result
+                let st = &mut stores[ri];
+                let reused =
+                    cable_geometry_in(nodes, &fr, &ps, 2, Some(&refs), Some(&lay.warm), st);
+                same(&fresh, &reused);
+                drums_seen += reused.drums.len();
+                st.spare = Some(reused);
+                // the other route's store, whose spare has other lengths
+                let mut other = RouteStore {
+                    spare: Some(cable_geometry(&routes[1 - ri], &fr, &ps, 2, None, None)),
+                    ..RouteStore::default()
+                };
+                let crossed =
+                    cable_geometry_in(nodes, &fr, &ps, 2, Some(&refs), Some(&lay.warm), &mut other);
+                same(&fresh, &crossed);
+                // and the rows of the rest lengths, in reused storage
+                let (mut l0, mut sn, mut dq) = (vec![9.0; 7], vec![9.0; 1], vec![9.0; 3]);
+                let inner = [0.02, 0.05][..nodes.len() - 2].to_vec();
+                let sd = Some((0.3, 1e-3));
+                s_nodes_into(&mut sn, &inner, sd, None, 0.4);
+                assert_eq!(bits(&sn), bits(&s_nodes(&inner, sd, None, 0.4)));
+                rest_lengths_into(&mut l0, &sn);
+                assert_eq!(bits(&l0), bits(&rest_lengths(&sn)));
+                let ew = [(0, 1e-3), (nodes.len() - 1, 2e-3)];
+                rest_length_dq_into(&mut dq, &fresh, &ew);
+                assert_eq!(bits(&dq), bits(&rest_length_dq(&fresh, &ew)));
+            }
+        }
+        // both routes took a drum's Jacobians at every step
+        assert_eq!(drums_seen, 12);
     }
 }

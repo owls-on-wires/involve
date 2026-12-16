@@ -552,6 +552,24 @@ impl Kin<'_> {
         j
     }
 
+    /// [`Kin::jac`] written into `out`'s three rows, each refilled with nq
+    /// zeros first (rung AL.8): the same values, in the caller's storage.
+    pub fn jac_into(&self, b: usize, x: V3, nq: usize, out: &mut [Vec<f64>; 3]) {
+        if !self.tree.chained && self.tree.frames[b].joint.n() <= 1 {
+            self.tree.frames[b].jac_into(x, nq, out);
+            return;
+        }
+        for row in out.iter_mut() {
+            row.clear();
+            row.resize(nq, 0.0);
+        }
+        self.each_col(b, x, &mut |i, c| {
+            for r in 0..3 {
+                out[r][i] += c[r];
+            }
+        });
+    }
+
     /// The velocity of body b's point at world x at the rates v.
     #[must_use]
     pub fn velocity(&self, b: usize, x: V3, v: &[f64]) -> V3 {
@@ -638,6 +656,28 @@ mod tests {
         }
         assert!(!flat.has_chains() && t.has_chains());
         assert!(t.in_chain(0) && t.in_chain(3) && !flat.in_chain(0));
+    }
+
+    /// Rung AL.8: `jac_into` writes `jac`'s rows into storage that held
+    /// anything, on a chain and on the world, bit for bit.
+    #[test]
+    fn jac_into_is_jac_in_reused_storage() {
+        let t = arm();
+        let q = [0.3, -0.7, 0.05];
+        let x = [0.2, 0.1, -0.3];
+        let bits =
+            |j: &[Vec<f64>; 3]| -> Vec<u64> { j.iter().flatten().map(|v| v.to_bits()).collect() };
+        for tree in [Tree::flat(t.frames().to_vec()), t] {
+            let st = tree.at(&q);
+            let k = tree.kin(&st);
+            let mut out = [vec![7.0; 5], vec![-1.0], Vec::new()];
+            for b in 0..4 {
+                k.jac_into(b, x, 3, &mut out);
+                assert_eq!(bits(&out), bits(&k.jac(b, x, 3)));
+                tree.frames()[b].jac_into(x, 3, &mut out);
+                assert_eq!(bits(&out), bits(&tree.frames()[b].jac(x, 3)));
+            }
+        }
     }
 
     /// The elbow turned by the shoulder: its pivot at the shoulder's angle,

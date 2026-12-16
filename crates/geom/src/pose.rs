@@ -515,6 +515,21 @@ impl Frame {
         }
         j
     }
+
+    /// [`Frame::jac`] written into `out`'s three rows, each refilled with nq
+    /// zeros first (rung AL.8): the same values, in the caller's storage.
+    pub fn jac_into(&self, x: V3, nq: usize, out: &mut [Vec<f64>; 3]) {
+        for row in out.iter_mut() {
+            row.clear();
+            row.resize(nq, 0.0);
+        }
+        if let Some(i) = self.dof {
+            let c = self.jac_col(x);
+            for r in 0..3 {
+                out[r][i] = c[r];
+            }
+        }
+    }
 }
 
 #[cfg(test)]
