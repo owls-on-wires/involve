@@ -4282,7 +4282,7 @@ impl Case for CapstanSlip {
 /// coordinate s at the span's ends, `EA (1 + beta / h) / L0 ulp(s)`, so the
 /// row resolves no finer than e times it, rho: 95.1 x 5900 N / 0.14 mm x
 /// 2^-53 m = 4.45e-7 N, 44.5 times `newton_tol`, the exhibit's own numbers
-/// (its cords' segment 6, 0.140 to 0.154 mm, e 93.9 to 95.1).  With the cord
+/// (its cords' segment 6, 0.140 to 0.154 mm, e 91.2 to 95.1).  With the cord
 /// undamped (beta 0) rho has no h in it, so no halving of the step lowers
 /// it: the halvings that can help are none, and the derived count is 0.
 /// 1.25.0's solver halves 493 of its 500 clock steps and rescues 941 parts,
