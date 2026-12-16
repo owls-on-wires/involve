@@ -198,10 +198,10 @@ below). The CPU's count is not callgrind's (0.95 to 0.99 of it), so
 these baselines are their own, and the CPU they were counted on is named
 beside them; on another CPU the test refuses by name, since that host
 needs its own baselines. The four runs go one at a time (each needs up to
-4 GB); their native wall times are `tests/runtimes.csv`'s AL.4 rows. `involve limits`' `scale` section, and so
-`docs/limits.md`, states each family's largest size and the powers of N
-its cost grows by; a fast-tier test holds them against the committed
-measurements under `tests/scale/`.
+4 GB); their native wall times are `tests/runtimes.csv`'s AL.4 rows.
+`involve limits`' `scale` section, and so `docs/limits.md`, states each
+family's largest size and the powers of N its cost grows by; a fast-tier
+test holds them against the committed measurements under `tests/scale/`.
 
 The full tier also runs the invariant tester
 (`crates/involve/tests/invariants.rs`, rung AI.10), a gate step apart
