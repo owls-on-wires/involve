@@ -12,11 +12,19 @@
 //!   under `faces_most`, and its mesh one prism step past it is refused by
 //!   the STL reader by that bound (the full tier: half a gigabyte); the
 //!   cords and the contacts (and the chain family, laid in rows) are read
-//!   at [`NO_BOUND_TO`], past the size at which memory passes 4 GB, so no
-//!   format bound comes before memory.  The heap law's own size at 4 GB is
-//!   printed; it is an over-estimate where the step's storage grows faster
-//!   than the four sizes' floor lets the law see (AL.3's record: contacts
-//!   at the law's 8749 passed 11 GB of RSS in its first step).
+//!   at [`NO_BOUND_TO`], past each family's largest measured size under
+//!   [`HEAP_CAP`], so no format bound comes before memory.
+//! - **The largest size under 4 GB**: `tests/scale/at4gb.csv` holds the
+//!   peak heap (DHAT's t-gmax, or the same count taken natively by the
+//!   record's `LD_PRELOAD` counter, the two agreeing where both ran) of
+//!   each family's one-step run at the sizes around the cap; this test
+//!   derives each family's largest measured size under [`HEAP_CAP`] and
+//!   the first over it, and holds the first under `NO_BOUND_TO` (the
+//!   mesh's under `faces_most`).  The heap law's own size at 4 GB, also
+//!   printed, is an extrapolation and over-estimates it where the step's
+//!   storage grows faster than the four sizes' floor lets the law see
+//!   (the contacts' law says 8749; the measured size is under a third of
+//!   it).
 //! - **The fitted laws**: `tests/scale/points.csv` holds the counts the
 //!   record measured (`tools/profile.sh` at both `scalegen::DURATIONS`,
 //!   callgrind and DHAT, on 1.25.0's source); this test fits each family's
@@ -58,9 +66,10 @@ const BIN: &str = env!("CARGO_BIN_EXE_involve");
 const HEAP_CAP: f64 = 4e9;
 
 /// The size at which the chain's, the drum's and the contacts' texts are
-/// read to show that no format bound comes before memory: 2^14, above the
-/// size at which each family's one-step run passed 4 GB of RSS (AL.3's
-/// record) and above the heap law's size.  Not higher: the reader's time
+/// read to show that no format bound comes before memory: 2^14, above
+/// each family's largest measured size under [`HEAP_CAP`]
+/// (`tests/scale/at4gb.csv`; `the_largest_size_under_4_gb` holds it) and
+/// above the heap law's size.  Not higher: the reader's time
 /// grows faster than N (AL.3 measured the three texts read and validated
 /// in about 6 s at 2^14 and 233 s at 2^16), a finding of the record.
 const NO_BOUND_TO: usize = 16_384;
@@ -322,7 +331,7 @@ fn the_fitted_laws() {
     }
     println!();
     println!(
-        "| family | per step: b | residual | fixed: b | residual | heap: b | residual | heap's law at the two largest | its N at 4 GB |"
+        "| family | per step: b | residual | fixed: b | residual | heap: b | residual | heap's law at the two largest | the law's N at 4 GB (extrapolated) |"
     );
     println!("|---|---|---|---|---|---|---|---|---|");
     let dir = tmp("laws");
@@ -333,9 +342,9 @@ fn the_fitted_laws() {
         let step = laws(&pts, &Point::per_step);
         let fixed = laws(&pts, &Point::fixed);
         let heap = laws(&pts, &|p| p.heap);
-        // the 4 GB size from the two largest sizes' law: the growth the
-        // largest sizes show, where a fixed floor flattens the smallest
-        // (the notes' rule D5); still an over-estimate (NO_BOUND_TO)
+        // the heap law's size at 4 GB, from the two largest sizes: an
+        // extrapolation, printed beside the measured size of
+        // `the_largest_size_under_4_gb`, which is the record's
         let at_cap = heap.high.inverse(HEAP_CAP).floor();
         println!(
             "| {} | {} | {} | {} | {:.4e} N^{:.3} | {at_cap:.0} |",
@@ -385,4 +394,147 @@ fn the_fitted_laws() {
         }
     }
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// One run of `tests/scale/at4gb.csv`: a family's scene at a size, run for
+/// `steps` steps writing `frames` frames, its peak heap and its RSS.
+#[derive(Debug)]
+struct Peak {
+    family: Family,
+    n: usize,
+    frames: usize,
+    steps: usize,
+    heap: f64,
+    rss_kib: Option<f64>,
+    tool: String,
+}
+
+/// `tests/scale/at4gb.csv`, a row a run.
+fn peaks() -> Vec<Peak> {
+    let path = involve_testkit::repo_root().join("tests/scale/at4gb.csv");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut lines = text.lines().filter(|l| !l.starts_with('#'));
+    assert_eq!(
+        lines.next(),
+        Some("family,n,frames,steps,heap_t_gmax,max_rss_kib,tool")
+    );
+    lines
+        .map(|l| {
+            let w: Vec<&str> = l.split(',').collect();
+            assert_eq!(w.len(), 7, "{l}");
+            assert!(w[6] == "dhat" || w[6] == "peakheap", "{l}: the tool");
+            Peak {
+                family: Family::by_name(w[0]).unwrap_or_else(|| panic!("{l}: no family")),
+                n: w[1].parse().unwrap(),
+                frames: w[2].parse().unwrap(),
+                steps: w[3].parse().unwrap(),
+                heap: w[4].parse().unwrap(),
+                rss_kib: (w[5] != "-").then(|| w[5].parse().unwrap()),
+                tool: w[6].to_string(),
+            }
+        })
+        .collect()
+}
+
+/// Where two tools measured one run, they agree within this fraction:
+/// both count the live heap's requested bytes, and DHAT's own environment
+/// moved its count by a few hundred bytes in the record.
+const TOOLS_AGREE: f64 = 1e-4;
+
+/// Each family's largest measured size under [`HEAP_CAP`] and the first
+/// over it, from the one-step runs (2 frames, 1 step) of
+/// `tests/scale/at4gb.csv`: the heap rises with N in each family, the two
+/// tools agree where both ran (each family has such a size), the size under is below [`NO_BOUND_TO`]
+/// (the mesh's below `faces_most`), so memory is the bound each meets
+/// first; and the frames' heap a body a frame, from the runs that differ
+/// in their frames alone, for a stress test that writes more than two.
+#[test]
+fn the_largest_size_under_4_gb() {
+    let all = peaks();
+    println!("| family | N | bodies | frames | peak heap (B) | max RSS (B) | heap / RSS | tool |");
+    println!("|---|---|---|---|---|---|---|---|");
+    for p in &all {
+        let rss = p.rss_kib.map(|k| k * 1024.0);
+        println!(
+            "| {} | {} | {} | {} | {:.0} | {} | {} | {} |",
+            p.family.name(),
+            p.n,
+            p.family.bodies(p.n),
+            p.frames,
+            p.heap,
+            rss.map_or("-".into(), |r| format!("{r:.0}")),
+            rss.map_or("-".into(), |r| format!("{:.2}", p.heap / r)),
+            p.tool
+        );
+    }
+    println!();
+    println!(
+        "| family | largest measured N under 4e9 B | its heap (B) | first measured N over | its heap (B) |"
+    );
+    println!("|---|---|---|---|---|");
+    for family in FAMILIES {
+        let mut one: Vec<&Peak> = all
+            .iter()
+            .filter(|p| p.family == family && p.frames == 2 && p.steps == 1)
+            .collect();
+        one.sort_by_key(|p| p.n);
+        let mut both = 0;
+        for w in one.windows(2) {
+            if w[0].n == w[1].n {
+                let d = (w[0].heap - w[1].heap).abs() / w[0].heap;
+                assert!(d < TOOLS_AGREE, "the tools differ: {w:?}");
+                assert_ne!(w[0].tool, w[1].tool, "one run a tool: {w:?}");
+                both += 1;
+            } else {
+                assert!(w[1].heap > w[0].heap, "the heap rises with N: {w:?}");
+            }
+        }
+        // the native counter stands for DHAT in a family only where the
+        // two were run on one of its sizes and agreed
+        assert!(both > 0, "{}: no size run under both tools", family.name());
+        let under = one
+            .iter()
+            .rev()
+            .find(|p| p.heap < HEAP_CAP)
+            .unwrap_or_else(|| panic!("{}: no size under the cap", family.name()));
+        let over = one.iter().find(|p| p.heap >= HEAP_CAP);
+        println!(
+            "| {} | {} | {:.0} | {} | {} |",
+            family.name(),
+            under.n,
+            under.heap,
+            over.map_or("not run".into(), |p| p.n.to_string()),
+            over.map_or("-".into(), |p| format!("{:.0}", p.heap))
+        );
+        match family {
+            Family::Mesh => assert!(under.n < MAX_FACES, "mesh: faces_most first"),
+            Family::Chain | Family::Drum | Family::Contacts => assert!(
+                under.n < NO_BOUND_TO,
+                "{}: the text is read only to {NO_BOUND_TO}",
+                family.name()
+            ),
+        }
+    }
+    println!();
+    // the frames' heap: runs of one family and size whose steps agree and
+    // whose frames differ
+    let mut seen = 0;
+    for a in &all {
+        for b in &all {
+            if a.family == b.family && a.n == b.n && a.steps == b.steps && a.frames < b.frames {
+                let per = (b.heap - a.heap)
+                    / ((b.frames - a.frames) as f64 * a.family.bodies(a.n) as f64);
+                assert!(per > 0.0, "more frames, more heap: {a:?} {b:?}");
+                println!(
+                    "{} {}: {} to {} frames: {per:.0} B a body a frame",
+                    a.family.name(),
+                    a.n,
+                    a.frames,
+                    b.frames
+                );
+                seen += 1;
+            }
+        }
+    }
+    assert!(seen > 0, "the frames' rows");
 }

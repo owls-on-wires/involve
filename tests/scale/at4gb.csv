@@ -1,0 +1,51 @@
+# The scale ladder's one-step peaks (rung AL.3, attempt 2), read by
+# crates/involve/tests/scale.rs (the_largest_size_under_4_gb), which derives
+# each family's largest measured size under 4e9 B of peak heap. A row a run
+# of involve_testkit::scalegen's scene at size n
+#   (target/release/scalegen FAMILY N 0.0001 DIR, output_rate set to 10000:
+#    2 frames, 1 step; `involve run --no-pack`, start checks on)
+# on the release binary whose product source is 1.25.0's. heap_t_gmax is
+# the live heap's peak in requested bytes: DHAT's t-gmax (tool dhat:
+# valgrind --tool=dhat), or the same count taken natively by an LD_PRELOAD
+# counter of malloc/calloc/realloc/free and the aligned allocations (tool
+# peakheap, AL.3's record), which DHAT could not reach in time at the
+# largest sizes; the two agree to the byte where both ran. max_rss_kib is
+# /usr/bin/time's (KiB; '-' not taken), beside the heap, never deciding:
+# a dense block whose pages are never written counts whole in the heap and
+# not in the RSS. The frames rows (chain at 0.3 s, 3000 steps, at 4, 31 and
+# 301 frames) give the frames' heap a body a frame. Measured, not derived:
+# a rung that changes a cost re-measures its family's rows.
+family,n,frames,steps,heap_t_gmax,max_rss_kib,tool
+chain,256,2,1,11992990,-,dhat
+chain,256,2,1,11992990,19052,peakheap
+chain,4096,2,1,1953561028,1921248,peakheap
+chain,5632,2,1,3653946308,3591656,peakheap
+chain,6144,2,1,4337439172,4220892,peakheap
+chain,64,4,3000,1957672,-,peakheap
+chain,64,31,3000,2398224,-,peakheap
+chain,64,301,3000,8343542,-,peakheap
+chain,256,4,3000,12176686,-,peakheap
+chain,256,31,3000,13967974,-,peakheap
+chain,256,301,3000,33239324,-,peakheap
+drum,1024,2,1,682439816,-,dhat
+drum,1024,2,1,682439816,670412,peakheap
+drum,2432,2,1,3757294344,3507268,peakheap
+drum,2496,2,1,3955601608,3672292,peakheap
+drum,2560,2,1,4159020680,3836296,peakheap
+contacts,64,2,1,14982522,-,dhat
+contacts,64,2,1,14982522,18636,peakheap
+contacts,512,2,1,144942028,-,dhat
+contacts,512,2,1,144942028,99752,peakheap
+contacts,2048,2,1,2215464161,-,dhat
+contacts,2048,2,1,2215464161,1199424,peakheap
+contacts,2560,2,1,3451153121,-,dhat
+contacts,2560,2,1,3451153121,1871428,peakheap
+contacts,2688,2,1,3802182241,2030356,peakheap
+contacts,2752,2,1,3984086561,2116100,peakheap
+contacts,2816,2,1,4170250721,2253564,peakheap
+contacts,3072,2,1,4957505761,2637064,peakheap
+mesh,65536,2,1,102361576,-,dhat
+mesh,65536,2,1,102361576,81132,peakheap
+mesh,2621440,2,1,3880790504,2906768,peakheap
+mesh,2752512,2,1,4064422376,3003644,peakheap
+mesh,2930116,2,1,4313245580,3147920,peakheap
