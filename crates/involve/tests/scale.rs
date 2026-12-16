@@ -816,6 +816,9 @@ fn the_limits_page_holds_the_measured_laws() {
     println!("frames: at most {most:.2} B a body a frame");
 }
 
+#[cfg(feature = "budgets")]
+mod staged;
+
 /// The stress test (rung AL.4): each family run one step at its largest
 /// size, its instructions and its peak heap held to its `[scale.*]`
 /// budget.  Callgrind and DHAT would take hours to days at these sizes
@@ -838,9 +841,6 @@ fn the_limits_page_holds_the_measured_laws() {
 /// (`/tmp/is` and ten digits) holding a copy of the binary and the scene,
 /// an empty environment, relative paths.  The wall time is printed and
 /// recorded in `tests/runtimes.csv`, never held.
-#[cfg(feature = "budgets")]
-mod staged;
-
 #[cfg(feature = "budgets")]
 mod stress {
     use super::{Family, HEAP_CAP, LAYOUTS_AGREE, lim, peaks, scale_budget, stress_size};
