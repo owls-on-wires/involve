@@ -710,3 +710,18 @@ AL.7,0.103,bcd842a4
 # instructions; DHAT, 5,046,402 and 1,842,327 blocks). Not budgets.
 AL.8,0.501,3f23e444
 AL.8,0.412,c5b82aab
+# AL.8b (the one golden move's remaining claims measured, neither landed:
+# AL.6 holds the move): the native wall time of one `involve run ...
+# --force -q` under `env -i`, alternating on the same host at a load of
+# about 6, on the release binary of 3c93c0ad and of each candidate (a
+# local branch's commit, its diff in the rung's record, not on main).
+# r4's stroke with `--no-check --no-pack`, the median of 11 runs: 3c93c0ad,
+# then the npz members deflated at level 1 (6b77ec23); 0027's scene, the
+# median of 5: 3c93c0ad, then the least-norm direction by a complete
+# orthogonal decomposition (d69f289f). The counts are the record's
+# (callgrind: 5,257,998,607 and 4,855,218,407; 43,889,909,380 and
+# 37,825,616,405 instructions). Not budgets.
+AL.8b,0.422,3c93c0ad
+AL.8b,0.387,6b77ec23
+AL.8b,2.786,3c93c0ad
+AL.8b,2.371,d69f289f
