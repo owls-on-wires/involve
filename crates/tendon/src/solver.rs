@@ -1046,12 +1046,18 @@ pub struct Solver {
 /// heap does not rise (AL.8's record measures it on every budget scene).
 /// The Newton matrix and its LU copy are not kept: they are n x n, and over
 /// glibc's mmap threshold `calloc` maps zero pages it never writes, which a
-/// reused buffer would have to clear by hand.
+/// reused buffer would have to clear by hand.  What it holds between
+/// evaluations beyond the spare is one cable's rows, not a slot a cable: a
+/// `RouteStore` a cable was 632 B a cable all run long, 3.56 MB (9.7e-4)
+/// of the chain's peak at its stress size, against the scale test's 1e-3
+/// agreement with `tests/scale/at4gb.csv` (AL.8's record).
 #[derive(Debug, Default)]
 struct Store {
-    /// One a cable: a discarded evaluation's route, and the drums'
-    /// Jacobians' rows ([`route::RouteStore`]).
-    routes: Vec<route::RouteStore>,
+    /// The drums' Jacobians' rows, and the spare geometry of the cable
+    /// being laid, set from `geo` for each call ([`route::RouteStore`]).
+    route: route::RouteStore,
+    /// A discarded evaluation's routes, one a cable; empty when none.
+    geo: Vec<CableGeometry>,
     /// A discarded evaluation's segments, one a cable; empty when none.
     segs: Vec<Seg>,
     /// `evaluate`'s per-cable work rows, refilled cable by cable: the inner
@@ -1959,16 +1965,17 @@ impl Solver {
         let nq = self.model.nq();
         let mut out = Vec::with_capacity(self.model.cables.len());
         let mut sleeves = Vec::with_capacity(self.model.cables.len());
-        self.store
-            .routes
-            .resize_with(self.model.cables.len(), Default::default);
+        // a discarded evaluation's routes, cable by cable (rung AL.8, `Store`)
+        let mut spare = std::mem::take(&mut self.store.geo).into_iter();
         for (ci, c) in self.model.cables.iter_mut().enumerate() {
             let (refs, warm) = if init {
                 (None, None)
             } else {
                 (Some(&self.refs[ci][..]), Some(&self.warm[ci][..]))
             };
-            // in the storage a discarded evaluation left (rung AL.8, `Store`)
+            // in the storage a discarded evaluation left (rung AL.8, `Store`); a closed route
+            // leaves its spare, dropped at the next cable's
+            self.store.route.spare = spare.next();
             let mut cg = route::cable_geometry_in(
                 &c.nodes,
                 &kin,
@@ -1976,7 +1983,7 @@ impl Solver {
                 nq,
                 refs,
                 warm,
-                &mut self.store.routes[ci],
+                &mut self.store.route,
             );
             // a twisted segment (rung J.3, 1.9.0): its length, row and polyline the helix's, its
             // turns counted from the lay's coordinates (q at init) and its polyline's pieces
@@ -2016,6 +2023,8 @@ impl Solver {
             self.warm[ci].clone_from(&cg.warm);
             out.push(cg);
         }
+        // a closed route's spare is not held past the evaluation
+        self.store.route.spare = None;
         (out, joints, sleeves)
     }
 
@@ -2762,10 +2771,8 @@ impl Solver {
     /// committed step's evaluation the next commit replaces.
     fn recycle(&mut self, ev: Eval) {
         let Eval { geo, segs, .. } = ev;
-        for (slot, g) in self.store.routes.iter_mut().zip(geo) {
-            if slot.spare.is_none() {
-                slot.spare = Some(g);
-            }
+        if self.store.geo.is_empty() {
+            self.store.geo = geo;
         }
         if self.store.segs.is_empty() {
             self.store.segs = segs;
