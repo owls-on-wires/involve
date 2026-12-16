@@ -145,6 +145,33 @@
 # mesh_heavy's allocations (-1.644 %).  1.26.0's CHANGELOG section
 # carries the line.
 #
+# 2026-12-16 (rung AL.8, 1.26.0's item 3; storage only, no golden moved:
+# regen-golden --dry-run 0 of 232): the Newton loop's evaluations refill a
+# discarded evaluation's cables (its routes, its segments and the work
+# rows between, `Store` in crates/tendon/src/solver.rs) where each was
+# freed and allocated again; the bottleneck was the allocator, 26.41 % of
+# r4_stroke's instructions at AL.1, about 400 blocks an evaluation.  The
+# budgets that fell past their margin are re-based to the stage's count
+# on the release binary built at c5b82aab (tools/profile.sh, AL.8's
+# record), each before -> after on the binary of 3f23e444 in the same
+# stage: instructions r4_stroke 6,299,258,316 -> 5,255,579,938 (-16.57 %),
+# mk2_cycle 22,652,472,342 -> 20,995,337,288 (-7.32 %), r4_stroke_checked
+# 6,462,100,720 -> 5,420,389,110 (-16.12 %), cord_chain 6,645,140,998 ->
+# 5,525,758,084 (-16.85 %); allocations r4_stroke 5,046,402 -> 1,842,327,
+# mk2_cycle 9,862,263 -> 4,709,957, r4_stroke_checked 5,090,961 ->
+# 1,886,886, mesh_heavy 678,882 -> 399,051, cord_chain 8,464,567 ->
+# 4,463,446.  The rest fell within their margins and keep their
+# baselines: contact's instructions -1.72 % and allocations -4.74 %,
+# mesh_heavy's instructions -3.46 %, guides_largest -0.003 % (the
+# stage's spread; `involve guides` does not reach the solver), and every
+# heap within 240 B of its count (the store's room is exactly the Vecs'
+# it replaces, and it is released before the outputs are written).  Each
+# run's steps, halved steps, Newton iterations and least-norm directions
+# are unchanged.  `previous_baseline` is now, in each re-based run
+# section, the baseline it replaced (AL.2's; AL.6's for mk2_cycle);
+# d4a8b488's are in the paragraph of 2026-12-15 above, and the earlier
+# ones in theirs.  1.26.0's CHANGELOG section carries the line.
+#
 # AL.2 adds a scene a class where the three runs had none (1.26.0's item
 # 0), each a committed file, `--no-pack` as every run budget, measured on
 # the release binary built at d9be3c4c, whose product source (crates/,
@@ -170,10 +197,10 @@ scene = "tests/golden/T2/r4_stroke/scene.json"
 flags = "--no-check --no-pack"
 # 0: the scene's own duration
 duration = 0
-baseline = 6297457919
-baseline_date = "2026-12-15"
-baseline_commit = "9271dbf5"
-previous_baseline = 6057396125
+baseline = 5255579938
+baseline_date = "2026-12-16"
+baseline_commit = "c5b82aab"
+previous_baseline = 6297457919
 measured_v6 = 7221998688
 fail_over = 0.05
 
@@ -183,10 +210,10 @@ flags = "--no-check --no-pack"
 # R.8 counted the cycle to t = 2.6 s; the test writes a copy of the scene
 # with this duration beside a link to its meshes
 duration = 2.6
-baseline = 22652470980
+baseline = 20995337288
 baseline_date = "2026-12-16"
-baseline_commit = "4379dad7"
-previous_baseline = 21359005796
+baseline_commit = "c5b82aab"
+previous_baseline = 22652470980
 measured_v6 = 26632171345
 fail_over = 0.05
 
@@ -196,10 +223,10 @@ scene = "tests/golden/T2/r4_stroke/scene.json"
 # their meshes, the route checks): their cost has a budget of its own
 flags = "--no-pack"
 duration = 0
-baseline = 6464461769
-baseline_date = "2026-12-15"
-baseline_commit = "9271dbf5"
-previous_baseline = 6222390788
+baseline = 5420389110
+baseline_date = "2026-12-16"
+baseline_commit = "c5b82aab"
+previous_baseline = 6464461769
 measured_v6 = 7384852284
 fail_over = 0.05
 
@@ -225,9 +252,10 @@ fail_over = 0.05
 scene = "tests/golden/budget_cord_chain/scene.json"
 flags = "--no-pack"
 duration = 0
-baseline = 6645139778
-baseline_date = "2026-12-15"
-baseline_commit = "9271dbf5"
+baseline = 5525758084
+baseline_date = "2026-12-16"
+baseline_commit = "c5b82aab"
+previous_baseline = 6645139778
 fail_over = 0.05
 
 # ---------------------------------------------------------------------
@@ -320,21 +348,21 @@ baseline_commit = "9271dbf5"
 fail_over = 0.05
 
 [allocations.r4_stroke]
-baseline = 5046402
-baseline_date = "2026-12-15"
-baseline_commit = "9271dbf5"
+baseline = 1842327
+baseline_date = "2026-12-16"
+baseline_commit = "c5b82aab"
 fail_over = 0.05
 
 [allocations.mk2_cycle]
-baseline = 9871343
-baseline_date = "2026-12-15"
-baseline_commit = "9271dbf5"
+baseline = 4709957
+baseline_date = "2026-12-16"
+baseline_commit = "c5b82aab"
 fail_over = 0.05
 
 [allocations.r4_stroke_checked]
-baseline = 5090961
-baseline_date = "2026-12-15"
-baseline_commit = "9271dbf5"
+baseline = 1886886
+baseline_date = "2026-12-16"
+baseline_commit = "c5b82aab"
 fail_over = 0.05
 
 [allocations.contact]
@@ -344,15 +372,15 @@ baseline_commit = "9271dbf5"
 fail_over = 0.05
 
 [allocations.mesh_heavy]
-baseline = 690232
-baseline_date = "2026-12-15"
-baseline_commit = "9271dbf5"
+baseline = 399051
+baseline_date = "2026-12-16"
+baseline_commit = "c5b82aab"
 fail_over = 0.05
 
 [allocations.cord_chain]
-baseline = 8464567
-baseline_date = "2026-12-15"
-baseline_commit = "9271dbf5"
+baseline = 4463446
+baseline_date = "2026-12-16"
+baseline_commit = "c5b82aab"
 fail_over = 0.05
 
 [allocations.guides_largest]
