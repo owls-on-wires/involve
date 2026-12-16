@@ -762,6 +762,7 @@ pub fn cable_geometry_in<J: PointRates + ?Sized>(
     }
     let curved: Vec<usize> = (0..nodes.len()).filter(|&k| nodes[k].curved()).collect();
     nref.clear();
+    nref.reserve_exact(nodes.len());
     match refs {
         Some(r) => nref.extend_from_slice(r),
         None => nref.resize(nodes.len(), None),
@@ -819,6 +820,7 @@ pub fn cable_geometry_in<J: PointRates + ?Sized>(
         }
     }
     warm_out.clear();
+    warm_out.reserve_exact(nodes.len());
     warm_out.extend((0..nodes.len()).map(|k| {
         if nodes[k].curved() {
             Some((w[k].inp, w[k].out))
@@ -834,6 +836,7 @@ pub fn cable_geometry_in<J: PointRates + ?Sized>(
         (&mut theta, kk + 1),
     ] {
         v.clear();
+        v.reserve_exact(n);
         v.resize(n, 0.0);
     }
     spans.clear();
@@ -985,6 +988,7 @@ pub fn s_nodes_into(
 ) {
     let k = inner.len() + 1;
     sn.clear();
+    sn.reserve_exact(k + 1);
     sn.resize(k + 1, 0.0);
     sn[1..k].copy_from_slice(inner);
     sn[0] = match start_drum {
@@ -1009,6 +1013,7 @@ pub fn rest_lengths(sn: &[f64]) -> Vec<f64> {
 /// [`rest_lengths`] written into `l0` (cleared first; rung AL.8).
 pub fn rest_lengths_into(l0: &mut Vec<f64>, sn: &[f64]) {
     l0.clear();
+    l0.reserve_exact(sn.len().saturating_sub(1));
     l0.extend(sn.windows(2).map(|p| p[1] - p[0]));
 }
 
@@ -1037,7 +1042,9 @@ pub fn rest_length_dq(geo: &CableGeometry, eps_w: &[(usize, f64)]) -> Vec<f64> {
 
 /// [`rest_length_dq`] written into `out` (its storage reused; rung AL.8).
 pub fn rest_length_dq_into(out: &mut Vec<f64>, geo: &CableGeometry, eps_w: &[(usize, f64)]) {
-    out.clone_from(&geo.dl0);
+    out.clear();
+    out.reserve_exact(geo.dl0.len());
+    out.extend_from_slice(&geo.dl0);
     for d in &geo.drums {
         let ew = eps_w
             .iter()

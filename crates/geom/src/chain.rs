@@ -561,6 +561,7 @@ impl Kin<'_> {
         }
         for row in out.iter_mut() {
             row.clear();
+            row.reserve_exact(nq);
             row.resize(nq, 0.0);
         }
         self.each_col(b, x, &mut |i, c| {

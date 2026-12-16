@@ -159,6 +159,7 @@ pub fn vecmat(x: V3, m: [&[f64]; 3]) -> Vec<f64> {
 /// storage the caller keeps (rung AL.8, a drum's `dpsi` row).
 pub fn vecmat_into(x: V3, m: [&[f64]; 3], out: &mut Vec<f64>) {
     out.clear();
+    out.reserve_exact(m[0].len());
     out.extend((0..m[0].len()).map(|c| (x[0] * m[0][c] + x[1] * m[1][c]) + x[2] * m[2][c]));
 }
 

@@ -521,6 +521,7 @@ impl Frame {
     pub fn jac_into(&self, x: V3, nq: usize, out: &mut [Vec<f64>; 3]) {
         for row in out.iter_mut() {
             row.clear();
+            row.reserve_exact(nq);
             row.resize(nq, 0.0);
         }
         if let Some(i) = self.dof {
