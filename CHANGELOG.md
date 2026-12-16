@@ -135,6 +135,94 @@ that state; the stick-slip sweeps read as the mechanism's (CONTRIBUTING,
 2.6 s taking 244 least-norm directions after the floor's step where it
 took 79; every other budget within its margin.
 
+### The move's remaining claims, measured and left for the next batch (rung AL.8b)
+
+AL.6 holds the batch's one golden move, so AL.8b lands no code: the two
+other claims on it were built on branches, measured against the binary of
+3c93c0ad in one configuration (callgrind's `Collected` through
+`tools/profile.sh --no-dhat`, the budgets' staged `env -i` run), and are
+recorded here for the next batch with their numbers. `regen-golden
+--dry-run` at 3c93c0ad: 0 of 232 entries change, 0 of 32 smoke files.
+
+**The least-norm (SVD) directions.** At 3c93c0ad nalgebra's SVD
+(`linalg.rs`' `least_norm`, U and V formed) is 26.20 % of 0027's scene
+(11,499,162,753 of 43,889,921,358 instructions; 14,961 directions,
+768,609 each), 15.85 % of issue 0001's minimal scene (123,880,104,207 of
+781,608,178,773; 15,074 directions, after AL.6, which the share AL.1
+measured, 11.65 %, predates), 9.47 % of mk2's cycle to 2.6 s and 0 % of
+r4's stroke (the profiling build, within 0.015 % of the release binary's
+counts). The candidate: LAPACK's `xGELSY` in Involve's own arithmetic, a
+Householder QR of J with column pivoting, the rank read on R's diagonal
+at the SVD's cut (`eps n |R_00|`), and a QR of the trapezoid's transpose
+for the least-norm solution. Its directions agree with the SVD's to 1e-8
+of their size on random systems of rank n, n - 1 and n/2 + 1, and every
+ladder case's known answer holds under it (`cargo test --release -p
+involve --test ladders`, 28 passed). The counts, 3c93c0ad and the
+candidate:
+
+| run | 3c93c0ad | the COD | change |
+|---|---|---|---|
+| 0027's scene | 43,889,909,380 | 37,825,616,405 | -13.82 % |
+| issue 0001's minimal | 781,493,838,357 | 702,353,695,388 | -10.13 % |
+| r4_stroke (budget) | 5,257,998,607 | 5,264,526,011 | +0.124 % |
+| mk2_cycle (budget) | 20,998,917,550 | 19,555,451,595 | -6.87 % |
+| r4_stroke_checked (budget) | 5,422,985,900 | 5,429,510,789 | +0.120 % |
+| contact (budget) | 22,597,051,735 | 35,536,885,090 | +57.26 % |
+| mesh_heavy (budget) | 2,480,421,881 | 2,483,148,639 | +0.110 % |
+| cord_chain (budget) | 5,538,334,980 | 5,538,892,543 | +0.010 % |
+
+A direction costs the COD about 272.5 k instructions on 0027's scene
+where the SVD took 768.6 k (its LU stage less the LU's own share scaled
+by the Newton iterations, over its 15,114 directions). It meets R3's
+10 % on both exhibits (issue 0001's by 0.13 points under callgrind; the
+CPU's own counter reads -11.61 %, 683,928,468,020 -> 604,542,756,107)
+and fails its budget clause (no budget run up by more than 0.03 %) on
+four runs: the mixed-mu contact case takes another path (55,065 ->
+63,695 Newton iterations, 33 -> 54 least-norm directions, 19 -> 42 patch
+re-solves, +57 %), and three of the four runs that take no least-norm
+direction at all (r4's two and mesh_heavy; cord_chain +0.010 %) rise
+0.11 to 0.12 % from the LU path's code alone (`newton_dir`'s LU stage on
+r4: 635,124,467 -> 642,354,145; the version string's `-dirty`, measured
+apart, moves r4 by 1,103). The summary lines it moves: 0027's scene,
+87,042 -> 87,521 Newton iterations, 14,961 -> 15,114 least-norm
+directions, 37 -> 40 patch re-solves; issue 0001's minimal, 45,797 ->
+45,659 steps, 317 -> 179 halved, 182,812 -> 167,774 Newton iterations,
+15,074 -> 8,383 least-norm directions, 195 -> 205 at float64's floor,
+65 -> 56 rescued. Its golden move would be 45 of 232 files of 15 L5 runs
+(`regen-golden --dry-run` against 3c93c0ad's outputs: steps 329,596 ->
+329,589, halvings 162 -> 155, Newton 658,265 -> 657,556; the largest
+changes in `cycles3`, q 2.67e-3, and `cycle_down`, 3.01e-4, both
+stick-slip paths; the other 13 runs within 7e-11 m). What the next batch
+would need first: the contact case's path held (a rank test nearer the
+SVD's, or the SVD kept where the patch's rows are), and `newton_dir`'s
+LU path left compiled as it is.
+
+**The npz writers' deflate.** At 3c93c0ad miniz_oxide's
+`compress_inner` is 9.34 % of r4's stroke (491,357,154) and 17.06 % of
+mk2's cycle to 2.6 s (3,582,935,433). The candidate: the members deflated
+at level 1 (miniz's fast path) where they are at its default 6; storing
+them is measured beside it as the bound.
+
+| run | 3c93c0ad | level 1 | change | stored | change |
+|---|---|---|---|---|---|
+| r4_stroke | 5,257,998,607 | 4,855,218,407 | -7.66 % | 4,719,126,327 | -10.25 % |
+| mk2_cycle | 20,998,917,550 | 17,976,682,499 | -14.39 % | 17,215,058,642 | -18.02 % |
+| r4_stroke_checked | 5,422,985,900 | 5,020,203,042 | -7.43 % | 4,884,111,176 | -9.94 % |
+| contact | 22,597,051,735 | 22,555,279,558 | -0.18 % | 22,526,404,173 | -0.31 % |
+| mesh_heavy | 2,480,421,881 | 2,389,520,907 | -3.66 % | 2,346,502,233 | -5.40 % |
+| cord_chain | 5,538,334,980 | 5,464,644,780 | -1.33 % | 5,432,017,000 | -1.92 % |
+
+Level 1 meets its line (mk2's cycle -14.39 % against 5 %, no budget run
+raised), and every member of r4's and the full mk2 cycle's two npz files
+inflates to the bytes it inflated to before (Python's `zipfile`, 16
+members a file). The files grow: r4's `trajectory.npz` 406,758 ->
+448,239 B and `tendon.npz` 582,510 -> 600,566 B; mk2's 3,657,183 ->
+4,222,394 B and 5,479,240 -> 5,799,954 B (stored: 3.1 MB, 1.3 MB, 36.6 MB
+and 17.9 MB). Its golden move would be 58 of 232 entries, every run's
+`tendon.npz` digest (the arrays unchanged: 0 runs moved in q or tension).
+Of the two, it is the cheaper move for the next batch: no arithmetic
+changes, only the bytes of a deflate stream.
+
 ## 1.25.0 - a scene's guides from its mesh (tag `involve-v1.25.0`, 2026-12-15)
 
 The batch "guides from the mesh" (rungs AK.1-AK.14, AK.13b among them).
