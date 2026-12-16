@@ -738,3 +738,14 @@ AL.8b,2.371,d69f289f
 # budgets.
 AL.9,1.796,8c3b00f8
 AL.9,1.614,bdfe1749
+# AL.11 (the mesh cap: a scene's meshes sized from their files' headers
+# against mesh.memory_most before any is read; no golden moved): the native
+# wall time of `involve run --dry-run` under `env -i`, the median of 11
+# runs, on the release binary built from 96a2ebd7 at a load of about 2: a
+# scene whose two meshes pass the cap (T1/stop with two sparse binary STLs
+# of 5,005,791 and 5,005,790 facets), refused (2) before either is read;
+# then mk2's cycle (tests/golden/L5/cycle/scene.json, its nine meshes of
+# 235,602 facets sized at 101.1 MB, the dry run's heap peak 100.2 MB by
+# DHAT). Not budgets.
+AL.11,0.001,96a2ebd7
+AL.11,0.169,96a2ebd7
