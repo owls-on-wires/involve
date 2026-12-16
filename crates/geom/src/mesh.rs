@@ -620,10 +620,21 @@ impl MeshQuery {
     /// AL.9): emptied and refilled here, so one stack serves a caller's
     /// every point instead of one allocated a point (`inside`'s 26,021
     /// on mk2's cycle to 2.6 s).  The answer does not depend on it.
+    ///
+    /// Inlined always: in [`MeshQuery::nearest`], whose stack is its own
+    /// local, the walk then keeps the stack in registers as it did before
+    /// this rung; called through a reference it was 46.7 M instructions
+    /// (0.095 %) more on `involve guides`' budget (mk2's B, the fitter's
+    /// nearest points), the measurement in the rung's record.
     #[expect(
         clippy::float_cmp,
         reason = "equal distances compare exactly: the tie goes to the lower face, as the Python's argmin"
     )]
+    #[expect(
+        clippy::inline_always,
+        reason = "the walk's stack stays a local in `nearest` only when inlined (the guides budget's count)"
+    )]
+    #[inline(always)]
     fn nearest_in(&self, p: V3, reach: f64, stack: &mut Vec<(u32, f64)>) -> Nearest {
         let none = Nearest {
             sd: f64::INFINITY,
