@@ -74,6 +74,67 @@ Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
 
+## 1.26.0 - in progress (the batch's close writes this section from its record)
+
+### The halving cascade's cause, and the batch's one named golden move (rung AL.6)
+
+Rung AL.5 traced the 413 halvings and 284 rescues of issue 0001's minimal
+scene on 1.25.0 to a defect (its class A): a node whose row is the
+capstan law reads the next span's tension times `e^(mu theta)`, so a
+capstan of seven turns (e 95) into a 0.14 mm span resolves to 95 times
+the span's own `EA / L0 ulp(s)`, 4.45e-7 N, 44.5 times `newton_tol`, with
+no h in it; `Solver::coarse_segment` measured the span without e and let
+no such step stand at its floor, and the floor's test held every row to
+its own float floor where the rescue's `floor_filter` lets a row under
+`newton_tol` stand. AL.6 (5f077370) weighs the coarse segment by the
+largest capstan factor of its two nodes and, where a segment is coarse,
+accepts a stalled Newton whose every row is at its float floor or under
+`newton_tol` (`Solver::floor_accept`, asked only after the stall, AI.11b's
+lesson). The ladder case `capstan_short_span`, red at AL.5 (493 halvings),
+halves none. Issue 0001's minimal scene, before and after on one host:
+413 -> 317 halved, 284 -> 65 rescued, 16,168 -> 15,074 least-norm
+directions, 743 -> 542 stall events, 74.5 -> 53.1 s; what is left is
+AL.5's class B, the slack corner, whose cure is the first solve's method.
+The named golden move, the owner's delegate's word of 2026-12-16
+(4379dad7; ed897f57 is 5f077370's product source):
+
+```
+regen-golden: rung AL.6, binary .../target/release/involve (ed897f57be80), 58 golden runs in 18.8 s, 8 smoke runs in 0.8 s
+cause: the coarse segment weighs a span by its nodes capstan factor, and a stalled step a coarse segment allows stands where every row is at its float floor or under newton_tol (issue 0001s class A halvings)
+before: out/golden/185eeeae4007/golden (232 of 232 files are the digests file's, binary_commit 313fde596183; 0 differ); a file moved below when it moved with the scene's path masked
+
+the golden set (q and tension: tendon.npz's largest |after - before|, m or rad and N)
+  L5/cycle                     summary,tendon,trajectory q   2.38e-4  tension   5.92e-3  steps 4541, halved 11, Newton 14205 -> 14043
+  L5/cycle_down                summary,tendon,trajectory q   5.21e-4  tension   3.71e-2  steps 4539 -> 4538, halved 9 -> 8, Newton 13820 -> 13741
+  L5/cycle_horizontal          summary,tendon,trajectory q   2.56e-4  tension   5.98e-3  steps 4540 -> 4539, halved 10 -> 9, Newton 14206 -> 14080
+  L5/cycles3                   summary,tendon,trajectory q   2.61e-3  tension   2.11e-1  steps 16280, halved 29, Newton 47798 -> 47486
+  L5/push                      summary,tendon,trajectory q   2.38e-4  tension   5.92e-3  steps 3464, halved 6, Newton 9418 -> 9588
+  L5/push_lock_shim            summary,tendon,trajectory q   2.38e-4  tension   5.92e-3  steps 3465 -> 3463, halved 7 -> 5, Newton 9523 -> 9518
+  L5/sweep_mu0.05              summary,tendon,trajectory q   2.38e-4  tension   5.92e-3  steps 10856, halved 11, Newton 23811 -> 22219
+  L5/sweep_mu0.07              summary,tendon,trajectory q   4.64e-3  tension   5.32e-2  steps 10857, halved 12, Newton 30123 -> 29935
+  L5/sweep_mu0.08              summary,tendon,trajectory q   3.27e-4  tension   5.52e-3  steps 10852 -> 10851, halved 7 -> 6, Newton 13599 -> 17425
+  L5/sweep_mu0.09              summary,tendon,trajectory q   1.52e-4  tension   4.00e-3  steps 10852 -> 10851, halved 7 -> 6, Newton 16086 -> 14512
+  L5/sweep_mu0.1               summary,tendon,trajectory q   1.50e-4  tension   4.13e-3  steps 10853 -> 10852, halved 8 -> 7, Newton 12421 -> 13541
+  L5/sweep_mu0.12              events,summary,tendon,trajectory q   1.43e-4  tension   4.21e-3  steps 10854 -> 10852, halved 9 -> 7, Newton 14673 -> 14438
+  L5/sweep_mu0.14              events,summary,tendon,trajectory q   1.39e-4  tension   5.50e-3  steps 10854 -> 10853, halved 9 -> 8, Newton 18381 -> 14458
+  L5/sweep_mu0.15              events,summary,tendon,trajectory q   1.38e-4  tension   2.12e-2  steps 10855, halved 10, Newton 15754 -> 14780
+  moved against the previous outputs: 45 of 232 files, 14 of 58 runs; steps 329606 -> 329596, halvings 172 -> 162, Newton iterations 662319 -> 658265
+  the digests file's entries that change: 45 of 232 (old binary_commit 313fde596183, new ed897f57be80)
+
+the smoke subset (tests/smoke/, against its committed files)
+  moved: 0 of 32 files
+```
+
+Each of the 14 runs takes one step (two in `L5/cycles3`) at its float
+floor that 1.25.0 halved (`at float64's floor` 0 -> 1), and goes on from
+that state; the stick-slip sweeps read as the mechanism's (CONTRIBUTING,
+"Output bytes"). The examples' runs of `capstan_short_span`,
+`handover_corner` and `chain_catch` moved with it (ed897f57). The budget
+`mk2_cycle` is re-based by name (`tests/budgets.toml`, 2026-12-16):
+21,359,005,796 -> 22,652,470,980 instructions (+6.06 %), the cycle to
+2.6 s taking 244 least-norm directions after the floor's step where it
+took 79; every other budget within its margin.
+
 ## 1.25.0 - a scene's guides from its mesh (tag `involve-v1.25.0`, 2026-12-15)
 
 The batch "guides from the mesh" (rungs AK.1-AK.14, AK.13b among them).

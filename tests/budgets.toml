@@ -126,6 +126,25 @@
 # 6,462,095,862 at AL.2), the layout's effect the header measures, inside
 # the margin (AL.2's record gives each budget's count both ways).
 #
+# 2026-12-16 (rung AL.6, 1.26.0; the batch's one named golden move, the
+# owner's delegate's word of that day): mk2_cycle is re-based to the
+# stage's count on the release binary built at 4379dad7 (the move's
+# commit; its product source is 5f077370's, the fix), 22,652,470,980
+# instructions over AL.2's 21,359,005,796 = 1.0606 (+6.06 %), over the
+# margin.  Why: the capstan floor (a coarse segment weighed by its nodes'
+# capstan factor, and a stalled step it allows standing where every row
+# is at its float floor or under newton_tol) takes one step of the cycle
+# at its floor that 1.25.0 halved (`at float64's floor` 0 -> 1, the
+# L5/cycle golden among the 14 runs the move touched), and the cycle to
+# 2.6 s goes on from that state through 244 least-norm directions where it
+# took 79, each an SVD of the step's system (AL.8b's subject), while its
+# Newton iterations fall from 8,093 to 8,039.  The other budgets moved
+# within their margins: r4_stroke +0.029 %, r4_stroke_checked -0.036 %,
+# contact and cord_chain +0.000 %, mesh_heavy -1.071 %, guides_largest
+# +0.736 %, every heap and allocation budget within 0.1 % but
+# mesh_heavy's allocations (-1.644 %).  1.26.0's CHANGELOG section
+# carries the line.
+#
 # AL.2 adds a scene a class where the three runs had none (1.26.0's item
 # 0), each a committed file, `--no-pack` as every run budget, measured on
 # the release binary built at d9be3c4c, whose product source (crates/,
@@ -164,10 +183,10 @@ flags = "--no-check --no-pack"
 # R.8 counted the cycle to t = 2.6 s; the test writes a copy of the scene
 # with this duration beside a link to its meshes
 duration = 2.6
-baseline = 21359005796
-baseline_date = "2026-12-15"
-baseline_commit = "9271dbf5"
-previous_baseline = 20465705932
+baseline = 22652470980
+baseline_date = "2026-12-16"
+baseline_commit = "4379dad7"
+previous_baseline = 21359005796
 measured_v6 = 26632171345
 fail_over = 0.05
 
