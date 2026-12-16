@@ -124,4 +124,5 @@ pub fn scratch(tmp: &str, name: &str) -> PathBuf {
 pub use involve_atomic::sha256::{Sha256, sha256};
 
 pub mod meshgen;
+pub mod scalegen;
 pub mod scenegen;
