@@ -172,6 +172,37 @@
 # d4a8b488's are in the paragraph of 2026-12-15 above, and the earlier
 # ones in theirs.  1.26.0's CHANGELOG section carries the line.
 #
+# 2026-12-16 (rung AL.9, 1.26.0's item 3; storage only, no golden moved:
+# regen-golden --dry-run 0 of 232): the route check finds a span's
+# crossings with a body's mesh from one walk of the whole span, kept while
+# the span has not moved in the body's frame (`KeptFaces`,
+# crates/geom/src/mesh.rs), where it walked the mesh's hierarchy from the
+# root once a piece of 2 r_small (560,442 walks on mk2_cycle, each
+# allocating its stack); the monitors make an event's detail only for an
+# event and key it by index.  The bottleneck: mk2_cycle's mesh query,
+# 2,547,152,333 -> 1,501,506,023 instructions (the BVH's build at load
+# unchanged in both), its blocks 1,106,841 -> 20,483, and the monitors'
+# blocks 884,979 -> 12,978 (AL.9's record, the profiling build by
+# stage).  The budgets that fell past their margin are re-based to this
+# test's count on the release binary built at bdfe1749, each before ->
+# after on the binary of 8c3b00f8 in the same stage (tools/profile.sh):
+# instructions mk2_cycle 20,998,910,227 -> 19,746,874,288 (-5.96 %),
+# mesh_heavy 2,480,423,158 -> 2,370,239,174 (-4.44 %; -8.74 % on its
+# AL.2 baseline, past the margin with AL.8's -3.46 %); allocations
+# r4_stroke 1,842,296 -> 1,669,758, mk2_cycle 4,709,926 -> 2,751,567,
+# r4_stroke_checked 1,886,855 -> 1,703,705, mesh_heavy 399,020 ->
+# 249,949.  The rest moved within their margins and keep their
+# baselines: r4_stroke -1.33 %, r4_stroke_checked -1.33 %, contact
+# -0.003 %, cord_chain +0.0008 % and guides_largest -0.014 % in
+# instructions before -> after (the largest rise, cord_chain's 44 k, under
+# R2's 0.03 %), contact's and guides_largest's allocations -0.008 % and
+# -0.55 %, and every heap within 216 B of its count (the kept lists are
+# dropped at the run's last check, before the outputs are written).  Each
+# run's steps, halved steps, Newton iterations and least-norm directions
+# are unchanged.  `previous_baseline` is, in mk2_cycle's and mesh_heavy's
+# sections, the baseline each replaced (AL.8's; AL.2's for mesh_heavy).
+# 1.26.0's CHANGELOG section carries the line.
+#
 # AL.2 adds a scene a class where the three runs had none (1.26.0's item
 # 0), each a committed file, `--no-pack` as every run budget, measured on
 # the release binary built at d9be3c4c, whose product source (crates/,
@@ -210,10 +241,10 @@ flags = "--no-check --no-pack"
 # R.8 counted the cycle to t = 2.6 s; the test writes a copy of the scene
 # with this duration beside a link to its meshes
 duration = 2.6
-baseline = 20998910001
+baseline = 19746874288
 baseline_date = "2026-12-16"
-baseline_commit = "50ddc33a"
-previous_baseline = 22652470980
+baseline_commit = "bdfe1749"
+previous_baseline = 20998910001
 measured_v6 = 26632171345
 fail_over = 0.05
 
@@ -243,9 +274,10 @@ fail_over = 0.05
 scene = "tests/golden/L5/cycle/scene.json"
 flags = "--no-pack"
 duration = 0.1
-baseline = 2597263749
-baseline_date = "2026-12-15"
-baseline_commit = "9271dbf5"
+baseline = 2370239174
+baseline_date = "2026-12-16"
+baseline_commit = "bdfe1749"
+previous_baseline = 2597263749
 fail_over = 0.05
 
 [instructions.cord_chain]
@@ -348,21 +380,21 @@ baseline_commit = "9271dbf5"
 fail_over = 0.05
 
 [allocations.r4_stroke]
-baseline = 1842296
+baseline = 1669758
 baseline_date = "2026-12-16"
-baseline_commit = "50ddc33a"
+baseline_commit = "bdfe1749"
 fail_over = 0.05
 
 [allocations.mk2_cycle]
-baseline = 4709926
+baseline = 2751567
 baseline_date = "2026-12-16"
-baseline_commit = "50ddc33a"
+baseline_commit = "bdfe1749"
 fail_over = 0.05
 
 [allocations.r4_stroke_checked]
-baseline = 1886855
+baseline = 1703705
 baseline_date = "2026-12-16"
-baseline_commit = "50ddc33a"
+baseline_commit = "bdfe1749"
 fail_over = 0.05
 
 [allocations.contact]
@@ -372,9 +404,9 @@ baseline_commit = "9271dbf5"
 fail_over = 0.05
 
 [allocations.mesh_heavy]
-baseline = 399020
+baseline = 249949
 baseline_date = "2026-12-16"
-baseline_commit = "50ddc33a"
+baseline_commit = "bdfe1749"
 fail_over = 0.05
 
 [allocations.cord_chain]
