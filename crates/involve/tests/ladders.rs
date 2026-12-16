@@ -320,6 +320,7 @@ trait Case: Sync {
 const CASES: &[&dyn Case] = &[
     &DampedHang,
     &CapstanSlip,
+    &CapstanShortSpan,
     &Rigid("tackle"),
     &Rigid("post_wrap"),
     &Rigid("loaded_wrap"),
@@ -4171,10 +4172,6 @@ struct CapstanSlip;
 
 impl CapstanSlip {
     /// (`a_load`, `a_tail`): the load's fall and the tail's rise.
-    #[expect(
-        clippy::many_single_char_names,
-        reason = "the derivation's quantities, named as in the doc"
-    )]
     fn accelerations(scene: &Json) -> (f64, f64) {
         let cab = cable0(scene);
         let nodes = arr(path(cab, &["nodes"]));
@@ -4195,26 +4192,35 @@ impl CapstanSlip {
         ) + 2.0 * PI * w.get("turns").map_or(0.0, num);
         let post = st(body(scene, st(w, "body")), "material");
         let e = (mu(scene, st(cab, "material"), post) * th).exp();
-        let (mm, m) = (mass(scene, "Load"), mass(scene, "Tail"));
-        let ea = num(path(cab, &["EA"]));
-        let g = gravity(scene);
-        let (gl, gt) = (
-            dot(g, axis_of(scene, "Load")),
-            dot(g, axis_of(scene, "Tail")),
-        );
-        assert!(
-            mm * gl > m * gt * e,
-            "the load outweighs the post's hold: it slips"
-        );
-        let mut a2 = (mm * gl - m * e * gt) / (mm + m * e);
-        let mut k = 1.0;
-        for _ in 0..100 {
-            let t2 = m * (gt + a2);
-            k = (1.0 + e * t2 / ea) / (1.0 + t2 / ea);
-            a2 = (mm * gl - m * e * gt) / (mm * k + m * e);
-        }
-        (k * a2, a2)
+        capstan_slip_fall(scene, e)
     }
+}
+
+/// `capstan_slip`'s fall over a post of capstan ratio e (split from
+/// `CapstanSlip::accelerations` at rung AL.5, its arithmetic as it was, for
+/// [`CapstanShortSpan`]'s two vias): (`a_load`, `a_tail`), the load's fall
+/// k a2 and the tail's rise a2, by the fixed point `CapstanSlip`'s doc derives.
+fn capstan_slip_fall(scene: &Json, e: f64) -> (f64, f64) {
+    let cab = cable0(scene);
+    let (mm, m) = (mass(scene, "Load"), mass(scene, "Tail"));
+    let ea = num(path(cab, &["EA"]));
+    let g = gravity(scene);
+    let (gl, gt) = (
+        dot(g, axis_of(scene, "Load")),
+        dot(g, axis_of(scene, "Tail")),
+    );
+    assert!(
+        mm * gl > m * gt * e,
+        "the load outweighs the post's hold: it slips"
+    );
+    let mut a2 = (mm * gl - m * e * gt) / (mm + m * e);
+    let mut k = 1.0;
+    for _ in 0..100 {
+        let t2 = m * (gt + a2);
+        k = (1.0 + e * t2 / ea) / (1.0 + t2 / ea);
+        a2 = (mm * gl - m * e * gt) / (mm * k + m * e);
+    }
+    (k * a2, a2)
 }
 
 impl Case for CapstanSlip {
@@ -4251,6 +4257,120 @@ impl Case for CapstanSlip {
             *out.run.dof("q", "Load").last().unwrap(),
             *out.run.dof("q", "Tail").last().unwrap(),
         ]
+    }
+}
+
+/// Issue 0001's halvings in their smallest form (rung AL.5, 1.26.0's item 2;
+/// the trace is the rung's record, `AL.5-cascade.md`): `capstan_slip`'s load
+/// and tail, the post's wrap replaced by two vias on the post, the first a
+/// capstan of `turns` 7 (the exhibit's A, its cords' node 6) and the second
+/// 0.14 mm beside it, frictionless (the exhibit's B seated at home, its via
+/// that far from A's), so the cord slips over the capstan into a span of
+/// 0.14 mm on the tail's side.  The physics is `capstan_slip`'s: with e the
+/// product over the vias of e^(mu (bend + 2 pi turns)) (the angle between the
+/// spans in and out by atan2, `mu` the friction table's for the cord and the
+/// via's material), M g > m g e, so the load falls at k a2 and the tail rises
+/// at a2, [`capstan_slip_fall`]'s fixed point, and from rest the load has
+/// travelled k a2 T^2 / 2 at T and the tail -a2 T^2 / 2; the error and its
+/// tolerance are `capstan_slip`'s (a h T / 2 exactly, held to a h T).  These
+/// rows hold on 1.25.0's solver: the case is live.
+///
+/// What is red is the step (`a_capstan_into_a_short_span_slips_with_no_step_halved`,
+/// ignored until rung AL.6): while the cord slips, the capstan's node row
+/// reads the short span's tension times e, `P_a - e P_b` ([`CapstanShortSpan::floor`]),
+/// and that tension resolves no finer than one double of a material
+/// coordinate s at the span's ends, `EA (1 + beta / h) / L0 ulp(s)`, so the
+/// row resolves no finer than e times it, rho: 95.1 x 5900 N / 0.14 mm x
+/// 2^-53 m = 4.45e-7 N, 44.5 times `newton_tol`, the exhibit's own numbers
+/// (its cords' segment 6, 0.140 to 0.154 mm, e 93.9 to 95.1).  With the cord
+/// undamped (beta 0) rho has no h in it, so no halving of the step lowers
+/// it: the halvings that can help are none, and the derived count is 0.
+/// 1.25.0's solver halves 493 of its 500 clock steps and rescues 941 parts,
+/// each failed solve's worst row the capstan's node (the rung's record).
+struct CapstanShortSpan;
+
+impl CapstanShortSpan {
+    /// The line's nodes in the world, as laid.
+    fn points(scene: &Json) -> Vec<[f64; 3]> {
+        arr(path(cable0(scene), &["nodes"]))
+            .iter()
+            .map(|nd| node_world(scene, nd))
+            .collect()
+    }
+
+    /// Each inner via's capstan ratio, e^(mu (bend + 2 pi turns)), in the
+    /// line's order (node 1 the capstan, node 2 the span's far via).
+    fn ratios(scene: &Json) -> Vec<f64> {
+        let cab = cable0(scene);
+        let nodes = arr(path(cab, &["nodes"]));
+        let p = Self::points(scene);
+        (1..nodes.len() - 1)
+            .map(|k| {
+                let nd = &nodes[k];
+                assert_eq!(st(nd, "type"), "via", "the line's inner nodes are vias");
+                // the angle between the spans in and out, by atan2 (as `Hoist`'s)
+                let (ui, uo) = (unit(sub(p[k], p[k - 1])), unit(sub(p[k + 1], p[k])));
+                let bend = norm(cross(ui, uo)).atan2(dot(ui, uo));
+                let mat = nd.get("material").map_or_else(
+                    || st(body(scene, st(nd, "body")), "material"),
+                    |m| m.as_str().unwrap_or_default(),
+                );
+                let turns = nd.get("turns").map_or(0.0, num);
+                (mu(scene, st(cab, "material"), mat) * (bend + 2.0 * PI * turns)).exp()
+            })
+            .collect()
+    }
+
+    /// The capstan node row's float resolution rho (N) at the scene's step h,
+    /// with its factors: (rho, e, `EA (1 + beta / h)`, `L0`, ulp(s)).  The
+    /// span's rest length `L0` is its laid length over 1 + its pretension
+    /// over `EA`; the material coordinate s at its two ends is the rest
+    /// length from the cord's start (the load's end, s = 0) to each, and its
+    /// double the larger's ulp (`Solver::coarse_segment`'s measure); e is the
+    /// capstan's own ratio, the factor the node row puts on the span's
+    /// tension.
+    fn floor(scene: &Json, h: f64) -> (f64, f64, f64, f64, f64) {
+        let cab = cable0(scene);
+        let ea = num(path(cab, &["EA"]));
+        let beta = cab.get("damping").map_or(0.0, num);
+        let pre = common::nums(path(cab, &["pretension"]));
+        let p = Self::points(scene);
+        let rest = |j: usize| norm(sub(p[j + 1], p[j])) / (1.0 + pre[j] / ea);
+        let (s1, l0) = (rest(0), rest(1));
+        let s = s1.max(s1 + l0);
+        let ulp = s.next_up() - s;
+        let e = Self::ratios(scene)[0];
+        let stiff = ea * (1.0 + beta / h);
+        (e * stiff / l0 * ulp, e, stiff, l0, ulp)
+    }
+}
+
+impl Case for CapstanShortSpan {
+    fn name(&self) -> &'static str {
+        "capstan_short_span"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Convergence]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let e: f64 = Self::ratios(scene).iter().product();
+        let (al, at) = capstan_slip_fall(scene, e);
+        let t = num(path(scene, &["scenario", "duration"]));
+        vec![
+            Expected {
+                quantity: "load's travel at the end (m)",
+                value: al * t * t / 2.0,
+                tol: al * h * t,
+            },
+            Expected {
+                quantity: "tail's travel at the end (m)",
+                value: -at * t * t / 2.0,
+                tol: at * h * t,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        CapstanSlip.read(out)
     }
 }
 
@@ -27894,6 +28014,85 @@ fn handover_corners_crawl_halves_each_failed_clock_step_at_most_solver_halvings_
     assert!(
         halvings <= per * failed,
         "{name}: {halvings} halvings over {failed} clock steps that failed at h, over {per} each: the crawl is back"
+    );
+}
+
+/// Rung AL.5's red case (1.26.0's item 2, part 1; the trace is the rung's
+/// record, `AL.5-cascade.md`): [`CapstanShortSpan`] run at its step h, the
+/// halvings it takes held to the count its derivation gives, none.  The
+/// derivation, from the scene's numbers (nothing is a literal): the capstan's
+/// node row resolves no finer than rho = e `EA` (1 + beta / h) / `L0` ulp(s)
+/// ([`CapstanShortSpan::floor`]), which is over `newton_tol` (asserted: the
+/// case stands at the floor), and with beta 0 has no h in it (asserted: the
+/// same at the halving's floor, h / 2^`HALVINGS`), so every level of a step's
+/// halving tree meets the same rho and no halving lowers what h could not.
+/// 1.25.0's solver halves each slipping step all the same, for want of the
+/// node's factor e in `Solver::coarse_segment` (it reads the span's own
+/// `EA / L0 ulp(s)`, 4.68e-9 N, under `newton_tol`) and of a floor test that
+/// lets rows already under `newton_tol` stand (`linalg::at_float_floor` holds
+/// every row to its own floor); the rescue's `floor_filter` accepts the same
+/// iterates.  Ignored until rung AL.6 fixes the cause or bounds it; the table
+/// it prints on 1.25.0 is the rung's record.
+#[test]
+#[ignore = "red until rung AL.6: 1.25.0's solver halves capstan_short_span's slipping steps at the capstan node row's float resolution, which no halving lowers (AL.5's trace)"]
+fn a_capstan_into_a_short_span_slips_with_no_step_halved() {
+    let name = "capstan_short_span";
+    let scene = folder(name).join("scene.json");
+    let sc = read_json(&scene);
+    let (h, tol) = (step_of(&sc), newton_tol_of(&sc));
+    let (rho, e, stiff, l0, ulp) = CapstanShortSpan::floor(&sc, h);
+    println!(
+        "{name}: rho = e EA (1 + beta / h) / L0 ulp(s) = {e:.4} x {stiff} N / {l0:.6e} m x {ulp:.4e} m \
+         = {rho:.4e} N, {:.2} times newton_tol {tol:e} N",
+        rho / tol
+    );
+    assert!(
+        rho > tol,
+        "{name}: the capstan's node row resolves to {rho:e} N, under newton_tol {tol:e} N: the \
+         case no longer stands at the floor it is written for"
+    );
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the limit is a small whole count"
+    )]
+    let deepest = h / f64::from(1u32 << (limit("halvings") as u32));
+    let at_floor = CapstanShortSpan::floor(&sc, deepest).0;
+    assert!(
+        (at_floor - rho).abs() <= f64::EPSILON * rho,
+        "{name}: the node row's resolution moves with the step ({rho:e} N at h, {at_floor:e} N \
+         at h / 2^HALVINGS): the derivation's 'no halving lowers it' no longer holds"
+    );
+    let t0 = Instant::now();
+    let out = run(&scene, &flags(name), "capstan-short-span-red");
+    let summary = String::from_utf8_lossy(&out.bytes[3].1).into_owned();
+    let rescued = summary
+        .lines()
+        .find_map(|l| {
+            l.strip_prefix("- ")?
+                .split_once(" steps solved by the rescue")
+        })
+        .map_or("0".to_string(), |(n, _)| n.to_string());
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a step count, far below 2^53: exact in f64"
+    )]
+    let row = Row {
+        case: name,
+        quantity: format!(
+            "steps halved at h (rho {:.1} x newton_tol, no h in it; {rescued} rescued)",
+            rho / tol
+        ),
+        expected: 0.0,
+        got: out.run.halvings as f64,
+        tol: 0.0,
+    };
+    print!("{}", table(&[&row], t0));
+    assert!(
+        row.pass(),
+        "{name}: {} steps halved at h, where the capstan's node row stands at its float \
+         resolution ({rho:e} N), which no halving lowers: the derived count is 0",
+        out.run.halvings
     );
 }
 
