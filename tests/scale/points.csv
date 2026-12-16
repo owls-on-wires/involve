@@ -1,0 +1,29 @@
+# The scale ladder's measured points (rung AL.3, 1.26.0's item 1), read by
+# crates/involve/tests/scale.rs, which fits them and prints the record's
+# table. One row a family's size: involve_testkit::scalegen's scene
+# (target/release/scalegen FAMILY N 0.03 DIR), measured by
+#   tools/profile.sh --flags "--no-pack" --duration D DIR/scene/scene.json
+# at D = 0.01 s (steps_t0, instructions_t0: callgrind) and D = 0.03 s
+# (steps_t, instructions_t: callgrind; heap_t_gmax: DHAT's bytes at t-gmax),
+# start checks on, on the release binary of 910608c7 (whose product source
+# is 1.25.0's, 9271dbf5). mesh 262144's two counts are a second pair of
+# runs (AL.3's record: the first 0.03 s count came out 1.30 G below its
+# repeat). Measured, not derived: a rung that changes a cost re-measures
+# its family's four rows with the same command.
+family,n,steps_t0,instructions_t0,steps_t,instructions_t,heap_t_gmax
+chain,64,100,717672075,300,1971837213,1667992
+chain,128,100,2729167499,300,7778228063,4253102
+chain,256,100,13088332797,300,38128572016,12176686
+chain,512,100,72810136653,300,213898404677,39033902
+drum,16,100,309909274,300,843114633,792574
+drum,32,100,1572530924,300,4560058310,1580944
+drum,64,100,10475386419,300,31007821326,4422256
+drum,128,100,77015736774,300,229154881467,13939200
+contacts,32,100,1029155136,300,1516143214,14767354
+contacts,64,100,1877561730,300,3926572029,14982522
+contacts,128,100,5520968487,300,13911003924,15413090
+contacts,256,100,28435165836,300,73784315493,38368956
+mesh,4096,100,588615758,300,603554872,10507240
+mesh,16384,100,1498722928,300,1513714430,21555688
+mesh,65536,100,12695535480,300,12710753629,102361576
+mesh,262144,100,173373598645,300,173389744096,389818856

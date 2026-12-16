@@ -635,3 +635,14 @@ AL.2,1.53,9271dbf5
 AL.2,0.31,9271dbf5
 AL.2,0.45,9271dbf5
 AL.2,0.048,9271dbf5
+# AL.3 (1.26.0's item 1, the scale ladder): the release binary of
+# 910608c7 (product source 9271dbf5's, 1.25.0), the native wall time of
+# tools/profile.sh's run of each family's largest size to 0.03 s (300
+# steps, start checks on, --no-pack), one run each beside callgrind and
+# DHAT on a loaded host (12 measurements at once): chain 512, drum 128,
+# contacts 256, mesh 262144 (its repeat, a load of 4). The counts are
+# tests/scale/points.csv's. Not budgets.
+AL.3,27.78,910608c7
+AL.3,10.70,910608c7
+AL.3,10.62,910608c7
+AL.3,6.72,910608c7
