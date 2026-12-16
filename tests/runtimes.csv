@@ -725,3 +725,16 @@ AL.8b,0.422,3c93c0ad
 AL.8b,0.387,6b77ec23
 AL.8b,2.786,3c93c0ad
 AL.8b,2.371,d69f289f
+# AL.9 (the route check's candidate lists kept, one walk of a span's whole
+# segment where there was one a piece, and the monitors' per-check
+# allocations; storage only, no golden moved): the native wall time of one
+# `involve run` of mk2's cycle (tests/golden/L5/cycle/scene.json with
+# scenario.duration 2.6, the mk2_cycle budget's run) `--no-check --no-pack
+# --force -q` under `env -i`, the median of 11 runs, on the release binary
+# built from 8c3b00f8 (before) and from bdfe1749 (after), alternating on
+# the same host at a load of about 16 (the budgets test running beside
+# them). The counts are the record's (callgrind, 20,998,910,227 and
+# 19,746,879,358 instructions; DHAT, 4,709,926 and 2,751,567 blocks). Not
+# budgets.
+AL.9,1.796,8c3b00f8
+AL.9,1.614,bdfe1749
