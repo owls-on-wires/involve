@@ -4261,8 +4261,10 @@ impl Case for CapstanSlip {
 }
 
 /// Issue 0001's halvings in their smallest form (rung AL.5, 1.26.0's item 2;
-/// the trace is the rung's record, `AL.5-cascade.md`): `capstan_slip`'s load
-/// and tail, the post's wrap replaced by two vias on the post, the first a
+/// the trace is the rung's record, `AL.5-cascade.md`): a load of 0.2 kg and a
+/// light tail of 1 g, as `capstan_slip`'s physics has them (its tail is 0.1
+/// kg, its cord EA 2000 N and damped; this one's EA 5900 N, undamped), the
+/// post's wrap replaced by two vias on the post, the first a
 /// capstan of `turns` 7 (the exhibit's A, its cords' node 6) and the second
 /// 0.14 mm beside it, frictionless (the exhibit's B seated at home, its via
 /// that far from A's), so the cord slips over the capstan into a span of
@@ -4273,10 +4275,10 @@ impl Case for CapstanSlip {
 /// at a2, [`capstan_slip_fall`]'s fixed point, and from rest the load has
 /// travelled k a2 T^2 / 2 at T and the tail -a2 T^2 / 2; the error and its
 /// tolerance are `capstan_slip`'s (a h T / 2 exactly, held to a h T).  These
-/// rows hold on 1.25.0's solver: the case is live.
+/// rows held on 1.25.0's solver too: the case is live.
 ///
-/// What is red is the step (`a_capstan_into_a_short_span_slips_with_no_step_halved`,
-/// ignored until rung AL.6): while the cord slips, the capstan's node row
+/// What was red is the step (`a_capstan_into_a_short_span_slips_with_no_step_halved`,
+/// green since rung AL.6): while the cord slips, the capstan's node row
 /// reads the short span's tension times e, `P_a - e P_b` ([`CapstanShortSpan::floor`]),
 /// and that tension resolves no finer than one double of a material
 /// coordinate s at the span's ends, `EA (1 + beta / h) / L0 ulp(s)`, so the
@@ -4285,8 +4287,11 @@ impl Case for CapstanSlip {
 /// (its cords' segment 6, 0.140 to 0.154 mm, e 91.2 to 95.1).  With the cord
 /// undamped (beta 0) rho has no h in it, so no halving of the step lowers
 /// it: the halvings that can help are none, and the derived count is 0.
-/// 1.25.0's solver halves 493 of its 500 clock steps and rescues 941 parts,
-/// each failed solve's worst row the capstan's node (the rung's record).
+/// 1.25.0's solver took 493 halvings (483 of its 500 clock steps failing at
+/// h) and rescued 941 parts, each failed solve's worst row the capstan's node
+/// (AL.5's record); since rung AL.6, whose coarse segment weighs the span by
+/// the node's factor e and lets a stalled step stand where every row is at
+/// its float floor or under `newton_tol`, it takes its 500 clock steps whole.
 struct CapstanShortSpan;
 
 impl CapstanShortSpan {
@@ -28026,15 +28031,14 @@ fn handover_corners_crawl_halves_each_failed_clock_step_at_most_solver_halvings_
 /// case stands at the floor), and with beta 0 has no h in it (asserted: the
 /// same at the halving's floor, h / 2^`HALVINGS`), so every level of a step's
 /// halving tree meets the same rho and no halving lowers what h could not.
-/// 1.25.0's solver halves each slipping step all the same, for want of the
-/// node's factor e in `Solver::coarse_segment` (it reads the span's own
-/// `EA / L0 ulp(s)`, 4.68e-9 N, under `newton_tol`) and of a floor test that
-/// lets rows already under `newton_tol` stand (`linalg::at_float_floor` holds
-/// every row to its own floor); the rescue's `floor_filter` accepts the same
-/// iterates.  Ignored until rung AL.6 fixes the cause or bounds it; the table
-/// it prints on 1.25.0 is the rung's record.
+/// 1.25.0's solver halved each slipping step all the same (493 halvings),
+/// for want of the node's factor e in `Solver::coarse_segment` (it read the
+/// span's own `EA / L0 ulp(s)`, 4.68e-9 N, under `newton_tol`) and of a floor
+/// test that lets rows already under `newton_tol` stand
+/// (`linalg::at_float_floor` holds every row to its own floor; the rescue's
+/// `floor_filter` accepted the same iterates).  Rung AL.6 put both in, and
+/// the case halves none.
 #[test]
-#[ignore = "red until rung AL.6: 1.25.0's solver halves capstan_short_span's slipping steps at the capstan node row's float resolution, which no halving lowers (AL.5's trace)"]
 fn a_capstan_into_a_short_span_slips_with_no_step_halved() {
     let name = "capstan_short_span";
     let scene = folder(name).join("scene.json");
@@ -28080,7 +28084,7 @@ fn a_capstan_into_a_short_span_slips_with_no_step_halved() {
     let row = Row {
         case: name,
         quantity: format!(
-            "steps halved at h (rho {:.1} x newton_tol, no h in it; {rescued} rescued)",
+            "steps halved (rho {:.1} x newton_tol, no h in it; {rescued} rescued)",
             rho / tol
         ),
         expected: 0.0,

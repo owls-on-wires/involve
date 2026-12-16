@@ -964,6 +964,14 @@ pub struct Solver {
     /// guard, `a_smoothed_rescue_is_counted_and_written_with_its_third_pass`,
     /// and the arming's own test).
     pub(crate) rescue_armed: usize,
+    /// Which measure a stalled step stands at its float floor by: rung AL.6's
+    /// ([`Floor::Capstan`]), a coarse segment read through its nodes' capstan factor
+    /// ([`Solver::coarse_segment`]) and the floor filter's acceptance where
+    /// one is coarse ([`Solver::floor_accept`]).  Always that; the third
+    /// pass's guard (`a_smoothed_rescue_is_counted_and_written_with_its_third_pass`)
+    /// sets `Floor::Before` to run `handover_corner` as 1.25.0 did, since
+    /// no ladder case reaches the rescue's third pass with AL.6's.
+    pub(crate) capstan_floor: Floor,
     /// The smoothing of the rescue's third pass (rung G.3b,
     /// `Solver::smooth_newton`), in N: the `mu` of `smooth_max`, applied to
     /// every node row's two corners and every undamped segment's tension
@@ -1371,6 +1379,19 @@ impl Halving {
 fn capstan(mu: f64, theta: f64) -> f64 {
     let theta = if theta < 0.0 { 0.0 } else { theta };
     (mu * theta).exp()
+}
+
+/// The measure a stalled step stands at its float floor by
+/// (`Solver::capstan_floor`, rung AL.6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Floor {
+    /// Rung AL.6's: a coarse segment read through its nodes' capstan factor,
+    /// and the floor filter's acceptance where a segment is coarse.
+    Capstan,
+    /// 1.25.0's: the segment's own tension, every row at its own floor
+    /// (unit tests only, to reach the rescue's third pass).
+    #[cfg(test)]
+    Before,
 }
 
 /// One closed cord's wrap rezoned after a step (rung AF.5,
@@ -1790,6 +1811,7 @@ impl Solver {
             rescue: Rescue::Off,
             armed: 0,
             rescue_armed: RESCUE_ARMED,
+            capstan_floor: Floor::Capstan,
             smooth: 0.0,
             sig: Vec::new(),
             seg_prev: Vec::new(),
@@ -5537,11 +5559,22 @@ impl Solver {
     }
 
     /// The first taut segment (cable, segment) whose tension one double of a
-    /// material coordinate at its ends moves by `newton_tol` or more (rung
-    /// C.2, [`Solver::floor_may`]): its rest length `L0 = s[j + 1] - s[j]`
-    /// resolves to `ulp` of the larger end, so its strain to that over
-    /// `L0`, and its tension to `EA (1 + beta / h) / L0` times it.  None
-    /// where every taut segment resolves finer.
+    /// material coordinate at its ends moves, in a row that reads it, by
+    /// `newton_tol` or more (rung C.2, [`Solver::floor_may`]): its rest
+    /// length `L0 = s[j + 1] - s[j]` resolves to `ulp` of the larger end, so
+    /// its strain to that over `L0`, and its tension to `EA (1 + beta / h) /
+    /// L0` times it; a node either side whose row is the capstan law reads
+    /// that tension times its factor `e^(mu theta)` (`P_a - e P_b`), so the
+    /// row resolves to the largest such factor times it (rung AL.6, issue
+    /// 0001's cascade: a 7-turn capstan, e = 95, into a 0.14 mm span, EA
+    /// 5904 N, resolves to 95 x 4.68e-9 = 4.45e-7 N, 44.5 times
+    /// `newton_tol`, with no h in it; measured without e, 4.68e-9 N, the
+    /// span read fine and every such step went down the halving tree,
+    /// AL.5's class A, 159 of the exhibit's 413 halvings and 200 of its 284
+    /// rescues).  A node whose row holds its coordinate (a sleeve's, a
+    /// tooth's) reads no tension and weighs nothing; a momentum row reads
+    /// the tension once, so the weight is at least 1.  None where every
+    /// taut segment resolves finer.
     fn coarse_segment(&self, ev: &Eval, h: f64) -> Option<(usize, usize)> {
         let tol = self.model.newton_tol;
         for (ci, (c, sg)) in self.model.cables.iter().zip(&ev.segs).enumerate() {
@@ -5549,12 +5582,23 @@ impl Solver {
                 continue;
             }
             let sn = Self::s_nodes(c, &ev.geo[ci], &ev.s1, &self.s_off);
+            let th = &ev.geo[ci].theta;
             for j in 0..c.k {
                 if sg.p[j] <= 0.0 {
                     continue;
                 }
+                let weight = c
+                    .inner_nodes()
+                    .filter(|&(k, sa, sb, _)| {
+                        self.capstan_floor == Floor::Capstan
+                            && (sa == j || sb == j)
+                            && c.sleeve.is_none()
+                            && !c.teeth[k]
+                    })
+                    .map(|(k, ..)| capstan(c.mu[k], th[k]))
+                    .fold(1.0, f64::max);
                 let du = crate::linalg::ulp(sn[j].abs().max(sn[j + 1].abs()));
-                if c.ea * (1.0 + c.beta / h) / sg.l0[j] * du >= tol {
+                if weight * c.ea * (1.0 + c.beta / h) / sg.l0[j] * du >= tol {
                     return Some((ci, j));
                 }
             }
@@ -5583,6 +5627,20 @@ impl Solver {
     /// so no step any run committed then was decided differently: the
     /// golden digests held (and hold since rung S.3: no golden run stalls
     /// on a step with a damped cord taut).
+    ///
+    /// And (rung AL.6, issue 0001's cascade) where a coarse segment allows
+    /// the step ([`Solver::coarse_segment`]), as the rescue's Newton
+    /// accepts it (rung G.3, [`Solver::floor_filter`]): every row at its
+    /// float floor or under `newton_tol`.  `at_float_floor` holds every
+    /// row to its own floor, so a row far under the tolerance but over its
+    /// floor refused the step: a stop's force of about 1e-24 N against a
+    /// floor of 1e-39 N in 541 of the exhibit's 697 failed first solves,
+    /// whose capstan rows stood at their 4.45e-7 N floor, each such step
+    /// halved and rescued while its rescue took the same iterate.  Asked
+    /// only here, on a Newton that stalled (rung AI.11b's lesson, exhibit
+    /// 0033: a floor test asked at every iterate takes steps a converging
+    /// Newton would have gone past), and only where a segment is coarse,
+    /// so a step no coarse segment explains is halved as before.
     fn floor_accept(&mut self, r: &[f64], jm: &[f64], x: &[f64], ev: &Eval, ctx: &Ctx) -> bool {
         let fixed = if self.positions_reach {
             self.fixed_reach(ev, ctx, r.len())
@@ -5590,7 +5648,10 @@ impl Solver {
             zeros(r.len())
         };
         let ok = crate::linalg::at_float_floor(jm, r, x, &fixed)
-            || self.coarse_solved((r, jm, x), ev, ctx, &self.coarse_gap_rows(ev, ctx, r.len()));
+            || self.coarse_solved((r, jm, x), ev, ctx, &self.coarse_gap_rows(ev, ctx, r.len()))
+            || (self.capstan_floor == Floor::Capstan
+                && self.coarse_segment(ev, ctx.h).is_some()
+                && max_abs(&self.floor_filter(r, jm, x, ev, ctx)) < self.model.newton_tol);
         if ok {
             self.counters.at_floor += 1;
         }
@@ -9279,7 +9340,10 @@ mod tests {
     /// two passes stop at 0.692223 s, run in a child process with
     /// `INVOLVE_TELEMETRY` set, as the test above runs `friction_handover`,
     /// with the rescue's arming off (rung H.3, `Solver::rescue_armed` 0: armed,
-    /// the first pass answers every step at depth 1 and none reaches the third).
+    /// the first pass answers every step at depth 1 and none reaches the third)
+    /// and 1.25.0's floor (rung AL.6, `Solver::capstan_floor` at
+    /// `Floor::Before`: with AL.6's, the case's stalled steps stand at their
+    /// floor and the third pass is not reached by any ladder case).
     /// The test fails where the run stops, where `Counters::smoothed` is
     /// zero, where the `solver.rescue` events with `passes` 3 and `solved`
     /// 1 are not as many as `smoothed`, or where `smoothed` is more than
@@ -9303,7 +9367,17 @@ mod tests {
             // unarmed (rung H.3): since the rescue is tried at depth 1 after a rescue, its first
             // pass answers every one of the case's steps and the third pass is not reached; run as
             // 1.7.1 ran it, the third pass is still what carries the case past 0.692223 s
-            let c = unarmed(&sc);
+            // and with 1.25.0's floor (rung AL.6, `Solver::capstan_floor` at `Floor::Before`):
+            // AL.6's lets the case's stalled steps stand at their floor before any rescue (it
+            // rescues 3 steps unarmed, none by the third pass), and no ladder case reaches the
+            // third pass with it
+            let mut p = crate::run::prepare(&sc, None, None).unwrap();
+            p.solver_mut().rescue_armed = 0;
+            p.solver_mut().capstan_floor = super::Floor::Before;
+            let r = p.run(&mut |_: &Solver, _: bool| {}, &mut |_: &Solver| None);
+            assert!(r.error.is_none(), "{:?}", r.error);
+            let c = r.solver.counters;
+            assert_eq!(c.early, 0, "unarmed, a rescue above the floor: {c:?}");
             println!("counters {} {}", c.rescued, c.smoothed);
             return;
         }
@@ -10701,6 +10775,31 @@ mod tests {
         let mut sol = hang(0.0, None);
         sol.model.newton_tol = 1e-300;
         assert_eq!(sol.coarse_segment(&sol.last, sol.model.h), None);
+    }
+
+    /// Rung AL.6's capstan factor in the coarse segment (issue 0001's cascade,
+    /// `tests/ladders/capstan_short_span`): the 0.14 mm span after a 7-turn
+    /// capstan via (mu 0.1), EA 5900 N, resolves to `EA / L0 ulp(s)`, under
+    /// `newton_tol`, so it read fine; the capstan's node row reads it times
+    /// `e^(mu theta)`, 95, which is over.  As laid the segment is taut: with
+    /// the factor it is coarse, without it (`capstan_floor` at
+    /// `Floor::Before`, 1.25.0's measure) not, each against the derivation
+    /// from the laid state.
+    #[test]
+    fn a_coarse_segment_weighs_its_tension_by_its_nodes_capstan_factor() {
+        let text = include_str!("../../../tests/ladders/capstan_short_span/scene.json");
+        let sc = involve_scene::Scene::parse(text, None).unwrap();
+        let mut sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
+        let (h, tol) = (sol.model.h, sol.model.newton_tol);
+        let (c, sg) = (&sol.model.cables[0], &sol.last.segs[0]);
+        assert!(sg.p[1] > 0.0, "the short span is taut as laid");
+        let sn = Solver::s_nodes(c, &sol.last.geo[0], &sol.last.s1, &sol.s_off);
+        let own = c.ea / sg.l0[1] * ulp(sn[1].abs().max(sn[2].abs()));
+        let e = super::capstan(c.mu[1], sol.last.geo[0].theta[1]);
+        assert!(own < tol && e * own >= tol, "{own:e} x {e} against {tol:e}");
+        assert_eq!(sol.coarse_segment(&sol.last, h), Some((0, 1)));
+        sol.capstan_floor = super::Floor::Before;
+        assert_eq!(sol.coarse_segment(&sol.last, h), None);
     }
 
     /// Rung AI.11b's gap reach (`coord_reach`, GitHub #28's full scene): a gap row resolves

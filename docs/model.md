@@ -3473,7 +3473,18 @@ every equation balances there, by Newton's method.
   that does not fall as the step is halved (a cord with an `EA` of a
   million newtons and a segment of 0.14 mm at 0.16 m of cord resolves to
   2e-7 N, twenty times the default `newton_tol`; halving it to the
-  floor took each step 511 solves). The bodies' positions a residual
+  floor took each step 511 solves). Since 1.26.0 that tension is read
+  through the rows that read it: a node whose row is the capstan law
+  holds one segment's tension times `e^(mu theta)`, so the segment
+  resolves to the largest such factor of its two nodes times the above
+  (a capstan via of seven turns, its factor e 95, into a 0.14 mm span of a
+  cord of `EA` 5900 N: 95 times 4.7e-9 N, 4.5e-7 N, where the span's own
+  4.7e-9 N read finer than the tolerance and each such step went down the
+  halving tree; the mast lowering of the 1.7.1 issue took 413 halvings and
+  284 rescues on 1.25.0, fewer than a third of those rescues since), and
+  such a step stands where every residual is at its float floor or under
+  `newton_tol`, as the rescue's Newton judges it. The bodies' positions a
+  residual
   depends on are a cord's ends and, since 1.23.1, a
   spring's, a damper's and a force law's: each acts along the line
   between two world points, so one double of each end's largest
@@ -3757,6 +3768,10 @@ coarser than the tolerance, the dog's force against the closed form),
 `a_residual_at_float64s_floor_is_accepted`,
 `a_cord_too_stiff_for_newton_tol_is_not_halved_to_the_floor`,
 `a_coarse_segment_is_one_double_of_its_ends_over_the_tolerance`,
+`a_coarse_segment_weighs_its_tension_by_its_nodes_capstan_factor`,
+`tests/ladders/capstan_short_span/` (rung AL.6: a capstan into a 0.14 mm
+span, its slip taken with no step halved,
+`a_capstan_into_a_short_span_slips_with_no_step_halved`),
 `indeterminate_pair_takes_the_least_norm_step`,
 `the_floor_line_says_what_the_check_proves`,
 `exit_1_a_run_that_stopped`,
@@ -3776,7 +3791,7 @@ drill, past its stop of before),
 `fourteens_minimal_stops_on_a_friction_row_past_its_stop` (its issue's
 minimal, whose stop at a wheel's rest under friction the reach does not
 decide),
-`a_cords_run_depends_on_the_positions_reach`,
+`a_cords_run_at_its_float_floor_runs_without_the_positions_reach`,
 `docs/examples/9-counterweight/claims.json` (the long undamped run),
 `a_long_runs_frames_are_counted_steps`, `steps_to_counts_a_frames_steps`,
 `an_interrupt_at_a_fixed_step_writes_every_file_marked_stopped`,
