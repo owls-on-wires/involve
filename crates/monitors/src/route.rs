@@ -115,7 +115,7 @@ use std::collections::{BTreeMap, HashSet};
 use involve_geom::consts::{
     FOLD_MARGIN, ROUTE_CLEARANCE_RADII, ROUTE_DEPTH_RADII, ROUTE_REACH, STOP_PAST, TANGENT_TOL,
 };
-use involve_geom::mesh::MeshQuery;
+use involve_geom::mesh::{KeptFaces, MeshQuery};
 use involve_geom::num::{V3, add, dot, norm, np_round15, py_max, py_min, rowmat, scale, sub};
 use involve_tendon::Solver;
 
@@ -125,12 +125,15 @@ use crate::motor::MotorMonitor;
 /// An event's identity while it holds (`RouteMonitor.active`'s keys).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Key {
-    /// ("unwrap", cable, node): a wrap's or a drum's.
-    Unwrap(String, usize),
+    /// ("unwrap", cable, node): a wrap's or a drum's.  The cables and
+    /// bodies are named by their indices in the model (rung AL.9: a name
+    /// cloned into a key at every frame was a block a key; the names are
+    /// unique, the scene's check, so an index is the same identity).
+    Unwrap(usize, usize),
     /// ("fold", cable, node).
-    Fold(String, usize),
+    Fold(usize, usize),
     /// ("over", cable, segment).
-    Over(String, usize),
+    Over(usize, usize),
     /// ("stop", stop index).
     Stop(usize),
     /// A spring beyond its travel (rung E.3), by its index.
@@ -139,11 +142,11 @@ enum Key {
     /// model's joint springs.
     JointSpring(usize),
     /// ("through", cable, segment, body).
-    Through(String, usize, String),
+    Through(usize, usize, usize),
     /// A twisted segment slack (rung J.3), by its cable and segment.
-    TwistSlack(String, usize),
+    TwistSlack(usize, usize),
     /// A runner at its track's end (rung K.6), by its cable and node.
-    RunnerEnd(String, usize),
+    RunnerEnd(usize, usize),
     /// A contact past its gap (rung Y.6, `contact_past`), by its index in
     /// the model's contacts.
     ContactPast(usize),
@@ -152,7 +155,7 @@ enum Key {
     LawPast(usize),
     /// A closed cord's node slipping over its pulley (rung AB.5,
     /// `route_slip`), by its cable and node.
-    Slip(String, usize),
+    Slip(usize, usize),
 }
 
 /// The share of a magnet's F0 (its pull at no gap: the closed form's `F0`,
@@ -197,6 +200,9 @@ pub struct RouteMonitor {
     /// Each body's mesh (its own frame), by body index, for the bodies
     /// that have one on disk.
     meshes: Vec<(usize, MeshQuery)>,
+    /// Each mesh's kept candidate lists (rung AL.9), one a row position of
+    /// the route check's spans, kept from one check to the next.
+    kept: Vec<Vec<KeptFaces>>,
     t_route: Option<f64>,
     /// How many times the spans were checked against the meshes.
     pub route_checks: usize,
@@ -282,6 +288,7 @@ impl RouteMonitor {
             events: Vec::new(),
             active: HashSet::new(),
             worst: BTreeMap::new(),
+            kept: vec![Vec::new(); meshes.len()],
             meshes,
             t_route: None,
             route_checks: 0,
@@ -313,15 +320,17 @@ impl RouteMonitor {
         monitor: &str,
         cable: Option<&str>,
         body: Option<&str>,
-        detail: Vec<(&str, Value)>,
+        detail: impl FnOnce() -> Vec<(&'static str, Value)>,
     ) {
+        // the detail is made only for an event (rung AL.9: made at every
+        // frame for every key, it was 335 k of mk2's 4.71 M blocks)
         if on && !self.active.contains(&key) {
             self.events.push(Event {
                 t,
                 monitor: monitor.into(),
                 cable: cable.map(Into::into),
                 body: body.map(Into::into),
-                detail: detail
+                detail: detail()
                     .into_iter()
                     .map(|(k, v)| (k.to_string(), v))
                     .collect(),
@@ -365,10 +374,10 @@ impl RouteMonitor {
         );
         for (k, c) in md.contacts.iter().enumerate() {
             let g = gap.get(k).copied().unwrap_or(f64::NAN);
-            let body = md.bodies[c.a].name.clone();
+            let body = md.bodies[c.a].name.as_str();
             let at = ContactAt {
                 contact: &c.name,
-                body: &body,
+                body,
                 gap: g,
                 normal: normal.get(k).copied().unwrap_or(0.0),
                 friction: friction.get(k).map_or(0.0, |f| norm(*f)),
@@ -380,11 +389,13 @@ impl RouteMonitor {
                 t,
                 "contact_past",
                 None,
-                Some(&body),
-                vec![
-                    ("contact", Value::Str(c.name.clone())),
-                    ("gap", Value::Float(g)),
-                ],
+                Some(body),
+                || {
+                    vec![
+                        ("contact", Value::Str(c.name.clone())),
+                        ("gap", Value::Float(g)),
+                    ]
+                },
             );
         }
     }
@@ -453,7 +464,7 @@ impl RouteMonitor {
         let md = &sol.model;
         self.forces.resize(md.forces.len(), ForceState::default());
         for (k, (f, fe)) in md.forces.iter().zip(&sol.last.forces).enumerate() {
-            let body = md.bodies[f.a].name.clone();
+            let body = md.bodies[f.a].name.as_str();
             let st = self.forces[k];
             match &f.law {
                 PairLaw::Magnet(m) => {
@@ -464,7 +475,7 @@ impl RouteMonitor {
                             t,
                             monitor: "magnet_release".into(),
                             cable: None,
-                            body: Some(body),
+                            body: Some(body.into()),
                             detail: vec![
                                 ("force_law".into(), Value::Str(f.name.clone())),
                                 ("pull".into(), Value::Float(fe.p)),
@@ -482,7 +493,7 @@ impl RouteMonitor {
                             t,
                             monitor: "bumper_strike".into(),
                             cable: None,
-                            body: Some(body),
+                            body: Some(body.into()),
                             detail: vec![
                                 ("force_law".into(), Value::Str(f.name.clone())),
                                 ("speed".into(), Value::Float(st.closing)),
@@ -641,7 +652,7 @@ impl RouteMonitor {
         if sol.loop_watch.closing {
             return self.events.len() - new0;
         }
-        for ((c, gc), sg) in md.cables.iter().zip(&ev.geo).zip(&ev.segs) {
+        for (ci, ((c, gc), sg)) in md.cables.iter().zip(&ev.geo).zip(&ev.segs).enumerate() {
             let nm = c.name.as_str();
             for (k, n) in c.nodes.iter().enumerate() {
                 let w = &gc.w[k];
@@ -649,13 +660,15 @@ impl RouteMonitor {
                 match c.types[k] {
                     "wrap" => {
                         let bad = w.dth < 0.0 || w.inside;
-                        let detail = vec![
-                            ("node", Value::Int(k as i64)),
-                            ("wrap_deg", Value::Float(w.dth.to_degrees())),
-                            ("inside", Value::Bool(w.inside)),
-                        ];
+                        let detail = || {
+                            vec![
+                                ("node", Value::Int(k as i64)),
+                                ("wrap_deg", Value::Float(w.dth.to_degrees())),
+                                ("inside", Value::Bool(w.inside)),
+                            ]
+                        };
                         self.fire(
-                            Key::Unwrap(nm.into(), k),
+                            Key::Unwrap(ci, k),
                             bad,
                             t,
                             "route_unwrap",
@@ -669,13 +682,15 @@ impl RouteMonitor {
                         // past its anchor: a winding whose anchor is cut at its take-off (a hub
                         // collapsed: wound 0) sits at it to the tangent points' own convergence
                         let bad = wound < -TANGENT_TOL || w.inside;
-                        let detail = vec![
-                            ("node", Value::Int(k as i64)),
-                            ("wound", Value::Float(wound)),
-                            ("inside", Value::Bool(w.inside)),
-                        ];
+                        let detail = || {
+                            vec![
+                                ("node", Value::Int(k as i64)),
+                                ("wound", Value::Float(wound)),
+                                ("inside", Value::Bool(w.inside)),
+                            ]
+                        };
                         self.fire(
-                            Key::Unwrap(nm.into(), k),
+                            Key::Unwrap(ci, k),
                             bad,
                             t,
                             "route_unwrap",
@@ -685,29 +700,27 @@ impl RouteMonitor {
                         );
                     }
                     "via" => {
-                        let (bad, detail) = match w.normal {
-                            Some(nrm) => {
-                                let (ci, co) = (dot(w.ui, nrm), dot(w.uo, nrm));
+                        let cos = w.normal.map(|nrm| (dot(w.ui, nrm), dot(w.uo, nrm)));
+                        let bad = match cos {
+                            Some((ci, co)) => ci <= 0.0 || co <= 0.0,
+                            None => w.bend > std::f64::consts::PI - FOLD_MARGIN,
+                        };
+                        let detail = || match cos {
+                            Some((ci, co)) => {
                                 let deg = |c: f64| py_max(-1.0, py_min(1.0, c)).acos().to_degrees();
-                                (
-                                    ci <= 0.0 || co <= 0.0,
-                                    vec![
-                                        ("node", Value::Int(k as i64)),
-                                        ("in_deg", Value::Float(deg(ci))),
-                                        ("out_deg", Value::Float(deg(co))),
-                                    ],
-                                )
-                            }
-                            None => (
-                                w.bend > std::f64::consts::PI - FOLD_MARGIN,
                                 vec![
                                     ("node", Value::Int(k as i64)),
-                                    ("bend_deg", Value::Float(w.bend.to_degrees())),
-                                ],
-                            ),
+                                    ("in_deg", Value::Float(deg(ci))),
+                                    ("out_deg", Value::Float(deg(co))),
+                                ]
+                            }
+                            None => vec![
+                                ("node", Value::Int(k as i64)),
+                                ("bend_deg", Value::Float(w.bend.to_degrees())),
+                            ],
                         };
                         self.fire(
-                            Key::Fold(nm.into(), k),
+                            Key::Fold(ci, k),
                             bad,
                             t,
                             "route_fold",
@@ -726,14 +739,16 @@ impl RouteMonitor {
             if let Some(sl) = &c.sleeve {
                 for j in 0..c.k {
                     let body = md.bodies[sl.bodies[j]].name.as_str();
-                    let detail = vec![
-                        ("segment", Value::Int(j as i64)),
-                        ("length", Value::Float(sg.ell[j])),
-                        ("rest", Value::Float(sg.l0[j])),
-                        ("slack", Value::Float(sg.l0[j] - sg.ell[j])),
-                    ];
+                    let detail = || {
+                        vec![
+                            ("segment", Value::Int(j as i64)),
+                            ("length", Value::Float(sg.ell[j])),
+                            ("rest", Value::Float(sg.l0[j])),
+                            ("slack", Value::Float(sg.l0[j] - sg.ell[j])),
+                        ]
+                    };
                     self.fire(
-                        Key::TwistSlack(nm.into(), j),
+                        Key::TwistSlack(ci, j),
                         sg.l0[j] - sg.ell[j]
                             > involve_tendon::run::sleeve_slack_tol(c, j, sg.ell[j], md.newton_tol),
                         t,
@@ -746,14 +761,16 @@ impl RouteMonitor {
             }
             if gc.twist.is_some() {
                 let (j, body) = (0, md.bodies[c.nodes[0].body].name.as_str());
-                let detail = vec![
-                    ("segment", Value::Int(j)),
-                    ("length", Value::Float(sg.ell[0])),
-                    ("rest", Value::Float(sg.l0[0])),
-                    ("slack", Value::Float(sg.l0[0] - sg.ell[0])),
-                ];
+                let detail = || {
+                    vec![
+                        ("segment", Value::Int(j)),
+                        ("length", Value::Float(sg.ell[0])),
+                        ("rest", Value::Float(sg.l0[0])),
+                        ("slack", Value::Float(sg.l0[0] - sg.ell[0])),
+                    ]
+                };
                 self.fire(
-                    Key::TwistSlack(nm.into(), 0),
+                    Key::TwistSlack(ci, 0),
                     sg.eps[0] < 0.0,
                     t,
                     "twist_slack",
@@ -765,13 +782,15 @@ impl RouteMonitor {
             if let Some(brk) = c.break_load {
                 let lim = brk / c.sf;
                 for (j, &tj) in sg.p.iter().enumerate() {
-                    let detail = vec![
-                        ("segment", Value::Int(j as i64)),
-                        ("tension", Value::Float(tj)),
-                        ("limit", Value::Float(lim)),
-                    ];
+                    let detail = || {
+                        vec![
+                            ("segment", Value::Int(j as i64)),
+                            ("tension", Value::Float(tj)),
+                            ("limit", Value::Float(lim)),
+                        ]
+                    };
                     self.fire(
-                        Key::Over(nm.into(), j),
+                        Key::Over(ci, j),
                         tj > lim,
                         t,
                         "cable_overload",
@@ -789,14 +808,16 @@ impl RouteMonitor {
         for ns in involve_tendon::run::route_slips(sol) {
             let c = &md.cables[ns.cable];
             let body = md.bodies[c.nodes[ns.node].body].name.as_str();
-            let detail = vec![
-                ("node", Value::Int(ns.node as i64)),
-                ("ratio", Value::Float(ns.ratio)),
-                ("bound", Value::Float(ns.bound)),
-                ("slide", Value::Float(ns.slide)),
-            ];
+            let detail = || {
+                vec![
+                    ("node", Value::Int(ns.node as i64)),
+                    ("ratio", Value::Float(ns.ratio)),
+                    ("bound", Value::Float(ns.bound)),
+                    ("slide", Value::Float(ns.slide)),
+                ]
+            };
             self.fire(
-                Key::Slip(c.name.clone(), ns.node),
+                Key::Slip(ns.cable, ns.node),
                 ns.slipping,
                 t,
                 "route_slip",
@@ -815,22 +836,24 @@ impl RouteMonitor {
                 let Some(sl) = &c.sleeve else { continue };
                 let z = rf.z[ri];
                 let end = involve_tendon::run::runner_end(sol, ri);
-                let detail = vec![
-                    ("node", Value::Int(rr.node as i64)),
-                    ("runner", Value::Str(names[ri].clone())),
-                    ("end", Value::Str(end.unwrap_or("").into())),
-                    ("z", Value::Float(z)),
-                    ("friction", Value::Float(rf.friction[ri])),
-                    ("normal", Value::Float(rf.normal[ri])),
-                ];
-                let body = md.bodies[sl.body].name.clone();
+                let detail = || {
+                    vec![
+                        ("node", Value::Int(rr.node as i64)),
+                        ("runner", Value::Str(names[ri].clone())),
+                        ("end", Value::Str(end.unwrap_or("").into())),
+                        ("z", Value::Float(z)),
+                        ("friction", Value::Float(rf.friction[ri])),
+                        ("normal", Value::Float(rf.normal[ri])),
+                    ]
+                };
+                let body = md.bodies[sl.body].name.as_str();
                 self.fire(
-                    Key::RunnerEnd(c.name.clone(), rr.node),
+                    Key::RunnerEnd(rr.cable, rr.node),
                     end.is_some(),
                     t,
                     "runner_end",
                     Some(&c.name),
-                    Some(&body),
+                    Some(body),
                     detail,
                 );
             }
@@ -872,18 +895,20 @@ impl RouteMonitor {
         }
         for (i, st) in md.stops.iter().enumerate() {
             let g = ev.g[i];
-            let detail = vec![
-                ("stop", Value::Str(st.name.clone())),
-                ("gap", Value::Float(g)),
-            ];
-            let body = md.bodies[st.b].name.clone();
+            let detail = || {
+                vec![
+                    ("stop", Value::Str(st.name.clone())),
+                    ("gap", Value::Float(g)),
+                ]
+            };
+            let body = md.bodies[st.b].name.as_str();
             self.fire(
                 Key::Stop(i),
                 g < -STOP_PAST,
                 t,
                 "joint_past_stop",
                 None,
-                Some(&body),
+                Some(body),
                 detail,
             );
         }
@@ -895,18 +920,20 @@ impl RouteMonitor {
         // a law past its table (rung Z.5, goal-v1.16.0's item 4), the stop's rule: a model
         // without a law (every golden run) makes no key and no event
         for (k, (l, g)) in md.laws.iter().zip(sol.law_gap()).enumerate() {
-            let body = md.bodies[l.bodies.1].name.clone();
+            let body = md.bodies[l.bodies.1].name.as_str();
             self.fire(
                 Key::LawPast(k),
                 g < -STOP_PAST,
                 t,
                 "law_past",
                 None,
-                Some(&body),
-                vec![
-                    ("law", Value::Str(l.name.clone())),
-                    ("gap", Value::Float(g)),
-                ],
+                Some(body),
+                || {
+                    vec![
+                        ("law", Value::Str(l.name.clone())),
+                        ("gap", Value::Float(g)),
+                    ]
+                },
             );
         }
         // the force laws (rung AD.5, goal-v1.20.0's item 4): a model without one (every golden run)
@@ -921,20 +948,22 @@ impl RouteMonitor {
                 continue;
             }
             let end = |x: Option<f64>| x.map_or(Value::None, Value::Float);
-            let detail = vec![
-                ("spring", Value::Str(sp.name.clone())),
-                ("length", Value::Float(se.len)),
-                ("min_length", end(sp.travel.0)),
-                ("max_length", end(sp.travel.1)),
-            ];
-            let body = md.bodies[sp.a].name.clone();
+            let detail = || {
+                vec![
+                    ("spring", Value::Str(sp.name.clone())),
+                    ("length", Value::Float(se.len)),
+                    ("min_length", end(sp.travel.0)),
+                    ("max_length", end(sp.travel.1)),
+                ]
+            };
+            let body = md.bodies[sp.a].name.as_str();
             self.fire(
                 Key::Spring(i),
                 involve_scene::tendons::beyond_travel(se.len, sp.travel),
                 t,
                 "spring_travel",
                 None,
-                Some(&body),
+                Some(body),
                 detail,
             );
         }
@@ -945,20 +974,22 @@ impl RouteMonitor {
                 continue;
             };
             let deflection = je.q - js.q0;
-            let detail = vec![
-                ("spring", Value::Str(js.name.clone())),
-                ("q", Value::Float(je.q)),
-                ("deflection", Value::Float(deflection)),
-                ("max_deflection", Value::Float(max)),
-            ];
-            let body = md.bodies[js.body].name.clone();
+            let detail = || {
+                vec![
+                    ("spring", Value::Str(js.name.clone())),
+                    ("q", Value::Float(je.q)),
+                    ("deflection", Value::Float(deflection)),
+                    ("max_deflection", Value::Float(max)),
+                ]
+            };
+            let body = md.bodies[js.body].name.as_str();
             self.fire(
                 Key::JointSpring(i),
                 joint_beyond_travel(deflection, max),
                 t,
                 "spring_travel",
                 None,
-                Some(&body),
+                Some(body),
                 detail,
             );
         }
@@ -1006,6 +1037,7 @@ impl RouteMonitor {
     fn through(&mut self, sol: &Solver) {
         struct Row<'a> {
             cable: &'a str,
+            ci: usize,
             j: usize,
             a: V3,
             b: V3,
@@ -1016,7 +1048,7 @@ impl RouteMonitor {
         let md = &sol.model;
         let geo = &sol.last;
         let mut rows = Vec::new();
-        for (c, gc) in md.cables.iter().zip(&geo.geo) {
+        for (ci, (c, gc)) in md.cables.iter().zip(&geo.geo).enumerate() {
             for sp in &gc.spans {
                 // a twisted segment (rung J.3, the owner's ruling 2 of 2026-11-25): judged along
                 // the fibre's helix, at this frame's own twist (`TwistEval::pieces`), not along
@@ -1030,6 +1062,7 @@ impl RouteMonitor {
                     for (m, w) in pts.windows(2).enumerate() {
                         rows.push(Row {
                             cable: &c.name,
+                            ci,
                             j: sp.j,
                             a: w[0],
                             b: w[1],
@@ -1042,6 +1075,7 @@ impl RouteMonitor {
                 }
                 rows.push(Row {
                     cable: &c.name,
+                    ci,
                     j: sp.j,
                     a: sp.a,
                     b: sp.b,
@@ -1057,9 +1091,10 @@ impl RouteMonitor {
         // Python's max() over the radii
         let rad = rows.iter().skip(1).fold(rows[0].r, |m, r| py_max(m, r.r));
         let t = sol.t;
-        let mut found: BTreeMap<(String, usize, String), f64> = BTreeMap::new();
+        // (cable, segment, body) by index: the names are unique (rung AL.9)
+        let mut found: BTreeMap<(usize, usize, usize), f64> = BTreeMap::new();
         let mut fires = Vec::new();
-        for (bi, mq) in &self.meshes {
+        for ((bi, mq), kept) in self.meshes.iter().zip(&mut self.kept) {
             let (bi, body) = (*bi, md.bodies[*bi].name.as_str());
             let pose = &geo.joints.poses[bi];
             let a: Vec<V3> = rows
@@ -1085,8 +1120,18 @@ impl RouteMonitor {
             let an: Vec<V3> = near.iter().map(|&i| a[i]).collect();
             let bn: Vec<V3> = near.iter().map(|&i| b[i]).collect();
             let mut ts: Vec<Vec<f64>> = vec![Vec::new(); near.len()];
-            for (m, _, tt) in mq.segment_hits_chunked(&an, &bn) {
+            // each row's candidate faces from the list it kept since the last check (rung AL.9:
+            // the crossings `segment_hits_chunked` finds, bit for bit, without its walk from the
+            // root for every piece); a list is a row position's, and whatever span holds that
+            // position now, the list stands only while the span's ends stay within its skin
+            kept.resize_with(rows.len(), KeptFaces::default);
+            let mut kn: Vec<KeptFaces> =
+                near.iter().map(|&i| std::mem::take(&mut kept[i])).collect();
+            for (m, _, tt) in mq.segment_hits_kept(&an, &bn, &mut kn) {
                 ts[m].push(np_round15(tt));
+            }
+            for (&i, k) in near.iter().zip(kn) {
+                kept[i] = k;
             }
             let start_in = mq.inside(&an, ROUTE_REACH);
             for (m, &i) in near.iter().enumerate() {
@@ -1095,13 +1140,16 @@ impl RouteMonitor {
                 // np.unique: sorted, a crossing on a shared edge counted once
                 tm.sort_by(f64::total_cmp);
                 tm.dedup();
-                let mut edges = vec![0.0];
-                edges.extend_from_slice(tm);
-                edges.push(1.0);
+                // the edges 0, the crossings, 1 (read in place, rung AL.9: not a Vec a row)
+                let edge = |q: usize| match q {
+                    0 => 0.0,
+                    q if q > tm.len() => 1.0,
+                    q => tm[q - 1],
+                };
                 // the intervals [f0, f1] of the span inside, by parity from its start
-                let mut ins: Vec<(f64, f64)> = (0..edges.len() - 1)
+                let mut ins: Vec<(f64, f64)> = (0..=tm.len())
                     .filter(|q| (q % 2 == 0) == start_in[m])
-                    .map(|q| (edges[q], edges[q + 1]))
+                    .map(|q| (edge(q), edge(q + 1)))
                     .collect();
                 if ins.is_empty() {
                     continue;
@@ -1151,38 +1199,34 @@ impl RouteMonitor {
                     }
                     depth = py_max(depth, deepest);
                 }
-                let key = (row.cable.to_string(), row.j, body.to_string());
-                let fv = found.entry(key.clone()).or_insert(-1e300);
+                let fv = found.entry((row.ci, row.j, bi)).or_insert(-1e300);
                 *fv = py_max(*fv, depth);
+                let key = (row.cable.to_string(), row.j, body.to_string());
                 let wv = self.worst.entry(key).or_insert(-1e300);
                 *wv = py_max(*wv, depth);
                 let clearance = ROUTE_CLEARANCE_RADII * r;
                 if depth > clearance {
-                    fires.push((
-                        row.cable.to_string(),
-                        row.j,
-                        body.to_string(),
-                        depth,
-                        clearance,
-                    ));
+                    fires.push((row.ci, row.j, bi, depth, clearance));
                 }
             }
         }
         // (fired in the order found; a key is fired once a body and segment, so firing after
         // the loop is the Python's interleaving)
-        for (cn, j, body, depth, clearance) in fires {
-            let detail = vec![
-                ("segment", Value::Int(j as i64)),
-                ("depth", Value::Float(depth)),
-                ("clearance", Value::Float(clearance)),
-            ];
+        for (ci, j, bi, depth, clearance) in fires {
+            let detail = || {
+                vec![
+                    ("segment", Value::Int(j as i64)),
+                    ("depth", Value::Float(depth)),
+                    ("clearance", Value::Float(clearance)),
+                ]
+            };
             self.fire(
-                Key::Through(cn.clone(), j, body.clone()),
+                Key::Through(ci, j, bi),
                 true,
                 t,
                 "route_through_body",
-                Some(&cn),
-                Some(&body),
+                Some(&md.cables[ci].name),
+                Some(&md.bodies[bi].name),
                 detail,
             );
         }
@@ -1191,16 +1235,9 @@ impl RouteMonitor {
             .active
             .iter()
             .filter(|k| match k {
-                Key::Through(cn, j, body) => {
-                    let r = md
-                        .cables
-                        .iter()
-                        .find(|c| &c.name == cn)
-                        .map_or(0.0, |c| c.r);
-                    let d = found
-                        .get(&(cn.clone(), *j, body.clone()))
-                        .copied()
-                        .unwrap_or(-1.0);
+                Key::Through(ci, j, bi) => {
+                    let r = md.cables.get(*ci).map_or(0.0, |c| c.r);
+                    let d = found.get(&(*ci, *j, *bi)).copied().unwrap_or(-1.0);
                     d <= ROUTE_CLEARANCE_RADII * r
                 }
                 _ => false,
