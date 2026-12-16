@@ -646,3 +646,14 @@ AL.3,27.78,910608c7
 AL.3,10.70,910608c7
 AL.3,10.62,910608c7
 AL.3,6.72,910608c7
+# AL.3, attempt 2 (each family's largest measured size under 4e9 B of peak
+# heap, tests/scale/at4gb.csv): the release binary at 9c2cf555 (product
+# source 9271dbf5's, 1.25.0), the native wall time of one run of the
+# one-step scene (2 frames, 1 step, start checks on, --no-pack) under the
+# record's LD_PRELOAD heap counter, up to three such runs at once on a
+# loaded host: chain 5632, drum 2496, contacts 2752, mesh 2621440 facets.
+# The heaps are tests/scale/at4gb.csv's. Not budgets.
+AL.3,836.98,9c2cf555
+AL.3,473.92,9c2cf555
+AL.3,43.60,9c2cf555
+AL.3,2032.54,9c2cf555
