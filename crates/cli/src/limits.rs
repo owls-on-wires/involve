@@ -1255,6 +1255,216 @@ const EXPORT: &[Constant] = &[
     ),
 ];
 
+// The scale ladder's laws (rung AL.4 of 1.26.0, its item 1): what this
+// release measured, not a bound it enforces.  Four synthetic families
+// (`involve_testkit::scalegen`: N pendulums linked in series by cords, N
+// cords over one drum, N contacts on one face, a mesh of N facets under
+// one guide), each run for one step writing `SCALE_FRAMES` frames with
+// the start checks on.  Each value is held by a test against the
+// measurement it comes from (`crates/involve/tests/scale.rs`): the
+// largest sizes and their heaps against `tests/scale/at4gb.csv` and the
+// stress test's `[scale.*]` budgets (`tests/budgets.toml`, whose
+// baselines the stress test measures), the exponents against the fits of
+// `tests/scale/points.csv` and `at4gb.csv` to 0.0005 (three decimals), so a re-measurement
+// that moves one fails until the constant is moved with it.
+
+/// The peak heap the scale ladder's largest sizes stay under (bytes):
+/// the batch's decision, 4e9 B of DHAT's t-gmax, so the stress test runs
+/// on a CI runner.
+pub const SCALE_HEAP_UNDER: f64 = 4e9;
+/// The share of [`SCALE_HEAP_UNDER`] a family's largest size keeps clear
+/// of it (the owner's ruling on AL.3's record: a size within 3 % of the
+/// cap, the drum's 2496 at 1.1 % under, gives way to the next measured
+/// below, so a re-measurement on another host stays under).
+pub const SCALE_MARGIN: f64 = 0.03;
+/// The frames the scale ladder's one-step runs write (the start's and the
+/// step's).
+pub const SCALE_FRAMES: usize = 2;
+/// The heap a written frame adds, a body a frame (bytes), rounded up: the
+/// most of any two of the chain family's runs that differ in their frames
+/// alone (`at4gb.csv`'s frames rows: 251 to 339 B, 64 and 256 pendulums at
+/// 4, 31 and 301 frames).
+pub const SCALE_FRAME_HEAP: usize = 339;
+/// The chain family's largest measured size (pendulums) whose heap is at
+/// most [`SCALE_HEAP_UNDER`] less [`SCALE_MARGIN`] of it.
+pub const SCALE_CHAIN_LARGEST: usize = 5632;
+/// The chain's peak heap at [`SCALE_CHAIN_LARGEST`] (bytes).
+pub const SCALE_CHAIN_HEAP: u64 = 3_653_946_308;
+/// The chain's instructions a step grow as N to this power.
+pub const SCALE_CHAIN_STEP: f64 = 2.275;
+/// The chain's heap grows as N to this power near its largest size.
+pub const SCALE_CHAIN_HEAP_EXPONENT: f64 = 1.967;
+/// The drum family's largest size (cords), as [`SCALE_CHAIN_LARGEST`].
+pub const SCALE_DRUM_LARGEST: usize = 2432;
+/// The drum's peak heap at [`SCALE_DRUM_LARGEST`] (bytes).
+pub const SCALE_DRUM_HEAP: u64 = 3_757_294_344;
+/// The drum's instructions a step grow as N to this power.
+pub const SCALE_DRUM_STEP: f64 = 2.725;
+/// The drum's heap grows as N to this power near its largest size.
+pub const SCALE_DRUM_HEAP_EXPONENT: f64 = 1.972;
+/// The contacts family's largest size (contacts), as
+/// [`SCALE_CHAIN_LARGEST`].
+pub const SCALE_CONTACTS_LARGEST: usize = 2688;
+/// The contacts' peak heap at [`SCALE_CONTACTS_LARGEST`] (bytes).
+pub const SCALE_CONTACTS_HEAP: u64 = 3_801_746_623;
+/// The contacts' instructions a step grow as N to this power.
+pub const SCALE_CONTACTS_STEP: f64 = 2.166;
+/// The contacts' heap grows as N to this power near their largest size.
+pub const SCALE_CONTACTS_HEAP_EXPONENT: f64 = 1.986;
+/// The mesh family's largest size (facets), as [`SCALE_CHAIN_LARGEST`].
+pub const SCALE_MESH_LARGEST: usize = 2_490_368;
+/// The mesh's peak heap at [`SCALE_MESH_LARGEST`] (bytes).
+pub const SCALE_MESH_HEAP: u64 = 3_697_158_632;
+/// The mesh's instructions a step grow as N to this power.
+pub const SCALE_MESH_STEP: f64 = 0.018;
+/// The mesh's heap grows as N to this power near its largest size.
+pub const SCALE_MESH_HEAP_EXPONENT: f64 = 0.948;
+
+/// What the scale ladder measured (rung AL.4): see the comment above
+/// [`SCALE_HEAP_UNDER`].
+const SCALE: &[Constant] = &[
+    c(
+        "heap_under",
+        Value::Float(SCALE_HEAP_UNDER),
+        "bytes",
+        "the peak heap (requested bytes live at once) each family's largest size below stays under, by at least margin of it; past it a run needs more memory than a 4 GB machine is sure to give, and stops with the system's out-of-memory error",
+        "crates/cli/src/limits.rs: SCALE_HEAP_UNDER",
+    ),
+    c(
+        "margin",
+        Value::Float(SCALE_MARGIN),
+        "",
+        "the share of heap_under each largest size keeps clear of it: a size measured within it of heap_under gives way to the next size measured below",
+        "crates/cli/src/limits.rs: SCALE_MARGIN",
+    ),
+    c(
+        "frames",
+        int(SCALE_FRAMES),
+        "frames",
+        "the frames each measured run wrote (one step: the start's frame and the step's); the heaps below are at this count",
+        "crates/cli/src/limits.rs: SCALE_FRAMES",
+    ),
+    c(
+        "frame_heap",
+        int(SCALE_FRAME_HEAP),
+        "bytes",
+        "the heap each written frame adds, a body a frame: a run's peak heap is about a family's heap at its size plus this times its bodies times its frames past `frames`; a long run's frames are capped by run.max_memory_default",
+        "crates/cli/src/limits.rs: SCALE_FRAME_HEAP",
+    ),
+    c(
+        "chain_largest",
+        int(SCALE_CHAIN_LARGEST),
+        "pendulums",
+        "the most pendulums, each hinged to the frame and linked to the next by a cord, measured to run under heap_under",
+        "crates/cli/src/limits.rs: SCALE_CHAIN_LARGEST",
+    ),
+    c(
+        "chain_heap",
+        int64(SCALE_CHAIN_HEAP),
+        "bytes",
+        "the chain's peak heap at chain_largest",
+        "crates/cli/src/limits.rs: SCALE_CHAIN_HEAP",
+    ),
+    c(
+        "chain_step_exponent",
+        Value::Float(SCALE_CHAIN_STEP),
+        "",
+        "the chain's instructions a step grow as N to this power (fitted over four sizes far below the largest, each doubling or quadrupling the last): twice the pendulums, this power of two times the time a step",
+        "crates/cli/src/limits.rs: SCALE_CHAIN_STEP",
+    ),
+    c(
+        "chain_heap_exponent",
+        Value::Float(SCALE_CHAIN_HEAP_EXPONENT),
+        "",
+        "the chain's peak heap grows as N to this power near chain_largest (fitted over the sizes within a factor 4 of it)",
+        "crates/cli/src/limits.rs: SCALE_CHAIN_HEAP_EXPONENT",
+    ),
+    c(
+        "drum_largest",
+        int(SCALE_DRUM_LARGEST),
+        "cords",
+        "the most cords over one drum, each with its own weight, measured to run under heap_under",
+        "crates/cli/src/limits.rs: SCALE_DRUM_LARGEST",
+    ),
+    c(
+        "drum_heap",
+        int64(SCALE_DRUM_HEAP),
+        "bytes",
+        "the drum's peak heap at drum_largest",
+        "crates/cli/src/limits.rs: SCALE_DRUM_HEAP",
+    ),
+    c(
+        "drum_step_exponent",
+        Value::Float(SCALE_DRUM_STEP),
+        "",
+        "the drum's instructions a step grow as N to this power (fitted over four sizes far below the largest, each doubling or quadrupling the last)",
+        "crates/cli/src/limits.rs: SCALE_DRUM_STEP",
+    ),
+    c(
+        "drum_heap_exponent",
+        Value::Float(SCALE_DRUM_HEAP_EXPONENT),
+        "",
+        "the drum's peak heap grows as N to this power near drum_largest (fitted over the sizes within a factor 4 of it)",
+        "crates/cli/src/limits.rs: SCALE_DRUM_HEAP_EXPONENT",
+    ),
+    c(
+        "contacts_largest",
+        int(SCALE_CONTACTS_LARGEST),
+        "contacts",
+        "the most pins seated on one face, each its own pair of bodies, measured to run under heap_under",
+        "crates/cli/src/limits.rs: SCALE_CONTACTS_LARGEST",
+    ),
+    c(
+        "contacts_heap",
+        int64(SCALE_CONTACTS_HEAP),
+        "bytes",
+        "the contacts' peak heap at contacts_largest",
+        "crates/cli/src/limits.rs: SCALE_CONTACTS_HEAP",
+    ),
+    c(
+        "contacts_step_exponent",
+        Value::Float(SCALE_CONTACTS_STEP),
+        "",
+        "the contacts' instructions a step grow as N to this power (fitted over four sizes far below the largest, each doubling or quadrupling the last)",
+        "crates/cli/src/limits.rs: SCALE_CONTACTS_STEP",
+    ),
+    c(
+        "contacts_heap_exponent",
+        Value::Float(SCALE_CONTACTS_HEAP_EXPONENT),
+        "",
+        "the contacts' peak heap grows as N to this power near contacts_largest (fitted over the sizes within a factor 4 of it)",
+        "crates/cli/src/limits.rs: SCALE_CONTACTS_HEAP_EXPONENT",
+    ),
+    c(
+        "mesh_largest",
+        int(SCALE_MESH_LARGEST),
+        "facets",
+        "the most facets of one mesh under one guide, read, indexed and checked at the start, measured to run under heap_under (below mesh.faces_most, which memory meets first)",
+        "crates/cli/src/limits.rs: SCALE_MESH_LARGEST",
+    ),
+    c(
+        "mesh_heap",
+        int64(SCALE_MESH_HEAP),
+        "bytes",
+        "the mesh's peak heap at mesh_largest",
+        "crates/cli/src/limits.rs: SCALE_MESH_HEAP",
+    ),
+    c(
+        "mesh_step_exponent",
+        Value::Float(SCALE_MESH_STEP),
+        "",
+        "the mesh's instructions a step grow as N to this power (fitted over four sizes far below the largest, each doubling or quadrupling the last): a step's mesh query does not grow with the facets",
+        "crates/cli/src/limits.rs: SCALE_MESH_STEP",
+    ),
+    c(
+        "mesh_heap_exponent",
+        Value::Float(SCALE_MESH_HEAP_EXPONENT),
+        "",
+        "the mesh's peak heap grows as N to this power near mesh_largest (fitted over the sizes within a factor 4 of it)",
+        "crates/cli/src/limits.rs: SCALE_MESH_HEAP_EXPONENT",
+    ),
+];
+
 /// Every section but the scene's bounds and the exit statuses, in the
 /// document's order: the one table the command and its tests read.
 pub const TABLE: &[Section] = &[
@@ -1302,6 +1512,11 @@ pub const TABLE: &[Section] = &[
         key: "server",
         what: "the viewer's server (involve serve, view): its bounds and defaults",
         constants: SERVER,
+    },
+    Section {
+        key: "scale",
+        what: "what this release measured of a scene's cost as it grows, not a bound it enforces: four families of scenes, each run one step at the largest size whose peak heap stays under heap_under, and the powers of N its cost grows by",
+        constants: SCALE,
     },
 ];
 

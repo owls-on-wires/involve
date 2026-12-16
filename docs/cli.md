@@ -877,7 +877,7 @@ run: involve run's defaults and caps
   duration_most                 3600.0 s                 the longest `--duration` (and `scenario.duration`, scene_bounds.DURATION), above 0
   thread_stack                  16777216 bytes           a run's thread's stack, whatever thread it runs on
 
-[... export, solver, start, design, fit, server, exit_statuses ...]
+[... export, solver, start, design, fit, server, scale, exit_statuses ...]
 ```
 
 Exit status 0.

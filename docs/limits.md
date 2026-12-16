@@ -4,7 +4,7 @@
 
 `involve limits` prints the binary's constants: the scene format's bounds, the formats' versions, the run's defaults and caps, the solver's tolerances, the design check's thresholds, the viewer's server bounds and the exit statuses.  `involve limits --json` prints the same as one JSON document, for an agent or a scene builder to read instead of guessing.  Every value is the constant the code enforces (its `source` names it), never a number written twice.  A key, once printed, is never renamed or dropped: others read it (`tests/limits_keys.txt` holds every key printed so far).
 
-The document's top-level keys: `involve_limits` (this document's version, 1), `version` (the version block of `involve version --json`: `version`, `commit`, `target`, `features`; not its `gpu`, which probes this machine), `scene_bounds`, `scene_rules`, `formats`, `mesh`, `run`, `export`, `solver`, `start`, `design`, `fit`, `server` and `exit_statuses`.
+The document's top-level keys: `involve_limits` (this document's version, 1), `version` (the version block of `involve version --json`: `version`, `commit`, `target`, `features`; not its `gpu`, which probes this machine), `scene_bounds`, `scene_rules`, `formats`, `mesh`, `run`, `export`, `solver`, `start`, `design`, `fit`, `server`, `scale` and `exit_statuses`.
 
 ## scene_bounds
 
@@ -290,6 +290,33 @@ The viewer's server (involve serve, view): its bounds and defaults.  Each key is
 | `retry_after_full` | 5 | s | Retry-After when the decimation queue was full |
 | `retry_after_waited` | 30 | s | Retry-After when a wait for a decimation passed its bound |
 | `npy_header_most` | 1048576 | bytes | the longest `.npy` header the viewer reads in a run's npz (422 past it) |
+
+## scale
+
+What this release measured of a scene's cost as it grows, not a bound it enforces: four families of scenes, each run one step at the largest size whose peak heap stays under heap_under, and the powers of N its cost grows by.  Each key is an object: `value`, `unit` (empty for a count or a ratio), `what` and `source` (the constant in the code).
+
+| Key | Value | Unit | What |
+|---|---|---|---|
+| `heap_under` | 4000000000.0 | bytes | the peak heap (requested bytes live at once) each family's largest size below stays under, by at least margin of it; past it a run needs more memory than a 4 GB machine is sure to give, and stops with the system's out-of-memory error |
+| `margin` | 0.03 |  | the share of heap_under each largest size keeps clear of it: a size measured within it of heap_under gives way to the next size measured below |
+| `frames` | 2 | frames | the frames each measured run wrote (one step: the start's frame and the step's); the heaps below are at this count |
+| `frame_heap` | 339 | bytes | the heap each written frame adds, a body a frame: a run's peak heap is about a family's heap at its size plus this times its bodies times its frames past `frames`; a long run's frames are capped by run.max_memory_default |
+| `chain_largest` | 5632 | pendulums | the most pendulums, each hinged to the frame and linked to the next by a cord, measured to run under heap_under |
+| `chain_heap` | 3653946308 | bytes | the chain's peak heap at chain_largest |
+| `chain_step_exponent` | 2.275 |  | the chain's instructions a step grow as N to this power (fitted over four sizes far below the largest, each doubling or quadrupling the last): twice the pendulums, this power of two times the time a step |
+| `chain_heap_exponent` | 1.967 |  | the chain's peak heap grows as N to this power near chain_largest (fitted over the sizes within a factor 4 of it) |
+| `drum_largest` | 2432 | cords | the most cords over one drum, each with its own weight, measured to run under heap_under |
+| `drum_heap` | 3757294344 | bytes | the drum's peak heap at drum_largest |
+| `drum_step_exponent` | 2.725 |  | the drum's instructions a step grow as N to this power (fitted over four sizes far below the largest, each doubling or quadrupling the last) |
+| `drum_heap_exponent` | 1.972 |  | the drum's peak heap grows as N to this power near drum_largest (fitted over the sizes within a factor 4 of it) |
+| `contacts_largest` | 2688 | contacts | the most pins seated on one face, each its own pair of bodies, measured to run under heap_under |
+| `contacts_heap` | 3801746623 | bytes | the contacts' peak heap at contacts_largest |
+| `contacts_step_exponent` | 2.166 |  | the contacts' instructions a step grow as N to this power (fitted over four sizes far below the largest, each doubling or quadrupling the last) |
+| `contacts_heap_exponent` | 1.986 |  | the contacts' peak heap grows as N to this power near contacts_largest (fitted over the sizes within a factor 4 of it) |
+| `mesh_largest` | 2490368 | facets | the most facets of one mesh under one guide, read, indexed and checked at the start, measured to run under heap_under (below mesh.faces_most, which memory meets first) |
+| `mesh_heap` | 3697158632 | bytes | the mesh's peak heap at mesh_largest |
+| `mesh_step_exponent` | 0.018 |  | the mesh's instructions a step grow as N to this power (fitted over four sizes far below the largest, each doubling or quadrupling the last): a step's mesh query does not grow with the facets |
+| `mesh_heap_exponent` | 0.948 |  | the mesh's peak heap grows as N to this power near mesh_largest (fitted over the sizes within a factor 4 of it) |
 
 ## exit_statuses
 
