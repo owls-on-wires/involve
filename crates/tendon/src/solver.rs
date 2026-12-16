@@ -219,8 +219,9 @@ pub const ENERGY_KEYS: [&str; 8] = [
     "in", "node", "damp", "slide", "kinetic", "elastic", "start", "balance",
 ];
 
-/// One cable's state at an evaluation (`_evaluate`'s `segs` entry).
-#[derive(Clone, Debug)]
+/// One cable's state at an evaluation (`_evaluate`'s `segs` entry; its
+/// default is empty, the storage `Solver`'s store refills).
+#[derive(Clone, Debug, Default)]
 pub struct Seg {
     /// Each segment's tension (N).
     pub p: Vec<f64>,
@@ -1022,6 +1023,49 @@ pub struct Solver {
     /// and each friction row's creep, which summary.md and the run's
     /// `friction_regularized` event say; empty in a run that took none.
     pub soft_log: SoftLog,
+    /// Storage the evaluations reuse (rung AL.8, 1.26.0's item 3): never
+    /// read for a value, only refilled ([`Store`]).
+    store: Store,
+}
+
+/// What an evaluation leaves for the next one to refill (rung AL.8,
+/// 1.26.0's item 3): AL.1's profile had r4's stroke spending 26.41 % of its
+/// instructions in the allocator, about 400 blocks an evaluation, nearly
+/// all of them a cable's Vecs (its route's, its segments', and the work
+/// rows between) freed with the evaluation and allocated again at the next.
+///
+/// Storage only: every Vec taken from here is cleared and written as the
+/// `vec![0.0; n]` or `collect` it replaces would write it, value for value
+/// in the same order, so no bit of a run depends on what the store held
+/// (the golden runs' digests hold that).  It holds at most one
+/// evaluation's cables (`Solver::recycle` fills it only when empty), handed
+/// back where today's code drops an evaluation it no longer reads and
+/// taken by the next evaluation, so what it keeps is what the allocator
+/// would have freed and given back between the same two points: the peak
+/// heap does not rise (AL.8's record measures it on every budget scene).
+/// The Newton matrix and its LU copy are not kept: they are n x n, and over
+/// glibc's mmap threshold `calloc` maps zero pages it never writes, which a
+/// reused buffer would have to clear by hand.
+#[derive(Debug, Default)]
+struct Store {
+    /// One a cable: a discarded evaluation's route, and the drums'
+    /// Jacobians' rows ([`route::RouteStore`]).
+    routes: Vec<route::RouteStore>,
+    /// A discarded evaluation's segments, one a cable; empty when none.
+    segs: Vec<Seg>,
+    /// `evaluate`'s per-cable work rows, refilled cable by cable: the inner
+    /// nodes' coordinates and every node's, the wound cord's `dL0/dq`, the
+    /// strain rate, the drum-corrected N, the stretch ratio, the stiffness,
+    /// `Gh`, and the segments' energies.
+    inner: Vec<f64>,
+    sn: Vec<f64>,
+    dl0: Vec<f64>,
+    epsd: Vec<f64>,
+    nq_: Vec<f64>,
+    lam_: Vec<f64>,
+    kk: Vec<f64>,
+    gh: Vec<f64>,
+    el: Vec<f64>,
 }
 
 /// The steps from `t0` to `t_end` at the step `h` (rung S.1, the clock as
@@ -1732,8 +1776,25 @@ fn zeros(n: usize) -> Vec<f64> {
 
 /// `v` as `zeros(n)` would make it, in the storage it already has.
 fn refill(v: &mut Vec<f64>, n: usize) {
-    v.clear();
+    empty_for(v, n);
     v.resize(n, 0.0);
+}
+
+/// `v` cleared, with room for n: exactly n where it had less, as `zeros`,
+/// `collect` and `clone` size a Vec (rung AL.8).  A `resize` or `extend` on
+/// an empty Vec rounds its room up to four, and the store's Vecs, held a
+/// step, then held more than the Vecs they replace: 5.8 kB (0.47 %) of
+/// the cord chain's peak heap, its cords one segment each (AL.8's record).
+fn empty_for<T>(v: &mut Vec<T>, n: usize) {
+    v.clear();
+    v.reserve_exact(n);
+}
+
+/// `dst` a copy of `src`, as `src.clone()` would make it, in the storage
+/// `dst` already has (rung AL.8, [`empty_for`]'s room).
+fn copy_into(dst: &mut Vec<f64>, src: &[f64]) {
+    empty_for(dst, src.len());
+    dst.extend_from_slice(src);
 }
 
 impl Solver {
@@ -1825,6 +1886,7 @@ impl Solver {
             span: 0.0,
             soft_armed: 0,
             soft_log: SoftLog::default(),
+            store: Store::default(),
             q,
             model,
         };
@@ -1896,13 +1958,25 @@ impl Solver {
         let nq = self.model.nq();
         let mut out = Vec::with_capacity(self.model.cables.len());
         let mut sleeves = Vec::with_capacity(self.model.cables.len());
+        self.store
+            .routes
+            .resize_with(self.model.cables.len(), Default::default);
         for (ci, c) in self.model.cables.iter_mut().enumerate() {
             let (refs, warm) = if init {
                 (None, None)
             } else {
                 (Some(&self.refs[ci][..]), Some(&self.warm[ci][..]))
             };
-            let mut cg = route::cable_geometry(&c.nodes, &kin, &joints.poses, nq, refs, warm);
+            // in the storage a discarded evaluation left (rung AL.8, `Store`)
+            let mut cg = route::cable_geometry_in(
+                &c.nodes,
+                &kin,
+                &joints.poses,
+                nq,
+                refs,
+                warm,
+                &mut self.store.routes[ci],
+            );
             // a twisted segment (rung J.3, 1.9.0): its length, row and polyline the helix's, its
             // turns counted from the lay's coordinates (q at init) and its polyline's pieces
             // fixed there; a cable without one never comes here
@@ -2083,15 +2157,33 @@ impl Solver {
     /// the unknowns `s` and the rezones' offsets `off` (rung AF.5: only a
     /// closed cord's are ever other than 0).
     fn s_nodes(c: &Cable, gc: &CableGeometry, s: &[f64], off: &[f64]) -> Vec<f64> {
+        let (mut inner, mut sn) = (Vec::new(), Vec::new());
+        Self::s_nodes_into(&mut sn, &mut inner, c, gc, s, off);
+        sn
+    }
+
+    /// [`Solver::s_nodes`] written into `sn`, the inner nodes' coordinates
+    /// gathered in `inner` (both cleared first; rung AL.8, the store's rows).
+    fn s_nodes_into(
+        sn: &mut Vec<f64>,
+        inner: &mut Vec<f64>,
+        c: &Cable,
+        gc: &CableGeometry,
+        s: &[f64],
+        off: &[f64],
+    ) {
         // a closed cord (rung AB.4): node 0's coordinate once more at the end, the whole rest
         // length on, so segment n - 1's rest length is s_0 + L - s_(n-1).  Its wraps' material
         // at their markers is s + s_off (rung AF.5, [`Solver::rezone`]); an offset of exactly 0
         // is not added, so a belt that never slipped keeps its bits (-0.0 + 0.0 is +0.0)
         if c.closed {
-            let inner: Vec<f64> = c.sidx.iter().map(|&i| with_off(s[i], off[i])).collect();
-            return route::s_nodes_closed(&inner, c.s_lay[c.k]);
+            empty_for(inner, c.sidx.len());
+            inner.extend(c.sidx.iter().map(|&i| with_off(s[i], off[i])));
+            *sn = route::s_nodes_closed(inner, c.s_lay[c.k]);
+            return;
         }
-        let inner: Vec<f64> = c.sidx.iter().map(|&i| s[i]).collect();
+        empty_for(inner, c.sidx.len());
+        inner.extend(c.sidx.iter().map(|&i| s[i]));
         let start = gc
             .drums
             .iter()
@@ -2102,7 +2194,7 @@ impl Solver {
             .iter()
             .find(|d| d.k == c.k)
             .map(|d| (d.wound, c.eps_w_at(c.k), c.stot.unwrap_or(0.0)));
-        route::s_nodes(&inner, start, end, c.s_lay[c.k])
+        route::s_nodes_into(sn, inner, start, end, c.s_lay[c.k]);
     }
 
     /// Gravity, loads and motors on the coordinates at (q, v, t)
@@ -2661,16 +2753,37 @@ impl Solver {
         &self.last.ck
     }
 
+    /// Hands a discarded evaluation's cables to the store (rung AL.8,
+    /// `Store`): its routes and its segments, each kept only where the
+    /// store's slot is empty (at most one evaluation's), the rest dropped
+    /// with it.  Called where an evaluation is never read again: the
+    /// iterate Newton moves past, a trial the line search replaces, the
+    /// committed step's evaluation the next commit replaces.
+    fn recycle(&mut self, ev: Eval) {
+        let Eval { geo, segs, .. } = ev;
+        for (slot, g) in self.store.routes.iter_mut().zip(geo) {
+            if slot.spare.is_none() {
+                slot.spare = Some(g);
+            }
+        }
+        if self.store.segs.is_empty() {
+            self.store.segs = segs;
+        }
+    }
+
+    /// Frees the storage the evaluations reuse (rung AL.8, `Store`), for
+    /// a caller that takes no more steps; a step after it allocates afresh
+    /// and fills the store again, its bits the same either way.
+    pub fn release_store(&mut self) {
+        self.store = Store::default();
+    }
+
     /// Everything at the end of a step (`_evaluate`): tensions, forces,
     /// and their derivatives over (q, s).  `geo` reuses an evaluation's
     /// route (the lay's); `first` is the lay's own (no strain rate).
     #[expect(
         clippy::too_many_arguments,
         reason = "a step's state (q, v, s, lam, ff), its h and t and the reused route: one call's inputs"
-    )]
-    #[expect(
-        clippy::similar_names,
-        reason = "derivatives named by their notation (dp/ds and its kin)"
     )]
     #[expect(
         clippy::many_single_char_names,
@@ -2707,13 +2820,29 @@ impl Solver {
         let mut segs = Vec::with_capacity(md.cables.len());
         let mut u = 0.0;
         let mut f3 = vec![[0.0; 3]; md.bodies.len()];
-        // per-cable work rows, made once per evaluation and refilled per cable (rung R.8: the
-        // allocator was a fifth of r4's run); each is written in full before it is read
-        let (mut lam_, mut kk, mut gh, mut el) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        // per-cable work rows, kept in the solver's store and refilled per cable (rung R.8: the
+        // allocator was a fifth of r4's run, then made once an evaluation; rung AL.8: kept
+        // across evaluations); each is written in full before it is read
+        let st = &mut self.store;
+        let (lam_, kk, gh, el) = (&mut st.lam_, &mut st.kk, &mut st.gh, &mut st.el);
+        // a discarded evaluation's segments, whose Vecs this one refills (rung AL.8, `Store`)
+        let mut spare = std::mem::take(&mut st.segs).into_iter();
         for (ci, (c, gc)) in md.cables.iter().zip(&geo).enumerate() {
             let (k, ea, beta) = (c.k, c.ea, c.beta);
-            let sn = Self::s_nodes(c, gc, s1, &self.s_off);
-            let l0 = route::rest_lengths(&sn);
+            let Seg {
+                mut p,
+                mut dpdq,
+                mut dpds,
+                mut n,
+                mut eps,
+                mut l0,
+                mut d,
+                ell: mut ell_,
+                kk: mut kk_,
+            } = spare.next().unwrap_or_default();
+            Self::s_nodes_into(&mut st.sn, &mut st.inner, c, gc, s1, &self.s_off);
+            let sn = &st.sn;
+            route::rest_lengths_into(&mut l0, sn);
             if l0.iter().any(|&l| l <= 0.0) {
                 let lmin = l0.iter().copied().fold(f64::INFINITY, f64::min);
                 return Err(Error::Tendon(format!(
@@ -2723,7 +2852,8 @@ impl Solver {
                 )));
             }
             let ell = &gc.ell;
-            let eps: Vec<f64> = ell.iter().zip(&l0).map(|(l, l0)| l / l0 - 1.0).collect();
+            empty_for(&mut eps, ell.len());
+            eps.extend(ell.iter().zip(&l0).map(|(l, l0)| l / l0 - 1.0));
             // The damping's strain rate is the cord's own: the rate of its stretch past its rest
             // length, max(eps, 0) (rung S.2, 1.3.0's item 1).  A slack segment's eps < 0 is
             // its route shorter than its cord, not a strain, so a segment coming taut in the step
@@ -2735,19 +2865,22 @@ impl Solver {
             // jumped from 0 to 5.3 N while its held row, both slack, read ds / gam = -0.36 N), and
             // the step failed at the halving's floor: the damped catch.  Taut at both ends of the
             // step (eps_prev > 0) the rate is the same as before.
-            let epsd: Vec<f64> = if first {
-                zeros(k)
+            let epsd = &mut st.epsd;
+            if first {
+                refill(epsd, k);
             } else {
-                eps.iter()
-                    .zip(&self.eps_prev[ci])
-                    .map(|(e, ep)| (e - ep.max(0.0)) / h)
-                    .collect()
-            };
-            let mut p = zeros(k);
-            let mut n = zeros(k);
-            let mut d = zeros(k);
-            refill(&mut lam_, k);
-            refill(&mut kk, k);
+                empty_for(epsd, eps.len());
+                epsd.extend(
+                    eps.iter()
+                        .zip(&self.eps_prev[ci])
+                        .map(|(e, ep)| (e - ep.max(0.0)) / h),
+                );
+            }
+            refill(&mut p, k);
+            refill(&mut n, k);
+            refill(&mut d, k);
+            refill(lam_, k);
+            refill(kk, k);
             // the rescue's third pass (rung G.3b) smooths an undamped segment's law at its slack
             // corner, P = EA max(eps, 0) by mu in N (`smooth_max`); a damped one's is exact
             let mu = if beta == 0.0 { self.smooth } else { 0.0 };
@@ -2780,10 +2913,11 @@ impl Solver {
                 };
             }
             // the wound cord's rest length: its length over 1 + eps_w
-            let dl0 = route::rest_length_dq(gc, &c.eps_w);
+            route::rest_length_dq_into(&mut st.dl0, gc, &c.eps_w);
+            let dl0 = &st.dl0;
             // Gh = G - lam_ dL0: d(stretch ratio x L0)/dq; dP/dq = kk Gh
-            refill(&mut gh, k * nq);
-            let mut dpdq = zeros(k * nq);
+            refill(gh, k * nq);
+            refill(&mut dpdq, k * nq);
             for j in 0..k {
                 for a in 0..nq {
                     gh[j * nq + a] = gc.g[j * nq + a] - lam_[j] * dl0[j * nq + a];
@@ -2793,7 +2927,7 @@ impl Solver {
             // dP_j / ds_i: L0_j = s_(j+1) - s_j; a closed cord's (rung AB.4) every segment has
             // both its nodes' unknowns, segment n - 1's L0 = s_0 + L - s_(n-1)
             // (`route::rest_length_ds_closed`: +1 at its end node, -1 at its start)
-            let mut dpds = zeros(k * ns);
+            refill(&mut dpds, k * ns);
             if c.closed {
                 for j in 0..k {
                     for (t, &i) in c.sidx.iter().enumerate() {
@@ -2819,7 +2953,8 @@ impl Solver {
             // drum's torque came out T r (1 - eps / 2) instead of the tension's moment T r (rung
             // T.1's first drum run: 7.4e-4 low at eps 1.5e-3).  A node's force (on s_k, the wound
             // length unchanged) does not carry it.
-            let mut nq_ = n.clone();
+            let nq_ = &mut st.nq_;
+            copy_into(nq_, &n);
             for dt in &gc.drums {
                 let ew = c.eps_w_at(dt.k);
                 nq_[dt.j] += ea * ew * ew / 2.0;
@@ -2880,7 +3015,7 @@ impl Solver {
                     0.0
                 }
             }));
-            u += pairwise_sum(&el);
+            u += pairwise_sum(el);
             // each span's force on its bodies along its direction, a twisted segment's along its
             // axis (rung J.3: `CableGeometry::pull`, the span's own u for every other)
             for sp in &gc.spans {
@@ -2913,6 +3048,8 @@ impl Solver {
                     }
                 }
             }
+            copy_into(&mut ell_, ell);
+            copy_into(&mut kk_, kk);
             segs.push(Seg {
                 p,
                 dpdq,
@@ -2921,8 +3058,8 @@ impl Solver {
                 eps,
                 l0,
                 d,
-                ell: ell.clone(),
-                kk: kk.clone(),
+                ell: ell_,
+                kk: kk_,
             });
         }
         // The springs (rung E.2, 1.6.0): P = k (L - L0) + c (L - L_c) / h along the line between
@@ -4924,7 +5061,9 @@ impl Solver {
             x = xn;
             r = rn;
             jm = jn;
-            ev = evn;
+            // the iterate's evaluation is never read again (rung AL.8: its storage to the store)
+            let old = std::mem::replace(&mut ev, evn);
+            self.recycle(old);
         }
         Ok(self
             .accept_stalled(&r, &jm, &x, ev, &best.1, &ctx)
@@ -4967,11 +5106,19 @@ impl Solver {
         let mut trial = None;
         for _ in 0..12 {
             let xn: Vec<f64> = x.iter().zip(dx).map(|(a, d)| a + al * d).collect();
+            // The trial before is never the result once another is evaluated, yet it is held
+            // until this one is built, as it always was: released first, it would take one n x n
+            // Newton matrix off the peak (the contacts family's at N = 256 fell from 38,378,840
+            // to 27,756,966 B, AL.8's record), which moves the scale ladder's measured heaps
+            // (tests/scale/at4gb.csv) and is left to a rung that re-measures them.  Replaced, its
+            // storage goes to the store (rung AL.8, `Store`) at the point it was freed.
             match self.system(&xn, ctx) {
                 Ok((rn, jn, evn)) => {
                     let mn = inner(&rn, &rn);
                     let stop = mn < merit || al < 1e-3;
-                    trial = Some((xn, (rn, jn, evn)));
+                    if let Some((_, (_, _, old))) = trial.replace((xn, (rn, jn, evn))) {
+                        self.recycle(old);
+                    }
                     if stop {
                         break;
                     }
@@ -6796,11 +6943,11 @@ impl Solver {
         self.drz = ev.rz1.iter().zip(&self.rz).map(|(a, b)| a - b).collect();
         self.rz.clone_from(&ev.rz1);
         self.h_last = h;
-        self.q = ev.q1.clone();
-        self.v = ev.v1.clone();
-        self.s = ev.s1.clone();
-        self.lam = ev.lam.clone();
-        self.ff = ev.ff.clone();
+        self.q.clone_from(&ev.q1);
+        self.v.clone_from(&ev.v1);
+        self.s.clone_from(&ev.s1);
+        self.lam.clone_from(&ev.lam);
+        self.ff.clone_from(&ev.ff);
         self.lc.clone_from(&ev.lc);
         self.fl.clone_from(&ev.fl);
         self.fl_book = fl_book;
@@ -6865,7 +7012,9 @@ impl Solver {
         }
         // the joints' reactions at the step's end (rung AA.3), the loads read at t1
         self.set_reactions(&ev, mom0.as_deref(), h, ctx.t1);
-        self.last = ev;
+        // the step before's evaluation is read no more (rung AL.8: its storage to the store)
+        let old = std::mem::replace(&mut self.last, ev);
+        self.recycle(old);
     }
 
     /// Rung AF.5 (1.21.1's item 4, issue 0007; the owner's ruling Q3 (a)):
@@ -9137,6 +9286,9 @@ mod fric_tests;
 
 #[cfg(test)]
 mod stall_tests;
+
+#[cfg(test)]
+mod store_tests;
 
 #[cfg(test)]
 mod law_spell_tests;

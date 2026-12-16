@@ -1243,6 +1243,10 @@ impl Prepared {
             on_frame(&solver, true);
             solver.loop_watch.closing = false;
         }
+        // no step follows: the evaluations' reused storage goes now, before the outputs are built
+        // and written, where the run's heap peaks (rung AL.8: held to the end it raised r4's
+        // stroke's peak by the store's 0.11 MB)
+        solver.release_store();
         // the nodes' slides' energy terms (rung P.2), where any node slid
         let nt = solver.node_terms;
         let slid = nt.drag != 0.0 || nt.carried != 0.0 || nt.against != 0.0 || nt.unresolved != 0.0;
