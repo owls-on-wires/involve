@@ -1978,6 +1978,141 @@ fn a_run_of_an_iscene_packs_what_the_deflating_writer_packs() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// A zip's members as (name, local header offset, compressed size), from
+/// its central directory (no zip64, no archive comment: Involve writes
+/// neither).
+fn zip_entries(z: &[u8]) -> Vec<(String, usize, usize)> {
+    let u16_at = |i: usize| usize::from(u16::from_le_bytes([z[i], z[i + 1]]));
+    let u32_at = |i: usize| u32::from_le_bytes([z[i], z[i + 1], z[i + 2], z[i + 3]]) as usize;
+    let end = z.len() - 22;
+    assert_eq!(u32_at(end), 0x0605_4b50, "the end record, no comment");
+    let (count, mut at) = (u16_at(end + 10), u32_at(end + 16));
+    (0..count)
+        .map(|_| {
+            assert_eq!(u32_at(at), 0x0201_4b50);
+            let n = u16_at(at + 28);
+            let name = String::from_utf8(z[at + 46..at + 46 + n].to_vec()).unwrap();
+            let e = (name, u32_at(at + 42), u32_at(at + 20));
+            at += 46 + n + u16_at(at + 30) + u16_at(at + 32);
+            e
+        })
+        .collect()
+}
+
+/// A member's compressed bytes as the zip holds them.
+fn raw_member(z: &[u8], off: usize, size: usize) -> &[u8] {
+    let n = usize::from(u16::from_le_bytes([z[off + 26], z[off + 27]]));
+    let e = usize::from(u16::from_le_bytes([z[off + 28], z[off + 29]]));
+    &z[off + 30 + n + e..off + 30 + n + e + size]
+}
+
+/// `data` as a deflate stream of stored blocks (RFC 1951 section 3.2.4:
+/// BTYPE 00, LEN and its complement, the bytes as they are), which a
+/// deflater at any level would compress, so no writer of Involve's gives it.
+fn stored_deflate(data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut chunks: Vec<&[u8]> = data.chunks(0xffff).collect();
+    if chunks.is_empty() {
+        chunks.push(&[]);
+    }
+    let last = chunks.len() - 1;
+    for (i, c) in chunks.iter().enumerate() {
+        let len = u16::try_from(c.len()).unwrap();
+        out.push(u8::from(i == last));
+        out.extend_from_slice(&len.to_le_bytes());
+        out.extend_from_slice(&(!len).to_le_bytes());
+        out.extend_from_slice(c);
+    }
+    out
+}
+
+/// AL.7's verifier's note 3 (minor; fixed at AL.8): the binary's own run
+/// of an `.iscene` takes the raw copy, which
+/// `a_run_of_an_iscene_packs_what_the_deflating_writer_packs` cannot see
+/// (the copy and the deflating writer give the same bytes for a member
+/// Involve deflated).  `stop.iscene`'s members are written again as
+/// stored-block deflate streams, every header field but the sizes and
+/// offsets the original's, so the copy's header test passes them; the
+/// `.isim` of `involve run` holds the scene members' streams byte for
+/// byte, which only a copy can put there (a deflate of their content
+/// compresses it), and each reads as the `.iscene`'s.
+#[test]
+fn a_run_of_an_iscene_copies_its_members_as_they_are_compressed() {
+    let d = tmp("copied-raw");
+    let src = std::fs::read(examples_dir().join("stop.iscene")).unwrap();
+    let source = involve_container::Container::open(examples_dir().join("stop.iscene")).unwrap();
+    let (mut zip, mut dir) = (Vec::new(), Vec::new());
+    let mut cd_at = src.len() - 22;
+    cd_at = u32::from_le_bytes(src[cd_at + 16..cd_at + 20].try_into().unwrap()) as usize;
+    let entries = zip_entries(&src);
+    let mut streams = Vec::new();
+    for (name, off, _) in &entries {
+        let data = stored_deflate(&source.read(name).unwrap());
+        let n = usize::from(u16::from_le_bytes([src[off + 26], src[off + 27]]));
+        assert_eq!(&src[off + 28..off + 30], &[0, 0], "{name}: no extra field");
+        let size = u32::try_from(data.len()).unwrap().to_le_bytes();
+        let here = u32::try_from(zip.len()).unwrap().to_le_bytes();
+        let mut local = src[*off..off + 30 + n].to_vec();
+        local[18..22].copy_from_slice(&size);
+        zip.extend_from_slice(&local);
+        zip.extend_from_slice(&data);
+        // the member's directory entry, found by its name, with the new size and offset
+        let mut at = cd_at;
+        loop {
+            let nn = usize::from(u16::from_le_bytes([src[at + 28], src[at + 29]]));
+            let ex = usize::from(u16::from_le_bytes([src[at + 30], src[at + 31]]));
+            let cm = usize::from(u16::from_le_bytes([src[at + 32], src[at + 33]]));
+            if &src[at + 46..at + 46 + nn] == name.as_bytes() {
+                let mut e = src[at..at + 46 + nn + ex + cm].to_vec();
+                e[20..24].copy_from_slice(&size);
+                e[42..46].copy_from_slice(&here);
+                dir.extend_from_slice(&e);
+                break;
+            }
+            at += 46 + nn + ex + cm;
+        }
+        streams.push((name.clone(), data));
+    }
+    let mut end = src[src.len() - 22..].to_vec();
+    end[12..16].copy_from_slice(&u32::try_from(dir.len()).unwrap().to_le_bytes());
+    end[16..20].copy_from_slice(&u32::try_from(zip.len()).unwrap().to_le_bytes());
+    zip.extend_from_slice(&dir);
+    zip.extend_from_slice(&end);
+    let scene = d.join("stop.iscene");
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(&scene, &zip).unwrap();
+    let o = bin().arg("run").arg(&scene).arg("-q").output().unwrap();
+    assert!(o.status.success(), "{}", text(&o));
+    let isim = std::fs::read(d.join("stop.isim")).unwrap();
+    let packed = zip_entries(&isim);
+    let read = involve_container::Container::open(d.join("stop.isim")).unwrap();
+    // the scene's members (the manifest, involve.json, is the run's own and written anew)
+    let members = source.scene_member_names();
+    assert!(members.len() > 1, "{members:?}");
+    streams.retain(|(n, _)| members.contains(n));
+    assert_eq!(streams.len(), members.len(), "{members:?}");
+    for (name, data) in &streams {
+        let &(_, off, size) = packed
+            .iter()
+            .find(|(n, _, _)| n == name)
+            .unwrap_or_else(|| panic!("{name}: not in the .isim"));
+        assert!(
+            raw_member(&isim, off, size) == data.as_slice(),
+            "{name}: deflated anew, not copied"
+        );
+        assert!(
+            read.read(name).unwrap() == source.read(name).unwrap(),
+            "{name}: reads other than the .iscene's"
+        );
+    }
+    println!(
+        "{} members copied as stored-block streams: {:?}",
+        streams.len(),
+        streams.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>()
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Rung AG.1, attempt 2 (the verifier's defect 1): the checks judge the
 /// scene as run.  The ladder case `cam_liftoff` with `design_check: true`
 /// (enforced, its WARNs written into summary.md's notes) has a design
