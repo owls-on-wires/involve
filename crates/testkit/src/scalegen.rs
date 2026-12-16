@@ -33,7 +33,11 @@
 //!   4 s facets), its axis along y, one `cylinder` guide on it and one cord
 //!   wrapped over it between two weights.  The scene's `mesh_deflection` is
 //!   the polygon's sagitta, `r (1 - cos(pi / s))`, floored at
-//!   [`DEFLECTION_FLOOR`].
+//!   [`DEFLECTION_FLOOR`], which every measured size is under: the start
+//!   checks' cost grows as the deflection falls (AL.3 measured 16384
+//!   facets' `involve check` at 1.94 s and 382 MB at 9.5e-9 m, 0.08 s and
+//!   27 MB at 1e-6 m), so a deflection that fell with N would be measured
+//!   in place of the facets.
 //!
 //! [`serial_chain`] is the one fixed case of a chain of `parent`s (Q5 (a)):
 //! a body `depth` joints from the world, the reader's `CHAIN` bound.
@@ -47,6 +51,9 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use crate::meshgen::{Pose, Shape, U32, generate};
+
+// the floor above a vertex's f32 rounding (DEFLECTION_FLOOR's doc)
+const _: () = assert!(DEFLECTION_FLOOR > 100.0 * U32 * DRUM_RADIUS);
 
 /// The chain's pendulums' spacing and arm (m): the budget scene's.
 pub const PITCH: f64 = 0.1;
@@ -76,10 +83,13 @@ pub const DRUM_INERTIA: f64 = 1e-5;
 /// and two thirds of it.  Fixed in time, so a run of any duration sees the
 /// same loads.
 pub const LIFT_RAMP: f64 = 0.03;
-/// The least `mesh_deflection` the mesh family gives (m): a vertex of the
-/// prism, written as f32, moves up to `U32 r` (meshgen's `f32_bound`),
-/// so a sagitta below a few of those is not what the mesh holds.
-pub const DEFLECTION_FLOOR: f64 = 8.0 * U32 * DRUM_RADIUS;
+/// The least `mesh_deflection` the mesh family gives (m), a CAD export's
+/// fine setting: the sagitta of a prism of `pi sqrt(r / (2 floor))` sides
+/// (315 at 1e-6 m and [`DRUM_RADIUS`]), so every size of
+/// [`Family::sizes`] (1024 sides and more) is written at the floor and the
+/// facets alone grow.  Far above the f32 rounding of a vertex (`U32 r`,
+/// 1.2e-9 m), which the floor must stay above.
+pub const DEFLECTION_FLOOR: f64 = 1e-6;
 /// Gravity's size (m/s^2), along -z in every scene.
 pub const GRAVITY: f64 = 9.81;
 /// The two durations a size is run to (s): `T0`, one output frame (the
@@ -692,6 +702,11 @@ mod tests {
             assert_eq!(Family::by_name(family.name()), Some(family));
         }
         assert!(Family::Mesh.scene(1026, 0.1).is_err());
+        // every measured size's deflection is the floor (the facets alone grow)
+        for n in Family::Mesh.sizes() {
+            let t = Family::Mesh.text(n, 0.1).unwrap();
+            assert!(t.contains("\"mesh_deflection\": 1e-6,"), "{n}");
+        }
         let m = Family::Mesh.scene(1024, 0.1).unwrap();
         assert_eq!(m.meshes.len(), 1);
         assert_eq!(Family::Contacts.scene(16, 0.1).unwrap().meshes.len(), 2);
