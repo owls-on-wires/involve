@@ -461,8 +461,13 @@ fn peaks() -> Vec<Peak> {
 }
 
 /// Where two tools measured one run, they agree within this fraction:
-/// both count the live heap's requested bytes, and DHAT's own environment
-/// moved its count by a few hundred bytes in the record.
+/// both count the live heap's requested bytes.  The csv's pairs were run
+/// under `env -i` from one folder, and agree to the byte; the environment
+/// and the paths' lengths move both counts (AL.3's verifier measured
+/// DHAT without `env -i` about 370 kB, 9e-5, under the csv's contacts
+/// 2752 and 2816; AL.4 the counter 4.2e-4 apart at contacts 512 between
+/// two folders, [`LAYOUTS_AGREE`]), so a pair re-measured elsewhere is
+/// taken under `env -i` from one folder too.
 const TOOLS_AGREE: f64 = 1e-4;
 
 /// Each family's largest measured size under [`HEAP_CAP`] and the first

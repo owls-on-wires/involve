@@ -9,7 +9,10 @@
 # valgrind --tool=dhat), or the same count taken natively by an LD_PRELOAD
 # counter of malloc/calloc/realloc/free and the aligned allocations (tool
 # peakheap, AL.3's record), which DHAT could not reach in time at the
-# largest sizes; the two agree to the byte where both ran. max_rss_kib is
+# largest sizes; the two agree to the byte where both ran (each pair run
+# under `env -i` from one folder: the environment and the paths' lengths
+# move both counts, by about 1e-4 at the largest sizes, scale.rs's
+# TOOLS_AGREE and LAYOUTS_AGREE). max_rss_kib is
 # /usr/bin/time's (KiB; '-' not taken), beside the heap, never deciding:
 # a dense block whose pages are never written counts whole in the heap and
 # not in the RSS. The frames rows (chain at 0.3 s, 3000 steps, at 4, 31 and
