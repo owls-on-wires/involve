@@ -749,3 +749,15 @@ AL.9,1.614,bdfe1749
 # DHAT). Not budgets.
 AL.11,0.001,96a2ebd7
 AL.11,0.169,96a2ebd7
+# AL.12 (the resource drills; no golden moved, regen-golden --dry-run 0 of
+# 232 at 63b9b8d7): the first row is libtest's own time for
+# `cargo test -p involve --features reference --test resources --
+# --test-threads 1` (the three drills and the two descriptor tests; the
+# development build), the median of 3 runs, 3.89 to 4.22 s, at a load of
+# about 5. The second is the hand measurement no test pays for: `involve
+# check` of T1/stop with B's mesh a sparse binary STL of faces_most
+# (10^7) zero facets, release binary at 16d670e3, `time -f %e`: read,
+# checked and refused by name (2), 5,935,080 kB of resident memory at its
+# peak. Not budgets.
+AL.12,3.99,63b9b8d7
+AL.12,197.40,16d670e3
