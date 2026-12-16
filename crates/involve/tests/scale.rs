@@ -912,12 +912,21 @@ mod stress {
     }
 
     /// A run's folder, as `budgets.rs`' `Stage`: `/tmp/is` and ten digits,
-    /// one length on every host; removed when dropped.
+    /// one length on every host; removed when dropped.  Its `involve` is a
+    /// hard link to the process's one copy ([`BINARY`]), made before the
+    /// first stage, as `budgets.rs`' stages are (rung AL.5: a copy per
+    /// stage, open for writing while another thread spawned, could be
+    /// refused at its exec with "Text file busy").
     struct Stage(PathBuf);
+
+    /// The process's one copy of the binary the stages link (rung AL.5).
+    static BINARY: OnceLock<PathBuf> = OnceLock::new();
 
     impl Stage {
         fn new() -> Stage {
-            let n = u64::from(std::process::id()) * 1000 + STAGES.fetch_add(1, Ordering::SeqCst);
+            let k = STAGES.fetch_add(1, Ordering::SeqCst);
+            assert!(k < 999, "stage {k}: the index 999 names the binary's copy");
+            let n = u64::from(std::process::id()) * 1000 + k;
             let dir = PathBuf::from(format!("/tmp/is{:010}", n % 10_000_000_000));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap_or_else(|e| {
@@ -926,7 +935,9 @@ mod stress {
                     dir.display()
                 )
             });
-            std::fs::copy(super::BIN, dir.join("involve")).unwrap();
+            let bin =
+                BINARY.get_or_init(|| involve_testkit::staged_binary(Path::new(super::BIN), "is"));
+            std::fs::hard_link(bin, dir.join("involve")).unwrap();
             Stage(dir)
         }
     }

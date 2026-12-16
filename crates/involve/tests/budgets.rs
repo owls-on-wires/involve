@@ -49,6 +49,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -342,11 +343,26 @@ static STAGES: AtomicU64 = AtomicU64::new(0);
 /// would reach the names of the process whose id is one higher; one test
 /// process makes about 16, and an existing folder of the same name is
 /// removed before it is made.
+///
+/// The binary is copied once a process, before any stage exists
+/// ([`BINARY`], `involve_testkit::staged_binary`, in a `/tmp/ib` folder
+/// of the same name length, the index 999), and each stage hard-links
+/// that copy (rung AL.5, the owner's ruling on its first attempt): a copy
+/// made per stage was open for writing while the other tests' threads
+/// spawned, a child forked then held its write descriptor until its exec,
+/// and the stage's own exec of the copy was refused with "Text file busy"
+/// (`startup_to_the_first_frame_within_its_budget`, one gate in five).
+/// So a process makes at most 999 stages before the names meet the copy's.
 struct Stage(PathBuf);
+
+/// The process's one copy of the binary the stages link (rung AL.5).
+static BINARY: OnceLock<PathBuf> = OnceLock::new();
 
 impl Stage {
     fn new() -> Stage {
-        let n = u64::from(std::process::id()) * 1000 + STAGES.fetch_add(1, Ordering::SeqCst);
+        let k = STAGES.fetch_add(1, Ordering::SeqCst);
+        assert!(k < 999, "stage {k}: the index 999 names the binary's copy");
+        let n = u64::from(std::process::id()) * 1000 + k;
         let dir = PathBuf::from(format!("/tmp/ib{:010}", n % 10_000_000_000));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap_or_else(|e| {
@@ -355,7 +371,8 @@ impl Stage {
                 dir.display()
             )
         });
-        std::fs::copy(BIN, dir.join("involve")).unwrap();
+        let bin = BINARY.get_or_init(|| involve_testkit::staged_binary(Path::new(BIN), "ib"));
+        std::fs::hard_link(bin, dir.join("involve")).unwrap();
         std::os::unix::fs::symlink(involve_testkit::repo_root(), dir.join("repo")).unwrap();
         std::os::unix::fs::symlink(involve_testkit::reference_dir(), dir.join("ref")).unwrap();
         Stage(dir)
