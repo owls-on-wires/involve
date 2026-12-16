@@ -899,9 +899,10 @@ pub struct Solver {
     /// arithmetic; since rung AL.6's floor acceptance that cord runs without
     /// the reach, and the run shown is the same cord at ten times its `EA`,
     /// `a_stiff_cords_run_at_its_float_floor_needs_the_positions_reach`,
-    /// rescued nowhere and stopped without the reach).  Unset, the rescue (rung G.3, `Solver::rescue`) is
-    /// left out too: the hook shows the floor's own need of the reach, and
-    /// the rescue would answer that run's step by other means.
+    /// rescued nowhere and stopped without the reach).  Unset, the rescue
+    /// (rung G.3, `Solver::rescue`) is left out too: the hook shows the
+    /// floor's own need of the reach, and the rescue would answer that
+    /// run's step by other means.
     positions_reach: bool,
     /// Each body's thrust bearing normal force for the next step (N; by
     /// body index, 0 where it has none): the axial pull of the last
