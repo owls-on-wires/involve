@@ -959,6 +959,27 @@ mod stress {
             .unwrap_or_default()
     }
 
+    /// The instruction count is the CPU's own and host-specific (glibc
+    /// picks its string functions by CPU; a `rep` counts as one), so a
+    /// baseline holds on the CPU it was counted on only.  Elsewhere the
+    /// run is refused by name, never held to another CPU's count with an
+    /// untested margin (AL.4's verifier's question on the first attempt;
+    /// running it on the runner needs the runner's own baselines, the
+    /// owner's to order).
+    fn same_cpu(budget: &super::ScaleBudget, family: Family) {
+        let here = cpu();
+        assert_eq!(
+            here,
+            budget.get("cpu"),
+            "budgets.toml:{}: the [scale.{}] baselines were counted on {:?}, this CPU is {here:?}: \
+         the CPU's instruction count is not comparable across CPUs, so this host needs its \
+         own baselines",
+            budget.line,
+            family.name(),
+            budget.get("cpu")
+        );
+    }
+
     fn stress(family: Family) {
         release_profile();
         let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
@@ -968,6 +989,7 @@ mod stress {
         let n = at.n;
         let budget = scale_budget(family);
         assert_eq!(budget.num("n"), n as f64, "budgets.toml:{}", budget.line);
+        same_cpu(&budget, family);
         let stage = Stage::new();
         // one step writing two frames: the solver's step as the duration,
         // its inverse as the output rate (AL.3's one-step scene)

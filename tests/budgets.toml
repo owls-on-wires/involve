@@ -426,6 +426,9 @@ fail_at_steps = 8310143
 # 1.2e-4 between the stage and another folder, their allocations with
 # the paths' lengths).  `fail_over` 0.05 as every budget.  The baselines
 # are the stress test's own counts, its first run (AL.4's record).
+# The CPU's count is host-specific, so the stress test refuses by name on
+# a CPU other than `cpu` (AL.4's second attempt): another host needs its
+# own baselines, not this one's with an untested margin.
 # ---------------------------------------------------------------------
 
 [scale.chain]
