@@ -666,9 +666,11 @@ pub fn cable_geometry<J: PointRates + ?Sized>(
 /// every value is written as a fresh `vec![0.0; n]` or `collect` would
 /// write it, in the same order, so a route's bits do not depend on what the
 /// store held (`a_reused_store_gives_the_routes_bits` holds that).  The
-/// solver keeps one a cable; AL.1's profile had the route's allocations at
-/// about a third of r4's blocks, one evaluation's Vecs freed and allocated
-/// again at the next.
+/// solver keeps one store for all its cables, and the spare routes in a Vec
+/// beside it, empty between uses, one handed to the store for the cable
+/// being laid (the solver's `Store`); AL.1's profile had the route's
+/// allocations at about a third of r4's blocks, one evaluation's Vecs freed
+/// and allocated again at the next.
 #[derive(Debug, Default)]
 pub struct RouteStore {
     /// A discarded evaluation's geometry (None: allocate afresh).  The
@@ -716,7 +718,6 @@ pub fn cable_geometry_in<J: PointRates + ?Sized>(
     }
     let init = refs.is_none();
     let kk = nodes.len() - 1; // K, the number of segments
-    // the spare's storage (rung AL.8), each Vec cleared below before it is written
     // the spare's storage (rung AL.8): each Vec is cleared before it is written, a twist's and a
     // sleeve's parts are dropped (the solver sets them again on the result)
     let CableGeometry {
