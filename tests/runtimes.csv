@@ -691,3 +691,12 @@ AL.6,74.5,185eeeae
 AL.6,0.2,5f077370
 AL.6,1.5,185eeeae
 AL.6,10.1,5f077370
+# AL.7 (the .isim pack copies an .iscene's deflated members raw): the
+# native wall time of one `involve run examples/drum.iscene -q --force`
+# (the pack on), the median of 21 runs, on the release binary built from
+# d92a62ee (every member deflated anew) and from bcd842a4 (the copy), in
+# two alternating rounds on the same host under the same load; the
+# second round's medians. The counts are the record's (callgrind,
+# 464,850,275 and 419,813,966 instructions). Not budgets.
+AL.7,0.116,d92a62ee
+AL.7,0.103,bcd842a4
