@@ -874,6 +874,11 @@ fn the_frame_cap_is_a_flag() {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "every cap of the frames and the dry run's lines (the meshes', rung AL.11, and the \
+              address space's, rung AL.12) in one place"
+)]
 fn frames_past_the_caps_are_refused_before_the_run() {
     let d = tmp("v4-frames");
     let sc = stop_scene();
@@ -947,12 +952,20 @@ fn frames_past_the_caps_are_refused_before_the_run() {
             involve_scene::stl::MESHES_MOST
         )
     );
-    #[cfg(target_os = "linux")]
+    // the address space against `ulimit -v` (rung AL.12; its arithmetic held in resources.rs)
+    let address = format!("{}: address space ", sc.display());
+    let counted = " B and 24 facets x ";
     assert!(
-        lines[2].starts_with(&format!("{}: the model, built, holds ", sc.display()))
-            && lines[2].contains(" now: the run's peak is about "),
+        lines[2].starts_with(&address) && lines[2].contains(counted),
         "{}",
         lines[2]
+    );
+    #[cfg(target_os = "linux")]
+    assert!(
+        lines[3].starts_with(&format!("{}: the model, built, holds ", sc.display()))
+            && lines[3].contains(" now: the run's peak is about "),
+        "{}",
+        lines[3]
     );
     let o = run(&[&"run", &sc, &"--dry-run", &"--max-memory", &"1K"], &[]);
     assert_eq!(o.status.code(), Some(2));

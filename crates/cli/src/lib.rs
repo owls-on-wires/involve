@@ -1372,6 +1372,12 @@ fn run_one(
         let _ = writeln!(err, "involve run: {scene}: {msg}");
         return EXIT_REFUSED;
     }
+    // the address space they and the process need against `ulimit -v`, before any mesh is
+    // read (rung AL.12, the owner's Q4 (a)): past the limit an allocation aborts (134)
+    if let Err(msg) = address_within_limit(&meshes, !opts.no_check) {
+        let _ = writeln!(err, "involve run: {scene}: {msg}");
+        return EXIT_REFUSED;
+    }
     if opts.dry_run {
         return dry_run(&sc, &scene, &meshes, opts, out, err);
     }
@@ -1556,6 +1562,70 @@ fn meshes_text(meshes: &[involve_scene::MeshSize]) -> String {
     )
 }
 
+/// Refuses a run whose meshes and floor would need more address space than
+/// the process may map (rung AL.12, 1.26.0's item 5; the owner's Q4 (a)):
+/// [`involve_output::address::need`] against the soft limit `ulimit -v`
+/// sets, read from `/proc/self/limits`.  `checks` is whether the start
+/// checks will be made, whose guide judgment holds more a facet than the
+/// run.  No limit, or one not known (not Linux), passes; `--dry-run` says
+/// which.
+fn address_within_limit(meshes: &[involve_scene::MeshSize], checks: bool) -> Result<(), String> {
+    use involve_output::address::{Limit, need};
+    let facets = meshes.iter().fold(0u64, |t, m| t.saturating_add(m.facets));
+    let limit = involve_output::address::limit();
+    match limit {
+        Limit::Bytes(b) if need(facets, checks) > b => {}
+        Limit::Bytes(_) | Limit::Unlimited | Limit::Unknown => return Ok(()),
+    }
+    let no_check = if checks {
+        format!(
+            ", or run with --no-check (without the start checks it would need about {})",
+            involve_output::estimate::human(need(facets, false))
+        )
+    } else {
+        String::new()
+    };
+    Err(format!(
+        "refused: the process's address space is limited and the run would need more: {}; \
+         raise ulimit -v{no_check}",
+        address_text(meshes, checks, limit)
+    ))
+}
+
+/// The address space a run needs and the process's limit, as `--dry-run`
+/// prints them and a refusal names them (rung AL.12).
+fn address_text(
+    meshes: &[involve_scene::MeshSize],
+    checks: bool,
+    limit: involve_output::address::Limit,
+) -> String {
+    use involve_output::address::{
+        ADDRESS_FLOOR, FACET_ADDRESS_CHECKS, FACET_ADDRESS_RUN, Limit, need,
+    };
+    use involve_output::estimate::human;
+    let facets = meshes.iter().fold(0u64, |t, m| t.saturating_add(m.facets));
+    let (n, (per, whose)) = (
+        need(facets, checks),
+        if checks {
+            (FACET_ADDRESS_CHECKS, "with the start checks")
+        } else {
+            (FACET_ADDRESS_RUN, "without the start checks")
+        },
+    );
+    let against = match limit {
+        Limit::Bytes(b) => format!("against the limit {} ({b} B, ulimit -v)", human(b)),
+        Limit::Unlimited => "against no limit (ulimit -v unlimited)".to_string(),
+        Limit::Unknown => "the process's limit is not known on this platform (Linux reads \
+                           /proc/self/limits)"
+            .to_string(),
+    };
+    format!(
+        "address space {} ({n} B: the floor {ADDRESS_FLOOR} B and {facets} facets x {per} B, \
+         {whose}) {against}",
+        human(n)
+    )
+}
+
 /// The frames' memory, as `--dry-run` prints it and a refusal names it.
 fn estimate_text(e: &involve_output::estimate::Estimate, limit: u64) -> String {
     use involve_output::estimate::human;
@@ -1625,6 +1695,11 @@ fn dry_run(
     let e = involve_output::estimate::estimate(&prepared);
     let _ = writeln!(out, "{scene}: {}", estimate_text(&e, opts.max_memory));
     let _ = writeln!(out, "{scene}: {}", meshes_text(meshes));
+    let _ = writeln!(
+        out,
+        "{scene}: {}",
+        address_text(meshes, !opts.no_check, involve_output::address::limit())
+    );
     match runctl::resident() {
         Some((now, _)) => {
             let _ = writeln!(
@@ -2103,7 +2178,13 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         }
     };
     // the start checks read every mesh as a run does: held to the same cap first (rung AL.11)
-    if let Err(msg) = meshes_within_cap(&sc, &sc.mesh_bytes()) {
+    let meshes = sc.mesh_bytes();
+    if let Err(msg) = meshes_within_cap(&sc, &meshes) {
+        let _ = writeln!(err, "involve check: {scene}: {msg}");
+        return EXIT_REFUSED;
+    }
+    // and against the process's address-space limit, the checks' figure (rung AL.12)
+    if let Err(msg) = address_within_limit(&meshes, true) {
         let _ = writeln!(err, "involve check: {scene}: {msg}");
         return EXIT_REFUSED;
     }

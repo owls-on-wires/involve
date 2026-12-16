@@ -11,7 +11,9 @@
 //! - [`trajectory`]: trajectory.npz (format version 1);
 //! - [`events`]: events.csv, summary.md, and a refused start's pair;
 //! - [`estimate`]: the memory a run's frames and their writing will take,
-//!   reckoned before the first frame (rung V.4).
+//!   reckoned before the first frame (rung V.4);
+//! - [`address`]: the address space a run's meshes will need, against the
+//!   process's `ulimit -v` (rung AL.12).
 //!
 //! Status: rung R.3 wrote tendon.npz (its arrays and meta exactly as
 //! `run_tendon` writes them); rung R.5 adds trajectory.npz, events.csv and
@@ -20,6 +22,7 @@
 //! writes each file through `involve_atomic` (a `.part`, fsynced, then
 //! renamed), and the npz writers take one array at a time.
 
+pub mod address;
 pub mod estimate;
 pub mod events;
 pub mod npy;
