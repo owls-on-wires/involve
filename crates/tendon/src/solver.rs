@@ -5576,8 +5576,14 @@ impl Solver {
     /// AL.5's class A, 159 of the exhibit's 413 halvings and 200 of its 284
     /// rescues).  A node whose row holds its coordinate (a sleeve's, a
     /// tooth's) reads no tension and weighs nothing; a momentum row reads
-    /// the tension once, so the weight is at least 1.  None where every
-    /// taut segment resolves finer.
+    /// the tension once, so the weight is at least 1.  The factor is the
+    /// node's whatever its state: a sticking capstan's row is the hold rule,
+    /// which reads the tension once, so a segment may be called coarse where
+    /// its row resolves finer than this says (attempt 1's verifier's note 6).
+    /// That only opens the floor's test (`Solver::floor_accept`), which
+    /// still holds every row to its own floor or to `newton_tol`; it never
+    /// accepts a step by itself.  None where every taut segment resolves
+    /// finer.
     fn coarse_segment(&self, ev: &Eval, h: f64) -> Option<(usize, usize)> {
         let tol = self.model.newton_tol;
         for (ci, (c, sg)) in self.model.cables.iter().zip(&ev.segs).enumerate() {
