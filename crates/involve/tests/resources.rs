@@ -6,6 +6,20 @@
 //! accept loop waits 50 ms and goes on, vendor/README.md), answers or
 //! resets them once descriptors are free, and goes on serving.  The limit is set with the shell's `ulimit
 //! -n` before `exec`, so the binary itself starts under it.
+//!
+//! Rung AL.12 (1.26.0's item 5) adds the drills the tree lacked, in the full
+//! tier, each a line of `STABILITY.md`'s section 4:
+//!
+//! - the process killed (SIGKILL, no handler runs) mid-solve, at the pause
+//!   hook's step: nothing under a final name, no `.part`, and the next run
+//!   into the folder needs no `--force`;
+//! - the address space taken from it (`ulimit -v`): a limit under what the
+//!   binary reckons (`involve_output::address`, the owner's Q4 (a)) refused
+//!   before it starts, by name (2), and the limit at the reckoning passing;
+//! - a scene at the format's bounds, every count and size limit at its most
+//!   at once, read, checked and run or refused by name.
+//!
+//! None ends 70 (a bug), 101 (a panic) or 134 (an abort).
 
 #![cfg(unix)]
 #![allow(
@@ -210,5 +224,557 @@ fn server_out_of_descriptors(spare: u32) {
     assert!(
         !text.contains("panicked") && !text.contains("a bug in Involve"),
         "{text}"
+    );
+}
+
+/// The statuses no drill may end with: the panic hook's (a bug), a panic
+/// past it, an abort (an allocation that failed).
+const NEVER: [i32; 3] = [70, 101, 134];
+
+/// `Some` in the full tier; in the fast tier SKIPPED, said, and `None` (the
+/// `let Some(..) else { return }` form `docs_model.rs` reads as a full-tier
+/// test).
+fn full_tier_only() -> Option<()> {
+    if involve_testkit::full_tier() {
+        Some(())
+    } else {
+        println!(
+            "SKIPPED: the resource drills of rung AL.12 are the full tier's (`--features reference`)"
+        );
+        None
+    }
+}
+
+/// `involve ARGS` run to its end; its status code, stdout and stderr, held
+/// to [`NEVER`] and to no panic's words.
+fn involve(cmd: &mut Command) -> (Option<i32>, String, String) {
+    let o = cmd.output().unwrap();
+    let (out, err) = (
+        String::from_utf8_lossy(&o.stdout).into_owned(),
+        String::from_utf8_lossy(&o.stderr).into_owned(),
+    );
+    let code = o.status.code();
+    assert!(
+        code.is_some_and(|c| !NEVER.contains(&c)),
+        "{code:?} ({:?})\n{err}",
+        o.status
+    );
+    assert!(
+        !err.contains("panicked") && !err.contains("a bug in Involve"),
+        "{err}"
+    );
+    (code, out, err)
+}
+
+/// `involve` with `args`.
+fn bin(args: &[&dyn AsRef<std::ffi::OsStr>]) -> Command {
+    let mut c = Command::new(BIN);
+    for a in args {
+        c.arg(a);
+    }
+    c
+}
+
+/// The names in `d`, sorted (none when it is not there).
+fn names(d: &std::path::Path) -> Vec<String> {
+    let mut v: Vec<String> = std::fs::read_dir(d)
+        .map(|rd| {
+            rd.map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    v.sort();
+    v
+}
+
+/// A run's four files and the `.isim` a folder run packs beside them (rung
+/// AG.2), sorted as [`names`] lists them.
+fn run_files(isim: &str) -> Vec<String> {
+    let mut v: Vec<String> = [
+        "events.csv",
+        "summary.md",
+        "tendon.npz",
+        "trajectory.npz",
+        isim,
+    ]
+    .iter()
+    .map(|f| (*f).to_string())
+    .collect();
+    v.sort();
+    v
+}
+
+/// `involve ARGS` with `INVOLVE_TEST_PAUSE_AT_STEP=step`, killed (SIGKILL:
+/// no handler runs, nothing is flushed) once stderr announces the pause;
+/// the signal that ended it and stderr.
+fn killed_at_step(args: &[&dyn AsRef<std::ffi::OsStr>], step: usize) -> (Option<i32>, String) {
+    use std::os::unix::process::ExitStatusExt;
+    let mut child = bin(args)
+        .env("INVOLVE_TEST_PAUSE_AT_STEP", step.to_string())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let reader = BufReader::new(child.stderr.take().unwrap());
+    let mut text = String::new();
+    let mut sent = false;
+    for line in reader.lines() {
+        let line = line.unwrap();
+        text.push_str(&line);
+        text.push('\n');
+        if !sent && line.contains(&format!("test pause at step {step}")) {
+            child.kill().unwrap();
+            sent = true;
+        }
+    }
+    let st = child.wait().unwrap();
+    assert!(sent, "the run never paused at step {step}:\n{text}");
+    (st.signal(), text)
+}
+
+/// The process killed mid-solve (rung AL.12's first drill): SIGKILL at the
+/// pause hook's step, between two frames of T1/stop, when the frames are in
+/// memory and no file is open for writing.  The folder is left as the
+/// output policy claimed it (made, and empty): no final name, no `.part`,
+/// so the next run into it needs no `--force`.  An `.isim` run is made in a
+/// hidden folder beside the file; killed, that folder stays (empty), and
+/// the next run names it and `--force` removes it, as a kill in the write
+/// does (`fail_well.rs`, `a_second_signal_or_a_kill_in_the_write_leaves_only_part_files`).
+#[test]
+fn a_kill_mid_solve_leaves_no_file_and_the_next_run_needs_no_force() {
+    let Some(()) = full_tier_only() else {
+        return;
+    };
+    let sc = involve_testkit::smoke_dir().join("T1/stop/scene.json");
+    let d = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "al12-kill");
+    // a step between two frames, as the interrupt's test takes (fail_well.rs)
+    let step = 523;
+    let out = d.join("folder");
+    let (signal, e) = killed_at_step(&[&"run", &sc, &"--out", &out], step);
+    assert_eq!(signal, Some(9), "{e}");
+    assert!(out.is_dir(), "the claimed folder is not there");
+    assert_eq!(names(&out), Vec::<String>::new(), "a file left mid-solve");
+    let (code, _, e) = involve(bin(&[&"run", &sc, &"--out", &out]).stdout(Stdio::null()));
+    assert_eq!(code, Some(0), "the next run, without --force: {e}");
+    assert_eq!(names(&out), run_files("stop.isim"));
+    println!("killed at step {step}: the folder empty; the next run, without --force: 0");
+
+    let sim = d.join("killed.isim");
+    let (signal, e) = killed_at_step(&[&"run", &sc, &"--out", &sim], step);
+    assert_eq!(signal, Some(9), "{e}");
+    assert!(!sim.exists(), "an .isim under its final name");
+    let left: Vec<String> = names(&d)
+        .into_iter()
+        .filter(|n| n.starts_with(".killed.isim."))
+        .collect();
+    assert_eq!(left.len(), 1, "{:?}", names(&d));
+    assert_eq!(names(&d.join(&left[0])), Vec::<String>::new());
+    assert!(!names(&d).iter().any(|n| {
+        std::path::Path::new(n)
+            .extension()
+            .is_some_and(|x| x == "part")
+    }));
+    let (code, _, e) = involve(&mut bin(&[&"run", &sc, &"--out", &sim]));
+    assert_eq!(code, Some(74), "{e}");
+    assert!(
+        e.contains(&format!(
+            "a run that did not finish left {}",
+            d.join(&left[0]).display()
+        )),
+        "{e}"
+    );
+    let (code, _, e) = involve(&mut bin(&[&"run", &sc, &"--out", &sim, &"--force"]));
+    assert_eq!(code, Some(0), "{e}");
+    assert!(sim.is_file());
+}
+
+/// `involve ARGS` under `ulimit -v kib` (the shell sets it, then `exec`s,
+/// so the binary starts under it).
+#[cfg(target_os = "linux")]
+fn under_ulimit_v(kib: u64, args: &str) -> Command {
+    let mut c = Command::new("bash");
+    c.arg("-c")
+        .arg(format!("ulimit -v {kib} && exec \"$0\" {args}"))
+        .arg(BIN);
+    c
+}
+
+/// The address space the dry run of `scene` reckons (with `flags`): its
+/// line's bytes, floor, facets and bytes a facet, held to their sum.
+#[cfg(target_os = "linux")]
+fn reckoned(scene: &std::path::Path, flags: &[&str]) -> (u64, u64, u64, u64, String) {
+    let mut c = bin(&[&"run", &scene, &"--dry-run"]);
+    c.args(flags);
+    let (code, out, e) = involve(&mut c);
+    assert_eq!(code, Some(0), "{e}");
+    let line = out
+        .lines()
+        .find_map(|l| l.split_once(": address space ").map(|(_, r)| r.to_string()))
+        .unwrap_or_else(|| panic!("no address space line:\n{out}"));
+    // "277.1 MB (277086208 B: the floor 154140672 B and 65536 facets x 1876 B, with ..."
+    let num = |after: &str| -> u64 {
+        let r = line
+            .split(after)
+            .nth(1)
+            .unwrap_or_else(|| panic!("{after:?} in {line}"));
+        r.split(|c: char| !c.is_ascii_digit())
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    let (need, floor, facets, per) = (num("("), num("the floor "), num(" B and "), num(" x "));
+    assert_eq!(need, floor + facets * per, "{line}");
+    (need, floor, facets, per, line)
+}
+
+/// The address space taken from the process (rung AL.12's second drill,
+/// the owner's Q4 (a), Linux): `ulimit -v` set under and at what the binary
+/// reckons for the scale ladder's mesh family at 65,536 facets (one
+/// cylinder guide on the mesh, so the start checks' guide judgment runs).
+/// The reckoning is the floor (rung AL.11's `VmPeak` at the first step) and
+/// each facet at the checks' figure, the larger (the delegate's ruling
+/// after AL.11: the checks hold up to 1,462 B a facet of heap,
+/// `(389,818,272 - 102,360,987) / 196,608`, against the tree's 429).  One
+/// KiB under it, `run` and `check` are refused before a mesh is read, by
+/// name, 2; at it, the run passes.  The same pair `--no-check`, whose
+/// reckoning counts the run's figure alone, says so.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_run_under_ulimit_v_is_refused_by_name_or_runs_as_its_reckoning_says() {
+    let Some(()) = full_tier_only() else {
+        return;
+    };
+    let d = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "al12-ulimit");
+    let n = 65_536;
+    let sc = involve_testkit::scalegen::Family::Mesh
+        .scene(n, involve_testkit::scalegen::DURATIONS[0])
+        .unwrap()
+        .write(&d)
+        .unwrap();
+    let facets = u64::try_from(n).unwrap();
+    for (flags, checks) in [(&[][..], true), (&["--no-check"][..], false)] {
+        let (need, floor, counted, per, line) = reckoned(&sc, flags);
+        assert_eq!(counted, facets, "{line}");
+        assert!(
+            if checks {
+                per > 1462 && line.contains("with the start checks")
+            } else {
+                per > u64::from(u16::try_from(involve_scene::stl::FACET_BYTES).unwrap())
+                    && line.contains("without the start checks")
+            },
+            "{line}"
+        );
+        let flag = flags.join(" ");
+        // one KiB under the reckoning: refused before it starts, by name
+        let under = need.div_ceil(1024) - 1;
+        let out = d.join(format!("under{}", flags.len()));
+        let (code, o, e) = involve(&mut under_ulimit_v(
+            under,
+            &format!("run '{}' --out '{}' {flag}", sc.display(), out.display()),
+        ));
+        let want = format!(
+            "involve run: {}: refused: the process's address space is limited and the run \
+             would need more: address space ",
+            sc.display()
+        );
+        assert_eq!(code, Some(2), "{flag}: {e}");
+        assert!(e.starts_with(&want), "{flag}: {e}");
+        assert!(
+            e.contains("against the limit ")
+                && e.contains(&format!("({} B, ulimit -v)", under * 1024)),
+            "{flag}: {e}"
+        );
+        assert!(e.contains(&format!("the floor {floor} B")), "{e}");
+        assert_eq!(o, "");
+        assert!(!out.exists(), "a refused run made its folder");
+        if checks {
+            assert!(e.contains("or run with --no-check"), "{e}");
+            let (code, _, e) = involve(&mut under_ulimit_v(
+                under,
+                &format!("check '{}'", sc.display()),
+            ));
+            assert_eq!(code, Some(2), "check: {e}");
+            assert!(
+                e.starts_with(&format!(
+                    "involve check: {}: refused: the process's address space",
+                    sc.display()
+                )),
+                "{e}"
+            );
+        }
+        // at the reckoning: it runs
+        let at = need.div_ceil(1024);
+        let out = d.join(format!("at{}", flags.len()));
+        let (code, _, e) = involve(&mut under_ulimit_v(
+            at,
+            &format!("run '{}' --out '{}' {flag}", sc.display(), out.display()),
+        ));
+        assert_eq!(code, Some(0), "{flag} at {at} KiB: {e}");
+        assert_eq!(names(&out), run_files("scene.isim"));
+        println!(
+            "{n} facets{}: reckoned {need} B (the floor {floor} B and {per} B a facet): \
+             ulimit -v {under} KiB refused 2 by name, {at} KiB ran 0",
+            if checks {
+                ", with the start checks"
+            } else {
+                ", --no-check"
+            }
+        );
+    }
+}
+
+/// Which bound [`at_bounds`] sets one past its most (the scene is then
+/// refused, 65, naming it), or none.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Past {
+    None,
+    Chain,
+    Pins,
+    LawRows,
+    ForceRows,
+    Guide,
+}
+
+/// A limit's most, as a count.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the count limits' bounds are small whole numbers, exact in f64"
+)]
+fn most(l: &involve_scene::validate::Limit) -> usize {
+    l.hi as usize
+}
+
+/// The scene at the format's bounds (rung AL.12's third drill): every count
+/// and size limit at its most at once, each bound from its constant.
+///
+/// - `CHAIN`: a serial chain of hinges, the last body `CHAIN` parents deep;
+/// - `PINS`: that many four-bars (`docs/examples/15-linkage`'s, side by
+///   side), each closed by a pin;
+/// - `LAW_ROWS`: a law between the chain's first two links whose table has
+///   that many rows (its floor far below, so it never acts);
+/// - `FORCE_TABLE_ROWS`: a magnet on the chain's last link read from a table
+///   of that many rows;
+/// - `GUIDE`: a cylinder guide whose point, axis, reference and angles are
+///   at its most (`GUIDE.hi`, either sign) on a fixed body's mesh, so far
+///   off it that the start checks refuse it by name.  Its radius and its
+///   length are not at the bound: at both the guide's samples are their
+///   product (`involve_monitors::guides::sample` bounds each direction's
+///   count, not the product) and the checks exhaust memory (the report's
+///   finding, recorded in `STABILITY.md`);
+/// - `faces_most`: `big` names meshes for bodies of their own (the caller
+///   writes them at `faces_most` facets).
+///
+/// `past` sets one of them one past its most.
+fn at_bounds(mesh: &std::path::Path, big: &[std::path::PathBuf], past: Past) -> String {
+    use involve_scene::validate::{CHAIN, FORCE_TABLE_ROWS, GUIDE, LAW_ROWS, PINS};
+    let one = |p: Past| usize::from(past == p);
+    let depth = most(&CHAIN) + one(Past::Chain);
+    let loops = most(&PINS) + one(Past::Pins);
+    let law_rows = most(&LAW_ROWS) + one(Past::LawRows);
+    let force_rows = most(&FORCE_TABLE_ROWS) + one(Past::ForceRows);
+    let g = if past == Past::Guide {
+        GUIDE.hi * (1.0 + 1e-9)
+    } else {
+        GUIDE.hi
+    };
+    let inertia = "[[1e-6, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]";
+    let mut bodies = vec![r#"{"name": "Frame", "kind": "fixed"}"#.to_string()];
+    // the chain: Link1 on the world, each next on the last, `depth` parents above the last
+    for k in 0..=depth {
+        let parent = if k == 0 {
+            String::new()
+        } else {
+            format!(r#", "parent": "Link{k}""#)
+        };
+        bodies.push(format!(
+            r#"{{"name": "Link{}", "kind": "hinge"{parent}, "position": [0, 0, {}], "axis": [0, 1, 0], "mass": 0.1, "com": [0.03, 0, -0.1], "inertia": {inertia}}}"#,
+            k + 1,
+            -0.1 * f64::from(u32::try_from(k).unwrap())
+        ));
+    }
+    // the four-bars (15-linkage's, along y)
+    let mut pins = Vec::new();
+    for k in 0..loops {
+        let y = 0.5 + 0.2 * f64::from(u32::try_from(k).unwrap());
+        bodies.push(format!(
+            r#"{{"name": "Crank{k}", "kind": "hinge", "position": [0, {y}, 0], "axis": [0, 0, 1], "mass": 0.01, "com": [0.015, 0, 0], "inertia": {inertia}}}"#
+        ));
+        bodies.push(format!(
+            r#"{{"name": "Coupler{k}", "kind": "hinge", "parent": "Crank{k}", "position": [0.03, {y}, 0], "axis": [0, 0, 1], "mass": 0.02, "com": [0.03357142857142857, 0.02996596709057576, 0], "inertia": [[1.35e-5, 0, 0], [0, 1.35e-5, 0], [0, 0, 1.35e-5]]}}"#
+        ));
+        bodies.push(format!(
+            r#"{{"name": "Rocker{k}", "kind": "hinge", "position": [0.1, {y}, 0], "axis": [0, 0, 1], "mass": 0.015, "com": [-0.0014285714285714284, 0.02996596709057576, 0], "inertia": [[4.5e-6, 0, 0], [0, 4.5e-6, 0], [0, 0, 4.5e-6]]}}"#
+        ));
+        pins.push(format!(
+            r#"{{"name": "pin{k}", "body_a": "Coupler{k}", "point_a": [0.06714285714285714, 0.05993193418115152, 0], "body_b": "Rocker{k}", "point_b": [-0.002857142857142857, 0.05993193418115152, 0], "axis": [0, 0, 1]}}"#
+        ));
+    }
+    bodies.push(format!(
+        r#"{{"name": "Post", "kind": "fixed", "mesh": {:?}, "position": [2, 0, 0], "guides": [{{"kind": "cylinder", "name": "far", "point": [{g}, {}, {g}], "axis": [0, 0, {g}], "ref": [{g}, 0, 0], "radius": 0.001, "z0": 0, "z1": 0.001, "a0": {}, "a1": {g}}}]}}"#,
+        mesh.display().to_string(),
+        -g,
+        -g
+    ));
+    for (k, m) in big.iter().enumerate() {
+        bodies.push(format!(
+            r#"{{"name": "Big{k}", "kind": "fixed", "mesh": {:?}}}"#,
+            m.display().to_string()
+        ));
+    }
+    let rows = |n: usize, row: &dyn Fn(f64) -> String| -> String {
+        let last = f64::from(u32::try_from(n - 1).unwrap());
+        (0..n)
+            .map(|i| row(f64::from(u32::try_from(i).unwrap()) / last))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    // q_a over a little more than a turn either way, the floor 3 rad below
+    let profile = rows(law_rows, &|x| format!("[{}, -3]", -3.2 + 6.4 * x));
+    // the gap from 0 by 1 mm a row, the pull falling straight to 0 at the last
+    let last_gap = 1e-3 * f64::from(u32::try_from(force_rows - 1).unwrap());
+    let table = rows(force_rows, &|x| format!("[{}, {}]", last_gap * x, 1.0 - x));
+    format!(
+        r#"{{
+ "involve_scene": 16,
+ "mesh_deflection": 1e-6,
+ "bodies": [{}],
+ "scenario": {{"gravity": [0, 0, -9.81], "duration": 0.03, "output_rate": 100}},
+ "solver": {{"mode": "tendon"}},
+ "tendons": {{
+  "cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05, "nodes": [{{"type": "end", "body": "Frame", "point": [0.5, -0.1, 0.1]}}, {{"type": "end", "body": "Frame", "point": [0.5, 0.1, 0.1]}}]}}],
+  "pins": [{}],
+  "laws": [{{"name": "floor", "body_a": "Link1", "body_b": "Link2", "sense": ">=", "profile": [{profile}]}}],
+  "forces": [{{"kind": "magnet", "name": "catch", "body_a": "Link{}", "point_a": [0, 0, -0.1], "point_b": [0, 0, -1.75], "table": [{table}]}}]
+ }}
+}}
+"#,
+        bodies.join(",\n  "),
+        pins.join(", "),
+        depth + 1
+    )
+}
+
+/// A binary STL of `n` facets at `p` as a sparse file (its records never
+/// written: zeros), sized by the mesh cap from its header and length alone.
+fn sparse_stl(p: &std::path::Path, n: usize) {
+    let f = std::fs::File::create(p).unwrap();
+    let n64 = u64::try_from(n).unwrap();
+    f.set_len(84 + 50 * n64).unwrap();
+    let mut head = vec![0u8; 84];
+    head[80..84].copy_from_slice(&u32::try_from(n).unwrap().to_le_bytes());
+    let mut f = std::fs::OpenOptions::new().write(true).open(p).unwrap();
+    f.write_all(&head).unwrap();
+}
+
+/// The scene at the format's bounds (rung AL.12's third drill, [`at_bounds`]):
+/// read, checked and run, or refused by name, never 70, 101 or 134.
+///
+/// - At its bounds it is read; `check`, `run --dry-run` and `run` refuse it
+///   (2), the start checks naming the guide `far` (1.7e3 m off its mesh)
+///   and the run writing its refusal's two files; `run --no-check` runs it
+///   to its end (0), its four files written.
+/// - One past any one bound, it is refused (65) naming that bound, so the
+///   scene is at each most, not under it.
+/// - With two meshes of `faces_most` facets each beside it, every command
+///   refuses it before reading a mesh (2), naming `mesh.memory_most` (one
+///   such mesh is under the cap; read and checked it took 197 s and 5.9 GB
+///   on the development machine, and was refused by name, 2: the report
+///   records it, and no test pays for it).
+#[test]
+fn a_scene_at_every_bound_at_once_is_run_or_refused_by_name() {
+    use involve_scene::validate::{CHAIN, FORCE_TABLE_ROWS, GUIDE, LAW_ROWS, PINS};
+    let Some(()) = full_tier_only() else {
+        return;
+    };
+    let d = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "al12-bounds");
+    let mesh = involve_testkit::smoke_dir().join("T1/stop/A.stl");
+    let sc = d.join("bounds.json");
+    std::fs::write(&sc, at_bounds(&mesh, &[], Past::None)).unwrap();
+    let (code, out, e) = involve(&mut bin(&[&"check", &sc]));
+    assert_eq!(code, Some(2), "{out}{e}");
+    let said = format!("{out}{e}");
+    assert!(
+        said.contains("guide_off_mesh: None / Post: guide=0 name=far kind=cylinder")
+            && said.contains("refused to start: 1 event(s)"),
+        "{said}"
+    );
+    let (code, _, e) = involve(&mut bin(&[&"run", &sc, &"--dry-run"]));
+    assert_eq!(code, Some(2), "{e}");
+    assert!(e.contains("the start checks refuse it"), "{e}");
+    let out = d.join("checked");
+    let (code, _, e) = involve(bin(&[&"run", &sc, &"--out", &out]).stdout(Stdio::null()));
+    assert_eq!(code, Some(2), "{e}");
+    assert!(e.contains("refused to start"), "{e}");
+    let mut refusal = vec![
+        "bounds.isim".to_string(),
+        "events.csv".into(),
+        "summary.md".into(),
+    ];
+    refusal.sort();
+    assert_eq!(names(&out), refusal);
+    let out = d.join("run");
+    let (code, _, e) =
+        involve(bin(&[&"run", &sc, &"--out", &out, &"--no-check"]).stdout(Stdio::null()));
+    assert_eq!(code, Some(0), "{e}");
+    assert_eq!(names(&out), run_files("bounds.isim"));
+    println!(
+        "at the bounds (CHAIN {}, PINS {}, LAW_ROWS {}, FORCE_TABLE_ROWS {}, GUIDE {}): check 2 \
+         by name, run 2 by name, run --no-check 0",
+        CHAIN.hi, PINS.hi, LAW_ROWS.hi, FORCE_TABLE_ROWS.hi, GUIDE.hi
+    );
+
+    // one past each: refused by the reader, naming the bound
+    for (p, l) in [
+        (Past::Chain, &CHAIN),
+        (Past::Pins, &PINS),
+        (Past::LawRows, &LAW_ROWS),
+        (Past::ForceRows, &FORCE_TABLE_ROWS),
+        (Past::Guide, &GUIDE),
+    ] {
+        let f = d.join(format!("past-{p:?}.json"));
+        std::fs::write(&f, at_bounds(&mesh, &[], p)).unwrap();
+        for cmd in ["check", "run"] {
+            let mut args: Vec<&dyn AsRef<std::ffi::OsStr>> = vec![&cmd, &f];
+            if cmd == "run" {
+                args.push(&"--dry-run");
+            }
+            let (code, _, e) = involve(&mut bin(&args));
+            assert_eq!(code, Some(65), "{cmd} one past {p:?}: {e}");
+            assert!(
+                e.contains(l.what),
+                "{cmd} one past {p:?} does not name {:?}: {e}",
+                l.what
+            );
+        }
+    }
+
+    // two meshes at faces_most: past the mesh cap, refused before either is read
+    let most_faces = involve_scene::stl::MAX_FACES;
+    let big: Vec<std::path::PathBuf> = (0..2).map(|k| d.join(format!("big{k}.stl"))).collect();
+    for b in &big {
+        sparse_stl(b, most_faces);
+    }
+    let f = d.join("big.json");
+    std::fs::write(&f, at_bounds(&mesh, &big, Past::None)).unwrap();
+    let out = d.join("big");
+    for args in [
+        vec![&"check" as &dyn AsRef<std::ffi::OsStr>, &f],
+        vec![&"run", &f, &"--dry-run"],
+        vec![&"run", &f, &"--out", &out],
+    ] {
+        let (code, o, e) = involve(&mut bin(&args));
+        assert_eq!(code, Some(2), "{e}");
+        assert!(
+            e.contains("refused: its meshes would take more than the cap")
+                && e.contains("involve limits: mesh.memory_most"),
+            "{e}"
+        );
+        assert_eq!(o, "");
+    }
+    assert!(!out.exists());
+    println!(
+        "with two meshes of {most_faces} facets: check, run --dry-run and run refused 2 by the mesh cap"
     );
 }
