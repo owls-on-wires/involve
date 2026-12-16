@@ -1927,6 +1927,57 @@ fn a_run_without_an_override_records_the_scene_unchanged() {
     );
 }
 
+/// Rung AL.7 (the owner's note of 2026-12-10, ruling Q8 (b)): `involve
+/// run X.iscene` copies the scene's deflated members into `X.isim` raw
+/// (`involve_container::write_run_entries`), and the file is byte for byte
+/// the one the writer before the copy gave: `write_run`, every member
+/// deflated anew from its content, which a loose scene's run still uses.
+/// For every `examples/*.iscene` run as `examples/` ships it, and for
+/// `stop.iscene` with a `--duration` that rewrites its `scene.json` (that
+/// member deflated anew, its meshes copied); each `.isim`'s scene members
+/// are the `.iscene`'s, byte for byte.  `crates/container/tests/format.rs`
+/// holds that the copy is taken, and a member of another level is not.
+#[test]
+fn a_run_of_an_iscene_packs_what_the_deflating_writer_packs() {
+    let d = tmp("copied-isim");
+    let mut runs: Vec<(String, Vec<String>)> = shipped()
+        .into_iter()
+        .filter(|ex| ex.rel == "examples/")
+        .map(|ex| (ex.name, ex.flags))
+        .collect();
+    assert!(runs.len() > 1, "examples/ holds scenes: {runs:?}");
+    let stop = "stop".to_string();
+    assert!(runs.iter().any(|(n, _)| *n == stop), "{runs:?}");
+    runs.push((
+        stop,
+        ["-q", "--duration", "0.05"].map(String::from).to_vec(),
+    ));
+    for (i, (n, flags)) in runs.iter().enumerate() {
+        let at = d.join(format!("{i}-{n}"));
+        std::fs::create_dir_all(&at).unwrap();
+        let scene = at.join(format!("{n}.iscene"));
+        std::fs::copy(examples_dir().join(format!("{n}.iscene")), &scene).unwrap();
+        let o = bin().arg("run").arg(&scene).args(flags).output().unwrap();
+        let isim = at.join(format!("{n}.isim"));
+        assert!(isim.is_file(), "{n} {flags:?}: {}", text(&o));
+        let packed = involve_container::Container::open(&isim).unwrap();
+        let again = at.join("deflated.isim");
+        involve_container::write_run(&again, &packed.all_members().unwrap()).unwrap();
+        assert!(
+            std::fs::read(&isim).unwrap() == std::fs::read(&again).unwrap(),
+            "{n} {flags:?}: the .isim is not the deflating writer's bytes"
+        );
+        let source = involve_container::Container::open(&scene).unwrap();
+        let rewritten = flags.iter().any(|f| f == "--duration");
+        for m in source.scene_member_names() {
+            let same = packed.read(&m).unwrap() == source.read(&m).unwrap();
+            let want = !(rewritten && m == involve_container::SCENE);
+            assert_eq!(same, want, "{n} {flags:?}: {m} as the .iscene holds it");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Rung AG.1, attempt 2 (the verifier's defect 1): the checks judge the
 /// scene as run.  The ladder case `cam_liftoff` with `design_check: true`
 /// (enforced, its WARNs written into summary.md's notes) has a design

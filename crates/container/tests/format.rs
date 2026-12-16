@@ -483,3 +483,212 @@ fn packing_refuses_what_it_cannot_pack() {
     assert_eq!(c.manifest().name, "twins");
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// The `.isim` [`involve_container::write_run_entries`] writes for the
+/// scene's members of the `.iscene` at `iscene` copied, with a manifest and
+/// a run's four files, and the names it copied raw; then the bytes
+/// [`involve_container::write_run`] writes for the same members' bytes
+/// (every member deflated anew from its content).
+fn isim_both_ways(iscene: &Path, d: &Path) -> (Vec<u8>, Vec<u8>, Vec<String>) {
+    let c = Container::open(iscene).unwrap();
+    let outputs: Vec<(String, Vec<u8>)> = RUN_FILES
+        .iter()
+        .map(|f| ((*f).to_string(), f.repeat(40).into_bytes()))
+        .collect();
+    let head = involve_container::sim_members("copied", Vec::new(), outputs).unwrap();
+    let names = c.scene_member_names();
+    let mut entries = vec![involve_container::Entry::Bytes(&head[0].0, &head[0].1)];
+    entries.extend(
+        names
+            .iter()
+            .map(|n| involve_container::Entry::Copy(&c, n.as_str())),
+    );
+    entries.extend(
+        head[1..]
+            .iter()
+            .map(|(n, b)| involve_container::Entry::Bytes(n, b)),
+    );
+    let (copy, deflate) = (d.join("copied.isim"), d.join("deflated.isim"));
+    let copied = involve_container::write_run_entries(&copy, &entries).unwrap();
+    let members = Container::open(&copy).unwrap().all_members().unwrap();
+    involve_container::write_run(&deflate, &members).unwrap();
+    (read(&copy), read(&deflate), copied)
+}
+
+/// `iscene`'s members, the mesh `mesh` deflated at `level` and its two
+/// headers' flags (local, then directory) or'ed with `flags`, as another
+/// writer would leave them; every other member as Involve writes it.
+fn iscene_with(src: &Path, out: &Path, mesh: &str, level: i64, flags: u16) {
+    let members = Container::open(src).unwrap().all_members().unwrap();
+    let mut zw = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let own = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated)
+        .compression_level(Some(involve_container::DEFLATE_LEVEL))
+        .last_modified_time(zip::DateTime::default())
+        .system(zip::System::Unix)
+        .unix_permissions(0o644)
+        .large_file(false);
+    for (n, b) in &members {
+        let o = if n == mesh {
+            own.compression_level(Some(level))
+        } else {
+            own
+        };
+        zw.start_file(n.as_str(), o).unwrap();
+        zw.write_all(b).unwrap();
+    }
+    let mut bytes = zw.finish().unwrap().into_inner();
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes.clone())).unwrap();
+    let m = z.by_name(mesh).unwrap();
+    // APPNOTE 4.3.7 and 4.3.12: the flags at 6 in the local header, at 8
+    // in the directory's entry
+    for at in [m.header_start() + 6, m.central_header_start() + 8] {
+        let at = usize::try_from(at).unwrap();
+        let f = u16::from_le_bytes([bytes[at], bytes[at + 1]]) | flags;
+        bytes[at..at + 2].copy_from_slice(&f.to_le_bytes());
+    }
+    std::fs::write(out, bytes).unwrap();
+}
+
+/// The compressed bytes of the member `name` of the zip `bytes`.
+fn compressed(bytes: &[u8], name: &str) -> Vec<u8> {
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes.to_vec())).unwrap();
+    let m = z.by_name(name).unwrap();
+    let start = usize::try_from(m.data_start().unwrap()).unwrap();
+    let len = usize::try_from(m.compressed_size()).unwrap();
+    bytes[start..start + len].to_vec()
+}
+
+/// Rung AL.7 (the owner's note of 2026-12-10, ruling Q8 (b)): a scene's
+/// members that Involve deflated are copied raw into the `.isim`, and the
+/// file is byte for byte the one the deflating writer gives the same
+/// content; a member whose header names another level (APPNOTE 4.4.4's
+/// bits 1 and 2: Info-ZIP's `-1` sets "fast", 0b100) is deflated anew, at
+/// Involve's level, its source's bytes not copied; and the bound the
+/// module docs state: a member deflated at another level whose header does
+/// not say so is copied as its writer deflated it.
+#[test]
+fn an_iscenes_own_members_are_copied_raw_and_another_levels_deflated_anew() {
+    // the smoke run with seven meshes, the largest (what level 1 and
+    // level 6 deflate to different bytes)
+    let src = smoke("T2/r4_broken");
+    let d = tmp("copied");
+    let iscene = d.join("r4.iscene");
+    pack(&src, &iscene, None).unwrap();
+    let c = Container::open(&iscene).unwrap();
+    let names = c.scene_member_names();
+    assert!(names.len() > 2, "r4 has meshes: {names:?}");
+
+    // Involve's own: every scene member copied, the same bytes
+    let (copy, deflate, copied) = isim_both_ways(&iscene, &d);
+    assert_eq!(copied, names, "every member Involve deflated is copied");
+    assert!(
+        copy == deflate,
+        "the copied .isim is the deflating writer's bytes"
+    );
+
+    let mesh = c
+        .meshes()
+        .iter()
+        .max_by_key(|m| c.size(m).unwrap())
+        .unwrap()
+        .clone();
+    let fast = 0b100;
+    let other = d.join("other.iscene");
+    iscene_with(&iscene, &other, &mesh, 1, fast);
+    let their = compressed(&read(&other), &mesh);
+    assert_ne!(
+        their,
+        compressed(&read(&iscene), &mesh),
+        "{mesh}: level 1 deflates to other bytes than level 6, so a copy would show"
+    );
+
+    // the header names another level: deflated anew, Involve's bytes
+    let (copy, deflate, copied) = isim_both_ways(&other, &d);
+    let rest: Vec<String> = names.iter().filter(|n| **n != mesh).cloned().collect();
+    assert_eq!(copied, rest, "{mesh} is not copied, the rest are");
+    assert!(
+        copy == deflate,
+        "{mesh} re-deflated: the .isim is the deflating writer's bytes"
+    );
+    assert_eq!(
+        compressed(&copy, &mesh),
+        compressed(&read(&iscene), &mesh),
+        "{mesh}: Involve's deflate of its content"
+    );
+
+    // the bound: the same level, its header silent, is copied as it is
+    let silent = d.join("silent.iscene");
+    iscene_with(&iscene, &silent, &mesh, 1, 0);
+    let (copy, deflate, copied) = isim_both_ways(&silent, &d);
+    assert_eq!(
+        copied, names,
+        "a silent header is Involve's own to the copy"
+    );
+    assert_eq!(
+        compressed(&copy, &mesh),
+        their,
+        "{mesh}: its writer's bytes"
+    );
+    assert!(
+        copy != deflate,
+        "the bound: the .isim is not the deflating writer's bytes"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Rung AL.7 (ground rule 7, the copy's read of a file someone else
+/// made): T1/stop packed, every byte of the file flipped in turn; where the
+/// damaged file still opens, the `.isim` written from it copying its scene
+/// members is refused naming the file and the member, or written; and
+/// where it is written, every member the damaged `.iscene` reads whole
+/// reads the same from the `.isim`.  Never a panic.  (The fuzz targets'
+/// folder is not this rung's; the sweep is exhaustive over one byte.)
+#[test]
+fn a_damaged_iscene_is_copied_or_refused_by_name_never_a_panic() {
+    let d = tmp("copied-damaged");
+    let good = d.join("stop.iscene");
+    pack(&smoke("T1/stop"), &good, None).unwrap();
+    let bytes = read(&good);
+    let bad = d.join("bad.iscene");
+    let (mut opened, mut written, mut refused) = (0, 0, 0);
+    for at in 0..bytes.len() {
+        let mut b = bytes.clone();
+        b[at] ^= 0xff;
+        std::fs::write(&bad, &b).unwrap();
+        let Ok(c) = Container::open(&bad) else {
+            continue;
+        };
+        opened += 1;
+        let names = c.scene_member_names();
+        let entries: Vec<involve_container::Entry<'_>> = names
+            .iter()
+            .map(|n| involve_container::Entry::Copy(&c, n.as_str()))
+            .collect();
+        let out = d.join("out.isim");
+        if let Err(e) = involve_container::write_run_entries(&out, &entries) {
+            refused += 1;
+            assert!(
+                e.0.contains(&bad.display().to_string()) && names.iter().any(|n| e.0.contains(n)),
+                "byte {at}: {e} names the file and the member"
+            );
+            continue;
+        }
+        written += 1;
+        let mut z = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
+        for n in &names {
+            let Ok(want) = c.read(n) else {
+                continue;
+            };
+            let mut got = Vec::new();
+            std::io::Read::read_to_end(&mut z.by_name(n).unwrap(), &mut got).unwrap();
+            assert!(got == want, "byte {at}: {n} copied as read");
+        }
+    }
+    eprintln!(
+        "{} bytes flipped: {opened} opened, {written} written, {refused} refused",
+        bytes.len()
+    );
+    assert!(opened > 0 && written > 0, "the sweep reaches the copy");
+    let _ = std::fs::remove_dir_all(&d);
+}

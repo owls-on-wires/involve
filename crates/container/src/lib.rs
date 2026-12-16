@@ -42,6 +42,30 @@
 //! reader reads both layouts (the method is the member's own); a file's
 //! bytes still depend only on its members and which writer wrote it.
 //!
+//! **Copied members** (rung AL.7, the owner's note of 2026-12-10 and the
+//! ruling Q8 (b)): when `involve run x.iscene` packs its `.isim`
+//! ([`write_run_entries`], an [`Entry::Copy`] each), the scene's members
+//! (`scene.json`, unless `--duration` rewrote it, and the meshes) arrive
+//! deflated in the `.iscene`, so they are copied as they are deflated
+//! there (`zip`'s `raw_copy_file`) instead of inflated and deflated again
+//! (AL.1 measured that round trip at 10.42 % of `involve run
+//! r4_stroke.iscene`).  A member is copied only when its local header's
+//! version, flags (the level bits 1 and 2 among them: APPNOTE 4.4.4's
+//! "normal", the bits a writer sets for another level), method, date and
+//! time and its empty extra field are those Involve's own writer gives a
+//! member of that name, and its directory entry's system, attributes,
+//! comment and extra fields are too (`own_header`); any other
+//! member is read and deflated as before, so the `.isim` is the bytes the
+//! deflating writer gives the same content.  The bound: a member another
+//! writer deflated at another level without saying so in its header
+//! (the zip crate and Python's `zipfile` never set the level bits) is
+//! copied as that writer deflated it; its content, and every reader's
+//! view of it, are the same, its compressed bytes are that writer's.  A
+//! copy is not inflated, so its CRC is not checked here: the run that
+//! packs it read every one of these members whole first (the scene from
+//! `scene.json`, each body's mesh), through the zip reader, which checks
+//! it.
+//!
 //! **Reading** never extracts to disk: the members are read through the zip
 //! reader into memory when they are asked for (a mesh decoded from its
 //! bytes, a trajectory read from them).  A container is refused, naming
@@ -454,6 +478,69 @@ fn read_member<R: Read + Seek>(
     Ok(buf)
 }
 
+/// A zip local file header's fixed part (APPNOTE 4.3.7): the signature,
+/// then version, flags, method, time, date, CRC, two sizes and two lengths.
+const LOCAL_HEADER: usize = 30;
+
+/// A directory entry's fields a raw copy keeps (rung AL.7): they must be
+/// those Involve's writer gives, or the copy's directory would differ.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Directory {
+    version_made_by: (u8, u8),
+    external_attributes: u32,
+    system: zip::System,
+    /// No comment, no extra field, not encrypted, deflated, not zip64.
+    plain: bool,
+}
+
+/// The headers Involve's own writer gives a deflated member of one name
+/// ([`own_header`]).
+#[derive(Clone, Copy, Debug)]
+struct Own {
+    /// The local header's version, flags, method, time and date (bytes 4
+    /// to 14) and its extra field's length (bytes 28 to 30).
+    local: ([u8; 10], [u8; 2]),
+    directory: Directory,
+}
+
+impl Own {
+    /// The fields of a local header that a raw copy must match: `None`
+    /// when `h` is not a local header.
+    fn fields(h: &[u8; LOCAL_HEADER]) -> Option<([u8; 10], [u8; 2])> {
+        if h[..4] != *b"PK\x03\x04" {
+            return None;
+        }
+        let mut fixed = [0u8; 10];
+        fixed.copy_from_slice(&h[4..14]);
+        Some((fixed, [h[28], h[29]]))
+    }
+}
+
+/// The headers [`zip_entries`] gives a deflated member named `name`,
+/// read from a one-member zip it writes (derived from [`deflated`], never
+/// transcribed: a header field the options or the zip crate change moves
+/// the reference with it).  The level bits are among the flags: the zip
+/// crate writes them 00 (APPNOTE's "normal"), as Involve's level 6 is.
+fn own_header(name: &str) -> Result<Own, ContainerError> {
+    let mut zw = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    zw.start_file(name, deflated())
+        .and_then(|()| zw.write_all(b"x").map_err(Into::into))
+        .map_err(|e| write_error(&e))?;
+    let bytes = zw.finish().map_err(|e| write_error(&e))?.into_inner();
+    let mut h = [0u8; LOCAL_HEADER];
+    h.copy_from_slice(bytes.get(..LOCAL_HEADER).unwrap_or(&[0u8; LOCAL_HEADER]));
+    let local = Own::fields(&h).ok_or_else(|| write_error(&"no local header"))?;
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| write_error(&e))?;
+    let m = z.by_index(0).map_err(|e| write_error(&e))?;
+    let directory = Directory {
+        version_made_by: m.version_made_by(),
+        external_attributes: m.external_attributes(),
+        system: m.system(),
+        plain: true,
+    };
+    Ok(Own { local, directory })
+}
+
 impl Container {
     /// Opens the container at `path` and checks it (the module docs' list
     /// of refusals): the zip's directory, the manifest, the scene's mesh
@@ -616,21 +703,7 @@ impl Container {
         if !self.has(name) {
             return fail(format!("{file}: no member {name}"));
         }
-        let mut z = match self.zip.lock() {
-            Ok(z) => z,
-            // a panic elsewhere while this was held (the viewer catches
-            // one at its handler boundary): the style guide bars using what
-            // it left, so the archive is opened afresh
-            Err(poisoned) => {
-                let mut z = poisoned.into_inner();
-                *z = std::fs::File::open(&self.path)
-                    .map_err(|e| e.to_string())
-                    .and_then(|f| zip::ZipArchive::new(f).map_err(|e| e.to_string()))
-                    .map_err(|e| ContainerError::io(format!("{file}: {e}")))?;
-                self.zip.clear_poison();
-                z
-            }
-        };
+        let mut z = self.archive()?;
         read_member(&mut z, name, &file)
     }
 
@@ -662,14 +735,88 @@ impl Container {
     ///
     /// A member cannot be read.
     pub fn scene_members(&self) -> Result<Vec<(String, Vec<u8>)>, ContainerError> {
-        let mut out = vec![(SCENE.to_string(), self.read(SCENE)?)];
+        self.scene_member_names()
+            .into_iter()
+            .map(|m| {
+                let b = self.read(&m)?;
+                Ok((m, b))
+            })
+            .collect()
+    }
+
+    /// The names of [`Container::scene_members`], in its order:
+    /// `scene.json`, then the meshes sorted (rung AL.7: the `.isim` a run
+    /// packs copies them in this order).
+    #[must_use]
+    pub fn scene_member_names(&self) -> Vec<String> {
         let mut meshes = self.meshes.clone();
         meshes.sort();
-        for m in meshes {
-            let b = self.read(&m)?;
-            out.push((m, b));
+        let mut out = vec![SCENE.to_string()];
+        out.extend(meshes);
+        out
+    }
+
+    /// The zip reader, opened afresh when a panic elsewhere left its lock
+    /// poisoned (the viewer catches one at its handler boundary: the style
+    /// guide bars using what it left).
+    fn archive(
+        &self,
+    ) -> Result<std::sync::MutexGuard<'_, zip::ZipArchive<std::fs::File>>, ContainerError> {
+        match self.zip.lock() {
+            Ok(z) => Ok(z),
+            Err(poisoned) => {
+                let mut z = poisoned.into_inner();
+                *z = std::fs::File::open(&self.path)
+                    .map_err(|e| e.to_string())
+                    .and_then(|f| zip::ZipArchive::new(f).map_err(|e| e.to_string()))
+                    .map_err(|e| ContainerError::io(format!("{}: {e}", self.path.display())))?;
+                self.zip.clear_poison();
+                Ok(z)
+            }
         }
-        Ok(out)
+    }
+
+    /// Copies the member `name` into `zw` as it is deflated here when its
+    /// headers are Involve's own (`own_header`), returning
+    /// `None`; else writes nothing and returns its bytes, read whole (the
+    /// zip reader checks its CRC), for the caller to deflate.
+    fn copy_raw<W: Write + Seek>(
+        &self,
+        name: &str,
+        zw: &mut zip::ZipWriter<W>,
+    ) -> Result<Option<Vec<u8>>, ContainerError> {
+        let file = self.path.display().to_string();
+        if !self.has(name) {
+            return fail(format!("{file}: no member {name}"));
+        }
+        let own = own_header(name)?;
+        let mut z = self.archive()?;
+        let at = |e: &dyn std::fmt::Display| ContainerError::data(format!("{file}[{name}]: {e}"));
+        let m = z.by_name(name).map_err(|e| at(&e))?;
+        let directory = Directory {
+            version_made_by: m.version_made_by(),
+            external_attributes: m.external_attributes(),
+            system: m.system(),
+            plain: m.comment().is_empty()
+                && m.extra_data_fields().next().is_none()
+                && !m.encrypted()
+                && m.compression() == zip::CompressionMethod::Deflated
+                && m.compressed_size().max(m.size()) < zip::ZIP64_BYTES_THR,
+        };
+        let mut local = [0u8; LOCAL_HEADER];
+        {
+            let mut f = std::fs::File::open(&self.path)
+                .map_err(|e| ContainerError::io(format!("{file}: {e}")))?;
+            f.seek(std::io::SeekFrom::Start(m.header_start()))
+                .and_then(|_| f.read_exact(&mut local))
+                .map_err(|e| at(&e))?;
+        }
+        if directory == own.directory && Own::fields(&local) == Some(own.local) {
+            zw.raw_copy_file(m).map_err(|e| write_error(&e))?;
+            return Ok(None);
+        }
+        drop(m);
+        read_member(&mut z, name, &file).map(Some)
     }
 
     /// Every member's bytes in the file's order.
@@ -712,33 +859,95 @@ pub fn to_bytes(members: &[(String, Vec<u8>)]) -> Result<Vec<u8>, ContainerError
     zip_bytes(members, false)
 }
 
-/// The zip bytes of `members`, the [`STORED_SUFFIX`] members stored when
-/// `store` (the `.isim` a run writes), every member deflated otherwise.
-fn zip_bytes(members: &[(String, Vec<u8>)], store: bool) -> Result<Vec<u8>, ContainerError> {
-    let mut zw = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    let opts = zip::write::SimpleFileOptions::default()
+/// The options every deflated member is written with (the module docs'
+/// "Deterministic"): the one place they are set, so the header a raw copy
+/// must match (`own_header`) is derived from them.
+fn deflated() -> zip::write::SimpleFileOptions {
+    zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated)
         .compression_level(Some(DEFLATE_LEVEL))
         .last_modified_time(zip::DateTime::default())
         .system(zip::System::Unix)
         .unix_permissions(0o644)
-        .large_file(false);
+        .large_file(false)
+}
+
+fn write_error(e: &dyn std::fmt::Display) -> ContainerError {
+    ContainerError::data(format!("writing a container: {e}"))
+}
+
+/// The zip bytes of `members`, the [`STORED_SUFFIX`] members stored when
+/// `store` (the `.isim` a run writes), every member deflated otherwise.
+fn zip_bytes(members: &[(String, Vec<u8>)], store: bool) -> Result<Vec<u8>, ContainerError> {
+    let entries: Vec<Entry<'_>> = members
+        .iter()
+        .map(|(n, b)| Entry::Bytes(n.as_str(), b.as_slice()))
+        .collect();
+    Ok(zip_entries(&entries, store)?.0)
+}
+
+/// A member of an `.isim` being written by [`write_run_entries`] (rung
+/// AL.7): its bytes, or a member of an open container, copied as it is
+/// deflated there when its headers are Involve's own (the module docs'
+/// "Copied members").
+#[derive(Clone, Copy, Debug)]
+pub enum Entry<'a> {
+    /// A member's name and bytes, written as [`write_run`] writes them.
+    Bytes(&'a str, &'a [u8]),
+    /// The member of this name in this container.
+    Copy(&'a Container, &'a str),
+}
+
+impl Entry<'_> {
+    /// The member's name.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        match self {
+            Entry::Bytes(n, _) | Entry::Copy(_, n) => n,
+        }
+    }
+}
+
+/// The zip bytes of `entries` ([`zip_bytes`]'s layout), and the names of
+/// the members copied raw.
+fn zip_entries(
+    entries: &[Entry<'_>],
+    store: bool,
+) -> Result<(Vec<u8>, Vec<String>), ContainerError> {
+    let mut zw = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let opts = deflated();
     // the npz members stored (rung AG.2): compressed already
     let stored = opts
         .compression_method(zip::CompressionMethod::Stored)
         .compression_level(None);
-    let err = |e: &dyn std::fmt::Display| ContainerError::data(format!("writing a container: {e}"));
-    for (name, bytes) in members {
-        check_member_name(name).map_err(|e| err(&e))?;
+    let mut copied = Vec::new();
+    for e in entries {
+        let name = e.name();
+        check_member_name(name).map_err(|e| write_error(&e))?;
         let o = if store && name.ends_with(STORED_SUFFIX) {
             stored
         } else {
             opts
         };
-        zw.start_file(name.as_str(), o).map_err(|e| err(&e))?;
-        zw.write_all(bytes).map_err(|e| err(&e))?;
+        let bytes = match *e {
+            Entry::Bytes(_, b) => std::borrow::Cow::Borrowed(b),
+            // a member the run would store is never copied deflated
+            Entry::Copy(c, _) if store && name.ends_with(STORED_SUFFIX) => {
+                std::borrow::Cow::Owned(c.read(name)?)
+            }
+            Entry::Copy(c, _) => match c.copy_raw(name, &mut zw)? {
+                None => {
+                    copied.push(name.to_string());
+                    continue;
+                }
+                Some(b) => std::borrow::Cow::Owned(b),
+            },
+        };
+        zw.start_file(name, o).map_err(|e| write_error(&e))?;
+        zw.write_all(&bytes).map_err(|e| write_error(&e))?;
     }
-    Ok(zw.finish().map_err(|e| err(&e))?.into_inner())
+    let bytes = zw.finish().map_err(|e| write_error(&e))?.into_inner();
+    Ok((bytes, copied))
 }
 
 /// Writes `members` to `path` whole or not at all (rung V.4,
@@ -761,6 +970,24 @@ pub fn write(path: &Path, members: &[(String, Vec<u8>)]) -> Result<(), Container
 /// As [`write()`].
 pub fn write_run(path: &Path, members: &[(String, Vec<u8>)]) -> Result<(), ContainerError> {
     write_bytes(path, &zip_bytes(members, true)?)
+}
+
+/// [`write_run`] of `entries` (rung AL.7, the module docs' "Copied
+/// members"): each [`Entry::Copy`] whose headers are Involve's own is
+/// copied as it is deflated in its container, any other read and deflated;
+/// the file is the bytes [`write_run`] writes for the same members' bytes.
+/// Returns the names of the members copied raw, in order.
+///
+/// # Errors
+///
+/// As [`write()`], or a member to copy cannot be read.
+pub fn write_run_entries(
+    path: &Path,
+    entries: &[Entry<'_>],
+) -> Result<Vec<String>, ContainerError> {
+    let (bytes, copied) = zip_entries(entries, true)?;
+    write_bytes(path, &bytes)?;
+    Ok(copied)
 }
 
 /// `bytes` to `path` whole or not at all ([`write()`]).

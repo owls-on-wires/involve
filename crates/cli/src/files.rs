@@ -6,7 +6,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use involve_container::{Container, Format, REFUSAL_FILES, RUN_FILES};
+use involve_container::{Container, Entry, Format, REFUSAL_FILES, RUN_FILES};
 
 use crate::{EXIT_DATA, EXIT_IO, EXIT_USAGE, Failure};
 
@@ -22,6 +22,11 @@ use crate::{EXIT_DATA, EXIT_IO, EXIT_USAGE, Failure};
 /// `.isim` writes the same four files.  `None` records the scene's bytes as
 /// they are.  The caps and `--jobs` describe the host and are never
 /// recorded.
+///
+/// From a container, the scene's members are copied as they are deflated
+/// there (rung AL.7, `involve_container::write_run_entries`; the
+/// `scene.json` a duration rewrote is deflated anew), and the file is the
+/// bytes the deflating writer gives the same members.
 pub(crate) fn pack_run(
     work: &Path,
     file: &Path,
@@ -44,18 +49,44 @@ pub(crate) fn pack_run(
         outputs.push((w.to_string(), b));
     }
     let name = run_name(scene, container);
-    let members = match container {
-        Some(c) => c.scene_members()?,
-        None => involve_container::scene_members_of_file(Path::new(scene))?,
-    };
-    let members = match duration {
-        Some(d) => scene_as_run(members, d)?,
-        None => members,
-    };
-    let members = involve_container::sim_members(&name, members, outputs).map_err(|e| {
+    let at_file = |e: involve_container::ContainerError| {
         involve_container::ContainerError(format!("{}: {}", file.display(), e.0), e.1)
-    })?;
-    involve_container::write_run(file, &members)?;
+    };
+    let Some(c) = container else {
+        let members = involve_container::scene_members_of_file(Path::new(scene))?;
+        let members = match duration {
+            Some(d) => scene_as_run(members, d)?,
+            None => members,
+        };
+        let members = involve_container::sim_members(&name, members, outputs).map_err(at_file)?;
+        involve_container::write_run(file, &members)?;
+        return Ok(true);
+    };
+    // the manifest first, then the outputs: the scene's members go between
+    let head = involve_container::sim_members(&name, Vec::new(), outputs).map_err(at_file)?;
+    let scene_json = match duration {
+        Some(d) => scene_as_run(
+            vec![(
+                involve_container::SCENE.to_string(),
+                c.read(involve_container::SCENE)?,
+            )],
+            d,
+        )?
+        .pop(),
+        None => None,
+    };
+    let names = c.scene_member_names();
+    let mut entries: Vec<Entry<'_>> = Vec::with_capacity(head.len() + names.len());
+    let mut head = head.iter().map(|(n, b)| Entry::Bytes(n, b));
+    entries.extend(head.next());
+    for n in &names {
+        entries.push(match &scene_json {
+            Some((s, b)) if s == n => Entry::Bytes(s, b),
+            _ => Entry::Copy(c, n),
+        });
+    }
+    entries.extend(head);
+    involve_container::write_run_entries(file, &entries)?;
     Ok(true)
 }
 
