@@ -674,6 +674,20 @@ AL.4,515.7,0c57e65d
 # built from 769cbb64 (1.25.0's product source), at a load of about 4 on 20
 # threads (413 halved, 284 rescued, as AL.1's row); then of the new ladder
 # case capstan_short_span at its step (--quiet --no-pack) on the same
-# source, 493 of its 500 clock steps halved. Not budgets.
+# source, 493 halvings, 483 of its 500 clock steps failing at h. Not budgets.
 AL.5,68.0,769cbb64
 AL.5,0.7,da295bd4
+# AL.6 (the capstan floor, the batch's one named golden move): the native
+# wall time of one `involve run` of issue 0001's minimal scene (as AL.5's
+# row, INVOLVE_TELEMETRY set) on the release binary built from 5f077370,
+# the fix (317 halved, 65 rescued), then on 185eeeae's (1.25.0's product
+# source, 413 halved, 284 rescued) one after the other on the same host
+# under the same load; then capstan_short_span at its step (--quiet
+# --no-pack) on 5f077370, no step halved, and chain_catch (--quiet
+# --no-pack) on 185eeeae and on 5f077370 (621 halved and 54612 Newton
+# iterations, then none halved and 248909: the record's limit). Not budgets.
+AL.6,53.1,5f077370
+AL.6,74.5,185eeeae
+AL.6,0.2,5f077370
+AL.6,1.5,185eeeae
+AL.6,10.1,5f077370
