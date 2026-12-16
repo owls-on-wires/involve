@@ -12,8 +12,11 @@
 //!   under `faces_most`, and its mesh one prism step past it is refused by
 //!   the STL reader by that bound (the full tier: half a gigabyte); the
 //!   cords and the contacts (and the chain family, laid in rows) are read
-//!   at the size their fitted heap puts at 4 GB (the two largest sizes'
-//!   law), so no format bound comes before memory.
+//!   at [`NO_BOUND_TO`], past the size at which memory passes 4 GB, so no
+//!   format bound comes before memory.  The heap law's own size at 4 GB is
+//!   printed; it is an over-estimate where the step's storage grows faster
+//!   than the four sizes' floor lets the law see (AL.3's record: contacts
+//!   at the law's 8749 passed 11 GB of RSS in its first step).
 //! - **The fitted laws**: `tests/scale/points.csv` holds the counts the
 //!   record measured (`tools/profile.sh` at both `scalegen::DURATIONS`,
 //!   callgrind and DHAT, on 1.25.0's source); this test fits each family's
@@ -53,6 +56,14 @@ const BIN: &str = env!("CARGO_BIN_EXE_involve");
 /// batch's decision, 4 GB of DHAT's t-gmax, so the stress test runs on
 /// the runner.
 const HEAP_CAP: f64 = 4e9;
+
+/// The size at which the chain's, the drum's and the contacts' texts are
+/// read to show that no format bound comes before memory: 2^14, above the
+/// size at which each family's one-step run passed 4 GB of RSS (AL.3's
+/// record) and above the heap law's size.  Not higher: the reader's time
+/// grows faster than N (AL.3 measured the three texts read and validated
+/// in about 6 s at 2^14 and 233 s at 2^16), a finding of the record.
+const NO_BOUND_TO: usize = 16_384;
 
 /// The per-step exponent above which a family whose model is linear is a
 /// candidate for the optimization rungs (the notes' rule D4).
@@ -311,7 +322,7 @@ fn the_fitted_laws() {
     }
     println!();
     println!(
-        "| family | per step: b | residual | fixed: b | residual | heap: b | residual | heap's law at the two largest | N at 4 GB |"
+        "| family | per step: b | residual | fixed: b | residual | heap: b | residual | heap's law at the two largest | its N at 4 GB |"
     );
     println!("|---|---|---|---|---|---|---|---|---|");
     let dir = tmp("laws");
@@ -324,7 +335,7 @@ fn the_fitted_laws() {
         let heap = laws(&pts, &|p| p.heap);
         // the 4 GB size from the two largest sizes' law: the growth the
         // largest sizes show, where a fixed floor flattens the smallest
-        // (the notes' rule D5)
+        // (the notes' rule D5); still an over-estimate (NO_BOUND_TO)
         let at_cap = heap.high.inverse(HEAP_CAP).floor();
         println!(
             "| {} | {} | {} | {} | {:.4e} N^{:.3} | {at_cap:.0} |",
@@ -362,8 +373,10 @@ fn the_fitted_laws() {
                 println!("  mesh: 4 GB at {at_cap:.0} facets, faces_most {MAX_FACES}: {first}");
             }
             Family::Chain | Family::Drum | Family::Contacts => {
-                // the text at the 4 GB size is read: no format bound first
-                let n = at_cap as usize;
+                // the text at NO_BOUND_TO, past the law's size and past the
+                // size at which a one-step run's RSS passed 4 GB (the
+                // record), is read: no format bound before memory
+                let n = NO_BOUND_TO.max(at_cap as usize);
                 let text = family.text(n, DURATIONS[1]).unwrap();
                 let r = read_valid(&text, &dir.join(format!("{}.json", family.name())));
                 assert!(r.is_ok(), "{} at {n}: {:?}", family.name(), r.err());
