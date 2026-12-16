@@ -314,6 +314,15 @@ static STAGES: AtomicU64 = AtomicU64::new(0);
 /// nothing of the checkout's or the host's paths reaches the process.
 /// `tools/profile.sh` stages its runs the same way, so its rows are these
 /// counts.  Removed when dropped.
+///
+/// Two limits (AL.2's verifier's note 6, written here at AL.3).  The copy
+/// is run from `/tmp`, so on a host whose `/tmp` is mounted `noexec` every
+/// budget fails, by name (the spawn's error, "Permission denied" on
+/// `./involve`), never silently.  The name is `pid * 1000 + k` for this
+/// process's `k`-th stage, so a process that made 1000 stages or more
+/// would reach the names of the process whose id is one higher; one test
+/// process makes about 16, and an existing folder of the same name is
+/// removed before it is made.
 struct Stage(PathBuf);
 
 impl Stage {
