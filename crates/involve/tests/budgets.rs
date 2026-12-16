@@ -13,6 +13,9 @@
 //!   the bytes the server read by then (`/proc/PID/io`'s `rchar`, from a
 //!   native start).
 //!
+//! `[scale.*]` (rung AL.4) is `scale.rs`'s stress test's, which reads it
+//! itself; this file's parser checks its keys with the rest.
+//!
 //! Only with the `budgets` feature, the release profile and `valgrind` on
 //! `PATH`; each missing is a failure naming it, never a skip.  The scenes
 //! are committed (the golden runs', `tests/golden/`; a ladder case's):
@@ -118,6 +121,22 @@ const SCHEMA: &[(&str, &[&str], &[&str])] = &[
             "run",
             "baseline",
             "baseline_bytes_read",
+            "baseline_date",
+            "baseline_commit",
+            "fail_over",
+        ],
+        &[],
+    ),
+    // `[scale.*]` is `scale.rs`'s (rung AL.4: the scale ladder's stress
+    // test reads it itself), listed so the file is checked whole here
+    (
+        "scale",
+        &[
+            "n",
+            "frames",
+            "instructions",
+            "heap",
+            "cpu",
             "baseline_date",
             "baseline_commit",
             "fail_over",

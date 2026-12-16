@@ -657,3 +657,14 @@ AL.3,836.98,9c2cf555
 AL.3,473.92,9c2cf555
 AL.3,43.60,9c2cf555
 AL.3,2032.54,9c2cf555
+# AL.4 (the scale ladder's stress test, crates/involve/tests/scale.rs under
+# the budgets feature): the native wall time of each family's one-step run
+# at its largest size (chain 5632, contacts 2688, drum 2432, mesh 2490368
+# facets) under the two counters, one at a time from the test, on the
+# release binary built from 0c57e65d's product source (9271dbf5's) with
+# AL.4's working tree; another run of the record's script went on beside
+# it. Not budgets.
+AL.4,724.6,0c57e65d
+AL.4,34.9,0c57e65d
+AL.4,418.4,0c57e65d
+AL.4,515.7,0c57e65d

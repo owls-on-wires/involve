@@ -15,6 +15,11 @@
 # not in the RSS. The frames rows (chain at 0.3 s, 3000 steps, at 4, 31 and
 # 301 frames) give the frames' heap a body a frame. Measured, not derived:
 # a rung that changes a cost re-measures its family's rows.
+# Rung AL.4 added mesh 2490368 (one prism step below 2621440, which is
+# within 3 % of the cap: the stress test's size), measured the same way
+# on the release binary at 0c57e65d (product source 9271dbf5's) from a
+# folder of another length (the heap moves with the paths' lengths, under
+# 1e-4 at these sizes: scale.rs's LAYOUTS_AGREE).
 family,n,frames,steps,heap_t_gmax,max_rss_kib,tool
 chain,256,2,1,11992990,-,dhat
 chain,256,2,1,11992990,19052,peakheap
@@ -46,6 +51,7 @@ contacts,2816,2,1,4170250721,2253564,peakheap
 contacts,3072,2,1,4957505761,2637064,peakheap
 mesh,65536,2,1,102361576,-,dhat
 mesh,65536,2,1,102361576,81132,peakheap
+mesh,2490368,2,1,3697158632,-,peakheap
 mesh,2621440,2,1,3880790504,2906768,peakheap
 mesh,2752512,2,1,4064422376,3003644,peakheap
 mesh,2930116,2,1,4313245580,3147920,peakheap

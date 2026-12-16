@@ -178,6 +178,30 @@ baseline moves only as a named change, its date, commit and reason in
 the file's header and the batch's CHANGELOG section (rung C.2 re-based
 all three on the new LU, -23 to -27 %; AL.2 to 1.25.0's counts).
 
+The scale ladder's stress test (`crates/involve/tests/scale.rs`, rung
+AL.4) runs under the same feature, apart from that file:
+
+```
+cargo test --release -p involve --features budgets --test scale
+```
+
+It runs each of `involve-testkit`'s four scale families (a chain of
+pendulums, cords over a drum, contacts on one face, one large mesh) one
+step at its largest size under 4e9 B of peak heap, and holds its
+instructions and its heap to `tests/budgets.toml`'s `[scale.*]`. At those
+sizes callgrind and DHAT would take hours to days, so both are counted
+natively by the two small C programs under `tests/scale/counters/`,
+which the test compiles with `cc`: the heap by an allocator wrapper equal
+to DHAT's t-gmax to the byte, the instructions by the CPU's own counter
+(`perf_event_open`, which needs `kernel.perf_event_paranoid` at 2 or
+below). The CPU's count is not callgrind's (0.95 to 0.99 of it), so
+these baselines are their own, and the CPU they were counted on is named
+beside them. The four runs take about an hour natively, one at a time
+(each needs up to 4 GB). `involve limits`' `scale` section, and so
+`docs/limits.md`, states each family's largest size and the powers of N
+its cost grows by; a fast-tier test holds them against the committed
+measurements under `tests/scale/`.
+
 The full tier also runs the invariant tester
 (`crates/involve/tests/invariants.rs`, rung AI.10), a gate step apart
 from the ladder: `SCENES` scenes drawn from `SEED` by the generator in

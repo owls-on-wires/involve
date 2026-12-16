@@ -35,6 +35,25 @@
 //!   [`HEAP_CAP`] from the heap's law.  Nothing here asserts a measured
 //!   exponent: a rung that lowers one re-measures the points, and the
 //!   printed table moves with them.
+//! - **The law on the limits page** (rung AL.4): `involve limits`' `scale`
+//!   section (`crates/cli/src/limits.rs`' `SCALE_*` constants, written
+//!   into `docs/limits.md` by `tools/gen_format_docs.sh`) states each
+//!   family's largest size, its heap there, and the exponents its
+//!   instructions a step and its heap grow by; every tier holds each
+//!   constant against the committed measurement it comes from
+//!   (`the_limits_page_holds_the_measured_laws`).
+//! - **The stress test** (rung AL.4, the `budgets` feature: the release
+//!   profile and a C compiler, about an hour natively): each family run
+//!   one step at its largest size (`stress_size`: `at4gb.csv`'s largest
+//!   one-step size whose heap keeps `SCALE_MARGIN` clear of the cap), its
+//!   instructions counted by the CPU's own counter and its peak heap by
+//!   AL.3's DHAT-equal counter (`tests/scale/counters/`), both held to the
+//!   family's `[scale.*]` budget in `tests/budgets.toml`, never its wall
+//!   time:
+//!
+//! ```text
+//! cargo test --release -p involve --features budgets --test scale
+//! ```
 
 #![allow(
     clippy::unwrap_used,
@@ -48,10 +67,15 @@
     clippy::cast_precision_loss,
     reason = "sizes and counts of a scene (under 2^52, positive) as the fit's f64 and back"
 )]
+#![allow(
+    clippy::float_cmp,
+    reason = "a size, a count or a byte count of the budgets file (whole numbers under 2^53) compared with the measured one, exactly"
+)]
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use involve_cli::limits as lim;
 use involve_scene::Scene;
 use involve_scene::stl::{MAX_FACES, read_stl_valid};
 use involve_scene::validate::CHAIN;
@@ -62,8 +86,8 @@ const BIN: &str = env!("CARGO_BIN_EXE_involve");
 
 /// The heap the scale ladder's largest size stays under (bytes): the
 /// batch's decision, 4 GB of DHAT's t-gmax, so the stress test runs on
-/// the runner.
-const HEAP_CAP: f64 = 4e9;
+/// the runner; the limits page's `scale.heap_under` since AL.4.
+const HEAP_CAP: f64 = lim::SCALE_HEAP_UNDER;
 
 /// The size at which the chain's, the drum's and the contacts' texts are
 /// read to show that no format bound comes before memory: 2^14, above
@@ -537,4 +561,489 @@ fn the_largest_size_under_4_gb() {
         }
     }
     assert!(seen > 0, "the frames' rows");
+}
+
+/// Where a run of one size and frames was measured in two layouts (its
+/// folder's path, the environment: `at4gb.csv`'s rows in the record's
+/// folders, the stress test's in its stage), their heaps agree within
+/// this fraction: the run keeps strings of its paths, so the heap moves
+/// with their lengths (AL.4 measured contacts 512 at 144,864,052 B from a
+/// one-letter folder and 144,925,612 B from a 61-letter one, 4.2e-4
+/// apart, and 5.4e-4 from the csv's row; at the stress sizes the share
+/// is under 1e-4).
+const LAYOUTS_AGREE: f64 = 1e-3;
+
+/// The one-step runs of `tests/scale/at4gb.csv` (2 frames, 1 step) of
+/// `family`, a row a size (the first where two tools measured one), by
+/// size.
+fn one_step(all: &[Peak], family: Family) -> Vec<&Peak> {
+    let mut one: Vec<&Peak> = all
+        .iter()
+        .filter(|p| p.family == family && p.frames == lim::SCALE_FRAMES && p.steps == 1)
+        .collect();
+    one.sort_by_key(|p| p.n);
+    one.dedup_by_key(|p| p.n);
+    one
+}
+
+/// A family's stress size (the owner's ruling on AL.3's record): its
+/// largest one-step size measured in `at4gb.csv` whose heap keeps
+/// `SCALE_MARGIN` of the cap clear, so a size within 3 % of the cap (the
+/// drum's 2496, 1.1 % under) gives way to the next measured below it.
+fn stress_size(all: &[Peak], family: Family) -> &Peak {
+    let most = HEAP_CAP * (1.0 - lim::SCALE_MARGIN);
+    one_step(all, family)
+        .into_iter()
+        .rev()
+        .find(|p| p.heap <= most)
+        .unwrap_or_else(|| panic!("{}: no size under {most}", family.name()))
+}
+
+/// A family's constants on the limits page: largest size, heap there,
+/// exponents of the instructions a step and of the heap.
+fn limits_of(family: Family) -> (usize, u64, f64, f64) {
+    match family {
+        Family::Chain => (
+            lim::SCALE_CHAIN_LARGEST,
+            lim::SCALE_CHAIN_HEAP,
+            lim::SCALE_CHAIN_STEP,
+            lim::SCALE_CHAIN_HEAP_EXPONENT,
+        ),
+        Family::Drum => (
+            lim::SCALE_DRUM_LARGEST,
+            lim::SCALE_DRUM_HEAP,
+            lim::SCALE_DRUM_STEP,
+            lim::SCALE_DRUM_HEAP_EXPONENT,
+        ),
+        Family::Contacts => (
+            lim::SCALE_CONTACTS_LARGEST,
+            lim::SCALE_CONTACTS_HEAP,
+            lim::SCALE_CONTACTS_STEP,
+            lim::SCALE_CONTACTS_HEAP_EXPONENT,
+        ),
+        Family::Mesh => (
+            lim::SCALE_MESH_LARGEST,
+            lim::SCALE_MESH_HEAP,
+            lim::SCALE_MESH_STEP,
+            lim::SCALE_MESH_HEAP_EXPONENT,
+        ),
+    }
+}
+
+/// A limits page's exponent is its fit's to this (it is written to three
+/// decimals).
+const EXPONENT_WITHIN: f64 = 0.0005;
+
+/// The heap's law near a family's stress size: fitted over its one-step
+/// runs at a quarter of that size and above (the large sizes' law, where
+/// the dense storage shows; the four small sizes' law over-estimates the
+/// size at the cap, `the_fitted_laws`).
+fn heap_law_near(all: &[Peak], family: Family, n: usize) -> Law {
+    let pts: Vec<(f64, f64)> = one_step(all, family)
+        .into_iter()
+        .filter(|p| p.n * 4 >= n)
+        .map(|p| (p.n as f64, p.heap))
+        .collect();
+    assert!(pts.len() >= 2, "{}: {pts:?}", family.name());
+    Law::fit(&pts).unwrap()
+}
+
+/// One `[scale.<family>]` section of `tests/budgets.toml` (rung AL.4), its
+/// keys as written.  `budgets.rs` parses the whole file under its schema
+/// (`[scale.*]`'s keys among it); this reads the scale sections alone.
+#[derive(Debug, Default)]
+struct ScaleBudget {
+    line: usize,
+    keys: Vec<(String, String)>,
+}
+
+impl ScaleBudget {
+    fn get(&self, k: &str) -> &str {
+        self.keys.iter().find(|(key, _)| key == k).map_or_else(
+            || panic!("budgets.toml:{}: no {k}", self.line),
+            |(_, v)| v.trim_matches('"'),
+        )
+    }
+
+    fn num(&self, k: &str) -> f64 {
+        self.get(k)
+            .parse()
+            .unwrap_or_else(|e| panic!("budgets.toml:{}: {k}: {e}", self.line))
+    }
+}
+
+/// `tests/budgets.toml`'s `[scale.<family>]`.
+fn scale_budget(family: Family) -> ScaleBudget {
+    let path = involve_testkit::repo_root().join("tests/budgets.toml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let header = format!("[scale.{}]", family.name());
+    let mut out: Option<ScaleBudget> = None;
+    for (i, raw) in text.lines().enumerate() {
+        let line = raw.trim();
+        if line.starts_with('[') {
+            if out.is_some() {
+                break;
+            }
+            if line == header {
+                out = Some(ScaleBudget {
+                    line: i + 1,
+                    keys: Vec::new(),
+                });
+            }
+        } else if let (Some(b), Some((k, v))) = (out.as_mut(), line.split_once('='))
+            && !line.starts_with('#')
+        {
+            b.keys.push((k.trim().to_string(), v.trim().to_string()));
+        }
+    }
+    out.unwrap_or_else(|| panic!("tests/budgets.toml has no {header}"))
+}
+
+/// The scale section of `involve limits` (`docs/limits.md`'s) holds what
+/// was measured: each family's largest size is its stress size from
+/// `at4gb.csv`, its heap the stress test's `[scale.*]` baseline (and that
+/// baseline its `at4gb.csv` row, within [`LAYOUTS_AGREE`]), its exponent a
+/// step `points.csv`'s fit over the four sizes and its heap's the fit near
+/// the largest size, each to [`EXPONENT_WITHIN`]; the frames' heap is the
+/// most the frames rows give a body a frame, rounded up.
+#[test]
+fn the_limits_page_holds_the_measured_laws() {
+    let peaks = peaks();
+    let points = points();
+    println!(
+        "| family | largest N | its heap (B) | the csv's (B) | instructions / step: b | heap near the largest: b |"
+    );
+    println!("|---|---|---|---|---|---|");
+    for family in FAMILIES {
+        let (largest, heap, step_b, heap_b) = limits_of(family);
+        let at = stress_size(&peaks, family);
+        assert_eq!(largest, at.n, "{}: the largest size", family.name());
+        let budget = scale_budget(family);
+        assert_eq!(budget.num("n"), at.n as f64, "{}", family.name());
+        assert_eq!(
+            budget.num("frames"),
+            lim::SCALE_FRAMES as f64,
+            "{}",
+            family.name()
+        );
+        assert_eq!(
+            budget.num("heap"),
+            heap as f64,
+            "{}: the limits page's heap is the stress test's baseline",
+            family.name()
+        );
+        let apart = (heap as f64 - at.heap).abs() / at.heap;
+        assert!(
+            apart < LAYOUTS_AGREE,
+            "{}: the stress heap {heap} and the csv's {} are {apart:.1e} apart",
+            family.name(),
+            at.heap
+        );
+        assert!((heap as f64) < HEAP_CAP * (1.0 - lim::SCALE_MARGIN));
+        let pts: Vec<&Point> = points.iter().filter(|p| p.family == family).collect();
+        let step = laws(&pts, &Point::per_step).all;
+        let near = heap_law_near(&peaks, family, at.n);
+        assert!(
+            (step.b - step_b).abs() <= EXPONENT_WITHIN,
+            "{}: the step's exponent is {:.4}, the limits page's {step_b}",
+            family.name(),
+            step.b
+        );
+        assert!(
+            (near.b - heap_b).abs() <= EXPONENT_WITHIN,
+            "{}: the heap's exponent near the largest size is {:.4}, the limits page's {heap_b}",
+            family.name(),
+            near.b
+        );
+        println!(
+            "| {} | {largest} | {heap} | {:.0} | {:.4} ({step_b}) | {:.4} ({heap_b}) |",
+            family.name(),
+            at.heap,
+            step.b,
+            near.b
+        );
+    }
+    let mut most: f64 = 0.0;
+    for a in &peaks {
+        for b in &peaks {
+            if a.family == b.family && a.n == b.n && a.steps == b.steps && a.frames < b.frames {
+                most = most.max(
+                    (b.heap - a.heap)
+                        / ((b.frames - a.frames) as f64 * a.family.bodies(a.n) as f64),
+                );
+            }
+        }
+    }
+    assert_eq!(
+        most.ceil(),
+        lim::SCALE_FRAME_HEAP as f64,
+        "the frames' heap a body a frame"
+    );
+    println!("frames: at most {most:.2} B a body a frame");
+}
+
+/// The stress test (rung AL.4): each family run one step at its largest
+/// size, its instructions and its peak heap held to its `[scale.*]`
+/// budget.  Callgrind and DHAT would take hours to days at these sizes
+/// (AL.3's record: DHAT 2 to 10 h a run; the drum's step alone is about
+/// 2e12 instructions), so both are counted natively, each by a counter
+/// the record checked against the valgrind tool:
+///
+/// - the heap by `tests/scale/counters/peakheap.c` (AL.3's, preloaded):
+///   the requested bytes live at once, DHAT's t-gmax, equal to it to the
+///   byte on seven runs across the families (`at4gb.csv`'s pairs);
+/// - the instructions by `tests/scale/counters/instructions.c`: the user
+///   space instructions the CPU retires (`perf_event_open`), every thread,
+///   the heap counter's own included (about 58 an allocation: at most
+///   0.13 % here, the contacts' 5.8 M allocations in 2.7e11); they are
+///   not callgrind's count (the record's ratios: 0.95 to 0.99 of it at a
+///   small size of each family), so these budgets hold their own
+///   baselines, counted on the CPU each section names.
+///
+/// Each run is staged as `budgets.rs`' are: a folder of one length
+/// (`/tmp/is` and ten digits) holding a copy of the binary and the scene,
+/// an empty environment, relative paths.  The wall time is printed and
+/// recorded in `tests/runtimes.csv`, never held.
+#[cfg(feature = "budgets")]
+mod stress {
+    use super::{Family, HEAP_CAP, LAYOUTS_AGREE, lim, peaks, scale_budget, stress_size};
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::{Mutex, OnceLock, PoisonError};
+    use std::time::Instant;
+
+    /// One family at a time: each run takes up to 4e9 B (a runner has 16
+    /// GB) and the counter is the CPU's.
+    static ONE: Mutex<()> = Mutex::new(());
+
+    /// The stages made by this process, for their names.
+    static STAGES: AtomicU64 = AtomicU64::new(0);
+
+    /// The counters, compiled once: (the instruction counter, the heap
+    /// counter's shared object).
+    static COUNTERS: OnceLock<(PathBuf, PathBuf)> = OnceLock::new();
+
+    /// The release profile only: the debug binary would take days here.
+    #[cfg(debug_assertions)]
+    fn release_profile() {
+        panic!(
+            "the stress test measures the release binary: cargo test --release -p involve \
+             --features budgets --test scale"
+        );
+    }
+
+    #[cfg(not(debug_assertions))]
+    fn release_profile() {}
+
+    /// `cc` on this process's `PATH`; absent, a failure naming it.
+    fn cc() -> PathBuf {
+        std::env::var_os("PATH")
+            .iter()
+            .flat_map(std::env::split_paths)
+            .map(|d| d.join("cc"))
+            .find(|p| p.is_file())
+            .unwrap_or_else(|| {
+                panic!("cc is not on PATH (the stress test compiles tests/scale/counters/)")
+            })
+    }
+
+    fn compile(args: &[&str], src: &Path, out: &Path) {
+        let o = Command::new(cc())
+            .args(["-O2", "-Wall", "-Werror"])
+            .args(args)
+            .arg("-o")
+            .arg(out)
+            .arg(src)
+            .output()
+            .unwrap();
+        assert!(
+            o.status.success(),
+            "cc {}: {}",
+            src.display(),
+            String::from_utf8_lossy(&o.stderr)
+        );
+    }
+
+    fn counters() -> &'static (PathBuf, PathBuf) {
+        COUNTERS.get_or_init(|| {
+            let src = involve_testkit::repo_root().join("tests/scale/counters");
+            let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("scale-counters");
+            std::fs::create_dir_all(&dir).unwrap();
+            let (exe, so) = (dir.join("instructions"), dir.join("peakheap.so"));
+            compile(&[], &src.join("instructions.c"), &exe);
+            compile(&["-shared", "-fPIC"], &src.join("peakheap.c"), &so);
+            (exe, so)
+        })
+    }
+
+    /// A run's folder, as `budgets.rs`' `Stage`: `/tmp/is` and ten digits,
+    /// one length on every host; removed when dropped.
+    struct Stage(PathBuf);
+
+    impl Stage {
+        fn new() -> Stage {
+            let n = u64::from(std::process::id()) * 1000 + STAGES.fetch_add(1, Ordering::SeqCst);
+            let dir = PathBuf::from(format!("/tmp/is{:010}", n % 10_000_000_000));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap_or_else(|e| {
+                panic!(
+                    "{}: {e} (the stress test stages its runs in /tmp)",
+                    dir.display()
+                )
+            });
+            std::fs::copy(super::BIN, dir.join("involve")).unwrap();
+            Stage(dir)
+        }
+    }
+
+    impl Drop for Stage {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// The number after `key` in `text` (`t-gmax 123 bytes`).
+    fn after(text: &str, key: &str) -> u64 {
+        let i = text
+            .find(key)
+            .unwrap_or_else(|| panic!("no {key:?} in {text}"));
+        text[i + key.len()..]
+            .split_whitespace()
+            .next()
+            .and_then(|w| w.parse().ok())
+            .unwrap_or_else(|| panic!("no number after {key:?} in {text}"))
+    }
+
+    /// The CPU's model, as `/proc/cpuinfo` names it.
+    fn cpu() -> String {
+        std::fs::read_to_string("/proc/cpuinfo")
+            .unwrap_or_default()
+            .lines()
+            .find_map(|l| l.strip_prefix("model name"))
+            .map(|l| l.trim_start_matches([' ', '\t', ':']).to_string())
+            .unwrap_or_default()
+    }
+
+    fn stress(family: Family) {
+        release_profile();
+        let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+        let (exe, so) = counters();
+        let all = peaks();
+        let at = stress_size(&all, family);
+        let n = at.n;
+        let budget = scale_budget(family);
+        assert_eq!(budget.num("n"), n as f64, "budgets.toml:{}", budget.line);
+        let stage = Stage::new();
+        // one step writing two frames: the solver's step as the duration,
+        // its inverse as the output rate (AL.3's one-step scene)
+        let step = involve_geom::consts::STEP;
+        let mut written = family.scene(n, step).unwrap();
+        let rate = format!("\"output_rate\": {:?}", (1.0 / step).round());
+        let from = format!(
+            "\"output_rate\": {:?}",
+            involve_testkit::scalegen::OUTPUT_RATE
+        );
+        assert_eq!(written.json.matches(&from).count(), 1, "{from}");
+        written.json = written.json.replacen(&from, &rate, 1);
+        written.write(&stage.0).unwrap();
+        let count = stage.0.join("instructions.txt");
+        let t = Instant::now();
+        let o = Command::new(exe)
+            .env_clear()
+            .current_dir(&stage.0)
+            .arg(&count)
+            .arg("--preload")
+            .arg(so)
+            .args([
+                "./involve",
+                "run",
+                "scene/scene.json",
+                "--no-pack",
+                "--out",
+                "out",
+            ])
+            .output()
+            .unwrap();
+        let wall = t.elapsed().as_secs_f64();
+        let (out, err) = (
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr),
+        );
+        assert_eq!(o.status.code(), Some(0), "{}: {out}{err}", family.name());
+        let frames = lim::SCALE_FRAMES;
+        assert!(
+            out.contains(&format!("{frames} frames,")) && out.contains(" 1 step "),
+            "{}: not one step and {frames} frames: {out}",
+            family.name()
+        );
+        let instructions = after(&std::fs::read_to_string(&count).unwrap(), "instructions");
+        let heap = after(&err, "peakheap: t-gmax");
+        let allocations = after(&err, "bytes,");
+        let bodies = family.bodies(n);
+        let frames_share = (lim::SCALE_FRAME_HEAP * bodies * frames) as f64;
+        println!(
+            "{} {n} ({bodies} bodies, {frames} frames): {instructions} instructions (baseline {}), \
+             peak heap {heap} B (baseline {}; the csv's {:.0}; the frames' about {frames_share:.0} B, \
+             {:.4} %, the rest the solver's and the scene's), {allocations} allocations, \
+             {wall:.1} s (not held), on {} (the baselines' {})",
+            family.name(),
+            budget.get("instructions"),
+            budget.get("heap"),
+            at.heap,
+            100.0 * frames_share / heap as f64,
+            cpu(),
+            budget.get("cpu")
+        );
+        let fail_over = budget.num("fail_over");
+        let mut bad = Vec::new();
+        for (what, got) in [("instructions", instructions), ("heap", heap)] {
+            let base = budget.num(what);
+            let ratio = got as f64 / base;
+            println!(
+                "  {what}: {got} / {base:.0} = {ratio:.5} (fails over {:.2})",
+                1.0 + fail_over
+            );
+            if ratio > 1.0 + fail_over {
+                bad.push(format!(
+                    "{what} {got} is over its budget {base:.0} by {ratio:.4}"
+                ));
+            }
+        }
+        assert!(
+            bad.is_empty(),
+            "{} {n} (budgets.toml:{}): {}",
+            family.name(),
+            budget.line,
+            bad.join("; ")
+        );
+        assert!((heap as f64) < HEAP_CAP, "{}: over the cap", family.name());
+        let apart = (heap as f64 - at.heap).abs() / at.heap;
+        assert!(
+            apart < LAYOUTS_AGREE,
+            "{} {n}: the heap {heap} is {apart:.1e} from at4gb.csv's {:.0}",
+            family.name(),
+            at.heap
+        );
+    }
+
+    #[test]
+    fn the_chain_at_its_largest_size_within_its_budget() {
+        stress(Family::Chain);
+    }
+
+    #[test]
+    fn the_drum_at_its_largest_size_within_its_budget() {
+        stress(Family::Drum);
+    }
+
+    #[test]
+    fn the_contacts_at_their_largest_size_within_their_budget() {
+        stress(Family::Contacts);
+    }
+
+    #[test]
+    fn the_mesh_at_its_largest_size_within_its_budget() {
+        stress(Family::Mesh);
+    }
 }

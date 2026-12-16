@@ -400,3 +400,70 @@ nominal_steps = 8058320
 measured_steps = 8058418
 measured_date = "2026-12-14"
 fail_at_steps = 8310143
+
+# ---------------------------------------------------------------------
+# The scale ladder's stress test (rung AL.4, 1.26.0's item 1):
+# crates/involve/tests/scale.rs reads these sections itself (the
+# `budgets` feature: cargo test --release -p involve --features budgets
+# --test scale).  Each family of involve_testkit::scalegen run one step
+# (duration the solver's step, output rate its inverse: `frames` frames)
+# at `n`, its largest size in tests/scale/at4gb.csv whose peak heap keeps
+# 3 % of 4e9 B clear (limits.rs' SCALE_MARGIN; the owner's ruling on
+# AL.3's record), with the start checks on and --no-pack, staged as the
+# budgets above (/tmp/is<ten digits>, an empty environment).
+#
+# Not callgrind's or DHAT's own counts: at these sizes they would take
+# hours to days a run (AL.3's record), so both are counted natively.
+# `heap` is tests/scale/counters/peakheap.c's (preloaded): the requested
+# bytes live at once, DHAT's t-gmax, equal to it to the byte on seven
+# runs across the families (AL.3).  `instructions` is tests/scale/
+# counters/instructions.c's: the user-space instructions the CPU retired
+# (perf_event_open, every thread, the heap counter's own included), on
+# the CPU `cpu` names; 0.954 (chain 256), 0.985 (drum 128), 0.980
+# (contacts 256) and 0.995 (mesh 65536) of callgrind's count of the same
+# run (AL.4's record), so never compared with [instructions.*].  Two
+# counts of one run in one layout agree within 1e-6 (the contacts' moved
+# 1.2e-4 between the stage and another folder, their allocations with
+# the paths' lengths).  `fail_over` 0.05 as every budget.  The baselines
+# are the stress test's own counts, its first run (AL.4's record).
+# ---------------------------------------------------------------------
+
+[scale.chain]
+n = 5632
+frames = 2
+instructions = 2211273062158
+heap = 3653946308
+cpu = "12th Gen Intel(R) Core(TM) i7-12700K"
+baseline_date = "2026-12-16"
+baseline_commit = "0c57e65d"
+fail_over = 0.05
+
+[scale.drum]
+n = 2432
+frames = 2
+instructions = 9771890883628
+heap = 3757294344
+cpu = "12th Gen Intel(R) Core(TM) i7-12700K"
+baseline_date = "2026-12-16"
+baseline_commit = "0c57e65d"
+fail_over = 0.05
+
+[scale.contacts]
+n = 2688
+frames = 2
+instructions = 274773613572
+heap = 3801746623
+cpu = "12th Gen Intel(R) Core(TM) i7-12700K"
+baseline_date = "2026-12-16"
+baseline_commit = "0c57e65d"
+fail_over = 0.05
+
+[scale.mesh]
+n = 2490368
+frames = 2
+instructions = 14830467692641
+heap = 3697158632
+cpu = "12th Gen Intel(R) Core(TM) i7-12700K"
+baseline_date = "2026-12-16"
+baseline_commit = "0c57e65d"
+fail_over = 0.05
