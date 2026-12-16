@@ -53,6 +53,8 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+mod staged;
+
 use involve_scene::json::{DumpOptions, Json, dumps, loads};
 
 /// The binary measured: the one Cargo built for this test (the release
@@ -345,7 +347,7 @@ static STAGES: AtomicU64 = AtomicU64::new(0);
 /// removed before it is made.
 ///
 /// The binary is copied once a process, before any stage exists
-/// ([`BINARY`], `involve_testkit::staged_binary`, in a `/tmp/ib` folder
+/// ([`BINARY`], `staged::staged_binary`, in a `/tmp/ib` folder
 /// of the same name length, the index 999), and each stage hard-links
 /// that copy (rung AL.5, the owner's ruling on its first attempt): a copy
 /// made per stage was open for writing while the other tests' threads
@@ -371,7 +373,7 @@ impl Stage {
                 dir.display()
             )
         });
-        let bin = BINARY.get_or_init(|| involve_testkit::staged_binary(Path::new(BIN), "ib"));
+        let bin = BINARY.get_or_init(|| staged::staged_binary(Path::new(BIN), "ib"));
         std::fs::hard_link(bin, dir.join("involve")).unwrap();
         std::os::unix::fs::symlink(involve_testkit::repo_root(), dir.join("repo")).unwrap();
         std::os::unix::fs::symlink(involve_testkit::reference_dir(), dir.join("ref")).unwrap();

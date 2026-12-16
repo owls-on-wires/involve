@@ -839,6 +839,9 @@ fn the_limits_page_holds_the_measured_laws() {
 /// an empty environment, relative paths.  The wall time is printed and
 /// recorded in `tests/runtimes.csv`, never held.
 #[cfg(feature = "budgets")]
+mod staged;
+
+#[cfg(feature = "budgets")]
 mod stress {
     use super::{Family, HEAP_CAP, LAYOUTS_AGREE, lim, peaks, scale_budget, stress_size};
     use std::path::{Path, PathBuf};
@@ -936,7 +939,7 @@ mod stress {
                 )
             });
             let bin =
-                BINARY.get_or_init(|| involve_testkit::staged_binary(Path::new(super::BIN), "is"));
+                BINARY.get_or_init(|| super::staged::staged_binary(Path::new(super::BIN), "is"));
             std::fs::hard_link(bin, dir.join("involve")).unwrap();
             Stage(dir)
         }
