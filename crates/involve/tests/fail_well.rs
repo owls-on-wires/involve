@@ -935,12 +935,24 @@ fn frames_past_the_caps_are_refused_before_the_run() {
             sc.display()
         )
     );
+    // the meshes' total beside it (rung AL.11): A and B, 12 facets each
+    assert_eq!(
+        lines[1],
+        format!(
+            "{}: meshes 10.3 kB ({} B: 2 meshes, 24 facets x {} B, each facet with its tree) \
+             against the cap 4.3 GB ({} B, involve limits: mesh.memory_most)",
+            sc.display(),
+            24 * involve_scene::stl::FACET_BYTES,
+            involve_scene::stl::FACET_BYTES,
+            involve_scene::stl::MESHES_MOST
+        )
+    );
     #[cfg(target_os = "linux")]
     assert!(
-        lines[1].starts_with(&format!("{}: the model, built, holds ", sc.display()))
-            && lines[1].contains(" now: the run's peak is about "),
+        lines[2].starts_with(&format!("{}: the model, built, holds ", sc.display()))
+            && lines[2].contains(" now: the run's peak is about "),
         "{}",
-        lines[1]
+        lines[2]
     );
     let o = run(&[&"run", &sc, &"--dry-run", &"--max-memory", &"1K"], &[]);
     assert_eq!(o.status.code(), Some(2));
@@ -994,6 +1006,172 @@ fn the_progress_line_is_drawn_only_when_asked_or_on_a_terminal() {
     let o = run(&[&"run", &sc, &"--out", &d.join("c"), &"-q"], &[]);
     assert!(o.status.success());
     assert_eq!(stderr(&o), "");
+}
+
+/// The dry run's meshes line for a scene and for the same scene packed
+/// (rung AL.11): an `.iscene`'s meshes are members, counted from their
+/// bytes, a loose scene's from its files; the same total either way.
+#[test]
+fn the_dry_runs_meshes_line_is_the_same_packed() {
+    let d = tmp("al11-packed");
+    std::fs::create_dir_all(&d).unwrap();
+    let sc = stop_scene();
+    let packed = d.join("stop.iscene");
+    let o = run(&[&"pack", &sc, &"-o", &packed], &[]);
+    assert!(o.status.success(), "{}", stderr(&o));
+    let line = |scene: &Path| {
+        let o = run(&[&"run", &scene, &"--dry-run"], &[]);
+        assert!(o.status.success(), "{}", stderr(&o));
+        let text = String::from_utf8_lossy(&o.stdout).into_owned();
+        text.lines()
+            .find_map(|l| l.split_once(": meshes ").map(|(_, t)| t.to_string()))
+            .unwrap_or_else(|| panic!("no meshes line: {text}"))
+    };
+    let loose = line(&sc);
+    // T1/stop's A and B, 12 facets each
+    let bytes = 24 * involve_scene::stl::FACET_BYTES;
+    assert!(
+        loose.starts_with(&format!("10.3 kB ({bytes} B: 2 meshes, 24 facets x ")),
+        "{loose}"
+    );
+    assert_eq!(line(&packed), loose);
+}
+
+/// A binary STL of `n` facets at `p` as a sparse file: its header and a
+/// first record whose x is NaN, the rest never written.  The reader would
+/// refuse it (65) at its first record; the mesh cap sizes it from the
+/// header and the length alone.
+fn sparse_stl(p: &Path, n: u64) {
+    use std::io::Write;
+    let f = std::fs::File::create(p).unwrap();
+    f.set_len(84 + 50 * n).unwrap();
+    let mut head = vec![0u8; 84 + 50];
+    head[80..84].copy_from_slice(&u32::try_from(n).unwrap().to_le_bytes());
+    head[84 + 12..84 + 16].copy_from_slice(&f32::NAN.to_le_bytes());
+    let mut f = std::fs::OpenOptions::new().write(true).open(p).unwrap();
+    f.write_all(&head).unwrap();
+}
+
+/// A scene whose meshes would take more than `mesh.memory_most` (rung
+/// AL.11, 1.26.0's item 4): refused before any mesh is read (its meshes'
+/// first records are NaN, which the reader refuses with 65), with the
+/// total, the cap and the largest mesh named, by `run`, its `--dry-run`
+/// and `check`; nothing written.
+#[test]
+fn a_scene_whose_meshes_pass_their_cap_is_refused_before_they_are_read() {
+    use involve_scene::stl::{FACET_BYTES, MESHES_MOST};
+    let d = tmp("al11-meshes");
+    std::fs::create_dir_all(&d).unwrap();
+    let text = std::fs::read_to_string(stop_scene()).unwrap();
+    let sc = d.join("scene.json");
+    std::fs::write(
+        &sc,
+        text.replace("\"mesh\": \"B.stl\"", "\"mesh\": \"C.stl\""),
+    )
+    .unwrap();
+    // half the cap's facets and one more each, A one more again: A is the largest
+    let half = MESHES_MOST / FACET_BYTES / 2 + 1;
+    sparse_stl(&d.join("A.stl"), half + 1);
+    sparse_stl(&d.join("C.stl"), half);
+    let (facets, total) = (2 * half + 1, (2 * half + 1) * FACET_BYTES);
+    assert!(total > MESHES_MOST && total < 10 * MESHES_MOST);
+    // as `estimate::human` writes a size of gigabytes: a decimal to one place
+    let gb = |b: u64| {
+        format!(
+            "{:.1} GB",
+            f64::from(u32::try_from(b / 1_000_000).unwrap()) / 1e3
+        )
+    };
+    let why = format!(
+        "refused: its meshes would take more than the cap: meshes {} ({total} B: 2 meshes, \
+         {facets} facets x {FACET_BYTES} B, each facet with its tree) against the cap {} \
+         ({MESHES_MOST} B, involve limits: mesh.memory_most); the largest, bodies[0](A).mesh \
+         {}, {} facets; decimate the largest meshes (fewer facets), or leave a mesh out of a \
+         body the run does not need it on\n",
+        gb(total),
+        gb(MESHES_MOST),
+        d.join("A.stl").display(),
+        half + 1
+    );
+    let out = d.join("out");
+    for (cmd, args) in [
+        (
+            "run",
+            vec![&sc as &dyn AsRef<std::ffi::OsStr>, &"--out", &out],
+        ),
+        ("run", vec![&sc, &"--dry-run"]),
+        ("check", vec![&sc]),
+    ] {
+        let mut a: Vec<&dyn AsRef<std::ffi::OsStr>> = vec![&cmd];
+        a.extend(args);
+        let o = run(&a, &[]);
+        assert_eq!(o.status.code(), Some(2), "{cmd}: {}", stderr(&o));
+        assert_eq!(
+            stderr(&o),
+            format!("involve {cmd}: {}: {why}", sc.display())
+        );
+        assert_eq!(o.stdout, b"", "{cmd}");
+    }
+    assert!(!out.exists(), "a refused run made its folder");
+}
+
+/// The meshes' total `--dry-run` prints for mk2's cycle (the reference
+/// set's L5, nine meshes of 235,602 facets) against the heap's peak of the
+/// same dry run (rung AL.11's acceptance: within a fifth), the peak counted
+/// by AL.3's `tests/scale/counters/peakheap.c` (preloaded; DHAT's t-gmax to
+/// the byte, `tests/scale/at4gb.csv`'s pairs), so the test needs `cc`, as the
+/// budgets' stress test does.  The meshes are the peak's most: the rest is
+/// the model, its frames not yet made.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_meshes_estimate_is_within_a_fifth_of_the_heaps_peak_on_mk2() {
+    let Some(root) = involve_testkit::reference("the meshes' estimate on L5/cycle") else {
+        return;
+    };
+    let d = tmp("al11-mk2");
+    std::fs::create_dir_all(&d).unwrap();
+    let so = d.join("peakheap.so");
+    let cc = Command::new("cc")
+        .args(["-O2", "-Wall", "-Werror", "-shared", "-fPIC", "-o"])
+        .arg(&so)
+        .arg(involve_testkit::repo_root().join("tests/scale/counters/peakheap.c"))
+        .output()
+        .expect("cc runs (the test compiles tests/scale/counters/peakheap.c)");
+    assert!(
+        cc.status.success(),
+        "cc: {}",
+        String::from_utf8_lossy(&cc.stderr)
+    );
+    let sc = root.join("L5/cycle/scene.json");
+    let o = run(
+        &[&"run", &sc, &"--dry-run"],
+        &[("LD_PRELOAD", so.to_str().unwrap())],
+    );
+    assert!(o.status.success(), "{}", stderr(&o));
+    let text = String::from_utf8_lossy(&o.stdout).into_owned();
+    let estimate: f64 = text
+        .split(" B: ")
+        .next()
+        .and_then(|t| t.rsplit('(').next())
+        .and_then(|t| t.parse().ok())
+        .unwrap_or_else(|| panic!("{text}"));
+    let e = stderr(&o);
+    let peak: f64 = e
+        .lines()
+        .find_map(|l| l.strip_prefix("peakheap: t-gmax "))
+        .and_then(|l| l.split(' ').next())
+        .and_then(|l| l.parse().ok())
+        .unwrap_or_else(|| panic!("{e}"));
+    let off = (estimate - peak) / peak;
+    eprintln!(
+        "mk2's cycle: the meshes' estimate {estimate:.0} B, the dry run's heap peak {peak:.0} B, \
+         {:+.2} %",
+        off * 100.0
+    );
+    assert!(
+        off.abs() <= 0.2,
+        "estimate {estimate} against peak {peak}: {off}"
+    );
 }
 
 /// The estimate `--dry-run` prints for L5's three cycles against the peak

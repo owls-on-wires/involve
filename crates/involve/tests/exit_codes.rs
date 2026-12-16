@@ -142,6 +142,58 @@ fn exit_2_a_scene_the_start_checks_refuse() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// A binary STL of `n` facets at `p` as a sparse file: its header and a
+/// first record whose x is NaN, the rest never written (zeros).  The
+/// reader refuses it (65, the NaN) if it ever reads the records; the mesh
+/// cap sizes it from the header and the length alone.
+fn sparse_stl(p: &Path, n: u64) {
+    let f = std::fs::File::create(p).unwrap();
+    f.set_len(84 + 50 * n).unwrap();
+    let mut head = vec![0u8; 84 + 50];
+    head[80..84].copy_from_slice(&u32::try_from(n).unwrap().to_le_bytes());
+    head[84 + 12..84 + 16].copy_from_slice(&f32::NAN.to_le_bytes());
+    let mut f = std::fs::OpenOptions::new().write(true).open(p).unwrap();
+    f.write_all(&head).unwrap();
+}
+
+#[test]
+fn exit_2_a_scene_whose_meshes_pass_their_cap() {
+    use involve_scene::stl::{FACET_BYTES, MESHES_MOST};
+    // rung AL.11: T1/stop's two meshes replaced by sparse STLs of half the cap's facets and
+    // one more each, so together they pass it; refused before either is read (their NaN
+    // would be a 65), by run, its dry run and check alike, and nothing written
+    let d = tmp("exit2-meshes");
+    let half = MESHES_MOST / FACET_BYTES / 2 + 1;
+    let sc = edited("T1/stop", &d.join("in"), |t| {
+        t.replace("\"mesh\": \"B.stl\"", "\"mesh\": \"C.stl\"")
+    });
+    sparse_stl(&d.join("in/A.stl"), half + 1);
+    sparse_stl(&d.join("in/C.stl"), half);
+    let total = (2 * half + 1) * FACET_BYTES;
+    assert!(total > MESHES_MOST);
+    let names = [
+        "refused: its meshes would take more than the cap",
+        &format!(
+            "({total} B: 2 meshes, {} facets x {FACET_BYTES} B",
+            2 * half + 1
+        ),
+        &format!("({MESHES_MOST} B, involve limits: mesh.memory_most)"),
+        &format!("bodies[0](A).mesh {}", d.join("in/A.stl").display()),
+    ];
+    let out = d.join("out");
+    let o = run(&[&"run", &sc, &"--out", &out]);
+    expect(&o, 2, &names);
+    assert!(!out.exists(), "a refused run made its folder");
+    expect(&run(&[&"run", &sc, &"--dry-run"]), 2, &names);
+    expect(&run(&[&"check", &sc]), 2, &names);
+    // the same scene under the cap (C the smoke scene's own B beside A): the reader reads A,
+    // and refuses its NaN by name (65)
+    std::fs::copy(d.join("in/B.stl"), d.join("in/C.stl")).unwrap();
+    let o = run(&[&"check", &sc]);
+    expect(&o, 65, &["A.stl", "not finite"]);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 #[test]
 fn exit_64_a_command_line_that_is_wrong() {
     for (args, names) in [

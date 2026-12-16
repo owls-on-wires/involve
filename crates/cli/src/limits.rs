@@ -1170,7 +1170,7 @@ const SERVER: &[Constant] = &[
         "mesh_cache",
         int64(involve_viewer::meshes::MEMORY_CACHE_BYTES),
         "bytes",
-        "the meshes held in memory",
+        "the meshes held in memory: the viewer's encoded display meshes (each at a face budget), the least recently used dropped past this (the newest is kept whatever its size) and read again when asked; never a refusal. The engine's cap on a scene's meshes is mesh.memory_most, on their full trees, which refuses",
         "crates/viewer/src/meshes.rs: MEMORY_CACHE_BYTES",
     ),
     c(
@@ -1547,7 +1547,7 @@ pub const EXIT_STATUSES: &[(i32, &str)] = &[
     ),
     (
         crate::EXIT_REFUSED,
-        "refused to start: the start checks, an enforced design check, or more frames than --max-frames or --max-memory allow",
+        "refused to start: the start checks, an enforced design check, more frames than --max-frames or --max-memory allow, or meshes past mesh.memory_most",
     ),
     (crate::EXIT_USAGE, "the command line is wrong"),
     (

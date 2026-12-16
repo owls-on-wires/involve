@@ -1323,6 +1323,8 @@ fn setup_status(e: &involve_tendon::Error) -> i32 {
 ///
 /// Rung V.4's order: the scene read; its frame count against
 /// `--max-frames`; the
+/// meshes' bytes against `mesh.memory_most` (rung AL.11, sized from their
+/// files: `meshes_within_cap`); the
 /// target claimed under the output policy ([`runctl::claim`]); the start
 /// checks; the model built and the frames' memory reckoned against
 /// `--max-memory`; the run; the files, each whole or not at all.
@@ -1364,8 +1366,14 @@ fn run_one(
         let _ = writeln!(err, "involve run: {scene}: {msg}");
         return EXIT_REFUSED;
     }
+    // the meshes' memory from their headers, before any mesh is read (rung AL.11)
+    let meshes = sc.mesh_bytes();
+    if let Err(msg) = meshes_within_cap(&sc, &meshes) {
+        let _ = writeln!(err, "involve run: {scene}: {msg}");
+        return EXIT_REFUSED;
+    }
     if opts.dry_run {
-        return dry_run(&sc, &scene, opts, out, err);
+        return dry_run(&sc, &scene, &meshes, opts, out, err);
     }
     // a run into --out DIR also leaves DIR/NAME.isim (rung AG.2), NAME the
     // manifest's name the .isim records, unless --no-pack
@@ -1491,6 +1499,63 @@ fn frames_within_cap(
     }
 }
 
+/// Refuses a scene whose meshes would take more than
+/// [`involve_scene::stl::MESHES_MOST`] read and indexed (rung AL.11,
+/// 1.26.0's item 4; the owner's Q2 (a): a fixed cap, no flag), naming the
+/// total, the cap, the largest mesh and what to do.  `meshes` is
+/// [`involve_scene::Scene::mesh_bytes`]: sized from the files' headers (an
+/// ASCII STL's text), so a scene past the cap is refused before any of its
+/// meshes is read.
+fn meshes_within_cap(
+    sc: &involve_scene::Scene,
+    meshes: &[involve_scene::MeshSize],
+) -> Result<(), String> {
+    let total = involve_scene::MeshSize::total(meshes);
+    let cap = involve_scene::stl::MESHES_MOST;
+    if total <= cap {
+        return Ok(());
+    }
+    let largest = meshes
+        .iter()
+        .max_by_key(|m| m.bytes)
+        .and_then(|m| {
+            let b = sc.bodies.get(m.body)?;
+            Some(format!(
+                "; the largest, bodies[{}]({}).mesh {}, {} facets",
+                m.body,
+                b.name,
+                sc.mesh_label(b)?,
+                m.facets
+            ))
+        })
+        .unwrap_or_default();
+    Err(format!(
+        "refused: its meshes would take more than the cap: {}{largest}; decimate the largest \
+         meshes (fewer facets), or leave a mesh out of a body the run does not need it on",
+        meshes_text(meshes)
+    ))
+}
+
+/// The meshes' memory, as `--dry-run` prints it and a refusal names it.
+fn meshes_text(meshes: &[involve_scene::MeshSize]) -> String {
+    use involve_output::estimate::human;
+    let facets = meshes.iter().fold(0u64, |t, m| t.saturating_add(m.facets));
+    let (total, cap) = (
+        involve_scene::MeshSize::total(meshes),
+        involve_scene::stl::MESHES_MOST,
+    );
+    // the bytes beside the rounded sizes: a total just past the cap rounds to the cap's own
+    // figure (4.3 GB both)
+    format!(
+        "meshes {} ({total} B: {} meshes, {facets} facets x {} B, each facet with its tree) \
+         against the cap {} ({cap} B, involve limits: mesh.memory_most)",
+        human(total),
+        meshes.len(),
+        involve_scene::stl::FACET_BYTES,
+        human(cap)
+    )
+}
+
 /// The frames' memory, as `--dry-run` prints it and a refusal names it.
 fn estimate_text(e: &involve_output::estimate::Estimate, limit: u64) -> String {
     use involve_output::estimate::human;
@@ -1512,10 +1577,13 @@ fn estimate_text(e: &involve_output::estimate::Estimate, limit: u64) -> String {
 /// monitor and the model built, as a run makes them, and the frames'
 /// memory printed beside what the process holds then; nothing stepped or
 /// written.  0, or 2 when the checks refuse the scene or the run would be
-/// refused for its memory.
+/// refused for its memory.  The meshes' total (`meshes`, already held
+/// under their cap by `run_one`) is printed beside the frames' (rung
+/// AL.11).
 fn dry_run(
     sc: &involve_scene::Scene,
     scene: &str,
+    meshes: &[involve_scene::MeshSize],
     opts: &RunOpts,
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -1556,6 +1624,7 @@ fn dry_run(
     };
     let e = involve_output::estimate::estimate(&prepared);
     let _ = writeln!(out, "{scene}: {}", estimate_text(&e, opts.max_memory));
+    let _ = writeln!(out, "{scene}: {}", meshes_text(meshes));
     match runctl::resident() {
         Some((now, _)) => {
             let _ = writeln!(
@@ -2033,6 +2102,11 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             return f.status;
         }
     };
+    // the start checks read every mesh as a run does: held to the same cap first (rung AL.11)
+    if let Err(msg) = meshes_within_cap(&sc, &sc.mesh_bytes()) {
+        let _ = writeln!(err, "involve check: {scene}: {msg}");
+        return EXIT_REFUSED;
+    }
     // rung AK.11: a scene with no cords lays nothing; said, and not an error (the start
     // checks are a particle scene's own, which `--lay` does not ask for)
     if lay && sc.tendons.is_none() {

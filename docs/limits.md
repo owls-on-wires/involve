@@ -280,7 +280,7 @@ The viewer's server (involve serve, view): its bounds and defaults.  Each key is
 | `scenes_kept` | 16 |  | scenes held read at once |
 | `containers_kept` | 16 |  | containers held open at once |
 | `display_faces` | 50000 |  | a body's mesh is decimated to this many faces by default |
-| `mesh_cache` | 536870912 | bytes | the meshes held in memory |
+| `mesh_cache` | 536870912 | bytes | the meshes held in memory: the viewer's encoded display meshes (each at a face budget), the least recently used dropped past this (the newest is kept whatever its size) and read again when asked; never a refusal. The engine's cap on a scene's meshes is mesh.memory_most, on their full trees, which refuses |
 | `decimate_jobs_most` | 64 |  | the most decimations `--decimate-jobs` may run at once |
 | `decimate_jobs_default` | this machine's |  | decimations at once without --decimate-jobs: half this machine's cores, at least 1 |
 | `decimate_queue_default` | this machine's |  | requests that may wait for a decimation: twice the slots, at least 8 (503 past it) |
@@ -328,7 +328,7 @@ Each status as a string key, its meaning the value (`involve --help` lists the s
 |---|---|
 | 0 | done |
 | 1 | the run stopped (the step failed, an interrupt, --max-steps or --max-wall); its frames up to then are written; or involve check --lay's lay failed as a run's first step would |
-| 2 | refused to start: the start checks, an enforced design check, or more frames than --max-frames or --max-memory allow |
+| 2 | refused to start: the start checks, an enforced design check, more frames than --max-frames or --max-memory allow, or meshes past mesh.memory_most |
 | 64 | the command line is wrong |
 | 65 | an input was read and is not valid (a scene, a container, a mesh) |
 | 69 | this CPU cannot run this build |

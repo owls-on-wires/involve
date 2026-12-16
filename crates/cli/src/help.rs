@@ -187,6 +187,10 @@ written and summary.md says which cap; exit 1):
                     refused before it starts (2), with the estimate.  A
                     fixed default, not a share of this machine's memory,
                     so the same scene runs or is refused alike everywhere.
+                    The meshes have a cap of their own, with no flag
+                    (involve limits: mesh.memory_most): a scene whose
+                    meshes, sized from their files before any is read,
+                    would take more is refused (2), naming the total.
   --max-frames N    the most output frames a run may make (duration x
                     scenario.output_rate + 1), one or more.  Default:
                     100000000 (10^8); at most 4294967295.  Refused before
@@ -195,8 +199,9 @@ written and summary.md says which cap; exit 1):
                     --max-memory): the viewer numbers frames with 32 bits,
                     and a count past 10^8 is nearly always a slip in the
                     duration or the output rate.
-  --dry-run         build the model and print the frames' memory estimate;
-                    run and write nothing (no --out needed).
+  --dry-run         build the model and print the frames' memory estimate
+                    and the meshes' beside it; run and write nothing (no
+                    --out needed).
 
 progress:
   -q, --quiet       no progress line.  Not with --progress: the two ask
