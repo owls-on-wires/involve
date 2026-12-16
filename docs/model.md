@@ -3792,6 +3792,7 @@ drill, past its stop of before),
 minimal, whose stop at a wheel's rest under friction the reach does not
 decide),
 `a_cords_run_at_its_float_floor_runs_without_the_positions_reach`,
+`a_stiff_cords_run_at_its_float_floor_needs_the_positions_reach`,
 `docs/examples/9-counterweight/claims.json` (the long undamped run),
 `a_long_runs_frames_are_counted_steps`, `steps_to_counts_a_frames_steps`,
 `an_interrupt_at_a_fixed_step_writes_every_file_marked_stopped`,

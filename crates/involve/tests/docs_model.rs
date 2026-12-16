@@ -1414,11 +1414,10 @@ fn a_stiff_damped_cord_at_a_fine_step_runs() {
 /// reach widened.  Since AL.6 a step a coarse segment allows stands where
 /// every row is at its floor or under `newton_tol` (the rescue's rule,
 /// `Solver::floor_accept`), so it runs to its end without the reach too,
-/// and this scene holds that acceptance; the reach's need is held by
-/// `crates/tendon/tests/reach.rs` (rung AJ.10) and its arithmetic by
-/// `fixed_reach_is_one_double_of_the_cords_ends`.  No variant tried at AL.6
-/// (60 of its masses, pull, `EA` and slack drawn at random, and the scene
-/// moved 10, 100 and 900 m out) stops without the reach.  Until rung C.2
+/// and this scene holds that acceptance; the reach's need is held by the
+/// same scene with its `EA` ten times stiffer
+/// (`a_stiff_cords_run_at_its_float_floor_needs_the_positions_reach`) and its
+/// arithmetic by `fixed_reach_is_one_double_of_the_cords_ends`.  Until rung C.2
 /// this was cord 103 (mu 0.3, laid at 1 N, stopping at 0.102103 s, one of
 /// 7): on C.2's own arithmetic for the Newton direction (`linalg.rs`) it
 /// runs to its end without the reach, so it no longer showed the need.
@@ -1454,6 +1453,51 @@ fn a_cords_run_at_its_float_floor_runs_without_the_positions_reach() {
         without.contains("accepted with the residual at float64's resolution"),
         "{without}"
     );
+}
+
+/// The scene of `a_cords_run_at_its_float_floor_runs_without_the_positions_reach`
+/// with its cord's `EA` ten times stiffer, 2e5 N (rung AL.6, attempt 1's
+/// verifier's defect 1: since AL.6's floor acceptance that scene no longer
+/// needs the reach, and `INVOLVE_TEST_NO_POSITIONS_REACH`'s row in
+/// docs/cli.md says a test shows a run that does).  With the reach it runs
+/// to its end, thousands of its steps accepted at float64's floor, none
+/// solved by the rescue or with friction regularized, so the hook's leaving
+/// out of those two (`Solver::rescue`, which the hook also turns off) is not
+/// what decides it.  Without the reach it stops at t = 0.100593 s on the
+/// momentum row of body M3 at 3.2e-8 N: over `newton_tol` (so the floor's
+/// acceptance of a row already under it does not take it) and 26 times
+/// that row's floor on the unknowns' doubles alone, inside the floor the
+/// positions' reach widens.  Found at AL.6 by trying every ladder case and
+/// example under the hook (only rescued or regularized runs stopped) and
+/// this scene at `EA` 2e4, 2e5 and 2e6 N, at the origin and 500 and 900 m
+/// out (each at 2e5 and 2e6 stops without the reach).
+#[test]
+fn a_stiff_cords_run_at_its_float_floor_needs_the_positions_reach() {
+    let scene = r#"{"involve_scene": 3, "friction": [["cord", "post", 0.0]], "bodies": [{"name": "P1", "kind": "fixed", "material": "post", "position": [-0.1, 0, 0]}, {"name": "P2", "kind": "fixed", "material": "post", "position": [0.1, 0, 0]}, {"name": "M1", "kind": "slide", "position": [-0.13, 0, -0.23111780521276504], "axis": [0, 0, -1], "mass": 0.3075685077076766}, {"name": "M3", "kind": "slide", "position": [0.13, 0, -0.2644716081991599], "axis": [0, 0, -1], "mass": 0.43411203700694684}], "scenario": {"duration": 0.11, "output_rate": 100, "loads": [{"body": "M3", "force": [[0, 0, 0, 0], [0.1, 0, 0, 0], [0.101, 0, 0, 15.196075782868016], [0.13, 0, 0, 15.196075782868016], [0.131, 0, 0, 0]]}]}, "solver": {"mode": "tendon"}, "tendons": {"cables": [{"name": "c", "EA": 200000, "diameter": 0.001, "material": "cord", "nodes": [{"type": "end", "body": "M1", "point": [0, 0, 0]}, {"type": "via", "body": "P1", "point": [0, 0, 0]}, {"type": "wrap", "body": "P2", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.01}, {"type": "end", "body": "M3", "point": [0, 0, 0]}], "damping": 0.02, "slack": 0.02}], "settings": {"step": 1e-05}}}"#;
+    let (code, err, out) = launch("model_positions_reach_stiff", scene);
+    assert_eq!(code, Some(0), "{err}");
+    let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
+    assert!(
+        summary.contains("accepted with the residual at float64's resolution"),
+        "{summary}"
+    );
+    assert!(!summary.contains("solved by the rescue"), "{summary}");
+    assert!(!summary.contains("regularized"), "{summary}");
+    // the same scene, run again beside it with the reach left out
+    let d = out.parent().unwrap();
+    let o = Command::new(BIN)
+        .env("INVOLVE_TEST_NO_POSITIONS_REACH", "1")
+        .arg("run")
+        .arg(d.join("scene.json"))
+        .arg("--out")
+        .arg(d.join("without"))
+        .arg("-q")
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert_eq!(o.status.code(), Some(1), "{err}");
+    assert!(err.contains("the step does not converge"), "{err}");
+    assert!(err.contains("not at float64's floor"), "{err}");
 }
 
 /// docs/model.md's "Cords" (rung S.2, 1.3.0's item 1; the opposite
