@@ -668,3 +668,12 @@ AL.4,724.6,0c57e65d
 AL.4,34.9,0c57e65d
 AL.4,418.4,0c57e65d
 AL.4,515.7,0c57e65d
+# AL.5 (issue 0001's cascade traced): the native wall time of one `involve
+# run` of issue 0001's minimal scene (the exhibit issue-0001-minimal.iscene,
+# no flags, the pack on) with INVOLVE_TELEMETRY set, on the release binary
+# built from 769cbb64 (1.25.0's product source), at a load of about 4 on 20
+# threads (413 halved, 284 rescued, as AL.1's row); then of the new ladder
+# case capstan_short_span at its step (--quiet --no-pack) on the same
+# source, 493 of its 500 clock steps halved. Not budgets.
+AL.5,68.0,769cbb64
+AL.5,0.7,da295bd4
