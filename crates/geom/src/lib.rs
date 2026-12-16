@@ -58,7 +58,7 @@ pub mod pose;
 pub mod route;
 pub mod twist;
 
-pub use mesh::{Hit, MeshQuery, Nearest};
+pub use mesh::{Hit, KeptFaces, MeshQuery, Nearest};
 pub use num::{M3, V3};
 pub use pose::{Frame, GeomError, Joint, Pose};
 pub use route::{

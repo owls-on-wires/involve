@@ -116,6 +116,90 @@ pub struct Nearest {
 /// [0, 1]).
 pub type Hit = (usize, u32, f64);
 
+/// How many piece lengths ([`MeshQuery::piece`]) a kept list's skin is by
+/// default (rung AL.9): none, so a list stands while its segment's ends
+/// have not moved at all and is rebuilt by one walk of the whole segment
+/// at any motion.  Chosen by measurement (the rung's rule D4, mk2's cycle
+/// to 2.6 s under callgrind): a skin of 0, 0.05, 0.25 and 1 piece gave
+/// 19.77, 20.03, 20.49 and 22.47 G instructions against the walk a piece's
+/// 21.00 G.  The cords there run through the bodies' holes: a segment grown
+/// by a skin meets the boxes of hundreds of the hole's faces (768 at one
+/// piece, on average), its own slab about one, and each check moves most
+/// spans, so a list kept through motion costs more to narrow than a walk
+/// costs to rebuild it.
+pub const KEPT_SKIN_PIECES: f64 = 0.0;
+
+/// A segment's kept candidate faces (rung AL.9,
+/// [`MeshQuery::segment_hits_kept`]): the faces whose box, grown by the
+/// skin, the segment it was built for may meet, the ends it was built for
+/// and the mesh it was built on.  Empty until its first use; the route
+/// monitor keeps one a span and a mesh between its checks.
+#[derive(Clone, Debug)]
+pub struct KeptFaces {
+    /// The skin, in piece lengths.
+    pieces: f64,
+    ends: Option<(V3, V3)>,
+    /// The mesh the list was built on: its face count and its box's bits
+    /// (a list asked of another mesh is rebuilt, never read).
+    mesh: (usize, [u64; 6]),
+    faces: Vec<u32>,
+    narrow: Vec<u32>,
+    /// How many times the list has been built (its first build counted).
+    pub builds: usize,
+}
+
+impl Default for KeptFaces {
+    /// An empty list with the default skin, [`KEPT_SKIN_PIECES`].
+    fn default() -> KeptFaces {
+        KeptFaces::with_skin(KEPT_SKIN_PIECES)
+    }
+}
+
+impl KeptFaces {
+    /// An empty list whose skin is `pieces` piece lengths (a test's, to
+    /// hold a list kept through motion to a fresh query).
+    #[must_use]
+    pub fn with_skin(pieces: f64) -> KeptFaces {
+        KeptFaces {
+            pieces,
+            ends: None,
+            mesh: (0, [0; 6]),
+            faces: Vec::new(),
+            narrow: Vec::new(),
+            builds: 0,
+        }
+    }
+
+    /// The list's skin on `mq` (m): its pieces times `mq`'s piece length.
+    #[must_use]
+    pub fn skin(&self, mq: &MeshQuery) -> f64 {
+        self.pieces * mq.piece()
+    }
+
+    /// The kept faces, in increasing order (empty before the first use).
+    #[must_use]
+    pub fn faces(&self) -> &[u32] {
+        &self.faces
+    }
+
+    /// A piece's candidates from the narrowed list: the faces whose own box
+    /// the piece's slab meets, in increasing order (`segment_faces`' test
+    /// and order).
+    fn piece(&self, mq: &MeshQuery, a: V3, dirn: V3, out: &mut Vec<u32>) {
+        out.clear();
+        for &f in &self.narrow {
+            if slab(a, dirn, mq.lo[f as usize], mq.hi[f as usize]) {
+                out.push(f);
+            }
+        }
+    }
+}
+
+/// A box corner moved by g on each axis.
+fn grow(v: V3, g: f64) -> V3 {
+    [v[0] + g, v[1] + g, v[2] + g]
+}
+
 fn np_min(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
         f64::NAN
@@ -542,11 +626,19 @@ impl MeshQuery {
     /// `reach` (a tie to the lowest face index), as a signed distance, the
     /// closest point, the outward direction and the face.
     #[must_use]
+    pub fn nearest(&self, p: V3, reach: f64) -> Nearest {
+        self.nearest_in(p, reach, &mut Vec::new())
+    }
+
+    /// [`MeshQuery::nearest`] with the walk's stack the caller's (rung
+    /// AL.9): emptied and refilled here, so one stack serves a caller's
+    /// every point instead of one allocated a point (`inside`'s 26,021
+    /// on mk2's cycle to 2.6 s).  The answer does not depend on it.
     #[expect(
         clippy::float_cmp,
         reason = "equal distances compare exactly: the tie goes to the lower face, as the Python's argmin"
     )]
-    pub fn nearest(&self, p: V3, reach: f64) -> Nearest {
+    fn nearest_in(&self, p: V3, reach: f64, stack: &mut Vec<(u32, f64)>) -> Nearest {
         let none = Nearest {
             sd: f64::INFINITY,
             cp: [f64::NAN; 3],
@@ -561,7 +653,8 @@ impl MeshQuery {
         // face's) sort last in Python's lexsort: kept apart, the lowest face
         let mut best: Option<(f64, u32, V3, usize)> = None;
         let mut nan: Option<(u32, V3, usize)> = None;
-        let mut stack = vec![(0u32, self.box_dist(0, p))];
+        stack.clear();
+        stack.push((0u32, self.box_dist(0, p)));
         while let Some((i, bd)) = stack.pop() {
             if bd > lim {
                 continue;
@@ -713,17 +806,25 @@ impl MeshQuery {
     /// `MeshQuery.query(P, reach)` over points.
     #[must_use]
     pub fn query(&self, pts: &[V3], reach: f64) -> Vec<Nearest> {
-        pts.iter().map(|&p| self.nearest(p, reach)).collect()
+        let mut stack = Vec::new();
+        pts.iter()
+            .map(|&p| self.nearest_in(p, reach, &mut stack))
+            .collect()
     }
 
     /// The faces whose boxes the segment from o along `dirn` (t in [0, 1])
     /// may meet, in increasing order: a superset of the faces it crosses.
-    fn segment_faces(&self, o: V3, dirn: V3, out: &mut Vec<u32>) {
+    ///
+    /// The walk's stack is the caller's (rung AL.9: one a call of
+    /// `segment_hits_chunked`, where it was one a piece, 988 k of mk2's
+    /// 4.71 M blocks); it is emptied first and its contents decide nothing.
+    fn segment_faces(&self, o: V3, dirn: V3, out: &mut Vec<u32>, stack: &mut Vec<u32>) {
         out.clear();
         if self.nodes.is_empty() {
             return;
         }
-        let mut stack = vec![0u32];
+        stack.clear();
+        stack.push(0);
         while let Some(i) = stack.pop() {
             let nd = &self.nodes[i as usize];
             if !slab(o, dirn, nd.lo, nd.hi) {
@@ -748,10 +849,10 @@ impl MeshQuery {
     #[must_use]
     pub fn segment_hits(&self, p0: &[V3], p1: &[V3]) -> Vec<Hit> {
         let mut out = Vec::new();
-        let mut faces = Vec::new();
+        let (mut faces, mut stack) = (Vec::new(), Vec::new());
         for (i, (&a, &b)) in p0.iter().zip(p1).enumerate() {
             let dirn = sub(b, a);
-            self.segment_faces(a, dirn, &mut faces);
+            self.segment_faces(a, dirn, &mut faces, &mut stack);
             for &f in &faces {
                 if let Some(t) = segment_triangle(a, dirn, &self.tri[f as usize], HIT_EPS) {
                     out.push((i, f, t));
@@ -767,6 +868,31 @@ impl MeshQuery {
     /// arithmetic, and so their t, are Python's).  A crossing exactly at a
     /// piece's end can be counted twice, as in Python.
     #[must_use]
+    pub fn segment_hits_chunked(&self, p0: &[V3], p1: &[V3]) -> Vec<Hit> {
+        let mut out = Vec::new();
+        let (mut faces, mut stack) = (Vec::new(), Vec::new());
+        for (i, (&a0, &b0)) in p0.iter().zip(p1).enumerate() {
+            self.chunk_hits(i, a0, b0, &mut faces, &mut out, |a, dirn, faces| {
+                self.segment_faces(a, dirn, faces, &mut stack);
+            });
+        }
+        out
+    }
+
+    /// The length of [`MeshQuery::segment_hits_chunked`]'s pieces: `2
+    /// r_small` (m), at least 2e-9.
+    #[must_use]
+    pub fn piece(&self) -> f64 {
+        2.0 * py_max(self.r_small, 1e-9)
+    }
+
+    /// Segment i's crossings, piece by piece, as `segment_hits_chunked`
+    /// makes them; `faces_of(a, dirn, faces)` fills a piece's candidate
+    /// faces in increasing order (the BVH's walk, or a kept list's).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
     #[expect(
         clippy::cast_sign_loss,
         reason = "a segment's piece count: ceil of a finite length over a positive piece, at least 1; exact in f64"
@@ -779,29 +905,222 @@ impl MeshQuery {
         clippy::cast_possible_truncation,
         reason = "a segment's piece count: ceil of a finite length over a positive piece, at least 1; exact in f64"
     )]
-    pub fn segment_hits_chunked(&self, p0: &[V3], p1: &[V3]) -> Vec<Hit> {
-        let piece = 2.0 * py_max(self.r_small, 1e-9);
-        let mut out = Vec::new();
-        let mut faces = Vec::new();
-        for (i, (&a0, &b0)) in p0.iter().zip(p1).enumerate() {
-            let d = sub(b0, a0);
-            let m = py_max(1.0, (norm(d) / piece).ceil());
-            let m_int = m as u64;
-            let mm = m_int as f64;
-            for j in 0..m_int {
-                let jf = j as f64;
-                let a = add(a0, scale(jf / mm, d));
-                let b = add(a0, scale((jf + 1.0) / mm, d));
-                let dirn = sub(b, a);
-                self.segment_faces(a, dirn, &mut faces);
-                for &f in &faces {
-                    if let Some(t) = segment_triangle(a, dirn, &self.tri[f as usize], HIT_EPS) {
-                        out.push((i, f, (jf + t) / mm));
-                    }
+    fn chunk_hits(
+        &self,
+        i: usize,
+        a0: V3,
+        b0: V3,
+        faces: &mut Vec<u32>,
+        out: &mut Vec<Hit>,
+        mut faces_of: impl FnMut(V3, V3, &mut Vec<u32>),
+    ) {
+        let piece = self.piece();
+        let d = sub(b0, a0);
+        let m = py_max(1.0, (norm(d) / piece).ceil());
+        let m_int = m as u64;
+        let mm = m_int as f64;
+        for j in 0..m_int {
+            let jf = j as f64;
+            let a = add(a0, scale(jf / mm, d));
+            let b = add(a0, scale((jf + 1.0) / mm, d));
+            let dirn = sub(b, a);
+            faces_of(a, dirn, faces);
+            for &f in faces.iter() {
+                if let Some(t) = segment_triangle(a, dirn, &self.tri[f as usize], HIT_EPS) {
+                    out.push((i, f, (jf + t) / mm));
                 }
             }
         }
+    }
+
+    /// Each piece's candidate faces for the segment a -> b, as
+    /// `segment_hits_chunked` walks them: the faces whose box the piece's
+    /// slab test passes, in increasing order (a fresh query, for a test to
+    /// hold [`MeshQuery::kept_piece_faces`] to).
+    #[must_use]
+    pub fn piece_faces(&self, a: V3, b: V3) -> Vec<Vec<u32>> {
+        let mut all = Vec::new();
+        let mut stack = Vec::new();
+        self.chunk_hits(
+            0,
+            a,
+            b,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            |p, dirn, faces| {
+                self.segment_faces(p, dirn, faces, &mut stack);
+                all.push(faces.clone());
+            },
+        );
+        all
+    }
+
+    /// [`MeshQuery::piece_faces`] from the segment's kept list (rung AL.9),
+    /// which is refreshed first as [`MeshQuery::segment_hits_kept`] does.
+    #[must_use]
+    pub fn kept_piece_faces(&self, a: V3, b: V3, kept: &mut KeptFaces) -> Vec<Vec<u32>> {
+        let mut all = Vec::new();
+        let mut stack = Vec::new();
+        let ok = self.keep(a, b, kept, &mut stack);
+        self.chunk_hits(
+            0,
+            a,
+            b,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            |p, dirn, faces| {
+                if ok {
+                    kept.piece(self, p, dirn, faces);
+                } else {
+                    self.segment_faces(p, dirn, faces, &mut stack);
+                }
+                all.push(faces.clone());
+            },
+        );
+        all
+    }
+
+    /// [`MeshQuery::segment_hits_chunked`] with each segment's candidate
+    /// faces taken from its kept list, `kept[i]` (rung AL.9): the same
+    /// crossings, bit for bit and in the same order.
+    ///
+    /// A route check asks the same spans against the same body's mesh at
+    /// every check.  The walk a piece starts from the root once a piece (2
+    /// `r_small`; 475 pieces a call on mk2's cycle); here a segment's list
+    /// is the faces whose box, grown by the list's skin and the margin, its
+    /// slab meets, built by one walk of the whole segment and kept while
+    /// both its ends stay within the skin of where they were then (the
+    /// Verlet list's rule; with the default skin, none, while the span has
+    /// not moved in the body's frame: a quarter of mk2's).  At each call the list is narrowed to the faces
+    /// the whole segment's slab meets, and each piece takes from that the
+    /// faces its own slab test passes, which are exactly the faces the walk
+    /// gives it (`slab` is monotone in the box, and a node's box holds its
+    /// faces', so the walk prunes no face that passes): the candidates are
+    /// a fresh query's, only found without the walk.  A segment with a
+    /// coordinate that is not finite is walked as today.
+    ///
+    /// `kept` holds one list a segment; a segment past its end is walked as
+    /// today.
+    #[must_use]
+    pub fn segment_hits_kept(&self, p0: &[V3], p1: &[V3], kept: &mut [KeptFaces]) -> Vec<Hit> {
+        let mut out = Vec::new();
+        let (mut faces, mut stack) = (Vec::new(), Vec::new());
+        for (i, (&a0, &b0)) in p0.iter().zip(p1).enumerate() {
+            let mut k = kept.get_mut(i);
+            if let Some(kk) = k.as_deref_mut()
+                && !self.keep(a0, b0, kk, &mut stack)
+            {
+                k = None;
+            }
+            let Some(k) = k else {
+                self.chunk_hits(i, a0, b0, &mut faces, &mut out, |a, dirn, faces| {
+                    self.segment_faces(a, dirn, faces, &mut stack);
+                });
+                continue;
+            };
+            self.chunk_hits(i, a0, b0, &mut faces, &mut out, |a, dirn, faces| {
+                k.piece(self, a, dirn, faces);
+            });
+        }
         out
+    }
+
+    /// The margin (m) a box is grown by so that a test on one segment holds
+    /// every face a test on a piece of it, or on a segment it was moved
+    /// from, could pass: [`SLAB_PAD`] plus 1e-8 of (1 + 3 C), C the largest
+    /// coordinate of the mesh's box and the segment's ends.  `slab` passes a
+    /// piece's box only where a point of the piece, at t within 1e-9 of [0,
+    /// 1], lies within `SLAB_PAD` plus 1e-9 (|l - o| + |h - o| + |dirn|) of
+    /// it on each axis, under 1e-9 (1 + 5 C) in all (|l - o| and |h - o| at
+    /// most 2 C, |dirn| at most 2 C on a segment of ends within C); the
+    /// pieces' ends carry a few ulps of C besides.  1e-8 (1 + 3 C) is above
+    /// that with room (1e-8 m on a body of a metre).
+    fn margin(&self, a: V3, b: V3) -> f64 {
+        let (lo, hi) = self.bbox;
+        let mut c = 0.0f64;
+        for v in [lo, hi, a, b] {
+            for x in v {
+                c = c.max(x.abs());
+            }
+        }
+        SLAB_PAD + 1e-8 * (1.0 + 3.0 * c)
+    }
+
+    /// Refreshes segment a -> b's kept list (rebuilt if either end has left
+    /// the skin of the ends it was built for) and narrows it to the faces
+    /// whose box, grown by the margin, the segment's slab meets.  False for
+    /// a segment with a coordinate that is not finite (walked as today), or
+    /// a mesh with no face.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
+    fn keep(&self, a: V3, b: V3, kept: &mut KeptFaces, stack: &mut Vec<u32>) -> bool {
+        if self.nodes.is_empty() || !a.iter().chain(&b).all(|x| x.is_finite()) {
+            return false;
+        }
+        let skin = kept.skin(self);
+        let (lo, hi) = self.bbox;
+        let mesh = (
+            self.faces.len(),
+            [lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]].map(f64::to_bits),
+        );
+        let within = |p: V3, q: V3| (0..3).all(|k| (p[k] - q[k]).abs() <= skin);
+        let stands = kept.mesh == mesh
+            && kept
+                .ends
+                .is_some_and(|(ka, kb)| within(a, ka) && within(b, kb));
+        if !stands {
+            // the list holds every face whose box, grown by g, the built
+            // segment's slab meets: a segment whose ends are each within
+            // `skin` of the built one's lies, at each t, within `skin` (1 +
+            // 2e-9) of it, so any face a test on it passes with the margin
+            // is passed here too, with the margin of either segment (each
+            // at most 1e-8 * 3 skin apart) and a part in 1e6 of the skin
+            // to spare
+            let g = skin * (1.0 + 1e-6) + 2.0 * self.margin(a, b) + 6e-8 * skin;
+            self.grown_faces(a, sub(b, a), g, &mut kept.faces, stack);
+            kept.ends = Some((a, b));
+            kept.mesh = mesh;
+            kept.builds += 1;
+        }
+        let m = self.margin(a, b);
+        let dirn = sub(b, a);
+        kept.narrow.clear();
+        for &f in &kept.faces {
+            let (l, h) = (self.lo[f as usize], self.hi[f as usize]);
+            if slab(a, dirn, grow(l, -m), grow(h, m)) {
+                kept.narrow.push(f);
+            }
+        }
+        true
+    }
+
+    /// Every face whose box, grown by g on each side, the segment from o
+    /// along `dirn` may meet (slab's test on the grown boxes), in
+    /// increasing order: one walk with every node's box grown alike.
+    fn grown_faces(&self, o: V3, dirn: V3, g: f64, out: &mut Vec<u32>, stack: &mut Vec<u32>) {
+        out.clear();
+        stack.clear();
+        stack.push(0);
+        while let Some(i) = stack.pop() {
+            let nd = &self.nodes[i as usize];
+            if !slab(o, dirn, grow(nd.lo, -g), grow(nd.hi, g)) {
+                continue;
+            }
+            if nd.n > 0 {
+                for &f in &self.order[nd.a as usize..(nd.a + nd.n) as usize] {
+                    let (l, h) = (self.lo[f as usize], self.hi[f as usize]);
+                    if slab(o, dirn, grow(l, -g), grow(h, g)) {
+                        out.push(f);
+                    }
+                }
+            } else {
+                stack.push(nd.a);
+                stack.push(nd.b);
+            }
+        }
+        out.sort_unstable();
     }
 
     /// `MeshQuery.contains(P)`: inside by the parity of the faces a ray from
@@ -838,8 +1157,9 @@ impl MeshQuery {
         let mut out = vec![false; pts.len()];
         let mut far = Vec::new();
         let (lo, hi) = self.bbox;
+        let mut stack = Vec::new();
         for (i, &p) in pts.iter().enumerate() {
-            let sd = self.nearest(p, reach).sd;
+            let sd = self.nearest_in(p, reach, &mut stack).sd;
             let near = sd.is_finite() && sd.abs() <= reach;
             out[i] = near && sd < 0.0;
             let in_box = (0..3).all(|k| p[k] >= lo[k] && p[k] <= hi[k]);
