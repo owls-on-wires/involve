@@ -2364,8 +2364,11 @@ empty, and the rigid step never reached it: the row cycled between its
 open and slip branches to the halving's floor, and halving the step did
 not help.
 
-At such a catch the row takes its stick whatever its iterate's bound
-says, but only where the slip its trial points to has W at or below zero
+The rule is the rigid step's, on Coulomb's box with both of the law's
+coordinates free: with one given by a drive, the kinematic slip's capped
+row holds the friction within its bound, and the regularized step keeps
+its smooth law. At such a catch the row takes its stick whatever its
+iterate's bound says, but only where the slip its trial points to has W at or below zero
 on the step start's slip. A law already carrying load keeps Coulomb's
 box: a seated pawl under that rule stuck past its bound. A step
 whose stick at a catch stands past its bound by more than `newton_tol`
@@ -2377,8 +2380,10 @@ GitHub #32's recliner shows it. Its pawl rides up its back's tooth face
 under the lever and catches it again. b's term in W is the larger
 negative one, so W is below zero there. The stick holds the catch
 inside its bound, and the case runs at its step and at half of it.
-Before 1.27.0 it stopped at half its step on this row, and so did
-1.23.1.
+From 1.24.0 to 1.26.0 the recliner stopped at its own step on the
+ratchet's law row, before this catch (the rows' scale, above); 1.23.1
+ran it at its step, and at half its step went past this catch and
+stopped later on a cord's node row.
 
 **What it does not do.** A law is one-sided: a grooved cam or a
 desmodromic follower, held both ways, is two laws, one each `sense`. It
