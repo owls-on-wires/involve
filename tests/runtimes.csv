@@ -761,3 +761,10 @@ AL.11,0.169,96a2ebd7
 # peak. Not budgets.
 AL.12,3.99,63b9b8d7
 AL.12,197.40,16d670e3
+# AL.12, attempt 2 (the guide's samples bounded in total, the at-bounds
+# drill with GUIDE at its bound in every field; regen-golden --dry-run 0 of
+# 232): `cargo test -p involve --features reference --test resources`,
+# libtest's time for its five tests, the median of three (1.75, 1.79,
+# 1.93 s), at ac53e715: the at-bounds guide refused before a sample is made,
+# where attempt 1's drill sampled a small one. Not budgets.
+AL.12,1.79,ac53e715
