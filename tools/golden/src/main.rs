@@ -1,10 +1,9 @@
 //! `regen-golden`: makes the golden digests and the smoke subset again
-//! with the release binary built from HEAD, and says what moved (rung C.3
-//! of goal-v1.4.0, item 3).
+//! with the release binary built from HEAD, and says what moved.
 //!
 //! ```text
 //! cargo run --release -p involve-golden --bin regen-golden -- \
-//!     --rung C.3 --cause "the Newton direction in Involve's own arithmetic" \
+//!     --rung LABEL --cause "the Newton direction in Involve's own arithmetic" \
 //!     [--dry-run] [--before DIR] [--bin PATH] [--jobs N]
 //! ```
 //!
@@ -17,12 +16,12 @@
 //! Then, unless `--dry-run`, it writes `tests/golden_digests.json`, the
 //! smoke runs' files whose digest moved, and a line in
 //! `tests/reference_manifest.json`'s `provenance.bookkeeping` naming the
-//! rung, the commit, the cause and the files; when no digest entry and no
-//! smoke file moved it writes nothing (C.5).  The record's "what moved and
+//! label, the commit, the cause and the files; when no digest entry and no
+//! smoke file moved it writes nothing.  The record's "what moved and
 //! by how much" is pasted from this print, never typed.
 //!
 //! The previous outputs: `--before DIR` (laid out `<set>/<run>/`, as the
-//! reference set's T1, T2 and L5 were until C.3), else the last
+//! reference set's T1, T2 and L5 were before 1.4.0), else the last
 //! regeneration's, `out/golden/<the digests' binary_commit>/golden/`, when
 //! this machine still has them; without either, the digests' move alone is
 //! printed.  The smoke subset's previous outputs are its committed files.
@@ -39,7 +38,7 @@
 //! a person, writes the expected output, from the binary under test).
 //! Borrowed: the tool writes, the test only compares; a dry run that
 //! prints what would change.  Different: no interactive review (the
-//! review is the print, pasted into the batch's `CHANGELOG.md` section), and the print
+//! review is the print, pasted into the version's `CHANGELOG.md` section), and the print
 //! measures the move in the physics' units, not as a text diff.
 
 use std::fmt::Write as _;
@@ -496,7 +495,7 @@ fn regen(a: &Args) -> Result<String, String> {
     } else if digest_moved.is_empty() && writes.is_empty() {
         // a regeneration that moves nothing records nothing: the digests
         // file would change in its binary_commit alone and the manifest
-        // would gain a line for no change (C.5)
+        // would gain a line for no change
         let _ = writeln!(
             p,
             "\nnothing moved: nothing written (the outputs are in {})",
@@ -510,9 +509,7 @@ fn regen(a: &Args) -> Result<String, String> {
         for (from, to) in &writes {
             std::fs::copy(from, to).map_err(|e| format!("{}: {e}", to.display()))?;
         }
-        // the bookkeeping line; the rung's letter names its batch (CHANGELOG.md's opening
-        // table), so the line names no goal: it named goal-v1.4.0 for every rung until AI.12
-        // (AI.6's verifier's minor note 8)
+        // the bookkeeping line, named by the --rung label and the cause
         let date = output(&repo, "date", &["+%Y-%m-%d"])?.trim().to_string();
         let line = format!(
             "{date}, Involve rung {} (tools/golden's regen-golden): {} The golden digests \
@@ -555,8 +552,8 @@ fn regen(a: &Args) -> Result<String, String> {
 /// route checks' CPU masked, trajectory.npz over its members with the
 /// writer's version masked, the rest the file's bytes) differs from the
 /// committed file's, or that are not committed yet.  So a regeneration
-/// that moves nothing rewrites nothing; C.3's tool copied every file, and
-/// each summary.md's unmasked wall time with it (C.3's verifier's fault 2).
+/// that moves nothing rewrites nothing; an earlier version copied every file,
+/// and each summary.md's unmasked wall time with it.
 fn smoke_writes(
     out: &Path,
     smoke_dir: &Path,

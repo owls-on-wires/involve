@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# The documentation as one release asset (rung D.1 of 1.2.1): the
-# folder docs/ (its pages, and its runnable examples under docs/examples/,
-# rung D.4: each step's scene, meshes and claims) as
+# The documentation as one release asset: the
+# folder docs/ (its pages, and its runnable examples under docs/examples/:
+# each step's scene, meshes and claims) as
 # OUT/involve-<version>-docs.tar.gz, which
 # unpacks to a folder `docs/` whose first page is docs/README.md.
 #

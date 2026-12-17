@@ -1,18 +1,16 @@
 #!/usr/bin/env bash
-# The examples as one release asset (rung V.9): examples/ (the .iscene
+# The examples as one release asset: examples/ (the .iscene
 # files, each with its run beside it, and their README) as
 # OUT/involve-<version>-examples.tar.gz, which unpacks to a folder
-# `examples/`, as the README's quick start uses it.  From rung E.4 (1.6.0)
+# `examples/`, as the README's quick start uses it.  Since 1.6.0
 # the folder holds scenes and simulations: each <name>.iscene's run
 # <name>.isim, written by tools/run_examples.sh and held to the binary by
 # crates/involve/tests/files.rs; a scene without its run is refused here
-# (exit 66) rather than shipped without it.  The asset's size with the
-# runs is in rung E.4's record; the runs' own bound is the test's
-# (EXAMPLE_RUNS_MAX_BYTES).  From rung F.1 (1.7.0) the folder also holds
+# (exit 66) rather than shipped without it.  The runs' size bound is the
+# test's (EXAMPLE_RUNS_MAX_BYTES).  Since 1.7.0 the folder also holds
 # examples/ladders/, each ladder case's scene and its run, written by the
 # same script; a ladder scene without its run, or a case under
-# tests/ladders/ without its scene there, is refused the same way.  The
-# asset's size with the ladder runs is in rung F.1's record.
+# tests/ladders/ without its scene there, is refused the same way.
 #
 #   tools/pack_examples.sh OUT [VERSION]     VERSION: default Cargo.toml's
 #
@@ -24,7 +22,7 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out="${1:?usage: tools/pack_examples.sh OUT [VERSION]}"
 version="${2:-$(sed -n 's/^version = "\(.*\)"/\1/p' "$here/Cargo.toml" | head -1)}"
-# red_cases: the cases on crates/involve/tests/ladders.rs's RED (rung Q.2), one a line: each
+# red_cases: the cases on crates/involve/tests/ladders.rs's RED, one a line: each
 # waits for a capability, written in its proposed fields, which the reader refuses by name (the
 # harness holds that it does), so it has no run to ship and is skipped here, as
 # crates/involve/tests/files.rs's example-parity pair skips it.  RED's rows are one a line,

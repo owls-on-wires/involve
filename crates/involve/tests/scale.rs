@@ -839,8 +839,8 @@ mod staged;
 ///
 /// Each run is staged as `budgets.rs`' are: a folder of one length
 /// (`/tmp/is` and ten digits) holding a copy of the binary and the scene,
-/// an empty environment, relative paths.  The wall time is printed and
-/// recorded in `tests/runtimes.csv`, never held.
+/// an empty environment, relative paths.  The wall time is printed, never
+/// held.
 #[cfg(feature = "budgets")]
 mod stress {
     use super::{Family, HEAP_CAP, LAYOUTS_AGREE, lim, peaks, scale_budget, stress_size};

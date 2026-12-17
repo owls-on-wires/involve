@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# The viewer's load test (rung V.5, 1.0.0): twenty clients at once, on a
+# The viewer's load test: twenty clients at once, on a
 # cold cache, against `involve serve` on the reference set's 5.2 motor
 # cycle (tests/golden/L5/cycle and its meshes, copied to a scratch root
-# and run there by the binary: rung C.3 left the reference set its scenes):
+# and run there by the binary, since the reference set holds no outputs):
 # each asks /api/run, every /api/frames chunk and every body's mesh at the
 # app's three levels of detail (crates/viewer/examples/load.rs).  It
 # prints the client's report, the server's peak resident memory (VmHWM)

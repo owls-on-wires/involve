@@ -193,7 +193,7 @@ const NOT_BOUNDS: [(&str, &str); 20] = [
     ("", "x86-64: AVX2"),   // a CPU's name and feature
     ("", "UTF-8"),          // an encoding's name
     // the pack's measured share beside --no-pack (rung AG.2): a
-    // measurement, not a bound, held to tests/budgets.toml's AG.2 comment
+    // measurement, not a bound, held to tests/budgets.toml's 1.22.0 comment
     // by `the_no_pack_share_is_the_budgets_measurement` below
     ("run", PACK_SHARE),
     ("export", "RFC 4180"),        // the CSV's standard (rung AG.4)
@@ -216,7 +216,7 @@ const NOT_BOUNDS: [(&str, &str); 20] = [
 const PACK_SHARE: &str = "15.9 % of r4_stroke's instructions and 12.2 % of mk2_cycle's";
 
 /// The shares run's help quotes beside `--no-pack` are those
-/// `tests/budgets.toml`'s AG.2 comment records (callgrind, the pack stored),
+/// `tests/budgets.toml`'s 1.22.0 comment records (callgrind, the pack stored),
 /// rounded to one place: the help's words are derived, and a re-measure
 /// that edits the comment fails here until the help says it too.
 #[test]
@@ -226,8 +226,8 @@ fn the_no_pack_share_is_the_budgets_measurement() {
     )
     .unwrap();
     let from = toml
-        .find("AG.2 stores")
-        .expect("budgets.toml's AG.2 comment");
+        .find("the pack then counted")
+        .expect("budgets.toml's 1.22.0 comment");
     // the comment's shares after the store: "(15.87 %)", "(12.21 %)"
     let shares: Vec<f64> = toml[from..]
         .split('(')
@@ -236,7 +236,7 @@ fn the_no_pack_share_is_the_budgets_measurement() {
         .filter_map(|n| n.parse().ok())
         .take(2)
         .collect();
-    assert_eq!(shares.len(), 2, "budgets.toml's AG.2 comment: {shares:?}");
+    assert_eq!(shares.len(), 2, "budgets.toml's 1.22.0 comment: {shares:?}");
     let want = format!(
         "{:.1} % of r4_stroke's instructions and {:.1} % of mk2_cycle's",
         shares[0], shares[1]

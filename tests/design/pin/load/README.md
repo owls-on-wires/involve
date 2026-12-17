@@ -1,4 +1,4 @@
-# The `pin_load` fixtures (rung AA.5, 1.17.0)
+# The `pin_load` fixtures (1.17.0)
 
 An arm on a level world hinge, held at its scene pose at every pose of the
 stroke, its pin carrying its weight m g across its axis; its pin's

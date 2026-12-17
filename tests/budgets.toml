@@ -1,160 +1,158 @@
-# Involve's performance budgets as regression tests (rung V.6, 1.0.0;
-# "Budgets"): crates/involve/tests/budgets.rs reads this file and fails a
-# budget that is exceeded.  Run them with the release binary and valgrind
-# on PATH (the scenes are the golden runs', tests/golden/, from rung C.3):
+# Involve's performance budgets as regression tests (since 1.0.0):
+# crates/involve/tests/budgets.rs reads this file and fails a budget that
+# is exceeded.  Run them with the release binary and valgrind on PATH (the
+# scenes are the golden runs', tests/golden/):
 #
 #   cargo test --release -p involve --features budgets --test budgets
 #
-# A change to a baseline is a decision with its record in the batch's CHANGELOG.md section, never a
-# way to make the test pass.  Each budget says where its baseline comes
-# from (the date and the commit of the binary that measured it) and what
-# was measured at V.6, so a drift that stays inside the margin is visible.
+# A change to a baseline is a decision recorded in its version's
+# CHANGELOG.md section, never a way to make the test pass.  Each budget
+# says where its baseline comes from (the date and the commit of the
+# binary that measured it) and, for the first three, what 1.0.0 measured
+# (`measured_v6`), so a drift that stays inside the margin is visible.
 #
 # The file is read by the test's own parser, which takes only what is
 # written here: `[section.name]` headers, `key = value` with a value a
 # number or a "string" without escapes, and comment lines.  Anything else
 # is refused by line number, and so is a section kind or a key the test
-# does not read (rung AL.2: budgets.rs's SCHEMA lists each kind's keys,
-# so a misspelt baseline is refused, not read as absent).
+# does not read (budgets.rs's SCHEMA lists each kind's keys, so a
+# misspelt baseline is refused rather than read as absent).
 #
-# Every budget is a count, never a wall time (the owner, 2026-12-12; the
-# startup's wall-clock budget became a count at AL.2, the owner's Q1 (a)):
-# instructions under callgrind, the heap's peak and the allocations under
-# DHAT, bytes read, solver steps.  Wall times are recorded in
-# tests/runtimes.csv and held nowhere.
+# Every budget is a count, never a wall time (since 1.26.0, when the
+# startup's wall-clock budget became a count): instructions under
+# callgrind, the heap's peak and the allocations under DHAT, bytes read,
+# solver steps.  Nothing in a test depends on the clock, since the host
+# running it may be loaded.  Wall times are printed and held nowhere.
 #
-# The fixed stage (rung AL.2, AL.1's verifier's note 1): every measured
-# process runs as budgets.rs's `Stage` runs it, and tools/profile.sh the
-# same way: an empty environment (`env -i`; the binary reads no variable
-# on these paths but its hidden test hooks, which must stay unset), from
-# a folder /tmp/ib<ten digits> of one length on every host and checkout,
-# holding a copy of the binary (./involve) and links `repo` and `ref`, the
-# scene given as repo/... (a cut copy as scene/scene.json), `--out out`.
-# A count moves with the environment's bytes and the paths' lengths (the
-# stack's start and the buffers' alignment move with them, not by a step
-# of 1 byte to 1 instruction): AL.1's verifier counted r4's stroke
-# 1,731,223 instructions (0.023 %) apart from two shells, not the "few
-# thousand" this file said before, and AL.2 measured it from 6,298,543,408
-# to 6,301,109,533 (0.041 %) with the out folder's path alone changed,
-# and 1.9 M apart with the environment alone grown by 64 kB.  Staged, two
-# parent shells (one with that 64 kB more) and two stage names counted
-# r4's stroke within 1,544 instructions; tools/profile.sh's row and this
-# test's count agree within 1,583 (AL.2's record).  DHAT's bytes and
-# blocks repeat to the unit between two staged runs.
+# The fixed stage: every measured process runs as budgets.rs's `Stage`
+# runs it, and tools/profile.sh the same way: an empty environment (`env
+# -i`; the binary reads no variable on these paths but its hidden test
+# hooks, which must stay unset), from a folder /tmp/ib<ten digits> of one
+# length on every host and checkout, holding a copy of the binary
+# (./involve) and links `repo` and `ref`, the scene given as repo/... (a
+# cut copy as scene/scene.json), `--out out`.  A count moves with the
+# environment's bytes and the paths' lengths (the stack's start and the
+# buffers' alignment move with them, so 1 byte is not 1 instruction):
+# r4's stroke was counted 1,731,223 instructions (0.023 %) apart from two
+# shells, and from 6,298,543,408 to 6,301,109,533 (0.041 %) with the out
+# folder's path alone changed, and 1.9 M apart with the environment alone
+# grown by 64 kB.  Staged, two parent shells (one with that 64 kB more)
+# and two stage names counted r4's stroke within 1,544 instructions;
+# tools/profile.sh's row and this test's count agree within 1,583.
+# DHAT's bytes and blocks repeat to the unit between two staged runs.
 
 # ---------------------------------------------------------------------
 # Instruction counts: valgrind's callgrind, the total `Collected` of the
 # one `involve run` process (every thread, the program's start and its
 # file writes included).  Counted instructions do not depend on the
 # machine's load, which is why they are the regression measure here and
-# CPU time is only reported (1.0.0's plan, "Risks").
+# CPU time is only reported.
 #
-# R.8's two counts (rung R.8, 0.2.0, which counted instructions as a
-# load-independent measure of the cuts) were taken as R.8's bench ran the runs: start
-# checks off (`--no-check`; before V.F the Python-era checks refused
+# The first two counts (0.2.0, which counted instructions as a
+# load-independent measure of its optimisations) were taken with the
+# start checks off (`--no-check`; before 1.0.0 the earlier checks refused
 # both scenes), and mk2's cycle simulated to t = 2.6 s ("mk2's cycle to
-# 2.6 s"), not its whole 4.53 s.  V.6 re-measured both ways on the
-# binary of 0d27566: the cycle to 2.6 s is 26.63 G (+0.2 % on R.8), the
-# whole cycle 45.71 G (45.91 G with the checks); r4's stroke 7.22 G
+# 2.6 s"), short of its whole 4.53 s.  1.0.0 re-measured both ways on the
+# binary of 0d27566: the cycle to 2.6 s is 26.63 G (+0.2 % on 0.2.0's),
+# the whole cycle 45.71 G (45.91 G with the checks); r4's stroke 7.22 G
 # (+1.0 %), 7.39 G with the checks.  `measured_v6` is the test's own
 # count on the binary `cargo test --release` built (within 0.03 % of a
-# `cargo build --release` binary's; V.6 put the difference down to the
-# environment's size, which AL.2 measured at 0.023 % and removed, above).  The budgets keep R.8's
-# definition so R.8's numbers stay the baseline, and a third budget holds
-# the start checks (V.F's rule) on r4's stroke, its baseline V.6's own.
+# `cargo build --release` binary's, a difference of the environment's
+# size, which the fixed stage above removed).  The budgets keep 0.2.0's
+# definition so its numbers stay the baseline, and a third budget holds
+# the start checks on r4's stroke, its baseline 1.0.0's own.
 #
-# 2026-11-13 (1.2.0's record, M.3, "the instruction baselines moved with
-# the toolchain"): the three baselines are the counts of that day's
-# binary, built by rustup's rustc 1.93.1 (the machine's nixpkgs channel
-# had fallen behind the pinned 1.93; CONTRIBUTING.md).  The V.6 commit built
-# with that compiler counts 7.716 G on r4's stroke, within 0.03 % of the
-# head's 7.714 G, so the +6.8 % on V.6's 7.222 G is the compiler's code,
-# not Involve's; the golden digests are unchanged (the arithmetic is the
-# same to the bit).  `measured_v6` keeps V.6's numbers for the comparison.
+# 2026-11-13 (1.2.0, "the instruction baselines moved with the
+# toolchain"): the three baselines are the counts of that day's binary,
+# built by rustup's rustc 1.93.1 (the nixpkgs channel had fallen behind
+# the pinned 1.93; CONTRIBUTING.md).  1.0.0's commit built with that
+# compiler counts 7.716 G on r4's stroke, within 0.03 % of the head's
+# 7.714 G, so the +6.8 % on 1.0.0's 7.222 G is the compiler's code and
+# none of Involve's; the golden digests are unchanged (the arithmetic is
+# the same to the bit).  `measured_v6` keeps 1.0.0's numbers for the
+# comparison.
 #
-# 2026-11-15 (rung C.2, 1.4.0; CHANGELOG.md's 1.4.0 section, "The budgets
-# re-based", holds the counts before and after, and its rung C.3 print the
+# 2026-11-15 (1.4.0; CHANGELOG.md's 1.4.0 section, "The budgets
+# re-based", holds the counts before and after, and its golden print the
 # Newton iterations' 14,394 to 14,205 (L5/cycle); the binary 430fbe1a and
 # its margins over 7a90a9ae are this comment's alone): the three
 # baselines are the test's counts on the binary of d4a8b488, where the
 # Newton step's LU, products and dots became plain Rust (crates/tendon/src/
 # linalg.rs) in place of OpenBLAS's kernels emulated to the bit.  Each fell
 # by over 5 %, which is why: r4's stroke 7.871 G to 6.057 G (-23.0 %, the
-# binary before it, 430fbe1a, counted by C.2's callgrind script, not kept), with
-# its checks 8.035 G to 6.222 G (-22.6 %), mk2's cycle to 2.6 s 27.919 G
-# to 20.466 G (-26.7 %).  The textbook elimination skips a row whose
-# multiplier is zero, where the blocked kernels multiplied through every
-# zero of the step's sparse Jacobian, and the run took fewer least-norm
-# (SVD) directions (mk2's whole cycle 155 to 79) and Newton iterations
-# (14,394 to 14,205): the arithmetic decides those, and the golden runs'
-# bytes moved with it (rule 1 of goal-v1.4.0, regenerated at C.3).  The
-# 430fbe1a counts were 2.0 % (r4) and 0.6 % (cycle) over the 7a90a9ae
-# baselines (v1.5's code and this rung's two fixes before the swap; within
-# the margin, not re-based then).
+# binary before it, 430fbe1a, counted by a callgrind script not kept),
+# with its checks 8.035 G to 6.222 G (-22.6 %), mk2's cycle to 2.6 s
+# 27.919 G to 20.466 G (-26.7 %).  The textbook elimination skips a row
+# whose multiplier is zero, where the blocked kernels multiplied through
+# every zero of the step's sparse Jacobian, and the run took fewer
+# least-norm (SVD) directions (mk2's whole cycle 155 to 79) and Newton
+# iterations (14,394 to 14,205): the arithmetic decides those, and the
+# golden runs' bytes moved with it (regenerated in the same release).
+# The 430fbe1a counts were 2.0 % (r4) and 0.6 % (cycle) over the
+# 7a90a9ae baselines (1.3.1's code and two fixes before the swap; within
+# the margin, so not re-based then).
 #
-# 2026-12-10 (rung AG.2, 1.22.0): `involve run SCENE --out DIR` also packs
-# DIR/NAME.isim, and the three budgets pass `--no-pack`.  R.8's definition
-# is the run's cost (the solve and its four files); AG.0 measured the pack
-# alone, under callgrind on these scenes and flags, at 1,205,855,715
-# instructions on r4's stroke (19.91 % of its 6,057,396,125 baseline) and
-# 3,881,967,735 on mk2's cycle to 2.6 s (18.97 % of 20,465,705,932), every
-# member deflated then; nearly four times `fail_over`, so a budget that
-# packed would measure the pack, not the run.  AG.2 stores the .isim's npz
-# members (the container's "Stored members"), and the pack then counted
-# 961,558,414 (15.87 %) and 2,499,022,131 (12.21 %), within 0.7 % of AG.0's
-# count for packing the scene and its meshes alone: the rest is the
-# meshes' deflate.  The baselines do not move: --no-pack writes the bytes
-# and runs the instructions it ran before.
+# 2026-12-10 (1.22.0): `involve run SCENE --out DIR` also packs
+# DIR/NAME.isim, and the three budgets pass `--no-pack`.  0.2.0's
+# definition is the run's cost (the solve and its four files); the pack
+# alone, measured under callgrind on these scenes and flags, was
+# 1,205,855,715 instructions on r4's stroke (19.91 % of its 6,057,396,125
+# baseline) and 3,881,967,735 on mk2's cycle to 2.6 s (18.97 % of
+# 20,465,705,932), every member deflated then; nearly four times
+# `fail_over`, so a budget that packed would measure the pack instead of
+# the run.  1.22.0 stores the .isim's npz members (the container's
+# "Stored members"), and the pack then counted 961,558,414 (15.87 %) and
+# 2,499,022,131 (12.21 %), within 0.7 % of the count for packing the
+# scene and its meshes alone: the rest is the meshes' deflate.  The
+# baselines do not move: --no-pack writes the bytes and runs the
+# instructions it ran before.
 #
-# 2026-12-15 (rung AL.2, 1.26.0; the owner's ruling on AL.1's record): the
-# three run budgets are re-based to AL.1's counts on the 1.25.0 binary
-# (the tag involve-v1.25.0, 9271dbf5; AL.1's baseline table), `fail_over`
+# 2026-12-15 (1.26.0): the three run budgets are re-based to the counts
+# on the 1.25.0 binary (the tag involve-v1.25.0, 9271dbf5), `fail_over`
 # kept at 0.05.  `previous_baseline` is d4a8b488's (2026-11-15); the new
 # baseline over it: r4_stroke 6,297,457,919 / 6,057,396,125 = 1.0396
 # (+3.96 %), mk2_cycle 21,359,005,796 / 20,465,705,932 = 1.0436 (+4.36 %),
 # r4_stroke_checked 6,464,461,769 / 6,222,390,788 = 1.0389 (+3.89 %).
 # The drift came in the releases 1.5.0 to 1.25.0, each step a named change
 # within the margin, never re-based: CHANGELOG.md's 1.14.0 section records
-# mk2_cycle at +2.80 % (X.4), its 1.25.0 section +4.33 % and +3.95 % (AK.4),
-# and 1.24.0's row scales and regularized friction fallback are among the
-# changes between.  So the drift is accepted by name, not absorbed, and the
-# new baselines leave the batch's optimizations the whole 5 % (1.26.0's
-# CHANGELOG section carries the line).  The budgets measure in AL.2's fixed
-# stage (above); AL.1 counted in a shell's environment and paths, and the
-# stage counts r4_stroke +0.029 %, mk2_cycle -0.036 % and
-# r4_stroke_checked -0.037 % on AL.1's (6,299,254,826, 21,351,375,226 and
-# 6,462,095,862 at AL.2), the layout's effect the header measures, inside
-# the margin (AL.2's record gives each budget's count both ways).
+# mk2_cycle at +2.80 %, its 1.25.0 section +4.33 % and +3.95 %, and
+# 1.24.0's row scales and regularized friction fallback are among the
+# changes between.  So the drift is accepted by name, and the new
+# baselines leave 1.26.0's optimizations the whole 5 % (1.26.0's
+# CHANGELOG section carries the line).  The budgets measure in the fixed
+# stage (above); the 1.25.0 counts were first taken in a shell's
+# environment and paths, and the stage counts r4_stroke +0.029 %,
+# mk2_cycle -0.036 % and r4_stroke_checked -0.037 % on those
+# (6,299,254,826, 21,351,375,226 and 6,462,095,862 staged), the layout's
+# effect the header measures, inside the margin.
 #
-# 2026-12-16 (rung AL.6, 1.26.0; the batch's one named golden move, the
-# owner's delegate's word of that day): mk2_cycle is re-based to the
-# stage's count on the release binary built at 4379dad7 (the move's
+# 2026-12-16 (1.26.0's one named golden move): mk2_cycle is re-based to
+# the stage's count on the release binary built at 4379dad7 (the move's
 # commit; its product source is 5f077370's, the fix), 22,652,470,980
-# instructions over AL.2's 21,359,005,796 = 1.0606 (+6.06 %), over the
-# margin.  Why: the capstan floor (a coarse segment weighed by its nodes'
-# capstan factor, and a stalled step it allows standing where every row
-# is at its float floor or under newton_tol) takes one step of the cycle
-# at its floor that 1.25.0 halved (`at float64's floor` 0 -> 1, the
-# L5/cycle golden among the 14 runs the move touched), and the cycle to
-# 2.6 s goes on from that state through 244 least-norm directions where it
-# took 79, each an SVD of the step's system (AL.8b's subject), while its
-# Newton iterations fall from 8,093 to 8,039.  The other budgets moved
-# within their margins: r4_stroke +0.029 %, r4_stroke_checked -0.036 %,
-# contact and cord_chain +0.000 %, mesh_heavy -1.071 %, guides_largest
-# +0.736 %, every heap and allocation budget within 0.1 % but
-# mesh_heavy's allocations (-1.644 %).  1.26.0's CHANGELOG section
-# carries the line.
+# instructions over 21,359,005,796 = 1.0606 (+6.06 %), over the margin.
+# Why: the capstan floor (a coarse segment weighed by its nodes' capstan
+# factor, and a stalled step it allows standing where every row is at its
+# float floor or under newton_tol) takes one step of the cycle at its
+# floor that 1.25.0 halved (`at float64's floor` 0 -> 1, the L5/cycle
+# golden among the 14 runs the move touched), and the cycle to 2.6 s goes
+# on from that state through 244 least-norm directions where it took 79,
+# each an SVD of the step's system, while its Newton iterations fall from
+# 8,093 to 8,039.  The other budgets moved within their margins:
+# r4_stroke +0.029 %, r4_stroke_checked -0.036 %, contact and cord_chain
+# +0.000 %, mesh_heavy -1.071 %, guides_largest +0.736 %, every heap and
+# allocation budget within 0.1 % but mesh_heavy's allocations (-1.644 %).
+# 1.26.0's CHANGELOG section carries the line.
 #
-# 2026-12-16 (rung AL.8, 1.26.0's item 3; storage only, no golden moved:
-# regen-golden --dry-run 0 of 232): the Newton loop's evaluations refill a
-# discarded evaluation's cables (its routes, its segments and the work
-# rows between, `Store` in crates/tendon/src/solver.rs) where each was
-# freed and allocated again; the bottleneck was the allocator, 26.41 % of
-# r4_stroke's instructions at AL.1, about 400 blocks an evaluation.  The
-# budgets that fell past their margin are re-based to the stage's count
-# on the release binary built at 50ddc33a (tools/profile.sh, AL.8's
-# record), each before -> after on the binary of 3f23e444 in the same
-# stage: instructions r4_stroke 6,299,258,316 -> 5,257,998,023 (-16.53 %),
+# 2026-12-16 (1.26.0; storage only, no golden moved: regen-golden
+# --dry-run 0 of 232): the Newton loop's evaluations refill a discarded
+# evaluation's cables (its routes, its segments and the work rows
+# between, `Store` in crates/tendon/src/solver.rs) where each was freed
+# and allocated again; the bottleneck was the allocator, 26.41 % of
+# r4_stroke's instructions on 1.25.0, about 400 blocks an evaluation.
+# The budgets that fell past their margin are re-based to the stage's
+# count on the release binary built at 50ddc33a (tools/profile.sh), each
+# before -> after on the binary of 3f23e444 in the same stage:
+# instructions r4_stroke 6,299,258,316 -> 5,257,998,023 (-16.53 %),
 # mk2_cycle 22,652,472,342 -> 20,998,910,001 (-7.30 %), r4_stroke_checked
 # 6,462,100,720 -> 5,422,989,778 (-16.08 %), cord_chain 6,645,140,998 ->
 # 5,538,335,014 (-16.66 %); allocations r4_stroke 5,046,402 -> 1,842,296,
@@ -168,59 +166,60 @@
 # it replaces, and it is released before the outputs are written).  Each
 # run's steps, halved steps, Newton iterations and least-norm directions
 # are unchanged.  `previous_baseline` is now, in each re-based run
-# section, the baseline it replaced (AL.2's; AL.6's for mk2_cycle);
-# d4a8b488's are in the paragraph of 2026-12-15 above, and the earlier
-# ones in theirs.  1.26.0's CHANGELOG section carries the line.
+# section, the baseline it replaced (2026-12-15's; for mk2_cycle the one
+# of the paragraph above); d4a8b488's are in the paragraph of 2026-12-15
+# above, and the earlier ones in theirs.  1.26.0's CHANGELOG section
+# carries the line.
 #
-# 2026-12-16 (rung AL.9, 1.26.0's item 3; storage only, no golden moved:
-# regen-golden --dry-run 0 of 232): the route check finds a span's
-# crossings with a body's mesh from one walk of the whole span, kept while
-# the span has not moved in the body's frame (`KeptFaces`,
-# crates/geom/src/mesh.rs), where it walked the mesh's hierarchy from the
-# root once a piece of 2 r_small (560,442 walks on mk2_cycle, each
-# allocating its stack); the monitors make an event's detail only for an
-# event and key it by index.  The bottleneck: mk2_cycle's mesh query,
-# 2,547,152,333 -> 1,501,506,023 instructions (the BVH's build at load
-# unchanged in both), its blocks 1,106,841 -> 20,483, and the monitors'
-# blocks 884,979 -> 12,978 (AL.9's record, the profiling build by
-# stage).  The budgets that fell past their margin are re-based to this
-# test's count on the release binary built at bdfe1749, each before ->
-# after on the binary of 8c3b00f8 in the same stage (tools/profile.sh):
-# instructions mk2_cycle 20,998,910,227 -> 19,746,874,288 (-5.96 %),
-# mesh_heavy 2,480,423,158 -> 2,370,239,174 (-4.44 %; -8.74 % on its
-# AL.2 baseline, past the margin with AL.8's -3.46 %); allocations
-# r4_stroke 1,842,296 -> 1,669,758, mk2_cycle 4,709,926 -> 2,751,567,
-# r4_stroke_checked 1,886,855 -> 1,703,705, mesh_heavy 399,020 ->
-# 249,949.  The rest moved within their margins and keep their
-# baselines: r4_stroke -1.33 %, r4_stroke_checked -1.33 %, contact
-# -0.003 %, cord_chain +0.0008 % and guides_largest -0.014 % in
-# instructions before -> after (the largest rise, cord_chain's 44 k, under
-# R2's 0.03 %), contact's and guides_largest's allocations -0.008 % and
-# -0.55 %, and every heap within 216 B of its count (the kept lists are
-# dropped at the run's last check, before the outputs are written).  Each
-# run's steps, halved steps, Newton iterations and least-norm directions
-# are unchanged.  `previous_baseline` is, in mk2_cycle's and mesh_heavy's
-# sections, the baseline each replaced (AL.8's; AL.2's for mesh_heavy).
-# 1.26.0's CHANGELOG section carries the line.
+# 2026-12-16 (1.26.0; storage only, no golden moved: regen-golden
+# --dry-run 0 of 232): the route check finds a span's crossings with a
+# body's mesh from one walk of the whole span, kept while the span has
+# not moved in the body's frame (`KeptFaces`, crates/geom/src/mesh.rs),
+# where it walked the mesh's hierarchy from the root once a piece of 2
+# r_small (560,442 walks on mk2_cycle, each allocating its stack); the
+# monitors make an event's detail only for an event and key it by index.
+# The bottleneck: mk2_cycle's mesh query, 2,547,152,333 -> 1,501,506,023
+# instructions (the BVH's build at load unchanged in both), its blocks
+# 1,106,841 -> 20,483, and the monitors' blocks 884,979 -> 12,978 (the
+# profiling build by stage).  The budgets that fell past their margin are
+# re-based to this test's count on the release binary built at bdfe1749,
+# each before -> after on the binary of 8c3b00f8 in the same stage
+# (tools/profile.sh): instructions mk2_cycle 20,998,910,227 ->
+# 19,746,874,288 (-5.96 %), mesh_heavy 2,480,423,158 -> 2,370,239,174
+# (-4.44 %; -8.74 % on its 2026-12-15 baseline, past the margin with the
+# paragraph above's -3.46 %); allocations r4_stroke 1,842,296 ->
+# 1,669,758, mk2_cycle 4,709,926 -> 2,751,567, r4_stroke_checked
+# 1,886,855 -> 1,703,705, mesh_heavy 399,020 -> 249,949.  The rest moved
+# within their margins and keep their baselines: r4_stroke -1.33 %,
+# r4_stroke_checked -1.33 %, contact -0.003 %, cord_chain +0.0008 % and
+# guides_largest -0.014 % in instructions before -> after (the largest
+# rise, cord_chain's 44 k, under the stage's 0.03 %), contact's and
+# guides_largest's allocations -0.008 % and -0.55 %, and every heap
+# within 216 B of its count (the kept lists are dropped at the run's last
+# check, before the outputs are written).  Each run's steps, halved
+# steps, Newton iterations and least-norm directions are unchanged.
+# `previous_baseline` is, in mk2_cycle's and mesh_heavy's sections, the
+# baseline each replaced (the paragraph above's; 2026-12-15's for
+# mesh_heavy).  1.26.0's CHANGELOG section carries the line.
 #
-# AL.2 adds a scene a class where the three runs had none (1.26.0's item
-# 0), each a committed file, `--no-pack` as every run budget, measured on
-# the release binary built at d9be3c4c, whose product source (crates/,
-# ui/, Cargo.toml, Cargo.lock) is 9271dbf5's (`git diff --stat
+# 1.26.0 adds a scene for each class the three runs did not cover, each a
+# committed file, `--no-pack` as every run budget, measured on the
+# release binary built at d9be3c4c, whose product source (crates/, ui/,
+# Cargo.toml, Cargo.lock) is 9271dbf5's (`git diff --stat
 # involve-v1.25.0 d9be3c4c` on them is empty), so the 1.25.0 binary:
 #
 #   contact      tests/ladders/contact_coplanar_mixed_mu, the patch's
-#                mixed-mu case the 1.24.0 record names (its blend's least-
+#                mixed-mu case 1.24.0's CHANGELOG names (its blend's least-
 #                norm directions), with its ladder flags;
 #   mesh_heavy   the L5 cycle to 0.1 s with the start checks on: the nine
-#                meshes (11.8 MB of STL) read, indexed and queried; AL.2's
+#                meshes (11.8 MB of STL) read, indexed and queried; its
 #                profile gives the mesh query 46.6 % and the scene read
 #                13.2 % of its instructions, the meshes 94 % of its peak;
-#   cord_chain   tests/golden/budget_cord_chain, written for AL.2: sixteen
-#                pendulums hinged 0.1 m apart and linked in series by 15
-#                cords, the first released at 0.3 rad (the owner's Q5
-#                chain family at one size; no committed scene had more
-#                than 7 cords); the Newton solve is 96.5 % of it.
+#   cord_chain   tests/golden/budget_cord_chain, written for this budget:
+#                sixteen pendulums hinged 0.1 m apart and linked in series
+#                by 15 cords, the first released at 0.3 rad (a chain
+#                family at one size; no committed scene had more than 7
+#                cords); the Newton solve is 96.5 % of it.
 # ---------------------------------------------------------------------
 
 [instructions.r4_stroke]
@@ -238,8 +237,8 @@ fail_over = 0.05
 [instructions.mk2_cycle]
 scene = "tests/golden/L5/cycle/scene.json"
 flags = "--no-check --no-pack"
-# R.8 counted the cycle to t = 2.6 s; the test writes a copy of the scene
-# with this duration beside a link to its meshes
+# 0.2.0 counted the cycle to t = 2.6 s; the test writes a copy of the
+# scene with this duration beside a link to its meshes
 duration = 2.6
 baseline = 19746874288
 baseline_date = "2026-12-16"
@@ -250,7 +249,7 @@ fail_over = 0.05
 
 [instructions.r4_stroke_checked]
 scene = "tests/golden/T2/r4_stroke/scene.json"
-# the start checks on, as `involve run` runs by default (V.F's guides on
+# the start checks on, as `involve run` runs by default (the guides on
 # their meshes, the route checks): their cost has a budget of its own
 flags = "--no-pack"
 duration = 0
@@ -291,23 +290,22 @@ previous_baseline = 6645139778
 fail_over = 0.05
 
 # ---------------------------------------------------------------------
-# `involve guides` on the reference set's largest mesh (rung AK.4, 1.25.0;
-# the owner's Q2 (b)): mk2's B, 2,659,610 facets, fitted and every patch
-# judged by the start check's rule (the verification included), with
-# --json; `guides_instructions_within_their_budget` reads this section (a
-# mesh, not a scene: the runs' loop above skips it).  Q2's bound is four
-# times `involve check`'s cost of reading that mesh with one guide, the
-# plan's measurement (`check_one_guide`, 14.875 G, times `bound_factor`:
-# 59.5 G); the baseline must stay under it with its margin, which the test
-# asserts.  Measured at AK.4 on the release binary of 6cab1543 (rustc
-# 1.93.1): 48,973,075,210.  The rung's starting binary (b1c8f293) counted
+# `involve guides` on the reference set's largest mesh (1.25.0): mk2's B,
+# 2,659,610 facets, fitted and every patch judged by the start check's
+# rule (the verification included), with --json;
+# `guides_instructions_within_their_budget` reads this section (a mesh,
+# where the others have a scene: the runs' loop above skips it).  The
+# bound is four times `involve check`'s cost of reading that mesh with one
+# guide (`check_one_guide`, 14.875 G, times `bound_factor`: 59.5 G); the
+# baseline must stay under it with its margin, which the test asserts.
+# Measured on the release binary of 6cab1543 (rustc 1.93.1):
+# 48,973,075,210.  An earlier binary of 1.25.0's work (b1c8f293) counted
 # 85,596,039,466, over the bound: each plane region's boundary loops
-# walked every edge of the mesh (6cab1543 collects them in one pass);
-# the rung's own changes before that fix (the cylinders' Gauss-Newton
+# walked every edge of the mesh (6cab1543 collects them in one pass); the
+# fitter's other changes before that fix (the cylinders' Gauss-Newton
 # refinement, the profile's grid, the arcs' merge, the patch bound) had
 # brought it to 91,756,229,095.  Wall time and peak memory are not
-# budgeted (the batch's decision: nothing in it depends on wall-clock
-# time); tests/runtimes.csv records them.
+# budgeted here (nothing in it depends on wall-clock time).
 # ---------------------------------------------------------------------
 
 [instructions.guides_largest]
@@ -322,19 +320,18 @@ bound_factor = 4
 fail_over = 0.05
 
 # ---------------------------------------------------------------------
-# Memory as counts (rung AL.2, 1.26.0's item 0): valgrind's DHAT on the
-# command of the [instructions.*] section of the same name (its scene or
-# mesh, its flags, its duration, the fixed stage), one DHAT run
-# giving both.  `[heap.*]` is the bytes live at t-gmax (DHAT's `At t-gmax`,
-# the heap's peak, the number massif's peak snapshot samples);
-# `[allocations.*]` the blocks allocated over the run (DHAT's `Total: ...
-# in M blocks`), the per-step allocations AL.1's profile put at 26.41 % of
-# r4_stroke's instructions in the allocator.  guides_largest's heap is the
-# fitter's on mk2's B (1.25.0's record: about 1.2 GB resident, "recorded,
-# not budgeted (the performance batch takes it)").  `fail_over` 0.05 as
-# the instructions'.  Measured at AL.2 on the release binary built at
-# d9be3c4c (9271dbf5's product source): two staged runs gave every heap
-# and block count to the unit.
+# Memory as counts (1.26.0): valgrind's DHAT on the command of the
+# [instructions.*] section of the same name (its scene or mesh, its
+# flags, its duration, the fixed stage), one DHAT run giving both.
+# `[heap.*]` is the bytes live at t-gmax (DHAT's `At t-gmax`, the heap's
+# peak, the number massif's peak snapshot samples); `[allocations.*]` the
+# blocks allocated over the run (DHAT's `Total: ... in M blocks`), the
+# per-step allocations a profile of 1.25.0 put at 26.41 % of r4_stroke's
+# instructions in the allocator.  guides_largest's heap is the fitter's
+# on mk2's B (about 1.2 GB resident in 1.25.0, recorded then and
+# budgeted since).  `fail_over` 0.05 as the instructions'.  Measured on
+# the release binary built at d9be3c4c (9271dbf5's product source): two
+# staged runs gave every heap and block count to the unit.
 # ---------------------------------------------------------------------
 
 [heap.r4_stroke]
@@ -422,20 +419,19 @@ baseline_commit = "9271dbf5"
 fail_over = 0.05
 
 # ---------------------------------------------------------------------
-# Startup to the first frame, as counts (rung AL.2, the owner's Q1 (a)):
-# `involve serve` started cold on a root holding the L5 cycle's run (4,531
-# frames, written by the binary first) and a link to its meshes, then GET
+# Startup to the first frame, as counts (since 1.26.0): `involve serve`
+# started cold on a root holding the L5 cycle's run (4,531 frames,
+# written by the binary first) and a link to its meshes, then GET
 # /api/runs, /api/run and /api/frames with the server's own chunk_frames,
-# as R.8's bench.  `baseline` is callgrind's count from the process's
-# start to the last byte of the first IVF1 chunk (a `vgdb --pid=PID dump`
-# then, the process killed after); `baseline_bytes_read` the bytes the
-# server read by then (/proc/PID/io's rchar, files and sockets, from a
-# native start).  The idle workers' 100 ms polls add a few thousand
-# instructions a tick, the dump's spread (AL.2: 26,643 in 295 M between
-# two staged starts, 0.009 %).  The wall time this budget held until AL.2
-# (R.8's 0.053 s from the first request, b45e5f4, 2026-11-10; a 0.2 s
-# limit from the spawn) is a row of tests/runtimes.csv now, recorded and
-# never held.
+# as tools/bench.py --viewer asks.  `baseline` is callgrind's count from
+# the process's start to the last byte of the first IVF1 chunk (a `vgdb
+# --pid=PID dump` then, the process killed after); `baseline_bytes_read`
+# the bytes the server read by then (/proc/PID/io's rchar, files and
+# sockets, from a native start).  The idle workers' 100 ms polls add a
+# few thousand instructions a tick, the dump's spread (26,643 in 295 M
+# between two staged starts, 0.009 %).  The wall time this budget held
+# until 1.26.0 (0.2.0's 0.053 s from the first request, b45e5f4,
+# 2026-11-10; a 0.2 s limit from the spawn) is printed now, never held.
 # ---------------------------------------------------------------------
 
 [startup.mk2_cycle_first_chunk]
@@ -447,12 +443,12 @@ baseline_commit = "9271dbf5"
 fail_over = 0.05
 
 # ---------------------------------------------------------------------
-# The invariant tester's cost (rung AI.10, 1.24.0's item 9), as a count of
-# solver steps, not a wall time (the owner's direction of 2026-12-12:
-# nothing in a test depends on the clock, and this host is contended):
-# crates/involve/tests/invariants.rs's `random_scenes_keep_the_invariants`
-# reads this section itself and fails over it (the full tier, not this
-# file's budgets test, which reads the sections above by their prefixes).
+# The invariant tester's cost (1.24.0), as a count of solver steps,
+# never a wall time (nothing in a test depends on the clock, and the host
+# running it may be loaded): crates/involve/tests/invariants.rs's
+# `random_scenes_keep_the_invariants` reads this section itself and fails
+# over it (the full tier; this file's budgets test reads the sections
+# above by their prefixes).
 #
 # `nominal_steps` is the generator's cost: the SEED's SCENES scenes' four
 # runs (h, h/2, h/4 and the perturbed one at h) with none halved, each
@@ -468,10 +464,9 @@ fail_over = 0.05
 # checks against its expression.  `measured_steps` and `measured_date` are
 # the record of the measurement at the commit that added it (8,058,418
 # steps, 98 over the nominal: 25 halved steps at h in 4 scenes, the rest
-# at h/2 and h/4; no h/8 run), not a bound: the test prints its own count
-# beside `measured_steps` and says whether it moved (rung AI.12, AI.10's
-# verifier's minor note 6).  The wall time is recorded in
-# tests/runtimes.csv, never held.
+# at h/2 and h/4; no h/8 run), and bound nothing: the test prints its own
+# count beside `measured_steps` and says whether it moved.  The wall time
+# is printed, never held.
 # ---------------------------------------------------------------------
 
 [steps.invariants]
@@ -481,33 +476,32 @@ measured_date = "2026-12-14"
 fail_at_steps = 8310143
 
 # ---------------------------------------------------------------------
-# The scale ladder's stress test (rung AL.4, 1.26.0's item 1):
-# crates/involve/tests/scale.rs reads these sections itself (the
-# `budgets` feature: cargo test --release -p involve --features budgets
-# --test scale).  Each family of involve_testkit::scalegen run one step
-# (duration the solver's step, output rate its inverse: `frames` frames)
-# at `n`, its largest size in tests/scale/at4gb.csv whose peak heap keeps
-# 3 % of 4e9 B clear (limits.rs' SCALE_MARGIN; the owner's ruling on
-# AL.3's record), with the start checks on and --no-pack, staged as the
-# budgets above (/tmp/is<ten digits>, an empty environment).
+# The scale ladder's stress test (1.26.0): crates/involve/tests/scale.rs
+# reads these sections itself (the `budgets` feature: cargo test --release
+# -p involve --features budgets --test scale).  Each family of
+# involve_testkit::scalegen run one step (duration the solver's step,
+# output rate its inverse: `frames` frames) at `n`, its largest size in
+# tests/scale/at4gb.csv whose peak heap keeps 3 % of 4e9 B clear
+# (limits.rs' SCALE_MARGIN), with the start checks on and --no-pack,
+# staged as the budgets above (/tmp/is<ten digits>, an empty
+# environment).
 #
-# Not callgrind's or DHAT's own counts: at these sizes they would take
-# hours to days a run (AL.3's record), so both are counted natively.
-# `heap` is tests/scale/counters/peakheap.c's (preloaded): the requested
-# bytes live at once, DHAT's t-gmax, equal to it to the byte on seven
-# runs across the families (AL.3).  `instructions` is tests/scale/
-# counters/instructions.c's: the user-space instructions the CPU retired
-# (perf_event_open, every thread, the heap counter's own included), on
-# the CPU `cpu` names; 0.954 (chain 256), 0.985 (drum 128), 0.980
-# (contacts 256) and 0.995 (mesh 65536) of callgrind's count of the same
-# run (AL.4's record), so never compared with [instructions.*].  Two
-# counts of one run in one layout agree within 1e-6 (the contacts' moved
-# 1.2e-4 between the stage and another folder, their allocations with
-# the paths' lengths).  `fail_over` 0.05 as every budget.  The baselines
-# are the stress test's own counts, its first run (AL.4's record).
-# The CPU's count is host-specific, so the stress test refuses by name on
-# a CPU other than `cpu` (AL.4's second attempt): another host needs its
-# own baselines, not this one's with an untested margin.
+# These are native counts: callgrind's or DHAT's would take hours to days
+# a run at these sizes.  `heap` is tests/scale/counters/peakheap.c's
+# (preloaded): the requested bytes live at once, DHAT's t-gmax, equal to
+# it to the byte on seven runs across the families.  `instructions` is
+# tests/scale/counters/instructions.c's: the user-space instructions the
+# CPU retired (perf_event_open, every thread, the heap counter's own
+# included), on the CPU `cpu` names; 0.954 (chain 256), 0.985 (drum 128),
+# 0.980 (contacts 256) and 0.995 (mesh 65536) of callgrind's count of the
+# same run, so never compared with [instructions.*].  Two counts of one
+# run in one layout agree within 1e-6 (the contacts' moved 1.2e-4 between
+# the stage and another folder, their allocations with the paths'
+# lengths).  `fail_over` 0.05 as every budget.  The baselines are the
+# stress test's own counts, its first run.  The CPU's count is
+# host-specific, so the stress test refuses by name on a CPU other than
+# `cpu`: another host needs its own baselines, since this one's margin is
+# untested there.
 # ---------------------------------------------------------------------
 
 [scale.chain]

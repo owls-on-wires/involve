@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Runs Involve's fuzz targets (rung V.3; fuzz/README.md), one at a time,
+# Runs Involve's fuzz targets (fuzz/README.md), one at a time,
 # each for SECONDS (default 600), with libFuzzer's crash rules: a timeout
 # over 10 s and a resident set over 2 GB count as crashes, as a panic does.
 #
 #   tools/fuzz.sh [SECONDS] [TARGET...]      (no TARGET: every target)
 #
 # Needs cargo-fuzz and a nightly toolchain (FUZZ_TOOLCHAIN, default the
-# one fuzz/README.md names); on this workspace's machine:
+# one fuzz/README.md names); on a Nix machine:
 #   nix-shell -p rustup cargo-fuzz --run 'tools/fuzz.sh 60'
 # Each target's log is out/fuzz/<target>.log; the script's status is 1 if
 # any target failed (its crash input is under fuzz/artifacts/<target>/).

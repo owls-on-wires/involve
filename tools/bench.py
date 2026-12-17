@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Rung R.8's measurements: the binary's CPU time per reference scene, the
-sweep's wall time with its runs in parallel, the viewer's first frame, and a
-digest of every output file (phase R's performance targets, CHANGELOG.md).
+"""The binary's CPU time per golden scene, the sweep's wall time with its
+runs in parallel, the viewer's first frame, and a digest of every output
+file (the performance targets of 0.2.0, CHANGELOG.md).
 
     python3 tools/bench.py [--bin B] [--out DIR] [--sets T1,T2,L5] [--sweep]
                            [--viewer] [--digests FILE] [--against FILE]
 
-Each reference run (reference/<set>/<name>/) is run by the
+Each golden run (tests/golden/<set>/<name>/) is run by the
 binary alone, one at a time, with the flags of the manifest's own command
 (`--no-check` on the level 5 runs, as the reference was made).  Its CPU time
 is the child's user + system time from wait4(2), so a busy machine slows the
 wall clock but not the figure the targets are stated in.
 
-Every optimisation in R.8 is held to "the same bytes before and after":
+Every optimisation measured here is held to "the same bytes before and after":
 `--digests FILE` writes the sha256 of every output file of every run, and
 `--against FILE` compares with an earlier one.  summary.md carries two
 measured times (the wall time and the span checks' CPU, the very lines the
@@ -27,11 +27,11 @@ the bytes of a serial one.  `--viewer` times the viewer's first frame of
 5.2's motor cycle from a cold server: /api/runs, /api/run and the first
 /api/frames chunk.
 
-This machine (i7-12700K) has two kinds of core: a run the scheduler puts on
+A hybrid CPU (an i7-12700K, say) has two kinds of core: a run the scheduler puts on
 an E-core (16-19) takes about 1.5x the CPU time of one on a P-core (0-15),
 and other tenants' load moves runs between them, so unpinned figures vary
 run to run by that much.  `--cpus 2` pins every child to one P-core thread,
-which is how the rung's figures are stated, the least of `--repeat 3`; the sweep is pinned to the
+which is how the 0.2.0 figures are stated, the least of `--repeat 3`; the sweep is pinned to the
 P-cores' 16 threads with `--sweep-cpus 0-15` (without it, every CPU).
 
 No physics is measured here; the comparison with the reference is the
@@ -103,7 +103,7 @@ def run_timed(cmd, cpus=None):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--bin", default=os.path.join(REPO, "target", "release", "involve"))
-    # the golden runs' scenes and meshes are committed under tests/golden (rung C.3 of goal-v1.4.0)
+    # the golden runs' scenes and meshes are committed under tests/golden
     ap.add_argument("--root", default=os.path.join(REPO, "tests", "golden"))
     ap.add_argument("--out", default=os.path.join(REPO, "out", "bench"))
     ap.add_argument("--sets", default="T1,T2,L5", help="comma-separated sets or <set>/<glob> runs; '' for none")
@@ -114,7 +114,7 @@ def main():
     ap.add_argument("--repeat", type=int, default=1, help="run each scene N times: the least CPU time is "
                     "reported (the others are what other tenants' load added), and every repeat must write "
                     "the bytes of the first")
-    ap.add_argument("--cpus", help="pin each child to these CPUs, e.g. 2 or 0-15 (this machine's i7-12700K: "
+    ap.add_argument("--cpus", help="pin each child to these CPUs, e.g. 2 or 0-15 (on an i7-12700K: "
                     "0-15 are the P-cores' threads, 16-19 the E-cores, which run the same code ~1.5x slower)")
     ap.add_argument("--digests", help="write every output file's sha256 here (JSON)")
     ap.add_argument("--against", help="compare the digests with this earlier file")
@@ -140,10 +140,10 @@ def main():
         flags = every[name]["command"].split("--out DIR", 1)[1].split()
         cpus, walls = [], []
         for rep in range(a.repeat):
-            # --force: the repeats write into the same folder (rung V.4's
+            # --force: the repeats write into the same folder (the
             # output policy refuses a folder that is not empty without it);
-            # --no-pack: the run's time, not DIR/NAME.isim's pack (rung AG.2,
-            # R.8's definition, as tests/budgets.toml's budgets)
+            # --no-pack: the run's time, not DIR/NAME.isim's pack (as
+            # tests/budgets.toml's budgets measure)
             code, wall, cpu, text = run_timed([a.bin, "run", os.path.join(a.root, name, "scene.json"), "--out", got]
                                               + flags + ["--force", "--no-pack"])
             if code != 0:
@@ -218,8 +218,8 @@ def viewer_first_frame(a):
     shutil.copy(os.path.join(ref, "scene.json"), os.path.join(root, "scene.json"))
     os.symlink(os.path.abspath(os.path.join(a.root, "L5", "meshes")), os.path.join(a.out, "meshes")) \
         if not os.path.exists(os.path.join(a.out, "meshes")) else None
-    # the run's outputs are the binary's own (rung C.3: the reference set no longer holds L5's)
-    # --no-pack: the folder run alone in the root, as R.8's (rung AG.2)
+    # the run's outputs are the binary's own (the reference set holds no L5 outputs)
+    # --no-pack: the folder run alone in the root
     subprocess.run([a.bin, "run", os.path.join(root, "scene.json"), "--out", root, "--force", "-q", "--no-pack"],
                    check=True, stdout=subprocess.DEVNULL)
     with socket.socket() as s:

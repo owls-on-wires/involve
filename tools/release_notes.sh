@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The release body: one version's own section of CHANGELOG.md (rung E.5,
-# 1.6.0; the owner's ruling after 1.5.0's publish job failed).
+# The release body: one version's own section of CHANGELOG.md (since
+# 1.6.0, after 1.5.0's publish job failed).
 #
 #   tools/release_notes.sh VERSION [CHANGELOG]     prints the section
 #

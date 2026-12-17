@@ -14,11 +14,11 @@
 # parts joined in their order (`cat`) are the archive, and the script
 # checks that they are before it ends.  tools/check_reference.sh --from
 # joins them (or takes the one archive), checks the digest and unpacks;
-# tools/fetch_reference.sh downloads them from a release (rung B.4 of
-# 1.5.0, measured then: 550,878,841 bytes for the 1,821 files of 2.85 GB,
+# tools/fetch_reference.sh downloads them from a release (measured at
+# 1.5.0: 550,878,841 bytes for the 1,821 files of 2.85 GB,
 # a quarter of the limit, so one file).
 #
-# How the asset reaches a release: the owner runs this, then uploads every
+# How the asset reaches a release: the maintainer runs this, then uploads every
 # file it wrote (`gh release upload <tag> OUT_DIR/involve-reference-<hex>*`)
 # to the release of the version whose manifest it packs; CI's publish job
 # then carries the newest release's reference assets to each later release.

@@ -1,7 +1,7 @@
 # npz written by other tools
 
-Rung V.5's fixtures (1.0.0's plan: "tolerant reading of npz written by other
-tools"): the smoke subset's `T1/faults/trajectory.npz`, its arrays read with
+Fixtures for the tolerant reading of npz written by other tools (since
+1.0.0): the smoke subset's `T1/faults/trajectory.npz`, its arrays read with
 NumPy and written again fifteen other ways - NumPy's own `savez` and
 `savez_compressed`, Python's zipfile without zip64, streamed (sizes in data
 descriptors), member names flagged UTF-8, Fortran-ordered arrays, `.npy`
@@ -13,7 +13,7 @@ what the viewer must answer (`same`: every answer as the original's; `422`:
 refused naming the file).
 
 `make.py` made them once, by hand, with NumPy 2.4.0 and Python 3.11.14,
-and again at rung S.1 of 1.3.0 (NumPy 2.4.6), when the smoke run
+and again at 1.3.0 (NumPy 2.4.6), when the smoke run
 they are made from was regenerated with the counted clock:
 
     python3 -I tests/npz_variants/make.py

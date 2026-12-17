@@ -1,11 +1,11 @@
 //! The golden digests and the smoke subset: what they are, in one place
-//! (rung C.3 of goal-v1.4.0, item 3: one writer for every frozen output,
-//! and the tool that writes it).
+//! (since 1.4.0: one writer for every frozen output, and the tool that
+//! writes it).
 //!
 //! The **golden set** is 58 runs (T1 34, T2 2, L5 22): their scenes and the
 //! meshes they name are committed under `tests/golden/<set>/<run>/` and
-//! `tests/golden/<set>/meshes/` (20,422,724 bytes, measured in rung C.3;
-//! the owner's rule put a set under 25 MB in the repository), and
+//! `tests/golden/<set>/meshes/` (20,422,724 bytes, measured at 1.4.0;
+//! a set under 25 MB is committed to the repository), and
 //! `tests/golden_digests.json` holds the binary's own digest of each run's
 //! four output files.  `crates/involve/tests/golden.rs` runs them and
 //! compares, in the fast tier; `regen-golden` (this crate's binary) writes
@@ -22,9 +22,8 @@
 //! - trajectory.npz is digested over its members (each one's name, dtype,
 //!   shape and bytes, in name order) with the meta's `"involve"`, the
 //!   writing binary's version, masked as the wall time is
-//!   ([`trajectory_digest`]): a version bump moves no golden (C.5 bumps to
-//!   1.4.0 after C.3's regeneration).  Until C.3 the file's own sha256 was
-//!   taken with the stamp set back to 0.2.0 by a hidden hook, now removed;
+//!   ([`trajectory_digest`]): a version bump moves no golden.  Before 1.4.0
+//!   the file's own sha256 was taken with the stamp set back to 0.2.0 by a hidden hook, now removed;
 //! - tendon.npz and events.csv are their files' sha256: neither names the
 //!   program, and tendon.npz's digest still covers the zip and deflate
 //!   writer (`involve-output`'s) to the byte;
@@ -375,7 +374,7 @@ impl Digests {
     /// # Errors
     ///
     /// The file cannot be read or is not of the form [`Digests::to_text`]
-    /// writes.  A run without counts (a file written before rung C.3) reads
+    /// writes.  A run without counts (a file written before 1.4.0) reads
     /// with zero counts.
     pub fn read(path: &Path) -> Result<Digests, String> {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -609,8 +608,8 @@ impl std::fmt::Display for Change {
 type Shaped = (Vec<usize>, Vec<f64>);
 
 /// The largest change of `member` from `before` to `after` (two npz
-/// files): the measure of the comparison scripts the rungs kept
-/// (`compare_npz.py`'s largest absolute difference), here in Rust.
+/// files): the measure the earlier comparison scripts used (the
+/// largest absolute difference), here in Rust.
 ///
 /// # Errors
 ///

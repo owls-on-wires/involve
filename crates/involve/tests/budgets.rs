@@ -495,8 +495,7 @@ fn heap_and_allocations_within_their_budgets() {
 /// plan's measurement, `check_one_guide` times `bound_factor`); the
 /// mesh's facet count held to the one measured, so a changed reference
 /// set is said rather than measured against the wrong baseline.  Wall time
-/// is printed, not budgeted (the batch's decision: nothing depends on
-/// it; `tests/runtimes.csv` records it).
+/// is printed, not budgeted: nothing depends on it.
 #[test]
 fn guides_instructions_within_their_budget() {
     release_profile();
@@ -691,8 +690,7 @@ fn dump_now(pid: u32, out: &Path) -> u64 {
     }
 }
 
-/// `[startup.*]` (rung AL.2, the owner's Q1 (a); R.8's and V.6's wall
-/// time before it, now a row of `tests/runtimes.csv`): `involve serve`
+/// `[startup.*]` (the wall time it replaced is printed, not held): `involve serve`
 /// started cold on a root holding the L5 cycle's run (4,531 frames, the
 /// binary's own, written first) and a link to its meshes; callgrind's
 /// count from the process's start to the last byte of the first IVF1

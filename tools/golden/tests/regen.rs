@@ -1,7 +1,6 @@
-//! `regen-golden` end to end on this repository (C.5, C.3's verifier's
-//! fault 2): on a clean tree whose release binary is HEAD's, a dry run and
-//! then a real run leave `git status` clean when nothing moved.  C.3's tool
-//! rewrote every smoke file and each summary.md's wall time with it, and a
+//! `regen-golden` end to end on this repository: on a clean tree whose release binary is HEAD's, a dry run and
+//! then a real run leave `git status` clean when nothing moved.  An earlier
+//! version rewrote every smoke file and each summary.md's wall time with it, and a
 //! real run that moved nothing still wrote the digests file (its
 //! `binary_commit`) and a bookkeeping line.
 //!

@@ -2,10 +2,9 @@
 # Downloads the reference set's release assets (tools/pack_reference.sh's
 # archive, whole or in its numbered parts, and its .sha256) from the newest
 # release that carries them, into DEST; prints that release's tag.  Exit 1,
-# naming what is missing, when no release carries one (rung B.4 of 1.5.0:
-# CI asked the latest release alone, which had none, and failed without
-# saying why; the owner attaches the archive by hand, so a release
-# without it is the usual case, not an error, until none has it).
+# naming what is missing, when no release carries one (the archive is attached by hand, so
+# a release without it is the usual case and no error until none has it;
+# asking the latest release alone failed without saying why).
 #
 #   tools/fetch_reference.sh DEST
 #
@@ -29,8 +28,8 @@ while IFS= read -r tag; do
     looked=$((looked + 1))
     # gh's own failure (the network, the token) stops the script under
     # set -e, with gh's message: only "no matching asset" moves on to the
-    # next release (rung B.5 of 1.5.0; B.4's verifier, note 6: the two were
-    # one `|| true`, so a failing call read as "none carries")
+    # next release (the two were once one `|| true`, so a failing
+    # call read as "none carries")
     all="$(gh release view "$tag" --json assets --jq '.assets[].name')"
     names="$(grep -E "$assets" <<<"$all" || true)"
     [ -n "$names" ] || continue

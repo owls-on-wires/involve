@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# The examples' runs (rung E.4, 1.6.0): the one writer of examples/*.isim.
+# The examples' runs (since 1.6.0): the one writer of examples/*.isim.
 # Every scene in examples/ has its run beside it, <name>.isim, as
 # `involve run <name>.iscene` writes it by default, so a reader opens a
 # run in the viewer without running anything (examples/README.md).
 #
-# Rung F.1 (1.7.0): and the one writer of examples/ladders/.  Each ladder
+# Since 1.7.0, also the one writer of examples/ladders/.  Each ladder
 # case, tests/ladders/<case>/ (its scene.json the one copy anyone edits),
 # is packed to examples/ladders/<case>.iscene by `involve pack` (the name
 # pack's default, the case's folder), then run from inside
@@ -21,7 +21,7 @@
 # `scene`) is the path as given, so it is `<name>.iscene` here, in the
 # test that holds the runs, and in a user's run from the unpacked folder.
 # `--force` replaces the run already there (byte-identical to a fresh run,
-# measured at E.4).
+# measured).
 #
 # The runs are Involve's output and follow the goldens' rules: a run moves
 # only in a named change by this command, and
@@ -51,8 +51,8 @@ last=0
 # same_but_timing A B: the two runs are the same but for summary.md's
 # wall time and route-check CPU, masked as the test masks them
 # (involve_golden::masked_summary).  A rerun differs from the committed run
-# in its timing alone on a busy host (0.0 s against 0.1 s: rung F.1
-# measured capstan's and drum's), and keeping the committed bytes then
+# in its timing alone on a busy host (0.0 s against 0.1 s, measured
+# on capstan's and drum's), and keeping the committed bytes then
 # keeps a run from moving in a change that did not move it; the writer's
 # version is not masked here, so a version bump still moves every run.
 mask_timing() {
@@ -68,7 +68,7 @@ same_but_timing() {
         && cmp -s <(mask_timing "$ua/summary.md") <(mask_timing "$ub/summary.md")
 }
 
-# red_cases: the cases on crates/involve/tests/ladders.rs's RED (rung Q.2), one a line: each
+# red_cases: the cases on crates/involve/tests/ladders.rs's RED, one a line: each
 # waits for a capability, written in its proposed fields, which the reader refuses by name (the
 # harness holds that it does), so it has no run to ship and is skipped here, as
 # crates/involve/tests/files.rs's example-parity pair skips it.  RED's rows are one a line,
@@ -113,7 +113,7 @@ keep() {
     fi
 }
 
-# The five (E.4).
+# The examples' scenes.
 cd "$here/examples"
 scenes=(*.iscene)
 if [ "${#scenes[@]}" -eq 0 ]; then
@@ -130,7 +130,7 @@ for scene in "${scenes[@]}"; do
     runs=$((runs + 1))
 done
 
-# The ladder cases (F.1).
+# The ladder cases.
 red="$(red_cases)"
 cases=()
 for dir in "$here"/tests/ladders/*/; do
@@ -159,7 +159,7 @@ for case_name in "${cases[@]}"; do
     src="$here/tests/ladders/$case_name"
     read -ra flags < "$src/flags"
     keep "ladders/$case_name.iscene"
-    # rung AG.3: pack runs the start checks and the design check and
+    # pack runs the start checks and the design check and
     # refuses (2) on a start-check event, so a case run with --no-check is
     # packed with it; the checks' report (stderr) is the case's, not the
     # record's, and a refusal still stops the script with its words

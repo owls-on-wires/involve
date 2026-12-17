@@ -1,6 +1,6 @@
 # The law class's fixtures
 
-Rung Z.5 (1.16.0): the design check's `law` class
+Since 1.16.0, the design check's `law` class
 (`crates/design/src/laws.rs`), each finding a scene that triggers it and
 the same scene a step on the safe side. `make.py` wrote them once, by
 hand, from the ladder's cases (`tests/ladders/<case>/scene.json`, read by

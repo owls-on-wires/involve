@@ -4,12 +4,7 @@
 # Windows when asked for by hand, job `targets`; with checksums and the
 # packed reference set), and a scheduled full tier against the
 # reference set fetched from the newest release that has it (or its
-# cache) and the performance budgets (rung V.6).
-#
-# Written for this folder as a repository of its own (its root is the
-# repository's root). Until the owner ties the folder to its remote it sits
-# inside the workspace's repository, where GitHub does not read it: this
-# workflow has been linted (actionlint) but has not run (rung V.0, 1.0.0).
+# cache) and the performance budgets.
 #
 # The Linux binaries link glibc statically (+crt-static), not musl: the
 # numbers go through libm, and musl's differs from glibc's in the last bits
@@ -80,21 +75,21 @@ jobs:
         env: { RUSTDOCFLAGS: "-D warnings" }
       # qemu's user-mode emulator runs the x86-64-v3 binary as older CPUs
       # (Westmere, Sandy Bridge, ...): the refusal by name instead of an
-      # illegal instruction (rung V.8, crates/involve/tests/cpu.rs); with
+      # illegal instruction (crates/involve/tests/cpu.rs); with
       # INVOLVE_REQUIRE_QEMU a missing qemu fails that test, never skips it
       - run: sudo apt-get update && sudo apt-get install -y qemu-user
-      # the fast tier (rung V.6): plain `cargo test`, no reference/; the
-      # reference tests print SKIPPED, tests/smoke/ runs, and from rung C.3
-      # the 58 golden runs against their digests (tests/golden/): 125.6 s
-      # on the runner (job 133041144282, 28 s on the owner's machine), the
-      # job 6m56s before C.3 and 8m48s after
+      # the fast tier: plain `cargo test`, no reference/; the reference
+      # tests print SKIPPED, tests/smoke/ runs, and since 1.4.0 the 58
+      # golden runs against their digests (tests/golden/): 125.6 s on the
+      # runner (job 133041144282, 28 s on the development machine), the
+      # job 6m56s before 1.4.0 and 8m48s after
       - run: cargo test --all --locked
         env: { INVOLVE_REQUIRE_QEMU: "1" }
       # the headroom after the tier, for the next time the build grows
       - run: df -h / | tail -n 1 && du -sh target
 
   deny:
-    # rung V.6: licenses, advisories, duplicate versions, sources
+    # licenses, advisories, duplicate versions, sources
     # (deny.toml), and RustSec's advisories again by cargo-audit
     # (.cargo/audit.toml); both on every push
     name: cargo deny, cargo audit
@@ -130,7 +125,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: ui-dist, path: ui/dist }
-      # the set (2.85 GB from rung C.3, 3.03 GB before: the T1, T2 and L5
+      # the set (2.85 GB since 1.4.0, 3.03 GB before: the T1, T2 and L5
       # runs' outputs left it) is cached under its manifest's digest, so a
       # week whose manifest did not change does not fetch it again
       - id: refcache
@@ -138,8 +133,8 @@ jobs:
         with:
           path: reference
           key: reference-${{ hashFiles('tests/reference_manifest.json') }}
-      # the newest release that carries the set's archive (rung B.4 of
-      # 1.5.0: the latest alone had none, and the scheduled run of
+      # the newest release that carries the set's archive (since 1.5.0:
+      # the latest alone had none, and the scheduled run of
       # 2026-11-16 failed without saying so); none carrying one fails here
       # by name.  The archive may come in numbered parts (over GitHub's
       # 2 GiB asset limit, tools/pack_reference.sh): check_reference.sh
@@ -156,28 +151,28 @@ jobs:
       - name: check the cached reference set
         if: steps.refcache.outputs.cache-hit == 'true'
         run: tools/check_reference.sh --prune
-      # the full tier (rung V.6): the `reference` feature runs every test
+      # the full tier: the `reference` feature runs every test
       # that needs reference/, and a missing set fails them, never skips
       - run: cargo test --all --locked --release --features reference
       # the budgets (tests/budgets.toml): callgrind's instruction counts,
       # the binary's size, the startup to the first frame; a budget
       # exceeded fails the job.  Their baselines were measured on the
-      # development machine (rung V.6, 1.0.0): a first run on the runner that
-      # differs by more than the margin is the owner's to re-baseline.
+      # development machine: a first run on the runner that differs by more
+      # than the margin is the maintainer's to re-baseline.
       - run: sudo apt-get update && sudo apt-get install -y valgrind
       - run: cargo test --release --locked -p involve --features budgets --test budgets -- --nocapture
-      # the app's end-to-end suite on Playwright's own chromium (rung AE.4,
-      # issue 0005): the version @playwright/test is pinned to in
+      # the app's end-to-end suite on Playwright's own chromium (since
+      # 1.21.0): the version @playwright/test is pinned to in
       # ui/package-lock.json, with its system libraries (--with-deps).  Run
       # 48186832515 (2026-12-08, the step's first) used Ubuntu's
       # chromium-browser, a snap: a browser the suite was not written
       # against, drawing through the snap's own GL, and r4's two cuts
       # differed by 0.27 % of pixels where nixpkgs' chromium differs by none.
-      # CHROMIUM_PATH is kept (the owner's Q2 ruling): 34 spec files skip
+      # CHROMIUM_PATH is kept: 34 spec files skip
       # without it (e2e/support.ts `missing()`), so it names Playwright's
       # browser, and an empty or missing path fails this step by name
       # rather than letting the suite skip.  CI=true (GitHub sets it) picks
-      # the runner's bounds for F-3 and r4 (e2e/support.ts `hostBound`).
+      # the runner's bounds for the pick timings on r4 (e2e/support.ts `hostBound`).
       # The web app job above runs vitest alone and installs no browser.
       - name: e2e
         run: |
@@ -194,7 +189,7 @@ jobs:
           CHROMIUM_PATH="$CHROMIUM_PATH" npm run e2e
 
   fuzz:
-    # rung V.3: every fuzz target two minutes, on the weekly schedule (and
+    # every fuzz target two minutes, on the weekly schedule (and
     # by hand); a crash, a timeout over 10 s or a resident set over 2 GB
     # fails the job and its input is kept as an artifact (fuzz/README.md)
     name: fuzz (2 min a target)
@@ -220,7 +215,7 @@ jobs:
             out/fuzz
 
   targets:
-    # Which release binaries a run builds (the owner, 2026-12-15, after the
+    # Which release binaries a run builds (since 2026-12-15, after the
     # account's Actions budget ran out on 1.24.0's tag run): a tag builds
     # the two Linux targets; macOS and Windows, whose runners cost ten and
     # two Linux minutes a minute, are built only when asked for by hand,
@@ -251,7 +246,7 @@ jobs:
 
   release:
     # On a tag: the binaries `targets` chose, each checked on its own
-    # platform (tools/platform-check.sh, rung V.8) before it is published.
+    # platform (tools/platform-check.sh) before it is published.
     # By hand (workflow_dispatch) too, to run the platform checks without a
     # release, or to build the macOS and Windows binaries for a tag's
     # release (`attach`): `publish` stays tag-push-only.
@@ -316,10 +311,10 @@ jobs:
           $dumpbin = Get-ChildItem "${env:ProgramFiles}\Microsoft Visual Studio\2022\*\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
           & $dumpbin.FullName /dependents $B
           & $B version
-      # rung V.8: on this platform's own machine, the binary's version, a
+      # on this platform's own machine, the binary's version, a
       # clean run (the binary alone with a smoke scene in an empty folder,
       # an empty environment, then --force over its own files: the rename
-      # over an existing file), and the smoke subset judged by phase R's
+      # over an existing file), and the smoke subset judged by the reference
       # tolerances (to the bit on x86-64 Linux): T1's five scenes, r4's
       # stroke and its broken route
       - name: platform check
@@ -349,22 +344,22 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: bins, pattern: "involve-*", merge-multiple: true }
-      # the examples the README's quick start runs (rung V.9), one asset
+      # the examples the README's quick start runs, one asset
       - name: examples
         run: tools/pack_examples.sh bins
-      # the documentation folder, one asset (rung D.1 of v1.3)
+      # the documentation folder, one asset
       - name: docs
         run: tools/pack_docs.sh bins
       - name: checksums
         run: cd bins && sha256sum involve-* > SHA256SUMS && cat SHA256SUMS
       # The reference set travels with each release (tools/pack_reference.sh
-      # makes the archive, in parts when over 2 GiB; the owner uploads it to
+      # makes the archive, in parts when over 2 GiB; a maintainer uploads it to
       # a release, since CI has no copy of the 2.85 GB set to pack): the
       # assets of the newest release that has them are attached here, so
       # the set is carried forward; none having them leaves the release
-      # without (the full tier then fails by name until the owner attaches
-      # one).
-      # The release body is the version's own CHANGELOG section (rung E.5,
+      # without (the full tier then fails by name until a maintainer
+      # attaches one).
+      # The release body is the version's own CHANGELOG section (since
       # 1.6.0): 1.5.0's job sent the whole file, 132,359 characters, and
       # GitHub refused it over its 125,000 ("body is too long", 422).
       # tools/release_notes.sh refuses a missing, empty or too long section
@@ -380,7 +375,7 @@ jobs:
 
   attach:
     # By hand on a tag (`gh workflow run ci.yml --ref involve-vX.Y.Z -f
-    # targets=extra`, the owner, 2026-12-15): the binaries this run built
+    # targets=extra`): the binaries this run built
     # are added to the tag's release, and its SHA256SUMS is rewritten with
     # their lines (the other assets' lines kept; nothing large is fetched).
     name: attach to the release

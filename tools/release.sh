@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The release binaries, built from a git ref (a tag) in a clean tree of
-# their own (rung R.8 of phase R; CHANGELOG.md).
+# their own.
 #
 #   tools/release.sh [REF] [OUT]          REF: a tag or commit (default HEAD)
 #
@@ -20,11 +20,11 @@
 #      "statically linked", `involve version` runs (arm64 under qemu's
 #      user-mode emulator) and names the commit, the target and
 #      `gpu: none (static build, no probe)`; (tools/platform-check.sh then
-#      runs a binary on the smoke subset against the tolerances, rung V.8);
+#      runs a binary on the smoke subset against the tolerances);
 #   5. copied to OUT/involve-<version>-<target>; the examples packed as
-#      OUT/involve-<version>-examples.tar.gz (tools/pack_examples.sh, rung
-#      V.9), the documentation as OUT/involve-<version>-docs.tar.gz
-#      (tools/pack_docs.sh, rung D.1 of v1.3); and OUT/SHA256SUMS written
+#      OUT/involve-<version>-examples.tar.gz (tools/pack_examples.sh),
+#      the documentation as OUT/involve-<version>-docs.tar.gz
+#      (tools/pack_docs.sh); and OUT/SHA256SUMS written
 #      over them all.
 #
 # Reproducible: the build's absolute paths are remapped
@@ -32,7 +32,7 @@
 # /cargo), the release profile has one codegen unit, nothing reads the clock,
 # and the app's bundle and the binary's embedded copy of it are made in a
 # fixed order; so two runs of this script on one REF, in two folders, give
-# the same bytes (rung R.8 ran it twice and compared). The compiler is
+# the same bytes (measured by running it twice and comparing). The compiler is
 # rustup's pinned 1.93 (rust-toolchain.toml; nix/static-x86_64.nix says why
 # nixpkgs' is not used since v1.2), the linker, gcc and the static glibc
 # nixpkgs'; another toolchain can give other bytes, never other numbers
@@ -41,14 +41,14 @@
 # What it cannot build here, and CI does (.github/workflows/ci.yml):
 # macOS arm64 (Apple's linker and SDK) and Windows x86-64 (MSVC's linker
 # and static CRT).  Both are type-checked here by `cargo check --target`
-# with rustup's std for them (rung R.8, 0.2.0).
+# with rustup's std for them.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"          # involve/
 repo="$(git -c safe.directory='*' -C "$here" rev-parse --show-toplevel)"
 ref="${1:-HEAD}"
 commit="$(git -c safe.directory='*' -C "$repo" rev-parse --short=12 "$ref^{commit}")"
-# this folder's place in its repository ("" once it is a repository of its
-# own, "involve/" while it sits inside the workspace's)
+# this folder's place in its repository ("" at a repository's root,
+# "involve/" when it sits inside a parent repository)
 prefix="$(git -c safe.directory='*' -C "$here" rev-parse --show-prefix)"
 out="${2:-$here/out/release/$commit}"
 targets="${TARGETS:-x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu}"
@@ -57,7 +57,7 @@ trap 'rm -rf "$work"' EXIT
 src="$work/src"
 mkdir -p "$src" "$out"
 # absolute: the builds below run from the archive's folder (a relative OUT
-# failed there at the copy, rung V.8)
+# failed there at the copy)
 out="$(cd "$out" && pwd)"
 echo "release of $ref ($commit) in $src"
 git -c safe.directory='*' -C "$repo" archive "$ref" "${prefix:-.}" | tar -x -C "$src"
@@ -93,7 +93,7 @@ for target in $targets; do
         file \$b | grep -Eq 'static-pie linked|statically linked'
         # glibc's ldd as a second witness, for a binary of this machine's
         # own architecture only: in the cross shell the ldd on the PATH is
-        # the target glibc's, which cannot run here (NixOS; v1.2's record),
+        # the target glibc's, which cannot run here (on NixOS),
         # and for the cross binary \`file\`'s words above and qemu's run
         # below are the check (ldd exits 1 on a static binary: its words
         # are the check, not its status)
@@ -104,14 +104,14 @@ for target in $targets; do
         $run \$b version | tee '$work/version.$tv'
         grep -q '^commit $commit\$' '$work/version.$tv'
         grep -q '^target $target\$' '$work/version.$tv'
-        # rung V.8: a static build says it has no GPU probe, in these words
+        # a static build says it has no GPU probe, in these words
         grep -q '^gpu: none (static build, no probe)\$' '$work/version.$tv'
         cp \$b '$out/involve-$version-$target'
     "
 done
-# the examples the README's quick start runs, one asset (rung V.9)
+# the examples the README's quick start runs, one asset
 "$root/tools/pack_examples.sh" "$out" "$version" >/dev/null
-# the documentation folder, one asset (rung D.1 of v1.3), from the tag's
+# the documentation folder, one asset, from the tag's
 # own docs/ (the archive holds only what is committed)
 "$root/tools/pack_docs.sh" "$out" "$version" >/dev/null
 (cd "$out" && sha256sum involve-"$version"-* > SHA256SUMS && cat SHA256SUMS)

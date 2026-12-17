@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One platform's binary, checked where it runs (rung V.8; 1.0.0's ladder):
+# One platform's binary, checked where it runs:
 #
 #   tools/platform-check.sh BINARY [RUNNER]
 #
@@ -15,12 +15,12 @@
 #      `involve run` there writes the four files; run again with --force
 #      over them (the rename over an existing file, Windows' MoveFileEx
 #      included), the same bytes again.  Linux CI also runs it in an empty
-#      container image (the job's `static (Linux)` step); here R.8's chroot
-#      is the stricter form (1.0.0's record, V.8).
+#      container image (the job's `static (Linux)` step); here an empty chroot
+#      is the stricter form.
 #   3. The tolerance comparison: crates/involve/tests/platform.rs on the
 #      smoke subset (eight runs: T1's hang, capstan, drum, stop, faults and
 #      spring, r4's stroke and its broken route) with this binary - within
-#      phase R's tolerances everywhere, to the bit on x86-64 Linux.
+#      the reference tolerances everywhere, to the bit on x86-64 Linux.
 #      Cargo builds the test for the machine it runs on; set
 #      PLATFORM_CHECK_FULL=1 to add the full tier's 38 reference runs
 #      (needs reference/).
@@ -86,7 +86,7 @@ cd "$here"
 filter=the_smoke_runs_within_the_tolerances
 features=""
 if [ -n "${PLATFORM_CHECK_FULL:-}" ]; then
-    # the 38 golden runs against this build's outputs (rung C.3: no
+    # the 38 golden runs against this build's outputs (no
     # reference set needed, the scenes are committed under tests/golden/)
     filter=within_the_tolerances
 fi

@@ -1,14 +1,14 @@
 # The design check's fixtures
 
-Rung V.7's acceptance (1.0.0): for each class of the design check a
-scene that triggers it and the same scene a step on the safe side of the
-threshold - a cord 10 um nearer a block than its radius and 10 um
-further than its radius + the 0.1 mm clearance, a wrap 10 um under and
-over its minimum bend radius, mu theta 1 % over and under ln 10^4, a stop
-1.5 um past and 0.5 um into its face, and so on. `fixtures.json` lists
-each scene, its class, the level the check must give (`REFUSE`, `WARN`,
-`NOTED` for the one acknowledged by a pattern, `none` for no finding of
-that class) and why.
+For each class of the design check, a scene that triggers it and the
+same scene a step on the safe side of the threshold (since 1.0.0): a
+cord 10 um nearer a block than its radius and 10 um further than its
+radius + the 0.1 mm clearance, a wrap 10 um under and over its minimum
+bend radius, mu theta 1 % over and under ln 10^4, a stop 1.5 um past and
+0.5 um into its face, and so on. `fixtures.json` lists each scene, its
+class, the level the check must give (`REFUSE`, `WARN`, `NOTED` for the
+one acknowledged by a pattern, `none` for no finding of that class) and
+why.
 
 `make.py` wrote them once, by hand, with Python's standard library:
 
@@ -20,13 +20,13 @@ gravity unless the fixture is about gravity. The test is
 `crates/involve/tests/design.rs`: each scene through `involve check
 --json`, and `check` and `run` enforced and not on the clearance pair.
 
-The spring class's pair (`spring/past`, `spring/within`; rung E.5,
-1.6.0) was written by hand after the class entered at rung E.3: a
-carriage on a slide held 40 mm from the frame by a cord against a
-preloaded spring, its travel's `max_length` 10 um under and over the
-spring's 40 mm lay. No mesh: the check judges a spring's length alone.
+The spring class's pair (`spring/past`, `spring/within`; 1.6.0) was
+written by hand: a carriage on a slide held 40 mm from the frame by a
+cord against a preloaded spring, its travel's `max_length` 10 um under
+and over the spring's 40 mm lay. No mesh: the check judges a spring's
+length alone.
 
-The spring class's size fixtures (rung F.3, 1.7.0) were written from
+The spring class's size fixtures (1.7.0) were written from
 `spring/within` with Python's standard library, each giving the
 spring's optional `diameter`, `wire_diameter` and `turns` (so each is a
 version-5 scene): `spring/wire_half` (WARN, a 3 mm wire in a 6 mm coil,
@@ -36,9 +36,9 @@ the solid height of 10 active coils and the two end coils of 1 mm wire,
 12 mm) and `spring/above_solid` (none, 10 um over it; its carriage, cord
 and spring also carry a `color`, which the check does not read).
 
-The closed loops' classes (rung W.5, 1.13.0) are made from the ladder's
-loop cases by the same script, its `loops` step alone (the default run
-above is left as it was):
+The closed loops' classes (1.13.0) are made from the ladder's loop cases
+by the same script, its `loops` step alone (the default run above is
+left as it was):
 
     python3 -I tests/design/make.py loops
 
@@ -54,12 +54,11 @@ its last hold, to its toggle (the links straight), and to where the
 links' closed-form least singular value is 0.95 and 1.05 of the bound
 sqrt(eps_p / L).
 
-The pin laid open beside a law held at gap 0 (rung AJ.10, 1.23.1, GitHub
-#25's pin side, triage 0029) was a WARN of the pin class, region `pin
-NAME: law LAW`, from 1.23.1 until rung AI.6 (1.24.0) retired it. Its
-fixtures, listed in `pin/law/fixtures.json`, stay: `pin/law/open` and
-`pin/law/closed` are the triage's `minimal.json` and
-`minimal-closed.json` with each body's `mesh` dropped and nothing else
+The pin laid open beside a law held at gap 0 (GitHub #25's pin side) was
+a WARN of the pin class, region `pin NAME: law LAW`, in 1.23.1 only;
+1.24.0 retired it. Its fixtures, listed in `pin/law/fixtures.json`,
+stay: `pin/law/open` and `pin/law/closed` are the issue's minimal scene
+and its closed twin with each body's `mesh` dropped and nothing else
 changed: a typewriter's key, link and type bar closed by `heel_pin`, the
 type bar on the escapement wheel's law `esc_fixed` at gap 0, the pin
 laid 5e-8 m open in the first and closed in the second (`point_a`'s z
@@ -72,9 +71,9 @@ no finding. `crates/involve/tests/design.rs`'s
 `a_pin_laid_open_beside_a_held_law_runs_and_is_not_warned` holds all
 three, their findings and their runs.
 
-The contacts (rung Y.6, 1.15.0) are judged in the stop class, and their
-fixtures are made from the stop's scene by the same script, its
-`contacts` step alone:
+The contacts (1.15.0) are judged in the stop class, and their fixtures
+are made from the stop's scene by the same script, its `contacts` step
+alone:
 
     python3 -I tests/design/make.py contacts
 
@@ -89,114 +88,111 @@ edge, 0.5 um clear of it. Beyond the edge the gap is the distance to the
 edge, so the collar's slide still closes it, and the patches do not meet
 where it closes.
 
-The belt class's fixtures (rung AB.5, 1.18.0) are made by
-`belt/make.py` (`python3 -I tests/design/belt/make.py`), which writes the
-scenes and `belt/fixtures.json`: one belt over two pulleys on fixed
-centres at a 10 N pretension, its small pulley's motor's stall torque
-1e-4 over the capstan limit at rest (`belt/past`, REFUSE), 1e-4 under it
-(`belt/near`, WARN: over the limit over the cord's `safety_factor` of
-2), 1e-4 under that (`belt/within`, none), and ten times it with both
-pulleys toothed (`belt/toothed`, none: a timing belt never slips). The
-limit is derived in the script from the scene's numbers, `2 T0 r1 (e -
-1) / (e + 1)`, `e = e^(mu theta1)`. Rung AE.6 (1.21.0) adds three that
-slip, each REFUSE, whose adjustment
-`a_slipping_belts_adjustment_names_its_cause` holds by name:
+The belt class's fixtures (1.18.0) are made by `belt/make.py` (`python3
+-I tests/design/belt/make.py`), which writes the scenes and
+`belt/fixtures.json`: one belt over two pulleys on fixed centres at a
+10 N pretension, its small pulley's motor's stall torque 1e-4 over the
+capstan limit at rest (`belt/past`, REFUSE), 1e-4 under it (`belt/near`,
+WARN: over the limit over the cord's `safety_factor` of 2), 1e-4 under
+that (`belt/within`, none), and ten times it with both pulleys toothed
+(`belt/toothed`, none: a timing belt never slips). The limit is derived
+in the script from the scene's numbers, `2 T0 r1 (e - 1) / (e + 1)`,
+`e = e^(mu theta1)`. 1.21.0 added three that slip, each REFUSE, whose
+adjustment `a_slipping_belts_adjustment_names_its_cause` holds by name:
 `belt/frictionless` (no friction pair, so mu 0 and e = 1: the missing
 friction named, not "laid slack"), `belt/slipping` (the stall twice the
 limit: the tension's factor) and `belt/slack` (no pretension: "laid
 slack").
 
-The free body's class (rung AC.7, 1.19.0), `free_body`, has three
-scenes written by hand from the ladder's `free_drop` (a 0.1 kg part
-hung 0.18 m under the frame on a slack cord), listed in
-`free_body/fixtures.json`: `free_body/held` (none: the cord is tied to
-the part, so it catches it), `free_body/loose` (WARN: the cord runs from
-the frame to a fixed anchor and nothing is on the part, which falls under
-gravity) and `free_body/floating` (WARN: the same with no gravity, the
-part held by nothing though nothing moves it). The rule is the scene's
-alone (no stroke is posed), so no threshold sits between the pair: the
-safe side is a cord on the part. Rung AJ.6 (1.23.1, GitHub #30 and #26)
-added two, also by hand: `free_body/on_magnet` (none: the loose part hung
-on a magnet seated by a bumper on the same two points, as #30's
-`free.iscene` hangs its load; a force law on the part counts since
-1.23.1, and the run holds it) and `free_body/motor_table` (none: #26's
-minimal scene as its report packed it, two arms on hinges under one
-`angle` table, one with a motor; no free body, and
-`crates/involve/tests/docs_model.rs`'s
+The free body's class (1.19.0), `free_body`, has three scenes written by
+hand from the ladder's `free_drop` (a 0.1 kg part hung 0.18 m under the
+frame on a slack cord), listed in `free_body/fixtures.json`:
+`free_body/held` (none: the cord is tied to the part, so it catches it),
+`free_body/loose` (WARN: the cord runs from the frame to a fixed anchor
+and nothing is on the part, which falls under gravity) and
+`free_body/floating` (WARN: the same with no gravity, the part held by
+nothing though nothing moves it). The rule is the scene's alone (no
+stroke is posed), so no threshold sits between the pair: the safe side
+is a cord on the part. 1.23.1 (GitHub #30 and #26) added two, also by
+hand: `free_body/on_magnet` (none: the loose part hung on a magnet
+seated by a bumper on the same two points, as #30's `free.iscene` hangs
+its load; a force law on the part counts since 1.23.1, and the run holds
+it) and `free_body/motor_table` (none: #26's minimal scene as its report
+packed it, two arms on hinges under one `angle` table, one with a motor;
+no free body, and `crates/involve/tests/docs_model.rs`'s
 `a_motor_under_a_table_drives_beside_it` runs it for model.md's
 "Drives").
 
-The WARNs before the fallback (rung AJ.7, 1.23.1, GitHub #19, #21, #23
-and #29) are four pairs, each a triage minimal (issues/triage-2026-12-12)
-committed as its report packed it, its meshes under `meshes/`, and its
-twin, the one change the triage ran, written beside it by
-`contact/several.py` (`python3 -I tests/design/contact/several.py`):
-`law/holding_jam` (WARN, region `law click: holding jam`: #19's wheel
-under a step load on a ratchet law with mu 0.15, its holding face past
-the jam angle) and `law/holding_jam_mu0` (none, the law's mu 0);
-`contact/friction_faces` (WARN, `contacts cup_wall|cup_floor: friction
-faces`: #21's free disc in a two-face cup on a driven arm) and
-`contact/friction_face_one` (none, the wall's mu 0);
-`contact/coplanar_four` (none since rung AI.8, WARN `contacts
+The WARNs before the fallback (1.23.1, GitHub #19, #21, #23 and #29) are
+four pairs, each an issue's minimal scene committed as its report packed
+it, its meshes under `meshes/`, and its twin, the one change the report
+ran, written beside it by `contact/several.py` (`python3 -I
+tests/design/contact/several.py`): `law/holding_jam` (WARN, region `law
+click: holding jam`: #19's wheel under a step load on a ratchet law with
+mu 0.15, its holding face past the jam angle) and `law/holding_jam_mu0`
+(none, the law's mu 0); `contact/friction_faces` (WARN, `contacts
+cup_wall|cup_floor: friction faces`: #21's free disc in a two-face cup on
+a driven arm) and `contact/friction_face_one` (none, the wall's mu 0);
+`contact/coplanar_four` (none since 1.24.0, WARN `contacts
 tote_c1|tote_c2|tote_c3|tote_c4: coplanar` before: #23's free tote on
 four coplanar pads) and `contact/coplanar_three` (none, its first three);
-`contact/handover` (none since rung AI.8, WARN `contacts shelf|trap:
+`contact/handover` (none since 1.24.0, WARN `contacts shelf|trap:
 handover` before: #29's can handed from a shelf to a coplanar plate) and
 `contact/handover_tilted` (none, the plate's face turned 1e-4 rad to
 cross the shelf's plane 0.2 mm before its border, inside both faces).
-Each warned scene stopped its run and each twin ran; since rung AI.8
-the step solves #23's pads as one patch and takes #29's handover (both
-faces fixed), so both minimals run, and a finding predicting a stop the
-step no longer makes is a wrong one: the two rules leave such sets
-unwarned (the step's own predicates, `one_patch` and `handed_over`), and
-`crates/design/src/contacts.rs`'s unit tests hold them on #23's fourth
-pad raised off the others' plane and #29's plate on a hinge of its own. The contact entries name their region in
+In 1.23.1 each warned scene stopped its run and each twin ran; since
+1.24.0 the step solves #23's pads as one patch and takes #29's handover
+(both faces fixed), so both minimals run, and a finding predicting a
+stop the step no longer makes is a wrong one: the two rules leave such
+sets unwarned (the step's own predicates, `one_patch` and
+`handed_over`), and `crates/design/src/contacts.rs`'s unit tests hold
+them on #23's fourth pad raised off the others' plane and #29's plate on
+a hinge of its own. The contact entries name their region in
 `contact/fixtures.json`, since #21's and #29's minimals carry a line
-contact's WARN in the stop class beside it; `crates/design/src/contacts.rs`'s
+contact's WARN in the stop class beside it;
+`crates/design/src/contacts.rs`'s
 `each_clean_twin_is_its_warned_scene_with_the_triages_one_change` holds
 each twin to its change, and
 `the_coplanar_thresholds_are_straddled_by_their_constants` straddles
 `COPLANAR_ANGLE` and `COPLANAR_OFFSET` from the minimals.
 
-The fifth, the dead point with friction on the loop (rung AJ.8, GitHub
-#22), was judged in the singular class until rung AI.7 retired it, and
-lists itself in `singular/fixtures.json` by region: `singular/dead_friction`
-(none since AI.7; AJ.8's WARN was `loop knee: friction of contact rub`) is
-#22's minimal as its report
-wrote it, its meshes under `meshes/` (a crank-rocker laid with crank and
-coupler in line, a pad with mu 0.6 resting on a plate from an arm on the
-rocker, the crank on a slow motor), and `singular/dead.py` (`python3 -I
+The fifth, the dead point with friction on the loop (GitHub #22), was
+judged in the singular class in 1.23.1 and retired in 1.24.0, and lists
+itself in `singular/fixtures.json` by region: `singular/dead_friction`
+(none since 1.24.0; 1.23.1's WARN was `loop knee: friction of contact
+rub`) is #22's minimal as its report wrote it, its meshes under
+`meshes/` (a crank-rocker laid with crank and coupler in line, a pad
+with mu 0.6 resting on a plate from an arm on the rocker, the crank on a
+slow motor), and `singular/dead.py` (`python3 -I
 tests/design/singular/dead.py`) writes its twins beside it, each a
 change the report ran: `singular/dead_friction_past` (none, the crank
 laid 0.25 rad past the dead point, the report's three fields) and
 `singular/dead_friction_mu0` (none, the pad's mu 0). The minimal's run
-stopped at 0.0027 s until rung AI.7, whose determined-row rule (the pad's
+stopped at 0.0027 s until 1.24.0, whose determined-row rule (the pad's
 stuck row repeats a rate the loop and the pad's normal fix, so it takes
-the slip at its rate's sign) runs it rigidly with no step regularized, as
-both twins run; a WARN predicting a stop the step no longer makes is a
-wrong one, so the owner's ruling on AI.7 retired it, as AJ.10's pin WARN
-was at AI.6. `crates/involve/tests/design.rs`'s
+the slip at its rate's sign) runs it rigidly with no step regularized,
+as both twins run; a WARN predicting a stop the step no longer makes is
+a wrong one, so it was retired, as the pin WARN above was.
+`crates/involve/tests/design.rs`'s
 `a_dead_point_with_friction_runs_and_is_not_warned` holds the three to
 no finding and to their runs.
 
-Since rung AI.5 (1.24.0's item 6) the WARNs above (the holding jam, the
-friction faces, the coplanar pads and the handover; the dead point with
-friction too until AI.7 retired it) end their reason with what the regularized
-fallback does for the configuration and name `tendons.settings.strict`
+Since 1.24.0 the WARNs above (the holding jam and the friction faces;
+the coplanar pads, the handover and the dead point with friction while
+they were warned) end their reason with what the regularized fallback
+does for the configuration and name `tendons.settings.strict`
 (`crates/design/src/fallback.rs`). No fixture changed: the warned and
-clean pairs are the ones above. #23's `contact/coplanar_four` was held to
-its stop by `crates/involve/tests/design.rs`'s
-`the_fallbacks_warns_say_what_the_run_does` until rung AI.8, since which
-`the_coplanar_pads_and_the_handover_run_and_are_not_warned` holds it and
-#29's `contact/handover` to no finding of their rules and to their runs,
-each also given `strict` true in a scratch folder (none committed: no
-committed scene gives `strict`, as the scene crate's
-`no_committed_scene_gives_strict` holds).
+clean pairs are the ones above. #23's `contact/coplanar_four` and #29's
+`contact/handover` are held by `crates/involve/tests/design.rs`'s
+`the_coplanar_pads_and_the_handover_run_and_are_not_warned` to no
+finding of their rules and to their runs, each also given `strict` true
+in a scratch folder (none committed: no committed scene gives `strict`,
+as the scene crate's `no_committed_scene_gives_strict` holds).
 
-The force laws (rung AD.5, 1.20.0) are judged in the spring class, each
-region `force <name>`, and their fixtures are made by their own script
-from the ladder's `magnet_latch` and `bumper_settle` (its docstring
-derives each threshold):
+The force laws (1.20.0) are judged in the spring class, each region
+`force <name>`, and their fixtures are made by their own script from the
+ladder's `magnet_latch` and `bumper_settle` (its docstring derives each
+threshold):
 
     python3 -I tests/design/force/make.py
 
@@ -220,31 +216,31 @@ seat kept, the frame and the door boxes), at 1.01 and 0.99 of its pull
 there: WARN and none, and the run agrees (a `magnet_release`, none);
 `force/magnet_rounded_holds` is the seatless door at x 0.1 with its point
 at 0.2 over a plate at 0.3, a gap of the sum's rounding alone, under 0.99
-F0: none. Rung AJ.6 (1.23.1, GitHub #30) added the magnet's relative
-tolerance, `MAGNET_HOLD_RTOL` in `crates/design/src/forces.rs` (the
-script's `RTOL`, a copy `design.rs` holds to the source):
-`force/magnet_balance` and `force/magnet_past_balance` are the seatless
-door under (1 + RTOL / 2) and (1 + 2 RTOL) F(L_s): none and WARN; and
-`force/gate_on_rest` is #30's minimal scene as its report packed it (its
-meshes under `meshes/`), which the script lists without writing: a 10 g
-gate on a hinge, its nose on a world face (a contact), its magnet under
-the weight along its line: WARN, the contact not counted and the WARN
-saying so, while the run holds the gate. `fixtures.json` lists them beside
-the scenes, and `crates/involve/tests/design.rs` reads it.
+F0: none. 1.23.1 (GitHub #30) added the magnet's relative tolerance,
+`MAGNET_HOLD_RTOL` in `crates/design/src/forces.rs` (the script's
+`RTOL`, a copy `design.rs` holds to the source): `force/magnet_balance`
+and `force/magnet_past_balance` are the seatless door under (1 + RTOL /
+2) and (1 + 2 RTOL) F(L_s): none and WARN; and `force/gate_on_rest` is
+#30's minimal scene as its report packed it (its meshes under
+`meshes/`), which the script lists without writing: a 10 g gate on a
+hinge, its nose on a world face (a contact), its magnet under the weight
+along its line: WARN, the contact not counted and the WARN saying so,
+while the run holds the gate. `fixtures.json` lists them beside the
+scenes, and `crates/involve/tests/design.rs` reads it.
 
-The wrap's side (rung AG.5, 1.22.0) is judged in the `wrap_angle`
-class, and its pair is written by hand beside the class's four:
-`wrap_angle/crossed` (WARN) and `wrap_angle/uncrossed` (none) are
-`docs/model.md`'s post with its weights 0.2 m below, its wrap's axis
-reversed so the cord goes round the far side, the weights' half-spacing
-x one 10 um step either side of 0.2 tan(m / 4), where the arc's excess
-over the turn the neighbours imply, 4 atan(x / 0.2), meets the margin m
-(`design.wrap_side_margin`). `crates/design/src/routes.rs`'s
-`the_fixtures_pair_straddles_the_margin` holds the two x against it.
+The wrap's side (1.22.0) is judged in the `wrap_angle` class, and its
+pair is written by hand beside the class's four: `wrap_angle/crossed`
+(WARN) and `wrap_angle/uncrossed` (none) are `docs/model.md`'s post with
+its weights 0.2 m below, its wrap's axis reversed so the cord goes round
+the far side, the weights' half-spacing x one 10 um step either side of
+0.2 tan(m / 4), where the arc's excess over the turn the neighbours
+imply, 4 atan(x / 0.2), meets the margin m (`design.wrap_side_margin`).
+`crates/design/src/routes.rs`'s `the_fixtures_pair_straddles_the_margin`
+holds the two x against it.
 
-The display fields a solver field contradicts (rung AH.4, 1.23.0) are
-judged in the class of their element (`coupling`, `screw`, `pin`), and
-their five pairs are made by `display/make.py` (`python3 -I
+The display fields a solver field contradicts (1.23.0) are judged in the
+class of their element (`coupling`, `screw`, `pin`), and their five
+pairs are made by `display/make.py` (`python3 -I
 tests/design/display/make.py`), which writes the scenes and puts their
 entries into this folder's `fixtures.json` (its `display/` entries
 replaced, the rest kept). Each is a ladder scene with display fields

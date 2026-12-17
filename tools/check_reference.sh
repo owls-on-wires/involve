@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The golden check with coreutils (1.0.0's ground rule 1): the reference
+# The golden check with coreutils: the reference
 # set (reference/, or the folder given) is exactly the files
 # tests/reference_manifest.json lists, each with its sha256.  The same
 # check as crates/involve/tests/reference_set.rs, for a machine without
@@ -9,15 +9,14 @@
 #   tools/check_reference.sh [--prune] [--from ASSETS] [DIR]
 #
 # --prune first deletes the files under DIR the manifest does not list (a
-# set unpacked from an older, larger release asset: rung C.3 of
-# goal-v1.4.0 removed the T1, T2 and L5 runs' outputs), then checks as
+# set unpacked from an older, larger release asset: 1.4.0 removed the T1, T2
+# and L5 runs' outputs), then checks as
 # without it: every listed file must be there with its sha256.
 #
 # --from ASSETS first unpacks the archive tools/pack_reference.sh wrote
 # into the folder ASSETS (a release's reference assets, as
 # tools/fetch_reference.sh downloads them): one involve-reference-<hex>.tar.zst,
-# or its parts .part00, .part01, ... joined in their order (rung B.4 of
-# 1.5.0: an archive over GitHub's 2 GiB asset limit is split).  The joined
+# or its parts .part00, .part01, ... joined in their order (an archive over GitHub's 2 GiB asset limit is split).  The joined
 # bytes are checked against the archive's .sha256 when it is there, and
 # only reference/ is unpacked, into DIR: the archive's own manifest never
 # replaces the committed one, which the check then holds the set to.

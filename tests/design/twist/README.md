@@ -1,6 +1,6 @@
 # The twist class's fixtures
 
-Rung J.4 (1.9.0): the design check's `twist` class judges a twisted
+Since 1.9.0, the design check's `twist` class judges a twisted
 segment's stretch, its helix's length over its rest length, at rest and
 at each pose of the stroke against the `max_stretch` its `twist`
 declares (REFUSE past it, at the pose where it is stretched most), and

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Where a run's instructions and bytes go, by stage (rung AL.1, 1.26.0's item 0).
+"""Where a run's instructions and bytes go, by stage.
 
     tools/profile_stages.py DIR [--top N]
 
@@ -25,7 +25,7 @@ its first visit).  What reaches the top unclaimed is "other".  The bytes and
 blocks are DHAT's: each allocation site's stack, innermost frame first, is
 given to the stage of the first frame that names one.
 
-Prior art (AL.1's notes, the rung's record): callgrind_annotate's self and
+Prior art: callgrind_annotate's self and
 inclusive costs, rustc-perf's per-function profiles; the proportional
 propagation through the call graph is gprof's (Graham, Kessler and McKusick,
 1982), which hands a routine's time to its callers by their call counts;
@@ -34,13 +34,13 @@ here by their inclusive cost, which callgrind records exactly.
 A row kept from a binary without line tables (the stripped release binary)
 gives no instruction a position under crates/, so every stage would read 0 %
 and "other" 100 %: the script refuses it by name and exits 65 rather than
-print that table (AL.1 attempt 1's verifier's note 3: no silent fallback).
+print that table (no silent fallback).
 So does a row whose binary had line tables but no symbols (every function
 an address, `0x...`: no function names a stage, and what no position names
 would reach "other" whole), a dhat.json none of whose frames names a stage
 (DHAT run on a stripped binary, or without its full paths: every byte would
 be "other"), and any row whose stages, read every way above, claim no
-instruction at all (rung AL.13): each refusal names the file and what it
+instruction at all: each refusal names the file and what it
 lacks, exit 65.
 """
 
@@ -50,7 +50,7 @@ import re
 import sys
 from collections import defaultdict
 
-# The stages in the order the record prints them (the brief's seven, then
+# The stages in the order the table prints them (the seven named, then
 # the run's other work).
 STAGES = [
     "Newton solve",
@@ -373,7 +373,7 @@ def main(argv):
             file=sys.stderr,
         )
         return 65
-    # A binary with line tables and no symbols (rung AL.13): every function
+    # A binary with line tables and no symbols: every function
     # callgrind names is an address, so no symbol names a stage and the
     # instructions without a position under crates/ (the allocator, std,
     # the dependencies) would all be "other" by default, not by reading.
@@ -389,7 +389,7 @@ def main(argv):
         )
         return 65
     # whatever the cause, a table whose stages claim nothing is "other"
-    # alone: refused, not printed (rung AL.13)
+    # alone: refused, not printed
     if total and by_stage.get("other", 0.0) >= total:
         print(
             f"profile_stages: {folder}/callgrind.out: no instruction of its {total:,} is read "
@@ -406,7 +406,7 @@ def main(argv):
         tb, tbk, tgb = sum(byte.values()), sum(blocks.values()), sum(peak.values())
         # DHAT's frames on a binary without symbols, or without the full
         # paths tools/profile.sh asks for, name no stage: every byte would
-        # be `other` (rung AL.13)
+        # be `other`
         if tb and byte.get("other", 0) >= tb:
             print(
                 f"profile_stages: {dh}: no allocation site of its {tb:,} bytes has a frame "

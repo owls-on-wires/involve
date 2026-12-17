@@ -70,7 +70,7 @@ The server's output goes to the "Involve" output channel.
 
 ## Build and install
 
-With Node.js (the workspace's nix one):
+With Node.js:
 
 ```
 npm ci
@@ -90,8 +90,7 @@ runs on 2026-11-13; not on 1.109. `npm run e2e` reopens it itself and says
 how often it had to: "opened again 1 time(s)".)
 
 The custom editor's `priority` is `default`, so an `.isim` or `.iscene`
-opens in the viewer without any setting; to make it explicit (as the
-workspace this was built in does for Serenity's `*.glb`), add to
+opens in the viewer without any setting; to make it explicit, add to
 `.vscode/settings.json`:
 
 ```json
@@ -107,7 +106,7 @@ viewer to draw it - every frame and mesh in - and saves a screenshot
 (`SHOT`). It reads these variables:
 
 - `WORKSPACE`: the folder the editor opens, `ISIM` being relative to it
-  (default `/workspace`, which only the workspace container has; set it);
+  (default `/workspace`; set it to the folder you open);
 - `ISIM`: the `.isim` or `.iscene` to open, relative to `WORKSPACE`;
 - `EXTENSIONS_DIR`: where the extension is installed (default
   `$XDG_DATA_HOME/code-server/extensions`, with `XDG_DATA_HOME` defaulting

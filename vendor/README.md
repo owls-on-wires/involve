@@ -1,20 +1,20 @@
 # Vendored crates
 
 Crates Involve builds from this folder instead of crates.io, each with the
-change it needs and why (1.0.0's ground rule 5: "pure Rust or vendored").
+change it needs and why (a ground rule since 1.0.0: "pure Rust or vendored").
 The root `Cargo.toml` (and `fuzz/Cargo.toml`) point at them with
 `[patch.crates-io]`; the workspace excludes them, so the gate's fmt,
 clippy and tests are Involve's own code's, as for any dependency.
 
 ## tiny_http 0.12.0
 
-The HTTP server under `involve serve` (phase R's crate table), the
+The HTTP server under `involve serve`, the
 crates.io release's `src/`, `Cargo.toml`, licences, README and CHANGELOG,
-with the changes below, each marked "Involve's patch" at its site (rung
-V.3's three, then rung V.5's bounds):
+with the changes below, each marked "Involve's patch" at its site (three
+fixes from the fuzzing, then the bounds of 1.0.0):
 
-- **A request line naming HTTP/2.0 or HTTP/3.0 hung its connection**
-  (found by the `http` fuzz target, rung V.3).  The connection's loop
+- A request line naming HTTP/2.0 or HTTP/3.0 hung its connection
+  (found by the `http` fuzz target).  The connection's loop
   answers such a request with 505, asking its writer sink for the next
   writer while the request it just read still holds that writer: the
   sequential writer waits for the earlier one to be dropped, which never
@@ -23,9 +23,9 @@ V.3's three, then rung V.5's bounds):
   request's own writer (`Request::into_writer`) for the 505, so the answer
   goes out and the loop reads on (EOF closes it).  Tested by
   `crates/viewer/tests/http_versions.rs`.
-- **A declared Content-Length was allocated whole when the body went
-  unread** (`src/util/equal_reader.rs`; found by the rung's verifier, then
-  reproduced by the `http` target).  `EqualReader`'s drop drains a body
+- A declared Content-Length was allocated whole when the body went
+  unread (`src/util/equal_reader.rs`; found in review, then reproduced by
+  the `http` target).  `EqualReader`'s drop drains a body
   the handler did not read, so the connection stays in step for its next
   request, and upstream drained it into `vec![0; remaining]`, the
   client's declared length.  The viewer never reads a body (it serves GET
@@ -33,19 +33,19 @@ V.3's three, then rung V.5's bounds):
   bytes made the server allocate 100 GB after answering: the allocation
   failure aborted the whole process (status 134), which no panic hook
   sees.  The patch drains through a fixed 8 KiB buffer.
-- **A request head was held in memory however long it was**
+- A request head was held in memory however long it was
   (`src/client.rs`).  The request line and headers were read for as long
   as the client sent them before a blank line, so a connection's memory
-  grew with what it was sent.  V.3 answered past 1 MiB of head with 400;
-  V.5 replaced that with the bounds of `Limits` (below).
+  grew with what it was sent.  The first fix answered past 1 MiB of head
+  with 400; the bounds of `Limits` (below) replaced it.
 
   Both are tested by `crates/viewer/tests/http_body.rs`.
 
-Rung V.5 (1.0.0: the viewer bounded) adds `Limits`
+1.0.0 bounded the viewer and added `Limits`
 (`Server::http_with`, `Server::from_listener_with`; `Default` keeps
 upstream's behaviour as near as a bound allows: hours, megabytes):
 
-- **Time on every socket call** (`src/util/clock.rs`,
+- Time on every socket call (`src/util/clock.rs`,
   `src/util/refined_tcp_stream.rs`).  Upstream's reads and writes blocked
   for as long as the peer kept them waiting: a client that sent nothing,
   sent a head a byte at a time, declared a body and never sent it, or
@@ -55,10 +55,10 @@ upstream's behaviour as near as a bound allows: hours, megabytes):
   first byte: `head`, 408; an answer: `write`; an unread body: `drain`),
   and every socket call is given only the time left (`SO_RCVTIMEO` /
   `SO_SNDTIMEO` set before it).  A write past its time shuts the socket.
-- **The head's sizes, answered as HTTP says** (`src/client.rs`): a request
+- The head's sizes, answered as HTTP says (`src/client.rs`): a request
   line past `request_line` is 414, a header line past `header_line`, more
   than `headers` lines or more than `head_bytes` in all 431.
-- **An unread body drained by the connection's own thread, bounded**
+- An unread body drained by the connection's own thread, bounded
   (`src/request.rs`'s `Unread`, `src/util/equal_reader.rs`).  Upstream
   drained it on the thread that answered, for as long as it took: forty
   connections declaring a body and sending it slowly held every worker.
@@ -68,22 +68,22 @@ upstream's behaviour as near as a bound allows: hours, megabytes):
   or is chunked.  One request of a connection is in flight at a time, for
   HTTP as upstream did for HTTPS, so a client cannot queue requests
   without bound by pipelining them.
-- **The connections capped** (`src/lib.rs`): past `connections` a new one
+- The connections capped (`src/lib.rs`): past `connections` a new one
   is answered 503 (`Retry-After: 1`) and closed on the accept thread.  A
   failed `accept` (a reset connection, the process out of descriptors)
   waits 50 ms and goes on; upstream ended the server on it.
-- **A graceful stop** (`Server::stop_accepting`): the listening socket is
+- A graceful stop (`Server::stop_accepting`): the listening socket is
   closed and a request that arrives on an open connection is answered 503
   and its connection closed; the requests received are still answered.
-- **An error answer is written within `write`** too, and a request
+- An error answer is written within `write` too, and a request
   dropped by a connection whose thread ended is not a panic.
 
   Tested by `crates/viewer/tests/http_limits.rs` (and the shutdown by
   `crates/involve/tests/serve_bounds.rs`).
 
-Rung M.4a:
+Since 1.2.0:
 
-- **A connection accepted with the last descriptor panicked the server**
+- A connection accepted with the last descriptor panicked the server
   (`src/util/refined_tcp_stream.rs`, `src/lib.rs`).  Each connection is
   split into a read and a write half, the second a `try_clone` of the
   socket, which upstream unwrapped: when the accept took the process's
@@ -108,17 +108,17 @@ Not a crate, but the same rule (the copy, its changes and why, beside it):
 licence in `ui/src/vendor/THREE-LICENSE`), each change marked "Involve's
 patch" at its site and listed in its header:
 
-- **The wheel's step** (1.2.0's record of 2026-11-13): r160 divided the
+- The wheel's step (1.2.0): r160 divided the
   wheel's delta by the device pixel ratio as an integer, so under a ratio
   of 1 one click zoomed to the bound; the step is read as notches
   (`ui/src/wheel.ts`).
-- **The turn handed to `onOrbit`** (rung B.3), so the view turns about a
+- The turn handed to `onOrbit`, so the view turns about a
   pivot the user fixed rather than about the target.
-- **Every zoom's step from `ui/src/camera.ts`'s `zoomStep`, and the grab**
-  (rung F.2). r160 clamps the distance to `minDistance`, and its zoom
+- Every zoom's step from `ui/src/camera.ts`'s `zoomStep`, and the grab.
+  r160 clamps the distance to `minDistance`, and its zoom
   toward the cursor moves the camera by the clamped distance's change:
   0 at the bound, so the wheel, a pinch and the middle-drag sat still
-  there while only the keys carried the target ahead (U-8 of rung N.6a).
+  there while only the keys carried the target ahead.
   Every zoom now takes its step from `zoomStep`, which at the inner bound
   carries the target ahead by what the zoom asked. And `onGrab`, asked at
   the start of a pan and at each zoom toward the pointer for the depth of

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# One row of 1.26.0's baseline per scene (rung AL.1, the batch's item 0):
+# One row of the performance baseline per scene (1.26.0's):
 # the instructions of one `involve run` under valgrind's callgrind, the
 # heap's peak and the allocations under valgrind's DHAT, and the run's own
 # counts from a native run (steps, halved steps, Newton iterations,
-# least-norm directions, the wall time).  The baseline's table in the
-# record is this script's output; any one row is reproduced by giving the
+# least-norm directions, the wall time).  The baseline's table is this
+# script's output; any one row is reproduced by giving the
 # script that row's scene and flags.
 #
 #   tools/profile.sh [OPTIONS] SCENE...
@@ -34,11 +34,10 @@
 # tools/profile_stages.py (neither moves a count).  It does not
 # depend on the host's load.  It does depend on the environment's bytes
 # and the paths' lengths (the stack's start and the buffers' alignment
-# move with them): AL.1's verifier counted r4's stroke 1,731,223
-# instructions (0.023 %) apart from two shells, and AL.2 measured up to
-# 2.5 M (0.04 %) between out folders of other lengths.  So every process
+# move with them): r4's stroke was counted 1,731,223 instructions
+# (0.023 %) apart from two shells, and up to 2.5 M (0.04 %) was measured between out folders of other lengths.  So every process
 # here (the native run, callgrind's, DHAT's) runs as budgets.rs's `Stage`
-# runs the budgets (rung AL.2): under `env -i`, from a folder
+# runs the budgets: under `env -i`, from a folder
 # /tmp/ib<ten digits> holding a copy of the binary (run as ./involve) and
 # links `repo` (this repository) and `ref` (its reference/), given the
 # scene as repo/... or ref/... (a scene outside the repository by its
@@ -59,8 +58,8 @@
 # The by-stage profile (tools/profile_stages.py DIR, on a row kept with
 # --keep DIR) needs symbols and line tables, which the release profile
 # strips: give --bin a build of the same tree with release's settings and
-# both kept (its count is the release binary's within 0.03 %; AL.1 measured
-# 0.0012 % on r4's stroke):
+# both kept (its count is the release binary's within 0.03 %; 0.0012 % was
+# measured on r4's stroke):
 #
 #   cargo build --locked --profile profiling \
 #     --config 'profile.profiling.inherits="release"' \
@@ -69,8 +68,8 @@
 #   tools/profile.sh --bin target/profiling/involve --keep DIR SCENE
 #
 # Needs valgrind and python3 on PATH (nix-shell -p valgrind python3).
-# Wall time is printed beside the counts and asserted nowhere (the owner,
-# 2026-12-12).
+# Wall time is printed beside the counts and asserted nowhere (a ruling of
+# 2026-12-12: the host's load moves it).
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 bin="$here/target/release/involve"

@@ -1,6 +1,6 @@
 [package]
 name = "involve-golden"
-description = "The golden digests and the smoke subset: what they are, and the tool that writes them (rung C.3 of goal-v1.4.0)"
+description = "The golden digests and the smoke subset: what they are, and the tool that writes them"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,7 +13,7 @@ workspace = true
 [lib]
 path = "src/lib.rs"
 
-# `cargo run --release -p involve-golden --bin regen-golden -- --rung R --cause TEXT [--dry-run]`
+# `cargo run --release -p involve-golden --bin regen-golden -- --rung LABEL --cause TEXT [--dry-run]`
 [[bin]]
 name = "regen-golden"
 path = "src/main.rs"
