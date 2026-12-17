@@ -954,9 +954,14 @@ fn frames_past_the_caps_are_refused_before_the_run() {
     );
     // the address space against `ulimit -v` (rung AL.12; its arithmetic held in resources.rs)
     let address = format!("{}: address space ", sc.display());
-    let counted = " B and 24 facets x ";
+    // the facets, and with the start checks the largest guide's samples (the face `land`, flat:
+    // its first pass alone, attempt 3 of the rung)
+    let counted = " B, 24 facets x ";
     assert!(
-        lines[2].starts_with(&address) && lines[2].contains(counted),
+        lines[2].starts_with(&address)
+            && lines[2].contains(counted)
+            && lines[2].contains(" B and the largest guide's ")
+            && lines[2].contains(" samples x "),
         "{}",
         lines[2]
     );

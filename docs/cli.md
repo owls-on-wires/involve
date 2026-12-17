@@ -571,8 +571,11 @@ defaults and caps, involve export's bounds, the solver's tolerances, the
 start checks' bounds, the design check's thresholds, the fitter's rules,
 the viewer's server bounds, what this release measured of a scene's cost
 as it grows (scale) and the exit statuses.  Every value but the scale
-section's is the constant the code enforces; the scale section's are
-measurements, each held by a test to the measurement it comes from.
+section's and the address-space reckoning's figures is the constant the
+code enforces; the scale section's are measurements, each held by a test
+to the measurement it comes from, and so are the figures the reckoning
+counts (mesh.facet_bytes_checks, mesh.facet_address_checks,
+mesh.facet_address_run, start.guide_sample_address, run.address_floor).
 docs/limits.md says what each key is; a key, once printed, is never
 renamed or dropped.
 
@@ -883,7 +886,7 @@ run: involve run's defaults and caps
   max_memory_default            4294967296 bytes         `--max-memory`' default: a run whose frames would take more is refused before it starts (2)
   max_memory_least              1.0 bytes                the least `--max-memory` takes
   max_memory_below              9.2e+18 bytes            `--max-memory` takes a size below this (a whole number of bytes under 2^63)
-  address_floor                 154140672 bytes          what the process maps before a scene's meshes, the peak address space at the first step of a tiny scene (rung AL.11's measurement, rounded up to whole MiB): involve run (its --dry-run too) and involve check reckon this plus each facet at mesh.facet_address_checks (mesh.facet_address_run with --no-check) and, on Linux, refuse before any mesh is read a run whose reckoning passes the soft address-space limit (ulimit -v, read from /proc/self/limits) (2), naming both; on macOS and Windows the limit is not known, the dry run says so and nothing is refused for it. Under about 14 MB the process cannot start far enough to refuse
+  address_floor                 154140672 bytes          what the process maps before a scene's meshes, the peak address space at the first step of a tiny scene (rung AL.11's measurement, rounded up to whole MiB): involve run (its --dry-run too) and involve check reckon this plus each facet at mesh.facet_address_checks and the largest guide's samples at start.guide_sample_address (each facet at mesh.facet_address_run alone with --no-check) and, on Linux, refuse before any mesh is read a run whose reckoning passes the soft address-space limit (ulimit -v, read from /proc/self/limits) (2), naming both; on macOS and Windows the limit is not known, the dry run says so and nothing is refused for it. Under about 14 MB the process cannot start far enough to refuse
   max_wall_most                 1000000000.0 s           the longest `--max-wall` takes, above 0 (64 past it)
   duration_most                 3600.0 s                 the longest `--duration` (and `scenario.duration`, scene_bounds.DURATION), above 0
   thread_stack                  16777216 bytes           a run's thread's stack, whatever thread it runs on

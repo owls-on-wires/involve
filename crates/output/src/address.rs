@@ -21,10 +21,17 @@
 //!   and address space more than heap (a growing buffer's doubling, the
 //!   allocator's free blocks), so the slope is measured in address space.
 //!
-//! Both slopes come from [`ADDRESS_MEASURED`], the least `ulimit -v` the
-//! scale ladder's mesh family ran under at two sizes, with the checks and
-//! without; the frames are not counted here (`--max-memory` bounds them,
-//! [`crate::estimate`]).
+//! - with the start checks, the largest guide's samples at
+//!   [`SAMPLE_ADDRESS`] ([`guide_samples`]): a guide's judgement holds its
+//!   samples whatever the mesh's size, so a small mesh under a large guide
+//!   (10,481,905 samples on 24 facets: 1.7 GB) is reckoned by its samples,
+//!   not its facets (attempt 2's verifier's question 2, which found it
+//!   aborting 134 under a limit the facets alone called enough).
+//!
+//! Both facet slopes come from [`ADDRESS_MEASURED`], the least `ulimit -v`
+//! the scale ladder's mesh family ran under at two sizes, with the checks
+//! and without, and the sample's from [`SAMPLES_MEASURED`]; the frames are
+//! not counted here (`--max-memory` bounds them, [`crate::estimate`]).
 
 /// What the process maps before a scene's meshes (bytes): AL.11's
 /// measured `VmPeak` at the first step of `tests/smoke/T1/stop` (146,304 kB
@@ -68,11 +75,80 @@ pub const FACET_ADDRESS_RUN: u64 = slope(2);
 /// scale ladder's mesh family with the checks, 389,818,272 B at 262,144
 /// facets and 102,360,987 B at 65,536, a slope of
 /// `(389,818,272 - 102,360,987) / 196,608`.  The run's tree holds
-/// `stl::FACET_BYTES` (429) a facet, which the mesh cap counts; the checks'
-/// guide judgment holds this much beside it for a mesh under a guide, so a
-/// scene under the cap can peak at their ratio to it (some 3.4 times)
+/// `stl::FACET_BYTES` (429) a facet, which the mesh cap counts; this is the
+/// checks' figure in all, the tree's included, for a mesh under a guide,
+/// so a scene under the cap can peak at their ratio (some 3.4 times)
 /// during `involve check`.
 pub const FACET_HEAP_CHECKS: u64 = (389_818_272 - 102_360_987) / 196_608;
+
+/// The measurement the sample's slope is derived from (rung AL.12's third
+/// attempt, the release binary at 022fa55d on Linux): `tests/smoke/T1/stop`
+/// (24 facets, its two meshes) with a cylinder guide added off its mesh,
+/// radius 0.075 m over -0.25 to 0.25 m and radius 0.15 m over -0.5 to
+/// 0.5 m, the guide's samples (its first pass alone: the judgement's
+/// deflection the declared one, so no dense pass) and the least `ulimit -v`
+/// (KiB) `involve check` passed under, bisected to 256 KiB.
+pub const SAMPLES_MEASURED: [(u64, u64); 2] = [(2_622_096, 433_825), (10_481_905, 1_694_433)];
+
+/// The address space a guide's sample takes while the start checks judge
+/// it (bytes): [`SAMPLES_MEASURED`]'s slope,
+/// `(1,694,433 - 433,825) x 1024 / (10,481,905 - 2,622,096)` rounded up.
+pub const SAMPLE_ADDRESS: u64 = {
+    let (a, b) = (SAMPLES_MEASURED[0], SAMPLES_MEASURED[1]);
+    ((b.1 - a.1) << 10).div_ceil(b.0 - a.0)
+};
+
+/// The most samples one guide's judgement holds at once at the start
+/// checks, the largest over the scene's guides (0 for a scene with none):
+/// what [`need`] counts at [`SAMPLE_ADDRESS`].  From the scene alone,
+/// before any mesh is read, by the rule `MeshJudge::verdict` judges by:
+///
+/// - the first pass, `MeshJudge::first_samples` at the scene's spacing and
+///   `mesh_deflection`; a guide past `start.guide_samples_most` (or
+///   uncountable) is refused before a sample is made, and holds none;
+/// - for a curved guide, the dense pass beside it (the first is dropped
+///   only once the dense one is made): its deflection is
+///   `declared^2 / (4 D)` with `D`, the facets', at least `declared`, so it
+///   asks for at least the count at `declared / 4`, and is made only at
+///   `check::DENSE_MAX` or under.  `D` is the mesh's, not known until it is
+///   read, so a guide whose count at `declared / 4` is within the cap is
+///   reckoned at the cap, and one past it at none (it never runs).
+///
+/// Guides are judged one at a time, each judgement dropped before the next,
+/// so the scene holds the largest guide's, not their sum.  A scene without
+/// `mesh_deflection` is refused by the checks before any guide is judged.
+#[must_use]
+pub fn guide_samples(scene: &involve_scene::Scene) -> u64 {
+    use involve_monitors::check::{DENSE_MAX, MeshJudge};
+    use involve_monitors::guides::{SAMPLES_MOST, compile, curvature_radius};
+    let Some(declared) = scene.mesh_deflection else {
+        return 0;
+    };
+    let sp = scene.solver.spacing;
+    let held = |g: &involve_scene::guides::Guide| -> u64 {
+        let first = match MeshJudge::first_samples(g, sp, declared) {
+            Some(k) if k <= SAMPLES_MOST => k,
+            _ => return 0,
+        };
+        let dense = if curvature_radius(&compile(g)).is_finite() {
+            match MeshJudge::first_samples(g, sp, declared / 4.0) {
+                Some(k) if k <= DENSE_MAX => DENSE_MAX,
+                _ => 0,
+            }
+        } else {
+            0
+        };
+        u64::try_from(first + dense).unwrap_or(u64::MAX)
+    };
+    scene
+        .bodies
+        .iter()
+        .filter(|b| b.mesh.is_some())
+        .flat_map(|b| b.guides.iter())
+        .map(held)
+        .max()
+        .unwrap_or(0)
+}
 
 // Both above the heap's figures they stand beside: the tree's `FACET_BYTES` and the checks'
 // `FACET_HEAP_CHECKS`, so the reckoning never counts less than the heap it maps.
@@ -120,15 +196,18 @@ pub fn limit() -> Limit {
 
 /// The address space a run of `facets` facets is reckoned to need
 /// (bytes): [`ADDRESS_FLOOR`] and each facet at the checks' figure or the
-/// run's (the module docs), saturating.
+/// run's, and with the checks the largest guide's `samples`
+/// ([`guide_samples`]) at [`SAMPLE_ADDRESS`] (the module docs), saturating.
 #[must_use]
-pub fn need(facets: u64, checks: bool) -> u64 {
-    let per = if checks {
-        FACET_ADDRESS_CHECKS
+pub fn need(facets: u64, samples: u64, checks: bool) -> u64 {
+    let (per, guides) = if checks {
+        (FACET_ADDRESS_CHECKS, samples.saturating_mul(SAMPLE_ADDRESS))
     } else {
-        FACET_ADDRESS_RUN
+        (FACET_ADDRESS_RUN, 0)
     };
-    ADDRESS_FLOOR.saturating_add(facets.saturating_mul(per))
+    ADDRESS_FLOOR
+        .saturating_add(facets.saturating_mul(per))
+        .saturating_add(guides)
 }
 
 #[cfg(test)]
@@ -142,10 +221,18 @@ mod tests {
         assert_eq!(FACET_HEAP_CHECKS, 1462);
         // every measured point is under its need: the reckoning never counts low there
         for (n, with, without) in ADDRESS_MEASURED {
-            assert!(need(n, true) >= with << 10, "{n} with the checks");
-            assert!(need(n, false) >= without << 10, "{n} without");
+            assert!(need(n, 0, true) >= with << 10, "{n} with the checks");
+            assert!(need(n, 0, false) >= without << 10, "{n} without");
         }
-        assert_eq!(need(u64::MAX, true), u64::MAX);
+        // the samples' points, on T1/stop's 24 facets, their first pass alone
+        assert_eq!(SAMPLE_ADDRESS, 165);
+        for (k, least) in SAMPLES_MEASURED {
+            assert!(need(24, k, true) >= least << 10, "{k} samples");
+        }
+        // without the checks no guide is judged
+        assert_eq!(need(24, 1 << 24, false), need(24, 0, false));
+        assert_eq!(need(u64::MAX, 0, true), u64::MAX);
+        assert_eq!(need(0, u64::MAX, true), u64::MAX);
     }
 
     #[test]

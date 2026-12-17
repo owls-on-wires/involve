@@ -307,7 +307,7 @@ const MESH: &[Constant] = &[
         "facet_bytes_checks",
         int64(involve_output::address::FACET_HEAP_CHECKS),
         "bytes",
-        "the heap a facet takes at the start checks' peak (involve check, and involve run before its first step), measured by DHAT over the scale ladder's mesh family: the guide judgment holds this beside the tree's facet_bytes for a mesh under a guide, so a scene under memory_most can peak at their ratio to it during the checks; the cap counts the run's tree, and the address-space reckoning (run.address_floor) counts this peak",
+        "the heap a facet takes at the start checks' peak (involve check, and involve run before its first step), measured by DHAT over the scale ladder's mesh family: this is the checks' figure in all, the tree's facet_bytes included, for a mesh under a guide, so a scene under memory_most can peak at their ratio during the checks; the cap counts the run's tree, and the address-space reckoning (run.address_floor) counts this peak",
         "crates/output/src/address.rs: FACET_HEAP_CHECKS",
     ),
     c(
@@ -367,7 +367,7 @@ const RUN: &[Constant] = &[
         "address_floor",
         int64(involve_output::address::ADDRESS_FLOOR),
         "bytes",
-        "what the process maps before a scene's meshes, the peak address space at the first step of a tiny scene (rung AL.11's measurement, rounded up to whole MiB): involve run (its --dry-run too) and involve check reckon this plus each facet at mesh.facet_address_checks (mesh.facet_address_run with --no-check) and, on Linux, refuse before any mesh is read a run whose reckoning passes the soft address-space limit (ulimit -v, read from /proc/self/limits) (2), naming both; on macOS and Windows the limit is not known, the dry run says so and nothing is refused for it. Under about 14 MB the process cannot start far enough to refuse",
+        "what the process maps before a scene's meshes, the peak address space at the first step of a tiny scene (rung AL.11's measurement, rounded up to whole MiB): involve run (its --dry-run too) and involve check reckon this plus each facet at mesh.facet_address_checks and the largest guide's samples at start.guide_sample_address (each facet at mesh.facet_address_run alone with --no-check) and, on Linux, refuse before any mesh is read a run whose reckoning passes the soft address-space limit (ulimit -v, read from /proc/self/limits) (2), naming both; on macOS and Windows the limit is not known, the dry run says so and nothing is refused for it. Under about 14 MB the process cannot start far enough to refuse",
         "crates/output/src/address.rs: ADDRESS_FLOOR",
     ),
     c(
@@ -935,6 +935,13 @@ const START: &[Constant] = &[
         "samples",
         "the most samples a guide is sampled at, its directions' counts multiplied (rung AL.12): fit.patch_samples_most, so a guide involve guides prints is never refused for its count; past it the guide is refused by name with its count, before a sample is made (65)",
         "crates/monitors/src/guides.rs: SAMPLES_MOST",
+    ),
+    c(
+        "guide_sample_address",
+        int64(involve_output::address::SAMPLE_ADDRESS),
+        "bytes",
+        "the address space a guide's sample is reckoned at while the start checks judge it (rung AL.12): the slope of the least ulimit -v involve check passed under for a small mesh with a cylinder guide at two sizes (2,622,096 and 10,481,905 samples). The reckoning (run.address_floor) counts the largest guide's samples, judged one at a time: its first pass (at most guide_samples_most) and, for a curved guide whose dense pass can be made, guide_dense_most beside it, since the dense pass's count depends on the mesh, not read yet",
+        "crates/output/src/address.rs: SAMPLE_ADDRESS",
     ),
 ];
 

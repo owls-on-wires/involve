@@ -548,8 +548,11 @@ defaults and caps, involve export's bounds, the solver's tolerances, the
 start checks' bounds, the design check's thresholds, the fitter's rules,
 the viewer's server bounds, what this release measured of a scene's cost
 as it grows (scale) and the exit statuses.  Every value but the scale
-section's is the constant the code enforces; the scale section's are
-measurements, each held by a test to the measurement it comes from.
+section's and the address-space reckoning's figures is the constant the
+code enforces; the scale section's are measurements, each held by a test
+to the measurement it comes from, and so are the figures the reckoning
+counts (mesh.facet_bytes_checks, mesh.facet_address_checks,
+mesh.facet_address_run, start.guide_sample_address, run.address_floor).
 docs/limits.md says what each key is; a key, once printed, is never
 renamed or dropped.
 
