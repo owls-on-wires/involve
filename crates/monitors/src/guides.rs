@@ -575,9 +575,13 @@ pub fn sample(
         match sample_count(g, step, along) {
             Some(k) if k <= SAMPLES_MOST => {}
             k => {
-                let k = k.map_or_else(|| "more than can be counted".into(), |k| k.to_string());
+                // attempt 2's verifier's note 7: the uncounted case reads as a sentence
+                let k = k.map_or_else(
+                    || "more samples in all than can be counted".into(),
+                    |k| format!("{k} samples in all"),
+                );
                 return Err(SampleError(format!(
-                    "its extent at the step {step:e} m asks for {k} samples in all (more than \
+                    "its extent at the step {step:e} m asks for {k} (more than \
                      {SAMPLES_MOST}, involve limits: start.guide_samples_most): a length, radius \
                      or span out of range"
                 )));
@@ -768,7 +772,10 @@ mod tests {
         );
         // a step so small that one direction is past MAX_COUNT: refused the same way, uncounted
         let e = super::sample(&big, 1e-12, None).unwrap_err().0;
-        assert!(e.contains("more than can be counted samples in all"), "{e}");
+        assert!(
+            e.contains("asks for more samples in all than can be counted (more than"),
+            "{e}"
+        );
         let small = guide(0.01, 0.01);
         let k = super::sample_count(&small, step, None).unwrap();
         let (x, n) = super::sample(&small, step, None).unwrap();
