@@ -53,6 +53,9 @@ involve-cli = { path = "../crates/cli", default-features = false }
 # check's `sample` and `sample_count`, which the command reaches through the
 # cli crate.
 involve-monitors = { path = "../crates/monitors" }
+# The address-space limit's reader (rung AL.12, `limits`):
+# `involve_output::address::parse_limits` over `/proc/self/limits`' text.
+involve-output = { path = "../crates/output" }
 
 [patch.crates-io]
 # The workspace's patched HTTP server (vendor/README.md).
@@ -90,6 +93,13 @@ bench = false
 [[bin]]
 name = "guides"
 path = "fuzz_targets/guides.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "limits"
+path = "fuzz_targets/limits.rs"
 test = false
 doc = false
 bench = false

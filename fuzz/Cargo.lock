@@ -400,6 +400,7 @@ dependencies = [
  "involve-cli",
  "involve-container",
  "involve-monitors",
+ "involve-output",
  "involve-scene",
  "involve-tendon",
  "involve-viewer",
