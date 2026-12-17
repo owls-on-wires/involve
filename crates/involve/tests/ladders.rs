@@ -2739,11 +2739,14 @@ impl Case for SoftJam {
 /// row of `ratchet` ([`red_check_at`]).  Rung AM.3: a law's rows with friction take the heavier
 /// of its two coordinates' masses (the back's 0.1456 kg m^2, not the pawl's 1.8556e-5), and at
 /// its own step the run goes to its end as on 1.23.1 (28001 steps, 1 halved, the law closing and
-/// opening 19 times), and at a quarter of it too; at half its step it stops at 0.4563 s on the
+/// opening 19 times), and at a quarter of it too; at half its step it stopped at 0.4563 s on the
 /// law friction row of `ratchet` (a grazing re-catch on the tooth's face past its jam, which
-/// 1.23.1 never ran at half its step either), so it stays on `RED`, held by that stop
-/// ([`RED_HALVED`]: its run at its own step held green beside it), until rung AM.3c's rule for a
-/// law's friction row at a catch past its jam.  The re-catches' count 1.23.1 gave is no derived
+/// 1.23.1 never ran at half its step either), so it stayed on `RED`, held by that stop.  Rung
+/// AM.3c: at a catch past the jam, where the slip the trial points to is inconsistent (its
+/// friction at the bound turning the row's push on the pawl around: `slip_weff` 6.1e3 - 1.18e5
+/// there), the law's friction row takes its stick branch, the tangential impact the step's
+/// answer is, and the case runs at its step and half of it (and a third, a quarter and an
+/// eighth: the record) and left `RED`.  The re-catches' count 1.23.1 gave is no derived
 /// answer and is not held.  Its scene draws the design check's `law ratchet: holding jam` WARN
 /// (its faces' slope past the jam angle at `mu` 0.15), one of the fallback family's.
 struct LawPawlRecatch;
@@ -7634,7 +7637,8 @@ fn every_law_case_derives_on_its_scene_and_moved() {
          to themselves; rung Z.8: the escapement-like catch; rung AE.1: issue 0003's escapement, \
          its pallet still coming down at the strike; rung AI.2: #19's jam, the regularized \
          fallback's; rung AI.6: #25's law held at gap 0 beside a pin laid open; rung AM.2: #33's law \
-         closed under a steady load and #32's pawl re-catching a tooth, on RED)"
+         closed under a steady load and #32's pawl re-catching a tooth, on RED; rung AM.3c: the \
+         pawl off it)"
     );
     for c in laws {
         let scene = read_json(&folder(c.name()).join("scene.json"));
@@ -24152,6 +24156,13 @@ const CATCHES: &[(&str, &str)] = &[
          law's catch (rung AI.2: the step the regularized fallback takes)",
     ),
     (
+        "law_pawl_recatch",
+        "#32's pawl, let down on its back's tooth and lifted off it by its lever, catching the \
+         face again as it rides it (each a law's catch, the face past the jam: its friction \
+         sticks there, rung AM.3c), and the lever's tip landing on the pawl's tail (a \
+         contact's)",
+    ),
+    (
         "soft_cup",
         "the disc thrown off the cup's wall and floor by the turn's start and landing back on \
          each, the two faces trading its load (rung AI.2: the steps the regularized fallback \
@@ -24364,6 +24375,12 @@ const CORNERS: &[(&str, &str)] = &[
         "contact_border_drop",
         "#18's table, its velocity drive starting at speed: one jump in rate at the start, which \
          carries the pin up the ramp's slope (rung AI.9)",
+    ),
+    (
+        "law_pawl_recatch",
+        "#32's handle's angle table, held, turned to wind the release cord, held, turned back and \
+         turned again: each row a jump in its rate, which the cord carries to the lever and the \
+         pawl (rung AM.3c)",
     ),
     (
         "contact_coplanar_frames",
@@ -25314,11 +25331,18 @@ fn catches(walked: &Walked) -> (Vec<f64>, Vec<f64>) {
         // `gap_hold`: a law's gap past it is an event (`law_past`), the model's resolution, where
         // a seated follower's gaps cross 1e-12 back and forth (the escapements' valleys, the
         // jam's creep: 130 to 152 frames of a run read so)
+        // and (rung AM.3c) a catch between two frames: the law's closes so far (`law_closes`,
+        // counted at the step) moved where neither test above saw a catch, so the law closed and
+        // opened again within the frame and its force is zero at both (GitHub #32's pawl
+        // riding its tooth's face, re-catching it for a step or two: at h / 2 at 0.43585 s and
+        // open by 0.43595, the frame at 0.436 reading that catch's loss where the run at h,
+        // catching at 0.4361, does not yet); the same bound
         for lt in &laws {
             let (before, now) = (lt.force[i - 1].abs(), lt.force[i].abs());
             let opened = before <= 0.0 && now > 0.0 && lt.gap[i - 1] > hold;
             let knotted = before > 0.0 && lt.knot[i] <= past && lt.knot[i - 1] > past;
-            if opened || knotted {
+            let between = lt.closes[i] > lt.closes[i - 1];
+            if opened || knotted || between {
                 let next = (i + 1).min(n - 1);
                 let sum =
                     |e: &[f64], f: usize| lt.bodies.iter().map(|&b| e[f * nb + b]).sum::<f64>();
@@ -25355,6 +25379,9 @@ struct LawTouch {
     /// The follower's gap at the table's convex knots at each frame ([`Law::knot_gap`], rung
     /// AI.2).
     knot: Vec<f64>,
+    /// The law's closes so far at each frame (tendon.npz's `law_closes`, rung AM.3c: a catch
+    /// within a frame moves it where the force at the frames does not show one).
+    closes: Vec<f64>,
     bodies: Vec<usize>,
 }
 
@@ -25396,6 +25423,10 @@ fn law_touch(run: &Run) -> Vec<LawTouch> {
                     .zip(&qb)
                     .map(|(a, b)| l.knot_gap(*a, *b))
                     .collect(),
+                closes: run
+                    .arrays
+                    .get("law_closes")
+                    .map_or_else(|| vec![0.0; f.rows], |c| c.col(j)),
                 bodies: (0..nb)
                     .filter(|&y| chain_of(&links, y).iter().any(|j| joints.contains(j)))
                     .collect(),
@@ -27718,22 +27749,15 @@ const RED: &[(&str, &str, &str)] = &[
     // (`Solver::contact_push`), the list empty again.  Rung AM.2 (1.27.0): #33's gear (triage
     // 0038), held red by its miss (exit 0, its law's events after its first close not none)
     ("law_gear_steady", "a law closed under a steady load", "after its first close"),
-    // rung AM.2, attempt 3: #32's pawl (triage 0037), held red by its stop (exit 1, the stop
+    // Rung AM.2, attempt 3: #32's pawl (triage 0037), held red by its stop (exit 1, the stop
     // naming the law row of the third column's law: [`red_check_at`]'s arm of rung AM.2).  Rung
-    // AM.3: a law's rows with friction on the heavier of its two coordinates' masses, it runs at
-    // its own step, and it is held red by its stop at half its step on the law friction row of
-    // the same law ([`RED_HALVED`]), until rung AM.3c
-    ("law_pawl_recatch", "a pawl re-catching a tooth", "ratchet"),
+    // AM.3: a law's rows with friction on the heavier of its two coordinates' masses, it ran at
+    // its own step and was held red by its stop at half its step on the law friction row of the
+    // same law (AM.3's `RED_HALVED` arm).  Rung AM.3c: a law's friction row at a catch past its
+    // jam takes its stick branch where the slip is inconsistent, the pawl runs at h and h / 2,
+    // and it left (with the arm, which held it alone); AM.2's arm is reached through a scene
+    // written in `a_wrong_red_row_fails_by_name`
 ];
-
-/// The [`RED`] cases held red at half their step (rung AM.3, the owner's ruling (b) of
-/// 2026-12-17): each runs at its own step and reads every quantity it derives within its
-/// tolerance (held, so the fix that made it run is guarded where it shows), and its scene at
-/// half its step ([`stepped`]) stops (exit 1) on the law friction row of the law its third
-/// column names.  The energy walk runs every live case at h and h / 2, so a case that runs at
-/// h alone is not live: it stays here and on `RED` until the half step runs too (rung AM.3c for
-/// GitHub #32's pawl), and leaves both in that commit.
-const RED_HALVED: &[&str] = &["law_pawl_recatch"];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the
 /// bound and the records at every frame (but the [`RED`] cases', which
@@ -28509,87 +28533,7 @@ fn red_check(row: (&'static str, &str, &str)) -> Result<Vec<Row>, String> {
     if !CASES.iter().any(|c| c.name() == name) {
         return Err(format!("RED names {name}, which is no case of CASES"));
     }
-    if RED_HALVED.contains(&name) {
-        return red_check_halved(row);
-    }
     red_check_at(row, &folder(name).join("scene.json"), &flags(name))
-}
-
-/// A [`RED_HALVED`] row (rung AM.3): the case's scene at its own step runs (exit 0) and reads
-/// every derived quantity within its tolerance, or the row fails saying so; then its scene at
-/// half its step is held by [`red_check_stop`] with the law friction row as the row its stop
-/// names.
-fn red_check_halved(row: (&'static str, &str, &str)) -> Result<Vec<Row>, String> {
-    let name = row.0;
-    let Some(case) = CASES.iter().find(|c| c.name() == name) else {
-        return Err(format!("RED names {name}, which is no case of CASES"));
-    };
-    let scene_path = folder(name).join("scene.json");
-    let fl = flags(name);
-    let out = involve_testkit::scratch(
-        env!("CARGO_TARGET_TMPDIR"),
-        &format!("ladders-red-h-{name}"),
-    );
-    let o = Command::new(BIN)
-        .arg("run")
-        .arg(&scene_path)
-        .arg("--out")
-        .arg(&out)
-        .arg("--no-pack")
-        .args(&fl)
-        .output()
-        .expect("the binary runs");
-    let read = (o.status.code() == Some(0)).then(|| red_read(*case, &scene_path, &out));
-    let _ = std::fs::remove_dir_all(&out);
-    let scene = read_json(&scene_path);
-    let h = step_of(&scene);
-    let derived = case.derive(&scene, h);
-    let got = match read {
-        Some(Ok(got)) if got.len() == derived.len() => got,
-        Some(Ok(got)) => {
-            return Err(format!(
-                "{name}: at its own step h = {h:e} s it reads {} values against {} derived",
-                got.len(),
-                derived.len()
-            ));
-        }
-        Some(Err(why)) => {
-            return Err(format!(
-                "{name}: at its own step h = {h:e} s it runs and its read fails: {why}"
-            ));
-        }
-        None => {
-            let said = String::from_utf8_lossy(&o.stderr);
-            return Err(format!(
-                "{name}: at its own step h = {h:e} s involve run exits {:?}, not 0: a                  RED_HALVED case runs at its own step: {}",
-                o.status.code(),
-                said.lines()
-                    .find(|l| l.contains(": stopped at t = "))
-                    .unwrap_or("")
-            ));
-        }
-    };
-    for (e, g) in derived.iter().zip(&got) {
-        // a NaN read is a miss, not a pass
-        if !g.is_finite() || (g - e.value).abs() > e.tol {
-            return Err(format!(
-                "{name}: at its own step h = {h:e} s it runs but {:?} reads {g:.10e} against                  {:.10e} +- {:.3e}",
-                e.quantity, e.value, e.tol
-            ));
-        }
-        println!(
-            "red run: {name}: at its own step h = {h:e} s: {} = {g:.10e} against {:.10e} +-              {:.3e}",
-            e.quantity, e.value, e.tol
-        );
-    }
-    let root = involve_testkit::scratch(
-        env!("CARGO_TARGET_TMPDIR"),
-        &format!("ladders-red-h2-{name}"),
-    );
-    let halved = stepped(&folder(name), &root, name, 2);
-    let held = red_check_stop(row, &halved, &fl, "the law friction row");
-    let _ = std::fs::remove_dir_all(&root);
-    held
 }
 
 /// [`red_check`] on the scene at `scene_path`, run with `flags` (rung
@@ -28605,8 +28549,9 @@ fn red_check_at(
 }
 
 /// [`red_check_at`] with the row an exit 1's stop line must name, `stop_row` (rung AM.3): `the
-/// law row` (rung AM.2's arm, a case red by its stop at its own step) or `the law friction row`
-/// ([`RED_HALVED`]'s, at half its step), each `{stop_row} of law "{field}"`, the stop's own words.
+/// law row` (rung AM.2's arm, a case red by its stop) or another row's words (AM.3's half-step
+/// arm, `the law friction row`, which rung AM.3c retired with the one case it held), each
+/// `{stop_row} of law "{field}"`, the stop's own words.
 fn red_check_stop(
     (name, capability, field): (&'static str, &str, &str),
     scene_path: &Path,
@@ -28730,7 +28675,7 @@ fn red_check_stop(
         // stopped, `docs/cli.md`'s exit statuses) and its stop line names the law row of the third
         // column's law, as GitHub #32's pawl stops on `ratchet`'s; a stop on another row, or one
         // that names no row, is no red of this row's, and a run that goes through reads (above)
-        // (rung AM.3) or, for a RED_HALVED case at half its step, the law friction row of it
+        // (rung AM.3) or the row `stop_row` names
         (Some(1), _) if stopped.contains(&format!("{stop_row} of law {field:?}")) => {
             println!("red run: {name}: exit 1: {stopped}");
             Ok(red_table_rows(name, capability, derived))
@@ -29165,7 +29110,8 @@ fn the_belt_cases_derive_the_same_moved() {
 /// the row's (the row naming it holds, so the branch is not reached by
 /// another refusal); and (rung AM.2) on a case red by its miss (`law_gear_steady`) a
 /// quantity it meets, and on a case red by its stop (`law_pawl_recatch`) a law its stop does
-/// not name and a part of the one it does.
+/// not name and a part of the one it does (rung AM.3c: the pawl runs, so through its scene
+/// written with one Newton iteration a step, which stops on its law's row).
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -29367,16 +29313,17 @@ fn a_wrong_red_row_fails_by_name() {
         ),
         // (rung AM.2) a case red by its stop (#32's pawl, exit 1 on the law row of `ratchet`):
         // the stop names that law's row, not the contact's beside it, nor a part of the law's
-        // name (the stop line quotes it whole).  Rung AM.3: the pawl is a RED_HALVED case, its
-        // stop at half its step on the law friction row of `ratchet`: the same two rows fail
-        // there by name
+        // name (the stop line quotes it whole).  Rung AM.3: the pawl was held at half its step,
+        // the same two rows failing there by name.  Rung AM.3c: the pawl runs at h and h / 2 and
+        // left RED, so the two rows fail as a live case's; the stop's arm is reached through the
+        // scene written below
         (
             ("law_pawl_recatch", "a pawl re-catching a tooth", "lift"),
-            "nor 1 stopping on the law friction row of law \"lift\"",
+            "runs (exit 0)",
         ),
         (
             ("law_pawl_recatch", "a pawl re-catching a tooth", "ratch"),
-            "nor 1 stopping on the law friction row of law \"ratch\"",
+            "runs (exit 0)",
         ),
     ];
     for (row, says) in wrong {
@@ -29389,25 +29336,48 @@ fn a_wrong_red_row_fails_by_name() {
             "{row:?} fails, but not saying {says:?}: {e}"
         );
     }
-    // (rung AM.3) the pawl's stop at half its step is on the law friction row of `ratchet`, not
-    // its law row: AM.2's arm (`red_check_at`, the law row) does not hold it, so the two arms
-    // read the stop's row, not the law's name alone
+    // (rung AM.3c) AM.2's arm, a case red by its stop, reached without RED: the pawl's scene
+    // with one Newton iteration a step (`newton_max` 1, written here) stops on the law row of
+    // `ratchet`, so the row naming that law holds, and a row naming the contact beside it, a
+    // part of the law's name, or another row of the law's name (`red_check_stop`'s, AM.3's: the
+    // stop's row read and not the law's name alone; not its friction row, which the stop's
+    // regularized half names) fails by name
     let pawl = ("law_pawl_recatch", "a pawl re-catching a tooth", "ratchet");
     let root = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "ladders-red-pawl-row");
-    let halved = stepped(&folder(pawl.0), &root, pawl.0, 2);
-    let law_row = red_check_at(pawl, &halved, &flags(pawl.0));
-    let friction_row = red_check_stop(pawl, &halved, &flags(pawl.0), "the law friction row");
+    let mut sc = read_json(&folder(pawl.0).join("scene.json"));
+    *path_mut(&mut sc, &["tendons", "settings", "newton_max"]) = Json::Int(1);
+    let stops = root.join("scene.json");
+    std::fs::write(&stops, dumps(&sc, &DumpOptions::scene())).unwrap();
+    let fl = flags(pawl.0);
+    let held = red_check_at(pawl, &stops, &fl);
+    let others = [
+        ("lift", red_check_at((pawl.0, pawl.1, "lift"), &stops, &fl)),
+        (
+            "ratch",
+            red_check_at((pawl.0, pawl.1, "ratch"), &stops, &fl),
+        ),
+        (
+            "friction",
+            red_check_stop(pawl, &stops, &fl, "the contact friction row"),
+        ),
+    ];
     let _ = std::fs::remove_dir_all(&root);
-    let e = law_row
-        .err()
-        .unwrap_or_else(|| panic!("the pawl's half-step stop holds AM.2's law-row arm"));
-    println!("the pawl at half its step, the law row: {e}");
-    assert!(
-        e.contains("nor 1 stopping on the law row of law \"ratchet\"")
-            && e.contains("the law friction row of law \"ratchet\""),
-        "the pawl's half-step stop fails the law row's arm, but not by name: {e}"
-    );
-    friction_row.unwrap_or_else(|e| panic!("the pawl at half its step, the friction row: {e}"));
+    held.unwrap_or_else(|e| panic!("the pawl at one Newton iteration, the law row: {e}"));
+    for (what, r) in others {
+        let e = r
+            .err()
+            .unwrap_or_else(|| panic!("the pawl's stop holds a row naming {what}"));
+        println!("the pawl at one Newton iteration, {what}: {e}");
+        let says = if what == "friction" {
+            "nor 1 stopping on the contact friction row of law \"ratchet\"".to_string()
+        } else {
+            format!("nor 1 stopping on the law row of law \"{what}\"")
+        };
+        assert!(
+            e.contains(&says) && e.contains("the law row of law \"ratchet\""),
+            "the pawl's stop fails the row naming {what}, but not by name: {e}"
+        );
+    }
     // (rung AE.2) the outcome a RED case that runs and misses holds, reached without RED:
     // escapement_strike's quantities, derived from its scene, against issue 0003's run before the
     // fix (the wheel's turn at the end -6 P, a tooth slipped at each of the three lifts; no

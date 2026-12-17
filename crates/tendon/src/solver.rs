@@ -1769,7 +1769,10 @@ fn gam_coupling(m: (&[f64], &[usize]), h: f64, free: &[usize], c: &crate::model:
 /// The masses read along the row (the Delassus diagonal, 1.665e-5; the stuck
 /// friction's Schur complement, 1.6e-4; a's through the steepest slope, 1.62e-4)
 /// each left one of the two failing (AM.3's probes); on the heavier, 0037 runs as
-/// on 1.23.1 (28001 steps, 1 halved, 19 law events).  A law without friction has
+/// on 1.23.1 (28001 steps, 1 halved, 19 law events; since rung AM.3c's catch rule,
+/// [`slip_weff`], 28000 steps and none halved: the halving was its first catch, past
+/// the jam, solved at half the step on the stick branch, which the rule reaches at
+/// the step itself).  A law without friction has
 /// no friction row to be weighed against and keeps b's: `law_pin_lay` (#25's pin
 /// side, which `h^2 / max(m)` over the whole scene stopped at 1.40625e-5 s, and
 /// whose wheel's train, through the carriage's rack, outweighs its type bar) and
@@ -1784,6 +1787,26 @@ fn gam_law(m: (&[f64], &[usize]), h: f64, free: &[usize], l: &crate::law::Law) -
     }
     let on = if free.contains(&l.b) { l.b } else { l.a };
     gam_row(m, h, free, |q| if q == on { 1.0 } else { 0.0 })
+}
+
+/// A law's slip branch's gap response (rung AM.3c, GitHub #32), over the law's two coordinates:
+///
+/// `W_eff = sum_i J_n[i] (J_n[i] + sgn mu kappa J_t[i]) inv[i]`,
+///
+/// `J_n` its engaged row's
+/// Jacobian (`s (-f', 1)`, `Solver::law_jacobians`), `J_t` the slip's, `mu_kappa` the friction's
+/// bound per unit multiplier, `sgn` the slip branch's (`f = sgn mu kappa lam`) and `inv[i]` each
+/// coordinate's inverse mass (kg^-1 or (kg m^2)^-1).  The generalized force per unit multiplier on
+/// that branch is `J_n + sgn mu kappa J_t`, so this is how fast the row's gap opens per unit of
+/// it: at or below 0 a larger push closes the gap faster, and the branch has no answer with the
+/// row pushing (Painleve's inconsistent slip; Genot and Brogliato 1999, Brogliato's *Nonsmooth
+/// Mechanics*, chapter 5).  Of a face past its jam (`mu kappa |J_t[b]| > 1`, the design check's
+/// `holding jam`) only the slip whose friction pulls b into the face is inconsistent: the other's
+/// b term is `1 + mu kappa |J_t[b]|`.
+fn slip_weff((jn, jt): ([f64; 2], [f64; 2]), mu_kappa: f64, sgn: f64, inv: [f64; 2]) -> f64 {
+    (0..2)
+        .map(|i| jn[i] * (jn[i] + sgn * mu_kappa * jt[i]) * inv[i])
+        .sum()
 }
 
 /// Column k of one row of `dQ/dq` (a row of kqq) through the step's update (rung AC.4): the
@@ -6287,6 +6310,24 @@ impl Solver {
             }
             res = None;
         }
+        // a catch past a law's jam whose stick the step solved past its friction's bound (rung
+        // AM.3c, `Solver::law_catch_past_bound`): halved as a step that did not converge, and at
+        // the halving's floor the run stops naming it
+        if let Some((ev, _)) = &res
+            && let Some((name, f, bound)) = self.law_catch_past_bound(ev)
+        {
+            if depth >= HALVINGS {
+                return Err(Error::Tendon(format!(
+                    "t = {} s: law {name:?}'s friction at a catch past its jam stands past its \
+                     bound (|f| = {} N, mu kappa lam = {} N) at h = {} s",
+                    involve_scene::json::py_format_g(self.t, 6),
+                    involve_scene::json::py_format_g(f.abs(), 3),
+                    involve_scene::json::py_format_g(bound, 3),
+                    involve_scene::json::py_format_g(h, 3)
+                )));
+            }
+            res = None;
+        }
         if let Some((ev, ctx)) = res {
             // a law's crest crossed by a step whose far row pushes its follower from below that
             // row's line (rung Z.3, `Solver::law_split`): the step split at the crest, each part a
@@ -8318,7 +8359,31 @@ impl Solver {
                 (r, jm),
             ));
         }
-        if tr.abs() <= bound {
+        let sgn = 1.0f64.copysign(tr);
+        // a catch past the jam (rung AM.3c, GitHub #32): the law open at the step's start (its
+        // multipliers the last committed step's, both 0) and the slip the trial points to one
+        // whose friction at its bound turns the row's push around, `slip_weff` not above 0
+        // (Painleve's inconsistent slip), read on the step start's slip as k is, so the rule
+        // does not change along Newton's path but by the trial's sign: the stick branch,
+        // whatever the box says.  Why: there the slip branch has no answer with the row
+        // pushing (a larger push closes the gap faster), and the stick's box `|f - k v_t| <=
+        // mu kappa lam` is empty at the catch's first iterate (lam about 0), so Newton never
+        // reaches the stick, the step's answer (the velocity-level step's: Stewart and
+        // Trinkle; Anitescu and Potra, whose solution in the cone exists and at an
+        // inconsistent slip is the stick, Genot and Brogliato's tangential impact).  The
+        // recliner's pawl re-catching its back's tooth face past the jam at half its step
+        // (0.4563 s): `slip_weff` = 6.1e3 - 1.18e5 (a's term, b's), lam cycling about 0 to the
+        // halving's floor; the stick it reaches with the rule holds |f| at 0.33 of its bound
+        // by hand.  Only at a catch: a seated pawl's row (t = 1.1198 s at its own step) under
+        // the rule stuck past its bound, so a law already carrying load keeps the box; and the
+        // stick the rule gives is held within its bound by `Solver::law_catch_past_bound`
+        let catch = self.ll[2 * k] + self.ll[2 * k + 1] <= 0.0;
+        let jam = catch && {
+            let jn = [-l.s * s0.fp, l.s];
+            let inv = [0, 1].map(|i| 1.0 / m[c[i]].max(1e-12));
+            slip_weff((jn, s0.j), l.mu * s0.kappa, sgn, inv) <= 0.0
+        };
+        if tr.abs() <= bound || jam {
             r[row] = kf * vr;
             for q in 0..2 {
                 if let Some(col) = at(q) {
@@ -8328,7 +8393,6 @@ impl Solver {
             }
             return Some(0);
         }
-        let sgn = 1.0f64.copysign(tr);
         r[row] = f - sgn * bound;
         jm[row * n + row] = 1.0;
         for j in 0..2 {
@@ -8411,6 +8475,29 @@ impl Solver {
         }
         jm[row * n + cf] += -sgn * l.mu * lam * h * sl.dkappa[i];
         1 + u8::from(trial > 0.0)
+    }
+
+    /// The first law (its name, its friction force and its bound, N) whose friction the
+    /// solved step `ev` holds past its bound `mu kappa lam` by more than `newton_tol` at a
+    /// catch (the law open at the step's start); None where there is none.
+    ///
+    /// Why (rung AM.3c): the catch rule of [`Solver::law_friction_row`] puts a row whose slip
+    /// is inconsistent ([`slip_weff`]) on its stick branch whatever its box says, so Newton can
+    /// converge on a stick the cone does not allow, which is not Coulomb's answer.  Every other
+    /// branch holds `|f| <= mu kappa lam` at a solution (the slip's `f = +-B`, the stick's box,
+    /// the kinematic cap's clip, the regularized law's `B phi`, an open row's 0), so this
+    /// finds the rule's stick alone.  The guard of a rule that held a seated pawl stuck at 3.19
+    /// times its bound (AM.3c's first probe, every engaged step rather than a catch): such a
+    /// step is refused as one that did not converge, never committed.
+    fn law_catch_past_bound(&self, ev: &Eval) -> Option<(String, f64, f64)> {
+        let tol = self.model.newton_tol;
+        self.model.laws.iter().enumerate().find_map(|(k, l)| {
+            let sl = ev.slip.get(k).copied().flatten()?;
+            let catch = self.ll[2 * k] + self.ll[2 * k + 1] <= 0.0;
+            let bound = l.mu * sl.kappa * (ev.ll[2 * k] + ev.ll[2 * k + 1]);
+            let f = ev.lf[k];
+            (catch && f.abs() > bound.max(0.0) + tol).then(|| (l.name.clone(), f, bound))
+        })
     }
 
     /// The first law (its name) whose `q_a` the solved step `ev` carried
@@ -13912,10 +13999,43 @@ mod tests {
 /// stepping to a knot with the piece in the active set.
 #[cfg(test)]
 mod law_tests {
-    use super::{Ctx, GAP_HOLD, Rescue, Solver, gam_law, gam_of};
+    use super::{Ctx, GAP_HOLD, Rescue, Solver, gam_law, gam_of, slip_weff};
     use crate::law::{Law, natural_moments, periodic_moments};
     use crate::model::Model;
     use involve_scene::tendons::{LawInterp, LawSense, TendonLaw};
+
+    /// Rung AM.3c (GitHub #32, triage 0037): the recliner's catch at half its step (t = 0.4563
+    /// s, its tooth's face of slope 30, the slip's `J_t` and `kappa` at the step's start as the
+    /// trace read them) has its slip branch inconsistent for the slip the catch makes (the pawl
+    /// rising across the face, `f` at `-mu kappa lam`: `slip_weff` below 0, b's term `(1 - mu
+    /// kappa J_t[b]) / m_b` the larger) and consistent for the other (`1 + mu kappa J_t[b]`), and
+    /// each is the sum of its two coordinates' terms as derived.
+    #[test]
+    fn a_catch_past_the_jam_is_inconsistent_for_one_slip_alone() {
+        let (back, pawl) = (0.145_620_586_563_597_05, 1.855_625_583_860_545_8e-5);
+        let (s, fp, mu, kappa) = (1.0, 30.0, 0.15, 426.762_742_922_800_16);
+        let jt = [-0.004_039_411_185_319_075, 0.049_945_062_909_055_52];
+        let jn = [-s * fp, s];
+        let inv = [1.0 / back, 1.0 / pawl];
+        // past the jam: the face's friction at its bound turns the row's push on b around
+        assert!(mu * kappa * jt[1] > 1.0, "{}", mu * kappa * jt[1]);
+        for sgn in [-1.0, 1.0] {
+            let want = jn[0] * (jn[0] + sgn * mu * kappa * jt[0]) / back
+                + jn[1] * (jn[1] + sgn * mu * kappa * jt[1]) / pawl;
+            let got = slip_weff((jn, jt), mu * kappa, sgn, inv);
+            assert!(
+                (got - want).abs() <= 1e-12 * want.abs(),
+                "{sgn}: {got} {want}"
+            );
+            println!("slip_weff at sgn {sgn}: {got:.4e}");
+        }
+        assert!(slip_weff((jn, jt), mu * kappa, -1.0, inv) < 0.0);
+        assert!(slip_weff((jn, jt), mu * kappa, 1.0, inv) > 0.0);
+        // a given coordinate (inverse mass 0) adds nothing
+        let alone = slip_weff((jn, jt), mu * kappa, -1.0, [0.0, 1.0 / pawl]);
+        let want = (1.0 - mu * kappa * jt[1]) / pawl;
+        assert!((alone - want).abs() <= 1e-12 * want.abs(), "{alone} {want}");
+    }
 
     /// Rung AM.3 (GitHub #32, triage 0037): a law with friction has its rows' gam `h^2` over the
     /// heavier of its two coordinates' train masses where both are free (the recliner's back, 0.1456 kg m^2,

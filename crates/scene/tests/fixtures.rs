@@ -2469,7 +2469,7 @@ fn runners_leave_every_scene_before_them_byte_identical() {
 /// (1.27.0) adds the laws' #33, the same way, on `RED` ([`RED_READ`]): `law_gear_steady` (a
 /// law with contacts, a closed belt, a coupling, a screw, bumpers and a joint spring).
 /// Rung AM.2, attempt 3: and #32's, the same way, on `RED`: `law_pawl_recatch` (a law with a
-/// contact, a cord on a drum, joint springs, a damper and bumpers).
+/// contact, a cord on a drum, joint springs, a damper and bumpers), off it since rung AM.3c.
 const EXHIBIT_CASES: [&str; 19] = [
     "belt_hold_slip",
     "contact_border_drop",
@@ -3694,7 +3694,8 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
 /// and before; rung AI.6's `law_pin_lay`, GitHub #25's law held at gap 0
 /// beside a pin laid open, an exhibit's case, [`EXHIBIT_CASES`]; rung AM.2's
 /// `law_gear_steady`, GitHub #33's, an exhibit's case on `RED`), in the folders' order.
-/// Rung AM.2, attempt 3: and `law_pawl_recatch`, GitHub #32's, on `RED`.
+/// Rung AM.2, attempt 3: and `law_pawl_recatch`, GitHub #32's, on `RED`
+/// (off it since rung AM.3c).
 const LAW_CASES: [&str; 15] = [
     "cam_lift",
     "cam_liftoff",
@@ -4560,7 +4561,9 @@ fn a_belt_raises_the_version_written() {
 /// reads (its run misses its count), so its scene is walked; it leaves
 /// this list in the commit that takes it off `RED` (rung AM.3b).
 /// Rung AM.2, attempt 3: and #32's pawl, which reads and stops (AM.3).
-const RED_READ: [&str; 2] = ["law_gear_steady", "law_pawl_recatch"];
+/// Rung AM.3c: `law_pawl_recatch` left (a law's friction row at a catch
+/// past its jam takes its stick branch where the slip is inconsistent).
+const RED_READ: [&str; 1] = ["law_gear_steady"];
 
 /// AB.1's skip lifted: each [`RED_READ`] case is on `RED`, reads, and is
 /// written as a fixed point; every other `RED` case is still refused by
