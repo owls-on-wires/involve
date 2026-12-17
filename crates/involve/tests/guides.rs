@@ -1164,6 +1164,18 @@ fn a_guide_whose_range_overruns_its_cylinder_is_told_by_how_much() {
     );
     assert_eq!(lines[at + 1], want, "{err}");
     assert_eq!(entry.get("name").and_then(Json::as_str), Some("bar"));
+    // docs/model.md quotes this line in its start checks' section, and the
+    // overrun beside it as the post's cylinder ending that far before the
+    // guide's z1 (rung AL.13, 1.25.0's carried note: the quote had no test)
+    let model =
+        std::fs::read_to_string(involve_testkit::repo_root().join("docs/model.md")).unwrap();
+    let model = model.split_whitespace().collect::<Vec<_>>().join(" ");
+    let ending = format!("the post's cylinder ending {over:.1e} m before the guide's `z1`");
+    println!("docs/model.md: {want:?}; {ending:?}");
+    assert!(
+        model.contains(&format!("\"{want}\"")) && model.contains(&ending),
+        "docs/model.md quotes neither {want:?} nor {ending:?} as the binary prints them"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
