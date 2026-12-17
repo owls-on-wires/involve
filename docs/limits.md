@@ -111,6 +111,9 @@ A scene's meshes (STL), as the reader holds them.  Each key is an object: `value
 | `merge_digits` | 8 |  | the decimals a vertex is rounded to when an STL's corners are merged into vertices |
 | `facet_bytes` | 429 | bytes | the memory a mesh's facet takes read and indexed (its tree), measured by DHAT: a scene's meshes are sized as their facets times this, from the files' headers, before any is read (involve run --dry-run prints the total) |
 | `memory_most` | 4294967296 | bytes | the most a scene's meshes may take together (facet_bytes a facet), the engine's hard cap, with no flag and separate from run.max_memory_default (the frames'): past it involve run and involve check refuse the scene before reading a mesh (2), naming the total; the viewer's server.mesh_cache is another bound, on the decimated display meshes it keeps, which it evicts past it and never refuses for |
+| `facet_bytes_checks` | 1462 | bytes | the heap a facet takes at the start checks' peak (involve check, and involve run before its first step), measured by DHAT over the scale ladder's mesh family: the guide judgment holds this beside the tree's facet_bytes for a mesh under a guide, so a scene under memory_most can peak at their ratio to it during the checks; the cap counts the run's tree, and the address-space reckoning (run.address_floor) counts this peak |
+| `facet_address_checks` | 1876 | bytes | the address space a facet is reckoned at when the start checks are made: the slope of the least ulimit -v the scale ladder's mesh family ran under with the checks, at two sizes (above facet_bytes_checks: address space is not heap) |
+| `facet_address_run` | 446 | bytes | the address space a facet is reckoned at in a run with --no-check: the same slope without the checks (above facet_bytes) |
 
 ## run
 
@@ -123,6 +126,7 @@ Involve run's defaults and caps.  Each key is an object: `value`, `unit` (empty 
 | `max_memory_default` | 4294967296 | bytes | `--max-memory`' default: a run whose frames would take more is refused before it starts (2) |
 | `max_memory_least` | 1.0 | bytes | the least `--max-memory` takes |
 | `max_memory_below` | 9.2e+18 | bytes | `--max-memory` takes a size below this (a whole number of bytes under 2^63) |
+| `address_floor` | 154140672 | bytes | what the process maps before a scene's meshes, the peak address space at the first step of a tiny scene (rung AL.11's measurement, rounded up to whole MiB): involve run (its --dry-run too) and involve check reckon this plus each facet at mesh.facet_address_checks (mesh.facet_address_run with --no-check) and, on Linux, refuse before any mesh is read a run whose reckoning passes the soft address-space limit (ulimit -v, read from /proc/self/limits) (2), naming both; on macOS and Windows the limit is not known, the dry run says so and nothing is refused for it. Under about 14 MB the process cannot start far enough to refuse |
 | `max_wall_most` | 1000000000.0 | s | the longest `--max-wall` takes, above 0 (64 past it) |
 | `duration_most` | 3600.0 | s | the longest `--duration` (and `scenario.duration`, scene_bounds.DURATION), above 0 |
 | `thread_stack` | 16777216 | bytes | a run's thread's stack, whatever thread it runs on |
@@ -184,6 +188,7 @@ The start checks (involve check, and involve run before its first step).  Each k
 | `guide_tolerance_deflections` | 2.0 | deflections | a guide's sample is on its mesh within this many times the deflection derived from the mesh's facets (at least mesh_deflection); a guide whose nearest sample is farther than this many times mesh_deflection is refused (`guides_on_mesh`) |
 | `guide_dense_most` | 4194304 | samples | the most samples a guide is resampled at densely; past it, judged at its first step with a `guide_not_resampled` warning |
 | `samples_most` | 4294967296 | samples | the most samples along one direction of a guide, a route check's interval or a cable (a count past it is refused by name) |
+| `guide_samples_most` | 16777216 | samples | the most samples a guide is sampled at, its directions' counts multiplied (rung AL.12): fit.patch_samples_most, so a guide involve guides prints is never refused for its count; past it the guide is refused by name with its count, before a sample is made (65) |
 
 ## design
 
@@ -328,7 +333,7 @@ Each status as a string key, its meaning the value (`involve --help` lists the s
 |---|---|
 | 0 | done |
 | 1 | the run stopped (the step failed, an interrupt, --max-steps or --max-wall); its frames up to then are written; or involve check --lay's lay failed as a run's first step would |
-| 2 | refused to start: the start checks, an enforced design check, more frames than --max-frames or --max-memory allow, or meshes past mesh.memory_most |
+| 2 | refused to start: the start checks, an enforced design check, more frames than --max-frames or --max-memory allow, meshes past mesh.memory_most, or more address space than ulimit -v allows (run.address_floor, on Linux) |
 | 64 | the command line is wrong |
 | 65 | an input was read and is not valid (a scene, a container, a mesh) |
 | 69 | this CPU cannot run this build |

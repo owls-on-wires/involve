@@ -195,9 +195,11 @@ written and summary.md says which cap; exit 1):
                     --max-memory): the viewer numbers frames with 32 bits,
                     and a count past 10^8 is nearly always a slip in the
                     duration or the output rate.
-  --dry-run         build the model and print the frames' memory estimate
-                    and the meshes' beside it; run and write nothing (no
-                    --out needed).
+  --dry-run         build the model and print the frames' memory estimate,
+                    the meshes' total beside it, and the address space the
+                    run needs against ulimit -v (on Linux; elsewhere the
+                    limit is said not to be known); run and write nothing
+                    (no --out needed).
 
 progress:
   -q, --quiet       no progress line.  Not with --progress: the two ask
@@ -669,7 +671,7 @@ The statuses every command exits with, each with when, as `involve limits --json
 |---|---|
 | 0 | done |
 | 1 | the run stopped (the step failed, an interrupt, --max-steps or --max-wall); its frames up to then are written; or involve check --lay's lay failed as a run's first step would |
-| 2 | refused to start: the start checks, an enforced design check, more frames than --max-frames or --max-memory allow, or meshes past mesh.memory_most |
+| 2 | refused to start: the start checks, an enforced design check, more frames than --max-frames or --max-memory allow, meshes past mesh.memory_most, or more address space than ulimit -v allows (run.address_floor, on Linux) |
 | 64 | the command line is wrong |
 | 65 | an input was read and is not valid (a scene, a container, a mesh) |
 | 69 | this CPU cannot run this build |
@@ -878,6 +880,7 @@ run: involve run's defaults and caps
   max_memory_default            4294967296 bytes         `--max-memory`' default: a run whose frames would take more is refused before it starts (2)
   max_memory_least              1.0 bytes                the least `--max-memory` takes
   max_memory_below              9.2e+18 bytes            `--max-memory` takes a size below this (a whole number of bytes under 2^63)
+  address_floor                 154140672 bytes          what the process maps before a scene's meshes, the peak address space at the first step of a tiny scene (rung AL.11's measurement, rounded up to whole MiB): involve run (its --dry-run too) and involve check reckon this plus each facet at mesh.facet_address_checks (mesh.facet_address_run with --no-check) and, on Linux, refuse before any mesh is read a run whose reckoning passes the soft address-space limit (ulimit -v, read from /proc/self/limits) (2), naming both; on macOS and Windows the limit is not known, the dry run says so and nothing is refused for it. Under about 14 MB the process cannot start far enough to refuse
   max_wall_most                 1000000000.0 s           the longest `--max-wall` takes, above 0 (64 past it)
   duration_most                 3600.0 s                 the longest `--duration` (and `scenario.duration`, scene_bounds.DURATION), above 0
   thread_stack                  16777216 bytes           a run's thread's stack, whatever thread it runs on

@@ -313,3 +313,8 @@ scale.*.what
 scale.*.source
 mesh.facet_bytes
 mesh.memory_most
+mesh.facet_bytes_checks
+mesh.facet_address_checks
+mesh.facet_address_run
+run.address_floor
+start.guide_samples_most

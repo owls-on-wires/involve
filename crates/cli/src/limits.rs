@@ -301,6 +301,29 @@ const MESH: &[Constant] = &[
         "the most a scene's meshes may take together (facet_bytes a facet), the engine's hard cap, with no flag and separate from run.max_memory_default (the frames'): past it involve run and involve check refuse the scene before reading a mesh (2), naming the total; the viewer's server.mesh_cache is another bound, on the decimated display meshes it keeps, which it evicts past it and never refuses for",
         "crates/scene/src/stl.rs: MESHES_MOST",
     ),
+    // rung AL.12 (1.26.0's item 5): the start checks' peak beside the cap, and the address
+    // space a facet is reckoned at against `ulimit -v`
+    c(
+        "facet_bytes_checks",
+        int64(involve_output::address::FACET_HEAP_CHECKS),
+        "bytes",
+        "the heap a facet takes at the start checks' peak (involve check, and involve run before its first step), measured by DHAT over the scale ladder's mesh family: the guide judgment holds this beside the tree's facet_bytes for a mesh under a guide, so a scene under memory_most can peak at their ratio to it during the checks; the cap counts the run's tree, and the address-space reckoning (run.address_floor) counts this peak",
+        "crates/output/src/address.rs: FACET_HEAP_CHECKS",
+    ),
+    c(
+        "facet_address_checks",
+        int64(involve_output::address::FACET_ADDRESS_CHECKS),
+        "bytes",
+        "the address space a facet is reckoned at when the start checks are made: the slope of the least ulimit -v the scale ladder's mesh family ran under with the checks, at two sizes (above facet_bytes_checks: address space is not heap)",
+        "crates/output/src/address.rs: FACET_ADDRESS_CHECKS",
+    ),
+    c(
+        "facet_address_run",
+        int64(involve_output::address::FACET_ADDRESS_RUN),
+        "bytes",
+        "the address space a facet is reckoned at in a run with --no-check: the same slope without the checks (above facet_bytes)",
+        "crates/output/src/address.rs: FACET_ADDRESS_RUN",
+    ),
 ];
 
 /// `involve run`'s defaults and caps.
@@ -339,6 +362,13 @@ const RUN: &[Constant] = &[
         "bytes",
         "`--max-memory` takes a size below this (a whole number of bytes under 2^63)",
         "crates/cli/src/runctl.rs: MAX_MEMORY_BELOW",
+    ),
+    c(
+        "address_floor",
+        int64(involve_output::address::ADDRESS_FLOOR),
+        "bytes",
+        "what the process maps before a scene's meshes, the peak address space at the first step of a tiny scene (rung AL.11's measurement, rounded up to whole MiB): involve run (its --dry-run too) and involve check reckon this plus each facet at mesh.facet_address_checks (mesh.facet_address_run with --no-check) and, on Linux, refuse before any mesh is read a run whose reckoning passes the soft address-space limit (ulimit -v, read from /proc/self/limits) (2), naming both; on macOS and Windows the limit is not known, the dry run says so and nothing is refused for it. Under about 14 MB the process cannot start far enough to refuse",
+        "crates/output/src/address.rs: ADDRESS_FLOOR",
     ),
     c(
         "max_wall_most",
@@ -898,6 +928,13 @@ const START: &[Constant] = &[
         "samples",
         "the most samples along one direction of a guide, a route check's interval or a cable (a count past it is refused by name)",
         "crates/monitors/src/guides.rs: MAX_COUNT",
+    ),
+    c(
+        "guide_samples_most",
+        int(involve_monitors::guides::SAMPLES_MOST),
+        "samples",
+        "the most samples a guide is sampled at, its directions' counts multiplied (rung AL.12): fit.patch_samples_most, so a guide involve guides prints is never refused for its count; past it the guide is refused by name with its count, before a sample is made (65)",
+        "crates/monitors/src/guides.rs: SAMPLES_MOST",
     ),
 ];
 
@@ -1547,7 +1584,7 @@ pub const EXIT_STATUSES: &[(i32, &str)] = &[
     ),
     (
         crate::EXIT_REFUSED,
-        "refused to start: the start checks, an enforced design check, more frames than --max-frames or --max-memory allow, or meshes past mesh.memory_most",
+        "refused to start: the start checks, an enforced design check, more frames than --max-frames or --max-memory allow, meshes past mesh.memory_most, or more address space than ulimit -v allows (run.address_floor, on Linux)",
     ),
     (crate::EXIT_USAGE, "the command line is wrong"),
     (

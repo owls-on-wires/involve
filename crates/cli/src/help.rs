@@ -199,9 +199,11 @@ written and summary.md says which cap; exit 1):
                     --max-memory): the viewer numbers frames with 32 bits,
                     and a count past 10^8 is nearly always a slip in the
                     duration or the output rate.
-  --dry-run         build the model and print the frames' memory estimate
-                    and the meshes' beside it; run and write nothing (no
-                    --out needed).
+  --dry-run         build the model and print the frames' memory estimate,
+                    the meshes' total beside it, and the address space the
+                    run needs against ulimit -v (on Linux; elsewhere the
+                    limit is said not to be known); run and write nothing
+                    (no --out needed).
 
 progress:
   -q, --quiet       no progress line.  Not with --progress: the two ask

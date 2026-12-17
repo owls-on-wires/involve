@@ -390,6 +390,18 @@ fn gemv(x: V3, v: V3) -> f64 {
 /// `n0` samples in a release one; rung V.2).
 pub const MAX_COUNT: usize = 1 << 32;
 
+/// The most samples [`sample`] makes of one guide, all its directions'
+/// counts multiplied (rung AL.12, 1.26.0's item 5): `fit::FIT_SAMPLES_MAX`,
+/// 2^24, the most the fitter judges a patch at, so that a guide `involve
+/// guides` judged and printed is never refused here for its count.  Each
+/// direction is bounded by [`MAX_COUNT`] and their product was not: a
+/// cylinder at `validate::GUIDE`'s bounds (a radius of 1000 m over 2000 m)
+/// asked for about 10^14 samples at the default spacing, and `involve
+/// check` was killed by the host (143) or aborted under `ulimit -v` (134),
+/// the at-bounds drill's finding.  AK.4 measured a sample's judgement at
+/// 130 to 430 B, so one guide at the cap takes some 2 to 7 GB.
+pub const SAMPLES_MOST: usize = crate::fit::FIT_SAMPLES_MAX;
+
 /// `max(n0, int(math.ceil(x)) + 1)` as a sample count, or `None` when `x`
 /// is above [`MAX_COUNT`] (+inf included).  An `x` at or below 0, or NaN,
 /// gives `max(n0, 1)`, as the saturating cast of before did (Python's
@@ -525,7 +537,9 @@ pub fn sample_count(g: &Compiled, step: f64, along: Option<f64>) -> Option<usize
 /// # Errors
 ///
 /// An aperture (annulus) with no outer radius: an unbounded patch cannot be
-/// sampled; a direction that would take more than [`MAX_COUNT`] samples.
+/// sampled; a direction that would take more than [`MAX_COUNT`] samples;
+/// more than [`SAMPLES_MOST`] samples in all, reckoned by [`sample_count`]
+/// before any is made (rung AL.12).
 #[expect(
     clippy::many_single_char_names,
     reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
@@ -554,6 +568,22 @@ pub fn sample(
     let lin = |a: f64, b: f64, length: f64| -> Result<Vec<f64>, SampleError> {
         Ok(np_linspace(a, b, n(length.abs() / step, 2)?))
     };
+    // the product of the directions' counts, reckoned before any vector is made (rung AL.12):
+    // a direction under MAX_COUNT is itself up to 32 GB of f64, so the bound comes first; an
+    // unbounded aperture keeps its own refusal below
+    if g.code != Code::Annulus || g.rout < HUGE {
+        match sample_count(g, step, along) {
+            Some(k) if k <= SAMPLES_MOST => {}
+            k => {
+                let k = k.map_or_else(|| "more than can be counted".into(), |k| k.to_string());
+                return Err(SampleError(format!(
+                    "its extent at the step {step:e} m asks for {k} samples in all (more than \
+                     {SAMPLES_MOST}, involve limits: start.guide_samples_most): a length, radius \
+                     or span out of range"
+                )));
+            }
+        }
+    }
     let mut xs = Vec::new();
     let mut ns = Vec::new();
     match g.code {
@@ -688,7 +718,7 @@ pub fn sample(
 
 #[cfg(test)]
 mod tests {
-    use super::{MAX_COUNT, count};
+    use super::{MAX_COUNT, SAMPLES_MOST, count};
 
     #[test]
     fn count_is_the_python_formula_and_refuses_beyond_its_bound() {
@@ -707,5 +737,45 @@ mod tests {
         let top = MAX_COUNT as f64;
         assert_eq!(count(top, 2), Some(MAX_COUNT + 1));
         assert_eq!(count(top * 2.0, 2), None);
+    }
+
+    /// Rung AL.12: a cylinder at `validate::GUIDE`'s bounds (a radius of
+    /// 1000 m over z from -1000 to 1000 m) is refused before a sample is
+    /// made, with its count and the cap; a small one is sampled, no more
+    /// points than `sample_count` reckoned.
+    #[test]
+    fn a_guide_past_the_total_cap_is_refused_with_its_count_and_the_cap() {
+        let guide = |r: f64, z: f64| {
+            let entry = format!(
+                r#"{{"kind": "cylinder", "name": "g", "point": [0, 0, 0], "axis": [0, 0, 1], "ref": [1, 0, 0], "radius": {r}, "z0": {}, "z1": {z}}}"#,
+                -z
+            );
+            let sc = crate::fit::scene_with(&[&entry], 1e-6).unwrap();
+            super::compile(&sc.bodies[0].guides[0])
+        };
+        let hi = involve_scene::validate::GUIDE.hi;
+        let big = guide(hi, hi);
+        let step = 1e-3;
+        let k = super::sample_count(&big, step, None).unwrap();
+        assert!(k > SAMPLES_MOST, "{k}");
+        let e = super::sample(&big, step, None).unwrap_err().0;
+        println!("{e}");
+        assert!(
+            e.contains(&format!(
+                "asks for {k} samples in all (more than {SAMPLES_MOST}"
+            )) && e.contains("start.guide_samples_most"),
+            "{e}"
+        );
+        // a step so small that one direction is past MAX_COUNT: refused the same way, uncounted
+        let e = super::sample(&big, 1e-12, None).unwrap_err().0;
+        assert!(e.contains("more than can be counted samples in all"), "{e}");
+        let small = guide(0.01, 0.01);
+        let k = super::sample_count(&small, step, None).unwrap();
+        let (x, n) = super::sample(&small, step, None).unwrap();
+        assert!(
+            x.len() <= k && n.len() == x.len() && !x.is_empty(),
+            "{} of {k}",
+            x.len()
+        );
     }
 }

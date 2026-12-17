@@ -530,6 +530,8 @@ fn every_constant_of_the_solver_the_design_check_and_the_run_is_a_key() {
         "crates/viewer/src/npz.rs",
         // rung AK.2 (1.25.0): the fitter's rules
         "crates/geom/src/fit.rs",
+        // rung AL.12 (1.26.0): the address-space reckoning's floor and figures
+        "crates/output/src/address.rs",
     ];
     // public constants of those files that are arithmetic, not bounds: 2 pi and a full turn's
     // test (`guides.rs`)

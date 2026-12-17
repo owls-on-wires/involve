@@ -63,11 +63,22 @@ pub const FACET_ADDRESS_CHECKS: u64 = slope(1);
 /// heap's 429 (the mesh cap's figure).
 pub const FACET_ADDRESS_RUN: u64 = slope(2);
 
-// Both above the heap's figures they stand beside (AL.11's): the tree's `FACET_BYTES` (429) and
-// the checks' peak of 1,462 (`(389,818,272 - 102,360,987) / 196,608`), so the reckoning
-// never counts less than the heap it maps.
-const _: () =
-    assert!(FACET_ADDRESS_RUN > involve_scene::stl::FACET_BYTES && FACET_ADDRESS_CHECKS > 1462);
+/// The heap a facet takes at the start checks' peak (bytes; AL.11's
+/// note 1, carried to `involve limits` at rung AL.12): DHAT's peak over the
+/// scale ladder's mesh family with the checks, 389,818,272 B at 262,144
+/// facets and 102,360,987 B at 65,536, a slope of
+/// `(389,818,272 - 102,360,987) / 196,608`.  The run's tree holds
+/// `stl::FACET_BYTES` (429) a facet, which the mesh cap counts; the checks'
+/// guide judgment holds this much beside it for a mesh under a guide, so a
+/// scene under the cap can peak at their ratio to it (some 3.4 times)
+/// during `involve check`.
+pub const FACET_HEAP_CHECKS: u64 = (389_818_272 - 102_360_987) / 196_608;
+
+// Both above the heap's figures they stand beside: the tree's `FACET_BYTES` and the checks'
+// `FACET_HEAP_CHECKS`, so the reckoning never counts less than the heap it maps.
+const _: () = assert!(
+    FACET_ADDRESS_RUN > involve_scene::stl::FACET_BYTES && FACET_ADDRESS_CHECKS > FACET_HEAP_CHECKS
+);
 
 /// The process's address-space limit, as `/proc/self/limits` states it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -128,6 +139,7 @@ mod tests {
     fn the_slopes_are_their_measurements() {
         assert_eq!(FACET_ADDRESS_CHECKS, 1876);
         assert_eq!(FACET_ADDRESS_RUN, 446);
+        assert_eq!(FACET_HEAP_CHECKS, 1462);
         // every measured point is under its need: the reckoning never counts low there
         for (n, with, without) in ADDRESS_MEASURED {
             assert!(need(n, true) >= with << 10, "{n} with the checks");
