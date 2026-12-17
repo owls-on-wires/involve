@@ -566,10 +566,13 @@ usage: involve limits [--json]
 
 Prints every bound a scene is held to (the field, the unit, the least and
 the largest value, whether the least is allowed, the reason), the formats'
-versions read and written, involve run's defaults and caps, involve
-export's bounds, the solver's tolerances, the design check's thresholds,
-the viewer's server bounds and the exit statuses.  Each value is the
-constant the code enforces.
+versions read and written, a scene's meshes' bounds, involve run's
+defaults and caps, involve export's bounds, the solver's tolerances, the
+start checks' bounds, the design check's thresholds, the fitter's rules,
+the viewer's server bounds, what this release measured of a scene's cost
+as it grows (scale) and the exit statuses.  Every value but the scale
+section's is the constant the code enforces; the scale section's are
+measurements, each held by a test to the measurement it comes from.
 docs/limits.md says what each key is; a key, once printed, is never
 renamed or dropped.
 
