@@ -28094,7 +28094,7 @@ fn a_capstan_into_a_short_span_slips_with_no_step_halved() {
     print!("{}", table(&[&row], t0));
     assert!(
         row.pass(),
-        "{name}: {} steps halved at h, where the capstan's node row stands at its float \
+        "{name}: {} halvings, where the capstan's node row stands at its float \
          resolution ({rho:e} N), which no halving lowers: the derived count is 0",
         out.run.halvings
     );
