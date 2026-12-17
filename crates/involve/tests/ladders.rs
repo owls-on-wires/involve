@@ -28100,6 +28100,72 @@ fn a_capstan_into_a_short_span_slips_with_no_step_halved() {
     );
 }
 
+/// `docs/model.md`'s "The step" quotes [`CapstanShortSpan`]'s figures (rung
+/// AL.13: the pass line's item, AL.6's verifier's note 2): the capstan's
+/// turns, its factor e, the span's rest length, the cord's `EA`, the span's
+/// own resolution `EA / L0 ulp(s)` and the node row's rho, each computed
+/// here from the scene by [`CapstanShortSpan::floor`] (the derivation the
+/// red case's test reads) and held to the page as the page writes it, and
+/// the order the sentence states (the span's own under `newton_tol`, rho
+/// over it).  A figure moved on the page or in the scene fails here.
+#[test]
+fn the_step_pages_capstan_figures_are_capstan_short_spans() {
+    const WORDS: [&str; 13] = [
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "eleven", "twelve",
+    ];
+    let name = "capstan_short_span";
+    let sc = read_json(&folder(name).join("scene.json"));
+    let (h, tol) = (step_of(&sc), newton_tol_of(&sc));
+    let (rho, e, stiff, l0, ulp) = CapstanShortSpan::floor(&sc, h);
+    let cab = cable0(&sc);
+    let ea = num(path(cab, &["EA"]));
+    // the page writes the cord's EA as the span's stiffness: it holds where
+    // the cord is undamped, EA (1 + beta / h) = EA to the bit
+    assert!(
+        stiff.to_bits() == ea.to_bits(),
+        "{name}: the cord is damped ({stiff} N against EA {ea} N), the page's EA is not the \
+         span's stiffness"
+    );
+    let turns = num(path(&arr(path(cab, &["nodes"]))[1], &["turns"]));
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a via's whole turns, written as a word"
+    )]
+    let turns_word = WORDS
+        .get(turns as usize)
+        .filter(|_| turns.fract() == 0.0)
+        .unwrap_or_else(|| panic!("{name}: the capstan's turns {turns} have no word"));
+    let own = stiff / l0 * ulp;
+    let said = format!(
+        "(the ladder case `{name}`: a capstan via of {turns_word} turns, its factor e {e:.0}, \
+         into a {:.2} mm span of a cord of `EA` {ea} N: {e:.0} times {own:.1e} N, {rho:.1e} N, \
+         where the span's own {own:.1e} N read finer than the tolerance",
+        l0 * 1e3
+    );
+    println!(
+        "{name}: turns {turns}, e {e:.4}, L0 {l0:.6e} m, EA {ea} N, span's own {own:.4e} N, \
+         rho {rho:.4e} N, newton_tol {tol:e} N\n  the page's: {said}"
+    );
+    assert!(
+        own < tol && rho > tol,
+        "{name}: the span's own {own:e} N and rho {rho:e} N against newton_tol {tol:e} N: the \
+         page's 'finer than the tolerance' no longer holds"
+    );
+    let page = std::fs::read_to_string(involve_testkit::repo_root().join("docs/model.md")).unwrap();
+    let at = page
+        .find("\n## The step\n")
+        .expect("docs/model.md's \"The step\"");
+    let section = &page[at + 1..];
+    let section = &section[..section[1..].find("\n## ").map_or(section.len(), |n| n + 1)];
+    let flat = section.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        flat.contains(&said),
+        "docs/model.md's \"The step\" no longer says {name}'s figures as its scene gives them: {said}"
+    );
+}
+
 // -- the harness -----------------------------------------------------------------------------------------
 
 #[test]

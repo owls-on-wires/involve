@@ -3477,11 +3477,14 @@ every equation balances there, by Newton's method.
   through the rows that read it: a node whose row is the capstan law
   holds one segment's tension times `e^(mu theta)`, so the segment
   resolves to the largest such factor of its two nodes times the above
-  (a capstan via of seven turns, its factor e 95, into a 0.14 mm span of a
-  cord of `EA` 5900 N: 95 times 4.7e-9 N, 4.5e-7 N, where the span's own
-  4.7e-9 N read finer than the tolerance and each such step went down the
-  halving tree; the mast lowering of the 1.7.1 issue took 413 halvings and
-  284 rescues on 1.25.0, fewer than a third of those rescues since), and
+  (the ladder case `capstan_short_span`: a capstan via of seven turns,
+  its factor e 95, into a 0.14 mm span of a cord of `EA` 5900 N: 95 times
+  4.7e-9 N, 4.5e-7 N, where the span's own 4.7e-9 N read finer than the
+  tolerance and each such step went down the halving tree; the mast
+  lowering of the 1.7.1 issue, a capstan into a span as short, halves and
+  rescues fewer steps since: its counts on 1.25.0 and after are a
+  measurement on that issue's scene, recorded in the CHANGELOG's 1.26.0
+  entry, not figures this page gives), and
   such a step stands where every residual is at its float floor or under
   `newton_tol`, as the rescue's Newton judges it. The bodies' positions a
   residual
@@ -3771,7 +3774,9 @@ coarser than the tolerance, the dog's force against the closed form),
 `a_coarse_segment_weighs_its_tension_by_its_nodes_capstan_factor`,
 `tests/ladders/capstan_short_span/` (rung AL.6: a capstan into a 0.14 mm
 span, its slip taken with no step halved,
-`a_capstan_into_a_short_span_slips_with_no_step_halved`),
+`a_capstan_into_a_short_span_slips_with_no_step_halved`; its figures
+on this page derived from its scene,
+`the_step_pages_capstan_figures_are_capstan_short_spans`),
 `indeterminate_pair_takes_the_least_norm_step`,
 `the_floor_line_says_what_the_check_proves`,
 `exit_1_a_run_that_stopped`,
