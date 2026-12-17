@@ -85,7 +85,11 @@ face turned from the others'. One more is 1.24.0's, a stop where a part
 pressed on a face was carried past the face's border (GitHub #18): a pin
 riding up a ramp to its top. Its case runs since 1.24.0, the step split
 where the pin's point reaches the border and the pin let go there
-(`model.md`, "The gap and its normal").
+(`model.md`, "The gap and its normal"). One waits for a fix of 1.27.0's,
+a fault a maker found in 1.25.0 that 1.23.1 did not have (GitHub #33):
+a law closed under a steady load (a wringer's top roller carried by its
+gear's law once the two meet, pressed shut by its spring: the law stays
+closed while the press holds it).
 
 A mechanism may wait for more than one capability, and its row then
 names each, joined by "and". None does today: the snap-fit, which once
@@ -112,8 +116,10 @@ still while its motor's pulley slips under it, whose grip decayed where
 it should hold. Each runs since 1.21.1's fix. So did a fourth that
 waited without missing a number: the four-bar with friction at its
 rocker, whose first step was singular and which stopped at the
-rocker's first reversal, runs since 1.21.1. Each case's own numbers,
-the answer and what the run gives, are in its test.
+rocker's first reversal, runs since 1.21.1. The wringer's gear waits
+so now: its law opens and closes hundreds of times where it should close
+once and stay closed. Each case's own numbers, the answer and what the
+run gives, are in its test.
 
 ## The catalogue
 
@@ -191,6 +197,7 @@ against a damper onto a pad.
 | an escapement-like catch: a pallet lifted off an escape wheel's tooth and let down again, letting the wound wheel go one tooth a lift | none | `escapement_catch` | runs |
 | the same escapement with its pallet let down slowly: the wheel strikes the next tooth's face while the pallet is still coming down, and stops there, one tooth a lift | none | `escapement_strike` | runs |
 | an escapement's wheel held on its type bar's law at gap 0 while a pin of the bar's linkage, laid open a fraction of a micrometre, closes in the first step | none | `law_pin_lay` | runs |
+| a wringer's top roller carried by its gear's law once it meets the bottom roller, pressed shut by its spring: the law closes once and stays closed | a law closed under a steady load | `law_gear_steady` | waits for a law closed under a steady load |
 | a wedge pushed under a pressed follower: the push it takes to lift the follower against the incline's friction, and to hold it as it comes back down | none | `law_wedge` | runs |
 | the same wedge without friction: the push it takes, the same forward and back | none | `law_wedge_smooth` | runs |
 | a wedge left to itself under a pressed follower: under the friction angle it holds, over it the follower drives it back | none | `law_wedge_lock` | runs |

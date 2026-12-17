@@ -499,6 +499,10 @@ const CASES: &[&dyn Case] = &[
     // exhibit 0022, written fresh), red on 1.24.0's step before AI.9 (the step does not
     // converge at the crossing) and green with the step split there and the point let go
     &ContactBorderDrop,
+    // rung AM.2 (1.27.0): the laws' hold and gap rules, item 1's second (#33's law closed under a
+    // steady load, triage 0038), its exhibit's minimal scene, on RED (held by its miss) until rung
+    // AM.3b holds it
+    &LawGearSteady,
 ];
 
 // -- each row's tolerance in its own units (rung AI.6, 1.24.0's item 8, bin (a)) -----------------------
@@ -2706,6 +2710,85 @@ impl Case for SoftJam {
             fric.abs() / (j.mu * j.kappa * l),
             moved,
             regularized_any(out),
+        ]
+    }
+}
+
+// -- the laws' hold and gap rules (rung AM.2, 1.27.0's item 1) ------------------------------------------
+
+/// GitHub #33's minimal scene (triage 0038, a wringer; its meshes dropped, `--no-check` as its
+/// guides have no mesh), cut to 4.5 s (the exhibit's 5.0 s stops on the base at 4.607100 s,
+/// on the law row of `top_gear`, residual 0.0346, 1.21e4 times its floor): two rollers on
+/// sprung slides press a `Cloth` slide between them (contacts `bottom` and `top`, mu 0.5); a
+/// crank's `angle` table turns `BotRoller` through the coupling `crank_gear`, and the law
+/// `top_gear` (a line of slope 1, `>=`) carries `TopRoller` with it once the two meet, the top
+/// roller's yoke pressed down by the bumper `press` under a screw; the scene's `newton_tol` is
+/// 1e-6 (the maker's workaround of 1.21.0).
+/// 1.23.1 closed `top_gear` once, at 2.575 s, and it stayed closed; from 1.24.0 it opens and
+/// closes at sub-millisecond intervals from 3.787 s.  Rung AM.1 bisected the chatter to the
+/// determined rule keeping the stuck contact `top`'s tangent as a holder of the rate the
+/// closed law also holds (8278ed0a, rung AI.7's part A).  Derived:
+///
+/// - **closed under a steady load**: `top_gear`'s law events after its first close, none: a law
+///   that closed and carries its follower at the rate its leader sets stays closed while the
+///   press that holds it shut does not let go (1.23.1's run, the report's "what should
+///   happen"); the guard latch's events (its follower dropped off its step as the cloth passes,
+///   before 2.575 s) are another law's;
+/// - **to its end**: the run's last frame at the scene's duration.
+///
+/// On `RED` (rung AM.2), held by its miss: the run exits 0 and reads, and `top_gear`'s events
+/// after its first close are not none (408 on 1.26.0: 204 opens and 204 closes), until rung
+/// AM.3b holds the law closed and restores the exhibit's duration.
+struct LawGearSteady;
+
+impl LawGearSteady {
+    /// The law the case holds closed: the scene's first.
+    fn law(scene: &Json) -> String {
+        st(&arr(path(scene, &["tendons", "laws"]))[0], "name").to_string()
+    }
+}
+
+impl Case for LawGearSteady {
+    fn name(&self) -> &'static str {
+        "law_gear_steady"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "{}'s law events after its first close, none: closed under a steady load",
+                    Self::law(scene)
+                )),
+                value: 0.0,
+                // a count, held to its integer: a RED row's tolerance is above zero
+                tol: 0.5,
+            },
+            Expected {
+                quantity: "the run's last frame, at its duration (s)",
+                value: num(path(scene, &["scenario", "duration"])),
+                tol: 1e-9,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let law = Self::law(&out.run.scene);
+        let of_law: Vec<_> = out
+            .run
+            .events
+            .iter()
+            .filter(|e| e.monitor == "law_open" || e.monitor == "law_close")
+            .filter(|e| e.detail.iter().any(|(k, v)| k == "law" && *v == law))
+            .collect();
+        let first = of_law
+            .iter()
+            .find(|e| e.monitor == "law_close")
+            .map_or(f64::INFINITY, |e| e.t);
+        vec![
+            of_law.iter().filter(|e| e.t > first).count() as f64,
+            out.run.t[out.run.t.len() - 1],
         ]
     }
 }
@@ -7488,13 +7571,15 @@ fn every_law_case_derives_on_its_scene_and_moved() {
             "law_wedge_smooth",
             "law_wedge_lock",
             "soft_jam",
-            "law_pin_lay"
+            "law_pin_lay",
+            "law_gear_steady"
         ],
-        "the law's thirteen cases (rung Z.3: law_wedge's mu = 0 quantity a case of its own; rung \
+        "the law's fourteen cases (rung Z.3: law_wedge's mu = 0 quantity a case of its own; rung \
          Z.4: ratchet_clicks at a tenth of its output rate and with friction, and the wedges left \
          to themselves; rung Z.8: the escapement-like catch; rung AE.1: issue 0003's escapement, \
          its pallet still coming down at the strike; rung AI.2: #19's jam, the regularized \
-         fallback's; rung AI.6: #25's law held at gap 0 beside a pin laid open)"
+         fallback's; rung AI.6: #25's law held at gap 0 beside a pin laid open; rung AM.2: #33's law \
+         closed under a steady load, on RED)"
     );
     for c in laws {
         let scene = read_json(&folder(c.name()).join("scene.json"));
@@ -27455,8 +27540,10 @@ fn books(case: &dyn Case) -> Vec<Row> {
 /// catch's impulse) and a drag inside a pin loop (its row held beside the
 /// loop's).  Rung AJ.11 (1.23.1): a contact's push in a joint's friction
 /// (GitHub #27: a contact pressing a world slide across its axis, or a
-/// screw along it, in the bound of the joint's friction).
-const CAPABILITIES: [&str; 17] = [
+/// screw along it, in the bound of the joint's friction).  Rung AM.2 (1.27.0): one more, a fix
+/// of 1.27.0's (GitHub #33, a regression of 1.24.0's law row): a law closed under a steady load
+/// (a law that closed and carries its follower stays closed).
+const CAPABILITIES: [&str; 18] = [
     "none",
     "the coupling",
     "the closed loop",
@@ -27474,6 +27561,7 @@ const CAPABILITIES: [&str; 17] = [
     "a lossy mesh's catch",
     "a drag inside a pin loop",
     "a contact's push in a joint's friction",
+    "a law closed under a steady load",
 ];
 
 /// The cases that wait for a capability the model does not have (rung
@@ -27570,7 +27658,9 @@ const RED: &[(&str, &str, &str)] = &[
     // Rung AJ.11 (1.23.1): #27's pair (triage 0031), each red by its own number (each ran, exit
     // 0, read, and its held body slid: the friction row the bound without the contact's push),
     // left in the commit whose world slide and thread read the contact's push
-    // (`Solver::contact_push`), the list empty again
+    // (`Solver::contact_push`), the list empty again.  Rung AM.2 (1.27.0): #33's gear (triage
+    // 0038), held red by its miss (exit 0, its law's events after its first close not none)
+    ("law_gear_steady", "a law closed under a steady load", "after its first close"),
 ];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the
@@ -28888,7 +28978,8 @@ fn the_belt_cases_derive_the_same_moved() {
 /// naming" branch reached through a scene written here, a case's with a
 /// field the format does not have, whose refusal names that field and not
 /// the row's (the row naming it holds, so the branch is not reached by
-/// another refusal).
+/// another refusal); and (rung AM.2) on a case red by its miss (`law_gear_steady`) a
+/// quantity it meets.
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -28920,7 +29011,7 @@ fn a_wrong_red_row_fails_by_name() {
         CAPABILITIES.iter().all(|c| !c.contains(" and ")),
         "no capability's words hold \" and \", RED's joiner: {CAPABILITIES:?}"
     );
-    let wrong: [((&'static str, &str, &str), &str); 29] = [
+    let wrong: [((&'static str, &str, &str), &str); 30] = [
         // (rung U.4) the coupling's cases left RED, so its first case was the closed loop's; (rung
         // W.3) the closed loop's left RED or wait for an output (RED's rows awaiting an output sit
         // with the joint reactions'), so it is the screw joint's, whose refusal names the kind:
@@ -29075,6 +29166,16 @@ fn a_wrong_red_row_fails_by_name() {
                 "escapement_catch",
                 "a law between two coordinates",
                 "the wheel's turn at the end",
+            ),
+            "within its tolerance",
+        ),
+        // (rung AM.2) a case red by its miss (#33's gear): its run's end is met, so a row naming it
+        // is one to take off
+        (
+            (
+                "law_gear_steady",
+                "a law closed under a steady load",
+                "at its duration",
             ),
             "within its tolerance",
         ),

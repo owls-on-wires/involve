@@ -2465,8 +2465,10 @@ fn runners_leave_every_scene_before_them_byte_identical() {
 /// fixed body under two loads); its third attempt adds one more, the same way:
 /// `contact_coplanar_frames` (the mixed-mu tote with one pad's frame turned).  Rung AI.9 adds
 /// the borders family's one, the same way: `contact_border_drop` (#18, a point contact on a
-/// velocity-driven slide's face, a joint spring and a cord between two fixed bodies).
-const EXHIBIT_CASES: [&str; 17] = [
+/// velocity-driven slide's face, a joint spring and a cord between two fixed bodies).  Rung AM.2
+/// (1.27.0) adds the laws' #33, the same way, on `RED` ([`RED_READ`]): `law_gear_steady` (a
+/// law with contacts, a closed belt, a coupling, a screw, bumpers and a joint spring).
+const EXHIBIT_CASES: [&str; 18] = [
     "belt_hold_slip",
     "contact_border_drop",
     "contact_coplanar_four",
@@ -2482,6 +2484,7 @@ const EXHIBIT_CASES: [&str; 17] = [
     "dead_point_rub",
     "drive_drag",
     "fourbar_drag",
+    "law_gear_steady",
     "law_pin_lay",
     "soft_cup",
 ];
@@ -3665,6 +3668,10 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
     // disc) is written as that later version and skipped above (`newer_skipped`), as every walk
     // of a rung before its feature skips it; the joints' walk takes it
     contact_scenes.retain(|n| !(EXHIBIT_CASES.contains(&n.as_str()) && jointed(&ladder_scene(n))));
+    // (rung AM.2) and one with a law or a force law (#33's gear) is written as the later version
+    // and skipped above; the forces' walk takes it
+    contact_scenes
+        .retain(|n| !exhibit_skipped(n, |s, p| since_pin_skipped(s, p) || lawed_skipped(s, p)));
     contact_scenes.sort();
     assert_eq!(with, contact_scenes, "the scenes with a contact");
     assert!(
@@ -3682,13 +3689,14 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
 /// down at the strike; rung AI.2's `soft_jam`, GitHub #19's ratchet jammed
 /// at its face, the regularized fallback's case, its fields all the law's
 /// and before; rung AI.6's `law_pin_lay`, GitHub #25's law held at gap 0
-/// beside a pin laid open, an exhibit's case, [`EXHIBIT_CASES`]), in the
-/// folders' order.
-const LAW_CASES: [&str; 13] = [
+/// beside a pin laid open, an exhibit's case, [`EXHIBIT_CASES`]; rung AM.2's
+/// `law_gear_steady`, GitHub #33's, an exhibit's case on `RED`), in the folders' order.
+const LAW_CASES: [&str; 14] = [
     "cam_lift",
     "cam_liftoff",
     "escapement_catch",
     "escapement_strike",
+    "law_gear_steady",
     "law_pin_lay",
     "law_wedge",
     "law_wedge_lock",
@@ -3761,7 +3769,12 @@ fn a_law_raises_the_version_written() {
         cases, LAW_CASES,
         "rung Z.1's five, Z.3's one, Z.4's three, Z.8's one, AE.1's one and AI.2's one"
     );
-    for name in &cases {
+    // (rung AM.2) an exhibit's case with a later family's fields (#33's gear, its force laws) is
+    // written as that family's version and raised by its walk
+    for name in cases
+        .iter()
+        .filter(|n| !exhibit_skipped(n, since_pin_skipped))
+    {
         let d = ladder_doc(name);
         for v in READ_VERSIONS {
             let mut e = d.clone();
@@ -3978,6 +3991,9 @@ fn laws_leave_every_scene_before_them_byte_identical() {
     with.sort();
     let mut law_scenes = law_cases();
     law_scenes.extend(law_folders("docs/examples"));
+    // (rung AM.2) an exhibit's case with a later family's fields (#33's gear, its force laws
+    // written as their version) is skipped above; the forces' walk takes it
+    law_scenes.retain(|n| !exhibit_skipped(n, since_pin_skipped));
     law_scenes.sort();
     assert_eq!(with, law_scenes, "the scenes with a law");
     assert!(
@@ -4535,7 +4551,10 @@ fn a_belt_raises_the_version_written() {
 /// Rung AJ.11 (1.23.1): #27's pair, `slide_pressed` and `thread_pushed`, on
 /// `RED` and run until the bounds of a world slide and a thread read a
 /// contact's push, and off it in the same rung: the list is empty again.
-const RED_READ: [&str; 0] = [];
+/// Rung AM.2 (1.27.0): #33's gear ([`EXHIBIT_CASES`]) is on `RED` and
+/// reads (its run misses its count), so its scene is walked; it leaves
+/// this list in the commit that takes it off `RED` (rung AM.3b).
+const RED_READ: [&str; 1] = ["law_gear_steady"];
 
 /// AB.1's skip lifted: each [`RED_READ`] case is on `RED`, reads, and is
 /// written as a fixed point; every other `RED` case is still refused by
@@ -4661,6 +4680,9 @@ fn belts_leave_every_scene_before_them_byte_identical() {
     with.sort();
     let mut want = belt_cases();
     want.extend(belted_examples());
+    // (rung AM.2) an exhibit's case with a later family's fields (#33's gear, its force laws
+    // written as their version) is skipped above; the forces' walk takes it
+    want.retain(|n| !exhibit_skipped(n, |s, p| forced_skipped(s, p) || jointed_skipped(s, p)));
     want.sort();
     assert_eq!(with, want, "the scenes with a belt");
     assert!(
@@ -5034,7 +5056,9 @@ fn a_force_law_raises_the_version_written() {
             x => panic!("{x:?}"),
         }
     };
-    let cases = force_cases();
+    // (rung AM.2) the exhibits' cases left out (#33's gear gives force laws beside its law), as
+    // every version walk leaves them
+    let cases = own_fields(force_cases());
     assert_eq!(
         cases,
         ["bumper_settle", "damper_terminal", "magnet_latch"],
