@@ -412,33 +412,88 @@ fn limit_key(section: &str, key: &str) -> f64 {
         .unwrap_or_else(|| panic!("no {section}.{key}"))
 }
 
-/// The address space the dry run of `scene` reckons (with `flags`): its
-/// line's bytes, floor, facets and bytes a facet, held to their sum.
+/// An address-space reckoning as the binary states it (`--dry-run`'s line,
+/// or a refusal's): its bytes, the floor, the facets and their figure, and
+/// with the start checks the largest guide's samples and theirs, held to
+/// their sum.
 #[cfg(target_os = "linux")]
-fn reckoned(scene: &std::path::Path, flags: &[&str]) -> (u64, u64, u64, u64, String) {
+#[derive(Debug)]
+struct Reckoning {
+    need: u64,
+    floor: u64,
+    facets: u64,
+    per: u64,
+    samples: u64,
+    per_sample: u64,
+    line: String,
+}
+
+#[cfg(target_os = "linux")]
+impl Reckoning {
+    /// The reckoning in `text`, from its `address space ` on: "277.1 MB
+    /// (277086208 B: the floor 154140672 B, 65536 facets x 1876 B and the
+    /// largest guide's 42420 samples x 165 B, with the start checks) ..." or,
+    /// without the checks, "... the floor F B and N facets x P B, without
+    /// ...".
+    fn read(text: &str) -> Self {
+        let line = text.split_once("address space ").map_or_else(
+            || panic!("no address space reckoning:\n{text}"),
+            |(_, r)| r.lines().next().unwrap_or_default().to_string(),
+        );
+        let after = |key: &str| -> Option<u64> {
+            let r = line.split(key).nth(1)?;
+            r.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
+        };
+        // the number just before `word`
+        let before = |word: &str| -> Option<u64> {
+            let l = line.split(word).next()?;
+            let digits: String = l
+                .chars()
+                .rev()
+                .take_while(char::is_ascii_digit)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect();
+            digits.parse().ok()
+        };
+        let need = after("(").unwrap_or_else(|| panic!("{line}"));
+        let floor = after("the floor ").unwrap_or_else(|| panic!("{line}"));
+        let facets = before(" facets x ").unwrap_or_else(|| panic!("{line}"));
+        let per = after(" facets x ").unwrap_or_else(|| panic!("{line}"));
+        let (samples, per_sample) = if line.contains(" samples x ") {
+            (
+                before(" samples x ").unwrap_or_else(|| panic!("{line}")),
+                after(" samples x ").unwrap_or_else(|| panic!("{line}")),
+            )
+        } else {
+            (0, 0)
+        };
+        assert_eq!(need, floor + facets * per + samples * per_sample, "{line}");
+        Self {
+            need,
+            floor,
+            facets,
+            per,
+            samples,
+            per_sample,
+            line,
+        }
+    }
+}
+
+/// The address space the dry run of `scene` reckons (with `flags`).
+#[cfg(target_os = "linux")]
+fn reckoned(scene: &std::path::Path, flags: &[&str]) -> Reckoning {
     let mut c = bin(&[&"run", &scene, &"--dry-run"]);
     c.args(flags);
     let (code, out, e) = involve(&mut c);
     assert_eq!(code, Some(0), "{e}");
     let line = out
         .lines()
-        .find_map(|l| l.split_once(": address space ").map(|(_, r)| r.to_string()))
+        .find(|l| l.contains(": address space "))
         .unwrap_or_else(|| panic!("no address space line:\n{out}"));
-    // "277.1 MB (277086208 B: the floor 154140672 B and 65536 facets x 1876 B, with ..."
-    let num = |after: &str| -> u64 {
-        let r = line
-            .split(after)
-            .nth(1)
-            .unwrap_or_else(|| panic!("{after:?} in {line}"));
-        r.split(|c: char| !c.is_ascii_digit())
-            .next()
-            .unwrap()
-            .parse()
-            .unwrap()
-    };
-    let (need, floor, facets, per) = (num("("), num("the floor "), num(" B and "), num(" x "));
-    assert_eq!(need, floor + facets * per, "{line}");
-    (need, floor, facets, per, line)
+    Reckoning::read(line)
 }
 
 /// The address space taken from the process (rung AL.12's second drill,
@@ -455,6 +510,11 @@ fn reckoned(scene: &std::path::Path, flags: &[&str]) -> (u64, u64, u64, u64, Str
 /// reckoning counts the run's figure alone, says so.
 #[cfg(target_os = "linux")]
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one drill: the reckoning held to its keys, then refused under it and run at it, \
+              with the checks and without"
+)]
 fn a_run_under_ulimit_v_is_refused_by_name_or_runs_as_its_reckoning_says() {
     let Some(()) = full_tier_only() else {
         return;
@@ -474,8 +534,29 @@ fn a_run_under_ulimit_v_is_refused_by_name_or_runs_as_its_reckoning_says() {
     )]
     let key = |section: &str, k: &str| limit_key(section, k) as u64;
     for (flags, checks) in [(&[][..], true), (&["--no-check"][..], false)] {
-        let (need, floor, counted, per, line) = reckoned(&sc, flags);
+        let Reckoning {
+            need,
+            floor,
+            facets: counted,
+            per,
+            samples,
+            per_sample,
+            line,
+        } = reckoned(&sc, flags);
         assert_eq!(counted, facets, "{line}");
+        // the drum's barrel, the one guide, with the checks: its first pass and the dense pass's
+        // cap beside it (it is curved and its dense count is within the cap)
+        let dense = key("start", "guide_dense_most");
+        assert!(
+            if checks {
+                samples > dense
+                    && samples < 2 * dense
+                    && per_sample == key("start", "guide_sample_address")
+            } else {
+                samples == 0 && !line.contains("samples")
+            },
+            "{line}"
+        );
         assert_eq!(floor, key("run", "address_floor"), "{line}");
         assert!(
             if checks {
@@ -538,7 +619,8 @@ fn a_run_under_ulimit_v_is_refused_by_name_or_runs_as_its_reckoning_says() {
         assert_eq!(names(&out), run_files("scene.isim"));
         println!(
             "{n} facets{}: reckoned {need} B (the floor {floor} B and {per} B a facet): \
-             ulimit -v {under} KiB refused 2 by name, {at} KiB ran 0",
+             ulimit -v {under} KiB refused 2 by name, {at} KiB ran 0 (the largest guide's \
+             {samples} samples)",
             if checks {
                 ", with the start checks"
             } else {
@@ -546,6 +628,95 @@ fn a_run_under_ulimit_v_is_refused_by_name_or_runs_as_its_reckoning_says() {
             }
         );
     }
+}
+
+/// A small mesh under a large guide (attempt 2's verifier's question 2,
+/// Linux): `tests/smoke/T1/stop` with a cylinder guide of radius 0.15 m
+/// over -0.5 to 0.5 m added, off its meshes (24 facets), 10,481,905 samples (under
+/// `start.guide_samples_most`).  Counted by its facets alone the reckoning
+/// was 154 MB, and `involve check` aborted (134) under `ulimit -v 400000`;
+/// the guide's samples are now counted at `start.guide_sample_address`,
+/// so one KiB under the reckoning it is refused by name before any mesh is
+/// read (2, offering `--no-check`), and at it the checks judge the guide to
+/// the end and refuse it for being off its mesh (2, `guide_off_mesh`):
+/// never 134.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_large_guide_on_a_small_mesh_is_reckoned_by_its_samples() {
+    let Some(()) = full_tier_only() else {
+        return;
+    };
+    let d = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "al12-samples");
+    for f in ["scene.json", "A.stl", "B.stl"] {
+        let from = involve_testkit::smoke_dir().join("T1/stop").join(f);
+        if from.exists() {
+            std::fs::copy(&from, d.join(f)).unwrap();
+        }
+    }
+    let text = std::fs::read_to_string(d.join("scene.json")).unwrap();
+    let guide = r#"{"kind": "cylinder", "name": "big", "point": [0, 0, 0], "axis": [0, 0, 1], "ref": [1, 0, 0], "radius": 0.15, "z0": -0.5, "z1": 0.5}"#;
+    // T1/stop's first body's guides: the face `land`, then the cylinder
+    let text = text.replacen("\"guides\": [", &format!("\"guides\": [{guide}, "), 1);
+    let sc = d.join("big.json");
+    std::fs::write(&sc, text).unwrap();
+    // the reckoning as the refusal states it, under a limit far below it (the binary starts)
+    let probe = 1 << 18;
+    let (code, _, e) = involve(&mut under_ulimit_v(
+        probe,
+        &format!("check '{}'", sc.display()),
+    ));
+    assert_eq!(code, Some(2), "{e}");
+    let r = Reckoning::read(&e);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the keys are whole numbers far below 2^53, exact in f64"
+    )]
+    let key = |section: &str, k: &str| limit_key(section, k) as u64;
+    assert_eq!(r.samples, 10_481_905, "{}", r.line);
+    assert!(
+        r.samples <= key("start", "guide_samples_most"),
+        "{}",
+        r.line
+    );
+    assert_eq!(
+        r.per_sample,
+        key("start", "guide_sample_address"),
+        "{}",
+        r.line
+    );
+    assert_eq!(r.floor, key("run", "address_floor"), "{}", r.line);
+    let under = r.need.div_ceil(1024) - 1;
+    let (code, o, e) = involve(&mut under_ulimit_v(
+        under,
+        &format!("check '{}'", sc.display()),
+    ));
+    assert_eq!(code, Some(2), "{e}");
+    assert!(
+        e.starts_with(&format!(
+            "involve check: {}: refused: the process's address space is limited",
+            sc.display()
+        )) && e.contains("or run with --no-check"),
+        "{e}"
+    );
+    assert_eq!(o, "");
+    let at = r.need.div_ceil(1024);
+    let (code, o, e) = involve(&mut under_ulimit_v(
+        at,
+        &format!("check '{}'", sc.display()),
+    ));
+    assert_eq!(code, Some(2), "{o}{e}");
+    assert!(
+        format!("{o}{e}").contains("guide_off_mesh: ")
+            && format!("{o}{e}").contains("samples=10481905")
+            && !e.contains("address space is limited"),
+        "{o}{e}"
+    );
+    println!(
+        "a guide of {} samples on {} facets: reckoned {} B ({} B a sample): ulimit -v {under} KiB \
+         refused 2 by name, {at} KiB judged to the end (2, guide_off_mesh)",
+        r.samples, r.facets, r.need, r.per_sample
+    );
 }
 
 /// Which bound [`at_bounds`] sets one past its most (the scene is then
