@@ -768,3 +768,7 @@ AL.12,197.40,16d670e3
 # 1.93 s), at ac53e715: the at-bounds guide refused before a sample is made,
 # where attempt 1's drill sampled a small one. Not budgets.
 AL.12,1.79,ac53e715
+# AL.12's third attempt: the same command, now six tests, the median of
+# three (2.97, 2.98, 3.00 s), at e29ec4f4: the large guide's drill judges
+# its 10,481,905 samples once under its reckoning. Not budgets.
+AL.12,2.98,e29ec4f4
