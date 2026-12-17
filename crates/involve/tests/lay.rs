@@ -728,6 +728,13 @@ fn an_option_given_as_a_file_is_refused_by_name() {
 /// one row (the front's and the side's) then cannot meet, their views
 /// being apart by the band.  The picture was looked at, rendered by
 /// headless Chromium, for 5-drum and 20-belt.
+///
+/// And each label's font, in the picture's own pixels as shown at its
+/// `width` and `height`, is at least `LABEL_FLOOR_PX` (rung AL.13: sized
+/// to its view alone, 5-drum's side label was about 7 px), its text one of
+/// its view's `labels` (a view too narrow for the long one at the floor
+/// written a shorter one, not smaller).  5-drum looked at again under
+/// headless Chromium at its own 321 by 960: the side's label reads.
 #[test]
 fn each_views_label_fits_its_view() {
     let dir = std::env::temp_dir().join(format!("involve-lay-labels-{}", std::process::id()));
@@ -763,9 +770,25 @@ fn each_views_label_fits_its_view() {
             .map(|x| x.parse().unwrap())
             .collect();
         let (page_w, page_h) = (view_box[2], view_box[3]);
+        // pixels a metre as shown: SVG's default xMidYMid meet
+        let shown = (num(svg_tag, "width") / page_w).min(num(svg_tag, "height") / page_h);
         let mut seen = 0;
         for (at, _) in svg.match_indices("<text ") {
             let text = svg[at..].split('>').next().unwrap();
+            let words = svg[at..][text.len() + 1..].split('<').next().unwrap();
+            let group = &svg[svg[..at].rfind("<g data-view=").unwrap()..at];
+            let view = involve_cli::lay::VIEWS
+                .into_iter()
+                .find(|(v, h, u)| {
+                    attr(group, "data-view") == Some(v)
+                        && attr(group, "data-across") == Some(["x", "y", "z"][*h])
+                        && attr(group, "data-up") == Some(["x", "y", "z"][*u])
+                })
+                .unwrap_or_else(|| panic!("{name}: {group}"));
+            assert!(
+                involve_cli::lay::labels(view.0, view.1, view.2).contains(&words.to_string()),
+                "{name}: {words:?} is not one of {view:?}'s labels"
+            );
             let after = &svg[at..];
             let rect = after[after.find("<rect ").unwrap()..]
                 .split('>')
@@ -780,7 +803,13 @@ fn each_views_label_fits_its_view() {
             let (left, top, width) = (num(rect, "x"), num(rect, "y"), num(rect, "width"));
             assert_eq!(attr(text, "lengthAdjust"), Some("spacingAndGlyphs"));
             println!(
-                "{name}: label at {x:.4} runs {run:.4} m in a view {width:.4} m wide, font {size:.4} m"
+                "{name}: {words:?} at {x:.4} runs {run:.4} m in a view {width:.4} m wide, \
+                 font {size:.4} m, {:.2} px shown",
+                size * shown
+            );
+            assert!(
+                size * shown >= involve_cli::lay::LABEL_FLOOR_PX,
+                "{name}: {text} below the floor at {shown} px a metre"
             );
             assert!(
                 x >= left && x + run <= left + width,

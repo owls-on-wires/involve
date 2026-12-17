@@ -382,6 +382,16 @@ const BAND: f64 = 0.12;
 /// the page).
 const GLYPH: f64 = 0.6;
 
+/// The smallest font a label is drawn at, in the picture's own pixels
+/// (shown at its `width` and `height`) (rung AL.13): at CSS's 96 px to the
+/// inch, 10 px is 10 * 72 / 96 = 7.5 pt, about the smallest type set to be
+/// read (a footnote's 7-8 pt).  Sized only to its view, 5-drum's side
+/// label was drawn at about 7 px (`each_views_label_fits_its_view`'s
+/// font times the picture's pixels a metre, before this rung) and read
+/// as specks.  A label that would be smaller is
+/// written shorter instead ([`labels`]), never smaller.
+pub const LABEL_FLOOR_PX: f64 = 10.0;
+
 /// The extent of a lay with none (one point, or no cords): a centimetre,
 /// so the picture still has a size.
 const POINT_EXTENT: f64 = 0.01;
@@ -500,21 +510,54 @@ impl Frame {
     }
 }
 
-/// A view's label: "front: x across, z up (m)".
-fn label(name: &str, h: usize, v: usize) -> String {
-    format!("{name}: {} across, {} up (m)", AXES[h], AXES[v])
+/// A view's labels, longest first: "front: x across, z up (m)", then
+/// "front: x, z up (m)", then "front (m)" (rung AL.13: a view too narrow
+/// for the first at [`LABEL_FLOOR_PX`] takes the next; the view's axes
+/// are its group's `data-across` and `data-up` whichever is written).
+#[must_use]
+pub fn labels(name: &str, h: usize, v: usize) -> [String; 3] {
+    [
+        format!("{name}: {} across, {} up (m)", AXES[h], AXES[v]),
+        format!("{name}: {}, {} up (m)", AXES[h], AXES[v]),
+        format!("{name} (m)"),
+    ]
 }
 
-/// A label's font size and its run (m): 0.45 of the band, or less so that
-/// its characters at [`GLYPH`] ems each fit `width`, its view's.
+/// A view's label, its font size and its run (m): the longest of
+/// [`labels`] whose font, 0.45 of the band or less so that its characters
+/// at [`GLYPH`] ems each fit `width` (its view's), is at least
+/// [`LABEL_FLOOR_PX`] at `shown` pixels a metre (rung AL.13).  The last
+/// always is (`every_views_shortest_label_fits_at_the_floor`); were it
+/// not, it is taken at the size that fits.
 #[expect(
     clippy::cast_precision_loss,
     reason = "a label's few dozen characters, exact in f64"
 )]
-fn label_size(label: &str, band: f64, width: f64) -> (f64, f64) {
-    let n = label.chars().count() as f64;
-    let size = (0.45 * band).min(width / (n * GLYPH));
-    (size, (n * GLYPH * size).min(width))
+fn label_size(
+    (name, h, v): (&str, usize, usize),
+    band: f64,
+    width: f64,
+    shown: f64,
+) -> (String, f64, f64) {
+    let sized = |label: String| {
+        let n = label.chars().count() as f64;
+        let size = (0.45 * band).min(width / (n * GLYPH));
+        let length = (n * GLYPH * size).min(width);
+        (label, size, length)
+    };
+    let mut tried = labels(name, h, v).map(sized);
+    let at = tried
+        .iter()
+        .position(|(_, size, _)| size * shown >= LABEL_FLOOR_PX)
+        .unwrap_or(tried.len() - 1);
+    std::mem::take(&mut tried[at])
+}
+
+/// The picture's pixels a metre as shown at its `width` and `height`
+/// (each rounded to a pixel as written, so the smaller of the two
+/// ratios to the `viewBox`, as SVG's default `xMidYMid meet` scales it).
+fn shown(page_w: f64, page_h: f64, px: f64) -> f64 {
+    ((page_w * px).round() / page_w).min((page_h * px).round() / page_h)
 }
 
 impl Lay {
@@ -589,19 +632,20 @@ impl Lay {
             num(page_w),
             num(page_h)
         );
+        let shown = shown(page_w, page_h, px);
         for (&view, &place) in VIEWS.iter().zip(&frame.boxes()) {
-            self.view(&mut s, &frame, view, place, &rings);
+            self.view(&mut s, (&frame, shown), view, place, &rings);
         }
         let _ = writeln!(s, "</svg>");
         Ok(s)
     }
 
-    /// One view: its label, its box, and in its flipping group the circles,
-    /// then the cords over them.
+    /// One view: its label (sized at `shown` pixels a metre), its box,
+    /// and in its flipping group the circles, then the cords over them.
     fn view(
         &self,
         s: &mut String,
-        frame: &Frame,
+        (frame, shown): (&Frame, f64),
         (name, h, v): (&str, usize, usize),
         (left, top, tx, ty): (f64, f64, f64, f64),
         rings: &[(usize, usize, Ring)],
@@ -612,7 +656,7 @@ impl Lay {
             "<g data-view=\"{name}\" data-across=\"{}\" data-up=\"{}\">",
             AXES[h], AXES[v]
         );
-        let (size, length) = label_size(&label(name, h, v), band, frame.width(h));
+        let (label, size, length) = label_size((name, h, v), band, frame.width(h), shown);
         let _ = writeln!(
             s,
             "<text x=\"{}\" y=\"{}\" font-family=\"sans-serif\" font-size=\"{}\" \
@@ -622,7 +666,7 @@ impl Lay {
             num(top - 0.3 * band),
             num(size),
             num(length),
-            label(name, h, v)
+            label
         );
         let _ = writeln!(
             s,
@@ -786,6 +830,33 @@ pub fn untendoned(scene: &str, json: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every view's shortest label fits its view at [`LABEL_FLOOR_PX`]
+    /// in the narrowest view a lay can have (rung AL.13), so no label is
+    /// drawn below the floor: with the largest extent 1, a view is at
+    /// least its two pads wide (`2 PAD`) and the page at most two bands
+    /// and two padded extents long (`2 BAND + 2 (1 + 2 PAD)`, its height;
+    /// its width a band less), and at least `BAND + 4 PAD` (its width)
+    /// either way, so the picture shows at least `PIXELS` over the
+    /// longest a metre, less the half pixel its `width` is rounded by
+    /// over the shortest.
+    #[test]
+    fn every_views_shortest_label_fits_at_the_floor() {
+        let longest = 2.0 * BAND + 2.0 * (1.0 + 2.0 * PAD);
+        let shortest = BAND + 4.0 * PAD;
+        let shown = (PIXELS * shortest / longest - 0.5) / shortest;
+        for view in VIEWS {
+            let (label, size, length) = label_size(view, BAND, 2.0 * PAD, shown);
+            println!(
+                "{}: {label:?} at {:.2} px, {length:.4} of {:.4}",
+                view.0,
+                size * shown,
+                2.0 * PAD
+            );
+            assert!(size * shown >= LABEL_FLOOR_PX, "{label:?}");
+            assert!(length <= 2.0 * PAD, "{label:?}");
+        }
+    }
 
     /// Every key of `v`, at every level, into `found`.
     fn keys(v: &Json, found: &mut Vec<String>) {
