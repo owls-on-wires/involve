@@ -3470,10 +3470,13 @@ every equation balances there, by Newton's method.
   taut segment's tension resolves no finer than `newton_tol`: one double
   of the material coordinate at its ends moves it by `EA` / L0 times
   one plus `damping` / h, times that double, `newton_tol` or more, and
-  that does not fall as the step is halved (a cord with an `EA` of a
-  million newtons and a segment of 0.14 mm at 0.16 m of cord resolves to
-  2e-7 N, twenty times the default `newton_tol`; halving it to the
-  floor took each step 511 solves). Since 1.26.0 that tension is read
+  that does not fall as the step is halved (the fuzz input rung C.2
+  found, the smoke subset's `r4_broken` with a cord's `EA` raised to a
+  million newtons, is such a step: before rung C.2 each of its steps went
+  down its whole halving tree, every part failing; its segment's
+  resolution and its count of solves are a measurement on that input,
+  recorded beside `a_cord_too_stiff_for_newton_tol_is_not_halved_to_the_floor`,
+  not figures this page gives). Since 1.26.0 that tension is read
   through the rows that read it: a node whose row is the capstan law
   holds one segment's tension times `e^(mu theta)`, so the segment
   resolves to the largest such factor of its two nodes times the above
