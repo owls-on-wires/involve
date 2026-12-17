@@ -614,24 +614,3 @@ fn the_fuzz_corpus_holds_every_shape() {
     assert_eq!(valid, 2 * FORMS.len(), "each form as given and as written");
     assert_eq!(refused, refusals().len());
 }
-
-/// `STABILITY.md` quotes this file's counts as they are: its forms, its
-/// refusals and its corpus inputs (AH.3's verifier's note 5: a count the
-/// page transcribes is held by a test, as `stability_counts_every_range_bound`
-/// holds the bounds').
-#[test]
-fn stability_quotes_the_shapes_counts() {
-    let page = std::fs::read_to_string(root().join("STABILITY.md")).unwrap();
-    for want in [
-        format!("{} forms read typed", FORMS.len()),
-        format!("{} refusals at their fields", refusals().len()),
-        format!(
-            "{} inputs held by `the_fuzz_corpus_holds_every_shape`",
-            corpus_inputs().len()
-        ),
-        format!("{} forms as given", FORMS.len()),
-        format!("its {} refusals", refusals().len()),
-    ] {
-        assert!(page.contains(&want), "STABILITY.md says {want:?}");
-    }
-}

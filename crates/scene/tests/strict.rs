@@ -11,8 +11,7 @@
 //!   object (`true` or `false` only, as a cord's `closed`);
 //! - no committed `*.json` scene gives it (ground rule 2: every existing
 //!   scene, example, ladder scene and oracle reads and writes as before);
-//! - the scene reader's fuzz corpus holds each form and each refusal, and
-//!   `STABILITY.md` quotes this file's counts.
+//! - the scene reader's fuzz corpus holds each form and each refusal.
 
 #![allow(
     clippy::unwrap_used,
@@ -294,22 +293,4 @@ fn the_fuzz_corpus_holds_every_strict() {
     );
     assert_eq!(valid, 2 * FORMS.len(), "each form as given and as written");
     assert_eq!(refused, refusals().len());
-}
-
-/// `STABILITY.md` quotes this file's counts as they are: its forms, its
-/// refusals and its corpus inputs.
-#[test]
-fn stability_quotes_the_strict_counts() {
-    let page = std::fs::read_to_string(root().join("STABILITY.md")).unwrap();
-    for want in [
-        format!("{} forms as given and as written", FORMS.len()),
-        format!("its {} refusals", refusals().len()),
-        format!(
-            "{} inputs held by `the_fuzz_corpus_holds_every_strict`",
-            corpus_inputs().len()
-        ),
-        format!("written as version {STRICT_SCENE_VERSION}"),
-    ] {
-        assert!(page.contains(&want), "STABILITY.md says {want:?}");
-    }
 }

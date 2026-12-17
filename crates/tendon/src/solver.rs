@@ -14403,7 +14403,7 @@ mod law_tests {
         assert!(rt.iter().map(|v| v * v).sum::<f64>() < merit);
     }
 
-    /// The tunnelling stop `STABILITY.md` names (rung Z.3's
+    /// The tunnelling stop (rung Z.3's
     /// `Solver::law_passed`; rung Z.4 for Z.3's verify, minor note 7, which
     /// found no test reaching it): a wheel turning so fast that even the
     /// halving's floor, h / 2^`HALVINGS`, carries `q_a` past two whole

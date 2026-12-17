@@ -4340,8 +4340,7 @@ mod tests {
     /// at efficiency 1 (and refused a lossy one, which rung U.4 runs, its c =
     /// 1 / eta - 1), and refuses a pose its pitch radii do not fit
     /// (`MESH_FIT`) by name; the gears' rho is derived from the radii
-    /// and the pose: -0.01 / 0.02 outside each other on parallel axes.  The
-    /// name is U.2's, which `STABILITY.md`'s scene row cites.
+    /// and the pose: -0.01 / 0.02 outside each other on parallel axes.
     #[test]
     fn a_coupling_is_refused_by_name() {
         let scene = |gear_y: f64, couplings: &str| {

@@ -1,5 +1,5 @@
-# Involve's fuzz targets (rung V.3): one per reader, run by cargo-fuzz
-# (libFuzzer) on a nightly toolchain - `fuzz/README.md` says how, and which
+# Involve's fuzz targets: one per reader, run by cargo-fuzz
+# (libFuzzer) on a nightly toolchain; `fuzz/README.md` says how, and which
 # toolchain.  A crate of its own, outside the workspace (the root
 # Cargo.toml excludes it): libFuzzer's instrumentation needs nightly flags
 # the workspace's stable build does not take, and its dependencies
@@ -7,7 +7,7 @@
 # Its own Cargo.lock is committed, as the workspace's is.
 [package]
 name = "involve-fuzz"
-description = "Fuzz targets for Involve's readers (Involve, rung V.3, 1.0.0)"
+description = "Fuzz targets for Involve's readers"
 version = "0.0.0"
 license = "Apache-2.0"
 edition = "2024"
@@ -35,8 +35,7 @@ unimplemented = "deny"
 allow_attributes_without_reason = "deny"
 
 [dependencies]
-# libFuzzer's driver and the `fuzz_target!` macro (cargo-fuzz's own pair;
-# rung V.3's record).  Pinned exactly, as the workspace's crates are.
+# libFuzzer's driver and the `fuzz_target!` macro (cargo-fuzz's own pair).  Pinned exactly, as the workspace's crates are.
 libfuzzer-sys = "=0.4.13"
 # Structure-aware inputs: a mutation of a valid scene, a request
 # (`scene_mutate`, `api`).  The version libfuzzer-sys depends on.
@@ -46,14 +45,14 @@ involve-container = { path = "../crates/container" }
 involve-viewer = { path = "../crates/viewer" }
 involve-tendon = { path = "../crates/tendon" }
 # `involve export`'s argument parser, frame-range reader and number form
-# (rung AG.4, `export_args`).  Without the default `gpu` feature: no wgpu,
+# (`export_args`).  Without the default `gpu` feature: no wgpu,
 # which the fuzzing never reaches.
 involve-cli = { path = "../crates/cli", default-features = false }
-# The guide sampler and its total bound (rung AL.12, `guides`): the start
+# The guide sampler and its total bound (`guides`): the start
 # check's `sample` and `sample_count`, which the command reaches through the
 # cli crate.
 involve-monitors = { path = "../crates/monitors" }
-# The address-space limit's reader (rung AL.12, `limits`):
+# The address-space limit's reader (`limits`):
 # `involve_output::address::parse_limits` over `/proc/self/limits`' text.
 involve-output = { path = "../crates/output" }
 

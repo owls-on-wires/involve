@@ -1,4 +1,4 @@
-//! Resource exhaustion that no other test reaches (rung V.6, `STABILITY.md`):
+//! Resource exhaustion that no other test reaches:
 //! the process's file descriptors.  A run with only a handful of
 //! descriptors either runs or stops with exit 74 naming the file it could
 //! not open, never a panic; a server out of descriptors leaves the
@@ -7,8 +7,7 @@
 //! resets them once descriptors are free, and goes on serving.  The limit is set with the shell's `ulimit
 //! -n` before `exec`, so the binary itself starts under it.
 //!
-//! Rung AL.12 (1.26.0's item 5) adds the drills the tree lacked, in the full
-//! tier, each a line of `STABILITY.md`'s section 4:
+//! 1.26.0 adds the drills the tree lacked, in the full tier:
 //!
 //! - the process killed (SIGKILL, no handler runs) mid-solve, at the pause
 //!   hook's step: nothing under a final name, no `.part`, and the next run
@@ -174,7 +173,7 @@ fn server_out_of_descriptors(spare: u32) {
     // free them.  The waiting connection is then answered, or, when the
     // server took it while out of descriptors (accepted, but its second
     // handle could not be made), reset: either within the 10 s, never a
-    // hang (STABILITY.md says so)
+    // hang
     held.clear();
     let t0 = Instant::now();
     last.set_read_timeout(Some(Duration::from_secs(10)))

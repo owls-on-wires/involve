@@ -852,21 +852,3 @@ fn the_fuzz_corpus_holds_every_display_field() {
     );
     assert_eq!(valid, 2 * CASES.len(), "each case as given and as written");
 }
-
-/// `STABILITY.md` quotes this file's counts as they are (AH.3's verifier's
-/// note 5, rung AH.8): its cases, twice, and its corpus inputs; a case or
-/// an input added here fails until the page says so.
-#[test]
-fn stability_quotes_the_display_counts() {
-    let page = std::fs::read_to_string(root().join("STABILITY.md")).unwrap();
-    for want in [
-        format!("each of the {} cases read into its element's", CASES.len()),
-        format!("`scene/tests/looks.rs`'s {} cases as given", CASES.len()),
-        format!(
-            "{} inputs named by their content's hash",
-            corpus_inputs().len()
-        ),
-    ] {
-        assert!(page.contains(&want), "STABILITY.md says {want:?}");
-    }
-}

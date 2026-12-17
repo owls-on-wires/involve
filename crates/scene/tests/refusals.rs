@@ -408,17 +408,6 @@ fn a_scene_file_that_does_not_read_is_refused_with_an_adjustment() {
     }
 }
 
-/// `STABILITY.md` quotes this file's count of corpus inputs as it is.
-#[test]
-fn stability_md_quotes_the_count() {
-    let page = std::fs::read_to_string(root().join("STABILITY.md")).unwrap();
-    let said = format!(
-        "{} inputs held by `each_rule_no_mutation_reaches_is_refused_with_an_adjustment_and_in_the_corpus`",
-        CASES.len()
-    );
-    assert!(page.contains(&said), "STABILITY.md does not say {said:?}");
-}
-
 /// Rung AK.10 (AK.9's verifier's notes 5 and 6): three adjustments that,
 /// followed, led to another refusal or to nothing.  A cord's `EA` of -5 was
 /// told "set `EA` above 0", which the bound then refused at 1e-4: its

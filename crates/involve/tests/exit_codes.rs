@@ -1072,7 +1072,7 @@ fn a_panic_answering_a_request_is_a_500_and_the_server_goes_on() {
 
 #[test]
 fn exit_74_a_port_in_use() {
-    // rung V.6 (STABILITY.md, I/O failure): a port another process holds
+    // I/O failure: a port another process holds
     // is the system's refusal, named with the address
     let held = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let port = held.local_addr().unwrap().port().to_string();

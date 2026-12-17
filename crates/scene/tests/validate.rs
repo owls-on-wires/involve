@@ -1778,20 +1778,6 @@ fn a_pin_or_a_slot_is_refused_by_name() {
     );
 }
 
-/// Rung U.2, attempt 2: `STABILITY.md` counts the range bounds; the count is
-/// `validate::LIMITS`' length, so a bound added without the row's count fails here
-/// (attempt 1 added none and the row's 50 stood; the count went stale before).
-#[test]
-fn stability_counts_every_range_bound() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../STABILITY.md");
-    let text = std::fs::read_to_string(&path).unwrap();
-    let n = involve_scene::validate::LIMITS.len();
-    assert!(
-        text.contains(&format!(" {n} range bounds (`validate::LIMITS`")),
-        "STABILITY.md does not count the {n} range bounds of validate::LIMITS"
-    );
-}
-
 /// Rung W.2, attempt 2: the fuzz seed `tests/fixtures/loop_scene.json`
 /// (`fuzz/src/lib.rs`'s `seeds()`, the `scene_mutate` target's) reads and
 /// passes the rules, and holds `PINS`' bound of loops exactly. The corpus
