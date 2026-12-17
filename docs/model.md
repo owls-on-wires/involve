@@ -2258,7 +2258,10 @@ off a tooth whose face is past its jam angle re-catches that face, and
 on the light pawl's mass the row was too soft beside its own friction
 row: Newton's line search would not take the catch, and the row read a
 gap its lever was opening as still closed (GitHub #32's recliner,
-`law_pawl_recatch`). It acts on the two coordinates as a pair:
+`law_pawl_recatch`). Between a turn and a shift the two masses are
+compared as they stand, kg m^2 against kg, as reading a's mass where the
+step gives b already did: the row's gap is in b's unit and a's mass is
+not scaled into it. It acts on the two coordinates as a pair:
 `s lam` on b's, the push that keeps the follower on its side (N on a
 slide, N m on a hinge), and `-s f'(q_a) lam` on a's, the same push
 through the table's slope (a cam's torque against its drive, a wheel's
