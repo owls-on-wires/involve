@@ -69,14 +69,229 @@ version name (v1.3, say) is not always its release (1.2.1):
 | AJ | fixes after the viewer batch | 1.23.1 | the 1.23.1 section |
 | AI | a run that finishes, and says what it gave up | 1.24.0 | the 1.24.0 section |
 | AK | guides from the mesh | 1.25.0 | the 1.25.0 section |
+| AL | what a scene costs, measured and bounded | 1.26.0 | the 1.26.0 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
 
-## 1.26.0 - in progress (the batch's close writes this section from its record)
+## 1.26.0 - what a scene costs, measured and bounded (tag `involve-v1.26.0`, 2026-12-16)
 
-### The halving cascade's cause, and the batch's one named golden move (rung AL.6)
+The performance batch (rungs AL.1-AL.14, AL.8b among them; AL.10, the
+writers' buffering, dropped under rule R1 before it ran). In a maker's
+words: **a scene that runs here runs on a stranger's machine, and one
+that would not is refused by name before it starts.** The owner's
+assessment of 2026-12-03 was that Involve is ahead of most open-source
+tools and not finished for strangers' machines: three budgets guarded
+three scenes against regression, nothing measured how the cost grows with
+a scene's size, issue 0001's halvings had no named cause, several large
+meshes could exhaust a small machine, and no test showed what the binary
+does when memory, disk or the process is taken from it. Every number this
+batch decides by is an instruction, allocation or byte count, so that it
+holds on the contended host and on the runner alike; wall time is
+`tests/runtimes.csv`'s and asserted nowhere (the owner, 2026-12-12).
+
+New: the budgets' heap and allocation kinds and three class scenes; the
+scale ladder (`involve-testkit`'s `scalegen`) and its stress test; the
+`involve limits` section `scale` and the keys `mesh.memory_most`,
+`mesh.facet_bytes`, `mesh.facet_bytes_checks`, `mesh.facet_address_checks`,
+`mesh.facet_address_run`, `run.address_floor`, `start.guide_samples_most`
+and `start.guide_sample_address`; the refusals of a scene whose meshes
+pass the cap and of a run whose reckoned address space passes `ulimit -v`
+(exit 2); the fuzz target `limits`; the resource drills
+(`crates/involve/tests/resources.rs`). One named golden move, AL.6's (45
+of 232 digest entries, 14 L5 runs; its print below). No scene field (the
+format stays at version 18), no viewer endpoint or parameter, no event.
+
+The batch's budget scenes, 1.25.0 (AL.1's baseline, `tools/profile.sh` on
+the binary of 9271dbf5) and 1.26.0 (the same command at the close, the
+release binary of 2d14be49), in instructions under callgrind:
+
+| budget run | instructions 1.25.0 | 1.26.0 | change | allocations 1.25.0 | 1.26.0 | change | peak heap (B) 1.26.0 |
+|---|---|---|---|---|---|---|---|
+| r4_stroke (`--no-check --no-pack`) | 6,297,457,919 | 5,187,675,187 | -17.62 % | 5,046,391 | 1,669,942 | -66.91 % | 34,953,851 (-255) |
+| r4_stroke_checked (`--no-pack`) | 6,464,461,769 | 5,350,021,717 | -17.24 % | 5,090,950 | 1,703,889 | -66.53 % | 34,953,841 (-255) |
+| mk2_cycle (to 2.6 s, `--no-check --no-pack`) | 21,359,005,796 | 19,747,432,502 | -7.55 % | 9,871,251 | 2,751,784 | -72.12 % | 137,385,991 (+73) |
+| contact (the mixed-mu case) | 23,002,478,844 | 22,596,803,863 | -1.76 % | 41,350,224 | 39,387,199 | -4.75 % | 974,634 (+0) |
+| mesh_heavy (the L5 cycle to 0.1 s, `--no-pack`) | 2,597,263,749 | 2,370,398,340 | -8.73 % | 690,232 | 250,166 | -63.76 % | 100,250,031 (+384) |
+| cord_chain (`--no-pack`) | 6,645,139,778 | 5,527,676,903 | -16.82 % | 8,464,567 | 4,463,452 | -47.27 % | 1,228,906 (+0) |
+
+The 1.25.0 counts are AL.1's (r4's two and mk2's) and AL.2's (the three
+class scenes, staged on 1.25.0's source); mk2's cycle carries AL.6's
++6.06 % inside its -7.55 %. Steps, halvings, Newton iterations and
+least-norm directions at the close, from the same rows: r4's stroke 2425
+steps, 7369 Newton; mk2's cycle 2611 steps, 11 halved, 8039 Newton, 244
+least-norm directions; the contact case 25000 steps, 55065 Newton, 33
+least-norm directions. Wall time is `tests/runtimes.csv`'s AL.14 rows.
+
+### The baseline, and the rules that decide the batch (item 0; rung AL.1)
+
+Every number that decides is a count (rule R0): callgrind's instructions,
+DHAT's peak heap (t-gmax) and blocks, and the run's own steps, halvings,
+Newton iterations and least-norm directions; wall time decides nothing.
+`tools/profile.sh` prints such a row a scene and `tools/profile_stages.py`
+splits it by stage, the allocator and mem* as a cross-cut (23bf5bcc,
+404569ce, f7ee4583, 3081d1b5, c57f4cb6; a binary without line tables
+refused by name, exit 65, d9be3c4c). The binary is 1.25.0's (9271dbf5);
+the profiling build counts within 0.0012 % of it on r4's stroke. The
+record's table holds 163 rows (the budget runs, every example and ladder
+case, the exhibits, 25 triage scenes); the budget runs and the named
+exhibits:
+
+| scene (flags) | instructions | peak heap (B) | blocks |
+|---|---|---|---|
+| r4_stroke (`--no-check --no-pack`) | 6,297,457,919 | 34,954,106 | 5,046,391 |
+| r4_stroke (`--no-pack`) | 6,464,461,769 | 34,954,096 | 5,090,950 |
+| mk2's cycle to 2.6 s (`--no-check --no-pack`) | 21,359,005,796 | 137,385,918 | 9,871,251 |
+| `involve guides --json` on mk2's B | 49,330,974,670 | 1,215,773,353 | 9,986,595 |
+| the coplanar patch's mixed-mu case | 23,007,459,582 | 975,169 | 41,357,698 |
+| the triage's 0027 scene | 44,200,533,631 | 102,917,916 | 28,857,404 |
+| issue 0001's minimal scene (callgrind only) | 1,134,585,902,766 | - | - |
+
+By stage:
+
+| stage | r4's stroke | mk2's cycle | exhibits |
+|---|---|---|---|
+| Newton solve | 71.37 % | 53.86 % | |
+| allocator (cross-cut) | 26.41 % | 14.66 % | mixed-mu 43.07 % |
+| LU | 10.45 % | 9.76 % | |
+| writers (the npz deflate) | 8.78 % (7.80 %) | 18.26 % (16.88 %) | |
+| mesh query (per step) | 5.92 % (1.98 %) | 11.92 % (7.74 %) | |
+| monitors | 0.74 % | 1.70 % | |
+| pack | 0 % (`--no-pack`) | 0 % (`--no-pack`) | issue 0001 0.31 % |
+| least-norm/SVD | 0 % | 2.97 % | 0027 26.02 %, issue 0001 11.65 % |
+
+The rules, written before the verdicts: R1 keeps a candidate whose stage
+is at least 5 % of a budget run or 20 % of a named exhibit (0027's scene,
+issue 0001's minimal, mixed-mu), and names one needing reordered
+arithmetic a golden question; R2 keeps an optimization whose count falls
+by half its R1 share or 1 % of the run, whichever is smaller, with no
+budget run up over 0.03 % and `regen-golden --dry-run` at 0; R3 lands the
+one golden move only at -10 % on both 0027's scene and issue 0001's
+minimal; R4 lets the profiling build stand for the release binary within
+0.03 %; R5 asks two runs within 0.03 % (r4's stroke: 2,298 apart); R6
+fits the scale ladder to N^b and keeps the largest size under 4 GB; R7
+keeps a refusal whose arithmetic predicts both drill limits.
+
+R1 as written dropped the pack's raw copy, 0 % of the budget runs, which
+run `--no-pack`. The owner amended it: "A candidate is measured in the
+configuration its own rung names, on the path a user takes", so the
+pack's 10.42 % of `involve run r4_stroke.iscene` is AL.7's share
+(bcd842a4). The writers' buffering (AL.10) is dropped under R1: the
+writers' cost is their deflate, which a buffer does not touch (AL.8b
+measured it).
+
+| dropped candidate | r4's stroke | mk2's cycle | 0027's scene |
+|---|---|---|---|
+| the writers' buffering (their allocator and mem*) | 0.27 % (deflate 7.80 %) | 0.16 % (deflate 16.88 %) | 0.06 % |
+
+### The budgets: three classes, memory, the startup as a count (item 0; rung AL.2)
+
+`tests/budgets.toml` gains a scene for each missing class (31039492):
+`contact`, the mixed-mu case, 23,002,478,844 instructions; `mesh_heavy`,
+the L5 cycle to 0.1 s with the start checks on (nine meshes, 11.8 MB of
+STL), 2,597,263,749; `cord_chain`, the new `budget_cord_chain`
+(338e3a99), sixteen pendulums linked in series by 15 cords,
+6,645,139,778. Seven `[heap.*]` (DHAT t-gmax) and seven `[allocations.*]`
+(DHAT blocks) sections, two staged runs equal to the unit:
+
+| name | heap (B) | allocations |
+|---|---|---|
+| r4_stroke | 34,953,315 | 5,046,402 |
+| mk2_cycle | 137,385,151 | 9,871,343 |
+| r4_stroke_checked | 34,953,305 | 5,090,961 |
+| contact | 974,634 | 41,350,224 |
+| mesh_heavy | 100,249,647 | 690,232 |
+| cord_chain | 1,228,906 | 8,464,567 |
+| guides_largest | 1,215,773,341 | 9,986,595 |
+
+The startup is a count (Q1 (a)): callgrind's instructions from `involve
+serve`'s start to the last byte of the first IVF1 chunk, 295,409,180, and
+the bytes read by then, 3,605,883; the 0.2 s it held is a row of
+`tests/runtimes.csv` (910608c7). Every process runs from a fixed stage
+(a09a4bd1): `env -i`, `/tmp/ib<ten digits>` holding the binary, relative
+paths. The environment had moved r4's stroke 1,731,223 instructions
+(0.023 %) between two shells; staged, two shells and two stage names
+agree within 1,544.
+
+The re-base (the owner's ruling on AL.1's record): the three run budgets
+take AL.1's counts, `previous_baseline` d4a8b488's:
+
+| budget | old baseline | new baseline | ratio |
+|---|---|---|---|
+| r4_stroke | 6,057,396,125 | 6,297,457,919 | 1.0396 |
+| mk2_cycle | 20,465,705,932 | 21,359,005,796 | 1.0436 |
+| r4_stroke_checked | 6,222,390,788 | 6,464,461,769 | 1.0389 |
+
+The drift came in 1.5.0 to 1.25.0, each step a named change inside the
+margin: 1.14.0's X.4 (mk2_cycle +2.80 %), 1.25.0's AK.4 (+4.33 % and
++3.95 %), and 1.24.0's row scales and regularized friction fallback among
+the changes between. It is accepted by name, so the batch's
+optimizations have the whole 5 %.
+
+### The scale ladder (item 1; rung AL.3)
+
+`scalegen` writes four families from a size N (b1f59f0a): a chain of N
+pendulums linked by N-1 cords (Q5 (a); at 16 it is `budget_cord_chain`),
+N cords over one drum, N contacts on one face, and a mesh of N facets
+under one guide. `tests/scale.rs` reads and checks each at four sizes and
+holds which bound each meets first (628cfe2c). `tests/scale/points.csv`
+fitted to `a N^b` (residual in brackets):
+
+| family | sizes N | instructions a step: b | peak heap: b |
+|---|---|---|---|
+| chain | 64 to 512 | 2.28 (0.085) | 1.52 (0.057) |
+| drum | 16 to 128 | 2.73 (0.071) | 1.39 (0.117) |
+| contacts | 32 to 256 | 2.17 (0.071) | 0.42 (0.245) |
+| mesh (facets) | 4096 to 262144 | 0.02 (0.014) | 0.89 (0.195) |
+
+Near the cap the heap grows as N^1.97 (chain, drum), N^1.99 (contacts)
+and N^0.95 (mesh): dense n x n storage where the model is linear. The
+largest sizes under 4e9 B of t-gmax, measured (b5f14382,
+`tests/scale/at4gb.csv`; one step, 2 frames): chain 5632
+(3,653,946,308 B), drum 2496 (3,955,601,608), contacts 2752
+(3,984,086,561), mesh 2,621,440 facets (3,880,790,504). Past DHAT's reach
+an `LD_PRELOAD` counter equal to DHAT to the byte on seven runs counts
+the heap. A frame adds 331 B a body (chain 64) and 276 B (chain 256).
+
+### The stress test (item 1; rung AL.4)
+
+`cargo test --release -p involve --features budgets --test scale` runs
+each family one step at its largest size (7d8a4646); a size within 3 % of
+the cap takes the next measured size down: chain 5632, drum 2432,
+contacts 2688, mesh 2,490,368 facets. Both counts are native: the
+instructions the CPU retired (`perf_event_open`, 0.954 to 0.995 of
+callgrind's), the heap by a counter equal to DHAT's t-gmax to the byte.
+The baselines name their CPU and the test refuses by name on another
+(769cbb64):
+
+| family | N | instructions (CPU) | peak heap (B) |
+|---|---|---|---|
+| chain | 5632 | 2,211,273,062,158 | 3,653,946,308 |
+| drum | 2432 | 9,771,890,883,628 | 3,757,294,344 |
+| contacts | 2688 | 274,773,613,572 | 3,801,746,623 |
+| mesh | 2,490,368 | 14,830,467,692,641 | 3,697,158,632 |
+
+The frames take 0.105 % of the peak or less (`frame_heap`, 339 B a body a
+frame). `involve limits` gains a `scale` section, each family's size,
+heap and exponents held to the measurements (588eb052, 744ef32c). The
+gate runs it as its `stress` step from AL.8 on (1694 s at AL.4).
+
+### Issue 0001's halvings traced (item 2; rung AL.5)
+
+On 1.25.0 with `INVOLVE_TELEMETRY`, issue 0001's minimal scene takes
+45,893 steps, 413 halved, 16,168 least-norm directions, 284 rescued, 743
+stall events, 68.0 s (76adddd2), in 39 episodes from 2.7329 to 3.50055 s;
+the capstan via's node is the stalled row in 203 of the 413. Class A (159
+halvings, 200 rescues) is AL.6's defect; class B (254, 84) is G.2's slack
+corner, and the rescue at depth 0 solves all 225 clock steps that failed
+at h, so the halvings come from the first solve's method. None of the
+16,168 least-norm directions is the cascade's. 1.7.1's 806 s cascade
+(23,312 stall events) is recorded as gone (Q6 (a)). The ladder case
+`capstan_short_span` (da295bd4) holds class A alone and was red at 493
+halvings against a derived 0.
+
+### The halving cascade's cause, and the batch's one named golden move (item 2; rung AL.6)
 
 Rung AL.5 traced the 413 halvings and 284 rescues of issue 0001's minimal
 scene on 1.25.0 to a defect (its class A): a node whose row is the
@@ -135,7 +350,81 @@ that state; the stick-slip sweeps read as the mechanism's (CONTRIBUTING,
 2.6 s taking 244 least-norm directions after the floor's step where it
 took 79; every other budget within its margin.
 
-### The move's remaining claims, measured and left for the next batch (rung AL.8b)
+### The .isim pack copies an .iscene's deflated members raw (item 3; rung AL.7)
+
+`involve run X.iscene` with the pack on inflated every scene member out of
+the container and deflated it again into `X.isim`. By the owner's
+amendment to R1, a candidate is measured on the path a user takes (the
+budget runs are `--no-pack` and cannot see the pack): "the pack's 10.42 %
+of `involve run r4_stroke.iscene` (AL.1's supplementary profile) is AL.7's
+share". AL.7 (bcd842a4) sends each scene member as a copy:
+`Container::copy_raw` reads the member's 30-byte local header and its
+directory entry and calls the zip crate's `raw_copy_file` only where both
+equal `own_header(name)`, the header Involve's own writer gives that
+member (derived from `deflated()`, nothing transcribed), its flags' level
+bits 1 and 2 among the fields compared (Q8 (b)). Any other member is read,
+its CRC checked, and deflated anew. Each of the eight `examples/*.iscene`
+packs the bytes the deflating writer gives; a one-byte damage sweep of a
+packed T1/stop (1,605 bytes) refuses by name or copies, never a panic.
+AL.8 added a test only a raw copy passes (6f5f7b47); AL.13 made
+`docs/outputs.md`'s packed-file sentence true to the copy (be7b9869).
+Callgrind (`tools/profile.sh --no-dhat`), the binaries of d92a62ee and
+bcd842a4:
+
+| `involve run examples/drum.iscene` | before | after | change |
+|---|---|---|---|
+| pack on | 464,850,275 | 419,813,966 | -9.69 % |
+| `--no-pack` | 416,926,673 | 416,926,191 | -482 (the stage's spread) |
+| the pack's share | 47,923,602 (10.31 %) | 2,887,775 (0.69 %) | -94 % |
+
+No budget run (all `--no-pack`) moved by more than 9,615 instructions.
+Wall time (3f23e444): 0.116 -> 0.103 s.
+
+### The Newton loop's storage reused across steps (item 3; rung AL.8)
+
+The bottleneck was the allocator: 26.41 % of r4_stroke's instructions at
+AL.1, about 400 blocks an evaluation, nearly all a cable's Vecs freed with
+the evaluation and allocated again at the next. AL.8's `Store` takes an
+evaluation where it is dropped (an iterate, a replaced trial, the last
+committed step) and refills the next one's routes, segments and work rows
+from it in exactly the room they had, released when the run's steps end
+(51a653b1, 05ca90de, c5b82aab, 50ddc33a). Storage only: every value
+written as before in the same order
+(`a_run_is_the_same_with_its_store_emptied_at_every_step`). There is no
+sparse pattern to reuse (the Jacobian is dense, `linalg.rs`' module doc),
+and the LU workspace is not kept (another n x n on the peak, the copy of J
+still paid). The budget scenes, 3f23e444 and 50ddc33a:
+
+| budget | instructions before | after | change | blocks before | after | peak heap |
+|---|---|---|---|---|---|---|
+| r4_stroke | 6,299,258,316 | 5,257,998,023 | -16.53 % | 5,046,402 | 1,842,296 | +176 B |
+| mk2_cycle (2.6 s) | 22,652,472,342 | 20,998,910,001 | -7.30 % | 9,862,263 | 4,709,926 | +240 B |
+| r4_stroke_checked | 6,462,100,720 | 5,422,989,778 | -16.08 % | 5,090,961 | 1,886,855 | +176 B |
+| contact | 23,002,480,260 | 22,597,051,332 | -1.76 % | 41,350,224 | 39,390,204 | 0 |
+| mesh_heavy (0.1 s) | 2,569,447,773 | 2,480,426,508 | -3.46 % | 678,882 | 399,020 | 0 |
+| cord_chain | 6,645,140,998 | 5,538,335,014 | -16.66 % | 8,464,567 | 4,463,445 | 0 |
+
+Steps, halvings, Newton and least-norm counts unchanged; both exhibits'
+npz files byte-identical. Re-based by name (eb291dbb, aa82489a;
+`tests/budgets.toml`, 2026-12-16, rung AL.8) to 50ddc33a's counts: the
+instructions of r4_stroke, mk2_cycle, r4_stroke_checked and cord_chain,
+and the allocations of r4_stroke, mk2_cycle, r4_stroke_checked, mesh_heavy
+and cord_chain. r4's stroke, wall time: 0.501 -> 0.412 s.
+
+The contacts' dense block, DHAT t-gmax on the one-step scene: N 32, 64 and
+128 unchanged (the meshes' load), N 256 38,378,840 -> 38,383,016 B. The
+block growing as N^2 is the Newton matrix itself, `Solver::system`'s `jm =
+zeros(n * n)` (`crates/tendon/src/solver.rs:3756` at the rung, 8,388,608
+B), three alive at the peak (the iterate's and two trials'), 65.6 % of it;
+its LU copy is `linalg::newton_dir`'s `j.to_vec()` (`linalg.rs:74`). It is
+the dense factor's own storage, so it is named as the contacts family's
+memory law: about 3 (4N)^2 8 B at the line search's peak. Measured and not
+landed: releasing the replaced trial before the next is evaluated takes
+one n x n matrix off the peak, 38,378,840 -> 27,756,966 B (-27.7 %) at N
+256; it moves the heaps `tests/scale/at4gb.csv` holds and waits for the
+next batch.
+
+### The move's remaining claims, measured and left for the next batch (item 3; rung AL.8b)
 
 AL.6 holds the batch's one golden move, so AL.8b lands no code: the two
 other claims on it were built on branches, measured against the binary of
@@ -185,7 +474,9 @@ direction at all (r4's two and mesh_heavy; cord_chain +0.010 %) rise
 r4: 635,124,467 -> 642,354,145; the version string's `-dirty`, measured
 apart, moves r4 by 1,103). The summary lines it moves: 0027's scene,
 87,042 -> 87,521 Newton iterations, 14,961 -> 15,114 least-norm
-directions, 37 -> 40 patch re-solves; issue 0001's minimal, 45,797 ->
+directions, 37 -> 40 patch re-solves; mk2's cycle to 2.6 s, 2611 ->
+2610 steps, 11 -> 10 halved, 8039 -> 8062 Newton iterations, 244 -> 146
+least-norm directions; issue 0001's minimal, 45,797 ->
 45,659 steps, 317 -> 179 halved, 182,812 -> 167,774 Newton iterations,
 15,074 -> 8,383 least-norm directions, 195 -> 205 at float64's floor,
 65 -> 56 rescued. Its golden move would be 45 of 232 files of 15 L5 runs
@@ -219,9 +510,336 @@ members a file). The files grow: r4's `trajectory.npz` 406,758 ->
 448,239 B and `tendon.npz` 582,510 -> 600,566 B; mk2's 3,657,183 ->
 4,222,394 B and 5,479,240 -> 5,799,954 B (stored: 3.1 MB, 1.3 MB, 36.6 MB
 and 17.9 MB). Its golden move would be 58 of 232 entries, every run's
-`tendon.npz` digest (the arrays unchanged: 0 runs moved in q or tension).
+`tendon.npz` digest (the arrays unchanged: 0 runs moved in q or tension),
+and the 8 smoke runs' `tests/smoke/*/tendon.npz` files, which
+`regen-golden` writes by digest (its dry run's `moved: 0 of 32` counts the
+arrays alone).
 Of the two, it is the cheaper move for the next batch: no arithmetic
 changes, only the bytes of a deflate stream.
+
+### The mesh query's candidate lists kept (item 3; rung AL.9)
+
+On mk2's cycle the route check walked each mesh's hierarchy from its root
+once a piece: 560,442 walks (5.63 % of the run), each allocating its
+stack; the monitors' `fire` built its detail at every frame (884,979
+blocks). AL.9 keeps the faces one walk of the whole segment finds
+(`KeptFaces`), the crossings bit for bit the walk's, while the span has
+not moved in the body's frame (skin 0: one piece measured +7.00 %, none
+-5.84 %), 24.6 % of mk2's row checks (fd458f38); the monitors make an
+event's detail only for an event (932e6adb); the lists drop at the run's
+last check (d9b81d51); `nearest` inlined (bdfe1749). Its first attempt
+failed on scope alone (`crates/geom/tests/kept_faces.rs` outside its
+paths); the second, after the owner widened them, added no commit. The
+budget scenes, 8c3b00f8 and bdfe1749:
+
+| budget | instructions before | after | change | blocks before | after | change |
+|---|---|---|---|---|---|---|
+| mk2_cycle (2.6 s) | 20,998,910,227 | 19,746,879,358 | -5.962 % | 4,709,926 | 2,751,567 | -41.58 % |
+| mesh_heavy (0.1 s) | 2,480,423,158 | 2,370,238,647 | -4.442 % | 399,020 | 249,949 | -37.36 % |
+| r4_stroke | 5,258,000,974 | 5,187,945,968 | -1.332 % | 1,842,296 | 1,669,758 | -9.37 % |
+| r4_stroke_checked | 5,422,982,891 | 5,350,660,889 | -1.334 % | 1,886,855 | 1,703,705 | -9.71 % |
+| cord_chain | 5,538,335,109 | 5,538,379,242 | +0.0008 % | 4,463,445 | 4,463,445 | 0 |
+
+contact -0.003 % and guides_largest -0.014 % in instructions; every peak
+heap within 216 B. Re-based by name (aa9ec6d0; `tests/budgets.toml`,
+2026-12-16, rung AL.9) to bdfe1749's counts: the instructions of mk2_cycle
+(19,746,874,288) and mesh_heavy (2,370,239,174, -8.74 % on its AL.2
+baseline), the allocations of r4_stroke, mk2_cycle, r4_stroke_checked and
+mesh_heavy. Wall time (ad247c20): 1.796 -> 1.614 s. AL.13 hashed the first
+and last faces' corners into the list's mesh signature, so a mirror image
+through the box's centre is rebuilt (49b806c2, 04bd6dee).
+
+### A hard cap on a scene's mesh memory (item 4; rungs AL.11, AL.13)
+
+`Scene::mesh_bytes` sizes each body's mesh from its file before reading
+it: a binary STL from its header and length, an ASCII STL by its `vertex`
+keywords, times `stl::FACET_BYTES`, 429 B a facet with its tree (385 in
+the tree, 44 beside it while it is built; DHAT's slope, 429.0) (621b0b20).
+The cap is `mesh.memory_most`, 4 GiB (4294967296 B), a constant equal to
+`run.max_memory_default` (Q2 (a)). `involve run`, its `--dry-run` and
+`involve check` refuse a scene past it before reading a mesh, exit 2,
+nothing written (96a2ebd7):
+
+```
+involve run: <scene>: refused: its meshes would take more than the cap: meshes 4.3 GB (4294968249 B: 2 meshes, 10011581 facets x 429 B, each facet with its tree) against the cap 4.3 GB (4294967296 B, involve limits: mesh.memory_most); the largest, bodies[0](A).mesh <dir>/A.stl, 5005791 facets; decimate the largest meshes (fewer facets), or leave a mesh out of a body the run does not need it on
+```
+
+`run --dry-run` prints the meshes' total after the frames' line (mk2's
+cycle: `meshes 101.1 MB (101073258 B: 9 meshes, 235602 facets x 429 B,
+...)`, +0.82 % against the dry run's heap peak, held within a fifth in the
+full tier). `docs/limits.md` states the viewer's `server.mesh_cache` (it
+evicts, never refuses) beside the engine's cap (it refuses). The reference
+set's largest scene, `design_mk2_f0`, is 3.16 GB (74 %). AL.13 extends the
+cap to `involve pack` (run's words and status, with or without
+`--no-check`) and to `involve guides` on a lone mesh counted from its
+header, and the line says "1 mesh" for one (b3899191, 05ecb551); `involve
+export` reads no mesh (the manifest, `scene.json` and the npz members), so
+it has nothing to bound
+(`export_reads_no_mesh_so_the_cap_has_nothing_to_hold_there`).
+
+### The resource drills (item 5; rung AL.12)
+
+`resources.rs` (full tier) adds three drills (ac1aedc2, 4a4e03b9,
+89f1585e), each a `STABILITY.md` line with its exit status (63b9b8d7,
+ac53e715, e29ec4f4): a run killed with SIGKILL at the pause hook's step
+523 ends by signal 9, leaves the folder empty and the next run exits 0
+without `--force`; a run under `ulimit -v` one KiB under its reckoning is
+refused by name (2) and at it runs (0), with the checks and with
+`--no-check`; a scene at every count and size bound at once is refused 65
+by name for its guide's samples and runs 0 with `--no-check`. A full disk
+stands as the tree had it:
+`a_full_disk_leaves_no_file_under_a_final_name`, the hidden
+`INVOLVE_TEST_DISK_BYTES` failing the writes at 41 budgets, each short of
+the files exiting 74 (the owner's Q3 (a)). No drill may end 70, 101 or
+134.
+
+The address-space reckoning (Q4 (a); 8c47f495, ecc2b252): `involve run`,
+its dry run and `involve check` read `ulimit -v` from `/proc/self/limits`
+(its reader the new fuzz target `limits`, 022fa55d) and refuse by name,
+before a mesh is read, a run whose need passes it: the floor 147 MiB
+(154,140,672 B, AL.11's VmPeak), plus 1,876 B a facet with the start
+checks or 446 B without, plus 165 B a sample of the largest guide (for a
+curved guide whose dense pass can run, that pass's cap of 4,194,304 beside
+its first), each an `involve limits` key; `--no-check` is offered only
+where its own need fits. A guide's total samples are bounded by the new
+key `start.guide_samples_most`, 2^24, equal to `fit.patch_samples_most`,
+refused 65 with the count before a sample is made (dbc443f5, 3547fc59). On
+macOS and Windows the limit is said not to be known. The drill on the mesh
+family (AL.13's three-term print, 3ab781cc): reckoned 976145668 B = the
+floor 154140672 B + 65536 facets x 1876 B + the largest guide's 4236724
+samples x 165 B; 953267 KiB refused 2, 953268 KiB ran 0.
+
+**Behaviour changes.** Both refuse what 1.25.0 ran, and both err toward a
+refusal rather than an abort:
+
+- A scene under a `ulimit -v` between about 14 and 147 MB is now refused
+  with exit 2 by the floor (below about 14 MB the process aborts or its
+  loader fails before `main`, 14,188 KiB on the release binary).
+- A scene with a curved guide on a mesh whose dense judgment pass could
+  run is reckoned at no less than 846,200,832 B (the dense cap's 4,194,304
+  samples at 165 B plus the floor), whether or not its mesh asks for the
+  pass; `docs/examples/13-sheath-core` is reckoned at 916.7 MB and refused
+  under `ulimit -v 600000`, a limit it very likely fits. A reckoning that
+  measures the dense pass's real need is the next batch's question.
+
+### Carried from 1.25.0 and earlier rungs (item 6; rung AL.13)
+
+**The helix's steep lead, measured (a behaviour change).** The ladder's
+coil of 48 stations lost its helix at random from 0.0150 m (4 chords) and
+0.0165 m (3 chords), about 0.2 of a turn a circumference. The cause was a
+defect: the screw's `refine` stopped once each along-edge was under `tol /
+4`, while the weld reads the error up to 24 times larger; it now also
+requires its last step settled (45700486). **Steep coils that printed no
+helix now print one.** The bound left is the start check's: the format's
+pipe about the centre line stands inside the part off the inward radial,
+deeper as the lead steepens.
+`the_coil_fits_up_to_its_steepest_lead_as_one_helix` holds one helix below
+the measured bound, none above, the bound inside the derived bracket, and
+`fit.helix_chord_turn`'s row to the numbers:
+
+| drum_groove, 48 stations | measured steepest lead | turn a circumference | derived: fitted to | refused from |
+|---|---|---|---|---|
+| 3 chords | 0.04624 m | 0.613 | 0.04275 m | 0.05637 m |
+| 4 chords | 0.04219 m | 0.560 | 0.03991 m | 0.05276 m |
+
+Before, on 3 chords: intermittent from about 0.0165 m. The sweep takes
+5.33 s (180fb75e).
+
+**The rest.** `guides.rs` holds `docs/model.md`'s overrun quote (3.5e-2 m)
+(c849e2d7). `--lay-svg`'s view labels never fall below `LABEL_FLOOR_PX`,
+10 px (7.5 pt), a narrow view taking a shorter label; 5-drum's side label
+7.13 -> 10.06 px (dc303bbb). The budgets parser moved to
+`tests/budgets_file/mod.rs`, and the fast tier's `budgets_file.rs` refuses
+a malformed copy by its line (bb711d2d). README's budgets passage and the
+`budgets` feature's comment name the kinds the file holds, counts only
+(ac482622). `tools/profile_stages.py` refuses by name, exit 65, an input
+that would put the whole run in `other` (bare addresses, no stage named)
+(5e4cd271). `docs/model.md`'s "The step" holds capstan_short_span's
+figures to its scene (e10f1e72) and attributes issue 0001's minimal
+scene's counts and rung C.2's fuzz-input figures to their measurements
+(1d8aca23). `docs/outputs.md`'s packed-file sentence names the level bits
+(be7b9869). The budgets' stage refuses a noexec `/tmp` by name and claims
+collision-free folder names (efcbd48e). `regen-golden --dry-run` at
+05ecb551: 0 of 232, 0 of 32.
+
+### The CI change of 2026-12-15 (after 1.25.0's tag)
+
+1.26.0 is the first release made under it. The macOS and Windows release
+binaries are built only when the owner asks (8dfe8b1d): a `targets` job
+picks the matrix, the two static Linux binaries on a tag push and by
+default, `extra` (macOS arm64 and Windows x86-64) or `all` by hand (`gh
+workflow run ci.yml --ref <tag> -f targets=extra`); `publish` runs on a
+tag push alone, and the new `attach` job adds a by-hand run's binaries
+and their checksums to the tag's release. README's quick start says a
+release may carry the Linux two alone. Beside it (221f1825), the fast
+tier's job frees the runner's disk before it builds (the image's unused
+toolchains, about 25 GB) and builds with line tables only (the debug
+build 12 GB with full debuginfo, 5.0 GB with line tables), since 1.25.0's
+push filled the runner eight minutes into `cargo test --all`; free space
+is printed before and after.
+
+### The close (rung AL.14)
+
+Version 1.26.0 (the workspace, `Cargo.lock` and `fuzz/Cargo.lock` by
+`cargo update --workspace --offline`, 13 and 10 entries, the workspace's
+own crates alone), README's release names (ee51025d). AL.6's bookkeeping
+line in `tests/reference_manifest.json`, regen-golden's own, which AL.6
+left out as outside its paths (f7abb10d). The eight examples packed again
+(8 of 8 moved by their manifest's stamp); `tools/run_examples.sh` after
+the bump:
+
+```
+capstan.isim                         19052 bytes  moved
+drum.isim                            70302 bytes  moved
+faults.isim                          20546 bytes  moved
+hang.isim                            13807 bytes  moved
+shapes.isim                          14223 bytes  moved
+sheath.isim                         567908 bytes  moved
+stop.isim                            10989 bytes  moved
+twisted-string.isim                 307862 bytes  moved
+total of the runs                 13179872 bytes  109 runs; 210 of 210 files new or moved
+```
+
+A second run moved 0 of 210; `examples/README.md`'s `spun_shaft` row
+19.7 -> 19.8 KB (its run 19,750 B, at the rounding's edge; 8653ad32).
+`tools/gen_format_docs.sh` moved `docs/cli.md` alone (its version;
+2d14be49); `scene-format.md`, `scene.schema.json`, `limits.md`,
+`viewer.md`, `protocol.md` and `tests/limits_keys.txt` unmoved.
+`tests/runtimes.csv`'s AL.14 rows: AL.1's five measures again (65e118fc),
+and a comment on the AL.8b rows that name d69f289f and 6b77ec23: they
+measured local candidate branches (`al8b-least-norm`, `al8b-deflate`)
+that the publish does not push, since it pushes `main` and the tag only
+(1efe8876).
+
+### What moved
+
+AL.6's named move, its print above: 45 of 232 digest entries, 14 L5
+runs, 0 of 32 smoke files, and the examples' runs of
+`capstan_short_span`, `handover_corner` and `chain_catch`. No other
+golden byte: every other rung's `regen-golden --dry-run` printed `0 of
+232` (AL.2, AL.4, AL.5, AL.7, AL.8, AL.8b, AL.9, AL.11, AL.12, AL.13; AL.1
+and AL.3 touched no writer), and the close's:
+
+```
+regen-golden: rung AL.14, binary .../target/release/involve (65e118fcdad0), 58 golden runs in 15.1 s, 8 smoke runs in 0.7 s
+cause: the close: version 1.26.0, pages and examples, no code
+  the digests file's entries that change: 0 of 232 (old binary_commit ed897f57be80, new 65e118fcdad0)
+  moved: 0 of 32 files
+```
+
+The shipped runs moved by their version stamp alone. Budgets re-based by
+name, each in `tests/budgets.toml`'s header with its commit: AL.2 (the
+three run budgets to 1.25.0's counts, above), AL.6 (`mk2_cycle` +6.06 %),
+AL.8 and AL.9 (their tables above).
+
+**The move's price.** AL.6's floor acceptance lets a stalled step stand
+only after `newton_max` (30) iterations, so a case that sits at a coarse
+span's floor for many steps pays them in full: the ladder case
+`chain_catch` takes 7,916 such steps, 54,612 -> 248,909 Newton iterations
+(4.6 times) and 1.5 s -> 10.2 s, and the fast tier's ladders file 26.7 s
+-> 48.4 s; `mk2_cycle`'s budget rose 6.06 % for the same reason (244
+least-norm directions after the floor's step where it took 79). A cheaper floor
+acceptance is the next batch's question; it would move goldens.
+
+### Behaviour changes
+
+Each refuses or prints what 1.25.0 did not, and each is in `STABILITY.md`
+or the limits page:
+
+- A scene whose meshes alone pass `mesh.memory_most` (4 GiB) is refused,
+  exit 2, by `run`, `run --dry-run`, `check`, `pack` and `guides`, before
+  a mesh is read (AL.11, AL.13). No shipped or reference scene does
+  (the largest, `design_mk2_f0`, is 3.16 GB, 74 %).
+- On Linux, a run whose reckoned address space passes `ulimit -v` is
+  refused, exit 2, before a mesh is read (AL.12). So a scene under a
+  `ulimit -v` between about 14 and 147 MB is now refused by the floor
+  alone; and a scene with a curved guide on a mesh whose dense judgment
+  pass could run is reckoned at no less than about 846 MB (the dense
+  cap's samples at 165 B plus the floor), so `docs/examples/13-sheath-core`
+  is refused under a 600 MB limit it very likely fits. Both err toward a
+  refusal rather than an abort.
+- A guide whose samples would pass `start.guide_samples_most` (2^24) is
+  refused, exit 65, with the count (AL.12).
+- `involve guides` prints a helix on steep coils where 1.25.0 printed
+  none at some leads (AL.13's fix of the screw's refinement).
+- The halvings of issue 0001's class A are gone (AL.6): a coarse span at
+  its float floor stands.
+
+### Known limits and costs
+
+- **The move's price**: a case at a coarse span's float floor for many
+  steps pays `newton_max` iterations at each (`chain_catch` 4.6 times its
+  Newton iterations, 1.5 s -> 10.2 s; above).
+- **Issue 0001's minimal scene still halves** 317 of its steps and is
+  rescued 65 times: AL.5's class B, the slack corner, is the first
+  solve's method, not a defect AL.6 fixed; 4 of 1.25.0's 413 halvings
+  met `newton_tol` at their last iterate (AL.5's verifier), untested
+  after the loop's last line search. Issue 0001's minimal scene has no
+  heap row: under DHAT it passes the owner's 30-minute line.
+- **The dense Newton system is the memory law at scale**: about 3 (4N)^2
+  8 B at the line search's peak on the contacts family (65.6 % of its
+  peak at N 256), and the heap near the cap growing as N^1.97 (chain,
+  drum) and N^1.99 (contacts) where the model is linear. The largest
+  sizes under 4e9 B are bracketed (gaps 512, 64, 64 and 131,072
+  facets); the frames' heap is measured on the chain alone. The mesh's
+  start takes 2033 s at 2,621,440 facets natively.
+- **The stress test is host-specific**: its count is the CPU's, its
+  baselines the i7-12700K's; it needs `kernel.perf_event_paranoid` at
+  most 2 and `cc`, takes about 28 min, and refuses by name on another
+  CPU. CI does not run it.
+- **A count moves with the environment and the paths' lengths** (0.041 %
+  unstaged on r4's stroke); the stage holds it within 1,544, and the
+  startup count spreads 26,643 instructions (0.009 %) between starts. A
+  one-step chain counts at most +1.09 % more natively after AL.8 (ratio
+  1.00306 at 5632), within `[scale.*]`'s 5 %.
+- **A member another writer deflated at another level with the level
+  bits left 00**, every other header field Involve's, is copied as that
+  writer deflated it: the content the same, the `.isim` not the deflating
+  writer's bytes.
+- **The kept lists stand only for a span that did not move** in its
+  body's frame; a skin does not pay on mk2 and is unmeasured elsewhere.
+- **The mesh cap counts the tree, not the start checks' guide
+  judgment**: the checks peak at 1,462 B a facet against 429 on the mesh
+  family, so a scene under the cap whose meshes are all under guides can
+  peak at about 3.4 times the printed total. `serve` takes no cap (the
+  viewer's cache evicts). One `faces_most` mesh is under the cap and is
+  read: `involve check` took 197.40 s and 5.9 GB of RSS, then refused it
+  by name (2).
+- **The address reckoning's slopes are measured on two families**; the
+  frames, several runs at once and the thread stacks are not reckoned,
+  and on macOS and Windows the limit is not known (said in the message
+  and on the limits page). Below about 14 MB of `ulimit -v` the process
+  aborts or its loader fails before `main`.
+- **The steep helix bound's derived bracket is wide** (0.04275 to
+  0.05637 m on 3 chords); the one-turn coil of 16 stations still misses
+  at 0.0618 m, outside the drums' configuration.
+
+### What waits
+
+- The batch's next golden move: the npz writers' deflate at level 1 (the
+  cheaper move, no arithmetic changed; AL.8b), then the least-norm
+  direction by a complete orthogonal decomposition once the contact
+  case's path holds (AL.8b), and the LU's own arithmetic (8 to 9 %, a
+  reordering).
+- A cheaper floor acceptance than `newton_max` iterations (AL.6's price
+  on `chain_catch`), and AL.5's class B, the slack corner, whose cure is
+  the first solve's method; the 4 halvings whose last iterate already met
+  `newton_tol` (AL.5's verifier).
+- A sparse Newton system: the contacts' (4N)^2 law, the chain's and
+  drum's N^1.97 heap and their N^2.28 to N^2.73 step; the contacts' pair
+  scan; the fitter's sorts (33 % of the guides budget).
+- The replaced line-search trial released before the next is evaluated
+  (the contacts' peak -27.7 % at N 256), with `tests/scale/at4gb.csv` and
+  the limits page's sizes measured again; the zero-fill of rows every
+  element of which is then written.
+- f32 frames, a batch of their own (Q7 (a)).
+- The stress test on CI's runner with that CPU's baselines, and the
+  drills on macOS and Windows (the publishing batch).
+- A reckoning of the dense judgment pass by its real need, in place of
+  its cap; `facet_deflection`'s reserve a hit deduplicated, bringing the
+  checks' peak toward the tree's.
+- A fuzz target for the raw copy; a mesh cap in `export`, if wanted,
+  sized from the zip directory without inflating a member.
 
 ## 1.25.0 - a scene's guides from its mesh (tag `involve-v1.25.0`, 2026-12-15)
 
