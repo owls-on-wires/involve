@@ -62,7 +62,7 @@ it: none, one (q), or since 1.19.0 two, three or six:
   right-hand rule: a hinge about +y turns a point on its +x side toward
   -z as q grows. To hinge a part about a pin, put the body's `position`
   on the pin's axis.
-- `screw` (rung X.3, 1.14.0): q is the travel along the unit `axis`,
+- `screw` (since 1.14.0): q is the travel along the unit `axis`,
   in metres, and the body turns about the same axis through its
   `position` as it travels, by `2 pi q / pitch` (rad): `pitch` is its
   travel a turn (a lead screw's lead), and its `hand` the turn's sign,
@@ -124,7 +124,7 @@ A drive gives one of a cylindrical joint's or a universal's coordinates,
 named by its `on` (`"turn"` or `"travel"`, `"a"` or `"b"`): an `angle`
 table, in rad on a turn and m on a travel. A ball's and a free body's
 turn takes no drive: it is a rotation vector, which no table gives. The
-joints take friction since rung AC.6, a row on each coordinate the
+joints take friction since 1.19.0, a row on each coordinate the
 friction bears on, each reading the joint's reaction ("Friction at a
 joint"), and a free body none: any friction field on one is refused
 (65). A twisted segment or a sleeve on or under such a joint is
@@ -298,28 +298,27 @@ coordinate, a ball's or a free body's turn moved as the step moves it.
 Where the element is refused, the test holds the refusal's words. The
 table above is the tests' list, and a test fails when they differ.
 
-Proved by: `tests/ladders/soft_cup` (rung AI.2: a free disc seated on two friction faces of a hinged cup, run through its regularized steps), `tests/ladders/contact_coplanar_four`, `tests/ladders/contact_coplanar_handover`, `tests/ladders/contact_coplanar_twist`, `tests/ladders/contact_coplanar_mixed_mu` and `tests/ladders/contact_coplanar_frames` (rung AI.8: a free tote on four coplanar pads, a free can on two coplanar faces, a tote turned on its pads, pads of unequal mu and a pad whose frame is turned, each one patch), `hang_static_stretch`,
+Proved by: `tests/ladders/soft_cup` (a free disc seated on two friction faces of a hinged cup, run through its regularized steps), `tests/ladders/contact_coplanar_four`, `tests/ladders/contact_coplanar_handover`, `tests/ladders/contact_coplanar_twist`, `tests/ladders/contact_coplanar_mixed_mu` and `tests/ladders/contact_coplanar_frames` (a free tote on four coplanar pads, a free can on two coplanar faces, a tote turned on its pads, pads of unequal mu and a pad whose frame is turned, each one patch), `hang_static_stretch`,
 `the_list_is_ac0s_inventory_on_the_model_page`,
 `every_inventoried_element_has_its_test` and each row's test
 (`stops_on_every_kind`, `contacts_normal_and_the_two_friction_rows_on_every_kind`,
 `springs_point_on_every_kind`, `loads_on_every_kind`,
-`couplings_on_every_kind` and the rest of the table's, rung AC.5),
+`couplings_on_every_kind` and the rest of the table's),
 `a_turn_moved_additively_misses_the_bound` (the check bites),
 `what_a_scene_may_not_ask_for_is_refused`,
 `exit_65_check_refuses_what_run_refuses`,
 `a_mass_from_density_is_refused_saying_to_give_the_mass`,
 `each_joint_of_more_than_one_coordinate_is_read_and_refused_by_name`
-(rung AC.2: the free body and the joints of more than one coordinate
+(the free body and the joints of more than one coordinate
 read), `a_joint_of_more_than_one_coordinate_is_built_and_its_friction_read_by_kind`
 and `the_turns_momentum_rows_jacobian_is_its_central_difference_through_jl`
-(rung AC.4: built and stepped; rung AC.6: their friction read by kind),
+(built and stepped; their friction read by kind),
 `a_balls_damping_is_read_and_refused_on_any_other_kind_by_name` and
-`the_balls_damping_is_read_from_its_scene_onto_its_turn` (rung AC.4: a
+`the_balls_damping_is_read_from_its_scene_onto_its_turn` (a
 ball's damping), `every_ladder_case_holds` (`tests/ladders/conical_pendulum`,
 the cone at first order),
 `docs/examples/4-lever/claims.json` (a hinge about +y lifted by a
-negative angle, its weight's moment at its centre of mass); the screw
-(rung X.8): `every_ladder_case_holds` (`tests/ladders/screw_lift` and `tests/ladders/screw_lock`,
+negative angle, its weight's moment at its centre of mass); the screw: `every_ladder_case_holds` (`tests/ladders/screw_lift` and `tests/ladders/screw_lock`,
 its travel and its turn read apart from the body's pose),
 `a_screws_pose_travels_and_turns_and_its_column_is_its_difference`,
 `a_chained_screws_column_is_its_chained_poses_difference` (a screw on a
@@ -339,8 +338,8 @@ a platform on a universal under two angle tables, its turn the two
 composed; `tests/ladders/dropped_part`, a free part caught by a cord at
 its centre of mass, not spinning; `tests/ladders/spun_shaft`, a shaft
 on a cylindrical joint spun by its turn's table, settling on its travel
-as a slide would, rung AC.10) and `tests/ladders/free_drop`; the
-maps and the update (rung AC.3): `a_rotations_step_is_a_left_product_and_its_derivative_is_jl`,
+as a slide would) and `tests/ladders/free_drop`; the
+maps and the update: `a_rotations_step_is_a_left_product_and_its_derivative_is_jl`,
 `jl_is_exps_left_derivative`, `log_undoes_exp_below_pi`,
 `a_balls_columns_are_its_poses_differences_through_jl`,
 `a_cylindricals_motions_commute_and_its_columns_are_its_differences`,
@@ -349,16 +348,15 @@ maps and the update (rung AC.3): `a_rotations_step_is_a_left_product_and_its_der
 singular pose), `a_free_bodys_columns_are_its_poses_differences_through_jl`,
 `a_free_bodys_travel_moves_its_com_and_its_turn_does_not`,
 `the_coordinates_are_the_scenes_kind_by_kind`,
-`a_one_coordinate_body_beside_a_new_kind_keeps_its_bits`; the step
-(rung AC.4): `the_turns_momentum_rows_jacobian_is_its_central_difference_through_jl`,
+`a_one_coordinate_body_beside_a_new_kind_keeps_its_bits`; the step: `the_turns_momentum_rows_jacobian_is_its_central_difference_through_jl`,
 `the_multi_coordinate_rows_jacobian_at_rest_is_its_central_difference`,
 `jl_against_the_identity_in_newton_on_the_ladders_cases`,
 `the_conical_pendulums_chord_lag_is_its_doc_s`;
-every element on them (rung AC.5): `a_turn_moved_additively_misses_the_bound`,
+every element on them: `a_turn_moved_additively_misses_the_bound`,
 `generalised_mass_a_body_on_the_world_on_every_kind`,
 `drives_angle_and_velocity_on_every_kind`,
 `a_damping_on_any_body_but_a_ball_is_refused_by_the_model_too`; their
-friction (rung AC.6): `a_ball_and_a_universal_hold_under_mu_r_m_g_and_turn_past_it`,
+friction: `a_ball_and_a_universal_hold_under_mu_r_m_g_and_turn_past_it`,
 `a_weighted_shaft_holds_then_slips_past_mu_m_g`,
 `a_body_of_one_coordinates_rows_are_as_before`,
 `friction_these_joints_cannot_take_is_refused_by_name`; the output's
@@ -367,7 +365,7 @@ seam, `a_balls_q_is_its_turns_log_through_the_branch`; and
 universal on a universal, level while the deck under it tilts, and
 off by the turns' commutator when they are undone in the wrong order),
 `the_gimbals_level_tilt_and_holding_torque_are_derived_from_its_scene`;
-`a_cylindrical_joint_is_turned_by_a_belt_from_a_motor_on_a_hinge` (rung AJ.13: a motor on a cylindrical turn refused, a belt from a hinge's motor turning it).
+`a_cylindrical_joint_is_turned_by_a_belt_from_a_motor_on_a_hinge` (a motor on a cylindrical turn refused, a belt from a hinge's motor turning it).
 
 ## Parents and chains
 
@@ -453,7 +451,7 @@ force that does it, and gives no body a second parent, so the chain's
 inertia above is each body's on its own chain, loop or no loop ("Closed
 loops").
 
-Proved by: `tests/ladders/soft_cup` (a free body among the regularized fallback's cases, rung AI.2), `tests/ladders/contact_coplanar_four`, `tests/ladders/contact_coplanar_handover`, `tests/ladders/contact_coplanar_twist`, `tests/ladders/contact_coplanar_mixed_mu` and `tests/ladders/contact_coplanar_frames` (free bodies on one patch, rung AI.8), `a_two_link_arm_stands_at_its_static_angles`,
+Proved by: `tests/ladders/soft_cup` (a free body among the regularized fallback's cases), `tests/ladders/contact_coplanar_four`, `tests/ladders/contact_coplanar_handover`, `tests/ladders/contact_coplanar_twist`, `tests/ladders/contact_coplanar_mixed_mu` and `tests/ladders/contact_coplanar_frames` (free bodies on one patch), `a_two_link_arm_stands_at_its_static_angles`,
 `a_drive_holds_a_two_link_arm_with_its_weights_moments`,
 `a_two_link_arm_swings_at_its_modes_frequencies`,
 `what_a_chain_may_not_ask_for_is_refused`,
@@ -468,7 +466,7 @@ amount each period, at first order in the step),
 `docs/examples/6-arm/claims.json`,
 `the_linkage_builds_with_its_pin_and_its_slot` (a loop closed by a pin,
 each body on its own chain);
-the joints' reactions (rungs AA.1 to AA.8, 1.17.0):
+the joints' reactions (since 1.17.0):
 `every_ladder_case_holds` (`tests/ladders/chain_reactions`, a two-link
 chain's reactions at each hinge against its statics;
 `tests/ladders/world_reactions`, the reactions of bodies on the world
@@ -480,18 +478,18 @@ until its motor passes its weight's moment and its pin's friction),
 `the_lays_reactions_are_the_statics_at_the_scenes_pose`,
 `a_scene_without_a_chain_or_a_pin_computes_no_reaction`,
 `a_chained_run_writes_its_joints_reactions_named_by_the_meta` (the
-recursion and its arrays, rung AA.3),
+recursion and its arrays),
 `the_lagged_pin_bound_keeps_the_pendulums_decay_and_its_steps`,
 `the_lags_gain_is_the_carried_bodies_mu_r_p_m_c_over_i`,
 `a_pins_friction_the_reaction_cannot_give_is_refused_by_name` (the
-friction that reads them, rung AA.4),
+friction that reads them),
 `a_reaction_read_mu_is_refused_only_across_its_joints_subtree` and
 `exit_65_a_reaction_read_mu_only_beside_an_element_across_its_joint`
 (a world slide that carries a hinge reads its reaction, refused only
-for an element across its subtree, rung AJ.3),
+for an element across its subtree),
 `the_quasi_static_reactions_are_the_carried_weights_and_loads`,
 `a_slides_pin_load_is_the_part_across_its_travel` (the design check's
-pin load, rung AA.5), `docs/examples/19-arm/claims.json` (a two-link
+pin load), `docs/examples/19-arm/claims.json` (a two-link
 printed arm lifted by a motor at each joint: each pin's load at rest
 and its peak, each pin's friction over its load, and the design
 check's REFUSE on an undersized pin); the joints of more than one
@@ -501,17 +499,16 @@ coordinate in a chain (1.19.0): `every_ladder_case_holds`
 `tests/ladders/dropped_part` and `tests/ladders/free_drop`, a free
 body's travel and turn apart in its inertia; `tests/ladders/spun_shaft`,
 a cylindrical joint's turn and travel apart in its), `a_balls_columns_are_its_poses_differences_through_jl` (a
-ball's columns on a turning parent, rung AC.3),
+ball's columns on a turning parent),
 `a_one_coordinate_body_beside_a_new_kind_keeps_its_bits`,
-`the_turns_momentum_rows_jacobian_is_its_central_difference_through_jl`
-(rung AC.4),
+`the_turns_momentum_rows_jacobian_is_its_central_difference_through_jl`,
 `chain_inertia_kane_s_force_and_the_mass_matrix_on_every_kind`,
 `an_off_origin_tilted_universal_on_a_turning_parents_columns_are_its_differences`,
 `momenta_and_kinetic_energy_on_every_kind`,
 `reactions_1_17_0_on_every_kind` (the chain's block and its coupling to
-the parent's, rung AC.5),
+the parent's),
 `a_ball_and_a_universal_hold_under_mu_r_m_g_and_turn_past_it` (their
-friction on the reaction the chain carries, rung AC.6), and
+friction on the reaction the chain carries), and
 `docs/examples/21-gimbal/claims.json` (the camera's mass on the deck's
 coordinates through the gimbal's: the holding torque's centripetal
 share), `the_gimbals_level_tilt_and_holding_torque_are_derived_from_its_scene`.
@@ -650,8 +647,8 @@ that barely does (a body ringing on a spring across the cord's line, a
 weight swinging on it) is barely damped by it whatever its `damping`:
 only the step's own damping takes that mode's energy ("The energy
 balance"). How near the run's peak tension is to that law's, at
-the default step, on sixty weights hung end to end (measured at rung
-P.1, 1.3.1, against S.2's verifier's model of the step): within
+the default step, on sixty weights hung end to end (measured in
+1.3.1, against a model of the step written apart from the solver): within
 about two percent up to a ratio of 0.8 (a stiff, lightly damped cord up
 to two percent high, the step's own error; the calibration's catch at a
 ratio of 0.2, 1.1 % low); one to two and a half percent low from 0.8 to
@@ -664,8 +661,8 @@ these shares are also the phase's, where in its step the cord comes
 taut, and the sixty hangs came taut where their slack put them: at a
 ratio of ten, 0.33 of the law's peak for a cord coming taut at the
 step's start to 0.99 at its end; at seven, a half to 0.995; with m / c
-four steps, 0.81 to 0.999 (P.1's verifier's model of the step, measured
-at rung P.2, 1.3.1). The late shares are high mostly because a
+four steps, 0.81 to 0.999 (the same model of the step, measured
+in 1.3.1). The late shares are high mostly because a
 frame reads the tension at the end of the short rest of the step after
 the contact, where the damper pulls at nearly the speed the cord came
 taut at, before the load has slowed: the peak the law has at the
@@ -693,32 +690,22 @@ balancing it against a slack segment had no place to stand: such a catch
 stopped the run with "the step does not converge" (79 of 80 slack-laid
 pairs over a post, every weight dropped over a via to a fixed end).
 
-Where Involve and its Python reference differ. Involve's tendon mode
-was ported from a Python engine, operation for operation, and from
-1.3.0 its own outputs are the standard; it differs from that engine by
-design at three places. A damped segment coming taut from slack: Python
-stops there ("the step does not converge"); 1.3.0 runs it (the rate
-from zero, above), and since 1.3.1 the step is also split at the
-instant of contact, which Python has no notion of. A node between two
-stretched segments carrying nothing: cord runs over it at the drag's
-pull, as above (7e-9 N on `T1/work`), where Python held it; 1.3.1 keeps
+Three behaviours of the tendon mode are choices of design. A damped
+segment coming taut from slack: 1.3.0 runs it (the rate from zero,
+above), and since 1.3.1 the step is also split at the instant of
+contact. A node between two stretched segments carrying nothing: cord
+runs over it at the drag's pull, as above (7e-9 N on `T1/work`); 1.3.1 keeps
 that slide at the drag's resolution rather than resolving it tighter (a
 hundred times tighter stopped 22 golden runs and multiplied the sweeps'
 halvings 3400-fold), and books its energy as "Friction at a node"
-says, the stored energy carried over it under `damp` (Python holds
-that node and books nothing there; 1.3.0 slid it and booked the whole
+says, the stored energy carried over it under `damp` (1.3.0 slid it and booked the whole
 flux as `node`, which went negative). A wrap that has come off:
-since 1.3.1 its angle is read as zero in the capstan law ("Nodes"),
-where Python ran the law with the negative angle. The tests that hold
+since 1.3.1 its angle is read as zero in the capstan law ("Nodes")
+and never as the negative angle. The tests that hold
 mk2 to its design (its cords undamped, no wrap of it coming off) meet
 none of these.
 The motor calibration meets the first: its cord comes taut again at
-0.0305 s inside a step. The numbers it is held to are Involve's own run:
-until 1.3.1 each change to them (the rate from zero, the node's hold,
-the split and its locate) was checked against a copy of the Python
-engine patched with the same change, a second implementation of the
-same algorithm, and since 1.4.0's locate they are Involve's alone (the
-patched copy, not ported further, takes one Newton iteration more).
+0.0305 s inside a step. The numbers it is held to are Involve's own run.
 
 What to do: lay a cord at its working tension (`pretension`, one value
 for each segment where they differ) or with the `slack` the mechanism
@@ -768,8 +755,8 @@ pulley spinning under a frictionless belt past a segment's rest
 length), `an_open_cord_slipping_on_a_turning_wrap_runs_its_segment_out`
 (an open cord's slip, the limit), `docs/examples/20-belt/claims.json` (a turntable's speed ratio,
 r1 / r2 to a millionth);
-`a_damped_cords_ratio_damps_only_the_motion_that_stretches_it` (rung AJ.13: the same damped cord along a ringing mass's motion and across it);
-`random_scenes_keep_the_invariants` (full tier: rung AI.10, every
+`a_damped_cords_ratio_damps_only_the_motion_that_stretches_it` (the same damped cord along a ringing mass's motion and across it);
+`random_scenes_keep_the_invariants` (full tier: every
 generated belt's rest length and circle of `s` at every frame).
 
 ## Nodes
@@ -1152,7 +1139,7 @@ a rising load, at its tensioner's grip); `t_1_capstan_120_0_1` (full tier),
 `every_ladder_case_holds` on `tests/ladders/winch_stall` (a motor's
 stall on a drum wound at a pitch, drawn for its lever and hung plumb at
 the stall, its span leaning on the lift);
-`a_belt_runs_on_with_a_pulley_carried_along_its_axis` (rung AJ.13: a belt's pulley on a carriage along its axis).
+`a_belt_runs_on_with_a_pulley_carried_along_its_axis` (a belt's pulley on a carriage along its axis).
 
 ## Friction at a joint
 
@@ -1208,14 +1195,14 @@ and slid under a pull its foot should have held.
   and nothing else.
 - `friction` false switches the entry's friction off.
 
-A screw's entry is its thread's (rung X.3, 1.14.0): its `mu` (or, with
+A screw's entry is its thread's (since 1.14.0): its `mu` (or, with
 none, the friction table's between the screw's material and the fixed
 body its entry names as its `parent`, the nut its thread turns in; a
 `parent` that moves is refused (65)), the thread's mean `radius` (half
 its pitch diameter; a `mu` without one is refused (65)), and an
 optional `flank_angle` alpha_n, which makes the thread's coefficient
 mu_eff = mu / cos(alpha_n), the square thread's form for a thread with
-flanks (the owner's ruling). Its lead angle is
+flanks. Its lead angle is
 `lambda = atan(pitch / (2 pi radius))` and its friction angle `phi =
 atan(mu_eff)`. The thread's friction is the slide's row on the travel,
 Coulomb in box form: the thread presses its flank with a normal force
@@ -1449,7 +1436,7 @@ inertia): the fallback takes those steps in its minimal, and its full
 scene still stops ("Couplings").
 
 Proved by: `the_model_pages_statements_hold_on_small_scenes`,
-the joints of more than one coordinate (rung AC.6):
+the joints of more than one coordinate:
 `each_rows_bound_is_derived_from_its_scenes_constants`,
 `a_weighted_shaft_holds_then_slips_past_mu_m_g` (held under mu m g,
 then sliding, its rate the closed form's and its friction's work booked
@@ -1462,9 +1449,9 @@ as slide),
 `a_chained_joints_drag_is_taken_and_a_slide_on_it_refused`,
 `a_slide_naming_a_hinge_on_the_world_as_its_parent_is_refused`,
 `seated_stop_with_stuck_friction`,
-`motor_noback_duty_cap_drag_thrust_as_python` (against a patched copy
-of the Python engine, "Cords"),
-`docs/examples/2-incline/claims.json`; the screw's thread (rung X.8):
+`motor_noback_duty_cap_drag_thrust_as_python` (against Involve's own
+recorded numbers, "Cords"),
+`docs/examples/2-incline/claims.json`; the screw's thread:
 `every_ladder_case_holds` (`tests/ladders/screw_lift`, the lifting
 torque, its efficiency, the rate of turn and the lift speed;
 `tests/ladders/screw_lock`, a screw on each side of lambda = phi, one
@@ -1476,7 +1463,7 @@ booked as slide),
 `a_screws_thread_row_is_its_central_difference`,
 `a_screw_where_it_cannot_go_is_refused_by_name` (the Painleve bound, the
 nut that moves, the noback),
-the pin's friction (rung AA.4): `every_ladder_case_holds`
+the pin's friction: `every_ladder_case_holds`
 (`tests/ladders/pin_friction`, a hinge on the world whose pin holds it
 until the motor's torque passes its weight's moment and the pin's
 friction;
@@ -1488,7 +1475,7 @@ as slide), `a_mu_beside_a_pin_reads_the_joints_reaction`,
 `exit_65_a_pins_friction_the_reaction_cannot_give`,
 `a_reaction_read_mu_is_refused_only_across_its_joints_subtree` (the issue's
 two minimal scenes taken, a law from a gear to the carriage refused, a
-coupling inside the subtree taken, rung AJ.3),
+coupling inside the subtree taken),
 `exit_65_a_reaction_read_mu_only_beside_an_element_across_its_joint`
 (the scenes as the issue packed them checked and run; the law across
 refused by `check` and `run`),
@@ -1496,7 +1483,7 @@ refused by `check` and `run`),
 thread's friction with the duty at zero, the friction torque the
 weight's moment through the thread, and with a coarser lead running
 back down);
-a contact's push in the bound (rung AJ.11, 1.23.1, GitHub #27):
+a contact's push in the bound (since 1.23.1, GitHub #27):
 `every_ladder_case_holds` (`tests/ladders/slide_pressed`, a block on a
 world slide pressed by a presser foot's contact, held under mu times
 its weight and the foot's push and sliding past it at that friction;
@@ -1509,7 +1496,7 @@ friction rows and rates the twin's, the held bodies' places the twin's
 plus the first steps' slip derived),
 `a_contacts_push_of_the_step_before_is_in_a_slides_and_a_threads_bound`
 (the bound's push, unit by unit, on a step's evaluation);
-the joints' reactions (rungs AA.1 to AA.8, 1.17.0):
+the joints' reactions (since 1.17.0):
 `every_ladder_case_holds` (`tests/ladders/chain_reactions`, a two-link
 chain's reactions at each hinge against its statics;
 `tests/ladders/world_reactions`, the reactions of bodies on the world
@@ -1521,18 +1508,18 @@ until its motor passes its weight's moment and its pin's friction),
 `the_lays_reactions_are_the_statics_at_the_scenes_pose`,
 `a_scene_without_a_chain_or_a_pin_computes_no_reaction`,
 `a_chained_run_writes_its_joints_reactions_named_by_the_meta` (the
-recursion and its arrays, rung AA.3),
+recursion and its arrays),
 `the_lagged_pin_bound_keeps_the_pendulums_decay_and_its_steps`,
 `the_lags_gain_is_the_carried_bodies_mu_r_p_m_c_over_i`,
 `a_pins_friction_the_reaction_cannot_give_is_refused_by_name` (the
-friction that reads them, rung AA.4),
+friction that reads them),
 `the_quasi_static_reactions_are_the_carried_weights_and_loads`,
 `a_slides_pin_load_is_the_part_across_its_travel` (the design check's
-pin load, rung AA.5), `docs/examples/19-arm/claims.json` (a two-link
+pin load), `docs/examples/19-arm/claims.json` (a two-link
 printed arm lifted by a motor at each joint: each pin's load at rest
 and its peak, each pin's friction over its load, and the design
 check's REFUSE on an undersized pin);
-a given coordinate's friction (rung AF.3, 1.21.1):
+a given coordinate's friction (since 1.21.1):
 `every_ladder_case_holds` (`tests/ladders/drive_drag`, a hinge on a
 velocity drive against its joint's drag: the drive the drag, the
 friction its row, the energy's slide its work),
@@ -1540,7 +1527,7 @@ friction its row, the energy's slide its work),
 (the three at every frame after the first),
 `the_energy_balance_holds_on_every_ladder_case` (the drag's work in the
 energy's in and slide alike);
-a drag inside a pin loop (rung AF.6, 1.21.1): `every_ladder_case_holds`
+a drag inside a pin loop (since 1.21.1): `every_ladder_case_holds`
 (`tests/ladders/fourbar_drag`, a four-bar on a velocity drive with its
 rocker's pivot dragged: the rocker's angle Freudenstein's root, its
 friction the slip against its rate, no singular step),
@@ -1548,7 +1535,7 @@ friction the slip against its rate, no singular step),
 `a_rate_a_loop_fixes_is_determined_and_a_free_loops_is_not`,
 `a_drag_inside_an_undriven_loop_holds_it_against_a_weak_motor` (a joint
 the loop leaves free keeps its stick);
-a row whose rate the other rows fix (rung AI.7, 1.24.0):
+a row whose rate the other rows fix (since 1.24.0):
 `every_ladder_case_holds` (`tests/ladders/contact_drag_held`, the turnstile's
 head held by a face alone, its counter's drag nothing at rest and the
 slip against its rate while the face carries the head back;
@@ -1585,7 +1572,7 @@ is refused (65) with "the body has no joint".
   events in pairs). Nothing smooths a drive's table; rows closer
   together make each jump smaller.
 - `motor` (a hinge, or a screw, which counts as one for the motor's
-  line, by the owner's ruling; on a slide refused with
+  line; on a slide refused with
   "drives[i](B).body: expected motor on B: a hinge, a driven hinge or a
   screw; found ...; adjust: ..."):
   a DC motor's torque line, torque = `stall_torque` x u -
@@ -1671,8 +1658,8 @@ laid at a `pretension` carries that number at the first frame, so a peak
 or a least over all frames includes the laid value: take the peak from
 the second frame on when the lay is not the question.
 
-Proved by: `motor_noback_duty_cap_drag_thrust_as_python` (against a
-copy of the Python engine patched with Involve's damped catch and its
+Proved by: `motor_noback_duty_cap_drag_thrust_as_python` (against
+Involve's own recorded numbers, with its damped catch and its
 split, "Cords"),
 `a_drive_holds_a_two_link_arm_with_its_weights_moments`,
 `a_motors_current_and_stall_are_its_monitors`,
@@ -1687,17 +1674,17 @@ angle table, the drive the rest),
 `docs/examples/5-drum/claims.json` and `docs/examples/6-arm/claims.json`
 (angle tables, the drives' moments),
 `docs/examples/7-design-check/claims.json` (a velocity drive's force);
-a motor on a screw (rung X.8): `every_ladder_case_holds`
+a motor on a screw: `every_ladder_case_holds`
 (`tests/ladders/screw_lift`, the motor's line meeting the lifting
 torque), `a_screws_generalised_mass_turn_and_thread_are_its_constants`
 (the motor taken on a screw),
 `docs/examples/16-lead-screw/claims.json` (the lift's speed and time
 from rest, and the motor's line braking a screw that runs back);
-the joint's friction in a given drive (rung AF.3, 1.21.1):
+the joint's friction in a given drive (since 1.21.1):
 `every_ladder_case_holds` (`tests/ladders/drive_drag`, the drive at a
 steady rate the drag's),
 `a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame`;
-`a_no_backs_catch_stops_its_joint_in_one_step` (rung AJ.13: the hold's one-step catch, its drive I w / h), `a_tables_corner_is_an_impulse_through_a_seated_mesh` (a corner's impulse through a mesh, twice at half the step).
+`a_no_backs_catch_stops_its_joint_in_one_step` (the hold's one-step catch, its drive I w / h), `a_tables_corner_is_an_impulse_through_a_seated_mesh` (a corner's impulse through a mesh, twice at half the step).
 
 ## Loads
 
@@ -2021,8 +2008,7 @@ handover between coplanar faces (#29's can), as one patch (above). A cylinder or
 met at its range's nearer end where its nearest point lies outside the
 range, but beyond a face's border the gap reads the whole cylinder's
 radius: such a patch must not pass a face's border while its nearest
-point lies outside its range (Newton does not converge there; rung Y.9's
-finding). A hook seated on a stop and stuck at its tooth is held in two
+point lies outside its range (Newton does not converge there). A hook seated on a stop and stuck at its tooth is held in two
 ways at once: since 1.24.0 the tooth's friction, whose rate the stop
 and the tooth's normal fix, is the slip at that rate's sign and nothing
 at rest, the stop and the normal carrying the hold. Where two stuck rows
@@ -2136,29 +2122,27 @@ turn, not parallel to its pin or without clearance, a `mu` past its
 bound, and a pin a joint of its bodies would tilt in its bore.
 
 Proved by: `tests/ladders/contact_lever_hold/`,
-`tests/ladders/contact_dog_catch/` (rung AI.11b: GitHub #28's dog clutch,
+`tests/ladders/contact_dog_catch/` (GitHub #28's dog clutch,
 its normal row closing on a heavy output coarser than the tolerance),
-`tests/ladders/soft_cup/` and `tests/ladders/soft_jam/` (rung AI.2:
-#21's cup and #19's jam, run through their regularized steps),
+`tests/ladders/soft_cup/` and `tests/ladders/soft_jam/` (#21's cup and #19's jam, run through their regularized steps),
 `tests/ladders/dead_point_rub/`, `tests/ladders/contact_drag_held/`,
-`tests/ladders/contact_latch_trip/` and `tests/ladders/coupling_brake_rest/` (rung
-AI.7: #22's crank-rocker, the turnstile's head, the tape dispenser's latch and the
+`tests/ladders/contact_latch_trip/` and `tests/ladders/coupling_brake_rest/` (#22's crank-rocker, the turnstile's head, the tape dispenser's latch and the
 braked bicycle wheel, each a contact's friction whose rate the other rows fix or
 that holds the rate its drags then read, rigid through),
 `tests/ladders/contact_coplanar_four/` and
-`tests/ladders/contact_coplanar_handover/` (rung AI.8: #23's tote on four
+`tests/ladders/contact_coplanar_handover/` (#23's tote on four
 coplanar pads under a tilting table and #29's can handed from a shelf to
 a coplanar plate, each one patch, its least-norm split and its friction
 at the load's centre against the closed form),
 `tests/ladders/contact_coplanar_twist/` and
-`tests/ladders/contact_coplanar_mixed_mu/` (rung AI.8, its second attempt: a
+`tests/ladders/contact_coplanar_mixed_mu/` (a
 tote held by its pads' twist under one couple and spun under a larger,
 each pad then at its box's corner and their moment the box law's, and
 pads of unequal `mu` each within its own box under a tilting tray),
-`tests/ladders/contact_coplanar_frames/` (its third attempt: those pads
+`tests/ladders/contact_coplanar_frames/` (those pads
 with one pad's frame turned 45 degrees, each within its own box along its
 own tangents),
-`tests/ladders/contact_border_drop/` (rung AI.9: a pin carried past its
+`tests/ladders/contact_border_drop/` (a pin carried past its
 ramp's top border, let go at the crossing and at its spring's rest),
 `four_coplanar_pads_have_a_mean_two_tilts_and_one_null_mode`,
 `two_members_at_one_point_have_the_mean_and_one_null_mode`,
@@ -2186,7 +2170,7 @@ pairs' gaps and points),
 `a_cylinder_in_a_bores_gap_and_row_are_its_closed_form_and_central_difference`,
 `an_edge_on_a_faces_gap_and_row_are_its_closed_form_and_central_difference`,
 `a_point_on_a_face_with_mu_0_is_the_stop`,
-`a_pin_its_joint_would_tilt_is_refused_by_name` (rung Y.3's rows),
+`a_pin_its_joint_would_tilt_is_refused_by_name`,
 `tests/design/contact/beside` and `tests/design/contact/on_edge` (a
 free part's landing: a slide no drive moves, held at its lay, its point
 refused at the lay just beyond the face's extent and passed just inside
@@ -2207,10 +2191,10 @@ the stroke's pose),
 `a_planar_pairs_out_of_plane_row_is_null`,
 `a_contacts_mu_is_its_own_or_the_tables`,
 `a_contacts_friction_is_booked_as_slide`, `the_contact_cases_record`
-(rung Y.4's friction), `a_contact_adds_its_arrays`,
+(the contacts' friction), `a_contact_adds_its_arrays`,
 `docs/examples/17-latch/claims.json` (a latch's holding force and release
 torque), `the_latchs_hold_release_and_open_lid_are_derived_from_its_scene`; where
-the step cannot settle them yet (rung AJ.7):
+the step cannot settle them yet:
 `each_several_contacts_warn_names_its_minimal_and_not_its_twin`,
 `the_coplanar_thresholds_are_straddled_by_their_constants`,
 `each_clean_twin_is_its_warned_scene_with_the_triages_one_change`,
@@ -2223,7 +2207,7 @@ pairs, each the triage's minimal and the twin it ran,
 `tests/design/contact/coplanar_four` and
 `tests/design/contact/coplanar_three`, `tests/design/contact/handover`
 and `tests/design/contact/handover_tilted`;
-`a_body_on_three_friction_pads_takes_least_norm_steps` (rung AJ.13: three pads with friction, the split least-norm), `contacts_normal_and_the_two_friction_rows_on_every_kind` (a contact's rows on a body of each kind, a free body's among them).
+`a_body_on_three_friction_pads_takes_least_norm_steps` (three pads with friction, the split least-norm), `contacts_normal_and_the_two_friction_rows_on_every_kind` (a contact's rows on a body of each kind, a free body's among them).
 
 ## Laws between joints
 
@@ -2251,7 +2235,7 @@ the span to its own double, so a wheel turned many times reads its tooth
 as finely as on its first turn. A tooth's face is rows of finite slope,
 not a drop. A linear table's row is a corner only where its two pieces'
 slopes differ by more than roundoff, `KNOT_SLOPE_ROUNDOFF` of the larger
-slope (`crates/tendon/src/law.rs`, rung AJ.9): rows written to a dozen
+slope (`crates/tendon/src/law.rs`): rows written to a dozen
 digits along one straight face, a periodic table's seam in the middle of
 a face among them, are one line, as rows exactly in line always were. A
 seam read as a corner gave its face a second row a hair under the table,
@@ -2355,8 +2339,8 @@ both (`law`, "The design check").
 **What it does not do.** A law is one-sided: a grooved cam or a
 desmodromic follower, held both ways, is two laws, one each `sense`. It
 reads two coordinates, each body's one joint (a `hinge`, a `driven`
-hinge or a `slide`), not both given by a drive; a law over more is a
-later batch's. A cam's or a wheel's shape is not built from its table:
+hinge or a `slide`), not both given by a drive; a law over more is
+not modelled yet. A cam's or a wheel's shape is not built from its table:
 the viewer draws the table, as a profile turning with `body_a`, and the
 parts' meshes, if any, are the maker's and are not met. It takes no
 energy back at a landing, as a stop does not, and it has no impulse: a
@@ -2412,14 +2396,13 @@ increasing, a period that is not the table's span or a periodic table
 that does not close, a body with no joint, the two bodies one, and both
 coordinates given by drives.
 
-Proved by: `tests/ladders/law_pin_lay/` (rung AI.6: GitHub #25's law held
+Proved by: `tests/ladders/law_pin_lay/` (GitHub #25's law held
 closed, its reach its own row's), `tests/ladders/cam_lift/`, `tests/ladders/cam_liftoff/`,
 `tests/ladders/ratchet_hold/`, `tests/ladders/ratchet_clicks/`,
 `tests/ladders/law_wedge/` (the law's five cases, each against its
 closed form: the lift curve, the lift-off speed run just under and just
 over, the ratchet holding its load, the clicks counted against the turn,
-the wedge's push with friction), `tests/ladders/soft_jam/` (rung AI.2:
-a wheel arriving at a holding face past the jam angle, stopped at the
+the wedge's push with friction), `tests/ladders/soft_jam/` (a wheel arriving at a holding face past the jam angle, stopped at the
 face's top by the regularized step),
 `the_jam_holds_across_its_loads_friction_and_grids` (the same jam at the
 loads, friction and frame rates the knot's earlier rules stopped at),
@@ -2432,29 +2415,29 @@ pallet lifted off its wheel's tooth letting it go one tooth a lift),
 `tests/ladders/escapement_strike/` (a wheel driven onto a pallet still
 coming down, struck on the face at the pallet's height and carried down
 it to the foot, one tooth a lift: its turn at the end minus three
-periods; rung AE.2's step),
-`tests/ladders/law_pawl_recatch/` (rung AM.2: GitHub #32's pawl
+periods),
+`tests/ladders/law_pawl_recatch/` (GitHub #32's pawl
 re-catching a tooth as its lever lifts it, on the ladders' red list: since
 1.27.0's law rows with friction on the heavier of their two coordinates'
 masses it runs to its end at its own step, and at
 half its step it stops on its law's friction row at a grazing re-catch on
 the tooth's face past its jam, which the list holds until that catch
-runs), `a_laws_rows_take_the_heavier_of_its_two_coordinates` (rung AM.3:
-a law with friction scaled by the heavier of its two coordinates'
-masses, one without by its follower's),
-`tests/ladders/law_gear_steady/` (rung AM.2: GitHub #33's law closed
+runs), `a_laws_rows_take_the_heavier_of_its_two_coordinates` (a law with
+friction scaled by the heavier of its two coordinates' masses, one
+without by its follower's),
+`tests/ladders/law_gear_steady/` (GitHub #33's law closed
 under a steady load, on the ladders' red list until 1.27.0's step holds
 it: it opens and closes where it should stay closed),
 `a_step_over_one_crest_with_the_follower_below_it_is_halved_not_committed`,
 `every_ladder_case_holds`,
 `the_energy_balance_holds_on_every_ladder_case`,
 `a_law_is_refused_by_name`, `the_cam_and_the_ratchet_pass_with_their_laws_read`
-(rung Z.2's reader),
+(the laws' reader),
 `a_laws_jacobian_rows_are_their_central_difference_on_a_line_and_a_spline`,
 `a_splines_f_prime_and_f_second_are_continuous_at_every_knot_and_the_seam`,
 `a_step_carrying_q_a_across_a_knot_lands_on_it_with_the_piece_in_sig`,
-`a_law_run_writes_its_force_and_reaction_named_by_the_meta` (rung Z.3's
-step),
+`a_law_run_writes_its_force_and_reaction_named_by_the_meta` (the
+laws' step),
 `a_laws_friction_box_jacobian_is_its_central_difference_in_stick_and_slip`,
 `a_laws_friction_with_one_coordinate_free_is_its_kinematic_slip_and_its_central_difference`,
 `a_law_with_friction_in_a_valley_holds_its_friction_open`,
@@ -2464,20 +2447,20 @@ step),
 `a_periodic_line_moves_with_each_double_of_q_a`,
 `a_tables_knots_are_its_rows_and_none_past_its_ends`,
 `a_wheel_past_whole_teeth_at_the_halvings_floor_stops_naming_the_law`,
-`a_law_le_without_force_writes_plus_zero` (rung Z.4's gap, spells and
+`a_law_le_without_force_writes_plus_zero` (the laws' gap, spells and
 friction), `law_open_and_close_are_one_event_a_spell_at_the_step`,
 `a_law_knot_whose_slope_changes_by_roundoff_is_no_knot` and
 `a_law_seam_on_a_face_runs_past_its_stop` (a periodic table's seam on a
-face, rung AJ.9), `a_held_law_at_its_reach_writes_no_law_spell`
-(a law the step holds loaded writes no spell, rung AJ.9),
-`a_pawls_clicks_are_law_closes_each_on_the_next_tooth` (rung Z.5's
-events), `a_dead_point_with_friction_runs_and_is_not_warned`
-and `tests/design/singular/dead_friction` (rungs AJ.8 and AI.7: a friction
+face), `a_held_law_at_its_reach_writes_no_law_spell`
+(a law the step holds loaded writes no spell),
+`a_pawls_clicks_are_law_closes_each_on_the_next_tooth` (the
+laws' events), `a_dead_point_with_friction_runs_and_is_not_warned`
+and `tests/design/singular/dead_friction` (a friction
 row on a loop laid at its dead point, run rigidly and not warned),
 `docs/examples/18-cam/claims.json` (a cam's lift
 at three angles, its lift-off speed read at its nose, and a ratchet's
 hold), `the_cams_lift_lift_off_speed_and_hold_are_derived_from_its_scene`;
-`a_law_on_a_chained_follower_reads_and_pushes_its_joint_on_the_parent` (rung AJ.13: a follower carried by a turning arm), `a_coaxial_laws_point_has_no_normal_wherever_it_is` (a clutch's point refused wherever it is), `a_coaxial_clutchs_drag_acts_on_the_slip_when_b_is_parented_on_a` (its drag on the slip with body_b parented on body_a, against the frame without).
+`a_law_on_a_chained_follower_reads_and_pushes_its_joint_on_the_parent` (a follower carried by a turning arm), `a_coaxial_laws_point_has_no_normal_wherever_it_is` (a clutch's point refused wherever it is), `a_coaxial_clutchs_drag_acts_on_the_slip_when_b_is_parented_on_a` (its drag on the slip with body_b parented on body_a, against the frame without).
 
 ## Springs
 
@@ -2520,7 +2503,7 @@ newest, for one that gives a spring's size or a `color`
 version the file states.
 
 A spring may give its coil's outer `diameter`, its `wire_diameter`
-and its active `turns` (rung F.3). The model reads none of them: its
+and its active `turns`. The model reads none of them: its
 force is its `stiffness` and its damping alone. The design check
 judges them (`spring`, "The design check").
 
@@ -2530,7 +2513,7 @@ scene's order; a run with no spring writes neither, nor the meta's key.
 The viewer draws each spring as a coil between its two ends and names
 it under the pointer.
 
-A spring may act on a joint instead (rung X.4, 1.14.0): one that names
+A spring may act on a joint instead (since 1.14.0): one that names
 a body's `joint` and no points is a joint spring, on that body's own
 coordinate q. A torsion spring on a lid's hinge, a clothes-peg's, a
 return spring along a slide, an axial spring on a screw:
@@ -2555,7 +2538,7 @@ return spring along a slide, an axial spring on a screw:
 Its energy, half of k times (q - q0) squared, is in `elastic` and its
 damper's work in `damp`, as a point spring's. Its travel is
 `max_deflection`, the largest |q - q0| the part allows (`min_length`
-and `max_length` are refused on it, by the owner's ruling): judged
+and `max_length` are refused on it): judged
 by the design check (`spring`) and the run's `spring_travel` event,
 not enforced. A living hinge, a thin printed web that bends, is a
 hinge with a joint spring of the web's stiffness, `E b t^3 / (12 L)` for a
@@ -2584,11 +2567,11 @@ with a cord, against a stop, and slipping under Coulomb friction),
 viewer's springs, `ui/e2e/spring.spec.ts` drawing and naming them),
 `docs/examples/10-spring/claims.json` (a return spring's force, length
 and travel, its event and its refusal),
-`a_springs_stiffness_and_damping_are_bounded_by_name` (rung E.5: the
+`a_springs_stiffness_and_damping_are_bounded_by_name` (the
 stiffness and the damping refused by name past their bounds),
-`the_method_loss_on_the_spring_cases` (rung E.5: the step's own loss on
+`the_method_loss_on_the_spring_cases` (the step's own loss on
 the five cases, the energy record's balance, first order in the step);
-the joint spring (rung X.8): `every_ladder_case_holds`
+the joint spring: `every_ladder_case_holds`
 (`tests/ladders/torsion_lid`, a lid's rest angle on its torsion spring
 under its weight; `tests/ladders/living_hinge`, a web's deflection
 under a weight, its stiffness the beam's;
@@ -2610,7 +2593,7 @@ torsion spring, its rest angle and its spring's moment there).
 
 ## Force laws
 
-A force law (`tendons.forces[]`, rung AD.2 of 1.20.0) is a spring's
+A force law (`tendons.forces[]`, since 1.20.0) is a spring's
 sibling: a force between a point of `body_a` and a point of `body_b`, or
 of the world when it names no `body_b`, each point in its body's frame,
 along the line between them, as a spring's is. Where a spring's force is
@@ -2620,8 +2603,7 @@ a pull, in the spring's convention: its force on `body_a` is P along the
 line toward `body_b`'s point, and the opposite on `body_b`.
 
 - `magnet`: a pull P = F(L), the gap g the distance L between its two
-  points (no axis and no dipole's torque: the law is along the line, by
-  the owner's ruling). Its closed form is `F0 (g0 / (g0 + g))^2`, F0 its
+  points (no axis and no dipole's torque: the law is along the line). Its closed form is `F0 (g0 / (g0 + g))^2`, F0 its
   pull with the points together and g0 the gap at which the pull has
   fallen to a quarter of that, so its holding force at a seat is the law
   at the seat's gap (a pot magnet's pull against its gap, a datasheet's
@@ -2642,7 +2624,7 @@ line toward `body_b`'s point, and the opposite on `body_b`.
   shorter than its free length L0, P = k (L - L0) + c dL/dt, k its
   `stiffness` and c its `damping`, a push (P negative); at or past L0 it
   is zero. A push its damping would turn into a pull, on a fast rebound,
-  is held at zero, so it never pulls (the owner's ruling). It is one-sided
+  is held at zero, so it never pulls. It is one-sided
   as a force, not a constraint: no multiplier, the step's Newton takes
   its slope, k + c / h while it presses and none while it is open, and
   a strike is not split at the step it closes in. It is laid at a
@@ -2696,7 +2678,7 @@ threshold; `tests/ladders/damper_terminal`, a part falling against an
 air damper, its terminal speed F / c; `tests/ladders/bumper_settle`, a
 part dropped onto a critically damped bumper, its strike, where it
 settles and no rebound), `the_energy_balance_holds_on_every_ladder_case`;
-the laws (rungs AD.3 and AD.4): `a_magnets_pull_is_its_potentials_slope`,
+the laws: `a_magnets_pull_is_its_potentials_slope`,
 `each_force_laws_jacobian_block_is_its_central_difference`,
 `a_dampers_work_a_step_is_c_dl2_over_h_never_negative`,
 `a_force_law_across_a_rough_slide_moves_its_friction_bound`,
@@ -2708,25 +2690,22 @@ the laws (rungs AD.3 and AD.4): `a_magnets_pull_is_its_potentials_slope`,
 `a_bumper_on_a_screw_enters_the_threads_normal_force_as_a_spring`,
 `a_bumper_laid_compressed_without_preload_is_refused_by_name`,
 `every_force_law_builds_in_the_scene_s_order`,
-`exit_65_a_bumper_laid_compressed_without_preload`; the reader (rung
-AD.2): `a_force_law_is_refused_by_name`,
-`a_force_law_raises_the_version_written`; the outputs and the events
-(rung AD.5): `a_force_law_run_writes_its_force_and_length_named_by_the_meta`,
+`exit_65_a_bumper_laid_compressed_without_preload`; the reader: `a_force_law_is_refused_by_name`,
+`a_force_law_raises_the_version_written`; the outputs and the events: `a_force_law_run_writes_its_force_and_length_named_by_the_meta`,
 `a_magnet_pulled_off_is_one_release_and_one_holding_none`,
 `a_bumper_struck_is_one_event_a_closing_and_one_pressed_none`,
 `a_force_law_run_writes_its_release_and_strike_rows`,
 `a_magnet_that_cannot_hold_is_warned_and_a_bumper_laid_compressed_refused`;
-the viewer (rung AD.6): `a_force_scene_alone_and_its_run_answer_the_same_forces`,
-`the_forces_series_are_the_files_arrays_number_for_number`; the example
-(rung AD.8): `docs/examples/22-lid/claims.json` (the lid's closing time
+the viewer: `a_force_scene_alone_and_its_run_answer_the_same_forces`,
+`the_forces_series_are_the_files_arrays_number_for_number`; the example: `docs/examples/22-lid/claims.json` (the lid's closing time
 and its release force, its strike and its release),
 `the_lids_closing_time_and_release_force_are_derived_from_its_scene`,
 `the_energy_balance_holds_on_every_docs_example`;
-`a_bumper_line_pushes_a_body_off_it_sideways` (rung AJ.13: a bumper's push across its line, an inverted pendulum's), `a_magnet_square_to_its_joints_motion_is_not_judged` (the design check's magnet square to its joint).
+`a_bumper_line_pushes_a_body_off_it_sideways` (a bumper's push across its line, an inverted pendulum's), `a_magnet_square_to_its_joints_motion_is_not_judged` (the design check's magnet square to its joint).
 
 ## Couplings
 
-A coupling (`tendons.couplings[]`, rung U.2 of 1.12.0) says that one
+A coupling (`tendons.couplings[]`, since 1.12.0) says that one
 joint turns another: two gears, a rack and its pinion, a worm and its
 wheel, a stage of a gear train. It joins `body_a`'s joint coordinate,
 `q_a`, to `body_b`'s, `q_b`: each body a `hinge`, a `driven` hinge or a
@@ -2928,19 +2907,19 @@ Proved by: `every_ladder_case_holds` (the coupling cases:
 `a_coupling_at_backlash_zero_is_the_equality_and_takes_no_least_norm_direction`,
 `a_couplings_jacobian_blocks_are_their_rows_central_difference_in_each_piece`,
 `a_coupling_rack_written_slide_first_is_the_same_mesh`,
-`a_couplings_row_is_in_the_rescues_sig_and_fixed_reach` (rung U.3: the
+`a_couplings_row_is_in_the_rescues_sig_and_fixed_reach` (the
 band's row),
 `a_couplings_loss_rows_bound_is_c_times_the_ratio_times_lc_and_its_lc_column_its_central_difference`,
 `a_lossy_coupling_back_drives_at_two_less_one_over_eta_and_drives_at_eta`,
 `a_coupling_of_efficiency_at_most_one_half_holds_a_still`,
 `a_couplings_loss_rides_on_bs_coordinate_scaled_by_one_over_the_ratio_where_a_is_given`,
 `a_held_two_stage_coupling_train_is_held_by_the_stage_nearest_the_load`
-(rung U.4: the loss row),
+(the loss row),
 `a_catch_books_the_meshs_slip_at_every_step_and_no_jump`,
 `a_catch_with_its_load_behind_a_train_books_the_meshs_slip_and_no_jump`,
 `a_catch_books_the_cranks_move_after_the_teeth_meet_not_its_approach`,
 `a_catch_on_a_heavy_crank_books_no_more_than_the_steady_step`,
-`a_catch_at_efficiency_one_books_no_mesh_loss` (rung AF.4: the catch
+`a_catch_at_efficiency_one_books_no_mesh_loss` (the catch
 books the mesh's slip, with its load on the driven gear or behind
 it, over the move after the teeth met, with the loss on a heavy crank
 too, and none at an efficiency of one),
@@ -2961,11 +2940,11 @@ viewer's couplings, `ui/e2e/coupling.spec.ts` drawing and naming them),
 reduction to a drum lifting a load: the output torque, the speed and
 the loss) and
 `the_gearboxs_operating_point_is_derived_from_its_scene`;
-`a_couplings_band_is_centred_where_a_table_lays_body_a` (rung AJ.13: the band centred at a table's first value), `a_racks_pitch_line_runs_through_its_slides_position_along_its_axis`, `a_pinion_holding_two_racks_through_lossy_meshes_holds_both` (two lossy meshes from one pinion held).
+`a_couplings_band_is_centred_where_a_table_lays_body_a` (the band centred at a table's first value), `a_racks_pitch_line_runs_through_its_slides_position_along_its_axis`, `a_pinion_holding_two_racks_through_lossy_meshes_holds_both` (two lossy meshes from one pinion held).
 
 ## Closed loops
 
-A pin (`tendons.pins[]`, rung W.3 of 1.13.0) closes a loop of parts:
+A pin (`tendons.pins[]`, since 1.13.0) closes a loop of parts:
 a four-bar's coupler on its rocker, a crank and slider's rod on its
 slider, a toggle clamp's link on its jaw, a scissor lift's arms where
 they cross. It joins `body_a`'s `point_a` to `body_b`'s `point_b`,
@@ -3037,7 +3016,7 @@ reader never moves a body to close a pin), and more pins and slots
 together than `scene_bounds.PINS.high` (4). The step refuses at its
 start: a spatial loop (a joint on either chain about another axis than
 the loop's, a pin of three rows or a spherical joint, which wait for a
-later batch, more joints), a slot whose axis lies along its line, a
+later release, more joints), a slot whose axis lies along its line, a
 change point at rest, a redundant pin, and a `mu` on a joint a loop
 moves (the bound's normal force does not read the pin's reaction; a
 `drag` there is taken).
@@ -3097,7 +3076,7 @@ Components, and plots and exports their reactions. The scene crate's
 writer raises the version it writes for a scene with a pin or a slot
 to the format's newest (`scene-format.md`).
 
-Proved by: `tests/ladders/dead_point_rub/` (rung AI.2 as the fallback's case, rung AI.7 rigid: a crank-rocker laid at its dead point, a pad's friction on its rocker's arm, nothing at rest and slipping at its bound, no step regularized), `tests/ladders/law_pin_lay/` (rung AI.6: a pin laid open a fraction of a micrometre closed in the first step beside a law held closed), `every_ladder_case_holds` (the five loop cases:
+Proved by: `tests/ladders/dead_point_rub/` (the regularized fallback's case until 1.24.0 ran it rigid: a crank-rocker laid at its dead point, a pad's friction on its rocker's arm, nothing at rest and slipping at its bound, no step regularized), `tests/ladders/law_pin_lay/` (a pin laid open a fraction of a micrometre closed in the first step beside a law held closed), `every_ladder_case_holds` (the five loop cases:
 `tests/ladders/fourbar/`, the four-bar's angles against Freudenstein's
 equation at each pose; `tests/ladders/crank_slider/`, the slider's
 place against its closed form through a turn;
@@ -3114,16 +3093,15 @@ the toggle),
 `a_change_point_at_rest_is_refused`,
 `a_spatial_loop_is_refused_naming_the_later_batch`,
 `a_mu_on_a_looped_joint_is_refused_and_its_drag_taken`,
-`a_slot_whose_axis_is_along_its_line_is_refused` (rung W.3: the rows
-and the start's refusals), `tests/ladders/fourbar_drag/` (rung AF.6: a
+`a_slot_whose_axis_is_along_its_line_is_refused` (the rows
+and the start's refusals), `tests/ladders/fourbar_drag/` (a
 four-bar on a velocity drive with its rocker's pivot dragged, the
 rocker's angle the drag-free linkage's),
 `a_drag_inside_a_driven_loop_slips_at_the_loops_rate_through_a_reversal`,
 `a_rate_a_loop_fixes_is_determined_and_a_free_loops_is_not`,
 `a_drag_inside_an_undriven_loop_holds_it_against_a_weak_motor` (a drag
 inside a loop),
-`a_dead_point_with_friction_runs_and_is_not_warned` (rungs AJ.8 and
-AI.7: a dead point with friction on the loop, run and not warned, the
+`a_dead_point_with_friction_runs_and_is_not_warned` (a dead point with friction on the loop, run and not warned, the
 fixtures
 `tests/design/singular/dead_friction`,
 `tests/design/singular/dead_friction_past` and
@@ -3139,15 +3117,14 @@ fixtures
 `a_slot_run_writes_its_reaction_named_by_the_meta` (the outputs),
 `each_ladder_loop_closes_to_its_closed_form_at_every_pose`,
 `a_pin_the_drives_leave_open_is_refused_at_the_first_pose_past_eps_p`,
-`the_toggle_draws_singular_at_its_toggle_and_none_before_it` (rung
-W.5: the design check),
+`the_toggle_draws_singular_at_its_toggle_and_none_before_it` (the design check),
 `a_pin_scene_alone_and_its_run_answer_the_same_pins_and_slots` (the
 viewer's pins, `ui/e2e/pin.spec.ts` drawing and naming them),
 `docs/examples/15-linkage/claims.json` (a crank-rocker four-bar with a
 motor and a load on its rocker: the rocker's sweep and the pin's peak
 reaction) and
 `the_linkages_sweep_and_peak_reaction_are_derived_from_its_scene`;
-`a_least_norm_step_is_a_loop_singular_on_every_loop_whatever_row_made_it` (rung AJ.13).
+`a_least_norm_step_is_a_loop_singular_on_every_loop_whatever_row_made_it`.
 
 ## Twisted segments
 
@@ -3489,9 +3466,8 @@ every equation balances there, by Newton's method.
   taut segment's tension resolves no finer than `newton_tol`: one double
   of the material coordinate at its ends moves it by `EA` / L0 times
   one plus `damping` / h, times that double, `newton_tol` or more, and
-  that does not fall as the step is halved (the fuzz input rung C.2
-  found, the smoke subset's `r4_broken` with a cord's `EA` raised to a
-  million newtons, is such a step: before rung C.2 each of its steps went
+  that does not fall as the step is halved (the fuzz input found in 1.4.0, the smoke subset's `r4_broken` with a cord's `EA` raised to a
+  million newtons, is such a step: before 1.4.0 each of its steps went
   down its whole halving tree, every part failing; its segment's
   resolution and its count of solves are a measurement on that input,
   recorded beside `a_cord_too_stiff_for_newton_tol_is_not_halved_to_the_floor`,
@@ -3770,16 +3746,14 @@ of their own: mk2's stick-slip friction sweeps (the reference set's
 rad turned, when 1.3.0's counted clock shifted their step ends by a
 tenth of a picosecond, three times the 4.6e-3 rad a linear response to
 that shift gives, and came back to within 1.4e-4 rad by the last frame
-(v1.4's rung S.1): the stick-slip is chaotic there, so a change that
+(measured in 1.3.0): the stick-slip is chaotic there, so a change that
 moves such a run mid-run is the mechanism's sensitivity, not a change of
 the solver's.
 
 Proved by: `the_step_defaults_are_the_solvers`,
-`tests/ladders/coupling_idle_band/` (rung AI.6: the two-speed
-gearbox's gears at their bands' edges, no step halved), `tests/ladders/law_pin_lay/` (rung
-AI.6: GitHub #25's law held closed beside a pin laid open, no step
-halved), `tests/ladders/contact_dog_catch/` (rung AI.11b:
-GitHub #28's dog clutch caught after tens of radians, its contact row
+`tests/ladders/coupling_idle_band/` (the two-speed
+gearbox's gears at their bands' edges, no step halved), `tests/ladders/law_pin_lay/` (GitHub #25's law held closed beside a pin laid open, no step
+halved), `tests/ladders/contact_dog_catch/` (GitHub #28's dog clutch caught after tens of radians, its contact row
 coarser than the tolerance, the dog's force against the closed form),
 `a_gap_rows_reach_counts_each_coordinates_double_times_its_rate`, `a_pins_and_a_slots_jacobian_blocks_are_their_rows_central_difference`
 (each loop row's own gam, its Jacobian exact),
@@ -3794,7 +3768,7 @@ coarser than the tolerance, the dog's force against the closed form),
 `a_cord_too_stiff_for_newton_tol_is_not_halved_to_the_floor`,
 `a_coarse_segment_is_one_double_of_its_ends_over_the_tolerance`,
 `a_coarse_segment_weighs_its_tension_by_its_nodes_capstan_factor`,
-`tests/ladders/capstan_short_span/` (rung AL.6: a capstan into a 0.14 mm
+`tests/ladders/capstan_short_span/` (a capstan into a 0.14 mm
 span, its slip taken with no step halved,
 `a_capstan_into_a_short_span_slips_with_no_step_halved`; its figures
 on this page derived from its scene,
@@ -3811,7 +3785,7 @@ on this page derived from its scene,
 `a_stop_closing_far_out_is_taken_at_its_step_as_a_coarse_gap_row`,
 `a_stiff_damped_cord_at_a_fine_step_runs`,
 `fixed_reach_is_one_double_of_the_cords_ends`,
-`fixed_reach_is_one_double_of_a_force_elements_ends` (rung AJ.10: a
+`fixed_reach_is_one_double_of_a_force_elements_ends` (a
 spring's, a damper's, a magnet's and a bumper's reach, engaged and open),
 `a_damped_bumpers_reach_runs_14s_scene_past_its_stop` (the hand
 drill, past its stop of before),
@@ -3823,7 +3797,7 @@ decide),
 `docs/examples/9-counterweight/claims.json` (the long undamped run),
 `a_long_runs_frames_are_counted_steps`, `steps_to_counts_a_frames_steps`,
 `an_interrupt_at_a_fixed_step_writes_every_file_marked_stopped`,
-`caps_stop_a_run_as_an_interrupt_does`, `every_ladder_case_holds` (the ladder harness's run-twice rows, where determinism moved at rung C.4b),
+`caps_stop_a_run_as_an_interrupt_does`, `every_ladder_case_holds` (the ladder harness's run-twice rows, where determinism moved in 1.4.0),
 `t_1_step_hang` (full tier), `t_1_step_capstan` (full tier),
 `t_1_step_drum` (full tier),
 `the_rescues_first_pass_has_no_hold_rule_jump_where_a_segment_crosses_slack`
@@ -3849,15 +3823,15 @@ slack chain coming taut across stuck slides, both run through their
 rescued steps; handover_corner: the chain letting go with a segment
 resting at its slack corner, run through the rescues the arming gives;
 unarmed, as 1.7.1 ran it, through its third pass);
-`a_contacts_force_at_the_solvers_zero_writes_no_event` and `a_held_law_at_its_reach_writes_no_law_spell` (rung AJ.13: the two judgements the tolerance sets);
+`a_contacts_force_at_the_solvers_zero_writes_no_event` and `a_held_law_at_its_reach_writes_no_law_spell` (the two judgements the tolerance sets);
 `tests/ladders/soft_cup/` and `tests/ladders/soft_jam/`, run by
 `every_ladder_case_holds` and walked by
-`the_energy_balance_holds_on_every_ladder_case` (rung AI.2: GitHub #21's
+`the_energy_balance_holds_on_every_ladder_case` (GitHub #21's
 disc in a two-face cup and #19's wheel jammed at its law's face, its
 arrival the walk's catch at a convex knot,
 each stopping before the regularized step and running through it, seated
 or held, its creep within the bound, at least one step regularized;
-#22's crank-rocker through its dead point was the third until rung AI.7
+#22's crank-rocker through its dead point was the third until 1.24.0
 settled it rigidly, `tests/ladders/dead_point_rub/`), `no_run_but_the_fallbacks_cases_regularizes_a_step` (every
 ladder case, docs example and smoke run takes none),
 `only_the_fallback_and_the_test_hook_set_the_soft_mode`,
@@ -3937,20 +3911,18 @@ Proved by: `soft_joint_rows_jacobian_is_its_central_difference`,
 `soft_coupling_loss_rows_jacobian_is_its_central_difference`,
 `the_smooth_sign_is_its_closed_form`, `soft_incline_creep` (a stuck
 row's creep rate in closed form), `soft_slide_decel`, `soft_hinge_hold`
-and `only_the_fallback_and_the_test_hook_set_the_soft_mode` (rung AI.1:
-the smooth law, its Jacobian and its creep);
+and `only_the_fallback_and_the_test_hook_set_the_soft_mode` (the smooth law, its Jacobian and its creep);
 `tests/ladders/soft_cup/`, run by
-`every_ladder_case_holds` (rung AI.2: GitHub #21's disc held in a
+`every_ladder_case_holds` (GitHub #21's disc held in a
 two-face cup, stopping before the regularized step and running through
 it, its creep within the bound; #22's crank-rocker through its dead
-point was its twin until rung AI.7 settled it rigidly), `a_regularized_step_is_counted`,
+point was its twin until 1.24.0 settled it rigidly), `a_regularized_step_is_counted`,
 `the_fallbacks_span_is_the_runs_duration_and_never_under_a_step` and
-`no_run_but_the_fallbacks_cases_regularizes_a_step` (rung AI.2: every
+`no_run_but_the_fallbacks_cases_regularizes_a_step` (every
 other ladder case, docs example and smoke run takes none);
 `the_fallback_logs_its_first_step_its_row_and_its_creep`,
 `the_regularized_lines_are_said_only_when_a_step_was_regularized` and
-`a_regularized_run_counts_shows_and_names_its_softened_row` (rung AI.4:
-the summary's lines, stdout's count and the event, on the cup, and
+`a_regularized_run_counts_shows_and_names_its_softened_row` (the summary's lines, stdout's count and the event, on the cup, and
 none on a rigid run).
 
 ## The start checks
@@ -4516,8 +4488,7 @@ Proved by: `each_class_triggers_and_just_does_not`,
 `each_fallback_warn_names_strict_and_the_fallback`,
 `the_words_say_what_the_run_does`,
 `no_fallback_warn_on_a_docs_example_or_a_ladder_case_but_the_fallbacks`,
-`the_coplanar_pads_and_the_handover_run_and_are_not_warned` (rung AI.8,
-in place of AI.5's run of the warned pads: the fixtures
+`the_coplanar_pads_and_the_handover_run_and_are_not_warned` (the fixtures
 `tests/design/contact/coplanar_four` and `tests/design/contact/handover`
 run, unwarned, laid and under `strict`),
 `the_table_names_each_finding`, `check_refuses_when_enforced`,
@@ -4627,15 +4598,14 @@ and `tests/design/pin/law/driven`, none warned since 1.24.0, each run),
 `the_toggle_draws_singular_at_its_toggle_and_none_before_it` (the
 fixtures `tests/design/singular/toggle`, `tests/design/singular/near` and
 `tests/design/singular/short`),
-`a_dead_point_with_friction_runs_and_is_not_warned` (rungs AJ.8 and
-AI.7, none warned since 1.24.0, each run: the fixtures `tests/design/singular/dead_friction`,
+`a_dead_point_with_friction_runs_and_is_not_warned` (none warned since 1.24.0, each run: the fixtures `tests/design/singular/dead_friction`,
 `tests/design/singular/dead_friction_past` and
 `tests/design/singular/dead_friction_mu0`),
 `the_quasi_static_reactions_are_the_carried_weights_and_loads`,
 `a_pin_past_its_limit_is_refused_and_past_its_share_warned` (the fixture
 pairs `tests/design/pin/load/past` and `tests/design/pin/load/within`,
 `tests/design/pin/load/share` and `tests/design/pin/load/under_share`);
-the joints' reactions (rungs AA.1 to AA.8, 1.17.0):
+the joints' reactions (since 1.17.0):
 `every_ladder_case_holds` (`tests/ladders/chain_reactions`, a two-link
 chain's reactions at each hinge against its statics;
 `tests/ladders/world_reactions`, the reactions of bodies on the world
@@ -4647,18 +4617,18 @@ until its motor passes its weight's moment and its pin's friction),
 `the_lays_reactions_are_the_statics_at_the_scenes_pose`,
 `a_scene_without_a_chain_or_a_pin_computes_no_reaction`,
 `a_chained_run_writes_its_joints_reactions_named_by_the_meta` (the
-recursion and its arrays, rung AA.3),
+recursion and its arrays),
 `the_lagged_pin_bound_keeps_the_pendulums_decay_and_its_steps`,
 `the_lags_gain_is_the_carried_bodies_mu_r_p_m_c_over_i`,
 `a_pins_friction_the_reaction_cannot_give_is_refused_by_name` (the
-friction that reads them, rung AA.4),
+friction that reads them),
 `the_quasi_static_reactions_are_the_carried_weights_and_loads`,
 `a_slides_pin_load_is_the_part_across_its_travel` (the design check's
-pin load, rung AA.5), `docs/examples/19-arm/claims.json` (a two-link
+pin load), `docs/examples/19-arm/claims.json` (a two-link
 printed arm lifted by a motor at each joint: each pin's load at rest
 and its peak, each pin's friction over its load, and the design
 check's REFUSE on an undersized pin);
-`a_belt_driven_self_locking_screw_is_warned_as_undriven` (rung AJ.13), `a_magnet_square_to_its_joints_motion_is_not_judged`, `a_belt_whose_wraps_are_all_toothed_is_not_judged_and_nothing_says_so`.
+`a_belt_driven_self_locking_screw_is_warned_as_undriven`, `a_magnet_square_to_its_joints_motion_is_not_judged`, `a_belt_whose_wraps_are_all_toothed_is_not_judged_and_nothing_says_so`.
 
 ## The events
 
@@ -4788,7 +4758,7 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   `max_deflection`.
 - `magnet_release` (`body`, the magnet's `body_a`): a magnet's pull
   falling under half of its F0 (its pull at no gap: the closed form's
-  `F0`, a table's first force; the share the owner ruled for 1.20.0), from
+  `F0`, a table's first force; the share set in 1.20.0), from
   at or above it at the last frame, once a spell; back at or above it
   arms it again. A magnet laid where its pull is already under half (on
   the closed form, a gap past g0 times the square root of two, less one)
@@ -4945,8 +4915,8 @@ tier), `faults_events_and_summary_equal_the_reference`,
 `a_magnet_pulled_off_is_one_release_and_one_holding_none`,
 `a_bumper_struck_is_one_event_a_closing_and_one_pressed_none`,
 `a_force_law_run_writes_its_release_and_strike_rows`;
-`a_contact_closes_normal_is_its_closing_steps_share_of_the_impact` (rung AJ.13), `a_periodic_laws_spell_may_pass_several_teeth`, `a_least_norm_step_is_a_loop_singular_on_every_loop_whatever_row_made_it`;
-`random_scenes_keep_the_invariants` (full tier: rung AI.10, every
+`a_contact_closes_normal_is_its_closing_steps_share_of_the_impact`, `a_periodic_laws_spell_may_pass_several_teeth`, `a_least_norm_step_is_a_loop_singular_on_every_loop_whatever_row_made_it`;
+`random_scenes_keep_the_invariants` (full tier: every
 generated contact's events and pushes against its gaps, and the same
 events under a load of half the Newton tolerance).
 
@@ -5085,15 +5055,15 @@ a lever's tip books mu N times its travel), `the_contact_cases_record`
 its friction in slide), `docs/examples/18-cam/claims.json` (a pawl's
 clicks, its landings named as catches), `hang_static_stretch`,
 `t_1_work` (full tier);
-`the_steps_own_damping_is_backward_eulers_rate` (rung AJ.13: backward Euler's share kept a step, at two steps), `a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame` (a joint's drag booked as slide);
+`the_steps_own_damping_is_backward_eulers_rate` (backward Euler's share kept a step, at two steps), `a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame` (a joint's drag booked as slide);
 `the_energy_balance_holds_on_every_ladder_case` for the regularized
-step's booking (rung AI.3: the ladder's cup, #21's disc in a two-face
+step's booking (the ladder's cup, #21's disc in a two-face
 cup, books its soft steps at the step, the term named in the walk's soft
-columns, and its balance closes; #22's dead point did too until rung
-AI.7 ran it rigid);
+columns, and its balance closes; #22's dead point did too until
+1.24.0 ran it rigid);
 `random_scenes_keep_the_invariants` (full tier),
 `each_invariant_fails_on_its_defect` and
-`the_refinements_terms_are_their_derivations` (rung AI.10: the invariant
+`the_refinements_terms_are_their_derivations` (the invariant
 tester, its checks each failing on a run read back with its defect
 written in, and the extrapolation's term for a lightly damped cord
 against its closed form).
@@ -5209,7 +5179,7 @@ Proved by: `the_smoke_runs_are_the_references_bits`,
 `a_run_of_each_joint_kind_writes_its_coordinates_against_its_poses`,
 `checked_runs_are_the_unchecked_bytes`,
 `a_run_repeats_to_the_byte` (full tier);
-the joints' reactions (rungs AA.1 to AA.8, 1.17.0):
+the joints' reactions (since 1.17.0):
 `every_ladder_case_holds` (`tests/ladders/chain_reactions`, a two-link
 chain's reactions at each hinge against its statics;
 `tests/ladders/world_reactions`, the reactions of bodies on the world
@@ -5221,14 +5191,14 @@ until its motor passes its weight's moment and its pin's friction),
 `the_lays_reactions_are_the_statics_at_the_scenes_pose`,
 `a_scene_without_a_chain_or_a_pin_computes_no_reaction`,
 `a_chained_run_writes_its_joints_reactions_named_by_the_meta` (the
-recursion and its arrays, rung AA.3),
+recursion and its arrays),
 `the_lagged_pin_bound_keeps_the_pendulums_decay_and_its_steps`,
 `the_lags_gain_is_the_carried_bodies_mu_r_p_m_c_over_i`,
 `a_pins_friction_the_reaction_cannot_give_is_refused_by_name` (the
-friction that reads them, rung AA.4),
+friction that reads them),
 `the_quasi_static_reactions_are_the_carried_weights_and_loads`,
 `a_slides_pin_load_is_the_part_across_its_travel` (the design check's
-pin load, rung AA.5), `docs/examples/19-arm/claims.json` (a two-link
+pin load), `docs/examples/19-arm/claims.json` (a two-link
 printed arm lifted by a motor at each joint: each pin's load at rest
 and its peak, each pin's friction over its load, and the design
 check's REFUSE on an undersized pin).

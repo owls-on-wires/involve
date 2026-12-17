@@ -85,9 +85,8 @@ tree. Its rows are VS Code's: a chevron icon, an indent guide per level
 highlighted; "Collapse all" shuts every folder (remembered). While the
 tree scrolls on below its edge it says "more below". A folder linked into a root
 (a symbolic link) is not listed: the server walks its roots without
-following links to folders (as Python's `os.walk` does, and v1's root
-confinement wants: every file it reads must lie under a root once links
-are resolved); link the runs' files, or name the folder with another
+following links to folders (its root confinement needs that: every
+file it reads must lie under a root once links are resolved); link the runs' files, or name the folder with another
 `--root`.
 
 ### The 3-D view

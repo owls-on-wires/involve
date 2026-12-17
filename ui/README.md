@@ -88,9 +88,8 @@ tree. Its rows are VS Code's: a chevron icon, an indent guide per level
 highlighted; "Collapse all" shuts every folder (remembered). While the
 tree scrolls on below its edge it says "more below". A folder linked into a root
 (a symbolic link) is not listed: the server walks its roots without
-following links to folders (as Python's `os.walk` does, and v1's root
-confinement wants: every file it reads must lie under a root once links
-are resolved); link the runs' files, or name the folder with another
+following links to folders (its root confinement needs that: every
+file it reads must lie under a root once links are resolved); link the runs' files, or name the folder with another
 `--root`.
 
 ### The 3-D view
@@ -1338,12 +1337,11 @@ npm run e2e                  # @playwright/test: e2e/, against the binary's serv
 
 The e2e suite needs the reference set's viewer runs (`../reference/V/runs`),
 a release binary built after `tools/build-app.sh` (`INVOLVE_BIN` names
-another), and Chromium (`CHROMIUM_PATH`: on the development machine
-nixpkgs' chromium from the workspace's `shell.nix`, installed with
-`PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`; on CI's full tier Playwright's own,
+another), and Chromium (`CHROMIUM_PATH`: on a development machine a
+local Chromium, with `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` set at install; on CI's full tier Playwright's own,
 `npx playwright install --with-deps chromium`, its path from
 `chromium.executablePath()`; see `playwright.config.ts`). Two bounds are
-per host, chosen by `CI` and printed in the test's line: F-3's pick
+per host, chosen by `CI` and printed in the test's line: the pick's
 median and r4's `SAME_PICTURE` (`e2e/support.ts` `hostBound`). The
 viewer runs are a frozen set, served and never re-run: their
 `faults/scene.json` keeps the fold cord's end driven straight through
@@ -1364,8 +1362,8 @@ the legend's words for a run with no load; screenshots, with close-ups
 of the drum and of the faults example's set-ups, in
 `../out/e2e/examples/`. It needs no reference set.
 `e2e/section.spec.ts` holds the section tool to where it says it cuts,
-on the general-mechanism fixture (`e2e/fixtures/relay.iscene`, from
-`involve-examples`; its README says where it came from) and on r4: each
+on the general-mechanism fixture (`e2e/fixtures/relay.iscene`;
+`e2e/fixtures/README.md` says where it came from) and on r4: each
 reference's plane checked against the scene, and on the pixels with the
 camera in the plane (the plane seen edge-on is a line: material on both
 sides uncut, none beyond it cut); a plane carried by the hinged crank
@@ -1374,7 +1372,7 @@ staying on it through the run; the fixture with its slides made fixed
 cutting something; the settings kept through a change of frame and of
 detail; r4's default cut the same plane and the same picture as the
 first cut's. Screenshots in `../out/e2e/section/`.
-`e2e/tree.spec.ts` holds the file tree to 1.1.0's N.2 over a root the
+`e2e/tree.spec.ts` holds the file tree of 1.1.0 over a root the
 suite builds from `../examples/` with the binary (no reference set):
 folders three deep holding a loose run, a container run, a container
 scene, a scene alone, an unreadable run, and a folder whose id needs
@@ -1387,7 +1385,7 @@ every row is reached and every folder opened with the keys alone, which
 do not reach the timeline, and Space plays once the focus is out of the
 tree; a server of one container, and a 700 px window, start with the
 panel shut. Screenshots in `../out/e2e/tree/`.
-`e2e/rope.spec.ts` holds the cords drawn as rope to 1.1.0's N.3,
+`e2e/rope.spec.ts` holds the cords drawn as rope (1.1.0),
 against the runs' own files (`trajectory.npz`, `tendon.npz`): every
 frame, each cord's drawn length is the solver's (`length` summed plus
 `wound`) within 0.1 % and its ends are the trajectory's (at a drum, the
@@ -1400,14 +1398,13 @@ plane at a tangent point, where the model has a fleet angle), and at a
 via with no radius by the trajectory's own angle; a close-up of a wrap
 and of a via against committed reference images
 (`e2e/rope.spec.ts-snapshots/`); the tooltip on a span, a wrap and a
-drum. The runs: the relay fixture, three `involve-examples` scenes copied
+drum. The runs: the relay fixture, three scenes copied
 in as fixtures (`e2e/fixtures/README.md`), the shipped examples drum and
 capstan (run by the suite), the reference set's mk2 cycle (every one of
 its 4,531 frames) and r4 (a particle run, drawn through its points).
 Screenshots, the mk2 drum close up at no, half and full stroke, in
 `../out/e2e/rope/`.
-`e2e/audit.spec.ts` holds each finding of the UI audit (rung
-N.6, 1.1.0; its report, the audit's scratch, was not kept) that only the page can show to its fix,
+`e2e/audit.spec.ts` holds each finding of 1.1.0's UI audit that only the page can show to its fix,
 one test named by its findings: an address's frame, keys on each kind
 of control and on the 3-D view, the clock after playback, the grid
 freed, the tooltip after a zoom, a typed offset bounded, a retry's
@@ -1419,7 +1416,8 @@ camera's keys and the focus rings, a tap on a touch screen, Back and
 Forward, the zoom's bounds, the menu's and the error page's words, an
 empty root, a scrub ahead of the stream. The server's failures are
 made by the browser's request routing. Screenshots in `../out/e2e/audit/`.
-`e2e/features.spec.ts` holds F-1 to F-5 to the run's files: every
+`e2e/features.spec.ts` holds the read-out, the plot, the selection, the
+standard views and the triad to the run's files: every
 read-out number against `trajectory.npz` (within the frames' float32)
 and `tendon.npz` (`q`, `drive`, `stop_force`: number for number) on the
 relay and counterweight fixtures and the reference set's mk2 cycle and
@@ -1441,7 +1439,7 @@ at its height; the drum pointed at staying under the pointer as the
 wheel closes in (a middle drag leaving the point the view looks at); the
 section's and detail menus' words whole. Screenshots in
 `../out/e2e/walk/`. `e2e/walk2.spec.ts` holds round 2 (the six
-fixtures laid out as involve-examples lays them): a tooltip over the
+fixtures, each laid out as `<name>/<name>.isim`): a tooltip over the
 View panel alike pixel for pixel with the panel's words there and
 gone, both themes; every file tree name whole at 130 % text with
 monospaced figures (the open files panel's width grows with the text
@@ -1467,7 +1465,7 @@ fixture: the middle of each of the capstan's markers, where a cord's
 end is within the pick's reach, named and chosen as its body, also
 where the marker is drawn small (a phone at 360 x 740, tapped; a
 folder in a smaller window, the first of a few desktop sizes where
-the case holds: 1200 x 580 since M.1); the rope
+the case holds: 1200 x 580); the rope
 away from them still the rope, a click on it choosing nothing; every
 point of the tackle's falls drawn over a part still its cord; the
 faults run's six events whole in the list at 1400 x 860 with neither
@@ -1476,7 +1474,7 @@ it nor the panel scrolling, the old 160 px and the panel scrolling at
 words in the row, its title, the mark and under the view. Screenshots
 in `../out/e2e/walk4/`. `e2e/walk5.spec.ts` holds round 5 on the shipped
 faults (run by the suite) and the winch, relay and counterweight
-fixtures: no Python boolean and no "90.000 deg" in the faults run's rows,
+fixtures: no boolean written as a word and no "90.000 deg" in the faults run's rows,
 titles, marks or the line under the view; at 360 x 740 every body's
 name whole in the Components panel, its slider under it, both themes (the
 names cut when the rows are put back on one line); the relay's frame
@@ -1488,7 +1486,7 @@ the faults run's bar and the View panel not moving as events are
 chosen; the Settings panel's "more below" while it scrolls on and gone
 at its end; at 360 px the open View panel clear of the title.
 Screenshots in `../out/e2e/walk5/`.
-`e2e/shell.spec.ts` (rung M.1) holds the owner's rule that nothing but
+`e2e/shell.spec.ts` holds the rule that nothing but
 the user's view controls moves the 3-D view: at 1400 x 860, 1000 x 700
 and 360 x 740, in both themes, every view opened, switched and closed,
 every section folded and unfolded, the sash dragged and reset, the plot
@@ -1512,16 +1510,16 @@ the run's card, kept when the column closes, fitted again into the
 larger part by Reset view. The activity bar first in the Tab order, its
 icons by Enter, Space and the arrows (round the ends, Home and End), one
 view at a time, then the column, the 3-D view and the player, Escape
-closing the column; since M.2 the ruler put out, a distance measured,
-cleared and put away in the same no-shift test; since M.3 the Export
+closing the column; the ruler put out, a distance measured,
+cleared and put away in the same no-shift test; the Export
 section shown and put away, a picture made (the canvas, drawn at twice
 its size for it, back to the pixel), the loop on and off, and a frame
-pinned, moved and let go; since AA.7 a run's joints' reactions (the
+pinned, moved and let go; since 1.17.0 a run's joints' reactions (the
 ladder's two-link chain: each link hovered, its tooltip naming its
 joint's reaction, each body's reaction force and moment plotted, the
 read-out table chosen). Screenshots in
 `../out/e2e/shell/`.
-`e2e/view.spec.ts` (rung M.2) reads each of the rung's tasks as a
+`e2e/view.spec.ts` reads each of the view's tasks as a
 number: every event of the shipped faults run chosen in turn, its mark
 naming the cord, segment, node and body its `events.csv` row names and
 drawn there (each sleeved segment's place the span from that node), gone
@@ -1538,7 +1536,7 @@ and none on the faults run (no gravity); the faults run's markers at 4
 px or more out to the far zoom bound; the grid's square round in mm, in
 and m; a reload keeping a hidden body, the orthographic box and the
 camera to 1e-9 m, a new visit not. Screenshots in `../out/e2e/view/`.
-`e2e/export.spec.ts` (rung M.3) holds the loop (round from the last
+`e2e/export.spec.ts` holds the loop (round from the last
 frame and on; off, stopped at the last); a pinned frame's ghost at
 `trajectory.npz`'s frame-0 poses to float32, the picture changed where
 the body was, the read-out's travel now, pinned and their difference
@@ -1556,7 +1554,7 @@ ruler's label inside the view with its point at the edge, the shipped
 faults run's route_through_body row at 100 and 130 % text; the limit
 label crossed by no segment of the trace; the capstan's front coil
 read and said; the 404 page and its link back, the API's JSON 404
-unchanged; the example folder grouped in the tree; since AA.7 each
+unchanged; the example folder grouped in the tree; since 1.17.0 each
 body's joint reaction on the ladder's two-link chain, its force and
 moment plotted and in the CSV equal to the size of `tendon.npz`'s
 `reaction_force` and `reaction_moment` vectors number for number, in
@@ -1564,7 +1562,7 @@ the read-out table with every body's, and each link hovered at two
 frames naming its joint's reaction in N and N m and in the automatic
 unit, at 1400 x 900 and 360 x 740. Screenshots in
 `../out/e2e/export/`.
-`e2e/chain.spec.ts` (rung M.4b) holds serial joints on the elbow
+`e2e/chain.spec.ts` holds serial joints on the elbow
 fixture and `tests/chain/moved_start.json`: the forearm drawn at its
 frames' X and Q exactly, its frame (the ruler's snap point) within
 1e-6 m of where the upper arm's pose carries the elbow and the scene's
@@ -1579,7 +1577,7 @@ the pinned frame's ghost at frame 0's X; the moved chain's overload mark
 ending at Tip's tie as Tip's pose puts it. Screenshots in
 `../out/e2e/chain/`, at 1400 and 360 px.
 
-`e2e/spring.spec.ts` (rung E.3, 1.6.0) holds the linear springs on
+`e2e/spring.spec.ts` (since 1.6.0) holds the linear springs on
 `e2e/fixtures/spring.json` (a weight hung from the world by a preloaded
 spring and held to a frame by a second), as a scene alone and as its
 run made by the suite: both springs listed and drawn, a world end where
@@ -1591,7 +1589,7 @@ same with the springs as without them, and a server that refuses
 `springs` (422) leaving the cords drawn. Screenshots in
 `../out/e2e/spring/`, both themes, at 1400 and 360 px.
 
-`e2e/components.spec.ts` (rung F.5, 1.7.0) holds the side column to the
+`e2e/components.spec.ts` (since 1.7.0) holds the side column to the
 server: for the spring fixture as a scene alone and as a run, and for
 the faults example run, every kind of element the server reports (each
 list of named elements in `/api/run` and `/api/nodes?springs=1`, never

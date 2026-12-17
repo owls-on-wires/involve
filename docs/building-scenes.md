@@ -1007,12 +1007,8 @@ mesh is not drawn, which is why the earlier steps show only their cords.
 
 ## Recipes
 
-Each recipe names the steps that build its parts and the example of
-`involve-examples` that builds it in full. `involve-examples` is a
-separate project (not in this folder) of ten mechanisms drawn in Python
-and CadQuery, each generated into a scene, checked, run and its claim
-asserted; its examples are named here so you know what can be built,
-not because you need them.
+Each recipe names the steps that build its parts and, where this
+folder has one, the example that builds it in full.
 
 - **A pulley block.** A load on a `slide`, hung on a cord that runs from
   an `end` on a head beam down round a `wrap` on the moving block, up
@@ -1022,15 +1018,12 @@ not because you need them.
   sheave; the moving sheaves are `wrap` nodes on the load's body. With
   no friction every fall carries the load's weight over the number of
   falls, and the load rises the hauled length over the number of falls.
-  `involve-examples`' tackle builds a 2:1 and a 4:1 under one beam, both
-  hauled by drums.
 - **A counterweight.** Two `slide` bodies on one cord over a `wrap` on a
   fixed sheave (step 2's pulley, step 3's two weights), with stops
   (step 4) for the end of travel. The pair accelerates at g (Mc - Mw) /
   (Mc + Mw), and at rest on a stop the stop carries the weights'
   difference. "A counterweight, whole" below builds one with a buffer
-  and a top stop (`examples/9-counterweight/`). `involve-examples`'
-  counterweight adds two top stops and a push from below.
+  and a top stop (`examples/9-counterweight/`).
 - **A winch.** Step 5's drum, turned by step 4's `motor` instead of a
   table: the drum is then a `hinge` with an `inertia` (a motor does not
   give the motion, so the drum needs something to move), and a
@@ -1045,13 +1038,10 @@ not because you need them.
   over the lift, check a copy whose drum's drive is an `angle` table of
   the turn you expect (the lift over the drum's radius, in rad, negative
   or positive as the cord winds on), as step 4 shows, and run the scene
-  with the motor. `involve-examples`' winch lifts a carriage up a mast,
-  holds it on the no-back and lowers it.
+  with the motor.
 - **A capstan.** Steps 3 and 8: a `wrap` with friction from the
   friction table, its `turns` for whole turns. It holds while the load
   is under e^(mu theta) times the tail and slips at that ratio past it.
-  `involve-examples`' capstan has three posts: one holding, one
-  slipping slowly, one with its turn taken off.
 - **A return spring.** A `slide` carriage pulled out by a cord against
   a spring in `tendons.springs` that brings it back (step 2's slide,
   step 7's driven hand): the spring's force along the line between its
@@ -1144,9 +1134,7 @@ not because you need them.
 - **An arm.** Step 6's chain of `hinge` or `driven` bodies on `parent`s,
   lifted by cords from drums (step 5) over `wrap` pulleys coaxial with
   the joints: a cord over a pulley of radius r at a joint changes length
-  by r times the joint's turn. `involve-examples`' arm is one hinge swung
-  by two cords pulling against each other from two drums, and its elbow
-  is a two-link arm whose elbow cord runs over both joints' pulleys.
+  by r times the joint's turn.
   An arm turned by motors at its joints is a chain of `hinge` bodies,
   each with its `motor`: where each motor's stall torque meets the
   weights' moment it carries, the arm holds. Each joint's
