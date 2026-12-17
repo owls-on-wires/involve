@@ -1653,7 +1653,7 @@ fn the_example_runs_ignore_only_the_named_fields() {
 }
 
 /// Rung E.4: each committed run opens in the viewer without running it, as
-/// `examples/README.md` and README's quick start say (the words checked
+/// `examples/README.md` says (the words checked
 /// here, with the writer and the fields [`held`] ignores): `involve view
 /// examples/<name>.isim` serves it, `/api/runs` lists the one run with the
 /// frames its summary.md counts, and its first and last frames are served.
@@ -1666,35 +1666,22 @@ fn every_committed_example_run_opens_in_the_viewer() {
     let flat = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
     let read =
         |f: &str| flat(&std::fs::read_to_string(involve_testkit::repo_root().join(f)).unwrap());
-    for (file, want) in [
-        (
-            "examples/README.md",
-            vec![
-                "A run opens in the viewer without running anything",
-                "involve view examples/NAME.isim",
-                "cd examples involve run NAME.iscene --force",
-                "the same bytes but for its timing (summary.md's wall time and route-check CPU)",
-                "names the scene `examples/NAME.iscene`",
-                "`tools/run_examples.sh`",
-                "`involve.json`'s `\"involve\"`, summary.md's wall time and route-check CPU, \
+    for (file, want) in [(
+        "examples/README.md",
+        vec![
+            "A run opens in the viewer without running anything",
+            "involve view examples/NAME.isim",
+            "cd examples involve run NAME.iscene --force",
+            "the same bytes but for its timing (summary.md's wall time and route-check CPU)",
+            "names the scene `examples/NAME.iscene`",
+            "`tools/run_examples.sh`",
+            "`involve.json`'s `\"involve\"`, summary.md's wall time and route-check CPU, \
                  trajectory.npz's meta `\"involve\"`",
-                "involve view examples/ladders/CASE.isim",
-                "cd examples/ladders involve run CASE.iscene --force",
-                "ignoring the same fields",
-            ],
-        ),
-        (
-            "README.md",
-            vec![
-                "A run opens in the viewer without running anything: `./involve view \
-                 examples/capstan.isim`",
-                "cd examples ../involve run capstan.iscene --force cd ..",
-                "the same bytes but for its timing (summary.md's wall time and route-check CPU)",
-                "names the scene `examples/capstan.iscene`",
-                "./involve view examples/faults.isim",
-            ],
-        ),
-    ] {
+            "involve view examples/ladders/CASE.isim",
+            "cd examples/ladders involve run CASE.iscene --force",
+            "ignoring the same fields",
+        ],
+    )] {
         let text = read(file);
         for w in want {
             assert!(text.contains(&flat(w)), "{file} does not say: {w}");

@@ -230,10 +230,11 @@ fn the_readme_names_the_budgets_files_kinds() {
     for kind in &file {
         assert!(!of_kind(&all, kind).is_empty(), "{kind}");
     }
-    let readme = std::fs::read_to_string(involve_testkit::repo_root().join("README.md")).unwrap();
+    let readme =
+        std::fs::read_to_string(involve_testkit::repo_root().join("CONTRIBUTING.md")).unwrap();
     let start = readme
         .find("\n**Budgets** (")
-        .expect("README.md: no paragraph starting **Budgets**");
+        .expect("CONTRIBUTING.md: no paragraph starting **Budgets**");
     let passage = &readme[start + 1..];
     let passage = &passage[..passage.find("\n\n").unwrap_or(passage.len())];
     let named: BTreeSet<&str> = passage
@@ -242,9 +243,9 @@ fn the_readme_names_the_budgets_files_kinds() {
         .step_by(2)
         .filter_map(|code| code.strip_prefix('[')?.strip_suffix(".*]"))
         .collect();
-    println!("README.md names {named:?}; tests/budgets.toml has {file:?}");
+    println!("CONTRIBUTING.md names {named:?}; tests/budgets.toml has {file:?}");
     assert_eq!(
         named, file,
-        "README.md's **Budgets** passage names the kinds (as `[kind.*]`) other than tests/budgets.toml's"
+        "CONTRIBUTING.md's **Budgets** passage names the kinds (as `[kind.*]`) other than tests/budgets.toml's"
     );
 }

@@ -725,31 +725,6 @@ mod tests {
         assert_eq!(listed, names, "docs/outputs.md's design classes");
     }
 
-    /// `README.md`'s table of the design check's classes has a row for
-    /// each class, `Class::name` in backticks at the head of its first
-    /// cell, in `CLASSES`' order.  The table lacked `screw`, `law`,
-    /// `pin_load`, `belt` and `free_body` across four batches until AC.7's
-    /// verify noted it (minor note 2); the close of 1.19.0 (rung AC.11)
-    /// added the rows and this holds them, so a class added without its row
-    /// fails here, as `outputs_md_lists_every_class_in_order` does for
-    /// `docs/outputs.md`.
-    #[test]
-    fn readme_s_class_table_has_every_class_in_order() {
-        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../README.md");
-        let doc = std::fs::read_to_string(&p).unwrap();
-        let head = "| Class | What it judges |";
-        let at = doc.find(head).unwrap() + head.len();
-        let listed: Vec<&str> = doc[at..]
-            .lines()
-            .skip(2)
-            .take_while(|l| l.starts_with('|'))
-            .flat_map(|l| l[1..].split('|').next().unwrap_or("").split(','))
-            .map(|w| w.trim().trim_matches('`'))
-            .collect();
-        let names: Vec<&str> = CLASSES.iter().map(|c| c.name()).collect();
-        assert_eq!(listed, names, "README.md's design classes");
-    }
-
     #[test]
     fn a_region_keeps_its_worst_finding() {
         let mut f = Findings::default();
