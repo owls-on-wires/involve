@@ -139,8 +139,17 @@ pub struct KeptFaces {
     /// The skin, in piece lengths.
     pieces: f64,
     ends: Option<(V3, V3)>,
-    /// The mesh the list was built on: its face count and a hash of its
-    /// box's bits (a list asked of another mesh is rebuilt, never read).
+    /// The mesh the list was built on: its face count and a hash of the
+    /// bits of its box and of its first and last faces' corners (rung
+    /// AL.13, AL.9's verifier's note 3: the box alone could not tell a mesh
+    /// from its mirror image through the box's centre, whose face count
+    /// and box are the same).  A list asked of a mesh that differs in any
+    /// of those is rebuilt, never read; two meshes equal in all of them
+    /// and different elsewhere (a face between the first and the last
+    /// moved inside the box) are not told apart, so a caller keeps one
+    /// list a mesh, as the route monitor does (one `Vec` of lists a
+    /// body's mesh, made once): the signature guards a list handed the
+    /// wrong mesh, it is no proof of the same one.
     mesh: (usize, u64),
     faces: Vec<u32>,
     /// How many times the list has been built (its first build counted).
@@ -997,6 +1006,19 @@ impl MeshQuery {
     /// a fresh query's, only found without the walk.  A segment with a
     /// coordinate that is not finite is walked as today.
     ///
+    /// One exception to "exactly" (rung AL.13, AL.9's verifier's note 2):
+    /// where a piece's direction has a subnormal component, `slab`'s
+    /// reciprocal of it overflows to infinity, the `inf - inf` of a box
+    /// edge at the piece's own coordinate is a NaN that `max` and `min`
+    /// drop, and the walk's test then ignores that axis, admitting faces on
+    /// the box's far side along it; the kept path, narrowed from the whole
+    /// segment's slab (whose component there is normal, or zero when the
+    /// list was built), does not.  The kept candidates are then a subset of
+    /// the walk's, never a superset, and the crossings are the same, bit
+    /// for bit: the faces only the walk admits lie off the piece, and
+    /// `segment_triangle` rejects each (71,684 crossings over six
+    /// adversarial meshes and five skins measured equal at AL.9).
+    ///
     /// `kept` holds one list a segment; a segment past its end is walked as
     /// today.
     #[must_use]
@@ -1076,9 +1098,15 @@ impl MeshQuery {
         }
         let skin = kept.skin(self);
         let (lo, hi) = self.bbox;
-        // FNV-1a over the box's six words
-        let hash = [lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]]
+        // FNV-1a over the box's six words and the first and last faces'
+        // nine each (`KeptFaces`' `mesh`: a mirror image through the box's
+        // centre has the box, not the corners)
+        let (first, last) = (self.tri[0], self.tri[self.tri.len() - 1]);
+        let hash = [lo, hi]
             .iter()
+            .chain(&first)
+            .chain(&last)
+            .flatten()
             .fold(0xcbf2_9ce4_8422_2325_u64, |h, x| {
                 (h ^ x.to_bits()).wrapping_mul(0x0100_0000_01b3)
             });
