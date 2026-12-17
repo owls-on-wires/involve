@@ -14037,6 +14037,55 @@ mod law_tests {
         assert!((alone - want).abs() <= 1e-12 * want.abs(), "{alone} {want}");
     }
 
+    /// Rung AM.3c, attempt 2 (its first attempt's verifier, note 7): the guard behind the stop
+    /// "law NAME's friction at a catch past its jam stands past its bound" names a law whose
+    /// friction stands past `mu kappa lam` by more than `newton_tol` at a catch (the law's
+    /// multipliers at the last committed step both 0), and nothing within the bound or at a law
+    /// already carrying load: no case reaches it (the rule's stick held the recliner's catch at
+    /// 0.33 of its bound), so the predicate is held here on a solved system's slip.
+    #[test]
+    fn a_stick_past_its_bound_at_a_catch_is_named() {
+        let mut sol = lawed(
+            r#"{"name": "v", "body_a": "Wheel", "body_b": "Follower", "sense": ">=",
+                "mu": 0.3, "point": [-0.03, 0, 0.02],
+                "profile": [[0, 0.1], [0.3, 0], [0.6, 0.1]]}"#,
+        );
+        sol.q = vec![0.29, 0.0];
+        sol.last.law = sol.laws_at(&sol.q);
+        let c = ctx(&sol);
+        // the first piece's row engaged, as in the valley's test
+        let (_, _, ev) = sol.system(&[2.0, 0.0, 0.3, 0.0, 0.05], &c).unwrap();
+        let sl = ev.slip[0].unwrap_or_else(|| panic!("the law's friction"));
+        let lam = ev.ll[0] + ev.ll[1];
+        let bound = 0.3 * sl.kappa * lam;
+        assert!(bound > 0.0, "the bound {bound}");
+        let tol = sol.model.newton_tol;
+        assert!(
+            sol.ll.iter().all(|&l| l <= 0.0),
+            "a catch: no load at the start"
+        );
+        let with = |f: f64| {
+            let mut e = ev.clone();
+            e.lf[0] = f;
+            e
+        };
+        // past the bound by twice newton_tol, either sign: named, with its force and bound
+        for f in [bound + 2.0 * tol, -bound - 2.0 * tol] {
+            let got = sol.law_catch_past_bound(&with(f));
+            let (name, gf, gb) = got.unwrap_or_else(|| panic!("{f} past {bound}: not named"));
+            assert_eq!(name, "v");
+            assert_eq!(gf.to_bits(), f.to_bits());
+            assert_eq!(gb.to_bits(), bound.to_bits());
+        }
+        // at the bound and within newton_tol of it: Coulomb's answer, not named
+        for f in [bound, -bound, bound + 0.5 * tol, 0.0] {
+            assert!(sol.law_catch_past_bound(&with(f)).is_none(), "{f}");
+        }
+        // a law carrying load at the step's start keeps the box, which the guard does not read
+        sol.ll[0] = lam;
+        assert!(sol.law_catch_past_bound(&with(2.0 * bound + 1.0)).is_none());
+    }
+
     /// Rung AM.3 (GitHub #32, triage 0037): a law with friction has its rows' gam `h^2` over the
     /// heavier of its two coordinates' train masses where both are free (the recliner's back, 0.1456 kg m^2,
     /// over its pawl's 1.8556e-5: the back's, where AI.6 read the pawl's and the catch stopped),
