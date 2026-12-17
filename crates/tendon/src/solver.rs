@@ -1746,7 +1746,42 @@ fn gam_coupling(m: (&[f64], &[usize]), h: f64, free: &[usize], c: &crate::model:
 /// drives the follower), on a, the coordinate its force then moves.  Not the
 /// line's slope on a: the two rows of a knot, and the monitor's reach, would
 /// then each change with the piece the step is on.
+///
+/// A law with friction (rung AM.3: a `mu` above zero at its `point`, so a
+/// friction row beside its two) takes [`gam_row`] on both its coordinates,
+/// each read as moved by one unit of the row (the slope left out, as above),
+/// so its tie rule takes the heavier of the two free ones' train masses,
+/// `h^2 / max(m_a, m_b)`, as for a stop between two slides.  Why (GitHub #32,
+/// triage 0037's recliner: its pawl's 1.8556e-5 kg m^2 under its back's 0.1456,
+/// a row 7848 times softer than 1.23.1's): the pawl lifted by its lever
+/// re-catches the back's tooth face, which is past its jam (`mu kappa |J_t[b]|`
+/// = 0.15 x 454.9 x 0.04995 = 3.41: the face's friction at its bound turns the
+/// row's push on the pawl around), and on b's mass the row failed there twice,
+/// both times by its scale against its own friction row:
+/// - at the catch, the law row's residual (g / gam, -0.055) was under the friction
+///   row's at Newton's full step (10.8 N: its slip branch with the new multiplier
+///   and f still 0), so the line search shrank every step to its shortest, and the
+///   step halved to the floor and stopped;
+/// - at the lift-off a step later, the band `gam lam` (5.389e-4 x 2.34 = 1.26e-3
+///   rad) was wider than the gap the lever opened (1.35e-4), so the row read
+///   engaged, Newton seated the pawl, and the friction row cycled at its bound.
+///
+/// The masses read along the row (the Delassus diagonal, 1.665e-5; the stuck
+/// friction's Schur complement, 1.6e-4; a's through the steepest slope, 1.62e-4)
+/// each left one of the two failing (AM.3's probes); on the heavier, 0037 runs as
+/// on 1.23.1 (28001 steps, 1 halved, 19 law events).  A law without friction has
+/// no friction row to be weighed against and keeps b's: `law_pin_lay` (#25's pin
+/// side, which `h^2 / max(m)` over the whole scene stopped at 1.40625e-5 s, and
+/// whose wheel's train, through the carriage's rack, outweighs its type bar) and
+/// `ratchet_hold` run as on 1.26.0, byte for byte.  This is not the global gam: a
+/// stop's, coupling's, loop's and contact's rows keep their own, and a law reads
+/// only its own two coordinates.  A law with friction between a turn and a shift
+/// compares kg m^2 with kg here, as the reading of a where the step gives b
+/// already did: the rows' gap is in b's unit and a's mass is not scaled into it.
 fn gam_law(m: (&[f64], &[usize]), h: f64, free: &[usize], l: &crate::law::Law) -> f64 {
+    if l.mu > 0.0 && l.point.is_some() {
+        return gam_row(m, h, free, |q| if q == l.a || q == l.b { 1.0 } else { 0.0 });
+    }
     let on = if free.contains(&l.b) { l.b } else { l.a };
     gam_row(m, h, free, |q| if q == on { 1.0 } else { 0.0 })
 }
@@ -7860,7 +7895,8 @@ impl Solver {
     }
 
     /// Law k's rows' compliance at the step h (rung AI.6, 1.24.0's item 8; GitHub #13's
-    /// reach): `h^2` over its follower's mass (b's, or a's where the step gives b: `gam_law`)
+    /// reach): `h^2` over its follower's mass (b's, or a's where the step gives b), or for a
+    /// law with friction over the heavier of its two coordinates' masses (rung AM.3: `gam_law`)
     /// as the last committed step left the coordinates free (kg or kg m^2), as its rows read
     /// it; `h^2 / max(m)`
     /// for a law both of whose coordinates are given.  What the monitor's `law_open` reach
@@ -13876,10 +13912,81 @@ mod tests {
 /// stepping to a knot with the piece in the active set.
 #[cfg(test)]
 mod law_tests {
-    use super::{Ctx, GAP_HOLD, Rescue, Solver, gam_of};
+    use super::{Ctx, GAP_HOLD, Rescue, Solver, gam_law, gam_of};
     use crate::law::{Law, natural_moments, periodic_moments};
     use crate::model::Model;
     use involve_scene::tendons::{LawInterp, LawSense, TendonLaw};
+
+    /// Rung AM.3 (GitHub #32, triage 0037): a law with friction has its rows' gam `h^2` over the
+    /// heavier of its two coordinates' train masses where both are free (the recliner's back, 0.1456 kg m^2,
+    /// over its pawl's 1.8556e-5: the back's, where AI.6 read the pawl's and the catch stopped),
+    /// the free one's where the step gives the other, either way round, and the global gam
+    /// where it gives both; a law without friction keeps b's (AI.6's).
+    #[test]
+    fn a_laws_rows_take_the_heavier_of_its_two_coordinates() {
+        let law = Law {
+            name: "ratchet".into(),
+            a: 0,
+            b: 1,
+            s: 1.0,
+            x: vec![0.0, 1.0],
+            y: vec![0.0, 1.0],
+            m: vec![0.0; 2],
+            period: None,
+            spline: false,
+            bodies: (0, 0),
+            point: Some([-0.05, 0.0, 0.0]),
+            mu: 0.15,
+        };
+        let smooth = Law {
+            point: None,
+            mu: 0.0,
+            ..law.clone()
+        };
+        let (back, pawl, h) = (0.145_620_586_563_597_05, 1.855_625_583_860_545_8e-5, 1e-4);
+        let groups = [0usize, 1];
+        let gam = |m: &[f64], free: &[usize]| gam_law((m, &groups), h, free, &law);
+        assert_eq!(
+            gam(&[back, pawl], &[0, 1]).to_bits(),
+            (h * h / back).to_bits(),
+            "a the heavier"
+        );
+        assert_eq!(
+            gam(&[pawl, back], &[0, 1]).to_bits(),
+            (h * h / back).to_bits(),
+            "b the heavier"
+        );
+        assert_eq!(
+            gam(&[back, pawl], &[1]).to_bits(),
+            (h * h / pawl).to_bits(),
+            "a given: b's"
+        );
+        assert_eq!(
+            gam(&[pawl, back], &[0]).to_bits(),
+            (h * h / pawl).to_bits(),
+            "b given: a's"
+        );
+        assert_eq!(
+            gam(&[back, pawl], &[]).to_bits(),
+            gam_of(&[back, pawl], h).to_bits(),
+            "both given"
+        );
+        // a law without friction keeps b's (rung AI.6), a's where the step gives b
+        let plain = |m: &[f64], free: &[usize]| gam_law((m, &groups), h, free, &smooth);
+        assert_eq!(
+            plain(&[back, pawl], &[0, 1]).to_bits(),
+            (h * h / pawl).to_bits(),
+            "no friction: b's"
+        );
+        assert_eq!(
+            plain(&[back, pawl], &[0]).to_bits(),
+            (h * h / back).to_bits(),
+            "no friction, b given: a's"
+        );
+        // the ratio the recliner's row was softer by on AI.6's reading (AM.1's 7848)
+        println!("back over pawl: {:.1}", back / pawl);
+        assert!((back / pawl - 7848.0).abs() < 1.0);
+    }
 
     /// The wheel's moment of inertia about its axis (kg m^2): body a.
     const I_W: f64 = 2e-5;
