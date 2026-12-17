@@ -110,55 +110,83 @@ fn fixed(program: &Path) -> Command {
     c
 }
 
-/// The stages made by this process, for their names.
+/// The stages this process has asked for names, for their names (rung
+/// AL.13: a candidate a stage found taken is counted too).
 static STAGES: AtomicU64 = AtomicU64::new(0);
 
 /// A measured process's folder (rung AL.2): `/tmp/ib` and ten digits, one
-/// length on every host and checkout, holding `involve` (a copy of the
-/// binary, run as `./involve`), `repo` (a link to the repository) and
-/// `ref` (to the reference set); the command is given paths under those
-/// and `--out out`, and runs from here in the empty environment, so
-/// nothing of the checkout's or the host's paths reaches the process.
-/// `tools/profile.sh` stages its runs the same way, so its rows are these
-/// counts.  Removed when dropped.
+/// length on every host and checkout (the counts move with the paths'
+/// lengths, the header of `tests/budgets.toml` measures by how much, so
+/// the name's length is fixed and its digits are not), holding `involve`
+/// (a hard link to the process's copy of the binary, run as `./involve`),
+/// `repo` (a link to the repository) and `ref` (to the reference set); the
+/// command is given paths under those and `--out out`, and runs from here
+/// in the empty environment, so nothing of the checkout's or the host's
+/// paths reaches the process.  `tools/profile.sh` stages its runs the same
+/// way, so its rows are these counts.  Removed when dropped.
 ///
-/// Two limits (AL.2's verifier's note 6, written here at AL.3).  The copy
-/// is run from `/tmp`, so on a host whose `/tmp` is mounted `noexec` every
-/// budget fails, by name (the spawn's error, "Permission denied" on
-/// `./involve`), never silently.  The name is `pid * 1000 + k` for this
-/// process's `k`-th stage, so a process that made 1000 stages or more
-/// would reach the names of the process whose id is one higher; one test
-/// process makes about 16, and an existing folder of the same name is
-/// removed before it is made.
+/// A `/tmp` mounted `noexec` fails every budget by name (rung AL.13;
+/// AL.2's verifier's note 6): the stages run their binary from `/tmp`, so
+/// the process's copy of it (`staged::staged_binary`, made before the
+/// first stage) reads `/proc/self/mountinfo` and refuses, naming the mount
+/// and its options and saying the exec would be refused, before any run
+/// could fail with valgrind's bare "Permission denied" on `./involve`.
+///
+/// The names never collide (rung AL.13, where AL.3 wrote that a process
+/// making 1000 stages would reach the next process id's names): the
+/// `k`-th name a process asks for is `pid * 1000 + k + k / 999`, the
+/// `k / 999` skipping every name whose last three digits are 999 (those
+/// are the processes' copies of the binary, which `staged_binary` removes
+/// and remakes by name), and a stage claims its name by `create_dir`,
+/// which fails on a folder that exists, never by removing one.  A name
+/// taken (a live stage of this or another process, past a thousand stages
+/// a neighbouring id's, or a folder a killed process left) is passed over
+/// for the next.  So a thousand stages or a million in one process, beside
+/// any number of others, each get a folder of their own and the same
+/// length; the digits wrap at ten (`% 10^10`) only past 10^10 names.
 ///
 /// The binary is copied once a process, before any stage exists
-/// ([`BINARY`], `staged::staged_binary`, in a `/tmp/ib` folder
-/// of the same name length, the index 999), and each stage hard-links
-/// that copy (rung AL.5, the owner's ruling on its first attempt): a copy
-/// made per stage was open for writing while the other tests' threads
-/// spawned, a child forked then held its write descriptor until its exec,
-/// and the stage's own exec of the copy was refused with "Text file busy"
+/// ([`BINARY`], `staged::staged_binary`, in a `/tmp/ib` folder of the same
+/// name length, the index 999), and each stage hard-links that copy (rung
+/// AL.5, the owner's ruling on its first attempt): a copy made per stage
+/// was open for writing while the other tests' threads spawned, a child
+/// forked then held its write descriptor until its exec, and the stage's
+/// own exec of the copy was refused with "Text file busy"
 /// (`startup_to_the_first_frame_within_its_budget`, one gate in five).
-/// So a process makes at most 999 stages before the names meet the copy's.
 struct Stage(PathBuf);
 
 /// The process's one copy of the binary the stages link (rung AL.5).
 static BINARY: OnceLock<PathBuf> = OnceLock::new();
 
+/// How many taken names in a row a stage passes over before it fails,
+/// naming them: a live stage holds one name, so this many taken at once
+/// is a `/tmp` full of folders killed processes left (rung AL.13: a
+/// refusal by name, not a search without end).
+const TAKEN_MOST: u32 = 10_000;
+
 impl Stage {
     fn new() -> Stage {
-        let k = STAGES.fetch_add(1, Ordering::SeqCst);
-        assert!(k < 999, "stage {k}: the index 999 names the binary's copy");
-        let n = u64::from(std::process::id()) * 1000 + k;
-        let dir = PathBuf::from(format!("/tmp/ib{:010}", n % 10_000_000_000));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap_or_else(|e| {
-            panic!(
-                "{}: {e} (the budgets stage their runs in /tmp)",
-                dir.display()
-            )
-        });
+        // the copy first, so its folder (the index 999) exists before any
+        // stage of this process claims a name
         let bin = BINARY.get_or_init(|| staged::staged_binary(Path::new(BIN), "ib"));
+        let pid = u64::from(std::process::id());
+        let mut taken = 0;
+        let dir = loop {
+            let k = STAGES.fetch_add(1, Ordering::SeqCst);
+            let n = (pid * 1000 + k + k / 999) % 10_000_000_000;
+            let dir = PathBuf::from(format!("/tmp/ib{n:010}"));
+            match std::fs::create_dir(&dir) {
+                Ok(()) => break dir,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && taken < TAKEN_MOST => {
+                    taken += 1;
+                }
+                Err(e) => panic!(
+                    "{}: {e} (the budgets stage their runs in /tmp/ib and ten digits; {taken} \
+                     names taken before it: remove the /tmp/ib folders of processes gone)",
+                    dir.display()
+                ),
+            }
+        };
         std::fs::hard_link(bin, dir.join("involve")).unwrap();
         std::os::unix::fs::symlink(involve_testkit::repo_root(), dir.join("repo")).unwrap();
         std::os::unix::fs::symlink(involve_testkit::reference_dir(), dir.join("ref")).unwrap();

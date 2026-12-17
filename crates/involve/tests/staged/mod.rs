@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 /// runs from (rung AL.5, the owner's ruling on AL.5's first attempt):
 /// `/tmp/` + `prefix` + ten digits + `/involve`, the digits this process's
 /// id times 1000 plus 999, so the folder's name has the length of the
-/// stages' (`prefix`, then `pid * 1000 + k` for the stage `k < 999`).  The
+/// stages' (`prefix` and ten digits, none of a stage's ending in 999).  The
 /// caller makes it once, in a `OnceLock` its first stage fills, before any
 /// stage exists, and each stage hard-links it: nothing is then open for
 /// writing while the process spawns.
@@ -28,10 +28,18 @@ use std::path::{Path, PathBuf};
 /// process is gone (no `/proc/<pid>`): at most one per live test process
 /// remains.
 ///
+/// A `/tmp` mounted `noexec` is refused here, by name (rung AL.13; AL.2's
+/// verifier's note 6): every measured run executes its stage's link to
+/// this copy, which such a mount refuses at the exec ("Permission denied"
+/// from valgrind or the spawn, naming `./involve` and not the mount).  So
+/// the mount's options are read from `/proc/self/mountinfo` first and the
+/// refusal names the mount, its options and the reason.
+///
 /// # Panics
 ///
-/// When the folder cannot be made or the binary copied: the test that
-/// asked for it fails, naming the path.
+/// When `/tmp` is mounted `noexec` (or `/proc/self/mountinfo` cannot be
+/// read to say), or the folder cannot be made or the binary copied: the
+/// test that asked for it fails, naming the mount or the path.
 #[must_use]
 #[allow(
     clippy::panic,
@@ -39,6 +47,16 @@ use std::path::{Path, PathBuf};
 )]
 pub fn staged_binary(bin: &Path, prefix: &str) -> PathBuf {
     let tmp = Path::new("/tmp");
+    let mountinfo = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_else(|e| {
+        panic!("/proc/self/mountinfo: {e} (read to know whether /tmp is mounted noexec)")
+    });
+    if let Some((mount, options)) = noexec_mount(&mountinfo, tmp) {
+        panic!(
+            "/tmp is mounted noexec (the mount {mount}, options {options}): the measured runs \
+             execute their staged binary from /tmp, which the kernel refuses there; run them \
+             on a host whose /tmp allows exec"
+        );
+    }
     // the folders of earlier processes, gone: `prefix`, ten digits, the
     // last three 999
     for e in std::fs::read_dir(tmp).into_iter().flatten().flatten() {
@@ -70,4 +88,26 @@ pub fn staged_binary(bin: &Path, prefix: &str) -> PathBuf {
         panic!("{} to {}: {e}", bin.display(), to.display());
     }
     to
+}
+
+/// The mount holding `path` (the longest mount point that is `path` or an
+/// ancestor of it, the last listed of that point, which is the one on
+/// top), as `(mount point, its options)`, when its per-mount options
+/// (`/proc/self/mountinfo`'s sixth field) hold `noexec`; `None` when they
+/// do not (rung AL.13).  `path` is taken as written: `/tmp`, which the
+/// stages name, is no link.
+fn noexec_mount<'a>(mountinfo: &'a str, path: &Path) -> Option<(&'a str, &'a str)> {
+    let mut best: Option<(&str, &str)> = None;
+    for line in mountinfo.lines() {
+        let mut fields = line.split(' ');
+        let (Some(point), Some(options)) = (fields.nth(4), fields.next()) else {
+            continue;
+        };
+        // a mount point with a space is written with `\040`: such a point
+        // is no ancestor of /tmp, and is compared as written
+        if path.starts_with(point) && best.is_none_or(|(b, _)| point.len() >= b.len()) {
+            best = Some((point, options));
+        }
+    }
+    best.filter(|(_, options)| options.split(',').any(|o| o == "noexec"))
 }
