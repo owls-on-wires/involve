@@ -2264,10 +2264,17 @@ negative. It is zero while the follower is off its table (the law
 open), and holds g within `solver.gap_hold` (1e-12) of zero while the
 follower rides it (closed), to the step's reach on the row where that is
 wider (`newton_tol` times its row's own scale, h squared over the
-follower's mass since 1.24.0, "The step": Newton takes the row at a
+follower's mass since 1.24.0, or for a law with friction over the
+heavier of its two coordinates' masses since 1.27.0, "The step": Newton
+takes the row at a
 residual under `newton_tol`), so a law with its
 load on it is closed at any gap within that reach ("The events",
-`law_open`). It acts on the two coordinates as a pair:
+`law_open`). With friction the heavier, not the follower's: a pawl lifted
+off a tooth whose face is past its jam angle re-catches that face, and
+on the light pawl's mass the row was too soft beside its own friction
+row: Newton's line search would not take the catch, and the row read a
+gap its lever was opening as still closed (GitHub #32's recliner,
+`law_pawl_recatch`). It acts on the two coordinates as a pair:
 `s lam` on b's, the push that keeps the follower on its side (N on a
 slide, N m on a hinge), and `-s f'(q_a) lam` on a's, the same push
 through the table's slope (a cam's torque against its drive, a wheel's
@@ -2427,8 +2434,14 @@ coming down, struck on the face at the pallet's height and carried down
 it to the foot, one tooth a lift: its turn at the end minus three
 periods; rung AE.2's step),
 `tests/ladders/law_pawl_recatch/` (rung AM.2: GitHub #32's pawl
-re-catching a tooth as its lever lifts it, on the ladders' red list until
-1.27.0's step holds it: it stops on its law's row),
+re-catching a tooth as its lever lifts it, on the ladders' red list: since
+1.27.0's law rows with friction on the heavier of their two coordinates'
+masses it runs to its end at its own step, and at
+half its step it stops on its law's friction row at a grazing re-catch on
+the tooth's face past its jam, which the list holds until that catch
+runs), `a_laws_rows_take_the_heavier_of_its_two_coordinates` (rung AM.3:
+a law with friction scaled by the heavier of its two coordinates'
+masses, one without by its follower's),
 `tests/ladders/law_gear_steady/` (rung AM.2: GitHub #33's law closed
 under a steady load, on the ladders' red list until 1.27.0's step holds
 it: it opens and closes where it should stay closed),

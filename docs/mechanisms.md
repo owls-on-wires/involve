@@ -124,8 +124,9 @@ rocker's first reversal, runs since 1.21.1. The wringer's gear waits
 so now: its law opens and closes hundreds of times where it should close
 once and stay closed. A mechanism may also stop where it should run: its
 row waits for the fix, and the test suite holds that the run stops on
-the row its case names. The recliner's pawl waits so, its run stopping on
-the ratchet's law row as the pawl re-catches the tooth. Each case's own
+the row its case names. The recliner's pawl waits so: since 1.27.0 it
+runs at its own step, and at half of it its run stops on the ratchet's
+friction row as the pawl re-catches a tooth face past its jam. Each case's own
 numbers, the answer and what the run gives, are in its test.
 
 ## The catalogue
