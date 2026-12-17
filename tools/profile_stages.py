@@ -35,6 +35,13 @@ A row kept from a binary without line tables (the stripped release binary)
 gives no instruction a position under crates/, so every stage would read 0 %
 and "other" 100 %: the script refuses it by name and exits 65 rather than
 print that table (AL.1 attempt 1's verifier's note 3: no silent fallback).
+So does a row whose binary had line tables but no symbols (every function
+an address, `0x...`: no function names a stage, and what no position names
+would reach "other" whole), a dhat.json none of whose frames names a stage
+(DHAT run on a stripped binary, or without its full paths: every byte would
+be "other"), and any row whose stages, read every way above, claim no
+instruction at all (rung AL.13): each refusal names the file and what it
+lacks, exit 65.
 """
 
 import json
@@ -107,6 +114,10 @@ ALLOC_FNS = re.compile(
     r"__rust_(alloc|dealloc|realloc|alloc_zeroed)|__rdl_\w+|alloc::raw_vec::\S*(finish_grow|grow_\w+)\S*)$"
 )
 MEM_FNS = re.compile(r"^__(memset|memcpy|memmove|mempcpy)\w*$")
+
+# A function callgrind could not name (a binary without symbols): its
+# address alone.
+HEX_FN = re.compile(r"^0x[0-9A-Fa-f]+$")
 
 FN_DEF = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:unsafe\s+)?fn\s+([A-Za-z0-9_]+)")
 
@@ -355,9 +366,36 @@ def main(argv):
     if not any(f.startswith("crates/") for f in by_file):
         print(
             f"profile_stages: {folder}/callgrind.out has no instruction at a source "
-            "position under crates/: the binary had no line tables (the release "
-            "profile strips them); keep the row from the profiling build that "
+            "position under crates/: the binary had no line tables and so no "
+            "symbols of Involve's either (a stripped binary: the release profile "
+            "strips both); keep the row from the profiling build that "
             "tools/profile.sh's header gives",
+            file=sys.stderr,
+        )
+        return 65
+    # A binary with line tables and no symbols (rung AL.13): every function
+    # callgrind names is an address, so no symbol names a stage and the
+    # instructions without a position under crates/ (the allocator, std,
+    # the dependencies) would all be "other" by default, not by reading.
+    named = [fn for fn in by_fn if fn and not HEX_FN.match(fn)]
+    if not any(Classifier.symbol(fn) for fn in named):
+        print(
+            f"profile_stages: {folder}/callgrind.out names no function of Involve's "
+            f"({len(by_fn) - len(named)} of its {len(by_fn)} functions are bare addresses, "
+            "0x...): the binary had no symbols, and every instruction no source position "
+            "names would be put in `other`; keep the row from the profiling build that "
+            "tools/profile.sh's header gives",
+            file=sys.stderr,
+        )
+        return 65
+    # whatever the cause, a table whose stages claim nothing is "other"
+    # alone: refused, not printed (rung AL.13)
+    if total and by_stage.get("other", 0.0) >= total:
+        print(
+            f"profile_stages: {folder}/callgrind.out: no instruction of its {total:,} is read "
+            "into a stage (every one would be in `other`); the binary's symbols or line "
+            "tables do not reach this checkout's crates/ (is it the profiling build of "
+            f"this checkout, {root}?)",
             file=sys.stderr,
         )
         return 65
@@ -366,6 +404,18 @@ def main(argv):
     if have_dhat:
         byte, blocks, peak = bytes_by_stage(dh, cls)
         tb, tbk, tgb = sum(byte.values()), sum(blocks.values()), sum(peak.values())
+        # DHAT's frames on a binary without symbols, or without the full
+        # paths tools/profile.sh asks for, name no stage: every byte would
+        # be `other` (rung AL.13)
+        if tb and byte.get("other", 0) >= tb:
+            print(
+                f"profile_stages: {dh}: no allocation site of its {tb:,} bytes has a frame "
+                "that names a stage (the frames carry no symbol or source path of "
+                "Involve's: a binary without symbols, or DHAT run without the full "
+                "paths tools/profile.sh gives it); every byte would be in `other`",
+                file=sys.stderr,
+            )
+            return 65
     print(f"Instructions (self cost summed): {total:,}\n")
     if have_dhat:
         print("| stage | instructions | share | of which allocator | of which mem* | bytes allocated | share | blocks | share | live at t-gmax | share |")
