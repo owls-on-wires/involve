@@ -44,12 +44,39 @@ fn scene_folders(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// The cases on `ladders.rs`'s `RED` (its rows one a line, each `("case", "capability",
+/// "field"),`, the first string of each), as `fixtures.rs` reads them (rung AM.2): a red case
+/// is held by its own row there (#33's gear misses its count), so the guard leaves it out until
+/// the commit that takes it off `RED`, which brings it here.
+fn red_cases() -> Vec<String> {
+    let harness = std::fs::read_to_string(
+        involve_testkit::repo_root().join("crates/involve/tests/ladders.rs"),
+    )
+    .unwrap();
+    let at = harness
+        .find("const RED: &[(&str, &str, &str)] = &[")
+        .expect("ladders.rs's RED, of three columns");
+    let list = &harness[at..at + harness[at..].find("\n];").unwrap()];
+    list.lines()
+        .skip(1)
+        .filter_map(|l| l.trim().strip_prefix("(\""))
+        .map(|l| l[..l.find('"').unwrap()].to_string())
+        .collect()
+}
+
 /// Every run the guard reads: each ladder case with its `flags` (as `ladders.rs` runs it at
-/// its step), each docs example and each smoke run as their tests run them (no flags).
+/// its step) but those on `RED`, each docs example and each smoke run as their tests run them
+/// (no flags).
 fn guarded() -> Vec<Guarded> {
     let root = involve_testkit::repo_root();
     let mut out = Vec::new();
+    let red = red_cases();
     for d in scene_folders(&root.join("tests/ladders")) {
+        let name = d.file_name().unwrap().to_string_lossy().into_owned();
+        if red.contains(&name) {
+            println!("left out, on RED: ladder {name}");
+            continue;
+        }
         let flags = std::fs::read_to_string(d.join("flags")).unwrap();
         out.push(Guarded {
             label: format!("ladder {}", d.file_name().unwrap().to_string_lossy()),
