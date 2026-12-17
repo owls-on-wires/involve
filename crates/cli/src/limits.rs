@@ -298,7 +298,7 @@ const MESH: &[Constant] = &[
         "memory_most",
         int64(involve_scene::stl::MESHES_MOST),
         "bytes",
-        "the most a scene's meshes may take together (facet_bytes a facet), the engine's hard cap, with no flag and separate from run.max_memory_default (the frames'): past it involve run and involve check refuse the scene before reading a mesh (2), naming the total; the viewer's server.mesh_cache is another bound, on the decimated display meshes it keeps, which it evicts past it and never refuses for",
+        "the most a scene's meshes may take together (facet_bytes a facet), the engine's hard cap, with no flag and separate from run.max_memory_default (the frames'): past it involve run, involve check and involve pack refuse the scene before reading a mesh (2), naming the total, and involve guides a mesh it is given alone (rung AL.13); involve export reads no mesh; the viewer's server.mesh_cache is another bound, on the decimated display meshes it keeps, which it evicts past it and never refuses for",
         "crates/scene/src/stl.rs: MESHES_MOST",
     ),
     // rung AL.12 (1.26.0's item 5): the start checks' peak beside the cap, and the address

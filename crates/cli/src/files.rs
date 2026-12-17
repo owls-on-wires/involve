@@ -287,6 +287,16 @@ pub fn pack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
             &format!("{src} is packed already (involve unpack opens it into a folder)"),
         );
     }
+    // the meshes' memory from their headers before any is read, as run and check hold it
+    // (rung AL.13, AL.11's verifier's note 2: the checks below read every mesh, and a scene
+    // past mesh.memory_most is refused here with run's words and status, --no-check or not);
+    // a scene that does not load is left to the reader below, as pack_checks leaves it
+    if let Ok((sc, _, scene)) = crate::load_scene(&src)
+        && let Err(msg) = crate::meshes_within_cap(&sc, &sc.mesh_bytes())
+    {
+        let _ = writeln!(err, "involve pack: {scene}: {msg}");
+        return crate::EXIT_REFUSED;
+    }
     if !no_check && let Err(code) = pack_checks(&src, design, err) {
         return code;
     }

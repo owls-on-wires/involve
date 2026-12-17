@@ -1512,7 +1512,7 @@ fn frames_within_cap(
 /// [`involve_scene::Scene::mesh_bytes`]: sized from the files' headers (an
 /// ASCII STL's text), so a scene past the cap is refused before any of its
 /// meshes is read.
-fn meshes_within_cap(
+pub(crate) fn meshes_within_cap(
     sc: &involve_scene::Scene,
     meshes: &[involve_scene::MeshSize],
 ) -> Result<(), String> {
@@ -1542,8 +1542,9 @@ fn meshes_within_cap(
     ))
 }
 
-/// The meshes' memory, as `--dry-run` prints it and a refusal names it.
-fn meshes_text(meshes: &[involve_scene::MeshSize]) -> String {
+/// The meshes' memory, as `--dry-run` prints it and a refusal names it
+/// ("1 mesh", "2 meshes": rung AL.13, AL.11's verifier's note 4).
+pub(crate) fn meshes_text(meshes: &[involve_scene::MeshSize]) -> String {
     use involve_output::estimate::human;
     let facets = meshes.iter().fold(0u64, |t, m| t.saturating_add(m.facets));
     let (total, cap) = (
@@ -1553,10 +1554,11 @@ fn meshes_text(meshes: &[involve_scene::MeshSize]) -> String {
     // the bytes beside the rounded sizes: a total just past the cap rounds to the cap's own
     // figure (4.3 GB both)
     format!(
-        "meshes {} ({total} B: {} meshes, {facets} facets x {} B, each facet with its tree) \
+        "meshes {} ({total} B: {} {}, {facets} facets x {} B, each facet with its tree) \
          against the cap {} ({cap} B, involve limits: mesh.memory_most)",
         human(total),
         meshes.len(),
+        if meshes.len() == 1 { "mesh" } else { "meshes" },
         involve_scene::stl::FACET_BYTES,
         human(cap)
     )

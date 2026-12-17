@@ -349,7 +349,9 @@ mesh, an open one included, has none.  A flag given twice is refused (64).
                     where the mesh is one cylinder or one box.  Default:
                     the guides[] array, the rest on stderr.
 
-exit status: 0 done, 64 usage, 65 the mesh is not valid, 74 a file not
+exit status: 0 done, 2 refused (a mesh whose facets, counted from its
+file before it is read, would take more than involve limits'
+mesh.memory_most), 64 usage, 65 the mesh is not valid, 74 a file not
 read.
 ";
 
@@ -456,8 +458,9 @@ finding refuses the pack (2).  A refused pack writes no file.
                     is, a scene they would refuse too (a packed scene is
                     also how a fault is reported).  Default: they run.
 
-exit status: 0 written, 2 refused (a start-check event, or a REFUSE of
-an enforced design check; no file written), 64 usage, 65 the scene or a
+exit status: 0 written, 2 refused (a start-check event, a REFUSE of an
+enforced design check, or meshes past mesh.memory_most, as involve run
+refuses them, --no-check or not; no file written), 64 usage, 65 the scene or a
 mesh not valid (or a run's file missing), 74 a file not read or written.
 ";
 

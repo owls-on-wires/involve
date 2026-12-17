@@ -1074,7 +1074,10 @@ fn sparse_stl(p: &Path, n: u64) {
 /// AL.11, 1.26.0's item 4): refused before any mesh is read (its meshes'
 /// first records are NaN, which the reader refuses with 65), with the
 /// total, the cap and the largest mesh named, by `run`, its `--dry-run`
-/// and `check`; nothing written.
+/// and `check`, and since rung AL.13 (AL.11's verifier's note 2) by `pack`,
+/// with its checks and with `--no-check`, in the same words and status;
+/// nothing written.  `involve guides` refuses one such mesh given alone,
+/// its line saying "1 mesh".
 #[test]
 fn a_scene_whose_meshes_pass_their_cap_is_refused_before_they_are_read() {
     use involve_scene::stl::{FACET_BYTES, MESHES_MOST};
@@ -1112,6 +1115,7 @@ fn a_scene_whose_meshes_pass_their_cap_is_refused_before_they_are_read() {
         half + 1
     );
     let out = d.join("out");
+    let packed = d.join("packed.iscene");
     for (cmd, args) in [
         (
             "run",
@@ -1119,6 +1123,8 @@ fn a_scene_whose_meshes_pass_their_cap_is_refused_before_they_are_read() {
         ),
         ("run", vec![&sc, &"--dry-run"]),
         ("check", vec![&sc]),
+        ("pack", vec![&sc, &"-o", &packed]),
+        ("pack", vec![&sc, &"-o", &packed, &"--no-check"]),
     ] {
         let mut a: Vec<&dyn AsRef<std::ffi::OsStr>> = vec![&cmd];
         a.extend(args);
@@ -1131,6 +1137,46 @@ fn a_scene_whose_meshes_pass_their_cap_is_refused_before_they_are_read() {
         assert_eq!(o.stdout, b"", "{cmd}");
     }
     assert!(!out.exists(), "a refused run made its folder");
+    assert!(!packed.exists(), "a refused pack wrote its file");
+    // one mesh past the cap given to the fitter alone: refused before it is read, "1 mesh"
+    let one = MESHES_MOST / FACET_BYTES + 1;
+    let alone = d.join("G.stl");
+    sparse_stl(&alone, one);
+    let o = run(&[&"guides", &alone], &[]);
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+    assert_eq!(
+        stderr(&o),
+        format!(
+            "involve guides: {}: refused: its meshes would take more than the cap: meshes {} \
+             ({} B: 1 mesh, {one} facets x {FACET_BYTES} B, each facet with its tree) against \
+             the cap {} ({MESHES_MOST} B, involve limits: mesh.memory_most); decimate the mesh \
+             (fewer facets)\n",
+            alone.display(),
+            gb(one * FACET_BYTES),
+            one * FACET_BYTES,
+            gb(MESHES_MOST)
+        )
+    );
+    assert_eq!(o.stdout, b"");
+}
+
+/// A scene of one mesh is said to have "1 mesh" by `run --dry-run` (rung
+/// AL.13, AL.11's verifier's note 4: it said "1 meshes"): 8-mesh's post.
+#[test]
+fn a_scene_of_one_mesh_is_said_to_have_one_mesh() {
+    let sc = involve_testkit::repo_root().join("docs/examples/8-mesh/scene.json");
+    let o = run(&[&"run", &sc, &"--dry-run"], &[]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let text = String::from_utf8_lossy(&o.stdout);
+    let line = text
+        .lines()
+        .find(|l| l.contains(": meshes "))
+        .unwrap_or_else(|| panic!("the meshes' line: {text}"));
+    println!("{line}");
+    assert!(
+        line.contains(" B: 1 mesh, ") && !line.contains("meshes, "),
+        "{line}"
+    );
 }
 
 /// The meshes' total `--dry-run` prints for mk2's cycle (the reference

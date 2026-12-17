@@ -14,7 +14,9 @@
 //! cylinder or one box (rung AK.7).  Standard error: the deflection and
 //! how it was found, then a line a patch, then the shape's line.  A flag
 //! given twice is refused.  The exit statuses are `involve
-//! check`'s: 0, 64 usage, 65 the mesh is not valid, 74 not read.
+//! check`'s: 0, 2 a mesh past `mesh.memory_most` (rung AL.13, counted
+//! from its header before it is read), 64 usage, 65 the mesh is not
+//! valid, 74 not read.
 
 use std::io::Write;
 
@@ -322,6 +324,31 @@ fn parse_kinds(list: &str) -> Result<Vec<&'static str>, String> {
     Ok(kinds)
 }
 
+/// A mesh given alone held to the cap a scene's meshes are (rung AL.13,
+/// AL.11's verifier's note 2): its facets counted from its header before
+/// it is read, refused past `mesh.memory_most` in run's words; the fitter
+/// holds the mesh's tree and more, so a mesh no run could take is refused
+/// (2) before it is read.  A file that cannot be counted passes here and is
+/// left to the reader, which refuses it by name.
+fn within_cap(mesh: &str) -> Result<(), String> {
+    let Ok(facets) = involve_scene::stl::count_facets_file(mesh) else {
+        return Ok(());
+    };
+    let size = involve_scene::MeshSize {
+        body: 0,
+        facets,
+        bytes: facets.saturating_mul(involve_scene::stl::FACET_BYTES),
+    };
+    if size.bytes > involve_scene::stl::MESHES_MOST {
+        return Err(format!(
+            "refused: its meshes would take more than the cap: {}; decimate the mesh (fewer \
+             facets)",
+            crate::meshes_text(&[size])
+        ));
+    }
+    Ok(())
+}
+
 /// `involve guides MESH [--deflection D] [--kinds K,...] [--json]`.
 pub fn guides_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
@@ -388,6 +415,10 @@ pub fn guides_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> 
     let Some(mesh) = mesh else {
         return usage(err, "a mesh (an STL file)");
     };
+    if let Err(msg) = within_cap(&mesh) {
+        let _ = writeln!(err, "involve guides: {mesh}: {msg}");
+        return crate::EXIT_REFUSED;
+    }
     let m = match load_stl_valid(&mesh) {
         Ok(m) => m,
         Err(e) => {
