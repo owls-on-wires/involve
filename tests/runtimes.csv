@@ -772,3 +772,9 @@ AL.12,1.79,ac53e715
 # three (2.97, 2.98, 3.00 s), at e29ec4f4: the large guide's drill judges
 # its 10,481,905 samples once under its reckoning. Not budgets.
 AL.12,2.98,e29ec4f4
+# AL.13: the helix's steep sweep, `cargo test -p involve --test fit_ladder
+# the_coil_fits_up_to_its_steepest_lead_as_one_helix` (debug-profile test,
+# the binary as the tests build it), the median of three (5.31, 5.33,
+# 5.35 s) at 05ecb551: two 48-station coils walked by 1.025 to the start
+# check's bound, bisected, then twelve leads past it. Not budgets.
+AL.13,5.33,05ecb551
