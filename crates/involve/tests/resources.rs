@@ -506,8 +506,12 @@ fn reckoned(scene: &std::path::Path, flags: &[&str]) -> Reckoning {
 /// heap, against the tree's `mesh.facet_bytes`); the floor and both
 /// figures are the `involve limits` keys the line is held to.  One
 /// KiB under it, `run` and `check` are refused before a mesh is read, by
-/// name, 2; at it, the run passes.  The same pair `--no-check`, whose
-/// reckoning counts the run's figure alone, says so.
+/// name, 2, the refusal offering `--no-check` (its need fits); at it, the
+/// run passes.  The same pair `--no-check`, whose reckoning counts the
+/// run's figure alone, says so; one KiB under that, the run with the checks
+/// is refused and `--no-check` is not offered, since it would not fit
+/// either (rung AL.13).  The printed line names the reckoning's three
+/// terms, each with its count.
 #[cfg(target_os = "linux")]
 #[test]
 #[expect(
@@ -607,6 +611,19 @@ fn a_run_under_ulimit_v_is_refused_by_name_or_runs_as_its_reckoning_says() {
                 )),
                 "{e}"
             );
+        } else {
+            // under what the run needs without the checks, the same run with them is
+            // refused and --no-check is not offered: it would not fit either (rung AL.13,
+            // AL.12's second verifier's note 4)
+            let (code, _, e) = involve(&mut under_ulimit_v(
+                under,
+                &format!("run '{}' --out '{}'", sc.display(), out.display()),
+            ));
+            assert_eq!(code, Some(2), "{e}");
+            assert!(
+                e.contains("refused: the process's address space") && !e.contains("--no-check"),
+                "{e}"
+            );
         }
         // at the reckoning: it runs
         let at = need.div_ceil(1024);
@@ -617,14 +634,26 @@ fn a_run_under_ulimit_v_is_refused_by_name_or_runs_as_its_reckoning_says() {
         ));
         assert_eq!(code, Some(0), "{flag} at {at} KiB: {e}");
         assert_eq!(names(&out), run_files("scene.isim"));
+        // the reckoning's three terms named, each with its count (rung AL.13, AL.12's third
+        // verifier's note 2: the samples' term, most of the total with the checks, was named
+        // only after the outcome)
         println!(
-            "{n} facets{}: reckoned {need} B (the floor {floor} B and {per} B a facet): \
-             ulimit -v {under} KiB refused 2 by name, {at} KiB ran 0 (the largest guide's \
-             {samples} samples)",
+            "{n} facets{}: reckoned {need} B = the floor {floor} B + {n} facets x {per} B + {}: \
+             ulimit -v {under} KiB refused 2 by name{}, {at} KiB ran 0",
             if checks {
                 ", with the start checks"
             } else {
                 ", --no-check"
+            },
+            if checks {
+                format!("the largest guide's {samples} samples x {per_sample} B")
+            } else {
+                "no guide's samples (no checks judge one)".to_string()
+            },
+            if checks {
+                " (--no-check offered)"
+            } else {
+                " (a run with the checks there: --no-check not offered)"
             }
         );
     }
