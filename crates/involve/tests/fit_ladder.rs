@@ -89,7 +89,7 @@
     reason = "the geometry's symbols as its derivations name them (radii r, heights h, counts n m k)"
 )]
 
-use std::f64::consts::PI;
+use std::f64::consts::{PI, TAU};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -2928,6 +2928,366 @@ fn the_coil_fits_down_to_its_least_lead_as_one_helix() {
     assert!(
         what.contains(&said),
         "fit.helix_chord_turn says\n{what}\nnot\n{said}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---------------------------------------------------------- the steepest lead
+
+/// The steep sweep's factor from one lead to the next (rung AL.13): fine
+/// enough that a lead the coil does not fit between two it does is seen
+/// (1.25.0's verifier saw leads above about 0.18 of a turn a
+/// circumference print no helix at some leads and one at others; the
+/// refinement's early stop, `fit/helix.rs`'s `refine`), and coarse enough
+/// that the walk from the ladder's pitch to the bound is a hundred runs.
+const STEEP_STEP: f64 = 1.025;
+
+/// How many leads past the measured bound the sweep also runs, each
+/// [`STEEP_STEP`] steeper than the last: none may print a helix.
+const STEEP_PAST: i32 = 12;
+
+/// A point of the section plane through the axis: its distance from the
+/// groove's centre line toward the axis's side negative (the radial
+/// offset, `rho - radius`), and its offset along the axis.
+type Sec = [f64; 2];
+
+/// The swept section's surface near the groove, in [`Sec`] coordinates:
+/// the meshgen's groove nodes `g (-cos b_i, sin b_i)` at `b_i = extent (2
+/// i / m - 1)` (the section's chords, which the mesh's facets hold exactly
+/// at a station), and the land either side of the lips, run on along the
+/// axis by one `g` (farther than any sample's nearest point: the land runs
+/// on to the section's width, and a pipe's sample stands within `g` of
+/// the lip).
+fn groove_section(g: f64, extent: f64, m: u32) -> Vec<Sec> {
+    let b = |i: u32| extent * (2.0 * f64::from(i) / f64::from(m) - 1.0);
+    let mut pts: Vec<Sec> = (0..=m).map(|i| [-g * b(i).cos(), g * b(i).sin()]).collect();
+    let (first, last) = (pts[0], pts[pts.len() - 1]);
+    pts.insert(0, [first[0], first[1] - g]);
+    pts.push([last[0], last[1] + g]);
+    pts
+}
+
+/// Where the scene format's `helix` puts its sample at `phi` from the
+/// inward radial, seen in the section plane at the sample's own angle
+/// (`involve_monitors::guides::sample`): the pipe's circle lies in the
+/// plane normal to the centre line, whose binormal is `cos(alpha)` along
+/// the axis and `-sin(alpha)` along the turn (`tan(alpha) = k / radius`,
+/// `k` the advance a radian), so its point at `phi` sits `g sin(phi)
+/// sin(alpha)` round the turn from the centre-line point it was made at;
+/// there the centre line is `k` times that angle lower, and the sample is
+/// `g sin(phi) cos(alpha) + k atan(g sin(phi) sin(alpha) / (radius - g
+/// cos(phi)))` along the axis from it (to first order `g sin(phi)
+/// sec(alpha)`: the pipe's axial section is an ellipse that the swept
+/// circle's `g` fits only at `phi` 0), at `hypot(radius - g cos(phi), g
+/// sin(phi) sin(alpha))` from the axis.
+fn pipe_sample(phi: f64, g: f64, radius: f64, k: f64) -> Sec {
+    let alpha = (k / radius).atan();
+    let (across, round) = (radius - g * phi.cos(), g * phi.sin() * alpha.sin());
+    [
+        across.hypot(round) - radius,
+        g * phi.sin() * alpha.cos() + k * (round / across).atan(),
+    ]
+}
+
+/// A point's distance from a polyline.
+fn polyline_distance(p: Sec, pts: &[Sec]) -> f64 {
+    pts.windows(2)
+        .map(|w| {
+            let (a, b) = (w[0], w[1]);
+            let d = [b[0] - a[0], b[1] - a[1]];
+            let t = (((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / (d[0] * d[0] + d[1] * d[1]))
+                .clamp(0.0, 1.0);
+            (p[0] - a[0] - t * d[0]).hypot(p[1] - a[1] - t * d[1])
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// The steep bound's derivation (rung AL.13): what the start check's rule
+/// sees of a coil's printed helix, from the generator's parameters and
+/// the judge's own rules.
+struct Steep {
+    /// The groove's section near its tube ([`groove_section`]).
+    section: Vec<Sec>,
+    /// The angles from the inward radial the judge samples the tube at:
+    /// `linspace(-extent, extent, n)`, `n = ceil(2 extent g / step) + 1`
+    /// (`guides::count`), its step the particle spacing or the chord whose
+    /// sag on the tube is the deflection, the finer (`check::guide_step`).
+    phis: Vec<f64>,
+    groove_radius: f64,
+    radius: f64,
+    /// The deepest a sample may stand inside the part and pass: the
+    /// judge's tolerance, `guide_tolerance_deflections` times the
+    /// deflection (the fitter's inferred one, the largest chordal sagitta
+    /// of the groove's chords and its rings').
+    tolerance: f64,
+    /// How far inside the sweep the mesh's rings' chords lie at most
+    /// between two stations: the lip's ring, the groove's widest,
+    /// `(radius - g cos(extent)) (1 - cos(pi / stations))`.
+    ring_sag: f64,
+}
+
+impl Steep {
+    /// The deepest of the pipe's samples inside the section's chords at a
+    /// station, at `lead`: every sample there stands outside the swept
+    /// circle (an ellipse about it), on the material's side.
+    fn depth(&self, lead: f64) -> f64 {
+        self.phis
+            .iter()
+            .map(|&phi| {
+                let p = pipe_sample(phi, self.groove_radius, self.radius, lead / TAU);
+                polyline_distance(p, &self.section)
+            })
+            .fold(0.0, f64::max)
+    }
+
+    /// The lead at which `depth - less` reaches the tolerance, by
+    /// bisection in `(lo, hi)` (the depth grows with the lead).
+    fn lead_where(&self, less: f64, mut lo: f64, mut hi: f64) -> f64 {
+        assert!(self.depth(lo) - less < self.tolerance && self.depth(hi) - less > self.tolerance);
+        while hi - lo > 1e-12 {
+            let mid = f64::midpoint(lo, hi);
+            if self.depth(mid) - less > self.tolerance {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        hi
+    }
+}
+
+/// The steepest lead (rung AL.13, 1.25.0's carried note): each of
+/// `drum_groove`'s runs of 48 stations a turn (the drums' coil, at its 3
+/// coarse chords and its 4 fine), its width the ladder's share of its
+/// pitch, has its lead raised from `params.json`'s by [`STEEP_STEP`] until
+/// the coil prints no helix, then bisected to `pitch / 2^15` between the
+/// last lead that fitted and the first that did not; every lead of the
+/// walk under the bound prints exactly one helix (none is lost at random:
+/// the refinement's early stop, which lost them from about 0.0150 m, is
+/// gone), and [`STEEP_PAST`] leads past it print none, each withheld by
+/// the start check's rule for samples inside the part.
+///
+/// The bound is derived ([`Steep`]): the scene format's `helix` is the
+/// pipe about the groove's centre line, a circle in the plane normal to
+/// it, while the mesh is the sweep of a circle in the plane through the
+/// axis; the pipe's axial section is wider than the swept circle by
+/// about `sec(alpha)`, so its samples off the inward radial stand inside
+/// the part, deeper as the lead steepens.  At a station the mesh holds
+/// the section's chords exactly ([`Steep::depth`]); between stations its
+/// rings' chords lie inside the sweep by at most [`Steep::ring_sag`],
+/// toward the axis, which makes a sample shallower.  The judge refuses a
+/// sample deeper than its tolerance, so the coil is fitted at every lead
+/// whose depth at the stations is within the tolerance and refused at
+/// every lead whose depth less the rings' sag passes it: the measured
+/// bound lies between those two leads, for each run.  The coarse run's
+/// bound and the two derived leads are the sentence in
+/// `fit.helix_chord_turn` (`involve limits --json`), held here.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the walk, the bisection, the derivation and the sentence, each reading the one before"
+)]
+fn the_coil_fits_up_to_its_steepest_lead_as_one_helix() {
+    let case = CASES.iter().find(|c| c.name == "drum_groove").unwrap();
+    let p = params(case);
+    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "fit-steep-lead");
+    let (pitch0, width0) = (param(&p, "pitch").unwrap(), param(&p, "width").unwrap());
+    let share = width0 / pitch0;
+    let resolution = pitch0 / 2f64.powi(15);
+    let stations0 = count(&p, "stations").unwrap();
+    // the judge's rules, from the binary and the scene reader
+    let (code, out, err) = involve(&["limits", "--json"]);
+    assert_eq!(code, 0, "{err}");
+    let limits = loads(&out).unwrap();
+    let start_key = |k: &str| {
+        limits
+            .get("start")
+            .and_then(|s| s.get(k))
+            .and_then(|v| v.get("value"))
+            .and_then(Json::as_f64)
+            .unwrap_or_else(|| panic!("start.{k}"))
+    };
+    let tolerance_deflections = start_key("guide_tolerance_deflections");
+    let spacing = involve_scene::Scene::parse(r#"{"involve_scene": 3, "bodies": []}"#, None)
+        .unwrap()
+        .solver
+        .spacing;
+    let mut coarse = None;
+    for run in runs(case) {
+        let Shape::DrumGroove {
+            radius,
+            groove_radius: g,
+            extent,
+            segments: m,
+            stations,
+            ..
+        } = run.shape
+        else {
+            panic!("{}: not a coil", run.label)
+        };
+        if stations != stations0 {
+            continue;
+        }
+        let at = |lead: f64| {
+            let mut s = run.shape;
+            if let Shape::DrumGroove { pitch, width, .. } = &mut s {
+                *pitch = lead;
+                *width = share * lead;
+            }
+            let mesh = meshgen::generate(&s, &run.pose).unwrap();
+            let stl = dir.join("coil.stl");
+            std::fs::write(&stl, mesh.stl()).unwrap();
+            let (code, out, err) = involve(&[
+                "guides",
+                &stl.display().to_string(),
+                "--kinds",
+                "helix",
+                "--json",
+            ]);
+            assert_eq!(code, 0, "{err}");
+            loads(&out).unwrap()
+        };
+        let helices = |doc: &Json| match doc.get("guides") {
+            Some(Json::Array(a)) => a.len(),
+            _ => panic!("no guides"),
+        };
+        // the derivation, from the generator's parameters
+        let ring_sag = (radius - g * extent.cos()) * (1.0 - (PI / f64::from(stations)).cos());
+        let chord_sag = g * (1.0 - (extent / f64::from(m)).cos());
+        let deflection = ring_sag.max(chord_sag);
+        let judged_at = spacing.min((8.0 * g * deflection).sqrt());
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a sample count of a few: the judge's own ceil + 1"
+        )]
+        let n = ((2.0 * extent * g / judged_at).ceil() as usize + 1).max(2);
+        #[expect(clippy::cast_precision_loss, reason = "an index of a few")]
+        let phis: Vec<f64> = (0..n)
+            .map(|j| -extent + 2.0 * extent * j as f64 / (n - 1) as f64)
+            .collect();
+        let steep = Steep {
+            section: groove_section(g, extent, m),
+            phis,
+            groove_radius: g,
+            radius,
+            tolerance: tolerance_deflections * deflection,
+            ring_sag,
+        };
+        // the walk up
+        let mut rows: Vec<(f64, usize, String)> = Vec::new();
+        let mut lead = pitch0;
+        let first = loop {
+            let doc = at(lead);
+            let mesh_deflection = doc.get("mesh_deflection").and_then(Json::as_f64).unwrap();
+            assert!(
+                // a sagitta of float32 vertices: each corner moved by at
+                // most U32 |p| (the posed coil's corners within its pose's
+                // offset and its reach), the sag a difference of two
+                (mesh_deflection - deflection).abs()
+                    <= 4.0 * U32 * (norm(run.pose.position) + radius + 3.0 * lead),
+                "{} at {lead}: the inferred deflection {mesh_deflection} is not the derived \
+                 {deflection}",
+                run.label
+            );
+            let h = helices(&doc);
+            rows.push((lead, h, String::new()));
+            if h == 0 {
+                break doc;
+            }
+            assert_eq!(h, 1, "{} at {lead}: one helix", run.label);
+            lead *= STEEP_STEP;
+        };
+        let walked = rows.len();
+        assert!(walked > 1, "{}: the ladder's own lead fits", run.label);
+        let why = |doc: &Json| match doc.get("withheld") {
+            Some(Json::Array(a)) => a
+                .iter()
+                .filter_map(|w| w.get("why").and_then(Json::as_str))
+                .collect::<Vec<_>>()
+                .join("; "),
+            _ => String::new(),
+        };
+        rows.last_mut().unwrap().2 = why(&first);
+        let (mut lo, mut hi) = (lead / STEEP_STEP, lead);
+        while hi - lo > resolution {
+            let mid = f64::midpoint(lo, hi);
+            let doc = at(mid);
+            let h = helices(&doc);
+            if h == 0 {
+                hi = mid;
+            } else {
+                assert_eq!(h, 1, "{} at {mid}: one helix", run.label);
+                lo = mid;
+            }
+            rows.push((mid, h, why(&doc)));
+        }
+        for j in 1..=STEEP_PAST {
+            let past = hi * STEEP_STEP.powi(j);
+            let doc = at(past);
+            rows.push((past, helices(&doc), why(&doc)));
+        }
+        let fits = steep.lead_where(0.0, pitch0, 4.0 * hi);
+        let refused = steep.lead_where(steep.ring_sag, pitch0, 4.0 * hi);
+        println!(
+            "{} (width {share:.3} of the pitch): walked by {STEEP_STEP}, bisected, then past",
+            run.label
+        );
+        println!("  {:>22}  {:>7}  withheld", "pitch (m)", "helices");
+        for (i, (lead, h, w)) in rows.iter().enumerate() {
+            if i == walked {
+                println!("  -- bisection to {resolution:e} m");
+            }
+            println!("  {lead:>22}  {h:>7}  {w}");
+        }
+        println!(
+            "  steepest lead fitted: in ({lo}, {hi}], {:.3} of a turn a circumference; derived: \
+             fitted to {fits} (depth at the stations {:.4e} m within the tolerance {:.4e} m), \
+             refused from {refused} (less the rings' sag {:.4e} m)",
+            hi / (TAU * radius),
+            steep.depth(fits),
+            steep.tolerance,
+            steep.ring_sag
+        );
+        assert!(
+            fits < hi && lo < refused,
+            "{}: the measured bound ({lo}, {hi}] outside the derived [{fits}, {refused}]",
+            run.label
+        );
+        for (lead, h, w) in &rows {
+            if *lead <= lo {
+                assert_eq!(*h, 1, "{} at {lead}", run.label);
+            } else {
+                assert_eq!(*h, 0, "{} at {lead}", run.label);
+                assert!(
+                    w.contains("inside the part") && !w.contains(" 0 inside the part"),
+                    "{} at {lead}: withheld for samples inside the part, not {w:?}",
+                    run.label
+                );
+            }
+        }
+        if m == count(&p, "segments_coarse").unwrap() {
+            coarse = Some((m, radius, hi, fits, refused));
+        }
+    }
+    // the limits table's sentence, beside the least lead
+    let (m, radius, hi, fits, refused) = coarse.expect("the coarse run of the drums' stations");
+    let what = limits
+        .get("fit")
+        .and_then(|f| f.get("helix_chord_turn"))
+        .and_then(|k| k.get("what"))
+        .and_then(Json::as_str)
+        .unwrap()
+        .to_string();
+    let said = format!(
+        "drum_groove at its {m} coarse chords and {stations0} stations a turn (radius {radius} m) is \
+         fitted up to a lead of {hi:.5} m, {:.2} of a turn a circumference, and withheld above it",
+        hi / (TAU * radius),
+    );
+    let derived = format!("between a lead of {fits:.5} m and {refused:.5} m");
+    assert!(
+        what.contains(&said) && what.contains(&derived),
+        "fit.helix_chord_turn says\n{what}\nnot\n{said}\nnor\n{derived}"
     );
     let _ = std::fs::remove_dir_all(&dir);
 }

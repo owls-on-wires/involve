@@ -408,6 +408,27 @@ const REFINE: usize = 12;
 /// The screw refined on its along-edges (the module's method), or None
 /// when they do not all close within `tol` (or there are fewer than the
 /// unknowns).
+///
+/// It stops when the edges close within `tol / 4` *and* the last step
+/// has settled the screw (rung AL.13): the edges' misfits alone are the
+/// wrong measure of the screw's error for the section that follows.  An
+/// along-edge spans one station, so an error `dk` in the advance shows in
+/// its misfit as `dk` times the station's angle (2 pi / 48 = 0.13 rad on
+/// the ladder's coil), while the section's `zeta = z - k theta` takes it
+/// times the vertex's own `theta`, up to pi (`atan2`'s range): 24 times
+/// more there, so a screw whose edges close within `tol / 4` after one
+/// Gauss-Newton step can still split one node of the section into two
+/// beyond the weld's `tol`.  That is what printed no helix, at random
+/// leads, on a coil steeper than about 0.2 of a turn a circumference
+/// (`dk` grows with `k`: the ladder's coil of 48 stations at a lead of
+/// 0.0165 m welded 10 nodes for 8, two of them 3.8e-8 m apart on a `tol`
+/// of 3.7e-8; the fit ladder's steep sweep).  Gauss-Newton converges
+/// quadratically from there, so the step after the edges close is the
+/// last that moves the screw: it is settled when that step moved `theta
+/// k` by at most `tol / 4` over the half-turn (`|dk| pi`), the axis's
+/// point by at most `tol / 4`, and a point at `radius` by its tilt by at
+/// most `tol / 4` (Dennis and Schnabel's stopping test on the step as
+/// well as the residual, measured in the section the weld reads).
 fn refine(m: &Mesh, along: &[(u32, u32)], start: Screw, radius: f64, tol: f64) -> Option<Screw> {
     if along.len() < 5 {
         return None;
@@ -415,12 +436,13 @@ fn refine(m: &Mesh, along: &[(u32, u32)], start: Screw, radius: f64, tol: f64) -
     let mut s = start;
     let mut r0 = Vec::new();
     let mut r1 = Vec::new();
+    let mut settled = false;
     for _ in 0..REFINE {
         let u1 = default_ref(s.axis);
         let u2 = cross(s.axis, u1);
         misfits(m, along, &s, &mut r0);
         let worst = r0.iter().fold(0.0f64, |w, x| w.max(x.abs()));
-        if worst <= tol / 4.0 {
+        if worst <= tol / 4.0 && settled {
             break;
         }
         // forward differences, each step a millionth of its scale
@@ -442,6 +464,9 @@ fn refine(m: &Mesh, along: &[(u32, u32)], start: Screw, radius: f64, tol: f64) -
         }
         let d = solve_n(n, g)?;
         s = moved(&s, u1, u2, d);
+        settled = d[4].abs() * PI <= tol / 4.0
+            && d[2].hypot(d[3]) <= tol / 4.0
+            && d[0].hypot(d[1]) * radius <= tol / 4.0;
     }
     misfits(m, along, &s, &mut r0);
     let worst = r0.iter().fold(0.0f64, |w, x| w.max(x.abs()));
