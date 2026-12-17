@@ -314,10 +314,12 @@ pub fn pack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
                 .count();
             let _ = writeln!(
                 out,
-                "{dst}: .{} of {:?}, {} members ({meshes} meshes), {} bytes",
+                "{dst}: .{} of {:?}, {} members ({meshes} {}), {} bytes",
                 p.format.name(),
                 p.name,
                 p.members.len(),
+                // "1 mesh" (rung AL.13, as the dry run's line says it)
+                if meshes == 1 { "mesh" } else { "meshes" },
                 p.bytes
             );
             0

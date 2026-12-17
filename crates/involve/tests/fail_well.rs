@@ -1160,6 +1160,47 @@ fn a_scene_whose_meshes_pass_their_cap_is_refused_before_they_are_read() {
     assert_eq!(o.stdout, b"");
 }
 
+/// `involve export` reads no mesh (rung AL.13, AL.11's verifier's note 2
+/// named it among the readers of meshes the cap did not hold): a run's
+/// tables are its npz members, and a container opens with its manifest and
+/// its scene alone, so the mesh cap has nothing to bound there.  Shown on
+/// 8-mesh's run packed again with its mesh member replaced by a file the
+/// mesh reader refuses (65): export writes its table all the same, and
+/// pack's line says "1 mesh".
+#[test]
+fn export_reads_no_mesh_so_the_cap_has_nothing_to_hold_there() {
+    let d = tmp("al13-export");
+    std::fs::create_dir_all(&d).unwrap();
+    let sc = involve_testkit::repo_root().join("docs/examples/8-mesh/scene.json");
+    let r = d.join("r");
+    let o = run(&[&"run", &sc, &"--out", &r], &[]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let u = d.join("u");
+    let o = run(&[&"unpack", &r.join("8-mesh.isim"), &"-o", &u], &[]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    std::fs::write(u.join("meshes/post.stl"), "solid x\nnot an stl\n").unwrap();
+    let packed = d.join("p.isim");
+    let o = run(&[&"pack", &u, &"-o", &packed, &"--no-check"], &[]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let said = String::from_utf8_lossy(&o.stdout).into_owned();
+    assert!(said.contains(" members (1 mesh), "), "{said}");
+    let o = run(&[&"check", &packed], &[]);
+    assert_eq!(
+        o.status.code(),
+        Some(65),
+        "the mesh is refused where read: {}",
+        stderr(&o)
+    );
+    let csv = d.join("t.csv");
+    let o = run(&[&"export", &packed, &"-o", &csv], &[]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert!(
+        std::fs::read_to_string(&csv)
+            .unwrap()
+            .starts_with("t (s),frame,")
+    );
+}
+
 /// A scene of one mesh is said to have "1 mesh" by `run --dry-run` (rung
 /// AL.13, AL.11's verifier's note 4: it said "1 meshes"): 8-mesh's post.
 #[test]
