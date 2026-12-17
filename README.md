@@ -19,16 +19,16 @@ earlier output, and the Python engine is history.
 ## Quick start
 
 You need the binary for your platform and the examples, both from the
-release page (`involve-v1.25.0`):
+release page (`involve-v1.26.0`):
 
 | File | What |
 |---|---|
-| `involve-1.25.0-x86_64-unknown-linux-gnu` | Linux, x86-64 (static: any distribution) |
-| `involve-1.25.0-aarch64-unknown-linux-gnu` | Linux, arm64 (static) |
-| `involve-1.25.0-aarch64-apple-darwin` | macOS, Apple silicon |
-| `involve-1.25.0-x86_64-pc-windows-msvc.exe` | Windows, x86-64 |
-| `involve-1.25.0-examples.tar.gz` | eight small example scenes and the ladder cases, each with its run |
-| `involve-1.25.0-docs.tar.gz` | the documentation, the folder `docs/` |
+| `involve-1.26.0-x86_64-unknown-linux-gnu` | Linux, x86-64 (static: any distribution) |
+| `involve-1.26.0-aarch64-unknown-linux-gnu` | Linux, arm64 (static) |
+| `involve-1.26.0-aarch64-apple-darwin` | macOS, Apple silicon |
+| `involve-1.26.0-x86_64-pc-windows-msvc.exe` | Windows, x86-64 |
+| `involve-1.26.0-examples.tar.gz` | eight small example scenes and the ladder cases, each with its run |
+| `involve-1.26.0-docs.tar.gz` | the documentation, the folder `docs/` |
 | `SHA256SUMS` | the checksums of all of the above |
 
 The two Linux binaries are on every release; the macOS and Windows ones
@@ -45,14 +45,14 @@ downloaded the files into:
 
 ```
 sha256sum --check --ignore-missing SHA256SUMS
-chmod +x involve-1.25.0-x86_64-unknown-linux-gnu
-mv involve-1.25.0-x86_64-unknown-linux-gnu involve
+chmod +x involve-1.26.0-x86_64-unknown-linux-gnu
+mv involve-1.26.0-x86_64-unknown-linux-gnu involve
 ./involve version
 ```
 
 `sha256sum` prints `OK` for each file you have (on macOS: `shasum -a 256
 --check --ignore-missing SHA256SUMS`). `involve version` prints
-four lines: `involve 1.25.0`, the commit it was built from, the target, and
+four lines: `involve 1.26.0`, the commit it was built from, the target, and
 `gpu: none (static build, no probe)` (the solver runs on the CPU). On an
 x86-64 CPU older than about 2013 (no AVX2 and FMA) it says so instead and
 exits 69: see *Build from source*.
@@ -60,7 +60,7 @@ exits 69: see *Build from source*.
 **2. Unpack the documentation.**
 
 ```
-tar -xzf involve-1.25.0-docs.tar.gz
+tar -xzf involve-1.26.0-docs.tar.gz
 ```
 
 This makes the folder `docs/`, the documentation (start with
@@ -239,11 +239,11 @@ field by field; `docs/building-scenes.md` builds scenes step by step.
 
 ## The examples
 
-`involve-1.25.0-examples.tar.gz` holds Involve's own example scenes, each
+`involve-1.26.0-examples.tar.gz` holds Involve's own example scenes, each
 packed with its run beside it:
 
 ```
-tar -xzf involve-1.25.0-examples.tar.gz
+tar -xzf involve-1.26.0-examples.tar.gz
 ```
 
 This makes a folder `examples/` with eight scenes (`capstan.iscene`,
@@ -643,7 +643,7 @@ quick start); here the arm64 binary runs under qemu
 
 ```
 $ involve version
-involve 1.25.0
+involve 1.26.0
 commit 0123456789ab
 target x86_64-unknown-linux-gnu
 gpu: none (static build, no probe)
