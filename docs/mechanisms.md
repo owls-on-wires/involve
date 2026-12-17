@@ -89,11 +89,14 @@ where the pin's point reaches the border and the pin let go there
 a fault a maker found in 1.25.0 that 1.23.1 did not have (GitHub #33):
 a law closed under a steady load (a wringer's top roller carried by its
 gear's law once the two meet, pressed shut by its spring: the law stays
-closed while the press holds it). Another waits for a fix of 1.27.0's, a
-fault of the same kind (GitHub #32): a pawl re-catching a tooth (a seat
-recliner's pawl, lifted by its release lever, riding the ratchet's tooth
-face and catching it again: the law closes again where the face meets
-the pawl).
+closed while the press holds it). Another was a fault of the same kind
+(GitHub #32): a pawl re-catching a tooth (a seat recliner's pawl, lifted
+by its release lever, riding the ratchet's tooth face and catching it
+again: the law closes again where the face meets the pawl). Its case runs
+since 1.27.0, at its step and at half of it. A law with friction is
+scaled by the heavier of its two coordinates' masses, and a catch on a
+face past the jam sticks where the slip would turn the law's push around
+(`model.md`, "A catch past the jam").
 
 A mechanism may wait for more than one capability, and its row then
 names each, joined by "and". None does today: the snap-fit, which once
@@ -205,7 +208,7 @@ against a damper onto a pad.
 | an escapement-like catch: a pallet lifted off an escape wheel's tooth and let down again, letting the wound wheel go one tooth a lift | none | `escapement_catch` | runs |
 | the same escapement with its pallet let down slowly: the wheel strikes the next tooth's face while the pallet is still coming down, and stops there, one tooth a lift | none | `escapement_strike` | runs |
 | an escapement's wheel held on its type bar's law at gap 0 while a pin of the bar's linkage, laid open a fraction of a micrometre, closes in the first step | none | `law_pin_lay` | runs |
-| a seat recliner's pawl lifted by its release lever off the ratchet's tooth, riding the tooth's face and catching it again, the run going to its end | a pawl re-catching a tooth | `law_pawl_recatch` | waits for a pawl re-catching a tooth |
+| a seat recliner's pawl lifted by its release lever off the ratchet's tooth, riding the tooth's face and catching it again, the run going to its end | none | `law_pawl_recatch` | runs |
 | a wringer's top roller carried by its gear's law once it meets the bottom roller, pressed shut by its spring: the law closes once and stays closed | a law closed under a steady load | `law_gear_steady` | waits for a law closed under a steady load |
 | a wedge pushed under a pressed follower: the push it takes to lift the follower against the incline's friction, and to hold it as it comes back down | none | `law_wedge` | runs |
 | the same wedge without friction: the push it takes, the same forward and back | none | `law_wedge_smooth` | runs |

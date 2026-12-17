@@ -2336,6 +2336,47 @@ pressure angle phi needs `P tan(phi)` without friction and
 `90 deg - atan(mu)`, cannot be pushed up at all: the design check judges
 both (`law`, "The design check").
 
+**A catch past the jam.** Since 1.27.0, a law that carried nothing at the
+step's start and catches its follower on a face past the jam angle
+sticks there for the step. The friction does not slip. Why: on its slip
+branch the friction is `+-mu` times the contact's normal force, so the
+pair's force per unit `lam` is `J_n + sgn mu kappa J_t`. Here `J_n =
+s (-f', 1)` is the row's, `J_t` the slip's per unit rate of each
+coordinate, and `kappa = |t| / |e x u|`. How fast that force opens the
+gap is
+
+    W = sum over the two coordinates of J_n (J_n + sgn mu kappa J_t) / m
+
+with m each coordinate's mass. On a face past the jam (`mu kappa
+|J_t[b]| > 1`) the slip whose friction drags the follower into the face
+has W at or below zero. A larger push then closes the gap faster, so
+that slip has no answer with the law pushing (Painlevé's inconsistent
+case). The slip the other way (`1 + mu kappa |J_t[b]|` on b) is
+consistent. The step works on the rates, so its answer is the
+tangential impulse that stops the slip, the stick, inside the friction
+bound (Stewart and Trinkle's step, which always has one). Newton chooses
+each row's branch from its iterate. At a grazing catch the law's
+multiplier starts near zero, so the stick's bound `mu kappa lam` is
+empty, and the rigid step never reached it: the row cycled between its
+open and slip branches to the halving's floor, and halving the step did
+not help.
+
+At such a catch the row takes its stick whatever its iterate's bound
+says, but only where the slip its trial points to has W at or below zero
+on the step start's slip. A law already carrying load keeps Coulomb's
+box: a seated pawl under that rule stuck past its bound. A step
+whose stick at a catch stands past its bound by more than `newton_tol`
+is not Coulomb's answer either. It is halved like a step that did not
+converge, and at the halvings' floor the run stops: "law NAME's friction
+at a catch past its jam stands past its bound".
+
+GitHub #32's recliner shows it. Its pawl rides up its back's tooth face
+under the lever and catches it again. b's term in W is the larger
+negative one, so W is below zero there. The stick holds the catch
+inside its bound, and the case runs at its step and at half of it.
+Before 1.27.0 it stopped at half its step on this row, and so did
+1.23.1.
+
 **What it does not do.** A law is one-sided: a grooved cam or a
 desmodromic follower, held both ways, is two laws, one each `sense`. It
 reads two coordinates, each body's one joint (a `hinge`, a `driven`
@@ -2417,12 +2458,13 @@ coming down, struck on the face at the pallet's height and carried down
 it to the foot, one tooth a lift: its turn at the end minus three
 periods),
 `tests/ladders/law_pawl_recatch/` (GitHub #32's pawl
-re-catching a tooth as its lever lifts it, on the ladders' red list: since
-1.27.0's law rows with friction on the heavier of their two coordinates'
-masses it runs to its end at its own step, and at
-half its step it stops on its law's friction row at a grazing re-catch on
-the tooth's face past its jam, which the list holds until that catch
-runs), `a_laws_rows_take_the_heavier_of_its_two_coordinates` (a law with
+re-catching a tooth as its lever lifts it, run at its step and at half
+of it in the energy walk: since 1.27.0 its law's rows with friction are
+scaled by the heavier of its two coordinates' masses, and a catch past
+the jam sticks), `a_catch_past_the_jam_is_inconsistent_for_one_slip_alone`
+(the gap's response W on the recliner's catch, below zero for the slip
+that catch makes and above for the other),
+`a_laws_rows_take_the_heavier_of_its_two_coordinates` (a law with
 friction scaled by the heavier of its two coordinates' masses, one
 without by its follower's),
 `tests/ladders/law_gear_steady/` (GitHub #33's law closed
