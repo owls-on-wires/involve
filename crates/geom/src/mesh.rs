@@ -1282,3 +1282,46 @@ fn slab(o: V3, dirn: V3, lo: V3, hi: V3) -> bool {
     }
     true
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{KeptFaces, MeshQuery};
+
+    /// A kept list built on a mesh is rebuilt, never read, when asked of
+    /// that mesh's mirror image through its box's centre (rung AL.13,
+    /// AL.9's verifier's note 3: the face count and the box, all the old
+    /// signature hashed, are the same, and the list read for the mirror
+    /// missed its crossing).  A tetrahedron of the unit box's corner and
+    /// its mirror in x about 0.5; the segment at (0.2, 0.6) crosses the
+    /// first (x + y < 1 under its slope) and misses the mirror (y + z <=
+    /// x).
+    #[test]
+    fn a_kept_list_is_rebuilt_for_a_mirror_image_through_the_box_centre() {
+        let v = [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+        ];
+        let f = [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]];
+        let mirrored: Vec<[f64; 3]> = v.iter().map(|p| [1.0 - p[0], p[1], p[2]]).collect();
+        let (one, two) = (
+            MeshQuery::from_arrays(&v, &f),
+            MeshQuery::from_arrays(&mirrored, &f),
+        );
+        assert_eq!(one.bbox, two.bbox);
+        let (p0, p1) = ([[0.2, 0.6, -0.5]], [[0.2, 0.6, 0.5]]);
+        let mut kept = vec![KeptFaces::default()];
+        let hits_one = one.segment_hits_kept(&p0, &p1, &mut kept);
+        assert_eq!(hits_one, one.segment_hits_chunked(&p0, &p1));
+        assert_eq!(
+            hits_one.len(),
+            2,
+            "in through the base, out through the slope"
+        );
+        let hits_two = two.segment_hits_kept(&p0, &p1, &mut kept);
+        assert_eq!(kept[0].builds, 2, "the mirror's list is built anew");
+        assert_eq!(hits_two, two.segment_hits_chunked(&p0, &p1));
+        assert!(hits_two.is_empty());
+    }
+}
