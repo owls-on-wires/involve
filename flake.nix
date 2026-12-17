@@ -2,8 +2,7 @@
   # Involve as a nix package: the web app built from ui/ (npm, offline from the
   # lock file's hash), then the `involve` binary with that app compiled in, as
   # tools/release.sh builds it but with nixpkgs' toolchain. A consumer pins a
-  # commit of this repository in its flake.lock and gets `involve` on its PATH;
-  # the owner's package set does so for every project and the system.
+  # commit of this repository in its flake.lock and gets `involve` on its PATH.
   #
   #   nix build .#involve            # result/bin/involve
   #   nix run . -- version           # the commit this build names

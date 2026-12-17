@@ -1,6 +1,5 @@
-# Clippy's configuration (rung V.2 of 1.0.0: the pedantic group denied
-# workspace-wide, Cargo.toml's [workspace.lints.clippy]).  Each entry is a
-# decision recorded in 1.0.0's design record, V.2.
+# Clippy's configuration (the pedantic group is denied workspace-wide in
+# Cargo.toml's [workspace.lints.clippy]).
 
 # Tests report a failure by panicking (the style guide: "tests may use
 # panics for assertions"); unwrap_used, expect_used, panic and
@@ -13,9 +12,9 @@ allow-panic-in-tests = true
 allow-indexing-slicing-in-tests = true
 
 # unreadable_literal: an integer's digits grouped, a fraction's left as
-# written - the fractions are coefficients copied digit for digit from
-# their sources (OpenBLAS, the Python engine, NumPy), and grouping them
-# would make that comparison harder, not easier.
+# written: the fractions are coefficients copied digit for digit from
+# their sources (OpenBLAS, NumPy), and grouping them would make that
+# comparison harder.
 unreadable-literal-lint-fractions = false
 
 # doc_markdown: the names of projects that prose names (not code items),

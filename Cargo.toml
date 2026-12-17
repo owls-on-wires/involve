@@ -1,12 +1,10 @@
-# Involve: a mechanism simulator for makers, one binary (README.md).  The
-# record of what is built, what it must match and the rungs that built
-# it is CHANGELOG.md, a section a release; CONTRIBUTING.md has the rules.
+# Involve: a mechanism simulator for makers, one binary (README.md).
+# CHANGELOG.md says what each release changed; CONTRIBUTING.md has the rules.
 #
-# One crate per part of phase R's architecture, each a library, and
-# one binary, `involve`, that links them all.  The split keeps each part's
-# dependencies its own: only `viewer` pulls in the HTTP server, only `cli`
-# the GPU probe, and `tendon` stays a pure numerical crate a test can build
-# in seconds.
+# One crate per part, each a library, and one binary, `involve`, that links
+# them all.  The split keeps each part's dependencies its own: only `viewer`
+# pulls in the HTTP server, only `cli` the GPU probe, and `tendon` stays a
+# pure numerical crate a test can build in seconds.
 [workspace]
 resolver = "3"
 members = [
@@ -23,168 +21,33 @@ members = [
     "crates/involve",
     "crates/testkit",
     # The golden digests' definition and `regen-golden`, the tool that
-    # writes them and the smoke subset (rung C.3 of goal-v1.4.0).
+    # writes them and the smoke subset.
     "tools/golden",
 ]
-# The fuzz targets are a crate of their own (rung V.3, fuzz/Cargo.toml):
+# The fuzz targets are a crate of their own (fuzz/Cargo.toml):
 # they build on a nightly toolchain with libFuzzer's flags.
 # vendor/: crates patched in place (vendor/README.md), built as
 # dependencies, not linted or tested as Involve's own.
 exclude = ["fuzz", "vendor/tiny_http"]
 
 [workspace.package]
-# 1.24.0 (rung AI.12, a run that finishes and says what it gave up:
-# each row's tolerance in its own units; the determined-row rule; one
-# patch for coplanar contacts with its torsional row; a loaded point
-# split at its face's border; a coarse gap row accepted at float64's
-# floor; the regularized friction fallback where the rigid step has no
-# answer, its v_t = SOFT_CREEP / T, counted, evented and shown, its
-# creep reported, `strict` restoring the stop; the invariant tester;
-# the dead-point and pin-beside-a-law WARNs retired);
-# 1.23.1 was rung AJ.14's, a patch on a tester's reports, GitHub #11 to #31:
-# a stop that does not converge names its worst row; a screw's motor
-# monitors read its turn rate; the reaction refusal narrowed to the
-# reacting joint's subtree; `check` refuses what `run` refuses at the
-# lay; patches-meet judged at the stroke pose; the magnet and free_body
-# WARNs say what they do not count; WARNs before the fallback (a
-# holding jam, friction faces, coplanar contacts, a handover, a dead
-# point with friction, a pin laid open beside a law); a law's spell by
-# its multiplier; a knot at roundoff no knot; a contact's lagged push in
-# a world slide's and a thread's friction bound; #31's doc items;
-# 1.23.0 was rung AH.10's, the parts drawn: every kind drawn as the scene
-# sizes it, from its kinematic fields and the flat optional display
-# fields (read by no solver, check or output; the design check WARNs
-# where a solver field contradicts one), `display=1` and `stops=1` on
-# the protocol, a stop drawn at last, the Components panel's choices, a
-# body without a mesh drawn from its `shape`, a box or a cylinder;
-# 1.22.0 was rung AG.7's, the workflow: every run with --out DIR also leaves
-# DIR/NAME.isim, one file to open or send, unless --no-pack; `involve
-# export` writes a run's table as CSV without NumPy; `pack` runs the
-# design check and prints its report, refusing on a start-check event as
-# `run` does; the scene recorded in an .isim is the scene as run, its
-# command-line overrides applied, so a run's file reruns it; `check`
-# WARNs on a wrap drawn on the wrong side; the docs teach the one path,
-# pack, run, view, export; 1.21.1 was rung AF.8's, a patch: a contact's event list closes above the
-# solver's zero, newton_tol, not at any force > 0 (issue 0011); a given
-# coordinate's friction is booked in its drive, its friction row and the
-# energy's slide (issue 0008); a lossy mesh's catch books its slip's work,
-# not the catch's energy (issue 0012); a slipping closed belt's wraps are
-# rezoned, so its spans keep their rest lengths and its grip (issue 0007);
-# a drag on a joint whose rate a pin loop fixes takes the slip at that
-# rate (issue 0009); and the small items, winch_stall wound at a pitch
-# among them; 1.21.0 was rung AE.7's, a fixes release: a law's step over one crest of
-# its table with the follower below it is halved, not committed, so a
-# ratchet wheel no longer slips through a pallet still coming down
-# (issue 0003, the ladder's escapement_strike); the viewer's frames
-# store asks a chunk's turns again after a busy server's 503 (issue
-# 0005's F-2); the full tier's e2e step on Playwright's own chromium,
-# with F-3's and r4's bounds per host; and six carried notes; 1.20.0
-# was rung AD.9's, the force laws: `tendons.forces[]`, each a force
-# along the line between two points of two bodies given by its `kind`'s
-# law of the distance L and its rate, as a spring's is: a `magnet`
-# (F0 (g0 / (g0 + L))^2 or a table of force against gap ending at 0, its
-# potential booked in `elastic`), a `damper` (c dL/dt, its work in
-# `damp`) and a `bumper` (the spring's law gated on compression and
-# clamped so it never pulls), with the outputs' force_law_force and
-# force_law_length, the events magnet_release and bumper_strike, the
-# design check's magnet WARN and the bumper's lay refusal, and the
-# viewer's glyphs and `forces=1` on /api/nodes and /api/turns; 1.19.0 was rung AC.11's, joints of more than one coordinate: a body of
-# `kind` `ball` (three angles about its `point`, the rotation vector of
-# its turn updated multiplicatively, exp(h w) exp(phi), so no pose is
-# singular), `cylindrical` (a turn and a travel on its `axis`),
-# `universal` (two angles about `axis_a` and `axis_b` through its
-# `point`) or `free` (six coordinates) in the tendon solver, its
-# generalised mass an n x n block with its coupling to each parent's,
-# every element's Jacobian block gaining columns, a drive's `on` naming
-# a coordinate, the outputs' `q` growing to the joint's n under
-# `meta.coords`, the design check's `free_body` WARN, and the viewer's
-# marks and `/api/turns?coords=1`; 1.18.0 was rung AB.9's, the belt: a cord with `closed: true`, its route's
-# last node joined to its first so every node is an inner node and the
-# material coordinate lives on a circle of the rest length, over two or
-# more parallel `wrap` nodes on hinged bodies, a held wrap turning its
-# pulley by (T_out - T_in) R and a wrap past e^(mu theta) slipping as a
-# via does (`route_slip`, once a spell), `teeth: true` holding a wrap
-# whatever the ratio, and the design check holding the belt's grip at
-# rest against its motor's stall torque; 1.17.0 was rung AA.9's,
-# the joint's reaction: the force and moment the
-# parent exerts on each body, from the leaves of each chain inward by
-# backward Euler's momentum differences, written for a chain or a pin,
-# so friction on a joint in an arm takes its pin's load (the last
-# accepted step's) at `pin_radius`, and the design check holds each
-# pin's load against its break load (`pin_load`); 1.16.0 was rung
-# Z.9's, laws between joints: a named one-sided relation
-# q_b >= f(q_a) (or <=) between two bodies' joint coordinates, f a table
-# of rows, linear or a C^2 spline, optionally periodic, its multiplier
-# the normal force on b and the reaction on a through f', with Coulomb
-# friction at a `point` on b, so a cam lifts its follower, which may
-# lift off, and a ratchet's pawl rides over a tooth and clicks; 1.15.0
-# was rung Y.10's, contact: a named pair of guides on two bodies,
-# a point, a cylinder or an edge on a face or a cylinder in a bore, its
-# gap and normal found on the patches at every evaluation, the stop's
-# one-sided row and two Coulomb box rows in a frame fixed in body a, so
-# a latch, a detent, a snap-fit and a pin in its slot run with the
-# friction between them; 1.14.0 was rung X.9's, the screw and the joint
-# spring: a screw joint
-# coupling a body's travel along its axis to its turn by a pitch, the
-# thread's Coulomb friction a box row on its normal force so the
-# efficiency and the self-locking follow, and a spring that acts on one
-# body's joint coordinate, torsion on a hinge, linear on a slide or a
-# screw, a living hinge its beam's stiffness; 1.13.0 was rung W.9's, the closed loop: a pin joining a point of one body
-# to a point of another in the plane across its axis, two rows, and a
-# slot holding a point on a line, one, each body on a chain of its own
-# and the loop closed by force, the rows' multipliers the reactions; the
-# loop's rank checked at the start and its dead points found by the
-# design check and the run; 1.12.0 was rung U.9's, the coupling: a named ratio between two bodies'
-# joint coordinates, gears, a rack and a worm, held as an equality row
-# with a multiplier beside the stops' and friction's, its backlash a dead
-# band and its efficiency a loss on the power it passes, under one half
-# a worm that cannot be back-driven; 1.11.0 was rung Q.8's, the
-# mechanisms a maker prints written down as
-# ladder cases, each with the answer it must give, the ones the model
-# cannot run yet on the harness's RED list naming what they wait for; no
-# solver change; 1.10.0 was rung K.10's, the runner: a cord's node that
-# slides along a cylinder guide of its body with Coulomb friction against
-# it, so a sleeve or a band on a part is in the run, pressing on it, held
-# by friction, bunching where friction holds it; 1.9.0 was rung J.9's, the
-# twisted segment: a cord's segment between two
-# ends whose length is the helix of its twist, so a fabric sleeve or a
-# twisted string pulls as its stretch says and goes slack where its path
-# is shorter than its length; 1.8.0 was rung L.6's, what is seen is what
-# is picked: a click takes the part drawn nearest under the pointer, a
-# click on the background lets go, and a popup beside the pick fades or
-# hides it; the app's alone; 1.7.2 was rung H.4's, the patch for issue 0001's crawl: a solved rescue
-# arms the run, so the handover's steps are rescued at half the step
-# instead of halved to the floor; 1.7.1 was rung G.4's, the patch for
-# issue 0001: a cascade's chain cords
-# going slack or coming taut across slides held by friction; 1.7.0 was
-# rung F.10's, the spring in the viewer, the ladder cases as
-# examples, sizes and colours from the scene, and the camera; 1.6.0 was
-# rung E.5's, the spring, the first capability to enter by its ladder;
-# 1.5.0 rung B.5's, the run file, the cable and the camera, a
-# behaviour release; 1.4.1 was rung A.2's, the public repository standing alone;
-# 1.4.0 rung C.5's, the clean-up before the ladders; 1.3.1 rung P.3's,
-# the patch after the solver batch; 1.3.0 rung S.4's, the solver's
-# standing faults' release; 1.2.1 was rung
-# D.6's, the documentation's; 1.2.0 rung M.6's, the workbench batch's end;
-# 1.1.0 rung N.7's, the viewer batch's; 1.0.0 rung V.9's, the v1 ladder's
-# end; 0.2.0 phase R's).  The version
-# is stamped into every trajectory.npz's meta ("involve"; the Python engine
-# wrote 0.1.0), so a file says which program wrote it; every comparison of
-# frozen outputs (the golden digests, the smoke subset, the platform test)
-# masks that field as it masks summary.md's wall time, so a version bump
-# moves no golden (rung C.3 of goal-v1.4.0, which removed the hidden hook
-# that set the stamp back to the digests' 0.2.0).
+# The version is stamped into every trajectory.npz's meta ("involve"), so a
+# file says which program wrote it; every comparison of frozen outputs (the
+# golden digests, the smoke subset, the platform test) masks that field as it
+# masks summary.md's wall time, so a version bump moves no golden.
 version = "1.26.0"
 license = "Apache-2.0"
-# Edition 2024 (Rust 1.85+); the toolchain here is 1.93 (nixpkgs).
+# Edition 2024; the toolchain is pinned to 1.93 in rust-toolchain.toml.
 edition = "2024"
 rust-version = "1.93"
 publish = false
+repository = "https://github.com/owls-on-wires/involve"
+authors = ["Chandler Freeman <chandler@mnty.sh>"]
 
 [workspace.lints.rust]
-# Every crate and public item documented (phase R's ground rules, 0.2.0, as the
-# rung tasks state them), and no unsafe code: nothing in Involve needs it,
-# and a dependency-free binary should not have to be audited for it.
+# Every crate and public item documented, and no unsafe code: nothing in
+# Involve needs it, and a dependency-free binary should not have to be
+# audited for it.
 missing_docs = "deny"
 unsafe_code = "forbid"
 
@@ -204,35 +67,34 @@ involve-scene = { path = "crates/scene" }
 involve-geom = { path = "crates/geom" }
 involve-tendon = { path = "crates/tendon" }
 involve-monitors = { path = "crates/monitors" }
-# The design check (rung V.7).
+# The design check.
 involve-design = { path = "crates/design" }
 involve-output = { path = "crates/output" }
 involve-viewer = { path = "crates/viewer" }
-# The one-file formats, .iscene and .isim (rung V.1).
+# The one-file formats, .iscene and .isim.
 involve-container = { path = "crates/container" }
-# Files written whole or not at all: .part, fsync, rename (rung V.4).
+# Files written whole or not at all: .part, fsync, rename.
 involve-atomic = { path = "crates/atomic" }
 # default-features off here so the binary's own `gpu` feature decides
-# whether the GPU probe (wgpu) is built in (rung R.8; on by default there).
+# whether the GPU probe (wgpu) is built in (on by default there).
 involve-cli = { path = "crates/cli", default-features = false }
-# Test-only: where the reference set and the smoke subset are (rung V.0).
+# Test-only: where the reference set and the smoke subset are.
 involve-testkit = { path = "crates/testkit" }
-# The golden digests' definition, shared by golden.rs and regen-golden (rung C.3).
+# The golden digests' definition, shared by golden.rs and regen-golden.
 involve-golden = { path = "tools/golden" }
 
 [patch.crates-io]
 # The HTTP server with Involve's patches (vendor/README.md lists them: a
 # request line naming HTTP/2.0 hung its connection, a declared
-# Content-Length was allocated whole, a request head had no bound, rung
-# V.3; a connection had no time bound, no count bound and no limit on
-# requests queued by pipelining, and an accept error ended the server,
-# rung V.5).
+# Content-Length was allocated whole, a request head had no bound; a
+# connection had no time bound, no count bound and no limit on requests
+# queued by pipelining, and an accept error ended the server).
 tiny_http = { path = "vendor/tiny_http" }
 
 [profile.dev]
-# Optimised a little even in development (rung R.1): the tests read every
-# scene and mesh of the workspace (2.2 GB of STL), and from R.3 on they run
-# the solver over whole strokes.  Unoptimised, the mesh oracle took 107 s,
+# Optimised a little even in development: the tests read every scene and
+# mesh of the workspace (2.2 GB of STL) and run the solver over whole
+# strokes.  Unoptimised, the mesh oracle took 107 s,
 # most of it the tests' own SHA-256 and the merge's hashing; at opt-level 1
 # it is a few times faster, with debug assertions, overflow checks and
 # debug info all kept.
@@ -240,7 +102,7 @@ opt-level = 1
 
 [profile.dev.package.involve-viewer]
 # The viewer's tests decimate the V reference's meshes (up to 0.3 M faces)
-# 23 times and measure each against the full mesh (rung R.7): at opt-level
+# 23 times and measure each against the full mesh: at opt-level
 # 1 that is tens of minutes, fully optimised about six.  Its
 # arithmetic is f64 either way (no fast-math in Rust), so the results are
 # the same bits.
@@ -248,18 +110,18 @@ opt-level = 3
 
 [profile.dev.package.involve-testkit]
 # Its SHA-256 digests the reference set (3 GB) in the golden check
-# (crates/involve/tests/reference_set.rs, rung V.0): fully optimised it
+# (crates/involve/tests/reference_set.rs): fully optimised it
 # takes seconds, at opt-level 1 most of a minute.
 opt-level = 3
 
 [profile.dev.package.involve-atomic]
-# The SHA-256 the testkit's digests use lives here from rung V.5 (the
-# viewer's cache entries are verified with it): optimised as the testkit
+# The SHA-256 the testkit's digests use lives here (the viewer's cache
+# entries are verified with it): optimised as the testkit
 # was, for the same reason.
 opt-level = 3
 
 [profile.release]
-# One static file per platform (phase R's ground rule 6, 0.2.0): no debug
+# One static file per platform: no debug
 # info shipped, symbols stripped, one codegen unit so a build from a tag
 # is reproducible and the arithmetic is optimised across crates.
 debug = false
@@ -269,8 +131,7 @@ lto = "thin"
 
 [profile.profiling]
 # The release build with line tables and symbols kept, for a profiler
-# (rung R.8: `cargo build --profile profiling`, then valgrind's callgrind:
-# this container allows no perf events).  The same optimisation as release,
+# (`cargo build --profile profiling`, then valgrind's callgrind).  The same optimisation as release,
 # so the profile is the shipped code's.
 inherits = "release"
 debug = "line-tables-only"

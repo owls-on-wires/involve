@@ -1,10 +1,10 @@
-# cargo-audit's configuration (rung V.6): the same advisories as
+# cargo-audit's configuration: the same advisories as
 # deny.toml's [advisories], the same one exception with its reason there.
 # `cargo audit` is clean in CI on every push.
 
 [advisories]
 # paste: unmaintained, compile-time only (simba's proc-macro), no successor
-# version (deny.toml says more; rung V.6, 1.0.0's record)
+# version (deny.toml says more)
 ignore = ["RUSTSEC-2024-0436"]
 # every other informational kind (unmaintained, unsound, notice) and a
 # yanked crate fail, as cargo-deny's do

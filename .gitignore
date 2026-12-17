@@ -5,8 +5,8 @@ target/
 # never committed.
 ui/node_modules/
 ui/dist/
-# The reference set: the golden outputs and the oracle dumps (README,
-# "The reference set"), fetched or copied in, never committed;
+# The reference set: the golden outputs and the oracle dumps
+# (CONTRIBUTING.md, "The reference set"), fetched or copied in, never committed;
 # tests/reference_manifest.json is what is committed.
 reference/
 # Scratch: the e2e screenshots, release builds, the ladder's logs.
@@ -17,18 +17,13 @@ fuzz/target/
 fuzz/artifacts/
 fuzz/coverage/
 
-# The Python environment shell.nix creates (for the scripts under tools/
-# and tests/), and the caches its tools leave behind.
-.venv/
+# The caches the fixture generators under tests/ and tools/ leave behind.
 __pycache__/
 *.pyc
-.ruff_cache/
-.pytest_cache/
-# An optional folder of sibling tooling (other checkouts, scratch kept
-# beside the repository); nothing in the repository reads it.
+# A folder of local material kept beside the checkout; nothing in the
+# repository reads it.
 /.external/
-# A machine's GPU container file (its device request and settings), local
-# to that machine and never committed.
+# A machine's container file, local to it and never committed.
 compose.yaml
 compose.yml
 docker-compose.yml

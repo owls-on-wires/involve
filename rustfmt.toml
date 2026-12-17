@@ -1,6 +1,5 @@
-# Google's Rust style guide (google.github.io/styleguide/rustguide.html,
-# adopted by the owner on 2026-11-10; rung V.2, 1.0.0): its rustfmt
-# options, as "Code formatting and aesthetics" lists them, and
+# Google's Rust style guide (google.github.io/styleguide/rustguide.html):
+# its rustfmt options, as "Code formatting and aesthetics" lists them, and
 # `imports_granularity = "Module"` for "a use statement should import items
 # from one module".  The last three are rustfmt's unstable options: the
 # gate runs the nightly-enabled build of the pinned rustfmt

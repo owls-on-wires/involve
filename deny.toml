@@ -1,7 +1,7 @@
-# cargo-deny's policy for Involve's dependencies (1.0.0's ground rule 5
-# and rung V.6): `cargo deny check` is clean in CI on every push.
+# cargo-deny's policy for Involve's dependencies: `cargo deny check` is
+# clean in CI on every push.
 #
-# - licenses: only the permissive ones the owner allowed (MIT, Apache-2.0,
+# - licenses: only the permissive ones (MIT, Apache-2.0,
 #   BSD, ISC, Zlib, Unicode); a dependency under anything else fails;
 # - advisories: every RustSec advisory (a vulnerability, an unmaintained or
 #   unsound crate, a yanked version) fails, unless listed in `ignore` with
@@ -32,8 +32,8 @@ ignore = [
     # vulnerability, and no maintained version exists to move to.  It is a
     # proc-macro run at compile time by simba (nalgebra's scalar traits),
     # nothing of it is in the binary, and nalgebra 0.34 / simba 0.9 have no
-    # release without it.  Revisit when simba drops it (rung V.6's record).
-    { id = "RUSTSEC-2024-0436", reason = "unmaintained, compile-time only (simba's proc-macro), no successor version; V.6 of 1.0.0" },
+    # release without it.  Revisit when simba drops it.
+    { id = "RUSTSEC-2024-0436", reason = "unmaintained, compile-time only (simba's proc-macro), no successor version" },
 ]
 
 [licenses]
@@ -48,7 +48,7 @@ allow = [
     "Unicode-DFS-2016",
 ]
 confidence-threshold = 0.9
-# the list is the owner's policy, not this graph's inventory: a license it
+# the list is the policy, not this graph's inventory: a license it
 # allows that no dependency uses today is not a finding
 unused-allowed-license = "allow"
 # Involve's own crates (publish = false) are Apache-2.0 by Cargo.toml's

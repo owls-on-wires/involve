@@ -1,4 +1,4 @@
-# The development toolchain on this workspace's machine (rung V.2): the
+# The development toolchain on a Nix machine: the
 # gate's `cargo fmt --check`, `cargo clippy` and `cargo test`.
 #
 #   nix-shell nix/dev.nix --run 'cargo fmt --all --check && cargo clippy --all-targets -- -D warnings'

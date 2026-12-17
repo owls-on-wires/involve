@@ -1,5 +1,5 @@
-# The static Linux arm64 release build's toolchain, cross-compiled on this
-# workspace's x86-64 machine (rung R.8; nixpkgs' cross rustc for
+# The static Linux arm64 release build's toolchain, cross-compiled on an
+# x86-64 machine (nixpkgs' cross rustc for
 # aarch64-unknown-linux-gnu, its cross gcc and its static glibc, all from
 # the binary cache):
 #
@@ -12,7 +12,7 @@
 # emulator runs the result here (`qemu-aarch64 involve version`), which is
 # how tools/release.sh checks it without an arm64 machine.  Its numbers are
 # arm64 glibc's libm and arm64's own FMA: the reference set's tolerances
-# judge it, never bit equality (phase R's plan, 0.2.0, the note after rung R.6).
+# judge it, never bit equality (since 0.2.0).
 with import <nixpkgs> {};
 let cross = pkgsCross.aarch64-multiplatform; in
 mkShell {
