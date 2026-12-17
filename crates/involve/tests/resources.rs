@@ -399,6 +399,19 @@ fn under_ulimit_v(kib: u64, args: &str) -> Command {
     c
 }
 
+/// A key of `involve limits --json`: `section.key`'s value.
+fn limit_key(section: &str, key: &str) -> f64 {
+    let (code, doc, e) = involve(&mut bin(&[&"limits", &"--json"]));
+    assert_eq!(code, Some(0), "{e}");
+    involve_scene::json::loads(&doc)
+        .unwrap()
+        .get(section)
+        .and_then(|s| s.get(key))
+        .and_then(|k| k.get("value"))
+        .and_then(involve_scene::json::Json::as_f64)
+        .unwrap_or_else(|| panic!("no {section}.{key}"))
+}
+
 /// The address space the dry run of `scene` reckons (with `flags`): its
 /// line's bytes, floor, facets and bytes a facet, held to their sum.
 #[cfg(target_os = "linux")]
@@ -434,8 +447,9 @@ fn reckoned(scene: &std::path::Path, flags: &[&str]) -> (u64, u64, u64, u64, Str
 /// cylinder guide on the mesh, so the start checks' guide judgment runs).
 /// The reckoning is the floor (rung AL.11's `VmPeak` at the first step) and
 /// each facet at the checks' figure, the larger (the delegate's ruling
-/// after AL.11: the checks hold up to 1,462 B a facet of heap,
-/// `(389,818,272 - 102,360,987) / 196,608`, against the tree's 429).  One
+/// after AL.11: the checks hold up to `mesh.facet_bytes_checks` a facet of
+/// heap, against the tree's `mesh.facet_bytes`); the floor and both
+/// figures are the `involve limits` keys the line is held to.  One
 /// KiB under it, `run` and `check` are refused before a mesh is read, by
 /// name, 2; at it, the run passes.  The same pair `--no-check`, whose
 /// reckoning counts the run's figure alone, says so.
@@ -453,14 +467,24 @@ fn a_run_under_ulimit_v_is_refused_by_name_or_runs_as_its_reckoning_says() {
         .write(&d)
         .unwrap();
     let facets = u64::try_from(n).unwrap();
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the keys are whole numbers of bytes far below 2^53, exact in f64"
+    )]
+    let key = |section: &str, k: &str| limit_key(section, k) as u64;
     for (flags, checks) in [(&[][..], true), (&["--no-check"][..], false)] {
         let (need, floor, counted, per, line) = reckoned(&sc, flags);
         assert_eq!(counted, facets, "{line}");
+        assert_eq!(floor, key("run", "address_floor"), "{line}");
         assert!(
             if checks {
-                per > 1462 && line.contains("with the start checks")
+                per == key("mesh", "facet_address_checks")
+                    && per > key("mesh", "facet_bytes_checks")
+                    && line.contains("with the start checks")
             } else {
-                per > u64::from(u16::try_from(involve_scene::stl::FACET_BYTES).unwrap())
+                per == key("mesh", "facet_address_run")
+                    && per > key("mesh", "facet_bytes")
                     && line.contains("without the start checks")
             },
             "{line}"
@@ -556,13 +580,15 @@ fn most(l: &involve_scene::validate::Limit) -> usize {
 ///   that many rows (its floor far below, so it never acts);
 /// - `FORCE_TABLE_ROWS`: a magnet on the chain's last link read from a table
 ///   of that many rows;
-/// - `GUIDE`: a cylinder guide whose point, axis, reference and angles are
-///   at its most (`GUIDE.hi`, either sign) on a fixed body's mesh, so far
-///   off it that the start checks refuse it by name.  Its radius and its
-///   length are not at the bound: at both the guide's samples are their
-///   product (`involve_monitors::guides::sample` bounds each direction's
-///   count, not the product) and the checks exhaust memory (the report's
-///   finding, recorded in `STABILITY.md`);
+/// - `GUIDE`: a cylinder guide on a fixed body's mesh whose every field
+///   `GUIDE` bounds is at its most (`GUIDE.hi`, either sign): its point,
+///   axis, reference, angles, radius and axial range.  At the default
+///   spacing it asks for some 10^14 samples, which the start checks refuse
+///   by name with the count and `start.guide_samples_most` (65) before a
+///   sample is made: before rung AL.12 bounded the product of the
+///   directions' counts (`start.guide_samples_most`),
+///   `involve check` was killed by the host (143), or aborted (134) under
+///   `ulimit -v`;
 /// - `faces_most`: `big` names meshes for bodies of their own (the caller
 ///   writes them at `faces_most` facets).
 ///
@@ -612,8 +638,9 @@ fn at_bounds(mesh: &std::path::Path, big: &[std::path::PathBuf], past: Past) -> 
         ));
     }
     bodies.push(format!(
-        r#"{{"name": "Post", "kind": "fixed", "mesh": {:?}, "position": [2, 0, 0], "guides": [{{"kind": "cylinder", "name": "far", "point": [{g}, {}, {g}], "axis": [0, 0, {g}], "ref": [{g}, 0, 0], "radius": 0.001, "z0": 0, "z1": 0.001, "a0": {}, "a1": {g}}}]}}"#,
+        r#"{{"name": "Post", "kind": "fixed", "mesh": {:?}, "position": [2, 0, 0], "guides": [{{"kind": "cylinder", "name": "far", "point": [{g}, {}, {g}], "axis": [0, 0, {g}], "ref": [{g}, 0, 0], "radius": {g}, "z0": {}, "z1": {g}, "a0": {}, "a1": {g}}}]}}"#,
         mesh.display().to_string(),
+        -g,
         -g,
         -g
     ));
@@ -672,9 +699,9 @@ fn sparse_stl(p: &std::path::Path, n: usize) {
 /// read, checked and run, or refused by name, never 70, 101 or 134.
 ///
 /// - At its bounds it is read; `check`, `run --dry-run` and `run` refuse it
-///   (2), the start checks naming the guide `far` (1.7e3 m off its mesh)
-///   and the run writing its refusal's two files; `run --no-check` runs it
-///   to its end (0), its four files written.
+///   (65), the start checks naming the guide `far`'s path, its count of
+///   samples and the cap `start.guide_samples_most`, nothing written;
+///   `run --no-check` runs it to its end (0), its four files written.
 /// - One past any one bound, it is refused (65) naming that bound, so the
 ///   scene is at each most, not under it.
 /// - With two meshes of `faces_most` facets each beside it, every command
@@ -692,36 +719,40 @@ fn a_scene_at_every_bound_at_once_is_run_or_refused_by_name() {
     let mesh = involve_testkit::smoke_dir().join("T1/stop/A.stl");
     let sc = d.join("bounds.json");
     std::fs::write(&sc, at_bounds(&mesh, &[], Past::None)).unwrap();
+    // the guide at GUIDE's every bound: refused by name with its count and the cap (65)
+    // the cap as `involve limits --json` states it (this crate does not link the monitors)
+    let most = limit_key("start", "guide_samples_most");
+    let cap =
+        format!("samples in all (more than {most}, involve limits: start.guide_samples_most)");
+    let named = |e: &str| {
+        assert!(
+            e.contains("bodies[") && e.contains("(Post).guides[0](far)") && e.contains(&cap),
+            "{e}"
+        );
+    };
     let (code, out, e) = involve(&mut bin(&[&"check", &sc]));
-    assert_eq!(code, Some(2), "{out}{e}");
-    let said = format!("{out}{e}");
-    assert!(
-        said.contains("guide_off_mesh: None / Post: guide=0 name=far kind=cylinder")
-            && said.contains("refused to start: 1 event(s)"),
-        "{said}"
-    );
+    assert_eq!(code, Some(65), "{out}{e}");
+    named(&format!("{out}{e}"));
     let (code, _, e) = involve(&mut bin(&[&"run", &sc, &"--dry-run"]));
-    assert_eq!(code, Some(2), "{e}");
-    assert!(e.contains("the start checks refuse it"), "{e}");
+    assert_eq!(code, Some(65), "{e}");
+    named(&e);
     let out = d.join("checked");
     let (code, _, e) = involve(bin(&[&"run", &sc, &"--out", &out]).stdout(Stdio::null()));
-    assert_eq!(code, Some(2), "{e}");
-    assert!(e.contains("refused to start"), "{e}");
-    let mut refusal = vec![
-        "bounds.isim".to_string(),
-        "events.csv".into(),
-        "summary.md".into(),
-    ];
-    refusal.sort();
-    assert_eq!(names(&out), refusal);
+    assert_eq!(code, Some(65), "{e}");
+    named(&e);
+    // refused as the scene's data before a step: no file under the folder
+    assert!(!out.exists() || names(&out).is_empty(), "{:?}", names(&out));
+    let first = e.lines().next().unwrap_or_default().to_string();
+    println!("{first}");
     let out = d.join("run");
     let (code, _, e) =
         involve(bin(&[&"run", &sc, &"--out", &out, &"--no-check"]).stdout(Stdio::null()));
     assert_eq!(code, Some(0), "{e}");
     assert_eq!(names(&out), run_files("bounds.isim"));
     println!(
-        "at the bounds (CHAIN {}, PINS {}, LAW_ROWS {}, FORCE_TABLE_ROWS {}, GUIDE {}): check 2 \
-         by name, run 2 by name, run --no-check 0",
+        "at the bounds (CHAIN {}, PINS {}, LAW_ROWS {}, FORCE_TABLE_ROWS {}, GUIDE {} in every \
+         field): check, run --dry-run and run 65 by name (the guide's samples past the cap), run \
+         --no-check 0",
         CHAIN.hi, PINS.hi, LAW_ROWS.hi, FORCE_TABLE_ROWS.hi, GUIDE.hi
     );
 
