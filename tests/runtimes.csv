@@ -720,7 +720,12 @@ AL.8,0.412,c5b82aab
 # median of 5: 3c93c0ad, then the least-norm direction by a complete
 # orthogonal decomposition (d69f289f). The counts are the record's
 # (callgrind: 5,257,998,607 and 4,855,218,407; 43,889,909,380 and
-# 37,825,616,405 instructions). Not budgets.
+# 37,825,616,405 instructions). Not budgets. The rows that name d69f289f
+# and 6b77ec23 measured local candidate branches (al8b-least-norm,
+# al8b-deflate) that the publish does not push, since it pushes main and
+# the tag only: the two hashes resolve in the checkout that measured them
+# alone, and what each candidate changed is in CHANGELOG.md's 1.26.0
+# section, AL.8b's paragraph (the close, AL.14).
 AL.8b,0.422,3c93c0ad
 AL.8b,0.387,6b77ec23
 AL.8b,2.786,3c93c0ad
