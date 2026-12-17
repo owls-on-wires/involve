@@ -2468,7 +2468,9 @@ fn runners_leave_every_scene_before_them_byte_identical() {
 /// velocity-driven slide's face, a joint spring and a cord between two fixed bodies).  Rung AM.2
 /// (1.27.0) adds the laws' #33, the same way, on `RED` ([`RED_READ`]): `law_gear_steady` (a
 /// law with contacts, a closed belt, a coupling, a screw, bumpers and a joint spring).
-const EXHIBIT_CASES: [&str; 18] = [
+/// Rung AM.2, attempt 3: and #32's, the same way, on `RED`: `law_pawl_recatch` (a law with a
+/// contact, a cord on a drum, joint springs, a damper and bumpers).
+const EXHIBIT_CASES: [&str; 19] = [
     "belt_hold_slip",
     "contact_border_drop",
     "contact_coplanar_four",
@@ -2485,6 +2487,7 @@ const EXHIBIT_CASES: [&str; 18] = [
     "drive_drag",
     "fourbar_drag",
     "law_gear_steady",
+    "law_pawl_recatch",
     "law_pin_lay",
     "soft_cup",
 ];
@@ -3691,12 +3694,14 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
 /// and before; rung AI.6's `law_pin_lay`, GitHub #25's law held at gap 0
 /// beside a pin laid open, an exhibit's case, [`EXHIBIT_CASES`]; rung AM.2's
 /// `law_gear_steady`, GitHub #33's, an exhibit's case on `RED`), in the folders' order.
-const LAW_CASES: [&str; 14] = [
+/// Rung AM.2, attempt 3: and `law_pawl_recatch`, GitHub #32's, on `RED`.
+const LAW_CASES: [&str; 15] = [
     "cam_lift",
     "cam_liftoff",
     "escapement_catch",
     "escapement_strike",
     "law_gear_steady",
+    "law_pawl_recatch",
     "law_pin_lay",
     "law_wedge",
     "law_wedge_lock",
@@ -4554,7 +4559,8 @@ fn a_belt_raises_the_version_written() {
 /// Rung AM.2 (1.27.0): #33's gear ([`EXHIBIT_CASES`]) is on `RED` and
 /// reads (its run misses its count), so its scene is walked; it leaves
 /// this list in the commit that takes it off `RED` (rung AM.3b).
-const RED_READ: [&str; 1] = ["law_gear_steady"];
+/// Rung AM.2, attempt 3: and #32's pawl, which reads and stops (AM.3).
+const RED_READ: [&str; 2] = ["law_gear_steady", "law_pawl_recatch"];
 
 /// AB.1's skip lifted: each [`RED_READ`] case is on `RED`, reads, and is
 /// written as a fixed point; every other `RED` case is still refused by

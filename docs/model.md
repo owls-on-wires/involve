@@ -2426,6 +2426,9 @@ pallet lifted off its wheel's tooth letting it go one tooth a lift),
 coming down, struck on the face at the pallet's height and carried down
 it to the foot, one tooth a lift: its turn at the end minus three
 periods; rung AE.2's step),
+`tests/ladders/law_pawl_recatch/` (rung AM.2: GitHub #32's pawl
+re-catching a tooth as its lever lifts it, on the ladders' red list until
+1.27.0's step holds it: it stops on its law's row),
 `tests/ladders/law_gear_steady/` (rung AM.2: GitHub #33's law closed
 under a steady load, on the ladders' red list until 1.27.0's step holds
 it: it opens and closes where it should stay closed),

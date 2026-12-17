@@ -503,6 +503,9 @@ const CASES: &[&dyn Case] = &[
     // steady load, triage 0038), its exhibit's minimal scene, on RED (held by its miss) until rung
     // AM.3b holds it
     &LawGearSteady,
+    // rung AM.2, attempt 3: item 1's first (#32's pawl re-catching a tooth, triage 0037), its
+    // exhibit's minimal scene, on RED (held by its stop) until rung AM.3 holds it
+    &LawPawlRecatch,
 ];
 
 // -- each row's tolerance in its own units (rung AI.6, 1.24.0's item 8, bin (a)) -----------------------
@@ -2716,6 +2719,48 @@ impl Case for SoftJam {
 
 // -- the laws' hold and gap rules (rung AM.2, 1.27.0's item 1) ------------------------------------------
 
+/// GitHub #32's minimal scene (triage 0037, a seat recliner; its meshes dropped, `--no-check`
+/// as its guides have no mesh): the seat `Back` on a hinge with a drag, a damper and two
+/// bumpers, pushed by a load table and returned by a joint spring; a sprung `Pawl` holding it
+/// through the law `ratchet` (a sawtooth of period 0.04 rad, `mu` 0.15); a release `Lever`
+/// whose face `tip` lifts the pawl's face `tail` (the contact `lift`) when a cord wound on the
+/// `Handle`'s drum, turned by an `angle` table at 0.4 s and again at 1.5 s, pulls it.  1.21.0 to
+/// 1.23.1 ran it to its end, the lifted pawl's tip riding the tooth's face (the law closing and
+/// opening six times at 8 ms intervals from 0.4278 s); from 1.24.0 it stops at 0.427785 s on
+/// the law row of `ratchet`, residual 10.8, 2.18e9 times its floor, in the rigid step and the
+/// regularized one alike.  Rung AM.1 bisected the stop to the law row's own gam (de258c65, rung
+/// AI.6): with the old global gam the base runs it with 1.23.1's 19 law events.  Derived:
+///
+/// - **to its end**: the run's last frame at the scene's duration (a pawl re-catching a tooth as
+///   a lever lifts it is the law's ordinary case, `docs/model.md`'s "Laws"; the report's "what
+///   should happen").
+///
+/// On `RED` (rung AM.2), held by its stop: `involve run` exits 1 with the stop naming the law
+/// row of `ratchet` ([`red_check_at`]), until rung AM.3 holds the re-catch.  The re-catches'
+/// count 1.23.1 gave is no derived answer and is not held.  Its scene draws the design check's
+/// `law ratchet: holding jam` WARN (its faces' slope past the jam angle at `mu` 0.15), one of
+/// the fallback family's.
+struct LawPawlRecatch;
+
+impl Case for LawPawlRecatch {
+    fn name(&self) -> &'static str {
+        "law_pawl_recatch"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        vec![Expected {
+            quantity: "the run's last frame, at its duration (s)",
+            value: num(path(scene, &["scenario", "duration"])),
+            tol: 1e-9,
+        }]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        vec![out.run.t[out.run.t.len() - 1]]
+    }
+}
+
 /// GitHub #33's minimal scene (triage 0038, a wringer; its meshes dropped, `--no-check` as its
 /// guides have no mesh), cut to 4.5 s (the exhibit's 5.0 s stops on the base at 4.607100 s,
 /// on the law row of `top_gear`, residual 0.0346, 1.21e4 times its floor): two rollers on
@@ -3368,7 +3413,10 @@ fn moved(scene: &Json, m: &Motion) -> Json {
         match k.as_str() {
             // a drive (rung G.1's motor) acts on its joint's own coordinate, which a rigid motion
             // of the world leaves as it is
-            "involve_scene" | "friction" | "solver" | "mesh_deflection" | "drives" => {}
+            // (rung AM.2) and the design check's acknowledged findings (#32's recliner gives one),
+            // a region and a reason, no place
+            "involve_scene" | "friction" | "solver" | "mesh_deflection" | "drives"
+            | "acknowledged" => {}
             // the tendon section is in the bodies' frames (a node's point and axis) but for a
             // spring on the world (rung E.2): its `point_b`, with no `body_b` (and no `joint`), is
             // a world point
@@ -7572,14 +7620,15 @@ fn every_law_case_derives_on_its_scene_and_moved() {
             "law_wedge_lock",
             "soft_jam",
             "law_pin_lay",
-            "law_gear_steady"
+            "law_gear_steady",
+            "law_pawl_recatch"
         ],
-        "the law's fourteen cases (rung Z.3: law_wedge's mu = 0 quantity a case of its own; rung \
+        "the law's fifteen cases (rung Z.3: law_wedge's mu = 0 quantity a case of its own; rung \
          Z.4: ratchet_clicks at a tenth of its output rate and with friction, and the wedges left \
          to themselves; rung Z.8: the escapement-like catch; rung AE.1: issue 0003's escapement, \
          its pallet still coming down at the strike; rung AI.2: #19's jam, the regularized \
          fallback's; rung AI.6: #25's law held at gap 0 beside a pin laid open; rung AM.2: #33's law \
-         closed under a steady load, on RED)"
+         closed under a steady load and #32's pawl re-catching a tooth, on RED)"
     );
     for c in laws {
         let scene = read_json(&folder(c.name()).join("scene.json"));
@@ -27542,8 +27591,9 @@ fn books(case: &dyn Case) -> Vec<Row> {
 /// (GitHub #27: a contact pressing a world slide across its axis, or a
 /// screw along it, in the bound of the joint's friction).  Rung AM.2 (1.27.0): one more, a fix
 /// of 1.27.0's (GitHub #33, a regression of 1.24.0's law row): a law closed under a steady load
-/// (a law that closed and carries its follower stays closed).
-const CAPABILITIES: [&str; 18] = [
+/// (a law that closed and carries its follower stays closed); and one more (GitHub #32): a pawl
+/// re-catching a tooth (a law closing again on a tooth's face as a lever lifts its follower).
+const CAPABILITIES: [&str; 19] = [
     "none",
     "the coupling",
     "the closed loop",
@@ -27562,6 +27612,7 @@ const CAPABILITIES: [&str; 18] = [
     "a drag inside a pin loop",
     "a contact's push in a joint's friction",
     "a law closed under a steady load",
+    "a pawl re-catching a tooth",
 ];
 
 /// The cases that wait for a capability the model does not have (rung
@@ -27661,6 +27712,9 @@ const RED: &[(&str, &str, &str)] = &[
     // (`Solver::contact_push`), the list empty again.  Rung AM.2 (1.27.0): #33's gear (triage
     // 0038), held red by its miss (exit 0, its law's events after its first close not none)
     ("law_gear_steady", "a law closed under a steady load", "after its first close"),
+    // rung AM.2, attempt 3: #32's pawl (triage 0037), held red by its stop (exit 1, the stop
+    // naming the law row of the third column's law: [`red_check_at`]'s arm of rung AM.2)
+    ("law_pawl_recatch", "a pawl re-catching a tooth", "ratchet"),
 ];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the
@@ -28425,7 +28479,10 @@ fn is_red(name: &str) -> bool {
 /// that exits 0 and reads fails otherwise, its message holding "runs (exit
 /// 0)": the third column names none of its quantities (or several), or the
 /// one it names is within its tolerance, so the case reads its answer and
-/// leaves `RED` in the commit that turned it green.  Not moved: the
+/// leaves `RED` in the commit that turned it green.  Or (rung AM.2, 1.27.0: a fix's case whose
+/// scene stops on the base) the run exits 1 and its stop line names the law row of the law
+/// `field` (`the law row of law "{field}"`): the rows returned with got = NaN, as a refusal's;
+/// a stop on any other row fails, and a run that goes through is read as above.  Not moved: the
 /// motion refuses a field it does not know ([`moved`]), and a proposal is
 /// such a field; the rung that turns a case green holds it moved through
 /// its tier.
@@ -28534,6 +28591,12 @@ fn red_check_at(
             !path_named.is_empty() && path_named.ends_with(field)
         }
     };
+    // (rung AM.2) a stopped run's line: `involve run: SCENE: stopped at t = ...: ...` (the start's
+    // notes, `--quiet` or not, are other lines)
+    let stopped = said
+        .lines()
+        .find(|l| l.contains(": stopped at t = "))
+        .unwrap_or("");
     let awaited = format!("trajectory.npz has no {field}");
     // (rung W.3) or tendon.npz's: the crank-slider's pin reaction, `pin_force`
     let awaited_tendon = format!("tendon.npz has no {field}");
@@ -28553,8 +28616,17 @@ fn red_check_at(
             println!("red run: {name}: exit 65: {first}");
             Ok(red_table_rows(name, capability, derived))
         }
+        // (rung AM.2, 1.27.0's item 1) a fix's case red by its stop: the run exits 1 (the run
+        // stopped, `docs/cli.md`'s exit statuses) and its stop line names the law row of the third
+        // column's law, as GitHub #32's pawl stops on `ratchet`'s; a stop on another row, or one
+        // that names no row, is no red of this row's, and a run that goes through reads (above)
+        (Some(1), _) if stopped.contains(&format!("the law row of law {field:?}")) => {
+            println!("red run: {name}: exit 1: {stopped}");
+            Ok(red_table_rows(name, capability, derived))
+        }
         (code, _) => Err(format!(
-            "{name}: involve run exits {code:?}, not 65 naming {field:?}: {first}"
+            "{name}: involve run exits {code:?}, not 65 naming {field:?}, nor 1 stopping on the \
+             law row of law {field:?}: {first}"
         )),
     }
 }
@@ -28979,7 +29051,8 @@ fn the_belt_cases_derive_the_same_moved() {
 /// field the format does not have, whose refusal names that field and not
 /// the row's (the row naming it holds, so the branch is not reached by
 /// another refusal); and (rung AM.2) on a case red by its miss (`law_gear_steady`) a
-/// quantity it meets.
+/// quantity it meets, and on a case red by its stop (`law_pawl_recatch`) a law its stop does
+/// not name and a part of the one it does.
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -29011,7 +29084,7 @@ fn a_wrong_red_row_fails_by_name() {
         CAPABILITIES.iter().all(|c| !c.contains(" and ")),
         "no capability's words hold \" and \", RED's joiner: {CAPABILITIES:?}"
     );
-    let wrong: [((&'static str, &str, &str), &str); 30] = [
+    let wrong: [((&'static str, &str, &str), &str); 32] = [
         // (rung U.4) the coupling's cases left RED, so its first case was the closed loop's; (rung
         // W.3) the closed loop's left RED or wait for an output (RED's rows awaiting an output sit
         // with the joint reactions'), so it is the screw joint's, whose refusal names the kind:
@@ -29178,6 +29251,17 @@ fn a_wrong_red_row_fails_by_name() {
                 "at its duration",
             ),
             "within its tolerance",
+        ),
+        // (rung AM.2) a case red by its stop (#32's pawl, exit 1 on the law row of `ratchet`):
+        // the stop names that law's row, not the contact's beside it, nor a part of the law's
+        // name (the stop line quotes it whole)
+        (
+            ("law_pawl_recatch", "a pawl re-catching a tooth", "lift"),
+            "nor 1 stopping on the law row of law \"lift\"",
+        ),
+        (
+            ("law_pawl_recatch", "a pawl re-catching a tooth", "ratch"),
+            "nor 1 stopping on the law row of law \"ratch\"",
         ),
     ];
     for (row, says) in wrong {

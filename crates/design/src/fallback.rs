@@ -206,7 +206,9 @@ mod tests {
     /// fallback's `soft_dead_point` until rung AI.7, whose determined-row rule settles it
     /// rigidly (`dead_point_rub`, no step regularized) and whose ruling retired its WARN, so
     /// its scene draws none.
-    const FALLBACK_CASES: [(&str, &str); 2] = [
+    const FALLBACK_CASES: [(&str, &str); 3] = [
+        // (rung AM.2) #32's recliner: its ratchet's faces past the jam angle at mu 0.15
+        ("law_pawl_recatch", "law ratchet: holding jam"),
         ("soft_cup", "contacts cup_wall|cup_floor: friction faces"),
         ("soft_jam", "law click: holding jam"),
     ];
