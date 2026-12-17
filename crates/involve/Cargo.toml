@@ -40,9 +40,14 @@ default = ["gpu"]
 # static executable cannot load a Vulkan loader (rung R.8).
 gpu = ["involve-cli/gpu"]
 # The performance budgets (rung V.6, tests/budgets.rs and
-# tests/budgets.toml): callgrind's instruction counts, the binary's size,
-# the startup to the first frame.  Off by default: they need the release
-# profile, the reference set and valgrind, and take minutes.
+# tests/budgets.toml; every one a count since rung AL.2, none a wall
+# time): callgrind's instruction counts, DHAT's heap peak and allocations,
+# and the startup to the first IVF1 chunk as two counts (callgrind's
+# instructions and the bytes the server read; the wall time it replaced
+# is a row of tests/runtimes.csv); scale.rs' stress test is behind it
+# too.  Off by default: they need the release profile, the reference set
+# and valgrind, and take minutes.  The budgets file's parser is not: the
+# fast tier's tests/budgets_file.rs parses it (rung AL.13).
 #   cargo test --release -p involve --features budgets --test budgets
 budgets = []
 # The full tier (rung V.6's `reference`, the testkit's), named here too so

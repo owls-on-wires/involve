@@ -5,6 +5,11 @@
 //! (`budgets_file/mod.rs`, the one both tests include), and a malformed
 //! copy of it is refused by its line.  So a budgets file the full tier
 //! could not read fails the fast run, not a run hours later.
+//!
+//! README.md's budgets passage is held to the file here too: the kinds it
+//! names (each as `` `[kind.*]` ``) are the file's section kinds, no more
+//! and no fewer, so a kind added to or dropped from the file is a README
+//! change in the same commit.
 
 #![allow(
     clippy::unwrap_used,
@@ -13,10 +18,12 @@
     reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
 )]
 
+use std::collections::BTreeSet;
+
 #[path = "budgets_file/mod.rs"]
 mod budgets_file;
 
-use budgets_file::{Value, budgets, num, of_kind, parse, st};
+use budgets_file::{SCHEMA, Value, budgets, num, of_kind, parse, st};
 
 /// The committed file's text and its path as the refusals name it.
 fn text() -> (String, &'static str) {
@@ -202,5 +209,42 @@ fn a_malformed_budgets_file_is_refused_by_its_line() {
     assert!(
         e.starts_with(&format!("{path}:{header}: ")) && e.contains("lacks its key \"baseline\""),
         "{e}"
+    );
+}
+
+/// README.md's budgets passage (the paragraph that starts `**Budgets**`)
+/// names each kind of budget as `` `[kind.*]` ``, and those kinds are the
+/// file's section kinds, which are the parser's (every one of `SCHEMA`'s
+/// kinds has a section): the README says what the budgets hold now, and a
+/// kind added or dropped fails here until it does again (rung AL.13; the
+/// passage said "0.2 s" for a startup that had been a count since AL.2).
+#[test]
+fn the_readme_names_the_budgets_files_kinds() {
+    let all = budgets();
+    let file: BTreeSet<&str> = all
+        .keys()
+        .map(|name| name.split_once('.').map_or(name.as_str(), |(k, _)| k))
+        .collect();
+    let schema: BTreeSet<&str> = SCHEMA.iter().map(|s| s.0).collect();
+    assert_eq!(file, schema, "the file's kinds and the parser's");
+    for kind in &file {
+        assert!(!of_kind(&all, kind).is_empty(), "{kind}");
+    }
+    let readme = std::fs::read_to_string(involve_testkit::repo_root().join("README.md")).unwrap();
+    let start = readme
+        .find("\n**Budgets** (")
+        .expect("README.md: no paragraph starting **Budgets**");
+    let passage = &readme[start + 1..];
+    let passage = &passage[..passage.find("\n\n").unwrap_or(passage.len())];
+    let named: BTreeSet<&str> = passage
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .filter_map(|code| code.strip_prefix('[')?.strip_suffix(".*]"))
+        .collect();
+    println!("README.md names {named:?}; tests/budgets.toml has {file:?}");
+    assert_eq!(
+        named, file,
+        "README.md's **Budgets** passage names the kinds (as `[kind.*]`) other than tests/budgets.toml's"
     );
 }

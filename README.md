@@ -549,12 +549,28 @@ committed manifest. The full tier (`--features reference`) fails, rather
 than skips, when the set is missing.
 
 **Budgets** (`tests/budgets.toml`, `crates/involve/tests/budgets.rs`):
-valgrind's instruction count of `involve run` on r4's stroke and mk2's
-cycle (the counts in `tests/budgets.toml`, more than 5 % over fails),
-and the time from starting `involve serve` to the mk2 cycle's
-first frame chunk (0.2 s, the least of three). They need the release
-profile and valgrind (the scenes are the golden ones); CI runs them with
-the full tier.
+every budget is a count, none a wall time, and a count more than its
+`fail_over` (5 %) over its baseline fails. `[instructions.*]` are
+valgrind's callgrind counts of one `involve run` (r4's stroke with and
+without the start checks, mk2's cycle to 2.6 s, a contact ladder case,
+the cycle's mesh-heavy start, a cord chain) and of `involve guides` on
+the reference set's largest mesh; `[heap.*]` and `[allocations.*]` are
+DHAT's heap peak (bytes live at t-gmax) and blocks allocated over the
+same commands; `[startup.*]` is `involve serve` started cold on the mk2
+cycle's run, as two counts from the server's start to the first IVF1
+frame chunk: callgrind's instructions and the bytes the server read (the
+wall time it replaced is a row of `tests/runtimes.csv`, recorded and
+never held). Each measured process runs staged: an empty environment,
+from a folder of one length under `/tmp` holding a copy of the binary.
+They need the release profile and valgrind (the scenes are the golden
+ones); CI runs them with the full tier. The file holds two more kinds
+that other tests read: `[steps.*]`, the invariant tester's solver steps
+(`crates/involve/tests/invariants.rs`, the full tier), and `[scale.*]`,
+the scale ladder's instructions and heap at each family's largest size
+(`crates/involve/tests/scale.rs`, `--features budgets`). The file's
+parser runs in the fast tier too (`crates/involve/tests/budgets_file.rs`):
+a malformed line is refused by its number on every CI run, and that test
+fails when this passage's kinds differ from the file's.
 
 **Dependencies**: `cargo deny check` (`deny.toml`: licenses MIT,
 Apache-2.0, BSD, ISC, Zlib, Unicode; RustSec advisories; duplicate
