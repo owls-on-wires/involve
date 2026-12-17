@@ -14,7 +14,9 @@
 //!   native start).
 //!
 //! `[scale.*]` (rung AL.4) is `scale.rs`'s stress test's, which reads it
-//! itself; this file's parser checks its keys with the rest.
+//! itself; the parser (`budgets_file/mod.rs`, rung AL.13: shared with the
+//! fast tier's `budgets_file.rs`, which holds its refusals) checks its
+//! keys with the rest.
 //!
 //! Only with the `budgets` feature, the release profile and `valgrind` on
 //! `PATH`; each missing is a failure naming it, never a skip.  The scenes
@@ -43,7 +45,6 @@
     reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
 )]
 
-use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
@@ -61,228 +62,12 @@ use involve_scene::json::{DumpOptions, Json, dumps, loads};
 /// profile under `cargo test --release`).
 const BIN: &str = env!("CARGO_BIN_EXE_involve");
 
-/// A value of `budgets.toml`: the subset of TOML the file uses.
-#[derive(Debug, Clone, PartialEq)]
-enum Value {
-    Num(f64),
-    Str(String),
-}
+/// `tests/budgets.toml`'s parser, shared with the fast tier's
+/// `budgets_file.rs` (rung AL.13): one parser, held on every CI run.
+#[path = "budgets_file/mod.rs"]
+mod budgets_file;
 
-/// One `[kind.name]` section: its header's line (1-based) and its keys.
-#[derive(Debug, Clone)]
-struct Section {
-    line: usize,
-    keys: BTreeMap<String, Value>,
-}
-
-/// `tests/budgets.toml` as `kind.name -> section`.
-type Budgets = BTreeMap<String, Section>;
-
-/// The keys a section kind takes (rung AL.2): `(kind, required, optional)`.
-/// A key outside both is refused by its line, as a misspelt baseline would
-/// otherwise be read as absent and its budget never held; a section kind
-/// outside the list is refused by its header's.  `[steps.*]` is
-/// `invariants.rs`'s (it reads `[steps.invariants]` itself), listed so the
-/// file is checked whole here.
-const SCHEMA: &[(&str, &[&str], &[&str])] = &[
-    (
-        "instructions",
-        &[
-            "flags",
-            "baseline",
-            "baseline_date",
-            "baseline_commit",
-            "fail_over",
-        ],
-        // a run's: scene, duration; the previous baseline's record
-        // (measured_v6, previous_baseline); guides': mesh, facets and
-        // Q2's bound (check_one_guide x bound_factor)
-        &[
-            "scene",
-            "duration",
-            "mesh",
-            "facets",
-            "check_one_guide",
-            "bound_factor",
-            "measured_v6",
-            "previous_baseline",
-        ],
-    ),
-    (
-        "heap",
-        &["baseline", "baseline_date", "baseline_commit", "fail_over"],
-        &[],
-    ),
-    (
-        "allocations",
-        &["baseline", "baseline_date", "baseline_commit", "fail_over"],
-        &[],
-    ),
-    (
-        "startup",
-        &[
-            "run",
-            "baseline",
-            "baseline_bytes_read",
-            "baseline_date",
-            "baseline_commit",
-            "fail_over",
-        ],
-        &[],
-    ),
-    // `[scale.*]` is `scale.rs`'s (rung AL.4: the scale ladder's stress
-    // test reads it itself), listed so the file is checked whole here
-    (
-        "scale",
-        &[
-            "n",
-            "frames",
-            "instructions",
-            "heap",
-            "cpu",
-            "baseline_date",
-            "baseline_commit",
-            "fail_over",
-        ],
-        &[],
-    ),
-    (
-        "steps",
-        &[
-            "nominal_steps",
-            "measured_steps",
-            "measured_date",
-            "fail_at_steps",
-        ],
-        &[],
-    ),
-];
-
-/// Parses `budgets.toml`'s text (`path` names it in a refusal).  The
-/// parser takes `[kind.name]` headers, `key = value` lines (a number or a
-/// `"string"` without escapes) and `#` comment lines; anything else, a key
-/// [`SCHEMA`] does not give the section's kind, or a section without one
-/// of its kind's required keys, is refused by line, so a budget written in
-/// a form the test does not read is never silently lost.
-fn parse(text: &str, path: &str) -> Result<Budgets, String> {
-    let mut out = Budgets::new();
-    let mut section: Option<(String, &[&str], &[&str])> = None;
-    for (i, raw) in text.lines().enumerate() {
-        let line = raw.trim();
-        let at = format!("{path}:{}: {raw:?}", i + 1);
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        if let Some(name) = line.strip_prefix('[').and_then(|r| r.strip_suffix(']')) {
-            if name.is_empty() || out.contains_key(name) {
-                return Err(format!("{at}: an empty or repeated section"));
-            }
-            let kind = name.split_once('.').map_or("", |(k, _)| k);
-            let Some(&(_, req, opt)) = SCHEMA.iter().find(|(k, _, _)| *k == kind) else {
-                return Err(format!(
-                    "{at}: an unknown section kind {kind:?} (the kinds: {})",
-                    SCHEMA.iter().map(|s| s.0).collect::<Vec<_>>().join(", ")
-                ));
-            };
-            out.insert(
-                name.to_string(),
-                Section {
-                    line: i + 1,
-                    keys: BTreeMap::new(),
-                },
-            );
-            section = Some((name.to_string(), req, opt));
-            continue;
-        }
-        let Some((key, val)) = line.split_once('=') else {
-            return Err(format!("{at}: not `key = value`"));
-        };
-        let (key, val) = (key.trim(), val.trim());
-        let value = if let Some(inner) = val.strip_prefix('"').and_then(|r| r.strip_suffix('"')) {
-            if inner.contains(['"', '\\']) {
-                return Err(format!("{at}: a string with an escape"));
-            }
-            Value::Str(inner.to_string())
-        } else {
-            match val.parse::<f64>().ok().filter(|x| x.is_finite()) {
-                Some(x) => Value::Num(x),
-                None => return Err(format!("{at}: not a number or a plain string")),
-            }
-        };
-        let Some((sec, req, opt)) = &section else {
-            return Err(format!("{at}: a key before any section"));
-        };
-        if !req.contains(&key) && !opt.contains(&key) {
-            return Err(format!(
-                "{at}: an unknown key {key:?} in [{sec}] (its kind takes {})",
-                req.iter()
-                    .chain(opt.iter())
-                    .copied()
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ));
-        }
-        let keys = &mut out
-            .get_mut(sec)
-            .ok_or_else(|| format!("{at}: lost section"))?
-            .keys;
-        if keys.insert(key.to_string(), value).is_some() {
-            return Err(format!("{at}: a repeated key"));
-        }
-    }
-    for (name, s) in &out {
-        let kind = name.split_once('.').map_or("", |(k, _)| k);
-        if let Some((_, req, _)) = SCHEMA.iter().find(|(k, _, _)| *k == kind)
-            && let Some(missing) = req.iter().find(|k| !s.keys.contains_key(**k))
-        {
-            return Err(format!(
-                "{path}:{}: [{name}] lacks its key {missing:?}",
-                s.line
-            ));
-        }
-    }
-    Ok(out)
-}
-
-/// `tests/budgets.toml`, parsed; a refusal fails the test with its line.
-fn budgets() -> Budgets {
-    let path = involve_testkit::repo_root().join("tests/budgets.toml");
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    parse(&text, "tests/budgets.toml").unwrap_or_else(|e| panic!("{e}"))
-}
-
-/// A number of a budget's section.
-fn num(b: &Section, k: &str) -> f64 {
-    match b.keys.get(k) {
-        Some(Value::Num(x)) => *x,
-        other => panic!(
-            "budgets.toml:{}: {k} should be a number, found {other:?}",
-            b.line
-        ),
-    }
-}
-
-/// A string of a budget's section.
-fn st<'a>(b: &'a Section, k: &str) -> &'a str {
-    match b.keys.get(k) {
-        Some(Value::Str(s)) => s,
-        other => panic!(
-            "budgets.toml:{}: {k} should be a string, found {other:?}",
-            b.line
-        ),
-    }
-}
-
-/// The sections of one kind, by name (`[heap.r4_stroke]` is `r4_stroke`).
-fn of_kind<'a>(all: &'a Budgets, kind: &str) -> Vec<(String, &'a Section)> {
-    all.iter()
-        .filter_map(|(name, b)| {
-            name.strip_prefix(kind)
-                .and_then(|n| n.strip_prefix('.'))
-                .map(|n| (n.to_string(), b))
-        })
-        .collect()
-}
+use budgets_file::{Section, budgets, num, of_kind, st};
 
 /// The budgets measure the release binary: a build with debug assertions
 /// fails, naming the command (a budget that silently measured the dev
@@ -983,87 +768,4 @@ fn startup_to_the_first_frame_within_its_budget() {
         }
     }
     assert!(over.is_empty(), "over budget:\n{}", over.join("\n"));
-}
-
-/// The file itself parses whole (every section's kind known, its keys
-/// given and none unknown), and every memory budget names a command.
-#[test]
-fn the_budgets_file_parses_whole() {
-    let all = budgets();
-    for kind in ["heap", "allocations"] {
-        for (name, b) in of_kind(&all, kind) {
-            assert!(
-                all.contains_key(&format!("instructions.{name}")),
-                "budgets.toml:{}: [{kind}.{name}] has no [instructions.{name}] to run",
-                b.line
-            );
-        }
-    }
-    for (name, b) in of_kind(&all, "instructions") {
-        assert!(
-            b.keys.contains_key("scene") != b.keys.contains_key("mesh"),
-            "budgets.toml:{}: [instructions.{name}] names a scene or a mesh, one of them",
-            b.line
-        );
-    }
-    // no wall-clock key anywhere (the owner, 2026-12-12; Q1 (a))
-    for (name, b) in &all {
-        for k in b.keys.keys() {
-            assert!(
-                !k.ends_with("_s") && !k.contains("wall"),
-                "budgets.toml:{}: [{name}] {k}: a wall-clock key",
-                b.line
-            );
-        }
-    }
-}
-
-/// A key the section's kind does not take is refused by its line, with
-/// the key and the section named (rung AL.2).
-#[test]
-fn an_unknown_key_is_refused_by_its_line() {
-    let text = "# a comment\n\n[heap.r4_stroke]\nbaseline = 1\nbaseline_date = \"d\"\n\
-                baselin_commit = \"c\"\nfail_over = 0.05\n";
-    let e = parse(text, "budgets.toml").unwrap_err();
-    assert!(
-        e.starts_with("budgets.toml:6: ")
-            && e.contains("\"baselin_commit\"")
-            && e.contains("[heap.r4_stroke]"),
-        "{e}"
-    );
-    // a key every other kind takes is still unknown to this one
-    let text = "[allocations.x]\nbaseline = 1\nscene = \"s\"\n";
-    let e = parse(text, "b").unwrap_err();
-    assert!(e.starts_with("b:3: ") && e.contains("\"scene\""), "{e}");
-}
-
-/// A section kind the test does not read, a required key missing, and a
-/// malformed line are each refused by their line.
-#[test]
-fn an_unknown_kind_or_a_missing_key_is_refused_by_its_line() {
-    let e = parse("\n[wall.startup]\nbaseline_s = 0.2\n", "b").unwrap_err();
-    assert!(e.starts_with("b:2: ") && e.contains("\"wall\""), "{e}");
-    let e = parse(
-        "[heap.x]\nbaseline = 1\nbaseline_date = \"d\"\nfail_over = 0.05\n",
-        "b",
-    )
-    .unwrap_err();
-    assert!(
-        e.starts_with("b:1: ") && e.contains("\"baseline_commit\""),
-        "{e}"
-    );
-    let e = parse("[heap.x]\nbaseline 1\n", "b").unwrap_err();
-    assert!(e.starts_with("b:2: "), "{e}");
-    let e = parse("baseline = 1\n", "b").unwrap_err();
-    assert!(
-        e.starts_with("b:1: ") && e.contains("before any section"),
-        "{e}"
-    );
-    let ok = parse(
-        "[heap.x]\nbaseline = 1\nbaseline_date = \"d\"\nbaseline_commit = \"c\"\nfail_over = 0.05\n",
-        "b",
-    )
-    .unwrap();
-    assert_eq!(ok["heap.x"].keys["baseline"], Value::Num(1.0));
-    assert_eq!(ok["heap.x"].line, 1);
 }
