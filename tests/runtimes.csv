@@ -783,3 +783,21 @@ AL.12,2.98,e29ec4f4
 # 5.35 s) at 05ecb551: two 48-station coils walked by 1.025 to the start
 # check's bound, bisected, then twelve leads past it. Not budgets.
 AL.13,5.33,05ecb551
+# AL.14 (the close of 1.26.0; no golden moved at the close): AL.1's five
+# measures again on the release binary built from 2d14be49 (version 1.26.0),
+# under `env -i` with PATH alone, each the least of three native wall
+# times at a load average of about 3.5 (AL.1's were at 15 to 19, so the
+# two blocks compare only roughly): r4's stroke with --no-check --no-pack
+# (0.40, 0.41, 0.41 s; AL.1 0.67); with --no-pack, the start checks on
+# (0.42, 0.42, 0.42; AL.1 0.76); mk2's cycle cut to 2.6 s (--duration 2.6)
+# with --no-check --no-pack (1.43, 1.44, 1.44; AL.1 2.20); `involve guides`
+# on mk2's B-1fce1caa6037.stl with --json (5.63, 5.69, 5.66; AL.1 7.38);
+# and issue 0001's minimal scene run once (46.09 s; AL.1 87.8: 45,797
+# steps, 317 halved, 182,812 Newton iterations, 195 at float64's floor,
+# 65 rescued, AL.6's counts). The instruction counts are the CHANGELOG's
+# 1.26.0 section's. Not budgets.
+AL.14,0.40,2d14be49
+AL.14,0.42,2d14be49
+AL.14,1.43,2d14be49
+AL.14,5.63,2d14be49
+AL.14,46.09,2d14be49
