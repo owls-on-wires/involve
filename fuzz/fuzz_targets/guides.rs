@@ -17,9 +17,15 @@
 //! reader takes, which this target did not then check); and a body's shape
 //! offered (rung AK.7) reads back in a body with no mesh and passes the
 //! validator, and the document has a `shape` exactly when one is offered.
+//! Since rung AL.12 (1.26.0) each printed guide, read back, is sampled at
+//! the scene's spacing halved until its total count passes the sampler's
+//! bound (`guides::SAMPLES_MOST`, `start.guide_samples_most`): past it, or
+//! uncountable, `sample` refuses by name with the cap before a sample is
+//! made; under this target's `MOST` it samples no more than it reckoned.
 #![no_main]
 
 use involve_cli::guides::{document, guides_at_most, offer, scene_with, scene_with_shape};
+use involve_monitors::guides::{SAMPLES_MOST, compile, sample, sample_count};
 use involve_scene::guides::KINDS;
 use involve_scene::json::loads;
 use involve_scene::read_stl_valid;
@@ -80,6 +86,35 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
         "printed guides the format refuses: {:?}",
         read_back.err()
     );
+    // the sampler's total bound (rung AL.12): each guide at ever finer steps, until refused
+    if let Ok(sc) = &read_back {
+        for guide in sc.bodies.iter().flat_map(|b| &b.guides) {
+            let cg = compile(guide);
+            let mut step = sc.solver.spacing;
+            for _ in 0..64 {
+                match sample_count(&cg, step, None) {
+                    Some(k) if k <= MOST => {
+                        let made = sample(&cg, step, None).map(|(x, _)| x.len());
+                        assert!(
+                            made.as_ref().is_ok_and(|&n| n <= k),
+                            "{made:?} samples where {k} were reckoned"
+                        );
+                    }
+                    Some(k) if k <= SAMPLES_MOST => {}
+                    k => {
+                        let e = sample(&cg, step, None).map(|_| ());
+                        assert!(
+                            e.as_ref().is_err_and(|e| e.0.contains("radius_out")
+                                || e.0.contains("start.guide_samples_most")),
+                            "{k:?} samples past the cap not refused by name: {e:?}"
+                        );
+                        break;
+                    }
+                }
+                step /= 2.0;
+            }
+        }
+    }
     let offered = offer(&g);
     assert!(
         offered.shape.is_none() || g.cover.closed,

@@ -49,6 +49,10 @@ involve-tendon = { path = "../crates/tendon" }
 # (rung AG.4, `export_args`).  Without the default `gpu` feature: no wgpu,
 # which the fuzzing never reaches.
 involve-cli = { path = "../crates/cli", default-features = false }
+# The guide sampler and its total bound (rung AL.12, `guides`): the start
+# check's `sample` and `sample_count`, which the command reaches through the
+# cli crate.
+involve-monitors = { path = "../crates/monitors" }
 
 [patch.crates-io]
 # The workspace's patched HTTP server (vendor/README.md).

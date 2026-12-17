@@ -399,6 +399,7 @@ dependencies = [
  "arbitrary",
  "involve-cli",
  "involve-container",
+ "involve-monitors",
  "involve-scene",
  "involve-tendon",
  "involve-viewer",
