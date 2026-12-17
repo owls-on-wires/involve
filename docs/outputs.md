@@ -671,8 +671,17 @@ writes their members out byte for byte - holding, in this order:
 
 `version` is the layout's (1); a file with a newer one is refused, naming
 both versions. `name` is the scene's (shown in the viewer), `involve` the
-version of the program that wrote the file. A packed file depends only on
-its members: packing the same scene twice gives the same bytes. The
+version of the program that wrote the file. A packed file depends on its
+members' bytes and, for a member already deflated, its level bits:
+packing the same scene twice gives the same bytes. Since 1.26.0 (rung
+AL.7) the `.isim` a run of an `.iscene` packs copies each of the
+scene's members (its `scene.json` and meshes) as it is deflated there,
+when the member's local header is the one Involve's own writer gives
+(its level bits and flags among them); any other member is inflated
+and deflated again. A member another writer deflated at another level
+without setting the level bits is copied as that writer deflated it:
+its content is the same, its compressed bytes are that writer's
+(`STABILITY.md`, the container's doc). The
 outputs of a run from an `.iscene` are those of a run from its unpacked
 folder, byte for byte, except where the scene's file is named (the
 summary's title and `scene:` line, the trajectory's `meta.scene`).
