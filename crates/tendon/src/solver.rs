@@ -2583,7 +2583,7 @@ impl Solver {
     /// column: 1.23.1 to 1.26.0's lag) instead of the step's own normal
     /// forces (rung AM.10, attempt 3; GitHub #35, triage 0040): at the
     /// halving's floor, where the step with the push a column of its own,
-    /// the rescue and (`soft`, where it was made) the regularized step all
+    /// the rescue and (`in_soft`, where it was made) the regularized step all
     /// failed, rigid first and then regularized.  Past a thread's Painleve
     /// bound with the load's mass in it (a screw lowered through a closed
     /// contact with a ram heavier than `M*`, `docs/model.md`'s screw
@@ -2601,7 +2601,7 @@ impl Solver {
         h: f64,
         t1: f64,
         warm0: &[Warm],
-        soft: bool,
+        in_soft: bool,
     ) -> Result<Option<(Eval, Ctx)>, Error> {
         self.push_from = PushFrom::LastStep;
         self.warm = warm0.to_vec();
@@ -2619,7 +2619,7 @@ impl Solver {
             }
         };
         let mut how = "rigid";
-        if res.is_none() && soft {
+        if res.is_none() && in_soft {
             how = "regularized";
             let r = self.regularize(h, t1, warm0, None);
             res = match r {
