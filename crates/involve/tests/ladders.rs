@@ -1968,17 +1968,26 @@ impl Case for ContactHandoverHinged {
 /// A variant of [`ContactHandoverHinged`]'s plate (rung AM.12's bound, `docs/model.md`, "A
 /// handover between faces"): its back border moved to `u0` along its u (the shelf's border at
 /// 0, the case's at -2 mm, a positive `u0` a gap between the faces), its face raised along its
-/// normal by a length (below the shelf where negative), or turned about its v by an angle.
+/// normal by a length (below the shelf where negative), turned about its v by an angle, or
+/// its contact taken out (nothing under the band past the shelf's border).
 #[derive(Clone, Copy, Debug)]
 enum Plate {
     BackAt(f64),
     Raised(f64),
     Turned(f64),
+    Gone,
 }
 
 impl Plate {
     fn scene(self, base: &Json) -> Json {
         let mut sc = base.clone();
+        if let Plate::Gone = self {
+            let Json::Array(cs) = path_mut(&mut sc, &["scenario", "contacts"]) else {
+                panic!("the case's contacts")
+            };
+            cs.retain(|c| c.get("name").and_then(Json::as_str) != Some("trap"));
+            return sc;
+        }
         let Json::Array(bs) = path_mut(&mut sc, &["bodies"]) else {
             panic!("the case's bodies")
         };
@@ -2002,6 +2011,7 @@ impl Plate {
                 *path_mut(face, &["normal"]) = jv3(sub(scale(cos, normal), scale(sin, along)));
                 *path_mut(face, &["u"]) = jv3(add(scale(cos, along), scale(sin, normal)));
             }
+            Plate::Gone => {}
         }
         sc
     }
@@ -2018,8 +2028,24 @@ impl Plate {
 /// the plate laid half `solver.stop_past` above the shelf and below it, 3.955e-10 m below it
 /// (#25's faces, written to nine digits), and turned by half `solver.gap_hold` over
 /// `solver.stop_past` (the patch's parallel tolerance at its point) either way, each runs.
-/// The page quotes the gap that stops.
+/// The page quotes the gap that stops.  The design check's handover rule warns of the two
+/// gaps that stop and of none of the runs (`involve_design`'s
+/// `the_handover_rule_warns_where_the_ladder_case_stops_and_not_where_it_runs`, the same
+/// variants).
+///
+/// And the older limit this bound leans on (1.26.0's too, AM.12's attempt 1's verifier's
+/// question 2), held so the page's sentence on it stays true: the band carried past the
+/// shelf's border with nothing coplanar under it stops at the shelf's corner, within a step of
+/// the crossing (the plate lowered by ten `solver.stop_past`, and the trap's contact taken
+/// out), and the plate raised by ten `solver.stop_past` is a step the band strikes before the
+/// shelf's border, stopping there.  No WARN names these (the faces are not coplanar, or there
+/// is one face).
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one variant family run through the binary: the runs, the gaps, the measured line \
+              and the off-plane stops, each against the same derived times"
+)]
 fn a_hinged_handover_runs_where_its_faces_meet_and_stops_across_a_gap() {
     let name = "contact_handover_hinged";
     let page = std::fs::read_to_string(involve_testkit::repo_root().join("docs/model.md")).unwrap();
@@ -2092,9 +2118,59 @@ fn a_hinged_handover_runs_where_its_faces_meet_and_stops_across_a_gap() {
             ts[1]
         );
     }
+    let stop_at = |p: Plate, tag: &str| {
+        let (_, o, _) = run(p, tag);
+        let said = String::from_utf8_lossy(&o.stderr).into_owned();
+        assert_eq!(o.status.code(), Some(1), "{p:?}: {said}");
+        let line = said
+            .lines()
+            .find(|l| l.contains(": stopped at t = "))
+            .unwrap_or_else(|| panic!("{p:?}: no stop: {said}"))
+            .to_string();
+        println!("{p:?}: {line}");
+        let t: f64 = line
+            .split_once(": stopped at t = ")
+            .and_then(|(_, r)| r.split_once(" s:"))
+            .and_then(|(t, _)| t.parse().ok())
+            .unwrap_or_else(|| panic!("{line}"));
+        (t, line)
+    };
+    for (i, p) in [Plate::Raised(-10.0 * past), Plate::Gone]
+        .into_iter()
+        .enumerate()
+    {
+        let (t, line) = stop_at(p, &format!("handover-off-{i}"));
+        assert!(
+            (t - ts[1]).abs() <= h && line.contains("contact row of contact \"shelf\""),
+            "{p:?} stopped at {t} s, not at the shelf's corner ({} s): {line}",
+            ts[1]
+        );
+    }
+    // the step's measured line (the page's "ran with gaps up to 6 micrometres and stopped from
+    // 7"): past the resolution, which the design check's WARN takes as its line, a gap the
+    // step still bridges at this can's speed, and the first micrometre that it does not
+    let (runs_to, stops_from) = (6.0 * past, 7.0 * past);
+    let (_, o, _) = run(Plate::BackAt(runs_to), "handover-gap-runs");
+    assert_eq!(o.status.code(), Some(0), "a gap of {runs_to} m");
+    let (t, _) = stop_at(Plate::BackAt(stops_from), "handover-gap-stops");
+    assert!(t >= ts[1] - h, "a gap of {stops_from} m stopped at {t} s");
+    let (t, line) = stop_at(Plate::Raised(10.0 * past), "handover-step-up");
+    assert!(
+        t < ts[1] - h && line.contains("contact \"trap\""),
+        "a plate raised by {} m stopped at {t} s, not on the trap before the shelf's border \
+         ({} s): {line}",
+        10.0 * past,
+        ts[1]
+    );
     for quoted in [
         format!("{:.0} micrometres", 10.0 * past * 1e6),
         "3.955e-10 m".to_string(),
+        format!(
+            "ran with gaps up to {:.0} micrometres and stopped from {:.0}",
+            runs_to * 1e6,
+            stops_from * 1e6
+        ),
+        format!("its can at {:.3} m/s", a * ts[1]),
     ] {
         assert!(
             page.contains(&quoted),

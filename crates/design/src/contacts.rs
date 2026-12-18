@@ -609,22 +609,25 @@ fn moves(md: &Model, b: usize) -> bool {
 ///   tighter tolerances leave apart (normals within [`COPLANAR_ANGLE`] but
 ///   not within the patch's, pads off one plane of their body by more than
 ///   `GAP_HOLD`, or contacts written each way round between the two bodies).
-/// - `contacts <a>|<b>: handover` (GitHub #29, #25's faces side), retired at rung AM.12: one
-///   patch (`body_a` and `guide_a`) in contact with two different faces whose normals are
-///   within [`COPLANAR_ANGLE`] and whose planes are within [`COPLANAR_OFFSET`], the second
-///   closing by grazing at the first's border.  Rung AI.8's step took such a handover where
-///   the two faces were on one body pair and the rule warned of the rest (faces on two bodies
-///   that move apart, #25's plate on its hinged trap); since rung AM.12 the step takes it on
-///   any pair (`involve_tendon::solver::patch::handed_over`, whose tolerances are the rule's,
-///   `the_coplanar_tolerances_are_the_steps_handover_tolerances`), #29's full scene and #25's
-///   faces run past it, and a WARN predicting a stop the step no longer makes is a wrong one
-///   (the owner's rule since AI.6), so none is written.
+/// - `contacts <a>|<b>: handover` (GitHub #29, #25's faces side; `handover`): one patch
+///   (`body_a` and `guide_a`) in contact with two different faces whose normals are within
+///   [`COPLANAR_ANGLE`] and whose planes are within [`COPLANAR_OFFSET`], their rectangles
+///   parted in the plane at the lay by more than `STOP_PAST` (`border_gap`): where the patch
+///   passes from one to the other it rounds the leaving face's corner toward a face not yet
+///   under it, and the step may not converge there.  Until rung AM.12 the rule judged the
+///   planes alone and warned of every handover the step did not take (on two bodies that
+///   move apart, #25's plate on its hinged trap); since AM.12 the step takes a handover on any
+///   pair where the faces meet or overlap (`involve_tendon::solver::patch::handed_over`, whose
+///   tolerances are the rule's, `the_coplanar_tolerances_are_the_steps_handover_tolerances`),
+///   so a WARN there predicts a stop the step no longer makes (the owner's rule since AI.6),
+///   and the rule is left for faces parted by more than the drawn mechanism resolves (AM.12's
+///   attempt 1's verifier: #25's faces with a 0.5 mm gap still stop).
 ///
 /// None judges whether the configuration comes to pass in the run (the
 /// part moving enough, the patch reaching the border): each WARN says so.
 #[expect(
     clippy::too_many_lines,
-    reason = "three rules over the same contacts at the lay, in the order the module doc states them"
+    reason = "two rules over the same contacts at the lay, in the order the module doc states them"
 )]
 pub fn several(scene: &Scene, s: &Stroke, found: &mut Findings) {
     let md = &s.model;
@@ -772,8 +775,175 @@ pub fn several(scene: &Scene, s: &Stroke, found: &mut Findings) {
             .severity(count(best.len())),
         );
     }
-    // (rung AM.12) the handover's rule (#29, #25) retired: the step hands a patch over
-    // between two near-coplanar faces on any bodies (`involve_tendon::solver::patch::handed_over`)
+    handover(scene, s, found);
+}
+
+/// The handover's rule of [`several`] (GitHub #29, #25's faces; narrowed at rung AM.12): one
+/// patch on two coplanar faces whose rectangles are parted in their plane at the lay by more
+/// than `STOP_PAST`, pairwise.  Faces that meet or overlap to within `STOP_PAST` the step
+/// hands the patch between on any body pair since AM.12 (`docs/model.md`, "A handover between
+/// faces"), and are not warned; past it the patch rounds the leaving face's corner toward a
+/// face not yet under it, which stopped #29's case scene from a gap of 7 micrometres (AM.12's
+/// record: 6 ran, at the can's 0.125 m/s), so the line is the resolution, the WARN's "may".
+/// An annulus face is not judged (no border pair to measure), nor where along the border the
+/// patch crosses: the least distance between the rectangles is the narrowest gap it can meet.
+fn handover(scene: &Scene, s: &Stroke, found: &mut Findings) {
+    let md = &s.model;
+    let Some(rest) = s.poses.first() else { return };
+    let n = md.contacts.len().min(scene.scenario.contacts.len());
+    let guides = |k: usize| {
+        let sc = &scene.scenario.contacts[k];
+        (sc.guide_a.as_str(), sc.guide_b.as_str())
+    };
+    let body = |b: usize| md.bodies[b].name.as_str();
+    for i in 0..n {
+        for j in i + 1..n {
+            let (ci, cj) = (&md.contacts[i], &md.contacts[j]);
+            let ((ai, bi), (aj, bj)) = (guides(i), guides(j));
+            if ci.a != cj.a || ai != aj || (ci.b == cj.b && bi == bj) {
+                continue;
+            }
+            let (fi, fj) = (ci.pb.at(&rest.poses[ci.b]), cj.pb.at(&rest.poses[cj.b]));
+            let (Some((oi, ni)), Some((oj, nj))) = (plane(&fi), plane(&fj)) else {
+                continue;
+            };
+            let (tilt, offset) = (angle(ni, nj), dot(ni, sub(oj, oi)).abs());
+            if tilt > COPLANAR_ANGLE || offset > COPLANAR_OFFSET {
+                continue;
+            }
+            let Some((gap, rounding)) = border_gap(&fi, &fj) else {
+                continue;
+            };
+            // a gap laid at STOP_PAST is read through the corners' arithmetic (the ladder case's
+            // 1e-6 m came out 1.0000000000008946e-6): over it by more than that rounding only
+            if gap <= STOP_PAST + rounding {
+                continue;
+            }
+            found.add(
+                Finding::new(
+                    Level::Warn,
+                    Class::Stop,
+                    format!("contacts {}|{}: handover", ci.name, cj.name),
+                    format!(
+                        "a handover across a gap: {}.{ai} meets {}.{bi} and {}.{bj}, whose \
+                         normals are {tilt:.3e} rad apart (within {COPLANAR_ANGLE:e}) and whose \
+                         planes are {offset:.3e} m apart (within {COPLANAR_OFFSET:e}) at the lay, \
+                         but whose faces are {gap:.3e} m apart in their plane (more than \
+                         {STOP_PAST:e}); where the patch passes from one face to the other it \
+                         rounds the first's corner toward a face not yet under it, and the step \
+                         may not converge there (GitHub #29, #25). Not judged: whether the patch \
+                         reaches the border. {}",
+                        body(ci.a),
+                        body(ci.b),
+                        body(cj.b),
+                        fallback::words(Reach::Normal, md.strict)
+                    ),
+                )
+                .body(body(ci.a))
+                .adjust(format!(
+                    "lay the arriving face's border at or behind the leaving face's, within \
+                     {STOP_PAST:e} m (the faces meeting or overlapping, which the step hands \
+                     the patch across on any bodies)"
+                ))
+                .severity(gap),
+            );
+        }
+    }
+}
+
+/// The least distance (m) between two rectangular faces in the first's plane (rung AM.12,
+/// the handover's rule): the second's corners projected onto the first's (u, v), the two
+/// convex quadrilaterals' distance, zero where they overlap or touch (an edge of one crossing
+/// an edge of the other, or a corner of one inside the other), else the least distance from a
+/// corner of either to an edge of the other; and the bound on its rounding, [`ROUNDINGS`]
+/// float64 steps of the largest coordinate among the corners.  `None` unless both are
+/// rectangles.
+fn border_gap(a: &Surface, b: &Surface) -> Option<(f64, f64)> {
+    let corners = |sf: &Surface| match *sf {
+        Surface::Rect {
+            o,
+            u,
+            v,
+            u0,
+            u1,
+            v0,
+            v1,
+            ..
+        } => Some([(u0, v0), (u1, v0), (u1, v1), (u0, v1)].map(|(x, y)| {
+            involve_geom::num::add(o, involve_geom::num::add(scale(x, u), scale(y, v)))
+        })),
+        _ => None,
+    };
+    let (Surface::Rect { o, u, v, .. }, Some(pa), Some(pb)) = (*a, corners(a), corners(b)) else {
+        return None;
+    };
+    let size = pa
+        .iter()
+        .chain(&pb)
+        .flatten()
+        .fold(0.0_f64, |m, x| m.max(x.abs()));
+    let rounding = ROUNDINGS * f64::EPSILON * size;
+    let flat = |p: V3| [dot(sub(p, o), u), dot(sub(p, o), v)];
+    let (qa, qb) = (pa.map(flat), pb.map(flat));
+    if crossed(&qa, &qb) || inside(qa[0], &qb) || inside(qb[0], &qa) {
+        return Some((0.0, rounding));
+    }
+    let mut least = f64::INFINITY;
+    for (p, q) in [(&qa, &qb), (&qb, &qa)] {
+        for &c in p {
+            for k in 0..4 {
+                least = least.min(to_segment(c, q[k], q[(k + 1) % 4]));
+            }
+        }
+    }
+    Some((least, rounding))
+}
+
+/// The roundings [`border_gap`]'s distance carries, each at most one float64 step of the
+/// corners' largest coordinate: a corner is `o + x u + y v` (two products and two sums a
+/// component), carried into the first face's plane by a difference and a dot (a difference,
+/// three products and two sums), and the distance to an edge takes its own difference,
+/// projection and length (about as many again): 16 bounds the chain.
+const ROUNDINGS: f64 = 16.0;
+
+/// A 2-D point.
+type P2 = [f64; 2];
+
+/// The cross product of (b - a) and (c - a).
+fn turn2(a: P2, b: P2, c: P2) -> f64 {
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+}
+
+/// Whether `p` lies in the convex quadrilateral `q` or on its border.
+fn inside(p: P2, q: &[P2; 4]) -> bool {
+    let s: Vec<f64> = (0..4).map(|k| turn2(q[k], q[(k + 1) % 4], p)).collect();
+    s.iter().all(|&x| x >= 0.0) || s.iter().all(|&x| x <= 0.0)
+}
+
+/// Whether an edge of `a` meets an edge of `b` (crossing or touching).
+fn crossed(first: &[P2; 4], second: &[P2; 4]) -> bool {
+    (0..4).any(|i| {
+        let (from, to) = (first[i], first[(i + 1) % 4]);
+        (0..4).any(|j| {
+            let (start, end) = (second[j], second[(j + 1) % 4]);
+            let (d1, d2) = (turn2(from, to, start), turn2(from, to, end));
+            let (d3, d4) = (turn2(start, end, from), turn2(start, end, to));
+            d1 * d2 < 0.0 && d3 * d4 < 0.0
+        })
+    })
+}
+
+/// The distance from `p` to the segment from `a` to `b`.
+fn to_segment(p: P2, a: P2, b: P2) -> f64 {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let len2 = dx * dx + dy * dy;
+    let s = if len2 > 0.0 {
+        (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let (ex, ey) = (p[0] - a[0] - s * dx, p[1] - a[1] - s * dy);
+    ex.hypot(ey)
 }
 
 #[cfg(test)]
@@ -1367,7 +1537,7 @@ mod tests {
     /// #29's minimal with its plate's body on a hinge of its own (about the
     /// shelf's v, at the plate's point): its face then on a body that moves
     /// apart from the shelf's, as #25's plate on its hinged trap (warned until
-    /// rung AM.12, whose step hands the can over on any pair).
+    /// rung AM.12, whose step hands the can over on any pair where the faces meet).
     fn plate_hinged() -> Scene {
         let mut sc = several_scene("contact/handover");
         let b = sc.bodies.iter_mut().find(|b| b.name == "Plate").unwrap();
@@ -1376,6 +1546,19 @@ mod tests {
         b.mass = Some(0.01);
         b.com = Some([0.0; 3]);
         b.inertia = Some([[1e-6, 0.0, 0.0], [0.0, 1e-6, 0.0], [0.0, 0.0, 1e-6]]);
+        sc
+    }
+
+    /// [`plate_hinged`] with its plate's back border moved to `gap` (m) beyond the shelf's
+    /// front border along the shelf's u (the plate's point is on the shelf's border and its u
+    /// the shelf's, so its `u0` is the gap; 2 mm of overlap as laid).
+    fn plate_parted(gap: f64) -> Scene {
+        let mut sc = plate_hinged();
+        let b = sc.bodies.iter_mut().find(|b| b.name == "Plate").unwrap();
+        match &mut b.guides[0].shape {
+            involve_scene::guides::Shape::Rectangle { u0, .. } => *u0 = gap,
+            other => panic!("{other:?}"),
+        }
         sc
     }
 
@@ -1389,8 +1572,9 @@ mod tests {
     /// longer makes is a wrong one); the coplanar rule still warns of the sets the
     /// step leaves apart, held here by #23's fourth pad raised off the others'
     /// plane by half `COPLANAR_OFFSET`.  Since rung AM.12 the step hands the can
-    /// over between faces on two bodies that move apart too, and the handover's
-    /// rule is retired: #29's plate on a hinge of its own is not warned.
+    /// over between faces on two bodies that move apart too, where the faces meet: #29's
+    /// plate on a hinge of its own is not warned, and the handover's rule warns of it parted
+    /// from the shelf by twice `STOP_PAST` (half of it is not warned).
     #[test]
     fn each_several_contacts_warn_names_its_minimal_and_not_its_twin() {
         assert_eq!(
@@ -1406,6 +1590,34 @@ mod tests {
             Vec::<String>::new(),
             "the plate on a hinge of its own"
         );
+        assert_eq!(
+            several_regions(&plate_parted(2.0 * STOP_PAST), ": handover"),
+            ["contacts shelf|trap: handover"],
+        );
+        let parted = crate::design_check(&plate_parted(2.0 * STOP_PAST)).unwrap();
+        let f = parted
+            .findings
+            .iter()
+            .find(|f| f.region.ends_with(": handover"))
+            .unwrap();
+        assert!(
+            f.reason.contains("2.000e-6 m apart in their plane"),
+            "{}",
+            f.reason
+        );
+        assert!(
+            f.reason
+                .ends_with(&crate::fallback::words(Reach::Normal, false)),
+            "{}",
+            f.reason
+        );
+        for gap in [-0.002, 0.0, 0.5 * STOP_PAST] {
+            assert_eq!(
+                several_regions(&plate_parted(gap), ": handover"),
+                Vec::<String>::new(),
+                "parted by {gap}"
+            );
+        }
         for (clean, kind) in [
             ("contact/friction_face_one", ": friction faces"),
             ("contact/coplanar_four", ": coplanar"),
@@ -1450,32 +1662,44 @@ mod tests {
         add(across, add(scale(pn, n2), scale(pu, u2)))
     }
 
-    /// The coplanar rule's offset straddled: #23's fourth pad raised by half
-    /// and twice [`COPLANAR_OFFSET`], its gap then that far from the other
-    /// three's; laid on their plane, the four are one patch and not warned.
-    /// (Until rung AM.12 the handover's two thresholds were straddled here too,
-    /// from #29's minimal with its plate on a hinge; the step takes that
-    /// handover since, its rule is retired, and the plate is warned at no
-    /// tilt or offset within or past them.)
+    /// The handover's three thresholds straddled from #29's minimal with its plate on a hinge
+    /// ([`plate_hinged`]): its plate's back border parted from the shelf's by ten `STOP_PAST`
+    /// ([`plate_parted`], a gap the step stops at, rung AM.12's ladder test), the plate's face
+    /// turned about its point by half and twice [`COPLANAR_ANGLE`], and its body moved along the
+    /// shelf's normal by half and twice [`COPLANAR_OFFSET`]: the first of each pair warned, the
+    /// second not; laid meeting the shelf's border, it is warned at none of them (the step hands
+    /// the can over there, AM.12).  The coplanar rule's offset likewise: #23's fourth pad
+    /// raised by half and twice it, its gap then that far from the other three's; laid on their
+    /// plane, the four are one patch and not warned.
     #[test]
     fn the_coplanar_thresholds_are_straddled_by_their_constants() {
-        let base = plate_hinged();
-        for th in [0.5 * COPLANAR_ANGLE, 2.0 * COPLANAR_ANGLE] {
-            let mut sc = base.clone();
-            let (_, n, u) = face_of(&mut sc, "Frame", "shelf");
-            let (n, u) = (*n, *u);
-            let (_, pn, pu) = face_of(&mut sc, "Plate", "plate");
-            *pn = turn(*pn, n, u, th);
-            *pu = turn(*pu, n, u, th);
-            assert_eq!(several_regions(&sc, ": handover").len(), 0, "turned {th}");
-        }
-        for d in [0.5 * COPLANAR_OFFSET, 2.0 * COPLANAR_OFFSET] {
-            let mut sc = base.clone();
-            let (_, n, _) = face_of(&mut sc, "Frame", "shelf");
-            let n = *n;
-            let b = sc.bodies.iter_mut().find(|b| b.name == "Plate").unwrap();
-            b.position = involve_geom::num::add(b.position, scale(d, n));
-            assert_eq!(several_regions(&sc, ": handover").len(), 0, "moved {d}");
+        for (gap, warned) in [(10.0 * STOP_PAST, 1), (0.0, 0)] {
+            let base = plate_parted(gap);
+            for (th, w) in [(0.5 * COPLANAR_ANGLE, warned), (2.0 * COPLANAR_ANGLE, 0)] {
+                let mut sc = base.clone();
+                let (_, n, u) = face_of(&mut sc, "Frame", "shelf");
+                let (n, u) = (*n, *u);
+                let (_, pn, pu) = face_of(&mut sc, "Plate", "plate");
+                *pn = turn(*pn, n, u, th);
+                *pu = turn(*pu, n, u, th);
+                assert_eq!(
+                    several_regions(&sc, ": handover").len(),
+                    w,
+                    "{gap}: turned {th}"
+                );
+            }
+            for (d, w) in [(0.5 * COPLANAR_OFFSET, warned), (2.0 * COPLANAR_OFFSET, 0)] {
+                let mut sc = base.clone();
+                let (_, n, _) = face_of(&mut sc, "Frame", "shelf");
+                let n = *n;
+                let b = sc.bodies.iter_mut().find(|b| b.name == "Plate").unwrap();
+                b.position = involve_geom::num::add(b.position, scale(d, n));
+                assert_eq!(
+                    several_regions(&sc, ": handover").len(),
+                    w,
+                    "{gap}: moved {d}"
+                );
+            }
         }
         let raised = |d: f64| several_regions(&pad_raised(d), ": coplanar").len();
         assert_eq!(raised(0.0), 0);
@@ -1574,5 +1798,122 @@ mod tests {
         );
         assert_eq!(COPLANAR_ROWS, 3, "the page says three directions");
         assert!(page.contains("hold three directions, its normal force and two moments"));
+    }
+
+    /// [`border_gap`] on two rectangles of one plane: overlapping, touching at an edge and
+    /// crossing (one turned 45 degrees over the other's border, no corner inside) are 0;
+    /// parted along u by d, the distance is d; parted diagonally, the corners' distance.
+    #[test]
+    fn the_border_gap_is_the_rectangles_least_distance() {
+        let rect = |o: V3, u: V3, (u0, u1, v0, v1): (f64, f64, f64, f64)| Surface::Rect {
+            o,
+            n: [0.0, 0.0, 1.0],
+            u,
+            v: cross([0.0, 0.0, 1.0], u),
+            u0,
+            u1,
+            v0,
+            v1,
+        };
+        let x = [1.0, 0.0, 0.0];
+        let a = rect([0.0; 3], x, (-1.0, 0.0, -1.0, 1.0));
+        let at = |o: V3, u: V3, e| border_gap(&a, &rect(o, u, e)).unwrap().0;
+        assert!(
+            at([0.0; 3], x, (-0.5, 1.0, -0.5, 0.5)).abs() < 1e-15,
+            "overlapping"
+        );
+        assert!(
+            at([0.0; 3], x, (0.0, 1.0, -0.5, 0.5)).abs() < 1e-15,
+            "touching"
+        );
+        let d = std::f64::consts::FRAC_1_SQRT_2;
+        let diag = [d, d, 0.0];
+        // no corner of either inside the other: only the edges cross
+        assert!(
+            at([0.0; 3], x, (-2.0, 1.0, -0.1, 0.1)).abs() < 1e-15,
+            "a cross"
+        );
+        assert!(
+            at([-0.5, 0.0, 0.0], diag, (-2.0, 2.0, -0.05, 0.05)).abs() < 1e-15,
+            "crossing"
+        );
+        assert!(
+            (at([0.0; 3], x, (1e-5, 1.0, -0.5, 0.5)) - 1e-5).abs() < 1e-15,
+            "along u"
+        );
+        let got = at([0.0; 3], x, (0.3, 1.0, 1.4, 2.0));
+        assert!((got - 0.5).abs() < 1e-15, "diagonal: {got}");
+        let annulus = Surface::Annulus {
+            o: [0.0; 3],
+            n: [0.0, 0.0, 1.0],
+            rin: 0.0,
+            rout: 1.0,
+            arc: involve_geom::contact::Arc {
+                e1: x,
+                e2: [0.0, 1.0, 0.0],
+                a0: 0.0,
+                da: std::f64::consts::TAU,
+            },
+        };
+        assert_eq!(border_gap(&a, &annulus), None);
+    }
+
+    /// The handover's rule follows what the step settles on rung AM.12's ladder case
+    /// (`tests/ladders/contact_handover_hinged/`, GitHub #29's trap on its hinge): its plate
+    /// varied as `crates/involve/tests/ladders.rs`'s
+    /// `a_hinged_handover_runs_where_its_faces_meet_and_stops_across_a_gap` varies it, each
+    /// variant that test runs to its end is not warned (the faces overlapping by half a
+    /// millimetre, meeting, parted by `STOP_PAST`; the plate raised and lowered by half of
+    /// it and lowered 3.955e-10 m; turned either way by half the patch's parallel tolerance),
+    /// and each it stops (parted by ten and a hundred `STOP_PAST`) is warned, by the same
+    /// region.  Gaps between (2 to 6 micrometres ran in AM.12's record, 7 stopped) are warned
+    /// too: the rule's line is the resolution, its WARN a "may".
+    #[test]
+    fn the_handover_rule_warns_where_the_ladder_case_stops_and_not_where_it_runs() {
+        use involve_geom::consts::GAP_HOLD;
+        type Edit<'a> = &'a dyn Fn(&mut V3, &mut V3, &mut V3, &mut f64);
+        let base = Scene::parse(&text("contact_handover_hinged"), None).unwrap();
+        let plate = |edit: Edit| {
+            let mut sc = base.clone();
+            let b = sc.bodies.iter_mut().find(|b| b.name == "Trap").unwrap();
+            let g = &mut b.guides[0];
+            match &mut g.shape {
+                involve_scene::guides::Shape::Rectangle { normal, u, u0, .. } => {
+                    edit(&mut g.point, normal, u, u0);
+                }
+                other => panic!("{other:?}"),
+            }
+            sc.validate().unwrap();
+            several_regions(&sc, ": handover")
+        };
+        let back = |at: f64| plate(&|_, _, _, u0| *u0 = at);
+        let raised = |by: f64| plate(&|p, n, _, _| *p = involve_geom::num::add(*p, scale(by, *n)));
+        let turned = |th: f64| {
+            plate(&|_, n, u, _| {
+                let (n0, u0) = (*n, *u);
+                *n = turn(n0, n0, u0, th);
+                *u = turn(u0, n0, u0, th);
+            })
+        };
+        let parallel = GAP_HOLD / STOP_PAST;
+        for (what, got) in [
+            ("overlapping", back(-0.0005)),
+            ("meeting", back(0.0)),
+            ("parted by STOP_PAST", back(STOP_PAST)),
+            ("raised", raised(0.5 * STOP_PAST)),
+            ("lowered", raised(-0.5 * STOP_PAST)),
+            ("#25's", raised(-3.955e-10)),
+            ("turned", turned(0.5 * parallel)),
+            ("turned back", turned(-0.5 * parallel)),
+        ] {
+            assert_eq!(got, Vec::<String>::new(), "{what}");
+        }
+        for gap in [10.0 * STOP_PAST, 100.0 * STOP_PAST] {
+            assert_eq!(
+                back(gap),
+                ["contacts shelf|trap: handover"],
+                "parted by {gap}"
+            );
+        }
     }
 }

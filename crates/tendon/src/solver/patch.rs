@@ -256,8 +256,10 @@ pub fn one_patch(md: &Model, ks: &[usize], gaps: &[Gap]) -> bool {
 /// k's patch is past its face's border and inside l's, the step holds k open
 /// (`Solver::border_releases`); where both are inside, the two are one patch on one body pair
 /// (a fixed body the world), and on two pairs the face that does not carry the part is held
-/// open.  Until rung AM.12 the two faces had to be on one body pair.  What the design check
-/// reads to leave such a handover unwarned (`involve_design`'s handover rule).
+/// open.  Until rung AM.12 the two faces had to be on one body pair.  The design check's
+/// handover rule judges the same planes with its own tolerances, held equal to these, and
+/// since AM.12 warns only where the two faces are parted in their plane by more than
+/// `STOP_PAST`, the gap this handover does not bridge.
 #[must_use]
 pub fn handed_over(md: &Model, k: usize, l: usize, poses: &[involve_geom::pose::Pose]) -> bool {
     let (ck, cl) = (&md.contacts[k], &md.contacts[l]);

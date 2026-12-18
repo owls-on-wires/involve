@@ -1943,7 +1943,9 @@ normal (the found point's own motion adds nothing to it: Danskin's
 theorem). Beyond a face's extent the face is met at its border: the gap
 is the distance to the border's nearest point less the patch's radius,
 with no sign, so a part passing the end of a face rounds its corner and
-goes on. A patch that has gone behind a face beyond its extent is held
+goes on (a part a load carries past the border with no face under it in
+the same plane can stop at that corner: "Where the step cannot settle
+them yet"). A patch that has gone behind a face beyond its extent is held
 open until it is clear of the face's plane again, so a face is never met
 from behind. A point (a face's `point`, of no radius) that a load holds
 on a face and a step carries past its border is let go there, since
@@ -2170,15 +2172,22 @@ the plate's back border).
 The two faces must meet or overlap: the arriving face's border at or
 behind the leaving face's, to within `solver.stop_past` (1e-6) m. Faces
 parted by more leave a gap whose two corners the patch must round, and
-the run stops there with "the step does not converge"
+the run can stop there with "the step does not converge"
 (a gap of 10 micrometres stops, between the step where the band's line
-reaches the shelf's border and the one where it reaches the plate's). A face laid
+reaches the shelf's border and the one where it reaches the plate's;
+#29's re-cut ran with gaps up to 6 micrometres and stopped from 7,
+its can at 0.125 m/s). The design check warns of faces parted by more
+than `solver.stop_past` (1e-6) m at the lay (`contacts A|B: handover`, "The
+design check"), and of none that meet. A face laid
 within `solver.stop_past` (1e-6) m of the other's plane, above it or
 below, is read as coplanar: a part handed down onto a face below drops
 that far as the other lets it go, and a face above stands its border's
 corner that far into the part until the part's core is over it (#25's
 plate, 3.955e-10 m under its shelf from numbers written to nine digits,
-is handed over, and its run goes to its end).
+is handed over, and its run goes to its end). A face further off the
+plane is not a handover: a part carried down off the leaving face's
+border, or up against the arriving face's, can stop at the corner
+("Where the step cannot settle them yet").
 
 **What it does not do.** It takes no energy back: a contact closing on a
 moving part stops it as a stop does, and what the part had shows in the
@@ -2237,9 +2246,18 @@ its tray, #29's can on two fixed faces: their minimal scenes run, and
 #29's with the can started 88 mm further back too); since 1.27.0 the
 step settles a handover between faces of two bodies that move apart
 too (#29's trap door on its hinge and #25's plate, "A handover between
-faces"), and the fourth's WARN is retired. What still stops there: two
-faces parted by a gap of more than `solver.stop_past` (1e-6) m ("A
-handover between faces"), and, after the handover, a part rolling on a
+faces"), and the fourth's WARN is left for what it does not settle. What
+still stops there: two faces parted in their plane by a gap of more than
+`solver.stop_past` (1e-6) m ("A handover between faces"), which the
+fourth WARN names; a part a load carries past a face's border with no
+face under it in the same plane, which rounds the border's corner
+toward nothing and can stop there, an older limit (1.26.0's too) no WARN
+names: #29's re-cut with its trap's contact taken out, or its plate laid
+ten times `solver.stop_past` (1e-6) m below the shelf, stops at the shelf's corner
+(0.128002 s, a step after the crossing, on the shelf's contact row),
+and its plate laid ten times `solver.stop_past` (1e-6) m above the shelf is a step the
+can strikes and stops at (0.106870 s, on the trap's friction row,
+before the shelf's border); and, after the handover, a part rolling on a
 door whose seat yields under it, which can stop from some starts and
 not from others (#29's re-cut, started from other places along its
 shelf, stopped from some on the door's row after the handover or as the
@@ -2293,22 +2311,30 @@ regularized fallback does there and names `tendons.settings.strict`
   tighter tolerances leave apart (normals within `COPLANAR_ANGLE` but not
   within the patch's, a pad off its body's plane, or contacts written
   each way round between the two bodies).
-- *Near-coplanar handover faces* (region `contacts A|B: handover`),
-  retired in 1.27.0: one patch (the same `body_a` and `guide_a`) in
-  contact with two faces whose normals are within `COPLANAR_ANGLE` and
-  whose planes are within `COPLANAR_OFFSET`, a part handed from a shelf
-  to a flap laid flush with it. Until 1.24.0 the second face closed by
-  grazing at the first's border along the first's normal and the step
-  did not converge; 1.24.0's step took the handover where the two faces
-  were on one body pair and the WARN was left for faces on two bodies
-  that move apart (#25's plate on its hinged trap). Since 1.27.0 the
-  step takes it on any pair ("A handover between faces"), with the same
-  two tolerances, so no handover the rule could name is one the step
-  stops at, and the design check writes none (a WARN predicting a stop
-  the step no longer makes is a wrong one). The triage's ways round it
-  are no longer needed: tilting the second face so the two planes cross
-  inside both extents (#29's plate turned 1e-4 rad to cross the shelf
-  0.2 mm before its border ran), or no friction on either contact.
+- *A handover across a gap* (region `contacts A|B: handover`): one
+  patch (the same `body_a` and `guide_a`) in contact with two faces whose
+  normals are within `COPLANAR_ANGLE` and whose planes are within
+  `COPLANAR_OFFSET`, a part handed from a shelf to a flap laid flush with
+  it, whose two rectangles are parted in their plane at the lay by more
+  than `solver.stop_past` (1e-6) m (the least distance between them, so
+  the narrowest gap the patch can cross). Until 1.24.0 the second face
+  closed by grazing at the first's border along the first's normal and
+  the step did not converge, and the WARN named every such pair; 1.24.0's
+  step took the handover where the two faces were on one body pair, and
+  since 1.27.0 it takes it on any pair where the faces meet or overlap
+  ("A handover between faces"), so the WARN names only faces parted by a
+  gap: the patch rounds the leaving face's corner toward a face not yet
+  under it, and the step may stop there. Its line is the resolution, not
+  the step's measured one:
+  #29's re-cut ran with gaps up to 6 micrometres and stopped from 7,
+  its can at 0.125 m/s, so a gap between is warned and may run. An
+  annulus face is not judged. The way
+  round it: lay the arriving face's border at or behind the leaving
+  face's (#25's faces, overlapping as laid, run). The triage's older ways
+  round a handover are no longer needed: tilting the second face so the
+  two planes cross inside both extents
+  (#29's plate turned 1e-4 rad to cross the shelf 0.2 mm before its
+  border ran), or no friction on either contact.
 
 **What it writes.** `tendon.npz`'s `contact_normal` (N),
 `contact_friction` (N, the friction on body a as a world vector),
@@ -2340,7 +2366,13 @@ overlap, the door engaged and the shelf let go in the frame of the
 crossing), `a_hinged_handover_runs_where_its_faces_meet_and_stops_across_a_gap`
 (the faces overlapping, meeting and parted by the drawn resolution, the
 plate laid above, below and turned within the coplanar tolerance, each
-running, and a gap ten times as wide stopping between the two borders),
+running, and a gap ten times as wide stopping between the two borders;
+the plate laid ten times the resolution below the shelf, or taken out,
+stopping at the shelf's corner, and laid that far above, stopping where
+the can strikes it),
+`the_handover_rule_warns_where_the_ladder_case_stops_and_not_where_it_runs`
+(the design check's handover WARN on the same variants: the gaps that
+stop warned, the runs not),
 `tests/ladders/contact_coplanar_twist/` and
 `tests/ladders/contact_coplanar_mixed_mu/` (a
 tote held by its pads' twist under one couple and spun under a larger,
@@ -4674,8 +4706,9 @@ The classes, each with its rule:
   the step cannot settle them yet" states them, with its tolerances and
   the triage's ways round each; since 1.24.0 the last two leave the sets
   the step solves as one patch, or hands over, unwarned, and since 1.27.0
-  the handover's is retired (the step hands a part over between faces on
-  any two bodies).
+  the handover's names only faces parted in their plane by more than
+  `solver.stop_past` (1e-6) m (the step hands a part over between faces on any two
+  bodies where they meet).
 - `spring`: REFUSE when a spring's length, the distance
   between its two ends at the pose, is under its `min_length` or over
   its `max_length` at rest or at a pose of the stroke; the finding is
@@ -5010,7 +5043,7 @@ The classes, each with its rule:
 judge a configuration the rigid step may not settle ("Regularized
 friction"), and since 1.24.0 each ends its reason with what the
 regularized fallback does there and names `tendons.settings.strict`, as
-the scene gives it (three since 1.27.0, the handover's retired). One is the decision's own: a body on four or more
+the scene gives it. One is the decision's own: a body on four or more
 coplanar contacts (with or without friction, as "Contacts" states it;
 `stop`, region `contacts A|B|C|D: coplanar`, GitHub #23); the decision's
 other, a loop laid at a dead point with a stuck friction on it (`loop
@@ -5031,8 +5064,9 @@ with or without `strict`, both attempts named (#23's minimal stopped
 so until 1.24.0's patch; the two WARNs then left what the patch settles
 unwarned, #23's and #29's minimals among it, and fired on what it left
 apart, a handover between faces of two bodies that move apart, which
-the step takes since 1.27.0, so the handover's WARN is retired and the
-coplanar one alone stands for a stall in normal rows).
+the step takes since 1.27.0 where the faces meet, so the handover's WARN
+is left for faces parted by a gap, a stall in normal rows the step
+still makes).
 A scene that sets `strict` true reads, in each, that the fallback is not
 tried. None of them fires on a docs example or on a ladder case
 other than the two of their configurations, `tests/ladders/soft_cup` and
