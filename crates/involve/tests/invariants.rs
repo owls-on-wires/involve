@@ -1461,6 +1461,68 @@ fn random_scenes_keep_the_invariants() {
     );
 }
 
+/// A press with no law keeps its contacts' box rows (rung AM.6, the AM.6
+/// checkpoint's full tier): each of [`SEED`]'s [`SCENES`] scenes that draws
+/// presses and nothing else, run at h, h / 2 and h / 4 (and perturbed),
+/// spends at most [`HALVED_MAX`] of its time at halved steps at each, as on
+/// 1.26.0 (a press's first steps, 8 halvings at each step, are under it).
+///
+/// Why: AM.3b's second pass of the determined rule (a contact's tangent at
+/// its bound judged again after every contact's first turn, the first on
+/// its stick holding the rate and the others clamped at their bounds) ran
+/// on every iterate with a contact.  On a press, the nose's rows on the
+/// block's one rate went round between kept, clamped and determined: scene
+/// 8901712992214112357 (two presses) halved 76,181 of its 77,191 steps at
+/// h (1.26.0: 1,010 steps, none halved), and 17 of the full tier's 500
+/// scenes, each with a press, spent past `HALVED_MAX` of their time at
+/// halved steps at every refinement.  The pass is the wringer's (GitHub
+/// #33: a law's follower and leader each stuck on one rate of a cycle), so
+/// it runs only on an iterate with an engaged law row.  This is its
+/// fast-tier guard; the 500 scenes are the full tier's.
+#[test]
+fn a_press_with_no_law_keeps_its_box_rows() {
+    let presses: Vec<Generated> = (0..SCENES)
+        .map(|k| Generated::new(scenegen::scene_seed(SEED, k)))
+        .filter(|g| g.kinds().iter().all(|k| *k == "press"))
+        .collect();
+    assert!(
+        presses.iter().any(|g| g.kinds().len() > 1),
+        "no scene of two presses among the tester's scenes"
+    );
+    let root = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "invariants-press");
+    let mut halved = Vec::new();
+    for g in &presses {
+        let dir = root.join(g.seed.to_string());
+        write_four(g, &dir);
+        let ran = run_four(&dir);
+        assert!(ran.is_empty(), "seed {}: {ran:?}", g.seed);
+        for ((name, _), d) in RUNS.iter().zip(&read_four(&dir)) {
+            println!(
+                "seed {} {:?} at {name}: {} steps, {} halved",
+                g.seed,
+                g.kinds(),
+                d.run.steps,
+                d.run.halvings
+            );
+            if halved_share(d) > HALVED_MAX {
+                halved.push(format!(
+                    "{} at {name}: {} of {} steps, {} of its time",
+                    g.seed,
+                    d.run.halvings,
+                    d.run.steps,
+                    halved_share(d)
+                ));
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(
+        halved.is_empty(),
+        "presses with no law past {HALVED_MAX} of their time at halved steps (1.26.0: none): \
+         the determined rule's second pass ran without a law: {halved:#?}"
+    );
+}
+
 /// The first of [`SEED`]'s scenes that draws a belt, a press and a lift: a
 /// closed cord, a contact that slides and one that opens, so each check
 /// below has its quantity.

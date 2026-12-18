@@ -1412,7 +1412,11 @@ where it sticks with its force inside its bound by more than twice
 turn (at its bound, or slipping) is judged again once every contact's
 row is: where the kept rows fix its rate it is clamped at its bound at
 its force's sign if the rate is at rest and the kept rows push the same
-way, and determined otherwise (since 1.27.0). A
+way, and determined otherwise (since 1.27.0, and only where a law row is
+engaged: without one, a press's nose rows on its block's one rate went
+round between kept, clamped and determined and halved nearly every step,
+so the contacts' tangents keep their box rows and the least-norm split
+there). A
 pressed contact comes before the joints because it is where a mechanism
 is made to hold (a brake, a latch, a clamp), a joint's drag a bearing's
 loss beside it: a bicycle's wheel braked to rest with a hill on its bike
@@ -1554,6 +1558,9 @@ rocker breaks away, no step regularized; `tests/ladders/coupling_brake_rest`,
 the bicycle's wheel at its scene's fine Newton tolerance, its drags slipping at
 their bounds while it rolls and nothing once its brake holds it, the
 brake's friction the hill's through the coupling, no step regularized),
+`a_press_with_no_law_keeps_its_box_rows` (the second judgement only
+where a law row is engaged: the invariant tester's scenes of presses
+alone, none past its halved share at its step or a finer one),
 `a_held_two_stage_coupling_train_is_held_by_the_stage_nearest_the_load`
 (the held train's split, the rule's other case),
 `the_contact_cases_record` (the rest band's work bounded).
@@ -2442,7 +2449,8 @@ determined where it moves or where the kept row pushes back against it
 nothing until it is kept again); so at the crank's stop, the cloth held
 against its tray with each roller at or near its bound, the rows do not
 go round, and as the load falls under the top roller's bound the top
-takes it all again. And a law row whose rate the other rows and the stuck ones
+takes it all again (this second judgement runs only where a law row is
+engaged, as here). And a law row whose rate the other rows and the stuck ones
 also fix (the law in a cycle of stuck rows) keeps its gap at the next
 step whatever its size, where a gap past `solver.gap_hold` (1e-12)
 would have its reference snapped to zero: its drift is Newton's

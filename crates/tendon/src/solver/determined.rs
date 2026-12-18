@@ -90,6 +90,15 @@
 //! at the crank's stop (4.6086 s) and in the tail, the cloth held against its tray with each
 //! roller at or near its bound.
 //!
+//! The second pass runs only at an iterate with an engaged law row (rung AM.6, the AM.6
+//! checkpoint's full tier): it is the wringer's, a law's follower and leader each stuck on one
+//! rate of a cycle.  Run at every iterate with a contact, it set a press's nose rows on the
+//! block's one rate going round between kept, clamped and determined: the invariant tester's
+//! scene 8901712992214112357 (two presses, no law) halved 76,181 of its 77,191 steps at h where
+//! 1.26.0 halved none of its 1,010, and 17 of the full tier's 500 scenes, each with a press, spent
+//! past the tester's halved share at every refinement.  Without a law the contacts' tangents keep
+//! 1.26.0's box rows and least-norm split (`a_press_with_no_law_keeps_its_box_rows`).
+//!
 //! **A law in a cycle** (rung AM.3b): an engaged law row whose rate the base fixers (loops,
 //! seated couplings, engaged normals), the other engaged law rows and the rows that hold a rate
 //! at the iterate (each kept, determined or clamped row and each box row on its stick branch)
@@ -452,7 +461,9 @@ impl Solver {
                 if cd.stuck && track {
                     held.push((v, tau));
                 }
-                if cd.list == 2 {
+                // judged again only where an engaged law row is (rung AM.6, the AM.6
+                // checkpoint's full tier: the module's doc, "A contact's tangent judged again")
+                if cd.list == 2 && track {
                     later.push(cd);
                 }
             }
