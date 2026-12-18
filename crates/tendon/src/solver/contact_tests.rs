@@ -884,7 +884,9 @@ fn the_contact_cases_record() {
 /// step is its normal force with the push in it, the slide's `mu |m g +
 /// push|` across its axis, the thread's `mu_eff N / sin(lambda)`, N =
 /// cos(lambda) (`m_s` g + `N_c`) at rest (its axial force and its Q the
-/// same push), within a 1e-12 share (the push read a step late, steady).
+/// same push), within a 1e-12 share (the slide's push read a step late,
+/// steady; the thread's the step's own since rung AM.10,
+/// `Solver::push_threads`, the same at rest).
 #[test]
 fn a_contacts_push_of_the_step_before_is_in_a_slides_and_a_threads_bound() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/ladders");
@@ -1309,4 +1311,97 @@ fn a_patch_on_a_given_spin_slides_at_its_members_bounds() {
     let want = moment * turn;
     assert!((sol.e_slide - want).abs() <= 1e-9 * want, "{}", sol.e_slide);
     assert_eq!(sol.counters.patch_splits, 0);
+}
+
+/// Rung AM.10 (1.27.0's item 3; GitHub #35, triage 0040): a contact's push
+/// on a screw is in its thread's bound at the step's own normal force, a
+/// column on the contact's multiplier (`Solver::push_threads`, 1.17.0's
+/// ruling 2 (a) revisited).  On `tests/ladders/screw_contact_heavy` (a
+/// motor raising a 50 kg ram through a frictionless contact at the screw's
+/// tip) mid-raise, its thread sliding at its bound, the step's system at
+/// the committed state:
+///
+/// - the bound is `mu_eff |N| / sin(lambda)` with N = `n0` + `lk` dN/dlk,
+///   dN/dlk = cos(lambda) for a push along the axis at a point on it (`F_z`
+///   = -`lk`, Q = -`lk`: `lk` / cos - `lk` sin tan), within 1e-12 of it;
+/// - the slip row's column on `lk` is its central difference (a step of
+///   1e-6 of `lk`) within 1e-6 of it, and both are -sgn `mu_eff`
+///   cos(lambda) / sin(lambda), sgn the slip's (-1, raising), within 1e-9.
+#[test]
+fn a_contacts_push_on_a_thread_is_a_column_on_its_normal() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/ladders");
+    let sc = involve_scene::Scene::load(root.join("screw_contact_heavy/scene.json")).unwrap();
+    let mut sol = solver(&sc);
+    sol.advance_until(0.15, &mut |_: &Solver| None).unwrap();
+    let md = sol.model.clone();
+    let (nq, h) = (md.nq(), md.h);
+    let screw = md.bodies.iter().position(|b| b.name == "Screw").unwrap();
+    let fi = md.fric.iter().position(|f| f.body == screw).unwrap();
+    let fr = &md.fric[fi];
+    let th = fr.thread.as_ref().unwrap();
+    let ctx = super::Ctx {
+        free: (0..nq).collect(),
+        presi: Vec::new(),
+        qp: Vec::new(),
+        vp: vec![0.0; nq],
+        h,
+        t1: sol.t + h,
+        gref: Vec::new(),
+        mom0: Vec::new(),
+    };
+    let mut x = sol.v.clone();
+    for block in [
+        &sol.s, &sol.lam, &sol.ff, &sol.rz, &sol.lc, &sol.fl, &sol.lp, &sol.lk, &sol.fk, &sol.ll,
+        &sol.lf,
+    ] {
+        x.extend_from_slice(block);
+    }
+    let n = x.len();
+    let row = nq + md.ns + md.stops.len() + fi;
+    let kb = n - 3 * md.laws.len() - 3 * md.contacts.len();
+    let (_, jm, ev) = sol.system(&x, &ctx).unwrap();
+    assert_eq!(ev.tpush.len(), 1, "the screw's thread is pushed");
+    let tp = &ev.tpush[0];
+    let lk = x[kb];
+    assert!(lk > 0.0, "the tip pushes");
+    let per = fr.mu * th.per_normal();
+    let want_nf = fr.drag + per * (tp.n0 + lk * th.cos).abs();
+    println!(
+        "the bound {:.12e} against mu_eff |n0 + lk cos(lambda)| / sin(lambda) = {want_nf:.12e} \
+         (n0 {:.9}, lk {lk:.9})",
+        ev.nf[fi], tp.n0
+    );
+    assert!(
+        (ev.nf[fi] - want_nf).abs() <= 1e-12 * want_nf,
+        "the bound {} against {want_nf}",
+        ev.nf[fi]
+    );
+    // the slip raising: ff at -bound, the row r = ff - nmax sgn with sgn -1
+    assert!(
+        (x[row] + ev.nf[fi]).abs() <= 1e-6 * ev.nf[fi],
+        "the thread slides at its bound: ff {} against -{}",
+        x[row],
+        ev.nf[fi]
+    );
+    let col = jm[row * n + kb];
+    let d = 1e-6 * lk;
+    let at = |sol: &mut Solver, l: f64| {
+        let mut y = x.clone();
+        y[kb] = l;
+        sol.system(&y, &ctx).unwrap().0[row]
+    };
+    let fd = (at(&mut sol, lk + d) - at(&mut sol, lk - d)) / (2.0 * d);
+    let want = fr.mu * th.cos / th.sin;
+    println!(
+        "the slip row's column on lk {col:.12e}, its central difference {fd:.12e}, mu_eff \
+         cos(lambda) / sin(lambda) = {want:.12e}"
+    );
+    assert!(
+        (col - fd).abs() <= 1e-6 * fd.abs(),
+        "the column {col} against its difference {fd}"
+    );
+    assert!(
+        (col - want).abs() <= 1e-9 * want && (fd - want).abs() <= 1e-9 * want,
+        "the column {col} and its difference {fd} against mu_eff cot(lambda) = {want}"
+    );
 }

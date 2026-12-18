@@ -181,6 +181,7 @@ against a damper onto a pad.
 | a disc held in a cup by the friction of both its faces while the cup's arm turns: the faces' friction, which the rigid step cannot settle, taken by the regularized step | none | `soft_cup` | runs |
 | a ratchet's wheel driven into its pawl's holding face past the jam angle: the jam, which the rigid step cannot settle, taken by the regularized step, the wheel stopped at the face's top | none | `soft_jam` | runs |
 | a lead screw loaded through a contact at its tip: it holds the load by its thread's friction, or back-drives, by its lead | none | `thread_pushed` | runs |
+| a lead screw raising a heavy ram through a contact at its tip, the ram's push steady at its load and the thread's friction the square thread's | none | `screw_contact_heavy` | runs |
 | a lid on a torsion spring, resting where the spring holds its weight | none | `torsion_lid` | runs |
 | a living hinge: a printed flap bending on its thin web | none | `living_hinge` | runs |
 | a lid released on its torsion spring, swinging to rest under its damper | none | `torsion_swing` | runs |

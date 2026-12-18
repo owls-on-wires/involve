@@ -481,6 +481,9 @@ const CASES: &[&dyn Case] = &[
     // rung AM.9 (1.27.0): GitHub #36's pad on its drive under a pressed block, the contact's
     // friction against the drive's own slip
     &ContactDrivenSlip,
+    // rung AM.10 (1.27.0): GitHub #35's screw raising a heavy ram through a contact at its tip,
+    // the thread's bound on the contact's push of the step itself
+    &ScrewContactHeavy,
     // rung AM.8 (1.27.0): GitHub #37's gripper, a pad at its bound with its peer stuck
     &DeterminedPairAtBound,
     // rung AI.7, attempt 3: #14's Coulomb side, the wheel's train braked to rest at the scene's
@@ -15691,18 +15694,17 @@ const FIRST_STEPS: usize = 100;
 /// - **its rate the twin's**, 0, within the stick row's residual, `newton_tol`
 ///   h / M;
 /// - **its place the twin's plus the first steps' slip** ([`lagged_settle`]):
-///   the bound reads the contact's normal of the last accepted step, and at
-///   the first step that is the lay's, which solves no contact (`lk` 0), so
-///   that step's bound is the one without the push and the body slides a
-///   step; the next step's bound reads the push the first step gave, and
-///   stops it if that holds the momentum the first step gave it too, else
-///   slows it, and so on.  The block stops at its second step (1.038e-8 m,
-///   (P - mu m g) h^2 / m at the case's h = 1e-4 s); the screw falls its
-///   first step at -24.685 m/s^2 (the rate 1.23.0's run fell at), its second
-///   step's bound (168.7 N with the push of 98.51 N the first step gave)
-///   under the 202 N that would stop it there, and stops at its third
-///   (-3.285e-7 m).  The twin's bumper is in its step and holds from the
-///   first.  Within `newton_tol` h^2 / M a step over the run's steps;
+///   the slide's bound reads the contact's normal of the last accepted
+///   step, and at the first step that is the lay's, which solves no contact
+///   (`lk` 0), so that step's bound is the one without the push and the
+///   block slides a step; the next step's bound reads the push the first
+///   step gave, and stops it.  The block stops at its second step (1.038e-8
+///   m, (P - mu m g) h^2 / m at the case's h = 1e-4 s).  The thread reads
+///   its push within the step since rung AM.10 (`Solver::push_threads`), so
+///   the screw holds from its first step and its slip is 0 (from 1.23.1 to
+///   1.26.0 it fell its first step at -24.685 m/s^2 and stopped at its
+///   third, -3.285e-7 m).  The twin's bumper is in its step and holds from
+///   the first.  Within `newton_tol` h^2 / M a step over the run's steps;
 ///
 /// and for `thread_pushed`'s `Slip`, back-driving, its acceleration and its
 /// friction row at the end the twin's, within the case's tolerances (the
@@ -15751,21 +15753,11 @@ fn the_contact_pair_matches_its_bumper_twin_but_for_the_first_steps_slip() {
             let (hold, slip) = ContactScrewPush::setting(&scene);
             let s = &hold.screw;
             let gm = s.m + s.inertia * (2.0 * PI / s.p).powi(2) + hold.m_r;
-            // the thread's bound on the travel, mu_eff N / sin(lambda), N = cos(lambda) ((m_s -
-            // I / r^2) a + m_s g + N_c) with the push N_c of the step before
-            // ([`PushedScrew::normal`]'s, its push lagged)
-            let normal = |a: f64, lag: f64| {
-                s.mu / s.lambda().tan()
-                    * ((s.m - s.inertia / (s.r() * s.r())) * a + s.m * s.g + lag)
-            };
-            let settled = lagged_settle(
-                h,
-                gm,
-                -((s.m + hold.m_r) * s.g + hold.w),
-                &normal,
-                &|a| hold.push(a),
-                FIRST_STEPS,
-            );
+            // since rung AM.10 (GitHub #35) the thread reads its contact's push within the step,
+            // its first step's included (`Solver::push_threads`): the screw holds from the first
+            // step, as the twin's bumper does, so no first steps' slip (1.23.1 to 1.26.0 read the
+            // push of the step before, and the screw fell -3.285e-7 m over its first two steps)
+            let settled = 0.0;
             let pushes = [
                 (hold.contact.clone(), hold.push(0.0)),
                 (slip.contact.clone(), slip.push(0.0)),
@@ -24094,6 +24086,266 @@ impl Case for ContactDrivenSlip {
     }
 }
 
+// GitHub #35's `minimal` scene (triage 0040), its meshes left out (`--no-check`) and its
+// `duration` cut from 0.3 s to 0.15 s (one frame a step, so the packed run stays inside the
+// examples' size cap: its 3001 frames took the runs to 16147499 bytes), its bytes written by
+// `involve pack` then `involve unpack`, a fixed point of the two (sha256 d08edb66...54c0bc).
+// Rung AM.10.
+/// A self-locking screw raising a heavy ram through a contact at its tip
+/// (rung AM.10; GitHub #35, triage 0040): `Screw`, a screw on the world
+/// (pitch p, thread `mu` on its `radius` r and `flank_angle`, so `mu_eff` =
+/// mu / cos(flank) and lambda = atan(p / (2 pi r)) under phi = atan(`mu_eff`)),
+/// turned by a motor (stall `T_s`, no-load speed w0, its duty u from its
+/// table's last row on), pushes through the frictionless contact `lift` the
+/// `Ram`, a slide along the screw's axis loaded down it by a steady W, no
+/// gravity.  1.23.1 to 1.26.0 put the contact's push in the thread's
+/// normal force from the step before (`Solver::contact_push`), and with
+/// the ram's 50 kg against the screw's 2.4 kg on its travel that lag
+/// cycled: the tip's normal swung between 0 and 758 N every few steps and
+/// the contact opened one step in four (884 times in the exhibit's 0.3 s).
+/// Rung AM.10 takes the
+/// push in the step, a column on the contact's multiplier.  Derived
+/// (asserted: no gravity, the ram along the axis, its load along it, the
+/// motor without a torque limit), steady raising at a constant rate, the
+/// ram's and the screw's accelerations 0:
+///
+/// - **the tip's normal at every frame of the run's second half**, W (the
+///   ram's momentum), within 4 `newton_tol`: the ram's row's residual and
+///   its acceleration's share of the travel's rows (the ram's, the screw's
+///   and the thread's, each `newton_tol`, the ram's share of the mass
+///   under one), at this step and the one before; and the gap's own
+///   resolution, one double of the contact point's coordinates (`ulp(x)`
+///   at most |x| epsilon), which moves the ram's rate by it over h and its
+///   momentum by `m_r` ulp(x) / h^2 (8.9e-8 N at the scene's pose, its
+///   reach 0.08 m; 1.0e-6 N in the invariance tier's copy, moved about 1 m,
+///   where one double of the gap over the contact row's gam, 2e-8 N, is
+///   over `newton_tol` and the run takes its steps at float64's floor, two
+///   of them halved: the harness's moved copy is judged on these rows, not
+///   on its halvings);
+/// - **the thread's friction on the travel at every frame of the second
+///   half**, -`mu_eff` N / sin(lambda) with the thread's normal force N =
+///   W / (cos(lambda) (1 - `mu_eff` tan(lambda))) (N = -`F_z` / cos + Q sin
+///   tan with `F_z` = -W, Q = -W + T k and T k = W + `mu_eff` N / sin, k =
+///   2 pi / p), which is the square thread's W r (tan(lambda + phi) -
+///   tan(lambda)) over r tan(lambda) on the travel (-628.670 N); within
+///   `newton_tol` and the normal's tolerance through dF/dW;
+/// - **the screw's rate**, the motor's line at T = W r tan(lambda + phi):
+///   w = w0 (u - T / `T_s`), v = w p / (2 pi), within the friction's
+///   tolerance through the motor's slope, w0 / (`T_s` k^2);
+/// - **the contact's events**, one: its close at the first step, no open
+///   (659 on 1.26.0 over the case's 0.15 s, 329 of them opens).
+///
+/// The frames judged are the second half of the run past the motor's ramp
+/// (the duty table's first row at its last duty), so the ramp's transient
+/// (about 0.3 ms a factor e, measured: 1.8e-4 N off W 4 ms after the
+/// ramp) is spent; one frame a step.  Static.
+struct ScrewContactHeavy;
+
+/// [`ScrewContactHeavy`]'s setting, derived from the scene.
+struct HeavyRam {
+    /// W, the ram's load down the screw's axis (N).
+    w: f64,
+    /// The thread's friction on the travel at steady raising (N).
+    friction: f64,
+    /// The screw's rate along its axis at steady raising (m/s).
+    rate: f64,
+    /// dF / dW, the friction's share of an error in the push.
+    per_w: f64,
+    /// The motor's slope on the travel, w0 / (`T_s` k^2) (m/s per N).
+    slope: f64,
+    /// The time the second half starts (s).
+    from: f64,
+    /// The ram's mass (kg).
+    m_r: f64,
+    /// The largest coordinate of the screw's and the ram's places, plus
+    /// the tip's distance from the screw's origin: a bound on the contact
+    /// point's coordinates (m).
+    reach: f64,
+}
+
+impl ScrewContactHeavy {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn setting(scene: &Json) -> HeavyRam {
+        let g = gravity(scene);
+        assert!(
+            norm(g) == 0.0,
+            "no gravity: the ram's load alone presses the tip"
+        );
+        let screw = body(scene, "Screw");
+        assert_eq!(st(screw, "kind"), "screw", "Screw: a screw");
+        let ax = axis_of(scene, "Screw");
+        let ram = body(scene, "Ram");
+        assert_eq!(st(ram, "kind"), "slide", "Ram: a slide");
+        assert!(
+            (dot(axis_of(scene, "Ram"), ax) - 1.0).abs() <= 1e-12,
+            "Ram: along the screw's axis"
+        );
+        let lift = &arr(path(scene, &["scenario", "contacts"]))[contact_index(scene, "lift")];
+        assert_eq!(
+            (st(lift, "body_a"), st(lift, "body_b")),
+            ("Screw", "Ram"),
+            "lift: the screw's tip on the ram"
+        );
+        assert!(num(path(lift, &["mu"])) == 0.0, "lift: frictionless");
+        let load = steady_load(scene, "Ram");
+        assert!(
+            norm(sub(load, scale(dot(load, ax), ax))) <= 1e-12 * norm(load),
+            "Ram: its load along the axis"
+        );
+        let w = -dot(load, ax);
+        assert!(w > 0.0, "Ram: loaded down the axis, onto the tip");
+        let joint = arr(path(scene, &["tendons", "joints"]))
+            .iter()
+            .find(|j| st(j, "body") == "Screw")
+            .unwrap_or_else(|| panic!("Screw: its thread's joints[] entry"));
+        let (p, r, mu) = (
+            num(path(screw, &["pitch"])),
+            num(path(joint, &["radius"])),
+            num(path(joint, &["mu"])),
+        );
+        let mu_eff = mu / joint.get("flank_angle").map_or(0.0, num).cos();
+        let k = 2.0 * PI / p;
+        let lambda = (1.0 / (k * r)).atan();
+        let phi = mu_eff.atan();
+        assert!(lambda < phi, "Screw: self-locking, lambda under phi");
+        let (sl, cl, tl) = (lambda.sin(), lambda.cos(), lambda.tan());
+        let n = w / (cl * (1.0 - mu_eff * tl));
+        let friction = -mu_eff * n / sl;
+        let square = w * r * ((lambda + phi).tan() - tl) * k;
+        assert!(
+            (friction + square).abs() <= 1e-12 * square,
+            "the travel's friction {friction} is the square thread's -W r (tan(lambda + phi) - \
+             tan(lambda)) k = {}",
+            -square
+        );
+        let d = drive_of(scene, "Screw", "motor");
+        assert!(
+            d.get("torque_limit").is_none(),
+            "Screw's motor: no torque limit"
+        );
+        let (ts, w0) = (
+            num(path(d, &["stall_torque"])),
+            num(path(d, &["noload_speed"])),
+        );
+        let duty = arr(path(d, &["duty"]));
+        let last = arr(duty
+            .last()
+            .unwrap_or_else(|| panic!("Screw's motor: a duty table")));
+        let u = num(&last[1]);
+        let torque = w * r * (lambda + phi).tan();
+        let spin = w0 * (u - torque / ts);
+        assert!(
+            spin > 0.0,
+            "the motor raises the ram: its torque {torque} under u T_s"
+        );
+        let duration = num(path(scene, &["scenario", "duration"]));
+        // the ramp's end: the first row at the table's last duty (its largest), held from there
+        let t_ramp = duty
+            .iter()
+            .map(|row| (num(&arr(row)[0]), num(&arr(row)[1])))
+            .find(|&(_, d)| d >= u)
+            .map_or(0.0, |(t, _)| t);
+        let place = |b: &Json| b.get("position").map_or([0.0; 3], v3);
+        let tip = v3(path(guide_of(scene, "Screw", "tip"), &["point"]));
+        let reach = [place(screw), place(ram)]
+            .iter()
+            .flat_map(|p| p.iter().map(|c| c.abs()))
+            .fold(0.0, f64::max)
+            + norm(tip);
+        HeavyRam {
+            w,
+            friction,
+            rate: spin / k,
+            per_w: friction.abs() / w,
+            slope: w0 / (ts * k * k),
+            from: t_ramp + (duration - t_ramp) / 2.0,
+            m_r: mass(scene, "Ram"),
+            reach,
+        }
+    }
+
+    /// The frames of the second half past the ramp.
+    fn steady(out: &Out, from: f64) -> Vec<usize> {
+        (frame_from(&out.run.t, from)..out.run.t.len()).collect()
+    }
+}
+
+impl Case for ScrewContactHeavy {
+    fn name(&self) -> &'static str {
+        "screw_contact_heavy"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let tol = newton_tol_of(scene);
+        let s = Self::setting(scene);
+        let tol_n = 4.0 * tol + s.m_r * s.reach * f64::EPSILON / (h * h);
+        let tol_f = tol + s.per_w * tol_n;
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "the tip's normal at every frame from {:.3} s, W = {:.6}, the frame farthest \
+                     from it (N)",
+                    s.from, s.w
+                )),
+                value: s.w,
+                tol: tol_n,
+            },
+            Expected {
+                quantity: label(format!(
+                    "the thread's friction on the travel at every frame from {:.3} s, -mu_eff N / \
+                     sin(lambda) = W r (tan(lambda + phi) - tan(lambda)) k = {:.9}, the frame \
+                     farthest from it (N)",
+                    s.from, s.friction
+                )),
+                value: s.friction,
+                tol: tol_f,
+            },
+            Expected {
+                quantity: label(format!(
+                    "the screw's rate at every frame from {:.3} s, the motor's line at W r \
+                     tan(lambda + phi): {:.12}, the frame farthest from it (m/s)",
+                    s.from, s.rate
+                )),
+                value: s.rate,
+                tol: tol_f * s.slope,
+            },
+            Expected {
+                quantity: "the contact's events, its close at the first step and no open",
+                value: 1.0,
+                tol: 0.0,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let s = Self::setting(sc);
+        let k = contact_index(sc, "lift");
+        let steady = Self::steady(out, s.from);
+        assert!(
+            !steady.is_empty(),
+            "screw_contact_heavy: no frame in the second half"
+        );
+        let normal = out.run.a("contact_normal");
+        let push = farthest(steady.iter().map(|&i| normal.at(i, k)), s.w);
+        let fr = out.run.a("friction").col(out.run.idx("friction", "Screw|"));
+        let friction = farthest(steady.iter().map(|&i| fr[i]), s.friction);
+        let v = out.run.dof("v", "Screw");
+        let rate = farthest(steady.iter().map(|&i| v[i]), s.rate);
+        let events = out
+            .run
+            .events
+            .iter()
+            .filter(|e| e.monitor == "contact_close" || e.monitor == "contact_open")
+            .count();
+        vec![push, friction, rate, events as f64]
+    }
+}
+
 // issue 0012's exhibit (`issue-0012-minimal.iscene`), unpacked: a gear with efficiency 0.8 and a
 // backlash between an angle-driven crank and a sash on joint friction.  Rung AF.1 (1.21.1), on
 // RED until the catch's mesh loss is the mesh's (the batch's item 3, the owner's ruling Q2 (a)).
@@ -25571,13 +25823,19 @@ const ENERGY_FINDINGS: &[(&str, Frames, &str)] = &[
     ),
     // rung AI.6 (1.24.0): #25's pin, laid open and closed by the first step
     ("law_pin_lay", Frames::All, PIN_LAID_OPEN),
-    // rung AJ.11 (1.23.1): #27's pair, the lagged push's first steps
+    // rung AJ.11 (1.23.1): #27's pair, the lagged push's first steps (`slide_pressed`'s; the
+    // thread's left the list at rung AM.10, its push read within the step)
     (
         "slide_pressed",
         Frames::Windows(PRESSED_START),
         LAGGED_PUSH_START,
     ),
-    ("thread_pushed", Frames::All, LAGGED_PUSH_START),
+    // rung AM.10 (1.27.0): #35's screw, the thread's breakaway under its heavy ram
+    (
+        "screw_contact_heavy",
+        Frames::Windows(HEAVY_BREAKAWAY),
+        BREAKAWAY_FRAMES,
+    ),
     // rung AM.8 (1.27.0): #37's gripper, its carriage's damper at the first step
     ("determined_pair_at_bound", Frames::All, DAMPED_START),
     // rung AI.8, attempt 2: the twist case's hold, nothing moving but its rows' creep
@@ -25791,10 +26049,39 @@ const PRESSED_START: &[(f64, f64)] = &[(0.001, 0.003)];
 /// their identities judged throughout.  Its slip is held step by step by
 /// `the_contact_pair_matches_its_bumper_twin_but_for_the_first_steps_slip`
 /// (the held bodies' places to the first steps' slip derived, within
-/// `newton_tol` h^2 / M a step).
-const LAGGED_PUSH_START: &str = "a body held by a contact's lagged push slides from rest for its first step or two \
+/// `newton_tol` h^2 / M a step).  Rung AM.10 (GitHub #35) put the push in
+/// the thread's bound within the step (`Solver::push_threads`):
+/// `thread_pushed` left the list then, its walk at 3.5e-7 of its bound at
+/// every frame (R -6.9e-13 J at the end, B(h) 5.70e-5 J).
+const LAGGED_PUSH_START: &str = "a body held by a contact's lagged push slides from rest for its first step \
      (the lay solves no contact, so the first step's bound reads none), and the stick that follows takes that \
-     speed's energy into the balance: an h^2 loss set at the first frame (ratio 3.94 for 2 on thread_pushed)";
+     speed's energy into the balance: an h^2 loss set at the first frame (ratio 2.80 for 2 on slide_pressed)";
+
+/// `screw_contact_heavy`'s window (rung AM.10): the two frames after the
+/// thread's breakaway, 0.0532 and 0.0533 s, the walk's frames outside the
+/// bound, measured on its first walk ([`BREAKAWAY_FRAMES`]); every frame
+/// after them is judged.
+const HEAVY_BREAKAWAY: &[(f64, f64)] = &[(0.0532, 0.0533)];
+
+/// A finding's reason (rung AM.10, measured when #35's screw joined the
+/// walk): the motor's duty ramps from 0 at 0.05 s to 1 at 0.06 s, and the
+/// self-locking thread holds the ram's 360 N until the torque reaches W r
+/// tan(lambda + phi) = 0.3147 N m, at u = 0.3147 of the stall torque,
+/// 0.053147 s.  The step that breaks it away starts the slip late by up
+/// to a step under a torque growing with t, and the balance at the next
+/// two frames is not first order: B is 2.028e-9, 6.616e-10 and 2.323e-10 J
+/// at 0.0532 s (h, h / 2, h / 4; ratios 3.07 and 2.85), 1.603e-8,
+/// 6.870e-9 and 3.062e-9 J at 0.0533 s (2.33, 2.24), and 2.02 by 0.0536 s,
+/// 1.99 from 0.055 s to the end (R = 2.45e-8 J at the end, B(h) 6.93e-6
+/// J), a probe of rung AM.10's at h / 4, not kept.  At those two frames B is
+/// so small that R (-7.05e-10 and -2.29e-9 J) is 2.78 of the bound; past
+/// them the walk holds the run.  The 5 kg ram's variant, which 1.26.0
+/// runs without the cycle, carried a step-free 1.66e-6 J there from its
+/// first step (the lagged push's slip, [`LAGGED_PUSH_START`]), and none
+/// since rung AM.10 (R 2.5e-9 J).
+const BREAKAWAY_FRAMES: &str = "#35's self-locking thread breaking away under a 360 N ram at 0.053147 s, the motor's \
+     duty ramping through the torque that lifts it: the two frames after it are not first order (ratios 3.07 \
+     and 2.33 for 2, B 2e-9 and 1.6e-8 J), the run's balance first order from 0.0536 s";
 
 /// A finding's reason (C.5, C.4b's verifier's fault 2): `T1/faults` starts
 /// with body B 1 mm into its stop, and the first step pushes it out, an

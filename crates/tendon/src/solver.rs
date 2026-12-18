@@ -420,6 +420,38 @@ pub struct Eval {
     /// (`Solver::loss_booking`); empty otherwise and on an evaluation made
     /// outside `system`.
     pub x: Vec<f64>,
+    /// Each screw thread's row whose body a contact touches (rung AM.10,
+    /// 1.27.0's item 3; GitHub #35, triage 0040): its normal force without
+    /// the contacts' push, made by `Solver::evaluate`, and, once
+    /// `Solver::system` has the step's own normal forces, the push's part
+    /// of the bound's column on each contact's multiplier ([`ThreadPush`]).
+    /// Empty without a contact on a screw.
+    pub tpush: Vec<ThreadPush>,
+}
+
+/// A screw thread's row whose body a contact touches (rung AM.10; GitHub
+/// #35, triage 0040): the contacts' push enters its normal force N in the
+/// step itself, a column on each contact's multiplier (1.17.0's ruling 2
+/// (a) revisited by the owner's delegate for this fault). 1.23.1 read the
+/// push of the step before (`Solver::contact_push`), and a ram heavy
+/// beside the screw's own mass on its travel cycled that lag: the bound
+/// followed the last push, the push the bound, with a gain over one.
+#[derive(Clone, Debug)]
+pub struct ThreadPush {
+    /// The friction row (`Model::fric`'s index).
+    pub row: usize,
+    /// The thread's normal force N without the contacts' push (N), the
+    /// rest of `Thread::normal`'s inputs at the step.
+    pub n0: f64,
+    /// The sign the row's `dnf` and `dnfv` were made with: N's without
+    /// the push, or +1 where that is 0 (a column must exist where the push
+    /// alone presses the flank).
+    pub sign: f64,
+    /// Each contact with an end on the body and its column: d(bound) /
+    /// d(lk) = `mu_eff` / sin(lambda) sign(N) dN / dlk, dN / dlk the push's
+    /// part along the axis in `F_z` and its row on the travel in Q (set by
+    /// `system`, empty from `evaluate`).
+    pub cols: Vec<(usize, f64)>,
 }
 
 /// One contact at an evaluation (rung Y.3, 1.15.0; Y.0's derivation,
@@ -2446,6 +2478,67 @@ impl Solver {
         self.thrust = thrust;
     }
 
+    /// The contacts' push in each pushed thread's bound at the step's own
+    /// normal forces `lk` (rung AM.10, 1.27.0's item 3; GitHub #35, triage
+    /// 0040), the contacts found at q1 (`Eval::ck`): N = `n0` + sum over
+    /// the contacts with an end on the screw of `lk` dN/dlk, dN/dlk = -(s
+    /// nu . axis) / cos(lambda) + J[travel] sin(lambda) tan(lambda) (s +1
+    /// on body a, -1 on b: the push's part along the axis in `F_z` and its
+    /// generalised force on the travel in Q, as `contact_push` adds them);
+    /// the bound `drag + mu_eff |N| / sin(lambda)`, its `dnf` and `dnfv`
+    /// turned to N's sign (zero at N = 0, as `evaluate` leaves them), and
+    /// each contact's column `mu_eff / sin(lambda) sign(N) dN/dlk`.  A
+    /// contact whose normal is not found (an open one's NaN) has no column:
+    /// its row holds `lk` at 0.
+    fn push_threads(&self, ev: &mut Eval, lk: &[f64]) {
+        let md = &self.model;
+        let w = md.nq() + md.ns;
+        let mut tpush = std::mem::take(&mut ev.tpush);
+        for tp in &mut tpush {
+            let fr = &md.fric[tp.row];
+            let b = &md.bodies[fr.body];
+            let Some(th) = &fr.thread else { continue };
+            let (bdof, ax) = (fr.col(b), b.frame.axis);
+            let mut n = tp.n0;
+            tp.cols.clear();
+            for (k, c) in md.contacts.iter().enumerate() {
+                let side = if c.a == fr.body {
+                    1.0
+                } else if c.b == fr.body {
+                    -1.0
+                } else {
+                    continue;
+                };
+                let (Some(ce), Some(&l)) = (ev.ck.get(k), lk.get(k)) else {
+                    continue;
+                };
+                let dn = -side * dot(ce.gap.nu, ax) / th.cos + ce.j[bdof] * th.sin * th.tan;
+                if !dn.is_finite() {
+                    continue;
+                }
+                n += l * dn;
+                tp.cols.push((k, dn));
+            }
+            let per = fr.mu * th.per_normal();
+            ev.nf[tp.row] = fr.drag + per * n.abs();
+            let sign = if n == 0.0 { 0.0 } else { 1.0f64.copysign(n) };
+            // (signs, each exactly -1, 0 or +1: compared by their bits)
+            if sign.to_bits() != tp.sign.to_bits() {
+                // -1 where the push turned N's sign, 0 at N = 0 (no column, as `evaluate`'s)
+                let turn = sign * tp.sign;
+                for d in &mut ev.dnf[tp.row * w..(tp.row + 1) * w] {
+                    *d *= turn;
+                }
+                ev.dnfv[tp.row] *= turn;
+                tp.sign = sign;
+            }
+            for col in &mut tp.cols {
+                col.1 *= per * sign;
+            }
+        }
+        ev.tpush = tpush;
+    }
+
     /// The push the contacts gave `body` at the last committed step (rung
     /// AJ.11, 1.23.1's item 10; GitHub #27, triage 0031): each contact
     /// with an end on it, its normal force `lk` along its normal at the
@@ -2455,16 +2548,29 @@ impl Solver {
     /// enters the step's Q).  None when no contact with an end on the body
     /// pushes, so a scene without one adds nothing and its bits stay.
     ///
-    /// The world slide's and the thread's friction bounds read it (the
-    /// force on the body, its part across the slide's axis or along the
-    /// screw's), lagged one step as `THRUST_LAG`'s pull and the reaction rows'
-    /// `pin_normal` are (the owner's ruling 2 (a) of 1.17.0: first order,
-    /// no Jacobian column): a contact's normal is a multiplier of the step,
-    /// and the bound in the step's own Newton would tie each friction row
-    /// to it.  At the first step the last committed step is the lay, which
-    /// solves no contact (`lk` zero there), so that step's bound reads no
-    /// push.  The contact's own friction force (`fk`) is not read: item 10
-    /// names its normal.
+    /// The world slide's friction bound reads it (the force on the body, its
+    /// part across the slide's axis), lagged one step as `THRUST_LAG`'s pull
+    /// and the reaction rows' `pin_normal` are (the owner's ruling 2 (a) of
+    /// 1.17.0: first order, no Jacobian column): a contact's normal is a
+    /// multiplier of the step, and the bound in the step's own Newton would
+    /// tie each friction row to it.  At the first step the last committed
+    /// step is the lay, which solves no contact (`lk` zero there), so that
+    /// step's bound reads no push.  The contact's own friction force (`fk`)
+    /// is not read: item 10 names its normal.
+    ///
+    /// A screw's thread read it too from 1.23.1 to 1.26.0, its part along
+    /// the axis in `F_z` and its row on the travel in Q.  Since rung AM.10
+    /// (1.27.0's item 3; GitHub #35, triage 0040) the thread reads the
+    /// step's own normal force instead, with the column the ruling kept out
+    /// (`Solver::push_threads`, the owner's delegate revisiting the ruling
+    /// for this fault): with a ram of 50 kg on a screw of 2.4 kg on its
+    /// travel the lag fed itself, the bound following the last push and the
+    /// push the bound with a gain over one, and the step cycled every few
+    /// steps.  The slide's bound keeps the lag: no case shows it cycling,
+    /// and its column would be on the norm of the force across the axis.
+    /// On a screw held at rest the push of the step before is the step's
+    /// own, which the unit test that holds this sum on both ends reads
+    /// (`a_contacts_push_of_the_step_before_is_in_a_slides_and_a_threads_bound`).
     fn contact_push(&self, body: usize, dof: usize) -> Option<(V3, f64)> {
         let mut push = None;
         for (k, c) in self.model.contacts.iter().enumerate() {
@@ -3427,6 +3533,9 @@ impl Solver {
         let mut nf = zeros(nfr);
         let mut dnf = zeros(nfr * (nq + ns));
         let mut dnfv = zeros(nfr);
+        // the screw rows a contact pushes (rung AM.10): their push is `system`'s, at the step's
+        // own normal forces
+        let mut tpush = Vec::new();
         for (i, fr) in md.fric.iter().enumerate() {
             let b = &md.bodies[fr.body];
             // its coordinate: a body of one's `dof`, a joint of more than one's own (rung AC.6)
@@ -3465,27 +3574,45 @@ impl Solver {
                         fz -= je.m;
                     }
                 }
-                let mut qd = qc[bdof] + qe[bdof] + qm[bdof];
-                // a contact's push on the screw (rung AJ.11, GitHub #27): its normal of the last
-                // committed step, in F_z along the axis and in Q on the travel, as a bumper's
-                // force enters both through f3 and qc (`contact_push`; a ram's load on the tip,
-                // which 1.23.0 left out and the thread ran back under), no `dnf` column
-                if let Some((f, q)) = self.contact_push(fr.body, bdof) {
-                    fz += dot(f, ax);
-                    qd += q;
-                }
+                let qd = qc[bdof] + qe[bdof] + qm[bdof];
+                // a contact's push on the screw (rung AJ.11, GitHub #27: a ram's load on the tip,
+                // which 1.23.0 left out and the thread ran back under) enters F_z along the axis
+                // and Q on the travel, as a bumper's force enters both through f3 and qc.  Since
+                // rung AM.10 (GitHub #35, triage 0040) it is the step's own normal force, with a
+                // column on each contact's multiplier, which `system` adds where it has them
+                // (`ThreadPush`): N here is the rest, and `system` puts the push in N, the bound
+                // and its columns.  1.23.1 read the push of the step before (`contact_push`), and
+                // a 50 kg ram on a screw of 2.4 kg on its travel cycled that lag
+                let pushed = md.contacts.iter().any(|c| c.a == fr.body || c.b == fr.body);
                 let acc = (v1[bdof] - self.v[bdof]) / h;
                 let n = th.normal(acc, fz, qd);
                 let per = fr.mu * th.per_normal();
                 nf[i] += per * n.abs();
+                // the columns' sign: N's, or +1 at N = 0 where a contact may press the flank (its
+                // push then sets the sign, and `system` turns the columns to it)
+                let sign = if n != 0.0 {
+                    1.0f64.copysign(n)
+                } else if pushed {
+                    1.0
+                } else {
+                    0.0
+                };
+                if pushed {
+                    tpush.push(ThreadPush {
+                        row: i,
+                        n0: n,
+                        sign,
+                        cols: Vec::new(),
+                    });
+                }
                 // The bound's derivative (rung E.1's lesson; X.0-derive section d.6): dB = per
                 // sign(N) dN, dN = (inertia / h + sin tan dqv) dv1 directly (`dnfv`), and through
                 // q1 and s1 sin tan dQ - dF_z / cos, dQ the step's own kqq and kqs rows, dF_z the
                 // cords' and springs' tensions along the axis (their directions' turn left out,
                 // as the slide's block leaves it).  At N = 0 (the load changing flanks) none, as
                 // the slide's at |f_perp| = 0.
-                if n != 0.0 {
-                    let c = per.copysign(n);
+                if sign != 0.0 {
+                    let c = per * sign;
                     let w = nq + ns;
                     dnfv[i] = c * (th.inertia / h + th.sin * th.tan * dqv[bdof]);
                     let (cq, cz) = (c * th.sin * th.tan, -c / th.cos);
@@ -3711,6 +3838,7 @@ impl Solver {
             kqr,
             runner_f,
             x: Vec::new(),
+            tpush,
         })
     }
 
@@ -3857,6 +3985,11 @@ impl Solver {
             ev.ck = ck;
             ev.lk = lk.to_vec();
             ev.fk = fk.to_vec();
+            // the contacts' push in each pushed thread's bound, at the step's own normal forces
+            // (rung AM.10, `ThreadPush`), before the determined rule and the rows read the bound
+            if !ev.tpush.is_empty() {
+                self.push_threads(&mut ev, lk);
+            }
         }
         // the laws at q1 and their force J^T ll in Q (rung Z.3; Z.0-derive section 3): each row
         // s l on b's coordinate and -s f'_j l on a's, f'_j its line's slope; a row without a line
@@ -4189,6 +4322,11 @@ impl Solver {
                 for c in 0..ns {
                     jm[row * n + nf + c] += p * ev.dnf[i * w + nq + c];
                 }
+                for tp in ev.tpush.iter().filter(|tp| tp.row == i) {
+                    for &(k, d) in &tp.cols {
+                        jm[row * n + kb + k] += p * d;
+                    }
+                }
                 continue;
             }
             let given = !free.iter().any(|&fi| ev.jf[i * nq + fi] != 0.0);
@@ -4251,6 +4389,12 @@ impl Solver {
                 }
                 for c in 0..ns {
                     jm[row * n + nf + c] -= sgn * ev.dnf[i * w + nq + c];
+                }
+                // a pushed thread's bound on the contacts' normal forces (rung AM.10)
+                for tp in ev.tpush.iter().filter(|tp| tp.row == i) {
+                    for &(k, d) in &tp.cols {
+                        jm[row * n + kb + k] -= sgn * d;
+                    }
                 }
             }
         }
@@ -9625,6 +9769,7 @@ fn empty_eval() -> Eval {
         kqr: Vec::new(),
         runner_f: Vec::new(),
         x: Vec::new(),
+        tpush: Vec::new(),
     }
 }
 

@@ -2484,8 +2484,10 @@ fn runners_leave_every_scene_before_them_byte_identical() {
 /// #37's, the same way: `determined_pair_at_bound` (two contacts on a part riding a slide on a
 /// sprung slide, two slots, a joint damper, a bumper and a cord between two fixed bodies).  Rung
 /// AM.9 adds #36's, the same way: `contact_driven_slip` (a contact between a velocity-driven
-/// slide and a slide across it, and a cord between two fixed bodies).
-const EXHIBIT_CASES: [&str; 24] = [
+/// slide and a slide across it, and a cord between two fixed bodies).  Rung AM.10 adds #35's,
+/// the same way: `screw_contact_heavy` (a contact at a motor-turned screw's tip on a loaded
+/// slide, and a cord between two fixed bodies).
+const EXHIBIT_CASES: [&str; 25] = [
     "belt_hold_slip",
     "contact_border_drop",
     "contact_coplanar_four",
@@ -2509,6 +2511,7 @@ const EXHIBIT_CASES: [&str; 24] = [
     "law_pawl_recatch",
     "law_pin_lay",
     "law_seated_drift",
+    "screw_contact_heavy",
     "soft_cup",
 ];
 
