@@ -2752,7 +2752,7 @@ impl Solver {
             .map(|(p, &on)| {
                 self.patch_friction_rows(
                     p,
-                    (ev, free, h, self.soft.is_some()),
+                    (ev, free, &ctx.presi, h, self.soft.is_some()),
                     (kb, nk, xk, on),
                     (&mut *r, &mut *jm),
                     rescue.then_some(&mut *sig),

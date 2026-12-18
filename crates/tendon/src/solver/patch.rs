@@ -430,15 +430,28 @@ impl Solver {
                 .filter(|c0| c0.j.len() == ev.ck[k].j.len())
                 .map_or(&ev.ck[k].j, |c0| &c0.j)
         };
+        // (rung AM.9's attempt 2) a mode's column under `NULL_ROW` of the members' scale is
+        // its weights' roundoff, not a reach: a tilt of a body that cannot tilt (three tips of a
+        // block on a slide normal to the plate) sums its members' equal columns to 1e-17 of them,
+        // and `gam_row` read a compliance of 5e-37 from that, so a gap's 1e-25 m of noise left
+        // its row 5.5e-4 that no free coordinate could close and the patch was solved again.
+        // Zeroed, the row takes `gam_row`'s fallback, as a row with no column does
+        let scale = p
+            .members
+            .iter()
+            .flat_map(|&m| free.iter().map(move |&fi| jrow(m)[fi].abs()))
+            .fold(1.0, f64::max);
         p.modes[..p.held]
             .iter()
             .map(|phi| {
                 gam_row((&mt, &groups), h, free, |q| {
-                    p.members
+                    let jq: f64 = p
+                        .members
                         .iter()
                         .zip(phi)
                         .map(|(&m, &w)| w * jrow(m)[q])
-                        .sum()
+                        .sum();
+                    if jq.abs() > NULL_ROW * scale { jq } else { 0.0 }
                 })
             })
             .collect()
@@ -587,7 +600,7 @@ impl Solver {
     pub(super) fn patch_friction_rows(
         &self,
         p: &Patch,
-        (ev, free, h, soft): (&Eval, &[usize], f64, bool),
+        (ev, free, presi, h, soft): (&Eval, &[usize], &[usize], f64, bool),
         (kb, nk, xk, engaged): (usize, usize, &[f64], bool),
         (r, jm): (&mut [f64], &mut [f64]),
         sig: Option<&mut Vec<u8>>,
@@ -734,6 +747,21 @@ impl Solver {
             .flat_map(|&k| free.iter().map(move |&fi| ev.ck[k].j[fi].abs()))
             .fold(1.0, f64::max);
         let null = [0, 1].map(|a| !free.iter().any(|&fi| jc[a][fi].abs() > NULL_ROW * scale_g));
+        // (rung AM.9's attempt 2, its verifier's defect 1) a pair's axis no free coordinate
+        // moves but a prescribed one does, at a rate not zero (`given_rate`, the contact's
+        // test, over the prescribed columns alone): the patch slides at a rate the drives give,
+        // nothing is left to choose, and each member's row is its own contact's, which takes
+        // its bound against its own given slip (`contact_friction_rows`'s given branch).  The
+        // sliding branch's answer, as where the stick's trial leaves the members' set
+        let given = |row: &[f64], zero: f64| {
+            super::given_rate(row, presi, &ev.v1, zero).is_some_and(|w| w != 0.0)
+        };
+        if (0..2).any(|a| null[a] && given(&jc[a], NULL_ROW * scale_g)) {
+            if let Some(s) = sig.as_deref_mut() {
+                s.push(4);
+            }
+            return true;
+        }
         let vr = [0, 1].map(|a| (0..nq).map(|i| jc[a][i] * ev.v1[i]).sum::<f64>());
         // each rate's stiffness: its effective mass over the free coordinates, over h
         let stiff = |row: &[f64]| {
@@ -825,6 +853,14 @@ impl Solver {
         let tnull = !free
             .iter()
             .any(|&fi| jw[fi].abs() * rho > NULL_ROW * scale_g);
+        // the twist's spin on a given rate, as the pair's axes above: its zero the twist's own
+        // null test's, `NULL_ROW` of the scale over the arm `rho`
+        if tnull && rho > 0.0 && given(&jw, NULL_ROW * scale_g / rho) {
+            if let Some(s) = sig.as_deref_mut() {
+                s.push(4);
+            }
+            return true;
+        }
         let omega: f64 = (0..nq).map(|i| jw[i] * ev.v1[i]).sum();
         let kt = stiff(&jw);
         // the stick's trial, within the members' boxes' set or not

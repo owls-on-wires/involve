@@ -1145,3 +1145,111 @@ fn a_given_rate_reads_the_prescribed_columns_alone() {
     assert_eq!(super::given_rate(&jt, &[2], &v, 1e-12), None);
     assert_eq!(super::given_rate(&jt, &[], &v, 1e-12), None);
 }
+
+/// [`pad_under_block`] with the block on coplanar tips at `tips` (m, its face's (y, z)), each
+/// its own contact `r{i}` on the pad's plate with `mu`, the load `n` (N) on the block (rung
+/// AM.9's attempt 2): the tips make one patch (rung AI.8), whose pair at the load's centre and
+/// whose twist reach no free coordinate, every member's slip the drive's.
+fn pad_under_tips(mu: f64, n: f64, w: f64, tips: &[[f64; 2]]) -> involve_scene::Scene {
+    let guides: Vec<String> = tips
+        .iter()
+        .enumerate()
+        .map(|(i, [y, z])| {
+            format!(
+                r#"{{"kind": "face", "name": "t{i}", "point": [0, {y}, {z}], "normal": [-1, 0, 0],
+                    "u": [0, 1, 0], "u0": -0.001, "u1": 0.001, "v0": -0.001, "v1": 0.001}}"#
+            )
+        })
+        .collect();
+    let contacts: Vec<String> = (0..tips.len())
+        .map(|i| {
+            format!(
+                r#"{{"name": "r{i}", "body_a": "Block", "guide_a": "t{i}", "body_b": "Pad",
+                     "guide_b": "plate", "mu": {mu}}}"#
+            )
+        })
+        .collect();
+    scene(
+        &format!(
+            r#"{{"name": "Pad", "kind": "slide", "axis": [0, 0, 1], "mass": 0.01, "com": [-0.005, 0, 0],
+                "inertia": [[1.667e-6, 0, 0], [0, 1.417e-6, 0], [0, 0, 4.17e-7]],
+                "guides": [{{"kind": "face", "name": "plate", "point": [0, 0, 0], "normal": [1, 0, 0],
+                            "u": [0, 1, 0], "u0": -0.01, "u1": 0.01, "v0": -0.02, "v1": 0.02}}]}},
+               {{"name": "Block", "kind": "slide", "axis": [1, 0, 0], "mass": 0.02, "com": [0.01, 0, 0],
+                "inertia": [[3.33e-7, 0, 0], [0, 8.33e-7, 0], [0, 0, 8.33e-7]],
+                "guides": [{}]}}"#,
+            guides.join(", ")
+        ),
+        &format!(
+            r#""contacts": [{}],
+               "loads": [{{"body": "Block", "force": [[0, {m}, 0, 0], [1, {m}, 0, 0]]}}]"#,
+            contacts.join(", "),
+            m = -n
+        ),
+        &format!(r#"{{"body": "Pad", "type": "velocity", "velocity": {w}}}"#),
+    )
+}
+
+/// A coplanar patch on a given rate (rung AM.9's attempt 2, its verifier's defect 1): two, three
+/// and four tips of one block on a driven pad, every member's slip the drive's.  The patch's pair
+/// and twist reach no free coordinate, so the patch slides and each member's row is its own
+/// contact's at its given rate (`patch_friction_rows`): the friction on the block sums to
+/// `mu N` along the pad's motion, the drive supplies it and `slide` books `mu N x`, with no
+/// step solved again and Newton no costlier than on the one-tip block.  On attempt 1 the pair kept its null rule: four tips carried no friction, and
+/// two and three got it only from the patch's failing on every step and each contact's own rows.
+#[test]
+fn a_patch_on_a_given_rate_slides_at_its_members_bounds() {
+    let (mu, n, w, t) = (0.3, 0.1962, 0.1, 0.02);
+    let (a, b) = (0.004, -0.004);
+    let mut lone = solver(&pad_under_block(mu, n, w));
+    lone.advance_until(t, &mut |_: &Solver| None).unwrap();
+    let one = lone.counters;
+    println!(
+        "one tip: {} Newton, {} least-norm",
+        one.newton_iters, one.least_norm
+    );
+    for tips in [
+        vec![[b, b], [a, a]],
+        vec![[b, b], [a, b], [a, a]],
+        vec![[b, b], [a, b], [a, a], [b, a]],
+    ] {
+        let mut sol = solver(&pad_under_tips(mu, n, w, &tips));
+        sol.advance_until(t, &mut |_: &Solver| None).unwrap();
+        let tol = sol.model.newton_tol;
+        let fr = sol.contact_friction();
+        let along: f64 = fr.iter().map(|f| f[2]).sum();
+        let normal: f64 = sol.contact_force().iter().sum();
+        let pad = pad_dof(&sol);
+        let drive = sol.drive_force.as_ref().unwrap()[pad];
+        let travel = sol.q[pad];
+        let c = sol.counters;
+        println!(
+            "{} tips: normal {normal:.12} N, friction along {along:.12} N, drive {drive:.12} N, \
+             slide {:.12e} J against mu N x = {:.12e} J, {} steps, {} Newton, {} least-norm, \
+             {} patch re-solves",
+            tips.len(),
+            sol.e_slide,
+            mu * n * travel,
+            c.steps,
+            c.newton_iters,
+            c.least_norm,
+            c.patch_splits
+        );
+        assert!((normal - n).abs() <= tol, "{normal}");
+        assert!((along - mu * n).abs() <= tol, "{} tips: {fr:?}", tips.len());
+        assert!((drive - mu * n).abs() <= tol, "{drive}");
+        let want = mu * n * travel;
+        assert!((sol.e_slide - want).abs() <= 1e-9 * want, "{}", sol.e_slide);
+        // no step solved again (on attempt 1: every step on two and three tips; the third
+        // tip's 9 first steps, once the pair slid, the tilt rows' gam read from roundoff)
+        assert_eq!(c.patch_splits, 0, "{} tips", tips.len());
+        // and the patch's Newton no costlier than the one-tip block's (`pad_under_block`): one
+        // iteration a step past the close's few (attempt 1: 31 a step on two and three tips,
+        // 30 of them least-norm)
+        assert!(
+            c.newton_iters <= one.newton_iters,
+            "{} tips: {c:?} against one tip's {one:?}",
+            tips.len()
+        );
+    }
+}
