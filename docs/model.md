@@ -1695,7 +1695,9 @@ table or a rate gives the motion, the force or torque (N or N m) the
 drive adds to make the joint follow it, positive along q, the joint's
 own friction at the given rate included (since 1.21.1: a hinge turned
 at a steady rate against a `drag` reads the drag, with the sign of its
-rate; "Friction at a joint"); with a motor
+rate; "Friction at a joint"), and since 1.27.0 a contact's friction
+against the slip the drive gives (a pad on its table rubbing a pressed
+block, "Contacts"); with a motor
 on the same joint, what it adds beyond the motor's own torque. For a
 motor alone, the motor's torque, but while a `noback` holds the joint,
 the torque the hold carries (the motor's own is zero then). Zero for a
@@ -1735,6 +1737,9 @@ the joint's friction in a given drive (since 1.21.1):
 `every_ladder_case_holds` (`tests/ladders/drive_drag`, the drive at a
 steady rate the drag's),
 `a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame`;
+a contact's friction in a given drive (since 1.27.0):
+`every_ladder_case_holds` (`tests/ladders/contact_driven_slip`, the
+pad's drive at a steady rate the contact's friction bound);
 `a_no_backs_catch_stops_its_joint_in_one_step` (the hold's one-step catch, its drive I w / h), `a_tables_corner_is_an_impulse_through_a_seated_mesh` (a corner's impulse through a mesh, twice at half the step).
 
 ## Loads
@@ -1952,8 +1957,17 @@ same step's `lam`, as a slide's friction is held within its bound
 ("Friction at a joint"): it sticks, the slip along it nil, inside the
 bound, and slips at it, against the slip. `mu` is the contact's own,
 else the friction table's for the two bodies' materials. A direction
-along which neither body can move (a lever's tip along its own axis)
-carries no force, and an open contact's rows carry none. The bound holds
+along which no coordinate moves either body (a lever's tip along its own
+axis) carries no force, and an open contact's rows carry none. A
+direction along which the bodies move by their drives alone (a pad on an
+angle table slid past a block that moves only across it) is a slip at a
+given rate, and since 1.27.0 its row takes `mu lam` against that rate,
+as a joint's friction at a given rate does ("Friction at a joint"): the
+drive supplies it (`drive`, "Drives"), its work is in the energy
+record's `slide` and in `in` alike, and the motion is still the drive's;
+at a given rate of exactly zero (the drive holding its body still) it
+carries nothing. Before 1.27.0 such a row carried nothing at any rate
+(GitHub #36). The bound holds
 each direction on its own, a box rather than Coulomb's circle, so where
 the slip is diagonal to the two the friction's resultant can reach the
 square root of two times `mu lam`: a known limit, which the ladder's
@@ -2276,7 +2290,16 @@ drifting past the held band with no step regularized and held within
 the band plus the step's resolution on the pin's row),
 `contact_gref_never_snaps_a_seated_gap_past_gap_hold` (a loaded
 contact's drifted gap moved toward the band's edge by at most twice the
-step's resolution on its row).
+step's resolution on its row),
+`tests/ladders/contact_driven_slip/` (GitHub #36's pad on its drive
+under a pressed block: the friction at its bound against the drive's slip,
+the drive supplying it and the energy's slide its work at every frame),
+`a_tangent_on_a_given_rate_slips_at_its_bound_against_the_drive`,
+`a_tangent_on_a_given_rate_of_zero_carries_nothing`,
+`a_tangent_on_a_given_rate_is_live_in_the_soft_mode` and
+`a_given_rate_reads_the_prescribed_columns_alone` (the row on a given
+rate, held still, regularized, and its rate read over the drives'
+columns alone).
 
 ## Laws between joints
 
