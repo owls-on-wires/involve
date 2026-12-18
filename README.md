@@ -96,41 +96,77 @@ flowchart LR
 {
   "involve_scene": 3,
   "mesh_deflection": 1e-6,
+
   "bodies": [
-    {"name": "Frame", "kind": "fixed", "mesh": "frame.stl",
-     "guides": [
-       {"kind": "face", "name": "pad", "point": [0.175, 0, 0.1086603],
-        "normal": [0, 0, -1], "u": [1, 0, 0],
-        "u0": -0.025, "u1": 0.025, "v0": -0.015, "v1": 0.015}
-     ]},
-    {"name": "Lever", "kind": "hinge", "mesh": "lever.stl",
-     "axis": [0, 1, 0], "mass": 0.5, "com": [0.1, 0, 0],
-     "inertia": [[3.3e-5, 0, 0], [0, 0.00168, 0], [0, 0, 0.00168]],
-     "guides": [
-       {"kind": "face", "name": "tip", "point": [0.2, 0, 0.01],
-        "normal": [0, 0, 1], "u": [1, 0, 0],
-        "u0": -0.02, "u1": 0, "v0": -0.01, "v1": 0.01}
-     ]},
-    {"name": "Weight", "kind": "slide", "position": [0.173205, 0, -0.1],
-     "axis": [0, 0, -1], "mass": 0.2}
+    {
+      "name": "Frame",
+      "kind": "fixed",
+      "mesh": "frame.stl",
+      "guides": [
+        {
+          "kind": "face", "name": "pad",
+          "point": [0.175, 0, 0.1086603], "normal": [0, 0, -1], "u": [1, 0, 0],
+          "u0": -0.025, "u1": 0.025, "v0": -0.015, "v1": 0.015
+        }
+      ]
+    },
+    {
+      "name": "Lever",
+      "kind": "hinge",
+      "mesh": "lever.stl",
+      "axis": [0, 1, 0],
+      "mass": 0.5,
+      "com": [0.1, 0, 0],
+      "inertia": [[3.3e-5, 0, 0], [0, 0.00168, 0], [0, 0, 0.00168]],
+      "guides": [
+        {
+          "kind": "face", "name": "tip",
+          "point": [0.2, 0, 0.01], "normal": [0, 0, 1], "u": [1, 0, 0],
+          "u0": -0.02, "u1": 0, "v0": -0.01, "v1": 0.01
+        }
+      ]
+    },
+    {
+      "name": "Weight",
+      "kind": "slide",
+      "position": [0.173205, 0, -0.1],
+      "axis": [0, 0, -1],
+      "mass": 0.2
+    }
   ],
+
   "drives": [
-    {"body": "Lever", "type": "motor", "stall_torque": 1.5,
-     "noload_speed": 6, "duty": [[0, -1], [1, -1]]}
+    {
+      "body": "Lever",
+      "type": "motor",
+      "stall_torque": 1.5,
+      "noload_speed": 6,
+      "duty": [[0, -1], [1, -1]]
+    }
   ],
+
   "scenario": {
-    "duration": 1.0, "output_rate": 100,
-    "stops": [{"body_a": "Frame", "face_a": "pad",
-               "body_b": "Lever", "face_b": "tip"}]
+    "duration": 1.0,
+    "output_rate": 100,
+    "stops": [
+      {"body_a": "Frame", "face_a": "pad", "body_b": "Lever", "face_b": "tip"}
+    ]
   },
+
   "solver": {"mode": "tendon"},
+
   "tendons": {
     "cables": [
-      {"name": "cord", "EA": 2000, "diameter": 0.001, "damping": 0.004,
-       "nodes": [
-         {"type": "end", "body": "Lever", "point": [0.2, 0, 0]},
-         {"type": "end", "body": "Weight", "point": [0, 0, 0]}
-       ]}
+      {
+        "name": "cord",
+        "EA": 2000,
+        "diameter": 0.001,
+        "damping": 0.004,
+        "nodes": [
+          {"type": "end", "body": "Lever", "point": [0.2, 0, 0]},
+          {"type": "end", "body": "Weight", "point": [0, 0, 0]}
+        ]
+      }
     ]
   }
 }
