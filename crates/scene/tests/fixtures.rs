@@ -2490,9 +2490,9 @@ fn runners_leave_every_scene_before_them_byte_identical() {
 /// (its meshes and magnet dropped, 0.3 s), on `RED` ([`RED_READ`]): `coupling_lossy_drag_reversal`
 /// (a lossy coupling at backlash, a motor with a duty table, a joint drag, a `fixed` body on a
 /// hinge and a cord between two fixed bodies).  Rung AM.12 adds #29's full scene re-cut with its
-/// trap on its hinge, the same way, on `RED` until its fix in the same rung: `contact_handover_hinged` (a free body on two
-/// contacts, a hinge held by a magnet, a bumper and a joint spring, and a cord between two
-/// fixed bodies).
+/// trap on its hinge, the same way, on `RED` until its fix in the same rung:
+/// `contact_handover_hinged` (a free body on two contacts, a hinge held by a magnet, a bumper
+/// and a joint spring, and a cord between two fixed bodies).
 const EXHIBIT_CASES: [&str; 27] = [
     "belt_hold_slip",
     "contact_border_drop",

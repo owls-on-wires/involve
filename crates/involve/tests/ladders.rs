@@ -1639,8 +1639,8 @@ impl Case for ContactCoplanarFour {
 /// GitHub #29's minimal scene (rung AI.8; triage 0033, AI.0's bin (b): two parallel-normal
 /// contacts on one line), its meshes left out (`--no-check`), at 1000 frames a second: a
 /// `Can` (a free 0.0598 kg solid cylinder, its `band` of radius 16 mm) rolls from rest down
-/// the `shelf`, a face of the fixed `Frame` sloping at 0.149 rad, onto the `plate`, a face of
-/// the fixed `Plate` in the shelf's plane that overlaps it by 2 mm; contacts `shelf` and
+/// the `shelf`, a face of the fixed `Frame` whose slope's sine is 0.149, onto the `plate`, a
+/// face of the fixed `Plate` in the shelf's plane that overlaps it by 2 mm; contacts `shelf` and
 /// `trap`, mu 0.3 each.  The exhibit's 0.6 s is cut to 0.4 s, before the can reaches the
 /// plate's far end (0.4096 s): rounding that border's corner as it falls off is a lone
 /// contact's border, the borders family's (AI.0's), whose halved steps the contacts' record
@@ -1811,9 +1811,10 @@ impl Case for ContactCoplanarHandover {
 /// GitHub #29's full scene re-cut (rung AM.12; triage 0033, scene 100's vending machine): its
 /// trap kept on its hinge, so the shelf's and the plate's faces are on two bodies that move
 /// apart, its meshes, coin, gear train, spiral, pusher and bin dropped (`--no-check`), at 200
-/// frames a second (the examples' runs' cap, `files.rs`'s, left room for one this size).  The `Can` (the exhibit's free 0.0598 kg solid cylinder, its `band` of
-/// radius 16 mm) rolls from rest, its line 8 mm behind the shelf's front border, down the
-/// `shelf` of the fixed `Frame` (sloping at 0.149 rad) onto the `plate` of `Trap`, the
+/// frames a second (the examples' runs' cap, `files.rs`'s, left room for one this size).  The
+/// `Can` (the exhibit's free 0.0598 kg solid cylinder, its `band` of radius 16 mm) rolls from
+/// rest, its line 8 mm behind the shelf's front border, down the `shelf` of the fixed `Frame`
+/// (its slope's sine 0.149, the shelf's normal's x) onto the `plate` of `Trap`, the
 /// exhibit's 28.8 g door on a `hinge` about y 20 mm under the plate's point, held shut by its
 /// magnet `latch`, its seat `seat` (a bumper whose preload balances the magnet) and its
 /// `opener` joint spring, all three the exhibit's.  The plate lies in the shelf's plane and
