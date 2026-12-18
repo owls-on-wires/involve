@@ -1424,7 +1424,9 @@ fn a_telemetry_file_that_cannot_be_written_is_said_and_the_run_goes_on() {
 /// item 1) both attempts: the rigid step's at the halving's floor, and its regularized
 /// fallback's, tried there after the rescue (`Solver::regularize`), each its worst row in the
 /// same words: its kind and element by the scene's names, its residual, and its ratio to
-/// float64's floor, which a residual that is real (not roundoff) leaves above 1.
+/// float64's floor, which a residual that is real (not roundoff) leaves above 1; since rung
+/// AM.11 the rigid step's row, a coupling's loss row stalled at its box's corner, says the
+/// corner in place of the ratio.
 ///
 /// The scene is GitHub #10's worm turntable (`tests/stall/worm_overhauled.json`, exhibit
 /// 0014's full scene written fresh from its numbers, its meshes left out: no body has a
@@ -1480,14 +1482,15 @@ fn a_stop_that_does_not_converge_names_its_worst_row() {
         .parse()
         .unwrap_or_else(|_| panic!("the residual: {tail}"));
     assert!(resid > 0.0 && resid.is_finite(), "{tail}");
-    let ratio = floor
-        .strip_prefix("not at float64's floor (")
-        .and_then(|r| r.strip_suffix(" times it)"))
-        .unwrap_or_else(|| panic!("the floor: {tail}"));
-    let ratio: f64 = ratio
-        .parse()
-        .unwrap_or_else(|_| panic!("the ratio: {tail}"));
-    assert!(ratio > 1.0, "{tail}");
+    // (rung AM.11) the loss row stalls at its box's corner, the worm still turning: the corner's
+    // words in place of the floor ratio, 2.17e15 there, which said nothing (rung AM.5's record)
+    assert_eq!(
+        floor,
+        "at its friction's corner (its stick and its slip leave the same residual, body \"Worm\" \
+         turning): a lossy mesh past its bound with a friction on its other side, which neither \
+         newton_tol nor a smaller step settles (docs/model.md, \"A lossy mesh under a drag\")",
+        "the rigid step's words: {tail}"
+    );
     // docs/model.md ("The step") quotes this run's row, its words between "its worst row is "
     // and ", residual", in a code span broken across lines: the page holds them as the run
     // prints them (ground rule 9)

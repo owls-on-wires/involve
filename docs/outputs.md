@@ -677,7 +677,12 @@ scene's names, its residual and its ratio to float64's floor (model.md,
 "The step"), or, for a row whose residual is its whole load (since
 1.27.0), `residual R, its whole load: an active-set cycle (the row's
 force set and released in turn), which a larger newton_tol or a smaller
-step (tendons.settings) may settle`; a refused start says
+step (tendons.settings) may settle`, or, for a coupling's loss row
+stalled at its friction's corner (since 1.27.0), `residual R, at its
+friction's corner (its stick and its slip leave the same residual, body
+"A" turning): a lossy mesh past its bound with a friction on its other
+side, which neither newton_tol nor a smaller step settles (docs/model.md,
+"A lossy mesh under a drag")`; a refused start says
 `refused to start` and lists what refused it. With the design check
 enforced (`--design`), its WARN findings are notes here.
 

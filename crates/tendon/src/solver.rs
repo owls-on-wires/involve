@@ -6047,7 +6047,51 @@ impl Solver {
         };
         let ratio = crate::linalg::row_floor(jm, x, &fixed, at).map_or(f64::NAN, |f| big / f);
         let (kind, element) = self.row_element(at, &ctx.free, r.len());
-        Stall::of(kind, element, (r[at], x.get(at).copied()), ratio)
+        let mut st = Stall::of(kind, element, (r[at], x.get(at).copied()), ratio);
+        if kind == "coupling loss" {
+            let j = at - self.loss_base(ctx.free.len());
+            st.corner = self.loss_corner(j, r[at], ev, ctx);
+        }
+        st
+    }
+
+    /// The first row of the loss block (rung U.4) in a step of `nf` free rates: the row
+    /// `Solver::row_element` reads its blocks from.
+    fn loss_base(&self, nf: usize) -> usize {
+        let md = &self.model;
+        nf + md.ns + md.stops.len() + md.fric.len() + self.rz.len() + md.couplings.len()
+    }
+
+    /// Whether the loss row `row` (in `Model::lossy`), stalled with residual `r_j`, stands at the
+    /// corner of its box (rung AM.11, GitHub #10, triage 0014; `docs/model.md`, "A lossy mesh
+    /// under a drag"): the rigid step's box row on a free a (`Solver::loss_rows`), `r_j` its
+    /// stick arm's `kf v_a` or its slip arm's `f - B sign(tr)` to the bit, a's rate not at rest,
+    /// and the trial `tr = f - kf v_a` at its bound `B` within a tenth of `r_j`: there the two
+    /// arms differ by `| |tr| - B |` alone, so each leaves the residual the other does to a
+    /// tenth, and neither arm's Newton step lowers it.  Its body a's name where it does, for
+    /// the stop's words ([`Stall::said`]).
+    ///
+    /// Measured (rung AM.11's record): the case `coupling_lossy_drag_reversal` stalls on its
+    /// stick arm with the trial 1.9e-10 inside a bound of 1.23e-3 against a residual of
+    /// 2.98e-8; #10's full scene at 1.343513 s with it 6.2e-6 inside 4.22e-2 against 4.51e-3;
+    /// the case at `newton_tol` 1e-6 on its slip arm, 1.3e-7 outside against 3.6e-5.
+    fn loss_corner(&self, row: usize, r_j: f64, ev: &Eval, ctx: &Ctx) -> Option<String> {
+        let md = &self.model;
+        let &k = md.lossy.get(row)?;
+        let cp = &md.couplings[k];
+        if self.soft.is_some() || ctx.presi.contains(&cp.a) || !ctx.free.contains(&cp.a) {
+            return None;
+        }
+        let mt = self.train_masses(&ctx.free);
+        let kf = mt[cp.a].max(1e-12) / ctx.h;
+        let (force, rate) = (ev.fl[row], ev.v1[cp.a]);
+        let tr = force - kf * rate;
+        let bound = cp.loss * (cp.rho * ev.lc[k]).abs();
+        let stick = kf * rate;
+        let slip = force - bound * 1.0f64.copysign(tr);
+        let arm = r_j.to_bits() == stick.to_bits() || r_j.to_bits() == slip.to_bits();
+        (arm && rate != 0.0 && r_j != 0.0 && (tr.abs() - bound).abs() <= 0.1 * r_j.abs())
+            .then(|| self.coord_name(cp.a))
     }
 
     /// Records the stalled Newton's worst row for the stop's message (rung AJ.1), at the
@@ -10038,9 +10082,14 @@ pub(crate) struct Stall {
     /// bound to the last double), where the stick arm `r = kf v_a` and the slip arm
     /// `r = f + B` leave the same residual; the stop reads the stick arm, a rate's residual
     /// over 4 ulps of that rate (rung AM.5's attempt 2, a probe of the arms and the stall's
-    /// floor 2.07e-18, `4 kf ulp(v_a)`, in `INVOLVE_TELEMETRY`).  Its own words wait for rung
-    /// AM.11, the lossy mesh under a drag.
+    /// floor 2.07e-18, `4 kf ulp(v_a)`, in `INVOLVE_TELEMETRY`).  Its own words are
+    /// [`Stall::corner`]'s (rung AM.11).
     cycle: bool,
+    /// Where a coupling's loss row stalled at the corner of its box (rung AM.11,
+    /// `Solver::loss_corner`): its body a, which is still turning.  The stick and the slip
+    /// leave the same residual there, so neither is the step's answer and the floor ratio says
+    /// nothing; the message names the corner and the page's section instead ([`Stall::said`]).
+    corner: Option<String>,
 }
 
 /// Whether a row of kind `kind` (`Solver::row_element`'s word) has the force it carries for its
@@ -10063,6 +10112,7 @@ impl Stall {
             resid: r_i.abs(),
             ratio,
             cycle,
+            corner: None,
         }
     }
 
@@ -10076,10 +10126,21 @@ impl Stall {
     /// at float64's floor (Q times it)`; for a row whose residual is its whole load (rung AM.5,
     /// [`Stall::cycle`]) `residual R, its whole load: an active-set cycle (...), which a larger
     /// newton_tol or a smaller step (tendons.settings) may settle`, in place of the ratio that
-    /// says nothing there.
+    /// says nothing there; for a loss row at its box's corner (rung AM.11, [`Stall::corner`])
+    /// `residual R, at its friction's corner (its stick and its slip leave the same residual,
+    /// body "A" turning): a lossy mesh past its bound with a friction on its other side, which
+    /// neither newton_tol nor a smaller step settles (docs/model.md, "A lossy mesh under a
+    /// drag")`.
     fn said(&self) -> String {
         let g = |v: f64| involve_scene::json::py_format_g(v, 3);
-        let floor = if self.cycle {
+        let floor = if let Some(a) = &self.corner {
+            format!(
+                "at its friction's corner (its stick and its slip leave the same residual, {a} \
+                 turning): a lossy mesh past its bound with a friction on its other side, which \
+                 neither newton_tol nor a smaller step settles (docs/model.md, \"A lossy mesh \
+                 under a drag\")"
+            )
+        } else if self.cycle {
             "its whole load: an active-set cycle (the row's force set and released in turn), \
              which a larger newton_tol or a smaller step (tendons.settings) may settle"
                 .to_string()

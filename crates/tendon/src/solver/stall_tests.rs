@@ -186,6 +186,7 @@ fn stall_message_says_the_row_its_residual_and_the_floor() {
         resid: 3.21e-5,
         ratio: 4500.0,
         cycle: false,
+        corner: None,
     };
     assert_eq!(
         above.said(),
@@ -198,6 +199,7 @@ fn stall_message_says_the_row_its_residual_and_the_floor() {
         resid: 2e-8,
         ratio: 0.5,
         cycle: false,
+        corner: None,
     };
     assert_eq!(
         at.said(),
@@ -409,4 +411,139 @@ fn stall_row_reads_the_cycle_on_the_rows_own_load() {
             )
         );
     }
+}
+
+/// Rung AM.11's model (GitHub #10's worm turntable, exhibit 0014, cut to its mesh): a worm
+/// `Worm` (a hinge about x) turning a table `Table` (a hinge about y) through a typed ratio of
+/// 0.04 at an efficiency of 0.3 (c = 1 / 0.3 - 1, self-locking) and backlash 0, so the mesh is
+/// seated at every iterate and its loss row is the box of a free a (`Solver::loss_rows`).  No
+/// drive and no gravity, and one slack cord between two fixed bodies (a tendons section holds
+/// one): the step's unknowns are the two rates, the coupling's force and its loss.
+const CORNER: &str = r#"{"involve_scene": 16,
+ "bodies": [
+  {"name": "Frame", "kind": "fixed"},
+  {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
+  {"name": "Worm", "kind": "hinge", "position": [0, -0.007, 0.1025], "axis": [1, 0, 0],
+   "mass": 0.00234, "inertia": [[2.92e-8, 0, 0], [0, 1.27e-7, 0], [0, 0, 1.27e-7]]},
+  {"name": "Table", "kind": "hinge", "position": [0, 0, 0.12], "axis": [0, 1, 0], "mass": 0.064,
+   "inertia": [[3.5e-5, 0, 0], [0, 7e-5, 0], [0, 0, 3.5e-5]]}
+ ],
+ "scenario": {"gravity": [0, 0, 0], "duration": 0.1, "output_rate": 100},
+ "solver": {"mode": "tendon"},
+ "tendons": {
+  "cables": [{"name": "cord", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+              "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.9]},
+                        {"type": "end", "body": "Anchor", "point": [0, 0, 0.9]}]}],
+  "couplings": [{"name": "worm", "body_a": "Worm", "body_b": "Table", "ratio": 0.04,
+                 "efficiency": 0.3, "backlash": 0}],
+  "settings": {"step": 0.0001}}}"#;
+
+/// Rung AM.11's pass line (GitHub #10, triage 0014): a coupling's loss row stalled at the
+/// corner of its box, the worm still turning, says so: its residual, the corner, the worm, and
+/// the page's section, in place of the floor ratio (about 1e15 there by the same arithmetic as
+/// a cycle's, rung AM.5's record).  The iterates are the step's own system at the worm turning
+/// back at 0.06 rad/s (`ladders`' `coupling_lossy_drag_reversal` stalls at 4e-7 rad/s, #10's
+/// full scene at 0.0603) with the mesh carrying 0.0132 N m (the case's, `|lc|` at its stop):
+/// the trial `f - kf v_a` a millionth of the bound inside it (the stick arm) and outside it (the
+/// slip arm) are corners; half the bound inside it, the stick arm far from the slip's residual,
+/// is not, and keeps the floor ratio's words; so is a loss row on a given worm (no box).
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the step's quantities, named as in loss_rows' doc"
+)]
+fn a_loss_row_stalled_at_its_boxs_corner_names_the_corner() {
+    let sc = involve_scene::Scene::parse(CORNER, None).unwrap_or_else(|e| panic!("{e}"));
+    sc.validate().unwrap_or_else(|e| panic!("{e}"));
+    let md = Model::new(&sc, None).unwrap_or_else(|e| panic!("{e}"));
+    let mut sol = Solver::new(md).unwrap_or_else(|e| panic!("{e}"));
+    let nq = sol.model.nq();
+    let h = sol.model.h;
+    let ctx = super::Ctx {
+        free: (0..nq).collect(),
+        presi: Vec::new(),
+        qp: Vec::new(),
+        vp: vec![0.0; nq],
+        h,
+        t1: sol.t + h,
+        gref: Vec::new(),
+        mom0: Vec::new(),
+    };
+    let fl = sol.loss_base(nq);
+    let lc = fl - 1;
+    let worm = sol.model.couplings[0].a;
+    let n = fl + 1;
+    let (v, load) = (-0.06, -0.0132);
+    let c = &sol.model.couplings[0];
+    let bound = c.loss * (c.rho * load).abs();
+    // the stick's k from the stick arm itself: f = 0 is inside the bound at this load
+    let x0 = {
+        let mut x = vec![0.0; n];
+        x[worm] = v;
+        x[lc] = load;
+        x
+    };
+    let (r0, _, _) = sol.system(&x0, &ctx).unwrap_or_else(|e| panic!("{e}"));
+    let kf = r0[fl] / v;
+    println!("kf {kf:e} kg m^2/s, bound {bound:e} N m, kf v {:e}", kf * v);
+    assert!((kf * v).abs() < bound, "f = 0 is on the stick arm");
+    let stall = |sol: &mut Solver, f: f64| {
+        let mut x = x0.clone();
+        x[fl] = f;
+        let (r, jm, ev) = sol.system(&x, &ctx).unwrap_or_else(|e| panic!("{e}"));
+        let only: Vec<f64> = (0..n).map(|i| if i == fl { r[i] } else { 0.0 }).collect();
+        let st = sol.stall_row(&only, &jm, &x, &ev, &ctx);
+        println!(
+            "f {f:e}: trial {:e} against the bound, r {:e}: {}",
+            f - kf * v,
+            r[fl],
+            st.said()
+        );
+        st
+    };
+    let corner = ", at its friction's corner (its stick and its slip leave the same residual, body \
+                  \"Worm\" turning): a lossy mesh past its bound with a friction on its other \
+                  side, which neither newton_tol nor a smaller step settles (docs/model.md, \"A \
+                  lossy mesh under a drag\")";
+    for (arm, share) in [("stick", 1.0 - 1e-6), ("slip", 1.0 + 1e-6)] {
+        let st = stall(&mut sol, kf * v - share * bound);
+        assert_eq!(st.kind, "coupling loss", "{arm}: the row stall_row picked");
+        assert_eq!(st.corner.as_deref(), Some("body \"Worm\""), "{arm}");
+        assert!(!st.cycle, "{arm}: its residual is a rate's, not its load");
+        assert_eq!(
+            st.said(),
+            format!(
+                ": its worst row is the coupling loss row of coupling \"worm\", residual {}{corner}",
+                involve_scene::json::py_format_g(st.resid, 3)
+            ),
+            "{arm}"
+        );
+    }
+    // half the bound inside it: the stick arm's kf v against a slip residual of half the bound
+    let inside = stall(&mut sol, kf * v - 0.5 * bound);
+    assert_eq!(inside.corner, None, "half the bound inside it");
+    assert!(
+        inside.said().contains("float64's floor"),
+        "{}",
+        inside.said()
+    );
+    // the worm given (a table drive): its loss row is the slip at the given rate's sign, no box
+    let given = super::Ctx {
+        free: (0..nq).filter(|&i| i != worm).collect(),
+        presi: vec![worm],
+        qp: vec![sol.q[worm] + h * v],
+        vp: (0..nq).map(|i| if i == worm { v } else { 0.0 }).collect(),
+        ..ctx
+    };
+    let fl_g = sol.loss_base(given.free.len());
+    let mut x = vec![0.0; fl_g + 1];
+    x[fl_g - 1] = load;
+    x[fl_g] = kf * v - (1.0 - 1e-6) * bound;
+    let (r, jm, ev) = sol.system(&x, &given).unwrap_or_else(|e| panic!("{e}"));
+    let only: Vec<f64> = (0..r.len())
+        .map(|i| if i == fl_g { r[i] } else { 0.0 })
+        .collect();
+    let st = sol.stall_row(&only, &jm, &x, &ev, &given);
+    assert_eq!(st.kind, "coupling loss", "given: the row stall_row picked");
+    assert_eq!(st.corner, None, "given: no box, no corner");
 }
