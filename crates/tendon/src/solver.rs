@@ -5630,12 +5630,7 @@ impl Solver {
         };
         let ratio = crate::linalg::row_floor(jm, x, &fixed, at).map_or(f64::NAN, |f| big / f);
         let (kind, element) = self.row_element(at, &ctx.free, r.len());
-        Stall {
-            kind,
-            element,
-            resid: big,
-            ratio,
-        }
+        Stall::of(kind, element, (r[at], x.get(at).copied()), ratio)
     }
 
     /// Records the stalled Newton's worst row for the stop's message (rung AJ.1), at the
@@ -9496,9 +9491,42 @@ pub(crate) struct Stall {
     /// `resid` over the row's own floor (`crate::linalg::row_floor`): at float64's floor where
     /// at most 1; NaN where the floor could not be read.
     ratio: f64,
+    /// Whether the residual is the row's whole load (rung AM.5, GitHub #40's deadbeat clock,
+    /// exhibit 0046): a load row ([`load_row`]) whose residual is its own unknown to the bit,
+    /// nonzero, the `r = l` side of a law's `min(g - g_ref, gam l)` (or a loss row's `r = f`,
+    /// a stop's, a contact's or a friction row's open branch).  Newton on that branch, whose
+    /// row is linear with 1 on its unknown, sets the load to 0 in one full step, so a last
+    /// iterate that still carries it has the row classified open with the force it was given
+    /// as engaged: the active set has not settled.  Its floor ratio is then the load over a
+    /// few doubles of itself, about `1 / (4 eps)` = 1.1e15 whatever the row (0046's 1.5e15,
+    /// 0014's 2.17e15), which says nothing; the message names the cycle and its remedies
+    /// instead ([`Stall::said`]).
+    cycle: bool,
+}
+
+/// Whether a row of kind `kind` (`Solver::row_element`'s word) has the force it carries for its
+/// unknown (rung AM.5): every kind but a momentum row (a rate), a node row (a material
+/// coordinate) and a runner row (a runner's place and turn).
+fn load_row(kind: &str) -> bool {
+    !matches!(kind, "momentum" | "node" | "runner")
 }
 
 impl Stall {
+    /// The stalled worst row of kind `kind` and element `element`, its residual `r_i` and the
+    /// iterate's own entry `x_i` on its row (None past the iterate), and its ratio to its floor
+    /// (rung AM.5: [`Stall::cycle`] read here, where `Solver::stall_row` and the tests meet).
+    fn of(kind: &'static str, element: String, (r_i, x_i): (f64, Option<f64>), ratio: f64) -> Self {
+        let cycle =
+            load_row(kind) && r_i != 0.0 && x_i.is_some_and(|x| x.to_bits() == r_i.to_bits());
+        Stall {
+            kind,
+            element,
+            resid: r_i.abs(),
+            ratio,
+            cycle,
+        }
+    }
+
     /// `the <kind> row of <element>` (rung AI.4: the regularized step's event says the rigid
     /// attempt's worst row in the stop's words).
     fn row(&self) -> String {
@@ -9506,10 +9534,17 @@ impl Stall {
     }
 
     /// The message's tail: `: its worst row is the <kind> row of <element>, residual R, (not)
-    /// at float64's floor (Q times it)`.
+    /// at float64's floor (Q times it)`; for a row whose residual is its whole load (rung AM.5,
+    /// [`Stall::cycle`]) `residual R, its whole load: an active-set cycle (...), which a larger
+    /// newton_tol or a smaller step (tendons.settings) settles`, in place of the ratio that
+    /// says nothing there.
     fn said(&self) -> String {
         let g = |v: f64| involve_scene::json::py_format_g(v, 3);
-        let floor = if self.ratio.is_finite() {
+        let floor = if self.cycle {
+            "its whole load: an active-set cycle (the row's force set and released in turn), \
+             which a larger newton_tol or a smaller step (tendons.settings) settles"
+                .to_string()
+        } else if self.ratio.is_finite() {
             let at = if self.ratio <= 1.0 { "at" } else { "not at" };
             format!("{at} float64's floor ({} times it)", g(self.ratio))
         } else {
