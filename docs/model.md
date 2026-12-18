@@ -3931,13 +3931,17 @@ its escapement's `exit` law is locked on a dead face, carrying 4.08e-5
 N m, as the winding dog lets go at 7.1678 s. At the default
 `newton_tol` the step there stalls with the law row's residual its
 load. With `strict` the run stops so, the message naming the cycle.
-Without it the regularized step takes that step and one more later,
-and the run ends at four times the wall time the scene takes at a
-hundred times the default. At ten times the default it runs with no
-regularized step, a few steps rescued; at a hundred times it runs rigid
-with none. At half its step and the default tolerance it stops instead,
-at 4.5868 s, on the same cycle on its `entry` law, its regularized step
-too (as on 1.26.0), so the tolerance is the remedy to try first. The
+Without it the regularized step takes that step, and the run ends at
+about two and a half times the wall time the scene takes at a hundred
+times the default (four times on 1.26.0, whose steps also went down the
+halving tree on the clock's law rows at their float floor, "A follower
+held at a fine step"). At ten times the default it runs with no
+regularized step; at a hundred times it runs rigid with none. At half
+its step and the default tolerance it stopped on 1.26.0, at 4.5868 s, on
+the same cycle on its `entry` law, its regularized step too; since
+1.27.0 it runs to its end, the law rows let off at their floor, but at
+some forty times the control's wall time, so the tolerance is the
+remedy to try first. The
 worm turntable above is not such a stop, and the tolerance does not
 decide it. Its Newton crawls onto the corner of the mesh's loss row, the
 trial force at its bound to the last double, where the row's stick side
