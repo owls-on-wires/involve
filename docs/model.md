@@ -1227,7 +1227,24 @@ nothing to twice the load, the contact opening one step in four, the
 thread booking a third of its work): `tests/ladders/screw_contact_heavy` is
 that screw, now raising its ram at the steady push W and the thread's
 friction W r (tan(lambda + phi) - tan(lambda)) over r tan(lambda) on the
-travel at every frame. A stop's, a coupling's, a loop's
+travel at every frame. Lowering is bounded: while the contact is closed
+its push carries the ram's momentum, so the thread is a screw of mass
+m + M, M the ram's mass on the travel, and past the Painleve bound below
+with m + M in it, M over `M* = I (1 + mu_eff tan(lambda)) / (r^2
+tan(lambda) (mu_eff - tan(lambda))) - m`, a screw lowering its ram (the
+thread's friction against the push, whose net force on the travel then
+points back at the ram) has no single step. The closed pair's mass on
+the travel is negative there, each step's departure from the steady
+push grows, and the contact closes and opens, its strikes' energy in
+`balance`. How far past M* a run goes before it shows depends on the
+step: a coarse step's own damping can carry the lowering through, and a
+finer one cycles. Raising is not touched (the push and its friction both
+resist the travel). A bumper with damping in the contact's place lowers
+the same ram steady: its push is a force of the gap, so the ram's mass
+is not in the thread's normal. The design check warns of a contact past
+M* (its `screw` class, "The design check"). From 1.23.1 to 1.26.0 the
+lagged push left the ram's mass out, and a heavy ram lowered steady at
+the default step and cycled at a finer one. A stop's, a coupling's, a loop's
 or a law's force is not counted. Before 1.23.1 a contact's push was
 left out: a self-locking screw loaded through a contact at its tip read
 the bound of its own weight alone and ran back under the load.
@@ -1556,7 +1573,14 @@ normal W, the thread's friction and the screw's rate the square
 thread's at every frame, one close and no open),
 `a_contacts_push_on_a_thread_is_a_column_on_its_normal` (the bound's
 column on the contact's multiplier against its central difference and
-mu_eff cot(lambda));
+mu_eff cot(lambda)),
+`a_screw_lowering_through_a_contact_holds_inside_its_painleve_bound`
+(the case's screw lowering: a ram of half M* steady at the lowering
+friction and rate, the case's ram past M* opening its contact, and a
+damped bumper in its place steady at the same friction),
+`a_screw_loaded_through_a_contact_past_its_painleve_bound_is_warned`
+(the design check's WARN a part in a million over M* and none a part in
+a million under);
 the joints' reactions (since 1.17.0):
 `every_ladder_case_holds` (`tests/ladders/chain_reactions`, a two-link
 chain's reactions at each hinge against its statics;
@@ -4656,6 +4680,17 @@ The classes, each with its rule:
   note says it would hold the load undriven). Region
   `screw NAME: self-locking`. A frictionless thread never locks; a
   `pitch` of zero or a `hand` not named the scene's reader refuses first.
+  WARN (since 1.27.0, GitHub #35) a screw loaded through a contact by a
+  body of one coordinate on the world (a ram on a slide, an arm on a
+  hinge), no drive prescribing either, past the thread's Painleve bound
+  with that body's mass in it: the body's generalised mass carried onto
+  the screw's travel by the contact's rates at the lay, M, over `M*`
+  ("Friction at a joint", the screw's thread), where a lowering with the
+  contact closed has no single step; its adjustment is a bumper with
+  damping in the contact's place, or the load under M*. The check cannot
+  tell a raise, which is steady, from a lowering, so it warns of either;
+  a body in a chain, or a load the push reaches through other bodies, is
+  not followed. Region `screw NAME: contact CONTACT`.
   WARN (since 1.23.0) a screw's drawn thread `diameter` (its
   `tendons.joints[]` entry's) at or under twice its mean `radius`: a
   thread's outer diameter is over its mean one; region `screw NAME:
@@ -4893,6 +4928,7 @@ and `tests/design/spring/above_solid`),
 `a_thread_self_locks_at_and_under_its_friction_angle`,
 `a_self_locking_screw_is_noted_with_its_motor_and_warned_without_one`,
 `a_self_locking_screws_note_names_what_its_drive_does`,
+`a_screw_loaded_through_a_contact_past_its_painleve_bound_is_warned`,
 `each_display_warn_has_its_fixture_pair` (the fixture pairs
 `tests/design/display/teeth_off` and `tests/design/display/teeth_fit`,
 `tests/design/display/module_off` and `tests/design/display/module_fit`,
