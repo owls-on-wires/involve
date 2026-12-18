@@ -1399,7 +1399,18 @@ against the motion, and zero where the rate is at rest: within its stick
 row's own reach (`|k v| < newton_tol`, k the row's `m / h`), or within
 float64's floor of the rate, `solver.floor_ulps` (4) doubles of each
 coordinate it reads over the step (the rows that hold a body still read
-its place, so a rate at rest resolves no finer than that). The rows that
+its place, so a rate at rest resolves no finer than that), or (since
+1.27.0) within the rate the rows that fix it resolve: each such row's
+gap read to the same floor, its found points' and its coordinates'
+doubles over the step, carried onto the friction's rate through the
+rows' share of it. The stick's reach shrinks with the step and the rate
+the fixing rows leave at rest does not, so at a fine step the rule read
+that roundoff's sign and the friction took its bound one way, nothing
+or its bound the other way frame by frame (a sear's hold at a fine step,
+GitHub #34, its push changing with it); judged against the fixing rows'
+floor, the hold reads the same at every step. Their Newton tolerance is
+not counted: a hold creeps within it with a direction, and the friction
+resists that creep (a turnstile's head held on its face). The rows that
 fix the rate carry the load; where they are still singular (a loop at
 its dead point) the least-norm split shares it. The order is fixed: the
 lossy meshes nearest the load first (a held train's split, below), then
@@ -1557,7 +1568,11 @@ where its stop and its push hold the lever; `tests/ladders/dead_point_rub`,
 rocker breaks away, no step regularized; `tests/ladders/coupling_brake_rest`,
 the bicycle's wheel at its scene's fine Newton tolerance, its drags slipping at
 their bounds while it rolls and nothing once its brake holds it, the
-brake's friction the hill's through the coupling, no step regularized),
+brake's friction the hill's through the coupling, no step regularized;
+`tests/ladders/determined_rest_fine_step`, #34's sear and hammer at a
+fine step, the hook's friction nothing and its push the load's moment
+over its lever at every frame, the hammer's rate within its normal's
+floor),
 `a_press_with_no_law_keeps_its_box_rows` (the second judgement only
 where a law row is engaged: the invariant tester's scenes of presses
 alone, none past its halved share at its step or a finer one),
