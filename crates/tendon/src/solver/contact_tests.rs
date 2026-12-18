@@ -1405,3 +1405,145 @@ fn a_contacts_push_on_a_thread_is_a_column_on_its_normal() {
         "the column {col} and its difference {fd} against mu_eff cot(lambda) = {want}"
     );
 }
+
+/// `tests/ladders/screw_contact_heavy`'s text with the motor's duty from
+/// 0.06 s reversed (the screw lowering its ram), the ram's mass `mass`, and,
+/// with `bumper` (N s/m), its contact replaced by a bumper of the exhibit's
+/// control's form: 2e7 N/m from inside the screw's tip to the ram's foot,
+/// laid at the load's push.
+fn lowering(mass: f64, bumper: Option<f64>) -> involve_scene::Scene {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/ladders");
+    let text = std::fs::read_to_string(root.join("screw_contact_heavy/scene.json")).unwrap();
+    let mut t = text
+        .replace("0.06,\n     1\n", "0.06,\n     -1\n")
+        .replace("0.3,\n     1\n", "0.3,\n     -1\n")
+        .replace("\"mass\": 50.0", &format!("\"mass\": {mass:?}"));
+    assert_eq!(
+        t.matches("-1\n").count(),
+        text.matches("-1\n").count() + 2,
+        "the duty reversed"
+    );
+    if let Some(c) = bumper {
+        let at = t.find("\"contacts\": [").unwrap();
+        let end = at + t[at..].find("\n  ]").unwrap() + "\n  ]".len();
+        t.replace_range(at..end, "\"contacts\": []");
+        t = t.replacen(
+            "\"tendons\": {",
+            &format!(
+                "\"tendons\": {{\"forces\": [{{\"name\": \"lift\", \"kind\": \"bumper\", \
+                 \"body_a\": \"Screw\", \"point_a\": [0, 0, 0.03], \"body_b\": \"Ram\", \
+                 \"point_b\": [0, 0, 0], \"stiffness\": 2e7, \"damping\": {c:?}, \"preload\": \
+                 360.0, \"size\": 0.008}}],"
+            ),
+            1,
+        );
+    }
+    involve_scene::Scene::parse(&t, None).unwrap()
+}
+
+/// Rung AM.10, attempt 2 (attempt 1's verifier's defect 1): the bound of a
+/// contact's push in a thread's normal.  With the push a column of the step,
+/// the ram's mass is in the thread's normal while the contact is closed, so
+/// the thread is a screw of mass m + M inside or outside the model's
+/// Painleve bound (`thread_fric`), which fails past
+/// `M* = I (1 + mu_eff tan(lambda)) / (r^2 tan(lambda) (mu_eff - tan(lambda))) - m`
+/// (3.365 kg on the case's screw; the design check's WARN,
+/// `a_screw_loaded_through_a_contact_past_its_painleve_bound_is_warned`).
+/// The case's screw lowering its ram (the duty -1 from 0.06 s), at every
+/// step from 0.105 s:
+///
+/// - a ram of M* / 2 (inside the bound) lowers steady: the tip's normal W,
+///   the thread's friction on the travel `mu_eff N / sin(lambda)` with N = W
+///   / (cos(lambda) (1 + `mu_eff` tan(lambda))) (611.159584 N), the rate the
+///   motor's line at the lowering torque W r tan(phi - lambda);
+/// - the case's 50 kg (outside) does not: the contact opens, the WARN's
+///   prediction (should the step ever settle it, this fails and the WARN
+///   and the page are to be changed with it);
+/// - a bumper with the exhibit's control's damping in the contact's place
+///   lowers the 50 kg steady at the same friction and rate: its push a
+///   force of the gap, the ram's mass is not in the thread's normal.
+#[test]
+fn a_screw_lowering_through_a_contact_holds_inside_its_painleve_bound() {
+    use std::f64::consts::PI;
+    let sc = lowering(50.0, None);
+    let md = Model::new(&sc, None).unwrap();
+    let screw = md.bodies.iter().position(|b| b.name == "Screw").unwrap();
+    let fi = md.fric.iter().position(|f| f.body == screw).unwrap();
+    let th = md.fric[fi].thread.unwrap();
+    let mu = md.fric[fi].mu;
+    let qs = md.bodies[screw].dof().unwrap();
+    let b = &md.bodies[screw];
+    let p = 2.0 * PI / md.bodies[screw].turn().unwrap().abs();
+    let r = p / (2.0 * PI * th.tan);
+    let i = (b.gmass - b.mass) * (p / (2.0 * PI)).powi(2);
+    let star = i * (1.0 + mu * th.tan) / (r * r * th.tan * (mu - th.tan)) - b.mass;
+    let w = 360.0;
+    let friction = mu * w / (th.cos * (1.0 + mu * th.tan)) / th.sin;
+    let torque = w * r * (mu.atan() - th.tan.atan()).tan();
+    let motor = md.motor[qs].as_ref().unwrap();
+    let (stall, w0) = (motor.stall, motor.w0);
+    let rate = -w0 * (1.0 - torque / stall) * p / (2.0 * PI);
+    println!(
+        "M* {star:.6} kg; lowering: friction {friction:.9} N, torque {torque:.9} N m, rate \
+         {rate:.12} m/s"
+    );
+    assert!((star - 3.365_187).abs() < 1e-6, "{star}");
+    // every step from 0.105 s: (the tip's normal, or none for a bumper; the thread's
+    // friction; the screw's rate)
+    let walk = |sc: &involve_scene::Scene| {
+        let mut sol = solver(sc);
+        let mut rows: Vec<(Option<f64>, f64, f64)> = Vec::new();
+        sol.advance_until(0.15, &mut |s: &Solver| {
+            if s.t >= 0.105 {
+                rows.push((s.lk.first().copied(), s.ff[fi], s.v[qs]));
+            }
+            None
+        })
+        .unwrap();
+        rows
+    };
+    let inside = walk(&lowering(star / 2.0, None));
+    let worst = |rows: &[(Option<f64>, f64, f64)], k: usize, want: f64| {
+        rows.iter()
+            .map(|x| [x.0.unwrap_or(f64::NAN), x.1, x.2][k] - want)
+            .fold(0.0_f64, |a, d| if d.abs() > a.abs() { d } else { a })
+    };
+    let (dn, df, dv) = (
+        worst(&inside, 0, w),
+        worst(&inside, 1, friction),
+        worst(&inside, 2, rate),
+    );
+    println!(
+        "inside, {:.4} kg: {} steps, the normal off by {dn:.3e} N, the friction by {df:.3e} N, \
+         the rate by {dv:.3e} m/s",
+        star / 2.0,
+        inside.len()
+    );
+    assert!(inside.len() > 400);
+    assert!(
+        dn.abs() <= 1e-9 * w && df.abs() <= 1e-9 * friction && dv.abs() <= 1e-12,
+        "{dn} {df} {dv}"
+    );
+    let outside = walk(&sc);
+    let opens = outside
+        .windows(2)
+        .filter(|x| x[0].0.unwrap_or(0.0) > 0.0 && x[1].0.unwrap_or(0.0) <= 0.0)
+        .count();
+    let far = worst(&outside, 0, w);
+    println!(
+        "outside, 50 kg: {opens} opens over {} steps, the normal off by up to {far:.3e} N",
+        outside.len()
+    );
+    assert!(opens > 0 && far.abs() > w / 2.0, "{opens} {far}");
+    let bumped = walk(&lowering(50.0, Some(4e4)));
+    let (df, dv) = (worst(&bumped, 1, friction), worst(&bumped, 2, rate));
+    println!(
+        "a damped bumper, 50 kg: {} steps, the friction off by {df:.3e} N, the rate by {dv:.3e} \
+         m/s",
+        bumped.len()
+    );
+    assert!(
+        df.abs() <= 1e-8 * friction && dv.abs() <= 1e-12,
+        "{df} {dv}"
+    );
+}

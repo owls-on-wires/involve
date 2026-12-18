@@ -32,6 +32,33 @@
 //!   or a pitch whose lead angle clears the friction angle, `p > 2 pi r
 //!   mu_eff`.
 //!
+//! - **WARN** (rung AM.10, 1.27.0; GitHub #35, triage 0040) a screw loaded
+//!   through a contact by a body of one coordinate on the world (a ram on a
+//!   slide, an arm on a hinge) past its thread's Painleve bound with that
+//!   body's mass in it.  Since 1.27.0 the contact's push is in the thread's
+//!   normal within the step (a column on the contact's multiplier), and
+//!   while the contact is closed the push carries the body's momentum, so
+//!   the thread is a screw of mass m + M, M the body's generalised mass
+//!   carried onto the screw's travel by the contact's rates at the lay,
+//!   `gmass (rate_screw / rate_body)^2` (the ram's mass for a push along
+//!   the axis).  The model refuses a screw alone outside its Painleve bound
+//!   (`involve_tendon::model`'s `thread_fric`, `mu_eff tan(lambda) |m r^2 -
+//!   I| < tan(lambda)^2 m r^2 + I`); with m + M in it the bound fails past
+//!   `M* = I (1 + mu_eff tan(lambda)) / (r^2 tan(lambda) (mu_eff -
+//!   tan(lambda))) - m`, and lowered with the contact closed (the thread's
+//!   friction against the push, whose net force on the travel then points
+//!   back at the load) the closed pair's mass on the travel is negative:
+//!   the step has no single answer and the contact closes and opens
+//!   (`a_screw_lowering_through_a_contact_holds_inside_its_painleve_bound`).
+//!   Raising, the push and its friction both resist the travel and the run
+//!   is steady (`tests/ladders/screw_contact_heavy`).  A WARN, not a
+//!   REFUSE: the check cannot tell a raise from a lowering, and a coarse
+//!   step's own damping may carry a lowering through.  Its adjustment is a
+//!   bumper with damping in the contact's place (its push a force of the
+//!   gap, so the load's mass leaves the thread's normal), or the load under
+//!   M*.  A body in a chain, or one the push reaches through others, is not
+//!   followed.  Region `screw NAME: contact CONTACT`.
+//!
 //! A `pitch` of zero and a `hand` not named are refused by the scene's
 //! reader (rung X.2, `bodies[i].pitch` and `.hand`) before any check runs,
 //! so no rule here repeats them.  A frictionless thread (no `mu`, or a zero
@@ -43,7 +70,9 @@ use std::f64::consts::PI;
 use involve_scene::tendons::TendonJoint;
 use involve_scene::{DriveKind, Kind, Scene};
 
-use crate::{Class, Finding, Findings, Level, deg, mm};
+use crate::stops::RATE_NONE;
+use crate::stroke::Stroke;
+use crate::{Class, Finding, Findings, Level, contacts, deg, mm};
 
 /// A screw's thread as the check reads it: `tan(lambda)` and `mu_eff`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -195,6 +224,95 @@ pub fn check(scene: &Scene, found: &mut Findings, notes: &mut Vec<String>) {
             ))
             .severity(th.mu_eff / th.tan_lead),
         );
+    }
+}
+
+/// The `screw` class's contact rule (module doc, rung AM.10): each contact
+/// between a screw no drive prescribes and a body of one coordinate on the
+/// world no drive prescribes, the body's generalised mass carried onto the
+/// screw's travel by the contact's rates at the lay, and the screw's
+/// Painleve bound with it; a WARN past it.
+pub fn contacts(scene: &Scene, st: &Stroke, found: &mut Findings) {
+    let (md, Some(t)) = (&st.model, &scene.tendons) else {
+        return;
+    };
+    let Some(rest) = st.poses.first() else { return };
+    let moves = |bi: usize| {
+        md.bodies[bi]
+            .dof()
+            .filter(|&q| !st.prescribed.get(q).copied().unwrap_or(true))
+    };
+    for c in &md.contacts {
+        for (si, oi) in [(c.a, c.b), (c.b, c.a)] {
+            let (sb, ob) = (&md.bodies[si], &md.bodies[oi]);
+            let (screw, load) = (&scene.bodies[sb.i], &scene.bodies[ob.i]);
+            if screw.kind != Kind::Screw
+                || !matches!(load.kind, Kind::Slide | Kind::Hinge | Kind::Screw)
+                || load.parent.is_some()
+                || ob.gmass <= 0.0
+            {
+                continue;
+            }
+            let (Some(qs), Some(qo)) = (moves(si), moves(oi)) else {
+                continue;
+            };
+            let Some(th) = t
+                .joints
+                .iter()
+                .filter(|j| j.body == screw.name)
+                .find_map(|j| thread(scene, screw, j))
+            else {
+                continue;
+            };
+            let Some(g0) = contacts::gap_at(c, &rest.poses) else {
+                continue;
+            };
+            let rate = contacts::rates(md, c, &rest.q, &g0);
+            let (rs, ro) = (rate[qs], rate[qo]);
+            if !(rs.abs() > RATE_NONE && ro.abs() > RATE_NONE) {
+                continue;
+            }
+            // the load's mass on the screw's travel, and the screw's own: its mass m and its
+            // inertia I about the axis, from its gmass m + I (2 pi / p)^2
+            let big_m = ob.gmass * (rs / ro).powi(2);
+            let (m, r, tan, mu) = (sb.mass, th.radius, th.tan_lead, th.mu_eff);
+            let i = (sb.gmass - m) * (th.pitch / (2.0 * PI)).powi(2);
+            let mr2 = (m + big_m) * r * r;
+            let (lhs, rhs) = (mu * tan * (mr2 - i).abs(), tan * tan * mr2 + i);
+            if lhs < rhs {
+                continue;
+            }
+            let star = i * (1.0 + mu * tan) / (r * r * tan * (mu - tan)) - m;
+            found.add(
+                Finding::new(
+                    Level::Warn,
+                    Class::Screw,
+                    format!("screw {}: contact {}", screw.name, c.name),
+                    format!(
+                        "screw {} carries {}'s mass through contact {} while it is closed, M = \
+                         {big_m:.4} kg on its travel, and with m + M = {:.4} kg its thread is \
+                         past its Painleve bound: mu_eff tan(lambda) |(m + M) r^2 - I| = {lhs:.4e} \
+                         >= tan(lambda)^2 (m + M) r^2 + I = {rhs:.4e}; when it lowers with the \
+                         contact closed (the thread's friction against the push) the step has \
+                         no single answer and the contact closes and opens; raising it is \
+                         steady",
+                        screw.name,
+                        load.name,
+                        c.name,
+                        m + big_m
+                    ),
+                )
+                .body(&screw.name)
+                .adjust(format!(
+                    "put a bumper with damping in contact {}'s place (its push a force of the \
+                     gap, so {}'s mass leaves the thread's normal), or keep the mass on the \
+                     screw's travel under M* = I (1 + mu_eff tan(lambda)) / (r^2 tan(lambda) \
+                     (mu_eff - tan(lambda))) - m = {star:.3} kg",
+                    c.name, load.name
+                ))
+                .severity(lhs / rhs),
+            );
+        }
     }
 }
 

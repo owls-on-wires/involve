@@ -1008,9 +1008,8 @@ fn a_twisted_segment_is_refused_past_its_max_stretch_and_its_slack_is_noted() {
 /// radius r on it is on the mesh (the start checks' `guides_on_mesh`: a
 /// ladder sleeve's core has no mesh, which they refuse).
 #[expect(
-    clippy::cast_possible_truncation,
     clippy::cast_precision_loss,
-    reason = "an STL's f32 vertices and u32 count, from a few hundred facets"
+    reason = "a facet's angle from its index, of a few hundred"
 )]
 fn core_stl(path: &Path, r: f64, z0: f64, z1: f64, n: usize) {
     assert!(r * (1.0 - (std::f64::consts::PI / n as f64).cos()) < 1e-6);
@@ -1025,9 +1024,19 @@ fn core_stl(path: &Path, r: f64, z0: f64, z1: f64, n: usize) {
         tris.push([[0.0, 0.0, z0], p(i + 1, z0), p(i, z0)]);
         tris.push([[0.0, 0.0, z1], p(i, z1), p(i + 1, z1)]);
     }
+    write_stl(path, &tris);
+}
+
+/// Triangles as a binary STL at `path` (f32 vertices, no normals: the
+/// reader takes them from the winding).
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "an STL's f32 vertices and u32 count, from a few hundred facets"
+)]
+fn write_stl(path: &Path, tris: &[[[f64; 3]; 3]]) {
     let mut b = vec![0u8; 80];
-    b.extend((tris.len() as u32).to_le_bytes());
-    for t in &tris {
+    b.extend(u32::try_from(tris.len()).unwrap().to_le_bytes());
+    for t in tris {
         b.extend([0u8; 12]);
         for v in t {
             for x in v {
@@ -1037,6 +1046,32 @@ fn core_stl(path: &Path, r: f64, z0: f64, z1: f64, n: usize) {
         b.extend([0u8; 2]);
     }
     std::fs::write(path, b).unwrap();
+}
+
+/// A box from `lo` to `hi` as a binary STL at `path`, its 12 facets wound
+/// outward: a face guide on one of its faces is on the mesh.
+fn box_stl(path: &Path, lo: [f64; 3], hi: [f64; 3]) {
+    let c = |i: usize| {
+        [
+            if i & 1 == 0 { lo[0] } else { hi[0] },
+            if i & 2 == 0 { lo[1] } else { hi[1] },
+            if i & 4 == 0 { lo[2] } else { hi[2] },
+        ]
+    };
+    // each face's corners counter-clockwise seen from outside
+    let faces = [
+        [0, 2, 3, 1],
+        [4, 5, 7, 6],
+        [0, 1, 5, 4],
+        [2, 6, 7, 3],
+        [0, 4, 6, 2],
+        [1, 3, 7, 5],
+    ];
+    let tris: Vec<[[f64; 3]; 3]> = faces
+        .iter()
+        .flat_map(|f| [[c(f[0]), c(f[1]), c(f[2])], [c(f[0]), c(f[2]), c(f[3])]])
+        .collect();
+    write_stl(path, &tris);
 }
 
 /// A ladder sleeve case's scene copied into `d` with every fixed body (its
@@ -1834,6 +1869,108 @@ fn a_self_locking_screw_is_noted_with_its_motor_and_warned_without_one() {
         (s(f, "level"), s(f, "region")),
         ("WARN", "screw Nut: self-locking")
     );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Rung AM.10 (GitHub #35, triage 0040; attempt 1's verifier's defect 1): a
+/// screw loaded through a contact by a body of one coordinate on the world
+/// carries that body's mass in its thread's normal while the contact is
+/// closed (the push a column of the step since 1.27.0), so its thread is
+/// the model's Painleve bound with m + M in it, M the body's generalised
+/// mass carried onto the travel by the contact's rates at the lay
+/// (`docs/model.md`, the screw's paragraph).  On `screw_contact_heavy` (a
+/// push along the axis, rates 1 and -1, so M is the ram's mass) the bound
+/// fails past
+///
+///   M* = I (1 + `mu_eff` tan(lambda)) / (r^2 tan(lambda) (`mu_eff` - tan(lambda))) - m,
+///
+/// derived here from the scene's own numbers: the case's 50 kg is warned,
+/// region `screw Screw: contact lift`, its adjustment naming the bumper and
+/// M*; a ram a part in a million over M* is warned and one a part in a
+/// million under is not.  A WARN never refuses (status 0).  What the run
+/// does on either side is
+/// `a_screw_lowering_through_a_contact_holds_inside_its_painleve_bound`'s.
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the bound's quantities, named as in the doc"
+)]
+fn a_screw_loaded_through_a_contact_past_its_painleve_bound_is_warned() {
+    use std::f64::consts::PI;
+    let root = involve_testkit::repo_root();
+    let d = tmp("screw-contact-painleve");
+    let case = root.join("tests/ladders/screw_contact_heavy/scene.json");
+    let sc = scene_json(&case);
+    let screw = ["bodies", "2"];
+    assert_eq!(s(&arr(sc.get("bodies").unwrap())[2], "name"), "Screw");
+    let m = at(&sc, &[screw[0], screw[1], "mass"]);
+    // the axis is z and the centre of mass on it: I about the axis is I_zz
+    let i = at(&sc, &[screw[0], screw[1], "inertia", "2", "2"]);
+    let p = at(&sc, &[screw[0], screw[1], "pitch"]);
+    let r = at(&sc, &["tendons", "joints", "0", "radius"]);
+    let mu_eff = at(&sc, &["tendons", "joints", "0", "mu"])
+        / at(&sc, &["tendons", "joints", "0", "flank_angle"]).cos();
+    let tan = p / (2.0 * PI * r);
+    let star = i * (1.0 + mu_eff * tan) / (r * r * tan * (mu_eff - tan)) - m;
+    let ram = at(&sc, &["bodies", "3", "mass"]);
+    println!("M* = {star:.6} kg, the case's ram {ram} kg");
+    assert!(star > 0.0 && ram > star);
+    let region = "screw Screw: contact lift";
+    // the case runs with --no-check and has no meshes, which the start checks require of a
+    // body with guides: each body a box its face guide is a face of (the screw's tip at z
+    // 0.04 of its frame, 4 mm square; the ram's foot at its z 0, 16 mm square)
+    let meshed = |name: &str, mass: f64| {
+        let sc = copy_with(&case, &d.join(name), |t| {
+            t.replace(
+                r#""name": "Screw","#,
+                r#""name": "Screw", "mesh": "screw.stl","#,
+            )
+            .replace(r#""name": "Ram","#, r#""name": "Ram", "mesh": "ram.stl","#)
+            .replace(
+                &format!(r#""mass": {ram:?}"#),
+                &format!(r#""mass": {mass:?}"#),
+            )
+        });
+        let dir = sc.parent().unwrap();
+        box_stl(
+            &dir.join("screw.stl"),
+            [-0.002, -0.002, 0.0],
+            [0.002, 0.002, 0.04],
+        );
+        box_stl(
+            &dir.join("ram.stl"),
+            [-0.008, -0.008, 0.0],
+            [0.008, 0.008, 0.06],
+        );
+        sc
+    };
+    let with_ram = |name: &str, mass: f64| {
+        findings_of(&meshed(name, mass), "screw")
+            .into_iter()
+            .filter(|f| s(f, "region") == region)
+            .collect::<Vec<Json>>()
+    };
+    let found = findings_of(&meshed("case", ram), "screw");
+    let [f] = found.as_slice() else {
+        panic!("one screw finding: {found:?}")
+    };
+    println!("{} {}: {}", s(f, "level"), s(f, "region"), s(f, "reason"));
+    println!("  -> {}", s(f, "adjustment"));
+    assert_eq!((s(f, "level"), s(f, "region")), ("WARN", region));
+    assert_eq!(s(f, "body"), "Screw");
+    let stars = format!("{star:.3} kg");
+    assert!(
+        s(f, "reason").contains("Ram") && s(f, "reason").contains("lowers"),
+        "{f:?}"
+    );
+    assert!(
+        s(f, "adjustment").contains("bumper") && s(f, "adjustment").contains(&stars),
+        "{f:?} against {stars}"
+    );
+    let over = with_ram("over", star * (1.0 + 1e-6));
+    assert_eq!(over.len(), 1, "a part in a million over M*: {over:?}");
+    let under = with_ram("under", star * (1.0 - 1e-6));
+    assert!(under.is_empty(), "a part in a million under M*: {under:?}");
     let _ = std::fs::remove_dir_all(&d);
 }
 

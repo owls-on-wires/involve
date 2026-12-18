@@ -185,7 +185,7 @@ fn tilting(md: &Model, c: &Contact, q: &[f64], gp: &Gap, line: Line) -> Option<u
 
 /// The gap's rate per coordinate at `poses` (q its coordinates): the
 /// pair's Danskin row, a's found point's velocity less b's along nu.
-fn rates(md: &Model, c: &Contact, q: &[f64], gp: &Gap) -> Vec<f64> {
+pub(crate) fn rates(md: &Model, c: &Contact, q: &[f64], gp: &Gap) -> Vec<f64> {
     let mut rate = vec![0.0; md.nq()];
     let joints = md.tree.at(q);
     let kin = md.tree.kin(&joints);
