@@ -2890,15 +2890,22 @@ impl Case for LawGearSteady {
 ///   its cut by its spring (at least 100 N/m times its 3 mm preload, 0.3 N, plus its weight) and
 ///   the table asks of it at most `f'' w^2`, about 0.01 m/s^2 at the hand's 0.6 rad/s over a
 ///   quintic of 0.8 mm across 0.4 rad, four decades under the 500 m/s^2 the spring gives the pin;
-/// - **to its end**: the run's last frame at the scene's duration.
+/// - **to its end**: the run's last frame at the scene's duration;
+/// - **the hold's gaps bounded**: once the block closes, the largest `|law_gap|` and
+///   `|contact_gap|` within `GAP_HOLD + newton_tol h^2 / m_pin` (`seated_law_expected`): a
+///   converged step leaves a seated row within `newton_tol gam` of its reference, which is in
+///   the band or at its edge.
 ///
 /// 1.26.0 regularized one step at 1.391900 s: the plug drifts at the least-norm hold's leak, the
 /// block's gap creeps past `GAP_HOLD` (1e-12 m), and its reference, snapped to 0, asked the row to
-/// close it in one step against the stuck friction (the residual the gap over gam, 4.84e-8 at the
-/// case's step and 6.86e-3 at its halvings' floor, 1/h^2); the fallback finished the step and
-/// moved the held split (`bitting3`'s friction from -0.445066 to -0.403686 N), and with
-/// `strict` the run stopped there.  Rung AM.4: a loaded row's drifted gap is brought back to the
-/// band's edge by at most `newton_tol` times its row's gam a step (`seated_gref`), never snapped.
+/// close it in one step against the stuck friction (the residual the gap over gam, some ten
+/// times `newton_tol` at the case's step and 6.86e-3 at its halvings' floor, eight halvings
+/// down, growing as 1/h^2); the fallback finished the step and moved the held split
+/// (`bitting3`'s friction from -0.445066 to -0.403686 N), and with `strict` the run stopped
+/// there.  Rung AM.4: a loaded row's drifted gap has the band's edge for its reference, moved
+/// toward it by at most twice `newton_tol` times its row's gam a step (`seated_gref`), never
+/// snapped.  Rung AM.4's first attempt moved it by half that, a move the step accepted unmade:
+/// the gap drifted on to 4.3e-12 m by the run's end, which the bound's two rows refuse.
 struct LawSeatedDrift;
 
 /// The law, the contact and their reads [`LawSeatedDrift`] and [`LawOpenReachHalved`] share:
@@ -2913,9 +2920,41 @@ fn seated_law_events(out: &Out) -> f64 {
         .count() as f64
 }
 
-/// The rows both #38 cases derive: the pin never lifts, the run reaches its end.
-fn seated_law_expected(scene: &Json) -> Vec<Expected> {
-    let law = st(&arr(path(scene, &["tendons", "laws"]))[0], "name").to_string();
+/// The largest `|law_gap|` and `|contact_gap|` after the scene's first contact closes (its
+/// `contact_close` event; the whole run where it has none), the two seated rows of the hold
+/// both #38 cases read.
+fn seated_gaps(out: &Out) -> [f64; 2] {
+    let law = st(&arr(path(&out.run.scene, &["tendons", "laws"]))[0], "name").to_string();
+    let closed = out
+        .run
+        .events
+        .iter()
+        .find(|e| e.monitor == "contact_close")
+        .map_or(f64::NEG_INFINITY, |e| e.t);
+    let largest = |g: &[f64]| {
+        g.iter()
+            .zip(&out.run.t)
+            .filter(|&(_, &t)| t >= closed)
+            .fold(0.0_f64, |m, (g, _)| m.max(g.abs()))
+    };
+    [
+        largest(&law_col(out, "law_gap", &law)),
+        largest(&out.run.a("contact_gap").col(0)),
+    ]
+}
+
+/// The rows both #38 cases derive: the pin never lifts, the run reaches its end, and the two
+/// seated rows hold their gaps within the band plus the step's resolution on the pin's row.
+fn seated_law_expected(scene: &Json, h: f64) -> Vec<Expected> {
+    let law_j = &arr(path(scene, &["tendons", "laws"]))[0];
+    let law = st(law_j, "name").to_string();
+    // the hold's bound (rung AM.4's attempt 2, `seated_gref`): a converged step leaves a seated
+    // row within `newton_tol gam` of its reference, and a reference is within the band or at
+    // its edge, so no seated row stands past `GAP_HOLD + newton_tol gam`, `law_reach`.  The
+    // law's row moves the pin, a slide: its gam is h^2 over the pin's mass.  The contact's row
+    // moves the plug, whose effective mass on the shoulder is the heavier, its gam the smaller,
+    // so the pin's bound covers it too (loosely: 1.036e-12 m its own at the case's step).
+    let bound = limit("gap_hold") + newton_tol_of(scene) * h * h / mass(scene, st(law_j, "body_b"));
     vec![
         Expected {
             quantity: label(format!(
@@ -2930,6 +2969,20 @@ fn seated_law_expected(scene: &Json) -> Vec<Expected> {
             value: num(path(scene, &["scenario", "duration"])),
             tol: 1e-9,
         },
+        Expected {
+            quantity: label(format!(
+                "the largest |law_gap| of {law} once the block is closed, within GAP_HOLD + \
+                 newton_tol h^2 / m_pin (m)"
+            )),
+            value: 0.0,
+            tol: bound,
+        },
+        Expected {
+            quantity: "the largest |contact_gap| once the block is closed, within GAP_HOLD + \
+                       newton_tol h^2 / m_pin (m)",
+            value: 0.0,
+            tol: bound,
+        },
     ]
 }
 
@@ -2940,21 +2993,24 @@ impl Case for LawSeatedDrift {
     fn tiers(&self) -> &'static [Tier] {
         &[Tier::Static]
     }
-    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
         let mut rows = vec![Expected {
             quantity: "regularized steps, none: the held lock is a hold the rigid step answers",
             value: 0.0,
             // a count, held to its integer
             tol: 0.5,
         }];
-        rows.extend(seated_law_expected(scene));
+        rows.extend(seated_law_expected(scene, h));
         rows
     }
     fn read(&self, out: &Out) -> Vec<f64> {
+        let [law, contact] = seated_gaps(out);
         vec![
             out.regularized.len() as f64,
             seated_law_events(out),
             out.run.t[out.run.t.len() - 1],
+            law,
+            contact,
         ]
     }
 }
@@ -2982,11 +3038,17 @@ impl Case for LawOpenReachHalved {
     fn tiers(&self) -> &'static [Tier] {
         &[Tier::Static]
     }
-    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
-        seated_law_expected(scene)
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        seated_law_expected(scene, h)
     }
     fn read(&self, out: &Out) -> Vec<f64> {
-        vec![seated_law_events(out), out.run.t[out.run.t.len() - 1]]
+        let [law, contact] = seated_gaps(out);
+        vec![
+            seated_law_events(out),
+            out.run.t[out.run.t.len() - 1],
+            law,
+            contact,
+        ]
     }
 }
 
