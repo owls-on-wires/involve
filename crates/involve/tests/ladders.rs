@@ -903,8 +903,8 @@ impl Case for ContactLatchTrip {
 /// On 1.26.0 the rule read rest as `|k v| < newton_tol` alone, `k = m_t /
 /// h`, a band that shrinks with h, under the rate the normal's row leaves
 /// the hammer at; the friction took its bound one way, zero or its bound
-/// the other way frame by frame (5.12464 N on 286 frames, 4.74029 on 200,
-/// 4.40957 on 13).  Derived:
+/// the other way frame by frame (of the 500 frames from the close, 5.12464
+/// N on 287, 4.74029 on 200, 4.40957 on 13).  Derived:
 ///
 /// - **held**: the hook's normal at every frame from its close is the
 ///   load's moment over its lever, `N = M / x`, `M` the mainspring's `k
