@@ -5768,7 +5768,11 @@ impl Solver {
             }
         }
         // a law's engaged rows (rung AM.6, issue 0006): `(g - g_ref) / gam` from the line's
-        // value at the coordinates, its reach `Solver::law_reaches`'s
+        // value at the coordinates, its reach `Solver::law_reaches`'s; the masses and groups
+        // their gams read built only with a law (AM.6's verifier's note 9: every scene paid them)
+        if md.laws.is_empty() {
+            return out;
+        }
         let wb = n.saturating_sub(3 * md.laws.len());
         let mt = self.train_masses(&ctx.free);
         let groups = coord_groups(md);
