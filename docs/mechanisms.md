@@ -99,12 +99,13 @@ again: the law closes again where the face meets the pawl). Its case runs
 since 1.27.0, at its step and at half of it. A law with friction is
 scaled by the heavier of its two coordinates' masses, and a catch on a
 face past the jam sticks where the slip would turn the law's push around
-(`model.md`, "A catch past the jam"). One waits for a fix of 1.27.0's
-(GitHub #10, found in 1.21.0): a lossy mesh under a drag at a reversal
-(a self-locking worm turning a table that carries a weight and a
-bearing's drag, the motor starting against the load the worm holds).
-The fix was tried and not kept, and `model.md`'s "A lossy mesh under a
-drag" says what the run does and where it stops.
+(`model.md`, "A catch past the jam"). One waits for a fix (GitHub #10,
+found in 1.21.0): a lossy mesh under a drag at a reversal (a
+self-locking worm turning a table that carries a weight and a bearing's
+drag, the motor starting against the load the worm holds). The fix was
+tried in 1.27.0 and not kept, and `model.md`'s "A self-locking mesh
+driven past its hold" says what the run does and where it stops, with
+the drag or without it.
 
 A mechanism may wait for more than one capability, and its row then
 names each, joined by "and". None does today: the snap-fit, which once
