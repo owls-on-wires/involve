@@ -1586,5 +1586,15 @@ fn a_screw_lowering_past_its_bound_at_a_fine_step_runs_on_the_push_of_the_step_b
         );
         assert!(r.is_ok() && sol.t >= 0.08 - h, "{mass} kg: {r:?}");
         assert!(c.push_lagged > 0, "{mass} kg: no step on the lagged push");
+        // the first such step booked for the run's summary.md line and `push_lagged` event
+        // (attempt 5): within the run, at the halving's floor, on the screw and its contact
+        let first = sol.push_lag_first.as_ref().unwrap();
+        let floor = h / f64::from(1u32 << involve_geom::consts::HALVINGS);
+        assert!(first.t > 0.0 && first.t <= 0.08, "{first:?}");
+        assert!((first.h - floor).abs() <= 1e-12 * floor, "{first:?}");
+        assert_eq!(
+            (first.body.as_str(), first.contact.as_str()),
+            ("Screw", "lift")
+        );
     }
 }

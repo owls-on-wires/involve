@@ -2051,6 +2051,125 @@ fn a_regularized_run_counts_shows_and_names_its_softened_row() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
+/// Rung AM.10, attempt 5 (attempt 4's verifier's defect 1: the floor's lagged push said on
+/// stdout and in telemetry only) through the binary: the `screw_contact_heavy` ladder case
+/// with its screw lowering the 50 kg ram (the duty -1 from 0.06 s, as the solver's
+/// `lowering` test reverses it), past its thread's Painleve bound with the ram's mass in it,
+/// at the scene's step over 8 to 0.08 s, where the halving floor's last try solves steps on
+/// the push of the step before (`Solver::lag_push`).  The run says them in the places a
+/// regularized step is said: stdout's `, N on a thread's push of the step before`,
+/// summary.md's line with the same N and the first step's screw and contact, and one
+/// `push_lagged` row in events.csv, in time order, on the screw, naming the contact and the
+/// step, which summary.md's event list counts.  The case as it is (raising, at its own step)
+/// takes no such step: none of it.
+#[test]
+fn a_run_on_a_threads_push_of_the_step_before_says_it_in_summary_and_events() {
+    let root = involve_testkit::repo_root();
+    let out = scratch("push-lagged");
+    std::fs::create_dir_all(&out).unwrap();
+    let case = root.join("tests/ladders/screw_contact_heavy/scene.json");
+    let text = std::fs::read_to_string(&case).unwrap();
+    let h = involve_geom::consts::STEP / 8.0;
+    let lowered = text
+        .replace("0.06,\n     1\n", "0.06,\n     -1\n")
+        .replace("0.3,\n     1\n", "0.3,\n     -1\n")
+        .replace("\"duration\": 0.15,", "\"duration\": 0.08,")
+        .replacen(
+            "\"tendons\": {",
+            &format!("\"tendons\": {{\"settings\": {{\"step\": {h:?}}},"),
+            1,
+        );
+    assert_eq!(
+        lowered.matches("-1\n").count(),
+        text.matches("-1\n").count() + 2,
+        "the duty reversed"
+    );
+    assert!(lowered.contains("\"duration\": 0.08,") && lowered.contains("\"step\": "));
+    let scene = out.join("lowered.json");
+    std::fs::write(&scene, &lowered).unwrap();
+    for (name, path) in [("lowered", &scene), ("case", &case)] {
+        let dir = out.join(name);
+        let (code, stdout) = involve(&[
+            "run",
+            "--no-check",
+            path.to_str().unwrap(),
+            "--out",
+            dir.to_str().unwrap(),
+        ]);
+        assert_eq!(code, 0, "{name}: {stdout}");
+        let summary = std::fs::read_to_string(dir.join("summary.md")).unwrap();
+        let events = std::fs::read_to_string(dir.join("events.csv")).unwrap();
+        let rows: Vec<&str> = events
+            .lines()
+            .filter(|l| l.split(',').nth(1) == Some("push_lagged"))
+            .collect();
+        if name == "case" {
+            assert!(!stdout.contains("push of the step before"), "{stdout}");
+            assert!(!summary.contains("push of the step before"), "{summary}");
+            assert!(rows.is_empty(), "{events}");
+            continue;
+        }
+        // stdout's count, and summary.md's line with the same N
+        let n: usize = stdout
+            .split(" on a thread's push of the step before")
+            .next()
+            .and_then(|a| a.rsplit_once(", "))
+            .and_then(|(_, n)| n.parse().ok())
+            .unwrap_or_else(|| panic!("no lagged count on stdout: {stdout}"));
+        assert!(n > 0, "{stdout}");
+        let line = summary
+            .lines()
+            .find(|l| l.contains("solved on a thread's push of the step before"))
+            .unwrap_or_else(|| panic!("no lagged line in summary.md: {summary}"));
+        assert!(
+            line.contains(&format!(
+                "{n} step{} at the halving's floor",
+                if n == 1 { "" } else { "s" }
+            )) && line.contains("screw Screw pushed by contact lift"),
+            "{line}"
+        );
+        // events.csv: one row, in time order, on the screw, the contact and the floor's step
+        let times: Vec<f64> = events
+            .lines()
+            .skip(1)
+            .map(|l| l.split(',').next().unwrap().parse().unwrap())
+            .collect();
+        assert!(times.windows(2).all(|w| w[0] <= w[1]), "{events}");
+        assert_eq!(rows.len(), 1, "{events}");
+        let (t, place) = rows[0].split_once(",push_lagged,").unwrap();
+        let t: f64 = t.parse().unwrap();
+        // past the duty's ramp's start (0.05 s), at the thread's breakaway, within the run
+        assert!(t > 0.05 && t <= 0.08, "{}", rows[0]);
+        // its step the halving's floor, the scene's over 2^HALVINGS (events.csv's %.6g)
+        let floor = h / f64::from(1u32 << involve_geom::consts::HALVINGS);
+        assert!(
+            place.starts_with(&format!(
+                "Screw,contact=lift h={} how=",
+                involve_scene::json::py_format_g(floor, 6)
+            )),
+            "{}",
+            rows[0]
+        );
+        // the summary's first step is the event's (summary.md's %.6g, events.csv's 6 decimals)
+        let first: f64 = line
+            .split_once("the first at t = ")
+            .and_then(|(_, r)| r.split_once(" s,"))
+            .and_then(|(v, _)| v.parse().ok())
+            .unwrap_or_else(|| panic!("no first step in {line}"));
+        assert_eq!(
+            format!("{first:.6}"),
+            rows[0].split(',').next().unwrap(),
+            "{line}"
+        );
+        assert!(
+            summary.contains("push_lagged x 1") && summary.contains("\n## push_lagged\n"),
+            "{summary}"
+        );
+        println!("{name}: {n} on stdout; {line}; {}", rows[0]);
+    }
+    let _ = std::fs::remove_dir_all(&out);
+}
+
 /// Rung W.4, attempt 4 (its verifier's defect 1) through the binary: the
 /// `toggle_clamp` ladder case with its jaw driven past the straight pose
 /// (two links of length l from the hinge at the origin, the jaw laid at x0:

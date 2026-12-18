@@ -610,8 +610,9 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
 
 /// The fallbacks' lines of summary.md (rung AI.9 took them out of [`run_notes`]: its own
 /// line made that too long), each at `after` and on: the regularized steps' two (rung AI.4),
-/// the coplanar patch's (rung AI.8), the border's let-go line (rung AI.9) and the lossy
-/// coupling's (rung U.5), each said only when there were any.
+/// the coplanar patch's (rung AI.8), the border's let-go line (rung AI.9), the steps on a
+/// thread's push of the step before (rung AM.10) and the lossy coupling's (rung U.5), each
+/// said only when there were any.
 fn fallback_notes(run: &Run, notes: &mut Vec<String>, after: usize) {
     let c = &run.solver.counters;
     let soft = if c.regularized > 0 {
@@ -646,14 +647,28 @@ fn fallback_notes(run: &Run, notes: &mut Vec<String>, after: usize) {
     } else {
         0
     };
+    // steps solved on a screw's thread reading its contacts' push of the step before (rung
+    // AM.10, attempt 5: the halving floor's last try, `Solver::lag_push`, recorded where the
+    // other fallbacks are, not only on stdout and in telemetry): said only when there were
+    // any, after the border's line, so a run that never takes it (every golden run: none has
+    // a contact on a screw) writes the lines it always did
+    let lagged = if c.push_lagged > 0 {
+        notes.insert(
+            after + soft + patch + border,
+            push_lag_note(c.push_lagged, run.solver.push_lag_first.as_ref()),
+        );
+        1
+    } else {
+        0
+    };
     // steps whose couplings' loss was booked at the step's end force over the whole step, the
     // solver having halved or split it (rung U.5, `involve_tendon::run::LossBook`): said only
     // when there were any, after the rescue's line (since rung AI.4 after the regularized
-    // steps' two, since rung AI.8 after the patch's), so a run with none writes the lines it
-    // always did
+    // steps' two, since rung AI.8 after the patch's, since rung AM.10 after the lagged
+    // push's), so a run with none writes the lines it always did
     if run.loss_split > 0 {
         notes.insert(
-            after + soft + patch + border,
+            after + soft + patch + border + lagged,
             format!(
                 "{} step{} halved or split with a lossy coupling: its coupling_loss booked at \
                  the step's end force over the whole step",
@@ -705,6 +720,31 @@ pub fn border_note(crossings: usize, releases: usize) -> String {
         if n == 1 { "" } else { "s" },
         if n == 1 { "its" } else { "their" }
     )
+}
+
+/// summary.md's line for the steps solved on a screw's thread reading its contacts' push of
+/// the step before (rung AM.10, attempt 5; `model.md`, the screw's section): at the halving's
+/// floor, where the step with the push a column of its own, its rescue and its regularized
+/// step all failed (`Counters::push_lagged`), with the first such step's end, screw and
+/// contact (`Solver::push_lag_first`).
+#[must_use]
+pub fn push_lag_note(n: usize, first: Option<&involve_tendon::solver::PushLagFirst>) -> String {
+    let steps = format!(
+        "{n} step{} at the halving's floor solved on a thread's push of the step before (the \
+         load's mass out of the thread's normal)",
+        if n == 1 { "" } else { "s" }
+    );
+    match first {
+        Some(f) => format!(
+            "{steps}: the first at t = {} s, h = {} s, screw {} pushed by contact {}, {}",
+            py_format_g(f.t, 6),
+            py_format_g(f.h, 6),
+            f.body,
+            f.contact,
+            f.how
+        ),
+        None => steps,
+    }
 }
 
 /// summary.md's line for a coplanar patch's steps solved again (rung AI.8; `model.md`,
@@ -1072,6 +1112,48 @@ mod tests {
             notes[4],
             "3 loaded points let go at their face's border: 1 at the crossing located, 2 over a \
              whole step at the halving's floor"
+        );
+    }
+
+    /// The lagged push's line (rung AM.10, attempt 5): said only when a step was solved on a
+    /// thread's push of the step before, after the border's line and before the lossy
+    /// coupling's, with the first step's screw and contact.
+    #[test]
+    fn the_lagged_push_line_is_said_only_when_a_step_took_it() {
+        let sc = involve_scene::Scene::parse(HANG, None).unwrap();
+        let mut run = involve_tendon::run(&sc, None, None).unwrap();
+        let worst = std::collections::BTreeMap::new();
+        let route = RouteNotes {
+            checks: 0,
+            cpu: 0.0,
+            worst: &worst,
+        };
+        let plain = run_notes(&run, &route, 0.0);
+        assert!(!plain.iter().any(|n| n.contains("push")), "{plain:?}");
+        run.solver.counters.push_lagged = 14;
+        run.solver.push_lag_first = Some(involve_tendon::solver::PushLagFirst {
+            t: 0.0509375,
+            h: 1.5625e-5,
+            body: "Screw".into(),
+            contact: "tip".into(),
+            how: "rigid",
+        });
+        run.solver.counters.border_crossings = 1;
+        run.loss_split = 1;
+        let notes = run_notes(&run, &route, 0.0);
+        assert_eq!(notes.len(), plain.len() + 3);
+        assert!(notes[3].contains("let go"), "{notes:?}");
+        assert_eq!(
+            notes[4],
+            "14 steps at the halving's floor solved on a thread's push of the step before (the \
+             load's mass out of the thread's normal): the first at t = \
+             0.0509375 s, h = 1.5625e-05 s, screw Screw pushed by contact tip, rigid"
+        );
+        assert!(notes[5].contains("lossy coupling"), "{notes:?}");
+        assert_eq!(
+            push_lag_note(1, None),
+            "1 step at the halving's floor solved on a thread's push of the step before (the \
+             load's mass out of the thread's normal)"
         );
     }
 

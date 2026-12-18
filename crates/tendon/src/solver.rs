@@ -756,9 +756,30 @@ pub struct Counters {
     /// Painleve bound with the load's mass in it has no rigid step at a
     /// fine step; 1.23.1 to 1.26.0 read the push a step late everywhere
     /// and ran those steps.  Said on the run's stdout line and as a
-    /// `solver.push_lagged` event under `INVOLVE_TELEMETRY`; 0 in a run
-    /// without a contact on a screw.
+    /// `solver.push_lagged` event under `INVOLVE_TELEMETRY`; since attempt 5
+    /// also a line of summary.md and, at the first such step, a `push_lagged`
+    /// event in events.csv (`Solver::push_lag_first`), both written only when
+    /// it is not zero, as the other fallbacks' are; 0 in a run without a
+    /// contact on a screw.
     pub push_lagged: usize,
+}
+
+/// The first step the halving floor's last try solved on the push of the step before (rung
+/// AM.10, attempt 5: the run records it as it records its regularized steps, `SoftFirst`),
+/// which the run's `push_lagged` event names.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PushLagFirst {
+    /// The step's end (s).
+    pub t: f64,
+    /// The step (s), at the halving's floor.
+    pub h: f64,
+    /// The screw's body: the first body with a thread a contact pushes, in the model's order.
+    pub body: String,
+    /// The contact pushing it: the first with an end on that body, in the model's order.
+    pub contact: String,
+    /// `rigid` where the step solved on its rows as they are, `regularized` where it solved
+    /// with its friction rows on the smooth law (`Solver::lag_push`).
+    pub how: &'static str,
 }
 
 /// Where a reaction-read friction row's normal force comes from (rung
@@ -1097,6 +1118,9 @@ pub struct Solver {
     /// and each friction row's creep, which summary.md and the run's
     /// `friction_regularized` event say; empty in a run that took none.
     pub soft_log: SoftLog,
+    /// The first step solved on a thread's push of the step before (rung AM.10, attempt 5;
+    /// `Counters::push_lagged` counts them): None in a run that took none.
+    pub push_lag_first: Option<PushLagFirst>,
     /// Storage the evaluations reuse (rung AL.8, 1.26.0's item 3): never
     /// read for a value, only refilled ([`Store`]).
     store: Store,
@@ -2055,6 +2079,7 @@ impl Solver {
             soft_armed: 0,
             push_from: PushFrom::Step,
             soft_log: SoftLog::default(),
+            push_lag_first: None,
             store: Store::default(),
             q,
             model,
@@ -2578,6 +2603,22 @@ impl Solver {
         })
     }
 
+    /// The first screw a contact pushes, by its body's name and the contact's (rung AM.10,
+    /// attempt 5: the names the run's `push_lagged` event gives): the first thread's body, in
+    /// the friction rows' order, with a contact's end on it, and the first such contact.
+    fn pushed_screw(&self) -> Option<(String, String)> {
+        let md = &self.model;
+        md.fric
+            .iter()
+            .filter(|fr| fr.thread.is_some())
+            .find_map(|fr| {
+                md.contacts
+                    .iter()
+                    .find(|c| c.a == fr.body || c.b == fr.body)
+                    .map(|c| (md.bodies[fr.body].name.clone(), c.name.clone()))
+            })
+    }
+
     /// The step of h ending at `t1` solved with each pushed thread reading
     /// its contacts' push of the last committed step (`contact_push`, no
     /// column: 1.23.1 to 1.26.0's lag) instead of the step's own normal
@@ -2590,8 +2631,10 @@ impl Solver {
     /// section) the step with the column has no answer at a fine step,
     /// and the run stopped where 1.26.0 ran it; with the push a step late
     /// the load's mass is out of the thread's normal for this step, which
-    /// solves as 1.26.0's did.  Counted (`Counters::push_lagged`), and a
-    /// `solver.push_lagged` event under `INVOLVE_TELEMETRY`.
+    /// solves as 1.26.0's did.  Counted (`Counters::push_lagged`), its first
+    /// step booked (`push_lag_first`, the run's summary.md line and
+    /// `push_lagged` event), and a `solver.push_lagged` event under
+    /// `INVOLVE_TELEMETRY`.
     ///
     /// # Errors
     ///
@@ -2633,6 +2676,15 @@ impl Solver {
         self.push_from = PushFrom::Step;
         if res.is_some() {
             self.counters.push_lagged += 1;
+            if self.push_lag_first.is_none() {
+                self.push_lag_first = self.pushed_screw().map(|(body, contact)| PushLagFirst {
+                    t: t1,
+                    h,
+                    body,
+                    contact,
+                    how,
+                });
+            }
         }
         if crate::telemetry::on() {
             use crate::telemetry::{Val, event};
@@ -2679,6 +2731,11 @@ impl Solver {
     /// push the bound with a gain over one, and the step cycled every few
     /// steps.  The slide's bound keeps the lag: no case shows it cycling,
     /// and its column would be on the norm of the force across the axis.
+    /// The thread reads it once more in one place (rung AM.10, attempt 3):
+    /// the halving floor's last try, `Solver::lag_push`, which solves a step
+    /// the column could not (`PushFrom::LastStep` in the thread's branch of
+    /// the evaluation) on this push of the step before, as 1.26.0 did, and
+    /// counts it (`Counters::push_lagged`).
     /// On a screw held at rest the push of the step before is the step's
     /// own, which the unit test that holds this sum on both ends reads
     /// (`a_contacts_push_of_the_step_before_is_in_a_slides_and_a_threads_bound`).

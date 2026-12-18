@@ -1894,6 +1894,13 @@ fn run_into(
         let at = mon.events.partition_point(|e| e.t <= ev.t);
         mon.events.insert(at, ev);
     }
+    // the run's first step solved on a thread's push of the step before (rung AM.10, attempt 5:
+    // the halving floor's last try recorded as the regularized step is, `push_lagged`); none in
+    // a run that took none, so its events.csv is the bytes it always was
+    if let Some(ev) = push_lag_event(run.solver.push_lag_first.as_ref()) {
+        let at = mon.events.partition_point(|e| e.t <= ev.t);
+        mon.events.insert(at, ev);
+    }
     // a segment run out stopped the run (rung S.1): its event, the run's last
     if let Some(involve_tendon::Error::RanOut(r)) = &run.error {
         mon.ran_out(r);
@@ -2085,6 +2092,31 @@ pub fn soft_event(log: &involve_tendon::solver::SoftLog) -> Option<involve_monit
         cable: None,
         body,
         detail,
+    })
+}
+
+/// The `push_lagged` event (rung AM.10, attempt 5; `docs/model.md`'s screw section): the
+/// run's first step that the halving floor's last try solved with a screw's thread reading its
+/// contacts' push of the step before (`involve_tendon::solver::PushLagFirst`), None in a run
+/// that took none.  At that step's end, on the screw's body, its values the contact pushing it
+/// (`contact`), the step (`h`, s, the halving's floor) and how it solved (`how`, `rigid` or
+/// `regularized`); made here, beside [`soft_event`], for the same reason.
+#[must_use]
+pub fn push_lag_event(
+    first: Option<&involve_tendon::solver::PushLagFirst>,
+) -> Option<involve_monitors::Event> {
+    use involve_monitors::Value;
+    let f = first?;
+    Some(involve_monitors::Event {
+        t: f.t,
+        monitor: "push_lagged".into(),
+        cable: None,
+        body: Some(f.body.clone()),
+        detail: vec![
+            ("contact".to_string(), Value::Str(f.contact.clone())),
+            ("h".to_string(), Value::Float(f.h)),
+            ("how".to_string(), Value::Str(f.how.to_string())),
+        ],
     })
 }
 
