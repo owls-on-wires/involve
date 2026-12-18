@@ -25001,8 +25001,9 @@ const CATCHES: &[(&str, &str)] = &[
     ),
     (
         "determined_pair_at_bound",
-        "#37's gripper: the two pads closing on the part as the carriage comes down, 0.773 s (a \
-         contact's catch on each, rung AM.8)",
+        "#37's gripper: the two pads closing on the part as the carriage comes down, written at \
+         0.780 s at the case's 100 frames a second (0.773 s at the exhibit's 1000; a contact's \
+         catch on each, rung AM.8)",
     ),
     (
         "soft_cup",
@@ -25834,8 +25835,9 @@ const MOTOR_STEP: &str = "issue 0007's motor at full duty from t = 0 on a 5e-6 k
 /// first frame (0.01 s) is 4.412e-7, 4.104e-7, 3.587e-7 and 2.823e-7 J at h to h / 8 (measured
 /// on the case's scene cut to 0.8 s), its differences 3.1e-8, 5.2e-8 and 7.6e-8 J growing as the
 /// step shrinks toward the time constant, where a first-order part would halve them; that share
-/// stays in the balance for the run (4.43e-7 J at 0.77 s at h).  The pads' close at 0.773 s is a
-/// catch (`CATCHES`).
+/// stays in the balance for the run (4.43e-7 J at 0.77 s at h).  The pads' close, written at
+/// 0.780 s at the case's 100 frames a second (0.773 s at the exhibit's 1000), is a catch
+/// (`CATCHES`).
 const DAMPED_START: &str = "#37's carriage pressed from rest through a damper whose time constant (2.3e-6 s) is far under the \
      step: the first step's balance is not first order (4.41e-7 to 2.82e-7 J at h to h / 8), and that share stays \
      the run's";
