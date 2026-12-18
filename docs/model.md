@@ -1403,7 +1403,9 @@ its place, so a rate at rest resolves no finer than that), or (since
 1.27.0) within the rate the rows that fix it resolve: each such row's
 gap read to the same floor, its found points' and its coordinates'
 doubles over the step, carried onto the friction's rate through the
-rows' share of it. The stick's reach shrinks with the step and the rate
+rows' share of it (a loop's pins and slots add no resolution of their
+own, their precision being the loop's singular bound, so a rate a loop
+alone fixes keeps the stick's reach and the floor). The stick's reach shrinks with the step and the rate
 the fixing rows leave at rest does not, so at a fine step the rule read
 that roundoff's sign and the friction took its bound one way, nothing
 or its bound the other way frame by frame (a sear's hold at a fine step,
