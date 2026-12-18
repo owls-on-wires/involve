@@ -2467,7 +2467,8 @@ fn runners_leave_every_scene_before_them_byte_identical() {
 /// the borders family's one, the same way: `contact_border_drop` (#18, a point contact on a
 /// velocity-driven slide's face, a joint spring and a cord between two fixed bodies).  Rung AM.2
 /// (1.27.0) adds the laws' #33, the same way, on `RED` ([`RED_READ`]): `law_gear_steady` (a
-/// law with contacts, a closed belt, a coupling, a screw, bumpers and a joint spring).
+/// law with contacts, a closed belt, a coupling, a screw, bumpers and a joint spring), off it
+/// since rung AM.3b.
 /// Rung AM.2, attempt 3: and #32's, the same way, on `RED`: `law_pawl_recatch` (a law with a
 /// contact, a cord on a drum, joint springs, a damper and bumpers), off it since rung AM.3c.
 const EXHIBIT_CASES: [&str; 19] = [
@@ -3693,7 +3694,8 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
 /// at its face, the regularized fallback's case, its fields all the law's
 /// and before; rung AI.6's `law_pin_lay`, GitHub #25's law held at gap 0
 /// beside a pin laid open, an exhibit's case, [`EXHIBIT_CASES`]; rung AM.2's
-/// `law_gear_steady`, GitHub #33's, an exhibit's case on `RED`), in the folders' order.
+/// `law_gear_steady`, GitHub #33's, an exhibit's case on `RED`, off it since rung AM.3b), in
+/// the folders' order.
 /// Rung AM.2, attempt 3: and `law_pawl_recatch`, GitHub #32's, on `RED`
 /// (off it since rung AM.3c).
 const LAW_CASES: [&str; 15] = [
@@ -4563,7 +4565,10 @@ fn a_belt_raises_the_version_written() {
 /// Rung AM.2, attempt 3: and #32's pawl, which reads and stops (AM.3).
 /// Rung AM.3c: `law_pawl_recatch` left (a law's friction row at a catch
 /// past its jam takes its stick branch where the slip is inconsistent).
-const RED_READ: [&str; 1] = ["law_gear_steady"];
+/// Rung AM.3b: `law_gear_steady` left (a closed law's follower's stuck
+/// tangent kept first, a tangent at its bound clamped, a law in a cycle of
+/// stuck rows holding its gap), and the list is empty again.
+const RED_READ: [&str; 0] = [];
 
 /// AB.1's skip lifted: each [`RED_READ`] case is on `RED`, reads, and is
 /// written as a fixed point; every other `RED` case is still refused by

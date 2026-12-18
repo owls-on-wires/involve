@@ -395,6 +395,10 @@ pub struct Eval {
     /// holding `q_a`, the table there, the gap and the two rows' lines;
     /// empty without a law.
     pub law: Vec<crate::law::LawAt>,
+    /// Each law's two rows in a cycle at the iterate (rung AM.3b, the determined rule's
+    /// `law_cycle`): at the committed step, the rows whose gap the next step holds
+    /// (`Solver::law_gref`).
+    pub law_cycle: Vec<bool>,
     /// Each law's friction force at the evaluation (rung Z.4; N along the
     /// slip's tangent `Slip::t` on body b), its `J_t^T lf` in `qtot`; 0
     /// for a law without friction.  Empty without a law.
@@ -2755,13 +2759,15 @@ impl Solver {
                         r[row] = f - sgn * bound;
                         jm[row * n + kb + k] = -sgn * c.mu;
                     }
-                } else if tr.abs() <= bound {
+                } else if tr.abs() <= bound && !det.clamped(k, j) {
                     r[row] = kf * vr;
                     for (a, &fi) in free.iter().enumerate() {
                         jm[row * n + a] = kf * jt[fi];
                     }
                 } else {
-                    let sgn = 1.0f64.copysign(tr);
+                    // a slip, or (rung AM.3b, `Solver::determined`'s second pass) a row clamped
+                    // at its bound, at rest with its rate fixed by the kept rows: at its force's sign
+                    let sgn = 1.0f64.copysign(if det.clamped(k, j) { f } else { tr });
                     r[row] = f - sgn * bound;
                     jm[row * n + row] = 1.0;
                     jm[row * n + kb + k] = -sgn * c.mu;
@@ -3611,6 +3617,7 @@ impl Solver {
             ck: Vec::new(),
             ll: Vec::new(),
             law: Vec::new(),
+            law_cycle: Vec::new(),
             lf: Vec::new(),
             slip: Vec::new(),
             kqr,
@@ -3825,6 +3832,7 @@ impl Solver {
         let (stop_gam, contact_gam, loop_gam) = self.geometric_gams(&ev, h, free);
         // the friction rows whose rates the other active rows fix (rung AI.7, `determined`)
         let det = self.determined(&ev, ctx, &jp, &jw);
+        ev.law_cycle.clone_from(&det.law_cycle);
         let coupled = &self.model.coupled;
         // momentum rows
         for (a, &i) in free.iter().enumerate() {
@@ -6788,6 +6796,11 @@ impl Solver {
                   (rung K.3) beside the nodes'"
     )]
     fn commit(&mut self, ev: Eval, ctx: &Ctx, h: f64) {
+        // each law's references at this step (rung AM.3b), read before the state moves on: the
+        // open test's reach is measured from them
+        let law_refs: Vec<f64> = (0..self.model.laws.len())
+            .map(|k| self.law_gref(k, 0).abs().max(self.law_gref(k, 1).abs()))
+            .collect();
         let nq = self.model.nq();
         // every body's momentum at the step's start, for the joints' reactions (rung AA.3), read
         // before the state moves on; none on a model that computes no reactions
@@ -7084,11 +7097,16 @@ impl Solver {
         // so a count does not depend on the output rate; none without a law
         if !ev.law.is_empty() {
             // each law's reach on its own rows' gam (rung AI.6, GitHub #13's rule on #17's
-            // scale), over the coordinates this step left free, as its rows read it
+            // scale), over the coordinates this step left free, as its rows read it, past the
+            // larger of its two rows' references at the step (rung AM.3b): an engaged row
+            // converges within newton_tol gam of its reference, not of 0, so a reference held at
+            // 1.4e-14 left GitHub #33's gear, loaded at 0.519 N m, at 2.438e-12 rad against a reach
+            // of 2.434e-12 at newton_tol 1e-8, read open for one step
             let reach: Vec<f64> = self
                 .law_gams(h, &ctx.free)
                 .into_iter()
-                .map(|g| law_reach(self.model.newton_tol, g))
+                .zip(&law_refs)
+                .map(|(g, r)| law_reach(self.model.newton_tol, g) + r)
                 .collect();
             let rule = (reach.as_slice(), self.model.newton_tol);
             self.law_watch
@@ -8156,14 +8174,32 @@ impl Solver {
 
     /// Law k's row j's `g_ref`: its gap at the last committed step where
     /// that is within `GAP_HOLD`, else 0 (the stop's, a seated law holding
-    /// its roundoff gap).
+    /// its roundoff gap); and (rung AM.3b) its gap there whatever its size
+    /// where the row was in a cycle at that step (`Eval::law_cycle`).
+    ///
+    /// Why the cycle's hold (rung AM.3b, GitHub #33's wringer): a law row
+    /// whose rate the other active rows and the stuck rows also fix (the
+    /// top roller's gear, its rate held as well by the roller's stuck
+    /// tangent on the cloth, the cloth's by the bottom roller's, the bottom
+    /// roller's by its coupling) cannot move its gap but through one of
+    /// them: a reference snapped to 0 once the gap drifted past `GAP_HOLD`
+    /// asked the cycle for a rate it refuses, the determined row in it
+    /// read that rate as a slip and took its whole bound (the load flipped
+    /// between the rollers and the law chattered at `newton_tol` 1e-8), or
+    /// the step stalled at its halvings' floor, the residual growing as
+    /// 1/h^2.  Its drift is the stuck rows' (Newton's acceptance of their
+    /// rates), so the stuck rows keep it.
     fn law_gref(&self, k: usize, j: usize) -> f64 {
         let l = &self.model.laws[k];
+        let held = self.last.law_cycle.get(2 * k + j).copied().unwrap_or(false);
         self.last
             .law
             .get(k)
             .and_then(|x| x.row(j, l.s, self.q[l.b]))
-            .map_or(0.0, |(g, _)| if g.abs() <= GAP_HOLD { g } else { 0.0 })
+            .map_or(
+                0.0,
+                |(g, _)| if held || g.abs() <= GAP_HOLD { g } else { 0.0 },
+            )
     }
 
     /// The laws' rows of the step's system (rung Z.3; Z.0 section 3), two a
@@ -9340,6 +9376,7 @@ fn empty_eval() -> Eval {
         ck: Vec::new(),
         ll: Vec::new(),
         law: Vec::new(),
+        law_cycle: Vec::new(),
         lf: Vec::new(),
         slip: Vec::new(),
         kqr: Vec::new(),

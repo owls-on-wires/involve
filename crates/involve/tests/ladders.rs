@@ -2771,8 +2771,12 @@ impl Case for LawPawlRecatch {
 }
 
 /// GitHub #33's minimal scene (triage 0038, a wringer; its meshes dropped, `--no-check` as its
-/// guides have no mesh), cut to 4.5 s (the exhibit's 5.0 s stops on the base at 4.607100 s,
-/// on the law row of `top_gear`, residual 0.0346, 1.21e4 times its floor): two rollers on
+/// guides have no mesh), cut to 4.5 s by rung AM.2 (the exhibit's 5.0 s stopped on 1.26.0 at
+/// 4.607100 s, on the law row of `top_gear`, residual 0.0346, 1.21e4 times its floor) and
+/// restored to the exhibit's 5.0 s by rung AM.3b at half the exhibit's output rate (500 frames a
+/// second: at 1000 its packed run passed `files.rs`'s 2,000,000-byte cap, 2,071,021 bytes; the
+/// law's events are counted at the step, so the rate reads the same answer), its bytes
+/// Involve's: two rollers on
 /// sprung slides press a `Cloth` slide between them (contacts `bottom` and `top`, mu 0.5); a
 /// crank's `angle` table turns `BotRoller` through the coupling `crank_gear`, and the law
 /// `top_gear` (a line of slope 1, `>=`) carries `TopRoller` with it once the two meet, the top
@@ -2793,6 +2797,17 @@ impl Case for LawPawlRecatch {
 /// On `RED` (rung AM.2), held by its miss: the run exits 0 and reads, and `top_gear`'s events
 /// after its first close are not none (408 on 1.26.0: 204 opens and 204 closes), until rung
 /// AM.3b holds the law closed and restores the exhibit's duration.
+///
+/// Rung AM.3b: the chatter was the determined rule's order.  Once the load fell under the
+/// bottom roller's bound, the bottom's stuck tangent was kept first (the contacts in the model's
+/// order), the top's was determined, at rest and at force 0, the law carried nothing, and a
+/// closed law at zero load was decided by its gap's roundoff.  A closed law's follower's stuck
+/// tangent is kept first now (the module doc of `determined.rs`), so the law carries the top
+/// roller's share; the top's tangent at its bound judged before the bottom's kept one is clamped
+/// there (the crank's stop, the cloth held against the tray); and the law's row, its rate fixed
+/// a second time by the stuck tangents and the coupling, holds its gap (`Solver::law_gref`).
+/// The run goes to its end at 5.0 s, `top_gear` closing once at 2.575 s, at its step and at half
+/// of it (the energy walk), and the exhibit's scene at `newton_tol` 1e-8 too (the record).
 struct LawGearSteady;
 
 impl LawGearSteady {
@@ -3428,24 +3443,31 @@ fn moved(scene: &Json, m: &Motion) -> Json {
             | "acknowledged" => {}
             // the tendon section is in the bodies' frames (a node's point and axis) but for a
             // spring on the world (rung E.2): its `point_b`, with no `body_b` (and no `joint`), is
-            // a world point
+            // a world point; and (rung AM.3b) so is a force law's on the world, a bumper's or a
+            // magnet's `point_b` with no `body_b` (GitHub #33's wringer: its cloth's tray, which
+            // the moved scene had left where the unmoved one has it, so its cloth never met it)
             "tendons" => {
-                let Some(Json::Array(sps)) = v.get("springs").cloned() else {
-                    continue;
-                };
-                let sps: Vec<Json> = sps
-                    .into_iter()
-                    .map(|mut sp| {
-                        // a spring on a joint (rung X.4) acts on its body's own coordinate, which a
-                        // rigid motion of the world leaves as it is: it has no point
-                        if sp.get("body_b").is_none() && sp.get("joint").is_none() {
-                            let p = m.point(v3(path(&sp, &["point_b"])));
-                            *path_mut(&mut sp, &["point_b"]) = jv3(p);
-                        }
-                        sp
-                    })
-                    .collect();
-                *path_mut(v, &["springs"]) = Json::Array(sps);
+                for list in ["springs", "forces"] {
+                    let Some(Json::Array(sps)) = v.get(list).cloned() else {
+                        continue;
+                    };
+                    let sps: Vec<Json> = sps
+                        .into_iter()
+                        .map(|mut sp| {
+                            // a spring on a joint (rung X.4) acts on its body's own coordinate,
+                            // which a rigid motion of the world leaves as it is: it has no point
+                            if sp.get("body_b").is_none()
+                                && sp.get("joint").is_none()
+                                && sp.get("point_b").is_some()
+                            {
+                                let p = m.point(v3(path(&sp, &["point_b"])));
+                                *path_mut(&mut sp, &["point_b"]) = jv3(p);
+                            }
+                            sp
+                        })
+                        .collect();
+                    *path_mut(v, &[list]) = Json::Array(sps);
+                }
             }
             "bodies" => {
                 let Json::Array(bs) = v else { panic!("bodies") };
@@ -7638,7 +7660,7 @@ fn every_law_case_derives_on_its_scene_and_moved() {
          its pallet still coming down at the strike; rung AI.2: #19's jam, the regularized \
          fallback's; rung AI.6: #25's law held at gap 0 beside a pin laid open; rung AM.2: #33's law \
          closed under a steady load and #32's pawl re-catching a tooth, on RED; rung AM.3c: the \
-         pawl off it)"
+         pawl off it; rung AM.3b: the gear off it)"
     );
     for c in laws {
         let scene = read_json(&folder(c.name()).join("scene.json"));
@@ -17516,6 +17538,14 @@ impl Law {
     /// the follower seated at the pose (both coordinates 0 there, so f(0) = 0, to
     /// [`SEATED_ULPS`]).
     fn all(scene: &Json) -> Vec<Law> {
+        Self::read(scene, true)
+    }
+
+    /// The scene's laws as [`Law::all`] reads them, the follower seated at the pose asserted where
+    /// `seated` says (rung AM.3b): the energy walk's [`law_touch`] reads every law case's gap from
+    /// its table and needs no seat, and a maker's law need not have one at the lay (GitHub #33's
+    /// gear, an exhibit's case, its top roller laid 2e-4 rad off its table and closing at 2.575 s).
+    fn read(scene: &Json, seated: bool) -> Vec<Law> {
         arr(path(scene, &["tendons", "laws"]))
             .iter()
             .map(|l| {
@@ -17590,7 +17620,7 @@ impl Law {
                 // foot, pi/4, and its ramp reads 3.5e-18 rad at the shaft's 0)
                 let scale = law.range().1 - law.range().0;
                 assert!(
-                    law.at(0.0)[0].abs() <= SEATED_ULPS * f64::EPSILON * scale,
+                    !seated || law.at(0.0)[0].abs() <= SEATED_ULPS * f64::EPSILON * scale,
                     "{}: the follower seated at the pose: f(0) = 0",
                     law.name
                 );
@@ -24163,6 +24193,12 @@ const CATCHES: &[(&str, &str)] = &[
          contact's)",
     ),
     (
+        "law_gear_steady",
+        "#33's wringer: the guard's latch law landing on the cloth at the lay and again as the \
+         cloth passes its step, and the top roller caught by its gear's law as the bottom roller \
+         turns up to it, 2.575 s (each a law's catch, rung AM.3b)",
+    ),
+    (
         "soft_cup",
         "the disc thrown off the cup's wall and floor by the turn's start and landing back on \
          each, the two faces trading its load (rung AI.2: the steps the regularized fallback \
@@ -24381,6 +24417,12 @@ const CORNERS: &[(&str, &str)] = &[
         "#32's handle's angle table, held, turned to wind the release cord, held, turned back and \
          turned again: each row a jump in its rate, which the cord carries to the lever and the \
          pawl (rung AM.3c)",
+    ),
+    (
+        "law_gear_steady",
+        "#33's knob's and crank's angle tables, each row a jump in its rate: the knob's winds the \
+         belt that turns the screw down on the press, the crank's turns the bottom roller through \
+         its coupling and the cloth and the top roller with it (rung AM.3b)",
     ),
     (
         "contact_coplanar_frames",
@@ -25396,7 +25438,7 @@ fn law_touch(run: &Run) -> Vec<LawTouch> {
     let of = |n: &str| names.iter().position(|x| x == n).unwrap();
     let free = |j: &usize| matches!(links[*j].kind.as_str(), "slide" | "hinge");
     let nb = names.len();
-    let laws = Law::all(&run.scene);
+    let laws = Law::read(&run.scene, false);
     assert_eq!(
         laws.len(),
         f.cols,
@@ -26626,6 +26668,11 @@ struct Record {
     /// zero to the floor, since its sum rounds as every account does (T1/work
     /// books -5.5e-27 J).
     slide_past_floor: f64,
+    /// How far node went below minus the run's floor at its worst (rung AM.3b), as slide: a
+    /// closed cord's rezone books the energy its remap released at the nodes as the difference of
+    /// two stored energies, which rounds (GitHub #33's toothed belt, at rest on its pulleys, books
+    /// -7.4e-22 J once against a run whose energies are of a joule).
+    node_past_floor: f64,
     summary: Vec<String>,
 }
 
@@ -26664,11 +26711,13 @@ fn record(w: &Walked) -> Record {
     }
     let least = [&nd, &dp, &sl].map(|c| c.iter().copied().fold(f64::INFINITY, f64::min));
     let (_, floor) = scale_and_floor(run);
-    let slide_past_floor = sl
-        .iter()
-        .zip(&floor)
-        .map(|(x, f)| (-x - f).max(0.0))
-        .fold(0.0, f64::max);
+    let past = |c: &[f64]| {
+        c.iter()
+            .zip(&floor)
+            .map(|(x, f)| (-x - f).max(0.0))
+            .fold(0.0, f64::max)
+    };
+    let (slide_past_floor, node_past_floor) = (past(&sl), past(&nd));
     let names = run.names("energy");
     let final_row = run.a("energy").last();
     let want: Vec<String> = names
@@ -26700,6 +26749,7 @@ fn record(w: &Walked) -> Record {
         start,
         least,
         slide_past_floor,
+        node_past_floor,
         summary,
     }
 }
@@ -26959,10 +27009,14 @@ impl Walk {
                     r.start
                 ));
             }
-            for (k, v) in ["node", "damp"].iter().zip(r.least) {
-                if !within(0.0, v) {
-                    out.push(format!("at {at}: {k} reaches {v:e} J"));
-                }
+            if !within(0.0, r.least[1]) {
+                out.push(format!("at {at}: damp reaches {:e} J", r.least[1]));
+            }
+            if !within(r.node_past_floor, 0.0) {
+                out.push(format!(
+                    "at {at}: node reaches {:e} J, {:e} J past its floor",
+                    r.least[0], r.node_past_floor
+                ));
             }
             if !within(r.slide_past_floor, 0.0) {
                 out.push(format!(
@@ -27747,8 +27801,11 @@ const RED: &[(&str, &str, &str)] = &[
     // 0, read, and its held body slid: the friction row the bound without the contact's push),
     // left in the commit whose world slide and thread read the contact's push
     // (`Solver::contact_push`), the list empty again.  Rung AM.2 (1.27.0): #33's gear (triage
-    // 0038), held red by its miss (exit 0, its law's events after its first close not none)
-    ("law_gear_steady", "a law closed under a steady load", "after its first close"),
+    // 0038), held red by its miss (exit 0, its law's events after its first close not none).
+    // Rung AM.3b: a closed law's follower's stuck tangent is kept before its leader's, a contact's
+    // tangent at its bound judged after its peer is clamped there, and a law row in a cycle of
+    // stuck rows holds its gap; the gear closes once and stays closed, at the exhibit's 5.0 s, and
+    // it left
     // Rung AM.2, attempt 3: #32's pawl (triage 0037), held red by its stop (exit 1, the stop
     // naming the law row of the third column's law: [`red_check_at`]'s arm of rung AM.2).  Rung
     // AM.3: a law's rows with friction on the heavier of its two coordinates' masses, it ran at
@@ -29108,8 +29165,8 @@ fn the_belt_cases_derive_the_same_moved() {
 /// naming" branch reached through a scene written here, a case's with a
 /// field the format does not have, whose refusal names that field and not
 /// the row's (the row naming it holds, so the branch is not reached by
-/// another refusal); and (rung AM.2) on a case red by its miss (`law_gear_steady`) a
-/// quantity it meets, and on a case red by its stop (`law_pawl_recatch`) a law its stop does
+/// another refusal); and (rung AM.2) on a case red by its miss (`law_gear_steady`, a live
+/// case since rung AM.3b) a quantity it meets, and on a case red by its stop (`law_pawl_recatch`) a law its stop does
 /// not name and a part of the one it does (rung AM.3c: the pawl runs, so through its scene
 /// written with one Newton iteration a step, which stops on its law's row).
 #[test]
@@ -29302,7 +29359,8 @@ fn a_wrong_red_row_fails_by_name() {
             "within its tolerance",
         ),
         // (rung AM.2) a case red by its miss (#33's gear): its run's end is met, so a row naming it
-        // is one to take off
+        // is one to take off.  Rung AM.3b: the gear holds and left RED, so the row fails as a live
+        // case's naming a quantity it meets
         (
             (
                 "law_gear_steady",

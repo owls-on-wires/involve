@@ -2155,8 +2155,8 @@
    0,
    -9.81
   ],
-  "duration": 4.5,
-  "output_rate": 1000,
+  "duration": 5.0,
+  "output_rate": 500,
   "loads": [
    {
     "body": "Cloth",

@@ -51,7 +51,51 @@
 //! round, 23053 least-norm directions and 23 steps regularized at the scene's `newton_tol`
 //! 1e-12.  Kept first, the brake holds and the drags are determined: 17 least-norm directions
 //! and none regularized.  No golden or smoke scene has a contact, so the order moves none of
-//! their files.
+//! their files.  It is also what holds a drag behind a stuck contact at all: GitHub #33's
+//! wringer, its crank starting at 1.2 s, the cloth's drag kept stuck beside the bottom roller's
+//! stuck tangent and the crank's coupling (four rate rows on three rates), stalled on the
+//! coupling's multiplier (residual 3.94, 2.19e15 times its floor) with the contacts' tangents
+//! never kept (1.24.0's rule before its third attempt, and AM.1's probe of 1.26.0): the
+//! contact's stuck tangent kept, the drag behind it is determined.
+//!
+//! **When a stuck contact tangent may hold a rate a closed law holds** (rung AM.3b, GitHub #33,
+//! triage 0038): only on the law's follower.  The contacts' tangent rows that move an engaged
+//! law's follower b (free) are judged before the other contacts' (a stable sort, the model's
+//! order kept within each group).  Where a closed law, a stuck tangent on its follower and one
+//! on its leader each hold one rate of a cycle (the wringer's top roller on its gear's law
+//! above the bottom roller, both rollers stuck on the cloth, the bottom's set by its coupling),
+//! one of the two tangents is redundant.  Kept first, the follower's tangent holds the rate and
+//! carries the follower's share of the load, which the law carries on (the gear's force the
+//! top roller's friction torque over its lever); the leader's is determined.  In the model's
+//! order the leader's was kept, the follower's was determined, at rest and at force 0, the law
+//! carried nothing, and a closed law at zero load was decided by its gap's roundoff: 408 law
+//! events from 3.787 s and a stop at 4.607 s on 1.24.0 to 1.26.0.
+//!
+//! **A contact's tangent judged again** (rung AM.3b): a contact's tangent row that was neither
+//! kept nor determined at its turn (at its bound, so not slack, or slipping) is judged once more
+//! after every contact's first turn, against the contacts' span then (before the joints' rows,
+//! so a drag behind a contact reads it).  Spanned, it is clamped at its bound at its force's sign
+//! where its rate is at rest and the kept rows push its free rates the same way
+//! ([`Determined::clamped`]: a row at its bound holds no rate, and its stick there would repeat
+//! the one the kept rows hold), and determined where it moves or where the kept rows push back
+//! against it (their push opposing its force: its bound is more than the load needs, so at rest
+//! it carries nothing at this iterate and is kept, first in the order, at the next, a clamp there
+//! having held the top roller at its bound with the bottom pushing the cloth back, 9.1 N, as the
+//! load fell under the top's bound).  Not spanned and on its stick, it holds the rate for the
+//! rows after it as a kept row does, so of rows each at its bound on one rate the first holds and
+//! the others are clamped.  The wringer's top roller at its bound under the cloth's load was judged first, so
+//! before the bottom's tangent was kept; its stick then made a cycle with the bottom's, Newton
+//! took least-norm directions, the top fell inside its bound, was kept, the bottom was
+//! determined at rest at force 0, and the top was pushed back to its bound: the rows went round
+//! at the crank's stop (4.6086 s) and in the tail, the cloth held against its tray with each
+//! roller at or near its bound.
+//!
+//! **A law in a cycle** (rung AM.3b): an engaged law row whose rate the base fixers (loops,
+//! seated couplings, engaged normals), the other engaged law rows and the rows that hold a rate
+//! at the iterate (each kept, determined or clamped row and each box row on its stick branch)
+//! also fix is in a cycle ([`Determined::law_cycle`]); the committed step's flags make
+//! `Solver::law_gref` hold its gap at the next step.  A box row on its stick at its bound counts:
+//! in the tail above no row is kept, and the rows' sticks alone hold the law's rate.
 //!
 //! A loss row's stick reads the train's mass on its a (AI.6's `train_masses`: a mesh without
 //! backlash ties a to its b), not a's alone: #10's worm, 2.92e-8 kg m^2 beside its table's
@@ -81,6 +125,14 @@ pub(super) struct Determined {
     pub(super) loss: Vec<bool>,
     /// Each contact's two tangent rows.
     pub(super) contact: Vec<[bool; 2]>,
+    /// Each contact's two tangent rows clamped at their bound (rung AM.3b, [`Solver::determined`]'s
+    /// second pass): a row at its bound at rest whose rate the kept rows fix, its force its bound at
+    /// its force's sign.
+    pub(super) clamped: Vec<[bool; 2]>,
+    /// Each law's two rows in a cycle at the iterate (rung AM.3b): an engaged law row whose rate the
+    /// other fixers and the step's stuck rows also fix (`Solver::law_gref` holds its gap at the next
+    /// step).
+    pub(super) law_cycle: Vec<bool>,
 }
 
 impl Determined {
@@ -97,6 +149,11 @@ impl Determined {
     /// Contact `k`'s tangent row `t`.
     pub(super) fn contact(&self, k: usize, t: usize) -> bool {
         self.contact.get(k).is_some_and(|p| p[t])
+    }
+
+    /// Contact `k`'s tangent row `t` clamped at its bound (rung AM.3b).
+    pub(super) fn clamped(&self, k: usize, t: usize) -> bool {
+        self.clamped.get(k).is_some_and(|p| p[t])
     }
 }
 
@@ -166,6 +223,15 @@ impl Span {
 struct Fixers {
     /// Their span over the free rates.
     span: Span,
+    /// The span of the fixers before the laws' rows (rung AM.3b: a law row's cycle is read against
+    /// it, the other laws' rows and the stuck rows).
+    base: Span,
+    /// Each engaged law row (rung AM.3b): its index in the laws' rows (`2 k + j`), its row on the
+    /// free rates at their weights and its tolerance.
+    laws: Vec<(usize, Vec<f64>, f64)>,
+    /// Each engaged law's follower, b, where the step leaves it free (rung AM.3b): the contacts'
+    /// tangent rows that move one are judged first.
+    followers: Vec<usize>,
     /// Each coupling seated (at a band's edge or at backlash 0).
     seated: Vec<bool>,
     /// Each contact engaged.
@@ -185,6 +251,10 @@ struct Candidate {
     j: Vec<f64>,
     /// Its trial strictly inside its bound (stuck with slack).
     slack: bool,
+    /// Its trial inside its bound (rung AM.3b): its box on its stick branch, slack or not.
+    stuck: bool,
+    /// Its force at the iterate (rung AM.3b), along its Jacobian.
+    f: f64,
 }
 
 impl Solver {
@@ -271,18 +341,53 @@ impl Solver {
             joint: vec![false; md.fric.len()],
             loss: vec![false; md.lossy.len()],
             contact: vec![[false; 2]; ev.ck.len()],
+            clamped: vec![[false; 2]; ev.ck.len()],
+            law_cycle: vec![false; 2 * md.laws.len()],
         };
         if self.soft.is_some() || free.is_empty() {
             return out;
         }
         let fx = self.fixers(ev, ctx, jp, jw);
-        let mut span = fx.span;
+        let mut span = fx.span.clone();
         // the contacts' rows are judged against the engaged stops too; the joints' and the loss
         // rows' are not (the module's doc: a stop beside a drag keeps its least-norm split), so
         // the contacts read a copy with the stops in, made at the first contact's row, and a
         // contact's tangent kept enters both
         let mut cspan: Option<Span> = None;
-        for cd in self.candidates(ev, ctx, (&fx.seated, &fx.engaged)) {
+        // the rows that hold a rate at the iterate besides the fixers (rung AM.3b, a law row's
+        // cycle): each kept, determined or clamped row, and each box row on its stick branch
+        let mut held: Vec<(Vec<f64>, f64)> = Vec::new();
+        // the contacts' tangent rows neither kept nor determined at their turn (rung AM.3b): judged
+        // again against the kept rows after them
+        let mut later: Vec<Candidate> = Vec::new();
+        // the kept rows' generalised forces on the free rates at their weights (rung AM.3b, the
+        // second pass's clamp: a row at its bound that the kept rows push back against is not
+        // held there)
+        let mut pushed = vec![0.0; free.len()];
+        let mut cands = self.candidates(ev, ctx, (&fx.seated, &fx.engaged));
+        // a closed law's follower's contacts first among the contacts (rung AM.3b, the module's
+        // doc): a stable sort, the model's order kept within each group
+        cands.sort_by_key(|cd| match cd.list {
+            1 => 0u8,
+            2 if fx.followers.iter().any(|&b| cd.j[b] != 0.0) => 1,
+            2 => 2,
+            _ => 3,
+        });
+        for cd in cands {
+            // the contacts' rows judged again before the joints' (rung AM.3b), so a drag behind a
+            // contact reads the rows the second pass kept
+            if cd.list == 0
+                && !later.is_empty()
+                && let Some(sp) = cspan.as_mut()
+            {
+                self.judge_again(
+                    ev,
+                    ctx,
+                    (std::mem::take(&mut later), &mut pushed),
+                    (sp, &mut span),
+                    (&mut out, &mut held),
+                );
+            }
             let row = |q: usize| cd.j[q];
             let tau = self.span_tau(free, row);
             let sp = if cd.list == 2 {
@@ -307,15 +412,100 @@ impl Solver {
                     1 => out.loss[cd.i] = true,
                     _ => out.contact[cd.i / 2][cd.i % 2] = true,
                 }
+                held.push((v, tau));
             } else if cd.slack {
                 // kept: its stick holds the rate for the rows after it
+                for (p, x) in pushed.iter_mut().zip(&v) {
+                    *p += x * cd.f;
+                }
+                held.push((v.clone(), tau));
                 let _ = sp.add(v.clone(), tau);
                 if cd.list == 2 {
                     let _ = span.add(v, tau);
                 }
+            } else {
+                if cd.stuck {
+                    held.push((v, tau));
+                }
+                if cd.list == 2 {
+                    later.push(cd);
+                }
             }
         }
+        if let Some(sp) = cspan.as_mut() {
+            self.judge_again(
+                ev,
+                ctx,
+                (std::mem::take(&mut later), &mut pushed),
+                (sp, &mut span),
+                (&mut out, &mut held),
+            );
+        }
+        Self::law_cycles(&fx, &held, &mut out.law_cycle);
         out
+    }
+
+    /// Each engaged law row in a cycle (rung AM.3b, the module's doc): its rate fixed by the base
+    /// fixers, the other engaged law rows and the rows `held` that hold a rate at the iterate
+    /// without it, into `cycle` (one a law row, `2 k + j`).
+    fn law_cycles(fx: &Fixers, held: &[(Vec<f64>, f64)], cycle: &mut [bool]) {
+        for (i, (li, lv, lt)) in fx.laws.iter().enumerate() {
+            let mut s = fx.base.clone();
+            for (o, (_, ov, ot)) in fx.laws.iter().enumerate() {
+                if o != i {
+                    let _ = s.add(ov.clone(), *ot);
+                }
+            }
+            for (hv, ht) in held {
+                let _ = s.add(hv.clone(), *ht);
+            }
+            cycle[*li] = s.spans(lv.clone(), *lt);
+        }
+    }
+
+    /// The determined rule's second pass (rung AM.3b, the module's doc): each contact's tangent row
+    /// neither kept nor determined at its turn, in the rule's order, judged against the contacts'
+    /// span `cspan` as it stands after every contact's first turn.  Spanned, it is clamped at its
+    /// bound where its rate is at rest and determined where it moves; not spanned and on its
+    /// stick (a row at its bound whose trial is inside it), it holds the rate for the rows after it,
+    /// as a kept row does (its box keeps its branches: where the load passes its bound the next
+    /// iterate's trial slips it), so of rows each at its bound on one rate (the wringer's two
+    /// rollers and the cloth's drag holding the cloth at rest against its tray) the first holds and
+    /// the others are clamped.
+    fn judge_again(
+        &self,
+        ev: &Eval,
+        ctx: &Ctx,
+        (later, pushed): (Vec<Candidate>, &mut [f64]),
+        (cspan, span): (&mut Span, &mut Span),
+        (out, held): (&mut Determined, &mut Vec<(Vec<f64>, f64)>),
+    ) {
+        let free = &ctx.free;
+        for cd in later {
+            let row = |q: usize| cd.j[q];
+            let tau = self.span_tau(free, row);
+            let v = cspan.scaled(free, row);
+            if cspan.spans(v.clone(), tau) {
+                let (kf, vr) = self.contact_stick(ev, ctx, &cd.j);
+                // against the kept rows' push: the row before them in the order takes the load
+                // they carry, so where they push back against it its bound is past what it needs
+                let against = v.iter().zip(pushed.iter()).fold(0.0, |s, (x, p)| s + x * p) * cd.f;
+                if self.determined_rest(kf, vr, &cd.j, &ev.q1, ctx.h) && against >= 0.0 {
+                    out.clamped[cd.i / 2][cd.i % 2] = true;
+                } else {
+                    out.contact[cd.i / 2][cd.i % 2] = true;
+                }
+                if !cd.stuck {
+                    held.push((v, tau));
+                }
+            } else if cd.stuck {
+                for (p, x) in pushed.iter_mut().zip(&v) {
+                    *p += x * cd.f;
+                }
+                let _ = cspan.add(v.clone(), tau);
+                let _ = span.add(v, tau);
+            }
+        }
     }
 
     /// The rows that fix a rate at an iterate (rung AI.7, [`Solver::determined`]): their span,
@@ -372,6 +562,8 @@ impl Solver {
         let engaged: Vec<bool> = (0..ev.ck.len())
             .map(|k| engaged[k] && !(0..ev.ck.len()).any(|o| o != k && pair(o) == pair(k)))
             .collect();
+        let base = span.clone();
+        let (mut laws, mut followers) = (Vec::new(), Vec::new());
         if !md.laws.is_empty() && ev.law.len() == md.laws.len() {
             let gams = self.law_gams(h, free);
             for (k, l) in md.laws.iter().enumerate() {
@@ -382,15 +574,23 @@ impl Solver {
                         .is_some_and(|(g, _)| g - self.law_gref(k, jr) < gams[k] * lam);
                     if on {
                         let (ja, jb) = jw[2 * k + jr];
-                        let _ = fix(&mut span, &|q: usize| {
+                        let row = |q: usize| {
                             f64::from(u8::from(q == l.a)) * ja + f64::from(u8::from(q == l.b)) * jb
-                        });
+                        };
+                        laws.push((2 * k + jr, span.scaled(free, row), self.span_tau(free, row)));
+                        if free.contains(&l.b) && !followers.contains(&l.b) {
+                            followers.push(l.b);
+                        }
+                        let _ = fix(&mut span, &row);
                     }
                 }
             }
         }
         Fixers {
             span,
+            base,
+            laws,
+            followers,
             seated,
             engaged,
             stop_gam,
@@ -435,6 +635,8 @@ impl Solver {
                 i: j,
                 j: jr,
                 slack: tr.abs() <= bound && ev.fl[j].abs() < bound - tol,
+                stuck: tr.abs() <= bound,
+                f: ev.fl[j],
             });
         }
         for (k, c) in ev.ck.iter().enumerate() {
@@ -454,6 +656,8 @@ impl Solver {
                     i: 2 * k + t,
                     j: jt.clone(),
                     slack: tr.abs() <= bound && ev.fk[2 * k + t].abs() < bound - tol,
+                    stuck: tr.abs() <= bound,
+                    f: ev.fk[2 * k + t],
                 });
             }
         }
@@ -476,6 +680,8 @@ impl Solver {
                 i,
                 j: jf.to_vec(),
                 slack: tr.abs() <= ev.nf[i] && ev.ff[i].abs() < ev.nf[i] - tol,
+                stuck: tr.abs() <= ev.nf[i],
+                f: ev.ff[i],
             });
         }
         cands
