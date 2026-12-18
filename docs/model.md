@@ -3857,7 +3857,21 @@ tester's tape dispenser, which stopped on its latch's friction row, and
 #19's ratchet, its wheel driven into a holding face past the jam angle,
 run since 1.24.0 through their regularized steps, and #23's tote on
 four coplanar pads since 1.24.0 as one patch, "Contacts"), and "its floor not read" where no ratio could be
-formed (the row's floor read as zero, or not read at all). A stop
+formed (the row's floor read as zero, or not read at all). Since 1.27.0 a
+row whose residual is its whole load says so in place of the ratio:
+`residual R, its whole load: an active-set cycle (the row's force set and
+released in turn), which a larger newton_tol or a smaller step
+(tendons.settings) may settle`. That is a row that carries a force (a stop,
+a contact, a law, a coupling or its loss, a loop, a friction row; not a
+momentum, node or runner row) whose residual is its own force to the
+bit, the side of its equation that reads the force alone: a law's or a
+stop's row open (`r = l`), a coupling's loss row inside its band (`r =
+f`). Newton on that side, whose row is linear in the force, sets the
+force to zero in one step, so a last iterate still carrying all of it
+has the row read open with the load it was given engaged: the rows'
+active set has not settled. Its ratio to its floor would be the load
+over a few doubles of itself, about 1e15 whatever the row, which says
+nothing ("Choosing `newton_tol`" below). A stop
 whose solve failed before Newton stalled says only the first clause, up to `h = H s`. The step it
 fails at is the step over 2 to the `solver.halvings` (8), whatever the
 step is, so a shorter `tendons.settings.step` does not help a step that
@@ -3886,7 +3900,28 @@ resolved to the tolerance in float64 at the scale its stiffness gives it
 a larger tolerance is the way round it, as it is for that cord. Raising
 it coarsens both judgements by the same factor. A stop "not at
 float64's floor" names a row far from its floor, which the tolerance
-does not decide.
+does not decide, but for one stop that says what it is instead (since
+1.27.0): a row whose residual is its whole load, "an active-set cycle"
+(the message above). There Newton has the row engaged at one iterate and
+released at the next, and the tolerance does decide it: a larger one
+accepts the engaged side at a coarser residual, and the cycle settles.
+A smaller step changes the row's scale and the step's start and may
+settle it too, but need not. GitHub #40's deadbeat clock is the case:
+its escapement's `exit` law is locked on a dead face, carrying 4.08e-5
+N m, as the winding dog lets go at 7.1678 s. At the default
+`newton_tol` the step there stalls with the law row's residual its
+load. With `strict` the run stops so, the message naming the cycle.
+Without it the regularized step takes that step and one more later,
+and the run ends at four times the wall time the scene takes at a
+hundred times the default (19.3 s against 4.4 s on 1.27.0's binary).
+At ten times the default it runs with no regularized step, a few steps
+rescued; at a hundred times it runs rigid with none. At half its step
+and the default tolerance it stops instead, at 4.5868 s, on the same
+cycle on its `entry` law, its regularized step too (as on 1.26.0), so
+the tolerance is the remedy to try first. The worm turntable above is
+not such a stop: its loss row stalls on its slip side, its residual a
+tenth of its load, a configuration with no rigid answer at that step,
+which no tolerance that keeps the run's force resolution settles.
 
 A stop's or a contact's row that the arithmetic cannot resolve to
 `newton_tol` is not halved for it (since 1.24.0), nor a loop's (a pin's
@@ -3948,6 +3983,9 @@ coarser than the tolerance, the dog's force against the closed form),
 (a mesh without backlash's train mass),
 `a_stop_that_does_not_converge_names_its_worst_row`,
 `stall_rows_of_every_kind_name_their_element`,
+`a_row_stalled_with_its_whole_load_names_an_active_set_cycle` (a law
+row and a coupling loss row stalled with their whole loads, said as an
+active-set cycle with its two remedies),
 `the_counterweight_pushed_at_0_7_s_runs_to_its_end`,
 `the_counterweight_900_m_out_runs_to_its_end`,
 `a_residual_within_one_double_of_its_root_is_at_the_floor`,

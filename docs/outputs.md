@@ -652,7 +652,10 @@ step that does not converge (since 1.23.1) `t = T s: the step does not
 converge at h = H s: its worst row is the K row of E, residual R, not at
 float64's floor (Q times it)`, the row's kind, its element by the
 scene's names, its residual and its ratio to float64's floor (model.md,
-"The step"); a refused start says
+"The step"), or, for a row whose residual is its whole load (since
+1.27.0), `residual R, its whole load: an active-set cycle (the row's
+force set and released in turn), which a larger newton_tol or a smaller
+step (tendons.settings) may settle`; a refused start says
 `refused to start` and lists what refused it. With the design check
 enforced (`--design`), its WARN findings are notes here.
 
