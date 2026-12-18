@@ -1242,8 +1242,9 @@ finer one cycles. At a fine step (the default's eighth, say) the step
 at the thread's breakaway can have no rigid answer down to the
 halving's floor, nor a regularized one; there, and only there, and not
 under `strict` (which stops there, as it stops before a regularized
-step, its message saying this try was withheld too), the step is solved with the thread reading the contact's push of
-the step before, as 1.26.0 read it everywhere, so the run goes on where
+step, its message saying this try was withheld too), the step is
+solved with the thread reading the contact's push of the step before,
+as 1.26.0 read it everywhere, so the run goes on where
 it would stop. Such steps are said where the other fallbacks' are: a
 line of summary.md ("N steps at the halving's floor solved on a
 thread's push of the step before", with the first one's time, step,
