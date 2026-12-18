@@ -1151,6 +1151,18 @@ fn a_given_rate_reads_the_prescribed_columns_alone() {
 /// AM.9's attempt 2): the tips make one patch (rung AI.8), whose pair at the load's centre and
 /// whose twist reach no free coordinate, every member's slip the drive's.
 fn pad_under_tips(mu: f64, n: f64, w: f64, tips: &[[f64; 2]]) -> involve_scene::Scene {
+    pad_kind_under_tips(r#""kind": "slide", "axis": [0, 0, 1]"#, mu, n, w, tips)
+}
+
+/// [`pad_under_tips`] with the pad's joint `joint` (its `kind` and `axis` keys), its drive's
+/// `velocity` `w` in that joint's rate (m/s, rad/s).
+fn pad_kind_under_tips(
+    joint: &str,
+    mu: f64,
+    n: f64,
+    w: f64,
+    tips: &[[f64; 2]],
+) -> involve_scene::Scene {
     let guides: Vec<String> = tips
         .iter()
         .enumerate()
@@ -1171,7 +1183,7 @@ fn pad_under_tips(mu: f64, n: f64, w: f64, tips: &[[f64; 2]]) -> involve_scene::
         .collect();
     scene(
         &format!(
-            r#"{{"name": "Pad", "kind": "slide", "axis": [0, 0, 1], "mass": 0.01, "com": [-0.005, 0, 0],
+            r#"{{"name": "Pad", {joint}, "mass": 0.01, "com": [-0.005, 0, 0],
                 "inertia": [[1.667e-6, 0, 0], [0, 1.417e-6, 0], [0, 0, 4.17e-7]],
                 "guides": [{{"kind": "face", "name": "plate", "point": [0, 0, 0], "normal": [1, 0, 0],
                             "u": [0, 1, 0], "u0": -0.01, "u1": 0.01, "v0": -0.02, "v1": 0.02}}]}},
@@ -1252,4 +1264,49 @@ fn a_patch_on_a_given_rate_slides_at_its_members_bounds() {
             tips.len()
         );
     }
+}
+
+/// The patch's twist on a given spin (rung AM.9's attempt 2): the four-tip block of
+/// [`a_patch_on_a_given_rate_slides_at_its_members_bounds`] on a pad turned about the plate's
+/// normal through the tips' centre at `w` rad/s.  The pair's rate at the load's centre is zero,
+/// the twist's spin the drive's, so the patch slides and each tip takes its own box's answer
+/// against its own slip, `w r` along its circle at 45 degrees to the face's axes: each axis at
+/// its bound `mu N / 4` (the box's corner, `docs/model.md`'s known limit, as the tote spun on its
+/// four pads), their moment `sum mu lam (|r_y| + |r_z|)` = `mu N 2a`, which the pad's drive
+/// supplies and `slide` books over the turn, `mu N 2a theta`, with no step solved again.
+#[test]
+fn a_patch_on_a_given_spin_slides_at_its_members_bounds() {
+    let (mu, n, w, t) = (0.3, 0.1962, 1.0, 0.02);
+    let a = 0.004;
+    let tips = [[-a, -a], [a, -a], [a, a], [-a, a]];
+    let sc = pad_kind_under_tips(r#""kind": "hinge", "axis": [1, 0, 0]"#, mu, n, w, &tips);
+    let mut sol = solver(&sc);
+    sol.advance_until(t, &mut |_: &Solver| None).unwrap();
+    let tol = sol.model.newton_tol;
+    let pad = pad_dof(&sol);
+    let drive = sol.drive_force.as_ref().unwrap()[pad];
+    let turn = sol.q[pad];
+    let fr = sol.contact_friction();
+    let moment = mu * n * 2.0 * a;
+    println!(
+        "spin: normal {:?} N, friction {fr:?} N, drive {drive:.12} N m against mu N 2a = \
+         {moment:.12} N m, slide {:.12e} J against mu N 2a theta = {:.12e} J, turn {turn:e} rad, \
+         {:?}",
+        sol.contact_force(),
+        sol.e_slide,
+        moment * turn,
+        sol.counters
+    );
+    for f in &fr {
+        for x in [f[1], f[2]] {
+            assert!((x.abs() - mu * n / 4.0).abs() <= tol, "{fr:?}");
+        }
+    }
+    let sum: [f64; 3] = [0, 1, 2].map(|i| fr.iter().map(|f| f[i]).sum::<f64>());
+    assert!(sum.iter().all(|x| x.abs() <= tol), "{sum:?}");
+    assert!((drive.abs() - moment).abs() <= tol * a, "{drive}");
+    assert!((turn - w * t).abs() <= 1e-12, "{turn}");
+    let want = moment * turn;
+    assert!((sol.e_slide - want).abs() <= 1e-9 * want, "{}", sol.e_slide);
+    assert_eq!(sol.counters.patch_splits, 0);
 }

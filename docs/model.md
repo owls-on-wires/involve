@@ -2306,10 +2306,12 @@ the drive supplying it and the energy's slide its work at every frame),
 `a_tangent_on_a_given_rate_is_live_in_the_soft_mode`,
 `a_given_rate_reads_the_prescribed_columns_alone` (the row on a given
 rate, held still, regularized, and its rate read over the drives'
-columns alone) and `a_patch_on_a_given_rate_slides_at_its_members_bounds`
+columns alone), `a_patch_on_a_given_rate_slides_at_its_members_bounds`
 (the block on two, three and four coplanar tips on the driven pad: one
 patch, its friction mu lam in all, the energy's slide its work, no step
-solved again).
+solved again) and `a_patch_on_a_given_spin_slides_at_its_members_bounds`
+(the four tips on a pad turned about the plate's normal: each tip at its
+box's corner against its own slip, the drive supplying their moment).
 
 ## Laws between joints
 
