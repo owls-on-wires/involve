@@ -1740,7 +1740,10 @@ The stop takes no energy back: a body falling onto it stops dead, and
 what it had shows in the energy record's `balance`. A stop already past
 at the start is pushed open in the first step, which flings the body. A
 closed stop whose gap is within `solver.gap_hold` (1e-12) m of zero
-holds that gap. A gap below minus `solver.stop_past` (1e-6) m raises
+holds that gap; a loaded one in a hold whose gap drifts past it is
+brought back toward the band by at most half the step's reach on its
+row, never snapped to zero in one step (since 1.27.0, "A seated gap
+that drifts" in "Laws between joints"). A gap below minus `solver.stop_past` (1e-6) m raises
 `joint_past_stop`.
 
 Face guides need a mesh on their body and the scene's `mesh_deflection`
@@ -1769,6 +1772,9 @@ friction (a hook's tooth on a catch) or whose part slides off its face's
 edge is a contact.
 
 Proved by: `seated_stop_with_stuck_friction`,
+`stop_gref_never_snaps_a_seated_gap_past_gap_hold` (a loaded stop's
+drifted gap in a hold brought back by at most half the step's reach),
+`a_seated_gap_outside_a_hold_snaps_as_before`,
 `docs/examples/4-lever/claims.json` (a stop's gap and force),
 `docs/examples/9-counterweight/claims.json` (a buffer and a top stop
 beside the cord),
@@ -1888,7 +1894,11 @@ stroke and its lug laid beside it is refused at the lay as before (an
 along the normal and b the other way, never pulls, and is zero while the
 gap is open; a closed contact holds its gap within `solver.gap_hold`
 (1e-12) m of zero, and a gap below minus `solver.stop_past` (1e-6) m
-raises `contact_past` ("The events").
+raises `contact_past` ("The events"). A loaded contact in a hold whose
+gap drifts past `solver.gap_hold` (1e-12) m (a held mechanism's least-norm drift)
+has its reference brought back toward the band by at most half the
+step's reach on its row, never snapped to zero in one step (since
+1.27.0, "A seated gap that drifts" in "Laws between joints").
 
 **Its friction.** Two rows in the plane where the patches touch, in a
 frame fixed in body a: the first direction the cylinder's or the edge's
@@ -2215,7 +2225,12 @@ pairs, each the triage's minimal and the twin it ran,
 `tests/design/contact/coplanar_four` and
 `tests/design/contact/coplanar_three`, `tests/design/contact/handover`
 and `tests/design/contact/handover_tilted`;
-`a_body_on_three_friction_pads_takes_least_norm_steps` (three pads with friction, the split least-norm), `contacts_normal_and_the_two_friction_rows_on_every_kind` (a contact's rows on a body of each kind, a free body's among them).
+`a_body_on_three_friction_pads_takes_least_norm_steps` (three pads with friction, the split least-norm), `contacts_normal_and_the_two_friction_rows_on_every_kind` (a contact's rows on a body of each kind, a free body's among them),
+`tests/ladders/law_seated_drift/` and `tests/ladders/law_open_reach_halved/`
+(GitHub #38's lock: the block's contact, loaded on a held plug, its gap
+drifting past the held band with no step regularized),
+`contact_gref_never_snaps_a_seated_gap_past_gap_hold` (a loaded
+contact's drifted gap brought back by at most the step's reach).
 
 ## Laws between joints
 
@@ -2255,8 +2270,10 @@ stop's: `min(g - g_ref, gam lam) = 0`, `lam` the law's multiplier, never
 negative. It is zero while the follower is off its table (the law
 open), and holds g within `solver.gap_hold` (1e-12) of zero while the
 follower rides it (closed; since 1.27.0, at its last gap in a cycle of
-stuck rows, "A law closed under a steady load"), to the step's reach on
-the row where that is wider (`newton_tol` times its row's own scale, h squared over the
+stuck rows, "A law closed under a steady load", and a loaded gap past
+the band brought back to it no faster than the step resolves, "A seated
+gap that drifts"), to the step's reach on
+the row past the band (`newton_tol` times its row's own scale, h squared over the
 follower's mass since 1.24.0, or for a law with friction over the
 heavier of its two coordinates' masses since 1.27.0, "The step": Newton
 takes the row at a
@@ -2437,6 +2454,49 @@ top roller's bound: the top's tangent, held at its bound, reads its
 rate's noise as a slip past the rest band (`|k v| < newton_tol`, a band
 that narrows with the tolerance).
 
+**A seated gap that drifts.** A mechanism held still by stuck frictions
+on more rows than it has rates (a lock's plug held by its bow spring
+against a pin's shoulder, the pin's law friction stuck on its cut) is a
+statically indeterminate hold, and the step answers it with its
+least-norm split; the bodies are not at rest to the digit, but drift at
+the rate Newton accepts on the stuck rows, and a seated row's gap creeps
+with them. Within `solver.gap_hold` (1e-12) of zero the row holds that
+gap. Past it, since 1.27.0, a row in a hold (carrying load, its
+multiplier above `newton_tol`, and its rate fixed by the other rows that
+hold a rate at the step: the loaded normals and law rows, the friction
+rows stuck at rest within their bounds or at them, the loops and the
+seated couplings) has its reference brought back toward the band's edge
+by at most half the step's reach on the row, `newton_tol` times its own
+scale (h squared over the mass it moves), a move Newton takes on the row
+with room: never snapped to zero and never inside the band in one step,
+so a gap far past the band comes back over several steps and one just
+past it comes back to the edge. The stops', the contacts' and the laws'
+rows alike. Any other row is as before: one carrying nothing has zero
+for its reference, and a loaded row no other row holds has zero too, a
+gap Newton closes by moving its body (an escapement's pallet driven
+along its lock on a free wheel: relaxing such a row as well moved
+`escapement_strike` at half its step to a stop on its catch).
+Until 1.26.0 the reference snapped to zero, and the row was asked to
+close `solver.gap_hold` (1e-12) m in one step against the stuck rows: a residual of the gap
+over the row's scale, five times `newton_tol` at the lock's step and
+growing fourfold with each halving (as h squared falls), so the step reached its halvings'
+floor and the regularized fallback finished it, moving the held split
+(GitHub #38's lock: the pin's law friction from -0.445 N to -0.404 N at
+1.3919 s, and with `strict` the run stopped there). Now the lock runs
+rigid to its end at its step and at half of it, no step halved, the
+split where the approach left it (to the run's `newton_tol` over the hold). A
+latch held by its stop and its catch's contact (`contact_latch_trip`)
+is such a hold too: its events are unchanged, and the steps that bring
+a gap back take more Newton iterations. And a
+law carrying its load is closed at any gap within the step's reach on
+its row, which is `solver.gap_hold` (1e-12) plus `newton_tol` times the row's
+scale, past the larger of its rows' reference gaps: until 1.26.0 it was
+the larger of `solver.gap_hold` (1e-12) and `newton_tol` times the row's scale,
+which is `solver.gap_hold` (1e-12) itself where the step resolves less than the
+band (a light follower, a halved step), so a gap just past the band read
+open at any load (the lock's pin at half its step, pressed on its cut at
+1.48 N, opened and closed at 1.5524 s on a gap of 1.0000135e-12 m).
+
 **What it does not do.** A law is one-sided: a grooved cam or a
 desmodromic follower, held both ways, is two laws, one each `sense`. It
 reads two coordinates, each body's one joint (a `hinge`, a `driven`
@@ -2559,7 +2619,17 @@ friction), `law_open_and_close_are_one_event_a_spell_at_the_step`,
 face), `a_held_law_at_its_reach_writes_no_law_spell`
 (a law the step holds loaded writes no spell),
 `a_pawls_clicks_are_law_closes_each_on_the_next_tooth` (the
-laws' events), `a_dead_point_with_friction_runs_and_is_not_warned`
+laws' events), `tests/ladders/law_seated_drift/` and
+`tests/ladders/law_open_reach_halved/` (GitHub #38's lock held still,
+at its step and at half of it: no step regularized and its pin's law
+never open while pressed on its cut; on 1.26.0 the first regularized a
+step as a seated gap drifted past the held band, and the second
+opened and closed the loaded law on a gap just past it),
+`law_gref_never_snaps_a_seated_gap_past_gap_hold`,
+`seated_gref_at_its_edges` (a drifted seated gap in a hold brought back
+by at most half the step's reach),
+`a_seated_gap_outside_a_hold_snaps_as_before`,
+`law_open_keeps_its_force_test_where_the_reach_is_under_gap_hold`, `a_dead_point_with_friction_runs_and_is_not_warned`
 and `tests/design/singular/dead_friction` (a friction
 row on a loop laid at its dead point, run rigidly and not warned),
 `docs/examples/18-cam/claims.json` (a cam's lift
@@ -4830,11 +4900,13 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   follower lifting off its table (at a step's end its gap above
   `solver.gap_hold` (1e-12) and, besides, either its multiplier zero to
   the run's `newton_tol` or its gap past the step's reach on the row,
-  `newton_tol` times the row's own scale, h squared over the follower's
-  mass since 1.24.0 ("The step"; until 1.23.1 the scene's heaviest
-  coordinate's), past the larger of the law's two rows' reference gaps
-  at the step since 1.27.0 (Newton leaves an engaged row within that
-  reach of its reference, not of zero): a law
+  `solver.gap_hold` (1e-12) plus `newton_tol` times the row's own scale since
+  1.27.0 (until 1.26.0 the larger of the two, which left no room for
+  the force test where the step resolves less than the band), h squared
+  over the follower's mass since 1.24.0 ("The step"; until 1.23.1 the
+  scene's heaviest coordinate's), past the larger of the law's two rows'
+  reference gaps at the step since 1.27.0 (Newton leaves an engaged row
+  within that reach of its reference, not of zero): a law
   the step holds with its load on it is not open at a gap Newton leaves
   within that reach) and landing back on it (open no longer): a
   cam's follower thrown and caught, a pawl riding off a tooth's crest and

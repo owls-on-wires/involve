@@ -212,6 +212,8 @@ against a damper onto a pad.
 | an escapement's wheel held on its type bar's law at gap 0 while a pin of the bar's linkage, laid open a fraction of a micrometre, closes in the first step | none | `law_pin_lay` | runs |
 | a seat recliner's pawl lifted by its release lever off the ratchet's tooth, riding the tooth's face and catching it again, the run going to its end | none | `law_pawl_recatch` | runs |
 | a wringer's top roller carried by its gear's law once it meets the bottom roller, its yoke pressed down by a bumper under a screw: the law closes once and stays closed to the run's end | none | `law_gear_steady` | runs |
+| a lock's plug held still by its bow spring against a pin's shoulder, the pin pressed on its cut by its spring with its law's friction stuck: the hold runs rigid to its end, no step regularized, the pin's law never open | none | `law_seated_drift` | runs |
+| the same lock held still at half its step, where the step resolves less than the held gap's band: the pin pressed on its cut is never read open | none | `law_open_reach_halved` | runs |
 | a wedge pushed under a pressed follower: the push it takes to lift the follower against the incline's friction, and to hold it as it comes back down | none | `law_wedge` | runs |
 | the same wedge without friction: the push it takes, the same forward and back | none | `law_wedge_smooth` | runs |
 | a wedge left to itself under a pressed follower: under the friction angle it holds, over it the follower drives it back | none | `law_wedge_lock` | runs |
