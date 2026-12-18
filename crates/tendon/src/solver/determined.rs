@@ -658,8 +658,10 @@ impl Solver {
                     held.push((v, tau));
                 }
                 // judged again where an engaged law row is (rung AM.6, the AM.6 checkpoint's full
-                // tier: the module's doc, "A contact's tangent judged again"), and without one only
-                // at its bound on its stick (rung AM.8, GitHub #37: "A row at its bound")
+                // tier: the module's doc, "A contact's tangent judged again"), and without one at
+                // its bound or slipping, every contact tangent neither kept nor determined at its
+                // turn (rung AM.8, GitHub #37: "A row at its bound"; a spanned slipping row is then
+                // determined at its slip, the same force)
                 if cd.list == 2 {
                     later.push(cd);
                 }
