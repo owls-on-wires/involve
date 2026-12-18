@@ -121,7 +121,8 @@
 //! at its bound and the other stuck with the rest: 1.26.0's rule judged the pad at its bound
 //! before its peer was kept, left its box row on its stick, and its stick repeated the peer's on
 //! the part's one rate, 838 `loop_singular` rows and 3768 least-norm directions where the forces
-//! were right; judged again, none, and the forces the same to 2e-9 N (`determined_pair_at_bound`,
+//! were right; judged again, none, the frictions the same to 2e-9 N (1.83e-9) and the normals to
+//! 1.4e-7 N (1.37e-7, after the slip) (`determined_pair_at_bound`,
 //! its frames at 100 a second: 551 rows and 4292 directions on 1.26.0).  The press
 //! that AM.6's pass sent round reads as 1.26.0 did, its steps unhalved, and takes one least-norm
 //! direction where 1.26.0 took 596: run before the joints, AM.3b's pass held the nose at its bound
