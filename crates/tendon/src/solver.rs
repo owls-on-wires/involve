@@ -9498,9 +9498,16 @@ pub(crate) struct Stall {
     /// row is linear with 1 on its unknown, sets the load to 0 in one full step, so a last
     /// iterate that still carries it has the row classified open with the force it was given
     /// as engaged: the active set has not settled.  Its floor ratio is then the load over a
-    /// few doubles of itself, about `1 / (4 eps)` = 1.1e15 whatever the row (0046's 1.5e15,
-    /// 0014's 2.17e15), which says nothing; the message names the cycle and its remedies
-    /// instead ([`Stall::said`]).
+    /// few doubles of itself, about `1 / (4 eps)` = 1.1e15 whatever the row (0046's 1.5e15),
+    /// which says nothing; the message names the cycle and its remedies instead
+    /// ([`Stall::said`]).  Not a cycle by this test: GitHub #10's worm turntable (exhibit
+    /// 0014), whose ratio 2.17e15 is as uninformative by another route.  Its Newton crawls
+    /// onto the corner of the loss row's box (`Solver::loss_rows`, the trial force at its
+    /// bound to the last double), where the stick arm `r = kf v_a` and the slip arm
+    /// `r = f + B` leave the same residual; the stop reads the stick arm, a rate's residual
+    /// over 4 ulps of that rate (rung AM.5's attempt 2, a probe of the arms and the stall's
+    /// floor 2.07e-18, `4 kf ulp(v_a)`, in `INVOLVE_TELEMETRY`).  Its own words wait for rung
+    /// AM.11, the lossy mesh under a drag.
     cycle: bool,
 }
 

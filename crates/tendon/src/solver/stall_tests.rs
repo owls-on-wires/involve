@@ -340,3 +340,73 @@ fn a_row_stalled_with_its_whole_load_names_an_active_set_cycle() {
     );
     assert!(!rate.contains("cycle"), "{rate}");
 }
+
+/// Rung AM.5's guard of the stop's own path (attempt 1's verifier, note 5): the cycle is read in
+/// `Solver::stall_row`, which takes the worst residual's row `at` and the iterate's entry
+/// `x.get(at)` as that row's load, so the step's unknowns must be laid out row for row with its
+/// rows.  The test above builds the message through [`Stall::of`] from indices it chose; this one
+/// hands `stall_row` the step's own residual, Jacobian and evaluation at the [`CYCLE`] model's
+/// open-law iterate, with every row but the one under test zeroed (the momentum rows at that
+/// iterate carry more than the law's 4.08e-5 N m, the pawl's own inertia over the step at
+/// 1 rad/s), and reads what it picks: the row, the cycle, and the floor ratio the cycle's words
+/// replace, the load over 4 ulps of itself, inside `[1 / (4 eps), 1 / (2 eps))` whatever the row
+/// (an ulp of `v` is above `eps |v| / 2` and at most `eps |v|`).
+#[test]
+fn stall_row_reads_the_cycle_on_the_rows_own_load() {
+    let sc = involve_scene::Scene::parse(CYCLE, None).unwrap_or_else(|e| panic!("{e}"));
+    sc.validate().unwrap_or_else(|e| panic!("{e}"));
+    let md = Model::new(&sc, None).unwrap_or_else(|e| panic!("{e}"));
+    let mut sol = Solver::new(md).unwrap_or_else(|e| panic!("{e}"));
+    let nq = sol.model.nq();
+    let h = sol.model.h;
+    let ctx = super::Ctx {
+        free: (0..nq).collect(),
+        presi: Vec::new(),
+        qp: Vec::new(),
+        vp: vec![0.0; nq],
+        h,
+        t1: sol.t + h,
+        gref: Vec::new(),
+        mom0: Vec::new(),
+    };
+    let n = nq + sol.s.len() + 1 + 1 + 3;
+    let (fl, ll) = (n - 4, n - 3);
+    let pawl = sol.model.laws[0].b;
+    let (lo, hi) = (0.25 / f64::EPSILON, 0.5 / f64::EPSILON);
+    for (row, load, kind, words) in [
+        (ll, 4.08e-5, "law", "law \"hold\", residual 4.08e-05"),
+        (
+            fl,
+            4.51e-3,
+            "coupling loss",
+            "coupling \"rack\", residual 0.00451",
+        ),
+    ] {
+        let mut x = vec![0.0; n];
+        x[pawl] = 1.0;
+        x[row] = load;
+        let (r, jm, ev) = sol.system(&x, &ctx).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(r.len(), n, "the step's rows");
+        let only: Vec<f64> = (0..n).map(|i| if i == row { r[i] } else { 0.0 }).collect();
+        let stall = sol.stall_row(&only, &jm, &x, &ev, &ctx);
+        println!(
+            "{kind} row {row}: r {:e}, x {:e}, ratio {:e} ({lo:e} to {hi:e}), cycle {}",
+            r[row], x[row], stall.ratio, stall.cycle
+        );
+        assert_eq!(stall.kind, kind, "the row stall_row picked");
+        assert!(stall.cycle, "{kind}: its residual is its load");
+        assert!(
+            (lo..hi).contains(&stall.ratio),
+            "{kind}: the ratio the cycle's words replace, {:e}",
+            stall.ratio
+        );
+        assert_eq!(
+            stall.said(),
+            format!(
+                ": its worst row is the {kind} row of {words}, its whole load: an active-set \
+                 cycle (the row's force set and released in turn), which a larger newton_tol or \
+                 a smaller step (tendons.settings) may settle"
+            )
+        );
+    }
+}
