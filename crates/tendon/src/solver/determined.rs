@@ -13,8 +13,9 @@
 //! the force the mechanism fixes: the slip at its rate's sign, `f = -B sign(J v)`, as a given
 //! coordinate's (rung AF.3), and `f = 0` where its rate is at rest within the step's
 //! resolution (`|k v| < newton_tol`, k the row's own stick `m / h`: the band the stick row
-//! itself accepts; since rung AM.7 also the rate its fixing rows resolve, "At rest" below).  The rows that remain carry the load; where they are still singular (a
-//! loop at its dead point), the least-norm direction shares it, as before.
+//! itself accepts; since rung AM.7 also the rate its fixing rows resolve, "At rest" below).
+//! The rows that remain carry the load; where they are still singular (a loop at its dead
+//! point), the least-norm direction shares it, as before.
 //!
 //! It generalises two rules of before, which are now its two cases: AF.6's
 //! `Solver::loop_determined` (a joint's friction whose rate a pin loop fixes, issue 0009) and
