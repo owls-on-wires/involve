@@ -506,6 +506,13 @@ const CASES: &[&dyn Case] = &[
     // rung AM.2, attempt 3: item 1's first (#32's pawl re-catching a tooth, triage 0037), its
     // exhibit's minimal scene, on RED (held by its stop) until rung AM.3 holds it
     &LawPawlRecatch,
+    // rung AM.4 (1.27.0): item 1's third (#38's lock held still, triage 0043), its exhibit's
+    // minimal scene at its step and at half of it, red on 1.26.0 (a step regularized as the
+    // block's gap drifted past GAP_HOLD; at half the step a law_open and a law_close on the
+    // loaded pin) and green with a seated gap held at the band's edge and law_open's reach the
+    // band plus the step's
+    &LawSeatedDrift,
+    &LawOpenReachHalved,
 ];
 
 // -- each row's tolerance in its own units (rung AI.6, 1.24.0's item 8, bin (a)) -----------------------
@@ -2861,6 +2868,125 @@ impl Case for LawGearSteady {
             of_law.iter().filter(|e| e.t > first).count() as f64,
             out.run.t[out.run.t.len() - 1],
         ]
+    }
+}
+
+/// GitHub #38's minimal scene (triage 0043, a pin-tumbler lock, its meshes dropped: `--no-check`,
+/// as its guides then have none), its bytes Involve's: a hand's `angle` table turns `Plug` (a
+/// hinge about +x) through the 1000 N/m spring `bow` from 0 to 0.6 rad between 0.2 and 1.2 s and
+/// then holds; the pin `Pin3` (a 0.59 g slide along +z, pressed down by its 100 N/m joint spring)
+/// rides the plug's bitting, the law `bitting3` (a spline to 0.8 mm, `mu` 0.3 at a point), and its
+/// shoulder meets the plug's `shear` face (the contact `block`, mu 0), which stops the plug at
+/// 0.479 rad short of the hand.  From 1.2 s nothing moves: the plug is held between the bow and
+/// the block, the law's friction stuck.  Two rates (the plug's, the pin's) and three rows that fix
+/// them (the law, its stuck friction, the block): a statically indeterminate hold, which the
+/// rigid step answers with its least-norm split (`docs/model.md`, "A held train is statically
+/// indeterminate").  Derived:
+///
+/// - **no regularized step**: a hold the rigid step answers is not handed to the regularized
+///   fallback (the harness's `run` refuses a regularized step on any case but a `soft_*` one; the
+///   row says so in the table);
+/// - **the pin never lifts**: `bitting3`'s law events over the run, none.  The pin is pressed onto
+///   its cut by its spring (at least 100 N/m times its 3 mm preload, 0.3 N, plus its weight) and
+///   the table asks of it at most `f'' w^2`, about 0.01 m/s^2 at the hand's 0.6 rad/s over a
+///   quintic of 0.8 mm across 0.4 rad, four decades under the 500 m/s^2 the spring gives the pin;
+/// - **to its end**: the run's last frame at the scene's duration.
+///
+/// 1.26.0 regularized one step at 1.391900 s: the plug drifts at the least-norm hold's leak, the
+/// block's gap creeps past `GAP_HOLD` (1e-12 m), and its reference, snapped to 0, asked the row to
+/// close it in one step against the stuck friction (the residual the gap over gam, 4.84e-8 at the
+/// case's step and 6.86e-3 at its halvings' floor, 1/h^2); the fallback finished the step and
+/// moved the held split (`bitting3`'s friction from -0.445066 to -0.403686 N), and with
+/// `strict` the run stopped there.  Rung AM.4: a loaded row's drifted gap is brought back to the
+/// band's edge by at most `newton_tol` times its row's gam a step (`seated_gref`), never snapped.
+struct LawSeatedDrift;
+
+/// The law, the contact and their reads [`LawSeatedDrift`] and [`LawOpenReachHalved`] share:
+/// the scene's first law, its events over the run.
+fn seated_law_events(out: &Out) -> f64 {
+    let law = st(&arr(path(&out.run.scene, &["tendons", "laws"]))[0], "name").to_string();
+    out.run
+        .events
+        .iter()
+        .filter(|e| e.monitor == "law_open" || e.monitor == "law_close")
+        .filter(|e| e.detail.iter().any(|(k, v)| k == "law" && *v == law))
+        .count() as f64
+}
+
+/// The rows both #38 cases derive: the pin never lifts, the run reaches its end.
+fn seated_law_expected(scene: &Json) -> Vec<Expected> {
+    let law = st(&arr(path(scene, &["tendons", "laws"]))[0], "name").to_string();
+    vec![
+        Expected {
+            quantity: label(format!(
+                "{law}'s law events over the run, none: the pin pressed on its cut never lifts"
+            )),
+            value: 0.0,
+            // a count, held to its integer
+            tol: 0.5,
+        },
+        Expected {
+            quantity: "the run's last frame, at its duration (s)",
+            value: num(path(scene, &["scenario", "duration"])),
+            tol: 1e-9,
+        },
+    ]
+}
+
+impl Case for LawSeatedDrift {
+    fn name(&self) -> &'static str {
+        "law_seated_drift"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let mut rows = vec![Expected {
+            quantity: "regularized steps, none: the held lock is a hold the rigid step answers",
+            value: 0.0,
+            // a count, held to its integer
+            tol: 0.5,
+        }];
+        rows.extend(seated_law_expected(scene));
+        rows
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        vec![
+            out.regularized.len() as f64,
+            seated_law_events(out),
+            out.run.t[out.run.t.len() - 1],
+        ]
+    }
+}
+
+/// [`LawSeatedDrift`]'s scene at half its step (`tendons.settings.step` 5e-5 s), its bytes
+/// Involve's: where `law_open`'s reach on the law's row collapsed to `GAP_HOLD`.  The law's
+/// rows' gam is `h^2` over the heavier of its two coordinates' masses, so `newton_tol` times it
+/// is under `GAP_HOLD` here (and four times further under at this step than at the case's), and
+/// until 1.26.0 the reach was the larger of the two: `GAP_HOLD` itself, so "the gap past the
+/// reach" was "the gap past `GAP_HOLD`" and the force test (the multiplier at zero) decided
+/// nothing.  Derived: the same rows as [`LawSeatedDrift`]'s (the pin never lifts, the run
+/// reaches its end); the regularized row is the harness's at this step too.
+///
+/// 1.26.0 wrote a `law_open` at 1.552400 s and a `law_close` one step later on the pin pressed
+/// on its cut at 1.48 N: its gap 1.0000135e-12 m, just past `GAP_HOLD`, against a reach of
+/// `GAP_HOLD`.  Rung AM.3b's reach from the row's reference already read it closed; rung AM.4
+/// makes the reach `GAP_HOLD + newton_tol gam` (`law_reach`), always past the band, so a loaded
+/// law just past it is decided by its force whatever its reference.
+struct LawOpenReachHalved;
+
+impl Case for LawOpenReachHalved {
+    fn name(&self) -> &'static str {
+        "law_open_reach_halved"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        seated_law_expected(scene)
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        vec![seated_law_events(out), out.run.t[out.run.t.len() - 1]]
     }
 }
 
@@ -7654,15 +7780,18 @@ fn every_law_case_derives_on_its_scene_and_moved() {
             "soft_jam",
             "law_pin_lay",
             "law_gear_steady",
-            "law_pawl_recatch"
+            "law_pawl_recatch",
+            "law_seated_drift",
+            "law_open_reach_halved"
         ],
-        "the law's fifteen cases (rung Z.3: law_wedge's mu = 0 quantity a case of its own; rung \
+        "the law's seventeen cases (rung Z.3: law_wedge's mu = 0 quantity a case of its own; rung \
          Z.4: ratchet_clicks at a tenth of its output rate and with friction, and the wedges left \
          to themselves; rung Z.8: the escapement-like catch; rung AE.1: issue 0003's escapement, \
          its pallet still coming down at the strike; rung AI.2: #19's jam, the regularized \
          fallback's; rung AI.6: #25's law held at gap 0 beside a pin laid open; rung AM.2: #33's law \
          closed under a steady load and #32's pawl re-catching a tooth, on RED; rung AM.3c: the \
-         pawl off it; rung AM.3b: the gear off it)"
+         pawl off it; rung AM.3b: the gear off it; rung AM.4: #38's lock held still, at its step \
+         and at half of it)"
     );
     for c in laws {
         let scene = read_json(&folder(c.name()).join("scene.json"));
@@ -24201,6 +24330,16 @@ const CATCHES: &[(&str, &str)] = &[
          turns up to it, 2.575 s (each a law's catch, rung AM.3b)",
     ),
     (
+        "law_seated_drift",
+        "#38's lock: the plug turned by its bow until the pin's shoulder meets its shear face, \
+         1.006 s (a contact's catch, rung AM.4)",
+    ),
+    (
+        "law_open_reach_halved",
+        "#38's lock at half its step: the same catch of the plug on the pin's shoulder, 1.006 s \
+         (rung AM.4)",
+    ),
+    (
         "soft_cup",
         "the disc thrown off the cup's wall and floor by the turn's start and landing back on \
          each, the two faces trading its load (rung AI.2: the steps the regularized fallback \
@@ -24425,6 +24564,15 @@ const CORNERS: &[(&str, &str)] = &[
         "#33's knob's and crank's angle tables, each row a jump in its rate: the knob's winds the \
          belt that turns the screw down on the press, the crank's turns the bottom roller through \
          its coupling and the cloth and the top roller with it (rung AM.3b)",
+    ),
+    (
+        "law_seated_drift",
+        "#38's hand's angle table, held, turned and held: each row a jump in its rate, which the \
+         bow carries to the plug (rung AM.4)",
+    ),
+    (
+        "law_open_reach_halved",
+        "#38's hand's angle table at half the step: the same two jumps in its rate (rung AM.4)",
     ),
     (
         "contact_coplanar_frames",

@@ -1258,7 +1258,8 @@ fn springs_leave_every_scene_before_them_byte_identical() {
     // spring between points (contact_snap's springs are on joints, typed apart from these as
     // the torsion cases' are); rung Z.3's cam_lift, its follower's return spring; rung Z.4's
     // cam_liftoff, its two followers' (off RED); rung AI.7's contact_latch_trip (#15's blade
-    // spring, between a point and the world)
+    // spring, between a point and the world); rung AM.4's law_seated_drift and
+    // law_open_reach_halved (#38's bow, between the hand and the plug)
     let want: std::collections::BTreeSet<String> = ladders
         .iter()
         .map(|p| case_of(p))
@@ -1269,6 +1270,8 @@ fn springs_leave_every_scene_before_them_byte_identical() {
             "cam_lift".to_string(),
             "cam_liftoff".to_string(),
             "contact_latch_trip".to_string(),
+            "law_seated_drift".to_string(),
+            "law_open_reach_halved".to_string(),
         ])
         .collect();
     assert_eq!(sprung, want, "the ladder scenes with a spring");
@@ -2471,7 +2474,10 @@ fn runners_leave_every_scene_before_them_byte_identical() {
 /// since rung AM.3b.
 /// Rung AM.2, attempt 3: and #32's, the same way, on `RED`: `law_pawl_recatch` (a law with a
 /// contact, a cord on a drum, joint springs, a damper and bumpers), off it since rung AM.3c.
-const EXHIBIT_CASES: [&str; 19] = [
+/// Rung AM.4 adds #38's two, the same way: `law_seated_drift` and `law_open_reach_halved` (a
+/// law with friction beside a contact, a driven hinge, a spring between bodies, a joint spring
+/// and a cord between two points of the frame; the second at half the first's step).
+const EXHIBIT_CASES: [&str; 21] = [
     "belt_hold_slip",
     "contact_border_drop",
     "contact_coplanar_four",
@@ -2488,8 +2494,10 @@ const EXHIBIT_CASES: [&str; 19] = [
     "drive_drag",
     "fourbar_drag",
     "law_gear_steady",
+    "law_open_reach_halved",
     "law_pawl_recatch",
     "law_pin_lay",
+    "law_seated_drift",
     "soft_cup",
 ];
 
@@ -3697,15 +3705,18 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
 /// `law_gear_steady`, GitHub #33's, an exhibit's case on `RED`, off it since rung AM.3b), in
 /// the folders' order.
 /// Rung AM.2, attempt 3: and `law_pawl_recatch`, GitHub #32's, on `RED`
-/// (off it since rung AM.3c).
-const LAW_CASES: [&str; 15] = [
+/// (off it since rung AM.3c).  Rung AM.4: `law_seated_drift` and `law_open_reach_halved`,
+/// GitHub #38's lock held still at its step and at half of it, exhibits' cases.
+const LAW_CASES: [&str; 17] = [
     "cam_lift",
     "cam_liftoff",
     "escapement_catch",
     "escapement_strike",
     "law_gear_steady",
+    "law_open_reach_halved",
     "law_pawl_recatch",
     "law_pin_lay",
+    "law_seated_drift",
     "law_wedge",
     "law_wedge_lock",
     "law_wedge_smooth",
@@ -3748,7 +3759,8 @@ fn law_folders(dir: &str) -> Vec<String> {
 /// key and typed as written; an empty `laws` list raises it as one law
 /// does; without the key, the version of before (the screw's for the
 /// clicks, whose pawl's spring is a joint spring; the spring's or the
-/// tendon section's for the other four).
+/// tendon section's for the other four; rung AM.4: the contact's for an
+/// exhibit's case with a contact beside its law, #38's lock).
 #[test]
 fn a_law_raises_the_version_written() {
     use involve_scene::tendons::{LawInterp, LawSense};
@@ -3801,7 +3813,9 @@ fn a_law_raises_the_version_written() {
         let mut none = d.clone();
         remove(&mut none, &["tendons", "laws"]);
         let s = read_valid(&none).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let before = if screwed(&s) {
+        let before = if contacted(&s) {
+            CONTACT_SCENE_VERSION
+        } else if screwed(&s) {
             involve_scene::SCREW_SCENE_VERSION
         } else {
             version_before_twists(&s)
