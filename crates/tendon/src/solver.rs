@@ -7586,7 +7586,7 @@ impl Solver {
             if !self.loop_watch.sets.is_empty() {
                 let taken = self.counters.least_norm > ln;
                 self.loop_watch
-                    .step(&self.model, &self.last.joints, self.t, taken);
+                    .step(&self.model, &self.last.joints, (self.t, n), taken);
             }
             if let Some(reason) = on_step(self) {
                 return Ok(Some(reason));
@@ -9313,14 +9313,23 @@ pub struct LoopSet {
 /// under its `sigma_s`, or when the step took a least-norm Newton direction
 /// (the saddle singular: with a loop row present it is blamed on every
 /// set, the pass line's "or").  One [`LoopSpell`] a spell: a set singular
-/// at a step after one where it was not.  Empty, and nothing computed, for
-/// a model with no pin or slot (every golden run).
+/// at a step after one where it was not, except that a spell the step's
+/// least-norm direction began and that the same restarts within one output
+/// frame's clock steps of its last singular step is that spell still (rung
+/// AM.8, GitHub #37: a hold whose step went least-norm and plain by turns
+/// wrote a row every few steps, 1462 in 0.48 s of one hold).  Empty, and
+/// nothing computed, for a model with no pin or slot (every golden run).
 #[derive(Clone, Debug, Default)]
 pub struct LoopWatch {
     /// The sets, in the order of their first loop.
     pub sets: Vec<LoopSet>,
     /// Whether each set was singular at the last clock step.
     active: Vec<bool>,
+    /// Each set's clock steps since it was last singular (rung AM.8; `usize::MAX` before its
+    /// first).
+    quiet: Vec<usize>,
+    /// Whether each set's last spell was begun by a least-norm direction (rung AM.8).
+    led: Vec<bool>,
     /// Every spell so far, in the order found.
     pub spells: Vec<LoopSpell>,
     /// Set by [`crate::run::Prepared::run`] for its one closing call of
@@ -9429,6 +9438,8 @@ impl LoopWatch {
         }
         LoopWatch {
             active: vec![false; sets.len()],
+            quiet: vec![usize::MAX; sets.len()],
+            led: vec![false; sets.len()],
             sets,
             spells: Vec::new(),
             closing: false,
@@ -9467,24 +9478,38 @@ impl LoopWatch {
             .collect()
     }
 
-    /// The clock step just committed by `sol` (at its time, its joints the
-    /// last evaluation's), `least_norm` whether its Newton took a
-    /// least-norm direction: a spell begun is kept.
-    fn step(&mut self, model: &Model, joints: &Joints, t: f64, least_norm: bool) {
+    /// The clock step just committed by `sol` (at its time `t`, its joints
+    /// the last evaluation's), `least_norm` whether its Newton took a
+    /// least-norm direction, `frame` the clock steps of the output frame it
+    /// is in ([`Solver::advance_until`]'s count): a spell begun is kept.  A
+    /// least-norm step on a set whose last spell a least-norm step began and
+    /// which was singular within `frame` steps before it continues that
+    /// spell (rung AM.8): a frame's steps is the finest a maker reads the
+    /// run at, so restarts within it are one hold where they would be one
+    /// row each.  A dead point's spell (sigma under the bound) keeps its
+    /// rule.
+    fn step(&mut self, model: &Model, joints: &Joints, (t, frame): (f64, usize), least_norm: bool) {
         if self.sets.is_empty() {
             return;
         }
         let sigmas = self.sigmas(model, joints, t);
         for (k, (set, &sigma)) in self.sets.iter().zip(&sigmas).enumerate() {
             let on = least_norm || sigma < set.bound;
-            if on && !self.active[k] {
+            let rejoin = least_norm && self.led[k] && self.quiet[k] < frame;
+            if on && !self.active[k] && !rejoin {
                 self.spells.push(LoopSpell {
                     t,
                     set: k,
                     sigma,
                     least_norm,
                 });
+                self.led[k] = least_norm && sigma >= set.bound;
             }
+            self.quiet[k] = if on {
+                0
+            } else {
+                self.quiet[k].saturating_add(1)
+            };
             self.active[k] = on;
         }
     }
@@ -16621,9 +16646,9 @@ mod loop_drag_tests {
         let mut watch = super::LoopWatch::new(&m);
         assert!(!watch.sets.is_empty());
         let joints = m.tree.at(&vec![0.0; m.nq()]);
-        watch.step(&m, &joints, 1e-3, false);
+        watch.step(&m, &joints, (1e-3, 1), false);
         assert!(watch.spells.is_empty(), "{:?}", watch.spells);
-        watch.step(&m, &joints, 2e-3, true);
+        watch.step(&m, &joints, (2e-3, 1), true);
         println!(
             "{:?}; bounds {:?}",
             watch.spells,
@@ -16634,6 +16659,52 @@ mod loop_drag_tests {
             assert!(sp.least_norm);
             assert!(sp.sigma > watch.sets[sp.set].bound, "{sp:?}");
         }
+    }
+
+    /// GitHub #37 (rung AM.8, triage 0042): a least-norm hold whose steps go
+    /// least-norm and plain by turns is one spell while each restart comes
+    /// within an output frame's clock steps (`frame`) of the set's last
+    /// singular step, and a new spell past it.  At the four-bar's lay
+    /// (sigma over its bound), with `frame` 10 steps: on, off for 9 steps
+    /// and on again is one spell; off for 10 and on again is a second.
+    #[test]
+    fn a_least_norm_hold_restarting_within_a_frame_is_one_spell() {
+        const FRAME: usize = 10;
+        let sc = involve_scene::Scene::parse(FOURBAR_DRAG, None).unwrap();
+        let m = Model::new(&sc, None).unwrap();
+        let mut watch = super::LoopWatch::new(&m);
+        let joints = m.tree.at(&vec![0.0; m.nq()]);
+        let sets = watch.sets.len();
+        let mut k = 0u32;
+        let mut tick = |w: &mut super::LoopWatch, on: bool| {
+            k += 1;
+            w.step(&m, &joints, (f64::from(k) * 1e-4, FRAME), on);
+        };
+        tick(&mut watch, true);
+        assert_eq!(
+            watch.spells.len(),
+            sets,
+            "the hold's first step begins a spell"
+        );
+        for _ in 0..FRAME - 1 {
+            tick(&mut watch, false);
+        }
+        tick(&mut watch, true);
+        assert_eq!(
+            watch.spells.len(),
+            sets,
+            "a restart {FRAME} steps after its last singular step continues it"
+        );
+        for _ in 0..FRAME {
+            tick(&mut watch, false);
+        }
+        tick(&mut watch, true);
+        assert_eq!(
+            watch.spells.len(),
+            2 * sets,
+            "a restart {} steps after its last singular step begins another",
+            FRAME + 1
+        );
     }
 
     /// The rule's two sides at the lay (`Solver::loop_determined`): with the
