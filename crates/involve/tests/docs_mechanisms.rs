@@ -484,13 +484,18 @@ fn every_link_names_a_heading_of_the_folder_and_the_force_law_rows_link_their_pr
     }
     // (rung AM.2, 1.27.0) a force law's case gives `tendons.forces` and no law: a maker's
     // mechanism cut from an exhibit (#33's wringer) carries a bumper beside the law its row is
-    // about, and its row is the law's, not a force law's
+    // about, and its row is the law's, not a force law's; (rung AM.8) nor a contact: #37's
+    // gripper seats its part on a bumper beside the two pads its row is about
     let forced = |case: &str| {
         std::fs::read_to_string(root().join("tests/ladders").join(case).join("scene.json"))
             .ok()
             .and_then(|t| involve_scene::json::loads(&t).ok())
-            .and_then(|d| d.get("tendons").cloned())
-            .is_some_and(|t| t.get("forces").is_some() && t.get("laws").is_none())
+            .is_some_and(|d| {
+                let contacts = d.get("scenario").and_then(|s| s.get("contacts")).is_some();
+                d.get("tendons")
+                    .is_some_and(|t| t.get("forces").is_some() && t.get("laws").is_none())
+                    && !contacts
+            })
     };
     let mut rows = 0;
     for row in table(&page, "The catalogue") {

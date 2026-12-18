@@ -3224,11 +3224,16 @@ fn the_force_laws_section_states_its_rules_and_names_its_proofs() {
     // (rung AM.2, 1.27.0) a force law's case gives no law: a maker's mechanism cut from an
     // exhibit (#33's wringer) carries a bumper beside the law it is about, and "Laws between
     // joints" names it
+    // and (rung AM.8) no contact: #37's gripper seats its part on a bumper beside the two pads
+    // it is about, and "Friction at a joint" names it
     let lawed = |c: &String| {
         std::fs::read_to_string(root().join("tests/ladders").join(c).join("scene.json"))
             .ok()
             .and_then(|t| loads(&t).ok())
-            .is_some_and(|d| d.get("tendons").and_then(|x| x.get("laws")).is_some())
+            .is_some_and(|d| {
+                d.get("tendons").and_then(|x| x.get("laws")).is_some()
+                    || d.get("scenario").and_then(|x| x.get("contacts")).is_some()
+            })
     };
     let cases: Vec<String> = forced("tests/ladders")
         .into_iter()

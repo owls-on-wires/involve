@@ -43,3 +43,32 @@ fn a_determined_rows_rest_band_is_its_fixers_resolutions_through_its_combination
     assert!(plain.spans(v.clone(), 1e-9));
     assert_eq!(plain.resolution(v).to_bits(), 0.0f64.to_bits());
 }
+
+/// GitHub #37 (rung AM.8, triage 0042): the ladder's `determined_pair_at_bound`, two pads on a
+/// part's one rate, one at its bound and the other stuck with the rest, run whole through the
+/// solver.  A row at its bound is judged again against the fixers and every kept row, and clamped
+/// at its bound at its force's sign, so no stick repeats the kept pad's: no least-norm direction
+/// (1.26.0: 4292) and no `loop_singular` spell (551).  The pull falls under the bound of the pad at
+/// it after the slip (2.0 to 2.02 s), and there the pad at its bound is kept first and its peer
+/// determined (the rule's second round).
+#[test]
+fn a_pad_at_its_bound_beside_a_stuck_peer_takes_no_least_norm_direction() {
+    let text = include_str!("../../../../tests/ladders/determined_pair_at_bound/scene.json");
+    let sc = involve_scene::Scene::parse(text, None).unwrap();
+    let prep = crate::run::prepare(&sc, None, None).unwrap();
+    let r = prep.run(
+        &mut |_: &super::Solver, _: bool| {},
+        &mut |_: &super::Solver| None,
+    );
+    assert!(r.error.is_none(), "{:?}", r.error);
+    let c = r.solver.counters;
+    println!(
+        "{} steps, {} halved, {} least-norm, {} loop spells",
+        c.steps,
+        c.halvings,
+        c.least_norm,
+        r.solver.loop_watch.spells.len()
+    );
+    assert_eq!(c.least_norm, 0);
+    assert!(r.solver.loop_watch.spells.is_empty());
+}

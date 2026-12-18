@@ -478,6 +478,8 @@ const CASES: &[&dyn Case] = &[
     &ContactLatchTrip,
     // rung AM.7 (1.27.0): GitHub #34's sear held at a fine step, the determined row's rest band
     &DeterminedRestFineStep,
+    // rung AM.8 (1.27.0): GitHub #37's gripper, a pad at its bound with its peer stuck
+    &DeterminedPairAtBound,
     // rung AI.7, attempt 3: #14's Coulomb side, the wheel's train braked to rest at the scene's
     // newton_tol 1e-12, red on 1.24.0's step before AI.7 (c9cdd580: 27 steps regularized, the
     // hold's split least-norm) and at the rule's first two attempts (0a4b1cde: 4), green with
@@ -1057,6 +1059,174 @@ impl Case for DeterminedRestFineStep {
             rate / stick
         );
         vec![far, fric, rate, out.run.halvings as f64]
+    }
+}
+
+// GitHub #37's minimal scene (triage 0042), its meshes left out (`--no-check`; every body gives
+// its mass, centre and inertia), its bytes written by `involve pack` then `involve unpack`, a
+// fixed point of the two (sha256 89299287...a140b478257); its display fields (colours, the slots'
+// diameter, the seat's size) left out, so it is written as the force law's version, and its
+// frames at 100 a second (the exhibit's 1000 made a run of 722 KB, past the examples' cap; the
+// step is the exhibit's).  Rung AM.8.
+/// Two pads holding a part, one at its friction bound and the other stuck
+/// with the rest (rung AM.8; GitHub #37, triage 0042): a 21.9 N load on the
+/// `Carriage` closes two jaws (`JawL`, `JawR`, hinges whose pins ride in the
+/// carriage's slots `slotL` and `slotR`, two closed loops) on the `Part`, a
+/// slide on a centring `Shuttle` seated on its `seat` bumper laid at its
+/// weight, through the contacts `gripL` and `gripR` (mu 0.4); a pull on the
+/// part rises from 0 at 1 s to 5.9 N at 2 s, past both pads' bounds, and is
+/// gone at 2.02 s.  The slots and the two normals fix every rate but the
+/// part's against the jaws, which both pads' tangents read: the first in
+/// the rule's order (gripL) is kept while it sticks inside its bound and
+/// gripR's tangent is determined, at rest at 0; from where the load passes
+/// gripL's bound (1.471 s) gripL stands at it and gripR, kept, takes the
+/// rest.  On 1.26.0 gripL, at its bound, was neither kept (no slack) nor
+/// determined (gripR not kept yet at its turn), its box row turned to a
+/// stick whenever its trial fell inside its bound and repeated gripR's on
+/// the part's one rate: 551 `loop_singular` rows (4292 least-norm
+/// directions) where the forces are right (the exhibit's minimal, at its
+/// 1000 frames a second: 838 and 3768).  Derived:
+///
+/// - **one rate, no singular step**: no `loop_singular` event over the run
+///   (the slots are 70 degrees from their dead point, sigma 0.77 against
+///   its bound 0.0064, so a row here is a least-norm step's);
+/// - **the split**: at every frame of the hold, from the pull's start (its
+///   table's second row) to the first frame where the pull reaches the two
+///   pads' bounds `mu (N_L + N_R)` (the slip; the normals read), the pads
+///   carry the part's load along the pull, `L = P - S (l . u) + m (g . u)`
+///   (`P` the pull's table, `u` its direction at its peak, `S` the seat's
+///   force read from tendon.npz, positive pulling its ends together, `l`
+///   its line from its world end to its point on the part, `m g` the
+///   part's weight), gripL `min(L, mu
+///   N_L)` and gripR `L - min(L, mu N_L)`, each friction read along `u` on
+///   its jaw; each the largest miss over the hold, within `2 newton_tol`
+///   (the pad's own row and the part's momentum row).  At least one frame
+///   of the hold has gripL at its bound (the reader asserts it).
+///
+/// Static.
+struct DeterminedPairAtBound;
+
+impl DeterminedPairAtBound {
+    /// The pull's table (its rows `[t, x, y, z]`).
+    fn pull(scene: &Json) -> Vec<Json> {
+        let ld = arr(path(scene, &["scenario", "loads"]))
+            .iter()
+            .find(|l| st(l, "body") == "Part")
+            .unwrap_or_else(|| panic!("no load on the Part"));
+        arr(path(ld, &["force"])).to_vec()
+    }
+
+    /// The pull's direction at its peak (a unit vector), and its rows.
+    fn up(scene: &Json) -> ([f64; 3], Vec<Json>) {
+        let rows = Self::pull(scene);
+        let peak = rows
+            .iter()
+            .map(|r| {
+                let v = common::nums(r);
+                [v[1], v[2], v[3]]
+            })
+            .fold([0.0; 3], |a, v| if norm(v) > norm(a) { v } else { a });
+        (unit(peak), rows)
+    }
+
+    /// The seat's line along `u`: the unit vector from its world end to its
+    /// point on the part, at the lay, dotted with `u`.
+    fn seat_along(scene: &Json, u: [f64; 3]) -> f64 {
+        let seat = arr(path(scene, &["tendons", "forces"]))
+            .iter()
+            .find(|f| st(f, "name") == "seat")
+            .unwrap_or_else(|| panic!("no seat"));
+        let part = body(scene, "Part");
+        let pa = add(
+            v3(path(part, &["position"])),
+            qrot(turn_of(part), v3(path(seat, &["point_a"]))),
+        );
+        dot(unit(sub(pa, v3(path(seat, &["point_b"])))), u)
+    }
+}
+
+impl Case for DeterminedPairAtBound {
+    fn name(&self) -> &'static str {
+        "determined_pair_at_bound"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let tol = 2.0 * newton_tol_of(scene);
+        vec![
+            Expected {
+                quantity: "loop_singular events, the part's one rate held by one stick: 0",
+                value: 0.0,
+                tol: 0.0,
+            },
+            Expected {
+                quantity: "gripL's friction at every frame of the hold, min(L, mu N_L): its largest \
+                           miss (N)",
+                value: 0.0,
+                tol,
+            },
+            Expected {
+                quantity: "gripR's friction at every frame of the hold, L less gripL's share: its \
+                           largest miss (N)",
+                value: 0.0,
+                tol,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let (u, rows) = Self::up(sc);
+        let start = num(&arr(&rows[1])[0]);
+        let along = Self::seat_along(sc, u);
+        let weight = dot(
+            scale(mass(sc, "Part"), v3(path(sc, &["scenario", "gravity"]))),
+            u,
+        );
+        let mu = |name: &str| {
+            num(path(
+                &arr(path(sc, &["scenario", "contacts"]))[contact_index(sc, name)],
+                &["mu"],
+            ))
+        };
+        let (kl, kr) = (contact_index(sc, "gripL"), contact_index(sc, "gripR"));
+        let (mul, mur) = (mu("gripL"), mu("gripR"));
+        let normal = out.run.a("contact_normal");
+        let seat = out.run.a("force_law_force");
+        let (mut miss_l, mut miss_r, mut at_bound, mut frames) = (0.0f64, 0.0f64, 0usize, 0usize);
+        for f in frame_from(&out.run.t, start)..out.run.t.len() {
+            let t = out.run.t[f];
+            let p = dot(table_at(&rows, t), u);
+            let (nl, nr) = (normal.at(f, kl), normal.at(f, kr));
+            if p >= mul * nl + mur * nr {
+                break;
+            }
+            // the seat's force with the springs' sign (positive pulls its two points together), so
+            // its push on the part along its line is its negative
+            let load = p - seat.at(f, 0) * along + weight;
+            let want_l = load.min(mul * nl);
+            if load > mul * nl {
+                at_bound += 1;
+            }
+            miss_l = miss_l.max((dot(contact_friction_at(out, kl, f), u) - want_l).abs());
+            miss_r = miss_r.max((dot(contact_friction_at(out, kr, f), u) - (load - want_l)).abs());
+            frames += 1;
+        }
+        println!(
+            "determined_pair_at_bound: {frames} frames of the hold from {start} s, {at_bound} with \
+             gripL at its bound; the largest misses {miss_l:e} N (gripL) and {miss_r:e} N (gripR)"
+        );
+        assert!(
+            at_bound > 0,
+            "determined_pair_at_bound: the load never passed gripL's bound in the hold"
+        );
+        let singular = out
+            .run
+            .events
+            .iter()
+            .filter(|e| e.monitor == "loop_singular")
+            .count();
+        vec![singular as f64, miss_l, miss_r]
     }
 }
 
@@ -24661,6 +24831,11 @@ const CATCHES: &[(&str, &str)] = &[
          (rung AM.4)",
     ),
     (
+        "determined_pair_at_bound",
+        "#37's gripper: the two pads closing on the part as the carriage comes down, 0.773 s (a \
+         contact's catch on each, rung AM.8)",
+    ),
+    (
         "soft_cup",
         "the disc thrown off the cup's wall and floor by the turn's start and landing back on \
          each, the two faces trading its load (rung AI.2: the steps the regularized fallback \
@@ -25228,6 +25403,8 @@ const ENERGY_FINDINGS: &[(&str, Frames, &str)] = &[
         LAGGED_PUSH_START,
     ),
     ("thread_pushed", Frames::All, LAGGED_PUSH_START),
+    // rung AM.8 (1.27.0): #37's gripper, its carriage's damper at the first step
+    ("determined_pair_at_bound", Frames::All, DAMPED_START),
     // rung AI.8, attempt 2: the twist case's hold, nothing moving but its rows' creep
     (
         "contact_coplanar_twist",
@@ -25474,6 +25651,20 @@ const START_PUSH: &str = "a stop pushing B out of a 1 mm start overlap in one st
 /// the exhibit's start, not the rezone.
 const MOTOR_STEP: &str = "issue 0007's motor at full duty from t = 0 on a 5e-6 kg m^2 rotor under a damped belt: \
      its first step's balance is not first order (ratio 1.32 for 2), and that share stays the run's";
+
+/// A finding's reason (rung AM.8, when `determined_pair_at_bound` joined the walk): #37's
+/// minimal scene presses its `Carriage` (4.68 g) down by a constant 21.9 N through a joint
+/// damper of 2000 N s/m from t = 0, a time constant m / c of 2.3e-6 s, far under the step (1e-4
+/// s): the first step takes the carriage and the jaws it drives to the damper's speed at once,
+/// and backward Euler's share of that jump is not first order in the step.  The balance at the
+/// first frame (0.01 s) is 4.412e-7, 4.104e-7, 3.587e-7 and 2.823e-7 J at h to h / 8 (measured
+/// on the case's scene cut to 0.8 s), its differences 3.1e-8, 5.2e-8 and 7.6e-8 J growing as the
+/// step shrinks toward the time constant, where a first-order part would halve them; that share
+/// stays in the balance for the run (4.43e-7 J at 0.77 s at h).  The pads' close at 0.773 s is a
+/// catch (`CATCHES`).
+const DAMPED_START: &str = "#37's carriage pressed from rest through a damper whose time constant (2.3e-6 s) is far under the \
+     step: the first step's balance is not first order (4.41e-7 to 2.82e-7 J at h to h / 8), and that share stays \
+     the run's";
 
 /// One run of the energy walk: its name (`set/run`, a docs example, a ladder
 /// case; `@h/2` for the step halved), read back, and its summary.md.

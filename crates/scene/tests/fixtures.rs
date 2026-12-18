@@ -1259,7 +1259,8 @@ fn springs_leave_every_scene_before_them_byte_identical() {
     // the torsion cases' are); rung Z.3's cam_lift, its follower's return spring; rung Z.4's
     // cam_liftoff, its two followers' (off RED); rung AI.7's contact_latch_trip (#15's blade
     // spring, between a point and the world); rung AM.4's law_seated_drift and
-    // law_open_reach_halved (#38's bow, between the hand and the plug)
+    // law_open_reach_halved (#38's bow, between the hand and the plug); rung AM.8's
+    // determined_pair_at_bound (#37's centring spring, between the shuttle and the world)
     let want: std::collections::BTreeSet<String> = ladders
         .iter()
         .map(|p| case_of(p))
@@ -1272,6 +1273,7 @@ fn springs_leave_every_scene_before_them_byte_identical() {
             "contact_latch_trip".to_string(),
             "law_seated_drift".to_string(),
             "law_open_reach_halved".to_string(),
+            "determined_pair_at_bound".to_string(),
         ])
         .collect();
     assert_eq!(sprung, want, "the ladder scenes with a spring");
@@ -2478,8 +2480,10 @@ fn runners_leave_every_scene_before_them_byte_identical() {
 /// law with friction beside a contact, a driven hinge, a spring between bodies, a joint spring
 /// and a cord between two points of the frame; the second at half the first's step).  Rung AM.7
 /// adds #34's, the same way: `determined_rest_fine_step` (a contact on a table-held slide, a
-/// joint spring and a cord between two fixed bodies, at a step of 2e-5 s).
-const EXHIBIT_CASES: [&str; 22] = [
+/// joint spring and a cord between two fixed bodies, at a step of 2e-5 s).  Rung AM.8 adds
+/// #37's, the same way: `determined_pair_at_bound` (two contacts on a part riding a slide on a
+/// sprung slide, two slots, a joint damper, a bumper and a cord between two fixed bodies).
+const EXHIBIT_CASES: [&str; 23] = [
     "belt_hold_slip",
     "contact_border_drop",
     "contact_coplanar_four",
@@ -2493,6 +2497,7 @@ const EXHIBIT_CASES: [&str; 22] = [
     "coupling_catch_loss",
     "coupling_idle_band",
     "dead_point_rub",
+    "determined_pair_at_bound",
     "determined_rest_fine_step",
     "drive_drag",
     "fourbar_drag",
