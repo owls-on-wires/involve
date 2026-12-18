@@ -157,6 +157,24 @@ impl Determined {
     }
 }
 
+/// The rows that hold a rate at an iterate besides the fixers (rung AM.3b, a law row's cycle):
+/// each its row on the free rates at their weights and its tolerance.
+type Held = Vec<(Vec<f64>, f64)>;
+
+/// The candidates in the rule's order with a closed law's follower's contacts first among the
+/// contacts (rung AM.3b, the module's doc): a stable sort, the model's order kept within each
+/// group; none without an engaged law's free follower.
+fn follower_first(cands: &mut [Candidate], followers: &[usize]) {
+    if !followers.is_empty() {
+        cands.sort_by_key(|cd| match cd.list {
+            1 => 0u8,
+            2 if followers.iter().any(|&b| cd.j[b] != 0.0) => 1,
+            2 => 2,
+            _ => 3,
+        });
+    }
+}
+
 /// The span of the rows that fix a rate, over the free rates at their weights: an
 /// orthonormal basis by modified Gram-Schmidt.
 #[derive(Clone)]
@@ -347,8 +365,10 @@ impl Solver {
         if self.soft.is_some() || free.is_empty() {
             return out;
         }
-        let fx = self.fixers(ev, ctx, jp, jw);
-        let mut span = fx.span.clone();
+        let mut fx = self.fixers(ev, ctx, jp, jw);
+        // the fixers' span moved out, not copied (a copy each iterate cost every scene with a
+        // friction row an allocation: rung AM.3b's budgets)
+        let mut span = std::mem::replace(&mut fx.span, Span::new(Vec::new()));
         // the contacts' rows are judged against the engaged stops too; the joints' and the loss
         // rows' are not (the module's doc: a stop beside a drag keeps its least-norm split), so
         // the contacts read a copy with the stops in, made at the first contact's row, and a
@@ -356,23 +376,24 @@ impl Solver {
         let mut cspan: Option<Span> = None;
         // the rows that hold a rate at the iterate besides the fixers (rung AM.3b, a law row's
         // cycle): each kept, determined or clamped row, and each box row on its stick branch
-        let mut held: Vec<(Vec<f64>, f64)> = Vec::new();
+        let mut held: Held = Vec::new();
         // the contacts' tangent rows neither kept nor determined at their turn (rung AM.3b): judged
         // again against the kept rows after them
         let mut later: Vec<Candidate> = Vec::new();
         // the kept rows' generalised forces on the free rates at their weights (rung AM.3b, the
         // second pass's clamp: a row at its bound that the kept rows push back against is not
         // held there)
-        let mut pushed = vec![0.0; free.len()];
+        let mut pushed = if ev.ck.is_empty() {
+            Vec::new()
+        } else {
+            vec![0.0; free.len()]
+        };
+        // the held rows are read by a law row's cycle alone (no copy without an engaged law row)
+        let track = !fx.laws.is_empty();
         let mut cands = self.candidates(ev, ctx, (&fx.seated, &fx.engaged));
         // a closed law's follower's contacts first among the contacts (rung AM.3b, the module's
         // doc): a stable sort, the model's order kept within each group
-        cands.sort_by_key(|cd| match cd.list {
-            1 => 0u8,
-            2 if fx.followers.iter().any(|&b| cd.j[b] != 0.0) => 1,
-            2 => 2,
-            _ => 3,
-        });
+        follower_first(&mut cands, &fx.followers);
         for cd in cands {
             // the contacts' rows judged again before the joints' (rung AM.3b), so a drag behind a
             // contact reads the rows the second pass kept
@@ -385,7 +406,7 @@ impl Solver {
                     ctx,
                     (std::mem::take(&mut later), &mut pushed),
                     (sp, &mut span),
-                    (&mut out, &mut held),
+                    (&mut out, track.then_some(&mut held)),
                 );
             }
             let row = |q: usize| cd.j[q];
@@ -412,19 +433,23 @@ impl Solver {
                     1 => out.loss[cd.i] = true,
                     _ => out.contact[cd.i / 2][cd.i % 2] = true,
                 }
-                held.push((v, tau));
+                if track {
+                    held.push((v, tau));
+                }
             } else if cd.slack {
                 // kept: its stick holds the rate for the rows after it
                 for (p, x) in pushed.iter_mut().zip(&v) {
                     *p += x * cd.f;
                 }
-                held.push((v.clone(), tau));
+                if track {
+                    held.push((v.clone(), tau));
+                }
                 let _ = sp.add(v.clone(), tau);
                 if cd.list == 2 {
                     let _ = span.add(v, tau);
                 }
             } else {
-                if cd.stuck {
+                if cd.stuck && track {
                     held.push((v, tau));
                 }
                 if cd.list == 2 {
@@ -438,7 +463,7 @@ impl Solver {
                 ctx,
                 (std::mem::take(&mut later), &mut pushed),
                 (sp, &mut span),
-                (&mut out, &mut held),
+                (&mut out, track.then_some(&mut held)),
             );
         }
         Self::law_cycles(&fx, &held, &mut out.law_cycle);
@@ -448,7 +473,7 @@ impl Solver {
     /// Each engaged law row in a cycle (rung AM.3b, the module's doc): its rate fixed by the base
     /// fixers, the other engaged law rows and the rows `held` that hold a rate at the iterate
     /// without it, into `cycle` (one a law row, `2 k + j`).
-    fn law_cycles(fx: &Fixers, held: &[(Vec<f64>, f64)], cycle: &mut [bool]) {
+    fn law_cycles(fx: &Fixers, held: &Held, cycle: &mut [bool]) {
         for (i, (li, lv, lt)) in fx.laws.iter().enumerate() {
             let mut s = fx.base.clone();
             for (o, (_, ov, ot)) in fx.laws.iter().enumerate() {
@@ -478,7 +503,7 @@ impl Solver {
         ctx: &Ctx,
         (later, pushed): (Vec<Candidate>, &mut [f64]),
         (cspan, span): (&mut Span, &mut Span),
-        (out, held): (&mut Determined, &mut Vec<(Vec<f64>, f64)>),
+        (out, mut held): (&mut Determined, Option<&mut Held>),
     ) {
         let free = &ctx.free;
         for cd in later {
@@ -495,7 +520,7 @@ impl Solver {
                 } else {
                     out.contact[cd.i / 2][cd.i % 2] = true;
                 }
-                if !cd.stuck {
+                if let (false, Some(held)) = (cd.stuck, held.as_deref_mut()) {
                     held.push((v, tau));
                 }
             } else if cd.stuck {
@@ -562,7 +587,12 @@ impl Solver {
         let engaged: Vec<bool> = (0..ev.ck.len())
             .map(|k| engaged[k] && !(0..ev.ck.len()).any(|o| o != k && pair(o) == pair(k)))
             .collect();
-        let base = span.clone();
+        // (rung AM.3b) read by a law row's cycle alone: no copy without a law
+        let base = if md.laws.is_empty() {
+            Span::new(Vec::new())
+        } else {
+            span.clone()
+        };
         let (mut laws, mut followers) = (Vec::new(), Vec::new());
         if !md.laws.is_empty() && ev.law.len() == md.laws.len() {
             let gams = self.law_gams(h, free);
