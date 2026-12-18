@@ -2036,8 +2036,15 @@ quarter turn, `1/sqrt(2)` of it at 45 degrees), so the patch's split
 keeps it within its own box along its own tangents, and where that
 smaller set refuses the stick (or the trial of a patch at one point
 leaves it) each member's rows are its own contact's, each its own box,
-as before 1.24.0. In the regularized step each member takes its own
-smooth law. Each member's
+as before 1.24.0. A patch whose pair or twist the drives alone move (a
+block on three or four tips on a pad its table slides past it, the
+block free only across the plate) slides at that given rate since
+1.27.0: each member's rows are its own contact's, each `mu lam` of its
+own against its own given slip ("Its friction" above), and a tilt of
+the patch no free coordinate turns takes the step's compliance for a
+row with no column, not one read from its weights' roundoff, so the
+patch is not solved again for a gap's last doubles. In the regularized step each
+member takes its own smooth law. Each member's
 own `contact_friction` is its share. After the step the patch is kept where its members still meet those
 conditions and the load's centre lies within `solver.stop_past` (1e-6) m
 of the members' hull; otherwise the step is solved again with each
@@ -2296,10 +2303,13 @@ under a pressed block: the friction at its bound against the drive's slip,
 the drive supplying it and the energy's slide its work at every frame),
 `a_tangent_on_a_given_rate_slips_at_its_bound_against_the_drive`,
 `a_tangent_on_a_given_rate_of_zero_carries_nothing`,
-`a_tangent_on_a_given_rate_is_live_in_the_soft_mode` and
+`a_tangent_on_a_given_rate_is_live_in_the_soft_mode`,
 `a_given_rate_reads_the_prescribed_columns_alone` (the row on a given
 rate, held still, regularized, and its rate read over the drives'
-columns alone).
+columns alone) and `a_patch_on_a_given_rate_slides_at_its_members_bounds`
+(the block on two, three and four coplanar tips on the driven pad: one
+patch, its friction mu lam in all, the energy's slide its work, no step
+solved again).
 
 ## Laws between joints
 
