@@ -522,7 +522,9 @@ impl RouteMonitor {
     ///   its multiplier at the solver's zero or its gap past the step's
     ///   reach, `max(GAP_HOLD, newton_tol gam)`, gam the law's own rows'
     ///   since rung AI.6 (`involve_tendon::solver::Solver::law_gam`: h^2
-    ///   over its follower's mass, not the scene's heaviest coordinate's)
+    ///   over its follower's mass, or for a law with friction the heavier
+    ///   of its two coordinates' since rung AM.3, not the scene's heaviest
+    ///   coordinate's)
     ///   (a cam's follower thrown, a pawl riding off a tooth's crest);
     /// - `law_close`: it landed back on it (the follower's landing, the
     ///   pawl's click).
