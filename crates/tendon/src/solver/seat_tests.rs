@@ -3,7 +3,8 @@
 //! snap a loaded row's gap past `GAP_HOLD` to 0 in one step where the row is in a hold (its
 //! rate fixed by the other rows holding a rate, `seat::Seat`).  Each brings it back toward the
 //! band's edge by at most the step's reach on its row (`SEAT_SHARE` of `newton_tol` times the
-//! row's own gam, [`seated_gref`]), a move whose residual Newton accepts on the row.  Until
+//! row's own gam, [`seated_gref`]), a move whose residual is past `newton_tol`, so the step makes
+//! it, and small enough that the stuck rows take it.  Until
 //! 1.26.0 each snapped it to 0: on the lock's hold, a gap of 1e-12 m over a gam of about 2e-5
 //! at the case's step, a residual some five times `newton_tol`, growing as 1/h^2 with each
 //! halving.  Outside a hold the rule is as before (a row Newton closes by moving its body).
@@ -66,8 +67,9 @@ fn at(sol: &mut Solver, set: &mut dyn FnMut(&mut Solver), get: &dyn Fn(&Solver) 
 
 /// What each test holds of one row's reference `gref(g0)`, its gap set to `g0`, at the row's own
 /// gam `gam` (as the step's rows read it): within the band, the gap; past the band and past the
-/// reach, moved toward the band by the reach exactly and not to 0, its residual on the row
-/// Newton's tolerance; past the band within the reach, at the band's edge, not 0; and the
+/// reach, moved toward the band by the reach exactly and not to 0, its residual on the row past
+/// Newton's tolerance and within `SEAT_SHARE` of it; past the band within the reach, at the
+/// band's edge, not 0; and the
 /// old snap's residual past `newton_tol` (the case's: the step could not take it).  `slack` is
 /// how finely the test can set the gap (m): a law's through its follower's coordinate, to a few
 /// of that coordinate's ulps; a stop's or a contact's exactly.
@@ -97,26 +99,36 @@ fn holds(what: &str, (tol, gam, slack): (f64, f64, f64), gref: &mut dyn FnMut(f6
             r.signum() * g0.signum() > 0.0,
             "{what}: g0 {g0:e} moved past zero: {r:e}"
         );
-        // the move is the reach: a residual on the row at Newton's tolerance
+        // the move is the reach: a residual on the row of `SEAT_SHARE` times Newton's
+        // tolerance, past it, so the step that takes it moves the body by at least the rest
+        // (rung AM.4's attempt 2: at half the tolerance the step accepted the move unmade and
+        // the gap drifted on, to 9.5e-11 m over the lock's hold held to 6 s)
         let moved = (g0 - r).abs();
         assert!(
             (moved - reach).abs() <= slack,
             "{what}: g0 {g0:e} moved {moved:e}, not the reach {reach:e}"
         );
-        assert!((moved - slack) / gam <= tol * (1.0 + 1e-9));
+        assert!(
+            (moved - slack) / gam > tol,
+            "{what}: g0 {g0:e} moved {moved:e}, a residual the step accepts unmade"
+        );
+        assert!((moved - slack) / gam <= SEAT_SHARE * tol * (1.0 + 1e-9));
         // the old rule: snapped to 0, a residual the step does not resolve
         assert!(
             g0.abs() / gam > tol,
             "{what}: the old snap was within the step's reach"
         );
     }
-    // past the band by less than the reach: to the band's edge, not to 0
-    let near = GAP_HOLD + 0.25 * reach;
-    let r = gref(near);
-    assert!(
-        (r - GAP_HOLD).abs() <= slack,
-        "{what}: {near:e} -> {r:e}, not the band's edge"
-    );
+    // past the band by less than the reach: to the band's edge, not to 0; within `tol gam` of
+    // the edge (the gap a converged step leaves the row at, `law_reach`) a residual the step
+    // accepts as it stands, and past that one it must take, to within `tol gam` of the edge
+    for near in [GAP_HOLD + 0.25 * reach, GAP_HOLD + 0.75 * reach] {
+        let r = gref(near);
+        assert!(
+            (r - GAP_HOLD).abs() <= slack,
+            "{what}: {near:e} -> {r:e}, not the band's edge"
+        );
+    }
 }
 
 /// The pure rule at its edges: an unloaded row past the band is open (0, as before), a gap that

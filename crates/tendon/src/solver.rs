@@ -9057,7 +9057,7 @@ pub fn law_reach(newton_tol: f64, gam: f64) -> f64 {
 /// `in_hold` (loaded, its multiplier above `newton_tol`, and its rate fixed
 /// by the other rows that hold a rate there: `seat::Seat`), `g0` moved
 /// toward the band's edge, `GAP_HOLD` at its sign, by at most `reach`, the
-/// step's reach on the row (half `newton_tol` times its own gam), never
+/// step's reach on the row (`seat::SEAT_SHARE`, 2, times `newton_tol` times its own gam), never
 /// past the edge and never to 0; for any other row, 0 (as before: an open
 /// row's target, and a loaded row Newton closes by moving its body).
 ///
@@ -9069,9 +9069,12 @@ pub fn law_reach(newton_tol: f64, gam: f64) -> f64 {
 /// rate they refuse: the residual, the gap over gam, grew as 1/h^2 with
 /// each halving (4.84e-8 at 1e-4 s, 3.17e-3 at 3.9e-7 s), and only the
 /// regularized fallback finished the step, moving the held split.  A
-/// reference move of half `newton_tol gam` is one Newton accepts on the row
-/// with room, so the step that moves it converges, and a gap farther past
-/// the band is brought back to it over several steps.  Only the part past
+/// reference move of twice `newton_tol gam` is one the step must make (it
+/// accepts a row already within `newton_tol gam` of its reference) and one
+/// the stuck rows take at every h, its residual twice the tolerance however
+/// fine the step: a gap within it of the band's edge is held within
+/// `newton_tol gam` of the edge (`law_reach`), and one farther is brought
+/// back by at least `newton_tol gam` a step.  Only the part past
 /// the band is corrected, as `Box2D`'s position correction corrects only the
 /// penetration past its slop (`b2_linearSlop`, here `GAP_HOLD`) and clamps
 /// a step's correction (`b2_maxLinearCorrection`, here the step's own
