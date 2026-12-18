@@ -478,6 +478,9 @@ const CASES: &[&dyn Case] = &[
     &ContactLatchTrip,
     // rung AM.7 (1.27.0): GitHub #34's sear held at a fine step, the determined row's rest band
     &DeterminedRestFineStep,
+    // rung AM.9 (1.27.0): GitHub #36's pad on its drive under a pressed block, the contact's
+    // friction against the drive's own slip
+    &ContactDrivenSlip,
     // rung AM.8 (1.27.0): GitHub #37's gripper, a pad at its bound with its peer stuck
     &DeterminedPairAtBound,
     // rung AI.7, attempt 3: #14's Coulomb side, the wheel's train braked to rest at the scene's
@@ -23925,6 +23928,172 @@ impl Case for DriveDrag {
     }
 }
 
+// GitHub #36's `minimal-velocity` scene (triage 0041), its meshes left out (`--no-check`), its
+// bytes written by `involve pack` then `involve unpack`, a fixed point of the two (sha256
+// c39f2bd4...afc37527).  Rung AM.9.
+/// A contact's friction against a driven body's own slip (rung AM.9;
+/// GitHub #36, triage 0041): the `Pad`, a slide along its axis on a
+/// `velocity` drive `w` from the start, carries the face `plate`; the
+/// `Block`, a slide across it (along the plate's normal), is pressed onto
+/// the plate by its weight through the contact `rub` (mu). The block cannot
+/// move along the pad's axis, so the slip is the drive's alone: the tangent
+/// row reaches no free coordinate. On 1.26.0 such a row was null, its force
+/// zero whatever its rate (`contact_friction` [0, 0, 0], the pad's `drive`
+/// under 2e-12 N, `slide` 0). As a joint's friction on a given coordinate
+/// (rung AF.3, issue 0008) the row is the slip at the given rate's sign.
+/// Derived (asserted: gravity along the block's axis, into the plate, and
+/// square to the pad's, so the drive holds the friction alone):
+///
+/// - **the push**, at every frame from the close, the block's weight `N =
+///   m_b |g . a_b|`, within `newton_tol` (the normal row's acceptance), the
+///   frame farthest from it;
+/// - **the friction on the block along the pad's axis**, `mu N sign(w)`
+///   (the block dragged along with the pad's motion; on the pad it is
+///   against it), within `(1 + mu) newton_tol` (its row's and its bound's),
+///   the frame farthest from it; across the axis 0;
+/// - **the pad's `drive`**, `mu N sign(w)`, the force that keeps it at its
+///   given rate against the friction (its momentum `m dv / h - Q`, dv 0 past
+///   the first step), the same tolerance;
+/// - **the energy's `slide` at every frame**, `mu N |w| t`, the friction's
+///   work over the drive's travel ([`Case::slide_work`], the energy tier),
+///   within the friction's tolerance over the travel and the sum's rounding;
+/// - no step halved.
+///
+/// Static and energy: the walk at h and h / 2 holds the balance, the drive's
+/// one corner at the start named in [`CORNERS`].
+struct ContactDrivenSlip;
+
+impl ContactDrivenSlip {
+    /// (mu, N, w): the contact's mu, the block's push and the pad's given rate.
+    fn setting(scene: &Json) -> (f64, f64, f64) {
+        let rub = &arr(path(scene, &["scenario", "contacts"]))[contact_index(scene, "rub")];
+        let (a, b) = (st(rub, "body_a"), st(rub, "body_b"));
+        assert_eq!((a, b), ("Block", "Pad"), "the block on the pad's plate");
+        let g = gravity(scene);
+        let (ab, ap) = (axis_of(scene, "Block"), axis_of(scene, "Pad"));
+        let n_g = dot(g, ab);
+        assert!(
+            n_g < 0.0,
+            "gravity along the block's axis presses it on the plate (the plate behind it)"
+        );
+        assert!(
+            dot(g, ap).abs() <= 1e-12 * norm(g) && dot(ab, ap).abs() <= 1e-12,
+            "gravity and the block's axis square to the pad's: the drive holds the friction alone"
+        );
+        let w = num(path(drive_of(scene, "Pad", "velocity"), &["velocity"]));
+        assert!(w.abs() > 0.0, "the pad moves: a given rate not zero");
+        (num(path(rub, &["mu"])), mass(scene, "Block") * n_g.abs(), w)
+    }
+
+    /// The frames from the contact's close.
+    fn held(out: &Out) -> Vec<usize> {
+        let close = out
+            .run
+            .events
+            .iter()
+            .find(|e| e.monitor == "contact_close")
+            .map_or(f64::INFINITY, |e| e.t);
+        let f: Vec<usize> = (frame_from(&out.run.t, close)..out.run.t.len()).collect();
+        assert!(!f.is_empty(), "contact_driven_slip: the block never closed");
+        f
+    }
+}
+
+/// The value of `xs` farthest from `want`.
+fn farthest(xs: impl Iterator<Item = f64>, want: f64) -> f64 {
+    xs.fold(want, |a, x| {
+        if (x - want).abs() > (a - want).abs() {
+            x
+        } else {
+            a
+        }
+    })
+}
+
+impl Case for ContactDrivenSlip {
+    fn name(&self) -> &'static str {
+        "contact_driven_slip"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static, Tier::Energy]
+    }
+    fn dissipations(&self) -> &'static [&'static str] {
+        &["slide"]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let tol = newton_tol_of(scene);
+        let (mu, n, w) = Self::setting(scene);
+        let f = mu * n * w.signum();
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "the block's push at every frame from the close, its weight m_b |g . a_b| = \
+                     {n:.9}, the frame farthest from it (N)"
+                )),
+                value: n,
+                tol,
+            },
+            Expected {
+                quantity: label(format!(
+                    "the friction on the block along the pad's axis at every frame from the \
+                     close, mu N sign(w) = {mu} x {n:.6} = {f:.9}, the frame farthest from it (N)"
+                )),
+                value: f,
+                tol: (1.0 + mu) * tol,
+            },
+            Expected {
+                quantity: "the friction across the pad's axis, its largest: 0 (N)",
+                value: 0.0,
+                tol: (1.0 + mu) * tol,
+            },
+            Expected {
+                quantity: label(format!(
+                    "the pad's drive at every frame from the close, mu N sign(w) = {f:.9}: it \
+                     supplies the friction at its given rate, the frame farthest from it (N)"
+                )),
+                value: f,
+                tol: (1.0 + mu) * tol,
+            },
+            Expected {
+                quantity: "steps halved",
+                value: 0.0,
+                tol: 0.0,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let (mu, n, w) = Self::setting(sc);
+        let f = mu * n * w.signum();
+        let k = contact_index(sc, "rub");
+        let ap = axis_of(sc, "Pad");
+        let held = Self::held(out);
+        let normal = out.run.a("contact_normal");
+        let push = farthest(held.iter().map(|&i| normal.at(i, k)), n);
+        let fr: Vec<[f64; 3]> = held
+            .iter()
+            .map(|&i| contact_friction_at(out, k, i))
+            .collect();
+        let along = farthest(fr.iter().map(|x| dot(*x, ap)), f);
+        let across = fr
+            .iter()
+            .map(|x| norm(sub(*x, scale(dot(*x, ap), ap))))
+            .fold(0.0, f64::max);
+        let drive = out.run.dof("drive", "Pad");
+        let supplied = farthest(held.iter().map(|&i| drive[i]), f);
+        vec![push, along, across, supplied, out.run.halvings as f64]
+    }
+    fn slide_work(&self, scene: &Json, h: f64, t: f64) -> Option<(f64, f64)> {
+        let (mu, n, w) = Self::setting(scene);
+        let tol = newton_tol_of(scene);
+        let work = mu * n * w.abs() * t;
+        Some((
+            work,
+            (1.0 + mu) * tol * w.abs() * t + (t / h).max(1.0) * f64::EPSILON * work,
+        ))
+    }
+}
+
 // issue 0012's exhibit (`issue-0012-minimal.iscene`), unpacked: a gear with efficiency 0.8 and a
 // backlash between an angle-driven crank and a sash on joint friction.  Rung AF.1 (1.21.1), on
 // RED until the catch's mesh loss is the mesh's (the batch's item 3, the owner's ruling Q2 (a)).
@@ -25045,6 +25214,11 @@ fn soft_so_far(walked: &Walked) -> Vec<f64> {
 /// scene and fails a run with one that is not named here, and a run named
 /// here with none.
 const CORNERS: &[(&str, &str)] = &[
+    (
+        "contact_driven_slip",
+        "#36's pad, its velocity drive starting at speed: one jump in rate at the start, which \
+         moves nothing free (the block across the pad's axis) (rung AM.9)",
+    ),
     (
         "contact_dog_catch",
         "#28's shifter's angle table, held at 0 to 1.6 s, moved to its stop and held there: its two \
@@ -28146,6 +28320,7 @@ fn from_state(run: &Run) -> [f64; 3] {
         })
         .collect();
     let motors = held_motors(run, &dofs);
+    let given = steady_drives(run, &dofs);
     let segs = run.names("segments");
     let ea = segment_ea(run);
     let sps = springs(sc);
@@ -28166,10 +28341,12 @@ fn from_state(run: &Run) -> [f64; 3] {
                 .iter()
                 .map(|&(j, tq)| tq * (q.at(i, j) - q.at(0, j)))
                 .sum::<f64>();
+        let (driven, solved) = steady_work(run, &given, i);
+        let work = work + driven;
         let steps = run.steps as f64 * run.t[i] / t_end;
         worst[0] = worst[0].max(share(
             (inn[i] - work).abs(),
-            FLOOR_ULPS * f64::EPSILON * steps.max(1.0) * scale[i],
+            FLOOR_ULPS * f64::EPSILON * steps.max(1.0) * scale[i] + solved,
         ));
         let k: f64 = ms
             .iter()
@@ -28245,6 +28422,52 @@ fn held_motors(run: &Run, dofs: &[String]) -> Vec<(usize, f64)> {
             (j, tq)
         })
         .collect()
+}
+
+/// Each steady `velocity` drive of an energy case's scene (rung AM.9,
+/// `contact_driven_slip`), its coordinate's index in `dofs` and its rate w:
+/// the drive's work ([`from_state`]) is the momentum it gives the
+/// coordinate, `m w (v - v0)` (backward Euler's first step takes the jump
+/// from rest at the drive's force `m w / h` over the step's travel `w h`),
+/// and the force it holds the rate against, read at each frame (its
+/// `drive` there, `dv` 0 within a frame at a steady rate), times the
+/// frame's travel.  A slide's only: a hinge's would read its inertia.
+fn steady_drives(run: &Run, dofs: &[String]) -> Vec<(usize, f64, f64)> {
+    let sc = &run.scene;
+    sc.get("drives")
+        .map(|d| arr(d).to_vec())
+        .unwrap_or_default()
+        .iter()
+        .filter(|d| st(d, "type") == "velocity")
+        .map(|d| {
+            let name = st(d, "body");
+            assert_eq!(
+                st(body(sc, name), "kind"),
+                "slide",
+                "an energy case's velocity drive gives a slide"
+            );
+            let j = dofs.iter().position(|x| x == name).unwrap();
+            (j, num(path(d, &["velocity"])), mass(sc, name))
+        })
+        .collect()
+}
+
+/// The steady drives' work to frame `i` ([`steady_drives`]: (coordinate, rate, mass)), and its
+/// resolution: the drive's force is read at the frames where the record books it at every
+/// step, and the two differ by the force's solve, `newton_tol` (the rows' acceptance, the
+/// walk's floor's own term) over the drive's travel (rung AM.9).
+fn steady_work(run: &Run, given: &[(usize, f64, f64)], i: usize) -> (f64, f64) {
+    let (q, v, drive) = (run.a("q"), run.a("v"), run.a("drive"));
+    let tol = newton_tol_of(&run.scene);
+    given.iter().fold((0.0, 0.0), |(w0, r0), &(j, w, m)| {
+        let held: f64 = (1..=i)
+            .map(|f| drive.at(f, j) * (q.at(f, j) - q.at(f - 1, j)))
+            .sum();
+        (
+            w0 + m * w * (v.at(i, j) - v.at(0, j)) + held,
+            r0 + tol * (q.at(i, j) - q.at(0, j)).abs(),
+        )
+    })
 }
 
 /// An energy case: the walk's rows and the state's (the [`Books`] doc).

@@ -1607,6 +1607,34 @@ fn coord_reach(jac: &[f64], q1: &[f64]) -> f64 {
         .sum()
 }
 
+/// A contact's tangent row's code in the rescue's active set (rung Y.4; rung AM.9): 3 open
+/// (`live` false: not engaged, or no bound) or null, a given row's slip at its given rate's
+/// sign (`given`, its force's sign the opposite) 1 or 2 as a slip's, else 0 stuck or the slip's
+/// 1 or 2 by its trial `tr`'s sign.
+fn box_code(live: bool, given: Option<f64>, null: bool, tr: f64, bound: f64) -> u8 {
+    match given {
+        _ if !live => 3,
+        Some(w) => 1 + u8::from(w < 0.0),
+        None if null => 3,
+        None if tr.abs() <= bound => 0,
+        None => 1 + u8::from(tr > 0.0),
+    }
+}
+
+/// A contact's tangent row's given rate (m/s; rung AM.9, GitHub #36): `J_t . v1` over the
+/// prescribed coordinates `presi` alone, where one of them moves the row by more than `zero`
+/// (`NULL_ROW` of the normal row's scale, the free columns' own test), else None: a row no
+/// coordinate moves (a lever's tip along its own axis, its driven hinge's column at roundoff)
+/// is not a given one.  The free columns are left out of the rate: a row that reaches them
+/// above `zero` is not null and never asks, and below it their leak is no rate, so a drive
+/// held still reads exactly 0, as a joint's given rate does (rung AF.3).
+fn given_rate(jt: &[f64], presi: &[usize], v1: &[f64], zero: f64) -> Option<f64> {
+    presi
+        .iter()
+        .any(|&i| jt[i].abs() > zero)
+        .then(|| presi.iter().map(|&i| jt[i] * v1[i]).fold(0.0, |s, x| s + x))
+}
+
 /// A contact's gap's resolution at its evaluation, in metres (rung AI.11b): one double of
 /// each found point (rung Y.3's reach) and each coordinate's one double times the gap's
 /// rate on it ([`coord_reach`]).  What `Solver::fixed_reach` divides by the row's gam, and
@@ -2670,9 +2698,16 @@ impl Solver {
     /// - **open** (`r = f`): the normal row not engaged at the iterate (or
     ///   open by its behind flag), or `B <= 0`; without it the stick branch
     ///   would hold a contact that does not touch at zero slip;
+    /// - **given** (rung AM.9, GitHub #36): no free column above
+    ///   [`NULL_ROW`] of the normal row's scale but a prescribed one above
+    ///   it, and the rate the drives give it (`given_rate`) not zero: the
+    ///   slip at that rate's sign, `r = f - B sgn`, `sgn = -sign(v_g)`, 1 on
+    ///   f and `-sgn mu` on lk, as a joint's friction on a given coordinate
+    ///   (rung AF.3): no stick to choose, the drive supplies it;
     /// - **null** (`r = f`): no free column above [`NULL_ROW`] of the
-    ///   normal row's scale: the row moves nothing free (the lever's tip's
-    ///   axis), so its force is zero, not undetermined (rung 5.2's slide);
+    ///   normal row's scale, and no given rate: the row moves nothing free
+    ///   (the lever's tip's axis, or a drive held still), so its force is
+    ///   zero, not undetermined (rung 5.2's slide);
     /// - **stick**, `|f - k v| <= B`: `r = k v`, columns `k J_t` on the free
     ///   rates (the frame's turn with q, and k's, left out, as the slide's
     ///   `u` turn is: the rows' error at a stuck v is zero);
@@ -2686,6 +2721,10 @@ impl Solver {
     #[expect(
         clippy::many_single_char_names,
         reason = "the symbols of the derivation it implements (Y.0 section 6: r, n, f, k, m, h)"
+    )]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one row's branches in the order the doc lists them; rung AM.9's given branch took it past the limit, and split, the branches would pass the row's locals between them"
     )]
     fn contact_friction_rows(
         &self,
@@ -2752,6 +2791,13 @@ impl Solver {
                 let row = kb + nk + 2 * k + j;
                 let f = fk[2 * k + j];
                 let null = !free.iter().any(|&fi| jt[fi].abs() > NULL_ROW * scale_g);
+                // (rung AM.9, GitHub #36) a null row a prescribed coordinate moves, at a rate not
+                // zero: its rate is given, read over the prescribed columns alone (the free ones'
+                // sub-NULL_ROW leak would give a held drive a full bound at a noise sign)
+                let slip_given = null
+                    .then(|| given_rate(jt, &ctx.presi, &ev.v1, NULL_ROW * scale_g))
+                    .flatten()
+                    .filter(|&w| w != 0.0);
                 // the row's effective mass along its tangent over the free coordinates it reaches,
                 // each its generalised mass (the slide's gmass on a lone slide, J = 1)
                 let inv: f64 = free
@@ -2764,15 +2810,29 @@ impl Solver {
                     .fold(0.0, |s, x| s + x);
                 let tr = f - kf * vr;
                 if rescue {
-                    sig.push(if null || !engaged || bound <= 0.0 {
-                        3
-                    } else if tr.abs() <= bound {
-                        0
-                    } else {
-                        1 + u8::from(tr > 0.0)
-                    });
+                    sig.push(box_code(
+                        engaged && bound > 0.0,
+                        slip_given,
+                        null,
+                        tr,
+                        bound,
+                    ));
                 }
-                if null || !engaged || bound <= 0.0 {
+                if !engaged || bound <= 0.0 {
+                    r[row] = f;
+                    jm[row * n + row] = 1.0;
+                } else if let Some(w) = slip_given {
+                    // (rung AM.9, GitHub #36, triage 0041) a tangent the drives alone move, its
+                    // rate given and not zero: the slip at the given rate's sign, f = -mu lk
+                    // sign(w), as a joint's friction on a given coordinate (rung AF.3, issue
+                    // 0008), with its bound's column on the normal's multiplier.  Its force
+                    // enters qtot on the prescribed columns, so `commit`'s drive supplies it and
+                    // the energy's `in` and `slide` book its work; no free row moves
+                    let sgn = -(1.0f64.copysign(w));
+                    r[row] = f - sgn * bound;
+                    jm[row * n + row] = 1.0;
+                    jm[row * n + kb + k] = -sgn * c.mu;
+                } else if null {
                     r[row] = f;
                     jm[row * n + row] = 1.0;
                 } else if det.contact(k, j) {

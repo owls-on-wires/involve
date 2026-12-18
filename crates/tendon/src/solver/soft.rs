@@ -29,7 +29,7 @@ pub use involve_geom::consts::SOFT_CREEP;
 use involve_geom::pose::Joint;
 use involve_geom::route::Warm;
 
-use super::{Ctx, Eval, NULL_ROW, Solver, Stall};
+use super::{Ctx, Eval, NULL_ROW, Solver, Stall, given_rate};
 use crate::Error;
 
 // The creep the regularized law gives up, δ = `SOFT_CREEP` (`involve_geom::consts`, since
@@ -468,7 +468,9 @@ impl Solver {
     /// 1 on `f_j`; `B (d_ij / S - v_j v_i / S^3) J_t,i` on the free rates (the frame's turn
     /// with q left out, as the box's stick row leaves it); `mu v_j / S` on lk.  As the box: a
     /// contact not engaged, or with `B <= 0`, is `r = f` on both rows, and a null row (no
-    /// free column above `NULL_ROW` of the normal's scale) is `r = f` and leaves the pair.
+    /// free column above `NULL_ROW` of the normal's scale) is `r = f` and leaves the pair,
+    /// but (rung AM.9, GitHub #36) one a prescribed coordinate moves, which stays in it at
+    /// the rate the drives give it.
     /// The rows' code for the rescue's set is 0 (one branch).
     #[expect(
         clippy::many_single_char_names,
@@ -489,12 +491,23 @@ impl Solver {
         let null =
             c.jt.clone()
                 .map(|jt| !free.iter().any(|&fi| jt[fi].abs() > NULL_ROW * scale_g));
-        let vr = c.jt.clone().map(|jt| {
-            (0..jt.len())
-                .map(|i| jt[i] * ev.v1[i])
-                .fold(0.0, |s, x| s + x)
+        // (rung AM.9, GitHub #36) a null row a prescribed coordinate moves takes its given rate
+        // (`given_rate`, the prescribed columns alone) and is live: the disc's law at a rate
+        // that is data, its free columns zero, as the joint's soft row runs on a given row
+        let given = [0, 1].map(|j| {
+            null[j]
+                .then(|| given_rate(&c.jt[j], &ctx.presi, &ev.v1, NULL_ROW * scale_g))
+                .flatten()
         });
-        let live = [0, 1].map(|j| engaged && bound > 0.0 && !null[j]);
+        let vr = [0, 1].map(|j| {
+            given[j].unwrap_or_else(|| {
+                let jt = &c.jt[j];
+                (0..jt.len())
+                    .map(|i| jt[i] * ev.v1[i])
+                    .fold(0.0, |s, x| s + x)
+            })
+        });
+        let live = [0, 1].map(|j| engaged && bound > 0.0 && (!null[j] || given[j].is_some()));
         let vt = sf.vt(1.0);
         let s2 = (0..2)
             .filter(|&j| live[j])

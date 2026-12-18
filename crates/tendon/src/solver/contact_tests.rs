@@ -1040,3 +1040,108 @@ fn a_one_point_patch_with_a_turned_pad_holds_to_its_members_own_boxes() {
          {f_own} N, from {t_b} s), within {lag} m"
     );
 }
+
+/// A block pressed by a load `n` (N) along -x onto a pad's face, the pad a slide along z on a
+/// `velocity` drive of `w` (m/s), the contact `rub` with `mu` (rung AM.9, GitHub #36, triage
+/// 0041's `minimal-velocity`): the block moves along x only, so the tangent along z reaches no
+/// free coordinate and its rate is the drive's alone.
+fn pad_under_block(mu: f64, n: f64, w: f64) -> involve_scene::Scene {
+    scene(
+        r#"{"name": "Pad", "kind": "slide", "axis": [0, 0, 1], "mass": 0.01, "com": [-0.005, 0, 0],
+            "inertia": [[1.667e-6, 0, 0], [0, 1.417e-6, 0], [0, 0, 4.17e-7]],
+            "guides": [{"kind": "face", "name": "plate", "point": [0, 0, 0], "normal": [1, 0, 0],
+                        "u": [0, 1, 0], "u0": -0.01, "u1": 0.01, "v0": -0.02, "v1": 0.02}]},
+           {"name": "Block", "kind": "slide", "axis": [1, 0, 0], "mass": 0.02, "com": [0.01, 0, 0],
+            "inertia": [[3.33e-7, 0, 0], [0, 8.33e-7, 0], [0, 0, 8.33e-7]],
+            "guides": [{"kind": "face", "name": "tip", "point": [0, 0, 0], "normal": [-1, 0, 0],
+                        "u": [0, 1, 0], "u0": -0.001, "u1": 0.001, "v0": -0.001, "v1": 0.001}]}"#,
+        &format!(
+            r#""contacts": [{{"name": "rub", "body_a": "Block", "guide_a": "tip", "body_b": "Pad",
+                             "guide_b": "plate", "mu": {mu}}}],
+               "loads": [{{"body": "Block", "force": [[0, {m}, 0, 0], [1, {m}, 0, 0]]}}]"#,
+            m = -n
+        ),
+        &format!(r#"{{"body": "Pad", "type": "velocity", "velocity": {w}}}"#),
+    )
+}
+
+/// The pad's coordinate in [`pad_under_block`]'s model.
+fn pad_dof(sol: &Solver) -> usize {
+    let b = sol
+        .model
+        .bodies
+        .iter()
+        .position(|b| b.name == "Pad")
+        .unwrap();
+    sol.model.bodies[b].dof().unwrap()
+}
+
+/// A contact's friction against a driven body's own slip (rung AM.9, GitHub #36, triage 0041):
+/// the pad's drive gives the slip along the tangent, which reaches no free coordinate, so the
+/// row is the slip at the given rate's sign, as a joint's friction on a given coordinate (rung
+/// AF.3): on the block (body a) `mu N` along the pad's motion, the pad's drive supplying `mu N`,
+/// and the energy's `slide` and `in` its work, `mu N w t`.  On 1.26.0 the row was null and its
+/// force zero (9e-22 N on #36's scene).
+#[test]
+fn a_tangent_on_a_given_rate_slips_at_its_bound_against_the_drive() {
+    let (mu, n, w, t) = (0.3, 0.1962, 0.1, 0.02);
+    let mut sol = solver(&pad_under_block(mu, n, w));
+    sol.advance_until(t, &mut |_: &Solver| None).unwrap();
+    let tol = sol.model.newton_tol;
+    let fr = sol.contact_friction()[0];
+    let pad = pad_dof(&sol);
+    let drive = sol.drive_force.as_ref().unwrap()[pad];
+    let travel = sol.q[pad];
+    println!(
+        "normal {:.12} N, friction {fr:?} N, drive {drive:.12} N, slide {:.12e} J against mu N x \
+         = {:.12e} J, travel {travel:e} m",
+        sol.contact_force()[0],
+        sol.e_slide,
+        mu * n * travel
+    );
+    assert!((sol.contact_force()[0] - n).abs() <= tol);
+    assert!(fr[0].abs() <= tol && fr[1].abs() <= tol, "{fr:?}");
+    assert!((fr[2] - mu * n).abs() <= tol, "{fr:?}");
+    assert!((drive - mu * n).abs() <= tol, "{drive}");
+    assert!((travel - w * t).abs() <= 1e-12, "{travel}");
+    let want = mu * n * travel;
+    assert!((sol.e_slide - want).abs() <= 1e-9 * want, "{}", sol.e_slide);
+}
+
+/// The same row at a given rate of exactly 0 (rung AM.9): the drive holds the pad still, so the
+/// row's force is zero, as a joint's at a no-back's hold (rung AF.3), and nothing is booked.
+#[test]
+fn a_tangent_on_a_given_rate_of_zero_carries_nothing() {
+    let mut sol = solver(&pad_under_block(0.3, 0.1962, 0.0));
+    sol.advance_until(0.01, &mut |_: &Solver| None).unwrap();
+    let fr = sol.contact_friction()[0];
+    assert_eq!(fr, [0.0; 3]);
+    assert_eq!(sol.e_slide, 0.0);
+}
+
+/// The same row in the soft mode (rung AM.9; rung AI.1's disc): live at the rate the drive
+/// gives it, its force the disc's `B w / sqrt(w^2 + v_t^2)`, `v_t` the point's (lever 1), so the
+/// regularized step keeps the friction the rigid one gives within `B (v_t / w)^2 / 2`.
+#[test]
+fn a_tangent_on_a_given_rate_is_live_in_the_soft_mode() {
+    let (mu, n, w, span) = (0.3, 0.1962, 0.1, 0.1);
+    let mut sol = solver(&pad_under_block(mu, n, w));
+    sol.soft_for_test(span);
+    sol.advance_until(0.01, &mut |_: &Solver| None).unwrap();
+    let vt = super::soft::SOFT_CREEP / span;
+    let want = mu * n * w / (w * w + vt * vt).sqrt();
+    let fr = sol.contact_friction()[0];
+    println!("soft friction {fr:?} N against B w / S = {want:.12} N (v_t {vt:e} m/s)");
+    assert!((fr[2] - want).abs() <= sol.model.newton_tol, "{fr:?}");
+}
+
+/// `given_rate` (rung AM.9): a row no prescribed column moves above the zero is not given, and
+/// the free columns never enter the rate.
+#[test]
+fn a_given_rate_reads_the_prescribed_columns_alone() {
+    let jt = [1e-13, 1.0, 1e-20];
+    let v = [5.0, 0.1, 3.0];
+    assert_eq!(super::given_rate(&jt, &[1], &v, 1e-12), Some(0.1));
+    assert_eq!(super::given_rate(&jt, &[2], &v, 1e-12), None);
+    assert_eq!(super::given_rate(&jt, &[], &v, 1e-12), None);
+}

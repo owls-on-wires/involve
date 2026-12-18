@@ -2482,8 +2482,10 @@ fn runners_leave_every_scene_before_them_byte_identical() {
 /// adds #34's, the same way: `determined_rest_fine_step` (a contact on a table-held slide, a
 /// joint spring and a cord between two fixed bodies, at a step of 2e-5 s).  Rung AM.8 adds
 /// #37's, the same way: `determined_pair_at_bound` (two contacts on a part riding a slide on a
-/// sprung slide, two slots, a joint damper, a bumper and a cord between two fixed bodies).
-const EXHIBIT_CASES: [&str; 23] = [
+/// sprung slide, two slots, a joint damper, a bumper and a cord between two fixed bodies).  Rung
+/// AM.9 adds #36's, the same way: `contact_driven_slip` (a contact between a velocity-driven
+/// slide and a slide across it, and a cord between two fixed bodies).
+const EXHIBIT_CASES: [&str; 24] = [
     "belt_hold_slip",
     "contact_border_drop",
     "contact_coplanar_four",
@@ -2492,6 +2494,7 @@ const EXHIBIT_CASES: [&str; 23] = [
     "contact_coplanar_mixed_mu",
     "contact_coplanar_twist",
     "contact_drag_held",
+    "contact_driven_slip",
     "contact_latch_trip",
     "coupling_brake_rest",
     "coupling_catch_loss",
