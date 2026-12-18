@@ -2029,12 +2029,20 @@ fn run_into(
     } else {
         String::new()
     };
+    // steps a screw's thread solved on its contacts' push of the step before (rung AM.10,
+    // attempt 3: the halving floor's last try, `Counters::push_lagged`), named only when there
+    // were any, after the border's, so a run without one prints the line it always did
+    let lagged = if c.push_lagged > 0 {
+        format!(", {} on a thread's push of the step before", c.push_lagged)
+    } else {
+        String::new()
+    };
     // each count's noun as many as it counts (M.6, the stranger's walk 2:
     // "1 events"); summary.md's own line is an output file and keeps its
     // "event(s)"
     let _ = writeln!(
         out,
-        "{}, {}, {} ({} halved, {}, {}{floor}{split}{rescued}{regularized}{patch}{border}), {wall:.2} s -> {}",
+        "{}, {}, {} ({} halved, {}, {}{floor}{split}{rescued}{regularized}{patch}{border}{lagged}), {wall:.2} s -> {}",
         counted(run.traj.len(), "frame"),
         counted(mon.events.len(), "event"),
         counted(c.steps, "step"),

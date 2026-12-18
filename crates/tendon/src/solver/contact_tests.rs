@@ -1547,3 +1547,44 @@ fn a_screw_lowering_through_a_contact_holds_inside_its_painleve_bound() {
         "{df} {dv}"
     );
 }
+
+/// Rung AM.10, attempt 3 (attempt 2's verifier's defect 1): past its
+/// Painleve bound with the ram's mass in it (`M*`, the test above), a screw
+/// lowering its ram through a closed contact has no rigid step at a fine
+/// step: at the scene's step over 8 the step with the push a column of its
+/// own, its rescue and its regularized step all failed at the halving's
+/// floor at the thread's breakaway (0.0509 s), and the run stopped where
+/// 1.26.0, reading the push a step late, ran it.  The floor's last try
+/// (`Solver::lag_push`) solves such a step with the push of the step
+/// before: the case's 50 kg and a 20 kg ram, both past `M*`, at
+/// `STEP / 8`, run past the breakaway to 0.08 s, each with at least one
+/// step counted in `push_lagged` (red with the try taken out: the stop,
+/// "the step does not converge ... the friction row of body \"Screw\"").
+/// Inside the bound and at the scene's step none is (the test above's
+/// runs and `screw_contact_heavy`'s, which never reach the floor's stop).
+#[test]
+fn a_screw_lowering_past_its_bound_at_a_fine_step_runs_on_the_push_of_the_step_before() {
+    for mass in [50.0, 20.0] {
+        let mut sc = lowering(mass, None);
+        let h = involve_geom::consts::STEP / 8.0;
+        sc.tendons.as_mut().unwrap().settings.step = Some(h);
+        // as the binary runs it: the regularized step's transition rates over the scenario's
+        // duration (`run::prepare`'s span), which decides whether that step solves at the floor
+        let mut sol = solver(&sc);
+        sol.span = sc.scenario.duration;
+        let r = sol.advance_until(0.08, &mut |_: &Solver| None);
+        let c = sol.counters;
+        println!(
+            "{mass} kg at h = {h:e} s: t = {:.6} s, {} steps, {} halved, {} regularized, {} on the \
+             push of the step before, {:?}",
+            sol.t,
+            c.steps,
+            c.halvings,
+            c.regularized,
+            c.push_lagged,
+            r.as_ref().err()
+        );
+        assert!(r.is_ok() && sol.t >= 0.08 - h, "{mass} kg: {r:?}");
+        assert!(c.push_lagged > 0, "{mass} kg: no step on the lagged push");
+    }
+}

@@ -747,6 +747,18 @@ pub struct Counters {
     /// ruling Q5 (a)'s fallback): the step did not converge and the crossing lay farther into
     /// it than the split could locate.  0 in a run with no contact.
     pub border_floor_releases: usize,
+    /// Steps solved with a screw's thread reading its contacts' push of the
+    /// step before (rung AM.10, attempt 3; GitHub #35, triage 0040,
+    /// `Solver::lag_push`): at the halving's floor, where the step with
+    /// the push a column of its own (`Solver::push_threads`), its rescue
+    /// and its regularized step all failed and the run would otherwise
+    /// stop.  A screw lowered through a closed contact past its thread's
+    /// Painleve bound with the load's mass in it has no rigid step at a
+    /// fine step; 1.23.1 to 1.26.0 read the push a step late everywhere
+    /// and ran those steps.  Said on the run's stdout line and as a
+    /// `solver.push_lagged` event under `INVOLVE_TELEMETRY`; 0 in a run
+    /// without a contact on a screw.
+    pub push_lagged: usize,
 }
 
 /// Where a reaction-read friction row's normal force comes from (rung
@@ -760,6 +772,18 @@ pub(crate) enum PinNormalFrom {
     /// until the loads stop moving ([`Solver::settle_in_step`]): rung
     /// AA.4's decision rule's measurement, test only.
     InStep,
+}
+
+/// Where a screw's thread reads its contacts' push from (rung AM.10,
+/// attempt 3; `Solver::lag_push`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PushFrom {
+    /// The step's own normal forces, a column on each contact's multiplier
+    /// (`Solver::push_threads`): every step's.
+    Step,
+    /// The last committed step's (`Solver::contact_push`, 1.26.0's lag):
+    /// the halving floor's last try only.
+    LastStep,
 }
 
 /// What Newton's Jacobian takes for the turn of a ball's or a free body's step (rung AC.4,
@@ -1064,6 +1088,11 @@ pub struct Solver {
     /// that solved and counted down at each clock step's start; zero until
     /// the run's first regularized step.
     soft_armed: usize,
+    /// Each pushed thread reads its contacts' push of the last committed
+    /// step (`contact_push`), 1.26.0's lag, instead of the step's own normal
+    /// forces (rung AM.10, attempt 3, `Solver::lag_push`): set only for the
+    /// floor's last try.
+    push_from: PushFrom,
     /// What the regularized fallback did (rung AI.4, 1.24.0's item 2): its first step, its T
     /// and each friction row's creep, which summary.md and the run's
     /// `friction_regularized` event say; empty in a run that took none.
@@ -2024,6 +2053,7 @@ impl Solver {
             soft: None,
             span: 0.0,
             soft_armed: 0,
+            push_from: PushFrom::Step,
             soft_log: SoftLog::default(),
             store: Store::default(),
             q,
@@ -2537,6 +2567,87 @@ impl Solver {
             }
         }
         ev.tpush = tpush;
+    }
+
+    /// Whether a contact has an end on a screw whose thread has a friction
+    /// row (rung AM.10, attempt 3): the bodies `push_threads` reads.
+    fn pushes_thread(&self) -> bool {
+        let md = &self.model;
+        md.fric.iter().any(|fr| {
+            fr.thread.is_some() && md.contacts.iter().any(|c| c.a == fr.body || c.b == fr.body)
+        })
+    }
+
+    /// The step of h ending at `t1` solved with each pushed thread reading
+    /// its contacts' push of the last committed step (`contact_push`, no
+    /// column: 1.23.1 to 1.26.0's lag) instead of the step's own normal
+    /// forces (rung AM.10, attempt 3; GitHub #35, triage 0040): at the
+    /// halving's floor, where the step with the push a column of its own,
+    /// the rescue and (`soft`, where it was made) the regularized step all
+    /// failed, rigid first and then regularized.  Past a thread's Painleve
+    /// bound with the load's mass in it (a screw lowered through a closed
+    /// contact with a ram heavier than `M*`, `docs/model.md`'s screw
+    /// section) the step with the column has no answer at a fine step,
+    /// and the run stopped where 1.26.0 ran it; with the push a step late
+    /// the load's mass is out of the thread's normal for this step, which
+    /// solves as 1.26.0's did.  Counted (`Counters::push_lagged`), and a
+    /// `solver.push_lagged` event under `INVOLVE_TELEMETRY`.
+    ///
+    /// # Errors
+    ///
+    /// A solve's error other than its not converging, as the rescue.
+    fn lag_push(
+        &mut self,
+        h: f64,
+        t1: f64,
+        warm0: &[Warm],
+        soft: bool,
+    ) -> Result<Option<(Eval, Ctx)>, Error> {
+        self.push_from = PushFrom::LastStep;
+        self.warm = warm0.to_vec();
+        self.floor_ok = true;
+        self.stall = None;
+        let r = self.solve(h, t1);
+        self.floor_ok = false;
+        self.stall = None;
+        let mut res = match r {
+            Ok(r) => r,
+            Err(Error::Tendon(_)) => None,
+            Err(e) => {
+                self.push_from = PushFrom::Step;
+                return Err(e);
+            }
+        };
+        let mut how = "rigid";
+        if res.is_none() && soft {
+            how = "regularized";
+            let r = self.regularize(h, t1, warm0, None);
+            res = match r {
+                Ok((r, _)) => r,
+                Err(e) => {
+                    self.push_from = PushFrom::Step;
+                    return Err(e);
+                }
+            };
+        }
+        self.push_from = PushFrom::Step;
+        if res.is_some() {
+            self.counters.push_lagged += 1;
+        }
+        if crate::telemetry::on() {
+            use crate::telemetry::{Val, event};
+            event(
+                "solver.push_lagged",
+                "event",
+                &[
+                    ("t", Val::Num(self.t)),
+                    ("h", Val::Num(h)),
+                    ("how", Val::Str(how)),
+                    ("solved", Val::Int(usize::from(res.is_some()))),
+                ],
+            );
+        }
+        Ok(res)
     }
 
     /// The push the contacts gave `body` at the last committed step (rung
@@ -3574,7 +3685,7 @@ impl Solver {
                         fz -= je.m;
                     }
                 }
-                let qd = qc[bdof] + qe[bdof] + qm[bdof];
+                let mut qd = qc[bdof] + qe[bdof] + qm[bdof];
                 // a contact's push on the screw (rung AJ.11, GitHub #27: a ram's load on the tip,
                 // which 1.23.0 left out and the thread ran back under) enters F_z along the axis
                 // and Q on the travel, as a bumper's force enters both through f3 and qc.  Since
@@ -3583,7 +3694,16 @@ impl Solver {
                 // (`ThreadPush`): N here is the rest, and `system` puts the push in N, the bound
                 // and its columns.  1.23.1 read the push of the step before (`contact_push`), and
                 // a 50 kg ram on a screw of 2.4 kg on its travel cycled that lag
-                let pushed = md.contacts.iter().any(|c| c.a == fr.body || c.b == fr.body);
+                let mut pushed = md.contacts.iter().any(|c| c.a == fr.body || c.b == fr.body);
+                // the floor's last try (rung AM.10, attempt 3, `Solver::lag_push`): the push of
+                // the last committed step, 1.26.0's, no column
+                if pushed && self.push_from == PushFrom::LastStep {
+                    pushed = false;
+                    if let Some((f, q)) = self.contact_push(fr.body, bdof) {
+                        fz += dot(f, ax);
+                        qd += q;
+                    }
+                }
                 let acc = (v1[bdof] - self.v[bdof]) / h;
                 let n = th.normal(acc, fz, qd);
                 let per = fr.mu * th.per_normal();
@@ -6589,6 +6709,20 @@ impl Solver {
                 self.soft_armed = SOFT_ARMED + 1;
             }
         }
+        // the floor's last try (rung AM.10, attempt 3; GitHub #35, triage 0040): a screw whose
+        // thread a contact pushes, solved with the push of the step before (`Solver::lag_push`),
+        // where the step with the push a column of its own, its rescue and its regularized step
+        // all failed (a screw lowered through a closed contact past its thread's Painleve bound
+        // with the load's mass in it, at a fine step); not under `strict`, as the regularized
+        // step, and only where the run would stop, so every run that solved keeps its bits
+        let lag = res.is_none()
+            && depth >= HALVINGS
+            && reach
+            && !self.model.strict
+            && self.pushes_thread();
+        if lag {
+            res = self.lag_push(h, t1, &warm0, fallback)?;
+        }
         // a law whose q_a the step carried past a whole piece of its table with the follower below
         // a knot it passed (rung Z.3, `Solver::law_passed`), or (rung AE.2, issue 0003) past one
         // crest with the follower below it, carried into its own piece's line: halved as a step
@@ -6686,9 +6820,16 @@ impl Solver {
                 // the regularized step's own attempt, where it was made (rung AI.2): named after the
                 // rigid step's, its worst row in the same words
                 // or, under `strict` (rung AI.3), that it was not tried and why
+                let lagged = if lag {
+                    "; nor with its screws' threads reading their contacts' push of the step \
+                     before"
+                } else {
+                    ""
+                };
                 let second = if fallback {
                     format!(
-                        "; nor does its regularized step (every friction row on the smooth law){}",
+                        "; nor does its regularized step (every friction row on the smooth \
+                         law){}{lagged}",
                         soft_stall.map_or_else(String::new, |w| w.said())
                     )
                 } else if self.model.strict && self.positions_reach {
