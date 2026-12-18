@@ -1168,11 +1168,11 @@ tie the friction's bound to it. Its own friction (a contact with a
 `mu`) is not counted, only its normal force. At the first step the
 step before is the lay, which solves no contact, so that step's bound
 has no push in it: a body the push alone holds slides for that step
-and sticks from the next, or, if the push the first step gave cannot
-stop what it moved, from the one after (`tests/ladders/slide_pressed`'s
-held block slides one step, `tests/ladders/thread_pushed`'s
-self-locking screw under its ram two; each place is derived in
-`the_contact_pair_matches_its_bumper_twin_but_for_the_first_steps_slip`). Before
+and sticks from the next (`tests/ladders/slide_pressed`'s held block
+slides one step; its place is derived in
+`the_contact_pair_matches_its_bumper_twin_but_for_the_first_steps_slip`).
+A screw's thread reads its contacts' push within the step instead
+(since 1.27.0, the screw's paragraph below). Before
 1.23.1 the push was left out: the presser's block held mu m g alone,
 and slid under a pull its foot should have held.
 
@@ -1213,10 +1213,21 @@ friction is at most mu_eff |N|, which on the travel is a bound of
 mu_eff |N| / sin(lambda). The axial force and the torque are those of
 the screw's cords, springs, force laws, joint spring, weight and loads,
 and (since 1.23.1) each contact's push on it, a ram's or a load's tip
-on the screw: the contact's normal force of the step before, its part
-along the axis in the axial force and its moment in the torque, as a
-bumper's push is in both (the slide's paragraph above says why the step
-before, and what the first step does). A stop's, a coupling's, a loop's
+on the screw: its part along the axis in the axial force and its moment
+in the torque, as a bumper's push is in both. Since 1.27.0 that push is
+the contact's normal force within the step itself, as the rest of N
+is: the bound moves with the contact's normal in the step's own solve
+(a column on it), so the first step reads the push it makes. From
+1.23.1 to 1.26.0 it was the normal force of the step before, as the
+slide's still is; with a load heavy beside the screw (a ram some twenty
+times the screw's own mass on its travel) that lag fed itself, each step's bound
+the push of the one before and each push the bound's answer, and a
+screw raising the load cycled every few steps (the tip's normal from
+nothing to twice the load, the contact opening one step in four, the
+thread booking a third of its work): `tests/ladders/screw_contact_heavy` is
+that screw, now raising its ram at the steady push W and the thread's
+friction W r (tan(lambda + phi) - tan(lambda)) over r tan(lambda) on the
+travel at every frame. A stop's, a coupling's, a loop's
 or a law's force is not counted. Before 1.23.1 a contact's push was
 left out: a self-locking screw loaded through a contact at its tip read
 the bound of its own weight alone and ran back under the load.
@@ -1533,10 +1544,19 @@ load through a contact at its tip, and a screw back-driving under its
 ram with the push in its thread's N),
 `the_contact_pair_matches_its_bumper_twin_but_for_the_first_steps_slip`
 (each case against its twin with a bumper for each contact: the
-friction rows and rates the twin's, the held bodies' places the twin's
-plus the first steps' slip derived),
+friction rows and rates the twin's, the held block's place the twin's
+plus its first step's slip derived, the screw's the twin's from the
+first step),
 `a_contacts_push_of_the_step_before_is_in_a_slides_and_a_threads_bound`
 (the bound's push, unit by unit, on a step's evaluation);
+the thread's push within the step (since 1.27.0, GitHub #35):
+`every_ladder_case_holds` (`tests/ladders/screw_contact_heavy`, a
+motor raising a heavy ram through a contact at a screw's tip, the tip's
+normal W, the thread's friction and the screw's rate the square
+thread's at every frame, one close and no open),
+`a_contacts_push_on_a_thread_is_a_column_on_its_normal` (the bound's
+column on the contact's multiplier against its central difference and
+mu_eff cot(lambda));
 the joints' reactions (since 1.17.0):
 `every_ladder_case_holds` (`tests/ladders/chain_reactions`, a two-link
 chain's reactions at each hinge against its statics;
