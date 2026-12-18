@@ -423,7 +423,7 @@ when it holds a comma or a quote).
   the next output frame (a toggle driven past its dead point), on the
   first pin's `body_a`, its values `pins` (the loop's pins' and slots'
   names, `|`-joined), `sigma`, `bound` and `least_norm` (`True` when the
-  step's solve was singular)) and `friction_regularized` (since 1.24.0:
+  step's solve was singular)), `friction_regularized` (since 1.24.0:
   the run's first step solved by the regularized fallback, every
   friction row on the smooth law where the rigid step and the rescue
   could not settle it; one event a run, at that step's end, written even
@@ -435,7 +435,14 @@ when it holds a comma or a quote).
   `v_t` (m/s, the transition velocity at a row's farthest point); the row
   it softened is the friction row that crept the most in that step, else
   the one held farthest below its bound; summary.md counts the steps and
-  says the run's largest creep; `model.md`, "Regularized friction"); in a
+  says the run's largest creep; `model.md`, "Regularized friction") and
+  `push_lagged` (since 1.27.0: the run's first step solved with a
+  screw's thread reading its contact's push of the step before, at the
+  halving's floor where the step had no other answer; one event a run,
+  at that step's end; on the screw, its values `contact` (the contact
+  pushing it), `h` (s, the floor's step) and `how` (`rigid` or
+  `regularized`); summary.md counts the steps; `model.md`, the screw's
+  thread); in a
   refusal, the start checks' `path_invalid` (a particle cable, `cables[]`,
   laid through a part; a tendon cord through a part is a
   `route_through_body` event of the run instead)
@@ -637,6 +644,16 @@ split line, `N steps split at the instant a loaded point reached its
 face's border (each counted once above)`, with each kind's count where
 two kinds split a run, the run's line on stdout adding `, N let go at a
 border`; each is a `solver.border` event under `INVOLVE_TELEMETRY`), the
+steps solved on a screw's thread reading its contact's push of the step
+before (only when there were any, since 1.27.0; `model.md`, "Friction at
+a joint", the screw's thread: a lowering past the thread's Painleve bound
+at a fine step, where the halving's floor had no other answer: `N steps
+at the halving's floor solved on a thread's push of the step before (the
+load's mass out of the thread's normal): the first at t = T s, h = H s,
+screw S pushed by contact C, rigid` (or `regularized`), the run's line
+on stdout adding `, N on a thread's push of the step before`, the first
+such step a `push_lagged` event; each is a `solver.push_lagged` event
+under `INVOLVE_TELEMETRY`), the
 steps halved or
 split in a run with a lossy coupling (only when there were any: `N steps
 halved or split with a lossy coupling: its coupling_loss booked at the

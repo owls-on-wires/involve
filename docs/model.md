@@ -1240,12 +1240,20 @@ push grows, and the contact closes and opens, its strikes' energy in
 step: a coarse step's own damping can carry the lowering through, and a
 finer one cycles. At a fine step (the default's eighth, say) the step
 at the thread's breakaway can have no rigid answer down to the
-halving's floor, nor a regularized one; there, and only there, the step
-is solved with the thread reading the contact's push of the step
-before, as 1.26.0 read it everywhere, so the run goes on where it would
-stop. Such steps are counted on the run's line ("N on a thread's push
-of the step before") and are a `solver.push_lagged` event under
-`INVOLVE_TELEMETRY`; a run that never reaches the floor's stop has none.
+halving's floor, nor a regularized one; there, and only there, and not
+under `strict` (which stops there, as it stops before a regularized
+step), the step is solved with the thread reading the contact's push of
+the step before, as 1.26.0 read it everywhere, so the run goes on where
+it would stop. Such steps are said where the other fallbacks' are: a
+line of summary.md ("N steps at the halving's floor solved on a
+thread's push of the step before", with the first one's time, step,
+screw and contact, and whether it solved rigid or regularized), the
+run's line on stdout ("N on a thread's push of the step before"), a
+`push_lagged` event in events.csv at the first such step's end, on the
+screw, its values `contact`, `h` and `how`, which the viewer marks as
+it marks every event, and a `solver.push_lagged` event under
+`INVOLVE_TELEMETRY` for each; a run that never reaches the floor's stop
+has none of them.
 Raising is not touched (the push and its friction both
 resist the travel). A bumper with damping in the contact's place lowers
 the same ram steady: its push is a force of the gap, so the ram's mass
@@ -1590,6 +1598,10 @@ damped bumper in its place steady at the same friction),
 (the case's ram and a lighter one, both past M*, lowered at the
 default step's eighth past the breakaway, each with steps solved on
 the push of the step before, where the run stopped without them),
+`a_run_on_a_threads_push_of_the_step_before_says_it_in_summary_and_events`
+(the case's ram lowered at the default step's eighth through the
+binary: summary.md's line, the stdout count and one push_lagged row
+in events.csv, and none of them on the case as it is),
 `a_screw_loaded_through_a_contact_past_its_painleve_bound_is_warned`
 (the design check's WARN a part in a million over M* and none a part in
 a million under);
