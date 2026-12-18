@@ -49,7 +49,10 @@
 //!   friction against the push, whose net force on the travel then points
 //!   back at the load) the closed pair's mass on the travel is negative:
 //!   the step has no single answer and the contact closes and opens
-//!   (`a_screw_lowering_through_a_contact_holds_inside_its_painleve_bound`).
+//!   (`a_screw_lowering_through_a_contact_holds_inside_its_painleve_bound`),
+//!   and at a fine step the steps the halving's floor cannot solve are
+//!   solved on the push of the step before, counted on the run's line
+//!   (rung AM.10, attempt 3: they stopped the run before).
 //!   Raising, the push and its friction both resist the travel and the run
 //!   is steady (`tests/ladders/screw_contact_heavy`).  A WARN, not a
 //!   REFUSE: the check cannot tell a raise from a lowering, and a coarse
@@ -294,8 +297,9 @@ pub fn contacts(scene: &Scene, st: &Stroke, found: &mut Findings) {
                          past its Painleve bound: mu_eff tan(lambda) |(m + M) r^2 - I| = {lhs:.4e} \
                          >= tan(lambda)^2 (m + M) r^2 + I = {rhs:.4e}; when it lowers with the \
                          contact closed (the thread's friction against the push) the step has \
-                         no single answer and the contact closes and opens; raising it is \
-                         steady",
+                         no single answer and the contact closes and opens (at a fine step \
+                         the steps the halving's floor cannot solve are solved on the push of \
+                         the step before, counted on the run's line); raising it is steady",
                         screw.name,
                         load.name,
                         c.name,

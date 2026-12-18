@@ -1238,7 +1238,15 @@ the travel is negative there, each step's departure from the steady
 push grows, and the contact closes and opens, its strikes' energy in
 `balance`. How far past M* a run goes before it shows depends on the
 step: a coarse step's own damping can carry the lowering through, and a
-finer one cycles. Raising is not touched (the push and its friction both
+finer one cycles. At a fine step (the default's eighth, say) the step
+at the thread's breakaway can have no rigid answer down to the
+halving's floor, nor a regularized one; there, and only there, the step
+is solved with the thread reading the contact's push of the step
+before, as 1.26.0 read it everywhere, so the run goes on where it would
+stop. Such steps are counted on the run's line ("N on a thread's push
+of the step before") and are a `solver.push_lagged` event under
+`INVOLVE_TELEMETRY`; a run that never reaches the floor's stop has none.
+Raising is not touched (the push and its friction both
 resist the travel). A bumper with damping in the contact's place lowers
 the same ram steady: its push is a force of the gap, so the ram's mass
 is not in the thread's normal. The design check warns of a contact past
@@ -1578,6 +1586,10 @@ mu_eff cot(lambda)),
 (the case's screw lowering: a ram of half M* steady at the lowering
 friction and rate, the case's ram past M* opening its contact, and a
 damped bumper in its place steady at the same friction),
+`a_screw_lowering_past_its_bound_at_a_fine_step_runs_on_the_push_of_the_step_before`
+(the case's ram and a lighter one, both past M*, lowered at the
+default step's eighth past the breakaway, each with steps solved on
+the push of the step before, where the run stopped without them),
 `a_screw_loaded_through_a_contact_past_its_painleve_bound_is_warned`
 (the design check's WARN a part in a million over M* and none a part in
 a million under);
@@ -4686,7 +4698,9 @@ The classes, each with its rule:
   with that body's mass in it: the body's generalised mass carried onto
   the screw's travel by the contact's rates at the lay, M, over `M*`
   ("Friction at a joint", the screw's thread), where a lowering with the
-  contact closed has no single step; its adjustment is a bumper with
+  contact closed has no single step (the contact closes and opens, and
+  at a fine step the steps the halving's floor cannot solve are solved
+  on the push of the step before); its adjustment is a bumper with
   damping in the contact's place, or the load under M*. The check cannot
   tell a raise, which is steady, from a lowering, so it warns of either;
   a body in a chain, or a load the push reaches through other bodies, is
