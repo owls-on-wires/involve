@@ -85,11 +85,14 @@ face turned from the others'. One more is 1.24.0's, a stop where a part
 pressed on a face was carried past the face's border (GitHub #18): a pin
 riding up a ramp to its top. Its case runs since 1.24.0, the step split
 where the pin's point reaches the border and the pin let go there
-(`model.md`, "The gap and its normal"). One waits for a fix of 1.27.0's,
-a fault a maker found in 1.25.0 that 1.23.1 did not have (GitHub #33):
-a law closed under a steady load (a wringer's top roller carried by its
-gear's law once the two meet, pressed shut by its spring: the law stays
-closed while the press holds it). Another was a fault of the same kind
+(`model.md`, "The gap and its normal"). One was a fault a maker found in
+1.25.0 that 1.23.1 did not have (GitHub #33): a law closed under a
+steady load (a wringer's top roller carried by its gear's law once the
+two meet, its yoke pressed down by a bumper under a screw: the law stays
+closed while the press holds it). Its case runs since 1.27.0, to the
+exhibit's end: the top roller's stuck tangent on the cloth is kept
+before the bottom's, so the gear carries the top roller's share
+(`model.md`, "A law closed under a steady load"). Another was a fault of the same kind
 (GitHub #32): a pawl re-catching a tooth (a seat recliner's pawl, lifted
 by its release lever, riding the ratchet's tooth face and catching it
 again: the law closes again where the face meets the pawl). Its case runs
@@ -123,9 +126,9 @@ still while its motor's pulley slips under it, whose grip decayed where
 it should hold. Each runs since 1.21.1's fix. So did a fourth that
 waited without missing a number: the four-bar with friction at its
 rocker, whose first step was singular and which stopped at the
-rocker's first reversal, runs since 1.21.1. The wringer's gear waits
-so now: its law opens and closes hundreds of times where it should close
-once and stay closed. A mechanism may also stop where it should run: its
+rocker's first reversal, runs since 1.21.1. None waits so today: the
+wringer's gear did, its law opening and closing hundreds of times where
+it should close once and stay closed, until 1.27.0. A mechanism may also stop where it should run: its
 row waits for the fix, and the test suite holds that the run stops on
 the row its case names. None does today: the recliner's pawl waited so,
 its run stopping on the ratchet's law row, until 1.27.0. Each case's own
@@ -208,7 +211,7 @@ against a damper onto a pad.
 | the same escapement with its pallet let down slowly: the wheel strikes the next tooth's face while the pallet is still coming down, and stops there, one tooth a lift | none | `escapement_strike` | runs |
 | an escapement's wheel held on its type bar's law at gap 0 while a pin of the bar's linkage, laid open a fraction of a micrometre, closes in the first step | none | `law_pin_lay` | runs |
 | a seat recliner's pawl lifted by its release lever off the ratchet's tooth, riding the tooth's face and catching it again, the run going to its end | none | `law_pawl_recatch` | runs |
-| a wringer's top roller carried by its gear's law once it meets the bottom roller, pressed shut by its spring: the law closes once and stays closed | a law closed under a steady load | `law_gear_steady` | waits for a law closed under a steady load |
+| a wringer's top roller carried by its gear's law once it meets the bottom roller, its yoke pressed down by a bumper under a screw: the law closes once and stays closed to the run's end | none | `law_gear_steady` | runs |
 | a wedge pushed under a pressed follower: the push it takes to lift the follower against the incline's friction, and to hold it as it comes back down | none | `law_wedge` | runs |
 | the same wedge without friction: the push it takes, the same forward and back | none | `law_wedge_smooth` | runs |
 | a wedge left to itself under a pressed follower: under the friction angle it holds, over it the follower drives it back | none | `law_wedge_lock` | runs |

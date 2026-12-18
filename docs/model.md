@@ -1403,8 +1403,16 @@ its place, so a rate at rest resolves no finer than that). The rows that
 fix the rate carry the load; where they are still singular (a loop at
 its dead point) the least-norm split shares it. The order is fixed: the
 lossy meshes nearest the load first (a held train's split, below), then
-a contact's tangent rows, then the joints', each kept where it sticks
-with its force inside its bound by more than twice `newton_tol`. A
+a contact's tangent rows (since 1.27.0 those that move a closed law's
+follower before the others: a stuck contact tangent may hold a rate that
+a closed law holds only on the law's follower, "A law closed under a
+steady load" in "Laws between joints"), then the joints', each kept
+where it sticks with its force inside its bound by more than twice
+`newton_tol`. A contact's tangent row neither kept nor determined at its
+turn (at its bound, or slipping) is judged again once every contact's
+row is: where the kept rows fix its rate it is clamped at its bound at
+its force's sign if the rate is at rest and the kept rows push the same
+way, and determined otherwise (since 1.27.0). A
 pressed contact comes before the joints because it is where a mechanism
 is made to hold (a brake, a latch, a clamp), a joint's drag a bearing's
 loss beside it: a bicycle's wheel braked to rest with a hill on its bike
@@ -2246,8 +2254,9 @@ and the step stopped where the wheel struck it.
 stop's: `min(g - g_ref, gam lam) = 0`, `lam` the law's multiplier, never
 negative. It is zero while the follower is off its table (the law
 open), and holds g within `solver.gap_hold` (1e-12) of zero while the
-follower rides it (closed), to the step's reach on the row where that is
-wider (`newton_tol` times its row's own scale, h squared over the
+follower rides it (closed; since 1.27.0, at its last gap in a cycle of
+stuck rows, "A law closed under a steady load"), to the step's reach on
+the row where that is wider (`newton_tol` times its row's own scale, h squared over the
 follower's mass since 1.24.0, or for a law with friction over the
 heavier of its two coordinates' masses since 1.27.0, "The step": Newton
 takes the row at a
@@ -2385,6 +2394,44 @@ ratchet's law row, before this catch (the rows' scale, above); 1.23.1
 ran it at its step, and at half its step went past this catch and
 stopped later on a cord's node row.
 
+**A law closed under a steady load.** Since 1.27.0, a closed law whose
+follower and leader are each pressed on one part by a stuck contact
+(a wringer's two rollers on the cloth, the top one carried by its
+gear's law) stays closed under the load it carries. The law, the two
+contacts' stuck tangents and the row that sets the leader (its
+coupling) hold the same rates twice over, so one tangent's stick is
+redundant: the step keeps the follower's stuck tangent first and
+determines the leader's ("A row whose rate the other rows fix", in
+"Friction at a joint"). A stuck contact tangent may hold a rate that a
+closed law holds only on the law's follower: there it carries the
+follower's share of the load, and the law carries it on, its force
+that share's torque over the gear's lever. The leader's stuck tangent
+is determined, its force the slip's at its rate's sign, zero at rest.
+Kept the other way round (the contacts in the model's order, 1.24.0 to
+1.26.0), the follower's tangent was the determined one, at rest and at
+force zero, the law carried nothing, and a closed law at zero load was
+decided by its gap's roundoff: it opened and closed 408 times from
+3.787 s and the step stopped at 4.607 s (GitHub #33). Two more rules
+hold it there. A contact's tangent at its bound, judged before the row
+that fixes its rate was kept, is judged again after it: clamped at its
+bound where its rate is at rest and the kept row pushes the same way (a
+row at its bound holds no rate, and the kept row takes the rest),
+determined where it moves or where the kept row pushes back against it
+(its bound is then more than the load needs, and at rest it carries
+nothing until it is kept again); so at the crank's stop, the cloth held
+against its tray with each roller at or near its bound, the rows do not
+go round, and as the load falls under the top roller's bound the top
+takes it all again. And a law row whose rate the other rows and the stuck ones
+also fix (the law in a cycle of stuck rows) keeps its gap at the next
+step whatever its size, where a gap past `solver.gap_hold` (1e-12)
+would have its reference snapped to zero: its drift is Newton's
+acceptance of the stuck rows' rates, and a correction is a rate they
+refuse (the determined row took it as a slip and its whole bound, or
+the step stalled at its halvings' floor). The case runs at its step and
+at half of it, and the exhibit's scene at its own `newton_tol` (the
+maker's, a hundred times the default) and at the default's, which no
+release ran to its end before.
+
 **What it does not do.** A law is one-sided: a grooved cam or a
 desmodromic follower, held both ways, is two laws, one each `sense`. It
 reads two coordinates, each body's one joint (a `hinge`, a `driven`
@@ -2476,8 +2523,10 @@ that catch makes and above for the other),
 friction scaled by the heavier of its two coordinates' masses, one
 without by its follower's),
 `tests/ladders/law_gear_steady/` (GitHub #33's law closed
-under a steady load, on the ladders' red list until 1.27.0's step holds
-it: it opens and closes where it should stay closed),
+under a steady load: closed once and quiet to the exhibit's end, at its
+step and at half of it; on the ladders' red list from 1.27.0's first
+rung until its step held it: it opened and closed where it should stay
+closed),
 `a_step_over_one_crest_with_the_follower_below_it_is_halved_not_committed`,
 `every_ladder_case_holds`,
 `the_energy_balance_holds_on_every_ladder_case`,
@@ -4777,7 +4826,9 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   the run's `newton_tol` or its gap past the step's reach on the row,
   `newton_tol` times the row's own scale, h squared over the follower's
   mass since 1.24.0 ("The step"; until 1.23.1 the scene's heaviest
-  coordinate's): a law
+  coordinate's), past the gap the step held the row at since 1.27.0
+  (Newton leaves an engaged row within that reach of its reference, not
+  of zero): a law
   the step holds with its load on it is not open at a gap Newton leaves
   within that reach) and landing back on it (open no longer): a
   cam's follower thrown and caught, a pawl riding off a tooth's crest and
