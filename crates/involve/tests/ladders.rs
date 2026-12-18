@@ -476,6 +476,8 @@ const CASES: &[&dyn Case] = &[
     // (the fallback regularizes #20's, #15's latch holds a least-norm share) and green with it
     &ContactDragHeld,
     &ContactLatchTrip,
+    // rung AM.7 (1.27.0): GitHub #34's sear held at a fine step, the determined row's rest band
+    &DeterminedRestFineStep,
     // rung AI.7, attempt 3: #14's Coulomb side, the wheel's train braked to rest at the scene's
     // newton_tol 1e-12, red on 1.24.0's step before AI.7 (c9cdd580: 27 steps regularized, the
     // hold's split least-norm) and at the rule's first two attempts (0a4b1cde: 4), green with
@@ -883,6 +885,178 @@ impl Case for ContactLatchTrip {
         }
         got.push(out.run.t[last]);
         got
+    }
+}
+
+// GitHub #34's minimal scene (triage 0039), its meshes left out (`--no-check`), its bytes written
+// by `involve pack` then `involve unpack`, a fixed point of the two (sha256 b79d37bf...cb027be).
+// Rung AM.7.
+/// A sear's hold at a fine step (rung AM.7; GitHub #34, triage 0039): the
+/// `Hammer`, a hinge about y turned by its torsion `mainspring` and its
+/// weight, held by its `hook` (a face `z` = 0.004 m over the pivot and `x`
+/// = 0.016 m behind it) on the `Sear`'s face, the sear held still by its
+/// angle table, through the contact `sear` (mu 0.3), at `step` 2e-5 s.
+/// Nothing moves.  The closed normal and the sear's table fix the hook's
+/// tangent rate, so its friction is the determined row's, zero at rest.
+/// On 1.26.0 the rule read rest as `|k v| < newton_tol` alone, `k = m_t /
+/// h`, a band that shrinks with h, under the rate the normal's row leaves
+/// the hammer at; the friction took its bound one way, zero or its bound
+/// the other way frame by frame (5.12464 N on 286 frames, 4.74029 on 200,
+/// 4.40957 on 13).  Derived:
+///
+/// - **held**: the hook's normal at every frame from its close is the
+///   load's moment over its lever, `N = M / x`, `M` the mainspring's `k
+///   (rest - 0)` and the weight's moment about the pivot; tolerance the
+///   contact's row and the hammer's momentum row each within `newton_tol`,
+///   `tol (1 + 1 / x)`; the frame read is the one farthest from `N`;
+/// - **at rest**: the hook's friction 0 at every frame, within
+///   `newton_tol`;
+/// - **the rest band**: the hammer's rate at every frame within the rate
+///   the normal's row resolves (`Solver::determined_rest`'s doc): its gap
+///   to `FLOOR_ULPS` doubles of its reach a step, the reach one double of
+///   each of the contact's two points (both at the hook's world point `p`;
+///   the coordinates' term, `|J| ulp(q)` at a hammer still to 1e-12 rad, is
+///   under 1e-27 m and left out), so the hammer's rate within `2 FLOOR_ULPS
+///   ulp(max |p_i|) / (h x)`.  The stick's own band, `newton_tol h / (m_t
+///   z)`, `m_t = I / z^2` (I the hammer's inertia about its axis), is
+///   printed beside it with the rate read over it: what 1.26.0 judged
+///   against;
+/// - no step halved.
+///
+/// Static.
+struct DeterminedRestFineStep;
+
+impl DeterminedRestFineStep {
+    /// The hook's levers about the pivot (m): the normal's, `x`, and the friction's, `z`.
+    fn levers(scene: &Json) -> (f64, f64) {
+        let hook = guide_of(scene, "Hammer", "hook");
+        let turn = turn_of(body(scene, "Hammer"));
+        let p = v3(path(hook, &["point"]));
+        // moment_at takes the point in the body's frame and the force in the world's
+        let n = moment_at(scene, "Hammer", p, qrot(turn, v3(path(hook, &["normal"])))).abs();
+        let t = moment_at(scene, "Hammer", p, qrot(turn, v3(path(hook, &["u"])))).abs();
+        (n, t)
+    }
+
+    /// The hammer's rest band (rad/s), the rate the normal's row resolves, and the stick's own.
+    fn bands(scene: &Json) -> (f64, f64) {
+        let (x, z) = Self::levers(scene);
+        let (tol, h) = (newton_tol_of(scene), step_of(scene));
+        let inertia = hinge_inertia(scene, "Hammer");
+        let m_t = inertia / (z * z);
+        let hammer = body(scene, "Hammer");
+        let hook = guide_of(scene, "Hammer", "hook");
+        let pw = add(
+            v3(path(hammer, &["position"])),
+            qrot(turn_of(hammer), v3(path(hook, &["point"]))),
+        );
+        let far = pw.iter().fold(0.0f64, |a, c| a.max(c.abs()));
+        let ulp = f64::from_bits(far.to_bits() + 1) - far;
+        let floor = involve_geom::consts::FLOOR_ULPS;
+        let band = 2.0 * floor * ulp / (h * x);
+        let stick = tol * h / (m_t * z);
+        println!(
+            "determined_rest_fine_step: I = {inertia:e} kg m^2, x = {x} m, z = {z} m, m_t = \
+             {m_t:.6} kg; the rest band 2 FLOOR_ULPS ulp({far}) / (h x) = 2 x {floor} x {ulp:e} \
+             / ({h:e} x {x}) = {band:e} rad/s; the stick's own newton_tol h / (m_t z) = \
+             {stick:e} rad/s, {:.1} times under it",
+            band / stick
+        );
+        (band, stick)
+    }
+
+    /// The load's moment about the pivot (N m): the mainspring's and the weight's.
+    fn load(scene: &Json) -> f64 {
+        let sp = &arr(path(scene, &["tendons", "springs"]))[0];
+        let spring = num(path(sp, &["stiffness"])) * num(path(sp, &["rest"]));
+        let g = v3(path(scene, &["scenario", "gravity"]));
+        let m = mass(scene, "Hammer");
+        let com = v3(path(body(scene, "Hammer"), &["com"]));
+        spring + moment_at(scene, "Hammer", com, scale(m, g))
+    }
+}
+
+impl Case for DeterminedRestFineStep {
+    fn name(&self) -> &'static str {
+        "determined_rest_fine_step"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let tol = newton_tol_of(scene);
+        let (x, _) = Self::levers(scene);
+        let m = Self::load(scene);
+        let (band, _) = Self::bands(scene);
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "the hook's normal at every frame from its close, the load's moment {m:.6} N m \
+                     over its lever {x} m: {:.9}, the frame farthest from it (N)",
+                    m / x
+                )),
+                value: m / x,
+                tol: tol * (1.0 + 1.0 / x),
+            },
+            Expected {
+                quantity: "the hook's friction at every frame from its close, its largest: 0, the \
+                           determined row at rest (N)",
+                value: 0.0,
+                tol,
+            },
+            Expected {
+                quantity: label(format!(
+                    "the hammer's rate at every frame from the close, its largest: 0 within the \
+                     rate the normal's row resolves, {band:e} (rad/s)"
+                )),
+                value: 0.0,
+                tol: band,
+            },
+            Expected {
+                quantity: "steps halved, the hold at its fine step",
+                value: 0.0,
+                tol: 0.0,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let k = contact_index(sc, "sear");
+        let (x, _) = Self::levers(sc);
+        let want = Self::load(sc) / x;
+        let close = out
+            .run
+            .events
+            .iter()
+            .find(|e| e.monitor == "contact_close")
+            .map_or(f64::INFINITY, |e| e.t);
+        let hold: Vec<usize> = (frame_from(&out.run.t, close)..out.run.t.len()).collect();
+        assert!(
+            !hold.is_empty(),
+            "determined_rest_fine_step: the hook never closed"
+        );
+        let normal = out.run.a("contact_normal");
+        let far = hold.iter().map(|&f| normal.at(f, k)).fold(want, |a, n| {
+            if (n - want).abs() > (a - want).abs() {
+                n
+            } else {
+                a
+            }
+        });
+        let fric = hold
+            .iter()
+            .map(|&f| norm(contact_friction_at(out, k, f)))
+            .fold(0.0, f64::max);
+        let w = out.run.dof("v", "Hammer");
+        let rate = hold.iter().map(|&f| w[f].abs()).fold(0.0, f64::max);
+        let (_, stick) = Self::bands(sc);
+        println!(
+            "determined_rest_fine_step: the hammer's largest rate over the {} hold frames {rate:e} \
+             rad/s, {:.2} times the stick's own band",
+            hold.len(),
+            rate / stick
+        );
+        vec![far, fric, rate, out.run.halvings as f64]
     }
 }
 

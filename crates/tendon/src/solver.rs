@@ -2780,7 +2780,7 @@ impl Solver {
                     // `Solver::determined`): the slip at its rate's sign, 0 at rest within the
                     // stick row's own acceptance
                     jm[row * n + row] = 1.0;
-                    if self.determined_rest(kf, vr, jt, &ev.q1, h) {
+                    if self.determined_rest((kf, vr, det.contact_rest(k, j)), jt, &ev.q1, h) {
                         r[row] = f;
                     } else {
                         let sgn = -(1.0f64.copysign(vr));
@@ -4142,7 +4142,12 @@ impl Solver {
             let determined = !given && det.joint(i);
             if (given && vr == 0.0)
                 || (determined
-                    && self.determined_rest(kf, vr, &ev.jf[i * nq..(i + 1) * nq], &ev.q1, h))
+                    && self.determined_rest(
+                        (kf, vr, det.joint_rest(i)),
+                        &ev.jf[i * nq..(i + 1) * nq],
+                        &ev.q1,
+                        h,
+                    ))
             {
                 // the joint held (prescribed) at a rate of exactly 0 (a no-back's hold): its
                 // motion is given and still, so its friction does no work and enters no free row -
@@ -4837,7 +4842,7 @@ impl Solver {
                 let v = ev.v1[c.a];
                 let mut ja = vec![0.0; ev.q1.len()];
                 ja[c.a] = 1.0;
-                if self.determined_rest(kf, v, &ja, &ev.q1, h) {
+                if self.determined_rest((kf, v, det.loss_rest(j)), &ja, &ev.q1, h) {
                     r[row] = f;
                     jm[row * n + row] = 1.0;
                     code = 3;
@@ -9662,6 +9667,9 @@ mod law_spell_tests;
 
 #[cfg(test)]
 mod seat_tests;
+
+#[cfg(test)]
+mod determined_tests;
 
 #[cfg(test)]
 mod tests {

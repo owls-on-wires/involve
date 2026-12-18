@@ -2476,8 +2476,10 @@ fn runners_leave_every_scene_before_them_byte_identical() {
 /// contact, a cord on a drum, joint springs, a damper and bumpers), off it since rung AM.3c.
 /// Rung AM.4 adds #38's two, the same way: `law_seated_drift` and `law_open_reach_halved` (a
 /// law with friction beside a contact, a driven hinge, a spring between bodies, a joint spring
-/// and a cord between two points of the frame; the second at half the first's step).
-const EXHIBIT_CASES: [&str; 21] = [
+/// and a cord between two points of the frame; the second at half the first's step).  Rung AM.7
+/// adds #34's, the same way: `determined_rest_fine_step` (a contact on a table-held slide, a
+/// joint spring and a cord between two fixed bodies, at a step of 2e-5 s).
+const EXHIBIT_CASES: [&str; 22] = [
     "belt_hold_slip",
     "contact_border_drop",
     "contact_coplanar_four",
@@ -2491,6 +2493,7 @@ const EXHIBIT_CASES: [&str; 21] = [
     "coupling_catch_loss",
     "coupling_idle_band",
     "dead_point_rub",
+    "determined_rest_fine_step",
     "drive_drag",
     "fourbar_drag",
     "law_gear_steady",

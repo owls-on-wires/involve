@@ -13,7 +13,7 @@
 //! the force the mechanism fixes: the slip at its rate's sign, `f = -B sign(J v)`, as a given
 //! coordinate's (rung AF.3), and `f = 0` where its rate is at rest within the step's
 //! resolution (`|k v| < newton_tol`, k the row's own stick `m / h`: the band the stick row
-//! itself accepts).  The rows that remain carry the load; where they are still singular (a
+//! itself accepts; since rung AM.7 also the rate its fixing rows resolve, "At rest" below).  The rows that remain carry the load; where they are still singular (a
 //! loop at its dead point), the least-norm direction shares it, as before.
 //!
 //! It generalises two rules of before, which are now its two cases: AF.6's
@@ -29,6 +29,13 @@
 //! millimetre), so a stop beside a drag keeps its least-norm split (a documented limit of the
 //! rung); no golden or smoke scene has a contact, so #15's lever (its stop, its latch's normal
 //! and its latch's stuck friction) is judged with its stop.
+//!
+//! **At rest** (rung AM.7, GitHub #34, triage 0039): a determined row is zero where its rate is
+//! within the rate its fixing rows resolve, their gaps' float floor carried onto it through the
+//! span ([`Span::resolution`], `Solver::determined_rest`), as well as within its stick's own
+//! acceptance or its coordinates' floor.  The stick's own band, `newton_tol h / m`, shrinks with
+//! the step; the rate the fixers leave at rest does not, so at a fine step the rule read their
+//! roundoff's sign and the row took its bound one way or the other frame by frame.
 //!
 //! **The kept stuck rows**, in a fixed order: the loss rows downstream first (the stage
 //! nearest the load holds first, U.4's textbook split), then the engaged contacts' tangent
@@ -120,7 +127,10 @@
 //! `eps_p` of a dependency cannot be told from it), else `NULL_ROW` (the dependencies of the
 //! other fixers are structural: a column zero by geometry, its roundoff a million times under).
 
-use super::{Ctx, Eval, FLOOR_ULPS, NULL_ROW, Solver, coord_groups, gam_coupling};
+use super::{
+    Ctx, Eval, FLOOR_ULPS, NULL_ROW, Solver, contact_reach, coord_groups, coord_reach, gam_coupling,
+};
+use crate::linalg::ulp;
 
 /// Which of a step's box-form friction rows the other active rows determine at an iterate
 /// (rung AI.7, [`Solver::determined`]): each the model's order (`Model::fric`, `Model::lossy`,
@@ -142,9 +152,37 @@ pub(super) struct Determined {
     /// other fixers and the step's stuck rows also fix (`Solver::law_gref` holds its gap at the next
     /// step).
     pub(super) law_cycle: Vec<bool>,
+    /// Each determined joint row's rest band (rung AM.7, [`Span::resolution`]): the rate its
+    /// fixing rows resolve, in its own units (empty where the span is not tracked: 0).
+    pub(super) joint_rest: Vec<f64>,
+    /// Each determined loss row's rest band (rung AM.7).
+    pub(super) loss_rest: Vec<f64>,
+    /// Each contact's two tangent rows' rest bands, determined or clamped (rung AM.7).
+    pub(super) contact_rest: Vec<[f64; 2]>,
 }
 
 impl Determined {
+    /// Nothing determined, for the model `md` with `nk` contacts at the iterate, and no rest
+    /// bands (rung AM.7: [`Determined::keep_bands`]).
+    fn sized(md: &crate::model::Model, nk: usize) -> Determined {
+        Determined {
+            joint: vec![false; md.fric.len()],
+            loss: vec![false; md.lossy.len()],
+            contact: vec![[false; 2]; nk],
+            clamped: vec![[false; 2]; nk],
+            law_cycle: vec![false; 2 * md.laws.len()],
+            ..Determined::default()
+        }
+    }
+
+    /// The rest bands' lists sized (rung AM.7), only where the span keeps its rows'
+    /// resolutions: a scene without a fixer allocates no more than before.
+    fn keep_bands(&mut self, md: &crate::model::Model, nk: usize) {
+        self.joint_rest = vec![0.0; md.fric.len()];
+        self.loss_rest = vec![0.0; md.lossy.len()];
+        self.contact_rest = vec![[0.0; 2]; nk];
+    }
+
     /// A joint friction row `i` (false past the list's end: an iterate built without the rule).
     pub(super) fn joint(&self, i: usize) -> bool {
         self.joint.get(i).copied().unwrap_or(false)
@@ -163,6 +201,33 @@ impl Determined {
     /// Contact `k`'s tangent row `t` clamped at its bound (rung AM.3b).
     pub(super) fn clamped(&self, k: usize, t: usize) -> bool {
         self.clamped.get(k).is_some_and(|p| p[t])
+    }
+
+    /// A determined joint row `i`'s rest band (rung AM.7; 0 past the list's end).
+    pub(super) fn joint_rest(&self, i: usize) -> f64 {
+        self.joint_rest.get(i).copied().unwrap_or(0.0)
+    }
+
+    /// A determined loss row `j`'s rest band (rung AM.7).
+    pub(super) fn loss_rest(&self, j: usize) -> f64 {
+        self.loss_rest.get(j).copied().unwrap_or(0.0)
+    }
+
+    /// Contact `k`'s tangent row `t`'s rest band (rung AM.7).
+    pub(super) fn contact_rest(&self, k: usize, t: usize) -> f64 {
+        self.contact_rest.get(k).map_or(0.0, |p| p[t])
+    }
+
+    /// Records a determined or clamped row's rest band (rung AM.7), where the bands are kept.
+    fn set_rest(&mut self, list: u8, i: usize, band: f64) {
+        let slot = match list {
+            0 => self.joint_rest.get_mut(i),
+            1 => self.loss_rest.get_mut(i),
+            _ => self.contact_rest.get_mut(i / 2).map(|p| &mut p[i % 2]),
+        };
+        if let Some(x) = slot {
+            *x = band;
+        }
     }
 }
 
@@ -186,12 +251,26 @@ fn follower_first(cands: &mut [Candidate], followers: &[usize]) {
 
 /// The span of the rows that fix a rate, over the free rates at their weights: an
 /// orthonormal basis by modified Gram-Schmidt.
+///
+/// Where it is tracked (rung AM.7, [`Span::tracked`]: a step whose model has a fixer, a loop, a
+/// coupling, a contact or a law; none of the golden scenes has one, so their spans keep no more
+/// than before), each basis vector is also kept as a combination of the rows added, and each
+/// added row's rate resolution beside it, so a row the span holds is read back as `sum_j c_j
+/// u_j` over the rows added and its rate resolved to `sum_j |c_j| delta_j`
+/// ([`Span::resolution`]).  The `c_j` do not depend on the columns' weights.
 #[derive(Clone)]
 pub(super) struct Span {
     /// Each free rate's weight (its column's, in the order of `Ctx::free`).
     w: Vec<f64>,
     /// The basis.
     basis: Vec<Vec<f64>>,
+    /// Whether the rows' resolutions are kept (rung AM.7).
+    track: bool,
+    /// Each basis vector as a combination of the rows added, in their order (rung AM.7; empty
+    /// where not tracked).
+    comb: Vec<Vec<f64>>,
+    /// Each row added's rate resolution, in its own units (rung AM.7; empty where not tracked).
+    res: Vec<f64>,
 }
 
 impl Span {
@@ -200,6 +279,17 @@ impl Span {
         Span {
             w,
             basis: Vec::new(),
+            track: false,
+            comb: Vec::new(),
+            res: Vec::new(),
+        }
+    }
+
+    /// An empty span over free rates weighted `w` that keeps its rows' resolutions (rung AM.7).
+    pub(super) fn tracked(w: Vec<f64>) -> Span {
+        Span {
+            track: true,
+            ..Span::new(w)
         }
     }
 
@@ -212,14 +302,18 @@ impl Span {
             .collect()
     }
 
-    /// `v` less its projection on the basis, and `v`'s norm before it.
-    fn out(&self, mut v: Vec<f64>) -> (Vec<f64>, f64) {
+    /// `v` less its projection on the basis, and `v`'s norm before it; with `p`, each basis
+    /// vector's share of it pushed there (rung AM.7).
+    fn out(&self, mut v: Vec<f64>, mut p: Option<&mut Vec<f64>>) -> (Vec<f64>, f64) {
         let dot = |x: &[f64], y: &[f64]| x.iter().zip(y).fold(0.0, |s, (a, b)| s + a * b);
         let n0 = dot(&v, &v).sqrt();
         for b in &self.basis {
-            let p = dot(b, &v);
+            let pk = dot(b, &v);
             for (x, y) in v.iter_mut().zip(b) {
-                *x -= p * y;
+                *x -= pk * y;
+            }
+            if let Some(p) = p.as_deref_mut() {
+                p.push(pk);
             }
         }
         (v, n0)
@@ -228,7 +322,7 @@ impl Span {
     /// Whether the row's share outside the span is under `tau` of its norm (a zero row is
     /// not: it moves no free rate, and its own rule, the null row's, takes it).
     pub(super) fn spans(&self, v: Vec<f64>, tau: f64) -> bool {
-        let (v, n0) = self.out(v);
+        let (v, n0) = self.out(v, None);
         let n = v.iter().fold(0.0, |s, x| s + x * x).sqrt();
         n0 > 0.0 && n < tau * n0
     }
@@ -236,13 +330,57 @@ impl Span {
     /// Adds the row where its share outside the span is over `tau` of its norm, and says
     /// whether it did.
     pub(super) fn add(&mut self, v: Vec<f64>, tau: f64) -> bool {
-        let (v, n0) = self.out(v);
-        let n = v.iter().fold(0.0, |s, x| s + x * x).sqrt();
-        let new = n0 > 0.0 && n > tau * n0;
+        self.add_res(v, tau, 0.0)
+    }
+
+    /// [`Span::add`] with the row's rate resolution `delta` (rung AM.7): kept where the span
+    /// is tracked, with the new basis vector's combination of the rows added.
+    pub(super) fn add_res(&mut self, v: Vec<f64>, tau: f64, delta: f64) -> bool {
+        let mut shares = Vec::new();
+        let (rest, n0) = self.out(v, self.track.then_some(&mut shares));
+        let norm = rest.iter().fold(0.0, |s, x| s + x * x).sqrt();
+        let new = n0 > 0.0 && norm > tau * n0;
         if new {
-            self.basis.push(v.iter().map(|x| x / n).collect());
+            self.basis.push(rest.iter().map(|x| x / norm).collect());
+            if self.track {
+                // b_new = (u_m - sum_k p_k b_k) / |.|, each b_k = sum_j comb[k][j] u_j
+                let added = self.res.len();
+                let mut comb = vec![0.0; added + 1];
+                comb[added] = 1.0;
+                for (pk, ck) in shares.iter().zip(&self.comb) {
+                    for (x, y) in comb.iter_mut().zip(ck) {
+                        *x -= pk * y;
+                    }
+                }
+                for x in &mut comb {
+                    *x /= norm;
+                }
+                self.comb.push(comb);
+                self.res.push(delta);
+            }
         }
         new
+    }
+
+    /// The rate resolution of a row the span holds (rung AM.7), `v` the row on the free rates
+    /// at their weights: `sum_j |c_j| delta_j`, `v = sum_j c_j u_j` over the rows added (the
+    /// error of each row's rate, at most its `delta_j`, carried onto `v`'s).  0 where the span
+    /// is not tracked.
+    pub(super) fn resolution(&self, v: Vec<f64>) -> f64 {
+        if !self.track || self.basis.is_empty() {
+            return 0.0;
+        }
+        let mut p = Vec::new();
+        let _ = self.out(v, Some(&mut p));
+        let mut c = vec![0.0; self.res.len()];
+        for (pk, ck) in p.iter().zip(&self.comb) {
+            for (x, y) in c.iter_mut().zip(ck) {
+                *x += pk * y;
+            }
+        }
+        c.iter()
+            .zip(&self.res)
+            .fold(0.0, |s, (x, d)| s + x.abs() * d)
     }
 }
 
@@ -364,13 +502,7 @@ impl Solver {
     ) -> Determined {
         let md = &self.model;
         let (nq, free) = (md.nq(), &ctx.free);
-        let mut out = Determined {
-            joint: vec![false; md.fric.len()],
-            loss: vec![false; md.lossy.len()],
-            contact: vec![[false; 2]; ev.ck.len()],
-            clamped: vec![[false; 2]; ev.ck.len()],
-            law_cycle: vec![false; 2 * md.laws.len()],
-        };
+        let mut out = Determined::sized(md, ev.ck.len());
         if self.soft.is_some() || free.is_empty() {
             return out;
         }
@@ -378,6 +510,10 @@ impl Solver {
         // the fixers' span moved out, not copied (a copy each iterate cost every scene with a
         // friction row an allocation: rung AM.3b's budgets)
         let mut span = std::mem::replace(&mut fx.span, Span::new(Vec::new()));
+        // the rest bands (rung AM.7) only where the span keeps its rows' resolutions
+        if span.track {
+            out.keep_bands(md, ev.ck.len());
+        }
         // the contacts' rows are judged against the engaged stops too; the joints' and the loss
         // rows' are not (the module's doc: a stop beside a drag keeps its least-norm split), so
         // the contacts read a copy with the stops in, made at the first contact's row, and a
@@ -425,9 +561,12 @@ impl Solver {
                     let mut s = span.clone();
                     for (i, &gam) in fx.stop_gam.iter().enumerate() {
                         if ev.g[i] - ctx.gref[i] < gam * ev.lam[i] {
-                            let row = |q: usize| ev.jg[i * nq + q];
+                            let jr = &ev.jg[i * nq..(i + 1) * nq];
+                            let row = |q: usize| jr[q];
                             let v = s.scaled(free, row);
-                            let _ = s.add(v, self.span_tau(free, row));
+                            // its rate's resolution as a fixer's (rung AM.7)
+                            let d = FLOOR_ULPS * coord_reach(jr, &ev.q1) / ctx.h;
+                            let _ = s.add_res(v, self.span_tau(free, row), d);
                         }
                     }
                     s
@@ -442,6 +581,7 @@ impl Solver {
                     1 => out.loss[cd.i] = true,
                     _ => out.contact[cd.i / 2][cd.i % 2] = true,
                 }
+                out.set_rest(cd.list, cd.i, sp.resolution(v.clone()));
                 if track {
                     held.push((v, tau));
                 }
@@ -453,9 +593,11 @@ impl Solver {
                 if track {
                     held.push((v.clone(), tau));
                 }
-                let _ = sp.add(v.clone(), tau);
+                // its rate's resolution at the floor (rung AM.7): its coordinates' doubles
+                let d = FLOOR_ULPS * coord_reach(&cd.j, &ev.q1) / ctx.h;
+                let _ = sp.add_res(v.clone(), tau, d);
                 if cd.list == 2 {
-                    let _ = span.add(v, tau);
+                    let _ = span.add_res(v, tau, d);
                 }
             } else {
                 if cd.stuck && track {
@@ -526,7 +668,9 @@ impl Solver {
                 // against the kept rows' push: the row before them in the order takes the load
                 // they carry, so where they push back against it its bound is past what it needs
                 let against = v.iter().zip(pushed.iter()).fold(0.0, |s, (x, p)| s + x * p) * cd.f;
-                if self.determined_rest(kf, vr, &cd.j, &ev.q1, ctx.h) && against >= 0.0 {
+                let band = cspan.resolution(v.clone());
+                out.set_rest(2, cd.i, band);
+                if self.determined_rest((kf, vr, band), &cd.j, &ev.q1, ctx.h) && against >= 0.0 {
                     out.clamped[cd.i / 2][cd.i % 2] = true;
                 } else {
                     out.contact[cd.i / 2][cd.i % 2] = true;
@@ -538,8 +682,10 @@ impl Solver {
                 for (p, x) in pushed.iter_mut().zip(&v) {
                     *p += x * cd.f;
                 }
-                let _ = cspan.add(v.clone(), tau);
-                let _ = span.add(v, tau);
+                // held on its stick, its rate resolved at the floor (rung AM.7)
+                let d = FLOOR_ULPS * coord_reach(&cd.j, &ev.q1) / ctx.h;
+                let _ = cspan.add_res(v.clone(), tau, d);
+                let _ = span.add_res(v, tau, d);
             }
         }
     }
@@ -550,11 +696,24 @@ impl Solver {
     fn fixers(&self, ev: &Eval, ctx: &Ctx, jp: &[f64], jw: &[(f64, f64)]) -> Fixers {
         let md = &self.model;
         let (h, free) = (ctx.h, &ctx.free);
-        let mut span = Span::new(self.span_weights(free));
-        let fix = |span: &mut Span, row: &dyn Fn(usize) -> f64| {
+        // each fixer's rate resolution kept (rung AM.7, the module's doc, "At rest") where the
+        // model has a fixer at all: none of the golden scenes has one, so their spans keep
+        // nothing more
+        let w = self.span_weights(free);
+        let mut span =
+            if jp.is_empty() && md.couplings.is_empty() && ev.ck.is_empty() && md.laws.is_empty() {
+                Span::new(w)
+            } else {
+                Span::tracked(w)
+            };
+        // a fixer's rate resolution (rung AM.7, `Solver::determined_rest`'s doc): its gap's
+        // float floor, FLOOR_ULPS doubles of its reach (the floor's own acceptance), over the step
+        let fix = |span: &mut Span, row: &dyn Fn(usize) -> f64, reach: f64| {
             let v = span.scaled(free, row);
-            span.add(v, self.span_tau(free, row))
+            span.add_res(v, self.span_tau(free, row), FLOOR_ULPS * reach / h)
         };
+        // a loop's rows at no resolution of their own (their precision is the loop set's
+        // sigma_s, W.4's, not a rate): a row they fix keeps its own band and the floor
         self.span_loops(&mut span, jp, free);
         let mt = self.train_masses(free);
         let groups = coord_groups(md);
@@ -564,9 +723,14 @@ impl Solver {
             let lc = ev.lc.get(k).copied().unwrap_or(0.0);
             seated[k] = Self::coupling_seat(c, &ev.q1, lc, gam).1 != 0;
             if seated[k] {
-                let _ = fix(&mut span, &|q: usize| {
-                    f64::from(u8::from(q == c.b)) - c.rho * f64::from(u8::from(q == c.a))
-                });
+                let reach = ulp(ev.q1[c.b]) + c.rho.abs() * ulp(ev.q1[c.a]);
+                let _ = fix(
+                    &mut span,
+                    &|q: usize| {
+                        f64::from(u8::from(q == c.b)) - c.rho * f64::from(u8::from(q == c.a))
+                    },
+                    reach,
+                );
             }
         }
         let (stop_gam, cgam) = if ev.ck.is_empty() {
@@ -583,7 +747,7 @@ impl Solver {
             .collect();
         for (k, c) in ev.ck.iter().enumerate() {
             if engaged[k] {
-                let _ = fix(&mut span, &|q: usize| c.j[q]);
+                let _ = fix(&mut span, &|q: usize| c.j[q], contact_reach(ev, c));
             }
         }
         // a contact that shares its two bodies with another contact is judged no further: its
@@ -622,7 +786,8 @@ impl Solver {
                         if free.contains(&l.b) && !followers.contains(&l.b) {
                             followers.push(l.b);
                         }
-                        let _ = fix(&mut span, &row);
+                        let reach = ja.abs() * ulp(ev.q1[l.a]) + jb.abs() * ulp(ev.q1[l.b]);
+                        let _ = fix(&mut span, &row, reach);
                     }
                 }
             }
@@ -728,11 +893,37 @@ impl Solver {
         cands
     }
 
-    /// Whether a determined row's rate `v` (rung AI.7) is at rest: within the stick row's own
+    /// Whether a determined row's rate `v` (rung AI.7) is at rest: within the rate its fixing
+    /// rows resolve, `band` (rung AM.7, [`Span::resolution`]), within the stick row's own
     /// acceptance, `|k v| < newton_tol` (k its stick, `m / h`), or within float64's floor of
     /// the rate the step's rows can tell from rest, `FLOOR_ULPS` doubles of each coordinate
     /// the rate reads over the step, `FLOOR_ULPS sum_c |J_c| ulp(q1_c) / h` (`j` the row's
     /// Jacobian over the model's coordinates, `q1` the iterate's).
+    ///
+    /// Why the fixers' band (rung AM.7, GitHub #34, triage 0039): the rows that fix a rate
+    /// hold it no finer than their gaps resolve.  A gap row reads its gap from the found
+    /// points and the coordinates, each to one double (its reach, `contact_reach`, `coord_reach`),
+    /// and the floor accepts it within `FLOOR_ULPS` doubles of that, so a fixer's rate at rest is
+    /// resolved to `delta = FLOOR_ULPS reach / h`; a row they span, `J = sum_j c_j J_j`, reads a
+    /// rate they leave of up to `sum_j |c_j| delta_j` ([`Span::resolution`]).  It grows as the
+    /// step shrinks, where the stick's own band, `newton_tol h / m`, shrinks.  A sear's hook
+    /// pressed on its face by a hammer at rest (the hook 0.004 m over the pivot, the normal's
+    /// lever 0.016 m, the hammer 7.26e-5 kg m^2 about it, the contact's points near 0.054 m)
+    /// rests at up to 5.6e-11 rad/s at a 2e-5 s step: its gap moving two or three doubles of
+    /// ulp(0.054) = 6.9e-18 m a step, one way or the other.  The stick's band there, `newton_tol
+    /// h / (m_t z)` with `m_t = I / z^2`, is 1.1e-11 rad/s, so the rule read that roundoff's
+    /// sign, and the friction took its bound one way, zero or its bound the other way frame by
+    /// frame, the normal following (4.41, 4.74 or 5.12 N where 4.74 N is the moment's).  The
+    /// fixers' band there is `2 FLOOR_ULPS ulp(0.054) / (h x)` = 1.7e-10 rad/s, and the hook
+    /// reads 4.74 N at every frame (`determined_rest_fine_step`).
+    ///
+    /// Why not Newton's acceptance on the fixers too (rung AM.7's first trial): a gap row
+    /// under `newton_tol` lets its gap move `newton_tol gam` a step, and that much of a band
+    /// reads a steady creep as rest.  `contact_drag_held`'s head, held on its face, creeps along
+    /// it at 1e-13 m/s and growing at half its step, inside such a band (8.2e-13 m/s) and five
+    /// times its floor's; read at rest, its friction stopped resisting the creep, and the energy
+    /// walk found 1.8e-12 J the slide no longer booked against 4.5e-13 J, 3.4 times its bound.
+    /// The float floor is noise with no direction; the creep has one, and the friction opposes it.
     ///
     /// Why the floor (rung AI.7, attempt 3; GitHub #14's Coulomb side, triage 0018's
     /// minimal): a coupling's row and a contact's read the positions, so a rate the rows hold
@@ -748,8 +939,14 @@ impl Solver {
     /// floor can decide rest for a body that far from the origin, and the rest band then grows
     /// with its distance.  No golden or smoke scene has a contact, a coupling or a loop, so it
     /// moves none of their files (regen-golden 0 of 232, rung AI.7).
-    pub(super) fn determined_rest(&self, k: f64, v: f64, j: &[f64], q1: &[f64], h: f64) -> bool {
-        if (k * v).abs() < self.model.newton_tol {
+    pub(super) fn determined_rest(
+        &self,
+        (k, v, band): (f64, f64, f64),
+        j: &[f64],
+        q1: &[f64],
+        h: f64,
+    ) -> bool {
+        if (k * v).abs() < self.model.newton_tol || v.abs() <= band {
             return true;
         }
         let reach = j
