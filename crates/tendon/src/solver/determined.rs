@@ -79,24 +79,23 @@
 //! carried nothing, and a closed law at zero load was decided by its gap's roundoff: 408 law
 //! events from 3.787 s and a stop at 4.607 s on 1.24.0 to 1.26.0.
 //!
-//! **A contact's tangent judged again** (rung AM.3b): a contact's tangent row that was neither
-//! kept nor determined at its turn (at its bound, so not slack, or slipping) is judged once more
-//! after every contact's first turn, against the contacts' span then (before the joints' rows,
-//! so a drag behind a contact reads it).  Spanned, it is clamped at its bound at its force's sign
-//! where its rate is at rest and the kept rows push its free rates the same way
-//! ([`Determined::clamped`]: a row at its bound holds no rate, and its stick there would repeat
-//! the one the kept rows hold), and determined where it moves or where the kept rows push back
-//! against it (their push opposing its force: its bound is more than the load needs, so at rest
-//! it carries nothing at this iterate and is kept, first in the order, at the next, a clamp there
-//! having held the top roller at its bound with the bottom pushing the cloth back, 9.1 N, as the
-//! load fell under the top's bound).  Not spanned and on its stick, it holds the rate for the
-//! rows after it as a kept row does, so of rows each at its bound on one rate the first holds and
-//! the others are clamped.  The wringer's top roller at its bound under the cloth's load was judged first, so
-//! before the bottom's tangent was kept; its stick then made a cycle with the bottom's, Newton
-//! took least-norm directions, the top fell inside its bound, was kept, the bottom was
-//! determined at rest at force 0, and the top was pushed back to its bound: the rows went round
-//! at the crank's stop (4.6086 s) and in the tail, the cloth held against its tray with each
-//! roller at or near its bound.
+//! **A contact's tangent judged again** (rung AM.3b): a contact's tangent row that was neither kept
+//! nor determined at its turn (at its bound, so not slack, or slipping) is judged once more after
+//! every contact's first turn, against the contacts' span then (before the joints' rows, so a drag
+//! behind a contact reads it).  Spanned, it is clamped at its bound at its force's sign where its
+//! rate is at rest and the kept rows push its free rates the same way ([`Determined::clamped`]: a
+//! row at its bound holds no rate, and its stick there would repeat the one the kept rows hold),
+//! and determined where it moves or where the kept rows push back against it (their push opposing
+//! its force: its bound is more than the load needs, so at rest it carries nothing at this iterate
+//! and is kept, first in the order, at the next, a clamp there having held the top roller at its
+//! bound with the bottom pushing the cloth back, 9.1 N, as the load fell under the top's bound).
+//! Not spanned and on its stick, it holds the rate for the rows after it as a kept row does, so of
+//! rows each at its bound on one rate the first holds and the others are clamped.  The wringer's
+//! top roller at its bound under the cloth's load was judged first, so before the bottom's tangent
+//! was kept; its stick then made a cycle with the bottom's, Newton took least-norm directions, the
+//! top fell inside its bound, was kept, the bottom was determined at rest at force 0, and the top
+//! was pushed back to its bound: the rows went round at the crank's stop (4.6086 s) and in the
+//! tail, the cloth held against its tray with each roller at or near its bound.
 //!
 //! The second pass as written above runs only at an iterate with an engaged law row (rung AM.6,
 //! the AM.6 checkpoint's full tier): it is the wringer's, a law's follower and leader each stuck
@@ -168,12 +167,12 @@ pub(super) struct Determined {
     /// Each contact's two tangent rows.
     pub(super) contact: Vec<[bool; 2]>,
     /// Each contact's two tangent rows clamped at their bound (rung AM.3b, [`Solver::determined`]'s
-    /// second pass): a row at its bound at rest whose rate the kept rows fix, its force its bound at
-    /// its force's sign.
+    /// second pass): a row at its bound at rest whose rate the kept rows fix, its force its bound
+    /// at its force's sign.
     pub(super) clamped: Vec<[bool; 2]>,
-    /// Each law's two rows in a cycle at the iterate (rung AM.3b): an engaged law row whose rate the
-    /// other fixers and the step's stuck rows also fix (`Solver::law_gref` holds its gap at the next
-    /// step).
+    /// Each law's two rows in a cycle at the iterate (rung AM.3b): an engaged law row whose rate
+    /// the other fixers and the step's stuck rows also fix (`Solver::law_gref` holds its gap at the
+    /// next step).
     pub(super) law_cycle: Vec<bool>,
     /// Each determined joint row's rest band (rung AM.7, [`Span::resolution`]): the rate its
     /// fixing rows resolve, in its own units (empty where the span is not tracked: 0).
@@ -721,13 +720,13 @@ impl Solver {
     /// neither kept nor determined at its turn, in the rule's order, judged against the contacts'
     /// span `cspan` as it stands after every contact's first turn (with an engaged law row; without
     /// one, rung AM.8, after every row's first turn, and a spanned row at rest that the kept rows
-    /// push back against is promoted, `Determined::promote`, not determined).  Spanned, it is clamped at its
-    /// bound where its rate is at rest and determined where it moves; not spanned and on its
-    /// stick (a row at its bound whose trial is inside it), it holds the rate for the rows after it,
-    /// as a kept row does (its box keeps its branches: where the load passes its bound the next
-    /// iterate's trial slips it), so of rows each at its bound on one rate (the wringer's two
-    /// rollers and the cloth's drag holding the cloth at rest against its tray) the first holds and
-    /// the others are clamped.
+    /// push back against is promoted, `Determined::promote`, not determined).  Spanned, it is
+    /// clamped at its bound where its rate is at rest and determined where it moves; not spanned
+    /// and on its stick (a row at its bound whose trial is inside it), it holds the rate for the
+    /// rows after it, as a kept row does (its box keeps its branches: where the load passes its
+    /// bound the next iterate's trial slips it), so of rows each at its bound on one rate (the
+    /// wringer's two rollers and the cloth's drag holding the cloth at rest against its tray) the
+    /// first holds and the others are clamped.
     fn judge_again(
         &self,
         ev: &Eval,
