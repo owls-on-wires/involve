@@ -2489,8 +2489,11 @@ fn runners_leave_every_scene_before_them_byte_identical() {
 /// slide, and a cord between two fixed bodies).  Rung AM.11 adds #10's, its full scene re-cut
 /// (its meshes and magnet dropped, 0.3 s), on `RED` ([`RED_READ`]): `coupling_lossy_drag_reversal`
 /// (a lossy coupling at backlash, a motor with a duty table, a joint drag, a `fixed` body on a
-/// hinge and a cord between two fixed bodies).
-const EXHIBIT_CASES: [&str; 26] = [
+/// hinge and a cord between two fixed bodies).  Rung AM.12 adds #29's full scene re-cut with its
+/// trap on its hinge, the same way, on `RED`: `contact_handover_hinged` (a free body on two
+/// contacts, a hinge held by a magnet, a bumper and a joint spring, and a cord between two
+/// fixed bodies).
+const EXHIBIT_CASES: [&str; 27] = [
     "belt_hold_slip",
     "contact_border_drop",
     "contact_coplanar_four",
@@ -2500,6 +2503,7 @@ const EXHIBIT_CASES: [&str; 26] = [
     "contact_coplanar_twist",
     "contact_drag_held",
     "contact_driven_slip",
+    "contact_handover_hinged",
     "contact_latch_trip",
     "coupling_brake_rest",
     "coupling_catch_loss",
@@ -4606,7 +4610,10 @@ fn a_belt_raises_the_version_written() {
 /// Rung AM.11 (1.27.0): #10's worm turntable ([`EXHIBIT_CASES`]) is on `RED` and reads (its run
 /// stops on its mesh's loss row), so its scene is walked; it leaves this list in the commit that
 /// takes it off `RED`.
-const RED_READ: [&str; 1] = ["coupling_lossy_drag_reversal"];
+/// Rung AM.12 (1.27.0): #29's hinged trap ([`EXHIBIT_CASES`]) is on `RED` and reads (its run stops
+/// at the plate's back border), so its scene is walked; it leaves this list in the commit that
+/// takes it off `RED`.
+const RED_READ: [&str; 2] = ["contact_handover_hinged", "coupling_lossy_drag_reversal"];
 
 /// AB.1's skip lifted: each [`RED_READ`] case is on `RED`, reads, and is
 /// written as a fixed point; every other `RED` case is still refused by
@@ -4757,7 +4764,10 @@ fn version_before_joints(s: &Scene) -> i64 {
 
 /// The ladder folders whose `scene.json` has a joint of more than one
 /// coordinate (rung AC.2's kinds and fields), read from the folders, not
-/// typed: the ones that read.
+/// typed: the ones that read.  A scene with a force law besides is the
+/// force law's walk's (rung AM.12: `contact_handover_hinged`, a free body
+/// beside a magnet and a bumper, the first case with both), as the joints'
+/// walk leaves it at [`forced_skipped`].
 fn joint_cases() -> Vec<String> {
     let root = involve_testkit::repo_root().join("tests/ladders");
     let mut out: Vec<String> = std::fs::read_dir(&root)
@@ -4766,7 +4776,7 @@ fn joint_cases() -> Vec<String> {
         .filter(|e| {
             Scene::load(e.path().join("scene.json"))
                 .ok()
-                .is_some_and(|s| jointed(&s))
+                .is_some_and(|s| jointed(&s) && !forced(&s))
         })
         .filter_map(|e| e.file_name().to_str().map(str::to_string))
         .collect();

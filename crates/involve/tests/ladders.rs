@@ -497,6 +497,11 @@ const CASES: &[&dyn Case] = &[
     // with coplanar parallel-normal contacts on one pair solved as one patch
     &ContactCoplanarFour,
     &ContactCoplanarHandover,
+    // rung AM.12 (1.27.0): #29's full scene re-cut with its trap on its hinge, the plate's face
+    // on a body that moves apart from the shelf's, red on the base (it stops at the plate's
+    // back border, the trap's row closing by grazing on the shelf's loaded line) and green with
+    // the handover on any pair, the leaving face released as the arriving one engages
+    &ContactHandoverHinged,
     // rung AI.8, attempt 2: the patch's friction by its members' own boxes (the verifier's two
     // probes of attempt 1, written fresh), red on attempt 1's step (the tote turns freely under a
     // couple below its pads' friction torque; the low-mu pads carry twice their bound) and green
@@ -1682,11 +1687,33 @@ impl ContactCoplanarHandover {
 
     /// The roll: (N, the rolling's friction, a, the three frames' times, the slope's
     /// direction).
+    fn roll(scene: &Json) -> (f64, f64, f64, [f64; 3], [f64; 3]) {
+        let (load, fric, a, [t_in, t_out, t_end], down) = Self::roll_onto(scene, "Plate");
+        // each instant on the run's frames: the first frame at or after it
+        let rate = num(path(scene, &["scenario", "output_rate"]));
+        let on_frame = |t: f64| (t * rate).ceil() / rate;
+        (
+            load,
+            fric,
+            a,
+            [
+                on_frame(t_in / 2.0),
+                on_frame(f64::midpoint(t_in, t_out)),
+                on_frame(f64::midpoint(t_out, t_end)),
+            ],
+            down,
+        )
+    }
+
+    /// The roll onto the `plate` face of body `plate` (rung AM.12: the hinged trap's
+    /// `Trap` beside this case's fixed `Plate`): (N, the rolling's friction, a, the instants
+    /// the band's line reaches the plate's back border, the shelf's front border and the
+    /// plate's far end, the slope's direction).
     #[expect(
         clippy::many_single_char_names,
         reason = "the symbols of the roll it derives (m, n, u, g, a)"
     )]
-    fn roll(scene: &Json) -> (f64, f64, f64, [f64; 3], [f64; 3]) {
+    fn roll_onto(scene: &Json, plate: &str) -> (f64, f64, f64, [f64; 3], [f64; 3]) {
         let can = body(scene, "Can");
         let m = num(path(can, &["mass"]));
         let band = guide_of(scene, "Can", "band");
@@ -1696,7 +1723,7 @@ impl ContactCoplanarHandover {
         let i_axis = dot(ax, [dot(im[0], ax), dot(im[1], ax), dot(im[2], ax)]);
         let rad = num(path(band, &["radius"]));
         let (ps, n, u, es) = Self::face(scene, "Frame", "shelf");
-        let (pp, _, _, ep) = Self::face(scene, "Plate", "plate");
+        let (pp, _, _, ep) = Self::face(scene, plate, "plate");
         let g = v3(path(scene, &["scenario", "gravity"]));
         let gn = dot(g, n);
         let gt = sub(g, scale(gn, n));
@@ -1707,19 +1734,11 @@ impl ContactCoplanarHandover {
         let u0 = dot(sub(v3(path(can, &["position"])), ps), u);
         let off = dot(sub(pp, ps), u);
         let at = |x: f64| (2.0 * (x - u0) / (a * dot(down, u))).sqrt();
-        let (t_in, t_out, t_end) = (at(off + ep[0]), at(es[1]), at(off + ep[1]));
-        // each instant on the run's frames: the first frame at or after it
-        let rate = num(path(scene, &["scenario", "output_rate"]));
-        let on_frame = |t: f64| (t * rate).ceil() / rate;
         (
             -m * gn,
             m * norm(gt) * i_axis / (i_axis + mr2),
             a,
-            [
-                on_frame(t_in / 2.0),
-                on_frame(f64::midpoint(t_in, t_out)),
-                on_frame(f64::midpoint(t_out, t_end)),
-            ],
+            [at(off + ep[0]), at(es[1]), at(off + ep[1])],
             down,
         )
     }
@@ -1785,6 +1804,159 @@ impl Case for ContactCoplanarHandover {
         let i = out.run.idx("dofs", "Can");
         let v = out.run.a("v");
         got.push(dot([v.at(f, i), v.at(f, i + 1), v.at(f, i + 2)], down));
+        got
+    }
+}
+
+/// GitHub #29's full scene re-cut (rung AM.12; triage 0033, scene 100's vending machine): its
+/// trap kept on its hinge, so the shelf's and the plate's faces are on two bodies that move
+/// apart, its meshes, coin, gear train, spiral, pusher and bin dropped (`--no-check`), at 1000
+/// frames a second.  The `Can` (the exhibit's free 0.0598 kg solid cylinder, its `band` of
+/// radius 16 mm) rolls from rest, its line 8 mm behind the shelf's front border, down the
+/// `shelf` of the fixed `Frame` (sloping at 0.149 rad) onto the `plate` of `Trap`, the
+/// exhibit's 28.8 g door on a `hinge` about y 20 mm under the plate's point, held shut by its
+/// magnet `latch`, its seat `seat` (a bumper whose preload balances the magnet) and its
+/// `opener` joint spring, all three the exhibit's.  The plate lies in the shelf's plane and
+/// overlaps it by 2 mm; contacts `shelf` and `trap`, mu 0.3 each; a cord `tie` between `Frame`
+/// and a fixed `Post` for the tendon mode.  The run is cut at 0.25 s, before the can's moment
+/// on the plate lifts the trap off its seat (0.315 s, the magnet's release): a part on a door
+/// that swings open is not the handover.  On the base (1.26.0's step and the batch's rungs
+/// before AM.12) the run stopped at 0.110766 s, the band's line 1.07 micrometres short of the
+/// plate's back border, the trap's row closing by grazing on the shelf's loaded line (the
+/// full scene's stop at 1.835891 s, the same border), as AI.8's handover took faces on one body
+/// pair only.  Rung AM.12: the handover on any pair, the leaving face's rows released as the
+/// arriving face's engage at the crossing (`Solver::border_releases`).  Derived from the scene,
+/// the band rolling without slip down the fixed shelf ([`ContactCoplanarHandover::roll_onto`]:
+/// `a = |g_t| m R^2 / (I + m R^2)`, the band's line at `u0 + a t^2 / 2`, `t_in` and `t_out` the
+/// instants it reaches the plate's back border and the shelf's front one):
+///
+/// - **on the shelf**, at the first frame halfway to the plate: the shelf's normal `N = -m g .
+///   n`, the trap's 0;
+/// - **in the overlap**, at the first frame halfway across it: the shelf's normal N and the
+///   trap's 0 (the face that carries keeps the load: the plate's hinge, under the plate's
+///   point, gives the trap a column of its own, and its seat yields to any share it took,
+///   so the rigid shelf carries all of it), the friction's total the rolling's, `m |g_t| I /
+///   (I + m R^2)`, each force within twice `newton_tol`; and the can's speed down the slope
+///   `a t`, within `t newton_tol / m`;
+/// - **the handover**, at the crossing: the shelf's one `contact_open` and the trap's one
+///   `contact_close`, each at the first step's end at or after `t_out` (the scene's step,
+///   within the events' microsecond), and no other event of either contact over the run.
+///
+/// Static.
+struct ContactHandoverHinged;
+
+impl ContactHandoverHinged {
+    /// The handover's step end: the first step's end at or after `t_out`.
+    fn crossing(scene: &Json) -> f64 {
+        let (_, _, _, ts, _) = ContactCoplanarHandover::roll_onto(scene, "Trap");
+        let h = step_of(scene);
+        (ts[1] / h).ceil() * h
+    }
+
+    /// The two frames read: halfway to the plate, halfway across the overlap.
+    fn frames(scene: &Json) -> [f64; 2] {
+        let (_, _, _, ts, _) = ContactCoplanarHandover::roll_onto(scene, "Trap");
+        let rate = num(path(scene, &["scenario", "output_rate"]));
+        let on_frame = |t: f64| (t * rate).ceil() / rate;
+        [on_frame(ts[0] / 2.0), on_frame(f64::midpoint(ts[0], ts[1]))]
+    }
+
+    /// Contact `c`'s events of kind `kind` over the run.
+    fn events<'a>(out: &'a Out, kind: &'a str, c: &'a str) -> impl Iterator<Item = f64> + 'a {
+        out.run
+            .events
+            .iter()
+            .filter(move |e| e.monitor == kind)
+            .filter(move |e| e.detail.iter().any(|(k, v)| k == "contact" && v == c))
+            .map(|e| e.t)
+    }
+}
+
+impl Case for ContactHandoverHinged {
+    fn name(&self) -> &'static str {
+        "contact_handover_hinged"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let tol = newton_tol_of(scene);
+        let (load, fric, a, _, _) = ContactCoplanarHandover::roll_onto(scene, "Trap");
+        let m = num(path(body(scene, "Can"), &["mass"]));
+        let ts = Self::frames(scene);
+        let mut ex = Vec::new();
+        for (w, t) in ["on the shelf", "in the overlap"].iter().zip(ts) {
+            for (c, l) in ["shelf", "trap"].iter().zip([load, 0.0]) {
+                ex.push(Expected {
+                    quantity: label(format!("{c}'s normal {w} ({t:.6} s): {l:.9} (N)")),
+                    value: l,
+                    tol: 2.0 * tol,
+                });
+            }
+        }
+        ex.push(Expected {
+            quantity: label(format!(
+                "the friction's total in the overlap, the rolling's: {fric:.9} (N)"
+            )),
+            value: fric,
+            tol: 2.0 * tol,
+        });
+        ex.push(Expected {
+            quantity: label(format!(
+                "the can's speed down the slope in the overlap ({:.6} s), a t: {:.9} (m/s)",
+                ts[1],
+                a * ts[1]
+            )),
+            value: a * ts[1],
+            tol: ts[1] * tol / m,
+        });
+        let at = Self::crossing(scene);
+        for what in ["the shelf's open", "the trap's close"] {
+            ex.push(Expected {
+                quantity: label(format!(
+                    "{what} at the first step's end past the crossing: {at:.6} (s)"
+                )),
+                value: at,
+                tol: 1e-6,
+            });
+        }
+        ex.push(Expected {
+            quantity: "the two contacts' other events over the run (a count, within half of one)",
+            value: 0.0,
+            tol: 0.5,
+        });
+        ex
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let (_, _, _, _, down) = ContactCoplanarHandover::roll_onto(sc, "Trap");
+        let normal = out.run.a("contact_normal");
+        let ks = [contact_index(sc, "shelf"), contact_index(sc, "trap")];
+        let ts = Self::frames(sc);
+        let mut got = Vec::new();
+        for t in ts {
+            let f = frame_from(&out.run.t, t);
+            got.extend(ks.iter().map(|&k| normal.at(f, k)));
+        }
+        let f = frame_from(&out.run.t, ts[1]);
+        got.push(
+            ks.iter()
+                .map(|&k| norm(contact_friction_at(out, k, f)))
+                .sum(),
+        );
+        let i = out.run.idx("dofs", "Can");
+        let v = out.run.a("v");
+        got.push(dot([v.at(f, i), v.at(f, i + 1), v.at(f, i + 2)], down));
+        let first = |kind: &str, c: &str| Self::events(out, kind, c).next().unwrap_or(f64::NAN);
+        got.push(first("contact_open", "shelf"));
+        got.push(first("contact_close", "trap"));
+        // every event of either contact but the shelf's close at the lay (its first step), the
+        // shelf's open and the trap's close above
+        let all = ["contact_open", "contact_close"]
+            .iter()
+            .flat_map(|k| ["shelf", "trap"].map(|c| Self::events(out, k, c).count()))
+            .sum::<usize>();
+        got.push(all as f64 - 3.0);
         got
     }
 }
@@ -28924,7 +29096,7 @@ fn books(case: &dyn Case) -> Vec<Row> {
 /// Rung AM.11 (1.27.0): one more (GitHub #10): a lossy mesh under a drag at a reversal (a
 /// self-locking mesh whose driven body carries a drag, driven through the reversal of its
 /// torque).
-const CAPABILITIES: [&str; 20] = [
+const CAPABILITIES: [&str; 21] = [
     "none",
     "the coupling",
     "the closed loop",
@@ -28945,6 +29117,7 @@ const CAPABILITIES: [&str; 20] = [
     "a law closed under a steady load",
     "a pawl re-catching a tooth",
     "a lossy mesh under a drag at a reversal",
+    "a handover between faces of bodies that move apart",
 ];
 
 /// The cases that wait for a capability the model does not have (rung
@@ -29060,15 +29233,22 @@ const RED: &[(&str, &str, &str)] = &[
     // coupling: [`RED_STOPS`]); the fix was not landed (the rung's record), the page says what the
     // run does (`docs/model.md`, "A self-locking mesh driven past its hold")
     ("coupling_lossy_drag_reversal", "a lossy mesh under a drag at a reversal", "worm"),
+    // Rung AM.12 (1.27.0): #29's full scene re-cut with its trap on its hinge (triage 0033),
+    // held red by its stop (exit 1 at 0.110766 s, the band's line at the plate's back border, the
+    // stop naming the momentum row of the third column's body: [`RED_STOPS`])
+    ("contact_handover_hinged", "a handover between faces of bodies that move apart", "Can"),
 ];
 
 /// The row a [`RED`] case held by its stop names (rung AM.11): the case, and the stop line's
 /// words before the third column's quoted name, `{row} of {element}`.  A case red by its stop that
 /// is not listed is a law's, `the law row of law` (rung AM.2's arm).
-const RED_STOPS: &[(&str, &str)] = &[(
-    "coupling_lossy_drag_reversal",
-    "the coupling loss row of coupling",
-)];
+const RED_STOPS: &[(&str, &str)] = &[
+    (
+        "coupling_lossy_drag_reversal",
+        "the coupling loss row of coupling",
+    ),
+    ("contact_handover_hinged", "the momentum row of body"),
+];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the
 /// bound and the records at every frame (but the [`RED`] cases', which
