@@ -1423,11 +1423,27 @@ where it sticks with its force inside its bound by more than twice
 turn (at its bound, or slipping) is judged again once every contact's
 row is: where the kept rows fix its rate it is clamped at its bound at
 its force's sign if the rate is at rest and the kept rows push the same
-way, and determined otherwise (since 1.27.0, and only where a law row is
-engaged: without one, a press's nose rows on its block's one rate went
-round between kept, clamped and determined and halved nearly every step,
-so the contacts' tangents keep their box rows and the least-norm split
-there). A
+way, and determined otherwise (since 1.27.0, where a law row is
+engaged). Without an engaged law row (since 1.27.0, GitHub #37) a row at
+its bound is judged again after the joints' rows too, against the rows
+that fix a rate and every row kept: where they fix its rate and it is at
+rest it takes its bound at its force's sign, with no stick branch, so
+its stick no longer repeats the kept row's; where the kept rows push
+back against it (its bound past what the load needs) it is kept in
+their place, first among the contacts, and the rows it repeated are
+determined, nothing at rest, the forces continuous where the kept rows'
+push crosses zero; a row they do not fix keeps its box. A two-pad
+gripper holds its part with one pad at its bound and the other stuck
+with the rest: the pad at its bound, judged before its peer was kept,
+kept its stick, and the step took a least-norm direction at nearly every
+other step (838 `loop_singular` rows on #37's minimal) where the split
+is the one the order and the bound give, which the run now reads with
+no singular step. Judged before the joints' rows, as the law's case is,
+a press's nose at its bound held its block's one rate on its stick, the
+block's drag behind it went to nothing, and the stick could not hold the
+load alone: the rows went round and nearly every step halved; judged
+after them, the drag is kept and the nose clamped (the press takes one
+least-norm direction where 1.26.0 took 596). A
 pressed contact comes before the joints because it is where a mechanism
 is made to hold (a brake, a latch, a clamp), a joint's drag a bearing's
 loss beside it: a bicycle's wheel braked to rest with a hill on its bike
@@ -1572,9 +1588,12 @@ brake's friction the hill's through the coupling, no step regularized;
 `tests/ladders/determined_rest_fine_step`, #34's sear and hammer at a
 fine step, the hook's friction nothing and its push the load's moment
 over its lever at every frame, the hammer's rate within its normal's
-floor),
-`a_press_with_no_law_keeps_its_box_rows` (the second judgement only
-where a law row is engaged: the invariant tester's scenes of presses
+floor; `tests/ladders/determined_pair_at_bound`, #37's two-pad gripper,
+the first pad holding the pull alone to its bound and the second the
+rest, no singular step),
+`a_pad_at_its_bound_beside_a_stuck_peer_takes_no_least_norm_direction`,
+`a_press_with_no_law_keeps_its_box_rows` (the second judgement without
+a law row after the joints': the invariant tester's scenes of presses
 alone, none past its halved share at its step or a finer one),
 `a_held_two_stage_coupling_train_is_held_by_the_stage_nearest_the_load`
 (the held train's split, the rule's other case),
@@ -3227,7 +3246,9 @@ over-constrain or pull open ("The design check"). In a run, a step at
 a singular pose, its rows' least singular value under sqrt(eps_p / L)
 (`scene_bounds.PIN_GAP.high` (1e-6) m, L the loop's span), or one whose
 Newton took the least-norm direction, is a
-`loop_singular` event, once a spell ("The events"). A loop there is the
+`loop_singular` event, once a spell ("The events"); a least-norm spell
+that starts again within an output frame's steps of its last singular
+step is the same spell (since 1.27.0). A loop there is the
 pins and slots joined by a joint coordinate their rows read, every
 coordinate on either pinned body's chain. The least-norm direction is the
 whole step's, so a step left singular by any row raises the event on
@@ -3305,7 +3326,7 @@ Components, and plots and exports their reactions. The scene crate's
 writer raises the version it writes for a scene with a pin or a slot
 to the format's newest (`scene-format.md`).
 
-Proved by: `tests/ladders/dead_point_rub/` (the regularized fallback's case until 1.24.0 ran it rigid: a crank-rocker laid at its dead point, a pad's friction on its rocker's arm, nothing at rest and slipping at its bound, no step regularized), `tests/ladders/law_pin_lay/` (a pin laid open a fraction of a micrometre closed in the first step beside a law held closed), `every_ladder_case_holds` (the five loop cases:
+Proved by: `tests/ladders/determined_pair_at_bound/` (#37's gripper: two jaws closed by slots on a part, one pad at its bound and the other stuck, no singular step; `a_least_norm_hold_restarting_within_a_frame_is_one_spell`), `tests/ladders/dead_point_rub/` (the regularized fallback's case until 1.24.0 ran it rigid: a crank-rocker laid at its dead point, a pad's friction on its rocker's arm, nothing at rest and slipping at its bound, no step regularized), `tests/ladders/law_pin_lay/` (a pin laid open a fraction of a micrometre closed in the first step beside a law held closed), `every_ladder_case_holds` (the five loop cases:
 `tests/ladders/fourbar/`, the four-bar's angles against Freudenstein's
 equation at each pose; `tests/ladders/crank_slider/`, the slider's
 place against its closed form through a turn;
@@ -5137,7 +5158,11 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   step singular (a stuck friction row, a seated law or stop holding what
   the loop holds, a redundant contact): the least-norm direction is the
   step's, so it is raised on every loop, with `least_norm` True and
-  `sigma` over its `bound` ("Closed loops"). Judged at every step, not at the
+  `sigma` over its `bound` ("Closed loops"). A spell the least-norm
+  direction began goes on through steps without it: a least-norm step
+  within an output frame's clock steps of the loop's last singular step
+  continues it (since 1.27.0: a hold whose steps went least-norm and
+  plain by turns wrote a row every few steps). Judged at every step, not at the
   output frames: the event is at the step the spell begins, a spell
   shorter than an output interval is seen, and a spell begun after the
   last frame is written when the run then fails or stops (a toggle driven
