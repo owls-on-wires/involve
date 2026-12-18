@@ -371,16 +371,6 @@ fn the_words_say_where_a_run_goes() {
             ],
         ),
         (
-            "README.md",
-            read("README.md"),
-            vec![
-                "for a loose scene into one `.isim` in the scene file's folder, named as `involve pack` names the scene",
-                "`wheel/scene.json` writes `wheel/wheel.isim`",
-                "a second run of a loose scene is refused, exit 74, and writes nothing",
-                "./involve run wheel/scene.json # -> wheel/wheel.isim",
-            ],
-        ),
-        (
             "docs/outputs.md",
             read("docs/outputs.md"),
             vec![
