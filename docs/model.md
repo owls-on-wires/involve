@@ -3314,7 +3314,7 @@ same residual. With the case's drag of 0.003 N m the bound is at
 times the slug (0.296 kg) the bound is at 0.2112924 s and the run stops
 at 0.211293 s, and at an efficiency of 0.2 at 0.2025408 s and 0.202541
 s. A run can slip past the bound and stop at the corner of a later
-catch, never before the bound: with no friction and a slug of 0.05 kg
+catch, or off it with the floor's words, never before the bound: with no friction and a slug of 0.05 kg
 the bound is at 0.2019075 s and the run stops at 0.202250 s. The case's
 own variant without its drag runs to its end, as some others do (0.3 to
 0.45 of efficiency at its slug), but that is the exception: of the
