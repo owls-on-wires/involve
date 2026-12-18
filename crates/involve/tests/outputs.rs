@@ -4025,3 +4025,75 @@ fn a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame
     );
     let _ = std::fs::remove_dir_all(&out);
 }
+
+// ---- rung AM.13 (1.27.0): a stall with no current line writes no `current` ----
+
+/// Rung AM.13 (GitHub #43, triage 0049; the batch's named output change): an arm on a hinge
+/// whose motor winds a cord taut and stalls against it, judged with a `stall_window`, run by
+/// the binary with no current line and with one.  Without the line `events.csv`'s
+/// `motor_stall` row ends at `torque` (1.26.0 wrote `current=nan` after it, the line's NaN
+/// column); with it the row ends at `current=`, a number.  `summary.md` counts the events by
+/// kind and writes no values, so it holds no `nan` either way.
+#[test]
+fn a_stall_without_a_current_line_writes_no_current_key() {
+    let scene = |extra: &str| {
+        r#"{"involve_scene": 3,
+ "bodies": [{"name": "Hook", "kind": "fixed"},
+  {"name": "Arm", "kind": "hinge", "axis": [0, 1, 0], "mass": 0.1, "com": [0.1, 0, 0],
+    "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]}],
+ "drives": [{"body": "Arm", "type": "motor", "stall_torque": 0.5, "noload_speed": 10,
+   "duty": [[0, 0], [0.1, 0], [0.11, 1]], "stall_window": 0.05 EXTRA}],
+ "scenario": {"duration": 0.5, "output_rate": 100, "gravity": [0, 0, 0]},
+ "solver": {"mode": "tendon"},
+ "tendons": {"cables": [{"name": "c", "EA": 2000, "diameter": 0.001, "slack": 0.002,
+  "nodes": [{"type": "end", "body": "Arm", "point": [0.1, 0, 0]},
+            {"type": "end", "body": "Hook", "point": [0.1, 0, 0.1]}]}]}}"#
+            .replace("EXTRA", extra)
+    };
+    let dir = scratch("stall-current");
+    let stall_rows = |name: &str, extra: &str| -> (Vec<String>, String) {
+        let path = dir.join(format!("{name}.json"));
+        std::fs::write(&path, scene(extra)).unwrap();
+        let out = dir.join(name);
+        let (code, stdout) = involve(&[
+            "run",
+            "--no-check",
+            path.to_str().unwrap(),
+            "--out",
+            out.to_str().unwrap(),
+        ]);
+        assert_eq!(code, 0, "{name}: {stdout}");
+        let csv = std::fs::read_to_string(out.join("events.csv")).unwrap();
+        let rows = csv
+            .lines()
+            .filter(|l| l.contains("motor_stall"))
+            .map(str::to_string)
+            .collect();
+        (
+            rows,
+            std::fs::read_to_string(out.join("summary.md")).unwrap(),
+        )
+    };
+    let (csv, summary) = stall_rows("bare", "");
+    assert_eq!(csv.len(), 1, "{csv:?}");
+    assert!(summary.contains("motor_stall x 1"), "{summary}");
+    assert!(!summary.contains("nan"), "{summary}");
+    let row = &csv[0];
+    assert!(!row.contains("current"), "{row}");
+    assert!(!row.contains("nan"), "{row}");
+    assert!(row.contains(" torque="), "{row}");
+    println!("no current line: {}", csv[0]);
+    let (csv, _) = stall_rows("lined", r#", "current": {"i0": 0.1, "i_stall": 2.0}"#);
+    assert_eq!(csv.len(), 1, "{csv:?}");
+    for row in &csv {
+        let cur: f64 = row
+            .split(" current=")
+            .nth(1)
+            .and_then(|v| v.split([' ', '|', '`']).next())
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or_else(|| panic!("{row}"));
+        assert!(cur.is_finite(), "{row}");
+    }
+    println!("a current line: {}", csv[0]);
+    let _ = std::fs::remove_dir_all(&dir);
+}

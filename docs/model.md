@@ -5382,8 +5382,9 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   turn), `threshold` (rad/s,
   `stall_fraction` x `noload_speed` x |duty|), `noload` (rad/s), `duty`,
   `since` (s, the spell's first frame), `window` (s), `torque` (N m,
-  the motor's own on its line), `current` (A; nan without a current
-  line).
+  the motor's own on its line), `current` (A; left out without a current
+  line, as `contact_open` leaves out its normal: 1.26.0 wrote `current=nan`
+  there, since 1.27.0 the row ends at `torque`).
 - `motor_current` (`body`): a motor's current over its `current.limit`,
   strictly, again after it has fallen back to the limit or under it. A
   motor held at its `torque_limit` draws that torque's current exactly,
@@ -5484,6 +5485,8 @@ summary.md lists the events grouped by kind after its notes.
 Proved by: `values_print_as_python`, `tests/smoke/T1/faults`,
 `a_segment_run_out_stops_the_run_with_its_event`,
 `a_motors_current_and_stall_are_its_monitors`,
+`a_stall_without_a_current_line_writes_no_current`,
+`a_stall_without_a_current_line_writes_no_current_key`,
 `a_screws_motor_monitors_read_its_turn_rate`,
 `the_smoke_runs_are_the_references_bits`, `t_1_route_events` (full
 tier), `faults_events_and_summary_equal_the_reference`,

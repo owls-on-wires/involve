@@ -36,7 +36,7 @@
 //! interval is caught only if a frame falls in it, so a run that must time
 //! one finely writes more frames.  Each event's values, in this order:
 //! `motor_stall` speed, threshold, noload (rad/s), duty, since, window (s),
-//! torque (N m), current (A, NaN without a current line); `motor_current`
+//! torque (N m), current (A; left out without a current line, rung AM.13); `motor_current`
 //! current, limit (A), torque (N m), duty, speed (rad/s).
 
 use involve_tendon::Solver;
@@ -106,21 +106,28 @@ impl MotorMonitor {
                     let since = *w.since.get_or_insert(t);
                     if t - since >= window - 1e-12 && !w.stalled {
                         w.stalled = true;
+                        let mut detail = vec![
+                            ("speed".into(), Value::Float(speed)),
+                            ("threshold".into(), Value::Float(thresh)),
+                            ("noload".into(), Value::Float(m.w0)),
+                            ("duty".into(), Value::Float(duty)),
+                            ("since".into(), Value::Float(since)),
+                            ("window".into(), Value::Float(window)),
+                            ("torque".into(), Value::Float(tq)),
+                        ];
+                        // the current only for a motor with a current line (rung AM.13, GitHub
+                        // #43, triage 0049): without one its column is NaN, which a row wrote
+                        // as `current=nan` until 1.26.0; left out as `contact_open` leaves out
+                        // its normal
+                        if m.current.is_some() {
+                            detail.push(("current".into(), Value::Float(cur)));
+                        }
                         events.push(Event {
                             t,
                             monitor: "motor_stall".into(),
                             cable: None,
                             body: Some(body.clone()),
-                            detail: vec![
-                                ("speed".into(), Value::Float(speed)),
-                                ("threshold".into(), Value::Float(thresh)),
-                                ("noload".into(), Value::Float(m.w0)),
-                                ("duty".into(), Value::Float(duty)),
-                                ("since".into(), Value::Float(since)),
-                                ("window".into(), Value::Float(window)),
-                                ("torque".into(), Value::Float(tq)),
-                                ("current".into(), Value::Float(cur)),
-                            ],
+                            detail,
                         });
                     }
                 } else {
@@ -150,5 +157,78 @@ impl MotorMonitor {
                 w.over = over;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An arm on a hinge whose motor (stall 0.5 N m, no-load 10 rad/s, duty 1 from 0.11 s)
+    /// winds a cord taut and stalls against it, judged with a `stall_window` of 0.05 s and
+    /// `extra` (a current line, or none): the run's motor events.
+    fn stalled(extra: &str) -> Vec<Event> {
+        let text = r#"{"involve_scene": 3,
+         "bodies": [{"name": "Hook", "kind": "fixed"},
+          {"name": "Arm", "kind": "hinge", "axis": [0, 1, 0], "mass": 0.1, "com": [0.1, 0, 0],
+            "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]}],
+         "drives": [{"body": "Arm", "type": "motor", "stall_torque": 0.5, "noload_speed": 10,
+           "duty": [[0, 0], [0.1, 0], [0.11, 1]], "stall_window": 0.05 {EXTRA}}],
+         "scenario": {"duration": 0.5, "output_rate": 100, "gravity": [0, 0, 0]},
+         "solver": {"mode": "tendon"},
+         "tendons": {"cables": [{"name": "c", "EA": 2000, "diameter": 0.001, "slack": 0.002,
+          "nodes": [{"type": "end", "body": "Arm", "point": [0.1, 0, 0]},
+                    {"type": "end", "body": "Hook", "point": [0.1, 0, 0.1]}]}]}}"#
+            .replace("{EXTRA}", extra);
+        let sc = involve_scene::Scene::parse(&text, None).unwrap();
+        let mut mon = MotorMonitor::default();
+        let mut events = Vec::new();
+        let run = involve_tendon::run::run_with(&sc, None, None, &mut |sol, _| {
+            mon.check(sol, &mut events);
+        })
+        .unwrap();
+        assert!(run.error.is_none(), "{:?}", run.error);
+        events
+    }
+
+    /// Rung AM.13 (GitHub #43, triage 0049): a stall of a motor with no current line writes
+    /// its row without `current` (1.26.0 wrote `current=nan`), its other seven values in their
+    /// order; with a current line the stall writes `current`, last, a finite number past the
+    /// line's `i0` (the cord holding the motor near its stall torque, `i_stall`).
+    #[test]
+    fn a_stall_without_a_current_line_writes_no_current() {
+        let keys = |e: &Event| e.detail.iter().map(|(k, _)| k.clone()).collect::<Vec<_>>();
+        let bare = stalled("");
+        let stall: Vec<&Event> = bare.iter().filter(|e| e.monitor == "motor_stall").collect();
+        assert_eq!(stall.len(), 1, "{bare:?}");
+        let want = [
+            "speed",
+            "threshold",
+            "noload",
+            "duty",
+            "since",
+            "window",
+            "torque",
+        ];
+        assert_eq!(keys(stall[0]), want, "{bare:?}");
+        let lined = stalled(r#", "current": {"i0": 0.1, "i_stall": 2.0}"#);
+        let stall: Vec<&Event> = lined
+            .iter()
+            .filter(|e| e.monitor == "motor_stall")
+            .collect();
+        assert_eq!(stall.len(), 1, "{lined:?}");
+        let mut with = want.to_vec();
+        with.push("current");
+        assert_eq!(keys(stall[0]), with, "{lined:?}");
+        let cur = stall[0]
+            .detail
+            .last()
+            .and_then(|(_, v)| v.as_f64())
+            .unwrap();
+        assert!(cur.is_finite() && cur > 0.1, "{cur}");
+        println!(
+            "no current line: {:?}; a current line: current={cur}",
+            keys(&bare[0])
+        );
     }
 }
