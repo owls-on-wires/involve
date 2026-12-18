@@ -3894,7 +3894,8 @@ it: an open contact's force is zero to it (`contact_close` and
 `contact_open`, "The events"), and a law's gap is held to its reach on
 the row, `newton_tol` times its row's own scale (`law_open`; "A row's
 scale" above). Leave it at its default unless a run stops with "the step
-does not converge" on a row "at float64's floor": that row cannot be
+does not converge" on a row "at float64's floor", or on a row "its whole
+load: an active-set cycle" (below). The first row cannot be
 resolved to the tolerance in float64 at the scale its stiffness gives it
 (the stiff damped cord above, a stiff bumper, a heavy chain's rows), and
 a larger tolerance is the way round it, as it is for that cord. Raising
@@ -3913,15 +3914,21 @@ N m, as the winding dog lets go at 7.1678 s. At the default
 load. With `strict` the run stops so, the message naming the cycle.
 Without it the regularized step takes that step and one more later,
 and the run ends at four times the wall time the scene takes at a
-hundred times the default (19.3 s against 4.4 s on 1.27.0's binary).
-At ten times the default it runs with no regularized step, a few steps
-rescued; at a hundred times it runs rigid with none. At half its step
-and the default tolerance it stops instead, at 4.5868 s, on the same
-cycle on its `entry` law, its regularized step too (as on 1.26.0), so
-the tolerance is the remedy to try first. The worm turntable above is
-not such a stop: its loss row stalls on its slip side, its residual a
-tenth of its load, a configuration with no rigid answer at that step,
-which no tolerance that keeps the run's force resolution settles.
+hundred times the default. At ten times the default it runs with no
+regularized step, a few steps rescued; at a hundred times it runs rigid
+with none. At half its step and the default tolerance it stops instead,
+at 4.5868 s, on the same cycle on its `entry` law, its regularized step
+too (as on 1.26.0), so the tolerance is the remedy to try first. The
+worm turntable above is not such a stop, and the tolerance does not
+decide it. Its Newton crawls onto the corner of the mesh's loss row, the
+trial force at its bound to the last double, where the row's stick side
+(the worm's rate times the row's mass over the step) and its slip side
+(the force past its bound) leave the same residual, 0.00451 N m, with
+the worm still turning. The stop names the stick side, a rate's
+residual, whose ratio to its floor is about 1e15 by the same arithmetic
+(the rate over a few doubles of itself), so the ratio says nothing there
+either; at ten, a hundred and a thousand times the default tolerance the
+run stops sooner, on the same row.
 
 A stop's or a contact's row that the arithmetic cannot resolve to
 `newton_tol` is not halved for it (since 1.24.0), nor a loop's (a pin's
@@ -3986,6 +3993,8 @@ coarser than the tolerance, the dog's force against the closed form),
 `a_row_stalled_with_its_whole_load_names_an_active_set_cycle` (a law
 row and a coupling loss row stalled with their whole loads, said as an
 active-set cycle with its two remedies),
+`stall_row_reads_the_cycle_on_the_rows_own_load` (the stop's own path
+reading the row's load from the iterate, row for row),
 `the_counterweight_pushed_at_0_7_s_runs_to_its_end`,
 `the_counterweight_900_m_out_runs_to_its_end`,
 `a_residual_within_one_double_of_its_root_is_at_the_floor`,
