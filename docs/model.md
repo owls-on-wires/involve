@@ -2410,7 +2410,8 @@ is determined, its force the slip's at its rate's sign, zero at rest.
 Kept the other way round (the contacts in the model's order, 1.24.0 to
 1.26.0), the follower's tangent was the determined one, at rest and at
 force zero, the law carried nothing, and a closed law at zero load was
-decided by its gap's roundoff: it opened and closed 408 times from
+decided by its gap's roundoff: it opened and closed 204 times (408 law
+events) from
 3.787 s and the step stopped at 4.607 s (GitHub #33). Two more rules
 hold it there. A contact's tangent at its bound, judged before the row
 that fixes its rate was kept, is judged again after it: clamped at its
@@ -2527,8 +2528,9 @@ that catch makes and above for the other),
 friction scaled by the heavier of its two coordinates' masses, one
 without by its follower's),
 `tests/ladders/law_gear_steady/` (GitHub #33's law closed
-under a steady load: closed once and quiet to the exhibit's end, at its
-step and at half of it; on the ladders' red list from 1.27.0's first
+under a steady load: closed once and quiet to the exhibit's end at its
+step; at half of it the run goes to its end too and the gear opens once
+for about 160 ms; on the ladders' red list from 1.27.0's first
 rung until its step held it: it opened and closed where it should stay
 closed),
 `a_step_over_one_crest_with_the_follower_below_it_is_halved_not_committed`,
@@ -4830,9 +4832,9 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   the run's `newton_tol` or its gap past the step's reach on the row,
   `newton_tol` times the row's own scale, h squared over the follower's
   mass since 1.24.0 ("The step"; until 1.23.1 the scene's heaviest
-  coordinate's), past the gap the step held the row at since 1.27.0
-  (Newton leaves an engaged row within that reach of its reference, not
-  of zero): a law
+  coordinate's), past the larger of the law's two rows' reference gaps
+  at the step since 1.27.0 (Newton leaves an engaged row within that
+  reach of its reference, not of zero): a law
   the step holds with its load on it is not open at a gap Newton leaves
   within that reach) and landing back on it (open no longer): a
   cam's follower thrown and caught, a pawl riding off a tooth's crest and

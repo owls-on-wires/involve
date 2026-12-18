@@ -2806,8 +2806,10 @@ impl Case for LawPawlRecatch {
 /// roller's share; the top's tangent at its bound judged before the bottom's kept one is clamped
 /// there (the crank's stop, the cloth held against the tray); and the law's row, its rate fixed
 /// a second time by the stuck tangents and the coupling, holds its gap (`Solver::law_gref`).
-/// The run goes to its end at 5.0 s, `top_gear` closing once at 2.575 s, at its step and at half
-/// of it (the energy walk), and the exhibit's scene at `newton_tol` 1e-8 too (the record).
+/// The run goes to its end at 5.0 s, `top_gear` closing once at 2.575 s and quiet after, at its
+/// step.  At half of it (the energy walk, which counts no events) and in the exhibit's scene at
+/// `newton_tol` 1e-8 (the record) the run goes to its end too, and the gear opens once for about
+/// 160 ms as the load falls under the top roller's bound (`docs/model.md`'s law section).
 struct LawGearSteady;
 
 impl LawGearSteady {
