@@ -310,7 +310,7 @@ fn a_row_stalled_with_its_whole_load_names_an_active_set_cycle() {
         law,
         ": its worst row is the law row of law \"hold\", residual 4.08e-05, its whole load: an \
          active-set cycle (the row's force set and released in turn), which a larger newton_tol \
-         or a smaller step (tendons.settings) settles"
+         or a smaller step (tendons.settings) may settle"
     );
     let mesh = said(&sol, fl, &r, &x);
     println!("loss: {mesh}");
@@ -318,7 +318,7 @@ fn a_row_stalled_with_its_whole_load_names_an_active_set_cycle() {
         mesh,
         ": its worst row is the coupling loss row of coupling \"rack\", residual 0.00451, its \
          whole load: an active-set cycle (the row's force set and released in turn), which a \
-         larger newton_tol or a smaller step (tendons.settings) settles"
+         larger newton_tol or a smaller step (tendons.settings) may settle"
     );
     // the same row engaged (the pawl pressed into the wheel): its residual is its gap over gam,
     // not its load, and the floor ratio is said as before

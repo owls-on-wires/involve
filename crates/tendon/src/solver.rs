@@ -9536,13 +9536,13 @@ impl Stall {
     /// The message's tail: `: its worst row is the <kind> row of <element>, residual R, (not)
     /// at float64's floor (Q times it)`; for a row whose residual is its whole load (rung AM.5,
     /// [`Stall::cycle`]) `residual R, its whole load: an active-set cycle (...), which a larger
-    /// newton_tol or a smaller step (tendons.settings) settles`, in place of the ratio that
+    /// newton_tol or a smaller step (tendons.settings) may settle`, in place of the ratio that
     /// says nothing there.
     fn said(&self) -> String {
         let g = |v: f64| involve_scene::json::py_format_g(v, 3);
         let floor = if self.cycle {
             "its whole load: an active-set cycle (the row's force set and released in turn), \
-             which a larger newton_tol or a smaller step (tendons.settings) settles"
+             which a larger newton_tol or a smaller step (tendons.settings) may settle"
                 .to_string()
         } else if self.ratio.is_finite() {
             let at = if self.ratio <= 1.0 { "at" } else { "not at" };
