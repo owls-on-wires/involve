@@ -525,6 +525,10 @@ const CASES: &[&dyn Case] = &[
     // band plus the step's
     &LawSeatedDrift,
     &LawOpenReachHalved,
+    // rung AM.11 (1.27.0): item 4 (#10's worm turntable, triage 0014), its full scene re-cut to
+    // stop on 1.26.0 (its meshes and magnet dropped, 0.3 s), on RED held by its stop on the
+    // coupling loss row of `worm`
+    &CouplingLossyDragReversal,
 ];
 
 // -- each row's tolerance in its own units (rung AI.6, 1.24.0's item 8, bin (a)) -----------------------
@@ -3113,6 +3117,53 @@ struct LawPawlRecatch;
 impl Case for LawPawlRecatch {
     fn name(&self) -> &'static str {
         "law_pawl_recatch"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        vec![Expected {
+            quantity: "the run's last frame, at its duration (s)",
+            value: num(path(scene, &["scenario", "duration"])),
+            tol: 1e-9,
+        }]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        vec![out.run.t[out.run.t.len() - 1]]
+    }
+}
+
+/// GitHub #10's worm turntable (triage 0014, exhibit 0014's full scene, `scene.json`; GitHub
+/// #41's scene 30, report 0047, is the same file), re-cut by rung AM.11 so that it stops on the
+/// batch's base: its meshes and its magnet detent `detent` dropped, cut to 0.3 s.  A worm `Worm`
+/// (a hinge, 2.92e-8 kg m^2) on a DC motor whose duty rises from 0 at 0.2 s to 0.6 at 0.25 s
+/// turns a table `Table` through the coupling `worm` (ratio 0.04, efficiency 0.3, so
+/// self-locking, backlash 0.006); the table carries a 29.6 g slug `Weight` 35 mm off its axle,
+/// whose weight the mesh holds at its band's top edge, and a drag of 0.003 N m.  1.26.0 and the
+/// base stop it at 0.201463 s on the coupling loss row of `worm`, residual 2.98e-08, 1.89e15
+/// times its floor, the regularized step on the same row (the exhibit's minimal, backlash 0 and
+/// its slug a table's offset centre, runs on 1.26.0 through 31 regularized steps; its full
+/// scene stops at 1.343513 s on the same row).  Derived:
+///
+/// - **to its end**: the run's last frame at the scene's duration (a self-locking worm started
+///   against the load it holds, with a bearing's drag on its wheel, is the ordinary printed worm
+///   drive, the report's "what should happen").
+///
+/// On `RED` (rung AM.11), held by its stop: `involve run` exits 1 with the stop naming the
+/// coupling loss row of `worm` ([`red_check_at`]'s arm, [`RED_STOPS`]), at its friction's
+/// corner since rung AM.11.  The fix was tried within the rung's three attempts and is not
+/// landed (the rung's record): the rule's split loads the drag along the slug until it reaches
+/// its bound, where the stuck answer ends at `(c - 1) |ratio| (G + D)` of motor torque
+/// ([`a_lossy_mesh_under_a_drag_stops_where_its_bound_ends_the_stuck_answer`]), and the answers
+/// left (the worm slipping on a negative inertia, or the mesh jamming within the step) are a
+/// jump Newton does not make; a start of the step at the jam ran the case to its end only
+/// through regularized steps whose table rattles in its band with the worm unloaded, 0047's
+/// complaint.  `docs/model.md`, "A lossy mesh under a drag", says what the run does.
+struct CouplingLossyDragReversal;
+
+impl Case for CouplingLossyDragReversal {
+    fn name(&self) -> &'static str {
+        "coupling_lossy_drag_reversal"
     }
     fn tiers(&self) -> &'static [Tier] {
         &[Tier::Static]
@@ -28869,7 +28920,10 @@ fn books(case: &dyn Case) -> Vec<Row> {
 /// of 1.27.0's (GitHub #33, a regression of 1.24.0's law row): a law closed under a steady load
 /// (a law that closed and carries its follower stays closed); and one more (GitHub #32): a pawl
 /// re-catching a tooth (a law closing again on a tooth's face as a lever lifts its follower).
-const CAPABILITIES: [&str; 19] = [
+/// Rung AM.11 (1.27.0): one more (GitHub #10): a lossy mesh under a drag at a reversal (a
+/// self-locking mesh whose driven body carries a drag, driven through the reversal of its
+/// torque).
+const CAPABILITIES: [&str; 20] = [
     "none",
     "the coupling",
     "the closed loop",
@@ -28889,6 +28943,7 @@ const CAPABILITIES: [&str; 19] = [
     "a contact's push in a joint's friction",
     "a law closed under a steady load",
     "a pawl re-catching a tooth",
+    "a lossy mesh under a drag at a reversal",
 ];
 
 /// The cases that wait for a capability the model does not have (rung
@@ -28999,7 +29054,20 @@ const RED: &[(&str, &str, &str)] = &[
     // jam takes its stick branch where the slip is inconsistent, the pawl runs at h and h / 2,
     // and it left (with the arm, which held it alone); AM.2's arm is reached through a scene
     // written in `a_wrong_red_row_fails_by_name`
+    // Rung AM.11 (1.27.0): #10's worm turntable (triage 0014), re-cut from its full scene, held
+    // red by its stop (exit 1, the stop naming the coupling loss row of the third column's
+    // coupling: [`RED_STOPS`]); the fix was not landed (the rung's record), the page says what the
+    // run does (`docs/model.md`, "A lossy mesh under a drag")
+    ("coupling_lossy_drag_reversal", "a lossy mesh under a drag at a reversal", "worm"),
 ];
+
+/// The row a [`RED`] case held by its stop names (rung AM.11): the case, and the stop line's
+/// words before the third column's quoted name, `{row} of {element}`.  A case red by its stop that
+/// is not listed is a law's, `the law row of law` (rung AM.2's arm).
+const RED_STOPS: &[(&str, &str)] = &[(
+    "coupling_lossy_drag_reversal",
+    "the coupling loss row of coupling",
+)];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the
 /// bound and the records at every frame (but the [`RED`] cases', which
@@ -29787,14 +29855,20 @@ fn red_check_at(
     scene_path: &Path,
     flags: &[String],
 ) -> Result<Vec<Row>, String> {
-    red_check_stop(row, scene_path, flags, "the law row")
+    // (rung AM.11) a case [`RED_STOPS`] lists stops on its own row, the others on a law's
+    let stop_row = RED_STOPS
+        .iter()
+        .find(|(n, _)| *n == row.0)
+        .map_or("the law row of law", |(_, r)| *r);
+    red_check_stop(row, scene_path, flags, stop_row)
 }
 
 /// [`red_check_at`] with the row an exit 1's stop line must name, `stop_row` (rung AM.3): `the
-/// law row` (rung AM.2's arm, a case red by its stop) or another row's words (AM.3's half-step
-/// arm, `the law friction row`, which rung AM.3c retired with the one case it held and rung
-/// AM.6 holds again in `a_wrong_red_row_fails_by_name`, the pawl's stop at one Newton iteration
-/// having moved to it), each `{stop_row} of law "{field}"`, the stop's own words.
+/// law row of law` (rung AM.2's arm, a case red by its stop) or another row's words (AM.3's
+/// half-step arm, `the law friction row of law`, which rung AM.3c retired with the one case it
+/// held and rung AM.6 holds again in `a_wrong_red_row_fails_by_name`, the pawl's stop at one
+/// Newton iteration having moved to it; rung AM.11's `the coupling loss row of coupling`,
+/// [`RED_STOPS`]), each `{stop_row} "{field}"`, the stop's own words.
 fn red_check_stop(
     (name, capability, field): (&'static str, &str, &str),
     scene_path: &Path,
@@ -29919,13 +29993,13 @@ fn red_check_stop(
         // column's law, as GitHub #32's pawl stops on `ratchet`'s; a stop on another row, or one
         // that names no row, is no red of this row's, and a run that goes through reads (above)
         // (rung AM.3) or the row `stop_row` names
-        (Some(1), _) if stopped.contains(&format!("{stop_row} of law {field:?}")) => {
+        (Some(1), _) if stopped.contains(&format!("{stop_row} {field:?}")) => {
             println!("red run: {name}: exit 1: {stopped}");
             Ok(red_table_rows(name, capability, derived))
         }
         (code, _) => Err(format!(
             "{name}: involve run exits {code:?}, not 65 naming {field:?}, nor 1 stopping on \
-             {stop_row} of law {field:?}: {}",
+             {stop_row} {field:?}: {}",
             // (rung AM.3) a stop's own line where the run stopped, the first line otherwise
             if stopped.is_empty() { first } else { stopped }
         )),
@@ -30386,7 +30460,7 @@ fn a_wrong_red_row_fails_by_name() {
         CAPABILITIES.iter().all(|c| !c.contains(" and ")),
         "no capability's words hold \" and \", RED's joiner: {CAPABILITIES:?}"
     );
-    let wrong: [((&'static str, &str, &str), &str); 32] = [
+    let wrong: [((&'static str, &str, &str), &str); 34] = [
         // (rung U.4) the coupling's cases left RED, so its first case was the closed loop's; (rung
         // W.3) the closed loop's left RED or wait for an output (RED's rows awaiting an output sit
         // with the joint reactions'), so it is the screw joint's, whose refusal names the kind:
@@ -30569,6 +30643,26 @@ fn a_wrong_red_row_fails_by_name() {
             ("law_pawl_recatch", "a pawl re-catching a tooth", "ratch"),
             "runs (exit 0)",
         ),
+        // (rung AM.11) a case red by its stop on a coupling's loss row (#10's worm, exit 1 on the
+        // coupling loss row of `worm`): the stop names that coupling's row, not the table's drag
+        // whose row the regularized step's words may name, nor a part of the coupling's name, nor
+        // a law of that name ([`RED_STOPS`]: its row's words are the coupling's)
+        (
+            (
+                "coupling_lossy_drag_reversal",
+                "a lossy mesh under a drag at a reversal",
+                "Table",
+            ),
+            "nor 1 stopping on the coupling loss row of coupling \"Table\"",
+        ),
+        (
+            (
+                "coupling_lossy_drag_reversal",
+                "a lossy mesh under a drag at a reversal",
+                "wor",
+            ),
+            "nor 1 stopping on the coupling loss row of coupling \"wor\"",
+        ),
     ];
     for (row, says) in wrong {
         let e = red_check(row)
@@ -30590,7 +30684,7 @@ fn a_wrong_red_row_fails_by_name() {
     // 1.1195 s on the law friction row of `ratchet` (1.8e15 times its floor, as at newton_tol
     // 1e-7, 1e-6 and 1e-5), so the arm is held at that row's words, AM.3's half-step arm's
     let pawl = ("law_pawl_recatch", "a pawl re-catching a tooth", "ratchet");
-    let row = "the law friction row";
+    let row = "the law friction row of law";
     let root = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "ladders-red-pawl-row");
     let mut sc = read_json(&folder(pawl.0).join("scene.json"));
     *path_mut(&mut sc, &["tendons", "settings", "newton_max"]) = Json::Int(1);
@@ -30609,7 +30703,7 @@ fn a_wrong_red_row_fails_by_name() {
         ),
         (
             "friction",
-            red_check_stop(pawl, &stops, &fl, "the contact friction row"),
+            red_check_stop(pawl, &stops, &fl, "the contact friction row of law"),
         ),
     ];
     let _ = std::fs::remove_dir_all(&root);
@@ -30622,10 +30716,10 @@ fn a_wrong_red_row_fails_by_name() {
         let says = if what == "friction" {
             "nor 1 stopping on the contact friction row of law \"ratchet\"".to_string()
         } else {
-            format!("nor 1 stopping on {row} of law \"{what}\"")
+            format!("nor 1 stopping on {row} \"{what}\"")
         };
         assert!(
-            e.contains(&says) && e.contains(&format!("{row} of law \"ratchet\"")),
+            e.contains(&says) && e.contains(&format!("{row} \"ratchet\"")),
             "the pawl's stop fails the row naming {what}, but not by name: {e}"
         );
     }
@@ -30825,4 +30919,124 @@ fn the_multi_axis_cases_derive_ac0_s_numbers() {
         d[2].value == 0.0 && (d[2].tol - 1.5e-4).abs() <= 1e-15,
         "the spin's row"
     );
+}
+
+/// The motor torque at which #10's re-cut worm turntable has no stuck answer left (rung AM.11,
+/// `docs/model.md`, "A lossy mesh under a drag"): with the worm at its friction's bound under
+/// the motor's torque T, `T + |ratio lam| = c |ratio lam|`, the mesh carries
+/// `|lam| = T / ((c - 1) |ratio|)`, which the table's slug G and its drag hold together while the
+/// drag is within its bound D; past `T = (c - 1) |ratio| (G + D)` they cannot.  The time the
+/// duty's first rise (from
+/// 0 at `t_a` to `d_b` at `t_b`) brings the motor's torque at rest (`stall_torque` times the duty)
+/// there, from the scene's numbers: c = 1 / eta - 1 of the coupling, G the gravity moment about
+/// `body_b`'s axis of it and every `fixed` body on it, D its joint's `drag`.
+fn lossy_drag_bound(scene: &Json) -> f64 {
+    let cp = &arr(path(scene, &["tendons", "couplings"]))[0];
+    let (rho, eta) = (num(path(cp, &["ratio"])), num(path(cp, &["efficiency"])));
+    let b = st(cp, "body_b");
+    let table = body(scene, b);
+    let (at, axis) = (v3(path(table, &["position"])), v3(path(table, &["axis"])));
+    let g = v3(path(scene, &["scenario", "gravity"]));
+    let mut moment = 0.0;
+    for bd in arr(path(scene, &["bodies"])) {
+        let on = st(bd, "name") == b || bd.get("parent").and_then(Json::as_str) == Some(b);
+        if !on {
+            continue;
+        }
+        let com = add(v3(path(bd, &["position"])), v3(path(bd, &["com"])));
+        let r = sub(com, at);
+        moment += dot(cross(r, scale(num(path(bd, &["mass"])), g)), axis);
+    }
+    let drag = arr(path(scene, &["tendons", "joints"]))
+        .iter()
+        .find(|j| st(j, "body") == b)
+        .map_or(0.0, |j| num(path(j, &["drag"])));
+    let drive = &arr(path(scene, &["drives"]))[0];
+    let duty = arr(path(drive, &["duty"]));
+    let (ta, tb, db) = (
+        num(&arr(&duty[1])[0]),
+        num(&arr(&duty[2])[0]),
+        num(&arr(&duty[2])[1]),
+    );
+    assert!(
+        num(&arr(&duty[1])[1]).abs() < f64::MIN_POSITIVE,
+        "the duty's rise starts from 0"
+    );
+    let torque = (1.0 / eta - 2.0) * rho.abs() * (moment.abs() + drag);
+    ta + (tb - ta) * torque / (num(path(drive, &["stall_torque"])) * db)
+}
+
+/// Rung AM.11's documented limit (`docs/model.md`, "A lossy mesh under a drag"; GitHub #10,
+/// triage 0014): `coupling_lossy_drag_reversal` (on [`RED`]) stops where the motor's torque
+/// reaches [`lossy_drag_bound`]'s, within one step of the halving's floor (and the stop line's
+/// six decimals), at its drag of 0.003 N m and at a third of it, each on the coupling loss row of `worm`
+/// at its friction's corner; and the page quotes each bound and each stop as the run prints it.
+/// Where a fix lands, the case leaves `RED` and this test with it.
+#[test]
+fn a_lossy_mesh_under_a_drag_stops_where_its_bound_ends_the_stuck_answer() {
+    let name = "coupling_lossy_drag_reversal";
+    let page = std::fs::read_to_string(involve_testkit::repo_root().join("docs/model.md")).unwrap();
+    let flat = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+    let page = flat(&page);
+    let base = read_json(&folder(name).join("scene.json"));
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the limit is a small whole count"
+    )]
+    let floor = step_of(&base) / f64::from(1u32 << (limit("halvings") as u32));
+    for drag in [None, Some(0.003 / 3.0)] {
+        let mut sc = base.clone();
+        let p = if let Some(d) = drag {
+            let Json::Array(js) = path_mut(&mut sc, &["tendons", "joints"]) else {
+                panic!("the case's joints")
+            };
+            *path_mut(&mut js[0], &["drag"]) = Json::Float(d);
+            write_scene(&sc, "lossy-drag")
+        } else {
+            folder(name).join("scene.json")
+        };
+        let bound = lossy_drag_bound(&sc);
+        let out = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "ladders-lossy-drag");
+        let o = Command::new(BIN)
+            .arg("run")
+            .arg(&p)
+            .arg("--out")
+            .arg(&out)
+            .arg("--no-pack")
+            .args(flags(name))
+            .output()
+            .expect("the binary runs");
+        let _ = std::fs::remove_dir_all(&out);
+        let said = String::from_utf8_lossy(&o.stderr);
+        let line = said
+            .lines()
+            .find(|l| l.contains(": stopped at t = "))
+            .unwrap_or_else(|| panic!("drag {drag:?}: no stop: {said}"));
+        println!("drag {drag:?}: bound {bound:.7} s: {line}");
+        assert_eq!(o.status.code(), Some(1), "{said}");
+        let at = line
+            .split_once(": stopped at t = ")
+            .and_then(|(_, r)| r.split_once(" s:"))
+            .map_or_else(|| panic!("{line}"), |(t, _)| t);
+        let t: f64 = at.parse().unwrap_or_else(|_| panic!("{line}"));
+        assert!(
+            (t - bound).abs() <= floor + 5e-7,
+            "drag {drag:?}: stopped at {t} s, the bound {bound} s, the floor's step {floor} s"
+        );
+        assert!(
+            line.contains("its worst row is the coupling loss row of coupling \"worm\", residual ")
+                && line.contains(
+                    ", at its friction's corner (its stick and its slip leave the same \
+                                residual, body \"Worm\" turning)"
+                ),
+            "{line}"
+        );
+        for quoted in [format!("{bound:.7} s"), format!("{at} s")] {
+            assert!(
+                page.contains(&quoted),
+                "docs/model.md does not quote {quoted} (drag {drag:?})"
+            );
+        }
+    }
 }

@@ -99,7 +99,12 @@ again: the law closes again where the face meets the pawl). Its case runs
 since 1.27.0, at its step and at half of it. A law with friction is
 scaled by the heavier of its two coordinates' masses, and a catch on a
 face past the jam sticks where the slip would turn the law's push around
-(`model.md`, "A catch past the jam").
+(`model.md`, "A catch past the jam"). One waits for a fix of 1.27.0's
+(GitHub #10, found in 1.21.0): a lossy mesh under a drag at a reversal
+(a self-locking worm turning a table that carries a weight and a
+bearing's drag, the motor starting against the load the worm holds).
+The fix was tried and not kept, and `model.md`'s "A lossy mesh under a
+drag" says what the run does and where it stops.
 
 A mechanism may wait for more than one capability, and its row then
 names each, joined by "and". None does today: the snap-fit, which once
@@ -130,8 +135,9 @@ rocker's first reversal, runs since 1.21.1. None waits so today: the
 wringer's gear did, its law opening and closing hundreds of times where
 it should close once and stay closed, until 1.27.0. A mechanism may also stop where it should run: its
 row waits for the fix, and the test suite holds that the run stops on
-the row its case names. None does today: the recliner's pawl waited so,
-its run stopping on the ratchet's law row, until 1.27.0. Each case's own
+the row its case names. The recliner's pawl waited so, its run stopping
+on the ratchet's law row, until 1.27.0. The worm turntable waits so, its
+run stopping on the worm's mesh loss row as the motor starts. Each case's own
 numbers, the answer and what the run gives, are in its test.
 
 ## The catalogue
@@ -164,6 +170,7 @@ against a damper onto a pad.
 | a rack and pinion | none | `coupling_rack` | runs |
 | a worm drive that will not back-drive | none | `coupling_worm` | runs |
 | gears reversing through their backlash | none | `coupling_backlash` | runs |
+| a self-locking worm turntable whose table carries a weight and a drag, its motor started against the load the worm holds | a lossy mesh under a drag at a reversal | `coupling_lossy_drag_reversal` | waits for a lossy mesh under a drag at a reversal |
 | two gears on a swinging arm | none | `coupling_arm` | runs |
 | a load that runs its gear backwards, slowed by the mesh's loss | none | `coupling_backdrive` | runs |
 | a train of three gears: its speed and its torque | none | `coupling_train` | runs |

@@ -2486,8 +2486,11 @@ fn runners_leave_every_scene_before_them_byte_identical() {
 /// AM.9 adds #36's, the same way: `contact_driven_slip` (a contact between a velocity-driven
 /// slide and a slide across it, and a cord between two fixed bodies).  Rung AM.10 adds #35's,
 /// the same way: `screw_contact_heavy` (a contact at a motor-turned screw's tip on a loaded
-/// slide, and a cord between two fixed bodies).
-const EXHIBIT_CASES: [&str; 25] = [
+/// slide, and a cord between two fixed bodies).  Rung AM.11 adds #10's, its full scene re-cut
+/// (its meshes and magnet dropped, 0.3 s), on `RED` ([`RED_READ`]): `coupling_lossy_drag_reversal`
+/// (a lossy coupling at backlash, a motor with a duty table, a joint drag, a `fixed` body on a
+/// hinge and a cord between two fixed bodies).
+const EXHIBIT_CASES: [&str; 26] = [
     "belt_hold_slip",
     "contact_border_drop",
     "contact_coplanar_four",
@@ -2501,6 +2504,7 @@ const EXHIBIT_CASES: [&str; 25] = [
     "coupling_brake_rest",
     "coupling_catch_loss",
     "coupling_idle_band",
+    "coupling_lossy_drag_reversal",
     "dead_point_rub",
     "determined_pair_at_bound",
     "determined_rest_fine_step",
@@ -4599,7 +4603,10 @@ fn a_belt_raises_the_version_written() {
 /// Rung AM.3b: `law_gear_steady` left (a closed law's follower's stuck
 /// tangent kept first, a tangent at its bound clamped, a law in a cycle of
 /// stuck rows holding its gap), and the list is empty again.
-const RED_READ: [&str; 0] = [];
+/// Rung AM.11 (1.27.0): #10's worm turntable ([`EXHIBIT_CASES`]) is on `RED` and reads (its run
+/// stops on its mesh's loss row), so its scene is walked; it leaves this list in the commit that
+/// takes it off `RED`.
+const RED_READ: [&str; 1] = ["coupling_lossy_drag_reversal"];
 
 /// AB.1's skip lifted: each [`RED_READ`] case is on `RED`, reads, and is
 /// written as a fixed point; every other `RED` case is still refused by

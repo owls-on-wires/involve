@@ -3233,8 +3233,44 @@ it makes; below, the regularized step takes it, and where that fails
 too the run stops, both attempts named: a worm turntable with a drag on
 its table runs its minimal so since 1.24.0 (its drag's row the
 determined one, "A row whose rate the other rows fix" in "Friction at a
-joint"), and its full scene still stops when its table first overhauls
-the worm.
+joint"), and its full scene still stops, past its regularized steps,
+on the corner below.
+
+**A lossy mesh under a drag.** A self-locking mesh whose `body_b`
+carries a `drag` can stop the run at a reversal of the mesh's torque,
+the stop naming the mesh's loss row "at its friction's corner" ("The
+step"). The issues' worm turntable cut to its motor's start is the
+case (`tests/ladders/coupling_lossy_drag_reversal/`, on the ladder's
+red list). The mesh holds the table's slug at the top of its band, the
+slug's weight a moment G about the table's axis, and the motor's duty
+rises from nothing at 0.2 s to 0.6 at 0.25 s, its torque T at rest the
+motor's `stall_torque` times the duty. The worm's friction holds it
+while `T + |ratio lam|` is within `c |ratio lam|` (`c = 1 / eta - 1`). Past
+that the worm's row stands at its bound and the drag's row is the one
+that holds the rate ("A row whose rate the other rows fix": a row at
+its bound holds none), and the step's split of the load between the
+mesh and the drag, which the rigid model leaves free, loads the drag
+the way the slug pulls: the mesh carries `|lam| = T / ((c - 1) |ratio|)`,
+more than the slug, so that the worm's bound keeps up with the motor.
+That lasts while the drag is within its own bound D, up to `T = (c - 1)
+|ratio| (G + D)`: with the case's drag of 0.003 N m at 0.2014626 s, and
+at a third of that drag at 0.2012404 s. There no stuck answer is left. The answers
+that are left, the worm slipping with the drag turned round (a negative
+inertia, as in the paragraph above) or the mesh jamming within the
+step, are each a jump Newton does not make from where it stands, and it
+stalls on the loss row where its stick and its slip leave the same
+residual: the run stops at 0.201463 s (at the smaller drag at 0.201240
+s), its regularized step failing on the same row. Neither the tolerance
+nor the step settles it: at ten or a hundred times the default
+`newton_tol`, or at a quarter or a tenth of the step, the run stops
+within a millisecond of it, on the same row. Without the drag the case
+runs to its end, and so it does at an efficiency of 0.4. The turntable's
+full scene, its magnet holding the table at the start, reaches the same
+corner later, past its regularized steps. What runs is a scene changed: the drag removed or moved to
+the worm's joint, or the efficiency raised. A start of the step at the
+jam (tried in 1.27.0) took the case past its first reversal only for its
+regularized steps to rattle the table in its band with the worm
+unloaded, which is not the mechanism, so it was not kept.
 
 **What is refused.** The reader refuses by name (exit 65,
 `scene-format.md`'s rules): a coupling whose body has no joint
@@ -3266,6 +3302,9 @@ Proved by: `every_ladder_case_holds` (the coupling cases:
 `tests/ladders/coupling_hoist/`, `tests/ladders/coupling_idle_band/`,
 `tests/ladders/coupling_rack/`, `tests/ladders/coupling_train/`,
 `tests/ladders/coupling_worm/`),
+`a_lossy_mesh_under_a_drag_stops_where_its_bound_ends_the_stuck_answer`
+and `a_loss_row_stalled_at_its_boxs_corner_names_the_corner` (a lossy
+mesh under a drag),
 `a_coupling_at_backlash_zero_is_the_equality_and_takes_no_least_norm_direction`,
 `a_couplings_jacobian_blocks_are_their_rows_central_difference_in_each_piece`,
 `a_coupling_rack_written_slide_first_is_the_same_mesh`,
@@ -4048,7 +4087,19 @@ force to zero in one step, so a last iterate still carrying all of it
 has the row read open with the load it was given engaged: the rows'
 active set has not settled. Its ratio to its floor would be the load
 over a few doubles of itself, about 1e15 whatever the row, which says
-nothing ("Choosing `newton_tol`" below). A stop
+nothing ("Choosing `newton_tol`" below). Since 1.27.0 too a coupling's
+loss row stalled at the corner of its friction's box says so in place
+of the ratio: `residual R, at its friction's corner (its stick and its
+slip leave the same residual, body "A" turning): a lossy mesh past its
+bound with a friction on its other side, which neither newton_tol nor a
+smaller step settles (docs/model.md, "A lossy mesh under a drag")`.
+That is the loss row of a mesh whose `body_a` is free, its residual its
+stick side's (`body_a`'s rate times the row's mass over the step) or its
+slip side's (its force past its bound) to the bit, `body_a` not at rest,
+and its trial force at its bound within a tenth of that residual: there
+the two sides differ by that much alone, so neither is the step's
+answer, and the ratio, a rate's or a force's over a few doubles of it,
+says nothing either ("A lossy mesh under a drag" in "Couplings"). A stop
 whose solve failed before Newton stalled says only the first clause, up to `h = H s`. The step it
 fails at is the step over 2 to the `solver.halvings` (8), whatever the
 step is, so a shorter `tendons.settings.step` does not help a step that
@@ -4108,8 +4159,10 @@ trial force at its bound to the last double, where the row's stick side
 the worm still turning. The stop names the stick side, a rate's
 residual, whose ratio to its floor is about 1e15 by the same arithmetic
 (the rate over a few doubles of itself), so the ratio says nothing there
-either; at ten, a hundred and a thousand times the default tolerance the
-run stops sooner, on the same row.
+either, and since 1.27.0 the stop says the corner instead (the message
+above); at ten, a hundred and a thousand times the default tolerance the
+run stops sooner, on the same row. What the mesh does there is "A lossy
+mesh under a drag" ("Couplings").
 
 A stop's or a contact's row that the arithmetic cannot resolve to
 `newton_tol` is not halved for it (since 1.24.0), nor a loop's (a pin's
@@ -4182,6 +4235,9 @@ run to its end),
 `a_row_stalled_with_its_whole_load_names_an_active_set_cycle` (a law
 row and a coupling loss row stalled with their whole loads, said as an
 active-set cycle with its two remedies),
+`a_loss_row_stalled_at_its_boxs_corner_names_the_corner` (a coupling's
+loss row stalled at its box's corner, said as the corner with the
+section that says what the mesh does),
 `stall_row_reads_the_cycle_on_the_rows_own_load` (the stop's own path
 reading the row's load from the iterate, row for row),
 `the_counterweight_pushed_at_0_7_s_runs_to_its_end`,
