@@ -2545,17 +2545,34 @@ motion as the loop's rows (GitHub #22's case, there a contact's pad).
 retired: a law's friction keeps its stick in any loop, and the run
 settles #22's contact case rigidly ("Closed loops", "A dead point with
 friction on the loop").
-A follower seated on a
-steep face at a fine step can stop the run: the face's line reads q_a
-only to its slope times the spacing of doubles at q_a, and where that is
-coarser than the step's own reach on the row (its `newton_tol`, by
-default `solver.newton_tol_default` (1e-8), times its row's own scale,
-"The step") the row opens and
-closes from one iterate to the next and the step does not converge.
-`escapement_strike`'s wheel, its face's slope 40, stops so at a step a
-hundredth of its scene's: "the step does not converge at h = 3.91e-09
-s" at t = 0.432736 s, the run's error by name, not a silent miss; at its
-scene's step and at a tenth of it, it runs.
+**A follower held at a fine step.** A law's row is its gap over its own
+scale ("The step"), and the gap, `s (q_b - f(q_a))`, resolves no finer
+than one double of q_b, one of the line's value and one of q_a times
+the line's slope: a steep face read far from zero resolves coarsely,
+and the spacing of doubles doubles with each binade the driver turns
+through. Below the step where that resolution over the row's scale
+reaches the tolerance, `h_c = sqrt(m |f'| ulp(q_a) / newton_tol)` (m
+the mass the row moves, `newton_tol` by default
+`solver.newton_tol_default` (1e-8)), no Newton brings the row under
+`newton_tol` but by chance, and each halving makes it four times
+coarser. Until 1.27.0 such a step went down the halving tree, and where
+the follower was carried into a convex knot the run stopped at its
+floor: there both of the law's rows engage, and the two lines, each
+computed from its own knot (across the period's wrap at a tooth's
+foot), meet only to the steeper one's resolution, so the row on the
+shallow line could stand at many times its own. The
+escapement of `escapement_strike`'s scene at a hundredth of its step, a third of
+its crossover (the face's slope 40, the wheel past one radian), stopped
+so where the pallet carried the wheel into the second foot, five ninths
+of the way through its run.
+Since 1.27.0 a law's engaged rows are among the rows a stalled step is
+accepted with at their float floor at any depth ("The step"), and at a
+knot with both rows engaged each row's reach is both lines' together:
+the escapement at that step runs to its end, its strikes as at its
+scene's step, no step halved (`law_fine_step`: the same mechanism at a
+step under its crossover, derived from its scene, which 1.26.0 stopped
+at its first foot). The price is the stalled Newton's iterations on
+each such step, as for a contact's coarse row.
 
 **What it writes.** `tendon.npz`'s `law_force` (b's unit), `law_reaction`
 (a's), `law_gap` (b's), `law_opens` and `law_closes` (the spells so far,
@@ -2576,7 +2593,9 @@ closed, its reach its own row's), `tests/ladders/cam_lift/`, `tests/ladders/cam_
 closed form: the lift curve, the lift-off speed run just under and just
 over, the ratchet holding its load, the clicks counted against the turn,
 the wedge's push with friction), `tests/ladders/soft_jam/` (a wheel arriving at a holding face past the jam angle, stopped at the
-face's top by the regularized step),
+face's top by the regularized step), `tests/ladders/law_fine_step/`
+(the strike's escapement held at its feet at a step under its law
+row's crossover, run to its end),
 `the_jam_holds_across_its_loads_friction_and_grids` (the same jam at the
 loads, friction and frame rates the knot's earlier rules stopped at),
 `soft_law_friction_at_a_knot_rides_the_row_the_step_enters` and
@@ -3932,7 +3951,12 @@ run stops sooner, on the same row.
 
 A stop's or a contact's row that the arithmetic cannot resolve to
 `newton_tol` is not halved for it (since 1.24.0), nor a loop's (a pin's
-or a slot's, whose reach is its two world points' doubles alone). Its row is its gap over
+or a slot's, whose reach is its two world points' doubles alone), nor
+since 1.27.0 a law's (its gap resolves to one double of
+q_b, of the line's value and of q_a times the line's slope, and at a
+knot where both of its rows are engaged each row's to both lines'
+together, the two lines meeting only as finely as the coarser
+resolves; "Laws between joints", "A follower held at a fine step"). Its row is its gap over
 its own scale (the step squared over the mass it moves, "A row's scale"
 above), and the gap resolves to no finer than one double of each world
 point it is measured between and one double of each coordinate those
@@ -3984,6 +4008,9 @@ Proved by: `the_step_defaults_are_the_solvers`,
 gearbox's gears at their bands' edges, no step halved), `tests/ladders/law_pin_lay/` (GitHub #25's law held closed beside a pin laid open, no step
 halved), `tests/ladders/contact_dog_catch/` (GitHub #28's dog clutch caught after tens of radians, its contact row
 coarser than the tolerance, the dog's force against the closed form),
+`tests/ladders/law_fine_step/` (an escapement at a step under
+its law row's crossover, the wheel carried into each foot and held,
+run to its end),
 `a_gap_rows_reach_counts_each_coordinates_double_times_its_rate`, `a_pins_and_a_slots_jacobian_blocks_are_their_rows_central_difference`
 (each loop row's own gam, its Jacobian exact),
 `a_coupling_at_backlash_zero_is_the_equality_and_takes_no_least_norm_direction`
