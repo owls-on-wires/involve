@@ -165,8 +165,8 @@
    0,
    -9.81
   ],
-  "duration": 0.25,
-  "output_rate": 1000,
+  "duration": 0.2,
+  "output_rate": 200,
   "contacts": [
    {
     "name": "shelf",

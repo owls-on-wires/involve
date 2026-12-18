@@ -105,10 +105,12 @@ self-locking worm turning a table that carries a weight and a bearing's
 drag, the motor starting against the load the worm holds). The fix was
 tried in 1.27.0 and not kept, and `model.md`'s "A self-locking mesh
 driven past its hold" says what the run does and where it stops, with
-the drag or without it. One more waits for a fix (GitHub #29, found in
-1.21.0): a handover between faces of bodies that move apart (a can
-rolled from a shelf onto a vending machine's trap door, its plate laid
-flush with the shelf and its hinge under the plate).
+the drag or without it. One more was a fault found in 1.21.0 (GitHub #29):
+a handover between faces of bodies that move apart (a can rolled from a
+shelf onto a vending machine's trap door, its plate laid flush with the
+shelf and its hinge under the plate). Its case runs since 1.27.0: the
+shelf carries the can until its band passes the shelf's border, and the
+door from there (`model.md`, "A handover between faces").
 
 A mechanism may wait for more than one capability, and its row then
 names each, joined by "and". None does today: the snap-fit, which once
@@ -210,7 +212,7 @@ against a damper onto a pad.
 | a wheel braked to rest with a drag on each part it turns (a bicycle's wheel, its bike and its odometer), then held against a hill: each drag slipping at its bound while it rolls, and at rest the brake's friction carrying the hill alone, each drag nothing | none | `coupling_brake_rest` | runs |
 | a box on four coplanar pads riding a tray an angle table tilts: each pad's share of the load and of the friction at the load's centre, level and held tilted | none | `contact_coplanar_four` | runs |
 | a can rolled from a shelf onto a plate laid flush with it: the shelf's load handed to the plate, shared half and half where the two overlap | none | `contact_coplanar_handover` | runs |
-| a can rolled from a shelf onto a trap door laid flush with it and hinged under it: the shelf carrying the can until its band passes the shelf's border, the door from there | a handover between faces of bodies that move apart | `contact_handover_hinged` | waits for a handover between faces of bodies that move apart |
+| a can rolled from a shelf onto a trap door laid flush with it and hinged under it: the shelf carrying the can until its band passes the shelf's border, the door from there | none | `contact_handover_hinged` | runs |
 | a box on four pads twisted by a couple: held by the pads' friction under a small one, each pad's share of the twist, and spun by a larger, each pad sliding at its friction's full share | none | `contact_coplanar_twist` | runs |
 | a box on four pads of two frictions riding a tray an angle table tilts: no pad carrying more friction than its own, the box held where the pads' frictions together hold it | none | `contact_coplanar_mixed_mu` | runs |
 | the same box with one pad's face turned 45 degrees from the others': no pad carrying more friction than its own along its own face's directions | none | `contact_coplanar_frames` | runs |

@@ -609,17 +609,16 @@ fn moves(md: &Model, b: usize) -> bool {
 ///   tighter tolerances leave apart (normals within [`COPLANAR_ANGLE`] but
 ///   not within the patch's, pads off one plane of their body by more than
 ///   `GAP_HOLD`, or contacts written each way round between the two bodies).
-/// - `contacts <a>|<b>: handover` (GitHub #29, #25's faces side): one patch
-///   (`body_a` and `guide_a`) in contact with two different faces whose
-///   normals are within [`COPLANAR_ANGLE`] and whose planes are within
-///   [`COPLANAR_OFFSET`]: where the patch passes from one to the other,
-///   both hold it along one normal, the second closing by grazing at the
-///   first's border.  Since 1.24.0 (rung AI.8) the step holds the face whose
-///   border the patch is past open while the other carries it, and makes the
-///   two one patch over both (`involve_tendon::solver::patch::handed_over`),
-///   where the two faces are on one body pair (a fixed body the world): #29's
-///   can runs, and such a handover is not warned; faces on two bodies that
-///   move apart (#25's plate on its hinged trap) still are.
+/// - `contacts <a>|<b>: handover` (GitHub #29, #25's faces side), retired at rung AM.12: one
+///   patch (`body_a` and `guide_a`) in contact with two different faces whose normals are
+///   within [`COPLANAR_ANGLE`] and whose planes are within [`COPLANAR_OFFSET`], the second
+///   closing by grazing at the first's border.  Rung AI.8's step took such a handover where
+///   the two faces were on one body pair and the rule warned of the rest (faces on two bodies
+///   that move apart, #25's plate on its hinged trap); since rung AM.12 the step takes it on
+///   any pair (`involve_tendon::solver::patch::handed_over`, whose tolerances are the rule's,
+///   `the_coplanar_tolerances_are_the_steps_handover_tolerances`), #29's full scene and #25's
+///   faces run past it, and a WARN predicting a stop the step no longer makes is a wrong one
+///   (the owner's rule since AI.6), so none is written.
 ///
 /// None judges whether the configuration comes to pass in the run (the
 /// part moving enough, the patch reaching the border): each WARN says so.
@@ -773,60 +772,8 @@ pub fn several(scene: &Scene, s: &Stroke, found: &mut Findings) {
             .severity(count(best.len())),
         );
     }
-
-    // handover (#29, #25): one patch on two faces, pairwise
-    for i in 0..n {
-        for j in i + 1..n {
-            let (ci, cj) = (&md.contacts[i], &md.contacts[j]);
-            let ((ai, bi), (aj, bj)) = (guides(i), guides(j));
-            if ci.a != cj.a || ai != aj || (ci.b == cj.b && bi == bj) {
-                continue;
-            }
-            let (Some((oi, ni)), Some((oj, nj))) = (
-                plane(&ci.pb.at(&rest.poses[ci.b])),
-                plane(&cj.pb.at(&rest.poses[cj.b])),
-            ) else {
-                continue;
-            };
-            let (tilt, offset) = (angle(ni, nj), dot(ni, sub(oj, oi)).abs());
-            if tilt > COPLANAR_ANGLE || offset > COPLANAR_OFFSET {
-                continue;
-            }
-            // a handover the step takes on one body pair (rung AI.8): not warned
-            if involve_tendon::solver::patch::handed_over(md, i, j, &rest.poses) {
-                continue;
-            }
-            found.add(
-                Finding::new(
-                    Level::Warn,
-                    Class::Stop,
-                    format!("contacts {}|{}: handover", ci.name, cj.name),
-                    format!(
-                        "near-coplanar handover faces: {}.{ai} meets {}.{bi} and {}.{bj}, \
-                         whose normals are {tilt:.3e} rad apart (within {COPLANAR_ANGLE:e}) and \
-                         whose planes are {offset:.3e} m apart (within {COPLANAR_OFFSET:e}) at \
-                         the lay; where the patch passes from one face to the other both hold \
-                         it along one normal, the second closing by grazing at the first's \
-                         border, and the step may not converge there (GitHub #29, #25). Not \
-                         judged: whether the patch reaches the border. {}",
-                        body(ci.a),
-                        body(ci.b),
-                        body(cj.b),
-                        fallback::words(Reach::Normal, md.strict)
-                    ),
-                )
-                .body(body(ci.a))
-                .adjust(
-                    "tilt the second face so the two planes cross inside both faces' extents \
-                     (1e-4 rad ran in #29's probes, and 3e-5 rad), or no friction on either \
-                     contact (#29's minimal with both frictionless ran, the part sliding over), \
-                     or make the two one face"
-                        .into(),
-                )
-                .severity(offset),
-            );
-        }
-    }
+    // (rung AM.12) the handover's rule (#29, #25) retired: the step hands a patch over
+    // between two near-coplanar faces on any bodies (`involve_tendon::solver::patch::handed_over`)
 }
 
 #[cfg(test)]
@@ -1419,7 +1366,8 @@ mod tests {
 
     /// #29's minimal with its plate's body on a hinge of its own (about the
     /// shelf's v, at the plate's point): its face then on a body that moves
-    /// apart from the shelf's, as #25's plate on its hinged trap.
+    /// apart from the shelf's, as #25's plate on its hinged trap (warned until
+    /// rung AM.12, whose step hands the can over on any pair).
     fn plate_hinged() -> Scene {
         let mut sc = several_scene("contact/handover");
         let b = sc.bodies.iter_mut().find(|b| b.name == "Plate").unwrap();
@@ -1438,29 +1386,26 @@ mod tests {
     /// solves #23's four pads as one patch and hands #29's can from the shelf
     /// to the plate, both of which run, so neither minimal is warned (the
     /// owner's rule since AI.6: a finding that predicts a stop the step no
-    /// longer makes is a wrong one); the rules still warn of the sets the
+    /// longer makes is a wrong one); the coplanar rule still warns of the sets the
     /// step leaves apart, held here by #23's fourth pad raised off the others'
-    /// plane by half `COPLANAR_OFFSET` and #29's plate on a hinge of its own.
+    /// plane by half `COPLANAR_OFFSET`.  Since rung AM.12 the step hands the can
+    /// over between faces on two bodies that move apart too, and the handover's
+    /// rule is retired: #29's plate on a hinge of its own is not warned.
     #[test]
     fn each_several_contacts_warn_names_its_minimal_and_not_its_twin() {
         assert_eq!(
             several_regions(&several_scene("contact/friction_faces"), ": friction faces"),
             ["contacts cup_wall|cup_floor: friction faces"],
         );
-        for (warned, kind, region) in [
-            (
-                pad_raised(0.5 * COPLANAR_OFFSET),
-                ": coplanar",
-                "contacts tote_c1|tote_c2|tote_c3|tote_c4: coplanar",
-            ),
-            (
-                plate_hinged(),
-                ": handover",
-                "contacts shelf|trap: handover",
-            ),
-        ] {
-            assert_eq!(several_regions(&warned, kind), [region], "{region}");
-        }
+        assert_eq!(
+            several_regions(&pad_raised(0.5 * COPLANAR_OFFSET), ": coplanar"),
+            ["contacts tote_c1|tote_c2|tote_c3|tote_c4: coplanar"],
+        );
+        assert_eq!(
+            several_regions(&plate_hinged(), ": handover"),
+            Vec::<String>::new(),
+            "the plate on a hinge of its own"
+        );
         for (clean, kind) in [
             ("contact/friction_face_one", ": friction faces"),
             ("contact/coplanar_four", ": coplanar"),
@@ -1505,41 +1450,33 @@ mod tests {
         add(across, add(scale(pn, n2), scale(pu, u2)))
     }
 
-    /// The handover's two thresholds straddled from #29's minimal with its
-    /// plate on a hinge ([`plate_hinged`]: a handover the step does not take
-    /// since rung AI.8, its two faces on two bodies that move apart; its
-    /// plate and its shelf one plane through the same point): the plate's
-    /// face turned about that point by half and twice [`COPLANAR_ANGLE`]
-    /// (its offset there still 0), and its body moved along the shelf's
-    /// normal by half and twice [`COPLANAR_OFFSET`]; the first of each
-    /// pair warned, the second not.  The coplanar rule's offset likewise:
-    /// #23's fourth pad raised by half and twice it, its gap then that far
-    /// from the other three's; laid on their plane, the four are one patch
-    /// and not warned.
+    /// The coplanar rule's offset straddled: #23's fourth pad raised by half
+    /// and twice [`COPLANAR_OFFSET`], its gap then that far from the other
+    /// three's; laid on their plane, the four are one patch and not warned.
+    /// (Until rung AM.12 the handover's two thresholds were straddled here too,
+    /// from #29's minimal with its plate on a hinge; the step takes that
+    /// handover since, its rule is retired, and the plate is warned at no
+    /// tilt or offset within or past them.)
     #[test]
     fn the_coplanar_thresholds_are_straddled_by_their_constants() {
         let base = plate_hinged();
-        let tilted = |th: f64| {
+        for th in [0.5 * COPLANAR_ANGLE, 2.0 * COPLANAR_ANGLE] {
             let mut sc = base.clone();
             let (_, n, u) = face_of(&mut sc, "Frame", "shelf");
             let (n, u) = (*n, *u);
             let (_, pn, pu) = face_of(&mut sc, "Plate", "plate");
             *pn = turn(*pn, n, u, th);
             *pu = turn(*pu, n, u, th);
-            several_regions(&sc, ": handover").len()
-        };
-        assert_eq!(tilted(0.5 * COPLANAR_ANGLE), 1);
-        assert_eq!(tilted(2.0 * COPLANAR_ANGLE), 0);
-        let moved = |d: f64| {
+            assert_eq!(several_regions(&sc, ": handover").len(), 0, "turned {th}");
+        }
+        for d in [0.5 * COPLANAR_OFFSET, 2.0 * COPLANAR_OFFSET] {
             let mut sc = base.clone();
             let (_, n, _) = face_of(&mut sc, "Frame", "shelf");
             let n = *n;
             let b = sc.bodies.iter_mut().find(|b| b.name == "Plate").unwrap();
             b.position = involve_geom::num::add(b.position, scale(d, n));
-            several_regions(&sc, ": handover").len()
-        };
-        assert_eq!(moved(0.5 * COPLANAR_OFFSET), 1);
-        assert_eq!(moved(2.0 * COPLANAR_OFFSET), 0);
+            assert_eq!(several_regions(&sc, ": handover").len(), 0, "moved {d}");
+        }
         let raised = |d: f64| several_regions(&pad_raised(d), ": coplanar").len();
         assert_eq!(raised(0.0), 0);
         assert_eq!(raised(0.5 * COPLANAR_OFFSET), 1);

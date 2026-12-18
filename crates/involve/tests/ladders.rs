@@ -1810,15 +1810,15 @@ impl Case for ContactCoplanarHandover {
 
 /// GitHub #29's full scene re-cut (rung AM.12; triage 0033, scene 100's vending machine): its
 /// trap kept on its hinge, so the shelf's and the plate's faces are on two bodies that move
-/// apart, its meshes, coin, gear train, spiral, pusher and bin dropped (`--no-check`), at 1000
-/// frames a second.  The `Can` (the exhibit's free 0.0598 kg solid cylinder, its `band` of
+/// apart, its meshes, coin, gear train, spiral, pusher and bin dropped (`--no-check`), at 200
+/// frames a second (the examples' runs' cap, `files.rs`'s, left room for one this size).  The `Can` (the exhibit's free 0.0598 kg solid cylinder, its `band` of
 /// radius 16 mm) rolls from rest, its line 8 mm behind the shelf's front border, down the
 /// `shelf` of the fixed `Frame` (sloping at 0.149 rad) onto the `plate` of `Trap`, the
 /// exhibit's 28.8 g door on a `hinge` about y 20 mm under the plate's point, held shut by its
 /// magnet `latch`, its seat `seat` (a bumper whose preload balances the magnet) and its
 /// `opener` joint spring, all three the exhibit's.  The plate lies in the shelf's plane and
 /// overlaps it by 2 mm; contacts `shelf` and `trap`, mu 0.3 each; a cord `tie` between `Frame`
-/// and a fixed `Post` for the tendon mode.  The run is cut at 0.25 s, before the can's moment
+/// and a fixed `Post` for the tendon mode.  The run is cut at 0.2 s, before the can's moment
 /// on the plate lifts the trap off its seat (0.315 s, the magnet's release): a part on a door
 /// that swings open is not the handover.  On the base (1.26.0's step and the batch's rungs
 /// before AM.12) the run stopped at 0.110766 s, the band's line 1.07 micrometres short of the
@@ -1839,18 +1839,22 @@ impl Case for ContactCoplanarHandover {
 ///   (I + m R^2)`, each force within twice `newton_tol`; and the can's speed down the slope
 ///   `a t`, within `t newton_tol / m`;
 /// - **the handover**, at the crossing: the shelf's one `contact_open` and the trap's one
-///   `contact_close`, each at the first step's end at or after `t_out` (the scene's step,
-///   within the events' microsecond), and no other event of either contact over the run.
+///   `contact_close`, each written at the first frame at or after the end of the step that
+///   carries the line past `t_out` (the first step's end at or after it), within the events'
+///   microsecond, and no other event of either contact over the run.
 ///
 /// Static.
 struct ContactHandoverHinged;
 
 impl ContactHandoverHinged {
-    /// The handover's step end: the first step's end at or after `t_out`.
+    /// The handover's event time: the step that carries the band's line past the shelf's border
+    /// ends at the first step's end at or after `t_out`, and its events are written at the
+    /// first frame at or after that.
     fn crossing(scene: &Json) -> f64 {
         let (_, _, _, ts, _) = ContactCoplanarHandover::roll_onto(scene, "Trap");
         let h = step_of(scene);
-        (ts[1] / h).ceil() * h
+        let rate = num(path(scene, &["scenario", "output_rate"]));
+        ((ts[1] / h).ceil() * h * rate).ceil() / rate
     }
 
     /// The two frames read: halfway to the plate, halfway across the overlap.
@@ -1914,7 +1918,7 @@ impl Case for ContactHandoverHinged {
         for what in ["the shelf's open", "the trap's close"] {
             ex.push(Expected {
                 quantity: label(format!(
-                    "{what} at the first step's end past the crossing: {at:.6} (s)"
+                    "{what} at the first frame past the crossing's step: {at:.6} (s)"
                 )),
                 value: at,
                 tol: 1e-6,
@@ -1958,6 +1962,144 @@ impl Case for ContactHandoverHinged {
             .sum::<usize>();
         got.push(all as f64 - 3.0);
         got
+    }
+}
+
+/// A variant of [`ContactHandoverHinged`]'s plate (rung AM.12's bound, `docs/model.md`, "A
+/// handover between faces"): its back border moved to `u0` along its u (the shelf's border at
+/// 0, the case's at -2 mm, a positive `u0` a gap between the faces), its face raised along its
+/// normal by a length (below the shelf where negative), or turned about its v by an angle.
+#[derive(Clone, Copy, Debug)]
+enum Plate {
+    BackAt(f64),
+    Raised(f64),
+    Turned(f64),
+}
+
+impl Plate {
+    fn scene(self, base: &Json) -> Json {
+        let mut sc = base.clone();
+        let Json::Array(bs) = path_mut(&mut sc, &["bodies"]) else {
+            panic!("the case's bodies")
+        };
+        let trap = bs
+            .iter_mut()
+            .find(|b| b.get("name").and_then(Json::as_str) == Some("Trap"))
+            .unwrap_or_else(|| panic!("the trap"));
+        let Json::Array(gs) = path_mut(trap, &["guides"]) else {
+            panic!("the trap's guides")
+        };
+        let face = &mut gs[0];
+        let (normal, along) = (v3(path(face, &["normal"])), v3(path(face, &["u"])));
+        match self {
+            Plate::BackAt(u0) => *path_mut(face, &["u0"]) = Json::Float(u0),
+            Plate::Raised(by) => {
+                let point = add(v3(path(face, &["point"])), scale(by, normal));
+                *path_mut(face, &["point"]) = jv3(point);
+            }
+            Plate::Turned(th) => {
+                let (cos, sin) = (th.cos(), th.sin());
+                *path_mut(face, &["normal"]) = jv3(sub(scale(cos, normal), scale(sin, along)));
+                *path_mut(face, &["u"]) = jv3(add(scale(cos, along), scale(sin, normal)));
+            }
+        }
+        sc
+    }
+}
+
+/// Rung AM.12's bound on the handover (`docs/model.md`, "A handover between faces"; GitHub #29,
+/// #25's faces): [`ContactHandoverHinged`]'s scene with its plate varied ([`Plate`]).  The two
+/// faces must meet or overlap: overlapping by half a millimetre, meeting at the shelf's border,
+/// and parted by `solver.stop_past` (1e-6 m, the drawn mechanism's resolution) each runs, the
+/// shelf let go in the frame of the crossing as in the case; parted by ten times that and by a
+/// hundred, each stops, between the step where the band's line reaches the shelf's border and
+/// the one where it reaches the plate's (the band rounds the shelf's corner toward a face that
+/// is not yet under it).  Within the coplanar tolerance the faces are one plane to the step:
+/// the plate laid half `solver.stop_past` above the shelf and below it, 3.955e-10 m below it
+/// (#25's faces, written to nine digits), and turned by half `solver.gap_hold` over
+/// `solver.stop_past` (the patch's parallel tolerance at its point) either way, each runs.
+/// The page quotes the gap that stops.
+#[test]
+fn a_hinged_handover_runs_where_its_faces_meet_and_stops_across_a_gap() {
+    let name = "contact_handover_hinged";
+    let page = std::fs::read_to_string(involve_testkit::repo_root().join("docs/model.md")).unwrap();
+    let page = page.split_whitespace().collect::<Vec<_>>().join(" ");
+    let base = read_json(&folder(name).join("scene.json"));
+    let (past, hold) = (limit("stop_past"), limit("gap_hold"));
+    let h = step_of(&base);
+    let (_, _, a, ts, _) = ContactCoplanarHandover::roll_onto(&base, "Trap");
+    let u0 = |sc: &Json| {
+        let (_, _, _, ts, _) = ContactCoplanarHandover::roll_onto(sc, "Trap");
+        ts[0]
+    };
+    let run = |p: Plate, tag: &str| {
+        let sc = p.scene(&base);
+        let path_ = write_scene(&sc, tag);
+        let out = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), &format!("ladders-{tag}"));
+        let o = Command::new(BIN)
+            .arg("run")
+            .arg(&path_)
+            .arg("--out")
+            .arg(&out)
+            .arg("--no-pack")
+            .args(flags(name))
+            .output()
+            .expect("the binary runs");
+        let events = std::fs::read_to_string(out.join("events.csv")).unwrap_or_default();
+        let _ = std::fs::remove_dir_all(&out);
+        (sc, o, events)
+    };
+    let runs = [
+        Plate::BackAt(-0.0005),
+        Plate::BackAt(0.0),
+        Plate::BackAt(past),
+        Plate::Raised(0.5 * past),
+        Plate::Raised(-0.5 * past),
+        Plate::Raised(-3.955e-10),
+        Plate::Turned(0.5 * hold / past),
+        Plate::Turned(-0.5 * hold / past),
+    ];
+    for (i, p) in runs.into_iter().enumerate() {
+        let (sc, o, events) = run(p, &format!("handover-runs-{i}"));
+        let said = String::from_utf8_lossy(&o.stderr);
+        println!("{p:?}: exit {:?}", o.status.code());
+        assert_eq!(o.status.code(), Some(0), "{p:?}: {said}");
+        let at = format!(
+            "{:.6},contact_open,Can,contact=shelf ",
+            ContactHandoverHinged::crossing(&sc)
+        );
+        assert!(events.contains(&at), "{p:?}: no {at:?} in {events}");
+    }
+    for (i, gap) in [10.0 * past, 100.0 * past].into_iter().enumerate() {
+        let (sc, o, _) = run(Plate::BackAt(gap), &format!("handover-gap-{i}"));
+        let said = String::from_utf8_lossy(&o.stderr);
+        let line = said
+            .lines()
+            .find(|l| l.contains(": stopped at t = "))
+            .unwrap_or_else(|| panic!("a gap of {gap} m: no stop: {said}"));
+        println!("a gap of {gap} m: {line}");
+        assert_eq!(o.status.code(), Some(1), "{said}");
+        let t: f64 = line
+            .split_once(": stopped at t = ")
+            .and_then(|(_, r)| r.split_once(" s:"))
+            .and_then(|(t, _)| t.parse().ok())
+            .unwrap_or_else(|| panic!("{line}"));
+        let reach = u0(&sc);
+        assert!(
+            t >= ts[1] - h && t <= reach + h,
+            "a gap of {gap} m stopped at {t} s, not between the shelf's border ({} s) and the \
+             plate's ({reach} s), a step either side (a {a} m/s^2 roll)",
+            ts[1]
+        );
+    }
+    for quoted in [
+        format!("{:.0} micrometres", 10.0 * past * 1e6),
+        "3.955e-10 m".to_string(),
+    ] {
+        assert!(
+            page.contains(&quoted),
+            "docs/model.md does not quote {quoted}"
+        );
     }
 }
 
@@ -29235,20 +29377,19 @@ const RED: &[(&str, &str, &str)] = &[
     ("coupling_lossy_drag_reversal", "a lossy mesh under a drag at a reversal", "worm"),
     // Rung AM.12 (1.27.0): #29's full scene re-cut with its trap on its hinge (triage 0033),
     // held red by its stop (exit 1 at 0.110766 s, the band's line at the plate's back border, the
-    // stop naming the momentum row of the third column's body: [`RED_STOPS`])
-    ("contact_handover_hinged", "a handover between faces of bodies that move apart", "Can"),
+    // stop naming the momentum row of the third column's body: [`RED_STOPS`]); the handover on
+    // any pair, the leaving face let go as the arriving one engages at the crossing, and it left
 ];
 
 /// The row a [`RED`] case held by its stop names (rung AM.11): the case, and the stop line's
 /// words before the third column's quoted name, `{row} of {element}`.  A case red by its stop that
 /// is not listed is a law's, `the law row of law` (rung AM.2's arm).
-const RED_STOPS: &[(&str, &str)] = &[
-    (
-        "coupling_lossy_drag_reversal",
-        "the coupling loss row of coupling",
-    ),
-    ("contact_handover_hinged", "the momentum row of body"),
-];
+/// Rung AM.12's `contact_handover_hinged` was held so by `the momentum row of body` "Can"
+/// until its fix took it off.
+const RED_STOPS: &[(&str, &str)] = &[(
+    "coupling_lossy_drag_reversal",
+    "the coupling loss row of coupling",
+)];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the
 /// bound and the records at every frame (but the [`RED`] cases', which

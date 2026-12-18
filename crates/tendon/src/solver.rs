@@ -928,6 +928,11 @@ pub struct Solver {
     /// patch's member whose point the step carried past its face's border, so that its gap
     /// rounds the border's corner while the patch's other members hold the plane.
     released: Vec<usize>,
+    /// Each contact let go at a handover's crossing (rung AM.12, `Solver::keep_handed`): the
+    /// depth (m) its face's corner may stand into the part the other face carries, the height
+    /// of its face over the other's plane at the crossing; NaN where it was not, or where its
+    /// gap has cleared since.  Empty without a contact.
+    handed: Vec<f64>,
     /// The last committed step's strains, a cable each (the damping's
     /// rate).
     eps_prev: Vec<Vec<f64>>,
@@ -2037,6 +2042,7 @@ impl Solver {
             seat: seat::Seat::default(),
             behind: vec![false; model.contacts.len()],
             rounded: vec![false; model.contacts.len()],
+            handed: vec![f64::NAN; model.contacts.len()],
             frozen_contacts: false,
             patches: Vec::new(),
             released: Vec::new(),
@@ -7640,6 +7646,9 @@ impl Solver {
             self.fk.clone_from(&ev.fk);
             // (rung AI.9) a flag set at a border kept as `Solver::keep_behind` says
             self.keep_behind(&ev);
+            // (rung AM.12) a face let go at a handover's crossing kept as `Solver::keep_handed`
+            // says
+            self.keep_handed(&ev);
         }
         // before the time moves on: the loads in the bearing's pull are read at the step's start,
         // as _commit calls _set_thrust before the time moves

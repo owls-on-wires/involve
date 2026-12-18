@@ -2490,7 +2490,7 @@ fn runners_leave_every_scene_before_them_byte_identical() {
 /// (its meshes and magnet dropped, 0.3 s), on `RED` ([`RED_READ`]): `coupling_lossy_drag_reversal`
 /// (a lossy coupling at backlash, a motor with a duty table, a joint drag, a `fixed` body on a
 /// hinge and a cord between two fixed bodies).  Rung AM.12 adds #29's full scene re-cut with its
-/// trap on its hinge, the same way, on `RED`: `contact_handover_hinged` (a free body on two
+/// trap on its hinge, the same way, on `RED` until its fix in the same rung: `contact_handover_hinged` (a free body on two
 /// contacts, a hinge held by a magnet, a bumper and a joint spring, and a cord between two
 /// fixed bodies).
 const EXHIBIT_CASES: [&str; 27] = [
@@ -4612,8 +4612,8 @@ fn a_belt_raises_the_version_written() {
 /// takes it off `RED`.
 /// Rung AM.12 (1.27.0): #29's hinged trap ([`EXHIBIT_CASES`]) is on `RED` and reads (its run stops
 /// at the plate's back border), so its scene is walked; it leaves this list in the commit that
-/// takes it off `RED`.
-const RED_READ: [&str; 2] = ["contact_handover_hinged", "coupling_lossy_drag_reversal"];
+/// takes it off `RED`, which the same rung's fix does.
+const RED_READ: [&str; 1] = ["coupling_lossy_drag_reversal"];
 
 /// AB.1's skip lifted: each [`RED_READ`] case is on `RED`, reads, and is
 /// written as a fixed point; every other `RED` case is still refused by

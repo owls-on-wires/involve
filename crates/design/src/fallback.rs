@@ -2,11 +2,12 @@
 //! (rung AI.5, goal-v1.24.0's item 6 and its decision 6: "the design check WARNs at the
 //! lay on the configurations that will need the fallback ..., naming the setting").
 //!
-//! Four WARNs judge such a configuration at the lay, each written in 1.23.1 before the
+//! Four WARNs judged such a configuration at the lay, each written in 1.23.1 before the
 //! fallback existed (rung AJ.7): a holding face past the jam angle (`law NAME: holding
 //! jam`, GitHub #19), a free body on two friction faces of a moving part (`contacts A|B:
 //! friction faces`, #21), four or more coplanar contacts (`contacts A|B|C|D: coplanar`, #23)
-//! and one patch on two near-coplanar faces (`contacts A|B: handover`, #29).  A fifth, rung
+//! and one patch on two near-coplanar faces (`contacts A|B: handover`, #29, retired at rung
+//! AM.12, below).  A fifth, rung
 //! AJ.8's loop laid at a dead point with friction on it (`loop PINS: friction of ELEMENT`,
 //! #22), was retired at rung AI.7: the determined-row rule settles #22's dead point rigidly,
 //! no step regularized, so a WARN predicting its stop was a wrong one (the owner's ruling on
@@ -26,9 +27,10 @@
 //! coplanar faces of one pair taken by the face the patch is over), and the coplanar and
 //! handover rules leave such sets unwarned (`involve_tendon::solver::patch::one_patch` and
 //! `handed_over`, the step's own predicates): #23's and #29's minimals are among the clean
-//! fixtures, and the normal reach's words stand for the sets those rules still warn of (a
-//! handover between faces of two bodies that move apart, #25's plate on its hinged trap,
-//! which still stops).  `crates/involve/tests/design.rs`'s
+//! fixtures, and the normal reach's words stand for the sets the coplanar rule still warns
+//! of.  Rung AM.12 retired the handover's rule: the step takes a handover between faces of
+//! two bodies that move apart too (#25's plate, #29's trap on its hinge), so none of it is
+//! warned.  `crates/involve/tests/design.rs`'s
 //! `the_coplanar_pads_and_the_handover_run_and_are_not_warned` holds #23's and #29's
 //! minimals to their runs through the binary, and
 //! `a_dead_point_with_friction_runs_and_is_not_warned` #22's.
@@ -111,6 +113,7 @@ mod tests {
                 f.region.ends_with(": holding jam")
                     || f.region.ends_with(": friction faces")
                     || f.region.ends_with(": coplanar")
+                    // the handover's, retired at rung AM.12: held to none
                     || f.region.ends_with(": handover")
                     // rung AJ.8's dead point, retired at AI.7: held to none
                     || f.region.contains(": friction of ")

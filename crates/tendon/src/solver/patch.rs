@@ -36,9 +36,19 @@
 //! (`Solver::contact_friction_rows`), its force against its own slip, as on 1.23.1.  The
 //! regularized fallback's step gives each member its own smooth law.
 //!
-//! A contact past its face's border whose patch is over another contact's coplanar face on
-//! the same pair is held open for the step (`Solver::border_releases`, [`handed_over`]): its
-//! gap is never under the other's.  After a step (`Solver::solve_shaped`) a patch is kept
+//! A contact past its face's border whose patch is over another contact's coplanar face is
+//! held open for the step (`Solver::border_releases`, [`handed_over`]): its gap is never under
+//! the other's less the height of its face over the other's plane.  Since rung AM.12 (GitHub
+//! #29's full scene, triage 0033, and #25's faces, triage 0029) the faces may be on any two
+//! bodies, the handover between faces of bodies that move apart (a shelf and a trap door hinged
+//! under its plate): over the overlap the face that carries the part keeps its rows and the
+//! other, on another pair, is held open (a door's own coordinate gives its row a column of its
+//! own, but its hinge under the plate's point leaves that column all but nil at the border, so
+//! its row and the shelf's are one row there); a step that carries the part past the carrying
+//! face's border is solved again with that face let go and the other engaged, the handover
+//! judged at the crossing (`Solver::crossings`); and a face let go there is kept open while
+//! its corner stands in the part (`Solver::keep_handed`), as deep as its face lay over the
+//! other's plane.  After a step (`Solver::solve_shaped`) a patch is kept
 //! where its members still meet the conditions at the step's end and the load's centre lies
 //! within [`PATCH_POINT`] of the members' hull; a member the step carried past its border is
 //! held open and the step solved again (`Counters::patch_releases`), and a patch that did not
@@ -241,12 +251,13 @@ pub fn one_patch(md: &Model, ks: &[usize], gaps: &[Gap]) -> bool {
 }
 
 /// Whether contact `k`'s patch is handed over to contact `l`'s face at `poses` (rung AI.8):
-/// the same guide of the same body (a's patch), on one body pair (a fixed body the world),
-/// their two faces in one plane (normals parallel within [`patch_parallel`] at
-/// [`PATCH_POINT`], the planes within [`PATCH_POINT`]).  Where k's patch is past its face's
-/// border and inside l's, the step holds k open (`Solver::border_releases`); where both are
-/// inside, the two are one patch.  What the design check reads to leave such a handover
-/// unwarned (`involve_design`'s handover rule).
+/// the same guide of the same body (a's patch), their two faces in one plane (normals parallel
+/// within [`patch_parallel`] at [`PATCH_POINT`], the planes within [`PATCH_POINT`]).  Where
+/// k's patch is past its face's border and inside l's, the step holds k open
+/// (`Solver::border_releases`); where both are inside, the two are one patch on one body pair
+/// (a fixed body the world), and on two pairs the face that does not carry the part is held
+/// open.  Until rung AM.12 the two faces had to be on one body pair.  What the design check
+/// reads to leave such a handover unwarned (`involve_design`'s handover rule).
 #[must_use]
 pub fn handed_over(md: &Model, k: usize, l: usize, poses: &[involve_geom::pose::Pose]) -> bool {
     let (ck, cl) = (&md.contacts[k], &md.contacts[l]);
@@ -261,7 +272,6 @@ pub fn handed_over(md: &Model, k: usize, l: usize, poses: &[involve_geom::pose::
     k != l
         && ck.a == cl.a
         && ck.pa == cl.pa
-        && pair_key(md, k) == pair_key(md, l)
         && norm(cross(nk, nl)) <= patch_parallel(PATCH_POINT)
         && dot(nk, nl) > 0.0
         && dot(nl, sub(ok, ol)).abs() <= PATCH_POINT
@@ -293,7 +303,7 @@ impl Solver {
     /// The contacts held open for the step at its start (rung AI.8; GitHub #29, exhibit 0033):
     /// a contact past its face's border (its core outside the face's extent: its gap the
     /// distance to the border less the patch's radius) whose patch, the same guide of the same
-    /// body on the same pair, is inside the extent of another contact's face lying in the same
+    /// body, is inside the extent of another contact's face lying in the same
     /// plane (normals parallel within [`patch_parallel`] at [`PATCH_POINT`], the planes within
     /// [`PATCH_POINT`]: equal to the design check's `COPLANAR_ANGLE` and `COPLANAR_OFFSET`,
     /// derived apart and held equal by its test
@@ -305,24 +315,69 @@ impl Solver {
     /// from a shelf to a coplanar plate, meets the plate's back border by grazing with a row
     /// all but parallel to the shelf's; open, the shelf carries it until the band is over the
     /// plate, where the two are one patch.
-    pub(super) fn border_releases(&self) -> Vec<usize> {
+    ///
+    /// Since rung AM.12 the other face may be on another body pair (#29's plate on its hinged
+    /// trap), and three more are held open: over the overlap, a contact inside its face whose
+    /// patch another contact on another pair carries with more normal force at the step's
+    /// start (the face that carries keeps the rows, the other's row repeating them, and with a
+    /// spring-held door the rigid face carries all: the door yields to any share); the
+    /// contacts `crossed`, carried past their borders by the step's first solve
+    /// (`Solver::crossings`), which do not carry the other face's patch open; and a contact let
+    /// go at a crossing whose corner still stands in the part (`Solver::keep_handed`).
+    pub(super) fn border_releases(&self, crossed: &[usize]) -> Vec<usize> {
         let md = &self.model;
         let ck = &self.last.ck;
         if ck.len() != md.contacts.len() {
             return Vec::new();
         }
         let poses = &self.last.joints.poses;
-        (0..ck.len())
+        let load = |k: usize| self.lk.get(k).copied().unwrap_or(0.0);
+        let mut out: Vec<usize> = (0..ck.len())
             .filter(|&k| {
                 let c = &ck[k];
-                !c.open
-                    && !c.gap.inside
+                !crossed.contains(&k)
+                    && !c.open
                     && c.gap.g.is_finite()
+                    && (self.handed_at(k).is_some()
+                        || (0..ck.len()).any(|l| {
+                            let d = &ck[l];
+                            !crossed.contains(&l)
+                                && !d.open
+                                && d.gap.inside
+                                && d.gap.g.is_finite()
+                                && handed_over(md, k, l, poses)
+                                && (!c.gap.inside
+                                    || (pair_key(md, k) != pair_key(md, l) && load(l) > load(k)))
+                        }))
+            })
+            .collect();
+        out.extend_from_slice(crossed);
+        out
+    }
+
+    /// The contacts the step's solution `ev` carried from inside their faces' extents to past
+    /// their borders while another contact on the same patch is inside a face lying in the
+    /// same plane, not a patch's member (a patch's member is read by `Solver::patch_holds`)
+    /// and not held open already: the leaving faces of a handover crossed within the step.
+    fn crossings(&self, ev: &Eval) -> Vec<usize> {
+        let md = &self.model;
+        let ck = &ev.ck;
+        if ck.len() != md.contacts.len() || self.last.ck.len() != ck.len() {
+            return Vec::new();
+        }
+        let poses = &ev.joints.poses;
+        (0..ck.len())
+            .filter(|&k| {
+                !self.released.contains(&k)
+                    && !self.patches.iter().any(|p| p.members.contains(&k))
+                    && !ck[k].open
+                    && !ck[k].gap.inside
+                    && self.last.ck[k].gap.inside
                     && (0..ck.len()).any(|l| {
-                        let d = &ck[l];
-                        !d.open
-                            && d.gap.inside
-                            && d.gap.g.is_finite()
+                        l != k
+                            && !ck[l].open
+                            && ck[l].gap.inside
+                            && ck[l].gap.g.is_finite()
                             && handed_over(md, k, l, poses)
                     })
             })
@@ -1104,7 +1159,7 @@ impl Solver {
         warm0: &[involve_geom::route::Warm],
         floor0: usize,
     ) -> Result<Option<(Eval, super::Ctx)>, crate::Error> {
-        self.released = self.border_releases();
+        self.released = self.border_releases(&[]);
         self.patches = self.find_patches();
         let mut res = self.solve(h, t1);
         let shaped = !self.patches.is_empty() || !self.released.is_empty();
@@ -1117,7 +1172,7 @@ impl Solver {
             self.warm = warm0.to_vec();
             self.counters.at_floor = floor0;
             self.stall = None;
-            self.released.extend(ks);
+            self.released = self.border_releases(&ks);
             self.patches = self.find_patches();
             self.counters.patch_releases += 1;
             res = self.solve(h, t1);
@@ -1166,21 +1221,104 @@ impl Solver {
     /// Whether the step's patches and its held-open contacts held at its solution `ev` (rung
     /// AI.8): every contact held open (`Solver::border_releases`, or released by
     /// `Solver::patch_holds`) with its gap not under `-GAP_HOLD` (its corner clear of the
-    /// part the other face holds), and the patches as `Solver::patch_holds` reads them;
-    /// `again` (the step already solved again with members released) reads a member carried
-    /// past its border now as a patch that did not hold.
+    /// part the other face holds) less, since rung AM.12, the height its face stands over the
+    /// other's plane (`Solver::allowed`: a face laid within the patch's tolerance above the
+    /// other puts its corner that far into the part, which the other face holds), and the
+    /// patches as `Solver::patch_holds` reads them; (rung AM.12) a contact the solution
+    /// carried past its border while another holds its patch (`Solver::crossings`) is a step
+    /// solved again with it let go; `again` (the step already solved again with members
+    /// released) reads a member carried past its border now as a patch that did not hold.
     pub(super) fn holds(&self, ev: &Eval, again: bool) -> Held {
         if self
             .released
             .iter()
-            .any(|&k| ev.ck[k].gap.g.is_nan() || ev.ck[k].gap.g < -GAP_HOLD)
+            .any(|&k| ev.ck[k].gap.g.is_nan() || ev.ck[k].gap.g < -GAP_HOLD - self.allowed(ev, k))
         {
             return Held::No;
         }
+        let crossed = self.crossings(ev);
         match self.patch_holds(ev) {
             Held::Release(_) if again => Held::No,
+            Held::Yes if !crossed.is_empty() => {
+                if again {
+                    Held::No
+                } else {
+                    Held::Release(crossed)
+                }
+            }
+            Held::Release(mut ks) => {
+                ks.extend(crossed);
+                Held::Release(ks)
+            }
             held => held,
         }
+    }
+}
+
+impl Solver {
+    /// Contact k's allowance if it was let go at a handover's crossing and its face's corner
+    /// still stands in the part (`Solver::keep_handed`).
+    fn handed_at(&self, k: usize) -> Option<f64> {
+        let c = self.last.ck.get(k)?;
+        self.handed
+            .get(k)
+            .copied()
+            .filter(|d| d.is_finite() && !c.gap.inside && c.gap.g < 0.0)
+    }
+
+    /// The depth held-open contact k's corner may stand into the part at the solution `ev`:
+    /// its face's height over the plane of the face it is handed to there, or the height kept
+    /// from its crossing, the larger.
+    fn allowed(&self, ev: &Eval, k: usize) -> f64 {
+        self.above(ev, k).max(self.handed_at(k).unwrap_or(0.0))
+    }
+
+    /// Each contact let go at a handover's crossing kept at the committed step `ev` (rung
+    /// AM.12): a held-open contact past its face's border keeps, as the depth its corner may
+    /// stand into the part, the larger of its face's height over the other face's plane there
+    /// and the one it kept, while its gap is under zero; a gap that clears, or a contact back
+    /// inside its extent or not held open, drops it.  The plate it was handed to may turn under
+    /// its new load past the coplanar tolerance before the part's roll lifts it off the
+    /// shelf's corner (a plate laid 0.5 micrometres under the shelf, its door's seat yielding,
+    /// turned 1e-6 rad in a fraction of the millimetre the band takes to clear the corner).
+    pub(super) fn keep_handed(&mut self, ev: &Eval) {
+        if self.handed.len() != ev.ck.len() {
+            return;
+        }
+        for k in 0..ev.ck.len() {
+            let c = &ev.ck[k];
+            let kept = self.handed_at(k).unwrap_or(0.0);
+            self.handed[k] = if self.released.contains(&k) && !c.gap.inside && c.gap.g < 0.0 {
+                self.above(ev, k).max(kept)
+            } else {
+                f64::NAN
+            };
+        }
+    }
+
+    /// How far held-open contact k's face lies above the plane of the face it is handed over
+    /// to at the solution `ev`, at k's found point on its face (m, along that face's normal; 0
+    /// where none, or where k's face lies below): its corner may stand that far into the part
+    /// the other face holds.  Read at the found point, not the face's origin: a door turned by
+    /// its load puts its border's corner a few times 1e-10 m off the height at its origin.
+    fn above(&self, ev: &Eval, k: usize) -> f64 {
+        let md = &self.model;
+        let poses = &ev.joints.poses;
+        let plane = |c: &crate::model::Contact| match c.pb.at(&poses[c.b]) {
+            involve_geom::contact::Surface::Rect { o, n, .. }
+            | involve_geom::contact::Surface::Annulus { o, n, .. } => Some((o, n)),
+            involve_geom::contact::Surface::Bore { .. } => None,
+        };
+        let ok = ev.ck[k].gap.pb;
+        if !(ok.iter().all(|x| x.is_finite()) && plane(&md.contacts[k]).is_some()) {
+            return 0.0;
+        }
+        (0..ev.ck.len())
+            .filter(|&l| {
+                !self.released.contains(&l) && ev.ck[l].gap.inside && handed_over(md, k, l, poses)
+            })
+            .filter_map(|l| plane(&md.contacts[l]).map(|(ol, nl)| dot(nl, sub(ok, ol))))
+            .fold(0.0, f64::max)
     }
 }
 
@@ -1508,6 +1646,77 @@ fn in_hull(pts: &[[f64; 2]], c: [f64; 2], margin: f64) -> bool {
 mod tests {
     use super::*;
     use involve_geom::num::scale;
+
+    /// GitHub #29's full scene re-cut (rung AM.12): the ladder's `contact_handover_hinged`, a can
+    /// rolled from a fixed shelf onto a trap door's plate hinged under it.
+    const HINGED: &str =
+        include_str!("../../../../tests/ladders/contact_handover_hinged/scene.json");
+
+    /// The hinged handover run through the solver with its plate's point moved along its
+    /// normal by `raise` (m), each committed step's two normal forces (shelf, trap), whether a
+    /// contact was kept let go at a crossing (`Solver::keep_handed`), and the run's counters.
+    fn hinged(raise: f64) -> (Vec<[f64; 2]>, bool, Vec<f64>, super::super::Counters) {
+        let mut sc = involve_scene::Scene::parse(HINGED, None).unwrap();
+        let trap = sc.bodies.iter_mut().find(|b| b.name == "Trap").unwrap();
+        let g = &mut trap.guides[0];
+        let n = match &g.shape {
+            involve_scene::guides::Shape::Rectangle { normal, .. } => *normal,
+            other => panic!("{other:?}"),
+        };
+        g.point = involve_geom::num::add(g.point, scale(raise, n));
+        let prep = crate::run::prepare(&sc, None, None).unwrap();
+        let (mut loads, mut kept) = (Vec::new(), false);
+        let r = prep.run(&mut |_: &Solver, _: bool| {}, &mut |s: &Solver| {
+            loads.push([s.lk[0], s.lk[1]]);
+            kept |= s.handed.iter().any(|d| d.is_finite());
+            None
+        });
+        assert!(r.error.is_none(), "{:?}", r.error);
+        (loads, kept, r.solver.handed.clone(), r.solver.counters)
+    }
+
+    /// Rung AM.12: the hinged door's plate laid flush with the shelf.  Over the overlap the
+    /// shelf carries the can alone (the door held open), and the load moves in one step: the
+    /// step after which the door carries is the first after which the shelf carries nothing,
+    /// with no step that loads both and no least-norm direction anywhere; the shelf's corner
+    /// clears as the can rolls on, so nothing is kept let go.
+    #[test]
+    fn a_patch_handed_to_a_hinged_door_moves_its_load_in_one_step() {
+        let (loads, kept, _, c) = hinged(0.0);
+        let tol = 1e-8;
+        let both = loads.iter().filter(|l| l[0] > tol && l[1] > tol).count();
+        let first = |i: usize| loads.iter().position(|l| l[i] > tol).unwrap();
+        let shelf_off = loads
+            .iter()
+            .skip(first(0))
+            .position(|l| l[0] <= tol)
+            .unwrap()
+            + first(0);
+        println!(
+            "{} steps: the shelf off and the door on at steps {shelf_off} and {}; {both} with \
+             both loaded; {} least-norm, {} patch re-solves",
+            loads.len(),
+            first(1),
+            c.least_norm,
+            c.patch_releases
+        );
+        assert_eq!(both, 0);
+        assert_eq!(first(1), shelf_off);
+        assert_eq!(c.least_norm, 0);
+        assert!(!kept, "the shelf's corner kept let go on a flush plate");
+    }
+
+    /// Rung AM.12: the door's plate laid half `PATCH_POINT` under the shelf's plane, within the
+    /// coplanar tolerance.  The can drops that far as the shelf lets it go, the shelf's corner
+    /// standing in it until its roll lifts it clear: the shelf is kept let go for those steps
+    /// (`Solver::keep_handed`), while the door turns under its new load past the parallel
+    /// tolerance, and nothing is kept at the end; the run goes through.
+    #[test]
+    fn a_patch_handed_down_to_a_door_keeps_the_shelf_let_go_until_its_corner_clears() {
+        let (_, kept, end, _) = hinged(-0.5 * PATCH_POINT);
+        assert!(kept, "the shelf was never kept let go");
+        assert!(end.iter().all(|d| d.is_nan()), "{end:?}");
+    }
 
     fn unit(v: V3) -> V3 {
         scale(1.0 / norm(v), v)
