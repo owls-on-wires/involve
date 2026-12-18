@@ -1242,12 +1242,15 @@ finer one cycles. At a fine step (the default's eighth, say) the step
 at the thread's breakaway can have no rigid answer down to the
 halving's floor, nor a regularized one; there, and only there, and not
 under `strict` (which stops there, as it stops before a regularized
-step), the step is solved with the thread reading the contact's push of
+step, its message saying this try was withheld too), the step is solved with the thread reading the contact's push of
 the step before, as 1.26.0 read it everywhere, so the run goes on where
 it would stop. Such steps are said where the other fallbacks' are: a
 line of summary.md ("N steps at the halving's floor solved on a
 thread's push of the step before", with the first one's time, step,
-screw and contact, and whether it solved rigid or regularized), the
+screw and contact, and whether it solved rigid or regularized; the
+contact is the one pushing a screw hardest at the step before, the push
+that step read, or, where none pushed there, in the step solved, never
+an open contact on the screw), the
 run's line on stdout ("N on a thread's push of the step before"), a
 `push_lagged` event in events.csv at the first such step's end, on the
 screw, its values `contact`, `h` and `how`, which the viewer marks as
@@ -1601,7 +1604,12 @@ the push of the step before, where the run stopped without them),
 `a_run_on_a_threads_push_of_the_step_before_says_it_in_summary_and_events`
 (the case's ram lowered at the default step's eighth through the
 binary: summary.md's line, the stdout count and one push_lagged row
-in events.csv, and none of them on the case as it is),
+in events.csv, naming the contact pushing the screw where an open one
+is listed before it, and none of them on the case as it is),
+`the_lagged_push_names_the_contact_pushing_the_screw_not_an_open_one_listed_first`
+(the contact named is the pushing one, not an open one listed first),
+`a_strict_stop_where_the_lagged_push_was_reachable_says_it_was_withheld`
+(the stop under `strict` names the withheld try),
 `a_screw_loaded_through_a_contact_past_its_painleve_bound_is_warned`
 (the design check's WARN a part in a million over M* and none a part in
 a million under);

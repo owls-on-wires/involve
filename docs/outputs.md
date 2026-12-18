@@ -440,9 +440,12 @@ when it holds a comma or a quote).
   screw's thread reading its contact's push of the step before, at the
   halving's floor where the step had no other answer; one event a run,
   at that step's end; on the screw, its values `contact` (the contact
-  pushing it), `h` (s, the floor's step) and `how` (`rigid` or
-  `regularized`); summary.md counts the steps; `model.md`, the screw's
-  thread); in a
+  pushing it: of the contacts on a screw with a normal force at the step
+  before, the push the step read, the largest; where none had one, the
+  largest in the step solved; an open contact is never named, and where
+  no contact pushed a screw the event has no body and no `contact`),
+  `h` (s, the floor's step) and `how` (`rigid` or `regularized`);
+  summary.md counts the steps; `model.md`, the screw's thread); in a
   refusal, the start checks' `path_invalid` (a particle cable, `cables[]`,
   laid through a part; a tendon cord through a part is a
   `route_through_body` event of the run instead)
@@ -650,7 +653,9 @@ a joint", the screw's thread: a lowering past the thread's Painleve bound
 at a fine step, where the halving's floor had no other answer: `N steps
 at the halving's floor solved on a thread's push of the step before (the
 load's mass out of the thread's normal): the first at t = T s, h = H s,
-screw S pushed by contact C, rigid` (or `regularized`), the run's line
+screw S pushed by contact C, rigid` (or `regularized`; the screw and
+the contact the event's, `no contact pushing a screw at that step or
+the one before` where it names none), the run's line
 on stdout adding `, N on a thread's push of the step before`, the first
 such step a `push_lagged` event; each is a `solver.push_lagged` event
 under `INVOLVE_TELEMETRY`), the
