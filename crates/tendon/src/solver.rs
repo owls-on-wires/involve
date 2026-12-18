@@ -812,6 +812,14 @@ pub struct Solver {
     /// read over where a monitor reads a reach after the step ([`Solver::law_gam`],
     /// [`Solver::coupling_gam`]).
     free: Vec<usize>,
+    /// The step's h the seated rows' references are moved at (rung AM.4, [`seated_gref`]): set
+    /// by each attempt of a step before its rows are built, so a drifted seated gap's
+    /// reference moves at most `newton_tol` times its row's own gam at the step being solved,
+    /// a halved step's own.
+    seat_h: f64,
+    /// Each loaded row in a hold past `GAP_HOLD` at the committed step and the step's reach on
+    /// it, for the attempt being solved (rung AM.4, `seat::Seat`, `Solver::seat_prepare`).
+    seat: seat::Seat,
     /// Each contact's behind flag at the last committed pose (rung Y.3; Y.0
     /// 5.0, rule 3): set where its core is beyond the face's extent and
     /// more than `STOP_PAST` behind the face's plane, kept until the patch
@@ -1903,6 +1911,8 @@ impl Solver {
             free: (0..model.nq())
                 .filter(|&i| model.pres[i].is_none() || model.released(i, 0.0))
                 .collect(),
+            seat_h: model.h,
+            seat: seat::Seat::default(),
             behind: vec![false; model.contacts.len()],
             rounded: vec![false; model.contacts.len()],
             frozen_contacts: false,
@@ -2622,16 +2632,34 @@ impl Solver {
 
     /// Contact k's held gap (rung Y.3), the stop's `g_ref`: its gap at the
     /// step's start where that is within `GAP_HOLD` of zero (and the pair
-    /// not open by its flag there), else 0.
+    /// not open by its flag there), else 0; and (rung AM.4, GitHub #38) a
+    /// loaded contact's gap past `GAP_HOLD` in a hold (`seat::Seat`) brought
+    /// back toward the band by at most the step's reach on the row
+    /// ([`seated_gref`]), never snapped.
     fn contact_gref(&self, k: usize) -> f64 {
         self.last.ck.get(k).map_or(0.0, |c| {
             // a point let go at its border (rung AI.9) holds no gap
-            if !c.open && !self.rounded[k] && c.gap.g.abs() <= GAP_HOLD {
-                c.gap.g
-            } else {
-                0.0
+            if c.open || self.rounded[k] {
+                return 0.0;
+            }
+            match self.seat.contacts.get(k) {
+                Some(&r) if r.is_finite() => seated_gref(c.gap.g, true, r),
+                _ => seated_gref(c.gap.g, false, 0.0),
             }
         })
+    }
+
+    /// Stop i's held gap, its `g_ref` (`Ctx::gref`): its gap at the last committed step where
+    /// that is within `GAP_HOLD` of zero (a seated stop holding its roundoff gap), else 0; and
+    /// (rung AM.4, GitHub #38) a loaded stop's gap past `GAP_HOLD` in a hold (`seat::Seat`)
+    /// brought back toward the band by at most the step's reach on its row ([`seated_gref`]),
+    /// never snapped.
+    fn stop_gref(&self, i: usize) -> f64 {
+        let g0 = self.last.g.get(i).copied().unwrap_or(0.0);
+        match self.seat.stops.get(i) {
+            Some(&r) if r.is_finite() => seated_gref(g0, true, r),
+            _ => seated_gref(g0, false, 0.0),
+        }
     }
 
     /// The contacts' friction rows (rung Y.4; Y.0's section 6): each
@@ -5025,12 +5053,11 @@ impl Solver {
         for (a, &i) in presi.iter().enumerate() {
             vp[i] = (qp[a] - self.q[i]) / h;
         }
-        let gref: Vec<f64> = self
-            .last
-            .g
-            .iter()
-            .map(|&g0| if g0.abs() <= GAP_HOLD { g0 } else { 0.0 })
-            .collect();
+        // each stop's held gap (`Solver::stop_gref`) at this attempt's h, and the rows in a hold
+        // whose references the step brings back toward the band (rung AM.4)
+        self.seat_h = h;
+        self.seat_prepare(h);
+        let gref: Vec<f64> = (0..self.last.g.len()).map(|i| self.stop_gref(i)).collect();
         let mom0 = if self.model.tree.has_chains() {
             self.momenta(&self.last.joints, &self.v)
         } else {
@@ -8189,6 +8216,11 @@ impl Solver {
     /// the step stalled at its halvings' floor, the residual growing as
     /// 1/h^2.  Its drift is the stuck rows' (Newton's acceptance of their
     /// rates), so the stuck rows keep it.
+    ///
+    /// And (rung AM.4, GitHub #38's lock) a loaded row's gap past `GAP_HOLD`
+    /// in a hold outside such a cycle (`seat::Seat`): brought back toward the
+    /// band by at most the step's reach on the row ([`seated_gref`]), never
+    /// snapped.
     fn law_gref(&self, k: usize, j: usize) -> f64 {
         let l = &self.model.laws[k];
         let held = self.last.law_cycle.get(2 * k + j).copied().unwrap_or(false);
@@ -8196,10 +8228,15 @@ impl Solver {
             .law
             .get(k)
             .and_then(|x| x.row(j, l.s, self.q[l.b]))
-            .map_or(
-                0.0,
-                |(g, _)| if held || g.abs() <= GAP_HOLD { g } else { 0.0 },
-            )
+            .map_or(0.0, |(g, _)| {
+                if held {
+                    return g;
+                }
+                match self.seat.laws.get(2 * k + j) {
+                    Some(&r) if r.is_finite() => seated_gref(g, true, r),
+                    _ => seated_gref(g, false, 0.0),
+                }
+            })
     }
 
     /// The laws' rows of the step's system (rung Z.3; Z.0 section 3), two a
@@ -8992,14 +9029,72 @@ fn spring_ends(sp: &Spring, joints: &Joints) -> (V3, V3) {
 }
 
 /// The step's reach on a law's row (rung AJ.9, GitHub #13; m or rad, b's
-/// unit): `max(GAP_HOLD, newton_tol gam)`.  Newton accepts an engaged row
-/// at a residual `(g - g_ref) / gam` under `newton_tol`, so a converged
-/// step leaves a seated law's gap anywhere within `newton_tol gam` of its
-/// hold: #13's counter, `newton_tol` 1e-8 and gam = h^2 / m = (1e-4)^2 /
-/// 1.71322e-5, reached 5.84e-12 rad, six times `GAP_HOLD`.
+/// unit): `GAP_HOLD + newton_tol gam` (rung AM.4; `max(GAP_HOLD, newton_tol
+/// gam)` until 1.26.0).  Newton accepts an engaged row at a residual `(g -
+/// g_ref) / gam` under `newton_tol`, so a converged step leaves a seated
+/// law's gap anywhere within `newton_tol gam` of its hold, and the hold is
+/// anywhere within `GAP_HOLD` of zero: #13's counter, `newton_tol` 1e-8 and
+/// gam = h^2 / m = (1e-4)^2 / 1.71322e-5, reached 5.84e-12 rad, six times
+/// `GAP_HOLD`.
+///
+/// Why the sum and not the larger (rung AM.4, GitHub #38): where `newton_tol
+/// gam` is under `GAP_HOLD` (a light follower, a halved step) the larger was
+/// `GAP_HOLD` itself, so [`law_open`]'s "gap past the reach" was its "gap
+/// past `GAP_HOLD`" and the force test decided nothing: the lock's pin,
+/// pressed on its cut at 1.48 N, read open at a gap of 1.0000135e-12 m at
+/// half its step (`law_open_reach_halved`).  The sum is never narrower than
+/// the larger, and always past `GAP_HOLD`, so a loaded law is open only past
+/// what a converged step leaves it at.
 #[must_use]
 pub fn law_reach(newton_tol: f64, gam: f64) -> f64 {
-    GAP_HOLD.max(newton_tol * gam)
+    GAP_HOLD + newton_tol * gam
+}
+
+/// A seated row's `g_ref` at the next step (rung AM.4, GitHub #38, triage
+/// 0043), the stops', the contacts' and the laws' alike, from its gap `g0`
+/// at the last committed step: `g0` where that is within `GAP_HOLD` of zero
+/// (a seated row holding its roundoff gap, as before); past it, for a row
+/// `in_hold` (loaded, its multiplier above `newton_tol`, and its rate fixed
+/// by the other rows that hold a rate there: `seat::Seat`), `g0` moved
+/// toward the band's edge, `GAP_HOLD` at its sign, by at most `reach`, the
+/// step's reach on the row (half `newton_tol` times its own gam), never
+/// past the edge and never to 0; for any other row, 0 (as before: an open
+/// row's target, and a loaded row Newton closes by moving its body).
+///
+/// Why: until 1.26.0 a seated gap past `GAP_HOLD` had its reference snapped
+/// to 0, and the row was asked to close it in one step.  A held lock's plug
+/// (#38: three pins on their cuts, their law frictions stuck, nothing
+/// driven) drifts at the least-norm hold's leak, its gaps creep past
+/// `GAP_HOLD`, and closing 1e-12 m in one step asks the stuck rows for a
+/// rate they refuse: the residual, the gap over gam, grew as 1/h^2 with
+/// each halving (4.84e-8 at 1e-4 s, 3.17e-3 at 3.9e-7 s), and only the
+/// regularized fallback finished the step, moving the held split.  A
+/// reference move of half `newton_tol gam` is one Newton accepts on the row
+/// with room, so the step that moves it converges, and a gap farther past
+/// the band is brought back to it over several steps.  Only the part past
+/// the band is corrected, as `Box2D`'s position correction corrects only the
+/// penetration past its slop (`b2_linearSlop`, here `GAP_HOLD`) and clamps
+/// a step's correction (`b2_maxLinearCorrection`, here the step's own
+/// resolution on the row, not a tuned length).  A reach that is not a
+/// positive number holds the gap where it is; a gap that is not a number
+/// is 0.
+#[must_use]
+pub fn seated_gref(g0: f64, in_hold: bool, reach: f64) -> f64 {
+    if !g0.is_finite() {
+        return 0.0;
+    }
+    if g0.abs() <= GAP_HOLD {
+        return g0;
+    }
+    if !in_hold {
+        return 0.0;
+    }
+    let r = if reach.is_finite() && reach > 0.0 {
+        reach
+    } else {
+        0.0
+    };
+    g0 - g0.signum() * r.min(g0.abs() - GAP_HOLD)
 }
 
 /// Whether a law is open at a committed step's end (rung AJ.9, GitHub #13,
@@ -9430,6 +9525,9 @@ mod reaction;
 
 mod determined;
 
+/// A seated row's held gap in a hold (rung AM.4).
+mod seat;
+
 /// A loaded point carried past its face's border (rung AI.9).
 mod border;
 mod soft;
@@ -9460,6 +9558,9 @@ mod store_tests;
 
 #[cfg(test)]
 mod law_spell_tests;
+
+#[cfg(test)]
+mod seat_tests;
 
 #[cfg(test)]
 mod tests {

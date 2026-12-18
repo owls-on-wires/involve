@@ -196,7 +196,7 @@ impl Span {
 
     /// A row over the model's coordinates (`row(q)`), read on the free rates `free` at their
     /// weights.
-    fn scaled(&self, free: &[usize], row: impl Fn(usize) -> f64) -> Vec<f64> {
+    pub(super) fn scaled(&self, free: &[usize], row: impl Fn(usize) -> f64) -> Vec<f64> {
         free.iter()
             .zip(&self.w)
             .map(|(&c, &w)| row(c) * w)
@@ -218,7 +218,7 @@ impl Span {
 
     /// Whether the row's share outside the span is under `tau` of its norm (a zero row is
     /// not: it moves no free rate, and its own rule, the null row's, takes it).
-    fn spans(&self, v: Vec<f64>, tau: f64) -> bool {
+    pub(super) fn spans(&self, v: Vec<f64>, tau: f64) -> bool {
         let (v, n0) = self.out(v);
         let n = v.iter().fold(0.0, |s, x| s + x * x).sqrt();
         n0 > 0.0 && n < tau * n0
@@ -226,7 +226,7 @@ impl Span {
 
     /// Adds the row where its share outside the span is over `tau` of its norm, and says
     /// whether it did.
-    fn add(&mut self, v: Vec<f64>, tau: f64) -> bool {
+    pub(super) fn add(&mut self, v: Vec<f64>, tau: f64) -> bool {
         let (v, n0) = self.out(v);
         let n = v.iter().fold(0.0, |s, x| s + x * x).sqrt();
         let new = n0 > 0.0 && n > tau * n0;
@@ -279,7 +279,7 @@ impl Solver {
     /// Each free rate's weight in the span test (rung AI.7): a loop set's column's own
     /// (W.4's, `LoopSet::cols`), else `1 / Solver::coord_lever` (a turn's rate to its
     /// farthest point's speed; 1 a travel's).
-    fn span_weights(&self, free: &[usize]) -> Vec<f64> {
+    pub(super) fn span_weights(&self, free: &[usize]) -> Vec<f64> {
         free.iter()
             .map(|&c| {
                 self.loop_watch
@@ -293,7 +293,7 @@ impl Solver {
 
     /// A row's tolerance in the span test (rung AI.7): the largest `sigma_s` of a loop set
     /// whose coordinates its free columns read, at least `NULL_ROW`.
-    fn span_tau(&self, free: &[usize], row: impl Fn(usize) -> f64) -> f64 {
+    pub(super) fn span_tau(&self, free: &[usize], row: impl Fn(usize) -> f64) -> f64 {
         free.iter()
             .filter(|&&c| row(c) != 0.0)
             .flat_map(|&c| {
@@ -308,7 +308,7 @@ impl Solver {
 
     /// The loops' rows `jp` (over the model's `nq` coordinates) added to `span`, each at its
     /// tolerance.
-    fn span_loops(&self, span: &mut Span, jp: &[f64], free: &[usize]) {
+    pub(super) fn span_loops(&self, span: &mut Span, jp: &[f64], free: &[usize]) {
         let nq = self.model.nq();
         for k in 0..jp.len() / nq.max(1) {
             let row = |c: usize| jp[k * nq + c];
