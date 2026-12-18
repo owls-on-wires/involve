@@ -6063,8 +6063,12 @@ impl Solver {
     }
 
     /// Whether the loss row `row` (in `Model::lossy`), stalled with residual `r_j`, stands at the
-    /// corner of its box (rung AM.11, GitHub #10, triage 0014; `docs/model.md`, "A lossy mesh
-    /// under a drag"): the rigid step's box row on a free a (`Solver::loss_rows`), `r_j` its
+    /// corner of its box (rung AM.11, GitHub #10, triage 0014; `docs/model.md`, "A self-locking
+    /// mesh driven past its hold"): a self-locking mesh's (`c = 1 / eta - 1` over 1, an
+    /// efficiency under 1/2: only there does a stuck answer hold `body_a` against a drive that
+    /// turns it the way the load pulls, so only there is there one to leave; attempt 2, the
+    /// verifier's defect 1: its words name what it checks, and a mesh with no friction on
+    /// `body_b` stalls here too), the rigid step's box row on a free a (`Solver::loss_rows`), `r_j` its
     /// stick arm's `kf v_a` or its slip arm's `f - B sign(tr)` to the bit, a's rate not at rest,
     /// and the trial `tr = f - kf v_a` at its bound `B` within a tenth of `r_j`: there the two
     /// arms differ by `| |tr| - B |` alone, so each leaves the residual the other does to a
@@ -6079,7 +6083,11 @@ impl Solver {
         let md = &self.model;
         let &k = md.lossy.get(row)?;
         let cp = &md.couplings[k];
-        if self.soft.is_some() || ctx.presi.contains(&cp.a) || !ctx.free.contains(&cp.a) {
+        if self.soft.is_some()
+            || cp.loss <= 1.0
+            || ctx.presi.contains(&cp.a)
+            || !ctx.free.contains(&cp.a)
+        {
             return None;
         }
         let mt = self.train_masses(&ctx.free);
@@ -10128,17 +10136,17 @@ impl Stall {
     /// newton_tol or a smaller step (tendons.settings) may settle`, in place of the ratio that
     /// says nothing there; for a loss row at its box's corner (rung AM.11, [`Stall::corner`])
     /// `residual R, at its friction's corner (its stick and its slip leave the same residual,
-    /// body "A" turning): a lossy mesh past its bound with a friction on its other side, which
-    /// neither newton_tol nor a smaller step settles (docs/model.md, "A lossy mesh under a
-    /// drag")`.
+    /// body "A" turning): a self-locking mesh driven past its hold, which neither newton_tol
+    /// nor a smaller step settles (docs/model.md, "A self-locking mesh driven past its
+    /// hold")`.
     fn said(&self) -> String {
         let g = |v: f64| involve_scene::json::py_format_g(v, 3);
         let floor = if let Some(a) = &self.corner {
             format!(
                 "at its friction's corner (its stick and its slip leave the same residual, {a} \
-                 turning): a lossy mesh past its bound with a friction on its other side, which \
-                 neither newton_tol nor a smaller step settles (docs/model.md, \"A lossy mesh \
-                 under a drag\")"
+                 turning): a self-locking mesh driven past its hold, which neither newton_tol \
+                 nor a smaller step settles (docs/model.md, \"A self-locking mesh driven past \
+                 its hold\")"
             )
         } else if self.cycle {
             "its whole load: an active-set cycle (the row's force set and released in turn), \

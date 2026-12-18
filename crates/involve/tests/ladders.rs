@@ -3152,13 +3152,14 @@ impl Case for LawPawlRecatch {
 /// On `RED` (rung AM.11), held by its stop: `involve run` exits 1 with the stop naming the
 /// coupling loss row of `worm` ([`red_check_at`]'s arm, [`RED_STOPS`]), at its friction's
 /// corner since rung AM.11.  The fix was tried within the rung's three attempts and is not
-/// landed (the rung's record): the rule's split loads the drag along the slug until it reaches
-/// its bound, where the stuck answer ends at `(c - 1) |ratio| (G + D)` of motor torque
-/// ([`a_lossy_mesh_under_a_drag_stops_where_its_bound_ends_the_stuck_answer`]), and the answers
-/// left (the worm slipping on a negative inertia, or the mesh jamming within the step) are a
-/// jump Newton does not make; a start of the step at the jam ran the case to its end only
-/// through regularized steps whose table rattles in its band with the worm unloaded, 0047's
-/// complaint.  `docs/model.md`, "A lossy mesh under a drag", says what the run does.
+/// landed (the rung's record): the self-locking mesh's stuck answer ends at `(c - 1) |ratio|
+/// (G + D)` of motor torque, the drag D one term of it (the rule's split loads the drag along
+/// the slug up to its bound; without a drag the same stop comes at `D = 0`, attempt 2,
+/// [`a_self_locking_mesh_stops_where_its_bound_ends_the_stuck_answer`]), and the answers left
+/// (the worm slipping on a negative inertia, or the mesh jamming within the step) are a jump
+/// Newton does not make; a start of the step at the jam ran the case to its end only through
+/// regularized steps whose table rattles in its band with the worm unloaded, 0047's complaint.
+/// `docs/model.md`, "A self-locking mesh driven past its hold", says what the run does.
 struct CouplingLossyDragReversal;
 
 impl Case for CouplingLossyDragReversal {
@@ -29057,7 +29058,7 @@ const RED: &[(&str, &str, &str)] = &[
     // Rung AM.11 (1.27.0): #10's worm turntable (triage 0014), re-cut from its full scene, held
     // red by its stop (exit 1, the stop naming the coupling loss row of the third column's
     // coupling: [`RED_STOPS`]); the fix was not landed (the rung's record), the page says what the
-    // run does (`docs/model.md`, "A lossy mesh under a drag")
+    // run does (`docs/model.md`, "A self-locking mesh driven past its hold")
     ("coupling_lossy_drag_reversal", "a lossy mesh under a drag at a reversal", "worm"),
 ];
 
@@ -30922,15 +30923,15 @@ fn the_multi_axis_cases_derive_ac0_s_numbers() {
 }
 
 /// The motor torque at which #10's re-cut worm turntable has no stuck answer left (rung AM.11,
-/// `docs/model.md`, "A lossy mesh under a drag"): with the worm at its friction's bound under
-/// the motor's torque T, `T + |ratio lam| = c |ratio lam|`, the mesh carries
-/// `|lam| = T / ((c - 1) |ratio|)`, which the table's slug G and its drag hold together while the
-/// drag is within its bound D; past `T = (c - 1) |ratio| (G + D)` they cannot.  The time the
-/// duty's first rise (from
-/// 0 at `t_a` to `d_b` at `t_b`) brings the motor's torque at rest (`stall_torque` times the duty)
-/// there, from the scene's numbers: c = 1 / eta - 1 of the coupling, G the gravity moment about
-/// `body_b`'s axis of it and every `fixed` body on it, D its joint's `drag`.
-fn lossy_drag_bound(scene: &Json) -> f64 {
+/// `docs/model.md`, "A self-locking mesh driven past its hold"): the worm at rest sticks while
+/// `T + |ratio| L <= c |ratio| L` (its friction's bound, `c = 1 / eta - 1`), so while
+/// `T <= (c - 1) |ratio| L`, and the mesh's torque L on the table can rise past the slug's moment
+/// G only as far as a friction on the table's joint resists the slug's pull the other way, to
+/// `G + D` (D its `drag`, 0 without one); past `T = (c - 1) |ratio| (G + D)` no stuck answer is
+/// left.  The time the duty's first rise (from 0 at `t_a` to `d_b` at `t_b`) brings the motor's
+/// torque at rest (`stall_torque` times the duty) there, from the scene's numbers: c of the
+/// coupling, G the gravity moment about `body_b`'s axis of it and every `fixed` body on it.
+fn self_lock_bound(scene: &Json) -> f64 {
     let cp = &arr(path(scene, &["tendons", "couplings"]))[0];
     let (rho, eta) = (num(path(cp, &["ratio"])), num(path(cp, &["efficiency"])));
     let b = st(cp, "body_b");
@@ -30966,14 +30967,76 @@ fn lossy_drag_bound(scene: &Json) -> f64 {
     ta + (tb - ta) * torque / (num(path(drive, &["stall_torque"])) * db)
 }
 
-/// Rung AM.11's documented limit (`docs/model.md`, "A lossy mesh under a drag"; GitHub #10,
-/// triage 0014): `coupling_lossy_drag_reversal` (on [`RED`]) stops where the motor's torque
-/// reaches [`lossy_drag_bound`]'s, within one step of the halving's floor (and the stop line's
-/// six decimals), at its drag of 0.003 N m and at a third of it, each on the coupling loss row of `worm`
-/// at its friction's corner; and the page quotes each bound and each stop as the run prints it.
-/// Where a fix lands, the case leaves `RED` and this test with it.
+/// A variant of #10's re-cut turntable for [`a_self_locking_mesh_stops_where_its_bound_ends_the_stuck_answer`]:
+/// the table's `drag`, the slug's mass and the mesh's efficiency where given.
+#[derive(Clone, Copy, Debug)]
+struct SelfLock {
+    drag: Drag,
+    slug: Option<f64>,
+    eta: Option<f64>,
+}
+
+/// A [`SelfLock`]'s drag on the table: the case's, none (the joint taken away, so nothing on
+/// the table has friction), or another bound (N m).
+#[derive(Clone, Copy, Debug)]
+enum Drag {
+    Case,
+    Bare,
+    Of(f64),
+}
+
+impl SelfLock {
+    fn scene(self, base: &Json) -> Json {
+        let mut sc = base.clone();
+        match self.drag {
+            Drag::Case => {}
+            Drag::Bare => *path_mut(&mut sc, &["tendons", "joints"]) = Json::Array(Vec::new()),
+            Drag::Of(d) => {
+                let Json::Array(js) = path_mut(&mut sc, &["tendons", "joints"]) else {
+                    panic!("the case's joints")
+                };
+                *path_mut(&mut js[0], &["drag"]) = Json::Float(d);
+            }
+        }
+        if let Some(m) = self.slug {
+            let Json::Array(bs) = path_mut(&mut sc, &["bodies"]) else {
+                panic!("the case's bodies")
+            };
+            let w = bs
+                .iter_mut()
+                .find(|b| b.get("parent").and_then(Json::as_str) == Some("Table"))
+                .unwrap_or_else(|| panic!("the slug on the table"));
+            *path_mut(w, &["mass"]) = Json::Float(m);
+        }
+        if let Some(e) = self.eta {
+            let Json::Array(cs) = path_mut(&mut sc, &["tendons", "couplings"]) else {
+                panic!("the case's coupling")
+            };
+            *path_mut(&mut cs[0], &["efficiency"]) = Json::Float(e);
+        }
+        sc
+    }
+}
+
+/// Rung AM.11's documented limit (`docs/model.md`, "A self-locking mesh driven past its hold";
+/// GitHub #10, triage 0014): a self-locking mesh whose motor drives it the way its load pulls
+/// stops at its loss row's corner where the motor's torque reaches [`self_lock_bound`]'s, and
+/// never before it.  `coupling_lossy_drag_reversal` (on [`RED`]) at its drag of 0.003 N m and at
+/// a third of it, and with no friction on the table at all (attempt 2, the verifier's defect 1:
+/// the drag is one term of the bound, not the cause) at ten times its slug and at an efficiency
+/// of 0.2, each stops within one step of the halving's floor (and the stop line's six decimals)
+/// of its bound, on the coupling loss row of `worm` at its friction's corner; with no friction at
+/// a slug of 0.05 kg it slips past its bound and stops at the corner of a later catch, after it.
+/// The case's own drag-free variant runs to its end, and so does the case at an efficiency of 1/2,
+/// which does not self-lock (the one way round the page gives).  The page quotes each bound and
+/// each stop as the run prints it.  Where a fix lands, the case leaves `RED` and this test with
+/// it.
 #[test]
-fn a_lossy_mesh_under_a_drag_stops_where_its_bound_ends_the_stuck_answer() {
+#[expect(
+    clippy::too_many_lines,
+    reason = "five stopping variants and two running ones, each read against the page in turn"
+)]
+fn a_self_locking_mesh_stops_where_its_bound_ends_the_stuck_answer() {
     let name = "coupling_lossy_drag_reversal";
     let page = std::fs::read_to_string(involve_testkit::repo_root().join("docs/model.md")).unwrap();
     let flat = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -30985,19 +31048,58 @@ fn a_lossy_mesh_under_a_drag_stops_where_its_bound_ends_the_stuck_answer() {
         reason = "the limit is a small whole count"
     )]
     let floor = step_of(&base) / f64::from(1u32 << (limit("halvings") as u32));
-    for drag in [None, Some(0.003 / 3.0)] {
-        let mut sc = base.clone();
-        let p = if let Some(d) = drag {
-            let Json::Array(js) = path_mut(&mut sc, &["tendons", "joints"]) else {
-                panic!("the case's joints")
-            };
-            *path_mut(&mut js[0], &["drag"]) = Json::Float(d);
-            write_scene(&sc, "lossy-drag")
-        } else {
-            folder(name).join("scene.json")
-        };
-        let bound = lossy_drag_bound(&sc);
-        let out = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "ladders-lossy-drag");
+    let slug = num(path(
+        arr(path(&base, &["bodies"]))
+            .iter()
+            .find(|b| b.get("parent").and_then(Json::as_str) == Some("Table"))
+            .unwrap_or_else(|| panic!("the slug")),
+        &["mass"],
+    ));
+    let keep = SelfLock {
+        drag: Drag::Case,
+        slug: None,
+        eta: None,
+    };
+    let no_drag = SelfLock {
+        drag: Drag::Bare,
+        ..keep
+    };
+    // (the variant, whether its stop is at its bound: else after it, never before)
+    let stops = [
+        (keep, true),
+        (
+            SelfLock {
+                drag: Drag::Of(0.003 / 3.0),
+                ..keep
+            },
+            true,
+        ),
+        (
+            SelfLock {
+                slug: Some(10.0 * slug),
+                ..no_drag
+            },
+            true,
+        ),
+        (
+            SelfLock {
+                eta: Some(0.2),
+                ..no_drag
+            },
+            true,
+        ),
+        (
+            SelfLock {
+                slug: Some(0.05),
+                ..no_drag
+            },
+            false,
+        ),
+    ];
+    let run = |v: SelfLock, tag: &str| {
+        let sc = v.scene(&base);
+        let p = write_scene(&sc, tag);
+        let out = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), &format!("ladders-{tag}"));
         let o = Command::new(BIN)
             .arg("run")
             .arg(&p)
@@ -31008,12 +31110,17 @@ fn a_lossy_mesh_under_a_drag_stops_where_its_bound_ends_the_stuck_answer() {
             .output()
             .expect("the binary runs");
         let _ = std::fs::remove_dir_all(&out);
+        (sc, o)
+    };
+    for (i, (v, at_bound)) in stops.into_iter().enumerate() {
+        let (sc, o) = run(v, &format!("self-lock-{i}"));
+        let bound = self_lock_bound(&sc);
         let said = String::from_utf8_lossy(&o.stderr);
         let line = said
             .lines()
             .find(|l| l.contains(": stopped at t = "))
-            .unwrap_or_else(|| panic!("drag {drag:?}: no stop: {said}"));
-        println!("drag {drag:?}: bound {bound:.7} s: {line}");
+            .unwrap_or_else(|| panic!("{v:?}: no stop: {said}"));
+        println!("{v:?}: bound {bound:.7} s: {line}");
         assert_eq!(o.status.code(), Some(1), "{said}");
         let at = line
             .split_once(": stopped at t = ")
@@ -31021,9 +31128,20 @@ fn a_lossy_mesh_under_a_drag_stops_where_its_bound_ends_the_stuck_answer() {
             .map_or_else(|| panic!("{line}"), |(t, _)| t);
         let t: f64 = at.parse().unwrap_or_else(|_| panic!("{line}"));
         assert!(
-            (t - bound).abs() <= floor + 5e-7,
-            "drag {drag:?}: stopped at {t} s, the bound {bound} s, the floor's step {floor} s"
+            t >= bound - floor - 5e-7,
+            "{v:?}: stopped at {t} s, before the bound {bound} s"
         );
+        if at_bound {
+            assert!(
+                t - bound <= floor + 5e-7,
+                "{v:?}: stopped at {t} s, the bound {bound} s, the floor's step {floor} s"
+            );
+        } else {
+            assert!(
+                t - bound > floor + 5e-7,
+                "{v:?}: stopped at {t} s, at its bound {bound} s: the page says after it"
+            );
+        }
         assert!(
             line.contains("its worst row is the coupling loss row of coupling \"worm\", residual ")
                 && line.contains(
@@ -31035,8 +31153,30 @@ fn a_lossy_mesh_under_a_drag_stops_where_its_bound_ends_the_stuck_answer() {
         for quoted in [format!("{bound:.7} s"), format!("{at} s")] {
             assert!(
                 page.contains(&quoted),
-                "docs/model.md does not quote {quoted} (drag {drag:?})"
+                "docs/model.md does not quote {quoted} ({v:?})"
             );
         }
+    }
+    // the case's own drag-free variant, and the case at an efficiency of 1/2 (c = 1), run
+    let half = SelfLock {
+        eta: Some(0.5),
+        ..keep
+    };
+    for (i, v) in [no_drag, half].into_iter().enumerate() {
+        let (_, o) = run(v, &format!("self-lock-runs-{i}"));
+        let said = String::from_utf8_lossy(&o.stderr);
+        println!("{v:?}: exit {:?}", o.status.code());
+        assert_eq!(o.status.code(), Some(0), "{v:?}: {said}");
+    }
+    for quoted in [
+        format!("{:.3} kg", 10.0 * slug),
+        "an efficiency of 0.2".to_string(),
+        "0.05 kg".to_string(),
+        "efficiency of one half or more".to_string(),
+    ] {
+        assert!(
+            page.contains(&quoted),
+            "docs/model.md does not say {quoted}"
+        );
     }
 }

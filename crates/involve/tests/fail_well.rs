@@ -1487,8 +1487,8 @@ fn a_stop_that_does_not_converge_names_its_worst_row() {
     assert_eq!(
         floor,
         "at its friction's corner (its stick and its slip leave the same residual, body \"Worm\" \
-         turning): a lossy mesh past its bound with a friction on its other side, which neither \
-         newton_tol nor a smaller step settles (docs/model.md, \"A lossy mesh under a drag\")",
+         turning): a self-locking mesh driven past its hold, which neither newton_tol nor a \
+         smaller step settles (docs/model.md, \"A self-locking mesh driven past its hold\")",
         "the rigid step's words: {tail}"
     );
     // docs/model.md ("The step") quotes this run's row, its words between "its worst row is "

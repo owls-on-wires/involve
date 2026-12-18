@@ -446,11 +446,14 @@ const CORNER: &str = r#"{"involve_scene": 16,
 /// full scene at 0.0603) with the mesh carrying 0.0132 N m (the case's, `|lc|` at its stop):
 /// the trial `f - kf v_a` a millionth of the bound inside it (the stick arm) and outside it (the
 /// slip arm) are corners; half the bound inside it, the stick arm far from the slip's residual,
-/// is not, and keeps the floor ratio's words; so is a loss row on a given worm (no box).
+/// is not, and keeps the floor ratio's words; so is the same corner on a mesh of efficiency 1/2,
+/// which does not self-lock (attempt 2), and a loss row on a given worm (no box).
 #[test]
 #[expect(
     clippy::many_single_char_names,
-    reason = "the step's quantities, named as in loss_rows' doc"
+    clippy::too_many_lines,
+    reason = "the step's quantities, named as in loss_rows' doc; one system's five stalls, read \
+              in turn"
 )]
 fn a_loss_row_stalled_at_its_boxs_corner_names_the_corner() {
     let sc = involve_scene::Scene::parse(CORNER, None).unwrap_or_else(|e| panic!("{e}"));
@@ -502,9 +505,9 @@ fn a_loss_row_stalled_at_its_boxs_corner_names_the_corner() {
         st
     };
     let corner = ", at its friction's corner (its stick and its slip leave the same residual, body \
-                  \"Worm\" turning): a lossy mesh past its bound with a friction on its other \
-                  side, which neither newton_tol nor a smaller step settles (docs/model.md, \"A \
-                  lossy mesh under a drag\")";
+                  \"Worm\" turning): a self-locking mesh driven past its hold, which neither \
+                  newton_tol nor a smaller step settles (docs/model.md, \"A self-locking mesh \
+                  driven past its hold\")";
     for (arm, share) in [("stick", 1.0 - 1e-6), ("slip", 1.0 + 1e-6)] {
         let st = stall(&mut sol, kf * v - share * bound);
         assert_eq!(st.kind, "coupling loss", "{arm}: the row stall_row picked");
@@ -527,6 +530,20 @@ fn a_loss_row_stalled_at_its_boxs_corner_names_the_corner() {
         "{}",
         inside.said()
     );
+    // (attempt 2, the verifier's defect 1) the same corner on a mesh of efficiency 1/2 (c = 1):
+    // it does not self-lock, so it has no stuck answer to be driven past, and the words that say
+    // one are not its; the floor ratio's words stand
+    let c0 = sol.model.couplings[0].loss;
+    sol.model.couplings[0].loss = 1.0;
+    let b_half = (sol.model.couplings[0].rho * load).abs();
+    assert!(
+        (kf * v).abs() < b_half,
+        "f = 0 is on the stick arm at c = 1 too"
+    );
+    let half = stall(&mut sol, kf * v - (1.0 - 1e-6) * b_half);
+    assert_eq!(half.corner, None, "efficiency 1/2: not self-locking");
+    assert!(half.said().contains("float64's floor"), "{}", half.said());
+    sol.model.couplings[0].loss = c0;
     // the worm given (a table drive): its loss row is the slip at the given rate's sign, no box
     let given = super::Ctx {
         free: (0..nq).filter(|&i| i != worm).collect(),
