@@ -140,6 +140,12 @@ pub const STRICT_STOP: &str = "; the regularized fallback was not tried: the sce
      `strict` (tendons.settings) is true, the rigid verdict (left out or false, the step is \
      solved again with every friction row regularized, and counted)";
 
+/// What a stop under `strict` adds after [`STRICT_STOP`] where the halving floor's last try
+/// (a screw's thread reading its contacts' push of the step before, rung AM.10) would have been
+/// made: that it was withheld too (rung AM.10, attempt 6).
+pub const STRICT_LAG: &str = "; nor was the floor's last try (its screws' threads reading their \
+     contacts' push of the step before), withheld by `strict` as well";
+
 /// The clock steps a regularized step that solved arms the run for (rung AI.2, 1.24.0's
 /// item 1: [`Solver::step`]): within this many clock steps after it, a step that fails at
 /// [`RESCUE_DEPTH`] or deeper is given to the regularized fallback at that depth before it is
@@ -773,10 +779,13 @@ pub struct PushLagFirst {
     pub t: f64,
     /// The step (s), at the halving's floor.
     pub h: f64,
-    /// The screw's body: the first body with a thread a contact pushes, in the model's order.
-    pub body: String,
-    /// The contact pushing it: the first with an end on that body, in the model's order.
-    pub contact: String,
+    /// The screw's body and the contact pushing it (rung AM.10, attempt 6): of the contacts
+    /// with an end on a thread's body and a normal force at the step before (the push the try
+    /// reads, `Solver::contact_push`'s sum), the one with the largest, the first in the model's
+    /// order where two are equal; where none had one there (a contact that opened at the step
+    /// before), the same of the step solved; None where neither has one, so no contact is
+    /// named that pushed nothing.
+    pub pushed: Option<(String, String)>,
     /// `rigid` where the step solved on its rows as they are, `regularized` where it solved
     /// with its friction rows on the smooth law (`Solver::lag_push`).
     pub how: &'static str,
@@ -2603,20 +2612,37 @@ impl Solver {
         })
     }
 
-    /// The first screw a contact pushes, by its body's name and the contact's (rung AM.10,
-    /// attempt 5: the names the run's `push_lagged` event gives): the first thread's body, in
-    /// the friction rows' order, with a contact's end on it, and the first such contact.
-    fn pushed_screw(&self) -> Option<(String, String)> {
+    /// The screw a contact pushes and the contact pushing it, by their names, from the
+    /// contacts' normal forces `lk` (rung AM.10, attempt 6, attempt 5's verifier's defect 1:
+    /// the names the run's `push_lagged` event and summary.md line give): of the contacts with
+    /// an end on a thread's body, those `contact_push` sums (a normal force not zero; an open
+    /// contact carries none and is not named), the one with the largest and the thread's body
+    /// it pushes, the first in the model's order where two are equal.  Attempt 5 named the
+    /// first thread's body in the friction rows' order and the first contact with any end on
+    /// it, open or closed, so an open contact listed before the pushing one was named, and of
+    /// two pushed screws the first in order.  The largest push is the one whose mass the
+    /// lagged try most takes out of a thread's normal (the try reads every pushed thread a step
+    /// late at once).  None when no contact on a thread carries a force in `lk`.
+    fn pushed_screw(&self, lk: &[f64]) -> Option<(String, String)> {
         let md = &self.model;
-        md.fric
-            .iter()
-            .filter(|fr| fr.thread.is_some())
-            .find_map(|fr| {
-                md.contacts
-                    .iter()
-                    .find(|c| c.a == fr.body || c.b == fr.body)
-                    .map(|c| (md.bodies[fr.body].name.clone(), c.name.clone()))
-            })
+        let mut best: Option<(f64, usize, usize)> = None;
+        for fr in md.fric.iter().filter(|fr| fr.thread.is_some()) {
+            for (k, c) in md.contacts.iter().enumerate() {
+                if c.a != fr.body && c.b != fr.body {
+                    continue;
+                }
+                let Some(&l) = lk.get(k) else {
+                    continue;
+                };
+                if l == 0.0 || !l.is_finite() {
+                    continue;
+                }
+                if best.is_none_or(|(m, _, _)| l.abs() > m) {
+                    best = Some((l.abs(), fr.body, k));
+                }
+            }
+        }
+        best.map(|(_, b, k)| (md.bodies[b].name.clone(), md.contacts[k].name.clone()))
     }
 
     /// The step of h ending at `t1` solved with each pushed thread reading
@@ -2646,6 +2672,9 @@ impl Solver {
         warm0: &[Warm],
         in_soft: bool,
     ) -> Result<Option<(Eval, Ctx)>, Error> {
+        // the names booked if this step solves: the push the try reads (the last committed
+        // step's, which the solve leaves as it is), read before the solve
+        let before = self.pushed_screw(&self.lk);
         self.push_from = PushFrom::LastStep;
         self.warm = warm0.to_vec();
         self.floor_ok = true;
@@ -2674,14 +2703,16 @@ impl Solver {
             };
         }
         self.push_from = PushFrom::Step;
-        if res.is_some() {
+        if let Some((ev, _)) = &res {
             self.counters.push_lagged += 1;
             if self.push_lag_first.is_none() {
-                self.push_lag_first = self.pushed_screw().map(|(body, contact)| PushLagFirst {
+                // where no contact pushed a thread at the step before (the try then read no
+                // push: a contact that opened there), the contact pushing it in the step solved
+                let pushed = before.or_else(|| self.pushed_screw(&ev.lk));
+                self.push_lag_first = Some(PushLagFirst {
                     t: t1,
                     h,
-                    body,
-                    contact,
+                    pushed,
                     how,
                 });
             }
@@ -6890,7 +6921,15 @@ impl Solver {
                         soft_stall.map_or_else(String::new, |w| w.said())
                     )
                 } else if self.model.strict && self.positions_reach {
-                    STRICT_STOP.to_string()
+                    // the floor's last try withheld too where it was reachable (rung AM.10,
+                    // attempt 6: attempt 5's verifier's note 6), after the words docs/model.md
+                    // quotes
+                    let also = if reach && self.pushes_thread() {
+                        STRICT_LAG
+                    } else {
+                        ""
+                    };
+                    format!("{STRICT_STOP}{also}")
                 } else {
                     String::new()
                 };

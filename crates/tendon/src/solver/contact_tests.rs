@@ -16,7 +16,8 @@
 
 use involve_geom::num::{V3, cross, dot, sub};
 
-use super::{ContactEval, Solver};
+use super::{ContactEval, STRICT_LAG, STRICT_STOP, Solver};
+use crate::Error;
 use crate::model::Model;
 
 /// A tendon scene around `bodies` and `scenario` (its `contacts`, `stops`,
@@ -1412,6 +1413,32 @@ fn a_contacts_push_on_a_thread_is_a_column_on_its_normal() {
 /// control's form: 2e7 N/m from inside the screw's tip to the ram's foot,
 /// laid at the load's push.
 fn lowering(mass: f64, bumper: Option<f64>) -> involve_scene::Scene {
+    involve_scene::Scene::parse(&lowering_text(mass, bumper), None).unwrap()
+}
+
+/// `lowering`'s scene with a fixed body `Far` and a contact `spare` from the screw's tip to
+/// Far's face a metre above it, listed before `lift`: it never closes, the screw lowering away
+/// from it (rung AM.10, attempt 6).
+fn lowering_with_spare(mass: f64) -> involve_scene::Scene {
+    let t = lowering_text(mass, None)
+        .replacen(
+            "\"bodies\": [",
+            "\"bodies\": [{\"name\": \"Far\", \"kind\": \"fixed\", \"position\": [0, 0, 1.04], \
+             \"guides\": [{\"kind\": \"face\", \"name\": \"roof\", \"point\": [0, 0, 0], \
+             \"normal\": [0, 0, -1], \"u\": [1, 0, 0], \"u0\": -0.008, \"u1\": 0.008, \"v0\": \
+             -0.008, \"v1\": 0.008}]},",
+            1,
+        )
+        .replacen(
+            "\"contacts\": [",
+            "\"contacts\": [{\"name\": \"spare\", \"body_a\": \"Screw\", \"guide_a\": \"tip\", \
+             \"body_b\": \"Far\", \"guide_b\": \"roof\", \"mu\": 0.0},",
+            1,
+        );
+    involve_scene::Scene::parse(&t, None).unwrap()
+}
+
+fn lowering_text(mass: f64, bumper: Option<f64>) -> String {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/ladders");
     let text = std::fs::read_to_string(root.join("screw_contact_heavy/scene.json")).unwrap();
     let mut t = text
@@ -1438,7 +1465,7 @@ fn lowering(mass: f64, bumper: Option<f64>) -> involve_scene::Scene {
             1,
         );
     }
-    involve_scene::Scene::parse(&t, None).unwrap()
+    t
 }
 
 /// Rung AM.10, attempt 2 (attempt 1's verifier's defect 1): the bound of a
@@ -1593,8 +1620,75 @@ fn a_screw_lowering_past_its_bound_at_a_fine_step_runs_on_the_push_of_the_step_b
         assert!(first.t > 0.0 && first.t <= 0.08, "{first:?}");
         assert!((first.h - floor).abs() <= 1e-12 * floor, "{first:?}");
         assert_eq!(
-            (first.body.as_str(), first.contact.as_str()),
-            ("Screw", "lift")
+            first.pushed,
+            Some(("Screw".to_string(), "lift".to_string()))
         );
     }
+}
+
+/// Rung AM.10, attempt 6 (attempt 5's verifier's defect 1): the lagged push's first step names
+/// the contact `contact_push` summed on the thread's body, not the first contact with an end on
+/// it.  The test above's 50 kg lowering at `STEP / 8` with an open contact `spare` on the
+/// screw's tip listed before `lift` (`lowering_with_spare`): `spare` never closes (no normal
+/// force at any committed step), the run takes the lagged try as without it, and the first step
+/// names `lift` (attempt 5 named `spare`, the verifier's probe through the binary).
+#[test]
+fn the_lagged_push_names_the_contact_pushing_the_screw_not_an_open_one_listed_first() {
+    let sc = lowering_with_spare(50.0);
+    let h = involve_geom::consts::STEP / 8.0;
+    let mut sc = sc;
+    sc.tendons.as_mut().unwrap().settings.step = Some(h);
+    let mut sol = solver(&sc);
+    sol.span = sc.scenario.duration;
+    let names: Vec<&str> = sol.model.contacts.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, ["spare", "lift"], "spare listed first");
+    let spare = 0;
+    let mut spare_max = 0.0_f64;
+    let r = sol.advance_until(0.08, &mut |s: &Solver| {
+        spare_max = spare_max.max(s.lk.get(spare).copied().unwrap_or(0.0).abs());
+        None
+    });
+    let c = sol.counters;
+    let first = sol.push_lag_first.clone();
+    println!(
+        "with spare: t = {:.6} s, {} on the push of the step before, spare's largest normal {} N, \
+         first {first:?}",
+        sol.t, c.push_lagged, spare_max
+    );
+    assert!(r.is_ok() && sol.t >= 0.08 - h, "{r:?}");
+    assert!(c.push_lagged > 0, "no step on the lagged push");
+    assert!(spare_max == 0.0, "spare closed: {spare_max} N");
+    let first = first.unwrap();
+    assert_eq!(
+        first.pushed,
+        Some(("Screw".to_string(), "lift".to_string()))
+    );
+}
+
+/// Rung AM.10, attempt 6 (attempt 5's verifier's note 6): under `strict` the halving floor's
+/// last try is withheld as the regularized step is, and the stop says so where the try was
+/// reachable: the 50 kg lowering at `STEP / 8` stops at the thread's breakaway with
+/// `STRICT_STOP` and then `STRICT_LAG` (a stop on a scene with no contact on a screw has
+/// `STRICT_STOP` alone, `pushes_thread` false there), and no step on the lagged push.
+#[test]
+fn a_strict_stop_where_the_lagged_push_was_reachable_says_it_was_withheld() {
+    let mut sc = lowering(50.0, None);
+    let h = involve_geom::consts::STEP / 8.0;
+    let st = &mut sc.tendons.as_mut().unwrap().settings;
+    st.step = Some(h);
+    st.strict = true;
+    let mut sol = solver(&sc);
+    sol.span = sc.scenario.duration;
+    let r = sol.advance_until(0.08, &mut |_: &Solver| None);
+    let msg = match r {
+        Err(Error::Tendon(m)) => m,
+        other => panic!("no stop under strict: {other:?}"),
+    };
+    println!("strict: {msg}");
+    assert_eq!(sol.counters.push_lagged, 0);
+    let at = msg.find(STRICT_STOP).unwrap_or_else(|| panic!("{msg}"));
+    assert!(
+        msg[at + STRICT_STOP.len()..].starts_with(STRICT_LAG),
+        "{msg}"
+    );
 }

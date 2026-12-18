@@ -736,11 +736,13 @@ pub fn push_lag_note(n: usize, first: Option<&involve_tendon::solver::PushLagFir
     );
     match first {
         Some(f) => format!(
-            "{steps}: the first at t = {} s, h = {} s, screw {} pushed by contact {}, {}",
+            "{steps}: the first at t = {} s, h = {} s, {}, {}",
             py_format_g(f.t, 6),
             py_format_g(f.h, 6),
-            f.body,
-            f.contact,
+            f.pushed.as_ref().map_or_else(
+                || "no contact pushing a screw at that step or the one before".to_string(),
+                |(body, contact)| format!("screw {body} pushed by contact {contact}")
+            ),
             f.how
         ),
         None => steps,
@@ -1134,8 +1136,7 @@ mod tests {
         run.solver.push_lag_first = Some(involve_tendon::solver::PushLagFirst {
             t: 0.0509375,
             h: 1.5625e-5,
-            body: "Screw".into(),
-            contact: "tip".into(),
+            pushed: Some(("Screw".into(), "tip".into())),
             how: "rigid",
         });
         run.solver.counters.border_crossings = 1;
@@ -1150,6 +1151,20 @@ mod tests {
              0.0509375 s, h = 1.5625e-05 s, screw Screw pushed by contact tip, rigid"
         );
         assert!(notes[5].contains("lossy coupling"), "{notes:?}");
+        // no contact named where none pushed a screw (rung AM.10, attempt 6)
+        let none = involve_tendon::solver::PushLagFirst {
+            t: 0.0509375,
+            h: 1.5625e-5,
+            pushed: None,
+            how: "regularized",
+        };
+        assert_eq!(
+            push_lag_note(2, Some(&none)),
+            "2 steps at the halving's floor solved on a thread's push of the step before (the \
+             load's mass out of the thread's normal): the first at t = 0.0509375 s, h = \
+             1.5625e-05 s, no contact pushing a screw at that step or the one before, \
+             regularized"
+        );
         assert_eq!(
             push_lag_note(1, None),
             "1 step at the halving's floor solved on a thread's push of the step before (the \

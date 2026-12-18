@@ -2100,7 +2100,10 @@ pub fn soft_event(log: &involve_tendon::solver::SoftLog) -> Option<involve_monit
 /// contacts' push of the step before (`involve_tendon::solver::PushLagFirst`), None in a run
 /// that took none.  At that step's end, on the screw's body, its values the contact pushing it
 /// (`contact`), the step (`h`, s, the halving's floor) and how it solved (`how`, `rigid` or
-/// `regularized`); made here, beside [`soft_event`], for the same reason.
+/// `regularized`); made here, beside [`soft_event`], for the same reason.  The screw and the
+/// contact are `PushLagFirst::pushed`'s (rung AM.10, attempt 6): the largest push on a thread,
+/// never a contact that carried none; where no contact pushed a screw, the event has no body
+/// and no `contact`.
 #[must_use]
 pub fn push_lag_event(
     first: Option<&involve_tendon::solver::PushLagFirst>,
@@ -2111,12 +2114,19 @@ pub fn push_lag_event(
         t: f.t,
         monitor: "push_lagged".into(),
         cable: None,
-        body: Some(f.body.clone()),
-        detail: vec![
-            ("contact".to_string(), Value::Str(f.contact.clone())),
-            ("h".to_string(), Value::Float(f.h)),
-            ("how".to_string(), Value::Str(f.how.to_string())),
-        ],
+        body: f.pushed.as_ref().map(|(body, _)| body.clone()),
+        // the contact left out where none pushed a screw (rung AM.10, attempt 6), as
+        // `contact_open` leaves out its normal
+        detail: f
+            .pushed
+            .as_ref()
+            .map(|(_, contact)| ("contact".to_string(), Value::Str(contact.clone())))
+            .into_iter()
+            .chain([
+                ("h".to_string(), Value::Float(f.h)),
+                ("how".to_string(), Value::Str(f.how.to_string())),
+            ])
+            .collect(),
     })
 }
 
@@ -2569,6 +2579,34 @@ mod tests {
             String::from_utf8(o).unwrap(),
             String::from_utf8(e).unwrap(),
         )
+    }
+
+    /// Rung AM.10, attempt 6: the `push_lagged` event names the screw and the contact
+    /// `PushLagFirst::pushed` names, and where it names none, no body and no `contact`, rather
+    /// than a contact that pushed nothing.
+    #[test]
+    fn the_push_lagged_event_names_the_pushing_contact_or_none() {
+        let mut first = involve_tendon::solver::PushLagFirst {
+            t: 0.05,
+            h: 4.8828125e-8,
+            pushed: Some(("Screw".into(), "lift".into())),
+            how: "rigid",
+        };
+        let e = push_lag_event(Some(&first)).unwrap();
+        assert_eq!(
+            (e.place(), e.values()),
+            (
+                "Screw".into(),
+                "contact=lift h=4.88281e-08 how=rigid".into()
+            )
+        );
+        first.pushed = None;
+        let e = push_lag_event(Some(&first)).unwrap();
+        assert_eq!(
+            (e.place(), e.values()),
+            (String::new(), "h=4.88281e-08 how=rigid".into())
+        );
+        assert!(push_lag_event(None).is_none());
     }
 
     #[test]
