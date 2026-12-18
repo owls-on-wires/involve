@@ -345,10 +345,10 @@ fn version_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
 }
 
 /// Where a bug is reported: the workspace's `repository` (Cargo.toml),
-/// or, while it has none, the README's section on it.
+/// or, while it has none, ISSUES.md.
 fn report_to() -> &'static str {
     match env!("CARGO_PKG_REPOSITORY") {
-        "" => "the maintainers (README.md, \"Reporting a bug\")",
+        "" => "the maintainers (ISSUES.md)",
         r => r,
     }
 }

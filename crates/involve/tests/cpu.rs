@@ -65,7 +65,7 @@ fn the_message_names_the_requirement_and_the_route() {
     for words in [
         "involve: this CPU cannot run this build of Involve: it lacks AVX2, FMA.",
         "This binary is built for x86-64-v3 (AVX2 and FMA",
-        "Build Involve from source for this CPU (README.md, \"Build from source\"):",
+        "Build Involve from source for this CPU (CONTRIBUTING.md, \"Building and testing\"):",
         "RUSTFLAGS=\"-C target-cpu=x86-64-v2\" cargo build --release",
         "the same equations, slower",
         "within Involve's stated tolerances",

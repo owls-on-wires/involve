@@ -1,5 +1,5 @@
 //! The workflow the docs teach, run as the pages write it (rung AG.6,
-//! 1.22.0, item 6): `README.md`'s *Quick start*,
+//! 1.22.0, item 6):
 //! `docs/building-scenes.md`'s *Checking and running a step* and
 //! `docs/cli.md`'s *A worked session* teach one path, in this order: the
 //! assets in a folder, `involve pack` making the `.iscene`, `involve run
@@ -33,8 +33,7 @@ const BIN: &str = env!("CARGO_BIN_EXE_involve");
 
 /// The sections that teach the path: (file, heading line).  A section
 /// runs to the next heading of its level or higher.
-const SECTIONS: [(&str, &str); 3] = [
-    ("README.md", "## Quick start"),
+const SECTIONS: [(&str, &str); 2] = [
     ("docs/building-scenes.md", "## Checking and running a step"),
     ("docs/cli.md", "## A worked session"),
 ];
@@ -402,22 +401,15 @@ fn check_section(file: &str, heading: &str) -> Result<usize, String> {
 }
 
 #[test]
-fn the_readmes_quick_start_runs_as_written() {
+fn building_scenes_checking_and_running_runs_as_written() {
     let (f, h) = SECTIONS[0];
     let n = check_section(f, h).unwrap();
     println!("{f}: {n} lines run");
 }
 
 #[test]
-fn building_scenes_checking_and_running_runs_as_written() {
-    let (f, h) = SECTIONS[1];
-    let n = check_section(f, h).unwrap();
-    println!("{f}: {n} lines run");
-}
-
-#[test]
 fn the_cli_pages_worked_session_runs_as_written() {
-    let (f, h) = SECTIONS[2];
+    let (f, h) = SECTIONS[1];
     let n = check_section(f, h).unwrap();
     println!("{f}: {n} lines run");
 }

@@ -27,8 +27,9 @@ cd ui && npm test && npm run e2e              # vitest, then the Playwright e2e 
   install nightly-2025-12-04 --profile minimal --component rustfmt`), or
   `nix-shell nix/dev.nix`, which gives the same options. The release
   build targets x86-64-v3 (AVX2, FMA; `.cargo/config.toml`): the binary
-  says so and exits 69 on an older CPU, and README.md's "Build from
-  source" gives the x86-64-v2 build.
+  says so and exits 69 on an older CPU. For such a CPU build for the v2
+  level, `RUSTFLAGS="-C target-cpu=x86-64-v2" cargo build --release`; it
+  computes the same equations and, on a CPU with FMA, gives the same bytes.
 - Lints deny `unwrap`, `expect`, `panic`, `todo`, missing docs and all
   unsafe code, with clippy's `pedantic` group on. Code that compiles can
   still fail the gate; run fmt and clippy before calling a change done.
@@ -746,46 +747,5 @@ CONTRIBUTING.md     this page
 
 ## Reporting an issue and asking for a change
 
-An issue asks for one defect fixed or one capability added. Its title is
-one line in Involve's terms, the way a CHANGELOG entry would put it: what
-goes wrong, or what a maker can do afterwards.
-
-```
-The strings slide through a runner whose friction is zero
-A coil spring element between two nodes, with preload
-```
-
-For a defect, the body has three parts:
-
-- **What happens.** The command, its exit code and message, the frame or
-  time, the quantity and its value. Quote output exactly, in a code
-  block. A panic exits 70 and prints the version, commit, target, command
-  line and place; paste that message whole.
-- **What should happen.** A hand calculation, a physical argument, a
-  sentence of `docs/model.md`, or another run that disagrees. "It looked
-  wrong" is a lead; say so rather than presenting it as a finding.
-- **To reproduce.** The smallest scene that shows it, inline as a code
-  block when it fits, with the exact command.
-
-For a capability, say what a maker could do after it that they cannot do
-now, and the cases with known answers that would prove it ("Adding a
-capability", above): a static equilibrium, a closed-form frequency, an
-energy balance.
-
-A small scene goes in a code block. A scene with meshes goes as one file
-(`involve pack` makes it one); a scene from a private design is not
-attached, and the issue says it exists.
-
-The label says what kind of change it is, and the kind sets the version
-that ships it. With more than one kind label the largest bump wins.
-
-| Label | The next version is | For |
-|---|---|---|
-| `bug` (or none) | the next patch (`1.13.0` to `1.13.1`) | a defect, a message, a doc: behaviour already promised |
-| `enhancement` | the next minor (`1.13.0` to `1.14.0`) | a new capability, element, output or option |
-| `breaking` | the next major (`1.13.0` to `2.0.0`) | a scene written for the last release would read differently, or a CLI flag or output changes meaning |
-| `does-not-converge` | the next patch, as `bug` gives; it sets no version by itself | a run stops with "the step does not converge" where it should finish: a named stop, not a crash |
-
-`breaking` is rare: a scene written for the last release runs and means
-the same (ground rule 2), so most changes that look breaking are designed
-not to be.
+`ISSUES.md` says what a bug report and a feature request hold, the labels
+and what happens after one is filed.
