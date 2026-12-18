@@ -2430,7 +2430,11 @@ refuse (the determined row took it as a slip and its whole bound, or
 the step stalled at its halvings' floor). The case runs at its step and
 at half of it, and the exhibit's scene at its own `newton_tol` (the
 maker's, a hundred times the default) and at the default's, which no
-release ran to its end before.
+release ran to its end before. At the default's, and at half the case's
+step, the gear opens once for about 160 ms as the load falls under the
+top roller's bound: the top's tangent, held at its bound, reads its
+rate's noise as a slip past the rest band (`|k v| < newton_tol`, a band
+that narrows with the tolerance).
 
 **What it does not do.** A law is one-sided: a grooved cam or a
 desmodromic follower, held both ways, is two laws, one each `sense`. It
