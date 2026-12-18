@@ -5710,6 +5710,17 @@ impl Solver {
     /// halvings and was rescued (60508 rescues against 1.23.1's 164), until one at the
     /// halving's floor, 2^9 x 2^9 times coarser, stood at 1.5 times its floor and the run
     /// stopped at 2.236 s.
+    ///
+    /// And (rung AM.6, issue 0006) a law's engaged rows, `(g - g_ref) / gam` with the gap read
+    /// off the line at the coordinates, their reach [`Solver::law_reaches`]'s (both lines' at
+    /// a knot where both rows are engaged).  The scene: `escapement_strike`'s at a hundredth
+    /// of its step, 1e-6 s, a third of its crossover `sqrt(I |f'| ulp(q_a) / newton_tol)`
+    /// (I = 1e-5 kg m^2, the face's slope 40, `ulp(q_a)` 2.2e-16 past one radian: 2.98e-6 s).
+    /// Every step of the wheel's ride down the face stalled on the face's row at its floor, its
+    /// two halves stalled again and the rescue finished each (411,112 stalls, 139,747 rescues);
+    /// where the pallet carried the wheel into the foot, the back's row stood at 21 times its
+    /// own floor at every halving and the run stopped at 0.5 s.  With both: the run to its end,
+    /// 900,000 steps, none halved (`law_fine_step`, the same at a step under its crossover).
     fn coarse_gap_rows(&self, ev: &Eval, ctx: &Ctx, n: usize) -> Vec<usize> {
         let mut out = Vec::new();
         if !self.positions_reach {
@@ -5749,6 +5760,19 @@ impl Solver {
                 && contact_reach(ev, c) / gam >= tol
             {
                 out.push(kb + k);
+            }
+        }
+        // a law's engaged rows (rung AM.6, issue 0006): `(g - g_ref) / gam` from the line's
+        // value at the coordinates, its reach `Solver::law_reaches`'s
+        let wb = n.saturating_sub(3 * md.laws.len());
+        let mt = self.train_masses(&ctx.free);
+        let groups = coord_groups(md);
+        for (k, lw) in md.laws.iter().enumerate() {
+            let gam = gam_law((&mt, &groups), ctx.h, &ctx.free, lw);
+            for (j, d) in self.law_reaches(ev, k, gam).into_iter().enumerate() {
+                if d.is_some_and(|d| d / gam >= tol) {
+                    out.push(wb + 2 * k + j);
+                }
             }
         }
         out
@@ -6093,24 +6117,56 @@ impl Solver {
         }
         // a law's row (rung Z.3), engaged, is (g - g_ref) / gam from the two coordinates q1 and
         // the line's value there: one double of q_b, of q_a times the line's slope and of the
-        // line's value, over gam, as a seated coupling's
+        // line's value, over gam, as a seated coupling's; at a knot with both rows engaged, both
+        // lines' (rung AM.6, `Solver::law_reaches`)
         let wb = n - 3 * md.laws.len();
         for (k, lw) in md.laws.iter().enumerate() {
             let gam = gam_law((&mt, &groups), h, free, lw);
-            for j in 0..2 {
-                let Some(at) = ev.law.get(k) else { continue };
-                let Some((gap, fp)) = at.row(j, lw.s, ev.q1[lw.b]) else {
-                    continue;
-                };
-                let mult = ev.ll.get(2 * k + j).copied().unwrap_or(0.0);
-                if gap - self.law_gref(k, j) < gam * mult {
-                    let u = crate::linalg::ulp;
-                    let f = at.rows[j].map_or(0.0, |x| x.f);
-                    out[wb + 2 * k + j] = (u(ev.q1[lw.b]) + fp.abs() * u(ev.q1[lw.a]) + u(f)) / gam;
+            for (j, d) in self.law_reaches(ev, k, gam).into_iter().enumerate() {
+                if let Some(d) = d {
+                    out[wb + 2 * k + j] = d / gam;
                 }
             }
         }
         out
+    }
+
+    /// Law k's two rows' reaches at `ev` (rung AM.6, issue 0006; b's unit, m or rad, before
+    /// the row's gam): None for a row not engaged at its compliance `gam` (`g - g_ref < gam
+    /// lam`, the step's own test) or with no line; an engaged row's gap `s (q_b - L(q_a))`
+    /// resolves to one double of `q_b`, of `q_a` times its line's slope and of the line's
+    /// value, `d_j = ulp(q_b) + |f'_j| ulp(q_a) + ulp(f_j)` (rung Z.3's term of
+    /// `Solver::fixed_reach`).  Where both rows are engaged (a follower seated in a valley,
+    /// at a convex knot) each row's reach is `d_0 + d_1`: the two rows hold the coordinates
+    /// at the meeting point of two lines each computed from its own knot, which resolves no
+    /// finer than either line, so the row on the shallow line carries the steep line's
+    /// roundoff too.
+    ///
+    /// Why (issue 0006, `law_fine_step`): the escapement's wheel, carried by the pallet's
+    /// descent into the valley at the period's wrap (`q_a` = -2P = -1.047 rad, the face's
+    /// slope 40 against the next back's 0.386), has both rows engaged on its one free
+    /// coordinate; their computed lines met 7e-15 rad apart, near the face's `40 ulp(q_a)` =
+    /// 8.9e-15, and the back's row, its floor counted from its own line alone (`0.386
+    /// ulp(q_a)`), stood at 21 times that floor at every halving, the residual and the floor
+    /// both growing as `1 / h^2`: the run stopped at the halvings' floor at 0.5 s.
+    fn law_reaches(&self, ev: &Eval, k: usize, gam: f64) -> [Option<f64>; 2] {
+        let lw = &self.model.laws[k];
+        let Some(at) = ev.law.get(k) else {
+            return [None, None];
+        };
+        let u = crate::linalg::ulp;
+        let one = |j: usize| {
+            let (gap, fp) = at.row(j, lw.s, ev.q1[lw.b])?;
+            let mult = ev.ll.get(2 * k + j).copied().unwrap_or(0.0);
+            (gap - self.law_gref(k, j) < gam * mult).then(|| {
+                let f = at.rows[j].map_or(0.0, |x| x.f);
+                u(ev.q1[lw.b]) + fp.abs() * u(ev.q1[lw.a]) + u(f)
+            })
+        };
+        match (one(0), one(1)) {
+            (Some(d0), Some(d1)) => [Some(d0 + d1), Some(d0 + d1)],
+            pair => [pair.0, pair.1],
+        }
     }
 
     /// The springs' and the force laws' part of [`Solver::fixed_reach`]

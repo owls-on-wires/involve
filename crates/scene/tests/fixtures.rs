@@ -3706,12 +3706,15 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
 /// the folders' order.
 /// Rung AM.2, attempt 3: and `law_pawl_recatch`, GitHub #32's, on `RED`
 /// (off it since rung AM.3c).  Rung AM.4: `law_seated_drift` and `law_open_reach_halved`,
-/// GitHub #38's lock held still at its step and at half of it, exhibits' cases.
-const LAW_CASES: [&str; 17] = [
+/// GitHub #38's lock held still at its step and at half of it, exhibits' cases.  Rung AM.6:
+/// `law_fine_step`, issue 0006's escapement at a step under its law row's crossover, its
+/// fields `escapement_strike`'s.
+const LAW_CASES: [&str; 18] = [
     "cam_lift",
     "cam_liftoff",
     "escapement_catch",
     "escapement_strike",
+    "law_fine_step",
     "law_gear_steady",
     "law_open_reach_halved",
     "law_pawl_recatch",

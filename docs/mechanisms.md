@@ -209,6 +209,7 @@ against a damper onto a pad.
 | the same clicks with friction at the pawl's tip: the pawl slides up each back against it, drops off the face and lands, one click a tooth | none | `ratchet_clicks_mu` | runs |
 | an escapement-like catch: a pallet lifted off an escape wheel's tooth and let down again, letting the wound wheel go one tooth a lift | none | `escapement_catch` | runs |
 | the same escapement with its pallet let down slowly: the wheel strikes the next tooth's face while the pallet is still coming down, and stops there, one tooth a lift | none | `escapement_strike` | runs |
+| the same escapement run at a step finer than its face's line resolves the wheel's angle: carried into each tooth's foot as the pallet comes down, it holds there and the run goes to its end | none | `law_fine_step` | runs |
 | an escapement's wheel held on its type bar's law at gap 0 while a pin of the bar's linkage, laid open a fraction of a micrometre, closes in the first step | none | `law_pin_lay` | runs |
 | a seat recliner's pawl lifted by its release lever off the ratchet's tooth, riding the tooth's face and catching it again, the run going to its end | none | `law_pawl_recatch` | runs |
 | a wringer's top roller carried by its gear's law once it meets the bottom roller, its yoke pressed down by a bumper under a screw: the law closes once and stays closed to the run's end | none | `law_gear_steady` | runs |

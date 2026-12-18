@@ -406,6 +406,8 @@ const CASES: &[&dyn Case] = &[
     // rung AE.1 (1.21.0): issue 0003's escapement, its pallet still coming down at the strike, on
     // RED (the owner's ruling (a): it runs and reads, and misses its turn) until the strike holds
     &EscapementStrike,
+    // rung AM.6 (1.27.0): issue 0006, the escapement held at a step under its law row's crossover
+    &LawFineStep,
     &RatchetClicks("ratchet_clicks"),
     // rung Z.4: the clicks again at a tenth of the output rate, counted at the step
     &RatchetClicks("ratchet_clicks_tenth"),
@@ -7833,6 +7835,7 @@ fn every_law_case_derives_on_its_scene_and_moved() {
             "ratchet_hold",
             "escapement_catch",
             "escapement_strike",
+            "law_fine_step",
             "ratchet_clicks",
             "ratchet_clicks_tenth",
             "ratchet_clicks_mu",
@@ -7846,14 +7849,14 @@ fn every_law_case_derives_on_its_scene_and_moved() {
             "law_seated_drift",
             "law_open_reach_halved"
         ],
-        "the law's seventeen cases (rung Z.3: law_wedge's mu = 0 quantity a case of its own; rung \
+        "the law's eighteen cases (rung Z.3: law_wedge's mu = 0 quantity a case of its own; rung \
          Z.4: ratchet_clicks at a tenth of its output rate and with friction, and the wedges left \
          to themselves; rung Z.8: the escapement-like catch; rung AE.1: issue 0003's escapement, \
          its pallet still coming down at the strike; rung AI.2: #19's jam, the regularized \
          fallback's; rung AI.6: #25's law held at gap 0 beside a pin laid open; rung AM.2: #33's law \
          closed under a steady load and #32's pawl re-catching a tooth, on RED; rung AM.3c: the \
          pawl off it; rung AM.3b: the gear off it; rung AM.4: #38's lock held still, at its step \
-         and at half of it)"
+         and at half of it; rung AM.6: issue 0006's escapement at a step under its crossover)"
     );
     for c in laws {
         let scene = read_json(&folder(c.name()).join("scene.json"));
@@ -19329,6 +19332,88 @@ impl Case for EscapementStrike {
     }
 }
 
+// issue 0006's escapement (escapement_strike's scene at `step` 1e-6, 1.26.0's stop at 0.5 s on
+// the law row of `catch`, 21.2 times its floor, after 162 s), cut to a case the fast tier runs:
+// the wheel's inertia and its motor's stall torque both a hundred times the exhibit's (the
+// kinematics unchanged: tau = I w0 / T_s and the free run's rate are the same), the pallet's dwells
+// shortened and its two lowerings kept at the exhibit's 81 ms, and the step 1e-5, so the step sits
+// under the crossover h_c (below) by the exhibit's own ratio.  Its bytes written by `involve pack`
+// then `involve unpack`, a fixed point of the two (sha256 b61f87f5...36ff65).  Rung AM.6.
+/// A hold at a step finer than the face line resolves (rung AM.6, issue
+/// 0006): [`EscapementStrike`]'s mechanism, the wheel struck on a face
+/// its pallet is still lowering and carried down it to the foot, at a
+/// step under the law row's crossover.  An engaged law row is `(g -
+/// g_ref) / gam`, `gam = h^2 / I` (the pallet given, the wheel's
+/// inertia), and its gap resolves to one double of `q_a` times the
+/// line's slope: at the foot, where the pallet's table reaches 0 and
+/// both rows engage (the face's line at `-face` and the next back's at
+/// `back`, the period's wrap between them), to `(face + back) ulp(q_a)`.
+/// Newton holds a row to `newton_tol`, so under `h_c = sqrt(I (face +
+/// back) ulp(k P) / newton_tol)` neither row can be brought under it
+/// but at its float floor; the derive asserts the case's step is under
+/// `h_c` at every foot it reaches (the first, `k = 1`, the least).  On
+/// 1.26.0 the run stopped at the first foot, 0.11 s, at the halvings'
+/// floor (the back's row at 55 times its floor, counted from its own
+/// line alone); since rung AM.6 a law's engaged rows are among the
+/// step's coarse gap rows and a row at a knot carries both lines' reach.
+///
+/// The quantities are [`EscapementStrike`]'s (the wheel's turn, one
+/// tooth a lift; no `law_past`) and the run's last frame at its
+/// duration: the stop is what was red.  Static.
+struct LawFineStep;
+
+impl LawFineStep {
+    /// The crossover at the first foot the wheel is carried into, `h_c`
+    /// (s), the case's quantities' premise (asserted above its step).
+    fn crossover(scene: &Json) -> f64 {
+        let (catch, _) = EscapementStrike::strikes(scene);
+        let pitch = 2.0 * PI / catch.z;
+        // one double at |q_a| = P, the first foot's (the least of the feet the run reaches)
+        let ulp = f64::from_bits(pitch.to_bits() + 1) - pitch;
+        let inertia = hinge_inertia(scene, &catch.law.body_a);
+        let h_c = (inertia * (catch.face + catch.back) * ulp / newton_tol_of(scene)).sqrt();
+        let h = step_of(scene);
+        println!(
+            "law_fine_step: h_c = sqrt(I (face + back) ulp(P) / newton_tol) = sqrt({inertia:e} x \
+             ({:.4} + {:.4}) x {ulp:e} / {:e}) = {h_c:.4e} s; the step {h:e} s, {:.3} of it",
+            catch.face,
+            catch.back,
+            newton_tol_of(scene),
+            h / h_c
+        );
+        assert!(
+            h < h_c,
+            "law_fine_step: the step {h:e} s is under the crossover {h_c:e} s (the case's premise)"
+        );
+        h_c
+    }
+}
+
+impl Case for LawFineStep {
+    fn name(&self) -> &'static str {
+        "law_fine_step"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        Self::crossover(scene);
+        let mut rows = EscapementStrike.derive(scene, h);
+        rows.push(Expected {
+            quantity: "the run's last frame, at its duration (s): the hold at the foot under \
+                       the crossover does not stop the run",
+            value: num(path(scene, &["scenario", "duration"])),
+            tol: 1e-9,
+        });
+        rows
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let mut v = EscapementStrike.read(out);
+        v.push(out.run.t[out.run.t.len() - 1]);
+        v
+    }
+}
+
 // tendons.laws[] = {"name": "pawl", "body_a": "Wheel", "body_b": "Pawl", "sense": ">=", "period":
 // 2 pi / z, "point": the pawl's tip, "profile": one tooth from its foot}, the wheel driven, the
 // pawl on its weight and a joint spring; runs since rung Z.3, green since rung Z.4 (off RED: its
@@ -24437,6 +24522,12 @@ const CATCHES: &[(&str, &str)] = &[
          AE.2: a law's catch, `law_touch`)",
     ),
     (
+        "law_fine_step",
+        "issue 0006's escapement under its crossover: the wheel, let go one tooth a lift, struck \
+         by the next tooth's face while the pallet still comes down, and carried into the foot as \
+         the pallet's table reaches 0, one strike a lift (rung AM.6: a law's catch)",
+    ),
+    (
         "ratchet_hold",
         "the slipping pawl over its face, struck by the next tooth's face under its tip as the \
          wheel runs back, and landing at that tooth's foot (rung Z.3: a law's catch, `law_touch`)",
@@ -24683,6 +24774,11 @@ const CORNERS: &[(&str, &str)] = &[
         "escapement_strike",
         "escapement_catch's pallet table with its descent slowed, lifted and let down three \
          times, each row a jump in its rate (rung AE.2)",
+    ),
+    (
+        "law_fine_step",
+        "escapement_strike's pallet table with its dwells shortened, lifted and let down twice, \
+         each row a jump in its rate (rung AM.6)",
     ),
     (
         "cam_liftoff",
@@ -28819,8 +28915,9 @@ fn red_check_at(
 
 /// [`red_check_at`] with the row an exit 1's stop line must name, `stop_row` (rung AM.3): `the
 /// law row` (rung AM.2's arm, a case red by its stop) or another row's words (AM.3's half-step
-/// arm, `the law friction row`, which rung AM.3c retired with the one case it held), each
-/// `{stop_row} of law "{field}"`, the stop's own words.
+/// arm, `the law friction row`, which rung AM.3c retired with the one case it held and rung
+/// AM.6 holds again in `a_wrong_red_row_fails_by_name`, the pawl's stop at one Newton iteration
+/// having moved to it), each `{stop_row} of law "{field}"`, the stop's own words.
 fn red_check_stop(
     (name, capability, field): (&'static str, &str, &str),
     scene_path: &Path,
@@ -29607,24 +29704,31 @@ fn a_wrong_red_row_fails_by_name() {
         );
     }
     // (rung AM.3c) AM.2's arm, a case red by its stop, reached without RED: the pawl's scene
-    // with one Newton iteration a step (`newton_max` 1, written here) stops on the law row of
+    // with one Newton iteration a step (`newton_max` 1, written here) stops on a row of
     // `ratchet`, so the row naming that law holds, and a row naming the contact beside it, a
     // part of the law's name, or another row of the law's name (`red_check_stop`'s, AM.3's: the
-    // stop's row read and not the law's name alone; not its friction row, which the stop's
-    // regularized half names) fails by name
+    // stop's row read and not the law's name alone) fails by name.  Rung AM.6: the stop was the
+    // law row of `ratchet` at 0.709 s, at its float floor (0.00404 times it) and refused, the
+    // shape AM.6 lets off (a law's engaged rows among the coarse gap rows); the run now stops at
+    // 1.1195 s on the law friction row of `ratchet` (1.8e15 times its floor, as at newton_tol
+    // 1e-7, 1e-6 and 1e-5), so the arm is held at that row's words, AM.3's half-step arm's
     let pawl = ("law_pawl_recatch", "a pawl re-catching a tooth", "ratchet");
+    let row = "the law friction row";
     let root = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "ladders-red-pawl-row");
     let mut sc = read_json(&folder(pawl.0).join("scene.json"));
     *path_mut(&mut sc, &["tendons", "settings", "newton_max"]) = Json::Int(1);
     let stops = root.join("scene.json");
     std::fs::write(&stops, dumps(&sc, &DumpOptions::scene())).unwrap();
     let fl = flags(pawl.0);
-    let held = red_check_at(pawl, &stops, &fl);
+    let held = red_check_stop(pawl, &stops, &fl, row);
     let others = [
-        ("lift", red_check_at((pawl.0, pawl.1, "lift"), &stops, &fl)),
+        (
+            "lift",
+            red_check_stop((pawl.0, pawl.1, "lift"), &stops, &fl, row),
+        ),
         (
             "ratch",
-            red_check_at((pawl.0, pawl.1, "ratch"), &stops, &fl),
+            red_check_stop((pawl.0, pawl.1, "ratch"), &stops, &fl, row),
         ),
         (
             "friction",
@@ -29632,7 +29736,7 @@ fn a_wrong_red_row_fails_by_name() {
         ),
     ];
     let _ = std::fs::remove_dir_all(&root);
-    held.unwrap_or_else(|e| panic!("the pawl at one Newton iteration, the law row: {e}"));
+    held.unwrap_or_else(|e| panic!("the pawl at one Newton iteration, {row}: {e}"));
     for (what, r) in others {
         let e = r
             .err()
@@ -29641,10 +29745,10 @@ fn a_wrong_red_row_fails_by_name() {
         let says = if what == "friction" {
             "nor 1 stopping on the contact friction row of law \"ratchet\"".to_string()
         } else {
-            format!("nor 1 stopping on the law row of law \"{what}\"")
+            format!("nor 1 stopping on {row} of law \"{what}\"")
         };
         assert!(
-            e.contains(&says) && e.contains("the law row of law \"ratchet\""),
+            e.contains(&says) && e.contains(&format!("{row} of law \"ratchet\"")),
             "the pawl's stop fails the row naming {what}, but not by name: {e}"
         );
     }

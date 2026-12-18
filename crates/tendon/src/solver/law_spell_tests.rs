@@ -95,3 +95,60 @@ fn a_law_seam_on_a_face_runs_past_its_stop() {
     assert!(sol.t >= t_end - 1e-9);
     assert_eq!(sol.counters.halvings, 0);
 }
+
+/// Issue 0006's escapement cut to a case (rung AM.6, the ladder's `law_fine_step`):
+/// `escapement_strike`'s wheel and pallet, the wheel's inertia and its motor's torque a hundred
+/// times the exhibit's, at a step under the law row's crossover `sqrt(I (face + back) ulp(P) /
+/// newton_tol)` (the ladder's derive asserts it).
+const FINE_STEP: &str = include_str!("../../../../tests/ladders/law_fine_step/scene.json");
+
+/// Rung AM.6 (issue 0006): the escapement under its crossover runs to its end with no step
+/// halved (1.26.0 halved its first foot's step to the floor and stopped there, at 0.11 s), and
+/// wherever a committed step leaves both of the law's rows engaged (the wheel in a foot, the
+/// face's line and the next back's across the period's wrap) each row's reach is both lines'
+/// together, `d_0 + d_1`, `d_j = ulp(q_b) + |f'_j| ulp(q_a) + ulp(f_j)`: the back's own `d_1`
+/// is under a hundredth of the face's, and its row stood at 21 times a floor counted from it.
+#[test]
+fn a_law_held_in_its_foot_under_its_crossover_reads_both_lines_reach() {
+    let sc = involve_scene::Scene::parse(FINE_STEP, None).unwrap();
+    let mut sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
+    let u = crate::linalg::ulp;
+    let (mut both, mut checked) = (0usize, 0usize);
+    sol.advance_until(sc.scenario.duration, &mut |s: &Solver| {
+        let (lw, at, ev) = (&s.model.laws[0], &s.last.law[0], &s.last);
+        let gam = s.law_gam(0, s.model.h);
+        let reach = s.law_reaches(ev, 0, gam);
+        if let [Some(r0), Some(r1)] = reach {
+            both += 1;
+            let d = |j: usize| {
+                at.rows[j].map_or(0.0, |l| {
+                    u(ev.q1[lw.b]) + l.fp.abs() * u(ev.q1[lw.a]) + u(l.f)
+                })
+            };
+            let (d0, d1) = (d(0), d(1));
+            assert!(
+                r0.to_bits() == r1.to_bits() && (r0 - (d0 + d1)).abs() <= f64::EPSILON * (d0 + d1),
+                "t = {}: the rows' reaches {r0:e} and {r1:e}, both lines' {:e}",
+                s.t,
+                d0 + d1
+            );
+            if d0.min(d1) > 0.0 {
+                checked += 1;
+            }
+        }
+        None
+    })
+    .unwrap_or_else(|e| panic!("the escapement under its crossover stopped: {e}"));
+    println!(
+        "the escapement under its crossover at t = {:.6} s: {} steps, {} halved, {} at the \
+         floor; {both} committed steps with both rows engaged ({checked} with both lines)",
+        sol.t, sol.counters.steps, sol.counters.halvings, sol.counters.at_floor
+    );
+    assert!(sol.t >= sc.scenario.duration - 1e-9);
+    assert_eq!(sol.counters.halvings, 0);
+    assert!(
+        sol.counters.at_floor > 0,
+        "no step at its floor: not the case"
+    );
+    assert!(checked > 0, "no step with both rows engaged: not the case");
+}
