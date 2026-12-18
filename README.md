@@ -65,9 +65,8 @@ The x86-64 binaries need a CPU from 2013 or later (AVX2 and FMA); on an older on
 flowchart LR
     subgraph parts["1. Parts"]
         direction TB
-        a["drum.stl"]
+        a["frame.stl"]
         b["lever.stl"]
-        c["pawl.stl"]
     end
     subgraph scene["2. Scene"]
         s["scene.json<br/>bodies, joints, cables,<br/>springs, motors, stops"]
@@ -83,7 +82,6 @@ flowchart LR
     end
     a --> s
     b --> s
-    c --> s
     s --> r
     r --> o1
     r --> o2
@@ -92,23 +90,45 @@ flowchart LR
 
 **1. Parts.** STL files, exported from any CAD program.
 
-**2. Scene.** One JSON file. This one hangs a weight from a hook on a cord:
+**2. Scene.** One JSON file. This one is a lever on a hinge, driven by a motor, lifting a weight on a cord, with a stop where the lever's tip meets a pad on the frame. The frame and the lever are STL parts; each names its file and the guide on it that the stop uses:
 
 ```json
 {
   "involve_scene": 3,
+  "mesh_deflection": 1e-6,
   "bodies": [
-    {"name": "Hook", "kind": "fixed"},
-    {"name": "Weight", "kind": "slide", "position": [0, 0, -0.4],
-     "axis": [0, 0, -1], "mass": 0.5}
+    {"name": "Frame", "kind": "fixed", "mesh": "frame.stl",
+     "guides": [
+       {"kind": "face", "name": "pad", "point": [0.175, 0, 0.1086603],
+        "normal": [0, 0, -1], "u": [1, 0, 0],
+        "u0": -0.025, "u1": 0.025, "v0": -0.015, "v1": 0.015}
+     ]},
+    {"name": "Lever", "kind": "hinge", "mesh": "lever.stl",
+     "axis": [0, 1, 0], "mass": 0.5, "com": [0.1, 0, 0],
+     "inertia": [[3.3e-5, 0, 0], [0, 0.00168, 0], [0, 0, 0.00168]],
+     "guides": [
+       {"kind": "face", "name": "tip", "point": [0.2, 0, 0.01],
+        "normal": [0, 0, 1], "u": [1, 0, 0],
+        "u0": -0.02, "u1": 0, "v0": -0.01, "v1": 0.01}
+     ]},
+    {"name": "Weight", "kind": "slide", "position": [0.173205, 0, -0.1],
+     "axis": [0, 0, -1], "mass": 0.2}
   ],
-  "scenario": {"duration": 0.5, "output_rate": 100},
+  "drives": [
+    {"body": "Lever", "type": "motor", "stall_torque": 1.5,
+     "noload_speed": 6, "duty": [[0, -1], [1, -1]]}
+  ],
+  "scenario": {
+    "duration": 1.0, "output_rate": 100,
+    "stops": [{"body_a": "Frame", "face_a": "pad",
+               "body_b": "Lever", "face_b": "tip"}]
+  },
   "solver": {"mode": "tendon"},
   "tendons": {
     "cables": [
       {"name": "cord", "EA": 2000, "diameter": 0.001, "damping": 0.004,
        "nodes": [
-         {"type": "end", "body": "Hook", "point": [0, 0, 0]},
+         {"type": "end", "body": "Lever", "point": [0.2, 0, 0]},
          {"type": "end", "body": "Weight", "point": [0, 0, 0]}
        ]}
     ]
@@ -116,7 +136,7 @@ flowchart LR
 }
 ```
 
-A body with a mesh names its STL file and gets its guides fitted from it. `involve schema` prints the whole format as a JSON Schema, and a scene that breaks a rule is refused with the field named.
+`involve guides` fits a part's faces, cylinders, bores and edges from its STL, so the guide entries are generated, not typed. `involve schema` prints the whole format as a JSON Schema, and a scene that breaks a rule is refused with the field named.
 
 **3. Run.**
 
@@ -125,7 +145,7 @@ involve run scene.json
 ```
 
 ```
-51 frames, 0 events, 5000 steps (0 halved, 9998 Newton iterations, 0 least-norm directions), 0.03 s -> 1-hang/1-hang.isim
+101 frames, 0 events, 10000 steps (0 halved, 14699 Newton iterations, 0 least-norm directions, 2 split), 0.05 s -> 4-lever/4-lever.isim
 ```
 
 The run writes one `.isim` file: the scene as it ran, every frame, every event and a summary.
@@ -133,8 +153,8 @@ The run writes one `.isim` file: the scene as it ran, every frame, every event a
 **4. Results.**
 
 ```sh
-involve view 1-hang.isim                              # the viewer, in your browser
-involve export 1-hang.isim --table tension -o t.csv   # any table as CSV
+involve view 4-lever.isim                              # the viewer, in your browser
+involve export 4-lever.isim --table tension -o t.csv   # any table as CSV
 ```
 
 ## Quick start
@@ -152,13 +172,6 @@ The binary explains itself: `involve help`, `involve help run`, `involve schema`
 | [docs/viewer.md](docs/viewer.md) | the viewer in the browser |
 | [docs/model.md](docs/model.md) | what each part of a scene does when it runs, with its proofs |
 
-## Limitations
-
-- Parts are rigid: no bending, fluids or heat
-- Meshes come from your CAD program as STL; Involve builds no geometry
-- The solver runs on the CPU, not a GPU
-- The viewer serves your own files on your own machine: no account, no network, no telemetry
-
 ## Bug reports and feature requests
 
 Both go through GitHub Issues. `ISSUES.md` says what a report holds (the command, its output, the smallest scene that shows it) and what a feature request needs, with the labels and what happens after.
@@ -167,4 +180,6 @@ Both go through GitHub Issues. `ISSUES.md` says what a report holds (the command
 
 Involve is released under the Apache License 2.0 (`LICENSE`, `NOTICE`).
 
-Created by Chandler Freeman <involve@mnty.sh> (https://github.com/owls-on-wires).
+Created by Chandler Freeman.
+
+Mail to <involve@mnty.sh>.
