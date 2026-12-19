@@ -1,5 +1,5 @@
 // The force laws drawn (rung AD.7, 1.20.0; ui/src/forcelaw.ts): the
-// ladder's three cases, each read from tests/ladders and run by this binary
+// ladder's three cases, each read from tests/cases and run by this binary
 // - magnet_latch: a door on a slide held against its seat by a magnet, a
 //   load rising until the magnet lets go (magnet_release);
 // - damper_terminal: a part falling on a slide against an air damper to its
@@ -42,7 +42,7 @@ import { DAMPER_CYLINDER_SHARE, SIDE_LINES, pistonAt } from "../src/forcelaw";
 const SHOTS = path.join(OUT, "forcelaw");
 const CASES = ["magnet_latch", "damper_terminal", "bumper_settle"] as const;
 type Case = (typeof CASES)[number];
-const sceneFile = (c: string): string => path.join(REPO, "tests", "ladders", c, "scene.json");
+const sceneFile = (c: string): string => path.join(REPO, "tests", "cases", c, "scene.json");
 /** The most a drawn point may lie off where the run's pose puts it (m):
  *  the glyph is laid from the frames' float32 poses, the run's own lengths
  *  are float64 (law.spec's ON_POSE, the same reasoning). */

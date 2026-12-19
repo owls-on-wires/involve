@@ -22,10 +22,10 @@ use std::process::Output;
 use involve_scene::json::{self, DumpOptions, Json};
 
 /// The ladder case the fallback finishes (rung AI.2).
-const CUP: &str = "tests/ladders/soft_cup";
+const CUP: &str = "tests/cases/soft_cup";
 /// A ladder case no step of which needs the fallback (`regularized.rs` holds
 /// every such case to none): the counterweight lid.
-const LID: &str = "tests/ladders/counterweight_lid";
+const LID: &str = "tests/cases/counterweight_lid";
 
 /// `dir`'s scene with `strict` given as `value` (JSON text) in its tendon
 /// settings, or as written where `value` is None, written to `to/scene.json`

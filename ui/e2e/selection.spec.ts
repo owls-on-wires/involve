@@ -63,7 +63,7 @@
 //   the helix while the event is chosen; the read-out gives its twist and
 //   one length, the helix's (the series' own), and the plot's menu its
 //   twist and length.  On the ladder's stroke
-//   (tests/ladders/twist_stroke/scene.json), at frame 51, mid stroke, slack.
+//   (tests/cases/twist_stroke/scene.json), at frame 51, mid stroke, slack.
 //
 // Screenshots, in both themes, at 1400 x 900 and 360 x 740, go to
 // out/e2e/selection/ and are looked at.
@@ -89,15 +89,15 @@ const SPRING = path.join(REPO, "ui", "e2e", "fixtures", "spring.json");
 const FAULTS = path.join(REPO, "examples", "faults.iscene");
 const RELAY = path.join(REPO, "ui", "e2e", "fixtures", "relay.iscene");
 /** Rung U.7: the ladder's gear train and its backlash pair. */
-const TRAIN = path.join(REPO, "tests", "ladders", "coupling_train", "scene.json");
-const BACKLASH = path.join(REPO, "tests", "ladders", "coupling_backlash", "scene.json");
+const TRAIN = path.join(REPO, "tests", "cases", "coupling_train", "scene.json");
+const BACKLASH = path.join(REPO, "tests", "cases", "coupling_backlash", "scene.json");
 /** Rung W.7: the ladder's four-bar, and its parallelogram driven through
  *  its flat pose (support.ts parallelogramThrough: its loop_singular). */
-const FOURBAR = path.join(REPO, "tests", "ladders", "fourbar", "scene.json");
+const FOURBAR = path.join(REPO, "tests", "cases", "fourbar", "scene.json");
 /** Rung X.7: the ladder's lead screw and its torsion lid, and the lid laid
  *  at its rest with a travel it passes (its spring_travel). */
-const LIFT = path.join(REPO, "tests", "ladders", "screw_lift", "scene.json");
-const LID = path.join(REPO, "tests", "ladders", "torsion_lid", "scene.json");
+const LIFT = path.join(REPO, "tests", "cases", "screw_lift", "scene.json");
+const LID = path.join(REPO, "tests", "cases", "torsion_lid", "scene.json");
 
 test.describe.configure({ mode: "serial" });
 
@@ -1743,7 +1743,7 @@ test("L.4: screenshots: a cable's and a spring's popup in both themes, at 1400 a
 
 // ---- rung J.7: a twisted segment, selected as its cord --------------------------
 
-const TWIST_SCENE = path.join(REPO, "tests", "ladders", "twist_stroke", "scene.json");
+const TWIST_SCENE = path.join(REPO, "tests", "cases", "twist_stroke", "scene.json");
 
 test("J.7: a twisted segment is selected as its cord, from the view, from its row and from its twist_slack's Frame; its tube marked, its twist read out", async ({ browser }) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-selection-twist-"));

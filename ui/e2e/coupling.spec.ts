@@ -1,5 +1,5 @@
 // A coupling drawn (rung U.7, 1.12.0; ui/src/coupling.ts): the ladder's
-// gear train (tests/ladders/coupling_train/scene.json, read from there:
+// gear train (tests/cases/coupling_train/scene.json, read from there:
 // one scene, the ladder's and this suite's) as its run, which this binary
 // writes, and as a scene alone; and the ladder's backlash pair
 // (coupling_backlash) for its band state and its coupling_band event.
@@ -42,9 +42,9 @@ import * as path from "node:path";
 import { BINARY, Npz, OUT, REPO, TURNING, openRun, quatRotate, startServer, type Server, shoot, turningServed } from "./support";
 
 const SHOTS = path.join(OUT, "coupling");
-const TRAIN = path.join(REPO, "tests", "ladders", "coupling_train", "scene.json");
-const BACKLASH = path.join(REPO, "tests", "ladders", "coupling_backlash", "scene.json");
-const HOIST = path.join(REPO, "tests", "ladders", "coupling_hoist", "scene.json");
+const TRAIN = path.join(REPO, "tests", "cases", "coupling_train", "scene.json");
+const BACKLASH = path.join(REPO, "tests", "cases", "coupling_backlash", "scene.json");
+const HOIST = path.join(REPO, "tests", "cases", "coupling_hoist", "scene.json");
 /** The most a drawn point may lie off where the run's pose puts it (m):
  *  the frames are float32 (a pose at 0.2 m rounds at about 1.5e-8 m, a
  *  quaternion's component at 6e-8, which moves a 25 mm radius's rim by

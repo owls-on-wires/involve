@@ -2,7 +2,7 @@
 //! 6, its server half): `/api/nodes` and `/api/turns?runners=1`, as
 //! `twists.rs` holds the twisted segments.
 //!
-//! The scene is the ladder's `sleeve_friction` (`tests/ladders/`, K.1): four
+//! The scene is the ladder's `sleeve_friction` (`tests/cases/`, K.1): four
 //! twisted segments over three runners on a fixed core's `cylinder` guide,
 //! the tip end on a slide.  The test runs it with the tendon mode and writes
 //! its trajectory.npz and tendon.npz with the run's own writers beside a copy
@@ -44,10 +44,10 @@ use involve_scene::json::{Json, loads};
 use involve_viewer::app::{App, TURNS_VALUES_MAX};
 use involve_viewer::turns::{Runners, Src};
 
-/// A ladder case's scene text (`tests/ladders/<name>/scene.json`).
+/// A ladder case's scene text (`tests/cases/<name>/scene.json`).
 fn ladder(name: &str) -> String {
     let p = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/ladders")
+        .join("../../tests/cases")
         .join(name)
         .join("scene.json");
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))

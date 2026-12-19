@@ -758,7 +758,7 @@ mod tests {
     fn a_shape_is_read_by_no_solver_and_its_inertia_stays_as_given() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         // both read as the ladder's file, so the meta's `scene` (its path) is the same
-        let path = root.join("tests/ladders/counterweight_lid/scene.json");
+        let path = root.join("tests/cases/counterweight_lid/scene.json");
         let read = |p: &std::path::Path| {
             Scene::parse(&std::fs::read_to_string(p).unwrap(), Some(path.clone())).unwrap()
         };
@@ -804,7 +804,7 @@ mod tests {
     fn no_ladder_case_or_example_draws_a_display_warn() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let mut n = 0;
-        for dir in ["tests/ladders", "docs/examples"] {
+        for dir in ["tests/cases", "docs/examples"] {
             let Ok(rd) = std::fs::read_dir(root.join(dir)) else {
                 continue;
             };

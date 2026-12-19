@@ -18,7 +18,7 @@ use crate::model::Model;
 /// GitHub #38's minimal scene, the ladder's `law_seated_drift` (its meshes dropped): a plug held
 /// by a bow spring against a pin's shoulder (the contact `block`), the pin on its cut (the law
 /// `bitting3`, friction stuck), nothing moving from 1.2 s.
-const LOCK: &str = include_str!("../../../../tests/ladders/law_seated_drift/scene.json");
+const LOCK: &str = include_str!("../../../../tests/cases/law_seated_drift/scene.json");
 
 /// A block resting on a seat under its weight: one stop, loaded, and the slide's drag (0.5 N),
 /// stuck at rest, holding the same rate: a hold.  A stay

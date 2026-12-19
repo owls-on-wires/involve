@@ -4895,7 +4895,7 @@ mod tests {
     /// refused by name with that distance.
     #[test]
     fn a_racks_pitch_line_runs_through_its_slides_position_along_its_axis() {
-        let text = include_str!("../../../tests/ladders/coupling_rack/scene.json");
+        let text = include_str!("../../../tests/cases/coupling_rack/scene.json");
         let rho = |at: &str| {
             let t = text.replace(
                 "{\"name\": \"Rack\", \"kind\": \"slide\",",
@@ -4931,9 +4931,9 @@ mod tests {
     #[test]
     fn a_closed_cord_and_a_toothed_wrap_are_built() {
         for text in [
-            include_str!("../../../tests/ladders/belt_ratio/scene.json"),
-            include_str!("../../../tests/ladders/belt_slip/scene.json"),
-            include_str!("../../../tests/ladders/belt_tensioner/scene.json"),
+            include_str!("../../../tests/cases/belt_ratio/scene.json"),
+            include_str!("../../../tests/cases/belt_slip/scene.json"),
+            include_str!("../../../tests/cases/belt_tensioner/scene.json"),
         ] {
             let sc = involve_scene::Scene::parse(text, None).unwrap();
             sc.validate().unwrap();
@@ -4978,7 +4978,7 @@ mod tests {
     /// The ladder's `belt_ratio` scene with `edit` applied to its text, read
     /// and validated.
     fn belt(edit: impl Fn(&str) -> String) -> involve_scene::Scene {
-        let text = edit(include_str!("../../../tests/ladders/belt_ratio/scene.json"));
+        let text = edit(include_str!("../../../tests/cases/belt_ratio/scene.json"));
         let sc = involve_scene::Scene::parse(&text, None).unwrap_or_else(|e| panic!("{e}"));
         sc.validate().unwrap_or_else(|e| panic!("{e}"));
         sc
@@ -5067,7 +5067,7 @@ mod tests {
             }
         }
         // the tensioner: three nodes, three segments, each at the uniform pretension
-        let text = include_str!("../../../tests/ladders/belt_tensioner/scene.json");
+        let text = include_str!("../../../tests/cases/belt_tensioner/scene.json");
         let sc = involve_scene::Scene::parse(text, None).unwrap_or_else(|e| panic!("{e}"));
         sc.validate().unwrap_or_else(|e| panic!("{e}"));
         let md = Model::new(&sc, None).unwrap_or_else(|e| panic!("{e}"));

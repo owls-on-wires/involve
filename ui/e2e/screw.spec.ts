@@ -1,7 +1,7 @@
 // A screw and a joint spring drawn (rung X.7, 1.14.0; ui/src/screw.ts,
-// ui/src/jointspring.ts): the ladder's lead screw (tests/ladders/
+// ui/src/jointspring.ts): the ladder's lead screw (tests/cases/
 // screw_lift/scene.json, read from there: one scene, the ladder's and this
-// suite's) and its torsion lid (tests/ladders/torsion_lid), each as its
+// suite's) and its torsion lid (tests/cases/torsion_lid), each as its
 // run, which this binary writes, and as a scene alone; and the lid laid at
 // its rest with a travel it passes (crates/monitors route.rs' `lid`), for
 // its spring_travel.
@@ -32,8 +32,8 @@ import * as path from "node:path";
 import { BINARY, Npz, OUT, REPO, TURNING, openRun, quatRotate, startServer, type Server, shoot, turningServed } from "./support";
 
 const SHOTS = path.join(OUT, "screw");
-const LIFT = path.join(REPO, "tests", "ladders", "screw_lift", "scene.json");
-const LID = path.join(REPO, "tests", "ladders", "torsion_lid", "scene.json");
+const LIFT = path.join(REPO, "tests", "cases", "screw_lift", "scene.json");
+const LID = path.join(REPO, "tests", "cases", "torsion_lid", "scene.json");
 /** The most a drawn point may lie off where the run's pose puts it (m):
  *  the frames are float32 (pin.spec's ON_POSE, the same reasoning). */
 const ON_POSE = 1e-6;

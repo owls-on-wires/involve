@@ -5,7 +5,7 @@
 //! The scene is written here: a ring on a hinge turned by an angle table
 //! and a tip on a slide pushed out by another, a sleeve from the ring to
 //! the tip twisted 5 turns at 10 mm about the hinge's axis and laid at a
-//! pretension (`tests/ladders/twist_stroke`'s numbers, run for a fraction
+//! pretension (`tests/cases/twist_stroke`'s numbers, run for a fraction
 //! of its stroke).  The test runs it with the tendon mode and writes its
 //! trajectory.npz and tendon.npz with the run's own writers beside a copy
 //! of the scene; a second root holds the scene alone.
@@ -636,7 +636,7 @@ fn a_containers_twists_are_its_members() {
     assert_eq!(angle.len(), int(&body, "count"));
     let sc = Scene::parse(
         &std::fs::read_to_string(
-            involve_testkit::repo_root().join("tests/ladders/twist_statics/scene.json"),
+            involve_testkit::repo_root().join("tests/cases/twist_statics/scene.json"),
         )
         .unwrap(),
         None,

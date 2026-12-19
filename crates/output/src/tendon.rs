@@ -1640,7 +1640,7 @@ mod tests {
     /// `contact_point`, F x contacts x 3 since rung Y.6 (each frame's
     /// contact's world vector its last axis: the headers' shapes are read
     /// here), named by the meta's last key, `contacts` (each its name).  The
-    /// ladder's pin in its slot (`tests/ladders/contact_pin_slot`), its
+    /// ladder's pin in its slot (`tests/cases/contact_pin_slot`), its
     /// first frames: the pin bears on the slot's forward wall at the pose
     /// (its gap 0, force 0 at the lay), and from the first step it pushes
     /// the follower against its drag, its force positive and its gap held
@@ -1651,7 +1651,7 @@ mod tests {
     fn a_contact_adds_its_arrays() {
         use involve_scene::json::Json;
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/ladders/contact_pin_slot/scene.json");
+            .join("../../tests/cases/contact_pin_slot/scene.json");
         let sc = involve_scene::Scene::load(&path).unwrap();
         sc.validate().unwrap();
         let run = involve_tendon::run(&sc, Some(0.02), None).unwrap();

@@ -19,12 +19,12 @@ pub fn smoke() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/smoke")
 }
 
-/// The ladder's cases (`tests/ladders/`): the springs' scenes (rung E.3,
+/// The ladder's cases (`tests/cases/`): the springs' scenes (rung E.3,
 /// 1.6.0) and the twists' (rung J.5, 1.9.0), as seeds and as scenes alone
 /// the viewer serves.
 #[must_use]
 pub fn ladders() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/ladders")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/cases")
 }
 
 /// A scratch folder for this process (under the system's temporary

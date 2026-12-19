@@ -335,7 +335,7 @@ export async function showView(page: import("@playwright/test").Page, id: keyof 
  *  (W.4's variant), an eighth of its stroke: the one slot the e2e suite
  *  runs (no slot scene is a file of the repository). */
 export function slottedCrank(): string {
-  const s = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "ladders", "crank_slider", "scene.json"), "utf8"));
+  const s = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", "crank_slider", "scene.json"), "utf8"));
   const pin = s.tendons.pins[0];
   delete s.tendons.pins;
   s.tendons.slots = [{ name: "rod_slot", body_a: "Slider", point_a: [0, 0, 0], body_b: pin.body_a, line_point: [pin.point_a[0], 0, 0], line_dir: [2, 0, 0], axis: [0, -3, 0] }];
@@ -350,7 +350,7 @@ export function slottedCrank(): string {
  *  `a_change_point_is_one_loop_singular_row` variant, whose one
  *  loop_singular row docs/outputs.md shows. */
 export function parallelogramThrough(pinName?: string): string {
-  const s = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "ladders", "parallelogram", "scene.json"), "utf8"));
+  const s = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", "parallelogram", "scene.json"), "utf8"));
   // a name of the test's (pin.spec: a long one, the event row's sentence
   // growing with it)
   if (pinName !== undefined) s.tendons.pins[0].name = pinName;

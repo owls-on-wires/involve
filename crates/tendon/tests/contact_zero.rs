@@ -15,7 +15,7 @@ use involve_tendon::solver::{contact_force_tol, law_reach};
 /// The case's frames, each its time, `gripA`'s normal force and its zero at the frame, from a
 /// run through `run_with`, as the route monitor reads them.
 fn frames() -> (Vec<(f64, f64, f64)>, f64) {
-    let path = involve_testkit::repo_root().join("tests/ladders/contact_touch_no_load/scene.json");
+    let path = involve_testkit::repo_root().join("tests/cases/contact_touch_no_load/scene.json");
     let sc = involve_scene::Scene::load(&path).unwrap_or_else(|e| panic!("{e}"));
     let mut out = Vec::new();
     let mut tol = f64::NAN;
@@ -90,7 +90,7 @@ fn an_engaged_touch_under_no_load_is_under_its_zero_and_the_catch_over_it() {
 /// weight alone, gravity along the slide) at the scene step `h`, to 2 ms at 5000 frames a
 /// second: at each frame its normal force and its zero.
 fn resting(h: f64) -> Vec<(f64, f64)> {
-    let path = involve_testkit::repo_root().join("tests/ladders/contact_driven_slip/scene.json");
+    let path = involve_testkit::repo_root().join("tests/cases/contact_driven_slip/scene.json");
     let text = std::fs::read_to_string(&path).unwrap();
     for key in [
         "\"duration\": 0.1,",

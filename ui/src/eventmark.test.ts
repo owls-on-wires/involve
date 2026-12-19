@@ -133,14 +133,14 @@ describe("boxEdges", () => {
 });
 
 // Rung J.7 (1.9.0): a twisted segment's event, on the ladder's stroke
-// (tests/ladders/twist_stroke/scene.json, read from there: the scene
+// (tests/cases/twist_stroke/scene.json, read from there: the scene
 // e2e/twist.spec.ts and e2e/selection.spec.ts run).  Its run writes one
 // twist_slack, which the server sends as `where` "sleeve/Ring", `cord`
 // "sleeve", `body` "Ring" and the values below (route.rs: the segment, the
 // helix's length, the rest length and the slack, m).
 describe("a twisted segment's event (twist_slack, rung J.7)", () => {
   const REPO = path.resolve(__dirname, "..", "..");
-  const scene = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "ladders", "twist_stroke", "scene.json"), "utf8"));
+  const scene = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", "twist_stroke", "scene.json"), "utf8"));
   const cord = scene.tendons.cables[0];
   const bodies: string[] = scene.bodies.map((b: { name: string }) => b.name);
   const nodes: NodeInfo[] = cord.nodes.map((n: { type: NodeInfo["type"]; body: string; point: [number, number, number] }) => ({ type: n.type, body: n.body, body_index: bodies.indexOf(n.body), point: n.point }));
@@ -179,11 +179,11 @@ describe("a twisted segment's event (twist_slack, rung J.7)", () => {
 // `runner`, `end`, `z`, `friction` and `normal`).  Its node is a runner, so
 // its mark names the runner and its dot is the runner's place at the frame
 // shown (viewer.ts), not a point of the polyline: a sleeve's polyline is
-// its segments' helices, no point a node.  On tests/ladders/sleeve_bunch's
+// its segments' helices, no point a node.  On tests/cases/sleeve_bunch's
 // rough sleeve, read from there.
 describe("a runner's event (runner_end, rung K.8)", () => {
   const REPO = path.resolve(__dirname, "..", "..");
-  const scene = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "ladders", "sleeve_bunch", "scene.json"), "utf8"));
+  const scene = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", "sleeve_bunch", "scene.json"), "utf8"));
   const cord = scene.tendons.cables[0];
   const bodies: string[] = scene.bodies.map((b: { name: string }) => b.name);
   const nodes: NodeInfo[] = cord.nodes.map((n: { type: NodeInfo["type"]; body: string; point: [number, number, number] }) => ({ type: n.type, body: n.body, body_index: bodies.indexOf(n.body), point: n.point }));
@@ -220,10 +220,10 @@ describe("a runner's event (runner_end, rung K.8)", () => {
 // backlash, crates/monitors) names its coupling in its values and its
 // driven body in `where`: the mark is the coupling's (its dot where its
 // teeth mesh, viewer.ts), no body boxed.  The event is the ladder's
-// backlash run's own (tests/ladders/coupling_backlash: the server's
+// backlash run's own (tests/cases/coupling_backlash: the server's
 // /api/events answer printed in this rung's notes).
 describe("a coupling's event (coupling_band, rung U.7)", () => {
-  const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", "coupling_backlash", "scene.json"), "utf8"));
+  const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "coupling_backlash", "scene.json"), "utf8"));
   const bodies: string[] = scene.bodies.map((b: { name: string }) => b.name);
   const couplings: string[] = scene.tendons.couplings.map((c: { name: string }) => c.name);
   const c0 = scene.tendons.couplings[0];
@@ -249,7 +249,7 @@ describe("a coupling's event (coupling_band, rung U.7)", () => {
 // one docs/outputs.md shows (the parallelogram driven through its flat
 // pose, held to that run's events.csv by crates/involve/tests/outputs.rs).
 describe("a loop's event (loop_singular, rung W.7)", () => {
-  const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", "parallelogram", "scene.json"), "utf8"));
+  const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "parallelogram", "scene.json"), "utf8"));
   const bodies: string[] = scene.bodies.map((b: { name: string }) => b.name);
   const pins: string[] = scene.tendons.pins.map((p: { name: string }) => p.name);
   const p0 = scene.tendons.pins[0];
@@ -356,7 +356,7 @@ describe("a belt's events (AB.7)", () => {
 // marked and selected as its element's own events are, as loop_singular is
 // by its pin; said as a sentence; its v_t a rate in the settings' length.
 describe("the regularized fallback's event (friction_regularized, rung AI.4)", () => {
-  const ladder = (c: string) => JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", c, "scene.json"), "utf8"));
+  const ladder = (c: string) => JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", c, "scene.json"), "utf8"));
   const cup = ladder("soft_cup");
   const bodies: string[] = cup.bodies.map((b: { name: string }) => b.name);
   const contacts: string[] = cup.scenario.contacts.map((c: { name: string }) => c.name);

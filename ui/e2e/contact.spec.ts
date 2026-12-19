@@ -1,5 +1,5 @@
 // A contact drawn (rung Y.8, 1.15.0; ui/src/contact.ts): the ladder's
-// latch (tests/ladders/contact_latch/scene.json, read from there: one
+// latch (tests/cases/contact_latch/scene.json, read from there: one
 // scene, the ladder's and this suite's), its bar's nose held on the hook's
 // tooth under a 20 N load, as its run, which this binary writes; the same
 // scene run on past its release (the motor lifts the hook and the contact
@@ -36,7 +36,7 @@ import { colourWords } from "../src/theme";
 import { CONTACT_MARK_LEAST } from "../src/contact";
 
 const SHOTS = path.join(OUT, "contact");
-const LATCH = path.join(REPO, "tests", "ladders", "contact_latch", "scene.json");
+const LATCH = path.join(REPO, "tests", "cases", "contact_latch", "scene.json");
 /** The most a drawn point may lie off where the run puts it (m): the
  *  mark's centre is the file's float64 point, sent as JSON (exact); a
  *  patch's corner is placed by the frames' float32 pose (pin.spec's

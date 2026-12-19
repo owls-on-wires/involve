@@ -1656,8 +1656,7 @@ mod tests {
 
     /// GitHub #29's full scene re-cut (rung AM.12): the ladder's `contact_handover_hinged`, a can
     /// rolled from a fixed shelf onto a trap door's plate hinged under it.
-    const HINGED: &str =
-        include_str!("../../../../tests/ladders/contact_handover_hinged/scene.json");
+    const HINGED: &str = include_str!("../../../../tests/cases/contact_handover_hinged/scene.json");
 
     /// The hinged handover run through the solver with its plate's point moved along its
     /// normal by `raise` (m), each committed step's two normal forces (shelf, trap), whether a

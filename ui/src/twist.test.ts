@@ -1,6 +1,6 @@
 // The twisted segment as drawn (rung J.6, 1.9.0; twist.ts): the rings, the
 // fibre helices and the folds, derived from the ladder's stroke scene's own
-// numbers (tests/ladders/twist_stroke/scene.json, read here, not copied),
+// numbers (tests/cases/twist_stroke/scene.json, read here, not copied),
 // and the colour rules.
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -48,7 +48,7 @@ import {
 
 const TAU = 2 * Math.PI;
 const REPO = path.resolve(__dirname, "..", "..");
-const scene = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "ladders", "twist_stroke", "scene.json"), "utf8"));
+const scene = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", "twist_stroke", "scene.json"), "utf8"));
 const cord = scene.tendons.cables[0];
 const tw = cord.nodes[0].twist as { radius: number; turns: number; axis: V3 };
 const tipBody = scene.bodies[1];

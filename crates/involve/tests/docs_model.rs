@@ -2052,7 +2052,7 @@ fn a_long_runs_frames_are_counted_steps() {
 /// its bound (`involve_geom::twist::TWIST_PARALLEL`), the constant radius and
 /// the drawn folds, the helix's pieces a turn
 /// (`involve_geom::twist::TWIST_PER_TURN`), and its Proved-by names the four
-/// twisted ladder cases (every case `tests/ladders/twist_*`, read from the
+/// twisted ladder cases (every case `tests/cases/twist_*`, read from the
 /// folder) and both docs examples with their derivations.
 #[test]
 fn the_twisted_segments_section_states_its_rules() {
@@ -2091,14 +2091,14 @@ fn the_twisted_segments_section_states_its_rules() {
         );
     }
     let proved = &flat[flat.find("Proved by:").expect("its Proved by")..];
-    let mut cases: Vec<String> = std::fs::read_dir(root().join("tests/ladders"))
+    let mut cases: Vec<String> = std::fs::read_dir(root().join("tests/cases"))
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
         .filter(|n| n.starts_with("twist_"))
         .collect();
     cases.sort();
     assert_eq!(cases.len(), 4, "the four twisted ladder cases: {cases:?}");
-    for name in cases.iter().map(|c| format!("`tests/ladders/{c}/`")).chain(
+    for name in cases.iter().map(|c| format!("`tests/cases/{c}/`")).chain(
         [
             "`every_ladder_case_holds`",
             "`docs/examples/11-twisted-string/claims.json`",
@@ -2123,7 +2123,7 @@ fn the_twisted_segments_section_states_its_rules() {
 
 /// Rung K.9 (1.10.0): "Runners" states the runner's unknowns, its normal
 /// force and its two friction rows, and its Proved-by names the three
-/// sleeve ladder cases (every case `tests/ladders/sleeve_*`, read from the
+/// sleeve ladder cases (every case `tests/cases/sleeve_*`, read from the
 /// folder), K.3's unit tests of the runner's arithmetic, and the docs
 /// example with its derivation.
 #[test]
@@ -2154,14 +2154,14 @@ fn the_runners_section_states_its_rules() {
         );
     }
     let proved = &flat[flat.find("Proved by:").expect("its Proved by")..];
-    let mut cases: Vec<String> = std::fs::read_dir(root().join("tests/ladders"))
+    let mut cases: Vec<String> = std::fs::read_dir(root().join("tests/cases"))
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
         .filter(|n| n.starts_with("sleeve_"))
         .collect();
     cases.sort();
     assert_eq!(cases.len(), 3, "the three sleeve ladder cases: {cases:?}");
-    for name in cases.iter().map(|c| format!("`tests/ladders/{c}/`")).chain(
+    for name in cases.iter().map(|c| format!("`tests/cases/{c}/`")).chain(
         [
             "`every_ladder_case_holds`",
             "`a_runners_normal_force_and_turn_are_its_half_segments_pressure`",
@@ -2197,7 +2197,7 @@ fn section(text: &str, title: &str) -> String {
 /// booked in `slide`, self-locking as the bound's consequence, the chain
 /// rule, the held train's indeterminacy and what is refused, and its
 /// Proved-by names the coupling ladder cases (every live case
-/// `tests/ladders/coupling_*`, read from the folder), U.3's and U.4's unit
+/// `tests/cases/coupling_*`, read from the folder), U.3's and U.4's unit
 /// tests of the rows, AF.4's catch tests (rung AF.4, 1.21.1: a catch books
 /// the mesh's slip, with its load on b or behind it, the step after it the
 /// power's share), the event's and the design check's tests and the docs
@@ -2240,7 +2240,7 @@ fn the_couplings_section_states_its_rules() {
         );
     }
     let proved = &flat[flat.find("Proved by:").expect("its Proved by")..];
-    let mut cases: Vec<String> = std::fs::read_dir(root().join("tests/ladders"))
+    let mut cases: Vec<String> = std::fs::read_dir(root().join("tests/cases"))
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
         .filter(|n| n.starts_with("coupling_"))
@@ -2251,11 +2251,11 @@ fn the_couplings_section_states_its_rules() {
     let cases = live_family(
         cases,
         proved,
-        |c| format!("`tests/ladders/{c}/`"),
-        Some("`tests/ladders/coupling_"),
+        |c| format!("`tests/cases/{c}/`"),
+        Some("`tests/cases/coupling_"),
         "the coupling ladder cases",
     );
-    for name in cases.iter().map(|c| format!("`tests/ladders/{c}/`")).chain(
+    for name in cases.iter().map(|c| format!("`tests/cases/{c}/`")).chain(
         [
             "`every_ladder_case_holds`",
             // U.3: the band's row
@@ -2348,7 +2348,7 @@ fn the_closed_loops_section_states_its_rules() {
         );
     }
     let proved = &flat[flat.find("Proved by:").expect("its Proved by")..];
-    let ladders = root().join("tests/ladders");
+    let ladders = root().join("tests/cases");
     let mut cases: Vec<String> = std::fs::read_dir(&ladders)
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
@@ -2364,11 +2364,11 @@ fn the_closed_loops_section_states_its_rules() {
     let cases = live_family(
         cases,
         proved,
-        |c| format!("`tests/ladders/{c}/`"),
+        |c| format!("`tests/cases/{c}/`"),
         None,
         "the loop ladder cases",
     );
-    for name in cases.iter().map(|c| format!("`tests/ladders/{c}/`")).chain(
+    for name in cases.iter().map(|c| format!("`tests/cases/{c}/`")).chain(
         [
             "`every_ladder_case_holds`",
             // W.3: the rows and the start's refusals
@@ -2472,7 +2472,7 @@ fn a_drag_inside_a_loop_is_stated_and_proved() {
 /// normal force as the stop's row, the friction's two rows in a frame fixed
 /// in body a held within `mu lam` (the box and its limit), what it does not
 /// do and what it writes; its Proved-by names every contact ladder case
-/// (`tests/ladders/contact_*`, read from the folder), rung Y.3's and Y.4's
+/// (`tests/cases/contact_*`, read from the folder), rung Y.3's and Y.4's
 /// unit tests and the docs example with its derivation; and "Stops" says
 /// that a stop is a frictionless point-on-face contact and stays a stop,
 /// proved by the twin's test.
@@ -2510,7 +2510,7 @@ fn the_contacts_section_states_its_rules() {
         );
     }
     let proved = &flat[flat.find("Proved by:").expect("its Proved by")..];
-    let mut cases: Vec<String> = std::fs::read_dir(root().join("tests/ladders"))
+    let mut cases: Vec<String> = std::fs::read_dir(root().join("tests/cases"))
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
         .filter(|n| n.starts_with("contact_"))
@@ -2520,7 +2520,7 @@ fn the_contacts_section_states_its_rules() {
         cases.len() >= 6,
         "the contact ladder cases, the batch's six and the journal: {cases:?}"
     );
-    for name in cases.iter().map(|c| format!("`tests/ladders/{c}/`")).chain(
+    for name in cases.iter().map(|c| format!("`tests/cases/{c}/`")).chain(
         [
             "`every_ladder_case_holds`",
             // rung Y.3: the four pairs' gaps, points and rows
@@ -2629,7 +2629,7 @@ fn the_laws_section_states_its_rules() {
         );
     }
     let proved = &flat[flat.find("Proved by:").expect("its Proved by")..];
-    let mut cases: Vec<String> = std::fs::read_dir(root().join("tests/ladders"))
+    let mut cases: Vec<String> = std::fs::read_dir(root().join("tests/cases"))
         .unwrap()
         .map(|e| e.unwrap().path())
         .filter(|p| {
@@ -2653,7 +2653,7 @@ fn the_laws_section_states_its_rules() {
             "the law's five ladder cases: {five} among {cases:?}"
         );
     }
-    for name in cases.iter().map(|c| format!("`tests/ladders/{c}/`")).chain(
+    for name in cases.iter().map(|c| format!("`tests/cases/{c}/`")).chain(
         [
             "`every_ladder_case_holds`",
             "`the_energy_balance_holds_on_every_ladder_case`",
@@ -2714,7 +2714,7 @@ fn the_laws_section_states_its_rules() {
 /// backward pass from backward Euler's momentum differences, the statics
 /// at the first frame, the radial load, the omitted elements); "The design
 /// check" has `pin_load`.  Each of the four names, in its Proved-by, the
-/// ladder's reaction cases (every `tests/ladders/` scene that has a chain
+/// ladder's reaction cases (every `tests/cases/` scene that has a chain
 /// or a joint's pin and is one of the batch's, read from the folders),
 /// AA.3's, AA.4's and AA.5's unit tests and `docs/examples/19-arm`.
 #[test]
@@ -2777,10 +2777,10 @@ fn the_reactions_sections_state_their_rules_and_name_their_proofs() {
     ];
     let proofs = [
         "`every_ladder_case_holds`",
-        "`tests/ladders/chain_reactions`",
-        "`tests/ladders/world_reactions`",
-        "`tests/ladders/chain_pendulum`",
-        "`tests/ladders/pin_friction`",
+        "`tests/cases/chain_reactions`",
+        "`tests/cases/world_reactions`",
+        "`tests/cases/chain_pendulum`",
+        "`tests/cases/pin_friction`",
         // rung AA.3: the recursion and its arrays
         "`a_chained_joints_reaction_along_its_free_direction_is_its_drive_and_friction`",
         "`the_lays_reactions_are_the_statics_at_the_scenes_pose`",
@@ -2797,7 +2797,7 @@ fn the_reactions_sections_state_their_rules_and_name_their_proofs() {
         "`docs/examples/19-arm/claims.json`",
     ];
     // the batch's ladder cases with a joint's pin, read from the folders: each is named
-    let pinned: Vec<String> = std::fs::read_dir(root().join("tests/ladders"))
+    let pinned: Vec<String> = std::fs::read_dir(root().join("tests/cases"))
         .unwrap()
         .map(|e| e.unwrap().path())
         .filter(|p| {
@@ -2812,12 +2812,7 @@ fn the_reactions_sections_state_their_rules_and_name_their_proofs() {
                     _ => false,
                 })
         })
-        .map(|p| {
-            format!(
-                "`tests/ladders/{}`",
-                p.file_name().unwrap().to_str().unwrap()
-            )
-        })
+        .map(|p| format!("`tests/cases/{}`", p.file_name().unwrap().to_str().unwrap()))
         .collect();
     assert!(!pinned.is_empty(), "the ladder's pinned cases");
     for (title, words) in &said {
@@ -2901,8 +2896,8 @@ fn the_friction_section_counts_a_contacts_push() {
     }
     let proved = &flat[flat.find("Proved by:").expect("its Proved by")..];
     for p in [
-        "`tests/ladders/slide_pressed`",
-        "`tests/ladders/thread_pushed`",
+        "`tests/cases/slide_pressed`",
+        "`tests/cases/thread_pushed`",
         "`the_contact_pair_matches_its_bumper_twin_but_for_the_first_steps_slip`",
         "`a_contacts_push_of_the_step_before_is_in_a_slides_and_a_threads_bound`",
     ] {
@@ -2920,7 +2915,7 @@ fn the_friction_section_counts_a_contacts_push() {
 /// "Friction at a node", the belt's slip (the held wrap's torque on its
 /// pulley, the tight and slack sides at fixed centres and with a
 /// tensioner, `route_slip`) and the toothed wrap.  Each names, in its
-/// Proved-by, the ladder's belt cases (every `tests/ladders/belt_*`, read
+/// Proved-by, the ladder's belt cases (every `tests/cases/belt_*`, read
 /// from the folder), AB.4's unit tests of the step and
 /// `docs/examples/20-belt`.
 #[test]
@@ -2977,11 +2972,11 @@ fn the_belts_sections_state_their_rules_and_name_their_proofs() {
     ]
     .map(String::from)
     .to_vec();
-    let mut belts: Vec<String> = std::fs::read_dir(root().join("tests/ladders"))
+    let mut belts: Vec<String> = std::fs::read_dir(root().join("tests/cases"))
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
         .filter(|n| n.starts_with("belt_"))
-        .map(|n| format!("`tests/ladders/{n}`"))
+        .map(|n| format!("`tests/cases/{n}`"))
         .collect();
     belts.sort();
     // (rung AF.1) the three of rung AB.1 until 1.21.1's held belt, on RED, joined them: the live
@@ -2990,7 +2985,7 @@ fn the_belts_sections_state_their_rules_and_name_their_proofs() {
         .iter()
         .map(|b| {
             b.trim_matches('`')
-                .trim_start_matches("tests/ladders/")
+                .trim_start_matches("tests/cases/")
                 .to_string()
         })
         .collect();
@@ -3000,8 +2995,8 @@ fn the_belts_sections_state_their_rules_and_name_their_proofs() {
         live_family(
             names.clone(),
             proved,
-            |c| format!("`tests/ladders/{c}`"),
-            Some("`tests/ladders/belt_"),
+            |c| format!("`tests/cases/{c}`"),
+            Some("`tests/cases/belt_"),
             title,
         );
     }
@@ -3009,7 +3004,7 @@ fn the_belts_sections_state_their_rules_and_name_their_proofs() {
     proofs.extend(
         belts
             .into_iter()
-            .filter(|b| !red.iter().any(|r| *b == format!("`tests/ladders/{r}`"))),
+            .filter(|b| !red.iter().any(|r| *b == format!("`tests/cases/{r}`"))),
     );
     for (title, words) in &said {
         let flat = section(text, title);
@@ -3108,7 +3103,7 @@ fn the_joints_of_more_than_one_coordinate_are_on_the_page_with_their_proofs() {
         ),
     ];
     // the ladder's cases with such a joint, read from the folders
-    let mut cases: Vec<String> = std::fs::read_dir(root().join("tests/ladders"))
+    let mut cases: Vec<String> = std::fs::read_dir(root().join("tests/cases"))
         .unwrap()
         .map(|e| e.unwrap().path())
         .filter(|p| {
@@ -3125,17 +3120,12 @@ fn the_joints_of_more_than_one_coordinate_are_on_the_page_with_their_proofs() {
                         }))
                 })
         })
-        .map(|p| {
-            format!(
-                "`tests/ladders/{}`",
-                p.file_name().unwrap().to_str().unwrap()
-            )
-        })
+        .map(|p| format!("`tests/cases/{}`", p.file_name().unwrap().to_str().unwrap()))
         .collect();
     cases.sort();
     for c in ["conical_pendulum", "gimbal", "dropped_part"] {
         assert!(
-            cases.contains(&format!("`tests/ladders/{c}`")),
+            cases.contains(&format!("`tests/cases/{c}`")),
             "the batch's case {c} has such a joint: {cases:?}"
         );
     }
@@ -3242,7 +3232,7 @@ fn the_force_laws_section_states_its_rules_and_names_its_proofs() {
     // and (rung AM.8) no contact: #37's gripper seats its part on a bumper beside the two pads
     // it is about, and "Friction at a joint" names it
     let lawed = |c: &String| {
-        std::fs::read_to_string(root().join("tests/ladders").join(c).join("scene.json"))
+        std::fs::read_to_string(root().join("tests/cases").join(c).join("scene.json"))
             .ok()
             .and_then(|t| loads(&t).ok())
             .is_some_and(|d| {
@@ -3250,7 +3240,7 @@ fn the_force_laws_section_states_its_rules_and_names_its_proofs() {
                     || d.get("scenario").and_then(|x| x.get("contacts")).is_some()
             })
     };
-    let cases: Vec<String> = forced("tests/ladders")
+    let cases: Vec<String> = forced("tests/cases")
         .into_iter()
         .filter(|c| !lawed(c))
         .collect();
@@ -3261,7 +3251,7 @@ fn the_force_laws_section_states_its_rules_and_names_its_proofs() {
     );
     for c in &cases {
         assert!(
-            proved.contains(&format!("`tests/ladders/{c}`")),
+            proved.contains(&format!("`tests/cases/{c}`")),
             "\"Force laws\" does not name its ladder case {c}"
         );
     }
@@ -4000,7 +3990,7 @@ fn a_cylindrical_joint_is_turned_by_a_belt_from_a_motor_on_a_hinge() {
 #[test]
 fn a_periodic_laws_spell_may_pass_several_teeth() {
     let text =
-        std::fs::read_to_string(root().join("tests/ladders/ratchet_clicks/scene.json")).unwrap();
+        std::fs::read_to_string(root().join("tests/cases/ratchet_clicks/scene.json")).unwrap();
     let sc = text
         .replace(
             r#""duration": 4.5, "output_rate": 1000}"#,
@@ -4178,7 +4168,7 @@ fn a_pinion_holding_two_racks_through_lossy_meshes_holds_both() {
 /// centres, the same angle within 1e-6 rad.
 #[test]
 fn a_belt_runs_on_with_a_pulley_carried_along_its_axis() {
-    let text = std::fs::read_to_string(root().join("tests/ladders/belt_ratio/scene.json")).unwrap();
+    let text = std::fs::read_to_string(root().join("tests/cases/belt_ratio/scene.json")).unwrap();
     let carried = text
         .replace(
             r#"  {"name": "Large", "kind": "hinge","#,
@@ -4411,7 +4401,7 @@ fn issue_31s_doc_items_are_stated_and_proved() {
 /// Rung AM.15 (GitHub #44's item 2, triage 0050): a screw whose travel a drive prescribes
 /// reads its thread's N without the drive's force, as "Friction at a joint" says: the drive's
 /// force is the generalized force on the travel, along the thread's own motion, and presses
-/// no flank.  `tests/ladders/screw_lift`'s screw (its weight W = m g its load, mu on a square
+/// no flank.  `tests/cases/screw_lift`'s screw (its weight W = m g its load, mu on a square
 /// thread) with its motor replaced by a `velocity` drive raising it steadily: at every frame
 /// after the start the thread's friction on the travel is `-mu W / tan(lambda)` (N = W
 /// cos(lambda), bound `mu_eff N / sin(lambda)`), and the drive `W (1 + mu / tan(lambda))`, not
@@ -4419,7 +4409,7 @@ fn issue_31s_doc_items_are_stated_and_proved() {
 /// torque W r tan(lambda + phi) times 2 pi / pitch), which a motor's torque gives.
 #[test]
 fn a_table_driven_screws_thread_reads_n_without_the_drives_force() {
-    let path = root().join("tests/ladders/screw_lift/scene.json");
+    let path = root().join("tests/cases/screw_lift/scene.json");
     let raw = std::fs::read_to_string(&path).unwrap();
     let scene = loads(&raw).unwrap();
     let get = |j: &Json, path: &[&str]| -> f64 {
@@ -4557,7 +4547,7 @@ fn a_drum_laid_at_a_pretension_holds_its_derived_moment() {
 /// Rung AM.15 (GitHub #44's item 3, triage 0050): at a catch of a lossy mesh whose `body_a` a
 /// table gives, the drive does the catch's work with the loss's factor, `(1 + c) J w^2`, and
 /// `slide` books none of it, so `balance` holds `(1/2 + c) J w^2`: the catch's `J w^2 / 2` and
-/// the mesh's `c J w^2`, the latter in no account.  `tests/ladders/coupling_catch_loss` (a
+/// the mesh's `c J w^2`, the latter in no account.  `tests/cases/coupling_catch_loss` (a
 /// crank on an `angle` table catching a sash through its backlash, efficiency 0.8, so c =
 /// 1 / 0.8 - 1) with the sash's joint friction taken out, so nothing else books: past the
 /// catch, at the sash's steady rate w, `kinetic` is `J w^2 / 2`, `in` is `(1 + c) J w^2`
@@ -4565,8 +4555,8 @@ fn a_drum_laid_at_a_pretension_holds_its_derived_moment() {
 /// energy, 7.7e-5 J at its table's rate, is within it), `slide` under a micro-joule.
 #[test]
 fn a_tables_catch_through_a_lossy_mesh_leaves_its_loss_in_balance() {
-    let raw = std::fs::read_to_string(root().join("tests/ladders/coupling_catch_loss/scene.json"))
-        .unwrap();
+    let raw =
+        std::fs::read_to_string(root().join("tests/cases/coupling_catch_loss/scene.json")).unwrap();
     let scene = loads(&raw).unwrap();
     let get = |j: &Json, path: &[&str]| -> f64 {
         let mut x = j;
@@ -4652,7 +4642,7 @@ fn a_tables_catch_through_a_lossy_mesh_leaves_its_loss_in_balance() {
 
 /// Rung AM.15 (GitHub #44's item 12, triage 0050): a pawl that rides the holding face down
 /// writes no `law_open` and no `law_close`, as `docs/outputs.md` and "The events" say: a spell
-/// is the follower off its table.  `tests/ladders/ratchet_clicks` with its wheel turned three
+/// is the follower off its table.  `tests/cases/ratchet_clicks` with its wheel turned three
 /// teeth in its table's time (an eighth of its rate), each tooth's back face drawn from 0.3
 /// rad to the period (the case's falls in its last 0.005 rad), and its pawl's spring ten times
 /// as stiff: the pawl follows every back face down to its root, so its coordinate drops
@@ -4660,7 +4650,7 @@ fn a_tables_catch_through_a_lossy_mesh_leaves_its_loss_in_balance() {
 #[test]
 fn a_pawl_riding_its_face_down_writes_no_law_events() {
     let raw =
-        std::fs::read_to_string(root().join("tests/ladders/ratchet_clicks/scene.json")).unwrap();
+        std::fs::read_to_string(root().join("tests/cases/ratchet_clicks/scene.json")).unwrap();
     let edit = |text: &str, from: &str, to: &str| {
         assert_eq!(text.matches(from).count(), 1, "{from}");
         text.replace(from, to)

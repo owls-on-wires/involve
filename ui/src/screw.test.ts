@@ -2,7 +2,7 @@
 // each one's pitch line (a helix of its pitch along its axis, in its body's
 // frame) and spoke, its series decoded, and named under the pointer with
 // its turn and friction torque.  The screw is the ladder's lead screw
-// (tests/ladders/screw_lift/scene.json, read from there: `/api/nodes?
+// (tests/cases/screw_lift/scene.json, read from there: `/api/nodes?
 // screws=1` gives its axis, pitch, hand and its tendons.joints[] radius,
 // crates/viewer/tests/screws.rs).
 import * as fs from "node:fs";
@@ -12,7 +12,7 @@ import { SCREW_LENGTH_SCENE_FRACTION, SCREW_MAX_TURNS, SCREW_MIN_TURNS, angleAbo
 import { DEFAULT_COIL_SCENE_FRACTION, POINTS_PER_TURN, endAt, type V3 } from "./spring";
 import type { BodyPose } from "./rope";
 
-const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", "screw_lift", "scene.json"), "utf8"));
+const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "screw_lift", "scene.json"), "utf8"));
 const names: string[] = scene.bodies.map((b: { name: string }) => b.name);
 const nut = scene.bodies.find((b: { kind: string }) => b.kind === "screw");
 const thread = scene.tendons.joints.find((j: { body: string }) => j.body === nut.name);

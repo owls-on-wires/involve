@@ -152,7 +152,7 @@ describe("planGlyphs", () => {
   });
 
   it("draws no knot at a runner's laid point: its sleeve draws it where the solve puts it (rung K.8)", () => {
-    // tests/ladders/sleeve_bunch's rough sleeve: an end on the core, three
+    // tests/cases/sleeve_bunch's rough sleeve: an end on the core, three
     // runners on its guide, an end on the tip
     const guide = { name: "sleeve", axis: [0, 0, 1] as V3, point: [0, 0, 0] as V3, radius: 0.01, z0: 0, z1: 0.5 };
     const cords: CableNodes[] = [

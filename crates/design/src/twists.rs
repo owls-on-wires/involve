@@ -586,11 +586,11 @@ mod tests {
         assert!((p.stretch() - 1.1).abs() < 1e-15);
     }
 
-    /// A ladder case's scene (`tests/ladders/<case>/scene.json`), its text
+    /// A ladder case's scene (`tests/cases/<case>/scene.json`), its text
     /// edited by `edit`, and its stroke.
     fn ladder(case: &str, edit: impl Fn(String) -> String) -> crate::stroke::Stroke {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/ladders")
+            .join("../../tests/cases")
             .join(case)
             .join("scene.json");
         let text = edit(std::fs::read_to_string(&p).unwrap());

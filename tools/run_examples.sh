@@ -5,7 +5,7 @@
 # run in the viewer without running anything (examples/README.md).
 #
 # Since 1.7.0, also the one writer of examples/ladders/.  Each ladder
-# case, tests/ladders/<case>/ (its scene.json the one copy anyone edits),
+# case, tests/cases/<case>/ (its scene.json the one copy anyone edits),
 # is packed to examples/ladders/<case>.iscene by `involve pack` (the name
 # pack's default, the case's folder), then run from inside
 # examples/ladders/ as `involve run <case>.iscene <flags> --force`, <flags>
@@ -133,7 +133,7 @@ done
 # The ladder cases.
 red="$(red_cases)"
 cases=()
-for dir in "$here"/tests/ladders/*/; do
+for dir in "$here"/tests/cases/*/; do
     case_name="$(basename "$dir")"
     if grep -qxF "$case_name" <<< "$red"; then
         printf '%-32s %9s        red: waits on RED, no run\n' "ladders/$case_name" ""
@@ -142,21 +142,21 @@ for dir in "$here"/tests/ladders/*/; do
     cases+=("$case_name")
 done
 if [ "${#cases[@]}" -eq 0 ]; then
-    echo "tools/run_examples.sh: tests/ladders/ holds no case" >&2
+    echo "tools/run_examples.sh: tests/cases/ holds no case" >&2
     exit 66
 fi
 mkdir -p "$here/examples/ladders"
 cd "$here/examples/ladders"
 for f in *; do
     case_name="${f%.*}"
-    if [ ! -d "$here/tests/ladders/$case_name" ] || grep -qxF "$case_name" <<< "$red"; then
+    if [ ! -d "$here/tests/cases/$case_name" ] || grep -qxF "$case_name" <<< "$red"; then
         rm -- "$f"
-        printf '%-32s %9s        removed (no case under tests/ladders/, or a RED one)\n' "ladders/$f" ""
+        printf '%-32s %9s        removed (no case under tests/cases/, or a RED one)\n' "ladders/$f" ""
         moved=$((moved + 1))
     fi
 done
 for case_name in "${cases[@]}"; do
-    src="$here/tests/ladders/$case_name"
+    src="$here/tests/cases/$case_name"
     read -ra flags < "$src/flags"
     keep "ladders/$case_name.iscene"
     # pack runs the start checks and the design check and

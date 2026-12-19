@@ -34,7 +34,7 @@ fn root() -> PathBuf {
 /// The scene the cases put `strict` on: #21's cup (rung AI.2's `soft_cup`),
 /// the ladder case whose run the regularized fallback finishes, so the
 /// setting's one effect (`involve/tests/strict.rs`) is shown on it too.
-const CUP: &str = "tests/ladders/soft_cup/scene.json";
+const CUP: &str = "tests/cases/soft_cup/scene.json";
 
 /// The field's path, as a refusal names it.
 const FIELD: &str = "tendons.settings.strict";
@@ -198,7 +198,7 @@ fn no_committed_scene_gives_strict() {
     for dir in [
         "tests/golden",
         "tests/smoke",
-        "tests/ladders",
+        "tests/cases",
         "tests/design",
         "tests/fixtures/format",
         "docs/examples",

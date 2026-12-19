@@ -9,7 +9,7 @@
 //! eleven words of the goal's item 1 and (rung AE.1, 1.21.0) a fix's, "a
 //! strike on a driven follower", and (rung AF.1, 1.21.1) four more fixes,
 //! each red by its own number.  The live cases are the folders under
-//! `tests/ladders/` less `RED`'s (`every_ladder_case_holds` holds the folders
+//! `tests/cases/` less `RED`'s (`every_ladder_case_holds` holds the folders
 //! and the harness's `CASES` equal, so the folders are the cases).
 //!
 //! The page has two tables: "The catalogue" (mechanism, capability, case or
@@ -20,7 +20,7 @@
 //!
 //! 1. a `RED` case missing from the page;
 //! 2. a live case missing from the page;
-//! 3. a name on the page that is no case (no folder under `tests/ladders/`);
+//! 3. a name on the page that is no case (no folder under `tests/cases/`);
 //! 4. a row's state not the lists' ("runs" for a live case, "waits for
 //!    {capability}" for a `RED` one);
 //! 5. a row's capability not the lists' (not one of `CAPABILITIES`, or,
@@ -89,7 +89,7 @@ fn block<'a>(harness: &'a str, head: &str) -> Vec<&'a str> {
 }
 
 /// What the harness says: `RED` (case -> capability), `CAPABILITIES`, and
-/// the folders under `tests/ladders/`.
+/// the folders under `tests/cases/`.
 struct Lists {
     red: BTreeMap<String, String>,
     capabilities: Vec<String>,
@@ -112,7 +112,7 @@ fn lists() -> Lists {
         capabilities.first().is_some_and(|c| c == "none"),
         "CAPABILITIES starts with \"none\": {capabilities:?}"
     );
-    let mut folders: Vec<String> = std::fs::read_dir(root().join("tests/ladders"))
+    let mut folders: Vec<String> = std::fs::read_dir(root().join("tests/cases"))
         .unwrap()
         .map(|e| e.unwrap())
         .filter(|e| e.path().is_dir())
@@ -172,7 +172,7 @@ fn mismatches(page: &str, l: &Lists) -> Vec<String> {
         *seen.entry(n.to_string()).or_default() += 1;
         if !l.folders.iter().any(|f| f == n) {
             out.push(format!(
-                "no case: the page names `{n}`, which is no folder under tests/ladders/"
+                "no case: the page names `{n}`, which is no folder under tests/cases/"
             ));
             return false;
         }
@@ -487,7 +487,7 @@ fn every_link_names_a_heading_of_the_folder_and_the_force_law_rows_link_their_pr
     // about, and its row is the law's, not a force law's; (rung AM.8) nor a contact: #37's
     // gripper seats its part on a bumper beside the two pads its row is about
     let forced = |case: &str| {
-        std::fs::read_to_string(root().join("tests/ladders").join(case).join("scene.json"))
+        std::fs::read_to_string(root().join("tests/cases").join(case).join("scene.json"))
             .ok()
             .and_then(|t| involve_scene::json::loads(&t).ok())
             .is_some_and(|d| {

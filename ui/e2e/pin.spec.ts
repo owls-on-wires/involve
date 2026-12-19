@@ -1,5 +1,5 @@
 // A pin and a slot drawn (rung W.7, 1.13.0; ui/src/pin.ts): the ladder's
-// four-bar (tests/ladders/fourbar/scene.json, read from there: one scene,
+// four-bar (tests/cases/fourbar/scene.json, read from there: one scene,
 // the ladder's and this suite's) as its run, which this binary writes, and
 // as a scene alone; the ladder's crank and slider with its pin made a slot
 // (W.4's variant, crates/viewer/tests/pins.rs' `slotted`); and the
@@ -31,7 +31,7 @@ import * as path from "node:path";
 import { BINARY, Npz, OUT, REPO, TURNING, eventRowOverflow, openRun, parallelogramThrough, quatRotate, slottedCrank, startServer, type Server, shoot, turningServed } from "./support";
 
 const SHOTS = path.join(OUT, "pin");
-const FOURBAR = path.join(REPO, "tests", "ladders", "fourbar", "scene.json");
+const FOURBAR = path.join(REPO, "tests", "cases", "fourbar", "scene.json");
 /** The most a drawn point may lie off where the run's pose puts it (m):
  *  the frames are float32 (a pose at 0.06 m rounds at about 4e-9 m, a
  *  quaternion's component at 6e-8, which moves a 50 mm arm by 3e-9 m); a

@@ -2,7 +2,7 @@
 //! 5, its server half): `/api/nodes?couplings=1` and
 //! `/api/turns?couplings=1`, as `runners.rs` holds the runners.
 //!
-//! The scenes are the ladder's coupling cases (`tests/ladders/`, U.1):
+//! The scenes are the ladder's coupling cases (`tests/cases/`, U.1):
 //! `coupling_hoist` (a spur pair given by its `ratio`, then a rack given by
 //! its pinion's `pitch_radius_a`), `coupling_train` (a pair by its `ratio`,
 //! then a pair by both pitch radii, each lossy) and `coupling_worm` (a worm
@@ -48,10 +48,10 @@ use involve_scene::json::{Json, loads};
 use involve_viewer::app::{App, TURNS_VALUES_MAX};
 use involve_viewer::turns::{Couplings, Src};
 
-/// A ladder case's scene text (`tests/ladders/<name>/scene.json`).
+/// A ladder case's scene text (`tests/cases/<name>/scene.json`).
 fn ladder(name: &str) -> String {
     let p = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/ladders")
+        .join("../../tests/cases")
         .join(name)
         .join("scene.json");
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))

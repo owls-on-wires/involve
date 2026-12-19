@@ -290,7 +290,7 @@ mod tests {
     #[test]
     fn no_fallback_warn_on_a_docs_example_or_a_ladder_case_but_the_fallbacks() {
         let mut scenes: Vec<(String, PathBuf)> = Vec::new();
-        for dir in ["tests/ladders", "docs/examples"] {
+        for dir in ["tests/cases", "docs/examples"] {
             let mut cases: Vec<PathBuf> = std::fs::read_dir(root().join(dir))
                 .unwrap()
                 .map(|e| e.unwrap().path().join("scene.json"))
@@ -326,7 +326,7 @@ mod tests {
         // every case and example judged (a folder lost would shrink the walk silently)
         assert_eq!(
             ladders,
-            std::fs::read_dir(root().join("tests/ladders"))
+            std::fs::read_dir(root().join("tests/cases"))
                 .unwrap()
                 .filter(|e| e.as_ref().unwrap().path().is_dir())
                 .count()
@@ -334,7 +334,7 @@ mod tests {
         assert!(examples > 0);
         let want: Vec<(String, String)> = FALLBACK_CASES
             .iter()
-            .map(|(case, region)| (format!("tests/ladders/{case}"), (*region).to_string()))
+            .map(|(case, region)| (format!("tests/cases/{case}"), (*region).to_string()))
             .collect();
         assert_eq!(fired, want);
     }

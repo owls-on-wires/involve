@@ -559,11 +559,11 @@ mod tests {
     use involve_geom::num::V3;
     use involve_scene::validate::PIN_GAP;
 
-    /// A ladder case's scene (`tests/ladders/CASE/scene.json`), edited by
+    /// A ladder case's scene (`tests/cases/CASE/scene.json`), edited by
     /// `edit`, and its stroke.
     fn ladder(case: &str, edit: impl Fn(String) -> String) -> Stroke {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/ladders")
+            .join("../../tests/cases")
             .join(case)
             .join("scene.json");
         let text = edit(std::fs::read_to_string(&p).unwrap());

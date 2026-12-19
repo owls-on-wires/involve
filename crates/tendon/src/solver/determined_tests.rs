@@ -53,7 +53,7 @@ fn a_determined_rows_rest_band_is_its_fixers_resolutions_through_its_combination
 /// determined (the rule's second round).
 #[test]
 fn a_pad_at_its_bound_beside_a_stuck_peer_takes_no_least_norm_direction() {
-    let text = include_str!("../../../../tests/ladders/determined_pair_at_bound/scene.json");
+    let text = include_str!("../../../../tests/cases/determined_pair_at_bound/scene.json");
     let sc = involve_scene::Scene::parse(text, None).unwrap();
     let prep = crate::run::prepare(&sc, None, None).unwrap();
     let r = prep.run(

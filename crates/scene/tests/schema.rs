@@ -2,7 +2,7 @@
 //! words have a mapping and every limit a route; the validator reads the
 //! subset it was written for and refuses any other keyword; and every
 //! committed scene the reader takes, the schema takes (the scenes under
-//! `docs/examples/`, `tests/ladders/`, `tests/design/`, `tests/smoke/`,
+//! `docs/examples/`, `tests/cases/`, `tests/design/`, `tests/smoke/`,
 //! `tests/fixtures/format/` and this crate's fixtures; the packed examples under
 //! `examples/` are `crates/involve/tests/schema.rs`'s, which reads the
 //! containers).  The probes of each bound and each required field, refused
@@ -298,7 +298,7 @@ fn every_committed_scene_the_reader_takes_validates() {
     let root = repo();
     let dirs = [
         "docs/examples",
-        "tests/ladders",
+        "tests/cases",
         "tests/design",
         "tests/smoke",
         "tests/fixtures/format",

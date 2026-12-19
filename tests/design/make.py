@@ -404,14 +404,14 @@ def units():
 
 
 # Rung W.5 (1.13.0): the closed loops' classes, `pin` and `singular`, made
-# from the ladder's loop cases (tests/ladders/), each listed beside its
+# from the ladder's loop cases (tests/cases/), each listed beside its
 # scenes (`pin/fixtures.json`, `singular/fixtures.json`, as twist's):
 #
 #     python3 -I tests/design/make.py loops
 #
 # writes those alone; the default run above is the 1.0.0 one, unchanged.
 
-LADDERS = os.path.join(HERE, "..", "ladders")
+LADDERS = os.path.join(HERE, "..", "cases")
 # crates/scene: PIN_GAP's top, eps_p (m), the scene's precision for a pin
 # drawn closed (the owner's ruling 4 (a)); the singular bound is
 # sqrt(eps_p / L) (ruling 3 (a))

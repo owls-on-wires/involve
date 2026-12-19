@@ -2,7 +2,7 @@
 //! item 6, its server half): `/api/nodes?pins=1` and `/api/turns?pins=1`,
 //! as `couplings.rs` holds the couplings.
 //!
-//! The scenes are the ladder's loop cases (`tests/ladders/`, W.1): the
+//! The scenes are the ladder's loop cases (`tests/cases/`, W.1): the
 //! `fourbar` (a crank-rocker closed by one pin, `coupler_rocker`), and the
 //! `crank_slider` with its pin made a slot (the slider's point held on the
 //! rod's line through the rod's end, the slot's line along the rod: rung
@@ -52,10 +52,10 @@ use involve_scene::json::{DumpOptions, Json, dumps, loads};
 use involve_viewer::app::{App, TURNS_VALUES_MAX};
 use involve_viewer::turns::{Pins, Src};
 
-/// A ladder case's scene text (`tests/ladders/<name>/scene.json`).
+/// A ladder case's scene text (`tests/cases/<name>/scene.json`).
 fn ladder(name: &str) -> String {
     let p = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/ladders")
+        .join("../../tests/cases")
         .join(name)
         .join("scene.json");
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))

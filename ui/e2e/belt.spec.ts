@@ -1,5 +1,5 @@
 // A belt drawn (rung AB.7, 1.18.0; ui/src/rope.ts, a closed cord): the
-// ladder's belt_slip (tests/ladders/belt_slip/scene.json: two belts of two
+// ladder's belt_slip (tests/cases/belt_slip/scene.json: two belts of two
 // pulleys each, `hold` within its grip and `slip` loaded past it, which
 // slips over its small pulley at 0.296 s), run by this binary; and the
 // design check's toothed belt (tests/design/belt/toothed/scene.json) as a
@@ -33,7 +33,7 @@ import { bandWords } from "../src/rope";
 import { GLYPH_GENERATORS, TOOTH_GENERATORS } from "../src/glyphs";
 
 const SHOTS = path.join(OUT, "belt");
-const SLIP = path.join(REPO, "tests", "ladders", "belt_slip", "scene.json");
+const SLIP = path.join(REPO, "tests", "cases", "belt_slip", "scene.json");
 const TOOTHED = path.join(REPO, "tests", "design", "belt", "toothed", "scene.json");
 /** The frame looked at: past the slip (0.296 s in the run's events), the
  *  slipping belt's sides parted. */

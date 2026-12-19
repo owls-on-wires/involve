@@ -47,14 +47,14 @@ struct Case {
 }
 
 const EVERY: &str = "tests/fixtures/format/every_field.json";
-const COUPLING: &str = "tests/ladders/coupling_backdrive/scene.json";
-const SPRING: &str = "tests/ladders/spring_preload/scene.json";
-const SLEEVE: &str = "tests/ladders/sleeve_strings/scene.json";
-const RUNNER: &str = "tests/ladders/sleeve_friction/scene.json";
-const LAW: &str = "tests/ladders/law_wedge_smooth/scene.json";
-const MAGNET: &str = "tests/ladders/magnet_latch/scene.json";
-const BUMPER: &str = "tests/ladders/bumper_settle/scene.json";
-const TORSION: &str = "tests/ladders/torsion_lid/scene.json";
+const COUPLING: &str = "tests/cases/coupling_backdrive/scene.json";
+const SPRING: &str = "tests/cases/spring_preload/scene.json";
+const SLEEVE: &str = "tests/cases/sleeve_strings/scene.json";
+const RUNNER: &str = "tests/cases/sleeve_friction/scene.json";
+const LAW: &str = "tests/cases/law_wedge_smooth/scene.json";
+const MAGNET: &str = "tests/cases/magnet_latch/scene.json";
+const BUMPER: &str = "tests/cases/bumper_settle/scene.json";
+const TORSION: &str = "tests/cases/torsion_lid/scene.json";
 
 const CASES: &[Case] = &[
     Case {

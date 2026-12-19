@@ -54,7 +54,7 @@
 //!   solved on the push of the step before, counted on the run's line
 //!   (rung AM.10, attempt 3: they stopped the run before).
 //!   Raising, the push and its friction both resist the travel and the run
-//!   is steady (`tests/ladders/screw_contact_heavy`).  A WARN, not a
+//!   is steady (`tests/cases/screw_contact_heavy`).  A WARN, not a
 //!   REFUSE: the check cannot tell a raise from a lowering, and a coarse
 //!   step's own damping may carry a lowering through.  Its adjustment is a
 //!   bumper with damping in the contact's place (its push a force of the

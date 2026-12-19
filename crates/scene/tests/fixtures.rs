@@ -1225,7 +1225,7 @@ fn springs_leave_every_scene_before_them_byte_identical() {
     // by its read failing: a live scene the reader refuses still fails below.  Rung AB.2: the
     // RED cases the reader takes (RED_READ, the belt's three, which the model refuses) are walked
     let red = red_ladder_cases();
-    let ladders: Vec<_> = scenes_under(&root.join("tests/ladders"))
+    let ladders: Vec<_> = scenes_under(&root.join("tests/cases"))
         .into_iter()
         .filter(|p| !red.contains(&case_of(p)) || RED_READ.contains(&case_of(p).as_str()))
         .collect();
@@ -1283,7 +1283,7 @@ fn springs_leave_every_scene_before_them_byte_identical() {
 /// rows, one a line, each `("case", "capability", "field"),`, the first
 /// string of each.  `files.rs`'s `red_ladder_cases` reads the same list the
 /// same way and holds each row to its three columns; this walk needs the
-/// names only, and holds that each is a folder under `tests/ladders/`.
+/// names only, and holds that each is a folder under `tests/cases/`.
 fn red_ladder_cases() -> Vec<String> {
     let root = involve_testkit::repo_root();
     let harness = std::fs::read_to_string(root.join("crates/involve/tests/ladders.rs")).unwrap();
@@ -1299,17 +1299,17 @@ fn red_ladder_cases() -> Vec<String> {
         .collect();
     for n in &names {
         assert!(
-            root.join("tests/ladders")
+            root.join("tests/cases")
                 .join(n)
                 .join("scene.json")
                 .is_file(),
-            "ladders.rs's RED names {n}, which is no folder under tests/ladders/"
+            "ladders.rs's RED names {n}, which is no folder under tests/cases/"
         );
     }
     names
 }
 
-/// A ladder scene's case: the name of its folder under `tests/ladders/`.
+/// A ladder scene's case: the name of its folder under `tests/cases/`.
 fn case_of(p: &std::path::Path) -> String {
     p.parent().and_then(std::path::Path::file_name).map_or_else(
         || panic!("{}: a case's folder", p.display()),
@@ -1320,7 +1320,7 @@ fn case_of(p: &std::path::Path) -> String {
 /// A spring scene to edit (rung E.3): the ladder's preloaded spring, its
 /// travel given, as a document.
 fn spring_doc() -> Json {
-    let p = involve_testkit::repo_root().join("tests/ladders/spring_preload/scene.json");
+    let p = involve_testkit::repo_root().join("tests/cases/spring_preload/scene.json");
     let mut d = j(&std::fs::read_to_string(p).unwrap());
     let sp = at(&mut d, &["tendons", "springs"]);
     let Json::Array(list) = sp else {
@@ -1684,7 +1684,7 @@ fn sizes_and_colours_leave_every_scene_before_them_byte_identical() {
     let mut dirs = vec![
         root.join("tests/golden"),
         root.join("tests/smoke"),
-        root.join("tests/ladders"),
+        root.join("tests/cases"),
         root.join("docs/examples"),
     ];
     if let Some(r) = involve_testkit::reference("every reference scene written as before") {
@@ -2123,7 +2123,7 @@ fn twists_leave_every_scene_before_them_byte_identical() {
     let mut dirs = vec![
         root.join("tests/golden"),
         root.join("tests/smoke"),
-        root.join("tests/ladders"),
+        root.join("tests/cases"),
         root.join("docs/examples"),
     ];
     if let Some(r) = involve_testkit::reference("every reference scene written as before") {
@@ -2215,13 +2215,13 @@ fn twists_leave_every_scene_before_them_byte_identical() {
 
 /// Ladder case `name`'s scene, read (rung AI.2: an exhibit's case's features).
 fn ladder_scene(name: &str) -> Scene {
-    let p = involve_testkit::repo_root().join(format!("tests/ladders/{name}/scene.json"));
+    let p = involve_testkit::repo_root().join(format!("tests/cases/{name}/scene.json"));
     Scene::load(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
 }
 
-/// A ladder case of rung K.1 as a document (`tests/ladders/<name>/scene.json`).
+/// A ladder case of rung K.1 as a document (`tests/cases/<name>/scene.json`).
 fn ladder_doc(name: &str) -> Json {
-    let p = involve_testkit::repo_root().join(format!("tests/ladders/{name}/scene.json"));
+    let p = involve_testkit::repo_root().join(format!("tests/cases/{name}/scene.json"));
     j(&std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display())))
 }
 
@@ -2342,7 +2342,7 @@ fn runners_leave_every_scene_before_them_byte_identical() {
     let mut dirs = vec![
         root.join("tests/golden"),
         root.join("tests/smoke"),
-        root.join("tests/ladders"),
+        root.join("tests/cases"),
         root.join("docs/examples"),
     ];
     if let Some(r) = involve_testkit::reference("every reference scene written as before") {
@@ -2541,7 +2541,7 @@ fn coupling_walk_skips(s: &Scene, p: &std::path::Path) -> bool {
 /// walk's own predicate) leaves out (rung AI.6): an exhibit's case is written as its latest
 /// family's version, and that family's walk takes it.
 fn exhibit_skipped(name: &str, skipped: impl Fn(&Scene, &std::path::Path) -> bool) -> bool {
-    let p = involve_testkit::repo_root().join(format!("tests/ladders/{name}/scene.json"));
+    let p = involve_testkit::repo_root().join(format!("tests/cases/{name}/scene.json"));
     EXHIBIT_CASES.contains(&name) && skipped(&ladder_scene(name), &p)
 }
 
@@ -2555,10 +2555,10 @@ fn own_fields(cases: Vec<String>) -> Vec<String> {
 }
 
 /// Rung U.1's coupling cases, the scenes committed with a coupling before
-/// the reader took one: each a folder under `tests/ladders/` named
+/// the reader took one: each a folder under `tests/cases/` named
 /// `coupling_*`, read here from the folders, not typed.
 fn coupling_cases() -> Vec<String> {
-    let root = involve_testkit::repo_root().join("tests/ladders");
+    let root = involve_testkit::repo_root().join("tests/cases");
     let mut out: Vec<String> = std::fs::read_dir(&root)
         .unwrap()
         .flatten()
@@ -2704,7 +2704,7 @@ fn couplings_leave_every_scene_before_them_byte_identical() {
     let mut dirs = vec![
         root.join("tests/golden"),
         root.join("tests/smoke"),
-        root.join("tests/ladders"),
+        root.join("tests/cases"),
         root.join("docs/examples"),
     ];
     if let Some(r) = involve_testkit::reference("every reference scene written as before") {
@@ -2801,10 +2801,10 @@ fn couplings_leave_every_scene_before_them_byte_identical() {
 
 /// The closed loop's ladder cases (rung Q.3, rewritten by rung W.1), the
 /// scenes committed with a pin before the reader took one: each a folder
-/// under `tests/ladders/` whose scene gives `tendons.pins`, read here from
+/// under `tests/cases/` whose scene gives `tendons.pins`, read here from
 /// the folders, not typed.
 fn loop_cases() -> Vec<String> {
-    let root = involve_testkit::repo_root().join("tests/ladders");
+    let root = involve_testkit::repo_root().join("tests/cases");
     let mut out: Vec<String> = std::fs::read_dir(&root)
         .unwrap()
         .flatten()
@@ -2996,7 +2996,7 @@ fn loops_leave_every_scene_before_them_byte_identical() {
     let mut dirs = vec![
         root.join("tests/golden"),
         root.join("tests/smoke"),
-        root.join("tests/ladders"),
+        root.join("tests/cases"),
         root.join("docs/examples"),
     ];
     if let Some(r) = involve_testkit::reference("every reference scene written as before") {
@@ -3108,7 +3108,7 @@ fn loops_leave_every_scene_before_them_byte_identical() {
 
 /// The ladder cases committed with a screw or a joint spring before the
 /// reader took one (rung X.1's five, on `RED` until X.3 and X.4): each a
-/// folder under `tests/ladders/` whose scene has a body of kind `screw` or a
+/// folder under `tests/cases/` whose scene has a body of kind `screw` or a
 /// spring naming `joint`, read here from the folders, not typed.  Rung Y.1:
 /// but a case on `RED` ([`red_ladder_cases`]), written in fields the reader
 /// refuses (the snap-fit, `contact_snap`, its beams joint springs and its
@@ -3122,7 +3122,7 @@ fn screw_cases() -> Vec<String> {
     // (rung Z.4) a law case with a joint spring is the laws' (ratchet_clicks' pawl spring,
     // written at the law's version), as a contact case's is the contacts'
     let laws = law_cases();
-    screwed_folders("tests/ladders")
+    screwed_folders("tests/cases")
         .into_iter()
         .filter(|n| !red.contains(n) && !contacts.contains(n) && !laws.contains(n))
         .collect()
@@ -3332,7 +3332,7 @@ fn screws_leave_every_scene_before_them_byte_identical() {
     let mut dirs = vec![
         root.join("tests/golden"),
         root.join("tests/smoke"),
-        root.join("tests/ladders"),
+        root.join("tests/cases"),
         root.join("docs/examples"),
     ];
     if let Some(r) = involve_testkit::reference("every reference scene written as before") {
@@ -3446,7 +3446,7 @@ fn screws_leave_every_scene_before_them_byte_identical() {
 /// Y.1's six contact cases, the pin's journal split into a seventh at rung
 /// Y.3), read from the folders, not typed.
 fn contact_cases() -> Vec<String> {
-    contact_folders("tests/ladders")
+    contact_folders("tests/cases")
 }
 
 /// The folders under `dir` (from the repository's root) whose `scene.json`
@@ -3626,7 +3626,7 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
     let mut dirs = vec![
         root.join("tests/golden"),
         root.join("tests/smoke"),
-        root.join("tests/ladders"),
+        root.join("tests/cases"),
         root.join("docs/examples"),
     ];
     if let Some(r) = involve_testkit::reference("every reference scene written as before") {
@@ -3759,7 +3759,7 @@ const LAW_CASES: [&str; 18] = [
 /// The ladder folders whose `scene.json` gives `tendons.laws` (rung Z.1's
 /// five law cases), read from the folders, not typed.
 fn law_cases() -> Vec<String> {
-    law_folders("tests/ladders")
+    law_folders("tests/cases")
 }
 
 /// The folders under `dir` (from the repository's root) whose `scene.json`
@@ -3953,7 +3953,7 @@ fn laws_leave_every_scene_before_them_byte_identical() {
     let mut dirs = vec![
         root.join("tests/golden"),
         root.join("tests/smoke"),
-        root.join("tests/ladders"),
+        root.join("tests/cases"),
         root.join("docs/examples"),
     ];
     if let Some(r) = involve_testkit::reference("every reference scene written as before") {
@@ -4060,7 +4060,7 @@ fn laws_leave_every_scene_before_them_byte_identical() {
 /// held a `mu` the pin's reader refused by name while it was on `RED`),
 /// read from the folders, not typed: the ones that read.
 fn pin_cases() -> Vec<String> {
-    let root = involve_testkit::repo_root().join("tests/ladders");
+    let root = involve_testkit::repo_root().join("tests/cases");
     let mut out: Vec<String> = std::fs::read_dir(&root)
         .unwrap()
         .flatten()
@@ -4237,7 +4237,7 @@ fn pins_leave_every_scene_before_them_byte_identical() {
     let mut dirs = vec![
         root.join("tests/golden"),
         root.join("tests/smoke"),
-        root.join("tests/ladders"),
+        root.join("tests/cases"),
         root.join("docs/examples"),
     ];
     if let Some(r) = involve_testkit::reference("every reference scene written as before") {
@@ -4371,7 +4371,7 @@ fn version_before_belts(s: &Scene) -> i64 {
 /// rung AB.1's three belt cases, each a `closed` cord), read from the
 /// folders, not typed: the ones that read.
 fn belt_cases() -> Vec<String> {
-    let root = involve_testkit::repo_root().join("tests/ladders");
+    let root = involve_testkit::repo_root().join("tests/cases");
     let mut out: Vec<String> = std::fs::read_dir(&root)
         .unwrap()
         .flatten()
@@ -4627,7 +4627,7 @@ fn the_red_cases_the_reader_takes_are_walked() {
     let root = involve_testkit::repo_root();
     let red = red_ladder_cases();
     for n in &red {
-        let p = root.join("tests/ladders").join(n).join("scene.json");
+        let p = root.join("tests/cases").join(n).join("scene.json");
         let r = Scene::load(&p);
         if RED_READ.contains(&n.as_str()) {
             let s = r.unwrap_or_else(|e| panic!("{n}: {e}"));
@@ -4665,7 +4665,7 @@ fn belts_leave_every_scene_before_them_byte_identical() {
     let mut dirs = vec![
         root.join("tests/golden"),
         root.join("tests/smoke"),
-        root.join("tests/ladders"),
+        root.join("tests/cases"),
         root.join("docs/examples"),
     ];
     if let Some(r) = involve_testkit::reference("every reference scene written as before") {
@@ -4773,7 +4773,7 @@ fn version_before_joints(s: &Scene) -> i64 {
 /// beside a magnet and a bumper, the first case with both), as the joints'
 /// walk leaves it at [`forced_skipped`].
 fn joint_cases() -> Vec<String> {
-    let root = involve_testkit::repo_root().join("tests/ladders");
+    let root = involve_testkit::repo_root().join("tests/cases");
     let mut out: Vec<String> = std::fs::read_dir(&root)
         .unwrap()
         .flatten()
@@ -4961,7 +4961,7 @@ fn joints_leave_every_scene_before_them_byte_identical() {
     let mut dirs = vec![
         root.join("tests/golden"),
         root.join("tests/smoke"),
-        root.join("tests/ladders"),
+        root.join("tests/cases"),
         root.join("docs/examples"),
     ];
     if let Some(r) = involve_testkit::reference("every reference scene written as before") {
@@ -5059,7 +5059,7 @@ fn version_before_forces(s: &Scene) -> i64 {
 /// The ladder folders whose `scene.json` has a force law (rung AD.2's
 /// field), read from the folders, not typed: the ones that read.
 fn force_cases() -> Vec<String> {
-    let root = involve_testkit::repo_root().join("tests/ladders");
+    let root = involve_testkit::repo_root().join("tests/cases");
     let mut out: Vec<String> = std::fs::read_dir(&root)
         .unwrap()
         .flatten()
@@ -5213,7 +5213,7 @@ fn forces_leave_every_scene_before_them_byte_identical() {
     let mut dirs = vec![
         root.join("tests/golden"),
         root.join("tests/smoke"),
-        root.join("tests/ladders"),
+        root.join("tests/cases"),
         root.join("docs/examples"),
     ];
     if let Some(r) = involve_testkit::reference("every reference scene written as before") {

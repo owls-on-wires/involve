@@ -208,7 +208,7 @@
 # Cargo.toml, Cargo.lock) is 9271dbf5's (`git diff --stat
 # involve-v1.25.0 d9be3c4c` on them is empty), so the 1.25.0 binary:
 #
-#   contact      tests/ladders/contact_coplanar_mixed_mu, the patch's
+#   contact      tests/cases/contact_coplanar_mixed_mu, the patch's
 #                mixed-mu case 1.24.0's CHANGELOG names (its blend's least-
 #                norm directions), with its ladder flags;
 #   mesh_heavy   the L5 cycle to 0.1 s with the start checks on: the nine
@@ -261,7 +261,7 @@ measured_v6 = 7384852284
 fail_over = 0.05
 
 [instructions.contact]
-scene = "tests/ladders/contact_coplanar_mixed_mu/scene.json"
+scene = "tests/cases/contact_coplanar_mixed_mu/scene.json"
 flags = "--quiet --no-check --no-pack"
 duration = 0
 baseline = 23002478844

@@ -112,7 +112,7 @@ fn edits() -> Vec<(String, Vec<(String, String)>)> {
 #[test]
 fn the_jam_holds_across_its_loads_friction_and_grids() {
     let root = involve_testkit::repo_root();
-    let case = root.join("tests/ladders/soft_jam/scene.json");
+    let case = root.join("tests/cases/soft_jam/scene.json");
     let base = std::fs::read_to_string(&case).unwrap();
     let scene = read_json(&case);
     // the law's point p in the world at the lay, and the two levers (both axes along x)

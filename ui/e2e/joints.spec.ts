@@ -1,8 +1,8 @@
 // The joints of more than one coordinate drawn (rung AC.9, 1.19.0;
-// ui/src/coords.ts): the ladder's gimbal (tests/ladders/gimbal/scene.json,
+// ui/src/coords.ts): the ladder's gimbal (tests/cases/gimbal/scene.json,
 // a universal driven on its two angles), its dropped part
-// (tests/ladders/dropped_part, a free body caught by a cord) and its
-// conical pendulum (tests/ladders/conical_pendulum, a bob on a ball under
+// (tests/cases/dropped_part, a free body caught by a cord) and its
+// conical pendulum (tests/cases/conical_pendulum, a bob on a ball under
 // a driven spindle), each run by this binary, and the scene crate's
 // fixture of every kind (crates/scene/tests/fixtures/joints_scene.json) as
 // a scene alone.  The scenes are read from there: one scene, the ladder's
@@ -20,7 +20,7 @@
 //   the point), its spoke along the bob's centre of mass turned by the
 //   bob's pose.
 // - The dropped part drawn as a body (its marker) with no joint mark.
-// - The ladder's spun shaft (tests/ladders/spun_shaft, a cylindrical joint
+// - The ladder's spun shaft (tests/cases/spun_shaft, a cylindrical joint
 //   spun by an angle table; rung AE.5, AC.10's note 6) opened: its bodies
 //   drawn, its rail and ring shown in the colour chosen against the
 //   shaft's own (theme.ts jointMarkColours) in each theme, no errors.
@@ -43,7 +43,7 @@ import { BINARY, Npz, OUT, REPO, quatRotate, startServer, type Server, shoot } f
 import { PALETTES, jointMarkColours } from "../src/theme";
 
 const SHOTS = path.join(OUT, "joints");
-const scenePath = (d: string): string => path.join(REPO, "tests", "ladders", d, "scene.json");
+const scenePath = (d: string): string => path.join(REPO, "tests", "cases", d, "scene.json");
 const FIXTURE = path.join(REPO, "crates", "scene", "tests", "fixtures", "joints_scene.json");
 /** The most a drawn point may lie off where the run's pose puts it (m):
  *  the frames are float32 (pin.spec's ON_POSE, the same reasoning). */

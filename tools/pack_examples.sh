@@ -10,7 +10,7 @@
 # test's (EXAMPLE_RUNS_MAX_BYTES).  Since 1.7.0 the folder also holds
 # examples/ladders/, each ladder case's scene and its run, written by the
 # same script; a ladder scene without its run, or a case under
-# tests/ladders/ without its scene there, is refused the same way.
+# tests/cases/ without its scene there, is refused the same way.
 #
 #   tools/pack_examples.sh OUT [VERSION]     VERSION: default Cargo.toml's
 #
@@ -45,7 +45,7 @@ for scene in "$here"/examples/ladders/*.iscene; do
     [ -f "${scene%.iscene}.isim" ] || missing+=("examples/ladders/$(basename "${scene%.iscene}").isim")
 done
 red="$(red_cases)"
-for dir in "$here"/tests/ladders/*/; do
+for dir in "$here"/tests/cases/*/; do
     case_name="$(basename "$dir")"
     grep -qxF "$case_name" <<< "$red" && continue
     [ -f "$here/examples/ladders/$case_name.iscene" ] || missing+=("examples/ladders/$case_name.iscene")

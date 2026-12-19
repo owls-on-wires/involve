@@ -5,7 +5,7 @@
 // run's series, its words, and the surfaces it shares with its peer, the
 // contact: the event's mark and selection (eventmark.ts, selection.ts),
 // the card's line (info.ts), the view's memory, the read-out's comparison.
-// The laws are the ladder's (tests/ladders/cam_lift and ratchet_clicks,
+// The laws are the ladder's (tests/cases/cam_lift and ratchet_clicks,
 // read from there); their profiles are built here from the closed form the
 // server's answer is held to (crates/viewer/tests/laws.rs,
 // `the_cams_profile_is_its_polar_plot_in_the_cams_frame`: the follower's
@@ -49,7 +49,7 @@ import { POPUP_KINDS } from "./popup";
 import { setUnits, STANDARD_UNITS } from "./units";
 import type { V3 } from "./spring";
 
-const ladder = (c: string) => JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", c, "scene.json"), "utf8"));
+const ladder = (c: string) => JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", c, "scene.json"), "utf8"));
 const cam = ladder("cam_lift");
 const ratchet = ladder("ratchet_clicks");
 const camLaw = cam.tendons.laws[0];

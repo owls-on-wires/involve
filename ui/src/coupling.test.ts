@@ -2,7 +2,7 @@
 // their bodies and turned with them, the radii drawn where the scene
 // gives none (and the words saying whose), the band state, and the words
 // of the tooltip and the row.  The geometry is the ladder's own
-// (tests/ladders/coupling_train and coupling_rack, read from there), each
+// (tests/cases/coupling_train and coupling_rack, read from there), each
 // coupling as `/api/nodes?couplings=1` answers it (ui/e2e/coupling.spec.ts
 // holds the drawing against the server's answer and the run's poses).
 import { readFileSync } from "node:fs";
@@ -36,7 +36,7 @@ import { COUPLING_PX } from "./viewer";
 import type { V3 } from "./spring";
 
 const ladder = (name: string): { bodies: { name: string; kind: string; position?: V3; axis?: V3 }[]; tendons: { couplings: Record<string, unknown>[] } } =>
-  JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", name, "scene.json"), "utf8"));
+  JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", name, "scene.json"), "utf8"));
 
 /** A scene's couplings as the server answers them: the pitch point at the
  *  body's own origin (each ladder body's pitch circle is centred on its

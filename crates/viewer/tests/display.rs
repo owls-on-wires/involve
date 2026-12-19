@@ -3,7 +3,7 @@
 //! new parameter, `display=1`, on `/api/run` and `/api/nodes`, as `looks`
 //! (rung F.4) and `stops` (rung AH.1) were added.
 //!
-//! The scenes are the ladder's (`tests/ladders/`), each served alone, as
+//! The scenes are the ladder's (`tests/cases/`), each served alone, as
 //! the ladder writes it and with rung AH.3's display fields given on each
 //! kind (`with_display`): `tackle`'s wraps and cord, `chain_catch`'s drum,
 //! `coupling_train`'s two couplings (one a typed ratio with a pitch radius
@@ -38,9 +38,9 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// A ladder case's scene text (`tests/ladders/<name>/scene.json`).
+/// A ladder case's scene text (`tests/cases/<name>/scene.json`).
 fn ladder(name: &str) -> String {
-    let p = repo().join("tests/ladders").join(name).join("scene.json");
+    let p = repo().join("tests/cases").join(name).join("scene.json");
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
 }
 

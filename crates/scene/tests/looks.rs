@@ -150,14 +150,14 @@ struct Case {
     value: &'static str,
 }
 
-const TRAIN: &str = "tests/ladders/coupling_train/scene.json";
+const TRAIN: &str = "tests/cases/coupling_train/scene.json";
 const BELT: &str = "crates/scene/tests/fixtures/belt_scene.json";
 const LOOP: &str = "crates/scene/tests/fixtures/loop_scene.json";
-const SCREW: &str = "tests/ladders/screw_lift/scene.json";
+const SCREW: &str = "tests/cases/screw_lift/scene.json";
 const STOP: &str = "crates/scene/tests/fixtures/stop_scene.json";
 const FORCES: &str = "crates/scene/tests/fixtures/forces_scene.json";
-const LATCH: &str = "tests/ladders/contact_latch/scene.json";
-const RACK: &str = "tests/ladders/coupling_worm/scene.json";
+const LATCH: &str = "tests/cases/contact_latch/scene.json";
+const RACK: &str = "tests/cases/coupling_worm/scene.json";
 
 /// Every display field, once each, on a scene of the repository that has
 /// the element (the belt fixture's second cord: an `end`, a `wrap`, a `via`
@@ -616,7 +616,7 @@ fn looks_leave_every_scene_before_them_byte_identical() {
     let mut dirs = vec![
         root.join("tests/golden"),
         root.join("tests/smoke"),
-        root.join("tests/ladders"),
+        root.join("tests/cases"),
         root.join("tests/design"),
         root.join("tests/fixtures/format"),
         root.join("docs/examples"),

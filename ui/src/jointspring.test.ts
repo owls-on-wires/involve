@@ -1,7 +1,7 @@
 // jointspring.ts (rung X.7, 1.14.0): the joint springs read from the
 // server's answer, each one's coil about its joint's axis, its colour's
 // scale, and its words.  The spring is the ladder's torsion lid's
-// (tests/ladders/torsion_lid/scene.json, read from there; the answer's
+// (tests/cases/torsion_lid/scene.json, read from there; the answer's
 // shape PROTOCOL.md's `joint_springs`, its `rest` the scene's, its axis
 // the lid's hinge axis in its own frame).
 import * as fs from "node:fs";
@@ -11,7 +11,7 @@ import { JOINT_COIL_PITCH_WIRES, coordinateKind, jointCoil, jointCoilLength, joi
 import { COIL_TURNS, DEFAULT_COIL_SCENE_FRACTION, DEFAULT_SPRING_INDEX, POINTS_PER_TURN, helixRadius, type V3 } from "./spring";
 import { setUnits, units } from "./units";
 
-const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", "torsion_lid", "scene.json"), "utf8"));
+const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "torsion_lid", "scene.json"), "utf8"));
 const names: string[] = scene.bodies.map((b: { name: string }) => b.name);
 const sp = scene.tendons.springs[0];
 const lid = scene.bodies[names.indexOf(sp.joint)];

@@ -856,7 +856,7 @@ fn scene_names(dir: &Path) -> Vec<String> {
 }
 
 // Rung F.1 (1.7.0, items 6 to 9; the owner, 2026-11-19): the ladder cases
-// as examples.  Each case under `tests/ladders/<case>/` (its `scene.json`
+// as examples.  Each case under `tests/cases/<case>/` (its `scene.json`
 // the one copy anyone edits, its `flags` the `involve run` flags the
 // harness gives it) ships as `examples/ladders/<case>.iscene`, packed from
 // the case by `involve pack` (the name pack's default, the folder's), and
@@ -870,14 +870,12 @@ fn ladder_examples_dir() -> PathBuf {
     examples_dir().join("ladders")
 }
 
-/// `tests/ladders/<case>/`.
+/// `tests/cases/<case>/`.
 fn ladder_case_dir(case: &str) -> PathBuf {
-    involve_testkit::repo_root()
-        .join("tests/ladders")
-        .join(case)
+    involve_testkit::repo_root().join("tests/cases").join(case)
 }
 
-/// The ladder cases that ship: the folders under `tests/ladders/`, sorted
+/// The ladder cases that ship: the folders under `tests/cases/`, sorted
 /// (the harness, `ladders.rs`'s `every_ladder_case_holds`, holds each
 /// folder to its case), but the cases committed red ([`red_ladder_cases`]):
 /// a red case's run stops (rung J.2's four, refused by the model until
@@ -885,7 +883,7 @@ fn ladder_case_dir(case: &str) -> PathBuf {
 /// in the change that takes it off `RED`.
 fn ladder_cases() -> Vec<String> {
     let red = red_ladder_cases();
-    let mut v: Vec<String> = std::fs::read_dir(involve_testkit::repo_root().join("tests/ladders"))
+    let mut v: Vec<String> = std::fs::read_dir(involve_testkit::repo_root().join("tests/cases"))
         .unwrap()
         .map(|e| e.unwrap())
         .filter(|e| e.path().is_dir())
@@ -898,7 +896,7 @@ fn ladder_cases() -> Vec<String> {
 
 /// The cases `ladders.rs` commits red, read from its `RED` list (one place:
 /// the harness holds each refused by name, and the change that turns one
-/// green takes it off), each a folder under `tests/ladders/` (rung J.2).
+/// green takes it off), each a folder under `tests/cases/` (rung J.2).
 /// From rung Q.2 a row has three columns, (the case, the capability it
 /// waits for, the field the refusal names), one row a line: each is parsed
 /// as three string literals and held to be three, non-empty, so a row
@@ -928,7 +926,7 @@ fn red_ladder_cases() -> Vec<String> {
     for n in &names {
         assert!(
             ladder_case_dir(n).join("scene.json").is_file(),
-            "ladders.rs's RED names {n}, which is no folder under tests/ladders/"
+            "ladders.rs's RED names {n}, which is no folder under tests/cases/"
         );
     }
     names
@@ -1183,7 +1181,7 @@ fn every_example_has_its_run_beside_it_as_this_binary_writes_it() {
 /// Rung F.1 (items 6 and 7): every ladder case has its example and every
 /// example its case, the two lists read from the folders; each
 /// `examples/ladders/<case>.iscene` is what `involve pack
-/// tests/ladders/<case>/scene.json` of this binary writes, member for
+/// tests/cases/<case>/scene.json` of this binary writes, member for
 /// member and byte for byte, the manifest's `"involve"` stamp masked
 /// (question 1's ruling: `every_shipped_example_names_this_release` holds
 /// the stamp), and the whole file byte for byte while the stamp is this
@@ -1195,7 +1193,7 @@ fn every_example_has_its_run_beside_it_as_this_binary_writes_it() {
 #[test]
 fn every_ladder_case_is_an_example_packed_from_its_scene() {
     let cases = ladder_cases();
-    assert!(!cases.is_empty(), "tests/ladders/ holds cases");
+    assert!(!cases.is_empty(), "tests/cases/ holds cases");
     // rung U.1: the red cases the parity leaves out, named, so the record shows which wait (the
     // coupling's seven among them) rather than a silent skip
     for red in red_ladder_cases() {
@@ -1204,7 +1202,7 @@ fn every_ladder_case_is_an_example_packed_from_its_scene() {
     assert_eq!(
         scene_names(&ladder_examples_dir()),
         cases,
-        "examples/ladders/'s scenes and tests/ladders/'s cases: one example per case \
+        "examples/ladders/'s scenes and tests/cases/'s cases: one example per case \
          (tools/run_examples.sh packs them)"
     );
     let d = tmp("ladder-examples-packed");
@@ -1226,7 +1224,7 @@ fn every_ladder_case_is_an_example_packed_from_its_scene() {
         );
         let stale = format!(
             "examples/ladders/{case}.iscene is not what `involve pack \
-             tests/ladders/{case}/scene.json` of this binary writes (its \"involve\" stamp \
+             tests/cases/{case}/scene.json` of this binary writes (its \"involve\" stamp \
              aside): run tools/run_examples.sh"
         );
         assert_eq!(shipped.members(), fresh.members(), "{stale}: its members");
@@ -1264,7 +1262,7 @@ fn every_ladder_case_is_an_example_packed_from_its_scene() {
         assert_eq!(
             value(&shipped.read("scene.json").unwrap()),
             value(&std::fs::read(&source).unwrap()),
-            "examples/ladders/{case}.iscene's scene is not tests/ladders/{case}/scene.json's"
+            "examples/ladders/{case}.iscene's scene is not tests/cases/{case}/scene.json's"
         );
     }
     let _ = std::fs::remove_dir_all(&d);
@@ -1402,7 +1400,7 @@ fn the_examples_readme_has_a_row_per_ladder_case_held_to_its_files() {
     assert_eq!(
         rows.iter().map(|r| code(&r[0])).collect::<Vec<_>>(),
         cases,
-        "examples/README.md's ladder rows: one per case under tests/ladders/, in its order"
+        "examples/README.md's ladder rows: one per case under tests/cases/, in its order"
     );
     let harness = std::fs::read_to_string(
         involve_testkit::repo_root().join("crates/involve/tests/ladders.rs"),

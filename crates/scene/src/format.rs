@@ -4615,7 +4615,7 @@ mod tests {
         let mut stack = vec![
             repo().join("tests/smoke"),
             repo().join("tests/design"),
-            repo().join("tests/ladders"),
+            repo().join("tests/cases"),
         ];
         while let Some(d) = stack.pop() {
             let Ok(rd) = std::fs::read_dir(&d) else {

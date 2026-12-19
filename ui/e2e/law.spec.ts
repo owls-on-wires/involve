@@ -1,7 +1,7 @@
 // A law drawn (rung Z.7, 1.16.0; ui/src/law.ts): the ladder's cam
-// (tests/ladders/cam_lift/scene.json: a driven cam lifting a slide
+// (tests/cases/cam_lift/scene.json: a driven cam lifting a slide
 // follower through a spline table, closed throughout) and ratchet
-// (tests/ladders/ratchet_clicks/scene.json: a driven wheel under a hinged
+// (tests/cases/ratchet_clicks/scene.json: a driven wheel under a hinged
 // pawl, a sawtooth table of period 30 degrees, the pawl lifting off each
 // tooth's crest and clicking down on the next), each read from there and
 // run by this binary; and the cam's scene alone.
@@ -38,8 +38,8 @@ import { BINARY, Npz, OUT, REPO, quatRotate, startServer, type Server, shoot } f
 import { LAW_GAP_HOLD, turnAbout } from "../src/law";
 
 const SHOTS = path.join(OUT, "law");
-const CAM = path.join(REPO, "tests", "ladders", "cam_lift", "scene.json");
-const RATCHET = path.join(REPO, "tests", "ladders", "ratchet_clicks", "scene.json");
+const CAM = path.join(REPO, "tests", "cases", "cam_lift", "scene.json");
+const RATCHET = path.join(REPO, "tests", "cases", "ratchet_clicks", "scene.json");
 /** The most a drawn point may lie off where the run's pose puts it (m):
  *  the profile's points are the server's float64, placed by the frames'
  *  float32 pose (pin.spec's ON_POSE, the same reasoning). */

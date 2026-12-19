@@ -48,7 +48,7 @@ fn root() -> PathBuf {
 
 /// The scene the cases put a shape on: the counterweight lid's ladder,
 /// whose `Lid` (its second body) gives its mass and inertia.
-const LID: &str = "tests/ladders/counterweight_lid/scene.json";
+const LID: &str = "tests/cases/counterweight_lid/scene.json";
 /// The lid's index among the scene's bodies.
 const AT: usize = 1;
 
@@ -395,7 +395,7 @@ fn no_committed_scene_gives_a_shape_and_no_solver_names_one() {
     for dir in [
         "tests/golden",
         "tests/smoke",
-        "tests/ladders",
+        "tests/cases",
         "tests/design",
         "tests/fixtures/format",
         "docs/examples",

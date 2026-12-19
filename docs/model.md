@@ -298,7 +298,7 @@ coordinate, a ball's or a free body's turn moved as the step moves it.
 Where the element is refused, the test holds the refusal's words. The
 table above is the tests' list, and a test fails when they differ.
 
-Proved by: `tests/ladders/soft_cup` (a free disc seated on two friction faces of a hinged cup, run through its regularized steps), `tests/ladders/contact_coplanar_four`, `tests/ladders/contact_coplanar_handover`, `tests/ladders/contact_coplanar_twist`, `tests/ladders/contact_coplanar_mixed_mu` and `tests/ladders/contact_coplanar_frames` (a free tote on four coplanar pads, a free can on two coplanar faces, a tote turned on its pads, pads of unequal mu and a pad whose frame is turned, each one patch), `tests/ladders/contact_handover_hinged` (a free can handed from a shelf to a hinged door's plate), `hang_static_stretch`,
+Proved by: `tests/cases/soft_cup` (a free disc seated on two friction faces of a hinged cup, run through its regularized steps), `tests/cases/contact_coplanar_four`, `tests/cases/contact_coplanar_handover`, `tests/cases/contact_coplanar_twist`, `tests/cases/contact_coplanar_mixed_mu` and `tests/cases/contact_coplanar_frames` (a free tote on four coplanar pads, a free can on two coplanar faces, a tote turned on its pads, pads of unequal mu and a pad whose frame is turned, each one patch), `tests/cases/contact_handover_hinged` (a free can handed from a shelf to a hinged door's plate), `hang_static_stretch`,
 `the_list_is_ac0s_inventory_on_the_model_page`,
 `every_inventoried_element_has_its_test` and each row's test
 (`stops_on_every_kind`, `contacts_normal_and_the_two_friction_rows_on_every_kind`,
@@ -315,10 +315,10 @@ and `the_turns_momentum_rows_jacobian_is_its_central_difference_through_jl`
 (built and stepped; their friction read by kind),
 `a_balls_damping_is_read_and_refused_on_any_other_kind_by_name` and
 `the_balls_damping_is_read_from_its_scene_onto_its_turn` (a
-ball's damping), `every_ladder_case_holds` (`tests/ladders/conical_pendulum`,
+ball's damping), `every_ladder_case_holds` (`tests/cases/conical_pendulum`,
 the cone at first order),
 `docs/examples/4-lever/claims.json` (a hinge about +y lifted by a
-negative angle, its weight's moment at its centre of mass); the screw: `every_ladder_case_holds` (`tests/ladders/screw_lift` and `tests/ladders/screw_lock`,
+negative angle, its weight's moment at its centre of mass); the screw: `every_ladder_case_holds` (`tests/cases/screw_lift` and `tests/cases/screw_lock`,
 its travel and its turn read apart from the body's pose),
 `a_screws_pose_travels_and_turns_and_its_column_is_its_difference`,
 `a_chained_screws_column_is_its_chained_poses_difference` (a screw on a
@@ -332,13 +332,13 @@ turning parent, its column the chained poses' difference),
 `docs/examples/16-lead-screw/claims.json` (a platform lifted on a lead
 screw, its speed and its lift time); the joints of more than one
 coordinate (1.19.0): the ladder's three cases, `every_ladder_case_holds`
-(`tests/ladders/conical_pendulum`, a bob on a ball under a driven
-spindle riding its cone, cos th = g / (w^2 L); `tests/ladders/gimbal`,
+(`tests/cases/conical_pendulum`, a bob on a ball under a driven
+spindle riding its cone, cos th = g / (w^2 L); `tests/cases/gimbal`,
 a platform on a universal under two angle tables, its turn the two
-composed; `tests/ladders/dropped_part`, a free part caught by a cord at
-its centre of mass, not spinning; `tests/ladders/spun_shaft`, a shaft
+composed; `tests/cases/dropped_part`, a free part caught by a cord at
+its centre of mass, not spinning; `tests/cases/spun_shaft`, a shaft
 on a cylindrical joint spun by its turn's table, settling on its travel
-as a slide would) and `tests/ladders/free_drop`; the
+as a slide would) and `tests/cases/free_drop`; the
 maps and the update: `a_rotations_step_is_a_left_product_and_its_derivative_is_jl`,
 `jl_is_exps_left_derivative`, `log_undoes_exp_below_pi`,
 `a_balls_columns_are_its_poses_differences_through_jl`,
@@ -451,12 +451,12 @@ force that does it, and gives no body a second parent, so the chain's
 inertia above is each body's on its own chain, loop or no loop ("Closed
 loops").
 
-Proved by: `tests/ladders/soft_cup` (a free body among the regularized fallback's cases), `tests/ladders/contact_coplanar_four`, `tests/ladders/contact_coplanar_handover`, `tests/ladders/contact_coplanar_twist`, `tests/ladders/contact_coplanar_mixed_mu` and `tests/ladders/contact_coplanar_frames` (free bodies on one patch), `tests/ladders/contact_handover_hinged` (a free can handed to a hinged door's plate), `a_two_link_arm_stands_at_its_static_angles`,
+Proved by: `tests/cases/soft_cup` (a free body among the regularized fallback's cases), `tests/cases/contact_coplanar_four`, `tests/cases/contact_coplanar_handover`, `tests/cases/contact_coplanar_twist`, `tests/cases/contact_coplanar_mixed_mu` and `tests/cases/contact_coplanar_frames` (free bodies on one patch), `tests/cases/contact_handover_hinged` (a free can handed to a hinged door's plate), `a_two_link_arm_stands_at_its_static_angles`,
 `a_drive_holds_a_two_link_arm_with_its_weights_moments`,
 `a_two_link_arm_swings_at_its_modes_frequencies`,
 `what_a_chain_may_not_ask_for_is_refused`,
 `a_mu_beside_a_pin_reads_the_joints_reaction`,
-`every_ladder_case_holds` (`tests/ladders/chain_pendulum`, a pendulum on
+`every_ladder_case_holds` (`tests/cases/chain_pendulum`, a pendulum on
 a chained hinge whose pin's friction shrinks its swing by the same
 amount each period, at first order in the step),
 `the_lagged_pin_bound_keeps_the_pendulums_decay_and_its_steps`,
@@ -467,12 +467,12 @@ amount each period, at first order in the step),
 `the_linkage_builds_with_its_pin_and_its_slot` (a loop closed by a pin,
 each body on its own chain);
 the joints' reactions (since 1.17.0):
-`every_ladder_case_holds` (`tests/ladders/chain_reactions`, a two-link
+`every_ladder_case_holds` (`tests/cases/chain_reactions`, a two-link
 chain's reactions at each hinge against its statics;
-`tests/ladders/world_reactions`, the reactions of bodies on the world
-against their force balance; `tests/ladders/chain_pendulum`, a pendulum
+`tests/cases/world_reactions`, the reactions of bodies on the world
+against their force balance; `tests/cases/chain_pendulum`, a pendulum
 on a chained hinge whose pin's friction shrinks its swing by the same
-amount each period; `tests/ladders/pin_friction`, a pinned hinge held
+amount each period; `tests/cases/pin_friction`, a pinned hinge held
 until its motor passes its weight's moment and its pin's friction),
 `a_chained_joints_reaction_along_its_free_direction_is_its_drive_and_friction`,
 `the_lays_reactions_are_the_statics_at_the_scenes_pose`,
@@ -494,10 +494,10 @@ printed arm lifted by a motor at each joint: each pin's load at rest
 and its peak, each pin's friction over its load, and the design
 check's REFUSE on an undersized pin); the joints of more than one
 coordinate in a chain (1.19.0): `every_ladder_case_holds`
-(`tests/ladders/conical_pendulum`, a ball carried by a driven spindle;
-`tests/ladders/gimbal`, a universal's two turns composed;
-`tests/ladders/dropped_part` and `tests/ladders/free_drop`, a free
-body's travel and turn apart in its inertia; `tests/ladders/spun_shaft`,
+(`tests/cases/conical_pendulum`, a ball carried by a driven spindle;
+`tests/cases/gimbal`, a universal's two turns composed;
+`tests/cases/dropped_part` and `tests/cases/free_drop`, a free
+body's travel and turn apart in its inertia; `tests/cases/spun_shaft`,
 a cylindrical joint's turn and travel apart in its), `a_balls_columns_are_its_poses_differences_through_jl` (a
 ball's columns on a turning parent),
 `a_one_coordinate_body_beside_a_new_kind_keeps_its_bits`,
@@ -744,12 +744,12 @@ cord caught after a slack moment, settled; undamped, ringing),
 `t_1_hang_down` (full tier), `t_1_capstan_180_0_3` (full
 tier), `faults_events_and_summary_equal_the_reference` (the
 overload); the closed cord: `every_ladder_case_holds` on
-`tests/ladders/belt_ratio` (the speed ratio r1 / r2 and the ringing as
+`tests/cases/belt_ratio` (the speed ratio r1 / r2 and the ringing as
 the belt takes up its pulley, converging with the step),
-`tests/ladders/belt_hold_slip` (a belt slipping on a motor's pulley
+`tests/cases/belt_hold_slip` (a belt slipping on a motor's pulley
 under a pulley fixed to the frame: both spans' rest lengths unchanged,
-its grip kept), `tests/ladders/belt_slip` and
-`tests/ladders/belt_tensioner`,
+its grip kept), `tests/cases/belt_slip` and
+`tests/cases/belt_tensioner`,
 `a_closed_cords_jacobian_blocks_are_their_rows_central_difference`
 (the circle of `s`: the first node's segments the last and the first),
 `a_frictionless_belts_gauge_is_conditioned_by_the_node_drag`,
@@ -1131,12 +1131,12 @@ one step either side of the margin),
 `a_wrap_come_off_carries_the_tension_through`,
 `docs/examples/3-capstan/claims.json`, `docs/examples/5-drum/claims.json`,
 `docs/examples/8-mesh/claims.json`; the belt's slip and the toothed
-wrap: `every_ladder_case_holds` on `tests/ladders/belt_slip` (the
+wrap: `every_ladder_case_holds` on `tests/cases/belt_slip` (the
 torque at which a belt slips on its smaller pulley, run under and over
-it), `tests/ladders/belt_tensioner` (the same, its slack side held by a
-loaded idler), `tests/ladders/belt_hold_slip` (a belt held still while
+it), `tests/cases/belt_tensioner` (the same, its slack side held by a
+loaded idler), `tests/cases/belt_hold_slip` (a belt held still while
 a motor's pulley slips under it: its grip kept) and
-`tests/ladders/belt_ratio`,
+`tests/cases/belt_ratio`,
 `a_held_wrap_on_a_hinge_gives_its_joint_the_tension_difference_times_r`,
 `a_toothed_wrap_holds_past_its_capstan_limit`,
 `a_closed_cords_jacobian_blocks_are_their_rows_central_difference`,
@@ -1153,7 +1153,7 @@ a rising load, at its tensioner's grip); `t_1_capstan_120_0_1` (full tier),
 `a_damped_tail_drawn_onto_its_wrap_runs_out_by_its_span`,
 `an_end_passing_its_node_beside_it_runs_out`,
 `a_damped_cord_relaxing_over_a_node_runs`; a drum's static tension:
-`every_ladder_case_holds` on `tests/ladders/winch_stall` (a motor's
+`every_ladder_case_holds` on `tests/cases/winch_stall` (a motor's
 stall on a drum wound at a pitch, drawn for its lever and hung plumb at
 the stall, its span leaning on the lift),
 `a_drum_laid_at_a_pretension_holds_its_derived_moment` (a drum held
@@ -1188,7 +1188,7 @@ tie the friction's bound to it. Its own friction (a contact with a
 `mu`) is not counted, only its normal force. At the first step the
 step before is the lay, which solves no contact, so that step's bound
 has no push in it: a body the push alone holds slides for that step
-and sticks from the next (`tests/ladders/slide_pressed`'s held block
+and sticks from the next (`tests/cases/slide_pressed`'s held block
 slides one step; its place is derived in
 `the_contact_pair_matches_its_bumper_twin_but_for_the_first_steps_slip`).
 A screw's thread reads its contacts' push within the step instead
@@ -1244,7 +1244,7 @@ times the screw's own mass on its travel) that lag fed itself, each step's bound
 the push of the one before and each push the bound's answer, and a
 screw raising the load cycled every few steps (the tip's normal from
 nothing to twice the load, the contact opening one step in four, the
-thread booking a third of its work): `tests/ladders/screw_contact_heavy` is
+thread booking a third of its work): `tests/cases/screw_contact_heavy` is
 that screw, now raising its ram at the steady push W and the thread's
 friction W r (tan(lambda + phi) - tan(lambda)) over r tan(lambda) on the
 travel at every frame. Lowering is bounded: while the contact is closed
@@ -1546,7 +1546,7 @@ against a stop keeps its least-norm split with the stop's force, as
 before 1.24.0. Before it, each of these stuck rows repeated a rate and
 the step took a least-norm direction, or stopped where the load moved: a
 turnstile's head pressed on a face by one contact with a drag on the
-counter its coupling turns (`tests/ladders/contact_drag_held`; a hub
+counter its coupling turns (`tests/cases/contact_drag_held`; a hub
 whose several arms press on one face body is not among them, since its
 contacts share their two bodies and keep their friction's stick, so its
 steps still take least-norm directions, "The step"), a tape
@@ -1583,12 +1583,12 @@ as slide),
 recorded numbers, "Cords"),
 `docs/examples/2-incline/claims.json`; the screw's thread:
 `a_table_driven_screws_thread_reads_n_without_the_drives_force`
-(`tests/ladders/screw_lift` on a `velocity` table: its drive and its
+(`tests/cases/screw_lift` on a `velocity` table: its drive and its
 thread's friction the derived forms at every frame, the drive under the
 turned screw's),
-`every_ladder_case_holds` (`tests/ladders/screw_lift`, the lifting
+`every_ladder_case_holds` (`tests/cases/screw_lift`, the lifting
 torque, its efficiency, the rate of turn and the lift speed;
-`tests/ladders/screw_lock`, a screw on each side of lambda = phi, one
+`tests/cases/screw_lock`, a screw on each side of lambda = phi, one
 holding and one falling from rest),
 `the_energy_balance_holds_on_every_ladder_case` (the thread's work
 booked as slide),
@@ -1598,10 +1598,10 @@ booked as slide),
 `a_screw_where_it_cannot_go_is_refused_by_name` (the Painleve bound, the
 nut that moves, the noback),
 the pin's friction: `every_ladder_case_holds`
-(`tests/ladders/pin_friction`, a hinge on the world whose pin holds it
+(`tests/cases/pin_friction`, a hinge on the world whose pin holds it
 until the motor's torque passes its weight's moment and the pin's
 friction;
-`tests/ladders/chain_pendulum`),
+`tests/cases/chain_pendulum`),
 `the_energy_balance_holds_on_every_ladder_case` (the pin's work booked
 as slide), `a_mu_beside_a_pin_reads_the_joints_reaction`,
 `the_lags_gain_is_the_carried_bodies_mu_r_p_m_c_over_i`,
@@ -1618,10 +1618,10 @@ thread's friction with the duty at zero, the friction torque the
 weight's moment through the thread, and with a coarser lead running
 back down);
 a contact's push in the bound (since 1.23.1, GitHub #27):
-`every_ladder_case_holds` (`tests/ladders/slide_pressed`, a block on a
+`every_ladder_case_holds` (`tests/cases/slide_pressed`, a block on a
 world slide pressed by a presser foot's contact, held under mu times
 its weight and the foot's push and sliding past it at that friction;
-`tests/ladders/thread_pushed`, a self-locking screw holding a ram's
+`tests/cases/thread_pushed`, a self-locking screw holding a ram's
 load through a contact at its tip, and a screw back-driving under its
 ram with the push in its thread's N),
 `the_contact_pair_matches_its_bumper_twin_but_for_the_first_steps_slip`
@@ -1632,7 +1632,7 @@ first step),
 `a_contacts_push_of_the_step_before_is_in_a_slides_and_a_threads_bound`
 (the bound's push, unit by unit, on a step's evaluation);
 the thread's push within the step (since 1.27.0, GitHub #35):
-`every_ladder_case_holds` (`tests/ladders/screw_contact_heavy`, a
+`every_ladder_case_holds` (`tests/cases/screw_contact_heavy`, a
 motor raising a heavy ram through a contact at a screw's tip, the tip's
 normal W, the thread's friction and the screw's rate the square
 thread's at every frame, one close and no open),
@@ -1660,12 +1660,12 @@ is listed before it, and none of them on the case as it is),
 (the design check's WARN a part in a million over M* and none a part in
 a million under);
 the joints' reactions (since 1.17.0):
-`every_ladder_case_holds` (`tests/ladders/chain_reactions`, a two-link
+`every_ladder_case_holds` (`tests/cases/chain_reactions`, a two-link
 chain's reactions at each hinge against its statics;
-`tests/ladders/world_reactions`, the reactions of bodies on the world
-against their force balance; `tests/ladders/chain_pendulum`, a pendulum
+`tests/cases/world_reactions`, the reactions of bodies on the world
+against their force balance; `tests/cases/chain_pendulum`, a pendulum
 on a chained hinge whose pin's friction shrinks its swing by the same
-amount each period; `tests/ladders/pin_friction`, a pinned hinge held
+amount each period; `tests/cases/pin_friction`, a pinned hinge held
 until its motor passes its weight's moment and its pin's friction),
 `a_chained_joints_reaction_along_its_free_direction_is_its_drive_and_friction`,
 `the_lays_reactions_are_the_statics_at_the_scenes_pose`,
@@ -1683,7 +1683,7 @@ printed arm lifted by a motor at each joint: each pin's load at rest
 and its peak, each pin's friction over its load, and the design
 check's REFUSE on an undersized pin);
 a given coordinate's friction (since 1.21.1):
-`every_ladder_case_holds` (`tests/ladders/drive_drag`, a hinge on a
+`every_ladder_case_holds` (`tests/cases/drive_drag`, a hinge on a
 velocity drive against its joint's drag: the drive the drag, the
 friction its row, the energy's slide its work),
 `a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame`
@@ -1691,7 +1691,7 @@ friction its row, the energy's slide its work),
 `the_energy_balance_holds_on_every_ladder_case` (the drag's work in the
 energy's in and slide alike);
 a drag inside a pin loop (since 1.21.1): `every_ladder_case_holds`
-(`tests/ladders/fourbar_drag`, a four-bar on a velocity drive with its
+(`tests/cases/fourbar_drag`, a four-bar on a velocity drive with its
 rocker's pivot dragged: the rocker's angle Freudenstein's root, its
 friction the slip against its rate, no singular step),
 `a_drag_inside_a_driven_loop_slips_at_the_loops_rate_through_a_reversal`,
@@ -1699,20 +1699,20 @@ friction the slip against its rate, no singular step),
 `a_drag_inside_an_undriven_loop_holds_it_against_a_weak_motor` (a joint
 the loop leaves free keeps its stick);
 a row whose rate the other rows fix (since 1.24.0):
-`every_ladder_case_holds` (`tests/ladders/contact_drag_held`, the turnstile's
+`every_ladder_case_holds` (`tests/cases/contact_drag_held`, the turnstile's
 head held by a face alone, its counter's drag nothing at rest and the
 slip against its rate while the face carries the head back;
-`tests/ladders/contact_latch_trip`, the tape dispenser's latch, its friction nothing
-where its stop and its push hold the lever; `tests/ladders/dead_point_rub`,
+`tests/cases/contact_latch_trip`, the tape dispenser's latch, its friction nothing
+where its stop and its push hold the lever; `tests/cases/dead_point_rub`,
 #22's pad, nothing at the dead point and slipping at its bound as the
-rocker breaks away, no step regularized; `tests/ladders/coupling_brake_rest`,
+rocker breaks away, no step regularized; `tests/cases/coupling_brake_rest`,
 the bicycle's wheel at its scene's fine Newton tolerance, its drags slipping at
 their bounds while it rolls and nothing once its brake holds it, the
 brake's friction the hill's through the coupling, no step regularized;
-`tests/ladders/determined_rest_fine_step`, #34's sear and hammer at a
+`tests/cases/determined_rest_fine_step`, #34's sear and hammer at a
 fine step, the hook's friction nothing and its push the load's moment
 over its lever at every frame, the hammer's rate within its normal's
-floor; `tests/ladders/determined_pair_at_bound`, #37's two-pad gripper,
+floor; `tests/cases/determined_pair_at_bound`, #37's two-pad gripper,
 the first pad holding the pull alone to its bound and the second the
 rest, no singular step),
 `a_pad_at_its_bound_beside_a_stuck_peer_takes_no_least_norm_direction`,
@@ -1850,17 +1850,17 @@ angle table, the drive the rest),
 (angle tables, the drives' moments),
 `docs/examples/7-design-check/claims.json` (a velocity drive's force);
 a motor on a screw: `every_ladder_case_holds`
-(`tests/ladders/screw_lift`, the motor's line meeting the lifting
+(`tests/cases/screw_lift`, the motor's line meeting the lifting
 torque), `a_screws_generalised_mass_turn_and_thread_are_its_constants`
 (the motor taken on a screw),
 `docs/examples/16-lead-screw/claims.json` (the lift's speed and time
 from rest, and the motor's line braking a screw that runs back);
 the joint's friction in a given drive (since 1.21.1):
-`every_ladder_case_holds` (`tests/ladders/drive_drag`, the drive at a
+`every_ladder_case_holds` (`tests/cases/drive_drag`, the drive at a
 steady rate the drag's),
 `a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame`;
 a contact's friction in a given drive (since 1.27.0):
-`every_ladder_case_holds` (`tests/ladders/contact_driven_slip`, the
+`every_ladder_case_holds` (`tests/cases/contact_driven_slip`, the
 pad's drive at a steady rate the contact's friction bound);
 `a_no_backs_catch_stops_its_joint_in_one_step` (the hold's one-step catch, its drive I w / h), `a_tables_corner_is_an_impulse_through_a_seated_mesh` (a corner's impulse through a mesh, twice at half the step).
 
@@ -2098,8 +2098,8 @@ square root of two times `mu lam`: a known limit, which the ladder's
 contact cases meet in two places only, each pad of a tote spun on its
 four pads sliding on a circle at its box's corner and a tote whose pads
 have unequal `mu` slipping for a few steps where its tray's table stops
-(`tests/ladders/contact_coplanar_twist/` and
-`tests/ladders/contact_coplanar_mixed_mu/`; every other case slips along
+(`tests/cases/contact_coplanar_twist/` and
+`tests/cases/contact_coplanar_mixed_mu/`; every other case slips along
 one direction, the other carrying nothing). The
 friction's work, its force times its slip, is booked in the energy
 record's `slide` ("The energy balance").
@@ -2187,11 +2187,11 @@ plate alone past the shelf's end). Each step solved again is counted,
 in `summary.md` and on the run's line on stdout (`outputs.md`), and is a
 `solver.patch` event under `INVOLVE_TELEMETRY`. A tote on
 four pads under a couple below its pads' friction torque stays still
-(`tests/ladders/contact_coplanar_twist/`), and pads of unequal `mu` each
+(`tests/cases/contact_coplanar_twist/`), and pads of unequal `mu` each
 stay within their own box while their tote rides a tilting tray
-(`tests/ladders/contact_coplanar_mixed_mu/`), as they do with one
+(`tests/cases/contact_coplanar_mixed_mu/`), as they do with one
 pad's frame turned 45 degrees from the others'
-(`tests/ladders/contact_coplanar_frames/`).
+(`tests/cases/contact_coplanar_frames/`).
 
 **A handover between faces.** A part's patch passing from one face to
 another laid in the same plane (their normals within `solver.gap_hold`
@@ -2327,7 +2327,7 @@ regularized fallback does there and names `tendons.settings.strict`
   point, the return holding the follower. Since 1.24.0 the `soft_jam`
   case holds on its scene: the regularized step stops #19's wheel at the
   knot and its pawl at the table's value, each within the creep bound
-  (`tests/ladders/soft_jam/`). Each variant of that scene in
+  (`tests/cases/soft_jam/`). Each variant of that scene in
   `the_jam_holds_across_its_loads_friction_and_grids` holds at the load,
   the face's friction and the frame rate it names, each a run an earlier
   rule for the knot's friction stopped. The hold depends on the phase at
@@ -2413,20 +2413,20 @@ one body, a guide not of the kind its side needs, a bore not a whole
 turn, not parallel to its pin or without clearance, a `mu` past its
 bound, and a pin a joint of its bodies would tilt in its bore.
 
-Proved by: `tests/ladders/contact_lever_hold/`,
-`tests/ladders/contact_dog_catch/` (GitHub #28's dog clutch,
+Proved by: `tests/cases/contact_lever_hold/`,
+`tests/cases/contact_dog_catch/` (GitHub #28's dog clutch,
 its normal row closing on a heavy output coarser than the tolerance),
-`tests/ladders/soft_cup/` and `tests/ladders/soft_jam/` (#21's cup and #19's jam, run through their regularized steps),
-`tests/ladders/dead_point_rub/`, `tests/ladders/contact_drag_held/`,
-`tests/ladders/contact_latch_trip/` and `tests/ladders/coupling_brake_rest/` (#22's crank-rocker, the turnstile's head, the tape dispenser's latch and the
+`tests/cases/soft_cup/` and `tests/cases/soft_jam/` (#21's cup and #19's jam, run through their regularized steps),
+`tests/cases/dead_point_rub/`, `tests/cases/contact_drag_held/`,
+`tests/cases/contact_latch_trip/` and `tests/cases/coupling_brake_rest/` (#22's crank-rocker, the turnstile's head, the tape dispenser's latch and the
 braked bicycle wheel, each a contact's friction whose rate the other rows fix or
 that holds the rate its drags then read, rigid through),
-`tests/ladders/contact_coplanar_four/` and
-`tests/ladders/contact_coplanar_handover/` (#23's tote on four
+`tests/cases/contact_coplanar_four/` and
+`tests/cases/contact_coplanar_handover/` (#23's tote on four
 coplanar pads under a tilting table and #29's can handed from a shelf to
 a coplanar plate, each one patch, its least-norm split and its friction
 at the load's centre against the closed form),
-`tests/ladders/contact_handover_hinged/` (#29's full scene re-cut, its
+`tests/cases/contact_handover_hinged/` (#29's full scene re-cut, its
 trap door on its hinge: the shelf carrying the can alone over the
 overlap, the door engaged and the shelf let go in the frame of the
 crossing), `a_hinged_handover_runs_where_its_faces_meet_and_stops_across_a_gap`
@@ -2442,15 +2442,15 @@ stop warned, the runs not),
 `a_law_and_a_contact_closed_together_are_warned_and_their_peer_is_not`
 (a law and a contact both closed on a gate at the lay: warned, and its
 step's least-norm directions and halvings against its open peer's),
-`tests/ladders/contact_coplanar_twist/` and
-`tests/ladders/contact_coplanar_mixed_mu/` (a
+`tests/cases/contact_coplanar_twist/` and
+`tests/cases/contact_coplanar_mixed_mu/` (a
 tote held by its pads' twist under one couple and spun under a larger,
 each pad then at its box's corner and their moment the box law's, and
 pads of unequal `mu` each within its own box under a tilting tray),
-`tests/ladders/contact_coplanar_frames/` (those pads
+`tests/cases/contact_coplanar_frames/` (those pads
 with one pad's frame turned 45 degrees, each within its own box along its
 own tangents),
-`tests/ladders/contact_border_drop/` (a pin carried past its
+`tests/cases/contact_border_drop/` (a pin carried past its
 ramp's top border, let go at the crossing and at its spring's rest),
 `four_coplanar_pads_have_a_mean_two_tilts_and_one_null_mode`,
 `two_members_at_one_point_have_the_mean_and_one_null_mode`,
@@ -2464,9 +2464,9 @@ the twist's range), `the_coplanar_pads_and_the_handover_run_and_are_not_warned`
 (the two minimals run, unwarned),
 `a_stop_that_does_not_converge_names_its_worst_row` (a self-locking
 worm overhauled by its load, both attempts named),
-`tests/ladders/contact_lever_drag/`, `tests/ladders/contact_pin_slot/`,
-`tests/ladders/contact_journal/`, `tests/ladders/contact_latch/`,
-`tests/ladders/contact_detent/`, `tests/ladders/contact_snap/` (the
+`tests/cases/contact_lever_drag/`, `tests/cases/contact_pin_slot/`,
+`tests/cases/contact_journal/`, `tests/cases/contact_latch/`,
+`tests/cases/contact_detent/`, `tests/cases/contact_snap/` (the
 ladder's cases, each against its closed form), `every_ladder_case_holds`,
 `a_point_on_a_face_reads_the_plane_inside_and_the_border_beyond`,
 `a_cylinder_on_a_face_is_y0s_worked_number_and_the_brute_forces`,
@@ -2516,16 +2516,16 @@ pairs, each the triage's minimal and the twin it ran,
 `tests/design/contact/coplanar_three`, `tests/design/contact/handover`
 and `tests/design/contact/handover_tilted`;
 `a_body_on_three_friction_pads_takes_least_norm_steps` (three pads with friction, the split least-norm), `contacts_normal_and_the_two_friction_rows_on_every_kind` (a contact's rows on a body of each kind, a free body's among them),
-`tests/ladders/law_seated_drift/` and `tests/ladders/law_open_reach_halved/`
+`tests/cases/law_seated_drift/` and `tests/cases/law_open_reach_halved/`
 (GitHub #38's lock: the block's contact, loaded on a held plug, its gap
 drifting past the held band with no step regularized and held within
 the band plus the step's resolution on the pin's row),
 `contact_gref_never_snaps_a_seated_gap_past_gap_hold` (a loaded
 contact's drifted gap moved toward the band's edge by at most twice the
 step's resolution on its row),
-`tests/ladders/contact_touch_no_load/` (GitHub #42's pad touching a
+`tests/cases/contact_touch_no_load/` (GitHub #42's pad touching a
 block under no load: its close judged against the engaged row's zero,
-"The events"), `tests/ladders/contact_driven_slip/` (GitHub #36's pad
+"The events"), `tests/cases/contact_driven_slip/` (GitHub #36's pad
 on its drive under a pressed block: the friction at its bound against
 the drive's slip, the drive supplying it and the energy's slide its work
 at every frame),
@@ -2838,7 +2838,7 @@ knot the step starts on, of the row carrying the larger contact force
 times the contact's normal force per unit of it), and bounded by that
 row's force alone, so a wheel arriving at the top of a holding face
 stops there with its follower held, each within the creep bound
-(`tests/ladders/soft_jam/`, and
+(`tests/cases/soft_jam/`, and
 `the_jam_holds_across_its_loads_friction_and_grids` across the ratchet's
 loads, the frame rate and its face's friction at the variants it names,
 each held at its own values). The hold depends on the phase at which the
@@ -2893,29 +2893,29 @@ increasing, a period that is not the table's span or a periodic table
 that does not close, a body with no joint, the two bodies one, and both
 coordinates given by drives.
 
-Proved by: `tests/ladders/law_pin_lay/` (GitHub #25's law held
-closed, its reach its own row's), `tests/ladders/cam_lift/`, `tests/ladders/cam_liftoff/`,
-`tests/ladders/ratchet_hold/`, `tests/ladders/ratchet_clicks/`,
-`tests/ladders/law_wedge/` (the law's five cases, each against its
+Proved by: `tests/cases/law_pin_lay/` (GitHub #25's law held
+closed, its reach its own row's), `tests/cases/cam_lift/`, `tests/cases/cam_liftoff/`,
+`tests/cases/ratchet_hold/`, `tests/cases/ratchet_clicks/`,
+`tests/cases/law_wedge/` (the law's five cases, each against its
 closed form: the lift curve, the lift-off speed run just under and just
 over, the ratchet holding its load, the clicks counted against the turn,
-the wedge's push with friction), `tests/ladders/soft_jam/` (a wheel arriving at a holding face past the jam angle, stopped at the
-face's top by the regularized step), `tests/ladders/law_fine_step/`
+the wedge's push with friction), `tests/cases/soft_jam/` (a wheel arriving at a holding face past the jam angle, stopped at the
+face's top by the regularized step), `tests/cases/law_fine_step/`
 (the strike's escapement held at its feet at a step under its law
 row's crossover, run to its end),
 `the_jam_holds_across_its_loads_friction_and_grids` (the same jam at the
 loads, friction and frame rates the knot's earlier rules stopped at),
 `soft_law_friction_at_a_knot_rides_the_row_the_step_enters` and
 `soft_law_friction_at_a_knot_rides_the_larger_contact_force` (the line
-the knot's friction rides), `tests/ladders/law_wedge_smooth/`,
-`tests/ladders/law_wedge_lock/`, `tests/ladders/ratchet_clicks_tenth/`,
-`tests/ladders/ratchet_clicks_mu/`, `tests/ladders/escapement_catch/` (a
+the knot's friction rides), `tests/cases/law_wedge_smooth/`,
+`tests/cases/law_wedge_lock/`, `tests/cases/ratchet_clicks_tenth/`,
+`tests/cases/ratchet_clicks_mu/`, `tests/cases/escapement_catch/` (a
 pallet lifted off its wheel's tooth letting it go one tooth a lift),
-`tests/ladders/escapement_strike/` (a wheel driven onto a pallet still
+`tests/cases/escapement_strike/` (a wheel driven onto a pallet still
 coming down, struck on the face at the pallet's height and carried down
 it to the foot, one tooth a lift: its turn at the end minus three
 periods),
-`tests/ladders/law_pawl_recatch/` (GitHub #32's pawl
+`tests/cases/law_pawl_recatch/` (GitHub #32's pawl
 re-catching a tooth as its lever lifts it, run at its step and at half
 of it in the energy walk: since 1.27.0 its law's rows with friction are
 scaled by the heavier of its two coordinates' masses, and a catch past
@@ -2925,7 +2925,7 @@ that catch makes and above for the other),
 `a_laws_rows_take_the_heavier_of_its_two_coordinates` (a law with
 friction scaled by the heavier of its two coordinates' masses, one
 without by its follower's),
-`tests/ladders/law_gear_steady/` (GitHub #33's law closed
+`tests/cases/law_gear_steady/` (GitHub #33's law closed
 under a steady load: closed once and quiet to the exhibit's end at its
 step; at half of it the run goes to its end too and the gear opens once
 for about 160 ms; on the ladders' red list from 1.27.0's first
@@ -2957,8 +2957,8 @@ friction), `law_open_and_close_are_one_event_a_spell_at_the_step`,
 face), `a_held_law_at_its_reach_writes_no_law_spell`
 (a law the step holds loaded writes no spell),
 `a_pawls_clicks_are_law_closes_each_on_the_next_tooth` (the
-laws' events), `tests/ladders/law_seated_drift/` and
-`tests/ladders/law_open_reach_halved/` (GitHub #38's lock held still,
+laws' events), `tests/cases/law_seated_drift/` and
+`tests/cases/law_open_reach_halved/` (GitHub #38's lock held still,
 at its step and at half of it: no step regularized and its pin's law
 never open while pressed on its cut; on 1.26.0 the first regularized a
 step as a seated gap drifted past the held band, and the second
@@ -3085,10 +3085,10 @@ stiffness and the damping refused by name past their bounds),
 `the_method_loss_on_the_spring_cases` (the step's own loss on
 the five cases, the energy record's balance, first order in the step);
 the joint spring: `every_ladder_case_holds`
-(`tests/ladders/torsion_lid`, a lid's rest angle on its torsion spring
-under its weight; `tests/ladders/living_hinge`, a web's deflection
+(`tests/cases/torsion_lid`, a lid's rest angle on its torsion spring
+under its weight; `tests/cases/living_hinge`, a web's deflection
 under a weight, its stiffness the beam's;
-`tests/ladders/torsion_swing`, the lid released and swinging to rest
+`tests/cases/torsion_swing`, the lid released and swinging to rest
 under its damper, its decay and its period),
 `the_energy_balance_holds_on_every_ladder_case`,
 `a_joint_springs_moment_energy_and_stiffness_are_its_law_on_each_joint`,
@@ -3185,10 +3185,10 @@ on its torsion spring against a damper onto a pad, where a magnet holds
 it until a finger pulls it open.
 
 Proved by: `every_ladder_case_holds` (the three force-law cases:
-`tests/ladders/magnet_latch`, a door held on its seat by a magnet and a
+`tests/cases/magnet_latch`, a door held on its seat by a magnet and a
 load ramped until it lets go, the holding force at the seat's gap as a
-threshold; `tests/ladders/damper_terminal`, a part falling against an
-air damper, its terminal speed F / c; `tests/ladders/bumper_settle`, a
+threshold; `tests/cases/damper_terminal`, a part falling against an
+air damper, its terminal speed F / c; `tests/cases/bumper_settle`, a
 part dropped onto a critically damped bumper, its strike, where it
 settles and no rebound), `the_energy_balance_holds_on_every_ladder_case`;
 the laws: `a_magnets_pull_is_its_potentials_slope`,
@@ -3404,7 +3404,7 @@ run where the motor overcomes the hold, the stop naming the mesh's loss
 row "at its friction's corner" ("The step"); a friction on `body_b`'s
 joint, a `drag`, is one term of where, not the cause. The issues' worm
 turntable cut to its motor's start is the case
-(`tests/ladders/coupling_lossy_drag_reversal/`, on the ladder's red
+(`tests/cases/coupling_lossy_drag_reversal/`, on the ladder's red
 list). The mesh holds the table's slug at the top of its band, the
 slug's weight a moment G about the table's axis, and the motor's duty
 rises from nothing at 0.2 s to 0.6 at 0.25 s, its torque T at rest the
@@ -3473,12 +3473,12 @@ writer raises the version it writes for a scene with a coupling to the
 format's newest (`scene-format.md`).
 
 Proved by: `every_ladder_case_holds` (the coupling cases:
-`tests/ladders/coupling_arm/`, `tests/ladders/coupling_backdrive/`,
-`tests/ladders/coupling_backlash/`, `tests/ladders/coupling_brake_rest/`,
-`tests/ladders/coupling_catch_loss/`,
-`tests/ladders/coupling_hoist/`, `tests/ladders/coupling_idle_band/`,
-`tests/ladders/coupling_rack/`, `tests/ladders/coupling_train/`,
-`tests/ladders/coupling_worm/`),
+`tests/cases/coupling_arm/`, `tests/cases/coupling_backdrive/`,
+`tests/cases/coupling_backlash/`, `tests/cases/coupling_brake_rest/`,
+`tests/cases/coupling_catch_loss/`,
+`tests/cases/coupling_hoist/`, `tests/cases/coupling_idle_band/`,
+`tests/cases/coupling_rack/`, `tests/cases/coupling_train/`,
+`tests/cases/coupling_worm/`),
 `a_self_locking_mesh_stops_where_its_bound_ends_the_stuck_answer`
 and `a_loss_row_stalled_at_its_boxs_corner_names_the_corner` (a
 self-locking mesh driven past its hold),
@@ -3659,13 +3659,13 @@ Components, and plots and exports their reactions. The scene crate's
 writer raises the version it writes for a scene with a pin or a slot
 to the format's newest (`scene-format.md`).
 
-Proved by: `tests/ladders/determined_pair_at_bound/` (#37's gripper: two jaws closed by slots on a part, one pad at its bound and the other stuck, no singular step; `a_least_norm_hold_restarting_within_a_frame_is_one_spell`), `tests/ladders/dead_point_rub/` (the regularized fallback's case until 1.24.0 ran it rigid: a crank-rocker laid at its dead point, a pad's friction on its rocker's arm, nothing at rest and slipping at its bound, no step regularized), `tests/ladders/law_pin_lay/` (a pin laid open a fraction of a micrometre closed in the first step beside a law held closed), `every_ladder_case_holds` (the five loop cases:
-`tests/ladders/fourbar/`, the four-bar's angles against Freudenstein's
-equation at each pose; `tests/ladders/crank_slider/`, the slider's
+Proved by: `tests/cases/determined_pair_at_bound/` (#37's gripper: two jaws closed by slots on a part, one pad at its bound and the other stuck, no singular step; `a_least_norm_hold_restarting_within_a_frame_is_one_spell`), `tests/cases/dead_point_rub/` (the regularized fallback's case until 1.24.0 ran it rigid: a crank-rocker laid at its dead point, a pad's friction on its rocker's arm, nothing at rest and slipping at its bound, no step regularized), `tests/cases/law_pin_lay/` (a pin laid open a fraction of a micrometre closed in the first step beside a law held closed), `every_ladder_case_holds` (the five loop cases:
+`tests/cases/fourbar/`, the four-bar's angles against Freudenstein's
+equation at each pose; `tests/cases/crank_slider/`, the slider's
 place against its closed form through a turn;
-`tests/ladders/parallelogram/`, the coupler's angle constant;
-`tests/ladders/scissor_lift/`, the height against the actuator's
-travel; `tests/ladders/toggle_clamp/`, the force amplification short of
+`tests/cases/parallelogram/`, the coupler's angle constant;
+`tests/cases/scissor_lift/`, the height against the actuator's
+travel; `tests/cases/toggle_clamp/`, the force amplification short of
 the toggle),
 `the_crank_sliders_pin_reaction_converges_at_first_order_through_two_turns`,
 `the_loop_cases_derive_the_same_moved`,
@@ -3677,7 +3677,7 @@ the toggle),
 `a_spatial_loop_is_refused_naming_the_later_batch`,
 `a_mu_on_a_looped_joint_is_refused_and_its_drag_taken`,
 `a_slot_whose_axis_is_along_its_line_is_refused` (the rows
-and the start's refusals), `tests/ladders/fourbar_drag/` (a
+and the start's refusals), `tests/cases/fourbar_drag/` (a
 four-bar on a velocity drive with its rocker's pivot dragged, the
 rocker's angle the drag-free linkage's),
 `a_drag_inside_a_driven_loop_slips_at_the_loops_rate_through_a_reversal`,
@@ -3821,11 +3821,11 @@ runners ("Runners"). The folds' shape is the viewer's (`viewer.md`), as
 a spring's coil is.
 
 Proved by: `every_ladder_case_holds` (the four twisted cases, each
-against its closed form: `tests/ladders/twist_statics/`, a weight
+against its closed form: `tests/cases/twist_statics/`, a weight
 hanging on a twisted cord, the ring's holding torque;
-`tests/ladders/twist_stroke/`, a ring and a tip by their tables, slack
-exactly on the computed window; `tests/ladders/twist_actuator/`, the
-contraction lifting a weight; `tests/ladders/twist_swing/`, the helix's
+`tests/cases/twist_stroke/`, a ring and a tip by their tables, slack
+exactly on the computed window; `tests/cases/twist_actuator/`, the
+contraction lifting a weight; `tests/cases/twist_swing/`, the helix's
 stiffness, at its step, half and a quarter of it),
 `every_twist_case_derives_on_its_scene_and_moved`,
 `the_twisted_strokes_plain_cord_twin_steps`,
@@ -3857,7 +3857,7 @@ window, its depth, its max_stretch refused) with
 (T r theta^2 / P against T dP/dr and its gradient against a central
 difference), `a_via_a_sleeve_bears_on_holds_by_its_pressure` (the via's
 added term mu N to three ulps, and a weight drawn under it held),
-`tests/ladders/sleeve_strings/` (a weight that slipped before the
+`tests/cases/sleeve_strings/` (a weight that slipped before the
 sleeve tightened holds after, at the derived threshold) and
 `docs/examples/13-sheath-core/claims.json` (the friction the sleeve
 adds to the strings' via).
@@ -3955,11 +3955,11 @@ have fabric off its surface, folds as geometry, the fabric touching
 itself, or the hoop stretch round the tip and the ring.
 
 Proved by: `every_ladder_case_holds` (the three sleeve cases, each
-against its closed form: `tests/ladders/sleeve_friction/`, a sleeve held
+against its closed form: `tests/cases/sleeve_friction/`, a sleeve held
 by friction, its tension falling runner by runner by the chain's ratio;
-`tests/ladders/sleeve_bunch/`, the bunch, which runner locks first and
+`tests/cases/sleeve_bunch/`, the bunch, which runner locks first and
 where the slack piles, at its step, half and a quarter of it, a rough core against a smooth
-one and a ring feeding twist; `tests/ladders/sleeve_strings/`, the
+one and a ring feeding twist; `tests/cases/sleeve_strings/`, the
 strings' via held by the sleeve's pressure at the derived threshold),
 `the_energy_balance_holds_on_every_ladder_case`,
 `the_energy_balance_holds_on_every_docs_example` (13-sheath-core's
@@ -4217,7 +4217,7 @@ every equation balances there, by Newton's method.
   that blocked it: a step whose worst row is a normal row (a law's, a
   contact's) can still be solved by the fallback, where the stuck
   friction rows fixed the rate that row needed and their smooth law
-  frees it. `tests/ladders/soft_jam`'s step is one (its rigid worst row
+  frees it. `tests/cases/soft_jam`'s step is one (its rigid worst row
   the law row of its ratchet's law, and the regularized step holds the
   wheel), and so was GitHub #38's held lock on 1.26.0 (a law's drifted
   gap closed against three stuck frictions; since 1.27.0 the gap is held
@@ -4431,12 +4431,12 @@ the least-norm directions that remain:
 `a_law_and_a_contact_closed_together_are_warned_and_their_peer_is_not`;
 a rigid worst row that is a normal row, solved by the fallback:
 `the_fallbacks_cases_say_each_softened_row_and_the_rigid_worst_row`
-(`tests/ladders/soft_jam`'s law row);
-`tests/ladders/coupling_idle_band/` (the two-speed
-gearbox's gears at their bands' edges, no step halved), `tests/ladders/law_pin_lay/` (GitHub #25's law held closed beside a pin laid open, no step
-halved), `tests/ladders/contact_dog_catch/` (GitHub #28's dog clutch caught after tens of radians, its contact row
+(`tests/cases/soft_jam`'s law row);
+`tests/cases/coupling_idle_band/` (the two-speed
+gearbox's gears at their bands' edges, no step halved), `tests/cases/law_pin_lay/` (GitHub #25's law held closed beside a pin laid open, no step
+halved), `tests/cases/contact_dog_catch/` (GitHub #28's dog clutch caught after tens of radians, its contact row
 coarser than the tolerance, the dog's force against the closed form),
-`tests/ladders/law_fine_step/` (an escapement at a step under
+`tests/cases/law_fine_step/` (an escapement at a step under
 its law row's crossover, the wheel carried into each foot and held,
 run to its end),
 `a_gap_rows_reach_counts_each_coordinates_double_times_its_rate`, `a_pins_and_a_slots_jacobian_blocks_are_their_rows_central_difference`
@@ -4460,7 +4460,7 @@ reading the row's load from the iterate, row for row),
 `a_cord_too_stiff_for_newton_tol_is_not_halved_to_the_floor`,
 `a_coarse_segment_is_one_double_of_its_ends_over_the_tolerance`,
 `a_coarse_segment_weighs_its_tension_by_its_nodes_capstan_factor`,
-`tests/ladders/capstan_short_span/` (a capstan into a 0.14 mm
+`tests/cases/capstan_short_span/` (a capstan into a 0.14 mm
 span, its slip taken with no step halved,
 `a_capstan_into_a_short_span_slips_with_no_step_halved`; its figures
 on this page derived from its scene,
@@ -4516,7 +4516,7 @@ rescued steps; handover_corner: the chain letting go with a segment
 resting at its slack corner, run through the rescues the arming gives;
 unarmed, as 1.7.1 ran it, through its third pass);
 `a_contacts_force_at_the_solvers_zero_writes_no_event` and `a_held_law_at_its_reach_writes_no_law_spell` (the two judgements the tolerance sets);
-`tests/ladders/soft_cup/` and `tests/ladders/soft_jam/`, run by
+`tests/cases/soft_cup/` and `tests/cases/soft_jam/`, run by
 `every_ladder_case_holds` and walked by
 `the_energy_balance_holds_on_every_ladder_case` (GitHub #21's
 disc in a two-face cup and #19's wheel jammed at its law's face, its
@@ -4524,7 +4524,7 @@ arrival the walk's catch at a convex knot,
 each stopping before the regularized step and running through it, seated
 or held, its creep within the bound, at least one step regularized;
 #22's crank-rocker through its dead point was the third until 1.24.0
-settled it rigidly, `tests/ladders/dead_point_rub/`), `no_run_but_the_fallbacks_cases_regularizes_a_step` (every
+settled it rigidly, `tests/cases/dead_point_rub/`), `no_run_but_the_fallbacks_cases_regularizes_a_step` (every
 ladder case, docs example and smoke run takes none),
 `only_the_fallback_and_the_test_hook_set_the_soft_mode`,
 `the_fallbacks_span_is_the_runs_duration_and_never_under_a_step` and
@@ -4619,7 +4619,7 @@ Proved by: `soft_joint_rows_jacobian_is_its_central_difference`,
 `the_smooth_sign_is_its_closed_form`, `soft_incline_creep` (a stuck
 row's creep rate in closed form), `soft_slide_decel`, `soft_hinge_hold`
 and `only_the_fallback_and_the_test_hook_set_the_soft_mode` (the smooth law, its Jacobian and its creep);
-`tests/ladders/soft_cup/`, run by
+`tests/cases/soft_cup/`, run by
 `every_ladder_case_holds` (GitHub #21's disc held in a
 two-face cup, stopping before the regularized step and running through
 it, its creep within the bound; #22's crank-rocker through its dead
@@ -5213,9 +5213,9 @@ is left for faces parted by a gap, a stall in normal rows the step
 still makes).
 A scene that sets `strict` true reads, in each, that the fallback is not
 tried. None of them fires on a docs example or on a ladder case
-other than the two of their configurations, `tests/ladders/soft_cup` and
-`tests/ladders/soft_jam`, which are #21's and #19's scenes and draw their
-own issue's WARN; #22's `tests/ladders/dead_point_rub` draws none.
+other than the two of their configurations, `tests/cases/soft_cup` and
+`tests/cases/soft_jam`, which are #21's and #19's scenes and draw their
+own issue's WARN; #22's `tests/cases/dead_point_rub` draws none.
 
 A finding's region names where it is (`cable/segment k/body`,
 `cable/node k`, `stop A.f|B.g`, `body B/mass`); its reason gives the
@@ -5349,12 +5349,12 @@ fixtures `tests/design/singular/toggle`, `tests/design/singular/near` and
 pairs `tests/design/pin/load/past` and `tests/design/pin/load/within`,
 `tests/design/pin/load/share` and `tests/design/pin/load/under_share`);
 the joints' reactions (since 1.17.0):
-`every_ladder_case_holds` (`tests/ladders/chain_reactions`, a two-link
+`every_ladder_case_holds` (`tests/cases/chain_reactions`, a two-link
 chain's reactions at each hinge against its statics;
-`tests/ladders/world_reactions`, the reactions of bodies on the world
-against their force balance; `tests/ladders/chain_pendulum`, a pendulum
+`tests/cases/world_reactions`, the reactions of bodies on the world
+against their force balance; `tests/cases/chain_pendulum`, a pendulum
 on a chained hinge whose pin's friction shrinks its swing by the same
-amount each period; `tests/ladders/pin_friction`, a pinned hinge held
+amount each period; `tests/cases/pin_friction`, a pinned hinge held
 until its motor passes its weight's moment and its pin's friction),
 `a_chained_joints_reaction_along_its_free_direction_is_its_drive_and_friction`,
 `the_lays_reactions_are_the_statics_at_the_scenes_pose`,
@@ -5656,7 +5656,7 @@ the shortest decimal that reads back to the same double.
 summary.md lists the events grouped by kind after its notes.
 
 Proved by: `values_print_as_python`, `tests/smoke/T1/faults`,
-`tests/ladders/contact_touch_no_load/` (GitHub #42's pad, run by
+`tests/cases/contact_touch_no_load/` (GitHub #42's pad, run by
 `every_ladder_case_holds`: one close and one open),
 `an_engaged_touch_under_no_load_is_under_its_zero_and_the_catch_over_it`,
 `a_pawl_riding_its_face_down_writes_no_law_events` (a ratchet whose pawl
@@ -5965,12 +5965,12 @@ Proved by: `the_smoke_runs_are_the_references_bits`,
 `checked_runs_are_the_unchecked_bytes`,
 `a_run_repeats_to_the_byte` (full tier);
 the joints' reactions (since 1.17.0):
-`every_ladder_case_holds` (`tests/ladders/chain_reactions`, a two-link
+`every_ladder_case_holds` (`tests/cases/chain_reactions`, a two-link
 chain's reactions at each hinge against its statics;
-`tests/ladders/world_reactions`, the reactions of bodies on the world
-against their force balance; `tests/ladders/chain_pendulum`, a pendulum
+`tests/cases/world_reactions`, the reactions of bodies on the world
+against their force balance; `tests/cases/chain_pendulum`, a pendulum
 on a chained hinge whose pin's friction shrinks its swing by the same
-amount each period; `tests/ladders/pin_friction`, a pinned hinge held
+amount each period; `tests/cases/pin_friction`, a pinned hinge held
 until its motor passes its weight's moment and its pin's friction),
 `a_chained_joints_reaction_along_its_free_direction_is_its_drive_and_friction`,
 `the_lays_reactions_are_the_statics_at_the_scenes_pose`,

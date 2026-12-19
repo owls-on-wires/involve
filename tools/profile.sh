@@ -12,7 +12,7 @@
 #   --bin BIN        the binary (default target/release/involve; build it
 #                    with `cargo build --release` first)
 #   --flags "F..."   the run's flags; without it, a ladder case's own
-#                    `flags` file (tests/ladders/<case>/flags, beside its
+#                    `flags` file (tests/cases/<case>/flags, beside its
 #                    scene.json, or the case of examples/ladders/<case>.iscene),
 #                    else none.  `--out DIR` is always added.
 #   --duration S     run a copy of the scene with scenario.duration = S,
@@ -160,8 +160,8 @@ scene_flags() {
     case "$scene" in
     *examples/ladders/*.iscene)
         case="$(basename "$scene" .iscene)"
-        if [ -f "$here/tests/ladders/$case/flags" ]; then
-            tr '\n' ' ' <"$here/tests/ladders/$case/flags" | sed 's/ *$//'
+        if [ -f "$here/tests/cases/$case/flags" ]; then
+            tr '\n' ' ' <"$here/tests/cases/$case/flags" | sed 's/ *$//'
         fi
         ;;
     esac

@@ -1731,11 +1731,11 @@ mod tests {
         assert!(mon.events.iter().all(|e| e.monitor == "twist_slack"));
     }
 
-    /// A ladder case's scene (`tests/ladders/<case>/scene.json`), its text
+    /// A ladder case's scene (`tests/cases/<case>/scene.json`), its text
     /// edited by `edit`.
     fn ladder(case: &str, edit: impl Fn(String) -> String) -> involve_scene::Scene {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/ladders")
+            .join("../../tests/cases")
             .join(case)
             .join("scene.json");
         let text = edit(std::fs::read_to_string(&p).unwrap());
@@ -2178,10 +2178,10 @@ mod tests {
         assert_eq!(mon.events.len(), 1, "{:?}", mon.events);
     }
 
-    /// A ladder contact case's text (`tests/ladders/<case>/scene.json`).
+    /// A ladder contact case's text (`tests/cases/<case>/scene.json`).
     fn case_text(case: &str) -> String {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/ladders")
+            .join("../../tests/cases")
             .join(case)
             .join("scene.json");
         std::fs::read_to_string(p).unwrap()
@@ -2698,7 +2698,7 @@ mod tests {
     #[test]
     fn route_slip_is_one_event_a_spell_at_the_derived_pulley_and_none_held() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/ladders/belt_slip/scene.json");
+            .join("../../tests/cases/belt_slip/scene.json");
         let text = std::fs::read_to_string(&path).unwrap();
         let doc = involve_scene::json::loads(&text).unwrap();
         let num = |at: &[&str]| number_at(&doc, at);

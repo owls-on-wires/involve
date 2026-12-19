@@ -3,7 +3,7 @@
 //! derived from the method and the step, in tiers the rest of the suite
 //! lacks.  It is what a new capability's cases plug into (springs next).
 //!
-//! A case is a folder `tests/ladders/<name>/` holding `scene.json` (boxes
+//! A case is a folder `tests/cases/<name>/` holding `scene.json` (boxes
 //! and cords, no meshes: the whole harness runs in the fast tier, under 30
 //! s) and `flags` (the `involve run` flags, one line), and a value in
 //! [`CASES`] implementing [`Case`]:
@@ -259,10 +259,10 @@ struct Expected {
     tol: f64,
 }
 
-/// A ladder case (the module's doc): a folder under `tests/ladders/`, a
+/// A ladder case (the module's doc): a folder under `tests/cases/`, a
 /// tier, and for a convergence case its derivation and its reader.
 trait Case: Sync {
-    /// The folder's name under `tests/ladders/`.
+    /// The folder's name under `tests/cases/`.
     fn name(&self) -> &'static str;
     /// The tiers that run it: one, or (rung E.2) several, as the spring's
     /// preloaded equilibrium is held static, compared moved in the
@@ -316,7 +316,7 @@ trait Case: Sync {
     }
 }
 
-/// Every case.  A folder under `tests/ladders/` without one here fails.
+/// Every case.  A folder under `tests/cases/` without one here fails.
 const CASES: &[&dyn Case] = &[
     &DampedHang,
     &CapstanSlip,
@@ -3994,11 +3994,15 @@ fn read_out(scene: &Path, out: &Path, wall: f64) -> Out {
     }
 }
 
+/// `tests/cases/`, the cases' folders: the one path constant of this file
+/// (rung AN.1 moved it from `tests/ladders/`).
+fn cases_dir() -> PathBuf {
+    involve_testkit::repo_root().join("tests/cases")
+}
+
 /// The case's folder.
 fn folder(name: &str) -> PathBuf {
-    involve_testkit::repo_root()
-        .join("tests/ladders")
-        .join(name)
+    cases_dir().join(name)
 }
 
 /// The case's flags, one line, split on blanks.
@@ -30160,21 +30164,20 @@ fn the_step_pages_capstan_figures_are_capstan_short_spans() {
 #[test]
 fn every_ladder_case_holds() {
     // every folder has its case, every case its folder
-    let mut folders: Vec<String> =
-        std::fs::read_dir(involve_testkit::repo_root().join("tests/ladders"))
-            .unwrap()
-            .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .collect();
+    let mut folders: Vec<String> = std::fs::read_dir(cases_dir())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
     folders.sort();
     let mut names: Vec<String> = CASES.iter().map(|c| c.name().to_string()).collect();
     names.sort();
     assert_eq!(
         folders, names,
-        "tests/ladders/'s folders and the harness's cases"
+        "tests/cases/'s folders and the harness's cases"
     );
     for n in &names {
         for f in ["scene.json", "flags"] {
-            assert!(folder(n).join(f).is_file(), "tests/ladders/{n}/{f}");
+            assert!(folder(n).join(f).is_file(), "tests/cases/{n}/{f}");
         }
     }
     let t0 = Instant::now();
@@ -30846,7 +30849,7 @@ fn the_belt_cases_derive_the_same_moved() {
         .map(|c| c.name())
         .filter(|n| n.starts_with("belt_"))
         .collect();
-    let folders = std::fs::read_dir(involve_testkit::repo_root().join("tests/ladders"))
+    let folders = std::fs::read_dir(cases_dir())
         .unwrap()
         .filter(|e| {
             e.as_ref()

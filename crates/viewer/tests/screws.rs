@@ -3,7 +3,7 @@
 //! `&joint_springs=1`, `/api/turns?screws=1` and `&joint_springs=1`, and
 //! the summary's `kind_colours`, as `pins.rs` holds the pins.
 //!
-//! The scenes are the ladder's (`tests/ladders/`, X.1): `screw_lift` (a
+//! The scenes are the ladder's (`tests/cases/`, X.1): `screw_lift` (a
 //! motor lifting a nut on a right-hand lead screw through its thread's
 //! friction), run a quarter of its duration with a joint spring of its own
 //! added on the screw (`lift_spring`, so one run holds both kinds, in their
@@ -50,10 +50,10 @@ use involve_scene::json::{Json, loads};
 use involve_viewer::app::{App, KIND_COLOURS, TURNS_VALUES_MAX};
 use involve_viewer::turns::{JointSprings, Screws, Src};
 
-/// A ladder case's scene text (`tests/ladders/<name>/scene.json`).
+/// A ladder case's scene text (`tests/cases/<name>/scene.json`).
 fn ladder(name: &str) -> String {
     let p = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/ladders")
+        .join("../../tests/cases")
         .join(name)
         .join("scene.json");
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))

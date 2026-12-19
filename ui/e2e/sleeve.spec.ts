@@ -1,5 +1,5 @@
 // A sleeve drawn from the solve (rung K.8, 1.10.0; ui/src/runner.ts and
-// twist.ts): the ladder's bunch (tests/ladders/sleeve_bunch/scene.json,
+// twist.ts): the ladder's bunch (tests/cases/sleeve_bunch/scene.json,
 // read from there: one scene, the ladder's and this suite's) as its run,
 // which this binary writes, and as a scene alone.  Three sleeves of four
 // twisted segments over three runners on their cores: a rough one and a
@@ -30,7 +30,7 @@ import { BINARY, OUT, REPO, startServer, type Server, shoot } from "./support";
 import { COLLAR_RADII } from "../src/runner";
 
 const SHOTS = path.join(OUT, "sleeve");
-const LADDER = path.join(REPO, "tests", "ladders", "sleeve_bunch", "scene.json");
+const LADDER = path.join(REPO, "tests", "cases", "sleeve_bunch", "scene.json");
 /** The most a drawn runner may lie off the nearest vertex of its cord's
  *  polyline (m): the polyline is float32 (a 0.5 m scene rounds at about
  *  3e-8 m) and the chain's angles float64; a micrometre is far below any

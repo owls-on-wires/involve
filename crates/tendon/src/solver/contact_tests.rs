@@ -631,7 +631,7 @@ fn a_contacts_friction_is_booked_as_slide() {
 }
 
 /// The record (rung Y.4's pass line; Y.0's sections 6 and 7): each contact
-/// case of the ladder (`tests/ladders/contact_*`), run whole with the point
+/// case of the ladder (`tests/cases/contact_*`), run whole with the point
 /// re-found at every evaluation (the solver's) and frozen at each step's
 /// start (`frozen_contacts`, `MuJoCo`'s practice), prints its Newton
 /// iterations a step, its halvings, rescues and least-norm directions, and
@@ -747,7 +747,7 @@ fn rest_band(s: &Solver, jts: &[Vec<f64>; 2], vt: [f64; 2], bound_h: f64) -> f64
     reason = "the record's runs and its three agreements, with the diagonal cases' (rung AI.8), in one place"
 )]
 fn the_contact_cases_record() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/ladders");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/cases");
     let mut names: Vec<String> = std::fs::read_dir(&root)
         .unwrap()
         .filter_map(|e| e.ok()?.file_name().into_string().ok())
@@ -876,7 +876,7 @@ fn the_contact_cases_record() {
 /// Rung AJ.11 (1.23.1's item 10; GitHub #27, triage 0031): a contact's push
 /// of the step before is in a world slide's and a thread's friction bound
 /// (`Solver::contact_push`), on the ladder's two scenes, read here from
-/// `tests/ladders/` (`slide_pressed`, `thread_pushed`).  At the lay no push
+/// `tests/cases/` (`slide_pressed`, `thread_pushed`).  At the lay no push
 /// is read (the lay solves no contact, its `lk` zero), and none on a body
 /// no contact touches.  After a run of 10 ms, every body at rest on its
 /// push but the sliding ones: each contact's push on each of its ends is
@@ -890,7 +890,7 @@ fn the_contact_cases_record() {
 /// `Solver::push_threads`, the same at rest).
 #[test]
 fn a_contacts_push_of_the_step_before_is_in_a_slides_and_a_threads_bound() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/ladders");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/cases");
     for case in ["slide_pressed", "thread_pushed"] {
         let sc = involve_scene::Scene::load(root.join(case).join("scene.json")).unwrap();
         let mut sol = solver(&sc);
@@ -1317,7 +1317,7 @@ fn a_patch_on_a_given_spin_slides_at_its_members_bounds() {
 /// Rung AM.10 (1.27.0's item 3; GitHub #35, triage 0040): a contact's push
 /// on a screw is in its thread's bound at the step's own normal force, a
 /// column on the contact's multiplier (`Solver::push_threads`, 1.17.0's
-/// ruling 2 (a) revisited).  On `tests/ladders/screw_contact_heavy` (a
+/// ruling 2 (a) revisited).  On `tests/cases/screw_contact_heavy` (a
 /// motor raising a 50 kg ram through a frictionless contact at the screw's
 /// tip) mid-raise, its thread sliding at its bound, the step's system at
 /// the committed state:
@@ -1330,7 +1330,7 @@ fn a_patch_on_a_given_spin_slides_at_its_members_bounds() {
 ///   cos(lambda) / sin(lambda), sgn the slip's (-1, raising), within 1e-9.
 #[test]
 fn a_contacts_push_on_a_thread_is_a_column_on_its_normal() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/ladders");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/cases");
     let sc = involve_scene::Scene::load(root.join("screw_contact_heavy/scene.json")).unwrap();
     let mut sol = solver(&sc);
     sol.advance_until(0.15, &mut |_: &Solver| None).unwrap();
@@ -1407,7 +1407,7 @@ fn a_contacts_push_on_a_thread_is_a_column_on_its_normal() {
     );
 }
 
-/// `tests/ladders/screw_contact_heavy`'s text with the motor's duty from
+/// `tests/cases/screw_contact_heavy`'s text with the motor's duty from
 /// 0.06 s reversed (the screw lowering its ram), the ram's mass `mass`, and,
 /// with `bumper` (N s/m), its contact replaced by a bumper of the exhibit's
 /// control's form: 2e7 N/m from inside the screw's tip to the ram's foot,
@@ -1439,7 +1439,7 @@ fn lowering_with_spare(mass: f64) -> involve_scene::Scene {
 }
 
 fn lowering_text(mass: f64, bumper: Option<f64>) -> String {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/ladders");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/cases");
     let text = std::fs::read_to_string(root.join("screw_contact_heavy/scene.json")).unwrap();
     let mut t = text
         .replace("0.06,\n     1\n", "0.06,\n     -1\n")

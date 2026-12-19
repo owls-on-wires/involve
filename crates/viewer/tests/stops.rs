@@ -4,7 +4,7 @@
 //! table called it a finding for a later batch): its force was served
 //! (`/api/turns?joints=1`'s `joints.stops`, rung N.6) but not its faces.
 //!
-//! The scenes are the ladder's (`tests/ladders/`): `drawer_slide` (a
+//! The scenes are the ladder's (`tests/cases/`): `drawer_slide` (a
 //! drawer's front face on a cabinet's end face, two rectangles), served as
 //! its packed run (`examples/ladders/drawer_slide.isim`) and as its scene
 //! alone, and `spring_stop` with its two rectangles replaced by annuli (one
@@ -44,9 +44,9 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// A ladder case's scene text (`tests/ladders/<name>/scene.json`).
+/// A ladder case's scene text (`tests/cases/<name>/scene.json`).
 fn ladder(name: &str) -> String {
-    let p = repo().join("tests/ladders").join(name).join("scene.json");
+    let p = repo().join("tests/cases").join(name).join("scene.json");
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
 }
 

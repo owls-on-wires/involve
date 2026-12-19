@@ -24,13 +24,13 @@
 // through its cord's row, never in a section of its own: every one names a
 // cord the Cables section lists, and that row says it carries one.  Its
 // tube is hidden and shown with its cord's box (not drawn, not picked).
-// On the ladder's stroke (tests/ladders/twist_stroke/scene.json), run.
+// On the ladder's stroke (tests/cases/twist_stroke/scene.json), run.
 //
 // Rung U.7 (1.12.0): `/api/nodes?couplings=1` reports the couplings, a
 // list of named objects, the spring's peer: a kind with a section of its
 // own after Springs, a row a coupling with show and hide, the hover tied
 // both ways.  On the ladder's gear train
-// (tests/ladders/coupling_train/scene.json), run.
+// (tests/cases/coupling_train/scene.json), run.
 //
 // Rung W.7 (1.13.0): `/api/nodes?pins=1` reports the pins and the slots,
 // two lists of named objects (each only in a scene with one), the
@@ -38,7 +38,7 @@
 // the pins' rows then the slots' (`slots` a kind listed in the pins'
 // section, components.ts LISTED_IN), a row each with show and hide, the
 // hover tied both ways.  On the ladder's four-bar
-// (tests/ladders/fourbar/scene.json), run, and the slotted crank
+// (tests/cases/fourbar/scene.json), run, and the slotted crank
 // (support.ts slottedCrank) as a scene alone.
 //
 // Rung X.7 (1.14.0): `/api/nodes?screws=1&joint_springs=1` reports the
@@ -48,7 +48,7 @@
 // joint spring is the spring's peer, listed in Springs after the point
 // springs (LISTED_IN), a row each with show and hide, the hover tied both
 // ways.  On the ladder's lead screw and torsion lid
-// (tests/ladders/screw_lift and torsion_lid), run.
+// (tests/cases/screw_lift and torsion_lid), run.
 //
 // Rung Y.8 (1.15.0): `/api/nodes?contacts=1` reports the contacts, a list
 // of named objects (`contacts: []` in every answer for a scene or run with
@@ -57,7 +57,7 @@
 // hide, the hover tied both ways (the row marks the contact's mark and
 // outlines its two patches; the mark, drawn only while the contact is
 // closed, marks its row), a click on its name choosing it.  On the
-// ladder's latch (tests/ladders/contact_latch/scene.json), run.
+// ladder's latch (tests/cases/contact_latch/scene.json), run.
 //
 // Rung Z.7 (1.16.0): `/api/nodes?laws=1` reports the laws, a list of named
 // objects (`laws: []` in every answer for a scene or run with none, an
@@ -65,14 +65,14 @@
 // after the Contacts, a row each with show and hide, the hover tied both
 // ways (the row marks the law's profile and point; the pointer on its
 // follower's point marks its row), a click on its name choosing it.  On
-// the ladder's ratchet (tests/ladders/ratchet_clicks/scene.json), run.
+// the ladder's ratchet (tests/cases/ratchet_clicks/scene.json), run.
 //
 // Rung AB.7 (1.18.0): a belt, a closed cord, is a cable: `/api/run` lists
 // it in `cables` (its `closed: true` beside), and no answer names a kind
 // of its own, so it is a row in Cables, its detail "belt", its title its
 // pulleys and that it has no end, shown and hidden by its box as a cable
 // is (its line not drawn, not picked).  On the ladder's belt_slip
-// (tests/ladders/belt_slip/scene.json), run.
+// (tests/cases/belt_slip/scene.json), run.
 //
 // Rung AC.9 (1.19.0): a joint of more than one coordinate's mark is
 // carried by its body's row, as a screw's pitch line is (components.ts
@@ -101,26 +101,26 @@ const SHOTS = path.join(OUT, "components");
 const SPRING = path.join(REPO, "ui", "e2e", "fixtures", "spring.json");
 const FAULTS = path.join(REPO, "examples", "faults.iscene");
 const COLOUR = path.join(REPO, "ui", "e2e", "fixtures", "colour.json");
-const TWIST = path.join(REPO, "tests", "ladders", "twist_stroke", "scene.json");
+const TWIST = path.join(REPO, "tests", "cases", "twist_stroke", "scene.json");
 /** Rung K.8: the ladder's bunch, three sleeves over runners. */
-const SLEEVE = path.join(REPO, "tests", "ladders", "sleeve_bunch", "scene.json");
+const SLEEVE = path.join(REPO, "tests", "cases", "sleeve_bunch", "scene.json");
 /** Rung U.7: the ladder's gear train, two couplings over three gears. */
-const TRAIN = path.join(REPO, "tests", "ladders", "coupling_train", "scene.json");
+const TRAIN = path.join(REPO, "tests", "cases", "coupling_train", "scene.json");
 /** Rung W.7: the ladder's four-bar, one pin closing its loop. */
-const FOURBAR = path.join(REPO, "tests", "ladders", "fourbar", "scene.json");
+const FOURBAR = path.join(REPO, "tests", "cases", "fourbar", "scene.json");
 /** Rung X.7: the ladder's lead screw and its torsion lid. */
-const LIFT = path.join(REPO, "tests", "ladders", "screw_lift", "scene.json");
-const LID = path.join(REPO, "tests", "ladders", "torsion_lid", "scene.json");
+const LIFT = path.join(REPO, "tests", "cases", "screw_lift", "scene.json");
+const LID = path.join(REPO, "tests", "cases", "torsion_lid", "scene.json");
 /** Rung Y.8: the ladder's latch, one contact closed from its first step. */
-const LATCH = path.join(REPO, "tests", "ladders", "contact_latch", "scene.json");
+const LATCH = path.join(REPO, "tests", "cases", "contact_latch", "scene.json");
 /** Rung Z.7: the ladder's ratchet, one law (a sawtooth of period 30
  *  degrees), the pawl clicking over its teeth. */
-const RATCHET = path.join(REPO, "tests", "ladders", "ratchet_clicks", "scene.json");
+const RATCHET = path.join(REPO, "tests", "cases", "ratchet_clicks", "scene.json");
 /** Rung AD.7: the ladder's magnet latch, one force law (a magnet) holding
  *  a door until a rising load pulls it off. */
-const MAGNET = path.join(REPO, "tests", "ladders", "magnet_latch", "scene.json");
+const MAGNET = path.join(REPO, "tests", "cases", "magnet_latch", "scene.json");
 /** Rung AB.7: the ladder's belt_slip, two belts of two pulleys each. */
-const BELT = path.join(REPO, "tests", "ladders", "belt_slip", "scene.json");
+const BELT = path.join(REPO, "tests", "cases", "belt_slip", "scene.json");
 
 test.describe.configure({ mode: "serial" });
 
@@ -146,8 +146,8 @@ test.beforeAll(async () => {
     // rung AB.7: and the belts (--no-check: no mesh)
     ["belt", BELT],
     // rung AC.9: and the gimbal and the conical pendulum (--no-check: no mesh)
-    ["gimbal", path.join(REPO, "tests", "ladders", "gimbal", "scene.json")],
-    ["conical", path.join(REPO, "tests", "ladders", "conical_pendulum", "scene.json")],
+    ["gimbal", path.join(REPO, "tests", "cases", "gimbal", "scene.json")],
+    ["conical", path.join(REPO, "tests", "cases", "conical_pendulum", "scene.json")],
     // rung AD.7: and the magnet latch (--no-check: no mesh)
     ["magnet", MAGNET],
   ] as const) {

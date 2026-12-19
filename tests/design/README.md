@@ -44,12 +44,12 @@ left as it was):
 
 Each lists itself beside its scenes, as twist's: `pin/fixtures.json` and
 `singular/fixtures.json`. `pin/open` and `pin/closed` are the
-parallelogram (`tests/ladders/parallelogram`) with its rocker driven too,
+parallelogram (`tests/cases/parallelogram`) with its rocker driven too,
 by the crank's table but its last angle further, by the delta that leaves
 the pin open by 2 eps_p and eps_p / 2 at the end pose (the closed form of
 the least-squares gap, `| |P - B| - g |`; eps_p is `PIN_GAP`'s top).
 `singular/toggle`, `singular/near` and `singular/short` are the toggle
-clamp (`tests/ladders/toggle_clamp`) with its jaw driven on, a second past
+clamp (`tests/cases/toggle_clamp`) with its jaw driven on, a second past
 its last hold, to its toggle (the links straight), and to where the
 links' closed-form least singular value is 0.95 and 1.05 of the bound
 sqrt(eps_p / L).

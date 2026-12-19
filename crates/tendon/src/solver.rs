@@ -10425,7 +10425,7 @@ mod tests {
         const CHILD: &str = "rescue-child-";
         const NAME: &str =
             "solver::tests::a_rescue_is_counted_and_written_as_a_solver_rescue_event";
-        let text = include_str!("../../../tests/ladders/friction_handover/scene.json");
+        let text = include_str!("../../../tests/cases/friction_handover/scene.json");
         let sc = involve_scene::Scene::parse(text, None).unwrap();
         let tel_name = std::env::var_os("INVOLVE_TELEMETRY").map(|p| {
             std::path::PathBuf::from(p)
@@ -10507,7 +10507,7 @@ mod tests {
     }
 
     /// Rung G.3b's guard: the rescue's third pass (`Rescue::Smooth`) is
-    /// counted and written.  `tests/ladders/handover_corner`, whose run G.3's
+    /// counted and written.  `tests/cases/handover_corner`, whose run G.3's
     /// two passes stop at 0.692223 s, run in a child process with
     /// `INVOLVE_TELEMETRY` set, as the test above runs `friction_handover`,
     /// with the rescue's arming off (rung H.3, `Solver::rescue_armed` 0: armed,
@@ -10524,7 +10524,7 @@ mod tests {
         const CHILD: &str = "smooth-child-";
         const NAME: &str =
             "solver::tests::a_smoothed_rescue_is_counted_and_written_with_its_third_pass";
-        let text = include_str!("../../../tests/ladders/handover_corner/scene.json");
+        let text = include_str!("../../../tests/cases/handover_corner/scene.json");
         let sc = involve_scene::Scene::parse(text, None).unwrap();
         let tel_name = std::env::var_os("INVOLVE_TELEMETRY").map(|p| {
             std::path::PathBuf::from(p)
@@ -10589,7 +10589,7 @@ mod tests {
     /// Rung H.3's guard (1.7.2, issue 0001's crawl): a solved rescue arms
     /// the run, and an armed run gives a step that fails at `RESCUE_DEPTH`
     /// or deeper to the rescue there, for `RESCUE_ARMED` clock steps.
-    /// `tests/ladders/handover_corner`, whose handover 1.7.1 crawled through
+    /// `tests/cases/handover_corner`, whose handover 1.7.1 crawled through
     /// (every failed clock step halved to the floor and each leaf rescued),
     /// run in a child process with `INVOLVE_TELEMETRY` set, as the tests
     /// above run their cases.  Everything is derived from the scene's step h
@@ -10610,7 +10610,7 @@ mod tests {
     fn a_solved_rescue_arms_the_run_at_rescue_depth_for_rescue_armed_clock_steps() {
         const CHILD: &str = "armed-child-";
         const NAME: &str = "solver::tests::a_solved_rescue_arms_the_run_at_rescue_depth_for_rescue_armed_clock_steps";
-        let text = include_str!("../../../tests/ladders/handover_corner/scene.json");
+        let text = include_str!("../../../tests/cases/handover_corner/scene.json");
         let sc = involve_scene::Scene::parse(text, None).unwrap();
         let tel_name = std::env::var_os("INVOLVE_TELEMETRY").map(|p| {
             std::path::PathBuf::from(p)
@@ -11949,7 +11949,7 @@ mod tests {
     }
 
     /// Rung AL.6's capstan factor in the coarse segment (issue 0001's cascade,
-    /// `tests/ladders/capstan_short_span`): the 0.14 mm span after a 7-turn
+    /// `tests/cases/capstan_short_span`): the 0.14 mm span after a 7-turn
     /// capstan via (mu 0.1), EA 5900 N, resolves to `EA / L0 ulp(s)`, under
     /// `newton_tol`, so it read fine; the capstan's node row reads it times
     /// `e^(mu theta)`, 95, which is over.  As laid the segment is taut: with
@@ -11958,7 +11958,7 @@ mod tests {
     /// from the laid state.
     #[test]
     fn a_coarse_segment_weighs_its_tension_by_its_nodes_capstan_factor() {
-        let text = include_str!("../../../tests/ladders/capstan_short_span/scene.json");
+        let text = include_str!("../../../tests/cases/capstan_short_span/scene.json");
         let sc = involve_scene::Scene::parse(text, None).unwrap();
         let mut sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
         let (h, tol) = (sol.model.h, sol.model.newton_tol);
@@ -13365,7 +13365,7 @@ mod tests {
         }
     }
 
-    /// The rack of `tests/ladders/coupling_rack` written either way round
+    /// The rack of `tests/cases/coupling_rack` written either way round
     /// (rung U.3, attempt 1's verifier's finding: the slide-first form, a
     /// slide a and a hinge b given `pitch_radius_b`, which U.2's reader
     /// takes, was refused): the slide-first rho is the pinion-first one's
@@ -15486,7 +15486,7 @@ mod law_tests {
         );
     }
 
-    /// Issue 0003's escapement's tooth and step (`tests/ladders/escapement_strike/`):
+    /// Issue 0003's escapement's tooth and step (`tests/cases/escapement_strike/`):
     /// the period 2 pi / 12, the face 0.005 rad wide, the crest 0.2 rad
     /// high, the scene's step.
     const ESC_P: f64 = std::f64::consts::PI / 6.0;
@@ -16088,7 +16088,7 @@ mod reaction_tests {
     const TWO_LINK: &str = include_str!("../../../tests/chain/two_link.json");
 
     /// The ladder's two-link chain held level by two cords (AA.0's 6.1).
-    const CHAIN_REACTIONS: &str = include_str!("../../../tests/ladders/chain_reactions/scene.json");
+    const CHAIN_REACTIONS: &str = include_str!("../../../tests/cases/chain_reactions/scene.json");
 
     fn solver(text: &str) -> Solver {
         let sc = involve_scene::Scene::parse(text, None).unwrap();
@@ -16321,7 +16321,7 @@ mod pin_friction_tests {
     /// The ladder's chained pendulum (AA.0-derive's section 6.2): `Bob` on a
     /// hinge whose parent is a fixed mount, its joint's `mu` on a pin of
     /// radius `pin_radius`, released at rest th0 from the bottom.
-    const CHAIN_PENDULUM: &str = include_str!("../../../tests/ladders/chain_pendulum/scene.json");
+    const CHAIN_PENDULUM: &str = include_str!("../../../tests/cases/chain_pendulum/scene.json");
 
     /// The scene's step as written there, the text this test rewrites.
     const STEP_TEXT: &str = "\"settings\": {\"step\": 0.0005}";
@@ -16473,9 +16473,9 @@ mod pin_friction_refusals {
     use crate::model::Model;
     use involve_geom::consts::PIN_LAG_GAIN;
 
-    const CHAIN_PENDULUM: &str = include_str!("../../../tests/ladders/chain_pendulum/scene.json");
-    const PIN_FRICTION: &str = include_str!("../../../tests/ladders/pin_friction/scene.json");
-    const COUPLING_ARM: &str = include_str!("../../../tests/ladders/coupling_arm/scene.json");
+    const CHAIN_PENDULUM: &str = include_str!("../../../tests/cases/chain_pendulum/scene.json");
+    const PIN_FRICTION: &str = include_str!("../../../tests/cases/pin_friction/scene.json");
+    const COUPLING_ARM: &str = include_str!("../../../tests/cases/coupling_arm/scene.json");
 
     fn solver(text: &str) -> Result<Solver, Error> {
         let sc = involve_scene::Scene::parse(text, None).unwrap();
@@ -16668,8 +16668,8 @@ mod belt_tests {
     use super::{Ctx, NODE_DRAG, Solver};
     use crate::model::Model;
 
-    const BELT_RATIO: &str = include_str!("../../../tests/ladders/belt_ratio/scene.json");
-    const BELT_SLIP: &str = include_str!("../../../tests/ladders/belt_slip/scene.json");
+    const BELT_RATIO: &str = include_str!("../../../tests/cases/belt_ratio/scene.json");
+    const BELT_SLIP: &str = include_str!("../../../tests/cases/belt_slip/scene.json");
 
     /// The ladder's two-pulley belt (`belt_ratio`) with a third pulley, a
     /// hinged idler under the line of centres (radius 0.01 m at (0.04, 0,
@@ -17226,7 +17226,7 @@ mod belt_tests {
 }
 
 /// Rung AF.6 (1.21.1's item 5, issue 0009): a drag on a joint inside a pin
-/// loop.  The case is `tests/ladders/fourbar_drag`, a four-bar on a
+/// loop.  The case is `tests/cases/fourbar_drag`, a four-bar on a
 /// velocity drive with a drag at its rocker's pivot.
 #[cfg(test)]
 mod loop_drag_tests {
@@ -17236,7 +17236,7 @@ mod loop_drag_tests {
     /// The case's scene: its crank on a velocity drive, its rocker's
     /// pivot dragged, its run 0.5 s (to just before the rocker's first
     /// reversal, near 0.506 s).
-    const FOURBAR_DRAG: &str = include_str!("../../../tests/ladders/fourbar_drag/scene.json");
+    const FOURBAR_DRAG: &str = include_str!("../../../tests/cases/fourbar_drag/scene.json");
 
     /// The case's drive, as its scene writes it.
     const DRIVE: &str = r#""drives": [

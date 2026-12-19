@@ -1,5 +1,5 @@
 // The twisted segment in the viewer (rung J.6, 1.9.0; ui/src/twist.ts): the
-// ladder's stroke (tests/ladders/twist_stroke/scene.json, read from there:
+// ladder's stroke (tests/cases/twist_stroke/scene.json, read from there:
 // one scene, the ladder's and this suite's) as a scene alone and as its run,
 // which this binary writes.  The ring turns 30 rad back against five laid
 // turns while the tip slides 0.35 m out, so the sleeve is stowed at the
@@ -34,7 +34,7 @@ import { MIN_DELTA_E, PALETTES, deltaE, rgbToHex } from "../src/theme";
 import { STRETCH_TOP, fibreTurn, rampAt, type V3 } from "../src/twist";
 
 const SHOTS = path.join(OUT, "twist");
-const LADDER = path.join(REPO, "tests", "ladders", "twist_stroke", "scene.json");
+const LADDER = path.join(REPO, "tests", "cases", "twist_stroke", "scene.json");
 /** A pixel brighter than this (0..255, its brightest channel) is not the
  *  background (spring.spec.ts's measure). */
 const LIT = 24;

@@ -39,11 +39,11 @@ fn a_run_is_the_same_with_its_store_emptied_at_every_step() {
     for (name, text) in [
         (
             "friction_handover",
-            include_str!("../../../../tests/ladders/friction_handover/scene.json"),
+            include_str!("../../../../tests/cases/friction_handover/scene.json"),
         ),
         (
             "belt_ratio",
-            include_str!("../../../../tests/ladders/belt_ratio/scene.json"),
+            include_str!("../../../../tests/cases/belt_ratio/scene.json"),
         ),
     ] {
         let (mut kept, mut emptied) = (solver(text), solver(text));

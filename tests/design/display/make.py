@@ -19,7 +19,7 @@ No test runs this script or any Python; the files are committed, and
 `crates/design/src/displays.rs`'s `each_display_pair_straddles_its_threshold`
 re-derives each pair's numbers from `DISPLAY_FIT`.
 
-Each pair is a ladder scene (`tests/ladders/`) with the display fields
+Each pair is a ladder scene (`tests/cases/`) with the display fields
 added, the warned one past the threshold and the clean one a step on the
 safe side of it: twice `DISPLAY_FIT` and half of it for the relative rules,
 10 um either side of twice the thread's radius for the screw.
@@ -51,7 +51,7 @@ STEP = 1e-5
 
 
 def ladder(case):
-    with open(os.path.join(ROOT, "tests", "ladders", case, "scene.json")) as f:
+    with open(os.path.join(ROOT, "tests", "cases", case, "scene.json")) as f:
         return json.load(f)
 
 

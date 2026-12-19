@@ -100,7 +100,7 @@ fn a_law_seam_on_a_face_runs_past_its_stop() {
 /// `escapement_strike`'s wheel and pallet, the wheel's inertia and its motor's torque a hundred
 /// times the exhibit's, at a step under the law row's crossover `sqrt(I (face + back) ulp(P) /
 /// newton_tol)` (the ladder's derive asserts it).
-const FINE_STEP: &str = include_str!("../../../../tests/ladders/law_fine_step/scene.json");
+const FINE_STEP: &str = include_str!("../../../../tests/cases/law_fine_step/scene.json");
 
 /// Rung AM.6 (issue 0006): the escapement under its crossover runs to its end with no step
 /// halved (1.26.0 halved its first foot's step to the floor and stopped there, at 0.11 s), and

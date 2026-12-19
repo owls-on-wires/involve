@@ -6,7 +6,7 @@
 // rate and its drive.  The joints are the scene crate's fixture of every
 // kind (crates/scene/tests/fixtures/joints_scene.json, read from there,
 // each joint off the origin) and the ladder's gimbal and conical pendulum
-// (tests/ladders/), each `joint` built as `/api/run` gives it
+// (tests/cases/), each `joint` built as `/api/run` gives it
 // (ui/PROTOCOL.md, "The joints of more than one coordinate": the scene's
 // point and axes, null where its kind has none).
 import * as fs from "node:fs";
@@ -42,8 +42,8 @@ import { fmtTorque } from "./units";
 
 const read = (p: string[]): any => JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", ...p), "utf8"));
 const fixture = read(["crates", "scene", "tests", "fixtures", "joints_scene.json"]);
-const gimbal = read(["tests", "ladders", "gimbal", "scene.json"]);
-const conical = read(["tests", "ladders", "conical_pendulum", "scene.json"]);
+const gimbal = read(["tests", "cases", "gimbal", "scene.json"]);
+const conical = read(["tests", "cases", "conical_pendulum", "scene.json"]);
 /** Each kind's coordinates' names in q's order (ui/PROTOCOL.md's `joint`
  *  schema, the protocol's words). */
 const COORDS: Record<string, string[]> = { ball: ["rx", "ry", "rz"], cylindrical: ["turn", "travel"], universal: ["a", "b"], free: ["x", "y", "z", "rx", "ry", "rz"] };

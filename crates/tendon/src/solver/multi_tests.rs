@@ -12,7 +12,7 @@ use crate::model::Model;
 
 /// A ladder case's scene text.
 fn ladder_text(name: &str) -> String {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/ladders");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/cases");
     std::fs::read_to_string(dir.join(name).join("scene.json")).unwrap()
 }
 

@@ -3,7 +3,7 @@
 // normal force), its patches' outlines, its words, and the surfaces it
 // shares with its peers: the stop's comparison (compare.ts, readout.ts),
 // the event's mark and selection (eventmark.ts, selection.ts), the view's
-// memory.  The contact is the ladder's latch's (tests/ladders/
+// memory.  The contact is the ladder's latch's (tests/cases/
 // contact_latch/scene.json, read from there; the answer's shape
 // PROTOCOL.md's `contacts`, each guide as the reader holds it).
 import * as fs from "node:fs";
@@ -45,7 +45,7 @@ import { readMemory, writeMemory } from "./viewmemory";
 import type { V3 } from "./spring";
 import { colourWords, contactColour } from "./theme";
 
-const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", "contact_latch", "scene.json"), "utf8"));
+const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "contact_latch", "scene.json"), "utf8"));
 const names: string[] = scene.bodies.map((b: { name: string }) => b.name);
 const sc = scene.scenario.contacts[0];
 const guide = (body: string, name: string): Record<string, unknown> => scene.bodies[names.indexOf(body)].guides.find((g: { name: string }) => g.name === name);

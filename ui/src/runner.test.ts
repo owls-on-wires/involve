@@ -1,7 +1,7 @@
 // A sleeve's runners as drawn (rung K.8, 1.10.0; runner.ts): laid at their
 // places along the guide, their angles chained from the solver's twists,
 // the tube's sections at them, the collar, the words of the hover, and the
-// polyline split at them.  The sleeve is tests/ladders/sleeve_bunch's
+// polyline split at them.  The sleeve is tests/cases/sleeve_bunch's
 // rough one, read from the scene here (not copied): an end on the core,
 // three runners on its guide, an end on the tip.
 import * as fs from "node:fs";
@@ -17,7 +17,7 @@ import { twistWords } from "./components";
 
 const TAU = 2 * Math.PI;
 const REPO = path.resolve(__dirname, "..", "..");
-const scene = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "ladders", "sleeve_bunch", "scene.json"), "utf8"));
+const scene = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", "sleeve_bunch", "scene.json"), "utf8"));
 const cord = scene.tendons.cables[0];
 const coreBody = scene.bodies.findIndex((b: { name: string }) => b.name === cord.nodes[0].body);
 const tipBody = scene.bodies.findIndex((b: { name: string }) => b.name === cord.nodes[cord.nodes.length - 1].body);

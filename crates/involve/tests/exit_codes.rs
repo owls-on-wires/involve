@@ -540,7 +540,7 @@ fn exit_65_a_pins_friction_the_reaction_cannot_give() {
     let ladder = |c: &str| {
         std::fs::read_to_string(
             involve_testkit::repo_root()
-                .join("tests/ladders")
+                .join("tests/cases")
                 .join(c)
                 .join("scene.json"),
         )
@@ -665,7 +665,7 @@ fn exit_65_a_reaction_read_mu_only_beside_an_element_across_its_joint() {
 #[test]
 fn exit_65_a_belt_tilted_or_crossed() {
     let belt = std::fs::read_to_string(
-        involve_testkit::repo_root().join("tests/ladders/belt_ratio/scene.json"),
+        involve_testkit::repo_root().join("tests/cases/belt_ratio/scene.json"),
     )
     .unwrap();
     let large = r#"{"type": "wrap", "body": "Large", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.025}"#;
@@ -1091,7 +1091,7 @@ fn exit_74_a_port_in_use() {
 #[test]
 fn exit_65_a_bumper_laid_compressed_without_preload() {
     let case = std::fs::read_to_string(
-        involve_testkit::repo_root().join("tests/ladders/bumper_settle/scene.json"),
+        involve_testkit::repo_root().join("tests/cases/bumper_settle/scene.json"),
     )
     .unwrap();
     let rest = r#""rest_length": 0.01}"#;

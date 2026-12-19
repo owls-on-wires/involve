@@ -1,7 +1,7 @@
 // pin.ts (rung W.7, 1.13.0): the pins and slots read from the server's
 // answer, laid from their bodies' poses, their series decoded, and named
 // under the pointer with the reaction's magnitude and components.  The
-// pin is the ladder's four-bar's (tests/ladders/fourbar/scene.json, read
+// pin is the ladder's four-bar's (tests/cases/fourbar/scene.json, read
 // from there: the server's /api/nodes?pins=1 answer gives its fields as
 // the scene writes them, the axis made unit, crates/viewer/tests/pins.rs);
 // the series' shape is PROTOCOL.md's "The pins' and slots' series", its
@@ -15,7 +15,7 @@ import { DEFAULT_COIL_SCENE_FRACTION } from "./spring";
 import type { BodyPose } from "./rope";
 
 type V3 = [number, number, number];
-const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", "fourbar", "scene.json"), "utf8"));
+const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "fourbar", "scene.json"), "utf8"));
 const names: string[] = scene.bodies.map((b: { name: string }) => b.name);
 const pin0 = scene.tendons.pins[0];
 /** The four-bar's pin as `/api/nodes?pins=1` answers it. */

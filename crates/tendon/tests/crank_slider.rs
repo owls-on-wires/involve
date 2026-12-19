@@ -1,6 +1,6 @@
 //! The crank-slider's pin reaction converges at first order through two
 //! turns (rung W.3, goal-v1.13.0's item 1 and its pass line; the owner's
-//! ruling 5 (a)): the ladder's `crank_slider` scene (`tests/ladders/`), run
+//! ruling 5 (a)): the ladder's `crank_slider` scene (`tests/cases/`), run
 //! in process at its step h, h / 2 and h / 4, its pin `rod_slider`'s
 //! reaction on the rod along the slider's line (the multipliers through
 //! `Loop::force`) read at the crank's every 15 degrees over its two turns.
@@ -186,7 +186,7 @@ fn reactions(sc: &involve_scene::Scene, h: f64, u: [f64; 3], times: &[f64]) -> V
 fn the_crank_sliders_pin_reaction_converges_at_first_order_through_two_turns() {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../tests/ladders/crank_slider/scene.json"
+        "/../../tests/cases/crank_slider/scene.json"
     );
     let text = std::fs::read_to_string(path).unwrap();
     let sc = involve_scene::Scene::parse(&text, None).unwrap();

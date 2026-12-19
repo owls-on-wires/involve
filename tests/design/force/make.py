@@ -59,7 +59,7 @@ RTOL = 1e-4
 
 
 def ladder(case):
-    with open(os.path.join(ROOT, "tests", "ladders", case, "scene.json")) as f:
+    with open(os.path.join(ROOT, "tests", "cases", case, "scene.json")) as f:
         return json.load(f)
 
 

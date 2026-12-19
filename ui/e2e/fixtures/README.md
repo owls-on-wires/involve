@@ -60,7 +60,7 @@ and its read-out names Upper. Built 2026-11-13, sha256
 
 `spring.json` - linear springs (1.6.0; `e2e/spring.spec.ts`): a weight on
 a vertical slide hung from the world by a preloaded, damped spring with a
-travel ("hang", the shape of the ladder's `tests/ladders/spring_preload`),
+travel ("hang", the shape of the ladder's `tests/cases/spring_preload`),
 held sideways to a fixed frame by a second spring given its rest length
 ("side"), and a cord between the two fixed bodies (a tendon section needs
 one). Written here for the suite as an `involve_scene` 4 file (the
@@ -97,7 +97,7 @@ written at). The coil drawn there is held to the scene's diameter.
 `e2e/pin.spec.ts`, `e2e/screw.spec.ts`, `e2e/shell.spec.ts` item 21):
 every display field of a turning part given, on mechanisms copied from
 the ladders and the examples and set apart so each is seen alone. A gear
-pair (`tests/ladders/coupling_train`'s first, Pinion to Wheel, a typed
+pair (`tests/cases/coupling_train`'s first, Pinion to Wheel, a typed
 `ratio` 0.5 with its pitch radii drawn beside it, 10 and 20 mm; 20 and
 40 teeth, a 6 mm face width and a colour: a module of 1 mm both sides, so
 the design check finds the pair consistent); a drum winding a cord over a
@@ -105,7 +105,7 @@ fixed sheave to a hanging weight (`docs/examples/5-drum`'s drum, its
 barrel 20 mm long, the sheave 8 mm wide, each its own colour); a lead
 screw (`docs/examples/16-lead-screw`'s platform, its thread 10 mm across
 about its 4 mm mean radius, past the design check's twice-the-radius
-WARN); the ladder's crank and slider (`tests/ladders/crank_slider`) with
+WARN); the ladder's crank and slider (`tests/cases/crank_slider`) with
 its pin 4 mm across; and a second crank and slider with the pin made a
 slot (`support.ts slottedCrank`'s), 3 mm across. No meshes: the sheave
 and the drum are the scene's glyphs. Written here for the suite as an

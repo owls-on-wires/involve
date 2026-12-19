@@ -7,7 +7,7 @@
 //! files), served from their containers: `magnet_latch` (a magnet in its
 //! closed form holding a door), `damper_terminal` (a damper under a falling
 //! part) and `bumper_settle` (a part dropped onto a bumper given its
-//! `rest_length`); the scenes alone are the ladder's (`tests/ladders/`),
+//! `rest_length`); the scenes alone are the ladder's (`tests/cases/`),
 //! and a few are varied here (a magnet by a table, a bumper by a preload, a
 //! bumper laid compressed, which the model refuses).
 //!
@@ -53,10 +53,10 @@ use involve_viewer::turns::{Forces, Src};
 /// The ladder's force-law cases, each with a packed run.
 const RUNS: [&str; 3] = ["magnet_latch", "damper_terminal", "bumper_settle"];
 
-/// A ladder case's scene text (`tests/ladders/<name>/scene.json`).
+/// A ladder case's scene text (`tests/cases/<name>/scene.json`).
 fn ladder(name: &str) -> String {
     let p = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/ladders")
+        .join("../../tests/cases")
         .join(name)
         .join("scene.json");
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))

@@ -321,7 +321,7 @@ fn the_summary_says_closed_for_a_run_and_a_scene_alone() {
     assert_eq!(x.0, x.1, "the loop closes");
     // a scene alone
     let (app, id) = alone(
-        &repo().join("tests/ladders/belt_slip/scene.json"),
+        &repo().join("tests/cases/belt_slip/scene.json"),
         "belts-alone",
     );
     let doc = loads(&ok(&app, "/api/run", &format!("run={id}"))).unwrap();
@@ -599,7 +599,7 @@ fn a_forged_closed_is_refused_by_name() {
 /// last point its first's place, and the cord still `closed: true`.
 #[test]
 fn a_refused_belts_sketch_closes() {
-    let text = std::fs::read_to_string(repo().join("tests/ladders/belt_slip/scene.json")).unwrap();
+    let text = std::fs::read_to_string(repo().join("tests/cases/belt_slip/scene.json")).unwrap();
     let mut doc = loads(&text).unwrap();
     // every body's mass taken off: a moving body with no mass, which the model refuses
     let Json::Object(top) = &mut doc else {

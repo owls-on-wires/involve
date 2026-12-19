@@ -984,7 +984,7 @@ mod tests {
 
     fn text(case: &str) -> String {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/ladders")
+            .join("../../tests/cases")
             .join(case)
             .join("scene.json");
         std::fs::read_to_string(p).unwrap()
@@ -1859,7 +1859,7 @@ mod tests {
     }
 
     /// The handover's rule follows what the step settles on rung AM.12's ladder case
-    /// (`tests/ladders/contact_handover_hinged/`, GitHub #29's trap on its hinge): its plate
+    /// (`tests/cases/contact_handover_hinged/`, GitHub #29's trap on its hinge): its plate
     /// varied as `crates/involve/tests/ladders.rs`'s
     /// `a_hinged_handover_runs_where_its_faces_meet_and_stops_across_a_gap` varies it, each
     /// variant that test runs to its end is not warned (the faces overlapping by half a

@@ -1198,7 +1198,7 @@ mod tests {
     #[test]
     fn a_law_with_both_coordinates_driven_is_the_readers_refusal() {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/ladders/law_wedge/scene.json");
+            .join("../../tests/cases/law_wedge/scene.json");
         let text = std::fs::read_to_string(p).unwrap();
         let drive = r#""drives": [{"body": "Wedge""#;
         assert!(text.contains(drive), "the case's drive");

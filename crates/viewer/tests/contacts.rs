@@ -2,7 +2,7 @@
 //! 5, its server half): `/api/nodes?contacts=1` and `/api/turns?contacts=1`,
 //! as `screws.rs` holds the screws.
 //!
-//! The scenes are the ladder's (`tests/ladders/`, Y.1): `contact_latch` (a
+//! The scenes are the ladder's (`tests/cases/`, Y.1): `contact_latch` (a
 //! bar's nose, a face's point, on a hinged hook's tooth face: the point on a
 //! face) and `contact_lever_drag` (a lever's cylinder tip on a sliding
 //! block's top face: the cylinder on a face), each run in the test with the
@@ -46,10 +46,10 @@ use involve_scene::json::{Json, loads};
 use involve_viewer::app::{App, TURNS_VALUES_MAX};
 use involve_viewer::turns::{Contacts, Src};
 
-/// A ladder case's scene text (`tests/ladders/<name>/scene.json`).
+/// A ladder case's scene text (`tests/cases/<name>/scene.json`).
 fn ladder(name: &str) -> String {
     let p = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/ladders")
+        .join("../../tests/cases")
         .join(name)
         .join("scene.json");
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))

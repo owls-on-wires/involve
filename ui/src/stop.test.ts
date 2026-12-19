@@ -3,7 +3,7 @@
 // bounded annulus's radius_out, an unbounded one's named share of the
 // scene, a sector), placed by its body's pose, its colour's share from its
 // force, and its words.  The scenes are the ladder's drawer (two
-// rectangles, tests/ladders/drawer_slide/scene.json, read from there) and
+// rectangles, tests/cases/drawer_slide/scene.json, read from there) and
 // annuli made in the test; the answer's shape PROTOCOL.md's `stops`.
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -48,7 +48,7 @@ const fmt = { force: (n: number) => `${n} N`, length: (m: number) => `${Math.rou
 /** The drawer's stop as the server answers it (lay::stops_json): each face
  *  the scene's, its normal unit, `u` its part off the normal made unit. */
 function drawerAnswer(): unknown {
-  const sc = JSON.parse(fs.readFileSync(path.join(repo, "tests/ladders/drawer_slide/scene.json"), "utf8"));
+  const sc = JSON.parse(fs.readFileSync(path.join(repo, "tests/cases/drawer_slide/scene.json"), "utf8"));
   const st = sc.scenario.stops[0];
   const face = (body: string, name: string): unknown => {
     const g = sc.bodies.find((b: { name: string }) => b.name === body).guides.find((x: { name: string }) => x.name === name);

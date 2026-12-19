@@ -1,6 +1,6 @@
 // The regularized fallback's event in the viewer (rung AI.4, 1.24.0's item
 // 2: "the viewer shows it as it shows the other fallbacks"): the ladder's
-// soft_cup (tests/ladders/soft_cup/scene.json, read from there: GitHub
+// soft_cup (tests/cases/soft_cup/scene.json, read from there: GitHub
 // #21's free disc seated on a hinged cup's wall and floor, both with
 // friction), run by this binary, whose first regularized step is one
 // `friction_regularized` event naming the contact friction row it softened.
@@ -26,7 +26,7 @@ import * as path from "node:path";
 import { BINARY, Npz, OUT, REPO, eventRowOverflow, shoot, startServer, type Server } from "./support";
 
 const SHOTS = path.join(OUT, "regularized");
-const CUP = path.join(REPO, "tests", "ladders", "soft_cup", "scene.json");
+const CUP = path.join(REPO, "tests", "cases", "soft_cup", "scene.json");
 /** The most the event's dot may lie off the run's contact point (m): the
  *  frames are float32 (a point at 0.4 m rounds at about 3e-8 m); a
  *  micrometre is far below what a wrong contact or frame puts it off (the

@@ -592,7 +592,7 @@ mod tests {
     /// A ladder case's scene text.
     fn text(case: &str) -> String {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/ladders")
+            .join("../../tests/cases")
             .join(case)
             .join("scene.json");
         std::fs::read_to_string(&p).unwrap()

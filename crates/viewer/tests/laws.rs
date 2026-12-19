@@ -7,7 +7,7 @@
 //! slide follower), `cam_liftoff` (two cams, frictionless: the run writes no
 //! `law_friction`), `ratchet_clicks_mu` (a periodic sawtooth with friction
 //! at the pawl's tip) and `law_wedge` (a slide on a slide, with friction);
-//! the scenes alone are the ladder's (`tests/ladders/`).
+//! the scenes alone are the ladder's (`tests/cases/`).
 //!
 //! - `/api/nodes?laws=1` adds a last field `laws`: each law's name, bodies
 //!   by name and index, `body_a`'s axis and a point of it in its frame,
@@ -48,10 +48,10 @@ use involve_viewer::app::{App, TURNS_VALUES_MAX};
 use involve_viewer::lay::{LAW_DRAW_TURN, laws_json};
 use involve_viewer::turns::{Laws, Src};
 
-/// A ladder case's scene text (`tests/ladders/<name>/scene.json`).
+/// A ladder case's scene text (`tests/cases/<name>/scene.json`).
 fn ladder(name: &str) -> String {
     let p = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/ladders")
+        .join("../../tests/cases")
         .join(name)
         .join("scene.json");
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))

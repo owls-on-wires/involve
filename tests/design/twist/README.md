@@ -6,7 +6,7 @@ at each pose of the stroke against the `max_stretch` its `twist`
 declares (REFUSE past it, at the pose where it is stretched most), and
 notes where the judged poses find it slack.
 
-The scenes are the ladder's own (`tests/ladders/`), each written with
+The scenes are the ladder's own (`tests/cases/`), each written with
 `design_check: false` and a `max_stretch`, by Python's standard library
 from the ladder scene:
 

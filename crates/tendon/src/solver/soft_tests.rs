@@ -848,7 +848,7 @@ fn the_fallbacks_span_is_the_runs_duration_and_never_under_a_step() {
 /// right-angle cup on an arm a table turns, against two faces with friction.  It replaced #22's
 /// dead point (`soft_dead_point`) here at rung AI.7, whose determined-row rule settles that
 /// one rigidly: the pad's stuck row repeated a rate the loop and its normal fix.
-const CUP: &str = include_str!("../../../../tests/ladders/soft_cup/scene.json");
+const CUP: &str = include_str!("../../../../tests/cases/soft_cup/scene.json");
 
 /// The time #21's cup is run to here (s): past its first regularized step (0.057682 s, the
 /// faces trading the disc's load after the arm's table turns it at 0.05 s), within its 0.1 s.
@@ -942,7 +942,7 @@ fn the_fallback_logs_its_first_step_its_row_and_its_creep() {
 
 /// GitHub #19's minimal scene, the ladder's `soft_jam` (rung AI.2): a ratchet's wheel driven by
 /// a constant load into its law's holding face past the jam angle, its light pawl on a spring.
-const JAM: &str = include_str!("../../../../tests/ladders/soft_jam/scene.json");
+const JAM: &str = include_str!("../../../../tests/cases/soft_jam/scene.json");
 
 /// Rung AI.2: at a convex knot of a law's table, both its rows engaged, the regularized step
 /// keeps the law's friction on (the rigid step's box opens it there: a third constraint on

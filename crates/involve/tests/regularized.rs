@@ -71,7 +71,7 @@ fn guarded() -> Vec<Guarded> {
     let root = involve_testkit::repo_root();
     let mut out = Vec::new();
     let red = red_cases();
-    for d in scene_folders(&root.join("tests/ladders")) {
+    for d in scene_folders(&root.join("tests/cases")) {
         let name = d.file_name().unwrap().to_string_lossy().into_owned();
         if red.contains(&name) {
             println!("left out, on RED: ladder {name}");
@@ -135,7 +135,7 @@ fn regularized(g: &Guarded, k: usize) -> usize {
 }
 
 /// The pass line's guard (rung AI.2): every ladder case, every docs example and every smoke
-/// run takes no regularized step, and each of the fallback's own cases (`tests/ladders/soft_*`)
+/// run takes no regularized step, and each of the fallback's own cases (`tests/cases/soft_*`)
 /// takes at least one.  Run side by side, as many at once as the machine has threads.
 #[test]
 fn no_run_but_the_fallbacks_cases_regularizes_a_step() {
@@ -197,7 +197,7 @@ fn no_run_but_the_fallbacks_cases_regularizes_a_step() {
 /// `friction_regularized` row.
 fn soft_said(case: &str) -> (Vec<String>, String) {
     let root = involve_testkit::repo_root();
-    let d = root.join("tests/ladders").join(case);
+    let d = root.join("tests/cases").join(case);
     let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), &format!("said-{case}"));
     let flags = std::fs::read_to_string(d.join("flags")).unwrap();
     let o = Command::new(BIN)

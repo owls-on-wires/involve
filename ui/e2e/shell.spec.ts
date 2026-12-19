@@ -66,7 +66,7 @@
 //    page does not, and the canvas and the camera are held; let go, the
 //    picture as it was.
 // 9. A twisted run (rung J.7, 1.9.0; ground rule 11, each new surface added
-//    to M.1's test): the ladder's stroke (tests/ladders/twist_stroke/
+//    to M.1's test): the ladder's stroke (tests/cases/twist_stroke/
 //    scene.json) at 1400 x 860, 1000 x 700 and 360 x 740, both themes: the
 //    tubes loaded, Components opened, Cables folded and unfolded, the
 //    sleeve's row unticked (its tube gone) and ticked, its cord chosen from
@@ -77,7 +77,7 @@
 //    float, and the picture to the pixel wherever nothing is marked and the
 //    frame is the one the test opened.
 // 10. A sleeve over runners (rung K.8, 1.10.0; ground rule 11): the
-//    ladder's bunch (tests/ladders/sleeve_bunch/scene.json, its three
+//    ladder's bunch (tests/cases/sleeve_bunch/scene.json, its three
 //    sleeves drawn from the solve) at the three sizes, both themes: its
 //    tubes and collars loaded, Components opened, the rough sleeve's row
 //    unticked (its tubes and collars gone) and ticked, chosen from its row
@@ -85,7 +85,7 @@
 //    normal force plotted and the plot let go, a twist_slack on one of its
 //    segments chosen, and every panel closed: held as item 9 holds a run.
 // 11. A coupling (rung U.7, 1.12.0; ground rule 11): the ladder's backlash
-//    pair (tests/ladders/coupling_backlash/scene.json) at the three sizes,
+//    pair (tests/cases/coupling_backlash/scene.json) at the three sizes,
 //    both themes: its pitch circles loaded, Components opened, the
 //    Couplings section folded and unfolded, its row pointed at, unticked
 //    (its circles gone) and ticked, chosen from its row and let go, its
@@ -104,7 +104,7 @@
 //    Item 1's pass folds the faults run's Pins section ("none") with every
 //    other.
 // 13. A screw and a joint spring (rung X.7, 1.14.0; ground rule 11): the
-//    ladder's lead screw (tests/ladders/screw_lift/scene.json) and its
+//    ladder's lead screw (tests/cases/screw_lift/scene.json) and its
 //    torsion lid laid at its rest with a travel it passes (its
 //    spring_travel) at the three sizes, both themes: the pitch line and the
 //    coil loaded, Components opened, the screw's body row pointed at,
@@ -116,7 +116,7 @@
 //    and q plotted and the plot let go, its spring_travel chosen (its dot
 //    at the coil) and every panel closed: held as item 9 holds a run.
 // 14. A contact (rung Y.8, 1.15.0; ground rule 11): the ladder's latch
-//    (tests/ladders/contact_latch/scene.json, its bar's nose held on the
+//    (tests/cases/contact_latch/scene.json, its bar's nose held on the
 //    hook's tooth from its first frame) at the three sizes, both themes:
 //    its mark loaded, Components opened, the Contacts section folded and
 //    unfolded, its row pointed at, unticked (its mark gone) and ticked,
@@ -126,7 +126,7 @@
 //    9 holds a run.
 
 // 15. A law (rung Z.7, 1.16.0; ground rule 11): the ladder's ratchet
-//    (tests/ladders/ratchet_clicks/scene.json, its pawl riding the wheel's
+//    (tests/cases/ratchet_clicks/scene.json, its pawl riding the wheel's
 //    sawtooth and clicking over each tooth) at the three sizes, both
 //    themes: its profile and follower's point loaded, Components opened,
 //    the Laws section folded and unfolded, its row pointed at, unticked
@@ -135,7 +135,7 @@
 //    plotted and the plot let go, its law_close chosen (its dot at the
 //    follower's point) and every panel closed: held as item 9 holds a run.
 // 16. A run's joints' reactions (rung AA.7, 1.17.0; ground rule 11): the
-//    ladder's two-link chain (tests/ladders/chain_reactions/scene.json,
+//    ladder's two-link chain (tests/cases/chain_reactions/scene.json,
 //    its links hung from two cords) at the three sizes, both themes: its
 //    reactions' series read (every body named), Components opened and
 //    closed, each link hovered (its tooltip naming its joint's reaction),
@@ -144,7 +144,7 @@
 //    body's reaction among its columns) and every panel closed: held as
 //    item 9 holds a run.
 // 17. A belt (rung AB.7, 1.18.0; ground rule 11): the ladder's belt_slip
-//    (tests/ladders/belt_slip/scene.json, two closed cords over two
+//    (tests/cases/belt_slip/scene.json, two closed cords over two
 //    pulleys each, one slipping) at the three sizes, both themes: its
 //    belts laid closed (each rope's first and last points one), Components
 //    opened, the Cables section folded and unfolded, the slipping belt's
@@ -154,7 +154,7 @@
 //    route_slip chosen (its dot at the pulley) and every panel closed:
 //    held as item 9 holds a run.
 // 18. A joint of more than one coordinate (rung AC.9, 1.19.0; ground rule
-//    11): the ladder's gimbal (tests/ladders/gimbal/scene.json, a
+//    11): the ladder's gimbal (tests/cases/gimbal/scene.json, a
 //    universal driven on its two angles) at the three sizes, both themes:
 //    its cross drawn, Components opened, its body's row pointed at,
 //    unticked (its cross gone) and ticked, chosen from its row and let go,
@@ -162,7 +162,7 @@
 //    and drives), each coordinate, its rate and its drive plotted and the
 //    plot let go, and every panel closed: held as item 9 holds a run.
 // 19. A force law (rung AD.7, 1.20.0; ground rule 11): the ladder's
-//    bumper_settle (tests/ladders/bumper_settle/scene.json, a part
+//    bumper_settle (tests/cases/bumper_settle/scene.json, a part
 //    dropped onto a bumper, resting on it) at the three sizes, both themes:
 //    its pad drawn, Components opened, its Force laws section folded and
 //    unfolded, its row pointed at, unticked (its pad gone) and ticked,
@@ -170,7 +170,7 @@
 //    force and length plotted and the plot let go, its bumper_strike chosen
 //    (its dot), and every panel closed: held as item 15 holds a law.
 // 20. A stop (rung AH.1, 1.23.0; ground rule 11): the ladder's
-//    magnet_latch (tests/ladders/magnet_latch/scene.json, a door held on
+//    magnet_latch (tests/cases/magnet_latch/scene.json, a door held on
 //    its frame's seat by a magnet and a stop) at the three sizes, both
 //    themes: its blocks drawn, Components opened, its Stops section folded
 //    and unfolded, its row pointed at, unticked (its blocks gone) and
@@ -1345,7 +1345,7 @@ for (const scheme of ["dark", "light"] as const) {
   ] as const) {
     test(`the 3-D view stays still on a sleeve over runners while its cord's row hides, shows and chooses it, a runner hovered, its runners plotted and its event, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-sleeve-"));
-      fs.copyFileSync(path.join(REPO, "tests", "ladders", "sleeve_bunch", "scene.json"), path.join(dir, "scene.json"));
+      fs.copyFileSync(path.join(REPO, "tests", "cases", "sleeve_bunch", "scene.json"), path.join(dir, "scene.json"));
       try {
         // --no-check: its cores carry guides and no mesh (rung K.4)
         execFileSync(BINARY, ["run", path.join(dir, "scene.json"), "--no-check"], { stdio: "ignore" });
@@ -1551,7 +1551,7 @@ for (const scheme of ["dark", "light"] as const) {
   ] as const) {
     test(`the 3-D view stays still on a coupling while its row hides, shows and chooses it, its lines hovered, its quantities plotted and its event, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-coupling-"));
-      fs.copyFileSync(path.join(REPO, "tests", "ladders", "coupling_backlash", "scene.json"), path.join(dir, "scene.json"));
+      fs.copyFileSync(path.join(REPO, "tests", "cases", "coupling_backlash", "scene.json"), path.join(dir, "scene.json"));
       try {
         // --no-check: its gears carry no mesh
         execFileSync(BINARY, ["run", path.join(dir, "scene.json"), "--no-check"], { stdio: "ignore" });
@@ -1655,7 +1655,7 @@ for (const scheme of ["dark", "light"] as const) {
   ] as const) {
     test(`the 3-D view stays still on a twisted run while its cord's row hides, shows and chooses the tube, the legend, the plot and its event, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-twist-"));
-      fs.copyFileSync(path.join(REPO, "tests", "ladders", "twist_stroke", "scene.json"), path.join(dir, "scene.json"));
+      fs.copyFileSync(path.join(REPO, "tests", "cases", "twist_stroke", "scene.json"), path.join(dir, "scene.json"));
       execFileSync(BINARY, ["run", path.join(dir, "scene.json")], { stdio: "ignore" });
       const own = await startServer([dir]);
       const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
@@ -1753,10 +1753,10 @@ for (const scheme of ["dark", "light"] as const) {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-screw-"));
       fs.mkdirSync(path.join(dir, "lift"));
       fs.mkdirSync(path.join(dir, "lid"));
-      fs.copyFileSync(path.join(REPO, "tests", "ladders", "screw_lift", "scene.json"), path.join(dir, "lift", "scene.json"));
+      fs.copyFileSync(path.join(REPO, "tests", "cases", "screw_lift", "scene.json"), path.join(dir, "lift", "scene.json"));
       // the lid at its rest (q0 = 0) with a travel of 0.3 rad it passes on
       // its way down (crates/monitors route.rs' `lid`): one spring_travel
-      const lid = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "ladders", "torsion_lid", "scene.json"), "utf8"));
+      const lid = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", "torsion_lid", "scene.json"), "utf8"));
       delete lid.tendons.springs[0].rest;
       lid.tendons.springs[0].max_deflection = 0.3;
       lid.scenario.duration = 1;
@@ -1918,9 +1918,9 @@ for (const scheme of ["dark", "light"] as const) {
   ] as const) {
     test(`the 3-D view stays still on a contact while its row hides, shows and chooses it, its mark hovered, its normal force plotted and its event, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-contact-"));
-      const latch = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "ladders", "contact_latch", "scene.json"), "utf8"));
+      const latch = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", "contact_latch", "scene.json"), "utf8"));
       const name: string = latch.scenario.contacts[0].name;
-      fs.copyFileSync(path.join(REPO, "tests", "ladders", "contact_latch", "scene.json"), path.join(dir, "scene.json"));
+      fs.copyFileSync(path.join(REPO, "tests", "cases", "contact_latch", "scene.json"), path.join(dir, "scene.json"));
       try {
         // --no-check: its bodies carry no mesh
         execFileSync(BINARY, ["run", path.join(dir, "scene.json"), "--no-check"], { stdio: "ignore" });
@@ -2033,9 +2033,9 @@ for (const scheme of ["dark", "light"] as const) {
   ] as const) {
     test(`the 3-D view stays still on a law while its row hides, shows and chooses it, its follower's point hovered, its force plotted and its event, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-law-"));
-      const ratchet = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "ladders", "ratchet_clicks", "scene.json"), "utf8"));
+      const ratchet = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", "ratchet_clicks", "scene.json"), "utf8"));
       const name: string = ratchet.tendons.laws[0].name;
-      fs.copyFileSync(path.join(REPO, "tests", "ladders", "ratchet_clicks", "scene.json"), path.join(dir, "scene.json"));
+      fs.copyFileSync(path.join(REPO, "tests", "cases", "ratchet_clicks", "scene.json"), path.join(dir, "scene.json"));
       try {
         // --no-check: its bodies carry no mesh
         execFileSync(BINARY, ["run", path.join(dir, "scene.json"), "--no-check"], { stdio: "ignore" });
@@ -2150,9 +2150,9 @@ for (const scheme of ["dark", "light"] as const) {
   ] as const) {
     test(`the 3-D view stays still on a run's joint reactions while its links are hovered, each body's reaction plotted and the table shown, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-reaction-"));
-      const chain = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "ladders", "chain_reactions", "scene.json"), "utf8"));
+      const chain = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", "chain_reactions", "scene.json"), "utf8"));
       const names: string[] = chain.bodies.map((b: { name: string }) => b.name);
-      fs.copyFileSync(path.join(REPO, "tests", "ladders", "chain_reactions", "scene.json"), path.join(dir, "scene.json"));
+      fs.copyFileSync(path.join(REPO, "tests", "cases", "chain_reactions", "scene.json"), path.join(dir, "scene.json"));
       try {
         // --no-check: its bodies carry no mesh
         execFileSync(BINARY, ["run", path.join(dir, "scene.json"), "--no-check"], { stdio: "ignore" });
@@ -2244,10 +2244,10 @@ for (const scheme of ["dark", "light"] as const) {
   ] as const) {
     test(`the 3-D view stays still on a belt while its row hides, shows and chooses it, its closing span hovered, its tension plotted and its route_slip, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-belt-"));
-      const belt = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "ladders", "belt_slip", "scene.json"), "utf8"));
+      const belt = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", "belt_slip", "scene.json"), "utf8"));
       const cord = belt.tendons.cables[1];
       const name: string = cord.name;
-      fs.copyFileSync(path.join(REPO, "tests", "ladders", "belt_slip", "scene.json"), path.join(dir, "scene.json"));
+      fs.copyFileSync(path.join(REPO, "tests", "cases", "belt_slip", "scene.json"), path.join(dir, "scene.json"));
       try {
         // --no-check: its bodies carry no mesh
         execFileSync(BINARY, ["run", path.join(dir, "scene.json"), "--no-check"], { stdio: "ignore" });
@@ -2369,7 +2369,7 @@ for (const scheme of ["dark", "light"] as const) {
   ] as const) {
     test(`the 3-D view stays still on a gimbal's cross while its body's row hides, shows and chooses it, hovered and its coordinates plotted, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-joint-"));
-      fs.copyFileSync(path.join(REPO, "tests", "ladders", "gimbal", "scene.json"), path.join(dir, "scene.json"));
+      fs.copyFileSync(path.join(REPO, "tests", "cases", "gimbal", "scene.json"), path.join(dir, "scene.json"));
       try {
         // --no-check: its bodies carry no mesh
         execFileSync(BINARY, ["run", path.join(dir, "scene.json"), "--no-check"], { stdio: "ignore" });
@@ -2462,9 +2462,9 @@ for (const scheme of ["dark", "light"] as const) {
   ] as const) {
     test(`the 3-D view stays still on a force law while its row hides, shows and chooses it, its glyph hovered, its force and length plotted and its event, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-force-"));
-      const bumper = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "ladders", "bumper_settle", "scene.json"), "utf8"));
+      const bumper = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", "bumper_settle", "scene.json"), "utf8"));
       const name: string = bumper.tendons.forces[0].name;
-      fs.copyFileSync(path.join(REPO, "tests", "ladders", "bumper_settle", "scene.json"), path.join(dir, "scene.json"));
+      fs.copyFileSync(path.join(REPO, "tests", "cases", "bumper_settle", "scene.json"), path.join(dir, "scene.json"));
       try {
         // --no-check: its bodies carry no mesh
         execFileSync(BINARY, ["run", path.join(dir, "scene.json"), "--no-check"], { stdio: "ignore" });
@@ -2576,7 +2576,7 @@ for (const scheme of ["dark", "light"] as const) {
   ] as const) {
     test(`the 3-D view stays still on a stop while its row hides, shows and chooses it, its blocks hovered and its force plotted, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-stop-"));
-      const from = path.join(REPO, "tests", "ladders", "magnet_latch", "scene.json");
+      const from = path.join(REPO, "tests", "cases", "magnet_latch", "scene.json");
       const magnet = JSON.parse(fs.readFileSync(from, "utf8"));
       const st = magnet.scenario.stops[0];
       const name = `${st.body_a}.${st.face_a}|${st.body_b}.${st.face_b}`;

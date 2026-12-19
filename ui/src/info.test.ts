@@ -107,7 +107,7 @@ describe("brandText", () => {
 // couplingTip; main.ts writes it into the tooltip, the e2e coupling.spec
 // reads it there).  The ladder's backlash pair, as the server answers it.
 describe("a coupling's tooltip (rung U.7)", () => {
-  const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", "coupling_backlash", "scene.json"), "utf8"));
+  const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "coupling_backlash", "scene.json"), "utf8"));
   const c0 = scene.tendons.couplings[0];
   const [c] = couplingsOf({ couplings: [{ ...c0, body_a_index: 2, body_b_index: 3, joint_a: "hinge", joint_b: "hinge", pitch_a: null, pitch_b: null }] });
   const fmt = { length: (m: number) => `${m * 1000} mm`, force: (n: number) => `${n} N`, torque: (n: number) => `${n} N m`, d: (v: number) => `${v} rad` };
@@ -127,7 +127,7 @@ describe("a coupling's tooltip (rung U.7)", () => {
 // as the springs are and named under the pointer with its kind's law, its
 // ends, its state, force and length at the frame shown (forcelaw.ts
 // forceTip, main.ts writing it under the pointer).  The ladder's three force
-// laws, read from tests/ladders; the numbers each case's frame shows.
+// laws, read from tests/cases; the numbers each case's frame shows.
 describe("a force law counted and hovered (rung AD.7)", () => {
   it("counts the force laws shown, as the springs", () => {
     expect(forcesLine(3, 3)).toBe("Force laws: 3");
@@ -142,7 +142,7 @@ describe("a force law counted and hovered (rung AD.7)", () => {
   });
   const fmt = { force: (n: number) => `${n.toFixed(3)} N`, length: (m: number) => `${(m * 1000).toFixed(3)} mm` };
   const read = (c: string) => {
-    const sc = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", c, "scene.json"), "utf8"));
+    const sc = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", c, "scene.json"), "utf8"));
     const f = sc.tendons.forces[0];
     const at = (n: string | undefined): number | null => (n === undefined ? null : sc.bodies.findIndex((b: { name: string }) => b.name === n));
     return forcesOf({ forces: [{ ...f, body_a_index: at(f.body_a), body_b_index: at(f.body_b) }] })[0]!;

@@ -5,7 +5,7 @@ Run ONCE, by hand, from the repository's root (the standard library only):
     python3 -I tests/design/law/make.py
 
 The files it writes are committed; no test runs this script or any Python.
-Each scene is a ladder case (tests/ladders/<case>/scene.json, read here, not
+Each scene is a ladder case (tests/cases/<case>/scene.json, read here, not
 copied by hand) with one thing changed, a step on either side of the `law`
 class's threshold (crates/design/src/laws.rs):
 
@@ -38,7 +38,7 @@ ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 
 
 def case(name):
-    with open(os.path.join(ROOT, "tests", "ladders", name, "scene.json")) as f:
+    with open(os.path.join(ROOT, "tests", "cases", name, "scene.json")) as f:
         return json.load(f)
 
 

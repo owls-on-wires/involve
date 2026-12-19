@@ -1,6 +1,6 @@
 // forcelaw.ts (rung AD.7, 1.20.0): each force law's glyph between its
 // points, and its words, held to the ladder's three scenes
-// (tests/ladders/magnet_latch, damper_terminal, bumper_settle), read here.
+// (tests/cases/magnet_latch, damper_terminal, bumper_settle), read here.
 //
 // The glyphs' geometry: a magnet's two faces square to the line and
 // exactly L apart (its gap), each with its back plate behind it, away from
@@ -52,7 +52,7 @@ import { PALETTES, forceLawColour } from "./theme";
 
 const REPO = path.resolve(__dirname, "..", "..");
 type Scene = { bodies: { name: string }[]; tendons: { forces: Record<string, unknown>[] } };
-const sceneOf = (c: string): Scene => JSON.parse(fs.readFileSync(path.join(REPO, "tests", "ladders", c, "scene.json"), "utf8")) as Scene;
+const sceneOf = (c: string): Scene => JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", c, "scene.json"), "utf8")) as Scene;
 
 /** The ladder's scene's force laws as `/api/nodes?forces=1` answers them
  *  (PROTOCOL.md's shape, built here from the scene: bodies by name and

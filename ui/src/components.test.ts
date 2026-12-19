@@ -160,10 +160,10 @@ describe("each row's colour and its source (rung F.9)", () => {
 // (`"sleeve:0"`), each naming its cord (PROTOCOL.md), so the derivation
 // finds a kind; the column lists it through its cord's row, hidden and
 // shown with it.  The twist is the ladder's stroke's
-// (tests/ladders/twist_stroke/scene.json, read from there), as the server
+// (tests/cases/twist_stroke/scene.json, read from there), as the server
 // gives it (e2e/components.spec.ts holds the same against the server).
 describe("a twisted segment, carried by its cord", () => {
-  const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", "twist_stroke", "scene.json"), "utf8"));
+  const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "twist_stroke", "scene.json"), "utf8"));
   const cord = scene.tendons.cables[0];
   const tw = cord.nodes[0].twist as { radius: number; turns: number; axis: [number, number, number] };
   const names: string[] = scene.bodies.map((b: { name: string }) => b.name);
@@ -221,9 +221,9 @@ describe("a twisted segment, carried by its cord", () => {
 // twisted segments are: no list of their own in the answers (they are
 // nodes of the cord's route), shown and hidden with the cord's row, the
 // whole cord, and counted in its row's title.  The sleeve is
-// tests/ladders/sleeve_bunch's, read from there.
+// tests/cases/sleeve_bunch's, read from there.
 describe("a sleeve's runners, carried by its cord", () => {
-  const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", "sleeve_bunch", "scene.json"), "utf8"));
+  const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "sleeve_bunch", "scene.json"), "utf8"));
   const cables = (scene.tendons.cables as { name: string; nodes: { type: string; body: string; point: [number, number, number] }[] }[]).map((c) => ({
     name: c.name,
     nodes: c.nodes.map((n) => {
@@ -271,11 +271,11 @@ describe("a sleeve's runners, carried by its cord", () => {
 // peer: `/api/nodes?couplings=1` reports `couplings`, a list of named
 // objects, so the derivation finds a kind, and the column lists it in a
 // section of its own after Springs, a row each, in the server's order.
-// The couplings are the ladder's train's (tests/ladders/coupling_train,
+// The couplings are the ladder's train's (tests/cases/coupling_train,
 // read from there); e2e/components.spec.ts holds the same against the
 // server's own answer.
 describe("the couplings, a section after Springs (rung U.7)", () => {
-  const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", "coupling_train", "scene.json"), "utf8"));
+  const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "coupling_train", "scene.json"), "utf8"));
   const couplings = (scene.tendons.couplings as { name: string }[]).map((c) => ({ name: c.name }));
   const trainRun = { bodies: (scene.bodies as { name: string }[]).map((b) => ({ name: b.name })), cables: (scene.tendons.cables as { name: string }[]).map((c) => ({ name: c.name })) };
   const answers = [trainRun, { cables: [], springs: [], couplings }];
@@ -344,11 +344,11 @@ describe("index.html's Couplings section", () => {
 // in a scene with one), and the column lists both in a Pins section after
 // the Couplings (so after Springs), the pins' rows first; `slots` is a
 // kind listed in another's section (LISTED_IN), so no kind is unlisted.
-// The pins are the ladder's four-bar's (tests/ladders/fourbar, read from
+// The pins are the ladder's four-bar's (tests/cases/fourbar, read from
 // there); e2e/components.spec.ts holds the same against the server's own
 // answer.
 describe("the pins and slots, a section after Springs (rung W.7)", () => {
-  const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", "fourbar", "scene.json"), "utf8"));
+  const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "fourbar", "scene.json"), "utf8"));
   const pins = (scene.tendons.pins as { name: string }[]).map((p) => ({ name: p.name }));
   const slots = [{ name: "slot" }];
   const run = { bodies: (scene.bodies as { name: string }[]).map((b) => ({ name: b.name })), cables: (scene.tendons.cables as { name: string }[]).map((c) => ({ name: c.name })) };
@@ -405,10 +405,10 @@ describe("index.html's Pins section", () => {
 // Rung X.7 (1.14.0): a screw is carried by its body (its pitch line shown
 // and hidden with the body's row, chosen as the body), a joint spring is a
 // row in Springs after the point springs', the spring's peer.  The scenes
-// are the ladder's lead screw and torsion lid (tests/ladders/screw_lift
+// are the ladder's lead screw and torsion lid (tests/cases/screw_lift
 // and torsion_lid), their answers' shapes PROTOCOL.md's.
 describe("a screw, carried by its body, and a joint spring, a row in Springs (rung X.7)", () => {
-  const read = (name: string) => JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", name, "scene.json"), "utf8"));
+  const read = (name: string) => JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", name, "scene.json"), "utf8"));
   const lift = read("screw_lift");
   const lid = read("torsion_lid");
   const runOf = (sc: { bodies: { name: string; kind: string }[]; tendons: { cables: { name: string }[] } }) => ({ bodies: sc.bodies.map((b) => ({ name: b.name })), cables: sc.tendons.cables.map((c) => ({ name: c.name })) });
@@ -456,10 +456,10 @@ describe("a screw, carried by its body, and a joint spring, a row in Springs (ru
 // peer: `/api/nodes?contacts=1` reports `contacts` (`[]` in a scene with
 // none), and the column lists it in a Contacts section after the Pins, a
 // row each, coloured by its normal force on the cords' ramp.  The contact
-// is the ladder's latch's (tests/ladders/contact_latch, read from there);
+// is the ladder's latch's (tests/cases/contact_latch, read from there);
 // e2e/components.spec.ts holds the same against the server's own answer.
 describe("the contacts, a section after the Pins (rung Y.8)", () => {
-  const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", "contact_latch", "scene.json"), "utf8"));
+  const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "contact_latch", "scene.json"), "utf8"));
   const contacts = (scene.scenario.contacts as { name: string }[]).map((c) => ({ name: c.name }));
   const run = { bodies: (scene.bodies as { name: string }[]).map((b) => ({ name: b.name })), cables: (scene.tendons.cables as { name: string }[]).map((c) => ({ name: c.name })) };
   const answers = [run, { cables: [], contacts }];
@@ -513,10 +513,10 @@ describe("index.html's Contacts section", () => {
 // column lists it in a Laws section after the Contacts, a row each,
 // coloured by its force on the cords' ramp in a run and in the coupling's
 // colour in a scene alone.  The laws are the ladder's cam's and ratchet's
-// (tests/ladders/cam_lift and ratchet_clicks, read from there);
+// (tests/cases/cam_lift and ratchet_clicks, read from there);
 // e2e/components.spec.ts holds the same against the server's own answer.
 describe("the laws, a section after the Contacts (rung Z.7)", () => {
-  const read = (c: string) => JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", c, "scene.json"), "utf8"));
+  const read = (c: string) => JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", c, "scene.json"), "utf8"));
   for (const c of ["cam_lift", "ratchet_clicks"]) {
     const scene = read(c);
     const laws = (scene.tendons.laws as { name: string }[]).map((l) => ({ name: l.name }));
@@ -580,11 +580,11 @@ describe("index.html's Laws section", () => {
 // SECTION_TITLES', not its key's "Forces"), a row each in its kind's colour
 // (the server's, `/api/nodes?forces=1&looks=1`; the palette's spring colour
 // where it gives none).  The force laws are the ladder's magnet's, damper's
-// and bumper's (tests/ladders/magnet_latch, damper_terminal and
+// and bumper's (tests/cases/magnet_latch, damper_terminal and
 // bumper_settle, read from there); e2e/components.spec.ts holds the same
 // against the server's own answer.
 describe("the force laws, a section after the Laws (rung AD.7)", () => {
-  const read = (c: string) => JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", c, "scene.json"), "utf8"));
+  const read = (c: string) => JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", c, "scene.json"), "utf8"));
   for (const c of ["magnet_latch", "damper_terminal", "bumper_settle"]) {
     const scene = read(c);
     const forces = (scene.tendons.forces as { name: string }[]).map((f) => ({ name: f.name }));
@@ -646,7 +646,7 @@ describe("index.html's Force laws section", () => {
 // `/api/nodes?stops=1` names it (`A.fa|B.fb`, the run's name), cut to what
 // the column reads.
 describe("the stops, a section after the Force laws (rung AH.1)", () => {
-  const read = (c: string) => JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", c, "scene.json"), "utf8"));
+  const read = (c: string) => JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", c, "scene.json"), "utf8"));
   for (const c of ["drawer_slide", "spring_stop", "magnet_latch"]) {
     const scene = read(c);
     const stops = (scene.scenario.stops as { body_a: string; face_a: string; body_b: string; face_b: string }[]).map((s) => ({ name: `${s.body_a}.${s.face_a}|${s.body_b}.${s.face_b}` }));

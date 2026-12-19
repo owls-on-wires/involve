@@ -1,7 +1,7 @@
 //! The joints of more than one coordinate (rung AC.3, 1.19.0's item 1; AC.0-derive sections 4
 //! and 5): each kind's pose, its own motion, and its point and spin columns per coordinate,
 //! against the pose's central differences.  The inputs are the ladder's own scenes
-//! (`tests/ladders/gimbal`, `conical_pendulum` and `dropped_part`, their bodies read with the
+//! (`tests/cases/gimbal`, `conical_pendulum` and `dropped_part`, their bodies read with the
 //! scene crate's JSON reader: the cases are on the ladder's `RED` list, and the conical
 //! pendulum's joint damping is a field the scene reads from a later rung) and poses built from
 //! fractions of pi; a cylindrical joint, which no ladder case has yet,
@@ -77,7 +77,7 @@ fn v3(b: &Json, key: &str) -> Option<V3> {
 /// The bodies of a ladder case's scene.
 fn scene(case: &str) -> Vec<Body> {
     let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/ladders")
+        .join("../../tests/cases")
         .join(case)
         .join("scene.json");
     let doc = loads(&std::fs::read_to_string(p).unwrap()).unwrap();
