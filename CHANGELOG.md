@@ -8,6 +8,175 @@ and the decisions) is in the repository's history at that release's tag:
 `git show involve-v1.26.0:CHANGELOG.md` gives the record as it was written
 for 1.26.0 and every release before it.
 
+A comment in the code cites the rung that introduced its line (`rung
+AM.3`, `S.2`). A rung's letter names its batch, and the full record of a
+release up to 1.26.0 is at its tag; the table gives each batch's release:
+
+| Rungs | Batch | Release |
+|---|---|---|
+| T.1, T.2, 5.2, ... | the Python engine | - |
+| R | phase R, the port to Rust | 0.2.0 |
+| V | v1 | 1.0.0 |
+| N | v1.1, the viewer batch | 1.1.0 |
+| M | v1.2, the viewer as a workbench | 1.2.0 |
+| D | v1.3, the documentation | 1.2.1 |
+| S | v1.4, the solver's standing faults | 1.3.0 |
+| P | v1.5, the patch after the solver batch | 1.3.1 |
+| C | the clean-up before the ladders (cited as `goal-v1.4.0`) | 1.4.0 |
+| A | the public repository standing alone | 1.4.1 |
+| B | the run file, the cable and the camera | 1.5.0 |
+| E | the spring | 1.6.0 |
+| F | springs in the viewer | 1.7.0 |
+| G | a cascade's handover to friction (issue 0001) | 1.7.1 |
+| H | the handover's crawl (issue 0001) | 1.7.2 |
+| L | what is seen is what is picked | 1.8.0 |
+| J | the twisted segment | 1.9.0 |
+| K | the runner | 1.10.0 |
+| Q | the mechanisms a maker prints | 1.11.0 |
+| U | the coupling | 1.12.0 |
+| W | the closed loop | 1.13.0 |
+| X | the screw and the joint spring | 1.14.0 |
+| Y | contact | 1.15.0 |
+| Z | laws between joints | 1.16.0 |
+| AA | joint reactions | 1.17.0 |
+| AB | the belt | 1.18.0 |
+| AC | joints of more than one coordinate | 1.19.0 |
+| AD | force laws | 1.20.0 |
+| AE | a strike held, a plot whole, the weekly run | 1.21.0 |
+| AF | the outputs held to hand predictions | 1.21.1 |
+| AG | one file out of every run | 1.22.0 |
+| AH | the parts drawn | 1.23.0 |
+| AJ | fixes after the viewer batch | 1.23.1 |
+| AI | a run that finishes, and says what it gave up | 1.24.0 |
+| AK | guides from the mesh | 1.25.0 |
+| AL | what a scene costs, measured and bounded | 1.26.0 |
+| AM | the makers' fourth round | 1.27.0 |
+
+## 1.27.0 - the makers' fourth round (tag `involve-v1.27.0`, 2026-12-18)
+
+This release answers seventeen defects that makers' scenes found: a project of a hundred mechanisms ran them on 1.25.0, and each was measured again on 1.26.0 before it was changed. Fourteen are fixed and three are bounded by name (#10, #39, #40). Two of the fixes have a measured bound past which a run can still stop: a screw lowering a load heavier than its thread's Painleve mass (#35), and two faces parted by a gap at a handover (#29). Every fix has a ladder case, red on 1.26.0 and green now, or a test. The scene format stays at version 18, with no new scene field. events.csv gains one event, `push_lagged`, and two values on `friction_regularized`, `rigid_row` and `rigid_element`. `motor_stall` no longer writes `current` for a motor with no current line. No `involve limits` key was added.
+
+### Added
+
+- Twelve ladder cases, each red on 1.26.0:
+  - `law_pawl_recatch` (#32), `law_gear_steady` (#33), `law_seated_drift` and `law_open_reach_halved` (#38), and `law_fine_step` (the escapement at a 1e-6 s step);
+  - `determined_rest_fine_step` (#34), `determined_pair_at_bound` (#37), `contact_driven_slip` (#36), `screw_contact_heavy` (#35), `contact_handover_hinged` (#29) and `contact_touch_no_load` (#42);
+  - `coupling_lossy_drag_reversal` (#10), which stays on the red list, held by its named stop.
+
+  The eleven green cases are packed under `examples/ladders/`, with their README rows.
+- Tests that hold the bounds:
+  - `a_self_locking_mesh_stops_where_its_bound_ends_the_stuck_answer` runs seven variants of #10's mesh against the derived bound.
+  - `a_hinged_handover_runs_where_its_faces_meet_and_stops_across_a_gap` holds #29's measured gap and face-end stops.
+  - `a_press_with_no_law_keeps_its_box_rows` runs the invariant tester's 28 press scenes at h, h/2, h/4 and perturbed, each at or under the tester's halved share.
+  - `the_short_coil_fits_at_every_lead_as_one_helix` walks 566 leads.
+  - `crates/involve/tests/release_script.rs` holds the release script's exit line.
+- Three design-check WARNs:
+  - `screw NAME: contact CONTACT`, in the `screw` class: a screw that carries a one-coordinate body through a contact past its thread's Painleve bound, with the load's mass in it. The WARN gives the mass `M*` below which a lowering is steady, 3.365187 kg on `screw_contact_heavy`'s screw. Its adjustment is a damped bumper in the contact's place.
+  - `law NAME|contact CONTACT: both closed`, in the `law` class (#44's item 7): a law and a contact closed on one coordinate at the lay. On its fixture that costs a rescued step, 16 halvings and 2427 least-norm directions, against 1, 0 and 39 for its open peer. The design check now lists five configurations.
+  - `contacts A|B: handover` is kept for what the step does not settle: two coplanar faces of one patch parted in their plane by more than `solver.stop_past` (1e-6 m) at the lay. Faces that meet or overlap are no longer warned.
+- `involve check --lay` lists the point springs and force laws. Each has its kind (`spring`, `magnet`, `damper`, `bumper`), its bodies, its two ends, its laid length, its rest length and its tension at the lay, positive a pull and a push negative. The tension equals `tendon.npz`'s frame 0, bit for bit, on every docs example with tendons.
+  - `--json` gains a top-level `springs` array. `KEYS` gains `springs`, `kind` and `bodies` (15 to 18), and no key is renamed.
+  - `--lay-svg` draws each spring as a line between its ends in every view.
+  - Joint springs are not listed.
+- New lines in summary.md:
+  - The regularized count line names the first regularized step's time and the rigid step's worst row there.
+  - A line `largest creep past its bound` compares a creep past `solver.soft_creep` with the bound and gives the load's share of it. #41's control reads 0.000922 m, 922 times 1e-6 m, at up to 1 - 2.34e-12 of the bound.
+  - Each softened row has its own line: steps, slip at its bound, creep below it.
+  - `N steps at the halving's floor solved on a thread's push of the step before ...` names the first such step, the screw and the contact pushing it hardest.
+- The event `push_lagged` in events.csv, at the first step solved on a thread's push of the step before, with `contact`, `h` and `how` (`rigid` or `regularized`). The telemetry event `solver.push_lagged` and the counter `push_lagged` go with it. stdout's count line gains `, N on a thread's push of the step before`.
+- `friction_regularized` gains `rigid_row` and `rigid_element`: the rigid step's worst row, often not a friction row. The viewer's sentence for the event names it after the body.
+
+### Changed
+
+- `motor_stall` no longer writes a `current` key (it wrote `current=nan`) for a motor with no current line (#43), in events.csv and in summary.md's list of events. A motor with a current line writes `current=` as before. This is the release's one named output change.
+- A stop's message says what kind of stall it is, where it can tell:
+  - A load row whose residual is its whole load reads `its whole load: an active-set cycle (the row's force set and released in turn), which a larger newton_tol or a smaller step (tendons.settings) may settle`, in place of the floor ratio (#40).
+  - A self-locking mesh's loss row at its box's corner reads `at its friction's corner (...): a self-locking mesh driven past its hold, which neither newton_tol nor a smaller step settles` (#10).
+  - Under `strict`, a stop where the halving floor's last try on the thread's lagged push would have run says that try was withheld too.
+- A law with friction scales its rows by the heavier of its two coordinates' masses, `h^2 / max(m_a, m_b)`. Since 1.24.0 it had used its follower's mass. A law without friction is unchanged (#32).
+- At a catch (the law open at the step's start), a law's friction row whose trial points to an inconsistent slip (Painleve's) takes its stick branch. This applies in the rigid step, with both coordinates free (#32).
+- The determined rule:
+  - A closed law's follower's stuck contact tangent is kept first (#33).
+  - A contact tangent at its bound is judged again against the fixing rows and every kept row: after the joints' rows where no law row is engaged (#37), before them where one is.
+  - A determined row is at rest within the rate its fixing rows resolve, read from their gaps' float floor (#34).
+- A loaded seated gap past `solver.gap_hold` in a hold is brought back to the band by twice `newton_tol` times its row's scale a step, never snapped to 0. It stands at most `gap_hold + newton_tol gam` from zero. A law's reach is `gap_hold + newton_tol gam` (#38).
+- A law's engaged rows are among the rows a stalled step is accepted with at their float floor. At a knot where both rows are engaged, each row's reach is both lines' together.
+- A contact's tangent on a direction only the drives move slips at its bound against the drive. Before, it carried nothing. A coplanar patch slid by its drives alone takes each member's `mu lam` against its own slip. The `drive` column carries that friction (#36).
+- A screw's thread reads its contacts' push within the step, as a column on the contact's multiplier, where from 1.23.1 to 1.26.0 it read the push of the step before. Where the halving's floor fails a step that pushes a thread, the step is tried once more on the push of the step before, and the run says so. That try does not run under `strict`. The world slide keeps the lag (#35).
+- A handover between faces of two bodies that move apart is solved as one patch over the overlap. The carrier keeps its rows, the load moves in the crossing's step, and a face let go is held open while its corner stands in the part (#29, #25's faces).
+- A contact's close and open are judged against a derived zero, `gap_hold / gam + newton_tol` (5.34e-7 N on `contact_touch_no_load`), where 1.26.0 used 1e-8 N at the default `newton_tol` (#42).
+- A least-norm `loop_singular` spell that restarts within one output frame's clock steps is one spell, so one row (#37). The count now depends on `output_rate`.
+- The pages (#44): a drum's static moment for a cord laid at a pretension and the sign of `d`; a table-driven screw's thread, `N = W cos(lambda)`, with its friction and drive forms; a lossy mesh's catch at a driven `body_a`, `(1/2 + c) J w^2` in `balance`; `wound`'s nearest-turn rule; a fitted face's `point` is its corner; spring sizes describe a helical coil; the worm's exemption in `pitch_radius_a` and `teeth_a`; `duty_cap`; the shape WARN's diagonal about the solid's centre; a pawl riding its face down writes no law events; the four kinds of rows that still take least-norm directions. Each number a page adds is held by a test.
+- `docs/model.md` says how an open cord's slip on a turning wrap hands the given-up rest length to the segment behind and softens it (#39). It also says that a normal row as the rigid step's worst row can still be rescued by the regularized fallback (#38). The `newton_tol` row of `docs/scene-format.md` follows "Choosing `newton_tol`".
+- `tools/release.sh` ends every run's log with `release.sh: exit N` and keeps the run's own status. 1.26.0's second release log had no exit line.
+- README, CONTRIBUTING.md (with ISSUES.md for bug reports and requests) and the pages were rewritten for the public repository. STABILITY.md is retired, and `fuzz/README.md` is the crash-class register. This file is condensed to what each release changed.
+- Packed example runs moved: `law_wedge_lock`, `soft_jam` and `soft_cup` (the two new event values), `contact_latch_trip`, `escapement_catch`, `escapement_strike` and `thread_pushed`. `regen-golden --dry-run` moved 0 of 232 digest entries and 0 of 32 smoke files after every change in this release.
+- `regen-golden --dry-run` at the close, on the release binary of 08f65e17 (its print, the per-run lines of 58 golden and 8 smoke runs left out; every smoke file's `q` and `tension` moved 0):
+
+  ```
+  regen-golden: rung AM.19, binary .../target/release/involve (08f65e1740b4), 58 golden runs in 15.2 s, 8 smoke runs in 0.7 s
+  cause: the close of 1.27.0: no golden moves but for a named change
+  before: no previous outputs (--before DIR names them); the digests' move alone
+    the digests file's entries that change: 0 of 232 (old binary_commit ed897f57be80, new 08f65e1740b4)
+    moved: 0 of 32 files
+  dry run: nothing written (the outputs are in .../out/golden/08f65e1740b4)
+  ```
+
+### Fixed
+
+- **A recliner's pawl re-catching a tooth (#32).** 1.26.0 stopped at 0.427785 s on the law row of `ratchet` (residual 10.8, 2.18e9 times its floor), and so did every release from 1.24.0. Its full scene now runs to its end: 28000 steps, none halved, and 19 law events, as on 1.23.1. `law_pawl_recatch` runs at its step, at half of it (56006 steps, 6 halved) and at a quarter. 1.26.0 stopped at half its step at 0.4563 s.
+- **A wringer's gear chattering under a steady load (#33).** 1.26.0 wrote 412 law events and stopped at 4.6071 s on the law row of `top_gear` (0.0346, 1.21e4 times). The scene now runs its 5.0 s with 4 law events, as 1.23.1 did. After it seats, the gear closes once and never opens. It halves 3 steps where 1.23.1 halved 25. The law's force equals the load's torque over the gear's lever to 2.6e-6 N m over 2424 frames. At `newton_tol` 1e-8 it also runs to its end, which no release from 1.23.1 to 1.26.0 did.
+- **A hammer's sear held at a fine step (#34).** 1.26.0's hook normal flipped between 5.12464, 4.74029 and 4.40957 N over the hold (287, 200 and 13 of 500 frames), with friction up to 1.537 N. It now reads 4.74029 N on every frame, and the friction is 0. The rest band is `2 FLOOR_ULPS ulp(0.054) / (h x)` = 1.73e-10 rad/s, against the stick's own 1.1e-11 rad/s, which the hammer's resting rate of 6.58e-11 rad/s passed. A slip driven at 1e-11 m/s and up still carries its bound.
+- **A floor jack's screw raising through a contact (#35).** On 1.26.0 the tip's normal ranged from 0 to 758 N and the thread's friction from -10 to -1312 N, with 659 contact events. `screw_contact_heavy` now holds 360 N, -628.6698 N (the square thread's) and one event. On the full scene, the thread's friction reads -633.11 N against the bumper control's -637.47 N. The 0.7 % between them is the arm's tilt (cos theta at 0.065 rad). Lowering past the thread's Painleve mass is bounded (Known limits).
+- **A pad driven along its face (#36).** 1.26.0 put no friction on a contact whose slip the drives alone make (0 N on the case, 9.07e-22 N on the full scene). It now carries `mu N`, 0.05886 N on the case, and `slide` books `mu N v t` (5.886e-4 J). The plunger's finger drive reads 0.428 N, where it read 0.00826 N. A coplanar patch of 2, 3 or 4 tips on such a drive slides at its members' bounds with no patch re-solve.
+- **A gripper's two pads, one at its bound (#37).** 1.26.0 wrote 1486 `loop_singular` rows and took 2539 least-norm directions on the full scene (838 and 3768 on the minimal). Both now write 0 and take 0. The pads' forces are unchanged to 5.1e-9 N friction. The invariant tester's two-press scene takes 1 least-norm direction where 1.26.0 took 596.
+- **A lock's pin seated as its gap drifts (#38).** 1.26.0 halved 8 steps and regularized one on the minimal scene, and the `strict` control stopped at 1.5054 s on the law row of `bitting3`. All four scenes now run rigid to their end, 16000 steps, none halved. The seated gaps stay within `gap_hold + newton_tol h^2 / m_pin` (1.170e-12 m at the case's step, 1.043e-12 m at half of it). The regularized summary now names the rigid step's worst row, which `strict` stops on.
+- **The escapement at a 1e-6 s step.** 1.26.0 stopped at 0.5 s of 0.9 s, after 161 s of computing, on the law row of `catch`, 21.2 times its floor. It now runs to its end: 900000 steps, none halved, 90.7 s, with its strikes at 0.232736, 0.432736 and 0.632736 s. `escapement_strike` at its own step derives 0.232737 s. The step was a third of the crossover, `h_c = sqrt(m |f'| ulp(q_a) / newton_tol)` = 2.98e-6 s. The same fix lets #40's clock run at half its step, where 1.26.0 stopped at 4.586813 s.
+- **A regularized run's summary (#41).** 1.26.0 printed the largest creep (0.000922 m on #41's control) beside its 1e-6 m bound, with no comparison and no row other than the largest. summary.md now says the creep passes the bound and by how much, names the rigid step's worst row and gives each softened row's line (Added).
+- **A touch under no load (#42).** A 3.95e-8 N touch wrote a `contact_close` and a `contact_open` at 0.273 s and 0.274 s, after the real catch (four events). Now there are two, the catch's.
+- **A stall with no current line (#43).** `motor_stall` wrote `current=nan` (Changed).
+- **The pages (#44).** The twelve items of #44's report, and the fifth design-check configuration (Changed, Added).
+- **#25's faces and #29's can handed between faces.** On 1.26.0 #25's faces scene stopped at 1.865352 s on the can's momentum row (7.66e14 times its floor). It now runs to its end: 45040 steps, 40 halved, the handover at 1.866 s. #29's full scene stopped at 1.835891 s on the trap's friction row (2.1e10 times). It now hands the can over at 1.866 s and runs on to 3.122833 s, where it stops on a separate fault (Known limits). `contact_handover_hinged` stopped at 0.110766 s on 1.26.0. Its loads now equal the rolling's to 2e-8 N, and the shelf's open and the trap's close fall in the crossing's frame. #25's pin side has run since 1.24.0, and `law_pin_lay` holds it. Both of #29's minimal scenes still run.
+- **A one-turn coil of 16 stations (1.26.0's known limit).** `involve guides` now fits it as one helix at every lead from 0.003 m to 0.07725 m. On 1.26.0's fitter 10 of 566 leads missed, scattered from 0.0500 to 0.0583 m. The section's window now opens at the middle of the widest gap rather than at a vertex, so the wrap's rounding moves no vertex a pitch.
+- **A long spring name in `check --lay`'s table.** The name and body columns are sized from the longest entry, 16 at least.
+
+### Known limits
+
+- **A self-locking mesh driven the way its load pulls (#10, bounded).** A mesh with efficiency under 1/2 stops the run once the motor's torque at rest reaches `(c - 1) |ratio| (G + D)`, with `c = 1/eta - 1`, G the load and D a friction's bound on `body_b`. The stop's words name it, and neither `newton_tol` nor the step settles it. It never stops before the bound. In four of the five held variants it stops within the floor's step of it: 0.201463 s against 0.2014626 s on `coupling_lossy_drag_reversal`. In a 210-variant sweep a stop came up to 6.7 ms after its bound, some of them off the corner with the floor's words. The way round is an efficiency of one half or more: #10's full scene runs at 0.5 (40011 steps), and as made it still stops at 1.343513 s, at the corner of `worm`'s loss row (0.00451 N m).
+- **An active-set cycle (#40, bounded).** A law row locked on a dead face, whose iterates set and release its force in turn, can stall. On #40's clock the `exit` law carries 4.08e-5 N m at 7.1678 s, where the gap takes two values 1.8e-14 rad apart, about 20 times the engage band. With `strict` the run stops there and names the cycle. Without it, one regularized step takes it (two on 1.26.0), and the run takes 2.6 times the control's wall time (4.4 on 1.26.0). At ten times the default `newton_tol` no step is regularized. At half its step it runs, at 43 times the control's wall time (187.5 s). The cycle is read from the last iterate only (`r_i == x_i` to the bit); a stall that ends on another arm keeps the floor ratio's words.
+- **A belt or cord slipping on a turning wrap (#39, bounded).** The page states that a slipping open cord gives up rest length to the segment behind its marker and softens it. A segment can run out and stop the run by name. The rezone that would keep the marker in place waits.
+- **A screw lowering a load through a contact past `M*` (#35).** Lowering, the thread's mass on its travel turns negative past `M* = I (1 + mu_eff tan(lambda)) / (r^2 tan(lambda) (mu_eff - tan(lambda))) - m`, 3.365187 kg on the case's screw, and the continuous model has no steady lowering. A run shows that at a fine enough step. At the case's step a 50 kg ram cycles: 282 events, with `balance` 0.1146 J. At a coarser step the step's own damping hides it: the cycle grows only where the negative mass passes `c h / 2`, c the motor's damping on the travel. Where the halving's floor fails, the step is solved on the push of the step before (14 steps for 50 kg at an eighth of the step) and summary.md, stdout and events.csv say so. The WARN cannot tell a raise from a lowering, and follows only one-coordinate bodies on the world. A damped bumper in the contact's place runs steady, its thread's friction at 611.1595842 N. With two pushed screws the named contact is the largest push, and no test holds that choice.
+- **A gap between faces at a handover (#29).** Two coplanar faces parted in their plane by more than `solver.stop_past` (1e-6 m) can stop at the crossing. `contact_handover_hinged`'s can, crossing at 0.125 m/s, ran with gaps up to 6 micrometres and stopped from 7. The design check warns of every gap over 1e-6 m, so a gap of 1 to 6 micrometres is warned and runs. The rule judges rectangles only, not an annulus.
+- **A part rolling off a face's end with nothing below.** A patch a load carries past a face's border, with no coplanar face under it, stops at the border, though `docs/model.md` said it rounds the corner and goes on. 1.26.0 stopped there too. #29's re-cut with the trap's contact out, or its plate 1e-5 m below the shelf, stops at 0.128002 s on the shelf's contact row. With the plate 1e-5 m above, the can strikes the plate's border and stops at 0.106870 s on the trap's friction row. No WARN names it.
+- **#29's full scene stops later.** It runs past its handover and stops at 3.122833 s, with the can at rest in the bin against `stopper`, on the can's momentum row (1.55e15 times its floor). This is a separate fault. A part rolling on a door whose seat yields can also stop after the handover from some starts (0.134451, 0.282144 and 0.333377 s from three).
+- **#33's gear opens once more at a finer tolerance.** At `newton_tol` 1e-8, and at half the case's step, `top_gear` opens once and closes about 160 ms later (3.9075 to 4.0694 s). In a cycle the law's held gap is not pulled back: it reached 1.02e-9 rad at 1e-6 and 4.19e-11 rad at 1e-8, and the gear stays closed. `law_gear_steady` runs at 500 frames a second, so that its pack fits the examples' size cap.
+- **#32's rule acts only at a catch,** in the rigid step, with both of the law's coordinates free. A stick past its bound by more than `newton_tol` is halved, and at the floor the run stops by name; no case reaches that. `soft_jam` takes 1325 Newton iterations where it took 825, for the same answer.
+- **#38's seated gap sits at its bound by construction,** about 1.5e-17 m inside it on the rotated case. Holding it costs iterations: `contact_latch_trip` takes 1310 Newton iterations where it took 1034. Outside a hold, a loaded gap past the band still snaps to 0, as on 1.26.0.
+- **#34's band counts the fixing rows' float floor, not their Newton tolerance.** With the tolerance counted, a creeping head read as rest. A loop's rows add no resolution of their own. The case's Newton iterations rose from 5970 to 6838, and `contact` budget scene's instructions by 1.7 %.
+- **#37's second pass covers contacts.** A joint's drag at its bound beside a contact at its bound still repeats the stick: the two-press scene's one least-norm direction. With an engaged law row the pass runs before the joints' rows. The spell window is one output frame's clock steps, so holds that restart further apart write a row each. `determined_pair_at_bound`'s energy walk is a finding at every frame: a 4.68 g carriage pressed through a 2000 N s/m damper has a time constant of 2.3e-6 s, under the step.
+- **#36's spun patch is held to the box law,** not Coulomb's circle. Its moment is `mu N 2a`, against the circle's `mu N a sqrt(2)`. With unequal `mu` on four tips the normal split is indeterminate, and the friction follows the split the step picks: 4.814e-4 J against an even split's 4.905e-4 J.
+- **A step under a law's crossover costs iterations:** 8.0 Newton iterations a step against 1.4 at the escapement's own step. The crossover grows as the driver turns, since `ulp(q_a)` doubles with each binade.
+- **#42's zero has a step bound.** A contact whose steady load is under `gap_hold m / h^2` reads open, so a body resting by its weight alone reads open at a step under `sqrt(gap_hold / g)` = 3.19e-7 s. The viewer still judges a contact closed at any normal force above zero, and at 3.95e-8 N it disagrees with events.csv.
+- **#41's per-row lines list only rows with a bound.** A row with no bound in every regularized step is named only as the rigid step's worst row.
+- **The fifth configuration's WARN is judged at the lay only.** None of three lays built to stop on its configuration stopped, on 1.27.0 or 1.24.0. Its ground is the measured cost.
+- **#44's sentences.** Spring sizes describe a coil only, and a spiral, reed or damper is drawn as a coil. No output counts a riding pawl's clicks, or names the rows that took least-norm directions.
+- **`check --lay` leaves out joint springs.** They have no line and no laid length. A damper's tension at the lay is always 0, and a bumper's is 0 unless it is laid with a `preload`.
+- **Helices at other station counts.** A one-turn coil of 15 stations is unfitted from 0.01531 to 0.01648 m, and one of 32 from 0.07125 m up, on 1.26.0 and on 1.27.0 alike.
+
+### What waits
+
+- The export command's mesh cap, sized from the zip directory (export reads no mesh).
+- The address reckoning's dense-pass term, measured rather than floored at 846,200,832 B on a scene with a curved guide.
+- A cheaper acceptance at a coarse row's float floor (`chain_catch` pays `newton_max` iterations at each such step).
+- The freed line-search trial.
+- Deflating `tendon.npz`.
+- The least-norm decomposition on the local candidate branches.
+- Sparse storage for the Newton system.
+- #39's rezone, which would keep a slipped belt's marker still (it walks about 1.3 mm a grip cycle).
+- #10's jam branch, for a self-locking mesh driven past its hold.
+- A part rolling off a face's end with nothing below it, and #29's full scene's stop in the bin.
+- A test of the lagged push's largest-push choice with two pushed screws.
+
 ## 1.26.0 - what a scene costs, measured and bounded (tag `involve-v1.26.0`, 2026-12-16)
 
 This release measures how a scene's cost grows with its size, makes the solver cheaper in instructions and allocations, and refuses by name, before it starts, a scene that would exhaust the machine's memory. Every budget is an instruction, allocation or heap count; no test asserts wall time. The scene format stays at version 18, with no new viewer endpoint, parameter or event.
