@@ -493,14 +493,32 @@ impl Lay {
     /// The table's springs section (rung AM.17): a row a spring or force
     /// law (its kind, its two ends' bodies, its length, rest length, `-`
     /// for none, and tension), then its two ends' places; nothing without
-    /// one.
+    /// one.  The name and body columns are [`SPRING_COLUMN`] wide, or as
+    /// wide as their longest entry (rung AM.18, AM.17's verifier's note 3:
+    /// a 31-character name pushed every later cell of its row out of
+    /// line), so every row's cells stand under their headings.
     fn springs_table(&self, s: &mut String) {
         if self.springs.is_empty() {
             return;
         }
+        let widest = |f: &dyn Fn(&Spring) -> &str| {
+            self.springs
+                .iter()
+                .map(|sp| f(sp).chars().count())
+                .fold(SPRING_COLUMN, usize::max)
+        };
+        let world =
+            |sp: &Spring| -> String { sp.bodies.1.clone().unwrap_or_else(|| "(world)".into()) };
+        let nw = widest(&|sp| &sp.name);
+        let aw = widest(&|sp| &sp.bodies.0);
+        let bw = self
+            .springs
+            .iter()
+            .map(|sp| world(sp).chars().count())
+            .fold(SPRING_COLUMN, usize::max);
         let _ = writeln!(
             s,
-            "\n  {:<16} {:<7} {:<16} {:<16} {:>14} {:>14} {:>14}",
+            "\n  {:<nw$} {:<7} {:<aw$} {:<bw$} {:>14} {:>14} {:>14}",
             "spring", "kind", "body a", "body b", "length (m)", "rest (m)", "tension (N)"
         );
         for sp in &self.springs {
@@ -509,31 +527,36 @@ impl Lay {
                 .map_or_else(|| "-".to_string(), |r| format!("{r:.6e}"));
             let _ = writeln!(
                 s,
-                "  {:<16} {:<7} {:<16} {:<16} {:>14.6e} {rest:>14} {:>14.6e}",
+                "  {:<nw$} {:<7} {:<aw$} {:<bw$} {:>14.6e} {rest:>14} {:>14.6e}",
                 sp.name,
                 sp.kind,
                 sp.bodies.0,
-                sp.bodies.1.as_deref().unwrap_or("(world)"),
+                world(sp),
                 sp.length,
                 sp.tension
             );
         }
         let _ = writeln!(
             s,
-            "  {:<16} {:<7} {:>14} {:>14} {:>14}",
+            "  {:<nw$} {:<7} {:>14} {:>14} {:>14}",
             "spring", "end", "x (m)", "y (m)", "z (m)"
         );
         for sp in &self.springs {
             for (end, p) in ["a", "b"].iter().zip(&sp.places) {
                 let _ = writeln!(
                     s,
-                    "  {:<16} {end:<7} {:>14.6e} {:>14.6e} {:>14.6e}",
+                    "  {:<nw$} {end:<7} {:>14.6e} {:>14.6e} {:>14.6e}",
                     sp.name, p[0], p[1], p[2]
                 );
             }
         }
     }
 }
+
+/// The springs section's name and body columns at their narrowest
+/// (characters): rung AM.17's width, which every scene's names it was
+/// tried on fit.
+const SPRING_COLUMN: usize = 16;
 
 /// The three views `--lay-svg` draws (rung AK.12), third-angle as a
 /// drawing office lays them: each its name, the world axis drawn across
@@ -1076,6 +1099,65 @@ mod tests {
             );
             assert!(size * shown >= LABEL_FLOOR_PX, "{label:?}");
             assert!(length <= 2.0 * PAD, "{label:?}");
+        }
+    }
+
+    /// A long spring name or body widens its column, so every row's
+    /// cells stand under their headings (rung AM.18, AM.17's verifier's
+    /// note 3); names within [`SPRING_COLUMN`] keep its width.
+    #[test]
+    fn a_long_spring_name_widens_its_column() {
+        let spring = |name: &str, body: &str| Spring {
+            name: name.into(),
+            kind: "spring".into(),
+            bodies: (body.into(), None),
+            places: [[0.0; 3], [0.0, 0.0, 1.0]],
+            length: 1.0,
+            rest: Some(1.0),
+            tension: 0.5,
+        };
+        let long = "a_spring_with_a_31_char_name_xx";
+        let longer_body = "the_lever_arm_of_the_pawl_body";
+        for (springs, nw) in [
+            (vec![spring("s", "B"), spring("t", "C")], SPRING_COLUMN),
+            (
+                vec![spring("s", "B"), spring(long, longer_body)],
+                long.len(),
+            ),
+        ] {
+            let lay = Lay {
+                springs,
+                ..Lay::default()
+            };
+            let mut s = String::new();
+            lay.springs_table(&mut s);
+            let rows: Vec<&str> = s.lines().filter(|l| !l.is_empty()).collect();
+            // the left-aligned cells start under their headings, and the
+            // right-aligned numbers end under theirs (every line of a part
+            // as long as its heading)
+            let (head, places) = (rows[0], rows[3]);
+            let kind_at = head.find("kind").unwrap();
+            assert_eq!(kind_at, 2 + nw + 1, "{s}");
+            assert_eq!(places.find("end"), Some(kind_at), "{s}");
+            for (i, sp) in lay.springs.iter().enumerate() {
+                let row = rows[1 + i];
+                assert_eq!(row.len(), head.len(), "{s}");
+                assert!(row[kind_at..].starts_with(&sp.kind), "{s}");
+                assert!(
+                    row[head.find("body a").unwrap()..].starts_with(&sp.bodies.0),
+                    "{s}"
+                );
+                assert!(
+                    row[head.find("body b").unwrap()..].starts_with("(world)"),
+                    "{s}"
+                );
+                for end in 0..2 {
+                    let row = rows[4 + 2 * i + end];
+                    assert_eq!(row.len(), places.len(), "{s}");
+                    assert!(row[kind_at..].starts_with(["a", "b"][end]), "{s}");
+                    assert!(row.starts_with(&format!("  {}", sp.name)), "{s}");
+                }
+            }
         }
     }
 
