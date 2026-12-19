@@ -2069,3 +2069,51 @@ fn an_open_mesh_is_offered_no_shape() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Rung AM.15 (GitHub #44's item 5, triage 0050): a rectangle `involve guides` prints is
+/// written from a corner, its `u0` and `v0` 0, so its `point` is that corner and not its
+/// centre, as `docs/cli.md` (the help) and the format's `guide_a` row say.  On a box (the
+/// design fixture `law/closed_beside`'s gate, its six faces whole rectangles) each printed
+/// rectangle's `point` and its far corner, `point + u1 u + v1 (normal x u)`, are vertices of
+/// the box.
+#[test]
+fn a_printed_rectangles_point_is_its_corner() {
+    let mesh = involve_testkit::repo_root().join("tests/design/law/closed_beside/meshes/gate.stl");
+    let (code, out, err) = involve(&["guides", mesh.to_str().unwrap()]);
+    assert_eq!(code, 0, "{err}");
+    let doc = loads(&out).unwrap();
+    let Json::Array(entries) = doc else {
+        panic!("not an array: {out}")
+    };
+    let (lo, hi) = ([-0.002, -0.002, 0.0], [0.051, 0.002, 0.004]);
+    let vertex = |p: V3| {
+        (0..3).all(|k| {
+            let tol = 1e-6;
+            (p[k] - lo[k]).abs() <= tol || (p[k] - hi[k]).abs() <= tol
+        })
+    };
+    let mut faces = 0;
+    for g in &entries {
+        if g.get("kind").and_then(Json::as_str) != Some("face") || g.get("u1").is_none() {
+            continue;
+        }
+        assert_eq!(
+            (f(g, "u0", f64::NAN), f(g, "v0", f64::NAN)),
+            (0.0, 0.0),
+            "{g:?}"
+        );
+        let p = v3(g, "point").unwrap();
+        let n = unit(v3(g, "normal").unwrap());
+        let u = unit(v3(g, "u").unwrap());
+        let far = add(
+            p,
+            add(
+                scale(f(g, "u1", 0.0), u),
+                scale(f(g, "v1", 0.0), cross(n, u)),
+            ),
+        );
+        assert!(vertex(p) && vertex(far), "{g:?}: {p:?} and {far:?}");
+        faces += 1;
+    }
+    assert_eq!(faces, 6, "{out}");
+}

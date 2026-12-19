@@ -317,16 +317,21 @@ tessellation (involve limits: fit.helix_chord_turn).  Each patch is
 judged by the start check's own rule (guides_on_mesh) on this mesh before
 it prints: one that rule refuses is withheld, and said so on stderr.
 Prints the entries as a JSON array, each named KIND-K, ready to paste
-into a body's guides and trim; on stderr the mesh_deflection to give the
-scene, then a line a patch (its kind, facets or edges, and residual: the
-farthest its vertices are from it, in metres).  Cones, spheres, freeform
-blends and a groove's land are not fitted: stderr counts their facets as
-unfitted.  Where the whole mesh is one cylinder (one cylinder and two full
-discs of its radius closing it) or one box (six rectangles, each a whole
-face of their box), and the mesh is closed (every edge in two facets,
-wound one way each), stderr also gives the body's shape it is (its type,
-sizes and offset), which draws the body with the mesh removed; any other
-mesh, an open one included, has none.  A flag given twice is refused (64).
+into a body's guides and trim.  A rectangle is printed from a corner
+(its u0 and v0 0, its u1 and v1 its sides), so its point is that corner,
+not its centre: pasted as a contact's guide_a, whose point is what
+touches, it moves the touch to the corner, so move its point to where
+the part touches (or keep a guide written about that point).  On stderr
+the mesh_deflection to give the scene, then a line a patch (its kind,
+facets or edges, and residual: the farthest its vertices are from it, in
+metres).  Cones, spheres, freeform blends and a groove's land are not
+fitted: stderr counts their facets as unfitted.  Where the whole mesh is
+one cylinder (one cylinder and two full discs of its radius closing it)
+or one box (six rectangles, each a whole face of their box), and the
+mesh is closed (every edge in two facets, wound one way each), stderr
+also gives the body's shape it is (its type, sizes and offset), which
+draws the body with the mesh removed; any other mesh, an open one
+included, has none.  A flag given twice is refused (64).
 
   --deflection D    the mesh's chordal deflection (m, within a scene's
                     mesh_deflection bounds: involve limits, DEFLECTION):

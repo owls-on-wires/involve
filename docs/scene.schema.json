@@ -1554,7 +1554,7 @@
                     "type": "string"
                   },
                   "guide_a": {
-                    "description": "The name of one guide on `body_a`: a `face` (its `point` is what touches), a `cylinder` or an `edge`. Left out: required.",
+                    "description": "The name of one guide on `body_a`: a `face` (its `point` is what touches), a `cylinder` or an `edge`.  A face printed by `involve guides` is a rectangle from its corner (`u0` and `v0` 0), so its `point` is a corner: as `guide_a`, move its `point` to where the part touches (rung AM.15, GitHub #44). Left out: required.",
                     "type": "string"
                   },
                   "body_b": {
@@ -2080,7 +2080,7 @@
                       "maximum": 1000.0
                     },
                     "wound": {
-                      "description": "drum: the angle wound on at t = 0, from the anchor to the take-off (the length on the drum is this times the winding's helix radius, `hypot(radius, pitch / 2 pi)`; `tendon.npz`'s `wound` is that length, in m). Left out: required. Bounds: WOUND: a wound angle >= 0 and <= 10000 rad.",
+                      "description": "drum: the angle wound on at t = 0, from the anchor to the take-off (the length on the drum is this times the winding's helix radius, `hypot(radius, pitch / 2 pi)`; `tendon.npz`'s `wound` is that length, in m).  It picks the turn, not the angle: the take-off sits at the tangent point toward the neighbour, on the turn nearest `anchor` + `wound`, so the angle wound at the start can differ from `wound` by up to half a turn (rung AM.15, GitHub #44; `model.md`, \"drum\"). Left out: required. Bounds: WOUND: a wound angle >= 0 and <= 10000 rad.",
                       "type": "number",
                       "minimum": 0.0,
                       "maximum": 10000.0
@@ -2383,7 +2383,7 @@
                     ]
                   },
                   "duty_cap": {
-                    "description": "The motor's duty capped by the joint's angle, linear between rows (angles increasing, caps >= 0). Left out: null. Bounds: DRIVE_VALUE: a drive's angle, position or speed >= -10000 and <= 10000 rad, m, rad/s or m/s; DUTY_CAP: a duty cap >= 0 and <= 1000.",
+                    "description": "The motor's duty capped by the joint's angle, linear between rows (angles increasing, caps >= 0): the duty's size is at most the cap at the joint's angle, min(|duty|, cap) with the duty's sign, not the duty times the cap (rung AM.15, GitHub #44). Left out: null. Bounds: DRIVE_VALUE: a drive's angle, position or speed >= -10000 and <= 10000 rad, m, rad/s or m/s; DUTY_CAP: a duty cap >= 0 and <= 1000.",
                     "default": null,
                     "type": [
                       "array",
@@ -2487,7 +2487,7 @@
               "type": "array",
               "items": {
                 "title": "tendons.springs[]: linear springs",
-                "description": "A spring with a damper between a point of one body and a point of another, or of the world (rung E.2, 1.6.0).  Its force along the line between them is k (L - L0) + c dL/dt, positive stretched: it pulls when stretched and pushes when compressed.  A scene with a spring is written as version 4 (rung E.3).  Its travel, `min_length` to `max_length`, is judged, not enforced: the design check refuses a spring beyond it at rest or along the stroke, and a run's `spring_travel` event says when it leaves it.  Its sizes, `diameter`, `wire_diameter` and `turns` (rung F.3, 1.7.0), are optional and read by no solver and no output: the stiffness stays `stiffness`, and the design check judges them.  A spring that names a `joint` (rung X.2, 1.14.0) is a joint spring: no points, it acts on that body's own coordinate q (rad on a hinge, m on a slide or a screw), its moment or force k (q - q0) + c dq/dt, positive wound past its rest q0 toward +q (a torsion spring on a lid, a living hinge's web); it is laid at a `preload` (q0 = -preload / k) or at a `rest` (q0), not both, and its travel is `max_deflection`.  A scene with one is written as version 10.  The tendon mode runs it since rung X.4 (`model.md`, \"Springs\").",
+                "description": "A spring with a damper between a point of one body and a point of another, or of the world (rung E.2, 1.6.0).  Its force along the line between them is k (L - L0) + c dL/dt, positive stretched: it pulls when stretched and pushes when compressed.  A scene with a spring is written as version 4 (rung E.3).  Its travel, `min_length` to `max_length`, is judged, not enforced: the design check refuses a spring beyond it at rest or along the stroke, and a run's `spring_travel` event says when it leaves it.  Its sizes, `diameter`, `wire_diameter` and `turns` (rung F.3, 1.7.0), are optional and read by no solver and no output: the stiffness stays `stiffness`, and the design check judges them.  They describe a helical coil, the only spring the viewer draws: a joint spring that is a flat spiral, a reed or a damper of stiffness 0 has no coil to give and is drawn as a coil all the same, at the sizes given or the viewer's (rung AM.15, GitHub #44).  A spring that names a `joint` (rung X.2, 1.14.0) is a joint spring: no points, it acts on that body's own coordinate q (rad on a hinge, m on a slide or a screw), its moment or force k (q - q0) + c dq/dt, positive wound past its rest q0 toward +q (a torsion spring on a lid, a living hinge's web); it is laid at a `preload` (q0 = -preload / k) or at a `rest` (q0), not both, and its travel is `max_deflection`.  A scene with one is written as version 10.  The tendon mode runs it since rung X.4 (`model.md`, \"Springs\").",
                 "type": "object",
                 "properties": {
                   "name": {
@@ -2650,7 +2650,7 @@
                     "maximum": 10000.0
                   },
                   "pitch_radius_a": {
-                    "description": "`body_a`'s pitch radius, > 0: the ratio is derived from it (two hinges: the radii's quotient, its sign from the axes and the mesh; a rack: the metres of rack a radian, its sign from the pose).  Refused on a slide.  Beside a `ratio` on two hinges (rung AH.3, 1.23.0, ruling Q2 (a)) it is drawn and not read by the solver (the design check reads it only to warn where the two radii contradict the ratio or the teeth, rung AH.4), the other side's drawn from the ratio when it is left out; a scene with one there is written as version 17. Left out: required on a hinge and a slide whose hinge is `body_a`, and on two hinges without a `ratio`; else null. Bounds: PITCH_RADIUS: a pitch radius >= 1e-4 and <= 1 m.",
+                    "description": "`body_a`'s pitch radius, > 0: the ratio is derived from it (two hinges: the radii's quotient, its sign from the axes and the mesh; a rack: the metres of rack a radian, its sign from the pose).  Refused on a slide.  Beside a `ratio` on two hinges (rung AH.3, 1.23.0, ruling Q2 (a)) it is drawn and not read by the solver (the design check reads it only to warn where the two radii contradict the ratio or the teeth, on parallel axes alone: crossed axes, a worm or a bevel, are judged on their teeth against the ratio, a worm's pitch radius not being its starts' module, rung AH.4), the other side's drawn from the ratio when it is left out; a scene with one there is written as version 17. Left out: required on a hinge and a slide whose hinge is `body_a`, and on two hinges without a `ratio`; else null. Bounds: PITCH_RADIUS: a pitch radius >= 1e-4 and <= 1 m.",
                     "type": "number",
                     "minimum": 0.0001,
                     "maximum": 1.0
@@ -2680,7 +2680,7 @@
                     "maximum": 1000.0
                   },
                   "teeth_a": {
-                    "description": "`body_a`'s gear's tooth count (a worm's starts), drawn at it; refused on a slide's side (a rack is drawn from its pinion's pitch).  No solver or output reads it (rung AH.3, 1.23.0); the design check reads it only to warn where the teeth contradict the `ratio` (`teeth_a / teeth_b` against its size) or the pitch radii's module (`coupling N: teeth`, `coupling N: module`, rung AH.4).  A scene with one is written as version 17. Left out: none (the viewer's rule sizes it). Bounds: TEETH: a tooth count >= 1 and <= 10000.",
+                    "description": "`body_a`'s gear's tooth count (a worm's starts), drawn at it; refused on a slide's side (a rack is drawn from its pinion's pitch).  No solver or output reads it (rung AH.3, 1.23.0); the design check reads it only to warn where the teeth contradict the `ratio` (`teeth_a / teeth_b` against its size) or the pitch radii's module (`coupling N: teeth`, `coupling N: module`, rung AH.4), the module on parallel axes alone (a worm's crossed axes are judged on the teeth against the ratio, rung AM.15).  A scene with one is written as version 17. Left out: none (the viewer's rule sizes it). Bounds: TEETH: a tooth count >= 1 and <= 10000.",
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 10000

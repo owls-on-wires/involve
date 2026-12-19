@@ -346,7 +346,10 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          rest or along the stroke, and a run's `spring_travel` event says when it leaves it.  \
          Its sizes, `diameter`, `wire_diameter` and `turns` (rung F.3, 1.7.0), are optional \
          and read by no solver and no output: the stiffness stays `stiffness`, and the design \
-         check judges them.  A spring that names a `joint` (rung X.2, 1.14.0) is a joint \
+         check judges them.  They describe a helical coil, the only spring the viewer draws: \
+         a joint spring that is a flat spiral, a reed or a damper of stiffness 0 has no coil \
+         to give and is drawn as a coil all the same, at the sizes given or the viewer's \
+         (rung AM.15, GitHub #44).  A spring that names a `joint` (rung X.2, 1.14.0) is a joint \
          spring: no points, it acts on that body's own coordinate q (rad on a hinge, m on a \
          slide or a screw), its moment or force k (q - q0) + c dq/dt, positive wound past its \
          rest q0 toward +q (a torsion spring on a lid, a living hinge's web); it is laid at a \
@@ -1492,7 +1495,9 @@ pub const FIELDS: &[Field] = &[
         R,
         &[],
         "The name of one guide on `body_a`: a `face` (its `point` is what touches), a \
-         `cylinder` or an `edge`.",
+         `cylinder` or an `edge`.  A face printed by `involve guides` is a rectangle from its \
+         corner (`u0` and `v0` 0), so its `point` is a corner: as `guide_a`, move its `point` \
+         to where the part touches (rung AM.15, GitHub #44).",
     ),
     f(
         "scenario.contacts[].body_b",
@@ -1948,7 +1953,10 @@ pub const FIELDS: &[Field] = &[
         &["WOUND"],
         "drum: the angle wound on at t = 0, from the anchor to the take-off (the length on \
          the drum is this times the winding's helix radius, `hypot(radius, pitch / 2 pi)`; \
-         `tendon.npz`'s `wound` is that length, in m).",
+         `tendon.npz`'s `wound` is that length, in m).  It picks the turn, not the angle: the \
+         take-off sits at the tangent point toward the neighbour, on the turn nearest \
+         `anchor` + `wound`, so the angle wound at the start can differ from `wound` by up to \
+         half a turn (rung AM.15, GitHub #44; `model.md`, \"drum\").",
     ),
     f(
         "tendons.cables[].nodes[].twist",
@@ -2126,7 +2134,8 @@ pub const FIELDS: &[Field] = &[
         D("null"),
         &["DRIVE_VALUE", "DUTY_CAP"],
         "The motor's duty capped by the joint's angle, linear between rows (angles increasing, \
-         caps >= 0).",
+         caps >= 0): the duty's size is at most the cap at the joint's angle, min(|duty|, cap) \
+         with the duty's sign, not the duty times the cap (rung AM.15, GitHub #44).",
     ),
     // a joint's pin (rung AA.2, 1.17.0): the reader checks the form (a radius > 0, a hinge's
     // `pin_radius`, a hinge's or a slide's `pin`, the two radii one); the sizes are rule 3's
@@ -2400,8 +2409,10 @@ pub const FIELDS: &[Field] = &[
          quotient, its sign from the axes and the mesh; a rack: the metres of rack a radian, \
          its sign from the pose).  Refused on a slide.  Beside a `ratio` on two hinges (rung \
          AH.3, 1.23.0, ruling Q2 (a)) it is drawn and not read by the solver (the design check \
-         reads it only to warn where the two radii contradict the ratio or the teeth, rung \
-         AH.4), the other side's drawn from the ratio when it is left out; a scene with one there is written as version \
+         reads it only to warn where the two radii contradict the ratio or the teeth, on \
+         parallel axes alone: crossed axes, a worm or a bevel, are judged on their teeth \
+         against the ratio, a worm's pitch radius not being its starts' module, rung AH.4), \
+         the other side's drawn from the ratio when it is left out; a scene with one there is written as version \
          {DISPLAY_SCENE_VERSION}.",
     ),
     f(
@@ -2442,7 +2453,7 @@ pub const FIELDS: &[Field] = &[
         "integer",
         D("none (the viewer's rule sizes it)"),
         &["TEETH"],
-        "`body_a`'s gear's tooth count (a worm's starts), drawn at it; refused on a slide's side (a rack is drawn from its pinion's pitch).  No solver or output reads it (rung AH.3, 1.23.0); the design check reads it only to warn where the teeth contradict the `ratio` (`teeth_a / teeth_b` against its size) or the pitch radii's module (`coupling N: teeth`, `coupling N: module`, rung AH.4).  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
+        "`body_a`'s gear's tooth count (a worm's starts), drawn at it; refused on a slide's side (a rack is drawn from its pinion's pitch).  No solver or output reads it (rung AH.3, 1.23.0); the design check reads it only to warn where the teeth contradict the `ratio` (`teeth_a / teeth_b` against its size) or the pitch radii's module (`coupling N: teeth`, `coupling N: module`, rung AH.4), the module on parallel axes alone (a worm's crossed axes are judged on the teeth against the ratio, rung AM.15).  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
     ),
     f(
         "tendons.couplings[].teeth_b",
