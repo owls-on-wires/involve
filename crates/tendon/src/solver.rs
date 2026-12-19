@@ -8608,7 +8608,33 @@ impl Solver {
     /// weight alone reads open at a step under `sqrt(GAP_HOLD / g)`.
     #[must_use]
     pub fn contact_zero(&self, k: usize) -> f64 {
-        let gam = self.contact_gam(k, self.model.h);
+        self.zero_at(self.contact_gam(k, self.model.h))
+    }
+
+    /// Every contact's zero ([`Solver::contact_zero`]), in the model's order: the same numbers,
+    /// the train's masses and the coordinates' groups read once for all of them (1.27.0's
+    /// close: the monitor's frame read them once a contact, 0.5 % of the contacts family's
+    /// instructions at 672 pins, a quarter of the stress test's size).
+    #[must_use]
+    pub fn contact_zeros(&self) -> Vec<f64> {
+        let h = self.model.h;
+        let (mt, groups) = (self.train_masses(&self.free), coord_groups(&self.model));
+        (0..self.model.contacts.len())
+            .map(|k| {
+                self.zero_at(self.last.ck.get(k).map_or_else(
+                    || gam_of(&self.model.m, h),
+                    |c| {
+                        gam_row((&mt, &groups), h, &self.free, |q| {
+                            c.j.get(q).copied().unwrap_or(0.0)
+                        })
+                    },
+                ))
+            })
+            .collect()
+    }
+
+    /// A contact's zero at its row's compliance `gam` ([`Solver::contact_zero`]).
+    fn zero_at(&self, gam: f64) -> f64 {
         let tol = self.model.newton_tol;
         if gam > 0.0 && gam.is_finite() {
             law_reach(tol, gam) / gam

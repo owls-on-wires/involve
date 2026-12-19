@@ -23,6 +23,13 @@ fn frames() -> (Vec<(f64, f64, f64)>, f64) {
         tol = sol.model.newton_tol;
         let (zero, gam) = (sol.contact_zero(0), sol.contact_gam(0, sol.model.h));
         let want = law_reach(tol, gam) / gam;
+        // the monitor's batch form (1.27.0's close, `Solver::contact_zeros`) is the same
+        // number to the bit
+        let each: Vec<u64> = (0..sol.model.contacts.len())
+            .map(|k| sol.contact_zero(k).to_bits())
+            .collect();
+        let all: Vec<u64> = sol.contact_zeros().iter().map(|z| z.to_bits()).collect();
+        assert_eq!(all, each, "at {} s", sol.t);
         assert!(
             (zero - want).abs() <= 1e-15 * want,
             "at {} s: {zero:e} against law_reach / gam = {want:e}",

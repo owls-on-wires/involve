@@ -370,10 +370,11 @@ impl RouteMonitor {
     fn contacts(&mut self, sol: &Solver, t: f64) {
         let md = &sol.model;
         self.closed.resize(md.contacts.len(), false);
-        let (gap, normal, friction) = (
+        let (gap, normal, friction, zero) = (
             sol.contact_gap(),
             sol.contact_force(),
             sol.contact_friction(),
+            sol.contact_zeros(),
         );
         for (k, c) in md.contacts.iter().enumerate() {
             let g = gap.get(k).copied().unwrap_or(f64::NAN);
@@ -385,7 +386,8 @@ impl RouteMonitor {
                 normal: normal.get(k).copied().unwrap_or(0.0),
                 friction: friction.get(k).map_or(0.0, |f| norm(*f)),
             };
-            self.contact_spell(k, t, sol.contact_zero(k), &at);
+            let zero = zero.get(k).copied().unwrap_or_else(|| sol.contact_zero(k));
+            self.contact_spell(k, t, zero, &at);
             self.fire(
                 Key::ContactPast(k),
                 g < -STOP_PAST,
