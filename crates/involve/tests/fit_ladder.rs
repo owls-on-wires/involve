@@ -3462,8 +3462,8 @@ fn the_short_coil_fits_at_every_lead_as_one_helix() {
         .to_string();
     let said = format!(
         "A one-turn coil of {} stations at its {} coarse chords is fitted as one helix at every \
-         lead from {pitch0} m to {:.5} m, where 1.26.0 printed none at scattered leads about \
-         {SHORT_MISS} m",
+         lead from {pitch0} m to {:.5} m, where 1.26.0 printed none at scattered leads, its \
+         record naming {SHORT_MISS} m (which fits there)",
         short.1,
         count(&p, "segments_coarse").unwrap(),
         SHORT_MISS * SHORT_BAND
