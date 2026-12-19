@@ -2,7 +2,7 @@
 //! of seven CAD-like parts written from their parameters, so the patches a
 //! fitter should find in them are known exactly and nothing is
 //! transcribed.  `crates/involve/tests/fit_ladder.rs` reads each case's
-//! `tests/fit/<case>/params.json`, builds a [`Shape`] and a [`Pose`] from
+//! `tests/fixtures/fit/<case>/params.json`, builds a [`Shape`] and a [`Pose`] from
 //! it, writes the mesh with [`generate`] and [`GenMesh::stl`], and derives
 //! the expected patches from the same parameters by its own arithmetic
 //! (never from this module's surfaces).

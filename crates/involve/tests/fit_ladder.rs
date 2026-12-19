@@ -4,7 +4,7 @@
 //! turns a facetted CAD export into ready `guides[]` entries.  Committed red
 //! before the fitter exists, as ground rule 3 says a capability enters.
 //!
-//! **A case** is a folder `tests/fit/<name>/` holding `params.json` (the
+//! **A case** is a folder `tests/fixtures/fit/<name>/` holding `params.json` (the
 //! part's parameters and its pose) and a value in [`CASES`]: its `runs`
 //! derive, from `params.json` alone, each run's [`Shape`] for
 //! `involve-testkit`'s `meshgen` and the patches the fitter must return:
@@ -1967,7 +1967,7 @@ fn block(p: &Json) -> Result<Vec<Run>, String> {
 // ------------------------------------------------------------- the harness
 
 fn fit_dir() -> PathBuf {
-    involve_testkit::repo_root().join("tests/fit")
+    involve_testkit::repo_root().join("tests/fixtures/fit")
 }
 
 fn params(case: &Case) -> Json {
@@ -2351,7 +2351,7 @@ fn table(rows: &[Row]) -> String {
 #[test]
 fn fit_folders_and_cases_match_one_for_one() {
     let mut folders: Vec<String> = std::fs::read_dir(fit_dir())
-        .unwrap_or_else(|e| panic!("tests/fit: {e}"))
+        .unwrap_or_else(|e| panic!("tests/fixtures/fit: {e}"))
         .filter_map(Result::ok)
         .filter(|e| e.path().is_dir())
         .map(|e| e.file_name().to_string_lossy().into_owned())
@@ -2359,7 +2359,7 @@ fn fit_folders_and_cases_match_one_for_one() {
     folders.sort();
     let mut cases: Vec<String> = CASES.iter().map(|c| c.name.to_string()).collect();
     cases.sort();
-    assert_eq!(folders, cases, "tests/fit's folders against CASES");
+    assert_eq!(folders, cases, "tests/fixtures/fit's folders against CASES");
     for (name, _) in RED {
         assert!(
             cases.iter().any(|c| c == name),

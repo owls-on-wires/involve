@@ -540,7 +540,7 @@ holds the record's identity to the bit.
 **A capability that reads a mesh: the fit ladder** (since 1.25.0).
 `involve guides`, the fitter that turns an STL into `guides[]` entries,
 enters by a ladder of its own beside `tests/ladders/`. A case is a folder
-`tests/fit/<name>/` holding `params.json` alone (a part's parameters and
+`tests/fixtures/fit/<name>/` holding `params.json` alone (a part's parameters and
 its pose) and a value in `crates/involve/tests/fit_ladder.rs`'s `CASES`.
 Its `runs` derive from those parameters, by the harness's own
 arithmetic, each run's mesh and the patches the fitter must return: kind,
@@ -727,7 +727,8 @@ ui/                 the web app (TypeScript, Vite, three.js; ui/README.md, ui/PR
 fuzz/               the fuzz targets, their corpus and the crash-class register (fuzz/README.md)
 tests/smoke/        the fast tier's runs
 tests/golden/       the golden runs' scenes and meshes
-tests/ladders/      the ladder's cases; tests/fit/ the fit ladder's
+tests/ladders/      the ladder's cases
+tests/fixtures/     the files one test each reads: fit/ the fit ladder's cases
 tests/design/       the design check's fixtures, a pair for each class
 tests/format/       a scene holding every field of the format (the format reference's test)
 tests/scale/        the scale ladder's measurements and its two counters
