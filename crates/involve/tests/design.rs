@@ -2921,3 +2921,53 @@ fn a_dead_point_with_friction_runs_and_is_not_warned() {
     }
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// The counts `involve run`'s last line gives `what` (as "N least-norm directions"), 0 where
+/// the line has none.
+fn run_count(line: &str, what: &str) -> usize {
+    line.split([',', '(', ')'])
+        .map(str::trim)
+        .find_map(|part| part.strip_suffix(what).map(str::trim))
+        .map_or(0, |n| n.parse().unwrap())
+}
+
+/// Rung AM.15 (GitHub #44's item 7, triage 0050): a law and a contact both closed at the lay
+/// on the law's follower coordinate are warned (`law NAME|contact CONTACT: both closed`, the
+/// fallback family's fifth configuration, `crates/design/src/laws.rs`), and the peer with the
+/// contact laid open by twice `STOP_PAST` is not.  The WARN's ground is the run's: the closed
+/// pair's two normal rows on one coordinate cost the step what the open peer does not (on
+/// 1.27.0 a rescue, 16 halvings and 2427 least-norm directions against one halving and 39),
+/// held here as at least ten times the peer's least-norm directions and more halvings.  Both
+/// run to their end: #44's scene 27, which stopped its first step on 1.25.0, is not in the
+/// report's attachments, and no lay of the configuration built for this rung stops on 1.24.0
+/// or after, so the WARN says the step may not settle it, not that it stops.
+#[test]
+fn a_law_and_a_contact_closed_together_are_warned_and_their_peer_is_not() {
+    let d = tmp("closed_beside");
+    let region = "law cam|contact seated: both closed";
+    let mut counts = Vec::new();
+    for (name, want) in [("closed_beside", 1), ("closed_beside_open", 0)] {
+        let sc = fixture(&format!("law/{name}"));
+        let f = findings_of(&sc, "law");
+        let hits: Vec<&Json> = f.iter().filter(|x| s(x, "region") == region).collect();
+        assert_eq!(hits.len(), want, "{name}: {f:?}");
+        for x in hits {
+            assert_eq!(s(x, "level"), "WARN", "{x:?}");
+            assert!(s(x, "reason").contains("tendons.settings.strict"), "{x:?}");
+        }
+        let out = d.join(name);
+        let o = run(&[&"run", &sc, &"--out", &out, &"--no-pack"]);
+        let so = text(&o.stdout);
+        println!("{name}: exit {:?}: {}", o.status.code(), so.trim());
+        assert_eq!(o.status.code(), Some(0), "{name}: {}", text(&o.stderr));
+        let line = so.lines().last().unwrap_or("");
+        counts.push((
+            run_count(line, "least-norm directions"),
+            run_count(line, "halved"),
+        ));
+    }
+    let ((ln, hv), (ln_open, hv_open)) = (counts[0], counts[1]);
+    assert!(ln >= 10 * ln_open.max(1), "{counts:?}");
+    assert!(hv > hv_open, "{counts:?}");
+    let _ = std::fs::remove_dir_all(&d);
+}

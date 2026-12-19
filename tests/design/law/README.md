@@ -27,3 +27,7 @@ forms.
 | `past` | `law_wedge` | its table raised 2 mm (the follower laid into it at rest) | REFUSE: past at rest |
 | `past_seated` | `law_wedge` | raised half of `solver.stop_past` | none |
 | `jam_down` | `law_wedge` | `jam` mirrored: sense `<=`, its table, gravity and load negated | REFUSE: driven forward down a face past the jam angle |
+| `holding_jam` | GitHub #19's minimal (`contact/several.py`'s list) | nothing | WARN: a holding face past the jam angle with friction that `body_a` can reach with speed |
+| `holding_jam_mu0` | `holding_jam` | the law's mu 0 | none |
+| `closed_beside` | written by `closed_beside.py` (1.27.0, GitHub #44's cam and seat) | nothing | WARN: the law `cam` and the contact `seated` both closed on the gate's coordinate at the lay |
+| `closed_beside_open` | `closed_beside` | the seat laid twice `solver.stop_past` below the gate | none |

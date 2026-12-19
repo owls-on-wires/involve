@@ -189,6 +189,38 @@ finding of their rules and to their runs, each also given `strict` true
 in a scratch folder (none committed: no committed scene gives `strict`,
 as the scene crate's `no_committed_scene_gives_strict` holds).
 
+The configurations the rigid step may not settle, each a WARN at the
+lay that names `tendons.settings.strict` and what the regularized
+fallback does there (`crates/design/src/fallback.rs`), five since
+1.27.0, each with its warned fixture and its clean peer:
+
+| Configuration | Region | Warned | Clean |
+|---|---|---|---|
+| a holding face past the jam angle (#19) | `law NAME: holding jam` | `law/holding_jam` | `law/holding_jam_mu0` |
+| a free body on two friction faces of a moving part (#21) | `contacts A\|B: friction faces` | `contact/friction_faces` | `contact/friction_face_one` |
+| four or more coplanar contacts the step does not take as one patch (#23) | `contacts A\|B\|C\|D: coplanar` | (none since 1.24.0: the unit tests of `contacts.rs`) | `contact/coplanar_four`, `contact/coplanar_three` |
+| a handover across a gap (#29) | `contacts A\|B: handover` | (none since 1.27.0: the unit tests of `contacts.rs`) | `contact/handover`, `contact/handover_tilted` |
+| a law and a contact both closed on one coordinate (#44) | `law NAME\|contact CONTACT: both closed` | `law/closed_beside` | `law/closed_beside_open` |
+
+The fifth configuration (1.27.0, GitHub #44's item 7) is a law and a
+contact both closed at the lay on the law's follower coordinate, judged
+in the law class, region `law NAME|contact CONTACT: both closed`
+(`crates/design/src/laws.rs`). The issue's scene (a cam dispenser whose
+cam and seat both held its gate, which stopped its first step on 1.25.0)
+is not among its attachments, so the pair is written by
+`law/closed_beside.py` (`python3 -I tests/design/law/closed_beside.py`)
+from the configuration it names, and listed in `law/fixtures.json` by
+region: `law/closed_beside` (WARN: a hinged gate on its frame's seat, the
+contact `seated` with mu 0.3, held there too by its cam's law `cam` with
+mu 0.5, a dwell and then a rise that lifts it off) and
+`law/closed_beside_open` (none: the seat laid twice `STOP_PAST` below
+the nose, its one change). Both run to their end; the closed pair costs
+the step what the open one does not (a rescue, more halvings and ten
+times the least-norm directions or more), which
+`crates/involve/tests/design.rs`'s
+`a_law_and_a_contact_closed_together_are_warned_and_their_peer_is_not`
+holds beside the two findings.
+
 The force laws (1.20.0) are judged in the spring class, each region
 `force <name>`, and their fixtures are made by their own script from the
 ladder's `magnet_latch` and `bumper_settle` (its docstring derives each

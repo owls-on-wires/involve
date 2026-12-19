@@ -70,5 +70,19 @@
   "class": "law",
   "want": "none",
   "why": "#19's minimal-mu0: the law's mu 0, so no face is past the jam angle (the run finishes)"
+ },
+ {
+  "scene": "law/closed_beside/scene.json",
+  "class": "law",
+  "region": "law cam|contact seated: both closed",
+  "want": "WARN",
+  "why": "GitHub #44's item 7 (triage 0050): a hinged gate held on its seat at the lay by its cam's law and by the seat's contact, both closed on its coordinate (closed_beside.py)"
+ },
+ {
+  "scene": "law/closed_beside_open/scene.json",
+  "class": "law",
+  "region": "law cam|contact seated: both closed",
+  "want": "none",
+  "why": "the same with the seat laid 2 STOP_PAST below the nose: the contact open at the lay, by more than the rule's STOP_PAST"
  }
 ]

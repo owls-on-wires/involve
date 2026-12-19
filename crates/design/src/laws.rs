@@ -75,6 +75,20 @@
 //!   top, and the follower is driven where the table's rows do not say
 //!   (the extremes found at the roots of the piece's f', a quadratic).
 //!   The adjustment: `interp` linear there, or rows closer together.
+//! - **WARN** (`law <name>|contact <contact>: both closed`, rung AM.15, GitHub #44's item
+//!   7, the fallback family's fifth configuration, `crate::fallback`) a law closed at the lay
+//!   (its gap within `STOP_PAST` in b's unit) beside a contact closed at the lay (its gap
+//!   within `STOP_PAST`) whose normal moves the law's follower coordinate (the contact's gap
+//!   rate on it above `RATE_NONE`): a cam holding a gate on its seat, the seat a contact.  Two
+//!   normal rows then hold one coordinate, one fixed by the other, so their split is the
+//!   step's least-norm one and a row whose share passes through zero flips its branch: #44's
+//!   cam dispenser stopped in its first step on 1.25.0 with both rows its two attempts' worst,
+//!   and the fixture `tests/design/law/closed_beside` (a hinged gate on its seat, its cam's
+//!   law and the seat's contact both with friction) takes a rescue, 16 halvings and 2427
+//!   least-norm directions on 1.27.0 where its peer `closed_beside_open` (the seat laid twice
+//!   `STOP_PAST` below the gate) takes one halving and 39.  Not judged: whether the shares
+//!   pass through zero.  The fallback regularizes friction rows only, so it leaves the two
+//!   normal rows as they are ([`Reach::Normal`]).
 //!
 //! The samples: every row and [`SAMPLES`] points on each piece of the
 //! table between, each piece's own polynomial (its slope at a corner the
@@ -82,7 +96,8 @@
 //! pressure angle and gets a note; a motor-driven `body_a` has no rate
 //! before the run, so its lift-off is not judged (a note says so).
 //! Regions: `law <name>: past at rest`, `law <name>: jam`, `law <name>:
-//! holding jam`, `law <name>: lift-off`, `law <name>: overshoot`.  Angles in degrees, lengths in millimetres.
+//! holding jam`, `law <name>: lift-off`, `law <name>: overshoot`, `law <name>|contact
+//! <contact>: both closed`.  Angles in degrees, lengths in millimetres.
 
 #![expect(
     clippy::many_single_char_names,
@@ -97,6 +112,7 @@ use involve_tendon::law::Law;
 use involve_tendon::model::Prescribed;
 
 use crate::fallback::{self, Reach};
+use crate::stops::RATE_NONE;
 use crate::stroke::Stroke;
 use crate::{Class, Finding, Findings, Level, deg, mm};
 
@@ -228,6 +244,70 @@ pub fn check(scene: &Scene, st: &Stroke, found: &mut Findings, notes: &mut Vec<S
         faces(st, l, &rest, found, notes);
         lift_off(scene, st, l, &rest, found, notes);
         overshoot(st, l, found);
+        closed_beside(st, l, &rest, found);
+    }
+}
+
+/// The law-and-contact WARN (module doc; rung AM.15, GitHub #44's item 7): each contact
+/// closed at the lay whose normal moves the law's follower coordinate, the law closed there
+/// too.  Judged at the stroke's first pose alone, as the other fallback WARNs are.
+fn closed_beside(st: &Stroke, l: &Law, rest: &[f64], found: &mut Findings) {
+    let md = &st.model;
+    let Some(first) = st.poses.first() else {
+        return;
+    };
+    let g0 = l.at(rest[l.a], rest[l.b]).gap;
+    if g0.abs() > STOP_PAST {
+        return;
+    }
+    let (_, bb) = l.bodies;
+    for c in &md.contacts {
+        let Some(gp) = crate::contacts::gap_at(c, &first.poses) else {
+            continue;
+        };
+        if gp.g.abs() > STOP_PAST {
+            continue;
+        }
+        let rate = crate::contacts::rates(md, c, rest, &gp);
+        let on_b = rate.get(l.b).copied().unwrap_or(0.0);
+        if on_b.abs() <= RATE_NONE {
+            continue;
+        }
+        let body = |b: usize| md.bodies[b].name.as_str();
+        found.add(
+            Finding::new(
+                Level::Warn,
+                Class::Law,
+                format!("law {}|contact {}: both closed", l.name, c.name),
+                format!(
+                    "law {} and contact {} both closed at the lay on {}'s coordinate: the law's \
+                     gap is {} (within {}) and the contact's {} (within {}), and the contact's \
+                     gap moves {} m a unit of {}'s coordinate, so two normal rows hold \
+                     one coordinate, one fixed by the other; their split is the step's \
+                     least-norm one and a row whose share passes through zero flips its branch, \
+                     which the rigid step may not settle (GitHub #44's item 7: a cam and a seat \
+                     both holding a gate stopped its first step). Not judged: whether the \
+                     shares pass through zero. {}",
+                    l.name,
+                    c.name,
+                    body(bb),
+                    coord(st, bb, g0.abs()),
+                    coord(st, bb, STOP_PAST),
+                    mm(gp.g.abs()),
+                    mm(STOP_PAST),
+                    on_b.abs(),
+                    body(bb),
+                    fallback::words(Reach::Normal, md.strict)
+                ),
+            )
+            .body(body(bb))
+            .adjust(format!(
+                "lay {} on one of them alone: a clearance under the seat (#44's scene kept 1 mm), \
+                 or the law's table clear of the follower where the contact holds it",
+                body(bb)
+            ))
+            .severity(on_b.abs()),
+        );
     }
 }
 

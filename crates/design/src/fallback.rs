@@ -2,12 +2,15 @@
 //! (rung AI.5, goal-v1.24.0's item 6 and its decision 6: "the design check WARNs at the
 //! lay on the configurations that will need the fallback ..., naming the setting").
 //!
-//! Four WARNs judge such a configuration at the lay, each written in 1.23.1 before the
+//! Five WARNs judge such a configuration at the lay, the first four written in 1.23.1 before the
 //! fallback existed (rung AJ.7): a holding face past the jam angle (`law NAME: holding
 //! jam`, GitHub #19), a free body on two friction faces of a moving part (`contacts A|B:
 //! friction faces`, #21), four or more coplanar contacts (`contacts A|B|C|D: coplanar`, #23)
 //! and one patch on two near-coplanar faces (`contacts A|B: handover`, #29, narrowed at rung
-//! AM.12 to faces parted in their plane, below).  A fifth, rung
+//! AM.12 to faces parted in their plane, below).  Rung AM.15 added a fifth, GitHub #44's
+//! item 7: a law and a contact both closed at the lay on the law's follower coordinate
+//! (`law NAME|contact CONTACT: both closed`, `crate::laws`), two normal rows on one
+//! coordinate, a stall of [`Reach::Normal`].  An older fifth, rung
 //! AJ.8's loop laid at a dead point with friction on it (`loop PINS: friction of ELEMENT`,
 //! #22), was retired at rung AI.7: the determined-row rule settles #22's dead point rigidly,
 //! no step regularized, so a WARN predicting its stop was a wrong one (the owner's ruling on
@@ -117,6 +120,8 @@ mod tests {
                     || f.region.ends_with(": coplanar")
                     // the handover's, narrowed at rung AM.12 to faces parted: held to none
                     || f.region.ends_with(": handover")
+                    // the law and the contact both closed (rung AM.15, #44's item 7)
+                    || f.region.ends_with(": both closed")
                     // rung AJ.8's dead point, retired at AI.7: held to none
                     || f.region.contains(": friction of ")
             })
@@ -126,7 +131,7 @@ mod tests {
     /// The warned fixtures of the family (rung AJ.7), each its one WARN's region, class and
     /// reach; #23's coplanar pads and #29's handover left at rung AI.8 (the step settles
     /// both, and they are among the clean below).
-    const WARNED: [(&str, &str, Class, Reach); 2] = [
+    const WARNED: [(&str, &str, Class, Reach); 3] = [
         (
             "law/holding_jam",
             "law click: holding jam",
@@ -138,6 +143,13 @@ mod tests {
             "contacts cup_wall|cup_floor: friction faces",
             Class::Stop,
             Reach::Friction,
+        ),
+        // rung AM.15 (#44's item 7): a cam's law and a seat's contact both holding a gate
+        (
+            "law/closed_beside",
+            "law cam|contact seated: both closed",
+            Class::Law,
+            Reach::Normal,
         ),
     ];
 
@@ -179,6 +191,7 @@ mod tests {
             "contact/coplanar_three",
             "contact/handover",
             "contact/handover_tilted",
+            "law/closed_beside_open",
         ] {
             let path = root().join("tests/design").join(clean).join("scene.json");
             let regions: Vec<String> = family(&scene_at(&path))
@@ -187,6 +200,55 @@ mod tests {
                 .collect();
             assert_eq!(regions, Vec::<String>::new(), "{clean}");
         }
+    }
+
+    /// The family's five configurations as their regions are written (rung AM.15): the
+    /// regions [`family`] filters by, each with the words a page writes it in.
+    const REGIONS: [&str; 5] = [
+        "`law NAME: holding jam`",
+        "`contacts A|B: friction faces`",
+        "`contacts A|B|C|D: coplanar`",
+        "`contacts A|B: handover`",
+        "`law NAME|contact CONTACT: both closed`",
+    ];
+
+    /// The pages name the five (rung AM.15, GitHub #44's item 7, the pass line's "the design
+    /// check's list in `docs/model.md` and README's table name five configurations"):
+    /// `docs/model.md`'s list under "Where the step cannot settle them yet", which says five,
+    /// and `tests/design/README.md`'s table, one row a region (its `|` escaped there, as a
+    /// markdown table needs), each region one [`family`] filters by.
+    #[test]
+    fn the_pages_name_the_five_configurations() {
+        let model = std::fs::read_to_string(root().join("docs/model.md")).unwrap();
+        let flat = model.split_whitespace().collect::<Vec<_>>().join(" ");
+        let at = flat
+            .find("**Where the step cannot settle them yet.** Five configurations")
+            .expect("model.md's list says five");
+        let list = &flat[at..at + flat[at..].find("**What it writes.**").unwrap()];
+        let readme = std::fs::read_to_string(root().join("tests/design/README.md")).unwrap();
+        for r in REGIONS {
+            assert!(list.contains(r), "docs/model.md's list does not name {r}");
+            let row = r.replace('|', "\\|");
+            let rows = readme
+                .lines()
+                .filter(|l| l.starts_with("| ") && l.contains(&row))
+                .count();
+            assert_eq!(rows, 1, "tests/design/README.md's table: {row}");
+            let tail = r.trim_matches('`').rsplit(": ").next().unwrap();
+            assert!(
+                [
+                    "holding jam",
+                    "friction faces",
+                    "coplanar",
+                    "handover",
+                    "both closed"
+                ]
+                .contains(&tail),
+                "{r}"
+            );
+        }
+        // the list's bullets, its lines joined: one a configuration
+        assert_eq!(list.matches(" - *").count(), REGIONS.len());
     }
 
     /// The four sentences differ where they must: the friction reach's says what the run

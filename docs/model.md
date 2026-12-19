@@ -2235,11 +2235,12 @@ shares of the pair and the twist, each within its own box. The
 friction's total and the body's motion are determinate; a pad's own
 `contact_friction` is one admissible split.
 
-**Where the step cannot settle them yet.** Four configurations of
+**Where the step cannot settle them yet.** Five configurations of
 contacts, and of a law's contact, have no rigid answer the step can
 always find, and a run of them may stop with "the step does not
-converge" (GitHub #19, #21, #23, #29). Since 1.24.0 the regularized
-step ("The step") finishes the first two, #19's jam and #21's cup, and
+converge" (GitHub #19, #21, #23, #29 and, since 1.27.0, #44's cam and
+seat). Since 1.24.0 the regularized step ("The step") finishes the
+first two, #19's jam and #21's cup, and
 the patch ("Coplanar contacts, one patch") settles the third and
 fourth rigidly where their contacts are on one body pair (#23's tote on
 its tray, #29's can on two fixed faces: their minimal scenes run, and
@@ -2263,8 +2264,8 @@ not from others (#29's re-cut, started from other places along its
 shelf, stopped from some on the door's row after the handover or as the
 door swung open, and ran from the rest: a limit of the door's own rows,
 recorded with the starts in 1.27.0's record, not of the handover).
-The design check names the first three at the lay, a
-WARN in the `stop` class (the law's in the `law` class), and none says
+The design check names each of the five at the lay, a
+WARN in the `stop` class (the laws' in the `law` class), and none says
 whether the run will meet it; since 1.24.0 each says what the
 regularized fallback does there and names `tendons.settings.strict`
 ("The design check", "The WARNs at the lay that name `strict`"):
@@ -2335,6 +2336,26 @@ regularized fallback does there and names `tendons.settings.strict`
   two planes cross inside both extents
   (#29's plate turned 1e-4 rad to cross the shelf 0.2 mm before its
   border ran), or no friction on either contact.
+- *A law and a contact both closed on one coordinate at the lay* (region
+  `law NAME|contact CONTACT: both closed`, since 1.27.0): a law whose gap
+  at the lay is within `solver.stop_past` (1e-6) in its follower's unit,
+  beside a contact whose gap is within it too and whose normal moves the
+  law's follower coordinate: a cam holding a gate on its seat where the
+  seat is a contact. Two normal rows then hold one coordinate, one fixed
+  by the other, so their split is the step's least-norm one and a row
+  whose share passes through zero flips its branch; the regularized
+  fallback leaves normal rows rigid, so it cannot take that stall
+  (#44's cam dispenser stopped in its first step on 1.25.0, both of its
+  attempts' worst rows the law's and the contact's). Whether a given lay
+  stops is not judged: the design fixture `tests/design/law/closed_beside`
+  (a hinged gate on its seat, the law and the contact both with friction)
+  runs to its end, at the cost of a rescue, more halvings and ten times
+  or more the least-norm directions of its peer
+  `tests/design/law/closed_beside_open`, the seat laid twice
+  `solver.stop_past` (1e-6) m below the gate, which is not warned. The
+  way round it: one of the two holds the follower at the lay, a clearance
+  under the seat (#44's scene kept a millimetre) or the law's table clear
+  of the follower where the seat holds it.
 
 **What it writes.** `tendon.npz`'s `contact_normal` (N),
 `contact_friction` (N, the friction on body a as a world vector),
@@ -2373,6 +2394,9 @@ the can strikes it),
 `the_handover_rule_warns_where_the_ladder_case_stops_and_not_where_it_runs`
 (the design check's handover WARN on the same variants: the gaps that
 stop warned, the runs not),
+`a_law_and_a_contact_closed_together_are_warned_and_their_peer_is_not`
+(a law and a contact both closed on a gate at the lay: warned, and its
+step's least-norm directions and halvings against its open peer's),
 `tests/ladders/contact_coplanar_twist/` and
 `tests/ladders/contact_coplanar_mixed_mu/` (a
 tote held by its pads' twist under one couple and spun under a larger,
@@ -5058,7 +5082,8 @@ The classes, each with its rule:
   `design.gravity_tolerance` (0.05) of `design.gravity_standard` (9.81)
   m/s^2; a span longer than `design.span_most` (10) m.
 
-**The WARNs at the lay that name `strict` (1.24.0).** Four WARNs
+**The WARNs at the lay that name `strict` (1.24.0).** Five WARNs (the
+fifth since 1.27.0)
 judge a configuration the rigid step may not settle ("Regularized
 friction"), and since 1.24.0 each ends its reason with what the
 regularized fallback does there and names `tendons.settings.strict`, as
@@ -5069,15 +5094,18 @@ other, a loop laid at a dead point with a stuck friction on it (`loop
 PINS: friction of ELEMENT`, GitHub #22), is retired, since 1.24.0's
 determined-row rule settles its dead point rigidly, no step regularized,
 `strict` or not. The others are the holding jam (`law NAME: holding jam`,
-#19), the friction faces (`contacts A|B: friction faces`, #21) and the
-handover (`contacts A|B: handover`, #29). What each says is what its
+#19), the friction faces (`contacts A|B: friction faces`, #21), the
+handover (`contacts A|B: handover`, #29) and, since 1.27.0, a law and a
+contact both closed on one coordinate (`law NAME|contact CONTACT: both
+closed`, #44's cam and seat). What each says is what its
 fixture's run does. A stall in friction rows (the jam, the friction
 faces) is one the fallback takes: the reason says the
 run solves that step again with every friction row on a smooth law and
 counts it, its answer near that step the regularized one (a regularized
 step that fails too stops the run, both attempts named),
 and that `strict` true stops it there instead. A stall in normal rows
-(the coplanar pads, the handover) is one it does not: the reason says
+(the coplanar pads, the handover, the law and the contact both closed)
+is one it does not: the reason says
 the fallback leaves those rows rigid, so the run can still stop there
 with or without `strict`, both attempts named (#23's minimal stopped
 so until 1.24.0's patch; the two WARNs then left what the patch settles
@@ -5104,6 +5132,9 @@ Proved by: `each_class_triggers_and_just_does_not`,
 `the_coplanar_pads_and_the_handover_run_and_are_not_warned` (the fixtures
 `tests/design/contact/coplanar_four` and `tests/design/contact/handover`
 run, unwarned, laid and under `strict`),
+`a_law_and_a_contact_closed_together_are_warned_and_their_peer_is_not`
+(the fixtures `tests/design/law/closed_beside` and
+`tests/design/law/closed_beside_open`),
 `the_table_names_each_finding`, `check_refuses_when_enforced`,
 `a_free_body_nothing_holds_is_warned_and_one_its_child_holds_is_not` (and
 the fixtures `tests/design/free_body/loose`,
