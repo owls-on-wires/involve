@@ -919,7 +919,19 @@ its length `l`, as a pitch walks it) adds the lean's share,
 cord's `M / radius` is the limit as `EA` grows. A drum drawn for a lever
 `R` at a pitch has `radius = sqrt(R^2 - (pitch / (2 pi))^2)`, so
 `xs = R`; with its load hung plumb under the take-off where it holds
-(`d = 0` there), its holding tension is the flat drum's at `R`.
+(`d = 0` there), its holding tension is the flat drum's at `R`. `d` is
+signed: the take-off's place along the drum's `axis` less the far end's,
+so a far end displaced toward -`axis` gives a positive `d`, and with a
+positive `pitch` (signed along the same `axis`) the lean adds to `M`. A
+cord laid at a `pretension` T0 keeps its laid strain `e0 = T0 / EA` on
+the drum, so a radian pays out `xs / (1 + e0)` of rest length and, with
+it, the strain energy that rest length holds, `T0^2 / (2 EA)` a metre of
+it:
+`M = xs (T + T^2 / (2 EA) + T0^2 / (2 EA)) / (1 + e0) + T (pitch / (2 pi)) d / l`,
+the laid-at-rest form at `e0 = 0`, and `M = xs T` while the span holds
+its laid tension. Neither the laid-at-rest form with the arm `xs / (1 +
+e0)` nor `T xs (1 + e) / (1 + e0)` is it (GitHub #44: each misses a
+pretensioned lay by more than a thousandth).
 
 What comes off: wound past the anchor (the wound length below minus
 `solver.tangent_tol` (1e-13) m) or a neighbour on or inside the circle
@@ -1138,7 +1150,10 @@ a rising load, at its tensioner's grip); `t_1_capstan_120_0_1` (full tier),
 `a_damped_cord_relaxing_over_a_node_runs`; a drum's static tension:
 `every_ladder_case_holds` on `tests/ladders/winch_stall` (a motor's
 stall on a drum wound at a pitch, drawn for its lever and hung plumb at
-the stall, its span leaning on the lift);
+the stall, its span leaning on the lift),
+`a_drum_laid_at_a_pretension_holds_its_derived_moment` (a drum held
+still, its cord laid at rest, at a pretension, and at the pretension
+leaning along the axis, each the derived moment);
 `a_belt_runs_on_with_a_pulley_carried_along_its_axis` (a belt's pulley on a carriage along its axis).
 
 ## Friction at a joint
@@ -3290,6 +3305,16 @@ inertia's share included, so the step after a catch books
 is a catch when the band is seated at its end and, at its start, open
 or closing at a rate the seated rows do not leave (two edges' tolerance
 and the angle's rounding over the step); a backlash of zero has none.
+Where a drive gives `body_a`, the drive's work on a catch step still
+carries the loss's factor: catching `body_b` (inertia J, with whatever
+it drives) from rest to w, the drive does `(1 + c) J w^2` and `slide`
+books none of it, so `balance` holds `(1/2 + c) J w^2`, the catch's `J
+w^2 / 2` and the mesh's `c J w^2`, which is in no account (GitHub #44).
+A drive's corner on a mesh already seated (a table restarting with the
+teeth in contact) is not a catch: its step books `c` times the impulse
+it passes, `c J w2 (w2 - w1)` from w1 to w2 (`c J w^2` from rest), in
+`slide` and `coupling_loss`, and `balance` holds only the step's own
+`J (w2 - w1)^2 / 2`.
 A new account would have changed the record every run
 writes, so the mesh's loss joins the account the joints' friction
 already keeps.
@@ -3446,6 +3471,9 @@ Proved by: `every_ladder_case_holds` (the coupling cases:
 and `a_loss_row_stalled_at_its_boxs_corner_names_the_corner` (a
 self-locking mesh driven past its hold),
 `a_coupling_at_backlash_zero_is_the_equality_and_takes_no_least_norm_direction`,
+`a_tables_catch_through_a_lossy_mesh_leaves_its_loss_in_balance` (a
+table's catch through a lossy mesh and its corner on the seated mesh,
+each step's books against the derived shares),
 `a_couplings_jacobian_blocks_are_their_rows_central_difference_in_each_piece`,
 `a_coupling_rack_written_slide_first_is_the_same_mesh`,
 `a_couplings_row_is_in_the_rescues_sig_and_fixed_reach` (the

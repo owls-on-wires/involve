@@ -4481,3 +4481,171 @@ fn a_table_driven_screws_thread_reads_n_without_the_drives_force() {
     );
     assert!(textbook > want_drive);
 }
+
+/// A drum held still by a `velocity` drive at 0 (the drive is its holding moment), a 0.1 kg
+/// load hung from it on a vertical slide at `y` along the drum's axis, its cord laid at
+/// `pretension` (N; 0 at rest), run until it settles.
+fn drum_held(pretension: f64, y: f64) -> String {
+    format!(
+        r#"{{"involve_scene": 3,
+ "bodies": [{{"name": "Drum", "kind": "driven", "axis": [0, 1, 0], "mass": 0.05}},
+  {{"name": "W", "kind": "slide", "position": [0.01, {y}, -0.2], "mass": 0.1, "axis": [0, 0, -1]}}],
+ "drives": [{{"body": "Drum", "type": "velocity", "velocity": 0}}],
+ "scenario": {{"duration": 2.0, "output_rate": 10}}, "solver": {{"mode": "tendon"}},
+ "tendons": {{"cables": [{{"name": "c", "EA": 200.0, "diameter": 0.0005, "damping": 0.02,
+  "pretension": {pretension},
+  "nodes": [{{"type": "drum", "body": "Drum", "point": [0, 0, 0], "axis": [0, 1, 0],
+              "radius": 0.01, "pitch": 0.002, "wound": 3.0}},
+            {{"type": "end", "body": "W", "point": [0, 0, 0]}}]}}]}}}}"#
+    )
+}
+
+/// Rung AM.15 (GitHub #44's item 1, triage 0050): "Its static tension" for a cord laid at a
+/// `pretension`, strain `e0 = T0 / EA`: the wound cord keeps `e0`, so a radian pays out
+/// `xs / (1 + e0)` of rest length and the energy `T0^2 / (2 EA)` a rest length with it, and
+/// `M = xs (T + T^2 / (2 EA) + T0^2 / (2 EA)) / (1 + e0) + T (pitch / (2 pi)) d / l`, `d` the
+/// take-off's place along `axis` less the far end's.  At `e0 = 0` it is the page's laid-at-rest
+/// form.  Held on three lays of one drum (at rest, at a pretension, and at the pretension with
+/// the load moved along the axis so the span leans, d > 0), each settled, the holding moment
+/// the drive's: the form to 1e-9 of M, the laid-at-rest form with the arm `xs / (1 + e0)` (one
+/// of #44's two fits) missing the pretensioned lay by more than a thousandth, and the lean
+/// adding to M.
+#[test]
+fn a_drum_laid_at_a_pretension_holds_its_derived_moment() {
+    let (ea, radius, pitch, t0) = (200.0, 0.01, 0.002, 2.0);
+    let cz = pitch / std::f64::consts::TAU;
+    let xs = f64::hypot(radius, cz);
+    let mut held = Vec::new();
+    for (name, pre, y) in [
+        ("model_drum_rest", 0.0, 0.0),
+        ("model_drum_pre", t0, 0.0),
+        ("model_drum_lean", t0, -0.03),
+    ] {
+        let ran = run_scene(name, &drum_held(pre, y));
+        let (tension, span) = (ran.last("tension")[0], ran.last("length")[0]);
+        let moment = -ran.last("drive")[0];
+        let e0 = pre / ea;
+        // the take-off at y 0 (wound 3 rad from an anchor laid at 0), the far end at y
+        let d = -y;
+        let form = xs * (tension + tension * tension / (2.0 * ea) + pre * pre / (2.0 * ea))
+            / (1.0 + e0)
+            + tension * cz * d / span;
+        let fit = xs / (1.0 + e0) * (tension + tension * tension / (2.0 * ea));
+        println!(
+            "{name}: T {tension:.9} N, M {moment:.9e} N m, the form {form:.9e}, the arm's fit \
+             {fit:.9e}"
+        );
+        assert!(
+            (moment - form).abs() <= 1e-9 * moment,
+            "{name}: M {moment} against {form}"
+        );
+        // #44's other fit, the arm at the span's strain
+        let fit_strain = tension * xs * (1.0 + tension / ea) / (1.0 + e0);
+        if name == "model_drum_pre" {
+            assert!((moment - fit).abs() > 1e-3 * moment, "{name}: {fit}");
+            assert!(
+                (moment - fit_strain).abs() > 1e-3 * moment,
+                "{name}: {fit_strain}"
+            );
+        }
+        held.push((moment, tension));
+    }
+    // the lean adds: more than the same pretension's square span
+    assert!(held[2].0 > held[1].0, "{held:?}");
+}
+
+/// Rung AM.15 (GitHub #44's item 3, triage 0050): at a catch of a lossy mesh whose `body_a` a
+/// table gives, the drive does the catch's work with the loss's factor, `(1 + c) J w^2`, and
+/// `slide` books none of it, so `balance` holds `(1/2 + c) J w^2`: the catch's `J w^2 / 2` and
+/// the mesh's `c J w^2`, the latter in no account.  `tests/ladders/coupling_catch_loss` (a
+/// crank on an `angle` table catching a sash through its backlash, efficiency 0.8, so c =
+/// 1 / 0.8 - 1) with the sash's joint friction taken out, so nothing else books: past the
+/// catch, at the sash's steady rate w, `kinetic` is `J w^2 / 2`, `in` is `(1 + c) J w^2`
+/// and `balance` `(1/2 + c) J w^2`, each to a thousandth of `J w^2` (the crank's own kinetic
+/// energy, 7.7e-5 J at its table's rate, is within it), `slide` under a micro-joule.
+#[test]
+fn a_tables_catch_through_a_lossy_mesh_leaves_its_loss_in_balance() {
+    let raw = std::fs::read_to_string(root().join("tests/ladders/coupling_catch_loss/scene.json"))
+        .unwrap();
+    let scene = loads(&raw).unwrap();
+    let get = |j: &Json, path: &[&str]| -> f64 {
+        let mut x = j;
+        for k in path {
+            x = match (k.parse::<usize>(), x) {
+                (Ok(i), Json::Array(v)) => &v[i],
+                _ => x.get(k).unwrap(),
+            };
+        }
+        x.as_f64().unwrap()
+    };
+    // the sash: its inertia about its hinge's axis (z), its own and its mass's at the com
+    let mass = get(&scene, &["bodies", "3", "mass"]);
+    let (cx, cy) = (
+        get(&scene, &["bodies", "3", "com", "0"]),
+        get(&scene, &["bodies", "3", "com", "1"]),
+    );
+    let inertia = get(&scene, &["bodies", "3", "inertia", "2", "2"]) + mass * (cx * cx + cy * cy);
+    let c = 1.0 / get(&scene, &["tendons", "couplings", "0", "efficiency"]) - 1.0;
+    // the sash's joint friction taken out: the case's `joints` entry
+    let (from, to) = (
+        raw.find("\"joints\"").unwrap(),
+        raw.find("\"couplings\"").unwrap(),
+    );
+    let text = format!("{}{}", &raw[..from], &raw[to..]);
+    let ran = run_scene("model_catch_loss", &text);
+    let names = ran.names("energy");
+    let col = |k: &str| {
+        let i = names.iter().position(|n| n == k).unwrap();
+        ran.last("energy")[i]
+    };
+    let w = ran.last("v")[1];
+    let jw2 = inertia * w * w;
+    let (kinetic, input, balance, slide) =
+        (col("kinetic"), col("in"), col("balance"), col("slide"));
+    println!(
+        "J {inertia} kg m^2, c {c}, w {w:.9} rad/s: kinetic {kinetic:.6} (J w^2 / 2 {:.6}), in \
+         {input:.6} ((1 + c) J w^2 {:.6}), balance {balance:.6} ((1/2 + c) J w^2 {:.6}), slide \
+         {slide:.3e}",
+        jw2 / 2.0,
+        (1.0 + c) * jw2,
+        (0.5 + c) * jw2
+    );
+    assert!((kinetic - jw2 / 2.0).abs() <= 1e-3 * jw2, "{kinetic}");
+    assert!((input - (1.0 + c) * jw2).abs() <= 1e-3 * jw2, "{input}");
+    assert!((balance - (0.5 + c) * jw2).abs() <= 1e-3 * jw2, "{balance}");
+    assert!(slide.abs() < 1e-6, "{slide}");
+
+    // the corner: the table at a fifth of its rate to half its time (the catch at that rate,
+    // the mesh then seated), then at its rate; the corner's step books `c J w2 (w2 - w1)` in
+    // `slide` and leaves `J (w2 - w1)^2 / 2` in `balance`
+    let rows = scene.get("drives").unwrap();
+    let Json::Array(drives) = rows else { panic!() };
+    let last = get(&drives[0], &["angle", "1", "1"]);
+    let slow = last / 5.0;
+    let half = slow / 2.0;
+    let cornered = text.replacen(
+        &format!("{last}"),
+        &format!("{half}\n    ],\n    [\n     1,\n     {}", half + last / 2.0),
+        1,
+    );
+    let cornered = cornered.replacen("     1,\n     ", "     0.5,\n     ", 1);
+    let ran = run_scene("model_corner_loss", &cornered);
+    let names = ran.names("energy");
+    let at = |f: usize, k: &str| ran.row("energy", f)[names.iter().position(|n| n == k).unwrap()];
+    let (w1, w2) = (ran.row("v", 490)[1], ran.row("v", 520)[1]);
+    let dslide = at(520, "slide") - at(490, "slide");
+    let dbalance = at(520, "balance") - at(490, "balance");
+    let (want_slide, want_balance) = (
+        c * inertia * w2 * (w2 - w1),
+        inertia * (w2 - w1) * (w2 - w1) / 2.0,
+    );
+    println!(
+        "the corner: w {w1:.6} to {w2:.6} rad/s: slide {dslide:.6} (c J w2 (w2 - w1) \
+         {want_slide:.6}), balance {dbalance:.6} (J (w2 - w1)^2 / 2 {want_balance:.6})"
+    );
+    assert!((dslide - want_slide).abs() <= 1e-3 * want_slide, "{dslide}");
+    assert!(
+        (dbalance - want_balance).abs() <= 1e-2 * want_balance,
+        "{dbalance}"
+    );
+}
