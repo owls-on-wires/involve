@@ -27,10 +27,11 @@
 //! ends in the world (the same evaluation's poses at its points, as the
 //! solver's own `spring_ends` reads them), its length, its rest length (a
 //! spring's or a bumper's `l0` as the lay set it; a magnet and a damper have
-//! none) and its tension, the npz's sign: positive a pull, a bumper's push
-//! negative, a damper's zero (no rate at the lay).  So `length` and
-//! `tension` are `spring_length` and `spring_force`, or `force_law_length`
-//! and `force_law_force`, at frame 0 (`crates/involve/tests/lay.rs`).
+//! none) and its tension, the npz's sign: positive a pull, a push negative
+//! (a compressed spring, a bumper), a damper's zero (no rate at the lay).
+//! So `length` and `tension` are `spring_length` and `spring_force`, or
+//! `force_law_length` and `force_law_force`, at frame 0
+//! (`crates/involve/tests/lay.rs`).
 //! Joint springs are not here: they have no line and no length.
 //!
 //! **The keys** of `--json`'s document ([`KEYS`]) are written in `involve
