@@ -789,7 +789,8 @@ pub fn rescue_note(rescued: usize, smoothed: usize) -> String {
 /// - the run's largest creep (`SoftLog::largest`) and its row, beside the bound `SOFT_CREEP`,
 ///   or that no row crept;
 /// - (AM.13) where that creep passes `SOFT_CREEP`, a line saying so, by how many times, with
-///   the row's largest load share while it crept (the share `s` the bound is written in:
+///   the row's largest load share while it crept, to six digits or as `1 - x` where those
+///   round to one (the share `s` the bound is written in:
 ///   `SOFT_CREEP s / sqrt(1 - s^2)`, past the bound for `s` over `1/sqrt(2)`); 0047's control
 ///   printed a 0.00092 m creep beside its 1e-06 m bound and said nothing;
 /// - (AM.13) one line per softened row (`SoftLog::rows`, in the order first met): its
@@ -834,6 +835,14 @@ pub fn soft_notes(regularized: usize, log: &involve_tendon::solver::SoftLog) -> 
     );
     let mut lines = vec![count, creep];
     if let Some(b) = largest.filter(|b| b.creep > delta) {
+        // the share to six digits, or its distance from the bound where those round to 1
+        // (0047's control: 0.9999997, which `%.6g` prints as `1`)
+        let six = py_format_g(b.share, 6);
+        let share = if six == "1" {
+            format!("1 - {}", g(1.0 - b.share))
+        } else {
+            six
+        };
         lines.push(format!(
             "largest creep past its bound: {} m is {} times {} m, the load of {} at up to {} \
              of its bound while it crept (the creep grows as s / sqrt(1 - s^2), s the load's \
@@ -842,7 +851,7 @@ pub fn soft_notes(regularized: usize, log: &involve_tendon::solver::SoftLog) -> 
             g(b.creep / delta),
             g(delta),
             b.row.said(),
-            py_format_g(b.share, 6)
+            share
         ));
     }
     for b in &log.rows {
@@ -1398,6 +1407,13 @@ mod tests {
         );
         assert!(
             notes[8].contains("\"floor\": 5644 steps, slip at its bound 0 m"),
+            "{notes:?}"
+        );
+        // a share that six digits round to 1 is said as its distance from the bound
+        run.solver.soft_log.rows[1].share = 1.0 - 3e-7;
+        let notes = run_notes(&run, &route, 0.0);
+        assert!(
+            notes[6].contains(" at up to 1 - 3e-07 of its bound while it crept"),
             "{notes:?}"
         );
     }

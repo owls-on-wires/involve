@@ -643,7 +643,8 @@ where no row was held below its bound), since 1.27.0 where that creep
 passes the bound `largest creep past its bound: C m is X times 1e-06 m, the
 load of the K row of E at up to S of its bound while it crept (the creep
 grows as s / sqrt(1 - s^2), s the load's share, past the bound for s over
-1/sqrt(2))` (S the largest `|f| / B` of a step in which the row crept), and
+1/sqrt(2))` (S the largest `|f| / B` of a step in which the row crept, to
+six digits, or `1 - x` where those round to one), and
 since 1.27.0 one line per row the fallback softened (a row that carried a
 bound in a regularized step), in the order first met, `regularized the K
 row of E: N steps, slip at its bound P m, creep below it C m` (N its
