@@ -1539,7 +1539,11 @@ its stop with its latch), not for a joint's: a slide's `drag` held
 against a stop keeps its least-norm split with the stop's force, as
 before 1.24.0. Before it, each of these stuck rows repeated a rate and
 the step took a least-norm direction, or stopped where the load moved: a
-turnstile's head pressed on a face with a drag behind a coupling, a tape
+turnstile's head pressed on a face by one contact with a drag on the
+counter its coupling turns (`tests/ladders/contact_drag_held`; a hub
+whose several arms press on one face body is not among them, since its
+contacts share their two bodies and keep their friction's stick, so its
+steps still take least-norm directions, "The step"), a tape
 dispenser's lever held by its stop, its latch's normal and the latch's
 stuck friction, #22's crank-rocker at its dead point under a stuck pad,
 a worm turntable's worm with a drag on its table, a bicycle's wheel
@@ -4211,6 +4215,19 @@ every equation balances there, by Newton's method.
   (1e-13) times the largest), the step takes the least-norm direction: a
   seated stop and a stuck friction on one joint share their load where
   the last step left it. These are counted as "least-norm directions".
+  The determined-row rule ("Friction at a joint", since 1.24.0) settles
+  the stuck rows whose rate the other rows fix, and four kinds of rows
+  still take them (checked against the rule's code at 1.27.0, GitHub
+  #44): two or more contacts between the same two bodies (a tote on
+  three pads, a cup in two faces, a hub's arms on one face), whose
+  friction keeps its stick; a joint's `drag` or a mesh's loss beside an
+  engaged stop, which fixes a contact's rate and not a joint's; rows
+  still singular once the rule has run, a loop at its dead point
+  (`loop_singular`); and a seated coupling, law or stop, or a contact's
+  normal, holding what other rows already hold (a law and a contact
+  closed on one coordinate, "Contacts"). No output names the rows that
+  took them: `involve run`'s count is the step's alone, and a run whose
+  results hold with a count beside them is not wrong for it.
 
 A step that fails even at the floor, in the rescue and regularized, stops the run: every file is written
 with the frames up to the last whole one, `involve run` exits 1 with
@@ -4389,6 +4406,10 @@ moves such a run mid-run is the mechanism's sensitivity, not a change of
 the solver's.
 
 Proved by: `the_step_defaults_are_the_solvers`,
+the least-norm directions that remain:
+`a_body_on_three_friction_pads_takes_least_norm_steps`,
+`a_least_norm_step_is_a_loop_singular_on_every_loop_whatever_row_made_it`,
+`a_law_and_a_contact_closed_together_are_warned_and_their_peer_is_not`;
 `tests/ladders/coupling_idle_band/` (the two-speed
 gearbox's gears at their bands' edges, no step halved), `tests/ladders/law_pin_lay/` (GitHub #25's law held closed beside a pin laid open, no step
 halved), `tests/ladders/contact_dog_catch/` (GitHub #28's dog clutch caught after tens of radians, its contact row
