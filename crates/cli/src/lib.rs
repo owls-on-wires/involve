@@ -2072,8 +2072,9 @@ fn run_into(
 /// `SoftLog::vt`) and (rung AM.13) the rigid attempt's worst row at that step, its kind
 /// (`rigid_row`) and its element (`rigid_element`), each its words joined by `_` with the
 /// quotes dropped, left out where that attempt named none.  Made here rather than among the
-/// monitors' events (`involve_monitors::RouteMonitor`), which read the frames: the solver books the step
-/// (`involve_tendon::solver::SoftLog`), and the run inserts the event in time order.
+/// monitors' events (`involve_monitors::RouteMonitor`), which read the frames: the solver
+/// books the step (`involve_tendon::solver::SoftLog`), and the run inserts the event in time
+/// order.
 #[must_use]
 pub fn soft_event(log: &involve_tendon::solver::SoftLog) -> Option<involve_monitors::Event> {
     use involve_monitors::Value;

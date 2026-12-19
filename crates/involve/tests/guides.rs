@@ -2071,7 +2071,7 @@ fn an_open_mesh_is_offered_no_shape() {
 }
 
 /// Rung AM.15 (GitHub #44's item 5, triage 0050): a rectangle `involve guides` prints is
-/// written from a corner, its `u0` and `v0` 0, so its `point` is that corner and not its
+/// written from a corner, its `u0` and `v0` zero, so its `point` is that corner and not its
 /// centre, as `docs/cli.md` (the help) and the format's `guide_a` row say.  On a box (the
 /// design fixture `law/closed_beside`'s gate, its six faces whole rectangles) each printed
 /// rectangle's `point` and its far corner, `point + u1 u + v1 (normal x u)`, are vertices of
