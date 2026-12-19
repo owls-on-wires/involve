@@ -5,7 +5,11 @@
 //! cargo run --release -p involve-golden --bin regen-golden -- \
 //!     --rung LABEL --cause "the Newton direction in Involve's own arithmetic" \
 //!     [--dry-run] [--before DIR] [--bin PATH] [--jobs N]
+//! cargo run --release -p involve-golden --bin regen-golden -- --dry-run
 //! ```
+//!
+//! A dry run writes nothing, so `--rung` and `--cause` (which only the
+//! bookkeeping line uses) may be left out of it.
 //!
 //! It runs the 58 golden runs from `tests/golden/` and the eight smoke runs
 //! (their outputs under `tests/golden/smoke/`, their scenes the golden
@@ -59,7 +63,7 @@ struct Args {
     jobs: usize,
 }
 
-const USAGE: &str = "usage: regen-golden --rung NAME --cause TEXT [--dry-run] [--before DIR] [--bin PATH] [--jobs N]";
+const USAGE: &str = "usage: regen-golden (--rung NAME --cause TEXT | --dry-run) [--before DIR] [--bin PATH] [--jobs N]";
 
 fn args() -> Result<Args, String> {
     let mut a = Args {
@@ -91,10 +95,17 @@ fn args() -> Result<Args, String> {
             other => return Err(format!("unknown argument {other:?}\n{USAGE}")),
         }
     }
-    if a.rung.is_empty() || a.cause.is_empty() {
+    // a dry run writes no bookkeeping line, so it needs neither (rung AN.2:
+    // `regen-golden --dry-run` alone is the check that a change moved nothing)
+    if !a.dry_run && (a.rung.is_empty() || a.cause.is_empty()) {
         return Err(format!(
-            "--rung and --cause are required: the bookkeeping line names them\n{USAGE}"
+            "--rung and --cause are required but for --dry-run: the bookkeeping line names them\n{USAGE}"
         ));
+    }
+    for v in [&mut a.rung, &mut a.cause] {
+        if v.is_empty() {
+            *v = "(none given: a dry run)".to_string();
+        }
     }
     Ok(a)
 }
