@@ -1490,10 +1490,11 @@ gap read to the same floor, its found points' and its coordinates'
 doubles over the step, carried onto the friction's rate through the
 rows' share of it (a loop's pins and slots add no resolution of their
 own, their precision being the loop's singular bound, so a rate a loop
-alone fixes keeps the stick's reach and the floor). The stick's reach shrinks with the step and the rate
-the fixing rows leave at rest does not, so at a fine step the rule read
-that roundoff's sign and the friction took its bound one way, nothing
-or its bound the other way frame by frame (a sear's hold at a fine step,
+alone fixes keeps the stick's reach and the floor). The stick's reach
+shrinks with the step and the rate the fixing rows leave at rest does
+not, so at a fine step the rule read that roundoff's sign and the
+friction took its bound one way, nothing or its bound the other way
+frame by frame (a sear's hold at a fine step,
 GitHub #34, its push changing with it); judged against the fixing rows'
 floor, the hold reads the same at every step. Their Newton tolerance is
 not counted: a hold creeps within it with a direction, and the friction
@@ -2525,9 +2526,10 @@ contact's drifted gap moved toward the band's edge by at most twice the
 step's resolution on its row),
 `tests/ladders/contact_touch_no_load/` (GitHub #42's pad touching a
 block under no load: its close judged against the engaged row's zero,
-"The events"), `tests/ladders/contact_driven_slip/` (GitHub #36's pad on its drive
-under a pressed block: the friction at its bound against the drive's slip,
-the drive supplying it and the energy's slide its work at every frame),
+"The events"), `tests/ladders/contact_driven_slip/` (GitHub #36's pad
+on its drive under a pressed block: the friction at its bound against
+the drive's slip, the drive supplying it and the energy's slide its work
+at every frame),
 `a_tangent_on_a_given_rate_slips_at_its_bound_against_the_drive`,
 `a_tangent_on_a_given_rate_of_zero_carries_nothing`,
 `a_tangent_on_a_given_rate_is_live_in_the_soft_mode`,
@@ -3427,8 +3429,8 @@ same residual. With the case's drag of 0.003 N m the bound is at
 times the slug (0.296 kg) the bound is at 0.2112924 s and the run stops
 at 0.211293 s, and at an efficiency of 0.2 at 0.2025408 s and 0.202541
 s. A run can slip past the bound and stop at the corner of a later
-catch, or off it with the floor's words, never before the bound: with no friction and a slug of 0.05 kg
-the bound is at 0.2019075 s and the run stops at 0.202250 s. The case's
+catch, or off it with the floor's words, never before the bound: with
+no friction and a slug of 0.05 kg the bound is at 0.2019075 s and the run stops at 0.202250 s. The case's
 own variant without its drag runs to its end, as some others do (0.3 to
 0.45 of efficiency at its slug), but that is the exception: of the
 variants measured with no drag (1.27.0's record), the slug at 0.05 to
@@ -5452,8 +5454,9 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   (GitHub #42); the zero there is above that force and far under the
   catch's. The bound it sets: a contact whose steady load is under
   `gap_hold m / h^2` reads open, so a body resting on a contact by its
-  weight alone reads open at a step under `sqrt(gap_hold / g)`. The first frame's force is zero, so a contact
-  loaded from the start closes at the first frame after it. Judged at the
+  weight alone reads open at a step under `sqrt(gap_hold / g)`. The
+  first frame's force is zero, so a contact loaded from the start closes
+  at the first frame after it. Judged at the
   output frames: a spell shorter than an output interval is not seen.
   Values: `contact` (its name), `gap` (m), and on a close `normal` and
   `friction` (N, the size of its friction vector). These are the frame's
