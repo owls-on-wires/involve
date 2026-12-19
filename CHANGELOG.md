@@ -52,7 +52,7 @@ release up to 1.26.0 is at its tag; the table gives each batch's release:
 | AL | what a scene costs, measured and bounded | 1.26.0 |
 | AM | the makers' fourth round | 1.27.0 |
 
-## 1.27.0 - the makers' fourth round (tag `involve-v1.27.0`, 2026-12-18)
+## 1.27.0 - the makers' fourth round (tag `involve-v1.27.0`, 2026-12-19)
 
 This release answers seventeen defects that makers' scenes found: a project of a hundred mechanisms ran them on 1.25.0, and each was measured again on 1.26.0 before it was changed. Fourteen are fixed and three are bounded by name (#10, #39, #40). Two of the fixes have a measured bound past which a run can still stop: a screw lowering a load heavier than its thread's Painleve mass (#35), and two faces parted by a gap at a handover (#29). Every fix has a ladder case, red on 1.26.0 and green now, or a test. The scene format stays at version 18, with no new scene field. events.csv gains one event, `push_lagged`, and two values on `friction_regularized`, `rigid_row` and `rigid_element`. `motor_stall` no longer writes `current` for a motor with no current line. No `involve limits` key was added.
 
@@ -111,15 +111,16 @@ This release answers seventeen defects that makers' scenes found: a project of a
 - `tools/release.sh` ends every run's log with `release.sh: exit N` and keeps the run's own status. 1.26.0's second release log had no exit line.
 - README, CONTRIBUTING.md (with ISSUES.md for bug reports and requests) and the pages were rewritten for the public repository. STABILITY.md is retired, and `fuzz/README.md` is the crash-class register. This file is condensed to what each release changed.
 - Packed example runs moved: `law_wedge_lock`, `soft_jam` and `soft_cup` (the two new event values), `contact_latch_trip`, `escapement_catch`, `escapement_strike` and `thread_pushed`. `regen-golden --dry-run` moved 0 of 232 digest entries and 0 of 32 smoke files after every change in this release.
-- `regen-golden --dry-run` at the close, on the release binary of 08f65e17 (its print, the per-run lines of 58 golden and 8 smoke runs left out; every smoke file's `q` and `tension` moved 0):
+- Three costs this release's rules put on every step of a scene with many contacts were removed at the close, each the same numbers: the determined rule's rest band (#34) walked every earlier row's combination where a row's share in it is exactly zero, and kept the combinations dense, `n^2 / 2` doubles for `n` rows; the handover (#29) placed two faces for every pair of engaged contacts before asking whether they are on one body; and the contacts' event zero (#42) read the train's masses once a contact a frame. The stress test's largest contacts scene (2688 pins on one face) ran 290,613,001,292 instructions at the first close, 1.0576 of its budget, and runs 275,673,042,774 (1.0033), its peak heap 3,831,076,903 B (7.6e-3 from its measured row) and now 3,802,207,783 B (1.0001 of its budget). Its baseline, re-counted on this host from 1.26.0's commit, read 274,773,586,189 (1e-7 from the budget), so the budgets stand. Each cost was bisected to its commit at 672 pins: the rest band +3.86 %, the handover +2.60 %, the zero +0.65 %.
+- `regen-golden --dry-run` at the close, on the release binary of 14bb8298, the last commit that changes the product's source (its print, the per-run lines of 58 golden and 8 smoke runs left out; every smoke file's `q` and `tension` moved 0):
 
   ```
-  regen-golden: rung AM.19, binary .../target/release/involve (08f65e1740b4), 58 golden runs in 15.2 s, 8 smoke runs in 0.7 s
-  cause: the close of 1.27.0: no golden moves but for a named change
+  regen-golden: rung AM.19, binary .../target/release/involve (14bb82986724), 58 golden runs in 16.0 s, 8 smoke runs in 0.7 s
+  cause: the close: the contacts stress budget restored, no output change
   before: no previous outputs (--before DIR names them); the digests' move alone
-    the digests file's entries that change: 0 of 232 (old binary_commit ed897f57be80, new 08f65e1740b4)
+    the digests file's entries that change: 0 of 232 (old binary_commit ed897f57be80, new 14bb82986724)
     moved: 0 of 32 files
-  dry run: nothing written (the outputs are in .../out/golden/08f65e1740b4)
+  dry run: nothing written (the outputs are in .../out/golden/14bb82986724)
   ```
 
 ### Fixed
