@@ -14,7 +14,7 @@
 //!   cords and the contacts (and the chain family, laid in rows) are read
 //!   at [`NO_BOUND_TO`], past each family's largest measured size under
 //!   [`HEAP_CAP`], so no format bound comes before memory.
-//! - **The largest size under 4 GB**: `tests/scale/at4gb.csv` holds the
+//! - **The largest size under 4 GB**: `tests/fixtures/scale/at4gb.csv` holds the
 //!   peak heap (DHAT's t-gmax, or the same count taken natively by the
 //!   record's `LD_PRELOAD` counter, the two agreeing where both ran) of
 //!   each family's one-step run at the sizes around the cap; this test
@@ -25,7 +25,7 @@
 //!   storage grows faster than the four sizes' floor lets the law see
 //!   (the contacts' law says 8749; the measured size is under a third of
 //!   it).
-//! - **The fitted laws**: `tests/scale/points.csv` holds the counts the
+//! - **The fitted laws**: `tests/fixtures/scale/points.csv` holds the counts the
 //!   record measured (`tools/profile.sh` at both `scalegen::DURATIONS`,
 //!   callgrind and DHAT, on 1.25.0's source); this test fits each family's
 //!   instructions per step, fixed instructions and peak heap to `a N^b`
@@ -47,7 +47,7 @@
 //!   one step at its largest size (`stress_size`: `at4gb.csv`'s largest
 //!   one-step size whose heap keeps `SCALE_MARGIN` clear of the cap), its
 //!   instructions counted by the CPU's own counter and its peak heap by
-//!   AL.3's DHAT-equal counter (`tests/scale/counters/`), both held to the
+//!   AL.3's DHAT-equal counter (`tests/fixtures/scale/counters/`), both held to the
 //!   family's `[scale.*]` budget in `tests/budgets.toml`, never its wall
 //!   time:
 //!
@@ -92,7 +92,7 @@ const HEAP_CAP: f64 = lim::SCALE_HEAP_UNDER as f64;
 /// The size at which the chain's, the drum's and the contacts' texts are
 /// read to show that no format bound comes before memory: 2^14, above
 /// each family's largest measured size under [`HEAP_CAP`]
-/// (`tests/scale/at4gb.csv`; `the_largest_size_under_4_gb` holds it) and
+/// (`tests/fixtures/scale/at4gb.csv`; `the_largest_size_under_4_gb` holds it) and
 /// above the heap law's size.  Not higher: the reader's time
 /// grows faster than N (AL.3 measured the three texts read and validated
 /// in about 6 s at 2^14 and 233 s at 2^16), a finding of the record.
@@ -262,9 +262,15 @@ impl Point {
     }
 }
 
-/// `tests/scale/points.csv`, a row a measured size.
+/// The scale ladder's committed measurements and its two counters (rung
+/// AN.1 moved them from `tests/scale/` under `tests/fixtures/`).
+fn scale_dir() -> PathBuf {
+    involve_testkit::repo_root().join("tests/fixtures/scale")
+}
+
+/// `tests/fixtures/scale/points.csv`, a row a measured size.
 fn points() -> Vec<Point> {
-    let path = involve_testkit::repo_root().join("tests/scale/points.csv");
+    let path = scale_dir().join("points.csv");
     let text = std::fs::read_to_string(&path).unwrap();
     let mut lines = text.lines().filter(|l| !l.starts_with('#'));
     assert_eq!(
@@ -420,7 +426,7 @@ fn the_fitted_laws() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// One run of `tests/scale/at4gb.csv`: a family's scene at a size, run for
+/// One run of `tests/fixtures/scale/at4gb.csv`: a family's scene at a size, run for
 /// `steps` steps writing `frames` frames, its peak heap and its RSS.
 #[derive(Debug)]
 struct Peak {
@@ -433,9 +439,9 @@ struct Peak {
     tool: String,
 }
 
-/// `tests/scale/at4gb.csv`, a row a run.
+/// `tests/fixtures/scale/at4gb.csv`, a row a run.
 fn peaks() -> Vec<Peak> {
-    let path = involve_testkit::repo_root().join("tests/scale/at4gb.csv");
+    let path = scale_dir().join("at4gb.csv");
     let text = std::fs::read_to_string(&path).unwrap();
     let mut lines = text.lines().filter(|l| !l.starts_with('#'));
     assert_eq!(
@@ -472,7 +478,7 @@ const TOOLS_AGREE: f64 = 1e-4;
 
 /// Each family's largest measured size under [`HEAP_CAP`] and the first
 /// over it, from the one-step runs (2 frames, 1 step) of
-/// `tests/scale/at4gb.csv`: the heap rises with N in each family, the two
+/// `tests/fixtures/scale/at4gb.csv`: the heap rises with N in each family, the two
 /// tools agree where both ran (each family has such a size), the size under is below [`NO_BOUND_TO`]
 /// (the mesh's below `faces_most`), so memory is the bound each meets
 /// first; and the frames' heap a body a frame, from the runs that differ
@@ -578,7 +584,7 @@ fn the_largest_size_under_4_gb() {
 /// is under 1e-4).
 const LAYOUTS_AGREE: f64 = 1e-3;
 
-/// The one-step runs of `tests/scale/at4gb.csv` (2 frames, 1 step) of
+/// The one-step runs of `tests/fixtures/scale/at4gb.csv` (2 frames, 1 step) of
 /// `family`, a row a size (the first where two tools measured one), by
 /// size.
 fn one_step(all: &[Peak], family: Family) -> Vec<&Peak> {
@@ -826,10 +832,10 @@ mod staged;
 /// 2e12 instructions), so both are counted natively, each by a counter
 /// the record checked against the valgrind tool:
 ///
-/// - the heap by `tests/scale/counters/peakheap.c` (AL.3's, preloaded):
+/// - the heap by `tests/fixtures/scale/counters/peakheap.c` (AL.3's, preloaded):
 ///   the requested bytes live at once, DHAT's t-gmax, equal to it to the
 ///   byte on seven runs across the families (`at4gb.csv`'s pairs);
-/// - the instructions by `tests/scale/counters/instructions.c`: the user
+/// - the instructions by `tests/fixtures/scale/counters/instructions.c`: the user
 ///   space instructions the CPU retires (`perf_event_open`), every thread,
 ///   the heap counter's own included (about 58 an allocation: at most
 ///   0.13 % here, the contacts' 5.8 M allocations in 2.7e11); they are
@@ -881,7 +887,9 @@ mod stress {
             .map(|d| d.join("cc"))
             .find(|p| p.is_file())
             .unwrap_or_else(|| {
-                panic!("cc is not on PATH (the stress test compiles tests/scale/counters/)")
+                panic!(
+                    "cc is not on PATH (the stress test compiles tests/fixtures/scale/counters/)"
+                )
             })
     }
 
@@ -904,7 +912,7 @@ mod stress {
 
     fn counters() -> &'static (PathBuf, PathBuf) {
         COUNTERS.get_or_init(|| {
-            let src = involve_testkit::repo_root().join("tests/scale/counters");
+            let src = scale_dir().join("counters");
             let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("scale-counters");
             std::fs::create_dir_all(&dir).unwrap();
             let (exe, so) = (dir.join("instructions"), dir.join("peakheap.so"));

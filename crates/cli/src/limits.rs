@@ -1321,10 +1321,10 @@ const EXPORT: &[Constant] = &[
 // one guide), each run for one step writing `SCALE_FRAMES` frames with
 // the start checks on.  Each value is held by a test against the
 // measurement it comes from (`crates/involve/tests/scale.rs`): the
-// largest sizes and their heaps against `tests/scale/at4gb.csv` and the
+// largest sizes and their heaps against `tests/fixtures/scale/at4gb.csv` and the
 // stress test's `[scale.*]` budgets (`tests/budgets.toml`, whose
 // baselines the stress test measures), the exponents against the fits of
-// `tests/scale/points.csv` and `at4gb.csv` to 0.0005 (three decimals), so a re-measurement
+// `tests/fixtures/scale/points.csv` and `at4gb.csv` to 0.0005 (three decimals), so a re-measurement
 // that moves one fails until the constant is moved with it.
 
 /// The peak heap the scale ladder's largest sizes stay under (bytes):
@@ -1388,7 +1388,7 @@ const SCALE: &[Constant] = &[
         "heap_under",
         int64(SCALE_HEAP_UNDER),
         "bytes",
-        "the peak heap each family's largest size below stays under, by at least margin of it: the bytes the run requested from the allocator and held at once, as DHAT counts them (its t-gmax), not the memory the system gave it, which can be less (a block allocated zeroed and left mostly unwritten counts whole here; the contacts' resident memory near their largest size is about half their heap, tests/scale/at4gb.csv's max_rss beside its heap)",
+        "the peak heap each family's largest size below stays under, by at least margin of it: the bytes the run requested from the allocator and held at once, as DHAT counts them (its t-gmax), not the memory the system gave it, which can be less (a block allocated zeroed and left mostly unwritten counts whole here; the contacts' resident memory near their largest size is about half their heap, tests/fixtures/scale/at4gb.csv's max_rss beside its heap)",
         "crates/cli/src/limits.rs: SCALE_HEAP_UNDER",
     ),
     c(
@@ -1409,7 +1409,7 @@ const SCALE: &[Constant] = &[
         "frame_heap",
         int(SCALE_FRAME_HEAP),
         "bytes",
-        "the most heap a written frame added, a body a frame, measured on the chain family's runs that differ in their frames alone (tests/scale/at4gb.csv's frames rows): a run's peak heap is about a family's heap at its size plus this times its bodies times its frames past `frames`, an estimate from the chain alone (the other families' frames rows are not measured); a long run's frames are capped by run.max_memory_default",
+        "the most heap a written frame added, a body a frame, measured on the chain family's runs that differ in their frames alone (tests/fixtures/scale/at4gb.csv's frames rows): a run's peak heap is about a family's heap at its size plus this times its bodies times its frames past `frames`, an estimate from the chain alone (the other families' frames rows are not measured); a long run's frames are capped by run.max_memory_default",
         "crates/cli/src/limits.rs: SCALE_FRAME_HEAP",
     ),
     c(

@@ -188,7 +188,7 @@ pendulums, cords over a drum, contacts on one face, one large mesh) for
 one step at its largest size under 4e9 B of peak heap, and holds its
 instructions and its heap to `tests/budgets.toml`'s `[scale.*]`. At those
 sizes callgrind and DHAT would take hours to days, so both are counted
-natively by the two small C programs under `tests/scale/counters/`, which
+natively by the two small C programs under `tests/fixtures/scale/counters/`, which
 the test compiles with `cc`. The heap is counted by an allocator wrapper
 equal to DHAT's t-gmax to the byte, and the instructions by the CPU's own
 counter (`perf_event_open`, which needs `kernel.perf_event_paranoid` at 2
@@ -199,7 +199,7 @@ The four runs go one at a time (each needs up to 4 GB), and their native
 wall times are printed, never held. The `scale` section of
 `involve limits`, and so `docs/limits.md`, states each family's largest
 size and the powers of N its cost grows by; a fast-tier test holds them
-against the committed measurements under `tests/scale/`.
+against the committed measurements under `tests/fixtures/scale/`.
 
 **The invariant tester** (`crates/involve/tests/invariants.rs`) runs in
 the full tier, a gate step apart from the ladder. It draws `SCENES`
@@ -729,9 +729,9 @@ tests/smoke/        the fast tier's runs
 tests/golden/       the golden runs' scenes and meshes
 tests/ladders/      the ladder's cases
 tests/fixtures/     the files one test each reads: fit/ the fit ladder's cases; format/ a scene
-                    holding every field of the format (the format reference's test)
+                    holding every field of the format (the format reference's test); scale/
+                    the scale ladder's measurements and its two counters
 tests/design/       the design check's fixtures, a pair for each class
-tests/scale/        the scale ladder's measurements and its two counters
 examples/           eight small scenes, one .iscene each with its run, .isim (examples/README.md;
                     tools/run_examples.sh writes the runs), and ladders/: each case of
                     tests/ladders/ packed as a scene with its run (the same script writes both)

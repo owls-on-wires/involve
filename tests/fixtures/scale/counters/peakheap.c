@@ -3,7 +3,7 @@
  * committed at AL.4 for the scale ladder's stress test,
  * crates/involve/tests/scale.rs, which preloads it).  AL.3 found it equal
  * to DHAT's t-gmax to the byte, and its allocations to DHAT's blocks, on
- * seven runs across the four families (tests/scale/at4gb.csv's pairs).
+ * seven runs across the four families (tests/fixtures/scale/at4gb.csv's pairs).
  * Every allocation carries a 16-byte header (its size, and its offset
  * from the block glibc returned, for the aligned ones); the live total
  * is updated on each malloc/calloc/realloc/aligned alloc/free and its

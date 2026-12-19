@@ -481,16 +481,16 @@ fail_at_steps = 8310143
 # -p involve --features budgets --test scale).  Each family of
 # involve_testkit::scalegen run one step (duration the solver's step,
 # output rate its inverse: `frames` frames) at `n`, its largest size in
-# tests/scale/at4gb.csv whose peak heap keeps 3 % of 4e9 B clear
+# tests/fixtures/scale/at4gb.csv whose peak heap keeps 3 % of 4e9 B clear
 # (limits.rs' SCALE_MARGIN), with the start checks on and --no-pack,
 # staged as the budgets above (/tmp/is<ten digits>, an empty
 # environment).
 #
 # These are native counts: callgrind's or DHAT's would take hours to days
-# a run at these sizes.  `heap` is tests/scale/counters/peakheap.c's
+# a run at these sizes.  `heap` is tests/fixtures/scale/counters/peakheap.c's
 # (preloaded): the requested bytes live at once, DHAT's t-gmax, equal to
 # it to the byte on seven runs across the families.  `instructions` is
-# tests/scale/counters/instructions.c's: the user-space instructions the
+# tests/fixtures/scale/counters/instructions.c's: the user-space instructions the
 # CPU retired (perf_event_open, every thread, the heap counter's own
 # included), on the CPU `cpu` names; 0.954 (chain 256), 0.985 (drum 128),
 # 0.980 (contacts 256) and 0.995 (mesh 65536) of callgrind's count of the

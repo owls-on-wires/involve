@@ -1161,7 +1161,7 @@ pub struct Solver {
 /// evaluations beyond the spare is one cable's rows, not a slot a cable: a
 /// `RouteStore` a cable was 632 B a cable all run long, 3.56 MB (9.7e-4)
 /// of the chain's peak at its stress size, against the scale test's 1e-3
-/// agreement with `tests/scale/at4gb.csv` (AL.8's record).
+/// agreement with `tests/fixtures/scale/at4gb.csv` (AL.8's record).
 #[derive(Debug, Default)]
 struct Store {
     /// The drums' Jacobians' rows, and the spare geometry of the cable
@@ -5634,7 +5634,7 @@ impl Solver {
             // until this one is built, as it always was: released first, it would take one n x n
             // Newton matrix off the peak (the contacts family's at N = 256 fell from 38,378,840
             // to 27,756,966 B, AL.8's record), which moves the scale ladder's measured heaps
-            // (tests/scale/at4gb.csv) and is left to a rung that re-measures them.  Replaced, its
+            // (tests/fixtures/scale/at4gb.csv) and is left to a rung that re-measures them.  Replaced, its
             // storage goes to the store (rung AL.8, `Store`) at the point it was freed.
             match self.system(&xn, ctx) {
                 Ok((rn, jn, evn)) => {

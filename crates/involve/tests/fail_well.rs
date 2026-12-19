@@ -1223,8 +1223,8 @@ fn a_scene_of_one_mesh_is_said_to_have_one_mesh() {
 /// The meshes' total `--dry-run` prints for mk2's cycle (the reference
 /// set's L5, nine meshes of 235,602 facets) against the heap's peak of the
 /// same dry run (rung AL.11's acceptance: within a fifth), the peak counted
-/// by AL.3's `tests/scale/counters/peakheap.c` (preloaded; DHAT's t-gmax to
-/// the byte, `tests/scale/at4gb.csv`'s pairs), so the test needs `cc`, as the
+/// by AL.3's `tests/fixtures/scale/counters/peakheap.c` (preloaded; DHAT's t-gmax to
+/// the byte, `tests/fixtures/scale/at4gb.csv`'s pairs), so the test needs `cc`, as the
 /// budgets' stress test does.  The meshes are the peak's most: the rest is
 /// the model, its frames not yet made.
 #[cfg(target_os = "linux")]
@@ -1239,9 +1239,9 @@ fn the_meshes_estimate_is_within_a_fifth_of_the_heaps_peak_on_mk2() {
     let cc = Command::new("cc")
         .args(["-O2", "-Wall", "-Werror", "-shared", "-fPIC", "-o"])
         .arg(&so)
-        .arg(involve_testkit::repo_root().join("tests/scale/counters/peakheap.c"))
+        .arg(involve_testkit::repo_root().join("tests/fixtures/scale/counters/peakheap.c"))
         .output()
-        .expect("cc runs (the test compiles tests/scale/counters/peakheap.c)");
+        .expect("cc runs (the test compiles tests/fixtures/scale/counters/peakheap.c)");
     assert!(
         cc.status.success(),
         "cc: {}",
