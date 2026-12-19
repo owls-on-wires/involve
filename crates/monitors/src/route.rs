@@ -228,8 +228,11 @@ pub struct RouteMonitor {
     /// for a scene with no joint spring that gives one.
     joint_travel: BTreeMap<String, f64>,
     /// Each contact closed at the last frame (rung Y.6: its normal force
-    /// above the solver's zero, rung AF.2's `contact_force_tol`), the model's order; empty until a frame of a model with
-    /// a contact, and every contact open before its first frame.
+    /// above the solver's zero, since rung AM.13
+    /// `involve_tendon::Solver::contact_zero`, rung AF.2's
+    /// `contact_force_tol` before it), the model's order; empty until a
+    /// frame of a model with a contact, and every contact open before its
+    /// first frame.
     closed: Vec<bool>,
     /// Each force law's state (rung AD.5: `magnet_release`, `bumper_strike`),
     /// the model's order; empty until a frame of a model with one.
