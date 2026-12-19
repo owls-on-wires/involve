@@ -603,10 +603,9 @@ twisted belt, crossing itself, is refused by name (65).
   that the segment runs out and the run stops with its event, by name
   ("A segment that runs out"). The cord's rest length is kept: the
   segment behind the marker takes what the segment ahead gives up, and
-  softens with it, its stiffness `EA / L0` falling as its `L0` grows (by
-  the run-out, two segments laid alike leave the one behind at twice its
-  rest length and half its stiffness; GitHub #39's flywheel brake, its
-  span a quarter as stiff, sprang its flywheel back on it). A wrap on a
+  softens with it, its stiffness `EA / L0` falling as its `L0` grows
+  (GitHub #39's flywheel brake sprang its flywheel back on the softened
+  span). A wrap on a
   post or a pulley that does not turn is not affected: its marker stays
   where it was laid.
 
