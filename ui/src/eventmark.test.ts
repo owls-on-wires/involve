@@ -370,7 +370,7 @@ describe("the regularized fallback's event (friction_regularized, rung AI.4)", (
 
   it("is the docs page's row, a contact's friction on the disc", () => {
     expect(line.startsWith("0.057682,friction_regularized,Disc,")).toBe(true);
-    expect(values).toEqual({ row: "contact_friction", contact: "cup_wall", v_t: 1e-5 });
+    expect(values).toEqual({ row: "contact_friction", contact: "cup_wall", v_t: 1e-5, rigid_row: "contact_friction", rigid_element: "contact_cup_floor" });
   });
 
   it("names its contact by its value, the dot its own, no body boxed", () => {
@@ -403,7 +403,11 @@ describe("the regularized fallback's event (friction_regularized, rung AI.4)", (
   it("reads as a sentence, the row it softened and why, on its body; its v_t a rate after", () => {
     const vt = `v_t ${fmtLength(1e-5)}/s`;
     expect(eventValueWords("v_t", 1e-5, "friction_regularized")).toBe(vt);
-    expect(eventLine("57.7 ms", soft)).toBe(`57.7 ms  friction_regularized  Disc: contact cup_wall's friction regularized: the step had no rigid answer, on Disc, ${vt}`);
+    expect(eventLine("57.7 ms", soft)).toBe(`57.7 ms  friction_regularized  Disc: contact cup_wall's friction regularized: the step had no rigid answer, on Disc; the rigid step's worst row the contact friction row of contact_cup_floor, ${vt}`);
+    // the rigid attempt's worst row (rung AM.13, triage 0047) said after the body
+    // and left out of the values after the sentence; an event without it
+    // (a run before 1.27.0, or an attempt that named no row) reads as before
+    expect(eventLine("1 ms", { kind: "friction_regularized", where: "Pawl", values: { row: "law_friction", law: "click", v_t: 1e-5, rigid_row: "law", rigid_element: "law_click" } })).toBe(`1 ms  friction_regularized  Pawl: law click's friction regularized: the step had no rigid answer, on Pawl; the rigid step's worst row the law row of law_click, ${vt}`);
     expect(eventLine("1 ms", { kind: "friction_regularized", where: "Pawl", values: { row: "law_friction", law: "click", v_t: 1e-5 } })).toBe(`1 ms  friction_regularized  Pawl: law click's friction regularized: the step had no rigid answer, on Pawl, ${vt}`);
     expect(eventLine("1 ms", { kind: "friction_regularized", where: "Driven", values: { row: "coupling_loss", coupling: "mesh", v_t: 1e-5 } })).toContain("coupling mesh's loss regularized");
     expect(eventLine("1 ms", { kind: "friction_regularized", where: "Arm", values: { row: "friction", v_t: 1e-5 } })).toContain("Arm's joint friction regularized");

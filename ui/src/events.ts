@@ -121,7 +121,20 @@ export function eventSentence(e: { kind: string; where: string; values: Record<s
     const named = (["contact", "law", "coupling"] as const).find((k) => typeof e.values[k] === "string" && e.values[k] !== "");
     if (named === undefined && e.where === "") return "a step regularized: it had no rigid answer";
     const what = named === undefined ? `${e.where}'s joint friction` : `${named} ${String(e.values[named])}'s ${named === "coupling" ? "loss" : "friction"}`;
-    return `${what} regularized: the step had no rigid answer, on ${e.where}`;
+    // since rung AM.13 (GitHub #41, triage 0047) the event carries the
+    // rigid attempt's worst row, `rigid_row` its kind and `rigid_element`
+    // its element, each its words joined by `_` (crates/cli's
+    // `soft_event`); said after the softened row, why and its body, as
+    // summary.md's count line says it after the step ("where the rigid
+    // step's worst row was the contact friction row of contact ..."), so
+    // the sentence through "on BODY" is 1.24.0's (ui/e2e's
+    // regularized.spec.ts holds it): the kind's fixed words with `_` back
+    // to spaces, the element as written (a name may hold `_`, so its
+    // words are not split again); an event without them reads as before
+    const rr = e.values.rigid_row;
+    const re = e.values.rigid_element;
+    const worst = typeof rr === "string" && rr !== "" ? `; the rigid step's worst row the ${rr.replaceAll("_", " ")} row${typeof re === "string" && re !== "" ? ` of ${re}` : ""}` : "";
+    return `${what} regularized: the step had no rigid answer, on ${e.where}${worst}`;
   }
   if (e.kind === "coupling_band") {
     const c = e.values.coupling;
@@ -154,7 +167,7 @@ export function eventSentence(e: { kind: string; where: string; values: Record<s
 
 /** The keys an event's sentence says (`eventSentence`), left out of its
  *  values after it. */
-const SAID: Record<string, readonly string[]> = { route_run_out: ["segment", "node"], twist_slack: ["segment"], runner_end: ["node", "end"], coupling_band: ["coupling", "edge"], loop_singular: ["pins"], friction_regularized: ["row", "contact", "law", "coupling"] };
+const SAID: Record<string, readonly string[]> = { route_run_out: ["segment", "node"], twist_slack: ["segment"], runner_end: ["node", "end"], coupling_band: ["coupling", "edge"], loop_singular: ["pins"], friction_regularized: ["row", "contact", "law", "coupling", "rigid_row", "rigid_element"] };
 
 /** A `runner_end`'s values (rung K.8): its place along the guide a length,
  *  its friction and normal force forces, in the settings' units; kept to
