@@ -381,7 +381,13 @@ impl Span {
                 let added = self.res.len();
                 let mut comb = vec![0.0; added + 1];
                 comb[added] = 1.0;
-                for (pk, ck) in shares.iter().zip(&self.comb) {
+                // a share of exactly zero skipped (1.27.0's close): rows on disjoint
+                // coordinates (each pin of the stress test's contacts on its own slide) have
+                // no share in each other, and the whole combination's pass for each of them
+                // was 3.0 % of the contacts family's instructions at 672 pins (a quarter of the
+                // stress test's size); the sums are the same but for a zero's sign, which
+                // `Span::resolution` reads through `abs`
+                for (pk, ck) in shares.iter().zip(&self.comb).filter(|(pk, _)| **pk != 0.0) {
                     for (x, y) in comb.iter_mut().zip(ck) {
                         *x -= pk * y;
                     }
@@ -407,7 +413,8 @@ impl Span {
         let mut p = Vec::new();
         let _ = self.out(v, Some(&mut p));
         let mut c = vec![0.0; self.res.len()];
-        for (pk, ck) in p.iter().zip(&self.comb) {
+        // a zero share skipped, as in `Span::add_res`: the same `|c_j|`
+        for (pk, ck) in p.iter().zip(&self.comb).filter(|(pk, _)| **pk != 0.0) {
             for (x, y) in c.iter_mut().zip(ck) {
                 *x += pk * y;
             }
