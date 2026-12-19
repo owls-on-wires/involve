@@ -895,7 +895,7 @@ fn the_fallback_logs_its_first_step_its_row_and_its_creep() {
         .first
         .as_ref()
         .unwrap_or_else(|| panic!("no first step: {log:?}"));
-    println!("#21's cup to {CUP_TO} s: {first:?}, creep {:?}", log.creep);
+    println!("#21's cup to {CUP_TO} s: {first:?}, rows {:?}", log.rows);
     assert!(first.t > 0.0 && first.t <= CUP_TO, "{first:?}");
     let row = first
         .row
@@ -913,14 +913,21 @@ fn the_fallback_logs_its_first_step_its_row_and_its_creep() {
         first
             .stalled
             .as_ref()
-            .is_some_and(|s| s.starts_with("the ")),
+            .is_some_and(|s| s.said().starts_with("the ") && !s.element.is_empty()),
         "{first:?}"
     );
     assert_eq!(log.span.to_bits(), CUP_TO.to_bits());
     assert_eq!(log.vt().to_bits(), (SOFT_CREEP / CUP_TO).to_bits());
-    assert!(log.creep.iter().all(|(_, c)| *c > 0.0), "{log:?}");
-    if let Some((_, c)) = log.largest() {
-        assert!(*c <= SOFT_CREEP, "{log:?}");
+    // (rung AM.13) each softened row took part in at least one regularized step and no more
+    // than the run took, and travelled (slip or creep) a length that is a number
+    let n = run.solver.counters.regularized;
+    assert!(!log.rows.is_empty(), "{log:?}");
+    for b in &log.rows {
+        assert!(b.steps > 0 && b.steps <= n, "{b:?} of {n}");
+        assert!(b.slip >= 0.0 && b.creep >= 0.0 && b.share < 1.0, "{b:?}");
+    }
+    if let Some(b) = log.largest() {
+        assert!(b.creep > 0.0 && b.creep <= SOFT_CREEP, "{log:?}");
     }
     let sc = involve_scene::Scene::parse(&slide_scene(0.2, 0.5, [0.0, 0.0, -1.0]), None)
         .unwrap_or_else(|e| panic!("{e}"));
@@ -1116,4 +1123,177 @@ fn soft_law_friction_at_a_knot_rides_the_row_the_step_enters() {
             "{what} (l_0 {l0}, l_1 {l1}): the friction on f' {fp}, not the face's -15"
         );
     }
+}
+
+/// Rung AM.13 (GitHub #41, triage 0047): [`super::SoftLog::book`] on three rows over two
+/// steps, by hand: a row at its bound within `newton_tol` books its travel as slip, one below
+/// it as creep with its load share, one with no bound is not booked, and each row counts the
+/// steps it carried a bound in.  Until 1.26.0 only the creep was booked, and a row at its
+/// bound (0047's worm's loss row at 57 band catches) was in no line of the summary.
+#[test]
+fn the_log_books_slip_at_the_bound_creep_below_it_and_each_rows_steps() {
+    use super::soft::{SoftSeen, SoftStalled};
+    use super::{SoftLog, SoftRow};
+    let tol = 1e-8;
+    let row = |name: &str| SoftRow {
+        kind: "law friction",
+        element: format!("law {name:?}"),
+        body: "Wheel".into(),
+        named: Some(("law", name.into())),
+    };
+    let seen = |name: &str, travel: f64, bound: f64, force: f64| SoftSeen {
+        row: row(name),
+        travel,
+        bound,
+        force,
+    };
+    let stalled = SoftStalled {
+        kind: "coupling loss",
+        element: "coupling \"worm\"".into(),
+    };
+    let mut log = SoftLog::default();
+    // step 1: "flank" at its bound (short of it by half the tolerance), "hold" at 0.6 of it,
+    // "idle" carrying none
+    log.book(
+        (0.25, tol),
+        vec![
+            seen("flank", 3e-6, 2.0, 2.0 - 0.5 * tol),
+            seen("hold", 2e-7, 1.0, 0.6),
+            seen("idle", 5e-6, 0.0, 0.0),
+        ],
+        Some(stalled.clone()),
+    );
+    // step 2: "flank" below its bound by twice the tolerance, "hold" at it; the stalled row of
+    // a later step is not the first's
+    log.book(
+        (0.5, tol),
+        vec![
+            seen("flank", 4e-7, 2.0, 2.0 - 2.0 * tol),
+            seen("hold", 1e-6, 1.0, 1.0),
+            seen("idle", 5e-6, 0.0, 0.0),
+        ],
+        None,
+    );
+    println!("{log:#?}");
+    let first = log.first.as_ref().unwrap();
+    assert_eq!(first.t.to_bits(), 0.25_f64.to_bits());
+    assert_eq!(
+        first.row,
+        Some(row("hold")),
+        "the first step's creep is hold's"
+    );
+    assert_eq!(first.stalled, Some(stalled));
+    assert_eq!(
+        first.stalled.as_ref().unwrap().said(),
+        "the coupling loss row of coupling \"worm\""
+    );
+    let names: Vec<&str> = log.rows.iter().map(|b| b.row.element.as_str()).collect();
+    assert_eq!(
+        names,
+        ["law \"flank\"", "law \"hold\""],
+        "idle carries no bound"
+    );
+    let (flank, hold) = (&log.rows[0], &log.rows[1]);
+    assert_eq!(
+        (flank.steps, flank.slip, flank.creep),
+        (2, 3e-6, 4e-7),
+        "{flank:?}"
+    );
+    assert_eq!(flank.share.to_bits(), ((2.0 - 2.0 * tol) / 2.0).to_bits());
+    assert_eq!(
+        (hold.steps, hold.slip, hold.creep),
+        (2, 1e-6, 2e-7),
+        "{hold:?}"
+    );
+    assert_eq!(hold.share.to_bits(), 0.6_f64.to_bits());
+    let largest = log.largest().unwrap();
+    assert_eq!(largest.row, row("flank"), "4e-7 m over 2e-7 m");
+}
+
+/// A regularized step of the solver's own step from its state, through the fallback
+/// (`Solver::regularize`, the step's warm start as `step_in` passes it), committed as a step
+/// is: its log books it.
+fn regularized_step(sol: &mut Solver, stalled: Option<super::soft::SoftStalled>) {
+    let h = sol.model.h;
+    let t1 = sol.t + h;
+    let warm0 = sol.warm.clone();
+    let (res, _) = sol
+        .regularize(h, t1, &warm0, stalled)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let (ev, ctx) = res.unwrap_or_else(|| panic!("the regularized step at {t1} did not solve"));
+    sol.commit(ev, &ctx, h);
+}
+
+/// Rung AM.13 (GitHub #41, triage 0047): the fallback's log over real regularized steps.  A
+/// slide launched at 0.5 m/s on a level way against a drag D of 0.5 N (50000 times `v_t`,
+/// 1e-5 m/s; at 50 steps of 2.5 m/s^2 still over 0.48 m/s) is at its bound to `newton_tol`
+/// (the smooth law's shortfall `D (v_t / v)^2 / 2`, 1.1e-10 N at most; at 0.05 m/s it would be
+/// 1e-8 N, the tolerance itself, and a slower slide is creep by the rule): each step
+/// books its travel `|v1| h` as slip and none as creep, and the row counts every step.  The
+/// slide on `soft_incline_creep`'s incline at the load share s = 0.6 is held below its bound:
+/// each step books creep and no slip, its share settling at s (within 1e-6, the creep's own
+/// test), and the run's largest creep is its row's.
+#[test]
+fn a_regularized_slide_books_its_slip_at_the_bound_and_its_creep_below_it() {
+    let n = 50;
+    let (m, drag, v0) = (0.2, 0.5, 0.5);
+    let mut sol = built(&slide_scene(m, drag, [0.0, 0.0, -1.0]));
+    sol.span = T;
+    sol.v[0] = v0;
+    let mut travel = 0.0;
+    for _ in 0..n {
+        regularized_step(&mut sol, None);
+        travel += sol.v[0].abs() * sol.model.h;
+    }
+    let log = &sol.soft_log;
+    println!("sliding: {:?}, travel {travel:e} m", log.rows);
+    assert_eq!(log.rows.len(), 1, "{log:?}");
+    let b = &log.rows[0];
+    assert_eq!((b.row.kind, b.row.body.as_str()), ("friction", "B"));
+    assert_eq!(b.steps, n);
+    assert!(
+        b.creep.to_bits() == 0.0_f64.to_bits() && b.share.to_bits() == 0.0_f64.to_bits(),
+        "{b:?}"
+    );
+    assert!(
+        (b.slip - travel).abs() <= 1e-12 * travel,
+        "{} against {travel}",
+        b.slip
+    );
+    assert!(log.largest().is_none(), "nothing crept");
+    let first = log.first.as_ref().unwrap();
+    assert_eq!(
+        first.row.as_ref(),
+        Some(&b.row),
+        "the row farthest below its bound"
+    );
+    assert_eq!(first.stalled, None);
+
+    let s = 0.6_f64;
+    let alpha = 20.0_f64.to_radians();
+    let drag = m * G * alpha.sin() / s;
+    let mut sol = built(&slide_scene(m, drag, [alpha.sin(), 0.0, -alpha.cos()]));
+    sol.span = T;
+    let stalled = super::soft::SoftStalled {
+        kind: "friction",
+        element: "body \"B\"".into(),
+    };
+    regularized_step(&mut sol, Some(stalled.clone()));
+    for _ in 1..n {
+        regularized_step(&mut sol, None);
+    }
+    let log = &sol.soft_log;
+    println!("held at s = {s}: {:?}", log.rows);
+    let b = &log.rows[0];
+    assert_eq!(b.steps, n);
+    assert!(
+        b.slip.to_bits() == 0.0_f64.to_bits() && b.creep > 0.0,
+        "{b:?}"
+    );
+    assert!((b.share - s).abs() <= 1e-6 * s, "{} against {s}", b.share);
+    assert_eq!(log.largest().map(|b| &b.row), Some(&b.row));
+    assert_eq!(
+        log.first.as_ref().and_then(|f| f.stalled.clone()),
+        Some(stalled)
+    );
 }

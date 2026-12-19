@@ -616,11 +616,12 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
 fn fallback_notes(run: &Run, notes: &mut Vec<String>, after: usize) {
     let c = &run.solver.counters;
     let soft = if c.regularized > 0 {
-        let at = after;
-        let [count, creep] = soft_notes(c.regularized, &run.solver.soft_log);
-        notes.insert(at, count);
-        notes.insert(at + 1, creep);
-        2
+        let lines = soft_notes(c.regularized, &run.solver.soft_log);
+        let n = lines.len();
+        for (i, line) in lines.into_iter().enumerate() {
+            notes.insert(after + i, line);
+        }
+        n
     } else {
         0
     };
@@ -778,40 +779,82 @@ pub fn rescue_note(rescued: usize, smoothed: usize) -> String {
     )
 }
 
-/// summary.md's two lines for the regularized fallback (rung AI.4, 1.24.0's item 2): the
-/// steps it solved (`Counters::regularized`) and the transition velocity at a row's farthest
-/// point, `SOFT_CREEP / T` (each row's own is that over its lever), with what it comes from;
-/// then the run's largest creep (`SoftLog::largest`) and its row, beside the bound
-/// `SOFT_CREEP`, or that no row crept.
+/// summary.md's lines for the regularized fallback (rung AI.4, 1.24.0's item 2; rung AM.13,
+/// GitHub #41, triage 0047), in this order:
+///
+/// - the steps it solved (`Counters::regularized`) and the transition velocity at a row's
+///   farthest point, `SOFT_CREEP / T` (each row's own is that over its lever), with what it
+///   comes from; since AM.13 the first step's end and the rigid attempt's worst row there
+///   (`SoftFirst::stalled`, booked since AI.4 and printed nowhere until 1.26.0);
+/// - the run's largest creep (`SoftLog::largest`) and its row, beside the bound `SOFT_CREEP`,
+///   or that no row crept;
+/// - (AM.13) where that creep passes `SOFT_CREEP`, a line saying so, by how many times, with
+///   the row's largest load share while it crept (the share `s` the bound is written in:
+///   `SOFT_CREEP s / sqrt(1 - s^2)`, past the bound for `s` over `1/sqrt(2)`); 0047's control
+///   printed a 0.00092 m creep beside its 1e-06 m bound and said nothing;
+/// - (AM.13) one line per softened row (`SoftLog::rows`, in the order first met): its
+///   regularized steps, its slip at its bound and its creep below it, so a row the fallback
+///   took to its bound (0047's worm's loss row at each band catch) is named with what it did.
 #[must_use]
-pub fn soft_notes(regularized: usize, log: &involve_tendon::solver::SoftLog) -> [String; 2] {
+pub fn soft_notes(regularized: usize, log: &involve_tendon::solver::SoftLog) -> Vec<String> {
     let g = |v: f64| py_format_g(v, 3);
     let delta = involve_tendon::solver::SOFT_CREEP;
+    let steps = |n: usize| format!("{n} step{}", if n == 1 { "" } else { "s" });
+    let first = log.first.as_ref().map_or_else(String::new, |f| {
+        let at = format!("; the first at t = {} s", py_format_g(f.t, 6));
+        match &f.stalled {
+            Some(st) => format!("{at}, where the rigid step's worst row was {}", st.said()),
+            None => at,
+        }
+    });
     let count = format!(
-        "{regularized} step{} solved with friction regularized at v_t = {} m/s (at a row's \
-         farthest point: {} m over the run's {} s, each row's v_t that over its lever)",
-        if regularized == 1 { "" } else { "s" },
+        "{} solved with friction regularized at v_t = {} m/s (at a row's farthest point: {} m \
+         over the run's {} s, each row's v_t that over its lever){first}",
+        steps(regularized),
         g(log.vt()),
         g(delta),
         g(log.span)
     );
-    let creep = log.largest().map_or_else(
+    let largest = log.largest();
+    let creep = largest.map_or_else(
         || {
             "largest creep under the regularized friction: none (no friction row held below \
              its bound)"
                 .to_string()
         },
-        |(row, c)| {
+        |b| {
             format!(
                 "largest creep under the regularized friction: {} m at the farthest point of {} \
                  (bounded by {} m while a row's load is within 1/sqrt(2) of its bound)",
-                g(*c),
-                row.said(),
+                g(b.creep),
+                b.row.said(),
                 g(delta)
             )
         },
     );
-    [count, creep]
+    let mut lines = vec![count, creep];
+    if let Some(b) = largest.filter(|b| b.creep > delta) {
+        lines.push(format!(
+            "largest creep past its bound: {} m is {} times {} m, the load of {} at up to {} \
+             of its bound while it crept (the creep grows as s / sqrt(1 - s^2), s the load's \
+             share, past the bound for s over 1/sqrt(2))",
+            g(b.creep),
+            g(b.creep / delta),
+            g(delta),
+            b.row.said(),
+            py_format_g(b.share, 6)
+        ));
+    }
+    for b in &log.rows {
+        lines.push(format!(
+            "regularized {}: {}, slip at its bound {} m, creep below it {} m",
+            b.row.said(),
+            steps(b.steps),
+            g(b.slip),
+            g(b.creep)
+        ));
+    }
+    lines
 }
 
 #[cfg(test)]
@@ -1210,12 +1253,21 @@ mod tests {
         assert!(notes[6].starts_with("wall time"), "{notes:?}");
     }
 
-    /// The regularized fallback's two lines (rung AI.4, 1.24.0's item 2): said only when a
-    /// step was regularized, right after the rescue's line and before the lossy coupling's;
-    /// the count with `v_t = SOFT_CREEP / T`, then the largest creep and its row, or none.
+    /// The regularized fallback's lines (rung AI.4, 1.24.0's item 2; rung AM.13, GitHub #41):
+    /// said only when a step was regularized, right after the rescue's line and before the
+    /// lossy coupling's; the count with `v_t = SOFT_CREEP / T` and (AM.13) the first step's
+    /// end and the rigid attempt's worst row, then the largest creep and its row, or none,
+    /// (AM.13) a line where that creep passes `SOFT_CREEP` with its row's load share, and one
+    /// line per softened row with its steps, its slip at its bound and its creep below it.
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the lines' four cases (none, rows, the first step, a creep past its bound) on one run's notes, in order"
+    )]
     fn the_regularized_lines_are_said_only_when_a_step_was_regularized() {
-        use involve_tendon::solver::{SOFT_CREEP, SoftLog, SoftRow};
+        use involve_tendon::solver::{
+            SOFT_CREEP, SoftBook, SoftFirst, SoftLog, SoftRow, SoftStalled,
+        };
         let sc = involve_scene::Scene::parse(HANG, None).unwrap();
         let mut run = involve_tendon::run(&sc, None, None).unwrap();
         let worst = std::collections::BTreeMap::new();
@@ -1235,7 +1287,7 @@ mod tests {
         run.solver.soft_log = SoftLog {
             first: None,
             span,
-            creep: vec![],
+            rows: vec![],
         };
         let notes = run_notes(&run, &route, 0.0);
         assert_eq!(notes.len(), plain.len() + 2);
@@ -1261,23 +1313,47 @@ mod tests {
             body: "Disc".into(),
             named: Some(("contact", name.into())),
         };
-        // the largest of the rows' creeps, the first of equal ones
-        run.solver.soft_log.creep = vec![
-            (row("wall"), 2e-7),
-            (row("floor"), 5e-7),
-            (row("lid"), 5e-7),
+        let book = |name: &str, steps: usize, slip: f64, creep: f64, share: f64| SoftBook {
+            row: row(name),
+            steps,
+            slip,
+            creep,
+            share,
+        };
+        // the largest of the rows' creeps, the first of equal ones; a row at its bound alone
+        // (slip, no creep) listed with the rest
+        run.solver.soft_log.rows = vec![
+            book("wall", 1, 0.0, 2e-7, 0.5),
+            book("floor", 1, 0.0, 5e-7, 0.6),
+            book("lid", 1, 0.0, 5e-7, 0.6),
+            book("flank", 1, 3e-5, 0.0, 0.0),
         ];
+        run.solver.soft_log.first = Some(SoftFirst {
+            t: 0.0042,
+            row: Some(row("wall")),
+            stalled: Some(SoftStalled {
+                kind: "coupling loss",
+                element: "coupling \"worm\"".into(),
+            }),
+        });
         run.solver.counters.regularized = 1;
         run.solver.counters.rescued = 1;
         run.loss_split = 1;
         let notes = run_notes(&run, &route, 0.0);
-        assert_eq!(notes.len(), plain.len() + 4);
+        assert_eq!(notes.len(), plain.len() + 8, "{notes:#?}");
         assert!(
             notes[3].starts_with("1 step solved by the rescue"),
             "{notes:?}"
         );
         assert!(
             notes[4].starts_with("1 step solved with friction regularized at v_t = "),
+            "{notes:?}"
+        );
+        assert!(
+            notes[4].ends_with(
+                "; the first at t = 0.0042 s, where the rigid step's worst row was the coupling \
+                 loss row of coupling \"worm\""
+            ),
             "{notes:?}"
         );
         assert_eq!(
@@ -1289,11 +1365,41 @@ mod tests {
                 g(SOFT_CREEP)
             )
         );
+        assert_eq!(
+            notes[6],
+            "regularized the contact friction row of contact \"wall\": 1 step, slip at its \
+             bound 0 m, creep below it 2e-07 m"
+        );
+        assert_eq!(
+            notes[9],
+            "regularized the contact friction row of contact \"flank\": 1 step, slip at its \
+             bound 3e-05 m, creep below it 0 m"
+        );
         assert!(
-            notes[6].starts_with("1 step halved or split with a lossy coupling"),
+            notes[10].starts_with("1 step halved or split with a lossy coupling"),
             "{notes:?}"
         );
-        assert!(notes[7].starts_with("wall time"), "{notes:?}");
+        assert!(notes[11].starts_with("wall time"), "{notes:?}");
+        // a creep past the bound (0047's control: 0.00092 m against 1e-06 m) is said, with
+        // its row's load share while it crept; one within it is not
+        run.solver.soft_log.rows[1] = book("floor", 5644, 0.0, 920.0 * SOFT_CREEP, 0.999_999);
+        let notes = run_notes(&run, &route, 0.0);
+        assert_eq!(notes.len(), plain.len() + 9, "{notes:#?}");
+        assert_eq!(
+            notes[6],
+            format!(
+                "largest creep past its bound: {} m is 920 times {} m, the load of the contact \
+                 friction row of contact \"floor\" at up to 0.999999 of its bound while it \
+                 crept (the creep grows as s / sqrt(1 - s^2), s the load's share, past the \
+                 bound for s over 1/sqrt(2))",
+                g(920.0 * SOFT_CREEP),
+                g(SOFT_CREEP)
+            )
+        );
+        assert!(
+            notes[8].contains("\"floor\": 5644 steps, slip at its bound 0 m"),
+            "{notes:?}"
+        );
     }
 
     /// The coplanar patch's line (rung AI.8, the owner's ruling 3 on its second attempt): said

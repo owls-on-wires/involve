@@ -4458,18 +4458,33 @@ places, and a run without writes none of them:
 
 - summary.md, after the rescue's line: `N steps solved with friction
   regularized at v_t = V m/s` (V the bound over T, with what it comes
-  from), then `largest creep under the regularized friction: C m at the
+  from) and, since 1.27.0, `the first at t = T1 s, where the rigid step's
+  worst row was the K row of E`, the row the rigid attempt could not
+  settle at the first such step (often not a friction row: a law's
+  normal row on a held lock, a coupling's loss row on a self-locking
+  worm); then `largest creep under the regularized friction: C m at the
   farthest point of the K row of E`, the friction row that crept the most
-  over the run's regularized steps and how far, its creep its slip at
+  over the run's regularized steps and how far, its creep its travel at
   its farthest point while its smooth law held it below its bound by more
-  than `newton_tol` (a row at its bound slides as Coulomb's would, and
-  its slip is not counted), or `none`;
+  than `newton_tol`, or `none`; since 1.27.0, where that creep passes the
+  bound, a line saying by how many times, with the row's largest load
+  share s while it crept (the creep grows as `s / sqrt(1 - s^2)`: a
+  locking cam held near its bound in #41's indexing table crept hundreds
+  of times the bound, and the summary said nothing); and, since 1.27.0,
+  one line per row the fallback softened (one that carried a bound in a
+  regularized step), `regularized the K row of E: N steps, slip at its
+  bound P m, creep below it C m`, its regularized steps, its travel at
+  its farthest point while at its bound to `newton_tol` (sliding as
+  Coulomb's would, not creep: until 1.26.0 counted nowhere, so a
+  self-locking worm's loss row taken to its bound at every band catch, the
+  mesh let go, was in no line) and its creep;
 - the run's line on stdout, `, N regularized`;
 - a `friction_regularized` event at the end of the first such step,
   naming the row it softened, the friction row that crept the most in it
   (else the one held farthest below its bound): its kind (`row`), its
-  contact, law or coupling by name, and v_t ("The events", and
-  `outputs.md`);
+  contact, law or coupling by name, v_t, and since 1.27.0 the rigid
+  attempt's worst row there (`rigid_row`, `rigid_element`) ("The events",
+  and `outputs.md`);
 - the viewer, which says, marks and frames that event as it does a
   loop's.
 
@@ -4496,6 +4511,8 @@ point was its twin until 1.24.0 settled it rigidly), `a_regularized_step_is_coun
 `no_run_but_the_fallbacks_cases_regularizes_a_step` (every
 other ladder case, docs example and smoke run takes none);
 `the_fallback_logs_its_first_step_its_row_and_its_creep`,
+`the_log_books_slip_at_the_bound_creep_below_it_and_each_rows_steps`,
+`a_regularized_slide_books_its_slip_at_the_bound_and_its_creep_below_it`,
 `the_regularized_lines_are_said_only_when_a_step_was_regularized` and
 `a_regularized_run_counts_shows_and_names_its_softened_row` (the summary's lines, stdout's count and the event, on the cup, and
 none on a rigid run).
@@ -5466,8 +5483,12 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   that crept the most in that step, else the one held farthest below its
   bound: `friction`, a joint's, `contact_friction`, `law_friction` or
   `coupling_loss`), `contact`, `law` or `coupling` (its element's name;
-  none for a joint's friction, whose body is the event's) and `v_t` (m/s,
-  the transition rate at a row's farthest point).
+  none for a joint's friction, whose body is the event's), `v_t` (m/s,
+  the transition rate at a row's farthest point) and, since 1.27.0, the
+  rigid attempt's worst row at that step: `rigid_row` its kind and
+  `rigid_element` its element, each its words joined by `_` with the
+  quotes dropped (`rigid_row=law rigid_element=law_bitting3`), left out
+  where that attempt named none.
 
 A refusal's events.csv holds the start checks' events (`path_invalid`,
 `guide_off_mesh`, at time zero) or the design check's REFUSE and WARN

@@ -431,11 +431,17 @@ when it holds a comma or a quote).
   its values `row` (that row's kind: `friction`, a joint's,
   `contact_friction`, `law_friction` or `coupling_loss`), the value naming
   its element as that element's own events do (`contact`, `law` or
-  `coupling`; none for a joint's friction, its body the `where`) and
-  `v_t` (m/s, the transition velocity at a row's farthest point); the row
-  it softened is the friction row that crept the most in that step, else
-  the one held farthest below its bound; summary.md counts the steps and
-  says the run's largest creep; `model.md`, "Regularized friction") and
+  `coupling`; none for a joint's friction, its body the `where`),
+  `v_t` (m/s, the transition velocity at a row's farthest point) and,
+  since 1.27.0, the rigid attempt's worst row at that step, the row the
+  step could not settle (often not a friction row): `rigid_row` its kind
+  and `rigid_element` its element, each its words joined by `_` with the
+  quotes dropped (`rigid_row=coupling_loss rigid_element=coupling_worm`),
+  both left out where that attempt named no row; the row it softened is
+  the friction row that crept the most in that step, else the one held
+  farthest below its bound; summary.md counts the steps and says each
+  softened row and the run's largest creep; `model.md`, "Regularized
+  friction") and
   `push_lagged` (since 1.27.0: the run's first step solved with a
   screw's thread reading its contact's push of the step before, at the
   halving's floor where the step had no other answer; one event a run,
@@ -491,7 +497,7 @@ which the rigid step cannot settle, is taken by the regularized step:
 
 ```
 time,kind,where,value
-0.057682,friction_regularized,Disc,row=contact_friction contact=cup_wall v_t=1e-05
+0.057682,friction_regularized,Disc,row=contact_friction contact=cup_wall v_t=1e-05 rigid_row=contact_friction rigid_element=contact_cup_floor
 ```
 
 A `route_slip` row: two pulleys of 10 and 25 mm radius 80 mm apart under
@@ -625,12 +631,27 @@ run's line on stdout adds `, N rescued`; each is a
 regularized fallback solved (only when there were any, since 1.24.0: a
 step the rigid solve and the rescue both failed, solved again with every
 friction row on the smooth law; `model.md`, "Regularized friction") in
-two lines, `N steps solved with friction regularized at v_t = V m/s (at a
+these lines: `N steps solved with friction regularized at v_t = V m/s (at a
 row's farthest point: 1e-06 m over the run's T s, each row's v_t that over
-its lever)` and `largest creep under the regularized friction: C m at the
-farthest point of the K row of E (bounded by 1e-06 m while a row's load is
-within 1/sqrt(2) of its bound)` (or `none` where no row was held below its
-bound), the run's line on stdout adding `, N regularized`, and its first
+its lever); the first at t = T1 s, where the rigid step's worst row was the
+K row of E` (since 1.27.0 the first step's end and the row the rigid step
+could not settle there, often not a friction row; the clause after `T1 s`
+left out where that attempt named none), `largest creep under the
+regularized friction: C m at the farthest point of the K row of E (bounded
+by 1e-06 m while a row's load is within 1/sqrt(2) of its bound)` (or `none`
+where no row was held below its bound), since 1.27.0 where that creep
+passes the bound `largest creep past its bound: C m is X times 1e-06 m, the
+load of the K row of E at up to S of its bound while it crept (the creep
+grows as s / sqrt(1 - s^2), s the load's share, past the bound for s over
+1/sqrt(2))` (S the largest `|f| / B` of a step in which the row crept), and
+since 1.27.0 one line per row the fallback softened (a row that carried a
+bound in a regularized step), in the order first met, `regularized the K
+row of E: N steps, slip at its bound P m, creep below it C m` (N its
+regularized steps, P its travel at its farthest point while at its bound to
+`newton_tol`, sliding as Coulomb's would, C its travel while below it: a
+self-locking worm's loss row the fallback took to its bound at each catch
+shows as slip, where until 1.26.0 it was in no line); the run's line on
+stdout adding `, N regularized`, and its first
 such step a `friction_regularized` event, the solves again of a step
 whose coplanar contacts the step took as one patch (only when there were
 any, since 1.24.0; `model.md`, "Coplanar contacts, one patch": `N solves

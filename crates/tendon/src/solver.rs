@@ -10133,10 +10133,14 @@ impl Stall {
         }
     }
 
-    /// `the <kind> row of <element>` (rung AI.4: the regularized step's event says the rigid
-    /// attempt's worst row in the stop's words).
-    fn row(&self) -> String {
-        format!("the {} row of {}", self.kind, self.element)
+    /// The row by its kind and element (rung AI.4: the regularized step's event says the
+    /// rigid attempt's worst row in the stop's words; rung AM.13 keeps the two apart, so the
+    /// event can carry each as a value).
+    fn row(&self) -> soft::SoftStalled {
+        soft::SoftStalled {
+            kind: self.kind,
+            element: self.element.clone(),
+        }
     }
 
     /// The message's tail: `: its worst row is the <kind> row of <element>, residual R, (not)
@@ -10188,7 +10192,7 @@ mod border;
 mod soft;
 
 pub mod patch;
-pub use soft::{SOFT_CREEP, SoftFirst, SoftLog, SoftRow};
+pub use soft::{SOFT_CREEP, SoftBook, SoftFirst, SoftLog, SoftRow, SoftStalled};
 
 #[cfg(test)]
 mod soft_tests;

@@ -1893,13 +1893,15 @@ fn a_point_let_go_at_its_border_is_said_in_the_summary_and_on_stdout() {
 /// Rung AI.4 (1.24.0's item 2, "counted, shown, never silent") through the binary: a run with
 /// regularized steps says them in four places, and a run without writes none of them.
 ///
-/// - `soft_cup` (GitHub #21's cup, AI.2's ladder case): summary.md's two lines after the
+/// - `soft_cup` (GitHub #21's cup, AI.2's ladder case): summary.md's lines after the
 ///   rescue's place, `N steps solved with friction regularized at v_t = SOFT_CREEP / T m/s`
-///   (T the scene's duration) and the largest creep with its row, within the bound
-///   `soft_creep` (`involve limits`); stdout's `, N regularized` with the same N; one
-///   `friction_regularized` row in events.csv, in time order, naming the contact friction
-///   row it softened, its `v_t` the summary's, and summary.md lists it; the row
-///   `docs/outputs.md` shows is this run's, to the byte.
+///   (T the scene's duration) with (rung AM.13) the first step's end and the rigid attempt's
+///   worst row, the largest creep with its row, within the bound `soft_creep` (`involve
+///   limits`), and (AM.13) a line per softened row with no more steps than the run's;
+///   stdout's `, N regularized` with the same N; one `friction_regularized` row in
+///   events.csv, in time order, naming the contact friction row it softened, its `v_t` the
+///   summary's and (AM.13) the summary's rigid worst row, at the summary's first step's end,
+///   and summary.md lists it; the row `docs/outputs.md` shows is this run's, to the byte.
 /// - `soft_dead_point` (#22's dead point) was the second run, the same lines on a contact's
 ///   friction on a loop, until rung AI.7: the determined-row rule settles its dead point
 ///   rigidly (`dead_point_rub`, no regularized step), so `soft_cup` is the run this reads.
@@ -1952,8 +1954,11 @@ fn a_regularized_run_counts_shows_and_names_its_softened_row() {
         let n: usize = notes[at].split(' ').next().unwrap().parse().unwrap();
         println!("{case}: {}\n{case}: {}", notes[at], notes[at + 1]);
         assert!(n > 0);
+        // the count, then (rung AM.13, GitHub #41) the first step's end and the rigid attempt's
+        // worst row there, the time the event's
+        let (count, first) = notes[at].split_once("; the first at t = ").unwrap();
         assert_eq!(
-            notes[at],
+            count,
             format!(
                 "{n} step{} solved with friction regularized at v_t = {} m/s (at a row's farthest \
                  point: {} m over the run's {} s, each row's v_t that over its lever)",
@@ -1963,6 +1968,28 @@ fn a_regularized_run_counts_shows_and_names_its_softened_row() {
                 g(span)
             )
         );
+        let (t1, rigid) = first
+            .split_once(" s, where the rigid step's worst row was the ")
+            .unwrap_or_else(|| panic!("{case}: {}", notes[at]));
+        let t1: f64 = t1.parse().unwrap();
+        let (rigid_kind, rigid_element) = rigid.split_once(" row of ").unwrap();
+        // (rung AM.13) one line per softened row, after the creep's (no creep past the bound
+        // here), each with its steps, no more than the run's, and its slip and creep
+        let books: Vec<&str> = notes[at + 2..]
+            .iter()
+            .take_while(|l| l.starts_with("regularized the "))
+            .copied()
+            .collect();
+        assert!(!books.is_empty(), "{case}: {summary}");
+        for b in &books {
+            let (_, tail) = b.split_once(": ").unwrap();
+            let k: usize = tail.split(' ').next().unwrap().parse().unwrap();
+            assert!(k > 0 && k <= n, "{case}: {b}");
+            assert!(
+                tail.contains(" m, creep below it ") && tail.contains(", slip at its bound "),
+                "{b}"
+            );
+        }
         // the rescue's line, where the run has one, right before
         assert_eq!(
             notes[at - 1].contains(" solved by the rescue ("),
@@ -2016,7 +2043,20 @@ fn a_regularized_run_counts_shows_and_names_its_softened_row() {
             "{}",
             rows[0]
         );
-        assert!(values.ends_with(&format!(" v_t={v_t}")), "{}", rows[0]);
+        // its v_t, then (rung AM.13) the rigid attempt's worst row, the summary's, in words
+        // joined by `_`, at the summary's first step's end
+        let word = |s: &str| s.replace('"', "").replace(' ', "_");
+        assert!(
+            values.ends_with(&format!(
+                " v_t={v_t} rigid_row={} rigid_element={}",
+                word(rigid_kind),
+                word(rigid_element)
+            )),
+            "{}",
+            rows[0]
+        );
+        let t_event: f64 = rows[0].split(',').next().unwrap().parse().unwrap();
+        assert!((t_event - t1).abs() <= 5e-7, "{} against {t1}", rows[0]);
         assert!(
             summary.contains("friction_regularized x 1")
                 && summary.contains("\n## friction_regularized\n"),

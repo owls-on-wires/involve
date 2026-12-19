@@ -2068,8 +2068,10 @@ fn run_into(
 /// row's kind (`row`, its words joined by `_`: `friction`, `contact_friction`,
 /// `law_friction`, `coupling_loss`), the value naming its element as that element's own
 /// events do (`contact`, `law` or `coupling`; none for a joint's friction, whose body is its
-/// `where`) and the transition velocity at a row's farthest point (`v_t`, m/s,
-/// `SoftLog::vt`).  Made here rather than among the monitors' events
+/// `where`), the transition velocity at a row's farthest point (`v_t`, m/s,
+/// `SoftLog::vt`) and (rung AM.13) the rigid attempt's worst row at that step, its kind
+/// (`rigid_row`) and its element (`rigid_element`), each its words joined by `_` with the
+/// quotes dropped, left out where that attempt named none.  Made here rather than among the monitors' events
 /// (`involve_monitors::RouteMonitor`), which read the frames: the solver books the step
 /// (`involve_tendon::solver::SoftLog`), and the run inserts the event in time order.
 #[must_use]
@@ -2086,6 +2088,15 @@ pub fn soft_event(log: &involve_tendon::solver::SoftLog) -> Option<involve_monit
         body = Some(row.body.clone());
     }
     detail.push(("v_t".to_string(), Value::Float(log.vt())));
+    // the rigid attempt's worst row (rung AM.13, GitHub #41, triage 0047: booked since AI.4
+    // and printed nowhere until 1.26.0), its kind and its element each one word, as `row`'s
+    // kind is: spaces to `_`, quotes dropped (`rigid_row=coupling_loss
+    // rigid_element=coupling_worm`); left out where that attempt named no row
+    if let Some(st) = &first.stalled {
+        let word = |s: &str| s.replace('"', "").replace(' ', "_");
+        detail.push(("rigid_row".to_string(), Value::Str(word(st.kind))));
+        detail.push(("rigid_element".to_string(), Value::Str(word(&st.element))));
+    }
     Some(involve_monitors::Event {
         t: first.t,
         monitor: "friction_regularized".into(),
