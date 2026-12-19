@@ -4414,7 +4414,7 @@ fn issue_31s_doc_items_are_stated_and_proved() {
 /// no flank.  `tests/ladders/screw_lift`'s screw (its weight W = m g its load, mu on a square
 /// thread) with its motor replaced by a `velocity` drive raising it steadily: at every frame
 /// after the start the thread's friction on the travel is `-mu W / tan(lambda)` (N = W
-/// cos(lambda), bound mu_eff N / sin(lambda)), and the drive `W (1 + mu / tan(lambda))`, not
+/// cos(lambda), bound `mu_eff N / sin(lambda)`), and the drive `W (1 + mu / tan(lambda))`, not
 /// the textbook's turned screw, `W tan(lambda + phi) / tan(lambda)` on the travel (the
 /// torque W r tan(lambda + phi) times 2 pi / pitch), which a motor's torque gives.
 #[test]
@@ -4432,11 +4432,11 @@ fn a_table_driven_screws_thread_reads_n_without_the_drives_force() {
         }
         x.as_f64().unwrap()
     };
-    let m = get(&scene, &["bodies", "2", "mass"]);
+    let mass = get(&scene, &["bodies", "2", "mass"]);
     let pitch = get(&scene, &["bodies", "2", "pitch"]);
-    let g = -get(&scene, &["scenario", "gravity", "2"]);
+    let grav = -get(&scene, &["scenario", "gravity", "2"]);
     let mu = get(&scene, &["tendons", "joints", "0", "mu"]);
-    let r = get(&scene, &["tendons", "joints", "0", "radius"]);
+    let radius = get(&scene, &["tendons", "joints", "0", "radius"]);
     // a hundredth of a turn a second on the travel: a steady raise well inside the run
     let speed = pitch / 100.0;
     // the case's one line of drives, its motor, replaced by the velocity drive
@@ -4449,7 +4449,7 @@ fn a_table_driven_screws_thread_reads_n_without_the_drives_force() {
         &format!(r#" "drives": [{{"body": "Nut", "type": "velocity", "velocity": {speed}}}],"#),
     );
     let ran = run_scene("model_screw_table", &text);
-    let (w, tan_l) = (m * g, pitch / (std::f64::consts::TAU * r));
+    let (w, tan_l) = (mass * grav, pitch / (std::f64::consts::TAU * radius));
     let phi = mu.atan();
     let want_friction = -mu * w / tan_l;
     let want_drive = w * (1.0 + mu / tan_l);
