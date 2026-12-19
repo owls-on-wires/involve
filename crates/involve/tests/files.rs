@@ -1070,7 +1070,19 @@ const IGNORED: &str = "involve.json's \"involve\", summary.md's wall time and ro
 /// 500 kB lowers its output rate instead, its case's tolerance re-derived
 /// from the frame, or asks.  It stays a guard: the batch that crosses it
 /// asks again, with its number.
-const EXAMPLE_RUNS_MAX_BYTES: u64 = 16 * 1000 * 1000;
+///
+/// Rung AM.13 (1.27.0) crossed `16 * 1000 * 1000`: with report 0048's ladder
+/// case `contact_touch_no_load` (51,152 bytes, its 1 ms frames needed for the
+/// catch at 0.262 s and the noise at 0.273 s it holds apart) and the
+/// `soft_cup` and `soft_jam` runs AM.13's `friction_regularized` values moved,
+/// the runs measured 16,045,560 bytes together.  The owner's delegate ruled in
+/// goal-v1.27.0's message (AM.13's attempt 1 asked, with that number) to raise
+/// the bound to `17 * 1000 * 1000`, the room left written here: 954,440 bytes
+/// (`17 * 1000 * 1000 - 16_045_560`), for AM.15 to AM.19 and the next batch.
+/// A run that alone adds more than 500 kB lowers its output rate instead, its
+/// case's tolerance re-derived from the frame, or asks.  It stays a guard: the
+/// batch that crosses it asks again, with its number.
+const EXAMPLE_RUNS_MAX_BYTES: u64 = 17 * 1000 * 1000;
 
 /// Rung E.4: `examples/` holds `README.md`, the scenes and one run beside
 /// each scene, nothing else; each committed `<name>.isim` is what this
