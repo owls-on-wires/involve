@@ -269,7 +269,9 @@ fn the_fallbacks_cases_say_each_softened_row_and_the_rigid_worst_row() {
             .strip_prefix("largest creep under the regularized friction: ")
             .unwrap();
         assert!(
-            !notes.iter().any(|l| l.starts_with("largest creep past its bound")),
+            !notes
+                .iter()
+                .any(|l| l.starts_with("largest creep past its bound")),
             "{case}: {notes:?}"
         );
         let books: Vec<&String> = notes[2..]
@@ -294,6 +296,9 @@ fn the_fallbacks_cases_say_each_softened_row_and_the_rigid_worst_row() {
                 named = true;
             }
         }
-        assert!(named, "{case}: the largest creep's row has no line: {notes:?}");
+        assert!(
+            named,
+            "{case}: the largest creep's row has no line: {notes:?}"
+        );
     }
 }
