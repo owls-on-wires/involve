@@ -12,7 +12,7 @@ pkgs.mkShell {
     chromium
     valgrind
     python3
-    python3Packages.numpy   # tests/npz_variants/make.py
+    python3Packages.numpy   # tests/fixtures/npz_variants/make.py
     git
     jq
     curl
