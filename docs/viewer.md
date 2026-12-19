@@ -830,7 +830,9 @@ closed); so does a `friction_regularized` event (1.24.0: the run's first
 step solved with its friction regularized, where the rigid step had no
 answer) whose softened row is the contact's friction, its row saying
 "contact NAME's friction regularized: the step had no rigid answer, on
-BODY" and its `v_t` a rate in the settings' length; one whose row is a
+BODY", since 1.27.0 followed by the rigid step's worst row, its kind and
+its element (the event's `rigid_row` and `rigid_element`), and its `v_t`
+a rate in the settings' length; one whose row is a
 law's friction selects the law, a coupling's loss the coupling, and a
 joint's friction boxes its body. Contacts are drawn over the bodies, as the marks are (a contact
 point lies on two parts' surfaces), and are picked in front of them. The
