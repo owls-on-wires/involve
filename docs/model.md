@@ -5113,7 +5113,13 @@ The classes, each with its rule:
   off, either way, the solid's of that mass, a box's `m (b^2 + c^2) / 12`
   about each side's axis, a cylinder's `m r^2 / 2` about its axis and
   `m (3 r^2 + L^2) / 12` across it, turned into the body's frame by the
-  shape's `offset` (`crates/design/src/displays.rs`). A hollow shell (a
+  shape's `offset` (`crates/design/src/displays.rs`). It reads the
+  diagonal alone, about the solid's own centre: the offset's rotation
+  turns the solid, its position does not move it to the body's `com`, so
+  a `com` away from the shape's centre is not judged (a rod drawn about
+  its middle with its `com` at a pivot), and products of inertia, a part
+  drawn turned in the body's frame, are neither compared nor named in
+  the adjustment (since 1.27.0 the page says so, GitHub #44). A hollow shell (a
   tube, a box's walls) is within twice its solid's inertia (a thin
   tube's `m r^2` against the rod's `m r^2 / 2`, the extreme) and is not
   warned; a part whose mass sits at its envelope's corners or near its
@@ -5231,6 +5237,7 @@ and `tests/design/spring/above_solid`),
 `no_ladder_case_or_example_draws_a_display_warn`,
 `the_model_page_quotes_the_display_fit`, `the_shape_inertia_is_the_solids`,
 `the_shape_margin_holds_shells_and_warns_frames_and_cores`,
+`the_shape_warn_reads_the_diagonal_about_the_solids_centre`,
 `the_model_page_quotes_the_shape_inertia_factor`,
 `a_shape_is_read_by_no_solver_and_its_inertia_stays_as_given`,
 `a_joint_springs_travel_is_refused_at_rest_and_along_the_stroke`,
@@ -5451,7 +5458,11 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   seen. A spell is the follower off its table, not a tooth: a follower
   lifted clear while the wheel turns several teeth under it is one spell,
   one `law_open` and one `law_close`, so count teeth from the closes'
-  `tooth`, not from the closes. Values: `law` (its name), `q_a`
+  `tooth`, not from the closes. A pawl that rides the holding face down,
+  seated from the crest to the root, never leaves its table and writes
+  no spell at all for that click, so the law's events need not count
+  the clicks (`docs/outputs.md`, events.csv: count from the pawl's
+  coordinate or the wheel's turn). Values: `law` (its name), `q_a`
   (`body_a`'s coordinate at that step, rad or m), and on a close `tooth`: for a law with a `period`, the
   whole periods `q_a` is past the table's first row (the tooth it landed
   on, one more at each click of a wheel turned forward), `None` for a
@@ -5604,6 +5615,8 @@ Proved by: `values_print_as_python`, `tests/smoke/T1/faults`,
 `tests/ladders/contact_touch_no_load/` (GitHub #42's pad, run by
 `every_ladder_case_holds`: one close and one open),
 `an_engaged_touch_under_no_load_is_under_its_zero_and_the_catch_over_it`,
+`a_pawl_riding_its_face_down_writes_no_law_events` (a ratchet whose pawl
+follows each back face to its root: three drops, no law row),
 `a_body_resting_by_its_weight_reads_open_under_the_step_sqrt_gap_hold_over_g`,
 `a_segment_run_out_stops_the_run_with_its_event`,
 `a_motors_current_and_stall_are_its_monitors`,

@@ -580,7 +580,16 @@ time,kind,where,value
 
 A ratchet's clicks are `law_close` rows after `law_open` rows, each on
 the next `tooth` (the ladder's `ratchet_clicks`: one click a tooth the
-wheel turns past the pawl, its `tooth` one more than the last click's).
+wheel turns past the pawl, its `tooth` one more than the last click's),
+where the pawl is thrown clear of the face at each crest. A light pawl
+that rides the holding face down instead, seated on it from the crest
+to the root, never leaves its table, so that click writes no
+`law_open` and no `law_close` (a spell is the follower off its table,
+`docs/model.md`, "The events"): the law's events then count the clicks
+the pawl was thrown at, not the teeth, and a click with no spell has no
+close and no `tooth`. Count such a pawl's clicks from its coordinate in
+`tendon.npz` (its drop at each root) or from the wheel's turn over the
+teeth's `period` (since 1.27.0 the page says so, GitHub #44).
 
 A `loop_singular` row: the `parallelogram` ladder case (crank and rocker
 of one length, coupler and ground of another) with its crank turned at a

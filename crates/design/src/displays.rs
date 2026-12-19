@@ -661,6 +661,42 @@ mod tests {
         );
     }
 
+    /// What the shape WARN compares (rung AM.15, GitHub #44's item 10, triage 0050, the page's
+    /// sentence): the given inertia's diagonal alone, against the solid's about its own centre
+    /// turned by the offset's rotation.  A box's own inertia given about its centre with a
+    /// `com` half a metre off and the shape's offset moved there is not warned (the centre
+    /// the inertia is taken about is not judged), nor are products of inertia given beside
+    /// the right diagonal (they are not read); a diagonal three times off is.
+    #[test]
+    fn the_shape_warn_reads_the_diagonal_about_the_solids_centre() {
+        let warned = |com: &str, inertia: &str| {
+            let text = format!(
+                r#"{{"involve_scene": 17, "bodies": [{{"name": "P", "kind": "hinge",
+                "axis": [0, 0, 1], "mass": 2.0, "com": {com}, "inertia": {inertia},
+                "shape": {{"type": "box", "size": [0.3, 0.2, 0.1],
+                "offset": {{"position": {com}}}}}}}]}}"#
+            );
+            let sc = Scene::parse(&text, None).unwrap();
+            let mut found = crate::Findings::default();
+            super::shape(&sc.bodies[0], &mut found);
+            !found.list().is_empty()
+        };
+        let d = [
+            2.0 * (0.04 + 0.01) / 12.0,
+            2.0 * (0.09 + 0.01) / 12.0,
+            2.0 * (0.09 + 0.04) / 12.0,
+        ];
+        let diag = |k: f64| format!("[[{}, 0, 0], [0, {}, 0], [0, 0, {}]]", k * d[0], d[1], d[2]);
+        assert!(!warned("[0, 0, 0]", &diag(1.0)));
+        assert!(!warned("[0.5, 0, 0]", &diag(1.0)));
+        let products = format!(
+            "[[{}, 0.001, 0], [0.001, {}, 0], [0, 0, {}]]",
+            d[0], d[1], d[2]
+        );
+        assert!(!warned("[0, 0, 0]", &products));
+        assert!(warned("[0, 0, 0]", &diag(3.0)));
+    }
+
     /// The margin's claim (rung AH.8's attempt 2, its verifier's defect 1):
     /// a hollow shell is within [`SHAPE_INERTIA_FACTOR`] of its solid on
     /// every axis and not warned, while a frame of four corner posts in a

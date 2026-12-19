@@ -4649,3 +4649,55 @@ fn a_tables_catch_through_a_lossy_mesh_leaves_its_loss_in_balance() {
         "{dbalance}"
     );
 }
+
+/// Rung AM.15 (GitHub #44's item 12, triage 0050): a pawl that rides the holding face down
+/// writes no `law_open` and no `law_close`, as `docs/outputs.md` and "The events" say: a spell
+/// is the follower off its table.  `tests/ladders/ratchet_clicks` with its wheel turned three
+/// teeth in its table's time (an eighth of its rate), each tooth's back face drawn from 0.3
+/// rad to the period (the case's falls in its last 0.005 rad), and its pawl's spring ten times
+/// as stiff: the pawl follows every back face down to its root, so its coordinate drops
+/// from the crest to the root at each tooth (three drops) and events.csv has no law row.
+#[test]
+fn a_pawl_riding_its_face_down_writes_no_law_events() {
+    let raw =
+        std::fs::read_to_string(root().join("tests/ladders/ratchet_clicks/scene.json")).unwrap();
+    let edit = |text: &str, from: &str, to: &str| {
+        assert_eq!(text.matches(from).count(), 1, "{from}");
+        text.replace(from, to)
+    };
+    let period = std::f64::consts::PI / 6.0;
+    let teeth = 3.0;
+    // the table's two rows at its last angle
+    assert_eq!(raw.matches("12.566370614359172").count(), 2);
+    let mut text = raw.replace("12.566370614359172", &format!("{}", teeth * period));
+    text = edit(&text, "[0.5185987755982988, 0.2]", "[0.3, 0.2]");
+    text = edit(&text, "\"stiffness\": 0.005", "\"stiffness\": 0.05");
+    let ran = run_scene("model_pawl_rides", &text);
+    assert!(
+        !ran.events.contains(",law_"),
+        "a riding pawl wrote law events: {}",
+        ran.events
+    );
+    let dofs = ran.names("dofs");
+    let pawl = dofs.iter().position(|d| d == "Pawl").unwrap();
+    let n = ran
+        .arrays
+        .iter()
+        .find(|(name, _, _)| name == "q")
+        .map(|(_, shape, _)| shape[0])
+        .unwrap();
+    // a drop: the pawl high on a face (over three quarters of the rise) and then near its root
+    // (under a quarter)
+    let (mut drops, mut high) = (0, false);
+    for f in 0..n {
+        let q = ran.row("q", f)[pawl];
+        if q > 0.15 {
+            high = true;
+        } else if high && q < 0.05 {
+            drops += 1;
+            high = false;
+        }
+    }
+    println!("{drops} drops of the pawl over {n} frames, no law event");
+    assert_eq!(drops, 3);
+}
