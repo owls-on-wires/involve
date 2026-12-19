@@ -912,7 +912,7 @@ mod stress {
 
     fn counters() -> &'static (PathBuf, PathBuf) {
         COUNTERS.get_or_init(|| {
-            let src = scale_dir().join("counters");
+            let src = super::scale_dir().join("counters");
             let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("scale-counters");
             std::fs::create_dir_all(&dir).unwrap();
             let (exe, so) = (dir.join("instructions"), dir.join("peakheap.so"));
