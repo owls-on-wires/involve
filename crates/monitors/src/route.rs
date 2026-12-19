@@ -382,7 +382,7 @@ impl RouteMonitor {
                 normal: normal.get(k).copied().unwrap_or(0.0),
                 friction: friction.get(k).map_or(0.0, |f| norm(*f)),
             };
-            self.contact_spell(k, t, md.newton_tol, &at);
+            self.contact_spell(k, t, sol.contact_zero(k), &at);
             self.fire(
                 Key::ContactPast(k),
                 g < -STOP_PAST,
@@ -402,17 +402,22 @@ impl RouteMonitor {
 
     /// Contact `k`'s `contact_close` or `contact_open` at a frame, if its
     /// spell changed (rung Y.6; the rule rung AF.2's, 1.21.1's item 1): closed
-    /// is its normal force above
+    /// is its normal force above `zero`, the solver's zero for it at the
+    /// frame ([`involve_tendon::Solver::contact_zero`]): until rung AM.13
     /// [`involve_tendon::solver::contact_force_tol`] of the run's
     /// `newton_tol`, the force an open contact's converged row is zero to
     /// (`newton_tol / CONTACT_OPEN_SCALE`), not above 0, which read the
     /// solver's zero (3.7e-20 N in issue 0011, its gap open by 17.6 mm) as a
-    /// close and wrote a spurious pair a frame apart.
-    fn contact_spell(&mut self, k: usize, t: f64, newton_tol: f64, at: &ContactAt) {
+    /// close and wrote a spurious pair a frame apart; since AM.13 (GitHub
+    /// #42) the force the step's rate resolution puts through the touch,
+    /// `law_reach(newton_tol, gam) / gam`, never under that, so a touch
+    /// carrying only the step's rate noise (#42's pad, 3.95e-8 N over a 1e-8
+    /// N zero) writes no pair.
+    fn contact_spell(&mut self, k: usize, t: f64, zero: f64, at: &ContactAt) {
         if self.closed.len() <= k {
             self.closed.resize(k + 1, false);
         }
-        let closed = at.normal > involve_tendon::solver::contact_force_tol(newton_tol);
+        let closed = at.normal > zero;
         if closed == self.closed[k] {
             return;
         }
@@ -2248,7 +2253,8 @@ mod tests {
             };
             #[expect(clippy::cast_precision_loss, reason = "a frame index")]
             let t = i as f64 * 1e-3;
-            mon.contact_spell(0, t, involve_geom::consts::NEWTON_TOL, &at);
+            let zero = involve_tendon::solver::contact_force_tol(involve_geom::consts::NEWTON_TOL);
+            mon.contact_spell(0, t, zero, &at);
         }
         mon.events
     }

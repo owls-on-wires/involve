@@ -2454,7 +2454,9 @@ the band plus the step's resolution on the pin's row),
 `contact_gref_never_snaps_a_seated_gap_past_gap_hold` (a loaded
 contact's drifted gap moved toward the band's edge by at most twice the
 step's resolution on its row),
-`tests/ladders/contact_driven_slip/` (GitHub #36's pad on its drive
+`tests/ladders/contact_touch_no_load/` (GitHub #42's pad touching a
+block under no load: its close judged against the engaged row's zero,
+"The events"), `tests/ladders/contact_driven_slip/` (GitHub #36's pad on its drive
 under a pressed block: the friction at its bound against the drive's slip,
 the drive supplying it and the energy's slide its work at every frame),
 `a_tangent_on_a_given_rate_slips_at_its_bound_against_the_drive`,
@@ -5307,7 +5309,23 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   `solver.newton_tol_default` (1e-8) N). Before 1.21.1 the rule was a force
   above exactly zero, and a cam's gate whose gap stood open closed and opened
   a spell a frame apart on that zero's rounding. A real close under the
-  tolerance writes no event. The first frame's force is zero, so a contact
+  tolerance writes no event. Since 1.27.0 the zero is the force the
+  step's rate resolution puts through the touch, as the laws' reach is
+  derived: an engaged contact's row is its gap over its compliance gam
+  (h squared over the mass its gap moves most, at the scene's step),
+  accepted under `newton_tol`, its seated reference anywhere within
+  `solver.gap_hold` (1e-12) of zero, so the step resolves its gap only to the
+  reach `gap_hold + newton_tol gam` and its rate to that over h; the force
+  that rate puts through the touch's mass in a step is the reach over gam,
+  `gap_hold / gam + newton_tol`, never under the open row's zero. A
+  gripper's pad touching a light block with no load read a force of a few
+  times `newton_tol` for one step (its pinion settling on its motor's
+  no-load speed, the rate it leaves passed through the rack onto the
+  block) and wrote a close and an open a frame apart until 1.26.0
+  (GitHub #42); the zero there is above that force and far under the
+  catch's. The bound it sets: a contact whose steady load is under
+  `gap_hold m / h^2` reads open, so a body resting on a contact by its
+  weight alone reads open at a step under `sqrt(gap_hold / g)`. The first frame's force is zero, so a contact
   loaded from the start closes at the first frame after it. Judged at the
   output frames: a spell shorter than an output interval is not seen.
   Values: `contact` (its name), `gap` (m), and on a close `normal` and
@@ -5504,6 +5522,10 @@ the shortest decimal that reads back to the same double.
 summary.md lists the events grouped by kind after its notes.
 
 Proved by: `values_print_as_python`, `tests/smoke/T1/faults`,
+`tests/ladders/contact_touch_no_load/` (GitHub #42's pad, run by
+`every_ladder_case_holds`: one close and one open),
+`an_engaged_touch_under_no_load_is_under_its_zero_and_the_catch_over_it`,
+`a_body_resting_by_its_weight_reads_open_under_the_step_sqrt_gap_hold_over_g`,
 `a_segment_run_out_stops_the_run_with_its_event`,
 `a_motors_current_and_stall_are_its_monitors`,
 `a_stall_without_a_current_line_writes_no_current`,

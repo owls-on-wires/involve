@@ -8564,6 +8564,59 @@ impl Solver {
         )
     }
 
+    /// Contact k's normal row's compliance at the step h (rung AM.13, as [`Solver::law_gam`]
+    /// is a law's): `h^2` over the mass of the coordinate its gap moves most (`gam_row` on the
+    /// contact's normal Jacobian at the last committed step), among those that step left free,
+    /// as its row reads it; `h^2 / max(m)` where the contact moves none or there is no such
+    /// contact.  What [`Solver::contact_zero`] is read with.
+    #[must_use]
+    pub fn contact_gam(&self, k: usize, h: f64) -> f64 {
+        self.last.ck.get(k).map_or_else(
+            || gam_of(&self.model.m, h),
+            |c| {
+                gam_row(
+                    (&self.train_masses(&self.free), &coord_groups(&self.model)),
+                    h,
+                    &self.free,
+                    |q| c.j.get(q).copied().unwrap_or(0.0),
+                )
+            },
+        )
+    }
+
+    /// Contact k's zero (N; rung AM.13, GitHub #42, triage 0048): the normal force above which
+    /// `contact_close` judges it closed, the force the step's rate resolution puts through the
+    /// touch, `law_reach(newton_tol, gam) / gam = GAP_HOLD / gam + newton_tol`, `gam` its row's
+    /// compliance at the scene's step ([`Solver::contact_gam`]).
+    ///
+    /// Why: an engaged contact's row is `(g - g_ref) / gam` in N, accepted under `newton_tol`,
+    /// and its seated reference is anywhere within `GAP_HOLD` of zero, so the step resolves the
+    /// row's gap only to its reach, [`law_reach`] (`GAP_HOLD + newton_tol gam`, the laws'), its
+    /// rate to that over h, and the force that rate puts through the touch's mass in one step,
+    /// `m (reach / h) / h = reach / gam`, is a force the step cannot tell from no load.  Until
+    /// 1.26.0 the zero was the open row's alone, [`contact_force_tol`] (`newton_tol /
+    /// CONTACT_OPEN_SCALE`, rung AF.2), which an engaged row's solved force passes on the step's
+    /// noise: #42's gripper pad, touching a 2.86 g block with no load, read 3.95e-8 N for one
+    /// step (its pinion settling on its motor's no-load speed, its rate's residual passed
+    /// through the rack onto the block) and wrote a close and an open over the 1e-8 N zero,
+    /// against "a pair touching with no load carries nothing".  The zero is never under the
+    /// open row's (`newton_tol` is its second term, and the open branch's scale is one), so a
+    /// contact on its open branch, whose force is zero to that, is judged as before.  At the
+    /// scene's step, not a halved one: a frame is judged by the run's resolution, and a halved
+    /// step's `h^2` would raise the zero fourfold a halving.  The bound it sets: a contact
+    /// whose steady load is under `GAP_HOLD m / h^2` reads open, so a body resting by its
+    /// weight alone reads open at a step under `sqrt(GAP_HOLD / g)`.
+    #[must_use]
+    pub fn contact_zero(&self, k: usize) -> f64 {
+        let gam = self.contact_gam(k, self.model.h);
+        let tol = self.model.newton_tol;
+        if gam > 0.0 && gam.is_finite() {
+            law_reach(tol, gam) / gam
+        } else {
+            contact_force_tol(tol)
+        }
+    }
+
     /// Coupling k's row's compliance at the step h (rung AI.6): `h^2` over the mass of the
     /// coordinate its row moves most (`gam_row`: the one of larger |J|, its mass over J^2, the
     /// larger mass on a tie) among those the last committed step left free, as its row reads

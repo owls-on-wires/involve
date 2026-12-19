@@ -481,6 +481,9 @@ const CASES: &[&dyn Case] = &[
     // rung AM.9 (1.27.0): GitHub #36's pad on its drive under a pressed block, the contact's
     // friction against the drive's own slip
     &ContactDrivenSlip,
+    // rung AM.13 (1.27.0): GitHub #42's gripper pad touching a block under no load, an engaged
+    // contact's close judged against the force the step's acceptance leaves on it
+    &ContactTouchNoLoad,
     // rung AM.10 (1.27.0): GitHub #35's screw raising a heavy ram through a contact at its tip,
     // the thread's bound on the contact's push of the step itself
     &ScrewContactHeavy,
@@ -24434,6 +24437,91 @@ impl ContactDrivenSlip {
     }
 }
 
+/// GitHub #42's minimal scene (triage 0048, a gripper's pad; its meshes dropped: `--no-check`,
+/// as its guides then have none; its colours and its couplings' `teeth_a` and `face_width`,
+/// which the run does not read and whose version the fixtures' walks hold apart, dropped: the
+/// same four events on the base), its bytes Involve's: a pinion (a hinge about z) whose DC motor
+/// runs at duty 1 from 0.06 s drives two jaws on slides along x through two racks, jaw A toward
+/// -x at the pinion's no-load speed times its pitch radius; a 2.86 g block (`Part`) rests on a
+/// frictionless slide along x, gravity across it, 2 mm off centre, so jaw A's cylinder pad
+/// meets the block's face through the contact `gripA` (mu 0.4) and carries it along (the
+/// minimal has no `gripB`: jaw B never touches it).  Derived:
+///
+/// - **one close, the catch**: the pad strikes the block at rest and brings it to the jaw's
+///   speed in the step of the strike, a load; from then on the block rides with the jaw on its
+///   frictionless slide, gravity across it, and nothing loads the touch ("a pair touching with
+///   no load carries nothing", `docs/model.md`'s events), so `gripA` closes once;
+/// - **one open**, the step after the catch, the block at the jaw's speed;
+/// - **to its end**: the run's last frame at the scene's duration.
+///
+/// Red on 1.26.0 and on the batch's base (four events: the catch's pair at 0.262 and 0.263 s,
+/// and a second pair at 0.273 and 0.274 s, its close at 3.95247e-08 N, 3.95 times the open
+/// row's zero `newton_tol / CONTACT_OPEN_SCALE`, 1e-8 N here): the engaged row's force is a
+/// solved value that carries the step's rate noise (the pinion settling on its no-load speed,
+/// its momentum row accepted at `newton_tol`, about 1e-7 rad/s through the rack onto the block,
+/// `m dv / h`).  Rung AM.13: a contact is judged closed above the force the step's rate
+/// resolution puts through the touch, `law_reach(newton_tol, gam) / gam = GAP_HOLD / gam +
+/// newton_tol` at the scene's step (`Solver::contact_zero`): 5.34e-7 N here, `GAP_HOLD m / h^2 +
+/// newton_tol` with m jaw A's 5.24 g, the heavier of the two coordinates the gap moves.
+struct ContactTouchNoLoad;
+
+impl ContactTouchNoLoad {
+    /// The contact the case reads: the scene's first.
+    fn contact(scene: &Json) -> String {
+        st(&arr(path(scene, &["scenario", "contacts"]))[0], "name").to_string()
+    }
+}
+
+impl Case for ContactTouchNoLoad {
+    fn name(&self) -> &'static str {
+        "contact_touch_no_load"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let c = Self::contact(scene);
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "{c}'s contact_close events, one: the catch, the touch after it under no load"
+                )),
+                value: 1.0,
+                // a count, held to its integer
+                tol: 0.5,
+            },
+            Expected {
+                quantity: label(format!(
+                    "{c}'s contact_open events, one: the step after the catch"
+                )),
+                value: 1.0,
+                tol: 0.5,
+            },
+            Expected {
+                quantity: "the run's last frame, at its duration (s)",
+                value: num(path(scene, &["scenario", "duration"])),
+                tol: 1e-9,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let c = Self::contact(&out.run.scene);
+        let count = |kind: &str| {
+            out.run
+                .events
+                .iter()
+                .filter(|e| e.monitor == kind)
+                .filter(|e| e.detail.iter().any(|(k, v)| k == "contact" && *v == c))
+                .count() as f64
+        };
+        vec![
+            count("contact_close"),
+            count("contact_open"),
+            out.run.t[out.run.t.len() - 1],
+        ]
+    }
+}
+
 /// The value of `xs` farthest from `want`.
 fn farthest(xs: impl Iterator<Item = f64>, want: f64) -> f64 {
     xs.fold(want, |a, x| {
@@ -25645,6 +25733,12 @@ const FLOOR_ULPS: f64 = 16.0;
 /// and fails a run with one that is not named here, and a run named here
 /// with none.
 const CATCHES: &[(&str, &str)] = &[
+    (
+        "contact_touch_no_load",
+        "#42's gripper: jaw A's pad, driven at its pinion's no-load speed, striking the block at \
+         rest on its frictionless slide and bringing it to the jaw's speed in one step, the \
+         contact's catch (rung AM.13)",
+    ),
     (
         "contact_dog_catch",
         "#28's dog clutch: the gear's dog, turning at its motor's speed, catching the Output's \

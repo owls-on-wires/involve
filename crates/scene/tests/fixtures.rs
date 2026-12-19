@@ -2492,8 +2492,11 @@ fn runners_leave_every_scene_before_them_byte_identical() {
 /// hinge and a cord between two fixed bodies).  Rung AM.12 adds #29's full scene re-cut with its
 /// trap on its hinge, the same way, on `RED` until its fix in the same rung:
 /// `contact_handover_hinged` (a free body on two contacts, a hinge held by a magnet, a bumper
-/// and a joint spring, and a cord between two fixed bodies).
-const EXHIBIT_CASES: [&str; 27] = [
+/// and a joint spring, and a cord between two fixed bodies).  Rung AM.13 adds #42's, the same
+/// way: `contact_touch_no_load` (a contact between a slide's cylinder pad and a slide's face, a
+/// motor with a duty table and a current line on a hinge, two couplings with backlash, and a
+/// cord between two fixed bodies).
+const EXHIBIT_CASES: [&str; 28] = [
     "belt_hold_slip",
     "contact_border_drop",
     "contact_coplanar_four",
@@ -2505,6 +2508,7 @@ const EXHIBIT_CASES: [&str; 27] = [
     "contact_driven_slip",
     "contact_handover_hinged",
     "contact_latch_trip",
+    "contact_touch_no_load",
     "coupling_brake_rest",
     "coupling_catch_loss",
     "coupling_idle_band",

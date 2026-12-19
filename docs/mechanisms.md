@@ -171,6 +171,7 @@ against a damper onto a pad.
 | a pendulum slowed by its hinge's friction | none | `pendulum_drag` | runs |
 | a hinge turned at a steady rate against its joint's drag: the torque its drive gives, the drag's | none | `drive_drag` | runs |
 | a pad slid at a steady rate by its drive past a block pressed on it: the force its drive gives, the block's friction against the slide, and its work | none | `contact_driven_slip` | runs |
+| a gripper's jaw striking a loose block and carrying it along with no load on the touch: one close and one open, none on the step's noise | none | `contact_touch_no_load` | runs |
 | a gimbal | none | `gimbal_angles` | runs |
 | a two-gear hoist | none | `coupling_hoist` | runs |
 | a rack and pinion | none | `coupling_rack` | runs |

@@ -351,7 +351,9 @@ when it holds a comma or a quote).
   `slide` (the node's `slide` column, m)), `cable_overload` (tension past
   `break_load / safety_factor`), `joint_past_stop` (a joint past its stop's faces),
   `contact_close` and `contact_open` (a contact's normal force rising above
-  the solver's zero, `newton_tol` over its open row's scale, and falling
+  the solver's zero, `newton_tol` over its open row's scale until 1.26.0,
+  since 1.27.0 the force the step's rate resolution puts through the
+  touch, `gap_hold / gam + newton_tol` (`model.md`, "The events"), and falling
   back to it: once a spell each, judged at the output
   frames, on the contact's `body_a`, its values `contact` (its `name`) and
   `gap` (m), and on a close `normal` and `friction` (N, the friction
