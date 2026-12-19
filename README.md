@@ -28,30 +28,30 @@ Involve is a single static binary. Each release also carries the documentation (
 **Linux** (x86-64; for arm64 use `aarch64-unknown-linux-gnu`)
 
 ```sh
-curl -L -O https://github.com/owls-on-wires/involve/releases/latest/download/involve-1.26.0-x86_64-unknown-linux-gnu
-curl -L -O https://github.com/owls-on-wires/involve/releases/latest/download/involve-1.26.0-docs.tar.gz
-chmod +x involve-1.26.0-x86_64-unknown-linux-gnu && mv involve-1.26.0-x86_64-unknown-linux-gnu involve
-tar -xzf involve-1.26.0-docs.tar.gz
+curl -L -O https://github.com/owls-on-wires/involve/releases/latest/download/involve-1.27.0-x86_64-unknown-linux-gnu
+curl -L -O https://github.com/owls-on-wires/involve/releases/latest/download/involve-1.27.0-docs.tar.gz
+chmod +x involve-1.27.0-x86_64-unknown-linux-gnu && mv involve-1.27.0-x86_64-unknown-linux-gnu involve
+tar -xzf involve-1.27.0-docs.tar.gz
 ./involve version
 ```
 
 **macOS** (Apple silicon)
 
 ```sh
-curl -L -O https://github.com/owls-on-wires/involve/releases/latest/download/involve-1.26.0-aarch64-apple-darwin
-curl -L -O https://github.com/owls-on-wires/involve/releases/latest/download/involve-1.26.0-docs.tar.gz
-chmod +x involve-1.26.0-aarch64-apple-darwin && mv involve-1.26.0-aarch64-apple-darwin involve
-tar -xzf involve-1.26.0-docs.tar.gz
+curl -L -O https://github.com/owls-on-wires/involve/releases/latest/download/involve-1.27.0-aarch64-apple-darwin
+curl -L -O https://github.com/owls-on-wires/involve/releases/latest/download/involve-1.27.0-docs.tar.gz
+chmod +x involve-1.27.0-aarch64-apple-darwin && mv involve-1.27.0-aarch64-apple-darwin involve
+tar -xzf involve-1.27.0-docs.tar.gz
 ./involve version
 ```
 
 **Windows** (PowerShell)
 
 ```powershell
-curl.exe -L -O https://github.com/owls-on-wires/involve/releases/latest/download/involve-1.26.0-x86_64-pc-windows-msvc.exe
-curl.exe -L -O https://github.com/owls-on-wires/involve/releases/latest/download/involve-1.26.0-docs.tar.gz
-Move-Item involve-1.26.0-x86_64-pc-windows-msvc.exe involve.exe
-tar -xzf involve-1.26.0-docs.tar.gz
+curl.exe -L -O https://github.com/owls-on-wires/involve/releases/latest/download/involve-1.27.0-x86_64-pc-windows-msvc.exe
+curl.exe -L -O https://github.com/owls-on-wires/involve/releases/latest/download/involve-1.27.0-docs.tar.gz
+Move-Item involve-1.27.0-x86_64-pc-windows-msvc.exe involve.exe
+tar -xzf involve-1.27.0-docs.tar.gz
 .\involve.exe version
 ```
 
