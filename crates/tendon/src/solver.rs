@@ -16085,7 +16085,7 @@ mod reaction_tests {
     /// The two-link arm of the chain tests (rung M.4b): `Upper` on the
     /// world, `Fore` on `Upper`, a pretensioned cord from `Anchor` to
     /// `Fore`'s tip.
-    const TWO_LINK: &str = include_str!("../../../tests/chain/two_link.json");
+    const TWO_LINK: &str = include_str!("../../../tests/fixtures/chain/two_link.json");
 
     /// The ladder's two-link chain held level by two cords (AA.0's 6.1).
     const CHAIN_REACTIONS: &str = include_str!("../../../tests/cases/chain_reactions/scene.json");
@@ -16210,7 +16210,7 @@ mod reaction_tests {
     }
 
     /// Rung AA.3's lay: the reactions at frame 0 are the statics at the
-    /// scene's pose (dp = dl = 0), on `tests/chain/two_link.json` against
+    /// scene's pose (dp = dl = 0), on `tests/fixtures/chain/two_link.json` against
     /// the scene's own numbers: `Fore` carries its weight and the cord's
     /// pull at its tip, `f_F = -(m_F g + T u)` with u the unit vector from
     /// the tip to `Anchor` and T the cord's laid tension, its moment about

@@ -1,6 +1,6 @@
 //! A chained run in the viewer (rung M.4b, 1.2.0, the viewer's item).
 //!
-//! The scene, `tests/chain/moved_start.json`, is a chain of three: Arm, a
+//! The scene, `tests/fixtures/chain/moved_start.json`, is a chain of three: Arm, a
 //! hinge on the world; Carriage, a slide on Arm; Tip, a hinge on Carriage;
 //! each driven by an angle table that is not 0 at t = 0, so every body of
 //! the chain starts away from its scene pose.  The test runs it with the
@@ -43,7 +43,7 @@ const TOL: f64 = 1e-9;
 /// The scene run, its trajectory.npz in a scratch folder beside a copy of
 /// the scene: (the folder, the run).
 fn chained_run(name: &str) -> (PathBuf, involve_tendon::run::Run) {
-    let src = involve_testkit::repo_root().join("tests/chain/moved_start.json");
+    let src = involve_testkit::repo_root().join("tests/fixtures/chain/moved_start.json");
     let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), name);
     std::fs::copy(&src, dir.join("scene.json")).unwrap();
     let sc = Scene::load(dir.join("scene.json")).unwrap();

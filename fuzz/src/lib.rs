@@ -46,7 +46,7 @@ pub fn scratch(target: &str) -> PathBuf {
 
 /// The seed scenes for [`Mutation`]s: (the scene file, its document), the
 /// tendon scenes of the smoke subset whose meshes are beside them, and
-/// (rung M.4b) `tests/chain/two_link.json`, a two-link arm on serial
+/// (rung M.4b) `tests/fixtures/chain/two_link.json`, a two-link arm on serial
 /// joints: its `parent` replaced by a name, null, another type or removed,
 /// and its chain's numbers edited, reach the reader's chain rules and the
 /// solver's chain; and (rung E.3, 1.6.0) two of the ladder's spring
@@ -114,7 +114,7 @@ pub fn seeds() -> &'static [(PathBuf, Json)] {
         // bodies, so an edit reaches the springs' reader and their lay; rung
         // F.3 (1.7.0): a spring's sizes and the colours
         for f in [
-            smoke().join("../chain/two_link.json"),
+            smoke().join("../fixtures/chain/two_link.json"),
             ladders().join("spring_preload/scene.json"),
             ladders().join("spring_cord/scene.json"),
             // rung F.3 (1.7.0): a sized, coloured spring scene

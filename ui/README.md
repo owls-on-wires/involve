@@ -1565,7 +1565,7 @@ frames naming its joint's reaction in N and N m and in the automatic
 unit, at 1400 x 900 and 360 x 740. Screenshots in
 `../out/e2e/export/`.
 `e2e/chain.spec.ts` holds serial joints on the elbow
-fixture and `tests/chain/moved_start.json`: the forearm drawn at its
+fixture and `tests/fixtures/chain/moved_start.json`: the forearm drawn at its
 frames' X and Q exactly, its frame (the ruler's snap point) within
 1e-6 m of where the upper arm's pose carries the elbow and the scene's
 220 mm from the upper arm's at every frame looked at; the Components view's

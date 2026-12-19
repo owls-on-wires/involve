@@ -190,7 +190,7 @@ pose at the coordinates a run starts from, so a body of a chain whose
 parent (or itself) starts moved, a drive's table not 0 at t = 0, is not
 at its scene `position` and `quaternion` there, and the com worked out
 from frame 0 as above would be wrong (154 mm on
-`tests/chain/moved_start.json`'s carriage), and the mesh misplaced with
+`tests/fixtures/chain/moved_start.json`'s carriage), and the mesh misplaced with
 it. For a body of a chain (one that names a parent or is one) in a
 tendon run the summary's `com` is the tendon mode's own: the scene's
 `com`, or the origin when it gives none. No run of the 150 frozen

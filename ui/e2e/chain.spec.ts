@@ -18,7 +18,7 @@
 //   to a chained body ends where that body's pose puts the tie.
 //
 // The runs: the elbow fixture (`fixtures/elbow.iscene`, involve-examples'
-// two-link arm, meshes included) and `tests/chain/moved_start.json` (a
+// two-link arm, meshes included) and `tests/fixtures/chain/moved_start.json` (a
 // hinge on the world, a slide on it, a hinge on the slide, each starting
 // away from its scene pose; a cord with a break load low enough to report
 // an overload), each run by the suite.  Screenshots go to out/e2e/chain/,
@@ -51,7 +51,7 @@ test.beforeAll(async () => {
   execFileSync(BINARY, ["run", path.join(tmp, "elbow.iscene")], { stdio: "ignore" });
   const moved = path.join(tmp, "moved");
   fs.mkdirSync(moved);
-  fs.copyFileSync(path.join(REPO, "tests", "chain", "moved_start.json"), path.join(moved, "scene.json"));
+  fs.copyFileSync(path.join(REPO, "tests", "fixtures", "chain", "moved_start.json"), path.join(moved, "scene.json"));
   // --no-pack (rung AG.2): the folder run alone; a run folder holding its
   // NAME.isim is listed twice by the viewer until the next goal's index
   execFileSync(BINARY, ["run", path.join(moved, "scene.json"), "--out", moved, "--force", "--no-pack"], { stdio: "ignore" });
