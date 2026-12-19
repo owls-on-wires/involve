@@ -302,7 +302,12 @@ pub(super) struct Span {
     track: bool,
     /// Each basis vector as a combination of the rows added, in their order (rung AM.7; empty
     /// where not tracked).
-    comb: Vec<Vec<f64>>,
+    ///
+    /// Kept sparse, each its nonzero `(row, coefficient)` pairs in the rows' order (1.27.0's
+    /// close): rows on disjoint coordinates combine with none of the others, and the dense
+    /// lists, `n^2 / 2` doubles for `n` rows, were 29.3 MB (0.77 %) of the stress test's
+    /// contacts' peak heap at 2688 pins.
+    comb: Vec<Vec<(usize, f64)>>,
     /// Each row added's rate resolution, in its own units (rung AM.7; empty where not tracked).
     res: Vec<f64>,
 }
@@ -379,8 +384,10 @@ impl Span {
             if self.track {
                 // b_new = (u_m - sum_k p_k b_k) / |.|, each b_k = sum_j comb[k][j] u_j
                 let added = self.res.len();
-                let mut comb = vec![0.0; added + 1];
-                comb[added] = 1.0;
+                let mut dense = vec![0.0; added + 1];
+                if let Some(x) = dense.last_mut() {
+                    *x = 1.0;
+                }
                 // a share of exactly zero skipped (1.27.0's close): rows on disjoint
                 // coordinates (each pin of the stress test's contacts on its own slide) have
                 // no share in each other, and the whole combination's pass for each of them
@@ -388,14 +395,22 @@ impl Span {
                 // stress test's size); the sums are the same but for a zero's sign, which
                 // `Span::resolution` reads through `abs`
                 for (pk, ck) in shares.iter().zip(&self.comb).filter(|(pk, _)| **pk != 0.0) {
-                    for (x, y) in comb.iter_mut().zip(ck) {
-                        *x -= pk * y;
+                    for &(j, y) in ck {
+                        if let Some(x) = dense.get_mut(j) {
+                            *x -= pk * y;
+                        }
                     }
                 }
-                for x in &mut comb {
-                    *x /= norm;
-                }
-                self.comb.push(comb);
+                // its nonzero entries over the norm: a dropped zero is read as zero by
+                // `Span::resolution`, which reads the sums through `abs`
+                self.comb.push(
+                    dense
+                        .iter()
+                        .enumerate()
+                        .filter(|&(_, x)| *x != 0.0)
+                        .map(|(j, x)| (j, x / norm))
+                        .collect(),
+                );
                 self.res.push(delta);
             }
         }
@@ -415,8 +430,10 @@ impl Span {
         let mut c = vec![0.0; self.res.len()];
         // a zero share skipped, as in `Span::add_res`: the same `|c_j|`
         for (pk, ck) in p.iter().zip(&self.comb).filter(|(pk, _)| **pk != 0.0) {
-            for (x, y) in c.iter_mut().zip(ck) {
-                *x += pk * y;
+            for &(j, y) in ck {
+                if let Some(x) = c.get_mut(j) {
+                    *x += pk * y;
+                }
             }
         }
         c.iter()
