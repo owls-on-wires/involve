@@ -645,8 +645,19 @@ fn sweep(
     let e1 = default_ref(s.axis);
     let e2 = cross(s.axis, e1);
     // the section: zeta wrapped into the pitch-long window that starts
-    // past the widest gap of the vertices' zeta about the pitch (a sweep's
-    // section is narrower than its pitch, or its turns would meet)
+    // in the widest gap of the vertices' zeta about the pitch (a sweep's
+    // section is narrower than its pitch, or its turns would meet), at
+    // its middle (rung AM.18): the gap is reckoned on `z mod pitch` and
+    // the wrap is `zref + (z - zref) mod pitch`, which round differently,
+    // so a window opened *at* the first vertex past the gap put a hair
+    // under it a vertex of that node whose raw zeta lies a period away,
+    // and wrapped it a whole pitch from its siblings: the node split in
+    // two and the groove's arc was lost (the fit ladder's one-turn coil of
+    // 16 stations, at leads scattered from about 0.05 m: 0.0516 m welded 7
+    // nodes for 6, one of a single vertex).  At the gap's middle every
+    // vertex is half the gap from the opening, as a circular sample is
+    // cut at the middle of its widest empty arc (Fisher 1993, 2.3.1), and
+    // no vertex's wrapped zeta moves but the ones the rounding threw
     let vs = m.vertices_of(facets);
     let raw: Vec<[f64; 2]> = vs.iter().map(|&v| s.section(m.vtx(v), e1, e2)).collect();
     let mut zm: Vec<f64> = raw.iter().map(|q| q[1].rem_euclid(pitch)).collect();
@@ -660,7 +671,7 @@ fn sweep(
             gap = (w[1] - w[0], w[1]);
         }
     }
-    let zref = gap.1;
+    let zref = gap.1 - gap.0 / 2.0;
     let wrap = |z: f64| zref + (z - zref).rem_euclid(pitch);
     let pts: Vec<[f64; 2]> = raw.iter().map(|q| [q[0], wrap(q[1])]).collect();
     // nodes: welded within tol through a grid of tol-wide cells

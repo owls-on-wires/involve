@@ -3365,3 +3365,112 @@ fn radial(d: V3, axis: V3) -> V3 {
     let a = unit(axis);
     sub(d, scale(dot(d, a), a))
 }
+
+/// The lead at which 1.26.0's record found the one-turn coil of 16
+/// stations printing no helix (its CHANGELOG's known limit; rung AM.18
+/// re-measured it on 1.26.0's fitter: that lead fits there, and leads
+/// scattered about it do not, 5 of 251 between 0.050 and 0.075 m by 1e-4).
+const SHORT_MISS: f64 = 0.0618;
+
+/// The grid the short coil is walked on about [`SHORT_MISS`]: from
+/// `SHORT_MISS / SHORT_BAND` to `SHORT_MISS * SHORT_BAND` in steps of
+/// `SHORT_MISS / SHORT_STEPS` (6.18e-5 m, finer than the 1e-4 m grid that
+/// found five misses).
+const SHORT_BAND: f64 = 1.25;
+const SHORT_STEPS: f64 = 1000.0;
+
+/// The one-turn coil of 16 stations (rung AM.18, 1.26.0's carried note):
+/// `drum_groove`'s short run (its 3 coarse chords, one turn of
+/// `stations_short`, its width the ladder's share of its pitch) prints one
+/// helix, every field of it within the ladder's tolerances
+/// (`compare_run`), at [`SHORT_MISS`], at every lead of the walk by
+/// [`STEEP_STEP`] from `params.json`'s up to the grid, and at every lead
+/// of the grid.
+///
+/// What missed, traced at 0.0516 m: the screw refined (its along-edges
+/// within 3.3e-9 m of a `tol` of 3.0e-8 m) and the group was the same as
+/// at 0.0517 m, but the section had 7 nodes for 6, one of them a single
+/// vertex exactly a pitch from its 16 siblings.  The section's window
+/// opened *at* the first vertex past the widest gap of the vertices'
+/// axial places, and the wrap (`zref + (z - zref) mod pitch`) and the
+/// gap's reckoning (`z mod pitch`) round differently, so a vertex of the
+/// node at the opening could land a hair under it and wrap a whole pitch
+/// away; the node split, the groove's chain broke, and no arc of three
+/// chords was left.  The window now opens at the gap's middle
+/// (`fit/helix.rs`'s sweep), half the gap from every vertex, as a
+/// circular sample is cut at the middle of its widest empty arc.
+#[test]
+fn the_short_coil_fits_at_every_lead_as_one_helix() {
+    let case = CASES.iter().find(|c| c.name == "drum_groove").unwrap();
+    let p = params(case);
+    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "fit-short-coil");
+    let (pitch0, width0) = (param(&p, "pitch").unwrap(), param(&p, "width").unwrap());
+    let share = width0 / pitch0;
+    let short = (
+        count(&p, "turns_short").unwrap(),
+        count(&p, "stations_short").unwrap(),
+    );
+    let mut leads = vec![SHORT_MISS];
+    let mut lead = pitch0;
+    while lead < SHORT_MISS / SHORT_BAND {
+        leads.push(lead);
+        lead *= STEEP_STEP;
+    }
+    let (lo, hi, step) = (
+        SHORT_MISS / SHORT_BAND,
+        SHORT_MISS * SHORT_BAND,
+        SHORT_MISS / SHORT_STEPS,
+    );
+    leads.extend(
+        (0..)
+            .map(|i| lo + f64::from(i) * step)
+            .take_while(|&l| l <= hi),
+    );
+    let mut missed = Vec::new();
+    for &lead in &leads {
+        let mut q = p.clone();
+        q.set("pitch", Json::Float(lead));
+        q.set("width", Json::Float(share * lead));
+        let run = (case.runs)(&q)
+            .unwrap_or_else(|e| panic!("drum_groove at {lead}: {e}"))
+            .into_iter()
+            .find(|r| matches!(r.shape, Shape::DrumGroove { turns, stations, .. } if (turns, stations) == short))
+            .expect("the short run");
+        let (stl, _) = write_mesh(case.name, &run, &dir);
+        let rows = compare_run(case.name, &run, &stl);
+        if rows.iter().any(|r| r.state != "yes") {
+            missed.push(format!("at {lead}:\n{}", table(&rows)));
+        }
+    }
+    println!(
+        "{} (width {share:.3} of the pitch): {} leads, {SHORT_MISS} among them, {} missed",
+        case.name,
+        leads.len(),
+        missed.len()
+    );
+    assert!(missed.is_empty(), "{}", missed.join("\n"));
+    // the limits table's sentence, from the walk's own ends
+    let (code, out, err) = involve(&["limits", "--json"]);
+    assert_eq!(code, 0, "{err}");
+    let what = loads(&out)
+        .unwrap()
+        .get("fit")
+        .and_then(|f| f.get("helix_chord_turn"))
+        .and_then(|k| k.get("what"))
+        .and_then(Json::as_str)
+        .unwrap()
+        .to_string();
+    let said = format!(
+        "A one-turn coil of {} stations at its {} coarse chords is fitted as one helix at every \
+         lead from {pitch0} m to {:.5} m, where 1.26.0 printed none at scattered leads about \
+         {SHORT_MISS} m",
+        short.1,
+        count(&p, "segments_coarse").unwrap(),
+        SHORT_MISS * SHORT_BAND
+    );
+    assert!(
+        short.0 == 1 && what.contains(&said),
+        "fit.helix_chord_turn says\n{what}\nnot\n{said}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
