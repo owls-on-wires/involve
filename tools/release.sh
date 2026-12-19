@@ -43,6 +43,19 @@
 # and static CRT).  Both are type-checked here by `cargo check --target`
 # with rustup's std for them.
 set -euo pipefail
+# The last line of every run, whatever ends it (a refused ref, a failed
+# build, a check, or the end): "release.sh: exit N". The release is run
+# twice and the two logs compared, and 1.26.0's second log had no line
+# saying how its run ended; the trap is set before anything can fail, so
+# both logs end with it, and with the status the run returned.
+work=""
+on_exit() {
+    local code=$?
+    [ -z "$work" ] || rm -rf "$work"
+    echo "release.sh: exit $code"
+    exit "$code"
+}
+trap on_exit EXIT
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"          # involve/
 repo="$(git -c safe.directory='*' -C "$here" rev-parse --show-toplevel)"
 ref="${1:-HEAD}"
@@ -53,7 +66,6 @@ prefix="$(git -c safe.directory='*' -C "$here" rev-parse --show-prefix)"
 out="${2:-$here/out/release/$commit}"
 targets="${TARGETS:-x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu}"
 work="$(mktemp -d "${TMPDIR:-/tmp}/involve-release.XXXXXX")"
-trap 'rm -rf "$work"' EXIT
 src="$work/src"
 mkdir -p "$src" "$out"
 # absolute: the builds below run from the archive's folder (a relative OUT
