@@ -601,8 +601,14 @@ twisted belt, crossing itself, is refused by name (65).
   length the pulley turns under the cord, its tensions at the bound
   meanwhile. It can slip in all about that segment's rest length; past
   that the segment runs out and the run stops with its event, by name
-  ("A segment that runs out"). A wrap on a post or a pulley that does not
-  turn is not affected: its marker stays where it was laid.
+  ("A segment that runs out"). The cord's rest length is kept: the
+  segment behind the marker takes what the segment ahead gives up, and
+  softens with it, its stiffness `EA / L0` falling as its `L0` grows (by
+  the run-out, two segments laid alike leave the one behind at twice its
+  rest length and half its stiffness; GitHub #39's flywheel brake, its
+  span a quarter as stiff, sprang its flywheel back on it). A wrap on a
+  post or a pulley that does not turn is not affected: its marker stays
+  where it was laid.
 
 A belt is drawn, listed, plotted and exported as a cord is, its route
 closed and with no end markers; its tight and slack sides are its
@@ -4204,7 +4210,18 @@ every equation balances there, by Newton's method.
   whose normal rows have no answer (a handover between faces of two
   bodies that move apart, GitHub #25's plate on its hinged trap) still
   stops, both attempts named; a body on four coplanar pads (#23) is one
-  patch since 1.24.0 ("Contacts"). `tendons.settings.strict`
+  patch since 1.24.0 ("Contacts"). The rigid attempt's worst row is the
+  row with the largest residual where its Newton stalled, not the row
+  that blocked it: a step whose worst row is a normal row (a law's, a
+  contact's) can still be solved by the fallback, where the stuck
+  friction rows fixed the rate that row needed and their smooth law
+  frees it. `tests/ladders/soft_jam`'s step is one (its rigid worst row
+  the law row of its ratchet's law, and the regularized step holds the
+  wheel), and so was GitHub #38's held lock on 1.26.0 (a law's drifted
+  gap closed against three stuck frictions; since 1.27.0 the gap is held
+  and the step is rigid). summary.md's count line and the
+  `friction_regularized` event name that worst row beside the rows the
+  step smoothed (since 1.27.0). `tendons.settings.strict`
   (since 1.24.0, default false) restores the rigid verdict: the
   regularized step is not tried, and a step whose rigid solve and rescue
   fail at the floor stops the run, the message adding "the regularized
@@ -4410,6 +4427,9 @@ the least-norm directions that remain:
 `a_body_on_three_friction_pads_takes_least_norm_steps`,
 `a_least_norm_step_is_a_loop_singular_on_every_loop_whatever_row_made_it`,
 `a_law_and_a_contact_closed_together_are_warned_and_their_peer_is_not`;
+a rigid worst row that is a normal row, solved by the fallback:
+`the_fallbacks_cases_say_each_softened_row_and_the_rigid_worst_row`
+(`tests/ladders/soft_jam`'s law row);
 `tests/ladders/coupling_idle_band/` (the two-speed
 gearbox's gears at their bands' edges, no step halved), `tests/ladders/law_pin_lay/` (GitHub #25's law held closed beside a pin laid open, no step
 halved), `tests/ladders/contact_dog_catch/` (GitHub #28's dog clutch caught after tens of radians, its contact row

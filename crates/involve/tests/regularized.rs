@@ -252,6 +252,12 @@ fn the_fallbacks_cases_say_each_softened_row_and_the_rigid_worst_row() {
             .split_once(" s, where the rigid step's worst row was the ")
             .unwrap_or_else(|| panic!("{case}: {first}"));
         let (kind, element) = rigid.split_once(" row of ").unwrap();
+        // rung AM.15 (report 0043's sentence, `docs/model.md`'s "The step"): a rigid worst row
+        // that is a normal row does not keep the fallback from solving the step: soft_jam's is
+        // its law's own row, and the step is solved with the frictions smoothed
+        if case == "soft_jam" {
+            assert_eq!((kind, element), ("law", "law \"click\""), "{case}: {rigid}");
+        }
         let t_row: f64 = row.split(',').next().unwrap().parse().unwrap();
         assert!(
             (t_row - t1.parse::<f64>().unwrap()).abs() <= 5e-7,

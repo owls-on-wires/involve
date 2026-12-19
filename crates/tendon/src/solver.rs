@@ -17091,6 +17091,26 @@ mod belt_tests {
             lay[1]
         );
         assert!(worst <= 1e-6 * bound, "{worst:e}");
+        // where the rest length goes (rung AM.15, report 0044's open cord): the other
+        // segment, from the frame to the marker, takes what the segment ahead gave up, the
+        // cord's rest length kept, so it softens with it (its stiffness EA / L0)
+        let now = involve_geom::route::rest_lengths(&Solver::s_nodes(
+            &c,
+            &sol.last.geo[0],
+            &sol.s,
+            &sol.s_off,
+        ));
+        let (gave, took) = (lay[1] - now[1], now[0] - lay[0]);
+        println!(
+            "rest lengths at the lay {lay:?}, at the stop {now:?}: segment 1 gave {gave} m, \
+             segment 0 took {took} m, its stiffness {} of its lay's",
+            lay[0] / now[0]
+        );
+        assert!(gave > 0.9 * lay[1], "{gave}");
+        assert!(
+            (took - gave).abs() <= 1e-9 * lay[1],
+            "{took} against {gave}"
+        );
     }
 
     /// What a slipping pulley can slip (rung AF.5, 1.21.1's item 4; rung

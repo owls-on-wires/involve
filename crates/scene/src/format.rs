@@ -2790,8 +2790,10 @@ pub const FIELDS: &[Field] = &[
         &["NEWTON_TOL"],
         "The Newton residual a step is accepted at, each row in its own unit: the run's force \
          resolution, to which an open contact's force is zero and a law's gap is held.  Raised only \
-         for a run that stops on a row at float64's floor (`model.md`, \"The step\", choosing \
-         `newton_tol`).",
+         for a run that stops on a row at float64's floor, or on a row whose residual is \
+         \"its whole load: an active-set cycle\", which a larger tolerance or a smaller step may \
+         settle (rung AM.5, GitHub #40); a stop on a row \"not at float64's floor\" otherwise \
+         is not the tolerance's (`model.md`, \"The step\", choosing `newton_tol`).",
     ),
     f(
         "tendons.settings.newton_max",

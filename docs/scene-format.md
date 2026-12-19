@@ -554,7 +554,7 @@ The implicit step (backward Euler, a semi-smooth Newton) and the route checks.  
 | Field | Type | Left out | Bounds | What it is |
 |---|---|---|---|---|
 | `step` | number (s) | 1e-4 | STEP: a step >= 1e-7 and <= 1 s | The step. |
-| `newton_tol` | number (N or N m) | 1e-8 | NEWTON_TOL: a Newton tolerance > 0 and <= 1000 N or N m | The Newton residual a step is accepted at, each row in its own unit: the run's force resolution, to which an open contact's force is zero and a law's gap is held.  Raised only for a run that stops on a row at float64's floor (`model.md`, "The step", choosing `newton_tol`). |
+| `newton_tol` | number (N or N m) | 1e-8 | NEWTON_TOL: a Newton tolerance > 0 and <= 1000 N or N m | The Newton residual a step is accepted at, each row in its own unit: the run's force resolution, to which an open contact's force is zero and a law's gap is held.  Raised only for a run that stops on a row at float64's floor, or on a row whose residual is "its whole load: an active-set cycle", which a larger tolerance or a smaller step may settle (rung AM.5, GitHub #40); a stop on a row "not at float64's floor" otherwise is not the tolerance's (`model.md`, "The step", choosing `newton_tol`). |
 | `newton_max` | integer | 30 | ITERATIONS: an iteration count >= 1 and <= 1e6 | Newton iterations before the step is halved. |
 | `route_check` | boolean | true |  | Check each span against the meshes (`route_through_body`). |
 | `route_interval` | number (s) | 0 (every frame) | TIME: a time >= 0 and <= 3600 s | Check the spans at most this often. |
