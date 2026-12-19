@@ -270,7 +270,8 @@ as a table.  SCENE as for involve run.
                     damper, a bumper) with its two ends' bodies and places
                     (m), its length and rest length (m; a magnet and a
                     damper have none) and its tension (N: positive a pull,
-                    a bumper's push negative, a damper's nothing at rest),
+                    a push negative (a compressed spring, a bumper), a
+                    damper's nothing at rest),
                     as a run's frame 0 holds them (tendon.npz's
                     spring_force and force_law_force; a joint spring is
                     not listed).  Under --json one document: \"scene\",

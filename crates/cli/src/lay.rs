@@ -139,7 +139,8 @@ pub struct Spring {
     /// Its rest length (m): a spring's or a bumper's; `None` for a magnet
     /// or a damper, which have none.
     pub rest: Option<f64>,
-    /// Its tension (N): positive a pull, a bumper's push negative.
+    /// Its tension (N): positive a pull, a push negative (a compressed
+    /// spring, a bumper).
     pub tension: f64,
 }
 
