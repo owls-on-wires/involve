@@ -1,7 +1,8 @@
 //! The belt in the viewer (rung AB.6, 1.18.0, goal-v1.18.0's item 5, its
 //! server half): what the protocol says of a closed cord and a toothed wrap.
 //!
-//! The runs are the ladder's packed belt runs (`examples/ladders/*.isim`,
+//! The runs are the ladder's packed belt runs (`<case>.isim`, run from the
+//! case into a temp folder since rung AN.2, `common::case_isim`;
 //! AB.5's files): `belt_slip` (two belts over two pulleys each, one held and
 //! one slipping on its small pulley) and `belt_tensioner` (the same with an
 //! idler on a loaded carriage, three wraps a belt).  The toothed wrap is the
@@ -33,6 +34,8 @@
     reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
 )]
 
+mod common;
+
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -50,6 +53,8 @@ fn repo() -> PathBuf {
 /// A root of its own holding the packed ladder run `case`, and the run's
 /// members, unpacked beside it for the test's own reading.
 struct Packed {
+    /// The run's folder and the members' beside it, removed when this drops.
+    _temps: [common::Temp; 2],
     dir: PathBuf,
     id: String,
     tendon: PathBuf,
@@ -59,20 +64,22 @@ struct Packed {
 
 fn packed(case: &str, name: &str) -> Packed {
     let file = format!("{case}.isim");
-    let src = repo().join("examples/ladders").join(&file);
-    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), name);
-    std::fs::copy(&src, dir.join(&file)).unwrap();
+    let tmp = common::Temp::new(name);
+    let dir = tmp.path().to_path_buf();
+    common::case_isim(case, &dir);
     let c = involve_container::Container::open(dir.join(&file)).unwrap();
     let members: Vec<(String, Vec<u8>)> = c
         .members()
         .iter()
         .map(|m| (m.clone(), c.read(m).unwrap()))
         .collect();
-    let side = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), &format!("{name}-members"));
+    let side_tmp = common::Temp::new(&format!("{name}-members"));
+    let side = side_tmp.path().to_path_buf();
     let tendon = side.join("tendon.npz");
     std::fs::write(&tendon, c.read("tendon.npz").unwrap()).unwrap();
     let scene = String::from_utf8(c.read("scene.json").unwrap()).unwrap();
     Packed {
+        _temps: [tmp, side_tmp],
         dir,
         id: format!("0%2F{file}"),
         tendon,

@@ -43,6 +43,8 @@
     reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
 )]
 
+mod common;
+
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -869,17 +871,18 @@ fn the_pins_answer_holds_to_its_cap_at_its_edge() {
     assert_eq!(involve_viewer::lay::pins_json(&sc, 0), Ok(Vec::new()));
 }
 
-/// The packed ladder run (`examples/ladders/fourbar.isim`, rung W.4's
-/// files, the `api` fuzz target's looped run since rung W.6), served from
+/// The ladder's four-bar run packed (`fourbar.isim`, rung W.4's files, the
+/// `api` fuzz target's looped run since rung W.6; since rung AN.2 run here
+/// from its case into a temp folder, `common::case_isim`), served from
 /// its container: `/api/turns?pins=1` answers its pin, its `reaction` its
 /// member `tendon.npz`'s `pin_reaction` bit for bit, its `normals` the
 /// member's meta's; `/api/nodes?pins=1` answers the scene's pin as the
 /// ladder's scene alone does.
 #[test]
 fn the_packed_ladder_run_answers_its_pin_from_its_container() {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/ladders/fourbar.isim");
-    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "pins-packed");
-    std::fs::copy(&src, dir.join("fourbar.isim")).unwrap();
+    let tmp = common::Temp::new("pins-packed");
+    let dir = tmp.path().to_path_buf();
+    common::case_isim("fourbar", &dir);
     let app = App::new(std::slice::from_ref(&dir), None);
     let id = "0%2Ffourbar.isim";
     let c = involve_container::Container::open(dir.join("fourbar.isim")).unwrap();

@@ -9,7 +9,8 @@
 //! tendon mode and written with the run's own writers beside a copy of the
 //! scene (Y.3 to Y.6's `contact_normal`, `contact_gap`, `contact_friction`
 //! and `contact_point`, named by `meta.contacts`); and the packed
-//! `examples/ladders/contact_pin_slot.isim` (a cylinder in a bore), served
+//! `contact_pin_slot.isim` (a cylinder in a bore; run from its case into a
+//! temp folder since rung AN.2, `common::case_isim`), served
 //! from its container.
 //!
 //! - `/api/nodes?contacts=1` adds a last field `contacts`: each pair's name,
@@ -36,6 +37,8 @@
     clippy::float_cmp,
     reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
 )]
+
+mod common;
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -832,18 +835,17 @@ fn the_nodes_answer_holds_to_its_cap_at_its_edge() {
     ok(&app, "/api/nodes", &format!("run={id}"));
 }
 
-/// The packed ladder run (`examples/ladders/contact_pin_slot.isim`, rung
-/// Y.6's file: a cylinder in a bore), served from its container: its guides
+/// The ladder's run packed (`contact_pin_slot.isim`, rung Y.6's file: a
+/// cylinder in a bore; since rung AN.2 run here from its case into a temp
+/// folder, `common::case_isim`), served from its container: its guides
 /// a cylinder and a bore, its series its member tendon.npz's arrays bit for
 /// bit.
 #[test]
 fn the_packed_pin_in_its_slot_answers_from_its_container() {
     let file = "contact_pin_slot.isim";
-    let src = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/ladders")
-        .join(file);
-    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "contacts-pin-slot");
-    std::fs::copy(&src, dir.join(file)).unwrap();
+    let tmp = common::Temp::new("contacts-pin-slot");
+    let dir = tmp.path().to_path_buf();
+    common::case_isim("contact_pin_slot", &dir);
     let app = App::new(std::slice::from_ref(&dir), None);
     let id = format!("0%2F{file}");
     let c = involve_container::Container::open(dir.join(file)).unwrap();

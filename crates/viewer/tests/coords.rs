@@ -3,7 +3,8 @@
 //! `/api/turns?coords=1`, and `joints=1` (with `rates=1` and `laws=1`)
 //! reading a `meta.dofs` that repeats a body's name once a coordinate.
 //!
-//! The runs are the ladder's packed ones (`examples/ladders/*.isim`, AC.7's
+//! The runs are the ladder's packed ones (`<case>.isim`, run from the case
+//! into a temp folder since rung AN.2, `common::case_isim`; AC.7's
 //! files), served from their containers: `gimbal` (a universal on the
 //! world, both its angles driven by tables), `conical_pendulum` (a ball on
 //! a driven spindle: a body of one coordinate before one of three) and
@@ -34,6 +35,8 @@
     reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
 )]
 
+mod common;
+
 use std::path::{Path, PathBuf};
 
 use involve_scene::Scene;
@@ -54,6 +57,8 @@ const CASES: [(&str, &str); 3] = [
 /// tendon.npz and trajectory.npz and its scene written beside it for the
 /// test's own reading (not under a name the listing serves).
 struct Packed {
+    /// The run's folder and the members' beside it, removed when this drops.
+    _temps: [common::Temp; 2],
     dir: PathBuf,
     id: String,
     tendon: PathBuf,
@@ -62,17 +67,17 @@ struct Packed {
 
 fn packed(case: &str, name: &str) -> Packed {
     let file = format!("{case}.isim");
-    let src = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/ladders")
-        .join(&file);
-    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), name);
-    std::fs::copy(&src, dir.join(&file)).unwrap();
+    let tmp = common::Temp::new(name);
+    let dir = tmp.path().to_path_buf();
+    common::case_isim(case, &dir);
     let c = involve_container::Container::open(dir.join(&file)).unwrap();
-    let side = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), &format!("{name}-members"));
+    let side_tmp = common::Temp::new(&format!("{name}-members"));
+    let side = side_tmp.path().to_path_buf();
     let tendon = side.join("tendon.npz");
     std::fs::write(&tendon, c.read("tendon.npz").unwrap()).unwrap();
     let scene = String::from_utf8(c.read("scene.json").unwrap()).unwrap();
     Packed {
+        _temps: [tmp, side_tmp],
         dir,
         id: format!("0%2F{file}"),
         tendon,
@@ -93,14 +98,13 @@ enum Held {
 /// A packed run unpacked into a folder of its own (its scene, trajectory
 /// and events as the container holds them), its `tendon.npz` rewritten
 /// with its meta edited by `edit`, served as a folder run.
-fn unpacked_with_meta(case: &str, name: &str, edit: &MetaEdit) -> PathBuf {
-    let file = format!("{case}.isim");
-    let src = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/ladders")
-        .join(&file);
-    let c = involve_container::Container::open(&src).unwrap();
-    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), name);
-    let run = dir.join("run");
+/// The folder is a temp one (rung AN.2), removed when the returned `Temp`
+/// drops, and the packed run is made beside it from the case.
+fn unpacked_with_meta(case: &str, name: &str, edit: &MetaEdit) -> common::Temp {
+    let packed = common::Temp::new(&format!("{name}-packed"));
+    let c = involve_container::Container::open(common::case_isim(case, packed.path())).unwrap();
+    let tmp = common::Temp::new(name);
+    let run = tmp.path().join("run");
     std::fs::create_dir_all(&run).unwrap();
     for m in ["scene.json", "trajectory.npz", "events.csv", "summary.md"] {
         if let Ok(b) = c.read(m) {
@@ -110,7 +114,7 @@ fn unpacked_with_meta(case: &str, name: &str, edit: &MetaEdit) -> PathBuf {
     let tendon = run.join("tendon.npz");
     std::fs::write(&tendon, c.read("tendon.npz").unwrap()).unwrap();
     rewrite_meta(&tendon, edit);
-    dir
+    tmp
 }
 
 /// Rewrites the npz at `p` with its meta edited by `edit`, every other
@@ -522,7 +526,8 @@ fn joints_accepts_a_body_repeated_exactly_when_meta_coords_is_present() {
         ),
     ];
     for (label, edit, words) in edits {
-        let dir = unpacked_with_meta("conical_pendulum", &format!("coords-meta-{label}"), edit);
+        let tmp = unpacked_with_meta("conical_pendulum", &format!("coords-meta-{label}"), edit);
+        let dir = tmp.path().to_path_buf();
         let app = App::new(std::slice::from_ref(&dir), None);
         let id = id_of(&app, "trajectory");
         let turns = ok(&app, "/api/turns", &format!("run={id}"));

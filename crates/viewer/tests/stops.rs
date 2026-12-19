@@ -6,7 +6,8 @@
 //!
 //! The scenes are the ladder's (`tests/cases/`): `drawer_slide` (a
 //! drawer's front face on a cabinet's end face, two rectangles), served as
-//! its packed run (`examples/ladders/drawer_slide.isim`) and as its scene
+//! its run packed (`drawer_slide.isim`, run from the case into a temp folder
+//! since rung AN.2, `common::case_isim`) and as its scene
 //! alone, and `spring_stop` with its two rectangles replaced by annuli (one
 //! bounded with a hole and a span past a turn, one unbounded), a scene
 //! alone.
@@ -33,6 +34,8 @@
     reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
 )]
 
+mod common;
+
 use std::path::{Path, PathBuf};
 
 use involve_scene::Scene;
@@ -57,12 +60,13 @@ fn root(name: &str, text: &str) -> PathBuf {
     dir
 }
 
-/// A root holding a copy of the ladder's packed `drawer_slide` run.
-fn drawer_run(name: &str) -> PathBuf {
-    let file = "drawer_slide.isim";
-    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), name);
-    std::fs::copy(repo().join("examples/ladders").join(file), dir.join(file)).unwrap();
-    dir
+/// A root holding the ladder's `drawer_slide` run, packed (since rung AN.2
+/// run here from its case into a temp folder, removed when the `Temp`
+/// drops; `common::case_isim`).
+fn drawer_run(name: &str) -> common::Temp {
+    let tmp = common::Temp::new(name);
+    common::case_isim("drawer_slide", tmp.path());
+    tmp
 }
 
 /// The packed run's id.
@@ -242,7 +246,8 @@ fn check_against_scene(scene: &str, body: &str) -> usize {
 /// carries its force).
 #[test]
 fn a_stop_scene_alone_and_its_run_answer_the_same_stops() {
-    let dir = drawer_run("stops-drawer-run");
+    let tmp = drawer_run("stops-drawer-run");
+    let dir = tmp.path().to_path_buf();
     let app = App::new(std::slice::from_ref(&dir), None);
     let run = ok(&app, "/api/nodes", &format!("run={DRAWER_ID}&stops=1"));
     let c = involve_container::Container::open(dir.join("drawer_slide.isim")).unwrap();
@@ -331,7 +336,8 @@ fn an_annulus_answers_its_radii_and_an_unbounded_one_huge() {
 /// that answer is the plain one with its last field added.
 #[test]
 fn without_it_the_answer_is_what_it_was_and_with_it_the_field_is_added() {
-    let dir = drawer_run("stops-bytes");
+    let tmp = drawer_run("stops-bytes");
+    let dir = tmp.path().to_path_buf();
     let app = App::new(std::slice::from_ref(&dir), None);
     for base in [
         "",
@@ -371,7 +377,8 @@ fn without_it_the_answer_is_what_it_was_and_with_it_the_field_is_added() {
 
 #[test]
 fn stops_is_refused_by_name_as_springs_is() {
-    let dir = drawer_run("stops-refused");
+    let tmp = drawer_run("stops-refused");
+    let dir = tmp.path().to_path_buf();
     let app = App::new(std::slice::from_ref(&dir), None);
     for bad in ["-1", "x", "", "1.5", "99999999999999999999"] {
         let (status, body) = answer(&app, "/api/nodes", &format!("run={DRAWER_ID}&stops={bad}"));

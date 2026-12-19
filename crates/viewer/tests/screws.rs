@@ -42,6 +42,8 @@
     reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
 )]
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -822,8 +824,9 @@ fn the_nodes_answers_hold_to_their_cap_at_its_edge() {
     }
 }
 
-/// The packed ladder runs (`examples/ladders/screw_lift.isim` and
-/// `torsion_lid.isim`, rung X.5's files), served from their containers:
+/// The ladder's runs packed (`screw_lift.isim` and `torsion_lid.isim`, rung
+/// X.5's files; since rung AN.2 run here from their cases into a temp folder,
+/// `common::case_isim`), served from their containers:
 /// each series its member tendon.npz's columns bit for bit.
 #[test]
 fn the_packed_ladder_runs_answer_from_their_containers() {
@@ -838,11 +841,9 @@ fn the_packed_ladder_runs_answer_from_their_containers() {
         ),
     ] {
         let file = format!("{name}.isim");
-        let src = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../examples/ladders")
-            .join(&file);
-        let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), &format!("screws-{name}"));
-        std::fs::copy(&src, dir.join(&file)).unwrap();
+        let tmp = common::Temp::new(&format!("screws-{name}"));
+        let dir = tmp.path().to_path_buf();
+        common::case_isim(name, &dir);
         let app = App::new(std::slice::from_ref(&dir), None);
         let id = format!("0%2F{file}");
         let c = involve_container::Container::open(dir.join(&file)).unwrap();

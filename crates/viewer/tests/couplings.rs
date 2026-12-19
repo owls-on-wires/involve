@@ -40,6 +40,8 @@
     reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
 )]
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -746,19 +748,17 @@ fn couplings_past_the_answers_cap_are_refused_by_name() {
     ok(&app, "/api/nodes", &format!("run={id}"));
 }
 
-/// The shipped ladder run, a container (`examples/ladders/coupling_backlash.isim`,
-/// packed and run by `tools/run_examples.sh` at U.5): its member
+/// The ladder's run, a container (`coupling_backlash.isim`, packed and run
+/// by `tools/run_examples.sh` at U.5; since rung AN.2 run here from its case
+/// into a temp folder, `common::case_isim`): its member
 /// `tendon.npz` answers the couplings' series as a loose file does, a
 /// value a frame of the run, its `d` within the band (backlash / 2, to the
 /// solve's tolerance), and its scene's coupling with its backlash.
 #[test]
 fn the_packed_backlash_run_answers_its_coupling() {
-    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "couplings-isim");
-    std::fs::copy(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/ladders/coupling_backlash.isim"),
-        dir.join("coupling_backlash.isim"),
-    )
-    .unwrap();
+    let tmp = common::Temp::new("couplings-isim");
+    let dir = tmp.path().to_path_buf();
+    common::case_isim("coupling_backlash", &dir);
     let app = App::new(std::slice::from_ref(&dir), None);
     let r = app.handle("GET", "/api/runs", "");
     let runs = loads(&String::from_utf8_lossy(&r.body)).unwrap();

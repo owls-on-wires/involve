@@ -36,6 +36,8 @@
     reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
 )]
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -641,18 +643,16 @@ fn a_mismatch_with_the_file_is_refused_naming_it() {
     println!("{b}");
 }
 
-/// The shipped ladder run, a container (`examples/ladders/sleeve_friction.isim`,
-/// packed and run by `tools/run_examples.sh` at K.6): its member
+/// The ladder's run, a container (`sleeve_friction.isim`, packed and run by
+/// `tools/run_examples.sh` at K.6; since rung AN.2 run here from its case
+/// into a temp folder, `common::case_isim`): its member
 /// `tendon.npz` answers the runners' series as a loose file does, the same
 /// three runners by name, a value a frame of the run.
 #[test]
 fn the_packed_sleeve_run_answers_its_runners() {
-    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "runners-isim");
-    std::fs::copy(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/ladders/sleeve_friction.isim"),
-        dir.join("sleeve_friction.isim"),
-    )
-    .unwrap();
+    let tmp = common::Temp::new("runners-isim");
+    let dir = tmp.path().to_path_buf();
+    common::case_isim("sleeve_friction", &dir);
     let app = App::new(std::slice::from_ref(&dir), None);
     let r = app.handle("GET", "/api/runs", "");
     let runs = loads(&String::from_utf8_lossy(&r.body)).unwrap();

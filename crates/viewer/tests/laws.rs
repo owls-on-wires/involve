@@ -2,7 +2,8 @@
 //! its server half): `/api/nodes?laws=1` and `/api/turns?laws=1`, as
 //! `contacts.rs` holds the contacts (the law's peer).
 //!
-//! The runs are the ladder's packed ones (`examples/ladders/*.isim`, Z.5's
+//! The runs are the ladder's packed ones (`<case>.isim`, run from the case
+//! into a temp folder since rung AN.2, `common::case_isim`; Z.5's
 //! files), served from their containers: `cam_lift` (a spline cam under a
 //! slide follower), `cam_liftoff` (two cams, frictionless: the run writes no
 //! `law_friction`), `ratchet_clicks_mu` (a periodic sawtooth with friction
@@ -40,6 +41,8 @@
     reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
 )]
 
+mod common;
+
 use std::path::{Path, PathBuf};
 
 use involve_scene::Scene;
@@ -71,6 +74,8 @@ const RUNS: [&str; 4] = ["cam_lift", "cam_liftoff", "ratchet_clicks_mu", "law_we
 /// tendon.npz and scene written beside it for the test's own reading (not
 /// under a name the listing serves).
 struct Packed {
+    /// The run's folder and the members' beside it, removed when this drops.
+    _temps: [common::Temp; 2],
     dir: PathBuf,
     id: String,
     tendon: PathBuf,
@@ -79,17 +84,17 @@ struct Packed {
 
 fn packed(case: &str, name: &str) -> Packed {
     let file = format!("{case}.isim");
-    let src = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/ladders")
-        .join(&file);
-    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), name);
-    std::fs::copy(&src, dir.join(&file)).unwrap();
+    let tmp = common::Temp::new(name);
+    let dir = tmp.path().to_path_buf();
+    common::case_isim(case, &dir);
     let c = involve_container::Container::open(dir.join(&file)).unwrap();
-    let side = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), &format!("{name}-members"));
+    let side_tmp = common::Temp::new(&format!("{name}-members"));
+    let side = side_tmp.path().to_path_buf();
     let tendon = side.join("tendon.npz");
     std::fs::write(&tendon, c.read("tendon.npz").unwrap()).unwrap();
     let scene = String::from_utf8(c.read("scene.json").unwrap()).unwrap();
     Packed {
+        _temps: [tmp, side_tmp],
         dir,
         id: format!("0%2F{file}"),
         tendon,

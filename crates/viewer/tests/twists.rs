@@ -37,6 +37,8 @@
     reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
 )]
 
+mod common;
+
 use std::path::{Path, PathBuf};
 
 use involve_scene::Scene;
@@ -615,15 +617,16 @@ fn a_mismatch_with_the_file_is_refused_naming_it() {
 }
 
 /// A packed run answers as its folder would (the fuzz target's root holds
-/// one, rung J.5): the ladder's `twist_statics.isim` (`examples/ladders/`,
-/// written by `tools/run_examples.sh`), its `tendon.npz` a member, answers
+/// one, rung J.5): the ladder's `twist_statics.isim` (written by
+/// `tools/run_examples.sh` until rung AN.2, since then run here from its case
+/// into a temp folder, `common::case_isim`), its `tendon.npz` a member, answers
 /// `/api/turns?twists=1` with its one twisted segment, laid at 2 pi times
 /// its scene's 3 turns, and `/api/nodes?twists=1` with its surface.
 #[test]
 fn a_containers_twists_are_its_members() {
-    let isim = involve_testkit::repo_root().join("examples/ladders/twist_statics.isim");
-    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "twists-isim");
-    std::fs::copy(&isim, dir.join("twist_statics.isim")).unwrap();
+    let tmp = common::Temp::new("twists-isim");
+    let dir = tmp.path().to_path_buf();
+    common::case_isim("twist_statics", &dir);
     let app = App::new(std::slice::from_ref(&dir), None);
     let id = id_of(&app, "trajectory");
     let body = loads(&ok(&app, "/api/turns", &format!("run={id}&twists=1"))).unwrap();

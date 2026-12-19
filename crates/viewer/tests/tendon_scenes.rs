@@ -2,8 +2,9 @@
 //! alone lists its tendon cords and draws each as laid, and `/api/nodes`
 //! gives every cord's nodes in their bodies' frames.
 //!
-//! The scenes are the shipped five (`examples/*.iscene`, served as a root
-//! of containers) and the smoke subset's T1 runs (`tests/golden/smoke/T1`, scenes
+//! The scenes are the five 1.27.0 shipped (`examples/*.iscene`, the golden
+//! T1 scenes packed; since rung AN.2 packed here into a temp folder, served
+//! as a root of containers) and the smoke subset's T1 runs (`tests/golden/smoke/T1`, scenes
 //! as folders with their runs; their number is the folders', counted from
 //! the disk since E.5 added the spring run, not written here).  For each:
 //!
@@ -36,6 +37,8 @@
     clippy::many_single_char_names,
     reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
 )]
+
+mod common;
 
 use std::path::{Path, PathBuf};
 
@@ -190,14 +193,42 @@ fn check_nodes(app: &App, id: &str, sc: &Scene, what: &str) {
     }
 }
 
+/// The five scenes 1.27.0 shipped packed as `examples/<name>.iscene`, each
+/// the golden run's scene of its name (`tests/golden/<run>/scene.json`):
+/// (the name it is packed under, the run).
+const SHIPPED: [(&str, &str); 5] = [
+    ("capstan", "T1/capstan_180_mu0.3_x1.01"),
+    ("hang", "T1/hang_down"),
+    ("drum", "T1/drum_p1.2mm"),
+    ("stop", "T1/stop"),
+    ("faults", "T1/faults"),
+];
+
+/// `SHIPPED`'s `name` packed into `dir` as `involve pack <scene> -o
+/// <name>.iscene --name <name>` packs it (rung AN.2: the packed copies left
+/// the repository with `examples/`, so the test packs its own).
+fn pack(name: &str, dir: &Path) {
+    let run = SHIPPED.iter().find(|(n, _)| *n == name).unwrap().1;
+    let scene = repo().join("tests/golden").join(run).join("scene.json");
+    let members = involve_container::scene_container_members(
+        name,
+        involve_container::scene_members_of_file(&scene).unwrap(),
+    );
+    involve_container::write(&dir.join(format!("{name}.iscene")), &members).unwrap();
+}
+
 #[test]
 fn shipped_examples_alone() {
-    let ex = repo().join("examples");
+    let tmp = common::Temp::new("tendon-scenes-shipped");
+    let ex = tmp.path().to_path_buf();
+    for (name, _) in SHIPPED {
+        pack(name, &ex);
+    }
     let app = App::new(std::slice::from_ref(&ex), None);
     let runs = get(&app, "/api/runs", "");
     let listed = arr(runs.get("runs").unwrap());
     let mut seen = 0;
-    for name in ["capstan", "hang", "drum", "stop", "faults"] {
+    for (name, _) in SHIPPED {
         let file = ex.join(format!("{name}.iscene"));
         let sc = involve_container::Container::open(&file)
             .unwrap()
@@ -216,7 +247,7 @@ fn shipped_examples_alone() {
         check_scene(&app, &id, &sc, &id);
         seen += 1;
     }
-    assert_eq!(seen, 5);
+    assert_eq!(seen, SHIPPED.len());
 }
 
 #[test]
