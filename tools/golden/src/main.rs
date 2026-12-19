@@ -8,7 +8,8 @@
 //! ```
 //!
 //! It runs the 58 golden runs from `tests/golden/` and the eight smoke runs
-//! from `tests/smoke/` with the binary, into `out/golden/<commit>/`
+//! (their outputs under `tests/golden/smoke/`, their scenes the golden
+//! runs' of the same name, `T1/spring`'s its own there) with the binary, into `out/golden/<commit>/`
 //! (`golden/<set>/<run>/`, `smoke/<set>/<run>/`, and `report.txt`, the
 //! print), and prints per run the largest change of tendon.npz's `q` (m or
 //! rad) and `tension` (N) against the previous outputs, the steps, halvings
@@ -115,14 +116,17 @@ fn output(dir: &Path, program: &str, args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&o.stdout).into_owned())
 }
 
-/// The smoke subset's runs, `<set>/<run>`, sorted.
+/// The smoke subset's runs, `<set>/<run>`, sorted: every folder under the
+/// committed outputs' `T1/` and `T2/` (since rung AN.1 a folder holds the
+/// outputs and, for a run with no golden twin, its scene; the others' scenes
+/// are the golden runs', `involve_testkit::smoke_scene_root`).
 fn smoke_runs(smoke: &Path) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     for set in ["T1", "T2"] {
         let dir = smoke.join(set);
         for e in std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))? {
             let p = e.map_err(|e| format!("{}: {e}", dir.display()))?.path();
-            if p.join("scene.json").is_file() {
+            if p.is_dir() {
                 out.push(format!(
                     "{set}/{}",
                     p.file_name().unwrap_or_default().to_string_lossy()
@@ -344,19 +348,48 @@ fn regen(a: &Args) -> Result<String, String> {
     let smoke = smoke_runs(&smoke_dir)?;
     let t0 = std::time::Instant::now();
     for set in ["T1", "T2"] {
+        // each run from its scene's root by its relative path, as before
+        // the merge (rung AN.1): the set's runs with a golden twin in one
+        // `involve run` from the golden root, and a run that keeps its own
+        // scene (`T1/spring`) alone from the smoke folder (one scene takes
+        // no `--jobs` and writes into `--out` itself)
         let of: Vec<&str> = smoke
             .iter()
             .filter(|r| r.starts_with(&format!("{set}/")))
+            .filter(|r| involve_testkit::smoke_scene_root(r) != smoke_dir)
             .map(String::as_str)
             .collect();
         involve_golden::run_set(
             &command,
-            &smoke_dir,
+            &involve_golden::golden_dir(),
             &of,
             &[],
             &out.join("smoke").join(set),
             a.jobs,
         )?;
+        for r in smoke
+            .iter()
+            .filter(|r| r.starts_with(&format!("{set}/")))
+            .filter(|r| involve_testkit::smoke_scene_root(r) == smoke_dir)
+        {
+            let o = command()
+                .current_dir(&smoke_dir)
+                .arg("run")
+                .arg(format!("{r}/scene.json"))
+                .arg("--out")
+                .arg(out.join("smoke").join(r))
+                .output()
+                .map_err(|e| format!("the binary does not start: {e}"))?;
+            if o.status.code() != Some(0) {
+                return Err(format!(
+                    "involve run {r}/scene.json in {}: exit {:?}\n{}{}",
+                    smoke_dir.display(),
+                    o.status.code(),
+                    String::from_utf8_lossy(&o.stdout),
+                    String::from_utf8_lossy(&o.stderr)
+                ));
+            }
+        }
     }
     let smoke_wall = t0.elapsed().as_secs_f64();
     // the previous outputs
@@ -472,7 +505,7 @@ fn regen(a: &Args) -> Result<String, String> {
     }
     let _ = writeln!(
         p,
-        "\nthe smoke subset (tests/smoke/, against its committed files)"
+        "\nthe smoke subset (tests/golden/smoke/, against its committed files)"
     );
     let mut smoke_moved = 0;
     for r in &smoke {
@@ -516,7 +549,7 @@ fn regen(a: &Args) -> Result<String, String> {
              (tests/golden_digests.json) made again by the release binary at commit {commit} from \
              tests/golden/ (the T1, T2 and L5 runs' scenes and meshes): {} of {} digest entries \
              changed{}; the smoke subset's four files a run \
-             (tests/smoke/<set>/<run>/: events.csv, summary.md, tendon.npz, trajectory.npz, {} runs) \
+             (tests/golden/smoke/<set>/<run>/: events.csv, summary.md, tendon.npz, trajectory.npz, {} runs) \
              written by the same binary, {smoke_moved} of {} files moved. The print is out/golden/{head}/report.txt.",
             a.rung,
             a.cause.trim_end_matches('.').to_string() + ".",
@@ -538,7 +571,7 @@ fn regen(a: &Args) -> Result<String, String> {
             .map_err(|e| format!("{}: {e}", mp.display()))?;
         let _ = writeln!(
             p,
-            "\nwritten: tests/golden_digests.json, tests/smoke/ ({} runs' four files), \
+            "\nwritten: tests/golden_digests.json, tests/golden/smoke/ ({} runs' four files), \
              tests/reference_manifest.json's bookkeeping line:\n  {line}",
             smoke.len()
         );

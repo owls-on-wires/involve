@@ -28,7 +28,7 @@ use std::time::Duration;
 
 /// A server on the smoke subset's T1 runs, on a free port.
 fn serve() -> u16 {
-    let root = involve_testkit::smoke_dir().join("T1");
+    let root = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1");
     let s = involve_viewer::server::Server::bind("127.0.0.1", 0, &[root], None).unwrap();
     let port = s.port;
     std::thread::spawn(move || s.run());

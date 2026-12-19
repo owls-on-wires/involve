@@ -4613,7 +4613,7 @@ mod tests {
         let mut out = vec![repo().join(EVERY_FIELD)];
         // the ladder cases (rung E.2): the spring's scenes are committed scenes too
         let mut stack = vec![
-            repo().join("tests/smoke"),
+            repo().join("tests/golden"),
             repo().join("tests/design"),
             repo().join("tests/cases"),
         ];

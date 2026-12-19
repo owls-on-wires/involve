@@ -540,7 +540,7 @@ fn the_summary_gains_each_cords_width_last() {
         }
     }
     // a particle run (the smoke subset's): each cable's width null
-    let src = involve_testkit::smoke_dir().join("T1/hang_down");
+    let src = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/hang_down");
     let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "display-particle");
     for e in std::fs::read_dir(&src).unwrap().flatten() {
         std::fs::copy(e.path(), dir.join(e.file_name())).unwrap();

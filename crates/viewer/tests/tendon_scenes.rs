@@ -3,7 +3,7 @@
 //! gives every cord's nodes in their bodies' frames.
 //!
 //! The scenes are the shipped five (`examples/*.iscene`, served as a root
-//! of containers) and the smoke subset's T1 runs (`tests/smoke/T1`, scenes
+//! of containers) and the smoke subset's T1 runs (`tests/golden/smoke/T1`, scenes
 //! as folders with their runs; their number is the folders', counted from
 //! the disk since E.5 added the spring run, not written here).  For each:
 //!
@@ -221,7 +221,7 @@ fn shipped_examples_alone() {
 
 #[test]
 fn smoke_runs_and_their_scenes() {
-    let t1 = repo().join("tests/smoke/T1");
+    let t1 = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1");
     // the T1 runs on disk (E.5: the spring run made six of them), so a
     // run added to the subset is checked, and one the listing misses fails
     let folders: Vec<PathBuf> = std::fs::read_dir(&t1)
@@ -297,7 +297,8 @@ fn smoke_runs_and_their_scenes() {
 /// is still drawn: its cords through their nodes' points (`exact` false).
 #[test]
 fn a_scene_the_model_refuses_is_sketched() {
-    let t1 = repo().join("tests/smoke/T1/hang_down/scene.json");
+    let t1 =
+        involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/hang_down/scene.json");
     let mut d = loads(&std::fs::read_to_string(&t1).unwrap()).unwrap();
     let Json::Object(top) = &mut d else { panic!() };
     let bodies = &mut top.iter_mut().find(|(k, _)| k == "bodies").unwrap().1;

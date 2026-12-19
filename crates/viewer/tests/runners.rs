@@ -571,7 +571,7 @@ fn runners_is_refused_by_name_as_bends_is() {
 /// empty list (the smoke subset's spring run, a tendon run with none).
 #[test]
 fn a_run_without_a_runner_answers_an_empty_list() {
-    let src = involve_testkit::smoke_dir().join("T1/spring");
+    let src = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/spring");
     let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "runners-none");
     for e in std::fs::read_dir(&src).unwrap().flatten() {
         std::fs::copy(e.path(), dir.join(e.file_name())).unwrap();

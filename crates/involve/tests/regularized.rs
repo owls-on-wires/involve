@@ -92,7 +92,8 @@ fn guarded() -> Vec<Guarded> {
         });
     }
     for tier in ["T1", "T2"] {
-        for d in scene_folders(&root.join("tests/smoke").join(tier)) {
+        for d in scene_folders(&involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join(tier))
+        {
             out.push(Guarded {
                 label: format!("smoke {tier}/{}", d.file_name().unwrap().to_string_lossy()),
                 scene: d.join("scene.json"),

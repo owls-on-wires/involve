@@ -41,7 +41,7 @@ use involve_viewer::app::{App, TURNS_VALUES_MAX};
 use involve_viewer::npz::Npz;
 
 fn smoke_t1() -> PathBuf {
-    involve_testkit::smoke_dir().join("T1")
+    involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1")
 }
 
 fn enc(id: &str) -> String {

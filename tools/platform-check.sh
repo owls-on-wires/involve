@@ -64,14 +64,14 @@ mkdir "$clean"
 exe=involve
 case "$target" in *-windows-*) exe=involve.exe ;; esac
 cp "$bin" "$clean/$exe"
-cp "$here/tests/smoke/T1/stop/scene.json" "$here/tests/smoke/T1/stop/A.stl" "$here/tests/smoke/T1/stop/B.stl" "$clean/"
+cp "$here/tests/golden/T1/stop/scene.json" "$here/tests/golden/T1/stop/A.stl" "$here/tests/golden/T1/stop/B.stl" "$clean/"
 envv=()
 case "$target" in *-windows-*) envv=("SYSTEMROOT=${SYSTEMROOT:-C:\\Windows}") ;; esac
 (cd "$clean" && env -i ${envv[@]+"${envv[@]}"} ${runner[@]+"${runner[@]}"} "./$exe" run scene.json --out run)
 for f in events.csv summary.md tendon.npz trajectory.npz; do
     [ -s "$clean/run/$f" ] || { echo "the clean run wrote no $f" >&2; exit 1; }
 done
-cmp "$clean/run/events.csv" "$here/tests/smoke/T1/stop/events.csv"
+cmp "$clean/run/events.csv" "$here/tests/golden/smoke/T1/stop/events.csv"
 mkdir "$clean/first"
 cp "$clean/run/"* "$clean/first/"
 (cd "$clean" && env -i ${envv[@]+"${envv[@]}"} ${runner[@]+"${runner[@]}"} "./$exe" run scene.json --out run --force)

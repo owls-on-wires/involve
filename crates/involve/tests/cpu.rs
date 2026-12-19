@@ -147,7 +147,7 @@ fn older_cpus_are_refused_under_qemu() {
         .output()
         .unwrap();
     assert!(o.status.success(), "Haswell: {:?} {}", o.status, text(&o).1);
-    let scene = involve_testkit::smoke_dir().join("T1/hang_down");
+    let scene = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/hang_down");
     let out = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "cpu-haswell");
     let o = Command::new(&q)
         .args(["-cpu", "Haswell", BIN, "run"])

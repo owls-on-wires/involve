@@ -602,7 +602,7 @@ fn pins_is_refused_by_name_as_springs_is() {
 /// for byte (the pass line's "only in a scene with one").
 #[test]
 fn a_scene_and_a_run_without_a_pin_answer_what_they_did() {
-    let src = involve_testkit::smoke_dir().join("T1/spring");
+    let src = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/spring");
     let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "pins-none");
     for e in std::fs::read_dir(&src).unwrap().flatten() {
         std::fs::copy(e.path(), dir.join(e.file_name())).unwrap();

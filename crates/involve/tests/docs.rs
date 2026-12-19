@@ -259,7 +259,7 @@ fn the_examples_are_the_smoke_scenes_packed_and_run() {
     // (name, its source folder, the source as the message names it, its events)
     let mut sources: Vec<(&str, PathBuf, String, Vec<String>)> = Vec::new();
     for (name, smoke) in EXAMPLES {
-        let src = involve_testkit::smoke_dir().join(smoke);
+        let src = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join(smoke);
         let events = event_rows(&std::fs::read(src.join("events.csv")).unwrap());
         sources.push((name, src, format!("the smoke run {smoke}"), events));
     }

@@ -252,7 +252,7 @@ fn no_springs_is_an_empty_list_and_a_refused_model_still_lists_them() {
     // the smoke subset's runs: each answers its scene's springs, none for
     // the tendon scenes before E.5 and the spring run's own (E.5 added it,
     // so the first run listed is no longer the only kind to ask)
-    let t1 = involve_testkit::repo_root().join("tests/smoke/T1");
+    let t1 = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1");
     if t1.is_dir() {
         let app = App::new(std::slice::from_ref(&t1), None);
         let r = app.handle("GET", "/api/runs", "");
@@ -615,7 +615,7 @@ fn the_apps_fixtures_are_this_servers_answers() {
     let repo = involve_testkit::repo_root();
     let fixtures = repo.join("ui/src/fixtures");
     let design = repo.join("tests/design/spring/above_solid");
-    let spring = repo.join("tests/smoke/T1/spring");
+    let spring = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/spring");
     let asks: [(&str, &PathBuf, &str, &str); 3] = [
         (
             "looks_run.json",

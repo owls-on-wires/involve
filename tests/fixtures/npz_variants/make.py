@@ -28,7 +28,7 @@ import numpy as np
 from numpy.lib import format as npf
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SOURCE = os.path.join(HERE, "..", "..", "smoke", "T1", "faults", "trajectory.npz")
+SOURCE = os.path.join(HERE, "..", "..", "golden", "smoke", "T1", "faults", "trajectory.npz")
 
 
 def arrays():
@@ -193,7 +193,7 @@ def main():
                 "made_by": "tests/fixtures/npz_variants/make.py",
                 "numpy": np.__version__,
                 "python": sys.version.split()[0],
-                "source": "tests/smoke/T1/faults/trajectory.npz",
+                "source": "tests/golden/smoke/T1/faults/trajectory.npz",
                 "variants": variants,
             },
             f,

@@ -2,7 +2,7 @@
  "made_by": "tests/fixtures/npz_variants/make.py",
  "numpy": "2.4.6",
  "python": "3.11.14",
- "source": "tests/smoke/T1/faults/trajectory.npz",
+ "source": "tests/golden/smoke/T1/faults/trajectory.npz",
  "variants": [
   {
    "file": "savez.npz",

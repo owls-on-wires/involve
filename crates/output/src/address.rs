@@ -34,7 +34,7 @@
 //! not counted here (`--max-memory` bounds them, [`crate::estimate`]).
 
 /// What the process maps before a scene's meshes (bytes): AL.11's
-/// measured `VmPeak` at the first step of `tests/smoke/T1/stop` (146,304 kB
+/// measured `VmPeak` at the first step of `tests/golden/T1/stop` (146,304 kB
 /// on the release binary at 16d670e3, 149,796 kB on the development
 /// build), rounded up to whole MiB over the larger: `147 << 20`.  It is far
 /// above the least the tiny scene runs under (14,188 kB release, 19,710 kB
@@ -82,7 +82,7 @@ pub const FACET_ADDRESS_RUN: u64 = slope(2);
 pub const FACET_HEAP_CHECKS: u64 = (389_818_272 - 102_360_987) / 196_608;
 
 /// The measurement the sample's slope is derived from (rung AL.12's third
-/// attempt, the release binary at 022fa55d on Linux): `tests/smoke/T1/stop`
+/// attempt, the release binary at 022fa55d on Linux): `tests/golden/T1/stop`
 /// (24 facets, its two meshes) with a cylinder guide added off its mesh,
 /// radius 0.075 m over -0.25 to 0.25 m and radius 0.15 m over -0.5 to
 /// 0.5 m, the guide's samples (its first pass alone: the judgement's

@@ -197,7 +197,6 @@ fn no_committed_scene_gives_strict() {
     let (mut n, mut given) = (0, Vec::new());
     for dir in [
         "tests/golden",
-        "tests/smoke",
         "tests/cases",
         "tests/design",
         "tests/fixtures/format",

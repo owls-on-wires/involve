@@ -61,7 +61,7 @@ fn trajectories_other_tools_wrote_are_read_as_ours() {
         panic!("variants.json: no variants");
     };
     assert!(variants.len() >= 15, "{} variants", variants.len());
-    let src = involve_testkit::smoke_dir().join("T1/faults");
+    let src = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/faults");
     let tmp = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "npz-variants");
     // the original, and one folder per variant: the run's files with the
     // variant as its trajectory.npz

@@ -42,7 +42,7 @@ fn tmp(name: &str) -> PathBuf {
 }
 
 fn stop() -> PathBuf {
-    involve_testkit::smoke_dir().join("T1/stop")
+    involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/stop")
 }
 
 /// T1/stop with its land guide lifted 0.1 mm off A's top face: the start
@@ -2569,7 +2569,8 @@ fn export_reads_an_isim_and_its_run_folder_alike() {
     use involve_scene::json::{Json, loads};
     use involve_viewer::npz::Npz;
     let d = tmp("export");
-    let sc = involve_testkit::smoke_dir().join("T1/hang_down/scene.json");
+    let sc =
+        involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/hang_down/scene.json");
     let dir = d.join("out");
     let o = run(&[&"run", &sc, &"--out", &dir]);
     assert!(o.status.success(), "{}", text(&o));

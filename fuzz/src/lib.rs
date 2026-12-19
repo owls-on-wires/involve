@@ -13,10 +13,18 @@ use std::sync::OnceLock;
 use arbitrary::Arbitrary;
 use involve_scene::json::{self, DumpOptions, Json};
 
-/// The committed smoke subset (`tests/smoke/`): the seed scenes and runs.
+/// The committed smoke subset's outputs (`tests/golden/smoke/`), and
+/// `T1/spring`'s scene, the one with no golden twin (rung AN.1).
 #[must_use]
 pub fn smoke() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/smoke")
+    golden().join("smoke")
+}
+
+/// The golden runs' scenes and meshes (`tests/golden/`): the smoke runs'
+/// scenes since rung AN.1, and the root the other seeds' paths start from.
+#[must_use]
+pub fn golden() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/golden")
 }
 
 /// The ladder's cases (`tests/cases/`): the springs' scenes (rung E.3,
@@ -102,7 +110,7 @@ pub fn seeds() -> &'static [(PathBuf, Json)] {
             // mutation's time; r4_broken has the drum nodes
             "T2/r4_broken",
         ] {
-            let f = smoke().join(run).join("scene.json");
+            let f = golden().join(run).join("scene.json");
             let Ok(text) = std::fs::read_to_string(&f) else {
                 continue;
             };
@@ -114,13 +122,13 @@ pub fn seeds() -> &'static [(PathBuf, Json)] {
         // bodies, so an edit reaches the springs' reader and their lay; rung
         // F.3 (1.7.0): a spring's sizes and the colours
         for f in [
-            smoke().join("../fixtures/chain/two_link.json"),
+            golden().join("../fixtures/chain/two_link.json"),
             ladders().join("spring_preload/scene.json"),
             ladders().join("spring_cord/scene.json"),
             // rung F.3 (1.7.0): a sized, coloured spring scene
-            smoke().join("../design/spring/above_solid/scene.json"),
+            golden().join("../design/spring/above_solid/scene.json"),
             // rung J.1 (1.9.0): a twisted segment, the scene crate's fixture
-            smoke().join("../../crates/scene/tests/fixtures/twist_scene.json"),
+            golden().join("../../crates/scene/tests/fixtures/twist_scene.json"),
             // rung U.9 (1.12.0): a running train of two couplings, by a
             // ratio and by pitch radii, each with a loss
             ladders().join("coupling_train/scene.json"),
@@ -128,7 +136,7 @@ pub fn seeds() -> &'static [(PathBuf, Json)] {
             // three pins and a slot, the loops' bound (rung W.3: with an
             // inertia on its hinges, so the model reaches its loops)
             ladders().join("fourbar/scene.json"),
-            smoke().join("../../crates/scene/tests/fixtures/loop_scene.json"),
+            golden().join("../../crates/scene/tests/fixtures/loop_scene.json"),
             // rung AB.2 (1.18.0): a belt, the ladder's three closed cords (the reader takes
             // each, the model refuses each at its `closed`) and the scene crate's
             // `belt_scene.json`, a closed cord round a toothed wrap beside an open cord whose
@@ -136,7 +144,7 @@ pub fn seeds() -> &'static [(PathBuf, Json)] {
             ladders().join("belt_ratio/scene.json"),
             ladders().join("belt_slip/scene.json"),
             ladders().join("belt_tensioner/scene.json"),
-            smoke().join("../../crates/scene/tests/fixtures/belt_scene.json"),
+            golden().join("../../crates/scene/tests/fixtures/belt_scene.json"),
             // rung AD.2 (1.20.0): the force laws, the ladder's three cases (a magnet, a damper,
             // a bumper; the reader takes each, the model refuses each at `tendons.forces`) and
             // the scene crate's `forces_scene.json`, a magnet by its closed form and one by a
@@ -144,7 +152,7 @@ pub fn seeds() -> &'static [(PathBuf, Json)] {
             ladders().join("magnet_latch/scene.json"),
             ladders().join("damper_terminal/scene.json"),
             ladders().join("bumper_settle/scene.json"),
-            smoke().join("../../crates/scene/tests/fixtures/forces_scene.json"),
+            golden().join("../../crates/scene/tests/fixtures/forces_scene.json"),
         ] {
             if let Ok(Ok(doc)) = std::fs::read_to_string(&f).map(|t| json::loads(&t)) {
                 out.push((f, doc));
@@ -425,12 +433,15 @@ pub fn app_root() -> &'static Path {
             "capstan_180_mu0.3_x1.01",
             "spring",
         ] {
-            let src = smoke().join("T1").join(run);
             let dst = root.join(run);
             let _ = std::fs::create_dir_all(&dst);
-            if let Ok(rd) = std::fs::read_dir(&src) {
-                for e in rd.flatten() {
-                    let _ = std::fs::copy(e.path(), dst.join(e.file_name()));
+            // the run's scene and meshes (the golden run's; `spring` keeps
+            // its own beside its outputs) and its outputs (rung AN.1)
+            for src in [golden().join("T1").join(run), smoke().join("T1").join(run)] {
+                if let Ok(rd) = std::fs::read_dir(&src) {
+                    for e in rd.flatten() {
+                        let _ = std::fs::copy(e.path(), dst.join(e.file_name()));
+                    }
                 }
             }
         }

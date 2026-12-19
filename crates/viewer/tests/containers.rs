@@ -235,7 +235,7 @@ fn compare(root: &Path, folder: &str, scratch: &Path) -> usize {
 }
 
 fn smoke_compare(set: &str, runs: &[&str], name: &str) {
-    let root = involve_testkit::smoke_dir()
+    let root = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR"))
         .join(set)
         .canonicalize()
         .unwrap();

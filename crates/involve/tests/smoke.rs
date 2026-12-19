@@ -1,4 +1,4 @@
-//! The smoke subset (`tests/smoke/README.md`): eight runs committed with
+//! The smoke subset (`tests/golden/smoke/README.md`): eight runs committed with
 //! their outputs, run by the binary and compared for bit equality without
 //! `reference/` - the fast tier's, and CI's on every push.  The outputs are
 //! the binary's own, written by `regen-golden` with the goldens (rung C.3
@@ -97,7 +97,7 @@ fn stamp(p: &Path) -> String {
 fn runs() -> Vec<PathBuf> {
     let mut out = Vec::new();
     for set in ["T1", "T2"] {
-        let dir = involve_testkit::smoke_dir().join(set);
+        let dir = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join(set);
         for e in std::fs::read_dir(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
             let p = e.expect("a folder entry").path();
             if p.join("scene.json").is_file() {
@@ -130,7 +130,7 @@ fn the_smoke_runs_are_the_references_bits() {
             "r4_broken",
             "r4_stroke"
         ],
-        "the smoke subset is the eight runs tests/smoke/README.md lists"
+        "the smoke subset is the eight runs tests/golden/smoke/README.md lists"
     );
     for r in &runs {
         let name = r.file_name().unwrap().to_string_lossy().into_owned();
@@ -357,14 +357,14 @@ fn every_text_that_counts_the_smoke_runs_counts_the_disk() {
         .unwrap_or_else(|| panic!("{n} smoke runs: WORDS stops at {}", WORDS.len() - 1));
     // (file, the sentence with `{}` where the count stands)
     let sentences = [
-        ("CONTRIBUTING.md", "`tests/smoke/` ({} small runs"),
+        ("CONTRIBUTING.md", "`tests/golden/smoke/` ({} small runs"),
         ("CONTRIBUTING.md", "golden runs and the {} smoke runs"),
-        ("tests/smoke/README.md", "runs the same {} with"),
+        ("tests/golden/smoke/README.md", "runs the same {} with"),
         ("tools/platform-check.sh", "smoke subset ({} runs"),
         ("tools/golden/src/main.rs", "the {} smoke runs"),
         (
             "crates/involve/tests/smoke.rs",
-            "`tests/smoke/README.md`): {} runs",
+            "`tests/golden/smoke/README.md`): {} runs",
         ),
     ];
     let root = involve_testkit::repo_root();

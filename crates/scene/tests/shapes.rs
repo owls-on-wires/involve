@@ -394,7 +394,6 @@ fn no_committed_scene_gives_a_shape_and_no_solver_names_one() {
     let (mut n, mut shaped) = (0, Vec::new());
     for dir in [
         "tests/golden",
-        "tests/smoke",
         "tests/cases",
         "tests/design",
         "tests/fixtures/format",

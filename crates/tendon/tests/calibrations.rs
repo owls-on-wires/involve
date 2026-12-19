@@ -524,7 +524,8 @@ fn a_residual_at_float64s_floor_is_accepted() {
 /// here is the halving count, which the wall time follows (the host is shared).
 #[test]
 fn a_cord_too_stiff_for_newton_tol_is_not_halved_to_the_floor() {
-    let path = involve_testkit::smoke_dir().join("T2/r4_broken/scene.json");
+    let path =
+        involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T2/r4_broken/scene.json");
     let text = std::fs::read_to_string(&path).unwrap();
     let mut sc = Scene::parse(&text, Some(path)).unwrap();
     sc.validate().unwrap();

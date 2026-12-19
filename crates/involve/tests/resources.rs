@@ -78,7 +78,8 @@ fn a_run_with_few_descriptors_runs_or_names_what_it_could_not_open() {
     // opens the test build's libraries one at a time, and with none the
     // shell's `exec` fails (127) before Involve runs.  (Until rung C.1 the
     // count was one above what `limited` was asked, so 0..=4 was these.)
-    let scene = involve_testkit::smoke_dir().join("T1/faults/scene.json");
+    let scene =
+        involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/faults/scene.json");
     let tmp = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "few-descriptors");
     for n in 1..=5 {
         let out = tmp.join(format!("o{n}"));
@@ -130,7 +131,7 @@ fn a_server_out_of_descriptors_waits_and_answers_when_they_are_free() {
 }
 
 fn server_out_of_descriptors(spare: u32) {
-    let root = involve_testkit::smoke_dir().join("T1");
+    let root = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1");
     let mut child = limited(
         LISTENER + spare,
         &format!("serve --port 0 --root '{}'", root.display()),
@@ -344,7 +345,7 @@ fn a_kill_mid_solve_leaves_no_file_and_the_next_run_needs_no_force() {
     let Some(()) = full_tier_only() else {
         return;
     };
-    let sc = involve_testkit::smoke_dir().join("T1/stop/scene.json");
+    let sc = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/stop/scene.json");
     let d = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "al12-kill");
     // a step between two frames, as the interrupt's test takes (fail_well.rs)
     let step = 523;
@@ -659,7 +660,7 @@ fn a_run_under_ulimit_v_is_refused_by_name_or_runs_as_its_reckoning_says() {
 }
 
 /// A small mesh under a large guide (attempt 2's verifier's question 2,
-/// Linux): `tests/smoke/T1/stop` with a cylinder guide of radius 0.15 m
+/// Linux): `tests/golden/T1/stop` with a cylinder guide of radius 0.15 m
 /// over -0.5 to 0.5 m added, off its meshes (24 facets), 10,481,905 samples (under
 /// `start.guide_samples_most`).  Counted by its facets alone the reckoning
 /// was 154 MB, and `involve check` aborted (134) under `ulimit -v 400000`;
@@ -676,7 +677,9 @@ fn a_large_guide_on_a_small_mesh_is_reckoned_by_its_samples() {
     };
     let d = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "al12-samples");
     for f in ["scene.json", "A.stl", "B.stl"] {
-        let from = involve_testkit::smoke_dir().join("T1/stop").join(f);
+        let from = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR"))
+            .join("T1/stop")
+            .join(f);
         if from.exists() {
             std::fs::copy(&from, d.join(f)).unwrap();
         }
@@ -915,7 +918,7 @@ fn a_scene_at_every_bound_at_once_is_run_or_refused_by_name() {
         return;
     };
     let d = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "al12-bounds");
-    let mesh = involve_testkit::smoke_dir().join("T1/stop/A.stl");
+    let mesh = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/stop/A.stl");
     let sc = d.join("bounds.json");
     std::fs::write(&sc, at_bounds(&mesh, &[], Past::None)).unwrap();
     // the guide at GUIDE's every bound: refused by name with its count and the cap (65)

@@ -615,7 +615,6 @@ fn looks_leave_every_scene_before_them_byte_identical() {
     let root = root();
     let mut dirs = vec![
         root.join("tests/golden"),
-        root.join("tests/smoke"),
         root.join("tests/cases"),
         root.join("tests/design"),
         root.join("tests/fixtures/format"),
@@ -676,7 +675,7 @@ fn looks_leave_every_scene_before_them_byte_identical() {
         );
         let again = Scene::parse(&written, None).unwrap();
         assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
-        if p.starts_with(root.join("tests/golden")) || p.starts_with(root.join("tests/smoke")) {
+        if p.starts_with(root.join("tests/golden")) {
             assert_eq!(written, text, "{}: read and written", p.display());
             own += 1;
         }

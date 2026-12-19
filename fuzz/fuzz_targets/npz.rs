@@ -47,7 +47,7 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
     // the turns reader: the smoke subset's faults scene (a wrap, a via,
     // four cords), any frame count from the data's first byte
     if let Some(sc) = SCENE
-        .get_or_init(|| Scene::load(involve_fuzz::smoke().join("T1/faults/scene.json")).ok())
+        .get_or_init(|| Scene::load(involve_fuzz::golden().join("T1/faults/scene.json")).ok())
         .as_ref()
     {
         let frames = usize::from(data.first().copied().unwrap_or(0) % 8);

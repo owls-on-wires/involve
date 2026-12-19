@@ -1186,7 +1186,7 @@ fn twisted_version(s: &Scene) -> i64 {
 
 /// Rung E.2's field leaves every scene before it as it was: each scene
 /// the golden runs and the smoke subset run (Involve's written form,
-/// `tests/golden/` and `tests/smoke/`) reads and writes back to its own
+/// `tests/golden/` and `tests/golden/smoke/`) reads and writes back to its own
 /// bytes, as it did before `tendons.springs[]` existed (the writer writes
 /// the document as read, so a scene without springs gains no key); and a
 /// scene with springs (the ladder's five cases) writes a form that reads
@@ -1197,17 +1197,14 @@ fn twisted_version(s: &Scene) -> i64 {
 fn springs_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
     let (mut written, mut smoke_spring) = (0, 0);
-    for p in scenes_under(&root.join("tests/golden"))
-        .into_iter()
-        .chain(scenes_under(&root.join("tests/smoke")))
-    {
+    for p in scenes_under(&root.join("tests/golden")) {
         let text = std::fs::read_to_string(&p).unwrap();
         let s = Scene::load(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
         // the one scene here with a spring is the smoke subset's spring run
         // (rung E.5, 1.6.0), written in Involve's form as every other is
         let sprung = s.tendons.as_ref().is_some_and(|t| !t.springs.is_empty());
         assert!(
-            !sprung || p.ends_with("tests/smoke/T1/spring/scene.json"),
+            !sprung || p.ends_with("tests/golden/smoke/T1/spring/scene.json"),
             "{}: no spring before rung E.2 but the smoke subset's spring run",
             p.display()
         );
@@ -1683,7 +1680,6 @@ fn sizes_and_colours_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
     let mut dirs = vec![
         root.join("tests/golden"),
-        root.join("tests/smoke"),
         root.join("tests/cases"),
         root.join("docs/examples"),
     ];
@@ -1745,7 +1741,7 @@ fn sizes_and_colours_leave_every_scene_before_them_byte_identical() {
             "{}: the version 1.6.0 wrote",
             p.display()
         );
-        if p.starts_with(root.join("tests/golden")) || p.starts_with(root.join("tests/smoke")) {
+        if p.starts_with(root.join("tests/golden")) {
             assert_eq!(written, text, "{}: read and written", p.display());
             own += 1;
         }
@@ -2122,7 +2118,6 @@ fn twists_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
     let mut dirs = vec![
         root.join("tests/golden"),
-        root.join("tests/smoke"),
         root.join("tests/cases"),
         root.join("docs/examples"),
     ];
@@ -2186,8 +2181,7 @@ fn twists_leave_every_scene_before_them_byte_identical() {
             own += 1;
         } else {
             assert!(
-                !(p.starts_with(root.join("tests/golden"))
-                    || p.starts_with(root.join("tests/smoke"))),
+                !(p.starts_with(root.join("tests/golden"))),
                 "{}: read and written",
                 p.display()
             );
@@ -2341,7 +2335,6 @@ fn runners_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
     let mut dirs = vec![
         root.join("tests/golden"),
-        root.join("tests/smoke"),
         root.join("tests/cases"),
         root.join("docs/examples"),
     ];
@@ -2404,7 +2397,7 @@ fn runners_leave_every_scene_before_them_byte_identical() {
             "{}: the version 1.9.0 wrote",
             p.display()
         );
-        if p.starts_with(root.join("tests/golden")) || p.starts_with(root.join("tests/smoke")) {
+        if p.starts_with(root.join("tests/golden")) {
             assert_eq!(written, text, "{}: read and written", p.display());
             own += 1;
         }
@@ -2703,7 +2696,6 @@ fn couplings_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
     let mut dirs = vec![
         root.join("tests/golden"),
-        root.join("tests/smoke"),
         root.join("tests/cases"),
         root.join("docs/examples"),
     ];
@@ -2761,7 +2753,7 @@ fn couplings_leave_every_scene_before_them_byte_identical() {
             "{}: the version 1.11.0 wrote",
             p.display()
         );
-        if p.starts_with(root.join("tests/golden")) || p.starts_with(root.join("tests/smoke")) {
+        if p.starts_with(root.join("tests/golden")) {
             assert_eq!(written, text, "{}: read and written", p.display());
             own += 1;
         }
@@ -2995,7 +2987,6 @@ fn loops_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
     let mut dirs = vec![
         root.join("tests/golden"),
-        root.join("tests/smoke"),
         root.join("tests/cases"),
         root.join("docs/examples"),
     ];
@@ -3061,7 +3052,7 @@ fn loops_leave_every_scene_before_them_byte_identical() {
             "{}: the version 1.12.0 wrote",
             p.display()
         );
-        if p.starts_with(root.join("tests/golden")) || p.starts_with(root.join("tests/smoke")) {
+        if p.starts_with(root.join("tests/golden")) {
             assert_eq!(written, text, "{}: read and written", p.display());
             own += 1;
         }
@@ -3331,7 +3322,6 @@ fn screws_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
     let mut dirs = vec![
         root.join("tests/golden"),
-        root.join("tests/smoke"),
         root.join("tests/cases"),
         root.join("docs/examples"),
     ];
@@ -3404,7 +3394,7 @@ fn screws_leave_every_scene_before_them_byte_identical() {
             "{}: the version 1.13.0 wrote",
             p.display()
         );
-        if p.starts_with(root.join("tests/golden")) || p.starts_with(root.join("tests/smoke")) {
+        if p.starts_with(root.join("tests/golden")) {
             assert_eq!(written, text, "{}: read and written", p.display());
             own += 1;
         }
@@ -3625,7 +3615,6 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
     let mut dirs = vec![
         root.join("tests/golden"),
-        root.join("tests/smoke"),
         root.join("tests/cases"),
         root.join("docs/examples"),
     ];
@@ -3689,7 +3678,7 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
             "{}: the version 1.14.0 wrote",
             p.display()
         );
-        if p.starts_with(root.join("tests/golden")) || p.starts_with(root.join("tests/smoke")) {
+        if p.starts_with(root.join("tests/golden")) {
             assert_eq!(written, text, "{}: read and written", p.display());
             own += 1;
         }
@@ -3952,7 +3941,6 @@ fn laws_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
     let mut dirs = vec![
         root.join("tests/golden"),
-        root.join("tests/smoke"),
         root.join("tests/cases"),
         root.join("docs/examples"),
     ];
@@ -4021,7 +4009,7 @@ fn laws_leave_every_scene_before_them_byte_identical() {
             "{}: the version 1.15.0 wrote",
             p.display()
         );
-        if p.starts_with(root.join("tests/golden")) || p.starts_with(root.join("tests/smoke")) {
+        if p.starts_with(root.join("tests/golden")) {
             assert_eq!(written, text, "{}: read and written", p.display());
             own += 1;
         }
@@ -4236,7 +4224,6 @@ fn pins_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
     let mut dirs = vec![
         root.join("tests/golden"),
-        root.join("tests/smoke"),
         root.join("tests/cases"),
         root.join("docs/examples"),
     ];
@@ -4310,7 +4297,7 @@ fn pins_leave_every_scene_before_them_byte_identical() {
             "{}: the version 1.16.0 wrote",
             p.display()
         );
-        if p.starts_with(root.join("tests/golden")) || p.starts_with(root.join("tests/smoke")) {
+        if p.starts_with(root.join("tests/golden")) {
             assert_eq!(written, text, "{}: read and written", p.display());
             own += 1;
         }
@@ -4664,7 +4651,6 @@ fn belts_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
     let mut dirs = vec![
         root.join("tests/golden"),
-        root.join("tests/smoke"),
         root.join("tests/cases"),
         root.join("docs/examples"),
     ];
@@ -4722,7 +4708,7 @@ fn belts_leave_every_scene_before_them_byte_identical() {
             "{}: the version 1.17.0 wrote",
             p.display()
         );
-        if p.starts_with(root.join("tests/golden")) || p.starts_with(root.join("tests/smoke")) {
+        if p.starts_with(root.join("tests/golden")) {
             assert_eq!(written, text, "{}: read and written", p.display());
             own += 1;
         }
@@ -4960,7 +4946,6 @@ fn joints_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
     let mut dirs = vec![
         root.join("tests/golden"),
-        root.join("tests/smoke"),
         root.join("tests/cases"),
         root.join("docs/examples"),
     ];
@@ -5011,7 +4996,7 @@ fn joints_leave_every_scene_before_them_byte_identical() {
             "{}: the version 1.18.0 wrote",
             p.display()
         );
-        if p.starts_with(root.join("tests/golden")) || p.starts_with(root.join("tests/smoke")) {
+        if p.starts_with(root.join("tests/golden")) {
             assert_eq!(written, text, "{}: read and written", p.display());
             own += 1;
         }
@@ -5212,7 +5197,6 @@ fn forces_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
     let mut dirs = vec![
         root.join("tests/golden"),
-        root.join("tests/smoke"),
         root.join("tests/cases"),
         root.join("docs/examples"),
     ];
@@ -5260,7 +5244,7 @@ fn forces_leave_every_scene_before_them_byte_identical() {
             "{}: the version 1.19.0 wrote",
             p.display()
         );
-        if p.starts_with(root.join("tests/golden")) || p.starts_with(root.join("tests/smoke")) {
+        if p.starts_with(root.join("tests/golden")) {
             assert_eq!(written, text, "{}: read and written", p.display());
             own += 1;
         }

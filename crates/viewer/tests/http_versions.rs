@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 #[test]
 fn a_version_past_1_1_is_answered_505_and_closed() {
-    let root = involve_testkit::smoke_dir().join("T1");
+    let root = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1");
     let s = involve_viewer::server::Server::bind("127.0.0.1", 0, &[root], None).unwrap();
     let port = s.port;
     std::thread::spawn(move || s.run());

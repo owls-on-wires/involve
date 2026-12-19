@@ -60,7 +60,7 @@ fn the_readme_names_what_no_file_holds() {
         );
     }
     // the smoke runs (tendon runs): motor_current all NaN; the forces in tendon.npz
-    let t1 = involve_testkit::smoke_dir().join("T1");
+    let t1 = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1");
     let mut seen = 0;
     for e in std::fs::read_dir(&t1).unwrap() {
         let dir = e.unwrap().path();

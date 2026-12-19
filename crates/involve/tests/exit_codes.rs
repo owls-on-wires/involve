@@ -37,7 +37,7 @@ fn tmp(name: &str) -> PathBuf {
 /// A smoke scene's scene.json, `edit` applied to its text, written into
 /// `d` (with the meshes it names copied beside it).
 fn edited(run: &str, d: &Path, edit: impl Fn(String) -> String) -> PathBuf {
-    let src = involve_testkit::smoke_dir().join(run);
+    let src = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join(run);
     std::fs::create_dir_all(d).unwrap();
     for e in std::fs::read_dir(&src).unwrap() {
         let p = e.unwrap().path();
@@ -65,7 +65,8 @@ fn expect(o: &Output, want: i32, names: &[&str]) {
 #[test]
 fn exit_0_a_run_that_ran() {
     let d = tmp("exit0");
-    let sc = involve_testkit::smoke_dir().join("T1/hang_down/scene.json");
+    let sc =
+        involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/hang_down/scene.json");
     let o = run(&[&"run", &sc, &"--out", &d.join("out")]);
     assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
     let help = run(&[&"--help"]);
@@ -522,7 +523,7 @@ fn exit_65_a_flipped_stop_normal_names_the_stop() {
     // as written, the same scene passes the start checks
     let ok = run(&[
         &"check",
-        &involve_testkit::smoke_dir().join("T1/stop/scene.json"),
+        &involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/stop/scene.json"),
     ]);
     assert_eq!(ok.status.code(), Some(0), "{}", stderr(&ok));
     let _ = std::fs::remove_dir_all(&d);
@@ -886,7 +887,7 @@ fn a_mass_from_density_is_refused_saying_to_give_the_mass() {
     let ran2 = run(&[&"run", &sc2, &"--out", &dir2.join("out"), &"-q"]);
     assert_eq!(ran2.status.code(), Some(0), "{}", stderr(&ran2));
     // its arrays are the smoke run's (the meta names the scene's path, which differs)
-    let smoke = involve_testkit::smoke_dir().join("T1/stop/tendon.npz");
+    let smoke = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/stop/tendon.npz");
     let mut mine = involve_viewer::npz::Npz::open(&dir2.join("out/tendon.npz")).unwrap();
     let mut theirs = involve_viewer::npz::Npz::open(&smoke).unwrap();
     let mut fixed4 = involve_viewer::npz::Npz::open(&dir4.join("out/tendon.npz")).unwrap();
@@ -920,7 +921,8 @@ fn exit_74_a_file_that_cannot_be_read_or_written() {
     );
     // an output folder that cannot be made: under a file
     std::fs::write(d.join("file"), b"").unwrap();
-    let sc = involve_testkit::smoke_dir().join("T1/hang_down/scene.json");
+    let sc =
+        involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/hang_down/scene.json");
     let out = d.join("file/out");
     expect(
         &run(&[&"run", &sc, &"--out", &out]),
@@ -955,7 +957,8 @@ fn exit_74_a_file_that_cannot_be_read_or_written() {
             vec![&"--help"],
             vec![
                 &"check",
-                &involve_testkit::smoke_dir().join("T1/stop/scene.json"),
+                &involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR"))
+                    .join("T1/stop/scene.json"),
             ],
         ] {
             let full = std::fs::OpenOptions::new()
@@ -1037,7 +1040,7 @@ fn get(addr: &str, path: &str) -> (String, String) {
 
 #[test]
 fn a_panic_answering_a_request_is_a_500_and_the_server_goes_on() {
-    let root = involve_testkit::smoke_dir().join("T1/stop");
+    let root = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/stop");
     let mut child = Command::new(env!("CARGO_BIN_EXE_involve"))
         .args(["serve", "--port", "0", "--root"])
         .arg(&root)
@@ -1076,7 +1079,7 @@ fn exit_74_a_port_in_use() {
     // is the system's refusal, named with the address
     let held = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let port = held.local_addr().unwrap().port().to_string();
-    let root = involve_testkit::smoke_dir().join("T1");
+    let root = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1");
     let o = run(&[&"serve", &"--port", &port, &"--root", &root]);
     expect(&o, 74, &[&format!("127.0.0.1:{port}"), "os error"]);
 }
@@ -1147,7 +1150,8 @@ fn exit_65_a_bumper_laid_compressed_without_preload() {
 #[test]
 fn exit_64_an_export_of_what_the_run_has_not() {
     let d = tmp("export64");
-    let sc = involve_testkit::smoke_dir().join("T1/hang_down/scene.json");
+    let sc =
+        involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/hang_down/scene.json");
     let out = d.join("out");
     let o = run(&[&"run", &sc, &"--out", &out, &"--no-pack"]);
     assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));

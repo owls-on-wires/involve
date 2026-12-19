@@ -5655,7 +5655,7 @@ a list's elements (`guide_off_mesh`'s `at`) are written in full, each as
 the shortest decimal that reads back to the same double.
 summary.md lists the events grouped by kind after its notes.
 
-Proved by: `values_print_as_python`, `tests/smoke/T1/faults`,
+Proved by: `values_print_as_python`, `tests/golden/smoke/T1/faults`,
 `tests/cases/contact_touch_no_load/` (GitHub #42's pad, run by
 `every_ladder_case_holds`: one close and one open),
 `an_engaged_touch_under_no_load_is_under_its_zero_and_the_catch_over_it`,

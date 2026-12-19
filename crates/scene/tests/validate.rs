@@ -64,7 +64,7 @@ fn all_valid(dir: &Path) -> usize {
 
 #[test]
 fn the_smoke_scenes_pass_the_rules() {
-    let n = all_valid(&involve_testkit::smoke_dir());
+    let n = all_valid(&involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")));
     assert!(n >= 6, "{n} scenes");
 }
 
@@ -83,7 +83,10 @@ fn every_reference_scene_passes_the_rules() {
 /// T1's stop scene from the smoke subset: guides, a stop, a tendon, a
 /// driven body; every refusal below breaks one field of it.
 fn base() -> String {
-    std::fs::read_to_string(involve_testkit::smoke_dir().join("T1/stop/scene.json")).unwrap()
+    std::fs::read_to_string(
+        involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/stop/scene.json"),
+    )
+    .unwrap()
 }
 
 /// The value at `path` (object keys, array indices as numbers).
@@ -115,7 +118,7 @@ fn with(path: &[&str], value: &str) -> String {
 /// The scene text read and validated: the error's text, which must name
 /// `field` and say `says`.
 fn refused_text(text: &str, field: &str, says: &str) -> String {
-    let dir = involve_testkit::smoke_dir().join("T1/stop/scene.json");
+    let dir = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/stop/scene.json");
     let e = match Scene::parse(text, Some(dir)) {
         Err(e) => e,
         Ok(s) => s.validate().expect_err("the scene was not refused"),
@@ -1382,7 +1385,8 @@ fn a_couplings_numbers_are_held_to_their_bounds() {
     use involve_scene::validate::{BACKLASH, PITCH_RADIUS, RATIO};
     let spur = "tendons.couplings[0](spur)";
     let reads = |text: &str| {
-        let dir = involve_testkit::smoke_dir().join("T1/stop/scene.json");
+        let dir =
+            involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/stop/scene.json");
         let s = Scene::parse(text, Some(dir)).unwrap();
         s.validate().unwrap();
     };

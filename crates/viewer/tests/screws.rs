@@ -616,7 +616,7 @@ fn screws_and_joint_springs_are_refused_by_name_as_springs_is() {
 /// summary's `kind_colours` is the five kinds' without the screw.
 #[test]
 fn a_scene_and_a_run_without_a_screw_or_joint_spring_answer_what_they_did() {
-    let src = involve_testkit::smoke_dir().join("T1/spring");
+    let src = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/spring");
     let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "screws-none");
     for e in std::fs::read_dir(&src).unwrap().flatten() {
         std::fs::copy(e.path(), dir.join(e.file_name())).unwrap();
@@ -814,7 +814,10 @@ fn the_nodes_answers_hold_to_their_cap_at_its_edge() {
         let e = lay(&sc, held - 1).unwrap_err();
         assert_eq!((e.items, e.values, e.cap), (1, held, held - 1));
         println!("{key}: {held} values, refused at a cap of {}", held - 1);
-        let plain = Scene::load(involve_testkit::smoke_dir().join("T1/spring/scene.json")).unwrap();
+        let plain = Scene::load(
+            involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/spring/scene.json"),
+        )
+        .unwrap();
         assert_eq!(lay(&plain, 0), Ok(Vec::new()));
     }
 }

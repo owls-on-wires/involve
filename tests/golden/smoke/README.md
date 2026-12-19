@@ -16,14 +16,22 @@ push; `fuzz/` seeds its corpus from these scenes):
 | `T2/r4_stroke` | r4's whole stroke: a three-section telescoping cascade, its drum, wraps and stops over 486 frames (added so that every platform's CI job holds a real r4 run to the tolerances: `crates/involve/tests/platform.rs`) |
 | `T2/r4_broken` | r4's cascade with BD_0 routed through C's wall: `route_through_body` at t = 0 (its start checks pass since 1.0.0, A's `top` warned; before that it was a start-check refusal) |
 
-Each folder holds the scene and the meshes it names, and the four files
-the binary wrote for it (`events.csv`, `summary.md`, `tendon.npz`,
-`trajectory.npz`), run from this folder by its relative path
-(`involve run T1/hang_down/scene.json`), so `summary.md`'s `- scene:` line
-and the npz metadata name it that way.  They are written with the golden
-digests by `regen-golden` (`tools/golden/`), never by hand: a move is a
-named change with the tool's print in its version's `CHANGELOG.md`
-section.
+Each folder holds the four files the binary wrote for its run
+(`events.csv`, `summary.md`, `tendon.npz`, `trajectory.npz`).  Since
+rung AN.1 (2.0.0) the run's scene is the golden run's of the same name
+(`tests/golden/T1/hang_down/scene.json` and the meshes beside it, T2's
+under `tests/golden/T2/meshes/`): the seven scene copies and the 3.4 MB
+of meshes this folder held went, and only `T1/spring`, which has no
+golden twin, keeps its `scene.json` here.  Each run is made from its
+scene's root by its relative path (`involve run T1/hang_down/scene.json`
+in `tests/golden/`, or in this folder for `T1/spring`), so
+`summary.md`'s `- scene:` line and the npz metadata name it that way.
+A test that wants the run as a folder (scene, meshes and outputs
+together, as the viewer serves one) takes `involve_testkit::smoke_tree`,
+which links the two halves into a scratch folder.  They are written with
+the golden digests by `regen-golden` (`tools/golden/`), never by hand: a
+move is a named change with the tool's print in its version's
+`CHANGELOG.md` section.
 
 The test runs `involve run` on each scene and asks for `events.csv` to the
 byte, `summary.md` equal with the scene's path, the wall time and the
@@ -32,5 +40,4 @@ shape and bytes), the metadata's `scene` path and `involve` version
 aside.  `crates/involve/tests/platform.rs` runs the same eight with any
 binary (another platform's, `INVOLVE_PLATFORM_BIN`) and judges them by the
 tolerances, to the bit on x86-64 Linux.  `T2/r4_stroke` adds
-1.0 MB (its npz files; the meshes are shared).  `T2/meshes` is 3.4 MB (the
-drum is 2.8 MB of it): r4's route checks need every body's mesh.
+1.0 MB (its npz files; the meshes are the golden set's).

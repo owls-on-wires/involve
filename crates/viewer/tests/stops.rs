@@ -394,7 +394,7 @@ fn stops_is_refused_by_name_as_springs_is() {
 /// field added.
 #[test]
 fn a_scene_and_a_run_without_a_stop_answer_an_empty_list() {
-    let src = involve_testkit::smoke_dir().join("T1/spring");
+    let src = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/spring");
     let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "stops-none");
     for e in std::fs::read_dir(&src).unwrap().flatten() {
         std::fs::copy(e.path(), dir.join(e.file_name())).unwrap();
@@ -436,7 +436,10 @@ fn the_answer_holds_to_its_cap_at_its_edge() {
     let e = involve_viewer::lay::stops_json(&sc, held - 1).unwrap_err();
     assert_eq!((e.items, e.values, e.cap), (1, held, held - 1));
     println!("stops: {held} values, refused at a cap of {}", held - 1);
-    let plain = Scene::load(involve_testkit::smoke_dir().join("T1/spring/scene.json")).unwrap();
+    let plain = Scene::load(
+        involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/spring/scene.json"),
+    )
+    .unwrap();
     assert_eq!(
         involve_viewer::lay::stops_json(&plain, 0),
         Ok(vec![("stops".to_string(), Json::Array(Vec::new()))])

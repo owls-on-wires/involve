@@ -18,7 +18,9 @@ use involve_viewer::app::App;
 use involve_viewer::events::csv_rows;
 
 fn faults() -> std::path::PathBuf {
-    involve_testkit::smoke_dir().join("T1").join("faults")
+    involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR"))
+        .join("T1")
+        .join("faults")
 }
 
 fn answer(app: &App, query: &str) -> (u16, String) {
@@ -42,7 +44,10 @@ fn faults_id(app: &App) -> String {
 
 #[test]
 fn a_tendon_events_cord_is_in_the_answer() {
-    let app = App::new(&[involve_testkit::smoke_dir().join("T1")], None);
+    let app = App::new(
+        &[involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1")],
+        None,
+    );
     let id = faults_id(&app);
     let (s0, plain) = answer(&app, &format!("run={id}"));
     let (s1, zero) = answer(&app, &format!("run={id}&cords=0"));
@@ -101,7 +106,10 @@ fn a_tendon_events_cord_is_in_the_answer() {
 
 #[test]
 fn cords_refused_by_name() {
-    let app = App::new(&[involve_testkit::smoke_dir().join("T1")], None);
+    let app = App::new(
+        &[involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1")],
+        None,
+    );
     let id = faults_id(&app);
     for bad in ["-1", "x", "", "1.5"] {
         let (status, body) = answer(&app, &format!("run={id}&cords={bad}"));

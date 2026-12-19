@@ -63,10 +63,9 @@ fn involve(args: &[&str]) -> (i32, String, String) {
 /// The folders whose meshes the round trip covers (the pass line's: the
 /// docs' examples, the golden and smoke runs, the design check's fixtures
 /// and the scene crate's).
-const MESH_FOLDERS: [&str; 5] = [
+const MESH_FOLDERS: [&str; 4] = [
     "docs/examples",
     "tests/golden",
-    "tests/smoke",
     "tests/design",
     "crates/scene/tests/fixtures",
 ];

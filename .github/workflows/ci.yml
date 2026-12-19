@@ -79,7 +79,7 @@ jobs:
       # INVOLVE_REQUIRE_QEMU a missing qemu fails that test, never skips it
       - run: sudo apt-get update && sudo apt-get install -y qemu-user
       # the fast tier: plain `cargo test`, no reference/; the reference
-      # tests print SKIPPED, tests/smoke/ runs, and since 1.4.0 the 58
+      # tests print SKIPPED, tests/golden/smoke/ runs, and since 1.4.0 the 58
       # golden runs against their digests (tests/golden/): 125.6 s on the
       # runner (job 133041144282, 28 s on the development machine), the
       # job 6m56s before 1.4.0 and 8m48s after

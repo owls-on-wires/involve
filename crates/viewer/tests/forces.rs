@@ -673,7 +673,7 @@ fn forces_is_refused_by_name_as_bends_is() {
 /// field added; unasked, what they did.
 #[test]
 fn a_scene_and_a_run_without_a_force_law_answer_an_empty_list() {
-    let src = involve_testkit::smoke_dir().join("T1/spring");
+    let src = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/spring");
     let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "forces-none");
     for e in std::fs::read_dir(&src).unwrap().flatten() {
         std::fs::copy(e.path(), dir.join(e.file_name())).unwrap();
@@ -925,7 +925,10 @@ fn the_nodes_answer_holds_to_its_cap_at_its_edge() {
             held - 1
         );
     }
-    let plain = Scene::load(involve_testkit::smoke_dir().join("T1/spring/scene.json")).unwrap();
+    let plain = Scene::load(
+        involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/spring/scene.json"),
+    )
+    .unwrap();
     assert_eq!(
         forces_json(&plain, 0, true),
         Ok(vec![("forces".to_string(), Json::Array(Vec::new()))])

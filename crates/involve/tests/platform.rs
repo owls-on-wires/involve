@@ -642,7 +642,7 @@ fn the_smoke_runs_within_the_tolerances() {
     let bin = Bin::from_env();
     let mut scenes = Vec::new();
     for set in ["T1", "T2"] {
-        let dir = involve_testkit::smoke_dir().join(set);
+        let dir = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join(set);
         for e in std::fs::read_dir(&dir).unwrap() {
             let p = e.unwrap().path();
             if p.join("scene.json").is_file() {

@@ -1,7 +1,7 @@
 //! The one-file formats (rung V.1, 1.0.0): packing is deterministic,
 //! unpacking gives every member's bytes back, a scene read from a container
 //! has its loose meshes, and every refusal the format names is made, naming
-//! the file and the member.  The smoke subset's runs (`tests/smoke/`) are
+//! the file and the member.  The smoke subset's runs (`tests/golden/smoke/`) are
 //! the scenes, so this is the fast tier.
 
 #![allow(
@@ -20,7 +20,7 @@ use involve_container::{
 };
 
 fn smoke(run: &str) -> PathBuf {
-    involve_testkit::smoke_dir().join(run)
+    involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join(run)
 }
 
 fn tmp(name: &str) -> PathBuf {

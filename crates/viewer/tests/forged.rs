@@ -114,7 +114,7 @@ fn refused(app: &App, id: &str, what: &str) {
 
 #[test]
 fn a_forged_cable_range_is_refused_by_name_never_a_panic() {
-    let src = involve_testkit::smoke_dir().join("T1/stop");
+    let src = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/stop");
     let scratch = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "viewer-forged");
     let cases: [(&str, &dyn Fn(i64) -> i64); 3] = [
         ("end 2^62", &|_| 1 << 62),

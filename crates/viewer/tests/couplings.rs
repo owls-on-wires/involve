@@ -577,7 +577,7 @@ fn couplings_is_refused_by_name_as_springs_is() {
 /// empty list.
 #[test]
 fn a_scene_and_a_run_without_a_coupling_answer_an_empty_list() {
-    let src = involve_testkit::smoke_dir().join("T1/spring");
+    let src = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/spring");
     let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "couplings-none");
     for e in std::fs::read_dir(&src).unwrap().flatten() {
         std::fs::copy(e.path(), dir.join(e.file_name())).unwrap();

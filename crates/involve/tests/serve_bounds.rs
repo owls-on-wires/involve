@@ -38,7 +38,7 @@ struct Served {
 
 impl Served {
     fn start(args: &[&str], envs: &[(&str, &str)]) -> Served {
-        let root = involve_testkit::smoke_dir().join("T1");
+        let root = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1");
         let mut c = Command::new(BIN);
         c.args(["serve", "--port", "0", "--root"])
             .arg(&root)

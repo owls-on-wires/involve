@@ -15,7 +15,7 @@
 //! refuse a folder that does not match it.
 //!
 //! Two tiers (rung V.6).  The **fast tier** is plain `cargo test --all`: the
-//! unit tests, the format fixtures, the smoke subset under `tests/smoke/`
+//! unit tests, the format fixtures, the smoke subset under `tests/golden/smoke/`
 //! and, from rung C.3, the 58 golden runs under `tests/golden/` against
 //! their digests: the binary's outputs checked for bit equality.  A test that needs the reference set prints `SKIPPED` and
 //! passes, whether the folder is there or not, so the tier takes seconds on
@@ -88,12 +88,127 @@ pub fn manifest_path() -> PathBuf {
     repo_root().join("tests/reference_manifest.json")
 }
 
-/// `tests/smoke/`: the committed smoke subset (T1 and T2 runs with the
-/// binary's own outputs, written by `regen-golden`), checked without
-/// `reference/`.
+/// `tests/golden/`: the golden runs' scenes and meshes (`involve_golden`'s
+/// `golden_dir` is this one).
+#[must_use]
+pub fn golden_dir() -> PathBuf {
+    repo_root().join("tests/golden")
+}
+
+/// `tests/golden/smoke/`: the committed smoke subset's frozen outputs (T1
+/// and T2 runs, the binary's own four files a run, written by
+/// `regen-golden`), checked without `reference/`.  Since rung AN.1 (2.0.0's
+/// item 1) a run here keeps no copy of its scene: it is the golden run of
+/// the same name (`tests/golden/<set>/<run>/`), and only a run with no
+/// golden twin keeps its scene here ([`smoke_scene_root`]).  A test that
+/// wants a run's folder as the binary left it (scene, meshes and outputs
+/// together) takes [`smoke_tree`].
 #[must_use]
 pub fn smoke_dir() -> PathBuf {
-    repo_root().join("tests/smoke")
+    golden_dir().join("smoke")
+}
+
+/// The smoke subset's runs, `<set>/<run>` (`T1/hang_down`), sorted: every
+/// folder under [`smoke_dir`]'s `T1/` and `T2/`.
+///
+/// # Panics
+///
+/// When a set's folder cannot be read: the test that asked fails.
+#[must_use]
+#[expect(
+    clippy::panic,
+    reason = "test support: an unreadable smoke folder fails the test that asked for it"
+)]
+pub fn smoke_runs() -> Vec<String> {
+    let mut out = Vec::new();
+    for set in ["T1", "T2"] {
+        let dir = smoke_dir().join(set);
+        let rd = std::fs::read_dir(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
+        for e in rd.flatten() {
+            if e.path().is_dir() {
+                out.push(format!("{set}/{}", e.file_name().to_string_lossy()));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// The folder a smoke run's scene is run from, the run's relative path
+/// (`T1/hang_down/scene.json`) under it: [`smoke_dir`] for a run that keeps
+/// its own scene (`T1/spring`, the one with no golden twin), else
+/// [`golden_dir`].  Either way the binary is given the same relative path,
+/// so the outputs' `- scene:` line and npz `scene` field are as before the
+/// merge (rung AN.1: 0 of 32 frozen files moved).
+#[must_use]
+pub fn smoke_scene_root(run: &str) -> PathBuf {
+    if smoke_dir().join(run).join("scene.json").is_file() {
+        smoke_dir()
+    } else {
+        golden_dir()
+    }
+}
+
+/// A smoke run's scene file ([`smoke_scene_root`]).
+#[must_use]
+pub fn smoke_scene(run: &str) -> PathBuf {
+    smoke_scene_root(run).join(run).join("scene.json")
+}
+
+/// The smoke subset as run folders (rung AN.1): `<tmp>/involve-<pid>-smoke/
+/// <set>/<run>/` holding the run's scene and meshes and its four frozen
+/// outputs, and `<set>/meshes/` where the golden set has one (T2's scenes
+/// name `../meshes/`): the layout the smoke folder had before its scene copies
+/// went.  The viewer finds a run's scene beside its trajectory and only
+/// under the roots it serves, so a test that serves smoke runs or copies a
+/// whole run needs the two halves in one folder.  Built once a process,
+/// each file hard-linked from the committed one (copied where a link
+/// cannot be made); a test never writes into it, as it never wrote into
+/// the committed folder.
+///
+/// # Panics
+///
+/// When the folder cannot be made or a file linked or copied.
+#[must_use]
+#[expect(
+    clippy::panic,
+    reason = "test support: a smoke tree that cannot be made fails the test that asked for it"
+)]
+pub fn smoke_tree(tmp: &str) -> PathBuf {
+    static TREE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    TREE.get_or_init(|| {
+        let root = scratch(tmp, "smoke");
+        let place = |from: &Path, to: &Path| {
+            if let Err(e) = std::fs::create_dir_all(to) {
+                panic!("{}: {e}", to.display());
+            }
+            let rd = std::fs::read_dir(from).unwrap_or_else(|e| panic!("{}: {e}", from.display()));
+            for e in rd.flatten() {
+                let (src, dst) = (e.path(), to.join(e.file_name()));
+                if src.is_file()
+                    && std::fs::hard_link(&src, &dst).is_err()
+                    && let Err(e) = std::fs::copy(&src, &dst)
+                {
+                    panic!("{} -> {}: {e}", src.display(), dst.display());
+                }
+            }
+        };
+        for run in smoke_runs() {
+            let scene = smoke_scene_root(&run).join(&run);
+            place(&scene, &root.join(&run));
+            if scene != smoke_dir().join(&run) {
+                place(&smoke_dir().join(&run), &root.join(&run));
+            }
+            if let Some(set) = run.split('/').next() {
+                let meshes = golden_dir().join(set).join("meshes");
+                if meshes.is_dir() && !root.join(set).join("meshes").is_dir() {
+                    place(&meshes, &root.join(set).join("meshes"));
+                }
+            }
+        }
+        root
+    })
+    .clone()
 }
 
 /// A fresh, empty scratch folder for one test's outputs, under Cargo's

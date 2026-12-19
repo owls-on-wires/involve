@@ -35,7 +35,7 @@ use involve_viewer::meshes::Decimation;
 use involve_viewer::server::Server;
 
 fn root() -> std::path::PathBuf {
-    involve_testkit::smoke_dir().join("T1")
+    involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1")
 }
 
 /// A server on the smoke subset's T1 runs with `config`, on a free port.

@@ -259,7 +259,7 @@ fn nodes_say_closed_and_teeth_only_where_they_hold() {
     }
     println!("toothed: {} wraps, each teeth: true", nodes.len());
     // no belt: neither word
-    let smoke = involve_testkit::smoke_dir().join("T1");
+    let smoke = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1");
     let app = App::new(std::slice::from_ref(&smoke), None);
     let id = "0%2Fcapstan_180_mu0.3_x1.01%2Ftrajectory.npz";
     for (path, q) in [

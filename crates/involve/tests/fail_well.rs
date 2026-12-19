@@ -31,7 +31,7 @@ fn tmp(name: &str) -> PathBuf {
 }
 
 fn stop_scene() -> PathBuf {
-    involve_testkit::smoke_dir().join("T1/stop/scene.json")
+    involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/stop/scene.json")
 }
 
 fn run(args: &[&dyn AsRef<std::ffi::OsStr>], envs: &[(&str, &str)]) -> Output {
@@ -264,7 +264,7 @@ fn a_full_disk_leaves_no_file_under_a_final_name() {
     let o = run(
         &[
             &"pack",
-            &involve_testkit::smoke_dir().join("T1/stop"),
+            &involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/stop"),
             &"-o",
             &iscene,
         ],
@@ -428,7 +428,7 @@ fn a_target_in_use_is_refused_unless_forced() {
     // a refusal over a run, forced: the old npz files go with it, the
     // owner's file stays (the folder holds one result).  r4_broken (its
     // meshes) runs; with a face guide half a metre off A it is refused.
-    let broken = involve_testkit::smoke_dir().join("T2/r4_broken");
+    let broken = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T2/r4_broken");
     let out = d.join("r4");
     let o = run(&[&"run", &broken.join("scene.json"), &"--out", &out], &[]);
     assert!(o.status.success(), "{}", stderr(&o));
@@ -484,7 +484,7 @@ fn a_target_in_use_is_refused_unless_forced() {
         run(
             &[
                 &"pack",
-                &involve_testkit::smoke_dir().join("T1/stop"),
+                &involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/stop"),
                 &"-o",
                 &iscene
             ],
@@ -622,7 +622,8 @@ fn an_interrupt_at_a_fixed_step_writes_every_file_marked_stopped() {
 fn an_interrupt_stops_several_runs_and_starts_no_more() {
     let d = tmp("v4-jobs");
     let a = stop_scene();
-    let b = involve_testkit::smoke_dir().join("T1/hang_down/scene.json");
+    let b =
+        involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/hang_down/scene.json");
     let out = d.join("out");
     let (code, signal, e) = run_signalled(
         &[&"run", &a, &b, &"--out", &out, &"--jobs", &"1"],
@@ -980,7 +981,7 @@ fn frames_past_the_caps_are_refused_before_the_run() {
     );
     // a dry run makes the start checks as the run would: a guide off its
     // mesh refuses it (2), nothing written
-    let broken = involve_testkit::smoke_dir().join("T2/r4_broken");
+    let broken = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T2/r4_broken");
     let text = std::fs::read_to_string(broken.join("scene.json")).unwrap();
     let meshes = broken.parent().unwrap().join("meshes");
     let text = text.replace("\"../meshes/", &format!("\"{}/", meshes.display()));

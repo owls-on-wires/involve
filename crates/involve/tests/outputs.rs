@@ -111,7 +111,7 @@ fn bytes(p: &Path) -> Vec<u8> {
 /// frozen T1/faults, written by this binary's version; rung C.3).
 #[test]
 fn faults_events_and_summary_equal_the_reference() {
-    let r = involve_testkit::smoke_dir().join("T1/faults");
+    let r = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/faults");
     let out = scratch("faults");
     let (code, stdout) = involve(&[
         "run",
