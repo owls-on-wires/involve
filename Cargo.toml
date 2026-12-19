@@ -22,7 +22,7 @@ members = [
     "crates/testkit",
     # The golden digests' definition and `regen-golden`, the tool that
     # writes them and the smoke subset.
-    "tools/golden",
+    "crates/golden",
 ]
 # The fuzz targets are a crate of their own (fuzz/Cargo.toml):
 # they build on a nightly toolchain with libFuzzer's flags.
@@ -81,7 +81,7 @@ involve-cli = { path = "crates/cli", default-features = false }
 # Test-only: where the reference set and the smoke subset are.
 involve-testkit = { path = "crates/testkit" }
 # The golden digests' definition, shared by golden.rs and regen-golden.
-involve-golden = { path = "tools/golden" }
+involve-golden = { path = "crates/golden" }
 
 [patch.crates-io]
 # The HTTP server with Involve's patches (vendor/README.md lists them: a

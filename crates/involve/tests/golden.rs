@@ -5,7 +5,7 @@
 //! moved" check, in the fast tier from rung C.3 (the scenes and meshes are
 //! committed, 20.4 MB; `cargo test --all`, so CI's every push).
 //!
-//! How the digests are made is `tools/golden/src/lib.rs`'s module doc, in
+//! How the digests are made is `crates/golden/src/lib.rs`'s module doc, in
 //! one place for this test and for `regen-golden`, the tool that writes
 //! them: each scene run from the golden root by its relative path,
 //! summary.md with its wall time and route-check CPU masked, trajectory.npz

@@ -545,7 +545,7 @@ fn regen(a: &Args) -> Result<String, String> {
         // the bookkeeping line, named by the --rung label and the cause
         let date = output(&repo, "date", &["+%Y-%m-%d"])?.trim().to_string();
         let line = format!(
-            "{date}, Involve rung {} (tools/golden's regen-golden): {} The golden digests \
+            "{date}, Involve rung {} (crates/golden's regen-golden): {} The golden digests \
              (tests/golden_digests.json) made again by the release binary at commit {commit} from \
              tests/golden/ (the T1, T2 and L5 runs' scenes and meshes): {} of {} digest entries \
              changed{}; the smoke subset's four files a run \

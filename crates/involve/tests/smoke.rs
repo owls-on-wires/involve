@@ -361,7 +361,7 @@ fn every_text_that_counts_the_smoke_runs_counts_the_disk() {
         ("CONTRIBUTING.md", "golden runs and the {} smoke runs"),
         ("tests/golden/smoke/README.md", "runs the same {} with"),
         ("tools/platform-check.sh", "smoke subset ({} runs"),
-        ("tools/golden/src/main.rs", "the {} smoke runs"),
+        ("crates/golden/src/main.rs", "the {} smoke runs"),
         (
             "crates/involve/tests/smoke.rs",
             "`tests/golden/smoke/README.md`): {} runs",

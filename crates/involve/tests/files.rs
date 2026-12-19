@@ -1013,7 +1013,7 @@ fn masked_manifest(bytes: &[u8]) -> String {
 
 /// What of an `.isim` member the comparison holds: the bytes, except for
 /// the three fields a run cannot repeat or that name the writing binary,
-/// masked as the golden digests mask them (`tools/golden/src/lib.rs`):
+/// masked as the golden digests mask them (`crates/golden/src/lib.rs`):
 /// `involve.json`'s `"involve"`, summary.md's wall time and route-check
 /// CPU (`masked_summary`), trajectory.npz's meta `"involve"`
 /// (`trajectory_digest`, over the members' bytes).  `scratch` holds the
