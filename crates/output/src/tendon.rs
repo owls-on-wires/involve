@@ -836,7 +836,7 @@ pub fn soft_notes(regularized: usize, log: &involve_tendon::solver::SoftLog) -> 
     let mut lines = vec![count, creep];
     if let Some(b) = largest.filter(|b| b.creep > delta) {
         // the share to six digits, or its distance from the bound where those round to 1
-        // (0047's control: 0.9999997, which `%.6g` prints as `1`)
+        // (0047's control: `lockcam` at 1 - 2.34e-12, which `%.6g` prints as `1`)
         let six = py_format_g(b.share, 6);
         let share = if six == "1" {
             format!("1 - {}", g(1.0 - b.share))
