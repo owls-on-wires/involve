@@ -72,3 +72,42 @@ fn a_pad_at_its_bound_beside_a_stuck_peer_takes_no_least_norm_direction() {
     assert_eq!(c.least_norm, 0);
     assert!(r.solver.loop_watch.spells.is_empty());
 }
+
+/// The combinations kept sparse (1.27.0's close, `Span::combination`): a row with no share in
+/// the basis before it, one with one share (the list scaled beside it) and one with two (the
+/// dense scratch row) each read back as the rows added combine, against the combination solved
+/// by hand.  Over four free rates weighted (1, 2, 1, 0.5): u1 = e0, u2 = e1 (no share), u3 =
+/// (1, 1, 1, 0) (shares in both), u4 = (1, 0, 0, 1) (a share in u1's alone); a row (x0, x1,
+/// x2, x3) is `(x0 - x2 - x3) u1 + (x1 - x2) u2 + x2 u3 + x3 u4`.
+#[test]
+fn a_sparse_combination_reads_each_row_as_the_rows_added_combine() {
+    let res: [f64; 4] = [1e-3, 2e-3, 5e-3, 7e-3];
+    let w = vec![1.0, 2.0, 1.0, 0.5];
+    let row = |r: [f64; 4]| r.iter().zip(&w).map(|(x, s)| x * s).collect::<Vec<f64>>();
+    let mut sp = Span::tracked(w.clone());
+    for (u, dj) in [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [1.0, 1.0, 1.0, 0.0],
+        [1.0, 0.0, 0.0, 1.0],
+    ]
+    .into_iter()
+    .zip(res)
+    {
+        assert!(sp.add_res(row(u), 1e-9, dj));
+    }
+    for v in [
+        [0.0f64, 0.0, 0.0, 1.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [3.0, -1.0, 2.0, 0.5],
+        [-2.0, 4.0, 0.0, -1.5],
+    ] {
+        let [x0, x1, x2, x3] = v;
+        let want = (x0 - x2 - x3).abs() * res[0]
+            + (x1 - x2).abs() * res[1]
+            + x2.abs() * res[2]
+            + x3.abs() * res[3];
+        let band = sp.resolution(row(v));
+        assert!(close(band, want), "{v:?}: {band} against {want}");
+    }
+}

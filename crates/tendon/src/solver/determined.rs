@@ -308,6 +308,9 @@ pub(super) struct Span {
     /// lists, `n^2 / 2` doubles for `n` rows, were 29.3 MB (0.77 %) of the stress test's
     /// contacts' peak heap at 2688 pins.
     comb: Vec<Vec<(usize, f64)>>,
+    /// The dense combination a row added is built in, kept between rows (1.27.0's close: one
+    /// allocation a row added, the sparse list's, as the dense list's was).
+    scratch: Scratch,
     /// Each row added's rate resolution, in its own units (rung AM.7; empty where not tracked).
     res: Vec<f64>,
 }
@@ -320,6 +323,7 @@ impl Span {
             basis: Vec::new(),
             track: false,
             comb: Vec::new(),
+            scratch: Scratch(Vec::new()),
             res: Vec::new(),
         }
     }
@@ -383,38 +387,72 @@ impl Span {
             self.basis.push(rest.iter().map(|x| x / norm).collect());
             if self.track {
                 // b_new = (u_m - sum_k p_k b_k) / |.|, each b_k = sum_j comb[k][j] u_j
-                let added = self.res.len();
-                let mut dense = vec![0.0; added + 1];
-                if let Some(x) = dense.last_mut() {
-                    *x = 1.0;
-                }
-                // a share of exactly zero skipped (1.27.0's close): rows on disjoint
-                // coordinates (each pin of the stress test's contacts on its own slide) have
-                // no share in each other, and the whole combination's pass for each of them
-                // was 3.0 % of the contacts family's instructions at 672 pins (a quarter of the
-                // stress test's size); the sums are the same but for a zero's sign, which
-                // `Span::resolution` reads through `abs`
-                for (pk, ck) in shares.iter().zip(&self.comb).filter(|(pk, _)| **pk != 0.0) {
-                    for &(j, y) in ck {
-                        if let Some(x) = dense.get_mut(j) {
-                            *x -= pk * y;
-                        }
-                    }
-                }
-                // its nonzero entries over the norm: a dropped zero is read as zero by
-                // `Span::resolution`, which reads the sums through `abs`
-                self.comb.push(
-                    dense
-                        .iter()
-                        .enumerate()
-                        .filter(|&(_, x)| *x != 0.0)
-                        .map(|(j, x)| (j, x / norm))
-                        .collect(),
-                );
+                let c = self.combination(&shares, norm);
+                self.comb.push(c);
                 self.res.push(delta);
             }
         }
         new
+    }
+
+    /// The combination of the rows added that a new basis vector is, `(u_m - sum_k p_k b_k) /
+    /// norm` with `p_k` its `shares` of the basis before it (rung AM.7), as its nonzero
+    /// `(row, coefficient)` pairs in the rows' order.
+    ///
+    /// A share of exactly zero is skipped (1.27.0's close): rows on disjoint coordinates (each
+    /// pin of the stress test's contacts on its own slide) have no share in each other, and
+    /// the whole combination's pass for each of them was 3.0 % of the contacts family's
+    /// instructions at 672 pins (a quarter of the stress test's size).  With no share left
+    /// the combination is the row itself, with one it is that basis vector's list scaled
+    /// beside it, and only with two or more is it summed in the dense scratch row; each list
+    /// is one allocation, as the dense list was.  The sums are the dense lists' but for a
+    /// zero's sign and the zeros dropped, which `Span::resolution` reads through `abs`.
+    fn combination(&mut self, shares: &[f64], norm: f64) -> Vec<(usize, f64)> {
+        let added = self.res.len();
+        let mut with = shares
+            .iter()
+            .zip(&self.comb)
+            .filter(|(pk, _)| **pk != 0.0)
+            .peekable();
+        let Some((pk, ck)) = with.next() else {
+            return vec![(added, 1.0 / norm)];
+        };
+        if with.peek().is_none() {
+            let mut out = Vec::with_capacity(ck.len() + 1);
+            out.extend(
+                ck.iter()
+                    .map(|&(j, y)| (j, 0.0 - pk * y))
+                    .filter(|&(_, x)| x != 0.0)
+                    .map(|(j, x)| (j, x / norm)),
+            );
+            out.push((added, 1.0 / norm));
+            return out;
+        }
+        // reserved once at the span's dimension, which bounds the rows it keeps
+        let mut dense = std::mem::take(&mut self.scratch.0);
+        dense.clear();
+        dense.reserve(self.w.len().max(added) + 1);
+        dense.resize(added + 1, 0.0);
+        if let Some(x) = dense.last_mut() {
+            *x = 1.0;
+        }
+        for (pk, ck) in shares.iter().zip(&self.comb).filter(|(pk, _)| **pk != 0.0) {
+            for &(j, y) in ck {
+                if let Some(x) = dense.get_mut(j) {
+                    *x -= pk * y;
+                }
+            }
+        }
+        let mut out = Vec::with_capacity(dense.iter().filter(|x| **x != 0.0).count());
+        out.extend(
+            dense
+                .iter()
+                .enumerate()
+                .filter(|&(_, x)| *x != 0.0)
+                .map(|(j, x)| (j, x / norm)),
+        );
+        self.scratch.0 = dense;
+        out
     }
 
     /// The rate resolution of a row the span holds (rung AM.7), `v` the row on the free rates
@@ -439,6 +477,17 @@ impl Span {
         c.iter()
             .zip(&self.res)
             .fold(0.0, |s, (x, d)| s + x.abs() * d)
+    }
+}
+
+/// [`Span`]'s scratch row (1.27.0's close): a clone of the span starts its own, empty, so a
+/// copy of a span allocates no more than before it had one.
+#[derive(Default)]
+struct Scratch(Vec<f64>);
+
+impl Clone for Scratch {
+    fn clone(&self) -> Scratch {
+        Scratch(Vec::new())
     }
 }
 
