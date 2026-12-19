@@ -264,19 +264,29 @@ as a table.  SCENE as for involve run.
                     cord's nodes and their places in the world (m; a
                     wrap's three: in-tangent point, marker, out-tangent
                     point; a drum's take-off), each segment's length, rest
-                    length (m) and tension (N), and each contact's gap
-                    (m), as a run's frame 0 holds them.  Under --json one
-                    document: "scene", "tendons" (true), "cables"
-                    (each "name", "closed", "nodes": each "body",
-                    "type", "places"; "segments": each "length",
-                    "rest", "tension"), "contacts" (each "name",
-                    "gap").  A scene with no tendons section says so
-                    ("tendons": false) and exits 0.  Stdout holds the
-                    lay or nothing: a start check's refusal (2) and a lay
-                    the tendon model refuses (65) are said on stderr only,
-                    and with --design the command line is refused (64),
-                    as the design check is not run.  Default: the design
-                    check.
+                    length (m) and tension (N), each contact's gap (m),
+                    and each point spring and force law (a magnet, a
+                    damper, a bumper) with its two ends' bodies and places
+                    (m), its length and rest length (m; a magnet and a
+                    damper have none) and its tension (N: positive a pull,
+                    a bumper's push negative, a damper's nothing at rest),
+                    as a run's frame 0 holds them (tendon.npz's
+                    spring_force and force_law_force; a joint spring is
+                    not listed).  Under --json one document: "scene",
+                    "tendons" (true), "cables" (each "name",
+                    "closed", "nodes": each "body", "type",
+                    "places"; "segments": each "length", "rest",
+                    "tension"), "contacts" (each "name", "gap"),
+                    "springs" (each "name", "kind": spring, magnet,
+                    damper or bumper, "bodies": the second null for the
+                    world, "places": its two ends, "length", "rest":
+                    null for none, "tension").  A scene with no
+                    tendons section says so ("tendons": false) and
+                    exits 0.  Stdout holds the lay or nothing: a start
+                    check's refusal (2) and a lay the tendon model refuses
+                    (65) are said on stderr only, and with --design the
+                    command line is refused (64), as the design check is
+                    not run.  Default: the design check.
   --lay-svg FILE    --lay, and the lay drawn into FILE as SVG (vector
                     only, no raster): three orthographic views at one
                     scale, third-angle, front (x across, z up) with top
@@ -286,7 +296,9 @@ as a table.  SCENE as for involve run.
                     them) under the view's flipping group; each wrap's or
                     drum's circle (a drum's at its take-off) a unit
                     <circle> under the matrix that projects it, or the
-                    <line> it is seen edge-on.  The same lay writes the
+                    <line> it is seen edge-on; each spring and force law
+                    a <line> between its two ends (data-spring, its index
+                    in --json's springs).  The same lay writes the
                     same bytes.  A scene with no tendons section writes
                     the three views empty.  74 when FILE is not written,
                     and then stdout holds nothing.  Default: no picture.

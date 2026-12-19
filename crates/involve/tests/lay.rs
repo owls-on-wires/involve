@@ -133,6 +133,7 @@ fn the_lay_is_the_runs_frame_0_and_the_viewers_lay() {
     let scenes = tendon_examples();
     assert!(!scenes.is_empty(), "no docs example with tendons");
     let mut contacts_seen = 0;
+    let mut springs_seen = [0; 2];
     let mut rows = Vec::new();
     for scene in &scenes {
         let name = scene
@@ -212,6 +213,10 @@ fn the_lay_is_the_runs_frame_0_and_the_viewers_lay() {
             contacts_seen += 1;
         }
 
+        let [point, bumpers] = springs_are_frame_0(&name, scene, &run, &doc);
+        springs_seen[0] += point;
+        springs_seen[1] += bumpers;
+
         let places = places_are_the_viewers(&name, scene, &doc);
         let cables = arr(doc.get("cables").unwrap());
         rows.push(format!(
@@ -223,6 +228,161 @@ fn the_lay_is_the_runs_frame_0_and_the_viewers_lay() {
     println!("{}", rows.join("\n"));
     // the gaps' equality is tested on at least one example (17-latch's)
     assert!(contacts_seen > 0, "no docs example with a contact");
+    // rung AM.17: a point spring (10-spring's) and a bumper (22-lid's) at least
+    assert!(
+        springs_seen[0] > 0 && springs_seen[1] > 0,
+        "no docs example with a point spring and one with a bumper: {springs_seen:?}"
+    );
+}
+
+/// Rung AM.17: a bumper pushing at the lay.  22-lid's `pad` is laid open
+/// (its tension 0, which any reading of the lay would give), so the scene
+/// is copied with the pad's `rest_length` replaced by a `preload` P (its
+/// push at the lay, N): the lay's tension is then -P (a push, negative),
+/// to the rounding of L0 = L + P / k, and it is `force_law_force`'s frame 0
+/// within `newton_tol`, bit for bit.  The copy lives under the temporary
+/// directory, never beside the example.
+#[test]
+fn a_bumper_pushing_at_the_lay_is_its_preload_and_frame_0() {
+    let src = root().join("docs/examples/22-lid/scene.json");
+    let text = std::fs::read_to_string(&src).unwrap();
+    let preload = 0.5;
+    let from = "\"rest_length\": 0.005";
+    assert_eq!(
+        text.matches(from).count(),
+        1,
+        "22-lid's pad is laid by rest_length"
+    );
+    let dir = std::env::temp_dir().join(format!("involve-lay-bumper-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let scene = dir.join("scene.json");
+    std::fs::write(
+        &scene,
+        text.replace(from, &format!("\"preload\": {preload}")),
+    )
+    .unwrap();
+    let doc = lay_doc(&scene);
+    let pad = arr(doc.get("springs").unwrap())
+        .iter()
+        .find(|s| s.get("name").and_then(Json::as_str) == Some("pad"))
+        .unwrap();
+    let (p, l, rest) = (
+        f(pad.get("tension").unwrap()),
+        f(pad.get("length").unwrap()),
+        f(pad.get("rest").unwrap()),
+    );
+    let sc = common::read_json(&scene);
+    let k = arr(common::path(&sc, &["tendons", "forces"]))
+        .iter()
+        .find(|s| s.get("name").and_then(Json::as_str) == Some("pad"))
+        .map(|s| common::num(s.get("stiffness").unwrap()))
+        .unwrap();
+    println!(
+        "pad pushed: tension {p:e} N (preload {preload}), length {l:e} m, rest {rest:e} m, k {k}"
+    );
+    // P = k (L - L0) with L0 = L + preload / k: -preload to L's rounding times k
+    assert!(
+        (p + preload).abs() <= 4.0 * f64::EPSILON * k * rest.max(l),
+        "the pushed pad's tension {p:e} is not -{preload}"
+    );
+    assert!(rest > l, "a pushed bumper is shorter than its rest");
+    let dur = format!(
+        "{}",
+        1.0 / common::num(common::path(&sc, &["scenario", "output_rate"]))
+    );
+    let run = common::run_once(&scene, &["--duration", &dur]);
+    let [_, bumpers] = springs_are_frame_0("22-lid pushed", &scene, &run, &doc);
+    assert_eq!(bumpers, 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The scene's `newton_tol` (N), or the engine's default.
+fn newton_tol(scene: &Path) -> f64 {
+    common::read_json(scene)
+        .get("tendons")
+        .and_then(|t| t.get("settings"))
+        .and_then(|s| s.get("newton_tol"))
+        .and_then(Json::as_f64)
+        .unwrap_or(involve_geom::consts::NEWTON_TOL)
+}
+
+/// Rung AM.17 (the pass line): the document's `springs` are tendon.npz's
+/// point springs (`meta.springs`, kind `spring`, `spring_force` and
+/// `spring_length`) then its force laws (`meta.forces`, each its kind,
+/// `force_law_force` and `force_law_length`), in that order, each one's
+/// `tension` and `length` its arrays' frame 0 within the scene's
+/// `newton_tol` (and bit for bit, as both are one evaluation's, printed);
+/// its `length` the distance between its two `places`; its `rest` a
+/// spring's or a bumper's (null for a magnet or a damper).  The count of
+/// point springs and of bumpers checked.
+fn springs_are_frame_0(name: &str, scene: &Path, run: &common::Run, doc: &Json) -> [usize; 2] {
+    let tol = newton_tol(scene);
+    let mut want: Vec<(String, String, f64, f64)> = Vec::new();
+    if let Some(Json::Array(_)) = run.meta.get("springs") {
+        for (i, n) in run.names("springs").into_iter().enumerate() {
+            let (p, l) = (
+                run.a("spring_force").at(0, i),
+                run.a("spring_length").at(0, i),
+            );
+            want.push((n, "spring".into(), p, l));
+        }
+    }
+    if let Some(Json::Array(forces)) = run.meta.get("forces") {
+        for (i, f) in forces.iter().enumerate() {
+            let s = |k: &str| f.get(k).and_then(Json::as_str).unwrap().to_string();
+            let p = run.a("force_law_force").at(0, i);
+            let l = run.a("force_law_length").at(0, i);
+            want.push((s("name"), s("kind"), p, l));
+        }
+    }
+    let got = arr(doc.get("springs").unwrap());
+    assert_eq!(got.len(), want.len(), "{name}: springs, document and run");
+    let mut seen = [0; 2];
+    for (sp, (wname, wkind, wp, wl)) in got.iter().zip(&want) {
+        let str_of = |k: &str| sp.get(k).and_then(Json::as_str).unwrap();
+        assert_eq!(str_of("name"), wname, "{name}: spring order");
+        assert_eq!(str_of("kind"), wkind, "{name}: {wname}'s kind");
+        let (tension, length) = (f(sp.get("tension").unwrap()), f(sp.get("length").unwrap()));
+        println!(
+            "{name}: {wkind} {wname}: tension {tension:e} N, npz frame 0 {wp:e} N (diff {:e}, \
+             newton_tol {tol:e}); length {length:e} m, npz {wl:e} m",
+            (tension - wp).abs()
+        );
+        assert!(
+            (tension - wp).abs() <= tol,
+            "{name}: {wname}'s tension {tension:e} but npz {wp:e}"
+        );
+        assert!(
+            tension.to_bits() == wp.to_bits() && length.to_bits() == wl.to_bits(),
+            "{name}: {wname} is not frame 0's evaluation bit for bit"
+        );
+        let ends: Vec<[f64; 3]> = arr(sp.get("places").unwrap())
+            .iter()
+            .map(common::v3)
+            .collect();
+        let [from, to] = ends[..] else {
+            panic!("{name}: {wname} has not two ends")
+        };
+        let apart = (0..3)
+            .map(|k| (to[k] - from[k]).powi(2))
+            .sum::<f64>()
+            .sqrt();
+        assert!(
+            (apart - length).abs() <= 4.0 * f64::EPSILON * length.max(1.0),
+            "{name}: {wname}'s ends are {apart:e} m apart but its length is {length:e}"
+        );
+        let rest = sp.get("rest").unwrap();
+        match wkind.as_str() {
+            "magnet" | "damper" => assert_eq!(rest, &Json::Null, "{name}: {wname}'s rest"),
+            _ => assert!(f(rest) > 0.0, "{name}: {wname}'s rest {rest:?}"),
+        }
+        match wkind.as_str() {
+            "spring" => seen[0] += 1,
+            "bumper" => seen[1] += 1,
+            _ => {}
+        }
+    }
+    seen
 }
 
 /// The table names every cord and its counts, and a wrap's three places.
@@ -234,7 +394,7 @@ fn the_table_names_each_cord_and_a_wraps_three_places() {
     print!("{out}");
     assert!(err.contains("the start checks pass"), "{err}");
     for want in [
-        "the lay (a run's frame 0): 2 cords, 0 contacts",
+        "the lay (a run's frame 0): 2 cords, 0 contacts, 0 springs",
         "cord holds: 3 nodes, 2 segments",
         "cord slips: 3 nodes, 2 segments",
         " in ",
@@ -243,6 +403,88 @@ fn the_table_names_each_cord_and_a_wraps_three_places() {
         "tension (N)",
     ] {
         assert!(out.contains(want), "the table lacks {want:?}:\n{out}");
+    }
+}
+
+/// Rung AM.17 (the pass line's springs section): on every docs example
+/// with a point spring or a force law, the table's springs section has a
+/// row a spring in `--lay --json`'s order, with its name, its kind, its
+/// bodies (the world's written `(world)`), its length, rest (`-` for none)
+/// and tension in the table's digits, and its two ends' rows; and the
+/// header counts them.  10-spring's and 22-lid's (a bumper) printed.
+#[test]
+fn the_table_has_a_springs_section_with_each_springs_rest_length_and_tension() {
+    let mut kinds = std::collections::BTreeSet::new();
+    for scene in tendon_examples() {
+        let doc = lay_doc(&scene);
+        let springs = arr(doc.get("springs").unwrap());
+        let s = scene.to_str().unwrap();
+        let (code, out, err) = involve(&["check", s, "--lay"]);
+        assert_eq!(code, 0, "{out}\n{err}");
+        let n = springs.len();
+        let counted = if n == 1 {
+            "1 spring".to_string()
+        } else {
+            format!("{n} springs")
+        };
+        assert!(
+            out.lines().next().unwrap().ends_with(&counted),
+            "{s}: {out}"
+        );
+        if springs.is_empty() {
+            assert!(!out.contains("tension (N)\n  spring"), "{s}: {out}");
+            continue;
+        }
+        if s.contains("10-spring") || s.contains("22-lid") {
+            print!("{out}");
+        }
+        let section = &out[out
+            .find("\n  spring ")
+            .unwrap_or_else(|| panic!("{s}: no springs section:\n{out}"))..];
+        let rows: Vec<&str> = section.lines().skip(2).take(n).collect();
+        for (sp, row) in springs.iter().zip(&rows) {
+            let word = |k: &str| sp.get(k).and_then(Json::as_str).unwrap().to_string();
+            let bodies = arr(sp.get("bodies").unwrap());
+            let b = bodies[1].as_str().unwrap_or("(world)");
+            let rest = match sp.get("rest").unwrap() {
+                Json::Null => "-".to_string(),
+                r => format!("{:.6e}", f(r)),
+            };
+            let cells: Vec<&str> = row.split_whitespace().collect();
+            let want = [
+                word("name"),
+                word("kind"),
+                bodies[0].as_str().unwrap().to_string(),
+                b.to_string(),
+                format!("{:.6e}", f(sp.get("length").unwrap())),
+                rest,
+                format!("{:.6e}", f(sp.get("tension").unwrap())),
+            ];
+            assert_eq!(cells, want, "{s}: the row {row:?}");
+            kinds.insert(word("kind"));
+            for (end, p) in ["a", "b"].iter().zip(arr(sp.get("places").unwrap())) {
+                let p = common::v3(p);
+                let line = format!(
+                    "{} {end} {:.6e} {:.6e} {:.6e}",
+                    word("name"),
+                    p[0],
+                    p[1],
+                    p[2]
+                );
+                assert!(
+                    section
+                        .lines()
+                        .any(|l| l.split_whitespace().collect::<Vec<_>>().join(" ") == line),
+                    "{s}: no end row {line:?}:\n{section}"
+                );
+            }
+        }
+    }
+    for k in ["spring", "bumper"] {
+        assert!(
+            kinds.contains(k),
+            "no docs example's table has a {k}: {kinds:?}"
+        );
     }
 }
 
@@ -466,8 +708,10 @@ const VIEWS: [(&str, usize, usize); 3] = [("front", 0, 2), ("top", 0, 1), ("side
 /// the view's projection, bit for bit; each curved node (a wrap's three
 /// places, or a drum) has its circle, and its places mapped back through
 /// the circle's matrix are on the unit circle (seen edge-on, on its
-/// segment); no raster.  The count of polyline points and circles checked.
-fn the_picture_is_the_documents(name: &str, svg: &str, doc: &Json) -> (usize, usize) {
+/// segment); each spring and force law (rung AM.17) a `<line>` between its
+/// two ends projected, bit for bit; no raster.  The count of polyline
+/// points, circles and spring lines checked.
+fn the_picture_is_the_documents(name: &str, svg: &str, doc: &Json) -> (usize, usize, usize) {
     assert!(svg.starts_with("<?xml"), "{name}: not an SVG document");
     for raster in ["<image", "data:", "base64", "<foreignObject"] {
         assert!(!svg.contains(raster), "{name}: the picture holds {raster}");
@@ -484,7 +728,8 @@ fn the_picture_is_the_documents(name: &str, svg: &str, doc: &Json) -> (usize, us
         .collect();
     assert_eq!(views, want, "{name}: the views");
     let cables = arr(doc.get("cables").unwrap());
-    let (mut points, mut circles) = (0, 0);
+    let springs: &[Json] = doc.get("springs").map_or(&[], arr);
+    let (mut points, mut circles, mut spring_lines) = (0, 0, 0);
     for (view, h, v) in &want {
         let here = |kind: &str| -> Vec<&Element> {
             els.iter()
@@ -520,8 +765,13 @@ fn the_picture_is_the_documents(name: &str, svg: &str, doc: &Json) -> (usize, us
             points += got.len();
         }
         // the curved nodes' circles
+        // (rung AM.17: a spring's `<line>` is not a circle; the circles' carry `data-cord`)
         let mut drawn: Vec<&Element> = here("circle");
-        drawn.extend(here("line"));
+        drawn.extend(
+            here("line")
+                .into_iter()
+                .filter(|e| attr(&e.tag, "data-cord").is_some()),
+        );
         let mut curved = 0;
         for (ci, c) in cables.iter().enumerate() {
             for (k, n) in arr(c.get("nodes").unwrap()).iter().enumerate() {
@@ -553,8 +803,55 @@ fn the_picture_is_the_documents(name: &str, svg: &str, doc: &Json) -> (usize, us
             curved,
             "{name} {view}: one circle a curved node"
         );
+        spring_lines += spring_lines_are_their_ends(name, (view, *h, *v), &here("line"), springs);
     }
-    (points, circles)
+    (points, circles, spring_lines)
+}
+
+/// Rung AM.17: in one view (its name, across and up axes), each spring's
+/// and force law's `<line>` (`data-spring`, in the document's `springs`
+/// order, its `data-kind` the document's) runs between its two ends
+/// projected, bit for bit; the count of lines.
+fn spring_lines_are_their_ends(
+    name: &str,
+    (view, h, v): (&str, usize, usize),
+    lines: &[&Element],
+    springs: &[Json],
+) -> usize {
+    let drawn: Vec<&Element> = lines
+        .iter()
+        .filter(|e| attr(&e.tag, "data-spring").is_some())
+        .copied()
+        .collect();
+    assert_eq!(
+        drawn.len(),
+        springs.len(),
+        "{name} {view}: one line a spring"
+    );
+    for (i, (sp, el)) in springs.iter().zip(&drawn).enumerate() {
+        assert_eq!(attr(&el.tag, "data-spring"), Some(i.to_string().as_str()));
+        assert_eq!(
+            attr(&el.tag, "data-kind"),
+            sp.get("kind").and_then(Json::as_str)
+        );
+        let ends: Vec<[f64; 3]> = arr(sp.get("places").unwrap())
+            .iter()
+            .map(common::v3)
+            .collect();
+        let want: Vec<u64> = ends
+            .iter()
+            .flat_map(|p| [p[h].to_bits(), p[v].to_bits()])
+            .collect();
+        let got: Vec<u64> = ["x1", "y1", "x2", "y2"]
+            .iter()
+            .map(|k| attr(&el.tag, k).unwrap().parse::<f64>().unwrap().to_bits())
+            .collect();
+        assert_eq!(
+            got, want,
+            "{name} {view}: spring {i}'s line is not its ends projected"
+        );
+    }
+    drawn.len()
 }
 
 /// `p` (a place, projected) lies on the circle `el` draws: through the
@@ -603,7 +900,7 @@ fn on_circle(name: &str, view: &str, el: &Element, p: [f64; 2]) {
 fn the_svg_is_the_lays_places_projected_and_the_same_bytes_twice() {
     let dir = std::env::temp_dir().join(format!("involve-lay-svg-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let mut circles_seen = 0;
+    let (mut circles_seen, mut lines_seen) = (0, 0);
     for scene in tendon_examples() {
         let s = scene.to_str().unwrap();
         let name = scene
@@ -632,11 +929,16 @@ fn the_svg_is_the_lays_places_projected_and_the_same_bytes_twice() {
             "{name}: two runs wrote different pictures"
         );
         let svg = String::from_utf8(bytes.swap_remove(0)).unwrap();
-        let (points, circles) = the_picture_is_the_documents(&name, &svg, &doc);
-        println!("{name}: 3 views, {points} polyline points, {circles} circles: equal");
+        let (points, circles, lines) = the_picture_is_the_documents(&name, &svg, &doc);
+        println!(
+            "{name}: 3 views, {points} polyline points, {circles} circles, {lines} spring lines: \
+             equal"
+        );
         circles_seen += circles;
+        lines_seen += lines;
     }
     assert!(circles_seen > 0, "no docs example with a wrap or a drum");
+    assert!(lines_seen > 0, "no docs example with a spring");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -657,7 +959,7 @@ fn the_svg_of_no_tendons_is_three_empty_views_and_a_file_not_written_is_74() {
     let doc = loads(r#"{"cables": []}"#).unwrap();
     assert_eq!(
         the_picture_is_the_documents("no tendons", &svg, &doc),
-        (0, 0)
+        (0, 0, 0)
     );
 
     let three = root().join("docs/examples/3-capstan/scene.json");

@@ -20,6 +20,19 @@
 //! (`involve_viewer::lay::laid`) is that polyline; `crates/involve/tests/
 //! lay.rs` holds both equalities for every docs example with tendons.
 //!
+//! **The springs** (rung AM.17, 1.27.0's item 9): each point spring
+//! (`tendons.springs[]` with two ends) and each force law
+//! (`tendons.forces[]`: a magnet, a damper, a bumper), in the model's
+//! order, which is `tendon.npz`'s `meta.springs` then `meta.forces`: its two
+//! ends in the world (the same evaluation's poses at its points, as the
+//! solver's own `spring_ends` reads them), its length, its rest length (a
+//! spring's or a bumper's `l0` as the lay set it; a magnet and a damper have
+//! none) and its tension, the npz's sign: positive a pull, a bumper's push
+//! negative, a damper's zero (no rate at the lay).  So `length` and
+//! `tension` are `spring_length` and `spring_force`, or `force_law_length`
+//! and `force_law_force`, at frame 0 (`crates/involve/tests/lay.rs`).
+//! Joint springs are not here: they have no line and no length.
+//!
 //! **The keys** of `--json`'s document ([`KEYS`]) are written in `involve
 //! help check` (and so `docs/cli.md`); a unit test fails on a key the
 //! document writes that the help does not name.
@@ -36,9 +49,11 @@ use involve_scene::json::{DumpOptions, Json, dumps};
 /// The keys `--json`'s document writes, at every level: the document's,
 /// a cable's, a node's, a segment's and a contact's.  The help names
 /// each (a unit test holds it to [`crate::help::CHECK`]).
-pub const KEYS: [&str; 15] = [
+/// Rung AM.17 added `springs`, `kind` and `bodies` (a spring's), at the end,
+/// none renamed.
+pub const KEYS: [&str; 18] = [
     "scene", "tendons", "cables", "contacts", "name", "closed", "nodes", "segments", "body",
-    "type", "places", "length", "rest", "tension", "gap",
+    "type", "places", "length", "rest", "tension", "gap", "springs", "kind", "bodies",
 ];
 
 /// One node at the lay.
@@ -107,6 +122,27 @@ pub struct Contact {
     pub gap: f64,
 }
 
+/// One point spring or force law at the lay (rung AM.17; module doc).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Spring {
+    /// Its name as the scene gives it.
+    pub name: String,
+    /// `spring` for a point spring, else the force law's kind as
+    /// `tendon.npz`'s `meta.forces` writes it (`magnet`, `damper`, `bumper`).
+    pub kind: String,
+    /// Its first end's body, and its second's (`None`: the world).
+    pub bodies: (String, Option<String>),
+    /// Its two ends in the world (m).
+    pub places: [V3; 2],
+    /// Its length, the distance between its ends (m).
+    pub length: f64,
+    /// Its rest length (m): a spring's or a bumper's; `None` for a magnet
+    /// or a damper, which have none.
+    pub rest: Option<f64>,
+    /// Its tension (N): positive a pull, a bumper's push negative.
+    pub tension: f64,
+}
+
 /// The scene at the lay.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Lay {
@@ -114,6 +150,9 @@ pub struct Lay {
     pub cords: Vec<Cord>,
     /// The contacts, in `scenario.contacts` order.
     pub contacts: Vec<Contact>,
+    /// The point springs, then the force laws, each in the scene's order
+    /// (rung AM.17).
+    pub springs: Vec<Spring>,
 }
 
 /// A node's places by its kind, as `route::cable_geometry` lays its
@@ -197,7 +236,73 @@ pub fn lay(sc: &Scene) -> Result<Lay, involve_tendon::Error> {
             gap,
         })
         .collect();
-    Ok(Lay { cords, contacts })
+    let springs = springs(md, ev)?;
+    Ok(Lay {
+        cords,
+        contacts,
+        springs,
+    })
+}
+
+/// The point springs and the force laws at the lay (rung AM.17; module
+/// doc): each one's ends as the solver's `spring_ends` and `force_ends`
+/// place them, and its evaluation's length and force.
+///
+/// # Errors
+///
+/// (Never seen: the solver evaluates every spring and force law.) A count
+/// of evaluations that is not the model's, refused with both counts.
+fn springs(
+    md: &involve_tendon::model::Model,
+    ev: &involve_tendon::solver::Eval,
+) -> Result<Vec<Spring>, involve_tendon::Error> {
+    let name = |b: usize| md.bodies.get(b).map(|x| x.name.clone()).unwrap_or_default();
+    let at = |b: usize, p: V3| ev.joints.poses.get(b).map_or(p, |pose| pose.point(p));
+    let ends =
+        |a: usize, pa: V3, b: Option<usize>, pb: V3| [at(a, pa), b.map_or(pb, |b| at(b, pb))];
+    // no silent fallback: a spring or a force law the lay did not evaluate is refused
+    // (and a body without its pose, so `at` below never takes its point as it is)
+    if ev.springs.len() != md.springs.len()
+        || ev.forces.len() != md.forces.len()
+        || ev.joints.poses.len() != md.bodies.len()
+    {
+        return Err(involve_tendon::Error::Tendon(format!(
+            "the lay evaluated {} of {} springs, {} of {} force laws and {} of {} bodies' poses",
+            ev.springs.len(),
+            md.springs.len(),
+            ev.forces.len(),
+            md.forces.len(),
+            ev.joints.poses.len(),
+            md.bodies.len()
+        )));
+    }
+    let mut out = Vec::with_capacity(md.springs.len() + md.forces.len());
+    for (sp, e) in md.springs.iter().zip(&ev.springs) {
+        out.push(Spring {
+            name: sp.name.clone(),
+            kind: "spring".into(),
+            bodies: (name(sp.a), sp.b.map(name)),
+            places: ends(sp.a, sp.pa, sp.b, sp.pb),
+            length: e.len,
+            rest: Some(sp.l0),
+            tension: e.p,
+        });
+    }
+    for (f, e) in md.forces.iter().zip(&ev.forces) {
+        out.push(Spring {
+            name: f.name.clone(),
+            kind: involve_tendon::run::force_kind(&f.law).into(),
+            bodies: (name(f.a), f.b.map(name)),
+            places: ends(f.a, f.pa, f.b, f.pb),
+            length: e.len,
+            rest: match f.law {
+                involve_tendon::model::PairLaw::Bumper { l0, .. } => Some(l0),
+                _ => None,
+            },
+            tension: e.p,
+        });
+    }
+    Ok(out)
 }
 
 fn obj(pairs: Vec<(&str, Json)>) -> Json {
@@ -220,9 +325,11 @@ fn options() -> DumpOptions {
 impl Lay {
     /// `--json`'s document: `scene`, `tendons` (true), `cables` (each
     /// `name`, `closed`, `nodes` (each `body`, `type`, `places`) and
-    /// `segments` (each `length`, `rest`, `tension`)) and `contacts` (each
-    /// `name`, `gap`), every float in its shortest form that reads back to
-    /// the same number.
+    /// `segments` (each `length`, `rest`, `tension`)), `contacts` (each
+    /// `name`, `gap`) and `springs` (rung AM.17: each `name`, `kind`,
+    /// `bodies` (the second null for the world), `places` (its two ends),
+    /// `length`, `rest` (null for a magnet or a damper) and `tension`),
+    /// every float in its shortest form that reads back to the same number.
     #[must_use]
     pub fn json(&self, scene: &str) -> String {
         let cables = self
@@ -272,25 +379,53 @@ impl Lay {
                 ])
             })
             .collect();
+        let springs = self
+            .springs
+            .iter()
+            .map(|sp| {
+                obj(vec![
+                    ("name", Json::Str(sp.name.clone())),
+                    ("kind", Json::Str(sp.kind.clone())),
+                    (
+                        "bodies",
+                        Json::Array(vec![
+                            Json::Str(sp.bodies.0.clone()),
+                            sp.bodies.1.clone().map_or(Json::Null, Json::Str),
+                        ]),
+                    ),
+                    (
+                        "places",
+                        Json::Array(sp.places.iter().map(|&p| v3(p)).collect()),
+                    ),
+                    ("length", Json::Float(sp.length)),
+                    ("rest", sp.rest.map_or(Json::Null, Json::Float)),
+                    ("tension", Json::Float(sp.tension)),
+                ])
+            })
+            .collect();
         let doc = obj(vec![
             ("scene", Json::Str(scene.to_string())),
             ("tendons", Json::Bool(true)),
             ("cables", Json::Array(cables)),
             ("contacts", Json::Array(contacts)),
+            ("springs", Json::Array(springs)),
         ]);
         format!("{}\n", dumps(&doc, &options()))
     }
 
     /// The table: a block a cord (its nodes' places, a wrap's three named,
-    /// then its segments), then the contacts.
+    /// then its segments), then the contacts, then the springs and force
+    /// laws (rung AM.17: each its kind, its two ends' bodies, its length,
+    /// rest length (`-` for none) and tension, then its two ends' places).
     #[must_use]
     pub fn table(&self, scene: &str) -> String {
         let mut s = String::new();
         let _ = writeln!(
             s,
-            "{scene}: the lay (a run's frame 0): {}, {}",
+            "{scene}: the lay (a run's frame 0): {}, {}, {}",
             crate::counted(self.cords.len(), "cord"),
-            crate::counted(self.contacts.len(), "contact")
+            crate::counted(self.contacts.len(), "contact"),
+            crate::counted(self.springs.len(), "spring")
         );
         for c in &self.cords {
             let _ = writeln!(
@@ -351,7 +486,52 @@ impl Lay {
                 let _ = writeln!(s, "  {:<40} {:>14.6e}", c.name, c.gap);
             }
         }
+        self.springs_table(&mut s);
         s
+    }
+
+    /// The table's springs section (rung AM.17): a row a spring or force
+    /// law (its kind, its two ends' bodies, its length, rest length, `-`
+    /// for none, and tension), then its two ends' places; nothing without
+    /// one.
+    fn springs_table(&self, s: &mut String) {
+        if self.springs.is_empty() {
+            return;
+        }
+        let _ = writeln!(
+            s,
+            "\n  {:<16} {:<7} {:<16} {:<16} {:>14} {:>14} {:>14}",
+            "spring", "kind", "body a", "body b", "length (m)", "rest (m)", "tension (N)"
+        );
+        for sp in &self.springs {
+            let rest = sp
+                .rest
+                .map_or_else(|| "-".to_string(), |r| format!("{r:.6e}"));
+            let _ = writeln!(
+                s,
+                "  {:<16} {:<7} {:<16} {:<16} {:>14.6e} {rest:>14} {:>14.6e}",
+                sp.name,
+                sp.kind,
+                sp.bodies.0,
+                sp.bodies.1.as_deref().unwrap_or("(world)"),
+                sp.length,
+                sp.tension
+            );
+        }
+        let _ = writeln!(
+            s,
+            "  {:<16} {:<7} {:>14} {:>14} {:>14}",
+            "spring", "end", "x (m)", "y (m)", "z (m)"
+        );
+        for sp in &self.springs {
+            for (end, p) in ["a", "b"].iter().zip(&sp.places) {
+                let _ = writeln!(
+                    s,
+                    "  {:<16} {end:<7} {:>14.6e} {:>14.6e} {:>14.6e}",
+                    sp.name, p[0], p[1], p[2]
+                );
+            }
+        }
     }
 }
 
@@ -563,7 +743,9 @@ fn shown(page_w: f64, page_h: f64, px: f64) -> f64 {
 impl Lay {
     /// `--lay-svg`'s picture (rung AK.12): the cords' polylines through
     /// their places (a closed cord's first again at its end) and their
-    /// curved nodes' circles, in three orthographic views at one scale,
+    /// curved nodes' circles, and (rung AM.17) each spring's and force
+    /// law's `<line>` between its ends (`data-spring`, its index in
+    /// `springs`), in three orthographic views at one scale,
     /// third-angle (the top view above the front, the side to its right).
     ///
     /// Each view is a group whose `transform` flips y and places it, so its
@@ -595,7 +777,8 @@ impl Lay {
         let places = self
             .cords
             .iter()
-            .flat_map(|c| c.nodes.iter().flat_map(|n| n.places.iter()));
+            .flat_map(|c| c.nodes.iter().flat_map(|n| n.places.iter()))
+            .chain(self.springs.iter().flat_map(|sp| sp.places.iter()));
         if !places.clone().all(finite)
             || !rings.iter().all(|(_, _, ring)| {
                 [ring.c, ring.a, ring.e1, ring.e2].iter().all(finite) && ring.r.is_finite()
@@ -641,7 +824,8 @@ impl Lay {
     }
 
     /// One view: its label (sized at `shown` pixels a metre), its box,
-    /// and in its flipping group the circles, then the cords over them.
+    /// and in its flipping group the circles, the springs, then the cords
+    /// over them.
     fn view(
         &self,
         s: &mut String,
@@ -685,6 +869,9 @@ impl Lay {
         );
         for (ci, k, ring) in rings {
             circle(s, (*ci, *k), ring, (h, v));
+        }
+        for (i, sp) in self.springs.iter().enumerate() {
+            spring(s, i, sp, (h, v));
         }
         for (ci, c) in self.cords.iter().enumerate() {
             let mut pts: Vec<&V3> = c.nodes.iter().flat_map(|n| n.places.iter()).collect();
@@ -757,6 +944,39 @@ fn circle(s: &mut String, (ci, k): (usize, usize), ring: &Ring, (h, v): (usize, 
     );
 }
 
+/// A spring's or a force law's stroke and dash (rung AM.17): a spring
+/// and a bumper (elastic) in one colour, dashed as a coil is drawn; a
+/// magnet and a damper each in its own, solid; colours apart from the
+/// cords' blue and the circles' grey.
+fn spring_style(kind: &str) -> (&'static str, &'static str) {
+    match kind {
+        "magnet" => ("#7b3fa0", "none"),
+        "damper" => ("#2e7d4f", "none"),
+        _ => ("#c0561a", "6 3"),
+    }
+}
+
+/// One spring or force law (the lay's `i`th) in a view whose across and up
+/// axes are `h` and `v`: the `<line>` between its two ends, round-capped so
+/// one seen end-on is still a dot (rung AM.17).
+fn spring(s: &mut String, i: usize, sp: &Spring, (h, v): (usize, usize)) {
+    let (stroke, dash) = spring_style(&sp.kind);
+    let [from, to] = sp.places;
+    let _ = writeln!(
+        s,
+        "<line data-spring=\"{i}\" data-kind=\"{}\" x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" \
+         fill=\"none\" stroke=\"{stroke}\" stroke-width=\"3\" stroke-dasharray=\"{dash}\" \
+         stroke-linecap=\"round\" vector-effect=\"non-scaling-stroke\"><title>{} {}</title></line>",
+        xml(&sp.kind),
+        num(from[h]),
+        num(from[v]),
+        num(to[h]),
+        num(to[v]),
+        xml(&sp.kind),
+        xml(&sp.name)
+    );
+}
+
 /// `--lay` once the start checks pass: the lay on `out` (a table, or
 /// under `json` the document) and 0, or the tendon mode's refusal on `err`
 /// with `involve run`'s status for it (65 the scene, 1 a lay that fails
@@ -820,6 +1040,7 @@ pub fn untendoned(scene: &str, json: bool) -> String {
             ("tendons", Json::Bool(false)),
             ("cables", Json::Array(Vec::new())),
             ("contacts", Json::Array(Vec::new())),
+            ("springs", Json::Array(Vec::new())),
         ]);
         format!("{}\n", dumps(&doc, &options()))
     } else {
@@ -898,6 +1119,15 @@ mod tests {
                 name: "A.f|B.g".into(),
                 gap: 0.5,
             }],
+            springs: vec![Spring {
+                name: "s".into(),
+                kind: "bumper".into(),
+                bodies: ("B".into(), None),
+                places: [[0.0; 3], [0.0, 0.0, 1.0]],
+                length: 1.0,
+                rest: Some(1.0),
+                tension: 0.0,
+            }],
         };
         let doc = involve_scene::json::loads(&lay.json("s.json")).unwrap();
         let mut found = Vec::new();
@@ -923,6 +1153,6 @@ mod tests {
             panic!("not an object")
         };
         let top: Vec<&str> = top.iter().map(|(k, _)| k.as_str()).collect();
-        assert_eq!(top, ["scene", "tendons", "cables", "contacts"]);
+        assert_eq!(top, ["scene", "tendons", "cables", "contacts", "springs"]);
     }
 }
