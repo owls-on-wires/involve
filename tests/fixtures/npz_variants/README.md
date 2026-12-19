@@ -16,7 +16,7 @@ refused naming the file).
 and again at 1.3.0 (NumPy 2.4.6), when the smoke run
 they are made from was regenerated with the counted clock:
 
-    python3 -I tests/npz_variants/make.py
+    python3 -I tests/fixtures/npz_variants/make.py
 
 No test runs it or any Python; the files are committed.  The test is
 `crates/viewer/tests/npz_variants.rs`.

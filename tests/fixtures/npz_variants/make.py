@@ -1,8 +1,8 @@
-"""Make the npz variants under tests/npz_variants/ (rung V.5, 1.0.0).
+"""Make the npz variants under tests/fixtures/npz_variants/ (rung V.5, 1.0.0).
 
 Run ONCE, by hand, with NumPy, from the repository's root:
 
-    python3 -I tests/npz_variants/make.py
+    python3 -I tests/fixtures/npz_variants/make.py
 
 The files it writes are committed; no test runs this script or any Python.
 Each variant is the smoke subset's T1/faults trajectory.npz (the same arrays,
@@ -28,7 +28,7 @@ import numpy as np
 from numpy.lib import format as npf
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SOURCE = os.path.join(HERE, "..", "smoke", "T1", "faults", "trajectory.npz")
+SOURCE = os.path.join(HERE, "..", "..", "smoke", "T1", "faults", "trajectory.npz")
 
 
 def arrays():
@@ -190,7 +190,7 @@ def main():
     with open(out("variants.json"), "w") as f:
         json.dump(
             {
-                "made_by": "tests/npz_variants/make.py",
+                "made_by": "tests/fixtures/npz_variants/make.py",
                 "numpy": np.__version__,
                 "python": sys.version.split()[0],
                 "source": "tests/smoke/T1/faults/trajectory.npz",

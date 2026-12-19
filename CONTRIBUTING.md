@@ -730,7 +730,8 @@ tests/golden/       the golden runs' scenes and meshes
 tests/ladders/      the ladder's cases
 tests/fixtures/     the files one test each reads: fit/ the fit ladder's cases; format/ a scene
                     holding every field of the format (the format reference's test); scale/
-                    the scale ladder's measurements and its two counters
+                    the scale ladder's measurements and its two counters; npz_variants/
+                    trajectories other tools wrote, the viewer's tolerant reading
 tests/design/       the design check's fixtures, a pair for each class
 examples/           eight small scenes, one .iscene each with its run, .isim (examples/README.md;
                     tools/run_examples.sh writes the runs), and ladders/: each case of

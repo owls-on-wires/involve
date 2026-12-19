@@ -1,5 +1,5 @@
 //! The viewer reading trajectories other tools wrote (rung V.5, 1.0.0):
-//! the npz files under `tests/npz_variants/`, each the smoke subset's
+//! the npz files under `tests/fixtures/npz_variants/`, each the smoke subset's
 //! `T1/faults/trajectory.npz` written again by NumPy or Python's zipfile
 //! another way (`variants.json` says how; `make.py` made them once, by
 //! hand - no Python runs here).
@@ -55,7 +55,7 @@ fn requests(app: &App, name: &str) -> Vec<(String, Reply)> {
 #[test]
 fn trajectories_other_tools_wrote_are_read_as_ours() {
     let repo = involve_testkit::repo_root();
-    let dir = repo.join("tests/npz_variants");
+    let dir = repo.join("tests/fixtures/npz_variants");
     let list = loads(&std::fs::read_to_string(dir.join("variants.json")).unwrap()).unwrap();
     let Some(Json::Array(variants)) = list.get("variants") else {
         panic!("variants.json: no variants");
