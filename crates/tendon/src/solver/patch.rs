@@ -263,6 +263,14 @@ pub fn one_patch(md: &Model, ks: &[usize], gaps: &[Gap]) -> bool {
 #[must_use]
 pub fn handed_over(md: &Model, k: usize, l: usize, poses: &[involve_geom::pose::Pose]) -> bool {
     let (ck, cl) = (&md.contacts[k], &md.contacts[l]);
+    // the index tests before the faces' planes (1.27.0's close): since rung AM.12
+    // `Solver::border_releases` asks this of every engaged pair of contacts at every step, and
+    // two faces placed at their poses for each pair on different parts were 2.1 % of the
+    // contacts family's instructions at 672 pins on one face, each its own body (a quarter of
+    // the stress test's size); the same answer
+    if k == l || ck.a != cl.a || ck.pa != cl.pa {
+        return false;
+    }
     let plane = |c: &crate::model::Contact| match c.pb.at(&poses[c.b]) {
         involve_geom::contact::Surface::Rect { o, n, .. }
         | involve_geom::contact::Surface::Annulus { o, n, .. } => Some((o, n)),
@@ -271,10 +279,7 @@ pub fn handed_over(md: &Model, k: usize, l: usize, poses: &[involve_geom::pose::
     let (Some((ok, nk)), Some((ol, nl))) = (plane(ck), plane(cl)) else {
         return false;
     };
-    k != l
-        && ck.a == cl.a
-        && ck.pa == cl.pa
-        && norm(cross(nk, nl)) <= patch_parallel(PATCH_POINT)
+    norm(cross(nk, nl)) <= patch_parallel(PATCH_POINT)
         && dot(nk, nl) > 0.0
         && dot(nl, sub(ok, ol)).abs() <= PATCH_POINT
 }
