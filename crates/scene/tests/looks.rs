@@ -618,7 +618,7 @@ fn looks_leave_every_scene_before_them_byte_identical() {
         root.join("tests/smoke"),
         root.join("tests/ladders"),
         root.join("tests/design"),
-        root.join("tests/format"),
+        root.join("tests/fixtures/format"),
         root.join("docs/examples"),
         root.join("crates/scene/tests/fixtures"),
     ];

@@ -200,7 +200,7 @@ fn no_committed_scene_gives_strict() {
         "tests/smoke",
         "tests/ladders",
         "tests/design",
-        "tests/format",
+        "tests/fixtures/format",
         "docs/examples",
         "examples",
         "crates/scene/tests/fixtures",

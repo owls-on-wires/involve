@@ -3,7 +3,7 @@
 //! subset it was written for and refuses any other keyword; and every
 //! committed scene the reader takes, the schema takes (the scenes under
 //! `docs/examples/`, `tests/ladders/`, `tests/design/`, `tests/smoke/`,
-//! `tests/format/` and this crate's fixtures; the packed examples under
+//! `tests/fixtures/format/` and this crate's fixtures; the packed examples under
 //! `examples/` are `crates/involve/tests/schema.rs`'s, which reads the
 //! containers).  The probes of each bound and each required field, refused
 //! by both the schema and the reader, are `crate::format`'s unit tests
@@ -301,7 +301,7 @@ fn every_committed_scene_the_reader_takes_validates() {
         "tests/ladders",
         "tests/design",
         "tests/smoke",
-        "tests/format",
+        "tests/fixtures/format",
         "crates/scene/tests/fixtures",
     ];
     let mut failures = Vec::new();
@@ -480,7 +480,7 @@ fn no_form_the_reader_takes_in_a_docs_example_is_refused() {
     );
 }
 
-/// Every number of every guide in `tests/format/every_field.json` (each
+/// Every number of every guide in `tests/fixtures/format/every_field.json` (each
 /// guide field the format names has a slot there), set past `GUIDE` on
 /// either side, is refused by the schema as by the reader (rung AK.13b,
 /// AK.8's verifier's note 1: the schema held `GUIDE` on `point` alone,
@@ -493,7 +493,7 @@ fn no_form_the_reader_takes_in_a_docs_example_is_refused() {
 fn every_guide_number_past_its_bound_is_refused_by_both() {
     use involve_scene::validate::GUIDE;
     let s = the_schema();
-    let path = repo().join("tests/format/every_field.json");
+    let path = repo().join("tests/fixtures/format/every_field.json");
     let doc = loads(&std::fs::read_to_string(&path).unwrap()).unwrap();
     let mut paths = Vec::new();
     key_paths(&doc, &mut Vec::new(), &mut paths);

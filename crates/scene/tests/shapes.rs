@@ -397,7 +397,7 @@ fn no_committed_scene_gives_a_shape_and_no_solver_names_one() {
         "tests/smoke",
         "tests/ladders",
         "tests/design",
-        "tests/format",
+        "tests/fixtures/format",
         "docs/examples",
         "crates/scene/tests/fixtures",
     ] {

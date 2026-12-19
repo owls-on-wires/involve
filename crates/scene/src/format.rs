@@ -12,7 +12,7 @@
 //!
 //! Nothing here can go stale silently.  The tests below hold the table to
 //! the code: every field the reader looks up while reading
-//! `tests/format/every_field.json` and every scene committed in the
+//! `tests/fixtures/format/every_field.json` and every scene committed in the
 //! repository is in the table, and every field of the table is looked up;
 //! each section's fields are the reader's table's; each bound the table
 //! names is the one the validator refuses an out-of-range value with, and
@@ -3177,6 +3177,10 @@ mod tests {
         FsPath::new(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
 
+    /// The scene holding every field of the format, from the repository's
+    /// root (rung AN.1 moved it from `tests/format/` under `tests/fixtures/`).
+    const EVERY_FIELD: &str = "tests/fixtures/format/every_field.json";
+
     /// The spring's part of the fixture (rung E.2, 1.6.0; its travel rung
     /// E.3's): two springs that between them hold every spring field (a
     /// preload and a rest length are not given together), on the fixture's
@@ -3326,7 +3330,7 @@ mod tests {
             .iter_mut()
             .find(|x| matches!(x.get("body"), Some(Json::Str(b)) if b == "Arm"))
         else {
-            panic!("tests/format/every_field.json: the hinge Arm's joint")
+            panic!("tests/fixtures/format/every_field.json: the hinge Arm's joint")
         };
         arm.push(("pin".into(), loads(PIN).unwrap()));
         joints.push(loads(PIN_RADIUS_JOINT).unwrap());
@@ -3390,7 +3394,7 @@ mod tests {
         );
         for (key, more) in [("bodies", JOINT_BODIES), ("drives", JOINT_DRIVES)] {
             let Some((_, Json::Array(list))) = top.iter_mut().find(|(k, _)| k == key) else {
-                panic!("tests/format/every_field.json: a {key} list")
+                panic!("tests/fixtures/format/every_field.json: a {key} list")
             };
             let Json::Array(more) = loads(more).unwrap() else {
                 panic!("a list of {key}")
@@ -3398,10 +3402,10 @@ mod tests {
             list.extend(more);
         }
         let Some((_, Json::Object(t))) = top.iter_mut().find(|(k, _)| k == "tendons") else {
-            panic!("tests/format/every_field.json: a tendons section")
+            panic!("tests/fixtures/format/every_field.json: a tendons section")
         };
         let Some((_, Json::Array(joints))) = t.iter_mut().find(|(k, _)| k == "joints") else {
-            panic!("tests/format/every_field.json: a tendons.joints list")
+            panic!("tests/fixtures/format/every_field.json: a tendons.joints list")
         };
         joints.push(loads(BALL_JOINT).unwrap());
     }
@@ -3514,7 +3518,7 @@ mod tests {
     }
 
     /// The fixture that holds every field at least once
-    /// (`tests/format/every_field.json`, with [`SPRINGS`] in its `tendons`,
+    /// (`tests/fixtures/format/every_field.json`, with [`SPRINGS`] in its `tendons`,
     /// rung F.3's colours on its first body and first tendon cable, and
     /// rung J.1's [`TWISTED`] cable and rung K.2's [`SHEATH`] last among its
     /// cables, and rung U.2's [`COUPLINGS`] with their [`COUPLED_BODIES`],
@@ -3528,7 +3532,7 @@ mod tests {
         reason = "one splice a rung, each beside the assertion that its file does not hold it yet (rung AC.2's the hundred-and-first line)"
     )]
     fn every_display_field() -> Json {
-        let p = repo().join("tests/format/every_field.json");
+        let p = repo().join(EVERY_FIELD);
         let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
         let mut doc = loads(&text).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
         let Json::Object(top) = &mut doc else {
@@ -3648,7 +3652,7 @@ mod tests {
         let mut doc = every_display_field();
         let settings = path_mut(&mut doc, &["tendons", "settings"]);
         let Json::Object(settings) = settings else {
-            panic!("tests/format/every_field.json: tendons.settings, an object")
+            panic!("tests/fixtures/format/every_field.json: tendons.settings, an object")
         };
         assert!(
             !settings.iter().any(|(k, _)| k == "strict"),
@@ -4606,7 +4610,7 @@ mod tests {
     /// design fixtures, the examples (unpacked here from the folders
     /// they were packed from: the smoke subset) and the fixture above.
     fn committed_scenes() -> Vec<PathBuf> {
-        let mut out = vec![repo().join("tests/format/every_field.json")];
+        let mut out = vec![repo().join(EVERY_FIELD)];
         // the ladder cases (rung E.2): the spring's scenes are committed scenes too
         let mut stack = vec![
             repo().join("tests/smoke"),
@@ -4671,7 +4675,7 @@ mod tests {
             // are read whole (normalize), not looked up by key
             assert!(
                 seen.contains(*f) || section_of(f).is_empty(),
-                "{f} is in the table but the reader never looked it up (tests/format/every_field.json must hold it)"
+                "{f} is in the table but the reader never looked it up (tests/fixtures/format/every_field.json must hold it)"
             );
         }
     }
@@ -4845,7 +4849,7 @@ mod tests {
     /// The slot of `key` in the first object at `section` that has it.
     fn find_slot<'a>(doc: &'a mut Json, section: &str, key: &str) -> &'a mut Json {
         let Some(Json::Object(kv)) = find_mut(doc, section, key) else {
-            panic!("{section}.{key}: not in tests/format/every_field.json")
+            panic!("{section}.{key}: not in tests/fixtures/format/every_field.json")
         };
         kv.iter_mut()
             .find(|(k, _)| k == key)
@@ -4862,7 +4866,10 @@ mod tests {
             let (section, key) = (section_of(fld.path), name_of(fld.path));
             let mut doc = base.clone();
             let Some(Json::Object(kv)) = find_mut(&mut doc, section, key) else {
-                panic!("{}: not in tests/format/every_field.json", fld.path)
+                panic!(
+                    "{}: not in tests/fixtures/format/every_field.json",
+                    fld.path
+                )
             };
             kv.retain(|(k, _)| k != key);
             let r = read(&doc);

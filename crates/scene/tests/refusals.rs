@@ -46,7 +46,7 @@ struct Case {
     expected: &'static str,
 }
 
-const EVERY: &str = "tests/format/every_field.json";
+const EVERY: &str = "tests/fixtures/format/every_field.json";
 const COUPLING: &str = "tests/ladders/coupling_backdrive/scene.json";
 const SPRING: &str = "tests/ladders/spring_preload/scene.json";
 const SLEEVE: &str = "tests/ladders/sleeve_strings/scene.json";
