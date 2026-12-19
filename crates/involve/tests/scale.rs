@@ -263,7 +263,7 @@ impl Point {
 }
 
 /// The scale ladder's committed measurements and its two counters (rung
-/// AN.1 moved them from `tests/scale/` under `tests/fixtures/`).
+/// AN.1 moved their folder under `tests/fixtures/`).
 fn scale_dir() -> PathBuf {
     involve_testkit::repo_root().join("tests/fixtures/scale")
 }

@@ -3178,7 +3178,7 @@ mod tests {
     }
 
     /// The scene holding every field of the format, from the repository's
-    /// root (rung AN.1 moved it from `tests/format/` under `tests/fixtures/`).
+    /// root (rung AN.1 moved its folder under `tests/fixtures/`).
     const EVERY_FIELD: &str = "tests/fixtures/format/every_field.json";
 
     /// The spring's part of the fixture (rung E.2, 1.6.0; its travel rung

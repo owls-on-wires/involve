@@ -3995,7 +3995,7 @@ fn read_out(scene: &Path, out: &Path, wall: f64) -> Out {
 }
 
 /// `tests/cases/`, the cases' folders: the one path constant of this file
-/// (rung AN.1 moved it from `tests/ladders/`).
+/// (rung AN.1: the folder was named for the ladders before 2.0.0).
 fn cases_dir() -> PathBuf {
     involve_testkit::repo_root().join("tests/cases")
 }
