@@ -4407,3 +4407,77 @@ fn issue_31s_doc_items_are_stated_and_proved() {
     }
     println!("#31: {} sentences stated, each proof named", ISSUE_31.len());
 }
+
+/// Rung AM.15 (GitHub #44's item 2, triage 0050): a screw whose travel a drive prescribes
+/// reads its thread's N without the drive's force, as "Friction at a joint" says: the drive's
+/// force is the generalized force on the travel, along the thread's own motion, and presses
+/// no flank.  `tests/ladders/screw_lift`'s screw (its weight W = m g its load, mu on a square
+/// thread) with its motor replaced by a `velocity` drive raising it steadily: at every frame
+/// after the start the thread's friction on the travel is `-mu W / tan(lambda)` (N = W
+/// cos(lambda), bound mu_eff N / sin(lambda)), and the drive `W (1 + mu / tan(lambda))`, not
+/// the textbook's turned screw, `W tan(lambda + phi) / tan(lambda)` on the travel (the
+/// torque W r tan(lambda + phi) times 2 pi / pitch), which a motor's torque gives.
+#[test]
+fn a_table_driven_screws_thread_reads_n_without_the_drives_force() {
+    let path = root().join("tests/ladders/screw_lift/scene.json");
+    let raw = std::fs::read_to_string(&path).unwrap();
+    let scene = loads(&raw).unwrap();
+    let get = |j: &Json, path: &[&str]| -> f64 {
+        let mut x = j;
+        for k in path {
+            x = match (k.parse::<usize>(), x) {
+                (Ok(i), Json::Array(v)) => &v[i],
+                _ => x.get(k).unwrap(),
+            };
+        }
+        x.as_f64().unwrap()
+    };
+    let m = get(&scene, &["bodies", "2", "mass"]);
+    let pitch = get(&scene, &["bodies", "2", "pitch"]);
+    let g = -get(&scene, &["scenario", "gravity", "2"]);
+    let mu = get(&scene, &["tendons", "joints", "0", "mu"]);
+    let r = get(&scene, &["tendons", "joints", "0", "radius"]);
+    // a hundredth of a turn a second on the travel: a steady raise well inside the run
+    let speed = pitch / 100.0;
+    // the case's one line of drives, its motor, replaced by the velocity drive
+    let drives = raw
+        .lines()
+        .find(|l| l.trim_start().starts_with("\"drives\":"))
+        .unwrap();
+    let text = raw.replace(
+        drives,
+        &format!(r#" "drives": [{{"body": "Nut", "type": "velocity", "velocity": {speed}}}],"#),
+    );
+    let ran = run_scene("model_screw_table", &text);
+    let (w, tan_l) = (m * g, pitch / (std::f64::consts::TAU * r));
+    let phi = mu.atan();
+    let want_friction = -mu * w / tan_l;
+    let want_drive = w * (1.0 + mu / tan_l);
+    let textbook = w * (tan_l.atan() + phi).tan() / tan_l;
+    // one coordinate (the Nut's travel) and one friction row (its thread)
+    assert_eq!(ran.last("drive").len(), 1);
+    assert_eq!(ran.last("friction").len(), 1);
+    let n = ran
+        .arrays
+        .iter()
+        .find(|(name, _, _)| name == "drive")
+        .map(|(_, shape, _)| shape[0])
+        .unwrap()
+        - 1;
+    for f in 2..=n {
+        let (d, fr) = (ran.row("drive", f)[0], ran.row("friction", f)[0]);
+        assert!(
+            (d - want_drive).abs() <= 1e-9 * want_drive,
+            "frame {f}: drive {d} against W (1 + mu / tan(lambda)) {want_drive}"
+        );
+        assert!(
+            (fr - want_friction).abs() <= 1e-9 * want_drive,
+            "frame {f}: friction {fr} against -mu W / tan(lambda) {want_friction}"
+        );
+    }
+    println!(
+        "W {w} N, tan(lambda) {tan_l}: drive {want_drive:.6} N (the textbook's turned screw \
+         {textbook:.6} N), friction {want_friction:.6} N over {n} frames"
+    );
+    assert!(textbook > want_drive);
+}

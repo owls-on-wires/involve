@@ -1268,7 +1268,23 @@ the default step and cycled at a finer one. A stop's, a coupling's, a loop's
 or a law's force is not counted. Before 1.23.1 a contact's push was
 left out: a self-locking screw loaded through a contact at its tip read
 the bound of its own weight alone and ran back under the load.
-What follows is the textbook square thread's:
+A drive's force on a screw whose travel an `angle` or `velocity` table
+prescribes is not counted either, and that is the thread's own
+mechanics, not an omission (1.27.0's record derives it from the free
+body of the screw in its nut, GitHub #44): the thread holds the screw's
+two motions, along the axis and about it, to one, and the table's force
+is the generalized force on that one coordinate, the travel, along the
+thread's own motion, square to the flank, so it presses no flank. Only
+the loads and torques the screw carries do: a table-driven screw raising
+its weight W at a steady speed reads N = W cos(lambda), its thread's
+friction `mu_eff W / tan(lambda)` on the travel against the raise and
+its drive `W (1 + mu_eff / tan(lambda))` on the travel, less than the
+turned screw's `W tan(lambda + phi) / tan(lambda)` below. A motor is a
+torque about the axis, whose flank share is in N: the textbook's screw
+turned by a handle or a motor is that one, so a maker who wants the
+textbook's raising torque drives the screw with a motor (or turns it by
+a cord or a coupling), not with a table.
+What follows is the textbook square thread's, a screw turned by a torque:
 
 - raising a load W at a steady speed takes the torque W r
   tan(lambda + phi), r the `radius`, of which `W pitch / (2 pi)` lifts
@@ -1541,6 +1557,10 @@ as slide),
 `motor_noback_duty_cap_drag_thrust_as_python` (against Involve's own
 recorded numbers, "Cords"),
 `docs/examples/2-incline/claims.json`; the screw's thread:
+`a_table_driven_screws_thread_reads_n_without_the_drives_force`
+(`tests/ladders/screw_lift` on a `velocity` table: its drive and its
+thread's friction the derived forms at every frame, the drive under the
+turned screw's),
 `every_ladder_case_holds` (`tests/ladders/screw_lift`, the lifting
 torque, its efficiency, the rate of turn and the lift speed;
 `tests/ladders/screw_lock`, a screw on each side of lambda = phi, one
