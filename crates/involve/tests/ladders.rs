@@ -12256,7 +12256,8 @@ impl Case for WinchStall {
 // what `RED` expects of each case below.  No case hangs its load on a cord: a cord's stiffness
 // rings, which would put a mode the step damps into every reading, so each load rides a rack (a
 // coupling to a vertical slide at the drum's pitch radius) and every closed form below is exact.
-// Each scene keeps the tie cord between two fixed bodies every tendon scene of the ladder has.
+// Each scene keeps the tie cord between two fixed bodies that every tendon scene needed before
+// 2.0.0 (rung AN.4: a scene with a coupling needs none now).
 
 /// A scene's coupling, as goal-v1.12.0's reader takes it (the section's
 /// head): its bodies, rho (`q_b` per `q_a`, signed), its efficiency and its

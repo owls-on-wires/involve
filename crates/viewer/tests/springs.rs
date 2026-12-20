@@ -3,8 +3,9 @@
 //!
 //! The scene is written here: a weight on a vertical slide hung from the
 //! world by a preloaded, damped spring with a travel, and held sideways to
-//! a fixed frame by a second spring given its rest length (a tendon
-//! section needs a cord: one between the two fixed bodies).  The test runs
+//! a fixed frame by a second spring given its rest length, and a cord
+//! between the two fixed bodies, which a tendon section needed before
+//! 2.0.0 (rung AN.4) and which nothing moves.  The test runs
 //! it with the tendon mode and writes its trajectory.npz with the run's own
 //! writer beside a copy of the scene; a second root holds the scene alone.
 //!

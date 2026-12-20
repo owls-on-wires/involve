@@ -13123,7 +13123,7 @@ mod tests {
     /// `R_A` and `R_B` (centre distance 0.03 = `R_A` + `R_B`, so rho = -`R_A` /
     /// `R_B`, U.0's section 8), with `backlash` and the pinion's `drive` as
     /// given, and the tie cord between two fixed bodies every tendon scene
-    /// has.  Centres of mass on the axes: gravity turns neither gear.
+    /// needed before 2.0.0 (rung AN.4).  Centres of mass on the axes: gravity turns neither gear.
     const I_A: f64 = 2e-6;
     const I_B: f64 = 1e-5;
     const R_A: f64 = 0.01;
@@ -13450,7 +13450,7 @@ mod tests {
     /// 0.3)) by the pinion's pitch radius (`coupling_backdrive`'s rack, U.0's
     /// section 8: s = +1, so rho = +`R_P`, the load rising `R_P` a radian),
     /// efficiency `eta`, no backlash, the pinion's `drive` as given, and the
-    /// tie cord every tendon scene has.  Gravity on the load, -z.
+    /// tie cord every tendon scene needed before 2.0.0 (rung AN.4).  Gravity on the load, -z.
     const I_P: f64 = 2e-5;
     const M_L: f64 = 0.5;
     const R_P: f64 = 0.01;

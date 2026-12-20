@@ -10,7 +10,8 @@ use crate::model::Model;
 /// GitHub #13's minimal scene (triage 0017, its meshes dropped: they decide nothing here): a
 /// motor turns the Shaft, whose spline law `drive` (781 rows, a Geneva-like step with a dwell
 /// of slope 2e-4) carries the Units drum against its 0.0005 N m drag; a stay cable between two
-/// fixed bodies, which a tendon scene needs.  `newton_tol` is the default.
+/// fixed bodies, which a tendon scene needed before 2.0.0 (rung AN.4).  `newton_tol` is the
+/// default.
 const TRIAGE_0017: &str = include_str!("../../tests/laws/triage-0017-minimal.json");
 
 /// Rung AJ.9 (GitHub #13): the drive law, pushed all the while, never opens.  Over the

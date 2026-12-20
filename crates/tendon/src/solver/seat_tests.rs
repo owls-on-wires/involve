@@ -22,8 +22,9 @@ const LOCK: &str = include_str!("../../../../tests/cases/law_seated_drift/scene.
 
 /// A block resting on a seat under its weight: one stop, loaded, and the slide's drag (0.5 N),
 /// stuck at rest, holding the same rate: a hold.  A stay
-/// cable between two points of the frame, which a tendon scene needs.  `DRAG` is replaced by
-/// the drag's entry, or by nothing for the block on its stop alone.
+/// cable between two points of the frame, which a tendon scene needed before 2.0.0 (rung
+/// AN.4).  `DRAG` is replaced by the drag's entry, or by nothing for the block on its stop
+/// alone.
 const SEATED: &str = r#"{"involve_scene": 17, "mesh_deflection": 1e-6,
  "bodies": [
   {"name": "Frame", "kind": "fixed", "guides": [

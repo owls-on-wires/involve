@@ -1294,8 +1294,8 @@ mod tests {
     /// spring (k = 50 N/m, c = 3 N s/m) laid 0.1 m long at a preload of
     /// 0.5 N, so its rest length is 0.1 - 0.5 / 50 = 0.09 m and it settles
     /// m g / k = 0.981 / 50 = 0.01962 m past that, at 0.10962 m; its travel
-    /// given as `{TRAVEL}`.  A tendon section needs a cord: a frame cord
-    /// between two fixed bodies, which nothing moves.
+    /// given as `{TRAVEL}`.  A frame cord between two fixed bodies, which
+    /// nothing moves: a tendon section needed a cord before 2.0.0 (rung AN.4).
     fn hung(travel: &str) -> involve_scene::Scene {
         let text = r#"{"involve_scene": 4,
          "bodies": [{"name": "Top", "kind": "fixed"},

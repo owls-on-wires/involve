@@ -2377,8 +2377,9 @@ fn fit_folders_and_cases_match_one_for_one() {
 }
 
 /// A scene whose fixed body `Part` has the run's STL as its mesh and
-/// `guides` as its guides, beside the least a tendon scene needs (two
-/// slides and a cord between them, far from the part), for `involve check`.
+/// `guides` as its guides, beside the least a tendon scene needed before
+/// 2.0.0 (two slides and a cord between them, far from the part; rung AN.4
+/// lets a scene go without the cord), for `involve check`.
 fn oracle_scene(run: &Run, stl: &Path, guides: &[String]) -> String {
     format!(
         "{{\"involve_scene\": 3, \"mesh_deflection\": {},\n\

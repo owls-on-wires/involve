@@ -21,8 +21,8 @@ use crate::Error;
 use crate::model::Model;
 
 /// A tendon scene around `bodies` and `scenario` (its `contacts`, `stops`,
-/// `loads`), with the one cable every tendon scene needs, slack between two
-/// fixed points far from everything.
+/// `loads`), with the one cable every tendon scene needed before 2.0.0 (rung
+/// AN.4), slack between two fixed points far from everything.
 fn scene(bodies: &str, scenario: &str, drives: &str) -> involve_scene::Scene {
     let text = format!(
         r#"{{"involve_scene": 11, "mesh_deflection": 1e-6,

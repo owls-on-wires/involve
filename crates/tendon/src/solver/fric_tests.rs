@@ -20,9 +20,9 @@ use crate::model::Model;
 /// Gravity's size in every scene here (m/s^2).
 const G: f64 = 9.81;
 
-/// A tendon scene with gravity `-G` along z, a slack tie between two fixed bodies (every
-/// tendon scene needs a cord), the body `b`, the joints' entries `joints` and the scenario's
-/// `loads`, for `duration` s at the step `h`.
+/// A tendon scene with gravity `-G` along z, a slack tie between two fixed bodies (a tendon
+/// scene needed a cord before 2.0.0, rung AN.4), the body `b`, the joints' entries `joints`
+/// and the scenario's `loads`, for `duration` s at the step `h`.
 fn scene(b: &str, joints: &str, loads: &str, duration: f64, h: f64) -> String {
     scene_down(b, joints, loads, duration, h, [0.0, 0.0, -1.0])
 }

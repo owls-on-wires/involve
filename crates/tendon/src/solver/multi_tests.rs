@@ -21,7 +21,8 @@ fn solver(text: &str) -> Solver {
     Solver::new(Model::new(&sc, None).unwrap()).unwrap()
 }
 
-/// A scene of `bodies` around the slack tie every tendon scene needs, with no gravity, and
+/// A scene of `bodies` around the slack tie every tendon scene needed before 2.0.0 (rung AN.4),
+/// with no gravity, and
 /// `springs`.
 fn scene(bodies: &str, springs: &str) -> String {
     format!(
