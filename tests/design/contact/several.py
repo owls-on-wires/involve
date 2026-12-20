@@ -27,24 +27,17 @@ ran (each clean twin is the triage's workaround or its control):
   ran).
 
 Every number is the triage's; the edits are the only change, which
-crates/design/src/contacts.rs's tests hold.
+crates/design/src/contacts.rs's tests hold.  Since rung AN.7 (2.0.0) it
+reads and writes the scene format's version 19 (the laws and the contacts
+at the top level), each twin as Involve's writer writes it (indented by
+one, no newline at the end): the bytes `involve migrate` made in rung AN.6
+of the layout it wrote before.
 """
 
 import json
 import math
 import os
 import shutil
-import sys
-
-# Rung AN.6 (2.0.0): the scenes this script wrote or read were rewritten by
-# `involve migrate` as the scene format's version 19 in the one rewrite of the
-# repository's scenes, and this script still speaks the layout of versions 1
-# to 18 (`tendons`, `scenario.stops`, `solver.mode`).  It refuses to run until
-# it is ported to version 19 (the record's deferred list), rather than write
-# scenes the binary refuses or fail half-way on one it can no longer read.
-sys.exit(f"{__file__}: written for the scene format's versions 1 to 18; since rung AN.6 its "
-         "scenes are version 19, so port it to version 19 before running it")
-
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DESIGN = os.path.normpath(os.path.join(HERE, ".."))
@@ -64,7 +57,6 @@ def write(rel, scene, meshes_from):
     os.makedirs(d, exist_ok=True)
     with open(os.path.join(d, "scene.json"), "w") as f:
         json.dump(scene, f, indent=1)
-        f.write("\n")
     src = os.path.join(DESIGN, meshes_from, "meshes")
     dst = os.path.join(d, "meshes")
     if os.path.isdir(dst):
@@ -74,13 +66,13 @@ def write(rel, scene, meshes_from):
 
 def law_mu0():
     sc = read("law/holding_jam")
-    sc["tendons"]["laws"][0]["mu"] = 0.0
+    sc["laws"][0]["mu"] = 0.0
     write("law/holding_jam_mu0", sc, "law/holding_jam")
 
 
 def one_face():
     sc = read("contact/friction_faces")
-    for c in sc["scenario"]["contacts"]:
+    for c in sc["contacts"]:
         if c["name"] == "cup_wall":
             c["mu"] = 0.0
     write("contact/friction_face_one", sc, "contact/friction_faces")
@@ -88,7 +80,7 @@ def one_face():
 
 def three_pads():
     sc = read("contact/coplanar_four")
-    sc["scenario"]["contacts"] = sc["scenario"]["contacts"][:3]
+    sc["contacts"] = sc["contacts"][:3]
     write("contact/coplanar_three", sc, "contact/coplanar_four")
 
 
