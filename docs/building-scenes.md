@@ -2618,7 +2618,7 @@ universal turns about `axis_a` first and then about `axis_b` as that turn
 carried it, so turning back the deck's roll-then-pitch takes the pitch
 first. The camera is a `fixed` body on the gimbal, 20 mm forward of its
 point, so the gimbal's motor holds its weight's moment. Its lead from
-the deck is the cord a tendon scene carries, laid slack. A scene with a
+the deck is the camera's cable, laid slack. A scene with a
 joint of more than one coordinate is version 15 of the format
 (`scene-format.md`).
 

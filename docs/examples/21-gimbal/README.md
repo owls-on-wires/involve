@@ -23,8 +23,8 @@ and `claims.json` to them.
   point.
 - The camera: `Camera`, `fixed` on the gimbal, m = 0.3 kg at d = 0.02 m forward (x) of the
   gimbal's point and e = 0.02 m over it, level at the scene's pose.
-- The lead: `lead`, the camera's cable from the deck, laid with 0.05 m of slack. A tendon
-  scene carries at least one cord, and this one never comes taut.
+- The lead: `lead`, the camera's cable from the deck, laid with 0.05 m of slack. It is the
+  camera's own cable, not a cord the scene needs, and it never comes taut.
 
 ## The camera level
 
