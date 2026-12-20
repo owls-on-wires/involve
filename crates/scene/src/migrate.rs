@@ -1029,14 +1029,28 @@ fn record_solver(d: &Json, tendons: Option<&Json>, m: &mut Migration) {
                             v.brief()
                         ),
                     ));
-                } else {
+                } else if let Some(run) = run.filter(|r| !matches!(r, Json::Null)) {
                     m.differed.push(Note::new(
                         p,
                         format!(
                             "{} differed from `tendons.settings.{k}` ({}), which the run read \
                              and which is kept as `solver.{k}`; this value is dropped",
                             v.brief(),
-                            run.map_or("not given: the default".into(), Json::brief)
+                            run.brief()
+                        ),
+                    ));
+                } else {
+                    // the default is the step's own (`involve_tendon`'s, the step's from the
+                    // output rate), which this crate does not compute, so the words do not
+                    // say whether the value equalled it (AN.5 attempt 1's verifier's note 6:
+                    // "differed ... (not given: the default)" said it differed when it may not)
+                    m.differed.push(Note::new(
+                        p,
+                        format!(
+                            "{}: `tendons.settings.{k}` was not given, so the run read the \
+                             step's default, not this value; this value is dropped and \
+                             `solver.{k}` is left to the default",
+                            v.brief()
                         ),
                     ));
                 }

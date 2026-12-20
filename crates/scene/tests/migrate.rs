@@ -738,6 +738,33 @@ fn a_density_the_run_refused_is_refused_and_one_it_ignored_is_named() {
     );
 }
 
+/// An old `solver.step` where `tendons.settings` gave none: the run read
+/// the step's default, which the scene crate does not compute, so the
+/// record names the value under "differed" without saying it differed
+/// (AN.5 attempt 1's verifier's note 6).
+#[test]
+fn a_step_setting_tendons_settings_left_out_is_named_without_a_comparison() {
+    let d = json::loads(
+        r#"{"involve_scene": 13,
+        "bodies": [{"name": "Frame", "kind": "fixed"},
+                   {"name": "Arm", "kind": "hinge", "axis": [0, 1, 0], "mass": 0.1,
+                    "inertia": [[1e-4, 0, 0], [0, 1e-4, 0], [0, 0, 1e-4]]}],
+        "drives": [{"body": "Arm", "type": "velocity", "velocity": 1}],
+        "solver": {"mode": "tendon", "step": 0.001}, "tendons": {"cables": []}}"#,
+    )
+    .unwrap();
+    let m = migrate(&d).unwrap();
+    assert_eq!(m.differed.len(), 1, "{}", m.report());
+    let n = &m.differed[0];
+    assert_eq!(n.field, "solver.step");
+    assert!(
+        n.what.contains("was not given") && !n.what.contains("differed"),
+        "{n:?}"
+    );
+    let s = Scene::parse(&m.text(), None).unwrap();
+    assert_eq!(s.tendons.as_ref().unwrap().settings.step, None);
+}
+
 /// Version 19 is read by its own layout: the old layout's sections and the
 /// particle fields are refused by name with the move or removal (and
 /// `involve migrate`), and a refusal of an element names its version-19
