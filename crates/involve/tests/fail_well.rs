@@ -1556,7 +1556,7 @@ fn a_scene_of_an_earlier_version_is_refused_naming_involve_migrate() {
             "involve_scene: expected the scene format's version 19",
             &format!("versions {} are an earlier format", every.join(", ")),
             &format!("found {last}"),
-            "which only `involve migrate` reads",
+            "which `involve migrate` rewrites",
             &format!("adjust: run `involve migrate {shown}`"),
         ] {
             assert!(e.contains(want), "{what}: {want:?} not in {e}");

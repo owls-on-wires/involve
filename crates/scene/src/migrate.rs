@@ -244,7 +244,7 @@ pub fn refuse_earlier(d: &Json, file: &str) -> Result<(), SceneError> {
         v,
         format!(
             "the scene format's version {FORMAT_VERSION} (versions {} are an earlier format, \
-             which only `involve migrate` reads)",
+             which `involve migrate` rewrites)",
             old.join(", ")
         ),
     )
