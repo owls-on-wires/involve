@@ -27,7 +27,7 @@
 //! The tiers:
 //!
 //! - [`Tier::Convergence`]: the case runs at its scene's step h, at h / 2
-//!   and at h / 4 (`tendons.settings.step` rewritten, nothing else), each
+//!   and at h / 4 (`solver.step` rewritten, nothing else), each
 //!   quantity is held to its closed form within its tolerance at that
 //!   step, and the ratio of successive errors err(h) / err(h/2) and
 //!   err(h/2) / err(h/4) is held within [`ORDER_BAND`] of 2: backward Euler
@@ -574,7 +574,7 @@ impl Case for CouplingIdleBand {
     }
     fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
         let tol = newton_tol_of(scene);
-        let mut ex: Vec<Expected> = arr(path(scene, &["tendons", "couplings"]))
+        let mut ex: Vec<Expected> = arr(path(scene, &["couplings"]))
             .iter()
             .map(|c| {
                 let cp = Coupling::named(scene, st(c, "name"));
@@ -605,7 +605,7 @@ impl Case for CouplingIdleBand {
     fn read(&self, out: &Out) -> Vec<f64> {
         let sc = &out.run.scene;
         let d = out.run.a("coupling_d");
-        let mut got: Vec<f64> = arr(path(sc, &["tendons", "couplings"]))
+        let mut got: Vec<f64> = arr(path(sc, &["couplings"]))
             .iter()
             .map(|c| {
                 let k = out.run.idx("couplings", st(c, "name"));
@@ -650,7 +650,7 @@ impl Case for LawPinLay {
     }
     fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
         let tol = newton_tol_of(scene);
-        let law = &arr(path(scene, &["tendons", "laws"]))[0];
+        let law = &arr(path(scene, &["laws"]))[0];
         let gam = h * h / hinge_inertia(scene, st(law, "body_b"));
         vec![
             Expected {
@@ -678,8 +678,8 @@ impl Case for LawPinLay {
     }
     fn read(&self, out: &Out) -> Vec<f64> {
         let sc = &out.run.scene;
-        let law = st(&arr(path(sc, &["tendons", "laws"]))[0], "name").to_string();
-        let spring = st(&arr(path(sc, &["tendons", "springs"]))[0], "name").to_string();
+        let law = st(&arr(path(sc, &["laws"]))[0], "name").to_string();
+        let spring = st(&arr(path(sc, &["springs"]))[0], "name").to_string();
         let last = out.run.t.len() - 1;
         let moment = out
             .run
@@ -751,7 +751,7 @@ impl Case for ContactDragHeld {
     }
     fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
         let tol = newton_tol_of(scene);
-        let load = &arr(path(scene, &["scenario", "loads"]))[0];
+        let load = &arr(path(scene, &["loads"]))[0];
         let row = arr(&arr(path(load, &["force"]))[0]);
         let f = [num(&row[1]), num(&row[2]), num(&row[3])];
         let m = moment_at(scene, "Head", v3(path(load, &["point"])), f);
@@ -761,10 +761,7 @@ impl Case for ContactDragHeld {
             v3(path(guide_of(scene, "Blocker", "face"), &["normal"])),
         );
         let l = moment_at(scene, "Head", stub, n);
-        let drag = num(path(
-            &arr(path(scene, &["tendons", "joints"]))[0],
-            &["drag"],
-        ));
+        let drag = num(path(&arr(path(scene, &["joints"]))[0], &["drag"]));
         vec![
             Expected {
                 quantity: label(format!(
@@ -799,7 +796,7 @@ impl Case for ContactDragHeld {
     fn read(&self, out: &Out) -> Vec<f64> {
         let sc = &out.run.scene;
         let k = contact_index(sc, "lockA");
-        let drag = num(path(&arr(path(sc, &["tendons", "joints"]))[0], &["drag"]));
+        let drag = num(path(&arr(path(sc, &["joints"]))[0], &["drag"]));
         let fr = out
             .run
             .a("friction")
@@ -852,7 +849,7 @@ impl Case for ContactLatchTrip {
     }
     fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
         let tol = newton_tol_of(scene);
-        let sp = arr(path(scene, &["tendons", "springs"]))
+        let sp = arr(path(scene, &["springs"]))
             .iter()
             .find(|s| st(s, "name") == "blade_spring")
             .unwrap();
@@ -992,7 +989,7 @@ impl DeterminedRestFineStep {
 
     /// The load's moment about the pivot (N m): the mainspring's and the weight's.
     fn load(scene: &Json) -> f64 {
-        let sp = &arr(path(scene, &["tendons", "springs"]))[0];
+        let sp = &arr(path(scene, &["springs"]))[0];
         let spring = num(path(sp, &["stiffness"])) * num(path(sp, &["rest"]));
         let g = v3(path(scene, &["scenario", "gravity"]));
         let m = mass(scene, "Hammer");
@@ -1132,7 +1129,7 @@ struct DeterminedPairAtBound;
 impl DeterminedPairAtBound {
     /// The pull's table (its rows `[t, x, y, z]`).
     fn pull(scene: &Json) -> Vec<Json> {
-        let ld = arr(path(scene, &["scenario", "loads"]))
+        let ld = arr(path(scene, &["loads"]))
             .iter()
             .find(|l| st(l, "body") == "Part")
             .unwrap_or_else(|| panic!("no load on the Part"));
@@ -1155,7 +1152,7 @@ impl DeterminedPairAtBound {
     /// The seat's line along `u`: the unit vector from its world end to its
     /// point on the part, at the lay, dotted with `u`.
     fn seat_along(scene: &Json, u: [f64; 3]) -> f64 {
-        let seat = arr(path(scene, &["tendons", "forces"]))
+        let seat = arr(path(scene, &["forces"]))
             .iter()
             .find(|f| st(f, "name") == "seat")
             .unwrap_or_else(|| panic!("no seat"));
@@ -1208,7 +1205,7 @@ impl Case for DeterminedPairAtBound {
         );
         let mu = |name: &str| {
             num(path(
-                &arr(path(sc, &["scenario", "contacts"]))[contact_index(sc, name)],
+                &arr(path(sc, &["contacts"]))[contact_index(sc, name)],
                 &["mu"],
             ))
         };
@@ -1304,7 +1301,7 @@ struct CouplingBrakeRest;
 impl CouplingBrakeRest {
     /// Row `row` of body `name`'s load table (None the last), its time and force.
     fn load_row(scene: &Json, name: &str, row: Option<usize>) -> (f64, [f64; 3]) {
-        let load = arr(path(scene, &["scenario", "loads"]))
+        let load = arr(path(scene, &["loads"]))
             .iter()
             .find(|l| st(l, "body") == name)
             .unwrap_or_else(|| panic!("no load on {name}"));
@@ -1345,7 +1342,7 @@ impl Case for CouplingBrakeRest {
         );
         let r = num(path(tread, &["radius"]));
         let g0 = dot(sub(p, c), n).abs() - r;
-        let spring = arr(path(scene, &["tendons", "springs"]))
+        let spring = arr(path(scene, &["springs"]))
             .iter()
             .find(|s| st(s, "joint") == "Shoe")
             .unwrap();
@@ -1356,7 +1353,7 @@ impl Case for CouplingBrakeRest {
         )
         .abs();
         let normal = push - k * g0;
-        let road = arr(path(scene, &["tendons", "couplings"]))
+        let road = arr(path(scene, &["couplings"]))
             .iter()
             .find(|c| st(c, "name") == "road")
             .unwrap();
@@ -1367,7 +1364,7 @@ impl Case for CouplingBrakeRest {
         )
         .abs();
         let held = hill * pitch / r;
-        let odo = arr(path(scene, &["tendons", "couplings"]))
+        let odo = arr(path(scene, &["couplings"]))
             .iter()
             .find(|c| st(c, "name") == "odo")
             .unwrap();
@@ -1418,7 +1415,7 @@ impl Case for CouplingBrakeRest {
         let drags: Vec<f64> = Self::DRAGS
             .iter()
             .map(|b| {
-                let j = arr(path(sc, &["tendons", "joints"]))
+                let j = arr(path(sc, &["joints"]))
                     .iter()
                     .find(|j| st(j, "body") == *b)
                     .unwrap();
@@ -1565,7 +1562,7 @@ impl ContactCoplanarFour {
         let pads: Vec<[f64; 3]> = Self::PADS
             .iter()
             .map(|c| {
-                let ct = &arr(path(scene, &["scenario", "contacts"]))[contact_index(scene, c)];
+                let ct = &arr(path(scene, &["contacts"]))[contact_index(scene, c)];
                 let gd = guide_of(scene, "Tote", st(ct, "guide_a"));
                 add(x, qrot(r, v3(path(gd, &["point"]))))
             })
@@ -1991,7 +1988,7 @@ impl Plate {
     fn scene(self, base: &Json) -> Json {
         let mut sc = base.clone();
         if let Plate::Gone = self {
-            let Json::Array(cs) = path_mut(&mut sc, &["scenario", "contacts"]) else {
+            let Json::Array(cs) = path_mut(&mut sc, &["contacts"]) else {
                 panic!("the case's contacts")
             };
             cs.retain(|c| c.get("name").and_then(Json::as_str) != Some("trap"));
@@ -2238,7 +2235,7 @@ impl Pads {
         let tote = body(scene, "Tote");
         let (x, r) = (v3(path(tote, &["position"])), turn_of(tote));
         let com = add(x, qrot(r, v3(path(tote, &["com"]))));
-        let contacts = arr(path(scene, &["scenario", "contacts"]));
+        let contacts = arr(path(scene, &["contacts"]));
         let (mut pts, mut frames, mut mus) = (Vec::new(), Vec::new(), Vec::new());
         for c in Self::NAMES {
             let ct = &contacts[contact_index(scene, c)];
@@ -2305,7 +2302,7 @@ impl ContactCoplanarTwist {
     fn couple(scene: &Json, at: f64, pads: &Pads) -> f64 {
         let tote = body(scene, "Tote");
         let (x, turn) = (v3(path(tote, &["position"])), turn_of(tote));
-        arr(path(scene, &["scenario", "loads"]))
+        arr(path(scene, &["loads"]))
             .iter()
             .map(|l| {
                 let pt = add(x, qrot(turn, v3(path(l, &["point"]))));
@@ -2317,7 +2314,7 @@ impl ContactCoplanarTwist {
 
     /// The couple's tables' second row's time: the hold's frame.
     fn held_at(scene: &Json) -> f64 {
-        let l0 = &arr(path(scene, &["scenario", "loads"]))[0];
+        let l0 = &arr(path(scene, &["loads"]))[0];
         num(&arr(&arr(path(l0, &["force"]))[1])[0])
     }
 
@@ -2536,7 +2533,7 @@ impl Case for ContactCoplanarMixedMu {
         let tote = body(sc, "Tote");
         let r0 = turn_of(tote);
         let ks: Vec<usize> = Pads::NAMES.iter().map(|c| contact_index(sc, c)).collect();
-        let contacts = arr(path(sc, &["scenario", "contacts"]));
+        let contacts = arr(path(sc, &["contacts"]));
         let us: Vec<[f64; 3]> = ks
             .iter()
             .map(|&k| {
@@ -2673,7 +2670,7 @@ impl ContactBorderDrop {
         let vz = vt * dot(n, a_t) / dot(n, a_p);
         let w = sub(scale(vz, a_p), scale(vt, a_t));
         let t_c = (num(path(top, &["u1"])) - dot(sub(tip, face), u)) / dot(w, u);
-        let sp = &arr(path(scene, &["tendons", "springs"]))[0];
+        let sp = &arr(path(scene, &["springs"]))[0];
         let (k, pre, c) = (
             num(path(sp, &["stiffness"])),
             num(path(sp, &["preload"])),
@@ -2681,10 +2678,7 @@ impl ContactBorderDrop {
         );
         let m = mass(scene, "Pin");
         let mg = m * dot(gravity(scene), a_p);
-        let mu = num(path(
-            &arr(path(scene, &["scenario", "contacts"]))[0],
-            &["mu"],
-        ));
+        let mu = num(path(&arr(path(scene, &["contacts"]))[0], &["mu"]));
         let lean = dot(n, a_p) - mu * dot(unit(w), a_p);
         let normal = move |t: f64| (pre + k * vz * t + c * vz - mg) / lean;
         (t_c, normal, (mg - pre) / k, k)
@@ -2798,7 +2792,7 @@ fn pose_at(out: &Out, f: usize, bi: usize) -> ([f64; 3], [f64; 4]) {
 
 /// Contact `name`'s index among the scenario's contacts.
 fn contact_index(scene: &Json, name: &str) -> usize {
-    arr(path(scene, &["scenario", "contacts"]))
+    arr(path(scene, &["contacts"]))
         .iter()
         .position(|c| st(c, "name") == name)
         .unwrap_or_else(|| panic!("no contact {name}"))
@@ -3056,7 +3050,7 @@ impl Case for SoftCup {
         let ratio = ks
             .iter()
             .map(|&k| {
-                let mu = num(path(&arr(path(sc, &["scenario", "contacts"]))[k], &["mu"]));
+                let mu = num(path(&arr(path(sc, &["contacts"]))[k], &["mu"]));
                 norm(contact_friction_at(out, k, last)) / (mu * n.at(last, k))
             })
             .fold(0.0, f64::max);
@@ -3143,7 +3137,7 @@ impl Case for DeadPointRub {
         let tol = newton_tol_of(scene);
         let tol_n = tol * (1.0 + 1.0 / lever);
         let mu = num(path(
-            &arr(path(scene, &["scenario", "contacts"]))[contact_index(scene, "rub")],
+            &arr(path(scene, &["contacts"]))[contact_index(scene, "rub")],
             &["mu"],
         ));
         vec![
@@ -3283,7 +3277,7 @@ impl SoftJam {
         reason = "the derivation's symbols (the case's doc): e, u, t, p, s, l, f"
     )]
     fn jam(scene: &Json) -> Jam {
-        let law = &arr(path(scene, &["tendons", "laws"]))[0];
+        let law = &arr(path(scene, &["laws"]))[0];
         let (na, nb) = (st(law, "body_a"), st(law, "body_b"));
         let s = match st(law, "sense") {
             ">=" => 1.0,
@@ -3324,7 +3318,7 @@ impl SoftJam {
             rows_l.iter().all(|r| norm(sub(r.1, force)) <= 0.0),
             "{na}'s load is constant"
         );
-        let load = arr(path(scene, &["scenario", "loads"]))
+        let load = arr(path(scene, &["loads"]))
             .iter()
             .find(|l| st(l, "body") == na)
             .unwrap();
@@ -3333,7 +3327,7 @@ impl SoftJam {
             v3(path(load, &["point"])),
         );
         let ta = dot(cross(r, force), aa);
-        let spring = arr(path(scene, &["tendons", "springs"]))
+        let spring = arr(path(scene, &["springs"]))
             .iter()
             .find(|sp| st(sp, "joint") == nb)
             .unwrap();
@@ -3447,7 +3441,7 @@ impl Case for SoftJam {
     fn read(&self, out: &Out) -> Vec<f64> {
         let sc = &out.run.scene;
         let j = Self::jam(sc);
-        let law = &arr(path(sc, &["tendons", "laws"]))[0];
+        let law = &arr(path(sc, &["laws"]))[0];
         let (na, nb, name) = (st(law, "body_a"), st(law, "body_b"), st(law, "name"));
         let last = out.run.t.len() - 1;
         let (qa, qb) = (out.run.dof("q", na), out.run.dof("q", nb));
@@ -3625,7 +3619,7 @@ struct LawGearSteady;
 impl LawGearSteady {
     /// The law the case holds closed: the scene's first.
     fn law(scene: &Json) -> String {
-        st(&arr(path(scene, &["tendons", "laws"]))[0], "name").to_string()
+        st(&arr(path(scene, &["laws"]))[0], "name").to_string()
     }
 }
 
@@ -3714,7 +3708,7 @@ struct LawSeatedDrift;
 /// The law, the contact and their reads [`LawSeatedDrift`] and [`LawOpenReachHalved`] share:
 /// the scene's first law, its events over the run.
 fn seated_law_events(out: &Out) -> f64 {
-    let law = st(&arr(path(&out.run.scene, &["tendons", "laws"]))[0], "name").to_string();
+    let law = st(&arr(path(&out.run.scene, &["laws"]))[0], "name").to_string();
     out.run
         .events
         .iter()
@@ -3727,7 +3721,7 @@ fn seated_law_events(out: &Out) -> f64 {
 /// `contact_close` event; the whole run where it has none), the two seated rows of the hold
 /// both #38 cases read.
 fn seated_gaps(out: &Out) -> [f64; 2] {
-    let law = st(&arr(path(&out.run.scene, &["tendons", "laws"]))[0], "name").to_string();
+    let law = st(&arr(path(&out.run.scene, &["laws"]))[0], "name").to_string();
     let closed = out
         .run
         .events
@@ -3749,7 +3743,7 @@ fn seated_gaps(out: &Out) -> [f64; 2] {
 /// The rows both #38 cases derive: the pin never lifts, the run reaches its end, and the two
 /// seated rows hold their gaps within the band plus the step's resolution on the pin's row.
 fn seated_law_expected(scene: &Json, h: f64) -> Vec<Expected> {
-    let law_j = &arr(path(scene, &["tendons", "laws"]))[0];
+    let law_j = &arr(path(scene, &["laws"]))[0];
     let law = st(law_j, "name").to_string();
     // the hold's bound (rung AM.4's attempt 2, `seated_gref`): a converged step leaves a seated
     // row within `newton_tol gam` of its reference, and a reference is within the band or at
@@ -3818,7 +3812,7 @@ impl Case for LawSeatedDrift {
     }
 }
 
-/// [`LawSeatedDrift`]'s scene at half its step (`tendons.settings.step` 5e-5 s), its bytes
+/// [`LawSeatedDrift`]'s scene at half its step (`solver.step` 5e-5 s), its bytes
 /// Involve's: where `law_open`'s reach on the law's row collapsed to `GAP_HOLD`.  The law's
 /// rows' gam is `h^2` over the heavier of its two coordinates' masses, so `newton_tol` times it
 /// is under `GAP_HOLD` here (and four times further under at this step than at the case's), and
@@ -4078,21 +4072,19 @@ fn limit(key: &str) -> f64 {
     num(path(j, &["solver", key, "value"]))
 }
 
-/// The scene's step (`tendons.settings.step`, else the binary's default).
+/// The scene's step (`solver.step`, else the binary's default).
 fn step_of(scene: &Json) -> f64 {
     scene
-        .get("tendons")
-        .and_then(|t| t.get("settings"))
+        .get("solver")
         .and_then(|s| s.get("step"))
         .map_or_else(|| limit("step_default"), num)
 }
 
-/// The scene's `newton_tol` (`tendons.settings.newton_tol`, else the
-/// binary's default).
+/// The scene's `newton_tol` (`solver.newton_tol`, else the binary's
+/// default).
 fn newton_tol_of(scene: &Json) -> f64 {
     scene
-        .get("tendons")
-        .and_then(|t| t.get("settings"))
+        .get("solver")
         .and_then(|s| s.get("newton_tol"))
         .map_or_else(|| limit("newton_tol_default"), num)
 }
@@ -4173,7 +4165,7 @@ fn convergence(case: &dyn Case) -> Vec<Row> {
     for (k, div) in [1.0, 2.0, 4.0].into_iter().enumerate() {
         let h = h0 / div;
         let mut sc = scene.clone();
-        *path_mut(&mut sc, &["tendons", "settings", "step"]) = Json::Float(h);
+        *path_mut(&mut sc, &["solver", "step"]) = Json::Float(h);
         let p = write_scene(&sc, &format!("{name}-{k}"));
         let out = run(&p, &fl, &format!("{name}-{k}"));
         let _ = std::fs::remove_dir_all(p.parent().unwrap());
@@ -4436,34 +4428,64 @@ fn moved(scene: &Json, m: &Motion) -> Json {
             // of the world leaves as it is
             // (rung AM.2) and the design check's acknowledged findings (#32's recliner gives one),
             // a region and a reason, no place
+            // the elements (version 19's top-level lists, the tendon section's until rung AN.6)
+            // are in the bodies' frames (a node's point and axis); a stop names two bodies' face
+            // guides, in their frames (rung E.2's stop case); a contact (rung Y.1, goal-v1.15.0's
+            // proposal) names two bodies' guides and a mu, nothing in the world's frame, so the
+            // motion leaves it as a stop
             "involve_scene" | "friction" | "solver" | "mesh_deflection" | "drives"
-            | "acknowledged" => {}
-            // the tendon section is in the bodies' frames (a node's point and axis) but for a
-            // spring on the world (rung E.2): its `point_b`, with no `body_b` (and no `joint`), is
-            // a world point; and (rung AM.3b) so is a force law's on the world, a bumper's or a
-            // magnet's `point_b` with no `body_b` (GitHub #33's wringer: its cloth's tray, which
-            // the moved scene had left where the unmoved one has it, so its cloth never met it)
-            "tendons" => {
-                for list in ["springs", "forces"] {
-                    let Some(Json::Array(sps)) = v.get(list).cloned() else {
-                        continue;
+            | "acknowledged" | "cords" | "joints" | "couplings" | "pins" | "slots" | "laws"
+            | "stops" | "contacts" => {}
+            // but for a spring on the world (rung E.2): its `point_b`, with no `body_b` (and no
+            // `joint`), is a world point; and (rung AM.3b) so is a force law's on the world, a
+            // bumper's or a magnet's `point_b` with no `body_b` (GitHub #33's wringer: its cloth's
+            // tray, which the moved scene had left where the unmoved one has it, so its cloth
+            // never met it)
+            "springs" | "forces" => {
+                let Json::Array(sps) = v else { panic!("{k}") };
+                for sp in sps {
+                    // a spring on a joint (rung X.4) acts on its body's own coordinate, which a
+                    // rigid motion of the world leaves as it is: it has no point
+                    if sp.get("body_b").is_none()
+                        && sp.get("joint").is_none()
+                        && sp.get("point_b").is_some()
+                    {
+                        let p = m.point(v3(path(sp, &["point_b"])));
+                        *path_mut(sp, &["point_b"]) = jv3(p);
+                    }
+                }
+            }
+            // a load's force is a world-frame table, [t, fx, fy, fz] a row: each row's force
+            // turns with the motion (a direction: the translation leaves it); its body and its
+            // point, in the body's frame, move with the body
+            "loads" => {
+                let Json::Array(ls) = v else { panic!("loads") };
+                for l in ls {
+                    let Json::Object(lk) = l else {
+                        panic!("a load")
                     };
-                    let sps: Vec<Json> = sps
-                        .into_iter()
-                        .map(|mut sp| {
-                            // a spring on a joint (rung X.4) acts on its body's own coordinate,
-                            // which a rigid motion of the world leaves as it is: it has no point
-                            if sp.get("body_b").is_none()
-                                && sp.get("joint").is_none()
-                                && sp.get("point_b").is_some()
-                            {
-                                let p = m.point(v3(path(&sp, &["point_b"])));
-                                *path_mut(&mut sp, &["point_b"]) = jv3(p);
+                    for (lk, lv) in lk.iter_mut() {
+                        match lk.as_str() {
+                            "body" | "point" => {}
+                            "force" => {
+                                let Json::Array(rows) = lv else {
+                                    panic!("a load's force table")
+                                };
+                                for row in rows {
+                                    let x = common::nums(row);
+                                    assert_eq!(x.len(), 4, "a force row is [t, fx, fy, fz]");
+                                    let f = qrot(m.r, [x[1], x[2], x[3]]);
+                                    *row = Json::Array(
+                                        [x[0], f[0], f[1], f[2]]
+                                            .iter()
+                                            .map(|&v| Json::Float(v))
+                                            .collect(),
+                                    );
+                                }
                             }
-                            sp
-                        })
-                        .collect();
-                    *path_mut(v, &[list]) = Json::Array(sps);
+                            other => panic!("the motion does not move a load's {other}"),
+                        }
+                    }
                 }
             }
             "bodies" => {
@@ -4513,50 +4535,10 @@ fn moved(scene: &Json, m: &Motion) -> Json {
                 };
                 for (sk, sv) in kv.iter_mut() {
                     match sk.as_str() {
-                        // a stop names two bodies' face guides, in their frames (rung E.2's stop case);
-                        // a contact (rung Y.1, goal-v1.15.0's proposal) names two bodies' guides and a
-                        // mu, nothing in the world's frame, so the motion leaves it as a stop
-                        "duration" | "output_rate" | "stops" | "contacts" => {}
+                        // the stops, contacts and loads stand at the top level at version 19
+                        // (rung AN.6): what the scenario keeps is the run's world
+                        "duration" | "output_rate" => {}
                         "gravity" => *sv = jv3(qrot(m.r, v3(sv))),
-                        // a load's force is a world-frame table, [t, fx, fy, fz] a row: each row's
-                        // force turns with the motion (a direction: the translation leaves it);
-                        // its body and its point, in the body's frame, move with the body
-                        "loads" => {
-                            let Json::Array(ls) = sv else { panic!("loads") };
-                            for l in ls {
-                                let Json::Object(lk) = l else {
-                                    panic!("a load")
-                                };
-                                for (lk, lv) in lk.iter_mut() {
-                                    match lk.as_str() {
-                                        "body" | "point" => {}
-                                        "force" => {
-                                            let Json::Array(rows) = lv else {
-                                                panic!("a load's force table")
-                                            };
-                                            for row in rows {
-                                                let x = common::nums(row);
-                                                assert_eq!(
-                                                    x.len(),
-                                                    4,
-                                                    "a force row is [t, fx, fy, fz]"
-                                                );
-                                                let f = qrot(m.r, [x[1], x[2], x[3]]);
-                                                *row = Json::Array(
-                                                    [x[0], f[0], f[1], f[2]]
-                                                        .iter()
-                                                        .map(|&v| Json::Float(v))
-                                                        .collect(),
-                                                );
-                                            }
-                                        }
-                                        other => {
-                                            panic!("the motion does not move a load's {other}")
-                                        }
-                                    }
-                                }
-                            }
-                        }
                         other => panic!("the motion does not move the scenario's {other}"),
                     }
                 }
@@ -4719,7 +4701,7 @@ fn hinge_terms(out: &Out, name: &str) -> (f64, f64, f64) {
 /// exceed the lone coordinate's `dur newton_tol / M` (a light b on a heavy
 /// a), so a coupled body takes the larger.
 fn coupled_rate(sc: &Json, name: &str, dur: f64, tol: f64, h: f64) -> f64 {
-    let Some(Json::Array(cs)) = sc.get("tendons").and_then(|t| t.get("couplings")) else {
+    let Some(Json::Array(cs)) = sc.get("couplings") else {
         return 0.0;
     };
     let own = |n: &str| {
@@ -4746,6 +4728,10 @@ fn coupled_rate(sc: &Json, name: &str, dur: f64, tol: f64, h: f64) -> f64 {
     w
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one bound a row, each from the scene's terms; rung AN.6 added the cordless scene's"
+)]
 fn bounds(out: &Out) -> Bounds {
     fn kind(b: &Json) -> &str {
         b.get("kind").and_then(Json::as_str).unwrap_or("fixed")
@@ -4782,7 +4768,15 @@ fn bounds(out: &Out) -> Bounds {
         .iter()
         .map(|c| c.get("damping").map_or(0.0, num))
         .fold(0.0, f64::max);
-    let length = out.run.a("length").max();
+    // (rung AN.6) a scene with no cord has no segment, so the cords bound nothing: spring_preload
+    // and coupling_arm had a stay alone, a cord between two fixed bodies, until `involve migrate`
+    // dropped it (it moves nothing), and their bounds are their springs' and bodies' since
+    let corded = !cables.is_empty();
+    let length = if corded {
+        out.run.a("length").max()
+    } else {
+        0.0
+    };
     // the least rest length over the whole run, not frame 0's: cord slips
     // over the nodes, so a segment's rest length changes as it runs, and the
     // stiffest moment is the shortest (C.4a's verifier's note; on these
@@ -4795,7 +4789,7 @@ fn bounds(out: &Out) -> Bounds {
         .copied()
         .fold(f64::INFINITY, f64::min);
     assert!(
-        l0 > 0.0 && l0.is_finite(),
+        !corded || (l0 > 0.0 && l0.is_finite()),
         "a segment's rest length reached {l0}: the tension bound has no stiffness to take"
     );
     let r_min = cables
@@ -4811,7 +4805,7 @@ fn bounds(out: &Out) -> Bounds {
     let stretch = sps
         .iter()
         .map(|sp| tol / sp.k)
-        .fold(tol * length / ea_min, f64::max);
+        .fold(if corded { tol * length / ea_min } else { 0.0 }, f64::max);
     let k_spring = sps.iter().map(|sp| sp.k + sp.c / h).fold(0.0, f64::max);
     let (mut dv, mut dq) = (0.0_f64, 0.0_f64);
     if m.is_finite() {
@@ -4851,7 +4845,12 @@ fn bounds(out: &Out) -> Bounds {
         dq = dq.max(GIVEN_ROUND * lever);
         dv = dv.max(GIVEN_ROUND * (most("V") + most("W") * lever));
     }
-    let k = (ea_max / l0 * (1.0 + damp / h)).max(k_spring);
+    let k_cord = if corded {
+        ea_max / l0 * (1.0 + damp / h)
+    } else {
+        0.0
+    };
+    let k = k_cord.max(k_spring);
     Bounds {
         dv,
         dq,
@@ -5122,14 +5121,11 @@ fn body_turn(b: &Json) -> [f64; 4] {
     })
 }
 
-/// The scene's cords, `tendons.cables`: none when the list is empty or left
-/// out (rung AN.4, a scene with no cord), so the walk's readers of the cords
-/// read a cordless run as one with no segment.
+/// The scene's cords, `cords` (`tendons.cables` until rung AN.6): none when
+/// the list is empty or left out (rung AN.4, a scene with no cord), so the
+/// walk's readers of the cords read a cordless run as one with no segment.
 fn cords(scene: &Json) -> &[Json] {
-    scene
-        .get("tendons")
-        .and_then(|t| t.get("cables"))
-        .map_or(&[], arr)
+    scene.get("cords").map_or(&[], arr)
 }
 
 /// A slide's unit axis.
@@ -5860,7 +5856,7 @@ fn body_point(scene: &Json, name: &str, p: [f64; 3]) -> [f64; 3] {
 /// joint (rung X.4; its entry names `joint`, no point) is left out, which
 /// [`JointSpring::of`] reads.
 fn springs(scene: &Json) -> Vec<Spring> {
-    let Some(list) = scene.get("tendons").and_then(|t| t.get("springs")) else {
+    let Some(list) = scene.get("springs") else {
         return Vec::new();
     };
     arr(list)
@@ -5890,14 +5886,14 @@ fn springs(scene: &Json) -> Vec<Spring> {
         .collect()
 }
 
-/// The scene's bumpers (rung AD.4; `tendons.forces[]` of kind `bumper`),
+/// The scene's bumpers (rung AD.4; `forces[]` of kind `bumper`),
 /// in its order, each as a [`Spring`] between its two points, its `l0` the
 /// bumper's free length: its `rest_length`, or its laid length plus
 /// `preload` / k (the spring's preload with a push's sign, the model's
 /// `lay_forces`).  Its elastic energy is k min(0, L - L0)^2 / 2, the
 /// spring's on the compressed side alone ([`bumper_compression`]).
 fn bumpers(scene: &Json) -> Vec<Spring> {
-    let Some(list) = scene.get("tendons").and_then(|t| t.get("forces")) else {
+    let Some(list) = scene.get("forces") else {
         return Vec::new();
     };
     arr(list)
@@ -6384,7 +6380,7 @@ impl SpringStop {
         let (.., s) = on_slide(scene, &sp, "Weight");
         assert!(sp.c == 0.0, "the case's spring is undamped");
         let a = axis_of(scene, "Weight");
-        let stops = arr(path(scene, &["scenario", "stops"]));
+        let stops = arr(path(scene, &["stops"]));
         assert_eq!(stops.len(), 1, "one stop");
         let stop = &stops[0];
         assert_eq!(st(stop, "body_b"), "Weight", "face b is on the weight");
@@ -6572,7 +6568,7 @@ impl SpringSlip {
         let a = axis_of(scene, "Weight");
         let g = gravity(scene);
         assert!(dot(g, a).abs() <= 1e-12, "the slide is level");
-        let joints = arr(path(scene, &["tendons", "joints"]));
+        let joints = arr(path(scene, &["joints"]));
         assert_eq!(joints.len(), 1, "one joint, the weight's");
         let mu = num(path(&joints[0], &["mu"]));
         let m = mass(scene, "Weight");
@@ -6723,7 +6719,7 @@ struct Hoist {
 
 /// A cable by name.
 fn cable_named<'a>(scene: &'a Json, name: &str) -> &'a Json {
-    arr(path(scene, &["tendons", "cables"]))
+    arr(path(scene, &["cords"]))
         .iter()
         .find(|c| st(c, "name") == name)
         .unwrap_or_else(|| panic!("no cable {name}"))
@@ -6746,7 +6742,7 @@ impl Hoist {
             norm(sub(a, axis_of(scene, "C"))) <= 1e-12,
             "B and C slide on one axis"
         );
-        let joints = arr(path(scene, &["tendons", "joints"]));
+        let joints = arr(path(scene, &["joints"]));
         let joint = |b: &str| {
             joints
                 .iter()
@@ -8635,11 +8631,7 @@ fn every_law_case_derives_on_its_scene_and_moved() {
         .iter()
         .filter(|c| {
             let p = folder(c.name()).join("scene.json");
-            p.exists()
-                && read_json(&p)
-                    .get("tendons")
-                    .and_then(|t| t.get("laws"))
-                    .is_some()
+            p.exists() && read_json(&p).get("laws").is_some()
         })
         .collect();
     assert_eq!(
@@ -8734,7 +8726,7 @@ fn every_law_case_derives_on_its_scene_and_moved() {
 fn the_twisted_strokes_plain_cord_twin_steps() {
     let mut sc = read_json(&folder("twist_stroke").join("scene.json"));
     {
-        let Json::Array(cables) = path_mut(&mut sc, &["tendons", "cables"]) else {
+        let Json::Array(cables) = path_mut(&mut sc, &["cords"]) else {
             panic!("the stroke's cables")
         };
         let Json::Array(nodes) = path_mut(&mut cables[0], &["nodes"]) else {
@@ -10484,7 +10476,7 @@ fn cable_alone(scene: &Json, name: &str) -> Json {
         .iter()
         .map(|n| st(n, "body").to_string())
         .collect();
-    *path_mut(&mut one, &["tendons", "cables"]) = Json::Array(vec![cab]);
+    *path_mut(&mut one, &["cords"]) = Json::Array(vec![cab]);
     let keep = |b: &Json| bodies.iter().any(|n| n == st(b, "body"));
     let kept: Vec<Json> = arr(path(scene, &["bodies"]))
         .iter()
@@ -10525,7 +10517,7 @@ fn each_runners_slip_is_booked_as_its_friction_s_work() {
     for (name, div) in [("rough", 1.0), ("rough", 2.0), ("fed", 1.0), ("fed", 2.0)] {
         let tag = format!("booking-{name}-{div}");
         let mut one = cable_alone(&scene, name);
-        *path_mut(&mut one, &["tendons", "settings", "step"]) = Json::Float(h / div);
+        *path_mut(&mut one, &["solver", "step"]) = Json::Float(h / div);
         let p = write_scene(&one, &tag);
         let out = run(&p, &fl, &tag);
         let _ = std::fs::remove_dir_all(p.parent().unwrap());
@@ -10739,7 +10731,7 @@ fn body_index(scene: &Json, name: &str) -> usize {
 /// rate`, gap0 = `n_a` . (`x_b` - `x_a`) at the lay and rate = `n_a` .
 /// axis, the gap open and closing as the slide moves forward.
 fn travel_to_stop(scene: &Json, slide: &str) -> f64 {
-    let stops = arr(path(scene, &["scenario", "stops"]));
+    let stops = arr(path(scene, &["stops"]));
     assert_eq!(stops.len(), 1, "one stop");
     let stop = &stops[0];
     assert_eq!(st(stop, "body_b"), slide, "face b is on the slide");
@@ -10823,7 +10815,7 @@ impl DrawerSlide {
         let a = axis_of(scene, "Drawer");
         let g = gravity(scene);
         assert!(dot(g, a).abs() <= 1e-12 * norm(g), "the slide is level");
-        let joints = arr(path(scene, &["tendons", "joints"]));
+        let joints = arr(path(scene, &["joints"]));
         assert_eq!(joints.len(), 1, "one joint, the drawer's");
         let m = mass(scene, "Drawer");
         let n = num(path(&joints[0], &["mu"])) * m * norm(g);
@@ -10987,7 +10979,7 @@ impl PendulumDrag {
             dot(g, n).abs() <= 1e-12 * norm(g),
             "gravity across the axis"
         );
-        let joints = arr(path(scene, &["tendons", "joints"]));
+        let joints = arr(path(scene, &["joints"]));
         assert_eq!(joints.len(), 1, "one joint, the hinge's");
         assert!(joints[0].get("mu").is_none(), "the drag alone");
         let m_f = num(path(&joints[0], &["drag"]));
@@ -11524,7 +11516,7 @@ impl Lid {
             norm(cross(drop, aw)) <= 1e-12 * norm(drop),
             "the weight hangs from the last eye along its slide"
         );
-        let joints = arr(path(scene, &["tendons", "joints"]));
+        let joints = arr(path(scene, &["joints"]));
         assert_eq!(joints.len(), 1, "one joint, the lid's");
         assert!(joints[0].get("mu").is_none(), "the drag alone");
         let ev = node_world(scene, &nodes[1]);
@@ -11866,7 +11858,7 @@ impl Winch {
             "the load lifts against gravity"
         );
         assert!(
-            scene.get("tendons").and_then(|t| t.get("joints")).is_none(),
+            scene.get("joints").is_none(),
             "the slide and the drum without friction"
         );
         // the span: from the drum's tangent to the load's end, along the slide
@@ -12278,7 +12270,7 @@ impl Coupling {
     /// motion's rounding is a few 1e-17 m), and a mesh it does not meet
     /// fails, as the design check will refuse it (ruling 2 (a)).
     fn named(scene: &Json, name: &str) -> Coupling {
-        let cs = arr(path(scene, &["tendons", "couplings"]));
+        let cs = arr(path(scene, &["couplings"]));
         let c = cs
             .iter()
             .find(|c| st(c, "name") == name)
@@ -12625,7 +12617,7 @@ impl Reversal {
         assert_eq!(rows.len(), 3, "out and back");
         let (r0, r1, r2) = (rows[0], rows[1], rows[2]);
         assert!(r0.0.abs() <= 0.0 && r0.1.abs() <= 0.0, "from the pose at 0");
-        let joints = arr(path(scene, &["tendons", "joints"]));
+        let joints = arr(path(scene, &["joints"]));
         assert_eq!(joints.len(), 1, "the driven's drag");
         assert_eq!(st(&joints[0], "body"), "Driven");
         let (w1, w2) = ((r1.1 - r0.1) / (r1.0 - r0.0), (r1.1 - r2.1) / (r2.0 - r1.0));
@@ -13320,7 +13312,7 @@ impl Train {
             first.backlash <= 0.0 && second.backlash <= 0.0,
             "no backlash"
         );
-        let joints = arr(path(scene, &["tendons", "joints"]));
+        let joints = arr(path(scene, &["joints"]));
         assert_eq!(joints.len(), 1, "C's drag");
         assert_eq!(st(&joints[0], "body"), "C");
         let m_f = num(path(&joints[0], &["drag"]));
@@ -13609,7 +13601,7 @@ struct LoopPin {
 /// [`PIN_CLOSED`] (six orders inside the reader's [`PIN_PRECISION`]) and its
 /// axis not zero.
 fn loop_pins(scene: &Json) -> Vec<LoopPin> {
-    arr(path(scene, &["tendons", "pins"]))
+    arr(path(scene, &["pins"]))
         .iter()
         .map(|p| {
             let (a, b) = (st(p, "body_a"), st(p, "body_b"));
@@ -14543,7 +14535,7 @@ impl Scissor {
             "the foot on the base's line"
         );
         let (l, s0) = (2.0 * half, dot(to_foot, u));
-        let loads = arr(path(scene, &["scenario", "loads"]));
+        let loads = arr(path(scene, &["loads"]));
         assert_eq!(loads.len(), 1, "one load, at the top");
         let top = (
             st(&loads[0], "body").to_string(),
@@ -14866,7 +14858,7 @@ impl Toggle {
             norm(cross(u, line)) <= 1e-12 && dot(u, line) > 0.0,
             "the jaw slides along the line O -> jaw, away from O"
         );
-        let loads = arr(path(scene, &["scenario", "loads"]));
+        let loads = arr(path(scene, &["loads"]));
         assert_eq!(loads.len(), 1, "one load, the handle's at the knee");
         assert_eq!(st(&loads[0], "body"), "Link1");
         let at = v3(path(&loads[0], &["point"]));
@@ -15128,7 +15120,7 @@ impl Screw {
         let b = body(scene, name);
         assert_eq!(st(b, "kind"), "screw", "{name}: a body of kind screw");
         assert!(b.get("parent").is_none(), "{name}: a screw on the world");
-        let joints = arr(path(scene, &["tendons", "joints"]));
+        let joints = arr(path(scene, &["joints"]));
         let j = joints
             .iter()
             .find(|j| st(j, "body") == name)
@@ -15554,7 +15546,7 @@ impl Case for ScrewLock {
 /// The one contact with an end on `name`: (its name, the body at its other
 /// end).
 fn contact_on(scene: &Json, name: &str) -> (String, String) {
-    let on: Vec<(String, String)> = arr(path(scene, &["scenario", "contacts"]))
+    let on: Vec<(String, String)> = arr(path(scene, &["contacts"]))
         .iter()
         .filter_map(|c| {
             let (a, b) = (st(c, "body_a"), st(c, "body_b"));
@@ -16089,7 +16081,7 @@ fn bumper_twin(scene: &Json, push: &dyn Fn(&str) -> f64) -> Json {
             .clone()
     };
     let mut bumpers = Vec::new();
-    for c in arr(path(scene, &["scenario", "contacts"])) {
+    for c in arr(path(scene, &["contacts"])) {
         let (a, b) = (st(c, "body_a"), st(c, "body_b"));
         let (ga, gb) = (guide(a, st(c, "guide_a")), guide(b, st(c, "guide_b")));
         assert!(
@@ -16120,7 +16112,7 @@ fn bumper_twin(scene: &Json, push: &dyn Fn(&str) -> f64) -> Json {
         panic!("a scenario")
     };
     kv.retain(|(k, _)| k != "contacts");
-    *path_mut(&mut tw, &["tendons", "forces"]) = Json::Array(bumpers);
+    *path_mut(&mut tw, &["forces"]) = Json::Array(bumpers);
     tw
 }
 
@@ -16317,7 +16309,7 @@ struct JointSpring {
 
 impl JointSpring {
     fn of(scene: &Json) -> JointSpring {
-        let sps = arr(path(scene, &["tendons", "springs"]));
+        let sps = arr(path(scene, &["springs"]));
         assert_eq!(sps.len(), 1, "one spring, on the joint");
         let spring = &sps[0];
         for k in ["body_a", "point_a", "body_b", "point_b", "rest_length"] {
@@ -16541,8 +16533,7 @@ impl Flap {
             "the flap's centre of mass on its axis: its weight has no moment"
         );
         assert!(
-            scene.get("drives").is_none_or(|d| arr(d).is_empty())
-                && scene.get("tendons").and_then(|t| t.get("joints")).is_none(),
+            scene.get("drives").is_none_or(|d| arr(d).is_empty()) && scene.get("joints").is_none(),
             "no drive, and the flap's hinge and the weight's slide without friction"
         );
         let cab = cable0(scene);
@@ -16817,9 +16808,7 @@ impl Case for CordlessDrivenArm {
     }
     fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
         assert!(
-            path(scene, &["tendons"])
-                .get("cables")
-                .is_none_or(|c| arr(c).is_empty()),
+            scene.get("cords").is_none_or(|c| arr(c).is_empty()),
             "a scene with no cord"
         );
         assert!(
@@ -16923,9 +16912,7 @@ impl Case for CordlessSpringPendulum {
     }
     fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
         assert!(
-            path(scene, &["tendons"])
-                .get("cables")
-                .is_none_or(|c| arr(c).is_empty()),
+            scene.get("cords").is_none_or(|c| arr(c).is_empty()),
             "a scene with no cord"
         );
         let sp = JointSpring::of(scene);
@@ -17151,7 +17138,7 @@ impl Contact {
     reason = "the four pairs of Y.0's section 5, one arm each, read side by side"
 )]
 fn contacts(scene: &Json) -> Vec<Contact> {
-    arr(path(scene, &["scenario", "contacts"]))
+    arr(path(scene, &["contacts"]))
         .iter()
         .map(|c| {
             let name = st(c, "name").to_string();
@@ -17333,7 +17320,7 @@ fn hinge_on_world(scene: &Json, name: &str) -> ([f64; 3], [f64; 3]) {
 
 /// The one load on `name`: its rows (t, force), linear between them.
 fn load_rows(scene: &Json, name: &str) -> Vec<(f64, [f64; 3])> {
-    let loads: Vec<&Json> = arr(path(scene, &["scenario", "loads"]))
+    let loads: Vec<&Json> = arr(path(scene, &["loads"]))
         .iter()
         .filter(|l| st(l, "body") == name)
         .collect();
@@ -17529,7 +17516,7 @@ impl LeverTip {
             "the pull along the slide"
         );
         assert!(
-            scene.get("tendons").and_then(|t| t.get("joints")).is_none(),
+            scene.get("joints").is_none(),
             "the block's slide and the lever's hinge without friction: the drag is the contact's"
         );
         LeverTip {
@@ -17683,7 +17670,7 @@ impl ContactDogCatch {
             dot(n, ag).abs() <= 1e-12 && dot(n, radial).abs() <= 1e-12 * r,
             "the lug's normal along its rotation: the normal's arm is the radius"
         );
-        let drag = arr(path(scene, &["tendons", "joints"]))
+        let drag = arr(path(scene, &["joints"]))
             .iter()
             .find(|j| st(j, "body") == "Output")
             .map_or(0.0, |j| num(path(j, &["drag"])));
@@ -17842,7 +17829,7 @@ impl SlotPlay {
                 && rows[1].1 - rows[2].1 > 2.0 * clearance,
             "the driver forward, then back further than the play"
         );
-        let drag = arr(path(scene, &["tendons", "joints"]))
+        let drag = arr(path(scene, &["joints"]))
             .iter()
             .find(|j| st(j, "body") == "Follower")
             .map_or(0.0, |j| num(path(j, &["drag"])));
@@ -17904,8 +17891,7 @@ impl Journal {
         );
         assert!(
             scene
-                .get("tendons")
-                .and_then(|t| t.get("joints"))
+                .get("joints")
                 .map_or(&[][..], arr)
                 .iter()
                 .all(|t| !["Shaft", "Bushing"].contains(&st(t, "body"))),
@@ -18098,7 +18084,7 @@ impl Latch {
         };
         let d = dot(cross(arm, t), axis);
         assert!(d > 0.0, "opening slides the tooth along the nose");
-        let stops = arr(path(scene, &["scenario", "stops"]));
+        let stops = arr(path(scene, &["stops"]));
         assert!(
             stops.len() == 1 && st(&stops[0], "body_b") == "Hook",
             "the hook closed on its seat, a stop"
@@ -18248,7 +18234,7 @@ impl Notch {
             dot(z, s).abs() <= 1e-12 && norm(sub(dir, s)) <= 1e-12,
             "the plunger across the carriage's travel, the pull along it"
         );
-        let sps = arr(path(scene, &["tendons", "springs"]));
+        let sps = arr(path(scene, &["springs"]));
         assert_eq!(sps.len(), 1, "one spring, the plunger's");
         let spring = &sps[0];
         assert!(
@@ -18503,7 +18489,7 @@ impl SnapPair {
 )]
 fn snap_pairs(scene: &Json) -> Vec<SnapPair> {
     no_gravity(scene);
-    let sps = arr(path(scene, &["tendons", "springs"]));
+    let sps = arr(path(scene, &["springs"]));
     let [modulus, width, thick, length] = SNAP_BEAM;
     let beam = 3.0 * modulus * (width * thick.powi(3) / 12.0) / length.powi(3);
     contacts(scene)
@@ -18778,7 +18764,7 @@ impl Law {
     /// its table and needs no seat, and a maker's law need not have one at the lay (GitHub #33's
     /// gear, an exhibit's case, its top roller laid 2e-4 rad off its table and closing at 2.575 s).
     fn read(scene: &Json, seated: bool) -> Vec<Law> {
-        arr(path(scene, &["tendons", "laws"]))
+        arr(path(scene, &["laws"]))
             .iter()
             .map(|l| {
                 let rows: Vec<[f64; 2]> = arr(path(l, &["profile"]))
@@ -19802,7 +19788,7 @@ fn wheel_load(scene: &Json, wheel: &str) -> (f64, f64) {
         n >= 1 && norm(sub(rows[n].1, rows[n - 1].1)) <= 0.0 && rows[n].0 > rows[n - 1].0,
         "{wheel}'s load ramps, then holds"
     );
-    let load = arr(path(scene, &["scenario", "loads"]))
+    let load = arr(path(scene, &["loads"]))
         .iter()
         .find(|l| st(l, "body") == wheel)
         .map_or_else(
@@ -20508,8 +20494,8 @@ impl RatchetClicks {
             for keys in [
                 &["drives"][..],
                 &["scenario", "duration"],
-                &["tendons", "laws"],
-                &["tendons", "springs"],
+                &["laws"],
+                &["springs"],
             ] {
                 let d = |x: &Json| dumps(path(x, keys), &DumpOptions::scene());
                 assert!(
@@ -20528,7 +20514,7 @@ impl RatchetClicks {
                 &["drives"][..],
                 &["scenario", "duration"],
                 &["scenario", "output_rate"],
-                &["tendons", "springs"],
+                &["springs"],
             ] {
                 let d = |x: &Json| dumps(path(x, keys), &DumpOptions::scene());
                 assert!(
@@ -20765,8 +20751,7 @@ impl LawWedge {
         let follower = law.body_b.as_str();
         assert!(
             scene
-                .get("tendons")
-                .and_then(|t| t.get("joints"))
+                .get("joints")
                 .map_or(&[][..], arr)
                 .iter()
                 .all(|j| st(j, "body") != follower),
@@ -21912,7 +21897,7 @@ impl TensionerRun {
         );
         let held = angle_rows(scene, large).unwrap_or_else(|| panic!("{large}: an angle table"));
         assert!(held.iter().all(|x| x.1.abs() <= 0.0), "{large} held at 0");
-        let load = arr(path(scene, &["scenario", "loads"]))
+        let load = arr(path(scene, &["loads"]))
             .iter()
             .find(|l| st(l, "body") == carriage)
             .unwrap_or_else(|| panic!("{carriage}: a load"));
@@ -22307,7 +22292,7 @@ impl Chain {
         let com =
             |b: &Json, o: [f64; 3]| add(o, qrot(body_turn(b), b.get("com").map_or([0.0; 3], v3)));
         let arm = |p: [f64; 3], o: [f64; 3]| dot(sub(p, o), across);
-        let cords = arr(path(scene, &["tendons", "cables"]));
+        let cords = arr(path(scene, &["cords"]));
         assert_eq!(cords.len(), 2, "two cords, the elbow's and the tip's");
         let cord = |name: &str, on: &str| {
             let c = cords
@@ -22515,7 +22500,7 @@ impl Pin {
         let m = mass(scene, "Arm");
         let g = gravity(scene);
         assert!(dot(n, g).abs() <= 0.0, "the axis across gravity");
-        let joints = arr(path(scene, &["tendons", "joints"]));
+        let joints = arr(path(scene, &["joints"]));
         let j = joints
             .iter()
             .find(|j| st(j, "body") == "Arm")
@@ -22718,7 +22703,7 @@ impl PinSwing {
             dot(g, n).abs() <= 1e-12 * norm(g),
             "gravity across the axis"
         );
-        let joints = arr(path(scene, &["tendons", "joints"]));
+        let joints = arr(path(scene, &["joints"]));
         assert_eq!(joints.len(), 1, "one joint, the hinge's");
         let j = &joints[0];
         assert_eq!(st(j, "body"), "Bob", "the hinge's joint");
@@ -22998,7 +22983,7 @@ impl Grounded {
             o,
             qrot(body_turn(lever), lever.get("com").map_or([0.0; 3], v3)),
         );
-        let cords = arr(path(scene, &["tendons", "cables"]));
+        let cords = arr(path(scene, &["cords"]));
         assert_eq!(cords.len(), 1, "one cord, the stay");
         let stay = &cords[0];
         assert!(
@@ -23035,15 +23020,13 @@ impl Grounded {
         );
         // (rung AA.3) a joint's entry may give the design check's `pin` and nothing else: no
         // `mu`, `drag` or bearing, so no joint friction
-        let pins_only = path(scene, &["tendons"]).get("joints").is_none_or(|j| {
+        let pins_only = scene.get("joints").is_none_or(|j| {
             arr(j)
                 .iter()
                 .all(|e| obj(e).iter().all(|(k, _)| k == "body" || k == "pin"))
         });
         assert!(
-            arr(path(scene, &["bodies"])).len() == 4
-                && scene.get("scenario").and_then(|x| x.get("loads")).is_none()
-                && pins_only,
+            arr(path(scene, &["bodies"])).len() == 4 && scene.get("loads").is_none() && pins_only,
             "the frame, the bracket, the lever and the carriage; no load, no joint friction"
         );
         Grounded {
@@ -23388,7 +23371,7 @@ impl Cone {
             (i_perp - i_perp2).abs() <= 1e-12 * i_perp,
             "the bob symmetric about its rod"
         );
-        let joints = arr(path(scene, &["tendons", "joints"]));
+        let joints = arr(path(scene, &["joints"]));
         let j = joints
             .iter()
             .find(|j| st(j, "body") == "Bob")
@@ -23608,10 +23591,7 @@ impl Drop {
         // `free_drop`'s at it), the cord tied there
         let com = b.get("com").map_or([0.0; 3], v3);
         let cab = cable0(scene);
-        assert!(
-            arr(path(scene, &["tendons", "cables"])).len() == 1,
-            "one cord"
-        );
+        assert!(arr(path(scene, &["cords"])).len() == 1, "one cord");
         assert!(
             cab.get("damping").is_none() && cab.get("pretension").is_none(),
             "an undamped cord laid slack"
@@ -23911,7 +23891,7 @@ impl Case for DroppedPart {
 
 /// The scene's force law of `kind` (the section's head), the only one.
 fn force_law<'a>(scene: &'a Json, kind: &str) -> &'a Json {
-    let forces = arr(path(scene, &["tendons", "forces"]));
+    let forces = arr(path(scene, &["forces"]));
     assert_eq!(forces.len(), 1, "one force law");
     assert_eq!(st(&forces[0], "kind"), kind, "a {kind}");
     &forces[0]
@@ -24062,9 +24042,9 @@ impl MagnetLatch {
             seat > 0.0 && (dot(line, opening) / seat - 1.0).abs() <= 1e-12,
             "the gap opens along the door's slide, from a cover above zero"
         );
-        let stop = arr(path(scene, &["scenario", "stops"]));
+        let stop = arr(path(scene, &["stops"]));
         assert_eq!(stop.len(), 1, "one seat");
-        let loads = arr(path(scene, &["scenario", "loads"]));
+        let loads = arr(path(scene, &["loads"]));
         assert_eq!(loads.len(), 1, "one pull");
         let f: Vec<Vec<f64>> = arr(path(&loads[0], &["force"]))
             .iter()
@@ -24494,7 +24474,7 @@ impl Case for BumperSettle {
 /// One joint's friction entry in `tendons.joints`, on `name`: (its
 /// `drag`, its `mu`, its `radius`), each 0 when left out.
 fn joint_friction(scene: &Json, name: &str) -> (f64, f64, f64) {
-    let joints = arr(path(scene, &["tendons", "joints"]));
+    let joints = arr(path(scene, &["joints"]));
     let j = joints
         .iter()
         .find(|j| st(j, "body") == name)
@@ -24546,7 +24526,7 @@ struct DriveDrag;
 impl DriveDrag {
     /// (the hinge, its given rate w, the drag `M_f`, the run's end T).
     fn setting(scene: &Json) -> (String, f64, f64, f64) {
-        let joints = arr(path(scene, &["tendons", "joints"]));
+        let joints = arr(path(scene, &["joints"]));
         assert_eq!(joints.len(), 1, "one joint's friction");
         let name = st(&joints[0], "body").to_string();
         let (m_f, mu_j, _) = joint_friction(scene, &name);
@@ -24655,7 +24635,7 @@ struct ContactDrivenSlip;
 impl ContactDrivenSlip {
     /// (mu, N, w): the contact's mu, the block's push and the pad's given rate.
     fn setting(scene: &Json) -> (f64, f64, f64) {
-        let rub = &arr(path(scene, &["scenario", "contacts"]))[contact_index(scene, "rub")];
+        let rub = &arr(path(scene, &["contacts"]))[contact_index(scene, "rub")];
         let (a, b) = (st(rub, "body_a"), st(rub, "body_b"));
         assert_eq!((a, b), ("Block", "Pad"), "the block on the pad's plate");
         let g = gravity(scene);
@@ -24719,7 +24699,7 @@ struct ContactTouchNoLoad;
 impl ContactTouchNoLoad {
     /// The contact the case reads: the scene's first.
     fn contact(scene: &Json) -> String {
-        st(&arr(path(scene, &["scenario", "contacts"]))[0], "name").to_string()
+        st(&arr(path(scene, &["contacts"]))[0], "name").to_string()
     }
 }
 
@@ -24965,7 +24945,7 @@ impl ScrewContactHeavy {
             (dot(axis_of(scene, "Ram"), ax) - 1.0).abs() <= 1e-12,
             "Ram: along the screw's axis"
         );
-        let lift = &arr(path(scene, &["scenario", "contacts"]))[contact_index(scene, "lift")];
+        let lift = &arr(path(scene, &["contacts"]))[contact_index(scene, "lift")];
         assert_eq!(
             (st(lift, "body_a"), st(lift, "body_b")),
             ("Screw", "Ram"),
@@ -24979,7 +24959,7 @@ impl ScrewContactHeavy {
         );
         let w = -dot(load, ax);
         assert!(w > 0.0, "Ram: loaded down the axis, onto the tip");
-        let joint = arr(path(scene, &["tendons", "joints"]))
+        let joint = arr(path(scene, &["joints"]))
             .iter()
             .find(|j| st(j, "body") == "Screw")
             .unwrap_or_else(|| panic!("Screw: its thread's joints[] entry"));
@@ -25300,7 +25280,7 @@ fn coupling_loss(out: &Out, name: &str) -> Vec<f64> {
 fn a_catch_at_efficiency_one_books_no_mesh_loss() {
     let name = "coupling_catch_loss";
     let mut scene = read_json(&folder(name).join("scene.json"));
-    let Json::Array(cs) = path_mut(&mut scene, &["tendons", "couplings"]) else {
+    let Json::Array(cs) = path_mut(&mut scene, &["couplings"]) else {
         panic!("{name}: its couplings")
     };
     let Json::Object(kv) = &mut cs[0] else {
@@ -25436,7 +25416,7 @@ fn a_catch_with_its_load_behind_a_train_books_the_meshs_slip_and_no_jump() {
     let k = Catch::of(&scene);
     let derived = CouplingCatchLoss.derive(&scene, step_of(&scene));
     let mut v = scene.clone();
-    let Json::Array(gear) = path(&scene, &["tendons", "couplings"]) else {
+    let Json::Array(gear) = path(&scene, &["couplings"]) else {
         panic!("{name}: its couplings")
     };
     let pitch = num(path(&gear[0], &["pitch_radius_b"]));
@@ -25464,12 +25444,12 @@ fn a_catch_with_its_load_behind_a_train_books_the_meshs_slip_and_no_jump() {
         }
     }
     bodies.push(wheel);
-    let Json::Array(joints) = path_mut(&mut v, &["tendons", "joints"]) else {
+    let Json::Array(joints) = path_mut(&mut v, &["joints"]) else {
         panic!("{name}: its joint friction")
     };
     assert_eq!(joints.len(), 1, "{name}: one joint's friction, the sash's");
     *path_mut(&mut joints[0], &["body"]) = Json::Str("Wheel".to_string());
-    let Json::Array(cs) = path_mut(&mut v, &["tendons", "couplings"]) else {
+    let Json::Array(cs) = path_mut(&mut v, &["couplings"]) else {
         panic!("{name}: its couplings")
     };
     let mut idler = Json::Object(Vec::new());
@@ -25872,7 +25852,7 @@ impl FourBarDrag {
         let s = FourBarSet::of(scene);
         let (t_end, turn) = s.rows[s.rows.len() - 1];
         let w = turn / t_end;
-        let joints = arr(path(scene, &["tendons", "joints"]));
+        let joints = arr(path(scene, &["joints"]));
         assert_eq!(joints.len(), 1, "one joint's friction");
         let (m_f, mu_j, _) = joint_friction(scene, "Rocker");
         assert!(m_f > 0.0 && mu_j <= 0.0, "Rocker: a drag alone");
@@ -26217,11 +26197,7 @@ const REGULARIZED: &[(&str, &str)] = &[(
 /// added to the term first.
 fn soft_so_far(walked: &Walked) -> Vec<f64> {
     let run = &walked.run;
-    let contacts = run
-        .scene
-        .get("scenario")
-        .and_then(|s| s.get("contacts"))
-        .map_or(&[][..], arr);
+    let contacts = run.scene.get("contacts").map_or(&[][..], arr);
     let duration = num(path(&run.scene, &["scenario", "duration"]));
     let delta = soft_creep();
     let mut most = vec![0.0_f64; contacts.len()];
@@ -27025,13 +27001,23 @@ fn bumper_compression(run: &Run, bps: &[Spring], i: usize) -> Vec<(f64, f64)> {
 /// the push), whose 6.52e-5 kg m^2 at its 0.06 m tip is 0.0181 kg along the row against the
 /// block's 0.2 kg it read before (0.2 / 0.0181, 11 times), so its hold creeps 11 times as far a
 /// step, and the balance's step-free part, -2.6e-12 J at the run's end, stood at 3.9 times its
-/// bound without this term (AI.6's measurement).  A contact with a body of another
-/// kind, or one on a chain, adds nothing (no ladder run's held contact has one).
+/// bound without this term (AI.6's measurement).  A given body's (`driven`) coordinate is no
+/// free one of the row's (`gam_row` reads the free coordinates alone), so it adds nothing, as a
+/// fixed body's; a screw's coordinate is its travel, its mass the generalised `m + I k^2` (k =
+/// 2 pi / pitch a metre, I about its axis) and a point r from its axis moving `sqrt(1 + (k
+/// r)^2)` a metre of it, so `(1 + (k r)^2) / (m + I k^2)` bounds its `J^2 / m`.  A contact with a
+/// body of another kind, or one on a chain, adds nothing (no ladder run's held contact has one).
+/// Rung AN.6: the given and the screw bodies read nothing until then, and two held contacts went
+/// unbooked, `contact_drag_held`'s on its driven blocker and `screw_contact_heavy`'s on its screw,
+/// under the floor their stays laid: each case's cord between two fixed bodies, slack by 0.05 m
+/// at EA 2000 N, whose strain's rounding is 8.88e-14 J a frame, twice in each run's floor, in
+/// every frame.  `involve migrate` drops a stay (it moves nothing: the two runs' balances agree
+/// to the bit at h and h / 2), and the walk's step-free part then stood at 16.4 and 12715 times
+/// its bound (their pushes' work over the rows' creep, at 1e-15 J, under no floor of its own).
 fn held_creep(run: &Run) -> Vec<f64> {
     let frames = run.t.len();
     let mut out = vec![0.0; frames];
-    let Some(Json::Array(contacts)) = run.scene.get("scenario").and_then(|s| s.get("contacts"))
-    else {
+    let Some(Json::Array(contacts)) = run.scene.get("contacts") else {
         return out;
     };
     if contacts.is_empty() {
@@ -27049,12 +27035,22 @@ fn held_creep(run: &Run) -> Vec<f64> {
             return None;
         }
         match st(b, "kind") {
-            "fixed" => Some(0.0),
+            "fixed" | "driven" => Some(0.0),
             "slide" => Some(1.0 / mass(sc, name)),
             "hinge" => {
                 let o = b.get("position").map_or([0.0; 3], v3);
                 let r = norm(cross(sub(p, o), axis_of(sc, name)));
                 Some(r * r / hinge_inertia(sc, name))
+            }
+            "screw" => {
+                let o = b.get("position").map_or([0.0; 3], v3);
+                // its turn a metre of travel, k, and the point's turn's share, k r
+                let per_m = 2.0 * PI / num(path(b, &["pitch"]));
+                let turn = per_m * norm(cross(sub(p, o), axis_of(sc, name)));
+                Some(
+                    (1.0 + turn * turn)
+                        / (mass(sc, name) + hinge_inertia(sc, name) * per_m * per_m),
+                )
             }
             _ => None,
         }
@@ -27437,7 +27433,7 @@ fn coupling_catches(
     times: &mut Vec<f64>,
 ) {
     let run = &walked.run;
-    let Some(Json::Array(cs)) = run.scene.get("tendons").and_then(|t| t.get("couplings")) else {
+    let Some(Json::Array(cs)) = run.scene.get("couplings") else {
         return;
     };
     let (names, links) = links(&run.scene);
@@ -27585,8 +27581,8 @@ fn cord_reach(scene: &Json, segments: &[String]) -> Vec<Vec<usize>> {
         .collect()
 }
 
-/// Each stop's reach (in `scenario.stops`' order), or with `of_what`
-/// "contacts" each contact's (rung Y.3, `scenario.contacts`' order): the
+/// Each stop's reach (in `stops`' order), or with `of_what` "contacts"
+/// each contact's (rung Y.3, `contacts`' order): the
 /// bodies whose motion a push between its two bodies can change, every body
 /// carried by a free joint (a slide or a hinge) in either body's chain.
 fn reach(scene: &Json, of_what: &str) -> Vec<Vec<usize>> {
@@ -28164,16 +28160,15 @@ fn corners(scene: &Json) -> Vec<(f64, f64)> {
     // a free coordinate: a slide or a hinge no drive gives (a `velocity` drive gives a slide)
     let free = |j: usize| matches!(links[j].kind.as_str(), "slide" | "hinge") && !is_given(j);
     let at = |n: &str| names.iter().position(|x| x == n).unwrap();
-    let rigid: Vec<(usize, usize, f64)> =
-        match scene.get("tendons").and_then(|t| t.get("couplings")) {
-            Some(Json::Array(cs)) => cs
-                .iter()
-                .map(|c| Coupling::named(scene, st(c, "name")))
-                .filter(|c| c.backlash <= 0.0)
-                .map(|c| (at(&c.a), at(&c.b), c.rho))
-                .collect(),
-            _ => Vec::new(),
-        };
+    let rigid: Vec<(usize, usize, f64)> = match scene.get("couplings") {
+        Some(Json::Array(cs)) => cs
+            .iter()
+            .map(|c| Coupling::named(scene, st(c, "name")))
+            .filter(|c| c.backlash <= 0.0)
+            .map(|c| (at(&c.a), at(&c.b), c.rho))
+            .collect(),
+        _ => Vec::new(),
+    };
     // (rung W.3) the pins: a loop a given or moved coordinate reaches moves every free
     // coordinate on its two bodies' chains, and holds their jumps to its rows
     let pins = corner_pins(scene, &names, &links);
@@ -28321,7 +28316,7 @@ impl CornerPin {
     reason = "the pin's bodies, axis and directions, named as in the solver's doc"
 )]
 fn corner_pins(scene: &Json, names: &[String], links: &[Link]) -> Vec<CornerPin> {
-    let Some(Json::Array(ps)) = scene.get("tendons").and_then(|t| t.get("pins")) else {
+    let Some(Json::Array(ps)) = scene.get("pins") else {
         return Vec::new();
     };
     let at = |n: &str| names.iter().position(|x| x == n).unwrap();
@@ -29046,7 +29041,7 @@ fn link(from: &Path, to: &Path) {
     }
 }
 
-/// The scene in `dir` with `tendons.settings.step` divided by `div`, nothing
+/// The scene in `dir` with `solver.step` divided by `div`, nothing
 /// else, written to `root/<rel>.h<div>/scene.json` beside links to
 /// everything else in `dir` (its meshes) and, in `root/<rel>`'s parent, to
 /// the folders `dir`'s parent holds that are not scenes' (`../meshes`), so
@@ -29073,7 +29068,7 @@ fn stepped(dir: &Path, root: &Path, rel: &str, div: u32) -> PathBuf {
     }
     let mut sc = read_json(&dir.join("scene.json"));
     let h = step_of(&sc);
-    *path_mut(&mut sc, &["tendons", "settings", "step"]) = Json::Float(h / f64::from(div));
+    *path_mut(&mut sc, &["solver", "step"]) = Json::Float(h / f64::from(div));
     let p = to.join("scene.json");
     std::fs::write(&p, dumps(&sc, &DumpOptions::scene())).unwrap();
     p
@@ -29385,8 +29380,7 @@ fn from_state(run: &Run) -> [f64; 3] {
          hinge's centre of mass on its axis"
     );
     assert!(
-        sc.get("scenario").and_then(|s| s.get("loads")).is_none()
-            && run.arrays.get("wound").is_none_or(|w| w.cols == 0),
+        sc.get("loads").is_none() && run.arrays.get("wound").is_none_or(|w| w.cols == 0),
         "an energy case's derivation has gravity the one applied force and no drum"
     );
     let dofs = run.names("dofs");
@@ -30179,7 +30173,7 @@ fn a_damped_catch_over_a_rough_via_onto_a_rough_slide_runs_at_h_and_its_halves()
     let h = step_of(&sc);
     for div in [1.0, 2.0, 4.0] {
         let mut s = sc.clone();
-        *path_mut(&mut s, &["tendons", "settings", "step"]) = Json::Float(h / div);
+        *path_mut(&mut s, &["solver", "step"]) = Json::Float(h / div);
         let tag = format!("damped-catch-h{div}");
         let p = write_scene(&s, &tag);
         let out = run(&p, &flags("damped_catch"), &tag);
@@ -30993,9 +30987,7 @@ fn the_loop_cases_derive_the_same_moved() {
             let p = folder(name).join("scene.json");
             p.exists() && {
                 let t = read_json(&p);
-                ["pins", "slots"]
-                    .iter()
-                    .any(|k| t.get("tendons").and_then(|td| td.get(k)).is_some())
+                ["pins", "slots"].iter().any(|k| t.get(k).is_some())
             }
         })
         .collect();
@@ -31435,7 +31427,7 @@ fn a_wrong_red_row_fails_by_name() {
     let row = "the law friction row of law";
     let root = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "ladders-red-pawl-row");
     let mut sc = read_json(&folder(pawl.0).join("scene.json"));
-    *path_mut(&mut sc, &["tendons", "settings", "newton_max"]) = Json::Int(1);
+    *path_mut(&mut sc, &["solver", "newton_max"]) = Json::Int(1);
     let stops = root.join("scene.json");
     std::fs::write(&stops, dumps(&sc, &DumpOptions::scene())).unwrap();
     let fl = flags(pawl.0);
@@ -31512,29 +31504,32 @@ fn a_wrong_red_row_fails_by_name() {
         .unwrap_or_else(|| panic!("a read of NaN holds a RED row as a miss"));
     println!("a read of NaN: {e}");
     assert!(e.contains("not a number"), "{e}");
-    // (rung AE.1) the "not 65 naming" branch: escapement_strike's scene with `tendons.gears`, a
+    // (rung AE.1) the "not 65 naming" branch: escapement_strike's scene with `gears`, a
     // field the format does not have, written in a scratch folder, which the reader refuses at
-    // that field (exit 65).  A row naming another field fails by name; the row naming the field
-    // holds, so the branch is reached by that refusal and not by another
+    // that field (exit 65).  Until rung AN.6 the field was `tendons.gears` and the other row's
+    // `tendons.couplings`; version 19's reader refuses a `tendons` section whole, so the field
+    // is a top-level `gears` and the other row names `couplings` (which the refusal lists among
+    // the fields it expects, and still does not name).  A row naming another field fails by
+    // name; the row naming the field holds, so the branch is reached by that refusal and not by
+    // another
     let mut gears = read_json(&folder(strike).join("scene.json"));
-    *path_mut(&mut gears, &["tendons", "gears"]) = Json::Array(Vec::new());
+    *path_mut(&mut gears, &["gears"]) = Json::Array(Vec::new());
     let p = write_scene(&gears, "red-gears");
     let fl = flags(strike);
-    let other = red_check_at((strike, strike_cap, "tendons.couplings"), &p, &fl);
-    let named = red_check_at((strike, strike_cap, "tendons.gears"), &p, &fl);
+    let other = red_check_at((strike, strike_cap, "couplings"), &p, &fl);
+    let named = red_check_at((strike, strike_cap, "gears"), &p, &fl);
     let _ = std::fs::remove_dir_all(p.parent().unwrap());
-    let e = other.err().unwrap_or_else(|| {
-        panic!("a refusal at tendons.gears holds a row naming tendons.couplings")
-    });
-    println!("the written scene, the row naming tendons.couplings: {e}");
+    let e = other
+        .err()
+        .unwrap_or_else(|| panic!("a refusal at gears holds a row naming couplings"));
+    println!("the written scene, the row naming couplings: {e}");
     assert!(
-        e.contains("exits Some(65), not 65 naming \"tendons.couplings\"")
-            && e.contains("tendons.gears"),
+        e.contains("exits Some(65), not 65 naming \"couplings\"") && e.contains("gears"),
         "the written scene's refusal fails the row naming another field, but not by name: {e}"
     );
-    let rows = named.unwrap_or_else(|e| panic!("the row naming tendons.gears: {e}"));
+    let rows = named.unwrap_or_else(|e| panic!("the row naming gears: {e}"));
     println!(
-        "the written scene, the row naming tendons.gears: held, {} rows",
+        "the written scene, the row naming gears: held, {} rows",
         rows.len()
     );
 }
@@ -31679,7 +31674,7 @@ fn the_multi_axis_cases_derive_ac0_s_numbers() {
 /// torque at rest (`stall_torque` times the duty) there, from the scene's numbers: c of the
 /// coupling, G the gravity moment about `body_b`'s axis of it and every `fixed` body on it.
 fn self_lock_bound(scene: &Json) -> f64 {
-    let cp = &arr(path(scene, &["tendons", "couplings"]))[0];
+    let cp = &arr(path(scene, &["couplings"]))[0];
     let (rho, eta) = (num(path(cp, &["ratio"])), num(path(cp, &["efficiency"])));
     let b = st(cp, "body_b");
     let table = body(scene, b);
@@ -31695,7 +31690,7 @@ fn self_lock_bound(scene: &Json) -> f64 {
         let r = sub(com, at);
         moment += dot(cross(r, scale(num(path(bd, &["mass"])), g)), axis);
     }
-    let drag = arr(path(scene, &["tendons", "joints"]))
+    let drag = arr(path(scene, &["joints"]))
         .iter()
         .find(|j| st(j, "body") == b)
         .map_or(0.0, |j| num(path(j, &["drag"])));
@@ -31737,9 +31732,9 @@ impl SelfLock {
         let mut sc = base.clone();
         match self.drag {
             Drag::Case => {}
-            Drag::Bare => *path_mut(&mut sc, &["tendons", "joints"]) = Json::Array(Vec::new()),
+            Drag::Bare => *path_mut(&mut sc, &["joints"]) = Json::Array(Vec::new()),
             Drag::Of(d) => {
-                let Json::Array(js) = path_mut(&mut sc, &["tendons", "joints"]) else {
+                let Json::Array(js) = path_mut(&mut sc, &["joints"]) else {
                     panic!("the case's joints")
                 };
                 *path_mut(&mut js[0], &["drag"]) = Json::Float(d);
@@ -31756,7 +31751,7 @@ impl SelfLock {
             *path_mut(w, &["mass"]) = Json::Float(m);
         }
         if let Some(e) = self.eta {
-            let Json::Array(cs) = path_mut(&mut sc, &["tendons", "couplings"]) else {
+            let Json::Array(cs) = path_mut(&mut sc, &["couplings"]) else {
                 panic!("the case's coupling")
             };
             *path_mut(&mut cs[0], &["efficiency"]) = Json::Float(e);
