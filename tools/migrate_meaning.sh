@@ -2,9 +2,12 @@
 # Does the migration keep each scene's meaning?  (rung AN.6, 2.0.0's item 2:
 # the one rewrite of the repository's scenes by `involve migrate`.)
 #
-# Each scene the rewrite commit changed is run twice: its text before the
-# rewrite (the commit's parent) by 1.27.0's binary, and its text after by
-# this one.  The two copies stand in two trees with the same relative paths
+# Each scene a rewrite commit changed is run twice: its text before the
+# rewrite (that commit's parent) by 1.27.0's binary, and its text after (the
+# last rewrite commit's) by this one.  The rewrite is the commits whose
+# subject begins "involve: rung AN.6 - every scene of the repository
+# rewritten": the one rewrite of every `.json` and `.iscene` scene, and a
+# second pass for the twelve `scene.display` fixtures its list missed.  The two copies stand in two trees with the same relative paths
 # (each scene's folder, meshes and all, as `git archive` gives it), so a
 # path written into an output is the same in both.  Then:
 #
@@ -34,9 +37,9 @@
 #                      its own CARGO_TARGET_DIR (a copy never shares this
 #                      checkout's target/), both removed after
 #     INVOLVE_BIN      this binary, default target/release/involve
-#     MIGRATE_REWRITE  the rewrite commit; default the commit whose subject
-#                      begins "involve: rung AN.6 - every scene of the
-#                      repository rewritten"
+#     MIGRATE_REWRITE  the rewrite commits, separated by spaces; default
+#                      the commits whose subject begins "involve: rung
+#                      AN.6 - every scene of the repository rewritten"
 #     JOBS             runs at once, default half the CPUs
 #
 # Exit 0 when every scene keeps its meaning, 1 when one does not (the table
@@ -49,12 +52,13 @@ out="${1:-$here/out/migrate_meaning}"
 bin="${INVOLVE_BIN:-$here/target/release/involve}"
 jobs="${JOBS:-$(( ($(nproc) + 1) / 2 ))}"
 subject='^involve: rung AN.6 - every scene of the repository rewritten'
-rewrite="${MIGRATE_REWRITE:-$(git log -1 --format=%H --grep="$subject")}"
-if [ -z "$rewrite" ]; then
+# oldest first; `last` is the tree every scene is read after
+read -ra rewrites <<< "${MIGRATE_REWRITE:-$(git log --reverse --format=%H --grep="$subject" | tr '\n' ' ')}"
+if [ "${#rewrites[@]}" = 0 ]; then
     echo "$0: no commit whose subject matches /$subject/ (set MIGRATE_REWRITE)" >&2
     exit 66
 fi
-base="$(git rev-parse "$rewrite^")"
+last="${rewrites[${#rewrites[@]} - 1]}"
 if [ ! -x "$bin" ]; then
     echo "$0: no binary at $bin (cargo build --release first, or set INVOLVE_BIN)" >&2
     exit 66
@@ -82,22 +86,31 @@ tag_commit="$(git rev-parse --short=12 'involve-v1.27.0^{commit}')"
 }
 rm -rf "$out"
 mkdir -p "$out/old" "$out/new" "$out/runs"
-# the scenes the rewrite changed: scene files (.json saying involve_scene) and .iscene
-git diff --name-only "$base" "$rewrite" -- '*.json' '*.iscene' |
-    while read -r f; do
-        case "$f" in
-            *.iscene) echo "$f" ;;
-            # grep -c reads the whole text: -q would close the pipe early, and
-            # pipefail would then drop a large scene for git's SIGPIPE
-            *) git cat-file -p "$rewrite:$f" | grep -c '"involve_scene"' > /dev/null && echo "$f" ;;
-        esac
-    done | sort > "$out/scenes.txt"
+# the scenes each rewrite changed: scene files (.json, .display saying
+# involve_scene) and .iscene; the old tree takes each scene's folder from
+# its own rewrite's parent, the new tree from the last rewrite
+: > "$out/scenes.txt"
+for c in "${rewrites[@]}"; do
+    git diff --name-only "$c^" "$c" -- '*.json' '*.display' '*.iscene' |
+        while read -r f; do
+            case "$f" in
+                *.iscene) echo "$f" ;;
+                # grep -c reads the whole text: -q would close the pipe early, and
+                # pipefail would then drop a large scene for git's SIGPIPE
+                *) git cat-file -p "$c:$f" | grep -c '"involve_scene"' > /dev/null && echo "$f" ;;
+            esac
+        done | sort > "$out/scenes.$c"
+    dirs="$(xargs -n1 dirname < "$out/scenes.$c" | sort -u)"
+    # shellcheck disable=SC2086
+    git archive "$c^" -- $dirs | tar -x -C "$out/old"
+    cat "$out/scenes.$c" >> "$out/scenes.txt"
+    rm "$out/scenes.$c"
+done
+sort -u -o "$out/scenes.txt" "$out/scenes.txt"
 dirs="$(xargs -n1 dirname < "$out/scenes.txt" | sort -u)"
 # shellcheck disable=SC2086
-git archive "$base" -- $dirs | tar -x -C "$out/old"
-# shellcheck disable=SC2086
-git archive "$rewrite" -- $dirs | tar -x -C "$out/new"
-echo "$(wc -l < "$out/scenes.txt") scenes; 1.27.0: $old_bin; this: $bin ($("$bin" --version | head -1))"
+git archive "$last" -- $dirs | tar -x -C "$out/new"
+echo "$(wc -l < "$out/scenes.txt") scenes in ${#rewrites[@]} rewrite commit(s); 1.27.0: $old_bin; this: $bin ($("$bin" --version | head -1))"
 
 # run_pair SCENE: both runs of one scene, and what the old text's migration drops
 run_pair() {
