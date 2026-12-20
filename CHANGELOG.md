@@ -588,6 +588,39 @@ allocations (-4.721 %). Every other budget moved by less than 1 %
 (`cargo test --release -p involve --features budgets --test budgets`):
 the baselines are not re-based.
 
+**The scale stress budgets are re-based.** The scale families' scenes
+are the same scenes, written by `scalegen` as version 19, which the new
+reader holds in fewer bytes; at the stress sizes that is 1.6e-3 to
+1.8e-3 of the peak heap, past the 1e-3 within which the stress test
+holds a run to its `at4gb.csv` row. On one stage (`/tmp/is` and ten
+digits, an empty environment, both counters), 1.27.0's binary on the
+old layout and this one on version 19:
+
+| | 1.27.0, old layout | 2.0.0, version 19 | difference |
+|---|---:|---:|---:|
+| chain 5632 `check`: heap (B) | 8,859,008,523 | 8,852,479,465 | -6,529,058 |
+| chain 5632 `run`: heap (B) | 3,654,036,500 | 3,647,507,442 | -6,529,058 |
+| chain 5632 `check`: instructions | 12,238,091,944 | 12,776,444,208 | +538,352,264 |
+| chain 5632 `run`: instructions | 2,217,654,948,055 | 2,218,217,571,304 | +562,623,249 |
+| drum 2432 `check`: heap (B) | 6,585,487,226 | 6,579,217,837 | -6,269,389 |
+| drum 2432 `run`: heap (B) | 3,757,450,152 | 3,751,180,763 | -6,269,389 |
+| drum 2432 `check`: instructions | 7,696,888,301 | 7,992,015,314 | +295,127,013 |
+| drum 2432 `run`: instructions | 9,313,896,609,851 | 9,314,205,847,467 | +309,237,616 |
+| contacts 2688 `run`: heap (B) | 3,802,207,783 | 3,799,083,891 | -3,123,892 |
+| mesh 2490368 `run`: heap (B) | 3,697,158,728 | 3,697,151,200 | -7,528 |
+
+The read (`involve check`, no step) differs by exactly the runs' heap
+difference, and by their instructions within 1e-5 of a run: the change
+is the reader's, and no step's arithmetic moved. The drum's 4.7 % fewer
+instructions than its 1.26.0 baseline came before this release (1.27.0's
+own run counts 9,313,896,609,851). The four stress rows of
+`tests/fixtures/scale/at4gb.csv` are re-measured, the `[scale.*]` heap
+and instruction baselines of `tests/budgets.toml` set to them (the
+instructions down with the measurement, so the budget guards the new
+reader's work), the limits page's four heaps follow, and the chain's
+heap exponent near its largest size is now fitted as 1.965 (1.967),
+the rows beside the stress row being 1.25.0's.
+
 ### The repository's moves
 
 One hand-edited copy of each scene, everything derived from it built
