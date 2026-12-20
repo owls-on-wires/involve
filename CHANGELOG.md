@@ -52,6 +52,49 @@ release up to 1.26.0 is at its tag; the table gives each batch's release:
 | AL | what a scene costs, measured and bounded | 1.26.0 |
 | AM | the makers' fourth round | 1.27.0 |
 
+## 2.0.0 - draft, not released
+
+A draft, written as the batch goes; the close rewrites it, with the
+format change first.
+
+### The repository's moves
+
+One hand-edited copy of each scene, everything derived from it built
+rather than committed, and folders named for what they are.  No behaviour
+changed and no golden byte moved in these moves (`regen-golden --dry-run`:
+0 of 232 digests, 0 of 32 smoke files).
+
+| Before (1.27.0) | Since 2.0.0 |
+|---|---|
+| `tests/ladders/` | `tests/cases/` ("ladder" stays the word for how a case enters) |
+| `tests/smoke/` (eight runs' outputs, seven scene copies, 3.4 MB of meshes) | `tests/golden/smoke/`: the eight runs' frozen outputs, each run's scene the golden run's of its name (`T1/spring` keeps its own); the copies and meshes are gone |
+| `tests/fit/` | `tests/fixtures/fit/` |
+| `tests/chain/` | `tests/fixtures/chain/` |
+| `tests/format/` | `tests/fixtures/format/` |
+| `tests/scale/` | `tests/fixtures/scale/` |
+| `tests/npz_variants/` | `tests/fixtures/npz_variants/` |
+| `tools/golden/` (the `involve-golden` crate, `regen-golden`) | `crates/golden/` |
+| `vscode/` | `clients/vscode/` |
+| `examples/` (eight packed showcases and `ladders/`, every case packed with its run, 15 MB) | gone: the release's examples asset is built at the release by `tools/pack_examples.sh` from `docs/examples/` and `tests/cases/`, its size cap in the script |
+| `examples/README.md` | `docs/examples.md`, packed as the asset's `README.md` |
+| `tools/run_examples.sh` | gone, with the folder it wrote |
+| the `.iscene` pack lines in `CONTRIBUTING.md` | gone: one script writes every packed file |
+| | `tests/README.md`: each entry of `tests/`, its reader and its writer, and what T1, T2 and L5 name |
+
+1.27.0's examples asset was the last to carry runs: since 2.0.0 the asset
+is the worked scenes alone, since a run's `summary.md` records its wall
+time and an asset holding runs could not be built twice to the same
+bytes.  A scene of the asset runs in seconds (`docs/examples.md` gives
+the command).
+
+The fuzz corpus is minimised with `tools/fuzz.sh --cmin` (`cargo fuzz
+cmin` per target, kept only where `cargo fuzz coverage` covers no fewer
+lines; `fuzz/README.md`, "The corpus").
+
+`CONTRIBUTING.md`'s "Layout" and `README.md`'s map of the repository are
+held to the tree by `crates/involve/tests/docs.rs`, and `tests/README.md`
+to the entries of `tests/` by `crates/involve/tests/files.rs`.
+
 ## 1.27.0 - the makers' fourth round (tag `involve-v1.27.0`, 2026-12-19)
 
 This release answers seventeen defects that makers' scenes found: a project of a hundred mechanisms ran them on 1.25.0, and each was measured again on 1.26.0 before it was changed. Fourteen are fixed and three are bounded by name (#10, #39, #40). Two of the fixes have a measured bound past which a run can still stop: a screw lowering a load heavier than its thread's Painleve mass (#35), and two faces parted by a gap at a handover (#29). Every fix has a ladder case, red on 1.26.0 and green now, or a test. The scene format stays at version 18, with no new scene field. events.csv gains one event, `push_lagged`, and two values on `friction_regularized`, `rigid_row` and `rigid_element`. `motor_stall` no longer writes `current` for a motor with no current line. No `involve limits` key was added.
