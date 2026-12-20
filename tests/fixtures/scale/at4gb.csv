@@ -34,7 +34,10 @@
 # runs differ by (chain 6,529,058 B, drum 6,269,389 B, to the byte), and
 # 1.27.0's own runs on that stage agree with the old rows within 5e-5.
 # The other rows are 1.25.0's, as above: the reader's share is under 2e-3
-# of a row, so the laws fitted over them do not move.
+# of a row, so the drum's, contacts' and mesh's fitted laws stay within
+# EXPONENT_WITHIN of the limits page; the chain's heap exponent, whose
+# stress row is its largest, moved by 2e-3 (1.967 to 1.965, limits.rs's
+# SCALE_CHAIN_HEAP_EXPONENT, the fit's 1.9654).
 family,n,frames,steps,heap_t_gmax,max_rss_kib,tool
 chain,256,2,1,11992990,-,dhat
 chain,256,2,1,11992990,19052,peakheap
