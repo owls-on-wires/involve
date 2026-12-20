@@ -35,6 +35,68 @@ pub fn ladders() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/cases")
 }
 
+/// The ladder case `case` run by the library and packed as
+/// `<dir>/<case>.isim` (rung AN.2, 2.0.0): the viewer's roots read packed
+/// runs, and since the committed `examples/ladders/` left the repository
+/// each is made here from the case's one copy, `tests/cases/<case>/`, as
+/// the viewer's tests make theirs (`crates/viewer/tests/common`): the run's
+/// two npz as `involve run` writes them, an `events.csv` with no rows and a
+/// `summary.md` with its title alone (the monitors are the CLI's; no root
+/// reader reads either), packed by the container crate as `involve pack`
+/// packs a run.
+///
+/// # Panics
+///
+/// The case is missing, does not load, does not run or cannot be packed:
+/// the root would otherwise lose a seed without a word (the owner's ruling
+/// at AN.2), so the target refuses to start, naming the case and why.
+#[must_use]
+pub fn case_isim(case: &str, dir: &Path) -> PathBuf {
+    #[expect(
+        clippy::panic,
+        reason = "a root without one of its seed runs must not start: stop at once, naming it"
+    )]
+    fn refuse(case: &str, why: &str) -> ! {
+        panic!("the fuzz root's seed run {case} (tests/cases/{case}/scene.json): {why}")
+    }
+    let scene = ladders().join(case).join("scene.json");
+    if !scene.is_file() {
+        refuse(case, "no such file");
+    }
+    let sc = involve_scene::Scene::load(&scene).unwrap_or_else(|e| refuse(case, &e.to_string()));
+    let run = involve_tendon::run(&sc, None, None).unwrap_or_else(|e| refuse(case, &e.to_string()));
+    if let Some(e) = &run.error {
+        refuse(case, &format!("the run stopped: {e:?}"));
+    }
+    let cursor = || std::io::Cursor::new(Vec::new());
+    let trajectory = involve_output::trajectory::write_trajectory(cursor(), &run)
+        .unwrap_or_else(|e| refuse(case, &e.to_string()))
+        .into_inner();
+    let tendon = involve_output::tendon::write_tendon(cursor(), &run)
+        .unwrap_or_else(|e| refuse(case, &e.to_string()))
+        .into_inner();
+    let outputs = vec![
+        ("trajectory.npz".to_string(), trajectory),
+        ("tendon.npz".to_string(), tendon),
+        (
+            "events.csv".to_string(),
+            involve_output::events::events_csv(&[]).into_bytes(),
+        ),
+        (
+            "summary.md".to_string(),
+            involve_output::events::summary_text(&[], case, &[]).into_bytes(),
+        ),
+    ];
+    let members = involve_container::scene_members_of_file(&scene)
+        .and_then(|m| {
+            involve_container::sim_members(&involve_container::default_name(&scene), m, outputs)
+        })
+        .unwrap_or_else(|e| refuse(case, &e.to_string()));
+    let file = dir.join(format!("{case}.isim"));
+    involve_container::write_run(&file, &members).unwrap_or_else(|e| refuse(case, &e.to_string()));
+    file
+}
+
 /// A scratch folder for this process (under the system's temporary
 /// folder, named by the target and the process), made on first use.
 ///
@@ -376,8 +438,9 @@ fn edit(doc: &mut Json, path: &[Step], value: &Value, names: &[String]) {
 /// the smoke spring run too, so `/api/turns?springs=1` reads a file with a
 /// spring's series and `looks=1` a scene with a spring.  Since rung J.5
 /// (1.9.0) the ladder's twist scenes alone (`/api/nodes?twists=1` lays
-/// each) and its packed `twist_statics` run (`examples/ladders/`, an
-/// `.isim` Involve wrote), whose `tendon.npz` answers `/api/turns?twists=1`.
+/// each) and its packed `twist_statics` run (an `.isim` of the case's
+/// run; since rung AN.2 [`case_isim`]'s, 1.27.0's `examples/ladders/`
+/// gone), whose `tendon.npz` answers `/api/turns?twists=1`.
 /// Since rung W.6 (1.13.0) the ladder's loop scenes alone (`fourbar`,
 /// `crank_slider`, `parallelogram`, `scissor_lift`, `toggle_clamp`:
 /// `/api/nodes?pins=1` answers each one's pins) and its packed `fourbar`
@@ -499,16 +562,11 @@ pub fn app_root() -> &'static Path {
         let dst = root.join("every_display");
         let _ = std::fs::create_dir_all(&dst);
         let _ = std::fs::copy(every.join("scene.json"), dst.join("scene.json"));
-        // a twisted run (rung J.5): the packed ladder run, a container
-        let _ = std::fs::copy(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/ladders/twist_statics.isim"),
-            root.join("twist_statics.isim"),
-        );
-        // a looped run (rung W.6): the packed ladder four-bar, a container
-        let _ = std::fs::copy(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/ladders/fourbar.isim"),
-            root.join("fourbar.isim"),
-        );
+        // a twisted run (rung J.5): the ladder run packed, a container (since
+        // rung AN.2 run here from its case, [`case_isim`]: a missing case refuses)
+        let _ = case_isim("twist_statics", &root);
+        // a looped run (rung W.6): the ladder four-bar packed, a container
+        let _ = case_isim("fourbar", &root);
         // a screw's run and a joint spring's (rung X.6): the packed ladder
         // runs, containers
         // and (rung Y.7) two contacts' runs: a point on a face, a cylinder
@@ -538,11 +596,7 @@ pub fn app_root() -> &'static Path {
             "damper_terminal",
             "bumper_settle",
         ] {
-            let _ = std::fs::copy(
-                Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join(format!("../examples/ladders/{run}.isim")),
-                root.join(format!("{run}.isim")),
-            );
+            let _ = case_isim(run, &root);
         }
         root
     })

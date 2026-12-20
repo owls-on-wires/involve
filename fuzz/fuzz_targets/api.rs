@@ -64,7 +64,7 @@
 #![no_main]
 
 use std::fmt::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use involve_scene::json::{self, Json};
@@ -157,19 +157,18 @@ fn enc(s: &str) -> String {
     o
 }
 
-/// The runners' root (rung K.7): the ladder's packed sleeve runs and its
+/// The runners' root (rung K.7): the ladder's sleeve runs, packed, and its
 /// sleeve scenes alone, copied into this process's scratch folder (the
 /// viewer only reads under a root; a copy keeps the repository out of it).
 fn runners_root() -> PathBuf {
     let root = involve_fuzz::scratch("api-runners").join("root");
     let _ = std::fs::remove_dir_all(&root);
     let _ = std::fs::create_dir_all(&root);
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    // the runs packed from their cases (rung AN.2: `involve_fuzz::case_isim`,
+    // which refuses to start without one, where the copy of 1.27.0's
+    // examples/ladders/ skipped a missing file)
     for run in ["sleeve_friction", "sleeve_strings"] {
-        let _ = std::fs::copy(
-            repo.join(format!("examples/ladders/{run}.isim")),
-            root.join(format!("{run}.isim")),
-        );
+        let _ = involve_fuzz::case_isim(run, &root);
     }
     for case in ["sleeve_friction", "sleeve_bunch", "sleeve_strings"] {
         let dst = root.join(case);
