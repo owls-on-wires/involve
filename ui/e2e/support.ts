@@ -518,6 +518,20 @@ export async function shapesServed(edit: (scene: any) => void = () => {}): Promi
  *  belt's `width`, 22-lid's force laws' `size` and `color`. */
 export const SHOWING = path.join(REPO, "ui", "e2e", "fixtures", "showing.json");
 
+/** A scene's text with `edit` applied to its parsed form, written back as JSON.
+ *  Rung AN.6 (attempt 4): a variant made by string replacement silently became
+ *  its source when the migration reformatted the file; an edit through here
+ *  throws when it changes nothing, and `edit` itself throws when the value it
+ *  replaces is not where it expects it. */
+export function editedScene(text: string, edit: (scene: Record<string, any>) => void): string {
+  const sc = JSON.parse(text) as Record<string, any>;
+  const before = JSON.stringify(sc);
+  edit(sc);
+  const after = JSON.stringify(sc, null, 1);
+  if (JSON.stringify(sc) === before) throw new Error("the scene's edit changed nothing");
+  return after;
+}
+
 /** A docs example's scene with the showing fixture's fields laid on it. */
 export function showingScene(name: string): Record<string, unknown> {
   const patch = JSON.parse(fs.readFileSync(SHOWING, "utf8")) as Record<string, Record<string, Record<string, unknown>>>;

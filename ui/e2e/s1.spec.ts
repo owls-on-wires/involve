@@ -12,7 +12,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, startServer, type Server, shoot, showView } from "./support";
+import { BINARY, OUT, REPO, editedScene, startServer, type Server, shoot, showView } from "./support";
 
 const SHOTS = path.join(OUT, "s1");
 const WORDS = "cord slips's segment 1 ran out at node 1";
@@ -26,11 +26,21 @@ test.beforeAll(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-s1-"));
   const dir = path.join(tmp, "runout");
   fs.mkdirSync(dir, { recursive: true });
-  // the docs' example with the variant's own replacement (docs/examples/3-capstan/claims.json)
-  const scene = fs
-    .readFileSync(path.join(REPO, "docs", "examples", "3-capstan", "scene.json"), "utf8")
-    .replace('"position": [0.21, 0, -0.2]', '"position": [0.205, 0, -0.2]')
-    .replace('"duration": 0.3', '"duration": 8');
+  // the docs' example with the variant's own edit (docs/examples/3-capstan/claims.json):
+  // TailB's slide moved to x 0.205 and the duration 8 s.  Rung AN.6 (attempt 4): the
+  // edit was two string replacements, and when the migration rewrote the file's
+  // formatting they matched nothing, so the "variant" ran as its source (exit 0);
+  // now each edit finds the value it replaces or throws, and the variant must
+  // differ from its source.
+  const source = fs.readFileSync(path.join(REPO, "docs", "examples", "3-capstan", "scene.json"), "utf8");
+  const scene = editedScene(source, (sc) => {
+    const tail = (sc.bodies as { name: string; position: number[] }[]).find((b) => b.name === "TailB");
+    if (!tail || tail.position[0] !== 0.21) throw new Error(`3-capstan: TailB at x 0.21 not found: ${JSON.stringify(tail)}`);
+    tail.position[0] = 0.205;
+    const sn = sc.scenario as { duration: number };
+    if (sn.duration !== 0.3) throw new Error(`3-capstan: scenario.duration ${sn.duration}, not 0.3`);
+    sn.duration = 8;
+  });
   fs.writeFileSync(path.join(dir, "runout.json"), scene);
   execFileSync(BINARY, ["pack", path.join(dir, "runout.json"), "-o", path.join(dir, "runout.iscene")], { stdio: "ignore" });
   let status = 0;
