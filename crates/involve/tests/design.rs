@@ -460,7 +460,10 @@ fn a_near_miss_at_the_top_is_refused_naming_the_field_meant() {
         for w in words {
             assert!(e.contains(w), "{what}: {w:?} not in {e}");
         }
-        assert!(!text(&o.stdout).contains("unknown field"), "{what}: no note, a refusal");
+        assert!(
+            !text(&o.stdout).contains("unknown field"),
+            "{what}: no note, a refusal"
+        );
     };
     refused(&run(&[&"check", &typo]), "check");
     refused(&run(&[&"check", &typo, &"--json"]), "check --json");
