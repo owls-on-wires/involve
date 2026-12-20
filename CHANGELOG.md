@@ -57,6 +57,537 @@ release up to 1.26.0 is at its tag; the table gives each batch's release:
 A draft, written as the batch goes; the close rewrites it, with the
 format change first.
 
+### The format's version 19: the one rewrite (rung AN.6)
+
+Every scene in the repository was rewritten by `involve migrate` (rung
+AN.5's command), and from then on the input commands refuse the earlier
+versions. The rewrite is one commit, `involve: rung AN.6 - every scene of
+the repository rewritten by involve migrate as version 19`, and a second
+pass of the same command for the design check's twelve display fixtures,
+whose files are named `scene.display` and which the first pass's list of
+`.json` files missed.
+
+- **The input commands refuse versions 1 to 18 by name.** `involve run`,
+  `check` and `pack` (a loose scene, a folder or a container; `pack
+  --no-check` too) read the scene through `Scene::load_input`,
+  `Scene::parse_input` or `Container::input_scene`, which refuse a
+  document of an earlier version at `involve_scene` before anything else
+  is read or written, with the one remedy (exit 65):
+
+  ```
+  involve run: scene.json: involve_scene: expected the scene format's version 19 (versions 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 are an earlier format, which `involve migrate` rewrites); found 11; adjust: run `involve migrate scene.json`, which rewrites the scene as version 19 and says what it dropped and moved, then give the command the migrated scene
+  ```
+
+  `involve guides` takes a mesh; the scene it builds for a shape is
+  version 19. `crates/involve/tests/fail_well.rs`'s
+  `a_scene_of_an_earlier_version_is_refused_naming_involve_migrate` holds
+  every word above for `run`, `check`, `pack` and a packed `.iscene`, and
+  that the migrated scene runs.
+- **A run's scene is read through the old reader** (decision 9): the
+  viewer, an `.isim`, the scene oracle and the tests over `reference/`
+  read any version (`Scene::load`, `Scene::parse`, `Container::scene`),
+  an old one through `involve_scene::legacy` with nothing dropped, so an
+  old run's stay keeps its column. The viewer answers a version-19 scene
+  from its old written form (`Scene::legacy_doc`), so a migrated scene's
+  responses are its old scene's, the dropped stay aside (ground rule 4);
+  the scene crate's `a_version_19_scenes_old_form_is_the_same_scene` holds
+  that form to the scene for every repository scene. The 150 frozen
+  viewer responses and the scene oracle pass unchanged. A test over
+  `reference/` that runs the binary gives it the scene's in-memory
+  migration (`crates/involve/tests/common/mod.rs`'s `current`: the old
+  reader's scene written by `Scene::to_json`, nothing dropped but the
+  particle solver's fields, the meshes named by their absolute paths, in
+  the test's scratch folder); nothing under `reference/` is written.
+- **Kept in the old format on purpose:** `reference/` (decision 9);
+  `tests/fixtures/format/every_field.json` (the format's table names the
+  old layout until AN.7 regenerates it); the scene crate's `scene_v1_*`,
+  `scene_v2_*`, `scene_v3_tendons_null*`, `scene_unicode*` and
+  `scene_v_true*` fixtures and their `.written.json` twins (they test the
+  old reader the run readers use); `fuzz/corpus/migrate` (a seed of each
+  old version, proving the refusal and the migration); and the old seeds of
+  `fuzz/corpus/scene_json`, beside which the corpus gains 223 version-19
+  seeds (each old seed `involve migrate` takes, migrated) and the 123
+  version-19 inputs the scene crate's tests pin.
+  `fuzz/scenes/every_display` is the scene crate's every-display-field
+  scene as `Scene::to_json` writes it (version 19, its stay kept, since
+  its display fields are on it). The scene generators under
+  `tests/design/` and `tests/cases/winch_stall/make_meshes.py` speak the
+  old layout and now refuse to run, saying so, until they are ported.
+
+- **What the rewrite makes visible.** Version 19's reader (rung AN.5)
+  holds a scene's top level to the format's fields, so a misspelt
+  top-level field (`desgin_check`) is now refused by name with the field
+  meant as its remedy (exit 65: "adjust: rename `desgin_check` to
+  `design_check`, or remove it"), where through 1.27.0 check and run noted
+  it and ran the scene as written (M.6); `design.rs`'s
+  `a_near_miss_at_the_top_is_refused_naming_the_field_meant` holds it, and
+  `docs/scene-format.md` still says the note until AN.7 regenerates it. A
+  field the program keeps unread must now be one the format has
+  (`files.rs`' record test keeps a `scenario.expect` entry where it kept an
+  unknown top-level field). The dropped stays had also hidden two gaps in
+  the ladder's energy walk: each slack stay added about 8.9e-14 J of
+  rounding to the floor, under which `contact_drag_held` and
+  `screw_contact_heavy` passed; with the stays gone, `held_creep` gives a
+  held contact against a driven body or a screw the creep allowance its
+  generalised mass sets (measured with the stays put back: the energy,
+  `q` and `v` arrays bit-identical at h and h/2, so the runs did not
+  change, the bound did).
+
+The rewritten scenes (349 files: the first pass's 338 less
+`tests/fixtures/format/every_field.json`, which was put back, and the
+second pass's 12), each by `target/release/involve migrate FILE`:
+
+- `docs/examples/` (23): `1-hang`, `10-spring`, `11-twisted-string`, `12-sheath`, `13-sheath-core`, `14-gearbox`, `15-linkage`, `16-lead-screw`, `17-latch`, `18-cam`, `19-arm`, `2-incline`, `20-belt`, `21-gimbal`, `22-lid`, `23-shapes`, `3-capstan`, `4-lever`, `5-drum`, `6-arm`, `7-design-check`, `8-mesh`, `9-counterweight`
+- `tests/cases/` (115): `belt_hold_slip`, `belt_ratio`, `belt_slip`, `belt_tensioner`, `bumper_settle`, `cam_lift`, `cam_liftoff`, `capstan_short_span`, `capstan_slip`, `chain_catch`, `chain_pendulum`, `chain_reactions`, `conical_pendulum`, `contact_border_drop`, `contact_coplanar_four`, `contact_coplanar_frames`, `contact_coplanar_handover`, `contact_coplanar_mixed_mu`, `contact_coplanar_twist`, `contact_detent`, `contact_dog_catch`, `contact_drag_held`, `contact_driven_slip`, `contact_handover_hinged`, `contact_journal`, `contact_latch`, `contact_latch_trip`, `contact_lever_drag`, `contact_lever_hold`, `contact_pin_slot`, `contact_snap`, `contact_touch_no_load`, `cordless_driven_arm`, `cordless_spring_pendulum`, `counterweight_lid`, `coupling_arm`, `coupling_backdrive`, `coupling_backlash`, `coupling_brake_rest`, `coupling_catch_loss`, `coupling_hoist`, `coupling_idle_band`, `coupling_lossy_drag_reversal`, `coupling_rack`, `coupling_train`, `coupling_worm`, `crank_slider`, `damped_catch`, `damped_hang`, `damper_terminal`, `dead_point_rub`, `determined_pair_at_bound`, `determined_rest_fine_step`, `drawer_slide`, `drive_drag`, `dropped_part`, `escapement_catch`, `escapement_strike`, `fourbar`, `fourbar_drag`, `free_drop`, `friction_handover`, `friction_tackle`, `gimbal`, `gimbal_angles`, `handover_corner`, `hinge_lever`, `law_fine_step`, `law_gear_steady`, `law_open_reach_halved`, `law_pawl_recatch`, `law_pin_lay`, `law_seated_drift`, `law_wedge`, `law_wedge_lock`, `law_wedge_smooth`, `living_hinge`, `loaded_wrap`, `magnet_latch`, `parallelogram`, `pendulum_drag`, `pin_friction`, `post_wrap`, `ratchet_clicks`, `ratchet_clicks_mu`, `ratchet_clicks_tenth`, `ratchet_hold`, `scissor_lift`, `screw_contact_heavy`, `screw_lift`, `screw_lock`, `sleeve_bunch`, `sleeve_friction`, `sleeve_strings`, `slide_pressed`, `soft_cup`, `soft_jam`, `spring_cord`, `spring_preload`, `spring_ring`, `spring_slip`, `spring_stop`, `spun_shaft`, `static_incline`, `tackle`, `thread_pushed`, `toggle_clamp`, `torsion_lid`, `torsion_swing`, `twist_actuator`, `twist_statics`, `twist_stroke`, `twist_swing`, `winch_stall`, `world_reactions`
+- `tests/design/` (120): `belt/frictionless`, `belt/near`, `belt/past`, `belt/slack`, `belt/slipping`, `belt/toothed`, `belt/within`, `bend_radius/at_declared`, `bend_radius/at_default`, `bend_radius/below_declared`, `bend_radius/below_default`, `capstan/high`, `capstan/within`, `contact/beside`, `contact/coplanar_four`, `contact/coplanar_three`, `contact/dog_carried_away`, `contact/dog_carried_in`, `contact/dog_carried_short`, `contact/dog_laid_in`, `contact/friction_face_one`, `contact/friction_faces`, `contact/handover`, `contact/handover_tilted`, `contact/on_edge`, `contact/past`, `contact/seated`, `cord_clearance/acknowledged`, `cord_clearance/clear`, `cord_clearance/near`, `cord_clearance/touch`, `display/module_fit (scene.display)`, `display/module_off (scene.display)`, `display/pin_fit (scene.display)`, `display/pin_off (scene.display)`, `display/radii_fit (scene.display)`, `display/radii_off (scene.display)`, `display/screw_inside (scene.display)`, `display/screw_outside (scene.display)`, `display/shape_fit (scene.display)`, `display/shape_off (scene.display)`, `display/teeth_fit (scene.display)`, `display/teeth_off (scene.display)`, `drum_capacity/past_anchor`, `drum_capacity/to_anchor`, `force/bumper_compressed`, `force/bumper_touching`, `force/gate_on_rest`, `force/lid_holds`, `force/lid_weak`, `force/magnet_balance`, `force/magnet_holds`, `force/magnet_past_balance`, `force/magnet_rounded_holds`, `force/magnet_touching_holds`, `force/magnet_touching_weak`, `force/magnet_weak`, `free_body/floating`, `free_body/held`, `free_body/loose`, `free_body/motor_table`, `free_body/on_magnet`, `law/closed_beside`, `law/closed_beside_open`, `law/holding`, `law/holding_jam`, `law/holding_jam_mu0`, `law/jam`, `law/jam_clear`, `law/jam_down`, `law/liftoff`, `law/liftoff_under`, `law/overshoot`, `law/overshoot_linear`, `law/past`, `law/past_seated`, `pin/closed`, `pin/law/closed`, `pin/law/driven`, `pin/law/open`, `pin/load/past`, `pin/load/share`, `pin/load/under_share`, `pin/load/within`, `pin/open`, `plausible/dense`, `plausible/tungsten`, `singular/dead_friction`, `singular/dead_friction_mu0`, `singular/dead_friction_past`, `singular/near`, `singular/short`, `singular/toggle`, `spring/above_solid`, `spring/below_solid`, `spring/past`, `spring/wire_half`, `spring/wire_under_half`, `spring/within`, `stop/beside`, `stop/carried_past`, `stop/carried_seated`, `stop/overlapping`, `stop/past`, `stop/seated`, `twist/past`, `twist/taut`, `twist/within`, `units/gravity`, `units/gravity_near`, `via_angle/fold`, `via_angle/hairpin`, `via_angle/slight`, `via_angle/turning`, `wrap_angle/crossed`, `wrap_angle/enough`, `wrap_angle/inside`, `wrap_angle/outside`, `wrap_angle/small`, `wrap_angle/uncrossed`
+- `tests/golden/` (59): `L5/cycle`, `L5/cycle_down`, `L5/cycle_h0.5ms`, `L5/cycle_horizontal`, `L5/cycles3`, `L5/cycles3_h0.5ms`, `L5/push`, `L5/push_lock_shim`, `L5/push_mu0`, `L5/stroke`, `L5/stroke_lock_shim`, `L5/sweep_mu0.05`, `L5/sweep_mu0.06`, `L5/sweep_mu0.07`, `L5/sweep_mu0.08`, `L5/sweep_mu0.09`, `L5/sweep_mu0.1`, `L5/sweep_mu0.11`, `L5/sweep_mu0.12`, `L5/sweep_mu0.13`, `L5/sweep_mu0.14`, `L5/sweep_mu0.15`, `T1/capstan_120_mu0.1_x0.99`, `T1/capstan_120_mu0.1_x1.01`, `T1/capstan_120_mu0.3_x0.99`, `T1/capstan_120_mu0.3_x1.01`, `T1/capstan_180_mu0.1_x0.99`, `T1/capstan_180_mu0.1_x1.01`, `T1/capstan_180_mu0.3_x0.99`, `T1/capstan_180_mu0.3_x1.01`, `T1/capstan_540_mu0.1_x0.99`, `T1/capstan_540_mu0.1_x1.01`, `T1/capstan_540_mu0.3_x0.99`, `T1/capstan_540_mu0.3_x1.01`, `T1/drum_p0mm`, `T1/drum_p1.2mm`, `T1/faults`, `T1/hang_down`, `T1/hang_oblique`, `T1/hang_sideways`, `T1/step_capstan_x0.5`, `T1/step_capstan_x2`, `T1/step_drum_x0.5`, `T1/step_drum_x2`, `T1/step_hang_x0.5`, `T1/step_hang_x2`, `T1/step_stop_x0.5`, `T1/step_stop_x2`, `T1/step_tackle_x0.5`, `T1/step_tackle_x2`, `T1/step_work_x0.5`, `T1/step_work_x2`, `T1/stop`, `T1/tackle_mu0`, `T1/tackle_mu0.2`, `T1/work`, `T2/r4_broken`, `T2/r4_stroke`, `budget_cord_chain`
+- `tests/fixtures/` (2): `chain/moved_start.json`, `chain/two_link.json`
+- `fuzz/scenes/` (1): `every_display`
+- `ui/e2e/fixtures/` (13): `capstan.iscene`, `carriage.iscene`, `colour.json`, `counterweight.iscene`, `elbow.iscene`, `faults.iscene`, `issue-0002-minimal.iscene`, `relay.iscene`, `shapes.json`, `spring.json`, `tackle.iscene`, `turning.json`, `winch.iscene`
+- `crates/` (16): `involve/tests/reactions/triage-0020-minimal-chained-slide.iscene`, `involve/tests/reactions/triage-0020-minimal.iscene`, `involve/tests/stall/worm_overhauled.json`, `scene/tests/fixtures/belt_scene.json`, `scene/tests/fixtures/forces_scene.json`, `scene/tests/fixtures/joints_scene.json`, `scene/tests/fixtures/loop_scene.json`, `scene/tests/fixtures/stop_scene.json`, `scene/tests/fixtures/twist_scene.json`, `scene/tests/fixtures/walk4_slide_mu.json`, `tendon/tests/laws/triage-0016-probe.json`, `tendon/tests/laws/triage-0017-minimal.json`, `tendon/tests/reach/triage-0018-minimal.json`, `tendon/tests/reach/triage-0018-scene.json`, `tendon/tests/reactions/triage-0020-minimal-chained-slide.json`, `tendon/tests/reactions/triage-0020-minimal.json`
+
+The scenes quoted in Rust string literals were rewritten as version 19
+by hand, section by section, every element kept (a stay and its anchor
+too, so no index a test asserts moves): the tendon crate's 77, the
+monitors, output, design and viewer crates' 24, and those the involve
+crate's tests hand to the binary. Left in the old layout, each because
+version 19 refuses or does not have what it holds: scenes of bodies alone
+(`involve guides`' own scene for a shape, `crates/monitors/src/fit.rs`'s
+for pasted guides, three shape-inertia tests in `crates/design`, one in
+`crates/monitors/src/check.rs`), the particle solver's fields
+(`refusal_form.rs`'s particle cap, `deflection.rs`, `path_safety.rs`,
+`fit_ladder.rs`'s spacing), and the tests of the old reader and of the
+migration themselves (`crates/scene/tests`, `level_t.rs`'s version-2
+scene). The involve crate's `docs_model.rs` builds 33 of its scenes in
+the old layout and writes each as version 19 (`Scene::to_json`) before the
+binary reads it.
+
+**The meaning kept.** `tools/migrate_meaning.sh` runs each scene a
+rewrite commit changed twice, the text before it on 1.27.0's binary and
+the text after on this one, in two trees with the same relative paths, and
+compares the runs: byte-identical `tendon.npz`, `trajectory.npz` and
+`events.csv` where nothing was dropped; where a stay was dropped, every
+remaining array equal within the scene's `newton_tol` (entries matched by
+the name the outputs' meta gives them), `events.csv` the same once the
+stay's own rows are out, and the arrays the stay itself entered reconciled
+to its own terms: `energy`'s `elastic` and `start` less its strain energy
+(half the tension times the stretch, from the old run's `tension`,
+`length` and `rest`), `reaction_force` on the bodies it ties less its pull
+(its pulls summing to nothing, an end's pull its segment's tension), and
+`reaction_moment` differing only on those bodies. A taut stay (the
+contact cases' `tie`, 0.3 N of pretension between `Frame` and `Plate`) is
+the only kind that moves an array beyond the motion's: 0.0035 J of strain
+energy and 0.227 N of reaction on the two fixed bodies, both exactly its
+own. Its print:
+
+```
+350 scenes: 350 kept their meaning (158 lost a stay; 38 refused or failed alike by both; 2 run only by 2.0.0, having no cord), 0 did not
+```
+
+The 38 are refused, or stopped, by both binaries in the same words (a
+case of a refusal, a stall by design, a fixture whose meshes live
+elsewhere); the 2 are AN.4's `cordless_*` cases, which 1.27.0 refuses for
+having no cord. The 350 are the 349 above and `every_field.json` as the first pass
+migrated it. The table, one row a scene:
+
+<details><summary>tools/migrate_meaning.sh's table</summary>
+
+| Scene | From version | Dropped | tendon.npz | trajectory.npz | events.csv | Meaning |
+|---|---:|---|---|---|---|---|
+| `crates/involve/tests/reactions/triage-0020-minimal-chained-slide.iscene` | 16 | stay `tie` | within newton_tol | within newton_tol | identical | kept |
+| `crates/involve/tests/reactions/triage-0020-minimal.iscene` | 16 | stay `tie` | within newton_tol | within newton_tol | identical | kept |
+| `crates/involve/tests/stall/worm_overhauled.json` | 16 | stay `stay`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | refused by both (exit 1), in the same words |
+| `crates/scene/tests/fixtures/belt_scene.json` | 14 | nothing | identical | identical | identical | kept |
+| `crates/scene/tests/fixtures/forces_scene.json` | 16 | stay `tie`, body `Anchor` | within newton_tol | within newton_tol | identical | refused by both (exit 1), in the same words |
+| `crates/scene/tests/fixtures/joints_scene.json` | 15 | nothing | identical | identical | identical | kept |
+| `crates/scene/tests/fixtures/loop_scene.json` | 9 | stay `cord`, body `Frame` | - | - | - | refused by both (exit 65), in the same words |
+| `crates/scene/tests/fixtures/stop_scene.json` | 3 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `crates/scene/tests/fixtures/twist_scene.json` | 6 | nothing | identical | identical | identical | kept |
+| `crates/scene/tests/fixtures/walk4_slide_mu.json` | 3 | nothing | identical | identical | identical | kept |
+| `crates/tendon/tests/laws/triage-0016-probe.json` | 16 | nothing | identical | identical | identical | kept |
+| `crates/tendon/tests/laws/triage-0017-minimal.json` | 16 | stay `stay`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `crates/tendon/tests/reach/triage-0018-minimal.json` | 16 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `crates/tendon/tests/reach/triage-0018-scene.json` | 16 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `crates/tendon/tests/reactions/triage-0020-minimal-chained-slide.json` | 16 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `crates/tendon/tests/reactions/triage-0020-minimal.json` | 16 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `docs/examples/10-spring/scene.json` | 4 | nothing | identical | identical | identical | kept |
+| `docs/examples/11-twisted-string/scene.json` | 6 | nothing | identical | identical | identical | kept |
+| `docs/examples/12-sheath/scene.json` | 6 | nothing | identical | identical | identical | kept |
+| `docs/examples/13-sheath-core/scene.json` | 7 | nothing | identical | identical | identical | kept |
+| `docs/examples/14-gearbox/scene.json` | 8 | stay `stay`, body `Frame`, body `Bracket` | within newton_tol | within newton_tol | identical | kept |
+| `docs/examples/15-linkage/scene.json` | 9 | stay `stay`, body `Frame`, body `Bracket` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `docs/examples/16-lead-screw/scene.json` | 10 | stay `stay`, body `Frame`, body `Bracket` | within newton_tol | within newton_tol | identical | kept |
+| `docs/examples/17-latch/scene.json` | 11 | stay `stay`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `docs/examples/18-cam/scene.json` | 12 | stay `stay`, body `Bracket` | within newton_tol | within newton_tol | identical | kept |
+| `docs/examples/19-arm/scene.json` | 13 | stay `stay`, body `Frame`, body `Post` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `docs/examples/1-hang/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `docs/examples/20-belt/scene.json` | 14 | nothing | identical | identical | identical | kept |
+| `docs/examples/21-gimbal/scene.json` | 15 | nothing | identical | identical | identical | kept |
+| `docs/examples/22-lid/scene.json` | 16 | stay `stay`, body `Box`, body `Bracket` | within newton_tol | within newton_tol | identical | kept |
+| `docs/examples/23-shapes/scene.json` | 17 | nothing | identical | identical | identical | kept |
+| `docs/examples/2-incline/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `docs/examples/3-capstan/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `docs/examples/4-lever/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `docs/examples/5-drum/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `docs/examples/6-arm/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `docs/examples/7-design-check/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `docs/examples/8-mesh/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `docs/examples/9-counterweight/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `fuzz/scenes/every_display/scene.json` | 17 | stay `sheath` | - | - | - | refused by both (exit 65), in the same words |
+| `tests/cases/belt_hold_slip/scene.json` | 16 | nothing | identical | identical | identical | kept |
+| `tests/cases/belt_ratio/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/cases/belt_slip/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/cases/belt_tensioner/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/cases/bumper_settle/scene.json` | 3 | stay `tie`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/cam_liftoff/scene.json` | 3 | stay `tie`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/cam_lift/scene.json` | 3 | stay `tie`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/capstan_short_span/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/cases/capstan_slip/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/cases/chain_catch/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/cases/chain_pendulum/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/cases/chain_reactions/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/cases/conical_pendulum/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/cases/contact_border_drop/scene.json` | 16 | stay `tie`, body `Frame` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/contact_coplanar_four/scene.json` | 16 | stay `dummy`, body `Frame` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/cases/contact_coplanar_frames/scene.json` | 16 | stay `dummy`, body `Frame` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/cases/contact_coplanar_handover/scene.json` | 16 | stay `tie` | within newton_tol, energy, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/cases/contact_coplanar_mixed_mu/scene.json` | 16 | stay `dummy`, body `Frame` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/cases/contact_coplanar_twist/scene.json` | 16 | stay `dummy` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/contact_detent/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/contact_dog_catch/scene.json` | 16 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/cases/contact_drag_held/scene.json` | 16 | stay `stay`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/contact_driven_slip/scene.json` | 17 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/contact_handover_hinged/scene.json` | 16 | stay `tie`, body `Post` | within newton_tol, energy, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/cases/contact_journal/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/contact_latch/scene.json` | 3 | stay `tie`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/contact_latch_trip/scene.json` | 16 | nothing | identical | identical | identical | kept |
+| `tests/cases/contact_lever_drag/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/contact_lever_hold/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/contact_pin_slot/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/contact_snap/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/contact_touch_no_load/scene.json` | 17 | stay `stay`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/cordless_driven_arm/scene.json` | 3 | nothing | - | - | - | 1.27.0 refuses a scene with no cord, which 2.0.0 runs (rung AN.4) |
+| `tests/cases/cordless_spring_pendulum/scene.json` | 3 | nothing | - | - | - | 1.27.0 refuses a scene with no cord, which 2.0.0 runs (rung AN.4) |
+| `tests/cases/counterweight_lid/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/cases/coupling_arm/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/cases/coupling_backdrive/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/coupling_backlash/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/coupling_brake_rest/scene.json` | 16 | stay `stay`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/coupling_catch_loss/scene.json` | 16 | stay `stay`, body `Frame`, body `Bracket` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/coupling_hoist/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/coupling_idle_band/scene.json` | 16 | stay `stay`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/coupling_lossy_drag_reversal/scene.json` | 16 | stay `stay`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | refused by both (exit 1), in the same words |
+| `tests/cases/coupling_rack/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/coupling_train/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/coupling_worm/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/crank_slider/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/cases/damped_catch/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/cases/damped_hang/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/cases/damper_terminal/scene.json` | 3 | stay `tie`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/dead_point_rub/scene.json` | 16 | stay `stay`, body `Frame` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/cases/determined_pair_at_bound/scene.json` | 16 | stay `stay`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/cases/determined_rest_fine_step/scene.json` | 17 | stay `stay`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/drawer_slide/scene.json` | 3 | stay `frame`, body `Post` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/drive_drag/scene.json` | 16 | stay `stay`, body `Frame`, body `Post` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/dropped_part/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/cases/escapement_catch/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/escapement_strike/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/fourbar_drag/scene.json` | 16 | stay `stay`, body `Frame`, body `Post` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/cases/fourbar/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/cases/free_drop/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/cases/friction_handover/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/cases/friction_tackle/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/cases/gimbal_angles/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/cases/gimbal/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/cases/handover_corner/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/cases/hinge_lever/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/cases/law_fine_step/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/law_gear_steady/scene.json` | 16 | nothing | identical | identical | identical | kept |
+| `tests/cases/law_open_reach_halved/scene.json` | 17 | stay `tie`, body `Frame` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/law_pawl_recatch/scene.json` | 16 | nothing | identical | identical | identical | kept |
+| `tests/cases/law_pin_lay/scene.json` | 16 | stay `stay`, body `Frame`, body `Post` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/cases/law_seated_drift/scene.json` | 17 | stay `tie`, body `Frame` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/law_wedge_lock/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/law_wedge/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/law_wedge_smooth/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/living_hinge/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/cases/loaded_wrap/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/cases/magnet_latch/scene.json` | 3 | stay `tie`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/parallelogram/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/cases/pendulum_drag/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/pin_friction/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/cases/post_wrap/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/cases/ratchet_clicks_mu/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/ratchet_clicks/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/ratchet_clicks_tenth/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/ratchet_hold/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/scissor_lift/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/cases/screw_contact_heavy/scene.json` | 16 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/screw_lift/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/screw_lock/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/sleeve_bunch/scene.json` | 6 | nothing | identical | identical | identical | kept |
+| `tests/cases/sleeve_friction/scene.json` | 6 | nothing | identical | identical | identical | kept |
+| `tests/cases/sleeve_strings/scene.json` | 6 | nothing | identical | identical | identical | kept |
+| `tests/cases/slide_pressed/scene.json` | 16 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/soft_cup/scene.json` | 16 | stay `tie`, body `Frame` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/cases/soft_jam/scene.json` | 16 | stay `stay`, body `Frame`, body `Bracket` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/spring_cord/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/cases/spring_preload/scene.json` | 3 | stay `frame`, body `Top`, body `Frame` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/spring_ring/scene.json` | 3 | stay `frame`, body `Post` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/spring_slip/scene.json` | 3 | stay `frame`, body `Post` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/spring_stop/scene.json` | 3 | stay `frame`, body `Top` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/spun_shaft/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/cases/static_incline/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/cases/tackle/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/cases/thread_pushed/scene.json` | 16 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/toggle_clamp/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/cases/torsion_lid/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/torsion_swing/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/cases/twist_actuator/scene.json` | 6 | nothing | identical | identical | identical | kept |
+| `tests/cases/twist_statics/scene.json` | 6 | nothing | identical | identical | identical | kept |
+| `tests/cases/twist_stroke/scene.json` | 6 | nothing | identical | identical | identical | kept |
+| `tests/cases/twist_swing/scene.json` | 6 | nothing | identical | identical | identical | kept |
+| `tests/cases/winch_stall/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/cases/world_reactions/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/belt/frictionless/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/belt/near/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/belt/past/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/belt/slack/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/belt/slipping/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/belt/toothed/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/belt/within/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/bend_radius/at_declared/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/bend_radius/at_default/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/bend_radius/below_declared/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/bend_radius/below_default/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/capstan/high/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/capstan/within/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/contact/beside/scene.json` | 11 | nothing | identical | identical | identical | kept |
+| `tests/design/contact/coplanar_four/scene.json` | 16 | stay `dummy` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/contact/coplanar_three/scene.json` | 16 | stay `dummy` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/contact/dog_carried_away/scene.json` | 16 | stay `stay` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/contact/dog_carried_in/scene.json` | 16 | stay `stay` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/contact/dog_carried_short/scene.json` | 16 | stay `stay` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/contact/dog_laid_in/scene.json` | 16 | stay `stay` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/contact/friction_face_one/scene.json` | 16 | stay `tie` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/contact/friction_faces/scene.json` | 16 | stay `tie` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/contact/handover/scene.json` | 16 | stay `tie` | within newton_tol, energy, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/design/contact/handover_tilted/scene.json` | 16 | stay `tie` | within newton_tol, energy, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/design/contact/on_edge/scene.json` | 11 | nothing | identical | identical | identical | kept |
+| `tests/design/contact/past/scene.json` | 11 | nothing | identical | identical | identical | kept |
+| `tests/design/contact/seated/scene.json` | 11 | nothing | identical | identical | identical | kept |
+| `tests/design/cord_clearance/acknowledged/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/cord_clearance/clear/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/cord_clearance/near/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/cord_clearance/touch/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/display/module_fit/scene.display` | 17 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/design/display/module_off/scene.display` | 17 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/design/display/pin_fit/scene.display` | 17 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/design/display/pin_off/scene.display` | 17 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/design/display/radii_fit/scene.display` | 17 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/display/radii_off/scene.display` | 17 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/display/screw_inside/scene.display` | 17 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/display/screw_outside/scene.display` | 17 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/display/shape_fit/scene.display` | 17 | nothing | identical | identical | identical | kept |
+| `tests/design/display/shape_off/scene.display` | 17 | nothing | identical | identical | identical | kept |
+| `tests/design/display/teeth_fit/scene.display` | 17 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/display/teeth_off/scene.display` | 17 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/drum_capacity/past_anchor/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/drum_capacity/to_anchor/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/force/bumper_compressed/scene.json` | 3 | stay `tie`, body `Anchor` | - | - | - | refused by both (exit 65), in the same words |
+| `tests/design/force/bumper_touching/scene.json` | 3 | stay `tie`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/force/gate_on_rest/scene.json` | 16 | stay `stay` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/force/lid_holds/scene.json` | 3 | stay `tie`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/force/lid_weak/scene.json` | 3 | stay `tie`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/force/magnet_balance/scene.json` | 3 | stay `tie`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/force/magnet_holds/scene.json` | 3 | stay `tie`, body `Anchor` | within newton_tol | within newton_tol | identical | refused by both (exit 1), in the same words |
+| `tests/design/force/magnet_past_balance/scene.json` | 3 | stay `tie`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/force/magnet_rounded_holds/scene.json` | 3 | stay `tie`, body `Anchor` | within newton_tol | within newton_tol | identical | refused by both (exit 1), in the same words |
+| `tests/design/force/magnet_touching_holds/scene.json` | 3 | stay `tie`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/force/magnet_touching_weak/scene.json` | 3 | stay `tie`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/force/magnet_weak/scene.json` | 3 | stay `tie`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/free_body/floating/scene.json` | 15 | nothing | identical | identical | identical | kept |
+| `tests/design/free_body/held/scene.json` | 15 | nothing | identical | identical | identical | kept |
+| `tests/design/free_body/loose/scene.json` | 15 | nothing | identical | identical | identical | kept |
+| `tests/design/free_body/motor_table/scene.json` | 16 | stay `stay` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/free_body/on_magnet/scene.json` | 16 | stay `cord`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/design/law/closed_beside_open/scene.json` | 16 | stay `tie`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/law/closed_beside/scene.json` | 16 | stay `tie`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/law/holding_jam_mu0/scene.json` | 16 | stay `stay` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/law/holding_jam/scene.json` | 16 | stay `stay` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/law/holding/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/law/jam_clear/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/law/jam_down/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/law/jam/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/law/liftoff/scene.json` | 3 | stay `tie`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/law/liftoff_under/scene.json` | 3 | stay `tie`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/law/overshoot_linear/scene.json` | 3 | stay `tie`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/law/overshoot/scene.json` | 3 | stay `tie`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/law/past/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/law/past_seated/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/pin/closed/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | refused by both (exit 1), in the same words |
+| `tests/design/pin/law/closed/scene.json` | 16 | stay `stay`, body `Frame`, body `Post` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/design/pin/law/driven/scene.json` | 16 | stay `stay`, body `Frame`, body `Post` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/design/pin/law/open/scene.json` | 16 | stay `stay`, body `Frame`, body `Post` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/design/pin/load/past/scene.json` | 3 | stay `cord`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/design/pin/load/share/scene.json` | 3 | stay `cord`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/design/pin/load/under_share/scene.json` | 3 | stay `cord`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/design/pin/load/within/scene.json` | 3 | stay `cord`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/design/pin/open/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | refused by both (exit 1), in the same words |
+| `tests/design/plausible/dense/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/plausible/tungsten/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/singular/dead_friction_mu0/scene.json` | 16 | stay `stay` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/singular/dead_friction_past/scene.json` | 16 | stay `stay` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/singular/dead_friction/scene.json` | 16 | stay `stay` | within newton_tol | within newton_tol | identical | kept |
+| `tests/design/singular/near/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/design/singular/short/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/design/singular/toggle/scene.json` | 3 | stay `tie`, body `Frame`, body `Anchor` | within newton_tol, reaction_force, reaction_moment less the stay's own terms | within newton_tol | identical | kept |
+| `tests/design/spring/above_solid/scene.json` | 5 | nothing | identical | identical | identical | kept |
+| `tests/design/spring/below_solid/scene.json` | 5 | nothing | identical | identical | identical | kept |
+| `tests/design/spring/past/scene.json` | 4 | nothing | identical | identical | identical | kept |
+| `tests/design/spring/wire_half/scene.json` | 5 | nothing | identical | identical | identical | kept |
+| `tests/design/spring/wire_under_half/scene.json` | 5 | nothing | identical | identical | identical | kept |
+| `tests/design/spring/within/scene.json` | 4 | nothing | identical | identical | identical | kept |
+| `tests/design/stop/beside/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/stop/carried_past/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/stop/carried_seated/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/stop/overlapping/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/stop/past/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/stop/seated/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/twist/past/scene.json` | 6 | nothing | identical | identical | identical | kept |
+| `tests/design/twist/taut/scene.json` | 6 | nothing | identical | identical | identical | kept |
+| `tests/design/twist/within/scene.json` | 6 | nothing | identical | identical | identical | kept |
+| `tests/design/units/gravity_near/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/units/gravity/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/via_angle/fold/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/via_angle/hairpin/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/via_angle/slight/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/via_angle/turning/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/wrap_angle/crossed/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/wrap_angle/enough/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/wrap_angle/inside/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/wrap_angle/outside/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/wrap_angle/small/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/design/wrap_angle/uncrossed/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/fixtures/chain/moved_start.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/fixtures/chain/two_link.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/fixtures/format/every_field.json` | 3 | nothing | - | - | - | refused by both (exit 65), the words differ |
+| `tests/golden/budget_cord_chain/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/L5/cycle_down/scene.json` | 3 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `tests/golden/L5/cycle_h0.5ms/scene.json` | 3 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `tests/golden/L5/cycle_horizontal/scene.json` | 3 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `tests/golden/L5/cycles3_h0.5ms/scene.json` | 3 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `tests/golden/L5/cycles3/scene.json` | 3 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `tests/golden/L5/cycle/scene.json` | 3 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `tests/golden/L5/push_lock_shim/scene.json` | 3 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `tests/golden/L5/push_mu0/scene.json` | 3 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `tests/golden/L5/push/scene.json` | 3 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `tests/golden/L5/stroke_lock_shim/scene.json` | 3 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `tests/golden/L5/stroke/scene.json` | 3 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `tests/golden/L5/sweep_mu0.05/scene.json` | 3 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `tests/golden/L5/sweep_mu0.06/scene.json` | 3 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `tests/golden/L5/sweep_mu0.07/scene.json` | 3 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `tests/golden/L5/sweep_mu0.08/scene.json` | 3 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `tests/golden/L5/sweep_mu0.09/scene.json` | 3 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `tests/golden/L5/sweep_mu0.11/scene.json` | 3 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `tests/golden/L5/sweep_mu0.12/scene.json` | 3 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `tests/golden/L5/sweep_mu0.13/scene.json` | 3 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `tests/golden/L5/sweep_mu0.14/scene.json` | 3 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `tests/golden/L5/sweep_mu0.15/scene.json` | 3 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `tests/golden/L5/sweep_mu0.1/scene.json` | 3 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `tests/golden/T1/capstan_120_mu0.1_x0.99/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/capstan_120_mu0.1_x1.01/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/capstan_120_mu0.3_x0.99/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/capstan_120_mu0.3_x1.01/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/capstan_180_mu0.1_x0.99/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/capstan_180_mu0.1_x1.01/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/capstan_180_mu0.3_x0.99/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/capstan_180_mu0.3_x1.01/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/capstan_540_mu0.1_x0.99/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/capstan_540_mu0.1_x1.01/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/capstan_540_mu0.3_x0.99/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/capstan_540_mu0.3_x1.01/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/drum_p0mm/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/drum_p1.2mm/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/faults/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/hang_down/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/hang_oblique/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/hang_sideways/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/step_capstan_x0.5/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/step_capstan_x2/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/step_drum_x0.5/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/step_drum_x2/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/step_hang_x0.5/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/step_hang_x2/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/step_stop_x0.5/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/step_stop_x2/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/step_tackle_x0.5/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/step_tackle_x2/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/step_work_x0.5/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/step_work_x2/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/stop/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/tackle_mu0.2/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/tackle_mu0/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T1/work/scene.json` | 3 | nothing | identical | identical | identical | kept |
+| `tests/golden/T2/r4_broken/scene.json` | 3 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `tests/golden/T2/r4_stroke/scene.json` | 3 | nothing | - | - | - | refused by both (exit 65), in the same words |
+| `ui/e2e/fixtures/capstan.iscene` | 3 | nothing | identical | identical | identical | kept |
+| `ui/e2e/fixtures/carriage.iscene` | 3 | nothing | identical | identical | identical | kept |
+| `ui/e2e/fixtures/colour.json` | 5 | stay `frame`, body `Top` | within newton_tol | within newton_tol | identical | kept |
+| `ui/e2e/fixtures/counterweight.iscene` | 3 | nothing | identical | identical | identical | kept |
+| `ui/e2e/fixtures/elbow.iscene` | 3 | nothing | identical | identical | identical | kept |
+| `ui/e2e/fixtures/faults.iscene` | 3 | nothing | identical | identical | identical | kept |
+| `ui/e2e/fixtures/issue-0002-minimal.iscene` | 4 | nothing | identical | identical | identical | kept |
+| `ui/e2e/fixtures/relay.iscene` | 3 | nothing | identical | identical | identical | kept |
+| `ui/e2e/fixtures/shapes.json` | 17 | nothing | identical | identical | identical | kept |
+| `ui/e2e/fixtures/spring.json` | 4 | stay `frame`, body `Top` | within newton_tol | within newton_tol | identical | kept |
+| `ui/e2e/fixtures/tackle.iscene` | 3 | nothing | identical | identical | identical | kept |
+| `ui/e2e/fixtures/turning.json` | 17 | nothing | identical | identical | identical | kept |
+| `ui/e2e/fixtures/winch.iscene` | 3 | nothing | identical | identical | identical | kept |
+
+</details>
+
+**The goldens.** No golden scene had a stay, so no golden byte moves:
+`regen-golden --dry-run` on the rewritten tree (`cargo run --release -p
+involve-golden --bin regen-golden -- --dry-run`, run in a clean checkout of the rewritten tree; its scratch paths shown from the checkout's root):
+
+```
+regen-golden: rung (none given: a dry run), binary target/release/involve (04a8f563c63f), 58 golden runs in 18.6 s, 8 smoke runs in 0.8 s
+cause: (none given: a dry run)
+before: no previous outputs (--before DIR names them); the digests' move alone
+  the digests file's entries that change: 0 of 232 (old binary_commit ed897f57be80, new 04a8f563c63f)
+the smoke subset (tests/golden/smoke/, against its committed files)
+  T1/capstan_180_mu0.3_x1.01   -                        q         0  tension         0  steps 2500, halved 0, Newton 5000
+  T1/drum_p1.2mm               -                        q         0  tension         0  steps 4500, halved 0, Newton 8914
+  T1/faults                    -                        q         0  tension         0  steps 200, halved 0, Newton 401
+  T1/hang_down                 -                        q         0  tension         0  steps 3000, halved 0, Newton 4915
+  T1/spring                    -                        q         0  tension         0  steps 10000, halved 0, Newton 11471
+  T1/stop                      -                        q         0  tension         0  steps 2000, halved 0, Newton 2004
+  T2/r4_broken                 -                        q         0  tension         0  steps 25, halved 0, Newton 42
+  T2/r4_stroke                 -                        q         0  tension         0  steps 2425, halved 0, Newton 7369
+  moved: 0 of 32 files
+dry run: nothing written (the outputs are in out/golden/04a8f563c63f)
+```
+
+**The budgets.** One budgeted scene lost a stay: the `contact` budget's
+`tests/cases/contact_coplanar_mixed_mu`, whose bare `dummy` stay and the
+`Frame` only it named were dropped. Its run costs 3.2 % fewer
+instructions, the stay's two nodes no longer in the Newton solve
+(callgrind's `Collected`, one binary in one stage, `--quiet --no-check
+--no-pack`):
+
+| `contact_coplanar_mixed_mu` | instructions |
+|---|---:|
+| before: the stay and `Frame` put back | 23,161,489,320 |
+| after: the scene as migrated | 22,418,112,419 |
+
+The budget test on the rewritten tree: `contact` 22,419,001,577
+instructions, -2.537 % on its baseline 23,002,478,844 (limit
+24,152,602,786); its heap 848,422 bytes (-12.950 %) and 39,398,057
+allocations (-4.721 %). Every other budget moved by less than 1 %
+(`cargo test --release -p involve --features budgets --test budgets`):
+the baselines are not re-based.
+
 ### The repository's moves
 
 One hand-edited copy of each scene, everything derived from it built
