@@ -2760,7 +2760,18 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
     // and the twisted segments' twist and length (rung J.6: the tube's)
     // and the runners' places with them (rung K.8: a sleeve's sections)
     // and the couplings' force, d and loss (rung U.7), on their own request
-    const store = new FrameStore(run.id, n, run.frames.chunk_frames, S.frame, tendon || springs ? run.cables.map((c) => c.name) : null, springs, S.twists.length > 0, S.runners.length > 0, S.couplings.length > 0, S.pins.length > 0, S.screws.length > 0 || S.jointSprings.length > 0, S.contacts.length > 0, S.laws.length > 0, reactionsAsked(tendon || springs || S.twists.length > 0 || S.couplings.length > 0 || S.pins.length > 0 || S.screws.length > 0 || S.jointSprings.length > 0 || S.contacts.length > 0 || S.laws.length > 0 || S.forces.length > 0, run.bodies), tendon && run.bodies.some((b) => jointOf(b) !== null), S.forces.length > 0);
+    // a tendon run's other elements, each of which, through 1.27.0, came
+    // only in a scene with a cord (`tendon`); since 2.0.0 a run may have
+    // none (rung AN.4), and its turns are still asked whenever it has one
+    // of them, so its joints' series (each moving body's drive, each
+    // stop's force) and its reactions come with it (rung AN.6: the
+    // migration made magnet_latch and gimbal cordless). A run with a cord
+    // asks exactly what it asked before; a particle run, which has none of
+    // these, asks nothing more (its turns answer 404).
+    const multi = run.bodies.some((b) => jointOf(b) !== null);
+    const tendonRun = tendon || springs || S.twists.length > 0 || S.couplings.length > 0 || S.pins.length > 0 || S.screws.length > 0 || S.jointSprings.length > 0 || S.contacts.length > 0 || S.laws.length > 0 || S.forces.length > 0 || S.stops.length > 0 || multi;
+    // and the coordinates of a body of several (rung AC.9), cords or not
+    const store = new FrameStore(run.id, n, run.frames.chunk_frames, S.frame, tendonRun ? run.cables.map((c) => c.name) : null, springs, S.twists.length > 0, S.runners.length > 0, S.couplings.length > 0, S.pins.length > 0, S.screws.length > 0 || S.jointSprings.length > 0, S.contacts.length > 0, S.laws.length > 0, reactionsAsked(tendonRun, run.bodies), multi, S.forces.length > 0);
     S.store = store;
     let shownError: string | null = null;
     // the stroke's debt made once, at its last chunk (onChange runs on
