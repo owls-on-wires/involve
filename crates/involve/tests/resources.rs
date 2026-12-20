@@ -866,17 +866,14 @@ fn at_bounds(mesh: &std::path::Path, big: &[std::path::PathBuf], past: Past) -> 
     let table = rows(force_rows, &|x| format!("[{}, {}]", last_gap * x, 1.0 - x));
     format!(
         r#"{{
- "involve_scene": 16,
+ "involve_scene": 19,
  "mesh_deflection": 1e-6,
  "bodies": [{}],
- "scenario": {{"gravity": [0, 0, -9.81], "duration": 0.03, "output_rate": 100}},
- "solver": {{"mode": "tendon"}},
- "tendons": {{
-  "cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05, "nodes": [{{"type": "end", "body": "Frame", "point": [0.5, -0.1, 0.1]}}, {{"type": "end", "body": "Frame", "point": [0.5, 0.1, 0.1]}}]}}],
-  "pins": [{}],
-  "laws": [{{"name": "floor", "body_a": "Link1", "body_b": "Link2", "sense": ">=", "profile": [{profile}]}}],
-  "forces": [{{"kind": "magnet", "name": "catch", "body_a": "Link{}", "point_a": [0, 0, -0.1], "point_b": [0, 0, -1.75], "table": [{table}]}}]
- }}
+ "cords": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05, "nodes": [{{"type": "end", "body": "Frame", "point": [0.5, -0.1, 0.1]}}, {{"type": "end", "body": "Frame", "point": [0.5, 0.1, 0.1]}}]}}],
+ "pins": [{}],
+ "laws": [{{"name": "floor", "body_a": "Link1", "body_b": "Link2", "sense": ">=", "profile": [{profile}]}}],
+ "forces": [{{"kind": "magnet", "name": "catch", "body_a": "Link{}", "point_a": [0, 0, -0.1], "point_b": [0, 0, -1.75], "table": [{table}]}}],
+ "scenario": {{"gravity": [0, 0, -9.81], "duration": 0.03, "output_rate": 100}}
 }}
 "#,
         bodies.join(",\n  "),

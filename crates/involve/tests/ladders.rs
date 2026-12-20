@@ -29977,7 +29977,7 @@ fn linear_table_at_large_angles_has_no_corners() {
         })
         .collect();
     let scene = loads(&format!(
-        r#"{{"involve_scene": 3,
+        r#"{{"involve_scene": 19,
  "bodies": [{{"name": "Base", "kind": "fixed"}},
             {{"name": "Arm", "kind": "hinge", "position": [0, 0, 0], "axis": [0, 0, 1], "mass": 0.01,
               "inertia": [[2e-5, 0, 0], [0, 2e-5, 0], [0, 0, 2e-5]]}}],
