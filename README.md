@@ -220,6 +220,22 @@ The binary explains itself: `involve help`, `involve help run`, `involve schema`
 | [docs/viewer.md](docs/viewer.md) | the viewer in the browser |
 | [docs/model.md](docs/model.md) | what each part of a scene does when it runs, with its proofs |
 
+## The repository
+
+| Folder | What it holds |
+|---|---|
+| `crates/` | the Rust workspace: the scene format, the geometry, the model and its step, the checks, the outputs, the viewer's server, the containers, the command line, the binary, the golden digests' writer |
+| `ui/` | the viewer, the web app the binary serves |
+| `clients/` | the VS Code extension (`clients/vscode/`) |
+| `docs/` | the documentation and the tutorial's scenes (`docs/examples/`), shipped as the docs asset |
+| `tests/` | what the tests read: the ladder's cases, the design check's fixtures, the golden runs and the smoke subset (`tests/README.md`) |
+| `fuzz/` | the fuzz targets and their corpus (`fuzz/README.md`) |
+| `tools/` | the release, packing, reference-set, fuzzing and profiling scripts |
+| `nix/` | the static Linux release toolchains |
+| `vendor/` | crates patched in place (`vendor/README.md`) |
+
+`CONTRIBUTING.md`'s "Layout" names every entry, crate by crate.
+
 ## Bug reports and feature requests
 
 Both go through GitHub Issues. `ISSUES.md` says what a report holds (the command, its output, the smallest scene that shows it) and what a feature request needs, with the labels and what happens after.

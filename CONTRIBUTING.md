@@ -710,8 +710,15 @@ reference runs.
 
 ## Layout
 
+Every entry of the tree a checkout holds (`git ls-files`), one row each:
+each crate, each top-level folder and file, each entry of `tests/` and
+each script of `tools/`. `crates/involve/tests/docs.rs`'s
+`the_layout_is_the_tree` fails on an entry with no row, or a row naming
+an entry that is not there; `tests/README.md` says, for each folder under
+`tests/`, the test that reads it and what writes it.
+
 ```
-crates/scene        the scene format (JSON versions 1-3), STL, guides
+crates/scene        the scene format and its reader, STL, guides
 crates/geom         poses, cord geometry on wraps and drums, the mesh BVH and its queries
 crates/tendon       the model and the implicit step (backward Euler, semi-smooth Newton)
 crates/monitors     the start checks, the route and load monitors
@@ -720,31 +727,46 @@ crates/output       tendon.npz, trajectory.npz, events.csv, summary.md
 crates/viewer       the HTTP server, the frame and mesh protocols, decimation, the app
 crates/container    the .iscene and .isim files: their format, pack and unpack
 crates/atomic       files written whole or not at all (a .part beside each, fsynced, renamed)
-crates/cli          the subcommands: run, check, serve, view, pack, unpack, version, limits, guides, schema
+crates/cli          the subcommands: run, check, guides, view, serve, pack, unpack, export, version, limits, schema
 crates/involve      the `involve` binary and its integration tests
 crates/testkit      what the tests share: the reference set's place, scenegen, meshgen, scalegen
 crates/golden       the golden digests and regen-golden, their one writer
 clients/vscode/     the VS Code extension (TypeScript; clients/vscode/README.md)
 ui/                 the web app (TypeScript, Vite, three.js; ui/README.md, ui/PROTOCOL.md)
+docs/               the documentation, shipped as its own asset; docs/README.md is its index,
+                    docs/examples/ the tutorial's scenes, docs/examples.md the examples asset's README
 fuzz/               the fuzz targets, their corpus and the crash-class register (fuzz/README.md)
-tests/golden/       the golden runs' scenes and meshes; smoke/ the fast tier's eight runs' frozen
-                    outputs, each run's scene the golden run's of its name (T1/spring's its own)
-tests/cases/        the ladder's cases
+tests/README.md     each entry of tests/: what it holds, the test that reads it, what writes it
+tests/cases/        the ladder's cases: a capability's scenes with known answers
+tests/design/       the design check's fixtures, a pair for each class
 tests/fixtures/     the files one test each reads: fit/ the fit ladder's cases; chain/ the serial-chain
                     scenes (viewer/tests/chain.rs, the solver's TWO_LINK); format/ a scene
                     holding every field of the format (the format reference's test); scale/
                     the scale ladder's measurements and its two counters; npz_variants/
                     trajectories other tools wrote, the viewer's tolerant reading
-tests/design/       the design check's fixtures, a pair for each class
-docs/               the documentation, shipped as its own asset; docs/README.md is its index
+tests/golden/       the golden runs' scenes and meshes (T1, T2, L5); smoke/ the fast tier's eight runs'
+                    frozen outputs, each run's scene the golden run's of its name (T1/spring's its own);
+                    budget_cord_chain/ the cord-chain class's budget scene
+tests/golden_digests.json  the golden runs' digests, written by regen-golden
 tests/budgets.toml  the performance budgets and their baselines
+tests/limits_keys.txt  every key `involve limits --json` has printed
+tests/reference_manifest.json  the reference set's manifest (every file's size and sha256)
+reference/          (git-ignored) the reference set, fetched by tools/fetch_reference.sh
 tools/              build-app.sh, release.sh, release_notes.sh, pack_examples.sh (the examples asset), pack_docs.sh,
                     gen_format_docs.sh, pack_reference.sh, check_reference.sh, fetch_reference.sh, platform-check.sh,
-                    fuzz.sh, profile.sh, bench.py
+                    fuzz.sh (the targets, and --cmin the corpus), profile.sh, profile_stages.py, bench.py, load.sh
 nix/                the static Linux release toolchains
 vendor/             crates patched in place (vendor/README.md)
+.github/            CI (.github/workflows/ci.yml) and the README's picture
+.cargo/             cargo's configuration and cargo audit's
+Cargo.toml, Cargo.lock  the workspace and its pinned dependencies
+rust-toolchain.toml, rustfmt.toml, clippy.toml, deny.toml  the toolchain's pin, format, lints, licences and advisories
+flake.nix, flake.lock, shell.nix  the Nix shells
+README.md           what Involve is, the download, the flow
 CHANGELOG.md        what each version changed
 CONTRIBUTING.md     this page
+ISSUES.md           what a bug report and a feature request hold
+LICENSE, NOTICE     the Apache License 2.0
 ```
 
 ## Reporting an issue and asking for a change

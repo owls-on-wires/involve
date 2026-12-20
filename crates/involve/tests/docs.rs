@@ -1430,3 +1430,172 @@ fn every_environment_variable_read_is_on_the_cli_page() {
         "the INVOLVE_ variables the crates read are not the page's table (docs.rs, ENVIRONMENT)"
     );
 }
+
+/// The paths `git ls-files` lists, `/`-separated (the tree a checkout
+/// holds, not what a build or a fetch left beside it: `target/`, `out/`,
+/// `reference/`).
+fn tracked() -> Vec<String> {
+    let o = std::process::Command::new("git")
+        .arg("-C")
+        .arg(root())
+        .args(["ls-files", "-z"])
+        .output()
+        .expect("git runs");
+    assert!(
+        o.status.success(),
+        "git ls-files: {}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    String::from_utf8(o.stdout)
+        .unwrap()
+        .split('\0')
+        .filter(|p| !p.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The entries `tracked` holds at `depth` (1: `README.md`, `crates`; 2:
+/// `crates/scene`), each a folder's name with a trailing `/`.
+fn tracked_at(paths: &[String], depth: usize) -> std::collections::BTreeSet<String> {
+    paths
+        .iter()
+        .filter_map(|p| {
+            let parts: Vec<&str> = p.split('/').collect();
+            (parts.len() >= depth).then(|| {
+                let name = parts[..depth].join("/");
+                if parts.len() > depth {
+                    format!("{name}/")
+                } else {
+                    name
+                }
+            })
+        })
+        .collect()
+}
+
+/// A layout block's rows: each line that does not start with a space,
+/// its first column (up to two spaces) split at `, `, and the row's text
+/// with its continuation lines.
+fn layout_rows(block: &str) -> Vec<(Vec<String>, String)> {
+    let mut rows: Vec<(Vec<String>, String)> = Vec::new();
+    for line in block.lines() {
+        if line.starts_with(' ') {
+            if let Some(r) = rows.last_mut() {
+                r.1.push(' ');
+                r.1.push_str(line.trim());
+            }
+            continue;
+        }
+        let (names, rest) = line.split_once("  ").unwrap_or((line, ""));
+        rows.push((
+            names.split(", ").map(str::to_owned).collect(),
+            rest.trim().to_owned(),
+        ));
+    }
+    rows
+}
+
+/// Rung AN.3 (2.0.0's item 1): CONTRIBUTING's "Layout" is the tree.  Every
+/// crate, every top-level entry (dot-entries aside), every entry of
+/// `tests/` and of `clients/` has a row; every row names an entry the tree
+/// tracks (a crate as `crates/<name>`, a folder with its `/`), but a row
+/// that says it is git-ignored; and the `tools/` row names every script in
+/// `tools/`.  A folder moved or a script added without its row fails here.
+#[test]
+fn the_layout_is_the_tree() {
+    let text = read("CONTRIBUTING.md");
+    let section = text
+        .split("\n## Layout\n")
+        .nth(1)
+        .expect("CONTRIBUTING.md: a \"## Layout\" section");
+    let block = section
+        .split("```\n")
+        .nth(1)
+        .expect("the Layout section's code block");
+    let rows = layout_rows(block);
+    let named: std::collections::BTreeSet<String> =
+        rows.iter().flat_map(|(n, _)| n.iter().cloned()).collect();
+    let paths = tracked();
+    let top = tracked_at(&paths, 1);
+    let second = tracked_at(&paths, 2);
+    let mut want = std::collections::BTreeSet::new();
+    for e in &top {
+        if e.starts_with('.') || ["crates/", "tests/", "clients/"].contains(&e.as_str()) {
+            continue;
+        }
+        want.insert(e.clone());
+    }
+    for e in &second {
+        if let Some(c) = e.strip_prefix("crates/") {
+            want.insert(format!("crates/{}", c.trim_end_matches('/')));
+        } else if e.starts_with("tests/") || e.starts_with("clients/") {
+            want.insert(e.clone());
+        }
+    }
+    let missing: Vec<&String> = want.iter().filter(|e| !named.contains(*e)).collect();
+    assert!(
+        missing.is_empty(),
+        "CONTRIBUTING.md's Layout has no row for {missing:?}"
+    );
+    let mut unknown = Vec::new();
+    for (names, what) in &rows {
+        if what.starts_with("(git-ignored)") {
+            continue;
+        }
+        for n in names {
+            let there = if let Some(c) = n.strip_prefix("crates/") {
+                second.contains(&format!("crates/{c}/"))
+            } else if n.ends_with('/') {
+                top.contains(n) || second.contains(n)
+            } else {
+                paths.contains(n)
+            };
+            if !there {
+                unknown.push(n.clone());
+            }
+        }
+    }
+    assert!(
+        unknown.is_empty(),
+        "CONTRIBUTING.md's Layout names what the tree does not hold: {unknown:?}"
+    );
+    let tools = rows
+        .iter()
+        .find(|(n, _)| n.iter().any(|x| x == "tools/"))
+        .map(|(_, w)| w.clone())
+        .expect("a tools/ row");
+    let scripts: Vec<&String> = paths
+        .iter()
+        .filter(|p| p.starts_with("tools/") && p.matches('/').count() == 1)
+        .filter(|p| !tools.contains(p.trim_start_matches("tools/")))
+        .collect();
+    assert!(
+        scripts.is_empty(),
+        "the Layout's tools/ row does not name {scripts:?}"
+    );
+}
+
+/// Rung AN.3: README's map of the repository has a row for each top-level
+/// folder the tree tracks (dot-folders aside) and names no other.
+#[test]
+fn the_readmes_map_is_the_trees_folders() {
+    let text = read("README.md");
+    let section = text
+        .split("\n## The repository\n")
+        .nth(1)
+        .expect("README.md: a \"## The repository\" section");
+    let section = section.split("\n## ").next().unwrap();
+    let rows: std::collections::BTreeSet<String> = section
+        .lines()
+        .filter_map(|l| l.strip_prefix("| `"))
+        .filter_map(|l| l.split_once('`').map(|(n, _)| n.to_owned()))
+        .collect();
+    let folders: std::collections::BTreeSet<String> = tracked_at(&tracked(), 1)
+        .into_iter()
+        .filter(|e| e.ends_with('/') && !e.starts_with('.'))
+        .collect();
+    assert_eq!(
+        rows, folders,
+        "README.md's map against the tree's top-level folders"
+    );
+}
