@@ -40,23 +40,19 @@ the spring class, each a step either side of its threshold:
 
     python3 -I tests/design/force/make.py
 
-writes the scenes beside it and `fixtures.json`; no test runs it.
+writes the scenes beside it and `fixtures.json`; no test runs it.  Since
+rung AN.7 (2.0.0) it reads the cases and writes its scenes in the scene
+format's version 19 (the springs, forces, loads and stops at the top
+level), each as Involve's writer writes it (a body's defaults written out
+in the format's order, indented by one, no newline at the end): the bytes
+`involve migrate` made in rung AN.6 of the layout it wrote before.  The
+lid's tie (a cord between the frame and a fixed anchor, so that a tendon
+scene had one) was a stay, which the migration dropped with the anchor;
+version 19 needs no cord.
 """
-import copy
 import json
 import os
 import struct
-import sys
-
-# Rung AN.6 (2.0.0): the scenes this script wrote or read were rewritten by
-# `involve migrate` as the scene format's version 19 in the one rewrite of the
-# repository's scenes, and this script still speaks the layout of versions 1
-# to 18 (`tendons`, `scenario.stops`, `solver.mode`).  It refuses to run until
-# it is ported to version 19 (the record's deferred list), rather than write
-# scenes the binary refuses or fail half-way on one it can no longer read.
-sys.exit(f"{__file__}: written for the scene format's versions 1 to 18; since rung AN.6 its "
-         "scenes are version 19, so port it to version 19 before running it")
-
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
@@ -102,6 +98,22 @@ def box_stl(lo, hi):
     return out
 
 
+def named(sc, name):
+    return next(b for b in sc["bodies"] if b["name"] == name)
+
+
+def with_mesh(b, mesh):
+    """b with its `mesh` set, in its place in the format's order (after
+    `kind`), as the writer writes it."""
+    out = {}
+    for k, v in b.items():
+        out[k] = v
+        if k == "kind":
+            out["mesh"] = mesh
+    b.clear()
+    b.update(out)
+
+
 def latch(load, gap=GAP, door=None, seat=False):
     """magnet_latch under a constant load.  Without `seat`, its seat's guides
     and stop taken off (they have no mesh, which the start checks refuse, and
@@ -111,59 +123,55 @@ def latch(load, gap=GAP, door=None, seat=False):
     a 10 mm box and the door a 20 mm one (0.1 kg in 8e-6 m^3, a plausible
     density), each with a face the seat's guide lies on."""
     sc = ladder("magnet_latch")
-    catch = sc["tendons"]["forces"][0]
+    catch = sc["forces"][0]
     catch["point_b"] = [-gap, 0, 0]
     if door is not None:
         # the door laid at x door[0], its point at door[1], the plate at door[2], their sum as
         # written (0.1 + 0.2 rounds to 0.30000000000000004, so the gap is that rounding alone)
-        sc["bodies"][2]["position"] = [door[0], 0, 0]
+        named(sc, "Door")["position"] = [door[0], 0, 0]
         catch["point_a"] = [door[1], 0, 0]
         catch["point_b"] = [door[2], 0, 0]
         assert 0 < door[0] + door[1] - door[2] < 1e-15
-    sc["scenario"]["loads"] = [{"body": "Door", "force": [[0, load, 0, 0], [1, load, 0, 0]]}]
+    sc["loads"] = [{"body": "Door", "force": [[0, load, 0, 0], [1, load, 0, 0]]}]
     if not seat:
-        del sc["scenario"]["stops"]
+        del sc["stops"]
         for b in sc["bodies"]:
             b.pop("guides", None)
         return sc
     # the seat where the ladder has it, the frame's face at x 0 meeting the door's back at its
     # origin, so the plate lies `gap` inside the frame's face and the run holds the door there
-    frame, door_b = sc["bodies"][0], sc["bodies"][2]
-    frame["mesh"], door_b["mesh"] = "frame.stl", "door.stl"
+    with_mesh(named(sc, "Frame"), "frame.stl")
+    with_mesh(named(sc, "Door"), "door.stl")
     sc["meshes"] = {"frame.stl": box_stl([-0.01, -0.01, -0.01], [0, 0.01, 0.01]),
                     "door.stl": box_stl([0, -0.01, -0.01], [0.02, 0.01, 0.01])}
     return sc
 
 
 def lid(k):
+    # each body's defaults written out, as the writer writes them
+    at = {"material": "default", "position": [0.0, 0.0, 0.0],
+          "quaternion": [0.0, 0.0, 0.0, 1.0]}
     return {
-        "involve_scene": 3,
+        "involve_scene": 19,
         "bodies": [
-            {"name": "Frame", "kind": "fixed"},
-            {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
-            {"name": "Lid", "kind": "hinge", "axis": [0, -1, 0], "mass": M, "com": [C, 0, 0],
-             "inertia": [[1e-5, 0, 0], [0, 1e-4, 0], [0, 0, 1e-4]]},
+            {"name": "Frame", "kind": "fixed", **at},
+            {"name": "Lid", "kind": "hinge", **at, "mass": M, "com": [C, 0, 0],
+             "inertia": [[1e-5, 0, 0], [0, 1e-4, 0], [0, 0, 1e-4]], "axis": [0, -1, 0]},
         ],
+        "springs": [{"name": "torsion", "joint": "Lid", "stiffness": k, "damping": 0.02, "rest": REST}],
+        "forces": [{"kind": "magnet", "name": "catch", "body_a": "Lid", "point_a": [A, 0, 0],
+                    "body_b": "Frame", "point_b": [A, 0, -GAP], "F0": F0, "g0": G0}],
         "scenario": {"gravity": [0, 0, -G], "duration": 1, "output_rate": 100},
-        "solver": {"mode": "tendon"},
-        "tendons": {
-            "cables": [{"name": "tie", "EA": 2000, "diameter": 0.001, "damping": 0.002, "slack": 0.05,
-                        "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
-                                  {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}]}],
-            "springs": [{"name": "torsion", "joint": "Lid", "stiffness": k, "damping": 0.02, "rest": REST}],
-            "forces": [{"kind": "magnet", "name": "catch", "body_a": "Lid", "point_a": [A, 0, 0],
-                        "body_b": "Frame", "point_b": [A, 0, -GAP], "F0": F0, "g0": G0}],
-            "settings": {"step": 0.0005},
-        },
+        "solver": {"step": 0.0005},
     }
 
 
 def bumper(rest_length, z=None):
     sc = ladder("bumper_settle")
-    pad = sc["tendons"]["forces"][0]
+    pad = sc["forces"][0]
     pad["rest_length"] = rest_length
     if z is not None:
-        sc["bodies"][2]["position"] = [0, 0, z[0]]
+        named(sc, "Part")["position"] = [0, 0, z[0]]
         pad["point_b"] = [0, 0, z[1]]
     return sc
 
@@ -207,7 +215,6 @@ for name, sc, want, why in FIXTURES:
             f.write(data)
     with open(os.path.join(d, "scene.json"), "w") as f:
         json.dump(sc, f, indent=1)
-        f.write("\n")
     out.append({"scene": f"force/{name}/scene.json", "class": "spring", "want": want, "why": why})
 with open(os.path.join(HERE, "fixtures.json"), "w") as f:
     json.dump(out, f, indent=1)
