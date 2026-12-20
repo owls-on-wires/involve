@@ -287,6 +287,13 @@ pub fn pack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
             &format!("{src} is packed already (involve unpack opens it into a folder)"),
         );
     }
+    // an input command's scene (rung AN.6, decision 9): a scene of versions 1
+    // to 18 is refused by name with the remedy `involve migrate`, --no-check
+    // or not (pack would otherwise copy the old text into the container)
+    if let Some(msg) = earlier_version(&src) {
+        let _ = writeln!(err, "involve pack: {msg}");
+        return crate::EXIT_DATA;
+    }
     // the meshes' memory from their headers before any is read, as run and check hold it
     // (rung AL.13, AL.11's verifier's note 2: the checks below read every mesh, and a scene
     // past mesh.memory_most is refused here with run's words and status, --no-check or not);
@@ -330,6 +337,26 @@ pub fn pack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
             f.status
         }
     }
+}
+
+/// The refusal of a loose scene (a file, or a folder holding one) that says
+/// one of versions 1 to 18 (`involve_scene::migrate::refuse_earlier`, its
+/// remedy `involve migrate`), in the file's words; None for any other scene,
+/// and for one that cannot be found or read, which the reader refuses in its
+/// own words after.
+fn earlier_version(src: &str) -> Option<String> {
+    let p = Path::new(src);
+    let file = if p.is_dir() {
+        involve_container::find_scene(p).ok()?
+    } else {
+        p.to_path_buf()
+    };
+    let text = std::fs::read_to_string(&file).ok()?;
+    let d = involve_scene::json::loads(&text).ok()?;
+    let shown = file.display().to_string();
+    involve_scene::migrate::refuse_earlier(&d, &shown)
+        .err()
+        .map(|e| e.in_file(&shown).to_string())
 }
 
 /// `involve unpack x.iscene|x.isim -o DIR`: every member into `DIR`, the

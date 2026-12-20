@@ -1251,7 +1251,9 @@ pub fn load_scene(
     let p = std::path::Path::new(scene);
     if involve_container::is_container(p) {
         let c = involve_container::Container::open(p)?;
-        let sc = c.scene()?;
+        // an input command's scene (rung AN.6, decision 9): versions 1 to 18
+        // refused by name, with the remedy `involve migrate`
+        let sc = c.input_scene()?;
         return Ok((sc, Some(c), scene.to_string()));
     }
     let file = if p.is_dir() {
@@ -1267,8 +1269,15 @@ pub fn load_scene(
         return Err(Failure::io(format!("{file}: {e}")));
     }
     // the reader, then Involve's input rules (rung V.3): a NaN, a zero
-    // mass or a step of 1e-30 s refused here, by field, not at t = 0
-    let sc = involve_scene::Scene::load_valid(&file).map_err(|e| Failure::data(e.to_string()))?;
+    // mass or a step of 1e-30 s refused here, by field, not at t = 0; a
+    // scene of versions 1 to 18 is refused first, by name, with the remedy
+    // `involve migrate` (rung AN.6, decision 9)
+    let sc = involve_scene::Scene::load_input(&file)
+        .and_then(|s| {
+            s.validate().map_err(|e| e.in_file(&file))?;
+            Ok(s)
+        })
+        .map_err(|e| Failure::data(e.to_string()))?;
     Ok((sc, None, file))
 }
 

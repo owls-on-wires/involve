@@ -154,7 +154,7 @@ pub fn shape_entry(s: &BodyShape) -> String {
 /// The reader's or the validator's refusal, in its words.
 pub fn scene_with_shape(shape: &str) -> Result<Scene, String> {
     let text = format!(
-        "{{\"involve_scene\": 3, \"bodies\": [{{\"name\": \"Part\", \"kind\": \"fixed\", \
+        "{{\"involve_scene\": 19, \"bodies\": [{{\"name\": \"Part\", \"kind\": \"fixed\", \
          \"shape\": {shape}}}]}}"
     );
     let sc = Scene::parse(&text, None).map_err(|e| format!("the scene reader refuses it: {e}"))?;
