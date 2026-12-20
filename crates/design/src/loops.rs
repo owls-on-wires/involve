@@ -560,13 +560,19 @@ mod tests {
     use involve_scene::validate::PIN_GAP;
 
     /// A ladder case's scene (`tests/cases/CASE/scene.json`), edited by
-    /// `edit`, and its stroke.
+    /// `edit`, and its stroke.  The text `edit` gets is the scene on one
+    /// line (`json.dumps`'s defaults), each object `{"key": value, ...}`:
+    /// rung AN.6 wrote the cases a field to a line.
     fn ladder(case: &str, edit: impl Fn(String) -> String) -> Stroke {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/cases")
             .join(case)
             .join("scene.json");
-        let text = edit(std::fs::read_to_string(&p).unwrap());
+        let doc = involve_scene::json::loads(&std::fs::read_to_string(&p).unwrap()).unwrap();
+        let text = edit(involve_scene::json::dumps(
+            &doc,
+            &involve_scene::json::DumpOptions::compact(),
+        ));
         let sc = involve_scene::Scene::parse(&text, None).unwrap();
         Stroke::new(&sc).unwrap().unwrap()
     }
@@ -720,8 +726,10 @@ mod tests {
     #[test]
     fn a_loop_a_motor_alone_drives_is_held_at_rest() {
         let st = ladder("fourbar", |t| {
+            let table = r#""type": "angle", "angle": [[0, 0], [2, 6.283185307179586]]"#;
+            assert!(t.contains(table), "fourbar's crank table");
             t.replace(
-                r#""type": "angle", "angle": [[0, 0], [2, 6.283185307179586]]"#,
+                table,
                 r#""type": "motor", "stall_torque": 0.05, "noload_speed": 30, "duty": [[0, 1], [2, 1]]"#,
             )
         });

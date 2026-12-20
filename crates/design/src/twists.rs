@@ -587,13 +587,19 @@ mod tests {
     }
 
     /// A ladder case's scene (`tests/cases/<case>/scene.json`), its text
-    /// edited by `edit`, and its stroke.
+    /// edited by `edit`, and its stroke.  The text `edit` gets is the
+    /// scene on one line (`json.dumps`'s defaults), each object `{"key":
+    /// value, ...}`: rung AN.6 wrote the cases a field to a line.
     fn ladder(case: &str, edit: impl Fn(String) -> String) -> crate::stroke::Stroke {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/cases")
             .join(case)
             .join("scene.json");
-        let text = edit(std::fs::read_to_string(&p).unwrap());
+        let doc = involve_scene::json::loads(&std::fs::read_to_string(&p).unwrap()).unwrap();
+        let text = edit(involve_scene::json::dumps(
+            &doc,
+            &involve_scene::json::DumpOptions::compact(),
+        ));
         let sc = involve_scene::Scene::parse(&text, None).unwrap();
         crate::stroke::Stroke::new(&sc).unwrap().unwrap()
     }

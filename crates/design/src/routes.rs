@@ -730,14 +730,18 @@ mod tests {
             uncrossed < threshold && threshold - uncrossed < 1e-5,
             "{threshold}"
         );
+        // on one line (`json.dumps`'s defaults), each point `[x, y, z]`: rung AN.6 wrote the
+        // fixtures a number to a line
         let scene = |n: &str| {
-            std::fs::read_to_string(
+            let text = std::fs::read_to_string(
                 std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                     .join("../../tests/design/wrap_angle")
                     .join(n)
                     .join("scene.json"),
             )
-            .unwrap()
+            .unwrap();
+            let doc = involve_scene::json::loads(&text).unwrap();
+            involve_scene::json::dumps(&doc, &involve_scene::json::DumpOptions::compact())
         };
         for (n, x) in [("crossed", crossed), ("uncrossed", uncrossed)] {
             let s = scene(n);

@@ -982,12 +982,17 @@ mod tests {
         );
     }
 
+    /// A ladder case's scene on one line (`json.dumps`'s defaults), each
+    /// body, guide and drive an object of `"key": value, ...`: rung AN.6
+    /// wrote the cases as `Scene::to_json` does, a field to a line, and the
+    /// edits below name a field beside its neighbour.
     fn text(case: &str) -> String {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/cases")
             .join(case)
             .join("scene.json");
-        std::fs::read_to_string(p).unwrap()
+        let doc = involve_scene::json::loads(&std::fs::read_to_string(p).unwrap()).unwrap();
+        involve_scene::json::dumps(&doc, &involve_scene::json::DumpOptions::compact())
     }
 
     /// The contact findings (region `contact ...`) of a scene's text, each
@@ -1063,8 +1068,8 @@ mod tests {
     #[test]
     fn a_contact_no_joint_closes_is_warned() {
         let got = findings(&lever(&[(
-            r#""axis": [0, -1, 0], "mass": 0.05"#,
-            r#""axis": [1, 0, 0], "mass": 0.05"#,
+            r#""axis": [0, -1, 0], "guides""#,
+            r#""axis": [1, 0, 0], "guides""#,
         )]));
         let reasons: Vec<&str> = got.iter().map(|(_, r)| r.as_str()).collect();
         assert_eq!(got.len(), 1, "{got:?}");
@@ -1086,7 +1091,7 @@ mod tests {
     fn a_contact_the_drives_move_past_or_never_close_is_judged_as_a_stop() {
         let drives = |lever: &str| {
             lever_text(&format!(
-                r#""drives": [{{"body": "Lever", "type": "angle", "angle": {lever}}}, {{"body": "Block", "type": "angle", "angle": [[0, 0], [0.1, 0]]}}],"#
+                r#"[{{"body": "Lever", "type": "angle", "angle": {lever}}}, {{"body": "Block", "type": "angle", "angle": [[0, 0], [0.1, 0]]}}]"#
             ))
         };
         let past = findings(&drives("[[0, 0], [0.1, -0.001]]"));
@@ -1109,11 +1114,13 @@ mod tests {
         );
     }
 
+    /// `contact_lever_hold` with its `drives` replaced by `drives` (a JSON
+    /// array).
     fn lever_text(drives: &str) -> String {
-        let t = text("contact_lever_hold");
-        let i = t.find(r#""drives""#).unwrap();
-        let j = i + t[i..].find('\n').unwrap();
-        format!("{}{}{}", &t[..i], drives, &t[j..])
+        let mut doc = involve_scene::json::loads(&text("contact_lever_hold")).unwrap();
+        assert!(doc.get("drives").is_some(), "the case's drives");
+        doc.set("drives", involve_scene::json::loads(drives).unwrap());
+        involve_scene::json::dumps(&doc, &involve_scene::json::DumpOptions::compact())
     }
 
     /// REFUSE the patches do not meet: the tip a quarter arc from +x round
@@ -1267,19 +1274,19 @@ mod tests {
     /// extent where the Carriage's linear closing put it).
     #[test]
     fn a_pair_of_prescribed_bodies_is_judged_on_the_stroke_whatever_its_closer() {
+        // the Output's `parent` (the fixture's one line naming the Shifter, written after its
+        // axis since rung AN.6) made the Carriage, then the Carriage laid before the Output; in
+        // that order, as the Carriage names the Shifter too
         let carriage = r#"{"name": "Carriage", "kind": "slide", "parent": "Shifter", "position": [0, 0, 0], "axis": [7, 13, 13], "mass": 0.0003, "com": [0, 0, 0], "inertia": [[1e-09, 0, 0], [0, 1e-09, 0], [0, 0, 1e-09]]},
   {
-   "name": "Output",
-   "kind": "hinge",
-   "parent": "Carriage","#;
+   "name": "Output","#;
         let (sc, st) = dog(
             "dog_carried_in",
             &[
+                (r#""parent": "Shifter""#, r#""parent": "Carriage""#),
                 (
                     r#"{
-   "name": "Output",
-   "kind": "hinge",
-   "parent": "Shifter","#,
+   "name": "Output","#,
                     carriage,
                 ),
                 (

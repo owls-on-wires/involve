@@ -589,13 +589,16 @@ mod tests {
     use super::grip;
     use crate::stroke::Stroke;
 
-    /// A ladder case's scene text.
+    /// A ladder case's scene text, on one line (`json.dumps`'s defaults):
+    /// rung AN.6 wrote the cases a field to a line, and the edits below name
+    /// a field beside its neighbour.
     fn text(case: &str) -> String {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/cases")
             .join(case)
             .join("scene.json");
-        std::fs::read_to_string(&p).unwrap()
+        let doc = involve_scene::json::loads(&std::fs::read_to_string(&p).unwrap()).unwrap();
+        involve_scene::json::dumps(&doc, &involve_scene::json::DumpOptions::compact())
     }
 
     /// The stroke of a scene's text.
@@ -626,12 +629,9 @@ mod tests {
     )]
     fn a_sprung_tensioners_grip_is_between_the_fixed_centres_and_a_constant_force() {
         let k = 1000.0;
-        let mut t = text("belt_tensioner");
+        let mut doc = involve_scene::json::loads(&text("belt_tensioner")).unwrap();
         // the slip carriage's load along its slide (its axis -z): the -z component of its force
-        let doc = involve_scene::json::loads(&t).unwrap();
-        let Some(involve_scene::json::Json::Array(loads)) =
-            doc.get("scenario").and_then(|x| x.get("loads"))
-        else {
+        let Some(involve_scene::json::Json::Array(loads)) = doc.get("loads") else {
             panic!("belt_tensioner's loads")
         };
         let force = |l: &involve_scene::json::Json| -> f64 {
@@ -644,25 +644,28 @@ mod tests {
             -row[3].as_f64().unwrap()
         };
         let load = force(&loads[1]);
-        // the scenario's `"loads": [...]` and the comma before it
-        let key = t.find(r#""loads":"#).unwrap();
-        let loads_at = t[..key].rfind(',').unwrap();
-        let loads_end = key + t[key..].find("]]}]").unwrap() + "]]}]".len();
-        t.replace_range(loads_at..loads_end, "");
+        // the loads gone (a top-level section since rung AN.6's version 19), the springs added
+        let involve_scene::json::Json::Object(fields) = &mut doc else {
+            panic!("belt_tensioner's scene")
+        };
+        fields.retain(|(key, _)| key != "loads");
         let spring = |name: &str, y: f64| {
             format!(
                 r#"{{"name": "{name}", "body_a": "Carriage{name}", "point_a": [0, 0, 0],
                     "point_b": [0.0475, {y}, -0.16], "stiffness": {k}, "preload": {load}}}"#
             )
         };
-        t = t.replace(
-            r#""settings": {"step": 0.0001}"#,
-            &format!(
-                r#""springs": [{}, {}], "settings": {{"step": 0.0001}}"#,
+        assert!(doc.get("springs").is_none(), "belt_tensioner's springs");
+        doc.set(
+            "springs",
+            involve_scene::json::loads(&format!(
+                "[{}, {}]",
                 spring("Hold", 0.0),
                 spring("Slip", 0.05)
-            ),
+            ))
+            .unwrap(),
         );
+        let t = involve_scene::json::dumps(&doc, &involve_scene::json::DumpOptions::compact());
         let st = stroke_of(&t);
         let md = &st.model;
         let c = &md.cables[1];

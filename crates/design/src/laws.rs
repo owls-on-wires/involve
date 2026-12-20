@@ -862,7 +862,7 @@ mod tests {
 
     /// A fixture's first law, as JSON.
     fn law(doc: &Json) -> &Json {
-        &arr(doc.get("tendons").unwrap().get("laws").unwrap())[0]
+        &arr(doc.get("laws").unwrap())[0]
     }
 
     /// The number after `head` in `s`, up to the next space.
@@ -960,7 +960,7 @@ mod tests {
             .enumerate()
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .unwrap();
-        let sp = &arr(doc.get("tendons").unwrap().get("springs").unwrap())[0];
+        let sp = &arr(doc.get("springs").unwrap())[0];
         let (k, pre) = (
             num(sp.get("stiffness").unwrap()),
             num(sp.get("preload").unwrap()),
@@ -1199,7 +1199,9 @@ mod tests {
     fn a_law_with_both_coordinates_driven_is_the_readers_refusal() {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/cases/law_wedge/scene.json");
-        let text = std::fs::read_to_string(p).unwrap();
+        // on one line (`json.dumps`'s defaults): rung AN.6 wrote the case a field to a line
+        let doc = loads(&std::fs::read_to_string(p).unwrap()).unwrap();
+        let text = involve_scene::json::dumps(&doc, &involve_scene::json::DumpOptions::compact());
         let drive = r#""drives": [{"body": "Wedge""#;
         assert!(text.contains(drive), "the case's drive");
         let held = text.replace(
@@ -1212,7 +1214,7 @@ mod tests {
         };
         let e = format!("{e:?}");
         assert!(
-            e.contains("tendons.laws[0](incline).body_b")
+            e.contains("\"laws[0](incline).body_b\"")
                 && e.contains("at most one of the two coordinates given by a drive"),
             "{e}"
         );

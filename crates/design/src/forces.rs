@@ -423,9 +423,10 @@ mod tests {
             (super::needed(&st, 0), found.list().len())
         };
         let along = judged(&text);
+        // the catch's `point_b` as rung AN.6 wrote it, `forces` a top-level section
         let square = text.replace(
-            "\"point_b\": [\n     -0.001,\n     0,\n     0\n    ]",
-            "\"point_b\": [\n     0,\n     -0.001,\n     0\n    ]",
+            "\"point_b\": [\n    -0.001,\n    0,\n    0\n   ]",
+            "\"point_b\": [\n    0,\n    -0.001,\n    0\n   ]",
         );
         assert_ne!(square, text, "the catch's end moved");
         let across = judged(&square);

@@ -1732,13 +1732,10 @@ mod tests {
     }
 
     /// A ladder case's scene (`tests/cases/<case>/scene.json`), its text
-    /// edited by `edit`.
+    /// edited by `edit`.  The text `edit` gets is [`case_text`]'s, on one
+    /// line.
     fn ladder(case: &str, edit: impl Fn(String) -> String) -> involve_scene::Scene {
-        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/cases")
-            .join(case)
-            .join("scene.json");
-        let text = edit(std::fs::read_to_string(&p).unwrap());
+        let text = edit(case_text(case));
         involve_scene::Scene::parse(&text, None).unwrap()
     }
 
@@ -1775,6 +1772,7 @@ mod tests {
         );
         let z1 = 0.3 + 1e-4;
         let (ev, frames) = watch(&ladder("sleeve_friction", |t| {
+            assert!(t.contains(r#""z1": 0.5"#), "the case's track");
             t.replace(r#""z1": 0.5"#, &format!(r#""z1": {z1}"#))
         }));
         let at: Vec<&(f64, f64, f64, f64)> = frames.iter().filter(|f| f.1 >= z1 - f.2).collect();
@@ -2060,6 +2058,7 @@ mod tests {
         );
         assert!(least > steps[0].3);
         let (ev, steps) = watch(&|t: String| {
+            assert!(t.contains(r#""duration": 3"#), "the case's duration");
             t.replace(
                 TABLE,
                 &format!(r#""angle": [[0, 0], [{DURATION}, {}]]"#, OMEGA * DURATION),
@@ -2130,6 +2129,7 @@ mod tests {
         const TABLE: &str = r#""angle": [[0, 0], [1, -0.7853981633974483], [2, 0.39269908169872414], [3, 0.7853981633974483]]"#;
         let sc = ladder("parallelogram", |t| {
             assert!(t.contains(TABLE), "the case's table");
+            assert!(t.contains(r#""duration": 3"#), "the case's duration");
             t.replace(TABLE, r#""angle": [[0, 0], [1, 2]]"#)
                 .replace(r#""duration": 3"#, r#""duration": 1"#)
         });
@@ -2178,13 +2178,17 @@ mod tests {
         assert_eq!(mon.events.len(), 1, "{:?}", mon.events);
     }
 
-    /// A ladder contact case's text (`tests/cases/<case>/scene.json`).
+    /// A ladder case's text (`tests/cases/<case>/scene.json`), on one line
+    /// (`json.dumps`'s defaults), each object `{"key": value, ...}`: rung
+    /// AN.6 wrote the cases a field to a line, and the tests' edits name a
+    /// field beside its neighbour.
     fn case_text(case: &str) -> String {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/cases")
             .join(case)
             .join("scene.json");
-        std::fs::read_to_string(p).unwrap()
+        let doc = involve_scene::json::loads(&std::fs::read_to_string(p).unwrap()).unwrap();
+        involve_scene::json::dumps(&doc, &involve_scene::json::DumpOptions::compact())
     }
 
     fn case_scene(text: &str) -> involve_scene::Scene {
@@ -2451,6 +2455,10 @@ mod tests {
         let named = |j: &Json, name: &str| j.get("name").and_then(Json::as_str) == Some(name);
         let text = case_text("parallelogram");
         assert!(text.contains(TABLE), "the case's table");
+        assert!(
+            text.contains(r#""duration": 3"#) && text.contains(r#""output_rate": 100"#),
+            "the case's duration and rate"
+        );
         let text = text
             .replace(TABLE, r#""angle": [[0, 0], [1, 2]]"#)
             .replace(r#""duration": 3"#, r#""duration": 1"#)
@@ -2468,8 +2476,9 @@ mod tests {
             fast(&mut cam, "bodies", "CamFast"),
             fast(&mut cam, "bodies", "Fast"),
         ];
-        let spring = fast(field(&mut cam, "tendons"), "springs", "fast_return");
-        let law = fast(field(&mut cam, "tendons"), "laws", "fast");
+        // the springs and laws top-level sections since rung AN.6's version 19
+        let spring = fast(&mut cam, "springs", "fast_return");
+        let law = fast(&mut cam, "laws", "fast");
         let mut drive = items(field(&mut cam, "drives"))
             .iter()
             .find(|d| d.get("body").and_then(Json::as_str) == Some("CamFast"))
@@ -2482,10 +2491,21 @@ mod tests {
             std::f64::consts::PI
         ))
         .unwrap();
+        // the copied spring's `body_b` is the cam case's Frame, which `parallelogram` lost with
+        // its stay (rung AN.6's migrate dropped the tie and the Frame and Anchor only it named):
+        // the Frame copied too, first as it was laid before
+        assert!(
+            !items(field(&mut doc, "bodies"))
+                .iter()
+                .any(|b| named(b, "Frame")),
+            "parallelogram's bodies"
+        );
+        let frame = fast(&mut cam, "bodies", "Frame");
+        items(field(&mut doc, "bodies")).insert(0, frame);
         items(field(&mut doc, "bodies")).extend(bodies);
         items(field(&mut doc, "drives")).push(drive);
-        items(field(field(&mut doc, "tendons"), "springs")).push(spring);
-        items(field(field(&mut doc, "tendons"), "laws")).push(law);
+        items(field(&mut doc, "springs")).push(spring);
+        items(field(&mut doc, "laws")).push(law);
         let sc = case_scene(&dumps(&doc, &DumpOptions::scene()));
         let (ev, run) = law_run(&sc);
         for e in &ev {
@@ -2703,12 +2723,12 @@ mod tests {
         let doc = involve_scene::json::loads(&text).unwrap();
         let num = |at: &[&str]| number_at(&doc, at);
         let (r1, r2) = (
-            num(&["tendons", "cables", "1", "nodes", "0", "radius"]),
-            num(&["tendons", "cables", "1", "nodes", "1", "radius"]),
+            num(&["cords", "1", "nodes", "0", "radius"]),
+            num(&["cords", "1", "nodes", "1", "radius"]),
         );
         let c = num(&["bodies", "4", "position", "0"]) - num(&["bodies", "3", "position", "0"]);
         let mu = num(&["friction", "0", "2"]);
-        let t0 = num(&["tendons", "cables", "1", "pretension"]);
+        let t0 = num(&["cords", "1", "pretension"]);
         let th1 = std::f64::consts::PI - 2.0 * ((r2 - r1) / c).asin();
         let th2 = std::f64::consts::PI + 2.0 * ((r2 - r1) / c).asin();
         assert!(mu * th1 < mu * th2, "Small has the smaller grip");
