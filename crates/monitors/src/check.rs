@@ -1421,6 +1421,32 @@ pub fn round9(x: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    /// Rung AN.4 (2.0.0's item 3): the start checks of a scene with no cord
+    /// (the ladder's two `cordless_*` cases) pass with no event: the route
+    /// check has no cord to judge, and the guides' check runs as for any
+    /// scene.
+    #[test]
+    fn a_scene_with_no_cord_passes_its_start_checks_with_no_cord_row() {
+        for case in ["cordless_driven_arm", "cordless_spring_pendulum"] {
+            let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tests/cases")
+                .join(case)
+                .join("scene.json");
+            let Ok(sc) = involve_scene::Scene::load(&p) else {
+                panic!("{case}: does not read")
+            };
+            assert!(sc.tendons.as_ref().is_some_and(|t| t.cables.is_empty()));
+            assert!(
+                super::path_invalid(&sc).is_ok_and(|ev| ev.is_empty()),
+                "{case}: path_invalid"
+            );
+            let Ok(c) = super::start_checks(&sc) else {
+                panic!("{case}: the start checks")
+            };
+            assert!(c.refusal.is_none() && c.warnings.is_empty(), "{case}");
+        }
+    }
+
     /// `body_at` (AK.10's verifier's note 3, its test AK.11's verifier's
     /// note 4): the scene's own body at its index; a clone of it, not the
     /// same object, by its name at the same index; a body the scene does not

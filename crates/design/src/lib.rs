@@ -707,6 +707,44 @@ pub fn at_mm(p: [f64; 3]) -> String {
 mod tests {
     use super::{CLASSES, Class, Finding, Findings, Level};
 
+    /// Rung AN.4 (2.0.0's item 3): the design check of a scene with no cord
+    /// (the ladder's two `cordless_*` cases, one with `tendons.cables` empty,
+    /// one with it left out) poses its stroke and judges it, and has no
+    /// row of a cord's classes: the routes' rows run over no cord.
+    #[test]
+    fn a_scene_with_no_cord_has_no_cord_rows() {
+        let cord = [
+            Class::CordClearance,
+            Class::BendRadius,
+            Class::WrapAngle,
+            Class::ViaAngle,
+            Class::CapstanRatio,
+            Class::DrumCapacity,
+            Class::Twist,
+            Class::Belt,
+        ];
+        for case in ["cordless_driven_arm", "cordless_spring_pendulum"] {
+            let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tests/cases")
+                .join(case)
+                .join("scene.json");
+            let sc = involve_scene::Scene::load(&p).unwrap_or_else(|e| panic!("{case}: {e}"));
+            assert!(sc.tendons.as_ref().is_some_and(|t| t.cables.is_empty()));
+            let r = super::design_check(&sc).unwrap_or_else(|e| panic!("{case}: {e}"));
+            assert!(r.poses > 1, "{case}: the stroke posed: {:?}", r.notes);
+            assert!(
+                r.findings.iter().all(|f| !cord.contains(&f.class)),
+                "{case}: a cord's row: {:?}",
+                r.findings
+            );
+            assert!(
+                !r.notes.iter().any(|n| n.contains("not judged")),
+                "{case}: {:?}",
+                r.notes
+            );
+        }
+    }
+
     /// `docs/outputs.md` lists the classes an events.csv carries in a
     /// refusal by the design check, as `Class::name` writes them, in
     /// `CLASSES`' order.  J.4 and U.5 each added their class to that list
