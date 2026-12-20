@@ -27,22 +27,19 @@ class's threshold (crates/design/src/laws.rs):
   table, and the follower is held up against it).
 
 `fixtures.json` lists each with the class and the level the check gives.
+
+Since rung AN.7 (2.0.0) it reads the cases and writes its scenes in the
+scene format's version 19 (the laws, springs and loads at the top level),
+each as Involve's writer writes it (indented by one, no newline at the
+end): the bytes `involve migrate` made in rung AN.6 of the layout it wrote
+before.  `fixtures.json` has had entries added since (holding_jam and its
+twin, closed_beside and its twin), which a run drops: restore those from
+git after it.
 """
 
 import copy
 import json
 import os
-import sys
-
-# Rung AN.6 (2.0.0): the scenes this script wrote or read were rewritten by
-# `involve migrate` as the scene format's version 19 in the one rewrite of the
-# repository's scenes, and this script still speaks the layout of versions 1
-# to 18 (`tendons`, `scenario.stops`, `solver.mode`).  It refuses to run until
-# it is ported to version 19 (the record's deferred list), rather than write
-# scenes the binary refuses or fail half-way on one it can no longer read.
-sys.exit(f"{__file__}: written for the scene format's versions 1 to 18; since rung AN.6 its "
-         "scenes are version 19, so port it to version 19 before running it")
-
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
@@ -58,12 +55,11 @@ def write(name, scene):
     os.makedirs(d, exist_ok=True)
     with open(os.path.join(d, "scene.json"), "w") as f:
         json.dump(scene, f, indent=1)
-        f.write("\n")
 
 
 def wedge(slope):
     sc = case("law_wedge")
-    law = sc["tendons"]["laws"][0]
+    law = sc["laws"][0]
     (x0, _), (x1, _) = law["profile"]
     law["profile"] = [[x0, 0], [x1, slope * (x1 - x0)]]
     return sc
@@ -72,7 +68,7 @@ def wedge(slope):
 def raised(dy):
     """law_wedge with its table raised dy (m) along its whole length."""
     sc = case("law_wedge")
-    law = sc["tendons"]["laws"][0]
+    law = sc["laws"][0]
     law["profile"] = [[x, y + dy] for x, y in law["profile"]]
     return sc
 
@@ -80,12 +76,12 @@ def raised(dy):
 def mirrored(slope):
     """wedge(slope) mirrored: its sense "<=", its table, gravity and load negated."""
     sc = wedge(slope)
-    law = sc["tendons"]["laws"][0]
+    law = sc["laws"][0]
     law["sense"] = "<="
     law["profile"] = [[x, -y] for x, y in law["profile"]]
     scn = sc["scenario"]
     scn["gravity"] = [-g for g in scn["gravity"]]
-    for ld in scn["loads"]:
+    for ld in sc["loads"]:
         ld["force"] = [[r[0]] + [-v for v in r[1:]] for r in ld["force"]]
     return sc
 
@@ -98,15 +94,14 @@ def one_pair(keep):
     gone = {"CamSlow", "Slow", "CamFast", "Fast"} - {cam, follower}
     sc["bodies"] = [b for b in sc["bodies"] if b["name"] not in gone]
     sc["drives"] = [d for d in sc["drives"] if d["body"] == cam]
-    t = sc["tendons"]
-    t["springs"] = [s for s in t["springs"] if s["body_a"] == follower]
-    t["laws"] = [l for l in t["laws"] if l["name"] == keep]
+    sc["springs"] = [s for s in sc["springs"] if s["body_a"] == follower]
+    sc["laws"] = [l for l in sc["laws"] if l["name"] == keep]
     return sc
 
 
 def dwell(interp):
     sc = case("cam_lift")
-    law = sc["tendons"]["laws"][0]
+    law = sc["laws"][0]
     (x0, _), (x1, top) = law["profile"][0], law["profile"][-1]
     xs = [x0 + (x1 - x0) * k / 4 for k in range(5)]
     law["profile"] = [[xs[0], 0], [xs[1], 0], [xs[2], top / 2], [xs[3], top], [xs[4], top]]
