@@ -2208,3 +2208,45 @@ fn export_reads_an_isim_and_its_run_folder_alike() {
     assert!(export(&isim, &[]) == export(&isim, &["--table", "q"]));
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// Rung AN.3 (2.0.0's item 1): `tests/README.md` has a row for each entry
+/// of `tests/` and of the two folders that hold folders, `tests/golden/`
+/// and `tests/fixtures/` (a folder with its `/`), and names no entry that
+/// is not there.  Dot-entries (an editor's or an agent's leftovers, never
+/// committed) and the README itself are not entries.
+#[test]
+fn every_folder_under_tests_has_its_row() {
+    let root = involve_testkit::repo_root();
+    let readme = std::fs::read_to_string(root.join("tests/README.md")).unwrap();
+    let table = readme
+        .split("\n## The entries\n")
+        .nth(1)
+        .expect("tests/README.md: a \"## The entries\" section")
+        .split("\n## ")
+        .next()
+        .unwrap();
+    let rows: std::collections::BTreeSet<String> = table
+        .lines()
+        .filter_map(|l| l.strip_prefix("| `"))
+        .filter_map(|l| l.split_once('`').map(|(n, _)| n.to_owned()))
+        .collect();
+    let mut entries = std::collections::BTreeSet::new();
+    for dir in ["tests", "tests/golden", "tests/fixtures"] {
+        for e in std::fs::read_dir(root.join(dir)).unwrap() {
+            let e = e.unwrap();
+            let name = e.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.')
+                || name == "__pycache__"
+                || (dir == "tests" && name == "README.md")
+            {
+                continue;
+            }
+            let slash = if e.path().is_dir() { "/" } else { "" };
+            entries.insert(format!("{dir}/{name}{slash}"));
+        }
+    }
+    assert_eq!(
+        rows, entries,
+        "tests/README.md's rows against the entries of tests/"
+    );
+}
