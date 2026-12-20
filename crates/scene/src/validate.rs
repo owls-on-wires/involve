@@ -620,8 +620,10 @@ pub const RULES: &[&str] = &[
     "a `screw` body has a `pitch` > 0 and a `hand`, \"right\" or \"left\", and no other kind \
      has either; a screw's `tendons.joints[]` entry that gives `mu` gives the thread's mean \
      `radius` > 0, and only a screw's gives `flank_angle`; a coupling's body is not a screw;",
-    "a scene with a `tendons` section has at least one tendon cable and `solver.mode` \
-     \"tendon\", and a scene whose `solver.mode` is \"tendon\" has the section;",
+    "a scene with a `tendons` section has `solver.mode` \"tendon\", and a scene whose \
+     `solver.mode` is \"tendon\" has the section; its `cables` may be empty or left out, \
+     and a scene with no cable has a drive or another element (a joint entry, a \
+     spring, a coupling, a pin, a slot, a law, a force law, a stop, a contact or a load);",
     "a tendon cable's route has at least two nodes, an `end` or a `drum` at each end and \
      `via`, `wrap` or `runner` nodes between; `EA`, `diameter` and a wrap's or drum's `radius` are \
      > 0; it is laid at a `pretension` or with `slack`, not both, and a pretension given per \

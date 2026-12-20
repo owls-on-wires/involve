@@ -2488,9 +2488,12 @@ impl Model {
             crate::refuse(
                 Path::root().key("tendons"),
                 "nothing (the section is missing)",
-                "a section with at least one cable",
-                "add a `tendons` section with a cable (a mechanism with no cord carries one \
-                     between two fixed bodies, an `end` on each)",
+                "a tendons section (the tendon mode's)",
+                // rung AN.4 (2.0.0's item 3): the section's `cables` may be empty; until then
+                // "a section with at least one cable", and a mechanism with no cord carried a
+                // slack stay between two fixed bodies
+                "add a `tendons` section (its `cables` may be empty) and set `solver.mode` to \
+                 \"tendon\"",
             )
         })?;
         let st = &td.settings;

@@ -1,0 +1,68 @@
+{
+ "involve_scene": 3,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed"
+  },
+  {
+   "name": "Anchor",
+   "kind": "fixed",
+   "position": [
+    0,
+    0.5,
+    0
+   ]
+  },
+  {
+   "name": "Lid",
+   "kind": "hinge",
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "mass": 0.1,
+   "com": [
+    0.08,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     0.0001,
+     0,
+     0
+    ],
+    [
+     0,
+     0.0001,
+     0
+    ],
+    [
+     0,
+     0,
+     0.0001
+    ]
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 2,
+  "output_rate": 200
+ },
+ "solver": {
+  "mode": "tendon"
+ },
+ "tendons": {
+  "cables": [],
+  "settings": {
+   "step": 0.0005
+  }
+ }
+}

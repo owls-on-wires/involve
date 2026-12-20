@@ -1821,329 +1821,364 @@
       ],
       "properties": {
         "cables": {
-          "description": "The cords (below): at least one. Left out: required.",
-          "type": "array",
-          "items": {
-            "title": "tendons.cables[]: the cords",
-            "description": "One cord: its stiffness, its size, its friction material, how it is laid, and its route of nodes from first to last.  A `closed` cord (rung AB.2, 1.18.0) is a belt: its last node joins its first, so it has no ends and every node is a `via` or a `wrap`, its segments one for each node, the last from the last node back to the first.  It is laid at a `pretension` or a `slack` over the closed route, one of the two given (`\"slack\": 0` lays it at its route's length), and is refused by name with an `end` or a `drum`, with fewer than two nodes, with a `twist`, a `runner` or a `bears_on`, or named by another cord's `bears_on`.  A wrap's `teeth` makes it a timing belt's pulley.  A scene with either field is written as version 14.  The tendon mode steps both (rung AB.4): a toothed wrap's node holds, the others slip at the capstan bound as a via's.",
-            "type": "object",
-            "properties": {
-              "name": {
-                "description": "Its name, unique among the cords: events and the viewer name it. Left out: required.",
-                "type": "string"
-              },
-              "EA": {
-                "description": "Its axial stiffness: tension = EA x strain. Left out: required. Bounds: EA: an axial stiffness EA >= 1e-3 and <= 1e9 N.",
-                "type": "number",
-                "minimum": 0.001,
-                "maximum": 1000000000.0
-              },
-              "diameter": {
-                "description": "Its diameter: its radius is a wrap's and a span's clearance. Left out: required. Bounds: DIAMETER: a diameter >= 1e-6 and <= 0.1 m.",
-                "type": "number",
-                "minimum": 1e-06,
-                "maximum": 0.1
-              },
-              "material": {
-                "description": "Its material, for the friction table. Left out: \"default\".",
-                "default": "default",
-                "type": "string"
-              },
-              "damping": {
-                "description": "Material damping: tension = EA (strain + damping x strain rate). Left out: 0. Bounds: DAMPING: a cord's damping >= 0 and <= 10 s.",
-                "default": 0,
-                "type": "number",
-                "minimum": 0.0,
-                "maximum": 10.0
-              },
-              "pretension": {
-                "description": "The tension it is laid at: one for every segment, or one for each segment (nodes - 1; on a `closed` cord, one for each node).  Not with `slack`. Left out: 0 (laid at rest). Bounds: TENSION: a tension >= 0 and <= 1e7 N. Read as left out: null, false, \"\", {}.",
-                "default": 0,
-                "anyOf": [
-                  {
+          "description": "The cords (below), none or more (rung AN.4): a scene with none has a drive or another element, and its outputs' cord tables are empty. Left out: []. Read as left out: null.",
+          "default": [],
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "title": "tendons.cables[]: the cords",
+                "description": "One cord: its stiffness, its size, its friction material, how it is laid, and its route of nodes from first to last.  A `closed` cord (rung AB.2, 1.18.0) is a belt: its last node joins its first, so it has no ends and every node is a `via` or a `wrap`, its segments one for each node, the last from the last node back to the first.  It is laid at a `pretension` or a `slack` over the closed route, one of the two given (`\"slack\": 0` lays it at its route's length), and is refused by name with an `end` or a `drum`, with fewer than two nodes, with a `twist`, a `runner` or a `bears_on`, or named by another cord's `bears_on`.  A wrap's `teeth` makes it a timing belt's pulley.  A scene with either field is written as version 14.  The tendon mode steps both (rung AB.4): a toothed wrap's node holds, the others slip at the capstan bound as a via's.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "Its name, unique among the cords: events and the viewer name it. Left out: required.",
+                    "type": "string"
+                  },
+                  "EA": {
+                    "description": "Its axial stiffness: tension = EA x strain. Left out: required. Bounds: EA: an axial stiffness EA >= 1e-3 and <= 1e9 N.",
+                    "type": "number",
+                    "minimum": 0.001,
+                    "maximum": 1000000000.0
+                  },
+                  "diameter": {
+                    "description": "Its diameter: its radius is a wrap's and a span's clearance. Left out: required. Bounds: DIAMETER: a diameter >= 1e-6 and <= 0.1 m.",
+                    "type": "number",
+                    "minimum": 1e-06,
+                    "maximum": 0.1
+                  },
+                  "material": {
+                    "description": "Its material, for the friction table. Left out: \"default\".",
+                    "default": "default",
+                    "type": "string"
+                  },
+                  "damping": {
+                    "description": "Material damping: tension = EA (strain + damping x strain rate). Left out: 0. Bounds: DAMPING: a cord's damping >= 0 and <= 10 s.",
+                    "default": 0,
                     "type": "number",
                     "minimum": 0.0,
-                    "maximum": 10000000.0
+                    "maximum": 10.0
                   },
-                  {
-                    "type": "array",
-                    "items": {
-                      "type": "number",
-                      "minimum": 0.0,
-                      "maximum": 10000000.0
-                    }
-                  },
-                  {
-                    "enum": [
-                      null,
-                      false,
-                      "",
-                      {}
-                    ]
-                  }
-                ]
-              },
-              "slack": {
-                "description": "Laid this much longer than its route.  Not with `pretension`. Left out: 0. Bounds: SLACK: a slack >= 0 and <= 1000 m. Read as left out: null, false, \"\", [], {}.",
-                "default": 0,
-                "anyOf": [
-                  {
-                    "type": "number",
-                    "minimum": 0.0,
-                    "maximum": 1000.0
-                  },
-                  {
-                    "enum": [
-                      null,
-                      false,
-                      "",
-                      [],
-                      {}
-                    ]
-                  }
-                ]
-              },
-              "break_load": {
-                "description": "The breaking load `cable_overload` judges against. Left out: null (not judged). Bounds: BREAK_LOAD: a breaking load > 0 and <= 1e7 N.",
-                "default": null,
-                "type": [
-                  "number",
-                  "null"
-                ],
-                "exclusiveMinimum": 0.0,
-                "maximum": 10000000.0
-              },
-              "safety_factor": {
-                "description": "`break_load` / `safety_factor` is the overload limit. Left out: 1. Bounds: SAFETY_FACTOR: a safety factor > 0 and <= 1000.",
-                "default": 1,
-                "type": "number",
-                "exclusiveMinimum": 0.0,
-                "maximum": 1000.0
-              },
-              "min_bend_radius": {
-                "description": "The least bend radius of the cord's centre line the design check holds each guide to (REFUSE below it); left out, the check warns under twice the diameter.  The solver does not read it. Left out: null. Bounds: RADIUS: a radius >= 1e-6 and <= 1000 m.",
-                "default": null,
-                "type": [
-                  "number",
-                  "null"
-                ],
-                "minimum": 1e-06,
-                "maximum": 1000.0
-              },
-              "color": {
-                "description": "Its colour: a `#` and six hexadecimal digits (rung F.3, 1.7.0).  No solver, check or output reads it.  The viewer colours a run's cables by their tension unless its View says \"colour cables by: scene\", and a scene alone by this (rung F.9); left out, the route's grey.  A scene with one is written as version 5. Left out: null (none given).",
-                "type": "string",
-                "pattern": "^#[0-9a-fA-F]{6}$"
-              },
-              "width": {
-                "description": "Its drawn width across its spans, so a flat belt reads as one (the owner's ruling Q6 (a): every cord may give it); left out, it is drawn round at its `diameter`.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version 17. Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
-                "type": "number",
-                "minimum": 1e-06,
-                "maximum": 1000.0
-              },
-              "closed": {
-                "description": "Whether the route is closed (a belt): its last node joins its first.  It then has no `end` or `drum`, at least two nodes, and a `pretension` or a `slack` given. Left out: false.",
-                "default": false,
-                "type": "boolean"
-              },
-              "nodes": {
-                "description": "Its route, first node to last (below): at least two. Left out: required.",
-                "type": "array",
-                "items": {
-                  "title": "tendons.cables[].nodes[]: a cord's route",
-                  "description": "An `end` (a knot or ball fixed to its body) or a `drum` at each end of the route; `via` (a hole or fairlead the cord slides through, with friction), `wrap` (round a cylinder or a rounded edge, with capstan friction) and `runner` between.  Every point and axis is in the node's body's frame.  A drum pays the cord out along a pitched winding: `radius` x angle, advancing `pitch` a turn.  A `runner` (rung K.2, 1.10.0) is a point of a twisted sleeve that slides along a `cylinder` guide of its body, with friction against it: its `guide` names the guide, its `point` is where it is laid, projected onto the guide's axis.  It stands between two twisted segments, or between a twisted segment and an `end`, and is refused by name anywhere else, as is a guide that is missing, not a `cylinder` or on another body.  A scene with one is written as version 7.  The tendon mode refuses a runner until its law is in the solver (rung K.3).",
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "description": "The node's kind: `end` or `drum` first and last; `via`, `wrap` or `runner` between (a `runner` between two twisted segments, or a twisted segment and an `end`). Left out: required.",
-                      "enum": [
-                        "end",
-                        "via",
-                        "wrap",
-                        "drum",
-                        "runner"
-                      ]
-                    },
-                    "body": {
-                      "description": "The body it is fixed to; a `runner`'s, the body whose guide it slides along. Left out: required.",
-                      "type": "string"
-                    },
-                    "point": {
-                      "description": "An end's or via's point; a wrap's or drum's centre on its axis; a runner's place as laid, projected onto its guide's axis (body frame). Left out: required. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
-                      "type": "array",
-                      "items": {
+                  "pretension": {
+                    "description": "The tension it is laid at: one for every segment, or one for each segment (nodes - 1; on a `closed` cord, one for each node).  Not with `slack`. Left out: 0 (laid at rest). Bounds: TENSION: a tension >= 0 and <= 1e7 N. Read as left out: null, false, \"\", {}.",
+                    "default": 0,
+                    "anyOf": [
+                      {
                         "type": "number",
-                        "minimum": -1000.0,
+                        "minimum": 0.0,
+                        "maximum": 10000000.0
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "number",
+                          "minimum": 0.0,
+                          "maximum": 10000000.0
+                        }
+                      },
+                      {
+                        "enum": [
+                          null,
+                          false,
+                          "",
+                          {}
+                        ]
+                      }
+                    ]
+                  },
+                  "slack": {
+                    "description": "Laid this much longer than its route.  Not with `pretension`. Left out: 0. Bounds: SLACK: a slack >= 0 and <= 1000 m. Read as left out: null, false, \"\", [], {}.",
+                    "default": 0,
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0.0,
                         "maximum": 1000.0
                       },
-                      "minItems": 3,
-                      "maxItems": 3
-                    },
-                    "material": {
-                      "description": "Its material, for the friction table. Left out: its body's.",
-                      "type": "string"
-                    },
-                    "normal": {
-                      "description": "end, via: the hole's axis, if it sits in one (a via's fold is judged against it). Left out: null. Bounds: DIRECTION: a direction's length >= 1e-6 and <= 1e6.",
-                      "default": null,
-                      "type": [
-                        "array",
-                        "null"
-                      ],
-                      "items": {
-                        "type": "number",
-                        "minimum": -1000000.0,
-                        "maximum": 1000000.0
-                      },
-                      "minItems": 3,
-                      "maxItems": 3
-                    },
-                    "turns": {
-                      "description": "via, wrap: whole turns besides the bend (a capstan anchor). Left out: 0. Bounds: TURNS: turns >= 0 and <= 10000.",
-                      "default": 0,
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 10000
-                    },
-                    "axis": {
-                      "description": "wrap, drum: the cylinder's axis; a wrap turns the cord positively about it from the route's first node toward its last. Left out: required. Bounds: DIRECTION: a direction's length >= 1e-6 and <= 1e6.",
-                      "type": "array",
-                      "items": {
-                        "type": "number",
-                        "minimum": -1000000.0,
-                        "maximum": 1000000.0
-                      },
-                      "minItems": 3,
-                      "maxItems": 3
-                    },
-                    "ref": {
-                      "description": "wrap, drum: where angles (a drum's `anchor`) are measured from, its part across the axis.  Left out, the x of the node's body frame made perpendicular to the axis (the frame's y for an axis within 25.8 deg of x); a `ref` along the axis is refused. Left out: from the body's x. Bounds: DIRECTION: a direction's length >= 1e-6 and <= 1e6.",
-                      "type": [
-                        "array",
-                        "null"
-                      ],
-                      "items": {
-                        "type": "number",
-                        "minimum": -1000000.0,
-                        "maximum": 1000000.0
-                      },
-                      "minItems": 3,
-                      "maxItems": 3
-                    },
-                    "radius": {
-                      "description": "wrap, drum: the cord's centre radius, > 0. Left out: required. Bounds: RADIUS: a radius >= 1e-6 and <= 1000 m.",
-                      "type": "number",
-                      "minimum": 1e-06,
-                      "maximum": 1000.0
-                    },
-                    "teeth": {
-                      "description": "wrap: a toothed pulley (a timing belt's), on which the cord does not slip; refused on any other node. Left out: false.",
-                      "default": false,
-                      "type": "boolean"
-                    },
-                    "width": {
-                      "description": "wrap: its sheave's width along its axis; refused on any other node.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version 17. Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
-                      "type": "number",
-                      "minimum": 1e-06,
-                      "maximum": 1000.0
-                    },
-                    "length": {
-                      "description": "drum: its barrel's length along its axis; refused on any other node.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version 17. Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
-                      "type": "number",
-                      "minimum": 1e-06,
-                      "maximum": 1000.0
-                    },
-                    "color": {
-                      "description": "wrap, drum: the colour its sheave or barrel is drawn in, a `#` and six hexadecimal digits; refused on any other node (rung AH.3, 1.23.0).  No solver, check or output reads it.  A scene with one is written as version 17. Left out: none (the viewer's rule colours it).",
-                      "type": "string",
-                      "pattern": "^#[0-9a-fA-F]{6}$"
-                    },
-                    "pitch": {
-                      "description": "drum: the winding's axial advance a turn. Left out: 0. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
-                      "default": 0,
-                      "type": "number",
-                      "minimum": -1000.0,
-                      "maximum": 1000.0
-                    },
-                    "anchor": {
-                      "description": "drum: the anchor's angle. Left out: 0. Bounds: ANGLE: an angle >= -10000 and <= 10000 rad.",
-                      "default": 0,
-                      "type": "number",
-                      "minimum": -10000.0,
-                      "maximum": 10000.0
-                    },
-                    "z": {
-                      "description": "drum: the anchor's place along the axis. Left out: 0. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
-                      "default": 0,
-                      "type": "number",
-                      "minimum": -1000.0,
-                      "maximum": 1000.0
-                    },
-                    "wound": {
-                      "description": "drum: the angle wound on at t = 0, from the anchor to the take-off (the length on the drum is this times the winding's helix radius, `hypot(radius, pitch / 2 pi)`; `tendon.npz`'s `wound` is that length, in m).  It picks the turn, not the angle: the take-off sits at the tangent point toward the neighbour, on the turn nearest `anchor` + `wound`, so the angle wound at the start can differ from `wound` by up to half a turn (rung AM.15, GitHub #44; `model.md`, \"drum\"). Left out: required. Bounds: WOUND: a wound angle >= 0 and <= 10000 rad.",
-                      "type": "number",
-                      "minimum": 0.0,
-                      "maximum": 10000.0
-                    },
-                    "twist": {
-                      "description": "end, runner: the segment to the next node, an end or a runner, is twisted (below). Left out: null (not twisted).",
-                      "title": "tendons.cables[].nodes[].twist: a twisted segment",
-                      "description": "The segment from this node to the next runs as a helix on a cylinder, twisted by the turns laid and by the relative rotation of the two nodes' bodies about its axis: a fabric sleeve twisted round what it covers, or a twisted string pair (rung J.1, 1.9.0).  The cylinder's `axis`, `point` and `radius` have the meaning, the names and the bounds a `cylinder` guide gives them (`bodies[].guides[]`), in the node's body's frame; the node's own `point` stays where the fibre is tied.  A twist stands on a segment whose two nodes are each an `end` or a `runner`: with no runner, the first node of a route of two `end` nodes.  It is refused by name anywhere else (a `via`, a `wrap`, a `drum`, the route's last node, a segment to one of those).  On a `runner` (rung K.2) the cylinder is the runner's guide's: its `radius`, `axis` and `point` are not given, and are refused by name if they are.  A scene with one is written as version 6 (7 with a runner or a `bears_on`).  The tendon mode runs it since rung J.3.",
+                      {
+                        "enum": [
+                          null,
+                          false,
+                          "",
+                          [],
+                          {}
+                        ]
+                      }
+                    ]
+                  },
+                  "break_load": {
+                    "description": "The breaking load `cable_overload` judges against. Left out: null (not judged). Bounds: BREAK_LOAD: a breaking load > 0 and <= 1e7 N.",
+                    "default": null,
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "exclusiveMinimum": 0.0,
+                    "maximum": 10000000.0
+                  },
+                  "safety_factor": {
+                    "description": "`break_load` / `safety_factor` is the overload limit. Left out: 1. Bounds: SAFETY_FACTOR: a safety factor > 0 and <= 1000.",
+                    "default": 1,
+                    "type": "number",
+                    "exclusiveMinimum": 0.0,
+                    "maximum": 1000.0
+                  },
+                  "min_bend_radius": {
+                    "description": "The least bend radius of the cord's centre line the design check holds each guide to (REFUSE below it); left out, the check warns under twice the diameter.  The solver does not read it. Left out: null. Bounds: RADIUS: a radius >= 1e-6 and <= 1000 m.",
+                    "default": null,
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "minimum": 1e-06,
+                    "maximum": 1000.0
+                  },
+                  "color": {
+                    "description": "Its colour: a `#` and six hexadecimal digits (rung F.3, 1.7.0).  No solver, check or output reads it.  The viewer colours a run's cables by their tension unless its View says \"colour cables by: scene\", and a scene alone by this (rung F.9); left out, the route's grey.  A scene with one is written as version 5. Left out: null (none given).",
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "width": {
+                    "description": "Its drawn width across its spans, so a flat belt reads as one (the owner's ruling Q6 (a): every cord may give it); left out, it is drawn round at its `diameter`.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version 17. Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
+                    "type": "number",
+                    "minimum": 1e-06,
+                    "maximum": 1000.0
+                  },
+                  "closed": {
+                    "description": "Whether the route is closed (a belt): its last node joins its first.  It then has no `end` or `drum`, at least two nodes, and a `pretension` or a `slack` given. Left out: false.",
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "nodes": {
+                    "description": "Its route, first node to last (below): at least two. Left out: required.",
+                    "type": "array",
+                    "items": {
+                      "title": "tendons.cables[].nodes[]: a cord's route",
+                      "description": "An `end` (a knot or ball fixed to its body) or a `drum` at each end of the route; `via` (a hole or fairlead the cord slides through, with friction), `wrap` (round a cylinder or a rounded edge, with capstan friction) and `runner` between.  Every point and axis is in the node's body's frame.  A drum pays the cord out along a pitched winding: `radius` x angle, advancing `pitch` a turn.  A `runner` (rung K.2, 1.10.0) is a point of a twisted sleeve that slides along a `cylinder` guide of its body, with friction against it: its `guide` names the guide, its `point` is where it is laid, projected onto the guide's axis.  It stands between two twisted segments, or between a twisted segment and an `end`, and is refused by name anywhere else, as is a guide that is missing, not a `cylinder` or on another body.  A scene with one is written as version 7.  The tendon mode refuses a runner until its law is in the solver (rung K.3).",
                       "type": "object",
                       "properties": {
+                        "type": {
+                          "description": "The node's kind: `end` or `drum` first and last; `via`, `wrap` or `runner` between (a `runner` between two twisted segments, or a twisted segment and an `end`). Left out: required.",
+                          "enum": [
+                            "end",
+                            "via",
+                            "wrap",
+                            "drum",
+                            "runner"
+                          ]
+                        },
+                        "body": {
+                          "description": "The body it is fixed to; a `runner`'s, the body whose guide it slides along. Left out: required.",
+                          "type": "string"
+                        },
+                        "point": {
+                          "description": "An end's or via's point; a wrap's or drum's centre on its axis; a runner's place as laid, projected onto its guide's axis (body frame). Left out: required. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
+                          "type": "array",
+                          "items": {
+                            "type": "number",
+                            "minimum": -1000.0,
+                            "maximum": 1000.0
+                          },
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        "material": {
+                          "description": "Its material, for the friction table. Left out: its body's.",
+                          "type": "string"
+                        },
+                        "normal": {
+                          "description": "end, via: the hole's axis, if it sits in one (a via's fold is judged against it). Left out: null. Bounds: DIRECTION: a direction's length >= 1e-6 and <= 1e6.",
+                          "default": null,
+                          "type": [
+                            "array",
+                            "null"
+                          ],
+                          "items": {
+                            "type": "number",
+                            "minimum": -1000000.0,
+                            "maximum": 1000000.0
+                          },
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        "turns": {
+                          "description": "via, wrap: whole turns besides the bend (a capstan anchor). Left out: 0. Bounds: TURNS: turns >= 0 and <= 10000.",
+                          "default": 0,
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 10000
+                        },
+                        "axis": {
+                          "description": "wrap, drum: the cylinder's axis; a wrap turns the cord positively about it from the route's first node toward its last. Left out: required. Bounds: DIRECTION: a direction's length >= 1e-6 and <= 1e6.",
+                          "type": "array",
+                          "items": {
+                            "type": "number",
+                            "minimum": -1000000.0,
+                            "maximum": 1000000.0
+                          },
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        "ref": {
+                          "description": "wrap, drum: where angles (a drum's `anchor`) are measured from, its part across the axis.  Left out, the x of the node's body frame made perpendicular to the axis (the frame's y for an axis within 25.8 deg of x); a `ref` along the axis is refused. Left out: from the body's x. Bounds: DIRECTION: a direction's length >= 1e-6 and <= 1e6.",
+                          "type": [
+                            "array",
+                            "null"
+                          ],
+                          "items": {
+                            "type": "number",
+                            "minimum": -1000000.0,
+                            "maximum": 1000000.0
+                          },
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
                         "radius": {
-                          "description": "The twist radius: the cylinder the fibre lies on, > 0 (a cylinder guide's `radius`). Left out: required. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
+                          "description": "wrap, drum: the cord's centre radius, > 0. Left out: required. Bounds: RADIUS: a radius >= 1e-6 and <= 1000 m.",
+                          "type": "number",
+                          "minimum": 1e-06,
+                          "maximum": 1000.0
+                        },
+                        "teeth": {
+                          "description": "wrap: a toothed pulley (a timing belt's), on which the cord does not slip; refused on any other node. Left out: false.",
+                          "default": false,
+                          "type": "boolean"
+                        },
+                        "width": {
+                          "description": "wrap: its sheave's width along its axis; refused on any other node.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version 17. Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
+                          "type": "number",
+                          "minimum": 1e-06,
+                          "maximum": 1000.0
+                        },
+                        "length": {
+                          "description": "drum: its barrel's length along its axis; refused on any other node.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version 17. Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
+                          "type": "number",
+                          "minimum": 1e-06,
+                          "maximum": 1000.0
+                        },
+                        "color": {
+                          "description": "wrap, drum: the colour its sheave or barrel is drawn in, a `#` and six hexadecimal digits; refused on any other node (rung AH.3, 1.23.0).  No solver, check or output reads it.  A scene with one is written as version 17. Left out: none (the viewer's rule colours it).",
+                          "type": "string",
+                          "pattern": "^#[0-9a-fA-F]{6}$"
+                        },
+                        "pitch": {
+                          "description": "drum: the winding's axial advance a turn. Left out: 0. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
+                          "default": 0,
                           "type": "number",
                           "minimum": -1000.0,
                           "maximum": 1000.0
                         },
-                        "turns": {
-                          "description": "The turns laid at the scene's pose, signed, and possibly a fraction (10.8): the segment's twist angle is 2 pi times it, plus the first node's body's rotation about the axis since the lay, less the second's. Left out: 0. Bounds: TWIST_TURNS: a twist's turns >= -10000 and <= 10000.",
+                        "anchor": {
+                          "description": "drum: the anchor's angle. Left out: 0. Bounds: ANGLE: an angle >= -10000 and <= 10000 rad.",
                           "default": 0,
                           "type": "number",
                           "minimum": -10000.0,
                           "maximum": 10000.0
                         },
-                        "axis": {
-                          "description": "The cylinder's axis (not zero; made unit), in the node's body's frame (a cylinder guide's `axis`). Left out: required. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
-                          "type": "array",
-                          "items": {
-                            "type": "number",
-                            "minimum": -1000.0,
-                            "maximum": 1000.0
-                          },
-                          "minItems": 3,
-                          "maxItems": 3
-                        },
-                        "point": {
-                          "description": "A point of the axis, in the node's body's frame (a cylinder guide's `point`). Left out: [0, 0, 0]. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
-                          "default": [
-                            0,
-                            0,
-                            0
-                          ],
-                          "type": "array",
-                          "items": {
-                            "type": "number",
-                            "minimum": -1000.0,
-                            "maximum": 1000.0
-                          },
-                          "minItems": 3,
-                          "maxItems": 3
-                        },
-                        "max_stretch": {
-                          "description": "The largest stretch (length over rest length) the design check allows the segment at rest and along the stroke, if given. Left out: null (not judged). Bounds: STRETCH: a stretch (a length over its rest length) > 1 and <= 10.",
+                        "z": {
+                          "description": "drum: the anchor's place along the axis. Left out: 0. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
+                          "default": 0,
                           "type": "number",
-                          "exclusiveMinimum": 1.0,
-                          "maximum": 10.0
+                          "minimum": -1000.0,
+                          "maximum": 1000.0
+                        },
+                        "wound": {
+                          "description": "drum: the angle wound on at t = 0, from the anchor to the take-off (the length on the drum is this times the winding's helix radius, `hypot(radius, pitch / 2 pi)`; `tendon.npz`'s `wound` is that length, in m).  It picks the turn, not the angle: the take-off sits at the tangent point toward the neighbour, on the turn nearest `anchor` + `wound`, so the angle wound at the start can differ from `wound` by up to half a turn (rung AM.15, GitHub #44; `model.md`, \"drum\"). Left out: required. Bounds: WOUND: a wound angle >= 0 and <= 10000 rad.",
+                          "type": "number",
+                          "minimum": 0.0,
+                          "maximum": 10000.0
+                        },
+                        "twist": {
+                          "description": "end, runner: the segment to the next node, an end or a runner, is twisted (below). Left out: null (not twisted).",
+                          "title": "tendons.cables[].nodes[].twist: a twisted segment",
+                          "description": "The segment from this node to the next runs as a helix on a cylinder, twisted by the turns laid and by the relative rotation of the two nodes' bodies about its axis: a fabric sleeve twisted round what it covers, or a twisted string pair (rung J.1, 1.9.0).  The cylinder's `axis`, `point` and `radius` have the meaning, the names and the bounds a `cylinder` guide gives them (`bodies[].guides[]`), in the node's body's frame; the node's own `point` stays where the fibre is tied.  A twist stands on a segment whose two nodes are each an `end` or a `runner`: with no runner, the first node of a route of two `end` nodes.  It is refused by name anywhere else (a `via`, a `wrap`, a `drum`, the route's last node, a segment to one of those).  On a `runner` (rung K.2) the cylinder is the runner's guide's: its `radius`, `axis` and `point` are not given, and are refused by name if they are.  A scene with one is written as version 6 (7 with a runner or a `bears_on`).  The tendon mode runs it since rung J.3.",
+                          "type": "object",
+                          "properties": {
+                            "radius": {
+                              "description": "The twist radius: the cylinder the fibre lies on, > 0 (a cylinder guide's `radius`). Left out: required. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
+                              "type": "number",
+                              "minimum": -1000.0,
+                              "maximum": 1000.0
+                            },
+                            "turns": {
+                              "description": "The turns laid at the scene's pose, signed, and possibly a fraction (10.8): the segment's twist angle is 2 pi times it, plus the first node's body's rotation about the axis since the lay, less the second's. Left out: 0. Bounds: TWIST_TURNS: a twist's turns >= -10000 and <= 10000.",
+                              "default": 0,
+                              "type": "number",
+                              "minimum": -10000.0,
+                              "maximum": 10000.0
+                            },
+                            "axis": {
+                              "description": "The cylinder's axis (not zero; made unit), in the node's body's frame (a cylinder guide's `axis`). Left out: required. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
+                              "type": "array",
+                              "items": {
+                                "type": "number",
+                                "minimum": -1000.0,
+                                "maximum": 1000.0
+                              },
+                              "minItems": 3,
+                              "maxItems": 3
+                            },
+                            "point": {
+                              "description": "A point of the axis, in the node's body's frame (a cylinder guide's `point`). Left out: [0, 0, 0]. Bounds: GUIDE: a guide's number >= -1000 and <= 1000 m, rad or a direction's component.",
+                              "default": [
+                                0,
+                                0,
+                                0
+                              ],
+                              "type": "array",
+                              "items": {
+                                "type": "number",
+                                "minimum": -1000.0,
+                                "maximum": 1000.0
+                              },
+                              "minItems": 3,
+                              "maxItems": 3
+                            },
+                            "max_stretch": {
+                              "description": "The largest stretch (length over rest length) the design check allows the segment at rest and along the stroke, if given. Left out: null (not judged). Bounds: STRETCH: a stretch (a length over its rest length) > 1 and <= 10.",
+                              "type": "number",
+                              "exclusiveMinimum": 1.0,
+                              "maximum": 10.0
+                            },
+                            "bears_on": {
+                              "description": "The nodes of other cords the segment's pressure on its core bears on (below). Left out: [] (bears on nothing).",
+                              "default": [],
+                              "type": "array",
+                              "items": {
+                                "title": "tendons.cables[].nodes[].twist.bears_on[]: what a sleeve's pressure bears on",
+                                "description": "A twisted segment's pressure on its core bears on these nodes of other cords (rung K.2, 1.10.0): each a `via` or a `wrap` on the body of the node that starts the segment, named by its cord and its index in that cord's route, whose friction gains the pressure as added normal force (the blade strings' vias inside a sleeve).  Its refusals are a runner's `bears_on[]`'s.  A scene with one is written as version 7; the tendon mode refuses it until its law is in the solver (rung K.3).",
+                                "type": "object",
+                                "properties": {
+                                  "cable": {
+                                    "description": "The other cord's name. Left out: required.",
+                                    "type": "string"
+                                  },
+                                  "node": {
+                                    "description": "The node's index in that cord's route, from 0: a `via` or a `wrap` on the body of the node that starts the segment. Left out: required.",
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "cable",
+                                  "node"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "guide": {
+                          "description": "runner: the name of the `cylinder` guide of the node's body it slides along, its track (one guide of that body has the name); refused on any other node. Left out: none; required on a runner.",
+                          "type": "string"
                         },
                         "bears_on": {
-                          "description": "The nodes of other cords the segment's pressure on its core bears on (below). Left out: [] (bears on nothing).",
+                          "description": "runner: the nodes of other cords its pressure on the core bears on (below); refused on any other node (a twisted segment gives it in its `twist`). Left out: [] (bears on nothing).",
                           "default": [],
                           "type": "array",
                           "items": {
-                            "title": "tendons.cables[].nodes[].twist.bears_on[]: what a sleeve's pressure bears on",
-                            "description": "A twisted segment's pressure on its core bears on these nodes of other cords (rung K.2, 1.10.0): each a `via` or a `wrap` on the body of the node that starts the segment, named by its cord and its index in that cord's route, whose friction gains the pressure as added normal force (the blade strings' vias inside a sleeve).  Its refusals are a runner's `bears_on[]`'s.  A scene with one is written as version 7; the tendon mode refuses it until its law is in the solver (rung K.3).",
+                            "title": "tendons.cables[].nodes[].bears_on[]: what a runner's pressure bears on",
+                            "description": "A runner's pressure on its core bears on these nodes of other cords (rung K.2, 1.10.0): each a `via` or a `wrap` on the runner's body, named by its cord and its index in that cord's route, whose friction gains the pressure as added normal force.  A cord that is missing, a node past its route, the runner's own cord, a node on another body, a node that is not a `via` or a `wrap` and a node named twice are each refused by name.  A scene with one is written as version 7; the tendon mode refuses it until its law is in the solver (rung K.3).",
                             "type": "object",
                             "properties": {
                               "cable": {
@@ -2151,7 +2186,7 @@
                                 "type": "string"
                               },
                               "node": {
-                                "description": "The node's index in that cord's route, from 0: a `via` or a `wrap` on the body of the node that starts the segment. Left out: required.",
+                                "description": "The node's index in that cord's route, from 0: a `via` or a `wrap` on the runner's body. Left out: required.",
                                 "type": "integer"
                               }
                             },
@@ -2163,122 +2198,97 @@
                           }
                         }
                       },
-                      "additionalProperties": false
-                    },
-                    "guide": {
-                      "description": "runner: the name of the `cylinder` guide of the node's body it slides along, its track (one guide of that body has the name); refused on any other node. Left out: none; required on a runner.",
-                      "type": "string"
-                    },
-                    "bears_on": {
-                      "description": "runner: the nodes of other cords its pressure on the core bears on (below); refused on any other node (a twisted segment gives it in its `twist`). Left out: [] (bears on nothing).",
-                      "default": [],
-                      "type": "array",
-                      "items": {
-                        "title": "tendons.cables[].nodes[].bears_on[]: what a runner's pressure bears on",
-                        "description": "A runner's pressure on its core bears on these nodes of other cords (rung K.2, 1.10.0): each a `via` or a `wrap` on the runner's body, named by its cord and its index in that cord's route, whose friction gains the pressure as added normal force.  A cord that is missing, a node past its route, the runner's own cord, a node on another body, a node that is not a `via` or a `wrap` and a node named twice are each refused by name.  A scene with one is written as version 7; the tendon mode refuses it until its law is in the solver (rung K.3).",
-                        "type": "object",
-                        "properties": {
-                          "cable": {
-                            "description": "The other cord's name. Left out: required.",
-                            "type": "string"
+                      "required": [
+                        "type",
+                        "body",
+                        "point"
+                      ],
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "type": {
+                              "enum": [
+                                "end"
+                              ]
+                            },
+                            "twist": {
+                              "required": [
+                                "radius",
+                                "axis"
+                              ]
+                            }
                           },
-                          "node": {
-                            "description": "The node's index in that cord's route, from 0: a `via` or a `wrap` on the runner's body. Left out: required.",
-                            "type": "integer"
-                          }
+                          "required": []
                         },
-                        "required": [
-                          "cable",
-                          "node"
-                        ],
-                        "additionalProperties": false
-                      }
-                    }
-                  },
-                  "required": [
-                    "type",
-                    "body",
-                    "point"
-                  ],
-                  "anyOf": [
-                    {
-                      "properties": {
-                        "type": {
-                          "enum": [
-                            "end"
-                          ]
+                        {
+                          "properties": {
+                            "type": {
+                              "enum": [
+                                "via"
+                              ]
+                            }
+                          },
+                          "required": []
                         },
-                        "twist": {
+                        {
+                          "properties": {
+                            "type": {
+                              "enum": [
+                                "wrap"
+                              ]
+                            }
+                          },
                           "required": [
+                            "axis",
+                            "radius"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "type": {
+                              "enum": [
+                                "drum"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "axis",
                             "radius",
-                            "axis"
+                            "wound"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "type": {
+                              "enum": [
+                                "runner"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "guide"
                           ]
                         }
-                      },
-                      "required": []
-                    },
-                    {
-                      "properties": {
-                        "type": {
-                          "enum": [
-                            "via"
-                          ]
-                        }
-                      },
-                      "required": []
-                    },
-                    {
-                      "properties": {
-                        "type": {
-                          "enum": [
-                            "wrap"
-                          ]
-                        }
-                      },
-                      "required": [
-                        "axis",
-                        "radius"
-                      ]
-                    },
-                    {
-                      "properties": {
-                        "type": {
-                          "enum": [
-                            "drum"
-                          ]
-                        }
-                      },
-                      "required": [
-                        "axis",
-                        "radius",
-                        "wound"
-                      ]
-                    },
-                    {
-                      "properties": {
-                        "type": {
-                          "enum": [
-                            "runner"
-                          ]
-                        }
-                      },
-                      "required": [
-                        "guide"
-                      ]
+                      ],
+                      "additionalProperties": false
                     }
-                  ],
-                  "additionalProperties": false
-                }
+                  }
+                },
+                "required": [
+                  "name",
+                  "EA",
+                  "diameter",
+                  "nodes"
+                ],
+                "additionalProperties": false
               }
             },
-            "required": [
-              "name",
-              "EA",
-              "diameter",
-              "nodes"
-            ],
-            "additionalProperties": false
-          }
+            {
+              "enum": [
+                null
+              ]
+            }
+          ]
         },
         "joints": {
           "description": "Joint friction and limits (below). Left out: []. Read as left out: null.",
@@ -3171,9 +3181,6 @@
           "additionalProperties": false
         }
       },
-      "required": [
-        "cables"
-      ],
       "additionalProperties": false
     }
   },

@@ -63,6 +63,7 @@ const LAW: &str = case_scene!("law_wedge_smooth");
 const MAGNET: &str = case_scene!("magnet_latch");
 const BUMPER: &str = case_scene!("bumper_settle");
 const TORSION: &str = case_scene!("torsion_lid");
+const SWING: &str = case_scene!("torsion_swing");
 
 const CASES: &[Case] = &[
     Case {
@@ -243,11 +244,15 @@ const CASES: &[Case] = &[
         edits: &[("tendons/forces/0/stiffness", None)],
         expected: "a bumper's stiffness > 0 (N/m)",
     },
+    // rung AN.4 (2.0.0's item 3): a scene with no cable reads (`a_cordless_scene_reads_and_is_in_the_
+    // corpus`); until then this case, `tendons.cables` emptied on COUPLING, was refused "a tendons
+    // section with at least one cable".  What is refused now is bodies alone: the lid's stay and
+    // its spring taken off, nothing driving it
     Case {
-        what: "a tendon scene with no cable",
-        base: COUPLING,
-        edits: &[("tendons/cables", Some("[]"))],
-        expected: "a tendons section with at least one cable",
+        what: "a tendon scene of bodies alone, no cable, drive or element",
+        base: SWING,
+        edits: &[("tendons/cables", Some("[]")), ("tendons/springs", None)],
+        expected: "a cord, a drive or another element",
     },
     Case {
         what: "a body its own parent",
@@ -386,6 +391,58 @@ fn each_rule_no_mutation_reaches_is_refused_with_an_adjustment_and_in_the_corpus
         "{} rules, each refused with its adjustment and in the corpus",
         CASES.len()
     );
+}
+
+/// Rung AN.4 (2.0.0's item 3): a scene with no cord reads.  The ladder's
+/// two cordless cases (`tests/cases/cordless_*`: an arm on its angle table
+/// with `tendons.cables` empty, a spring pendulum with it left out) and the
+/// coupling case this file once refused with its cables emptied, as text,
+/// each read and valid with no cord, and each a seed of the scene reader's
+/// fuzz corpus (`INVOLVE_WRITE_CORPUS=1` writes a missing one), so the
+/// fuzzer starts from a cordless scene.
+#[test]
+fn a_cordless_scene_reads_and_is_in_the_corpus() {
+    let write = std::env::var_os("INVOLVE_WRITE_CORPUS").is_some();
+    let corpus = root().join("fuzz/corpus/scene_json");
+    let mut texts: Vec<(String, String)> = [
+        case_scene!("cordless_driven_arm"),
+        case_scene!("cordless_spring_pendulum"),
+    ]
+    .iter()
+    .map(|f| {
+        (
+            (*f).to_string(),
+            std::fs::read_to_string(root().join(f)).unwrap(),
+        )
+    })
+    .collect();
+    texts.push((
+        "coupling_backdrive with no cable".into(),
+        text(&Case {
+            what: "",
+            base: COUPLING,
+            edits: &[("tendons/cables", Some("[]"))],
+            expected: "",
+        }),
+    ));
+    for (what, t) in &texts {
+        let s = Scene::parse(t, None).unwrap_or_else(|e| panic!("{what}: {e}"));
+        s.validate().unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert!(
+            s.tendons.as_ref().is_some_and(|x| x.cables.is_empty()),
+            "{what}: no cord"
+        );
+        let p = corpus.join(corpus_name(t));
+        if write && !p.exists() {
+            std::fs::write(&p, t).unwrap();
+        }
+        assert_eq!(
+            std::fs::read_to_string(&p).unwrap_or_default(),
+            *t,
+            "{what}: not in {} (INVOLVE_WRITE_CORPUS=1 writes it)",
+            p.display()
+        );
+    }
 }
 
 /// The two refusals of a file, not of its text (`Scene::load`): one that

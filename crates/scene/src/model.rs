@@ -715,6 +715,44 @@ fn kind(o: &Obj) -> Result<Kind, SceneError> {
     }
 }
 
+/// What a scene with no cord must still have (rung AN.4, 2.0.0's item 3):
+/// a drive or another element (a joint entry, a spring, a coupling, a pin,
+/// a slot, a law, a force law, a stop, a contact or a load).  A driven arm
+/// with nothing attached is a scene; bodies alone, nothing driving, joining
+/// or loading them, are refused by name at `tendons.cables`.
+fn cordless(s: &Scene, t: &Tendons, raw: &Json, p: &Path) -> Result<(), SceneError> {
+    let sc = &s.scenario;
+    let any = !t.cables.is_empty()
+        || !s.drives.is_empty()
+        || !t.joints.is_empty()
+        || !t.springs.is_empty()
+        || !t.joint_springs.is_empty()
+        || !t.couplings.is_empty()
+        || !t.pins.is_empty()
+        || !t.slots.is_empty()
+        || !t.laws.is_empty()
+        || !t.forces.is_empty()
+        || !sc.stops.is_empty()
+        || !sc.contacts.is_empty()
+        || !sc.loads.is_empty();
+    if any {
+        return Ok(());
+    }
+    Err(SceneError::new(
+        &p.key("cables"),
+        raw.get("cables").map_or("nothing".into(), Json::brief),
+        NOTHING_TO_RUN,
+        "add a cord to `tendons.cables`, a drive to `drives`, or another element (a joint \
+         entry, a spring, a coupling, a pin, a slot, a law, a force law, a stop, a contact or a \
+         load)",
+    ))
+}
+
+/// What [`Scene::from_doc`] expects of a scene with no cord (rung AN.4),
+/// one text, which the format page's rule and the tests quote.
+pub const NOTHING_TO_RUN: &str =
+    "a cord, a drive or another element (a scene of bodies alone has nothing to run)";
+
 /// Each body of the tendon mode whose joint has more than one coordinate
 /// (rung AC.2, 1.19.0: a ball, a cylindrical joint, a universal, a free
 /// body) has no `parent` if it is free (AC.0's ruling 3 (a)), and gives
@@ -1562,24 +1600,18 @@ impl Scene {
         if tendons_raw.is_some() || s.solver.mode == Mode::Tendon {
             let p = d.at("tendons");
             let Some(t) = &tendons_raw else {
-                return Err(SceneError::missing(
-                    &p,
-                    "a tendons section with at least one cable (solver.mode is 'tendon'; a mechanism with no cord may carry one between two fixed bodies)",
-                )
-                .adjusted(
-                    "add a `tendons` section with at least one cable, or set `solver.mode` to \
-                     \"dynamic\" or \"quasistatic\"",
-                ));
+                return Err(
+                    SceneError::missing(&p, "a tendons section (solver.mode is 'tendon')")
+                        .adjusted(
+                            "add a `tendons` section (its `cables` may be empty), or set \
+                         `solver.mode` to \"dynamic\" or \"quasistatic\"",
+                        ),
+                );
             };
-            // tendon.validate's order: a section with cables, then the mode, then the routes
-            if !t.get("cables").is_some_and(Json::truthy) {
-                return Err(SceneError::new(
-                    &p.key("cables"),
-                    t.get("cables").map_or("nothing".into(), Json::brief),
-                    "a tendons section with at least one cable (a mechanism with no cord may carry one between two fixed bodies)",
-                    "add at least one cable to `tendons.cables`, or remove the `tendons` section",
-                ));
-            }
+            // rung AN.4 (2.0.0's item 3): a section's `cables` may be empty or absent (until then
+            // refused, "a tendons section with at least one cable", and a mechanism with no cord
+            // carried a slack stay between two fixed bodies); a scene of bodies alone is refused
+            // below ([`cordless`])
             if s.solver.mode != Mode::Tendon {
                 let m = d.at("solver").key("mode");
                 let found = d
@@ -1593,12 +1625,14 @@ impl Scene {
                     "set `solver.mode` to \"tendon\", or remove the `tendons` section",
                 ));
             }
+            let t_raw = t;
             let t = parse_tendons(t, &p, &s.bodies, &s.drives)?;
             // rung AC.2 (1.19.0): the tendon mode reads a free body (until then refused here,
             // "expected a tier-1 joint in the tendon mode"), and each joint of more than one
             // coordinate is given its mass and inertia; `Model::new` refuses each by name until
             // the step has its coordinates
             multi_masses(&s.bodies, &d.at("bodies"))?;
+            cordless(&s, &t, t_raw, &p)?;
             s.tendons = Some(t);
         } else if let Some((i, b)) = s
             .bodies

@@ -152,7 +152,8 @@ pub struct Looks {
 /// The `tendons` section.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tendons {
-    /// The cords, each a route of nodes (at least one).
+    /// The cords, each a route of nodes: none when the section has no
+    /// `cables` or an empty list (rung AN.4, 2.0.0's item 3).
     pub cables: Vec<TendonCable>,
     /// Joint friction, drag, thrust bearings, no-backs and duty caps.
     pub joints: Vec<TendonJoint>,
@@ -3809,14 +3810,10 @@ pub fn parse_tendons(
         "the tendons section {cables, joints, springs, couplings, pins, slots, laws, forces, settings}",
     )?;
     listed(&o, "tendons", "tendons section")?;
-    if !o.get("cables").is_some_and(Json::truthy) {
-        return Err(SceneError::new(
-            &o.at("cables"),
-            o.get("cables").map_or("nothing".into(), Json::brief),
-            "a tendons section with at least one cable (a mechanism with no cord may carry one between two fixed bodies)",
-            "add at least one cable to `tendons.cables`, or remove the `tendons` section",
-        ));
-    }
+    // rung AN.4 (2.0.0's item 3): `cables` may be empty or absent (until then "a tendons section
+    // with at least one cable", which made a mechanism with no cord carry a slack stay between two
+    // fixed bodies); a scene with nothing but bodies is refused by the scene's reader, which sees
+    // the drives and the scenario's elements too (`Scene::from_doc`'s `cordless`)
     let listed_cables = o.list("cables", "tendon cables")?;
     let paths: Vec<Path> = listed_cables.iter().map(|(p, _)| p.clone()).collect();
     let cables: Vec<TendonCable> = listed_cables

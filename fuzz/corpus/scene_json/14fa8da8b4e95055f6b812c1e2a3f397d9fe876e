@@ -1,0 +1,15 @@
+{
+ "involve_scene": 3,
+ "bodies": [
+  {"name": "Frame", "kind": "fixed"},
+  {"name": "Arm", "kind": "hinge", "axis": [0, 1, 0], "mass": 0.2, "com": [0.1, 0, 0],
+   "inertia": [[2e-5, 0, 0], [0, 7e-4, 0], [0, 0, 7e-4]]}
+ ],
+ "drives": [{"body": "Arm", "type": "angle", "angle": [[0, 0], [0.2, 0], [0.7, 1.2], [1, 1.2]]}],
+ "scenario": {"gravity": [0, 0, -9.81], "duration": 1, "output_rate": 100},
+ "solver": {"mode": "tendon"},
+ "tendons": {
+  "cables": [],
+  "settings": {"step": 0.001}
+ }
+}

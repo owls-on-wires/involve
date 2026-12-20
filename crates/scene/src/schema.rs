@@ -316,6 +316,9 @@ pub const LEFT_OUT_AS: &[(&str, &[&str])] = &[
     ("scenario.loads", &["null"]),
     ("scenario.stops", &["null"]),
     ("scenario.contacts", &["null"]),
+    // rung AN.4: the cords' list may be left out, and like every other list of the section a
+    // null reads as left out
+    ("tendons.cables", &["null"]),
     ("tendons.joints", &["null"]),
     ("tendons.springs", &["null"]),
     ("tendons.couplings", &["null"]),

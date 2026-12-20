@@ -537,6 +537,11 @@ const CASES: &[&dyn Case] = &[
     // stop on 1.26.0 (its meshes and magnet dropped, 0.3 s), on RED held by its stop on the
     // coupling loss row of `worm`
     &CouplingLossyDragReversal,
+    // rung AN.4 (2.0.0's item 3): a scene with no cord, red on 1.27.0 (its reader refused an
+    // empty or absent `tendons.cables`, "a tendons section with at least one cable") and green
+    // with the reader taking none
+    &CordlessDrivenArm,
+    &CordlessSpringPendulum,
 ];
 
 // -- each row's tolerance in its own units (rung AI.6, 1.24.0's item 8, bin (a)) -----------------------
@@ -4658,7 +4663,7 @@ fn hinge_terms(out: &Out, name: &str) -> (f64, f64, f64) {
     let mut reach = off(com);
     let mut arm = f64::INFINITY;
     let mut start = 0;
-    for c in arr(path(sc, &["tendons", "cables"])) {
+    for c in cords(sc) {
         let nodes = arr(path(c, &["nodes"]));
         assert!(
             nodes
@@ -4764,7 +4769,7 @@ fn bounds(out: &Out) -> Bounds {
         .map(|b| num(path(b, &["mass"])))
         .collect();
     let m = masses.iter().copied().fold(f64::INFINITY, f64::min);
-    let cables = arr(path(sc, &["tendons", "cables"]));
+    let cables = cords(sc);
     let ea_min = cables
         .iter()
         .map(|c| num(path(c, &["EA"])))
@@ -5115,6 +5120,16 @@ fn body_turn(b: &Json) -> [f64; 4] {
         let a = common::nums(q);
         [a[0], a[1], a[2], a[3]]
     })
+}
+
+/// The scene's cords, `tendons.cables`: none when the list is empty or left
+/// out (rung AN.4, a scene with no cord), so the walk's readers of the cords
+/// read a cordless run as one with no segment.
+fn cords(scene: &Json) -> &[Json] {
+    scene
+        .get("tendons")
+        .and_then(|t| t.get("cables"))
+        .map_or(&[], arr)
 }
 
 /// A slide's unit axis.
@@ -16726,6 +16741,237 @@ impl Case for TorsionSwing {
     }
 }
 
+// -- a scene with no cord (rung AN.4, 2.0.0's item 3) ----------------------------------------------
+
+/// A driven arm with nothing attached (rung AN.4, 2.0.0's item 3): `Arm`, a
+/// hinge on the world, its centre of mass off its axis and gravity across
+/// the axis, turned by an `angle` table and nothing else: the scene has no
+/// cord (`tendons.cables` empty), no spring and no other element.  Until
+/// AN.4 the reader refused it ("a tendons section with at least one cable")
+/// and such an arm carried a slack stay between two fixed bodies.  The
+/// table is the coordinate (`docs/model.md`, "Drives": linear between its
+/// rows, held outside them), so, from the scene's numbers:
+///
+/// - **the arm's angle at every frame is the table's at that frame's time**:
+///   the largest |q(t) - table(t)| over the frames is 0, within the rounding
+///   of the frame's time carried by the table's steepest slope, `eps` `t_end`
+///   |slope| per step summed over the run's steps, and of the angle itself,
+///   `eps` max |angle|, each times [`MOVED_DERIVATION`]'s margin of a few
+///   dozen operations (64);
+/// - **the arm's angle at the last frame, the table's last row** (held
+///   there after it), within the same;
+/// - **the drive's torque at the last frame, minus gravity's moment** about
+///   the axis at the arm's held pose ([`gravity_moment`] turned by the
+///   table's last angle): held still since the last row, the arm's momentum
+///   row is `drive + M_g = 0`, met within `newton_tol` (N m: the row's
+///   acceptance).
+///
+/// Step-free ([`Case::step_free`]): a given coordinate is the table's at
+/// every step's end, and a held one's balance is the step's acceptance, at
+/// any step.  The energy walk books the table's corners ([`CORNERS`]).
+struct CordlessDrivenArm;
+
+impl CordlessDrivenArm {
+    /// The table's angle at `t`: linear between rows, the end rows' values
+    /// outside them.
+    fn at(rows: &[(f64, f64)], t: f64) -> f64 {
+        let (first, last) = (rows[0], rows[rows.len() - 1]);
+        if t <= first.0 {
+            return first.1;
+        }
+        if t >= last.0 {
+            return last.1;
+        }
+        let w = rows
+            .windows(2)
+            .find(|w| t >= w[0].0 && t <= w[1].0)
+            .unwrap();
+        w[0].1 + (t - w[0].0) / (w[1].0 - w[0].0) * (w[1].1 - w[0].1)
+    }
+    /// The angle's tolerance: the frame time's rounding over the run's
+    /// steps carried by the steepest slope, and the angle's own rounding.
+    fn tol(scene: &Json, rows: &[(f64, f64)], h: f64) -> f64 {
+        let t_end = num(path(scene, &["scenario", "duration"]));
+        let slope = rows
+            .windows(2)
+            .map(|w| ((w[1].1 - w[0].1) / (w[1].0 - w[0].0)).abs())
+            .fold(0.0, f64::max);
+        let big = rows.iter().map(|r| r.1.abs()).fold(0.0, f64::max);
+        64.0 * f64::EPSILON * ((t_end / h) * t_end * slope + big)
+    }
+}
+
+impl Case for CordlessDrivenArm {
+    fn name(&self) -> &'static str {
+        "cordless_driven_arm"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Convergence]
+    }
+    fn dissipations(&self) -> &'static [&'static str] {
+        &[]
+    }
+    fn step_free(&self) -> bool {
+        true
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        assert!(
+            path(scene, &["tendons"])
+                .get("cables")
+                .is_none_or(|c| arr(c).is_empty()),
+            "a scene with no cord"
+        );
+        assert!(
+            body(scene, "Arm").get("parent").is_none(),
+            "a hinge on the world"
+        );
+        let rows = angle_rows(scene, "Arm").expect("the arm's angle table");
+        let q_end = rows[rows.len() - 1].1;
+        let tol = Self::tol(scene, &rows, h);
+        // gravity's moment at the held pose: the centre turned about the axis by the last angle
+        let b = body(scene, "Arm");
+        let a = axis_of(scene, "Arm");
+        let c0 = qrot(body_turn(b), b.get("com").map_or([0.0; 3], v3));
+        let m_g = dot(
+            cross(
+                turn_about(a, q_end, c0),
+                scale(mass(scene, "Arm"), gravity(scene)),
+            ),
+            a,
+        );
+        assert!(
+            m_g.abs() > 1e3 * newton_tol_of(scene),
+            "gravity has a moment at the held pose: the torque is a reading, not a zero"
+        );
+        vec![
+            Expected {
+                quantity: "the largest |angle - table| over the frames (rad)",
+                value: 0.0,
+                tol,
+            },
+            Expected {
+                quantity: "the arm's angle at the last frame, the table's last row (rad)",
+                value: q_end,
+                tol,
+            },
+            Expected {
+                quantity: "the drive's torque at the last frame, against gravity's moment (N m)",
+                value: -m_g,
+                tol: newton_tol_of(scene),
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let rows = angle_rows(sc, "Arm").unwrap();
+        let q = out.run.dof("q", "Arm");
+        let worst = out
+            .run
+            .frame_times()
+            .iter()
+            .zip(&q)
+            .map(|(t, q)| (q - Self::at(&rows, *t)).abs())
+            .fold(0.0, f64::max);
+        vec![
+            worst,
+            *q.last().unwrap(),
+            *out.run.dof("drive", "Arm").last().unwrap(),
+        ]
+    }
+}
+
+/// A spring pendulum with no cord (rung AN.4, 2.0.0's item 3): `Bob`, a
+/// hinge on the world with its axis along gravity (asserted: its weight has
+/// no moment), on a joint spring of stiffness k with no damper, laid off the
+/// spring's rest by its `preload` and released.  `torsion_swing` is the same
+/// mechanism carrying a slack stay between two fixed bodies, which the
+/// reader asked for until AN.4; this scene has no cord (`tendons.cables`
+/// left out).  With I the bob's inertia about the axis ([`hinge_inertia`]:
+/// its `inertia` turned onto the axis plus m d^2), I q'' = -k (q - q0), so,
+/// from the scene's numbers:
+///
+/// - **the period, 2 pi sqrt(I / k)**.  Backward Euler's ringing at the step
+///   h turns at atan(w h) / h a step, w = sqrt(k / I), so its period is
+///   P (1 + (w h)^2 / 3) to leading order: second order, so the ratio of
+///   successive errors is 4, not 2, and the quantity is held as a step-free
+///   one ([`Case::step_free_quantity`]: its three errors within its
+///   tolerance), the tolerance twice the leading term at h, 2 P (w h)^2 / 3,
+///   which bounds the error at h / 2 and h / 4 too;
+/// - **the decay rate, 0** (no damper): backward Euler's own, ln(1 + (w
+///   h)^2) / (2 h), about h w^2 / 2, first order, its tolerance twice that,
+///   h w^2 (as [`ringing`] holds a damped one's).
+///
+/// The reader is [`prony`]'s, on the bob's angle (the frames are the
+/// discrete ringing's samples, so it reads both exactly but for rounding).
+/// The energy tier books nothing: there is no damper or friction, the
+/// step's own loss is the balance the walk bounds.
+struct CordlessSpringPendulum;
+
+impl Case for CordlessSpringPendulum {
+    fn name(&self) -> &'static str {
+        "cordless_spring_pendulum"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Convergence]
+    }
+    fn dissipations(&self) -> &'static [&'static str] {
+        &[]
+    }
+    fn step_free_quantity(&self, quantity: &str) -> bool {
+        quantity == Self::PERIOD
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        assert!(
+            path(scene, &["tendons"])
+                .get("cables")
+                .is_none_or(|c| arr(c).is_empty()),
+            "a scene with no cord"
+        );
+        let sp = JointSpring::of(scene);
+        assert_eq!(sp.joint, "Bob");
+        assert!(sp.c == 0.0, "no damper: the period is sqrt(I / k)'s");
+        assert!(sp.q0.abs() > 0.0, "the bob is laid off its spring's rest");
+        assert!(
+            body(scene, "Bob").get("parent").is_none(),
+            "a hinge on the world"
+        );
+        let down = gravity(scene);
+        assert!(
+            (dot(axis_of(scene, "Bob"), down).abs() / norm(down) - 1.0).abs() <= 1e-12,
+            "the bob's axis along gravity: its weight has no moment"
+        );
+        let inertia = hinge_inertia(scene, "Bob");
+        let w = (sp.k / inertia).sqrt();
+        let period = 2.0 * PI * (inertia / sp.k).sqrt();
+        assert!(
+            w * h <= 0.1,
+            "the step resolves the ringing: w h = {}",
+            w * h
+        );
+        vec![
+            Expected {
+                quantity: "decay rate sigma, 0 with no damper (1/s)",
+                value: 0.0,
+                tol: h * w * w,
+            },
+            Expected {
+                quantity: Self::PERIOD,
+                value: period,
+                tol: 2.0 * period * (w * h).powi(2) / 3.0,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let (sigma, period) = prony(&out.run.dof("q", "Bob"), 1.0 / out.run.rate());
+        vec![sigma, period]
+    }
+}
+
+impl CordlessSpringPendulum {
+    /// The period's quantity, held step-free (the struct's doc).
+    const PERIOD: &'static str = "period 2 pi sqrt(I / k) (s)";
+}
+
 // -- contact between patches (rung Q.5, 1.11.0: red; rung Y.1, 1.15.0: in its batch's fields) ------
 
 // The proposal (goal-v1.11.0's item 4; Q.0's appendix A.5, under the owner's rulings of 2026-11-30:
@@ -26009,6 +26255,11 @@ fn soft_so_far(walked: &Walked) -> Vec<f64> {
 /// here with none.
 const CORNERS: &[(&str, &str)] = &[
     (
+        "cordless_driven_arm",
+        "the arm's angle table, held, turned and held again: its two jumps in rate, the arm's own \
+         (rung AN.4)",
+    ),
+    (
         "contact_driven_slip",
         "#36's pad, its velocity drive starting at speed: one jump in rate at the start, which \
          moves nothing free (the block across the pad's axis) (rung AM.9)",
@@ -26708,7 +26959,7 @@ fn ecol(run: &Run, key: &str) -> Vec<f64> {
 
 /// Each segment's cable's `EA` (N), in `meta.segments`' order (`cable:k`).
 fn segment_ea(run: &Run) -> Vec<f64> {
-    let cables = arr(path(&run.scene, &["tendons", "cables"]));
+    let cables = cords(&run.scene);
     run.names("segments")
         .iter()
         .map(|s| {
@@ -27312,7 +27563,7 @@ fn cord_reach(scene: &Json, segments: &[String]) -> Vec<Vec<usize>> {
     let (names, links) = links(scene);
     let of = |n: &str| names.iter().position(|x| x == n).unwrap();
     let moving = |j: &usize| matches!(links[*j].kind.as_str(), "slide" | "hinge" | "driven");
-    let cables = arr(path(scene, &["tendons", "cables"]));
+    let cables = cords(scene);
     segments
         .iter()
         .map(|seg| {

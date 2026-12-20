@@ -1652,9 +1652,10 @@ pub const FIELDS: &[Field] = &[
     f(
         "tendons.cables",
         "list of objects",
-        R,
+        D("[]"),
         &[],
-        "The cords (below): at least one.",
+        "The cords (below), none or more (rung AN.4): a scene with none has a drive or another \
+         element, and its outputs' cord tables are empty.",
     ),
     f(
         "tendons.joints",

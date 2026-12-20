@@ -316,7 +316,7 @@ The section v1 runs (scene version 3).  Each cord is a route of nodes fixed to b
 
 | Field | Type | Left out | Bounds | What it is |
 |---|---|---|---|---|
-| `cables` | list of objects | required |  | The cords (below): at least one. |
+| `cables` | list of objects | [] |  | The cords (below), none or more (rung AN.4): a scene with none has a drive or another element, and its outputs' cord tables are empty. |
 | `joints` | list of objects | [] |  | Joint friction and limits (below). |
 | `springs` | list of objects | [] |  | Linear springs (below; rung E.2, 1.6.0). |
 | `couplings` | list of objects | [] |  | Couplings between two joint coordinates (below; rung U.2, 1.12.0). |
@@ -651,7 +651,7 @@ Besides each field's type and bounds, a scene is refused unless:
 - a `ball` body has a `point`, and a `universal` body a `point`, an `axis_a` and an `axis_b`, the two axes across each other at the scene's pose (the cosine of the angle between them, made unit, within AXES_PARALLEL's bound); no other kind has a `point`, an `axis_a` or an `axis_b`, and neither a ball nor a universal an `axis`; a `ball`, `cylindrical` or `universal` body is in a scene with a `tendons` section, and there, each of them and each `free` body gives its `mass` and its `inertia`, and a `free` body has no `parent`;
 - a drive on a `cylindrical` body names the coordinate it drives, `on` "turn" or "travel", and one on a `universal` body `on` "a" or "b"; no drive on any other kind gives `on`, and none is on a `ball`, nor on a `free` body in a scene with a `tendons` section;
 - a `screw` body has a `pitch` > 0 and a `hand`, "right" or "left", and no other kind has either; a screw's `tendons.joints[]` entry that gives `mu` gives the thread's mean `radius` > 0, and only a screw's gives `flank_angle`; a coupling's body is not a screw;
-- a scene with a `tendons` section has at least one tendon cable and `solver.mode` "tendon", and a scene whose `solver.mode` is "tendon" has the section;
+- a scene with a `tendons` section has `solver.mode` "tendon", and a scene whose `solver.mode` is "tendon" has the section; its `cables` may be empty or left out, and a scene with no cable has a drive or another element (a joint entry, a spring, a coupling, a pin, a slot, a law, a force law, a stop, a contact or a load);
 - a tendon cable's route has at least two nodes, an `end` or a `drum` at each end and `via`, `wrap` or `runner` nodes between; `EA`, `diameter` and a wrap's or drum's `radius` are > 0; it is laid at a `pretension` or with `slack`, not both, and a pretension given per segment has one tension for each segment;
 - a `closed` tendon cable has at least two nodes, each a `via` or a `wrap` (no `end`, `drum` or `runner`, no `twist` and no `bears_on`, and named by no other cord's `bears_on`), one segment for each node, and gives a `pretension` or a `slack` (`"slack": 0` for a belt laid at its route's length); a node's `teeth` is given on a `wrap` only;
 - a node's `twist` stands on a segment whose two nodes are each an `end` or a `runner` (with no runner, the first node of a route of two `end` nodes; not on a `via`, a `wrap`, a `drum` or the route's last node); its `radius` is > 0 and its `axis` not zero, and its `radius`, `axis` and `point` are held to GUIDE as a cylinder guide's are; on a `runner` they are not given, the runner's guide's cylinder being the twist's;

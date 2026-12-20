@@ -24,21 +24,23 @@ A scene that `involve run` can run has:
 - `"involve_scene": 3`;
 - `bodies`, at least one. A body without a `kind` is `fixed`;
 - `"solver": {"mode": "tendon"}`;
-- `tendons.cables`, at least one cord, each with `name`, `EA` (N),
-  `diameter` (m) and `nodes`: an `end` or a `drum` first and last, `via`
-  or `wrap` nodes between. Every node names its `body`, and its `point`
-  is in that body's frame. The tendon mode needs a cord: a tendon scene
-  with no cable is refused by name, exit 65, by `check`, `run` and
-  `pack` alike (`pack --no-check` too), whose reader stops it before
-  the model and the start checks see it (`tendons.cables: expected a
-  tendons section with at least one cable (a mechanism with no cord may
-  carry one between two fixed bodies); found []; adjust: ...`, or
-  `tendons: expected ...` with no section at all), and the model refuses
-  a scene with no tendons section by name of its own (`tendons: expected
-  a section with at least one cable; found nothing (the section is
-  missing); adjust: ...`). So a mechanism with no cord (an arm its drives hold)
-  carries one between two fixed bodies, an `end` on each: nothing it
-  touches moves, so it changes nothing (`model.md`, "Cords").
+- `tendons`, the section, and in it `tendons.cables`, the cords, each
+  with `name`, `EA` (N), `diameter` (m) and `nodes`: an `end` or a `drum`
+  first and last, `via` or `wrap` nodes between. Every node names its
+  `body`, and its `point` is in that body's frame. A scene may have no
+  cord: `cables` empty or left out reads when the scene has a drive or
+  another element (a joint entry, a spring, a coupling, a pin, a slot, a
+  law, a force law, a stop, a contact or a load), so a driven arm with
+  nothing attached is a scene (`tests/cases/cordless_driven_arm`) and
+  needs no stay. Bodies alone, nothing driving, joining or loading them,
+  are refused by name, exit 65, by `check`, `run` and `pack` alike (`pack
+  --no-check` too), whose reader stops it before the model and the start
+  checks see it (`tendons.cables: expected a cord, a drive or another
+  element (a scene of bodies alone has nothing to run); found []; adjust:
+  ...`), and so is a tendon scene with no section at all (`tendons:
+  expected a tendons section (solver.mode is 'tendon'); found nothing
+  (the field is missing); adjust: ...`). A run with no cord writes its
+  cord tables empty and says so in summary.md (`outputs.md`).
 
 Everything else has a default (`scene-format.md` gives each). Units are
 SI (m, kg, s, N, rad); gravity points down, along -z, unless

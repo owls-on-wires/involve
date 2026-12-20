@@ -575,15 +575,37 @@ fn malformed_tendons() {
         "solver.mode",
         "one of dynamic, quasistatic, tendon",
     );
-    refused(
-        |d| *at(d, &["tendons", "cables"]) = j("[]"),
-        "tendons.cables",
-        "at least one cable (a mechanism with no cord may carry one between two fixed bodies)",
-    );
+    // rung AN.4 (2.0.0's item 3): no cord reads (the fixture's stops are elements), and a scene
+    // of bodies alone, its cords, stops and loads taken off and nothing driving it, is refused
+    // by name; the mode with no section is refused as before, in words that ask for no cable
+    let mut d = j(&fixture("stop_scene.json"));
+    *at(&mut d, &["tendons", "cables"]) = j("[]");
+    let s = Scene::parse(&json::dumps(&d, &DumpOptions::scene()), None)
+        .unwrap_or_else(|e| panic!("no cord, a stop: {e}"));
+    assert!(s.tendons.as_ref().is_some_and(|t| t.cables.is_empty()));
+    remove(&mut d, &["tendons", "cables"]);
+    Scene::parse(&json::dumps(&d, &DumpOptions::scene()), None)
+        .unwrap_or_else(|e| panic!("`cables` left out, a stop: {e}"));
+    for cables in ["[]", "null", ""] {
+        refused(
+            |d| {
+                if cables.is_empty() {
+                    remove(d, &["tendons", "cables"]);
+                } else {
+                    *at(d, &["tendons", "cables"]) = j(cables);
+                }
+                *at(d, &["scenario", "stops"]) = j("[]");
+                *at(d, &["scenario", "loads"]) = j("[]");
+                *at(d, &["drives"]) = j("[]");
+            },
+            "tendons.cables",
+            involve_scene::NOTHING_TO_RUN,
+        );
+    }
     refused(
         |d| remove(d, &["tendons"]),
         "tendons",
-        "solver.mode is 'tendon'; a mechanism with no cord may carry one between two fixed bodies",
+        "a tendons section (solver.mode is 'tendon')",
     );
     refused(
         set(&["nodes", "0", "type"], "\"loop\""),
@@ -3131,10 +3153,74 @@ fn screw_cases() -> Vec<String> {
     // (rung Z.4) a law case with a joint spring is the laws' (ratchet_clicks' pawl spring,
     // written at the law's version), as a contact case's is the contacts'
     let laws = law_cases();
+    // (rung AN.4) a cordless case with a joint spring is the cordless family's
     screwed_folders(CASES_DIR)
         .into_iter()
-        .filter(|n| !red.contains(n) && !contacts.contains(n) && !laws.contains(n))
+        .filter(|n| {
+            !red.contains(n)
+                && !contacts.contains(n)
+                && !laws.contains(n)
+                && !CORDLESS_CASES.contains(&n.as_str())
+        })
         .collect()
+}
+
+/// Rung AN.4's cases (2.0.0's item 3), scenes with no cord: a driven arm
+/// whose `tendons.cables` is empty and a spring pendulum whose section
+/// leaves `cables` out.
+const CORDLESS_CASES: [&str; 2] = ["cordless_driven_arm", "cordless_spring_pendulum"];
+
+/// Rung AN.4: each cordless case reads with no cord (the empty list and the
+/// list left out alike), is written as the version its other fields ask
+/// (the arm's the tendon mode's, the pendulum's its joint spring's), as a
+/// fixed point that keeps the file's empty list or its absence, and its
+/// folder is one of `tests/cases/`'s `cordless_*`, read from the folders.
+#[test]
+fn a_cordless_case_reads_with_no_cord() {
+    let root = involve_testkit::repo_root().join(CASES_DIR);
+    let mut folders: Vec<String> = std::fs::read_dir(&root)
+        .unwrap()
+        .flatten()
+        .filter_map(|e| e.file_name().to_str().map(str::to_string))
+        .filter(|n| n.starts_with("cordless_"))
+        .collect();
+    folders.sort();
+    assert_eq!(folders, CORDLESS_CASES, "tests/cases/cordless_*");
+    for (name, version) in [
+        ("cordless_driven_arm", involve_scene::TENDON_SCENE_VERSION),
+        (
+            "cordless_spring_pendulum",
+            involve_scene::SCREW_SCENE_VERSION,
+        ),
+    ] {
+        let d = ladder_doc(name);
+        let s = read_valid(&d).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let t = s.tendons.as_ref().unwrap();
+        assert!(t.cables.is_empty(), "{name}: no cord");
+        let w = s.to_json();
+        assert_eq!(
+            Scene::parse(&w, None).unwrap().to_json(),
+            w,
+            "{name}: a fixed point"
+        );
+        let wd = j(&w);
+        assert_eq!(wd.get("involve_scene"), Some(&Json::Int(version)), "{name}");
+        let cables = |x: &Json| x.get("tendons").and_then(|t| t.get("cables")).cloned();
+        assert_eq!(
+            cables(&wd),
+            cables(&d),
+            "{name}: the cords' list as written"
+        );
+    }
+    // the two forms of no cord, one each
+    let cables = |n: &str| {
+        ladder_doc(n)
+            .get("tendons")
+            .and_then(|t| t.get("cables"))
+            .cloned()
+    };
+    assert_eq!(cables("cordless_driven_arm"), Some(Json::Array(Vec::new())));
+    assert_eq!(cables("cordless_spring_pendulum"), None);
 }
 
 /// The docs examples with a screw or a joint spring (rung X.8, 1.14.0:
@@ -3439,6 +3525,8 @@ fn screws_leave_every_scene_before_them_byte_identical() {
     // the ladder's five and, from rung X.8, the docs examples with a screw or a joint spring
     let mut screwed_scenes = screw_cases();
     screwed_scenes.extend(docs_screw_examples());
+    // (rung AN.4) and the cordless pendulum, on its joint spring
+    screwed_scenes.push("cordless_spring_pendulum".into());
     screwed_scenes.sort();
     assert_eq!(
         with, screwed_scenes,

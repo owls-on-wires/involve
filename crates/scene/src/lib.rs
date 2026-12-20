@@ -76,7 +76,7 @@ pub use members::{MemberSource, Members};
 pub use model::{
     Acknowledged, Body, BodyShape, CONTACT_PAIRS, Cable, CablePretension, Contact, ContactPair,
     Drive, DriveKind, Friction, Hand, KINDS, Kind, Load, MODES, MeshSize, Mode, MotorCurrent,
-    SHAPE_TYPES, Scenario, Scene, Solid, SolverSettings, Stop, absolute,
+    NOTHING_TO_RUN, SHAPE_TYPES, Scenario, Scene, Solid, SolverSettings, Stop, absolute,
 };
 pub use normalize::{
     APPEARANCE_FIELDS, APPEARANCE_SCENE_VERSION, BALL_SCENE_VERSION, BELT_SCENE_VERSION,

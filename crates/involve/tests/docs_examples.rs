@@ -773,84 +773,108 @@ fn every_example_runs_and_holds_what_the_page_claims() {
     );
 }
 
-/// Rung AG.5 (1.22.0): "What every scene needs" states the no-cord rule
-/// as it is: a tendon scene with no cable, or with no tendons section, is
-/// refused by name with exit 65 by `check`, `run` and `pack` (with
-/// `--no-check` too), the reader's words, which the page quotes.
+/// Rung AG.5 (1.22.0), rewritten at rung AN.4 (2.0.0's item 3): "What
+/// every scene needs" states the no-cord rule as it is.  A tendon scene
+/// with no cable and a drive is checked, run and packed (exit 0); one of
+/// bodies alone, its cables empty or left out, is refused by name with exit
+/// 65 by `check`, `run` and `pack` (with `--no-check` too), and so is one
+/// with no tendons section: the reader's words, which the page quotes.
+/// Until AN.4 every scene with no cable was refused ("a tendons section
+/// with at least one cable").
 #[test]
-fn a_tendon_scene_with_no_cable_is_refused_by_name_as_the_page_says() {
+fn a_tendon_scene_with_no_cable_is_read_as_the_page_says() {
     let page = flat(&page());
     let scratch = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "docs-ex-no-cord");
     let bodies = r#""involve_scene": 3, "bodies": [{"name": "A"}], "solver": {"mode": "tendon"}"#;
+    let nothing = format!("tendons.cables: expected {}", involve_scene::NOTHING_TO_RUN);
+    let commands = |f: &Path, out: &Path, packed: &Path| -> Vec<Vec<std::ffi::OsString>> {
+        vec![
+            vec!["check".into(), f.into()],
+            vec!["run".into(), f.into(), "--out".into(), out.into()],
+            vec!["pack".into(), f.into(), "-o".into(), packed.into()],
+            vec![
+                "pack".into(),
+                f.into(),
+                "-o".into(),
+                packed.into(),
+                "--no-check".into(),
+            ],
+        ]
+    };
     for (file, scene, said) in [
         (
             "empty.json",
             format!(r#"{{{bodies}, "tendons": {{"cables": []}}}}"#),
-            "tendons.cables: expected a tendons section with at least one cable (a mechanism \
-             with no cord may carry one between two fixed bodies); found []",
+            format!("{nothing}; found []"),
         ),
-        ("none.json", format!("{{{bodies}}}"), "tendons: expected"),
+        (
+            "left_out.json",
+            format!(r#"{{{bodies}, "tendons": {{}}}}"#),
+            format!("{nothing}; found nothing"),
+        ),
+        (
+            "none.json",
+            format!("{{{bodies}}}"),
+            "tendons: expected a tendons section (solver.mode is 'tendon'); found nothing"
+                .to_string(),
+        ),
     ] {
         let f = scratch.join(file);
         std::fs::write(&f, scene).unwrap();
         let out = scratch.join("out");
         let packed = scratch.join("x.iscene");
-        for args in [
-            vec!["check".as_ref(), f.as_os_str()],
-            vec![
-                "run".as_ref(),
-                f.as_os_str(),
-                "--out".as_ref(),
-                out.as_os_str(),
-            ],
-            vec![
-                "pack".as_ref(),
-                f.as_os_str(),
-                "-o".as_ref(),
-                packed.as_os_str(),
-            ],
-            vec![
-                "pack".as_ref(),
-                f.as_os_str(),
-                "-o".as_ref(),
-                packed.as_os_str(),
-                "--no-check".as_ref(),
-            ],
-        ] {
-            let args: Vec<&dyn AsRef<std::ffi::OsStr>> = args
+        for args in commands(&f, &out, &packed) {
+            let o = run(&args
                 .iter()
                 .map(|a| a as &dyn AsRef<std::ffi::OsStr>)
-                .collect();
-            let o = run(&args);
+                .collect::<Vec<_>>());
             let all = text(&o);
             assert_eq!(o.status.code(), Some(65), "{file}: {all}");
-            assert!(all.contains(said), "{file}: {all}");
+            assert!(all.contains(&said), "{file}: {all}");
             assert!(
                 !out.exists() && !packed.exists(),
                 "{file}: a refused scene wrote a file"
             );
         }
+        // the page quotes the words up to `found`, and `found []` for the empty list
+        let quoted = said.split("; found nothing").next().unwrap();
         assert!(
-            page.contains(&flat(&format!("`{said}"))),
-            "the page does not quote {said:?}"
+            page.contains(&flat(&format!("`{quoted}"))),
+            "the page does not quote {quoted:?}"
         );
     }
-    // the model's own refusal, quoted by the page, is the tendon crate's words (since rung
-    // AK.10 in the reader's form: the path, what is expected, what was found, an adjustment)
-    let model = std::fs::read_to_string(root().join("crates/tendon/src/model.rs")).unwrap();
-    let (path, expected, found) = (
-        "Path::root().key(\"tendons\")",
-        "a section with at least one cable",
-        "nothing (the section is missing)",
-    );
-    let squash = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+    // a drive is enough: the arm with no cord is checked, run and packed
+    let f = scratch.join("driven.json");
+    std::fs::write(
+        &f,
+        r#"{"involve_scene": 3, "bodies": [{"name": "Frame"}, {"name": "Arm", "kind": "hinge",
+            "axis": [0, 0, 1], "mass": 0.1, "com": [0.05, 0, 0],
+            "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]}],
+            "drives": [{"body": "Arm", "type": "angle", "angle": [[0, 0], [0.1, 0.5]]}],
+            "scenario": {"duration": 0.1, "output_rate": 100},
+            "solver": {"mode": "tendon"}, "tendons": {"cables": []}}"#,
+    )
+    .unwrap();
+    for (k, args) in commands(&f, &scratch.join("driven"), &scratch.join("driven.iscene"))
+        .into_iter()
+        .enumerate()
+    {
+        if k == 3 {
+            let _ = std::fs::remove_file(scratch.join("driven.iscene"));
+        }
+        let o = run(&args
+            .iter()
+            .map(|a| a as &dyn AsRef<std::ffi::OsStr>)
+            .collect::<Vec<_>>());
+        assert_eq!(o.status.code(), Some(0), "driven.json: {}", text(&o));
+    }
+    assert!(page.contains(&flat("`tests/cases/cordless_driven_arm`")));
     assert!(
-        squash(&model).contains(&format!("{path}, \"{found}\", \"{expected}\",")),
-        "the model's no-tendons refusal"
+        root()
+            .join("tests/cases/cordless_driven_arm/scene.json")
+            .is_file(),
+        "the page names the case"
     );
-    assert!(page.contains(&format!(
-        "`tendons: expected {expected}; found {found}; adjust: ...`"
-    )));
     let _ = std::fs::remove_dir_all(&scratch);
 }
 

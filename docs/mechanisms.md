@@ -200,6 +200,8 @@ against a damper onto a pad.
 | a lid on a torsion spring, resting where the spring holds its weight | none | `torsion_lid` | runs |
 | a living hinge: a printed flap bending on its thin web | none | `living_hinge` | runs |
 | a lid released on its torsion spring, swinging to rest under its damper | none | `torsion_swing` | runs |
+| a bob swinging on a spring at its hinge with no cord in the scene, at the spring's period | none | `cordless_spring_pendulum` | runs |
+| an arm turned by its drive with nothing attached: no cord, no spring, no other element | none | `cordless_driven_arm` | runs |
 | a lever's round tip pressing on a block, its friction holding the block against a pull | none | `contact_lever_hold` | runs |
 | a dog clutch's catch: a light gear's dog, turned tens of radians by its motor, catches a heavy output held by its drag on the same axis and stalls on it, the dog's force the motor's stall torque over the lug's radius | none | `contact_dog_catch` | runs |
 | a lever's round tip pressing on a block that slides under it, its friction dragging the block | none | `contact_lever_drag` | runs |
