@@ -30,7 +30,8 @@ involve-testkit.workspace = true
 # The one-file formats (rung V.1): the tests pack scenes and read .isim files.
 involve-container.workspace = true
 # The golden digests' definition (rung C.3): golden.rs compares what
-# tools/golden's regen-golden writes, by the same functions.
+# crates/golden's regen-golden writes, by the same functions (tools/golden
+# until rung AN.2).
 involve-golden.workspace = true
 
 [features]
