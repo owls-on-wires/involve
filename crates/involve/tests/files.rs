@@ -1168,6 +1168,62 @@ fn pack_examples(out: &Path, cap: Option<u64>) -> (Output, PathBuf) {
     (o, out.join("involve-0.0.0-test-examples.tar.gz"))
 }
 
+/// Each docs example packed in the unpacked asset `un` (`examples/<step>.iscene`)
+/// holds its folder's scene, as a JSON value, but the mesh paths pack
+/// rewrites to `meshes/<file>`, and each mesh is its source's bytes (AN.2's
+/// verifier's minor note 12, rung AN.3: the cases were held so, the docs
+/// examples were not).
+fn docs_examples_are_their_sources(un: &Path, docs: &Path) {
+    let value = |bytes: &[u8]| involve_scene::json::loads(&String::from_utf8_lossy(bytes)).unwrap();
+    for step in listing_dirs(docs) {
+        let src = docs.join(&step);
+        let c =
+            involve_container::Container::open(un.join(format!("examples/{step}.iscene"))).unwrap();
+        let mut packed = value(&c.read("scene.json").unwrap());
+        let mut source = value(&std::fs::read(src.join("scene.json")).unwrap());
+        let mut meshes = Vec::new();
+        let to_name = |doc: &mut involve_scene::json::Json, meshes: &mut Vec<String>| {
+            use involve_scene::json::Json;
+            let Json::Object(top) = doc else { return };
+            let Some((_, Json::Array(bodies))) = top.iter_mut().find(|(k, _)| k == "bodies") else {
+                return;
+            };
+            for b in bodies {
+                let Json::Object(fields) = b else { continue };
+                for (k, m) in fields.iter_mut() {
+                    if k == "mesh"
+                        && let Json::Str(path) = m
+                    {
+                        let name = Path::new(path.as_str())
+                            .file_name()
+                            .unwrap()
+                            .to_string_lossy()
+                            .into_owned();
+                        meshes.push(std::mem::replace(path, name));
+                    }
+                }
+            }
+        };
+        let mut packed_paths = Vec::new();
+        to_name(&mut packed, &mut packed_paths);
+        to_name(&mut source, &mut meshes);
+        assert_eq!(
+            packed, source,
+            "examples/{step}.iscene's scene is not docs/examples/{step}/scene.json's"
+        );
+        for (from, to) in meshes.iter().zip(&packed_paths) {
+            assert!(
+                to.starts_with("meshes/"),
+                "{step}: the packed mesh path {to} is not under meshes/"
+            );
+            assert!(
+                c.read(to).unwrap() == std::fs::read(src.join(from)).unwrap(),
+                "{step}: the packed {to} is not {from}'s bytes"
+            );
+        }
+    }
+}
+
 /// Rung AN.2 (2.0.0's item 1): the release's examples asset is built from
 /// the sources, nothing packed committed.  `tools/pack_examples.sh` packs
 /// each step of `docs/examples/` and each case of `tests/cases/` (but the
@@ -1264,6 +1320,7 @@ fn the_examples_asset_is_built_from_its_sources() {
             "examples/cases/{case}.iscene's scene is not tests/cases/{case}/scene.json's"
         );
     }
+    docs_examples_are_their_sources(&un, &docs);
     // the cap: one byte under the size fails and writes nothing, at it passes
     let under = d.join("under");
     let (o, file) = pack_examples(&under, Some(size - 1));
