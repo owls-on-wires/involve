@@ -1,0 +1,76 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Part",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
+  }
+ ],
+ "forces": [
+  {
+   "kind": "bumper",
+   "name": "pad",
+   "body_a": "Part",
+   "point_a": [
+    0,
+    0,
+    0
+   ],
+   "body_b": "Frame",
+   "point_b": [
+    0,
+    0,
+    -0.011
+   ],
+   "damping": 20,
+   "rest_length": 0.01
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 0.5,
+  "output_rate": 1000
+ },
+ "solver": {
+  "step": 0.0005
+ },
+ "mesh_deflection": 1e-06
+}

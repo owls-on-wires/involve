@@ -1,0 +1,226 @@
+{
+ "involve_scene": 19,
+ "friction": [
+  [
+   "belt",
+   "rubber",
+   0.3
+  ]
+ ],
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Small",
+   "kind": "hinge",
+   "material": "rubber",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "inertia": [
+    [
+     1e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     2e-05,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-05
+    ]
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "Large",
+   "kind": "hinge",
+   "material": "rubber",
+   "position": [
+    0.08,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.4,
+   "inertia": [
+    [
+     0.001,
+     0,
+     0
+    ],
+    [
+     0,
+     0.002,
+     0
+    ],
+    [
+     0,
+     0,
+     0.001
+    ]
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ]
+  }
+ ],
+ "cords": [
+  {
+   "name": "belt",
+   "closed": true,
+   "EA": 2000,
+   "diameter": 0.001,
+   "material": "belt",
+   "pretension": 10,
+   "nodes": [
+    {
+     "type": "wrap",
+     "body": "Small",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "radius": 0.01,
+     "teeth": true
+    },
+    {
+     "type": "via",
+     "body": "Frame",
+     "point": [
+      0.04,
+      0,
+      0.03
+     ]
+    },
+    {
+     "type": "wrap",
+     "body": "Large",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "radius": 0.025
+    }
+   ]
+  },
+  {
+   "name": "cord",
+   "EA": 2000,
+   "diameter": 0.001,
+   "slack": 0.01,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Frame",
+     "point": [
+      0,
+      0,
+      0.2
+     ]
+    },
+    {
+     "type": "wrap",
+     "body": "Frame",
+     "point": [
+      0.04,
+      0,
+      0.2
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "radius": 0.01,
+     "teeth": false,
+     "color": "#ff880"
+    },
+    {
+     "type": "via",
+     "body": "Frame",
+     "point": [
+      0.08,
+      0,
+      0.2
+     ]
+    },
+    {
+     "type": "drum",
+     "body": "Large",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "radius": 0.02,
+     "wound": 1
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 0.1,
+  "output_rate": 100.0
+ }
+}

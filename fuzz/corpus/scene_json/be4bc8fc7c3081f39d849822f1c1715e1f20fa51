@@ -1,0 +1,157 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Lid",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.4,
+   "com": [
+    0.1,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     1e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     0.0013333333333333333,
+     0
+    ],
+    [
+     0,
+     0,
+     0.0013333333333333333
+    ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ],
+   "shape": {
+    "type": "cylinder",
+    "radius": "1 cm",
+    "length": 0.1
+   }
+  },
+  {
+   "name": "Weight",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.3,
+    0,
+    -0.05
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.4,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
+  }
+ ],
+ "cords": [
+  {
+   "name": "lift",
+   "EA": 2000,
+   "diameter": 0.001,
+   "damping": 0.002,
+   "pretension": 3.924,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Lid",
+     "point": [
+      0.15,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "via",
+     "body": "Frame",
+     "point": [
+      0.1,
+      0,
+      0.2
+     ]
+    },
+    {
+     "type": "via",
+     "body": "Frame",
+     "point": [
+      0.3,
+      0,
+      0.2
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Weight",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "joints": [
+  {
+   "body": "Lid",
+   "drag": 0.02
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 10,
+  "output_rate": 100
+ },
+ "solver": {
+  "step": 0.0005
+ }
+}

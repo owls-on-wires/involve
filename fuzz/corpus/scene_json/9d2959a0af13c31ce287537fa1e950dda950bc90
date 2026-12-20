@@ -1,0 +1,255 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "seat",
+     "point": [
+      0.005,
+      0,
+      -0.003
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.002,
+     "u1": 0.002,
+     "v0": -0.005,
+     "v1": 0.005
+    }
+   ]
+  },
+  {
+   "name": "Hook",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "com": [
+    0.006,
+    0,
+    0.004
+   ],
+   "inertia": [
+    [
+     1e-07,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-06
+    ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "tooth",
+     "point": [
+      0.01,
+      0,
+      0.002
+     ],
+     "normal": [
+      -1,
+      0,
+      0
+     ],
+     "u": [
+      0,
+      0,
+      1
+     ],
+     "u0": -0.004,
+     "u1": 0.004,
+     "v0": -0.005,
+     "v1": 0.005
+    },
+    {
+     "kind": "face",
+     "name": "under",
+     "point": [
+      0.005,
+      0,
+      -0.003
+     ],
+     "normal": [
+      0,
+      0,
+      -1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.002,
+     "u1": 0.002,
+     "v0": -0.005,
+     "v1": 0.005
+    }
+   ]
+  },
+  {
+   "name": "Bar",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.008,
+    0,
+    0.002
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "nose",
+     "point": [
+      0.002,
+      0,
+      0
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ],
+     "u": [
+      0,
+      0,
+      1
+     ],
+     "u0": -0.002,
+     "u1": 0.002,
+     "v0": -0.005,
+     "v1": 0.005
+    }
+   ]
+  }
+ ],
+ "drives": [
+  {
+   "body": "Hook",
+   "type": "motor",
+   "stall_torque": 0.2,
+   "noload_speed": 20,
+   "duty": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     1
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "loads": [
+  {
+   "body": "Bar",
+   "force": [
+    [
+     0,
+     20,
+     0,
+     0
+    ],
+    [
+     0.5,
+     20,
+     0,
+     0
+    ]
+   ]
+  }
+ ],
+ "stops": [
+  {
+   "body_a": "Frame",
+   "face_a": "seat",
+   "body_b": "Hook",
+   "face_b": "under"
+  }
+ ],
+ "contacts": [
+  {
+   "name": "nose_on_tooth",
+   "body_a": "Bar",
+   "guide_a": "nose",
+   "body_b": "Hook",
+   "guide_b": "tooth",
+   "mu": 0.2,
+   "color": null
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   0
+  ],
+  "duration": 0.5,
+  "output_rate": 1000
+ },
+ "solver": {
+  "step": 0.0001
+ },
+ "mesh_deflection": 1e-06
+}

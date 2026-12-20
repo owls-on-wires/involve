@@ -1,0 +1,89 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Pinion",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0.3
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "inertia": [
+    [
+     2e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-05,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-05
+    ]
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Load",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0,
+    0.01,
+    0.3
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.5,
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  }
+ ],
+ "couplings": [
+  {
+   "name": "rack",
+   "body_a": "Pinion",
+   "body_b": "Load",
+   "pitch_radius_a": 0.01,
+   "efficiency": 0.7,
+   "backlash": 0
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 0.3,
+  "output_rate": 100
+ },
+ "solver": {
+  "step": 0.0005
+ },
+ "cords": []
+}
