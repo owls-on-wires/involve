@@ -754,7 +754,8 @@ tests/reference_manifest.json  the reference set's manifest (every file's size a
 reference/          (git-ignored) the reference set, fetched by tools/fetch_reference.sh
 tools/              build-app.sh, release.sh, release_notes.sh, pack_examples.sh (the examples asset), pack_docs.sh,
                     gen_format_docs.sh, pack_reference.sh, check_reference.sh, fetch_reference.sh, platform-check.sh,
-                    fuzz.sh (the targets, and --cmin the corpus), profile.sh, profile_stages.py, bench.py, load.sh
+                    fuzz.sh (the targets, and --cmin the corpus), profile.sh, profile_stages.py, bench.py, load.sh,
+                    migrate_meaning.sh (2.0.0's migration against 1.27.0's runs)
 nix/                the static Linux release toolchains
 vendor/             crates patched in place (vendor/README.md)
 .github/            CI (.github/workflows/ci.yml) and the README's picture
