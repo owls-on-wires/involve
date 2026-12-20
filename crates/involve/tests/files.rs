@@ -841,7 +841,8 @@ fn view_asks_the_opener_and_does_not_wait_for_it() {
 /// The eight scenes 1.27.0 shipped packed as `examples/<name>.iscene`, each
 /// with its one hand-edited source (`involve pack SOURCE --name NAME` gave
 /// the committed file byte for byte, measured at rung AN.2); the e2e
-/// suite's `SHIPPED_SOURCES` (`ui/e2e/support.ts`) is the same list.  The
+/// suite's `SHIPPED_SOURCES` (`ui/e2e/support.ts`) is the same list, and
+/// `the_shipped_scenes_are_listed_alike_everywhere` holds the copies.  The
 /// tests of a run of an `.iscene` pack them here.
 const SHIPPED_SOURCES: [(&str, &str); 8] = [
     ("capstan", "tests/golden/T1/capstan_180_mu0.3_x1.01"),
@@ -853,6 +854,76 @@ const SHIPPED_SOURCES: [(&str, &str); 8] = [
     ("stop", "tests/golden/T1/stop"),
     ("twisted-string", "docs/examples/11-twisted-string"),
 ];
+
+/// The string pairs of the block that starts at the line holding `start`
+/// in the file `rel` and ends at the first line holding `end`: each line's
+/// first two string literals, or a TypeScript object's `key: "value"` (the
+/// key bare or quoted).
+fn listed_pairs(rel: &str, start: &str, end: &str) -> Vec<(String, String)> {
+    let text = std::fs::read_to_string(involve_testkit::repo_root().join(rel)).unwrap();
+    let mut lines = text.lines().skip_while(|l| !l.contains(start));
+    assert!(lines.next().is_some(), "{rel}: no line holding {start:?}");
+    let mut out = Vec::new();
+    for l in lines.take_while(|l| !l.contains(end)) {
+        let lit = string_literals(l);
+        let key = l.trim().split(':').next().unwrap_or("").trim_matches('"');
+        match lit.as_slice() {
+            [a, b, ..] => out.push((a.clone(), b.clone())),
+            [v] if !key.is_empty() && l.contains(':') => out.push((key.to_string(), v.clone())),
+            _ => {}
+        }
+    }
+    out.sort();
+    out
+}
+
+/// AN.2's verifier's minor note 11 (rung AN.3): the eight scenes 1.27.0
+/// shipped are listed in four places, and this holds the copies to
+/// [`SHIPPED_SOURCES`]: `docs.rs`'s `EXAMPLES` (the five golden ones, by run)
+/// and `DOCS_EXAMPLES` (the three docs examples, by folder), the viewer's
+/// `tendon_scenes.rs` `SHIPPED` (the five golden ones) and the e2e suite's
+/// `SHIPPED_SOURCES` (`ui/e2e/support.ts`, all eight).
+#[test]
+fn the_shipped_scenes_are_listed_alike_everywhere() {
+    let mut want: Vec<(String, String)> = SHIPPED_SOURCES
+        .iter()
+        .map(|(n, s)| ((*n).to_string(), (*s).to_string()))
+        .collect();
+    want.sort();
+    let golden = |pairs: Vec<(String, String)>| -> Vec<(String, String)> {
+        pairs
+            .into_iter()
+            .map(|(n, r)| (n, format!("tests/golden/{r}")))
+            .collect()
+    };
+    let docs = |pairs: Vec<(String, String)>| -> Vec<(String, String)> {
+        pairs
+            .into_iter()
+            .map(|(n, f)| (n, format!("docs/examples/{f}")))
+            .collect()
+    };
+    let rs = "crates/involve/tests/docs.rs";
+    let mut in_docs = golden(listed_pairs(rs, "const EXAMPLES:", "];"));
+    in_docs.extend(docs(listed_pairs(rs, "const DOCS_EXAMPLES:", "];")));
+    in_docs.sort();
+    assert_eq!(in_docs, want, "{rs}'s EXAMPLES and DOCS_EXAMPLES");
+    let viewer = golden(listed_pairs(
+        "crates/viewer/tests/tendon_scenes.rs",
+        "const SHIPPED:",
+        "];",
+    ));
+    let five: Vec<(String, String)> = want
+        .iter()
+        .filter(|(_, s)| s.starts_with("tests/golden/"))
+        .cloned()
+        .collect();
+    assert_eq!(
+        viewer, five,
+        "crates/viewer/tests/tendon_scenes.rs's SHIPPED"
+    );
+    let e2e = listed_pairs("ui/e2e/support.ts", "export const SHIPPED_SOURCES", "};");
+    assert_eq!(e2e, want, "ui/e2e/support.ts's SHIPPED_SOURCES");
+}
 
 /// The shipped scene `name` packed by this binary from its source
 /// ([`SHIPPED_SOURCES`]) as `<dir>/<name>.iscene`, as 1.27.0 shipped it.
