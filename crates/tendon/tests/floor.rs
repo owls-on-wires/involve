@@ -49,7 +49,7 @@ use involve_tendon::run;
 /// tilted at 0.9 m, or on an axis-aligned slide at 0.9 m and 10 m,
 /// converges at the step: the gap can reach zero there
 /// (C.2b's probe's sweep, not kept).
-const SCENE: &str = r#"{"involve_scene": 3,
+const SCENE: &str = r#"{"involve_scene": 19,
  "bodies": [{"name": "A", "kind": "fixed", "position": [0.31, -0.27, 100.0],
              "guides": [{"kind": "face", "name": "land", "point": [0, 0, 0],
                          "normal": [0.30076793861678297, 0.20051195907785532, 0.9323806097120272],
@@ -63,14 +63,13 @@ const SCENE: &str = r#"{"involve_scene": 3,
                          "u": [0.5547001962252291, -0.8320502943378437, 0.0],
                          "u0": -0.005, "u1": 0.005, "v0": -0.005, "v1": 0.005}]},
             {"name": "Top", "kind": "fixed", "position": [0, 0, 0]}],
- "scenario": {"gravity": [0, 0, -9.81], "duration": 0.0209, "output_rate": 10000.0,
-              "stops": [{"body_a": "A", "face_a": "land", "body_b": "B", "face_b": "collar"}]},
- "solver": {"mode": "tendon"}, "mesh_deflection": 1e-06,
- "tendons": {"cables": [{"name": "tether", "EA": 2000.0, "diameter": 0.0005, "material": "cord",
-                         "nodes": [{"type": "end", "body": "Top", "point": [0.31, -0.27, 100.2]},
-                                   {"type": "end", "body": "B", "point": [0, 0, 0.01]}],
-                         "slack": 0.05}],
-             "settings": {"step": 0.0001}}}"#;
+ "scenario": {"gravity": [0, 0, -9.81], "duration": 0.0209, "output_rate": 10000.0},
+ "stops": [{"body_a": "A", "face_a": "land", "body_b": "B", "face_b": "collar"}], "mesh_deflection": 1e-06,
+ "cords": [{"name": "tether", "EA": 2000.0, "diameter": 0.0005, "material": "cord",
+             "nodes": [{"type": "end", "body": "Top", "point": [0.31, -0.27, 100.2]},
+                       {"type": "end", "body": "B", "point": [0, 0, 0.01]}],
+             "slack": 0.05}],
+ "solver": {"step": 0.0001}}"#;
 
 /// Set in the child this test starts to write the run's telemetry (the
 /// sink is one per process, opened from `INVOLVE_TELEMETRY` at its first

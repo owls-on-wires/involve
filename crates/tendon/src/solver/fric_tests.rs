@@ -31,19 +31,18 @@ fn scene(b: &str, joints: &str, loads: &str, duration: f64, h: f64) -> String {
 fn scene_down(b: &str, joints: &str, loads: &str, duration: f64, h: f64, down: [f64; 3]) -> String {
     let [gx, gy, gz] = down.map(|x| G * x);
     format!(
-        r#"{{"involve_scene": 15,
+        r#"{{"involve_scene": 19,
          "bodies": [{{"name": "Frame", "kind": "fixed"}},
                     {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
                     {b}],
-         "scenario": {{"gravity": [{gx}, {gy}, {gz}], "duration": {duration}, "output_rate": 100,
-                       "loads": [{loads}]}},
-         "solver": {{"mode": "tendon"}},
-         "tendons": {{"cables": [
+         "scenario": {{"gravity": [{gx}, {gy}, {gz}], "duration": {duration}, "output_rate": 100}},
+         "loads": [{loads}],
+         "cords": [
            {{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
              "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.9]}},
                        {{"type": "end", "body": "Anchor", "point": [0, 0, 0.9]}}]}}],
-           "joints": [{joints}],
-           "settings": {{"step": {h}}}}}}}"#
+         "joints": [{joints}],
+         "solver": {{"step": {h}}}}}"#
     )
 }
 

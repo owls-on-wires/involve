@@ -273,29 +273,27 @@ fn the_smooth_sign_is_its_closed_form() {
 
 /// A 0.2 kg slide (mu 0.5 against the world) hung on a damped cord from a post across it,
 /// rung E.1's scene: the bound moves with the slide's travel (`dnf`).
-const SLIDE_ACROSS: &str = r#"{"involve_scene": 3,
+const SLIDE_ACROSS: &str = r#"{"involve_scene": 19,
      "bodies": [{"name": "Top", "kind": "fixed", "position": [0.2, 0, 0]},
                 {"name": "Load", "kind": "slide", "position": [0, 0, -0.4], "mass": 0.2, "axis": [0, 0, -1]}],
-     "solver": {"mode": "tendon"},
-     "tendons": {"cables": [{"name": "c", "EA": 2000.0, "diameter": 0.0005, "damping": 0.002,
-                             "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]},
-                                       {"type": "end", "body": "Load", "point": [0, 0, 0]}]}],
-                 "joints": [{"body": "Load", "mu": 0.5}]}}"#;
+     "cords": [{"name": "c", "EA": 2000.0, "diameter": 0.0005, "damping": 0.002,
+                 "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]},
+                           {"type": "end", "body": "Load", "point": [0, 0, 0]}]}],
+     "joints": [{"body": "Load", "mu": 0.5}]}"#;
 
 /// A 0.1 kg nut on a lead screw (pitch 4 mm, mean radius 5 mm), mu 0.2 on its thread: the
 /// bound reads its own rate (`dnfv`, rung X.3).
-const NUT: &str = r#"{"involve_scene": 10,
+const NUT: &str = r#"{"involve_scene": 19,
      "bodies": [{"name": "Frame", "kind": "fixed"},
                 {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
                 {"name": "Nut", "kind": "screw", "position": [0, 0, 0.1], "axis": [0, 0, 1],
                  "pitch": 0.004, "hand": "right", "mass": 0.1,
                  "inertia": [[1e-4, 0, 0], [0, 1e-4, 0], [0, 0, 2e-6]]}],
      "scenario": {"gravity": [0, 0, -9.81], "duration": 1},
-     "solver": {"mode": "tendon"},
-     "tendons": {"cables": [{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-                             "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
-                                       {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}]}],
-                 "joints": [{"body": "Nut", "mu": 0.2, "radius": 0.005}]}}"#;
+     "cords": [{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                 "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
+                           {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}]}],
+     "joints": [{"body": "Nut", "mu": 0.2, "radius": 0.005}]}"#;
 
 /// The pass line's joint rows: the soft row `ff + B phi(v)` against the central difference of
 /// the system, on a slide whose bound moves with its travel (rung E.1's cord across it: the
@@ -375,7 +373,7 @@ fn soft_joint_rows_jacobian_is_its_central_difference() {
 /// and the block's face as `contact_tests`' `lever_on_block`, mu 0.25.
 fn lever_on_block(tip_axis: [f64; 3]) -> String {
     format!(
-        r#"{{"involve_scene": 11, "mesh_deflection": 1e-6,
+        r#"{{"involve_scene": 19, "mesh_deflection": 1e-6,
          "bodies": [{{"name": "Frame", "kind": "fixed"}},
                     {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
                     {{"name": "Lever", "kind": "hinge", "axis": [0, -1, 0], "mass": 0.1,
@@ -388,15 +386,14 @@ fn lever_on_block(tip_axis: [f64; 3]) -> String {
                       "guides": [{{"kind": "face", "name": "top", "normal": [0, 0, 1],
                                    "u": [1, 0, 0], "u0": -0.05, "u1": 0.05,
                                    "v0": -0.05, "v1": 0.05}}]}}],
-         "scenario": {{"gravity": [0, 0, 0], "duration": 0.1, "output_rate": 1000,
-                       "contacts": [{{"name": "tip_on_block", "body_a": "Lever", "guide_a": "tip",
-                                      "body_b": "Block", "guide_b": "top", "mu": 0.25}}]}},
-         "solver": {{"mode": "tendon"}},
-         "tendons": {{"cables": [
+         "scenario": {{"gravity": [0, 0, 0], "duration": 0.1, "output_rate": 1000}},
+         "contacts": [{{"name": "tip_on_block", "body_a": "Lever", "guide_a": "tip",
+                        "body_b": "Block", "guide_b": "top", "mu": 0.25}}],
+         "cords": [
            {{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
              "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.3]}},
                        {{"type": "end", "body": "Anchor", "point": [0, 0, 0.3]}}]}}],
-           "settings": {{"step": 0.0001}}}}}}"#
+         "solver": {{"step": 0.0001}}}}"#
     )
 }
 
@@ -472,7 +469,7 @@ fn pawl_cam() -> Solver {
         })
         .collect();
     let text = format!(
-        r#"{{"involve_scene": 12,
+        r#"{{"involve_scene": 19,
          "bodies": [{{"name": "Frame", "kind": "fixed"}},
                     {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
                     {{"name": "Wheel", "kind": "hinge", "axis": [0, -1, 0], "mass": 0.05,
@@ -481,13 +478,12 @@ fn pawl_cam() -> Solver {
                       "axis": [0, -1, 0], "mass": 0.01, "com": [0.02, 0, 0],
                       "inertia": [[1e-7, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]}}],
          "scenario": {{"gravity": [0, 0, 0]}},
-         "solver": {{"mode": "tendon"}},
-         "tendons": {{"cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-                                 "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
-                                           {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
-                      "laws": [{{"name": "cam", "body_a": "Wheel", "body_b": "Pawl",
-                                "sense": ">=", "interp": "spline", "mu": 0.3,
-                                "point": [0.03, 0, -0.01], "profile": [{}]}}]}}}}"#,
+         "cords": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                    "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
+                              {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
+         "laws": [{{"name": "cam", "body_a": "Wheel", "body_b": "Pawl",
+                   "sense": ">=", "interp": "spline", "mu": 0.3,
+                   "point": [0.03, 0, -0.01], "profile": [{}]}}]}}"#,
         rows.join(", ")
     );
     built(&text)
@@ -551,8 +547,9 @@ fn soft_law_friction_rows_jacobian_is_its_central_difference() {
 }
 
 /// A pinion (hinge, 2e-5 kg m^2) on a rack (a 0.5 kg slide), efficiency 0.7: a lossy
-/// coupling with no backlash, rung U.4's `racked` with no drive.
-const RACK: &str = r#"{"involve_scene": 8,
+/// coupling with no backlash, rung U.4's `racked` with no drive, at the default step (the
+/// top-level `"settings"` its old text gave was never read; rung AN.6).
+const RACK: &str = r#"{"involve_scene": 19,
      "bodies": [{"name": "Frame", "kind": "fixed"},
                 {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
                 {"name": "Pinion", "kind": "hinge", "position": [0, 0, 0.3], "axis": [1, 0, 0],
@@ -560,13 +557,11 @@ const RACK: &str = r#"{"involve_scene": 8,
                 {"name": "Load", "kind": "slide", "position": [0, 0.01, 0.3], "axis": [0, 0, 1],
                  "mass": 0.5}],
      "scenario": {"gravity": [0, 0, -9.81]},
-     "solver": {"mode": "tendon"},
-     "tendons": {"cables": [{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-                             "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
-                                       {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}]}],
-                  "couplings": [{"name": "rack", "body_a": "Pinion", "body_b": "Load",
-                                 "pitch_radius_a": 0.01, "efficiency": 0.7}]},
-     "settings": {"step": 0.0005}}"#;
+     "cords": [{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                 "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
+                           {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}]}],
+     "couplings": [{"name": "rack", "body_a": "Pinion", "body_b": "Load",
+                    "pitch_radius_a": 0.01, "efficiency": 0.7}]}"#;
 
 /// The pass line's coupling-loss rows: `f + B phi(v_a)`, `B = loss |rho lc|`, against the
 /// central difference of the system, the pinion free (x = (`v_pinion`, `v_load`, lc, f), lc
@@ -625,18 +620,17 @@ fn run(sol: &mut Solver, n: usize) {
 fn slide_scene(m: f64, drag: f64, down: [f64; 3]) -> String {
     let [gx, gy, gz] = down.map(|x| G * x);
     format!(
-        r#"{{"involve_scene": 15,
+        r#"{{"involve_scene": 19,
          "bodies": [{{"name": "Frame", "kind": "fixed"}},
                     {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
                     {{"name": "B", "kind": "slide", "axis": [1, 0, 0], "mass": {m}}}],
          "scenario": {{"gravity": [{gx}, {gy}, {gz}], "duration": {T}, "output_rate": 100}},
-         "solver": {{"mode": "tendon"}},
-         "tendons": {{"cables": [
+         "cords": [
            {{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
              "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.9]}},
                        {{"type": "end", "body": "Anchor", "point": [0, 0, 0.9]}}]}}],
-           "joints": [{{"body": "B", "drag": {drag}}}],
-           "settings": {{"step": 0.0001}}}}}}"#
+         "joints": [{{"body": "B", "drag": {drag}}}],
+         "solver": {{"step": 0.0001}}}}"#
     )
 }
 
@@ -764,20 +758,19 @@ fn soft_hinge_hold() {
     let (m, l, ic, s) = (0.2, 0.1, 1e-4, 0.5_f64);
     let drag = m * G * l / s;
     let text = format!(
-        r#"{{"involve_scene": 15,
+        r#"{{"involve_scene": 19,
          "bodies": [{{"name": "Frame", "kind": "fixed"}},
                     {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
                     {{"name": "Arm", "kind": "hinge", "axis": [0, 1, 0], "mass": {m},
                       "com": [{l}, 0, 0],
                       "inertia": [[{ic}, 0, 0], [0, {ic}, 0], [0, 0, {ic}]]}}],
          "scenario": {{"gravity": [0, 0, -{G}], "duration": {T}, "output_rate": 100}},
-         "solver": {{"mode": "tendon"}},
-         "tendons": {{"cables": [
+         "cords": [
            {{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
              "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.9]}},
                        {{"type": "end", "body": "Anchor", "point": [0, 0, 0.9]}}]}}],
-           "joints": [{{"body": "Arm", "drag": {drag}}}],
-           "settings": {{"step": 0.0001}}}}}}"#
+         "joints": [{{"body": "Arm", "drag": {drag}}}],
+         "solver": {{"step": 0.0001}}}}"#
     );
     let mut sol = built(&text);
     sol.soft_for_test(T);

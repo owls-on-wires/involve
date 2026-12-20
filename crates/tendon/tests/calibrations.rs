@@ -38,16 +38,15 @@ use involve_tendon::{Error, run};
 /// mode reads; the reader fills the rest with the format's defaults): a
 /// 0.2 kg load on a vertical slide 0.4 m under a fixed end, a cord of EA
 /// 2000 N damped at the scene's zeta 0.5.
-const HANG: &str = r#"{"involve_scene": 3,
+const HANG: &str = r#"{"involve_scene": 19,
  "bodies": [{"name": "Top", "kind": "fixed"},
             {"name": "Load", "kind": "slide", "position": [0.0, 0.0, -0.4], "mass": 0.2, "axis": [0.0, 0.0, -1.0]}],
  "scenario": {"gravity": [0.0, 0.0, -9.81], "duration": 0.3, "output_rate": 200.0},
- "solver": {"mode": "tendon"},
- "tendons": {"cables": [{"name": "hanger", "EA": 2000.0, "diameter": 0.0005, "material": "cord",
-                         "damping": 0.00632455532033676,
-                         "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]},
-                                   {"type": "end", "body": "Load", "point": [0, 0, 0]}]}],
-             "settings": {"step": 0.0001}}}"#;
+ "cords": [{"name": "hanger", "EA": 2000.0, "diameter": 0.0005, "material": "cord",
+             "damping": 0.00632455532033676,
+             "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]},
+                       {"type": "end", "body": "Load", "point": [0, 0, 0]}]}],
+ "solver": {"step": 0.0001}}"#;
 
 /// B (0.05 kg) on a vertical slide with rail friction (mu 0.3 against its
 /// parent A, the normal force from a 0.5 N side load) falls 2 mm onto its
@@ -59,7 +58,7 @@ const HANG: &str = r#"{"involve_scene": 3,
 /// Python engine's level T scene helpers (the probe script was not kept);
 /// there the Python engine and this one agreed on it within phase R's
 /// tolerances.
-const SEATED: &str = r#"{"involve_scene": 3, "friction": [["slider", "rail", 0.3]], "bodies": [{"name": "A", "kind": "fixed", "material": "rail", "position": [0.31, -0.27, 0.9], "mass": null, "axis": null, "guides": [{"kind": "face", "name": "land", "point": [0, 0, 0], "normal": [0, 0, 1], "u": [1, 0, 0], "u0": -0.01, "u1": 0.01, "v0": -0.01, "v1": 0.01}]}, {"name": "B", "kind": "slide", "material": "slider", "position": [0.31, -0.27, 0.902], "mass": 0.05, "axis": [0, 0, 1], "guides": [{"kind": "face", "name": "collar", "point": [0, 0, 0], "normal": [0, 0, -1], "u": [1, 0, 0], "u0": -0.005, "u1": 0.005, "v0": -0.005, "v1": 0.005}]}, {"name": "Top", "kind": "fixed", "material": "default", "position": [0.0, 0.0, 0.0], "mass": null, "axis": null, "guides": []}], "scenario": {"gravity": [0.0, 0.0, -9.81], "duration": 0.3, "output_rate": 200.0, "loads": [{"body": "B", "point": [0, 0, 0], "force": [[0.0, 0.5, 0, -0.2], [1.0, 0.5, 0, -0.2]]}], "stops": [{"body_a": "A", "face_a": "land", "body_b": "B", "face_b": "collar"}]}, "solver": {"mode": "tendon"}, "mesh_deflection": 1e-06, "tendons": {"cables": [{"name": "tether", "EA": 2000.0, "diameter": 0.0005, "material": "cord", "nodes": [{"type": "end", "body": "Top", "point": [0.31, -0.27, 1.1]}, {"type": "end", "body": "B", "point": [0, 0, 0.01]}], "slack": 0.01}], "joints": [{"body": "B", "parent": "A"}], "settings": {"step": 0.0001}}}"#;
+const SEATED: &str = r#"{"involve_scene": 19, "friction": [["slider", "rail", 0.3]], "bodies": [{"name": "A", "kind": "fixed", "material": "rail", "position": [0.31, -0.27, 0.9], "mass": null, "axis": null, "guides": [{"kind": "face", "name": "land", "point": [0, 0, 0], "normal": [0, 0, 1], "u": [1, 0, 0], "u0": -0.01, "u1": 0.01, "v0": -0.01, "v1": 0.01}]}, {"name": "B", "kind": "slide", "material": "slider", "position": [0.31, -0.27, 0.902], "mass": 0.05, "axis": [0, 0, 1], "guides": [{"kind": "face", "name": "collar", "point": [0, 0, 0], "normal": [0, 0, -1], "u": [1, 0, 0], "u0": -0.005, "u1": 0.005, "v0": -0.005, "v1": 0.005}]}, {"name": "Top", "kind": "fixed", "material": "default", "position": [0.0, 0.0, 0.0], "mass": null, "axis": null, "guides": []}], "scenario": {"gravity": [0.0, 0.0, -9.81], "duration": 0.3, "output_rate": 200.0}, "loads": [{"body": "B", "point": [0, 0, 0], "force": [[0.0, 0.5, 0, -0.2], [1.0, 0.5, 0, -0.2]]}], "stops": [{"body_a": "A", "face_a": "land", "body_b": "B", "face_b": "collar"}], "mesh_deflection": 1e-06, "cords": [{"name": "tether", "EA": 2000.0, "diameter": 0.0005, "material": "cord", "nodes": [{"type": "end", "body": "Top", "point": [0.31, -0.27, 1.1]}, {"type": "end", "body": "B", "point": [0, 0, 0.01]}], "slack": 0.01}], "joints": [{"body": "B", "parent": "A"}], "solver": {"step": 0.0001}}"#;
 
 #[test]
 #[expect(
@@ -134,18 +133,17 @@ fn seated_stop_with_stuck_friction() {
 /// --no-check`, BLAS at one thread; both engines' tendon.npz compared with
 /// `tools/compare_reference.py`'s tolerances: every array equal or within
 /// 5e-10 of its tolerance).
-const MOTOR: &str = r#"{"involve_scene": 3, "friction": [],
+const MOTOR: &str = r#"{"involve_scene": 19, "friction": [],
  "bodies": [{"name": "Drum", "kind": "hinge", "material": "default", "position": [0, 0, 0], "quaternion": [0.0, 0.0, 0.0, 1.0], "mass": 0.02, "inertia": [[2e-06, 0.0, 0.0], [0.0, 2e-06, 0.0], [0.0, 0.0, 2e-06]], "axis": [-0.0, -1.0, -0.0]},
             {"name": "Mass", "kind": "slide", "material": "default", "position": [-0.006, -0.0, -0.15], "quaternion": [0.0, 0.0, 0.0, 1.0], "mass": 0.3, "inertia": null, "axis": [0, 0, -1]}],
  "drives": [{"body": "Drum", "type": "motor", "stall_torque": 0.06, "noload_speed": 40.0, "torque_limit": 0.045, "duty": [[0.0, 1.0], [0.04, 1.0], [0.05, 0.0], [0.12, 0.0], [0.13, -0.6], [0.2, -0.6], [0.21, 0.0], [0.3, 0.0]]}],
- "scenario": {"gravity": [0.0, 0.0, -9.81], "duration": 0.3, "output_rate": 200.0, "loads": [{"body": "Drum", "point": [0.0, 0.0, 0.0], "force": [[0.0, 0.0, -2.0, 0.0], [0.3, 0.0, -3.0, 0.0]]}]},
- "solver": {"mode": "tendon"},
- "tendons": {"cables": [{"name": "line", "EA": 2000.0, "diameter": 0.0005, "material": "cord", "damping": 0.004743416490252569, "pretension": 2.943,
-                         "nodes": [{"type": "drum", "body": "Drum", "point": [0, 0, 0], "axis": [-0.0, -1.0, -0.0], "ref": [-1, 0, 0], "radius": 0.006, "pitch": 0.0, "anchor": 0.0, "z": 0.0, "wound": 25.132741228718345},
-                                   {"type": "end", "body": "Mass", "point": [0, 0, 0]}]}],
-             "settings": {"step": 0.0001},
-             "joints": [{"body": "Drum", "noback": true, "mu": 0.2, "radius": 0.004, "drag": 0.0005, "duty_cap": [[-1.0, 0.9, 0.9], [0.0, 0.8, 0.5], [2.0, 0.3, 0.7]]},
-                        {"body": "Mass", "drag": 0.05}]}}"#;
+ "scenario": {"gravity": [0.0, 0.0, -9.81], "duration": 0.3, "output_rate": 200.0}, "loads": [{"body": "Drum", "point": [0.0, 0.0, 0.0], "force": [[0.0, 0.0, -2.0, 0.0], [0.3, 0.0, -3.0, 0.0]]}],
+ "cords": [{"name": "line", "EA": 2000.0, "diameter": 0.0005, "material": "cord", "damping": 0.004743416490252569, "pretension": 2.943,
+             "nodes": [{"type": "drum", "body": "Drum", "point": [0, 0, 0], "axis": [-0.0, -1.0, -0.0], "ref": [-1, 0, 0], "radius": 0.006, "pitch": 0.0, "anchor": 0.0, "z": 0.0, "wound": 25.132741228718345},
+                       {"type": "end", "body": "Mass", "point": [0, 0, 0]}]}],
+ "solver": {"step": 0.0001},
+ "joints": [{"body": "Drum", "noback": true, "mu": 0.2, "radius": 0.004, "drag": 0.0005, "duty_cap": [[-1.0, 0.9, 0.9], [0.0, 0.8, 0.5], [2.0, 0.3, 0.7]]},
+            {"body": "Mass", "drag": 0.05}]}"#;
 
 /// The answers on MOTOR with `noback` as given: (Newton iterations; at the
 /// last frame q of the drum and the mass, the tension, the drum's and the
@@ -300,9 +298,11 @@ fn motor_noback_duty_cap_drag_thrust_as_python() {
 
 #[test]
 fn what_a_scene_may_not_ask_for_is_refused() {
+    // version 19's layout: `drives` beside `cords` at the top level (rung AN.6)
+    assert!(HANG.contains(r#""cords": ["#));
     let motor = HANG.replace(
-        r#""solver": {"mode": "tendon"},"#,
-        r#""solver": {"mode": "tendon"}, "drives": [{"body": "Load", "type": "motor", "stall_torque": 1.0, "noload_speed": 10.0}],"#,
+        r#""cords": ["#,
+        r#""drives": [{"body": "Load", "type": "motor", "stall_torque": 1.0, "noload_speed": 10.0}], "cords": ["#,
     );
     let sc = Scene::parse(&motor, None).unwrap();
     match run(&sc, None, None) {
@@ -382,7 +382,7 @@ fn what_a_scene_may_not_ask_for_is_refused() {
 /// does not converge at h = 3.91e-07 s" at t = 0.751745 s (N.0's finding
 /// 4); rung M.4a found Newton standing on the nearest double to the node's
 /// root (`FLOOR_ULPS`'s reason).
-const COUNTERWEIGHT: &str = r#"{"involve_scene": 3, "bodies": [{"name": "Frame", "kind": "fixed", "material": "sheave", "position": [0.0, 0.0, 0.0], "guides": [{"kind": "cylinder", "name": "groove", "point": [0.0, 0.0, 0.42], "axis": [0.0, 1.0, 0.0], "radius": 0.03925, "z0": -0.002, "z1": 0.002}, {"kind": "face", "name": "buffer", "point": [-0.04, 0.0, 0.12], "normal": [0.0, 0.0, 1.0], "u": [1.0, 0.0, 0.0], "u0": -0.025, "u1": 0.025, "v0": -0.02, "v1": 0.02}, {"kind": "face", "name": "stop_left", "point": [-0.04, 0.0, 0.3], "normal": [0.0, 0.0, -1.0], "u": [1.0, 0.0, 0.0], "u0": -0.025, "u1": -0.015, "v0": -0.02, "v1": 0.02}, {"kind": "face", "name": "stop_right", "point": [-0.04, 0.0, 0.3], "normal": [0.0, 0.0, -1.0], "u": [1.0, 0.0, 0.0], "u0": 0.015, "u1": 0.025, "v0": -0.02, "v1": 0.02}]}, {"name": "Car", "kind": "slide", "material": "default", "position": [-0.04, 0.0, 0.2], "mass": 0.6279999999999999, "axis": [0.0, 0.0, 1.0], "guides": [{"kind": "face", "name": "floor", "point": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, -1.0], "u": [1.0, 0.0, 0.0], "u0": -0.025, "u1": 0.025, "v0": -0.02, "v1": 0.02}, {"kind": "face", "name": "roof_left", "point": [0.0, 0.0, 0.04], "normal": [0.0, 0.0, 1.0], "u": [1.0, 0.0, 0.0], "u0": -0.025, "u1": -0.015, "v0": -0.02, "v1": 0.02}, {"kind": "face", "name": "roof_right", "point": [0.0, 0.0, 0.04], "normal": [0.0, 0.0, 1.0], "u": [1.0, 0.0, 0.0], "u0": 0.015, "u1": 0.025, "v0": -0.02, "v1": 0.02}]}, {"name": "Counterweight", "kind": "slide", "material": "default", "position": [0.04, 0.0, 0.22], "mass": 0.47100000000000003, "axis": [0.0, 0.0, 1.0]}], "scenario": {"gravity": [0.0, 0.0, -9.81], "duration": 2.7, "output_rate": 200.0, "loads": [{"body": "Car", "force": [[0.0, 0, 0, 0], [0.7, 0, 0, 0], [0.75, 0, 0, 3.0803399999999974], [2.7, 0, 0, 3.0803399999999974]]}], "stops": [{"body_a": "Frame", "face_a": "buffer", "body_b": "Car", "face_b": "floor"}, {"body_a": "Frame", "face_a": "stop_left", "body_b": "Car", "face_b": "roof_left"}, {"body_a": "Frame", "face_a": "stop_right", "body_b": "Car", "face_b": "roof_right"}]}, "solver": {"mode": "tendon"}, "tendons": {"cables": [{"name": "rope", "EA": 6000.0, "diameter": 0.0015, "material": "cord", "damping": 0.005, "pretension": 4.62051, "nodes": [{"type": "end", "body": "Car", "point": [0.0, 0.0, 0.04]}, {"type": "wrap", "body": "Frame", "point": [0.0, 0.0, 0.42], "axis": [0.0, 1.0, 0.0], "radius": 0.04}, {"type": "end", "body": "Counterweight", "point": [0.0, 0.0, 0.0]}]}], "joints": [], "settings": {"step": 0.0001}}, "design_check": false, "friction": [["cord", "sheave", 0.0]], "mesh_deflection": 1e-05}"#;
+const COUNTERWEIGHT: &str = r#"{"involve_scene": 19, "bodies": [{"name": "Frame", "kind": "fixed", "material": "sheave", "position": [0.0, 0.0, 0.0], "guides": [{"kind": "cylinder", "name": "groove", "point": [0.0, 0.0, 0.42], "axis": [0.0, 1.0, 0.0], "radius": 0.03925, "z0": -0.002, "z1": 0.002}, {"kind": "face", "name": "buffer", "point": [-0.04, 0.0, 0.12], "normal": [0.0, 0.0, 1.0], "u": [1.0, 0.0, 0.0], "u0": -0.025, "u1": 0.025, "v0": -0.02, "v1": 0.02}, {"kind": "face", "name": "stop_left", "point": [-0.04, 0.0, 0.3], "normal": [0.0, 0.0, -1.0], "u": [1.0, 0.0, 0.0], "u0": -0.025, "u1": -0.015, "v0": -0.02, "v1": 0.02}, {"kind": "face", "name": "stop_right", "point": [-0.04, 0.0, 0.3], "normal": [0.0, 0.0, -1.0], "u": [1.0, 0.0, 0.0], "u0": 0.015, "u1": 0.025, "v0": -0.02, "v1": 0.02}]}, {"name": "Car", "kind": "slide", "material": "default", "position": [-0.04, 0.0, 0.2], "mass": 0.6279999999999999, "axis": [0.0, 0.0, 1.0], "guides": [{"kind": "face", "name": "floor", "point": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, -1.0], "u": [1.0, 0.0, 0.0], "u0": -0.025, "u1": 0.025, "v0": -0.02, "v1": 0.02}, {"kind": "face", "name": "roof_left", "point": [0.0, 0.0, 0.04], "normal": [0.0, 0.0, 1.0], "u": [1.0, 0.0, 0.0], "u0": -0.025, "u1": -0.015, "v0": -0.02, "v1": 0.02}, {"kind": "face", "name": "roof_right", "point": [0.0, 0.0, 0.04], "normal": [0.0, 0.0, 1.0], "u": [1.0, 0.0, 0.0], "u0": 0.015, "u1": 0.025, "v0": -0.02, "v1": 0.02}]}, {"name": "Counterweight", "kind": "slide", "material": "default", "position": [0.04, 0.0, 0.22], "mass": 0.47100000000000003, "axis": [0.0, 0.0, 1.0]}], "scenario": {"gravity": [0.0, 0.0, -9.81], "duration": 2.7, "output_rate": 200.0}, "loads": [{"body": "Car", "force": [[0.0, 0, 0, 0], [0.7, 0, 0, 0], [0.75, 0, 0, 3.0803399999999974], [2.7, 0, 0, 3.0803399999999974]]}], "stops": [{"body_a": "Frame", "face_a": "buffer", "body_b": "Car", "face_b": "floor"}, {"body_a": "Frame", "face_a": "stop_left", "body_b": "Car", "face_b": "roof_left"}, {"body_a": "Frame", "face_a": "stop_right", "body_b": "Car", "face_b": "roof_right"}], "cords": [{"name": "rope", "EA": 6000.0, "diameter": 0.0015, "material": "cord", "damping": 0.005, "pretension": 4.62051, "nodes": [{"type": "end", "body": "Car", "point": [0.0, 0.0, 0.04]}, {"type": "wrap", "body": "Frame", "point": [0.0, 0.0, 0.42], "axis": [0.0, 1.0, 0.0], "radius": 0.04}, {"type": "end", "body": "Counterweight", "point": [0.0, 0.0, 0.0]}]}], "joints": [], "solver": {"step": 0.0001}, "design_check": false, "friction": [["cord", "sheave", 0.0]], "mesh_deflection": 1e-05}"#;
 
 ///
 /// Since rung S.2 (1.3.0's item 1; rule 5) it takes no step at the halving's floor, nor
@@ -495,10 +495,12 @@ fn the_counterweight_900_m_out_runs_to_its_end() {
 /// damped run at its first part.
 #[test]
 fn a_residual_at_float64s_floor_is_accepted() {
+    // version 19's layout: the step's settings are `solver`'s (rung AN.6)
+    assert!(COUNTERWEIGHT.contains(r#""solver": {"step": 0.0001}"#));
     let text = COUNTERWEIGHT
         .replace(
-            r#""settings": {"step": 0.0001}"#,
-            r#""settings": {"step": 0.001, "newton_tol": 1e-14}"#,
+            r#""solver": {"step": 0.0001}"#,
+            r#""solver": {"step": 0.001, "newton_tol": 1e-14}"#,
         )
         .replace(r#""duration": 2.7"#, r#""duration": 0.005"#);
     let undamped = text.replace(r#""damping": 0.005, "#, "");
@@ -600,16 +602,15 @@ fn arm(
         out
     });
     format!(
-        r#"{{"involve_scene": 3,
+        r#"{{"involve_scene": 19,
  "bodies": [{{"name": "Upper", "kind": "{k1}", "axis": [0, -1, 0], "quaternion": {q1},
               "mass": {M1:?}, "com": [0, 0, {c1:?}], "inertia": {i1}}},
             {{"name": "Fore", "kind": "{k2}", "parent": "Upper", "axis": [0, -1, 0],
               "position": [{ex:?}, 0.0, {ez:?}], "quaternion": {q2},
               "mass": {M2:?}, "com": [0, 0, {c2:?}], "inertia": {i2}}}{anchors}],
  "drives": {drives},
- "scenario": {{"gravity": [0.0, 0.0, {mg:?}], "duration": {duration:?}, "output_rate": {rate:?}, "loads": {loads}}},
- "solver": {{"mode": "tendon"}},
- "tendons": {{"cables": {cables}, "settings": {{"step": 0.0001}}}}}}"#,
+ "scenario": {{"gravity": [0.0, 0.0, {mg:?}], "duration": {duration:?}, "output_rate": {rate:?}}}, "loads": {loads},
+ "cords": {cables}, "solver": {{"step": 0.0001}}}}"#,
         k1 = kinds[0],
         k2 = kinds[1],
         q1 = q(th),
@@ -945,7 +946,7 @@ fn what_a_chain_may_not_ask_for_is_refused() {
         tip_cord("tether", "Ax", 200.0, 0.0, r#""slack": 0.5"#)
     );
     let with = |joints: &str| {
-        arm(
+        let text = arm(
             0.0,
             0.0,
             ["hinge", "hinge"],
@@ -955,10 +956,12 @@ fn what_a_chain_may_not_ask_for_is_refused() {
             "[]",
             0.01,
             100.0,
-        )
-        .replace(
-            r#""settings": {"step": 0.0001}"#,
-            &format!(r#""settings": {{"step": 0.0001}}, "joints": {joints}"#),
+        );
+        // version 19's layout: `joints` beside `solver` at the top level (rung AN.6)
+        assert!(text.contains(r#""solver": {"step": 0.0001}"#));
+        text.replace(
+            r#""solver": {"step": 0.0001}"#,
+            &format!(r#""solver": {{"step": 0.0001}}, "joints": {joints}"#),
         )
     };
     let joints = r#"[{"body": "Fore", "parent": "Ax", "drag": 0.01}]"#;
@@ -985,7 +988,7 @@ fn what_a_chain_may_not_ask_for_is_refused() {
 /// friction row reads the relative rate from Car's own coordinate, its motion on the arm, while
 /// the arm's turn moves it too, so the slip it would read is wrong; refused by name (rung M.5),
 /// a mu or a drag.  Named against a body on the world, the same entry runs.
-const FRIC_ON_A_CHAIN: &str = r#"{"involve_scene": 3,
+const FRIC_ON_A_CHAIN: &str = r#"{"involve_scene": 19,
  "bodies": [{"name": "Top", "kind": "fixed", "position": [0, 0.0, 0.5]},
             {"name": "Arm", "kind": "driven", "axis": [0, 0, 1], "position": [0, 0, 0], "mass": 0.2, "com": [0.05, 0, 0],
              "inertia": [[0.0001, 0, 0], [0, 0.0001, 0], [0, 0, 0.0001]]},
@@ -993,12 +996,12 @@ const FRIC_ON_A_CHAIN: &str = r#"{"involve_scene": 3,
             {"name": "S", "kind": "slide", "axis": [1, 0, 0], "position": [0.1, 0, 0.05], "mass": 0.05},
             {"name": "Rail", "kind": "fixed", "position": [0.1, 0, 0.1]}],
  "drives": [{"body": "Arm", "type": "velocity", "velocity": 2.0}],
- "scenario": {"gravity": [0, 0, -9.81], "duration": 0.2, "output_rate": 50}, "solver": {"mode": "tendon"},
- "tendons": {"cables": [{"name": "a", "EA": 100.0, "diameter": 0.0005, "damping": 0.0, "slack": 0.2,
-                         "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]}, {"type": "end", "body": "S", "point": [0, 0, 0]}]},
-                        {"name": "b", "EA": 100.0, "diameter": 0.0005, "damping": 0.0, "slack": 0.2,
-                         "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]}, {"type": "end", "body": "Car", "point": [0, 0, 0]}]}],
-             "joints": [{"body": "S", "parent": "Car", "mu": 0.3}], "settings": {"step": 0.0001}}}"#;
+ "scenario": {"gravity": [0, 0, -9.81], "duration": 0.2, "output_rate": 50},
+ "cords": [{"name": "a", "EA": 100.0, "diameter": 0.0005, "damping": 0.0, "slack": 0.2,
+             "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]}, {"type": "end", "body": "S", "point": [0, 0, 0]}]},
+            {"name": "b", "EA": 100.0, "diameter": 0.0005, "damping": 0.0, "slack": 0.2,
+             "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]}, {"type": "end", "body": "Car", "point": [0, 0, 0]}]}],
+ "joints": [{"body": "S", "parent": "Car", "mu": 0.3}], "solver": {"step": 0.0001}}"#;
 
 #[test]
 fn a_world_slides_friction_on_a_chained_body_is_refused() {
@@ -1075,14 +1078,14 @@ fn a_slides_mu_with_no_parent_acts_against_the_world() {
 fn via_drop(slack: f64, damping: Option<f64>) -> String {
     let damp = damping.map_or(String::new(), |d| format!(r#""damping": {d}, "#));
     format!(
-        r#"{{"involve_scene": 3,
+        r#"{{"involve_scene": 19,
  "bodies": [{{"name": "Post", "kind": "fixed"}}, {{"name": "Anchor", "kind": "fixed"}},
   {{"name": "Weight", "kind": "slide", "position": [0, 0, -0.2], "axis": [0, 0, -1], "mass": 0.2}}],
- "scenario": {{"duration": 0.3, "output_rate": 10000}}, "solver": {{"mode": "tendon"}},
- "tendons": {{"settings": {{"step": 1e-5}}, "cables": [{{"name": "c", "EA": 2000, "diameter": 0.001, {damp}"slack": {slack},
+ "scenario": {{"duration": 0.3, "output_rate": 10000}},
+ "solver": {{"step": 1e-5}}, "cords": [{{"name": "c", "EA": 2000, "diameter": 0.001, {damp}"slack": {slack},
   "nodes": [{{"type": "end", "body": "Anchor", "point": [-0.1, 0, 0]}},
             {{"type": "via", "body": "Post", "point": [0, 0, 0]}},
-            {{"type": "end", "body": "Weight", "point": [0, 0, 0]}}]}}]}}}}"#
+            {{"type": "end", "body": "Weight", "point": [0, 0, 0]}}]}}]}}"#
     )
 }
 
@@ -1208,13 +1211,13 @@ fn a_weight_dropped_on_a_damped_cord_over_a_via_is_caught() {
 /// `damping`), at the default step: it falls the slack and the cord catches it end to end.
 fn hang_drop(m: f64, l: f64, ea: f64, damping: f64, slack: f64) -> String {
     format!(
-        r#"{{"involve_scene": 3,
+        r#"{{"involve_scene": 19,
  "bodies": [{{"name": "Hook", "kind": "fixed"}},
   {{"name": "Weight", "kind": "slide", "position": [0, 0, -{l}], "axis": [0, 0, -1], "mass": {m}}}],
- "scenario": {{"duration": 0.1, "output_rate": 10000}}, "solver": {{"mode": "tendon"}},
- "tendons": {{"cables": [{{"name": "cord", "EA": {ea}, "diameter": 0.001, "damping": {damping}, "slack": {slack},
+ "scenario": {{"duration": 0.1, "output_rate": 10000}},
+ "cords": [{{"name": "cord", "EA": {ea}, "diameter": 0.001, "damping": {damping}, "slack": {slack},
   "nodes": [{{"type": "end", "body": "Hook", "point": [0, 0, 0]}},
-            {{"type": "end", "body": "Weight", "point": [0, 0, 0]}}]}}]}}}}"#
+            {{"type": "end", "body": "Weight", "point": [0, 0, 0]}}]}}]}}"#
     )
 }
 
@@ -1395,16 +1398,16 @@ fn a_heavily_damped_catch_is_split_at_its_contact() {
 /// (strain 3.7e-5 at the unsplit end) is split: one split, no halving.
 #[test]
 fn a_crossing_at_the_solves_resolution_is_not_split() {
-    const PS: &str = r#"{"involve_scene": 3, "friction": [["cord", "post", 0.0]],
+    const PS: &str = r#"{"involve_scene": 19, "friction": [["cord", "post", 0.0]],
      "bodies": [{"name": "Post", "kind": "fixed", "material": "post"},
                 {"name": "M1", "kind": "slide", "position": [-0.01, 0, -0.1], "mass": 0.2, "axis": [0, 0, -1]},
                 {"name": "M2", "kind": "slide", "position": [0.01, 0, -0.2], "mass": 0.2, "axis": [0, 0, -1]}],
-     "scenario": {"duration": 0.3, "output_rate": 100}, "solver": {"mode": "tendon"},
-     "tendons": {"cables": [{"name": "rope", "EA": 2000, "diameter": 0.0005, "material": "cord",
+     "scenario": {"duration": 0.3, "output_rate": 100},
+     "cords": [{"name": "rope", "EA": 2000, "diameter": 0.0005, "material": "cord",
        "nodes": [{"type": "end", "body": "M1", "point": [0, 0, 0]},
                  {"type": "via", "body": "Post", "point": [0, 0, 0.1]},
                  {"type": "end", "body": "M2", "point": [0, 0, 0]}],
-       "damping": 0.004, "slack": 0.003}]}}"#;
+       "damping": 0.004, "slack": 0.003}]}"#;
     let sc = Scene::parse(PS, None).unwrap();
     let r = run(&sc, None, None).unwrap();
     assert!(r.error.is_none(), "{:?}", r.error);
@@ -1477,21 +1480,20 @@ fn the_splits_floor_is_judged_on_the_located_instant() {
 )]
 fn a_wrap_come_off_carries_the_tension_through() {
     use involve_geom::consts::NODE_DRAG;
-    const SC9: &str = r#"{"involve_scene": 3, "friction": [["cord", "post", 0.1]],
+    const SC9: &str = r#"{"involve_scene": 19, "friction": [["cord", "post", 0.1]],
      "bodies": [{"name": "P1", "kind": "fixed", "material": "pin", "position": [-0.1, 0, 0]},
                 {"name": "P2", "kind": "fixed", "material": "post", "position": [0.1, 0, 0]},
                 {"name": "M1", "kind": "slide", "position": [-0.13, 0, -0.18914590636434278], "axis": [0, 0, -1], "mass": 0.11234273563150485},
                 {"name": "M3", "kind": "slide", "position": [0.13, 0, -0.1766699914632763], "axis": [0, 0, -1], "mass": 0.0528957743365055}],
-     "scenario": {"duration": 0.5, "output_rate": 10000,
-                  "loads": [{"body": "M3", "force": [[0, 0, 0, 0], [0.1, 0, 0, 0], [0.101, 0, 0, 14.070482337565867],
-                                                     [0.13, 0, 0, 14.070482337565867], [0.131, 0, 0, 0]]}]},
-     "solver": {"mode": "tendon"},
-     "tendons": {"cables": [{"name": "c", "EA": 20000, "diameter": 0.001, "material": "cord",
+     "scenario": {"duration": 0.5, "output_rate": 10000},
+     "loads": [{"body": "M3", "force": [[0, 0, 0, 0], [0.1, 0, 0, 0], [0.101, 0, 0, 14.070482337565867],
+                                        [0.13, 0, 0, 14.070482337565867], [0.131, 0, 0, 0]]}],
+     "cords": [{"name": "c", "EA": 20000, "diameter": 0.001, "material": "cord",
        "nodes": [{"type": "end", "body": "M1", "point": [0, 0, 0]},
                  {"type": "via", "body": "P1", "point": [0, 0, 0]},
                  {"type": "wrap", "body": "P2", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.01},
                  {"type": "end", "body": "M3", "point": [0, 0, 0]}],
-       "damping": 0.02}], "settings": {"step": 1e-05}}}"#;
+       "damping": 0.02}], "solver": {"step": 1e-05}}"#;
     let sc = Scene::parse(SC9, None).unwrap();
     let r = run(&sc, None, None).unwrap();
     assert!(r.error.is_none(), "{:?}", r.error);

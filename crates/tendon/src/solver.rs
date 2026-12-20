@@ -10320,13 +10320,12 @@ mod tests {
     fn hang(x: f64, damping: Option<f64>) -> Solver {
         let d = damping.map_or(String::new(), |b| format!(r#", "damping": {b}"#));
         let text = format!(
-            r#"{{"involve_scene": 3,
+            r#"{{"involve_scene": 19,
              "bodies": [{{"name": "Top", "kind": "fixed", "position": [{x}, 0, 0]}},
                         {{"name": "Load", "kind": "slide", "position": [{x}, 0, -0.4], "mass": 0.2, "axis": [0, 0, -1]}}],
-             "solver": {{"mode": "tendon"}},
-             "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005{d},
-                                     "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
-                                               {{"type": "end", "body": "Load", "point": [0, 0, 0]}}]}}]}}}}"#
+             "cords": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005{d},
+                        "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
+                                  {{"type": "end", "body": "Load", "point": [0, 0, 0]}}]}}]}}"#
         );
         let sc = involve_scene::Scene::parse(&text, None).unwrap();
         Solver::new(Model::new(&sc, None).unwrap()).unwrap()
@@ -10349,14 +10348,13 @@ mod tests {
     /// stalled (C.4b's finding).
     #[test]
     fn a_slipping_slides_friction_row_carries_its_bounds_derivative() {
-        let text = r#"{"involve_scene": 3,
+        let text = r#"{"involve_scene": 19,
              "bodies": [{"name": "Top", "kind": "fixed", "position": [0.2, 0, 0]},
                         {"name": "Load", "kind": "slide", "position": [0, 0, -0.4], "mass": 0.2, "axis": [0, 0, -1]}],
-             "solver": {"mode": "tendon"},
-             "tendons": {"cables": [{"name": "c", "EA": 2000.0, "diameter": 0.0005, "damping": 0.002,
-                                     "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]},
-                                               {"type": "end", "body": "Load", "point": [0, 0, 0]}]}],
-                         "joints": [{"body": "Load", "mu": 0.5}]}}"#;
+             "cords": [{"name": "c", "EA": 2000.0, "diameter": 0.0005, "damping": 0.002,
+                         "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]},
+                                   {"type": "end", "body": "Load", "point": [0, 0, 0]}]}],
+             "joints": [{"body": "Load", "mu": 0.5}]}"#;
         let sc = involve_scene::Scene::parse(text, None).unwrap();
         let mut sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
         let h = sol.model.h;
@@ -10770,15 +10768,14 @@ mod tests {
     fn the_rescues_first_pass_has_no_hold_rule_jump_where_a_segment_crosses_slack() {
         let (ea, slack, span) = (2000.0, 2e-3, 0.2);
         let text = format!(
-            r#"{{"involve_scene": 3,
+            r#"{{"involve_scene": 19,
              "bodies": [{{"name": "Top", "kind": "fixed", "position": [0, 0, 0]}},
                         {{"name": "Mid", "kind": "fixed", "position": [0, 0, -{span}]}},
                         {{"name": "Low", "kind": "fixed", "position": [0, 0, -{low}]}}],
-             "solver": {{"mode": "tendon"}},
-             "tendons": {{"cables": [{{"name": "c", "EA": {ea}, "diameter": 0.0005, "slack": {slack},
-                                     "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
-                                               {{"type": "via", "body": "Mid", "point": [0, 0, 0]}},
-                                               {{"type": "end", "body": "Low", "point": [0, 0, 0]}}]}}]}}}}"#,
+             "cords": [{{"name": "c", "EA": {ea}, "diameter": 0.0005, "slack": {slack},
+                        "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
+                                  {{"type": "via", "body": "Mid", "point": [0, 0, 0]}},
+                                  {{"type": "end", "body": "Low", "point": [0, 0, 0]}}]}}]}}"#,
             low = 2.0 * span
         );
         let sc = involve_scene::Scene::parse(&text, None).unwrap();
@@ -10864,17 +10861,16 @@ mod tests {
             String::new()
         };
         let text = format!(
-            r#"{{"involve_scene": 3,
+            r#"{{"involve_scene": 19,
              "bodies": [{{"name": "Top", "kind": "fixed"}},
                         {{"name": "Post", "kind": "fixed", "position": [0, 0.05, 0]}},
                         {{"name": "Load", "kind": "slide", "position": [0, 0, -0.2], "mass": 0.2, "axis": [0, 0, -1]}}],
-             "solver": {{"mode": "tendon"}},
-             "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
-                                     "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
-                                               {{"type": "end", "body": "Post", "point": [0, 0, 0]}}]}}],
-                         "springs": [{{"name": "s", "body_a": "Load", "point_a": [0, 0, 0],
-                                       "point_b": [0.1, 0, 0], "stiffness": 500, "damping": {c},
-                                       "preload": {preload}}}]{joints}}}}}"#
+             "cords": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
+                        "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
+                                  {{"type": "end", "body": "Post", "point": [0, 0, 0]}}]}}],
+             "springs": [{{"name": "s", "body_a": "Load", "point_a": [0, 0, 0],
+              "point_b": [0.1, 0, 0], "stiffness": 500, "damping": {c},
+              "preload": {preload}}}]{joints}}}"#
         );
         let sc = involve_scene::Scene::parse(&text, None).unwrap();
         Solver::new(Model::new(&sc, None).unwrap()).unwrap()
@@ -10995,17 +10991,16 @@ mod tests {
             String::new()
         };
         let text = format!(
-            r#"{{"involve_scene": 16,
+            r#"{{"involve_scene": 19,
              "bodies": [{{"name": "Top", "kind": "fixed"}},
                         {{"name": "Post", "kind": "fixed", "position": [0, 0.05, 0]}},
                         {{"name": "Load", "kind": "slide", "mass": 0.2, "axis": [0, 0, -1]}}],
              "scenario": {{"gravity": [0, 0, 0]}},
-             "solver": {{"mode": "tendon"}},
-             "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
-                                     "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
-                                               {{"type": "end", "body": "Post", "point": [0, 0, 0]}}]}}],
-                         "forces": [{{"name": "f", "body_a": "Load", "point_a": [0, 0, 0],
-                                      "point_b": [{}, {}, {}], {law}}}]{joints}}}}}"#,
+             "cords": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
+                        "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
+                                  {{"type": "end", "body": "Post", "point": [0, 0, 0]}}]}}],
+             "forces": [{{"name": "f", "body_a": "Load", "point_a": [0, 0, 0],
+             "point_b": [{}, {}, {}], {law}}}]{joints}}}"#,
             pb[0], pb[1], pb[2]
         );
         let sc = involve_scene::Scene::parse(&text, None).unwrap();
@@ -11190,19 +11185,18 @@ mod tests {
     fn a_dampers_work_a_step_is_c_dl2_over_h_never_negative() {
         let c = 0.5;
         let text = format!(
-            r#"{{"involve_scene": 16,
+            r#"{{"involve_scene": 19,
              "bodies": [{{"name": "Frame", "kind": "fixed"}},
                         {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
                         {{"name": "Part", "kind": "slide", "axis": [0, 0, -1], "mass": 0.05}}],
              "scenario": {{"gravity": [0, 0, -9.81]}},
-             "solver": {{"mode": "tendon"}},
-             "tendons": {{"cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-                                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
-                                               {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
-                         "forces": [{{"kind": "damper", "name": "air", "body_a": "Part",
-                                      "point_a": [0, 0, 0], "body_b": "Frame", "point_b": [0, 0, 1],
-                                      "damping": {c}}}],
-                         "settings": {{"step": 0.0005}}}}}}"#
+             "cords": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                        "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
+                                  {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
+             "forces": [{{"kind": "damper", "name": "air", "body_a": "Part",
+             "point_a": [0, 0, 0], "body_b": "Frame", "point_b": [0, 0, 1],
+             "damping": {c}}}],
+             "solver": {{"step": 0.0005}}}}"#
         );
         let sc = involve_scene::Scene::parse(&text, None).unwrap();
         let mut sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
@@ -11279,16 +11273,15 @@ mod tests {
     fn a_force_law_laid_at_one_point_is_refused_by_name() {
         for law in [CLOSED, TABLE, r#""kind": "damper", "damping": 0.5"#] {
             let text = format!(
-                r#"{{"involve_scene": 16,
+                r#"{{"involve_scene": 19,
                  "bodies": [{{"name": "Top", "kind": "fixed"}},
                             {{"name": "Post", "kind": "fixed", "position": [0, 0.05, 0]}},
                             {{"name": "Load", "kind": "slide", "mass": 0.2, "axis": [0, 0, -1]}}],
-                 "solver": {{"mode": "tendon"}},
-                 "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
-                                         "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
-                                                   {{"type": "end", "body": "Post", "point": [0, 0, 0]}}]}}],
-                             "forces": [{{"name": "catch", "body_a": "Load", "point_a": [0, 0, 0],
-                                          "point_b": [0, 0, 0], {law}}}]}}}}"#
+                 "cords": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
+                            "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
+                                      {{"type": "end", "body": "Post", "point": [0, 0, 0]}}]}}],
+                 "forces": [{{"name": "catch", "body_a": "Load", "point_a": [0, 0, 0],
+                 "point_b": [0, 0, 0], {law}}}]}}"#
             );
             let sc = involve_scene::Scene::parse(&text, None).unwrap();
             sc.validate().unwrap();
@@ -11543,17 +11536,16 @@ mod tests {
         // the scene with the slide's body at `z` and the bumper's world end at `pb_z`
         let lay = |z: f64, pb_z: f64, law: &str| {
             let text = format!(
-                r#"{{"involve_scene": 16,
+                r#"{{"involve_scene": 19,
                  "bodies": [{{"name": "Top", "kind": "fixed"}},
                             {{"name": "Post", "kind": "fixed", "position": [0, 0.05, 0]}},
                             {{"name": "Load", "kind": "slide", "mass": 0.2, "axis": [0, 0, -1],
                               "position": [0, 0, {z}]}}],
-                 "solver": {{"mode": "tendon"}},
-                 "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
-                                         "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
-                                                   {{"type": "end", "body": "Post", "point": [0, 0, 0]}}]}}],
-                             "forces": [{{"name": "pad", "body_a": "Load", "point_a": [0, 0, 0],
-                                          "point_b": [0, 0, {pb_z}], {law}}}]}}}}"#
+                 "cords": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
+                            "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
+                                      {{"type": "end", "body": "Post", "point": [0, 0, 0]}}]}}],
+                 "forces": [{{"name": "pad", "body_a": "Load", "point_a": [0, 0, 0],
+                 "point_b": [0, 0, {pb_z}], {law}}}]}}"#
             );
             let sc = involve_scene::Scene::parse(&text, None).unwrap();
             sc.validate().unwrap();
@@ -11679,15 +11671,14 @@ mod tests {
         // 500 N/m over 0.2236 m: a preload of 200 N asks for a rest length of -0.18 m
         let text = |preload: f64, point_b: &str| {
             format!(
-                r#"{{"involve_scene": 3,
+                r#"{{"involve_scene": 19,
                  "bodies": [{{"name": "Top", "kind": "fixed"}},
                             {{"name": "Load", "kind": "slide", "position": [0, 0, -0.2], "mass": 0.2, "axis": [0, 0, -1]}}],
-                 "solver": {{"mode": "tendon"}},
-                 "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
-                                         "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
-                                                   {{"type": "end", "body": "Top", "point": [0.1, 0, 0]}}]}}],
-                             "springs": [{{"name": "s", "body_a": "Load", "point_a": [0, 0, 0],
-                                           "point_b": {point_b}, "stiffness": 500, "preload": {preload}}}]}}}}"#
+                 "cords": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
+                            "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
+                                      {{"type": "end", "body": "Top", "point": [0.1, 0, 0]}}]}}],
+                 "springs": [{{"name": "s", "body_a": "Load", "point_a": [0, 0, 0],
+                  "point_b": {point_b}, "stiffness": 500, "preload": {preload}}}]}}"#
             )
         };
         let solve = |t: String| {
@@ -11718,16 +11709,15 @@ mod tests {
     fn a_spring_whose_ends_pass_through_each_other_stops_the_run() {
         let (x0, l0, stiff, mass): (f64, f64, f64, f64) = (0.1, 0.04, 1000.0, 0.1);
         let text = format!(
-            r#"{{"involve_scene": 3,
+            r#"{{"involve_scene": 19,
              "bodies": [{{"name": "Top", "kind": "fixed", "position": [0, 0, 0.5]}},
                         {{"name": "Post", "kind": "fixed", "position": [0, 0.05, 0.5]}},
                         {{"name": "Load", "kind": "slide", "position": [{x0}, 0, 0], "mass": {mass}, "axis": [1, 0, 0]}}],
-             "solver": {{"mode": "tendon"}},
-             "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
-                                     "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
-                                               {{"type": "end", "body": "Post", "point": [0, 0, 0]}}]}}],
-                         "springs": [{{"name": "s", "body_a": "Load", "point_a": [0, 0, 0],
-                                       "point_b": [0, 0, 0], "stiffness": {stiff}, "rest_length": {l0}}}]}}}}"#
+             "cords": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
+                        "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
+                                  {{"type": "end", "body": "Post", "point": [0, 0, 0]}}]}}],
+             "springs": [{{"name": "s", "body_a": "Load", "point_a": [0, 0, 0],
+              "point_b": [0, 0, 0], "stiffness": {stiff}, "rest_length": {l0}}}]}}"#
         );
         let sc = involve_scene::Scene::parse(&text, None).unwrap();
         let mut sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
@@ -11828,16 +11818,15 @@ mod tests {
         let (m, l_lay) = (0.2_f64, 0.01_f64);
         let scene = |x: f64, element: &str| {
             let text = format!(
-                r#"{{"involve_scene": 16,
+                r#"{{"involve_scene": 19,
                  "bodies": [{{"name": "Top", "kind": "fixed", "position": [{x}, 0, 1]}},
                             {{"name": "Post", "kind": "fixed", "position": [{x}, 0.05, 1]}},
                             {{"name": "Load", "kind": "slide", "mass": {m}, "position": [{x}, 0, 0], "axis": [0, 0, -1]}}],
                  "scenario": {{"gravity": [0, 0, 0]}},
-                 "solver": {{"mode": "tendon"}},
-                 "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
-                                         "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
-                                                   {{"type": "end", "body": "Post", "point": [0, 0, 0]}}]}}],
-                             {element}}}}}"#
+                 "cords": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
+                            "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
+                                      {{"type": "end", "body": "Post", "point": [0, 0, 0]}}]}}],
+                 {element}}}"#
             );
             let sc = involve_scene::Scene::parse(&text, None).unwrap();
             sc.validate().unwrap();
@@ -11919,13 +11908,12 @@ mod tests {
         let taut = |damping: Option<f64>| {
             let d = damping.map_or(String::new(), |b| format!(r#", "damping": {b}"#));
             let text = format!(
-                r#"{{"involve_scene": 3,
+                r#"{{"involve_scene": 19,
                  "bodies": [{{"name": "Top", "kind": "fixed"}},
                             {{"name": "Load", "kind": "slide", "position": [0, 0, -0.4], "mass": 0.2, "axis": [0, 0, -1]}}],
-                 "solver": {{"mode": "tendon"}},
-                 "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005, "pretension": 1.0{d},
-                                         "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
-                                                   {{"type": "end", "body": "Load", "point": [0, 0, 0]}}]}}]}}}}"#
+                 "cords": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005, "pretension": 1.0{d},
+                            "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
+                                      {{"type": "end", "body": "Load", "point": [0, 0, 0]}}]}}]}}"#
             );
             let sc = involve_scene::Scene::parse(&text, None).unwrap();
             Solver::new(Model::new(&sc, None).unwrap()).unwrap()
@@ -12044,14 +12032,13 @@ mod tests {
     /// the cord comes taut within a step.
     fn slack_hang(damping: f64, slack: f64, h: f64) -> Solver {
         let text = format!(
-            r#"{{"involve_scene": 3,
+            r#"{{"involve_scene": 19,
              "bodies": [{{"name": "Top", "kind": "fixed"}},
                         {{"name": "Load", "kind": "slide", "position": [0, 0, -0.4], "mass": 0.2, "axis": [0, 0, -1]}}],
-             "solver": {{"mode": "tendon"}},
-             "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005, "damping": {damping}, "slack": {slack},
-                                     "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
-                                               {{"type": "end", "body": "Load", "point": [0, 0, 0]}}]}}],
-                         "settings": {{"step": {h}}}}}}}"#
+             "cords": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005, "damping": {damping}, "slack": {slack},
+                        "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
+                                  {{"type": "end", "body": "Load", "point": [0, 0, 0]}}]}}],
+             "solver": {{"step": {h}}}}}"#
         );
         let sc = involve_scene::Scene::parse(&text, None).unwrap();
         Solver::new(Model::new(&sc, None).unwrap()).unwrap()
@@ -12137,7 +12124,7 @@ mod tests {
     /// one.
     #[test]
     fn a_crossing_past_a_kink_is_located_within_its_tolerance() {
-        let text = r#"{"involve_scene": 3, "friction": [["cord", "post", 0.1]], "bodies": [{"name": "P1", "kind": "fixed", "material": "post", "position": [-0.1, 0, 0]}, {"name": "P2", "kind": "fixed", "material": "post", "position": [0.1, 0, 0]}, {"name": "M1", "kind": "slide", "position": [-0.13, 0, -0.2720816729256493], "axis": [0, 0, -1], "mass": 0.11338485596879512}, {"name": "M3", "kind": "slide", "position": [0.13, 0, -0.10365708956024766], "axis": [0, 0, -1], "mass": 0.47762036920040546}], "scenario": {"duration": 0.6, "output_rate": 100, "loads": []}, "solver": {"mode": "tendon"}, "tendons": {"cables": [{"name": "c", "EA": 20000, "diameter": 0.001, "material": "cord", "nodes": [{"type": "end", "body": "M1", "point": [0, 0, 0]}, {"type": "via", "body": "P1", "point": [0, 0, 0]}, {"type": "via", "body": "P2", "point": [0, 0, 0]}, {"type": "end", "body": "M3", "point": [0, 0, 0]}], "damping": 0.004, "slack": 0.005}], "settings": {"step": 1e-05}}}"#;
+        let text = r#"{"involve_scene": 19, "friction": [["cord", "post", 0.1]], "bodies": [{"name": "P1", "kind": "fixed", "material": "post", "position": [-0.1, 0, 0]}, {"name": "P2", "kind": "fixed", "material": "post", "position": [0.1, 0, 0]}, {"name": "M1", "kind": "slide", "position": [-0.13, 0, -0.2720816729256493], "axis": [0, 0, -1], "mass": 0.11338485596879512}, {"name": "M3", "kind": "slide", "position": [0.13, 0, -0.10365708956024766], "axis": [0, 0, -1], "mass": 0.47762036920040546}], "scenario": {"duration": 0.6, "output_rate": 100}, "loads": [], "cords": [{"name": "c", "EA": 20000, "diameter": 0.001, "material": "cord", "nodes": [{"type": "end", "body": "M1", "point": [0, 0, 0]}, {"type": "via", "body": "P1", "point": [0, 0, 0]}, {"type": "via", "body": "P2", "point": [0, 0, 0]}, {"type": "end", "body": "M3", "point": [0, 0, 0]}], "damping": 0.004, "slack": 0.005}], "solver": {"step": 1e-05}}"#;
         let sc = involve_scene::Scene::parse(text, None).unwrap();
         let mut sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
         let h = sol.model.h;
@@ -12271,16 +12258,15 @@ mod tests {
     /// two contacts are closer than the floor lets a split resolve.
     #[test]
     fn a_crossing_held_at_its_rest_length_is_located() {
-        let text = r#"{"involve_scene": 3, "friction": [["cord", "post", 0.3]],
+        let text = r#"{"involve_scene": 19, "friction": [["cord", "post", 0.3]],
          "bodies": [{"name": "Post", "kind": "fixed", "material": "post"},
                     {"name": "M1", "kind": "slide", "position": [-0.01, 0, -0.2], "mass": 0.2, "axis": [0, 0, -1]},
                     {"name": "M2", "kind": "slide", "position": [0.01, 0, -0.20001], "mass": 0.2, "axis": [0, 0, -1]}],
-         "solver": {"mode": "tendon"},
-         "tendons": {"cables": [{"name": "rope", "EA": 2000, "diameter": 0.0005, "material": "cord",
-                                 "damping": 0.02, "slack": 0.005,
-                                 "nodes": [{"type": "end", "body": "M1", "point": [0, 0, 0]},
-                                           {"type": "via", "body": "Post", "point": [0, 0, 0.1]},
-                                           {"type": "end", "body": "M2", "point": [0, 0, 0]}]}]}}"#;
+         "cords": [{"name": "rope", "EA": 2000, "diameter": 0.0005, "material": "cord",
+                     "damping": 0.02, "slack": 0.005,
+                     "nodes": [{"type": "end", "body": "M1", "point": [0, 0, 0]},
+                               {"type": "via", "body": "Post", "point": [0, 0, 0.1]},
+                               {"type": "end", "body": "M2", "point": [0, 0, 0]}]}]}"#;
         let sc = involve_scene::Scene::parse(text, None).unwrap();
         let mut sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
         let h = sol.model.h;
@@ -12330,16 +12316,15 @@ mod tests {
     /// about z (`twist_statics`'s scene, its table and its hinge's axis given).
     fn twisted(axis: &str, start: f64) -> involve_scene::Scene {
         let text = format!(
-            r#"{{"involve_scene": 6,
+            r#"{{"involve_scene": 19,
              "bodies": [{{"name": "Ring", "kind": "hinge", "axis": {axis}, "mass": 0.05,
                           "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]}},
                         {{"name": "Load", "kind": "slide", "position": [0, 0, -0.1], "axis": [0, 0, -1], "mass": 0.2}}],
              "drives": [{{"body": "Ring", "type": "angle", "angle": [[0, {start}], [0.6, {start}]]}}],
-             "solver": {{"mode": "tendon"}},
-             "tendons": {{"cables": [{{"name": "string", "EA": 500, "diameter": 0.0004, "damping": 0.01,
-                                     "nodes": [{{"type": "end", "body": "Ring", "point": [0.005, 0, 0],
-                                                 "twist": {{"radius": 0.005, "turns": 3, "axis": [0, 0, 1]}}}},
-                                               {{"type": "end", "body": "Load", "point": [0.005, 0, 0]}}]}}]}}}}"#
+             "cords": [{{"name": "string", "EA": 500, "diameter": 0.0004, "damping": 0.01,
+                        "nodes": [{{"type": "end", "body": "Ring", "point": [0.005, 0, 0],
+                                    "twist": {{"radius": 0.005, "turns": 3, "axis": [0, 0, 1]}}}},
+                                  {{"type": "end", "body": "Load", "point": [0.005, 0, 0]}}]}}]}}"#
         );
         involve_scene::Scene::parse(&text, None).unwrap()
     }
@@ -12372,18 +12357,17 @@ mod tests {
     /// refusal of one truly off names the angle it is off and the bound.
     #[test]
     fn a_twisted_segment_written_to_seven_digits_runs() {
-        let text = r#"{"involve_scene": 6,
+        let text = r#"{"involve_scene": 19,
          "bodies": [{"name": "Ring", "kind": "hinge", "quaternion": [0.2588190, 0, 0, 0.9659258],
                      "axis": [0, -0.5, 0.8660254], "mass": 0.05,
                      "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]},
                     {"name": "Load", "kind": "slide", "position": [0, 0.05, -0.0866025],
                      "axis": [0, 0.5, -0.8660254], "mass": 0.2}],
          "drives": [{"body": "Ring", "type": "angle", "angle": [[0, 0], [0.05, 0]]}],
-         "solver": {"mode": "tendon"},
-         "tendons": {"cables": [{"name": "string", "EA": 500, "diameter": 0.0004, "damping": 0.01,
+         "cords": [{"name": "string", "EA": 500, "diameter": 0.0004, "damping": 0.01,
            "nodes": [{"type": "end", "body": "Ring", "point": [0.005, 0, 0],
                       "twist": {"radius": 0.005, "turns": 3, "axis": [0, 0, 1]}},
-                     {"type": "end", "body": "Load", "point": [0.005, 0, 0]}]}]}}"#;
+                     {"type": "end", "body": "Load", "point": [0.005, 0, 0]}]}]}"#;
         let scene = involve_scene::Scene::parse(text, None).unwrap();
         assert!(Model::new(&scene, None).is_ok());
         let Err(crate::Error::Scene(msg)) = Model::new(&twisted("[0, 0.001, 1]", 0.0), None) else {
@@ -12454,7 +12438,7 @@ mod tests {
         }
         nodes += r#", {"type": "end", "body": "Tip", "point": [0, 0, 0]}"#;
         let text = format!(
-            r#"{{"involve_scene": 7, "mesh_deflection": 1e-6,
+            r#"{{"involve_scene": 19, "mesh_deflection": 1e-6,
              "friction": [["fabric", "rough", {mu}]],
              "bodies": [{{"name": "Core", "kind": "fixed", "material": "rough",
                           "guides": [{{"kind": "cylinder", "name": "sleeve", "axis": [0, 0, 1],
@@ -12462,10 +12446,9 @@ mod tests {
                         {{"name": "Tip", "kind": "slide", "position": [{r}, 0, {l}], "axis": [0, 0, 1], "mass": 0.01}}],
              {tip},
              "scenario": {{"gravity": [0, 0, 0], "duration": 1, "output_rate": 100}},
-             "solver": {{"mode": "tendon"}},
-             "tendons": {{"cables": [{{"name": "sleeve", "EA": {ea}, "diameter": 0.0004, "material": "fabric",
-                                     "pretension": {pre}, "nodes": [{nodes}]}}],
-                          "settings": {{"step": 0.001}}}}}}"#,
+             "cords": [{{"name": "sleeve", "EA": {ea}, "diameter": 0.0004, "material": "fabric",
+                        "pretension": {pre}, "nodes": [{nodes}]}}],
+             "solver": {{"step": 0.001}}}}"#,
             z1 = 2.0 * l
         );
         let sc = involve_scene::Scene::parse(&text, None).unwrap();
@@ -12701,7 +12684,7 @@ mod tests {
     /// via (a right angle) to a 0.2 kg counterweight's, each slide along its
     /// strand, laid at the steady slip's tensions (the ladder's).
     fn strings_scene() -> Solver {
-        let text = r#"{"involve_scene": 7, "mesh_deflection": 1e-6,
+        let text = r#"{"involve_scene": 19, "mesh_deflection": 1e-6,
          "friction": [["thread", "rough", 0.3]],
          "bodies": [
           {"name": "Core", "kind": "fixed", "material": "rough",
@@ -12712,8 +12695,7 @@ mod tests {
           {"name": "Weight", "kind": "slide", "position": [0.1, 0, 0], "axis": [1, 0, -1], "mass": 0.5},
           {"name": "Counter", "kind": "slide", "position": [-0.3, 0, -0.2], "axis": [-1, 0, -1], "mass": 0.2}],
          "scenario": {"gravity": [0, 0, -9.81], "duration": 1, "output_rate": 1000},
-         "solver": {"mode": "tendon"},
-         "tendons": {"cables": [
+         "cords": [
           {"name": "sleeve", "EA": 500, "diameter": 0.0004,
            "nodes": [{"type": "end", "body": "Core", "point": [0.0137, 0, 0],
                       "twist": {"radius": 0.0137, "axis": [0, 0, 1], "turns": 0,
@@ -12724,7 +12706,7 @@ mod tests {
            "nodes": [{"type": "end", "body": "Weight", "point": [0, 0, 0]},
                      {"type": "via", "body": "Core", "point": [0, 0, 0.1]},
                      {"type": "end", "body": "Counter", "point": [0, 0, 0]}]}],
-          "settings": {"step": 0.0001}}}"#;
+         "solver": {"step": 0.0001}}"#;
         let sc = involve_scene::Scene::parse(text, None).unwrap();
         sc.validate().unwrap();
         Solver::new(Model::new(&sc, None).unwrap()).unwrap()
@@ -13057,7 +13039,7 @@ mod tests {
         }
         nodes += r#", {"type": "end", "body": "Ring", "point": [0.01, 0, 0]}"#;
         let text = format!(
-            r#"{{"involve_scene": 7, "mesh_deflection": 1e-6,
+            r#"{{"involve_scene": 19, "mesh_deflection": 1e-6,
              "friction": [["fabric", "rough", {mu}]],
              "bodies": [{{"name": "Core", "kind": "fixed", "material": "rough",
                           "guides": [{{"kind": "cylinder", "name": "sleeve", "axis": [0, 0, 1],
@@ -13066,10 +13048,9 @@ mod tests {
                           "mass": 0.01, "inertia": [[1e-6, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]}}],
              "drives": [{{"body": "Ring", "type": "angle", "angle": [[0, 0], [0.2, 1], [0.3, 1]]}}],
              "scenario": {{"gravity": [0, 0, 0], "duration": 1, "output_rate": 100}},
-             "solver": {{"mode": "tendon"}},
-             "tendons": {{"cables": [{{"name": "sleeve", "EA": {ea}, "diameter": 0.0004, "material": "fabric",
-                                     "pretension": {pre}, "nodes": [{nodes}]}}],
-                          "settings": {{"step": 0.001}}}}}}"#,
+             "cords": [{{"name": "sleeve", "EA": {ea}, "diameter": 0.0004, "material": "fabric",
+                        "pretension": {pre}, "nodes": [{nodes}]}}],
+             "solver": {{"step": 0.001}}}}"#,
             z1 = 2.0 * l
         );
         let sc = involve_scene::Scene::parse(&text, None).unwrap();
@@ -13131,7 +13112,7 @@ mod tests {
 
     fn geared(backlash: f64, drive: &str) -> Solver {
         let text = format!(
-            r#"{{"involve_scene": 8,
+            r#"{{"involve_scene": 19,
              "bodies": [{{"name": "Frame", "kind": "fixed"}},
                         {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
                         {{"name": "Pinion", "kind": "hinge", "position": [0, 0, 0.1], "axis": [1, 0, 0],
@@ -13139,13 +13120,12 @@ mod tests {
                         {{"name": "Gear", "kind": "hinge", "position": [0, 0.03, 0.1], "axis": [1, 0, 0],
                           "mass": 0.03, "inertia": [[{I_B}, 0, 0], [0, 5e-6, 0], [0, 0, 5e-6]]}}],
              "drives": [{drive}],
-             "solver": {{"mode": "tendon"}},
-             "tendons": {{"cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-                                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
-                                               {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
-                          "couplings": [{{"name": "mesh", "body_a": "Pinion", "body_b": "Gear",
-                                          "pitch_radius_a": {R_A}, "pitch_radius_b": {R_B},
-                                          "backlash": {backlash}}}]}}}}"#
+             "cords": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                        "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
+                                  {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
+             "couplings": [{{"name": "mesh", "body_a": "Pinion", "body_b": "Gear",
+                             "pitch_radius_a": {R_A}, "pitch_radius_b": {R_B},
+                             "backlash": {backlash}}}]}}"#
         );
         let sc = involve_scene::Scene::parse(&text, None).unwrap();
         sc.validate().unwrap();
@@ -13378,19 +13358,18 @@ mod tests {
         const M_RACK: f64 = 0.2;
         let rack = |first: &str, second: &str, key: &str| {
             let text = format!(
-                r#"{{"involve_scene": 8,
+                r#"{{"involve_scene": 19,
                  "bodies": [{{"name": "Frame", "kind": "fixed"}},
                             {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
                             {{"name": "Pinion", "kind": "hinge", "position": [0, 0, {R}], "axis": [0, 1, 0],
                               "mass": 0.01, "inertia": [[2e-6, 0, 0], [0, 2e-6, 0], [0, 0, 2e-6]]}},
                             {{"name": "Rack", "kind": "slide", "axis": [1, 0, 0], "mass": {M_RACK}}}],
                  "drives": [{{"body": "Pinion", "type": "motor", "stall_torque": 0.01, "noload_speed": 50}}],
-                 "solver": {{"mode": "tendon"}},
-                 "tendons": {{"cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-                                         "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
-                                                   {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
-                              "couplings": [{{"name": "mesh", "body_a": "{first}", "body_b": "{second}",
-                                              "{key}": {R}}}]}}}}"#
+                 "cords": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                            "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
+                                      {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
+                 "couplings": [{{"name": "mesh", "body_a": "{first}", "body_b": "{second}",
+                                 "{key}": {R}}}]}}"#
             );
             let sc = involve_scene::Scene::parse(&text, None).unwrap();
             sc.validate().unwrap();
@@ -13451,6 +13430,8 @@ mod tests {
     /// section 8: s = +1, so rho = +`R_P`, the load rising `R_P` a radian),
     /// efficiency `eta`, no backlash, the pinion's `drive` as given, and the
     /// tie cord every tendon scene needed before 2.0.0 (rung AN.4).  Gravity on the load, -z.
+    /// At the default step: the top-level `"settings"` its old text gave was never read, and
+    /// version 19 refuses it, so its rewrite drops it (rung AN.6).
     const I_P: f64 = 2e-5;
     const M_L: f64 = 0.5;
     const R_P: f64 = 0.01;
@@ -13458,7 +13439,7 @@ mod tests {
 
     fn racked(eta: f64, drive: &str) -> Solver {
         let text = format!(
-            r#"{{"involve_scene": 8,
+            r#"{{"involve_scene": 19,
              "bodies": [{{"name": "Frame", "kind": "fixed"}},
                         {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
                         {{"name": "Pinion", "kind": "hinge", "position": [0, 0, 0.3], "axis": [1, 0, 0],
@@ -13467,13 +13448,11 @@ mod tests {
                           "mass": {M_L}}}],
              "drives": [{drive}],
              "scenario": {{"gravity": [0, 0, -{G}]}},
-             "solver": {{"mode": "tendon"}},
-             "tendons": {{"cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-                                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
-                                               {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
-                          "couplings": [{{"name": "rack", "body_a": "Pinion", "body_b": "Load",
-                                          "pitch_radius_a": {R_P}, "efficiency": {eta}}}]}},
-             "settings": {{"step": 0.0005}}}}"#
+             "cords": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                        "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
+                                  {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
+             "couplings": [{{"name": "rack", "body_a": "Pinion", "body_b": "Load",
+                             "pitch_radius_a": {R_P}, "efficiency": {eta}}}]}}"#
         );
         let sc = involve_scene::Scene::parse(&text, None).unwrap();
         sc.validate().unwrap();
@@ -13744,11 +13723,13 @@ mod tests {
     /// carries nothing (`lc_1 = 0`, `f_1 = 0`) and the last `f_2 = R_P M_L g`.
     #[test]
     fn a_held_two_stage_coupling_train_is_held_by_the_stage_nearest_the_load() {
+        // at the default step: the top-level `"settings"` the old text gave was never read
+        // (rung AN.6)
         const RHO_1: f64 = 0.5;
         let t = 0.5;
         for (eta1, eta2) in [(0.4, 0.4), (0.9, 0.4), (0.4, 0.9), (0.4, 0.5), (0.5, 0.5)] {
             let text = format!(
-                r#"{{"involve_scene": 8,
+                r#"{{"involve_scene": 19,
                  "bodies": [{{"name": "Frame", "kind": "fixed"}},
                             {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
                             {{"name": "A", "kind": "hinge", "position": [0, 0, 0.3], "axis": [1, 0, 0],
@@ -13758,15 +13739,13 @@ mod tests {
                             {{"name": "Load", "kind": "slide", "position": [0, {}, 0.3], "axis": [0, 0, 1],
                               "mass": {M_L}}}],
                  "scenario": {{"gravity": [0, 0, -{G}]}},
-                 "solver": {{"mode": "tendon"}},
-                 "tendons": {{"cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-                                         "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
-                                                   {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
-                              "couplings": [{{"name": "first", "body_a": "A", "body_b": "B",
-                                              "ratio": {RHO_1}, "efficiency": {eta1}}},
-                                            {{"name": "second", "body_a": "B", "body_b": "Load",
-                                              "pitch_radius_a": {R_P}, "efficiency": {eta2}}}]}},
-                 "settings": {{"step": 0.0005}}}}"#,
+                 "cords": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                            "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
+                                      {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
+                 "couplings": [{{"name": "first", "body_a": "A", "body_b": "B",
+                                 "ratio": {RHO_1}, "efficiency": {eta1}}},
+                               {{"name": "second", "body_a": "B", "body_b": "Load",
+                                 "pitch_radius_a": {R_P}, "efficiency": {eta2}}}]}}"#,
                 0.03 + R_P
             );
             let sc = involve_scene::Scene::parse(&text, None).unwrap();
@@ -14144,7 +14123,7 @@ mod tests {
             )
         });
         let text = format!(
-            r#"{{"involve_scene": 10,
+            r#"{{"involve_scene": 19,
              "bodies": [{{"name": "Frame", "kind": "fixed"}},
                         {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
                         {{"name": "Nut", "kind": "screw", "position": [0, 0, 0.1], "axis": [0, 0, 1],
@@ -14152,11 +14131,10 @@ mod tests {
                           "inertia": [[1e-4, 0, 0], [0, 1e-4, 0], [0, 0, {i}]]}}],
              {drives}
              "scenario": {{"gravity": [0, 0, -{g}], "duration": 1}},
-             "solver": {{"mode": "tendon"}},
-             "tendons": {{"cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+             "cords": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
                                      "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
                                                {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}]
-                         {joints}{springs}}}}}"#
+                         {joints}{springs}}}"#
         );
         let sc = involve_scene::Scene::parse(&text, None).unwrap();
         sc.validate().unwrap();
@@ -14431,18 +14409,17 @@ mod tests {
     fn jointed(kind: &str, spring: &str) -> Solver {
         let (m, c, i) = ARM;
         let text = format!(
-            r#"{{"involve_scene": 10,
+            r#"{{"involve_scene": 19,
              "bodies": [{{"name": "Frame", "kind": "fixed"}},
                         {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
                         {{"name": "Arm", {kind}, "position": [0, 0, 0.1], "axis": [0, 0, 1],
                           "mass": {m}, "com": [{c}, 0, 0],
                           "inertia": [[1e-4, 0, 0], [0, 1e-4, 0], [0, 0, {i}]]}}],
              "scenario": {{"gravity": [0, 0, 0], "duration": 1}},
-             "solver": {{"mode": "tendon"}},
-             "tendons": {{"cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-                                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
-                                               {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
-                         "springs": [{{"name": "js", "joint": "Arm", {spring}}}]}}}}"#
+             "cords": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                        "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
+                                  {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
+             "springs": [{{"name": "js", "joint": "Arm", {spring}}}]}}"#
         );
         let sc = involve_scene::Scene::parse(&text, None).unwrap();
         sc.validate().unwrap();
@@ -14822,20 +14799,19 @@ mod tests {
     fn a_magnet_along_a_hinges_axis_loads_its_thrust_bearing() {
         let (f0, g0, l, mu, radius) = (12.5_f64, 0.004_f64, 0.001_f64, 0.3, 0.005);
         let text = format!(
-            r#"{{"involve_scene": 16,
+            r#"{{"involve_scene": 19,
              "bodies": [{{"name": "Top", "kind": "fixed"}},
                         {{"name": "Post", "kind": "fixed", "position": [0, 0.05, 0]}},
                         {{"name": "Lid", "kind": "hinge", "axis": [0, 0, 1], "mass": 0.1,
                           "inertia": [[1e-4, 0, 0], [0, 1e-4, 0], [0, 0, 1e-4]]}}],
              "scenario": {{"gravity": [0, 0, 0]}},
-             "solver": {{"mode": "tendon"}},
-             "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
-                                     "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
-                                               {{"type": "end", "body": "Post", "point": [0, 0, 0]}}]}}],
-                         "joints": [{{"body": "Lid", "mu": {mu}, "radius": {radius}}}],
-                         "forces": [{{"kind": "magnet", "name": "catch", "body_a": "Lid",
-                                      "point_a": [0, 0, 0], "point_b": [0, 0, {l}],
-                                      "F0": {f0}, "g0": {g0}}}]}}}}"#
+             "cords": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
+                        "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
+                                  {{"type": "end", "body": "Post", "point": [0, 0, 0]}}]}}],
+             "joints": [{{"body": "Lid", "mu": {mu}, "radius": {radius}}}],
+             "forces": [{{"kind": "magnet", "name": "catch", "body_a": "Lid",
+             "point_a": [0, 0, 0], "point_b": [0, 0, {l}],
+             "F0": {f0}, "g0": {g0}}}]}}"#
         );
         let sc = involve_scene::Scene::parse(&text, None).unwrap();
         sc.validate().unwrap();
@@ -15048,7 +15024,7 @@ mod law_tests {
     /// them, a slack tie cord the tendon mode needs.
     fn lawed(law: &str) -> Solver {
         let text = format!(
-            r#"{{"involve_scene": 12,
+            r#"{{"involve_scene": 19,
              "bodies": [{{"name": "Frame", "kind": "fixed"}},
                         {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
                         {{"name": "Wheel", "kind": "hinge", "axis": [0, -1, 0], "mass": 0.05,
@@ -15056,11 +15032,10 @@ mod law_tests {
                         {{"name": "Follower", "kind": "slide", "position": [0.03, 0, 0],
                           "axis": [0, 0, 1], "mass": {M_F}}}],
              "scenario": {{"gravity": [0, 0, 0]}},
-             "solver": {{"mode": "tendon"}},
-             "tendons": {{"cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-                                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
-                                               {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
-                          "laws": [{law}]}}}}"#
+             "cords": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                        "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
+                                  {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
+             "laws": [{law}]}}"#
         );
         let sc = involve_scene::Scene::parse(&text, None).unwrap();
         sc.validate().unwrap();
@@ -15503,7 +15478,7 @@ mod law_tests {
     fn escaped(qb: f64) -> Solver {
         let (p, xc, yc) = (ESC_P, ESC_P - ESC_W, ESC_Y);
         let text = format!(
-            r#"{{"involve_scene": 12,
+            r#"{{"involve_scene": 19,
              "bodies": [{{"name": "Frame", "kind": "fixed"}},
                         {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
                         {{"name": "Wheel", "kind": "hinge", "position": [0, 0, 0.3],
@@ -15514,14 +15489,13 @@ mod law_tests {
                           "inertia": [[1e-7, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]}}],
              "drives": [{{"body": "Pallet", "type": "angle", "angle": [[0, {qb}], [1, {qb}]]}}],
              "scenario": {{"gravity": [0, 0, 0]}},
-             "solver": {{"mode": "tendon"}},
-             "tendons": {{"cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-                                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
-                                               {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
-                          "laws": [{{"name": "catch", "body_a": "Wheel", "body_b": "Pallet",
-                                    "sense": ">=", "period": {p}, "point": [0.03, 0, 0],
-                                    "profile": [[0, 0], [{xc}, {yc}], [{p}, 0]]}}],
-                          "settings": {{"step": {ESC_H}}}}}}}"#
+             "cords": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                        "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
+                                  {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
+             "laws": [{{"name": "catch", "body_a": "Wheel", "body_b": "Pallet",
+                       "sense": ">=", "period": {p}, "point": [0.03, 0, 0],
+                       "profile": [[0, 0], [{xc}, {yc}], [{p}, 0]]}}],
+             "solver": {{"step": {ESC_H}}}}}"#
         );
         let sc = involve_scene::Scene::parse(&text, None).unwrap();
         sc.validate().unwrap();
@@ -15677,7 +15651,7 @@ mod law_tests {
             })
             .collect();
         let text = format!(
-            r#"{{"involve_scene": 12,
+            r#"{{"involve_scene": 19,
              "bodies": [{{"name": "Frame", "kind": "fixed"}},
                         {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
                         {{"name": "Wheel", "kind": "hinge", "axis": [0, -1, 0], "mass": 0.05,
@@ -15686,13 +15660,12 @@ mod law_tests {
                           "axis": [0, -1, 0], "mass": 0.01, "com": [0.02, 0, 0],
                           "inertia": [[1e-7, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]}}],
              "scenario": {{"gravity": [0, 0, 0]}},
-             "solver": {{"mode": "tendon"}},
-             "tendons": {{"cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-                                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
-                                               {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
-                          "laws": [{{"name": "cam", "body_a": "Wheel", "body_b": "Pawl",
-                                    "sense": ">=", "interp": "spline", "mu": 0.3,
-                                    "point": [0.03, 0, -0.01], "profile": [{}]}}]}}}}"#,
+             "cords": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                        "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
+                                  {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
+             "laws": [{{"name": "cam", "body_a": "Wheel", "body_b": "Pawl",
+                       "sense": ">=", "interp": "spline", "mu": 0.3,
+                       "point": [0.03, 0, -0.01], "profile": [{}]}}]}}"#,
             rows.join(", ")
         );
         let sc = involve_scene::Scene::parse(&text, None).unwrap();
@@ -17094,18 +17067,17 @@ mod belt_tests {
     /// slips (the load holds the slack side at m g).
     #[test]
     fn an_open_cord_slipping_on_a_turning_wrap_runs_its_segment_out() {
-        let text = r#"{"involve_scene": 16, "friction": [["belt", "steel", 0.1]],
+        let text = r#"{"involve_scene": 19, "friction": [["belt", "steel", 0.1]],
  "bodies": [{"name": "Frame", "kind": "fixed", "material": "steel"},
   {"name": "Motor", "kind": "hinge", "position": [0, 0, 0], "axis": [0, 1, 0], "mass": 0.02, "material": "steel",
    "inertia": [[5e-06, 0, 0], [0, 5e-06, 0], [0, 0, 5e-06]]},
   {"name": "Load", "kind": "slide", "position": [0.02, 0, -0.3], "axis": [0, 0, 1], "mass": 1.0, "material": "steel"}],
  "drives": [{"body": "Motor", "type": "motor", "stall_torque": 0.2, "noload_speed": 20, "duty": [[0, 1], [2, 1]]}],
  "scenario": {"gravity": [0, 0, -9.81], "duration": 2, "output_rate": 1000},
- "solver": {"mode": "tendon"},
- "tendons": {"cables": [{"name": "cord", "EA": 2000, "diameter": 0.003, "material": "belt", "damping": 0.04, "slack": 0,
+ "cords": [{"name": "cord", "EA": 2000, "diameter": 0.003, "material": "belt", "damping": 0.04, "slack": 0,
   "nodes": [{"type": "end", "body": "Frame", "point": [-0.02, 0, -0.3]},
    {"type": "wrap", "body": "Motor", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.02},
-   {"type": "end", "body": "Load", "point": [0, 0, 0]}]}]}}"#;
+   {"type": "end", "body": "Load", "point": [0, 0, 0]}]}]}"#;
         let sc = involve_scene::Scene::parse(text, None).unwrap_or_else(|e| panic!("{e}"));
         sc.validate().unwrap_or_else(|e| panic!("{e}"));
         let mut sol = Solver::new(Model::new(&sc, None).unwrap_or_else(|e| panic!("{e}")))

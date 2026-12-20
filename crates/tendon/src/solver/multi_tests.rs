@@ -26,18 +26,17 @@ fn solver(text: &str) -> Solver {
 /// `springs`.
 fn scene(bodies: &str, springs: &str) -> String {
     format!(
-        r#"{{"involve_scene": 3,
+        r#"{{"involve_scene": 19,
          "bodies": [{{"name": "Frame", "kind": "fixed"}},
                     {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
                     {bodies}],
          "scenario": {{"gravity": [0, 0, 0], "duration": 0.01, "output_rate": 1000}},
-         "solver": {{"mode": "tendon"}},
-         "tendons": {{"cables": [
+         "cords": [
            {{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
              "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.9]}},
                        {{"type": "end", "body": "Anchor", "point": [0, 0, 0.9]}}]}}],
-           "springs": [{springs}],
-           "settings": {{"step": 0.001}}}}}}"#
+         "springs": [{springs}],
+         "solver": {{"step": 0.001}}}}"#
     )
 }
 
@@ -308,9 +307,12 @@ fn a_damping_on_any_body_but_a_ball_is_refused_by_the_model_too() {
     );
     let free = r#"{"name": "Part", "kind": "free", "position": [0.3, 0, 0], "mass": 0.12,
        "inertia": [[1e-5, 0, 0], [0, 2e-5, 0], [0, 0, 3e-5]]}"#;
-    let text = scene(free, "").replacen(
-        r#""settings": "#,
-        r#""joints": [{"body": "Part"}], "settings": "#,
+    let text = scene(free, "");
+    // version 19's layout: `joints` beside `solver` at the top level (rung AN.6)
+    assert!(text.contains(r#""solver": "#));
+    let text = text.replacen(
+        r#""solver": "#,
+        r#""joints": [{"body": "Part"}], "solver": "#,
         1,
     );
     let mut sc = involve_scene::Scene::parse(&text, None).unwrap();

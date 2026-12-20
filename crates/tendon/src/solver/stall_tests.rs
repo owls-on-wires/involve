@@ -13,7 +13,7 @@ use crate::model::Model;
 /// a contact; a cord with a via (a node row); a sleeve of three runners driven at its end
 /// (`Tip`); a pinion and rack meshing at an efficiency under 1 (a coupling and its loss); a
 /// crank, rod and slider closed by a pin (a loop); a wheel and pawl on a law.
-const SCENE: &str = r#"{"involve_scene": 15, "mesh_deflection": 1e-6,
+const SCENE: &str = r#"{"involve_scene": 19, "mesh_deflection": 1e-6,
  "friction": [["fabric", "rough", 0.3]],
  "bodies": [
   {"name": "Frame", "kind": "fixed", "material": "rough", "guides": [
@@ -48,37 +48,35 @@ const SCENE: &str = r#"{"involve_scene": 15, "mesh_deflection": 1e-6,
   {"body": "Tip", "type": "angle", "angle": [[0, 0], [0.2, 0.002]]},
   {"body": "Crank", "type": "angle", "angle": [[0, 0], [0.2, 0.1]]}
  ],
- "scenario": {"gravity": [0, 0, 0], "duration": 0.2, "output_rate": 100,
-  "stops": [{"body_a": "Frame", "face_a": "seat", "body_b": "Arm", "face_b": "pad"}],
-  "contacts": [{"name": "touch", "body_a": "Lid", "guide_a": "foot", "body_b": "Frame",
-                "guide_b": "seat", "mu": 0.2}]},
- "solver": {"mode": "tendon"},
- "tendons": {
-  "cables": [
-   {"name": "cord", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-    "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.9]},
-              {"type": "via", "body": "Anchor", "point": [0, 0, 1.0]},
-              {"type": "end", "body": "Anchor", "point": [0, 0, 0.9]}]},
-   {"name": "sleeve", "EA": 500, "diameter": 0.0004, "material": "fabric",
-    "nodes": [
-     {"type": "end", "body": "Frame", "point": [0.01, 0, 0],
-      "twist": {"radius": 0.01, "axis": [0, 0, 1], "point": [0, 0, 0], "turns": 1.1140846016432675}},
-     {"type": "runner", "body": "Frame", "guide": "sleeve", "point": [0.01, 0, 0.1],
-      "twist": {"turns": 1.1140846016432675}},
-     {"type": "runner", "body": "Frame", "guide": "sleeve", "point": [0.01, 0, 0.2],
-      "twist": {"turns": 1.1140846016432675}},
-     {"type": "runner", "body": "Frame", "guide": "sleeve", "point": [0.01, 0, 0.3],
-      "twist": {"turns": 1.1140846016432675}},
-     {"type": "end", "body": "Tip", "point": [0.01, 0, 0]}]}],
-  "joints": [{"body": "Arm", "drag": 0.002}],
-  "couplings": [{"name": "rack", "body_a": "Pinion", "body_b": "Rack", "pitch_radius_a": 0.01,
-                 "efficiency": 0.7, "backlash": 0}],
-  "pins": [{"name": "rod_slider", "body_a": "Rod", "point_a": [0.05, 0, 0], "body_b": "Slider",
-            "point_b": [0, 0, 0], "axis": [0, -1, 0]}],
-  "laws": [{"name": "hold", "body_a": "Wheel", "body_b": "Pawl", "sense": ">=",
-            "period": 0.5235987755982988, "point": [0.03, 0, 0],
-            "profile": [[0, 0], [0.5185987755982988, 0.2], [0.5235987755982988, 0]]}],
-  "settings": {"step": 0.001}}}"#;
+ "scenario": {"gravity": [0, 0, 0], "duration": 0.2, "output_rate": 100},
+ "stops": [{"body_a": "Frame", "face_a": "seat", "body_b": "Arm", "face_b": "pad"}],
+ "contacts": [{"name": "touch", "body_a": "Lid", "guide_a": "foot", "body_b": "Frame",
+               "guide_b": "seat", "mu": 0.2}],
+ "cords": [
+  {"name": "cord", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+   "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.9]},
+             {"type": "via", "body": "Anchor", "point": [0, 0, 1.0]},
+             {"type": "end", "body": "Anchor", "point": [0, 0, 0.9]}]},
+  {"name": "sleeve", "EA": 500, "diameter": 0.0004, "material": "fabric",
+   "nodes": [
+    {"type": "end", "body": "Frame", "point": [0.01, 0, 0],
+     "twist": {"radius": 0.01, "axis": [0, 0, 1], "point": [0, 0, 0], "turns": 1.1140846016432675}},
+    {"type": "runner", "body": "Frame", "guide": "sleeve", "point": [0.01, 0, 0.1],
+     "twist": {"turns": 1.1140846016432675}},
+    {"type": "runner", "body": "Frame", "guide": "sleeve", "point": [0.01, 0, 0.2],
+     "twist": {"turns": 1.1140846016432675}},
+    {"type": "runner", "body": "Frame", "guide": "sleeve", "point": [0.01, 0, 0.3],
+     "twist": {"turns": 1.1140846016432675}},
+    {"type": "end", "body": "Tip", "point": [0.01, 0, 0]}]}],
+ "joints": [{"body": "Arm", "drag": 0.002}],
+ "couplings": [{"name": "rack", "body_a": "Pinion", "body_b": "Rack", "pitch_radius_a": 0.01,
+                "efficiency": 0.7, "backlash": 0}],
+ "pins": [{"name": "rod_slider", "body_a": "Rod", "point_a": [0.05, 0, 0], "body_b": "Slider",
+           "point_b": [0, 0, 0], "axis": [0, -1, 0]}],
+ "laws": [{"name": "hold", "body_a": "Wheel", "body_b": "Pawl", "sense": ">=",
+           "period": 0.5235987755982988, "point": [0.03, 0, 0],
+           "profile": [[0, 0], [0.5185987755982988, 0.2], [0.5235987755982988, 0]]}],
+ "solver": {"step": 0.001}}"#;
 
 fn solver() -> Solver {
     let sc = match involve_scene::Scene::parse(SCENE, None) {
@@ -215,7 +213,7 @@ fn stall_message_says_the_row_its_residual_and_the_floor() {
 /// No drive and no stop, and one slack cord between two fixed bodies (a tendons section holds
 /// one): the step's unknowns are the four rates, the coupling's force and its loss, the law's
 /// two multipliers and its friction.
-const CYCLE: &str = r#"{"involve_scene": 15,
+const CYCLE: &str = r#"{"involve_scene": 19,
  "bodies": [
   {"name": "Frame", "kind": "fixed"},
   {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
@@ -228,17 +226,15 @@ const CYCLE: &str = r#"{"involve_scene": 15,
    "com": [0.02, 0, 0], "inertia": [[1e-7, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]}
  ],
  "scenario": {"gravity": [0, 0, 0], "duration": 0.1, "output_rate": 100},
- "solver": {"mode": "tendon"},
- "tendons": {
-  "cables": [{"name": "cord", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-              "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.9]},
-                        {"type": "end", "body": "Anchor", "point": [0, 0, 0.9]}]}],
-  "couplings": [{"name": "rack", "body_a": "Pinion", "body_b": "Rack", "pitch_radius_a": 0.01,
-                 "efficiency": 0.7, "backlash": 0.002}],
-  "laws": [{"name": "hold", "body_a": "Wheel", "body_b": "Pawl", "sense": ">=",
-            "period": 0.5235987755982988, "point": [0.03, 0, 0],
-            "profile": [[0, 0], [0.5185987755982988, 0.2], [0.5235987755982988, 0]]}],
-  "settings": {"step": 0.001}}}"#;
+ "cords": [{"name": "cord", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+             "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.9]},
+                       {"type": "end", "body": "Anchor", "point": [0, 0, 0.9]}]}],
+ "couplings": [{"name": "rack", "body_a": "Pinion", "body_b": "Rack", "pitch_radius_a": 0.01,
+                "efficiency": 0.7, "backlash": 0.002}],
+ "laws": [{"name": "hold", "body_a": "Wheel", "body_b": "Pawl", "sense": ">=",
+           "period": 0.5235987755982988, "point": [0.03, 0, 0],
+           "profile": [[0, 0], [0.5185987755982988, 0.2], [0.5235987755982988, 0]]}],
+ "solver": {"step": 0.001}}"#;
 
 /// Rung AM.5's pass line: a law row and a coupling loss row stalled on their `r = l` side, each
 /// residual its row's whole load, say so: the row, the load, "an active-set cycle" and the two
@@ -419,7 +415,7 @@ fn stall_row_reads_the_cycle_on_the_rows_own_load() {
 /// seated at every iterate and its loss row is the box of a free a (`Solver::loss_rows`).  No
 /// drive and no gravity, and one slack cord between two fixed bodies (a tendons section holds
 /// one): the step's unknowns are the two rates, the coupling's force and its loss.
-const CORNER: &str = r#"{"involve_scene": 16,
+const CORNER: &str = r#"{"involve_scene": 19,
  "bodies": [
   {"name": "Frame", "kind": "fixed"},
   {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
@@ -429,14 +425,12 @@ const CORNER: &str = r#"{"involve_scene": 16,
    "inertia": [[3.5e-5, 0, 0], [0, 7e-5, 0], [0, 0, 3.5e-5]]}
  ],
  "scenario": {"gravity": [0, 0, 0], "duration": 0.1, "output_rate": 100},
- "solver": {"mode": "tendon"},
- "tendons": {
-  "cables": [{"name": "cord", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-              "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.9]},
-                        {"type": "end", "body": "Anchor", "point": [0, 0, 0.9]}]}],
-  "couplings": [{"name": "worm", "body_a": "Worm", "body_b": "Table", "ratio": 0.04,
-                 "efficiency": 0.3, "backlash": 0}],
-  "settings": {"step": 0.0001}}}"#;
+ "cords": [{"name": "cord", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+             "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.9]},
+                       {"type": "end", "body": "Anchor", "point": [0, 0, 0.9]}]}],
+ "couplings": [{"name": "worm", "body_a": "Worm", "body_b": "Table", "ratio": 0.04,
+                "efficiency": 0.3, "backlash": 0}],
+ "solver": {"step": 0.0001}}"#;
 
 /// Rung AM.11's pass line (GitHub #10, triage 0014): a coupling's loss row stalled at the
 /// corner of its box, the worm still turning, says so: its residual, the corner, the worm, and

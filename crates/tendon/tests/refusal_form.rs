@@ -75,7 +75,7 @@ fn every_scene_error_is_a_refusal() {
 
 /// A 0.2 kg load on a slide hung by a cord from a fixed top, with `edit`
 /// applied to its text: the base every case below edits.
-const HANG: &str = r#"{"involve_scene": 3,
+const HANG: &str = r#"{"involve_scene": 19,
  "bodies": [{"name": "Top", "kind": "fixed",
              "guides": [{"kind": "face", "name": "land", "point": [0, 0, 0], "normal": [0, 0, 1],
                          "u": [1, 0, 0], "u0": -0.01, "u1": 0.01, "v0": -0.01, "v1": 0.01}]},
@@ -84,12 +84,11 @@ const HANG: &str = r#"{"involve_scene": 3,
              "guides": [{"kind": "face", "name": "collar", "point": [0, 0, 0], "normal": [0, 0, -1],
                          "u": [1, 0, 0], "u0": -0.01, "u1": 0.01, "v0": -0.01, "v1": 0.01}]}],
  "scenario": {"gravity": [0.0, 0.0, -9.81], "duration": 0.3, "output_rate": 200.0},
- "solver": {"mode": "tendon"},
  "mesh_deflection": 1e-06,
- "tendons": {"cables": [{"name": "hanger", "EA": 2000.0, "diameter": 0.0005,
-                         "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]},
-                                   {"type": "end", "body": "Load", "point": [0, 0, 0]}]}],
-             "settings": {"step": 0.0001}}}"#;
+ "cords": [{"name": "hanger", "EA": 2000.0, "diameter": 0.0005,
+             "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]},
+                       {"type": "end", "body": "Load", "point": [0, 0, 0]}]}],
+ "solver": {"step": 0.0001}}"#;
 
 /// The model's (or the lay's) refusal of HANG with each `(from, to)` of
 /// `edits` applied.
@@ -126,7 +125,9 @@ fn holds_the_form(m: &str, path: &str) {
 
 #[test]
 fn each_section_s_refusal_names_its_field_and_an_adjustment() {
-    let settings = r#""settings": {"step": 0.0001}"#;
+    // the edits are on version 19's layout: the elements, `stops` and `solver` at the top level
+    // (rung AN.6); the paths are the model's, which names the old ones
+    let settings = r#""solver": {"step": 0.0001}"#;
     let cases: [(&[(&str, &str)], &str); 6] = [
         // a body that moves with no mass (bodies[].mass)
         (
@@ -141,9 +142,9 @@ fn each_section_s_refusal_names_its_field_and_an_adjustment() {
         // a motor on a slide (drives[].body)
         (
             &[(
-                r#""solver": {"mode": "tendon"},"#,
-                r#""solver": {"mode": "tendon"}, "drives": [{"body": "Load", "type": "motor",
-                    "stall_torque": 1.0, "noload_speed": 10.0}],"#,
+                r#""cords": ["#,
+                r#""drives": [{"body": "Load", "type": "motor",
+                    "stall_torque": 1.0, "noload_speed": 10.0}], "cords": ["#,
             )],
             "drives[0](Load).body",
         ),
@@ -152,7 +153,7 @@ fn each_section_s_refusal_names_its_field_and_an_adjustment() {
             &[(
                 settings,
                 r#""joints": [{"body": "Load", "drag": 0.1, "noback": true}],
-                    "settings": {"step": 0.0001}"#,
+                    "solver": {"step": 0.0001}"#,
             )],
             "tendons.joints[0](Load).noback",
         ),
@@ -166,8 +167,8 @@ fn each_section_s_refusal_names_its_field_and_an_adjustment() {
                 ),
                 (
                     r#""output_rate": 200.0},"#,
-                    r#""output_rate": 200.0, "stops": [{"body_a": "Top", "face_a": "land",
-                        "body_b": "Load", "face_b": "collar"}]},"#,
+                    r#""output_rate": 200.0}, "stops": [{"body_a": "Top", "face_a": "land",
+                        "body_b": "Load", "face_b": "collar"}],"#,
                 ),
             ],
             "scenario.stops[0].face_b",
@@ -178,7 +179,7 @@ fn each_section_s_refusal_names_its_field_and_an_adjustment() {
                 settings,
                 r#""springs": [{"name": "s", "body_a": "Top", "point_a": [0, 0, -0.4],
                     "body_b": "Load", "point_b": [0, 0, 0], "stiffness": 10,
-                    "rest_length": 0.1}], "settings": {"step": 0.0001}"#,
+                    "rest_length": 0.1}], "solver": {"step": 0.0001}"#,
             )],
             "tendons.springs[0](s)",
         ),

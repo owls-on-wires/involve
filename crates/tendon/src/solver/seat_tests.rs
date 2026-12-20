@@ -25,7 +25,7 @@ const LOCK: &str = include_str!("../../../../tests/cases/law_seated_drift/scene.
 /// cable between two points of the frame, which a tendon scene needed before 2.0.0 (rung
 /// AN.4).  `DRAG` is replaced by the drag's entry, or by nothing for the block on its stop
 /// alone.
-const SEATED: &str = r#"{"involve_scene": 17, "mesh_deflection": 1e-6,
+const SEATED: &str = r#"{"involve_scene": 19, "mesh_deflection": 1e-6,
  "bodies": [
   {"name": "Frame", "kind": "fixed", "guides": [
     {"kind": "face", "name": "seat", "point": [0, 0, 0], "normal": [0, 0, 1], "u": [1, 0, 0],
@@ -34,12 +34,11 @@ const SEATED: &str = r#"{"involve_scene": 17, "mesh_deflection": 1e-6,
    "guides": [{"kind": "face", "name": "pad", "point": [0, 0, 0], "normal": [0, 0, -1],
                "u": [1, 0, 0], "u0": -0.01, "u1": 0.01, "v0": -0.01, "v1": 0.01}]}
  ],
- "scenario": {"gravity": [0, 0, -9.81], "duration": 0.05, "output_rate": 100,
-  "stops": [{"body_a": "Frame", "face_a": "seat", "body_b": "Block", "face_b": "pad"}]},
- "solver": {"mode": "tendon"},
- "tendons": {DRAG"cables": [{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+ "scenario": {"gravity": [0, 0, -9.81], "duration": 0.05, "output_rate": 100},
+ "stops": [{"body_a": "Frame", "face_a": "seat", "body_b": "Block", "face_b": "pad"}],
+ DRAG"cords": [{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
   "nodes": [{"type": "end", "body": "Frame", "point": [0, 0.1, 0.02]},
-            {"type": "end", "body": "Frame", "point": [0, 0.11, 0.02]}]}]}}"#;
+            {"type": "end", "body": "Frame", "point": [0, 0.11, 0.02]}]}]}"#;
 
 /// The drag's entry for [`SEATED`].
 const DRAG: &str = r#""joints": [{"body": "Block", "drag": 0.5}], "#;

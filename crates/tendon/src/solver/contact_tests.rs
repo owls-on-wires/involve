@@ -21,22 +21,22 @@ use crate::Error;
 use crate::model::Model;
 
 /// A tendon scene around `bodies` and `scenario` (its `contacts`, `stops`,
-/// `loads`), with the one cable every tendon scene needed before 2.0.0 (rung
-/// AN.4), slack between two fixed points far from everything.
+/// `loads`, at the top level since version 19, rung AN.6), with the one
+/// cable every tendon scene needed before 2.0.0 (rung AN.4), slack between
+/// two fixed points far from everything.
 fn scene(bodies: &str, scenario: &str, drives: &str) -> involve_scene::Scene {
     let text = format!(
-        r#"{{"involve_scene": 11, "mesh_deflection": 1e-6,
+        r#"{{"involve_scene": 19, "mesh_deflection": 1e-6,
          "bodies": [{{"name": "Frame", "kind": "fixed"}},
                     {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
                     {bodies}],
          "drives": [{drives}],
-         "scenario": {{"gravity": [0, 0, 0], "duration": 0.1, "output_rate": 1000, {scenario}}},
-         "solver": {{"mode": "tendon"}},
-         "tendons": {{"cables": [
+         "scenario": {{"gravity": [0, 0, 0], "duration": 0.1, "output_rate": 1000}}, {scenario},
+         "cords": [
            {{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
              "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.3]}},
                        {{"type": "end", "body": "Anchor", "point": [0, 0, 0.3]}}]}}],
-           "settings": {{"step": 0.0001}}}}}}"#
+         "solver": {{"step": 0.0001}}}}"#
     );
     let s = involve_scene::Scene::parse(&text, None).unwrap();
     s.validate().unwrap();
@@ -962,7 +962,7 @@ fn a_contacts_push_of_the_step_before_is_in_a_slides_and_a_threads_bound() {
 #[test]
 fn a_one_point_patch_with_a_turned_pad_holds_to_its_members_own_boxes() {
     const RATE: f64 = 2.0;
-    let text = r#"{"involve_scene": 16, "mesh_deflection": 1e-6,
+    let text = r#"{"involve_scene": 19, "mesh_deflection": 1e-6,
       "bodies": [
         {"name": "Frame", "kind": "fixed", "guides": [
           {"kind": "face", "name": "deck", "point": [0, 0, 0], "normal": [0, 0, 1], "u": [1, 0, 0],
@@ -975,17 +975,16 @@ fn a_one_point_patch_with_a_turned_pad_holds_to_its_members_own_boxes() {
            "u0": -0.002, "u1": 0.002, "v0": -0.002, "v1": 0.002},
           {"kind": "face", "name": "c2", "point": [0, 0, 0], "normal": [0, 0, -1], "u": [1, 1, 0],
            "u0": -0.002, "u1": 0.002, "v0": -0.002, "v1": 0.002}]}],
-      "scenario": {"gravity": [0, 0, -9.81], "duration": 1.0, "output_rate": 1000,
-        "contacts": [
-          {"name": "puck_c1", "body_a": "Puck", "guide_a": "c1", "body_b": "Frame", "guide_b": "deck", "mu": 0.25},
-          {"name": "puck_c2", "body_a": "Puck", "guide_a": "c2", "body_b": "Frame", "guide_b": "deck", "mu": 0.4}],
-        "loads": [{"body": "Puck", "point": [0, 0, 0], "force": [[0, 0, 0, 0], [1, 2, 0, 0]]}]},
-      "solver": {"mode": "tendon"},
-      "tendons": {"cables": [
+      "scenario": {"gravity": [0, 0, -9.81], "duration": 1.0, "output_rate": 1000},
+      "contacts": [
+        {"name": "puck_c1", "body_a": "Puck", "guide_a": "c1", "body_b": "Frame", "guide_b": "deck", "mu": 0.25},
+        {"name": "puck_c2", "body_a": "Puck", "guide_a": "c2", "body_b": "Frame", "guide_b": "deck", "mu": 0.4}],
+      "loads": [{"body": "Puck", "point": [0, 0, 0], "force": [[0, 0, 0, 0], [1, 2, 0, 0]]}],
+      "cords": [
         {"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
          "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.3]},
                    {"type": "end", "body": "Anchor", "point": [0, 0, 0.3]}]}],
-        "settings": {"step": 0.0001}}}"#;
+      "solver": {"step": 0.0001}}"#;
     let sc = involve_scene::Scene::parse(text, None).unwrap();
     sc.validate().unwrap();
     let mut sol = solver(&sc);

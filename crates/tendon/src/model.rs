@@ -4079,13 +4079,12 @@ mod tests {
     /// JSON, or nothing), the first twist given `extra` (rung K.2).
     fn sleeve(middle: &str, extra: &str) -> involve_scene::Scene {
         let text = format!(
-            r#"{{"involve_scene": 7, "mesh_deflection": 1e-6,
+            r#"{{"involve_scene": 19, "mesh_deflection": 1e-6,
              "bodies": [{{"name": "Core", "kind": "fixed",
                           "guides": [{{"kind": "cylinder", "name": "sleeve", "axis": [0, 0, 1],
                                        "radius": 0.01, "z0": 0, "z1": 0.5}}]}},
                         {{"name": "Tip", "kind": "slide", "position": [0, 0, 0.4], "axis": [0, 0, 1], "mass": 0.01}}],
-             "solver": {{"mode": "tendon"}},
-             "tendons": {{"cables": [
+             "cords": [
                {{"name": "sleeve", "EA": 500, "diameter": 0.0004,
                  "nodes": [{{"type": "end", "body": "Core", "point": [0.01, 0, 0],
                              "twist": {{"radius": 0.01, "axis": [0, 0, 1], "turns": 1{extra}}}}},
@@ -4094,7 +4093,7 @@ mod tests {
                {{"name": "strings", "EA": 2000, "diameter": 0.001,
                  "nodes": [{{"type": "end", "body": "Core", "point": [0, 0, -0.1]}},
                            {{"type": "via", "body": "Core", "point": [0, 0, 0.1]}},
-                           {{"type": "end", "body": "Tip", "point": [0, 0, 0]}}]}}]}}}}"#
+                           {{"type": "end", "body": "Tip", "point": [0, 0, 0]}}]}}]}}"#
         );
         let s = involve_scene::Scene::parse(&text, None).unwrap();
         s.validate().unwrap();
@@ -4164,7 +4163,7 @@ mod tests {
     /// is the `tendons.joints` list as JSON text.
     fn arm(joints: &str) -> involve_scene::Scene {
         let text = format!(
-            r#"{{"involve_scene": 13,
+            r#"{{"involve_scene": 19,
              "bodies": [{{"name": "Frame", "kind": "fixed"}},
                         {{"name": "Upper", "kind": "hinge", "axis": [0, 1, 0], "mass": 0.05,
                           "com": [0.05, 0, 0]}},
@@ -4174,12 +4173,11 @@ mod tests {
                         {{"name": "Solo", "kind": "hinge", "position": [0, 0.3, 0],
                           "axis": [0, 1, 0], "mass": 0.02, "com": [0.03, 0, 0]}}],
              "scenario": {{"gravity": [0, 0, -9.81], "duration": 0.01}},
-             "solver": {{"mode": "tendon"}},
-             "tendons": {{"cables": [
+             "cords": [
                {{"name": "cord", "EA": 2000, "diameter": 0.001,
                  "nodes": [{{"type": "end", "body": "Frame", "point": [0.2, 0, 0.3]}},
                            {{"type": "end", "body": "Fore", "point": [0.1, 0, 0]}}]}}],
-               "joints": {joints}}}}}"#
+             "joints": {joints}}}"#
         );
         let s = involve_scene::Scene::parse(&text, None).unwrap();
         s.validate().unwrap();
@@ -4348,7 +4346,7 @@ mod tests {
     fn a_coupling_is_refused_by_name() {
         let scene = |gear_y: f64, couplings: &str| {
             let text = format!(
-                r#"{{"involve_scene": 8,
+                r#"{{"involve_scene": 19,
                  "bodies": [{{"name": "Frame", "kind": "fixed"}},
                             {{"name": "Pinion", "kind": "hinge", "position": [0, 0, 0.1],
                               "axis": [1, 0, 0], "mass": 0.01,
@@ -4356,12 +4354,11 @@ mod tests {
                             {{"name": "Gear", "kind": "hinge", "position": [0, {gear_y}, 0.1],
                               "axis": [1, 0, 0], "mass": 0.03,
                               "inertia": [1e-6, 0, 0, 0, 1e-6, 0, 0, 0, 1e-6]}}],
-                 "solver": {{"mode": "tendon"}},
-                 "tendons": {{"cables": [
+                 "cords": [
                    {{"name": "cord", "EA": 2000, "diameter": 0.001,
                      "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.3]}},
                                {{"type": "end", "body": "Gear", "point": [0, 0, 0.02]}}]}}]
-                   {couplings}}}}}"#
+                   {couplings}}}"#
             );
             let s = involve_scene::Scene::parse(&text, None).unwrap();
             s.validate().unwrap();
@@ -4427,7 +4424,7 @@ mod tests {
     fn a_joint_spring_is_built_on_its_bodys_coordinate_with_its_rest() {
         let scene = |nut: &str, springs: &str| {
             let text = format!(
-                r#"{{"involve_scene": 10,
+                r#"{{"involve_scene": 19,
                  "bodies": [{{"name": "Frame", "kind": "fixed"}},
                             {{"name": "Lid", "kind": "hinge", "axis": [0, -1, 0], "mass": 0.1,
                               "com": [0.08, 0, 0],
@@ -4435,12 +4432,11 @@ mod tests {
                             {{"name": "Nut", {nut}, "position": [0.2, 0, 0],
                               "axis": [0, 0, 1], "mass": 2,
                               "inertia": [1e-4, 0, 0, 0, 1e-4, 0, 0, 0, 2e-5]}}],
-                 "solver": {{"mode": "tendon"}},
-                 "tendons": {{"cables": [
+                 "cords": [
                    {{"name": "cord", "EA": 2000, "diameter": 0.001, "slack": 0.05,
                      "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.3]}},
                                {{"type": "end", "body": "Frame", "point": [0, 0.5, 0.3]}}]}}],
-                   "springs": [{springs}]}}}}"#
+                 "springs": [{springs}]}}"#
             );
             let s = involve_scene::Scene::parse(&text, None).unwrap();
             s.validate().unwrap();
@@ -4481,18 +4477,17 @@ mod tests {
     /// the scene's drives as given.
     fn screwed(nut: &str, joints: &str, drives: &str) -> involve_scene::Scene {
         let text = format!(
-            r#"{{"involve_scene": 10,
+            r#"{{"involve_scene": 19,
              "bodies": [{{"name": "Frame", "kind": "fixed"}},
                         {{"name": "Rail", "kind": "slide", "axis": [1, 0, 0], "mass": 1}},
                         {{"name": "Nut", "kind": "screw", "pitch": 0.002, "hand": "left",
                           "position": [0.2, 0, 0], "axis": [0, 0, 1], "mass": 2{nut}}}],
              "drives": [{drives}],
-             "solver": {{"mode": "tendon"}},
-             "tendons": {{"cables": [
+             "cords": [
                {{"name": "cord", "EA": 2000, "diameter": 0.001, "slack": 0.05,
                  "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.3]}},
                            {{"type": "end", "body": "Frame", "point": [0, 0.5, 0.3]}}]}}],
-               "joints": [{joints}]}}}}"#
+             "joints": [{joints}]}}"#
         );
         let s = involve_scene::Scene::parse(&text, None).unwrap();
         s.validate().unwrap();
@@ -4643,7 +4638,7 @@ mod tests {
         let (own, table) = (0.25f64, 0.4f64);
         let scene = |contacts: &str, friction: &str| {
             let text = format!(
-                r#"{{"involve_scene": 11, "mesh_deflection": 1e-6, "friction": [{friction}],
+                r#"{{"involve_scene": 19, "mesh_deflection": 1e-6, "friction": [{friction}],
                  "bodies": [{{"name": "Frame", "kind": "fixed"}},
                             {{"name": "Lever", "kind": "hinge", "axis": [0, 1, 0], "mass": 0.1,
                               "material": "steel",
@@ -4656,12 +4651,11 @@ mod tests {
                               "guides": [{{"kind": "face", "name": "top", "normal": [0, 0, 1],
                                            "u": [1, 0, 0], "u0": -0.01, "u1": 0.01,
                                            "v0": -0.01, "v1": 0.01}}]}}],
-                 "scenario": {{"gravity": [0, 0, 0], "contacts": [{contacts}]}},
-                 "solver": {{"mode": "tendon"}},
-                 "tendons": {{"cables": [
+                 "scenario": {{"gravity": [0, 0, 0]}}, "contacts": [{contacts}],
+                 "cords": [
                    {{"name": "cord", "EA": 2000, "diameter": 0.001, "slack": 0.05,
                      "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.3]}},
-                               {{"type": "end", "body": "Frame", "point": [0, 0.5, 0.3]}}]}}]}}}}"#
+                               {{"type": "end", "body": "Frame", "point": [0, 0.5, 0.3]}}]}}]}}"#
             );
             let s = involve_scene::Scene::parse(&text, None).unwrap();
             s.validate().unwrap();
@@ -4703,7 +4697,7 @@ mod tests {
     fn a_pin_its_joint_would_tilt_is_refused_by_name() {
         let scene = |pin: &str, bore: &str| {
             let text = format!(
-                r#"{{"involve_scene": 11, "mesh_deflection": 1e-6,
+                r#"{{"involve_scene": 19, "mesh_deflection": 1e-6,
                  "bodies": [{{"name": "Frame", "kind": "fixed"}},
                             {{"name": "Pin", {pin}, "mass": 0.01,
                               "inertia": [1e-6, 0, 0, 0, 1e-6, 0, 0, 0, 1e-6],
@@ -4715,14 +4709,13 @@ mod tests {
                               "guides": [{{"kind": "bore", "name": "bore",
                                            "point": [0, 0, 0], "axis": [0, 0, 1],
                                            "radius": 0.003, "z0": -0.003, "z1": 0.003}}]}}],
-                 "scenario": {{"gravity": [0, 0, 0], "contacts": [
+                 "scenario": {{"gravity": [0, 0, 0]}}, "contacts": [
                    {{"name": "pin_in_bore", "body_a": "Pin", "guide_a": "pin",
-                     "body_b": "Hole", "guide_b": "bore", "mu": 0}}]}},
-                 "solver": {{"mode": "tendon"}},
-                 "tendons": {{"cables": [
+                     "body_b": "Hole", "guide_b": "bore", "mu": 0}}],
+                 "cords": [
                    {{"name": "cord", "EA": 2000, "diameter": 0.001, "slack": 0.05,
                      "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.3]}},
-                               {{"type": "end", "body": "Frame", "point": [0, 0.5, 0.3]}}]}}]}}}}"#
+                               {{"type": "end", "body": "Frame", "point": [0, 0.5, 0.3]}}]}}]}}"#
             );
             let s = involve_scene::Scene::parse(&text, None).unwrap();
             s.validate().unwrap();
@@ -4777,7 +4770,7 @@ mod tests {
     fn a_law_builds_and_its_friction_needs_a_normal_at_its_point() {
         let scene = |laws: &str| {
             let text = format!(
-                r#"{{"involve_scene": 12,
+                r#"{{"involve_scene": 19,
                  "bodies": [{{"name": "Frame", "kind": "fixed"}},
                             {{"name": "Cam", "kind": "driven", "axis": [0, 1, 0], "mass": 0.05,
                               "inertia": [1e-5, 0, 0, 0, 1e-5, 0, 0, 0, 1e-5]}},
@@ -4785,12 +4778,11 @@ mod tests {
                               "position": [0, 0, 0.03], "mass": 0.05}}],
                  "drives": [{{"body": "Cam", "type": "angle", "angle": [[0, 0], [1, 1.5]]}}],
                  "scenario": {{"gravity": [0, 0, -9.81]}},
-                 "solver": {{"mode": "tendon"}},
-                 "tendons": {{"cables": [
+                 "cords": [
                    {{"name": "cord", "EA": 2000, "diameter": 0.001, "slack": 0.05,
                      "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.3]}},
                                {{"type": "end", "body": "Frame", "point": [0, 0.5, 0.3]}}]}}],
-                   "laws": [{laws}]}}}}"#
+                 "laws": [{laws}]}}"#
             );
             let s = involve_scene::Scene::parse(&text, None).unwrap();
             s.validate().unwrap();
@@ -4846,7 +4838,7 @@ mod tests {
     fn a_coaxial_laws_point_has_no_normal_wherever_it_is() {
         let scene = |law: &str| {
             let text = format!(
-                r#"{{"involve_scene": 12,
+                r#"{{"involve_scene": 19,
                  "bodies": [{{"name": "Frame", "kind": "fixed"}},
                             {{"name": "Hub", "kind": "driven", "axis": [0, 1, 0], "mass": 0.05,
                               "inertia": [1e-5, 0, 0, 0, 1e-5, 0, 0, 0, 1e-5]}},
@@ -4854,13 +4846,12 @@ mod tests {
                               "inertia": [1e-5, 0, 0, 0, 1e-5, 0, 0, 0, 1e-5]}}],
                  "drives": [{{"body": "Hub", "type": "angle", "angle": [[0, 0], [1, 1.5]]}}],
                  "scenario": {{"gravity": [0, 0, -9.81]}},
-                 "solver": {{"mode": "tendon"}},
-                 "tendons": {{"cables": [
+                 "cords": [
                    {{"name": "cord", "EA": 2000, "diameter": 0.001, "slack": 0.05,
                      "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.3]}},
                                {{"type": "end", "body": "Frame", "point": [0, 0.5, 0.3]}}]}}],
-                   "laws": [{{"name": "clutch", "body_a": "Hub", "body_b": "Ring", "sense": ">=",
-                              "profile": [[0, 0], [1, 1]]{law}}}]}}}}"#
+                 "laws": [{{"name": "clutch", "body_a": "Hub", "body_b": "Ring", "sense": ">=",
+                            "profile": [[0, 0], [1, 1]]{law}}}]}}"#
             );
             let s = involve_scene::Scene::parse(&text, None).unwrap();
             s.validate().unwrap();
@@ -4970,16 +4961,15 @@ mod tests {
         }
         let cord = |teeth: &str| {
             let text = format!(
-                r#"{{"involve_scene": 14,
+                r#"{{"involve_scene": 19,
                  "bodies": [{{"name": "Frame", "kind": "fixed"}},
                             {{"name": "Weight", "kind": "slide", "position": [0.1, 0, -0.1],
                               "axis": [0, 0, 1], "mass": 0.1}}],
-                 "solver": {{"mode": "tendon"}},
-                 "tendons": {{"cables": [{{"name": "c", "EA": 2000, "diameter": 0.001,
+                 "cords": [{{"name": "c", "EA": 2000, "diameter": 0.001,
                    "nodes": [{{"type": "end", "body": "Frame", "point": [-0.1, 0, 0]}},
                              {{"type": "wrap", "body": "Frame", "point": [0, 0, 0],
                                "axis": [0, 1, 0], "radius": 0.01, "teeth": {teeth}}},
-                             {{"type": "end", "body": "Weight", "point": [0, 0, 0]}}]}}]}}}}"#
+                             {{"type": "end", "body": "Weight", "point": [0, 0, 0]}}]}}]}}"#
             );
             let sc = involve_scene::Scene::parse(&text, None).unwrap();
             sc.validate().unwrap();
@@ -5133,18 +5123,17 @@ mod tests {
     fn a_joint_of_more_than_one_coordinate_is_built_and_its_friction_read_by_kind() {
         let scene = |joint: &str, drives: &str, joints: &str, twist: &str| {
             let text = format!(
-                r#"{{"involve_scene": 15,
+                r#"{{"involve_scene": 19,
                  "bodies": [{{"name": "Frame", "kind": "fixed"}},
                             {{"name": "Part", {joint}, "mass": 0.1, "com": [0.01, 0, 0],
                               "quaternion": [0, 0, 0.6, 0.8],
                               "inertia": [1e-5, 0, 0, 0, 1e-5, 0, 0, 0, 1e-5]}}],
                  "drives": [{drives}],
-                 "solver": {{"mode": "tendon"}},
-                 "tendons": {{"cables": [
+                 "cords": [
                    {{"name": "cord", "EA": 500, "diameter": 0.001, "slack": 0.02,
                      "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0]{twist}}},
                                {{"type": "end", "body": "Part", "point": [0, 0, -0.1]}}]}}],
-                   "joints": [{joints}]}}}}"#
+                 "joints": [{joints}]}}"#
             );
             let s = involve_scene::Scene::parse(&text, None).unwrap();
             s.validate().unwrap();
@@ -5317,17 +5306,16 @@ mod tests {
     fn every_force_law_builds_in_the_scene_s_order() {
         let scene = |forces: &str| {
             let text = format!(
-                r#"{{"involve_scene": 16,
+                r#"{{"involve_scene": 19,
                  "bodies": [{{"name": "Frame", "kind": "fixed"}},
                             {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
                             {{"name": "Part", "kind": "slide", "axis": [0, 0, -1], "mass": 0.1}}],
                  "scenario": {{"gravity": [0, 0, -9.81]}},
-                 "solver": {{"mode": "tendon"}},
-                 "tendons": {{"cables": [
+                 "cords": [
                    {{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
                      "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
                                {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
-                   "forces": [{forces}]}}}}"#
+                 "forces": [{forces}]}}"#
             );
             let s = involve_scene::Scene::parse(&text, None).unwrap();
             s.validate().unwrap();

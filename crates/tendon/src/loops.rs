@@ -610,15 +610,14 @@ pub(crate) mod tests {
             )
         };
         let text = format!(
-            r#"{{"involve_scene": 9,
+            r#"{{"involve_scene": 19,
              "bodies": [{{"name": "Frame", "kind": "fixed"}},
                         {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
                         {crank}, {coupler}, {rocker}, {peg}],
-             "solver": {{"mode": "tendon"}},
-             "tendons": {{"cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-                                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
-                                               {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
-                          "pins": [{pin}]{slot}}}}}"#,
+             "cords": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                        "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
+                                  {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
+             "pins": [{pin}]{slot}}}"#,
             pin = PIN,
             slot = SLOT,
             crank = body(
@@ -762,12 +761,12 @@ pub(crate) mod tests {
     #[test]
     fn a_screw_in_a_loop_is_refused_as_a_spatial_joint() {
         let msg = refused(&|t| {
-            t.replacen(r#""involve_scene": 9"#, r#""involve_scene": 10"#, 1)
-                .replacen(
-                    r#""name": "Rocker", "kind": "hinge","#,
-                    r#""name": "Rocker", "kind": "screw", "pitch": 0.002, "hand": "right","#,
-                    1,
-                )
+            // the scene is version 19, which has the screw (version 10's) already (rung AN.6)
+            t.replacen(
+                r#""name": "Rocker", "kind": "hinge","#,
+                r#""name": "Rocker", "kind": "screw", "pitch": 0.002, "hand": "right","#,
+                1,
+            )
         });
         println!("{msg}");
         assert!(
@@ -786,9 +785,11 @@ pub(crate) mod tests {
         let joints = |entry: &str| {
             let entry = entry.to_string();
             move |t: String| {
+                // version 19's layout: `joints` beside `cords` at the top level (rung AN.6)
+                assert!(t.contains(r#""cords": ["#));
                 t.replace(
-                    r#""tendons": {"cables""#,
-                    &format!(r#""tendons": {{"joints": [{entry}], "cables""#),
+                    r#""cords": ["#,
+                    &format!(r#""joints": [{entry}], "cords": ["#),
                 )
             }
         };

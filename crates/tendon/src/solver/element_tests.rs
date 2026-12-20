@@ -261,7 +261,8 @@ fn pad(k: usize) -> String {
 }
 
 /// The parts of a scene around `B` that an element adds (each a JSON list's inside, or a
-/// field).
+/// field; `tendons` the elements' lists and `scenario` the `stops`, `contacts` or `loads`, both
+/// at the scene's top level since version 19, rung AN.6).
 #[derive(Default)]
 struct With {
     cables: Option<String>,
@@ -287,7 +288,7 @@ fn scene(k: usize, w: &With) -> String {
         .replace("QUAT", &format!("[{}, {}, {}, {}]", q[0], q[1], q[2], q[3]))
         .replace("POS", &vec3(POSITIONS[k]));
     format!(
-        r#"{{"involve_scene": 15, "mesh_deflection": 1e-6,
+        r#"{{"involve_scene": 19, "mesh_deflection": 1e-6,
          "bodies": [{{"name": "Frame", "kind": "fixed", "guides": [
                        {{"kind": "face", "name": "seat", "point": [0, 0, -0.5], "normal": [0, 0, 1],
                          "u": [1, 0, 0], "u0": -1, "u1": 1, "v0": -1, "v1": 1}},
@@ -299,10 +300,9 @@ fn scene(k: usize, w: &With) -> String {
                       "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]}},
                     {body}],
          "drives": [{drives}],
-         "scenario": {{"gravity": {gravity}, "duration": 0.02, "output_rate": 1000{scenario}}},
-         "solver": {{"mode": "tendon"}},
-         "tendons": {{"cables": [{cables}], "springs": [{springs}]{tendons},
-           "settings": {{"step": 0.001}}}}}}"#,
+         "scenario": {{"gravity": {gravity}, "duration": 0.02, "output_rate": 1000}}{scenario},
+         "cords": [{cables}], "springs": [{springs}]{tendons},
+         "solver": {{"step": 0.001}}}}"#,
         drives = w.drives,
         wheel = vec3(WHEEL),
         gravity = w.gravity.unwrap_or("[0, 0, 0]"),
@@ -551,7 +551,8 @@ fn check_joint_spring(k: usize) -> String {
         k,
         &w,
         &[
-            "tendons.springs[0](js).joint",
+            // the scene crate's refusal, in version 19's layout (rung AN.6)
+            "springs[0](js).joint",
             "one joint coordinate",
             KIND_NAMES[k],
         ],
@@ -625,7 +626,8 @@ fn check_coupling(k: usize) -> String {
             .into(),
         ..With::default()
     };
-    refused(k, &w, &["tendons.couplings[0]", KIND_NAMES[k]])
+    // the scene crate's refusal, in version 19's layout (rung AN.6)
+    refused(k, &w, &["couplings[0](mesh)", KIND_NAMES[k]])
 }
 
 /// Pins and slots: `loops::planar`'s refusal (a spatial loop), a pin and a slot between `B`
@@ -672,7 +674,8 @@ fn law(extra: &str) -> With {
 
 /// Laws between joints: the reader's refusal (the coupling's rule).
 fn check_law(k: usize) -> String {
-    refused(k, &law(""), &["tendons.laws[0]", KIND_NAMES[k]])
+    // the scene crate's refusal, in version 19's layout (rung AN.6)
+    refused(k, &law(""), &["laws[0](cam)", KIND_NAMES[k]])
 }
 
 /// Laws' friction: a law with its point and mu, refused at the law as [`check_law`]'s.
@@ -680,7 +683,7 @@ fn check_law_friction(k: usize) -> String {
     refused(
         k,
         &law(r#", "point": [0, 0, 0], "mu": 0.2"#),
-        &["tendons.laws[0]", KIND_NAMES[k]],
+        &["laws[0](cam)", KIND_NAMES[k]],
     )
 }
 
