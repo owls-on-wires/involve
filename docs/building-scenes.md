@@ -35,11 +35,9 @@ A scene that `involve run` can run has:
   needs no stay. Bodies alone, nothing driving, joining or loading them,
   are refused by name, exit 65, by `check`, `run` and `pack` alike (`pack
   --no-check` too), whose reader stops it before the model and the start
-  checks see it (`tendons.cables: expected a cord, a drive or another
-  element (a scene of bodies alone has nothing to run); found []; adjust:
-  ...`), and so is a tendon scene with no section at all (`tendons:
-  expected a tendons section (solver.mode is 'tendon'); found nothing
-  (the field is missing); adjust: ...`). A run with no cord writes its
+  checks see it (`cords: expected a cord, a drive or another element (a
+  scene of bodies alone has nothing to run); found []; adjust: ...`). A
+  run with no cord writes its
   cord tables empty and says so in summary.md (`outputs.md`).
 
 Everything else has a default (`scene-format.md` gives each). Units are
@@ -140,23 +138,84 @@ without it a cord rings.
 
 ```json
 {
-  "involve_scene": 3,
-  "bodies": [
-    {"name": "Hook", "kind": "fixed"},
-    {"name": "Weight", "kind": "slide", "position": [0, 0, -0.4],
-     "axis": [0, 0, -1], "mass": 0.5}
-  ],
-  "scenario": {"duration": 0.5, "output_rate": 100},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "cord", "EA": 2000, "diameter": 0.001, "damping": 0.004,
-       "nodes": [
-         {"type": "end", "body": "Hook", "point": [0, 0, 0]},
-         {"type": "end", "body": "Weight", "point": [0, 0, 0]}
-       ]}
-    ]
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Hook",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Weight",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    -0.4
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.5,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
   }
+ ],
+ "cords": [
+  {
+   "name": "cord",
+   "EA": 2000,
+   "diameter": 0.001,
+   "damping": 0.004,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Hook",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Weight",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 0.5,
+  "output_rate": 100
+ }
 }
 ```
 
@@ -203,28 +262,127 @@ circle of `radius` 0.02 m (the cord's centre line) about `axis` (0, 1,
 
 ```json
 {
-  "involve_scene": 3,
-  "bodies": [
-    {"name": "Pulley", "kind": "fixed", "position": [0.35641, 0, 0.182679]},
-    {"name": "Block", "kind": "slide", "position": [0, 0, 0],
-     "axis": [0.866025, 0, 0.5], "mass": 0.5},
-    {"name": "Weight", "kind": "slide", "position": [0.37641, 0, -0.117321],
-     "axis": [0, 0, -1], "mass": 0.4}
-  ],
-  "scenario": {"duration": 0.8, "output_rate": 100},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "cord", "EA": 5000, "diameter": 0.001, "damping": 0.004,
-       "nodes": [
-         {"type": "end", "body": "Block", "point": [0, 0, 0]},
-         {"type": "wrap", "body": "Pulley", "point": [0, 0, 0],
-          "axis": [0, 1, 0], "radius": 0.02},
-         {"type": "end", "body": "Weight", "point": [0, 0, 0]}
-       ]}
-    ],
-    "joints": [{"body": "Block", "mu": 0.2}]
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Pulley",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.35641,
+    0,
+    0.182679
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Block",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.5,
+   "axis": [
+    0.866025,
+    0,
+    0.5
+   ]
+  },
+  {
+   "name": "Weight",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.37641,
+    0,
+    -0.117321
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.4,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
   }
+ ],
+ "cords": [
+  {
+   "name": "cord",
+   "EA": 5000,
+   "diameter": 0.001,
+   "damping": 0.004,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Block",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "wrap",
+     "body": "Pulley",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "radius": 0.02
+    },
+    {
+     "type": "end",
+     "body": "Weight",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "joints": [
+  {
+   "body": "Block",
+   "mu": 0.2
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 0.8,
+  "output_rate": 100
+ }
 }
 ```
 
@@ -330,42 +488,244 @@ calculation describes, with no drop onto the cords first.
 
 ```json
 {
-  "involve_scene": 3,
-  "friction": [["cord", "rough", 0.3], ["cord", "smooth", 0.1]],
-  "bodies": [
-    {"name": "Rough", "kind": "fixed", "material": "rough"},
-    {"name": "Smooth", "kind": "fixed", "material": "smooth", "position": [0.2, 0, 0]},
-    {"name": "LoadA", "kind": "slide", "position": [-0.01, 0, -0.2],
-     "axis": [0, 0, -1], "mass": 0.2},
-    {"name": "TailA", "kind": "slide", "position": [0.01, 0, -0.2],
-     "axis": [0, 0, -1], "mass": 0.1},
-    {"name": "LoadB", "kind": "slide", "position": [0.19, 0, -0.2],
-     "axis": [0, 0, -1], "mass": 0.2},
-    {"name": "TailB", "kind": "slide", "position": [0.21, 0, -0.2],
-     "axis": [0, 0, -1], "mass": 0.1}
+ "involve_scene": 19,
+ "friction": [
+  [
+   "cord",
+   "rough",
+   0.3
   ],
-  "scenario": {"duration": 0.3, "output_rate": 100},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "holds", "EA": 2000, "diameter": 0.001, "material": "cord",
-       "damping": 0.004, "pretension": [1.962, 0.981],
-       "nodes": [
-         {"type": "end", "body": "LoadA", "point": [0, 0, 0]},
-         {"type": "wrap", "body": "Rough", "point": [0, 0, 0],
-          "axis": [0, 1, 0], "radius": 0.01},
-         {"type": "end", "body": "TailA", "point": [0, 0, 0]}
-       ]},
-      {"name": "slips", "EA": 2000, "diameter": 0.001, "material": "cord",
-       "damping": 0.004, "pretension": [1.5946, 1.1647],
-       "nodes": [
-         {"type": "end", "body": "LoadB", "point": [0, 0, 0]},
-         {"type": "wrap", "body": "Smooth", "point": [0, 0, 0],
-          "axis": [0, 1, 0], "radius": 0.01},
-         {"type": "end", "body": "TailB", "point": [0, 0, 0]}
-       ]}
-    ]
+  [
+   "cord",
+   "smooth",
+   0.1
+  ]
+ ],
+ "bodies": [
+  {
+   "name": "Rough",
+   "kind": "fixed",
+   "material": "rough",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Smooth",
+   "kind": "fixed",
+   "material": "smooth",
+   "position": [
+    0.2,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "LoadA",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    -0.01,
+    0,
+    -0.2
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.2,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "name": "TailA",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.01,
+    0,
+    -0.2
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "name": "LoadB",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.19,
+    0,
+    -0.2
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.2,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "name": "TailB",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.21,
+    0,
+    -0.2
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
   }
+ ],
+ "cords": [
+  {
+   "name": "holds",
+   "EA": 2000,
+   "diameter": 0.001,
+   "material": "cord",
+   "damping": 0.004,
+   "pretension": [
+    1.962,
+    0.981
+   ],
+   "nodes": [
+    {
+     "type": "end",
+     "body": "LoadA",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "wrap",
+     "body": "Rough",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "radius": 0.01
+    },
+    {
+     "type": "end",
+     "body": "TailA",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "slips",
+   "EA": 2000,
+   "diameter": 0.001,
+   "material": "cord",
+   "damping": 0.004,
+   "pretension": [
+    1.5946,
+    1.1647
+   ],
+   "nodes": [
+    {
+     "type": "end",
+     "body": "LoadB",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "wrap",
+     "body": "Smooth",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "radius": 0.01
+    },
+    {
+     "type": "end",
+     "body": "TailB",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 0.3,
+  "output_rate": 100
+ }
 }
 ```
 
@@ -481,45 +841,208 @@ says more about meshes and guides).
 
 ```json
 {
-  "involve_scene": 3,
-  "mesh_deflection": 1e-6,
-  "bodies": [
-    {"name": "Frame", "kind": "fixed", "mesh": "frame.stl",
-     "guides": [
-       {"kind": "face", "name": "pad", "point": [0.175, 0, 0.1086603],
-        "normal": [0, 0, -1], "u": [1, 0, 0],
-        "u0": -0.025, "u1": 0.025, "v0": -0.015, "v1": 0.015}
-     ]},
-    {"name": "Lever", "kind": "hinge", "mesh": "lever.stl",
-     "axis": [0, 1, 0], "mass": 0.5, "com": [0.1, 0, 0],
-     "inertia": [[3.3e-5, 0, 0], [0, 0.00168, 0], [0, 0, 0.00168]],
-     "guides": [
-       {"kind": "face", "name": "tip", "point": [0.2, 0, 0.01],
-        "normal": [0, 0, 1], "u": [1, 0, 0],
-        "u0": -0.02, "u1": 0, "v0": -0.01, "v1": 0.01}
-     ]},
-    {"name": "Weight", "kind": "slide", "position": [0.173205, 0, -0.1],
-     "axis": [0, 0, -1], "mass": 0.2}
-  ],
-  "drives": [
-    {"body": "Lever", "type": "motor", "stall_torque": 1.5,
-     "noload_speed": 6, "duty": [[0, -1], [1, -1]]}
-  ],
-  "scenario": {
-    "duration": 1.0, "output_rate": 100,
-    "stops": [{"body_a": "Frame", "face_a": "pad",
-               "body_b": "Lever", "face_b": "tip"}]
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "mesh": "frame.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "pad",
+     "point": [
+      0.175,
+      0,
+      0.1086603
+     ],
+     "normal": [
+      0,
+      0,
+      -1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.025,
+     "u1": 0.025,
+     "v0": -0.015,
+     "v1": 0.015
+    }
+   ]
   },
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "cord", "EA": 2000, "diameter": 0.001, "damping": 0.004,
-       "nodes": [
-         {"type": "end", "body": "Lever", "point": [0.2, 0, 0]},
-         {"type": "end", "body": "Weight", "point": [0, 0, 0]}
-       ]}
+  {
+   "name": "Lever",
+   "kind": "hinge",
+   "mesh": "lever.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.5,
+   "com": [
+    0.1,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     3.3e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     0.00168,
+     0
+    ],
+    [
+     0,
+     0,
+     0.00168
     ]
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "tip",
+     "point": [
+      0.2,
+      0,
+      0.01
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.02,
+     "u1": 0,
+     "v0": -0.01,
+     "v1": 0.01
+    }
+   ]
+  },
+  {
+   "name": "Weight",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.173205,
+    0,
+    -0.1
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.2,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
   }
+ ],
+ "drives": [
+  {
+   "body": "Lever",
+   "type": "motor",
+   "stall_torque": 1.5,
+   "noload_speed": 6,
+   "duty": [
+    [
+     0,
+     -1
+    ],
+    [
+     1,
+     -1
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "cords": [
+  {
+   "name": "cord",
+   "EA": 2000,
+   "diameter": 0.001,
+   "damping": 0.004,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Lever",
+     "point": [
+      0.2,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Weight",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "stops": [
+  {
+   "body_a": "Frame",
+   "face_a": "pad",
+   "body_b": "Lever",
+   "face_b": "tip"
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 1.0,
+  "output_rate": 100
+ },
+ "mesh_deflection": 1e-06
 }
 ```
 
@@ -621,30 +1144,120 @@ starts at rest.
 
 ```json
 {
-  "involve_scene": 3,
-  "bodies": [
-    {"name": "Drum", "kind": "driven", "axis": [0, 1, 0], "mass": 0.05},
-    {"name": "Weight", "kind": "slide", "position": [0.01, 0.006, -0.25],
-     "axis": [0, 0, -1], "mass": 0.3}
-  ],
-  "drives": [
-    {"body": "Drum", "type": "angle",
-     "angle": [[0, 0], [1.0, -12.566371], [1.5, -12.566371]]}
-  ],
-  "scenario": {"duration": 1.5, "output_rate": 100},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "cord", "EA": 2000, "diameter": 0.001, "damping": 0.004,
-       "pretension": 2.943,
-       "nodes": [
-         {"type": "drum", "body": "Drum", "point": [0, 0, 0],
-          "axis": [0, 1, 0], "radius": 0.01, "pitch": 0.002,
-          "wound": 12.566371},
-         {"type": "end", "body": "Weight", "point": [0, 0, 0]}
-       ]}
-    ]
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Drum",
+   "kind": "driven",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "axis": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "Weight",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.01,
+    0.006,
+    -0.25
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.3,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
   }
+ ],
+ "drives": [
+  {
+   "body": "Drum",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     1.0,
+     -12.566371
+    ],
+    [
+     1.5,
+     -12.566371
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "cords": [
+  {
+   "name": "cord",
+   "EA": 2000,
+   "diameter": 0.001,
+   "damping": 0.004,
+   "pretension": 2.943,
+   "nodes": [
+    {
+     "type": "drum",
+     "body": "Drum",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "radius": 0.01,
+     "pitch": 0.002,
+     "wound": 12.566371
+    },
+    {
+     "type": "end",
+     "body": "Weight",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 1.5,
+  "output_rate": 100
+ }
 }
 ```
 
@@ -705,33 +1318,163 @@ both joints given by tables neither needs an `inertia`.
 
 ```json
 {
-  "involve_scene": 3,
-  "bodies": [
-    {"name": "Upper", "kind": "driven", "axis": [0, 1, 0],
-     "mass": 0.4, "com": [0.15, 0, 0]},
-    {"name": "Fore", "kind": "driven", "parent": "Upper",
-     "position": [0.3, 0, 0], "axis": [0, 1, 0],
-     "mass": 0.25, "com": [0.125, 0, 0]},
-    {"name": "Load", "kind": "slide", "position": [0.476314, 0, -0.2],
-     "axis": [0, 0, -1], "mass": 0.2}
-  ],
-  "drives": [
-    {"body": "Upper", "type": "angle",
-     "angle": [[0, 0], [0.5, -0.523599], [1.5, -0.523599]]},
-    {"body": "Fore", "type": "angle",
-     "angle": [[0, 0], [0.5, 1.047198], [1.5, 1.047198]]}
-  ],
-  "scenario": {"duration": 1.5, "output_rate": 100},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "cord", "EA": 2000, "diameter": 0.001, "damping": 0.004,
-       "nodes": [
-         {"type": "end", "body": "Fore", "point": [0.25, 0, 0]},
-         {"type": "end", "body": "Load", "point": [0, 0, 0]}
-       ]}
-    ]
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Upper",
+   "kind": "driven",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.4,
+   "com": [
+    0.15,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "Fore",
+   "kind": "driven",
+   "material": "default",
+   "position": [
+    0.3,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.25,
+   "com": [
+    0.125,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "parent": "Upper"
+  },
+  {
+   "name": "Load",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.476314,
+    0,
+    -0.2
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.2,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
   }
+ ],
+ "drives": [
+  {
+   "body": "Upper",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     0.5,
+     -0.523599
+    ],
+    [
+     1.5,
+     -0.523599
+    ]
+   ],
+   "stall_fraction": 0.05
+  },
+  {
+   "body": "Fore",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     0.5,
+     1.047198
+    ],
+    [
+     1.5,
+     1.047198
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "cords": [
+  {
+   "name": "cord",
+   "EA": 2000,
+   "diameter": 0.001,
+   "damping": 0.004,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Fore",
+     "point": [
+      0.25,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Load",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 1.5,
+  "output_rate": 100
+ }
 }
 ```
 
@@ -816,34 +1559,138 @@ is thrown away after each run), accept the finding instead: an entry in
 
 ```json
 {
-  "involve_scene": 3,
-  "design_check": true,
-  "acknowledged": [
-    {"region": "bend_radius:lift/node 1",
-     "reason": "a test rig: the cord is replaced after each run"}
-  ],
-  "bodies": [
-    {"name": "Sheave", "kind": "fixed", "position": [0, 0, 0.3]},
-    {"name": "Hand", "kind": "slide", "position": [-0.004, 0, 0],
-     "axis": [0, 0, -1], "mass": 0.1},
-    {"name": "Weight", "kind": "slide", "position": [0.004, 0, 0],
-     "axis": [0, 0, -1], "mass": 0.5}
-  ],
-  "drives": [{"body": "Hand", "type": "velocity", "velocity": 0.1}],
-  "scenario": {"duration": 1.0, "output_rate": 100},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "lift", "EA": 2000, "diameter": 0.001, "damping": 0.004,
-       "pretension": 4.905, "min_bend_radius": 0.006,
-       "nodes": [
-         {"type": "end", "body": "Hand", "point": [0, 0, 0]},
-         {"type": "wrap", "body": "Sheave", "point": [0, 0, 0],
-          "axis": [0, 1, 0], "radius": 0.004},
-         {"type": "end", "body": "Weight", "point": [0, 0, 0]}
-       ]}
-    ]
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Sheave",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0.3
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Hand",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    -0.004,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "name": "Weight",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.004,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.5,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
   }
+ ],
+ "drives": [
+  {
+   "body": "Hand",
+   "type": "velocity",
+   "velocity": 0.1,
+   "stall_fraction": 0.05
+  }
+ ],
+ "cords": [
+  {
+   "name": "lift",
+   "EA": 2000,
+   "diameter": 0.001,
+   "damping": 0.004,
+   "pretension": 4.905,
+   "min_bend_radius": 0.006,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Hand",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "wrap",
+     "body": "Sheave",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "radius": 0.004
+    },
+    {
+     "type": "end",
+     "body": "Weight",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 1.0,
+  "output_rate": 100
+ },
+ "design_check": true,
+ "acknowledged": [
+  {
+   "region": "bend_radius:lift/node 1",
+   "reason": "a test rig: the cord is replaced after each run"
+  }
+ ]
 }
 ```
 
@@ -941,34 +1788,151 @@ friction (and a circumference to the cord's length).
 
 ```json
 {
-  "involve_scene": 3,
-  "mesh_deflection": 5e-6,
-  "friction": [["cord", "steel", 0.1]],
-  "bodies": [
-    {"name": "Post", "kind": "fixed", "material": "steel", "mesh": "post.stl",
-     "guides": [
-       {"kind": "cylinder", "name": "bar", "point": [0, 0, 0],
-        "axis": [0, 1, 0], "radius": 0.015, "z0": -0.005, "z1": 0.005}
-     ]},
-    {"name": "Load", "kind": "slide", "position": [-0.0155, 0, -0.2],
-     "axis": [0, 0, -1], "mass": 0.2},
-    {"name": "Tail", "kind": "slide", "position": [0.0155, 0, -0.2],
-     "axis": [0, 0, -1], "mass": 0.1}
-  ],
-  "scenario": {"duration": 0.3, "output_rate": 100},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "rope", "EA": 2000, "diameter": 0.001, "material": "cord",
-       "damping": 0.004,
-       "nodes": [
-         {"type": "end", "body": "Load", "point": [0, 0, 0]},
-         {"type": "wrap", "body": "Post", "point": [0, 0, 0],
-          "axis": [0, 1, 0], "radius": 0.0155, "turns": 1},
-         {"type": "end", "body": "Tail", "point": [0, 0, 0]}
-       ]}
-    ]
+ "involve_scene": 19,
+ "friction": [
+  [
+   "cord",
+   "steel",
+   0.1
+  ]
+ ],
+ "bodies": [
+  {
+   "name": "Post",
+   "kind": "fixed",
+   "mesh": "post.stl",
+   "material": "steel",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "guides": [
+    {
+     "kind": "cylinder",
+     "name": "bar",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "radius": 0.015,
+     "z0": -0.005,
+     "z1": 0.005
+    }
+   ]
+  },
+  {
+   "name": "Load",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    -0.0155,
+    0,
+    -0.2
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.2,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "name": "Tail",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.0155,
+    0,
+    -0.2
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
   }
+ ],
+ "cords": [
+  {
+   "name": "rope",
+   "EA": 2000,
+   "diameter": 0.001,
+   "material": "cord",
+   "damping": 0.004,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Load",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "wrap",
+     "body": "Post",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "radius": 0.0155,
+     "turns": 1
+    },
+    {
+     "type": "end",
+     "body": "Tail",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 0.3,
+  "output_rate": 100
+ },
+ "mesh_deflection": 5e-06
 }
 ```
 
@@ -1220,57 +2184,273 @@ catches it again as it falls back, and the pair settles (`model.md`,
 
 ```json
 {
-  "involve_scene": 3,
-  "mesh_deflection": 1e-6,
-  "bodies": [
-    {"name": "Sheave", "kind": "fixed"},
-    {"name": "Car", "kind": "slide", "mesh": "car.stl", "position": [-0.02, 0, -0.3],
-     "axis": [0, 0, -1], "mass": 1.5,
-     "guides": [
-       {"kind": "face", "name": "bottom", "point": [0, 0, -0.04],
-        "normal": [0, 0, -1], "u": [1, 0, 0],
-        "u0": -0.015, "u1": 0.015, "v0": -0.015, "v1": 0.015}
-     ]},
-    {"name": "Counterweight", "kind": "slide", "mesh": "counterweight.stl",
-     "position": [0.02, 0, -0.3], "axis": [0, 0, 1], "mass": 1.2,
-     "guides": [
-       {"kind": "face", "name": "top", "point": [0, 0.01, 0.04],
-        "normal": [0, 0, 1], "u": [1, 0, 0],
-        "u0": -0.015, "u1": 0.015, "v0": -0.005, "v1": 0.005}
-     ]},
-    {"name": "Buffer", "kind": "fixed", "mesh": "buffer.stl", "position": [-0.02, 0, -0.39],
-     "guides": [
-       {"kind": "face", "name": "top", "point": [0, 0, 0],
-        "normal": [0, 0, 1], "u": [1, 0, 0],
-        "u0": -0.015, "u1": 0.015, "v0": -0.015, "v1": 0.015}
-     ]},
-    {"name": "Bracket", "kind": "fixed", "mesh": "bracket.stl", "position": [0.02, 0.01, -0.17],
-     "guides": [
-       {"kind": "face", "name": "under", "point": [0, 0, 0],
-        "normal": [0, 0, -1], "u": [1, 0, 0],
-        "u0": -0.015, "u1": 0.015, "v0": -0.005, "v1": 0.005}
-     ]}
-  ],
-  "scenario": {
-    "duration": 3.0, "output_rate": 100,
-    "stops": [
-      {"body_a": "Buffer", "face_a": "top", "body_b": "Car", "face_b": "bottom"},
-      {"body_a": "Bracket", "face_a": "under", "body_b": "Counterweight", "face_b": "top"}
-    ]
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Sheave",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
   },
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "cord", "EA": 4000, "diameter": 0.002, "damping": 0.004,
-       "pretension": 13.08,
-       "nodes": [
-         {"type": "end", "body": "Car", "point": [0, 0, 0.04]},
-         {"type": "wrap", "body": "Sheave", "point": [0, 0, 0],
-          "axis": [0, 1, 0], "radius": 0.02},
-         {"type": "end", "body": "Counterweight", "point": [0, 0, 0.04]}
-       ]}
-    ]
+  {
+   "name": "Car",
+   "kind": "slide",
+   "mesh": "car.stl",
+   "material": "default",
+   "position": [
+    -0.02,
+    0,
+    -0.3
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 1.5,
+   "axis": [
+    0,
+    0,
+    -1
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "bottom",
+     "point": [
+      0,
+      0,
+      -0.04
+     ],
+     "normal": [
+      0,
+      0,
+      -1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.015,
+     "u1": 0.015,
+     "v0": -0.015,
+     "v1": 0.015
+    }
+   ]
+  },
+  {
+   "name": "Counterweight",
+   "kind": "slide",
+   "mesh": "counterweight.stl",
+   "material": "default",
+   "position": [
+    0.02,
+    0,
+    -0.3
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 1.2,
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "top",
+     "point": [
+      0,
+      0.01,
+      0.04
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.015,
+     "u1": 0.015,
+     "v0": -0.005,
+     "v1": 0.005
+    }
+   ]
+  },
+  {
+   "name": "Buffer",
+   "kind": "fixed",
+   "mesh": "buffer.stl",
+   "material": "default",
+   "position": [
+    -0.02,
+    0,
+    -0.39
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "top",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.015,
+     "u1": 0.015,
+     "v0": -0.015,
+     "v1": 0.015
+    }
+   ]
+  },
+  {
+   "name": "Bracket",
+   "kind": "fixed",
+   "mesh": "bracket.stl",
+   "material": "default",
+   "position": [
+    0.02,
+    0.01,
+    -0.17
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "under",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      -1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.015,
+     "u1": 0.015,
+     "v0": -0.005,
+     "v1": 0.005
+    }
+   ]
   }
+ ],
+ "cords": [
+  {
+   "name": "cord",
+   "EA": 4000,
+   "diameter": 0.002,
+   "damping": 0.004,
+   "pretension": 13.08,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Car",
+     "point": [
+      0,
+      0,
+      0.04
+     ]
+    },
+    {
+     "type": "wrap",
+     "body": "Sheave",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "radius": 0.02
+    },
+    {
+     "type": "end",
+     "body": "Counterweight",
+     "point": [
+      0,
+      0,
+      0.04
+     ]
+    }
+   ]
+  }
+ ],
+ "stops": [
+  {
+   "body_a": "Buffer",
+   "face_a": "top",
+   "body_b": "Car",
+   "face_b": "bottom"
+  },
+  {
+   "body_a": "Bracket",
+   "face_a": "under",
+   "body_b": "Counterweight",
+   "face_b": "top"
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 3.0,
+  "output_rate": 100
+ },
+ "mesh_deflection": 1e-06
 }
 ```
 
@@ -1305,7 +2485,7 @@ Take the cord's `damping` out and the run still finishes, but the cord
 rings: over its last half second its tension still swings through 0.256
 N, within 0.001 N, so the numbers at rest can be read only as averages.
 Only the step's own damping settles it, and a larger step damps more: at
-a step of 0.001 s (`"settings": {"step": 0.001}` in `tendons`) and a
+a step of 0.001 s (`"solver": {"step": 0.001}`) and a
 `duration` of 20 s, from 19.5 s its tension moves by 0 within 0.00001
 N, and it carries 11.772 N within 0.0001 N.
 
@@ -1343,34 +2523,138 @@ spring (`outputs.md`).
 
 ```json
 {
-  "involve_scene": 4,
-  "design_check": true,
-  "bodies": [
-    {"name": "Frame", "kind": "fixed"},
-    {"name": "Carriage", "kind": "slide", "position": [0.04, 0, 0],
-     "axis": [1, 0, 0], "mass": 0.05},
-    {"name": "Hand", "kind": "slide", "position": [0.1, 0, 0],
-     "axis": [1, 0, 0], "mass": 0.1}
-  ],
-  "drives": [{"body": "Hand", "type": "velocity", "velocity": 0.02}],
-  "scenario": {"duration": 1.0, "output_rate": 100},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "pull", "EA": 2000, "diameter": 0.001, "damping": 0.004,
-       "pretension": 2,
-       "nodes": [
-         {"type": "end", "body": "Carriage", "point": [0, 0, 0]},
-         {"type": "end", "body": "Hand", "point": [0, 0, 0]}
-       ]}
-    ],
-    "springs": [
-      {"name": "return", "body_a": "Carriage", "point_a": [0, 0, 0],
-       "body_b": "Frame", "point_b": [0, 0, 0],
-       "stiffness": 200, "damping": 1, "preload": 2,
-       "min_length": 0.035, "max_length": 0.07}
-    ]
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Carriage",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.04,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "axis": [
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Hand",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.1,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "axis": [
+    1,
+    0,
+    0
+   ]
   }
+ ],
+ "drives": [
+  {
+   "body": "Hand",
+   "type": "velocity",
+   "velocity": 0.02,
+   "stall_fraction": 0.05
+  }
+ ],
+ "cords": [
+  {
+   "name": "pull",
+   "EA": 2000,
+   "diameter": 0.001,
+   "damping": 0.004,
+   "pretension": 2,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Carriage",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Hand",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "springs": [
+  {
+   "name": "return",
+   "body_a": "Carriage",
+   "point_a": [
+    0,
+    0,
+    0
+   ],
+   "body_b": "Frame",
+   "point_b": [
+    0,
+    0,
+    0
+   ],
+   "stiffness": 200,
+   "damping": 1,
+   "preload": 2,
+   "min_length": 0.035,
+   "max_length": 0.07
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 1.0,
+  "output_rate": 100
+ },
+ "design_check": true
 }
 ```
 
@@ -1453,38 +2737,163 @@ motor's torque line settle the run.
 
 ```json
 {
-  "involve_scene": 6,
-  "bodies": [
-    {"name": "Motor", "kind": "hinge", "axis": [0, 0, 1], "mass": 0.02,
-     "inertia": [[2e-7, 0, 0], [0, 2e-7, 0], [0, 0, 2e-7]]},
-    {"name": "Load", "kind": "slide", "position": [0, 0, -0.3],
-     "axis": [0, 0, -1], "mass": 1}
-  ],
-  "drives": [
-    {"body": "Motor", "type": "motor", "stall_torque": 0.005,
-     "noload_speed": 1000}
-  ],
-  "scenario": {"gravity": [0, 0, -9.81], "duration": 4, "output_rate": 100},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "a", "EA": 2000, "diameter": 0.001, "damping": 0.01,
-       "pretension": 4.905,
-       "nodes": [
-         {"type": "end", "body": "Motor", "point": [0.0005, 0, 0],
-          "twist": {"radius": 0.0005, "axis": [0, 0, 1]}},
-         {"type": "end", "body": "Load", "point": [0.0005, 0, 0]}
-       ]},
-      {"name": "b", "EA": 2000, "diameter": 0.001, "damping": 0.01,
-       "pretension": 4.905,
-       "nodes": [
-         {"type": "end", "body": "Motor", "point": [-0.0005, 0, 0],
-          "twist": {"radius": 0.0005, "axis": [0, 0, 1]}},
-         {"type": "end", "body": "Load", "point": [-0.0005, 0, 0]}
-       ]}
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Motor",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "inertia": [
+    [
+     2e-07,
+     0,
+     0
     ],
-    "settings": {"step": 0.0001}
+    [
+     0,
+     2e-07,
+     0
+    ],
+    [
+     0,
+     0,
+     2e-07
+    ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Load",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    -0.3
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 1,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
   }
+ ],
+ "drives": [
+  {
+   "body": "Motor",
+   "type": "motor",
+   "stall_torque": 0.005,
+   "noload_speed": 1000,
+   "stall_fraction": 0.05
+  }
+ ],
+ "cords": [
+  {
+   "name": "a",
+   "EA": 2000,
+   "diameter": 0.001,
+   "damping": 0.01,
+   "pretension": 4.905,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Motor",
+     "point": [
+      0.0005,
+      0,
+      0
+     ],
+     "twist": {
+      "radius": 0.0005,
+      "axis": [
+       0,
+       0,
+       1
+      ]
+     }
+    },
+    {
+     "type": "end",
+     "body": "Load",
+     "point": [
+      0.0005,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "b",
+   "EA": 2000,
+   "diameter": 0.001,
+   "damping": 0.01,
+   "pretension": 4.905,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Motor",
+     "point": [
+      -0.0005,
+      0,
+      0
+     ],
+     "twist": {
+      "radius": 0.0005,
+      "axis": [
+       0,
+       0,
+       1
+      ]
+     }
+    },
+    {
+     "type": "end",
+     "body": "Load",
+     "point": [
+      -0.0005,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 4,
+  "output_rate": 100
+ },
+ "solver": {
+  "step": 0.0001
+ }
 }
 ```
 
@@ -1561,31 +2970,134 @@ its `pretension`, 2.25 N, lays it at the stowed stretch, 1 + 2.25 / 15.
 
 ```json
 {
-  "involve_scene": 6,
-  "design_check": true,
-  "bodies": [
-    {"name": "Ring", "kind": "hinge", "axis": [0, 0, 1]},
-    {"name": "Tip", "kind": "slide", "position": [0, 0, 0.168],
-     "axis": [0, 0, 1]}
-  ],
-  "drives": [
-    {"body": "Ring", "type": "angle", "angle": [[0, 0], [1, -67.8584013]]},
-    {"body": "Tip", "type": "angle", "angle": [[0, 0], [1, 0.8816]]}
-  ],
-  "scenario": {"duration": 1, "output_rate": 100},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "sleeve", "EA": 15, "diameter": 0.0004, "pretension": 2.25,
-       "nodes": [
-         {"type": "end", "body": "Ring", "point": [0.0136743, 0, 0],
-          "twist": {"radius": 0.0136743, "turns": 10.8, "axis": [0, 0, 1],
-                    "max_stretch": 1.3}},
-         {"type": "end", "body": "Tip", "point": [0.0136743, 0, 0]}
-       ]}
-    ],
-    "settings": {"step": 0.0005}
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Ring",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Tip",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0.168
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ]
   }
+ ],
+ "drives": [
+  {
+   "body": "Ring",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     -67.8584013
+    ]
+   ],
+   "stall_fraction": 0.05
+  },
+  {
+   "body": "Tip",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0.8816
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "cords": [
+  {
+   "name": "sleeve",
+   "EA": 15,
+   "diameter": 0.0004,
+   "pretension": 2.25,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Ring",
+     "point": [
+      0.0136743,
+      0,
+      0
+     ],
+     "twist": {
+      "radius": 0.0136743,
+      "turns": 10.8,
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "max_stretch": 1.3
+     }
+    },
+    {
+     "type": "end",
+     "body": "Tip",
+     "point": [
+      0.0136743,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 1,
+  "output_rate": 100
+ },
+ "solver": {
+  "step": 0.0005
+ },
+ "design_check": true
 }
 ```
 
@@ -1686,111 +3198,676 @@ The fields:
 
 ```json
 {
-  "involve_scene": 7,
-  "design_check": true,
-  "mesh_deflection": 2e-6,
-  "friction": [["fabric", "stack", 0.3], ["thread", "stack", 0.3]],
-  "bodies": [
-    {"name": "Stack", "kind": "fixed", "material": "stack", "mesh": "core.stl",
-     "guides": [
-       {"kind": "cylinder", "name": "band", "point": [0, 0, 0], "axis": [0, 0, 1],
-        "radius": 0.0136743, "z0": 0, "z1": 0.43248}
-     ]},
-    {"name": "Ring", "kind": "hinge", "axis": [0, 0, 1]},
-    {"name": "Tip", "kind": "slide", "position": [0, 0, 0.168], "axis": [0, 0, 1]},
-    {"name": "Weight", "kind": "slide", "position": [0.1, 0, 0], "axis": [1, 0, -1],
-     "mass": 0.5},
-    {"name": "Counter", "kind": "slide", "position": [-0.3, 0, -0.2], "axis": [-1, 0, -1],
-     "mass": 0.2}
+ "involve_scene": 19,
+ "friction": [
+  [
+   "fabric",
+   "stack",
+   0.3
   ],
-  "drives": [
-    {"body": "Ring", "type": "angle", "angle": [[0, 0], [0.3, -20.3575204]]},
-    {"body": "Tip", "type": "angle", "angle": [[0, 0], [0.3, 0.26448]]}
-  ],
-  "scenario": {"gravity": [0, 0, -9.81], "duration": 0.3, "output_rate": 200},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "sleeve", "EA": 15, "diameter": 0.0004, "material": "fabric",
-       "pretension": 2.25,
-       "nodes": [
-         {"type": "end", "body": "Ring", "point": [0.0136743, 0, 0],
-          "twist": {"radius": 0.0136743, "axis": [0, 0, 1], "turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.00525],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.0105],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.01575],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.021],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.02625],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.0315],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.03675],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.042],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.04725],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.0525],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.05775],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.063],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.06825],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.0735],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.07875],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.084],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.08925],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.0945],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.09975],
-          "twist": {"turns": 0.3375},
-          "bears_on": [{"cable": "strings", "node": 1}]},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.105],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.11025],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.1155],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.12075],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.126],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.13125],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.1365],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.14175],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.147],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.15225],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.1575],
-          "twist": {"turns": 0.3375}},
-         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.16275],
-          "twist": {"turns": 0.3375}},
-         {"type": "end", "body": "Tip", "point": [0.0136743, 0, 0]}
-       ]},
-      {"name": "strings", "EA": 2000, "diameter": 0.001, "material": "thread",
-       "pretension": [2.7089002, 1.6909725],
-       "nodes": [
-         {"type": "end", "body": "Weight", "point": [0, 0, 0]},
-         {"type": "via", "body": "Stack", "point": [0, 0, 0.1]},
-         {"type": "end", "body": "Counter", "point": [0, 0, 0]}
-       ]}
-    ],
-    "settings": {"step": 0.0005, "route_check": false}
+  [
+   "thread",
+   "stack",
+   0.3
+  ]
+ ],
+ "bodies": [
+  {
+   "name": "Stack",
+   "kind": "fixed",
+   "mesh": "core.stl",
+   "material": "stack",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "guides": [
+    {
+     "kind": "cylinder",
+     "name": "band",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "radius": 0.0136743,
+     "z0": 0,
+     "z1": 0.43248
+    }
+   ]
+  },
+  {
+   "name": "Ring",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Tip",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0.168
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Weight",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.1,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.5,
+   "axis": [
+    1,
+    0,
+    -1
+   ]
+  },
+  {
+   "name": "Counter",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    -0.3,
+    0,
+    -0.2
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.2,
+   "axis": [
+    -1,
+    0,
+    -1
+   ]
   }
+ ],
+ "drives": [
+  {
+   "body": "Ring",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     0.3,
+     -20.3575204
+    ]
+   ],
+   "stall_fraction": 0.05
+  },
+  {
+   "body": "Tip",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     0.3,
+     0.26448
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "cords": [
+  {
+   "name": "sleeve",
+   "EA": 15,
+   "diameter": 0.0004,
+   "material": "fabric",
+   "pretension": 2.25,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Ring",
+     "point": [
+      0.0136743,
+      0,
+      0
+     ],
+     "twist": {
+      "radius": 0.0136743,
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.00525
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.0105
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.01575
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.021
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.02625
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.0315
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.03675
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.042
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.04725
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.0525
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.05775
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.063
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.06825
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.0735
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.07875
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.084
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.08925
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.0945
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.09975
+     ],
+     "twist": {
+      "turns": 0.3375
+     },
+     "bears_on": [
+      {
+       "cable": "strings",
+       "node": 1
+      }
+     ]
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.105
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.11025
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.1155
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.12075
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.126
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.13125
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.1365
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.14175
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.147
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.15225
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.1575
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Stack",
+     "guide": "band",
+     "point": [
+      0.0136743,
+      0,
+      0.16275
+     ],
+     "twist": {
+      "turns": 0.3375
+     }
+    },
+    {
+     "type": "end",
+     "body": "Tip",
+     "point": [
+      0.0136743,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "strings",
+   "EA": 2000,
+   "diameter": 0.001,
+   "material": "thread",
+   "pretension": [
+    2.7089002,
+    1.6909725
+   ],
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Weight",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "via",
+     "body": "Stack",
+     "point": [
+      0,
+      0,
+      0.1
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Counter",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 0.3,
+  "output_rate": 200
+ },
+ "solver": {
+  "step": 0.0005,
+  "route_check": false
+ },
+ "mesh_deflection": 2e-06,
+ "design_check": true
 }
 ```
 
@@ -1850,9 +3927,9 @@ the drum's radius (`pitch_radius_a` alone, a rack's form): a rope that
 does not stretch lifts its load the drum's radius a radian, as a rack
 does. A cord on a `drum` node would wind it too, with its stretch, and
 a stiff cord's ring would be in every reading here. A slack `stay`
-joins two fixed bodies and carries nothing: a scene needed a cord
-before 2.0.0, and this one still carries it ("What every scene
-needs"). A scene with a coupling is version 8 of the format
+joined two fixed bodies and carried nothing: a scene needed a cord
+before 2.0.0, and `involve migrate` dropped this one's, with the bodies
+only it named ("What every scene needs"). A scene with a coupling is version 8 of the format
 (`scene-format.md`). The run writes each coupling's torque or force,
 its backlash's coordinate and its loss, `coupling_force`, `coupling_d`
 and `coupling_loss`, a column a coupling (`outputs.md`).
@@ -1861,40 +3938,190 @@ and `coupling_loss`, a column a coupling (`outputs.md`).
 
 ```json
 {
-  "involve_scene": 8,
-  "bodies": [
-    {"name": "Frame", "kind": "fixed"},
-    {"name": "Bracket", "kind": "fixed", "position": [0, 0.1, 0]},
-    {"name": "Motor", "kind": "hinge", "position": [0, 0, 0.3], "axis": [1, 0, 0],
-     "mass": 0.02, "inertia": [[2e-7, 0, 0], [0, 2e-7, 0], [0, 0, 2e-7]]},
-    {"name": "Layshaft", "kind": "hinge", "position": [0, 0.025, 0.3], "axis": [1, 0, 0],
-     "mass": 0.02, "inertia": [[4e-6, 0, 0], [0, 3e-6, 0], [0, 0, 3e-6]]},
-    {"name": "Drum", "kind": "hinge", "position": [0, 0.05, 0.3], "axis": [1, 0, 0],
-     "mass": 0.05, "inertia": [[1.6e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]},
-    {"name": "Load", "kind": "slide", "position": [0, 0.06, 0.2], "axis": [0, 0, 1],
-     "mass": 1}
-  ],
-  "drives": [
-    {"body": "Motor", "type": "motor", "stall_torque": 0.02, "noload_speed": 1000}
-  ],
-  "scenario": {"gravity": [0, 0, -9.81], "duration": 1, "output_rate": 100},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "stay", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-       "nodes": [
-         {"type": "end", "body": "Frame", "point": [0, 0, 0]},
-         {"type": "end", "body": "Bracket", "point": [0, 0, 0]}
-       ]}
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Motor",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0.3
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "inertia": [
+    [
+     2e-07,
+     0,
+     0
     ],
-    "couplings": [
-      {"name": "first", "body_a": "Motor", "body_b": "Layshaft",
-       "pitch_radius_a": 0.005, "pitch_radius_b": 0.02, "efficiency": 0.9},
-      {"name": "second", "body_a": "Layshaft", "body_b": "Drum",
-       "pitch_radius_a": 0.005, "pitch_radius_b": 0.02, "efficiency": 0.9},
-      {"name": "rope", "body_a": "Drum", "body_b": "Load", "pitch_radius_a": 0.01}
+    [
+     0,
+     2e-07,
+     0
+    ],
+    [
+     0,
+     0,
+     2e-07
     ]
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Layshaft",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0,
+    0.025,
+    0.3
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "inertia": [
+    [
+     4e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     3e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     3e-06
+    ]
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Drum",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0,
+    0.05,
+    0.3
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "inertia": [
+    [
+     1.6e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-05,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-05
+    ]
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Load",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0,
+    0.06,
+    0.2
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 1,
+   "axis": [
+    0,
+    0,
+    1
+   ]
   }
+ ],
+ "drives": [
+  {
+   "body": "Motor",
+   "type": "motor",
+   "stall_torque": 0.02,
+   "noload_speed": 1000,
+   "stall_fraction": 0.05
+  }
+ ],
+ "couplings": [
+  {
+   "name": "first",
+   "body_a": "Motor",
+   "body_b": "Layshaft",
+   "pitch_radius_a": 0.005,
+   "pitch_radius_b": 0.02,
+   "efficiency": 0.9
+  },
+  {
+   "name": "second",
+   "body_a": "Layshaft",
+   "body_b": "Drum",
+   "pitch_radius_a": 0.005,
+   "pitch_radius_b": 0.02,
+   "efficiency": 0.9
+  },
+  {
+   "name": "rope",
+   "body_a": "Drum",
+   "body_b": "Load",
+   "pitch_radius_a": 0.01
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 1,
+  "output_rate": 100
+ }
 }
 ```
 
@@ -1958,9 +4185,9 @@ crank's tip meets a circle of the rocker's about its pivot; the reader
 refuses a pin drawn open and moves no body to close it. The motor is a
 `drives` entry of type `motor` on the crank, and the load a
 `scenario.loads` entry at the pin's point on the rocker. A slack `stay`
-joins two fixed bodies and carries nothing: a scene needed a cord
-before 2.0.0, and this one still carries it ("What every scene
-needs"). A scene with a pin is version 9 of the format
+joined two fixed bodies and carried nothing: a scene needed a cord
+before 2.0.0, and `involve migrate` dropped this one's, with the bodies
+only it named ("What every scene needs"). A scene with a pin is version 9 of the format
 (`scene-format.md`). The run writes the pin's force on its `body_a` in
 the world, `pin_force`, and its two components across its axis,
 `pin_reaction` (`outputs.md`).
@@ -1969,44 +4196,206 @@ the world, `pin_force`, and its two components across its axis,
 
 ```json
 {
-  "involve_scene": 9,
-  "bodies": [
-    {"name": "Frame", "kind": "fixed"},
-    {"name": "Bracket", "kind": "fixed", "position": [0, 0.1, 0]},
-    {"name": "Crank", "kind": "hinge", "axis": [0, 0, 1],
-     "mass": 0.01, "com": [0.015, 0, 0],
-     "inertia": [[1e-6, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]},
-    {"name": "Coupler", "kind": "hinge", "parent": "Crank", "position": [0.03, 0, 0],
-     "axis": [0, 0, 1], "mass": 0.02, "com": [0.03357142857142857, 0.02996596709057576, 0],
-     "inertia": [[1.35e-5, 0, 0], [0, 1.35e-5, 0], [0, 0, 1.35e-5]]},
-    {"name": "Rocker", "kind": "hinge", "position": [0.1, 0, 0], "axis": [0, 0, 1],
-     "mass": 0.015, "com": [-0.0014285714285714284, 0.02996596709057576, 0],
-     "inertia": [[4.5e-6, 0, 0], [0, 4.5e-6, 0], [0, 0, 4.5e-6]]}
-  ],
-  "drives": [
-    {"body": "Crank", "type": "motor", "stall_torque": 10, "noload_speed": 3}
-  ],
-  "scenario": {"gravity": [0, 0, -9.81], "duration": 5, "output_rate": 1000,
-    "loads": [
-      {"body": "Rocker", "point": [-0.002857142857142857, 0.05993193418115152, 0],
-       "force": [[0, -5, 0, 0], [5, -5, 0, 0]]}
-    ]},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "stay", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-       "nodes": [
-         {"type": "end", "body": "Frame", "point": [0, 0, 0]},
-         {"type": "end", "body": "Bracket", "point": [0, 0, 0]}
-       ]}
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Crank",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "com": [
+    0.015,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     1e-06,
+     0,
+     0
     ],
-    "pins": [
-      {"name": "rocker_pin", "body_a": "Coupler",
-       "point_a": [0.06714285714285714, 0.05993193418115152, 0],
-       "body_b": "Rocker", "point_b": [-0.002857142857142857, 0.05993193418115152, 0],
-       "axis": [0, 0, 1]}
+    [
+     0,
+     1e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-06
     ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Coupler",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.03,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "com": [
+    0.03357142857142857,
+    0.02996596709057576,
+    0
+   ],
+   "inertia": [
+    [
+     1.35e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     1.35e-05,
+     0
+    ],
+    [
+     0,
+     0,
+     1.35e-05
+    ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "parent": "Crank"
+  },
+  {
+   "name": "Rocker",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.1,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.015,
+   "com": [
+    -0.0014285714285714284,
+    0.02996596709057576,
+    0
+   ],
+   "inertia": [
+    [
+     4.5e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     4.5e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     4.5e-06
+    ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ]
   }
+ ],
+ "drives": [
+  {
+   "body": "Crank",
+   "type": "motor",
+   "stall_torque": 10,
+   "noload_speed": 3,
+   "stall_fraction": 0.05
+  }
+ ],
+ "pins": [
+  {
+   "name": "rocker_pin",
+   "body_a": "Coupler",
+   "point_a": [
+    0.06714285714285714,
+    0.05993193418115152,
+    0
+   ],
+   "body_b": "Rocker",
+   "point_b": [
+    -0.002857142857142857,
+    0.05993193418115152,
+    0
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  }
+ ],
+ "loads": [
+  {
+   "body": "Rocker",
+   "point": [
+    -0.002857142857142857,
+    0.05993193418115152,
+    0
+   ],
+   "force": [
+    [
+     0,
+     -5,
+     0,
+     0
+    ],
+    [
+     5,
+     -5,
+     0,
+     0
+    ]
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 5,
+  "output_rate": 1000
+ }
 }
 ```
 
@@ -2059,9 +4448,9 @@ torque turns the screw, its speed is the screw's rate of turn, and its
 that names the lid's `joint` instead of two points: its `stiffness` in
 N m/rad, its `damping` and its `rest`, the angle at which it holds no
 moment (a `preload` instead gives its moment at the scene's pose). A
-slack `stay` joins two fixed bodies and carries nothing: a scene needed
-a cord before 2.0.0, and this one still carries it ("What every scene
-needs"). A scene with a screw or a joint spring is version 10
+slack `stay` joined two fixed bodies and carried nothing: a scene needed
+a cord before 2.0.0, and `involve migrate` dropped this one's, with the
+bodies only it named ("What every scene needs"). A scene with a screw or a joint spring is version 10
 of the format (`scene-format.md`). The run writes the screw's turn and
 its thread's friction torque, `screw_turn` and `screw_torque`, and the
 joint spring's moment and angle, `joint_spring_moment` and
@@ -2071,38 +4460,142 @@ joint spring's moment and angle, `joint_spring_moment` and
 
 ```json
 {
-  "involve_scene": 10,
-  "bodies": [
-    {"name": "Frame", "kind": "fixed"},
-    {"name": "Bracket", "kind": "fixed", "position": [0, 0.1, 0]},
-    {"name": "Platform", "kind": "screw", "position": [0, 0, 0.05], "axis": [0, 0, 1],
-     "pitch": 0.002, "hand": "right", "mass": 1,
-     "inertia": [[2e-4, 0, 0], [0, 2e-4, 0], [0, 0, 1e-5]]},
-    {"name": "Lid", "kind": "hinge", "position": [0.1, 0, 0.05], "axis": [0, -1, 0],
-     "mass": 0.1, "com": [0.08, 0, 0],
-     "inertia": [[1e-5, 0, 0], [0, 1e-4, 0], [0, 0, 1e-4]]}
-  ],
-  "drives": [
-    {"body": "Platform", "type": "motor", "stall_torque": 0.1, "noload_speed": 20,
-     "duty": [[0, 1], [2, 1], [2.01, 0]]}
-  ],
-  "scenario": {"gravity": [0, 0, -9.81], "duration": 4, "output_rate": 100},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "stay", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-       "nodes": [
-         {"type": "end", "body": "Frame", "point": [0, 0, 0]},
-         {"type": "end", "body": "Bracket", "point": [0, 0, 0]}
-       ]}
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Platform",
+   "kind": "screw",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0.05
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 1,
+   "inertia": [
+    [
+     0.0002,
+     0,
+     0
     ],
-    "joints": [
-      {"body": "Platform", "mu": 0.2, "radius": 0.004}
+    [
+     0,
+     0.0002,
+     0
     ],
-    "springs": [
-      {"name": "lid_spring", "joint": "Lid", "stiffness": 0.2, "damping": 0.02, "rest": 1.2}
+    [
+     0,
+     0,
+     1e-05
     ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "pitch": 0.002,
+   "hand": "right"
+  },
+  {
+   "name": "Lid",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.1,
+    0,
+    0.05
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "com": [
+    0.08,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     1e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     0.0001,
+     0
+    ],
+    [
+     0,
+     0,
+     0.0001
+    ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ]
   }
+ ],
+ "drives": [
+  {
+   "body": "Platform",
+   "type": "motor",
+   "stall_torque": 0.1,
+   "noload_speed": 20,
+   "duty": [
+    [
+     0,
+     1
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     2.01,
+     0
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "joints": [
+  {
+   "body": "Platform",
+   "mu": 0.2,
+   "radius": 0.004
+  }
+ ],
+ "springs": [
+  {
+   "name": "lid_spring",
+   "joint": "Lid",
+   "stiffness": 0.2,
+   "damping": 0.02,
+   "rest": 1.2
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 4,
+  "output_rate": 100
+ }
 }
 ```
 
@@ -2169,60 +4662,280 @@ and its `contact_close` and `contact_open` events.
 
 ```json
 {
-  "involve_scene": 11,
-  "mesh_deflection": 1e-6,
-  "bodies": [
-    {"name": "Frame", "kind": "fixed", "mesh": "frame.stl",
-     "guides": [
-       {"kind": "face", "name": "seat", "point": [0.0045, 0, 0.014],
-        "normal": [-1, 0, 0], "u": [0, 0, 1],
-        "u0": -0.002, "u1": 0.002, "v0": -0.005, "v1": 0.005}
-     ]},
-    {"name": "Hook", "kind": "hinge", "mesh": "hook.stl", "position": [0.002, 0, 0.01],
-     "axis": [0, -1, 0], "mass": 0.0056, "com": [0.00016, 0, -0.0027],
-     "inertia": [[1.8e-7, 0, -1.1e-8], [0, 1.4e-7, 0], [-1.1e-8, 0, 6e-8]],
-     "guides": [
-       {"kind": "face", "name": "tooth", "point": [-0.002, 0, -0.01],
-        "normal": [0, 0, -1], "u": [1, 0, 0],
-        "u0": -0.002, "u1": 0.0045, "v0": -0.005, "v1": 0.005},
-       {"kind": "face", "name": "back", "point": [0.0025, 0, 0.004],
-        "normal": [1, 0, 0], "u": [0, 0, 1],
-        "u0": -0.002, "u1": 0.002, "v0": -0.005, "v1": 0.005}
-     ]},
-    {"name": "Lid", "kind": "hinge", "mesh": "lid.stl", "position": [-0.1, 0, 0],
-     "axis": [0, -1, 0], "mass": 0.0486, "com": [0.05, 0, -0.0015],
-     "inertia": [[1.462e-5, 0, 0], [0, 4.054e-5, 0], [0, 0, 5.508e-5]],
-     "guides": [
-       {"kind": "face", "name": "nose", "point": [0.1, 0, 0],
-        "normal": [0, 0, 1], "u": [1, 0, 0],
-        "u0": -0.004, "u1": 0, "v0": -0.005, "v1": 0.005}
-     ]},
-    {"name": "Anchor", "kind": "fixed", "position": [0, 0.1, 0]}
-  ],
-  "drives": [
-    {"body": "Hook", "type": "motor", "stall_torque": 0.1, "noload_speed": 20,
-     "duty": [[0, 0], [0.8, 0.8], [1.5, 0.8]]}
-  ],
-  "scenario": {
-    "gravity": [0, 0, -9.81], "duration": 1.5, "output_rate": 1000,
-    "stops": [{"body_a": "Frame", "face_a": "seat", "body_b": "Hook", "face_b": "back"}],
-    "contacts": [{"name": "catch", "body_a": "Lid", "guide_a": "nose",
-                  "body_b": "Hook", "guide_b": "tooth", "mu": 0.2}]
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "mesh": "frame.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "seat",
+     "point": [
+      0.0045,
+      0,
+      0.014
+     ],
+     "normal": [
+      -1,
+      0,
+      0
+     ],
+     "u": [
+      0,
+      0,
+      1
+     ],
+     "u0": -0.002,
+     "u1": 0.002,
+     "v0": -0.005,
+     "v1": 0.005
+    }
+   ]
   },
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "stay", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-       "nodes": [
-         {"type": "end", "body": "Frame", "point": [0, 0, -0.1]},
-         {"type": "end", "body": "Anchor", "point": [0, 0, -0.1]}
-       ]}
+  {
+   "name": "Hook",
+   "kind": "hinge",
+   "mesh": "hook.stl",
+   "material": "default",
+   "position": [
+    0.002,
+    0,
+    0.01
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.0056,
+   "com": [
+    0.00016,
+    0,
+    -0.0027
+   ],
+   "inertia": [
+    [
+     1.8e-07,
+     0,
+     -1.1e-08
     ],
-    "springs": [
-      {"name": "hook_spring", "joint": "Hook", "stiffness": 0.08, "rest": -0.1},
-      {"name": "lid_spring", "joint": "Lid", "stiffness": 0.5, "damping": 0.02, "rest": 1.5}
+    [
+     0,
+     1.4e-07,
+     0
+    ],
+    [
+     -1.1e-08,
+     0,
+     6e-08
     ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "tooth",
+     "point": [
+      -0.002,
+      0,
+      -0.01
+     ],
+     "normal": [
+      0,
+      0,
+      -1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.002,
+     "u1": 0.0045,
+     "v0": -0.005,
+     "v1": 0.005
+    },
+    {
+     "kind": "face",
+     "name": "back",
+     "point": [
+      0.0025,
+      0,
+      0.004
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ],
+     "u": [
+      0,
+      0,
+      1
+     ],
+     "u0": -0.002,
+     "u1": 0.002,
+     "v0": -0.005,
+     "v1": 0.005
+    }
+   ]
+  },
+  {
+   "name": "Lid",
+   "kind": "hinge",
+   "mesh": "lid.stl",
+   "material": "default",
+   "position": [
+    -0.1,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.0486,
+   "com": [
+    0.05,
+    0,
+    -0.0015
+   ],
+   "inertia": [
+    [
+     1.462e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     4.054e-05,
+     0
+    ],
+    [
+     0,
+     0,
+     5.508e-05
+    ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "nose",
+     "point": [
+      0.1,
+      0,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.004,
+     "u1": 0,
+     "v0": -0.005,
+     "v1": 0.005
+    }
+   ]
   }
+ ],
+ "drives": [
+  {
+   "body": "Hook",
+   "type": "motor",
+   "stall_torque": 0.1,
+   "noload_speed": 20,
+   "duty": [
+    [
+     0,
+     0
+    ],
+    [
+     0.8,
+     0.8
+    ],
+    [
+     1.5,
+     0.8
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "springs": [
+  {
+   "name": "hook_spring",
+   "joint": "Hook",
+   "stiffness": 0.08,
+   "rest": -0.1
+  },
+  {
+   "name": "lid_spring",
+   "joint": "Lid",
+   "stiffness": 0.5,
+   "damping": 0.02,
+   "rest": 1.5
+  }
+ ],
+ "stops": [
+  {
+   "body_a": "Frame",
+   "face_a": "seat",
+   "body_b": "Hook",
+   "face_b": "back"
+  }
+ ],
+ "contacts": [
+  {
+   "name": "catch",
+   "body_a": "Lid",
+   "guide_a": "nose",
+   "body_b": "Hook",
+   "guide_b": "tooth",
+   "mu": 0.2
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 1.5,
+  "output_rate": 1000
+ },
+ "mesh_deflection": 1e-06
 }
 ```
 
@@ -2285,61 +4998,300 @@ its gap and its opens and closes so far, `law_force`, `law_reaction`,
 
 ```json
 {
-  "involve_scene": 12,
-  "bodies": [
-    {"name": "Frame", "kind": "fixed"},
-    {"name": "Bracket", "kind": "fixed", "position": [0, 0.1, 0]},
-    {"name": "Cam", "kind": "hinge", "axis": [0, -1, 0], "mass": 0.03,
-     "inertia": [[1e-5, 0, 0], [0, 2e-5, 0], [0, 0, 1e-5]]},
-    {"name": "Follower", "kind": "slide", "position": [0, 0, 0.02], "axis": [0, 0, 1], "mass": 0.1},
-    {"name": "Pawl", "kind": "hinge", "position": [-0.03, 0.015, 0.02], "axis": [0, -1, 0],
-     "mass": 0.01, "com": [0.02, 0, 0],
-     "inertia": [[1e-7, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]}
-  ],
-  "drives": [
-    {"body": "Cam", "type": "motor", "stall_torque": 0.05, "noload_speed": 40,
-     "duty": [[0, 1], [0.6, 1], [0.62, 0.12], [1.4, 0.12], [3.4, 0]]}
-  ],
-  "scenario": {"gravity": [0, 0, -9.81], "duration": 3.6, "output_rate": 2000},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "stay", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-       "nodes": [
-         {"type": "end", "body": "Frame", "point": [0, 0, 0]},
-         {"type": "end", "body": "Bracket", "point": [0, 0, 0]}
-       ]}
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Cam",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.03,
+   "inertia": [
+    [
+     1e-05,
+     0,
+     0
     ],
-    "springs": [
-      {"name": "return", "body_a": "Follower", "point_a": [0, 0, 0],
-       "body_b": "Frame", "point_b": [0, 0, 0.06], "stiffness": 20, "preload": -0.2}
+    [
+     0,
+     2e-05,
+     0
     ],
-    "laws": [
-      {"name": "lift", "body_a": "Cam", "body_b": "Follower", "sense": ">=",
-       "interp": "spline", "period": 6.283185307179586, "point": [0, 0, 0],
-       "profile": [
-                [0, 0],
-                [0.39269908169872414, 0.000380602],
-                [0.7853981633974483, 0.001464466],
-                [1.1780972450961724, 0.003086583],
-                [1.5707963267948966, 0.005],
-                [1.9634954084936207, 0.006913417],
-                [2.356194490192345, 0.008535534],
-                [2.748893571891069, 0.009619398],
-                [3.141592653589793, 0.01],
-                [3.5342917352885173, 0.009619398],
-                [3.9269908169872414, 0.008535534],
-                [4.319689898685965, 0.006913417],
-                [4.71238898038469, 0.005],
-                [5.105088062083414, 0.003086583],
-                [5.497787143782138, 0.001464466],
-                [5.890486225480862, 0.000380602],
-                [6.283185307179586, 0]]},
-      {"name": "hold", "body_a": "Cam", "body_b": "Pawl", "sense": ">=",
-       "period": 6.283185307179586, "point": [0.03, 0, 0],
-       "profile": [[0.7853981633974483, -0.16493361431346412], [7.058583470577035, 0.02326194490192346], [7.0685834705770345, -0.16493361431346412]]}
+    [
+     0,
+     0,
+     1e-05
     ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ]
+  },
+  {
+   "name": "Follower",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0.02
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Pawl",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    -0.03,
+    0.015,
+    0.02
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "com": [
+    0.02,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     1e-07,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-06
+    ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ]
   }
+ ],
+ "drives": [
+  {
+   "body": "Cam",
+   "type": "motor",
+   "stall_torque": 0.05,
+   "noload_speed": 40,
+   "duty": [
+    [
+     0,
+     1
+    ],
+    [
+     0.6,
+     1
+    ],
+    [
+     0.62,
+     0.12
+    ],
+    [
+     1.4,
+     0.12
+    ],
+    [
+     3.4,
+     0
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "springs": [
+  {
+   "name": "return",
+   "body_a": "Follower",
+   "point_a": [
+    0,
+    0,
+    0
+   ],
+   "body_b": "Frame",
+   "point_b": [
+    0,
+    0,
+    0.06
+   ],
+   "stiffness": 20,
+   "preload": -0.2
+  }
+ ],
+ "laws": [
+  {
+   "name": "lift",
+   "body_a": "Cam",
+   "body_b": "Follower",
+   "sense": ">=",
+   "interp": "spline",
+   "period": 6.283185307179586,
+   "point": [
+    0,
+    0,
+    0
+   ],
+   "profile": [
+    [
+     0,
+     0
+    ],
+    [
+     0.39269908169872414,
+     0.000380602
+    ],
+    [
+     0.7853981633974483,
+     0.001464466
+    ],
+    [
+     1.1780972450961724,
+     0.003086583
+    ],
+    [
+     1.5707963267948966,
+     0.005
+    ],
+    [
+     1.9634954084936207,
+     0.006913417
+    ],
+    [
+     2.356194490192345,
+     0.008535534
+    ],
+    [
+     2.748893571891069,
+     0.009619398
+    ],
+    [
+     3.141592653589793,
+     0.01
+    ],
+    [
+     3.5342917352885173,
+     0.009619398
+    ],
+    [
+     3.9269908169872414,
+     0.008535534
+    ],
+    [
+     4.319689898685965,
+     0.006913417
+    ],
+    [
+     4.71238898038469,
+     0.005
+    ],
+    [
+     5.105088062083414,
+     0.003086583
+    ],
+    [
+     5.497787143782138,
+     0.001464466
+    ],
+    [
+     5.890486225480862,
+     0.000380602
+    ],
+    [
+     6.283185307179586,
+     0
+    ]
+   ]
+  },
+  {
+   "name": "hold",
+   "body_a": "Cam",
+   "body_b": "Pawl",
+   "sense": ">=",
+   "period": 6.283185307179586,
+   "point": [
+    0.03,
+    0,
+    0
+   ],
+   "profile": [
+    [
+     0.7853981633974483,
+     -0.16493361431346412
+    ],
+    [
+     7.058583470577035,
+     0.02326194490192346
+    ],
+    [
+     7.0685834705770345,
+     -0.16493361431346412
+    ]
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 3.6,
+  "output_rate": 2000
+ }
 }
 ```
 
@@ -2398,47 +5350,201 @@ joint reaction, `reaction_force` and `reaction_moment`, every frame
 
 ```json
 {
-  "involve_scene": 13,
-  "design_check": true,
-  "bodies": [
-    {"name": "Frame", "kind": "fixed"},
-    {"name": "Post", "kind": "fixed", "position": [0, 0.1, 0]},
-    {"name": "Upper", "kind": "hinge", "axis": [0, -1, 0],
-     "mass": 0.15, "com": [0, 0, -0.1],
-     "inertia": [[5e-4, 0, 0], [0, 5e-4, 0], [0, 0, 1e-6]]},
-    {"name": "Fore", "kind": "hinge", "parent": "Upper",
-     "position": [0, 0, -0.2], "axis": [0, -1, 0],
-     "mass": 0.1, "com": [0, 0, -0.1],
-     "inertia": [[3.3e-4, 0, 0], [0, 3.3e-4, 0], [0, 0, 1e-6]]},
-    {"name": "Load", "kind": "fixed", "parent": "Fore",
-     "position": [0, 0, -0.4], "mass": 0.2,
-     "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]}
-  ],
-  "drives": [
-    {"body": "Upper", "type": "motor", "stall_torque": 3,
-     "noload_speed": 20, "duty": [[0, 0], [2, 0.35]]},
-    {"body": "Fore", "type": "motor", "stall_torque": 1,
-     "noload_speed": 20, "duty": [[0, 0], [2, 0.4]]}
-  ],
-  "scenario": {"gravity": [0, 0, -9.81], "duration": 6, "output_rate": 100},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "stay", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-       "nodes": [
-         {"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
-         {"type": "end", "body": "Post", "point": [0, 0, 0.1]}
-       ]}
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Upper",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.15,
+   "com": [
+    0,
+    0,
+    -0.1
+   ],
+   "inertia": [
+    [
+     0.0005,
+     0,
+     0
     ],
-    "joints": [
-      {"body": "Upper", "mu": 0.3,
-       "pin": {"radius": 0.002, "material": "pla",
-               "break_load": 300, "safety_factor": 3}},
-      {"body": "Fore", "mu": 0.3,
-       "pin": {"radius": 0.0015, "material": "pla",
-               "break_load": 150, "safety_factor": 3}}
+    [
+     0,
+     0.0005,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-06
     ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ]
+  },
+  {
+   "name": "Fore",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    -0.2
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "com": [
+    0,
+    0,
+    -0.1
+   ],
+   "inertia": [
+    [
+     0.00033,
+     0,
+     0
+    ],
+    [
+     0,
+     0.00033,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-06
+    ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ],
+   "parent": "Upper"
+  },
+  {
+   "name": "Load",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    -0.4
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.2,
+   "inertia": [
+    [
+     1e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-05,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-05
+    ]
+   ],
+   "parent": "Fore"
   }
+ ],
+ "drives": [
+  {
+   "body": "Upper",
+   "type": "motor",
+   "stall_torque": 3,
+   "noload_speed": 20,
+   "duty": [
+    [
+     0,
+     0
+    ],
+    [
+     2,
+     0.35
+    ]
+   ],
+   "stall_fraction": 0.05
+  },
+  {
+   "body": "Fore",
+   "type": "motor",
+   "stall_torque": 1,
+   "noload_speed": 20,
+   "duty": [
+    [
+     0,
+     0
+    ],
+    [
+     2,
+     0.4
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "joints": [
+  {
+   "body": "Upper",
+   "mu": 0.3,
+   "pin": {
+    "radius": 0.002,
+    "material": "pla",
+    "break_load": 300,
+    "safety_factor": 3
+   }
+  },
+  {
+   "body": "Fore",
+   "mu": 0.3,
+   "pin": {
+    "radius": 0.0015,
+    "material": "pla",
+    "break_load": 150,
+    "safety_factor": 3
+   }
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 6,
+  "output_rate": 100
+ },
+ "design_check": true
 }
 ```
 
@@ -2478,7 +5584,7 @@ design check: 1 refuse, 0 warn, 0 noted (17 poses)
   REFUSE  pin_load  body Fore/pin    0.0000  the radial load on its pin is 2.9430 N at t = 0.0000 s, past its limit 2.5000 N (break_load 5.0000 N / safety_factor 2) on a 1.500 mm radius pin
           -> a pin whose break_load is over 5.8860 N at safety_factor 2, over 11.7720 N to clear the warning too (a thicker pin or a stronger material), or less load across it
   note: stroke: rest and 16 poses over 0 - 6 s; drives: Upper (motor), Fore (motor); a motor alone prescribes no angle, so Upper, Fore held at rest
-  note: pin_load: each pin's load is the quasi-static reaction across its joint: the weights, the loads and the springs at each pose, the cords at their laid pretension at rest only (a cord's tension at a pose of the stroke is where it has slid through its guides, which the run solves); stops, contacts, pins and slots, laws, couplings, the joints' friction and the bodies' inertia are left out (the run's reaction_force has them, and its dynamic peak)
+  note: pin_load: each pin's load is the quasi-static reaction across its joint: the weights, the loads and the springs at each pose; stops, contacts, pins and slots, laws, couplings, the joints' friction and the bodies' inertia are left out (the run's reaction_force has them, and its dynamic peak)
 refused to start: the design check found 1 REFUSE finding(s)
 ```
 
@@ -2512,52 +5618,307 @@ of the format (`scene-format.md`).
 
 ```json
 {
-  "involve_scene": 14,
-  "design_check": true,
-  "friction": [["belt", "pla", 0.4]],
-  "bodies": [
-    {"name": "Frame", "kind": "fixed"},
-    {"name": "Motor", "kind": "hinge", "axis": [0, 0, 1],
-     "mass": 0.01, "material": "pla",
-     "inertia": [[1e-6, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]},
-    {"name": "Table", "kind": "hinge", "position": [0.06, 0, 0],
-     "axis": [0, 0, 1], "mass": 0.2, "material": "pla",
-     "inertia": [[5e-4, 0, 0], [0, 5e-4, 0], [0, 0, 1e-3]]},
-    {"name": "Carriage", "kind": "slide", "position": [0.042, 0.1, 0],
-     "axis": [0, 1, 0], "mass": 0.02},
-    {"name": "Idler", "kind": "hinge", "parent": "Carriage",
-     "position": [0.042, 0.1, 0], "axis": [0, 0, 1],
-     "mass": 0.02, "material": "pla",
-     "inertia": [[1.25e-5, 0, 0], [0, 1.25e-5, 0], [0, 0, 2.5e-5]]}
-  ],
-  "drives": [
-    {"body": "Motor", "type": "motor", "stall_torque": 0.03,
-     "noload_speed": 1, "duty": [[0, 0], [0.05, -0.35]]}
-  ],
-  "scenario": {"gravity": [0, 0, -9.81], "duration": 1.2, "output_rate": 1000,
-    "loads": [
-      {"body": "Table", "point": [0.05, 0, 0],
-       "force": [[0, 0, 0, 0], [0.5, 0, 0, 0], [1.5, 0, 3, 0]]}
-    ]},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "belt", "closed": true, "EA": 200, "diameter": 0.003,
-       "material": "belt", "damping": 0.04, "pretension": 5,
-       "nodes": [
-         {"type": "wrap", "body": "Motor", "point": [0, 0, 0],
-          "axis": [0, 0, 1], "radius": 0.008},
-         {"type": "wrap", "body": "Table", "point": [0, 0, 0],
-          "axis": [0, 0, 1], "radius": 0.032},
-         {"type": "wrap", "body": "Idler", "point": [0, 0, 0],
-          "axis": [0, 0, 1], "radius": 0.05}
-       ]}
+ "involve_scene": 19,
+ "friction": [
+  [
+   "belt",
+   "pla",
+   0.4
+  ]
+ ],
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Motor",
+   "kind": "hinge",
+   "material": "pla",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "inertia": [
+    [
+     1e-06,
+     0,
+     0
     ],
-    "springs": [
-      {"name": "tensioner", "body_a": "Carriage", "point_a": [0, 0, 0],
-       "point_b": [0.042, 0.2, 0], "stiffness": 200, "preload": 10}
+    [
+     0,
+     1e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-06
     ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Table",
+   "kind": "hinge",
+   "material": "pla",
+   "position": [
+    0.06,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.2,
+   "inertia": [
+    [
+     0.0005,
+     0,
+     0
+    ],
+    [
+     0,
+     0.0005,
+     0
+    ],
+    [
+     0,
+     0,
+     0.001
+    ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Carriage",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.042,
+    0.1,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "axis": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "Idler",
+   "kind": "hinge",
+   "material": "pla",
+   "position": [
+    0.042,
+    0.1,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "inertia": [
+    [
+     1.25e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     1.25e-05,
+     0
+    ],
+    [
+     0,
+     0,
+     2.5e-05
+    ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "parent": "Carriage"
   }
+ ],
+ "drives": [
+  {
+   "body": "Motor",
+   "type": "motor",
+   "stall_torque": 0.03,
+   "noload_speed": 1,
+   "duty": [
+    [
+     0,
+     0
+    ],
+    [
+     0.05,
+     -0.35
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "cords": [
+  {
+   "name": "belt",
+   "closed": true,
+   "EA": 200,
+   "diameter": 0.003,
+   "material": "belt",
+   "damping": 0.04,
+   "pretension": 5,
+   "nodes": [
+    {
+     "type": "wrap",
+     "body": "Motor",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "radius": 0.008
+    },
+    {
+     "type": "wrap",
+     "body": "Table",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "radius": 0.032
+    },
+    {
+     "type": "wrap",
+     "body": "Idler",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "radius": 0.05
+    }
+   ]
+  }
+ ],
+ "springs": [
+  {
+   "name": "tensioner",
+   "body_a": "Carriage",
+   "point_a": [
+    0,
+    0,
+    0
+   ],
+   "point_b": [
+    0.042,
+    0.2,
+    0
+   ],
+   "stiffness": 200,
+   "preload": 10
+  }
+ ],
+ "loads": [
+  {
+   "body": "Table",
+   "point": [
+    0.05,
+    0,
+    0
+   ],
+   "force": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0.5,
+     0,
+     0,
+     0
+    ],
+    [
+     1.5,
+     0,
+     3,
+     0
+    ]
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 1.2,
+  "output_rate": 1000
+ },
+ "design_check": true
 }
 ```
 
@@ -2626,43 +5987,324 @@ joint of more than one coordinate is version 15 of the format
 
 ```json
 {
-  "involve_scene": 15,
-  "bodies": [
-    {"name": "Frame", "kind": "fixed"},
-    {"name": "Deck", "kind": "universal", "point": [0, 0, 0],
-     "axis_a": [1, 0, 0], "axis_b": [0, 1, 0],
-     "mass": 2, "com": [0, 0, 0.02],
-     "inertia": [[0.01, 0, 0], [0, 0.01, 0], [0, 0, 0.02]]},
-    {"name": "Gimbal", "kind": "universal", "parent": "Deck", "point": [0, 0, 0.1],
-     "axis_a": [0, 1, 0], "axis_b": [1, 0, 0],
-     "mass": 0.1, "com": [0, 0, 0.1],
-     "inertia": [[1e-4, 0, 0], [0, 1e-4, 0], [0, 0, 1e-4]]},
-    {"name": "Camera", "kind": "fixed", "parent": "Gimbal", "position": [0.02, 0, 0.12],
-     "mass": 0.3,
-     "inertia": [[2e-4, 0, 0], [0, 3e-4, 0], [0, 0, 3e-4]]}
-  ],
-  "drives": [
-    {"body": "Deck", "type": "angle",
-     "on": "a", "angle": [[0, 0], [1, 0.2], [2, -0.15], [3, 0.1], [4, 0]]},
-    {"body": "Deck", "type": "angle",
-     "on": "b", "angle": [[0, 0], [1, 0.1], [2, 0.12], [3, -0.1], [4, 0]]},
-    {"body": "Gimbal", "type": "angle",
-     "on": "a", "angle": [[0, 0], [1, -0.1], [2, -0.12], [3, 0.1], [4, 0]]},
-    {"body": "Gimbal", "type": "angle",
-     "on": "b", "angle": [[0, 0], [1, -0.2], [2, 0.15], [3, -0.1], [4, 0]]}
-  ],
-  "scenario": {"gravity": [0, 0, -9.81], "duration": 4, "output_rate": 100},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "lead", "EA": 500, "diameter": 0.003, "damping": 0.002, "slack": 0.05,
-       "nodes": [
-         {"type": "end", "body": "Deck", "point": [0.03, 0, 0.02]},
-         {"type": "end", "body": "Camera", "point": [0, 0, -0.02]}
-       ]}
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Deck",
+   "kind": "universal",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 2,
+   "com": [
+    0,
+    0,
+    0.02
+   ],
+   "inertia": [
+    [
+     0.01,
+     0,
+     0
     ],
-    "settings": {"step": 0.001}
+    [
+     0,
+     0.01,
+     0
+    ],
+    [
+     0,
+     0,
+     0.02
+    ]
+   ],
+   "point": [
+    0,
+    0,
+    0
+   ],
+   "axis_a": [
+    1,
+    0,
+    0
+   ],
+   "axis_b": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "Gimbal",
+   "kind": "universal",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "com": [
+    0,
+    0,
+    0.1
+   ],
+   "inertia": [
+    [
+     0.0001,
+     0,
+     0
+    ],
+    [
+     0,
+     0.0001,
+     0
+    ],
+    [
+     0,
+     0,
+     0.0001
+    ]
+   ],
+   "point": [
+    0,
+    0,
+    0.1
+   ],
+   "axis_a": [
+    0,
+    1,
+    0
+   ],
+   "axis_b": [
+    1,
+    0,
+    0
+   ],
+   "parent": "Deck"
+  },
+  {
+   "name": "Camera",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.02,
+    0,
+    0.12
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.3,
+   "inertia": [
+    [
+     0.0002,
+     0,
+     0
+    ],
+    [
+     0,
+     0.0003,
+     0
+    ],
+    [
+     0,
+     0,
+     0.0003
+    ]
+   ],
+   "parent": "Gimbal"
   }
+ ],
+ "drives": [
+  {
+   "body": "Deck",
+   "type": "angle",
+   "on": "a",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0.2
+    ],
+    [
+     2,
+     -0.15
+    ],
+    [
+     3,
+     0.1
+    ],
+    [
+     4,
+     0
+    ]
+   ],
+   "stall_fraction": 0.05
+  },
+  {
+   "body": "Deck",
+   "type": "angle",
+   "on": "b",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0.1
+    ],
+    [
+     2,
+     0.12
+    ],
+    [
+     3,
+     -0.1
+    ],
+    [
+     4,
+     0
+    ]
+   ],
+   "stall_fraction": 0.05
+  },
+  {
+   "body": "Gimbal",
+   "type": "angle",
+   "on": "a",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     -0.1
+    ],
+    [
+     2,
+     -0.12
+    ],
+    [
+     3,
+     0.1
+    ],
+    [
+     4,
+     0
+    ]
+   ],
+   "stall_fraction": 0.05
+  },
+  {
+   "body": "Gimbal",
+   "type": "angle",
+   "on": "b",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     -0.2
+    ],
+    [
+     2,
+     0.15
+    ],
+    [
+     3,
+     -0.1
+    ],
+    [
+     4,
+     0
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "cords": [
+  {
+   "name": "lead",
+   "EA": 500,
+   "diameter": 0.003,
+   "damping": 0.002,
+   "slack": 0.05,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Deck",
+     "point": [
+      0.03,
+      0,
+      0.02
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Camera",
+     "point": [
+      0,
+      0,
+      -0.02
+     ]
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 4,
+  "output_rate": 100
+ },
+ "solver": {
+  "step": 0.001
+ }
 }
 ```
 
@@ -2710,48 +6352,165 @@ stands at the seat; the magnet `catch` 90 mm out, 0.5 mm from its plate
 when the lid is shut (the cover between them). The finger is a load at
 the front edge, 100 mm out, pulling up 0.2 N more each second from 1.5 s.
 The lid's inertia about its hinge is J = 1.650e-4 kg m^2, its own about
-its centre of mass and m d^2. The box and its bracket carry a slack
-stay, which a scene needed before 2.0.0 and needs no longer. A scene
+its centre of mass and m d^2. The box and its bracket carried a slack
+stay, which a scene needed before 2.0.0 and needs no longer: `involve
+migrate` dropped the three. A scene
 with a force law is version 16 of the format (`scene-format.md`).
 
 `examples/22-lid/scene.json`:
 
 ```json
 {
-  "involve_scene": 16,
-  "bodies": [
-    {"name": "Box", "kind": "fixed"},
-    {"name": "Bracket", "kind": "fixed", "position": [0, 0.1, 0]},
-    {"name": "Lid", "kind": "hinge", "axis": [0, -1, 0],
-     "quaternion": [0, -0.5, 0, 0.8660254037844386],
-     "mass": 0.05, "com": [0.05, 0, 0],
-     "inertia": [[1e-6, 0, 0], [0, 4e-5, 0], [0, 0, 4e-5]]}
-  ],
-  "scenario": {"gravity": [0, 0, -9.81], "duration": 3.6, "output_rate": 1000,
-               "loads": [{"body": "Lid", "point": [0.1, 0, 0],
-                          "force": [[0, 0, 0, 0], [1.5, 0, 0, 0], [3.5, 0, 0, 0.4]]}]},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "stay", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-       "nodes": [
-         {"type": "end", "body": "Box", "point": [0, 0, 0]},
-         {"type": "end", "body": "Bracket", "point": [0, 0, 0]}
-       ]}
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Lid",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0,
+    -0.5,
+    0,
+    0.8660254037844386
+   ],
+   "mass": 0.05,
+   "com": [
+    0.05,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     1e-06,
+     0,
+     0
     ],
-    "springs": [
-      {"name": "torsion", "joint": "Lid", "stiffness": 0.01, "rest": 0.4}
+    [
+     0,
+     4e-05,
+     0
     ],
-    "forces": [
-      {"kind": "damper", "name": "soft", "body_a": "Lid", "point_a": [0.03, 0, 0],
-       "point_b": [0.03, 0, -0.02], "damping": 10},
-      {"kind": "bumper", "name": "pad", "body_a": "Lid", "point_a": [0.08, 0, 0],
-       "point_b": [0.08, 0, -0.005], "stiffness": 2000, "damping": 10, "rest_length": 0.005},
-      {"kind": "magnet", "name": "catch", "body_a": "Lid", "point_a": [0.09, 0, 0],
-       "point_b": [0.09, 0, -0.0005], "F0": 0.5, "g0": 0.002}
-    ],
-    "settings": {"step": 0.0001}
+    [
+     0,
+     0,
+     4e-05
+    ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ]
   }
+ ],
+ "springs": [
+  {
+   "name": "torsion",
+   "joint": "Lid",
+   "stiffness": 0.01,
+   "rest": 0.4
+  }
+ ],
+ "forces": [
+  {
+   "kind": "damper",
+   "name": "soft",
+   "body_a": "Lid",
+   "point_a": [
+    0.03,
+    0,
+    0
+   ],
+   "point_b": [
+    0.03,
+    0,
+    -0.02
+   ],
+   "damping": 10
+  },
+  {
+   "kind": "bumper",
+   "name": "pad",
+   "body_a": "Lid",
+   "point_a": [
+    0.08,
+    0,
+    0
+   ],
+   "point_b": [
+    0.08,
+    0,
+    -0.005
+   ],
+   "stiffness": 2000,
+   "damping": 10,
+   "rest_length": 0.005
+  },
+  {
+   "kind": "magnet",
+   "name": "catch",
+   "body_a": "Lid",
+   "point_a": [
+    0.09,
+    0,
+    0
+   ],
+   "point_b": [
+    0.09,
+    0,
+    -0.0005
+   ],
+   "F0": 0.5,
+   "g0": 0.002
+  }
+ ],
+ "loads": [
+  {
+   "body": "Lid",
+   "point": [
+    0.1,
+    0,
+    0
+   ],
+   "force": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     1.5,
+     0,
+     0,
+     0
+    ],
+    [
+     3.5,
+     0,
+     0,
+     0.4
+    ]
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 3.6,
+  "output_rate": 1000
+ },
+ "solver": {
+  "step": 0.0001
+ }
 }
 ```
 
@@ -2821,35 +6580,183 @@ A scene with a shape is version 17 of the format.
 
 ```json
 {
-  "involve_scene": 17,
-  "bodies": [
-    {"name": "Beam", "kind": "fixed", "color": "#8a8f98",
-     "shape": {"type": "box", "size": [0.12, 0.012, 0.01],
-               "offset": {"position": [0, 0, 0.035]}}},
-    {"name": "Sheave", "kind": "fixed", "color": "#3a7bd5",
-     "shape": {"type": "cylinder", "radius": 0.019, "length": 0.008,
-               "offset": {"quaternion": [-0.7071068, 0, 0, 0.7071068]}}},
-    {"name": "Car", "kind": "slide", "position": [-0.02, 0, -0.3],
-     "axis": [0, 0, -1], "mass": 1.5, "color": "#c8553d",
-     "shape": {"type": "box", "size": [0.03, 0.03, 0.08]}},
-    {"name": "Counterweight", "kind": "slide", "position": [0.02, 0, -0.3],
-     "axis": [0, 0, 1], "mass": 1.2, "color": "#d9a400",
-     "shape": {"type": "cylinder", "radius": 0.008, "length": 0.08}}
-  ],
-  "scenario": {"duration": 0.3, "output_rate": 100},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "cord", "EA": 4000, "diameter": 0.002, "damping": 0.004,
-       "pretension": 13.08,
-       "nodes": [
-         {"type": "end", "body": "Car", "point": [0, 0, 0.04]},
-         {"type": "wrap", "body": "Sheave", "point": [0, 0, 0],
-          "axis": [0, 1, 0], "radius": 0.02},
-         {"type": "end", "body": "Counterweight", "point": [0, 0, 0.04]}
-       ]}
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Beam",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "color": "#8a8f98",
+   "shape": {
+    "type": "box",
+    "size": [
+     0.12,
+     0.012,
+     0.01
+    ],
+    "offset": {
+     "position": [
+      0,
+      0,
+      0.035
+     ]
+    }
+   }
+  },
+  {
+   "name": "Sheave",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "color": "#3a7bd5",
+   "shape": {
+    "type": "cylinder",
+    "radius": 0.019,
+    "length": 0.008,
+    "offset": {
+     "quaternion": [
+      -0.7071068,
+      0,
+      0,
+      0.7071068
+     ]
+    }
+   }
+  },
+  {
+   "name": "Car",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    -0.02,
+    0,
+    -0.3
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 1.5,
+   "axis": [
+    0,
+    0,
+    -1
+   ],
+   "color": "#c8553d",
+   "shape": {
+    "type": "box",
+    "size": [
+     0.03,
+     0.03,
+     0.08
     ]
+   }
+  },
+  {
+   "name": "Counterweight",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.02,
+    0,
+    -0.3
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 1.2,
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "color": "#d9a400",
+   "shape": {
+    "type": "cylinder",
+    "radius": 0.008,
+    "length": 0.08
+   }
   }
+ ],
+ "cords": [
+  {
+   "name": "cord",
+   "EA": 4000,
+   "diameter": 0.002,
+   "damping": 0.004,
+   "pretension": 13.08,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Car",
+     "point": [
+      0,
+      0,
+      0.04
+     ]
+    },
+    {
+     "type": "wrap",
+     "body": "Sheave",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "radius": 0.02
+    },
+    {
+     "type": "end",
+     "body": "Counterweight",
+     "point": [
+      0,
+      0,
+      0.04
+     ]
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 0.3,
+  "output_rate": 100
+ }
 }
 ```
 

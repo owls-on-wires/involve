@@ -52,8 +52,8 @@
     {
       "says": "With the load on the rough post made 0.24 kg (2.4 times the tail, 0.94 of e^(0.3 pi)) and its cord laid at its two tensions, [2.3544, 0.981] N, nothing slides",
       "replace": [
-        "\"position\": [-0.01, 0, -0.2],\n     \"axis\": [0, 0, -1], \"mass\": 0.2}",
-        "\"position\": [-0.01, 0, -0.2],\n     \"axis\": [0, 0, -1], \"mass\": 0.24}",
+        "\"position\": [-0.01, 0, -0.2], \"quaternion\": [0.0, 0.0, 0.0, 1.0], \"mass\": 0.2,",
+        "\"position\": [-0.01, 0, -0.2], \"quaternion\": [0.0, 0.0, 0.0, 1.0], \"mass\": 0.24,",
         "\"pretension\": [1.962, 0.981]",
         "\"pretension\": [2.3544, 0.981]"
       ],
@@ -82,8 +82,8 @@
     {
       "says": "The same load with its cord laid at rest slides 0.000116 m, within 0.000005 m, before it holds",
       "replace": [
-        "\"position\": [-0.01, 0, -0.2],\n     \"axis\": [0, 0, -1], \"mass\": 0.2}",
-        "\"position\": [-0.01, 0, -0.2],\n     \"axis\": [0, 0, -1], \"mass\": 0.24}",
+        "\"position\": [-0.01, 0, -0.2], \"quaternion\": [0.0, 0.0, 0.0, 1.0], \"mass\": 0.2,",
+        "\"position\": [-0.01, 0, -0.2], \"quaternion\": [0.0, 0.0, 0.0, 1.0], \"mass\": 0.24,",
         " \"pretension\": [1.962, 0.981],",
         ""
       ],

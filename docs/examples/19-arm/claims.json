@@ -79,7 +79,7 @@
             "  REFUSE  pin_load  body Fore/pin    0.0000  the radial load on its pin is 2.9430 N at t = 0.0000 s, past its limit 2.5000 N (break_load 5.0000 N / safety_factor 2) on a 1.500 mm radius pin",
             "          -> a pin whose break_load is over 5.8860 N at safety_factor 2, over 11.7720 N to clear the warning too (a thicker pin or a stronger material), or less load across it",
             "  note: stroke: rest and 16 poses over 0 - 6 s; drives: Upper (motor), Fore (motor); a motor alone prescribes no angle, so Upper, Fore held at rest",
-            "  note: pin_load: each pin's load is the quasi-static reaction across its joint: the weights, the loads and the springs at each pose, the cords at their laid pretension at rest only (a cord's tension at a pose of the stroke is where it has slid through its guides, which the run solves); stops, contacts, pins and slots, laws, couplings, the joints' friction and the bodies' inertia are left out (the run's reaction_force has them, and its dynamic peak)",
+            "  note: pin_load: each pin's load is the quasi-static reaction across its joint: the weights, the loads and the springs at each pose; stops, contacts, pins and slots, laws, couplings, the joints' friction and the bodies' inertia are left out (the run's reaction_force has them, and its dynamic peak)",
             "refused to start: the design check found 1 REFUSE finding(s)"
           ],
           "whole": true

@@ -287,7 +287,9 @@ pub fn path<'a>(v: &'a Json, keys: &[&str]) -> &'a Json {
 /// Whether `k` is one of version 19's list sections.
 fn list_section(k: &str) -> bool {
     ["friction", "bodies", "drives", "acknowledged"].contains(&k)
-        || involve_scene::migrate::ELEMENTS.iter().any(|(new, _)| *new == k)
+        || involve_scene::migrate::ELEMENTS
+            .iter()
+            .any(|(new, _)| *new == k)
         || involve_scene::migrate::RISEN.contains(&k)
 }
 

@@ -815,7 +815,7 @@ $ involve pack docs/examples/3-capstan -o capstan.iscene --name capstan
 docs/examples/3-capstan/scene.json: the start checks pass (path_invalid, guides_on_mesh)
 design check: 0 refuse, 0 warn, 0 noted (17 poses) - not enforced: the scene does not set design_check (involve run --design, or check --design, enforces it)
   note: stroke: rest and 16 poses over 0 - 0.3 s; drives: none (every joint held at rest)
-capstan.iscene: .iscene of "capstan", 2 members (0 meshes), 771 bytes
+capstan.iscene: .iscene of "capstan", 2 members (0 meshes), 782 bytes
 ```
 
 Exit status 0.
@@ -942,7 +942,7 @@ $ involve pack capstan/scene.json -o capstan-again.iscene --name capstan
 capstan/scene.json: the start checks pass (path_invalid, guides_on_mesh)
 design check: 0 refuse, 0 warn, 0 noted (17 poses) - not enforced: the scene does not set design_check (involve run --design, or check --design, enforces it)
   note: stroke: rest and 16 poses over 0 - 0.3 s; drives: none (every joint held at rest)
-capstan-again.iscene: .iscene of "capstan", 2 members (0 meshes), 771 bytes
+capstan-again.iscene: .iscene of "capstan", 2 members (0 meshes), 782 bytes
 ```
 
 Exit status 0.

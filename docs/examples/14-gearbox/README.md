@@ -24,8 +24,9 @@ A rope that does not stretch, wound on a drum of radius r_d, lifts its load r_d 
 is what a rack on a pinion of that pitch radius does. A cord on a `drum` node would wind it with
 its stretch, and a stiff cord rings at a frequency the step would carry into every reading; the
 ladder's coupling cases hang their loads the same way (`coupling_hoist`, `coupling_train`). The
-slack `stay` between the two fixed bodies carries nothing: a scene needed a cord before 2.0.0,
-and this one still carries it (`building-scenes.md`, "What every scene needs").
+slack `stay` between the two fixed bodies carried nothing: a scene needed a cord before 2.0.0,
+and `involve migrate` dropped this one's, with the bodies only it named (`building-scenes.md`,
+"What every scene needs").
 
 ## The operating point
 

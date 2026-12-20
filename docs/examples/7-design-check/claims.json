@@ -30,7 +30,7 @@
     {
       "says": "Without the `acknowledged` entry, `involve check` exits 2 with the finding as a REFUSE, and `involve run` refuses to start",
       "replace": [
-        "  \"acknowledged\": [\n    {\"region\": \"bend_radius:lift/node 1\",\n     \"reason\": \"a test rig: the cord is replaced after each run\"}\n  ],\n",
+        ", \"acknowledged\": [{\"region\": \"bend_radius:lift/node 1\", \"reason\": \"a test rig: the cord is replaced after each run\"}]",
         ""
       ],
       "commands": [

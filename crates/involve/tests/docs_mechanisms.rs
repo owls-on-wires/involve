@@ -451,7 +451,7 @@ fn anchor(heading: &str) -> String {
 /// Rung AD.8 (1.20.0's item 6): every link of the page, `[words](PAGE.md#ANCHOR)`,
 /// names a page of the folder and a heading of it (the folder needs
 /// nothing outside itself, so a link out of it fails here too), and each
-/// catalogue row whose case gives `tendons.forces` and (rung AM.2) no law
+/// catalogue row whose case gives `forces` and (rung AM.2) no law
 /// (the magnet's, the damper's and the bumper's, read from the folders) links the model
 /// page's "Force laws", the section whose Proved by names its case: a
 /// section renamed or moved leaves no row pointing at nothing.
@@ -482,19 +482,17 @@ fn every_link_names_a_heading_of_the_folder_and_the_force_law_rows_link_their_pr
         );
         links += 1;
     }
-    // (rung AM.2, 1.27.0) a force law's case gives `tendons.forces` and no law: a maker's
+    // (rung AM.2, 1.27.0) a force law's case gives `forces` and no law: a maker's
     // mechanism cut from an exhibit (#33's wringer) carries a bumper beside the law its row is
     // about, and its row is the law's, not a force law's; (rung AM.8) nor a contact: #37's
-    // gripper seats its part on a bumper beside the two pads its row is about
+    // gripper seats its part on a bumper beside the two pads its row is about; (rung AN.6) the
+    // cases are version 19's layout, `forces`, `laws` and `contacts` each a top-level section
     let forced = |case: &str| {
         std::fs::read_to_string(root().join("tests/cases").join(case).join("scene.json"))
             .ok()
             .and_then(|t| involve_scene::json::loads(&t).ok())
             .is_some_and(|d| {
-                let contacts = d.get("scenario").and_then(|s| s.get("contacts")).is_some();
-                d.get("tendons")
-                    .is_some_and(|t| t.get("forces").is_some() && t.get("laws").is_none())
-                    && !contacts
+                d.get("forces").is_some() && d.get("laws").is_none() && d.get("contacts").is_none()
             })
     };
     let mut rows = 0;

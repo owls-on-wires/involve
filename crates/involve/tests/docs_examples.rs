@@ -11,7 +11,8 @@
 //!   `trajectory.npz` (below) and is `expect` within `tol`, both written in
 //!   `claims.json` as the page writes them;
 //! - each variant (the scene edited by text replacements, each a pair of
-//!   the text and its replacement, or none) gives the exit status and the
+//!   the text and its replacement, or none, made on the scene written on
+//!   one line, rung AN.6) gives the exit status and the
 //!   words `claims.json` says, and its own events and claims, if any, are
 //!   read from the outputs of its first command that writes them (`OUT`);
 //! - the page holds each claim's and variant's `says` word for word, with
@@ -574,7 +575,7 @@ fn claims_hold(name: &str, claims: &Json, to: &Path, said: &mut Said) {
 }
 
 /// Each variant: the example's folder copied into `scratch`, its scene
-/// edited by the text replacement, and each command's exit status and
+/// edited by the text replacement (on its one-line form), and each command's exit status and
 /// output, run in the copy's folder on `scene.json`.  A command's `printed`
 /// lines are in its output word for word, and the page shows them as one
 /// block (the whole of what it printed, where the page says so).
@@ -594,7 +595,13 @@ fn variants_hold(name: &str, dir: &Path, claims: &Json, scratch: &Path, said: &m
             let p = e.unwrap().path();
             std::fs::copy(&p, d.join(p.file_name().unwrap())).unwrap();
         }
-        let mut scene = std::fs::read_to_string(dir.join("scene.json")).unwrap();
+        // (rung AN.6) the example's scene is version 19 in the writer's form, an item a line;
+        // the replacements are made on it written on one line (`json.dumps`' defaults), where a
+        // pair reads as the fields do, `"axis": [0, 1, 0], "radius": 0.02`
+        let mut scene = involve_scene::json::dumps(
+            &loads(&std::fs::read_to_string(dir.join("scene.json")).unwrap()).unwrap(),
+            &involve_scene::json::DumpOptions::compact(),
+        );
         for pair in rep.chunks(2) {
             assert_eq!(
                 scene.matches(&pair[0]).count(),
@@ -780,13 +787,16 @@ fn every_example_runs_and_holds_what_the_page_claims() {
 /// 65 by `check`, `run` and `pack` (with `--no-check` too), and so is one
 /// with no tendons section: the reader's words, which the page quotes.
 /// Until AN.4 every scene with no cable was refused ("a tendons section
-/// with at least one cable").
+/// with at least one cable").  Since rung AN.6 the binary reads version 19
+/// only, so the scenes are version 19's: `cords` empty or left out, and a
+/// scene with no tendons section is the one left out (the layout has no
+/// such section), refused with `cords` named.
 #[test]
 fn a_tendon_scene_with_no_cable_is_read_as_the_page_says() {
     let page = flat(&page());
     let scratch = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "docs-ex-no-cord");
-    let bodies = r#""involve_scene": 3, "bodies": [{"name": "A"}], "solver": {"mode": "tendon"}"#;
-    let nothing = format!("tendons.cables: expected {}", involve_scene::NOTHING_TO_RUN);
+    let bodies = r#""involve_scene": 19, "bodies": [{"name": "A"}]"#;
+    let nothing = format!("cords: expected {}", involve_scene::NOTHING_TO_RUN);
     let commands = |f: &Path, out: &Path, packed: &Path| -> Vec<Vec<std::ffi::OsString>> {
         vec![
             vec!["check".into(), f.into()],
@@ -804,19 +814,13 @@ fn a_tendon_scene_with_no_cable_is_read_as_the_page_says() {
     for (file, scene, said) in [
         (
             "empty.json",
-            format!(r#"{{{bodies}, "tendons": {{"cables": []}}}}"#),
+            format!(r#"{{{bodies}, "cords": []}}"#),
             format!("{nothing}; found []"),
         ),
         (
             "left_out.json",
-            format!(r#"{{{bodies}, "tendons": {{}}}}"#),
-            format!("{nothing}; found nothing"),
-        ),
-        (
-            "none.json",
             format!("{{{bodies}}}"),
-            "tendons: expected a tendons section (solver.mode is 'tendon'); found nothing"
-                .to_string(),
+            format!("{nothing}; found nothing"),
         ),
     ] {
         let f = scratch.join(file);
@@ -847,12 +851,11 @@ fn a_tendon_scene_with_no_cable_is_read_as_the_page_says() {
     let f = scratch.join("driven.json");
     std::fs::write(
         &f,
-        r#"{"involve_scene": 3, "bodies": [{"name": "Frame"}, {"name": "Arm", "kind": "hinge",
+        r#"{"involve_scene": 19, "bodies": [{"name": "Frame"}, {"name": "Arm", "kind": "hinge",
             "axis": [0, 0, 1], "mass": 0.1, "com": [0.05, 0, 0],
             "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]}],
             "drives": [{"body": "Arm", "type": "angle", "angle": [[0, 0], [0.1, 0.5]]}],
-            "scenario": {"duration": 0.1, "output_rate": 100},
-            "solver": {"mode": "tendon"}, "tendons": {"cables": []}}"#,
+            "cords": [], "scenario": {"duration": 0.1, "output_rate": 100}}"#,
     )
     .unwrap();
     for (k, args) in commands(&f, &scratch.join("driven"), &scratch.join("driven.iscene"))
@@ -1124,13 +1127,13 @@ fn the_twisted_strings_lift_and_torque_are_derived_from_its_scene() {
     let tau = f(&sc, &["drives", "0", "stall_torque"]);
     let m = f(&sc, &["bodies", "1", "mass"]);
     let g = -f(&sc, &["scenario", "gravity", "2"]);
-    let cord = at(&sc, &["tendons", "cables", "0"]);
+    let cord = at(&sc, &["cords", "0"]);
     let (ea, t0) = (f(cord, &["EA"]), f(cord, &["pretension"]));
     let r = f(cord, &["nodes", "0", "twist", "radius"]);
     // the laid length: the load's tie point straight below the motor's
     let l = -f(&sc, &["bodies", "1", "position", "2"]);
     // both strands alike: the second is the first across the axis
-    let other = at(&sc, &["tendons", "cables", "1"]);
+    let other = at(&sc, &["cords", "1"]);
     assert_eq!(f(other, &["nodes", "0", "twist", "radius"]), r);
     assert_eq!(
         f(other, &["nodes", "0", "point", "0"]),
@@ -1195,7 +1198,7 @@ fn the_twisted_strings_lift_and_torque_are_derived_from_its_scene() {
 #[test]
 fn the_sheaths_slack_window_is_derived_from_its_scene() {
     let (sc, ex) = scene_and_expects("12-sheath");
-    let cord = at(&sc, &["tendons", "cables", "0"]);
+    let cord = at(&sc, &["cords", "0"]);
     let (ea, t0) = (f(cord, &["EA"]), f(cord, &["pretension"]));
     let tw = at(cord, &["nodes", "0", "twist"]);
     let (r, n0) = (f(tw, &["radius"]), f(tw, &["turns"]));
@@ -1287,7 +1290,7 @@ fn common_point(cord: &Json, k: usize) -> Vec<f64> {
 
 /// The scene's cord `name`.
 fn cord<'a>(sc: &'a Json, name: &str) -> &'a Json {
-    let Json::Array(cs) = at(sc, &["tendons", "cables"]) else {
+    let Json::Array(cs) = at(sc, &["cords"]) else {
         panic!("a list of cables")
     };
     cs.iter()
@@ -1446,7 +1449,7 @@ fn gearbox_readme() -> String {
 /// reader's rule, `model.md`'s "Couplings": `-(r_a / r_b)`), with its
 /// efficiency.
 fn stage(sc: &Json, index: usize, name: &str, from: &str, to: &str) -> (f64, f64) {
-    let mesh = at(sc, &["tendons", "couplings", &index.to_string()]);
+    let mesh = at(sc, &["couplings", &index.to_string()]);
     assert_eq!(at(mesh, &["name"]).as_str(), Some(name));
     assert_eq!(
         (
@@ -1516,7 +1519,7 @@ fn the_gearboxs_operating_point_is_derived_from_its_scene() {
     let (ts, w0) = (f(drive, &["stall_torque"]), f(drive, &["noload_speed"]));
     let (rho1, eta1) = stage(&sc, 0, "first", "Motor", "Layshaft");
     let (rho2, eta2) = stage(&sc, 1, "second", "Layshaft", "Drum");
-    let rope = at(&sc, &["tendons", "couplings", "2"]);
+    let rope = at(&sc, &["couplings", "2"]);
     assert_eq!(
         (
             at(rope, &["body_a"]).as_str(),
@@ -1529,13 +1532,15 @@ fn the_gearboxs_operating_point_is_derived_from_its_scene() {
         "the rope is an ideal mesh"
     );
     let rd = f(rope, &["pitch_radius_a"]);
-    let m = f(&sc, &["bodies", "5", "mass"]);
+    // the bodies by name (rung AN.6: `involve migrate` dropped the stay and the Frame and
+    // Bracket only it named, so the bodies' places in the list moved)
+    let m = f(body_of(&sc, "Load"), &["mass"]);
     let g = -f(&sc, &["scenario", "gravity", "2"]);
-    let inertia = |k: &str| f(&sc, &["bodies", k, "inertia", "0", "0"]);
-    let (im, il, id) = (inertia("2"), inertia("3"), inertia("4"));
+    let inertia = |k: &str| f(body_of(&sc, k), &["inertia", "0", "0"]);
+    let (im, il, id) = (inertia("Motor"), inertia("Layshaft"), inertia("Drum"));
     let t_end = f(&sc, &["scenario", "duration"]);
     assert!(
-        at(&sc, &["tendons"]).get("settings").is_none(),
+        sc.get("solver").and_then(|s| s.get("step")).is_none(),
         "the step is the default"
     );
     let h = involve_geom::consts::STEP;
@@ -1780,7 +1785,7 @@ impl FourBar {
         assert_eq!(planar(crank, "position"), [0.0, 0.0], "the crank's pivot");
         let tip = planar(coupler, "position");
         let o4 = planar(rocker, "position");
-        let pin = at(sc, &["tendons", "pins", "0"]);
+        let pin = at(sc, &["pins", "0"]);
         assert_eq!(
             (at(pin, &["body_a"]).as_str(), at(pin, &["body_b"]).as_str()),
             (Some("Coupler"), Some("Rocker"))
@@ -1792,7 +1797,7 @@ impl FourBar {
             "the scene is drawn closed: the pin's two points meet"
         );
         // the load: a constant force in the world at the pin's point on the rocker
-        let load = at(sc, &["scenario", "loads", "0"]);
+        let load = at(sc, &["loads", "0"]);
         assert_eq!(at(load, &["body"]).as_str(), Some("Rocker"));
         assert_eq!(planar(load, "point"), pb, "the load acts at the pin");
         let Json::Array(rows) = at(load, &["force"]) else {
@@ -2218,7 +2223,7 @@ impl LeadScrew {
             "its axis up"
         );
         let gravity = -f(sc, &["scenario", "gravity", "2"]);
-        let thread = at(sc, &["tendons", "joints", "0"]);
+        let thread = at(sc, &["joints", "0"]);
         assert_eq!(at(thread, &["body"]).as_str(), Some("Platform"));
         assert!(thread.get("flank_angle").is_none(), "a square thread");
         let m = f(body, &["mass"]);
@@ -2281,7 +2286,7 @@ fn the_lead_screws_lift_hold_and_lid_are_derived_from_its_scene() {
         flat(&std::fs::read_to_string(examples_dir().join(name).join("README.md")).unwrap());
     let h = involve_geom::consts::STEP;
     assert!(
-        sc.get("tendons").unwrap().get("settings").is_none(),
+        sc.get("solver").and_then(|s| s.get("step")).is_none(),
         "the default step"
     );
     let s = LeadScrew::read(&sc, f(body_of(&sc, "Platform"), &["pitch"]));
@@ -2348,7 +2353,7 @@ fn the_lead_screws_lift_hold_and_lid_are_derived_from_its_scene() {
         [0.0, -1.0, 0.0],
         "a positive q lifts its free end"
     );
-    let sp = at(&sc, &["tendons", "springs", "0"]);
+    let sp = at(&sc, &["springs", "0"]);
     assert_eq!(at(sp, &["joint"]).as_str(), Some("Lid"));
     let (k, c, rest) = (f(sp, &["stiffness"]), f(sp, &["damping"]), f(sp, &["rest"]));
     let (ml, dl) = (f(lid, &["mass"]), f(lid, &["com", "0"]));
@@ -2465,6 +2470,19 @@ fn guide_of(sc: &Json, body: &str, name: &str, key: &str) -> [f64; 3] {
     [0, 1, 2].map(|k| f(g, &[key, &k.to_string()]))
 }
 
+/// Whether a body is laid unturned: its `quaternion` left out or the
+/// identity (rung AN.6: the writer writes a default out, so a version 19
+/// scene names the identity a scene of the old layout left out).
+fn unturned(b: &Json) -> bool {
+    b.get("quaternion").is_none_or(|q| match q {
+        Json::Array(xs) => {
+            xs.iter().map(Json::as_f64).collect::<Vec<_>>()
+                == [Some(0.0), Some(0.0), Some(0.0), Some(1.0)]
+        }
+        _ => false,
+    })
+}
+
 /// A body's triple `key` (`position`, `com`, `axis`), zero where left out.
 fn triple(b: &Json, key: &str) -> [f64; 3] {
     if b.get(key).is_none() {
@@ -2509,7 +2527,7 @@ fn the_latchs_hold_release_and_open_lid_are_derived_from_its_scene() {
     let readme = flat(&std::fs::read_to_string(dir.join("README.md")).unwrap());
     let claims = loads(&std::fs::read_to_string(dir.join("claims.json")).unwrap()).unwrap();
     assert!(
-        sc.get("tendons").unwrap().get("settings").is_none(),
+        sc.get("solver").and_then(|s| s.get("step")).is_none(),
         "the default step"
     );
     let g = -f(&sc, &["scenario", "gravity", "2"]);
@@ -2524,10 +2542,10 @@ fn the_latchs_hold_release_and_open_lid_are_derived_from_its_scene() {
     let (hook, lid) = (body_of(&sc, "Hook"), body_of(&sc, "Lid"));
     for b in [hook, lid] {
         assert_eq!(triple(b, "axis"), [0.0, -1.0, 0.0], "about -y");
-        assert!(b.get("quaternion").is_none(), "laid in the world's frame");
+        assert!(unturned(b), "laid in the world's frame");
     }
     // the contact: the lid's nose, a point, on the hook's tooth
-    let c = at(&sc, &["scenario", "contacts", "0"]);
+    let c = at(&sc, &["contacts", "0"]);
     assert_eq!(
         [
             at(c, &["body_a"]).as_str(),
@@ -2564,7 +2582,7 @@ fn the_latchs_hold_release_and_open_lid_are_derived_from_its_scene() {
         "the nose at the lid hinge's height: the friction's line through the hinge"
     );
     let l = nose[0] - pl[0];
-    let sp = |k: usize| at(&sc, &["tendons", "springs", &k.to_string()]);
+    let sp = |k: usize| at(&sc, &["springs", &k.to_string()]);
     let (hs, ls) = (sp(0), sp(1));
     assert_eq!(at(hs, &["joint"]).as_str(), Some("Hook"));
     assert_eq!(at(ls, &["joint"]).as_str(), Some("Lid"));
@@ -2598,7 +2616,7 @@ fn the_latchs_hold_release_and_open_lid_are_derived_from_its_scene() {
         (release - (n * (mu * a + b) - kh * th_h + mh * g * xh)).abs() < 1e-15,
         "the README's form"
     );
-    let stops = at(&sc, &["scenario", "stops", "0"]);
+    let stops = at(&sc, &["stops", "0"]);
     assert_eq!(at(stops, &["body_b"]).as_str(), Some("Hook"), "its seat");
     // the motor's ramp: T_s times a duty rising linearly from zero
     let dr = at(&sc, &["drives", "0"]);
@@ -2818,7 +2836,7 @@ fn the_cams_lift_lift_off_speed_and_hold_are_derived_from_its_scene() {
         "the follower rises up z, against gravity"
     );
     // the laws: the cam's lift and the ratchet's hold, both on the cam's shaft
-    let law = |k: usize| at(&sc, &["tendons", "laws", &k.to_string()]);
+    let law = |k: usize| at(&sc, &["laws", &k.to_string()]);
     let (lift, hold) = (law(0), law(1));
     for (l, n, b, interp) in [
         (lift, "lift", "Follower", Some("spline")),
@@ -2845,7 +2863,7 @@ fn the_cams_lift_lift_off_speed_and_hold_are_derived_from_its_scene() {
     assert_eq!(x[n / 2], std::f64::consts::PI, "the nose's row");
     let mm = periodic_moments(&x, &y);
     // the return: the spring (laid compressed above the follower) and the weight
-    let sp = at(&sc, &["tendons", "springs", "0"]);
+    let sp = at(&sc, &["springs", "0"]);
     assert_eq!(at(sp, &["body_a"]).as_str(), Some("Follower"));
     assert_eq!(at(sp, &["body_b"]).as_str(), Some("Frame"));
     let above = f(sp, &["point_b", "2"]) - triple(follower, "position")[2];
@@ -2956,10 +2974,7 @@ fn the_cams_lift_lift_off_speed_and_hold_are_derived_from_its_scene() {
     // newton_tol in its own unit (N m) since each row's gam is its own, so
     // the claim holds it within newton_tol, the default the scene keeps.
     assert!(
-        sc.get("tendons")
-            .and_then(|t| t.get("settings"))
-            .and_then(|s| s.get("newton_tol"))
-            .is_none(),
+        sc.get("solver").and_then(|s| s.get("newton_tol")).is_none(),
         "the cam keeps the default newton_tol"
     );
     assert_eq!(
@@ -3148,7 +3163,7 @@ fn the_arms_pin_loads_friction_and_hold_are_derived_from_its_scene() {
     }
     // 3. the friction: mu x the pin's radius, the load read a step before
     let joint = |b: &str| {
-        let Some(Json::Array(js)) = sc.get("tendons").and_then(|t| t.get("joints")) else {
+        let Some(Json::Array(js)) = sc.get("joints") else {
             panic!("no joints")
         };
         js.iter()
@@ -3160,7 +3175,7 @@ fn the_arms_pin_loads_friction_and_hold_are_derived_from_its_scene() {
     let (mu_u, r_u) = (f(&ju, &["mu"]), f(&ju, &["pin", "radius"]));
     let (mu_f, r_f) = (f(&jf, &["mu"]), f(&jf, &["pin", "radius"]));
     assert!(
-        at(&sc, &["tendons"]).get("settings").is_none(),
+        sc.get("solver").and_then(|s| s.get("step")).is_none(),
         "the default step"
     );
     for (c, body, mu, r, w) in [(6, "Upper", mu_u, r_u, w_u), (7, "Fore", mu_f, r_f, w_f)] {
@@ -3404,7 +3419,7 @@ fn the_belts_ratio_and_slip_torque_are_derived_from_its_scene() {
     rounds_to("the motor's speed", u * w0, &ex[1]);
     assert_eq!(of(1), "v[Motor]@t=0.5");
     // the load: zero until it starts, then a ramp, along +y at an arm on the x axis
-    let Json::Array(lds) = at(&sc, &["scenario", "loads"]) else {
+    let Json::Array(lds) = at(&sc, &["loads"]) else {
         panic!("loads")
     };
     assert_eq!(lds.len(), 1);
@@ -3425,7 +3440,7 @@ fn the_belts_ratio_and_slip_torque_are_derived_from_its_scene() {
     assert!(rate > 0.0, "against the drive");
     assert!(start[0] >= 0.5, "the ratio read before the load");
     // the slack side: the spring's pull over two
-    let Json::Array(springs) = at(&sc, &["tendons", "springs"]) else {
+    let Json::Array(springs) = at(&sc, &["springs"]) else {
         panic!("springs")
     };
     let sp = &springs[0];
@@ -3657,10 +3672,11 @@ fn the_gimbals_level_tilt_and_holding_torque_are_derived_from_its_scene() {
     let of = |k: usize| at(claim(k), &["of"]).as_str().unwrap().to_string();
     let says = |k: usize| at(claim(k), &["says"]).as_str().unwrap().to_string();
     let tol = |k: usize| number(claim(k), "tol").1;
-    // the version: a scene with a universal is written as the joints' (rung AC.2)
+    // the version: a scene with a universal is written as the joints' (rung AC.2), and since
+    // rung AN.6 every scene of the repository as the one version 19 the writer writes
     assert_eq!(
         at(&sc, &["involve_scene"]),
-        &Json::Int(involve_scene::BALL_SCENE_VERSION)
+        &Json::Int(involve_scene::FORMAT_VERSION)
     );
     // the layout: the deck a universal on the world, the gimbal one on the deck, the camera on it
     let deck = body_of(&sc, "Deck");
@@ -3672,10 +3688,7 @@ fn the_gimbals_level_tilt_and_holding_torque_are_derived_from_its_scene() {
     }
     assert_eq!(at(camera, &["kind"]).as_str(), Some("fixed"));
     assert_eq!(at(camera, &["parent"]).as_str(), Some("Gimbal"));
-    assert!(
-        camera.get("quaternion").is_none(),
-        "the camera level at the scene's pose"
-    );
+    assert!(unturned(camera), "the camera level at the scene's pose");
     let (xa, xb) = (triple(deck, "axis_a"), triple(deck, "axis_b"));
     assert_eq!((xa, xb), ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]));
     assert_eq!(
@@ -3780,7 +3793,7 @@ fn the_gimbals_level_tilt_and_holding_torque_are_derived_from_its_scene() {
         (share / tol(2)).round() == 6.0 && readme.contains("six times its tolerance"),
         "the share {share:e} over the tolerance"
     );
-    let hstep = f(&sc, &["tendons", "settings", "step"]);
+    let hstep = f(&sc, &["solver", "step"]);
     assert!(share * w2.sqrt() * hstep / 2.0 < 1e-9 && readme.contains("under 1e-9 N m"));
     let left = m * e * w2 * h * (a.abs() + b.abs());
     assert!(readme.contains(&format!("under {left:.1e} N m, inside the tolerance")));
@@ -3820,7 +3833,7 @@ fn the_gimbals_level_tilt_and_holding_torque_are_derived_from_its_scene() {
 /// under it at the seat (the scene lays each straight below its lid point),
 /// with the entry itself.
 fn lid_law<'a>(sc: &'a Json, name: &str) -> (f64, f64, &'a Json) {
-    let Json::Array(xs) = at(sc, &["tendons", "forces"]) else {
+    let Json::Array(xs) = at(sc, &["forces"]) else {
         panic!("the lid's force laws are a list")
     };
     let e = xs
@@ -3894,8 +3907,9 @@ fn lid_line(x: f64, depth: f64, phi: f64) -> (f64, f64) {
 fn the_lids_closing_time_and_release_force_are_derived_from_its_scene() {
     let name = "22-lid";
     let (sc, ex) = scene_and_expects(name);
-    let lid = at(&sc, &["bodies", "2"]);
-    assert_eq!(at(lid, &["name"]).as_str(), Some("Lid"));
+    // by name (rung AN.6: `involve migrate` dropped the stay and the Box and Bracket only it
+    // named, so the lid is no longer the list's third body)
+    let lid = body_of(&sc, "Lid");
     assert_eq!(at(lid, &["kind"]).as_str(), Some("hinge"));
     for (k, want) in [(0, 0.0), (1, -1.0), (2, 0.0)] {
         assert_eq!(
@@ -3916,7 +3930,7 @@ fn the_lids_closing_time_and_release_force_are_derived_from_its_scene() {
     let d = f(lid, &["com", "0"]);
     let jj = f(lid, &["inertia", "1", "1"]) + m * d * d;
     let g = -f(&sc, &["scenario", "gravity", "2"]);
-    let spring = at(&sc, &["tendons", "springs", "0"]);
+    let spring = at(&sc, &["springs", "0"]);
     assert_eq!(at(spring, &["joint"]).as_str(), Some("Lid"));
     let kt = f(spring, &["stiffness"]);
     let phi_r = phi0 + f(spring, &["rest"]);
@@ -3932,7 +3946,7 @@ fn the_lids_closing_time_and_release_force_are_derived_from_its_scene() {
     let (a, gs, magnet) = lid_law(&sc, "catch");
     let (f0, g0) = (f(magnet, &["F0"]), f(magnet, &["g0"]));
     // the finger: a ramp at the front edge, straight up
-    let load = at(&sc, &["scenario", "loads", "0"]);
+    let load = at(&sc, &["loads", "0"]);
     let r = f(load, &["point", "0"]);
     let row = |k: usize, c: usize| f(load, &["force", &k.to_string(), &c.to_string()]);
     assert_eq!(
@@ -3955,7 +3969,7 @@ fn the_lids_closing_time_and_release_force_are_derived_from_its_scene() {
         moment -= f0 * (g0 / (g0 + lm)).powi(2) * gm;
         moment / jj
     };
-    let h = f(&sc, &["tendons", "settings", "step"]) / 100.0;
+    let h = f(&sc, &["solver", "step"]) / 100.0;
     let (mut phi, mut w, mut t) = (phi0, 0.0, 0.0);
     let closing = loop {
         let k1 = (w, accel(phi, w));
@@ -4053,7 +4067,7 @@ fn the_shapes_drop_and_tension_are_derived_from_its_scene() {
     let a = g * (mc - mw) / (mc + mw);
     let drop = a * t * t / 2.0;
     let tension = 2.0 * mc * mw * g / (mc + mw);
-    let cord = at(&sc, &["tendons", "cables", "0"]);
+    let cord = at(&sc, &["cords", "0"]);
     assert!(
         (f(cord, &["pretension"]) - tension).abs() < 1e-12,
         "{name}: the cord is laid at the tension the moving pair carries"

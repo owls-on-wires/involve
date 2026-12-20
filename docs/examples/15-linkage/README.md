@@ -26,9 +26,9 @@ reaction, and says why the run's frames read them to the tolerances the claims g
 - The motor: `stall_torque` T_s = 10 N m, `noload_speed` w_0 = 3 rad/s, its line
   T = T_s (1 - w / w_0): a gearmotor of a few tens of turns a minute.
 - The load: a constant 5 N on the rocker at B, along -x, back towards the crank.
-- The `Bracket` and the `stay`: a slack `stay` joins two fixed bodies and carries nothing: a
-  scene needed a cord before 2.0.0, and this one still carries it (`building-scenes.md`, "A
-  linkage, whole").
+- The `Bracket` and the `stay`: a slack `stay` joined two fixed bodies and carried nothing: a
+  scene needed a cord before 2.0.0, and `involve migrate` dropped this one's, with the bodies
+  only it named (`building-scenes.md`, "A linkage, whole").
 
 ## A crank-rocker
 

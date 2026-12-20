@@ -679,6 +679,52 @@ impl Ran {
     }
 }
 
+/// The text the binary is given for `scene` (rung AN.6): a scene of
+/// versions 1 to 18, which the input commands refuse, as the library's
+/// legacy reader reads it written as version 19 by `Scene::to_json` (which
+/// drops nothing but the particle solver's fields, a stay kept, so the run's
+/// cords are the old run's, index for index); a version 19 scene, or text
+/// the reader refuses (the refusal a test may be after), as it is.
+fn written(scene: &str) -> String {
+    let Ok(doc) = loads(scene) else {
+        return scene.to_string();
+    };
+    if involve_scene::migrate::is_current(&doc) || !involve_scene::legacy::reads_version(&doc) {
+        return scene.to_string();
+    }
+    involve_scene::Scene::parse(scene, None).map_or_else(|_| scene.to_string(), |sc| sc.to_json())
+}
+
+/// The repository's scene at `rel` written on one line (`json.dumps`'
+/// defaults), where an edit reads as the fields do (rung AN.6: the file is
+/// version 19 in the writer's form, an item a line).
+fn one_line(rel: &str) -> String {
+    let p = root().join(rel);
+    let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    involve_scene::json::dumps(
+        &loads(&text).unwrap(),
+        &involve_scene::json::DumpOptions::compact(),
+    )
+}
+
+/// The scene `sc`'s body named `name` (rung AN.6: a stay `involve migrate`
+/// dropped moved the bodies after it in the list).
+fn body<'a>(sc: &'a Json, name: &str) -> &'a Json {
+    let Some(Json::Array(bs)) = sc.get("bodies") else {
+        panic!("no bodies")
+    };
+    bs.iter()
+        .find(|b| b.get("name").and_then(Json::as_str) == Some(name))
+        .unwrap_or_else(|| panic!("no body {name}"))
+}
+
+/// `text` with its one `from` replaced by `to` (rung AN.6: an edit that
+/// matched nothing would test nothing).
+fn swapped(text: &str, from: &str, to: &str) -> String {
+    assert_eq!(text.matches(from).count(), 1, "{from}");
+    text.replace(from, to)
+}
+
 /// `involve run -q` on `scene` (its JSON) in a scratch folder named
 /// `name`: the exit status, stderr, and the output folder.
 fn launch(name: &str, scene: &str) -> (Option<i32>, String, PathBuf) {
@@ -691,7 +737,7 @@ fn launch_with(name: &str, scene: &str, args: &[&str]) -> (Option<i32>, String, 
     let d = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), name);
     std::fs::create_dir_all(&d).unwrap();
     let sc = d.join("scene.json");
-    std::fs::write(&sc, scene).unwrap();
+    std::fs::write(&sc, written(scene)).unwrap();
     let out = d.join("out");
     let o = Command::new(BIN)
         .arg("run")
@@ -1643,7 +1689,7 @@ fn a_damped_cord_relaxing_over_a_node_runs() {
     let scene = r#"{"involve_scene": 3, "bodies": [{"name": "Sheave", "kind": "fixed"}, {"name": "Car", "kind": "slide", "position": [-0.025, 0, -0.35], "axis": [0, 0, -1], "mass": 2, "guides": [{"kind": "face", "name": "bottom", "point": [0, 0, -0.05], "normal": [0, 0, -1], "u": [1, 0, 0], "u0": -0.02, "u1": 0.02, "v0": -0.02, "v1": 0.02}]}, {"name": "Counterweight", "kind": "slide", "position": [0.025, 0, -0.35], "axis": [0, 0, 1], "mass": 1.5, "guides": [{"kind": "face", "name": "crown", "point": [0, 0.015, 0.05], "normal": [0, 0, 1], "u": [1, 0, 0], "u0": -0.02, "u1": 0.02, "v0": -0.005, "v1": 0.005}]}, {"name": "Buffer", "kind": "fixed", "position": [-0.025, 0, -0.6000000000000001], "guides": [{"kind": "face", "name": "top", "point": [0, 0, 0], "normal": [0, 0, 1], "u": [1, 0, 0], "u0": -0.02, "u1": 0.02, "v0": -0.02, "v1": 0.02}]}], "scenario": {"duration": 1.5, "output_rate": 200, "stops": [{"body_a": "Buffer", "face_a": "top", "body_b": "Car", "face_b": "bottom"}]}, "solver": {"mode": "tendon"}, "tendons": {"cables": [{"name": "cord", "EA": 5000, "diameter": 0.002, "nodes": [{"type": "end", "body": "Car", "point": [0, 0, 0.05]}, {"type": "wrap", "body": "Sheave", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.025}, {"type": "end", "body": "Counterweight", "point": [0, 0, 0.05]}], "damping": 0.004, "pretension": 16.817143}]}, "mesh_deflection": 1e-06}"#;
     let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "model_relax");
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("scene.json"), scene).unwrap();
+    std::fs::write(dir.join("scene.json"), written(scene)).unwrap();
     let out = Command::new(BIN)
         .arg("run")
         .arg(dir.join("scene.json"))
@@ -1971,29 +2017,34 @@ fn an_end_passing_its_node_beside_it_runs_out() {
 #[test]
 fn a_leftover_under_a_share_of_the_step_is_the_last_steps() {
     let ex = root().join("docs/examples/9-counterweight");
-    let base = std::fs::read_to_string(ex.join("scene.json"))
-        .unwrap()
-        .replace(
+    // (rung AN.6) the edits made on the scene's one line, the step a top-level `solver`
+    let mut base = one_line("docs/examples/9-counterweight/scene.json");
+    for (from, to) in [
+        (
             r#""EA": 4000, "diameter": 0.002, "damping": 0.004,"#,
             r#""EA": 4000, "diameter": 0.002,"#,
-        )
-        .replace(
+        ),
+        (
             r#""position": [0.02, 0.01, -0.17]"#,
             r#""position": [0.02, 0.01, -0.22]"#,
-        )
-        .replace(r#""duration": 3.0"#, r#""duration": 1.0"#);
+        ),
+        (r#""duration": 3.0"#, r#""duration": 1.0"#),
+    ] {
+        base = swapped(&base, from, to);
+    }
     for (name, scene, line) in [
         (
             "model_absorb_step",
-            base.replace(
-                "\"tendons\": {\n    \"cables\"",
-                "\"tendons\": {\n    \"settings\": {\"step\": 3.333333e-5},\n    \"cables\"",
+            swapped(
+                &base,
+                r#""output_rate": 100}"#,
+                r#""output_rate": 100}, "solver": {"step": 3.333333e-5}"#,
             ),
             "mode tendon: 30000 steps of 3.33333e-05 s (0 halved)",
         ),
         (
             "model_absorb_rate",
-            base.replace(r#""output_rate": 100"#, r#""output_rate": 99.99999"#),
+            swapped(&base, r#""output_rate": 100"#, r#""output_rate": 99.99999"#),
             "steps of 0.0001 s (0 halved)",
         ),
     ] {
@@ -2006,7 +2057,7 @@ fn a_leftover_under_a_share_of_the_step_is_the_last_steps() {
                 std::fs::copy(&p, d.join(p.file_name().unwrap())).unwrap();
             }
         }
-        std::fs::write(d.join("scene.json"), &scene).unwrap();
+        std::fs::write(d.join("scene.json"), written(&scene)).unwrap();
         let o = Command::new(BIN)
             .arg("run")
             .arg(d.join("scene.json"))
@@ -2643,7 +2694,8 @@ fn the_laws_section_states_its_rules() {
             std::fs::read_to_string(p.join("scene.json"))
                 .ok()
                 .and_then(|t| loads(&t).ok())
-                .is_some_and(|d| d.get("tendons").and_then(|x| x.get("laws")).is_some())
+                // (rung AN.6) a version 19 case: `laws` a top-level section
+                .is_some_and(|d| d.get("laws").is_some())
         })
         .map(|p| p.file_name().unwrap().to_str().unwrap().to_string())
         .collect();
@@ -2811,7 +2863,8 @@ fn the_reactions_sections_state_their_rules_and_name_their_proofs() {
             std::fs::read_to_string(p.join("scene.json"))
                 .ok()
                 .and_then(|t| loads(&t).ok())
-                .and_then(|d| d.get("tendons").and_then(|t| t.get("joints")).cloned())
+                // (rung AN.6) a version 19 case: `joints` a top-level section
+                .and_then(|d| d.get("joints").cloned())
                 .is_some_and(|js| match js {
                     Json::Array(xs) => xs
                         .iter()
@@ -3117,14 +3170,15 @@ fn the_joints_of_more_than_one_coordinate_are_on_the_page_with_their_proofs() {
             std::fs::read_to_string(p.join("scene.json"))
                 .ok()
                 .and_then(|t| loads(&t).ok())
+                // (rung AN.6) every version 19 case is a tendon scene, the tendons section
+                // the old layout's mark of one gone
                 .is_some_and(|d| {
-                    d.get("tendons").is_some()
-                        && matches!(d.get("bodies"), Some(Json::Array(bs)) if bs.iter().any(|b| {
-                            matches!(
-                                b.get("kind").and_then(Json::as_str),
-                                Some("ball" | "cylindrical" | "universal" | "free")
-                            )
-                        }))
+                    matches!(d.get("bodies"), Some(Json::Array(bs)) if bs.iter().any(|b| {
+                        matches!(
+                            b.get("kind").and_then(Json::as_str),
+                            Some("ball" | "cylindrical" | "universal" | "free")
+                        )
+                    }))
                 })
         })
         .map(|p| format!("`tests/cases/{}`", p.file_name().unwrap().to_str().unwrap()))
@@ -3226,7 +3280,8 @@ fn the_force_laws_section_states_its_rules_and_names_its_proofs() {
                 std::fs::read_to_string(p.join("scene.json"))
                     .ok()
                     .and_then(|t| loads(&t).ok())
-                    .is_some_and(|d| d.get("tendons").and_then(|x| x.get("forces")).is_some())
+                    // (rung AN.6) a version 19 case: `forces` a top-level section
+                    .is_some_and(|d| d.get("forces").is_some())
             })
             .map(|p| p.file_name().unwrap().to_str().unwrap().to_string())
             .collect();
@@ -3242,10 +3297,8 @@ fn the_force_laws_section_states_its_rules_and_names_its_proofs() {
         std::fs::read_to_string(root().join("tests/cases").join(c).join("scene.json"))
             .ok()
             .and_then(|t| loads(&t).ok())
-            .is_some_and(|d| {
-                d.get("tendons").and_then(|x| x.get("laws")).is_some()
-                    || d.get("scenario").and_then(|x| x.get("contacts")).is_some()
-            })
+            // (rung AN.6) `laws` and `contacts` top-level sections of a version 19 case
+            .is_some_and(|d| d.get("laws").is_some() || d.get("contacts").is_some())
     };
     let cases: Vec<String> = forced("tests/cases")
         .into_iter()
@@ -3325,7 +3378,7 @@ fn design(name: &str, scene: &str) -> (Option<i32>, String) {
     let d = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), name);
     std::fs::create_dir_all(&d).unwrap();
     let sc = d.join("scene.json");
-    std::fs::write(&sc, scene).unwrap();
+    std::fs::write(&sc, written(scene)).unwrap();
     let o = Command::new(BIN)
         .arg("check")
         .arg("--design")
@@ -3905,7 +3958,7 @@ fn a_body_on_three_friction_pads_takes_least_norm_steps() {
             let e = e.unwrap();
             std::fs::copy(e.path(), d.join("meshes").join(e.file_name())).unwrap();
         }
-        std::fs::write(d.join("scene.json"), text).unwrap();
+        std::fs::write(d.join("scene.json"), written(text)).unwrap();
         let o = Command::new(BIN)
             .arg("run")
             .arg(d.join("scene.json"))
@@ -3996,20 +4049,21 @@ fn a_cylindrical_joint_is_turned_by_a_belt_from_a_motor_on_a_hinge() {
 /// the closes.
 #[test]
 fn a_periodic_laws_spell_may_pass_several_teeth() {
-    let text =
-        std::fs::read_to_string(root().join("tests/cases/ratchet_clicks/scene.json")).unwrap();
-    let sc = text
-        .replace(
-            r#""duration": 4.5, "output_rate": 1000}"#,
-            r#""duration": 1.5, "output_rate": 100,
+    // (rung AN.6) the edits made on the case's one line, the load a top-level `loads`
+    let text = one_line("tests/cases/ratchet_clicks/scene.json");
+    let sc = swapped(
+        &text,
+        r#""duration": 4.5, "output_rate": 1000}"#,
+        r#""duration": 1.5, "output_rate": 100},
   "loads": [{"body": "Pawl", "point": [0.02, 0, 0], "force": [[0, 0, 0, 0], [0.3, 0, 0, 0],
-            [0.301, 0, 0, 0.3], [0.9, 0, 0, 0.3], [0.901, 0, 0, 0]]}]}"#,
-        )
-        .replace(
-            r#""laws": ["#,
-            r#""laws": [{"name": "cap", "body_a": "Wheel", "body_b": "Pawl", "sense": "<=",
+            [0.301, 0, 0, 0.3], [0.9, 0, 0, 0.3], [0.901, 0, 0, 0]]}]"#,
+    );
+    let sc = swapped(
+        &sc,
+        r#""laws": ["#,
+        r#""laws": [{"name": "cap", "body_a": "Wheel", "body_b": "Pawl", "sense": "<=",
             "period": 0.5235987755982988, "profile": [[0, 0.3], [0.5235987755982988, 0.3]]},"#,
-        );
+    );
     assert!(sc.contains("\"loads\"") && sc.contains("\"cap\""), "{sc}");
     let ran = run_scene("model_law_spell_teeth", &sc);
     println!("{}", ran.events);
@@ -4143,7 +4197,7 @@ fn a_pinion_holding_two_racks_through_lossy_meshes_holds_both() {
     // and any later step's whose Newton moves the split, at most one a step
     let d = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "model_two_racks_line");
     std::fs::create_dir_all(&d).unwrap();
-    std::fs::write(d.join("scene.json"), &scene).unwrap();
+    std::fs::write(d.join("scene.json"), written(&scene)).unwrap();
     let o = Command::new(BIN)
         .arg("run")
         .arg(d.join("scene.json"))
@@ -4176,17 +4230,19 @@ fn a_pinion_holding_two_racks_through_lossy_meshes_holds_both() {
 #[test]
 fn a_belt_runs_on_with_a_pulley_carried_along_its_axis() {
     let text = std::fs::read_to_string(root().join("tests/cases/belt_ratio/scene.json")).unwrap();
-    let carried = text
-        .replace(
-            r#"  {"name": "Large", "kind": "hinge","#,
-            r#"  {"name": "Carriage", "kind": "slide", "position": [0.08, 0, 0], "axis": [0, 1, 0], "mass": 0.1},
+    // (rung AN.6) the edits made on the case's one line, the load a top-level `loads`
+    let carried = swapped(
+        &one_line("tests/cases/belt_ratio/scene.json"),
+        r#"{"name": "Large", "kind": "hinge","#,
+        r#"{"name": "Carriage", "kind": "slide", "position": [0.08, 0, 0], "axis": [0, 1, 0], "mass": 0.1},
   {"name": "Large", "kind": "hinge", "parent": "Carriage","#,
-        )
-        .replace(
-            r#""duration": 0.2, "output_rate": 1000}"#,
-            r#""duration": 0.2, "output_rate": 1000,
-  "loads": [{"body": "Carriage", "force": [[0, 0, 0.5, 0], [1, 0, 0.5, 0]]}]}"#,
-        );
+    );
+    let carried = swapped(
+        &carried,
+        r#""duration": 0.2, "output_rate": 1000}"#,
+        r#""duration": 0.2, "output_rate": 1000},
+  "loads": [{"body": "Carriage", "force": [[0, 0, 0.5, 0], [1, 0, 0.5, 0]]}]"#,
+    );
     assert!(
         carried.contains("Carriage") && carried.contains("loads"),
         "{carried}"
@@ -4429,22 +4485,28 @@ fn a_table_driven_screws_thread_reads_n_without_the_drives_force() {
         }
         x.as_f64().unwrap()
     };
-    let mass = get(&scene, &["bodies", "2", "mass"]);
-    let pitch = get(&scene, &["bodies", "2", "pitch"]);
+    // the screw by its name and its joint entry a top-level `joints` (rung AN.6: `involve
+    // migrate` dropped the case's tie and the Frame and Anchor only it named)
+    let nut = body(&scene, "Nut");
+    let mass = get(nut, &["mass"]);
+    let pitch = get(nut, &["pitch"]);
     let grav = -get(&scene, &["scenario", "gravity", "2"]);
-    let mu = get(&scene, &["tendons", "joints", "0", "mu"]);
-    let radius = get(&scene, &["tendons", "joints", "0", "radius"]);
+    let mu = get(&scene, &["joints", "0", "mu"]);
+    let radius = get(&scene, &["joints", "0", "radius"]);
     // a hundredth of a turn a second on the travel: a steady raise well inside the run
     let speed = pitch / 100.0;
-    // the case's one line of drives, its motor, replaced by the velocity drive
-    let drives = raw
-        .lines()
-        .find(|l| l.trim_start().starts_with("\"drives\":"))
-        .unwrap();
-    let text = raw.replace(
-        drives,
-        &format!(r#" "drives": [{{"body": "Nut", "type": "velocity", "velocity": {speed}}}],"#),
+    // the case's drives, its motor, replaced by the velocity drive (rung AN.6: set in the
+    // document, the file's drives being no longer one line)
+    let mut doc = scene.clone();
+    assert!(doc.get("drives").is_some(), "the case has its motor");
+    doc.set(
+        "drives",
+        loads(&format!(
+            r#"[{{"body": "Nut", "type": "velocity", "velocity": {speed}}}]"#
+        ))
+        .unwrap(),
     );
+    let text = involve_scene::json::dumps(&doc, &involve_scene::json::DumpOptions::scene());
     let ran = run_scene("model_screw_table", &text);
     let (w, tan_l) = (mass * grav, pitch / (std::f64::consts::TAU * radius));
     let phi = mu.atan();
@@ -4576,13 +4638,13 @@ fn a_tables_catch_through_a_lossy_mesh_leaves_its_loss_in_balance() {
         x.as_f64().unwrap()
     };
     // the sash: its inertia about its hinge's axis (z), its own and its mass's at the com
-    let mass = get(&scene, &["bodies", "3", "mass"]);
-    let (cx, cy) = (
-        get(&scene, &["bodies", "3", "com", "0"]),
-        get(&scene, &["bodies", "3", "com", "1"]),
-    );
-    let inertia = get(&scene, &["bodies", "3", "inertia", "2", "2"]) + mass * (cx * cx + cy * cy);
-    let c = 1.0 / get(&scene, &["tendons", "couplings", "0", "efficiency"]) - 1.0;
+    // the sash by its name (rung AN.6: `involve migrate` dropped the case's stay and the Frame
+    // and Bracket only it named)
+    let sash = body(&scene, "Sash");
+    let mass = get(sash, &["mass"]);
+    let (cx, cy) = (get(sash, &["com", "0"]), get(sash, &["com", "1"]));
+    let inertia = get(sash, &["inertia", "2", "2"]) + mass * (cx * cx + cy * cy);
+    let c = 1.0 / get(&scene, &["couplings", "0", "efficiency"]) - 1.0;
     // the sash's joint friction taken out: the case's `joints` entry
     let (from, to) = (
         raw.find("\"joints\"").unwrap(),
@@ -4656,8 +4718,8 @@ fn a_tables_catch_through_a_lossy_mesh_leaves_its_loss_in_balance() {
 /// from the crest to the root at each tooth (three drops) and events.csv has no law row.
 #[test]
 fn a_pawl_riding_its_face_down_writes_no_law_events() {
-    let raw =
-        std::fs::read_to_string(root().join("tests/cases/ratchet_clicks/scene.json")).unwrap();
+    // (rung AN.6) the edits made on the case's one line
+    let raw = one_line("tests/cases/ratchet_clicks/scene.json");
     let edit = |text: &str, from: &str, to: &str| {
         assert_eq!(text.matches(from).count(), 1, "{from}");
         text.replace(from, to)

@@ -33,8 +33,9 @@ and its size is its pin's radial load.
 - The pins: the shoulder's `radius` r_u = 0.002 m, the elbow's r_f = 0.0015 m, both PLA, each
   joint's `mu` 0.3 against its pin. The shoulder's pin breaks at 300 N, the elbow's at 150 N,
   each judged at a `safety_factor` of 3: limits of 100 N and 50 N.
-- The `Frame`, the `Post` and the `stay`: a slack `stay` joins two fixed bodies and carries nothing:
-  a scene needed a cord before 2.0.0, and this one still carries it.
+- The `Frame`, the `Post` and the `stay`: a slack `stay` joined two fixed bodies and carried nothing:
+  a scene needed a cord before 2.0.0, and `involve migrate` dropped this one's, with the bodies
+  only it named.
 
 ## The pins' load at rest
 

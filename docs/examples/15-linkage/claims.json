@@ -31,7 +31,7 @@
             "check"
           ],
           "output": [
-            "tendons.pins[0](rocker_pin).point_b",
+            "pins[0](rocker_pin).point_b",
             "found open by 0.0010000000000000009 m at the scene's pose"
           ]
         },
@@ -42,7 +42,7 @@
             "OUT"
           ],
           "output": [
-            "tendons.pins[0](rocker_pin).point_b"
+            "pins[0](rocker_pin).point_b"
           ]
         }
       ],

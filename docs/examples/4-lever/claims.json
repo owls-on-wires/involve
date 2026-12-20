@@ -52,7 +52,7 @@
     {
       "says": "With the motor's drive replaced by that `angle` table, `involve check` follows the lever up to the pad: its note names the drive `Lever (angle)` and holds no joint at rest, and the stop's gap closes at the stroke's end with no finding",
       "replace": [
-        "{\"body\": \"Lever\", \"type\": \"motor\", \"stall_torque\": 1.5,\n     \"noload_speed\": 6, \"duty\": [[0, -1], [1, -1]]}",
+        "{\"body\": \"Lever\", \"type\": \"motor\", \"stall_torque\": 1.5, \"noload_speed\": 6, \"duty\": [[0, -1], [1, -1]], \"stall_fraction\": 0.05}",
         "{\"body\": \"Lever\", \"type\": \"angle\", \"angle\": [[0, 0], [1, -0.523599]]}"
       ],
       "commands": [

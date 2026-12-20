@@ -37,8 +37,9 @@ frames read them to the tolerances the claims give.
   along it, so a positive turn lifts it and its weight presses it onto the wheel.
 - The motor: on the shaft, `stall_torque` T_s = 0.05 N m, `noload_speed` w0 = 40 rad/s. Its
   duty is 1 to 0.6 s, then 0.12 (a plateau) to 1.4 s, then falls linearly to 0 at 3.4 s.
-- The `Bracket` and the `stay`: a slack `stay` joins two fixed bodies and carries nothing: a
-  scene needed a cord before 2.0.0, and this one still carries it.
+- The `Bracket` and the `stay`: a slack `stay` joined two fixed bodies and carried nothing: a
+  scene needed a cord before 2.0.0, and `involve migrate` dropped this one's, with the bodies
+  only it named.
 
 ## The lift
 

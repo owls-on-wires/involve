@@ -48,8 +48,8 @@
       "replace": [
         "\"stall_torque\": 0.02",
         "\"stall_torque\": 0.001",
-        "\"efficiency\": 0.9},\n      {\"name\": \"rope\"",
-        "\"efficiency\": 0.45},\n      {\"name\": \"rope\""
+        "\"efficiency\": 0.9}, {\"name\": \"rope\"",
+        "\"efficiency\": 0.45}, {\"name\": \"rope\""
       ],
       "commands": [
         {
