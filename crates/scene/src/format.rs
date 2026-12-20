@@ -4546,9 +4546,13 @@ mod tests {
     #[test]
     fn the_fuzz_roots_display_scene_is_every_field() {
         let doc = every_display_field();
-        // the fuzz roots' scenes are the old layout's until they are rewritten (rung AN.6): the
-        // old writer's text (rung AN.5)
-        let written = crate::legacy::written(&read(&doc).unwrap()).unwrap();
+        // each display field is looked for in the old writer's text (rung AN.5), the layout this
+        // table names its lists in until AN.7 regenerates it; the fuzz root is the same scene as
+        // Involve writes it, version 19 (rung AN.6: `Scene::to_json`, which keeps every element,
+        // where `involve migrate` would drop the sheath's stay and the display fields it carries)
+        let sc = read(&doc).unwrap();
+        let written = crate::legacy::written(&sc).unwrap();
+        let current = sc.to_json();
         let gives = |list: &str, key: &str| {
             let w = loads(&written).unwrap();
             let items = list
@@ -4576,9 +4580,9 @@ mod tests {
         }
         assert!(gives("tendons.couplings", "pitch_radius_a"));
         let p = repo().join("fuzz/scenes/every_display/scene.json");
-        if std::fs::read_to_string(&p).unwrap_or_default() != written {
+        if std::fs::read_to_string(&p).unwrap_or_default() != current {
             let want = std::env::temp_dir().join("every_display.json");
-            std::fs::write(&want, &written).unwrap();
+            std::fs::write(&want, &current).unwrap();
             panic!(
                 "{}: not this table's every-field scene as Involve writes it; its bytes are in \
                  {} (cp it there)",

@@ -836,6 +836,65 @@
    ]
   },
   {
+   "name": "sheath",
+   "EA": 500,
+   "diameter": 0.0004,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Frame",
+     "point": [
+      0.01,
+      0,
+      -0.01
+     ],
+     "twist": {
+      "radius": 0.01,
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "turns": 1,
+      "bears_on": [
+       {
+        "cable": "rope",
+        "node": 1
+       }
+      ]
+     }
+    },
+    {
+     "type": "runner",
+     "body": "Frame",
+     "guide": "post",
+     "point": [
+      0.01,
+      0,
+      0
+     ],
+     "twist": {
+      "turns": 1
+     },
+     "bears_on": [
+      {
+       "cable": "rope",
+       "node": 2
+      }
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Frame",
+     "point": [
+      0.01,
+      0,
+      0.01
+     ]
+    }
+   ]
+  },
+  {
    "name": "belt",
    "closed": true,
    "EA": 2000,
