@@ -165,7 +165,7 @@ const FORMATS: &[Constant] = &[
         Value::Ints(&involve_scene::READ_VERSIONS),
         "",
         "the scene format's versions read (`involve_scene`); a newer one is refused by its number",
-        "crates/scene/src/normalize.rs: READ_VERSIONS",
+        "crates/scene/src/legacy/normalize.rs: READ_VERSIONS",
     ),
     c(
         "scene_written",
@@ -202,37 +202,37 @@ const FORMATS: &[Constant] = &[
         // Rung AH.3 (1.23.0): a display field added a newer one again, so the force law names
         // its constant by its source and the display field takes "the newest of `scene_read`"
         "the version `Scene::to_json` (the scene crate's writer) writes a scene with `tendons` \
-         and no spring as; a spring raises it to `crates/scene/src/normalize.rs: \
-         SPRING_SCENE_VERSION`, a spring's size or a `color` to `crates/scene/src/normalize.rs: \
-         APPEARANCE_SCENE_VERSION`, a node's `twist` to `crates/scene/src/normalize.rs: \
-         TWIST_SCENE_VERSION`, a `runner` or a `bears_on` to `crates/scene/src/normalize.rs: \
+         and no spring as; a spring raises it to `crates/scene/src/legacy/normalize.rs: \
+         SPRING_SCENE_VERSION`, a spring's size or a `color` to `crates/scene/src/legacy/normalize.rs: \
+         APPEARANCE_SCENE_VERSION`, a node's `twist` to `crates/scene/src/legacy/normalize.rs: \
+         TWIST_SCENE_VERSION`, a `runner` or a `bears_on` to `crates/scene/src/legacy/normalize.rs: \
          RUNNER_SCENE_VERSION`, a coupling (`tendons.couplings`) to \
-         `crates/scene/src/normalize.rs: COUPLING_SCENE_VERSION`, a pin or a slot \
-         (`tendons.pins`, `tendons.slots`) to `crates/scene/src/normalize.rs: \
+         `crates/scene/src/legacy/normalize.rs: COUPLING_SCENE_VERSION`, a pin or a slot \
+         (`tendons.pins`, `tendons.slots`) to `crates/scene/src/legacy/normalize.rs: \
          LOOP_SCENE_VERSION`, a screw (a body of kind `screw`) or a joint spring (a \
-         `tendons.springs` entry with `joint`) to `crates/scene/src/normalize.rs: \
+         `tendons.springs` entry with `joint`) to `crates/scene/src/legacy/normalize.rs: \
          SCREW_SCENE_VERSION`, a contact (`scenario.contacts`) to \
-         `crates/scene/src/normalize.rs: CONTACT_SCENE_VERSION`, a law (`tendons.laws`) to \
-         `crates/scene/src/normalize.rs: LAW_SCENE_VERSION`, a joint's pin (a \
+         `crates/scene/src/legacy/normalize.rs: CONTACT_SCENE_VERSION`, a law (`tendons.laws`) to \
+         `crates/scene/src/legacy/normalize.rs: LAW_SCENE_VERSION`, a joint's pin (a \
          `tendons.joints` entry with `pin_radius` or `pin`) to \
-         `crates/scene/src/normalize.rs: PIN_SCENE_VERSION`, a belt (a cord's `closed` or a \
-         node's `teeth`) to `crates/scene/src/normalize.rs: BELT_SCENE_VERSION`, a joint of \
+         `crates/scene/src/legacy/normalize.rs: PIN_SCENE_VERSION`, a belt (a cord's `closed` or a \
+         node's `teeth`) to `crates/scene/src/legacy/normalize.rs: BELT_SCENE_VERSION`, a joint of \
          more than one coordinate (a body of kind `ball`, `cylindrical` or `universal`, a \
          body's `point`, `axis_a` or `axis_b`, a drive's `on`, or a `free` body beside \
-         `tendons`) to `crates/scene/src/normalize.rs: BALL_SCENE_VERSION`, a force law \
-         (`tendons.forces`) to `crates/scene/src/normalize.rs: FORCE_SCENE_VERSION`, a \
+         `tendons`) to `crates/scene/src/legacy/normalize.rs: BALL_SCENE_VERSION`, a force law \
+         (`tendons.forces`) to `crates/scene/src/legacy/normalize.rs: FORCE_SCENE_VERSION`, a \
          display field (how a part is drawn, read by no solver: a coupling's `face_width`, a \
-         stop's `depth` ...) to `crates/scene/src/normalize.rs: DISPLAY_SCENE_VERSION`, and \
+         stop's `depth` ...) to `crates/scene/src/legacy/normalize.rs: DISPLAY_SCENE_VERSION`, and \
          the tendon settings' `strict` (the rigid verdict) to the newest of `scene_read`. \
          `involve pack` and `involve run` keep the version the file states",
-        "crates/scene/src/normalize.rs: TENDON_SCENE_VERSION",
+        "crates/scene/src/legacy/normalize.rs: TENDON_SCENE_VERSION",
     ),
     c(
         "scene_written_without_tendons",
         Value::Int(involve_scene::SCENE_VERSION),
         "",
         "the version `Scene::to_json` writes a scene without `tendons` as",
-        "crates/scene/src/normalize.rs: SCENE_VERSION",
+        "crates/scene/src/legacy/normalize.rs: SCENE_VERSION",
     ),
     c(
         "container",

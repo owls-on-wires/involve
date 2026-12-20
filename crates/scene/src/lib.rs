@@ -62,9 +62,9 @@ pub mod error;
 pub mod format;
 pub mod guides;
 pub mod json;
+pub mod legacy;
 pub mod members;
 mod model;
-mod normalize;
 mod read;
 pub mod schema;
 pub mod stl;
@@ -72,19 +72,19 @@ pub mod tendons;
 pub mod validate;
 
 pub use error::SceneError;
+pub use legacy::{
+    APPEARANCE_FIELDS, APPEARANCE_SCENE_VERSION, BALL_SCENE_VERSION, BELT_SCENE_VERSION,
+    CONTACT_SCENE_VERSION, COUPLING_SCENE_VERSION, DISPLAY_BODY_FIELDS, DISPLAY_FIELDS,
+    DISPLAY_NODE_FIELDS, DISPLAY_SCENE_VERSION, FORCE_SCENE_VERSION, LAW_SCENE_VERSION,
+    LOOP_SCENE_VERSION, NOTHING_TO_RUN, PIN_SCENE_VERSION, READ_VERSIONS, RUNNER_SCENE_VERSION,
+    SCENE_VERSION, SCREW_SCENE_VERSION, SPRING_SCENE_VERSION, STRICT_SCENE_VERSION,
+    TENDON_SCENE_VERSION, TWIST_SCENE_VERSION, read_versions_words,
+};
 pub use members::{MemberSource, Members};
 pub use model::{
     Acknowledged, Body, BodyShape, CONTACT_PAIRS, Cable, CablePretension, Contact, ContactPair,
     Drive, DriveKind, Friction, Hand, KINDS, Kind, Load, MODES, MeshSize, Mode, MotorCurrent,
-    NOTHING_TO_RUN, SHAPE_TYPES, Scenario, Scene, Solid, SolverSettings, Stop, absolute,
-};
-pub use normalize::{
-    APPEARANCE_FIELDS, APPEARANCE_SCENE_VERSION, BALL_SCENE_VERSION, BELT_SCENE_VERSION,
-    CONTACT_SCENE_VERSION, COUPLING_SCENE_VERSION, DISPLAY_BODY_FIELDS, DISPLAY_FIELDS,
-    DISPLAY_NODE_FIELDS, DISPLAY_SCENE_VERSION, FORCE_SCENE_VERSION, LAW_SCENE_VERSION,
-    LOOP_SCENE_VERSION, PIN_SCENE_VERSION, READ_VERSIONS, RUNNER_SCENE_VERSION, SCENE_VERSION,
-    SCREW_SCENE_VERSION, SPRING_SCENE_VERSION, STRICT_SCENE_VERSION, TENDON_SCENE_VERSION,
-    TWIST_SCENE_VERSION, read_versions_words,
+    SHAPE_TYPES, Scenario, Scene, Solid, SolverSettings, Stop, absolute,
 };
 pub use read::is_color;
 pub use stl::{Mesh, StlError, load_stl, load_stl_valid, read_stl, read_stl_valid};

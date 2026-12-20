@@ -124,7 +124,7 @@ Why the top-up: libFuzzer keeps the inputs that hold the fuzzing build's
 features, and these are not always the coverage build's lines.  A branch
 the compiler folds into a select has no edge of its own.  At rung AN.3,
 `scene_json`'s merge dropped the one input that reached a universal
-joint's `axis` refusal (`crates/scene/src/model.rs`).
+joint's `axis` refusal (`crates/scene/src/model.rs`, since rung AN.5 `crates/scene/src/legacy/read.rs`).
 
 Why the registry and std are left out: their lines change from one run to
 the next of an unchanged corpus.  `HashMap`'s random seed sends

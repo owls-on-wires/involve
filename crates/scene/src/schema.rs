@@ -44,7 +44,7 @@ use std::fmt::Write as _;
 
 use crate::format::{self, FIELDS, Field, Need, SECTIONS, name_of, section_of};
 use crate::json::{DumpOptions, Json, dumps, loads};
-use crate::normalize;
+use crate::legacy::normalize;
 use crate::validate::Limit;
 
 /// The dialect the document declares (`$schema`): an identifier, never

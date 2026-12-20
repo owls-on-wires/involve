@@ -26,7 +26,7 @@
 use std::fmt::Write;
 
 use crate::json::{DumpOptions, dumps};
-use crate::normalize;
+use crate::legacy::normalize;
 use crate::validate::{LIMITS, Limit, RULES};
 
 /// Whether a field must be given, and what it is when it is not.

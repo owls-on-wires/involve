@@ -807,55 +807,55 @@ fn the_written_versions_are_the_sentences() {
     );
     let what = written.get("what").and_then(Json::as_str).unwrap();
     assert!(
-        what.contains("crates/scene/src/normalize.rs: SPRING_SCENE_VERSION")
-            && what.contains("crates/scene/src/normalize.rs: APPEARANCE_SCENE_VERSION")
+        what.contains("crates/scene/src/legacy/normalize.rs: SPRING_SCENE_VERSION")
+            && what.contains("crates/scene/src/legacy/normalize.rs: APPEARANCE_SCENE_VERSION")
             && what.contains("`color`")
             && what.contains(
-                "a node's `twist` to `crates/scene/src/normalize.rs: TWIST_SCENE_VERSION`"
+                "a node's `twist` to `crates/scene/src/legacy/normalize.rs: TWIST_SCENE_VERSION`"
             )
             && what.contains(
-                "a `runner` or a `bears_on` to `crates/scene/src/normalize.rs: RUNNER_SCENE_VERSION`"
+                "a `runner` or a `bears_on` to `crates/scene/src/legacy/normalize.rs: RUNNER_SCENE_VERSION`"
             )
             && what.contains(
-                "a coupling (`tendons.couplings`) to `crates/scene/src/normalize.rs: \
+                "a coupling (`tendons.couplings`) to `crates/scene/src/legacy/normalize.rs: \
                  COUPLING_SCENE_VERSION`"
             )
             && what.contains(
                 "a pin or a slot (`tendons.pins`, `tendons.slots`) to \
-                 `crates/scene/src/normalize.rs: LOOP_SCENE_VERSION`"
+                 `crates/scene/src/legacy/normalize.rs: LOOP_SCENE_VERSION`"
             )
             && what.contains(
                 "a screw (a body of kind `screw`) or a joint spring (a `tendons.springs` entry \
-                 with `joint`) to `crates/scene/src/normalize.rs: SCREW_SCENE_VERSION`"
+                 with `joint`) to `crates/scene/src/legacy/normalize.rs: SCREW_SCENE_VERSION`"
             )
             && what.contains(
-                "a contact (`scenario.contacts`) to `crates/scene/src/normalize.rs: \
+                "a contact (`scenario.contacts`) to `crates/scene/src/legacy/normalize.rs: \
                  CONTACT_SCENE_VERSION`"
             )
             && what.contains(
-                "a law (`tendons.laws`) to `crates/scene/src/normalize.rs: LAW_SCENE_VERSION`"
+                "a law (`tendons.laws`) to `crates/scene/src/legacy/normalize.rs: LAW_SCENE_VERSION`"
             )
             && what.contains(
                 "a joint's pin (a `tendons.joints` entry with `pin_radius` or `pin`) to \
-                 `crates/scene/src/normalize.rs: PIN_SCENE_VERSION`"
+                 `crates/scene/src/legacy/normalize.rs: PIN_SCENE_VERSION`"
             )
             && what.contains(
                 "a belt (a cord's `closed` or a node's `teeth`) to \
-                 `crates/scene/src/normalize.rs: BELT_SCENE_VERSION`"
+                 `crates/scene/src/legacy/normalize.rs: BELT_SCENE_VERSION`"
             )
             && what.contains(
                 "a joint of more than one coordinate (a body of kind `ball`, `cylindrical` or \
                  `universal`, a body's `point`, `axis_a` or `axis_b`, a drive's `on`, or a \
-                 `free` body beside `tendons`) to `crates/scene/src/normalize.rs: \
+                 `free` body beside `tendons`) to `crates/scene/src/legacy/normalize.rs: \
                  BALL_SCENE_VERSION`"
             )
             && what.contains(
-                "a force law (`tendons.forces`) to `crates/scene/src/normalize.rs: \
+                "a force law (`tendons.forces`) to `crates/scene/src/legacy/normalize.rs: \
                  FORCE_SCENE_VERSION`"
             )
             && what.contains(
                 "a display field (how a part is drawn, read by no solver: a coupling's \
-                 `face_width`, a stop's `depth` ...) to `crates/scene/src/normalize.rs: \
+                 `face_width`, a stop's `depth` ...) to `crates/scene/src/legacy/normalize.rs: \
                  DISPLAY_SCENE_VERSION`"
             )
             && what.contains("the tendon settings' `strict` (the rigid verdict) to the newest of `scene_read`"),
