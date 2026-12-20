@@ -1,0 +1,150 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Nut",
+   "kind": "screw",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0.1
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 2,
+   "inertia": [
+    [
+     0.0001,
+     0,
+     0
+    ],
+    [
+     0,
+     0.0001,
+     0
+    ],
+    [
+     0,
+     0,
+     2e-05
+    ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "pitch": 0.002,
+   "hand": "right"
+  },
+  {
+   "name": "Lid",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.1,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "com": [
+    0.08,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ]
+  },
+  {
+   "name": "Carriage",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.2,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "axis": [
+    1,
+    0,
+    0
+   ]
+  }
+ ],
+ "joints": [
+  {
+   "body": "Nut",
+   "mu": 0.2,
+   "radius": 0.004,
+   "flank_angle": 0.25,
+   "drag": 0.01
+  }
+ ],
+ "springs": [
+  {
+   "name": "pull",
+   "body_a": "Carriage",
+   "point_a": [
+    0,
+    0,
+    0
+   ],
+   "point_b": [
+    0.3,
+    0,
+    0
+   ],
+   "stiffness": 10
+  },
+  {
+   "name": "torsion",
+   "joint": "Lid",
+   "stiffness": 0.2,
+   "damping": 0.02,
+   "rest": 20000.0,
+   "max_deflection": 1.5
+  },
+  {
+   "name": "damper",
+   "joint": "Carriage",
+   "stiffness": 0,
+   "damping": 0.5
+  },
+  {
+   "name": "lift",
+   "joint": "Nut",
+   "stiffness": 50,
+   "preload": -0.5
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 1.0,
+  "output_rate": 100.0
+ }
+}

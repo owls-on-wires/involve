@@ -1,0 +1,85 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Mount",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Bob",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "com": [
+    0.004997916927067834,
+    0,
+    -0.09987502603949663
+   ],
+   "inertia": [
+    [
+     1e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-06
+    ]
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "parent": "Mount"
+  }
+ ],
+ "joints": [
+  {
+   "body": "Bob",
+   "mu": 0.1,
+   "pin_radius": 0.00125
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 1.5,
+  "output_rate": 1000
+ },
+ "solver": {
+  "step": 0.0005
+ }
+}

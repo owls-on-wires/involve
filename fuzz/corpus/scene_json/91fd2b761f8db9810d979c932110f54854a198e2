@@ -1,0 +1,157 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Wheel",
+   "kind": "driven",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0.3
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "inertia": [
+    [
+     5e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-05,
+     0
+    ],
+    [
+     0,
+     0,
+     5e-06
+    ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ]
+  },
+  {
+   "name": "Pawl",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    -0.03,
+    0,
+    0.32
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "com": [
+    0.02,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     1e-07,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-06
+    ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ]
+  }
+ ],
+ "drives": [
+  {
+   "body": "Wheel",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     4,
+     12.566370614359172
+    ],
+    [
+     4.5,
+     12.566370614359172
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "springs": [
+  {
+   "name": "pawl_spring",
+   "joint": "Pawl",
+   "stiffness": 0.005,
+   "rest": -0.2
+  }
+ ],
+ "laws": [
+  {
+   "name": "pawl",
+   "body_a": "Wheel",
+   "body_b": "Pawl",
+   "sense": ">=",
+   "period": 0.5235987755982988,
+   "point": [
+    0.03,
+    0,
+    0
+   ],
+   "profile": [
+    [
+     0,
+     0
+    ],
+    [
+     0.5185987755982988,
+     0.2
+    ],
+    [
+     0.5235987755982988,
+     0
+    ]
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 4.5,
+  "output_rate": 1000
+ },
+ "solver": {
+  "step": 0.0005
+ }
+}

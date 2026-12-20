@@ -1,0 +1,133 @@
+{
+ "involve_scene": 19,
+ "friction": [
+  [
+   "cord",
+   "post",
+   0.3
+  ]
+ ],
+ "bodies": [
+  {
+   "name": "Post",
+   "kind": "fixed",
+   "material": "post",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "M1",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    -0.01,
+    0,
+    -0.2
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.25919957191602166,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "name": "M2",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.010000000000000012,
+    0.0,
+    -0.2
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "axis": [
+    6.123233995736766e-17,
+    0.0,
+    -1.0
+   ]
+  }
+ ],
+ "cords": [
+  {
+   "name": "rJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJope",
+   "EA": 2000.0,
+   "diameter": 0.0005,
+   "material": "cord",
+   "damping": 0.005091164620359684,
+   "pretension": [
+    2.5427478004961728,
+    0.9810000000000001
+   ],
+   "nodes": [
+    {
+     "type": "end",
+     "body": "M1",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "wrap",
+     "body": "Post",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0.0,
+      1.0,
+      -0.0
+     ],
+     "radius": 0.01,
+     "turns": 0
+    },
+    {
+     "type": "end",
+     "body": "M2",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 1.0,
+  "output_rate": 100.0
+ },
+ "solver": {
+  "step": 0.0001
+ }
+}

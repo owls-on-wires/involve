@@ -1,0 +1,193 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Shoulder",
+   "kind": "hinge",
+   "material": "pla",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "com": [
+    0.05,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "Elbow",
+   "kind": "hinge",
+   "material": "pla",
+   "position": [
+    0.1,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.03,
+   "com": [
+    0.05,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "parent": "Shoulder"
+  },
+  {
+   "name": "Carriage",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0,
+    0.2,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "axis": [
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Lead",
+   "kind": "screw",
+   "material": "default",
+   "position": [
+    0.4,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "pitch": 0.002,
+   "hand": "right"
+  }
+ ],
+ "cords": [
+  {
+   "name": "cord",
+   "EA": 2000,
+   "diameter": 0.001,
+   "slack": 0.05,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Frame",
+     "point": [
+      0,
+      0,
+      0.3
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Elbow",
+     "point": [
+      0.1,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "joints": [
+  {
+   "body": "Shoulder",
+   "pin_radius": 0.0015,
+   "pin": {
+    "radius": 0.0015,
+    "material": "steel",
+    "break_load": 400,
+    "safety_factor": 2
+   }
+  },
+  {
+   "body": "Elbow",
+   "pin": {
+    "radius": 0.001,
+    "material": "brass",
+    "break_load": 150
+   }
+  },
+  {
+   "body": "Carriage",
+   "pin": {
+    "radius": 0.002
+   }
+  },
+  {
+   "body": "Lead",
+   "drag": 0.001
+  },
+  {
+   "body": "Frame",
+   "drag": 0
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 0.1,
+  "output_rate": 100.0
+ }
+}

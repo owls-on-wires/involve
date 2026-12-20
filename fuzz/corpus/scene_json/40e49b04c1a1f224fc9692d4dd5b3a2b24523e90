@@ -1,0 +1,260 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "TipIn",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.001,
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "guides": [
+    {
+     "kind": "cylinder",
+     "name": "nose",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "radius": 0.0005,
+     "z0": -0.002,
+     "z1": 0.002
+    }
+   ]
+  },
+  {
+   "name": "CatchIn",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "lead_in",
+     "point": [
+      -0.00025,
+      0,
+      -0.0004330127018922193
+     ],
+     "normal": [
+      0.5,
+      0,
+      0.8660254037844386
+     ],
+     "u": [
+      -0.8660254037844386,
+      0,
+      0.5
+     ],
+     "u0": -0.001,
+     "u1": 0.002,
+     "v0": -0.002,
+     "v1": 0.002
+    }
+   ]
+  },
+  {
+   "name": "TipOut",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0,
+    0.01,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.001,
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "guides": [
+    {
+     "kind": "cylinder",
+     "name": "nose",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "radius": 0.0005,
+     "z0": -0.002,
+     "z1": 0.002
+    }
+   ]
+  },
+  {
+   "name": "CatchOut",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0,
+    0.01,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "lead_out",
+     "point": [
+      0.0004330127018922193,
+      0,
+      -0.00025
+     ],
+     "normal": [
+      -0.8660254037844386,
+      0,
+      0.5
+     ],
+     "u": [
+      0.5,
+      0,
+      0.8660254037844386
+     ],
+     "u0": -0.001,
+     "u1": 0.0011547005383792516,
+     "v0": -0.002,
+     "v1": 0.002
+    }
+   ]
+  }
+ ],
+ "springs": [
+  {
+   "name": "beam_in",
+   "joint": "TipIn",
+   "stiffness": 4375
+  },
+  {
+   "name": "beam_out",
+   "joint": "TipOut",
+   "stiffness": 4375
+  }
+ ],
+ "loads": [
+  {
+   "body": "CatchIn",
+   "force": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0.5,
+     25,
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "body": "CatchOut",
+   "force": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0.5,
+     -25,
+     0,
+     0
+    ]
+   ]
+  }
+ ],
+ "contacts": [
+  {
+   "name": "nose_on_lead_in",
+   "body_a": "TipIn",
+   "guide_a": "nose",
+   "body_b": "CatchIn",
+   "guide_b": "lead_in",
+   "mu": 0.3
+  },
+  {
+   "name": "nose_on_lead_out",
+   "body_a": "TipOut",
+   "guide_a": "nose",
+   "body_b": "CatchOut",
+   "guide_b": "lead_out",
+   "mu": 0.3
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   0
+  ],
+  "duration": 0.5,
+  "output_rate": 2000
+ },
+ "solver": {
+  "step": 5e-05
+ },
+ "mesh_deflection": 1e-06
+}

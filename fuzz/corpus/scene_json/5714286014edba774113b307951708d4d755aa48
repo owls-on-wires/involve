@@ -1,0 +1,221 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Crank",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "inertia": [
+    [
+     1e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-06
+    ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ]
+  },
+  {
+   "name": "Rocker",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.06,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "inertia": [
+    [
+     1e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-06
+    ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ]
+  },
+  {
+   "name": "Slider",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.03,
+    0,
+    0.1
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "axis": [
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Tab",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.03,
+    0,
+    0.04
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "parent": "Crank"
+  }
+ ],
+ "pins": [
+  {
+   "name": "knee",
+   "body_a": "Crank",
+   "point_a": [
+    0.03,
+    0,
+    0.04
+   ],
+   "body_b": "Rocker",
+   "point_b": [
+    -0.03,
+    0,
+    0.04
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ],
+   "diameter": 10000.0
+  },
+  {
+   "name": "tab",
+   "body_a": "Tab",
+   "point_a": [
+    0,
+    0,
+    0.01
+   ],
+   "body_b": "Rocker",
+   "point_b": [
+    -0.03,
+    0,
+    0.05
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ]
+  },
+  {
+   "name": "carriage",
+   "body_a": "Slider",
+   "point_a": [
+    0,
+    0,
+    0
+   ],
+   "body_b": "Crank",
+   "point_b": [
+    0.03,
+    0,
+    0.1
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ]
+  }
+ ],
+ "slots": [
+  {
+   "name": "guide",
+   "body_a": "Slider",
+   "point_a": [
+    0,
+    0,
+    0
+   ],
+   "body_b": "Rocker",
+   "line_point": [
+    -0.03,
+    0,
+    0
+   ],
+   "line_dir": [
+    0,
+    0,
+    1
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 1.0,
+  "output_rate": 100.0
+ }
+}

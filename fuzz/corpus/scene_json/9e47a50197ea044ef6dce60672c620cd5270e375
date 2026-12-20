@@ -1,0 +1,97 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Pinion",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0.01
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "inertia": [
+    [
+     2e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     2e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     2e-06
+    ]
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "Rack",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.2,
+   "axis": [
+    1,
+    0,
+    0
+   ]
+  }
+ ],
+ "drives": [
+  {
+   "body": "Pinion",
+   "type": "motor",
+   "stall_torque": 0.01,
+   "noload_speed": 50,
+   "stall_fraction": 0.05
+  }
+ ],
+ "couplings": [
+  {
+   "name": "mesh",
+   "body_a": "Pinion",
+   "body_b": "Rack",
+   "pitch_radius_a": 0.01,
+   "efficiency": 1,
+   "backlash": 0
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 0.2,
+  "output_rate": 100
+ },
+ "solver": {
+  "step": 0.0005
+ }
+}

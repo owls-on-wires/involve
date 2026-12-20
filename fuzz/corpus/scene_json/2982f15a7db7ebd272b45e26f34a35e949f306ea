@@ -1,0 +1,129 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Wedge",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.5,
+   "axis": [
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Follower",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.01,
+    0,
+    0.02
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.2,
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  }
+ ],
+ "drives": [
+  {
+   "body": "Wedge",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0.01
+    ],
+    [
+     1.5,
+     0.01
+    ],
+    [
+     2.5,
+     0
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "laws": [
+  {
+   "name": "incline",
+   "body_a": "Wedge",
+   "body_b": "Follower",
+   "sense": ">=",
+   "mu": 0.2,
+   "point": [
+    0,
+    0,
+    0
+   ],
+   "profile": [
+    [
+     0,
+     0
+    ],
+    [
+     0.02,
+     0.01
+    ]
+   ]
+  }
+ ],
+ "loads": [
+  {
+   "body": "Follower",
+   "force": [
+    [
+     0,
+     0,
+     0,
+     -10
+    ],
+    [
+     2.5,
+     0,
+     0,
+     -10
+    ]
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 2.5,
+  "output_rate": 100
+ },
+ "solver": {
+  "step": 0.001
+ }
+}

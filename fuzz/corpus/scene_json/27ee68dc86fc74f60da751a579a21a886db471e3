@@ -1,0 +1,447 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Top",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Wall",
+   "kind": "fixed",
+   "mesh": "Wall.stl",
+   "material": "default",
+   "position": [
+    -0.5,
+    0,
+    0.1
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Load",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    -0.5,
+    0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "name": "Post",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Swing",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.05,
+    0,
+    -0.1
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "axis": [
+    -0.3,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Plate",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Back",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.0,
+    0.3,
+    -0.05
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "A",
+   "kind": "fixed",
+   "mesh": "A.stl",
+   "material": "default",
+   "position": [
+    1.0,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "land",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.01,
+     "u1": 0.01,
+     "v0": -0.01,
+     "v1": 0.01
+    }
+   ]
+  },
+  {
+   "name": "B",
+   "kind": "slide",
+   "mesh": "B.stl",
+   "material": "default",
+   "position": [
+    1.0,
+    0,
+    -0.001
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "collar",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      -1
+     ],
+     "  u ": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.005,
+     "u1": 0.005,
+     "v0": -0.005,
+     "v1": 0.005
+    }
+   ]
+  },
+  {
+   "name": "Anchor",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Weight",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    2.0,
+    0,
+    -0.2
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.5,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
+  }
+ ],
+ "cords": [
+  {
+   "name": "through",
+   "EA": 2000.0,
+   "diameter": 0.0005,
+   "material": "cord",
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Top",
+     "point": [
+      -0.5,
+      0,
+      0.2
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Load",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "unwrap",
+   "EA": 2000.0,
+   "diameter": 0.0005,
+   "material": "cord",
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Post",
+     "point": [
+      -0.01,
+      0,
+      -0.1
+     ]
+    },
+    {
+     "type": "wrap",
+     "body": "Post",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0.0,
+      1.0,
+      -0.0
+     ],
+     "radius": 0.01
+    },
+    {
+     "type": "end",
+     "body": "Swing",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ],
+   "slack": 0.5
+  },
+  {
+   "name": "fold",
+   "EA": 2000.0,
+   "diameter": 0.0005,
+   "material": "cord",
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Plate",
+     "point": [
+      0,
+      0.2,
+      0.1
+     ]
+    },
+    {
+     "type": "via",
+     "body": "Plate",
+     "point": [
+      0,
+      0.2,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      -1
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Back",
+     "point": [
+      0,
+      -0.1,
+      0
+     ]
+    }
+   ],
+   "slack": 0.5
+  },
+  {
+   "name": "strong",
+   "EA": 2000.0,
+   "diameter": 0.0005,
+   "material": "cord",
+   "break_load": 5.0,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Anchor",
+     "point": [
+      2.0,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Weight",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "loads": [
+  {
+   "body": "Weight",
+   "point": [
+    0,
+    0,
+    0
+   ],
+   "force": [
+    [
+     0.0,
+     0,
+     0,
+     -10.0
+    ],
+    [
+     1.0,
+     0,
+     0,
+     -10.0
+    ]
+   ]
+  }
+ ],
+ "stops": [
+  {
+   "body_a": "A",
+   "face_a": "land",
+   "body_b": "B",
+   "face_b": "collar"
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   0
+  ],
+  "duration": 0.2,
+  "output_rate": 200.0
+ },
+ "solver": {
+  "step": 0.001
+ },
+ "mesh_deflection": 1e-06
+}

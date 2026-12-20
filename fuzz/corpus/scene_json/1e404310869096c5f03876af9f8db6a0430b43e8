@@ -1,0 +1,111 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Hold",
+   "kind": "screw",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0.1
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 2,
+   "inertia": [
+    [
+     0.0001,
+     0,
+     0
+    ],
+    [
+     0,
+     0.0001,
+     0
+    ],
+    [
+     0,
+     0,
+     2e-05
+    ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "pitch": 0.002,
+   "hand": "right"
+  },
+  {
+   "name": "Slip",
+   "kind": "screw",
+   "material": "default",
+   "position": [
+    0.05,
+    0,
+    0.1
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 2,
+   "inertia": [
+    [
+     0.0001,
+     0,
+     0
+    ],
+    [
+     0,
+     0.0001,
+     0
+    ],
+    [
+     0,
+     0,
+     2e-05
+    ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "pitch": 0.008,
+   "hand": "right"
+  }
+ ],
+ "joints": [
+  {
+   "body": "Hold",
+   "mu": 0.2,
+   "radius": 0.004
+  },
+  {
+   "body": "Slip",
+   "mu": 0.2,
+   "radius": 0.004
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 1,
+  "output_rate": 100
+ },
+ "solver": {
+  "step": 0.0005
+ }
+}

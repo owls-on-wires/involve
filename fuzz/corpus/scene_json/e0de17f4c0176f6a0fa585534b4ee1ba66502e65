@@ -1,0 +1,280 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Driver",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "cylinder",
+     "name": "pin",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "radius": 0.0025,
+     "z0": -0.003,
+     "z1": 0.003
+    }
+   ]
+  },
+  {
+   "name": "Follower",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    -0.0005,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.005,
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "bore",
+     "name": "slot",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "radius": 0.003,
+     "z0": -0.003,
+     "z1": 0.003
+    }
+   ]
+  },
+  {
+   "name": "Shaft",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0,
+    0.02,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "inertia": [
+    [
+     1e-07,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-07,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-07
+    ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "guides": [
+    {
+     "kind": "cylinder",
+     "name": "journal",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "radius": 0.0025,
+     "z0": -0.003,
+     "z1": 0.003
+    }
+   ]
+  },
+  {
+   "name": "Bushing",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    -0.0005,
+    0.02,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "bore",
+     "name": "bearing",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "radius": 0.003,
+     "z0": -0.003,
+     "z1": 0.003
+    }
+   ]
+  }
+ ],
+ "drives": [
+  {
+   "body": "Driver",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     0.5,
+     0.005
+    ],
+    [
+     1.5,
+     -0.005
+    ]
+   ],
+   "stall_fraction": 0.05
+  },
+  {
+   "body": "Shaft",
+   "type": "motor",
+   "stall_torque": 0.02,
+   "noload_speed": 20,
+   "duty": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     1
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "joints": [
+  {
+   "body": "Follower",
+   "drag": 0.2
+  }
+ ],
+ "loads": [
+  {
+   "body": "Bushing",
+   "force": [
+    [
+     0,
+     -20,
+     0,
+     0
+    ],
+    [
+     1.5,
+     -20,
+     0,
+     0
+    ]
+   ]
+  }
+ ],
+ "contacts": [
+  {
+   "name": "pin_in_slot",
+   "body_a": "Driver",
+   "guide_a": "pin",
+   "body_b": "Follower",
+   "guide_b": "slot",
+   "mu": 0.2
+  },
+  {
+   "name": "journal_in_bearing",
+   "body_a": "Shaft",
+   "guide_a": "journal",
+   "body_b": "Bushing",
+   "guide_b": "bearing",
+   "mu": 0.2
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   0
+  ],
+  "duration": 1.5,
+  "output_rate": 1000
+ },
+ "solver": {
+  "step": 0.0001
+ },
+ "mesh_deflection": 1e-06
+}

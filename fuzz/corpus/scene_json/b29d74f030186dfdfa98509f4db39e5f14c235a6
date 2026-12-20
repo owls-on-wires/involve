@@ -1,0 +1,210 @@
+{
+ "involve_scene": 19,
+ "friction": [
+  [
+   "steel",
+   "brass",
+   0.3
+  ]
+ ],
+ "bodies": [
+  {
+   "name": "Cam",
+   "kind": "driven",
+   "material": "steel",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "axis": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "Follower",
+   "kind": "slide",
+   "material": "brass",
+   "position": [
+    0,
+    0,
+    0.03
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Wheel",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.1,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "axis": [
+    0,
+    -1,
+    0
+   ]
+  },
+  {
+   "name": "Pawl",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.07,
+    0,
+    0.02
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "axis": [
+    0,
+    -1,
+    0
+   ]
+  },
+  {
+   "name": "Lead",
+   "kind": "screw",
+   "material": "default",
+   "position": [
+    0.4,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "pitch": 0.002,
+   "hand": "right"
+  }
+ ],
+ "drives": [
+  {
+   "body": "Cam",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     1.5
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "laws": [
+  {
+   "name": "lift",
+   "body_a": "Cam",
+   "body_b": "Follower",
+   "sense": ">=",
+   "interp": "spline",
+   "profile": [
+    [
+     0,
+     0
+    ],
+    [
+     0.5,
+     0.002
+    ],
+    [
+     1,
+     0.006
+    ],
+    [
+     1.5,
+     0.01
+    ]
+   ],
+   "point": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "click",
+   "body_a": "Wheel",
+   "body_b": "Pawl",
+   "sense": ">=",
+   "interp": "linear",
+   "period": 0.5,
+   "profile": [
+    [
+     0,
+     0
+    ],
+    [
+     0.45,
+     0.2
+    ],
+    [
+     0.5,
+     0
+    ]
+   ],
+   "point": [
+    2000.0,
+    0,
+    0
+   ],
+   "mu": 0.2
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 0.1,
+  "output_rate": 100.0
+ }
+}

@@ -1,0 +1,134 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Carriage",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.04,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "axis": [
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Hand",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.1,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "axis": [
+    1,
+    0,
+    0
+   ]
+  }
+ ],
+ "drives": [
+  {
+   "body": "Hand",
+   "type": "velocity",
+   "velocity": 0.02,
+   "stall_fraction": 0.05
+  }
+ ],
+ "cords": [
+  {
+   "name": "pull",
+   "EA": 2000,
+   "diameter": 0.001,
+   "damping": 0.004,
+   "pretension": 2,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Carriage",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Hand",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "springs": [
+  {
+   "name": "return",
+   "body_a": "Carriage",
+   "point_a": [
+    0,
+    0,
+    0
+   ],
+   "body_b": "Frame",
+   "point_b": [
+    0,
+    0,
+    0
+   ],
+   "stiffness": 200,
+   "damping": 1,
+   "preload": 2,
+   "min_length": 0.035,
+   "max_length": 0.07
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 1.0,
+  "output_rate": 100
+ },
+ "design_check": true
+}

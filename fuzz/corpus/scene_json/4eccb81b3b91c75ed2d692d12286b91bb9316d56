@@ -1,0 +1,201 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Pinion",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0.1
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "axis": [
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Gear",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0,
+    0.03,
+    0.1
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.03,
+   "axis": [
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Idler",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0,
+    0.06,
+    0.1
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "axis": [
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Rack",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0.09
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "axis": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "Bar",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0,
+    0.1,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Rod",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0,
+    0.2,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Carrier",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0,
+    0.3,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "axis": [
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Planet",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0,
+    0.33,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "parent": "Carrier"
+  }
+ ],
+ "couplings": [
+  {
+   "name": "mesh",
+   "body_a": "Pinion",
+   "body_b": "Gear",
+   "ratio": 1e-300,
+   "efficiency": 0.95,
+   "backlash": 0.002
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 1.0,
+  "output_rate": 100.0
+ }
+}

@@ -1,0 +1,75 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Wall",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Weight",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.1,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "axis": [
+    1,
+    0,
+    0
+   ]
+  }
+ ],
+ "springs": [
+  {
+   "name": "spring",
+   "body_a": "Wall",
+   "point_a": [
+    0,
+    0,
+    0
+   ],
+   "body_b": "Weight",
+   "point_b": [
+    0,
+    0,
+    0
+   ],
+   "stiffness": 1000,
+   "damping": 4,
+   "rest_length": 0.099
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 0.25,
+  "output_rate": 1000
+ },
+ "solver": {
+  "step": 0.0001
+ }
+}

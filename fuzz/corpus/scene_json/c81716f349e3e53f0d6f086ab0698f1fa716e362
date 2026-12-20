@@ -1,0 +1,70 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Lid",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "com": [
+    0.08,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     0.0001,
+     0,
+     0
+    ],
+    [
+     0,
+     0.0001,
+     0
+    ],
+    [
+     0,
+     0,
+     0.0001
+    ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  }
+ ],
+ "springs": [
+  {
+   "name": "torsion",
+   "joint": "Lid",
+   "stiffness": 0.2,
+   "damping": 0.002,
+   "preload": -0.24
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 2,
+  "output_rate": 200
+ },
+ "solver": {
+  "step": 0.0005
+ }
+}

@@ -1,0 +1,256 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Arm",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    -0.4,
+    0,
+    0
+   ],
+   "quaternion": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "mass": 0.1,
+   "com": [
+    0.41,
+    0,
+    0.0
+   ],
+   "inertia": [
+    [
+     1e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-05,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-05
+    ]
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "wall",
+     "point": [
+      0.4,
+      0,
+      0.0125
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ],
+     "u": [
+      0,
+      1,
+      0
+     ],
+     "u0": -0.014,
+     "u1": 0.014,
+     "v0": -0.012,
+     "v1": 0.012
+    },
+    {
+     "kind": "face",
+     "name": "floor",
+     "point": [
+      0.4125,
+      0,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "u": [
+      0,
+      1,
+      0
+     ],
+     "u0": -0.014,
+     "u1": 0.014,
+     "v0": -0.012,
+     "v1": 0.012
+    }
+   ]
+  },
+  {
+   "name": "Pad",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    -1.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "deck",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -1.19,
+     "u1": 1.19,
+     "v0": -0.14,
+     "v1": 0.14
+    }
+   ]
+  },
+  {
+   "name": "Disc",
+   "kind": "free",
+   "material": "default",
+   "position": [
+    0.0125,
+    0.0,
+    0.0125
+   ],
+   "quaternion": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "mass": 0.0121737,
+   "com": [
+    0,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     8.81323e-07,
+     0,
+     0
+    ],
+    [
+     0,
+     9.51068e-07,
+     0
+    ],
+    [
+     0,
+     0,
+     8.81323e-07
+    ]
+   ],
+   "guides": [
+    {
+     "kind": "cylinder",
+     "name": "rim",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "radius": 0.0125,
+     "z0": -0.01,
+     "z1": 0.01
+    }
+   ]
+  }
+ ],
+ "drives": [
+  {
+   "body": "Arm",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     0.05,
+     0
+    ],
+    [
+     0.1,
+     -0.05
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "contacts": [
+  {
+   "name": "cup_wall",
+   "body_a": "Disc",
+   "guide_a": "rim",
+   "body_b": "Arm",
+   "guide_b": "wall",
+   "mu": 0.5
+  },
+  {
+   "name": "cup_floor",
+   "body_a": "Disc",
+   "guide_a": "rim",
+   "body_b": "Arm",
+   "guide_b": "floor",
+   "mu": 0.5
+  },
+  {
+   "name": "landing",
+   "body_a": "Disc",
+   "guide_a": "rim",
+   "body_b": "Pad",
+   "guide_b": "deck",
+   "mu": 0.4
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   -6.936718,
+   0,
+   -6.936718
+  ],
+  "duration": 0.1,
+  "output_rate": 1000
+ },
+ "solver": {
+  "strict": true
+ },
+ "mesh_deflection": 1e-05
+}

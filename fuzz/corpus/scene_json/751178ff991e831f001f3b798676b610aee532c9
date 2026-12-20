@@ -1,0 +1,58 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Weight",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    -0.1
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
+  }
+ ],
+ "springs": [
+  {
+   "name": "spring",
+   "body_a": "Weight",
+   "point_a": [
+    0,
+    0,
+    0
+   ],
+   "point_b": [
+    0,
+    0,
+    0
+   ],
+   "stiffness": 50,
+   "damping": 3,
+   "preload": 0.5
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 1.6,
+  "output_rate": 100
+ },
+ "solver": {
+  "step": 0.0001
+ }
+}

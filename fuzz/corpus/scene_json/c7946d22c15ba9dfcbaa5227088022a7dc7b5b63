@@ -1,0 +1,183 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Plunger",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0.002309401076758503
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "guides": [
+    {
+     "kind": "edge",
+     "name": "nose",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "radius_major": 0.001,
+     "radius_minor": 0.0015
+    }
+   ]
+  },
+  {
+   "name": "Carriage",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "left",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "normal": [
+      0.5,
+      0,
+      0.8660254037844386
+     ],
+     "u": [
+      -0.8660254037844386,
+      0,
+      0.5
+     ],
+     "u0": 0,
+     "u1": 0.005,
+     "v0": -0.003,
+     "v1": 0.003
+    },
+    {
+     "kind": "face",
+     "name": "right",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "normal": [
+      -0.5,
+      0,
+      0.8660254037844386
+     ],
+     "u": [
+      0.8660254037844386,
+      0,
+      0.5
+     ],
+     "u0": 0,
+     "u1": 0.005,
+     "v0": -0.003,
+     "v1": 0.003
+    }
+   ]
+  }
+ ],
+ "springs": [
+  {
+   "name": "spring",
+   "body_a": "Plunger",
+   "point_a": [
+    0,
+    0,
+    0
+   ],
+   "point_b": [
+    0,
+    0,
+    0.05
+   ],
+   "stiffness": 200,
+   "preload": -5
+  }
+ ],
+ "loads": [
+  {
+   "body": "Carriage",
+   "force": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     1,
+     10,
+     0,
+     0
+    ]
+   ]
+  }
+ ],
+ "contacts": [
+  {
+   "name": "nose_on_left",
+   "body_a": "Plunger",
+   "guide_a": "nose",
+   "body_b": "Carriage",
+   "guide_b": "left",
+   "mu": 0.2
+  },
+  {
+   "name": "nose_on_right",
+   "body_a": "Plunger",
+   "guide_a": "nose",
+   "body_b": "Carriage",
+   "guide_b": "right",
+   "mu": 0.2
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   0
+  ],
+  "duration": 0.5,
+  "output_rate": 1000
+ },
+ "solver": {
+  "step": 0.0001
+ },
+ "mesh_deflection": 1e-06
+}
