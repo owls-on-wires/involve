@@ -49,7 +49,7 @@ const fmt = { force: (n: number) => `${n} N`, length: (m: number) => `${Math.rou
  *  the scene's, its normal unit, `u` its part off the normal made unit. */
 function drawerAnswer(): unknown {
   const sc = JSON.parse(fs.readFileSync(path.join(repo, "tests/cases/drawer_slide/scene.json"), "utf8"));
-  const st = sc.scenario.stops[0];
+  const st = sc.stops[0];
   const face = (body: string, name: string): unknown => {
     const g = sc.bodies.find((b: { name: string }) => b.name === body).guides.find((x: { name: string }) => x.name === name);
     return { name: g.name, kind: "face", shape: "rectangle", point: g.point, normal: g.normal, u: g.u, u0: g.u0, u1: g.u1, v0: g.v0, v1: g.v1 };
@@ -75,7 +75,10 @@ describe("the stops read from the answer", () => {
     const s = stopsOf(drawerAnswer());
     expect(s.length).toBe(1);
     expect(s[0]!.name).toBe("Cabinet.end|Drawer.front");
-    expect([s[0]!.body_a_index, s[0]!.body_b_index]).toEqual([0, 2]);
+    // rung AN.6: the migration to version 19 dropped the drawer's stay
+    // (its cord "frame") and the Post only it named, so the drawer is body
+    // 1, not 2
+    expect([s[0]!.body_a_index, s[0]!.body_b_index]).toEqual([0, 1]);
     expect(s[0]!.face_a?.shape).toBe("rectangle");
     // a malformed entry dropped; a face of another kind, or null, not drawn
     const odd = stopsOf({
@@ -198,7 +201,9 @@ describe("a stop placed by its bodies' poses", () => {
     const s = stopsOf(drawerAnswer())[0]!;
     const S = 0.3;
     const q = Math.SQRT1_2;
-    const poses = [{ X: [1, 2, 3] as V3, Q: [0, 0, q, q] as [number, number, number, number], com: [0, 0, 0] as V3 }, null, { X: [0.01, 0, 0] as V3, Q: [0, 0, 0, 1] as [number, number, number, number], com: [0.1, 0, 0] as V3 }];
+    // the cabinet body 0, the drawer body 1 (rung AN.6: the migration to
+    // version 19 dropped the stay "frame" and the Post only it named, body 1)
+    const poses = [{ X: [1, 2, 3] as V3, Q: [0, 0, q, q] as [number, number, number, number], com: [0, 0, 0] as V3 }, { X: [0.01, 0, 0] as V3, Q: [0, 0, 0, 1] as [number, number, number, number], com: [0.1, 0, 0] as V3 }];
     const d = stopDrawn(s, S, (i) => poses[i] ?? null);
     const ba = stopBlock(s.face_a!, S)!;
     const placed = placeLines(blockLines(ba), poses[0]!);
@@ -297,14 +302,16 @@ describe("a stop's display fields (rung AH.6)", () => {
   };
   const S = 0.3;
   const q = Math.SQRT1_2;
-  const poses = [{ X: [1, 2, 3] as V3, Q: [0, 0, q, q] as [number, number, number, number], com: [0, 0, 0] as V3 }, null, { X: [0.01, 0, 0] as V3, Q: [0, 0, 0, 1] as [number, number, number, number], com: [0.1, 0, 0] as V3 }];
+  // the cabinet body 0, the drawer body 1 (rung AN.6: the migration to
+  // version 19 dropped the stay "frame" and the Post only it named, body 1)
+  const poses = [{ X: [1, 2, 3] as V3, Q: [0, 0, q, q] as [number, number, number, number], com: [0, 0, 0] as V3 }, { X: [0.01, 0, 0] as V3, Q: [0, 0, 0, 1] as [number, number, number, number], com: [0.1, 0, 0] as V3 }];
   const pose = (i: number) => poses[i] ?? null;
 
   it("draws a stop without them as before, point for point, absent or null", () => {
     // the rule's call, as AH.1 drew it: each face's block at blockDepth
     const rule = {
       a: { lines: placeLines(blockLines(stopBlock(plain.face_a!, S)!), poses[0]!), centre: endAt(stopBlock(plain.face_a!, S)!.centre, poses[0]!) },
-      b: { lines: placeLines(blockLines(stopBlock(plain.face_b!, S)!), poses[2]!), centre: endAt(stopBlock(plain.face_b!, S)!.centre, poses[2]!) },
+      b: { lines: placeLines(blockLines(stopBlock(plain.face_b!, S)!), poses[1]!), centre: endAt(stopBlock(plain.face_b!, S)!.centre, poses[1]!) },
     };
     expect(JSON.stringify(stopDrawn(plain, S, pose))).toBe(JSON.stringify(rule));
     const nulls = withFields({ depth: null, color: null });
@@ -331,7 +338,7 @@ describe("a stop's display fields (rung AH.6)", () => {
     // its back is the front moved D along -normal, in its body's frame
     for (let j = 0; j < ba.front.length; j++) close3(sub(ba.front[j]!, ba.back[j]!), ba.normal.map((x) => x * D) as V3, 1e-15);
     // face b's as the rule draws it
-    expect(d.b!.lines).toEqual(placeLines(blockLines(stopBlock(s.face_b!, S)!), poses[2]!));
+    expect(d.b!.lines).toEqual(placeLines(blockLines(stopBlock(s.face_b!, S)!), poses[1]!));
     expect(stopBlock(s.face_b!, S)!.depth).toBe(STOP_DEPTH_SHARE * 0.02);
   });
 

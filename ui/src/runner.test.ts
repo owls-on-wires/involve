@@ -18,7 +18,7 @@ import { twistWords } from "./components";
 const TAU = 2 * Math.PI;
 const REPO = path.resolve(__dirname, "..", "..");
 const scene = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", "sleeve_bunch", "scene.json"), "utf8"));
-const cord = scene.tendons.cables[0];
+const cord = scene.cords[0];
 const coreBody = scene.bodies.findIndex((b: { name: string }) => b.name === cord.nodes[0].body);
 const tipBody = scene.bodies.findIndex((b: { name: string }) => b.name === cord.nodes[cord.nodes.length - 1].body);
 const g = scene.bodies[coreBody].guides[0];

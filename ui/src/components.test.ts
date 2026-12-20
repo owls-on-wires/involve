@@ -164,7 +164,7 @@ describe("each row's colour and its source (rung F.9)", () => {
 // gives it (e2e/components.spec.ts holds the same against the server).
 describe("a twisted segment, carried by its cord", () => {
   const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "twist_stroke", "scene.json"), "utf8"));
-  const cord = scene.tendons.cables[0];
+  const cord = scene.cords[0];
   const tw = cord.nodes[0].twist as { radius: number; turns: number; axis: [number, number, number] };
   const names: string[] = scene.bodies.map((b: { name: string }) => b.name);
   const info: TwistInfo = {
@@ -224,7 +224,7 @@ describe("a twisted segment, carried by its cord", () => {
 // tests/cases/sleeve_bunch's, read from there.
 describe("a sleeve's runners, carried by its cord", () => {
   const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "sleeve_bunch", "scene.json"), "utf8"));
-  const cables = (scene.tendons.cables as { name: string; nodes: { type: string; body: string; point: [number, number, number] }[] }[]).map((c) => ({
+  const cables = (scene.cords as { name: string; nodes: { type: string; body: string; point: [number, number, number] }[] }[]).map((c) => ({
     name: c.name,
     nodes: c.nodes.map((n) => {
       const body = scene.bodies.find((b: { name: string }) => b.name === n.body);
@@ -276,8 +276,8 @@ describe("a sleeve's runners, carried by its cord", () => {
 // server's own answer.
 describe("the couplings, a section after Springs (rung U.7)", () => {
   const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "coupling_train", "scene.json"), "utf8"));
-  const couplings = (scene.tendons.couplings as { name: string }[]).map((c) => ({ name: c.name }));
-  const trainRun = { bodies: (scene.bodies as { name: string }[]).map((b) => ({ name: b.name })), cables: (scene.tendons.cables as { name: string }[]).map((c) => ({ name: c.name })) };
+  const couplings = (scene.couplings as { name: string }[]).map((c) => ({ name: c.name }));
+  const trainRun = { bodies: (scene.bodies as { name: string }[]).map((b) => ({ name: b.name })), cables: ((scene.cords ?? []) as { name: string }[]).map((c) => ({ name: c.name })) };
   const answers = [trainRun, { cables: [], springs: [], couplings }];
 
   it("the derivation finds the kind and the column lists it: no kind unlisted", () => {
@@ -349,9 +349,9 @@ describe("index.html's Couplings section", () => {
 // answer.
 describe("the pins and slots, a section after Springs (rung W.7)", () => {
   const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "fourbar", "scene.json"), "utf8"));
-  const pins = (scene.tendons.pins as { name: string }[]).map((p) => ({ name: p.name }));
+  const pins = (scene.pins as { name: string }[]).map((p) => ({ name: p.name }));
   const slots = [{ name: "slot" }];
-  const run = { bodies: (scene.bodies as { name: string }[]).map((b) => ({ name: b.name })), cables: (scene.tendons.cables as { name: string }[]).map((c) => ({ name: c.name })) };
+  const run = { bodies: (scene.bodies as { name: string }[]).map((b) => ({ name: b.name })), cables: ((scene.cords ?? []) as { name: string }[]).map((c) => ({ name: c.name })) };
   const answers = [run, { cables: [], pins, slots }];
 
   it("the derivation finds both kinds and the column lists them: no kind unlisted", () => {
@@ -411,9 +411,9 @@ describe("a screw, carried by its body, and a joint spring, a row in Springs (ru
   const read = (name: string) => JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", name, "scene.json"), "utf8"));
   const lift = read("screw_lift");
   const lid = read("torsion_lid");
-  const runOf = (sc: { bodies: { name: string; kind: string }[]; tendons: { cables: { name: string }[] } }) => ({ bodies: sc.bodies.map((b) => ({ name: b.name })), cables: sc.tendons.cables.map((c) => ({ name: c.name })) });
+  const runOf = (sc: { bodies: { name: string; kind: string }[]; cords?: { name: string }[] }) => ({ bodies: sc.bodies.map((b) => ({ name: b.name })), cables: (sc.cords ?? []).map((c) => ({ name: c.name })) });
   const screws = (lift.bodies as { name: string; kind: string }[]).filter((b) => b.kind === "screw").map((b) => ({ name: b.name, index: 2 }));
-  const jointSprings = (lid.tendons.springs as { name: string; joint: string }[]).map((s) => ({ name: s.name, body: s.joint }));
+  const jointSprings = (lid.springs as { name: string; joint: string }[]).map((s) => ({ name: s.name, body: s.joint }));
 
   it("the derivation finds both kinds and the column lists them: no kind unlisted", () => {
     const answers = [runOf(lift), { cables: [], screws }];
@@ -460,8 +460,8 @@ describe("a screw, carried by its body, and a joint spring, a row in Springs (ru
 // e2e/components.spec.ts holds the same against the server's own answer.
 describe("the contacts, a section after the Pins (rung Y.8)", () => {
   const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "contact_latch", "scene.json"), "utf8"));
-  const contacts = (scene.scenario.contacts as { name: string }[]).map((c) => ({ name: c.name }));
-  const run = { bodies: (scene.bodies as { name: string }[]).map((b) => ({ name: b.name })), cables: (scene.tendons.cables as { name: string }[]).map((c) => ({ name: c.name })) };
+  const contacts = (scene.contacts as { name: string }[]).map((c) => ({ name: c.name }));
+  const run = { bodies: (scene.bodies as { name: string }[]).map((b) => ({ name: b.name })), cables: ((scene.cords ?? []) as { name: string }[]).map((c) => ({ name: c.name })) };
   const answers = [run, { cables: [], contacts }];
 
   it("the derivation finds the kind and the column lists it: no kind unlisted", () => {
@@ -519,8 +519,8 @@ describe("the laws, a section after the Contacts (rung Z.7)", () => {
   const read = (c: string) => JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", c, "scene.json"), "utf8"));
   for (const c of ["cam_lift", "ratchet_clicks"]) {
     const scene = read(c);
-    const laws = (scene.tendons.laws as { name: string }[]).map((l) => ({ name: l.name }));
-    const run = { bodies: (scene.bodies as { name: string }[]).map((b) => ({ name: b.name })), cables: ((scene.tendons.cables ?? []) as { name: string }[]).map((x) => ({ name: x.name })) };
+    const laws = (scene.laws as { name: string }[]).map((l) => ({ name: l.name }));
+    const run = { bodies: (scene.bodies as { name: string }[]).map((b) => ({ name: b.name })), cables: ((scene.cords ?? []) as { name: string }[]).map((x) => ({ name: x.name })) };
     const answers = [run, { cables: [], contacts: [], laws }];
 
     it(`${c}: the derivation finds the kind and the column lists it: no kind unlisted`, () => {
@@ -587,8 +587,8 @@ describe("the force laws, a section after the Laws (rung AD.7)", () => {
   const read = (c: string) => JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", c, "scene.json"), "utf8"));
   for (const c of ["magnet_latch", "damper_terminal", "bumper_settle"]) {
     const scene = read(c);
-    const forces = (scene.tendons.forces as { name: string }[]).map((f) => ({ name: f.name }));
-    const run = { bodies: (scene.bodies as { name: string }[]).map((b) => ({ name: b.name })), cables: ((scene.tendons.cables ?? []) as { name: string }[]).map((x) => ({ name: x.name })) };
+    const forces = (scene.forces as { name: string }[]).map((f) => ({ name: f.name }));
+    const run = { bodies: (scene.bodies as { name: string }[]).map((b) => ({ name: b.name })), cables: ((scene.cords ?? []) as { name: string }[]).map((x) => ({ name: x.name })) };
     const answers = [run, { cables: [], laws: [], forces }];
 
     it(`${c}: the derivation finds the kind and the column lists it: no kind unlisted`, () => {
@@ -649,8 +649,8 @@ describe("the stops, a section after the Force laws (rung AH.1)", () => {
   const read = (c: string) => JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", c, "scene.json"), "utf8"));
   for (const c of ["drawer_slide", "spring_stop", "magnet_latch"]) {
     const scene = read(c);
-    const stops = (scene.scenario.stops as { body_a: string; face_a: string; body_b: string; face_b: string }[]).map((s) => ({ name: `${s.body_a}.${s.face_a}|${s.body_b}.${s.face_b}` }));
-    const run = { bodies: (scene.bodies as { name: string }[]).map((b) => ({ name: b.name })), cables: ((scene.tendons?.cables ?? []) as { name: string }[]).map((x) => ({ name: x.name })) };
+    const stops = (scene.stops as { body_a: string; face_a: string; body_b: string; face_b: string }[]).map((s) => ({ name: `${s.body_a}.${s.face_a}|${s.body_b}.${s.face_b}` }));
+    const run = { bodies: (scene.bodies as { name: string }[]).map((b) => ({ name: b.name })), cables: ((scene.cords ?? []) as { name: string }[]).map((x) => ({ name: x.name })) };
     const answers = [run, { cables: [], forces: [], stops }];
 
     it(`${c}: the derivation finds the kind and the column lists it: no kind unlisted`, () => {

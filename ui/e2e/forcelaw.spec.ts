@@ -239,7 +239,7 @@ for (const c of CASES) {
     try {
       await p.open(ids[c]);
       const sc = scenes[c];
-      const law = sc.tendons.forces[0];
+      const law = sc.forces[0];
       const A = bodyIndex(sc, law.body_a);
       const B = bodyIndex(sc, law.body_b);
       const s = series(c);
@@ -313,7 +313,7 @@ for (const [w, h, tap] of [
     try {
       for (const c of CASES) {
         const sc = scenes[c];
-        const law = sc.tendons.forces[0];
+        const law = sc.forces[0];
         const s = series(c);
         const n = framesOf[ids[c]]!;
         const i = Math.round((2 * n) / 3);
@@ -357,7 +357,7 @@ test("listed with show and hide, selected from its row, read out, its force plot
   try {
     const c = "bumper_settle";
     const sc = scenes[c];
-    const law = sc.tendons.forces[0];
+    const law = sc.forces[0];
     const s = series(c);
     const n = framesOf[ids[c]]!;
     const i = n - 1;
@@ -423,7 +423,7 @@ for (const [c, kind] of [
     const p = await Page.make(browser);
     try {
       const sc = scenes[c];
-      const law = sc.tendons.forces[0];
+      const law = sc.forces[0];
       const A = bodyIndex(sc, law.body_a);
       const B = bodyIndex(sc, law.body_b);
       const s = series(c);
@@ -480,7 +480,7 @@ test("a scene alone: listed, its glyph drawn at the scene's poses, no force, rea
   try {
     await p.open(ids.alone);
     const sc = scenes.bumper_settle;
-    const law = sc.tendons.forces[0];
+    const law = sc.forces[0];
     const ans = await forceAnswer(ids.alone);
     const f = await p.forces();
     expect(f.info.map((x) => x.name)).toEqual([law.name]);
@@ -586,7 +586,7 @@ for (const [w, h, theme] of [
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     try {
-      const given = (served.scene.tendons as any).forces as { name: string; kind: string; size?: number; color?: string }[];
+      const given = (served.scene as any).forces as { name: string; kind: string; size?: number; color?: string }[];
       for (const [id, tag] of [
         [served.run, "run"],
         [served.alone, "scene"],

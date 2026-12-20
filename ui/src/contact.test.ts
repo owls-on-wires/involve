@@ -47,7 +47,7 @@ import { colourWords, contactColour } from "./theme";
 
 const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "contact_latch", "scene.json"), "utf8"));
 const names: string[] = scene.bodies.map((b: { name: string }) => b.name);
-const sc = scene.scenario.contacts[0];
+const sc = scene.contacts[0];
 const guide = (body: string, name: string): Record<string, unknown> => scene.bodies[names.indexOf(body)].guides.find((g: { name: string }) => g.name === name);
 /** A face guide of the scene as the server answers it: a rectangle, its
  *  directions unit (the scene's are), its kind the scene's. */
@@ -78,7 +78,10 @@ describe("the answer's contacts (contactsOf)", () => {
   it("reads each one's bodies, guides and friction coefficient as given", () => {
     const [c] = contactsOf(answer);
     expect(c!.name).toBe("nose_on_tooth");
-    expect([c!.body_a, c!.body_a_index, c!.body_b, c!.body_b_index]).toEqual(["Bar", 3, "Hook", 2]);
+    // rung AN.6: the migration to version 19 dropped the latch's stay (its
+    // cord "tie" from Frame to Anchor) and the Anchor only it named, so the
+    // bar and the hook are bodies 2 and 1, not 3 and 2
+    expect([c!.body_a, c!.body_a_index, c!.body_b, c!.body_b_index]).toEqual(["Bar", 2, "Hook", 1]);
     expect(c!.guide_a).toEqual({ name: "nose", kind: "face", shape: "rectangle", point: [0.002, 0, 0], normal: [1, 0, 0], u: [0, 0, 1], u0: -0.002, u1: 0.002, v0: -0.005, v1: 0.005 });
     expect(c!.guide_b!.name).toBe("tooth");
     expect([c!.mu, c!.mu_given]).toEqual([0.2, true]);

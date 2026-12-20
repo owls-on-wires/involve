@@ -285,9 +285,9 @@ describe("a drum from docs/examples/5-drum's numbers (rung AH.2)", () => {
   interface SceneBody { name: string; kind: string; position?: V3 }
   const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "docs", "examples", "5-drum", "scene.json"), "utf8")) as {
     bodies: SceneBody[];
-    tendons: { cables: { diameter: number; nodes: SceneNode[] }[] };
+    cords: { diameter: number; nodes: SceneNode[] }[];
   };
-  const cable = scene.tendons.cables[0]!;
+  const cable = scene.cords[0]!;
   const sd = cable.nodes[0]!;
   const send = cable.nodes[1]!;
   const di = scene.bodies.findIndex((b) => b.name === sd.body);
@@ -877,7 +877,7 @@ describe("a cord's section: round, or a band at its width (rung AH.6)", () => {
   it("lays a band's width along the normal of its path's plane, none for a straight cord", () => {
     // docs/examples/20-belt's belt round its three pulleys in the xy plane
     const belt = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "docs", "examples", "20-belt", "scene.json"), "utf8"));
-    const centres: number[][] = belt.tendons.cables[0].nodes.map((n: { body: string; point: number[] }) => {
+    const centres: number[][] = belt.cords[0].nodes.map((n: { body: string; point: number[] }) => {
       const b = belt.bodies.find((x: { name: string; position?: number[] }) => x.name === n.body);
       const at = b.position ?? [0, 0, 0];
       return [0, 1, 2].map((k) => at[k] + n.point[k]);

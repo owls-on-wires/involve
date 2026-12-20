@@ -59,16 +59,16 @@ let server: Server;
 let tmp: string;
 const ids = { latch: "", release: "", alone: "" };
 const latch = JSON.parse(fs.readFileSync(LATCH, "utf8"));
-const NAME: string = latch.scenario.contacts[0].name;
-const BODY_A = latch.bodies.findIndex((b: { name: string }) => b.name === latch.scenario.contacts[0].body_a);
-const BODY_B = latch.bodies.findIndex((b: { name: string }) => b.name === latch.scenario.contacts[0].body_b);
+const NAME: string = latch.contacts[0].name;
+const BODY_A = latch.bodies.findIndex((b: { name: string }) => b.name === latch.contacts[0].body_a);
+const BODY_B = latch.bodies.findIndex((b: { name: string }) => b.name === latch.contacts[0].body_b);
 const framesOf: Record<string, number> = {};
 
 /** The latch run on to RELEASE_END, its load held to the end. */
 function release(): string {
   const sc = JSON.parse(JSON.stringify(latch));
   sc.scenario.duration = RELEASE_END;
-  const f = sc.scenario.loads[0].force;
+  const f = sc.loads[0].force;
   f[f.length - 1][0] = RELEASE_END;
   return JSON.stringify(sc, null, 1);
 }
@@ -238,7 +238,7 @@ test("the mark at the run's contact point each frame it is closed, none while op
     const first = await p.contacts();
     expect(first.error, "the contacts' series is not refused").toBeNull();
     expect(first.names).toEqual([NAME]);
-    expect(first.info.map((c) => [c.name, c.body_a, c.body_a_index, c.body_b, c.body_b_index, c.mu, c.mu_given])).toEqual([[NAME, latch.bodies[BODY_A].name, BODY_A, latch.bodies[BODY_B].name, BODY_B, latch.scenario.contacts[0].mu, true]]);
+    expect(first.info.map((c) => [c.name, c.body_a, c.body_a_index, c.body_b, c.body_b_index, c.mu, c.mu_given])).toEqual([[NAME, latch.bodies[BODY_A].name, BODY_A, latch.bodies[BODY_B].name, BODY_B, latch.contacts[0].mu, true]]);
     // the scale's top the file's largest normal force (the run complete)
     let peak = 0;
     for (let i = 0; i < n; i++) peak = Math.max(peak, s.normal(i));
@@ -515,8 +515,8 @@ for (const [w, h, theme] of [
     page.on("pageerror", (e) => errors.push(String(e)));
     try {
       const sc = served.scene as any;
-      const contact = sc.scenario.contacts[0];
-      const stop = sc.scenario.stops[0];
+      const contact = sc.contacts[0];
+      const stop = sc.stops[0];
       const normal = served.tendon.num("contact_normal");
       let i = 0;
       for (let k = 0; k < normal.length; k++) if (normal[k]! > normal[i]!) i = k;

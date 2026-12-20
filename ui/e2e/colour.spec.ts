@@ -57,8 +57,8 @@ test.beforeAll(async () => {
   // stood off both the cord and the background, and the paper (the
   // background's own colour) hid the selected cord
   const bw = JSON.parse(fs.readFileSync(COLOUR, "utf8"));
-  bw.tendons.cables[0].color = "#000000";
-  bw.tendons.cables[1].color = "#ffffff";
+  bw.cords[0].color = "#000000";
+  bw.cords[1].color = "#ffffff";
   fs.mkdirSync(path.join(tmp, "bw"));
   fs.writeFileSync(path.join(tmp, "bw", "scene.json"), JSON.stringify(bw, null, 1));
   execFileSync(BINARY, ["run", path.join(tmp, "bw", "scene.json")], { stdio: "ignore" });

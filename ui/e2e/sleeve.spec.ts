@@ -49,7 +49,7 @@ let server: Server;
 let tmp: string;
 const ids = { alone: "", run: "", ends: "" };
 const scene = JSON.parse(fs.readFileSync(LADDER, "utf8"));
-const cords = scene.tendons.cables as { name: string; nodes: { type: string; body: string; point: V3 }[] }[];
+const cords = scene.cords as { name: string; nodes: { type: string; body: string; point: V3 }[] }[];
 /** The run's series as the server answers it. */
 let series: { runners: { name: string; z: number[]; normal: number[]; friction: number[] }[]; twists: { name: string; angle: number[]; length: number[] }[] } = { runners: [], twists: [] };
 let nodesAnswer: { cables: { name: string; nodes: { type: string; body: string; body_index: number; point: V3; guide?: { axis: V3; point: V3; radius: number; z0: number; z1: number }; z?: number }[] }[]; twists: { name: string; cable_index: number; segment: number; rest_length: number }[] };

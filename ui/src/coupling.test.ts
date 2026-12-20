@@ -35,7 +35,7 @@ import type { BodyPose } from "./rope";
 import { COUPLING_PX } from "./viewer";
 import type { V3 } from "./spring";
 
-const ladder = (name: string): { bodies: { name: string; kind: string; position?: V3; axis?: V3 }[]; tendons: { couplings: Record<string, unknown>[] } } =>
+const ladder = (name: string): { bodies: { name: string; kind: string; position?: V3; axis?: V3 }[]; couplings: Record<string, unknown>[] } =>
   JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", name, "scene.json"), "utf8"));
 
 /** A scene's couplings as the server answers them: the pitch point at the
@@ -51,7 +51,7 @@ function answered(name: string, ratios: Record<string, number> = {}): { info: Co
   };
   const axis = (n: string): V3 => scene.bodies.find((b) => b.name === n)?.axis ?? [0, 0, 1];
   const info = couplingsOf({
-    couplings: scene.tendons.couplings.map((c) => ({
+    couplings: scene.couplings.map((c) => ({
       name: c.name,
       body_a: c.body_a,
       body_a_index: names.indexOf(c.body_a as string),

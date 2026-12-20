@@ -41,7 +41,7 @@ let server: Server;
 let tmp: string;
 let id = "";
 const scene = JSON.parse(fs.readFileSync(CUP, "utf8"));
-const contacts: string[] = scene.scenario.contacts.map((c: { name: string }) => c.name);
+const contacts: string[] = scene.contacts.map((c: { name: string }) => c.name);
 
 test.beforeAll(async () => {
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`);

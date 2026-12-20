@@ -2,6 +2,22 @@
  "involve_scene": 19,
  "bodies": [
   {
+   "name": "Top",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
    "name": "Frame",
    "kind": "fixed",
    "material": "default",
@@ -37,6 +53,33 @@
     0,
     0,
     -1
+   ]
+  }
+ ],
+ "cords": [
+  {
+   "name": "frame",
+   "EA": 2000,
+   "diameter": 0.001,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Top",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Frame",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
    ]
   }
  ],

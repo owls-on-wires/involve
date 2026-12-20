@@ -54,7 +54,7 @@ const lift = JSON.parse(fs.readFileSync(LIFT, "utf8"));
 const lid = JSON.parse(fs.readFileSync(LID, "utf8"));
 const framesOf: Record<string, number> = {};
 const NUT = lift.bodies.findIndex((b: { kind: string }) => b.kind === "screw");
-const LID_BODY = lid.bodies.findIndex((b: { name: string }) => b.name === lid.tendons.springs[0].joint);
+const LID_BODY = lid.bodies.findIndex((b: { name: string }) => b.name === lid.springs[0].joint);
 
 /** The lid laid at its rest (no `rest`: q0 = 0) with a travel of 0.3 rad
  *  it passes on its way down to about -0.36 rad (crates/monitors route.rs'
@@ -62,8 +62,8 @@ const LID_BODY = lid.bodies.findIndex((b: { name: string }) => b.name === lid.te
  *  inside_none`): one spring_travel. */
 function lidTravel(): string {
   const sc = JSON.parse(JSON.stringify(lid));
-  delete sc.tendons.springs[0].rest;
-  sc.tendons.springs[0].max_deflection = 0.3;
+  delete sc.springs[0].rest;
+  sc.springs[0].max_deflection = 0.3;
   sc.scenario.duration = 1;
   return JSON.stringify(sc, null, 1);
 }
@@ -221,7 +221,7 @@ test("the screw's pitch line laid by the run's pose, turning with the body by th
     const first = await p.screws();
     expect(first.error, "the screws' series is not refused").toBeNull();
     expect(first.names).toEqual([lift.bodies[NUT].name]);
-    expect(first.info.map((s) => [s.name, s.index, s.pitch, s.hand, s.radius])).toEqual([[lift.bodies[NUT].name, NUT, lift.bodies[NUT].pitch, lift.bodies[NUT].hand, lift.tendons.joints[0].radius]]);
+    expect(first.info.map((s) => [s.name, s.index, s.pitch, s.hand, s.radius])).toEqual([[lift.bodies[NUT].name, NUT, lift.bodies[NUT].pitch, lift.bodies[NUT].hand, lift.joints[0].radius]]);
     const info = first.info[0]!;
     const { tendon } = files("lift");
     const turn = tendon.num("screw_turn");
@@ -268,9 +268,9 @@ test("the joint spring's coil laid at its joint by the body's pose, coloured by 
     const pose = await poses("lid", ids.lid);
     const first = await p.springs();
     expect(first.error).toBeNull();
-    expect(first.names).toEqual([lid.tendons.springs[0].name]);
+    expect(first.names).toEqual([lid.springs[0].name]);
     const info = first.info[0]!;
-    expect(info.rest).toBe(lid.tendons.springs[0].rest);
+    expect(info.rest).toBe(lid.springs[0].rest);
     const { tendon } = files("lid");
     const M = tendon.num("joint_spring_moment");
     expect(M.length).toBe(n);
@@ -479,7 +479,7 @@ for (const [w, h, tap, theme] of [
     const p = await Page.make(browser, { viewport: { width: w, height: h }, hasTouch: tap, isMobile: tap, colorScheme: theme });
     try {
       await openRun(p.page, served.url, served.run);
-      const joint = turning.tendons.joints.find((j: { diameter?: number }) => j.diameter !== undefined) as { body: string; radius: number; diameter: number };
+      const joint = turning.joints.find((j: { diameter?: number }) => j.diameter !== undefined) as { body: string; radius: number; diameter: number };
       const X = served.traj.num("X");
       const Q = served.traj.num("Q");
       const B = served.traj.get("X").shape[1]!;

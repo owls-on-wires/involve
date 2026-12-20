@@ -19,17 +19,17 @@ describe("the guide's quotes of the showing fixture (rung AH.6)", () => {
   const fmt = (m: number): string => fmtLength(m);
 
   it("quotes the stop's depth as its words make it", () => {
-    const depth = fixture["17-latch"]!["scenario.stops.0"]!.depth as number;
+    const depth = fixture["17-latch"]!["stops.0"]!.depth as number;
     expect(guide).toContain(`("${stopDisplayWords({ display: { depth, color: null } }, fmt)}")`);
   });
 
   it("quotes the damper's size as its words make it", () => {
-    const size = fixture["22-lid"]!["tendons.forces.0"]!.size as number;
+    const size = fixture["22-lid"]!["forces.0"]!.size as number;
     expect(guide).toContain(`("${forceDisplayWords({ display: { size, color: null } }, fmt)}")`);
   });
 
   it("quotes the belt's band as its words make it, and its thickness share", () => {
-    const width = fixture["20-belt"]!["tendons.cables.0"]!.width as number;
+    const width = fixture["20-belt"]!["cords.0"]!.width as number;
     expect(guide).toContain(`("${bandWords(width, fmt)}")`);
     const share = ({ 0.25: "a quarter" } as Record<number, string>)[BAND_THICKNESS_SHARE] ?? String(BAND_THICKNESS_SHARE);
     expect(guide).toContain(`\`diameter\` thick (${share} of its width where it gives none)`);

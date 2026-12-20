@@ -17,7 +17,7 @@ import type { BodyPose } from "./rope";
 type V3 = [number, number, number];
 const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "fourbar", "scene.json"), "utf8"));
 const names: string[] = scene.bodies.map((b: { name: string }) => b.name);
-const pin0 = scene.tendons.pins[0];
+const pin0 = scene.pins[0];
 /** The four-bar's pin as `/api/nodes?pins=1` answers it. */
 const answer = {
   cables: [],
@@ -39,7 +39,10 @@ describe("the answer's pins and slots, one list (pinsOf)", () => {
       ["pin", pin0.name],
       ["slot", "slot"],
     ]);
-    expect(list[0]).toEqual({ kind: "pin", name: pin0.name, body_a: pin0.body_a, body_a_index: 3, point_a: pin0.point_a, body_b: pin0.body_b, body_b_index: 4, point_b: pin0.point_b, line_point: null, line_dir: null, axis: pin0.axis, display: { diameter: null } });
+    // rung AN.6: the migration to version 19 dropped the four-bar's stay
+    // (its cord "tie" from Frame to Anchor) and the two fixed bodies only it
+    // named, so the coupler and the rocker are bodies 1 and 2, not 3 and 4
+    expect(list[0]).toEqual({ kind: "pin", name: pin0.name, body_a: pin0.body_a, body_a_index: 1, point_a: pin0.point_a, body_b: pin0.body_b, body_b_index: 2, point_b: pin0.point_b, line_point: null, line_dir: null, axis: pin0.axis, display: { diameter: null } });
     expect(list[1]!.point_b).toBeNull();
     expect(list[1]!.line_dir).toEqual([1, 0, 0]);
   });
@@ -56,7 +59,8 @@ describe("a pin laid from its body_a's pose (pinAt)", () => {
   it("is point_a at X + R(Q) (p - com) of body_a, its axis turned by body_a", () => {
     // the coupler turned a quarter about -y and moved
     const pose: BodyPose = { X: [0.1, 0.2, 0.3], Q: quat([0, -1, 0], Math.PI / 2), com: [0.025, 0, 0.0245] };
-    const at = pinAt(p, (i) => (i === 3 ? pose : null))!;
+    // the coupler is body 1 (3 before rung AN.6 dropped the stay's Frame and Anchor)
+    const at = pinAt(p, (i) => (i === 1 ? pose : null))!;
     const d: V3 = [p.point_a[0] - 0.025, p.point_a[1], p.point_a[2] - 0.0245];
     // the right-hand rule about -y by +90 deg takes +x to +z and +z to -x
     const want: V3 = [0.1 - d[2], 0.2 + d[1], 0.3 + d[0]];
@@ -66,14 +70,15 @@ describe("a pin laid from its body_a's pose (pinAt)", () => {
   });
   it("meets point_b of body_b where the two bodies' poses close the loop", () => {
     // the scene's pose: each body at its frame's origin, com as written
-    const coupler = scene.bodies[3];
-    const rocker = scene.bodies[4];
+    // bodies 1 and 2 (3 and 4 before rung AN.6 dropped the stay's Frame and Anchor)
+    const coupler = scene.bodies[1];
+    const rocker = scene.bodies[2];
     const lay = (i: number): BodyPose | null => {
       const b = scene.bodies[i];
       if (!b) return null;
       // a chained body's world origin: its parent's plus its position (the
       // four-bar's coupler hangs on the crank at the frame's origin)
-      const origin: V3 = i === 3 ? [coupler.position[0], 0, 0] : i === 4 ? [rocker.position[0], 0, 0] : [0, 0, 0];
+      const origin: V3 = i === 1 ? [coupler.position[0], 0, 0] : i === 2 ? [rocker.position[0], 0, 0] : [0, 0, 0];
       const com: V3 = b.com ?? [0, 0, 0];
       return { X: [origin[0] + com[0], origin[1] + com[1], origin[2] + com[2]], Q: [0, 0, 0, 1], com };
     };

@@ -108,7 +108,7 @@ describe("brandText", () => {
 // reads it there).  The ladder's backlash pair, as the server answers it.
 describe("a coupling's tooltip (rung U.7)", () => {
   const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "coupling_backlash", "scene.json"), "utf8"));
-  const c0 = scene.tendons.couplings[0];
+  const c0 = scene.couplings[0];
   const [c] = couplingsOf({ couplings: [{ ...c0, body_a_index: 2, body_b_index: 3, joint_a: "hinge", joint_b: "hinge", pitch_a: null, pitch_b: null }] });
   const fmt = { length: (m: number) => `${m * 1000} mm`, force: (n: number) => `${n} N`, torque: (n: number) => `${n} N m`, d: (v: number) => `${v} rad` };
   it("names its ratio, its torque and its band state: in the band while the multiplier is 0, at an edge while it carries", () => {
@@ -143,7 +143,7 @@ describe("a force law counted and hovered (rung AD.7)", () => {
   const fmt = { force: (n: number) => `${n.toFixed(3)} N`, length: (m: number) => `${(m * 1000).toFixed(3)} mm` };
   const read = (c: string) => {
     const sc = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", c, "scene.json"), "utf8"));
-    const f = sc.tendons.forces[0];
+    const f = sc.forces[0];
     const at = (n: string | undefined): number | null => (n === undefined ? null : sc.bodies.findIndex((b: { name: string }) => b.name === n));
     return forcesOf({ forces: [{ ...f, body_a_index: at(f.body_a), body_b_index: at(f.body_b) }] })[0]!;
   };

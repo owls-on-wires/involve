@@ -116,8 +116,8 @@ test.beforeAll(async () => {
   // the lid at its rest (q0 = 0) with a travel of 0.3 rad it passes on its
   // way down (crates/monitors route.rs' `lid`): one spring_travel
   const lidScene = JSON.parse(fs.readFileSync(LID, "utf8"));
-  delete lidScene.tendons.springs[0].rest;
-  lidScene.tendons.springs[0].max_deflection = 0.3;
+  delete lidScene.springs[0].rest;
+  lidScene.springs[0].max_deflection = 0.3;
   lidScene.scenario.duration = 1;
   fs.writeFileSync(path.join(tmp, "lidtravel", "scene.json"), JSON.stringify(lidScene, null, 1));
   fs.copyFileSync(FOURBAR, path.join(tmp, "fourbar", "scene.json"));
@@ -130,7 +130,7 @@ test.beforeAll(async () => {
   // the hang's travel ends under its length at the lay: the run's
   // spring_travel monitor fires on it
   const scene = JSON.parse(fs.readFileSync(SPRING, "utf8"));
-  const hang = scene.tendons.springs.find((s: { name: string }) => s.name === "hang");
+  const hang = scene.springs.find((s: { name: string }) => s.name === "hang");
   hang.max_length = 0.05;
   fs.writeFileSync(path.join(tmp, "travel", "scene.json"), JSON.stringify(scene, null, 2));
   fs.copyFileSync(FAULTS(), path.join(tmp, "faults", "faults.iscene"));
@@ -143,8 +143,8 @@ test.beforeAll(async () => {
   execFileSync(BINARY, ["unpack", FAULTS(), "-o", path.join(tmp, "named")], { stdio: "ignore" });
   const named = JSON.parse(fs.readFileSync(path.join(tmp, "named", "scene.json"), "utf8"));
   const fixed = named.bodies.find((b: { kind: string }) => b.kind === "fixed").name as string;
-  const shared = [...named.bodies.map((b: { name: string }) => b.name), ...named.tendons.cables.map((c: { name: string }) => c.name)] as string[];
-  named.tendons.springs = shared.map((n, i) => ({ name: n, body_a: fixed, point_a: [0, 0, 0], point_b: [0, 0, 0.01 * (i + 1)], stiffness: 1, rest_length: 0.01 * (i + 1) }));
+  const shared = [...named.bodies.map((b: { name: string }) => b.name), ...named.cords.map((c: { name: string }) => c.name)] as string[];
+  named.springs = shared.map((n, i) => ({ name: n, body_a: fixed, point_a: [0, 0, 0], point_b: [0, 0, 0.01 * (i + 1)], stiffness: 1, rest_length: 0.01 * (i + 1) }));
   fs.writeFileSync(path.join(tmp, "named", "scene.json"), JSON.stringify(named, null, 1));
   for (const f of [path.join(tmp, "run", "scene.json"), path.join(tmp, "travel", "scene.json"), path.join(tmp, "faults", "faults.iscene"), path.join(tmp, "named", "scene.json"), path.join(tmp, "relay", "relay.iscene"), path.join(tmp, "train", "scene.json"), path.join(tmp, "backlash", "scene.json"), path.join(tmp, "fourbar", "scene.json"), path.join(tmp, "flat", "scene.json"), path.join(tmp, "lift", "scene.json"), path.join(tmp, "lid", "scene.json"), path.join(tmp, "lidtravel", "scene.json")]) {
     try {
@@ -1894,7 +1894,7 @@ test("a coupling is selected from the view, its row and its event's Frame: marke
     type Drawn = { couplings: { name: string; lines: number[][][] | null }[]; mark: { index: number; colour: string; opacity: number; chosen: string } | null };
     const drawn = (): Promise<Drawn> => p.ev("window.__involve.couplings()");
     const k = 1;
-    const name = train.tendons.couplings[k].name as string;
+    const name = train.couplings[k].name as string;
     const ring = (await drawn()).couplings[k]!.lines![2]!;
     const at = await p.ev<Pt>(`window.__involve.toClient(${ring[Math.floor(ring.length / 2)]!.join(", ")})`);
     const still = await p.still();
@@ -1974,7 +1974,7 @@ test("a pin is selected from the view, its row and its event's Frame: marked, it
     await p.frames();
     type Drawn = { pins: { name: string; centre: number[] | null; radius: number }[]; mark: { index: number; colour: string; opacity: number; chosen: string; centre: number[]; radius: number } | null };
     const drawn = (): Promise<Drawn> => p.ev("window.__involve.pins()");
-    const name = fourbar.tendons.pins[0].name as string;
+    const name = fourbar.pins[0].name as string;
     const at = await p.ev<Pt>(`window.__involve.toClient(${(await drawn()).pins[0]!.centre!.join(", ")})`);
     const still = await p.still();
     // from the view

@@ -1,13 +1,14 @@
 // A scene with no cord in the viewer (rung AN.4, 2.0.0's item 3).  Since
-// AN.4 a scene's `tendons.cables` may be empty or left out when it has a
-// drive or another element; the run writes its cord tables with no column
-// and the server answers `cables: []` (/api/run, /api/nodes, /api/turns).
-// The viewer's cord panels then show nothing rather than an error:
+// AN.4 a scene's cords (`cords`; `tendons.cables` before rung AN.6) may be
+// empty or left out when it has a drive or another element; the run writes
+// its cord tables with no column and the server answers `cables: []`
+// (/api/run, /api/nodes, /api/turns).  The viewer's cord panels then show
+// nothing rather than an error:
 //
-// - the run of tests/cases/cordless_spring_pendulum (`cables` left out, a
-//   joint spring) and the scene alone of tests/cases/cordless_driven_arm
-//   (`cables: []`, an angle table) each open with no error and a clean
-//   console;
+// - the run of tests/cases/cordless_spring_pendulum and the scene alone of
+//   tests/cases/cordless_driven_arm (each with `cords` left out since rung
+//   AN.6's migration; the arm's was `cables: []`, an angle table) each
+//   open with no error and a clean console;
 // - the cord legend (tension.ts legendMode, "none") is empty, the card
 //   states no peak tension (info.ts peakTensionLine), no rope is
 //   laid or drawn (ropes(), cablesDrawn()), and the column's cords'

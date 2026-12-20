@@ -118,7 +118,7 @@ test.beforeAll(async () => {
     fs.writeFileSync(path.join(edited, name), b);
   }
   const doc = JSON.parse(fs.readFileSync(path.join(edited, "scene.json"), "utf8"));
-  doc.scenario.stops.pop();
+  doc.stops.pop();
   fs.writeFileSync(path.join(edited, "scene.json"), JSON.stringify(doc, null, 2));
   server = await startServer(fs.existsSync(SAMPLE_ROOT) ? [tmp, SAMPLE_ROOT] : [tmp]);
   fs.mkdirSync(SHOTS, { recursive: true });

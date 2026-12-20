@@ -200,7 +200,7 @@ test("each pitch circle laid on its body by the run's pose, turned with it, the 
     };
     const first = await p.couplings();
     expect(first.error, "the couplings' series is not refused").toBeNull();
-    expect(first.names).toEqual(scene.tendons.couplings.map((c: { name: string }) => c.name));
+    expect(first.names).toEqual(scene.couplings.map((c: { name: string }) => c.name));
     expect(first.couplings.map((c) => c.name)).toEqual(first.names);
     // the spokes at frame 0, each side's: [ring, spoke] a hinge
     const spokes0 = first.couplings.map((c) => [c.lines![1]!, c.lines![3]!].map((s) => sub(s[1]!, s[0]!)));
@@ -287,7 +287,7 @@ for (const [w, h, tap] of [
       const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
       expect(tip.hidden).toBe(false);
       console.log(`${w} px: ${tip.text}`);
-      const sc = scene.tendons.couplings[k];
+      const sc = scene.couplings[k];
       expect(tip.text.startsWith(sc.name)).toBe(true);
       expect(tip.text).toContain(`coupling, ${sc.body_a} to ${sc.body_b}, ratio ${Number(d.info[k]!.ratio.toPrecision(4))}, efficiency ${sc.efficiency * 100} %`);
       expect(tip.text).toContain("meshed, no backlash");
@@ -313,14 +313,14 @@ test("the backlash pair: in its band while it carries nothing, at an edge while 
   try {
     await p.open(ids.backlash);
     // between the pair (the driver at -y of the driven)
-    const pa = lash.bodies.find((b: { name: string }) => b.name === lash.tendons.couplings[0].body_a).position as V3;
-    const pb = lash.bodies.find((b: { name: string }) => b.name === lash.tendons.couplings[0].body_b).position as V3;
+    const pa = lash.bodies.find((b: { name: string }) => b.name === lash.couplings[0].body_a).position as V3;
+    const pb = lash.bodies.find((b: { name: string }) => b.name === lash.couplings[0].body_b).position as V3;
     await p.look([(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, (pa[2] + pb[2]) / 2], 0.2);
     const { tendon } = files("backlash");
     const force = tendon.num("coupling_force");
     const dcol = tendon.num("coupling_d");
     const n = force.length;
-    const c0 = lash.tendons.couplings[0];
+    const c0 = lash.couplings[0];
     // a frame in the band (the multiplier 0 past frame 0) and one at an edge
     const inBand = [...force].findIndex((v, f) => f > 0 && v === 0);
     const atEdge = [...force].findIndex((v) => v !== 0);
@@ -375,8 +375,8 @@ test("a rack's pitch line slides with its body, tangent to its pinion's circle, 
   try {
     await p.open(ids.hoist);
     const hoist = JSON.parse(fs.readFileSync(HOIST, "utf8"));
-    const k = hoist.tendons.couplings.findIndex((c: { name: string }) => c.name === "rack");
-    const gear = hoist.bodies.find((b: { name: string }) => b.name === hoist.tendons.couplings[k].body_a).position as V3;
+    const k = hoist.couplings.findIndex((c: { name: string }) => c.name === "rack");
+    const gear = hoist.bodies.find((b: { name: string }) => b.name === hoist.couplings[k].body_a).position as V3;
     await p.look(gear, 0.2);
     const { traj } = files("hoist");
     const X = traj.num("X");
@@ -437,7 +437,7 @@ for (const [w, h] of [
       await p.open(ids.alone);
       await p.look(GEARS, w < 600 ? 0.4 : 0.25);
       const d = await p.couplings();
-      expect(d.couplings.map((c) => c.name)).toEqual(scene.tendons.couplings.map((c: { name: string }) => c.name));
+      expect(d.couplings.map((c) => c.name)).toEqual(scene.couplings.map((c: { name: string }) => c.name));
       const pos = (i: number): V3 => (scene.bodies[i].position ?? [0, 0, 0]) as V3;
       for (const [k, c] of d.couplings.entries()) {
         const info = d.info[k]!;
@@ -471,7 +471,7 @@ test("the turning parts: the gears at the scene's radii, teeth and face width, l
   const p = await Page.make(browser);
   try {
     await openOn(p, served.url, served.run);
-    const sc = turning.tendons.couplings[0];
+    const sc = turning.couplings[0];
     const W: number = sc.face_width;
     const RA: number = sc.pitch_radius_a;
     const RB: number = sc.pitch_radius_b;
@@ -528,11 +528,11 @@ test("the turning parts: the gears at the scene's radii, teeth and face width, l
     await p.shot("turning-gears-light");
     await p.ev(`window.__involve.showTheme(null)`);
     // the sheave and the drum: at the scene's width and length, in its colours
-    const hoist = turning.tendons.cables[0].nodes as { type: string; width?: number; length?: number; color?: string; radius: number }[];
+    const hoist = turning.cords[0].nodes as { type: string; width?: number; length?: number; color?: string; radius: number }[];
     const g = (await p.ev<{ role: string; length: number; radius: number; colour: string | null }[]>("window.__involve.glyphs()")).filter((x) => x.role === "wrap" || x.role === "drum");
     const sheave = hoist.find((n) => n.type === "wrap")!;
     const drum = hoist.find((n) => n.type === "drum")!;
-    const diameter = turning.tendons.cables[0].diameter as number;
+    const diameter = turning.cords[0].diameter as number;
     expect(g).toEqual([
       expect.objectContaining({ role: "drum", length: drum.length, radius: drum.radius - diameter / 2, colour: drum.color }),
       expect.objectContaining({ role: "wrap", length: sheave.width, radius: sheave.radius - diameter / 2, colour: sheave.color }),
@@ -553,7 +553,7 @@ for (const [w, h, tap, theme] of [
     const p = await Page.make(browser, { viewport: { width: w, height: h }, hasTouch: tap, isMobile: tap, colorScheme: theme });
     try {
       await openOn(p, served.url, served.alone);
-      const sc = turning.tendons.couplings[0];
+      const sc = turning.couplings[0];
       const d = await p.couplings();
       const c = d.couplings[0]!;
       await p.look(c.lines![2 * 3 + 8]![0]!, w < 600 ? 0.25 : 0.12);
@@ -587,7 +587,7 @@ for (const [w, h, tap, theme] of [
       await p.ev(`window.__involve.choose(null)`);
       // the sheave's and the drum's bodies' read-outs name theirs
       const bodies = turning.bodies.map((b: { name: string }) => b.name) as string[];
-      const hoist = turning.tendons.cables[0];
+      const hoist = turning.cords[0];
       for (const [node, word] of [
         [hoist.nodes[1], `sheave of ${hoist.name}: width ${hoist.nodes[1].width * 1000}`],
         [hoist.nodes[0], `drum's barrel of ${hoist.name}: length ${hoist.nodes[0].length * 1000}`],

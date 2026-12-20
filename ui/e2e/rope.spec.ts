@@ -143,7 +143,7 @@ test.beforeAll(async () => {
     const dir = path.join(tmp, `${name}-scene`);
     fs.cpSync(un, dir, { recursive: true });
     const sc = JSON.parse(fs.readFileSync(path.join(dir, "scene.json"), "utf8"));
-    for (const c of sc.tendons.cables) if (c.name === "fold") c.nodes[2].point = [0, 0, 0];
+    for (const c of sc.cords) if (c.name === "fold") c.nodes[2].point = [0, 0, 0];
     if (edge) {
       const plate = sc.bodies.find((b: any) => b.name === "Plate");
       plate.guides = [{ kind: "edge", name: "lip", point: [0, 0.2, 0], axis: [1, 0, 0], radius_major: 0, radius_minor: EDGE, z0: -0.01, z1: 0.01 }];

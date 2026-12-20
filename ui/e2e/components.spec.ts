@@ -385,12 +385,12 @@ for (const which of ["scene", "run", "faults", "colour", "twist", "train", "four
     const nodes = (await (await fetch(`${server.url}api/nodes?${q}&bends=1&springs=1&twists=1&couplings=1&pins=1&screws=1&joint_springs=1&contacts=1&laws=1&forces=1&stops=1`)).json()) as Record<string, unknown>;
     const kinds = kindsOf([run, nodes]);
     expect(kinds.has("couplings"), `${which}: the answers report the couplings (none or some)`).toBe(true);
-    if (which === "train") expect(kinds.get("couplings"), "the train's couplings").toEqual(JSON.parse(fs.readFileSync(TRAIN, "utf8")).tendons.couplings.map((c: { name: string }) => c.name));
-    if (which === "fourbar") expect(kinds.get("pins"), "the four-bar's pin").toEqual(JSON.parse(fs.readFileSync(FOURBAR, "utf8")).tendons.pins.map((x: { name: string }) => x.name));
+    if (which === "train") expect(kinds.get("couplings"), "the train's couplings").toEqual(JSON.parse(fs.readFileSync(TRAIN, "utf8")).couplings.map((c: { name: string }) => c.name));
+    if (which === "fourbar") expect(kinds.get("pins"), "the four-bar's pin").toEqual(JSON.parse(fs.readFileSync(FOURBAR, "utf8")).pins.map((x: { name: string }) => x.name));
     if (which === "slot") expect(kinds.get("slots"), "the slotted crank's slot").toEqual(["rod_slot"]);
     expect(kinds.has("pins") || kinds.has("slots"), `${which}: pins or slots reported only in a scene with one`).toBe(which === "fourbar" || which === "slot");
     if (which === "lift") expect(kinds.get("screws"), "the lead screw, named by its body").toEqual(["Nut"]);
-    if (which === "lid") expect(kinds.get("joint_springs"), "the lid's torsion spring").toEqual(JSON.parse(fs.readFileSync(LID, "utf8")).tendons.springs.map((x: { name: string }) => x.name));
+    if (which === "lid") expect(kinds.get("joint_springs"), "the lid's torsion spring").toEqual(JSON.parse(fs.readFileSync(LID, "utf8")).springs.map((x: { name: string }) => x.name));
     expect(kinds.has("screws"), `${which}: screws reported only in a scene with one`).toBe(which === "lift");
     // rung Z.7: the ratchet's pawl held down by a spring on its hinge
     expect(kinds.has("joint_springs"), `${which}: joint springs reported only in a scene with one`).toBe(which === "lid" || which === "ratchet");
@@ -398,17 +398,17 @@ for (const which of ["scene", "run", "faults", "colour", "twist", "train", "four
     // rung Y.8: an empty list where the scene has no contact, so an empty
     // Contacts section (count 0) as the column draws it, checked below
     expect(kinds.has("contacts"), `${which}: the answers report the contacts (none or some)`).toBe(true);
-    expect(kinds.get("contacts"), `${which}: the scene's contacts`).toEqual(which === "latch" ? JSON.parse(fs.readFileSync(LATCH, "utf8")).scenario.contacts.map((x: { name: string }) => x.name) : []);
+    expect(kinds.get("contacts"), `${which}: the scene's contacts`).toEqual(which === "latch" ? JSON.parse(fs.readFileSync(LATCH, "utf8")).contacts.map((x: { name: string }) => x.name) : []);
     // rung Z.7: likewise the laws, an empty Laws section where none
     expect(kinds.has("laws"), `${which}: the answers report the laws (none or some)`).toBe(true);
-    expect(kinds.get("laws"), `${which}: the scene's laws`).toEqual(which === "ratchet" ? JSON.parse(fs.readFileSync(RATCHET, "utf8")).tendons.laws.map((x: { name: string }) => x.name) : []);
+    expect(kinds.get("laws"), `${which}: the scene's laws`).toEqual(which === "ratchet" ? JSON.parse(fs.readFileSync(RATCHET, "utf8")).laws.map((x: { name: string }) => x.name) : []);
     // rung AD.7: likewise the force laws, an empty Force laws section where none
     expect(kinds.has("forces"), `${which}: the answers report the force laws (none or some)`).toBe(true);
-    expect(kinds.get("forces"), `${which}: the scene's force laws`).toEqual(which === "magnet" ? JSON.parse(fs.readFileSync(MAGNET, "utf8")).tendons.forces.map((x: { name: string }) => x.name) : []);
+    expect(kinds.get("forces"), `${which}: the scene's force laws`).toEqual(which === "magnet" ? JSON.parse(fs.readFileSync(MAGNET, "utf8")).forces.map((x: { name: string }) => x.name) : []);
     // rung AH.1: likewise the stops, an empty Stops section where none; the
     // magnet latch's door held on its seat by one, named as the run names it
     expect(kinds.has("stops"), `${which}: the answers report the stops (none or some)`).toBe(true);
-    if (which === "magnet") expect(kinds.get("stops"), "the magnet latch's stop").toEqual(JSON.parse(fs.readFileSync(MAGNET, "utf8")).scenario.stops.map((x: { body_a: string; face_a: string; body_b: string; face_b: string }) => `${x.body_a}.${x.face_a}|${x.body_b}.${x.face_b}`));
+    if (which === "magnet") expect(kinds.get("stops"), "the magnet latch's stop").toEqual(JSON.parse(fs.readFileSync(MAGNET, "utf8")).stops.map((x: { body_a: string; face_a: string; body_b: string; face_b: string }) => `${x.body_a}.${x.face_a}|${x.body_b}.${x.face_b}`));
     if (which === "scene" || which === "run" || which === "train") expect(kinds.get("stops"), `${which}: no stop`).toEqual([]);
     if (which === "twist") expect(kinds.get("twists"), "the stroke's twisted segment").toEqual(["sleeve:0"]);
     // the derivation finds something: the summary's bodies at least
@@ -737,7 +737,7 @@ for (const [w, h] of [
     const lay = await p.ev<any>("window.__involve.layout()");
     if (!lay.panels.bodies) await p.ev(`window.__involve.togglePanel("bodies")`);
     const scene = JSON.parse(fs.readFileSync(BELT, "utf8"));
-    const cords: { name: string; nodes: { body: string }[] }[] = scene.tendons.cables;
+    const cords: { name: string; nodes: { body: string }[] }[] = scene.cords;
     // listed in Cables, by name, the count the scene's
     expect(await p.page.locator("#cableList .component-name").evaluateAll((els) => els.map((e) => e.firstChild?.textContent ?? ""))).toEqual(cords.map((c) => c.name));
     expect(await p.page.locator("#cableCount").textContent()).toBe(String(cords.length));
@@ -796,7 +796,7 @@ for (const [w, h] of [
     await p.ev(`window.__involve.focus(${B[0]}, ${B[1]}, ${B[2]}, ${w < 600 ? 0.4 : 0.25})`);
     const d0 = await couplings(p);
     const names = d0.couplings.map((c) => c.name);
-    expect(names).toEqual(scene.tendons.couplings.map((c: { name: string }) => c.name));
+    expect(names).toEqual(scene.couplings.map((c: { name: string }) => c.name));
     expect(d0.rows.length, "a row a coupling").toBe(names.length);
     const card = (): Promise<string> => p.ev("document.getElementById('info').textContent");
     expect(await card()).toContain(`Couplings: ${names.length}`);
@@ -879,7 +879,7 @@ for (const [w, h] of [
     await p.ev(`window.__involve.focus(0.035, 0, 0.025, ${w < 600 ? 0.3 : 0.15})`);
     const d0 = await pinsNow(p);
     const names = d0.pins.map((x) => x.name);
-    expect(names).toEqual(scene.tendons.pins.map((x: { name: string }) => x.name));
+    expect(names).toEqual(scene.pins.map((x: { name: string }) => x.name));
     expect(d0.rows.length, "a row a pin").toBe(names.length);
     const card = (): Promise<string> => p.ev("document.getElementById('info').textContent");
     expect(await card()).toContain(`Pins: ${names.length}`);
@@ -1057,7 +1057,7 @@ for (const [w, h] of [
     const scene = JSON.parse(fs.readFileSync(LATCH, "utf8"));
     const d0 = await contactsNow(p);
     const names = d0.contacts.map((x) => x.name);
-    expect(names).toEqual(scene.scenario.contacts.map((x: { name: string }) => x.name));
+    expect(names).toEqual(scene.contacts.map((x: { name: string }) => x.name));
     expect(d0.rows.length, "a row a contact").toBe(names.length);
     expect(await p.page.locator("#contactCount").textContent()).toBe(String(names.length));
     // the camera on the mark: the ladder's anchor lies half a metre off
@@ -1069,7 +1069,7 @@ for (const [w, h] of [
     await p.shot(`contacts-${w}`);
     for (const [k, name] of names.entries()) {
       const title = await p.page.getAttribute(`${krow(k)} .component-name`, "title");
-      expect(title, `${name}'s row title`).toMatch(new RegExp(`^${name}: ${scene.scenario.contacts[k].body_a}'s ${scene.scenario.contacts[k].guide_a} `));
+      expect(title, `${name}'s row title`).toMatch(new RegExp(`^${name}: ${scene.contacts[k].body_a}'s ${scene.contacts[k].guide_a} `));
       expect((await contactsNow(p)).outline.segments, `${name}: no patch outlined unhovered`).toBe(0);
       const plain = await p.ev<string>(`getComputedStyle(document.querySelector(${JSON.stringify(krow(k))})).backgroundColor`);
       await p.page.hover(krow(k));
@@ -1151,7 +1151,7 @@ for (const [w, h] of [
     await p.open(ids.ratchet, at3);
     const d0 = await lawsNow(p);
     const names = d0.laws.map((x) => x.name);
-    expect(names).toEqual(scene.tendons.laws.map((x: { name: string }) => x.name));
+    expect(names).toEqual(scene.laws.map((x: { name: string }) => x.name));
     expect(d0.rows.length, "a row a law").toBe(names.length);
     expect(await p.page.locator("#lawCount").textContent()).toBe(String(names.length));
     const pt = d0.laws[0]!.point;
@@ -1161,7 +1161,7 @@ for (const [w, h] of [
     expect(await card()).toContain(`Laws: ${names.length}`);
     await p.shot(`laws-${w}`);
     for (const [k, name] of names.entries()) {
-      const l = scene.tendons.laws[k];
+      const l = scene.laws[k];
       const title = await p.page.getAttribute(`${lrow(k)} .component-name`, "title");
       expect(title, `${name}'s row title`).toMatch(new RegExp(`^${name}: ${l.body_b} ${l.sense} f\\(${l.body_a}\\)`));
       const plain = await p.ev<string>(`getComputedStyle(document.querySelector(${JSON.stringify(lrow(k))})).backgroundColor`);
@@ -1242,7 +1242,7 @@ for (const [w, h] of [
     await p.open(ids.magnet, at3);
     const d0 = await forcesNow(p);
     const names = d0.forces.map((x) => x.name);
-    expect(names).toEqual(scene.tendons.forces.map((x: { name: string }) => x.name));
+    expect(names).toEqual(scene.forces.map((x: { name: string }) => x.name));
     expect(d0.rows.length, "a row a force law").toBe(names.length);
     expect(await p.page.locator("#forceCount").textContent()).toBe(String(names.length));
     expect(await p.page.locator("#secForces").textContent()).toContain(sectionTitle("forces"));
@@ -1257,7 +1257,7 @@ for (const [w, h] of [
     expect(await card()).toContain(`Force laws: ${names.length}`);
     await p.shot(`forces-${w}`);
     for (const [k, name] of names.entries()) {
-      const f = scene.tendons.forces[k];
+      const f = scene.forces[k];
       const title = await p.page.getAttribute(`${frow(k)} .component-name`, "title");
       expect(title, `${name}'s row title`).toMatch(new RegExp(`^${name}: ${f.kind}, .*, ${f.body_a} to ${f.body_b}; drawn as `));
       const plain = await p.ev<string>(`getComputedStyle(document.querySelector(${JSON.stringify(frow(k))})).backgroundColor`);
@@ -1346,7 +1346,7 @@ for (const [w, h] of [
     await p.open(ids.magnet, at3);
     const d0 = await stopsNow(p);
     const names = d0.stops.map((x) => x.name);
-    expect(names).toEqual(scene.scenario.stops.map((x: { body_a: string; face_a: string; body_b: string; face_b: string }) => `${x.body_a}.${x.face_a}|${x.body_b}.${x.face_b}`));
+    expect(names).toEqual(scene.stops.map((x: { body_a: string; face_a: string; body_b: string; face_b: string }) => `${x.body_a}.${x.face_a}|${x.body_b}.${x.face_b}`));
     expect(d0.names, "the joints series names the same stops").toEqual(names);
     expect(d0.rows.length, "a row a stop").toBe(names.length);
     expect(await p.page.locator("#stopCount").textContent()).toBe(String(names.length));
@@ -1362,7 +1362,7 @@ for (const [w, h] of [
     expect(await card()).toContain(`Stops: ${names.length}`);
     await p.shot(`stops-${w}`);
     for (const [k, name] of names.entries()) {
-      const st = scene.scenario.stops[k];
+      const st = scene.stops[k];
       const title = await p.page.getAttribute(`${strow(k)} .component-name`, "title");
       expect(title, `${name}'s row title`).toMatch(new RegExp(`^${name.replace(/[|.]/g, "\\$&")}: ${st.body_a}'s ${st.face_a} \\(.*\\) against ${st.body_b}'s ${st.face_b} \\(.*\\); drawn as a block behind each face`));
       const plain = await p.ev<string>(`getComputedStyle(document.querySelector(${JSON.stringify(strow(k))})).backgroundColor`);

@@ -51,7 +51,7 @@ import type { RunEvent } from "./api";
 import { PALETTES, forceLawColour } from "./theme";
 
 const REPO = path.resolve(__dirname, "..", "..");
-type Scene = { bodies: { name: string }[]; tendons: { forces: Record<string, unknown>[] } };
+type Scene = { bodies: { name: string }[]; forces: Record<string, unknown>[] };
 const sceneOf = (c: string): Scene => JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", c, "scene.json"), "utf8")) as Scene;
 
 /** The ladder's scene's force laws as `/api/nodes?forces=1` answers them
@@ -61,7 +61,7 @@ function answerOf(c: string): { forces: Record<string, unknown>[] } {
   const sc = sceneOf(c);
   const idx = (n: unknown): number | null => (typeof n === "string" ? sc.bodies.findIndex((b) => b.name === n) : null);
   return {
-    forces: sc.tendons.forces.map((f) => ({
+    forces: sc.forces.map((f) => ({
       name: f.name,
       kind: f.kind,
       body_a: f.body_a,
@@ -218,14 +218,14 @@ describe("the ladder's force laws read, placed and named", () => {
   const read = (c: string): ForceInfo => forcesOf(answerOf(c))[0]!;
   it("reads each kind's fields from the protocol's answer, a malformed entry dropped", () => {
     const m = read("magnet_latch");
-    const sc = sceneOf("magnet_latch").tendons.forces[0]!;
+    const sc = sceneOf("magnet_latch").forces[0]!;
     expect(m.kind).toBe("magnet");
     expect(m.F0).toBe(sc.F0);
     expect(m.g0).toBe(sc.g0);
     expect(m.table).toBeNull();
-    expect(read("damper_terminal").damping).toBe(sceneOf("damper_terminal").tendons.forces[0]!.damping);
+    expect(read("damper_terminal").damping).toBe(sceneOf("damper_terminal").forces[0]!.damping);
     const b = read("bumper_settle");
-    const bs = sceneOf("bumper_settle").tendons.forces[0]!;
+    const bs = sceneOf("bumper_settle").forces[0]!;
     expect([b.stiffness, b.damping, b.rest_length]).toEqual([bs.stiffness, bs.damping, bs.rest_length]);
     expect(FORCE_KINDS).toEqual(["magnet", "damper", "bumper"]);
     expect(forcesOf({ forces: [{ name: "x", kind: "spring", body_a: "A", point_a: [0, 0, 0], point_b: [0, 0, 0] }, { name: 1 }] })).toEqual([]);
@@ -239,7 +239,7 @@ describe("the ladder's force laws read, placed and named", () => {
     expect(forceEnds(b, (i) => (i === b.body_a_index ? pose : null))).toBeNull();
     const ends = forceEnds(b, (i) => (i === b.body_a_index ? pose : still))!;
     expect(ends[0]).toEqual([0, 0, -0.5]);
-    expect(ends[1]).toEqual(sceneOf("bumper_settle").tendons.forces[0]!.point_b);
+    expect(ends[1]).toEqual(sceneOf("bumper_settle").forces[0]!.point_b);
     // a world end as written
     expect(forceEnds({ ...b, body_b_index: null }, () => pose)![1]).toEqual(b.point_b);
     const size = 0.5;
@@ -252,7 +252,7 @@ describe("the ladder's force laws read, placed and named", () => {
   it("says its law, state, force and length in the settings' units", () => {
     const fmt = { force: (n: number) => `${n} N`, length: (m: number) => `${m} m` };
     const m = read("magnet_latch");
-    const sc = sceneOf("magnet_latch").tendons.forces[0]!;
+    const sc = sceneOf("magnet_latch").forces[0]!;
     const tip = forceTip(m, { force: 6.5, length: 0.002 }, fmt);
     expect(tip.name).toBe(sc.name);
     expect(tip.lines[0]).toBe(`magnet, F0 ${String(sc.F0)} N at g0 ${String(sc.g0)} m`);

@@ -56,7 +56,7 @@ describe("the guide's quotes of the turning fixture (rung AH.5)", () => {
   const guide = fs.readFileSync(path.join(repo, "ui", "README.md"), "utf8").replace(/\s+/g, " ");
 
   it("quotes a sheave's words as the app makes them", () => {
-    const cord = scene.tendons.cables[0];
+    const cord = scene.cords[0];
     const names: string[] = scene.bodies.map((b: { name: string }) => b.name);
     const nodes = cord.nodes.map((n: Record<string, unknown>) => ({ ...n, body_index: names.indexOf(n.body as string), axis: n.axis ?? null }));
     const bodies = scene.bodies.map((b: { kind: string; position?: [number, number, number] }) => ({ kind: b.kind, hasMesh: false, position: b.position ?? [0, 0, 0], quaternion: [0, 0, 0, 1] as [number, number, number, number], com: [0, 0, 0] as [number, number, number] }));
@@ -67,7 +67,7 @@ describe("the guide's quotes of the turning fixture (rung AH.5)", () => {
   });
 
   it("quotes a gear pair's words as the app makes them (the tooltip's, its colour on its own line)", () => {
-    const c = scene.tendons.couplings[0];
+    const c = scene.couplings[0];
     const [info] = couplingsOf({ couplings: [{ ...c, body_a_index: 1, body_b_index: 2, joint_a: "hinge", joint_b: "hinge", pitch_a: null, pitch_b: null, drawn_radius_a: c.pitch_radius_a, drawn_radius_b: c.pitch_radius_b }] });
     expect(guide).toContain(`("${drawnWords(info!, (m) => fmtLength(m), false, false)}")`);
   });

@@ -1759,8 +1759,8 @@ for (const scheme of ["dark", "light"] as const) {
       // the lid at its rest (q0 = 0) with a travel of 0.3 rad it passes on
       // its way down (crates/monitors route.rs' `lid`): one spring_travel
       const lid = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", "torsion_lid", "scene.json"), "utf8"));
-      delete lid.tendons.springs[0].rest;
-      lid.tendons.springs[0].max_deflection = 0.3;
+      delete lid.springs[0].rest;
+      lid.springs[0].max_deflection = 0.3;
       lid.scenario.duration = 1;
       fs.writeFileSync(path.join(dir, "lid", "scene.json"), JSON.stringify(lid, null, 1));
       for (const d of ["lift", "lid"]) {
@@ -1921,7 +1921,7 @@ for (const scheme of ["dark", "light"] as const) {
     test(`the 3-D view stays still on a contact while its row hides, shows and chooses it, its mark hovered, its normal force plotted and its event, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-contact-"));
       const latch = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", "contact_latch", "scene.json"), "utf8"));
-      const name: string = latch.scenario.contacts[0].name;
+      const name: string = latch.contacts[0].name;
       fs.copyFileSync(path.join(REPO, "tests", "cases", "contact_latch", "scene.json"), path.join(dir, "scene.json"));
       try {
         // --no-check: its bodies carry no mesh
@@ -2036,7 +2036,7 @@ for (const scheme of ["dark", "light"] as const) {
     test(`the 3-D view stays still on a law while its row hides, shows and chooses it, its follower's point hovered, its force plotted and its event, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-law-"));
       const ratchet = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", "ratchet_clicks", "scene.json"), "utf8"));
-      const name: string = ratchet.tendons.laws[0].name;
+      const name: string = ratchet.laws[0].name;
       fs.copyFileSync(path.join(REPO, "tests", "cases", "ratchet_clicks", "scene.json"), path.join(dir, "scene.json"));
       try {
         // --no-check: its bodies carry no mesh
@@ -2247,7 +2247,7 @@ for (const scheme of ["dark", "light"] as const) {
     test(`the 3-D view stays still on a belt while its row hides, shows and chooses it, its closing span hovered, its tension plotted and its route_slip, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-belt-"));
       const belt = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", "belt_slip", "scene.json"), "utf8"));
-      const cord = belt.tendons.cables[1];
+      const cord = belt.cords[1];
       const name: string = cord.name;
       fs.copyFileSync(path.join(REPO, "tests", "cases", "belt_slip", "scene.json"), path.join(dir, "scene.json"));
       try {
@@ -2465,7 +2465,7 @@ for (const scheme of ["dark", "light"] as const) {
     test(`the 3-D view stays still on a force law while its row hides, shows and chooses it, its glyph hovered, its force and length plotted and its event, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-force-"));
       const bumper = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", "bumper_settle", "scene.json"), "utf8"));
-      const name: string = bumper.tendons.forces[0].name;
+      const name: string = bumper.forces[0].name;
       fs.copyFileSync(path.join(REPO, "tests", "cases", "bumper_settle", "scene.json"), path.join(dir, "scene.json"));
       try {
         // --no-check: its bodies carry no mesh
@@ -2580,7 +2580,7 @@ for (const scheme of ["dark", "light"] as const) {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-stop-"));
       const from = path.join(REPO, "tests", "cases", "magnet_latch", "scene.json");
       const magnet = JSON.parse(fs.readFileSync(from, "utf8"));
-      const st = magnet.scenario.stops[0];
+      const st = magnet.stops[0];
       const name = `${st.body_a}.${st.face_a}|${st.body_b}.${st.face_b}`;
       fs.copyFileSync(from, path.join(dir, "scene.json"));
       try {
@@ -2720,13 +2720,13 @@ for (const scheme of ["dark", "light"] as const) {
         const pd = (): Promise<P> => p.ev("window.__involve.pins()");
         const c0 = await cd();
         expect(c0.couplings[0]!.lines, "the gears drawn").not.toBeNull();
-        expect(c0.couplings[0]!.colour).toBe(turning.tendons.couplings[0].color);
+        expect(c0.couplings[0]!.colour).toBe(turning.couplings[0].color);
         const p0 = await pd();
         const slot = p0.pins.findIndex((x) => x.kind === "slot");
         expect(p0.pins[slot]!.walls, "the slot's walls drawn").not.toBeNull();
         const glyphs = await p.ev<{ role: string; length: number }[]>("window.__involve.glyphs()");
-        expect(glyphs.find((g) => g.role === "wrap")!.length).toBe(turning.tendons.cables[0].nodes[1].width);
-        expect(glyphs.find((g) => g.role === "drum")!.length).toBe(turning.tendons.cables[0].nodes[0].length);
+        expect(glyphs.find((g) => g.role === "wrap")!.length).toBe(turning.cords[0].nodes[1].width);
+        expect(glyphs.find((g) => g.role === "drum")!.length).toBe(turning.cords[0].nodes[0].length);
         const label = `${w} x ${h} ${scheme} (turning)`;
         const base = await still(p);
         await p.ev(`window.__involve.togglePanel("bodies")`);
@@ -2767,7 +2767,7 @@ for (const scheme of ["dark", "light"] as const) {
           same(`${label}: ${key} let go`, base, await still(p));
         }
         // the sheave's body's row
-        const sheave = turning.bodies.findIndex((b: { name: string }) => b.name === turning.tendons.cables[0].nodes[1].body);
+        const sheave = turning.bodies.findIndex((b: { name: string }) => b.name === turning.cords[0].nodes[1].body);
         const brow = `#bodyList .component-item:nth-child(${sheave + 1})`;
         await p.page.hover(brow);
         await p.page.waitForTimeout(100);
@@ -2920,18 +2920,18 @@ for (const scheme of ["dark", "light"] as const) {
           const parts: ShowPart[] = [];
           if (name === "17-latch") {
             const st = await p.ev<any>("window.__involve.stops()");
-            expect(st.stops[0].colour, "the stop's colour").toBe(sc.scenario.stops[0].color);
+            expect(st.stops[0].colour, "the stop's colour").toBe(sc.stops[0].color);
             const ct = await p.ev<any>("window.__involve.contacts()");
-            expect(ct.contacts[0].colour, "the contact's colour").toBe(sc.scenario.contacts[0].color);
+            expect(ct.contacts[0].colour, "the contact's colour").toBe(sc.contacts[0].color);
             parts.push({ list: "#stopList", k: 0, key: "stop:0", plot: "stop:0", drawn: async () => (await p.ev<any>("window.__involve.stops()")).stops[0].lines, hover: async () => segs((await p.ev<any>("window.__involve.stops()")).stops[0].lines), want: (r) => r.stop === 0, word: "deep, the scene's" });
-            parts.push({ list: "#contactList", k: 0, key: "contact:0", plot: "contact_normal:0", drawn: async () => (await p.ev<any>("window.__involve.contacts()")).contacts[0].centre, hover: async () => [(await p.ev<any>("window.__involve.contacts()")).contacts[0].centre], want: (r) => r.contact === 0, word: `colour ${sc.scenario.contacts[0].color} from the scene` });
+            parts.push({ list: "#contactList", k: 0, key: "contact:0", plot: "contact_normal:0", drawn: async () => (await p.ev<any>("window.__involve.contacts()")).contacts[0].centre, hover: async () => [(await p.ev<any>("window.__involve.contacts()")).contacts[0].centre], want: (r) => r.contact === 0, word: `colour ${sc.contacts[0].color} from the scene` });
           } else if (name === "20-belt") {
             const c = (await p.ev<any[]>("window.__involve.cablesDrawn()"))[0];
-            expect(c.band?.half, "the band").toBe(sc.tendons.cables[0].width / 2);
+            expect(c.band?.half, "the band").toBe(sc.cords[0].width / 2);
             parts.push({ list: "#cableList", k: 0, key: "cable:0", plot: "tension:0", drawn: async () => (await p.ev<any[]>("window.__involve.cablesDrawn()"))[0]?.rings || null, hover: async () => { const r = (await p.ev<any[]>("window.__involve.ropes()"))[0]; const out: number[][] = []; for (let k = 0; k < r.points.length / 3; k += 4) out.push([r.points[3 * k], r.points[3 * k + 1], r.points[3 * k + 2]]); return out; }, want: (r) => r.cable === 0, word: "drawn as a band" });
           } else {
             const f = await p.ev<any>("window.__involve.forces()");
-            expect(f.forces[0].colour, "the damper's colour").toBe(sc.tendons.forces[0].color);
+            expect(f.forces[0].colour, "the damper's colour").toBe(sc.forces[0].color);
             parts.push({ list: "#forceList", k: 0, key: "force_law:0", plot: "force_law_force:0", drawn: async () => (await p.ev<any>("window.__involve.forces()")).forces[0].lines, hover: async () => segs((await p.ev<any>("window.__involve.forces()")).forces[0].lines), want: (r) => r.force === 0, word: "across its line, the scene's" });
           }
           const base = await still(p);

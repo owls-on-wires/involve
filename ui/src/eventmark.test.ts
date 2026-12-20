@@ -141,7 +141,7 @@ describe("boxEdges", () => {
 describe("a twisted segment's event (twist_slack, rung J.7)", () => {
   const REPO = path.resolve(__dirname, "..", "..");
   const scene = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", "twist_stroke", "scene.json"), "utf8"));
-  const cord = scene.tendons.cables[0];
+  const cord = scene.cords[0];
   const bodies: string[] = scene.bodies.map((b: { name: string }) => b.name);
   const nodes: NodeInfo[] = cord.nodes.map((n: { type: NodeInfo["type"]; body: string; point: [number, number, number] }) => ({ type: n.type, body: n.body, body_index: bodies.indexOf(n.body), point: n.point }));
   const names: MarkNames = { bodies, cables: [cord.name], starts: [null], nodes: [nodes], twists: [{ cable_index: 0, segment: 0 }] };
@@ -184,7 +184,7 @@ describe("a twisted segment's event (twist_slack, rung J.7)", () => {
 describe("a runner's event (runner_end, rung K.8)", () => {
   const REPO = path.resolve(__dirname, "..", "..");
   const scene = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", "sleeve_bunch", "scene.json"), "utf8"));
-  const cord = scene.tendons.cables[0];
+  const cord = scene.cords[0];
   const bodies: string[] = scene.bodies.map((b: { name: string }) => b.name);
   const nodes: NodeInfo[] = cord.nodes.map((n: { type: NodeInfo["type"]; body: string; point: [number, number, number] }) => ({ type: n.type, body: n.body, body_index: bodies.indexOf(n.body), point: n.point }));
   const runners = nodes.flatMap((n, k) => (n.type === "runner" ? [{ cable_index: 0, node: k }] : []));
@@ -225,10 +225,10 @@ describe("a runner's event (runner_end, rung K.8)", () => {
 describe("a coupling's event (coupling_band, rung U.7)", () => {
   const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "coupling_backlash", "scene.json"), "utf8"));
   const bodies: string[] = scene.bodies.map((b: { name: string }) => b.name);
-  const couplings: string[] = scene.tendons.couplings.map((c: { name: string }) => c.name);
-  const c0 = scene.tendons.couplings[0];
+  const couplings: string[] = scene.couplings.map((c: { name: string }) => c.name);
+  const c0 = scene.couplings[0];
   const band = ev("coupling_band", c0.body_b, { coupling: c0.name, edge: "upper", d: c0.backlash / 2, force: -0.00199997 }, null, c0.body_b);
-  const names: MarkNames = { bodies, cables: scene.tendons.cables.map((c: { name: string }) => c.name), starts: [null], nodes: [null], couplings };
+  const names: MarkNames = { bodies, cables: (scene.cords ?? []).map((c: { name: string }) => c.name), starts: [null], nodes: [null], couplings };
 
   it("names its coupling by its value, the dot its own, no body boxed", () => {
     expect(eventMark(band, names)).toEqual({ body: null, cable: null, segment: null, node: null, point: null, coupling: couplings.indexOf(c0.name) });
@@ -251,10 +251,10 @@ describe("a coupling's event (coupling_band, rung U.7)", () => {
 describe("a loop's event (loop_singular, rung W.7)", () => {
   const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "parallelogram", "scene.json"), "utf8"));
   const bodies: string[] = scene.bodies.map((b: { name: string }) => b.name);
-  const pins: string[] = scene.tendons.pins.map((p: { name: string }) => p.name);
-  const p0 = scene.tendons.pins[0];
+  const pins: string[] = scene.pins.map((p: { name: string }) => p.name);
+  const p0 = scene.pins[0];
   const loop = ev("loop_singular", p0.body_a, { pins: p0.name, sigma: 0.00303319, bound: 0.00304709, least_norm: "False" }, null, p0.body_a);
-  const names: MarkNames = { bodies, cables: scene.tendons.cables.map((c: { name: string }) => c.name), starts: [null], nodes: [null], pins };
+  const names: MarkNames = { bodies, cables: (scene.cords ?? []).map((c: { name: string }) => c.name), starts: [null], nodes: [null], pins };
 
   it("names its pin by its value, the dot its own, no body boxed", () => {
     expect(eventMark(loop, names)).toEqual({ body: null, cable: null, segment: null, node: null, point: null, pin: 0 });
@@ -359,7 +359,7 @@ describe("the regularized fallback's event (friction_regularized, rung AI.4)", (
   const ladder = (c: string) => JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", c, "scene.json"), "utf8"));
   const cup = ladder("soft_cup");
   const bodies: string[] = cup.bodies.map((b: { name: string }) => b.name);
-  const contacts: string[] = cup.scenario.contacts.map((c: { name: string }) => c.name);
+  const contacts: string[] = cup.contacts.map((c: { name: string }) => c.name);
   const outputs = fs.readFileSync(path.resolve(__dirname, "..", "..", "docs", "outputs.md"), "utf8");
   const line = outputs.split("\n").find((l) => l.includes(",friction_regularized,"))!;
   // the row as the server reads it (`/api/events`: key=value, numbers parsed)
@@ -387,7 +387,7 @@ describe("the regularized fallback's event (friction_regularized, rung AI.4)", (
 
   it("a law's row by its law, a coupling's loss by its coupling, a joint's friction by its body", () => {
     const jam = ladder("soft_jam");
-    const laws: string[] = jam.tendons.laws.map((l: { name: string }) => l.name);
+    const laws: string[] = jam.laws.map((l: { name: string }) => l.name);
     const lawEv = ev("friction_regularized", "Pawl", { row: "law_friction", law: laws[0]!, v_t: 5e-5 }, null, "Pawl");
     const jb: string[] = jam.bodies.map((b: { name: string }) => b.name);
     expect(eventMark(lawEv, { bodies: jb, cables: [], starts: [], nodes: [], laws })).toEqual({ body: null, cable: null, segment: null, node: null, point: null, law: 0 });

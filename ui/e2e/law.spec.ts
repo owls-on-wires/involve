@@ -242,7 +242,7 @@ test("the cam's profile drawn as its polar plot about the cam's axis, turning wi
   try {
     await p.open(ids.cam);
     const sc = scenes.cam;
-    const law = sc.tendons.laws[0];
+    const law = sc.laws[0];
     const A = bodyIndex(sc, law.body_a);
     const B = bodyIndex(sc, law.body_b);
     const s = series("cam", law.body_a);
@@ -319,7 +319,7 @@ test("the ratchet's tooth repeated about the wheel's axis by -period, turning wi
   try {
     await p.open(ids.ratchet);
     const sc = scenes.ratchet;
-    const law = sc.tendons.laws[0];
+    const law = sc.laws[0];
     const A = bodyIndex(sc, law.body_a);
     const B = bodyIndex(sc, law.body_b);
     const s = series("ratchet", law.body_a);
@@ -388,7 +388,7 @@ for (const [w, h, tap] of [
     const p = await Page.make(browser, { viewport: { width: w, height: h }, hasTouch: tap, isMobile: tap });
     try {
       const sc = scenes.ratchet;
-      const law = sc.tendons.laws[0];
+      const law = sc.laws[0];
       const s = series("ratchet", law.body_a);
       const n = framesOf[ids.ratchet]!;
       // a closed frame and an open one
@@ -449,7 +449,7 @@ test("listed with show and hide, selected from its row, read out, its force plot
   const p = await Page.make(browser);
   try {
     const sc = scenes.ratchet;
-    const law = sc.tendons.laws[0];
+    const law = sc.laws[0];
     const s = series("ratchet", law.body_a);
     const n = framesOf[ids.ratchet]!;
     let i = Math.round(n / 2);
@@ -525,7 +525,7 @@ test("law_close and law_open: each one's Frame selects the law, the event's dot 
   const p = await Page.make(browser);
   try {
     const sc = scenes.ratchet;
-    const law = sc.tendons.laws[0];
+    const law = sc.laws[0];
     const B = bodyIndex(sc, law.body_b);
     const s = series("ratchet", law.body_a);
     const pose = await poses(s.traj, ids.ratchet);
@@ -574,7 +574,7 @@ test("a scene alone: listed, its profile drawn at the scene's poses, no force, r
   try {
     await p.open(ids.alone);
     const sc = scenes.cam;
-    const law = sc.tendons.laws[0];
+    const law = sc.laws[0];
     const ans = await lawAnswer(ids.alone);
     const l = await p.laws();
     expect(l.info.map((x) => x.name)).toEqual([law.name]);

@@ -379,9 +379,9 @@ export async function showView(page: import("@playwright/test").Page, id: keyof 
  *  runs (no slot scene is a file of the repository). */
 export function slottedCrank(): string {
   const s = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", "crank_slider", "scene.json"), "utf8"));
-  const pin = s.tendons.pins[0];
-  delete s.tendons.pins;
-  s.tendons.slots = [{ name: "rod_slot", body_a: "Slider", point_a: [0, 0, 0], body_b: pin.body_a, line_point: [pin.point_a[0], 0, 0], line_dir: [2, 0, 0], axis: [0, -3, 0] }];
+  const pin = s.pins[0];
+  delete s.pins;
+  s.slots = [{ name: "rod_slot", body_a: "Slider", point_a: [0, 0, 0], body_b: pin.body_a, line_point: [pin.point_a[0], 0, 0], line_dir: [2, 0, 0], axis: [0, -3, 0] }];
   s.scenario.duration = s.scenario.duration / 8;
   s.drives[0].angle = s.drives[0].angle.map(([t, a]: [number, number]) => [t / 8, a / 8]);
   return JSON.stringify(s, null, 1);
@@ -396,7 +396,7 @@ export function parallelogramThrough(pinName?: string): string {
   const s = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", "parallelogram", "scene.json"), "utf8"));
   // a name of the test's (pin.spec: a long one, the event row's sentence
   // growing with it)
-  if (pinName !== undefined) s.tendons.pins[0].name = pinName;
+  if (pinName !== undefined) s.pins[0].name = pinName;
   s.drives[0].angle = [
     [0, 0],
     [1, 2],

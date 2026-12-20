@@ -15,7 +15,7 @@ import type { BodyPose } from "./rope";
 const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "screw_lift", "scene.json"), "utf8"));
 const names: string[] = scene.bodies.map((b: { name: string }) => b.name);
 const nut = scene.bodies.find((b: { kind: string }) => b.kind === "screw");
-const thread = scene.tendons.joints.find((j: { body: string }) => j.body === nut.name);
+const thread = scene.joints.find((j: { body: string }) => j.body === nut.name);
 /** The lead screw as `/api/nodes?screws=1` answers it (PROTOCOL.md). */
 const answer = { cables: [], exact: true, screws: [{ name: nut.name, index: names.indexOf(nut.name), axis: nut.axis, point: [0, 0, 0], pitch: nut.pitch, hand: nut.hand, radius: thread.radius }] };
 const mm = (m: number): string => `${Number((m * 1000).toPrecision(4))} mm`;
@@ -27,7 +27,10 @@ describe("the answer's screws (screwsOf)", () => {
     const [s] = screwsOf(answer);
     // rung AH.5: its display field read beside (none given: null, drawn
     // by the rule)
-    expect(s).toEqual({ name: "Nut", index: 2, axis: [0, 0, 1], point: [0, 0, 0], pitch: 0.002, hand: "right", radius: 0.004, display: { diameter: null } });
+    // rung AN.6: the migration to version 19 dropped the lift's stay (its
+    // cord "tie" from Frame to Anchor) and those two fixed bodies, so the
+    // nut is body 0, not 2
+    expect(s).toEqual({ name: "Nut", index: 0, axis: [0, 0, 1], point: [0, 0, 0], pitch: 0.002, hand: "right", radius: 0.004, display: { diameter: null } });
   });
   it("keeps a null radius as null, and drops a malformed entry, never draws one half", () => {
     expect(screwsOf({ screws: [{ ...answer.screws[0], radius: null }] })[0]!.radius).toBeNull();

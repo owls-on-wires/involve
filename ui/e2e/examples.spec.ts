@@ -15,8 +15,8 @@
 //
 // - it opens with no error and a clean console;
 // - the cords the page lists, and the count in its info panel, are the
-//   scene's own (`tendons.cables`, read from the scene `involve unpack`
-//   writes, not from the server);
+//   scene's own (`cords`, `tendons.cables` before rung AN.6; read from the
+//   scene `involve unpack` writes, not from the server);
 // - a scene alone draws segments for every cord it has;
 // - every wrap and drum node has something drawn at it: its body's mesh,
 //   or the shape the viewer draws from the node's geometry (glyphs.ts),
@@ -142,7 +142,7 @@ class Page {
 }
 
 /** The scene's tendon cords. */
-const cordsOf = (sc: any): any[] => sc.tendons?.cables ?? [];
+const cordsOf = (sc: any): any[] => sc.cords ?? [];
 
 /** What every opening of an example is held to (the file header). */
 async function holdTo(p: Page, name: string, kind: "scene" | "run"): Promise<void> {

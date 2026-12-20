@@ -52,8 +52,8 @@ import type { V3 } from "./spring";
 const ladder = (c: string) => JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", c, "scene.json"), "utf8"));
 const cam = ladder("cam_lift");
 const ratchet = ladder("ratchet_clicks");
-const camLaw = cam.tendons.laws[0];
-const pawlLaw = ratchet.tendons.laws[0];
+const camLaw = cam.laws[0];
+const pawlLaw = ratchet.laws[0];
 const idx = (scene: { bodies: { name: string }[] }, n: string): number => scene.bodies.findIndex((b) => b.name === n);
 
 /** The table read linearly between its rows (the cam's is a spline; the

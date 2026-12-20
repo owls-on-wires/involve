@@ -214,7 +214,7 @@ test.beforeAll(async () => {
   fs.mkdirSync(path.join(tmp, "latch"));
   const latch = JSON.parse(fs.readFileSync(LATCH_SCENE, "utf8"));
   latch.scenario.duration = LATCH_END;
-  const load = latch.scenario.loads[0].force;
+  const load = latch.loads[0].force;
   load[load.length - 1][0] = LATCH_END;
   fs.writeFileSync(path.join(tmp, "latch", "scene.json"), JSON.stringify(latch, null, 1));
   try {
@@ -1162,11 +1162,11 @@ test("a coupling's force or torque, d and loss plotted, and in the CSV equal to 
     const { tendon } = files(HOIST);
     const names = tendon.meta().couplings as string[];
     const scene = JSON.parse(fs.readFileSync(HOIST_SCENE, "utf8"));
-    expect(names).toEqual(scene.tendons.couplings.map((c: { name: string }) => c.name));
+    expect(names).toEqual(scene.couplings.map((c: { name: string }) => c.name));
     const C = names.length;
     const arrays = { coupling_force: tendon.num("coupling_force"), coupling_d: tendon.num("coupling_d"), coupling_loss: tendon.num("coupling_loss") };
     expect(arrays.coupling_force.length).toBe(n * C);
-    const slide = (k: number): boolean => scene.bodies.find((b: { name: string }) => b.name === scene.tendons.couplings[k].body_b).kind === "slide";
+    const slide = (k: number): boolean => scene.bodies.find((b: { name: string }) => b.name === scene.couplings[k].body_b).kind === "slide";
     const opts = (await p.ev<any>("window.__involve.plot()")).options as { key: string; label: string }[];
     const near = (a: number, b: number): boolean => Math.abs(a - b) <= Math.max(Math.abs(b) * 1e-12, 1e-300);
     await showView(p.page, "controls");
@@ -1356,7 +1356,7 @@ test("a contact's normal force, friction and gap plotted, and in the CSV equal t
     const { tendon } = files(LATCH);
     const names = tendon.meta().contacts as string[];
     const scene = JSON.parse(fs.readFileSync(LATCH_SCENE, "utf8"));
-    expect(names, "the run's contacts, named by the meta in the scene's order").toEqual(scene.scenario.contacts.map((c: { name: string }) => c.name));
+    expect(names, "the run's contacts, named by the meta in the scene's order").toEqual(scene.contacts.map((c: { name: string }) => c.name));
     const C = names.length;
     const normal = tendon.num("contact_normal");
     const friction = tendon.num("contact_friction");
@@ -1426,7 +1426,7 @@ test("a contact's normal force, friction and gap plotted, and in the CSV equal t
     });
     // a body selected instead (the contact's body_a): its table without them
     const bodies = await p.ev<string[]>("window.__involve.viewer.bodies.map((b) => b.info.name)");
-    const a = bodies.indexOf(scene.scenario.contacts[k].body_a);
+    const a = bodies.indexOf(scene.contacts[k].body_a);
     expect(a, "the contact's body_a among the view's bodies").toBeGreaterThanOrEqual(0);
     await p.ev(`window.__involve.choose('body', ${a})`);
     expect((await p.ev<any>("window.__involve.selection()")).key).toBe(`body:${a}`);
@@ -1458,7 +1458,7 @@ test("a law's force, gap and friction plotted, and in the CSV equal to tendon.np
     const { tendon } = files(PAWL);
     const names = tendon.meta().laws as string[];
     const scene = JSON.parse(fs.readFileSync(PAWL_SCENE, "utf8"));
-    expect(names, "the run's laws, named by the meta in the scene's order").toEqual(scene.tendons.laws.map((l: { name: string }) => l.name));
+    expect(names, "the run's laws, named by the meta in the scene's order").toEqual(scene.laws.map((l: { name: string }) => l.name));
     const L = names.length;
     const force = tendon.num("law_force");
     const gap = tendon.num("law_gap");
@@ -1522,7 +1522,7 @@ test("a law's force, gap and friction plotted, and in the CSV equal to tendon.np
     });
     // a body selected instead (the law's body_b): its table without them
     const bodies = await p.ev<string[]>("window.__involve.viewer.bodies.map((b) => b.info.name)");
-    const b = bodies.indexOf(scene.tendons.laws[k].body_b);
+    const b = bodies.indexOf(scene.laws[k].body_b);
     expect(b, "the law's body_b among the view's bodies").toBeGreaterThanOrEqual(0);
     await p.ev(`window.__involve.choose('body', ${b})`);
     expect((await p.ev<any>("window.__involve.selection()")).key).toBe(`body:${b}`);
@@ -1551,7 +1551,7 @@ test("a force law's force and length plotted, and in the CSV equal to tendon.npz
     const { tendon } = files(BUMPER);
     const meta = tendon.meta().forces as { name: string; kind: string }[];
     const scene = JSON.parse(fs.readFileSync(BUMPER_SCENE, "utf8"));
-    expect(meta, "the run's force laws, named by the meta in the scene's order").toEqual(scene.tendons.forces.map((f: { name: string; kind: string }) => ({ name: f.name, kind: f.kind })));
+    expect(meta, "the run's force laws, named by the meta in the scene's order").toEqual(scene.forces.map((f: { name: string; kind: string }) => ({ name: f.name, kind: f.kind })));
     const F = meta.length;
     const force = tendon.num("force_law_force");
     const length = tendon.num("force_law_length");
@@ -1612,7 +1612,7 @@ test("a force law's force and length plotted, and in the CSV equal to tendon.npz
     });
     // a body selected instead (the force law's body_a): its table without them
     const bodies = await p.ev<string[]>("window.__involve.viewer.bodies.map((b) => b.info.name)");
-    const b = bodies.indexOf(scene.tendons.forces[k].body_a);
+    const b = bodies.indexOf(scene.forces[k].body_a);
     expect(b, "the force law's body_a among the view's bodies").toBeGreaterThanOrEqual(0);
     await p.ev(`window.__involve.choose('body', ${b})`);
     expect((await p.ev<any>("window.__involve.selection()")).key).toBe(`body:${b}`);
@@ -1791,7 +1791,7 @@ test("a belt's tension plotted, and in the CSV equal to trajectory.npz's, the cl
     const t = traj.num("t");
     const meta = traj.meta();
     const scene = JSON.parse(fs.readFileSync(BELT_SCENE, "utf8"));
-    expect(meta.cables.map((c: { name: string; closed: boolean }) => [c.name, c.closed])).toEqual(scene.tendons.cables.map((c: { name: string }) => [c.name, true]));
+    expect(meta.cables.map((c: { name: string; closed: boolean }) => [c.name, c.closed])).toEqual(scene.cords.map((c: { name: string }) => [c.name, true]));
     // the slide column is the file's (the belt's slip), and not offered
     expect(tendon.get("slide").shape[0], "tendon.npz's slide, a row a frame").toBe(n);
     const opts = (await p.ev<any>("window.__involve.plot()")).options as { key: string; label: string }[];

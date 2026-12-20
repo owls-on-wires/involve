@@ -204,8 +204,8 @@ test("each pin laid at its body_a's point by the run's pose, along its axis, poi
     const pose = await poses("run", ids.run);
     const first = await p.pins();
     expect(first.error, "the pins' series is not refused").toBeNull();
-    expect(first.series?.map((s) => s.name)).toEqual(scene.tendons.pins.map((x: { name: string }) => x.name));
-    expect(first.pins.map((x) => [x.kind, x.name])).toEqual(scene.tendons.pins.map((x: { name: string }) => ["pin", x.name]));
+    expect(first.series?.map((s) => s.name)).toEqual(scene.pins.map((x: { name: string }) => x.name));
+    expect(first.pins.map((x) => [x.kind, x.name])).toEqual(scene.pins.map((x: { name: string }) => ["pin", x.name]));
     let worst = 0;
     let gap = 0;
     for (const i of [0, Math.round(frames / 4), Math.round(frames / 2), Math.round((3 * frames) / 4), frames - 1]) {
@@ -254,7 +254,7 @@ for (const [w, h, tap] of [
       const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
       expect(tip.hidden).toBe(false);
       console.log(`${w} px: ${tip.text}`);
-      const sp = scene.tendons.pins[0];
+      const sp = scene.pins[0];
       expect(tip.text.startsWith(sp.name)).toBe(true);
       expect(tip.text).toContain(`pin, ${sp.body_a} to ${sp.body_b}, about (0 -1 0) in ${sp.body_a}'s frame`);
       // the reaction: the run's own numbers at the frame (tendon.npz)
@@ -293,7 +293,7 @@ test("a slot: its line laid on body_b by the run's pose, its point riding it, it
   const p = await Page.make(browser);
   try {
     await p.open(ids.slot);
-    const slot = JSON.parse(slotted()).tendons.slots[0];
+    const slot = JSON.parse(slotted()).slots[0];
     await p.look([0.04, 0, 0], 0.15);
     const pose = await poses("slot", ids.slot);
     const first = await p.pins();
@@ -347,7 +347,7 @@ test("loop_singular: its row says the loop and its pin, and its dot is at the pi
   try {
     await p.open(ids.singular);
     const par = JSON.parse(through());
-    const p0 = par.tendons.pins[0];
+    const p0 = par.pins[0];
     await p.look([0.03, 0, 0.02], 0.2);
     const events = ((await (await fetch(`${server.url}api/events?run=${encodeURIComponent(ids.singular)}`)).json()) as { events: { kind: string; t: number; values: Record<string, unknown> }[] }).events;
     const loop = events.filter((e) => e.kind === "loop_singular");
@@ -392,7 +392,7 @@ test("loop_singular's row: its sentence wraps inside the row at 1400 and 360 px,
     [360, 740],
   ] as const) {
     for (const [run, name] of [
-      [ids.singular, JSON.parse(through()).tendons.pins[0].name as string],
+      [ids.singular, JSON.parse(through()).pins[0].name as string],
       [ids.long, LONG_PIN],
     ] as const) {
       const p = await Page.make(browser, { viewport: { width: w, height: h } });
@@ -424,7 +424,7 @@ test("a scene alone: the pin where the scene lays it, no reaction to name", asyn
     await p.open(ids.alone);
     await p.look(MECH, 0.15);
     const d = await p.pins();
-    const sp = scene.tendons.pins[0];
+    const sp = scene.pins[0];
     // the scene's pose: the coupler hangs on the crank at its position,
     // the crank at the frame's origin, unturned
     const coupler = scene.bodies.find((b: { name: string }) => b.name === sp.body_a);
@@ -481,8 +481,8 @@ test("the turning parts: the pin at its diameter, the slot as its walls the diam
     const run = (await (await fetch(`${served.url}api/run?run=${encodeURIComponent(served.run)}&chain=1`)).json()) as { bodies: { com: V3 | null }[] };
     const q = (f: number, b: number): number[] => [Q[(f * B + b) * 4]!, Q[(f * B + b) * 4 + 1]!, Q[(f * B + b) * 4 + 2]!, Q[(f * B + b) * 4 + 3]!];
     const point = (f: number, b: number, pt: V3): V3 => add([X[(f * B + b) * 3]!, X[(f * B + b) * 3 + 1]!, X[(f * B + b) * 3 + 2]!], quatRotate(q(f, b), sub(pt, run.bodies[b]!.com ?? [0, 0, 0])) as V3);
-    const pinD: number = turning.tendons.pins[0].diameter;
-    const slotD: number = turning.tendons.slots[0].diameter;
+    const pinD: number = turning.pins[0].diameter;
+    const slotD: number = turning.slots[0].diameter;
     let worst = 0;
     for (const i of [0, nf - 1]) {
       await p.seek(i);
@@ -543,8 +543,8 @@ for (const [w, h, tap, theme] of [
       await openRun(p.page, served.url, served.alone);
       const d = await p.pins();
       for (const [kind, entry] of [
-        ["pin", turning.tendons.pins[0]],
-        ["slot", turning.tendons.slots[0]],
+        ["pin", turning.pins[0]],
+        ["slot", turning.slots[0]],
       ] as const) {
         const k = d.info.findIndex((x) => x.kind === kind);
         await p.look(d.pins[k]!.centre!, w < 600 ? 0.08 : 0.04);

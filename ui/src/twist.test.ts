@@ -49,7 +49,7 @@ import {
 const TAU = 2 * Math.PI;
 const REPO = path.resolve(__dirname, "..", "..");
 const scene = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", "twist_stroke", "scene.json"), "utf8"));
-const cord = scene.tendons.cables[0];
+const cord = scene.cords[0];
 const tw = cord.nodes[0].twist as { radius: number; turns: number; axis: V3 };
 const tipBody = scene.bodies[1];
 const ringTable = scene.drives[0].angle as [number, number][];

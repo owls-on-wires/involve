@@ -13,7 +13,7 @@ import { setUnits, units } from "./units";
 
 const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "torsion_lid", "scene.json"), "utf8"));
 const names: string[] = scene.bodies.map((b: { name: string }) => b.name);
-const sp = scene.tendons.springs[0];
+const sp = scene.springs[0];
 const lid = scene.bodies[names.indexOf(sp.joint)];
 /** The lid's torsion spring as `/api/nodes?joint_springs=1` answers it. */
 const answer = {
@@ -26,7 +26,10 @@ const fmt = { force: (n: number): string => `${Number(n.toPrecision(4))} N`, tor
 describe("the answer's joint springs (jointSpringsOf)", () => {
   it("reads each one's body, joint, axis, numbers and looks as given", () => {
     const [js] = jointSpringsOf(answer);
-    expect(js).toEqual({ name: "torsion", body: "Lid", body_index: 2, joint: "hinge", axis: [0, -1, 0], point: [0, 0, 0], stiffness: 0.2, damping: 0.02, rest: 1.2, travel: null, diameter: null, wire_diameter: null, turns: null, color: null });
+    // rung AN.6: the migration to version 19 dropped the lid's stay (its
+    // cord "tie" from Frame to Anchor) and those two fixed bodies, so the
+    // lid is body 0, not 2
+    expect(js).toEqual({ name: "torsion", body: "Lid", body_index: 0, joint: "hinge", axis: [0, -1, 0], point: [0, 0, 0], stiffness: 0.2, damping: 0.02, rest: 1.2, travel: null, diameter: null, wire_diameter: null, turns: null, color: null });
   });
   it("drops a malformed entry, never draws one half", () => {
     const e = answer.joint_springs[0]!;

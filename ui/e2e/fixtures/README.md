@@ -5,33 +5,41 @@ this folder. The suite runs every scene itself (`involve run`) into a
 temporary root, so each run is always this binary's. The `.iscene`
 fixtures below were built outside this repository with the Involve of
 their date and copied in; if one is rebuilt, copy it again and record its
-new sha256 here.
+new sha256 here. At rung AN.6 (2.0.0) each `.iscene`'s `scene.json`
+member was migrated to `involve_scene` 19 with `involve migrate` (its
+other members as they were, no cord or body dropped), since the input
+commands refuse a scene of versions 1 to 18; the sha256 and size given
+below are the migrated file's.
 
 `relay.iscene` - the general-mechanism fixture (since 1.1.0): two slides
 on different axes (a lift along z, a shuttle along x, both box-shaped),
 one hinge (a weighted bell crank), a cord over a wrap of more than half a
 turn (the hoist round the head sheave, 193.9 deg) onto a drum of several
 turns (three at the lay, 4.33 at the end of the run), and two more cords
-between them. 75 kB, meshes included. Built with Involve 1.0.0, sha256
-`3ca59c2813f957deefb57f5e6c8dde77be93e8327fda118a2923662b1ff8cf28`.
+between them. 75 kB, meshes included. Built with Involve 1.0.0, migrated
+to version 19 at rung AN.6 (2.0.0), sha256
+`6a30b016263af1384a2208543ef2729b4dce65caa53f8377797d97682c80740c`
+(74879 bytes).
 
 `winch.iscene`, `capstan.iscene`, `tackle.iscene` - three more mechanisms
 for the cords drawn as rope (`e2e/rope.spec.ts`): the winch's cord starts
 on a drum (its first node), the tackle's two falls end on drums (their
 last nodes) after wraps on moving blocks, and the capstan's cords take
-whole turns round a wrap. Built 2026-11-11, sha256:
+whole turns round a wrap. Built 2026-11-11, migrated to version 19 at
+rung AN.6 (2.0.0), sha256:
 
-- `winch.iscene` `89dda251e26e137defd95b72b47ff12ace2d524d55b21ef15bdebe62c0387d17` (19 kB)
-- `capstan.iscene` `c4935fc290293af96b21336cc3a22b01a524064e217a00b944cc76d8f993a8ec` (41 kB)
-- `tackle.iscene` `00431188d14ef235368cce9213e61e28cdf615537fb0d3cead46d748f62bdb67` (136 kB)
+- `winch.iscene` `138f02fce6036c59195dd99810b419ee9e32d3ec8b8c5d8a8d4c3054b845d5dc` (18991 bytes)
+- `capstan.iscene` `e3070723665051a75857db780876af3a6cec9fd0ec2a1cdd92f53f0588ff4f92` (40966 bytes)
+- `tackle.iscene` `4f6cedcd50e48665c3186466fccb00e92306975667cc6030aa2a31a2f093e9e4` (136201 bytes)
 
 `counterweight.iscene` - a mass and a counterweight on two slides over a
 pulley, with stops at both ends of the car's travel (three stops: the
 buffer under it, two at the top), for the read-out and plot
 (`e2e/features.spec.ts`): a stop's force and a slide's travel against the
-run's own `tendon.npz` and `trajectory.npz`. Built 2026-11-12, sha256
-`ed8fa275c2d69784733d8a4623dc0e07809603a51617154aaea3ba48362bae9e`
-(40 kB).
+run's own `tendon.npz` and `trajectory.npz`. Built 2026-11-12, migrated
+to version 19 at rung AN.6 (2.0.0), sha256
+`1565ca9cd128a0f0a5e7edbb0d4a091d4523b23496d03fc16e45b1387f5788e2`
+(40226 bytes).
 
 `carriage.iscene`, `faults.iscene` - two more mechanisms, for the
 walk-through (`e2e/walk.spec.ts`): the carriage's drum comes to rest at
@@ -40,10 +48,11 @@ read-out must show as 0), and the faults example's events judge a cord's
 tension against its overload limit and a span's depth against its
 clearance (their values must read in units). The faults example is run
 with `--no-check`, as its own build runs it (its design check refuses it
-on purpose). Built 2026-11-12 with Involve 1.1.0, sha256:
+on purpose). Built 2026-11-12 with Involve 1.1.0, migrated to version 19
+at rung AN.6 (2.0.0), sha256:
 
-- `carriage.iscene` `7f78997702f75d906c36d87c0c520a9546e42255c3af094127e05eb4edf31ec2` (53 kB)
-- `faults.iscene` `e9f1ed1799c56efec47ad2105d8d15b01475f8db0e5806bfc348cfb41ea6afd3` (25 kB)
+- `carriage.iscene` `914a5410d91ddb7d30cf321a46676b6c1a2b2f27fd038abff058da914073a261` (52487 bytes)
+- `faults.iscene` `875dee7122596cfdbd981b099ed868764e197870ffe7371ef9498256dff6dc60` (25371 bytes)
 
 `faults.iscene` is also run with no flag by `e2e/m6.spec.ts`: its
 route_through_body event names the lift cord's segment 0 and the Frame
@@ -54,9 +63,10 @@ chains (`e2e/chain.spec.ts`): Upper, a hinge on the world at the
 shoulder, and Fore, a hinge whose `parent` is Upper (the elbow, 220 mm
 out along it), each lifted by a cord from a driven drum. The forearm is
 drawn at its frames' world poses, its frame carried by the upper arm,
-and its read-out names Upper. Built 2026-11-13, sha256
-`b6fda127393f6ff450c4ac981577ebfaf9aa47fe24fc141d31db8ee95d57c972`
-(124 kB).
+and its read-out names Upper. Built 2026-11-13, migrated to version 19
+at rung AN.6 (2.0.0), sha256
+`749e0750ea0de1eabfa7e64c5e2ef77c7896add22360ace6d50860e0516bb6e2`
+(123548 bytes).
 
 `spring.json` - linear springs (1.6.0; `e2e/spring.spec.ts`): a weight on
 a vertical slide hung from the world by a preloaded, damped spring with a
@@ -65,6 +75,11 @@ held sideways to a fixed frame by a second spring given its rest length
 ("side"), and a cord between the two fixed bodies (a tendon section needs
 one). Written here for the suite as an `involve_scene` 4 file (the
 version a scene with a spring is written at); the suite runs it itself.
+Migrated to `involve_scene` 19 at rung AN.6 (2.0.0) with `involve
+migrate`, which drops the cord "frame" and the body "Top" as a stay;
+both are put back by hand (a stay is still a valid cord), since
+`spring.spec.ts` holds the cords drawn and their tension plotted when
+the springs are refused.
 
 `colour.json` - colours from the scene (1.7.0; `e2e/colour.spec.ts`,
 `e2e/components.spec.ts`): `spring.json`'s mechanism with a second cord
@@ -76,7 +91,11 @@ the dark theme's own event amber (`#ffd23f`, so the event's sleeve and
 dot on it must move off it) and "tie" none; the spring "hang" white (on
 the dark theme its hover must turn darker) and "side" none. Written here
 for the suite as an `involve_scene` 5 file (the version a scene that
-gives a `color` is written at); the suite runs it itself.
+gives a `color` is written at); the suite runs it itself. Migrated to
+`involve_scene` 19 at rung AN.6 (2.0.0) with `involve migrate`, which
+drops the cord "frame" and the body "Top" as a stay; both are put back
+by hand (a stay is still a valid cord), since `colour.spec.ts` needs the
+amber cord, two cords and an orange body.
 
 `issue-0002-minimal.iscene` - issue 0002's minimal scene (1.7.0;
 `e2e/spring.spec.ts`): a carriage on a slide pulled 0.2 m along by a hand
@@ -84,10 +103,12 @@ at 0.2 m/s through a 1 mm cord, against a 20 N/m spring ("return", rest
 length 40 mm, travel to 300 mm) to a fixed frame, no meshes. It showed
 the coil drawn at 8 % of its length at the lay with straight, slanted
 legs at its ends, its pitch opening to the length over 8 turns. Copied
-byte for byte from the issue's scene (sha256
+byte for byte from the issue's scene (then sha256
 `5652ac599ac2a8c2b4f92c40dd2521438129e125e1c5eeddc51fd9f3042f4076`,
 699 bytes, written by Involve 1.6.0 as `involve_scene` 4, so it gives
-no size). The suite runs it as it is: the coil at the viewer's size.
+no size), and migrated to version 19 at rung AN.6 (2.0.0), now sha256
+`eb09d245b5cb9f3ba34e9985beac0e9907101c6b2602746ff1e593b00ad42b4d`,
+732 bytes. The suite runs it as it is: the coil at the viewer's size.
 It also writes a sized copy itself: the same scene unpacked by `involve
 unpack`, with the spring given `diameter`, `wire_diameter` and `turns`
 (and `involve_scene` 5, the version a scene that gives a size is
@@ -110,7 +131,8 @@ its pin 4 mm across; and a second crank and slider with the pin made a
 slot (`support.ts slottedCrank`'s), 3 mm across. No meshes: the sheave
 and the drum are the scene's glyphs. Written here for the suite as an
 `involve_scene` 17 file (the version a scene that gives a display field
-is written at); `involve check` passes it with no WARN, and the suite
+is written at; migrated to 19 at rung AN.6, 2.0.0, with `involve
+migrate`); `involve check` passes it with no WARN, and the suite
 runs it itself (`--no-check`: its moving bodies carry no mesh). It is
 kept out of `tests/` because `crates/scene/tests/looks.rs` holds every
 scene there to giving no display field (the guard that keeps an older
@@ -122,15 +144,16 @@ The remaining display fields, laid on three docs examples rather than
 copied into new scenes, so the examples stay one file each (`support.ts
 showingScene`, `showingServed`): each key an example under
 `docs/examples/`, each entry's key the path of what it is laid on (`""`
-the scene itself, `scenario.stops.0` its first stop), its value the
+the scene itself, `stops.0` its first stop), its value the
 fields set there. `17-latch`: its stop's `depth` (3 mm, face a's block,
 three times the rule's quarter of its 4 mm face) and `color`, its
 contact's `color`; `20-belt`: its belt's `width` (10 mm over its 3 mm
 diameter, so it is drawn as a band); `22-lid`: the damper's `size` and
 `color`, the bumper's `size` alone and the magnet's `color` alone (each
-the rule's where not given). Each scene stated as `involve_scene` 17, the
-version a scene that gives a display field is written at; `involve check`
-passes all three with no WARN. Read by `belt.spec.ts`, `forcelaw.spec.ts`,
+the rule's where not given). Each scene stated as `involve_scene` 19
+(17 before rung AN.6, 2.0.0, when the paths were the old layout's
+`scenario.stops.0`, `scenario.contacts.0`, `tendons.cables.0` and
+`tendons.forces.N`); `involve check` passes all three with no WARN. Read by `belt.spec.ts`, `forcelaw.spec.ts`,
 `contact.spec.ts` and `shell.spec.ts`.
 
 ## shapes.json (1.23.0)
@@ -146,7 +169,8 @@ body in its own `color`. The cord's pretension, 2 x 1.5 x 1.2 x 9.81 /
 m/s^2, so the run is the counterweight example's
 (`docs/examples/9-counterweight`) without its stops: a face guide needs a
 mesh (`guides_on_mesh`), and a shape has none. Stated as `involve_scene`
-17, the version a scene with a shape is written at; `involve check
+17, the version a scene with a shape is written at (migrated to 19 at
+rung AN.6, 2.0.0, with `involve migrate`); `involve check
 --design` passes it with no WARN (no body gives an inertia for the shape
 to be judged against), and the suite runs it itself. Kept out of
 `docs/examples/` and `tests/` because `crates/scene/tests/looks.rs` and

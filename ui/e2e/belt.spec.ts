@@ -143,7 +143,7 @@ for (const [w, h] of [
       await p.open(ids.slip, FRAME);
       const t = traj();
       const meta = t.meta();
-      const names: string[] = scene.tendons.cables.map((c: { name: string }) => c.name);
+      const names: string[] = scene.cords.map((c: { name: string }) => c.name);
       expect(meta.cables.map((c: { name: string; closed: boolean }) => [c.name, c.closed]), "the meta's belts").toEqual(names.map((n) => [n, true]));
       const ropes = await p.ev<any[]>("window.__involve.ropes()");
       const glyphs = await p.ev<any[]>("window.__involve.glyphs()");
@@ -163,7 +163,7 @@ for (const [w, h] of [
         expect(dist(at(r.points, 0), at(fp, 2))).toBeLessThanOrEqual(SAME);
         expect(r.points.some((_: number, k: number) => k % 3 === 0 && dist(at(r.points, k / 3), at(fp, 3)) <= SAME), `${name}: through node 1's in-tangent`).toBe(true);
         // an arc a wrap, the two spans, the closing one named by its nodes
-        const nodes = scene.tendons.cables[j].nodes;
+        const nodes = scene.cords[j].nodes;
         expect(new Set(r.places)).toEqual(new Set([
           `span between wrap 0 (${nodes[0].body}) and wrap 1 (${nodes[1].body})`,
           `on wrap 1 (${nodes[1].body})`,
@@ -212,12 +212,12 @@ test("a belt hovered span by span: the tight span, the closing span by its two n
   try {
     await p.open(ids.slip, FRAME);
     const j = 1; // slip
-    const nodes = scene.tendons.cables[j].nodes;
+    const nodes = scene.cords[j].nodes;
     // the other belt's pulleys hidden: the two belts lie in parallel
     // planes, and from where the view is focused the hold belt's large
     // pulley lies in front of the slip belt's spans
     const bodies: string[] = scene.bodies.map((b: { name: string }) => b.name);
-    for (const n of scene.tendons.cables[0].nodes) await p.ev(`window.__involve.viewer.setBodyVisible(${bodies.indexOf(n.body)}, false)`);
+    for (const n of scene.cords[0].nodes) await p.ev(`window.__involve.viewer.setBodyVisible(${bodies.indexOf(n.body)}, false)`);
     const r = (await p.ev<any[]>("window.__involve.ropes()"))[j];
     // the frame's tensions, a segment of the polyline (the server's IVF1)
     const T = (await p.ev<number[]>(`Array.from(window.__involve.viewer.current.cables[${j}].tension)`));
@@ -292,9 +292,9 @@ for (const [w, h] of [
       const fp = framePoints(traj(), 1, f);
       expect(dist(dot, at(fp, 1)), "at the wrap's marker point").toBeLessThan(1e-9);
       const bodies: string[] = scene.bodies.map((b: { name: string }) => b.name);
-      const b = bodies.indexOf(scene.tendons.cables[1].nodes[0].body);
+      const b = bodies.indexOf(scene.cords[1].nodes[0].body);
       const X = await p.ev<number[]>(`Array.from(window.__involve.viewer.current.X).slice(${3 * b}, ${3 * b + 3})`);
-      const r = scene.tendons.cables[1].nodes[0].radius as number;
+      const r = scene.cords[1].nodes[0].radius as number;
       expect(Math.abs(dist(dot, X as V3) - r), "on the pulley").toBeLessThan(1e-6);
       // its arc sleeved: node 0's
       expect(m.drawn.eventSegments?.length ?? 0, "node 0's arc").toBeGreaterThan(0);
@@ -363,7 +363,7 @@ for (const [w, h, theme] of [
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     try {
-      const cable = ((served.scene.tendons as any).cables as any[])[0];
+      const cable = ((served.scene as any).cords as any[])[0];
       const width: number = cable.width;
       expect(width).toBeGreaterThan(cable.diameter);
       for (const [id, tag] of [

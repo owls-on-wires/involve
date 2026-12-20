@@ -55,7 +55,7 @@ let server: Server;
 let tmp: string;
 const ids = { alone: "", coloured: "", run: "" };
 const scene = JSON.parse(fs.readFileSync(LADDER, "utf8"));
-const cord = scene.tendons.cables[0];
+const cord = scene.cords[0];
 const twist = cord.nodes[0].twist as { radius: number; turns: number };
 const S0 = scene.bodies[1].position[2] + cord.nodes[1].point[2] - cord.nodes[0].point[2];
 const tipTable = scene.drives[1].angle as [number, number][];
@@ -72,7 +72,7 @@ test.beforeAll(async () => {
   fs.copyFileSync(LADDER, path.join(tmp, "alone", "scene.json"));
   fs.copyFileSync(LADDER, path.join(tmp, "run", "scene.json"));
   const coloured = JSON.parse(JSON.stringify(scene));
-  coloured.tendons.cables[0].color = OWN;
+  coloured.cords[0].color = OWN;
   fs.writeFileSync(path.join(tmp, "coloured", "scene.json"), JSON.stringify(coloured, null, 1));
   execFileSync(BINARY, ["run", path.join(tmp, "run", "scene.json")], { stdio: "ignore" });
   expect(fs.existsSync(path.join(tmp, "run", "run.isim")), "run.isim").toBe(true);

@@ -95,9 +95,9 @@ test.beforeAll(async () => {
   execFileSync(BINARY, ["unpack", ISSUE, "-o", unpacked], { stdio: "ignore" });
   const sized = JSON.parse(fs.readFileSync(path.join(unpacked, "scene.json"), "utf8"));
   fs.rmSync(unpacked, { recursive: true, force: true });
-  expect(sized.tendons.springs[0].diameter, "the issue's scene gives no size").toBeUndefined();
-  Object.assign(sized.tendons.springs[0], SIZED);
-  sized.involve_scene = 5;
+  expect(sized.springs[0].diameter, "the issue's scene gives no size").toBeUndefined();
+  Object.assign(sized.springs[0], SIZED);
+  sized.involve_scene = 19; // 5 before rung AN.6 (2.0.0): `involve run` now refuses versions 1 to 18
   fs.mkdirSync(path.join(tmp, "sized"));
   fs.writeFileSync(path.join(tmp, "sized", "scene.json"), JSON.stringify(sized, null, 1));
   execFileSync(BINARY, ["run", path.join(tmp, "sized", "scene.json")], { stdio: "ignore" });
@@ -201,7 +201,7 @@ class Page {
 }
 
 /** The fixture's springs, in its order. */
-const springsOf = (): any[] => scene.tendons.springs;
+const springsOf = (): any[] => scene.springs;
 
 /** What every opening is held to (the file header). */
 async function holds(p: Page, label: string): Promise<void> {
@@ -360,7 +360,7 @@ test("a server that refuses springs: the cords drawn, no springs, the app goes o
   expect(sp.info).toEqual([]);
   expect(sp.drawn).toEqual([]);
   const ropes = await p.ev<any[]>("window.__involve.ropes()");
-  expect(ropes.filter((r) => r !== null).length).toBe(scene.tendons.cables.length);
+  expect(ropes.filter((r) => r !== null).length).toBe(scene.cords.length);
   // the one refused request, as the browser reports a failed resource; nothing else
   expect(p.errors.filter((e) => !/422/.test(e)), p.errors.join("\n")).toEqual([]);
   await p.close();
@@ -383,7 +383,7 @@ test("a spring's force and length are plotted and exported, tendon.npz's numbers
     const n: number = s.frames;
     const npz = new Npz(runFile, "tendon.npz");
     const names: string[] = npz.meta().springs;
-    expect(names).toEqual(scene.tendons.springs.map((x: { name: string }) => x.name));
+    expect(names).toEqual(scene.springs.map((x: { name: string }) => x.name));
     const S = names.length;
     const F = npz.num("spring_force");
     const L = npz.num("spring_length");
@@ -455,9 +455,9 @@ test("a spring's length plot draws its min_length and max_length dashed across t
   try {
     await p.open(ids.run);
     await plotOptions(p);
-    const k = scene.tendons.springs.findIndex((x: { min_length?: number; max_length?: number }) => x.min_length !== undefined && x.max_length !== undefined);
+    const k = scene.springs.findIndex((x: { min_length?: number; max_length?: number }) => x.min_length !== undefined && x.max_length !== undefined);
     expect(k, "the fixture has a spring with both bounds").toBeGreaterThanOrEqual(0);
-    const sp = scene.tendons.springs[k];
+    const sp = scene.springs[k];
     const lines = (): Promise<{ id: string; vis: string | null; y: number; label: string; hidden: boolean; dash: string; stroke: string }[]> =>
       p.ev(`[...document.querySelectorAll('#plotSvg line[id^="plotLimit"]')].map((l) => {
         const t = document.getElementById(l.id.replace('plotLimit', 'plotLimitLabel'));
@@ -522,7 +522,7 @@ test("a server that refuses the springs' series: the springs not offered, the jo
     expect(opts.some((o) => o.startsWith("spring_"))).toBe(false);
     expect(opts.some((o) => o.startsWith("tension:"))).toBe(true);
     const ropes = await p.ev<any[]>("window.__involve.ropes()");
-    expect(ropes.filter((r) => r !== null).length).toBe(scene.tendons.cables.length);
+    expect(ropes.filter((r) => r !== null).length).toBe(scene.cords.length);
     expect(p.errors.filter((e) => !/422/.test(e)), p.errors.join("\n")).toEqual([]);
   } finally {
     await p.page.close();
