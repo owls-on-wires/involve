@@ -26,8 +26,8 @@ the tolerances the claims give. `the_lead_screws_lift_hold_and_lid_are_derived_f
   m_l = 0.1 kg, its centre of mass d = 0.08 m out along it. Its joint spring `lid_spring`
   has `stiffness` k = 0.2 N m/rad, `damping` 0.02 N m s/rad and its `rest` at
   theta_rest = 1.2 rad: unloaded, it would hold the lid there.
-- The `Bracket` and the `stay`: the tendon mode needs a cord, so a slack `stay` joins two
-  fixed bodies and carries nothing.
+- The `Bracket` and the `stay`: a slack `stay` joins two fixed bodies and carries nothing: a
+  scene needed a cord before 2.0.0, and this one still carries it.
 
 ## The lift
 

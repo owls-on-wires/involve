@@ -1849,9 +1849,10 @@ the drum winds is a third coupling, from the drum to the load's slide at
 the drum's radius (`pitch_radius_a` alone, a rack's form): a rope that
 does not stretch lifts its load the drum's radius a radian, as a rack
 does. A cord on a `drum` node would wind it too, with its stretch, and
-a stiff cord's ring would be in every reading here. The tendon mode
-needs a cord, so a slack `stay` joins two fixed bodies and carries
-nothing. A scene with a coupling is version 8 of the format
+a stiff cord's ring would be in every reading here. A slack `stay`
+joins two fixed bodies and carries nothing: a scene needed a cord
+before 2.0.0, and this one still carries it ("What every scene
+needs"). A scene with a coupling is version 8 of the format
 (`scene-format.md`). The run writes each coupling's torque or force,
 its backlash's coordinate and its loss, `coupling_force`, `coupling_d`
 and `coupling_loss`, a column a coupling (`outputs.md`).
@@ -1956,9 +1957,10 @@ in `involve limits`), where a circle of the coupler's length about the
 crank's tip meets a circle of the rocker's about its pivot; the reader
 refuses a pin drawn open and moves no body to close it. The motor is a
 `drives` entry of type `motor` on the crank, and the load a
-`scenario.loads` entry at the pin's point on the rocker. The tendon mode
-needs a cord, so a slack `stay` joins two fixed bodies and carries
-nothing. A scene with a pin is version 9 of the format
+`scenario.loads` entry at the pin's point on the rocker. A slack `stay`
+joins two fixed bodies and carries nothing: a scene needed a cord
+before 2.0.0, and this one still carries it ("What every scene
+needs"). A scene with a pin is version 9 of the format
 (`scene-format.md`). The run writes the pin's force on its `body_a` in
 the world, `pin_force`, and its two components across its axis,
 `pin_reaction` (`outputs.md`).
@@ -2056,9 +2058,10 @@ torque turns the screw, its speed is the screw's rate of turn, and its
 `com` and `inertia`, and its torsion spring a `tendons.springs` entry
 that names the lid's `joint` instead of two points: its `stiffness` in
 N m/rad, its `damping` and its `rest`, the angle at which it holds no
-moment (a `preload` instead gives its moment at the scene's pose). The
-tendon mode needs a cord, so a slack `stay` joins two fixed bodies and
-carries nothing. A scene with a screw or a joint spring is version 10
+moment (a `preload` instead gives its moment at the scene's pose). A
+slack `stay` joins two fixed bodies and carries nothing: a scene needed
+a cord before 2.0.0, and this one still carries it ("What every scene
+needs"). A scene with a screw or a joint spring is version 10
 of the format (`scene-format.md`). The run writes the screw's turn and
 its thread's friction torque, `screw_turn` and `screw_torque`, and the
 joint spring's moment and angle, `joint_spring_moment` and
@@ -2707,9 +2710,9 @@ stands at the seat; the magnet `catch` 90 mm out, 0.5 mm from its plate
 when the lid is shut (the cover between them). The finger is a load at
 the front edge, 100 mm out, pulling up 0.2 N more each second from 1.5 s.
 The lid's inertia about its hinge is J = 1.650e-4 kg m^2, its own about
-its centre of mass and m d^2. The box and its bracket carry the slack
-stay a tendon scene needs. A scene with a force law is version 16 of the
-format (`scene-format.md`).
+its centre of mass and m d^2. The box and its bracket carry a slack
+stay, which a scene needed before 2.0.0 and needs no longer. A scene
+with a force law is version 16 of the format (`scene-format.md`).
 
 `examples/22-lid/scene.json`:
 
@@ -2902,10 +2905,9 @@ default, which `scene-format.md` gives.
 
 - **The scene itself.** `"involve_scene": 3`, `bodies` (at least one),
   `"solver": {"mode": "tendon"}` (the `solver`'s `mode` is not the
-  tendon mode by default) and `tendons` with its `cables` (at least
-  one: the tendon mode needs a cord, and a mechanism with none, such as
-  an arm held by its drives, carries one between two fixed bodies, which
-  changes nothing). `mesh_deflection` too as soon as any body has
+  tendon mode by default) and `tendons`, whose `cables` may be empty
+  or left out when the scene has a drive or another element: an arm held
+  by its drives needs no cord and no stay ("What every scene needs"). `mesh_deflection` too as soon as any body has
   guides.
 - **What moves, and how?** Each part is a body with a unique `name`. A
   part that never moves is `fixed` (the default `kind`); one that
