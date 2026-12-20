@@ -92,14 +92,14 @@ usage:
 
 SCENE is x.iscene, x.isim (the scene inside it), a scene.json with its
 meshes beside it, or a folder holding one.  The start checks run first
-(a particle cable, cables[], laid through a part; a guide face off its
-part's mesh): a refusal writes events.csv and summary.md naming each
-event and exits 2.  A tendon cord through a part is not judged there: the
-run reports it as a route_through_body event, and the design check as a
-cord_clearance finding.  Then the run, and four files: trajectory.npz
-(every body and cord at each frame), tendon.npz (the solver's own state),
-events.csv and summary.md (what the monitors saw).  docs/outputs.md
-describes them.
+(a guide face off its part's mesh; path_invalid, the particle solver's
+cable through a part, has none to judge since 2.0.0): a refusal writes
+events.csv and summary.md naming each event and exits 2.  A cord through
+a part is not judged there: the run reports it as a route_through_body
+event, and the design check as a cord_clearance finding.  Then the run,
+and four files: trajectory.npz (every body and cord at each frame),
+tendon.npz (the solver's own state), events.csv and summary.md (what the
+monitors saw).  docs/outputs.md describes them.
 
 where the outputs go:
   --out DIR         the four files, loose, in DIR (new or empty), and
@@ -229,22 +229,22 @@ involve check: judge a scene without running it.
 usage: involve check SCENE [--out DIR] [--design] [--json] [--lay]
                      [--lay-svg FILE]
 
-The start checks first, as involve run makes them (a particle cable,
-cables[], laid through a part; a guide face off its part's mesh), each
-event on stderr; a tendon cord through a part is not judged there, but is
-the design check's cord_clearance finding and the run's
-route_through_body event.  A guide_off_mesh event is followed by a line
-naming the fix: the patch of the guide's kind that involve guides fits
-nearest it on the mesh ("guide `bar` is 1.0e-3 m off its mesh; the
-cylinder fitted there has radius 0.015 about (0, 1, 0)") and that patch
-as a guides[] entry; a guide on that patch's surface whose range runs
-past it is told by how much ("the guide's range runs ... m past the
-cylinder fitted there, which has ..."); else that no patch of the kind
-is kept (fitted and passing the start check's rule) within the guide's
-own size.  Then the design check: the routes laid at rest
-and along the drives' stroke, and each finding (REFUSE or WARN, its class,
-the region, the reason and, when it can be named, the adjustment) printed
-as a table.  SCENE as for involve run.
+The start checks first, as involve run makes them (a guide face off its
+part's mesh; path_invalid, the particle solver's cable through a part, has
+none to judge since 2.0.0), each event on stderr; a cord through a part is
+not judged there, but is the design check's cord_clearance finding and the
+run's route_through_body event.  A guide_off_mesh event is followed by a
+line naming the fix: the patch of the guide's kind that involve guides
+fits nearest it on the mesh ("guide `bar` is 1.0e-3 m off its mesh; the
+cylinder fitted there has radius 0.015 about (0, 1, 0)") and that patch as
+a guides[] entry; a guide on that patch's surface whose range runs past it
+is told by how much ("the guide's range runs ... m past the cylinder
+fitted there, which has ..."); else that no patch of the kind is kept
+(fitted and passing the start check's rule) within the guide's own
+size.  Then the design check: the routes laid at rest and along the drives'
+stroke, and each finding (REFUSE or WARN, its class, the region, the
+reason and, when it can be named, the adjustment) printed as a
+table.  SCENE as for involve run.
 
   --out DIR         when the scene is refused, write the refusal's
                     events.csv and summary.md into DIR, as involve run
@@ -275,20 +275,19 @@ as a table.  SCENE as for involve run.
                     as a run's frame 0 holds them (tendon.npz's
                     spring_force and force_law_force; a joint spring is
                     not listed).  Under --json one document: "scene",
-                    "tendons" (true), "cables" (each "name",
+                    "cords" (each "name",
                     "closed", "nodes": each "body", "type",
                     "places"; "segments": each "length", "rest",
                     "tension"), "contacts" (each "name", "gap"),
                     "springs" (each "name", "kind": spring, magnet,
                     damper or bumper, "bodies": the second null for the
                     world, "places": its two ends, "length", "rest":
-                    null for none, "tension").  A scene with no
-                    tendons section says so ("tendons": false) and
-                    exits 0.  Stdout holds the lay or nothing: a start
-                    check's refusal (2) and a lay the tendon model refuses
-                    (65) are said on stderr only, and with --design the
-                    command line is refused (64), as the design check is
-                    not run.  Default: the design check.
+                    null for none, "tension"); a scene with no cord
+                    has "cords" empty.  Stdout holds the lay or
+                    nothing: a start check's refusal (2) and a lay the
+                    model refuses (65) are said on stderr only, and with
+                    --design the command line is refused (64), as the
+                    design check is not run.  Default: the design check.
   --lay-svg FILE    --lay, and the lay drawn into FILE as SVG (vector
                     only, no raster): three orthographic views at one
                     scale, third-angle, front (x across, z up) with top
@@ -301,8 +300,7 @@ as a table.  SCENE as for involve run.
                     <line> it is seen edge-on; each spring and force law
                     a <line> between its two ends (data-spring, its index
                     in --json's springs).  The same lay writes the
-                    same bytes.  A scene with no tendons section writes
-                    the three views empty.  74 when FILE is not written,
+                    same bytes.  74 when FILE is not written,
                     and then stdout holds nothing.  Default: no picture.
 
 exit status: 0 the scene may start, 1 (--lay) its lay failed as a run's
@@ -580,11 +578,11 @@ mode and no particle field:
   tendons.settings    to solver
   scenario.loads, scenario.stops, scenario.contacts
                       to the same names, at the top level
-  dropped             solver.mode and the particle solver's fields: the
-                      top-level cables, a body's density, samples,
-                      grooves, sample_subset, sample_margin, play,
-                      joint_point, tilt and wrap, and every other field
-                      of the old solver
+  dropped             the old solver's mode and the particle solver's
+                      fields: the top-level cables, a body's density,
+                      samples, grooves, sample_subset, sample_margin,
+                      play, joint_point, tilt and wrap, and every other
+                      field of the old solver
 
 It prints the version read, where it wrote, and what it dropped and
 moved, a line a field.  It also drops a stay (a cord whose every node is
@@ -599,7 +597,8 @@ tendons.settings' (the one the run read, kept as solver's), it is named
 under "differed" with both values.  Refused by name: a scene of the
 particle solver that has nothing version 19 runs (bodies alone), and a
 body with a mesh and a density but no mass that is not on the world (the
-run refused it; give it its mass).
+run refused it; give it its mass).  docs/migrating.md has the full table
+of old names and new.
 
   -o, --out OUT     write to OUT, a new file (a container's of its own
                     kind), instead of over the input.  A loose scene's
