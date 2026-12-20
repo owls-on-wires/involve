@@ -316,7 +316,7 @@ mod tests {
     /// and a load along the axes is no pin's.
     #[test]
     fn the_quasi_static_reactions_are_the_carried_weights_and_loads() {
-        let text = r#"{"involve_scene": 3, "bodies": [
+        let text = r#"{"involve_scene": 19, "bodies": [
             {"name": "Frame", "kind": "fixed"},
             {"name": "Upper", "kind": "hinge", "axis": [0, 1, 0], "mass": 0.1,
              "com": [0.05, 0, 0], "inertia": [[1e-6, 0, 0], [0, 1e-4, 0], [0, 0, 1e-4]]},
@@ -324,12 +324,12 @@ mod tests {
              "position": [0.1, 0, 0], "mass": 0.05, "com": [0.05, 0, 0],
              "inertia": [[1e-6, 0, 0], [0, 5e-5, 0], [0, 0, 5e-5]]},
             {"name": "Anchor", "kind": "fixed", "position": [0.2, 0, 0.3]}],
-            "scenario": {"gravity": [0, 0, -9.81], "duration": 0.1, "output_rate": 100,
-              "loads": [{"body": "Fore", "force": [[0, 0, 0.5, 0.2], [1, 0, 0.5, 0.2]]}]},
-            "solver": {"mode": "tendon"}, "tendons": {"cables": [
+            "cords": [
               {"name": "lift", "EA": 500.0, "diameter": 0.0005, "pretension": 0.1,
                "nodes": [{"type": "end", "body": "Anchor", "point": [0, 0, 0]},
-                         {"type": "end", "body": "Fore", "point": [0.1, 0, 0]}]}]}}"#;
+                         {"type": "end", "body": "Fore", "point": [0.1, 0, 0]}]}],
+            "loads": [{"body": "Fore", "force": [[0, 0, 0.5, 0.2], [1, 0, 0.5, 0.2]]}],
+            "scenario": {"gravity": [0, 0, -9.81], "duration": 0.1, "output_rate": 100}}"#;
         let st = Stroke::new(&Scene::parse(text, None).unwrap())
             .unwrap()
             .unwrap();
@@ -367,16 +367,16 @@ mod tests {
     /// part across, not the part along (which its cord or drive takes).
     #[test]
     fn a_slides_pin_load_is_the_part_across_its_travel() {
-        let text = r#"{"involve_scene": 3, "bodies": [
+        let text = r#"{"involve_scene": 19, "bodies": [
             {"name": "Frame", "kind": "fixed"},
             {"name": "Carriage", "kind": "slide", "axis": [1, 0, 0], "mass": 0.3},
             {"name": "Anchor", "kind": "fixed", "position": [0.2, 0, 0]}],
-            "scenario": {"gravity": [0, 0, -9.81], "duration": 0.1, "output_rate": 100,
-              "loads": [{"body": "Carriage", "force": [[0, 4, 0, -1], [1, 4, 0, -1]]}]},
-            "solver": {"mode": "tendon"}, "tendons": {"cables": [
+            "cords": [
               {"name": "c", "EA": 500.0, "diameter": 0.0005,
                "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
-                         {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}]}]}}"#;
+                         {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}]}],
+            "loads": [{"body": "Carriage", "force": [[0, 4, 0, -1], [1, 4, 0, -1]]}],
+            "scenario": {"gravity": [0, 0, -9.81], "duration": 0.1, "output_rate": 100}}"#;
         let st = Stroke::new(&Scene::parse(text, None).unwrap())
             .unwrap()
             .unwrap();

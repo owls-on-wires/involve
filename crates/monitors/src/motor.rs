@@ -168,17 +168,16 @@ mod tests {
     /// winds a cord taut and stalls against it, judged with a `stall_window` of 0.05 s and
     /// `extra` (a current line, or none): the run's motor events.
     fn stalled(extra: &str) -> Vec<Event> {
-        let text = r#"{"involve_scene": 3,
+        let text = r#"{"involve_scene": 19,
          "bodies": [{"name": "Hook", "kind": "fixed"},
           {"name": "Arm", "kind": "hinge", "axis": [0, 1, 0], "mass": 0.1, "com": [0.1, 0, 0],
             "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]}],
          "drives": [{"body": "Arm", "type": "motor", "stall_torque": 0.5, "noload_speed": 10,
            "duty": [[0, 0], [0.1, 0], [0.11, 1]], "stall_window": 0.05 {EXTRA}}],
-         "scenario": {"duration": 0.5, "output_rate": 100, "gravity": [0, 0, 0]},
-         "solver": {"mode": "tendon"},
-         "tendons": {"cables": [{"name": "c", "EA": 2000, "diameter": 0.001, "slack": 0.002,
+         "cords": [{"name": "c", "EA": 2000, "diameter": 0.001, "slack": 0.002,
           "nodes": [{"type": "end", "body": "Arm", "point": [0.1, 0, 0]},
-                    {"type": "end", "body": "Hook", "point": [0.1, 0, 0.1]}]}]}}"#
+                    {"type": "end", "body": "Hook", "point": [0.1, 0, 0.1]}]}],
+         "scenario": {"duration": 0.5, "output_rate": 100, "gravity": [0, 0, 0]}}"#
             .replace("{EXTRA}", extra);
         let sc = involve_scene::Scene::parse(&text, None).unwrap();
         let mut mon = MotorMonitor::default();

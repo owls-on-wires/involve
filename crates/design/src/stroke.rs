@@ -492,12 +492,11 @@ mod tests {
         }
         bodies.push(r#"{"name": "Anchor", "kind": "fixed", "position": [1, 0, -0.5]}"#.into());
         let text = format!(
-            r#"{{"involve_scene": 3, "bodies": [{}],
-              "scenario": {{"duration": 0.05, "output_rate": 200.0}}, "solver": {{"mode": "tendon"}},
-              "tendons": {{"cables": [{{"name": "pull", "EA": 500.0, "diameter": 0.0005,
+            r#"{{"involve_scene": 19, "bodies": [{}],
+              "cords": [{{"name": "pull", "EA": 500.0, "diameter": 0.0005,
                 "nodes": [{{"type": "end", "body": "Anchor", "point": [0, 0, 0]}},
                           {{"type": "end", "body": "L4", "point": [0, 0, -0.1]}}]}}],
-                "settings": {{"step": 0.0001}}}}}}"#,
+              "scenario": {{"duration": 0.05, "output_rate": 200.0}}, "solver": {{"step": 0.0001}}}}"#,
             bodies.join(",")
         );
         Model::new(&Scene::parse(&text, None).unwrap(), None).unwrap()

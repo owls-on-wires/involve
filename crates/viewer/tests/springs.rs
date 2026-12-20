@@ -37,34 +37,31 @@ use involve_viewer::app::App;
 
 /// The scene: `MASS` and `SPRINGS` are replaced to make its variants.
 const SCENE: &str = r#"{
- "involve_scene": 4,
+ "involve_scene": 19,
  "bodies": [
   {"name": "Top", "kind": "fixed"},
   {"name": "Frame", "kind": "fixed", "position": [0.05, 0, 0]},
   {"name": "Weight", "kind": "slide", "position": [0, 0, -0.1], "axis": [0, 0, -1]MASS}
  ],
+ "cords": [
+  {"name": "frame", "EA": 2000, "diameter": 0.001,
+   "nodes": [
+    {"type": "end", "body": "Top", "point": [0, 0, 0]},
+    {"type": "end", "body": "Frame", "point": [0, 0, 0]}
+   ]}
+ ]SPRINGS,
  "scenario": {"gravity": [0, 0, -9.81], "duration": 0.3, "output_rate": 100},
- "solver": {"mode": "tendon"},
- "tendons": {
-  "cables": [
-   {"name": "frame", "EA": 2000, "diameter": 0.001,
-    "nodes": [
-     {"type": "end", "body": "Top", "point": [0, 0, 0]},
-     {"type": "end", "body": "Frame", "point": [0, 0, 0]}
-    ]}
-  ]SPRINGS,
-  "settings": {"step": 0.001}
- }
+ "solver": {"step": 0.001}
 }
 "#;
 
 const SPRINGS: &str = r#",
-  "springs": [
-   {"name": "hang", "body_a": "Weight", "point_a": [0, 0, 0], "point_b": [0, 0, 0],
-    "stiffness": 50, "damping": 3, "preload": 0.5, "min_length": 0.02, "max_length": 0.3},
-   {"name": "side", "body_a": "Weight", "point_a": [0.01, 0, 0], "body_b": "Frame",
-    "point_b": [0, 0, -0.1], "stiffness": 20, "rest_length": 0.05}
-  ]"#;
+ "springs": [
+  {"name": "hang", "body_a": "Weight", "point_a": [0, 0, 0], "point_b": [0, 0, 0],
+   "stiffness": 50, "damping": 3, "preload": 0.5, "min_length": 0.02, "max_length": 0.3},
+  {"name": "side", "body_a": "Weight", "point_a": [0.01, 0, 0], "body_b": "Frame",
+   "point_b": [0, 0, -0.1], "stiffness": 20, "rest_length": 0.05}
+ ]"#;
 
 /// The rest length's agreement with the scene's own numbers (m): the lay
 /// is the scene's pose (the slide at 0), so only the subtraction rounds.
@@ -375,30 +372,30 @@ fn springs_past_the_answers_cap_are_refused_by_name() {
 
 /// The scene with its looks (rung F.3's optional fields, rung F.4's
 /// `looks=1`): the hanging spring sized and coloured, the side one left
-/// bare, a body and the cord coloured.  Version 5 is the one that reads
-/// them (`APPEARANCE_SCENE_VERSION`).
+/// bare, a body and the cord coloured.  Version 5 was the first that read
+/// them (`APPEARANCE_SCENE_VERSION`); the scene is version 19's, which reads
+/// them as every field (rung AN.6), so its version is left as it is.
 fn looks_text() -> String {
-    scene_text(true, true)
-        .replace(
-            "\"involve_scene\": 4",
-            &format!(
-                "\"involve_scene\": {}",
-                involve_scene::APPEARANCE_SCENE_VERSION
-            ),
-        )
-        .replace(
+    let mut text = scene_text(true, true);
+    for (from, to) in [
+        (
             r#""max_length": 0.3}"#,
             r##""max_length": 0.3,
-    "diameter": 0.006, "wire_diameter": 0.0008, "turns": 7.5, "color": "#c0ffee"}"##,
-        )
-        .replace(
+   "diameter": 0.006, "wire_diameter": 0.0008, "turns": 7.5, "color": "#c0ffee"}"##,
+        ),
+        (
             r#""axis": [0, 0, -1], "mass": 0.1}"#,
             r##""axis": [0, 0, -1], "mass": 0.1, "color": "#a01020"}"##,
-        )
-        .replace(
+        ),
+        (
             r#""diameter": 0.001,"#,
             r##""diameter": 0.001, "color": "#2040ff","##,
-        )
+        ),
+    ] {
+        assert!(text.contains(from), "{from} in the scene");
+        text = text.replace(from, to);
+    }
+    text
 }
 
 /// A root holding the scene and, with `run`, its run's trajectory.npz and

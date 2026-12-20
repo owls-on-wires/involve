@@ -22,7 +22,7 @@ use involve_scene::json::{Json, loads};
 use involve_viewer::app::App;
 
 /// The stranger's scene that ran (its joint names its parent), as written.
-const GOOD: &str = r#"{"involve_scene": 3, "bodies": [{"name": "Anchor", "kind": "fixed"}, {"name": "Block", "kind": "slide", "position": [0.173205, 0.0, -0.1], "axis": [0.866025, 0.0, -0.5], "mass": 0.5}], "scenario": {"duration": 0.5, "output_rate": 400}, "solver": {"mode": "tendon"}, "tendons": {"cables": [{"name": "tether", "EA": 100.0, "diameter": 0.001, "slack": 0.005, "break_load": 3.0, "nodes": [{"type": "end", "body": "Anchor", "point": [0, 0, 0]}, {"type": "end", "body": "Block", "point": [0, 0, 0]}]}], "joints": [{"body": "Block", "parent": "Anchor", "mu": 0.3}]}}"#;
+const GOOD: &str = r#"{"involve_scene": 19, "bodies": [{"name": "Anchor", "kind": "fixed"}, {"name": "Block", "kind": "slide", "position": [0.173205, 0.0, -0.1], "axis": [0.866025, 0.0, -0.5], "mass": 0.5}], "cords": [{"name": "tether", "EA": 100.0, "diameter": 0.001, "slack": 0.005, "break_load": 3.0, "nodes": [{"type": "end", "body": "Anchor", "point": [0, 0, 0]}, {"type": "end", "body": "Block", "point": [0, 0, 0]}]}], "joints": [{"body": "Block", "parent": "Anchor", "mu": 0.3}], "scenario": {"duration": 0.5, "output_rate": 400}}"#;
 
 fn entry<'a>(runs: &'a [Json], id: &str) -> &'a Json {
     runs.iter()
@@ -74,7 +74,7 @@ fn a_scene_opening_would_refuse_is_listed_with_the_refusal() {
             .and_then(Json::as_str)
             .unwrap_or_else(|| panic!("{typo}: listed with no error"));
         assert!(
-            e.starts_with("SceneError: tendons.joints[0](Block)") && e.contains("muu"),
+            e.starts_with("SceneError: joints[0](Block)") && e.contains("muu"),
             "{typo}: {e}"
         );
         assert!(

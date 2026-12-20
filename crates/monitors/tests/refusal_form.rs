@@ -52,14 +52,13 @@ fn every_check_error_is_a_refusal() {
 fn scene(guide: &str, mesh: &str, extra: &str) -> Scene {
     let dir = std::env::temp_dir().join("involve-ak10-no-such-folder");
     let text = format!(
-        r#"{{"involve_scene": 3, {extra}
+        r#"{{"involve_scene": 19, {extra}
  "bodies": [{{"name": "Top", "kind": "fixed"}},
             {{"name": "Load", "kind": "slide", "position": [0.0, 0.0, -0.4], "mass": 0.2,
               "axis": [0.0, 0.0, -1.0], {mesh} "guides": [{guide}]}}],
- "solver": {{"mode": "tendon"}},
- "tendons": {{"cables": [{{"name": "hanger", "EA": 2000.0, "diameter": 0.0005,
-                         "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
-                                   {{"type": "end", "body": "Load", "point": [0, 0, 0]}}]}}]}}}}"#
+ "cords": [{{"name": "hanger", "EA": 2000.0, "diameter": 0.0005,
+            "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
+                      {{"type": "end", "body": "Load", "point": [0, 0, 0]}}]}}]}}"#
     );
     Scene::parse(&text, Some(dir.join("scene.json"))).unwrap_or_else(|e| panic!("{e}"))
 }

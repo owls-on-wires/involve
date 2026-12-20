@@ -125,10 +125,10 @@ mod tests {
     use crate::{Class, Findings, Level};
 
     /// A free part under gravity and a ball on it, the tie between two fixed bodies or, with
-    /// `to`, from the frame to the body `to` names; `forces`, `tendons.forces[]`'s entries.
+    /// `to`, from the frame to the body `to` names; `forces`, `forces[]`'s entries.
     fn scene_with(to: &str, forces: &str) -> involve_scene::Scene {
         let src = format!(
-            r#"{{"involve_scene": 15,
+            r#"{{"involve_scene": 19,
              "bodies": [{{"name": "Frame", "kind": "fixed"}},
                         {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
                         {{"name": "Part", "kind": "free", "position": [0, 0, -0.1], "mass": 0.1,
@@ -136,12 +136,11 @@ mod tests {
                         {{"name": "Bob", "kind": "ball", "parent": "Part", "point": [0, 0, -0.1],
                           "position": [0, 0, -0.15], "mass": 0.05,
                           "inertia": [[2e-6, 0, 0], [0, 2e-6, 0], [0, 0, 2e-6]]}}],
-             "scenario": {{"gravity": [0, 0, -9.81], "duration": 0.01, "output_rate": 100}},
-             "solver": {{"mode": "tendon"}},
-             "tendons": {{"cables": [{{"name": "c", "EA": 500, "diameter": 0.001,
+             "cords": [{{"name": "c", "EA": 500, "diameter": 0.001,
                "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0]}},
                          {{"type": "end", "body": "{to}", "point": [0, 0, 0]}}]}}],
-               "forces": [{forces}]}}}}"#
+             "forces": [{forces}],
+             "scenario": {{"gravity": [0, 0, -9.81], "duration": 0.01, "output_rate": 100}}}}"#
         );
         involve_scene::Scene::parse(&src, None).unwrap()
     }

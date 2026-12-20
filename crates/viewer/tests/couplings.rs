@@ -712,11 +712,11 @@ fn couplings_past_the_answers_cap_are_refused_by_name() {
             })
             .collect();
         format!(
-            r#"{{"involve_scene": 8, "bodies": [{{"name": "Frame", "kind": "fixed"}}, {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}}, {}],
- "scenario": {{"duration": 0.1, "output_rate": 100}}, "solver": {{"mode": "tendon"}},
- "tendons": {{"cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001,
+            r#"{{"involve_scene": 19, "bodies": [{{"name": "Frame", "kind": "fixed"}}, {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}}, {}],
+ "cords": [{{"name": "tie", "EA": 2000, "diameter": 0.001,
    "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0]}}, {{"type": "end", "body": "Anchor", "point": [0, 0, 0]}}]}}],
-  "couplings": [{}]}}}}"#,
+ "couplings": [{}],
+ "scenario": {{"duration": 0.1, "output_rate": 100}}}}"#,
             bodies.join(",\n"),
             couplings.join(",\n")
         )

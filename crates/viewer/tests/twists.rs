@@ -47,9 +47,10 @@ use involve_viewer::app::{App, TURNS_VALUES_MAX};
 use involve_viewer::turns::{Src, Twists};
 
 /// The scene: `TWIST` and `SPRINGS` are replaced to make its
-/// variants (`VERSION` by the version the variant needs).
+/// variants.  Version 19's layout (rung AN.6); the cord's lines keep the
+/// indentation they had under `tendons`, which the edits below find.
 const SCENE: &str = r##"{
- "involve_scene": VERSION,
+ "involve_scene": 19,
  "bodies": [
   {"name": "Ring", "kind": "hinge", "axis": [0, 0, 1], "mass": 0.05,
    "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]},
@@ -59,18 +60,15 @@ const SCENE: &str = r##"{
   {"body": "Ring", "type": "angle", "angle": [[0, 0], [0.1, 0], [0.9, -30], [1, -30]]},
   {"body": "Tip", "type": "angle", "angle": [[0, 0], [0.1, 0], [0.9, 0.35], [1, 0.35]]}
  ],
- "scenario": {"gravity": [0, 0, -9.81], "duration": 0.2, "output_rate": 100},
- "solver": {"mode": "tendon"},
- "tendons": {
-  "cables": [
+ "cords": [
    {"name": "sleeve", "EA": 100, "diameter": 0.0004, "pretension": 6, "color": "#a0c0e0",
     "nodes": [
      {"type": "end", "body": "Ring", "point": [0.01, 0, 0]TWIST},
      {"type": "end", "body": "Tip", "point": [0.01, 0, 0]}
     ]}
   ]SPRINGS,
-  "settings": {"step": 0.001}
- }
+ "scenario": {"gravity": [0, 0, -9.81], "duration": 0.2, "output_rate": 100},
+ "solver": {"step": 0.001}
 }
 "##;
 
@@ -94,17 +92,12 @@ const EA: f64 = 100.0;
 const TOL: f64 = 1e-15;
 
 fn scene_text(twist: bool, springs: bool) -> String {
-    let version = if twist {
-        involve_scene::TWIST_SCENE_VERSION
-    } else {
-        // a spring's version reads a scene with none as well
-        involve_scene::SPRING_SCENE_VERSION
-    };
     SCENE
-        .replace("VERSION", &version.to_string())
         .replace("TWIST", if twist { TWIST } else { "" })
         .replace("SPRINGS", if springs { SPRINGS } else { "" })
-        // a colour needs version 5; the variant without a twist drops it
+        // the variant without a twist drops the colour, as it did when it was
+        // written as version 4 (`SPRING_SCENE_VERSION`), before colours (version
+        // 5); version 19 reads both, so it is the same scene as before rung AN.6
         .replace(
             r##", "color": "#a0c0e0""##,
             if twist {

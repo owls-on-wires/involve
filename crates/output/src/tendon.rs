@@ -882,27 +882,25 @@ mod tests {
     use super::*;
 
     /// A slide hanging on a cord, the fields the tendon mode reads.
-    const HANG: &str = r#"{"involve_scene": 3,
+    const HANG: &str = r#"{"involve_scene": 19,
      "bodies": [{"name": "Top", "kind": "fixed"},
                 {"name": "Load", "kind": "slide", "position": [0, 0, -0.4], "mass": 0.2, "axis": [0, 0, -1]}],
-     "scenario": {"duration": 0.01, "output_rate": 200.0},
-     "solver": {"mode": "tendon"},
-     "tendons": {"cables": [{"name": "c", "EA": 2000.0, "diameter": 0.0005,
-                             "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]},
-                                       {"type": "end", "body": "Load", "point": [0, 0, 0]}]}]}}"#;
+     "cords": [{"name": "c", "EA": 2000.0, "diameter": 0.0005,
+                "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]},
+                          {"type": "end", "body": "Load", "point": [0, 0, 0]}]}],
+     "scenario": {"duration": 0.01, "output_rate": 200.0}}"#;
 
     /// The hang with a spring beside its cord (rung E.3): the load's point
     /// to the world 0.1 m below it, laid at a preload of 0.5 N.
-    const SPRUNG: &str = r#"{"involve_scene": 4,
+    const SPRUNG: &str = r#"{"involve_scene": 19,
      "bodies": [{"name": "Top", "kind": "fixed"},
                 {"name": "Load", "kind": "slide", "position": [0, 0, -0.4], "mass": 0.2, "axis": [0, 0, -1]}],
-     "scenario": {"duration": 0.01, "output_rate": 200.0},
-     "solver": {"mode": "tendon"},
-     "tendons": {"cables": [{"name": "c", "EA": 2000.0, "diameter": 0.0005,
-                             "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]},
-                                       {"type": "end", "body": "Load", "point": [0, 0, 0]}]}],
-                 "springs": [{"name": "s", "body_a": "Load", "point_a": [0, 0, 0],
-                              "point_b": [0, 0, -0.5], "stiffness": 100.0, "preload": 0.5}]}}"#;
+     "cords": [{"name": "c", "EA": 2000.0, "diameter": 0.0005,
+                "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]},
+                          {"type": "end", "body": "Load", "point": [0, 0, 0]}]}],
+     "springs": [{"name": "s", "body_a": "Load", "point_a": [0, 0, 0],
+                  "point_b": [0, 0, -0.5], "stiffness": 100.0, "preload": 0.5}],
+     "scenario": {"duration": 0.01, "output_rate": 200.0}}"#;
 
     /// The names of the members of an npz's bytes (its zip's local headers).
     fn members(bytes: &[u8]) -> Vec<String> {
@@ -962,18 +960,17 @@ mod tests {
     /// A ring turned by an angle table over a slide hung on a cord twisted
     /// 3 turns at 5 mm about z (`twist_statics`'s cord and bodies), the
     /// ring's table turning it -1 rad over the run (rung J.4).
-    const TWISTED: &str = r#"{"involve_scene": 6,
+    const TWISTED: &str = r#"{"involve_scene": 19,
      "bodies": [{"name": "Ring", "kind": "hinge", "axis": [0, 0, 1], "mass": 0.05,
                  "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]},
                 {"name": "Load", "kind": "slide", "position": [0, 0, -0.1], "axis": [0, 0, -1], "mass": 0.2}],
      "drives": [{"body": "Ring", "type": "angle", "angle": [[0, 0], [0.01, -1]]}],
+     "cords": [{"name": "string", "EA": 500, "diameter": 0.0004, "damping": 0.01,
+                "nodes": [{"type": "end", "body": "Ring", "point": [0.005, 0, 0],
+                           "twist": {"radius": 0.005, "turns": 3, "axis": [0, 0, 1]}},
+                          {"type": "end", "body": "Load", "point": [0.005, 0, 0]}]}],
      "scenario": {"gravity": [0, 0, -9.81], "duration": 0.01, "output_rate": 200},
-     "solver": {"mode": "tendon"},
-     "tendons": {"cables": [{"name": "string", "EA": 500, "diameter": 0.0004, "damping": 0.01,
-                             "nodes": [{"type": "end", "body": "Ring", "point": [0.005, 0, 0],
-                                        "twist": {"radius": 0.005, "turns": 3, "axis": [0, 0, 1]}},
-                                       {"type": "end", "body": "Load", "point": [0.005, 0, 0]}]}],
-                 "settings": {"step": 0.0001}}}"#;
+     "solver": {"step": 0.0001}}"#;
 
     /// Rung J.4's arrays: a run with a twisted segment writes
     /// `twist_angle` and `twist_length` after the fifteen fields and names
@@ -1022,7 +1019,7 @@ mod tests {
             }
             j.as_f64().unwrap()
         };
-        let tw = ["tendons", "cables", "0", "nodes", "0", "twist"];
+        let tw = ["cords", "0", "nodes", "0", "twist"];
         let n0 = num(&[&tw[..], &["turns"]].concat());
         let r = num(&[&tw[..], &["radius"]].concat());
         let reach = -num(&["bodies", "1", "position", "2"]);
@@ -1516,7 +1513,7 @@ mod tests {
     /// rest under its weight beside a lid on a torsion spring
     /// (`torsion_lid`'s, its damper off so its moment at a frame is k (q -
     /// q0) alone), over a few frames (rung X.5).
-    const SCREWED: &str = r#"{"involve_scene": 10,
+    const SCREWED: &str = r#"{"involve_scene": 19,
      "bodies": [{"name": "Frame", "kind": "fixed"},
                 {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
                 {"name": "Hold", "kind": "screw", "position": [0, 0, 0.1], "axis": [0, 0, 1],
@@ -1524,14 +1521,13 @@ mod tests {
                  "inertia": [[1e-4, 0, 0], [0, 1e-4, 0], [0, 0, 2e-5]]},
                 {"name": "Lid", "kind": "hinge", "axis": [0, -1, 0], "mass": 0.1, "com": [0.08, 0, 0],
                  "inertia": [[1e-5, 0, 0], [0, 1e-4, 0], [0, 0, 1e-4]]}],
+     "cords": [{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
+                          {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}]}],
+     "joints": [{"body": "Hold", "mu": 0.2, "radius": 0.004}],
+     "springs": [{"name": "torsion", "joint": "Lid", "stiffness": 0.2, "rest": 1.2}],
      "scenario": {"gravity": [0, 0, -9.81], "duration": 0.02, "output_rate": 100},
-     "solver": {"mode": "tendon"},
-     "tendons": {"cables": [{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-                             "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
-                                       {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}]}],
-                 "joints": [{"body": "Hold", "mu": 0.2, "radius": 0.004}],
-                 "springs": [{"name": "torsion", "joint": "Lid", "stiffness": 0.2, "rest": 1.2}],
-                 "settings": {"step": 0.0005}}}"#;
+     "solver": {"step": 0.0005}}"#;
 
     /// Rung X.5's arrays: a run with a screw and a joint spring writes
     /// `screw_turn`, `screw_torque`, then `joint_spring_moment` and
@@ -1599,8 +1595,8 @@ mod tests {
         );
         let g = -num(&["scenario", "gravity", "2"]);
         let (k, q0) = (
-            num(&["tendons", "springs", "0", "stiffness"]),
-            num(&["tendons", "springs", "0", "rest"]),
+            num(&["springs", "0", "stiffness"]),
+            num(&["springs", "0", "rest"]),
         );
         let turn = -2.0 * std::f64::consts::PI / p;
         let dofs: Vec<String> = run
@@ -1730,8 +1726,8 @@ mod tests {
     fn a_pinned_run_adds_its_reactions_and_no_member_moves() {
         use involve_scene::json::Json;
         let pinned_text = HANG.replacen(
-            r#""tendons": {"cables""#,
-            r#""tendons": {"joints": [{"body": "Load", "pin": {"radius": 0.002}}], "cables""#,
+            r#""cords": ["#,
+            r#""joints": [{"body": "Load", "pin": {"radius": 0.002}}], "cords": ["#,
             1,
         );
         assert_ne!(pinned_text, HANG);
@@ -1792,18 +1788,17 @@ mod tests {
 
     /// A shaft on a cylindrical joint (a turn and a travel along z) and a bob on a ball under
     /// it, hung on a cord, both of more than one coordinate (rung AC.7).
-    const JOINTED: &str = r#"{"involve_scene": 15,
+    const JOINTED: &str = r#"{"involve_scene": 19,
      "bodies": [{"name": "Top", "kind": "fixed"},
                 {"name": "Shaft", "kind": "cylindrical", "axis": [0, 0, 1], "mass": 0.1,
                  "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 2e-6]]},
                 {"name": "Bob", "kind": "ball", "parent": "Shaft", "point": [0, 0, -0.05],
                  "position": [0, 0, -0.05], "mass": 0.05, "com": [0.01, 0, -0.05],
                  "inertia": [[2e-6, 0, 0], [0, 2e-6, 0], [0, 0, 2e-6]]}],
-     "scenario": {"gravity": [0, 0, -9.81], "duration": 0.01, "output_rate": 200.0},
-     "solver": {"mode": "tendon"},
-     "tendons": {"cables": [{"name": "c", "EA": 2000.0, "diameter": 0.0005,
-                             "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0.1]},
-                                       {"type": "end", "body": "Shaft", "point": [0, 0, 0]}]}]}}"#;
+     "cords": [{"name": "c", "EA": 2000.0, "diameter": 0.0005,
+                "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0.1]},
+                          {"type": "end", "body": "Shaft", "point": [0, 0, 0]}]}],
+     "scenario": {"gravity": [0, 0, -9.81], "duration": 0.01, "output_rate": 200.0}}"#;
 
     /// Rung AC.7's meta: a run with a body of more than one coordinate writes the arrays a run
     /// of one-coordinate bodies writes (no new array: `q`, `v` and `drive` hold its n columns)
