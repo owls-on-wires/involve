@@ -93,8 +93,9 @@ The fuzz corpus is minimised with `tools/fuzz.sh --cmin` (`fuzz/README.md`,
 Involve's own sources that `cargo fuzz coverage` covered before is still
 covered after: a line the merge lost is put back with one input it
 dropped.  The corpus went from 11,998 files and 25,832,601 bytes (65 MB on
-disk) to 9,878 files and 21,076,417 bytes (54 MB).  It had been minimised
-before each earlier commit, so the merge found little to drop:
+disk) to 9,811 files and 20,802,672 bytes (53 MB), in two passes.  It had
+been minimised before each earlier commit, so the merge found little to
+drop.  The first pass, every target:
 
 | Target | Files before | Files after | Bytes before | Bytes after | Lines covered before | Lines covered after | Kept |
 |---|---:|---:|---:|---:|---:|---:|---|
@@ -113,6 +114,18 @@ before each earlier commit, so the merge found little to drop:
 | `scene_mutate` | 1016 | 750 | 50065 | 39725 | 9459 | 9459 | yes |
 | `stl` | 258 | 251 | 405217 | 378374 | 258 | 258 | yes |
 | `viewer_mesh` | 599 | 566 | 2750138 | 2480792 | 1065 | 1065 | yes |
+
+The second pass, the three targets whose roots changed after the first
+(the spring run's scene read from `docs/examples/10-spring`, the `api` and
+`http` roots built before the first input).  libFuzzer's merge is not
+idempotent, so it dropped a few more inputs; the lines are counted on the
+changed sources, so they differ from the first pass's:
+
+| Target | Files before | Files after | Bytes before | Bytes after | Lines covered before | Lines covered after | Kept |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `npz` | 753 | 719 | 5289246 | 5027756 | 2386 | 2386 | yes |
+| `api` | 984 | 960 | 78788 | 78107 | 17718 | 17718 | yes |
+| `http` | 1466 | 1457 | 775763 | 764189 | 14917 | 14917 | yes |
 
 `CONTRIBUTING.md`'s "Layout" and `README.md`'s map of the repository are
 held to the tree by `crates/involve/tests/docs.rs`, and `tests/README.md`
