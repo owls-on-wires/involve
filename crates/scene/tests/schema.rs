@@ -3,9 +3,9 @@
 //! subset it was written for and refuses any other keyword; and every
 //! committed scene the reader takes, the schema takes (the scenes under
 //! `docs/examples/`, `tests/cases/`, `tests/design/`, `tests/golden/`,
-//! `tests/fixtures/format/` and this crate's fixtures; the packed examples under
-//! `examples/` are `crates/involve/tests/schema.rs`'s, which reads the
-//! containers).  The probes of each bound and each required field, refused
+//! `tests/fixtures/format/` and this crate's fixtures; the packed examples,
+//! the release's examples asset, are `crates/involve/tests/schema.rs`'s,
+//! which builds it and reads the containers).  The probes of each bound and each required field, refused
 //! by both the schema and the reader, are `crate::format`'s unit tests
 //! (they splice the every-field scene those tests build).
 

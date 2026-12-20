@@ -10,8 +10,9 @@ and the row says which capability it waits for. A row turns to "runs"
 in the release that adds its capability.
 
 The cases that run ship with each release in the examples asset, as
-`examples/ladders/<case>.iscene` beside its run, `<case>.isim`; open one
-with `involve view`. A case that waits has no run to ship.
+`examples/cases/<case>.iscene`; `involve run` gives its run in seconds
+(`examples.md` gives the flags each case runs with), and `involve view`
+opens it. A case that waits is not shipped.
 
 The table and the test suite cannot disagree: a test reads the suite's
 list of waiting cases and the cases themselves and fails when a row's

@@ -370,12 +370,11 @@ test, with two exceptions:
 
 A case that reads its answer fails, told to leave `RED`. So the fast tier
 stays green while a case waits, and the refusal cannot drift to another
-field unseen. The example-parity tests, the fixtures' ladder walk,
-`tools/run_examples.sh` and `tools/pack_examples.sh` read `RED` and skip
-its cases; the energy walk leaves them out and says so;
+field unseen. The examples page's test, the fixtures' ladder walk and
+`tools/pack_examples.sh` read `RED` and skip its cases; the energy walk leaves them out and says so;
 `docs/mechanisms.md` shows each as "waits for" its capability, held by
 `docs_mechanisms.rs`. A case leaves `RED` in the commit that turns it
-green, its example and README row added in that commit. If the reader
+green, its row on `docs/examples.md` added in that commit. If the reader
 would accept a proposed field silently (a field outside the sections
 that refuse unknown ones), the field is placed where the reader refuses
 it, or the change asks before the reader changes: a case that runs as
@@ -587,26 +586,17 @@ its size cap (the cap and its history are the script's), and two builds
 give the same bytes; `crates/involve/tests/files.rs`'s
 `the_examples_asset_is_built_from_its_sources` holds both.
 
-`examples/` is the committed folder 1.27.0 shipped, kept only until its
-last readers (the e2e suite and the fuzz seeds) build their own copies,
-and then removed (2.0.0's item 1). It holds the smoke runs of the tests
-(`tests/golden/T1/`'s scenes), the twisted segment's two docs examples
-and the mechanism from shapes alone, packed by `involve pack`;
-`crates/involve/tests/docs.rs` holds each to its source, byte for byte,
-and to the events its run gives (the smoke run's, or the docs example's
-`claims.json`). `tools/run_examples.sh` writes their runs. After a change
-to the container format, pack them again:
-
-```
-involve pack tests/golden/T1/capstan_180_mu0.3_x1.01/scene.json -o examples/capstan.iscene --name capstan
-involve pack tests/golden/T1/hang_down/scene.json -o examples/hang.iscene --name hang
-involve pack tests/golden/T1/drum_p1.2mm/scene.json -o examples/drum.iscene --name drum
-involve pack tests/golden/T1/stop/scene.json -o examples/stop.iscene --name stop
-involve pack tests/golden/T1/faults/scene.json -o examples/faults.iscene --name faults
-involve pack docs/examples/11-twisted-string/scene.json -o examples/twisted-string.iscene --name twisted-string
-involve pack docs/examples/12-sheath/scene.json -o examples/sheath.iscene --name sheath
-involve pack docs/examples/23-shapes/scene.json -o examples/shapes.iscene --name shapes
-```
+Until 1.27.0 the repository also committed the asset's contents as the
+folder `examples/` (eight scenes packed from `tests/golden/T1/` and
+`docs/examples/`, each case packed under `examples/ladders/`, every one
+with its run, and `tools/run_examples.sh` their writer). Since 2.0.0 the
+asset is the scenes alone: a run's `summary.md` records its wall time,
+so an asset holding runs could not be built twice to the same bytes, and
+a scene runs in seconds (`docs/examples.md` gives the command). The tests
+that read a packed scene or run make their own from its source into a
+temporary folder: the viewer's tests (`crates/viewer/tests/common`), the
+e2e suite (`ui/e2e/support.ts`'s `shippedScene`) and the fuzz roots
+(`fuzz/src/lib.rs`'s `case_isim`).
 
 ## Test tiers
 
@@ -619,8 +609,8 @@ byte, and judged by the tolerances other platforms are held to in
 written by `regen-golden`). It also holds the published documents to the
 code (`crates/involve/tests/docs.rs`): `docs/scene-format.md` is what
 `tools/gen_format_docs.sh` writes from the scene crate's own tables, each
-example is its smoke scene packed by the binary and runs to the smoke
-run's events, and every command's `--help` lists exactly the flags its
+scene 1.27.0 shipped packed is its source packed by the binary and runs
+to its source's events, and every command's `--help` lists exactly the flags its
 parser takes (`crates/cli/src/help.rs`). A test that needs the reference
 set prints SKIPPED in the fast tier, whether the set is there or not.
 
@@ -745,13 +735,9 @@ tests/fixtures/     the files one test each reads: fit/ the fit ladder's cases; 
                     the scale ladder's measurements and its two counters; npz_variants/
                     trajectories other tools wrote, the viewer's tolerant reading
 tests/design/       the design check's fixtures, a pair for each class
-examples/           1.27.0's packed copies (eight scenes with their runs, and ladders/: each case
-                    packed with its run; tools/run_examples.sh writes them), kept until the e2e
-                    suite and the fuzz seeds build their own, then removed; the release's examples
-                    asset is built from docs/examples/ and tests/cases/ by tools/pack_examples.sh
 docs/               the documentation, shipped as its own asset; docs/README.md is its index
 tests/budgets.toml  the performance budgets and their baselines
-tools/              build-app.sh, release.sh, release_notes.sh, pack_examples.sh, run_examples.sh, pack_docs.sh,
+tools/              build-app.sh, release.sh, release_notes.sh, pack_examples.sh (the examples asset), pack_docs.sh,
                     gen_format_docs.sh, pack_reference.sh, check_reference.sh, fetch_reference.sh, platform-check.sh,
                     fuzz.sh, profile.sh, bench.py
 nix/                the static Linux release toolchains

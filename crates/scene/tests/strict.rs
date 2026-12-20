@@ -201,7 +201,6 @@ fn no_committed_scene_gives_strict() {
         "tests/design",
         "tests/fixtures/format",
         "docs/examples",
-        "examples",
         "crates/scene/tests/fixtures",
     ] {
         for p in scenes_under(&root.join(dir)) {

@@ -25047,8 +25047,8 @@ fn coupling_loss(out: &Out, name: &str) -> Vec<f64> {
 /// [`CouplingCatchLoss`]'s twin (rung AF.1, the batch's item 2's "0 with
 /// `efficiency` 1"): its scene with the gear's efficiency 1, run, each of
 /// its quantities 0 (c = 0) within its tolerance (the solve's share
-/// alone).  A test and not a folder: a live ladder folder needs its run in
-/// `examples/ladders/`, and this one's answer is the case's own at c = 0.
+/// alone).  A test and not a folder: a live ladder folder needed its run in
+/// `examples/ladders/` (until 2.0.0), and this one's answer is the case's own at c = 0.
 #[test]
 fn a_catch_at_efficiency_one_books_no_mesh_loss() {
     let name = "coupling_catch_loss";
@@ -29453,8 +29453,8 @@ const CAPABILITIES: [&str; 21] = [
 /// number) that a case whose scene runs and reads misses the quantity the
 /// third column names, its value printed; a case on the list that
 /// runs and reads its answer fails, so a case leaves `RED` in the commit that turns it green.
-/// `files.rs`'s example-parity pair, `fixtures.rs`'s ladder walk,
-/// `tools/run_examples.sh` and `tools/pack_examples.sh` read this list
+/// `files.rs`'s examples page and asset, `fixtures.rs`'s ladder walk and
+/// `tools/pack_examples.sh` read this list
 /// (one row a line, three string literals) and skip its cases; the energy
 /// walk leaves them out and says so.  The cases outlive a release:
 /// goal-v1.11.0's catalogue waits here for the batches that add each
@@ -29488,8 +29488,8 @@ const CAPABILITIES: [&str; 21] = [
 // the tensioner (naming the cable's .closed, as the two); rung AB.4 stepped a closed cord and took
 // the belt's three off; rung AD.1 (1.20.0): the force law's third, the bumper (naming
 // tendons.forces, as the two).  Not formatted by rustfmt: the list's
-// readers (`files.rs`, `fixtures.rs`, `docs_mechanisms.rs`, `tools/run_examples.sh` and
-// `tools/pack_examples.sh`) read one row a line, and rustfmt breaks a row past its tuple width
+// readers (`files.rs`, `fixtures.rs`, `docs_mechanisms.rs` and `tools/pack_examples.sh`; until
+// rung AN.2 `tools/run_examples.sh` too) read one row a line, and rustfmt breaks a row past its tuple width
 // (the snap-fit's) over four
 #[rustfmt::skip]
 const RED: &[(&str, &str, &str)] = &[

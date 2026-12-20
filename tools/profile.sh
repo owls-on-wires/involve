@@ -13,7 +13,8 @@
 #                    with `cargo build --release` first)
 #   --flags "F..."   the run's flags; without it, a ladder case's own
 #                    `flags` file (tests/cases/<case>/flags, beside its
-#                    scene.json, or the case of examples/ladders/<case>.iscene),
+#                    scene.json, or the case of the examples asset's
+#                    examples/cases/<case>.iscene),
 #                    else none.  `--out DIR` is always added.
 #   --duration S     run a copy of the scene with scenario.duration = S,
 #                    written beside a link to the scene's ../meshes (the
@@ -158,7 +159,7 @@ scene_flags() {
         return
     fi
     case "$scene" in
-    *examples/ladders/*.iscene)
+    *examples/cases/*.iscene)
         case="$(basename "$scene" .iscene)"
         if [ -f "$here/tests/cases/$case/flags" ]; then
             tr '\n' ' ' <"$here/tests/cases/$case/flags" | sed 's/ *$//'

@@ -12,8 +12,8 @@
 //! load), so the wheel must stop at its face's top knot and the pawl stay at the table's value
 //! there, each within the creep bound at its lever, as `soft_jam` holds them.
 //!
-//! The pages (docs/model.md, docs/mechanisms.md, examples/README.md, and docs/examples.md, the
-//! examples asset's README since rung AN.2) say that each variant
+//! The pages (docs/model.md, docs/mechanisms.md, and docs/examples.md, the examples asset's
+//! README since rung AN.2, which folded examples/README.md into it) say that each variant
 //! here holds at the load and friction it names, and nothing more: the hold depends on the
 //! phase at which the wheel arrives at the knot, so the pages say nothing of a value no
 //! variant names (rung AI.2, attempt 6's ruling: no page quotes a stop, a bound or a range
@@ -213,12 +213,7 @@ fn the_jam_holds_across_its_loads_friction_and_grids() {
 fn the_pages_quote_no_stop_of_the_jam() {
     let root = involve_testkit::repo_root();
     let mut faults = Vec::new();
-    for page in [
-        "docs/model.md",
-        "docs/mechanisms.md",
-        "examples/README.md",
-        "docs/examples.md",
-    ] {
+    for page in ["docs/model.md", "docs/mechanisms.md", "docs/examples.md"] {
         let text = std::fs::read_to_string(root.join(page)).unwrap();
         // a page wraps its lines, so a phrase is matched with its spaces and newlines alike
         let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");

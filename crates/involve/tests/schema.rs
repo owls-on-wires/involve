@@ -1,9 +1,11 @@
 //! The scene format's JSON Schema (rung AK.8 of 1.25.0) on the packed
-//! examples: every `.iscene` and `.isim` under `examples/` (its ladder runs
-//! under `examples/ladders/` too), unpacked here, holds a scene the reader
-//! takes (`Container::scene`: read and validated) and the schema takes
-//! (`docs/scene.schema.json`, the file the docs test holds to `involve
-//! schema`).  The loose scenes (`docs/examples/`, `tests/`, the fixtures)
+//! examples: every `.iscene` of the release's examples asset (since rung
+//! AN.2 built here by `tools/pack_examples.sh` with this binary, from
+//! `docs/examples/` and `tests/cases/`; until then the committed
+//! `examples/` and its ladder runs), unpacked here, holds a scene the
+//! reader takes (`Container::scene`: read and validated) and the schema
+//! takes (`docs/scene.schema.json`, the file the docs test holds to
+//! `involve schema`).  The loose scenes (`docs/examples/`, `tests/`, the fixtures)
 //! are the scene crate's `tests/schema.rs`.
 
 #![allow(
@@ -14,6 +16,7 @@
 )]
 
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use involve_container::Container;
 use involve_scene::json::loads;
@@ -41,14 +44,45 @@ fn containers(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// The examples asset `tools/pack_examples.sh` builds with this binary,
+/// unpacked under `dir`: its `examples/` folder.
+fn examples_asset(dir: &Path) -> PathBuf {
+    let o = Command::new("bash")
+        .arg(root().join("tools/pack_examples.sh"))
+        .arg("0.0.0-schema")
+        .arg(dir)
+        .env("INVOLVE_BIN", env!("CARGO_BIN_EXE_involve"))
+        .env_remove("INVOLVE_EXAMPLES_MAX_BYTES")
+        .output()
+        .unwrap();
+    let said = |o: &std::process::Output| {
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr)
+        )
+    };
+    assert!(o.status.success(), "tools/pack_examples.sh: {}", said(&o));
+    let o = Command::new("tar")
+        .arg("-xzf")
+        .arg(dir.join("involve-0.0.0-schema-examples.tar.gz"))
+        .arg("-C")
+        .arg(dir)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "tar: {}", said(&o));
+    dir.join("examples")
+}
+
 /// Every packed example's scene is taken by the reader and by the schema
 /// as the docs folder ships it.
 #[test]
 fn every_packed_example_validates_against_the_shipped_schema() {
     let text = std::fs::read_to_string(root().join("docs/scene.schema.json")).unwrap();
     let schema = loads(&text).unwrap();
-    let files = containers(&root().join("examples"));
-    assert!(!files.is_empty(), "examples/: no containers");
+    let scratch = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "schema-examples");
+    let files = containers(&examples_asset(&scratch));
+    assert!(!files.is_empty(), "the examples asset: no containers");
     let mut failures = Vec::new();
     for p in &files {
         let c = Container::open(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
@@ -70,8 +104,9 @@ fn every_packed_example_validates_against_the_shipped_schema() {
         }
     }
     println!(
-        "{} containers under examples/, each scene taken by the reader and the schema",
+        "{} containers in the examples asset, each scene taken by the reader and the schema",
         files.len()
     );
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+    let _ = std::fs::remove_dir_all(&scratch);
 }

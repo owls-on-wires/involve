@@ -827,47 +827,51 @@ fn view_asks_the_opener_and_does_not_wait_for_it() {
 }
 
 // ---------------------------------------------------------------------------
-// Rung E.4 (1.6.0, item 5; the owner, 2026-11-18): every scene in
-// `examples/` has its run beside it, `<name>.isim` as `involve run
-// <name>.iscene` writes it by default, so a reader opens a run in the viewer
-// without running anything.  The runs are Involve's output and follow the
-// goldens' rules: one writer (`tools/run_examples.sh`), and this test fails
-// when a committed run is not what the current binary writes from its
-// scene, so a run moves only in a named change by that command.
+// The examples.  From rung E.4 (1.6.0) to 1.27.0 the repository held them
+// packed, `examples/<name>.iscene` and, from rung F.1 (1.7.0), each ladder
+// case as `examples/ladders/<case>.iscene`, each with its run beside it,
+// one writer (`tools/run_examples.sh`) and their guards here (every run
+// what the binary writes, the README's rows, the release named, the
+// documented rerun, each run opened in the viewer).  Since rung AN.2
+// (2.0.0, item 1) the folder is gone: the release's examples asset is
+// built from the sources, `docs/examples/` and `tests/cases/`, by
+// `tools/pack_examples.sh`, and what guards it is its build here (twice,
+// byte-identical, under its cap) and its page's rows (`docs/examples.md`).
 
-/// `examples/`.
-fn examples_dir() -> PathBuf {
-    involve_testkit::repo_root().join("examples")
-}
+/// The eight scenes 1.27.0 shipped packed as `examples/<name>.iscene`, each
+/// with its one hand-edited source (`involve pack SOURCE --name NAME` gave
+/// the committed file byte for byte, measured at rung AN.2); the e2e
+/// suite's `SHIPPED_SOURCES` (`ui/e2e/support.ts`) is the same list.  The
+/// tests of a run of an `.iscene` pack them here.
+const SHIPPED_SOURCES: [(&str, &str); 8] = [
+    ("capstan", "tests/golden/T1/capstan_180_mu0.3_x1.01"),
+    ("drum", "tests/golden/T1/drum_p1.2mm"),
+    ("faults", "tests/golden/T1/faults"),
+    ("hang", "tests/golden/T1/hang_down"),
+    ("shapes", "docs/examples/23-shapes"),
+    ("sheath", "docs/examples/12-sheath"),
+    ("stop", "tests/golden/T1/stop"),
+    ("twisted-string", "docs/examples/11-twisted-string"),
+];
 
-/// The names of `examples/*.iscene`, sorted.
-fn example_names() -> Vec<String> {
-    scene_names(&examples_dir())
-}
-
-/// The names of a folder's `*.iscene`, sorted.
-fn scene_names(dir: &Path) -> Vec<String> {
-    let mut v: Vec<String> = listing(dir)
-        .into_iter()
-        .filter_map(|f| f.strip_suffix(".iscene").map(str::to_string))
-        .collect();
-    v.sort();
-    v
-}
-
-// Rung F.1 (1.7.0, items 6 to 9; the owner, 2026-11-19): the ladder cases
-// as examples.  Each case under `tests/cases/<case>/` (its `scene.json`
-// the one copy anyone edits, its `flags` the `involve run` flags the
-// harness gives it) ships as `examples/ladders/<case>.iscene`, packed from
-// the case by `involve pack` (the name pack's default, the folder's), and
-// its run beside it, `<case>.isim` as `involve run <case>.iscene <flags>`
-// writes it from inside `examples/ladders/`.  One writer,
-// `tools/run_examples.sh`, as for the five above; the lists come from the
-// folders, never typed.
-
-/// `examples/ladders/`.
-fn ladder_examples_dir() -> PathBuf {
-    examples_dir().join("ladders")
+/// The shipped scene `name` packed by this binary from its source
+/// ([`SHIPPED_SOURCES`]) as `<dir>/<name>.iscene`, as 1.27.0 shipped it.
+fn shipped_scene(name: &str, dir: &Path) -> PathBuf {
+    let (_, src) = SHIPPED_SOURCES
+        .iter()
+        .find(|(n, _)| *n == name)
+        .unwrap_or_else(|| panic!("{name}: not a shipped scene"));
+    let file = dir.join(format!("{name}.iscene"));
+    let o = run(&[
+        &"pack",
+        &involve_testkit::repo_root().join(src),
+        &"-o",
+        &file,
+        &"--name",
+        &name,
+    ]);
+    assert!(o.status.success(), "pack {src}: {}", text(&o));
+    file
 }
 
 /// `tests/cases/`, the ladder's cases: the one place this file names the
@@ -961,7 +965,7 @@ fn string_literals(line: &str) -> Vec<String> {
 }
 
 /// A case's `involve run` flags: its `flags` file's one line, split as the
-/// shell splits it (`tools/run_examples.sh` reads it with `read -ra`).
+/// shell splits it (`tools/pack_examples.sh` reads it with `read -ra`).
 fn ladder_flags(case: &str) -> Vec<String> {
     std::fs::read_to_string(ladder_case_dir(case).join("flags"))
         .unwrap()
@@ -970,440 +974,9 @@ fn ladder_flags(case: &str) -> Vec<String> {
         .collect()
 }
 
-/// One shipped scene with its run: the folder it is in, the path the docs
-/// and the failures name it by (`examples/` or `examples/ladders/`), its
-/// name, and the flags its run is written with (`-q` for the five, as
-/// `tools/run_examples.sh` runs them; a ladder case's own `flags`).
-struct Shipped {
-    dir: PathBuf,
-    rel: &'static str,
-    name: String,
-    flags: Vec<String>,
-}
-
-/// Every shipped scene with its run: the top folder's (the five smoke
-/// scenes, and since rung J.8 the two docs examples), then the ladder examples
-/// (from the folder: a case without its example is the next test's
-/// failure, not a silent skip here).
-fn shipped() -> Vec<Shipped> {
-    let top = example_names().into_iter().map(|name| Shipped {
-        dir: examples_dir(),
-        rel: "examples/",
-        name,
-        flags: vec!["-q".to_string()],
-    });
-    let ladders = scene_names(&ladder_examples_dir())
-        .into_iter()
-        .map(|name| Shipped {
-            dir: ladder_examples_dir(),
-            rel: "examples/ladders/",
-            flags: ladder_flags(&name),
-            name,
-        });
-    top.chain(ladders).collect()
-}
-
-/// The container manifest's text with `"involve"` (the writing binary's
-/// version) masked: the golden digests' mask (`involve_golden::masked_meta`,
-/// the trajectory meta's), applied to the one other field that names the
-/// program.
-fn masked_manifest(bytes: &[u8]) -> String {
-    involve_golden::masked_meta(&String::from_utf8_lossy(bytes)).unwrap()
-}
-
-/// What of an `.isim` member the comparison holds: the bytes, except for
-/// the three fields a run cannot repeat or that name the writing binary,
-/// masked as the golden digests mask them (`crates/golden/src/lib.rs`):
-/// `involve.json`'s `"involve"`, summary.md's wall time and route-check
-/// CPU (`masked_summary`), trajectory.npz's meta `"involve"`
-/// (`trajectory_digest`, over the members' bytes).  `scratch` holds the
-/// npz while it is read.
-fn held(member: &str, bytes: &[u8], scratch: &Path) -> Vec<u8> {
-    match member {
-        "involve.json" => masked_manifest(bytes).into_bytes(),
-        "summary.md" => {
-            involve_golden::masked_summary(&String::from_utf8_lossy(bytes)).into_bytes()
-        }
-        "trajectory.npz" => {
-            let p = scratch.join("held-trajectory.npz");
-            std::fs::write(&p, bytes).unwrap();
-            let d = involve_golden::trajectory_digest(&p).unwrap();
-            std::fs::remove_file(&p).unwrap();
-            d.into_bytes()
-        }
-        _ => bytes.to_vec(),
-    }
-}
-
-/// The fields [`held`] ignores, named: the failure message and
-/// `examples/README.md` say the same.
-const IGNORED: &str = "involve.json's \"involve\", summary.md's wall time and route-check CPU, \
-                       trajectory.npz's meta \"involve\"";
-
-/// Rung E.4: `examples/` holds `README.md`, the scenes and one run beside
-/// each scene, nothing else; each committed `<name>.isim` is what this
-/// binary writes running `involve run <name>.iscene` in the scene's folder
-/// (the path a run records is the one given, so the test runs it as the
-/// writer does, from the folder), member for member and byte for byte but
-/// for [`IGNORED`].  Rung F.1: and the folder `ladders/`, holding each
-/// ladder example and its run, nothing else, each run what this binary
-/// writes with the case's own flags, ignoring the same fields.  (Until
-/// rung AN.2 the runs were also held under two size caps here, each run's
-/// and the runs' together; the caps moved to `tools/pack_examples.sh`, which
-/// bounds the release's examples asset, now built from the sources, and
-/// `examples/` is 1.27.0's committed folder, kept until its last readers
-/// build their own.)
-#[test]
-fn every_example_has_its_run_beside_it_as_this_binary_writes_it() {
-    let names = example_names();
-    assert!(!names.is_empty(), "examples/ holds scenes");
-    let beside = |names: &[String]| -> Vec<String> {
-        let mut v: Vec<String> = names
-            .iter()
-            .flat_map(|n| [format!("{n}.iscene"), format!("{n}.isim")])
-            .collect();
-        v.sort();
-        v
-    };
-    let mut want = beside(&names);
-    want.extend(["README.md".to_string(), "ladders".to_string()]);
-    want.sort();
-    assert_eq!(
-        listing(&examples_dir()),
-        want,
-        "examples/ holds README.md, ladders/ and, for each scene, its run beside it \
-         (tools/run_examples.sh writes them)"
-    );
-    assert_eq!(
-        listing(&ladder_examples_dir()),
-        beside(&scene_names(&ladder_examples_dir())),
-        "examples/ladders/ holds, for each scene, its run beside it, nothing else \
-         (tools/run_examples.sh writes them)"
-    );
-    let all = shipped();
-    let d = tmp("examples-runs");
-    for (ex, n) in all.iter().map(|ex| (ex, &ex.name)) {
-        let at = d.join(format!("{}{n}", ex.rel.replace('/', "-")));
-        std::fs::create_dir_all(&at).unwrap();
-        let scene = format!("{n}.iscene");
-        std::fs::copy(ex.dir.join(&scene), at.join(&scene)).unwrap();
-        let o = bin()
-            .current_dir(&at)
-            .arg("run")
-            .arg(&scene)
-            .args(&ex.flags)
-            .output()
-            .unwrap();
-        assert!(
-            o.status.success(),
-            "involve run {scene} {}: {}",
-            ex.flags.join(" "),
-            text(&o)
-        );
-        let committed = ex.dir.join(format!("{n}.isim"));
-        let (mine, theirs) = (
-            involve_container::Container::open(&committed).unwrap(),
-            involve_container::Container::open(at.join(format!("{n}.isim"))).unwrap(),
-        );
-        let stale = format!(
-            "{rel}{n}.isim is not what this binary writes from {rel}{n}.iscene with `{flags}` \
-             (ignoring {IGNORED}): a run moves only in a named change, by tools/run_examples.sh",
-            rel = ex.rel,
-            flags = ex.flags.join(" ")
-        );
-        assert_eq!(mine.members(), theirs.members(), "{stale}: its members");
-        for m in mine.members() {
-            let (a, b) = (mine.read(m).unwrap(), theirs.read(m).unwrap());
-            assert!(held(m, &a, &d) == held(m, &b, &d), "{stale}: {m} differs");
-        }
-    }
-    let _ = std::fs::remove_dir_all(&d);
-}
-
-/// Rung F.1 (items 6 and 7): every ladder case has its example and every
-/// example its case, the two lists read from the folders; each
-/// `examples/ladders/<case>.iscene` is what `involve pack
-/// tests/cases/<case>/scene.json` of this binary writes, member for
-/// member and byte for byte, the manifest's `"involve"` stamp masked
-/// (question 1's ruling: `every_shipped_example_names_this_release` holds
-/// the stamp), and the whole file byte for byte while the stamp is this
-/// release's; the manifest names the case (pack's default name, the
-/// folder's).  pack writes the scene in its own layout (measured at F.1:
-/// all 14 cases' unpacked `scene.json` differ from the case's bytes, the
-/// cases being laid out by hand), so the scene it ships is held to the
-/// case's as a JSON value: the same fields, the same numbers.
-#[test]
-fn every_ladder_case_is_an_example_packed_from_its_scene() {
-    let cases = ladder_cases();
-    assert!(!cases.is_empty(), "tests/cases/ holds cases");
-    // rung U.1: the red cases the parity leaves out, named, so the record shows which wait (the
-    // coupling's seven among them) rather than a silent skip
-    for red in red_ladder_cases() {
-        println!("not packed, on RED: {red}");
-    }
-    assert_eq!(
-        scene_names(&ladder_examples_dir()),
-        cases,
-        "examples/ladders/'s scenes and tests/cases/'s cases: one example per case \
-         (tools/run_examples.sh packs them)"
-    );
-    let d = tmp("ladder-examples-packed");
-    for case in &cases {
-        let source = ladder_case_dir(case).join("scene.json");
-        let packed = d.join(format!("{case}.iscene"));
-        // rung AG.3: a case run with --no-check (its start checks refuse
-        // it) is packed with it, as tools/run_examples.sh packs it
-        let mut args: Vec<&dyn AsRef<std::ffi::OsStr>> = vec![&"pack", &source, &"-o", &packed];
-        if ladder_flags(case).iter().any(|f| f == "--no-check") {
-            args.push(&"--no-check");
-        }
-        let o = run(&args);
-        assert!(o.status.success(), "involve pack {case}: {}", text(&o));
-        let shipped_file = ladder_examples_dir().join(format!("{case}.iscene"));
-        let (shipped, fresh) = (
-            involve_container::Container::open(&shipped_file).unwrap(),
-            involve_container::Container::open(&packed).unwrap(),
-        );
-        let stale = format!(
-            "examples/ladders/{case}.iscene is not what `involve pack \
-             tests/cases/{case}/scene.json` of this binary writes (its \"involve\" stamp \
-             aside): run tools/run_examples.sh"
-        );
-        assert_eq!(shipped.members(), fresh.members(), "{stale}: its members");
-        for m in shipped.members() {
-            let (a, b) = (shipped.read(m).unwrap(), fresh.read(m).unwrap());
-            if m == "involve.json" {
-                assert_eq!(masked_manifest(&a), masked_manifest(&b), "{stale}: {m}");
-            } else {
-                assert!(a == b, "{stale}: {m} differs");
-            }
-        }
-        let manifest = involve_scene::json::loads(
-            &String::from_utf8(shipped.read("involve.json").unwrap()).unwrap(),
-        )
-        .unwrap();
-        assert_eq!(
-            manifest
-                .get("name")
-                .and_then(involve_scene::json::Json::as_str),
-            Some(case.as_str()),
-            "examples/ladders/{case}.iscene names its case"
-        );
-        if manifest
-            .get("involve")
-            .and_then(involve_scene::json::Json::as_str)
-            == Some(env!("CARGO_PKG_VERSION"))
-        {
-            assert!(
-                std::fs::read(&shipped_file).unwrap() == std::fs::read(&packed).unwrap(),
-                "{stale}: the file, its stamp this release's"
-            );
-        }
-        let value =
-            |bytes: &[u8]| involve_scene::json::loads(&String::from_utf8_lossy(bytes)).unwrap();
-        assert_eq!(
-            value(&shipped.read("scene.json").unwrap()),
-            value(&std::fs::read(&source).unwrap()),
-            "examples/ladders/{case}.iscene's scene is not tests/cases/{case}/scene.json's"
-        );
-    }
-    let _ = std::fs::remove_dir_all(&d);
-}
-
-/// A size as `examples/README.md` gives it: kilobytes of 1000 bytes to a
-/// tenth, rounded half up (`1156` is `1.2 KB`).
-fn kb(bytes: u64) -> String {
-    let tenths = (bytes + 50) / 100;
-    format!("{}.{} KB", tenths / 10, tenths % 10)
-}
-
-/// A run's frames and events as `examples/README.md`'s ladder rows give
-/// them: summary.md's frame count, and events.csv's rows under its header.
-fn frames_and_events(isim: &Path) -> String {
-    let c = involve_container::Container::open(isim).unwrap();
-    let summary = String::from_utf8(c.read("summary.md").unwrap()).unwrap();
-    let frames = involve_golden::Counts::of_summary(&summary)
-        .unwrap_or_else(|| panic!("{}: no counts in its summary.md", isim.display()))
-        .frames;
-    let events = String::from_utf8(c.read("events.csv").unwrap())
-        .unwrap()
-        .lines()
-        .count()
-        .saturating_sub(1);
-    let events = match events {
-        0 => "no events".to_string(),
-        1 => "1 event".to_string(),
-        n => format!("{n} events"),
-    };
-    format!("{frames} frames, {events}")
-}
-
-/// Rung J.8 (1.9.0): `examples/README.md`'s first table, the scenes of
-/// `examples/` itself, has one row per `examples/*.iscene` (the five smoke
-/// scenes and the twisted segment's two docs examples), each giving the
-/// scene's size ([`kb`]) and its run's frames and events
-/// ([`frames_and_events`]) as the files are, so an example added or rerun
-/// fails here until its row says so, as a ladder case's does below.
-#[test]
-fn the_examples_readme_has_a_row_per_example_held_to_its_files() {
-    let readme =
-        std::fs::read_to_string(involve_testkit::repo_root().join("examples/README.md")).unwrap();
-    let top = &readme[..readme
-        .find("\n## The ladder cases\n")
-        .expect("examples/README.md has \"## The ladder cases\"")];
-    let rows: Vec<Vec<String>> = top
-        .lines()
-        .filter(|l| l.starts_with("| `"))
-        .map(|l| {
-            l.trim()
-                .trim_matches('|')
-                .split(" | ")
-                .map(|c| c.trim().to_string())
-                .collect()
-        })
-        .collect();
-    let mut in_rows: Vec<String> = rows
-        .iter()
-        .map(|r| {
-            r[0].trim_matches('`')
-                .strip_suffix(".iscene")
-                .unwrap_or_else(|| panic!("a row names a .iscene: {r:?}"))
-                .to_string()
-        })
-        .collect();
-    in_rows.sort();
-    let names = example_names();
-    assert_eq!(
-        in_rows, names,
-        "examples/README.md's first table: one row per examples/*.iscene"
-    );
-    for row in &rows {
-        assert_eq!(row.len(), 4, "a row has four cells: {row:?}");
-        let n = row[0].trim_matches('`').strip_suffix(".iscene").unwrap();
-        let scene = examples_dir().join(format!("{n}.iscene"));
-        assert_eq!(
-            row[1],
-            kb(std::fs::metadata(&scene).unwrap().len()),
-            "examples/README.md: {n}.iscene's size"
-        );
-        let counts = frames_and_events(&examples_dir().join(format!("{n}.isim")));
-        assert!(
-            row[3].contains(&counts),
-            "examples/README.md: {n}'s run is {counts:?}, which its row does not say: {:?}",
-            row[3]
-        );
-    }
-    println!(
-        "examples/README.md: {} scenes, each row its files'",
-        rows.len()
-    );
-}
-
-/// Rung F.1 (item 8; question 1 ruled (a)): `examples/README.md`'s section
-/// "The ladder cases" has one row per case, in the folder's order, each
-/// saying in words what the mechanism is and pointing at where the harness
-/// derives its answer: `Type::derive` for a case with a closed form, the
-/// type whose `impl Case` has `fn derive`; or, for a case held another way
-/// (the invariance tier's `Rigid`, the energy tier's `Books`), its entry in
-/// `CASES` as written, whose impl has none.  No row quotes an expected
-/// value (the ruling: a number there would be a copy of the derivation's).
-/// The sizes (the scene's and the run's, [`kb`]) and the run's frames and
-/// events ([`frames_and_events`]) are the files', so a rerun that moves
-/// them fails here until the row says so (1.6.0's E.5 failed twice on a
-/// stale count).
-#[test]
-fn the_examples_readme_has_a_row_per_ladder_case_held_to_its_files() {
-    let readme =
-        std::fs::read_to_string(involve_testkit::repo_root().join("examples/README.md")).unwrap();
-    let head = "\n## The ladder cases\n";
-    let start = readme
-        .find(head)
-        .expect("examples/README.md has \"## The ladder cases\"");
-    let section = &readme[start + head.len()..];
-    let section = &section[..section.find("\n## ").unwrap_or(section.len())];
-    let rows: Vec<Vec<String>> = section
-        .lines()
-        .filter(|l| l.starts_with("| `"))
-        .map(|l| {
-            l.trim()
-                .trim_matches('|')
-                .split(" | ")
-                .map(|c| c.trim().to_string())
-                .collect()
-        })
-        .collect();
-    let code = |cell: &str| -> String {
-        cell.split('`')
-            .nth(1)
-            .unwrap_or_else(|| panic!("no `code` in the cell {cell:?}"))
-            .to_string()
-    };
-    let cases = ladder_cases();
-    assert_eq!(
-        rows.iter().map(|r| code(&r[0])).collect::<Vec<_>>(),
-        cases,
-        "examples/README.md's ladder rows: one per case under tests/cases/, in its order"
-    );
-    let harness = std::fs::read_to_string(
-        involve_testkit::repo_root().join("crates/involve/tests/ladders.rs"),
-    )
-    .unwrap();
-    let list_at = harness
-        .find("const CASES: &[&dyn Case] = &[")
-        .expect("ladders.rs's CASES");
-    let list = &harness[list_at..list_at + harness[list_at..].find("];").unwrap()];
-    for (row, case) in rows.iter().zip(&cases) {
-        assert_eq!(row.len(), 6, "{case}'s row has six cells: {row:?}");
-        let what = &row[1];
-        assert!(
-            what.len() > 40,
-            "{case}'s row says in words what the mechanism is: {what:?}"
-        );
-        let pointer = code(&row[2]);
-        let (entry, derives) = pointer
-            .strip_suffix("::derive")
-            .map_or((pointer.as_str(), false), |t| (t, true));
-        assert!(
-            list.contains(&format!("&{entry},")),
-            "{case}'s row points at `{pointer}`, not an entry of ladders.rs's CASES"
-        );
-        let ty = entry.split('(').next().unwrap();
-        let imp_at = harness
-            .find(&format!("impl Case for {ty} {{"))
-            .unwrap_or_else(|| panic!("ladders.rs has no `impl Case for {ty}`"));
-        let imp = &harness[imp_at..imp_at + harness[imp_at..].find("\n}\n").unwrap()];
-        if entry.contains('(') {
-            assert_eq!(entry, format!("{ty}(\"{case}\")"), "{case}'s row's entry");
-        } else {
-            assert!(
-                imp.contains(&format!("\"{case}\"")),
-                "{case}'s row points at `{ty}`, whose name is not {case:?}"
-            );
-        }
-        assert_eq!(
-            imp.contains("fn derive("),
-            derives,
-            "{case}'s row: `Type::derive` for a case whose impl derives its answer, the CASES \
-             entry for one that does not"
-        );
-        let file = |ext: &str| ladder_examples_dir().join(format!("{case}.{ext}"));
-        let size = |ext: &str| kb(std::fs::metadata(file(ext)).unwrap().len());
-        assert_eq!(
-            row[3..],
-            [
-                size("iscene"),
-                size("isim"),
-                frames_and_events(&file("isim"))
-            ],
-            "{case}'s row's sizes and counts are not its files' (the scene, the run, its frames \
-             and events)"
-        );
-    }
-}
-
 /// Rung AN.2: `docs/examples.md`, the page the examples asset ships as its
 /// README (2.0.0's item 1 folds `examples/README.md` into `docs/`), has the
-/// section "The ladder cases" as `examples/README.md` has (rung F.1, item 8;
+/// section "The ladder cases" as `examples/README.md` had (rung F.1, item 8;
 /// question 1 ruled (a)): one row per case, in the folder's order, each
 /// saying in words what the mechanism is and pointing at where the harness
 /// derives its answer: `Type::derive` for a case with a closed form, the
@@ -1682,281 +1255,6 @@ fn listing_dirs(d: &Path) -> Vec<String> {
     v
 }
 
-/// Rung E.5 (1.6.0, the owner's ruling): the staleness test above masks
-/// the writer's version, so a version bump leaves the committed runs
-/// saying the last release's.  Every shipped scene and run names this
-/// release, the workspace's version: each `.iscene`'s and `.isim`'s
-/// manifest `"involve"` and each run's trajectory meta `"involve"`.  The
-/// close reruns `tools/run_examples.sh` (and packs the scenes again, as
-/// CONTRIBUTING's "The shipped examples" says) after the bump, and this
-/// fails until it has.  Rung F.1: the ladder examples too, which the
-/// script packs as well as runs.
-#[test]
-fn every_shipped_example_names_this_release() {
-    let version = env!("CARGO_PKG_VERSION");
-    let scratch = tmp("examples-version");
-    let stamp = |what: &str, bytes: &[u8]| -> String {
-        let doc = involve_scene::json::loads(&String::from_utf8_lossy(bytes))
-            .unwrap_or_else(|e| panic!("{what}: not JSON: {e}"));
-        doc.get("involve")
-            .and_then(involve_scene::json::Json::as_str)
-            .unwrap_or_else(|| panic!("{what}: no \"involve\""))
-            .to_string()
-    };
-    let all = shipped();
-    assert!(!all.is_empty(), "examples/ holds scenes");
-    for ex in &all {
-        let name = &ex.name;
-        for kind in ["iscene", "isim"] {
-            let file = format!("{}{name}.{kind}", ex.rel);
-            let container =
-                involve_container::Container::open(ex.dir.join(format!("{name}.{kind}"))).unwrap();
-            assert_eq!(
-                stamp(&file, &container.read("involve.json").unwrap()),
-                version,
-                "{file}'s manifest names another release: run tools/run_examples.sh (and pack the \
-                 scenes, CONTRIBUTING's \"The shipped examples\") with this version's binary"
-            );
-            if kind == "isim" {
-                let npz_path =
-                    scratch.join(format!("{}{name}-trajectory.npz", ex.rel.replace('/', "-")));
-                std::fs::write(&npz_path, container.read("trajectory.npz").unwrap()).unwrap();
-                let mut npz = involve_viewer::npz::Npz::open(&npz_path).unwrap();
-                let meta = npz.array("meta").unwrap().to_str().unwrap();
-                assert_eq!(
-                    stamp(&format!("{file}'s trajectory meta"), meta.as_bytes()),
-                    version,
-                    "{file}'s trajectory names another release: run tools/run_examples.sh"
-                );
-            }
-        }
-    }
-    let _ = std::fs::remove_dir_all(&scratch);
-}
-
-/// Rung E.4 (attempt 2): the rerun the docs give is the shipped run.
-/// `examples/README.md` and README's step 3 say to run a scene from inside
-/// the unpacked folder, `involve run NAME.iscene --force` over the shipped
-/// `.isim`, and that it writes the shipped run but for [`IGNORED`]; run
-/// from the folder above, as `involve run examples/NAME.iscene --force`,
-/// the scene's path is recorded as given, so they say that form names
-/// `examples/NAME.iscene` instead.  Both commands are run here literally,
-/// on a copy of the whole folder, so the words cannot drift from what the
-/// binary does (a verifier found the earlier words false for the
-/// parent-folder form).
-#[test]
-fn the_documented_rerun_of_an_example_is_its_shipped_run() {
-    let names = example_names();
-    assert!(!names.is_empty(), "examples/ holds scenes");
-    let d = tmp("examples-rerun");
-    let copy = d.join("examples");
-    std::fs::create_dir_all(&copy).unwrap();
-    // the folder's files (ladders/ is the next test's, run with each case's flags)
-    for f in listing(&examples_dir()) {
-        if examples_dir().join(&f).is_file() {
-            std::fs::copy(examples_dir().join(&f), copy.join(&f)).unwrap();
-        }
-    }
-    let scratch = d.join("scratch");
-    std::fs::create_dir_all(&scratch).unwrap();
-    for n in &names {
-        let (scene, isim) = (format!("{n}.iscene"), format!("{n}.isim"));
-        // Without --force the shipped run refuses the rerun (74), as both
-        // pages say, and leaves it as it was.
-        let o = bin()
-            .current_dir(&copy)
-            .args(["run", &scene])
-            .output()
-            .unwrap();
-        assert_eq!(o.status.code(), Some(74), "{n}: {}", text(&o));
-        // The form the docs give: from inside the folder, --force.
-        let o = bin()
-            .current_dir(&copy)
-            .args(["run", &scene, "--force"])
-            .output()
-            .unwrap();
-        assert!(
-            o.status.success(),
-            "involve run {scene} --force: {}",
-            text(&o)
-        );
-        assert!(
-            text(&o).contains(&format!("-> {isim}")),
-            "{n}: the line README's step 3 shows: {}",
-            text(&o)
-        );
-        let (shipped, rerun) = (
-            involve_container::Container::open(examples_dir().join(&isim)).unwrap(),
-            involve_container::Container::open(copy.join(&isim)).unwrap(),
-        );
-        assert_eq!(shipped.members(), rerun.members(), "{n}");
-        for m in shipped.members() {
-            let (a, b) = (shipped.read(m).unwrap(), rerun.read(m).unwrap());
-            assert!(
-                held(m, &a, &scratch) == held(m, &b, &scratch),
-                "{n}: `involve run {scene} --force` in examples/ is not the shipped run but for \
-                 {IGNORED}, as the docs say: {m} differs"
-            );
-        }
-        // The parent-folder form: the same frames and events, the scene
-        // named by the path given.
-        let o = bin()
-            .current_dir(&d)
-            .args(["run", &format!("examples/{scene}"), "--force"])
-            .output()
-            .unwrap();
-        assert!(o.status.success(), "{n}: {}", text(&o));
-        let parent = involve_container::Container::open(copy.join(&isim)).unwrap();
-        let summary = String::from_utf8(parent.read("summary.md").unwrap()).unwrap();
-        assert!(
-            summary.contains(&format!("- scene: examples/{scene}\n")),
-            "{n}: the parent-folder form names the scene as given: {summary}"
-        );
-        let shipped_summary = String::from_utf8(shipped.read("summary.md").unwrap()).unwrap();
-        assert_eq!(
-            involve_golden::masked_summary(&summary.replace(&format!("examples/{scene}"), &scene)),
-            involve_golden::masked_summary(&shipped_summary),
-            "{n}: the parent-folder form differs from the shipped run's summary.md only in the \
-             scene's path"
-        );
-        assert!(
-            parent.read("events.csv").unwrap() == shipped.read("events.csv").unwrap(),
-            "{n}: the same events"
-        );
-        assert!(
-            parent.read("trajectory.npz").unwrap() != shipped.read("trajectory.npz").unwrap(),
-            "{n}: the trajectory meta names the scene as given"
-        );
-    }
-    let _ = std::fs::remove_dir_all(&d);
-}
-
-/// Rung E.4: the masks hold what they say.  A run's manifest differing
-/// only in the version is held the same, in anything else it is not;
-/// summary.md differing in its wall time is held the same, in a count it
-/// is not.  (A mask that swallowed the whole member would pass the test
-/// above on any bytes.)
-#[test]
-fn the_example_runs_ignore_only_the_named_fields() {
-    let d = tmp("examples-masks");
-    let manifest = |v: &str, name: &str| {
-        format!(
-            "{{\n \"format\": \"isim\",\n \"version\": 1,\n \"name\": \"{name}\",\n \"involve\": \
-             \"{v}\",\n \"refused\": false\n}}\n"
-        )
-        .into_bytes()
-    };
-    let m = "involve.json";
-    assert_eq!(
-        held(m, &manifest("1.5.0", "hang"), &d),
-        held(m, &manifest("1.6.0", "hang"), &d)
-    );
-    assert_ne!(
-        held(m, &manifest("1.5.0", "hang"), &d),
-        held(m, &manifest("1.5.0", "drum"), &d)
-    );
-    let summary = |wall: &str, frames: u32| {
-        format!(
-            "- route checks: 0 (0.0 s CPU)\n- mode tendon: 3000 steps of 0.0001 s (0 halved), 4915 \
-             Newton iterations, {frames} frames\n- wall time {wall} s\n"
-        )
-        .into_bytes()
-    };
-    let s = "summary.md";
-    assert_eq!(
-        held(s, &summary("0.0", 61), &d),
-        held(s, &summary("0.3", 61), &d)
-    );
-    assert_ne!(
-        held(s, &summary("0.0", 61), &d),
-        held(s, &summary("0.0", 62), &d)
-    );
-    assert_ne!(held("events.csv", b"a", &d), held("events.csv", b"b", &d));
-    let _ = std::fs::remove_dir_all(&d);
-}
-
-/// Rung E.4: each committed run opens in the viewer without running it, as
-/// `examples/README.md` says (the words checked
-/// here, with the writer and the fields [`held`] ignores): `involve view
-/// examples/<name>.isim` serves it, `/api/runs` lists the one run with the
-/// frames its summary.md counts, and its first and last frames are served.
-/// Rung F.1: the ladder examples' runs too, `involve view
-/// examples/ladders/<case>.isim`, and the ladder section's words.
-#[test]
-fn every_committed_example_run_opens_in_the_viewer() {
-    let names = example_names();
-    assert!(!names.is_empty(), "examples/ holds scenes");
-    let flat = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
-    let read =
-        |f: &str| flat(&std::fs::read_to_string(involve_testkit::repo_root().join(f)).unwrap());
-    for (file, want) in [(
-        "examples/README.md",
-        vec![
-            "A run opens in the viewer without running anything",
-            "involve view examples/NAME.isim",
-            "cd examples involve run NAME.iscene --force",
-            "the same bytes but for its timing (summary.md's wall time and route-check CPU)",
-            "names the scene `examples/NAME.iscene`",
-            "`tools/run_examples.sh`",
-            "`involve.json`'s `\"involve\"`, summary.md's wall time and route-check CPU, \
-                 trajectory.npz's meta `\"involve\"`",
-            "involve view examples/ladders/CASE.isim",
-            "cd examples/ladders involve run CASE.iscene --force",
-            "ignoring the same fields",
-        ],
-    )] {
-        let text = read(file);
-        for w in want {
-            assert!(text.contains(&flat(w)), "{file} does not say: {w}");
-        }
-    }
-    for (ex, n) in shipped().iter().map(|ex| (ex, ex.name.clone())) {
-        let isim = ex.dir.join(format!("{n}.isim"));
-        let c = involve_container::Container::open(&isim).unwrap();
-        let summary = String::from_utf8(c.read("summary.md").unwrap()).unwrap();
-        let frames = involve_golden::Counts::of_summary(&summary)
-            .unwrap_or_else(|| panic!("{}{n}.isim: no counts in its summary.md", ex.rel))
-            .frames;
-        let v = serve(&[&"view", &isim, &"--no-browser"]);
-        let id = format!("0/{n}.isim");
-        assert!(
-            v.1.starts_with("Involve UI: http://127.0.0.1:"),
-            "{n}: {}",
-            v.1
-        );
-        assert!(v.1.contains(&format!("/?run=0%2F{n}.isim")), "{n}: {}", v.1);
-        let addr = addr_of(&v.1);
-        let (status, body) = get(&addr, "/api/runs");
-        assert!(status.contains("200"), "{n}: {status}");
-        let j = involve_scene::json::loads(&body).unwrap();
-        let Some(involve_scene::json::Json::Array(runs)) = j.get("runs") else {
-            panic!("{n}: {body}")
-        };
-        assert_eq!(runs.len(), 1, "{n}: one file, one run: {body}");
-        assert_eq!(
-            runs[0].get("id").and_then(|x| x.as_str()),
-            Some(id.as_str())
-        );
-        assert_eq!(
-            runs[0].get("name").and_then(|x| x.as_str()),
-            Some(n.as_str())
-        );
-        assert_eq!(
-            runs[0].get("frames"),
-            Some(&involve_scene::json::Json::Int(
-                i64::try_from(frames).unwrap()
-            )),
-            "{n}: the frames its summary.md counts"
-        );
-        let q = id.replace('/', "%2F");
-        for start in [0, frames - 1] {
-            let (status, _) = get(&addr, &format!("/api/frames?run={q}&start={start}&count=1"));
-            assert!(status.contains("200"), "{n}: frame {start}: {status}");
-        }
-        drop(v);
-    }
-}
-
 /// T1/stop as a loose scene with a top-level field the format does not
 /// have (kept and not read; inside `scenario` one is refused), packed as
 /// `d/x.iscene`: the scene item 4's tests run, its unknown field one the
@@ -2142,7 +1440,8 @@ fn a_run_without_an_override_records_the_scene_unchanged() {
 /// (`involve_container::write_run_entries`), and the file is byte for byte
 /// the one the writer before the copy gave: `write_run`, every member
 /// deflated anew from its content, which a loose scene's run still uses.
-/// For every `examples/*.iscene` run as `examples/` ships it, and for
+/// For every scene 1.27.0 shipped as `examples/*.iscene` (since rung AN.2
+/// packed here from its source, [`shipped_scene`]) run as it shipped, and for
 /// `stop.iscene` with a `--duration` that rewrites its `scene.json` (that
 /// member deflated anew, its meshes copied); each `.isim`'s scene members
 /// are the `.iscene`'s, byte for byte.  `crates/container/tests/format.rs`
@@ -2150,12 +1449,10 @@ fn a_run_without_an_override_records_the_scene_unchanged() {
 #[test]
 fn a_run_of_an_iscene_packs_what_the_deflating_writer_packs() {
     let d = tmp("copied-isim");
-    let mut runs: Vec<(String, Vec<String>)> = shipped()
-        .into_iter()
-        .filter(|ex| ex.rel == "examples/")
-        .map(|ex| (ex.name, ex.flags))
+    let mut runs: Vec<(String, Vec<String>)> = SHIPPED_SOURCES
+        .iter()
+        .map(|(n, _)| ((*n).to_string(), vec!["-q".to_string()]))
         .collect();
-    assert!(runs.len() > 1, "examples/ holds scenes: {runs:?}");
     let stop = "stop".to_string();
     assert!(runs.iter().any(|(n, _)| *n == stop), "{runs:?}");
     runs.push((
@@ -2165,8 +1462,7 @@ fn a_run_of_an_iscene_packs_what_the_deflating_writer_packs() {
     for (i, (n, flags)) in runs.iter().enumerate() {
         let at = d.join(format!("{i}-{n}"));
         std::fs::create_dir_all(&at).unwrap();
-        let scene = at.join(format!("{n}.iscene"));
-        std::fs::copy(examples_dir().join(format!("{n}.iscene")), &scene).unwrap();
+        let scene = shipped_scene(n, &at);
         let o = bin().arg("run").arg(&scene).args(flags).output().unwrap();
         let isim = at.join(format!("{n}.isim"));
         assert!(isim.is_file(), "{n} {flags:?}: {}", text(&o));
@@ -2249,8 +1545,13 @@ fn stored_deflate(data: &[u8]) -> Vec<u8> {
 #[test]
 fn a_run_of_an_iscene_copies_its_members_as_they_are_compressed() {
     let d = tmp("copied-raw");
-    let src = std::fs::read(examples_dir().join("stop.iscene")).unwrap();
-    let source = involve_container::Container::open(examples_dir().join("stop.iscene")).unwrap();
+    // packed into a folder of its own: the rewritten file below is
+    // `d/stop.iscene`, and `source` reads its members from this one after
+    let packed_at = d.join("source");
+    std::fs::create_dir_all(&packed_at).unwrap();
+    let stop_iscene = shipped_scene("stop", &packed_at);
+    let src = std::fs::read(&stop_iscene).unwrap();
+    let source = involve_container::Container::open(&stop_iscene).unwrap();
     let (mut zip, mut dir) = (Vec::new(), Vec::new());
     let mut cd_at = src.len() - 22;
     cd_at = u32::from_le_bytes(src[cd_at + 16..cd_at + 20].try_into().unwrap()) as usize;

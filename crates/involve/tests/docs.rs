@@ -5,10 +5,11 @@
 //!   writes from the scene crate's own tables, byte for byte
 //!   (`INVOLVE_WRITE_DOCS=1` rewrites it: `tools/gen_format_docs.sh`);
 //! - the format's defaults for the step are the solver's constants;
-//! - each of `examples/*.iscene` is its smoke scene packed by this binary
-//!   (`involve pack`, byte for byte), runs, and gives the smoke run's
-//!   events; or (rung J.8, 1.9.0) its docs example packed, which runs and
-//!   gives the events the example's `claims.json` lists;
+//! - each scene 1.27.0 shipped as `examples/*.iscene`, a smoke scene
+//!   packed by this binary (`involve pack`), runs, and gives the smoke
+//!   run's events; or (rung J.8, 1.9.0) its docs example packed, which runs
+//!   and gives the events the example's `claims.json` lists (since rung
+//!   AN.2 packed here alone: the committed folder is gone);
 //! - (rung D.1 of 1.2.1) `docs/viewer.md` and `docs/protocol.md` are
 //!   `ui/README.md`'s "Using the viewer" and `ui/PROTOCOL.md` copied in,
 //!   `docs/README.md` names every page of the folder, and
@@ -33,7 +34,7 @@ use involve_scene::format::{FIELDS, Need};
 
 const BIN: &str = env!("CARGO_BIN_EXE_involve");
 
-/// The examples: (name, the smoke run it is packed from).
+/// The examples 1.27.0 shipped packed: (name, the smoke run it is packed from).
 const EXAMPLES: [(&str, &str); 5] = [
     ("capstan", "T1/capstan_180_mu0.3_x1.01"),
     ("drum", "T1/drum_p1.2mm"),
@@ -228,33 +229,15 @@ fn event_rows(csv: &[u8]) -> Vec<String> {
         .collect()
 }
 
-/// Each of `examples/*.iscene` is `involve pack` of its source by this
-/// binary, byte for byte (the parity of the shipped example with the scene
-/// it ships: a smoke scene, or since rung J.8 a docs example), runs from
-/// the folder it is in, and gives its source's events: the smoke run's
-/// `events.csv`, or the docs example's `claims.json` list.
+/// Each scene 1.27.0 shipped as `examples/<name>.iscene`, packed by this
+/// binary from its source (a smoke scene, or since rung J.8 a docs
+/// example), runs from the folder it is in and gives its source's events:
+/// the smoke run's `events.csv`, or the docs example's `claims.json` list.
+/// Until rung AN.2 the committed file was also held to be that pack byte
+/// for byte; the folder is gone, and the release's examples asset is built
+/// from the sources (`files.rs`, `the_examples_asset_is_built_from_its_sources`).
 #[test]
-fn the_examples_are_the_smoke_scenes_packed_and_run() {
-    let ex = root().join("examples");
-    let mut found: Vec<String> = std::fs::read_dir(&ex)
-        .unwrap()
-        .filter_map(|e| {
-            let p = e.unwrap().path();
-            (p.extension().is_some_and(|x| x == "iscene"))
-                .then(|| p.file_stem().unwrap().to_string_lossy().into_owned())
-        })
-        .collect();
-    found.sort();
-    let mut want: Vec<String> = EXAMPLES
-        .iter()
-        .chain(&DOCS_EXAMPLES)
-        .map(|(n, _)| (*n).to_string())
-        .collect();
-    want.sort();
-    assert_eq!(
-        found, want,
-        "examples/ holds the five smoke examples and the docs examples packed"
-    );
+fn the_shipped_scenes_packed_run_and_give_their_sources_events() {
     let tmp = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "examples");
     // (name, its source folder, the source as the message names it, its events)
     let mut sources: Vec<(&str, PathBuf, String, Vec<String>)> = Vec::new();
@@ -277,13 +260,7 @@ fn the_examples_are_the_smoke_scenes_packed_and_run() {
         sources.push((name, src, format!("docs/examples/{folder}"), events));
     }
     for (name, src, what, events) in &sources {
-        let file = ex.join(format!("{name}.iscene"));
-        let size = std::fs::metadata(&file).unwrap().len();
-        assert!(
-            size < 100_000,
-            "{name}.iscene is {size} bytes: an example is small"
-        );
-        // packed by this binary from its source, byte for byte
+        // packed by this binary from its source
         let packed = tmp.join(format!("{name}.iscene"));
         let o = run(&[
             &"pack",
@@ -294,17 +271,11 @@ fn the_examples_are_the_smoke_scenes_packed_and_run() {
             name,
         ]);
         ok(&o, "pack");
-        assert!(
-            std::fs::read(&packed).unwrap() == std::fs::read(&file).unwrap(),
-            "examples/{name}.iscene is not `involve pack` of {what}'s scene.json with \
-             `--name {name}` by this binary: pack it again (CONTRIBUTING.md, \"The shipped \
-             examples\")"
-        );
         // runs from the folder it is in, its .isim beside it, and gives
         // its source's events
         let at = tmp.join(name);
         std::fs::create_dir_all(&at).unwrap();
-        std::fs::copy(&file, at.join(format!("{name}.iscene"))).unwrap();
+        std::fs::copy(&packed, at.join(format!("{name}.iscene"))).unwrap();
         let o = Command::new(BIN)
             .current_dir(&at)
             .args(["run", &format!("{name}.iscene"), "-q"])
