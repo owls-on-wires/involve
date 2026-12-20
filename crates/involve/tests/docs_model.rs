@@ -763,7 +763,7 @@ fn drum(rate: f64, wound: f64) -> String {
 
 /// A 0.2 kg block on a level slide along x pushed by 1 N, with the joint
 /// entries `joints` and the friction table `friction`; a slack cord, since
-/// a tendon scene has one.
+/// a tendon scene had one before 2.0.0 (rung AN.4).
 fn block(joints: &str, friction: &str) -> String {
     format!(
         r#"{{"involve_scene": 3, "friction": {friction},
