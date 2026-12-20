@@ -238,12 +238,7 @@ pub fn seeds() -> &'static [(PathBuf, Json)] {
             "T2/r4_broken",
         ] {
             let f = golden().join(run).join("scene.json");
-            let Ok(text) = std::fs::read_to_string(&f) else {
-                continue;
-            };
-            if let Ok(doc) = json::loads(&text) {
-                out.push((f, doc));
-            }
+            out.push((f.clone(), seed_doc(&f)));
         }
         // rung E.3 (1.6.0): springs, one to the world and one between two
         // bodies, so an edit reaches the springs' reader and their lay; rung
@@ -280,13 +275,37 @@ pub fn seeds() -> &'static [(PathBuf, Json)] {
             ladders().join("damper_terminal/scene.json"),
             ladders().join("bumper_settle/scene.json"),
             golden().join("../../crates/scene/tests/fixtures/forces_scene.json"),
+            // rung AN.4 (2.0.0's item 3): scenes with no cord, an arm on its angle table with
+            // `tendons.cables` empty and a spring pendulum with it left out, so an edit reaches
+            // the cordless reader and its refusal of bodies alone
+            ladders().join("cordless_driven_arm/scene.json"),
+            ladders().join("cordless_spring_pendulum/scene.json"),
         ] {
-            if let Ok(Ok(doc)) = std::fs::read_to_string(&f).map(|t| json::loads(&t)) {
-                out.push((f, doc));
-            }
+            let doc = seed_doc(&f);
+            out.push((f, doc));
         }
         out
     })
+}
+
+/// A seed scene's document, or the mutation target refuses to start naming
+/// the file (AN.3's verifier's note 8: until rung AN.4 a seed that did not
+/// read was skipped, so a moved or broken scene dropped out of the seeds
+/// with no word).
+///
+/// # Panics
+///
+/// The file cannot be read or is not JSON.
+fn seed_doc(f: &Path) -> Json {
+    #[expect(
+        clippy::panic,
+        reason = "a mutation target without one of its seed scenes must not start: stop at once, naming it"
+    )]
+    let doc = std::fs::read_to_string(f)
+        .map_err(|e| e.to_string())
+        .and_then(|t| json::loads(&t).map_err(|e| e.to_string()))
+        .unwrap_or_else(|e| panic!("the fuzz seed scene {}: {e}", f.display()));
+    doc
 }
 
 /// One step of a path into a document.
@@ -572,8 +591,16 @@ pub fn app_root() -> &'static Path {
             }
             seed_copy_dir(&smoke().join("T1").join(run), &dst);
         }
+        // packed or the root refuses to start, naming the run (AN.3's verifier's note 8: until
+        // rung AN.4 a pack that failed was dropped with no word)
         for (run, file) in [("stop", "stop.isim"), ("faults", "faults.iscene")] {
-            let _ = involve_container::pack(&root.join(run), &root.join(file), None);
+            #[expect(
+                clippy::panic,
+                reason = "a root without one of its packed seeds must not start: stop at once, naming it"
+            )]
+            if let Err(e) = involve_container::pack(&root.join(run), &root.join(file), None) {
+                panic!("the fuzz root's packed seed {file} from {run}: {e}");
+            }
         }
         // the springs' scenes alone (rung E.3, 1.6.0): `/api/nodes?springs=1`
         // lays each, and every spring scene of the ladder is one of them

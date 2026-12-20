@@ -66,7 +66,17 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
             let _ = j.json(0, usize::MAX, rates.as_ref());
             let _ = j.per_frame();
         }
-        let spring = SPRING.get_or_init(|| Scene::load(involve_fuzz::spring_scene()).ok());
+        // the spring's scene reads or the target refuses to start, naming it (AN.3's verifier's
+        // note 8: until rung AN.4 a scene that stopped loading dropped the spring with no word)
+        let spring = SPRING.get_or_init(|| {
+            let f = involve_fuzz::spring_scene();
+            #[expect(
+                clippy::panic,
+                reason = "the target without its spring scene must not start: stop at once, naming it"
+            )]
+            let s = Scene::load(&f).unwrap_or_else(|e| panic!("the fuzz seed scene {}: {e}", f.display()));
+            Some(s)
+        });
         for sc in [Some(sc), spring.as_ref()].into_iter().flatten() {
             if let Ok(s) =
                 Springs::read(Src::Bytes(bytes.clone()), Path::new("fuzz.npz"), sc, frames)
