@@ -728,7 +728,8 @@ fuzz/               the fuzz targets, their corpus and the crash-class register 
 tests/golden/       the golden runs' scenes and meshes; smoke/ the fast tier's eight runs' frozen
                     outputs, each run's scene the golden run's of its name (T1/spring's its own)
 tests/cases/        the ladder's cases
-tests/fixtures/     the files one test each reads: fit/ the fit ladder's cases; format/ a scene
+tests/fixtures/     the files one test each reads: fit/ the fit ladder's cases; chain/ the serial-chain
+                    scenes (viewer/tests/chain.rs, the solver's TWO_LINK); format/ a scene
                     holding every field of the format (the format reference's test); scale/
                     the scale ladder's measurements and its two counters; npz_variants/
                     trajectories other tools wrote, the viewer's tolerant reading
