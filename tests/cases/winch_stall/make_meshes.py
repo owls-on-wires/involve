@@ -23,23 +23,19 @@ The boxes: frame.stl, the pad the load stops under, its underside the
 Frame's `stop` face; load.stl, the load, its top the Load's `top` face.
 Each lies GAP beside the cord's line (y = -r), not on it, so the cord runs
 through neither (docs/model.md, "Stops"); the faces' points, written into
-scene.json, are each box's middle."""
+scene.json, are each box's middle.
+
+Since rung AN.7 (2.0.0) it reads and writes scene.json in the scene
+format's version 19 (the cord at the top level, `cords`), setting the three
+values in the document and writing it as Involve's writer writes it
+(indented by one, no newline at the end), where it once replaced them in
+the hand-laid text of the format's versions 1 to 18; the derivation is
+unchanged, so the file is the bytes `involve migrate` made of it in rung
+AN.6."""
 
 import json
 import math
 import os
-import re
-import sys
-
-# Rung AN.6 (2.0.0): the scenes this script wrote or read were rewritten by
-# `involve migrate` as the scene format's version 19 in the one rewrite of the
-# repository's scenes, and this script still speaks the layout of versions 1
-# to 18 (`tendons`, `scenario.stops`, `solver.mode`).  It refuses to run until
-# it is ported to version 19 (the record's deferred list), rather than write
-# scenes the binary refuses or fail half-way on one it can no longer read.
-sys.exit(f"{__file__}: written for the scene format's versions 1 to 18; since rung AN.6 its "
-         "scenes are version 19, so port it to version 19 before running it")
-
 
 DIR = os.path.dirname(os.path.abspath(__file__))
 SCENE = os.path.join(DIR, "scene.json")
@@ -51,10 +47,9 @@ R = 0.008
 GAP, WIDE, HALF_X = 0.004, 0.02, 0.01
 
 with open(SCENE) as f:
-    text = f.read()
-scene = json.loads(text)
+    scene = json.load(f)
 bodies = {b["name"]: b for b in scene["bodies"]}
-cable = scene["tendons"]["cables"][0]
+cable = scene["cords"][0]
 drum, end = cable["nodes"]
 ea = cable["EA"]
 pitch = drum["pitch"]
@@ -64,7 +59,7 @@ torque = motor["stall_torque"] * abs(motor["duty"][0][1])
 assert all(row[1] == motor["duty"][0][1] for row in motor["duty"]), "a constant duty"
 assert drum["axis"] == [1, 0, 0] and drum["ref"] == [0, 0, 1] and drum["point"] == [0, 0, 0]
 assert "anchor" not in drum and "z" not in drum
-assert bodies["Load"]["axis"] == [0, 0, 1] and "position" not in bodies["Load"]
+assert bodies["Load"]["axis"] == [0, 0, 1] and bodies["Load"]["position"] == [0, 0, 0]
 
 cz = pitch / (2 * math.pi)
 r = math.sqrt(R * R - cz * cz)
@@ -92,28 +87,14 @@ else:
     raise SystemExit("the end's place did not settle")
 
 
-def put(pattern, value, text):
-    out, n = re.subn(pattern, value, text)
-    assert n == 1, pattern
-    return out
-
-
-text = put(r'"radius": [-0-9.e]+', f'"radius": {r!r}', text)
-text = put(
-    r'("type": "end", "body": "Load", "point": )\[[^]]*\]',
-    rf"\g<1>[{x!r}, {-r!r}, 0]",
-    text,
-)
+drum["radius"] = r
+end["point"] = [x, -r, 0]
 Y0 = -r + GAP
 for body in ("Frame", "Load"):
     g = faces[body]
-    text = put(
-        rf'("name": "{g["name"]}", "point": )\[[^]]*\]',
-        rf"\g<1>[0, {Y0 + WIDE / 2!r}, {g['point'][2]!r}]",
-        text,
-    )
+    g["point"] = [0, Y0 + WIDE / 2, g["point"][2]]
 with open(SCENE, "w") as f:
-    f.write(text)
+    json.dump(scene, f, indent=1)
 
 
 def box(path, lo, hi):
