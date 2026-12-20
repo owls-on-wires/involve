@@ -76,6 +76,14 @@ quantity, a row a frame, and a `meta` JSON naming the columns.
 | `friction` | F x rows | each joint friction row's force (N, N m), on a coordinate a drive gives the slip's at its given rate, against it (since 1.21.1; 0 before, and 0 at a given rate of exactly 0, a `noback`'s hold); `meta.friction` (`body\|parent`; a row of a joint of more than one coordinate `body:coordinate\|`, one a coordinate, since 1.19.0) |
 | `energy` | F x 8 | the energy record (J), `meta.energy` names its columns: `in` (work done by the drives, gravity and the loads), `node` (dissipated by friction at vias and wraps, the cord's drag where it slides over a node, `solver.node_drag`, included; a joint's own `drag` is in `slide`; never negative), `damp` (in the cords' damping, with the stored energy a damped cord carries over its nodes), `slide` (at the joints: their friction, a driven joint's included since 1.21.1, and a coupling's mesh loss, `coupling_loss` below), `kinetic`, `elastic`, `start` (kinetic plus elastic at t = 0), and `balance` = in - (kinetic + elastic - start) - dissipated, which a good step keeps near 0 |
 
+A scene with no cord (since 2.0.0: `tendons.cables` empty or left out)
+writes every cord table all the same, with a row a frame and no column:
+`tension`, `length`, `rest`, `theta`, `s`, `slide` and `wound` are F x 0,
+and `meta.segments`, `meta.nodes`, `meta.inner_nodes` and `meta.drums`
+are empty lists; trajectory.npz's cord arrays (`x`, `tension`, `ctype`,
+`cbody`, `reaction`, `bb_depth_end`) are F x 0 (x 3) the same way, and
+summary.md says `no cords`.
+
 A body on a joint of more than one coordinate (since 1.19.0) has that
 many adjacent columns in `q`, `v` and `drive`, in its joint's order, and
 `meta.dofs` repeats its name once a column (so looking a body up by name
@@ -696,7 +704,8 @@ steps halved or
 split in a run with a lossy coupling (only when there were any: `N steps
 halved or split with a lossy coupling: its coupling_loss booked at the
 step's end force over the whole step`), the wall time, the
-energy balance, the
+energy balance, for a scene with no cord (since 2.0.0) the line `no cords
+(the scene has none; tendon.npz's cord tables are empty)`, the
 deepest a route went through a part (`inf mm`: more than 4 cord radii
 inside it, past what the check measures; see `events.csv`) - then the
 events grouped by monitor.

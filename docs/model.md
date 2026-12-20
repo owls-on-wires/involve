@@ -515,10 +515,15 @@ share), `the_gimbals_level_tilt_and_holding_torque_are_derived_from_its_scene`.
 
 ## Cords
 
-The tendon mode needs at least one cord: a scene without one is refused
-(65). A mechanism with no cord (an arm its drives hold) carries one
-between two fixed bodies, an `end` on each: nothing it touches moves,
-so it changes nothing.
+A scene may have no cord (since rung AN.4): `tendons.cables` empty or
+left out reads when the scene has a drive or another element (a joint
+entry, a spring, a coupling, a pin, a slot, a law, a force law, a stop,
+a contact or a load), and steps as the same scene with a slack cord
+between two fixed bodies did, the stay that such a mechanism carried
+until then: nothing such a cord touches moves, so it changed nothing.
+Bodies alone, nothing driving, joining or loading them, are refused
+(65). A run with no cord writes tendon.npz's cord tables with no column
+and summary.md's line "no cords" (`outputs.md`).
 
 A cord (`tendons.cables[]`) is a route of nodes, first to last. A route
 of n nodes has n - 1 segments; segment k runs from node k to node k + 1.
@@ -762,7 +767,13 @@ length), `an_open_cord_slipping_on_a_turning_wrap_runs_its_segment_out`
 r1 / r2 to a millionth);
 `a_damped_cords_ratio_damps_only_the_motion_that_stretches_it` (the same damped cord along a ringing mass's motion and across it);
 `random_scenes_keep_the_invariants` (full tier: every
-generated belt's rest length and circle of `s` at every frame).
+generated belt's rest length and circle of `s` at every frame);
+no cord: `every_ladder_case_holds` on `tests/cases/cordless_driven_arm`
+(the arm's angle the table's at every frame, its drive holding its
+weight) and `tests/cases/cordless_spring_pendulum` (its period from its inertia
+and its spring's stiffness), `a_cordless_run_writes_empty_cord_tables_and_says_no_cords`,
+`a_lid_without_its_stay_runs_to_the_bit_of_the_lid_with_it` (the stay
+changed nothing).
 
 ## Nodes
 

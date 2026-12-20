@@ -4143,3 +4143,158 @@ fn a_stall_without_a_current_line_writes_no_current_key() {
     println!("a current line: {}", csv[0]);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// ---- rung AN.4 (2.0.0's item 3): a run with no cord ----
+
+/// summary.md's line for a run with no cord, read from the output crate's
+/// `NO_CORDS` (this crate does not depend on it: one text, read where it is).
+fn no_cords_line() -> String {
+    let src =
+        std::fs::read_to_string(involve_testkit::repo_root().join("crates/output/src/tendon.rs"))
+            .unwrap();
+    let head = "pub const NO_CORDS: &str = \"";
+    let at = src.find(head).expect("tendon.rs: NO_CORDS") + head.len();
+    src[at..at + src[at..].find("\";").unwrap()].to_string()
+}
+
+/// Rung AN.4 (2.0.0's item 3): a run of a scene with no cord, the two
+/// forms the reader takes (`cordless_driven_arm`'s empty `tendons.cables`,
+/// `cordless_spring_pendulum`'s left out), writes tendon.npz's cord tables
+/// with a row a frame and no column (`tension`, `length` and `rest` a
+/// segment's, `theta` a node's, `s` and `slide` an inner node's, `wound` a
+/// drum's: `docs/outputs.md`'s table), their meta lists empty, and
+/// trajectory.npz's cord points (`x`) and tensions the same; summary.md
+/// says "no cords" once.
+#[test]
+fn a_cordless_run_writes_empty_cord_tables_and_says_no_cords() {
+    let line = format!("- {}", no_cords_line());
+    // the page quotes the line as the code writes it
+    let squash = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+    let page = squash(
+        &std::fs::read_to_string(involve_testkit::repo_root().join("docs/outputs.md")).unwrap(),
+    );
+    assert!(
+        page.contains(&format!("`{}`", no_cords_line())),
+        "docs/outputs.md quotes summary.md's line {:?}",
+        no_cords_line()
+    );
+    let cord_tables = [
+        ("tension", "segments"),
+        ("length", "segments"),
+        ("rest", "segments"),
+        ("theta", "nodes"),
+        ("s", "inner_nodes"),
+        ("slide", "inner_nodes"),
+        ("wound", "drums"),
+    ];
+    for case in ["cordless_driven_arm", "cordless_spring_pendulum"] {
+        let out = scratch(&format!("cordless-{case}"));
+        run_unchecked(&case_scene(case), &out);
+        let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
+        let frames = npz_col(&mut z, "t").0[0];
+        assert!(frames > 1, "{case}: frames");
+        assert_eq!(
+            npz_col(&mut z, "q").0,
+            [frames, 1],
+            "{case}: one coordinate"
+        );
+        let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
+        for (array, key) in cord_tables {
+            let (shape, values) = npz_col(&mut z, array);
+            assert_eq!(shape, [frames, 0], "{case}: {array}");
+            assert!(values.is_empty(), "{case}: {array}");
+            assert_eq!(
+                meta.get(key),
+                Some(&Json::Array(Vec::new())),
+                "{case}: meta.{key}"
+            );
+        }
+        let mut tr = involve_viewer::npz::Npz::open(&out.join("trajectory.npz")).unwrap();
+        assert_eq!(
+            npz_col(&mut tr, "x").0,
+            [frames, 0, 3],
+            "{case}: trajectory x"
+        );
+        assert_eq!(
+            npz_col(&mut tr, "tension").0,
+            [frames, 0],
+            "{case}: trajectory tension"
+        );
+        let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
+        assert_eq!(
+            summary.lines().filter(|l| *l == line).count(),
+            1,
+            "{case}: summary.md says {line:?} once:\n{summary}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(out.join("events.csv"))
+                .unwrap()
+                .lines()
+                .collect::<Vec<_>>(),
+            ["time,kind,where,value"],
+            "{case}: no events"
+        );
+        let _ = std::fs::remove_dir_all(&out);
+    }
+}
+
+/// Rung AN.4 (2.0.0's item 3): `torsion_swing`, a lid on its joint spring
+/// carrying the slack stay between two fixed bodies a scene needed until
+/// AN.4, and the same lid with the stay and the stay's `Anchor` taken off,
+/// run to the bit of each other's coordinates, rates, drive, spring moment
+/// and energy record: the stay changed nothing (`docs/model.md`, "Cords"),
+/// and the run without it says "no cords" where the stay's does not.
+#[test]
+fn a_lid_without_its_stay_runs_to_the_bit_of_the_lid_with_it() {
+    let line = format!("- {}", no_cords_line());
+    let with = scratch("cordless-stayed");
+    run_unchecked(&case_scene("torsion_swing"), &with);
+    let summary = std::fs::read_to_string(with.join("summary.md")).unwrap();
+    assert!(!summary.contains(&line), "a run with a cord: {summary}");
+    let mut sc = loads(&std::fs::read_to_string(case_scene("torsion_swing")).unwrap()).unwrap();
+    let Json::Object(top) = &mut sc else { panic!() };
+    for (k, v) in top.iter_mut() {
+        match (k.as_str(), v) {
+            ("bodies", Json::Array(bs)) => {
+                let n = bs.len();
+                bs.retain(|b| b.get("name").and_then(Json::as_str) != Some("Anchor"));
+                assert_eq!(bs.len(), n - 1, "torsion_swing's stay's Anchor");
+            }
+            ("tendons", Json::Object(t)) => {
+                let n = t.len();
+                t.retain(|(k, _)| k != "cables");
+                assert_eq!(t.len(), n - 1, "torsion_swing's stay");
+            }
+            _ => {}
+        }
+    }
+    let without = scratch("cordless-unstayed");
+    std::fs::create_dir_all(&without).unwrap();
+    let bare = without.join("scene.json");
+    std::fs::write(
+        &bare,
+        involve_scene::json::dumps(&sc, &involve_scene::json::DumpOptions::scene()),
+    )
+    .unwrap();
+    let out = without.join("out");
+    run_unchecked(&bare, &out);
+    let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
+    assert!(
+        summary.contains(&line),
+        "the run without the stay: {summary}"
+    );
+    let mut a = involve_viewer::npz::Npz::open(&with.join("tendon.npz")).unwrap();
+    let mut b = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
+    for k in ["t", "q", "v", "drive", "joint_spring_moment", "energy"] {
+        let (x, y) = (npz_col(&mut a, k), npz_col(&mut b, k));
+        assert_eq!(x.0, y.0, "{k}: shape");
+        assert!(
+            x.1.iter()
+                .zip(&y.1)
+                .all(|(p, q)| p.to_bits() == q.to_bits()),
+            "{k}: the stay's run and the run without it differ"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&with);
+    let _ = std::fs::remove_dir_all(&without);
+}

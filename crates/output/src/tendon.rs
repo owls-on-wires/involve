@@ -504,6 +504,11 @@ pub struct RouteNotes<'a> {
     pub worst: &'a std::collections::BTreeMap<(String, usize, String), f64>,
 }
 
+/// summary.md's line for a run of a scene with no cord (rung AN.4, 2.0.0's
+/// item 3): tendon.npz's cord tables are then written with no column, and
+/// this says why they are empty.
+pub const NO_CORDS: &str = "no cords (the scene has none; tendon.npz's cord tables are empty)";
+
 /// summary.md's notes for a tendon run (`run_tendon`'s `notes`, in its
 /// words): the scene, the span checks and their time, the steps, halvings,
 /// Newton iterations and frames, the wall time, the energy accounts, each
@@ -542,6 +547,12 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
                 .join(", ")
         ),
     ];
+    // a scene with no cord (rung AN.4, 2.0.0's item 3): said, after the energy line so every
+    // line placed by index above keeps its place, and only then, so a run with a cord (every
+    // golden run) writes the lines it always did
+    if sol.model.cables.is_empty() {
+        notes.push(NO_CORDS.to_string());
+    }
     // steps accepted at float64's floor (rung M.4a; since rung S.3 at the halving's floor or on a
     // step a damped cord's stiffness sets, and since rung H.3 in a step the rescue solved at any
     // depth, so the line no longer says "at the smallest step size"): said only when there were any, so a run with none (every golden run) writes the
