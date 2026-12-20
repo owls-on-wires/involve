@@ -26,6 +26,17 @@ edits to these and the twin's pin to its closure.
 import json
 import os
 import shutil
+import sys
+
+# Rung AN.6 (2.0.0): the scenes this script wrote or read were rewritten by
+# `involve migrate` as the scene format's version 19 in the one rewrite of the
+# repository's scenes, and this script still speaks the layout of versions 1
+# to 18 (`tendons`, `scenario.stops`, `solver.mode`).  It refuses to run until
+# it is ported to version 19 (the record's deferred list), rather than write
+# scenes the binary refuses or fail half-way on one it can no longer read.
+sys.exit(f"{__file__}: written for the scene format's versions 1 to 18; since rung AN.6 its "
+         "scenes are version 19, so port it to version 19 before running it")
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 

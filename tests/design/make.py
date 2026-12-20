@@ -18,6 +18,14 @@ every pose of the stroke unless a drive moves it), the parts as boxes, no
 gravity unless the fixture is about gravity.  Each threshold the fixture
 straddles is the check's own (crates/design): a number here is the
 threshold plus or less a step, the step stated beside it.
+
+Since rung AN.6 (2.0.0) the committed scenes are this script's output as
+`involve migrate` rewrote it in the one rewrite of the repository's
+scenes: the scene format's version 19, where this script writes the
+layout of versions 1 to 18 (`tendons`, the particle solver's fields) and
+reads the ladder's cases in it.  It refuses to run until it is ported to
+version 19 (the record's deferred list), rather than write scenes the
+binary refuses, or fail half-way on a case it can no longer read.
 """
 
 import copy
@@ -635,6 +643,9 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.exit("tests/design/make.py writes the scene format's layout of versions 1 to 18; "
+             "since rung AN.6 its scenes are version 19 (involve migrate), so port the "
+             "script to version 19 before running it (the module docstring says why)")
     if sys.argv[1:] == ["loops"]:
         loops()
     elif sys.argv[1:] == ["contacts"]:

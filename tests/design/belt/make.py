@@ -26,6 +26,17 @@ writes the scenes beside it and `fixtures.json`; no test runs it.
 import json
 import math
 import os
+import sys
+
+# Rung AN.6 (2.0.0): the scenes this script wrote or read were rewritten by
+# `involve migrate` as the scene format's version 19 in the one rewrite of the
+# repository's scenes, and this script still speaks the layout of versions 1
+# to 18 (`tendons`, `scenario.stops`, `solver.mode`).  It refuses to run until
+# it is ported to version 19 (the record's deferred list), rather than write
+# scenes the binary refuses or fail half-way on one it can no longer read.
+sys.exit(f"{__file__}: written for the scene format's versions 1 to 18; since rung AN.6 its "
+         "scenes are version 19, so port it to version 19 before running it")
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 R1, R2, C, MU, T0, SF = 0.01, 0.025, 0.08, 0.3, 10.0, 2.0
