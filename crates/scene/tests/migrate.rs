@@ -734,3 +734,81 @@ fn version_19_refuses_the_old_layout_by_name_and_names_its_own_paths() {
     assert!(old.to_json().contains("\"involve_scene\": 19"));
     assert_eq!(involve_scene::legacy::version(&old), Some(3));
 }
+
+/// A corpus file's name for `text`: its SHA-256's first 40 hex digits, as
+/// the scene reader's corpus names its seeds (`refusals.rs`).
+fn corpus_name(text: &str) -> String {
+    let mut h = involve_testkit::Sha256::default();
+    h.update(text.as_bytes());
+    h.hex()[..40].to_string()
+}
+
+/// The `migrate` fuzz target's seeds (rung AN.5): a scene of each old
+/// version, 1 to 18, each one the old reader reads.  A version some scene
+/// of the repository states is seeded with the first such scene (by path);
+/// a version none states (18, the strict setting's, is given only in
+/// memory by `strict.rs`) with `every_field.json`, every field of the old
+/// format, stating it.  Beside them `every_field.json` itself (every
+/// particle field and the differing step settings) and `17-latch` (a stay
+/// and its `Anchor`).  Each is in `fuzz/corpus/migrate/`
+/// (`INVOLVE_WRITE_CORPUS=1` writes a missing one), so the fuzzer starts
+/// from every version the migration reads.
+#[test]
+fn the_migrate_fuzz_corpus_holds_a_scene_of_each_old_version() {
+    let write = std::env::var_os("INVOLVE_WRITE_CORPUS").is_some();
+    let corpus = root().join("fuzz/corpus/migrate");
+    if write {
+        std::fs::create_dir_all(&corpus).unwrap();
+    }
+    let every_field = root().join("tests/fixtures/format/every_field.json");
+    let base = std::fs::read_to_string(&every_field).unwrap();
+    let mut seeds: Vec<(String, String)> = Vec::new();
+    for v in involve_scene::READ_VERSIONS {
+        let stated = scenes()
+            .iter()
+            .find(|(_, d, _)| matches!(d.get("involve_scene"), Some(Json::Int(x)) if *x == v));
+        let (what, text) = if let Some((file, _, _)) = stated {
+            (
+                format!("version {v}: {file}"),
+                std::fs::read_to_string(root().join(file)).unwrap(),
+            )
+        } else {
+            let mut d = json::loads(&base).unwrap();
+            if let Json::Object(kv) = &mut d {
+                kv[0].1 = Json::Int(v);
+            }
+            (
+                format!("version {v}: every_field.json stating it"),
+                json::dumps(&d, &json::DumpOptions::scene()),
+            )
+        };
+        let d = json::loads(&text).unwrap();
+        assert!(
+            involve_scene::legacy::read(&d, None).is_ok(),
+            "{what}: the old reader refuses it"
+        );
+        seeds.push((what, text));
+    }
+    seeds.push(("every_field.json".into(), base));
+    seeds.push((
+        "17-latch".into(),
+        std::fs::read_to_string(root().join("docs/examples/17-latch/scene.json")).unwrap(),
+    ));
+    let mut missing = Vec::new();
+    for (what, t) in &seeds {
+        let p = corpus.join(corpus_name(t));
+        if write && !p.exists() {
+            std::fs::write(&p, t).unwrap();
+        }
+        if std::fs::read_to_string(&p).unwrap_or_default() == *t {
+            println!("{what}: {}", p.display());
+        } else {
+            missing.push(format!(
+                "{what}: not in {} (INVOLVE_WRITE_CORPUS=1 writes it)",
+                p.display()
+            ));
+        }
+    }
+    assert!(missing.is_empty(), "{}", missing.join("\n"));
+    assert_eq!(seeds.len(), involve_scene::READ_VERSIONS.len() + 2);
+}

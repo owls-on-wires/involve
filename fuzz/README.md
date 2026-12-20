@@ -13,7 +13,7 @@ it belongs to as well as here.
 
 ## The targets
 
-Fifteen targets, one file each under `fuzz/fuzz_targets/`, their corpora
+Sixteen targets, one file each under `fuzz/fuzz_targets/`, their corpora
 committed under `fuzz/corpus/<target>/`.
 
 | Target | Reader | Input |
@@ -33,6 +33,7 @@ committed under `fuzz/corpus/<target>/`.
 | `http` | `involve serve`'s HTTP layer (`tiny_http`'s parser, the URL split, the headers it reads) over a socket | arbitrary bytes; an answer and a close within 5 s |
 | `export_args` | `involve export`'s `parse_args` and `parse_frames` (a range is within the run or refused naming `--frames`) and `csv_number` (every finite double reads back to itself, a value not finite is an empty cell) | arbitrary text (the arguments NUL-separated); each 8 bytes as a double |
 | `limits` | `/proc/self/limits`' reader, `involve_output::address::parse_limits`: the address-space limit `involve run` and `involve check` hold their reckoning to | arbitrary text |
+| `migrate` | `involve migrate`'s migration, `involve_scene::migrate` (since rung AN.5): the scene read by its version's reader (the old reader, `involve_scene::legacy`, for 1 to 18), written in version 19's layout, the stays and their anchors dropped; its text must read, and migrating it again must give the same bytes and record no change | arbitrary text, seeded with a scene of each old version, 1 to 18, `every_field.json` and `17-latch` (a stay and its `Anchor`) (`crates/scene/tests/migrate.rs`'s `the_migrate_fuzz_corpus_holds_a_scene_of_each_old_version`) |
 
 IVF1 has no decoder in Involve (the web app decodes it); its encoder is
 reached through `npz`, `container` and `api`.  The `api` and `http`
