@@ -93,12 +93,50 @@ cargo +nightly-2025-12-04 fuzz tmin npz fuzz/artifacts/npz/crash-...
 `fuzz/corpus/<target>/` is committed: seeded from the smoke subset (its
 scenes, meshes, npz files, events, containers packed from its runs), the
 scene crate's fixtures, IVM1 buffers the server wrote for the smoke
-meshes and a few HTTP requests, then grown by the fuzzing and minimised
-before each commit:
+meshes and a few HTTP requests, then grown by the fuzzing.  Before a
+corpus is committed, it is minimised:
 
 ```
-cargo +nightly-2025-12-04 fuzz cmin <target> fuzz/corpus/<target>
+nix-shell -p rustup cargo-fuzz --run 'tools/fuzz.sh --cmin'            # every target
+nix-shell -p rustup cargo-fuzz --run 'tools/fuzz.sh --cmin npz stl'    # some
 ```
+
+For each target the script:
+
+1. counts the corpus's files and bytes;
+2. lists the lines of Involve's own sources that `cargo fuzz coverage`
+   covers over it.  These are the workspace's and `vendor/`'s lines; the
+   registry crates and std are left out.  It needs the toolchain's
+   `llvm-tools-preview` component: `rustup component add
+   llvm-tools-preview --toolchain nightly-2025-12-04`;
+3. copies the corpus to `out/fuzz/cmin/<target>/` and runs `cargo fuzz
+   cmin <target> fuzz/corpus/<target>` (libFuzzer's `-merge=1`);
+4. for `scene_json` only, writes back the seeds that the scene crate's
+   tests name by their digest (`INVOLVE_WRITE_CORPUS=1 cargo test -p
+   involve-scene --test looks --test refusals --test shapes --test strict
+   corpus`);
+5. lists the covered lines again.  For each line the minimised corpus no
+   longer covers, it halves the set of inputs the merge dropped until it
+   finds one that covers the line, and puts that input back;
+6. if a line is still lost, puts the copy back and exits 1.
+
+Why the top-up: libFuzzer keeps the inputs that hold the fuzzing build's
+features, and these are not always the coverage build's lines.  A branch
+the compiler folds into a select has no edge of its own.  At rung AN.3,
+`scene_json`'s merge dropped the one input that reached a universal
+joint's `axis` refusal (`crates/scene/src/model.rs`).
+
+Why the registry and std are left out: their lines change from one run to
+the next of an unchanged corpus.  `HashMap`'s random seed sends
+hashbrown's table down other paths, and one of its lines was covered in
+one of two runs of the `container` corpus.
+
+Neither the minimisation nor the coverage is fuzzing, so the per-input timeout is `CMIN_TIMEOUT`
+(600 s), not the fuzzing's 10 s.  The `api` and `http` targets build the
+runs they serve inside their first input, and under the coverage build
+that takes longer than 10 s.  The table of every target is printed and
+written to `out/fuzz/cmin.md`.  The 2.0.0 section of `CHANGELOG.md` has
+the table from rung AN.3's minimisation.
 
 `fuzz/target/`, `fuzz/artifacts/` and `fuzz/coverage/` are not committed.
 
