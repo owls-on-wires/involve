@@ -633,14 +633,18 @@ mode and no particle field:
 
 It prints the version read, where it wrote, and what it dropped and
 moved, a line a field.  It also drops a stay (a cord whose every node is
-on a fixed body: it pulls nothing, and a scene needed a cord before
-this form) and a fixed body with no mesh, shape or guides that only such a
-stay named; a stay whose removal would leave nothing to run is kept, and
-said so.  The old solver's step, newton_tol or newton_max is dropped:
-where it differed from tendons.settings' (the one the run read, kept as
-solver's), it is named under \"differed\" with both values.  A scene of
-the particle solver that has nothing version 19 runs (bodies alone) is
-refused by name.
+on a body fixed to the world, a fixed body with no parent or with a
+parent itself on the world: it pulls nothing, and a scene needed a cord
+before this form) and a body on the world with no mesh, shape, guides or
+mass that only such a stay named; a stay whose removal would leave
+nothing to run is kept, and said so.  A fixed body a moving parent
+carries moves, so a cord to it is kept.  The old solver's step,
+newton_tol or newton_max is dropped: where it differed from
+tendons.settings' (the one the run read, kept as solver's), it is named
+under \"differed\" with both values.  Refused by name: a scene of the
+particle solver that has nothing version 19 runs (bodies alone), and a
+body with a mesh and a density but no mass that is not on the world (the
+run refused it; give it its mass).
 
   -o, --out OUT     write to OUT, a new file (a container's of its own
                     kind), instead of over the input.  A loose scene's

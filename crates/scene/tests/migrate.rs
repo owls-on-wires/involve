@@ -613,6 +613,131 @@ fn only_a_stay_on_fixed_bodies_and_its_bare_anchor_are_dropped() {
     assert_eq!(cords, ["line"]);
 }
 
+/// A fixed body a moving parent carries moves with it (rung AN.5, attempt
+/// 2, its verifier's defect 1): `docs/examples/19-arm`'s `Load` rides on
+/// the forearm, so a cord from the frame to it pulls the arm and is no
+/// stay, and the load (with its mass) stays.  A fixed body on a fixed
+/// parent on the world is on the world: a cord to it is a stay.  A bare
+/// fixed body with a mass is no `Anchor`: only the stay goes.
+#[test]
+fn a_cord_to_a_body_a_moving_parent_carries_is_no_stay() {
+    let f = root().join("docs/examples/19-arm/scene.json");
+    let t = std::fs::read_to_string(&f).unwrap();
+    let pull = r#""cables": [{"name": "pull", "EA": 2000, "diameter": 0.001, "slack": 0,
+        "nodes": [{"type": "end", "body": "Frame", "point": [0.3, 0, -0.4]},
+                  {"type": "end", "body": "Load", "point": [0, 0, 0]}]},"#;
+    assert_eq!(t.matches(r#""cables": ["#).count(), 1);
+    let m = migrate(&json::loads(&t.replacen(r#""cables": ["#, pull, 1)).unwrap()).unwrap();
+    print!("{}", m.report());
+    let fields: Vec<&str> = m.dropped.iter().map(|n| n.field.as_str()).collect();
+    assert!(
+        !fields
+            .iter()
+            .any(|f| f.contains("pull") || f.contains("Load")),
+        "{fields:?}"
+    );
+    // the example's own stay (frame to post, both on the world) still goes
+    assert!(fields.contains(&"tendons.cables[1](stay)"), "{fields:?}");
+    let s = Scene::parse(&m.text(), Some(f)).unwrap();
+    let cords: Vec<&str> = s
+        .tendons
+        .as_ref()
+        .unwrap()
+        .cables
+        .iter()
+        .map(|c| c.name.as_str())
+        .collect();
+    assert_eq!(cords, ["pull"]);
+    let load = s.body("Load").unwrap();
+    assert_eq!(
+        (load.parent.as_deref(), load.mass),
+        (Some("Fore"), Some(0.2))
+    );
+    // a chain of fixed bodies on the world is on the world; a mass keeps a bare body
+    let chain = |anchor: &str| {
+        format!(
+            r#"{{"involve_scene": 13,
+            "bodies": [{{"name": "Frame", "kind": "fixed"}},
+                       {{"name": "Bracket", "kind": "fixed", "parent": "Frame", "mesh": "b.stl"}},
+                       {anchor},
+                       {{"name": "Arm", "kind": "hinge", "axis": [0, 1, 0], "mass": 0.1,
+                         "inertia": [[1e-4, 0, 0], [0, 1e-4, 0], [0, 0, 1e-4]]}}],
+            "drives": [{{"body": "Arm", "type": "velocity", "velocity": 1}}],
+            "solver": {{"mode": "tendon"}},
+            "tendons": {{"cables": [
+              {{"name": "stay", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                "nodes": [{{"type": "end", "body": "Bracket", "point": [0, 0, 0]}},
+                          {{"type": "end", "body": "Anchor", "point": [0, 0, -0.1]}}]}}]}}}}"#
+        )
+    };
+    let dropped = |anchor: &str| -> Vec<String> {
+        let m = migrate(&json::loads(&chain(anchor)).unwrap()).unwrap();
+        m.dropped
+            .iter()
+            .map(|n| n.field.clone())
+            .filter(|f| !f.starts_with("solver."))
+            .collect()
+    };
+    assert_eq!(
+        dropped(r#"{"name": "Anchor", "kind": "fixed", "parent": "Bracket"}"#),
+        ["tendons.cables[0](stay)", "bodies[2](Anchor)"]
+    );
+    assert_eq!(
+        dropped(r#"{"name": "Anchor", "kind": "fixed", "mass": 0.5}"#),
+        ["tendons.cables[0](stay)"]
+    );
+    // on a fixed body the arm carries, the cord pulls the arm: kept, and its body
+    assert!(dropped(r#"{"name": "Anchor", "kind": "fixed", "parent": "Arm"}"#).is_empty());
+}
+
+/// A `density` beside a mesh with no mass (rung AN.5, attempt 2, its
+/// verifier's question 2): on a body not fixed to the world the run
+/// refused the scene ("give the body its mass"), so the migration refuses
+/// it with the same field rather than write a scene that runs the part
+/// weighing nothing; on a body fixed to the world the run read it as
+/// nothing, and the record says so.
+#[test]
+fn a_density_the_run_refused_is_refused_and_one_it_ignored_is_named() {
+    let f = root().join("docs/examples/17-latch/scene.json");
+    let t = std::fs::read_to_string(&f).unwrap();
+    assert_eq!(t.matches(r#""bodies": ["#).count(), 1);
+    let with = |body: &str| {
+        json::loads(&t.replacen(r#""bodies": ["#, &format!(r#""bodies": [{body},"#), 1)).unwrap()
+    };
+    for (body, why) in [
+        (
+            r#"{"name": "Weight", "kind": "fixed", "parent": "Hook", "mesh": "hook.stl", "density": 1000}"#,
+            "its parent carries its weight",
+        ),
+        (
+            r#"{"name": "Weight", "kind": "hinge", "axis": [0, 1, 0], "mesh": "hook.stl", "density": 1000}"#,
+            "a moving body",
+        ),
+    ] {
+        let e = migrate(&with(body)).unwrap_err();
+        println!("{e}");
+        assert_eq!(e.field, "bodies[0](Weight).mass");
+        assert!(
+            e.found.contains("density 1000") && e.adjust.contains(why),
+            "{e}"
+        );
+    }
+    let m = migrate(&with(
+        r#"{"name": "Weight", "kind": "fixed", "mesh": "hook.stl", "density": 1000}"#,
+    ))
+    .unwrap();
+    let note = m
+        .dropped
+        .iter()
+        .find(|n| n.field == "bodies[0](Weight).density")
+        .unwrap();
+    assert!(
+        note.what
+            .contains("read it as nothing on a body fixed to the world"),
+        "{note:?}"
+    );
+}
+
 /// Version 19 is read by its own layout: the old layout's sections and the
 /// particle fields are refused by name with the move or removal (and
 /// `involve migrate`), and a refusal of an element names its version-19

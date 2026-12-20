@@ -35,7 +35,7 @@ use crate::format::{FIELDS, name_of, section_of};
 use crate::json::{DumpOptions, Json, dumps};
 use crate::legacy::normalize::{BODY, DRIVE, Field, SCENARIO, SOLVER};
 use crate::legacy::{READ_VERSIONS, STRICT_SCENE_VERSION};
-use crate::model::Scene;
+use crate::model::{Kind, Scene};
 use crate::read::unlisted;
 
 /// The version this release writes, the next integer after the last of
@@ -679,25 +679,41 @@ fn node_bodies(c: &Json) -> Vec<&str> {
     }
 }
 
-/// The stays of the old written form `n` and the bodies only they name: a
-/// cord whose every node is on a fixed body (it can pull nothing; a scene
-/// needed one before 2.0.0) and that nothing else names, and a fixed body
-/// with no mesh, shape or guides that only such cords named (the `Anchor`
+/// The names of the bodies of `s` fixed to the world: kind `fixed` with no
+/// `parent`, or with a parent itself fixed to the world.  A fixed body a
+/// moving parent carries moves with it (and weighs on it), so a cord to it
+/// pulls something (rung AN.5, attempt 2: attempt 1 counted it fixed, and
+/// dropped a cord that lifted a load, and the load with it).
+pub(crate) fn on_the_world(s: &Scene) -> Vec<&str> {
+    let mut on: Vec<&str> = Vec::new();
+    // a chain of n bodies settles in n rounds; a cycle (refused by the reader) never joins
+    loop {
+        let before = on.len();
+        for b in &s.bodies {
+            let fixed =
+                b.kind == Kind::Fixed && b.parent.as_deref().is_none_or(|p| on.contains(&p));
+            if fixed && !on.contains(&b.name.as_str()) {
+                on.push(&b.name);
+            }
+        }
+        if on.len() == before {
+            return on;
+        }
+    }
+}
+
+/// The stays of the old written form `n` (read as `s`) and the bodies only
+/// they name: a cord whose every node is on a body fixed to the world
+/// ([`on_the_world`]: it can pull nothing; a scene needed one before
+/// 2.0.0) and that nothing else names, and a body fixed to the world with
+/// no mesh, shape, guides or mass that only such cords named (the `Anchor`
 /// a stay was tied to).
-fn stays(n: &Json) -> Skip {
+fn stays(n: &Json, s: &Scene) -> Skip {
     let bodies: &[Json] = match n.get("bodies") {
         Some(Json::Array(a)) => a,
         _ => &[],
     };
-    let fixed: Vec<&str> = bodies
-        .iter()
-        .filter(|b| {
-            b.get("kind")
-                .and_then(Json::as_str)
-                .is_none_or(|k| k == "fixed")
-        })
-        .filter_map(|b| b.get("name").and_then(Json::as_str))
-        .collect();
+    let fixed = on_the_world(s);
     let cords: &[Json] = match n.get("tendons").and_then(|t| t.get("cables")) {
         Some(Json::Array(a)) => a,
         _ => &[],
@@ -724,7 +740,8 @@ fn stays(n: &Json) -> Skip {
         let bare = fixed.contains(&name)
             && !b.get("mesh").is_some_and(kept)
             && !b.get("shape").is_some_and(kept)
-            && !b.get("guides").is_some_and(kept);
+            && !b.get("guides").is_some_and(kept)
+            && !b.get("mass").is_some_and(kept);
         let in_stay = skip
             .cords
             .iter()
@@ -782,8 +799,9 @@ pub fn migrate(raw: &Json) -> Result<Migration, SceneError> {
         differed: Vec::new(),
         kept: Vec::new(),
     };
-    record(raw, &mut m);
-    let mut skip = stays(n);
+    massless(&old)?;
+    record(raw, &mut m, &on_the_world(&old));
+    let mut skip = stays(n, &old);
     let mut doc = written(n, &skip);
     if skip != Skip::default() && read_current(&doc, None).is_err() {
         for &i in &skip.cords {
@@ -810,8 +828,8 @@ pub fn migrate(raw: &Json) -> Result<Migration, SceneError> {
         m.dropped.push(Note::new(
             cord_path(n, i),
             format!(
-                "a stay: every node on a fixed body ({}), so it pulls nothing (a scene needed a \
-                 cord before 2.0.0)",
+                "a stay: every node on a body fixed to the world ({}), so it pulls nothing (a \
+                 scene needed a cord before 2.0.0)",
                 on.join(", ")
             ),
         ));
@@ -822,8 +840,8 @@ pub fn migrate(raw: &Json) -> Result<Migration, SceneError> {
             if skip.bodies.iter().any(|x| x == name) {
                 m.dropped.push(Note::new(
                     Path::root().key("bodies").item(i, Some(name)).to_string(),
-                    "a fixed body with no mesh, shape or guides that only the stay dropped \
-                     named",
+                    "a body fixed to the world with no mesh, shape, guides or mass that only \
+                     the stay dropped named",
                 ));
             }
         }
@@ -841,6 +859,44 @@ pub fn migrate(raw: &Json) -> Result<Migration, SceneError> {
     }
     m.doc = doc;
     Ok(m)
+}
+
+/// Refuses a body the old run refused for its `density`: a mesh and a
+/// density with no mass, on a body not fixed to the world (a moving one,
+/// or a fixed one a parent carries).  The run said "give the body its
+/// mass"; dropping the density as the particle solver's would make a scene
+/// that did not run into one that runs the part weighing nothing (rung
+/// AN.5, attempt 2, its verifier's question 2), so the migration refuses
+/// it with the run's field and remedy.  On a body fixed to the world the
+/// run read the density as nothing, and [`record`] says so.
+fn massless(s: &Scene) -> Result<(), SceneError> {
+    let world = on_the_world(s);
+    for (i, b) in s.bodies.iter().enumerate() {
+        if b.mass.is_none() && b.mesh.is_some() && !world.contains(&b.name.as_str()) {
+            let Some(rho) = b.density else { continue };
+            let why = if b.kind == Kind::Fixed {
+                "its parent carries its weight"
+            } else {
+                "a moving body"
+            };
+            return Err(SceneError::new(
+                &Path::root()
+                    .key("bodies")
+                    .item(i, Some(&b.name))
+                    .key("mass"),
+                format!(
+                    "nothing, beside a density {rho} kg/m^3 and a mesh: a scene the run refused, \
+                     which version {FORMAT_VERSION} would run weighing nothing"
+                ),
+                "a body's mass (kg): a mass from its mesh and density is not computed",
+                format!(
+                    "give the body its mass (kg) ({why}), and its com and inertia if it turns, \
+                     then migrate again"
+                ),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// A cord's path in the old layout, `tendons.cables[i](name)`.
@@ -861,7 +917,7 @@ fn cord_path(n: &Json, i: usize) -> String {
 
 /// The record of what the raw document `d` gave that version 19 drops or
 /// moves (every field named as the scene wrote it).
-fn record(d: &Json, m: &mut Migration) {
+fn record(d: &Json, m: &mut Migration, world: &[&str]) {
     let root = Path::root();
     let Json::Object(kv) = d else { return };
     for (k, v) in kv {
@@ -894,12 +950,29 @@ fn record(d: &Json, m: &mut Migration) {
             let Json::Object(bkv) = b else { continue };
             for (k, v) in bkv {
                 if PARTICLE_BODY_FIELDS.contains(&k.as_str()) {
+                    // a density reached the one mode only to refuse a body with a mesh and no
+                    // mass that is not fixed to the world (`massless` refuses those first): on
+                    // any body left it was read as nothing, and the words say so
+                    let on_world = bkv
+                        .iter()
+                        .find(|(x, _)| x == "name")
+                        .and_then(|(_, n)| n.as_str())
+                        .is_some_and(|n| world.contains(&n));
+                    let what = if k == "density" && on_world {
+                        "the particle solver's; the run read it as nothing on a body fixed to the \
+                         world"
+                    } else if k == "density" {
+                        "the particle solver's; the run read it as nothing beside a mass or \
+                         without a mesh"
+                    } else {
+                        "the particle solver's"
+                    };
                     m.dropped.push(Note::new(
                         root.key("bodies")
                             .item(i, crate::read::label(b))
                             .key(k)
                             .to_string(),
-                        format!("{}: the particle solver's", v.brief()),
+                        format!("{}: {what}", v.brief()),
                     ));
                 }
             }
