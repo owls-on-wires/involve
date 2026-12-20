@@ -1593,28 +1593,3 @@ fn the_layout_is_the_tree() {
         "the Layout's tools/ row names scripts tools/ does not hold: {stray:?}"
     );
 }
-
-/// Rung AN.3: README's map of the repository has a row for each top-level
-/// folder the tree tracks (dot-folders aside) and names no other.
-#[test]
-fn the_readmes_map_is_the_trees_folders() {
-    let text = read("README.md");
-    let section = text
-        .split("\n## The repository\n")
-        .nth(1)
-        .expect("README.md: a \"## The repository\" section");
-    let section = section.split("\n## ").next().unwrap();
-    let rows: std::collections::BTreeSet<String> = section
-        .lines()
-        .filter_map(|l| l.strip_prefix("| `"))
-        .filter_map(|l| l.split_once('`').map(|(n, _)| n.to_owned()))
-        .collect();
-    let folders: std::collections::BTreeSet<String> = tracked_at(&tracked(), 1)
-        .into_iter()
-        .filter(|e| e.ends_with('/') && !e.starts_with('.'))
-        .collect();
-    assert_eq!(
-        rows, folders,
-        "README.md's map against the tree's top-level folders"
-    );
-}

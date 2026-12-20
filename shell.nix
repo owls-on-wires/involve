@@ -13,6 +13,7 @@ pkgs.mkShell {
     valgrind
     python3
     python3Packages.numpy   # tests/fixtures/npz_variants/make.py
+    python3Packages.pillow  # .github/logo/favicon.py, the logo's generator
     git
     jq
     curl

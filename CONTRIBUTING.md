@@ -1,5 +1,13 @@
 # Contributing to Involve
 
+Involve does not accept pull requests. The code is written and
+reviewed by its author, and every change enters through the
+repository's own process. What is welcome is a report: a defect you
+have hit, a capability you need, a question about how to model
+something. Each is an issue, and [ISSUES.md](ISSUES.md) says what one
+holds so that it can be acted on without a second round of questions,
+which labels it takes, and what happens after it is filed.
+
 This page is for a person changing Involve: how to build and test it, the
 ground rules every change keeps, the review checklist, how output bytes
 move, how a capability is added, how the repository is laid out and

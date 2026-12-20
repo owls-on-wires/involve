@@ -17,6 +17,11 @@ fuzz/target/
 fuzz/artifacts/
 fuzz/coverage/
 
+# The logo generator's outputs (.github/logo/README.md): the GIF the
+# README shows is copied out of them and committed; the second sprite
+# candidate draw-involve.py writes is kept out.
+.github/logo/involve-i/out/
+.github/logo/involve-pendulum/
 # The caches the fixture generators under tests/ and tools/ leave behind.
 __pycache__/
 *.pyc

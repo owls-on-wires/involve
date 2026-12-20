@@ -1,0 +1,9 @@
+# key  hex      name     use
+t  #1b1f2a  tile     the ground (shared)
+e  #2d3444  edge     the tile's outer ring (shared)
+k  #0d0f14  ink      every outline (shared)
+w  #f4f1e8  light    the one highlight (shared)
+g  #8a93a6  grey     the bracket / the pivot (shared)
+a  #3f8ff0  blue     the body
+d  #2158a8  shade    the body's shaded side
+h  #94c4ff  tint     the body's lit side
