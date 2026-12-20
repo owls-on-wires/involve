@@ -27,9 +27,10 @@ const CUP: &str = "tests/cases/soft_cup";
 /// every such case to none): the counterweight lid.
 const LID: &str = "tests/cases/counterweight_lid";
 
-/// `dir`'s scene with `strict` given as `value` (JSON text) in its tendon
-/// settings, or as written where `value` is None, written to `to/scene.json`
-/// beside links to `dir`'s other files (its meshes).
+/// `dir`'s scene with `strict` given as `value` (JSON text) in its solver
+/// settings (`solver`, version 19's place for the old tendon settings), or
+/// as written where `value` is None, written to `to/scene.json` beside links
+/// to `dir`'s other files (its meshes).
 fn scene_with(dir: &Path, value: Option<&str>, to: &Path) -> PathBuf {
     std::fs::create_dir_all(to).unwrap();
     for e in std::fs::read_dir(dir).unwrap().flatten() {
@@ -43,14 +44,13 @@ fn scene_with(dir: &Path, value: Option<&str>, to: &Path) -> PathBuf {
         let Json::Object(top) = &mut d else {
             panic!("an object")
         };
-        let Some((_, Json::Object(t))) = top.iter_mut().find(|(k, _)| k == "tendons") else {
-            panic!("{}: tendons", dir.display())
-        };
-        if !t.iter().any(|(k, _)| k == "settings") {
-            t.push(("settings".into(), Json::Object(Vec::new())));
+        // version 19's `solver` (rung AN.6: the old `tendons.settings`), at the
+        // top level, added where the scene leaves it out
+        if !top.iter().any(|(k, _)| k == "solver") {
+            top.push(("solver".into(), Json::Object(Vec::new())));
         }
-        let Some((_, Json::Object(s))) = t.iter_mut().find(|(k, _)| k == "settings") else {
-            panic!("{}: tendons.settings", dir.display())
+        let Some((_, Json::Object(s))) = top.iter_mut().find(|(k, _)| k == "solver") else {
+            panic!("{}: solver", dir.display())
         };
         s.push(("strict".into(), json::loads(v).unwrap()));
     }

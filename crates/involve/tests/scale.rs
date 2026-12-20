@@ -80,7 +80,7 @@ use involve_scene::Scene;
 use involve_scene::stl::{MAX_FACES, read_stl_valid};
 use involve_scene::validate::CHAIN;
 use involve_testkit::meshgen::{Pose, Shape, generate};
-use involve_testkit::scalegen::{DURATIONS, FAMILIES, Family, Law, serial_chain};
+use involve_testkit::scalegen::{DURATIONS, FAMILIES, Family, Law, Written, serial_chain};
 
 const BIN: &str = env!("CARGO_BIN_EXE_involve");
 
@@ -112,6 +112,20 @@ fn read_valid(text: &str, path: &Path) -> Result<Scene, String> {
     Scene::load_valid(path).map_err(|e| e.to_string())
 }
 
+/// `w` with its scene written as version 19 (rung AN.6): `scalegen` writes
+/// the old layout, which `involve check` and `run` refuse, so its text is
+/// read by the library's legacy reader and written by `Scene::to_json`,
+/// which drops nothing but the particle solver's fields (a stay is kept; a
+/// mesh's path is kept as written, relative to the scene's folder, where
+/// `Written::write` puts the scene again).  `scalegen` should write version
+/// 19 itself.
+fn current(mut w: Written) -> Written {
+    w.json = Scene::parse(&w.json, None)
+        .unwrap_or_else(|e| panic!("scalegen wrote an unreadable scene: {e}"))
+        .to_json();
+    w
+}
+
 /// `involve check` on `scene`: its exit code and its words.
 fn check(scene: &Path) -> (Option<i32>, String) {
     let o = Command::new(BIN)
@@ -138,7 +152,9 @@ fn every_size_reads_and_checks() {
     for family in FAMILIES {
         for &n in &family.sizes()[..sizes] {
             let dir = tmp(&format!("valid-{}-{n}", family.name()));
-            let scene = family.scene(n, DURATIONS[1]).unwrap().write(&dir).unwrap();
+            let scene = current(family.scene(n, DURATIONS[1]).unwrap())
+                .write(&dir)
+                .unwrap();
             Scene::load_valid(&scene)
                 .unwrap_or_else(|e| panic!("{} {n}: the reader refuses: {e}", family.name()));
             let (code, words) = check(&scene);
@@ -1024,6 +1040,7 @@ mod stress {
         );
         assert_eq!(written.json.matches(&from).count(), 1, "{from}");
         written.json = written.json.replacen(&from, &rate, 1);
+        let written = super::current(written);
         written.write(&stage.0).unwrap();
         let count = stage.0.join("instructions.txt");
         let t = Instant::now();

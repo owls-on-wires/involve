@@ -2379,20 +2379,21 @@ fn fit_folders_and_cases_match_one_for_one() {
 /// A scene whose fixed body `Part` has the run's STL as its mesh and
 /// `guides` as its guides, beside the least a tendon scene needed before
 /// 2.0.0 (two slides and a cord between them, far from the part; rung AN.4
-/// lets a scene go without the cord), for `involve check`.
+/// lets a scene go without the cord), for `involve check`; in version 19's
+/// layout (rung AN.6: the check refuses an earlier version), the cord in
+/// `cords`.
 fn oracle_scene(run: &Run, stl: &Path, guides: &[String]) -> String {
     format!(
-        "{{\"involve_scene\": 3, \"mesh_deflection\": {},\n\
+        "{{\"involve_scene\": 19, \"mesh_deflection\": {},\n\
                  \"bodies\": [\n\
                  {{\"name\": \"Part\", \"kind\": \"fixed\", \"mesh\": {:?},\n\
                  \"guides\": [\n{}\n]}},\n\
                  {{\"name\": \"A\", \"kind\": \"slide\", \"position\": [1, 0, 0], \"axis\": [0, 0, -1], \"mass\": 0.1}},\n\
                  {{\"name\": \"B\", \"kind\": \"slide\", \"position\": [1.1, 0, 0], \"axis\": [0, 0, -1], \"mass\": 0.1}}],\n\
                  \"scenario\": {{\"duration\": 0.01, \"output_rate\": 100}},\n\
-                 \"solver\": {{\"mode\": \"tendon\"}},\n\
-                 \"tendons\": {{\"cables\": [{{\"name\": \"c\", \"EA\": 2000, \"diameter\": 0.001,\n\
+                 \"cords\": [{{\"name\": \"c\", \"EA\": 2000, \"diameter\": 0.001,\n\
                  \"nodes\": [{{\"type\": \"end\", \"body\": \"A\", \"point\": [0, 0, 0]}},\n\
-                 {{\"type\": \"end\", \"body\": \"B\", \"point\": [0, 0, 0]}}]}}]}}}}\n",
+                 {{\"type\": \"end\", \"body\": \"B\", \"point\": [0, 0, 0]}}]}}]}}\n",
         num(run.mesh_deflection),
         stl.file_name()
             .map(|f| f.to_string_lossy().into_owned())

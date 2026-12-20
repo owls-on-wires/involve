@@ -193,6 +193,25 @@ fn read_one(scene: &Path, out: &Path) -> Done {
     Done { run, x, soft }
 }
 
+/// Scene `g`'s `variant` as version 19 writes it (rung AN.6): the generator
+/// writes the old layout (version 16), which `involve run` refuses, so the
+/// text is read by the library's legacy reader and written by
+/// `Scene::to_json`, which drops nothing but the particle solver's fields (a
+/// stay is kept, so the cords are the generator's, index for index; its
+/// scenes have no mesh, so no path moves).  `scenegen` should write version
+/// 19 itself.
+fn scene_text(g: &Generated, variant: Variant) -> String {
+    involve_scene::Scene::parse(&g.json(variant), None)
+        .unwrap_or_else(|e| {
+            panic!(
+                "the generator wrote an unreadable scene (seed {}): {e}\n{}",
+                g.seed,
+                g.json(variant)
+            )
+        })
+        .to_json()
+}
+
 /// Writes scene `g`'s four variants under `dir` (`dir/<run>/scene.json`),
 /// each checked with `Scene::validate`: a refusal is the generator's fault
 /// (the notes' D1), never a scene's, and fails at once.
@@ -201,7 +220,7 @@ fn write_four(g: &Generated, dir: &Path) {
         let d = dir.join(name);
         std::fs::create_dir_all(&d).unwrap();
         let p = d.join("scene.json");
-        std::fs::write(&p, g.json(variant)).unwrap();
+        std::fs::write(&p, scene_text(g, variant)).unwrap();
         if let Err(e) = involve_scene::Scene::load_valid(&p) {
             panic!(
                 "the generator wrote an invalid scene (seed {}, {name}): {e}\n{}",
@@ -298,7 +317,7 @@ fn refinement(g: &Generated, dir: &Path, done: &mut Vec<Done>) -> Result<[usize;
     let sub = dir.join(FINER.0);
     std::fs::create_dir_all(&sub).unwrap();
     let p = sub.join("scene.json");
-    std::fs::write(&p, g.json(FINER.1)).unwrap();
+    std::fs::write(&p, scene_text(g, FINER.1)).unwrap();
     if let Err(e) = involve_scene::Scene::load_valid(&p) {
         panic!(
             "the generator wrote an invalid scene (seed {}, {}): {e}",
@@ -405,8 +424,14 @@ fn inverse_mass(scene: &Json, name: &str) -> f64 {
     if m > 0.0 { 1.0 / m } else { 0.0 }
 }
 
-/// A list of the scene's at `keys`, empty where it is not given.
+/// A list of the scene's at `keys`, empty where it is not given.  The keys
+/// name the old layout (`tendons.cables`, `scenario.contacts`); on a scene
+/// of version 19 (rung AN.6: the runs' scenes, [`scene_text`]) `path` finds
+/// the list where version 19 holds it, an absent list section empty.
 fn list<'a>(scene: &'a Json, keys: &[&str]) -> &'a [Json] {
+    if involve_scene::migrate::is_current(scene) {
+        return arr(path(scene, keys));
+    }
     let mut v = scene;
     for k in keys {
         match v.get(k) {
@@ -1192,7 +1217,7 @@ fn exhibit(g: &Generated, v: &Verdict) -> PathBuf {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     for (name, variant) in RUNS.into_iter().chain([FINER]) {
-        std::fs::write(dir.join(format!("{name}.json")), g.json(variant)).unwrap();
+        std::fs::write(dir.join(format!("{name}.json")), scene_text(g, variant)).unwrap();
     }
     let mut text = format!(
         "# The invariant tester's exhibit: scene seed {} (run seed {SEED}, \
@@ -1710,13 +1735,11 @@ fn the_refinements_terms_are_their_derivations() {
         let Json::Object(top) = sc else {
             panic!("the scene")
         };
-        let tendons = top.iter_mut().find(|(k, _)| k == "tendons").unwrap();
-        let Json::Object(t) = &mut tendons.1 else {
-            panic!("tendons")
-        };
-        let cables = t.iter_mut().find(|(k, _)| k == "cables").unwrap();
-        let Json::Array(cs) = &mut cables.1 else {
-            panic!("cables")
+        // version 19's `cords` (rung AN.6: the run's scene is the generator's
+        // written as version 19 by `scene_text`)
+        let cords = top.iter_mut().find(|(k, _)| k == "cords").unwrap();
+        let Json::Array(cs) = &mut cords.1 else {
+            panic!("cords")
         };
         let Json::Object(c) = &mut cs[1] else {
             panic!("the hang's cord")

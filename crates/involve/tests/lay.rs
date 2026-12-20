@@ -1,7 +1,8 @@
 //! `involve check --lay` (rung AK.11 of 1.25.0, the batch's item 9): the
 //! laid scene as text, held to what a run and the viewer lay.
 //!
-//! For every docs example with a `tendons` section, `involve check SCENE
+//! For every docs example with a `tendons` section (since rung AN.6 every
+//! one: version 19 has the tendon model alone), `involve check SCENE
 //! --lay --json`'s document against
 //!
 //! - **the run's frame 0** (the owner's Q9 (a): the tension at rest is the
@@ -21,8 +22,10 @@
 //! duration (`involve_tendon::prepare` sets `span` after `Solver::new`),
 //! and each run's frame 0 is checked to be at t = 0.
 //!
-//! And a scene with no `tendons` section: `--lay` says so and exits 0, as
-//! a line and as a document.
+//! And a scene with no `tendons` section: `--lay` said so and exited 0, as
+//! a line and as a document; since rung AN.6 (version 19: one mode, no
+//! `tendons` section, an earlier version refused by name) a scene with no
+//! element lays nothing and exits 0.
 
 #![allow(
     clippy::unwrap_used,
@@ -55,19 +58,35 @@ fn involve(args: &[&str]) -> (i32, String, String) {
     )
 }
 
-/// Every docs example whose scene has a `tendons` section.
+/// Every docs example whose scene has a `tendons` section: since rung AN.6
+/// (version 19, which has no `tendons` section and one mode) every scene the
+/// reader takes has the tendon model, so it is every example whose read
+/// scene has one (`Scene::tendons`), each of them as the files stand.
 fn tendon_examples() -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = std::fs::read_dir(root().join("docs/examples"))
         .unwrap()
         .map(|e| e.unwrap().path().join("scene.json"))
         .filter(|p| p.is_file())
         .filter(|p| {
-            let doc = common::read_json(p);
-            !matches!(doc.get("tendons"), None | Some(Json::Null))
+            involve_scene::Scene::load(p)
+                .unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+                .tendons
+                .is_some()
         })
         .collect();
     v.sort();
     v
+}
+
+/// The scene file at `p` as one line (rung AN.6: the repository's scenes
+/// are written by version 19's writer, one item a line; a test's text edit
+/// is made on the compact form, `", "` and `": "` as the old files wrote
+/// them).
+fn compact_text(p: &Path) -> String {
+    involve_scene::json::dumps(
+        &common::read_json(p),
+        &involve_scene::json::DumpOptions::compact(),
+    )
 }
 
 fn arr(v: &Json) -> &[Json] {
@@ -296,11 +315,11 @@ fn a_bumper_pushing_at_the_lay_is_its_preload_and_frame_0() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The scene's `newton_tol` (N), or the engine's default.
+/// The scene's `newton_tol` (N), or the engine's default: in version 19's
+/// `solver` (rung AN.6; the old layout's `tendons.settings`).
 fn newton_tol(scene: &Path) -> f64 {
     common::read_json(scene)
-        .get("tendons")
-        .and_then(|t| t.get("settings"))
+        .get("solver")
         .and_then(|s| s.get("newton_tol"))
         .and_then(Json::as_f64)
         .unwrap_or(involve_geom::consts::NEWTON_TOL)
@@ -488,8 +507,34 @@ fn the_table_has_a_springs_section_with_each_springs_rest_length_and_tension() {
     }
 }
 
-/// A scene with no `tendons` section: said, exit 0, as a line and as a
-/// document with `tendons` false.
+/// A scene of version 19 with nothing the tendon model lays: a hinge and
+/// its drive, no element (what an old scene with no `tendons` section and a
+/// drive migrates to), written as `dir/scene.json`.
+fn bare_scene(dir: &Path) -> PathBuf {
+    std::fs::create_dir_all(dir).unwrap();
+    let scene = dir.join("scene.json");
+    std::fs::write(
+        &scene,
+        r#"{"involve_scene": 19,
+ "bodies": [{"name": "Frame", "kind": "fixed"},
+  {"name": "Arm", "kind": "hinge", "parent": "Frame", "axis": [0, 0, 1],
+   "position": [0, 0, 0], "mass": 1, "inertia": [1, 0, 0, 0, 1, 0, 0, 0, 1]}],
+ "drives": [{"body": "Arm", "type": "angle", "angle": [[0, 0], [1, 1]]}],
+ "scenario": {"duration": 0.1}}
+"#,
+    )
+    .unwrap();
+    scene
+}
+
+/// A scene with no `tendons` section was said, exit 0, as a line and as a
+/// document with `tendons` false.  Since rung AN.6 there is no such input:
+/// version 19 has one mode and no `tendons` section, and the commands
+/// refuse a scene of versions 1 to 18 (the fixture, version 2 with bodies
+/// alone) by name with the remedy `involve migrate`, 65; a version-19 scene
+/// with no element (a hinge and its drive, [`bare_scene`]) has the tendon
+/// model and lays nothing: no cord, contact or spring, exit 0, as a line and
+/// as a document with `tendons` true and its lists empty.
 #[test]
 fn a_scene_with_no_tendons_says_so_and_exits_0() {
     let scene = root().join("crates/scene/tests/fixtures/scene_v2_body.json");
@@ -498,15 +543,37 @@ fn a_scene_with_no_tendons_says_so_and_exits_0() {
         common::read_json(&scene).get("tendons").is_none(),
         "the fixture has no tendons section"
     );
+    for args in [
+        vec!["check", s, "--lay"],
+        vec!["check", s, "--lay", "--json"],
+    ] {
+        let (code, out, err) = involve(&args);
+        assert_eq!(code, 65, "{out}\n{err}");
+        assert!(out.is_empty(), "{out}");
+        assert!(
+            err.contains("involve_scene") && err.contains(&format!("involve migrate {s}")),
+            "{err}"
+        );
+    }
+    let dir = std::env::temp_dir().join(format!("involve-lay-bare-{}", std::process::id()));
+    let scene = bare_scene(&dir);
+    let s = scene.to_str().unwrap();
     let (code, out, err) = involve(&["check", s, "--lay"]);
     assert_eq!(code, 0, "{out}\n{err}");
-    assert_eq!(out, format!("{s}: no tendons section: nothing is laid\n"));
+    assert!(
+        out.ends_with(&format!(
+            "{s}: the lay (a run's frame 0): 0 cords, 0 contacts, 0 springs\n"
+        )),
+        "{out}"
+    );
     let (code, out, err) = involve(&["check", s, "--lay", "--json"]);
     assert_eq!(code, 0, "{out}\n{err}");
     let doc = loads(&out).unwrap();
-    assert_eq!(doc.get("tendons"), Some(&Json::Bool(false)));
+    assert_eq!(doc.get("tendons"), Some(&Json::Bool(true)));
     assert_eq!(doc.get("cables"), Some(&Json::Array(Vec::new())));
     assert_eq!(doc.get("contacts"), Some(&Json::Array(Vec::new())));
+    assert_eq!(doc.get("springs"), Some(&Json::Array(Vec::new())));
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// 4-lever made a scene whose design check refuses and is enforced: the
@@ -521,27 +588,31 @@ fn refused_lever(tag: &str, force: bool) -> PathBuf {
     for m in ["frame.stl", "lever.stl"] {
         std::fs::copy(src.join(m), dir.join(m)).unwrap();
     }
-    let text = std::fs::read_to_string(src.join("scene.json")).unwrap();
+    // version 19's layout (rung AN.6), edited on the scene's compact form:
+    // the force list at the top level, the drive as the writer writes it
+    // (its `stall_fraction` written out)
+    let text = compact_text(&src.join("scene.json"));
     let mut edits = vec![
         (
-            "\"involve_scene\": 3,",
-            "\"involve_scene\": 3, \"design_check\": true,",
+            "\"involve_scene\": 19,",
+            "\"involve_scene\": 19, \"design_check\": true,",
         ),
         (
             "{\"name\": \"Lever\", \"kind\": \"hinge\",",
             "{\"name\": \"Lever\", \"kind\": \"driven\",",
         ),
         (
-            "{\"body\": \"Lever\", \"type\": \"motor\", \"stall_torque\": 1.5,\n     \"noload_speed\": 6, \"duty\": [[0, -1], [1, -1]]}",
+            "{\"body\": \"Lever\", \"type\": \"motor\", \"stall_torque\": 1.5, \
+             \"noload_speed\": 6, \"duty\": [[0, -1], [1, -1]], \"stall_fraction\": 0.05}",
             "{\"body\": \"Lever\", \"type\": \"angle\", \"angle\": [[0, 0], [1, -1.0]]}",
         ),
     ];
     if force {
         edits.push((
-            "  \"tendons\": {\n",
-            "  \"tendons\": {\n    \"forces\": [{\"kind\": \"magnet\", \"name\": \"catch\", \
+            "\"cords\": [",
+            "\"forces\": [{\"kind\": \"magnet\", \"name\": \"catch\", \
              \"body_a\": \"Weight\", \"point_a\": [0, 0, 0], \"body_b\": \"Frame\", \
-             \"point_b\": [0.173205, 0, -0.1], \"F0\": 1, \"g0\": 0.004}],\n",
+             \"point_b\": [0.173205, 0, -0.1], \"F0\": 1, \"g0\": 0.004}], \"cords\": [",
         ));
     }
     let mut text = text;
@@ -613,7 +684,8 @@ fn under_lay_a_start_checks_refusal_is_on_stderr_only() {
     for m in ["frame.stl", "lever.stl"] {
         std::fs::copy(src.join(m), dir.join(m)).unwrap();
     }
-    let text = std::fs::read_to_string(src.join("scene.json")).unwrap();
+    // the scene's compact form (rung AN.6: the file is written one item a line)
+    let text = compact_text(&src.join("scene.json"));
     let from = "\"point\": [0.175, 0, 0.1086603]";
     assert_eq!(text.matches(from).count(), 1);
     let scene = dir.join("scene.json");
@@ -942,19 +1014,25 @@ fn the_svg_is_the_lays_places_projected_and_the_same_bytes_twice() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A scene with no tendons section writes the three views, empty, and
-/// exits 0; a picture not written is 74 with stdout empty; `--lay-svg`
-/// with no file, or beside `--design`, is usage (64).
+/// A scene with nothing laid writes the three views, empty, and exits 0 (a
+/// scene with no tendons section until rung AN.6; since, version 19's scene
+/// with no element, [`bare_scene`]); a picture not written is 74 with stdout
+/// empty; `--lay-svg` with no file, or beside `--design`, is usage (64).
 #[test]
 fn the_svg_of_no_tendons_is_three_empty_views_and_a_file_not_written_is_74() {
     let dir = std::env::temp_dir().join(format!("involve-lay-svg-no-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let scene = root().join("crates/scene/tests/fixtures/scene_v2_body.json");
+    let scene = bare_scene(&dir.join("bare"));
     let s = scene.to_str().unwrap();
     let file = dir.join("none.svg");
     let (code, out, err) = involve(&["check", s, "--lay-svg", file.to_str().unwrap()]);
     assert_eq!(code, 0, "{out}\n{err}");
-    assert_eq!(out, format!("{s}: no tendons section: nothing is laid\n"));
+    assert!(
+        out.ends_with(&format!(
+            "{s}: the lay (a run's frame 0): 0 cords, 0 contacts, 0 springs\n"
+        )),
+        "{out}"
+    );
     let svg = std::fs::read_to_string(&file).unwrap();
     let doc = loads(r#"{"cables": []}"#).unwrap();
     assert_eq!(

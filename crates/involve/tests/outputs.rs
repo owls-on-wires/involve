@@ -57,6 +57,8 @@
     reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
 )]
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -216,7 +218,9 @@ fn refusals_equal_the_reference() {
     for name in &refused {
         let r = root.join(name);
         let tag = name.replace('/', "_");
-        let scene = r.join("scene.json");
+        // the reference scene (versions 1 to 18, never rewritten) given to the binary as its
+        // in-memory migration (rung AN.6, `common::current`)
+        let scene = common::current(&r.join("scene.json"));
         let want_ev = String::from_utf8(bytes(&r.join("check/events.csv"))).unwrap();
         let want_md = masked(&r.join("check/summary.md"));
         assert!(
@@ -305,7 +309,8 @@ fn start_checks_pass_where_the_manifest_says() {
     let verdicts = start_check_verdicts();
     let (mut passed, mut warned) = (0, 0);
     for (name, sc) in &verdicts {
-        let scene = root.join(name).join("scene.json");
+        // the binary is given the reference scene's in-memory migration (rung AN.6)
+        let scene = common::current(&root.join(name).join("scene.json"));
         let (code, stdout, stderr) = check(&scene);
         let warns: Vec<&str> = stderr.lines().filter(|l| l.starts_with("WARN ")).collect();
         if sc.starts_with("passed") {
@@ -418,7 +423,8 @@ fn checked_runs_are_the_unchecked_bytes() {
 fn a_run_repeats_to_the_byte() {
     let Some(root) = reference_root() else { return };
     for name in ["faults", "drum_p1.2mm"] {
-        let scene = root.join("T1").join(name).join("scene.json");
+        // the binary is given the reference scene's in-memory migration (rung AN.6)
+        let scene = common::current(&root.join("T1").join(name).join("scene.json"));
         let dirs: Vec<PathBuf> = (0..2)
             .map(|i| scratch(&format!("repeat-{name}-{i}")))
             .collect();
@@ -463,9 +469,8 @@ fn side_by_side_runs_are_the_lone_runs_bytes() {
     let scenes: Vec<String> = names
         .iter()
         .map(|n| {
-            root.join("T1")
-                .join(n)
-                .join("scene.json")
+            // the reference scene's in-memory migration (rung AN.6), in a folder of its name
+            common::current(&root.join("T1").join(n).join("scene.json"))
                 .to_str()
                 .unwrap()
                 .to_string()
@@ -505,7 +510,9 @@ fn side_by_side_runs_are_the_lone_runs_bytes() {
 }
 
 /// `scene` (an L5 reference scene) written into `dir` with its meshes named
-/// by absolute path and `edit` applied to body `body`'s guide `guide`.
+/// by absolute path and `edit` applied to body `body`'s guide `guide`: the
+/// scene's in-memory migration (rung AN.6, `common::current`: version 19,
+/// nothing dropped, its meshes absolute already) edited.
 fn edited_scene(
     scene: &Path,
     dir: &Path,
@@ -513,6 +520,7 @@ fn edited_scene(
     guide: usize,
     edit: impl Fn(&mut Json),
 ) -> PathBuf {
+    let scene = &common::current(scene);
     let mut d = loads(&std::fs::read_to_string(scene).unwrap()).unwrap();
     let base = scene.parent().unwrap();
     let Json::Object(top) = &mut d else {
@@ -829,8 +837,61 @@ fn a_rescued_run_counts_its_rescues_in_summary_and_on_stdout() {
 
 // ---- rung J.4 (1.9.0): a twisted segment's columns and its slack event ----
 
-/// The number at `path` in a scene's JSON (an index for an array).
+/// The keys of a path named in the old layout (`tendons.cables`,
+/// `tendons.<list>`, `tendons.settings`, `scenario.loads`, `.stops`,
+/// `.contacts`) as a version-19 scene `j` holds the field (rung AN.6: the
+/// repository's scenes rewritten by `involve migrate`; `cords`, `<list>`,
+/// `solver`, the risen lists at the top level); the keys unchanged for a
+/// scene in the old layout.  A body's index moved where `involve migrate`
+/// dropped a stay's bodies, so the tests read those by name
+/// ([`body_index`]).
+fn now<'k>(j: &Json, path: &[&'k str]) -> Vec<&'k str> {
+    if !involve_scene::migrate::is_current(j) || path.len() < 2 {
+        return path.to_vec();
+    }
+    let head: &'k str = match (path[0], path[1]) {
+        ("tendons", "settings") => "solver",
+        ("tendons", list) => involve_scene::migrate::ELEMENTS
+            .iter()
+            .find(|(_, old)| *old == list)
+            .map_or(list, |(new, _)| new),
+        ("scenario", risen) if involve_scene::migrate::RISEN.contains(&risen) => risen,
+        _ => return path.to_vec(),
+    };
+    std::iter::once(head)
+        .chain(path[2..].iter().copied())
+        .collect()
+}
+
+/// The index in `sc`'s `bodies` of the body named `name`, as a path key.
+/// Rung AN.6: `involve migrate` dropped the cases' stays (a `tie` from
+/// Frame to an `Anchor`) and the bodies only they named, so a body's index
+/// is read from its name rather than written.
+fn body_index(sc: &Json, name: &str) -> String {
+    let Some(Json::Array(bodies)) = sc.get("bodies") else {
+        panic!("bodies")
+    };
+    bodies
+        .iter()
+        .position(|b| b.get("name").and_then(Json::as_str) == Some(name))
+        .unwrap_or_else(|| panic!("no body {name}"))
+        .to_string()
+}
+
+/// The scene file at `p` as one line (rung AN.6: the repository's scenes
+/// are written by version 19's writer, one item a line; the tests' text
+/// edits are made on the compact form, `", "` and `": "` between items).
+fn compact_text(p: &Path) -> String {
+    involve_scene::json::dumps(
+        &loads(&std::fs::read_to_string(p).unwrap()).unwrap(),
+        &involve_scene::json::DumpOptions::compact(),
+    )
+}
+
+/// The number at `path` in a scene's JSON (an index for an array), the
+/// path named in the old layout ([`now`]).
 fn number_at(j: &Json, path: &[&str]) -> f64 {
+    let path = &now(j, path)[..];
     let mut x = j;
     for k in path {
         x = match (k.parse::<usize>(), x) {
@@ -1188,7 +1249,8 @@ fn a_runner_run_writes_its_columns_named_by_the_meta() {
 #[test]
 fn a_runner_at_its_tracks_end_is_one_event_a_spell() {
     let root = involve_testkit::repo_root();
-    let text = std::fs::read_to_string(case_scene("sleeve_friction")).unwrap();
+    // the case's compact text (rung AN.6: the file is written one item a line)
+    let text = compact_text(&case_scene("sleeve_friction"));
     let sc = loads(&text).unwrap();
     let laid = number_at(&sc, &["tendons", "cables", "0", "nodes", "3", "point", "2"]);
     let mu = number_at(&sc, &["friction", "0", "2"]);
@@ -1284,10 +1346,11 @@ fn a_coupling_run_writes_its_columns_named_by_the_meta() {
     run_unchecked(&scene, &out);
     let sc = loads(&std::fs::read_to_string(&scene).unwrap()).unwrap();
     let h = number_at(&sc, &["tendons", "settings", "step"]);
-    let mass = number_at(&sc, &["bodies", "4", "mass"]);
+    let mass = number_at(&sc, &["bodies", &body_index(&sc, "Load"), "mass"]);
     let g = -number_at(&sc, &["scenario", "gravity", "2"]);
     let r = number_at(&sc, &["tendons", "couplings", "1", "pitch_radius_a"]);
-    for b in ["2", "3"] {
+    for b in [body_index(&sc, "Worm"), body_index(&sc, "Wheel")] {
+        let b = b.as_str();
         for k in 0..3 {
             let i = number_at(
                 &sc,
@@ -1460,9 +1523,10 @@ fn a_pin_run_writes_its_column_named_by_the_meta() {
     run_unchecked(&scene, &out);
     let sc = loads(&std::fs::read_to_string(&scene).unwrap()).unwrap();
     let h = number_at(&sc, &["tendons", "settings", "step"]);
-    let r = number_at(&sc, &["bodies", "3", "position", "0"]);
+    let (rod, slider) = (body_index(&sc, "Rod"), body_index(&sc, "Slider"));
+    let r = number_at(&sc, &["bodies", &rod, "position", "0"]);
     let l = number_at(&sc, &["tendons", "pins", "0", "point_a", "0"]);
-    let ms = number_at(&sc, &["bodies", "4", "mass"]);
+    let ms = number_at(&sc, &["bodies", &slider, "mass"]);
     let (t1, th1) = (
         number_at(&sc, &["drives", "0", "angle", "1", "0"]),
         number_at(&sc, &["drives", "0", "angle", "1", "1"]),
@@ -1477,7 +1541,7 @@ fn a_pin_run_writes_its_column_named_by_the_meta() {
         .map(|k| number_at(&sc, &["tendons", "pins", "0", "axis", &k.to_string()]))
         .collect();
     let line: Vec<f64> = (0..3)
-        .map(|k| number_at(&sc, &["bodies", "4", "axis", &k.to_string()]))
+        .map(|k| number_at(&sc, &["bodies", &slider, "axis", &k.to_string()]))
         .collect();
     let src = std::fs::read_to_string(root.join("crates/output/src/tendon.rs")).unwrap();
     let (fields, count) = output_list(&src, "PIN_FIELDS");
@@ -1619,7 +1683,9 @@ fn sum_along(f: &[f64], rc: &[f64], normals: &[Vec<f64>], width: usize) -> f64 {
 #[test]
 fn a_slot_run_writes_its_reaction_named_by_the_meta() {
     let root = involve_testkit::repo_root();
-    let text = std::fs::read_to_string(case_scene("crank_slider")).unwrap();
+    // the case's compact text (rung AN.6: the file is written one item a line, the pins at
+    // the top level)
+    let text = compact_text(&case_scene("crank_slider"));
     let sc = loads(&text).unwrap();
     let rod_end = number_at(&sc, &["tendons", "pins", "0", "point_a", "0"]);
     let pin = &text[text.find("{\"name\": \"rod_slider\"").unwrap()..];
@@ -1630,9 +1696,10 @@ fn a_slot_run_writes_its_reaction_named_by_the_meta() {
          \"axis\": [0, -1, 0]}}"
     );
     let t_end = number_at(&sc, &["scenario", "duration"]) / 8.0;
+    assert!(text.contains(&format!("\"pins\": [{pin}]")) && text.contains("\"duration\": 4,"));
     let text = text
         .replace(
-            &format!("\"pins\": [\n   {pin}\n  ]"),
+            &format!("\"pins\": [{pin}]"),
             &format!("\"slots\": [{slot}]"),
         )
         .replace("\"duration\": 4,", &format!("\"duration\": {t_end},"));
@@ -1705,8 +1772,9 @@ fn a_slot_run_writes_its_reaction_named_by_the_meta() {
 fn a_change_point_is_one_loop_singular_row() {
     const TABLE: &str = r#""angle": [[0, 0], [1, -0.7853981633974483], [2, 0.39269908169872414], [3, 0.7853981633974483]]"#;
     let root = involve_testkit::repo_root();
-    let text = std::fs::read_to_string(case_scene("parallelogram")).unwrap();
-    assert!(text.contains(TABLE));
+    // the case's compact text (rung AN.6: the file is written one item a line)
+    let text = compact_text(&case_scene("parallelogram"));
+    assert!(text.contains(TABLE) && text.contains(r#""duration": 3,"#));
     let text = text
         .replace(TABLE, r#""angle": [[0, 0], [1, 2]]"#)
         .replace(r#""duration": 3"#, r#""duration": 1"#);
@@ -2100,21 +2168,19 @@ fn a_regularized_run_counts_shows_and_names_its_softened_row() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
-/// The `screw_contact_heavy` case's scene with its screw lowering the ram (the duty -1 from
-/// 0.06 s), at the step `h`, to 0.08 s (rung AM.10, attempt 5).
+/// The `screw_contact_heavy` case's scene (its compact text, rung AN.6) with its screw
+/// lowering the ram (the duty -1 from 0.06 s), at the step `h` (version 19's `solver`, which
+/// the case leaves out), to 0.08 s (rung AM.10, attempt 5).
 fn lowered_at(text: &str, h: f64) -> String {
+    assert!(!text.contains("\"solver\""), "the case sets no step");
     let lowered = text
-        .replace("0.06,\n     1\n", "0.06,\n     -1\n")
-        .replace("0.3,\n     1\n", "0.3,\n     -1\n")
+        .replace("[0.06, 1]", "[0.06, -1]")
+        .replace("[0.3, 1]", "[0.3, -1]")
         .replace("\"duration\": 0.15,", "\"duration\": 0.08,")
-        .replacen(
-            "\"tendons\": {",
-            &format!("\"tendons\": {{\"settings\": {{\"step\": {h:?}}},"),
-            1,
-        );
+        .replacen('{', &format!("{{\"solver\": {{\"step\": {h:?}}}, "), 1);
     assert_eq!(
-        lowered.matches("-1\n").count(),
-        text.matches("-1\n").count() + 2,
+        lowered.matches(", -1]").count(),
+        text.matches(", -1]").count() + 2,
         "the duty reversed"
     );
     assert!(lowered.contains("\"duration\": 0.08,") && lowered.contains("\"step\": "));
@@ -2162,7 +2228,7 @@ fn a_run_on_a_threads_push_of_the_step_before_says_it_in_summary_and_events() {
     let out = scratch("push-lagged");
     std::fs::create_dir_all(&out).unwrap();
     let case = case_scene("screw_contact_heavy");
-    let text = std::fs::read_to_string(&case).unwrap();
+    let text = compact_text(&case);
     let h = involve_geom::consts::STEP / 8.0;
     let lowered = lowered_at(&text, h);
     let scene = out.join("lowered.json");
@@ -2288,14 +2354,30 @@ fn a_spell_found_after_the_last_frame_is_written_when_the_run_fails() {
     const FINE: u32 = 1000;
     // how far past the straight pose the table drives the jaw, a share of its travel there
     const PAST: f64 = 1.15;
-    let text = std::fs::read_to_string(case_scene("toggle_clamp")).unwrap();
-    assert!(text.contains(TABLE) && text.contains(r#""output_rate": 100"#));
+    // the case's compact text (rung AN.6: the file is written one item a line)
+    let text = compact_text(&case_scene("toggle_clamp"));
+    assert!(
+        text.contains(TABLE)
+            && text.contains(r#""output_rate": 100}"#)
+            && text.contains(r#""duration": 5,"#)
+    );
     let d = loads(&text).unwrap();
     let l = (0..3)
-        .map(|i| number_at(&d, &["bodies", "3", "position", &i.to_string()]).powi(2))
+        .map(|i| {
+            number_at(
+                &d,
+                &[
+                    "bodies",
+                    &body_index(&d, "Link2"),
+                    "position",
+                    &i.to_string(),
+                ],
+            )
+            .powi(2)
+        })
         .sum::<f64>()
         .sqrt();
-    let x0 = number_at(&d, &["bodies", "4", "position", "0"]);
+    let x0 = number_at(&d, &["bodies", &body_index(&d, "Jaw"), "position", "0"]);
     let straight = 2.0 * l - x0;
     println!("links {l} m, jaw at {x0} m: straight at a travel of {straight} m");
     let out = scratch("loop-singular-fails");
@@ -2443,9 +2525,10 @@ fn a_screw_run_writes_its_turn_and_friction_torque_named_by_the_meta() {
         &["Nut"],
         "joint_springs",
     );
+    let nut = body_index(&sc, "Nut");
     let (m, p) = (
-        number_at(&sc, &["bodies", "2", "mass"]),
-        number_at(&sc, &["bodies", "2", "pitch"]),
+        number_at(&sc, &["bodies", &nut, "mass"]),
+        number_at(&sc, &["bodies", &nut, "pitch"]),
     );
     let g = -number_at(&sc, &["scenario", "gravity", "2"]);
     let (mu, r) = (
@@ -3586,8 +3669,9 @@ fn a_run_of_each_joint_kind_writes_its_coordinates_against_its_poses() {
 /// `q` is the rotation vector `log` of its turn, so it stays within `|q| <= pi` and crosses
 /// the branch (the vector's sense flips as `|q|` passes pi) while trajectory.npz's `Q`,
 /// `exp(q)` times its scene quaternion, turns on continuously; its `v` is trajectory.npz's
-/// `W` (a ball on the world: its parent's frame is the world).
-const BALL_SWING: &str = r#"{"involve_scene": 15,
+/// `W` (a ball on the world: its parent's frame is the world).  In version 19's layout (rung
+/// AN.6: `involve run` refuses an earlier version), its tie kept.
+const BALL_SWING: &str = r#"{"involve_scene": 19,
  "bodies": [
   {"name": "Frame", "kind": "fixed"},
   {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
@@ -3597,17 +3681,14 @@ const BALL_SWING: &str = r#"{"involve_scene": 15,
    "inertia": [[2e-6, 0, 0], [0, 2e-6, 0], [0, 0, 2e-6]]}
  ],
  "scenario": {"gravity": [0, 0, -9.81], "duration": 0.6, "output_rate": 500},
- "solver": {"mode": "tendon"},
- "tendons": {
-  "cables": [
-   {"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-    "nodes": [
-     {"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
-     {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}
-    ]}
-  ],
-  "settings": {"step": 0.0001}
- }
+ "cords": [
+  {"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+   "nodes": [
+    {"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
+    {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}
+   ]}
+ ],
+ "solver": {"step": 0.0001}
 }"#;
 
 /// Rung AC.7's ball output across its `log` branch (`BALL_SWING`): every frame's `q`
@@ -3671,8 +3752,9 @@ fn a_balls_q_is_its_turns_log_through_the_branch() {
 /// A part on a joint of more than one coordinate against a stop it declares (rung AC.7):
 /// its land a fixed face at the origin, normal up; its foot a face at its origin, normal
 /// down; a tie between two fixed bodies so the scene has its cord. `{kind}` and `{at}` are
-/// the part's joint and height, `{g}` the gravity.
-const STOPPED: &str = r#"{"involve_scene": 15,
+/// the part's joint and height, `{g}` the gravity.  In version 19's layout (rung AN.6:
+/// `involve run` refuses an earlier version), the stop at the top level.
+const STOPPED: &str = r#"{"involve_scene": 19,
  "bodies": [
   {"name": "Land", "kind": "fixed",
    "guides": [{"kind": "face", "name": "land", "point": [0, 0, 0], "normal": [0, 0, 1],
@@ -3683,20 +3765,17 @@ const STOPPED: &str = r#"{"involve_scene": 15,
    "guides": [{"kind": "face", "name": "foot", "point": [0, 0, 0], "normal": [0, 0, -1],
                "u": [1, 0, 0], "u0": -0.005, "u1": 0.005, "v0": -0.005, "v1": 0.005}]}
  ],
- "scenario": {"gravity": [0, 0, {g}], "duration": 0.1, "output_rate": 1000,
-  "stops": [{"body_a": "Land", "face_a": "land", "body_b": "Part", "face_b": "foot"}]},
- "solver": {"mode": "tendon"},
+ "stops": [{"body_a": "Land", "face_a": "land", "body_b": "Part", "face_b": "foot"}],
+ "scenario": {"gravity": [0, 0, {g}], "duration": 0.1, "output_rate": 1000},
  "mesh_deflection": 1e-06,
- "tendons": {
-  "cables": [
-   {"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-    "nodes": [
-     {"type": "end", "body": "Land", "point": [0, 0, 0.1]},
-     {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}
-    ]}
-  ],
-  "settings": {"step": 0.0001}
- }
+ "cords": [
+  {"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+   "nodes": [
+    {"type": "end", "body": "Land", "point": [0, 0, 0.1]},
+    {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}
+   ]}
+ ],
+ "solver": {"step": 0.0001}
 }"#;
 
 /// Rung AC.7's events: none new, and the stop's on a body of more than one coordinate.
@@ -3801,7 +3880,7 @@ fn a_force_law_run_writes_its_force_and_length_named_by_the_meta() {
     let (k, c, l0) = (at("stiffness"), at("damping"), at("rest_length"));
     let lay = -number_at(&sc, &["tendons", "forces", "0", "point_b", "2"]);
     let (m, g) = (
-        number_at(&sc, &["bodies", "2", "mass"]),
+        number_at(&sc, &["bodies", &body_index(&sc, "Part"), "mass"]),
         -number_at(&sc, &["scenario", "gravity", "2"]),
     );
     let (_, q) = npz_col(&mut z, "q");
@@ -3994,8 +4073,9 @@ fn a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame
     let sc = loads(&std::fs::read_to_string(&scene).unwrap()).unwrap();
     let m_f = number_at(&sc, &["tendons", "joints", "0", "drag"]);
     let w = number_at(&sc, &["drives", "0", "velocity"]);
-    // the scene sets no `tendons.settings` (so no `newton_tol` and no `step`): the defaults'
-    assert!(sc.get("tendons").unwrap().get("settings").is_none());
+    // the scene sets no solver settings (so no `newton_tol` and no `step`): the defaults'
+    // (version 19's `solver`, the old `tendons.settings`, rung AN.6)
+    assert!(sc.get("solver").is_none());
     let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
     let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
     let dofs = meta_names(&meta, "dofs").unwrap();
@@ -4082,18 +4162,18 @@ fn a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame
 /// kind and writes no values, so it holds no `nan` either way.
 #[test]
 fn a_stall_without_a_current_line_writes_no_current_key() {
+    // version 19's layout (rung AN.6: `involve run` refuses an earlier version)
     let scene = |extra: &str| {
-        r#"{"involve_scene": 3,
+        r#"{"involve_scene": 19,
  "bodies": [{"name": "Hook", "kind": "fixed"},
   {"name": "Arm", "kind": "hinge", "axis": [0, 1, 0], "mass": 0.1, "com": [0.1, 0, 0],
     "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]}],
  "drives": [{"body": "Arm", "type": "motor", "stall_torque": 0.5, "noload_speed": 10,
    "duty": [[0, 0], [0.1, 0], [0.11, 1]], "stall_window": 0.05 EXTRA}],
  "scenario": {"duration": 0.5, "output_rate": 100, "gravity": [0, 0, 0]},
- "solver": {"mode": "tendon"},
- "tendons": {"cables": [{"name": "c", "EA": 2000, "diameter": 0.001, "slack": 0.002,
+ "cords": [{"name": "c", "EA": 2000, "diameter": 0.001, "slack": 0.002,
   "nodes": [{"type": "end", "body": "Arm", "point": [0.1, 0, 0]},
-            {"type": "end", "body": "Hook", "point": [0.1, 0, 0.1]}]}]}}"#
+            {"type": "end", "body": "Hook", "point": [0.1, 0, 0.1]}]}]}"#
             .replace("EXTRA", extra)
     };
     let dir = scratch("stall-current");
@@ -4243,46 +4323,67 @@ fn a_cordless_run_writes_empty_cord_tables_and_says_no_cords() {
 /// AN.4, and the same lid with the stay and the stay's `Anchor` taken off,
 /// run to the bit of each other's coordinates, rates, drive, spring moment
 /// and energy record: the stay changed nothing (`docs/model.md`, "Cords"),
-/// and the run without it says "no cords" where the stay's does not.
+/// and the run without it says "no cords" where the stay's does not.  Since
+/// rung AN.6 the case is the lid without its stay (`involve migrate` dropped
+/// it, and the `Frame` and `Anchor` only it named), so the stayed lid is the
+/// case with them given back as the case had them before: `Frame` and
+/// `Anchor` (fixed, 0.5 m along y) first, and the slack `tie` between them.
 #[test]
 fn a_lid_without_its_stay_runs_to_the_bit_of_the_lid_with_it() {
     let line = format!("- {}", no_cords_line());
-    let with = scratch("cordless-stayed");
-    run_unchecked(&case_scene("torsion_swing"), &with);
-    let summary = std::fs::read_to_string(with.join("summary.md")).unwrap();
-    assert!(!summary.contains(&line), "a run with a cord: {summary}");
-    let mut sc = loads(&std::fs::read_to_string(case_scene("torsion_swing")).unwrap()).unwrap();
-    let Json::Object(top) = &mut sc else { panic!() };
-    for (k, v) in top.iter_mut() {
-        match (k.as_str(), v) {
-            ("bodies", Json::Array(bs)) => {
-                let n = bs.len();
-                bs.retain(|b| b.get("name").and_then(Json::as_str) != Some("Anchor"));
-                assert_eq!(bs.len(), n - 1, "torsion_swing's stay's Anchor");
-            }
-            ("tendons", Json::Object(t)) => {
-                let n = t.len();
-                t.retain(|(k, _)| k != "cables");
-                assert_eq!(t.len(), n - 1, "torsion_swing's stay");
-            }
-            _ => {}
-        }
-    }
     let without = scratch("cordless-unstayed");
-    std::fs::create_dir_all(&without).unwrap();
-    let bare = without.join("scene.json");
-    std::fs::write(
-        &bare,
-        involve_scene::json::dumps(&sc, &involve_scene::json::DumpOptions::scene()),
-    )
-    .unwrap();
     let out = without.join("out");
-    run_unchecked(&bare, &out);
+    run_unchecked(&case_scene("torsion_swing"), &out);
     let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
     assert!(
         summary.contains(&line),
         "the run without the stay: {summary}"
     );
+    let mut sc = loads(&std::fs::read_to_string(case_scene("torsion_swing")).unwrap()).unwrap();
+    let Json::Object(top) = &mut sc else { panic!() };
+    assert!(
+        !top.iter().any(|(k, _)| k == "cords"),
+        "torsion_swing has no cord since rung AN.6"
+    );
+    for (k, v) in top.iter_mut() {
+        if let ("bodies", Json::Array(bs)) = (k.as_str(), v) {
+            assert!(
+                bs.iter().all(|b| !matches!(
+                    b.get("name").and_then(Json::as_str),
+                    Some("Frame" | "Anchor")
+                )),
+                "torsion_swing has no Frame and no Anchor since rung AN.6"
+            );
+            let given = loads(
+                r#"[{"name": "Frame", "kind": "fixed"},
+                    {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}]"#,
+            )
+            .unwrap();
+            let Json::Array(given) = given else { panic!() };
+            bs.splice(0..0, given);
+        }
+    }
+    top.push((
+        "cords".into(),
+        loads(
+            r#"[{"name": "tie", "EA": 2000, "diameter": 0.001, "damping": 0.002, "slack": 0.05,
+                "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
+                          {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}]}]"#,
+        )
+        .unwrap(),
+    ));
+    let stayed = scratch("cordless-stayed");
+    std::fs::create_dir_all(&stayed).unwrap();
+    let scene = stayed.join("scene.json");
+    std::fs::write(
+        &scene,
+        involve_scene::json::dumps(&sc, &involve_scene::json::DumpOptions::scene()),
+    )
+    .unwrap();
+    let with = stayed.join("out");
+    run_unchecked(&scene, &with);
+    let summary = std::fs::read_to_string(with.join("summary.md")).unwrap();
+    assert!(!summary.contains(&line), "a run with a cord: {summary}");
     let mut a = involve_viewer::npz::Npz::open(&with.join("tendon.npz")).unwrap();
     let mut b = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
     for k in ["t", "q", "v", "drive", "joint_spring_moment", "energy"] {
@@ -4295,6 +4396,6 @@ fn a_lid_without_its_stay_runs_to_the_bit_of_the_lid_with_it() {
             "{k}: the stay's run and the run without it differ"
         );
     }
-    let _ = std::fs::remove_dir_all(&with);
+    let _ = std::fs::remove_dir_all(&stayed);
     let _ = std::fs::remove_dir_all(&without);
 }

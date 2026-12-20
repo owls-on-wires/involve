@@ -102,20 +102,21 @@ fn text(s: &str) -> String {
 }
 
 /// The scene a user pasting `guides` (a JSON array's text) at `deflection`
-/// (a JSON number's text) beside the mesh `stl` writes.
+/// (a JSON number's text) beside the mesh `stl` writes: in version 19's
+/// layout (rung AN.6: `involve check` refuses an earlier version), the cord
+/// far from the part in `cords`.
 fn scene_with(stl: &Path, guides: &str, deflection: &str) -> String {
     format!(
-        "{{\"involve_scene\": 3, \"mesh_deflection\": {deflection},\n\
+        "{{\"involve_scene\": 19, \"mesh_deflection\": {deflection},\n\
          \"bodies\": [\n\
          {{\"name\": \"Part\", \"kind\": \"fixed\", \"mesh\": {},\n\
          \"guides\": {guides}}},\n\
          {{\"name\": \"A\", \"kind\": \"slide\", \"position\": [1, 0, 0], \"axis\": [0, 0, -1], \"mass\": 0.1}},\n\
          {{\"name\": \"B\", \"kind\": \"slide\", \"position\": [1.1, 0, 0], \"axis\": [0, 0, -1], \"mass\": 0.1}}],\n\
          \"scenario\": {{\"duration\": 0.01, \"output_rate\": 100}},\n\
-         \"solver\": {{\"mode\": \"tendon\"}},\n\
-         \"tendons\": {{\"cables\": [{{\"name\": \"c\", \"EA\": 2000, \"diameter\": 0.001,\n\
+         \"cords\": [{{\"name\": \"c\", \"EA\": 2000, \"diameter\": 0.001,\n\
          \"nodes\": [{{\"type\": \"end\", \"body\": \"A\", \"point\": [0, 0, 0]}},\n\
-         {{\"type\": \"end\", \"body\": \"B\", \"point\": [0, 0, 0]}}]}}]}}}}\n",
+         {{\"type\": \"end\", \"body\": \"B\", \"point\": [0, 0, 0]}}]}}]}}\n",
         text(&stl.display().to_string())
     )
 }
@@ -325,8 +326,9 @@ fn drum_nodes(scene: &Path) -> (PathBuf, Vec<DrumNode>) {
         .unwrap()
         .join(drum.get("mesh").and_then(Json::as_str).unwrap());
     let mut nodes = Vec::new();
-    let Some(Json::Array(cables)) = sc.get("tendons").and_then(|t| t.get("cables")) else {
-        panic!("{}: no cables", scene.display())
+    // version 19's `cords` (rung AN.6: the golden scene is written so)
+    let Some(Json::Array(cables)) = sc.get("cords") else {
+        panic!("{}: no cords", scene.display())
     };
     for c in cables {
         let Some(Json::Array(ns)) = c.get("nodes") else {
@@ -786,12 +788,17 @@ fn a_mesh_past_the_formats_bound_prints_only_guides_check_takes() {
 // `guide_off_mesh` names the fix (rung AK.5 of 1.25.0, the batch's item 3)
 
 /// `docs/examples/8-mesh` copied into `dir` with each of `edits` (text
-/// replaced) applied to its scene: the scene's path.
+/// replaced) applied to its scene: the scene's path.  The edits are made
+/// on the scene's compact form (rung AN.6: the file is written by version
+/// 19's writer, one item a line; the compact form is one line, `", "` and
+/// `": "` as the old file and the example's claims write a field), which is
+/// the copy written.
 fn eight_mesh_edited(dir: &Path, edits: &[(String, String)]) -> PathBuf {
     let ex = involve_testkit::repo_root().join("docs/examples/8-mesh");
     std::fs::create_dir_all(dir).unwrap();
     std::fs::copy(ex.join("post.stl"), dir.join("post.stl")).unwrap();
-    let mut scene = std::fs::read_to_string(ex.join("scene.json")).unwrap();
+    let doc = loads(&std::fs::read_to_string(ex.join("scene.json")).unwrap()).unwrap();
+    let mut scene = dumps(&doc, &DumpOptions::compact());
     for (from, to) in edits {
         assert!(scene.contains(from.as_str()), "the example holds {from:?}");
         scene = scene.replacen(from.as_str(), to, 1);
@@ -1229,13 +1236,24 @@ fn a_guide_on_a_withheld_patch_says_none_is_kept() {
     println!("on top's plane: {withheld} withheld, {kept} kept");
     assert!(withheld > 0 && kept == 0, "{out}");
     let scene = dir.join("scene.json");
+    // version 19 (rung AN.6: `involve check` refuses an earlier version),
+    // which refuses a scene of bodies alone: two slides far from the part
+    // and a cord between them, as `scene_with` lays them
     std::fs::write(
         &scene,
         format!(
-            "{{\"involve_scene\": 3, \"mesh_deflection\": {}, \"bodies\": [{{\"name\": \"A\", \
+            "{{\"involve_scene\": 19, \"mesh_deflection\": {}, \"bodies\": [{{\"name\": \"A\", \
              \"kind\": \"fixed\", \"mesh\": {:?}, \"guides\": [{{\"kind\": \"face\", \"name\": \
              \"top\", \"point\": [{}, {}, {}], \"normal\": [{}, {}, {}], \"ref\": [1, 0, 0], \
-             \"radius_in\": {}, \"radius_out\": {}}}]}}]}}",
+             \"radius_in\": {}, \"radius_out\": {}}}]}}, \
+             {{\"name\": \"S\", \"kind\": \"slide\", \"position\": [1, 0, 0], \"axis\": [0, 0, -1], \
+             \"mass\": 0.1}}, \
+             {{\"name\": \"T\", \"kind\": \"slide\", \"position\": [1.1, 0, 0], \"axis\": [0, 0, -1], \
+             \"mass\": 0.1}}], \
+             \"scenario\": {{\"duration\": 0.01, \"output_rate\": 100}}, \
+             \"cords\": [{{\"name\": \"c\", \"EA\": 2000, \"diameter\": 0.001, \"nodes\": [\
+             {{\"type\": \"end\", \"body\": \"S\", \"point\": [0, 0, 0]}}, \
+             {{\"type\": \"end\", \"body\": \"T\", \"point\": [0, 0, 0]}}]}}]}}",
             f(&golden, "mesh_deflection", f64::NAN),
             mesh.display().to_string(),
             p[0] + moved * n[0],

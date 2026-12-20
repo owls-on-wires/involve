@@ -14,6 +14,8 @@
     reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
 )]
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -257,9 +259,7 @@ fn check_refuses_when_enforced() {
     assert_eq!(j.get("enforced"), Some(&Json::Bool(true)));
     // so does the scene's design_check
     let d = tmp("design_enforced");
-    let scene = copy_with(&sc, &d, |t| {
-        t.replacen("\"design_check\": false", "\"design_check\": true", 1)
-    });
+    let scene = copy_with(&sc, &d, |t| enforcing(&t));
     let o = run(&[&"check", &scene]);
     assert_eq!(o.status.code(), Some(2), "{}", text(&o.stderr));
     assert!(
@@ -392,8 +392,29 @@ fn run_not_enforced_is_untouched() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// A fixture's scene with `edit` applied, written into `d` with the
-/// meshes beside it.
+/// The scene file at `sc` as one line (rung AN.6: the repository's scenes
+/// are written by version 19's writer, one item a line; the tests' text
+/// edits are made on the compact form, `", "` and `": "` between items).
+fn compact(sc: &Path) -> String {
+    involve_scene::json::dumps(
+        &scene_json(sc),
+        &involve_scene::json::DumpOptions::compact(),
+    )
+}
+
+/// The compact scene text `t` with `design_check` true at its top level
+/// (rung AN.6: version 19's writer leaves the default `false` out, so the
+/// field is added rather than its `false` replaced).
+fn enforcing(t: &str) -> String {
+    assert!(
+        !t.contains("\"design_check\""),
+        "the scene gives design_check"
+    );
+    t.replacen('{', "{\"design_check\": true, ", 1)
+}
+
+/// A fixture's scene with `edit` applied to its compact form ([`compact`]),
+/// written into `d` with the meshes beside it.
 fn copy_with(sc: &Path, d: &Path, edit: impl Fn(String) -> String) -> PathBuf {
     std::fs::create_dir_all(d).unwrap();
     for e in std::fs::read_dir(sc.parent().unwrap()).unwrap() {
@@ -402,7 +423,7 @@ fn copy_with(sc: &Path, d: &Path, edit: impl Fn(String) -> String) -> PathBuf {
             std::fs::copy(&p, d.join(p.file_name().unwrap())).unwrap();
         }
     }
-    let t = std::fs::read_to_string(sc).unwrap();
+    let t = compact(sc);
     let out = edit(t.clone());
     assert_ne!(out, t, "the edit changed nothing");
     std::fs::write(d.join("scene.json"), out).unwrap();
@@ -410,101 +431,43 @@ fn copy_with(sc: &Path, d: &Path, edit: impl Fn(String) -> String) -> PathBuf {
 }
 
 #[test]
-fn a_near_miss_at_the_top_is_noted_and_changes_nothing() {
-    // M.6, the stranger's walk 2: `desgin_check` and `acknowleged` were
-    // kept unread with no word; check and run now note each with the
-    // field meant, on stdout, and run the scene as written: the same
-    // status and the same files to the byte as the scene without them
+fn a_near_miss_at_the_top_is_refused_naming_the_field_meant() {
+    // M.6, the stranger's walk 2: `desgin_check` and `acknowleged` were kept unread with no
+    // word; from M.6 to 1.27.0 check and run noted each with the field meant and ran the scene
+    // as written.  Version 19 (rung AN.5's reader, the repository's scenes since rung AN.6)
+    // holds its top level to the format's fields: a field it does not have is refused by name
+    // before anything runs, a near miss with the field meant as its remedy, so a misspelt
+    // `design_check` can no longer go unread with only a note.  Check, check --json and run
+    // alike: exit 65, the field, the rename, no output written; the scene without them runs.
     let d = tmp("design_near_miss");
     let sc = fixture("cord_clearance/touch");
     let typo = copy_with(&sc, &d.join("typo"), |t| {
         t.replacen(
-            "{\n",
-            "{\n \"desgin_check\": true,\n \"acknowleged\": [{\"region\": \"x\", \"reason\": \"y\"}],\n",
+            '{',
+            "{\"desgin_check\": true, \"acknowleged\": [{\"region\": \"x\", \"reason\": \"y\"}], ",
             1,
         )
     });
-    let clean = copy_with(&sc, &d.join("clean"), |t| t.replacen("{\n", "{\n ", 1));
-    let notes = [
-        "unknown field desgin_check: did you mean design_check?",
-        "unknown field acknowleged: did you mean acknowledged?",
+    let clean = copy_with(&sc, &d.join("clean"), |t| t.replacen('{', "{ ", 1));
+    let words = [
+        "desgin_check: expected one of scene's fields",
+        "a field the format's scene does not have",
+        "adjust: rename `desgin_check` to `design_check`",
     ];
-    // check: the notes first, its status and its findings as before
-    let with = run(&[&"check", &typo]);
-    let without = run(&[&"check", &clean]);
-    assert_eq!(
-        with.status.code(),
-        without.status.code(),
-        "{}",
-        text(&with.stderr)
-    );
-    let out = text(&with.stdout);
-    let lines: Vec<&str> = out.lines().collect();
-    for (k, n) in notes.iter().enumerate() {
-        assert!(
-            lines[k].starts_with("note: ") && lines[k].contains(n),
-            "{lines:?}"
-        );
-    }
-    assert!(
-        !text(&without.stdout).contains("unknown field"),
-        "{}",
-        text(&without.stdout)
-    );
-    assert_eq!(
-        lines[notes.len()..]
-            .join("\n")
-            .replace(&*typo.to_string_lossy(), "SCENE"),
-        text(&without.stdout)
-            .lines()
-            .collect::<Vec<_>>()
-            .join("\n")
-            .replace(&*clean.to_string_lossy(), "SCENE"),
-        "check's output past the notes"
-    );
-    // --json: the notes on stderr, stdout the document alone
-    let json = run(&[&"check", &typo, &"--json"]);
-    assert!(
-        text(&json.stderr).contains(notes[0]),
-        "{}",
-        text(&json.stderr)
-    );
-    assert!(!text(&json.stdout).contains("unknown field"));
-    loads(&text(&json.stdout)).expect("check --json's stdout is JSON");
-    // run: the notes first, then the design line (the check is still not
-    // enforced: the misspelled key is not read), then the run's own line.
-    // Each run from the same path (tendon.npz's meta names the scene's
-    // file), the clean text written over the misspelled one between them
-    let ra = run(&[&"run", &typo, &"--out", &d.join("ra")]);
-    let typo_text = std::fs::read_to_string(&typo).unwrap();
-    std::fs::write(&typo, std::fs::read_to_string(&clean).unwrap()).unwrap();
-    let rb = run(&[&"run", &typo, &"--out", &d.join("rb")]);
-    std::fs::write(&typo, typo_text).unwrap();
-    assert_eq!(ra.status.code(), Some(0), "{}", text(&ra.stderr));
-    assert_eq!(rb.status.code(), Some(0), "{}", text(&rb.stderr));
-    let out = text(&ra.stdout);
-    let lines: Vec<&str> = out.lines().collect();
-    assert_eq!(lines.len(), 4, "{lines:?}");
-    assert!(
-        lines[0].contains(notes[0]) && lines[1].contains(notes[1]),
-        "{lines:?}"
-    );
-    assert!(
-        lines[2].starts_with("design check not enforced"),
-        "{lines:?}"
-    );
-    assert!(lines[3].contains(" -> "), "{lines:?}");
-    assert_eq!(text(&rb.stdout).lines().count(), 2, "{}", text(&rb.stdout));
-    for f in ["events.csv", "tendon.npz", "trajectory.npz"] {
-        let (x, y) = (
-            std::fs::read(d.join("ra").join(f)).unwrap(),
-            std::fs::read(d.join("rb").join(f)).unwrap(),
-        );
-        assert!(
-            x == y,
-            "{f}: the run with the near misses wrote other bytes"
-        );
-    }
+    let refused = |o: &std::process::Output, what: &str| {
+        let e = text(&o.stderr);
+        assert_eq!(o.status.code(), Some(65), "{what}: {e}");
+        for w in words {
+            assert!(e.contains(w), "{what}: {w:?} not in {e}");
+        }
+        assert!(!text(&o.stdout).contains("unknown field"), "{what}: no note, a refusal");
+    };
+    refused(&run(&[&"check", &typo]), "check");
+    refused(&run(&[&"check", &typo, &"--json"]), "check --json");
+    refused(&run(&[&"run", &typo, &"--out", &d.join("ra")]), "run");
+    assert!(!d.join("ra").exists(), "a refused run writes nothing");
+    let ok = run(&[&"run", &clean, &"--out", &d.join("rb")]);
+    assert_eq!(ok.status.code(), Some(0), "{}", text(&ok.stderr));
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -549,7 +512,8 @@ fn a_slides_mu_without_its_parent_is_taken_by_check_and_run() {
     let sc = involve_testkit::repo_root().join("crates/scene/tests/fixtures/walk4_slide_mu.json");
     let d = tmp("design_slide_mu");
     std::fs::create_dir_all(&d).unwrap();
-    let text_of = std::fs::read_to_string(&sc).unwrap();
+    // the fixture's compact form (rung AN.6: the file is written one item a line)
+    let text_of = compact(&sc);
     let joint = r#"{"body": "Block", "mu": 0.3}"#;
     assert!(text_of.contains(joint), "the fixture as written");
     let parented = d.join("parented.json");
@@ -590,18 +554,18 @@ fn a_slides_mu_without_its_parent_is_taken_by_check_and_run() {
 fn the_spring_class_triggers_along_the_stroke_and_just_does_not() {
     let d = tmp("design_spring");
     let scene = |max: &str| {
-        let text = r#"{"involve_scene": 4,
+        // version 19's layout (rung AN.6: check and run refuse an earlier version)
+        let text = r#"{"involve_scene": 19,
  "bodies": [{"name": "Frame", "kind": "fixed"},
             {"name": "Post", "kind": "fixed", "position": [0, 0.05, 0]},
             {"name": "Hand", "kind": "slide", "position": [0.04, 0, 0], "axis": [1, 0, 0], "mass": 0.1}],
  "drives": [{"body": "Hand", "type": "velocity", "velocity": 0.02}],
  "scenario": {"duration": 1.0, "output_rate": 100},
- "solver": {"mode": "tendon"},
- "tendons": {"cables": [{"name": "frame", "EA": 2000, "diameter": 0.001,
-                         "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0]},
-                                   {"type": "end", "body": "Post", "point": [0, 0, 0]}]}],
-             "springs": [{"name": "return", "body_a": "Hand", "point_a": [0, 0, 0], "point_b": [0, 0, 0],
-                          "stiffness": 200, "min_length": 0.03, "max_length": MAX}]}}"#;
+ "cords": [{"name": "frame", "EA": 2000, "diameter": 0.001,
+            "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0]},
+                      {"type": "end", "body": "Post", "point": [0, 0, 0]}]}],
+ "springs": [{"name": "return", "body_a": "Hand", "point_a": [0, 0, 0], "point_b": [0, 0, 0],
+              "stiffness": 200, "min_length": 0.03, "max_length": MAX}]}"#;
         let dir = d.join(max);
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("scene.json");
@@ -767,12 +731,13 @@ fn the_solver_and_the_outputs_read_no_size_or_colour() {
         std::fs::write(d.join(dir).join("scene.json"), t).unwrap();
     }
     // the two scenes as Involve writes them: 5 and 4
-    // (the old writer's choice, `legacy::version`, since rung AN.5 made the writer write one)
+    // (the old writer's choice, `legacy::version`, since rung AN.5 made the writer write one;
+    // since rung AN.6 the fixture is version 19, so the version is its old written form's,
+    // `Scene::legacy_doc` read by the old reader)
     let version = |dir: &str| {
-        involve_scene::legacy::version(
-            &involve_scene::Scene::load(d.join(dir).join("scene.json")).unwrap(),
-        )
-        .unwrap()
+        let sc = involve_scene::Scene::load(d.join(dir).join("scene.json")).unwrap();
+        let old = involve_scene::legacy::read(&sc.legacy_doc(), None).unwrap();
+        involve_scene::legacy::version(&old).unwrap()
     };
     assert_eq!(
         (version("sized"), version("plain")),
@@ -820,8 +785,47 @@ fn stroke_poses() -> u32 {
         .unwrap()
 }
 
-/// A number at `path` in a scene's JSON (an index for an array).
+/// The keys of a path named in the old layout (`tendons.cables`,
+/// `tendons.<list>`, `tendons.settings`, `scenario.loads`, `.stops`,
+/// `.contacts`) as a version-19 scene `j` holds the field (rung AN.6: the
+/// repository's scenes rewritten by `involve migrate`; `cords`, `<list>`,
+/// `solver`, the risen lists at the top level); the keys unchanged for a
+/// scene in the old layout.  An index into a list is the same in both: the
+/// tests read no cord past a dropped stay (each such read says so).
+fn now<'k>(j: &Json, path: &[&'k str]) -> Vec<&'k str> {
+    if !involve_scene::migrate::is_current(j) || path.len() < 2 {
+        return path.to_vec();
+    }
+    let head: &'k str = match (path[0], path[1]) {
+        ("tendons", "settings") => "solver",
+        ("tendons", list) => involve_scene::migrate::ELEMENTS
+            .iter()
+            .find(|(_, old)| *old == list)
+            .map_or(list, |(new, _)| new),
+        ("scenario", risen) if involve_scene::migrate::RISEN.contains(&risen) => risen,
+        _ => return path.to_vec(),
+    };
+    std::iter::once(head)
+        .chain(path[2..].iter().copied())
+        .collect()
+}
+
+/// The index in `sc`'s `bodies` of the body named `name`, as a path key.
+/// Rung AN.6: `involve migrate` dropped the cases' and fixtures' stays (a
+/// `tie` from Frame to an `Anchor`) and the bodies only they named, so a
+/// body's index is read from its name rather than written.
+fn body_index(sc: &Json, name: &str) -> String {
+    arr(sc.get("bodies").unwrap())
+        .iter()
+        .position(|b| s(b, "name") == name)
+        .unwrap_or_else(|| panic!("no body {name}"))
+        .to_string()
+}
+
+/// A number at `path` in a scene's JSON (an index for an array), the path
+/// named in the old layout ([`now`]).
 fn at(j: &Json, path: &[&str]) -> f64 {
+    let path = &now(j, path)[..];
     let mut x = j;
     for k in path {
         x = match (k.parse::<usize>(), x) {
@@ -1089,10 +1093,11 @@ fn box_stl(path: &Path, lo: [f64; 3], hi: [f64; 3]) {
 
 /// A ladder sleeve case's scene copied into `d` with every fixed body (its
 /// cores) given `core.stl`, a cylinder of the guide's radius over its track
-/// ([`core_stl`]), its text edited by `edit`; the copy's path.
+/// ([`core_stl`]), its text (the compact form, [`compact`]) edited by
+/// `edit`; the copy's path.
 fn sleeve_scene(case: &str, d: &Path, edit: impl Fn(String) -> String) -> PathBuf {
     let src = case_scene(case);
-    let text = std::fs::read_to_string(&src).unwrap();
+    let text = compact(&src);
     let sc = loads(&text).unwrap();
     let g = ["bodies", "0", "guides", "0"];
     let num = |k: &str| at(&sc, &[g[0], g[1], g[2], g[3], k]);
@@ -1306,13 +1311,14 @@ fn coupling_findings(sc: &Path) -> (Option<i32>, Vec<Json>) {
 #[test]
 fn a_rack_not_across_its_pinion_is_refused_by_the_coupling_class() {
     use involve_geom::consts::MESH_FIT;
-    const LAID: &str = r#""axis": [1, 0, 0], "mass": 0.2"#;
+    // the rack's mass and axis in version 19's writer's order (rung AN.6)
+    const LAID: &str = r#""mass": 0.2, "axis": [1, 0, 0]"#;
     let d = tmp("coupling-rack-axis");
     let case = case_scene("coupling_rack");
     let leaned = |name: &str, k: f64| {
         copy_with(&case, &d.join(name), |t| {
             assert!(t.contains(LAID), "the case's rack");
-            t.replace(LAID, &format!(r#""axis": [1, {k}, 0], "mass": 0.2"#))
+            t.replace(LAID, &format!(r#""mass": 0.2, "axis": [1, {k}, 0]"#))
         })
     };
     let (code, none) = coupling_findings(&case);
@@ -1796,6 +1802,7 @@ fn a_self_locking_screw_is_noted_with_its_motor_and_warned_without_one() {
     use std::f64::consts::PI;
     let d = tmp("screw-self-locking");
     let num = |sc: &Json, path: &[&str]| -> f64 {
+        let path = &now(sc, path)[..];
         let mut j = sc;
         for k in path {
             j = match (k.parse::<usize>(), j) {
@@ -1808,8 +1815,8 @@ fn a_self_locking_screw_is_noted_with_its_motor_and_warned_without_one() {
     let lock = case_scene("screw_lock");
     let sc = scene_json(&lock);
     let (p_hold, p_slip) = (
-        num(&sc, &["bodies", "2", "pitch"]),
-        num(&sc, &["bodies", "3", "pitch"]),
+        num(&sc, &["bodies", &body_index(&sc, "Hold"), "pitch"]),
+        num(&sc, &["bodies", &body_index(&sc, "Slip"), "pitch"]),
     );
     let (mu, r) = (
         num(&sc, &["tendons", "joints", "0", "mu"]),
@@ -1848,7 +1855,7 @@ fn a_self_locking_screw_is_noted_with_its_motor_and_warned_without_one() {
         "{j:?}"
     );
     let sc = scene_json(&lift);
-    let tan_l = num(&sc, &["bodies", "2", "pitch"])
+    let tan_l = num(&sc, &["bodies", &body_index(&sc, "Nut"), "pitch"])
         / (2.0 * PI * num(&sc, &["tendons", "joints", "0", "radius"]));
     let phi = num(&sc, &["tendons", "joints", "0", "mu"]).atan();
     let eta = format!("{:.1} %", 100.0 * tan_l / (tan_l.atan() + phi).tan());
@@ -1867,11 +1874,17 @@ fn a_self_locking_screw_is_noted_with_its_motor_and_warned_without_one() {
     );
     // the same screw with its motor taken away: warned
     let bare = copy_with(&lift, &d.join("bare"), |t| {
-        let lines: Vec<&str> = t
-            .lines()
-            .filter(|l| !l.trim_start().starts_with(r#""drives": ["#))
-            .collect();
-        lines.join("\n")
+        // the scene's drives taken out of its document (rung AN.6: the compact form is one
+        // line, so no line of it is the drives' alone)
+        let Json::Object(mut top) = loads(&t).unwrap() else {
+            panic!("an object")
+        };
+        assert!(top.iter().any(|(k, _)| k == "drives"), "the lift's drives");
+        top.retain(|(k, _)| k != "drives");
+        involve_scene::json::dumps(
+            &Json::Object(top),
+            &involve_scene::json::DumpOptions::compact(),
+        )
     });
     let found = findings_of(&bare, "screw");
     let [f] = found.as_slice() else {
@@ -1912,8 +1925,8 @@ fn a_screw_loaded_through_a_contact_past_its_painleve_bound_is_warned() {
     let d = tmp("screw-contact-painleve");
     let case = case_scene("screw_contact_heavy");
     let sc = scene_json(&case);
-    let screw = ["bodies", "2"];
-    assert_eq!(s(&arr(sc.get("bodies").unwrap())[2], "name"), "Screw");
+    let at_screw = body_index(&sc, "Screw");
+    let screw = ["bodies", at_screw.as_str()];
     let m = at(&sc, &[screw[0], screw[1], "mass"]);
     // the axis is z and the centre of mass on it: I about the axis is I_zz
     let i = at(&sc, &[screw[0], screw[1], "inertia", "2", "2"]);
@@ -1923,7 +1936,7 @@ fn a_screw_loaded_through_a_contact_past_its_painleve_bound_is_warned() {
         / at(&sc, &["tendons", "joints", "0", "flank_angle"]).cos();
     let tan = p / (2.0 * PI * r);
     let star = i * (1.0 + mu_eff * tan) / (r * r * tan * (mu_eff - tan)) - m;
-    let ram = at(&sc, &["bodies", "3", "mass"]);
+    let ram = at(&sc, &["bodies", &body_index(&sc, "Ram"), "mass"]);
     println!("M* = {star:.6} kg, the case's ram {ram} kg");
     assert!(star > 0.0 && ram > star);
     let region = "screw Screw: contact lift";
@@ -2081,8 +2094,10 @@ fn a_joint_springs_travel_is_refused_at_rest_and_along_the_stroke() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// The number at `path` in a scene's JSON.
+/// The number at `path` in a scene's JSON, the path named in the old
+/// layout ([`now`]).
 fn num_at(sc: &Json, path: &[&str]) -> f64 {
+    let path = &now(sc, path)[..];
     let mut j = sc;
     for k in path {
         j = j.get(k).unwrap_or_else(|| panic!("{k}"));
@@ -2102,7 +2117,8 @@ fn pin_numbers(sc: &Json) -> (f64, f64, f64) {
         .map(|x| x.as_f64().unwrap().powi(2))
         .sum::<f64>()
         .sqrt();
-    let joint = &arr(sc.get("tendons").unwrap().get("joints").unwrap())[0];
+    // version 19's `joints` (rung AN.6: the fixtures rewritten), at the top level
+    let joint = &arr(sc.get("joints").unwrap())[0];
     let pin = joint.get("pin").unwrap();
     (
         arm.get("mass").unwrap().as_f64().unwrap() * g,
@@ -2165,11 +2181,17 @@ fn a_pin_past_its_limit_is_refused_and_past_its_share_warned() {
     let push = 2.0 * brk / sf;
     let d = tmp("pin_load_ramp");
     let ramp = copy_with(&sc, &d, |t| {
+        // version 19's `loads` at the top level (rung AN.6), which its writer leaves out
+        // empty: written before the scenario
+        assert!(
+            !t.contains("\"loads\"") && t.contains("\"scenario\": {"),
+            "{t}"
+        );
         t.replace(
-            "\"loads\": []",
+            "\"scenario\": {",
             &format!(
                 "\"loads\": [{{\"body\": \"Arm\", \"force\": [[0, 0, 0, 0], [{duration}, 0, \
-                 0, {}]]}}]",
+                 0, {}]]}}], \"scenario\": {{",
                 -push
             ),
         )
@@ -2416,7 +2438,10 @@ fn a_belt_the_derivation_does_not_cover_is_not_judged_and_an_end_is_refused() {
     println!("{err}");
     assert_eq!(o.status.code(), Some(65), "{err}");
     assert!(
-        err.contains("tendons.cables[0](belt).nodes[2](Frame).type: expected 'via' or 'wrap' on a closed cord"),
+        // version 19's reader names the cord in `cords` (rung AN.6)
+        err.contains(
+            "cords[0](belt).nodes[2](Frame).type: expected 'via' or 'wrap' on a closed cord"
+        ),
         "{err}"
     );
 }
@@ -2513,8 +2538,9 @@ fn force_magnets() {
         let sc = scene_json(&force(name));
         let stiff = at(&sc, &["tendons", "springs", "0", "stiffness"]);
         let rest = at(&sc, &["tendons", "springs", "0", "rest"]);
-        let mass = at(&sc, &["bodies", "2", "mass"]);
-        let com = at(&sc, &["bodies", "2", "com", "0"]);
+        let lid = body_index(&sc, "Lid");
+        let mass = at(&sc, &["bodies", &lid, "mass"]);
+        let com = at(&sc, &["bodies", &lid, "com", "0"]);
         let grav = -at(&sc, &["scenario", "gravity", "2"]);
         let lever = at(&sc, &["tendons", "forces", "0", "point_a", "0"]);
         (stiff * rest - mass * grav * com) / lever
@@ -2570,7 +2596,7 @@ fn force_touching(
     // the rounding's gap: the door's x and its point's sum a few eps past the plate's
     let sc = scene_json(&force("magnet_rounded_holds"));
     let (x, a, b) = (
-        at(&sc, &["bodies", "2", "position", "0"]),
+        at(&sc, &["bodies", &body_index(&sc, "Door"), "position", "0"]),
         at(&sc, &["tendons", "forces", "0", "point_a", "0"]),
         at(&sc, &["tendons", "forces", "0", "point_b", "0"]),
     );
@@ -2709,8 +2735,14 @@ fn force_bumpers() {
     let sc = scene_json(&force("bumper_compressed"));
     let pad = |p: &str| at(&sc, &["tendons", "forces", "0", p]);
     let (stiff, rest) = (pad("stiffness"), pad("rest_length"));
-    // the part at the origin (no `position`), the frame's point below it
-    assert!(arr(sc.get("bodies").unwrap())[2].get("position").is_none());
+    // the part at the origin, the frame's point below it (rung AN.6: version 19's writer
+    // writes the default `position` out, and the stay's anchor before the part is dropped)
+    let part = &arr(sc.get("bodies").unwrap())[body_index(&sc, "Part").parse::<usize>().unwrap()];
+    assert!(
+        part.get("position")
+            .is_none_or(|p| arr(p).iter().all(|x| x.as_f64() == Some(0.0))),
+        "{part:?}"
+    );
     let laid = -at(&sc, &["tendons", "forces", "0", "point_b", "2"]);
     let found = findings_of(&force("bumper_compressed"), "spring");
     assert_eq!(found.len(), 1, "{found:?}");
@@ -2742,7 +2774,7 @@ fn force_bumpers() {
     );
     let sc = scene_json(&force("bumper_touching"));
     let (z, b) = (
-        at(&sc, &["bodies", "2", "position", "2"]),
+        at(&sc, &["bodies", &body_index(&sc, "Part"), "position", "2"]),
         at(&sc, &["tendons", "forces", "0", "point_b", "2"]),
     );
     assert!(
@@ -2806,9 +2838,7 @@ fn pack_reports_the_design_check_and_refuses_only_when_enforced() {
     );
     assert!(!refused.exists());
     // the scene's design_check: true refuses it as --design does
-    let enforcing = copy_with(&sc, &d.join("enforcing"), |t| {
-        t.replacen("\"design_check\": false", "\"design_check\": true", 1)
-    });
+    let enforcing = copy_with(&sc, &d.join("enforcing"), |t| enforcing(&t));
     let o = run(&[&"pack", &enforcing, &"-o", &refused]);
     assert_eq!(o.status.code(), Some(2), "{}", text(&o.stderr));
     assert!(!refused.exists());
@@ -2824,9 +2854,9 @@ fn pack_reports_the_design_check_and_refuses_only_when_enforced() {
 
 // ---- rung AI.5 (1.24.0's item 6): the WARNs at the lay name `strict` and the fallback ----
 
-/// A fixture's folder with its scene's tendon settings given `strict` true, written into
-/// `to` beside links to the folder's other files (its meshes), as `strict.rs` writes its
-/// scenes.
+/// A fixture's folder with its scene's solver settings (`solver`, version 19's place for the
+/// old tendon settings, rung AN.6) given `strict` true, written into `to` beside links to the
+/// folder's other files (its meshes), as `strict.rs` writes its scenes.
 fn strict_twin(dir: &Path, to: &Path) -> PathBuf {
     std::fs::create_dir_all(to).unwrap();
     for e in std::fs::read_dir(dir).unwrap().flatten() {
@@ -2838,14 +2868,11 @@ fn strict_twin(dir: &Path, to: &Path) -> PathBuf {
     let Json::Object(top) = &mut d else {
         panic!("an object")
     };
-    let Some((_, Json::Object(t))) = top.iter_mut().find(|(k, _)| k == "tendons") else {
-        panic!("{}: tendons", dir.display())
-    };
-    if !t.iter().any(|(k, _)| k == "settings") {
-        t.push(("settings".into(), Json::Object(Vec::new())));
+    if !top.iter().any(|(k, _)| k == "solver") {
+        top.push(("solver".into(), Json::Object(Vec::new())));
     }
-    let Some((_, Json::Object(s))) = t.iter_mut().find(|(k, _)| k == "settings") else {
-        panic!("{}: tendons.settings", dir.display())
+    let Some((_, Json::Object(s))) = top.iter_mut().find(|(k, _)| k == "solver") else {
+        panic!("{}: solver", dir.display())
     };
     s.push(("strict".into(), Json::Bool(true)));
     let p = to.join("scene.json");
