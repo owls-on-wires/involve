@@ -1564,14 +1564,32 @@ fn the_layout_is_the_tree() {
         .find(|(n, _)| n.iter().any(|x| x == "tools/"))
         .map(|(_, w)| w.clone())
         .expect("a tools/ row");
-    let scripts: Vec<&String> = paths
+    // the row's script names as a set of whole words (rung AN.4, AN.3's verifier's note 9): a
+    // substring match let a script whose name is part of another's (`pack.sh` in `pack_docs.sh`)
+    // pass unlisted, so the row is split on what cannot be in a file name and its words ending in
+    // a script's extension are compared, both ways, with the scripts the tree tracks in `tools/`
+    let named_scripts: std::collections::BTreeSet<&str> = tools
+        .split(|c: char| !(c.is_ascii_alphanumeric() || "._-".contains(c)))
+        .filter(|w| {
+            std::path::Path::new(w)
+                .extension()
+                .is_some_and(|e| e == "sh" || e == "py")
+        })
+        .collect();
+    let scripts: std::collections::BTreeSet<&str> = paths
         .iter()
         .filter(|p| p.starts_with("tools/") && p.matches('/').count() == 1)
-        .filter(|p| !tools.contains(p.trim_start_matches("tools/")))
+        .map(|p| p.trim_start_matches("tools/"))
         .collect();
+    let unnamed: Vec<&&str> = scripts.difference(&named_scripts).collect();
     assert!(
-        scripts.is_empty(),
-        "the Layout's tools/ row does not name {scripts:?}"
+        unnamed.is_empty(),
+        "the Layout's tools/ row does not name {unnamed:?}"
+    );
+    let stray: Vec<&&str> = named_scripts.difference(&scripts).collect();
+    assert!(
+        stray.is_empty(),
+        "the Layout's tools/ row names scripts tools/ does not hold: {stray:?}"
     );
 }
 
