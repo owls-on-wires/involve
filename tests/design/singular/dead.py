@@ -20,23 +20,16 @@ change the report ran (each runs the full 0.5 s):
 - singular/dead_friction_mu0: the contact's mu 0.
 
 Every number is the report's; crates/design/src/loops.rs's tests hold the
-edits to these and the twin's pin to its closure.
+edits to these and the twin's pin to its closure.  Since rung AN.7 (2.0.0)
+it reads and writes the scene format's version 19 (the pins and the
+contacts at the top level), each twin as Involve's writer writes it
+(indented by one, no newline at the end): the bytes `involve migrate` made
+in rung AN.6 of the layout it wrote before.
 """
 
 import json
 import os
 import shutil
-import sys
-
-# Rung AN.6 (2.0.0): the scenes this script wrote or read were rewritten by
-# `involve migrate` as the scene format's version 19 in the one rewrite of the
-# repository's scenes, and this script still speaks the layout of versions 1
-# to 18 (`tendons`, `scenario.stops`, `solver.mode`).  It refuses to run until
-# it is ported to version 19 (the record's deferred list), rather than write
-# scenes the binary refuses or fail half-way on one it can no longer read.
-sys.exit(f"{__file__}: written for the scene format's versions 1 to 18; since rung AN.6 its "
-         "scenes are version 19, so port it to version 19 before running it")
-
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -51,7 +44,6 @@ def write(name, scene):
     os.makedirs(d, exist_ok=True)
     with open(os.path.join(d, "scene.json"), "w") as f:
         json.dump(scene, f, indent=1)
-        f.write("\n")
     dst = os.path.join(d, "meshes")
     if os.path.isdir(dst):
         shutil.rmtree(dst)
@@ -66,13 +58,13 @@ def main():
     for b in past["bodies"]:
         if b["name"] == "Coupler":
             b["position"] = PAST_COUPLER
-    pin = past["tendons"]["pins"][0]
+    pin = past["pins"][0]
     pin["point_a"] = PAST_POINT_A
     pin["point_b"] = PAST_POINT_B
     write("dead_friction_past", past)
 
     mu0 = json.loads(base)
-    mu0["scenario"]["contacts"][0]["mu"] = 0.0
+    mu0["contacts"][0]["mu"] = 0.0
     write("dead_friction_mu0", mu0)
 
 
