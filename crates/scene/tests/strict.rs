@@ -20,6 +20,8 @@
     reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
 )]
 
+mod common;
+use common::OldWriter;
 use std::path::{Path, PathBuf};
 
 use involve_scene::json::{self, DumpOptions, Json};
@@ -91,7 +93,7 @@ fn each_strict_is_read_written_and_raises_the_version() {
     assert_eq!(STRICT_SCENE_VERSION, DISPLAY_SCENE_VERSION + 1);
     assert_eq!(READ_VERSIONS.iter().max(), Some(&STRICT_SCENE_VERSION));
     let plain = read(&base()).unwrap();
-    let plain_text = plain.to_json();
+    let plain_text = plain.old_json();
     let settings = |s: &Scene| s.tendons.as_ref().unwrap().settings.clone();
     assert!(!settings(&plain).strict, "left out, false");
     assert!(matches!(version(&plain_text), Some(Json::Int(v)) if v < STRICT_SCENE_VERSION));
@@ -102,7 +104,7 @@ fn each_strict_is_read_written_and_raises_the_version() {
         rest.strict = false;
         assert_eq!(rest, settings(&plain), "{text}: the rest of the settings");
         assert_eq!(s.bodies, plain.bodies, "{text}: the bodies");
-        let written = s.to_json();
+        let written = s.old_json();
         assert_eq!(
             version(&written),
             Some(Json::Int(STRICT_SCENE_VERSION)),
@@ -118,7 +120,7 @@ fn each_strict_is_read_written_and_raises_the_version() {
             "{text}: written as given"
         );
         let again = Scene::parse(&written, None).unwrap();
-        assert_eq!(again.to_json(), written, "{text}: a fixed point");
+        assert_eq!(again.old_json(), written, "{text}: a fixed point");
         assert_eq!(settings(&again).strict, want, "{text}: read back");
     }
     println!(
@@ -238,7 +240,7 @@ fn corpus_inputs() -> Vec<(String, String)> {
         out.push((format!("strict {value} as given"), text(&d)));
         out.push((
             format!("strict {value} as written"),
-            read(&d).unwrap().to_json(),
+            read(&d).unwrap().old_json(),
         ));
     }
     for (value, _) in refusals() {
@@ -278,8 +280,8 @@ fn the_fuzz_corpus_holds_every_strict() {
         );
         match Scene::parse(text, None).and_then(|s| s.validate().map(|()| s)) {
             Ok(s) => {
-                let w = s.to_json();
-                assert_eq!(Scene::parse(&w, None).unwrap().to_json(), w, "{what}");
+                let w = s.old_json();
+                assert_eq!(Scene::parse(&w, None).unwrap().old_json(), w, "{what}");
                 valid += 1;
             }
             Err(_) => refused += 1,

@@ -748,7 +748,7 @@ impl Scene {
     ///
     /// A field that is missing, of the wrong type or out of range; the error names its path.
     pub fn from_json(d: &Json, path: Option<PathBuf>) -> Result<Scene, SceneError> {
-        crate::legacy::read(d, path)
+        crate::migrate::read_any(d, path)
     }
 
     /// Reads the model from a written-form document (as [`Scene::doc`]
@@ -758,6 +758,9 @@ impl Scene {
     ///
     /// A field that is missing, of the wrong type or out of range; the error names its path.
     pub fn from_doc(doc: Json, path: Option<PathBuf>) -> Result<Scene, SceneError> {
+        if crate::migrate::is_current(&doc) {
+            return crate::migrate::read_current(&doc, path);
+        }
         Scene::from_legacy_doc(doc, path)
     }
 
@@ -767,23 +770,28 @@ impl Scene {
         &self.doc
     }
 
-    /// The version this scene is written as: 3 with tendons, else 2.
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "a version number: an integer the reader has checked"
-    )]
+    /// The version this scene is written as: [`crate::FORMAT_VERSION`],
+    /// whatever it holds and whichever version it was read as (rung AN.5,
+    /// 2.0.0's item 2: one version is written; [`crate::legacy::version`]
+    /// is the one the old writer chose).
+    #[must_use]
     pub fn version(&self) -> i64 {
-        self.doc
-            .get("involve_scene")
-            .and_then(Json::as_f64)
-            .map_or(0, |v| v as i64)
+        crate::migrate::FORMAT_VERSION
     }
 
-    /// The scene as Python's `Scene.save` writes it: `json.dump(d, f,
-    /// indent=1)`, no newline at the end.
+    /// The scene as Involve writes it, version 19's layout
+    /// ([`mod@crate::migrate`]'s module docs): `json.dump(d, f, indent=1)`'s
+    /// form, no newline at the end.  A scene read as an earlier version is
+    /// written in the new layout, its particle fields left out (rung AN.5;
+    /// [`crate::legacy::written`] is the old writer's form).
     #[must_use]
     pub fn to_json(&self) -> String {
-        json::dumps(&self.doc, &DumpOptions::scene())
+        if self.read_version == crate::migrate::FORMAT_VERSION {
+            json::dumps(&self.doc, &DumpOptions::scene())
+        } else {
+            let doc = crate::migrate::written(&self.doc, &crate::migrate::Skip::default());
+            json::dumps(&doc, &DumpOptions::scene())
+        }
     }
 
     /// Writes the scene to `path` as `Scene.save` does (its folder made if

@@ -52,3 +52,26 @@ fn sha256_known_answers() {
         "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
     );
 }
+
+/// The old writer's text and version of a scene the old reader read
+/// (`involve_scene::legacy::written`, `legacy::version`): the tests of the
+/// format's versions 1 to 18 (each raising the version it was written at,
+/// each leaving the scenes before it byte-identical, the oracle's) hold the
+/// old writer, which `Scene::to_json` stopped being at rung AN.5 (it writes
+/// version 19's layout, `migrate.rs`'s tests).
+pub trait OldWriter {
+    /// The old writer's text.
+    fn old_json(&self) -> String;
+    /// The version the old writer wrote.
+    fn old_version(&self) -> i64;
+}
+
+impl OldWriter for involve_scene::Scene {
+    fn old_json(&self) -> String {
+        involve_scene::legacy::written(self).expect("a scene the old reader read")
+    }
+
+    fn old_version(&self) -> i64 {
+        involve_scene::legacy::version(self).expect("a scene the old reader read")
+    }
+}

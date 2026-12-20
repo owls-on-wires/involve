@@ -26,6 +26,8 @@
               s, t, c, l, w, p and n are a scene, its tendons, a case, its looks, which element, a path and a count"
 )]
 
+mod common;
+use common::OldWriter;
 use std::path::{Path, PathBuf};
 
 use involve_scene::json::{self, DumpOptions, Json};
@@ -354,7 +356,7 @@ fn each_display_field_is_read_written_and_raises_the_version() {
         let name = format!("{} {:?}.{}", c.scene, c.path, c.key);
         let plain = read(&doc(c.scene)).unwrap_or_else(|e| panic!("{name}: plain: {e}"));
         assert!(!any(looks(&plain, c.which)), "{name}: looks without it");
-        let before = plain.to_json();
+        let before = plain.old_json();
         assert!(
             json::loads(&before)
                 .unwrap()
@@ -389,7 +391,7 @@ fn each_display_field_is_read_written_and_raises_the_version() {
         }
         only.clone_from(&none);
         assert_eq!(l, &only, "{name}: only its own field set");
-        let w = s.to_json();
+        let w = s.old_json();
         let wd = json::loads(&w).unwrap();
         assert_eq!(
             wd.get("involve_scene"),
@@ -407,7 +409,7 @@ fn each_display_field_is_read_written_and_raises_the_version() {
             "{name}: written as given"
         );
         let again = Scene::parse(&w, None).unwrap();
-        assert_eq!(again.to_json(), w, "{name}: a fixed point");
+        assert_eq!(again.old_json(), w, "{name}: a fixed point");
         assert_eq!(looks(&again, c.which), l, "{name}: read back");
     }
     // the coupling's ratio is still the typed one beside its radii (ruling Q2 (a))
@@ -666,7 +668,7 @@ fn looks_leave_every_scene_before_them_byte_identical() {
             "{}: gives a display field",
             p.display()
         );
-        let written = s.to_json();
+        let written = s.old_json();
         let v = json::loads(&written).unwrap().get("involve_scene").cloned();
         assert!(
             matches!(v, Some(Json::Int(v)) if v < DISPLAY_SCENE_VERSION),
@@ -674,7 +676,7 @@ fn looks_leave_every_scene_before_them_byte_identical() {
             p.display()
         );
         let again = Scene::parse(&written, None).unwrap();
-        assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+        assert_eq!(again.old_json(), written, "{}: a fixed point", p.display());
         if p.starts_with(root.join("tests/golden")) {
             assert_eq!(written, text, "{}: read and written", p.display());
             own += 1;
@@ -753,7 +755,7 @@ fn corpus_inputs() -> Vec<(String, String)> {
         out.push((format!("{name} as given"), text(&given)));
         out.push((
             format!("{name} as written"),
-            read(&given).unwrap().to_json(),
+            read(&given).unwrap().old_json(),
         ));
         let past = match c.key {
             "color" => "\"#ff880\"".to_string(),
@@ -838,8 +840,8 @@ fn the_fuzz_corpus_holds_every_display_field() {
         );
         match Scene::parse(text, None).and_then(|s| s.validate().map(|()| s)) {
             Ok(s) => {
-                let w = s.to_json();
-                assert_eq!(Scene::parse(&w, None).unwrap().to_json(), w, "{what}");
+                let w = s.old_json();
+                assert_eq!(Scene::parse(&w, None).unwrap().old_json(), w, "{what}");
                 valid += 1;
             }
             Err(_) => refused += 1,

@@ -4540,7 +4540,9 @@ mod tests {
     #[test]
     fn the_fuzz_roots_display_scene_is_every_field() {
         let doc = every_display_field();
-        let written = read(&doc).unwrap().to_json();
+        // the fuzz roots' scenes are the old layout's until they are rewritten (rung AN.6): the
+        // old writer's text (rung AN.5)
+        let written = crate::legacy::written(&read(&doc).unwrap()).unwrap();
         let gives = |list: &str, key: &str| {
             let w = loads(&written).unwrap();
             let items = list

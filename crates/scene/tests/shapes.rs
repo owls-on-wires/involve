@@ -29,6 +29,8 @@
     reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
 )]
 
+mod common;
+use common::OldWriter;
 use std::f64::consts::FRAC_1_SQRT_2;
 use std::path::{Path, PathBuf};
 
@@ -158,7 +160,7 @@ fn each_shape_is_read_written_and_raises_the_version() {
     assert_eq!(DISPLAY_SCENE_VERSION, FORCE_SCENE_VERSION + 1);
     assert_eq!(SHAPE_TYPES, ["box", "cylinder"]);
     let plain = read(&base()).unwrap();
-    let plain_text = plain.to_json();
+    let plain_text = plain.old_json();
     assert!(plain.bodies.iter().all(|b| b.shape.is_none()));
     assert!(matches!(version(&plain_text), Some(Json::Int(v)) if v < DISPLAY_SCENE_VERSION));
     for (text, solid, position, quaternion, offset) in FORMS {
@@ -176,7 +178,7 @@ fn each_shape_is_read_written_and_raises_the_version() {
             b.shape = None;
             assert_eq!(b, plain.bodies[i], "{text}: the rest of body {i}");
         }
-        let written = s.to_json();
+        let written = s.old_json();
         assert_eq!(
             version(&written),
             Some(Json::Int(DISPLAY_SCENE_VERSION)),
@@ -197,11 +199,11 @@ fn each_shape_is_read_written_and_raises_the_version() {
             "{text}: written as given"
         );
         let again = Scene::parse(&written, None).unwrap();
-        assert_eq!(again.to_json(), written, "{text}: a fixed point");
+        assert_eq!(again.old_json(), written, "{text}: a fixed point");
     }
     let null = read(&with_shape("null")).unwrap();
     assert!(null.bodies[AT].shape.is_none());
-    assert_eq!(null.to_json(), plain_text, "null is not given");
+    assert_eq!(null.old_json(), plain_text, "null is not given");
     println!(
         "{} forms read, written as given at version {DISPLAY_SCENE_VERSION}; null and none written as before",
         FORMS.len()
@@ -474,7 +476,7 @@ fn the_committed_shapes_example_is_written_at_the_display_version() {
             .all(|e| e.path().extension().is_none_or(|x| x != "stl")),
         "{SHAPES_EXAMPLE}: its folder holds no mesh file"
     );
-    let written = s.to_json();
+    let written = s.old_json();
     assert_eq!(
         version(&written),
         Some(Json::Int(DISPLAY_SCENE_VERSION)),
@@ -486,7 +488,7 @@ fn the_committed_shapes_example_is_written_at_the_display_version() {
         "{SHAPES_EXAMPLE}: says the display version"
     );
     let again = Scene::parse(&written, None).unwrap();
-    assert_eq!(again.to_json(), written, "{SHAPES_EXAMPLE}: a fixed point");
+    assert_eq!(again.old_json(), written, "{SHAPES_EXAMPLE}: a fixed point");
     for (a, b) in s.bodies.iter().zip(&again.bodies) {
         assert_eq!(a.shape, b.shape, "{SHAPES_EXAMPLE}: {}'s shape", a.name);
     }
@@ -520,7 +522,7 @@ fn the_display_fixtures_are_the_writers_bytes() {
         let text = std::fs::read_to_string(&p).unwrap();
         let s = Scene::parse(&text, Some(p.clone())).unwrap();
         s.validate().unwrap();
-        let written = s.to_json();
+        let written = s.old_json();
         if write && written != text {
             std::fs::write(&p, &written).unwrap();
         }
@@ -537,7 +539,7 @@ fn the_display_fixtures_are_the_writers_bytes() {
             "{}",
             p.display()
         );
-        assert_eq!(Scene::parse(&written, None).unwrap().to_json(), written);
+        assert_eq!(Scene::parse(&written, None).unwrap().old_json(), written);
         n += 1;
     }
     assert_eq!(n, 2 * 6, "the six pairs");
@@ -557,7 +559,7 @@ fn corpus_inputs() -> Vec<(String, String)> {
     for (shape, ..) in FORMS {
         let d = with_shape(shape);
         out.push((format!("{shape} as given"), text(&d)));
-        out.push((format!("{shape} as written"), read(&d).unwrap().to_json()));
+        out.push((format!("{shape} as written"), read(&d).unwrap().old_json()));
     }
     for (shape, at, _) in refusals() {
         out.push((
@@ -599,8 +601,8 @@ fn the_fuzz_corpus_holds_every_shape() {
         );
         match Scene::parse(text, None).and_then(|s| s.validate().map(|()| s)) {
             Ok(s) => {
-                let w = s.to_json();
-                assert_eq!(Scene::parse(&w, None).unwrap().to_json(), w, "{what}");
+                let w = s.old_json();
+                assert_eq!(Scene::parse(&w, None).unwrap().old_json(), w, "{what}");
                 valid += 1;
             }
             Err(_) => refused += 1,

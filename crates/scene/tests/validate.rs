@@ -11,6 +11,8 @@
     reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
 )]
 
+mod common;
+use common::OldWriter;
 use std::path::{Path, PathBuf};
 
 use involve_scene::Scene;
@@ -499,16 +501,16 @@ fn a_bodys_parent_is_another_body_and_its_chain_ends() {
     s.validate().unwrap();
     assert_eq!(s.bodies[1].parent.as_deref(), Some("A"));
     assert_eq!(s.bodies[0].parent, None);
-    let written = s.to_json();
+    let written = s.old_json();
     assert_eq!(written.matches("\"parent\": \"A\"").count(), 1, "{written}");
     let again = Scene::parse(&written, None).unwrap();
-    assert_eq!(again.to_json(), written);
+    assert_eq!(again.old_json(), written);
     // without it, or null: nothing written, the bytes of before
-    let plain = Scene::parse(&base(), None).unwrap().to_json();
+    let plain = Scene::parse(&base(), None).unwrap().old_json();
     assert!(!plain.contains("\"parent\": \"A\""));
     let nulled = Scene::parse(&with(&["bodies", "1", "parent"], "null"), None).unwrap();
     assert_eq!(nulled.bodies[1].parent, None);
-    assert_eq!(nulled.to_json(), plain);
+    assert_eq!(nulled.old_json(), plain);
     // the joint parent of tendons.joints is another field: B's joint entry still names A
     assert_eq!(
         plain.matches("\"parent\"").count(),
@@ -3645,13 +3647,13 @@ fn the_joints_of_more_than_one_coordinate_pass_read_typed() {
     }
     let on: Vec<Option<&str>> = s.drives.iter().map(|d| d.on.as_deref()).collect();
     assert_eq!(on, [Some("a"), Some("b"), Some("travel")]);
-    let w = s.to_json();
+    let w = s.old_json();
     assert_eq!(
         j(&w).get("involve_scene"),
         Some(&Json::Int(involve_scene::BALL_SCENE_VERSION))
     );
     let again = Scene::parse(&w, None).unwrap();
-    assert_eq!(again.to_json(), w);
+    assert_eq!(again.old_json(), w);
     assert_eq!((again.bodies, again.drives), (s.bodies, s.drives));
     // the universal's axes across each other to the reader's tolerance on a unit axis pass
     let s = Scene::parse(&joints_set(&CROSS, "axis_b", "[1, 0, 1e-13]"), None).unwrap();
@@ -3947,9 +3949,9 @@ fn a_balls_damping_is_read_and_refused_on_any_other_kind_by_name() {
     let js = &s.tendons.as_ref().unwrap().joints;
     assert_eq!(js.len(), 1);
     assert_eq!((js[0].body.as_str(), js[0].damping), ("Socket", Some(0.01)));
-    let once = s.to_json();
+    let once = s.old_json();
     let again = Scene::parse(&once, None).unwrap();
-    assert_eq!(again.to_json(), once, "a fixed point");
+    assert_eq!(again.old_json(), once, "a fixed point");
     assert_eq!(again.tendons, s.tendons);
     // left out, none: JOINTS itself has no tendons.joints entry, and a ball's entry without it
     let s = Scene::parse(
@@ -4031,7 +4033,7 @@ fn the_particle_solvers_free_body_reads_as_it_did() {
         let s = Scene::parse(&text, None).unwrap_or_else(|e| panic!("{what}: {e}"));
         s.validate().unwrap_or_else(|e| panic!("{what}: {e}"));
         assert_eq!(s.bodies[5].kind, involve_scene::Kind::Free, "{what}");
-        let w = s.to_json();
+        let w = s.old_json();
         let Some(Json::Int(v)) = j(&w).get("involve_scene").cloned() else {
             panic!("{what}: no version written")
         };
@@ -4039,7 +4041,7 @@ fn the_particle_solvers_free_body_reads_as_it_did() {
             v < involve_scene::BALL_SCENE_VERSION,
             "{what}: written as {v}"
         );
-        assert_eq!(Scene::parse(&w, None).unwrap().to_json(), w, "{what}");
+        assert_eq!(Scene::parse(&w, None).unwrap().old_json(), w, "{what}");
     }
 }
 

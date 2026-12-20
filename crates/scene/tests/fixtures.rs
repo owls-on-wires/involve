@@ -18,6 +18,7 @@
 )]
 
 mod common;
+use common::OldWriter;
 
 use involve_scene::json::{self, DumpOptions, Json, py_float_repr};
 use involve_scene::tendons::{NoBack, NodeKind, TendonPretension};
@@ -116,7 +117,7 @@ fn small_scenes_written_as_python_writes_them() {
         let p = common::fixtures().join(format!("scene_{name}.json"));
         let s = Scene::load(&p).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(
-            s.to_json(),
+            s.old_json(),
             fixture(&format!("scene_{name}.written.json")),
             "{name}"
         );
@@ -138,18 +139,18 @@ fn small_scenes_written_as_python_writes_them() {
     };
     let s = Scene::parse(&strip(&input, "            "), None).unwrap();
     assert_eq!(
-        s.to_json(),
+        s.old_json(),
         strip(&fixture("scene_v2_tendons.written.json"), "      "),
         "v2_tendons"
     );
     assert_eq!(
-        (s.read_version, s.version()),
+        (s.read_version, s.old_version()),
         (2, 3),
         "a scene with tendons is written as version 3"
     );
     let s = Scene::load(common::fixtures().join("scene_v3_tendons_null.json")).unwrap();
     assert_eq!(
-        (s.read_version, s.version()),
+        (s.read_version, s.old_version()),
         (3, 2),
         "tendons: null is no tendons: version 2"
     );
@@ -167,13 +168,13 @@ fn a_python_scene_round_trips_and_reads_typed() {
     let text = fixture("stop_scene.json");
     let mut s = Scene::parse(&text, None).unwrap();
     assert_eq!(
-        s.to_json(),
+        s.old_json(),
         text,
         "Python's own file writes back byte for byte"
     );
     // ints stay ints: the node points are written [0, 0, 0.2]
-    assert!(text.contains("  0,\n") && s.to_json().contains("  0,\n"));
-    assert_eq!(s.version(), 3);
+    assert!(text.contains("  0,\n") && s.old_json().contains("  0,\n"));
+    assert_eq!(s.old_version(), 3);
     assert_eq!(s.solver.mode, Mode::Tendon);
     assert_eq!(
         s.bodies.iter().map(|b| b.kind).collect::<Vec<_>>(),
@@ -190,7 +191,10 @@ fn a_python_scene_round_trips_and_reads_typed() {
     let dir = std::env::temp_dir().join(format!("involve-scene-test-{}", std::process::id()));
     let p = dir.join("sub/scene.json");
     s.save(&p).unwrap();
-    assert_eq!(std::fs::read_to_string(&p).unwrap(), text);
+    // rung AN.5: saved in version 19's layout, the old writer's text the file's own
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), s.to_json());
+    assert!(s.to_json().contains("\"involve_scene\": 19") && s.to_json().contains("\"cords\""));
+    assert_eq!(s.old_json(), text);
     assert_eq!(
         s.mesh_path(s.body("A").unwrap()).unwrap(),
         involve_scene::absolute(&dir.join("sub/A.stl"))
@@ -280,7 +284,7 @@ fn malformed_documents() {
     // AC.2 made 15 the joint of more than one coordinate's, 16 until rung AD.2 made 16 the force
     // law's, 17 until rung AH.3 made 17 the display fields', 18 until rung AI.3 made 18 the
     // strict setting's)
-    let past = involve_scene::STRICT_SCENE_VERSION + 1;
+    let past = involve_scene::FORMAT_VERSION + 1;
     std::fs::write(&p, format!("{{\"involve_scene\": {past}}}")).unwrap();
     let e = Scene::load(&p).unwrap_err();
     assert_eq!(e.file.as_deref(), Some(p.display().to_string().as_str()));
@@ -292,11 +296,11 @@ fn malformed_documents() {
 #[test]
 fn malformed_versions_and_sections() {
     // the version just past the newest read (rung E.3's 4: 5)
-    let newer = involve_scene::READ_VERSIONS.iter().max().unwrap() + 1;
+    let newer = involve_scene::FORMAT_VERSION + 1;
     refused(
         |d| *at(d, &["involve_scene"]) = Json::Int(newer),
         "involve_scene",
-        &format!("version, {}", involve_scene::read_versions_words()),
+        &format!("version, {}", involve_scene::migrate::versions_words()),
     );
     refused(
         |d| remove(d, &["involve_scene"]),
@@ -841,7 +845,7 @@ fn tendons_read_typed() {
         (Some(NoBack::OneWay(-1)), 0.0, false, Some("A"))
     );
     // the document keeps the edit as written: 2 stays 2, 2.0 stays 2.0
-    let out = s.to_json();
+    let out = s.old_json();
     assert!(
         out.contains("\"turns\": 2.0") && out.contains("   2,\n"),
         "{out}"
@@ -905,7 +909,7 @@ fn coupled_skipped(s: &Scene, p: &std::path::Path) -> bool {
         return false;
     }
     assert_eq!(
-        j(&s.to_json()).get("involve_scene"),
+        j(&s.old_json()).get("involve_scene"),
         Some(&Json::Int(involve_scene::COUPLING_SCENE_VERSION)),
         "{}: a coupled scene written as the coupling's version",
         p.display()
@@ -933,7 +937,7 @@ fn looped_skipped(s: &Scene, p: &std::path::Path) -> bool {
         return false;
     }
     assert_eq!(
-        j(&s.to_json()).get("involve_scene"),
+        j(&s.old_json()).get("involve_scene"),
         Some(&Json::Int(involve_scene::LOOP_SCENE_VERSION)),
         "{}: a looped scene written as the loop's version",
         p.display()
@@ -962,7 +966,7 @@ fn screwed_skipped(s: &Scene, p: &std::path::Path) -> bool {
         return false;
     }
     assert_eq!(
-        j(&s.to_json()).get("involve_scene"),
+        j(&s.old_json()).get("involve_scene"),
         Some(&Json::Int(involve_scene::SCREW_SCENE_VERSION)),
         "{}: a scene with a screw or a joint spring written as the screw's version",
         p.display()
@@ -989,7 +993,7 @@ fn contacted_skipped(s: &Scene, p: &std::path::Path) -> bool {
         return false;
     }
     assert_eq!(
-        j(&s.to_json()).get("involve_scene"),
+        j(&s.old_json()).get("involve_scene"),
         Some(&Json::Int(involve_scene::CONTACT_SCENE_VERSION)),
         "{}: a scene with a contact written as the contact's version",
         p.display()
@@ -1018,7 +1022,7 @@ fn lawed_skipped(s: &Scene, p: &std::path::Path) -> bool {
         return false;
     }
     assert_eq!(
-        j(&s.to_json()).get("involve_scene"),
+        j(&s.old_json()).get("involve_scene"),
         Some(&Json::Int(involve_scene::LAW_SCENE_VERSION)),
         "{}: a scene with a law written as the law's version",
         p.display()
@@ -1082,7 +1086,7 @@ fn jointed_skipped(s: &Scene, p: &std::path::Path) -> bool {
         return false;
     }
     assert_eq!(
-        j(&s.to_json()).get("involve_scene"),
+        j(&s.old_json()).get("involve_scene"),
         Some(&Json::Int(involve_scene::BALL_SCENE_VERSION)),
         "{}: a scene with a joint of more than one coordinate written as its version",
         p.display()
@@ -1106,7 +1110,7 @@ fn shaped_skipped(s: &Scene, p: &std::path::Path) -> bool {
         return false;
     }
     assert_eq!(
-        j(&s.to_json()).get("involve_scene"),
+        j(&s.old_json()).get("involve_scene"),
         Some(&Json::Int(involve_scene::DISPLAY_SCENE_VERSION)),
         "{}: a scene with a shape written as the display version",
         p.display()
@@ -1141,7 +1145,7 @@ fn forced_skipped(s: &Scene, p: &std::path::Path) -> bool {
         return false;
     }
     assert_eq!(
-        j(&s.to_json()).get("involve_scene"),
+        j(&s.old_json()).get("involve_scene"),
         Some(&Json::Int(involve_scene::FORCE_SCENE_VERSION)),
         "{}: a scene with a force law written as the force law's version",
         p.display()
@@ -1174,7 +1178,7 @@ fn belted_skipped(s: &Scene, p: &std::path::Path) -> bool {
         return false;
     }
     assert_eq!(
-        j(&s.to_json()).get("involve_scene"),
+        j(&s.old_json()).get("involve_scene"),
         Some(&Json::Int(involve_scene::BELT_SCENE_VERSION)),
         "{}: a scene with a belt written as the belt's version",
         p.display()
@@ -1193,7 +1197,7 @@ fn pinned_skipped(s: &Scene, p: &std::path::Path) -> bool {
         return false;
     }
     assert_eq!(
-        j(&s.to_json()).get("involve_scene"),
+        j(&s.old_json()).get("involve_scene"),
         Some(&Json::Int(involve_scene::PIN_SCENE_VERSION)),
         "{}: a scene with a joint's pin written as the pin's version",
         p.display()
@@ -1238,7 +1242,7 @@ fn springs_leave_every_scene_before_them_byte_identical() {
              reads docs/examples/10-spring since rung AN.3)",
             p.display()
         );
-        assert_eq!(s.to_json(), text, "{}: read and written", p.display());
+        assert_eq!(s.old_json(), text, "{}: read and written", p.display());
         written += 1;
     }
     assert!(written >= 58, "the golden runs: {written} scenes");
@@ -1251,11 +1255,11 @@ fn springs_leave_every_scene_before_them_byte_identical() {
         "{}: the smoke subset's spring run has a spring",
         scene_file.display()
     );
-    let w = s.to_json();
+    let w = s.old_json();
     let again = Scene::parse(&w, Some(scene_file.clone()))
         .unwrap_or_else(|e| panic!("{}: written form: {e}", scene_file.display()));
     assert_eq!(
-        again.to_json(),
+        again.old_json(),
         w,
         "{}: written and read",
         scene_file.display()
@@ -1279,9 +1283,9 @@ fn springs_leave_every_scene_before_them_byte_identical() {
             continue;
         }
         sprung.insert(case_of(p));
-        let once = s.to_json();
+        let once = s.old_json();
         let again = Scene::parse(&once, None).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
-        assert_eq!(again.to_json(), once, "{}: a fixed point", p.display());
+        assert_eq!(again.old_json(), once, "{}: a fixed point", p.display());
         assert_eq!(again.tendons, s.tendons, "{}: its tendons", p.display());
         let src = json::loads(&std::fs::read_to_string(p).unwrap()).unwrap();
         let springs = |d: &Json| d.get("tendons").and_then(|t| t.get("springs")).cloned();
@@ -1382,7 +1386,7 @@ fn a_spring_raises_the_version_written() {
     let text = json::dumps(&d, &DumpOptions::scene());
     let s = Scene::parse(&text, None).unwrap();
     assert_eq!(s.read_version, 3);
-    let written = j(&s.to_json());
+    let written = j(&s.old_json());
     assert_eq!(
         written.get("involve_scene"),
         Some(&Json::Int(involve_scene::SPRING_SCENE_VERSION))
@@ -1390,7 +1394,7 @@ fn a_spring_raises_the_version_written() {
     assert_eq!(involve_scene::SPRING_SCENE_VERSION, 4);
     assert!(involve_scene::READ_VERSIONS.contains(&involve_scene::SPRING_SCENE_VERSION));
     // read back as 4: the same scene
-    let again = Scene::parse(&s.to_json(), None).unwrap();
+    let again = Scene::parse(&s.old_json(), None).unwrap();
     assert_eq!(again.read_version, involve_scene::SPRING_SCENE_VERSION);
     assert_eq!(again.tendons, s.tendons);
     // no spring: 3, as every tendon scene before
@@ -1398,7 +1402,7 @@ fn a_spring_raises_the_version_written() {
     *at(&mut none, &["tendons", "springs"]) = j("[]");
     let s = Scene::parse(&json::dumps(&none, &DumpOptions::scene()), None).unwrap();
     assert_eq!(
-        j(&s.to_json()).get("involve_scene"),
+        j(&s.old_json()).get("involve_scene"),
         Some(&Json::Int(involve_scene::TENDON_SCENE_VERSION))
     );
 }
@@ -1649,10 +1653,10 @@ fn a_size_or_a_colour_raises_the_version_written() {
     );
     let version = |doc: &Json| {
         let s = read_valid(doc).unwrap();
-        let w = j(&s.to_json());
+        let w = j(&s.old_json());
         // a fixed point: read back, the same scene and the same bytes
-        let again = Scene::parse(&s.to_json(), None).unwrap();
-        assert_eq!(again.to_json(), s.to_json());
+        let again = Scene::parse(&s.old_json(), None).unwrap();
+        assert_eq!(again.old_json(), s.old_json());
         assert_eq!(again.tendons, s.tendons);
         assert_eq!(again.bodies, s.bodies);
         match w.get("involve_scene") {
@@ -1689,8 +1693,8 @@ fn a_size_or_a_colour_raises_the_version_written() {
     // null is not given: the version and the bytes of before
     let mut nulled = base.clone();
     *at(&mut nulled, &["bodies", "0", "color"]) = Json::Null;
-    let a = read_valid(&base).unwrap().to_json();
-    let b = read_valid(&nulled).unwrap().to_json();
+    let a = read_valid(&base).unwrap().old_json();
+    let b = read_valid(&nulled).unwrap().old_json();
     assert_eq!(a, b);
     assert!(!a.contains("\"color\""), "{a}");
     // a file stating 5 is read; the next is refused by its number
@@ -1752,16 +1756,16 @@ fn sizes_and_colours_leave_every_scene_before_them_byte_identical() {
         // a bears_on, as the runner's (`a_runner_raises_the_version_written`)
         if twisted(&s) {
             assert_eq!(
-                j(&s.to_json()).get("involve_scene"),
+                j(&s.old_json()).get("involve_scene"),
                 Some(&Json::Int(twisted_version(&s))),
                 "{}: a twisted scene written as its fields' version",
                 p.display()
             );
             continue;
         }
-        let written = s.to_json();
+        let written = s.old_json();
         let again = Scene::parse(&written, None).unwrap();
-        assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+        assert_eq!(again.old_json(), written, "{}: a fixed point", p.display());
         assert!(
             !written.contains("\"color\"") || text.contains("\"color\""),
             "{}: a colour written that the file does not give",
@@ -2064,9 +2068,9 @@ fn a_twist_raises_the_version_written() {
     assert!(READ_VERSIONS.contains(&TWIST_SCENE_VERSION));
     let written = |doc: &Json| {
         let s = read_valid(doc).unwrap();
-        let w = s.to_json();
+        let w = s.old_json();
         let again = Scene::parse(&w, None).unwrap();
-        assert_eq!(again.to_json(), w, "a fixed point");
+        assert_eq!(again.old_json(), w, "a fixed point");
         assert_eq!(again.tendons, s.tendons);
         assert_eq!(again.read_version, TWIST_SCENE_VERSION);
         // the twist as written, key for key
@@ -2098,10 +2102,10 @@ fn a_twist_raises_the_version_written() {
     remove(&mut plain, &twist_at(None));
     let s = read_valid(&plain).unwrap();
     assert_eq!(
-        j(&s.to_json()).get("involve_scene"),
+        j(&s.old_json()).get("involve_scene"),
         Some(&Json::Int(involve_scene::TENDON_SCENE_VERSION))
     );
-    assert!(!s.to_json().contains("\"twist\""));
+    assert!(!s.old_json().contains("\"twist\""));
     // the version past the newest read (the twist's until rung K.2 added the runner's) is
     // refused by its number, naming the versions read
     // (past the newest read: the coupling's since rung U.2, the loop's since rung W.2, the screw's
@@ -2109,13 +2113,13 @@ fn a_twist_raises_the_version_written() {
     // rung AA.2, the belt's since rung AB.2, the joint of more than one coordinate's since rung
     // AC.2, the force law's since rung AD.2, the display fields' since rung AH.3, the strict
     // setting's since rung AI.3)
-    let past = involve_scene::STRICT_SCENE_VERSION + 1;
+    let past = involve_scene::FORMAT_VERSION + 1;
     let mut next = d.clone();
     *at(&mut next, &["involve_scene"]) = Json::Int(past);
     let err = read_valid(&next).unwrap_err().to_string();
     assert!(
         err.contains(&format!("found {past}"))
-            && err.contains(&involve_scene::read_versions_words()),
+            && err.contains(&involve_scene::migrate::versions_words()),
         "{err}"
     );
 }
@@ -2191,7 +2195,7 @@ fn twists_leave_every_scene_before_them_byte_identical() {
         // a bears_on, as the runner's (`a_runner_raises_the_version_written`)
         if twisted(&s) {
             assert_eq!(
-                j(&s.to_json()).get("involve_scene"),
+                j(&s.old_json()).get("involve_scene"),
                 Some(&Json::Int(twisted_version(&s))),
                 "{}: a twisted scene written as its fields' version",
                 p.display()
@@ -2207,9 +2211,9 @@ fn twists_leave_every_scene_before_them_byte_identical() {
             "{}: a twist before rung J.1",
             p.display()
         );
-        let written = s.to_json();
+        let written = s.old_json();
         let again = Scene::parse(&written, None).unwrap();
-        assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+        assert_eq!(again.old_json(), written, "{}: a fixed point", p.display());
         assert!(!written.contains("\"twist\""), "{}", p.display());
         assert_eq!(
             j(&written).get("involve_scene"),
@@ -2283,9 +2287,9 @@ fn a_runner_raises_the_version_written() {
     let cables = |d: &Json| d.get("tendons").and_then(|t| t.get("cables")).cloned();
     let written = |doc: &Json| {
         let s = read_valid(doc).unwrap();
-        let w = s.to_json();
+        let w = s.old_json();
         let again = Scene::parse(&w, None).unwrap();
-        assert_eq!(again.to_json(), w, "a fixed point");
+        assert_eq!(again.old_json(), w, "a fixed point");
         assert_eq!(again.tendons, s.tendons);
         assert_eq!(cables(again.doc()), cables(doc), "the routes as written");
         match j(&w).get("involve_scene") {
@@ -2316,7 +2320,7 @@ fn a_runner_raises_the_version_written() {
     remove(&mut none, &bears);
     assert_eq!(written(&none), TWIST_SCENE_VERSION);
     let s = read_valid(&none).unwrap();
-    assert!(!s.to_json().contains("\"bears_on\""));
+    assert!(!s.old_json().contains("\"bears_on\""));
     // a runner's own bears_on alone, on a scene whose only rung K.2 field it is not (the
     // runner is there already): read, and the same version
     let mut friction = ladder_doc("sleeve_friction");
@@ -2404,7 +2408,7 @@ fn runners_leave_every_scene_before_them_byte_identical() {
         {
             continue;
         }
-        let written = s.to_json();
+        let written = s.old_json();
         if runners(&s) {
             assert_eq!(
                 j(&written).get("involve_scene"),
@@ -2422,7 +2426,7 @@ fn runners_leave_every_scene_before_them_byte_identical() {
             continue;
         }
         let again = Scene::parse(&written, None).unwrap();
-        assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+        assert_eq!(again.old_json(), written, "{}: a fixed point", p.display());
         for key in ["\"runner\"", "\"guide\"", "\"bears_on\""] {
             assert!(!written.contains(key), "{}: {key}", p.display());
         }
@@ -2627,9 +2631,9 @@ fn a_coupling_raises_the_version_written() {
     let couplings = |d: &Json| d.get("tendons").and_then(|t| t.get("couplings")).cloned();
     let written = |doc: &Json| {
         let s = read_valid(doc).unwrap();
-        let w = s.to_json();
+        let w = s.old_json();
         let again = Scene::parse(&w, None).unwrap();
-        assert_eq!(again.to_json(), w, "a fixed point");
+        assert_eq!(again.old_json(), w, "a fixed point");
         assert_eq!(again.tendons, s.tendons);
         assert_eq!(
             couplings(again.doc()),
@@ -2656,9 +2660,9 @@ fn a_coupling_raises_the_version_written() {
         let mut none = d.clone();
         remove(&mut none, &["tendons", "couplings"]);
         let s = read_valid(&none).unwrap();
-        assert!(!s.to_json().contains("\"couplings\""), "{name}");
+        assert!(!s.old_json().contains("\"couplings\""), "{name}");
         assert_eq!(
-            j(&s.to_json()).get("involve_scene"),
+            j(&s.old_json()).get("involve_scene"),
             Some(&Json::Int(involve_scene::TENDON_SCENE_VERSION)),
             "{name} without its couplings"
         );
@@ -2756,7 +2760,7 @@ fn couplings_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
-        let written = s.to_json();
+        let written = s.old_json();
         // rung W.2: a scene with a pin or a slot (the closed loop's five ladder cases, read since
         // then) is written as the loop's version, held by its own walk
         if coupling_walk_skips(&s, &p) {
@@ -2773,7 +2777,7 @@ fn couplings_leave_every_scene_before_them_byte_identical() {
             continue;
         }
         let again = Scene::parse(&written, None).unwrap();
-        assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+        assert_eq!(again.old_json(), written, "{}: a fixed point", p.display());
         assert!(!written.contains("\"couplings\""), "{}", p.display());
         assert!(
             s.tendons.as_ref().is_none_or(|t| t.couplings.is_empty()),
@@ -2908,9 +2912,9 @@ fn a_loop_raises_the_version_written() {
     };
     let written = |doc: &Json| {
         let s = read_valid(doc).unwrap();
-        let w = s.to_json();
+        let w = s.old_json();
         let again = Scene::parse(&w, None).unwrap();
-        assert_eq!(again.to_json(), w, "a fixed point");
+        assert_eq!(again.old_json(), w, "a fixed point");
         assert_eq!(again.tendons, s.tendons);
         assert_eq!(
             loops(again.doc()),
@@ -2946,9 +2950,9 @@ fn a_loop_raises_the_version_written() {
         let mut none = d.clone();
         remove(&mut none, &["tendons", "pins"]);
         let s = read_valid(&none).unwrap();
-        assert!(!s.to_json().contains("\"pins\""), "{name}");
+        assert!(!s.old_json().contains("\"pins\""), "{name}");
         assert_eq!(
-            j(&s.to_json()).get("involve_scene"),
+            j(&s.old_json()).get("involve_scene"),
             Some(&Json::Int(involve_scene::TENDON_SCENE_VERSION)),
             "{name} without its pins"
         );
@@ -3052,7 +3056,7 @@ fn loops_leave_every_scene_before_them_byte_identical() {
         if newer_skipped(&s, &p) || screwed_skipped(&s, &p) {
             continue;
         }
-        let written = s.to_json();
+        let written = s.old_json();
         if looped(&s) {
             assert_eq!(
                 j(&written).get("involve_scene"),
@@ -3064,7 +3068,7 @@ fn loops_leave_every_scene_before_them_byte_identical() {
             continue;
         }
         let again = Scene::parse(&written, None).unwrap();
-        assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+        assert_eq!(again.old_json(), written, "{}: a fixed point", p.display());
         assert!(
             !written.contains("\"pins\"") && !written.contains("\"slots\""),
             "{}",
@@ -3197,9 +3201,9 @@ fn a_cordless_case_reads_with_no_cord() {
         let s = read_valid(&d).unwrap_or_else(|e| panic!("{name}: {e}"));
         let t = s.tendons.as_ref().unwrap();
         assert!(t.cables.is_empty(), "{name}: no cord");
-        let w = s.to_json();
+        let w = s.old_json();
         assert_eq!(
-            Scene::parse(&w, None).unwrap().to_json(),
+            Scene::parse(&w, None).unwrap().old_json(),
             w,
             "{name}: a fixed point"
         );
@@ -3302,9 +3306,9 @@ fn a_screw_or_a_joint_spring_raises_the_version_written() {
     };
     let written = |doc: &Json, name: &str| {
         let s = read_valid(doc).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let w = s.to_json();
+        let w = s.old_json();
         let again = Scene::parse(&w, None).unwrap();
-        assert_eq!(again.to_json(), w, "{name}: a fixed point");
+        assert_eq!(again.old_json(), w, "{name}: a fixed point");
         assert_eq!(again.tendons, s.tendons, "{name}");
         assert_eq!(again.bodies, s.bodies, "{name}");
         match j(&w).get("involve_scene") {
@@ -3334,7 +3338,7 @@ fn a_screw_or_a_joint_spring_raises_the_version_written() {
         // the written form's bodies and springs are the file's, each as the reader fills it: a
         // screw's pitch and hand where the file gives them, and no body gains either
         let s = read_valid(&d).unwrap();
-        let w = j(&s.to_json());
+        let w = j(&s.old_json());
         let (bodies, springs) = parts(&w);
         let (src_bodies, src_springs) = parts(&d);
         assert_eq!(springs, src_springs, "{name}: the springs as written");
@@ -3365,7 +3369,7 @@ fn a_screw_or_a_joint_spring_raises_the_version_written() {
         let s = read_valid(&none).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert!(!screwed(&s), "{name}");
         assert_eq!(
-            j(&s.to_json()).get("involve_scene"),
+            j(&s.old_json()).get("involve_scene"),
             Some(&Json::Int(involve_scene::TENDON_SCENE_VERSION)),
             "{name} without its screws and joint springs"
         );
@@ -3450,7 +3454,7 @@ fn screws_leave_every_scene_before_them_byte_identical() {
         if since_pin_skipped(&s, &p) || lawed_skipped(&s, &p) || contacted_skipped(&s, &p) {
             continue;
         }
-        let written = s.to_json();
+        let written = s.old_json();
         if screwed(&s) {
             assert_eq!(
                 j(&written).get("involve_scene"),
@@ -3462,7 +3466,7 @@ fn screws_leave_every_scene_before_them_byte_identical() {
             continue;
         }
         let again = Scene::parse(&written, None).unwrap();
-        assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+        assert_eq!(again.old_json(), written, "{}: a fixed point", p.display());
         assert!(
             s.bodies
                 .iter()
@@ -3586,9 +3590,9 @@ fn a_contact_raises_the_version_written() {
     let contacts = |d: &Json| d.get("scenario").and_then(|x| x.get("contacts")).cloned();
     let written = |doc: &Json, name: &str| {
         let s = read_valid(doc).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let w = s.to_json();
+        let w = s.old_json();
         let again = Scene::parse(&w, None).unwrap();
-        assert_eq!(again.to_json(), w, "{name}: a fixed point");
+        assert_eq!(again.old_json(), w, "{name}: a fixed point");
         assert_eq!(again.scenario, s.scenario, "{name}");
         match j(&w).get("involve_scene") {
             Some(Json::Int(v)) => *v,
@@ -3628,7 +3632,7 @@ fn a_contact_raises_the_version_written() {
         }
         let s = read_valid(&d).unwrap();
         assert_eq!(
-            contacts(&j(&s.to_json())),
+            contacts(&j(&s.old_json())),
             contacts(&d),
             "{name}: the contacts as written"
         );
@@ -3643,7 +3647,7 @@ fn a_contact_raises_the_version_written() {
         } else {
             version_before_twists(&s)
         };
-        let w = s.to_json();
+        let w = s.old_json();
         assert_eq!(
             j(&w).get("involve_scene"),
             Some(&Json::Int(before)),
@@ -3744,7 +3748,7 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
         if since_pin_skipped(&s, &p) || lawed_skipped(&s, &p) {
             continue;
         }
-        let written = s.to_json();
+        let written = s.old_json();
         if contacted(&s) {
             assert_eq!(
                 j(&written).get("involve_scene"),
@@ -3756,7 +3760,7 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
             continue;
         }
         let again = Scene::parse(&written, None).unwrap();
-        assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+        assert_eq!(again.old_json(), written, "{}: a fixed point", p.display());
         assert!(s.scenario.contacts.is_empty(), "{}", p.display());
         let w = j(&written);
         assert!(
@@ -3899,9 +3903,9 @@ fn a_law_raises_the_version_written() {
     let laws = |d: &Json| d.get("tendons").and_then(|x| x.get("laws")).cloned();
     let written = |doc: &Json, name: &str| {
         let s = read_valid(doc).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let w = s.to_json();
+        let w = s.old_json();
         let again = Scene::parse(&w, None).unwrap();
-        assert_eq!(again.to_json(), w, "{name}: a fixed point");
+        assert_eq!(again.old_json(), w, "{name}: a fixed point");
         assert_eq!(again.tendons, s.tendons, "{name}");
         match j(&w).get("involve_scene") {
             Some(Json::Int(v)) => *v,
@@ -3927,7 +3931,7 @@ fn a_law_raises_the_version_written() {
         }
         let s = read_valid(&d).unwrap();
         assert_eq!(
-            laws(&j(&s.to_json())),
+            laws(&j(&s.old_json())),
             laws(&d),
             "{name}: the laws as written"
         );
@@ -3944,7 +3948,7 @@ fn a_law_raises_the_version_written() {
         } else {
             version_before_twists(&s)
         };
-        let w = s.to_json();
+        let w = s.old_json();
         assert_eq!(
             j(&w).get("involve_scene"),
             Some(&Json::Int(before)),
@@ -4070,7 +4074,7 @@ fn laws_leave_every_scene_before_them_byte_identical() {
         if since_pin_skipped(&s, &p) {
             continue;
         }
-        let written = s.to_json();
+        let written = s.old_json();
         if lawed(&s) {
             assert_eq!(
                 j(&written).get("involve_scene"),
@@ -4082,7 +4086,7 @@ fn laws_leave_every_scene_before_them_byte_identical() {
             continue;
         }
         let again = Scene::parse(&written, None).unwrap();
-        assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+        assert_eq!(again.old_json(), written, "{}: a fixed point", p.display());
         assert!(
             s.tendons.as_ref().is_none_or(|t| t.laws.is_empty()),
             "{}",
@@ -4211,9 +4215,9 @@ fn a_joint_pin_raises_the_version_written() {
     let joints = |d: &Json| d.get("tendons").and_then(|x| x.get("joints")).cloned();
     let written = |doc: &Json, name: &str| {
         let s = read_valid(doc).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let w = s.to_json();
+        let w = s.old_json();
         let again = Scene::parse(&w, None).unwrap();
-        assert_eq!(again.to_json(), w, "{name}: a fixed point");
+        assert_eq!(again.old_json(), w, "{name}: a fixed point");
         assert_eq!(again.tendons, s.tendons, "{name}");
         match j(&w).get("involve_scene") {
             Some(Json::Int(v)) => *v,
@@ -4238,7 +4242,7 @@ fn a_joint_pin_raises_the_version_written() {
         }
         let s = read_valid(&d).unwrap();
         assert_eq!(
-            joints(&j(&s.to_json())),
+            joints(&j(&s.old_json())),
             joints(&d),
             "{name}: the joints as written"
         );
@@ -4249,7 +4253,7 @@ fn a_joint_pin_raises_the_version_written() {
             remove(&mut none, &["tendons", "joints", "0", key]);
         }
         let s = read_valid(&none).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let w = s.to_json();
+        let w = s.old_json();
         assert_eq!(
             j(&w).get("involve_scene"),
             Some(&Json::Int(version_before_twists(&s))),
@@ -4291,7 +4295,7 @@ fn a_joint_pin_raises_the_version_written() {
         )
     );
     assert_eq!(
-        joints(&j(&s.to_json())),
+        joints(&j(&s.old_json())),
         joints(&pinned_doc),
         "the pin as written"
     );
@@ -4354,7 +4358,7 @@ fn pins_leave_every_scene_before_them_byte_identical() {
         if forced_skipped(&s, &p) || jointed_skipped(&s, &p) || belted_skipped(&s, &p) {
             continue;
         }
-        let written = s.to_json();
+        let written = s.old_json();
         if pinned(&s) {
             assert_eq!(
                 j(&written).get("involve_scene"),
@@ -4366,7 +4370,7 @@ fn pins_leave_every_scene_before_them_byte_identical() {
             continue;
         }
         let again = Scene::parse(&written, None).unwrap();
-        assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+        assert_eq!(again.old_json(), written, "{}: a fixed point", p.display());
         assert!(
             s.tendons.as_ref().is_none_or(|t| t
                 .joints
@@ -4525,9 +4529,9 @@ fn a_belt_raises_the_version_written() {
     let cables = |d: &Json| d.get("tendons").and_then(|x| x.get("cables")).cloned();
     let written = |doc: &Json, name: &str| {
         let s = read_valid(doc).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let w = s.to_json();
+        let w = s.old_json();
         let again = Scene::parse(&w, None).unwrap();
-        assert_eq!(again.to_json(), w, "{name}: a fixed point");
+        assert_eq!(again.old_json(), w, "{name}: a fixed point");
         assert_eq!(again.tendons, s.tendons, "{name}");
         match j(&w).get("involve_scene") {
             Some(Json::Int(v)) => *v,
@@ -4549,7 +4553,7 @@ fn a_belt_raises_the_version_written() {
         }
         let s = read_valid(&d).unwrap();
         assert_eq!(
-            cables(&j(&s.to_json())),
+            cables(&j(&s.old_json())),
             cables(&d),
             "{name}: the cords as written"
         );
@@ -4581,7 +4585,7 @@ fn a_belt_raises_the_version_written() {
             // without the key, the version of before (the tendon section's for a lone cord)
             remove(&mut open, &["tendons", "cables", "0", "closed"]);
             let s = read_valid(&open).unwrap_or_else(|e| panic!("{name}: {e}"));
-            let w = s.to_json();
+            let w = s.old_json();
             assert_eq!(
                 j(&w).get("involve_scene"),
                 Some(&Json::Int(version_before_belts(&s))),
@@ -4626,7 +4630,7 @@ fn a_belt_raises_the_version_written() {
                 .all(|(i, n)| i == wrap || !n.teeth)
         );
         assert_eq!(
-            cables(&j(&s.to_json())),
+            cables(&j(&s.old_json())),
             cables(&toothed),
             "the teeth as written"
         );
@@ -4634,7 +4638,7 @@ fn a_belt_raises_the_version_written() {
     let s = read_valid(&capstan).unwrap();
     assert!(!belted(&s), "capstan_slip gives no belt field");
     assert_eq!(
-        j(&s.to_json()).get("involve_scene"),
+        j(&s.old_json()).get("involve_scene"),
         Some(&Json::Int(version_before_belts(&s)))
     );
 }
@@ -4725,9 +4729,9 @@ fn the_red_cases_the_reader_takes_are_walked() {
         if RED_READ.contains(&n.as_str()) {
             let s = r.unwrap_or_else(|e| panic!("{n}: {e}"));
             s.validate().unwrap_or_else(|e| panic!("{n}: {e}"));
-            let once = s.to_json();
+            let once = s.old_json();
             let again = Scene::parse(&once, None).unwrap();
-            assert_eq!(again.to_json(), once, "{n}: a fixed point");
+            assert_eq!(again.old_json(), once, "{n}: a fixed point");
             println!("on RED, read: {n}");
         } else {
             let e = r.and_then(|s| s.validate().map(|()| s)).err();
@@ -4784,7 +4788,7 @@ fn belts_leave_every_scene_before_them_byte_identical() {
         if forced_skipped(&s, &p) || jointed_skipped(&s, &p) {
             continue;
         }
-        let written = s.to_json();
+        let written = s.old_json();
         if belted(&s) {
             assert_eq!(
                 j(&written).get("involve_scene"),
@@ -4793,12 +4797,12 @@ fn belts_leave_every_scene_before_them_byte_identical() {
                 p.display()
             );
             let again = Scene::parse(&written, None).unwrap();
-            assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+            assert_eq!(again.old_json(), written, "{}: a fixed point", p.display());
             with.push(case_of(&p));
             continue;
         }
         let again = Scene::parse(&written, None).unwrap();
-        assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+        assert_eq!(again.old_json(), written, "{}: a fixed point", p.display());
         assert!(
             s.tendons.as_ref().is_none_or(|t| t
                 .cables
@@ -4928,9 +4932,9 @@ fn a_joint_of_more_than_one_coordinate_raises_the_version_written() {
     assert_eq!(READ_VERSIONS.iter().max(), Some(&newest));
     let written = |doc: &Json, name: &str| {
         let s = read_valid(doc).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let w = s.to_json();
+        let w = s.old_json();
         let again = Scene::parse(&w, None).unwrap();
-        assert_eq!(again.to_json(), w, "{name}: a fixed point");
+        assert_eq!(again.old_json(), w, "{name}: a fixed point");
         assert_eq!(again.bodies, s.bodies, "{name}");
         assert_eq!(again.drives, s.drives, "{name}");
         match j(&w).get("involve_scene") {
@@ -4962,7 +4966,7 @@ fn a_joint_of_more_than_one_coordinate_raises_the_version_written() {
             assert_eq!(written(&e, name), BALL_SCENE_VERSION, "{name}, stated {v}");
         }
         let s = read_valid(&d).unwrap();
-        let w = j(&s.to_json());
+        let w = j(&s.old_json());
         // the new fields as written (the bodies' and drives' other fields are the dataclasses',
         // filled with their defaults)
         for (k, keys) in [
@@ -5024,7 +5028,7 @@ fn a_joint_of_more_than_one_coordinate_raises_the_version_written() {
     *at(&mut particle, &["solver", "mode"]) = j("\"dynamic\"");
     let s = read_valid(&particle).unwrap();
     assert!(!jointed(&s));
-    let w = s.to_json();
+    let w = s.old_json();
     assert_eq!(
         j(&w).get("involve_scene"),
         Some(&Json::Int(involve_scene::SCENE_VERSION))
@@ -5077,7 +5081,7 @@ fn joints_leave_every_scene_before_them_byte_identical() {
         if forced_skipped(&s, &p) {
             continue;
         }
-        let written = s.to_json();
+        let written = s.old_json();
         if jointed(&s) {
             assert_eq!(
                 j(&written).get("involve_scene"),
@@ -5086,12 +5090,12 @@ fn joints_leave_every_scene_before_them_byte_identical() {
                 p.display()
             );
             let again = Scene::parse(&written, None).unwrap();
-            assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+            assert_eq!(again.old_json(), written, "{}: a fixed point", p.display());
             with.push(case_of(&p));
             continue;
         }
         let again = Scene::parse(&written, None).unwrap();
-        assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+        assert_eq!(again.old_json(), written, "{}: a fixed point", p.display());
         assert!(!jointed(&again), "{}: written with a joint", p.display());
         for k in ["\"axis_a\"", "\"axis_b\"", "\"on\""] {
             assert!(!written.contains(k), "{}: {k}", p.display());
@@ -5204,9 +5208,9 @@ fn a_force_law_raises_the_version_written() {
     );
     let written = |doc: &Json, name: &str| {
         let s = read_valid(doc).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let w = s.to_json();
+        let w = s.old_json();
         let again = Scene::parse(&w, None).unwrap();
-        assert_eq!(again.to_json(), w, "{name}: a fixed point");
+        assert_eq!(again.old_json(), w, "{name}: a fixed point");
         assert_eq!(again.tendons, s.tendons, "{name}");
         match j(&w).get("involve_scene") {
             Some(Json::Int(v)) => *v,
@@ -5231,7 +5235,7 @@ fn a_force_law_raises_the_version_written() {
         }
         let s = read_valid(&d).unwrap();
         assert_eq!(
-            forces(&j(&s.to_json())),
+            forces(&j(&s.old_json())),
             forces(&d),
             "{name}: its force laws as written"
         );
@@ -5281,7 +5285,7 @@ fn a_force_law_raises_the_version_written() {
     let s = read_valid(&null).unwrap();
     assert!(!forced(&s) && s.tendons.as_ref().unwrap().forces.is_empty());
     assert_eq!(
-        j(&s.to_json()).get("involve_scene"),
+        j(&s.old_json()).get("involve_scene"),
         Some(&Json::Int(involve_scene::TENDON_SCENE_VERSION))
     );
 }
@@ -5327,7 +5331,7 @@ fn forces_leave_every_scene_before_them_byte_identical() {
         if shaped_skipped(&s, &p) {
             continue;
         }
-        let written = s.to_json();
+        let written = s.old_json();
         if forced(&s) {
             assert_eq!(
                 j(&written).get("involve_scene"),
@@ -5336,12 +5340,12 @@ fn forces_leave_every_scene_before_them_byte_identical() {
                 p.display()
             );
             let again = Scene::parse(&written, None).unwrap();
-            assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+            assert_eq!(again.old_json(), written, "{}: a fixed point", p.display());
             with.push(case_of(&p));
             continue;
         }
         let again = Scene::parse(&written, None).unwrap();
-        assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+        assert_eq!(again.old_json(), written, "{}: a fixed point", p.display());
         assert!(!forced(&again), "{}: written with a force law", p.display());
         assert!(!written.contains("\"forces\""), "{}", p.display());
         assert_eq!(

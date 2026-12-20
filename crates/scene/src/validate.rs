@@ -1204,11 +1204,15 @@ impl Scene {
     /// its name), the value found and the bounds expected.
     pub fn validate(&self) -> Result<(), SceneError> {
         let root = Path::root();
-        finite(self.doc(), &root)?;
-        self.structure(&root)?;
-        self.ranges(&root)?;
-        self.loops(&root)?;
-        self.contacts(&root)
+        let rules = || {
+            finite(self.doc(), &root)?;
+            self.structure(&root)?;
+            self.ranges(&root)?;
+            self.loops(&root)?;
+            self.contacts(&root)
+        };
+        // rung AN.5: a scene read as version 19 is refused at its own layout's paths
+        rules().map_err(|e| crate::migrate::renamed_for(self, e))
     }
 
     /// The contacts' rules (rung Y.2, 1.15.0), after the ranges (every

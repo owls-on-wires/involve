@@ -22,6 +22,7 @@
 )]
 
 mod common;
+use common::OldWriter;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -213,7 +214,7 @@ fn every_scene_as_python_reads_and_writes_it() {
         match (r.get("written"), got) {
             (Some(Json::Str(w)), Ok(scene)) => {
                 let want = std::fs::read_to_string(dir.join(w)).unwrap();
-                let text = scene.to_json();
+                let text = scene.old_json();
                 bytes += text.len();
                 if text != want {
                     let at = text
@@ -231,7 +232,7 @@ fn every_scene_as_python_reads_and_writes_it() {
                 }
                 // what Python wrote reads back to itself (the written form is a fixed point)
                 match Scene::parse(&want, Some(PathBuf::from(src))) {
-                    Ok(again) if again.to_json() == want => {}
+                    Ok(again) if again.old_json() == want => {}
                     Ok(_) => failures.push(format!(
                         "{src}: Python's written form does not write back to itself"
                     )),

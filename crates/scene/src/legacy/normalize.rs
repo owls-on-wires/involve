@@ -573,7 +573,7 @@ fn dataclasses(d: &Json, key: &str, fields: &[Field], what: &str) -> Result<Json
     clippy::cast_possible_truncation,
     reason = "the versions are small integers: exact both ways"
 )]
-fn version(v: Option<&Json>) -> Option<i64> {
+pub(crate) fn version(v: Option<&Json>) -> Option<i64> {
     match v? {
         Json::Int(i) if READ_VERSIONS.contains(i) => Some(*i),
         Json::Float(x) if READ_VERSIONS.iter().any(|r| *r as f64 == *x) => Some(*x as i64),

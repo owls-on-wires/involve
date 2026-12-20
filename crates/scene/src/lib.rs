@@ -64,6 +64,7 @@ pub mod guides;
 pub mod json;
 pub mod legacy;
 pub mod members;
+pub mod migrate;
 mod model;
 mod read;
 pub mod schema;
@@ -81,6 +82,7 @@ pub use legacy::{
     TENDON_SCENE_VERSION, TWIST_SCENE_VERSION, read_versions_words,
 };
 pub use members::{MemberSource, Members};
+pub use migrate::{FORMAT_VERSION, Migration, migrate};
 pub use model::{
     Acknowledged, Body, BodyShape, CONTACT_PAIRS, Cable, CablePretension, Contact, ContactPair,
     Drive, DriveKind, Friction, Hand, KINDS, Kind, Load, MODES, MeshSize, Mode, MotorCurrent,

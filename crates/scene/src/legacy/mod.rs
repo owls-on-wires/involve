@@ -43,3 +43,39 @@ pub fn read(d: &Json, path: Option<PathBuf>) -> Result<Scene, SceneError> {
     s.read_version = read_version;
     Ok(s)
 }
+
+/// Whether `d` says a version this reader takes (one of [`READ_VERSIONS`],
+/// as it reads a version: `1.0` and `true` are 1).
+#[must_use]
+pub fn reads_version(d: &Json) -> bool {
+    normalize::version(d.get("involve_scene")).is_some()
+}
+
+/// The version the old writer wrote `s` as (the least that held its
+/// fields, rungs E.3 to AI.3), for a scene this reader read; `None` for one
+/// read as version 19.
+#[must_use]
+pub fn version(s: &Scene) -> Option<i64> {
+    if s.read_version == crate::migrate::FORMAT_VERSION {
+        return None;
+    }
+    s.doc().get("involve_scene").and_then(|v| match v {
+        Json::Int(i) => Some(*i),
+        _ => None,
+    })
+}
+
+/// The old writer's text of `s` (Python's `Scene.save`: the written form
+/// `normalize` made, `json.dump(d, f, indent=1)`), for a scene this reader
+/// read; `None` for one read as version 19.  The scene oracle's tests
+/// compare it with what the Python engine wrote; nothing else writes it.
+#[must_use]
+pub fn written(s: &Scene) -> Option<String> {
+    if s.read_version == crate::migrate::FORMAT_VERSION {
+        return None;
+    }
+    Some(crate::json::dumps(
+        s.doc(),
+        &crate::json::DumpOptions::scene(),
+    ))
+}
