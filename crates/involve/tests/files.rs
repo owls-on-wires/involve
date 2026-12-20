@@ -1383,15 +1383,31 @@ fn listing_dirs(d: &Path) -> Vec<String> {
     v
 }
 
-/// T1/stop as a loose scene with a top-level field the format does not
-/// have (kept and not read; inside `scenario` one is refused), packed as
-/// `d/x.iscene`: the scene item 4's tests run, its unknown field one the
-/// record must keep.
+/// T1/stop as a loose scene with a value the program keeps as read and
+/// does not read (`scenario.expect`, the particle solver's strokes, kept as
+/// read), packed as `d/x.iscene`: the scene item 4's tests run, its kept
+/// value one the record must keep.  Until rung AN.6 the value was a
+/// top-level field the format does not have; version 19 refuses such a
+/// field by name, so the kept value is one the format keeps unread.
 fn stop_with_unknowns(d: &Path) -> PathBuf {
     let scene = loose_stop(d, "x", "scene.json");
     let written = std::fs::read_to_string(&scene).unwrap();
     let mut doc = involve_scene::json::loads(&written).unwrap();
-    doc.set("zz_note", involve_scene::json::Json::Str("kept".into()));
+    let involve_scene::json::Json::Object(kv) = &mut doc else {
+        panic!("a scene is an object")
+    };
+    let (_, scenario) = kv.iter_mut().find(|(k, _)| k == "scenario").unwrap();
+    let involve_scene::json::Json::Object(skv) = scenario else {
+        panic!("a scenario is an object")
+    };
+    assert!(
+        !skv.iter().any(|(k, _)| k == "expect"),
+        "T1/stop expects nothing"
+    );
+    skv.push((
+        "expect".into(),
+        involve_scene::json::loads(r#"[{"zz_note": "kept"}]"#).unwrap(),
+    ));
     std::fs::write(
         &scene,
         involve_scene::json::dumps(&doc, &involve_scene::json::DumpOptions::scene()),

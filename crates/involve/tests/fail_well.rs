@@ -1375,13 +1375,13 @@ fn a_telemetry_file_that_cannot_be_written_is_said_and_the_run_goes_on() {
     let scene = d.join("scene.json");
     std::fs::write(
         &scene,
-        r#"{"involve_scene": 3,
+        r#"{"involve_scene": 19,
  "bodies": [{"name": "Hook", "kind": "fixed"},
   {"name": "Weight", "kind": "slide", "position": [0, 0, -0.1], "axis": [0, 0, -1], "mass": 0.2}],
- "scenario": {"duration": 0.05, "output_rate": 1000}, "solver": {"mode": "tendon"},
- "tendons": {"cables": [{"name": "cord", "EA": 20000, "diameter": 0.001, "damping": 0.02, "slack": 0.005,
+ "cords": [{"name": "cord", "EA": 20000, "diameter": 0.001, "damping": 0.02, "slack": 0.005,
   "nodes": [{"type": "end", "body": "Hook", "point": [0, 0, 0]},
-            {"type": "end", "body": "Weight", "point": [0, 0, 0]}]}]}}"#,
+            {"type": "end", "body": "Weight", "point": [0, 0, 0]}]}],
+ "scenario": {"duration": 0.05, "output_rate": 1000}}"#,
     )
     .unwrap();
     for (path, what) in [
@@ -1504,4 +1504,95 @@ fn a_stop_that_does_not_converge_names_its_worst_row() {
         flat(&page).contains(&format!("`{}`", flat(said))),
         "docs/model.md does not quote the run's `{said}`"
     );
+}
+
+/// Rung AN.6 (2.0.0's item 2, decision 9): a scene written for an earlier
+/// version of the format is refused by every input command (`run`, `check`,
+/// `pack`, loose or packed) before anything is read or written: exit 65, the
+/// field `involve_scene` and the value found, every earlier version by
+/// number, and the one remedy, `involve migrate` with the file's own path;
+/// and that remedy, run, gives a scene the same commands take.  The scene is
+/// the smoke subset's `T1/stop` as the old writer wrote it (its old written
+/// form, `Scene::legacy_doc`), saying the last earlier version
+/// (`STRICT_SCENE_VERSION`, 18).
+#[test]
+fn a_scene_of_an_earlier_version_is_refused_naming_involve_migrate() {
+    let d = tmp("earlier");
+    std::fs::create_dir_all(&d).unwrap();
+    let src = stop_scene();
+    for e in std::fs::read_dir(src.parent().unwrap()).unwrap() {
+        let p = e.unwrap().path();
+        if p.extension().is_some_and(|x| x == "stl") {
+            std::fs::copy(&p, d.join(p.file_name().unwrap())).unwrap();
+        }
+    }
+    let sc = involve_scene::Scene::load(&src).unwrap();
+    let mut old = sc.legacy_doc().into_owned();
+    let involve_scene::json::Json::Object(top) = &mut old else {
+        panic!("a scene is an object")
+    };
+    let last = involve_scene::STRICT_SCENE_VERSION;
+    assert_eq!(
+        last + 1,
+        involve_scene::FORMAT_VERSION,
+        "18 is the last earlier version"
+    );
+    top[0] = ("involve_scene".into(), involve_scene::json::Json::Int(last));
+    let scene = d.join("scene.json");
+    std::fs::write(
+        &scene,
+        involve_scene::json::dumps(&old, &involve_scene::json::DumpOptions::scene()),
+    )
+    .unwrap();
+    let shown = scene.display().to_string();
+    let every: Vec<String> = involve_scene::READ_VERSIONS
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    let refused = |o: &Output, what: &str| {
+        let e = stderr(o);
+        assert_eq!(o.status.code(), Some(65), "{what}: {e}");
+        for want in [
+            "involve_scene: expected the scene format's version 19",
+            &format!("versions {} are an earlier format", every.join(", ")),
+            &format!("found {last}"),
+            "which only `involve migrate` reads",
+            &format!("adjust: run `involve migrate {shown}`"),
+        ] {
+            assert!(e.contains(want), "{what}: {want:?} not in {e}");
+        }
+        e
+    };
+    let out = d.join("out");
+    let e = refused(&run(&[&"run", &scene, &"--out", &out], &[]), "run");
+    assert!(e.starts_with("involve run: "), "{e}");
+    assert!(
+        !out.exists(),
+        "a refused run writes nothing: {:?}",
+        names(&out)
+    );
+    refused(&run(&[&"check", &scene], &[]), "check");
+    let packed = d.join("x.iscene");
+    refused(&run(&[&"pack", &scene, &"-o", &packed], &[]), "pack");
+    refused(
+        &run(&[&"pack", &scene, &"-o", &packed, &"--no-check"], &[]),
+        "pack --no-check",
+    );
+    assert!(!packed.exists(), "a refused pack writes nothing");
+    // packed by the library, which reads every version (as a run's reader does): the
+    // container's scene is refused by run and check, naming the container
+    involve_container::pack(&scene, &packed, None).unwrap();
+    let o = run(&[&"run", &packed, &"--out", &d.join("p.isim")], &[]);
+    let e = stderr(&o);
+    assert_eq!(o.status.code(), Some(65), "{e}");
+    assert!(
+        e.contains("involve_scene") && e.contains(&format!("involve migrate {}", packed.display())),
+        "{e}"
+    );
+    // the remedy: migrated in place, the scene runs
+    let m = run(&[&"migrate", &scene], &[]);
+    assert_eq!(m.status.code(), Some(0), "{}", stderr(&m));
+    let o = run(&[&"run", &scene, &"--out", &out, &"-q"], &[]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let _ = std::fs::remove_dir_all(&d);
 }

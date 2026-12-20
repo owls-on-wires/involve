@@ -17,6 +17,8 @@ use std::io::{BufRead, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
+use involve_scene::json::Json;
+
 fn run(args: &[&dyn AsRef<std::ffi::OsStr>]) -> Output {
     let mut c = Command::new(env!("CARGO_BIN_EXE_involve"));
     c.env("INVOLVE_NO_BROWSER", "1");
@@ -32,6 +34,25 @@ fn stderr(o: &Output) -> String {
 
 fn tmp(name: &str) -> PathBuf {
     involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), name)
+}
+
+/// A case's scene (`tests/cases/<case>/scene.json`) as one line of JSON
+/// (rung AN.6: the files are the version-19 writer's, one item a line; the
+/// edits below are written against an element on one line, as the scenes
+/// were hand-written before the rewrite).
+fn case_text(case: &str) -> String {
+    one_line(&repo_text(&format!("tests/cases/{case}/scene.json")))
+}
+
+/// A file of the repository, by its path from the root.
+fn repo_text(rel: &str) -> String {
+    std::fs::read_to_string(involve_testkit::repo_root().join(rel)).unwrap()
+}
+
+/// A scene's text as one line of JSON (`DumpOptions::compact`).
+fn one_line(text: &str) -> String {
+    let doc = involve_scene::json::loads(text).unwrap();
+    involve_scene::json::dumps(&doc, &involve_scene::json::DumpOptions::compact())
 }
 
 /// A smoke scene's scene.json, `edit` applied to its text, written into
@@ -244,6 +265,10 @@ fn exit_64_an_argument_that_is_not_utf8() {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one refusal a paragraph, each beside its edit; rung AN.6 set two edits in the document"
+)]
 fn exit_65_an_input_that_is_not_valid() {
     let d = tmp("exit65");
     // a field of the wrong type: the message names the file and the field
@@ -317,7 +342,8 @@ fn exit_65_an_input_that_is_not_valid() {
         65,
         &[
             sc.to_str().unwrap(),
-            "tendons.settings.step",
+            // the version-19 reader's path (rung AN.6: `tendons.settings` is `solver`)
+            "solver.step",
             "a step >= 1e-7 and <= 1 s",
         ],
     );
@@ -353,8 +379,12 @@ fn exit_65_an_input_that_is_not_valid() {
     }
     // the design check asked for: refused by name until rung V.7, run
     // since (tests/design.rs); T1/stop's one finding is a WARN, so it passes
+    // (rung AN.6: version 19's writer leaves a false `design_check` out, so it is added)
     let sc = edited("T1/stop", &d.join("design"), |t| {
-        t.replacen("\"design_check\": false", "\"design_check\": true", 1)
+        assert!(!t.contains("design_check"), "{t}");
+        edit_doc(&t, |top| {
+            top.push(("design_check".into(), Json::Bool(true)));
+        })
     });
     let o = run(&[&"check", &sc]);
     assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
@@ -366,12 +396,36 @@ fn exit_65_an_input_that_is_not_valid() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// The block `"key": [ ... ]` of a smoke scene's text (indented by three,
-/// as the scenes are written), from the key to its closing bracket.
-fn block(t: &str, key: &str) -> (usize, usize) {
-    let a = t.find(&format!("\"{key}\": [")).unwrap();
-    let b = a + t[a..].find("\n   ]").unwrap() + "\n   ]".len();
-    (a, b)
+/// A scene's text with `edit` applied to its top-level members, written as
+/// Involve writes a scene (rung AN.6: version 19's writer leaves a null and
+/// a false `design_check` out, so a field is set in the document rather than
+/// by replacing its `null` in the text).
+fn edit_doc(t: &str, edit: impl FnOnce(&mut Vec<(String, Json)>)) -> String {
+    let mut doc = involve_scene::json::loads(t).unwrap();
+    let Json::Object(top) = &mut doc else {
+        panic!("a scene is an object")
+    };
+    edit(top);
+    involve_scene::json::dumps(&doc, &involve_scene::json::DumpOptions::scene())
+}
+
+/// The object `top[list][i]`'s members.
+fn item<'a>(top: &'a mut [(String, Json)], list: &str, i: usize) -> &'a mut Vec<(String, Json)> {
+    let Some((_, Json::Array(a))) = top.iter_mut().find(|(k, _)| k == list) else {
+        panic!("no list {list}")
+    };
+    let Json::Object(kv) = &mut a[i] else {
+        panic!("{list}[{i}] is not an object")
+    };
+    kv
+}
+
+/// `kv[key] = v`, added last when it is not there.
+fn set(kv: &mut Vec<(String, Json)>, key: &str, v: Json) {
+    match kv.iter_mut().find(|(k, _)| k == key) {
+        Some((_, x)) => *x = v,
+        None => kv.push((key.to_string(), v)),
+    }
 }
 
 /// 1.1.0 (the viewer batch), N.0's finding 2, ruled in N.6: `involve
@@ -381,16 +435,30 @@ fn block(t: &str, key: &str) -> (usize, usize) {
 /// with run's words and status.  T1/drum's drum, its angle table made a
 /// motor (so nothing prescribes it) and its inertia left out.
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one refusal a paragraph, each beside its edit; rung AN.6 set the drum's edit in the document"
+)]
 fn exit_65_check_refuses_what_run_refuses() {
     let d = tmp("exit65check");
     let sc = edited("T1/drum_p1.2mm", &d, |t| {
-        let (a, b) = block(&t, "inertia");
-        let t = format!("{}\"inertia\": null{}", &t[..a], &t[b..]);
-        let (a, b) = block(&t, "angle");
-        let t = format!("{}\"angle\": null{}", &t[..a], &t[b..]);
-        t.replacen("\"type\": \"angle\"", "\"type\": \"motor\"", 1)
-            .replacen("\"stall_torque\": null", "\"stall_torque\": 0.05", 1)
-            .replacen("\"noload_speed\": null", "\"noload_speed\": 50.0", 1)
+        edit_doc(&t, |top| {
+            let drum = item(top, "bodies", 0);
+            assert!(
+                drum.iter().any(|(k, _)| k == "inertia"),
+                "the drum's inertia"
+            );
+            drum.retain(|(k, _)| k != "inertia");
+            let drive = item(top, "drives", 0);
+            assert!(
+                drive.iter().any(|(k, _)| k == "angle"),
+                "the drive's angle table"
+            );
+            drive.retain(|(k, _)| k != "angle");
+            set(drive, "type", Json::Str("motor".into()));
+            set(drive, "stall_torque", Json::Float(0.05));
+            set(drive, "noload_speed", Json::Float(50.0));
+        })
     });
     let why = "moves on its joint with no mass";
     let c = run(&[&"check", &sc]);
@@ -415,11 +483,17 @@ fn exit_65_check_refuses_what_run_refuses() {
     // 5); a pretension list off the cord's one segment (the scene's reader
     // refuses it first, at the field, for both commands); the spring's far
     // end on the carriage's point; and a magnet laid the same way.
-    let spring = std::fs::read_to_string(
-        involve_testkit::repo_root().join("docs/examples/10-spring/scene.json"),
-    )
-    .unwrap()
-    .replacen(r#""design_check": true"#, r#""design_check": false"#, 1);
+    // one line (rung AN.6, as `case_text`), and the design check left out: version 19's writer
+    // leaves out a `false` one
+    let spring = one_line(&repo_text("docs/examples/10-spring/scene.json")).replacen(
+        r#", "design_check": true"#,
+        "",
+        1,
+    );
+    assert!(
+        !spring.contains("design_check"),
+        "the example runs its design check"
+    );
     let carriage = r#""position": [0.04, 0, 0]"#;
     assert!(spring.contains(carriage), "the carriage sits at x = 0.04 m");
     let preload = r#""stiffness": 200, "damping": 1, "preload": 2"#;
@@ -434,7 +508,8 @@ fn exit_65_check_refuses_what_run_refuses() {
         (
             "pretension",
             spring.replacen(r#""pretension": 2"#, r#""pretension": [2, 2]"#, 1),
-            "tendons.cables[0](pull).pretension",
+            // the version-19 reader's path (rung AN.6)
+            "cords[0](pull).pretension",
             "a tension for each of the route's 1 segments",
         ),
         (
@@ -538,17 +613,12 @@ fn exit_65_a_flipped_stop_normal_names_the_stop() {
 /// coupling its reactions leave out.  The pendulum as written runs (0).
 #[test]
 fn exit_65_a_pins_friction_the_reaction_cannot_give() {
-    let ladder = |c: &str| {
-        std::fs::read_to_string(
-            involve_testkit::repo_root()
-                .join("tests/cases")
-                .join(c)
-                .join("scene.json"),
-        )
-        .unwrap()
-    };
-    let pendulum = ladder("chain_pendulum");
-    let geared = ladder("coupling_arm");
+    let pendulum = case_text("chain_pendulum");
+    let geared = case_text("coupling_arm");
+    // each edit below takes (rung AN.6: a version-19 scene's step is its `solver`'s and its
+    // joints a top-level list)
+    assert!(pendulum.contains(r#""mu": 0.1, "pin_radius": 0.00125"#));
+    assert!(geared.contains(r#""solver": {"step": 0.0005}"#));
     for (name, text, field, why) in [
         (
             "gain",
@@ -563,8 +633,8 @@ fn exit_65_a_pins_friction_the_reaction_cannot_give() {
         (
             "omits",
             geared.replacen(
-                r#""settings": {"step": 0.0005}"#,
-                r#""joints": [{"body": "Pinion", "mu": 0.2, "pin_radius": 0.002}], "settings": {"step": 0.0005}"#,
+                r#""solver": {"step": 0.0005}"#,
+                r#""joints": [{"body": "Pinion", "mu": 0.2, "pin_radius": 0.002}], "solver": {"step": 0.0005}"#,
                 1,
             ),
             "tendons.joints[0](Pinion).mu",
@@ -665,10 +735,7 @@ fn exit_65_a_reaction_read_mu_only_beside_an_element_across_its_joint() {
 /// solving a closed cord) as written, checked and run (0), a run written.
 #[test]
 fn exit_65_a_belt_tilted_or_crossed() {
-    let belt = std::fs::read_to_string(
-        involve_testkit::repo_root().join("tests/cases/belt_ratio/scene.json"),
-    )
-    .unwrap();
+    let belt = case_text("belt_ratio");
     let large = r#"{"type": "wrap", "body": "Large", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.025}"#;
     assert!(
         belt.contains(large),
@@ -738,7 +805,8 @@ fn a_twisted_segment_runs_and_one_out_of_its_bounds_or_its_axis_is_refused_65() 
     let d = tmp("exit65twist");
     std::fs::create_dir_all(&d).unwrap();
     let src = involve_testkit::repo_root().join("crates/scene/tests/fixtures/twist_scene.json");
-    let text = std::fs::read_to_string(&src).unwrap();
+    // one line (rung AN.6): the edits below name a body's members on one line
+    let text = one_line(&std::fs::read_to_string(&src).unwrap());
     let sc = d.join("scene.json");
     std::fs::write(&sc, &text).unwrap();
     let out = d.join("out");
@@ -761,17 +829,19 @@ fn a_twisted_segment_runs_and_one_out_of_its_bounds_or_its_axis_is_refused_65() 
     // parallel tolerance is the scene's precision); its refusal below names
     // the angle off
     let tilt = d.join("tilt.json");
-    let edited = text
-        .replacen(
-            "\"kind\": \"hinge\", \"axis\": [0, 0, 1]",
-            "\"kind\": \"hinge\", \"quaternion\": [0.2588190, 0, 0, 0.9659258], \"axis\": [0, -0.5, 0.8660254]",
-            1,
-        )
-        .replacen(
-            "\"position\": [0, 0, 0.168], \"axis\": [0, 0, 1]",
-            "\"position\": [0, -0.084, 0.1454923], \"axis\": [0, -0.5, 0.8660254]",
-            1,
-        );
+    // (rung AN.6: set in the document, the writer having written each body's members in the
+    // table's order)
+    let vec = |t: &str| involve_scene::json::loads(t).unwrap();
+    let edited = edit_doc(&text, |top| {
+        let ring = item(top, "bodies", 1);
+        assert_eq!(ring[0], ("name".into(), Json::Str("Ring".into())));
+        set(ring, "quaternion", vec("[0.2588190, 0, 0, 0.9659258]"));
+        set(ring, "axis", vec("[0, -0.5, 0.8660254]"));
+        let tip = item(top, "bodies", 2);
+        assert_eq!(tip[0], ("name".into(), Json::Str("Tip".into())));
+        set(tip, "position", vec("[0, -0.084, 0.1454923]"));
+        set(tip, "axis", vec("[0, -0.5, 0.8660254]"));
+    });
     assert_eq!(edited.matches("0.8660254").count(), 2);
     std::fs::write(&tilt, edited).unwrap();
     let out4 = d.join("out4");
@@ -779,12 +849,12 @@ fn a_twisted_segment_runs_and_one_out_of_its_bounds_or_its_axis_is_refused_65() 
     assert!(out4.join("tendon.npz").exists(), "no run written");
     // the ring's hinge off the twist's axis
     let tilted = d.join("tilted.json");
-    let edited = text.replacen(
-        "\"kind\": \"hinge\", \"axis\": [0, 0, 1]",
-        "\"kind\": \"hinge\", \"axis\": [0, 0.001, 1]",
-        1,
-    );
-    assert_ne!(edited, text);
+    let edited = edit_doc(&text, |top| {
+        let ring = item(top, "bodies", 1);
+        assert_eq!(ring[0], ("name".into(), Json::Str("Ring".into())));
+        set(ring, "axis", vec("[0, 0.001, 1]"));
+    });
+    assert_ne!(one_line(&edited), text);
     std::fs::write(&tilted, edited).unwrap();
     let out3 = d.join("out3");
     let names = [
@@ -812,81 +882,122 @@ fn a_twisted_segment_runs_and_one_out_of_its_bounds_or_its_axis_is_refused_65() 
 /// fixed A on B), refused with words about its mass alone; on the world,
 /// its density read as nothing and the run the smoke run's.
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "each case beside its edit; rung AN.6 added the version-19 refusal and the migration's"
+)]
 fn a_mass_from_density_is_refused_saying_to_give_the_mass() {
+    // Version 19 (rung AN.6, the owner's ruling of 2026-12-19 on AN.5's question 2): `density`
+    // left the format, so a scene that gives it is refused by name; the refusal the run made of a
+    // density beside a mesh with no mass (rung AK.10's words) is now `involve migrate`'s, made of
+    // the scene as it was written for version 18, so a scene that did not run before does not
+    // run after.  The old text is the smoke scene's old written form (`Scene::legacy_doc`).
+    let dir0 = tmp("density_v19");
+    let sc0 = edited("T1/stop", &dir0, |t| {
+        assert!(t.contains("\"mass\": 0.05,"), "{t}");
+        t.replacen("\"mass\": 0.05,", "\"density\": 1000.0,", 1)
+    });
+    let refused = [
+        "bodies[1](B).density: expected a field of the scene format's version 19",
+        "a field of the particle solver, which no version runs",
+        "adjust: remove `density`, or run `involve migrate`",
+    ];
+    expect(&run(&[&"check", &sc0]), 65, &refused);
+    expect(
+        &run(&[&"run", &sc0, &"--out", &dir0.join("out")]),
+        65,
+        &refused,
+    );
     let dir = tmp("density_mass");
     let sc = edited("T1/stop", &dir, |t| {
-        t.replacen(
+        old_text(&t).replacen(
             "\"mass\": 0.05,\n   \"com\": null,\n   \"inertia\": null,\n   \"density\": null",
             "\"mass\": null,\n   \"com\": null,\n   \"inertia\": null,\n   \"density\": 1000.0",
             1,
         )
     });
+    // an input command refuses the old version first, with the one remedy
+    expect(
+        &run(&[&"run", &sc, &"--out", &dir.join("out")]),
+        65,
+        &["involve_scene", "involve migrate"],
+    );
     let words = [
-        // rung AK.10: the field's path as the reader writes it, the words as before
         "bodies[1](B).mass: expected a body's mass (kg): a mass from its mesh and density is not \
-         in the tendon mode",
-        "; adjust: give the body its mass (kg), and its com and inertia if it turns",
+         computed",
+        "adjust: give the body its mass (kg) (a moving body), and its com and inertia if it turns",
     ];
-    let checked = run(&[&"check", &sc]);
-    expect(&checked, 65, &words);
-    let ran = run(&[&"run", &sc, &"--out", &dir.join("out")]);
-    expect(&ran, 65, &words);
-    for o in [&checked, &ran] {
-        for stale in ["rung", "CHANGELOG", "reference set", "NotPorted"] {
-            assert!(!stderr(o).contains(stale), "{}", stderr(o));
-        }
+    let migrated = run(&[&"migrate", &sc, &"-o", &dir.join("m.json")]);
+    expect(&migrated, 65, &words);
+    assert!(
+        !dir.join("m.json").exists(),
+        "a refused migration writes nothing"
+    );
+    for stale in ["rung", "CHANGELOG", "reference set", "NotPorted"] {
+        assert!(!stderr(&migrated).contains(stale), "{}", stderr(&migrated));
     }
     // a fixed body that a parent carries weighs on it: its mass, and nothing about turning
     // (rung S.4, S.3's verifier's fault 5)
     let dir3 = tmp("density_carried");
     let fixed_a = "\"mass\": null,\n   \"com\": null,\n   \"inertia\": null,\n   \"density\": null";
     let sc3 = edited("T1/stop", &dir3, |t| {
-        t.replacen(
+        old_text(&t).replacen(
             fixed_a,
             "\"parent\": \"B\",\n   \"mass\": null,\n   \"com\": null,\n   \"inertia\": null,\n   \"density\": 1000.0",
             1,
         )
     });
-    let carried = [
-        "bodies[0](A).mass: expected a body's mass (kg): a mass from its mesh and density is not \
-         in the tendon mode",
-        "; adjust: give the body its mass (kg): its parent carries its weight",
-    ];
-    for o in [
-        run(&[&"check", &sc3]),
-        run(&[&"run", &sc3, &"--out", &dir3.join("out")]),
-    ] {
-        expect(&o, 65, &carried);
-        assert!(!stderr(&o).contains("turns"), "{}", stderr(&o));
-    }
-    // a fixed body on the world has no use for a mass: its density is read as nothing, and the
-    // run is the smoke run's (the first of the scene's nulls is the fixed body A's)
+    let o = run(&[&"migrate", &sc3, &"-o", &dir3.join("m.json")]);
+    expect(
+        &o,
+        65,
+        &[
+            "bodies[0](A).mass: expected a body's mass (kg)",
+            "give the body its mass (kg) (its parent carries its weight)",
+        ],
+    );
+    // a fixed body on the world has no use for a mass: its density is dropped by the migration,
+    // and the migrated scene's run is the smoke run's (the first of the scene's nulls is the
+    // fixed body A's)
     let dir4 = tmp("density_fixed");
     let sc4 = edited("T1/stop", &dir4, |t| {
-        t.replacen(
+        old_text(&t).replacen(
             fixed_a,
             "\"mass\": null,\n   \"com\": null,\n   \"inertia\": null,\n   \"density\": 1000.0",
             1,
         )
     });
-    let checked4 = run(&[&"check", &sc4]);
-    assert_eq!(checked4.status.code(), Some(0), "{}", stderr(&checked4));
-    let ran4 = run(&[&"run", &sc4, &"--out", &dir4.join("out"), &"-q"]);
-    assert_eq!(ran4.status.code(), Some(0), "{}", stderr(&ran4));
-    // the mass given beside the density: both take it, and the run is the smoke run's
+    // the mass given beside the density: the migration drops the density, and the run is the
+    // smoke run's
     let dir2 = tmp("density_and_mass");
     let sc2 = edited("T1/stop", &dir2, |t| {
-        t.replacen(
+        old_text(&t).replacen(
             "\"mass\": 0.05,\n   \"com\": null,\n   \"inertia\": null,\n   \"density\": null",
             "\"mass\": 0.05,\n   \"com\": null,\n   \"inertia\": null,\n   \"density\": 1000.0",
             1,
         )
     });
-    let checked2 = run(&[&"check", &sc2]);
-    assert_eq!(checked2.status.code(), Some(0), "{}", stderr(&checked2));
-    let ran2 = run(&[&"run", &sc2, &"--out", &dir2.join("out"), &"-q"]);
-    assert_eq!(ran2.status.code(), Some(0), "{}", stderr(&ran2));
-    // its arrays are the smoke run's (the meta names the scene's path, which differs)
+    for (sc, d, why) in [
+        (
+            &sc4,
+            &dir4,
+            "the run read it as nothing on a body fixed to the world",
+        ),
+        (&sc2, &dir2, "beside a mass"),
+    ] {
+        let m = run(&[&"migrate", sc]);
+        assert_eq!(m.status.code(), Some(0), "{}", stderr(&m));
+        let said = String::from_utf8_lossy(&m.stdout).into_owned();
+        assert!(
+            said.contains(".density: 1000") && said.contains(why),
+            "{said}"
+        );
+        let checked = run(&[&"check", sc]);
+        assert_eq!(checked.status.code(), Some(0), "{}", stderr(&checked));
+        let ran = run(&[&"run", sc, &"--out", &d.join("out"), &"-q"]);
+        assert_eq!(ran.status.code(), Some(0), "{}", stderr(&ran));
+    }
+    // their arrays are the smoke run's (the meta names the scene's path, which differs)
     let smoke = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/stop/tendon.npz");
     let mut mine = involve_viewer::npz::Npz::open(&dir2.join("out/tendon.npz")).unwrap();
     let mut theirs = involve_viewer::npz::Npz::open(&smoke).unwrap();
@@ -904,9 +1015,18 @@ fn a_mass_from_density_is_refused_saying_to_give_the_mass() {
             "a fixed body's density changes {name}"
         );
     }
-    for d in [&dir, &dir2, &dir3, &dir4] {
+    for d in [&dir0, &dir, &dir2, &dir3, &dir4] {
         let _ = std::fs::remove_dir_all(d);
     }
+}
+
+/// A version-19 scene's text as the old writer wrote it (rung AN.6): its old
+/// written form (`Scene::legacy_doc`), which `involve migrate` reads back to
+/// the same scene, for a test of what the migration does with a field
+/// version 19 no longer has.
+fn old_text(t: &str) -> String {
+    let sc = involve_scene::Scene::parse(t, None).unwrap();
+    involve_scene::json::dumps(&sc.legacy_doc(), &involve_scene::json::DumpOptions::scene())
 }
 
 #[test]
@@ -1093,10 +1213,7 @@ fn exit_74_a_port_in_use() {
 /// does the case as written.
 #[test]
 fn exit_65_a_bumper_laid_compressed_without_preload() {
-    let case = std::fs::read_to_string(
-        involve_testkit::repo_root().join("tests/cases/bumper_settle/scene.json"),
-    )
-    .unwrap();
+    let case = case_text("bumper_settle");
     let rest = r#""rest_length": 0.01}"#;
     assert!(
         case.contains(rest),
@@ -1338,7 +1455,12 @@ fn involve_guides_exits_0_64_65_and_74_by_name() {
 /// refuses, or text that is not JSON; 74 a scene that cannot be read and an
 /// `-o` that exists.  A docs example (`17-latch`, version 11, a stay and
 /// its `Anchor`) is migrated loose and packed: the written scene reads, runs
-/// and migrates again to the same bytes.
+/// and migrates again to the same bytes.  Since rung AN.6 the example's file
+/// is version 19, so its version-11 text is the migrate fuzz target's seed of
+/// that version (`fuzz/corpus/migrate`, the file before the rewrite), beside
+/// the example's meshes; and since `involve pack` refuses version 11 the old
+/// container is packed by the library (`involve_container::pack`, which
+/// reads every version, as the readers of a run's scene do).
 #[test]
 fn migrate_exits_by_cause() {
     let d = tmp("migrate");
@@ -1350,7 +1472,22 @@ fn migrate_exits_by_cause() {
         let p = e.unwrap().path();
         std::fs::copy(&p, dir.join(p.file_name().unwrap())).unwrap();
     }
+    let seeds: Vec<PathBuf> = std::fs::read_dir(repo.join("fuzz/corpus/migrate"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| {
+            std::fs::read_to_string(p).is_ok_and(|t| {
+                t.contains("\"involve_scene\": 11,") && t.contains("\"name\": \"Anchor\"")
+            })
+        })
+        .collect();
+    assert_eq!(
+        seeds.len(),
+        1,
+        "the corpus's one version-11 seed, 17-latch's: {seeds:?}"
+    );
     let scene = dir.join("scene.json");
+    std::fs::copy(&seeds[0], &scene).unwrap();
     let new = dir.join("scene19.json");
     let o = run(&[&"migrate", &scene, &"-o", &new]);
     expect(&o, 0, &[]);
@@ -1375,7 +1512,19 @@ fn migrate_exits_by_cause() {
     expect(&o, 0, &[]);
     // a container: its scene rewritten, the meshes kept
     let packed = d.join("latch.iscene");
-    expect(&run(&[&"pack", &scene, &"-o", &packed]), 0, &[]);
+    // the command refuses the old version, naming the remedy; the library packs it
+    expect(
+        &run(&[&"pack", &scene, &"-o", &packed]),
+        65,
+        &["involve_scene", "involve migrate"],
+    );
+    assert!(!packed.exists(), "a refused pack writes nothing");
+    involve_container::pack(&scene, &packed, None).unwrap();
+    expect(
+        &run(&[&"run", &packed, &"--out", &d.join("old.isim"), &"-q"]),
+        65,
+        &["involve_scene", "involve migrate"],
+    );
     expect(&run(&[&"migrate", &packed]), 0, &[]);
     let o = run(&[&"run", &packed, &"--out", &d.join("packed.isim"), &"-q"]);
     expect(&o, 0, &[]);
