@@ -511,9 +511,11 @@ fn the_committed_shapes_example_is_written_at_the_display_version() {
 /// five pairs and this rung's shape pair), the only committed scenes that
 /// give display fields and so outside `looks.rs`'s `*.json` walk: each is
 /// read, written and compared byte for byte with its file, which is
-/// Involve's written form (ground rule 5), at the display version, a fixed
-/// point (AH.4's verifier's note 6).  `INVOLVE_WRITE_FIXTURES=1` rewrites
-/// them in that form after `make.py` has written them.
+/// Involve's written form (ground rule 5), a fixed point (AH.4's verifier's
+/// note 6).  Since rung AN.6 the files are version 19, `involve migrate`'s
+/// form of them (the rewrite's second pass); the old writer is held on each
+/// one's old form (`old_json`) at the display version, still a fixed point.
+/// `INVOLVE_WRITE_FIXTURES=1` rewrites them in the written form.
 #[test]
 fn the_display_fixtures_are_the_writers_bytes() {
     let write = std::env::var_os("INVOLVE_WRITE_FIXTURES").is_some();
@@ -530,17 +532,24 @@ fn the_display_fixtures_are_the_writers_bytes() {
         let text = std::fs::read_to_string(&p).unwrap();
         let s = Scene::parse(&text, Some(p.clone())).unwrap();
         s.validate().unwrap();
-        let written = s.old_json();
-        if write && written != text {
-            std::fs::write(&p, &written).unwrap();
+        let current = s.to_json();
+        if write && current != text {
+            std::fs::write(&p, &current).unwrap();
         }
         assert_eq!(
             std::fs::read_to_string(&p).unwrap(),
-            written,
+            current,
             "{}: not the writer's bytes (INVOLVE_WRITE_FIXTURES=1 cargo test -p involve-scene \
              --test shapes the_display_fixtures_are_the_writers_bytes)",
             p.display()
         );
+        assert_eq!(
+            version(&current),
+            Some(Json::Int(involve_scene::FORMAT_VERSION)),
+            "{}",
+            p.display()
+        );
+        let written = s.old_json();
         assert_eq!(
             version(&written),
             Some(Json::Int(DISPLAY_SCENE_VERSION)),
