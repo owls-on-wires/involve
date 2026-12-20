@@ -429,8 +429,16 @@ fn tree(base: &Path, dir: &Path) -> Vec<String> {
             out.push(parts.join("/"));
         }
     }
-    out.sort();
+    out.sort_by(|a, b| by_name(a, b));
     out
+}
+
+/// Two paths in the order `tar --sort=name` lists them: name by name down
+/// the folders, so a folder's files come before a sibling whose name
+/// extends the folder's (`examples/...` before `examples.md`, rung AN.2),
+/// where the strings' own order puts `.` before `/`.
+fn by_name(a: &str, b: &str) -> std::cmp::Ordering {
+    a.split('/').cmp(b.split('/'))
 }
 
 /// `docs/README.md` is the folder's index (rung D.1): every file of the
@@ -548,7 +556,7 @@ fn the_docs_tarball_holds_the_folder() {
         .map(|f| format!("docs/{f}"))
         .collect();
     let mut sorted = listing.clone();
-    sorted.sort();
+    sorted.sort_by(|a, b| by_name(a, b));
     assert_eq!(
         listing, sorted,
         "the tarball's members are not in name order"

@@ -344,9 +344,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: bins, pattern: "involve-*", merge-multiple: true }
-      # the examples the README's quick start runs, one asset
+      # the examples, one asset, built from the tag's docs/examples/ and
+      # tests/cases/ by the x86-64 binary the release job built (rung AN.2:
+      # nothing packed is committed); the script fails over its size cap.
+      # An artifact loses its mode bits, so the binary is made runnable.
       - name: examples
-        run: tools/pack_examples.sh bins
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          chmod +x "bins/involve-$v-x86_64-unknown-linux-gnu"
+          INVOLVE_BIN="bins/involve-$v-x86_64-unknown-linux-gnu" tools/pack_examples.sh "$v" bins
       # the documentation folder, one asset
       - name: docs
         run: tools/pack_docs.sh bins

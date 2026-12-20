@@ -2,7 +2,11 @@
 # The examples' runs (since 1.6.0): the one writer of examples/*.isim.
 # Every scene in examples/ has its run beside it, <name>.isim, as
 # `involve run <name>.iscene` writes it by default, so a reader opens a
-# run in the viewer without running anything (examples/README.md).
+# run in the viewer without running anything.  Since rung AN.2 (2.0.0's
+# item 1) examples/ is 1.27.0's committed folder, kept until its last
+# readers (the e2e suite, the fuzz seeds) build their own and then removed
+# with this script; the release's asset is tools/pack_examples.sh's, built
+# from the sources.
 #
 # Since 1.7.0, also the one writer of examples/ladders/.  Each ladder
 # case, tests/cases/<case>/ (its scene.json the one copy anyone edits),

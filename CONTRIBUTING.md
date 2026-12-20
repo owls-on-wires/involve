@@ -578,14 +578,24 @@ whole mesh's.
 
 ## The shipped examples
 
-`examples/` holds the smoke runs of the tests (`tests/golden/T1/`'s scenes), the
-twisted segment's two docs examples and the mechanism from shapes alone,
-packed by `involve pack`; `crates/involve/tests/docs.rs` holds each to
-its source, byte for byte, and to the events its run gives (the smoke
-run's, or the docs example's `claims.json`). `tools/run_examples.sh`
-writes their runs. After a change to the container format, pack them
-again (the release tarball ships `examples/README.md`, which speaks of
-the tarball's own files, so these commands live here):
+The release's examples asset, `involve-<version>-examples.tar.gz`, is
+built from the sources by `tools/pack_examples.sh VERSION [OUT]`: each
+step of `docs/examples/` and each case of `tests/cases/` packed by the
+binary, and `docs/examples.md` as the asset's `README.md`. Nothing packed
+is committed for it. The script fails the build when the tarball is over
+its size cap (the cap and its history are the script's), and two builds
+give the same bytes; `crates/involve/tests/files.rs`'s
+`the_examples_asset_is_built_from_its_sources` holds both.
+
+`examples/` is the committed folder 1.27.0 shipped, kept only until its
+last readers (the e2e suite and the fuzz seeds) build their own copies,
+and then removed (2.0.0's item 1). It holds the smoke runs of the tests
+(`tests/golden/T1/`'s scenes), the twisted segment's two docs examples
+and the mechanism from shapes alone, packed by `involve pack`;
+`crates/involve/tests/docs.rs` holds each to its source, byte for byte,
+and to the events its run gives (the smoke run's, or the docs example's
+`claims.json`). `tools/run_examples.sh` writes their runs. After a change
+to the container format, pack them again:
 
 ```
 involve pack tests/golden/T1/capstan_180_mu0.3_x1.01/scene.json -o examples/capstan.iscene --name capstan
@@ -677,7 +687,8 @@ push.
 `tools/release.sh [TAG]` builds the static Linux binaries (x86-64,
 arm64) from a tag in a clean tree, reproducibly: two runs on one tag
 give the same bytes. It packs the examples (`tools/pack_examples.sh`,
-`involve-<version>-examples.tar.gz`, unpacking to `examples/`) and the
+`involve-<version>-examples.tar.gz`, unpacking to `examples/`, built
+from the tag's scenes by the x86-64 binary it built) and the
 documentation (`tools/pack_docs.sh`, `involve-<version>-docs.tar.gz`,
 unpacking to `docs/`), and writes `SHA256SUMS` over them all.
 
@@ -734,9 +745,10 @@ tests/fixtures/     the files one test each reads: fit/ the fit ladder's cases; 
                     the scale ladder's measurements and its two counters; npz_variants/
                     trajectories other tools wrote, the viewer's tolerant reading
 tests/design/       the design check's fixtures, a pair for each class
-examples/           eight small scenes, one .iscene each with its run, .isim (examples/README.md;
-                    tools/run_examples.sh writes the runs), and ladders/: each case of
-                    tests/cases/ packed as a scene with its run (the same script writes both)
+examples/           1.27.0's packed copies (eight scenes with their runs, and ladders/: each case
+                    packed with its run; tools/run_examples.sh writes them), kept until the e2e
+                    suite and the fuzz seeds build their own, then removed; the release's examples
+                    asset is built from docs/examples/ and tests/cases/ by tools/pack_examples.sh
 docs/               the documentation, shipped as its own asset; docs/README.md is its index
 tests/budgets.toml  the performance budgets and their baselines
 tools/              build-app.sh, release.sh, release_notes.sh, pack_examples.sh, run_examples.sh, pack_docs.sh,

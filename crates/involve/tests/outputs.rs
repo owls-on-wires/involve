@@ -1000,7 +1000,7 @@ fn npz_col(z: &mut involve_viewer::npz::Npz, k: &str) -> (Vec<usize>, Vec<f64>) 
 
 /// `involve run --no-check` of `scene` into `out` (a sleeve's guide sits
 /// on a meshless core, which the start checks refuse:
-/// `examples/README.md`), its exit status 0.
+/// `docs/examples.md`), its exit status 0.
 fn run_unchecked(scene: &Path, out: &Path) {
     let (code, stdout) = involve(&[
         "run",

@@ -23,7 +23,7 @@ Involve is a physics simulator that your agent can use to verify mechanism desig
 [![macOS](https://img.shields.io/badge/macOS-Apple_silicon-2ea44f?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/owls-on-wires/involve/releases/latest)
 [![Windows](https://img.shields.io/badge/Windows-x86__64-2ea44f?style=for-the-badge&logoColor=white)](https://github.com/owls-on-wires/involve/releases/latest)
 
-Involve is a single static binary. Each release also carries the documentation (`involve-<version>-docs.tar.gz`) and the examples with their runs (`involve-<version>-examples.tar.gz`).
+Involve is a single static binary. Each release also carries the documentation (`involve-<version>-docs.tar.gz`) and the examples, each a scene in one file to run and view (`involve-<version>-examples.tar.gz`, its README `docs/examples.md`).
 
 **Linux** (x86-64; for arm64 use `aarch64-unknown-linux-gnu`)
 

@@ -997,12 +997,6 @@ fn shipped() -> Vec<Shipped> {
     top.chain(ladders).collect()
 }
 
-/// A ladder case's run at most (the rung's rule for F.1: each under 2 MB).
-/// Measured at F.1: 258,395 bytes the largest (`spring_slip.isim`, 4001
-/// frames), `tools/run_examples.sh` printing each.  A case whose run grows
-/// past it is the owner's decision whether it ships.
-const LADDER_RUN_MAX_BYTES: u64 = 2 * 1000 * 1000;
-
 /// The container manifest's text with `"involve"` (the writing binary's
 /// version) masked: the golden digests' mask (`involve_golden::masked_meta`,
 /// the trajectory meta's), applied to the one other field that names the
@@ -1040,48 +1034,6 @@ fn held(member: &str, bytes: &[u8], scratch: &Path) -> Vec<u8> {
 const IGNORED: &str = "involve.json's \"involve\", summary.md's wall time and route-check CPU, \
                        trajectory.npz's meta \"involve\"";
 
-/// The examples' runs together, at most: the owner's bound for E.4 (the
-/// five over 10 MB was to stop and ask).  Measured at E.4: 122,647 bytes
-/// (`tools/run_examples.sh` prints the total as it writes them); at F.1,
-/// with the ladder cases' runs in `examples/ladders/`, 792,470 bytes.  A run
-/// that grows the folder past it is the owner's decision again.
-///
-/// Rung AD.3 crossed the E.4 bound of `10 * 1000 * 1000`: with the ladder's
-/// `magnet_latch` (46,530 bytes) and `damper_terminal` (143,340 bytes) the runs
-/// measured 10,170,339 bytes together.  The owner's delegate ruled on
-/// 2026-12-08 to raise the bound to `12 * 1000 * 1000` rather than lower the
-/// two cases' output rates (which would widen `magnet_latch`'s onset tolerance,
-/// rate times frame, about fourfold).  The room left, 1,829,661 bytes
-/// (`12 * 1000 * 1000 - 10_170_339`), is for AD.4's `bumper_settle` and AD.6's
-/// example 22-lid, each expected under 200 kB.  It stays a guard: the next
-/// batch that crosses it asks again, with its number.
-///
-/// Rung AI.6 (1.24.0) crossed `12 * 1000 * 1000`: with bin (a)'s ladder cases
-/// `coupling_idle_band` (127,514 bytes) and `law_pin_lay` (44,082 bytes), and
-/// the ladder's runs AI.6's per-row gam moved, the runs measured 12,141,039
-/// bytes together.  The owner ruled in goal-v1.24.0's message (its "AI.2's
-/// verifier measured" ruling, as AD.3's of 2026-12-08 was) to raise the bound
-/// to `16 * 1000 * 1000` in the first rung whose runs cross 12 MB, the room
-/// left written here: 3,858,961 bytes (`16 * 1000 * 1000 - 12_141_039`), for
-/// this goal's remaining cases (AI.7's bin (b), AI.8's coplanar pair, AI.9's
-/// borders) and the next two batches'.  A run that alone adds more than
-/// 500 kB lowers its output rate instead, its case's tolerance re-derived
-/// from the frame, or asks.  It stays a guard: the batch that crosses it
-/// asks again, with its number.
-///
-/// Rung AM.13 (1.27.0) crossed `16 * 1000 * 1000`: with report 0048's ladder
-/// case `contact_touch_no_load` (51,152 bytes, its 1 ms frames needed for the
-/// catch at 0.262 s and the noise at 0.273 s it holds apart) and the
-/// `soft_cup` and `soft_jam` runs AM.13's `friction_regularized` values moved,
-/// the runs measured 16,045,560 bytes together.  The owner's delegate ruled in
-/// goal-v1.27.0's message (AM.13's attempt 1 asked, with that number) to raise
-/// the bound to `17 * 1000 * 1000`, the room left written here: 954,440 bytes
-/// (`17 * 1000 * 1000 - 16_045_560`), for AM.15 to AM.19 and the next batch.
-/// A run that alone adds more than 500 kB lowers its output rate instead, its
-/// case's tolerance re-derived from the frame, or asks.  It stays a guard: the
-/// batch that crosses it asks again, with its number.
-const EXAMPLE_RUNS_MAX_BYTES: u64 = 17 * 1000 * 1000;
-
 /// Rung E.4: `examples/` holds `README.md`, the scenes and one run beside
 /// each scene, nothing else; each committed `<name>.isim` is what this
 /// binary writes running `involve run <name>.iscene` in the scene's folder
@@ -1089,8 +1041,12 @@ const EXAMPLE_RUNS_MAX_BYTES: u64 = 17 * 1000 * 1000;
 /// writer does, from the folder), member for member and byte for byte but
 /// for [`IGNORED`].  Rung F.1: and the folder `ladders/`, holding each
 /// ladder example and its run, nothing else, each run what this binary
-/// writes with the case's own flags, ignoring the same fields, and each
-/// under [`LADDER_RUN_MAX_BYTES`].
+/// writes with the case's own flags, ignoring the same fields.  (Until
+/// rung AN.2 the runs were also held under two size caps here, each run's
+/// and the runs' together; the caps moved to `tools/pack_examples.sh`, which
+/// bounds the release's examples asset, now built from the sources, and
+/// `examples/` is 1.27.0's committed folder, kept until its last readers
+/// build their own.)
 #[test]
 fn every_example_has_its_run_beside_it_as_this_binary_writes_it() {
     let names = example_names();
@@ -1119,26 +1075,6 @@ fn every_example_has_its_run_beside_it_as_this_binary_writes_it() {
          (tools/run_examples.sh writes them)"
     );
     let all = shipped();
-    let size = |ex: &Shipped| {
-        std::fs::metadata(ex.dir.join(format!("{}.isim", ex.name)))
-            .unwrap()
-            .len()
-    };
-    let total: u64 = all.iter().map(size).sum();
-    assert!(
-        total <= EXAMPLE_RUNS_MAX_BYTES,
-        "the examples' runs are {total} bytes together, over {EXAMPLE_RUNS_MAX_BYTES}: the owner \
-         decides whether they ship (rung E.4)"
-    );
-    for ex in all.iter().filter(|ex| ex.rel == "examples/ladders/") {
-        assert!(
-            size(ex) <= LADDER_RUN_MAX_BYTES,
-            "examples/ladders/{}.isim is {} bytes, over {LADDER_RUN_MAX_BYTES}: the owner decides \
-             whether it ships (rung F.1)",
-            ex.name,
-            size(ex)
-        );
-    }
     let d = tmp("examples-runs");
     for (ex, n) in all.iter().map(|ex| (ex, &ex.name)) {
         let at = d.join(format!("{}{n}", ex.rel.replace('/', "-")));
@@ -1457,6 +1393,287 @@ fn the_examples_readme_has_a_row_per_ladder_case_held_to_its_files() {
              and events)"
         );
     }
+}
+
+/// Rung AN.2: `docs/examples.md`, the page the examples asset ships as its
+/// README (2.0.0's item 1 folds `examples/README.md` into `docs/`), has the
+/// section "The ladder cases" as `examples/README.md` has (rung F.1, item 8;
+/// question 1 ruled (a)): one row per case, in the folder's order, each
+/// saying in words what the mechanism is and pointing at where the harness
+/// derives its answer: `Type::derive` for a case with a closed form, the
+/// type whose `impl Case` has `fn derive`; or, for a case held another way
+/// (the invariance tier's `Rigid`, the energy tier's `Books`), its entry in
+/// `CASES` as written, whose impl has none.  No row quotes an expected
+/// value (the ruling: a number there would be a copy of the derivation's).
+/// Until AN.2 a row also gave the committed scene's and run's sizes and the
+/// run's frames and events; nothing packed is committed now, so a row gives
+/// what the case's folder says instead: the flags it runs with, its `flags`
+/// file's but `--quiet` (rung AN.2), "no flags" for none.
+#[test]
+fn the_examples_page_has_a_row_per_ladder_case_held_to_its_folder() {
+    let readme =
+        std::fs::read_to_string(involve_testkit::repo_root().join("docs/examples.md")).unwrap();
+    let head = "\n## The ladder cases\n";
+    let start = readme
+        .find(head)
+        .expect("docs/examples.md has \"## The ladder cases\"");
+    let section = &readme[start + head.len()..];
+    let section = &section[..section.find("\n## ").unwrap_or(section.len())];
+    let rows: Vec<Vec<String>> = section
+        .lines()
+        .filter(|l| l.starts_with("| `"))
+        .map(|l| {
+            l.trim()
+                .trim_matches('|')
+                .split(" | ")
+                .map(|c| c.trim().to_string())
+                .collect()
+        })
+        .collect();
+    let code = |cell: &str| -> String {
+        cell.split('`')
+            .nth(1)
+            .unwrap_or_else(|| panic!("no `code` in the cell {cell:?}"))
+            .to_string()
+    };
+    let cases = ladder_cases();
+    assert_eq!(
+        rows.iter().map(|r| code(&r[0])).collect::<Vec<_>>(),
+        cases,
+        "docs/examples.md's ladder rows: one per case under tests/cases/, in its order"
+    );
+    let harness = std::fs::read_to_string(
+        involve_testkit::repo_root().join("crates/involve/tests/ladders.rs"),
+    )
+    .unwrap();
+    let list_at = harness
+        .find("const CASES: &[&dyn Case] = &[")
+        .expect("ladders.rs's CASES");
+    let list = &harness[list_at..list_at + harness[list_at..].find("];").unwrap()];
+    for (row, case) in rows.iter().zip(&cases) {
+        assert_eq!(row.len(), 4, "{case}'s row has four cells: {row:?}");
+        let what = &row[1];
+        assert!(
+            what.len() > 40,
+            "{case}'s row says in words what the mechanism is: {what:?}"
+        );
+        let pointer = code(&row[2]);
+        let (entry, derives) = pointer
+            .strip_suffix("::derive")
+            .map_or((pointer.as_str(), false), |t| (t, true));
+        assert!(
+            list.contains(&format!("&{entry},")),
+            "{case}'s row points at `{pointer}`, not an entry of ladders.rs's CASES"
+        );
+        let ty = entry.split('(').next().unwrap();
+        let imp_at = harness
+            .find(&format!("impl Case for {ty} {{"))
+            .unwrap_or_else(|| panic!("ladders.rs has no `impl Case for {ty}`"));
+        let imp = &harness[imp_at..imp_at + harness[imp_at..].find("\n}\n").unwrap()];
+        if entry.contains('(') {
+            assert_eq!(entry, format!("{ty}(\"{case}\")"), "{case}'s row's entry");
+        } else {
+            assert!(
+                imp.contains(&format!("\"{case}\"")),
+                "{case}'s row points at `{ty}`, whose name is not {case:?}"
+            );
+        }
+        assert_eq!(
+            imp.contains("fn derive("),
+            derives,
+            "{case}'s row: `Type::derive` for a case whose impl derives its answer, the CASES \
+             entry for one that does not"
+        );
+        let flags: Vec<String> = ladder_flags(case)
+            .into_iter()
+            .filter(|f| f != "--quiet")
+            .map(|f| format!("`{f}`"))
+            .collect();
+        let want = if flags.is_empty() {
+            "no flags".to_string()
+        } else {
+            flags.join(" ")
+        };
+        assert_eq!(
+            row[3], want,
+            "{case}'s row's flags are not its folder's `flags` (but --quiet)"
+        );
+    }
+}
+
+/// `tools/pack_examples.sh VERSION OUT` with this binary (`INVOLVE_BIN`)
+/// and the cap `cap` (`INVOLVE_EXAMPLES_MAX_BYTES`, the script's own when
+/// `None`): its output, and the tarball's path.
+fn pack_examples(out: &Path, cap: Option<u64>) -> (Output, PathBuf) {
+    let mut c = Command::new("bash");
+    c.arg(involve_testkit::repo_root().join("tools/pack_examples.sh"))
+        .arg("0.0.0-test")
+        .arg(out)
+        .env("INVOLVE_BIN", env!("CARGO_BIN_EXE_involve"))
+        .env_remove("INVOLVE_EXAMPLES_MAX_BYTES");
+    if let Some(cap) = cap {
+        c.env("INVOLVE_EXAMPLES_MAX_BYTES", cap.to_string());
+    }
+    let o = c.output().unwrap();
+    (o, out.join("involve-0.0.0-test-examples.tar.gz"))
+}
+
+/// Rung AN.2 (2.0.0's item 1): the release's examples asset is built from
+/// the sources, nothing packed committed.  `tools/pack_examples.sh` packs
+/// each step of `docs/examples/` and each case of `tests/cases/` (but the
+/// RED ones) with this binary into `involve-<v>-examples.tar.gz`, which
+/// holds `examples/README.md` (`docs/examples.md`, byte for byte), one
+/// `examples/<step>.iscene` per docs example and one
+/// `examples/cases/<case>.iscene` per case, nothing else; each case's scene
+/// is its folder's as a JSON value and its manifest names it.  Two builds
+/// are the same bytes, and the script prints the size and the SHA-256 the
+/// record compares.  The size cap is the script's: a cap one byte under the
+/// tarball's size fails the build (65) and leaves no tarball, and a cap at
+/// its size passes.  The page says how to run and view a scene of it, in
+/// the words checked here.
+#[test]
+fn the_examples_asset_is_built_from_its_sources() {
+    let d = tmp("examples-asset");
+    let (first, file_a) = pack_examples(&d.join("a"), None);
+    assert!(first.status.success(), "{}", text(&first));
+    let (second, file_b) = pack_examples(&d.join("b"), None);
+    assert!(second.status.success(), "{}", text(&second));
+    let bytes = std::fs::read(&file_a).unwrap();
+    assert!(
+        bytes == std::fs::read(&file_b).unwrap(),
+        "two builds of the examples asset differ: it is not reproducible"
+    );
+    let size = u64::try_from(bytes.len()).unwrap();
+    let line = String::from_utf8_lossy(&first.stdout).trim().to_string();
+    assert!(
+        line.starts_with(&format!("{} {size} bytes (cap ", file_a.display())),
+        "the script prints the tarball's path and size: {line}"
+    );
+    println!("{line}");
+    // the listing
+    let o = Command::new("tar")
+        .arg("-tzf")
+        .arg(&file_a)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", text(&o));
+    let listing: Vec<String> = String::from_utf8(o.stdout)
+        .unwrap()
+        .lines()
+        .filter(|l| !l.ends_with('/'))
+        .map(str::to_string)
+        .collect();
+    let docs = involve_testkit::repo_root().join("docs/examples");
+    let mut want = vec!["examples/README.md".to_string()];
+    want.extend(
+        listing_dirs(&docs)
+            .into_iter()
+            .map(|n| format!("examples/{n}.iscene")),
+    );
+    want.extend(
+        ladder_cases()
+            .into_iter()
+            .map(|c| format!("examples/cases/{c}.iscene")),
+    );
+    want.sort();
+    let mut sorted = listing.clone();
+    sorted.sort();
+    assert_eq!(
+        listing, sorted,
+        "the tarball's members are not in name order"
+    );
+    assert_eq!(
+        listing, want,
+        "the asset holds the page, each docs example and each case packed, nothing else"
+    );
+    // its contents: the page, and each case's scene its folder's
+    let un = d.join("unpacked");
+    std::fs::create_dir_all(&un).unwrap();
+    let o = Command::new("tar")
+        .arg("-xzf")
+        .arg(&file_a)
+        .arg("-C")
+        .arg(&un)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", text(&o));
+    assert!(
+        std::fs::read(un.join("examples/README.md")).unwrap()
+            == std::fs::read(involve_testkit::repo_root().join("docs/examples.md")).unwrap(),
+        "the asset's README.md is not docs/examples.md"
+    );
+    let value = |bytes: &[u8]| involve_scene::json::loads(&String::from_utf8_lossy(bytes)).unwrap();
+    for case in ladder_cases() {
+        let c =
+            involve_container::Container::open(un.join(format!("examples/cases/{case}.iscene")))
+                .unwrap();
+        assert_eq!(c.manifest().name, case, "{case}.iscene names its case");
+        assert_eq!(
+            value(&c.read("scene.json").unwrap()),
+            value(&std::fs::read(ladder_case_dir(&case).join("scene.json")).unwrap()),
+            "examples/cases/{case}.iscene's scene is not tests/cases/{case}/scene.json's"
+        );
+    }
+    // the cap: one byte under the size fails and writes nothing, at it passes
+    let under = d.join("under");
+    let (o, file) = pack_examples(&under, Some(size - 1));
+    assert_eq!(o.status.code(), Some(65), "{}", text(&o));
+    assert!(
+        text(&o).contains(&format!("is {size} bytes, over its cap of {}", size - 1)),
+        "{}",
+        text(&o)
+    );
+    assert!(!file.exists(), "a build over its cap leaves no tarball");
+    let (o, file) = pack_examples(&d.join("at"), Some(size));
+    assert!(o.status.success(), "{}", text(&o));
+    assert!(std::fs::read(&file).unwrap() == bytes);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Rung AN.2: `docs/examples.md`, the examples asset's README, says how to
+/// run and view a scene of the asset, in these words, and its two commands
+/// name a scene the asset holds (a docs example's, and a case's run with its
+/// folder's `--no-check`).
+#[test]
+fn the_examples_page_says_how_to_run_a_scene_of_the_asset() {
+    let flat = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+    let page = flat(
+        &std::fs::read_to_string(involve_testkit::repo_root().join("docs/examples.md")).unwrap(),
+    );
+    for w in [
+        "involve-<version>-examples.tar.gz",
+        "cd examples involve run 1-hang.iscene involve view 1-hang.isim",
+        "names the scene `examples/NAME.iscene`",
+        "cd examples/cases involve run drawer_slide.iscene --no-check",
+        "involve unpack examples/NAME.iscene -o DIR",
+    ] {
+        assert!(
+            page.contains(&flat(w)),
+            "docs/examples.md does not say: {w}"
+        );
+    }
+    assert!(
+        involve_testkit::repo_root()
+            .join("docs/examples/1-hang/scene.json")
+            .is_file()
+            && ladder_cases().contains(&"drawer_slide".to_string())
+            && ladder_flags("drawer_slide")
+                .iter()
+                .any(|f| f == "--no-check"),
+        "the page's two commands name a scene the asset holds, with its case's flags"
+    );
+}
+
+/// The folders directly under `d`, sorted.
+fn listing_dirs(d: &Path) -> Vec<String> {
+    let mut v: Vec<String> = std::fs::read_dir(d)
+        .unwrap_or_else(|e| panic!("{}: {e}", d.display()))
+        .map(|e| e.unwrap())
+        .filter(|e| e.path().is_dir())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    v.sort();
+    v
 }
 
 /// Rung E.5 (1.6.0, the owner's ruling): the staleness test above masks

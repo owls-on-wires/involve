@@ -22,7 +22,8 @@
 #      `gpu: none (static build, no probe)`; (tools/platform-check.sh then
 #      runs a binary on the smoke subset against the tolerances);
 #   5. copied to OUT/involve-<version>-<target>; the examples packed as
-#      OUT/involve-<version>-examples.tar.gz (tools/pack_examples.sh),
+#      OUT/involve-<version>-examples.tar.gz (tools/pack_examples.sh, by the
+#      x86-64 binary from the tag's scenes),
 #      the documentation as OUT/involve-<version>-docs.tar.gz
 #      (tools/pack_docs.sh); and OUT/SHA256SUMS written
 #      over them all.
@@ -121,8 +122,16 @@ for target in $targets; do
         cp \$b '$out/involve-$version-$target'
     "
 done
-# the examples the README's quick start runs, one asset
-"$root/tools/pack_examples.sh" "$out" "$version" >/dev/null
+# the examples, one asset, built from the tag's docs/examples/ and
+# tests/cases/ (rung AN.2: nothing packed is committed) by the x86-64
+# binary just built, the one this machine runs; the script fails over its
+# size cap
+case " $targets " in
+    *" x86_64-unknown-linux-gnu "*) ;;
+    *) echo "release.sh: the examples are packed by the x86-64 binary: TARGETS must include x86_64-unknown-linux-gnu" >&2; exit 64 ;;
+esac
+INVOLVE_BIN="$out/involve-$version-x86_64-unknown-linux-gnu" \
+    "$root/tools/pack_examples.sh" "$version" "$out" >/dev/null
 # the documentation folder, one asset, from the tag's
 # own docs/ (the archive holds only what is committed)
 "$root/tools/pack_docs.sh" "$out" "$version" >/dev/null
