@@ -11,17 +11,21 @@
     reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
 )]
 
+mod common;
+
 use involve_viewer::app::App;
 
-fn app() -> App {
-    let d = std::env::temp_dir().join(format!("involve-viewer-notfound-{}", std::process::id()));
-    std::fs::create_dir_all(&d).unwrap();
-    App::new(&[d], None)
+/// The app over an empty root, a temp folder named for `tag` and removed
+/// with the returned guard (rung AN.2: until then the folder,
+/// `involve-viewer-notfound-<pid>`, was left behind by every run).
+fn app(tag: &str) -> (App, common::Temp) {
+    let d = common::Temp::new(&format!("notfound-{tag}"));
+    (App::new(&[d.path().to_path_buf()], None), d)
 }
 
 #[test]
 fn a_page_the_server_does_not_have_is_a_page_with_the_way_back() {
-    let a = app();
+    let (a, _root) = app("page");
     let r = a.handle("GET", "/nosuchpage", "");
     assert_eq!(r.status, 404);
     assert_eq!(r.content_type, "text/html; charset=utf-8");
@@ -51,7 +55,7 @@ fn a_page_the_server_does_not_have_is_a_page_with_the_way_back() {
 
 #[test]
 fn an_address_under_the_api_keeps_the_apis_answer() {
-    let a = app();
+    let (a, _root) = app("api");
     for p in ["/api/nosuch", "/api", "/api/runs/extra"] {
         let r = a.handle("GET", p, "");
         assert_eq!(r.status, 404, "{p}");
