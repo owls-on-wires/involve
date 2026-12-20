@@ -133,19 +133,29 @@ fn f(x: f64) -> Json {
 }
 
 /// The crank-slider with its pin made a slot, as `pins.rs` makes it: the
-/// slider's origin held on the rod's line through the rod's end.
+/// slider's origin held on the rod's line through the rod's end.  Since
+/// rung AN.6 the ladder's scene is version 19 (`pins` a top-level section,
+/// the file as `Scene::to_json` writes it), so the pin is swapped for the
+/// slot in the document, in the section's own place, not in the text.
 fn slotted() -> String {
-    let text = ladder("crank_slider");
-    let pin = &text[text.find("{\"name\": \"rod_slider\"").unwrap()..];
-    let pin = &pin[..=pin.find('}').unwrap()];
-    let slot = "{\"name\": \"rod_slot\", \"body_a\": \"Slider\", \"point_a\": [0, 0, 0], \
-                \"body_b\": \"Rod\", \"line_point\": [0.05, 0, 0], \"line_dir\": [1, 0, 0], \
-                \"axis\": [0, -1, 0]}";
-    let out = text.replace(
-        &format!("\"pins\": [\n   {pin}\n  ]"),
-        &format!("\"slots\": [{slot}]"),
+    let mut doc = loads(&ladder("crank_slider")).unwrap();
+    let slot = loads(
+        "{\"name\": \"rod_slot\", \"body_a\": \"Slider\", \"point_a\": [0, 0, 0], \
+         \"body_b\": \"Rod\", \"line_point\": [0.05, 0, 0], \"line_dir\": [1, 0, 0], \
+         \"axis\": [0, -1, 0]}",
+    )
+    .unwrap();
+    let Json::Object(top) = &mut doc else {
+        panic!("a scene is an object")
+    };
+    let pins = top.iter_mut().find(|(k, _)| k == "pins").unwrap();
+    assert!(matches!(&pins.1, Json::Array(a) if a.len() == 1), "one pin");
+    *pins = ("slots".to_string(), Json::Array(vec![slot]));
+    let out = dumps(&doc, &DumpOptions::scene());
+    assert!(
+        out.contains("rod_slot") && !out.contains("rod_slider"),
+        "{out}"
     );
-    assert!(out.contains("rod_slot"), "{out}");
     out
 }
 
@@ -160,8 +170,7 @@ fn cases() -> Vec<Case> {
     // the first node of its type on a scene's first cord
     let node_at = |text: &str, kind: &str| {
         let doc = loads(text).unwrap();
-        let Some(Json::Array(cords)) = doc.get("tendons").and_then(|t| t.get("cables")).cloned()
-        else {
+        let Some(Json::Array(cords)) = doc.get("cords").cloned() else {
             panic!()
         };
         let Some(Json::Array(nodes)) = cords[0].get("nodes").cloned() else {
@@ -187,7 +196,7 @@ fn cases() -> Vec<Case> {
             name: "wrap",
             given: give(
                 &tackle,
-                &[Key("tendons"), Key("cables"), At(0), Key("nodes"), At(w)],
+                &[Key("cords"), At(0), Key("nodes"), At(w)],
                 &[("width", f(0.004)), ("color", colour("#123456"))],
             ),
             plain: tackle,
@@ -201,13 +210,7 @@ fn cases() -> Vec<Case> {
             name: "drum",
             given: give(
                 &drum,
-                &[
-                    Key("tendons"),
-                    Key("cables"),
-                    At(d),
-                    Key("nodes"),
-                    At(drum_node),
-                ],
+                &[Key("cords"), At(d), Key("nodes"), At(drum_node)],
                 &[("length", f(0.02)), ("color", colour("#abcdef"))],
             ),
             plain: drum,
@@ -222,7 +225,7 @@ fn cases() -> Vec<Case> {
             given: give(
                 &give(
                     &train,
-                    &[Key("tendons"), Key("couplings"), At(0)],
+                    &[Key("couplings"), At(0)],
                     &[
                         ("face_width", f(0.005)),
                         ("teeth_a", Json::Int(20)),
@@ -231,7 +234,7 @@ fn cases() -> Vec<Case> {
                         ("color", colour("#00ff00")),
                     ],
                 ),
-                &[Key("tendons"), Key("couplings"), At(1)],
+                &[Key("couplings"), At(1)],
                 &[("face_width", f(0.006))],
             ),
             plain: train,
@@ -264,33 +267,21 @@ fn cases() -> Vec<Case> {
         },
         Case {
             name: "pin",
-            given: give(
-                &pin,
-                &[Key("tendons"), Key("pins"), At(0)],
-                &[("diameter", f(0.003))],
-            ),
+            given: give(&pin, &[Key("pins"), At(0)], &[("diameter", f(0.003))]),
             plain: pin,
             query: "&pins=1",
             entries: vec![(vec![Key("pins"), At(0)], vec![g("diameter", f(0.003))])],
         },
         Case {
             name: "slot",
-            given: give(
-                &slot,
-                &[Key("tendons"), Key("slots"), At(0)],
-                &[("diameter", f(0.002))],
-            ),
+            given: give(&slot, &[Key("slots"), At(0)], &[("diameter", f(0.002))]),
             plain: slot,
             query: "&pins=1",
             entries: vec![(vec![Key("slots"), At(0)], vec![g("diameter", f(0.002))])],
         },
         Case {
             name: "screw",
-            given: give(
-                &screw,
-                &[Key("tendons"), Key("joints"), At(0)],
-                &[("diameter", f(0.01))],
-            ),
+            given: give(&screw, &[Key("joints"), At(0)], &[("diameter", f(0.01))]),
             plain: screw,
             query: "&screws=1",
             entries: vec![(vec![Key("screws"), At(0)], vec![g("diameter", f(0.01))])],
@@ -300,10 +291,10 @@ fn cases() -> Vec<Case> {
             given: give(
                 &give(
                     &latch,
-                    &[Key("scenario"), Key("contacts"), At(0)],
+                    &[Key("contacts"), At(0)],
                     &[("color", colour("#ff8800"))],
                 ),
-                &[Key("scenario"), Key("stops"), At(0)],
+                &[Key("stops"), At(0)],
                 &[("depth", f(0.003)), ("color", colour("#0088ff"))],
             ),
             plain: latch,
@@ -323,7 +314,7 @@ fn cases() -> Vec<Case> {
             name: "force",
             given: give(
                 &magnet,
-                &[Key("tendons"), Key("forces"), At(0)],
+                &[Key("forces"), At(0)],
                 &[("size", f(0.012)), ("color", colour("#ff0000"))],
             ),
             plain: magnet,
@@ -513,7 +504,7 @@ fn the_summary_gains_each_cords_width_last() {
     let tackle = ladder("tackle");
     let given = give(
         &tackle,
-        &[Step::Key("tendons"), Step::Key("cables"), Step::At(0)],
+        &[Step::Key("cords"), Step::At(0)],
         &[("width", f(0.006))],
     );
     for (text, want) in [(&tackle, Json::Null), (&given, f(0.006))] {
@@ -770,7 +761,7 @@ fn the_apps_fixture_is_the_servers_answer() {
     };
     let tackle = give(
         &ladder("tackle"),
-        &[Step::Key("tendons"), Step::Key("cables"), Step::At(0)],
+        &[Step::Key("cords"), Step::At(0)],
         &[("width", f(0.006))],
     );
     let (app, id) = served("display-fixture-run", &tackle);

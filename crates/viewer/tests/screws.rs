@@ -353,26 +353,35 @@ fn a_screw_scene_alone_and_its_run_answer_the_same_screws_and_joint_springs() {
 
 /// A screw body turned at the scene's pose: its axis answered in its own
 /// frame, `R0^T a` (a quarter turn about x takes the world's z to the
-/// body's y), a left hand named, and a screw with no `tendons.joints[]`
+/// body's y), a left hand named, and a screw with no `joints[]`
 /// entry answers a null radius.
 #[test]
 fn a_turned_screws_axis_is_its_own_frames() {
     let h = std::f64::consts::FRAC_1_SQRT_2;
-    let scene = ladder("screw_lift")
-        .replace(
-            "\"position\": [0, 0, 0.1], \"axis\"",
-            &format!("\"position\": [0, 0, 0.1], \"quaternion\": [{h}, 0, 0, {h}], \"axis\""),
-        )
-        .replace("\"hand\": \"right\"", "\"hand\": \"left\"")
-        .replace(
-            ", \"joints\": [{\"body\": \"Nut\", \"mu\": 0.2, \"radius\": 0.004}]",
-            "",
+    // the document edited (rung AN.6: the scene is version 19, each body
+    // written with its `quaternion`, `joints` a top-level section)
+    let scene = common::edited(&ladder("screw_lift"), |doc| {
+        let nut = "bodies.Nut";
+        assert_eq!(
+            common::at(doc, nut).get("position"),
+            Some(&common::json("[0, 0, 0.1]"))
         );
-    let scene = {
-        let from = scene.find("  \"joints\":").unwrap();
-        let to = scene[from..].find("],\n").unwrap() + from + 3;
-        format!("{}{}", &scene[..from], &scene[to..])
-    };
+        common::put(
+            doc,
+            nut,
+            "quaternion",
+            common::json(&format!("[{h}, 0, 0, {h}]")),
+        );
+        assert_eq!(
+            common::at(doc, nut).get("hand"),
+            Some(&common::json("\"right\""))
+        );
+        common::put(doc, nut, "hand", common::json("\"left\""));
+        assert_eq!(
+            common::take(doc, "", "joints"),
+            common::json("[{\"body\": \"Nut\", \"mu\": 0.2, \"radius\": 0.004}]")
+        );
+    });
     assert!(
         scene.contains("quaternion") && !scene.contains("\"joints\""),
         "{scene}"
@@ -769,10 +778,21 @@ fn a_mismatch_with_the_file_is_refused_naming_it() {
     }
     // the lid's scene with its spring taken out beside its run: the file
     // has a joint spring the scene does not
-    let lid = ladder("torsion_lid");
-    let from = lid.find("  \"springs\":").unwrap();
-    let to = lid[from..].find("],\n").unwrap() + from + 3;
-    let none = format!("{}{}", &lid[..from], &lid[to..]);
+    // (taken out of the document: rung AN.6's version 19, `springs` a
+    // top-level section).  The lid's scene had a stay beside its spring
+    // until rung AN.6, which `involve migrate` dropped; a scene of bodies
+    // alone is refused (nothing to run), so a load of no force on the lid
+    // stands in for it, the scene still with no joint spring.
+    let none = common::edited(&ladder("torsion_lid"), |doc| {
+        common::take(doc, "", "springs");
+        assert!(doc.get("loads").is_none());
+        common::put(
+            doc,
+            "",
+            "loads",
+            common::json(r#"[{"body": "Lid", "force": [[0, 0, 0, 0], [1, 0, 0, 0]]}]"#),
+        );
+    });
     Scene::parse(&none, None).unwrap();
     let dir = case_root("torsion_lid", "screws-mismatch-none", Some(&none));
     let app = App::new(std::slice::from_ref(&dir), None);

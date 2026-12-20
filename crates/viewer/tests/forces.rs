@@ -65,6 +65,18 @@ fn ladder(name: &str) -> String {
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
 }
 
+/// The magnet latch's scene with its magnet's closed form (`F0`, `g0`)
+/// swapped for the table `rows`, in its document (rung AN.6: the scene is
+/// version 19, written one item a line).
+fn by_table(text: &str, rows: &str) -> String {
+    common::edited(text, |doc| {
+        let law = "forces.catch";
+        assert_eq!(common::take(doc, law, "F0"), common::json("12.5"));
+        assert_eq!(common::take(doc, law, "g0"), common::json("0.004"));
+        common::put(doc, law, "table", common::json(rows));
+    })
+}
+
 /// A root holding the scene (`scene.json`) alone.
 fn root(name: &str, text: &str) -> PathBuf {
     let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), name);
@@ -368,12 +380,9 @@ fn each_kind_has_one_colour() {
 /// still listed, its rest length null).
 #[test]
 fn a_table_a_preload_and_a_refused_lay() {
-    let magnet = ladder("magnet_latch");
-    let closed = "\"F0\": 12.5, \"g0\": 0.004";
-    assert_eq!(magnet.matches(closed).count(), 1);
-    let table = magnet.replace(
-        closed,
-        "\"table\": [[0, 12.5], [0.002, 6], [0.004, 3.125], [0.02, 0]]",
+    let table = by_table(
+        &ladder("magnet_latch"),
+        "[[0, 12.5], [0.002, 6], [0.004, 3.125], [0.02, 0]]",
     );
     let dir = root("forces-table", &table);
     let app = App::new(std::slice::from_ref(&dir), None);
@@ -736,14 +745,19 @@ fn a_mismatch_with_the_file_is_refused_naming_it() {
     let name = "\"name\": \"catch\"";
     assert_eq!(text.matches(name).count(), 1);
     let renamed = text.replace(name, "\"name\": \"other\"");
-    let kind = "\"kind\": \"magnet\"";
-    let closed = "\"F0\": 12.5, \"g0\": 0.004";
-    let damper = text
-        .replace(kind, "\"kind\": \"damper\"")
-        .replace(closed, "\"damping\": 0.5");
-    let from = text.find("  \"forces\": [").unwrap();
-    let to = text[from..].find("}\n  ],\n").unwrap() + from + "}\n  ],\n".len();
-    let none = format!("{}{}", &text[..from], &text[to..]);
+    // the law's kind and the section edited in the document (rung AN.6:
+    // `forces` is a top-level section of version 19, written one item a
+    // line)
+    let damper = common::edited(&text, |doc| {
+        let law = "forces.catch";
+        common::put(doc, law, "kind", common::json("\"damper\""));
+        assert_eq!(common::take(doc, law, "F0"), common::json("12.5"));
+        assert_eq!(common::take(doc, law, "g0"), common::json("0.004"));
+        common::put(doc, law, "damping", common::json("0.5"));
+    });
+    let none = common::edited(&text, |doc| {
+        common::take(doc, "", "forces");
+    });
     assert!(
         Scene::parse(&none, None)
             .unwrap()
@@ -960,22 +974,27 @@ fn magnets_past_the_answers_cap_are_refused_by_name() {
             )
         })
         .collect();
-    let text = ladder("magnet_latch");
-    let closed = "\"F0\": 12.5, \"g0\": 0.004";
-    let one = text.replace(closed, &format!("\"table\": [{}]", table.join(", ")));
+    let one = by_table(&ladder("magnet_latch"), &format!("[{}]", table.join(", ")));
     let sc = Scene::parse(&one, None).unwrap();
     let per = leaves(&forces_json(&sc, usize::MAX, false).unwrap()[0].1);
     // its name, kind, ends (2 names, 2 indices, 6 numbers), F0 and g0 null,
     // and two numbers a row
     assert_eq!(per, 2 + 4 + 6 + 2 + 2 * rows);
     let n = TURNS_VALUES_MAX / per + 1;
-    let from = one.find("   {\"kind\": \"magnet\"").unwrap();
-    let to = one[from..].find("]]}").unwrap() + from + "]]}".len();
-    let law = &one[from..to];
-    let laws: Vec<String> = (0..n)
-        .map(|i| law.replace("\"catch\"", &format!("\"m{i}\"")))
-        .collect();
-    let many = format!("{}{}{}", &one[..from], laws.join(",\n"), &one[to..]);
+    // the one law made `n`, each named for its place, in the document
+    // (rung AN.6: version 19's top-level `forces`)
+    let many = common::edited(&one, |doc| {
+        let Json::Array(laws) = common::at(doc, "forces") else {
+            panic!("forces")
+        };
+        assert_eq!(laws.len(), 1);
+        let law = laws.pop().unwrap();
+        for i in 0..n {
+            let mut l = law.clone();
+            l.set("name", Json::Str(format!("m{i}")));
+            laws.push(l);
+        }
+    });
     let dir = root("forces-many", &many);
     let app = App::new(std::slice::from_ref(&dir), None);
     let id = id_of(&app, "scene");

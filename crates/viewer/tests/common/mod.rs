@@ -30,6 +30,8 @@
 
 use std::path::{Path, PathBuf};
 
+use involve_scene::json::{DumpOptions, Json, dumps, loads};
+
 /// A folder of the system's temp folder, removed with everything in it when
 /// this drops (a test that panics unwinds through it too).
 pub struct Temp(PathBuf);
@@ -100,4 +102,69 @@ pub fn case_isim(case: &str, dir: &Path) -> PathBuf {
     let file = dir.join(format!("{case}.isim"));
     involve_container::write_run(&file, &members).unwrap();
     file
+}
+
+/// A scene's text edited as its document (rung AN.6): the repository's
+/// scenes are version 19 since then, written as `Scene::to_json` writes
+/// them (one item a line), so a test that changes one edits the document
+/// `edit` is given, not the text, and the result is written as the scene
+/// writer writes (`DumpOptions::scene()`).
+pub fn edited(text: &str, edit: impl FnOnce(&mut Json)) -> String {
+    let mut doc = loads(text).unwrap();
+    edit(&mut doc);
+    dumps(&doc, &DumpOptions::scene())
+}
+
+/// The value at `path` in a document, its steps split by `.`: a key of an
+/// object, or of an array an index or the name of the element whose
+/// `name` it is (`"bodies.Bar.guides.0"`).  A step that names nothing
+/// panics, so an edit that misses is a failed test, never a silent one.
+pub fn at<'a>(doc: &'a mut Json, path: &str) -> &'a mut Json {
+    let mut j = doc;
+    for step in path.split('.').filter(|s| !s.is_empty()) {
+        j = match j {
+            Json::Object(o) => {
+                &mut o
+                    .iter_mut()
+                    .find(|(k, _)| k == step)
+                    .unwrap_or_else(|| panic!("no {step} in {path}"))
+                    .1
+            }
+            Json::Array(a) => match step.parse::<usize>() {
+                Ok(i) => a
+                    .get_mut(i)
+                    .unwrap_or_else(|| panic!("no {step} in {path}")),
+                Err(_) => a
+                    .iter_mut()
+                    .find(|e| e.get("name").and_then(Json::as_str) == Some(step))
+                    .unwrap_or_else(|| panic!("no {step} in {path}")),
+            },
+            _ => panic!("{step} of {path}: not a container"),
+        };
+    }
+    j
+}
+
+/// Sets `key` of the object at `path` to `value` (in its own place when it
+/// is there, last when it is not).
+pub fn put(doc: &mut Json, path: &str, key: &str, value: Json) {
+    assert!(at(doc, path).set(key, value), "{path}: not an object");
+}
+
+/// Takes `key` out of the object at `path`, returning its value; panics
+/// when the object has none.
+pub fn take(doc: &mut Json, path: &str, key: &str) -> Json {
+    let Json::Object(o) = at(doc, path) else {
+        panic!("{path}: not an object")
+    };
+    let i = o
+        .iter()
+        .position(|(k, _)| k == key)
+        .unwrap_or_else(|| panic!("no {key} in {path}"));
+    o.remove(i).1
+}
+
+/// A JSON literal as a value (a test's own text, so it parses).
+pub fn json(text: &str) -> Json {
+    loads(text).unwrap()
 }

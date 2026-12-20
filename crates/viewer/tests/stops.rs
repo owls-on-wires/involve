@@ -454,9 +454,16 @@ fn the_answer_holds_to_its_cap_at_its_edge() {
     // the endpoint past its cap: a scene of more stops than 2^20 values can
     // answer, each the drawer's own (the reader takes a stop repeated)
     let many = TURNS_VALUES_MAX / held + 1;
+    // (repeated in the document: rung AN.6's version 19, `stops` a
+    // top-level section, the scene written one item a line)
     let one = "{\"body_a\": \"Cabinet\", \"face_a\": \"end\", \"body_b\": \"Drawer\", \"face_b\": \"front\"}";
-    assert_eq!(text.matches(one).count(), 1, "{text}");
-    let scene = text.replace(one, &vec![one; many].join(", "));
+    let scene = common::edited(&text, |doc| {
+        let Json::Array(stops) = common::at(doc, "stops") else {
+            panic!("stops")
+        };
+        assert_eq!(stops, &[common::json(one)], "{text}");
+        *stops = vec![common::json(one); many];
+    });
     let dir = root("stops-many", &scene);
     let app = App::new(std::slice::from_ref(&dir), None);
     let id = id_of(&app, "scene");

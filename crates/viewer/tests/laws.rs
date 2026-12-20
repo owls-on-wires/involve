@@ -722,13 +722,15 @@ fn the_series_hold_to_their_bound_at_its_edge() {
 #[test]
 fn a_mismatch_with_the_file_is_refused_naming_it() {
     let base = packed("cam_lift", "laws-mismatch-src");
-    let from = "\"name\": \"profile\", \"body_a\"";
     let text = ladder("cam_lift");
-    assert_eq!(text.matches(from).count(), 1);
-    let renamed = text.replace(from, "\"name\": \"other\", \"body_a\"");
-    let from = text.find("  \"laws\": [").unwrap();
-    let to = text[from..].find("]]}],\n").unwrap() + from + "]]}],\n".len();
-    let none = format!("{}{}", &text[..from], &text[to..]);
+    // the law renamed and the section taken out in the document (rung AN.6:
+    // `laws` is a top-level section of version 19, written one item a line)
+    let renamed = common::edited(&text, |doc| {
+        common::put(doc, "laws.profile", "name", common::json("\"other\""));
+    });
+    let none = common::edited(&text, |doc| {
+        common::take(doc, "", "laws");
+    });
     assert!(
         Scene::parse(&none, None)
             .unwrap()
@@ -808,14 +810,16 @@ fn the_nodes_answer_holds_to_its_cap_at_its_edge() {
         Ok(vec![("laws".to_string(), Json::Array(Vec::new()))])
     );
     // the endpoint past its cap
-    let cam = ladder("cam_lift");
-    let from = cam.find("\"profile\": [\n").unwrap();
-    let to = cam[from..].find("]]}]").unwrap() + from + 2;
-    let wide = format!(
-        "{}\"profile\": [[-10000, 0], [10000, 0.01]]{}",
-        &cam[..from],
-        &cam[to..]
-    );
+    // the cam's table replaced in its document (rung AN.6: version 19's
+    // top-level `laws`)
+    let wide = common::edited(&ladder("cam_lift"), |doc| {
+        common::put(
+            doc,
+            "laws.profile",
+            "profile",
+            common::json("[[-10000, 0], [10000, 0.01]]"),
+        );
+    });
     let wsc = Scene::parse(&wide, None).unwrap();
     let e = laws_json(&wsc, TURNS_VALUES_MAX).unwrap_err();
     let chords = (20000.0 / LAW_DRAW_TURN).ceil();

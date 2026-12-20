@@ -89,7 +89,7 @@ fn fourbar() -> String {
 fn slotted() -> String {
     let text = ladder("crank_slider");
     let sc = loads(&text).unwrap();
-    let Some(Json::Array(pins)) = sc.get("tendons").and_then(|t| t.get("pins")) else {
+    let Some(Json::Array(pins)) = sc.get("pins") else {
         panic!("crank_slider's pins")
     };
     let rod_end = pins[0]
@@ -99,17 +99,22 @@ fn slotted() -> String {
             _ => None,
         })
         .unwrap();
-    let pin = &text[text.find("{\"name\": \"rod_slider\"").unwrap()..];
-    let pin = &pin[..=pin.find('}').unwrap()];
     let slot = format!(
         "{{\"name\": \"rod_slot\", \"body_a\": \"Slider\", \"point_a\": [0, 0, 0], \
          \"body_b\": \"Rod\", \"line_point\": [{rod_end}, 0, 0], \"line_dir\": [2, 0, 0], \
          \"axis\": [0, -3, 0]}}"
     );
-    let text = text.replace(
-        &format!("\"pins\": [\n   {pin}\n  ]"),
-        &format!("\"slots\": [{slot}]"),
-    );
+    // the pin swapped for the slot in the document, in the section's own
+    // place (rung AN.6: `pins` and `slots` are top-level sections of
+    // version 19, the scene written one item a line)
+    let text = common::edited(&text, |doc| {
+        let Json::Object(top) = doc else {
+            panic!("a scene is an object")
+        };
+        let pins = top.iter_mut().find(|(k, _)| k == "pins").unwrap();
+        assert!(matches!(&pins.1, Json::Array(a) if a.len() == 1), "one pin");
+        *pins = ("slots".to_string(), Json::Array(vec![common::json(&slot)]));
+    });
     assert!(
         text.contains("rod_slot") && !text.contains("rod_slider"),
         "{text}"
@@ -697,12 +702,21 @@ fn a_mismatch_with_the_file_is_refused_naming_it() {
         std::fs::copy(src.join(f), dir.join(f)).unwrap();
     }
     // the four-bar's own pin kept, a slot added the run never had
-    let with_slot = fourbar().replace(
-        "\"settings\":",
-        "\"slots\": [{\"name\": \"extra\", \"body_a\": \"Rocker\", \"point_a\": [0, 0, 0], \
-         \"body_b\": \"Crank\", \"line_point\": [0.06, 0, 0], \"line_dir\": [1, 0, 0], \
-         \"axis\": [0, -1, 0]}], \"settings\":",
-    );
+    // (in the document: rung AN.6's version 19, `slots` a top-level
+    // section the four-bar has none of)
+    let with_slot = common::edited(&fourbar(), |doc| {
+        assert!(doc.get("slots").is_none());
+        common::put(
+            doc,
+            "",
+            "slots",
+            common::json(
+                "[{\"name\": \"extra\", \"body_a\": \"Rocker\", \"point_a\": [0, 0, 0], \
+                 \"body_b\": \"Crank\", \"line_point\": [0.06, 0, 0], \"line_dir\": [1, 0, 0], \
+                 \"axis\": [0, -1, 0]}]",
+            ),
+        );
+    });
     std::fs::write(dir.join("scene.json"), &with_slot).unwrap();
     Scene::load(dir.join("scene.json")).unwrap();
     let app = App::new(std::slice::from_ref(&dir), None);
@@ -720,12 +734,12 @@ fn a_mismatch_with_the_file_is_refused_naming_it() {
 }
 
 /// The four-bar with its pin taken out (its rocker then hangs on its own
-/// hinge, the crank and coupler on theirs: a tree, no loop).
+/// hinge, the crank and coupler on theirs: a tree, no loop), the section
+/// taken out of the document (rung AN.6: version 19's top-level `pins`).
 fn without_pin() -> String {
-    let text = fourbar();
-    let from = text.find("  \"pins\": [").unwrap();
-    let to = text[from..].find("],\n").unwrap() + from + 3;
-    let out = format!("{}{}", &text[..from], &text[to..]);
+    let out = common::edited(&fourbar(), |doc| {
+        common::take(doc, "", "pins");
+    });
     assert!(!out.contains("pins"), "{out}");
     out
 }

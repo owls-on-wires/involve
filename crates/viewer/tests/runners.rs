@@ -329,21 +329,32 @@ fn bears_on_appears_on_its_segment_or_runner_only_in_a_scene_that_has_them() {
     assert!(!body.contains("\"runner\""), "{body}");
     // a runner's: a second cord through a via on the core, the middle
     // runner bearing on it
-    let strings = r#",
-   {"name": "strings", "EA": 2000, "diameter": 0.001,
+    // (in the document: rung AN.6's version 19, the cords a top-level
+    // `cords`, the scene written one item a line)
+    let strings = r#"{"name": "strings", "EA": 2000, "diameter": 0.001,
     "nodes": [
      {"type": "end", "body": "Tip", "point": [0, 0.005, 0]},
      {"type": "via", "body": "Core", "point": [0, 0.005, 0.2]},
      {"type": "end", "body": "Core", "point": [0, 0.005, 0.05]}
-    ]}
-  ],"#;
-    let text = ladder("sleeve_friction")
-        .replacen("    ]}\n  ],", &format!("    ]}}{strings}"), 1)
-        .replacen(
-            r#""point": [0.01, 0, 0.2],"#,
-            r#""point": [0.01, 0, 0.2], "bears_on": [{"cable": "strings", "node": 1}],"#,
-            1,
+    ]}"#;
+    let text = common::edited(&ladder("sleeve_friction"), |doc| {
+        let middle = "cords.0.nodes.2";
+        assert_eq!(
+            common::at(doc, middle).get("point"),
+            Some(&common::json("[0.01, 0, 0.2]"))
         );
+        common::put(
+            doc,
+            middle,
+            "bears_on",
+            common::json(r#"[{"cable": "strings", "node": 1}]"#),
+        );
+        let Json::Array(cords) = common::at(doc, "cords") else {
+            panic!("cords")
+        };
+        assert_eq!(cords.len(), 1);
+        cords.push(common::json(strings));
+    });
     assert!(
         text.contains("bears_on") && text.contains("strings"),
         "{text}"
@@ -627,10 +638,18 @@ fn the_runners_series_holds_to_its_bound_at_its_edge() {
 /// the twisted segments alone still answer.
 #[test]
 fn a_mismatch_with_the_file_is_refused_naming_it() {
-    let renamed = ladder("sleeve_friction")
-        .replace(r#""name": "sleeve", "point""#, r#""name": "core", "point""#)
-        .replace(r#""guide": "sleeve""#, r#""guide": "core""#);
-    assert!(renamed.contains(r#""guide": "core""#));
+    // the guide renamed in the document (rung AN.6: the scene is version
+    // 19, written one item a line), and each runner's name for it
+    let renamed = common::edited(&ladder("sleeve_friction"), |doc| {
+        common::put(
+            doc,
+            "bodies.Core.guides.sleeve",
+            "name",
+            common::json(r#""core""#),
+        );
+    })
+    .replace(r#""guide": "sleeve""#, r#""guide": "core""#);
+    assert_eq!(renamed.matches(r#""guide": "core""#).count(), 3);
     let dir = sleeve_root("runners-mismatch", Some(&renamed));
     let app = App::new(std::slice::from_ref(&dir), None);
     let id = id_of(&app, "trajectory");

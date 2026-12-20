@@ -374,26 +374,30 @@ fn a_contact_scene_alone_and_its_run_answer_the_same_contacts() {
 #[test]
 fn a_guide_is_in_its_bodys_frame_and_mu_falls_back_to_the_table() {
     let h = std::f64::consts::FRAC_1_SQRT_2;
-    let latch = case_text("contact_latch");
-    let from = "{\"name\": \"Bar\", \"kind\": \"slide\", \"position\": [0.008, 0, 0.002],";
-    assert_eq!(latch.matches(from).count(), 1);
-    let scene = latch
-        .replace(
-            from,
-            &format!(
-                "{{\"name\": \"Bar\", \"kind\": \"slide\", \"material\": \"steel\", \
-                 \"position\": [0.008, 0, 0.002], \"quaternion\": [{h}, 0, 0, {h}],"
-            ),
-        )
-        .replace(
-            "{\"name\": \"Hook\", \"kind\": \"hinge\",",
-            "{\"name\": \"Hook\", \"kind\": \"hinge\", \"material\": \"brass\",",
-        )
-        .replace(", \"mu\": 0.2}]}", "}]}")
-        .replace(
-            " \"solver\":",
-            " \"friction\": [[\"brass\", \"steel\", 0.35]],\n \"solver\":",
+    // the scene's document edited (rung AN.6: version 19, `contacts` a
+    // top-level section, each body written with its `material` and
+    // `quaternion`)
+    let scene = common::edited(&case_text("contact_latch"), |doc| {
+        assert_eq!(
+            common::at(doc, "bodies.Bar.position"),
+            &common::json("[0.008, 0, 0.002]")
         );
+        common::put(doc, "bodies.Bar", "material", common::json("\"steel\""));
+        common::put(
+            doc,
+            "bodies.Bar",
+            "quaternion",
+            common::json(&format!("[{h}, 0, 0, {h}]")),
+        );
+        common::put(doc, "bodies.Hook", "material", common::json("\"brass\""));
+        assert_eq!(common::take(doc, "contacts.0", "mu"), common::json("0.2"));
+        common::put(
+            doc,
+            "",
+            "friction",
+            common::json("[[\"brass\", \"steel\", 0.35]]"),
+        );
+    });
     let sc = Scene::parse(&scene, None).unwrap();
     assert!(sc.scenario.contacts[0].mu.is_none());
     assert_eq!(sc.contact_mu(&sc.scenario.contacts[0]), 0.35);
@@ -419,17 +423,26 @@ fn a_guide_is_in_its_bodys_frame_and_mu_falls_back_to_the_table() {
 /// turn past its start, as the solver clamps it.
 #[test]
 fn a_tilted_u_or_ref_answers_the_direction_the_solver_takes() {
-    let latch = case_text("contact_latch");
-    let from = "\"normal\": [-1, 0, 0], \"u\": [0, 0, 1],";
-    assert_eq!(latch.matches(from).count(), 1);
-    let latch = latch.replace(from, "\"normal\": [-1, 0, 0], \"u\": [1, 0, 1],");
-    let lever = case_text("contact_lever_drag");
-    let from = "\"axis\": [0, 1, 0], \"radius\": 0.004,";
-    assert_eq!(lever.matches(from).count(), 1);
-    let lever = lever.replace(
-        from,
-        "\"axis\": [0, 1, 0], \"ref\": [1, 1, 0], \"a0\": 0, \"a1\": 7, \"radius\": 0.004,",
-    );
+    // the scenes' documents edited (rung AN.6: version 19, written one item
+    // a line)
+    let latch = common::edited(&case_text("contact_latch"), |doc| {
+        let tooth = "bodies.Hook.guides.tooth";
+        assert_eq!(
+            common::at(doc, tooth).get("u"),
+            Some(&common::json("[0, 0, 1]"))
+        );
+        common::put(doc, tooth, "u", common::json("[1, 0, 1]"));
+    });
+    let lever = common::edited(&case_text("contact_lever_drag"), |doc| {
+        // the lever's tip, a cylinder of axis [0, 1, 0] and radius 0.004
+        let tip = common::at(doc, "bodies.Lever.guides.tip");
+        assert_eq!(tip.get("axis"), Some(&common::json("[0, 1, 0]")));
+        assert_eq!(tip.get("radius"), Some(&common::json("0.004")));
+        for (k, v) in [("ref", "[1, 1, 0]"), ("a0", "0"), ("a1", "7")] {
+            assert!(tip.get(k).is_none(), "{k}");
+            tip.set(k, common::json(v));
+        }
+    });
     for (name, scene, side, key) in [
         ("contacts-tilted-u", &latch, "guide_b", "u"),
         ("contacts-tilted-ref", &lever, "guide_a", "ref"),
@@ -738,10 +751,13 @@ fn the_series_hold_to_their_bound_at_its_edge() {
 #[test]
 fn a_mismatch_with_the_file_is_refused_naming_it() {
     let latch = case_text("contact_latch");
+    assert_eq!(latch.matches("\"nose_on_tooth\"").count(), 1);
     let renamed = latch.replace("\"nose_on_tooth\"", "\"other\"");
-    let from = latch.find(",\n              \"contacts\":").unwrap();
-    let to = latch[from..].find("}]}").unwrap() + from + 2;
-    let none = format!("{}{}", &latch[..from], &latch[to..]);
+    // the section taken out of the document (rung AN.6: `contacts` is a
+    // top-level section of version 19)
+    let none = common::edited(&latch, |doc| {
+        common::take(doc, "", "contacts");
+    });
     for (name, scene, word) in [
         (
             "renamed",
@@ -816,10 +832,15 @@ fn the_nodes_answer_holds_to_its_cap_at_its_edge() {
     let list: Vec<String> = (0..many)
         .map(|i| one.replace("\"c\"", &format!("\"c{i}\"")))
         .collect();
-    let latch = case_text("contact_latch");
-    let from = latch.find("\"contacts\": [").unwrap() + "\"contacts\": [".len();
-    let to = latch[from..].find("}]}").unwrap() + from + 1;
-    let scene = format!("{}{}{}", &latch[..from], list.join(", "), &latch[to..]);
+    // the latch's one contact replaced in its document (rung AN.6: version
+    // 19's top-level `contacts`)
+    let scene = common::edited(&case_text("contact_latch"), |doc| {
+        let Json::Array(had) = common::at(doc, "contacts") else {
+            panic!("contacts")
+        };
+        assert_eq!(had.len(), 1);
+        *had = list.iter().map(|c| common::json(c)).collect();
+    });
     let dir = root("contacts-many", &scene);
     let app = App::new(std::slice::from_ref(&dir), None);
     let id = id_of(&app, "scene");

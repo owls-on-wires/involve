@@ -342,7 +342,14 @@ fn a_coupling_scene_alone_and_its_run_answer_the_same_couplings() {
 /// axes answer its typed ratio and no pitch radius.
 #[test]
 fn a_scene_the_model_refuses_answers_its_typed_ratios_only() {
-    let text_ = ladder("coupling_hoist").replace(r#""mass": 0.5"#, r#""density": 1000"#);
+    // the load's mass taken out (until rung AN.6 swapped for a `density`,
+    // the particle solver's, which version 19 no longer has)
+    let text_ = common::edited(&ladder("coupling_hoist"), |doc| {
+        assert_eq!(
+            common::take(doc, "bodies.Load", "mass"),
+            common::json("0.5")
+        );
+    });
     let sc = Scene::parse(&text_, None).unwrap();
     assert!(involve_tendon::Model::new(&sc, None).is_err());
     let dir = root("couplings-refused-model", &text_, false);

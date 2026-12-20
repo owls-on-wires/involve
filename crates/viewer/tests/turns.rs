@@ -351,25 +351,17 @@ fn a_via_on_an_edge_guide_bends_at_its_radius() {
             "radius_major": 0, "radius_minor": 0.004, "z0": -0.01, "z1": 0.01}"#,
     )
     .unwrap();
-    if let Json::Object(o) = &mut doc {
-        for (k, v) in o.iter_mut() {
-            if k == "bodies"
-                && let Json::Array(bs) = v
-            {
-                for b in bs.iter_mut() {
-                    if b.get("name").and_then(Json::as_str) == Some("Plate")
-                        && let Json::Object(bo) = b
-                    {
-                        for (bk, bv) in bo.iter_mut() {
-                            if bk == "guides" {
-                                *bv = Json::Array(vec![guide.clone()]);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
+    // the plate's guides set whether it has the key or not: since rung AN.6
+    // the scene is version 19 as `Scene::to_json` writes it, which writes
+    // no `guides` for a body without one
+    let Json::Array(bs) = field(&mut doc, "bodies") else {
+        panic!("bodies")
+    };
+    let plate = bs
+        .iter_mut()
+        .find(|b| b.get("name").and_then(Json::as_str) == Some("Plate"))
+        .unwrap();
+    assert!(plate.set("guides", Json::Array(vec![guide])));
     let sc = Scene::from_json(&doc, None).unwrap();
     let j = involve_viewer::lay::nodes_json(&sc, involve_viewer::lay::Bends::Radii);
     let fold = arr(j.get("cables").unwrap())
@@ -640,19 +632,13 @@ fn joints_refused_by_name_and_bounded() {
     }
     let text = std::fs::read_to_string(dst.join("scene.json")).unwrap();
     let mut doc = loads(&text).unwrap();
-    if let Json::Object(o) = &mut doc {
-        for (k, v) in o.iter_mut() {
-            if k == "scenario"
-                && let Json::Object(so) = v
-            {
-                for (sk, sv) in so.iter_mut() {
-                    if sk == "stops" {
-                        *sv = Json::Array(Vec::new());
-                    }
-                }
-            }
-        }
-    }
+    // (rung AN.6: `stops` a top-level section of version 19, as the scene
+    // is written since; `field` panics if it has none, so the edit is made)
+    let Json::Array(stops) = field(&mut doc, "stops") else {
+        panic!("stops")
+    };
+    assert!(!stops.is_empty());
+    stops.clear();
     std::fs::write(
         dst.join("scene.json"),
         involve_scene::json::dumps(&doc, &involve_scene::json::DumpOptions::scene()),
@@ -857,7 +843,7 @@ fn springs_refused_by_name() {
     copy("spring", "good");
     let renamed = copy("spring", "renamed");
     edit(&renamed, &|d| {
-        let Json::Array(s) = field(field(d, "tendons"), "springs") else {
+        let Json::Array(s) = field(d, "springs") else {
             panic!()
         };
         *field(&mut s[0], "name") = Json::Str("back".into());
@@ -865,10 +851,15 @@ fn springs_refused_by_name() {
     // a run with no spring, its scene given one: the file has no meta.springs
     let added = copy("drum_p1.2mm", "added");
     edit(&added, &|d| {
-        *field(d, "involve_scene") = Json::Int(involve_scene::SPRING_SCENE_VERSION);
-        let Json::Object(t) = field(d, "tendons") else {
-            panic!()
-        };
+        // (rung AN.6: the scene is version 19, which has springs, and
+        // `springs` a top-level section; until then the version was raised
+        // to `SPRING_SCENE_VERSION` and the list put under `tendons`)
+        assert_eq!(
+            d.get("involve_scene"),
+            Some(&Json::Int(involve_scene::FORMAT_VERSION))
+        );
+        assert!(d.get("springs").is_none());
+        let Json::Object(t) = d else { panic!() };
         t.push((
             "springs".into(),
             loads(
