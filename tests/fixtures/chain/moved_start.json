@@ -1,14 +1,10 @@
 {
- "involve_scene": 3,
+ "involve_scene": 19,
  "bodies": [
   {
    "name": "Arm",
    "kind": "hinge",
-   "axis": [
-    0,
-    0,
-    1
-   ],
+   "material": "default",
    "position": [
     0.1,
     0.2,
@@ -25,17 +21,17 @@
     0.15,
     0.01,
     0.02
+   ],
+   "axis": [
+    0,
+    0,
+    1
    ]
   },
   {
    "name": "Carriage",
    "kind": "slide",
-   "parent": "Arm",
-   "axis": [
-    0.8,
-    0.6,
-    0.0
-   ],
+   "material": "default",
    "position": [
     0.3,
     0.25,
@@ -52,36 +48,56 @@
     0.01,
     -0.02,
     0.03
-   ]
+   ],
+   "axis": [
+    0.8,
+    0.6,
+    0.0
+   ],
+   "parent": "Arm"
   },
   {
    "name": "Tip",
    "kind": "hinge",
-   "parent": "Carriage",
-   "axis": [
-    0,
-    1,
-    0
-   ],
+   "material": "default",
    "position": [
     0.4,
     0.3,
     0.05
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.1,
    "com": [
     0.05,
     0,
     0
-   ]
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "parent": "Carriage"
   },
   {
    "name": "Anchor",
    "kind": "fixed",
+   "material": "default",
    "position": [
     0.6,
     0.6,
     0.3
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ]
   }
  ],
@@ -98,7 +114,8 @@
      0.1,
      0.9
     ]
-   ]
+   ],
+   "stall_fraction": 0.05
   },
   {
    "body": "Carriage",
@@ -112,7 +129,8 @@
      0.1,
      0.08
     ]
-   ]
+   ],
+   "stall_fraction": 0.05
   },
   {
    "body": "Tip",
@@ -126,49 +144,50 @@
      0.1,
      -0.2
     ]
-   ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "cords": [
+  {
+   "name": "tie",
+   "EA": 50.0,
+   "diameter": 0.0005,
+   "damping": 0.01,
+   "pretension": 0.2,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Anchor",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Tip",
+     "point": [
+      0.1,
+      0,
+      0
+     ]
+    }
+   ],
+   "break_load": 0.1
   }
  ],
  "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
   "duration": 0.1,
   "output_rate": 100.0
  },
  "solver": {
-  "mode": "tendon"
- },
- "tendons": {
-  "cables": [
-   {
-    "name": "tie",
-    "EA": 50.0,
-    "diameter": 0.0005,
-    "damping": 0.01,
-    "pretension": 0.2,
-    "nodes": [
-     {
-      "type": "end",
-      "body": "Anchor",
-      "point": [
-       0,
-       0,
-       0
-      ]
-     },
-     {
-      "type": "end",
-      "body": "Tip",
-      "point": [
-       0.1,
-       0,
-       0
-      ]
-     }
-    ],
-    "break_load": 0.1
-   }
-  ],
-  "settings": {
-   "step": 0.001
-  }
+  "step": 0.001
  }
 }

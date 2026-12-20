@@ -1,43 +1,49 @@
 {
- "involve_scene": 3,
+ "involve_scene": 19,
  "bodies": [
-  {
-   "name": "Frame",
-   "kind": "fixed"
-  },
-  {
-   "name": "Anchor",
-   "kind": "fixed",
-   "position": [
-    0,
-    0.5,
-    0
-   ]
-  },
   {
    "name": "Wedge",
    "kind": "slide",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.5,
    "axis": [
     1,
     0,
     0
-   ],
-   "mass": 0.5
+   ]
   },
   {
    "name": "Follower",
    "kind": "slide",
+   "material": "default",
    "position": [
     0.01,
     0,
     0.02
    ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.2,
    "axis": [
     0,
     0,
     1
-   ],
-   "mass": 0.2
+   ]
   }
  ],
  "drives": [
@@ -61,6 +67,50 @@
      2.5,
      0
     ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "laws": [
+  {
+   "name": "incline",
+   "body_a": "Wedge",
+   "body_b": "Follower",
+   "sense": "<=",
+   "mu": 0.2,
+   "point": [
+    0,
+    0,
+    0
+   ],
+   "profile": [
+    [
+     0,
+     0
+    ],
+    [
+     0.02,
+     -0.11
+    ]
+   ]
+  }
+ ],
+ "loads": [
+  {
+   "body": "Follower",
+   "force": [
+    [
+     0,
+     0,
+     0,
+     10
+    ],
+    [
+     2.5,
+     0,
+     0,
+     10
+    ]
    ]
   }
  ],
@@ -71,86 +121,9 @@
    9.81
   ],
   "duration": 2.5,
-  "output_rate": 100,
-  "loads": [
-   {
-    "body": "Follower",
-    "force": [
-     [
-      0,
-      0,
-      0,
-      10
-     ],
-     [
-      2.5,
-      0,
-      0,
-      10
-     ]
-    ]
-   }
-  ]
+  "output_rate": 100
  },
  "solver": {
-  "mode": "tendon"
- },
- "tendons": {
-  "cables": [
-   {
-    "name": "tie",
-    "EA": 2000,
-    "diameter": 0.001,
-    "damping": 0.002,
-    "slack": 0.05,
-    "nodes": [
-     {
-      "type": "end",
-      "body": "Frame",
-      "point": [
-       0,
-       0,
-       0.1
-      ]
-     },
-     {
-      "type": "end",
-      "body": "Anchor",
-      "point": [
-       0,
-       0,
-       0.1
-      ]
-     }
-    ]
-   }
-  ],
-  "laws": [
-   {
-    "name": "incline",
-    "body_a": "Wedge",
-    "body_b": "Follower",
-    "sense": "<=",
-    "mu": 0.2,
-    "point": [
-     0,
-     0,
-     0
-    ],
-    "profile": [
-     [
-      0,
-      0
-     ],
-     [
-      0.02,
-      -0.11
-     ]
-    ]
-   }
-  ],
-  "settings": {
-   "step": 0.001
-  }
+  "step": 0.001
  }
 }

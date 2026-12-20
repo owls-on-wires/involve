@@ -1,23 +1,20 @@
 {
- "involve_scene": 16,
- "mesh_deflection": 1e-06,
+ "involve_scene": 19,
  "bodies": [
-  {
-   "name": "Frame",
-   "kind": "fixed"
-  },
   {
    "name": "Tray",
    "kind": "hinge",
+   "material": "default",
    "position": [
     0.0,
     0.0,
     0.1
    ],
-   "axis": [
-    0,
-    1,
-    0
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.537168,
    "com": [
@@ -41,6 +38,11 @@
      0.0,
      0.0082121
     ]
+   ],
+   "axis": [
+    0,
+    1,
+    0
    ],
    "guides": [
     {
@@ -71,10 +73,17 @@
   {
    "name": "Tote",
    "kind": "free",
+   "material": "default",
    "position": [
     0.06,
     -0.04,
     0.115
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.4,
    "com": [
@@ -216,7 +225,42 @@
      2.3,
      0.2
     ]
-   ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "contacts": [
+  {
+   "name": "tote_c1",
+   "body_a": "Tote",
+   "guide_a": "c1",
+   "body_b": "Tray",
+   "guide_b": "deck",
+   "mu": 0.1
+  },
+  {
+   "name": "tote_c2",
+   "body_a": "Tote",
+   "guide_a": "c2",
+   "body_b": "Tray",
+   "guide_b": "deck",
+   "mu": 0.1
+  },
+  {
+   "name": "tote_c3",
+   "body_a": "Tote",
+   "guide_a": "c3",
+   "body_b": "Tray",
+   "guide_b": "deck",
+   "mu": 0.4
+  },
+  {
+   "name": "tote_c4",
+   "body_a": "Tote",
+   "guide_a": "c4",
+   "body_b": "Tray",
+   "guide_b": "deck",
+   "mu": 0.4
   }
  ],
  "scenario": {
@@ -226,72 +270,7 @@
    -9.81
   ],
   "duration": 2.5,
-  "output_rate": 100,
-  "contacts": [
-   {
-    "name": "tote_c1",
-    "body_a": "Tote",
-    "guide_a": "c1",
-    "body_b": "Tray",
-    "guide_b": "deck",
-    "mu": 0.1
-   },
-   {
-    "name": "tote_c2",
-    "body_a": "Tote",
-    "guide_a": "c2",
-    "body_b": "Tray",
-    "guide_b": "deck",
-    "mu": 0.1
-   },
-   {
-    "name": "tote_c3",
-    "body_a": "Tote",
-    "guide_a": "c3",
-    "body_b": "Tray",
-    "guide_b": "deck",
-    "mu": 0.4
-   },
-   {
-    "name": "tote_c4",
-    "body_a": "Tote",
-    "guide_a": "c4",
-    "body_b": "Tray",
-    "guide_b": "deck",
-    "mu": 0.4
-   }
-  ]
+  "output_rate": 100
  },
- "solver": {
-  "mode": "tendon"
- },
- "tendons": {
-  "cables": [
-   {
-    "name": "dummy",
-    "EA": 100.0,
-    "diameter": 0.001,
-    "nodes": [
-     {
-      "type": "end",
-      "body": "Frame",
-      "point": [
-       0.195,
-       -0.11,
-       0.05
-      ]
-     },
-     {
-      "type": "end",
-      "body": "Frame",
-      "point": [
-       0.195,
-       0.11,
-       0.05
-      ]
-     }
-    ]
-   }
-  ]
- }
+ "mesh_deflection": 1e-06
 }

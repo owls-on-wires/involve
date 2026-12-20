@@ -1,26 +1,116 @@
 {
-  "involve_scene": 3,
-  "bodies": [
-    {"name": "Drum", "kind": "driven", "axis": [0, 1, 0], "mass": 0.05},
-    {"name": "Weight", "kind": "slide", "position": [0.01, 0.006, -0.25],
-     "axis": [0, 0, -1], "mass": 0.3}
-  ],
-  "drives": [
-    {"body": "Drum", "type": "angle",
-     "angle": [[0, 0], [1.0, -12.566371], [1.5, -12.566371]]}
-  ],
-  "scenario": {"duration": 1.5, "output_rate": 100},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "cord", "EA": 2000, "diameter": 0.001, "damping": 0.004,
-       "pretension": 2.943,
-       "nodes": [
-         {"type": "drum", "body": "Drum", "point": [0, 0, 0],
-          "axis": [0, 1, 0], "radius": 0.01, "pitch": 0.002,
-          "wound": 12.566371},
-         {"type": "end", "body": "Weight", "point": [0, 0, 0]}
-       ]}
-    ]
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Drum",
+   "kind": "driven",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "axis": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "Weight",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.01,
+    0.006,
+    -0.25
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.3,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
   }
+ ],
+ "drives": [
+  {
+   "body": "Drum",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     1.0,
+     -12.566371
+    ],
+    [
+     1.5,
+     -12.566371
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "cords": [
+  {
+   "name": "cord",
+   "EA": 2000,
+   "diameter": 0.001,
+   "damping": 0.004,
+   "pretension": 2.943,
+   "nodes": [
+    {
+     "type": "drum",
+     "body": "Drum",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "radius": 0.01,
+     "pitch": 0.002,
+     "wound": 12.566371
+    },
+    {
+     "type": "end",
+     "body": "Weight",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 1.5,
+  "output_rate": 100
+ }
 }

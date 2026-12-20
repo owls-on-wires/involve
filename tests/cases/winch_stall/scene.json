@@ -1,28 +1,215 @@
 {
- "involve_scene": 3,
- "mesh_deflection": 1e-06,
+ "involve_scene": 19,
  "bodies": [
-  {"name": "Frame", "kind": "fixed", "mesh": "meshes/frame.stl",
-   "guides": [{"kind": "face", "name": "stop", "point": [0, 0.0060015833001718765, 0.12], "normal": [0, 0, -1], "u": [1, 0, 0],
-               "u0": -0.01, "u1": 0.01, "v0": -0.01, "v1": 0.01}]},
-  {"name": "Drum", "kind": "hinge", "position": [0, 0, 0.3], "axis": [1, 0, 0], "mass": 0.01,
-   "inertia": [[1e-6, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]},
-  {"name": "Load", "kind": "slide", "axis": [0, 0, 1], "mass": 0.3, "mesh": "meshes/load.stl",
-   "guides": [{"kind": "face", "name": "top", "point": [0, 0.0060015833001718765, 0.02], "normal": [0, 0, 1], "u": [1, 0, 0],
-               "u0": -0.01, "u1": 0.01, "v0": -0.01, "v1": 0.01}]}
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "mesh": "meshes/frame.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "stop",
+     "point": [
+      0,
+      0.0060015833001718765,
+      0.12
+     ],
+     "normal": [
+      0,
+      0,
+      -1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.01,
+     "u1": 0.01,
+     "v0": -0.01,
+     "v1": 0.01
+    }
+   ]
+  },
+  {
+   "name": "Drum",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0.3
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "inertia": [
+    [
+     1e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-06
+    ]
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Load",
+   "kind": "slide",
+   "mesh": "meshes/load.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.3,
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "top",
+     "point": [
+      0,
+      0.0060015833001718765,
+      0.02
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.01,
+     "u1": 0.01,
+     "v0": -0.01,
+     "v1": 0.01
+    }
+   ]
+  }
  ],
- "drives": [{"body": "Drum", "type": "motor", "stall_torque": 0.05, "noload_speed": 30, "duty": [[0, -1], [1.2, -1]]}],
- "scenario": {"gravity": [0, 0, -9.81], "duration": 1.2, "output_rate": 100,
-              "stops": [{"body_a": "Frame", "face_a": "stop", "body_b": "Load", "face_b": "top"}]},
- "solver": {"mode": "tendon"},
- "tendons": {
-  "cables": [
-   {"name": "line", "EA": 2000, "diameter": 0.001, "damping": 0.002,
-    "nodes": [
-     {"type": "drum", "body": "Drum", "point": [0, 0, 0], "axis": [1, 0, 0], "ref": [0, 0, 1], "radius": 0.007998416699828124, "pitch": 0.001, "wound": 20},
-     {"type": "end", "body": "Load", "point": [0.0052519456720281285, -0.007998416699828124, 0]}
-    ]}
+ "drives": [
+  {
+   "body": "Drum",
+   "type": "motor",
+   "stall_torque": 0.05,
+   "noload_speed": 30,
+   "duty": [
+    [
+     0,
+     -1
+    ],
+    [
+     1.2,
+     -1
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "cords": [
+  {
+   "name": "line",
+   "EA": 2000,
+   "diameter": 0.001,
+   "damping": 0.002,
+   "nodes": [
+    {
+     "type": "drum",
+     "body": "Drum",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      1,
+      0,
+      0
+     ],
+     "ref": [
+      0,
+      0,
+      1
+     ],
+     "radius": 0.007998416699828124,
+     "pitch": 0.001,
+     "wound": 20
+    },
+    {
+     "type": "end",
+     "body": "Load",
+     "point": [
+      0.0052519456720281285,
+      -0.007998416699828124,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "stops": [
+  {
+   "body_a": "Frame",
+   "face_a": "stop",
+   "body_b": "Load",
+   "face_b": "top"
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
   ],
-  "settings": {"step": 0.0001}
- }
+  "duration": 1.2,
+  "output_rate": 100
+ },
+ "solver": {
+  "step": 0.0001
+ },
+ "mesh_deflection": 1e-06
 }

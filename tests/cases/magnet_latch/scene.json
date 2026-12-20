@@ -1,31 +1,153 @@
 {
- "involve_scene": 3,
- "mesh_deflection": 1e-06,
+ "involve_scene": 19,
  "bodies": [
-  {"name": "Frame", "kind": "fixed",
-   "guides": [{"kind": "face", "name": "seat", "point": [0, 0, 0], "normal": [1, 0, 0], "u": [0, 1, 0],
-               "u0": -0.01, "u1": 0.01, "v0": -0.01, "v1": 0.01}]},
-  {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
-  {"name": "Door", "kind": "slide", "axis": [1, 0, 0], "mass": 0.1,
-   "guides": [{"kind": "face", "name": "back", "point": [0, 0, 0], "normal": [-1, 0, 0], "u": [0, 1, 0],
-               "u0": -0.01, "u1": 0.01, "v0": -0.01, "v1": 0.01}]}
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "seat",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ],
+     "u": [
+      0,
+      1,
+      0
+     ],
+     "u0": -0.01,
+     "u1": 0.01,
+     "v0": -0.01,
+     "v1": 0.01
+    }
+   ]
+  },
+  {
+   "name": "Door",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "back",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "normal": [
+      -1,
+      0,
+      0
+     ],
+     "u": [
+      0,
+      1,
+      0
+     ],
+     "u0": -0.01,
+     "u1": 0.01,
+     "v0": -0.01,
+     "v1": 0.01
+    }
+   ]
+  }
  ],
- "scenario": {"gravity": [0, 0, -9.81], "duration": 2.5, "output_rate": 1000,
-              "loads": [{"body": "Door", "force": [[0, 0, 0, 0], [4, 16, 0, 0]]}],
-              "stops": [{"body_a": "Frame", "face_a": "seat", "body_b": "Door", "face_b": "back"}]},
- "solver": {"mode": "tendon"},
- "tendons": {
-  "cables": [
-   {"name": "tie", "EA": 2000, "diameter": 0.001, "damping": 0.002, "slack": 0.05,
-    "nodes": [
-     {"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
-     {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}
-    ]}
+ "forces": [
+  {
+   "kind": "magnet",
+   "name": "catch",
+   "body_a": "Door",
+   "point_a": [
+    0,
+    0,
+    0
+   ],
+   "body_b": "Frame",
+   "point_b": [
+    -0.001,
+    0,
+    0
+   ],
+   "F0": 12.5,
+   "g0": 0.004
+  }
+ ],
+ "loads": [
+  {
+   "body": "Door",
+   "force": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     4,
+     16,
+     0,
+     0
+    ]
+   ]
+  }
+ ],
+ "stops": [
+  {
+   "body_a": "Frame",
+   "face_a": "seat",
+   "body_b": "Door",
+   "face_b": "back"
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
   ],
-  "forces": [
-   {"kind": "magnet", "name": "catch", "body_a": "Door", "point_a": [0, 0, 0], "body_b": "Frame", "point_b": [-0.001, 0, 0],
-    "F0": 12.5, "g0": 0.004}
-  ],
-  "settings": {"step": 0.000125}
- }
+  "duration": 2.5,
+  "output_rate": 1000
+ },
+ "solver": {
+  "step": 0.000125
+ },
+ "mesh_deflection": 1e-06
 }

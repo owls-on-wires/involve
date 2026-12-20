@@ -1,16 +1,67 @@
 {
- "involve_scene": 16,
- "mesh_deflection": 1e-05,
+ "involve_scene": 19,
  "bodies": [
   {
    "name": "Frame",
    "kind": "fixed",
-   "mesh": "meshes/frame.stl"
+   "mesh": "meshes/frame.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
   },
   {
    "name": "Arm",
    "kind": "hinge",
    "mesh": "meshes/arm.stl",
+   "material": "default",
+   "position": [
+    -0.4,
+    0,
+    0
+   ],
+   "quaternion": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "mass": 0.1,
+   "com": [
+    0.41,
+    0,
+    0.0
+   ],
+   "inertia": [
+    [
+     1e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-05,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-05
+    ]
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
    "guides": [
     {
      "kind": "face",
@@ -58,56 +109,24 @@
      "v0": -0.012,
      "v1": 0.012
     }
-   ],
-   "position": [
-    -0.4,
-    0,
-    0
-   ],
-   "quaternion": [
-    0,
-    0,
-    0,
-    1
-   ],
-   "axis": [
-    0,
-    1,
-    0
-   ],
-   "mass": 0.1,
-   "com": [
-    0.41,
-    0,
-    0.0
-   ],
-   "inertia": [
-    [
-     1e-05,
-     0,
-     0
-    ],
-    [
-     0,
-     1e-05,
-     0
-    ],
-    [
-     0,
-     0,
-     1e-05
-    ]
    ]
   },
   {
    "name": "Pad",
    "kind": "fixed",
+   "mesh": "meshes/pad.stl",
+   "material": "default",
    "position": [
     0,
     0,
     -1.0
    ],
-   "mesh": "meshes/pad.stl",
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
    "guides": [
     {
      "kind": "face",
@@ -137,6 +156,8 @@
   {
    "name": "Disc",
    "kind": "free",
+   "mesh": "meshes/projectile.stl",
+   "material": "default",
    "position": [
     0.0125,
     0.0,
@@ -148,7 +169,6 @@
     0,
     1
    ],
-   "mesh": "meshes/projectile.stl",
    "mass": 0.0121737,
    "com": [
     0,
@@ -193,73 +213,6 @@
    ]
   }
  ],
- "scenario": {
-  "gravity": [
-   -6.936718,
-   0,
-   -6.936718
-  ],
-  "duration": 0.1,
-  "output_rate": 2000,
-  "contacts": [
-   {
-    "name": "cup_wall",
-    "body_a": "Disc",
-    "guide_a": "rim",
-    "body_b": "Arm",
-    "guide_b": "wall",
-    "mu": 0.5
-   },
-   {
-    "name": "cup_floor",
-    "body_a": "Disc",
-    "guide_a": "rim",
-    "body_b": "Arm",
-    "guide_b": "floor",
-    "mu": 0.5
-   },
-   {
-    "name": "landing",
-    "body_a": "Disc",
-    "guide_a": "rim",
-    "body_b": "Pad",
-    "guide_b": "deck",
-    "mu": 0.4
-   }
-  ]
- },
- "solver": {
-  "mode": "tendon"
- },
- "tendons": {
-  "cables": [
-   {
-    "name": "tie",
-    "EA": 1000.0,
-    "diameter": 0.001,
-    "nodes": [
-     {
-      "type": "end",
-      "body": "Frame",
-      "point": [
-       -0.5,
-       0,
-       -0.5
-      ]
-     },
-     {
-      "type": "end",
-      "body": "Pad",
-      "point": [
-       -1.0,
-       0,
-       0
-      ]
-     }
-    ]
-   }
-  ]
- },
  "drives": [
   {
    "body": "Arm",
@@ -277,7 +230,44 @@
      0.1,
      -0.05
     ]
-   ]
+   ],
+   "stall_fraction": 0.05
   }
- ]
+ ],
+ "contacts": [
+  {
+   "name": "cup_wall",
+   "body_a": "Disc",
+   "guide_a": "rim",
+   "body_b": "Arm",
+   "guide_b": "wall",
+   "mu": 0.5
+  },
+  {
+   "name": "cup_floor",
+   "body_a": "Disc",
+   "guide_a": "rim",
+   "body_b": "Arm",
+   "guide_b": "floor",
+   "mu": 0.5
+  },
+  {
+   "name": "landing",
+   "body_a": "Disc",
+   "guide_a": "rim",
+   "body_b": "Pad",
+   "guide_b": "deck",
+   "mu": 0.4
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   -6.936718,
+   0,
+   -6.936718
+  ],
+  "duration": 0.1,
+  "output_rate": 2000
+ },
+ "mesh_deflection": 1e-05
 }

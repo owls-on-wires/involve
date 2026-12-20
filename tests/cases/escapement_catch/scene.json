@@ -1,21 +1,218 @@
 {
- "involve_scene": 3,
+ "involve_scene": 19,
  "bodies": [
-  {"name": "Frame", "kind": "fixed"},
-  {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
-  {"name": "Wheel", "kind": "hinge", "position": [0, 0, 0.3], "axis": [0, -1, 0], "mass": 0.05,
-   "inertia": [[5e-6, 0, 0], [0, 1e-5, 0], [0, 0, 5e-6]]},
-  {"name": "Pallet", "kind": "driven", "position": [-0.03, 0, 0.32], "axis": [0, -1, 0], "mass": 0.01, "com": [0.02, 0, 0],
-   "inertia": [[1e-7, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]}
+  {
+   "name": "Wheel",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0.3
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "inertia": [
+    [
+     5e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-05,
+     0
+    ],
+    [
+     0,
+     0,
+     5e-06
+    ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ]
+  },
+  {
+   "name": "Pallet",
+   "kind": "driven",
+   "material": "default",
+   "position": [
+    -0.03,
+    0,
+    0.32
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "com": [
+    0.02,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     1e-07,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-06
+    ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ]
+  }
  ],
- "drives": [{"body": "Wheel", "type": "motor", "stall_torque": 0.015, "noload_speed": 1000, "duty": [[0, -1], [0.9, -1]]},
-            {"body": "Pallet", "type": "angle", "angle": [[0, 0], [0.2, 0], [0.21, 0.3], [0.215, 0.3], [0.219, 0.18], [0.231, 0], [0.4, 0], [0.41, 0.3], [0.415, 0.3], [0.419, 0.18], [0.431, 0], [0.6, 0], [0.61, 0.3], [0.615, 0.3], [0.619, 0.18], [0.631, 0]]}],
- "scenario": {"gravity": [0, 0, -9.81], "duration": 0.9, "output_rate": 1000},
- "solver": {"mode": "tendon"},
- "tendons": {
-  "cables": [{"name": "tie", "EA": 2000, "diameter": 0.001, "damping": 0.002, "slack": 0.05, "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}, {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}]}],
-  "laws": [{"name": "catch", "body_a": "Wheel", "body_b": "Pallet", "sense": ">=", "period": 0.5235987755982988, "point": [0.03, 0, 0],
-            "profile": [[0, 0], [0.5185987755982988, 0.2], [0.5235987755982988, 0]]}],
-  "settings": {"step": 0.0001}
+ "drives": [
+  {
+   "body": "Wheel",
+   "type": "motor",
+   "stall_torque": 0.015,
+   "noload_speed": 1000,
+   "duty": [
+    [
+     0,
+     -1
+    ],
+    [
+     0.9,
+     -1
+    ]
+   ],
+   "stall_fraction": 0.05
+  },
+  {
+   "body": "Pallet",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     0.2,
+     0
+    ],
+    [
+     0.21,
+     0.3
+    ],
+    [
+     0.215,
+     0.3
+    ],
+    [
+     0.219,
+     0.18
+    ],
+    [
+     0.231,
+     0
+    ],
+    [
+     0.4,
+     0
+    ],
+    [
+     0.41,
+     0.3
+    ],
+    [
+     0.415,
+     0.3
+    ],
+    [
+     0.419,
+     0.18
+    ],
+    [
+     0.431,
+     0
+    ],
+    [
+     0.6,
+     0
+    ],
+    [
+     0.61,
+     0.3
+    ],
+    [
+     0.615,
+     0.3
+    ],
+    [
+     0.619,
+     0.18
+    ],
+    [
+     0.631,
+     0
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "laws": [
+  {
+   "name": "catch",
+   "body_a": "Wheel",
+   "body_b": "Pallet",
+   "sense": ">=",
+   "period": 0.5235987755982988,
+   "point": [
+    0.03,
+    0,
+    0
+   ],
+   "profile": [
+    [
+     0,
+     0
+    ],
+    [
+     0.5185987755982988,
+     0.2
+    ],
+    [
+     0.5235987755982988,
+     0
+    ]
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 0.9,
+  "output_rate": 1000
+ },
+ "solver": {
+  "step": 0.0001
  }
 }

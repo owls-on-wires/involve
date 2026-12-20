@@ -1,20 +1,22 @@
 {
- "involve_scene": 16,
- "mesh_deflection": 1e-06,
+ "involve_scene": 19,
  "bodies": [
-  {
-   "name": "Anchor",
-   "kind": "fixed",
-   "position": [
-    0,
-    0.5,
-    0
-   ]
-  },
   {
    "name": "Frame",
    "kind": "fixed",
    "mesh": "meshes/frame.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
    "guides": [
     {
      "kind": "face",
@@ -44,15 +46,17 @@
   {
    "name": "Cam",
    "kind": "driven",
+   "material": "default",
    "position": [
     0,
     0,
     0.1
    ],
-   "axis": [
-    0,
-    1,
-    0
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.05,
    "inertia": [
@@ -71,17 +75,29 @@
      0,
      1e-05
     ]
+   ],
+   "axis": [
+    0,
+    1,
+    0
    ]
   },
   {
    "name": "Gate",
    "kind": "hinge",
-   "axis": [
-    0,
-    1,
-    0
-   ],
    "mesh": "meshes/gate.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
    "mass": 0.5,
    "com": [
     0.025,
@@ -104,6 +120,11 @@
      0,
      1e-05
     ]
+   ],
+   "axis": [
+    0,
+    1,
+    0
    ],
    "guides": [
     {
@@ -145,7 +166,51 @@
      0.3,
      1.0
     ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "laws": [
+  {
+   "name": "cam",
+   "body_a": "Cam",
+   "body_b": "Gate",
+   "sense": "<=",
+   "interp": "linear",
+   "point": [
+    0.02,
+    0,
+    0
+   ],
+   "mu": 0.5,
+   "profile": [
+    [
+     0,
+     0
+    ],
+    [
+     0.5,
+     0
+    ],
+    [
+     1.0,
+     -0.1
+    ],
+    [
+     1.5,
+     -0.2
+    ]
    ]
+  }
+ ],
+ "contacts": [
+  {
+   "name": "seated",
+   "body_a": "Gate",
+   "guide_a": "nose",
+   "body_b": "Frame",
+   "guide_b": "seat",
+   "mu": 0.3
   }
  ],
  "scenario": {
@@ -155,85 +220,10 @@
    -9.81
   ],
   "duration": 0.3,
-  "output_rate": 100,
-  "contacts": [
-   {
-    "name": "seated",
-    "body_a": "Gate",
-    "guide_a": "nose",
-    "body_b": "Frame",
-    "guide_b": "seat",
-    "mu": 0.3
-   }
-  ]
+  "output_rate": 100
  },
  "solver": {
-  "mode": "tendon"
+  "step": 0.0005
  },
- "tendons": {
-  "cables": [
-   {
-    "name": "tie",
-    "EA": 2000,
-    "diameter": 0.001,
-    "slack": 0.05,
-    "nodes": [
-     {
-      "type": "end",
-      "body": "Frame",
-      "point": [
-       0,
-       0,
-       0.1
-      ]
-     },
-     {
-      "type": "end",
-      "body": "Anchor",
-      "point": [
-       0,
-       0,
-       0.1
-      ]
-     }
-    ]
-   }
-  ],
-  "laws": [
-   {
-    "name": "cam",
-    "body_a": "Cam",
-    "body_b": "Gate",
-    "sense": "<=",
-    "interp": "linear",
-    "point": [
-     0.02,
-     0,
-     0
-    ],
-    "mu": 0.5,
-    "profile": [
-     [
-      0,
-      0
-     ],
-     [
-      0.5,
-      0
-     ],
-     [
-      1.0,
-      -0.1
-     ],
-     [
-      1.5,
-      -0.2
-     ]
-    ]
-   }
-  ],
-  "settings": {
-   "step": 0.0005
-  }
- }
+ "mesh_deflection": 1e-06
 }

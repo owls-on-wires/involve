@@ -1,31 +1,179 @@
 {
-  "involve_scene": 17,
-  "bodies": [
-    {"name": "Beam", "kind": "fixed", "color": "#8a8f98",
-     "shape": {"type": "box", "size": [0.12, 0.012, 0.01],
-               "offset": {"position": [0, 0, 0.035]}}},
-    {"name": "Sheave", "kind": "fixed", "color": "#3a7bd5",
-     "shape": {"type": "cylinder", "radius": 0.019, "length": 0.008,
-               "offset": {"quaternion": [-0.7071068, 0, 0, 0.7071068]}}},
-    {"name": "Car", "kind": "slide", "position": [-0.02, 0, -0.3],
-     "axis": [0, 0, -1], "mass": 1.5, "color": "#c8553d",
-     "shape": {"type": "box", "size": [0.03, 0.03, 0.08]}},
-    {"name": "Counterweight", "kind": "slide", "position": [0.02, 0, -0.3],
-     "axis": [0, 0, 1], "mass": 1.2, "color": "#d9a400",
-     "shape": {"type": "cylinder", "radius": 0.008, "length": 0.08}}
-  ],
-  "scenario": {"duration": 0.3, "output_rate": 100},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "cord", "EA": 4000, "diameter": 0.002, "damping": 0.004,
-       "pretension": 13.08,
-       "nodes": [
-         {"type": "end", "body": "Car", "point": [0, 0, 0.04]},
-         {"type": "wrap", "body": "Sheave", "point": [0, 0, 0],
-          "axis": [0, 1, 0], "radius": 0.02},
-         {"type": "end", "body": "Counterweight", "point": [0, 0, 0.04]}
-       ]}
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Beam",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "color": "#8a8f98",
+   "shape": {
+    "type": "box",
+    "size": [
+     0.12,
+     0.012,
+     0.01
+    ],
+    "offset": {
+     "position": [
+      0,
+      0,
+      0.035
+     ]
+    }
+   }
+  },
+  {
+   "name": "Sheave",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "color": "#3a7bd5",
+   "shape": {
+    "type": "cylinder",
+    "radius": 0.019,
+    "length": 0.008,
+    "offset": {
+     "quaternion": [
+      -0.7071068,
+      0,
+      0,
+      0.7071068
+     ]
+    }
+   }
+  },
+  {
+   "name": "Car",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    -0.02,
+    0,
+    -0.3
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 1.5,
+   "axis": [
+    0,
+    0,
+    -1
+   ],
+   "color": "#c8553d",
+   "shape": {
+    "type": "box",
+    "size": [
+     0.03,
+     0.03,
+     0.08
     ]
+   }
+  },
+  {
+   "name": "Counterweight",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.02,
+    0,
+    -0.3
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 1.2,
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "color": "#d9a400",
+   "shape": {
+    "type": "cylinder",
+    "radius": 0.008,
+    "length": 0.08
+   }
   }
+ ],
+ "cords": [
+  {
+   "name": "cord",
+   "EA": 4000,
+   "diameter": 0.002,
+   "damping": 0.004,
+   "pretension": 13.08,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Car",
+     "point": [
+      0,
+      0,
+      0.04
+     ]
+    },
+    {
+     "type": "wrap",
+     "body": "Sheave",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "radius": 0.02
+    },
+    {
+     "type": "end",
+     "body": "Counterweight",
+     "point": [
+      0,
+      0,
+      0.04
+     ]
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 0.3,
+  "output_rate": 100
+ }
 }

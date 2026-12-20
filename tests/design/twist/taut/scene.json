@@ -1,14 +1,20 @@
 {
- "involve_scene": 6,
- "design_check": false,
+ "involve_scene": 19,
  "bodies": [
   {
    "name": "Ring",
    "kind": "hinge",
-   "axis": [
-    0,
-    0,
-    1
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.05,
    "inertia": [
@@ -27,22 +33,34 @@
      0,
      1e-05
     ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
    ]
   },
   {
    "name": "Load",
    "kind": "slide",
+   "material": "default",
    "position": [
     0,
     0,
     -0.1
    ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.2,
    "axis": [
     0,
     0,
     -1
-   ],
-   "mass": 0.2
+   ]
   }
  ],
  "drives": [
@@ -58,6 +76,45 @@
      0.6,
      0
     ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "cords": [
+  {
+   "name": "string",
+   "EA": 500,
+   "diameter": 0.0004,
+   "damping": 0.01,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Ring",
+     "point": [
+      0.005,
+      0,
+      0
+     ],
+     "twist": {
+      "radius": 0.005,
+      "turns": 3,
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "max_stretch": 1.5
+     }
+    },
+    {
+     "type": "end",
+     "body": "Load",
+     "point": [
+      0.005,
+      0,
+      0
+     ]
+    }
    ]
   }
  ],
@@ -71,49 +128,6 @@
   "output_rate": 100
  },
  "solver": {
-  "mode": "tendon"
- },
- "tendons": {
-  "cables": [
-   {
-    "name": "string",
-    "EA": 500,
-    "diameter": 0.0004,
-    "damping": 0.01,
-    "nodes": [
-     {
-      "type": "end",
-      "body": "Ring",
-      "point": [
-       0.005,
-       0,
-       0
-      ],
-      "twist": {
-       "radius": 0.005,
-       "turns": 3,
-       "axis": [
-        0,
-        0,
-        1
-       ],
-       "max_stretch": 1.5
-      }
-     },
-     {
-      "type": "end",
-      "body": "Load",
-      "point": [
-       0.005,
-       0,
-       0
-      ]
-     }
-    ]
-   }
-  ],
-  "settings": {
-   "step": 0.0001
-  }
+  "step": 0.0001
  }
 }

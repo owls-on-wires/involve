@@ -1,14 +1,20 @@
 {
- "involve_scene": 16,
- "mesh_deflection": 1e-05,
+ "involve_scene": 19,
  "bodies": [
   {
    "name": "Frame",
    "kind": "fixed",
+   "material": "default",
    "position": [
     0.0,
     0.0,
     0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "guides": [
     {
@@ -39,10 +45,17 @@
   {
    "name": "Can",
    "kind": "free",
+   "material": "default",
    "position": [
     -0.00551915850391075,
     0.0,
     0.16701584230676547
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.0598120033,
    "com": [
@@ -90,10 +103,17 @@
   {
    "name": "Trap",
    "kind": "hinge",
+   "material": "default",
    "position": [
     -0.0029887626494719843,
     0.0,
     0.13022457844127916
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.028812551894833296,
    "com": [
@@ -148,15 +168,70 @@
      "v1": 0.012
     }
    ]
+  }
+ ],
+ "springs": [
+  {
+   "name": "opener",
+   "joint": "Trap",
+   "stiffness": 0.012,
+   "damping": 0.0006,
+   "rest": 1.5207963267948967
+  }
+ ],
+ "forces": [
+  {
+   "name": "latch",
+   "kind": "magnet",
+   "body_a": "Trap",
+   "point_a": [
+    -0.0009190782105054532,
+    0.03,
+    -0.026156362423757892
+   ],
+   "point_b": [
+    -0.003710086644390229,
+    0.03,
+    0.10403832839102654
+   ],
+   "F0": 3.0,
+   "g0": 0.001
   },
   {
-   "name": "Post",
-   "kind": "fixed",
-   "position": [
-    0.0,
-    0.2,
-    0.3
-   ]
+   "name": "seat",
+   "kind": "bumper",
+   "body_a": "Trap",
+   "point_a": [
+    0.0002764268492833413,
+    0.03,
+    -0.018246193800269553
+   ],
+   "point_b": [
+    0.005197832823299695,
+    0.03,
+    0.11078287958122081
+   ],
+   "stiffness": 20000.0,
+   "damping": 2.0,
+   "preload": 1.640841037949953
+  }
+ ],
+ "contacts": [
+  {
+   "name": "shelf",
+   "body_a": "Can",
+   "guide_a": "band",
+   "body_b": "Frame",
+   "guide_b": "shelf",
+   "mu": 0.3
+  },
+  {
+   "name": "trap",
+   "body_a": "Can",
+   "guide_a": "band",
+   "body_b": "Trap",
+   "guide_b": "plate",
+   "mu": 0.3
   }
  ],
  "scenario": {
@@ -166,103 +241,7 @@
    -9.81
   ],
   "duration": 0.2,
-  "output_rate": 200,
-  "contacts": [
-   {
-    "name": "shelf",
-    "body_a": "Can",
-    "guide_a": "band",
-    "body_b": "Frame",
-    "guide_b": "shelf",
-    "mu": 0.3
-   },
-   {
-    "name": "trap",
-    "body_a": "Can",
-    "guide_a": "band",
-    "body_b": "Trap",
-    "guide_b": "plate",
-    "mu": 0.3
-   }
-  ]
+  "output_rate": 200
  },
- "solver": {
-  "mode": "tendon"
- },
- "tendons": {
-  "cables": [
-   {
-    "name": "tie",
-    "EA": 3.0,
-    "diameter": 0.0015,
-    "pretension": 0.3,
-    "nodes": [
-     {
-      "type": "end",
-      "body": "Frame",
-      "point": [
-       -0.2,
-       0.2,
-       0.3
-      ]
-     },
-     {
-      "type": "end",
-      "body": "Post",
-      "point": [
-       0.0,
-       0.0,
-       0.0
-      ]
-     }
-    ]
-   }
-  ],
-  "forces": [
-   {
-    "name": "latch",
-    "kind": "magnet",
-    "body_a": "Trap",
-    "point_a": [
-     -0.0009190782105054532,
-     0.03,
-     -0.026156362423757892
-    ],
-    "point_b": [
-     -0.003710086644390229,
-     0.03,
-     0.10403832839102654
-    ],
-    "F0": 3.0,
-    "g0": 0.001
-   },
-   {
-    "name": "seat",
-    "kind": "bumper",
-    "body_a": "Trap",
-    "point_a": [
-     0.0002764268492833413,
-     0.03,
-     -0.018246193800269553
-    ],
-    "point_b": [
-     0.005197832823299695,
-     0.03,
-     0.11078287958122081
-    ],
-    "stiffness": 20000.0,
-    "damping": 2.0,
-    "preload": 1.640841037949953
-   }
-  ],
-  "springs": [
-   {
-    "name": "opener",
-    "joint": "Trap",
-    "stiffness": 0.012,
-    "damping": 0.0006,
-    "rest": 1.5207963267948967
-   }
-  ]
- }
+ "mesh_deflection": 1e-05
 }

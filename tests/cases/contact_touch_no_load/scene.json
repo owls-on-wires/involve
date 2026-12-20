@@ -1,32 +1,20 @@
 {
- "involve_scene": 17,
- "mesh_deflection": 1e-06,
+ "involve_scene": 19,
  "bodies": [
-  {
-   "name": "Frame",
-   "kind": "fixed"
-  },
-  {
-   "name": "Anchor",
-   "kind": "fixed",
-   "position": [
-    0.1,
-    0.1,
-    0
-   ]
-  },
   {
    "name": "Pinion",
    "kind": "hinge",
+   "material": "default",
    "position": [
     0,
     0,
     0.03
    ],
-   "axis": [
-    0,
-    0,
-    1
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.00416,
    "com": [
@@ -50,20 +38,27 @@
      0,
      2.29e-07
     ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
    ]
   },
   {
    "name": "JawA",
    "kind": "slide",
+   "material": "default",
    "position": [
     0,
     0.01,
     0.03
    ],
-   "axis": [
-    1,
-    0,
-    0
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.00524,
    "com": [
@@ -87,6 +82,11 @@
      0,
      1.73e-06
     ]
+   ],
+   "axis": [
+    1,
+    0,
+    0
    ],
    "guides": [
     {
@@ -118,15 +118,17 @@
   {
    "name": "JawB",
    "kind": "slide",
+   "material": "default",
    "position": [
     0,
     -0.01,
     0.03
    ],
-   "axis": [
-    1,
-    0,
-    0
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.00524,
    "com": [
@@ -150,6 +152,11 @@
      0,
      1.73e-06
     ]
+   ],
+   "axis": [
+    1,
+    0,
+    0
    ],
    "guides": [
     {
@@ -181,15 +188,17 @@
   {
    "name": "Part",
    "kind": "slide",
+   "material": "default",
    "position": [
     0.002,
     0,
     0.03
    ],
-   "axis": [
-    1,
-    0,
-    0
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.00286,
    "com": [
@@ -213,6 +222,11 @@
      0,
      1.56e-07
     ]
+   ],
+   "axis": [
+    1,
+    0,
+    0
    ],
    "guides": [
     {
@@ -270,13 +284,6 @@
    "type": "motor",
    "stall_torque": 0.2,
    "noload_speed": 3,
-   "torque_limit": 0.12,
-   "current": {
-    "i0": 0.05,
-    "i_stall": 0.8,
-    "limit": 0.45
-   },
-   "stall_window": 0.15,
    "duty": [
     [
      0,
@@ -294,7 +301,43 @@
      0.7,
      1
     ]
-   ]
+   ],
+   "torque_limit": 0.12,
+   "current": {
+    "i0": 0.05,
+    "i_stall": 0.8,
+    "limit": 0.45
+   },
+   "stall_window": 0.15,
+   "stall_fraction": 0.05
+  }
+ ],
+ "couplings": [
+  {
+   "name": "rackA",
+   "body_a": "Pinion",
+   "body_b": "JawA",
+   "pitch_radius_a": 0.01,
+   "efficiency": 0.9,
+   "backlash": 0.0004
+  },
+  {
+   "name": "rackB",
+   "body_a": "Pinion",
+   "body_b": "JawB",
+   "pitch_radius_a": 0.01,
+   "efficiency": 0.9,
+   "backlash": 0.0004
+  }
+ ],
+ "contacts": [
+  {
+   "name": "gripA",
+   "body_a": "JawA",
+   "guide_a": "padA",
+   "body_b": "Part",
+   "guide_b": "faceA",
+   "mu": 0.4
   }
  ],
  "scenario": {
@@ -304,67 +347,7 @@
    -9.81
   ],
   "duration": 0.32,
-  "output_rate": 1000,
-  "contacts": [
-   {
-    "name": "gripA",
-    "body_a": "JawA",
-    "guide_a": "padA",
-    "body_b": "Part",
-    "guide_b": "faceA",
-    "mu": 0.4
-   }
-  ]
+  "output_rate": 1000
  },
- "solver": {
-  "mode": "tendon"
- },
- "tendons": {
-  "cables": [
-   {
-    "name": "stay",
-    "EA": 2000,
-    "diameter": 0.001,
-    "slack": 0.05,
-    "nodes": [
-     {
-      "type": "end",
-      "body": "Frame",
-      "point": [
-       0.1,
-       0,
-       0
-      ]
-     },
-     {
-      "type": "end",
-      "body": "Anchor",
-      "point": [
-       0,
-       0,
-       0
-      ]
-     }
-    ]
-   }
-  ],
-  "couplings": [
-   {
-    "name": "rackA",
-    "body_a": "Pinion",
-    "body_b": "JawA",
-    "pitch_radius_a": 0.01,
-    "efficiency": 0.9,
-    "backlash": 0.0004
-   },
-   {
-    "name": "rackB",
-    "body_a": "Pinion",
-    "body_b": "JawB",
-    "pitch_radius_a": 0.01,
-    "efficiency": 0.9,
-    "backlash": 0.0004
-   }
-  ]
- }
+ "mesh_deflection": 1e-06
 }

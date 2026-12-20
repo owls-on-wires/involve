@@ -1,22 +1,107 @@
 {
- "involve_scene": 3,
- "friction": [["cord", "post", 0.3]],
- "bodies": [
-  {"name": "Post", "kind": "fixed", "material": "post"},
-  {"name": "Weight", "kind": "slide", "position": [0.03, 0, -0.15], "axis": [0.6, 0, -0.8], "mass": 0.2}
+ "involve_scene": 19,
+ "friction": [
+  [
+   "cord",
+   "post",
+   0.3
+  ]
  ],
- "scenario": {"gravity": [0, 0, -9.81], "duration": 0.3, "output_rate": 1000},
- "solver": {"mode": "tendon"},
- "tendons": {
-  "cables": [
-   {"name": "line", "EA": 2000, "diameter": 0.001, "material": "cord", "damping": 0.002, "slack": 0.02,
-    "nodes": [
-     {"type": "end", "body": "Post", "point": [-0.1, 0, 0]},
-     {"type": "via", "body": "Post", "point": [0, 0, 0]},
-     {"type": "end", "body": "Weight", "point": [0, 0, 0]}
-    ]}
+ "bodies": [
+  {
+   "name": "Post",
+   "kind": "fixed",
+   "material": "post",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Weight",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.03,
+    0,
+    -0.15
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.2,
+   "axis": [
+    0.6,
+    0,
+    -0.8
+   ]
+  }
+ ],
+ "cords": [
+  {
+   "name": "line",
+   "EA": 2000,
+   "diameter": 0.001,
+   "material": "cord",
+   "damping": 0.002,
+   "slack": 0.02,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Post",
+     "point": [
+      -0.1,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "via",
+     "body": "Post",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Weight",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "joints": [
+  {
+   "body": "Weight",
+   "mu": 0.2
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
   ],
-  "joints": [{"body": "Weight", "mu": 0.2}],
-  "settings": {"step": 0.0001}
+  "duration": 0.3,
+  "output_rate": 1000
+ },
+ "solver": {
+  "step": 0.0001
  }
 }

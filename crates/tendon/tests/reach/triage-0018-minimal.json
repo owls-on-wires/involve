@@ -1,32 +1,52 @@
 {
- "involve_scene": 16,
- "mesh_deflection": 2e-05,
+ "involve_scene": 19,
  "bodies": [
   {
    "name": "Frame",
-   "kind": "fixed"
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
   },
   {
    "name": "Anchor",
    "kind": "fixed",
+   "material": "default",
    "position": [
     0.15,
     0.08,
     -0.1
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ]
   },
   {
    "name": "Crank",
    "kind": "hinge",
+   "material": "default",
    "position": [
     0.12,
     0,
     0
    ],
-   "axis": [
-    0,
-    1,
-    0
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.0112786,
    "com": [
@@ -50,20 +70,27 @@
      0.0,
      2.38863e-06
     ]
-   ]
-  },
-  {
-   "name": "Hub",
-   "kind": "hinge",
-   "position": [
-    0,
-    0,
-    0
    ],
    "axis": [
     0,
     1,
     0
+   ]
+  },
+  {
+   "name": "Hub",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.00266457,
    "com": [
@@ -87,20 +114,27 @@
      0.0,
      8.41007e-08
     ]
-   ]
-  },
-  {
-   "name": "Wheel",
-   "kind": "hinge",
-   "position": [
-    0,
-    0,
-    0
    ],
    "axis": [
     0,
     1,
     0
+   ]
+  },
+  {
+   "name": "Wheel",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.0726207,
    "com": [
@@ -125,6 +159,11 @@
      0.000199077
     ]
    ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
    "guides": [
     {
      "kind": "cylinder",
@@ -148,15 +187,17 @@
   {
    "name": "Bike",
    "kind": "slide",
+   "material": "default",
    "position": [
     0,
     0.06,
     0.085
    ],
-   "axis": [
-    1,
-    0,
-    0
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.8,
    "com": [
@@ -180,20 +221,27 @@
      0.0,
      0.0012
     ]
-   ]
-  },
-  {
-   "name": "Shoe",
-   "kind": "slide",
-   "position": [
-    -0.08600000000000001,
-    0.015,
-    0
    ],
    "axis": [
     1,
     0,
     0
+   ]
+  },
+  {
+   "name": "Shoe",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    -0.08600000000000001,
+    0.015,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.0035712,
    "com": [
@@ -217,6 +265,11 @@
      0.0,
      7.26144e-08
     ]
+   ],
+   "axis": [
+    1,
+    0,
+    0
    ],
    "guides": [
     {
@@ -247,15 +300,17 @@
   {
    "name": "Odometer",
    "kind": "hinge",
+   "material": "default",
    "position": [
     0.05,
     0.04,
     -0.05
    ],
-   "axis": [
-    0,
-    1,
-    0
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.00224385,
    "com": [
@@ -279,6 +334,11 @@
      0.0,
      8.37704e-08
     ]
+   ],
+   "axis": [
+    0,
+    1,
+    0
    ]
   }
  ],
@@ -2307,7 +2367,198 @@
      3.0,
      8.0
     ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "cords": [
+  {
+   "name": "chain",
+   "closed": true,
+   "EA": 20000,
+   "diameter": 0.003,
+   "damping": 0.005,
+   "pretension": 15.0,
+   "nodes": [
+    {
+     "type": "wrap",
+     "body": "Crank",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "radius": 0.024,
+     "teeth": true
+    },
+    {
+     "type": "wrap",
+     "body": "Hub",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "radius": 0.01,
+     "teeth": true
+    }
    ]
+  }
+ ],
+ "joints": [
+  {
+   "body": "Bike",
+   "drag": 0.4
+  },
+  {
+   "body": "Wheel",
+   "drag": 0.002
+  },
+  {
+   "body": "Hub",
+   "drag": 0.001
+  },
+  {
+   "body": "Odometer",
+   "drag": 0.0005
+  }
+ ],
+ "springs": [
+  {
+   "name": "shoe_return",
+   "joint": "Shoe",
+   "stiffness": 200.0,
+   "damping": 0.0
+  }
+ ],
+ "couplings": [
+  {
+   "name": "road",
+   "body_a": "Wheel",
+   "body_b": "Bike",
+   "pitch_radius_a": 0.085
+  },
+  {
+   "name": "odo",
+   "body_a": "Wheel",
+   "body_b": "Odometer",
+   "ratio": 0.1
+  }
+ ],
+ "laws": [
+  {
+   "name": "freewheel",
+   "body_a": "Hub",
+   "body_b": "Wheel",
+   "sense": ">=",
+   "profile": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     1.0,
+     1.0
+    ]
+   ]
+  }
+ ],
+ "forces": [
+  {
+   "name": "shoe_damper",
+   "kind": "damper",
+   "body_a": "Shoe",
+   "point_a": [
+    -0.01,
+    0,
+    0
+   ],
+   "point_b": [
+    -0.2,
+    0.015,
+    0
+   ],
+   "damping": 3.0
+  }
+ ],
+ "loads": [
+  {
+   "body": "Bike",
+   "force": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     2.3,
+     0,
+     0,
+     0
+    ],
+    [
+     2.4,
+     -1.0,
+     0,
+     0
+    ],
+    [
+     3.0,
+     -1.0,
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "body": "Shoe",
+   "force": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     2.5,
+     0,
+     0,
+     0
+    ],
+    [
+     2.52,
+     6.0,
+     0,
+     0
+    ],
+    [
+     3.0,
+     6.0,
+     0,
+     0
+    ]
+   ]
+  }
+ ],
+ "contacts": [
+  {
+   "name": "brake",
+   "body_a": "Wheel",
+   "guide_a": "tread",
+   "body_b": "Shoe",
+   "guide_b": "pad",
+   "mu": 0.6
   }
  ],
  "scenario": {
@@ -2317,204 +2568,10 @@
    -9.81
   ],
   "duration": 3.0,
-  "output_rate": 1000,
-  "loads": [
-   {
-    "body": "Bike",
-    "force": [
-     [
-      0,
-      0,
-      0,
-      0
-     ],
-     [
-      2.3,
-      0,
-      0,
-      0
-     ],
-     [
-      2.4,
-      -1.0,
-      0,
-      0
-     ],
-     [
-      3.0,
-      -1.0,
-      0,
-      0
-     ]
-    ]
-   },
-   {
-    "body": "Shoe",
-    "force": [
-     [
-      0,
-      0,
-      0,
-      0
-     ],
-     [
-      2.5,
-      0,
-      0,
-      0
-     ],
-     [
-      2.52,
-      6.0,
-      0,
-      0
-     ],
-     [
-      3.0,
-      6.0,
-      0,
-      0
-     ]
-    ]
-   }
-  ],
-  "contacts": [
-   {
-    "name": "brake",
-    "body_a": "Wheel",
-    "guide_a": "tread",
-    "body_b": "Shoe",
-    "guide_b": "pad",
-    "mu": 0.6
-   }
-  ]
+  "output_rate": 1000
  },
  "solver": {
-  "mode": "tendon"
+  "newton_tol": 1e-12
  },
- "tendons": {
-  "settings": {
-   "newton_tol": 1e-12
-  },
-  "cables": [
-   {
-    "name": "chain",
-    "closed": true,
-    "EA": 20000,
-    "diameter": 0.003,
-    "damping": 0.005,
-    "pretension": 15.0,
-    "nodes": [
-     {
-      "type": "wrap",
-      "body": "Crank",
-      "point": [
-       0,
-       0,
-       0
-      ],
-      "axis": [
-       0,
-       1,
-       0
-      ],
-      "radius": 0.024,
-      "teeth": true
-     },
-     {
-      "type": "wrap",
-      "body": "Hub",
-      "point": [
-       0,
-       0,
-       0
-      ],
-      "axis": [
-       0,
-       1,
-       0
-      ],
-      "radius": 0.01,
-      "teeth": true
-     }
-    ]
-   }
-  ],
-  "joints": [
-   {
-    "body": "Bike",
-    "drag": 0.4
-   },
-   {
-    "body": "Wheel",
-    "drag": 0.002
-   },
-   {
-    "body": "Hub",
-    "drag": 0.001
-   },
-   {
-    "body": "Odometer",
-    "drag": 0.0005
-   }
-  ],
-  "springs": [
-   {
-    "name": "shoe_return",
-    "joint": "Shoe",
-    "stiffness": 200.0,
-    "damping": 0.0
-   }
-  ],
-  "couplings": [
-   {
-    "name": "road",
-    "body_a": "Wheel",
-    "body_b": "Bike",
-    "pitch_radius_a": 0.085
-   },
-   {
-    "name": "odo",
-    "body_a": "Wheel",
-    "body_b": "Odometer",
-    "ratio": 0.1
-   }
-  ],
-  "laws": [
-   {
-    "name": "freewheel",
-    "body_a": "Hub",
-    "body_b": "Wheel",
-    "sense": ">=",
-    "profile": [
-     [
-      0.0,
-      0.0
-     ],
-     [
-      1.0,
-      1.0
-     ]
-    ]
-   }
-  ],
-  "forces": [
-   {
-    "name": "shoe_damper",
-    "kind": "damper",
-    "body_a": "Shoe",
-    "point_a": [
-     -0.01,
-     0,
-     0
-    ],
-    "point_b": [
-     -0.2,
-     0.015,
-     0
-    ],
-    "damping": 3.0
-   }
-  ]
- }
+ "mesh_deflection": 2e-05
 }

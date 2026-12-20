@@ -1,23 +1,20 @@
 {
- "involve_scene": 17,
- "mesh_deflection": 1e-06,
+ "involve_scene": 19,
  "bodies": [
-  {
-   "name": "Frame",
-   "kind": "fixed"
-  },
   {
    "name": "Hand",
    "kind": "driven",
+   "material": "default",
    "position": [
     0,
     0,
     0
    ],
-   "axis": [
-    1,
-    0,
-    0
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.0012096,
    "com": [
@@ -41,20 +38,27 @@
      0,
      6.169e-08
     ]
-   ]
-  },
-  {
-   "name": "Plug",
-   "kind": "hinge",
-   "position": [
-    0,
-    0,
-    0
    ],
    "axis": [
     1,
     0,
     0
+   ]
+  },
+  {
+   "name": "Plug",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.015381,
    "com": [
@@ -78,6 +82,11 @@
      0,
      4.666e-07
     ]
+   ],
+   "axis": [
+    1,
+    0,
+    0
    ],
    "guides": [
     {
@@ -108,15 +117,17 @@
   {
    "name": "Pin3",
    "kind": "slide",
+   "material": "default",
    "position": [
     0.012,
     0,
     0.003
    ],
-   "axis": [
-    0,
-    0,
-    1
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.00058752,
    "com": [
@@ -140,6 +151,11 @@
      0,
      5.64e-10
     ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
    ],
    "guides": [
     {
@@ -189,7 +205,132 @@
      1.6,
      0.6
     ]
-   ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "springs": [
+  {
+   "name": "bow",
+   "body_a": "Hand",
+   "point_a": [
+    -0.004,
+    0,
+    0.01
+   ],
+   "body_b": "Plug",
+   "point_b": [
+    -0.004,
+    0.005,
+    0.01
+   ],
+   "stiffness": 1000,
+   "damping": 0.05,
+   "rest_length": 0.005,
+   "diameter": 0.0119,
+   "wire_diameter": 0.0008,
+   "turns": 3
+  },
+  {
+   "name": "pin3_spring",
+   "joint": "Pin3",
+   "stiffness": 100,
+   "damping": 0.01,
+   "rest": -0.003,
+   "diameter": 0.0026,
+   "wire_diameter": 0.0002,
+   "turns": 11.4
+  }
+ ],
+ "laws": [
+  {
+   "name": "bitting3",
+   "body_a": "Plug",
+   "body_b": "Pin3",
+   "profile": [
+    [
+     -0.3,
+     0.0
+    ],
+    [
+     -0.1,
+     0.0
+    ],
+    [
+     -0.05,
+     0.0
+    ],
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.05,
+     1.2841797e-05
+    ],
+    [
+     0.1,
+     8.28125e-05
+    ],
+    [
+     0.15,
+     0.000220166016
+    ],
+    [
+     0.2,
+     0.0004
+    ],
+    [
+     0.25,
+     0.000579833984
+    ],
+    [
+     0.3,
+     0.0007171875
+    ],
+    [
+     0.35,
+     0.000787158203
+    ],
+    [
+     0.4,
+     0.0008
+    ],
+    [
+     0.45,
+     0.0008
+    ],
+    [
+     0.5,
+     0.0008
+    ],
+    [
+     0.7,
+     0.0008
+    ],
+    [
+     1.0,
+     0.0008
+    ]
+   ],
+   "sense": ">=",
+   "interp": "spline",
+   "point": [
+    0,
+    0,
+    0
+   ],
+   "mu": 0.3
+  }
+ ],
+ "contacts": [
+  {
+   "name": "block",
+   "body_a": "Pin3",
+   "guide_a": "shoulder",
+   "body_b": "Plug",
+   "guide_b": "shear",
+   "mu": 0.0
   }
  ],
  "scenario": {
@@ -199,163 +340,7 @@
    -9.81
   ],
   "duration": 1.6,
-  "output_rate": 1000,
-  "contacts": [
-   {
-    "name": "block",
-    "body_a": "Pin3",
-    "guide_a": "shoulder",
-    "body_b": "Plug",
-    "guide_b": "shear",
-    "mu": 0.0
-   }
-  ]
+  "output_rate": 1000
  },
- "solver": {
-  "mode": "tendon"
- },
- "tendons": {
-  "cables": [
-   {
-    "name": "tie",
-    "EA": 2000,
-    "diameter": 0.001,
-    "slack": 0.05,
-    "nodes": [
-     {
-      "type": "end",
-      "body": "Frame",
-      "point": [
-       0.0,
-       0.0,
-       0.02
-      ]
-     },
-     {
-      "type": "end",
-      "body": "Frame",
-      "point": [
-       0.0,
-       0.01,
-       0.02
-      ]
-     }
-    ]
-   }
-  ],
-  "springs": [
-   {
-    "name": "bow",
-    "body_a": "Hand",
-    "point_a": [
-     -0.004,
-     0,
-     0.01
-    ],
-    "body_b": "Plug",
-    "point_b": [
-     -0.004,
-     0.005,
-     0.01
-    ],
-    "stiffness": 1000,
-    "damping": 0.05,
-    "rest_length": 0.005,
-    "diameter": 0.0119,
-    "wire_diameter": 0.0008,
-    "turns": 3
-   },
-   {
-    "name": "pin3_spring",
-    "joint": "Pin3",
-    "stiffness": 100,
-    "damping": 0.01,
-    "rest": -0.003,
-    "diameter": 0.0026,
-    "wire_diameter": 0.0002,
-    "turns": 11.4
-   }
-  ],
-  "laws": [
-   {
-    "name": "bitting3",
-    "body_a": "Plug",
-    "body_b": "Pin3",
-    "profile": [
-     [
-      -0.3,
-      0.0
-     ],
-     [
-      -0.1,
-      0.0
-     ],
-     [
-      -0.05,
-      0.0
-     ],
-     [
-      0.0,
-      0.0
-     ],
-     [
-      0.05,
-      1.2841797e-05
-     ],
-     [
-      0.1,
-      8.28125e-05
-     ],
-     [
-      0.15,
-      0.000220166016
-     ],
-     [
-      0.2,
-      0.0004
-     ],
-     [
-      0.25,
-      0.000579833984
-     ],
-     [
-      0.3,
-      0.0007171875
-     ],
-     [
-      0.35,
-      0.000787158203
-     ],
-     [
-      0.4,
-      0.0008
-     ],
-     [
-      0.45,
-      0.0008
-     ],
-     [
-      0.5,
-      0.0008
-     ],
-     [
-      0.7,
-      0.0008
-     ],
-     [
-      1.0,
-      0.0008
-     ]
-    ],
-    "sense": ">=",
-    "interp": "spline",
-    "point": [
-     0,
-     0,
-     0
-    ],
-    "mu": 0.3
-   }
-  ]
- }
+ "mesh_deflection": 1e-06
 }

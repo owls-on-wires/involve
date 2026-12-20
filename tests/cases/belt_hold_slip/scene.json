@@ -1,5 +1,5 @@
 {
- "involve_scene": 16,
+ "involve_scene": 19,
  "friction": [
   [
    "belt",
@@ -11,23 +11,35 @@
   {
    "name": "Frame",
    "kind": "fixed",
-   "material": "steel"
+   "material": "steel",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
   },
   {
    "name": "Motor",
    "kind": "hinge",
+   "material": "steel",
    "position": [
     0,
     0,
     0
    ],
-   "axis": [
-    0,
-    0,
-    1
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.02,
-   "material": "steel",
    "inertia": [
     [
      5e-06,
@@ -44,6 +56,11 @@
      0,
      5e-06
     ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
    ]
   }
  ],
@@ -62,6 +79,50 @@
      2,
      1
     ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "cords": [
+  {
+   "name": "belt",
+   "closed": true,
+   "EA": 2000,
+   "diameter": 0.003,
+   "material": "belt",
+   "damping": 0.04,
+   "pretension": 10,
+   "nodes": [
+    {
+     "type": "wrap",
+     "body": "Motor",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "radius": 0.02
+    },
+    {
+     "type": "wrap",
+     "body": "Frame",
+     "point": [
+      0.2,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "radius": 0.04
+    }
    ]
   }
  ],
@@ -73,53 +134,5 @@
   ],
   "duration": 2,
   "output_rate": 1000
- },
- "solver": {
-  "mode": "tendon"
- },
- "tendons": {
-  "cables": [
-   {
-    "name": "belt",
-    "closed": true,
-    "EA": 2000,
-    "diameter": 0.003,
-    "material": "belt",
-    "damping": 0.04,
-    "pretension": 10,
-    "nodes": [
-     {
-      "type": "wrap",
-      "body": "Motor",
-      "point": [
-       0,
-       0,
-       0
-      ],
-      "axis": [
-       0,
-       0,
-       1
-      ],
-      "radius": 0.02
-     },
-     {
-      "type": "wrap",
-      "body": "Frame",
-      "point": [
-       0.2,
-       0,
-       0
-      ],
-      "axis": [
-       0,
-       0,
-       1
-      ],
-      "radius": 0.04
-     }
-    ]
-   }
-  ]
  }
 }

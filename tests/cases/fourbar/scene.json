@@ -1,20 +1,189 @@
 {
- "involve_scene": 3,
+ "involve_scene": 19,
  "bodies": [
-  {"name": "Frame", "kind": "fixed"},
-  {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
-  {"name": "Crank", "kind": "driven", "axis": [0, -1, 0], "mass": 0.01, "com": [0.01, 0, 0], "inertia": [[3.333333333333334e-07, 0, 0], [0, 3.333333333333334e-07, 0], [0, 0, 3.333333333333334e-07]]},
-  {"name": "Coupler", "kind": "hinge", "parent": "Crank", "position": [0.02, 0.0, 0.0], "axis": [0, -1, 0], "mass": 0.02, "com": [0.024999999999999994, 0, 0.024494897427831785], "inertia": [[8.16666666666667e-06, 0, 0], [0, 8.16666666666667e-06, 0], [0, 0, 8.16666666666667e-06]]},
-  {"name": "Rocker", "kind": "hinge", "position": [0.06, 0, 0], "axis": [0, -1, 0], "mass": 0.015, "com": [0.0049999999999999975, 0, 0.024494897427831785], "inertia": [[3.125e-06, 0, 0], [0, 3.125e-06, 0], [0, 0, 3.125e-06]]}
+  {
+   "name": "Crank",
+   "kind": "driven",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "com": [
+    0.01,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     3.333333333333334e-07,
+     0,
+     0
+    ],
+    [
+     0,
+     3.333333333333334e-07,
+     0
+    ],
+    [
+     0,
+     0,
+     3.333333333333334e-07
+    ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ]
+  },
+  {
+   "name": "Coupler",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.02,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "com": [
+    0.024999999999999994,
+    0,
+    0.024494897427831785
+   ],
+   "inertia": [
+    [
+     8.16666666666667e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     8.16666666666667e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     8.16666666666667e-06
+    ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ],
+   "parent": "Crank"
+  },
+  {
+   "name": "Rocker",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.06,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.015,
+   "com": [
+    0.0049999999999999975,
+    0,
+    0.024494897427831785
+   ],
+   "inertia": [
+    [
+     3.125e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     3.125e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     3.125e-06
+    ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ]
+  }
  ],
- "drives": [{"body": "Crank", "type": "angle", "angle": [[0, 0], [2, 6.283185307179586]]}],
- "scenario": {"gravity": [0, 0, -9.81], "duration": 2, "output_rate": 100},
- "solver": {"mode": "tendon"},
- "tendons": {
-  "cables": [{"name": "tie", "EA": 2000, "diameter": 0.001, "damping": 0.002, "slack": 0.05, "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}, {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}]}],
-  "pins": [
-   {"name": "coupler_rocker", "body_a": "Coupler", "point_a": [0.04999999999999999, 0.0, 0.04898979485566357], "body_b": "Rocker", "point_b": [0.009999999999999995, 0.0, 0.04898979485566357], "axis": [0, -1, 0]}
+ "drives": [
+  {
+   "body": "Crank",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     2,
+     6.283185307179586
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "pins": [
+  {
+   "name": "coupler_rocker",
+   "body_a": "Coupler",
+   "point_a": [
+    0.04999999999999999,
+    0.0,
+    0.04898979485566357
+   ],
+   "body_b": "Rocker",
+   "point_b": [
+    0.009999999999999995,
+    0.0,
+    0.04898979485566357
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
   ],
-  "settings": {"step": 0.0005}
+  "duration": 2,
+  "output_rate": 100
+ },
+ "solver": {
+  "step": 0.0005
  }
 }

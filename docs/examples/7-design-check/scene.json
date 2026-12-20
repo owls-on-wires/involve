@@ -1,30 +1,134 @@
 {
-  "involve_scene": 3,
-  "design_check": true,
-  "acknowledged": [
-    {"region": "bend_radius:lift/node 1",
-     "reason": "a test rig: the cord is replaced after each run"}
-  ],
-  "bodies": [
-    {"name": "Sheave", "kind": "fixed", "position": [0, 0, 0.3]},
-    {"name": "Hand", "kind": "slide", "position": [-0.004, 0, 0],
-     "axis": [0, 0, -1], "mass": 0.1},
-    {"name": "Weight", "kind": "slide", "position": [0.004, 0, 0],
-     "axis": [0, 0, -1], "mass": 0.5}
-  ],
-  "drives": [{"body": "Hand", "type": "velocity", "velocity": 0.1}],
-  "scenario": {"duration": 1.0, "output_rate": 100},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "lift", "EA": 2000, "diameter": 0.001, "damping": 0.004,
-       "pretension": 4.905, "min_bend_radius": 0.006,
-       "nodes": [
-         {"type": "end", "body": "Hand", "point": [0, 0, 0]},
-         {"type": "wrap", "body": "Sheave", "point": [0, 0, 0],
-          "axis": [0, 1, 0], "radius": 0.004},
-         {"type": "end", "body": "Weight", "point": [0, 0, 0]}
-       ]}
-    ]
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Sheave",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0.3
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Hand",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    -0.004,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "name": "Weight",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.004,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.5,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
   }
+ ],
+ "drives": [
+  {
+   "body": "Hand",
+   "type": "velocity",
+   "velocity": 0.1,
+   "stall_fraction": 0.05
+  }
+ ],
+ "cords": [
+  {
+   "name": "lift",
+   "EA": 2000,
+   "diameter": 0.001,
+   "damping": 0.004,
+   "pretension": 4.905,
+   "min_bend_radius": 0.006,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Hand",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "wrap",
+     "body": "Sheave",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "radius": 0.004
+    },
+    {
+     "type": "end",
+     "body": "Weight",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 1.0,
+  "output_rate": 100
+ },
+ "design_check": true,
+ "acknowledged": [
+  {
+   "region": "bend_radius:lift/node 1",
+   "reason": "a test rig: the cord is replaced after each run"
+  }
+ ]
 }

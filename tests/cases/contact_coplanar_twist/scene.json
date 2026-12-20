@@ -1,10 +1,21 @@
 {
- "involve_scene": 16,
- "mesh_deflection": 1e-06,
+ "involve_scene": 19,
  "bodies": [
   {
    "name": "Frame",
    "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
    "guides": [
     {
      "kind": "face",
@@ -34,10 +45,17 @@
   {
    "name": "Tote",
    "kind": "free",
+   "material": "default",
    "position": [
     0.0,
     0.0,
     0.015
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.4,
    "com": [
@@ -158,6 +176,110 @@
    ]
   }
  ],
+ "loads": [
+  {
+   "body": "Tote",
+   "point": [
+    0,
+    0.02,
+    0
+   ],
+   "force": [
+    [
+     0,
+     0.2,
+     0,
+     0
+    ],
+    [
+     0.2,
+     0.2,
+     0,
+     0
+    ],
+    [
+     0.21,
+     1.5,
+     0,
+     0
+    ],
+    [
+     1,
+     1.5,
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "body": "Tote",
+   "point": [
+    0,
+    -0.02,
+    0
+   ],
+   "force": [
+    [
+     0,
+     -0.2,
+     0,
+     0
+    ],
+    [
+     0.2,
+     -0.2,
+     0,
+     0
+    ],
+    [
+     0.21,
+     -1.5,
+     0,
+     0
+    ],
+    [
+     1,
+     -1.5,
+     0,
+     0
+    ]
+   ]
+  }
+ ],
+ "contacts": [
+  {
+   "name": "tote_c1",
+   "body_a": "Tote",
+   "guide_a": "c1",
+   "body_b": "Frame",
+   "guide_b": "deck",
+   "mu": 0.25
+  },
+  {
+   "name": "tote_c2",
+   "body_a": "Tote",
+   "guide_a": "c2",
+   "body_b": "Frame",
+   "guide_b": "deck",
+   "mu": 0.25
+  },
+  {
+   "name": "tote_c3",
+   "body_a": "Tote",
+   "guide_a": "c3",
+   "body_b": "Frame",
+   "guide_b": "deck",
+   "mu": 0.25
+  },
+  {
+   "name": "tote_c4",
+   "body_a": "Tote",
+   "guide_a": "c4",
+   "body_b": "Frame",
+   "guide_b": "deck",
+   "mu": 0.25
+  }
+ ],
  "scenario": {
   "gravity": [
    0,
@@ -165,142 +287,7 @@
    -9.81
   ],
   "duration": 0.3,
-  "output_rate": 500,
-  "contacts": [
-   {
-    "name": "tote_c1",
-    "body_a": "Tote",
-    "guide_a": "c1",
-    "body_b": "Frame",
-    "guide_b": "deck",
-    "mu": 0.25
-   },
-   {
-    "name": "tote_c2",
-    "body_a": "Tote",
-    "guide_a": "c2",
-    "body_b": "Frame",
-    "guide_b": "deck",
-    "mu": 0.25
-   },
-   {
-    "name": "tote_c3",
-    "body_a": "Tote",
-    "guide_a": "c3",
-    "body_b": "Frame",
-    "guide_b": "deck",
-    "mu": 0.25
-   },
-   {
-    "name": "tote_c4",
-    "body_a": "Tote",
-    "guide_a": "c4",
-    "body_b": "Frame",
-    "guide_b": "deck",
-    "mu": 0.25
-   }
-  ],
-  "loads": [
-   {
-    "body": "Tote",
-    "point": [
-     0,
-     0.02,
-     0
-    ],
-    "force": [
-     [
-      0,
-      0.2,
-      0,
-      0
-     ],
-     [
-      0.2,
-      0.2,
-      0,
-      0
-     ],
-     [
-      0.21,
-      1.5,
-      0,
-      0
-     ],
-     [
-      1,
-      1.5,
-      0,
-      0
-     ]
-    ]
-   },
-   {
-    "body": "Tote",
-    "point": [
-     0,
-     -0.02,
-     0
-    ],
-    "force": [
-     [
-      0,
-      -0.2,
-      0,
-      0
-     ],
-     [
-      0.2,
-      -0.2,
-      0,
-      0
-     ],
-     [
-      0.21,
-      -1.5,
-      0,
-      0
-     ],
-     [
-      1,
-      -1.5,
-      0,
-      0
-     ]
-    ]
-   }
-  ]
+  "output_rate": 500
  },
- "solver": {
-  "mode": "tendon"
- },
- "tendons": {
-  "cables": [
-   {
-    "name": "dummy",
-    "EA": 100.0,
-    "diameter": 0.001,
-    "nodes": [
-     {
-      "type": "end",
-      "body": "Frame",
-      "point": [
-       0.195,
-       -0.11,
-       0.05
-      ]
-     },
-     {
-      "type": "end",
-      "body": "Frame",
-      "point": [
-       0.195,
-       0.11,
-       0.05
-      ]
-     }
-    ]
-   }
-  ]
- }
+ "mesh_deflection": 1e-06
 }

@@ -1,14 +1,20 @@
 {
- "involve_scene": 16,
- "mesh_deflection": 1e-05,
+ "involve_scene": 19,
  "bodies": [
   {
    "name": "Frame",
    "kind": "fixed",
+   "material": "default",
    "position": [
     0.0,
     0.0,
     0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "guides": [
     {
@@ -39,10 +45,17 @@
   {
    "name": "Can",
    "kind": "free",
+   "material": "default",
    "position": [
     -0.00947424281565492,
     0.0,
     0.16761359483665986
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.0598120033,
    "com": [
@@ -90,10 +103,17 @@
   {
    "name": "Plate",
    "kind": "fixed",
+   "material": "default",
    "position": [
     -0.0029887626494719843,
     0.0,
     0.13022457844127916
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "guides": [
     {
@@ -122,6 +142,24 @@
    ]
   }
  ],
+ "contacts": [
+  {
+   "name": "shelf",
+   "body_a": "Can",
+   "guide_a": "band",
+   "body_b": "Frame",
+   "guide_b": "shelf",
+   "mu": 0.3
+  },
+  {
+   "name": "trap",
+   "body_a": "Can",
+   "guide_a": "band",
+   "body_b": "Plate",
+   "guide_b": "plate",
+   "mu": 0.3
+  }
+ ],
  "scenario": {
   "gravity": [
    0,
@@ -129,57 +167,7 @@
    -9.81
   ],
   "duration": 0.4,
-  "output_rate": 1000,
-  "contacts": [
-   {
-    "name": "shelf",
-    "body_a": "Can",
-    "guide_a": "band",
-    "body_b": "Frame",
-    "guide_b": "shelf",
-    "mu": 0.3
-   },
-   {
-    "name": "trap",
-    "body_a": "Can",
-    "guide_a": "band",
-    "body_b": "Plate",
-    "guide_b": "plate",
-    "mu": 0.3
-   }
-  ]
+  "output_rate": 1000
  },
- "solver": {
-  "mode": "tendon"
- },
- "tendons": {
-  "cables": [
-   {
-    "name": "tie",
-    "EA": 3.0,
-    "diameter": 0.0015,
-    "pretension": 0.3,
-    "nodes": [
-     {
-      "type": "end",
-      "body": "Frame",
-      "point": [
-       -0.2,
-       0.2,
-       0.3
-      ]
-     },
-     {
-      "type": "end",
-      "body": "Plate",
-      "point": [
-       0.0,
-       0.2,
-       0.0
-      ]
-     }
-    ]
-   }
-  ]
- }
+ "mesh_deflection": 1e-05
 }

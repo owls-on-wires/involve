@@ -1,40 +1,254 @@
 {
- "involve_scene": 6,
- "mesh_deflection": 1e-6,
- "friction": [["thread", "rough", 0.3]],
+ "involve_scene": 19,
+ "friction": [
+  [
+   "thread",
+   "rough",
+   0.3
+  ]
+ ],
  "bodies": [
-  {"name": "Core", "kind": "fixed", "material": "rough",
+  {
+   "name": "Core",
+   "kind": "fixed",
+   "material": "rough",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
    "guides": [
-    {"kind": "cylinder", "name": "core", "point": [0, 0, 0], "axis": [0, 0, 1], "radius": 0.0137,
-     "z0": 0, "z1": 0.168}
-   ]},
-  {"name": "Ring", "kind": "hinge", "position": [0, 0, 0.168], "axis": [0, 0, 1], "mass": 0.05,
-   "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]},
-  {"name": "Weight", "kind": "slide", "position": [0.1, 0, 0], "axis": [1, 0, -1], "mass": 0.5},
-  {"name": "Counter", "kind": "slide", "position": [-0.3, 0, -0.2], "axis": [-1, 0, -1], "mass": 0.2}
+    {
+     "kind": "cylinder",
+     "name": "core",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "radius": 0.0137,
+     "z0": 0,
+     "z1": 0.168
+    }
+   ]
+  },
+  {
+   "name": "Ring",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0.168
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "inertia": [
+    [
+     1e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-05,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-05
+    ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Weight",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.1,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.5,
+   "axis": [
+    1,
+    0,
+    -1
+   ]
+  },
+  {
+   "name": "Counter",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    -0.3,
+    0,
+    -0.2
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.2,
+   "axis": [
+    -1,
+    0,
+    -1
+   ]
+  }
  ],
  "drives": [
-  {"body": "Ring", "type": "angle", "angle": [[0, 0], [0.05, 0], [0.75, 4.9], [1, 4.9]]}
+  {
+   "body": "Ring",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     0.05,
+     0
+    ],
+    [
+     0.75,
+     4.9
+    ],
+    [
+     1,
+     4.9
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
  ],
- "scenario": {"gravity": [0, 0, -9.81], "duration": 1, "output_rate": 1000},
- "solver": {"mode": "tendon"},
- "tendons": {
-  "cables": [
-   {"name": "sleeve", "EA": 500, "diameter": 0.0004,
-    "nodes": [
-     {"type": "end", "body": "Core", "point": [0.0137, 0, 0],
-      "twist": {"radius": 0.0137, "axis": [0, 0, 1], "point": [0, 0, 0], "turns": 0,
-       "bears_on": [{"cable": "strings", "node": 1}]}},
-     {"type": "end", "body": "Ring", "point": [0.0137, 0, 0]}
-    ]},
-   {"name": "strings", "EA": 2000, "diameter": 0.001, "material": "thread",
-    "pretension": [2.7089001950955347, 1.6909725256947905],
-    "nodes": [
-     {"type": "end", "body": "Weight", "point": [0, 0, 0]},
-     {"type": "via", "body": "Core", "point": [0, 0, 0.1]},
-     {"type": "end", "body": "Counter", "point": [0, 0, 0]}
-    ]}
+ "cords": [
+  {
+   "name": "sleeve",
+   "EA": 500,
+   "diameter": 0.0004,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Core",
+     "point": [
+      0.0137,
+      0,
+      0
+     ],
+     "twist": {
+      "radius": 0.0137,
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "point": [
+       0,
+       0,
+       0
+      ],
+      "turns": 0,
+      "bears_on": [
+       {
+        "cable": "strings",
+        "node": 1
+       }
+      ]
+     }
+    },
+    {
+     "type": "end",
+     "body": "Ring",
+     "point": [
+      0.0137,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "strings",
+   "EA": 2000,
+   "diameter": 0.001,
+   "material": "thread",
+   "pretension": [
+    2.7089001950955347,
+    1.6909725256947905
+   ],
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Weight",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "via",
+     "body": "Core",
+     "point": [
+      0,
+      0,
+      0.1
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Counter",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
   ],
-  "settings": {"step": 0.0001}
- }
+  "duration": 1,
+  "output_rate": 1000
+ },
+ "solver": {
+  "step": 0.0001
+ },
+ "mesh_deflection": 1e-06
 }

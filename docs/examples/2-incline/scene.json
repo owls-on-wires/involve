@@ -1,24 +1,123 @@
 {
-  "involve_scene": 3,
-  "bodies": [
-    {"name": "Pulley", "kind": "fixed", "position": [0.35641, 0, 0.182679]},
-    {"name": "Block", "kind": "slide", "position": [0, 0, 0],
-     "axis": [0.866025, 0, 0.5], "mass": 0.5},
-    {"name": "Weight", "kind": "slide", "position": [0.37641, 0, -0.117321],
-     "axis": [0, 0, -1], "mass": 0.4}
-  ],
-  "scenario": {"duration": 0.8, "output_rate": 100},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "cord", "EA": 5000, "diameter": 0.001, "damping": 0.004,
-       "nodes": [
-         {"type": "end", "body": "Block", "point": [0, 0, 0]},
-         {"type": "wrap", "body": "Pulley", "point": [0, 0, 0],
-          "axis": [0, 1, 0], "radius": 0.02},
-         {"type": "end", "body": "Weight", "point": [0, 0, 0]}
-       ]}
-    ],
-    "joints": [{"body": "Block", "mu": 0.2}]
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Pulley",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.35641,
+    0,
+    0.182679
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Block",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.5,
+   "axis": [
+    0.866025,
+    0,
+    0.5
+   ]
+  },
+  {
+   "name": "Weight",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.37641,
+    0,
+    -0.117321
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.4,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
   }
+ ],
+ "cords": [
+  {
+   "name": "cord",
+   "EA": 5000,
+   "diameter": 0.001,
+   "damping": 0.004,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Block",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "wrap",
+     "body": "Pulley",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "radius": 0.02
+    },
+    {
+     "type": "end",
+     "body": "Weight",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "joints": [
+  {
+   "body": "Block",
+   "mu": 0.2
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 0.8,
+  "output_rate": 100
+ }
 }

@@ -1,11 +1,9 @@
 {
- "involve_scene": 3,
- "friction": [],
+ "involve_scene": 19,
  "bodies": [
   {
    "name": "Anchor",
    "kind": "fixed",
-   "mesh": null,
    "material": "default",
    "position": [
     0.0,
@@ -17,26 +15,11 @@
     0.0,
     0.0,
     1.0
-   ],
-   "mass": null,
-   "com": null,
-   "inertia": null,
-   "density": null,
-   "axis": null,
-   "samples": null,
-   "grooves": [],
-   "sample_subset": null,
-   "sample_margin": null,
-   "play": 0.0,
-   "joint_point": null,
-   "tilt": null,
-   "wrap": true,
-   "guides": []
+   ]
   },
   {
    "name": "Post",
    "kind": "fixed",
-   "mesh": null,
    "material": "post",
    "position": [
     0.0,
@@ -48,26 +31,11 @@
     0.0,
     0.0,
     1.0
-   ],
-   "mass": null,
-   "com": null,
-   "inertia": null,
-   "density": null,
-   "axis": null,
-   "samples": null,
-   "grooves": [],
-   "sample_subset": null,
-   "sample_margin": null,
-   "play": 0.0,
-   "joint_point": null,
-   "tilt": null,
-   "wrap": true,
-   "guides": []
+   ]
   },
   {
    "name": "Load",
    "kind": "slide",
-   "mesh": null,
    "material": "default",
    "position": [
     0.001490000000000006,
@@ -81,27 +49,57 @@
     1.0
    ],
    "mass": 0.1,
-   "com": null,
-   "inertia": null,
-   "density": null,
    "axis": [
     1.2246467991473532e-16,
     0.0,
     -1.0
-   ],
-   "samples": null,
-   "grooves": [],
-   "sample_subset": null,
-   "sample_margin": null,
-   "play": 0.0,
-   "joint_point": null,
-   "tilt": null,
-   "wrap": true,
-   "guides": []
+   ]
   }
  ],
- "cables": [],
- "drives": [],
+ "cords": [
+  {
+   "name": "cord",
+   "EA": 2000.0,
+   "diameter": 0.0005,
+   "material": "cord",
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Anchor",
+     "point": [
+      -0.00149,
+      0,
+      -0.05
+     ]
+    },
+    {
+     "type": "wrap",
+     "body": "Post",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "radius": 0.00149
+    },
+    {
+     "type": "end",
+     "body": "Load",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ],
+   "min_bend_radius": 0.0015
+  }
+ ],
  "scenario": {
   "gravity": [
    0.0,
@@ -109,66 +107,10 @@
    0.0
   ],
   "duration": 0.02,
-  "output_rate": 200.0,
-  "loads": [],
-  "expect": [],
-  "taut": [],
-  "stops": []
+  "output_rate": 200.0
  },
  "solver": {
-  "mode": "tendon"
+  "step": 0.001
  },
- "mesh_deflection": 1e-06,
- "min_wall": null,
- "design_check": false,
- "acknowledged": [],
- "tendons": {
-  "cables": [
-   {
-    "name": "cord",
-    "EA": 2000.0,
-    "diameter": 0.0005,
-    "material": "cord",
-    "nodes": [
-     {
-      "type": "end",
-      "body": "Anchor",
-      "point": [
-       -0.00149,
-       0,
-       -0.05
-      ]
-     },
-     {
-      "type": "wrap",
-      "body": "Post",
-      "point": [
-       0,
-       0,
-       0
-      ],
-      "axis": [
-       0.0,
-       1.0,
-       0.0
-      ],
-      "radius": 0.00149
-     },
-     {
-      "type": "end",
-      "body": "Load",
-      "point": [
-       0,
-       0,
-       0
-      ]
-     }
-    ],
-    "min_bend_radius": 0.0015
-   }
-  ],
-  "settings": {
-   "step": 0.001
-  }
- }
+ "mesh_deflection": 1e-06
 }

@@ -1,34 +1,138 @@
 {
-  "involve_scene": 10,
-  "bodies": [
-    {"name": "Frame", "kind": "fixed"},
-    {"name": "Bracket", "kind": "fixed", "position": [0, 0.1, 0]},
-    {"name": "Platform", "kind": "screw", "position": [0, 0, 0.05], "axis": [0, 0, 1],
-     "pitch": 0.002, "hand": "right", "mass": 1,
-     "inertia": [[2e-4, 0, 0], [0, 2e-4, 0], [0, 0, 1e-5]]},
-    {"name": "Lid", "kind": "hinge", "position": [0.1, 0, 0.05], "axis": [0, -1, 0],
-     "mass": 0.1, "com": [0.08, 0, 0],
-     "inertia": [[1e-5, 0, 0], [0, 1e-4, 0], [0, 0, 1e-4]]}
-  ],
-  "drives": [
-    {"body": "Platform", "type": "motor", "stall_torque": 0.1, "noload_speed": 20,
-     "duty": [[0, 1], [2, 1], [2.01, 0]]}
-  ],
-  "scenario": {"gravity": [0, 0, -9.81], "duration": 4, "output_rate": 100},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "stay", "EA": 2000, "diameter": 0.001, "slack": 0.05,
-       "nodes": [
-         {"type": "end", "body": "Frame", "point": [0, 0, 0]},
-         {"type": "end", "body": "Bracket", "point": [0, 0, 0]}
-       ]}
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Platform",
+   "kind": "screw",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0.05
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 1,
+   "inertia": [
+    [
+     0.0002,
+     0,
+     0
     ],
-    "joints": [
-      {"body": "Platform", "mu": 0.2, "radius": 0.004}
+    [
+     0,
+     0.0002,
+     0
     ],
-    "springs": [
-      {"name": "lid_spring", "joint": "Lid", "stiffness": 0.2, "damping": 0.02, "rest": 1.2}
+    [
+     0,
+     0,
+     1e-05
     ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "pitch": 0.002,
+   "hand": "right"
+  },
+  {
+   "name": "Lid",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.1,
+    0,
+    0.05
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "com": [
+    0.08,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     1e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     0.0001,
+     0
+    ],
+    [
+     0,
+     0,
+     0.0001
+    ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ]
   }
+ ],
+ "drives": [
+  {
+   "body": "Platform",
+   "type": "motor",
+   "stall_torque": 0.1,
+   "noload_speed": 20,
+   "duty": [
+    [
+     0,
+     1
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     2.01,
+     0
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "joints": [
+  {
+   "body": "Platform",
+   "mu": 0.2,
+   "radius": 0.004
+  }
+ ],
+ "springs": [
+  {
+   "name": "lid_spring",
+   "joint": "Lid",
+   "stiffness": 0.2,
+   "damping": 0.02,
+   "rest": 1.2
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 4,
+  "output_rate": 100
+ }
 }

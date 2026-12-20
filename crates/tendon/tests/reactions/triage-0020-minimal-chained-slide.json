@@ -1,26 +1,20 @@
 {
- "involve_scene": 16,
+ "involve_scene": 19,
  "bodies": [
-  {
-   "name": "Frame",
-   "kind": "fixed"
-  },
-  {
-   "name": "Anchor",
-   "kind": "fixed"
-  },
   {
    "name": "Carriage",
    "kind": "slide",
+   "material": "default",
    "position": [
     0,
     0,
     0
    ],
-   "axis": [
-    1,
-    0,
-    0
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.1,
    "com": [
@@ -44,21 +38,27 @@
      0,
      1e-05
     ]
-   ]
-  },
-  {
-   "name": "Arm",
-   "kind": "slide",
-   "parent": "Carriage",
-   "position": [
-    0,
-    0,
-    0.02
    ],
    "axis": [
     1,
     0,
     0
+   ]
+  },
+  {
+   "name": "Arm",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0.02
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.01,
    "com": [
@@ -82,20 +82,28 @@
      0,
      1e-07
     ]
-   ]
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "parent": "Carriage"
   },
   {
    "name": "GearA",
    "kind": "hinge",
+   "material": "default",
    "position": [
     0,
     0.2,
     0
    ],
-   "axis": [
-    0,
-    0,
-    1
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.01,
    "com": [
@@ -119,20 +127,27 @@
      0,
      2e-06
     ]
-   ]
-  },
-  {
-   "name": "GearB",
-   "kind": "hinge",
-   "position": [
-    0.04,
-    0.2,
-    0
    ],
    "axis": [
     0,
     0,
     1
+   ]
+  },
+  {
+   "name": "GearB",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.04,
+    0.2,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.01,
    "com": [
@@ -155,6 +170,44 @@
      0,
      0,
      2e-06
+    ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  }
+ ],
+ "joints": [
+  {
+   "body": "Arm",
+   "mu": 0.3
+  }
+ ],
+ "couplings": [
+  {
+   "name": "mesh",
+   "body_a": "GearA",
+   "body_b": "GearB",
+   "ratio": -1
+  }
+ ],
+ "loads": [
+  {
+   "body": "Carriage",
+   "force": [
+    [
+     0,
+     0.5,
+     0,
+     0
+    ],
+    [
+     1.0,
+     0.5,
+     0,
+     0
     ]
    ]
   }
@@ -166,71 +219,6 @@
    -9.81
   ],
   "duration": 1.0,
-  "output_rate": 100,
-  "loads": [
-   {
-    "body": "Carriage",
-    "force": [
-     [
-      0,
-      0.5,
-      0,
-      0
-     ],
-     [
-      1.0,
-      0.5,
-      0,
-      0
-     ]
-    ]
-   }
-  ]
- },
- "solver": {
-  "mode": "tendon"
- },
- "tendons": {
-  "cables": [
-   {
-    "name": "tie",
-    "EA": 1000,
-    "diameter": 0.001,
-    "nodes": [
-     {
-      "type": "end",
-      "body": "Frame",
-      "point": [
-       0,
-       0.05,
-       -0.01
-      ]
-     },
-     {
-      "type": "end",
-      "body": "Anchor",
-      "point": [
-       0,
-       0.3,
-       0
-      ]
-     }
-    ]
-   }
-  ],
-  "joints": [
-   {
-    "body": "Arm",
-    "mu": 0.3
-   }
-  ],
-  "couplings": [
-   {
-    "name": "mesh",
-    "body_a": "GearA",
-    "body_b": "GearB",
-    "ratio": -1
-   }
-  ]
+  "output_rate": 100
  }
 }

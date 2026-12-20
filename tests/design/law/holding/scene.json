@@ -1,31 +1,20 @@
 {
- "involve_scene": 3,
+ "involve_scene": 19,
  "bodies": [
-  {
-   "name": "Frame",
-   "kind": "fixed"
-  },
-  {
-   "name": "Anchor",
-   "kind": "fixed",
-   "position": [
-    0,
-    0.5,
-    0
-   ]
-  },
   {
    "name": "Wheel",
    "kind": "driven",
+   "material": "default",
    "position": [
     0,
     0,
     0.3
    ],
-   "axis": [
-    0,
-    -1,
-    0
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.05,
    "inertia": [
@@ -44,20 +33,27 @@
      0,
      5e-06
     ]
-   ]
-  },
-  {
-   "name": "Pawl",
-   "kind": "hinge",
-   "position": [
-    -0.03,
-    0,
-    0.32
    ],
    "axis": [
     0,
     -1,
     0
+   ]
+  },
+  {
+   "name": "Pawl",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    -0.03,
+    0,
+    0.32
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.01,
    "com": [
@@ -81,6 +77,11 @@
      0,
      1e-06
     ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
    ]
   }
  ],
@@ -101,6 +102,44 @@
      4.5,
      12.566370614359172
     ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "springs": [
+  {
+   "name": "pawl_spring",
+   "joint": "Pawl",
+   "stiffness": 0.005,
+   "rest": -0.2
+  }
+ ],
+ "laws": [
+  {
+   "name": "pawl",
+   "body_a": "Wheel",
+   "body_b": "Pawl",
+   "sense": ">=",
+   "mu": 0.2,
+   "period": 0.5235987755982988,
+   "point": [
+    0.03,
+    0,
+    0
+   ],
+   "profile": [
+    [
+     0,
+     0
+    ],
+    [
+     0.5185987755982988,
+     0.2
+    ],
+    [
+     0.5235987755982988,
+     0
+    ]
    ]
   }
  ],
@@ -114,77 +153,6 @@
   "output_rate": 1000
  },
  "solver": {
-  "mode": "tendon"
- },
- "tendons": {
-  "cables": [
-   {
-    "name": "tie",
-    "EA": 2000,
-    "diameter": 0.001,
-    "damping": 0.002,
-    "slack": 0.05,
-    "nodes": [
-     {
-      "type": "end",
-      "body": "Frame",
-      "point": [
-       0,
-       0,
-       0.1
-      ]
-     },
-     {
-      "type": "end",
-      "body": "Anchor",
-      "point": [
-       0,
-       0,
-       0.1
-      ]
-     }
-    ]
-   }
-  ],
-  "springs": [
-   {
-    "name": "pawl_spring",
-    "joint": "Pawl",
-    "stiffness": 0.005,
-    "rest": -0.2
-   }
-  ],
-  "laws": [
-   {
-    "name": "pawl",
-    "body_a": "Wheel",
-    "body_b": "Pawl",
-    "sense": ">=",
-    "mu": 0.2,
-    "period": 0.5235987755982988,
-    "point": [
-     0.03,
-     0,
-     0
-    ],
-    "profile": [
-     [
-      0,
-      0
-     ],
-     [
-      0.5185987755982988,
-      0.2
-     ],
-     [
-      0.5235987755982988,
-      0
-     ]
-    ]
-   }
-  ],
-  "settings": {
-   "step": 0.0005
-  }
+  "step": 0.0005
  }
 }

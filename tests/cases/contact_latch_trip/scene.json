@@ -1,10 +1,21 @@
 {
- "involve_scene": 16,
- "mesh_deflection": 1e-06,
+ "involve_scene": 19,
  "bodies": [
   {
    "name": "Frame",
    "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
    "guides": [
     {
      "kind": "face",
@@ -34,15 +45,17 @@
   {
    "name": "Roll",
    "kind": "hinge",
+   "material": "default",
    "position": [
     -0.034604517,
     0.010125581,
     0.03
    ],
-   "axis": [
-    0,
-    0,
-    -1
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.013006,
    "com": [
@@ -66,20 +79,27 @@
      0,
      3.252e-06
     ]
+   ],
+   "axis": [
+    0,
+    0,
+    -1
    ]
   },
   {
    "name": "Hand",
    "kind": "slide",
+   "material": "default",
    "position": [
     0.03,
     0,
     0.03
    ],
-   "axis": [
-    1,
-    0,
-    0
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.005754,
    "com": [
@@ -103,6 +123,11 @@
      -1.968e-07,
      9.727e-07
     ]
+   ],
+   "axis": [
+    1,
+    0,
+    0
    ],
    "guides": [
     {
@@ -133,15 +158,17 @@
   {
    "name": "Blade",
    "kind": "slide",
+   "material": "default",
    "position": [
     0.105,
     0.04,
     0.04
    ],
-   "axis": [
-    0,
-    -1,
-    0
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.0077872,
    "com": [
@@ -165,6 +192,11 @@
      0,
      6.652e-07
     ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
    ],
    "guides": [
     {
@@ -195,15 +227,17 @@
   {
    "name": "Lever",
    "kind": "hinge",
+   "material": "default",
    "position": [
     0.11,
     0.02,
     0.04
    ],
-   "axis": [
-    0,
-    0,
-    1
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.0025272,
    "com": [
@@ -227,6 +261,11 @@
      0,
      1.499e-07
     ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
    ],
    "guides": [
     {
@@ -314,7 +353,116 @@
      0.1,
      0.0
     ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "cords": [
+  {
+   "name": "tape",
+   "EA": 500,
+   "diameter": 0.0005,
+   "material": "tape",
+   "damping": 0.1,
+   "break_load": 20,
+   "nodes": [
+    {
+     "type": "drum",
+     "body": "Roll",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      0,
+      -1
+     ],
+     "radius": 0.02,
+     "pitch": 0.0006,
+     "z": -0.003,
+     "anchor": 0,
+     "wound": 31.41593
+    },
+    {
+     "type": "via",
+     "body": "Frame",
+     "point": [
+      0,
+      0,
+      0.03
+     ],
+     "material": "lip"
+    },
+    {
+     "type": "end",
+     "body": "Hand",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
    ]
+  }
+ ],
+ "joints": [
+  {
+   "body": "Roll",
+   "drag": 0.002
+  }
+ ],
+ "springs": [
+  {
+   "name": "blade_spring",
+   "body_a": "Blade",
+   "point_a": [
+    -0.02,
+    0.004,
+    0
+   ],
+   "point_b": [
+    0.085,
+    -0.056,
+    0.04
+   ],
+   "stiffness": 50,
+   "damping": 0.0,
+   "preload": 3
+  },
+  {
+   "name": "lever_spring",
+   "joint": "Lever",
+   "stiffness": 0.05,
+   "damping": 1e-05,
+   "rest": 0.1
+  }
+ ],
+ "stops": [
+  {
+   "body_a": "Frame",
+   "face_a": "lever_stop",
+   "body_b": "Lever",
+   "face_b": "heel"
+  }
+ ],
+ "contacts": [
+  {
+   "name": "latch",
+   "body_a": "Blade",
+   "guide_a": "tooth",
+   "body_b": "Lever",
+   "guide_b": "shelf",
+   "mu": 0.3
+  },
+  {
+   "name": "trip",
+   "body_a": "Hand",
+   "guide_a": "dog",
+   "body_b": "Lever",
+   "guide_b": "arm",
+   "mu": 0.2
   }
  ],
  "scenario": {
@@ -324,119 +472,7 @@
    0
   ],
   "duration": 0.1,
-  "output_rate": 500,
-  "stops": [
-   {
-    "body_a": "Frame",
-    "face_a": "lever_stop",
-    "body_b": "Lever",
-    "face_b": "heel"
-   }
-  ],
-  "contacts": [
-   {
-    "name": "latch",
-    "body_a": "Blade",
-    "guide_a": "tooth",
-    "body_b": "Lever",
-    "guide_b": "shelf",
-    "mu": 0.3
-   },
-   {
-    "name": "trip",
-    "body_a": "Hand",
-    "guide_a": "dog",
-    "body_b": "Lever",
-    "guide_b": "arm",
-    "mu": 0.2
-   }
-  ]
+  "output_rate": 500
  },
- "solver": {
-  "mode": "tendon"
- },
- "tendons": {
-  "cables": [
-   {
-    "name": "tape",
-    "EA": 500,
-    "diameter": 0.0005,
-    "material": "tape",
-    "damping": 0.1,
-    "break_load": 20,
-    "nodes": [
-     {
-      "type": "drum",
-      "body": "Roll",
-      "point": [
-       0,
-       0,
-       0
-      ],
-      "axis": [
-       0,
-       0,
-       -1
-      ],
-      "radius": 0.02,
-      "pitch": 0.0006,
-      "z": -0.003,
-      "anchor": 0,
-      "wound": 31.41593
-     },
-     {
-      "type": "via",
-      "body": "Frame",
-      "point": [
-       0,
-       0,
-       0.03
-      ],
-      "material": "lip"
-     },
-     {
-      "type": "end",
-      "body": "Hand",
-      "point": [
-       0,
-       0,
-       0
-      ]
-     }
-    ]
-   }
-  ],
-  "joints": [
-   {
-    "body": "Roll",
-    "drag": 0.002
-   }
-  ],
-  "springs": [
-   {
-    "name": "blade_spring",
-    "body_a": "Blade",
-    "point_a": [
-     -0.02,
-     0.004,
-     0
-    ],
-    "point_b": [
-     0.085,
-     -0.056,
-     0.04
-    ],
-    "stiffness": 50,
-    "damping": 0.0,
-    "preload": 3
-   },
-   {
-    "name": "lever_spring",
-    "joint": "Lever",
-    "stiffness": 0.05,
-    "damping": 1e-05,
-    "rest": 0.1
-   }
-  ]
- }
+ "mesh_deflection": 1e-06
 }

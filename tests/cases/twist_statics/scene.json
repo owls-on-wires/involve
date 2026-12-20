@@ -1,24 +1,132 @@
 {
- "involve_scene": 6,
+ "involve_scene": 19,
  "bodies": [
-  {"name": "Ring", "kind": "hinge", "axis": [0, 0, 1], "mass": 0.05,
-   "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]},
-  {"name": "Load", "kind": "slide", "position": [0, 0, -0.1], "axis": [0, 0, -1], "mass": 0.2}
+  {
+   "name": "Ring",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "inertia": [
+    [
+     1e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-05,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-05
+    ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Load",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    -0.1
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.2,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
+  }
  ],
  "drives": [
-  {"body": "Ring", "type": "angle", "angle": [[0, 0], [0.6, 0]]}
+  {
+   "body": "Ring",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     0.6,
+     0
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
  ],
- "scenario": {"gravity": [0, 0, -9.81], "duration": 0.6, "output_rate": 100},
- "solver": {"mode": "tendon"},
- "tendons": {
-  "cables": [
-   {"name": "string", "EA": 500, "diameter": 0.0004, "damping": 0.01,
-    "nodes": [
-     {"type": "end", "body": "Ring", "point": [0.005, 0, 0],
-      "twist": {"radius": 0.005, "turns": 3, "axis": [0, 0, 1]}},
-     {"type": "end", "body": "Load", "point": [0.005, 0, 0]}
-    ]}
+ "cords": [
+  {
+   "name": "string",
+   "EA": 500,
+   "diameter": 0.0004,
+   "damping": 0.01,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Ring",
+     "point": [
+      0.005,
+      0,
+      0
+     ],
+     "twist": {
+      "radius": 0.005,
+      "turns": 3,
+      "axis": [
+       0,
+       0,
+       1
+      ]
+     }
+    },
+    {
+     "type": "end",
+     "body": "Load",
+     "point": [
+      0.005,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
   ],
-  "settings": {"step": 0.0001}
+  "duration": 0.6,
+  "output_rate": 100
+ },
+ "solver": {
+  "step": 0.0001
  }
 }

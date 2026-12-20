@@ -1,17 +1,30 @@
 {
- "involve_scene": 3,
+ "involve_scene": 19,
  "bodies": [
   {
    "name": "Frame",
-   "kind": "fixed"
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
   },
   {
    "name": "Upper",
    "kind": "hinge",
-   "axis": [
-    0,
-    -1,
-    0
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
    ],
    "quaternion": [
     0.0,
@@ -41,21 +54,21 @@
      0,
      1e-06
     ]
-   ]
-  },
-  {
-   "name": "Fore",
-   "kind": "hinge",
-   "parent": "Upper",
-   "position": [
-    0.07422118777635688,
-    0.0,
-    -0.2906737265131934
    ],
    "axis": [
     0,
     -1,
     0
+   ]
+  },
+  {
+   "name": "Fore",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.07422118777635688,
+    0.0,
+    -0.2906737265131934
    ],
    "quaternion": [
     0.0,
@@ -85,57 +98,70 @@
      0,
      1e-06
     ]
-   ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ],
+   "parent": "Upper"
   },
   {
    "name": "Anchor",
    "kind": "fixed",
+   "material": "default",
    "position": [
     1.0700529151832279,
     0.0,
     -0.4460762185808595
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  }
+ ],
+ "cords": [
+  {
+   "name": "pull",
+   "EA": 500.0,
+   "diameter": 0.0005,
+   "damping": 0.01,
+   "pretension": 1.0,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Anchor",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Fore",
+     "point": [
+      0,
+      0,
+      -0.25
+     ]
+    }
    ]
   }
  ],
  "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
   "duration": 0.05,
   "output_rate": 200.0
  },
  "solver": {
-  "mode": "tendon"
- },
- "tendons": {
-  "cables": [
-   {
-    "name": "pull",
-    "EA": 500.0,
-    "diameter": 0.0005,
-    "damping": 0.01,
-    "pretension": 1.0,
-    "nodes": [
-     {
-      "type": "end",
-      "body": "Anchor",
-      "point": [
-       0,
-       0,
-       0
-      ]
-     },
-     {
-      "type": "end",
-      "body": "Fore",
-      "point": [
-       0,
-       0,
-       -0.25
-      ]
-     }
-    ]
-   }
-  ],
-  "settings": {
-   "step": 0.0001
-  }
+  "step": 0.0001
  }
 }

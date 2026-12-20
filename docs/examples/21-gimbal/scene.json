@@ -1,39 +1,320 @@
 {
-  "involve_scene": 15,
-  "bodies": [
-    {"name": "Frame", "kind": "fixed"},
-    {"name": "Deck", "kind": "universal", "point": [0, 0, 0],
-     "axis_a": [1, 0, 0], "axis_b": [0, 1, 0],
-     "mass": 2, "com": [0, 0, 0.02],
-     "inertia": [[0.01, 0, 0], [0, 0.01, 0], [0, 0, 0.02]]},
-    {"name": "Gimbal", "kind": "universal", "parent": "Deck", "point": [0, 0, 0.1],
-     "axis_a": [0, 1, 0], "axis_b": [1, 0, 0],
-     "mass": 0.1, "com": [0, 0, 0.1],
-     "inertia": [[1e-4, 0, 0], [0, 1e-4, 0], [0, 0, 1e-4]]},
-    {"name": "Camera", "kind": "fixed", "parent": "Gimbal", "position": [0.02, 0, 0.12],
-     "mass": 0.3,
-     "inertia": [[2e-4, 0, 0], [0, 3e-4, 0], [0, 0, 3e-4]]}
-  ],
-  "drives": [
-    {"body": "Deck", "type": "angle",
-     "on": "a", "angle": [[0, 0], [1, 0.2], [2, -0.15], [3, 0.1], [4, 0]]},
-    {"body": "Deck", "type": "angle",
-     "on": "b", "angle": [[0, 0], [1, 0.1], [2, 0.12], [3, -0.1], [4, 0]]},
-    {"body": "Gimbal", "type": "angle",
-     "on": "a", "angle": [[0, 0], [1, -0.1], [2, -0.12], [3, 0.1], [4, 0]]},
-    {"body": "Gimbal", "type": "angle",
-     "on": "b", "angle": [[0, 0], [1, -0.2], [2, 0.15], [3, -0.1], [4, 0]]}
-  ],
-  "scenario": {"gravity": [0, 0, -9.81], "duration": 4, "output_rate": 100},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "lead", "EA": 500, "diameter": 0.003, "damping": 0.002, "slack": 0.05,
-       "nodes": [
-         {"type": "end", "body": "Deck", "point": [0.03, 0, 0.02]},
-         {"type": "end", "body": "Camera", "point": [0, 0, -0.02]}
-       ]}
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Deck",
+   "kind": "universal",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 2,
+   "com": [
+    0,
+    0,
+    0.02
+   ],
+   "inertia": [
+    [
+     0.01,
+     0,
+     0
     ],
-    "settings": {"step": 0.001}
+    [
+     0,
+     0.01,
+     0
+    ],
+    [
+     0,
+     0,
+     0.02
+    ]
+   ],
+   "point": [
+    0,
+    0,
+    0
+   ],
+   "axis_a": [
+    1,
+    0,
+    0
+   ],
+   "axis_b": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "Gimbal",
+   "kind": "universal",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "com": [
+    0,
+    0,
+    0.1
+   ],
+   "inertia": [
+    [
+     0.0001,
+     0,
+     0
+    ],
+    [
+     0,
+     0.0001,
+     0
+    ],
+    [
+     0,
+     0,
+     0.0001
+    ]
+   ],
+   "point": [
+    0,
+    0,
+    0.1
+   ],
+   "axis_a": [
+    0,
+    1,
+    0
+   ],
+   "axis_b": [
+    1,
+    0,
+    0
+   ],
+   "parent": "Deck"
+  },
+  {
+   "name": "Camera",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.02,
+    0,
+    0.12
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.3,
+   "inertia": [
+    [
+     0.0002,
+     0,
+     0
+    ],
+    [
+     0,
+     0.0003,
+     0
+    ],
+    [
+     0,
+     0,
+     0.0003
+    ]
+   ],
+   "parent": "Gimbal"
   }
+ ],
+ "drives": [
+  {
+   "body": "Deck",
+   "type": "angle",
+   "on": "a",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0.2
+    ],
+    [
+     2,
+     -0.15
+    ],
+    [
+     3,
+     0.1
+    ],
+    [
+     4,
+     0
+    ]
+   ],
+   "stall_fraction": 0.05
+  },
+  {
+   "body": "Deck",
+   "type": "angle",
+   "on": "b",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0.1
+    ],
+    [
+     2,
+     0.12
+    ],
+    [
+     3,
+     -0.1
+    ],
+    [
+     4,
+     0
+    ]
+   ],
+   "stall_fraction": 0.05
+  },
+  {
+   "body": "Gimbal",
+   "type": "angle",
+   "on": "a",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     -0.1
+    ],
+    [
+     2,
+     -0.12
+    ],
+    [
+     3,
+     0.1
+    ],
+    [
+     4,
+     0
+    ]
+   ],
+   "stall_fraction": 0.05
+  },
+  {
+   "body": "Gimbal",
+   "type": "angle",
+   "on": "b",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     -0.2
+    ],
+    [
+     2,
+     0.15
+    ],
+    [
+     3,
+     -0.1
+    ],
+    [
+     4,
+     0
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "cords": [
+  {
+   "name": "lead",
+   "EA": 500,
+   "diameter": 0.003,
+   "damping": 0.002,
+   "slack": 0.05,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Deck",
+     "point": [
+      0.03,
+      0,
+      0.02
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Camera",
+     "point": [
+      0,
+      0,
+      -0.02
+     ]
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 4,
+  "output_rate": 100
+ },
+ "solver": {
+  "step": 0.001
+ }
 }

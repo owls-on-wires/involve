@@ -1,20 +1,93 @@
 {
- "involve_scene": 6,
+ "involve_scene": 19,
  "bodies": [
-  {"name": "Ring", "kind": "fixed"},
-  {"name": "Load", "kind": "slide", "position": [0, 0, -0.1], "axis": [0, 0, -1], "mass": 0.05}
+  {
+   "name": "Ring",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Load",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    -0.1
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
+  }
  ],
- "scenario": {"gravity": [0, 0, -9.81], "duration": 0.06, "output_rate": 1000},
- "solver": {"mode": "tendon"},
- "tendons": {
-  "cables": [
-   {"name": "string", "EA": 1000, "diameter": 0.0004, "damping": 0.0015, "pretension": 0.5,
-    "nodes": [
-     {"type": "end", "body": "Ring", "point": [0.004, 0, 0],
-      "twist": {"radius": 0.004, "turns": -3.25, "axis": [0, 0, 1]}},
-     {"type": "end", "body": "Load", "point": [0.004, 0, 0]}
-    ]}
+ "cords": [
+  {
+   "name": "string",
+   "EA": 1000,
+   "diameter": 0.0004,
+   "damping": 0.0015,
+   "pretension": 0.5,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Ring",
+     "point": [
+      0.004,
+      0,
+      0
+     ],
+     "twist": {
+      "radius": 0.004,
+      "turns": -3.25,
+      "axis": [
+       0,
+       0,
+       1
+      ]
+     }
+    },
+    {
+     "type": "end",
+     "body": "Load",
+     "point": [
+      0.004,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
   ],
-  "settings": {"step": 0.0001}
+  "duration": 0.06,
+  "output_rate": 1000
+ },
+ "solver": {
+  "step": 0.0001
  }
 }

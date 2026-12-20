@@ -1,24 +1,85 @@
 {
- "involve_scene": 3,
+ "involve_scene": 19,
  "bodies": [
-  {"name": "Frame", "kind": "fixed"},
-  {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
-  {"name": "Mount", "kind": "fixed"},
-  {"name": "Bob", "kind": "hinge", "parent": "Mount", "axis": [0, 1, 0], "mass": 0.1,
-   "com": [0.004997916927067834, 0, -0.09987502603949663],
-   "inertia": [[1e-6, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]}
+  {
+   "name": "Mount",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Bob",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "com": [
+    0.004997916927067834,
+    0,
+    -0.09987502603949663
+   ],
+   "inertia": [
+    [
+     1e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-06
+    ]
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "parent": "Mount"
+  }
  ],
- "scenario": {"gravity": [0, 0, -9.81], "duration": 1.5, "output_rate": 1000},
- "solver": {"mode": "tendon"},
- "tendons": {
-  "cables": [
-   {"name": "tie", "EA": 2000, "diameter": 0.001, "damping": 0.002, "slack": 0.05,
-    "nodes": [
-     {"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
-     {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}
-    ]}
+ "joints": [
+  {
+   "body": "Bob",
+   "mu": 0.1,
+   "pin_radius": 0.00125
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
   ],
-  "joints": [{"body": "Bob", "mu": 0.1, "pin_radius": 0.00125}],
-  "settings": {"step": 0.0005}
+  "duration": 1.5,
+  "output_rate": 1000
+ },
+ "solver": {
+  "step": 0.0005
  }
 }

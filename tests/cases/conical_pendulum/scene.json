@@ -1,27 +1,124 @@
 {
- "involve_scene": 3,
+ "involve_scene": 19,
  "bodies": [
-  {"name": "Frame", "kind": "fixed"},
-  {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
-  {"name": "Spindle", "kind": "driven", "axis": [0, 0, 1], "mass": 0.05,
-   "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]},
-  {"name": "Bob", "kind": "ball", "parent": "Spindle", "point": [0, 0, 0], "quaternion": [0, 0.479425538604203, 0, 0.8775825618903728],
-   "mass": 0.05, "com": [0, 0, -0.1], "inertia": [[2e-6, 0, 0], [0, 2e-6, 0], [0, 0, 2e-6]]}
+  {
+   "name": "Spindle",
+   "kind": "driven",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "inertia": [
+    [
+     1e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-05,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-05
+    ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Bob",
+   "kind": "ball",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0,
+    0.479425538604203,
+    0,
+    0.8775825618903728
+   ],
+   "mass": 0.05,
+   "com": [
+    0,
+    0,
+    -0.1
+   ],
+   "inertia": [
+    [
+     2e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     2e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     2e-06
+    ]
+   ],
+   "point": [
+    0,
+    0,
+    0
+   ],
+   "parent": "Spindle"
+  }
  ],
  "drives": [
-  {"body": "Spindle", "type": "angle", "angle": [[0, 0], [3, 45]]}
+  {
+   "body": "Spindle",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     3,
+     45
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
  ],
- "scenario": {"gravity": [0, 0, -9.81], "duration": 3, "output_rate": 100},
- "solver": {"mode": "tendon"},
- "tendons": {
-  "cables": [
-   {"name": "tie", "EA": 2000, "diameter": 0.001, "damping": 0.002, "slack": 0.05,
-    "nodes": [
-     {"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
-     {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}
-    ]}
+ "joints": [
+  {
+   "body": "Bob",
+   "damping": 0.01
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
   ],
-  "joints": [{"body": "Bob", "damping": 0.01}],
-  "settings": {"step": 0.0005}
+  "duration": 3,
+  "output_rate": 100
+ },
+ "solver": {
+  "step": 0.0005
  }
 }

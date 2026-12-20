@@ -1,74 +1,519 @@
 {
- "involve_scene": 6,
- "mesh_deflection": 1e-6,
- "friction": [["fabric", "rough", 0.3], ["fabric", "smooth", 0]],
+ "involve_scene": 19,
+ "friction": [
+  [
+   "fabric",
+   "rough",
+   0.3
+  ],
+  [
+   "fabric",
+   "smooth",
+   0
+  ]
+ ],
  "bodies": [
-  {"name": "CoreRough", "kind": "fixed", "material": "rough",
+  {
+   "name": "CoreRough",
+   "kind": "fixed",
+   "material": "rough",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
    "guides": [
-    {"kind": "cylinder", "name": "sleeve", "point": [0, 0, 0], "axis": [0, 0, 1], "radius": 0.01,
-     "z0": 0, "z1": 0.5}
-   ]},
-  {"name": "TipRough", "kind": "slide", "position": [0, 0, 0.4], "axis": [0, 0, 1], "mass": 0.01},
-  {"name": "CoreSmooth", "kind": "fixed", "position": [0.1, 0, 0], "material": "smooth",
+    {
+     "kind": "cylinder",
+     "name": "sleeve",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "radius": 0.01,
+     "z0": 0,
+     "z1": 0.5
+    }
+   ]
+  },
+  {
+   "name": "TipRough",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0.4
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "CoreSmooth",
+   "kind": "fixed",
+   "material": "smooth",
+   "position": [
+    0.1,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
    "guides": [
-    {"kind": "cylinder", "name": "sleeve", "point": [0, 0, 0], "axis": [0, 0, 1], "radius": 0.01,
-     "z0": 0, "z1": 0.5}
-   ]},
-  {"name": "TipSmooth", "kind": "slide", "position": [0.1, 0, 0.4], "axis": [0, 0, 1], "mass": 0.01},
-  {"name": "CoreFed", "kind": "fixed", "position": [0.2, 0, 0], "material": "rough",
+    {
+     "kind": "cylinder",
+     "name": "sleeve",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "radius": 0.01,
+     "z0": 0,
+     "z1": 0.5
+    }
+   ]
+  },
+  {
+   "name": "TipSmooth",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.1,
+    0,
+    0.4
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "CoreFed",
+   "kind": "fixed",
+   "material": "rough",
+   "position": [
+    0.2,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
    "guides": [
-    {"kind": "cylinder", "name": "sleeve", "point": [0, 0, 0], "axis": [0, 0, 1], "radius": 0.01,
-     "z0": 0, "z1": 0.5}
-   ]},
-  {"name": "RingFed", "kind": "hinge", "position": [0.2, 0, 0.4], "axis": [0, 0, 1], "mass": 0.01,
-   "inertia": [[1e-6, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]}
+    {
+     "kind": "cylinder",
+     "name": "sleeve",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "radius": 0.01,
+     "z0": 0,
+     "z1": 0.5
+    }
+   ]
+  },
+  {
+   "name": "RingFed",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.2,
+    0,
+    0.4
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "inertia": [
+    [
+     1e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-06
+    ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  }
  ],
  "drives": [
-  {"body": "TipRough", "type": "angle", "angle": [[0, 0], [0.4, -0.04], [0.5, -0.04]]},
-  {"body": "TipSmooth", "type": "angle", "angle": [[0, 0], [0.4, -0.04], [0.5, -0.04]]},
-  {"body": "RingFed", "type": "angle", "angle": [[0, 0], [0.4, 3], [0.5, 3]]}
+  {
+   "body": "TipRough",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     0.4,
+     -0.04
+    ],
+    [
+     0.5,
+     -0.04
+    ]
+   ],
+   "stall_fraction": 0.05
+  },
+  {
+   "body": "TipSmooth",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     0.4,
+     -0.04
+    ],
+    [
+     0.5,
+     -0.04
+    ]
+   ],
+   "stall_fraction": 0.05
+  },
+  {
+   "body": "RingFed",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     0.4,
+     3
+    ],
+    [
+     0.5,
+     3
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
  ],
- "scenario": {"gravity": [0, 0, 0], "duration": 0.5, "output_rate": 500},
- "solver": {"mode": "tendon"},
- "tendons": {
-  "cables": [
-   {"name": "rough", "EA": 500, "diameter": 0.0004, "material": "fabric", "pretension": 25,
-    "nodes": [
-     {"type": "end", "body": "CoreRough", "point": [0.01, 0, 0],
-      "twist": {"radius": 0.01, "axis": [0, 0, 1], "point": [0, 0, 0], "turns": 1.432394487827058}},
-     {"type": "runner", "body": "CoreRough", "guide": "sleeve", "point": [0.01, 0, 0.1],
-      "twist": {"turns": 1.432394487827058}},
-     {"type": "runner", "body": "CoreRough", "guide": "sleeve", "point": [0.01, 0, 0.2],
-      "twist": {"turns": 1.2732395447351628}},
-     {"type": "runner", "body": "CoreRough", "guide": "sleeve", "point": [0.01, 0, 0.3],
-      "twist": {"turns": 1.1140846016432675}},
-     {"type": "end", "body": "TipRough", "point": [0.01, 0, 0]}
-    ]},
-   {"name": "smooth", "EA": 500, "diameter": 0.0004, "material": "fabric", "pretension": 25,
-    "nodes": [
-     {"type": "end", "body": "CoreSmooth", "point": [0.01, 0, 0],
-      "twist": {"radius": 0.01, "axis": [0, 0, 1], "point": [0, 0, 0], "turns": 1.432394487827058}},
-     {"type": "runner", "body": "CoreSmooth", "guide": "sleeve", "point": [0.01, 0, 0.1],
-      "twist": {"turns": 1.2732395447351628}},
-     {"type": "runner", "body": "CoreSmooth", "guide": "sleeve", "point": [0.01, 0, 0.2],
-      "twist": {"turns": 1.1140846016432675}},
-     {"type": "runner", "body": "CoreSmooth", "guide": "sleeve", "point": [0.01, 0, 0.3],
-      "twist": {"turns": 1.1140846016432675}},
-     {"type": "end", "body": "TipSmooth", "point": [0.01, 0, 0]}
-    ]},
-   {"name": "fed", "EA": 500, "diameter": 0.0004, "material": "fabric", "pretension": 25,
-    "nodes": [
-     {"type": "end", "body": "CoreFed", "point": [0.01, 0, 0],
-      "twist": {"radius": 0.01, "axis": [0, 0, 1], "point": [0, 0, 0], "turns": 1.432394487827058}},
-     {"type": "runner", "body": "CoreFed", "guide": "sleeve", "point": [0.01, 0, 0.1],
-      "twist": {"turns": 1.432394487827058}},
-     {"type": "runner", "body": "CoreFed", "guide": "sleeve", "point": [0.01, 0, 0.2],
-      "twist": {"turns": 1.2732395447351628}},
-     {"type": "runner", "body": "CoreFed", "guide": "sleeve", "point": [0.01, 0, 0.3],
-      "twist": {"turns": 1.1140846016432675}},
-     {"type": "end", "body": "RingFed", "point": [0.01, 0, 0]}
-    ]}
+ "cords": [
+  {
+   "name": "rough",
+   "EA": 500,
+   "diameter": 0.0004,
+   "material": "fabric",
+   "pretension": 25,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "CoreRough",
+     "point": [
+      0.01,
+      0,
+      0
+     ],
+     "twist": {
+      "radius": 0.01,
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "point": [
+       0,
+       0,
+       0
+      ],
+      "turns": 1.432394487827058
+     }
+    },
+    {
+     "type": "runner",
+     "body": "CoreRough",
+     "guide": "sleeve",
+     "point": [
+      0.01,
+      0,
+      0.1
+     ],
+     "twist": {
+      "turns": 1.432394487827058
+     }
+    },
+    {
+     "type": "runner",
+     "body": "CoreRough",
+     "guide": "sleeve",
+     "point": [
+      0.01,
+      0,
+      0.2
+     ],
+     "twist": {
+      "turns": 1.2732395447351628
+     }
+    },
+    {
+     "type": "runner",
+     "body": "CoreRough",
+     "guide": "sleeve",
+     "point": [
+      0.01,
+      0,
+      0.3
+     ],
+     "twist": {
+      "turns": 1.1140846016432675
+     }
+    },
+    {
+     "type": "end",
+     "body": "TipRough",
+     "point": [
+      0.01,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "smooth",
+   "EA": 500,
+   "diameter": 0.0004,
+   "material": "fabric",
+   "pretension": 25,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "CoreSmooth",
+     "point": [
+      0.01,
+      0,
+      0
+     ],
+     "twist": {
+      "radius": 0.01,
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "point": [
+       0,
+       0,
+       0
+      ],
+      "turns": 1.432394487827058
+     }
+    },
+    {
+     "type": "runner",
+     "body": "CoreSmooth",
+     "guide": "sleeve",
+     "point": [
+      0.01,
+      0,
+      0.1
+     ],
+     "twist": {
+      "turns": 1.2732395447351628
+     }
+    },
+    {
+     "type": "runner",
+     "body": "CoreSmooth",
+     "guide": "sleeve",
+     "point": [
+      0.01,
+      0,
+      0.2
+     ],
+     "twist": {
+      "turns": 1.1140846016432675
+     }
+    },
+    {
+     "type": "runner",
+     "body": "CoreSmooth",
+     "guide": "sleeve",
+     "point": [
+      0.01,
+      0,
+      0.3
+     ],
+     "twist": {
+      "turns": 1.1140846016432675
+     }
+    },
+    {
+     "type": "end",
+     "body": "TipSmooth",
+     "point": [
+      0.01,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fed",
+   "EA": 500,
+   "diameter": 0.0004,
+   "material": "fabric",
+   "pretension": 25,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "CoreFed",
+     "point": [
+      0.01,
+      0,
+      0
+     ],
+     "twist": {
+      "radius": 0.01,
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "point": [
+       0,
+       0,
+       0
+      ],
+      "turns": 1.432394487827058
+     }
+    },
+    {
+     "type": "runner",
+     "body": "CoreFed",
+     "guide": "sleeve",
+     "point": [
+      0.01,
+      0,
+      0.1
+     ],
+     "twist": {
+      "turns": 1.432394487827058
+     }
+    },
+    {
+     "type": "runner",
+     "body": "CoreFed",
+     "guide": "sleeve",
+     "point": [
+      0.01,
+      0,
+      0.2
+     ],
+     "twist": {
+      "turns": 1.2732395447351628
+     }
+    },
+    {
+     "type": "runner",
+     "body": "CoreFed",
+     "guide": "sleeve",
+     "point": [
+      0.01,
+      0,
+      0.3
+     ],
+     "twist": {
+      "turns": 1.1140846016432675
+     }
+    },
+    {
+     "type": "end",
+     "body": "RingFed",
+     "point": [
+      0.01,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   0
   ],
-  "settings": {"step": 0.001}
- }
+  "duration": 0.5,
+  "output_rate": 500
+ },
+ "solver": {
+  "step": 0.001
+ },
+ "mesh_deflection": 1e-06
 }

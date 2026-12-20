@@ -1,18 +1,143 @@
 {
- "involve_scene": 3,
+ "involve_scene": 19,
  "bodies": [
-  {"name": "Base", "kind": "fixed"},
-  {"name": "Flap", "kind": "hinge", "position": [0, 0, 0.2], "axis": [0, -1, 0], "mass": 0.002,
-   "inertia": [[1e-9, 0, 0], [0, 1e-8, 0], [0, 0, 1e-8]]},
-  {"name": "Weight", "kind": "slide", "position": [-0.015, 0, 0.1], "axis": [0, 0, 1], "mass": 0.1}
+  {
+   "name": "Base",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Flap",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0.2
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.002,
+   "inertia": [
+    [
+     1e-09,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-08,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-08
+    ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ]
+  },
+  {
+   "name": "Weight",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    -0.015,
+    0,
+    0.1
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  }
  ],
- "scenario": {"gravity": [0, 0, -9.81], "duration": 1, "output_rate": 100},
- "solver": {"mode": "tendon"},
- "tendons": {
-  "cables": [{"name": "line", "EA": 2000, "diameter": 0.001, "damping": 0.002,
-              "nodes": [{"type": "drum", "body": "Flap", "point": [0, 0, 0], "axis": [0, -1, 0], "ref": [1, 0, 0], "radius": 0.015, "pitch": 0, "wound": 12},
-                        {"type": "end", "body": "Weight", "point": [0, 0, 0]}]}],
-  "springs": [{"name": "web", "joint": "Flap", "stiffness": 0.078125, "damping": 0.002}],
-  "settings": {"step": 0.0005}
+ "cords": [
+  {
+   "name": "line",
+   "EA": 2000,
+   "diameter": 0.001,
+   "damping": 0.002,
+   "nodes": [
+    {
+     "type": "drum",
+     "body": "Flap",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      -1,
+      0
+     ],
+     "ref": [
+      1,
+      0,
+      0
+     ],
+     "radius": 0.015,
+     "pitch": 0,
+     "wound": 12
+    },
+    {
+     "type": "end",
+     "body": "Weight",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "springs": [
+  {
+   "name": "web",
+   "joint": "Flap",
+   "stiffness": 0.078125,
+   "damping": 0.002
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 1,
+  "output_rate": 100
+ },
+ "solver": {
+  "step": 0.0005
  }
 }

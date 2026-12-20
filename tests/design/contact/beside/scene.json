@@ -1,6 +1,5 @@
 {
- "involve_scene": 11,
- "friction": [],
+ "involve_scene": 19,
  "bodies": [
   {
    "name": "A",
@@ -18,19 +17,6 @@
     0.0,
     1.0
    ],
-   "mass": null,
-   "com": null,
-   "inertia": null,
-   "density": null,
-   "axis": null,
-   "samples": null,
-   "grooves": [],
-   "sample_subset": null,
-   "sample_margin": null,
-   "play": 0.0,
-   "joint_point": null,
-   "tilt": null,
-   "wrap": true,
    "guides": [
     {
      "kind": "face",
@@ -74,22 +60,11 @@
     1.0
    ],
    "mass": 0.001,
-   "com": null,
-   "inertia": null,
-   "density": null,
    "axis": [
     0,
     0,
     1
    ],
-   "samples": null,
-   "grooves": [],
-   "sample_subset": null,
-   "sample_margin": null,
-   "play": 0.0,
-   "joint_point": null,
-   "tilt": null,
-   "wrap": true,
    "guides": [
     {
      "kind": "face",
@@ -119,7 +94,6 @@
   {
    "name": "Hook",
    "kind": "fixed",
-   "mesh": null,
    "material": "default",
    "position": [
     0.0,
@@ -131,25 +105,46 @@
     0.0,
     0.0,
     1.0
-   ],
-   "mass": null,
-   "com": null,
-   "inertia": null,
-   "density": null,
-   "axis": null,
-   "samples": null,
-   "grooves": [],
-   "sample_subset": null,
-   "sample_margin": null,
-   "play": 0.0,
-   "joint_point": null,
-   "tilt": null,
-   "wrap": true,
-   "guides": []
+   ]
   }
  ],
- "cables": [],
- "drives": [],
+ "cords": [
+  {
+   "name": "cord",
+   "EA": 2000.0,
+   "diameter": 0.0005,
+   "material": "cord",
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Hook",
+     "point": [
+      0.01001,
+      0,
+      0.05
+     ]
+    },
+    {
+     "type": "end",
+     "body": "B",
+     "point": [
+      0,
+      0,
+      0.002
+     ]
+    }
+   ]
+  }
+ ],
+ "contacts": [
+  {
+   "name": "collar_on_land",
+   "body_a": "B",
+   "guide_a": "collar",
+   "body_b": "A",
+   "guide_b": "land"
+  }
+ ],
  "scenario": {
   "gravity": [
    0.0,
@@ -157,59 +152,10 @@
    0.0
   ],
   "duration": 0.02,
-  "output_rate": 200.0,
-  "loads": [],
-  "expect": [],
-  "taut": [],
-  "stops": [],
-  "contacts": [
-   {
-    "name": "collar_on_land",
-    "body_a": "B",
-    "guide_a": "collar",
-    "body_b": "A",
-    "guide_b": "land"
-   }
-  ]
+  "output_rate": 200.0
  },
  "solver": {
-  "mode": "tendon"
+  "step": 0.001
  },
- "mesh_deflection": 1e-06,
- "min_wall": null,
- "design_check": false,
- "acknowledged": [],
- "tendons": {
-  "cables": [
-   {
-    "name": "cord",
-    "EA": 2000.0,
-    "diameter": 0.0005,
-    "material": "cord",
-    "nodes": [
-     {
-      "type": "end",
-      "body": "Hook",
-      "point": [
-       0.01001,
-       0,
-       0.05
-      ]
-     },
-     {
-      "type": "end",
-      "body": "B",
-      "point": [
-       0,
-       0,
-       0.002
-      ]
-     }
-    ]
-   }
-  ],
-  "settings": {
-   "step": 0.001
-  }
- }
+ "mesh_deflection": 1e-06
 }

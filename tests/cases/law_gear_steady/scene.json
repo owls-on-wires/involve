@@ -1,23 +1,36 @@
 {
- "involve_scene": 16,
- "mesh_deflection": 1e-06,
+ "involve_scene": 19,
  "bodies": [
   {
    "name": "Frame",
-   "kind": "fixed"
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
   },
   {
    "name": "Knob",
    "kind": "hinge",
+   "material": "default",
    "position": [
     0.07,
     0.0,
     0.215
    ],
-   "axis": [
-    0,
-    0,
-    -1
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.0346004962,
    "com": [
@@ -41,23 +54,28 @@
      0.0,
      1.331e-05
     ]
-   ]
-  },
-  {
-   "name": "Screw",
-   "kind": "screw",
-   "position": [
-    0.0,
-    0.0,
-    0.215
    ],
    "axis": [
     0,
     0,
     -1
+   ]
+  },
+  {
+   "name": "Screw",
+   "kind": "screw",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.215
    ],
-   "pitch": 0.002,
-   "hand": "right",
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
    "mass": 0.0310165673,
    "com": [
     0.0,
@@ -80,20 +98,29 @@
      0.0,
      8.8453e-07
     ]
-   ]
+   ],
+   "axis": [
+    0,
+    0,
+    -1
+   ],
+   "pitch": 0.002,
+   "hand": "right"
   },
   {
    "name": "Yoke",
    "kind": "slide",
+   "material": "default",
    "position": [
     0.0,
     0.0,
     0.127
    ],
-   "axis": [
-    0,
-    0,
-    1
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.02490912,
    "com": [
@@ -117,21 +144,27 @@
      0.0,
      5.3571e-05
     ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
    ]
   },
   {
    "name": "TopRoller",
    "kind": "hinge",
-   "parent": "Yoke",
+   "material": "default",
    "position": [
     0.0,
     0.0,
     0.127
    ],
-   "axis": [
-    0,
-    -1,
-    0
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.131475653,
    "com": [
@@ -156,6 +189,12 @@
      0.00017831
     ]
    ],
+   "axis": [
+    0,
+    -1,
+    0
+   ],
+   "parent": "Yoke",
    "guides": [
     {
      "kind": "cylinder",
@@ -179,15 +218,17 @@
   {
    "name": "LowerBlock",
    "kind": "slide",
+   "material": "default",
    "position": [
     0.0,
     0.0,
     0.073
    ],
-   "axis": [
-    0,
-    0,
-    1
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.0353214,
    "com": [
@@ -211,21 +252,27 @@
      0.0,
      0.00011201
     ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
    ]
   },
   {
    "name": "BotRoller",
    "kind": "hinge",
-   "parent": "LowerBlock",
+   "material": "default",
    "position": [
     0.0,
     0.0,
     0.073
    ],
-   "axis": [
-    0,
-    1,
-    0
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.131475653,
    "com": [
@@ -250,6 +297,12 @@
      0.00017831
     ]
    ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "parent": "LowerBlock",
    "guides": [
     {
      "kind": "cylinder",
@@ -273,16 +326,17 @@
   {
    "name": "Crank",
    "kind": "hinge",
-   "parent": "LowerBlock",
+   "material": "default",
    "position": [
     -0.07,
     0.08,
     0.073
    ],
-   "axis": [
-    0,
-    1,
-    0
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.0243668209,
    "com": [
@@ -306,20 +360,28 @@
      0.0,
      1.1559e-05
     ]
-   ]
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "parent": "LowerBlock"
   },
   {
    "name": "Cloth",
    "kind": "slide",
+   "material": "default",
    "position": [
     0.0,
     0.0,
     0.1
    ],
-   "axis": [
-    1,
-    0,
-    0
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.098,
    "com": [
@@ -343,6 +405,11 @@
      0.0,
      0.0010821
     ]
+   ],
+   "axis": [
+    1,
+    0,
+    0
    ],
    "guides": [
     {
@@ -396,15 +463,17 @@
   {
    "name": "Guard",
    "kind": "hinge",
+   "material": "default",
    "position": [
     -0.085,
     0.0,
     0.104
    ],
-   "axis": [
-    0,
-    -1,
-    0
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.017856,
    "com": [
@@ -428,6 +497,11 @@
      0.0,
      1.2536e-05
     ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
    ]
   }
  ],
@@ -768,7 +842,8 @@
      5.0,
      12.5663706
     ]
-   ]
+   ],
+   "stall_fraction": 0.05
   },
   {
    "body": "Crank",
@@ -2146,7 +2221,228 @@
      5.0,
      19.2
     ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "cords": [
+  {
+   "name": "belt",
+   "EA": 30000,
+   "diameter": 0.001,
+   "damping": 0.0002,
+   "closed": true,
+   "pretension": 20.0,
+   "nodes": [
+    {
+     "type": "wrap",
+     "body": "Screw",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "radius": 0.015,
+     "teeth": true
+    },
+    {
+     "type": "wrap",
+     "body": "Knob",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "radius": 0.015,
+     "teeth": true
+    }
    ]
+  }
+ ],
+ "joints": [
+  {
+   "body": "Screw",
+   "mu": 0.15,
+   "radius": 0.004,
+   "flank_angle": 0.2618
+  },
+  {
+   "body": "Cloth",
+   "mu": 0.3
+  }
+ ],
+ "springs": [
+  {
+   "name": "lower_spring",
+   "joint": "LowerBlock",
+   "stiffness": 20000.0,
+   "preload": -46.8753176
+  }
+ ],
+ "couplings": [
+  {
+   "name": "crank_gear",
+   "body_a": "Crank",
+   "body_b": "BotRoller",
+   "ratio": 0.25,
+   "efficiency": 0.9
+  }
+ ],
+ "laws": [
+  {
+   "name": "top_gear",
+   "body_a": "BotRoller",
+   "body_b": "TopRoller",
+   "sense": ">=",
+   "profile": [
+    [
+     -100.0,
+     -100.0002
+    ],
+    [
+     100.0,
+     99.9998
+    ]
+   ]
+  },
+  {
+   "name": "guard_latch",
+   "body_a": "Cloth",
+   "body_b": "Guard",
+   "sense": ">=",
+   "profile": [
+    [
+     -1.0,
+     -0.001
+    ],
+    [
+     0.025,
+     -0.001
+    ],
+    [
+     0.0252,
+     -0.151
+    ],
+    [
+     1.0,
+     -0.151
+    ]
+   ]
+  }
+ ],
+ "forces": [
+  {
+   "name": "press",
+   "kind": "bumper",
+   "body_a": "Screw",
+   "point_a": [
+    0,
+    0,
+    -0.05
+   ],
+   "body_b": "Yoke",
+   "point_b": [
+    0,
+    0,
+    0.023
+   ],
+   "stiffness": 5000.0,
+   "damping": 5.0,
+   "preload": 20.0
+  },
+  {
+   "name": "tray",
+   "kind": "bumper",
+   "body_a": "Cloth",
+   "point_a": [
+    0.05,
+    0,
+    0
+   ],
+   "point_b": [
+    0.156,
+    0,
+    0.1
+   ],
+   "stiffness": 3000.0,
+   "damping": 60.0,
+   "rest_length": 0.02
+  }
+ ],
+ "loads": [
+  {
+   "body": "Cloth",
+   "point": [
+    -0.25,
+    0.0,
+    0.0
+   ],
+   "force": [
+    [
+     0.0,
+     0.0,
+     0.0,
+     -8.0
+    ],
+    [
+     2.1,
+     0.0,
+     0.0,
+     -8.0
+    ],
+    [
+     3.1,
+     -44.3424329,
+     0.0,
+     -8.0
+    ],
+    [
+     3.4,
+     -44.3424329,
+     0.0,
+     -8.0
+    ],
+    [
+     3.9,
+     -10.0,
+     0.0,
+     -8.0
+    ],
+    [
+     5.0,
+     -10.0,
+     0.0,
+     -8.0
+    ]
+   ]
+  }
+ ],
+ "contacts": [
+  {
+   "name": "bottom",
+   "body_a": "BotRoller",
+   "guide_a": "tyre",
+   "body_b": "Cloth",
+   "guide_b": "under",
+   "mu": 0.5
+  },
+  {
+   "name": "top",
+   "body_a": "TopRoller",
+   "guide_a": "tyre",
+   "body_b": "Cloth",
+   "guide_b": "over",
+   "mu": 0.5
   }
  ],
  "scenario": {
@@ -2156,234 +2452,10 @@
    -9.81
   ],
   "duration": 5.0,
-  "output_rate": 500,
-  "loads": [
-   {
-    "body": "Cloth",
-    "point": [
-     -0.25,
-     0.0,
-     0.0
-    ],
-    "force": [
-     [
-      0.0,
-      0.0,
-      0.0,
-      -8.0
-     ],
-     [
-      2.1,
-      0.0,
-      0.0,
-      -8.0
-     ],
-     [
-      3.1,
-      -44.3424329,
-      0.0,
-      -8.0
-     ],
-     [
-      3.4,
-      -44.3424329,
-      0.0,
-      -8.0
-     ],
-     [
-      3.9,
-      -10.0,
-      0.0,
-      -8.0
-     ],
-     [
-      5.0,
-      -10.0,
-      0.0,
-      -8.0
-     ]
-    ]
-   }
-  ],
-  "contacts": [
-   {
-    "name": "bottom",
-    "body_a": "BotRoller",
-    "guide_a": "tyre",
-    "body_b": "Cloth",
-    "guide_b": "under",
-    "mu": 0.5
-   },
-   {
-    "name": "top",
-    "body_a": "TopRoller",
-    "guide_a": "tyre",
-    "body_b": "Cloth",
-    "guide_b": "over",
-    "mu": 0.5
-   }
-  ]
+  "output_rate": 500
  },
  "solver": {
-  "mode": "tendon"
+  "newton_tol": 1e-06
  },
- "tendons": {
-  "settings": {
-   "newton_tol": 1e-06
-  },
-  "cables": [
-   {
-    "name": "belt",
-    "EA": 30000,
-    "diameter": 0.001,
-    "damping": 0.0002,
-    "closed": true,
-    "pretension": 20.0,
-    "nodes": [
-     {
-      "type": "wrap",
-      "body": "Screw",
-      "point": [
-       0,
-       0,
-       0
-      ],
-      "axis": [
-       0,
-       0,
-       1
-      ],
-      "radius": 0.015,
-      "teeth": true
-     },
-     {
-      "type": "wrap",
-      "body": "Knob",
-      "point": [
-       0,
-       0,
-       0
-      ],
-      "axis": [
-       0,
-       0,
-       1
-      ],
-      "radius": 0.015,
-      "teeth": true
-     }
-    ]
-   }
-  ],
-  "joints": [
-   {
-    "body": "Screw",
-    "mu": 0.15,
-    "radius": 0.004,
-    "flank_angle": 0.2618
-   },
-   {
-    "body": "Cloth",
-    "mu": 0.3
-   }
-  ],
-  "springs": [
-   {
-    "name": "lower_spring",
-    "joint": "LowerBlock",
-    "stiffness": 20000.0,
-    "preload": -46.8753176
-   }
-  ],
-  "couplings": [
-   {
-    "name": "crank_gear",
-    "body_a": "Crank",
-    "body_b": "BotRoller",
-    "ratio": 0.25,
-    "efficiency": 0.9
-   }
-  ],
-  "laws": [
-   {
-    "name": "top_gear",
-    "body_a": "BotRoller",
-    "body_b": "TopRoller",
-    "sense": ">=",
-    "profile": [
-     [
-      -100.0,
-      -100.0002
-     ],
-     [
-      100.0,
-      99.9998
-     ]
-    ]
-   },
-   {
-    "name": "guard_latch",
-    "body_a": "Cloth",
-    "body_b": "Guard",
-    "sense": ">=",
-    "profile": [
-     [
-      -1.0,
-      -0.001
-     ],
-     [
-      0.025,
-      -0.001
-     ],
-     [
-      0.0252,
-      -0.151
-     ],
-     [
-      1.0,
-      -0.151
-     ]
-    ]
-   }
-  ],
-  "forces": [
-   {
-    "name": "press",
-    "kind": "bumper",
-    "body_a": "Screw",
-    "point_a": [
-     0,
-     0,
-     -0.05
-    ],
-    "body_b": "Yoke",
-    "point_b": [
-     0,
-     0,
-     0.023
-    ],
-    "stiffness": 5000.0,
-    "damping": 5.0,
-    "preload": 20.0
-   },
-   {
-    "name": "tray",
-    "kind": "bumper",
-    "body_a": "Cloth",
-    "point_a": [
-     0.05,
-     0,
-     0
-    ],
-    "point_b": [
-     0.156,
-     0,
-     0.1
-    ],
-    "stiffness": 3000.0,
-    "damping": 60.0,
-    "rest_length": 0.02
-   }
-  ]
- }
+ "mesh_deflection": 1e-06
 }

@@ -1,35 +1,21 @@
 {
- "involve_scene": 16,
- "mesh_deflection": 1e-06,
+ "involve_scene": 19,
  "bodies": [
-  {
-   "name": "Frame",
-   "kind": "fixed"
-  },
-  {
-   "name": "Anchor",
-   "kind": "fixed",
-   "position": [
-    0.1,
-    0.5,
-    0
-   ]
-  },
   {
    "name": "Screw",
    "kind": "screw",
+   "material": "default",
    "position": [
     0,
     0,
     0
    ],
-   "axis": [
-    0,
-    0,
-    1
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
-   "pitch": 0.002,
-   "hand": "right",
    "mass": 0.03,
    "com": [
     0,
@@ -53,6 +39,13 @@
      2.4e-07
     ]
    ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "pitch": 0.002,
+   "hand": "right",
    "guides": [
     {
      "kind": "face",
@@ -82,15 +75,17 @@
   {
    "name": "Ram",
    "kind": "slide",
+   "material": "default",
    "position": [
     0,
     0,
     0.04
    ],
-   "axis": [
-    0,
-    0,
-    1
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 50.0,
    "com": [
@@ -114,6 +109,11 @@
      0,
      0.3333
     ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
    ],
    "guides": [
     {
@@ -165,7 +165,45 @@
      0.3,
      1
     ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "joints": [
+  {
+   "body": "Screw",
+   "mu": 0.15,
+   "radius": 0.0035,
+   "flank_angle": 0.2618
+  }
+ ],
+ "loads": [
+  {
+   "body": "Ram",
+   "force": [
+    [
+     0,
+     0,
+     0,
+     -360.0
+    ],
+    [
+     0.3,
+     0,
+     0,
+     -360.0
+    ]
    ]
+  }
+ ],
+ "contacts": [
+  {
+   "name": "lift",
+   "body_a": "Screw",
+   "guide_a": "tip",
+   "body_b": "Ram",
+   "guide_b": "foot",
+   "mu": 0.0
   }
  ],
  "scenario": {
@@ -175,76 +213,7 @@
    0
   ],
   "duration": 0.15,
-  "output_rate": 10000,
-  "loads": [
-   {
-    "body": "Ram",
-    "force": [
-     [
-      0,
-      0,
-      0,
-      -360.0
-     ],
-     [
-      0.3,
-      0,
-      0,
-      -360.0
-     ]
-    ]
-   }
-  ],
-  "contacts": [
-   {
-    "name": "lift",
-    "body_a": "Screw",
-    "guide_a": "tip",
-    "body_b": "Ram",
-    "guide_b": "foot",
-    "mu": 0.0
-   }
-  ]
+  "output_rate": 10000
  },
- "solver": {
-  "mode": "tendon"
- },
- "tendons": {
-  "cables": [
-   {
-    "name": "tie",
-    "EA": 2000,
-    "diameter": 0.001,
-    "slack": 0.05,
-    "nodes": [
-     {
-      "type": "end",
-      "body": "Frame",
-      "point": [
-       0.02,
-       0.02,
-       -0.005
-      ]
-     },
-     {
-      "type": "end",
-      "body": "Anchor",
-      "point": [
-       0,
-       0,
-       -0.005
-      ]
-     }
-    ]
-   }
-  ],
-  "joints": [
-   {
-    "body": "Screw",
-    "mu": 0.15,
-    "radius": 0.0035,
-    "flank_angle": 0.2618
-   }
-  ]
- }
+ "mesh_deflection": 1e-06
 }

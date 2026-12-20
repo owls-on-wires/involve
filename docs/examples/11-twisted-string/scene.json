@@ -1,34 +1,159 @@
 {
-  "involve_scene": 6,
-  "bodies": [
-    {"name": "Motor", "kind": "hinge", "axis": [0, 0, 1], "mass": 0.02,
-     "inertia": [[2e-7, 0, 0], [0, 2e-7, 0], [0, 0, 2e-7]]},
-    {"name": "Load", "kind": "slide", "position": [0, 0, -0.3],
-     "axis": [0, 0, -1], "mass": 1}
-  ],
-  "drives": [
-    {"body": "Motor", "type": "motor", "stall_torque": 0.005,
-     "noload_speed": 1000}
-  ],
-  "scenario": {"gravity": [0, 0, -9.81], "duration": 4, "output_rate": 100},
-  "solver": {"mode": "tendon"},
-  "tendons": {
-    "cables": [
-      {"name": "a", "EA": 2000, "diameter": 0.001, "damping": 0.01,
-       "pretension": 4.905,
-       "nodes": [
-         {"type": "end", "body": "Motor", "point": [0.0005, 0, 0],
-          "twist": {"radius": 0.0005, "axis": [0, 0, 1]}},
-         {"type": "end", "body": "Load", "point": [0.0005, 0, 0]}
-       ]},
-      {"name": "b", "EA": 2000, "diameter": 0.001, "damping": 0.01,
-       "pretension": 4.905,
-       "nodes": [
-         {"type": "end", "body": "Motor", "point": [-0.0005, 0, 0],
-          "twist": {"radius": 0.0005, "axis": [0, 0, 1]}},
-         {"type": "end", "body": "Load", "point": [-0.0005, 0, 0]}
-       ]}
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Motor",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "inertia": [
+    [
+     2e-07,
+     0,
+     0
     ],
-    "settings": {"step": 0.0001}
+    [
+     0,
+     2e-07,
+     0
+    ],
+    [
+     0,
+     0,
+     2e-07
+    ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Load",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    -0.3
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 1,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
   }
+ ],
+ "drives": [
+  {
+   "body": "Motor",
+   "type": "motor",
+   "stall_torque": 0.005,
+   "noload_speed": 1000,
+   "stall_fraction": 0.05
+  }
+ ],
+ "cords": [
+  {
+   "name": "a",
+   "EA": 2000,
+   "diameter": 0.001,
+   "damping": 0.01,
+   "pretension": 4.905,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Motor",
+     "point": [
+      0.0005,
+      0,
+      0
+     ],
+     "twist": {
+      "radius": 0.0005,
+      "axis": [
+       0,
+       0,
+       1
+      ]
+     }
+    },
+    {
+     "type": "end",
+     "body": "Load",
+     "point": [
+      0.0005,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "b",
+   "EA": 2000,
+   "diameter": 0.001,
+   "damping": 0.01,
+   "pretension": 4.905,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Motor",
+     "point": [
+      -0.0005,
+      0,
+      0
+     ],
+     "twist": {
+      "radius": 0.0005,
+      "axis": [
+       0,
+       0,
+       1
+      ]
+     }
+    },
+    {
+     "type": "end",
+     "body": "Load",
+     "point": [
+      -0.0005,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 4,
+  "output_rate": 100
+ },
+ "solver": {
+  "step": 0.0001
+ }
 }

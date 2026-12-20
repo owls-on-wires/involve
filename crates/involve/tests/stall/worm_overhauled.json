@@ -1,31 +1,20 @@
 {
- "involve_scene": 16,
+ "involve_scene": 19,
  "bodies": [
-  {
-   "name": "Frame",
-   "kind": "fixed"
-  },
-  {
-   "name": "Anchor",
-   "kind": "fixed",
-   "position": [
-    0.12,
-    0.1,
-    0.003
-   ]
-  },
   {
    "name": "Worm",
    "kind": "hinge",
+   "material": "default",
    "position": [
     0,
     -0.007,
     0.1025
    ],
-   "axis": [
-    1,
-    0,
-    0
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.00234,
    "com": [
@@ -49,20 +38,27 @@
      0,
      1.27e-07
     ]
+   ],
+   "axis": [
+    1,
+    0,
+    0
    ]
   },
   {
    "name": "Table",
    "kind": "hinge",
+   "material": "default",
    "position": [
     0,
     0,
     0.12
    ],
-   "axis": [
-    0,
-    1,
-    0
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.0342,
    "com": [
@@ -86,16 +82,27 @@
      0,
      1.76e-05
     ]
+   ],
+   "axis": [
+    0,
+    1,
+    0
    ]
   },
   {
    "name": "Weight",
    "kind": "fixed",
-   "parent": "Table",
+   "material": "default",
    "position": [
     0.035,
     0.012,
     0.12
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.0296,
    "com": [
@@ -119,7 +126,8 @@
      0,
      1.1e-06
     ]
-   ]
+   ],
+   "parent": "Table"
   }
  ],
  "drives": [
@@ -169,6 +177,66 @@
      4.0,
      0
     ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "joints": [
+  {
+   "body": "Table",
+   "drag": 0.003
+  }
+ ],
+ "couplings": [
+  {
+   "name": "worm",
+   "body_a": "Worm",
+   "body_b": "Table",
+   "ratio": 0.04,
+   "efficiency": 0.3,
+   "backlash": 0.006
+  }
+ ],
+ "forces": [
+  {
+   "kind": "magnet",
+   "name": "detent",
+   "body_a": "Table",
+   "point_a": [
+    -0.05,
+    0.003,
+    0
+   ],
+   "point_b": [
+    -0.0505,
+    0.003,
+    0.12
+   ],
+   "table": [
+    [
+     0,
+     4.0
+    ],
+    [
+     0.0005,
+     3.0
+    ],
+    [
+     0.001,
+     2.2
+    ],
+    [
+     0.002,
+     1.2
+    ],
+    [
+     0.003,
+     0.5
+    ],
+    [
+     0.004,
+     0
+    ]
    ]
   }
  ],
@@ -180,97 +248,5 @@
   ],
   "duration": 4.0,
   "output_rate": 500
- },
- "solver": {
-  "mode": "tendon"
- },
- "tendons": {
-  "cables": [
-   {
-    "name": "stay",
-    "EA": 2000,
-    "diameter": 0.001,
-    "slack": 0.05,
-    "nodes": [
-     {
-      "type": "end",
-      "body": "Frame",
-      "point": [
-       0.12,
-       0,
-       0.003
-      ]
-     },
-     {
-      "type": "end",
-      "body": "Anchor",
-      "point": [
-       0,
-       0,
-       0
-      ]
-     }
-    ]
-   }
-  ],
-  "joints": [
-   {
-    "body": "Table",
-    "drag": 0.003
-   }
-  ],
-  "couplings": [
-   {
-    "name": "worm",
-    "body_a": "Worm",
-    "body_b": "Table",
-    "ratio": 0.04,
-    "efficiency": 0.3,
-    "backlash": 0.006
-   }
-  ],
-  "forces": [
-   {
-    "kind": "magnet",
-    "name": "detent",
-    "body_a": "Table",
-    "point_a": [
-     -0.05,
-     0.003,
-     0
-    ],
-    "point_b": [
-     -0.0505,
-     0.003,
-     0.12
-    ],
-    "table": [
-     [
-      0,
-      4.0
-     ],
-     [
-      0.0005,
-      3.0
-     ],
-     [
-      0.001,
-      2.2
-     ],
-     [
-      0.002,
-      1.2
-     ],
-     [
-      0.003,
-      0.5
-     ],
-     [
-      0.004,
-      0
-     ]
-    ]
-   }
-  ]
  }
 }

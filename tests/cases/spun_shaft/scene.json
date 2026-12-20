@@ -1,24 +1,123 @@
 {
- "involve_scene": 3,
+ "involve_scene": 19,
  "bodies": [
-  {"name": "Post", "kind": "fixed"},
-  {"name": "Shaft", "kind": "cylindrical", "position": [0.1, 0, -0.2], "axis": [0.6, 0, -0.8],
-   "mass": 0.2, "com": [0, 0.01, 0],
-   "inertia": [[2e-5, 0, 0], [0, 2e-5, 0], [0, 0, 1e-5]]}
+  {
+   "name": "Post",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Shaft",
+   "kind": "cylindrical",
+   "material": "default",
+   "position": [
+    0.1,
+    0,
+    -0.2
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.2,
+   "com": [
+    0,
+    0.01,
+    0
+   ],
+   "inertia": [
+    [
+     2e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     2e-05,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-05
+    ]
+   ],
+   "axis": [
+    0.6,
+    0,
+    -0.8
+   ]
+  }
  ],
  "drives": [
-  {"body": "Shaft", "type": "angle", "on": "turn", "angle": [[0, 0], [0.5, 10]]}
+  {
+   "body": "Shaft",
+   "type": "angle",
+   "on": "turn",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     0.5,
+     10
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
  ],
- "scenario": {"gravity": [0, 0, -9.81], "duration": 0.5, "output_rate": 100},
- "solver": {"mode": "tendon"},
- "tendons": {
-  "cables": [
-   {"name": "line", "EA": 2000, "diameter": 0.001, "damping": 0.005,
-    "nodes": [
-     {"type": "end", "body": "Post", "point": [0, 0, 0]},
-     {"type": "end", "body": "Shaft", "point": [0, 0, 0]}
-    ]}
+ "cords": [
+  {
+   "name": "line",
+   "EA": 2000,
+   "diameter": 0.001,
+   "damping": 0.005,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Post",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Shaft",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
   ],
-  "settings": {"step": 0.0001}
+  "duration": 0.5,
+  "output_rate": 100
+ },
+ "solver": {
+  "step": 0.0001
  }
 }

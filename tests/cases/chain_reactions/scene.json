@@ -1,27 +1,176 @@
 {
- "involve_scene": 3,
+ "involve_scene": 19,
  "bodies": [
-  {"name": "Frame", "kind": "fixed"},
-  {"name": "Link1", "kind": "hinge", "axis": [0, 1, 0], "mass": 0.1, "com": [0.1, 0, 0],
-   "inertia": [[1e-6, 0, 0], [0, 3.3333333333333335e-4, 0], [0, 0, 3.3333333333333335e-4]]},
-  {"name": "Link2", "kind": "hinge", "parent": "Link1", "position": [0.2, 0, 0], "axis": [0, 1, 0], "mass": 0.05,
-   "com": [0.05, 0, 0], "inertia": [[1e-6, 0, 0], [0, 4.1666666666666665e-5, 0], [0, 0, 4.1666666666666665e-5]]}
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Link1",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "com": [
+    0.1,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     1e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     0.0003333333333333334,
+     0
+    ],
+    [
+     0,
+     0,
+     0.0003333333333333334
+    ]
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "Link2",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.2,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "com": [
+    0.05,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     1e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     4.1666666666666665e-05,
+     0
+    ],
+    [
+     0,
+     0,
+     4.1666666666666665e-05
+    ]
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "parent": "Link1"
+  }
  ],
- "scenario": {"gravity": [0, 0, -9.81], "duration": 0.5, "output_rate": 100},
- "solver": {"mode": "tendon"},
- "tendons": {
-  "cables": [
-   {"name": "elbow", "EA": 2000, "diameter": 0.001, "damping": 0.002,
-    "nodes": [
-     {"type": "end", "body": "Link1", "point": [0.2, 0, 0]},
-     {"type": "end", "body": "Frame", "point": [0.2, 0, 0.3]}
-    ]},
-   {"name": "tip", "EA": 2000, "diameter": 0.001, "damping": 0.002,
-    "nodes": [
-     {"type": "end", "body": "Link2", "point": [0.1, 0, 0]},
-     {"type": "end", "body": "Frame", "point": [0.3, 0, 0.3]}
-    ]}
+ "cords": [
+  {
+   "name": "elbow",
+   "EA": 2000,
+   "diameter": 0.001,
+   "damping": 0.002,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Link1",
+     "point": [
+      0.2,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Frame",
+     "point": [
+      0.2,
+      0,
+      0.3
+     ]
+    }
+   ]
+  },
+  {
+   "name": "tip",
+   "EA": 2000,
+   "diameter": 0.001,
+   "damping": 0.002,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Link2",
+     "point": [
+      0.1,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Frame",
+     "point": [
+      0.3,
+      0,
+      0.3
+     ]
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
   ],
-  "settings": {"step": 0.0001}
+  "duration": 0.5,
+  "output_rate": 100
+ },
+ "solver": {
+  "step": 0.0001
  }
 }

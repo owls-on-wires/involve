@@ -1,20 +1,117 @@
 {
- "involve_scene": 3,
+ "involve_scene": 19,
  "bodies": [
-  {"name": "Post", "kind": "fixed"},
-  {"name": "M1", "kind": "slide", "position": [-0.00087, 0, -0.2], "mass": 0.2, "axis": [0, 0, -1]},
-  {"name": "M2", "kind": "slide", "position": [0.00087, 0, -0.2], "mass": 0.1, "axis": [0, 0, -1]}
+  {
+   "name": "Post",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "M1",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    -0.00087,
+    0,
+    -0.2
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.2,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "name": "M2",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.00087,
+    0,
+    -0.2
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
+  }
  ],
- "scenario": {"duration": 0.05, "output_rate": 100},
- "solver": {"mode": "tendon"},
- "tendons": {
-  "cables": [
-   {"name": "rope", "EA": 2000.0, "diameter": 0.0005, "damping": 0.005,
-    "nodes": [
-     {"type": "end", "body": "M1", "point": [0, 0, 0]},
-     {"type": "wrap", "body": "Post", "point": [0, 0, 0], "axis": [0, -1, 0], "radius": 0.01},
-     {"type": "end", "body": "M2", "point": [0, 0, 0]}
-    ]}
-  ]
+ "cords": [
+  {
+   "name": "rope",
+   "EA": 2000.0,
+   "diameter": 0.0005,
+   "damping": 0.005,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "M1",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "wrap",
+     "body": "Post",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      -1,
+      0
+     ],
+     "radius": 0.01
+    },
+    {
+     "type": "end",
+     "body": "M2",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 0.05,
+  "output_rate": 100
  }
 }

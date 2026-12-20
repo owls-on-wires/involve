@@ -1,16 +1,39 @@
 {
- "involve_scene": 16,
- "mesh_deflection": 1e-06,
+ "involve_scene": 19,
  "bodies": [
   {
    "name": "Frame",
    "kind": "fixed",
-   "mesh": "meshes/m-frame.stl"
+   "mesh": "meshes/m-frame.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
   },
   {
    "name": "Plate",
    "kind": "fixed",
    "mesh": "meshes/m-plate.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
    "guides": [
     {
      "kind": "face",
@@ -40,17 +63,19 @@
   {
    "name": "Crank",
    "kind": "hinge",
+   "mesh": "meshes/m-crank.stl",
+   "material": "default",
    "position": [
     0,
     0,
     0
    ],
-   "axis": [
-    0,
-    0,
-    1
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
-   "mesh": "meshes/m-crank.stl",
    "mass": 0.5,
    "com": [
     0.0,
@@ -73,23 +98,29 @@
      0,
      0.0012
     ]
-   ]
-  },
-  {
-   "name": "Coupler",
-   "kind": "hinge",
-   "parent": "Crank",
-   "position": [
-    0.01555523063016514,
-    0.01257118928512224,
-    0
    ],
    "axis": [
     0,
     0,
     1
-   ],
+   ]
+  },
+  {
+   "name": "Coupler",
+   "kind": "hinge",
    "mesh": "meshes/m-coupler.stl",
+   "material": "default",
+   "position": [
+    0.01555523063016514,
+    0.01257118928512224,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
    "mass": 0.02,
    "com": [
     0.045,
@@ -112,22 +143,30 @@
      0,
      1.4e-05
     ]
-   ]
-  },
-  {
-   "name": "Rocker",
-   "kind": "hinge",
-   "position": [
-    0.08,
-    0,
-    0
    ],
    "axis": [
     0,
     0,
     1
    ],
+   "parent": "Crank"
+  },
+  {
+   "name": "Rocker",
+   "kind": "hinge",
    "mesh": "meshes/m-rocker.stl",
+   "material": "default",
+   "position": [
+    0.08,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
    "mass": 0.02,
    "com": [
     0.0,
@@ -150,23 +189,29 @@
      0,
      4e-06
     ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
    ]
   },
   {
    "name": "Arm",
    "kind": "hinge",
-   "parent": "Rocker",
+   "mesh": "meshes/m-arm.stl",
+   "material": "default",
    "position": [
     0.08,
     0,
     0.025
    ],
-   "axis": [
-    1,
-    0,
-    0
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
-   "mesh": "meshes/m-arm.stl",
    "mass": 0.2,
    "com": [
     0.0,
@@ -190,6 +235,12 @@
      0.00017
     ]
    ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "parent": "Rocker",
    "guides": [
     {
      "kind": "face",
@@ -236,7 +287,40 @@
      1.0,
      1
     ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "pins": [
+  {
+   "name": "knee",
+   "body_a": "Coupler",
+   "point_a": [
+    0.08346454807816889,
+    0.033670004664493755,
+    0
+   ],
+   "body_b": "Rocker",
+   "point_b": [
+    0.01901977870833403,
+    0.046241193949616,
+    0
+   ],
+   "axis": [
+    0,
+    0,
+    1
    ]
+  }
+ ],
+ "contacts": [
+  {
+   "name": "rub",
+   "body_a": "Arm",
+   "guide_a": "pad",
+   "body_b": "Plate",
+   "guide_b": "top",
+   "mu": 0.6
   }
  ],
  "scenario": {
@@ -246,71 +330,7 @@
    -9.81
   ],
   "duration": 0.5,
-  "output_rate": 1000,
-  "contacts": [
-   {
-    "name": "rub",
-    "body_a": "Arm",
-    "guide_a": "pad",
-    "body_b": "Plate",
-    "guide_b": "top",
-    "mu": 0.6
-   }
-  ]
+  "output_rate": 1000
  },
- "solver": {
-  "mode": "tendon"
- },
- "tendons": {
-  "cables": [
-   {
-    "name": "stay",
-    "EA": 2000,
-    "diameter": 0.001,
-    "slack": 0.002,
-    "nodes": [
-     {
-      "type": "end",
-      "body": "Frame",
-      "point": [
-       0.0,
-       -0.01,
-       -0.5
-      ]
-     },
-     {
-      "type": "end",
-      "body": "Frame",
-      "point": [
-       0.08,
-       -0.01,
-       -0.5
-      ]
-     }
-    ]
-   }
-  ],
-  "pins": [
-   {
-    "name": "knee",
-    "body_a": "Coupler",
-    "point_a": [
-     0.08346454807816889,
-     0.033670004664493755,
-     0
-    ],
-    "body_b": "Rocker",
-    "point_b": [
-     0.01901977870833403,
-     0.046241193949616,
-     0
-    ],
-    "axis": [
-     0,
-     0,
-     1
-    ]
-   }
-  ]
- }
+ "mesh_deflection": 1e-06
 }

@@ -1,28 +1,20 @@
 {
- "involve_scene": 16,
- "mesh_deflection": 1e-06,
+ "involve_scene": 19,
  "bodies": [
-  {
-   "name": "Frame",
-   "kind": "fixed",
-   "position": [
-    0,
-    0,
-    0
-   ]
-  },
   {
    "name": "Carriage",
    "kind": "slide",
+   "material": "default",
    "position": [
     0,
     0,
     0.04
    ],
-   "axis": [
-    0,
-    0,
-    1
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.00468224,
    "com": [
@@ -46,15 +38,50 @@
      5.42338e-08,
      1.18898e-06
     ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
    ]
   },
   {
    "name": "JawL",
    "kind": "hinge",
+   "material": "default",
    "position": [
     -0.0115,
     0,
     0.02467911113762044
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.00133823,
+   "com": [
+    -0.00554222,
+    0.0,
+    -0.00251663
+   ],
+   "inertia": [
+    [
+     1.83245e-07,
+     0.0,
+     -2.55646e-08
+    ],
+    [
+     0.0,
+     2.16529e-07,
+     0.0
+    ],
+    [
+     -2.55646e-08,
+     0.0,
+     4.42944e-08
+    ]
    ],
    "axis": [
     0,
@@ -81,10 +108,26 @@
      "a0": -0.785398,
      "a1": 2.0944
     }
+   ]
+  },
+  {
+   "name": "JawR",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.0115,
+    0,
+    0.02467911113762044
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.00133823,
    "com": [
-    -0.00554222,
+    0.00554222,
     0.0,
     -0.00251663
    ],
@@ -92,7 +135,7 @@
     [
      1.83245e-07,
      0.0,
-     -2.55646e-08
+     2.55646e-08
     ],
     [
      0.0,
@@ -100,19 +143,10 @@
      0.0
     ],
     [
-     -2.55646e-08,
+     2.55646e-08,
      0.0,
      4.42944e-08
     ]
-   ]
-  },
-  {
-   "name": "JawR",
-   "kind": "hinge",
-   "position": [
-    0.0115,
-    0,
-    0.02467911113762044
    ],
    "axis": [
     0,
@@ -139,43 +173,22 @@
      "a0": 1.0472,
      "a1": 3.92699
     }
-   ],
-   "mass": 0.00133823,
-   "com": [
-    0.00554222,
-    0.0,
-    -0.00251663
-   ],
-   "inertia": [
-    [
-     1.83245e-07,
-     0.0,
-     2.55646e-08
-    ],
-    [
-     0.0,
-     2.16529e-07,
-     0.0
-    ],
-    [
-     2.55646e-08,
-     0.0,
-     4.42944e-08
-    ]
    ]
   },
   {
    "name": "Shuttle",
    "kind": "slide",
+   "material": "default",
    "position": [
     0,
     0,
     -0.03732088886237956
    ],
-   "axis": [
-    1,
-    0,
-    0
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.00190464,
    "com": [
@@ -199,15 +212,50 @@
      0.0,
      1.32055e-07
     ]
+   ],
+   "axis": [
+    1,
+    0,
+    0
    ]
   },
   {
    "name": "Part",
    "kind": "slide",
+   "material": "default",
    "position": [
     0,
     0,
     -0.0053208888623795594
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.015872,
+   "com": [
+    0.0,
+    0.0,
+    -0.01
+   ],
+   "inertia": [
+    [
+     2.45487e-06,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     2.64533e-06,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     8.67669e-07
+    ]
    ],
    "axis": [
     0,
@@ -262,42 +310,179 @@
      "v0": -0.008,
      "v1": 0.008
     }
+   ]
+  }
+ ],
+ "springs": [
+  {
+   "name": "carriage_damper",
+   "joint": "Carriage",
+   "stiffness": 0,
+   "damping": 2000.0
+  },
+  {
+   "name": "centre",
+   "body_a": "Shuttle",
+   "point_a": [
+    0.012,
+    0,
+    -0.002
    ],
-   "mass": 0.015872,
-   "com": [
-    0.0,
-    0.0,
-    -0.01
+   "point_b": [
+    0.04,
+    0,
+    -0.039320888862379555
    ],
-   "inertia": [
+   "stiffness": 50.0,
+   "diameter": 0.0043,
+   "wire_diameter": 0.0003,
+   "turns": 25
+  }
+ ],
+ "slots": [
+  {
+   "name": "slotL",
+   "body_a": "JawL",
+   "point_a": [
+    -0.0128558,
+    0,
+    0.0153209
+   ],
+   "body_b": "Carriage",
+   "line_point": [
+    0,
+    0,
+    0
+   ],
+   "line_dir": [
+    1,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "slotR",
+   "body_a": "JawR",
+   "point_a": [
+    0.0128558,
+    0,
+    0.0153209
+   ],
+   "body_b": "Carriage",
+   "line_point": [
+    0,
+    0,
+    0
+   ],
+   "line_dir": [
+    1,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ]
+  }
+ ],
+ "forces": [
+  {
+   "name": "seat",
+   "kind": "bumper",
+   "body_a": "Part",
+   "point_a": [
+    0,
+    0,
+    -0.03
+   ],
+   "point_b": [
+    0,
+    0,
+    -0.06532088886237955
+   ],
+   "stiffness": 2000.0,
+   "damping": 5.0,
+   "preload": 0.155704
+  }
+ ],
+ "loads": [
+  {
+   "body": "Carriage",
+   "force": [
     [
-     2.45487e-06,
-     0.0,
-     0.0
+     0,
+     0,
+     0,
+     -21.9
     ],
     [
-     0.0,
-     2.64533e-06,
-     0.0
-    ],
-    [
-     0.0,
-     0.0,
-     8.67669e-07
+     2.5,
+     0,
+     0,
+     -21.9
     ]
    ]
   },
   {
-   "name": "Anchor",
-   "kind": "fixed",
-   "position": [
-    0.05,
-    0.0,
-    0.0
+   "body": "Part",
+   "force": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     1.0,
+     0,
+     0,
+     0
+    ],
+    [
+     2.0,
+     0,
+     0,
+     5.9
+    ],
+    [
+     2.02,
+     0,
+     0,
+     0
+    ],
+    [
+     2.5,
+     0,
+     0,
+     0
+    ]
    ]
   }
  ],
- "drives": [],
+ "contacts": [
+  {
+   "name": "gripL",
+   "body_a": "JawL",
+   "guide_a": "pad",
+   "body_b": "Part",
+   "guide_b": "left",
+   "mu": 0.4
+  },
+  {
+   "name": "gripR",
+   "body_a": "JawR",
+   "guide_a": "pad",
+   "body_b": "Part",
+   "guide_b": "right",
+   "mu": 0.4
+  }
+ ],
  "scenario": {
   "gravity": [
    0,
@@ -305,209 +490,7 @@
    -9.81
   ],
   "duration": 2.5,
-  "output_rate": 100,
-  "contacts": [
-   {
-    "name": "gripL",
-    "body_a": "JawL",
-    "guide_a": "pad",
-    "body_b": "Part",
-    "guide_b": "left",
-    "mu": 0.4
-   },
-   {
-    "name": "gripR",
-    "body_a": "JawR",
-    "guide_a": "pad",
-    "body_b": "Part",
-    "guide_b": "right",
-    "mu": 0.4
-   }
-  ],
-  "loads": [
-   {
-    "body": "Carriage",
-    "force": [
-     [
-      0,
-      0,
-      0,
-      -21.9
-     ],
-     [
-      2.5,
-      0,
-      0,
-      -21.9
-     ]
-    ]
-   },
-   {
-    "body": "Part",
-    "force": [
-     [
-      0,
-      0,
-      0,
-      0
-     ],
-     [
-      1.0,
-      0,
-      0,
-      0
-     ],
-     [
-      2.0,
-      0,
-      0,
-      5.9
-     ],
-     [
-      2.02,
-      0,
-      0,
-      0
-     ],
-     [
-      2.5,
-      0,
-      0,
-      0
-     ]
-    ]
-   }
-  ]
+  "output_rate": 100
  },
- "solver": {
-  "mode": "tendon"
- },
- "tendons": {
-  "cables": [
-   {
-    "name": "stay",
-    "EA": 2000,
-    "diameter": 0.001,
-    "slack": 0.01,
-    "nodes": [
-     {
-      "type": "end",
-      "body": "Frame",
-      "point": [
-       0.05,
-       0.0,
-       -0.07032088886237955
-      ]
-     },
-     {
-      "type": "end",
-      "body": "Anchor",
-      "point": [
-       0.0,
-       0.0,
-       -0.003
-      ]
-     }
-    ]
-   }
-  ],
-  "springs": [
-   {
-    "name": "carriage_damper",
-    "joint": "Carriage",
-    "stiffness": 0,
-    "damping": 2000.0
-   },
-   {
-    "name": "centre",
-    "body_a": "Shuttle",
-    "point_a": [
-     0.012,
-     0,
-     -0.002
-    ],
-    "point_b": [
-     0.04,
-     0,
-     -0.039320888862379555
-    ],
-    "stiffness": 50.0,
-    "diameter": 0.0043,
-    "wire_diameter": 0.0003,
-    "turns": 25
-   }
-  ],
-  "slots": [
-   {
-    "name": "slotL",
-    "body_a": "JawL",
-    "point_a": [
-     -0.0128558,
-     0,
-     0.0153209
-    ],
-    "body_b": "Carriage",
-    "line_point": [
-     0,
-     0,
-     0
-    ],
-    "line_dir": [
-     1,
-     0,
-     0
-    ],
-    "axis": [
-     0,
-     1,
-     0
-    ]
-   },
-   {
-    "name": "slotR",
-    "body_a": "JawR",
-    "point_a": [
-     0.0128558,
-     0,
-     0.0153209
-    ],
-    "body_b": "Carriage",
-    "line_point": [
-     0,
-     0,
-     0
-    ],
-    "line_dir": [
-     1,
-     0,
-     0
-    ],
-    "axis": [
-     0,
-     1,
-     0
-    ]
-   }
-  ],
-  "forces": [
-   {
-    "name": "seat",
-    "kind": "bumper",
-    "body_a": "Part",
-    "point_a": [
-     0,
-     0,
-     -0.03
-    ],
-    "point_b": [
-     0,
-     0,
-     -0.06532088886237955
-    ],
-    "stiffness": 2000.0,
-    "damping": 5.0,
-    "preload": 0.155704
-   }
-  ]
- }
+ "mesh_deflection": 1e-06
 }

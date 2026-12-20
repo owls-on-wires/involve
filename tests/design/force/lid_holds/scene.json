@@ -1,26 +1,36 @@
 {
- "involve_scene": 3,
+ "involve_scene": 19,
  "bodies": [
   {
    "name": "Frame",
-   "kind": "fixed"
-  },
-  {
-   "name": "Anchor",
    "kind": "fixed",
+   "material": "default",
    "position": [
-    0,
-    0.5,
-    0
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ]
   },
   {
    "name": "Lid",
    "kind": "hinge",
-   "axis": [
-    0,
-    -1,
-    0
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.1,
    "com": [
@@ -44,7 +54,41 @@
      0,
      0.0001
     ]
+   ],
+   "axis": [
+    0,
+    -1,
+    0
    ]
+  }
+ ],
+ "springs": [
+  {
+   "name": "torsion",
+   "joint": "Lid",
+   "stiffness": 0.7247460000000002,
+   "damping": 0.02,
+   "rest": 1.2
+  }
+ ],
+ "forces": [
+  {
+   "kind": "magnet",
+   "name": "catch",
+   "body_a": "Lid",
+   "point_a": [
+    0.1,
+    0,
+    0
+   ],
+   "body_b": "Frame",
+   "point_b": [
+    0.1,
+    0,
+    -0.001
+   ],
+   "F0": 12.5,
+   "g0": 0.004
   }
  ],
  "scenario": {
@@ -57,69 +101,6 @@
   "output_rate": 100
  },
  "solver": {
-  "mode": "tendon"
- },
- "tendons": {
-  "cables": [
-   {
-    "name": "tie",
-    "EA": 2000,
-    "diameter": 0.001,
-    "damping": 0.002,
-    "slack": 0.05,
-    "nodes": [
-     {
-      "type": "end",
-      "body": "Frame",
-      "point": [
-       0,
-       0,
-       0.1
-      ]
-     },
-     {
-      "type": "end",
-      "body": "Anchor",
-      "point": [
-       0,
-       0,
-       0.1
-      ]
-     }
-    ]
-   }
-  ],
-  "springs": [
-   {
-    "name": "torsion",
-    "joint": "Lid",
-    "stiffness": 0.7247460000000002,
-    "damping": 0.02,
-    "rest": 1.2
-   }
-  ],
-  "forces": [
-   {
-    "kind": "magnet",
-    "name": "catch",
-    "body_a": "Lid",
-    "point_a": [
-     0.1,
-     0,
-     0
-    ],
-    "body_b": "Frame",
-    "point_b": [
-     0.1,
-     0,
-     -0.001
-    ],
-    "F0": 12.5,
-    "g0": 0.004
-   }
-  ],
-  "settings": {
-   "step": 0.0005
-  }
+  "step": 0.0005
  }
 }

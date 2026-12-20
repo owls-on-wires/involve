@@ -1,35 +1,56 @@
 {
- "involve_scene": 16,
+ "involve_scene": 19,
  "bodies": [
   {
    "name": "Frame",
    "kind": "fixed",
-   "mesh": "meshes/base.stl"
+   "mesh": "meshes/base.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
   },
   {
    "name": "Bracket",
    "kind": "fixed",
+   "mesh": "meshes/base.stl",
+   "material": "default",
    "position": [
     0,
     0.1,
     0
    ],
-   "mesh": "meshes/base.stl"
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
   },
   {
    "name": "Wheel",
    "kind": "hinge",
+   "mesh": "meshes/wheel.stl",
+   "material": "default",
    "position": [
     0,
     0,
     0
    ],
-   "axis": [
-    1,
-    0,
-    0
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
-   "mesh": "meshes/wheel.stl",
    "mass": 0.0114335,
    "com": [
     0,
@@ -52,22 +73,29 @@
      0,
      1.95247e-06
     ]
-   ]
-  },
-  {
-   "name": "Pawl",
-   "kind": "hinge",
-   "position": [
-    -0.006,
-    0.01,
-    0.014
    ],
    "axis": [
     1,
     0,
     0
-   ],
+   ]
+  },
+  {
+   "name": "Pawl",
+   "kind": "hinge",
    "mesh": "meshes/click.stl",
+   "material": "default",
+   "position": [
+    -0.006,
+    0.01,
+    0.014
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
    "mass": 0.00014508,
    "com": [
     0,
@@ -90,6 +118,80 @@
      0,
      2.15202e-09
     ]
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ]
+  }
+ ],
+ "springs": [
+  {
+   "name": "click_spring",
+   "joint": "Pawl",
+   "stiffness": 0.008,
+   "rest": 0.3
+  }
+ ],
+ "laws": [
+  {
+   "name": "click",
+   "body_a": "Wheel",
+   "body_b": "Pawl",
+   "sense": "<=",
+   "period": 0.523599,
+   "point": [
+    0,
+    -0.01,
+    0
+   ],
+   "mu": 0.15,
+   "profile": [
+    [
+     0.0,
+     1e-05
+    ],
+    [
+     0.01,
+     1e-05
+    ],
+    [
+     0.02,
+     -0.14999
+    ],
+    [
+     0.03,
+     -0.14999
+    ],
+    [
+     0.523599,
+     1e-05
+    ]
+   ]
+  }
+ ],
+ "loads": [
+  {
+   "body": "Wheel",
+   "point": [
+    0,
+    0.01,
+    0
+   ],
+   "force": [
+    [
+     0,
+     0,
+     0,
+     3.92
+    ],
+    [
+     1,
+     0,
+     0,
+     3.92
+    ]
    ]
   }
  ],
@@ -100,108 +202,6 @@
    0
   ],
   "duration": 0.05,
-  "output_rate": 10000,
-  "loads": [
-   {
-    "body": "Wheel",
-    "point": [
-     0,
-     0.01,
-     0
-    ],
-    "force": [
-     [
-      0,
-      0,
-      0,
-      3.92
-     ],
-     [
-      1,
-      0,
-      0,
-      3.92
-     ]
-    ]
-   }
-  ]
- },
- "solver": {
-  "mode": "tendon"
- },
- "tendons": {
-  "cables": [
-   {
-    "name": "stay",
-    "EA": 2000,
-    "diameter": 0.001,
-    "slack": 0.05,
-    "nodes": [
-     {
-      "type": "end",
-      "body": "Frame",
-      "point": [
-       0.1,
-       0,
-       0
-      ]
-     },
-     {
-      "type": "end",
-      "body": "Bracket",
-      "point": [
-       0.1,
-       0,
-       0
-      ]
-     }
-    ]
-   }
-  ],
-  "springs": [
-   {
-    "name": "click_spring",
-    "joint": "Pawl",
-    "stiffness": 0.008,
-    "rest": 0.3
-   }
-  ],
-  "laws": [
-   {
-    "name": "click",
-    "body_a": "Wheel",
-    "body_b": "Pawl",
-    "sense": "<=",
-    "period": 0.523599,
-    "point": [
-     0,
-     -0.01,
-     0
-    ],
-    "mu": 0.15,
-    "profile": [
-     [
-      0.0,
-      1e-05
-     ],
-     [
-      0.01,
-      1e-05
-     ],
-     [
-      0.02,
-      -0.14999
-     ],
-     [
-      0.03,
-      -0.14999
-     ],
-     [
-      0.523599,
-      1e-05
-     ]
-    ]
-   }
-  ]
+  "output_rate": 10000
  }
 }
