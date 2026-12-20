@@ -566,6 +566,11 @@ fn edit(doc: &mut Json, path: &[Step], value: &Value, names: &[String]) {
 /// `damper_terminal` and `bumper_settle` runs, whose `tendon.npz` answers
 /// `/api/turns?forces=1` (`force_law_force` and `force_law_length`, named
 /// by `meta.forces`' `{name, kind}` entries).
+///
+/// # Panics
+///
+/// A seed it copies or packs cannot be (the root does not start without
+/// one, naming it: AN.2's verifier's note 13, AN.3's note 8).
 #[must_use]
 pub fn app_root() -> &'static Path {
     static ROOT: OnceLock<PathBuf> = OnceLock::new();
