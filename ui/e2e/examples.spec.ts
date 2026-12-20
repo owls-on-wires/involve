@@ -1,4 +1,5 @@
-// The shipped examples (examples/*.iscene) in the viewer, each as a
+// The shipped examples (1.27.0's examples/*.iscene; since rung AN.2
+// packed from their sources, support.ts `shippedScene`) in the viewer, each as a
 // scene alone and as its run (rung N.4, 1.1.0: the five smoke scenes, ten
 // openings; rung J.8, 1.9.0: and the twisted segment's two docs examples,
 // a twisted-string actuator and a sheath's stroke, fourteen; rung AH.9,
@@ -38,7 +39,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, showView, startServer, type Server, shoot } from "./support";
+import { BINARY, OUT, REPO, showView, startServer, type Server, shoot, shippedScene } from "./support";
 
 const NAMES = ["capstan", "hang", "drum", "stop", "faults", "twisted-string", "sheath", "shapes"] as const;
 const SHOTS = path.join(OUT, "examples");
@@ -55,12 +56,12 @@ let tmp: string;
 const scenes = new Map<string, any>();
 
 test.beforeAll(async () => {
-  // the reference set is not needed here: the examples are committed
+  // the reference set is not needed here: the examples are packed from their sources
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`);
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-examples-"));
   for (const name of NAMES) {
-    const src = path.join(REPO, "examples", `${name}.iscene`);
+    const src = shippedScene(name);
     const dst = path.join(tmp, `${name}.iscene`);
     fs.copyFileSync(src, dst);
     // the run beside it (NAME.isim); faults' monitors fire, its exit is still 0
@@ -242,8 +243,8 @@ for (const name of NAMES) {
 
 test("the drum pays out along its pitch, on the drawn drum", async ({ browser }) => {
   // drum.iscene: a 6 mm drum, pitch 1.2 mm, paying the cord out as it
-  // turns (examples/README.md: "the cord leaving the drum along its
-  // pitch").  The take-off (the cord's first point) moves along the drum's
+  // turns (1.27.0's docs/examples.md: "the cord leaving the drum along
+  // its pitch").  The take-off (the cord's first point) moves along the drum's
   // axis (world -y) through the run, and stays on the drum drawn for it.
   const p = await Page.make(browser);
   try {

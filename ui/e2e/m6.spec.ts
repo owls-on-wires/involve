@@ -54,7 +54,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, startServer, type Server, shoot, showView } from "./support";
+import { BINARY, OUT, REPO, startServer, type Server, shoot, showView, shippedScene } from "./support";
 import { parseCsv } from "../src/export";
 
 const SHOTS = path.join(OUT, "m6");
@@ -91,7 +91,7 @@ test.beforeAll(async () => {
   // run as the stranger ran it
   const ship = path.join(tmp, "shipfaults");
   fs.mkdirSync(ship, { recursive: true });
-  fs.copyFileSync(path.join(REPO, "examples", "faults.iscene"), path.join(ship, "shipfaults.iscene"));
+  fs.copyFileSync(shippedScene("faults"), path.join(ship, "shipfaults.iscene"));
   try {
     execFileSync(BINARY, ["run", path.join(ship, "shipfaults.iscene")], { stdio: "ignore" });
   } catch {

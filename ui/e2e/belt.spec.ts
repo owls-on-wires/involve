@@ -58,7 +58,7 @@ test.beforeAll(async () => {
   fs.mkdirSync(path.join(tmp, "slip"));
   fs.copyFileSync(SLIP, path.join(tmp, "slip", "scene.json"));
   try {
-    // --no-check: the ladder's bodies carry no mesh (examples/README.md)
+    // --no-check: the ladder's bodies carry no mesh (docs/examples.md)
     execFileSync(BINARY, ["run", path.join(tmp, "slip", "scene.json"), "--no-check", "--out", path.join(tmp, "slip", "slip.isim")], { stdio: "ignore" });
   } catch {
     // a run whose monitors fired exits non-zero and still writes its .isim

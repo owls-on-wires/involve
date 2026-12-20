@@ -2,8 +2,8 @@
 // root the suite builds, and the app in headless Chromium.
 //
 // The root (a temporary folder; no reference set needed: everything in it
-// is made here from the committed `examples/*.iscene` with the binary
-// under test):
+// is made here from the shipped scenes, packed from their sources by
+// support.ts `shippedScene`, with the binary under test):
 //
 //   deep/er/still/hang/      a loose run (an `.isim` unpacked: trajectory.npz
 //                            and the rest), its folder three deep
@@ -30,7 +30,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, startServer, type Server, shoot, showView } from "./support";
+import { BINARY, OUT, REPO, startServer, type Server, shoot, showView, shippedScene } from "./support";
 
 const SHOTS = path.join(OUT, "tree");
 
@@ -69,7 +69,7 @@ test.beforeAll(async () => {
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-tree-"));
   root = path.join(tmp, "root");
-  const ex = (n: string): string => path.join(REPO, "examples", `${n}.iscene`);
+  const ex = (n: string): string => shippedScene(n);
   run(ex("hang"), path.join(tmp, "hang.isim"));
   unpack(path.join(tmp, "hang.isim"), path.join(root, "deep", "er", "still", "hang"));
   unpack(path.join(tmp, "hang.isim"), path.join(root, "odd & #1 %20 'q'"));
@@ -304,7 +304,7 @@ test("a run written into the root appears after refresh, the open run kept", asy
     await p.click({ label: "still" });
     expect((await p.tree()).rows.find((r) => r.label === "still")!.open).toBe(true);
     expect((await p.tree()).rows.some((r) => r.id === "0/deep/er/still/late.isim")).toBe(false);
-    run(path.join(REPO, "examples", "hang.iscene"), late);
+    run(shippedScene("hang"), late);
     const loads: string[] = [];
     p.page.on("request", (r) => {
       if (/api\/(run|frames|mesh)\?/.test(r.url())) loads.push(r.url());

@@ -24,10 +24,12 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, startServer, type Server, shoot, showView } from "./support";
+import { BINARY, OUT, REPO, startServer, type Server, shoot, showView, shippedScene } from "./support";
 
 const SHOTS = path.join(OUT, "walk5");
-const EXAMPLES = path.join(REPO, "examples");
+/** In a `[name, from]` list, `from` is a fixtures folder, or null for a
+ *  shipped scene packed from its source (support.ts `shippedScene`). */
+const SHIPPED = null;
 const FIX = path.join(REPO, "ui", "e2e", "fixtures");
 
 let server: Server;
@@ -37,12 +39,12 @@ test.beforeAll(async () => {
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}`);
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-walk5-"));
-  // the shipped faults, as `involve run examples/faults.iscene` writes it,
+  // the shipped faults, as `involve run faults.iscene` writes it,
   // and the winch, relay and counterweight fixtures
-  for (const [n, from] of [["faults", EXAMPLES], ["winch", FIX], ["relay", FIX], ["counterweight", FIX]] as const) {
+  for (const [n, from] of [["faults", SHIPPED], ["winch", FIX], ["relay", FIX], ["counterweight", FIX]] as const) {
     const dir = path.join(tmp, n);
     fs.mkdirSync(dir, { recursive: true });
-    fs.copyFileSync(path.join(from, `${n}.iscene`), path.join(dir, `${n}.iscene`));
+    fs.copyFileSync(from === SHIPPED ? shippedScene(n) : path.join(from, `${n}.iscene`), path.join(dir, `${n}.iscene`));
     try {
       execFileSync(BINARY, ["run", path.join(dir, `${n}.iscene`)], { stdio: "ignore" });
     } catch {

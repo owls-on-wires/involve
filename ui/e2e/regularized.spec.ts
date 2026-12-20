@@ -50,7 +50,7 @@ test.beforeAll(async () => {
   fs.mkdirSync(path.join(tmp, "cup"));
   fs.copyFileSync(CUP, path.join(tmp, "cup", "scene.json"));
   // --no-check: the ladder's bodies carry no mesh, which the start checks
-  // refuse for a moving body (examples/README.md)
+  // refuse for a moving body (docs/examples.md)
   execFileSync(BINARY, ["run", path.join(tmp, "cup", "scene.json"), "--no-check"], { stdio: "ignore" });
   server = await startServer([tmp]);
   const list = (await (await fetch(server.url + "api/runs")).json()) as { runs: { id: string; kind: string; path: string }[] };

@@ -72,7 +72,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, parallelogramThrough, startServer, type Server, shoot, showView } from "./support";
+import { BINARY, OUT, REPO, parallelogramThrough, startServer, type Server, shoot, showView, shippedScene } from "./support";
 import { parseCsv } from "../src/export";
 import { DOUBLE_MS } from "../src/keys";
 import { PALETTES, cordMarks, type LineMark } from "../src/theme";
@@ -86,7 +86,8 @@ const sleeveOf = (c: { colour: string; opacity: number; chosen: string }): LineM
 
 const SHOTS = path.join(OUT, "selection");
 const SPRING = path.join(REPO, "ui", "e2e", "fixtures", "spring.json");
-const FAULTS = path.join(REPO, "examples", "faults.iscene");
+/** The shipped faults scene, packed from its source (support.ts `shippedScene`). */
+const FAULTS = (): string => shippedScene("faults");
 const RELAY = path.join(REPO, "ui", "e2e", "fixtures", "relay.iscene");
 /** Rung U.7: the ladder's gear train and its backlash pair. */
 const TRAIN = path.join(REPO, "tests", "cases", "coupling_train", "scene.json");
@@ -132,14 +133,14 @@ test.beforeAll(async () => {
   const hang = scene.tendons.springs.find((s: { name: string }) => s.name === "hang");
   hang.max_length = 0.05;
   fs.writeFileSync(path.join(tmp, "travel", "scene.json"), JSON.stringify(scene, null, 2));
-  fs.copyFileSync(FAULTS, path.join(tmp, "faults", "faults.iscene"));
+  fs.copyFileSync(FAULTS(), path.join(tmp, "faults", "faults.iscene"));
   // attempt 2 of rung F.8 (the verifier's probe): the faults example with
   // a spring named as each of its bodies and its cords (a name is unique
   // only within its kind; validate.rs, duplicate), each on a fixed body to
   // the world, so the run's events are the example's: Frame on an event
   // must select its cord or nothing, never the spring that shares a name
   // in its `where`
-  execFileSync(BINARY, ["unpack", FAULTS, "-o", path.join(tmp, "named")], { stdio: "ignore" });
+  execFileSync(BINARY, ["unpack", FAULTS(), "-o", path.join(tmp, "named")], { stdio: "ignore" });
   const named = JSON.parse(fs.readFileSync(path.join(tmp, "named", "scene.json"), "utf8"));
   const fixed = named.bodies.find((b: { kind: string }) => b.kind === "fixed").name as string;
   const shared = [...named.bodies.map((b: { name: string }) => b.name), ...named.tendons.cables.map((c: { name: string }) => c.name)] as string[];

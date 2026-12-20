@@ -90,7 +90,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, slottedCrank, startServer, type Server, shoot } from "./support";
+import { BINARY, OUT, REPO, slottedCrank, startServer, type Server, shoot, shippedScene } from "./support";
 import { PALETTES, colourWords, type ColourUse } from "../src/theme";
 // the kinds the column lists through another's rows (rung J.7), read from
 // the module that lists them
@@ -99,7 +99,8 @@ import { FIBRE_DARK, FIBRE_LIGHT, fibreColour } from "../src/twist";
 
 const SHOTS = path.join(OUT, "components");
 const SPRING = path.join(REPO, "ui", "e2e", "fixtures", "spring.json");
-const FAULTS = path.join(REPO, "examples", "faults.iscene");
+/** The shipped faults scene, packed from its source (support.ts `shippedScene`). */
+const FAULTS = (): string => shippedScene("faults");
 const COLOUR = path.join(REPO, "ui", "e2e", "fixtures", "colour.json");
 const TWIST = path.join(REPO, "tests", "cases", "twist_stroke", "scene.json");
 /** Rung K.8: the ladder's bunch, three sleeves over runners. */
@@ -177,7 +178,7 @@ test.beforeAll(async () => {
   fs.copyFileSync(SLEEVE, path.join(tmp, "sleeve", "scene.json"));
   try {
     // --no-check: the ladder's cores carry guides and no mesh, which the
-    // start checks refuse (rung K.4, examples/README.md)
+    // start checks refuse (rung K.4, docs/examples.md)
     execFileSync(BINARY, ["run", path.join(tmp, "sleeve", "scene.json"), "--no-check"], { stdio: "ignore" });
   } catch {
     // a run whose monitors fired exits non-zero and still writes its .isim
@@ -188,7 +189,7 @@ test.beforeAll(async () => {
   execFileSync(BINARY, ["run", path.join(tmp, "colour", "scene.json")], { stdio: "ignore" });
   fs.copyFileSync(SPRING, path.join(tmp, "alone", "scene.json"));
   fs.copyFileSync(SPRING, path.join(tmp, "run", "scene.json"));
-  fs.copyFileSync(FAULTS, path.join(tmp, "faults", "faults.iscene"));
+  fs.copyFileSync(FAULTS(), path.join(tmp, "faults", "faults.iscene"));
   execFileSync(BINARY, ["run", path.join(tmp, "run", "scene.json")], { stdio: "ignore" });
   try {
     execFileSync(BINARY, ["run", path.join(tmp, "faults", "faults.iscene")], { stdio: "ignore" });

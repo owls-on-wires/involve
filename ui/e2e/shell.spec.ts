@@ -234,10 +234,12 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, SAMPLE_ROOT, TURNING, eventRowOverflow, parallelogramThrough, sampleId, samplesPresent, shapesServed, showingServed, startServer, type Server, shoot, turningServed } from "./support";
+import { BINARY, OUT, REPO, SAMPLE_ROOT, TURNING, eventRowOverflow, parallelogramThrough, sampleId, samplesPresent, shapesServed, showingServed, startServer, type Server, shoot, turningServed, shippedScene } from "./support";
 
 const SHOTS = path.join(OUT, "shell");
-const EXAMPLES = path.join(REPO, "examples");
+/** In a `[name, from]` list, `from` is a fixtures folder, or null for a
+ *  shipped scene packed from its source (support.ts `shippedScene`). */
+const SHIPPED = null;
 const FIX = path.join(REPO, "ui", "e2e", "fixtures");
 const FAULTS = "0/faults/faults.isim";
 const RELAY = "0/relay/relay.isim";
@@ -252,10 +254,10 @@ test.beforeAll(async () => {
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}`);
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-"));
-  for (const [n, from] of [["faults", EXAMPLES], ["relay", FIX], ["capstan", FIX]] as const) {
+  for (const [n, from] of [["faults", SHIPPED], ["relay", FIX], ["capstan", FIX]] as const) {
     const dir = path.join(tmp, n);
     fs.mkdirSync(dir, { recursive: true });
-    fs.copyFileSync(path.join(from, `${n}.iscene`), path.join(dir, `${n}.iscene`));
+    fs.copyFileSync(from === SHIPPED ? shippedScene(n) : path.join(from, `${n}.iscene`), path.join(dir, `${n}.iscene`));
     try {
       execFileSync(BINARY, ["run", path.join(dir, `${n}.iscene`)], { stdio: "ignore" });
     } catch {

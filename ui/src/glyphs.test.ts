@@ -32,7 +32,7 @@ const close = (a: number[], b: number[], tol = 1e-12): void => {
   a.forEach((x, k) => expect(Math.abs(x - b[k]!)).toBeLessThanOrEqual(tol));
 };
 
-// The shipped capstan (examples/capstan.iscene): two masses on slides
+// The shipped capstan (1.27.0's examples/capstan.iscene, tests/golden/T1/capstan_180_mu0.3_x1.01 packed): two masses on slides
 // hanging from a fixed post, the cord over a 10 mm wrap on the post.
 const capstanBodies = [body("fixed", [0, 0, 0]), body("slide", [-0.01, 0, -0.2]), body("slide", [0.01, 0, -0.2])];
 const capstanCords: CableNodes[] = [

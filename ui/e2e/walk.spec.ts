@@ -31,13 +31,12 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, startServer, type Server, shoot, showView } from "./support";
+import { BINARY, OUT, REPO, startServer, type Server, shoot, showView, shippedScene } from "./support";
 
 const SHOTS = path.join(OUT, "walk");
 const FIX = path.join(REPO, "ui", "e2e", "fixtures");
-const SHIPPED = path.join(REPO, "examples");
-/** [source, name in the root, extra run flags] */
-const RUNS: [string, string, string[]][] = [
+/** [source (a path, or a function packing it: a shipped scene), name in the root, extra run flags] */
+const RUNS: [string | (() => string), string, string[]][] = [
   [path.join(FIX, "carriage.iscene"), "carriage", []],
   [path.join(FIX, "counterweight.iscene"), "counterweight", []],
   [path.join(FIX, "tackle.iscene"), "tackle", []],
@@ -45,8 +44,8 @@ const RUNS: [string, string, string[]][] = [
   [path.join(FIX, "relay.iscene"), "relay", []],
   // the example's own build runs it so: its design check refuses it on purpose
   [path.join(FIX, "faults.iscene"), "faults", ["--no-check"]],
-  [path.join(SHIPPED, "stop.iscene"), "stop", []],
-  [path.join(SHIPPED, "faults.iscene"), "shipped_faults", []],
+  [() => shippedScene("stop"), "stop", []],
+  [() => shippedScene("faults"), "shipped_faults", []],
 ];
 /** A number in e-notation: what the solver's residue looked like. */
 const E_NOTATION = /\d(\.\d+)?e[-+]?\d/;
@@ -59,7 +58,7 @@ test.beforeAll(async () => {
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-walk-"));
   for (const [src, n, flags] of RUNS) {
-    fs.copyFileSync(src, path.join(tmp, `${n}.iscene`));
+    fs.copyFileSync(typeof src === "string" ? src : src(), path.join(tmp, `${n}.iscene`));
     try {
       execFileSync(BINARY, ["run", path.join(tmp, `${n}.iscene`), ...flags], { stdio: "ignore" });
     } catch {

@@ -56,12 +56,14 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, startServer, type Server, shoot, showView, unzip } from "./support";
+import { BINARY, OUT, REPO, startServer, type Server, shoot, showView, unzip, shippedScene } from "./support";
 import { DOUBLE_MS } from "../src/keys";
 import { HINT_WIDTH_OF, READOUT_HINT } from "../src/selection";
 
 const SHOTS = path.join(OUT, "view");
-const EXAMPLES = path.join(REPO, "examples");
+/** In a `[name, from]` list, `from` is a fixtures folder, or null for a
+ *  shipped scene packed from its source (support.ts `shippedScene`). */
+const SHIPPED = null;
 const FIX = path.join(REPO, "ui", "e2e", "fixtures");
 const FAULTS = "0/faults/faults.isim";
 const RELAY = "0/relay/relay.isim";
@@ -77,10 +79,10 @@ test.beforeAll(async () => {
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}`);
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-view-"));
-  for (const [n, from] of [["faults", EXAMPLES], ["relay", FIX]] as const) {
+  for (const [n, from] of [["faults", SHIPPED], ["relay", FIX]] as const) {
     const dir = path.join(tmp, n);
     fs.mkdirSync(dir, { recursive: true });
-    fs.copyFileSync(path.join(from, `${n}.iscene`), path.join(dir, `${n}.iscene`));
+    fs.copyFileSync(from === SHIPPED ? shippedScene(n) : path.join(from, `${n}.iscene`), path.join(dir, `${n}.iscene`));
     try {
       execFileSync(BINARY, ["run", path.join(dir, `${n}.iscene`)], { stdio: "ignore" });
     } catch {
@@ -92,7 +94,7 @@ test.beforeAll(async () => {
   // audit's A-1): 10,001 frames, so its last events lie past the first
   // frame chunk and a choice can come before its frame is in
   const fine = path.join(tmp, "fine");
-  execFileSync(BINARY, ["unpack", path.join(EXAMPLES, "faults.iscene"), "-o", fine], { stdio: "ignore" });
+  execFileSync(BINARY, ["unpack", shippedScene("faults"), "-o", fine], { stdio: "ignore" });
   const sc = JSON.parse(fs.readFileSync(path.join(fine, "scene.json"), "utf8"));
   sc.scenario.output_rate = 50_000;
   fs.writeFileSync(path.join(fine, "scene.json"), JSON.stringify(sc));

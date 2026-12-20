@@ -9,8 +9,8 @@ import { boxEdges, eventMark, markWords, markedPoint, markedSegments, nodePoints
 import { eventSelection } from "./selection";
 import type { Place } from "./rope";
 
-// The shipped faults example's scene, as its events name it (examples/
-// faults.iscene: its five monitors' events, events.csv's own rows).
+// The shipped faults example's scene, as its events name it (1.27.0's
+// examples/faults.iscene, tests/golden/T1/faults packed: its five monitors' events, events.csv's own rows).
 const node = (type: NodeInfo["type"], body: string, body_index: number): NodeInfo => ({ type, body, body_index, point: [0, 0, 0] });
 const NAMES: MarkNames = {
   bodies: ["Frame", "Wall", "Post", "Plate", "B"],

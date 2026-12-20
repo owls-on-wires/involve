@@ -1,7 +1,7 @@
 // The closing walk-through, round 4 (rung N.7, 1.1.0): a stranger with
 // the binary, involve-examples and the READMEs walked every example and
 // every part of the viewer a fourth time and reported three things to
-// fix, each held here on the shipped examples (examples/, run by the
+// fix, each held here on the shipped examples (support.ts `shippedScene`, run by the
 // suite itself into a temporary root, as the README's first run does):
 //
 // 1. Clicking the middle of a body drawn as a marker (a body with no
@@ -26,10 +26,12 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, startServer, type Server, shoot, showView } from "./support";
+import { BINARY, OUT, REPO, startServer, type Server, shoot, showView, shippedScene } from "./support";
 
 const SHOTS = path.join(OUT, "walk4");
-const EXAMPLES = path.join(REPO, "examples");
+/** In a `[name, from]` list, `from` is a fixtures folder, or null for a
+ *  shipped scene packed from its source (support.ts `shippedScene`). */
+const SHIPPED = null;
 const FIX = path.join(REPO, "ui", "e2e", "fixtures");
 
 let server: Server;
@@ -39,13 +41,13 @@ test.beforeAll(async () => {
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}`);
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-walk4-"));
-  // the shipped capstan and faults, as `involve run examples/<name>.iscene`
+  // the shipped capstan and faults, as `involve run <name>.iscene`
   // writes them, and the tackle fixture (cords round meshed blocks) for
   // the cords that must still win over the parts they lie on
-  for (const [n, from] of [["capstan", EXAMPLES], ["faults", EXAMPLES], ["tackle", FIX]] as const) {
+  for (const [n, from] of [["capstan", SHIPPED], ["faults", SHIPPED], ["tackle", FIX]] as const) {
     const dir = path.join(tmp, n);
     fs.mkdirSync(dir, { recursive: true });
-    fs.copyFileSync(path.join(from, `${n}.iscene`), path.join(dir, `${n}.iscene`));
+    fs.copyFileSync(from === SHIPPED ? shippedScene(n) : path.join(from, `${n}.iscene`), path.join(dir, `${n}.iscene`));
     try {
       execFileSync(BINARY, ["run", path.join(dir, `${n}.iscene`)], { stdio: "ignore" });
     } catch {
@@ -375,7 +377,7 @@ test("4: the grid's note goes with the grid", async ({ browser }) => {
 });
 
 test("1b: the walk-through's own steps: the capstan served alone, M1's middle clicked", async ({ browser }) => {
-  // `involve view examples/capstan.isim`: one file, the files panel a
+  // `involve view capstan.isim`: one file, the files panel a
   // strip, the walk-through's 1400 x 860 and its point (689, 557)
   const alone = await startServer([path.join(tmp, "capstan", "capstan.isim")]);
   const p = await Page.make(browser);

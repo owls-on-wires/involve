@@ -85,7 +85,7 @@ test.beforeAll(async () => {
     if (!run) continue;
     try {
       // --no-check: the ladder's bodies carry no mesh, which the start
-      // checks refuse for a moving body (examples/README.md)
+      // checks refuse for a moving body (docs/examples.md)
       execFileSync(BINARY, ["run", path.join(tmp, d, "scene.json"), "--no-check"], { stdio: "ignore" });
     } catch {
       // a run whose monitors fired exits non-zero and still writes its .isim

@@ -37,7 +37,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, Npz, OUT, REPO, RUNNER_MARGIN, SAMPLE_ROOT, hostBound, startServer, unzip, type Server, shoot, showView } from "./support";
+import { BINARY, Npz, OUT, REPO, RUNNER_MARGIN, SAMPLE_ROOT, hostBound, startServer, unzip, type Server, shoot, showView, shippedScene } from "./support";
 import { bodyColour, colourWords } from "../src/theme";
 
 const SHOTS = path.join(OUT, "features");
@@ -107,7 +107,7 @@ test.beforeAll(async () => {
   for (const [src, n] of [
     [path.join(REPO, "ui", "e2e", "fixtures", "relay.iscene"), "relay"],
     [path.join(REPO, "ui", "e2e", "fixtures", "counterweight.iscene"), "counterweight"],
-    [path.join(REPO, "examples", "capstan.iscene"), "capstan"],
+    [shippedScene("capstan"), "capstan"],
   ] as const) {
     fs.copyFileSync(src, path.join(tmp, `${n}.iscene`));
     execFileSync(BINARY, ["run", path.join(tmp, `${n}.iscene`)], { stdio: "ignore" });

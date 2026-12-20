@@ -19,7 +19,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, SAMPLE_ROOT, startServer, type Server, shoot, showView } from "./support";
+import { BINARY, OUT, REPO, SAMPLE_ROOT, startServer, type Server, shoot, showView, shippedScene } from "./support";
 import { HAIRLINE_PX } from "../src/camera";
 
 const SHOTS = path.join(OUT, "audit");
@@ -45,7 +45,7 @@ test.beforeAll(async () => {
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-audit-"));
   fs.copyFileSync(path.join(REPO, "ui", "e2e", "fixtures", "relay.iscene"), path.join(tmp, "relay.iscene"));
-  fs.copyFileSync(path.join(REPO, "examples", "faults.iscene"), path.join(tmp, "faults.iscene"));
+  fs.copyFileSync(shippedScene("faults"), path.join(tmp, "faults.iscene"));
   fs.copyFileSync(path.join(REPO, "ui", "e2e", "fixtures", "tackle.iscene"), path.join(tmp, "tackle.iscene"));
   for (const n of ["relay", "faults", "tackle"]) execFileSync(BINARY, ["run", path.join(tmp, `${n}.iscene`)], { stdio: "ignore" });
   server = await startServer(mk2 ? [tmp, SAMPLE_ROOT] : [tmp]);

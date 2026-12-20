@@ -29,6 +29,49 @@ export const OUT = path.join(REPO, "out", "e2e");
 /** The binary: INVOLVE_BIN, else the release build (it carries the app). */
 export const BINARY = process.env.INVOLVE_BIN ?? path.join(REPO, "target", "release", "involve");
 
+/** Rung AN.2 (2.0.0, item 1): the eight scenes 1.27.0 shipped packed as
+ *  `examples/<name>.iscene`, each by its one hand-edited source.  The
+ *  committed folder left the repository; `involve pack SOURCE/scene.json
+ *  --name NAME` gives the very file it held (measured on all eight at the
+ *  rung), so a spec that read the shipped scene reads it packed from its
+ *  source by the binary under test (`shippedScene`). */
+export const SHIPPED_SOURCES: Readonly<Record<string, string>> = {
+  capstan: "tests/golden/T1/capstan_180_mu0.3_x1.01",
+  drum: "tests/golden/T1/drum_p1.2mm",
+  faults: "tests/golden/T1/faults",
+  hang: "tests/golden/T1/hang_down",
+  shapes: "docs/examples/23-shapes",
+  sheath: "docs/examples/12-sheath",
+  stop: "tests/golden/T1/stop",
+  "twisted-string": "docs/examples/11-twisted-string",
+};
+
+/** The shipped scenes' names, sorted (what `examples/*.iscene` listed). */
+export const SHIPPED_NAMES: readonly string[] = Object.keys(SHIPPED_SOURCES).sort();
+
+const shippedPacked = new Set<string>();
+
+/** The shipped scene NAME as `involve pack` writes it from its source, at
+ *  `out/e2e/shipped/NAME.iscene` (git-ignored, so nothing is left in the
+ *  temp folder): packed afresh at its first use in a worker, so the bytes
+ *  are this binary's, and reused after (the suite runs one worker, so no
+ *  two processes write it at once).  An unknown name or a refused pack
+ *  throws, naming it: a spec never reads a stale or missing copy. */
+export function shippedScene(name: string): string {
+  const src = SHIPPED_SOURCES[name];
+  if (!src) throw new Error(`${name}: not a shipped scene (${SHIPPED_NAMES.join(", ")})`);
+  const dir = path.join(OUT, "shipped");
+  const file = path.join(dir, `${name}.iscene`);
+  if (!shippedPacked.has(name)) {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.rmSync(file, { force: true });
+    execFileSync(BINARY, ["pack", path.join(REPO, src, "scene.json"), "-o", file, "--name", name], { stdio: ["ignore", "ignore", "pipe"] });
+    if (!fs.existsSync(file)) throw new Error(`${name}: involve pack wrote no ${file}`);
+    shippedPacked.add(name);
+  }
+  return file;
+}
+
 export function samplesPresent(): string[] {
   return SAMPLE_NAMES.filter((n) => fs.existsSync(path.join(SAMPLE_ROOT, n, "trajectory.npz")));
 }

@@ -51,7 +51,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { CABLE_COLOUR_HINT, CABLE_COLOUR_TEXT } from "../src/tension";
-import { BINARY, Npz, OUT, REPO, SAMPLE_ROOT, VIEW_ICON, quatRotate, startServer, type Server, shoot, showView } from "./support";
+import { BINARY, Npz, OUT, REPO, SAMPLE_ROOT, VIEW_ICON, quatRotate, startServer, type Server, shoot, showView, SHIPPED_NAMES, shippedScene } from "./support";
 
 /** The drawn length's largest error as a fraction of the solver's (N.3 of 1.1.0: 0.1 %). */
 const LENGTH_TOLERANCE = 1e-3;
@@ -93,9 +93,10 @@ const EDGE = 0.004;
 const SHOTS = path.join(OUT, "rope");
 const FIXTURES = ["relay", "winch", "capstan", "tackle"] as const;
 const EXAMPLES = ["drum", "capstan"] as const;
-/** Every shipped example: examples/*.iscene and the docs pages' scenes
+/** Every shipped example: 1.27.0's examples/*.iscene (packed from their
+ *  sources, support.ts `shippedScene`) and the docs pages' scenes
  *  (docs/examples/), each run here for the one-look check (rung B.2). */
-const SHIPPED = fs.readdirSync(path.join(REPO, "examples")).filter((n) => n.endsWith(".iscene")).map((n) => n.slice(0, -".iscene".length)).sort();
+const SHIPPED = SHIPPED_NAMES;
 const DOCS = fs.readdirSync(path.join(REPO, "docs", "examples")).filter((n) => fs.existsSync(path.join(REPO, "docs", "examples", n, "scene.json"))).sort();
 /** The owner's exhibit (1.5.0's item 2, `cycle_no_sheath.isim`), read only
  *  when this names it: nothing in the gate reads `.external/` (ground
@@ -121,8 +122,8 @@ test.beforeAll(async () => {
     expect(fs.existsSync(path.join(tmp, `${name}.isim`)), `${name}.isim`).toBe(true);
   };
   for (const n of FIXTURES) copy(path.join(REPO, "ui", "e2e", "fixtures", `${n}.iscene`), n);
-  for (const n of EXAMPLES) copy(path.join(REPO, "examples", `${n}.iscene`), `example-${n}`);
-  for (const n of SHIPPED) if (!(EXAMPLES as readonly string[]).includes(n)) copy(path.join(REPO, "examples", `${n}.iscene`), `example-${n}`);
+  for (const n of EXAMPLES) copy(shippedScene(n), `example-${n}`);
+  for (const n of SHIPPED) if (!(EXAMPLES as readonly string[]).includes(n)) copy(shippedScene(n), `example-${n}`);
   for (const n of DOCS) {
     const dir = path.join(tmp, `doc-${n}-scene`);
     fs.cpSync(path.join(REPO, "docs", "examples", n), dir, { recursive: true });
@@ -137,7 +138,7 @@ test.beforeAll(async () => {
   // The plate has no mesh, so the start check that a guide sits on its
   // part's mesh cannot run: these two run with --no-check.
   const un = path.join(tmp, "faults-unpacked");
-  execFileSync(BINARY, ["unpack", path.join(REPO, "examples", "faults.iscene"), "-o", un], { stdio: "ignore" });
+  execFileSync(BINARY, ["unpack", shippedScene("faults"), "-o", un], { stdio: "ignore" });
   for (const [name, edge] of [["bend-corner", false], ["bend-fillet", true]] as const) {
     const dir = path.join(tmp, `${name}-scene`);
     fs.cpSync(un, dir, { recursive: true });

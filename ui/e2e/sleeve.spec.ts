@@ -65,7 +65,7 @@ test.beforeAll(async () => {
   fs.copyFileSync(LADDER, path.join(tmp, "run", "scene.json"));
   try {
     // --no-check: the ladder's cores carry guides and no mesh, which the
-    // start checks refuse (rung K.4, examples/README.md)
+    // start checks refuse (rung K.4, docs/examples.md)
     execFileSync(BINARY, ["run", path.join(tmp, "run", "scene.json"), "--no-check"], { stdio: "ignore" });
   } catch {
     // a run whose monitors fired exits non-zero and still writes its .isim

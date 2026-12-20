@@ -65,7 +65,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, Npz, OUT, REPO, slottedCrank, startServer, unzip, type Server, shoot, showView } from "./support";
+import { BINARY, Npz, OUT, REPO, slottedCrank, startServer, unzip, type Server, shoot, showView, shippedScene } from "./support";
 import { parseCsv } from "../src/export";
 import { STANDARD_UNITS, fmtForce, fmtTorque, quiet } from "../src/units";
 
@@ -133,7 +133,7 @@ test.beforeAll(async () => {
   for (const n of ["counterweight", "capstan", "faults"]) {
     // the shipped capstan and faults (walk 6 saw the faults' route_through_body
     // row on the shipped one: a depth past 4 cord radii), the fixtures' counterweight
-    const src = n === "counterweight" ? path.join(REPO, "ui", "e2e", "fixtures", `${n}.iscene`) : path.join(REPO, "examples", `${n}.iscene`);
+    const src = n === "counterweight" ? path.join(REPO, "ui", "e2e", "fixtures", `${n}.iscene`) : shippedScene(n);
     fs.copyFileSync(src, path.join(tmp, `${n}.iscene`));
     execFileSync(BINARY, ["run", path.join(tmp, `${n}.iscene`)], { stdio: "ignore" });
   }
