@@ -1104,3 +1104,74 @@ fn record_solver(d: &Json, tendons: Option<&Json>, m: &mut Migration) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path as FsPath, PathBuf};
+
+    use crate::Scene;
+    use crate::json::loads;
+
+    /// The repository's root (two folders above this crate).
+    fn repo() -> PathBuf {
+        FsPath::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    }
+
+    /// Every `.json` under `dir` that says the format's version.
+    fn scenes(dir: &FsPath, out: &mut Vec<PathBuf>) {
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                scenes(&p, out);
+            } else if p.extension().is_some_and(|x| x == "json")
+                && std::fs::read_to_string(&p).is_ok_and(|t| t.contains("\"involve_scene\""))
+            {
+                out.push(p);
+            }
+        }
+    }
+
+    /// Rung AN.6: the viewer answers a version-19 scene from its old written
+    /// form (`Scene::legacy_doc`, ground rule 4), so that form must be the
+    /// same scene: read back by the old reader and written by Involve's
+    /// writer, every repository scene of version 19 is its own text.
+    #[test]
+    fn a_version_19_scenes_old_form_is_the_same_scene() {
+        let mut files = Vec::new();
+        for d in [
+            "docs/examples",
+            "tests/cases",
+            "tests/golden",
+            "tests/design",
+        ] {
+            scenes(&repo().join(d), &mut files);
+        }
+        let mut n = 0;
+        for f in &files {
+            let text = std::fs::read_to_string(f).unwrap();
+            if !super::is_current(&loads(&text).unwrap()) {
+                continue;
+            }
+            let Ok(sc) = Scene::parse(&text, Some(f.clone())) else {
+                // a scene the reader refuses on purpose (a refusal's case): nothing to answer
+                continue;
+            };
+            let old = sc.legacy_doc();
+            assert!(
+                old.get("tendons").is_some(),
+                "{}: the old form holds a tendons section",
+                f.display()
+            );
+            let back = Scene::from_json(&old, Some(f.clone()))
+                .unwrap_or_else(|e| panic!("{}: its old form does not read: {e}", f.display()));
+            assert_eq!(back.to_json(), sc.to_json(), "{}", f.display());
+            n += 1;
+        }
+        println!("{n} version-19 scenes: each one's old form reads back to the same scene");
+        // a walk that found nothing would hold nothing
+        assert!(n > 0, "the walk found no scene of version 19");
+    }
+}
