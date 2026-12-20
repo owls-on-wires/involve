@@ -1331,3 +1331,79 @@ fn involve_guides_exits_0_64_65_and_74_by_name() {
     expect(&run(&[&"guides", &d]), 74, &[d.to_str().unwrap()]);
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// `involve migrate` (rung AN.5): 0 written, with the versions and the
+/// record on stdout; 64 the command line (no scene, an unknown option, a
+/// container written as another kind); 65 a scene its version's reader
+/// refuses, or text that is not JSON; 74 a scene that cannot be read and an
+/// `-o` that exists.  A docs example (`17-latch`, version 11, a stay and
+/// its `Anchor`) is migrated loose and packed: the written scene reads, runs
+/// and migrates again to the same bytes.
+#[test]
+fn migrate_exits_by_cause() {
+    let d = tmp("migrate");
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let src = repo.join("docs/examples/17-latch");
+    let dir = d.join("latch");
+    std::fs::create_dir_all(&dir).unwrap();
+    for e in std::fs::read_dir(&src).unwrap() {
+        let p = e.unwrap().path();
+        std::fs::copy(&p, dir.join(p.file_name().unwrap())).unwrap();
+    }
+    let scene = dir.join("scene.json");
+    let new = dir.join("scene19.json");
+    let o = run(&[&"migrate", &scene, &"-o", &new]);
+    expect(&o, 0, &[]);
+    let said = String::from_utf8_lossy(&o.stdout).to_string();
+    println!("{said}");
+    assert!(
+        said.contains("version 11 to 19")
+            && said.contains("tendons.cables[0](stay)")
+            && said.contains("bodies[3](Anchor)")
+            && said.contains("tendons.cables: to `cords`"),
+        "{said}"
+    );
+    let text = std::fs::read_to_string(&new).unwrap();
+    assert!(text.starts_with("{\n \"involve_scene\": 19,"));
+    // in place: the version-19 scene written as it reads
+    let o = run(&[&"migrate", &new]);
+    expect(&o, 0, &[]);
+    assert!(String::from_utf8_lossy(&o.stdout).contains("nothing dropped or moved"));
+    assert_eq!(std::fs::read_to_string(&new).unwrap(), text);
+    // it runs
+    let o = run(&[&"run", &new, &"--out", &d.join("run"), &"--no-pack", &"-q"]);
+    expect(&o, 0, &[]);
+    // a container: its scene rewritten, the meshes kept
+    let packed = d.join("latch.iscene");
+    expect(&run(&[&"pack", &scene, &"-o", &packed]), 0, &[]);
+    expect(&run(&[&"migrate", &packed]), 0, &[]);
+    let o = run(&[&"run", &packed, &"--out", &d.join("packed.isim"), &"-q"]);
+    expect(&o, 0, &[]);
+    // the command line
+    expect(&run(&[&"migrate"]), 64, &["a scene or a container"]);
+    expect(&run(&[&"migrate", &scene, &"--frob"]), 64, &["--frob"]);
+    expect(
+        &run(&[&"migrate", &packed, &"-o", &d.join("x.json")]),
+        64,
+        &["iscene"],
+    );
+    // the files
+    expect(
+        &run(&[&"migrate", &d.join("absent.json")]),
+        74,
+        &["absent.json"],
+    );
+    expect(&run(&[&"migrate", &scene, &"-o", &new]), 74, &["exists"]);
+    // the data
+    let bad = d.join("bad.json");
+    std::fs::write(&bad, "{\"involve_scene\": 3,").unwrap();
+    expect(&run(&[&"migrate", &bad]), 65, &["not JSON"]);
+    std::fs::write(&bad, "{\"involve_scene\": 99}").unwrap();
+    expect(&run(&[&"migrate", &bad]), 65, &["involve_scene", "19"]);
+    std::fs::write(
+        &bad,
+        "{\"involve_scene\": 3, \"bodies\": [{\"name\": \"A\", \"density\": \"x\"}]}",
+    )
+    .unwrap();
+    expect(&run(&[&"migrate", &bad]), 65, &["bodies[0](A)"]);
+}
