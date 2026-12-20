@@ -33,9 +33,21 @@
 #     OUT              default out/migrate_meaning: the two trees, the runs,
 #                      and table.md (one row a scene), which the record quotes
 #     INVOLVE_OLD_BIN  1.27.0's binary; default: built from the tag
-#                      involve-v1.27.0 in a git worktree under TMPDIR with
-#                      its own CARGO_TARGET_DIR (a copy never shares this
-#                      checkout's target/), both removed after
+#                      involve-v1.27.0, `git archive`d into a folder under
+#                      TMPDIR with its own CARGO_TARGET_DIR (a copy never
+#                      shares this checkout's target/), removed on any exit.
+#                      An archive has no .git, so the build is told the
+#                      tag's commit (INVOLVE_GIT_COMMIT) and the --version
+#                      check below holds; and no ui/dist (git-ignored), which
+#                      1.27.0's release build refuses to lack, so it is given
+#                      INVOLVE_APP_DIST: that variable if set, else this
+#                      checkout's ui/dist (tools/build-app.sh), the build
+#                      stopping with 66 when neither holds an index.html.
+#                      Which app the old binary carries does not matter
+#                      here: only `involve run` is asked of it, never
+#                      `serve`.  (AN.6 attempt 5: attempt 4's default built
+#                      in a worktree with no app and failed every time,
+#                      leaving the worktree registered.)
 #     INVOLVE_BIN      this binary, default target/release/involve
 #     MIGRATE_REWRITE  the rewrite commits, separated by spaces; default
 #                      the commits whose subject begins "involve: rung
@@ -65,21 +77,29 @@ if [ ! -x "$bin" ]; then
 fi
 tmp="${TMPDIR:-/tmp}"
 old_bin="${INVOLVE_OLD_BIN:-}"
+tag_commit="$(git rev-parse --short=12 'involve-v1.27.0^{commit}')"
 built=""
-if [ -z "$old_bin" ]; then
-    built="$(mktemp -d "$tmp/involve-1.27.0.XXXXXX")"
-    git worktree add -q --detach "$built/src" involve-v1.27.0
-    (cd "$built/src" && CARGO_TARGET_DIR="$built/target" cargo build --release --locked -q -p involve)
-    old_bin="$built/target/release/involve"
-fi
+# the trap before anything is made, so a failed build leaves nothing behind
 cleanup() {
     if [ -n "$built" ]; then
-        git worktree remove --force "$built/src" || true
         rm -rf "$built"
     fi
 }
 trap cleanup EXIT
-tag_commit="$(git rev-parse --short=12 'involve-v1.27.0^{commit}')"
+if [ -z "$old_bin" ]; then
+    app="${INVOLVE_APP_DIST:-$here/ui/dist}"
+    if [ ! -f "$app/index.html" ]; then
+        echo "$0: no built app at $app, which 1.27.0's release build needs (run tools/build-app.sh, or set INVOLVE_APP_DIST or INVOLVE_OLD_BIN)" >&2
+        exit 66
+    fi
+    app="$(cd "$app" && pwd)"
+    built="$(mktemp -d "$tmp/involve-1.27.0.XXXXXX")"
+    mkdir "$built/src"
+    git archive involve-v1.27.0 | tar -x -C "$built/src"
+    (cd "$built/src" && CARGO_TARGET_DIR="$built/target" INVOLVE_GIT_COMMIT="$tag_commit" \
+        INVOLVE_APP_DIST="$app" cargo build --release --locked -q -p involve)
+    old_bin="$built/target/release/involve"
+fi
 "$old_bin" --version | grep -q "^commit $tag_commit" || {
     echo "$0: $old_bin is not 1.27.0's binary (commit $tag_commit): $("$old_bin" --version | head -2 | tr '\n' ' ')" >&2
     exit 65
