@@ -593,10 +593,11 @@ with its run, and `tools/run_examples.sh` their writer). Since 2.0.0 the
 asset is the scenes alone: a run's `summary.md` records its wall time,
 so an asset holding runs could not be built twice to the same bytes, and
 a scene runs in seconds (`docs/examples.md` gives the command). The tests
-that read a packed scene or run make their own from its source into a
-temporary folder: the viewer's tests (`crates/viewer/tests/common`), the
-e2e suite (`ui/e2e/support.ts`'s `shippedScene`) and the fuzz roots
-(`fuzz/src/lib.rs`'s `case_isim`).
+that read a packed scene or run make their own from its source: the
+viewer's tests (`crates/viewer/tests/common`) and the fuzz roots
+(`fuzz/src/lib.rs`'s `case_isim`) into a temporary folder, the e2e suite
+(`ui/e2e/support.ts`'s `shippedScene`) into the git-ignored
+`out/e2e/shipped/`.
 
 ## Test tiers
 

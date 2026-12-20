@@ -29,7 +29,7 @@ in `tests/golden/`, or in this folder for `T1/spring`), so
 A test that wants the run as a folder (scene, meshes and outputs
 together, as the viewer serves one) takes `involve_testkit::smoke_tree`,
 which links the two halves into a scratch folder.  They are written with
-the golden digests by `regen-golden` (`tools/golden/`), never by hand: a
+the golden digests by `regen-golden` (`crates/golden/`), never by hand: a
 move is a named change with the tool's print in its version's
 `CHANGELOG.md` section.
 
