@@ -19,13 +19,17 @@ gravity unless the fixture is about gravity.  Each threshold the fixture
 straddles is the check's own (crates/design): a number here is the
 threshold plus or less a step, the step stated beside it.
 
-Since rung AN.6 (2.0.0) the committed scenes are this script's output as
-`involve migrate` rewrote it in the one rewrite of the repository's
-scenes: the scene format's version 19, where this script writes the
-layout of versions 1 to 18 (`tendons`, the particle solver's fields) and
-reads the ladder's cases in it.  It refuses to run until it is ported to
-version 19 (the record's deferred list), rather than write scenes the
-binary refuses, or fail half-way on a case it can no longer read.
+Since rung AN.7 (2.0.0) it writes the scene format's version 19 directly
+(the elements and the scenario's `stops` and `contacts` at the top level,
+the step in `solver`, no particle field), each scene as Involve's writer
+writes it: a body's or a drive's fields in the format's order, an unset
+one and an empty section left out, indented by one, no newline at the end.
+It reads the ladder's cases, which are version 19 too.  Its scenes are
+byte for byte the ones `involve migrate` made of the layout it wrote
+before (versions 1 to 18) in rung AN.6.  The listings it writes
+(`fixtures.json`, `singular/fixtures.json`, `contact/fixtures.json`) have
+had entries added since by the later classes' scripts and by hand, which a
+run drops: restore those from git after it.
 """
 
 import copy
@@ -45,6 +49,10 @@ CORD_CLEARANCE = 1e-4
 ANGLE_NEAR = 5.0
 CAPSTAN = math.log(1e4)
 
+# a body's fields in the order Involve writes them (version 19's, the
+# particle solver's gone); an unset one (None, or an empty list) is left out
+# as the writer leaves it out (`written`), so a field set after the body is
+# made (a `parent`) still stands in its place
 BODY = {
     "name": None,
     "kind": "fixed",
@@ -55,20 +63,15 @@ BODY = {
     "mass": None,
     "com": None,
     "inertia": None,
-    "density": None,
     "axis": None,
-    "samples": None,
-    "grooves": [],
-    "sample_subset": None,
-    "sample_margin": None,
-    "play": 0.0,
-    "joint_point": None,
-    "tilt": None,
-    "wrap": True,
+    "parent": None,
     "guides": [],
 }
 
-SOLVER = {"mode": "tendon"}
+# the step's settings, version 19's `solver`
+SOLVER = {"step": 0.001}
+# a drive's default the writer writes (crates/scene's DRIVE table)
+STALL_FRACTION = 0.05
 
 
 def body(name, kind="fixed", **kw):
@@ -86,6 +89,15 @@ def load(position, axis, mass=0.1):
                 axis=[a / n for a in axis], mass=mass)
 
 
+def drive(body, kind, **kw):
+    """A drive as Involve writes it: its fields, then the stall fraction's
+    default."""
+    d = {"body": body, "type": kind}
+    d.update(kw)
+    d["stall_fraction"] = STALL_FRACTION
+    return d
+
+
 def cable(nodes, name="cord", **kw):
     c = {"name": name, "EA": 2000.0, "diameter": DIAMETER,
          "material": "cord", "nodes": nodes}
@@ -97,30 +109,50 @@ def end(b, p):
     return {"type": "end", "body": b, "point": list(p)}
 
 
+SCENE_VERSION = 19
+
+
 def scene(bodies, cables, drives=(), stops=(), gravity=(0.0, 0.0, 0.0),
           duration=0.02, friction=(), acknowledged=()):
+    """A scene in version 19's layout, its top level in the writer's order
+    (`written` leaves the empty sections out)."""
     return {
-        "involve_scene": 3,
+        "involve_scene": SCENE_VERSION,
         "friction": list(friction),
         "bodies": bodies,
-        "cables": [],
         "drives": list(drives),
+        "cords": cables,
+        "stops": list(stops),
+        "contacts": [],
         "scenario": {
             "gravity": list(gravity),
             "duration": duration,
             "output_rate": 200.0,
-            "loads": [],
-            "expect": [],
-            "taut": [],
-            "stops": list(stops),
         },
-        "solver": SOLVER,
+        "solver": dict(SOLVER),
         "mesh_deflection": 1e-06,
-        "min_wall": None,
-        "design_check": False,
         "acknowledged": list(acknowledged),
-        "tendons": {"cables": cables, "settings": {"step": 0.001}},
     }
+
+
+def unset(v):
+    return v is None or v == []
+
+
+def written(sc):
+    """`sc` as Involve's writer writes it: an empty top-level list left out,
+    and each body's unset fields."""
+    out = {k: v for k, v in sc.items() if not (isinstance(v, list) and not v)}
+    out["bodies"] = [{k: v for k, v in b.items() if not unset(v)}
+                     for b in sc["bodies"]]
+    return out
+
+
+def dump(path, sc):
+    """The scene's text as the writer writes it: indented by one, no newline
+    at the end."""
+    with open(path, "w") as f:
+        json.dump(written(sc), f, indent=1)
 
 
 def box_stl(lo, hi):
@@ -157,9 +189,7 @@ FIXTURES = []
 def write(rel, sc, cls, want, why, meshes=None):
     d = os.path.join(HERE, rel)
     os.makedirs(d, exist_ok=True)
-    with open(os.path.join(d, "scene.json"), "w") as f:
-        json.dump(sc, f, indent=1)
-        f.write("\n")
+    dump(os.path.join(d, "scene.json"), sc)
     for name, data in (meshes or {}).items():
         with open(os.path.join(d, name), "wb") as f:
             f.write(data)
@@ -299,8 +329,7 @@ def drum(turn_to, wound=4 * 2 * math.pi):
              inertia=[[2e-6, 0, 0], [0, 2e-6, 0], [0, 0, 2e-6]]),
         load([-radius, -pitch * wound / (2 * math.pi), -0.15], [0, 0, -1]),
     ]
-    drv = {"body": "Drum", "type": "angle",
-           "angle": [[0.0, 0.0], [0.02, turn_to]]}
+    drv = drive("Drum", "angle", angle=[[0.0, 0.0], [0.02, turn_to]])
     c = cable([drum_node, end("Load", [0, 0, 0])])
     return scene(bodies, [c], drives=[drv])
 
@@ -365,8 +394,7 @@ def stop_carried(carrier):
     b = sc["bodies"][1]
     b["parent"] = "C"
     sc["bodies"].append(body("C", "slide", axis=[0, 0, 1], mass=0.001))
-    sc["drives"] = [{"body": "C", "type": "angle",
-                     "angle": [[0.0, carrier], [1.0, carrier]]}]
+    sc["drives"] = [drive("C", "angle", angle=[[0.0, carrier], [1.0, carrier]])]
     return sc, m
 
 
@@ -434,9 +462,7 @@ def ladder(case):
 def write_listed(rel, sc, cls, want, why, listing):
     d = os.path.join(HERE, rel)
     os.makedirs(d, exist_ok=True)
-    with open(os.path.join(d, "scene.json"), "w") as f:
-        json.dump(sc, f, indent=1)
-        f.write("\n")
+    dump(os.path.join(d, "scene.json"), sc)
     listing.append({"scene": rel + "/scene.json", "class": cls,
                     "want": want, "why": why})
 
@@ -480,7 +506,7 @@ def parallelogram_gap(sc, th, rocker):
     end, | |P - B| - g |, the least-squares closure over the coupler's one
     free angle."""
     b = {x["name"]: x for x in sc["bodies"]}
-    pin = sc["tendons"]["pins"][0]
+    pin = sc["pins"][0]
     crank, coupler, rk = b["Crank"], b["Coupler"], b["Rocker"]
     bpos = coupler["position"]
     g = math.dist(pin["point_a"], [0, 0, 0])
@@ -498,7 +524,7 @@ def pin_scene(delta):
     crank = sc["drives"][0]["angle"]
     rocker = [list(r) for r in crank]
     rocker[-1][1] += delta
-    sc["drives"].append({"body": "Rocker", "type": "angle", "angle": rocker})
+    sc["drives"].append(drive("Rocker", "angle", angle=rocker))
     return sc
 
 
@@ -582,17 +608,13 @@ def loops():
 #
 #     python3 -I tests/design/make.py contacts
 #
-# writes those alone.  A contact needs the format version that reads
-# `scenario.contacts` (crates/scene, CONTACT_SCENE_VERSION).
-
-CONTACT_SCENE_VERSION = 11
+# writes those alone.
 
 
 def contact_scene(offset, shift=0.0):
     sc, m = stop_scene(offset, shift)
-    sc["involve_scene"] = CONTACT_SCENE_VERSION
-    sc["scenario"]["stops"] = []
-    sc["scenario"]["contacts"] = [{"name": "collar_on_land", "body_a": "B",
+    sc["stops"] = []
+    sc["contacts"] = [{"name": "collar_on_land", "body_a": "B",
                                    "guide_a": "collar", "body_b": "A",
                                    "guide_b": "land"}]
     return sc, m
@@ -643,9 +665,6 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit("tests/design/make.py writes the scene format's layout of versions 1 to 18; "
-             "since rung AN.6 its scenes are version 19 (involve migrate), so port the "
-             "script to version 19 before running it (the module docstring says why)")
     if sys.argv[1:] == ["loops"]:
         loops()
     elif sys.argv[1:] == ["contacts"]:
