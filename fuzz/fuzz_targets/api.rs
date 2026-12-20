@@ -203,7 +203,12 @@ fn app() -> &'static (involve_viewer::app::App, Vec<String>) {
     })
 }
 
-libfuzzer_sys::fuzz_target!(|r: Request| {
+// the roots are built before the first input (libFuzzer's
+// `LLVMFuzzerInitialize`, outside the per-input timeout): since rung AN.2
+// they run their ladder cases (`involve_fuzz::case_isim`), which took more
+// than libFuzzer's 10 s inside the first input and failed every run of
+// this target as a timeout (rung AN.3, measured on `tools/fuzz.sh 20 api`)
+libfuzzer_sys::fuzz_target!(init: { let _ = app(); }, |r: Request| {
     let (app, ids) = app();
     let method = ["GET", "HEAD", "POST", "get"][usize::from(r.method) % 4];
     let path = if usize::from(r.path) < PATHS.len() * 4 {

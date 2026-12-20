@@ -22,7 +22,9 @@ fn port() -> Option<u16> {
     })
 }
 
-libfuzzer_sys::fuzz_target!(|data: &[u8]| {
+// the root is built and the server bound before the first input, outside
+// libFuzzer's per-input timeout (rung AN.3, as the `api` target's)
+libfuzzer_sys::fuzz_target!(init: { let _ = port(); }, |data: &[u8]| {
     let Some(port) = port() else {
         return;
     };
