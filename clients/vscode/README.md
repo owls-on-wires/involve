@@ -39,6 +39,15 @@ stays the judge. An `.iscene` is a zip of a scene and its meshes, which
 the editor does not open as JSON: its scene is validated when it is
 written, as `scene.json`, before `involve pack` packs it.
 
+`npm test` holds the shipped copy to the schema (`src/test/schema.test.ts`):
+`out/scene.schema.json` must be `docs/scene.schema.json` byte for byte,
+every `docs/examples/*/scene.json` must be valid against it, and a scene
+of an older version, one with the old layout's `tendons` section, an
+unknown field or a body without its `name` must be refused at that path.
+The editor's validator is not available under plain Node, so the test
+carries a small one (`src/test/schema.ts`) for the keywords the schema
+uses, and fails on a schema with any other keyword.
+
 ## Settings
 
 - `involve.path`: the `involve` binary. Empty (the default): `involve` on

@@ -84,7 +84,7 @@
   "scripts": {
     "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./ && node -e \"require('fs').copyFileSync('../../docs/scene.schema.json', 'out/scene.schema.json')\"",
-    "test": "node --test out/test/serve.test.js",
+    "test": "node --test out/test/serve.test.js out/test/schema.test.js",
     "package": "vsce package --skip-license --allow-missing-repository --out involve-viewer.vsix",
     "e2e": "node out/e2e/code-server.js"
   },
