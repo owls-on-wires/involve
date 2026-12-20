@@ -236,8 +236,9 @@ fn numbers_at(text: &str) -> Vec<(usize, String, f64)> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < b.len() {
-        // a unit's power (`kg/m^3`) is not a number the page states
-        if !b[i].is_ascii_digit() || (i > 0 && (word(b[i - 1]) || b"._^".contains(&b[i - 1]))) {
+        // a unit's power (`kg/m^3`) is not a number the page states, nor (rung AN.5: version
+        // 19 made 19 a value of the limits) a GitHub issue's number (`#19`)
+        if !b[i].is_ascii_digit() || (i > 0 && (word(b[i - 1]) || b"._^#".contains(&b[i - 1]))) {
             i += 1;
             continue;
         }
@@ -268,9 +269,12 @@ fn numbers_at(text: &str) -> Vec<(usize, String, f64)> {
                 j = k;
             }
         }
-        // a number running into a word or another dot-separated part is a name
+        // a number running into a word or another dot-separated part is a name, as is one
+        // joined to a word by a hyphen (a docs example's folder, `19-arm`; rung AN.5)
         let ends_a_name = j < b.len()
-            && (word(b[j]) || (b[j] == b'.' && j + 1 < b.len() && b[j + 1].is_ascii_digit()));
+            && (word(b[j])
+                || (b[j] == b'.' && j + 1 < b.len() && b[j + 1].is_ascii_digit())
+                || (b[j] == b'-' && j + 1 < b.len() && b[j + 1].is_ascii_alphabetic()));
         if !ends_a_name {
             let s = &text[start..j];
             out.push((start, s.to_string(), s.parse().unwrap()));
@@ -477,7 +481,7 @@ fn unkeyed_at(text: &str, at: usize) -> bool {
 /// `involve limits --json` but is not that key's: (the phrase, the key it
 /// quotes when it does).  A phrase that quotes a key has its number held to
 /// the key's value; the others say what their number is.
-const UNKEYED: [(&str, Option<&str>); 21] = [
+const UNKEYED: [(&str, Option<&str>); 22] = [
     // a quoted summary line: FLOOR_ULPS
     ("within 4 times one double's", Some("solver.floor_ulps")),
     // counting: a route's segments and nodes, the stretch ratio, strain
@@ -502,6 +506,9 @@ const UNKEYED: [(&str, Option<&str>); 21] = [
     // a docs example's folder name, not the scene format's version (rung AA.2:
     // PIN_SCENE_VERSION made 13 a value of `scene_read`)
     ("(13-sheath-core's", None),
+    // a count of the stick-slip sweep's cords, not the scene format's version (rung AN.5:
+    // FORMAT_VERSION made 19 a value of `scene_read` and `scene_written`)
+    ("resolution: 19 cords of that sweep", None),
     // the magnet WARN's relative tolerance (rung AJ.6): involve_design's MAGNET_HOLD_RTOL, not a
     // key of the limits (design.mesh_size_least is 1e-4 too), held to it by design.rs's
     // `the_magnet_and_free_body_warns_say_what_they_do_not_count`
