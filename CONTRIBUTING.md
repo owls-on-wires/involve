@@ -733,7 +733,7 @@ crates/cli          the subcommands: run, check, serve, view, pack, unpack, vers
 crates/involve      the `involve` binary and its integration tests
 crates/testkit      what the tests share: the reference set's place, scenegen, meshgen, scalegen
 crates/golden       the golden digests and regen-golden, their one writer
-vscode/             the VS Code extension (TypeScript; vscode/README.md)
+clients/vscode/     the VS Code extension (TypeScript; clients/vscode/README.md)
 ui/                 the web app (TypeScript, Vite, three.js; ui/README.md, ui/PROTOCOL.md)
 fuzz/               the fuzz targets, their corpus and the crash-class register (fuzz/README.md)
 tests/golden/       the golden runs' scenes and meshes; smoke/ the fast tier's eight runs' frozen

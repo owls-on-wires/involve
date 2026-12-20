@@ -2,7 +2,10 @@
 // walk 2, finding 8): the viewer's README up to "For the developer", the
 // VS Code extension's README and the shipped examples' README cite no
 // rung, round, audit finding or ground rule of the record, and the
-// examples' README names no file the release tarball does not hold.
+// examples' README names no file the release tarball does not hold.  Since
+// rung AN.2 (2.0.0) the extension is under clients/vscode/ and the
+// examples' README is docs/examples.md, packed into the examples asset as
+// its README.md by tools/pack_examples.sh.
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -37,12 +40,12 @@ describe("the READMEs' user-facing words", () => {
     expect(cut, "the developer's part has its heading").toBeGreaterThan(0);
     expect(citations(text.slice(0, cut))).toEqual([]);
   });
-  it("vscode/README.md cites nothing of the record", () => {
-    expect(citations(fs.readFileSync(path.join(REPO, "vscode", "README.md"), "utf8"))).toEqual([]);
+  it("clients/vscode/README.md cites nothing of the record", () => {
+    expect(citations(fs.readFileSync(path.join(REPO, "clients", "vscode", "README.md"), "utf8"))).toEqual([]);
   });
-  it("vscode/README.md's install steps say what to do when the first open is as text", () => {
+  it("clients/vscode/README.md's install steps say what to do when the first open is as text", () => {
     // walk 3's finding 4: the note was only in the status list at the end
-    const text = fs.readFileSync(path.join(REPO, "vscode", "README.md"), "utf8");
+    const text = fs.readFileSync(path.join(REPO, "clients", "vscode", "README.md"), "utf8");
     const install = text.slice(text.indexOf("\n## Build and install"), text.indexOf("\n## What works"));
     expect(install.length).toBeGreaterThan(0);
     expect(install).toMatch(/can\s+open as text/);
@@ -55,8 +58,8 @@ describe("the READMEs' user-facing words", () => {
     expect(text).toContain("a checkbox Space (Enter leaves it as it is)");
     expect(text).not.toMatch(/checkbox or a button Space and Enter/);
   });
-  it("examples/README.md, shipped in the tarball, names only the tarball's files", () => {
-    const text = fs.readFileSync(path.join(REPO, "examples", "README.md"), "utf8");
+  it("docs/examples.md, the examples asset's README.md, names only the asset's files", () => {
+    const text = fs.readFileSync(path.join(REPO, "docs", "examples.md"), "utf8");
     expect(citations(text)).toEqual([]);
     expect(text).not.toMatch(/tests\/smoke|crates\//);
   });

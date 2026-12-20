@@ -122,9 +122,10 @@ The extension finds `involve` as *Settings* says; the harness's editor
 inherits its `PATH`. For example, from this repository's root:
 
 ```
-code-server --extensions-dir /tmp/ext --install-extension vscode/involve-viewer.vsix
-cd vscode && PATH=$PWD/../target/release:$PATH WORKSPACE=$PWD/../examples \
-  ISIM=capstan.iscene EXTENSIONS_DIR=/tmp/ext SHOT=/tmp/capstan.png npm run e2e
+code-server --extensions-dir /tmp/ext --install-extension clients/vscode/involve-viewer.vsix
+mkdir -p /tmp/ws && target/release/involve pack docs/examples/3-capstan -o /tmp/ws/3-capstan.iscene
+cd clients/vscode && PATH=$PWD/../../target/release:$PATH WORKSPACE=/tmp/ws \
+  ISIM=3-capstan.iscene EXTENSIONS_DIR=/tmp/ext SHOT=/tmp/capstan.png npm run e2e
 ```
 
 When no binary is found the editor shows the short instruction, and the
