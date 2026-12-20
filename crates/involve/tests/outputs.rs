@@ -62,6 +62,17 @@ use std::process::Command;
 
 use involve_scene::json::{Json, loads};
 
+/// `tests/cases/`, the ladder's cases: the one place this file names the
+/// folder (AN.1's verifier's minor note, fixed at rung AN.2).
+fn cases_dir() -> std::path::PathBuf {
+    involve_testkit::repo_root().join("tests/cases")
+}
+
+/// `tests/cases/<case>/scene.json`, a case's one copy.
+fn case_scene(case: &str) -> std::path::PathBuf {
+    cases_dir().join(case).join("scene.json")
+}
+
 fn reference_root() -> Option<PathBuf> {
     involve_testkit::reference("the R.5 / V.F output checks")
 }
@@ -754,7 +765,7 @@ fn a_rescued_run_counts_its_rescues_in_summary_and_on_stdout() {
     let dir = scratch("rescued");
     let out = dir.join("out");
     let tele = dir.join("telemetry.jsonl");
-    let scene = involve_testkit::repo_root().join("tests/cases/handover_corner/scene.json");
+    let scene = case_scene("handover_corner");
     let o = Command::new(env!("CARGO_BIN_EXE_involve"))
         .args(["run", "--no-check"])
         .arg(&scene)
@@ -890,7 +901,7 @@ fn twist_slack_within_one_interval(sc: &Json, row: &str, len0: f64, rest0: f64) 
 #[test]
 fn a_twisted_run_writes_its_columns_and_one_slack_event_a_spell() {
     let root = involve_testkit::repo_root();
-    let scene = root.join("tests/cases/twist_stroke/scene.json");
+    let scene = case_scene("twist_stroke");
     let out = scratch("twist-stroke");
     let (code, _) = involve(&[
         "run",
@@ -1038,7 +1049,7 @@ fn run_unchecked(scene: &Path, out: &Path) {
 )]
 fn a_runner_run_writes_its_columns_named_by_the_meta() {
     let root = involve_testkit::repo_root();
-    let scene = root.join("tests/cases/sleeve_friction/scene.json");
+    let scene = case_scene("sleeve_friction");
     let out = scratch("runner-columns");
     run_unchecked(&scene, &out);
     let sc = loads(&std::fs::read_to_string(&scene).unwrap()).unwrap();
@@ -1177,8 +1188,7 @@ fn a_runner_run_writes_its_columns_named_by_the_meta() {
 #[test]
 fn a_runner_at_its_tracks_end_is_one_event_a_spell() {
     let root = involve_testkit::repo_root();
-    let text =
-        std::fs::read_to_string(root.join("tests/cases/sleeve_friction/scene.json")).unwrap();
+    let text = std::fs::read_to_string(case_scene("sleeve_friction")).unwrap();
     let sc = loads(&text).unwrap();
     let laid = number_at(&sc, &["tendons", "cables", "0", "nodes", "3", "point", "2"]);
     let mu = number_at(&sc, &["friction", "0", "2"]);
@@ -1269,7 +1279,7 @@ fn a_runner_at_its_tracks_end_is_one_event_a_spell() {
 fn a_coupling_run_writes_its_columns_named_by_the_meta() {
     use involve_geom::consts::NEWTON_TOL;
     let root = involve_testkit::repo_root();
-    let scene = root.join("tests/cases/coupling_worm/scene.json");
+    let scene = case_scene("coupling_worm");
     let out = scratch("coupling-columns");
     run_unchecked(&scene, &out);
     let sc = loads(&std::fs::read_to_string(&scene).unwrap()).unwrap();
@@ -1375,7 +1385,7 @@ fn a_coupling_run_writes_its_columns_named_by_the_meta() {
 #[test]
 fn a_coupling_band_crossing_is_one_event_row() {
     let root = involve_testkit::repo_root();
-    let scene = root.join("tests/cases/coupling_backlash/scene.json");
+    let scene = case_scene("coupling_backlash");
     let out = scratch("coupling-band");
     run_unchecked(&scene, &out);
     let events = std::fs::read_to_string(out.join("events.csv")).unwrap();
@@ -1445,7 +1455,7 @@ fn a_coupling_band_crossing_is_one_event_row() {
 )]
 fn a_pin_run_writes_its_column_named_by_the_meta() {
     let root = involve_testkit::repo_root();
-    let scene = root.join("tests/cases/crank_slider/scene.json");
+    let scene = case_scene("crank_slider");
     let out = scratch("pin-column");
     run_unchecked(&scene, &out);
     let sc = loads(&std::fs::read_to_string(&scene).unwrap()).unwrap();
@@ -1609,7 +1619,7 @@ fn sum_along(f: &[f64], rc: &[f64], normals: &[Vec<f64>], width: usize) -> f64 {
 #[test]
 fn a_slot_run_writes_its_reaction_named_by_the_meta() {
     let root = involve_testkit::repo_root();
-    let text = std::fs::read_to_string(root.join("tests/cases/crank_slider/scene.json")).unwrap();
+    let text = std::fs::read_to_string(case_scene("crank_slider")).unwrap();
     let sc = loads(&text).unwrap();
     let rod_end = number_at(&sc, &["tendons", "pins", "0", "point_a", "0"]);
     let pin = &text[text.find("{\"name\": \"rod_slider\"").unwrap()..];
@@ -1695,7 +1705,7 @@ fn a_slot_run_writes_its_reaction_named_by_the_meta() {
 fn a_change_point_is_one_loop_singular_row() {
     const TABLE: &str = r#""angle": [[0, 0], [1, -0.7853981633974483], [2, 0.39269908169872414], [3, 0.7853981633974483]]"#;
     let root = involve_testkit::repo_root();
-    let text = std::fs::read_to_string(root.join("tests/cases/parallelogram/scene.json")).unwrap();
+    let text = std::fs::read_to_string(case_scene("parallelogram")).unwrap();
     assert!(text.contains(TABLE));
     let text = text
         .replace(TABLE, r#""angle": [[0, 0], [1, 2]]"#)
@@ -1767,7 +1777,7 @@ fn a_patchs_solves_again_are_said_in_the_summary_and_on_stdout() {
         ("contact_coplanar_four", false),
         ("parallelogram", false),
     ] {
-        let scene = root.join(format!("tests/cases/{case}/scene.json"));
+        let scene = case_scene(case);
         let dir = out.join(case);
         let (code, stdout) = involve(&[
             "run",
@@ -1841,7 +1851,7 @@ fn a_point_let_go_at_its_border_is_said_in_the_summary_and_on_stdout() {
     let out = scratch("border-let-go");
     let _ = std::fs::remove_dir_all(&out);
     for case in ["contact_border_drop", "parallelogram"] {
-        let scene = root.join(format!("tests/cases/{case}/scene.json"));
+        let scene = case_scene(case);
         let dir = out.join(case);
         let (code, stdout) = involve(&[
             "run",
@@ -1929,7 +1939,7 @@ fn a_regularized_run_counts_shows_and_names_its_softened_row() {
     let mut docs_row = None;
     {
         let (case, rescued) = ("soft_cup", false);
-        let scene = root.join(format!("tests/cases/{case}/scene.json"));
+        let scene = case_scene(case);
         let dir = out.join(case);
         let (code, stdout) = involve(&[
             "run",
@@ -2072,7 +2082,7 @@ fn a_regularized_run_counts_shows_and_names_its_softened_row() {
         "docs/outputs.md's friction_regularized row is not this run's: {row}"
     );
     // a run without a regularized step: none of it
-    let scene = root.join("tests/cases/parallelogram/scene.json");
+    let scene = case_scene("parallelogram");
     let dir = out.join("plain");
     let (code, stdout) = involve(&[
         "run",
@@ -2149,10 +2159,9 @@ fn with_spare(scene: &str) -> String {
 /// before `lift` (`with_spare`) names `lift`.
 #[test]
 fn a_run_on_a_threads_push_of_the_step_before_says_it_in_summary_and_events() {
-    let root = involve_testkit::repo_root();
     let out = scratch("push-lagged");
     std::fs::create_dir_all(&out).unwrap();
-    let case = root.join("tests/cases/screw_contact_heavy/scene.json");
+    let case = case_scene("screw_contact_heavy");
     let text = std::fs::read_to_string(&case).unwrap();
     let h = involve_geom::consts::STEP / 8.0;
     let lowered = lowered_at(&text, h);
@@ -2279,8 +2288,7 @@ fn a_spell_found_after_the_last_frame_is_written_when_the_run_fails() {
     const FINE: u32 = 1000;
     // how far past the straight pose the table drives the jaw, a share of its travel there
     const PAST: f64 = 1.15;
-    let root = involve_testkit::repo_root();
-    let text = std::fs::read_to_string(root.join("tests/cases/toggle_clamp/scene.json")).unwrap();
+    let text = std::fs::read_to_string(case_scene("toggle_clamp")).unwrap();
     assert!(text.contains(TABLE) && text.contains(r#""output_rate": 100"#));
     let d = loads(&text).unwrap();
     let l = (0..3)
@@ -2374,7 +2382,7 @@ fn x5_columns(
             "docs/outputs.md does not list `{a}`"
         );
     }
-    let scene = root.join(format!("tests/cases/{case}/scene.json"));
+    let scene = case_scene(case);
     run_unchecked(&scene, out);
     let sc = loads(&std::fs::read_to_string(&scene).unwrap()).unwrap();
     let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
@@ -2851,7 +2859,7 @@ fn law_columns(
         }
         want.extend(arrays);
     }
-    let scene = root.join(format!("tests/cases/{case}/scene.json"));
+    let scene = case_scene(case);
     run_unchecked(&scene, out);
     let sc = loads(&std::fs::read_to_string(&scene).unwrap()).unwrap();
     let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
@@ -3102,7 +3110,7 @@ fn meta_names(meta: &Json, k: &str) -> Option<Vec<String>> {
 )]
 fn a_closed_cord_run_writes_n_segments_and_nodes_and_one_slip_event() {
     let root = involve_testkit::repo_root();
-    let scene = root.join("tests/cases/belt_slip/scene.json");
+    let scene = case_scene("belt_slip");
     let out = scratch("belt-slip");
     run_unchecked(&scene, &out);
     let sc = loads(&std::fs::read_to_string(&scene).unwrap()).unwrap();
@@ -3220,7 +3228,7 @@ fn a_closed_cord_run_writes_n_segments_and_nodes_and_one_slip_event() {
     let _ = std::fs::remove_dir_all(&out);
     // an open cord slipping over its post: no `closed`, no route_slip
     let open = scratch("capstan-slip");
-    run_unchecked(&root.join("tests/cases/capstan_slip/scene.json"), &open);
+    run_unchecked(&case_scene("capstan_slip"), &open);
     let mut z = involve_viewer::npz::Npz::open(&open.join("tendon.npz")).unwrap();
     let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
     assert_eq!(meta_names(&meta, "closed"), None);
@@ -3862,7 +3870,7 @@ fn a_force_law_run_writes_its_release_and_strike_rows() {
     let docs = std::fs::read_to_string(root.join("docs/outputs.md")).unwrap();
     let rows_of = |case: &str| {
         let out = scratch(&format!("force-events-{case}"));
-        let scene = root.join(format!("tests/cases/{case}/scene.json"));
+        let scene = case_scene(case);
         run_unchecked(&scene, &out);
         let sc = loads(&std::fs::read_to_string(&scene).unwrap()).unwrap();
         let events = std::fs::read_to_string(out.join("events.csv")).unwrap();
@@ -3973,8 +3981,7 @@ fn a_force_law_run_writes_its_release_and_strike_rows() {
 #[test]
 fn a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame() {
     use involve_geom::consts::{NEWTON_TOL, STEP};
-    let root = involve_testkit::repo_root();
-    let scene = root.join("tests/cases/drive_drag/scene.json");
+    let scene = case_scene("drive_drag");
     let out = scratch("given-friction");
     let (code, stdout) = involve(&[
         "run",

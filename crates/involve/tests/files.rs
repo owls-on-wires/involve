@@ -870,9 +870,15 @@ fn ladder_examples_dir() -> PathBuf {
     examples_dir().join("ladders")
 }
 
+/// `tests/cases/`, the ladder's cases: the one place this file names the
+/// folder (AN.1's verifier's minor note, fixed at rung AN.2).
+fn cases_dir() -> PathBuf {
+    involve_testkit::repo_root().join("tests/cases")
+}
+
 /// `tests/cases/<case>/`.
 fn ladder_case_dir(case: &str) -> PathBuf {
-    involve_testkit::repo_root().join("tests/cases").join(case)
+    cases_dir().join(case)
 }
 
 /// The ladder cases that ship: the folders under `tests/cases/`, sorted
@@ -883,7 +889,7 @@ fn ladder_case_dir(case: &str) -> PathBuf {
 /// in the change that takes it off `RED`.
 fn ladder_cases() -> Vec<String> {
     let red = red_ladder_cases();
-    let mut v: Vec<String> = std::fs::read_dir(involve_testkit::repo_root().join("tests/cases"))
+    let mut v: Vec<String> = std::fs::read_dir(cases_dir())
         .unwrap()
         .map(|e| e.unwrap())
         .filter(|e| e.path().is_dir())

@@ -19,6 +19,17 @@ use std::process::{Command, Output};
 
 use involve_scene::json::{Json, loads};
 
+/// `tests/cases/`, the ladder's cases: the one place this file names the
+/// folder (AN.1's verifier's minor note, fixed at rung AN.2).
+fn cases_dir() -> std::path::PathBuf {
+    involve_testkit::repo_root().join("tests/cases")
+}
+
+/// `tests/cases/<case>/scene.json`, a case's one copy.
+fn case_scene(case: &str) -> std::path::PathBuf {
+    cases_dir().join(case).join("scene.json")
+}
+
 fn run(args: &[&dyn AsRef<std::ffi::OsStr>]) -> Output {
     let mut c = Command::new(env!("CARGO_BIN_EXE_involve"));
     c.env("INVOLVE_NO_BROWSER", "1");
@@ -1078,7 +1089,7 @@ fn box_stl(path: &Path, lo: [f64; 3], hi: [f64; 3]) {
 /// cores) given `core.stl`, a cylinder of the guide's radius over its track
 /// ([`core_stl`]), its text edited by `edit`; the copy's path.
 fn sleeve_scene(case: &str, d: &Path, edit: impl Fn(String) -> String) -> PathBuf {
-    let src = involve_testkit::repo_root().join(format!("tests/cases/{case}/scene.json"));
+    let src = case_scene(case);
     let text = std::fs::read_to_string(&src).unwrap();
     let sc = loads(&text).unwrap();
     let g = ["bodies", "0", "guides", "0"];
@@ -1218,7 +1229,7 @@ fn the_friction_a_sleeve_adds_to_its_bears_on_node_is_noted() {
 /// nowhere (no `twist` slack note: the lay's rounding is not slack).
 #[test]
 fn a_sleeves_stretch_is_judged_segment_by_segment() {
-    let src = involve_testkit::repo_root().join("tests/cases/sleeve_friction/scene.json");
+    let src = case_scene("sleeve_friction");
     let sc = loads(&std::fs::read_to_string(src).unwrap()).unwrap();
     let r = at(&sc, &["bodies", "0", "guides", "0", "radius"]);
     let turns = at(
@@ -1295,7 +1306,7 @@ fn a_rack_not_across_its_pinion_is_refused_by_the_coupling_class() {
     use involve_geom::consts::MESH_FIT;
     const LAID: &str = r#""axis": [1, 0, 0], "mass": 0.2"#;
     let d = tmp("coupling-rack-axis");
-    let case = involve_testkit::repo_root().join("tests/cases/coupling_rack/scene.json");
+    let case = case_scene("coupling_rack");
     let leaned = |name: &str, k: f64| {
         copy_with(&case, &d.join(name), |t| {
             assert!(t.contains(LAID), "the case's rack");
@@ -1390,7 +1401,7 @@ fn a_self_locking_mesh_driven_from_its_b_side_is_warned_by_the_coupling_class() 
     const LAID: &str =
         r#""body_a": "Worm", "body_b": "Wheel", "ratio": 0.03125, "efficiency": 0.4"#;
     let d = tmp("coupling-self-locking");
-    let case = involve_testkit::repo_root().join("tests/cases/coupling_worm/scene.json");
+    let case = case_scene("coupling_worm");
     let swapped = |name: &str, eta: f64| {
         copy_with(&case, &d.join(name), |t| {
             assert!(t.contains(LAID), "the case's worm");
@@ -1706,7 +1717,7 @@ fn a_pin_the_drives_leave_open_is_refused_at_the_first_pose_past_eps_p() {
 #[test]
 fn the_toggle_draws_singular_at_its_toggle_and_none_before_it() {
     use involve_scene::validate::PIN_GAP;
-    let laid = involve_testkit::repo_root().join("tests/cases/toggle_clamp/scene.json");
+    let laid = case_scene("toggle_clamp");
     assert!(findings_of(&laid, "singular").is_empty());
     let toggle = fixture("singular/toggle");
     let j = scene_json(&toggle);
@@ -1781,7 +1792,6 @@ fn the_toggle_draws_singular_at_its_toggle_and_none_before_it() {
 #[test]
 fn a_self_locking_screw_is_noted_with_its_motor_and_warned_without_one() {
     use std::f64::consts::PI;
-    let root = involve_testkit::repo_root();
     let d = tmp("screw-self-locking");
     let num = |sc: &Json, path: &[&str]| -> f64 {
         let mut j = sc;
@@ -1793,7 +1803,7 @@ fn a_self_locking_screw_is_noted_with_its_motor_and_warned_without_one() {
         }
         j.as_f64().unwrap()
     };
-    let lock = root.join("tests/cases/screw_lock/scene.json");
+    let lock = case_scene("screw_lock");
     let sc = scene_json(&lock);
     let (p_hold, p_slip) = (
         num(&sc, &["bodies", "2", "pitch"]),
@@ -1826,7 +1836,7 @@ fn a_self_locking_screw_is_noted_with_its_motor_and_warned_without_one() {
         "{f:?} against {clear}"
     );
     // the motor's screw: a note, no finding
-    let lift = root.join("tests/cases/screw_lift/scene.json");
+    let lift = case_scene("screw_lift");
     let (code, j) = check_json(&lift, &[]);
     assert_eq!(code, Some(0));
     assert!(
@@ -1897,9 +1907,8 @@ fn a_self_locking_screw_is_noted_with_its_motor_and_warned_without_one() {
 )]
 fn a_screw_loaded_through_a_contact_past_its_painleve_bound_is_warned() {
     use std::f64::consts::PI;
-    let root = involve_testkit::repo_root();
     let d = tmp("screw-contact-painleve");
-    let case = root.join("tests/cases/screw_contact_heavy/scene.json");
+    let case = case_scene("screw_contact_heavy");
     let sc = scene_json(&case);
     let screw = ["bodies", "2"];
     assert_eq!(s(&arr(sc.get("bodies").unwrap())[2], "name"), "Screw");
@@ -1988,8 +1997,7 @@ fn a_screw_loaded_through_a_contact_past_its_painleve_bound_is_warned() {
 fn a_joint_springs_travel_is_refused_at_rest_and_along_the_stroke() {
     const REST: f64 = 1.2;
     const TURN: f64 = 1.0;
-    let root = involve_testkit::repo_root();
-    let lid = root.join("tests/cases/torsion_lid/scene.json");
+    let lid = case_scene("torsion_lid");
     let d = tmp("design-joint-spring");
     let rest_line = format!(r#""rest": {REST}}}"#);
     let edit = |dir: &str, rest: f64, max: f64, drive: bool| {
@@ -2237,7 +2245,7 @@ fn grip_of(f: &Json) -> f64 {
     reason = "the derivation's symbols: e, g, f, c beside the scene's JSON"
 )]
 fn a_belts_grip_is_its_ladder_cases_derived_slip_threshold() {
-    let ladders = involve_testkit::repo_root().join("tests/cases");
+    let ladders = cases_dir();
     for case in ["belt_slip", "belt_tensioner"] {
         let sc = ladders.join(case).join("scene.json");
         let j = scene_json(&sc);
@@ -2374,7 +2382,7 @@ fn a_slipping_belts_adjustment_names_its_cause() {
 /// reader's refusal (exit 65), named by the node, before the check.
 #[test]
 fn a_belt_the_derivation_does_not_cover_is_not_judged_and_an_end_is_refused() {
-    let sc = involve_testkit::repo_root().join("tests/cases/belt_ratio/scene.json");
+    let sc = case_scene("belt_ratio");
     let large = r#"{"type": "wrap", "body": "Large", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.025}"#;
     let with = |node: &str, dir: &str| {
         copy_with(&sc, &tmp(dir), |t| {
