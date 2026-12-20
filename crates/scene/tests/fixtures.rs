@@ -7,7 +7,11 @@
 //! as Python's `Scene.save` wrote it (`scenes/levelT.py`, copied from
 //! the Python ladder's level T stop scene), a version-3 scene with guides,
 //! a stop and a tendon, which the malformed-scene suite breaks field by
-//! field.
+//! field.  Rung AN.6 rewrote it (and every scene of the repository but the
+//! old reader's own fixtures, `scene_v*` and `scene_unicode*`) as version
+//! 19 with `involve migrate`: the suite breaks the version-19 file, and the
+//! old reader and writer are held on the old written form it means
+//! (`common::old_form`, `common::old_doc`), Python's file's text again.
 
 #![allow(
     clippy::unwrap_used,
@@ -18,7 +22,7 @@
 )]
 
 mod common;
-use common::OldWriter;
+use common::{OldWriter, own_text};
 
 use involve_scene::json::{self, DumpOptions, Json, py_float_repr};
 use involve_scene::tendons::{NoBack, NodeKind, TendonPretension};
@@ -167,9 +171,20 @@ fn small_scenes_written_as_python_writes_them() {
 fn a_python_scene_round_trips_and_reads_typed() {
     let text = fixture("stop_scene.json");
     let mut s = Scene::parse(&text, None).unwrap();
+    // rung AN.6: `involve migrate` rewrote the file as version 19, which the version-19 writer
+    // writes back byte for byte; Python's own file (version 3, as `Scene.save` wrote it, the
+    // file's text before the rewrite) is the old writer's text of the scene's old form, byte for
+    // byte, held by its SHA-256 (`git show 44a2e752:crates/scene/tests/fixtures/stop_scene.json
+    // | sha256sum`), the text itself being in no file of the tree any more
+    assert_eq!(s.read_version, involve_scene::FORMAT_VERSION);
     assert_eq!(
-        s.old_json(),
+        s.to_json(),
         text,
+        "the version-19 file writes back byte for byte"
+    );
+    assert_eq!(
+        common::sha256(s.old_json().as_bytes()),
+        "623a7eede6c5804b3cb16f2ef4069d60d3719a674118853a34ec08150e65fadc",
         "Python's own file writes back byte for byte"
     );
     // ints stay ints: the node points are written [0, 0, 0.2]
@@ -191,10 +206,15 @@ fn a_python_scene_round_trips_and_reads_typed() {
     let dir = std::env::temp_dir().join(format!("involve-scene-test-{}", std::process::id()));
     let p = dir.join("sub/scene.json");
     s.save(&p).unwrap();
-    // rung AN.5: saved in version 19's layout, the old writer's text the file's own
+    // rung AN.5: saved in version 19's layout (rung AN.6: the file's own bytes), the old
+    // writer's text Python's file's
     assert_eq!(std::fs::read_to_string(&p).unwrap(), s.to_json());
+    assert_eq!(s.to_json(), text);
     assert!(s.to_json().contains("\"involve_scene\": 19") && s.to_json().contains("\"cords\""));
-    assert_eq!(s.old_json(), text);
+    assert_eq!(
+        common::sha256(s.old_json().as_bytes()),
+        "623a7eede6c5804b3cb16f2ef4069d60d3719a674118853a34ec08150e65fadc"
+    );
     assert_eq!(
         s.mesh_path(s.body("A").unwrap()).unwrap(),
         involve_scene::absolute(&dir.join("sub/A.stl"))
@@ -238,9 +258,27 @@ fn j(text: &str) -> Json {
 }
 
 /// The fixture scene with `edit` applied must be refused, the refusal's
-/// field path containing `field` and its text `says`.
+/// field path containing `field` and its text `says`.  Since rung AN.6 the
+/// fixture is version 19 (`involve migrate` rewrote it), so an edit is made
+/// in the new layout (`cords`, `stops`, `solver`...) and the path refused
+/// is the new layout's.
 fn refused(edit: impl FnOnce(&mut Json), field: &str, says: &str) {
-    let mut d = j(&fixture("stop_scene.json"));
+    refused_in(j(&fixture("stop_scene.json")), edit, field, says);
+}
+
+/// [`refused`] on the fixture's old written form (rung AN.6:
+/// `Scene::legacy_doc` of the version-19 file, at version 3 as the file
+/// was before the rewrite), for a refusal only the reader of versions 1 to
+/// 18 makes (its `solver.mode`, its `tendons` section), which every run's
+/// scene of an earlier version is still read by.
+fn refused_old(edit: impl FnOnce(&mut Json), field: &str, says: &str) {
+    let d = common::old_doc(&j(&fixture("stop_scene.json")));
+    assert_eq!(d.get("involve_scene"), Some(&Json::Int(3)), "the old form");
+    refused_in(d, edit, field, says);
+}
+
+/// `d` with `edit` applied must be refused as [`refused`] says.
+fn refused_in(mut d: Json, edit: impl FnOnce(&mut Json), field: &str, says: &str) {
     edit(&mut d);
     let text = json::dumps(&d, &DumpOptions::scene());
     match Scene::parse(&text, None) {
@@ -517,18 +555,18 @@ fn malformed_guides_and_stops() {
         "a scene with guides",
     );
     refused(
-        |d| *at(d, &["scenario", "stops", "0", "face_a"]) = j("\"nope\""),
-        "scenario.stops[0].face_a",
+        |d| *at(d, &["stops", "0", "face_a"]) = j("\"nope\""),
+        "stops[0].face_a",
         "body A's face guides: land",
     );
     refused(
-        |d| *at(d, &["scenario", "stops", "0", "body_b"]) = j("\"Z\""),
-        "scenario.stops[0].body_b",
+        |d| *at(d, &["stops", "0", "body_b"]) = j("\"Z\""),
+        "stops[0].body_b",
         "a body of the scene",
     );
     refused(
-        |d| *at(d, &["scenario", "stops", "0", "face_b"]) = j("0"),
-        "scenario.stops[0].face_b",
+        |d| *at(d, &["stops", "0", "face_b"]) = j("0"),
+        "stops[0].face_b",
         "a string",
     );
     refused(
@@ -537,16 +575,15 @@ fn malformed_guides_and_stops() {
         "three numbers",
     );
     refused(
-        |d| *at(d, &["scenario", "loads"]) = j(r#"[{"body": "B", "force": [[0, 1, 2]]}]"#),
-        "scenario.loads[0](B).force[0]",
+        |d| *at(d, &["loads"]) = j(r#"[{"body": "B", "force": [[0, 1, 2]]}]"#),
+        "loads[0](B).force[0]",
         "[[t, fx, fy, fz], ...]",
     );
     refused(
         |d| {
-            *at(d, &["scenario", "loads"]) =
-                j(r#"[{"body": "B", "point": null, "force": [[0, 1, 2, 3]]}]"#);
+            *at(d, &["loads"]) = j(r#"[{"body": "B", "point": null, "force": [[0, 1, 2, 3]]}]"#);
         },
-        "scenario.loads[0](B).point",
+        "loads[0](B).point",
         "left out for its default",
     );
 }
@@ -558,7 +595,7 @@ fn malformed_guides_and_stops() {
 )]
 fn malformed_tendons() {
     let c = |k: &[&str]| -> Vec<String> {
-        ["tendons", "cables", "0"]
+        ["cords", "0"]
             .iter()
             .chain(k)
             .map(std::string::ToString::to_string)
@@ -569,51 +606,55 @@ fn malformed_tendons() {
         let v = j(v);
         move |d: &mut Json| *at(d, &p.iter().map(String::as_str).collect::<Vec<_>>()) = v
     };
-    refused(
+    // rung AN.6: version 19 has no mode (`migrate.rs` holds its refusal of `solver.mode`), so
+    // the old reader's refusals of the mode, and of the mode with no section, are held on the
+    // fixture's old form
+    refused_old(
         |d| *at(d, &["solver", "mode"]) = j("\"dynamic\""),
         "solver.mode",
         "a scene with tendons runs in the tendon mode",
     );
-    refused(
+    refused_old(
         |d| *at(d, &["solver", "mode"]) = j("\"implicit\""),
         "solver.mode",
         "one of dynamic, quasistatic, tendon",
     );
     // rung AN.4 (2.0.0's item 3): no cord reads (the fixture's stops are elements), and a scene
     // of bodies alone, its cords, stops and loads taken off and nothing driving it, is refused
-    // by name; the mode with no section is refused as before, in words that ask for no cable
+    // by name (rung AN.6: at `cords`, the version-19 file's list); the mode with no section is
+    // refused as before, in words that ask for no cable
     let mut d = j(&fixture("stop_scene.json"));
-    *at(&mut d, &["tendons", "cables"]) = j("[]");
+    *at(&mut d, &["cords"]) = j("[]");
     let s = Scene::parse(&json::dumps(&d, &DumpOptions::scene()), None)
         .unwrap_or_else(|e| panic!("no cord, a stop: {e}"));
     assert!(s.tendons.as_ref().is_some_and(|t| t.cables.is_empty()));
-    remove(&mut d, &["tendons", "cables"]);
+    remove(&mut d, &["cords"]);
     Scene::parse(&json::dumps(&d, &DumpOptions::scene()), None)
         .unwrap_or_else(|e| panic!("`cables` left out, a stop: {e}"));
     for cables in ["[]", "null", ""] {
         refused(
             |d| {
                 if cables.is_empty() {
-                    remove(d, &["tendons", "cables"]);
+                    remove(d, &["cords"]);
                 } else {
-                    *at(d, &["tendons", "cables"]) = j(cables);
+                    *at(d, &["cords"]) = j(cables);
                 }
-                *at(d, &["scenario", "stops"]) = j("[]");
-                *at(d, &["scenario", "loads"]) = j("[]");
+                *at(d, &["stops"]) = j("[]");
+                *at(d, &["loads"]) = j("[]");
                 *at(d, &["drives"]) = j("[]");
             },
-            "tendons.cables",
+            "cords",
             involve_scene::NOTHING_TO_RUN,
         );
     }
-    refused(
+    refused_old(
         |d| remove(d, &["tendons"]),
         "tendons",
         "a tendons section (solver.mode is 'tendon')",
     );
     refused(
         set(&["nodes", "0", "type"], "\"loop\""),
-        "tendons.cables[0](tether).nodes[0](Top).type",
+        "cords[0](tether).nodes[0](Top).type",
         "one of end, via, wrap, drum, runner",
     );
     refused(
@@ -631,26 +672,26 @@ fn malformed_tendons() {
             &["nodes"],
             r#"[{"type": "end", "body": "Top", "point": [0, 0, 0]}]"#,
         ),
-        "cables[0](tether).nodes",
+        "cords[0](tether).nodes",
         "at least two nodes",
     );
-    refused(set(&["EA"], "0"), "cables[0](tether).EA", "EA > 0");
+    refused(set(&["EA"], "0"), "cords[0](tether).EA", "EA > 0");
     refused(
         set(&["diameter"], "\"thin\""),
-        "cables[0](tether).diameter",
+        "cords[0](tether).diameter",
         "a number",
     );
     refused(
         set(&["pretension"], "5.0"),
-        "cables[0](tether).slack",
+        "cords[0](tether).slack",
         "either at a pretension or slack",
     );
     refused(
         |d| {
-            remove(d, &["tendons", "cables", "0", "slack"]);
+            remove(d, &["cords", "0", "slack"]);
             set(&["pretension"], "[1.0, 2.0]")(d);
         },
-        "cables[0](tether).pretension",
+        "cords[0](tether).pretension",
         "each of the route's 1 segments",
     );
     let wrap = r#"[{"type": "end", "body": "Top", "point": [0, 0, 0.2]},
@@ -679,16 +720,16 @@ fn malformed_tendons() {
     );
     let joint = |v: &str| {
         let v = j(v);
-        move |d: &mut Json| *at(d, &["tendons", "joints"]) = Json::Array(vec![v])
+        move |d: &mut Json| *at(d, &["joints"]) = Json::Array(vec![v])
     };
     refused(
         joint(r#"{"body": "Q"}"#),
-        "tendons.joints[0](Q).body",
+        "joints[0](Q).body",
         "a body of the scene",
     );
     refused(
         joint(r#"{"body": "B", "parent": "Q"}"#),
-        "tendons.joints[0](B).parent",
+        "joints[0](B).parent",
         "a body of the scene",
     );
     refused(
@@ -712,22 +753,22 @@ fn malformed_tendons() {
         "caps >= 0",
     );
     refused(
-        |d| *at(d, &["tendons", "settings", "newton_max"]) = j("\"x\""),
-        "tendons.settings.newton_max",
+        |d| *at(d, &["solver", "newton_max"]) = j("\"x\""),
+        "solver.newton_max",
         "an integer",
     );
     // a field Python reads as d.get(key, default) and converts: null is not the default
     // there (float(None) raises), so it is refused, naming the field
     let null = "a value, or the field left out for its default";
     refused(
-        |d| *at(d, &["tendons", "settings", "step"]) = Json::Null,
-        "tendons.settings.step",
+        |d| *at(d, &["solver", "step"]) = Json::Null,
+        "solver.step",
         null,
     );
-    refused(set(&["damping"], "null"), "cables[0](tether).damping", null);
+    refused(set(&["damping"], "null"), "cords[0](tether).damping", null);
     refused(
         set(&["material"], "null"),
-        "cables[0](tether).material",
+        "cords[0](tether).material",
         null,
     );
     refused(
@@ -768,36 +809,44 @@ fn misspelled_tendon_fields_are_refused_by_name() {
         }
     };
     refused(
-        rename(&["tendons", "cables", "0"], "slack", "slak"),
-        "tendons.cables[0](tether).slak",
+        rename(&["cords", "0"], "slack", "slak"),
+        "cords[0](tether).slak",
         "one of tendon cable's fields: name, EA, diameter",
     );
     refused(
-        |d| *at(d, &["tendons", "cables", "0", "brake_load"]) = j("50"),
-        "tendons.cables[0](tether).brake_load",
+        |d| *at(d, &["cords", "0", "brake_load"]) = j("50"),
+        "cords[0](tether).brake_load",
         "a field the format's tendon cable does not have",
     );
     refused(
-        |d| *at(d, &["tendons", "cables", "0", "nodes", "1", "tpye"]) = j("\"end\""),
-        "tendons.cables[0](tether).nodes[1](B).tpye",
+        |d| *at(d, &["cords", "0", "nodes", "1", "tpye"]) = j("\"end\""),
+        "cords[0](tether).nodes[1](B).tpye",
         "one of node's fields: type, body, point",
     );
     refused(
-        rename(&["tendons", "cables", "0", "nodes", "0"], "type", "tpye"),
-        "tendons.cables[0](tether).nodes[0](Top).tpye",
+        rename(&["cords", "0", "nodes", "0"], "type", "tpye"),
+        "cords[0](tether).nodes[0](Top).tpye",
         "one of node's fields",
     );
     refused(
-        |d| *at(d, &["tendons", "joints"]) = j(r#"[{"body": "B", "mu": 0.2, "dragg": 1}]"#),
-        "tendons.joints[0](B).dragg",
+        |d| *at(d, &["joints"]) = j(r#"[{"body": "B", "mu": 0.2, "dragg": 1}]"#),
+        "joints[0](B).dragg",
         "one of tendon joint's fields: body, parent",
     );
     refused(
-        rename(&["tendons", "settings"], "step", "stepp"),
-        "tendons.settings.stepp",
-        "one of tendon settings' fields: step, newton_tol",
+        rename(&["solver"], "step", "stepp"),
+        "solver.stepp",
+        "one of solver settings' fields: step, newton_tol",
     );
+    // rung AN.6: the section's lists stand at the top level, so a misspelled list is a key of
+    // the scene's (the old reader's `tendons.cable`, its section's misspelled list, is refused on
+    // the fixture's old form, as every old scene a run wrote is still read)
     refused(
+        |d| *at(d, &["cord"]) = j("[]"),
+        "cord",
+        "one of scene's fields",
+    );
+    refused_old(
         |d| *at(d, &["tendons", "cable"]) = j("[]"),
         "tendons.cable",
         "one of tendons section's fields: cables, joints, springs, couplings, pins, slots, \
@@ -812,14 +861,14 @@ fn misspelled_tendon_fields_are_refused_by_name() {
 )]
 fn tendons_read_typed() {
     let mut d = j(&fixture("stop_scene.json"));
-    *at(&mut d, &["tendons", "cables", "0", "nodes"]) = j(r#"[
+    *at(&mut d, &["cords", "0", "nodes"]) = j(r#"[
         {"type": "drum", "body": "A", "point": [0, 0, 0], "axis": [0, 0, 1], "radius": 0.01, "pitch": 0.001, "wound": 0.05},
         {"type": "via", "body": "Top", "point": [0, 0, 0.2], "normal": [0, 0, 1], "turns": 2.0, "material": "steel"},
         {"type": "wrap", "body": "A", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.002},
         {"type": "end", "body": "B", "point": [0, 0, 0.01]}]"#);
-    remove(&mut d, &["tendons", "cables", "0", "slack"]);
-    *at(&mut d, &["tendons", "cables", "0", "pretension"]) = j("[1.0, 2, 3.5]");
-    *at(&mut d, &["tendons", "joints"]) =
+    remove(&mut d, &["cords", "0", "slack"]);
+    *at(&mut d, &["cords", "0", "pretension"]) = j("[1.0, 2, 3.5]");
+    *at(&mut d, &["joints"]) =
         j(r#"[{"body": "B", "parent": "A", "noback": -1.0, "drag": null, "friction": false}]"#);
     let s = Scene::from_json(&d, None).unwrap();
     let c = &s.tendons.as_ref().unwrap().cables[0];
@@ -870,6 +919,14 @@ fn scenes_under(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     out
 }
 
+// Rung AN.6 rewrote every scene of the repository as version 19, so a walk's "each file in
+// Involve's written form is written back to its own bytes" (the golden runs') holds the version-19
+// writer on the repository's files, and the old writer on an old file (the reference set's, in the
+// full tier), through `common::own_text`; the old writer is held on each repository scene's old
+// form (a fixed point at the version it wrote) beside it.  The walks' predicates below read the
+// old written form (`Scene::legacy_doc`, the scene's own document for one the old reader read),
+// where the old layout's `tendons` and the scenario's lists stand.
+
 /// A scene with a twisted segment (rung J.1's field; rung J.2's ladder
 /// cases the first committed ones).
 fn twisted(s: &Scene) -> bool {
@@ -894,7 +951,7 @@ fn runners(s: &Scene) -> bool {
 /// first committed ones): its `tendons` gives `couplings`, not null (an
 /// empty list raises the version as one coupling does).
 fn coupled(s: &Scene) -> bool {
-    s.doc()
+    s.legacy_doc()
         .get("tendons")
         .and_then(|t| t.get("couplings"))
         .is_some_and(|c| !matches!(c, Json::Null))
@@ -921,7 +978,7 @@ fn coupled_skipped(s: &Scene, p: &std::path::Path) -> bool {
 /// the first committed ones): its `tendons` gives `pins` or `slots`, not
 /// null (an empty list raises the version as one loop does).
 fn looped(s: &Scene) -> bool {
-    s.doc().get("tendons").is_some_and(|t| {
+    s.legacy_doc().get("tendons").is_some_and(|t| {
         ["pins", "slots"]
             .iter()
             .any(|k| t.get(k).is_some_and(|c| !matches!(c, Json::Null)))
@@ -978,7 +1035,7 @@ fn screwed_skipped(s: &Scene, p: &std::path::Path) -> bool {
 /// first committed ones): its scenario gives `contacts`, not null (an empty
 /// list raises the version as one contact does).
 fn contacted(s: &Scene) -> bool {
-    s.doc()
+    s.legacy_doc()
         .get("scenario")
         .and_then(|x| x.get("contacts"))
         .is_some_and(|c| !matches!(c, Json::Null))
@@ -1005,7 +1062,7 @@ fn contacted_skipped(s: &Scene, p: &std::path::Path) -> bool {
 /// committed in its fields): its `tendons` gives `laws`, not null (an empty
 /// list raises the version as one law does).
 fn lawed(s: &Scene) -> bool {
-    s.doc()
+    s.legacy_doc()
         .get("tendons")
         .and_then(|t| t.get("laws"))
         .is_some_and(|c| !matches!(c, Json::Null))
@@ -1035,7 +1092,7 @@ fn lawed_skipped(s: &Scene, p: &std::path::Path) -> bool {
 /// `chain_pendulum` the first committed in them).
 fn pinned(s: &Scene) -> bool {
     matches!(
-        s.doc().get("tendons").and_then(|t| t.get("joints")),
+        s.legacy_doc().get("tendons").and_then(|t| t.get("joints")),
         Some(Json::Array(a)) if a.iter().any(|x| {
             ["pin_radius", "pin"]
                 .iter()
@@ -1122,7 +1179,7 @@ fn shaped_skipped(s: &Scene, p: &std::path::Path) -> bool {
 /// `forces`, not null; an empty list raises the version as one law does;
 /// rung AD.1's three cases the first committed in its fields).
 fn forced(s: &Scene) -> bool {
-    s.doc()
+    s.legacy_doc()
         .get("tendons")
         .and_then(|t| t.get("forces"))
         .is_some_and(|c| !matches!(c, Json::Null))
@@ -1159,7 +1216,7 @@ fn forced_skipped(s: &Scene, p: &std::path::Path) -> bool {
 fn belted(s: &Scene) -> bool {
     let given = |x: &Json, k: &str| x.get(k).is_some_and(|v| !matches!(v, Json::Null));
     matches!(
-        s.doc().get("tendons").and_then(|t| t.get("cables")),
+        s.legacy_doc().get("tendons").and_then(|t| t.get("cables")),
         Some(Json::Array(a)) if a.iter().any(|c| {
             given(c, "closed")
                 || matches!(c.get("nodes"), Some(Json::Array(n)) if n.iter().any(|x| given(x, "teeth")))
@@ -1242,7 +1299,7 @@ fn springs_leave_every_scene_before_them_byte_identical() {
              reads docs/examples/10-spring since rung AN.3)",
             p.display()
         );
-        assert_eq!(s.old_json(), text, "{}: read and written", p.display());
+        assert_eq!(own_text(&s), text, "{}: read and written", p.display());
         written += 1;
     }
     assert!(written >= 58, "the golden runs: {written} scenes");
@@ -1287,11 +1344,13 @@ fn springs_leave_every_scene_before_them_byte_identical() {
         let again = Scene::parse(&once, None).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
         assert_eq!(again.old_json(), once, "{}: a fixed point", p.display());
         assert_eq!(again.tendons, s.tendons, "{}: its tendons", p.display());
+        // rung AN.6: the file is version 19, its springs a list of the top level, the old
+        // written form's `tendons.springs`
         let src = json::loads(&std::fs::read_to_string(p).unwrap()).unwrap();
         let springs = |d: &Json| d.get("tendons").and_then(|t| t.get("springs")).cloned();
         assert_eq!(
             springs(again.doc()),
-            springs(&src),
+            src.get("springs").cloned(),
             "{}: the springs as written",
             p.display()
         );
@@ -1359,11 +1418,34 @@ fn case_of(p: &std::path::Path) -> String {
 }
 
 /// A spring scene to edit (rung E.3): the ladder's preloaded spring, its
-/// travel given, as a document.
+/// travel given, as a document (rung AN.6: version 19, its springs at the
+/// top level).  `involve migrate` dropped the case's stay, the cord
+/// `frame` between its two fixed bodies `Top` and `Frame`, and the two
+/// bodies only it named; they are restored here as 1.27.0's file had
+/// them (first in `bodies`, the cord the scene's one), so the tests that
+/// colour the case's cord and its first body, and take its spring off,
+/// edit the scene they did.
 fn spring_doc() -> Json {
     let p = involve_testkit::repo_root().join(format!("{CASES_DIR}/spring_preload/scene.json"));
     let mut d = j(&std::fs::read_to_string(p).unwrap());
-    let sp = at(&mut d, &["tendons", "springs"]);
+    assert!(
+        d.get("cords").is_none(),
+        "spring_preload's stay is back in its file"
+    );
+    let Json::Array(bodies) = at(&mut d, &["bodies"]) else {
+        panic!("a list of bodies")
+    };
+    bodies.splice(
+        0..0,
+        [
+            j(r#"{"name": "Top", "kind": "fixed"}"#),
+            j(r#"{"name": "Frame", "kind": "fixed", "position": [0.05, 0, 0]}"#),
+        ],
+    );
+    *at(&mut d, &["cords"]) = j(r#"[{"name": "frame", "EA": 2000, "diameter": 0.001,
+        "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]},
+                  {"type": "end", "body": "Frame", "point": [0, 0, 0]}]}]"#);
+    let sp = at(&mut d, &["springs"]);
     let Json::Array(list) = sp else {
         panic!("a list of springs")
     };
@@ -1382,7 +1464,11 @@ fn spring_doc() -> Json {
 /// the reader's is refused by its number.
 #[test]
 fn a_spring_raises_the_version_written() {
-    let d = spring_doc();
+    // rung AN.6: the old writer's versions are held on the old written form of the version-19
+    // case (`common::old_doc`), stating 3 as the case's file did before `involve migrate`
+    // rewrote it (the old form states the version it is written as, 4 here)
+    let mut d = common::old_doc(&spring_doc());
+    *at(&mut d, &["involve_scene"]) = Json::Int(involve_scene::TENDON_SCENE_VERSION);
     let text = json::dumps(&d, &DumpOptions::scene());
     let s = Scene::parse(&text, None).unwrap();
     assert_eq!(s.read_version, 3);
@@ -1397,7 +1483,7 @@ fn a_spring_raises_the_version_written() {
     let again = Scene::parse(&s.old_json(), None).unwrap();
     assert_eq!(again.read_version, involve_scene::SPRING_SCENE_VERSION);
     assert_eq!(again.tendons, s.tendons);
-    // no spring: 3, as every tendon scene before
+    // no spring: 3, as every tendon scene before (the stay `spring_doc` restores the element left)
     let mut none = d.clone();
     *at(&mut none, &["tendons", "springs"]) = j("[]");
     let s = Scene::parse(&json::dumps(&none, &DumpOptions::scene()), None).unwrap();
@@ -1432,7 +1518,7 @@ fn a_springs_travel_is_read_and_refused_by_name() {
         assert!(msg.contains(says), "{msg:?} does not say {says:?}");
     };
     let set = |key: &'static str, v: &'static str| {
-        move |e: &mut Json| *at(e, &["tendons", "springs", "0", key]) = j(v)
+        move |e: &mut Json| *at(e, &["springs", "0", key]) = j(v)
     };
     refusal(
         &set("min_length", "0"),
@@ -1471,7 +1557,7 @@ fn a_springs_stiffness_and_damping_are_bounded_by_name() {
     let d = spring_doc();
     let with = |key: &str, v: f64| {
         let mut e = d.clone();
-        *at(&mut e, &["tendons", "springs", "0", key]) = Json::Float(v);
+        *at(&mut e, &["springs", "0", key]) = Json::Float(v);
         Scene::parse(&json::dumps(&e, &DumpOptions::scene()), None)
             .unwrap()
             .validate()
@@ -1498,7 +1584,8 @@ fn a_springs_stiffness_and_damping_are_bounded_by_name() {
 // -- rung F.3 (1.7.0): a spring's sizes and the colours ------------------------
 
 /// The ladder's preloaded spring with rung F.3's fields: its sizes and a
-/// colour, a colour on its tendon cable and on its first body.
+/// colour, a colour on its tendon cable and on its first body (rung AN.6:
+/// version 19, the cord and the spring at the top level).
 fn sized_doc() -> Json {
     let mut d = spring_doc();
     for (key, v) in [
@@ -1507,9 +1594,9 @@ fn sized_doc() -> Json {
         ("turns", "7.5"),
         ("color", "\"#c0ffee\""),
     ] {
-        *at(&mut d, &["tendons", "springs", "0", key]) = j(v);
+        *at(&mut d, &["springs", "0", key]) = j(v);
     }
-    *at(&mut d, &["tendons", "cables", "0", "color"]) = j("\"#FF8800\"");
+    *at(&mut d, &["cords", "0", "color"]) = j("\"#FF8800\"");
     *at(&mut d, &["bodies", "0", "color"]) = j("\"#3366cc\"");
     d
 }
@@ -1558,7 +1645,7 @@ fn sizes_and_colours_are_read_and_refused_by_name() {
         assert!(err.field.contains(field), "{msg}: expected at {field}");
         assert!(msg.contains(says), "{msg:?} does not say {says:?}");
     };
-    let spring = |key: &'static str| ["tendons", "springs", "0", key];
+    let spring = |key: &'static str| ["springs", "0", key];
     for key in ["diameter", "wire_diameter", "turns"] {
         let field = format!("springs[0](spring).{key}");
         refusal(&spring(key), "0", &field, "> 0");
@@ -1597,12 +1684,7 @@ fn sizes_and_colours_are_read_and_refused_by_name() {
         "[255, 136, 0]",
     ] {
         refusal(&spring("color"), bad, "springs[0](spring).color", "#rrggbb");
-        refusal(
-            &["tendons", "cables", "0", "color"],
-            bad,
-            ".color",
-            "#rrggbb",
-        );
+        refusal(&["cords", "0", "color"], bad, ".color", "#rrggbb");
         refusal(&["bodies", "0", "color"], bad, "bodies[0]", "#rrggbb");
     }
     // null: refused in the tendons section (as its other optional fields), not given for a body
@@ -1612,19 +1694,14 @@ fn sizes_and_colours_are_read_and_refused_by_name() {
         "springs[0](spring).color",
         "left out",
     );
-    refusal(
-        &["tendons", "cables", "0", "color"],
-        "null",
-        ".color",
-        "left out",
-    );
+    refusal(&["cords", "0", "color"], "null", ".color", "left out");
     let mut nulled = d.clone();
     *at(&mut nulled, &["bodies", "0", "color"]) = Json::Null;
     assert_eq!(read_valid(&nulled).unwrap().bodies[0].color, None);
     // a field of that name nowhere else: a particle cable has none, and a node only a wrap's or a
     // drum's since rung AH.3 (1.23.0), refused on an end by name
     refusal(
-        &["tendons", "cables", "0", "nodes", "0", "color"],
+        &["cords", "0", "nodes", "0", "color"],
         "\"#ffffff\"",
         "nodes[0]",
         "a wrap or a drum node's only",
@@ -1664,9 +1741,14 @@ fn a_size_or_a_colour_raises_the_version_written() {
             x => panic!("{x:?}"),
         }
     };
-    let base = spring_doc();
+    // rung AN.6: the old writer's versions on the old written form of the version-19 case
+    // (`common::old_doc`), where `APPEARANCE_FIELDS`' lists (`tendons.cables`, ...) stand
+    let base = common::old_doc(&spring_doc());
     assert_eq!(version(&base), involve_scene::SPRING_SCENE_VERSION);
-    assert_eq!(version(&sized_doc()), APPEARANCE_SCENE_VERSION);
+    assert_eq!(
+        version(&common::old_doc(&sized_doc())),
+        APPEARANCE_SCENE_VERSION
+    );
     // each field alone raises it
     let mut alone = 0;
     for (list, keys) in APPEARANCE_FIELDS {
@@ -1786,7 +1868,7 @@ fn sizes_and_colours_leave_every_scene_before_them_byte_identical() {
             p.display()
         );
         if p.starts_with(root.join("tests/golden")) {
-            assert_eq!(written, text, "{}: read and written", p.display());
+            assert_eq!(own_text(&s), text, "{}: read and written", p.display());
             own += 1;
         }
         n += 1;
@@ -1809,7 +1891,7 @@ fn twist_doc() -> Json {
 
 /// The path of the twisted scene's first node's twist, or of a key in it.
 fn twist_at(key: Option<&'static str>) -> Vec<&'static str> {
-    let mut p = vec!["tendons", "cables", "0", "nodes", "0", "twist"];
+    let mut p = vec!["cords", "0", "nodes", "0", "twist"];
     p.extend(key);
     p
 }
@@ -1984,7 +2066,7 @@ fn a_twist_is_refused_by_name_off_a_routes_first_end() {
         |d: &mut Json| {
             let w = tw();
             remove(d, &twist_at(None));
-            *at(d, &["tendons", "cables", "0", "nodes", "1", "twist"]) = w;
+            *at(d, &["cords", "0", "nodes", "1", "twist"]) = w;
         },
         "nodes[1](Tip).twist",
         "the route's last node",
@@ -2005,7 +2087,7 @@ fn a_twist_is_refused_by_name_off_a_routes_first_end() {
         let mut e = d.clone();
         let w = tw();
         remove(&mut e, &twist_at(None));
-        let Json::Array(nodes) = at(&mut e, &["tendons", "cables", "0", "nodes"]) else {
+        let Json::Array(nodes) = at(&mut e, &["cords", "0", "nodes"]) else {
             panic!("nodes")
         };
         let mut n = j(node);
@@ -2026,7 +2108,7 @@ fn a_twist_is_refused_by_name_off_a_routes_first_end() {
             let mut n = j(drum);
             let Json::Object(kv) = &mut n else { panic!() };
             kv.push(("twist".into(), w));
-            *at(d, &["tendons", "cables", "0", "nodes", "0"]) = n;
+            *at(d, &["cords", "0", "nodes", "0"]) = n;
         },
         "nodes[0](Ring).twist",
         "\"drum\"",
@@ -2035,7 +2117,7 @@ fn a_twist_is_refused_by_name_off_a_routes_first_end() {
     twist_refused(
         &d,
         |d: &mut Json| {
-            let Json::Array(nodes) = at(d, &["tendons", "cables", "0", "nodes"]) else {
+            let Json::Array(nodes) = at(d, &["cords", "0", "nodes"]) else {
                 panic!("nodes")
             };
             nodes.insert(1, j(between[0].1));
@@ -2046,8 +2128,7 @@ fn a_twist_is_refused_by_name_off_a_routes_first_end() {
     twist_refused(
         &d,
         |d: &mut Json| {
-            *at(d, &["tendons", "cables", "0", "nodes", "1"]) =
-                j(&drum.replace("\"Ring\"", "\"Tip\""));
+            *at(d, &["cords", "0", "nodes", "1"]) = j(&drum.replace("\"Ring\"", "\"Tip\""));
         },
         "nodes[0](Ring).twist",
         "a route of 2 nodes (end, drum)",
@@ -2088,7 +2169,9 @@ fn a_twist_raises_the_version_written() {
             x => panic!("{x:?}"),
         }
     };
-    let d = twist_doc();
+    // rung AN.6: the old writer's version on the old written form of the version-19 fixture
+    // (`common::old_doc`), where the twist stands in `tendons.cables`
+    let d = common::old_doc(&twist_doc());
     assert_eq!(written(&d), TWIST_SCENE_VERSION);
     // stated as any version read, and beside a colour: the twist's
     for v in READ_VERSIONS {
@@ -2099,7 +2182,10 @@ fn a_twist_raises_the_version_written() {
     }
     // without it, the version of before (no spring, no colour: the tendon scene's)
     let mut plain = d.clone();
-    remove(&mut plain, &twist_at(None));
+    remove(
+        &mut plain,
+        &["tendons", "cables", "0", "nodes", "0", "twist"],
+    );
     let s = read_valid(&plain).unwrap();
     assert_eq!(
         j(&s.old_json()).get("involve_scene"),
@@ -2221,11 +2307,15 @@ fn twists_leave_every_scene_before_them_byte_identical() {
             "{}: the version 1.8.0 wrote",
             p.display()
         );
-        if written == text {
+        // rung AN.6: every file of the repository is `involve migrate`'s version-19 text, the
+        // version-19 writer's, so each is written back to its own bytes (`own_text`); a file
+        // of an earlier version (the reference set's) need not be, but a golden one is
+        if own_text(&s) == text {
             own += 1;
         } else {
             assert!(
-                !(p.starts_with(root.join("tests/golden"))),
+                !(p.starts_with(root.join("tests/golden")))
+                    && s.read_version != involve_scene::FORMAT_VERSION,
                 "{}: read and written",
                 p.display()
             );
@@ -2243,8 +2333,11 @@ fn twists_leave_every_scene_before_them_byte_identical() {
         "{n} scenes written as before, {own} of them to their own bytes; the written forms' digest {}",
         all.hex()
     );
+    // (rung AN.6: `n > own` held that some scene was not in the written form, the hand-written
+    // ladder and docs scenes; since the rewrite every repository scene is, so the fast tier has
+    // `own == n`, and the full tier's reference scenes `n > own`)
     assert!(
-        own >= 58 && n > own,
+        own >= 58 && n >= own,
         "{n} scenes, {own} in the written form"
     );
 }
@@ -2261,6 +2354,43 @@ fn ladder_scene(name: &str) -> Scene {
 fn ladder_doc(name: &str) -> Json {
     let p = involve_testkit::repo_root().join(format!("{CASES_DIR}/{name}/scene.json"));
     j(&std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display())))
+}
+
+/// A ladder case's old written form (rung AN.6): [`ladder_doc`], version 19
+/// since `involve migrate` rewrote the case, as `common::old_doc` gives it,
+/// its elements back in `tendons` and the scenario's lists in the scenario,
+/// stating the least version the old writer writes it as.  The tests of the
+/// old writer's versions ("X raises the version written") hold it on this,
+/// so they keep editing the old layout and reading the versions 1 to 18 it
+/// wrote; the case's stays, which the rewrite dropped, are not in it.
+fn old_ladder_doc(name: &str) -> Json {
+    common::old_doc(&ladder_doc(name))
+}
+
+/// An old written form given the stay a scene needed before 2.0.0 (rung
+/// AN.6), when it has no cord: two bare fixed bodies, `StayTop` and
+/// `StayFoot`, and a cord `stay` between them.  `involve migrate` dropped
+/// each case's stay and the bare bodies only it named, so a case whose
+/// element a test takes off ("without its couplings, the version of
+/// before") would be bodies alone, which the reader refuses as having
+/// nothing to run, where at 1.27.0 its stay kept it a scene; this stands
+/// in for that stay.  It raises no version: a cord and bodies with none of
+/// a later rung's fields are the tendon scene's (`TENDON_SCENE_VERSION`).
+fn with_stay(d: &mut Json) {
+    let cords = d.get("tendons").and_then(|t| t.get("cables"));
+    if matches!(cords, Some(Json::Array(a)) if !a.is_empty()) {
+        return;
+    }
+    let Json::Array(bodies) = at(d, &["bodies"]) else {
+        panic!("a list of bodies")
+    };
+    bodies.push(j(r#"{"name": "StayTop", "kind": "fixed"}"#));
+    bodies.push(j(
+        r#"{"name": "StayFoot", "kind": "fixed", "position": [0, 0, -0.1]}"#,
+    ));
+    *at(d, &["tendons", "cables"]) = j(r#"[{"name": "stay", "EA": 2000, "diameter": 0.001,
+        "slack": 0.05, "nodes": [{"type": "end", "body": "StayTop", "point": [0, 0, 0]},
+                                 {"type": "end", "body": "StayFoot", "point": [0, 0, 0]}]}]"#);
 }
 
 /// Rung K.2 raised the version with its fields, as rungs E.3, F.3 and J.1
@@ -2297,13 +2427,18 @@ fn a_runner_raises_the_version_written() {
             x => panic!("{x:?}"),
         }
     };
+    // rung AN.6: the cases are version 19 since `involve migrate` rewrote them, so the old
+    // writer's versions are held on their old written form (`common::old_doc`, stating the
+    // version it is written as, which each stated version below replaces)
+    let old = |name: &str| common::old_doc(&ladder_doc(name));
     for name in ["sleeve_friction", "sleeve_bunch", "sleeve_strings"] {
-        let d = ladder_doc(name);
-        // rung K.1 wrote them as the twist's version, before this one was the runner's
+        // rung K.1 wrote them as the twist's version, before this one was the runner's; rung
+        // AN.6 rewrote them as version 19
         assert_eq!(
-            d.get("involve_scene"),
-            Some(&Json::Int(TWIST_SCENE_VERSION))
+            ladder_doc(name).get("involve_scene"),
+            Some(&Json::Int(involve_scene::FORMAT_VERSION))
         );
+        let d = old(name);
         for v in READ_VERSIONS {
             let mut e = d.clone();
             *at(&mut e, &["involve_scene"]) = Json::Int(v);
@@ -2311,7 +2446,7 @@ fn a_runner_raises_the_version_written() {
         }
     }
     // the bears_on alone raises it, an empty list too; without it, the twist's version
-    let strings = ladder_doc("sleeve_strings");
+    let strings = old("sleeve_strings");
     let bears = ["tendons", "cables", "0", "nodes", "0", "twist", "bears_on"];
     let mut empty = strings.clone();
     *at(&mut empty, &bears) = j("[]");
@@ -2323,7 +2458,7 @@ fn a_runner_raises_the_version_written() {
     assert!(!s.old_json().contains("\"bears_on\""));
     // a runner's own bears_on alone, on a scene whose only rung K.2 field it is not (the
     // runner is there already): read, and the same version
-    let mut friction = ladder_doc("sleeve_friction");
+    let mut friction = old("sleeve_friction");
     *at(
         &mut friction,
         &["tendons", "cables", "0", "nodes", "1", "bears_on"],
@@ -2442,7 +2577,7 @@ fn runners_leave_every_scene_before_them_byte_identical() {
             p.display()
         );
         if p.starts_with(root.join("tests/golden")) {
-            assert_eq!(written, text, "{}: read and written", p.display());
+            assert_eq!(own_text(&s), text, "{}: read and written", p.display());
             own += 1;
         }
         all.update(
@@ -2648,7 +2783,7 @@ fn a_coupling_raises_the_version_written() {
     let cases = own_fields(coupling_cases());
     assert_eq!(cases.len(), 7, "rung U.1's seven: {cases:?}");
     for name in &cases {
-        let d = ladder_doc(name);
+        let d = old_ladder_doc(name);
         assert!(couplings(&d).is_some(), "{name}: a coupling");
         for v in READ_VERSIONS {
             let mut e = d.clone();
@@ -2658,6 +2793,7 @@ fn a_coupling_raises_the_version_written() {
         // without its couplings, the version 1.11.0 wrote it as (no case has a spring, a
         // colour, a twist or a runner: the tendons' version)
         let mut none = d.clone();
+        with_stay(&mut none);
         remove(&mut none, &["tendons", "couplings"]);
         let s = read_valid(&none).unwrap();
         assert!(!s.old_json().contains("\"couplings\""), "{name}");
@@ -2667,6 +2803,7 @@ fn a_coupling_raises_the_version_written() {
             "{name} without its couplings"
         );
         let mut empty = d.clone();
+        with_stay(&mut empty);
         *at(&mut empty, &["tendons", "couplings"]) = j("[]");
         assert_eq!(
             written(&empty),
@@ -2675,7 +2812,7 @@ fn a_coupling_raises_the_version_written() {
         );
     }
     // the hoist's two, typed: the spur by its ratio, the rack by the gear's pitch radius
-    let s = read_valid(&ladder_doc("coupling_hoist")).unwrap();
+    let s = read_valid(&old_ladder_doc("coupling_hoist")).unwrap();
     let c = &s.tendons.as_ref().unwrap().couplings;
     let got: Vec<(&str, &str, &str, CouplingRatio, f64, f64)> = c
         .iter()
@@ -2715,7 +2852,7 @@ fn a_coupling_raises_the_version_written() {
         ]
     );
     // the defaults: an efficiency of 1 and no backlash when left out
-    let mut bare = ladder_doc("coupling_backlash");
+    let mut bare = old_ladder_doc("coupling_backlash");
     remove(&mut bare, &["tendons", "couplings", "0", "efficiency"]);
     remove(&mut bare, &["tendons", "couplings", "0", "backlash"]);
     let s = read_valid(&bare).unwrap();
@@ -2798,7 +2935,7 @@ fn couplings_leave_every_scene_before_them_byte_identical() {
             p.display()
         );
         if p.starts_with(root.join("tests/golden")) {
-            assert_eq!(written, text, "{}: read and written", p.display());
+            assert_eq!(own_text(&s), text, "{}: read and written", p.display());
             own += 1;
         }
         all.update(
@@ -2837,8 +2974,9 @@ fn couplings_leave_every_scene_before_them_byte_identical() {
 
 /// The closed loop's ladder cases (rung Q.3, rewritten by rung W.1), the
 /// scenes committed with a pin before the reader took one: each a folder
-/// under `tests/cases/` whose scene gives `tendons.pins`, read here from
-/// the folders, not typed.
+/// under `tests/cases/` whose scene gives `tendons.pins` (rung AN.6: the
+/// version-19 file's top-level `pins`), read here from the folders, not
+/// typed.
 fn loop_cases() -> Vec<String> {
     let root = involve_testkit::repo_root().join(CASES_DIR);
     let mut out: Vec<String> = std::fs::read_dir(&root)
@@ -2848,7 +2986,7 @@ fn loop_cases() -> Vec<String> {
             std::fs::read_to_string(e.path().join("scene.json"))
                 .ok()
                 .and_then(|t| json::loads(&t).ok())
-                .is_some_and(|d| d.get("tendons").and_then(|t| t.get("pins")).is_some())
+                .is_some_and(|d| d.get("pins").is_some())
         })
         .filter_map(|e| e.file_name().to_str().map(str::to_string))
         .collect();
@@ -2857,7 +2995,8 @@ fn loop_cases() -> Vec<String> {
 }
 
 /// The docs examples whose scene gives `tendons.pins` or `tendons.slots`
-/// (rung W.8, 1.13.0: the linkage), each a folder under `docs/examples/`,
+/// (rung W.8, 1.13.0: the linkage; rung AN.6: the version-19 file's
+/// top-level `pins` or `slots`), each a folder under `docs/examples/`,
 /// read here from the folders, not typed.
 fn docs_loop_examples() -> Vec<String> {
     let root = involve_testkit::repo_root().join("docs/examples");
@@ -2868,8 +3007,7 @@ fn docs_loop_examples() -> Vec<String> {
             std::fs::read_to_string(e.path().join("scene.json"))
                 .ok()
                 .and_then(|t| json::loads(&t).ok())
-                .and_then(|d| d.get("tendons").cloned())
-                .is_some_and(|t| t.get("pins").is_some() || t.get("slots").is_some())
+                .is_some_and(|d| d.get("pins").is_some() || d.get("slots").is_some())
         })
         .filter_map(|e| e.file_name().to_str().map(str::to_string))
         .collect();
@@ -2939,7 +3077,7 @@ fn a_loop_raises_the_version_written() {
         "the closed loop's five"
     );
     for name in &cases {
-        let d = ladder_doc(name);
+        let d = old_ladder_doc(name);
         for v in READ_VERSIONS {
             let mut e = d.clone();
             *at(&mut e, &["involve_scene"]) = Json::Int(v);
@@ -2968,7 +3106,7 @@ fn a_loop_raises_the_version_written() {
     }
     // a slot alone raises it: the crank-slider's pin rewritten as a slot, the rod's point held on
     // the slider's line through the pin's point along z (normal to the slide, in the plane)
-    let mut slotted = ladder_doc("crank_slider");
+    let mut slotted = old_ladder_doc("crank_slider");
     let pin = at(&mut slotted, &["tendons", "pins", "0"]).clone();
     remove(&mut slotted, &["tendons", "pins"]);
     let field = |k: &str| pin.get(k).cloned().unwrap();
@@ -2983,7 +3121,7 @@ fn a_loop_raises_the_version_written() {
     ])]);
     assert_eq!(written(&slotted), LOOP_SCENE_VERSION, "a slot");
     // the four-bar's pin, typed: its points and its axis as written, each in its body's frame
-    let s = read_valid(&ladder_doc("fourbar")).unwrap();
+    let s = read_valid(&old_ladder_doc("fourbar")).unwrap();
     let t = s.tendons.as_ref().unwrap();
     assert!(t.slots.is_empty());
     let p = &t.pins[0];
@@ -2996,7 +3134,7 @@ fn a_loop_raises_the_version_written() {
         ),
         ("coupler_rocker", "Coupler", "Rocker", [0.0, -1.0, 0.0])
     );
-    let src = ladder_doc("fourbar");
+    let src = old_ladder_doc("fourbar");
     let nums = |k: &str| -> [f64; 3] {
         let Some(Json::Array(a)) = src
             .get("tendons")
@@ -3097,7 +3235,7 @@ fn loops_leave_every_scene_before_them_byte_identical() {
             p.display()
         );
         if p.starts_with(root.join("tests/golden")) {
-            assert_eq!(written, text, "{}: read and written", p.display());
+            assert_eq!(own_text(&s), text, "{}: read and written", p.display());
             own += 1;
         }
         // the coupling's walk leaves its coupled scenes out of its digest: so does this one, so
@@ -3171,7 +3309,8 @@ fn screw_cases() -> Vec<String> {
 
 /// Rung AN.4's cases (2.0.0's item 3), scenes with no cord: a driven arm
 /// whose `tendons.cables` is empty and a spring pendulum whose section
-/// leaves `cables` out.
+/// leaves `cables` out.  (Rung AN.6: as 1.27.0's files had them; version 19
+/// gives neither a `cords` key.)
 const CORDLESS_CASES: [&str; 2] = ["cordless_driven_arm", "cordless_spring_pendulum"];
 
 /// Rung AN.4: each cordless case reads with no cord (the empty list and the
@@ -3179,6 +3318,9 @@ const CORDLESS_CASES: [&str; 2] = ["cordless_driven_arm", "cordless_spring_pendu
 /// (the arm's the tendon mode's, the pendulum's its joint spring's), as a
 /// fixed point that keeps the file's empty list or its absence, and its
 /// folder is one of `tests/cases/`'s `cordless_*`, read from the folders.
+/// Rung AN.6 rewrote both as version 19, which leaves the empty list out:
+/// the old writer's versions and its keeping of either form are held on
+/// the old written form, and version 19's two forms read and write alike.
 #[test]
 fn a_cordless_case_reads_with_no_cord() {
     let root = involve_testkit::repo_root().join(CASES_DIR);
@@ -3209,22 +3351,42 @@ fn a_cordless_case_reads_with_no_cord() {
         );
         let wd = j(&w);
         assert_eq!(wd.get("involve_scene"), Some(&Json::Int(version)), "{name}");
-        let cables = |x: &Json| x.get("tendons").and_then(|t| t.get("cables")).cloned();
+        // rung AN.6: the file is version 19, which leaves an empty list out, so neither case
+        // gives `cords` (the arm gave `tendons.cables: []` at 1.27.0, the pendulum no key), and
+        // the version-19 writer writes the file back to its bytes
+        assert_eq!(d.get("cords"), None, "{name}: no cords' list");
         assert_eq!(
-            cables(&wd),
-            cables(&d),
-            "{name}: the cords' list as written"
+            s.to_json(),
+            std::fs::read_to_string(root.join(name).join("scene.json")).unwrap(),
+            "{name}: read and written"
         );
     }
-    // the two forms of no cord, one each
-    let cables = |n: &str| {
-        ladder_doc(n)
-            .get("tendons")
-            .and_then(|t| t.get("cables"))
-            .cloned()
-    };
-    assert_eq!(cables("cordless_driven_arm"), Some(Json::Array(Vec::new())));
-    assert_eq!(cables("cordless_spring_pendulum"), None);
+    // the two forms of no cord, one each (rung AN.6: no file holds the empty list since the
+    // rewrite, so both are made here): version 19's `cords: []` and no `cords` read alike, and
+    // are written alike, the empty list left out; the old reader's `tendons.cables: []` and no
+    // `cables`, on the arm's old written form, read alike and the old writer keeps each as given
+    let mut empty = ladder_doc("cordless_driven_arm");
+    *at(&mut empty, &["cords"]) = j("[]");
+    let a = read_valid(&empty).unwrap();
+    let b = read_valid(&ladder_doc("cordless_driven_arm")).unwrap();
+    assert!(a.tendons.as_ref().unwrap().cables.is_empty());
+    assert_eq!(a.tendons, b.tendons);
+    assert_eq!(a.to_json(), b.to_json());
+    let cables = |x: &Json| x.get("tendons").and_then(|t| t.get("cables")).cloned();
+    let mut old = old_ladder_doc("cordless_driven_arm");
+    for given in [Some(Json::Array(Vec::new())), None] {
+        match &given {
+            Some(v) => *at(&mut old, &["tendons", "cables"]) = v.clone(),
+            None => remove(&mut old, &["tendons", "cables"]),
+        }
+        let s = read_valid(&old).unwrap();
+        assert!(s.tendons.as_ref().unwrap().cables.is_empty(), "{given:?}");
+        assert_eq!(
+            cables(&j(&s.old_json())),
+            given,
+            "the cords' list as written"
+        );
+    }
 }
 
 /// The docs examples with a screw or a joint spring (rung X.8, 1.14.0:
@@ -3245,7 +3407,8 @@ fn docs_screw_examples() -> Vec<String> {
 }
 
 /// The folders under `dir` (from the repository's root) whose `scene.json`
-/// has a body of kind `screw` or a spring naming `joint`.
+/// has a body of kind `screw` or a spring naming `joint` (rung AN.6: in
+/// the version-19 file's top-level `springs`).
 fn screwed_folders(dir: &str) -> Vec<String> {
     let root = involve_testkit::repo_root().join(dir);
     let mut out: Vec<String> = std::fs::read_dir(&root)
@@ -3263,7 +3426,7 @@ fn screwed_folders(dir: &str) -> Vec<String> {
                     list(d.get("bodies"))
                         .iter()
                         .any(|b| b.get("kind").and_then(Json::as_str) == Some("screw"))
-                        || list(d.get("tendons").and_then(|t| t.get("springs")))
+                        || list(d.get("springs"))
                             .iter()
                             .any(|x| x.get("joint").is_some())
                 })
@@ -3329,7 +3492,7 @@ fn a_screw_or_a_joint_spring_raises_the_version_written() {
         "rung X.1's five"
     );
     for name in &cases {
-        let d = ladder_doc(name);
+        let d = old_ladder_doc(name);
         for v in READ_VERSIONS {
             let mut e = d.clone();
             *at(&mut e, &["involve_scene"]) = Json::Int(v);
@@ -3353,6 +3516,7 @@ fn a_screw_or_a_joint_spring_raises_the_version_written() {
         // without them: the screws made slides (their thread's entries and pitch and hand taken
         // off) and the joint springs taken off, the version of before
         let mut none = d.clone();
+        with_stay(&mut none);
         if let Json::Array(bs) = at(&mut none, &["bodies"]) {
             for b in bs.iter_mut() {
                 if b.get("kind").and_then(Json::as_str) == Some("screw") {
@@ -3376,7 +3540,7 @@ fn a_screw_or_a_joint_spring_raises_the_version_written() {
     }
     // a joint spring alone raises it, and a body giving a pitch on a screw alone too: the lid's
     // spring on its hinge, typed
-    let s = read_valid(&ladder_doc("torsion_lid")).unwrap();
+    let s = read_valid(&old_ladder_doc("torsion_lid")).unwrap();
     let t = s.tendons.as_ref().unwrap();
     assert!(t.springs.is_empty());
     let x = &t.joint_springs[0];
@@ -3395,7 +3559,7 @@ fn a_screw_or_a_joint_spring_raises_the_version_written() {
         involve_scene::tendons::JointSpringLay::Rest(1.2),
         "torsion_lid's rest"
     );
-    let s = read_valid(&ladder_doc("screw_lift")).unwrap();
+    let s = read_valid(&old_ladder_doc("screw_lift")).unwrap();
     let nut = s.body("Nut").unwrap();
     assert_eq!(
         (nut.kind, nut.pitch, nut.hand),
@@ -3503,7 +3667,7 @@ fn screws_leave_every_scene_before_them_byte_identical() {
             p.display()
         );
         if p.starts_with(root.join("tests/golden")) {
-            assert_eq!(written, text, "{}: read and written", p.display());
+            assert_eq!(own_text(&s), text, "{}: read and written", p.display());
             own += 1;
         }
         // the loop's walk leaves the coupled scenes out of its digest: so does this one, so the
@@ -3550,7 +3714,8 @@ fn contact_cases() -> Vec<String> {
 }
 
 /// The folders under `dir` (from the repository's root) whose `scene.json`
-/// gives `scenario.contacts` (rung Y.9: the ladder's and the docs examples').
+/// gives `scenario.contacts` (rung Y.9: the ladder's and the docs examples';
+/// rung AN.6: the version-19 file's top-level `contacts`).
 fn contact_folders(dir: &str) -> Vec<String> {
     let root = involve_testkit::repo_root().join(dir);
     let mut out: Vec<String> = std::fs::read_dir(&root)
@@ -3560,7 +3725,7 @@ fn contact_folders(dir: &str) -> Vec<String> {
             std::fs::read_to_string(e.path().join("scene.json"))
                 .ok()
                 .and_then(|t| json::loads(&t).ok())
-                .is_some_and(|d| d.get("scenario").and_then(|x| x.get("contacts")).is_some())
+                .is_some_and(|d| d.get("contacts").is_some())
         })
         .filter_map(|e| e.file_name().to_str().map(str::to_string))
         .collect();
@@ -3620,7 +3785,7 @@ fn a_contact_raises_the_version_written() {
          dog clutch's catch, in the contact's fields"
     );
     for name in &cases {
-        let d = ladder_doc(name);
+        let d = old_ladder_doc(name);
         for v in READ_VERSIONS {
             let mut e = d.clone();
             *at(&mut e, &["involve_scene"]) = Json::Int(v);
@@ -3657,7 +3822,7 @@ fn a_contact_raises_the_version_written() {
     }
     // typed as written: the latch's nose, a face's point, on the hook's tooth, its mu given; the
     // pair and the coefficient as the scene gives them
-    let s = read_valid(&ladder_doc("contact_latch")).unwrap();
+    let s = read_valid(&old_ladder_doc("contact_latch")).unwrap();
     let c = &s.scenario.contacts[0];
     assert_eq!(
         (
@@ -3679,7 +3844,7 @@ fn a_contact_raises_the_version_written() {
     // each of the four pairs is among the seven
     let mut pairs = std::collections::BTreeSet::new();
     for name in &cases {
-        let s = read_valid(&ladder_doc(name)).unwrap();
+        let s = read_valid(&old_ladder_doc(name)).unwrap();
         for c in &s.scenario.contacts {
             pairs.insert(s.contact_pair(c).unwrap().0.words());
         }
@@ -3692,12 +3857,22 @@ fn a_contact_raises_the_version_written() {
 /// derivation, section 11; the slide's rule).
 #[test]
 fn a_contacts_mu_left_out_is_the_tables() {
+    // rung AN.6: the case is version 19, its contacts at the top level, and its stay's `Anchor`
+    // (bodies[1] at 1.27.0) is gone with the stay, so the contact's two bodies, the bar and the
+    // hook (bodies[3] and [2] before), are found by name
     let mut d = ladder_doc("contact_latch");
-    remove(&mut d, &["scenario", "contacts", "0", "mu"]);
+    remove(&mut d, &["contacts", "0", "mu"]);
     let s = read_valid(&d).unwrap();
     assert!(s.contact_mu(&s.scenario.contacts[0]).abs() <= 0.0, "none");
-    *at(&mut d, &["bodies", "3", "material"]) = j("\"brass\"");
-    *at(&mut d, &["bodies", "2", "material"]) = j("\"steel\"");
+    let index = |n: &str| {
+        s.bodies
+            .iter()
+            .position(|b| b.name == n)
+            .unwrap()
+            .to_string()
+    };
+    *at(&mut d, &["bodies", &index("Bar"), "material"]) = j("\"brass\"");
+    *at(&mut d, &["bodies", &index("Hook"), "material"]) = j("\"steel\"");
     *at(&mut d, &["friction"]) = j(r#"[["steel", "brass", 0.35]]"#);
     let s = read_valid(&d).unwrap();
     assert!(
@@ -3789,7 +3964,7 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
             p.display()
         );
         if p.starts_with(root.join("tests/golden")) {
-            assert_eq!(written, text, "{}: read and written", p.display());
+            assert_eq!(own_text(&s), text, "{}: read and written", p.display());
             own += 1;
         }
         n += 1;
@@ -3862,7 +4037,8 @@ fn law_cases() -> Vec<String> {
 }
 
 /// The folders under `dir` (from the repository's root) whose `scene.json`
-/// gives `tendons.laws` (rung Z.2).
+/// gives `tendons.laws` (rung Z.2; rung AN.6: the version-19 file's
+/// top-level `laws`).
 fn law_folders(dir: &str) -> Vec<String> {
     let root = involve_testkit::repo_root().join(dir);
     let mut out: Vec<String> = std::fs::read_dir(&root)
@@ -3872,7 +4048,7 @@ fn law_folders(dir: &str) -> Vec<String> {
             std::fs::read_to_string(e.path().join("scene.json"))
                 .ok()
                 .and_then(|t| json::loads(&t).ok())
-                .is_some_and(|d| d.get("tendons").and_then(|x| x.get("laws")).is_some())
+                .is_some_and(|d| d.get("laws").is_some())
         })
         .filter_map(|e| e.file_name().to_str().map(str::to_string))
         .collect();
@@ -3923,7 +4099,7 @@ fn a_law_raises_the_version_written() {
         .iter()
         .filter(|n| !exhibit_skipped(n, since_pin_skipped))
     {
-        let d = ladder_doc(name);
+        let d = old_ladder_doc(name);
         for v in READ_VERSIONS {
             let mut e = d.clone();
             *at(&mut e, &["involve_scene"]) = Json::Int(v);
@@ -3958,7 +4134,7 @@ fn a_law_raises_the_version_written() {
     }
     // typed as written: the cam's spline, its point given and no period; the ratchet's tooth,
     // periodic and straight; the wedge's mu
-    let s = read_valid(&ladder_doc("cam_lift")).unwrap();
+    let s = read_valid(&old_ladder_doc("cam_lift")).unwrap();
     let l = &s.tendons.as_ref().unwrap().laws[0];
     assert_eq!(
         (
@@ -3984,7 +4160,7 @@ fn a_law_raises_the_version_written() {
             9
         )
     );
-    let s = read_valid(&ladder_doc("ratchet_hold")).unwrap();
+    let s = read_valid(&old_ladder_doc("ratchet_hold")).unwrap();
     for l in &s.tendons.as_ref().unwrap().laws {
         assert_eq!(l.interp, LawInterp::Linear, "{}: linear by default", l.name);
         assert!(
@@ -3993,7 +4169,7 @@ fn a_law_raises_the_version_written() {
             l.name
         );
     }
-    let s = read_valid(&ladder_doc("law_wedge")).unwrap();
+    let s = read_valid(&old_ladder_doc("law_wedge")).unwrap();
     let l = &s.tendons.as_ref().unwrap().laws[0];
     assert!((s.law_mu(l) - 0.2).abs() <= 0.0, "the wedge's own mu");
 }
@@ -4004,8 +4180,9 @@ fn a_law_raises_the_version_written() {
 /// friction acts at the point).
 #[test]
 fn a_laws_mu_left_out_is_the_tables_at_its_point() {
+    // rung AN.6: the case is version 19, its laws at the top level
     let mut d = ladder_doc("law_wedge");
-    remove(&mut d, &["tendons", "laws", "0", "mu"]);
+    remove(&mut d, &["laws", "0", "mu"]);
     let mu = |d: &Json| {
         let s = read_valid(d).unwrap();
         s.law_mu(&s.tendons.as_ref().unwrap().laws[0])
@@ -4029,7 +4206,7 @@ fn a_laws_mu_left_out_is_the_tables_at_its_point() {
         (mu(&d) - 0.35).abs() <= 0.0,
         "the table's, the pair given the other way round"
     );
-    remove(&mut d, &["tendons", "laws", "0", "point"]);
+    remove(&mut d, &["laws", "0", "point"]);
     assert!(mu(&d).abs() <= 0.0, "no point, no friction");
 }
 
@@ -4120,7 +4297,7 @@ fn laws_leave_every_scene_before_them_byte_identical() {
             p.display()
         );
         if p.starts_with(root.join("tests/golden")) {
-            assert_eq!(written, text, "{}: read and written", p.display());
+            assert_eq!(own_text(&s), text, "{}: read and written", p.display());
             own += 1;
         }
         all.update(
@@ -4234,7 +4411,7 @@ fn a_joint_pin_raises_the_version_written() {
         "rung AA.1's pendulum, AA.3's world_reactions and AA.4's pin_friction"
     );
     for name in &cases {
-        let d = ladder_doc(name);
+        let d = old_ladder_doc(name);
         for v in READ_VERSIONS {
             let mut e = d.clone();
             *at(&mut e, &["involve_scene"]) = Json::Int(v);
@@ -4267,7 +4444,7 @@ fn a_joint_pin_raises_the_version_written() {
     // typed as written: the pendulum's pin radius, its friction radius; a `pin` in its place
     // (its radius the same, so the two may stand together), its four fields typed and its
     // friction radius the pin's
-    let d = ladder_doc("chain_pendulum");
+    let d = old_ladder_doc("chain_pendulum");
     let s = read_valid(&d).unwrap();
     let jt = &s.tendons.as_ref().unwrap().joints[0];
     assert_eq!(
@@ -4408,7 +4585,7 @@ fn pins_leave_every_scene_before_them_byte_identical() {
             p.display()
         );
         if p.starts_with(root.join("tests/golden")) {
-            assert_eq!(written, text, "{}: read and written", p.display());
+            assert_eq!(own_text(&s), text, "{}: read and written", p.display());
             own += 1;
         }
         all.update(
@@ -4545,7 +4722,7 @@ fn a_belt_raises_the_version_written() {
         "rung AB.1's three belt cases"
     );
     for name in &cases {
-        let d = ladder_doc(name);
+        let d = old_ladder_doc(name);
         for v in READ_VERSIONS {
             let mut e = d.clone();
             *at(&mut e, &["involve_scene"]) = Json::Int(v);
@@ -4599,7 +4776,7 @@ fn a_belt_raises_the_version_written() {
     }
     // a wrap's teeth alone, on an open cord's wrap, true and false: the belt's version, typed as
     // written; taken away, the version of before (the tendon section's)
-    let capstan = ladder_doc("capstan_slip");
+    let capstan = old_ladder_doc("capstan_slip");
     let wrap = match at(&mut capstan.clone(), &["tendons", "cables", "0", "nodes"]) {
         Json::Array(n) => n
             .iter()
@@ -4819,7 +4996,7 @@ fn belts_leave_every_scene_before_them_byte_identical() {
             p.display()
         );
         if p.starts_with(root.join("tests/golden")) {
-            assert_eq!(written, text, "{}: read and written", p.display());
+            assert_eq!(own_text(&s), text, "{}: read and written", p.display());
             own += 1;
         }
         all.update(
@@ -4956,10 +5133,10 @@ fn a_joint_of_more_than_one_coordinate_raises_the_version_written() {
         "rung AC.1's two cases, Q.7's free_drop and conical_pendulum, rung AC.10's spun_shaft"
     );
     // the conical pendulum whole, its ball's `tendons.joints[].damping` read since rung AC.4
-    let pendulum = || ladder_doc("conical_pendulum");
+    let pendulum = || old_ladder_doc("conical_pendulum");
     let list = |d: &Json, k: &str| d.get(k).cloned();
     for name in cases.iter().map(String::as_str) {
-        let d = ladder_doc(name);
+        let d = old_ladder_doc(name);
         for v in READ_VERSIONS {
             let mut e = d.clone();
             *at(&mut e, &["involve_scene"]) = Json::Int(v);
@@ -4991,7 +5168,7 @@ fn a_joint_of_more_than_one_coordinate_raises_the_version_written() {
         }
     }
     // typed as written: the gimbal's universal and its two drives, the pendulum's ball
-    let s = read_valid(&ladder_doc("gimbal")).unwrap();
+    let s = read_valid(&old_ladder_doc("gimbal")).unwrap();
     let cross = s.body("Platform").unwrap();
     assert_eq!(
         (cross.kind, cross.point, cross.axis_a, cross.axis_b),
@@ -5021,7 +5198,7 @@ fn a_joint_of_more_than_one_coordinate_raises_the_version_written() {
     );
     // the particle solver's free body, with no tendons section: the version of before, none of
     // the new fields written
-    let mut particle = ladder_doc("free_drop");
+    let mut particle = old_ladder_doc("free_drop");
     if let Json::Object(kv) = &mut particle {
         kv.retain(|(k, _)| k != "tendons");
     }
@@ -5107,7 +5284,7 @@ fn joints_leave_every_scene_before_them_byte_identical() {
             p.display()
         );
         if p.starts_with(root.join("tests/golden")) {
-            assert_eq!(written, text, "{}: read and written", p.display());
+            assert_eq!(own_text(&s), text, "{}: read and written", p.display());
             own += 1;
         }
         all.update(
@@ -5227,7 +5404,7 @@ fn a_force_law_raises_the_version_written() {
     );
     let forces = |d: &Json| d.get("tendons").and_then(|t| t.get("forces")).cloned();
     for name in cases.iter().map(String::as_str) {
-        let d = ladder_doc(name);
+        let d = old_ladder_doc(name);
         for v in READ_VERSIONS {
             let mut e = d.clone();
             *at(&mut e, &["involve_scene"]) = Json::Int(v);
@@ -5242,7 +5419,7 @@ fn a_force_law_raises_the_version_written() {
     }
     // typed as written: the three laws
     let law = |name: &str| {
-        let s = read_valid(&ladder_doc(name)).unwrap();
+        let s = read_valid(&old_ladder_doc(name)).unwrap();
         let t = s.tendons.unwrap();
         assert_eq!(t.forces.len(), 1, "{name}");
         t.forces.into_iter().next().unwrap()
@@ -5277,10 +5454,12 @@ fn a_force_law_raises_the_version_written() {
         }
     );
     // an empty list raises it too, and null is no force law
-    let mut empty = ladder_doc("damper_terminal");
+    let mut empty = old_ladder_doc("damper_terminal");
+    with_stay(&mut empty);
     *at(&mut empty, &["tendons", "forces"]) = j("[]");
     assert_eq!(written(&empty, "an empty forces"), FORCE_SCENE_VERSION);
-    let mut null = ladder_doc("damper_terminal");
+    let mut null = old_ladder_doc("damper_terminal");
+    with_stay(&mut null);
     *at(&mut null, &["tendons", "forces"]) = Json::Null;
     let s = read_valid(&null).unwrap();
     assert!(!forced(&s) && s.tendons.as_ref().unwrap().forces.is_empty());
@@ -5355,7 +5534,7 @@ fn forces_leave_every_scene_before_them_byte_identical() {
             p.display()
         );
         if p.starts_with(root.join("tests/golden")) {
-            assert_eq!(written, text, "{}: read and written", p.display());
+            assert_eq!(own_text(&s), text, "{}: read and written", p.display());
             own += 1;
         }
         all.update(

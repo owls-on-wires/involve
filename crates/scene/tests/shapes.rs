@@ -456,7 +456,10 @@ fn no_committed_scene_gives_a_shape_and_no_solver_names_one() {
 /// own round trip (as `looks.rs` holds every other): every body is drawn
 /// from a shape and none names a mesh (the example's point: no mesh file),
 /// the scene validates, its written form is at the display version and a
-/// fixed point, and each body's shape reads back as given.
+/// fixed point, and each body's shape reads back as given.  Rung AN.6: the
+/// file is version 19 (`involve migrate` rewrote it), written back to its
+/// own bytes by `Scene::to_json`; the display version is the old writer's
+/// of its old written form (`common::old_form`).
 #[test]
 fn the_committed_shapes_example_is_written_at_the_display_version() {
     let p = root().join(SHAPES_EXAMPLE);
@@ -484,8 +487,13 @@ fn the_committed_shapes_example_is_written_at_the_display_version() {
     );
     assert_eq!(
         version(&text),
-        Some(Json::Int(DISPLAY_SCENE_VERSION)),
-        "{SHAPES_EXAMPLE}: says the display version"
+        Some(Json::Int(involve_scene::FORMAT_VERSION)),
+        "{SHAPES_EXAMPLE}: says version 19 (rung AN.6; 1.27.0's said the display version)"
+    );
+    assert_eq!(
+        s.to_json(),
+        text,
+        "{SHAPES_EXAMPLE}: written to its own bytes"
     );
     let again = Scene::parse(&written, None).unwrap();
     assert_eq!(again.old_json(), written, "{SHAPES_EXAMPLE}: a fixed point");
@@ -546,70 +554,82 @@ fn the_display_fixtures_are_the_writers_bytes() {
     println!("{n} display fixtures read and written to their own bytes");
 }
 
-/// The fuzz corpus's folder for the scene reader's target.
-fn corpus() -> PathBuf {
-    root().join("fuzz/corpus/scene_json")
-}
-
 /// The inputs this rung seeds `fuzz/corpus/scene_json` with: each form as
-/// given and as Involve writes it, and each refusal.
-fn corpus_inputs() -> Vec<(String, String)> {
+/// given and as Involve writes it, and each refusal; each (what it is, its
+/// text, whether it is the written form).  Rung AN.6: the lid's ladder is
+/// version 19, so each input is version 19's text, and Involve writes it
+/// as version 19 (`Scene::to_json`); the corpus's seeds of them are
+/// 1.27.0's, in the old layout, as given and as the old writer wrote them
+/// (the display version).
+fn corpus_inputs() -> Vec<(String, String, bool)> {
     let text = |d: &Json| json::dumps(d, &DumpOptions::scene());
     let mut out = Vec::new();
     for (shape, ..) in FORMS {
         let d = with_shape(shape);
-        out.push((format!("{shape} as given"), text(&d)));
-        out.push((format!("{shape} as written"), read(&d).unwrap().old_json()));
+        out.push((format!("{shape} as given"), text(&d), false));
+        out.push((
+            format!("{shape} as written"),
+            read(&d).unwrap().to_json(),
+            true,
+        ));
     }
     for (shape, at, _) in refusals() {
         out.push((
             format!("{shape} refused at {at}"),
             text(&with_shape(&shape)),
+            false,
         ));
     }
     out
 }
 
-/// A corpus file's name for `text`: its SHA-256's first 40 hex digits, as
-/// `looks.rs` names its own.
-fn corpus_name(text: &str) -> String {
-    let mut h = involve_testkit::Sha256::default();
-    h.update(text.as_bytes());
-    h.hex()[..40].to_string()
-}
-
 /// The scene reader's fuzz corpus holds every input of [`corpus_inputs`]
 /// (so the shape is fuzzed from scenes that give it), and each holds the
 /// target's property: it reads or is refused, never panics, and a scene the
-/// rules take is written to text that reads back to itself.
-/// `INVOLVE_WRITE_CORPUS=1` writes the missing ones.
+/// rules take is written to text that reads back to itself
+/// (`fuzz/fuzz_targets/scene_json.rs`, `Scene::to_json`).
+/// `INVOLVE_WRITE_CORPUS=1` writes the missing ones.  Rung AN.6: an input
+/// is held seeded when its text is a corpus file, or a seed reads as it
+/// does (`common::in_corpus`): one the rules take whose lid has the same
+/// shape (stating the display version, for the written form), or one
+/// refused at the same field with the same expected words.
 #[test]
 fn the_fuzz_corpus_holds_every_shape() {
     let write = std::env::var_os("INVOLVE_WRITE_CORPUS").is_some();
     let inputs = corpus_inputs();
-    let (mut valid, mut refused) = (0, 0);
-    for (what, text) in &inputs {
-        let p = corpus().join(corpus_name(text));
-        if write && !p.exists() {
-            std::fs::write(&p, text).unwrap();
+    let (mut valid, mut refused, mut by_read) = (0, 0, 0);
+    let mut missing = Vec::new();
+    for (what, text, as_written) in &inputs {
+        let r = Scene::parse(text, None).and_then(|s| s.validate().map(|()| s));
+        let seeded = |seed: &common::SeedRead| match (&r, seed) {
+            (Ok(s), Ok(x)) => {
+                x.bodies.get(AT).is_some_and(|b| {
+                    b.name == "Lid" && b.shape.is_some() && b.shape == s.bodies[AT].shape
+                }) && (!as_written || x.read_version == DISPLAY_SCENE_VERSION)
+            }
+            (Err(e), Err((f, x))) => *f == e.field && *x == e.expected,
+            _ => false,
+        };
+        let exact = common::scene_json_corpus()
+            .join(common::corpus_name(text))
+            .is_file();
+        match common::in_corpus(text, write, seeded) {
+            Ok(()) => by_read += usize::from(!exact),
+            Err(why) => missing.push(format!("{what}: {why}")),
         }
-        assert_eq!(
-            &std::fs::read_to_string(&p).unwrap_or_default(),
-            text,
-            "{what}: not in {} (INVOLVE_WRITE_CORPUS=1 writes it)",
-            p.display()
-        );
-        match Scene::parse(text, None).and_then(|s| s.validate().map(|()| s)) {
+        match r {
             Ok(s) => {
-                let w = s.old_json();
-                assert_eq!(Scene::parse(&w, None).unwrap().old_json(), w, "{what}");
+                let w = s.to_json();
+                assert_eq!(Scene::parse(&w, None).unwrap().to_json(), w, "{what}");
                 valid += 1;
             }
             Err(_) => refused += 1,
         }
     }
+    assert!(missing.is_empty(), "{}", missing.join("\n"));
     println!(
-        "{} corpus inputs for the shape: {valid} read, {refused} refused",
+        "{} corpus inputs for the shape: {valid} read, {refused} refused ({by_read} seeded by a \
+         seed of the old layout that reads as it does)",
         inputs.len()
     );
     assert_eq!(valid, 2 * FORMS.len(), "each form as given and as written");

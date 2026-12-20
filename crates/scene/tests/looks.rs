@@ -27,7 +27,7 @@
 )]
 
 mod common;
-use common::OldWriter;
+use common::{OldWriter, own_text};
 use std::path::{Path, PathBuf};
 
 use involve_scene::json::{self, DumpOptions, Json};
@@ -143,7 +143,10 @@ fn any(l: &Looks) -> bool {
 }
 
 /// One display field given on one element: the scene (from the root), the
-/// element's path in it, where its `looks` is, the field and a value.
+/// element's path in it, where its `looks` is, the field and a value.  The
+/// path is version 19's layout (rung AN.6: every scene of the repository is
+/// version 19, its elements at the top level); [`old_path`] is the same
+/// element's in the old written form.
 struct Case {
     scene: &'static str,
     path: &'static [&'static str],
@@ -161,6 +164,25 @@ const FORCES: &str = "crates/scene/tests/fixtures/forces_scene.json";
 const LATCH: &str = "tests/cases/contact_latch/scene.json";
 const RACK: &str = "tests/cases/coupling_worm/scene.json";
 
+/// The path of an element of version 19's layout in the old written form
+/// (rung AN.6): a cord in `tendons.cables`, another element of the old
+/// `tendons` section in it under its own name, a stop or a contact in the
+/// scenario.
+fn old_path(path: &[&'static str]) -> Vec<&'static str> {
+    let head: &[&'static str] = match path[0] {
+        "cords" => &["tendons", "cables"],
+        "joints" => &["tendons", "joints"],
+        "couplings" => &["tendons", "couplings"],
+        "pins" => &["tendons", "pins"],
+        "slots" => &["tendons", "slots"],
+        "forces" => &["tendons", "forces"],
+        "stops" => &["scenario", "stops"],
+        "contacts" => &["scenario", "contacts"],
+        _ => &path[..1],
+    };
+    head.iter().chain(&path[1..]).copied().collect()
+}
+
 /// Every display field, once each, on a scene of the repository that has
 /// the element (the belt fixture's second cord: an `end`, a `wrap`, a `via`
 /// and a `drum`, checked below; its first, the belt, gives the cord's
@@ -168,28 +190,28 @@ const RACK: &str = "tests/cases/coupling_worm/scene.json";
 const CASES: &[Case] = &[
     Case {
         scene: TRAIN,
-        path: &["tendons", "couplings", "0"],
+        path: &["couplings", "0"],
         which: Which::Coupling(0),
         key: "face_width",
         value: "0.004",
     },
     Case {
         scene: TRAIN,
-        path: &["tendons", "couplings", "0"],
+        path: &["couplings", "0"],
         which: Which::Coupling(0),
         key: "teeth_a",
         value: "36",
     },
     Case {
         scene: TRAIN,
-        path: &["tendons", "couplings", "0"],
+        path: &["couplings", "0"],
         which: Which::Coupling(0),
         key: "teeth_b",
         value: "18",
     },
     Case {
         scene: TRAIN,
-        path: &["tendons", "couplings", "0"],
+        path: &["couplings", "0"],
         which: Which::Coupling(0),
         key: "color",
         value: "\"#aa5500\"",
@@ -197,105 +219,105 @@ const CASES: &[Case] = &[
     // beside the typed ratio 0.5 (the owner's ruling Q2 (a))
     Case {
         scene: TRAIN,
-        path: &["tendons", "couplings", "0"],
+        path: &["couplings", "0"],
         which: Which::Coupling(0),
         key: "pitch_radius_a",
         value: "0.02",
     },
     Case {
         scene: TRAIN,
-        path: &["tendons", "couplings", "0"],
+        path: &["couplings", "0"],
         which: Which::Coupling(0),
         key: "pitch_radius_b",
         value: "0.01",
     },
     Case {
         scene: BELT,
-        path: &["tendons", "cables", "0"],
+        path: &["cords", "0"],
         which: Which::Cable(0),
         key: "width",
         value: "0.006",
     },
     Case {
         scene: BELT,
-        path: &["tendons", "cables", "1", "nodes", "1"],
+        path: &["cords", "1", "nodes", "1"],
         which: Which::Node(1, 1),
         key: "width",
         value: "0.008",
     },
     Case {
         scene: BELT,
-        path: &["tendons", "cables", "1", "nodes", "1"],
+        path: &["cords", "1", "nodes", "1"],
         which: Which::Node(1, 1),
         key: "color",
         value: "\"#778899\"",
     },
     Case {
         scene: BELT,
-        path: &["tendons", "cables", "1", "nodes", "3"],
+        path: &["cords", "1", "nodes", "3"],
         which: Which::Node(1, 3),
         key: "length",
         value: "0.03",
     },
     Case {
         scene: BELT,
-        path: &["tendons", "cables", "1", "nodes", "3"],
+        path: &["cords", "1", "nodes", "3"],
         which: Which::Node(1, 3),
         key: "color",
         value: "\"#445566\"",
     },
     Case {
         scene: LOOP,
-        path: &["tendons", "pins", "0"],
+        path: &["pins", "0"],
         which: Which::Pin(0),
         key: "diameter",
         value: "0.004",
     },
     Case {
         scene: LOOP,
-        path: &["tendons", "slots", "0"],
+        path: &["slots", "0"],
         which: Which::Slot(0),
         key: "diameter",
         value: "0.003",
     },
     Case {
         scene: SCREW,
-        path: &["tendons", "joints", "0"],
+        path: &["joints", "0"],
         which: Which::Joint(0),
         key: "diameter",
         value: "0.01",
     },
     Case {
         scene: STOP,
-        path: &["scenario", "stops", "0"],
+        path: &["stops", "0"],
         which: Which::Stop(0),
         key: "depth",
         value: "0.002",
     },
     Case {
         scene: STOP,
-        path: &["scenario", "stops", "0"],
+        path: &["stops", "0"],
         which: Which::Stop(0),
         key: "color",
         value: "\"#ff0000\"",
     },
     Case {
         scene: FORCES,
-        path: &["tendons", "forces", "0"],
+        path: &["forces", "0"],
         which: Which::Force(0),
         key: "size",
         value: "0.01",
     },
     Case {
         scene: FORCES,
-        path: &["tendons", "forces", "0"],
+        path: &["forces", "0"],
         which: Which::Force(0),
         key: "color",
         value: "\"#cc3333\"",
     },
     Case {
         scene: LATCH,
-        path: &["scenario", "contacts", "0"],
+        path: &["contacts", "0"],
         which: Which::Contact(0),
         key: "color",
         value: "\"#00aa00\"",
@@ -308,8 +330,7 @@ const CASES: &[Case] = &[
 fn the_cases_name_the_nodes_they_mean() {
     let d = doc(BELT);
     let types: Vec<String> = match d
-        .get("tendons")
-        .and_then(|t| t.get("cables"))
+        .get("cords")
         .and_then(|c| match c {
             Json::Array(a) => a.get(1),
             _ => None,
@@ -343,7 +364,11 @@ fn the_cases_name_the_nodes_they_mean() {
 /// field as given, as `DISPLAY_SCENE_VERSION` (the one after
 /// `FORCE_SCENE_VERSION`, derived from the writer's table), and the
 /// written form reads back to itself.  Without it the same scene's
-/// `looks` is empty and it is written as it was.
+/// `looks` is empty and it is written as it was.  Rung AN.6: each scene is
+/// version 19, which one version is written of, so the version raised is
+/// the old writer's of the scene's old written form (`common::old_form`),
+/// the element found there at its old path ([`old_path`]); the version-19
+/// writer writes the field as given too, and reads back to itself.
 #[test]
 fn each_display_field_is_read_written_and_raises_the_version() {
     assert_eq!(DISPLAY_SCENE_VERSION, FORCE_SCENE_VERSION + 1);
@@ -399,7 +424,7 @@ fn each_display_field_is_read_written_and_raises_the_version() {
             "{name}: the version written"
         );
         let mut back = wd.clone();
-        let Json::Object(kv) = at(&mut back, c.path) else {
+        let Json::Object(kv) = at(&mut back, &old_path(c.path)) else {
             panic!("{name}: written without its element")
         };
         let written = kv.iter().find(|(k, _)| k == c.key).map(|(_, v)| v.clone());
@@ -411,16 +436,26 @@ fn each_display_field_is_read_written_and_raises_the_version() {
         let again = Scene::parse(&w, None).unwrap();
         assert_eq!(again.old_json(), w, "{name}: a fixed point");
         assert_eq!(looks(&again, c.which), l, "{name}: read back");
+        // the version-19 writer: the field as given at its path, read back to itself
+        let w19 = s.to_json();
+        let mut back = json::loads(&w19).unwrap();
+        let Json::Object(kv) = at(&mut back, c.path) else {
+            panic!("{name}: written without its element")
+        };
+        let written = kv.iter().find(|(k, _)| k == c.key).map(|(_, v)| v.clone());
+        assert_eq!(
+            written,
+            Some(json::loads(c.value).unwrap()),
+            "{name}: written as given at version 19"
+        );
+        let again = Scene::parse(&w19, None).unwrap();
+        assert_eq!(again.to_json(), w19, "{name}: a fixed point at version 19");
+        assert_eq!(looks(&again, c.which), l, "{name}: read back at version 19");
     }
     // the coupling's ratio is still the typed one beside its radii (ruling Q2 (a))
     let both = with(
-        &with(
-            &doc(TRAIN),
-            &["tendons", "couplings", "0"],
-            "pitch_radius_a",
-            "0.02",
-        ),
-        &["tendons", "couplings", "0"],
+        &with(&doc(TRAIN), &["couplings", "0"], "pitch_radius_a", "0.02"),
+        &["couplings", "0"],
         "pitch_radius_b",
         "0.01",
     );
@@ -498,7 +533,7 @@ fn each_display_field_is_refused_by_name() {
 /// is not among these).
 #[test]
 fn a_display_field_on_the_wrong_element_is_refused_by_name() {
-    let cord = ["tendons", "cables", "1", "nodes"];
+    let cord = ["cords", "1", "nodes"];
     let node = |k: &'static str| -> Vec<&'static str> {
         let mut p = cord.to_vec();
         p.push(k);
@@ -548,15 +583,15 @@ fn a_display_field_on_the_wrong_element_is_refused_by_name() {
     }
     // a joint's diameter on a hinge (the train's C)
     let (field, msg) = refused(
-        &with(&doc(TRAIN), &["tendons", "joints", "0"], "diameter", "0.01"),
+        &with(&doc(TRAIN), &["joints", "0"], "diameter", "0.01"),
         "a hinge's diameter",
     );
-    assert_eq!(field, "tendons.joints[0](C).diameter", "{msg}");
+    assert_eq!(field, "joints[0](C).diameter", "{msg}");
     assert!(msg.contains("no diameter: a screw's thread only"), "{msg}");
     // a rack's teeth on its slide's side; on its hinge's side they are read
-    let rack = ["tendons", "couplings", "1"];
+    let rack = ["couplings", "1"];
     let (field, msg) = refused(&with(&doc(RACK), &rack, "teeth_b", "40"), "a rack's teeth");
-    assert_eq!(field, "tendons.couplings[1](rack).teeth_b", "{msg}");
+    assert_eq!(field, "couplings[1](rack).teeth_b", "{msg}");
     assert!(msg.contains("teeth on a hinge's side only"), "{msg}");
     let s = read(&with(&doc(RACK), &rack, "teeth_a", "20")).unwrap();
     assert_eq!(
@@ -566,12 +601,12 @@ fn a_display_field_on_the_wrong_element_is_refused_by_name() {
     // a pitch radius beside a ratio on a rack is still refused by its ratio (a rack has none)
     // and a field no section lists is refused as before
     for (path, key) in [
-        (&["tendons", "couplings", "0"][..], "depth"),
-        (&["tendons", "pins", "0"][..], "color"),
-        (&["tendons", "forces", "0"][..], "width"),
-        (&["scenario", "contacts", "0"][..], "size"),
+        (&["couplings", "0"][..], "depth"),
+        (&["pins", "0"][..], "color"),
+        (&["forces", "0"][..], "width"),
+        (&["contacts", "0"][..], "size"),
     ] {
-        let scene = match path[1] {
+        let scene = match path[0] {
             "couplings" => TRAIN,
             "pins" => LOOP,
             "forces" => FORCES,
@@ -612,6 +647,11 @@ fn scenes_under(dir: &Path) -> Vec<PathBuf> {
 /// whose file is Involve's written form (the golden runs, the smoke
 /// subset) is written to its own bytes.  The digest of every written form
 /// is printed: the same before the rung and after it (AH.3's report).
+/// Rung AN.6: the repository's scenes are version 19, so the old writer is
+/// held on each one's old written form (`common::old_form`), and "its own
+/// bytes" is the writer of the file's own version's (`common::own_text`:
+/// `Scene::to_json` for a version-19 file); the digest is of the old
+/// writer's forms, now of the old forms, so it is not AH.3's any more.
 #[test]
 fn looks_leave_every_scene_before_them_byte_identical() {
     let root = root();
@@ -678,7 +718,7 @@ fn looks_leave_every_scene_before_them_byte_identical() {
         let again = Scene::parse(&written, None).unwrap();
         assert_eq!(again.old_json(), written, "{}: a fixed point", p.display());
         if p.starts_with(root.join("tests/golden")) {
-            assert_eq!(written, text, "{}: read and written", p.display());
+            assert_eq!(own_text(&s), text, "{}: read and written", p.display());
             own += 1;
         }
         all.update(
@@ -736,26 +776,25 @@ fn looks_are_read_by_no_solver_or_output() {
     println!("{files} files under crates/tendon/src and crates/output/src name no `looks`");
 }
 
-/// The fuzz corpus's folder for the scene reader's target.
-fn corpus() -> PathBuf {
-    root().join("fuzz/corpus/scene_json")
-}
-
 /// The inputs rung AH.3 seeds `fuzz/corpus/scene_json` with: each case's
-/// scene with its field as given and as Involve writes it (the display
-/// version), and refused (past its bound, or not a colour, and null); and
-/// each field on an element that does not draw it.  Each is (what it is,
-/// its text).
-fn corpus_inputs() -> Vec<(String, String)> {
+/// scene with its field as given and as Involve writes it, and refused
+/// (past its bound, or not a colour, and null); and each field on an
+/// element that does not draw it.  Each is (what it is, its text, whether
+/// it is the written form).  Rung AN.6: the scenes are version 19, so each
+/// input is version 19's text, and Involve writes it as version 19
+/// (`Scene::to_json`); the corpus's seeds of them are 1.27.0's, in the old
+/// layout, as given and as the old writer wrote them (the display version).
+fn corpus_inputs() -> Vec<(String, String, bool)> {
     let text = |d: &Json| json::dumps(d, &DumpOptions::scene());
     let mut out = Vec::new();
     for c in CASES {
         let name = format!("{}.{}", c.path.join("."), c.key);
         let given = with(&doc(c.scene), c.path, c.key, c.value);
-        out.push((format!("{name} as given"), text(&given)));
+        out.push((format!("{name} as given"), text(&given), false));
         out.push((
             format!("{name} as written"),
-            read(&given).unwrap().old_json(),
+            read(&given).unwrap().to_json(),
+            true,
         ));
         let past = match c.key {
             "color" => "\"#ff880\"".to_string(),
@@ -770,10 +809,11 @@ fn corpus_inputs() -> Vec<(String, String)> {
             out.push((
                 format!("{name} = {bad}"),
                 text(&with(&doc(c.scene), c.path, c.key, bad)),
+                false,
             ));
         }
     }
-    let node = |k: &str| ["tendons", "cables", "1", "nodes", k].map(str::to_string);
+    let node = |k: &str| ["cords", "1", "nodes", k].map(str::to_string);
     for (path, key, value) in [
         (node("0").to_vec(), "color", "\"#123456\""),
         (node("2").to_vec(), "width", "0.006"),
@@ -783,72 +823,93 @@ fn corpus_inputs() -> Vec<(String, String)> {
         out.push((
             format!("{}.{key} off its node", p.join(".")),
             text(&with(&doc(BELT), &p, key, value)),
+            false,
         ));
     }
     out.push((
         "a hinge's joint's diameter".into(),
-        text(&with(
-            &doc(TRAIN),
-            &["tendons", "joints", "0"],
-            "diameter",
-            "0.01",
-        )),
+        text(&with(&doc(TRAIN), &["joints", "0"], "diameter", "0.01")),
+        false,
     ));
     out.push((
         "a rack's slide's teeth".into(),
-        text(&with(
-            &doc(RACK),
-            &["tendons", "couplings", "1"],
-            "teeth_b",
-            "40",
-        )),
+        text(&with(&doc(RACK), &["couplings", "1"], "teeth_b", "40")),
+        false,
     ));
     out
 }
 
-/// A corpus file's name for `text`: its SHA-256's first 40 hex digits (a
-/// libFuzzer corpus names a file by its content's hash; the length of the
-/// SHA-1 names beside it).
-fn corpus_name(text: &str) -> String {
-    let mut h = involve_testkit::Sha256::default();
-    h.update(text.as_bytes());
-    h.hex()[..40].to_string()
+/// The `looks` of the element `w` of `s`, `None` when `s` has no such
+/// element (a corpus seed of another scene).
+fn looks_of(s: &Scene, w: Which) -> Option<&Looks> {
+    let t = s.tendons.as_ref();
+    match w {
+        Which::Coupling(i) => t?.couplings.get(i).map(|x| &x.looks),
+        Which::Cable(i) => t?.cables.get(i).map(|x| &x.looks),
+        Which::Node(i, k) => t?.cables.get(i)?.nodes.get(k).map(|x| &x.looks),
+        Which::Joint(i) => t?.joints.get(i).map(|x| &x.looks),
+        Which::Pin(i) => t?.pins.get(i).map(|x| &x.looks),
+        Which::Slot(i) => t?.slots.get(i).map(|x| &x.looks),
+        Which::Force(i) => t?.forces.get(i).map(|x| &x.looks),
+        Which::Stop(i) => s.scenario.stops.get(i).map(|x| &x.looks),
+        Which::Contact(i) => s.scenario.contacts.get(i).map(|x| &x.looks),
+    }
+}
+
+/// The case an input of [`corpus_inputs`] named `what` is of, if any.
+fn case_of(what: &str) -> Option<&'static Case> {
+    CASES
+        .iter()
+        .find(|c| what.starts_with(&format!("{}.{} ", c.path.join("."), c.key)))
 }
 
 /// The scene reader's fuzz corpus holds every input of [`corpus_inputs`]
 /// (so a display field is fuzzed from a scene that gives it), and each
 /// holds the target's own property here too: it reads or is refused, never
 /// panics, and a scene the rules take is written to text that reads back
-/// to itself (`fuzz/fuzz_targets/scene_json.rs`).  `INVOLVE_WRITE_CORPUS=1`
-/// writes the missing ones.
+/// to itself (`fuzz/fuzz_targets/scene_json.rs`, `Scene::to_json`).
+/// `INVOLVE_WRITE_CORPUS=1` writes the missing ones.  Rung AN.6: an input
+/// is held seeded when its text is a corpus file, or a seed reads as it
+/// does (`common::in_corpus`): one the rules take whose element gives the
+/// field as the case gives it (stating the display version, for the
+/// written form), or one refused at the same field (in version 19's
+/// layout) with the same expected words.
 #[test]
 fn the_fuzz_corpus_holds_every_display_field() {
     let write = std::env::var_os("INVOLVE_WRITE_CORPUS").is_some();
     let inputs = corpus_inputs();
-    let (mut valid, mut refused) = (0, 0);
-    for (what, text) in &inputs {
-        let p = corpus().join(corpus_name(text));
-        if write && !p.exists() {
-            std::fs::write(&p, text).unwrap();
+    let (mut valid, mut refused, mut by_read) = (0, 0, 0);
+    let mut missing = Vec::new();
+    for (what, text, as_written) in &inputs {
+        let r = Scene::parse(text, None).and_then(|s| s.validate().map(|()| s));
+        let seeded = |seed: &common::SeedRead| match (&r, seed) {
+            (Ok(_), Ok(x)) => case_of(what).is_some_and(|c| {
+                looks_of(x, c.which).is_some_and(|l| field(l, c.key).as_deref() == Some(c.value))
+                    && (!as_written || x.read_version == DISPLAY_SCENE_VERSION)
+            }),
+            (Err(e), Err((f, x))) => *f == e.field && *x == e.expected,
+            _ => false,
+        };
+        let exact = common::scene_json_corpus()
+            .join(common::corpus_name(text))
+            .is_file();
+        match common::in_corpus(text, write, seeded) {
+            Ok(()) => by_read += usize::from(!exact),
+            Err(why) => missing.push(format!("{what}: {why}")),
         }
-        let held = std::fs::read_to_string(&p).unwrap_or_default();
-        assert_eq!(
-            &held,
-            text,
-            "{what}: not in {} (INVOLVE_WRITE_CORPUS=1 writes it)",
-            p.display()
-        );
-        match Scene::parse(text, None).and_then(|s| s.validate().map(|()| s)) {
+        match r {
             Ok(s) => {
-                let w = s.old_json();
-                assert_eq!(Scene::parse(&w, None).unwrap().old_json(), w, "{what}");
+                let w = s.to_json();
+                assert_eq!(Scene::parse(&w, None).unwrap().to_json(), w, "{what}");
                 valid += 1;
             }
             Err(_) => refused += 1,
         }
     }
+    assert!(missing.is_empty(), "{}", missing.join("\n"));
     println!(
-        "{} corpus inputs for the display fields: {valid} read, {refused} refused",
+        "{} corpus inputs for the display fields: {valid} read, {refused} refused ({by_read} \
+         seeded by a seed of the old layout that reads as it does)",
         inputs.len()
     );
     assert_eq!(valid, 2 * CASES.len(), "each case as given and as written");

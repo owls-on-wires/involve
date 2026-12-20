@@ -8,6 +8,18 @@
 //! `cables`, a body's `density` ... `wrap`, the old `solver`'s every field
 //! and its `mode`), and a stay with the `Anchor` only it named, which the
 //! record names.  Migrating twice is migrating once, to the byte.
+//!
+//! Rung AN.6 rewrote every scene of the repository as version 19 (`involve
+//! migrate`, the stays and their bare anchors dropped), and kept a few in
+//! the old layout on purpose.  The old corpus these tests migrate is
+//! therefore the files still in an old version (`fuzz/corpus/migrate`'s
+//! seeds, one a version, `tests/fixtures/format/every_field.json` and this
+//! crate's legacy fixtures) and, for each version-19 file, the old written
+//! form it means (`Scene::legacy_doc`): what `involve migrate` read of the
+//! file at 1.27.0, less the stays it dropped, so every section the
+//! repository's scenes hold is still migrated and held to the old reader's
+//! model.  The tests that hold a stay are given the stay's old text: the
+//! fuzz corpus's seed of `17-latch`, its version-11 file.
 
 #![allow(
     clippy::unwrap_used,
@@ -58,8 +70,25 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Every scene of the repository the old reader takes: (its path from the
-/// root, its document, the old reader's scene).
+/// `fuzz/corpus/migrate`: the `migrate` fuzz target's seeds, a scene of
+/// each old version 1 to 18 as 1.27.0's repository held it (rung AN.5),
+/// kept in the old layout by rung AN.6.
+fn migrate_corpus() -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = std::fs::read_dir(root().join("fuzz/corpus/migrate"))
+        .unwrap()
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.is_file())
+        .collect();
+    out.sort();
+    out
+}
+
+/// Every old-layout scene the tests migrate: (its path from the root, its
+/// document, the old reader's scene).  Rung AN.6: a file of an old version
+/// the old reader takes (the kept-old files and the fuzz corpus's seeds)
+/// as it is, and each version-19 file as the old written form it means
+/// (`Scene::legacy_doc`, shown as the file's path with ` (old form)`): the
+/// document `involve migrate` read at 1.27.0, the stays it dropped aside.
 fn scenes() -> &'static [(String, Json, Scene)] {
     static SCENES: std::sync::OnceLock<Vec<(String, Json, Scene)>> = std::sync::OnceLock::new();
     SCENES.get_or_init(|| {
@@ -67,22 +96,40 @@ fn scenes() -> &'static [(String, Json, Scene)] {
         for f in FOLDERS {
             walk(&root().join(f), &mut files);
         }
+        files.extend(migrate_corpus());
         let mut out = Vec::new();
+        let (mut old, mut current) = (0, 0);
         for f in files {
             let Ok(text) = std::fs::read_to_string(&f) else {
                 continue;
             };
             let Ok(d) = json::loads(&text) else { continue };
-            if d.get("involve_scene").is_none() || migrate::is_current(&d) {
+            if d.get("involve_scene").is_none() {
+                continue;
+            }
+            let shown = f.strip_prefix(root()).unwrap_or(&f).display().to_string();
+            if migrate::is_current(&d) {
+                let Ok(s) = Scene::from_json(&d, Some(f.clone())) else {
+                    continue;
+                };
+                let n = s.legacy_doc().into_owned();
+                let s = involve_scene::legacy::read(&n, Some(f.clone()))
+                    .unwrap_or_else(|e| panic!("{shown}: its old form does not read: {e}"));
+                out.push((format!("{shown} (old form)"), n, s));
+                current += 1;
                 continue;
             }
             let Ok(s) = involve_scene::legacy::read(&d, Some(f.clone())) else {
                 continue;
             };
-            let shown = f.strip_prefix(root()).unwrap_or(&f).display().to_string();
             out.push((shown, d, s));
+            old += 1;
         }
+        println!("{old} files of an old version, {current} version-19 files' old forms");
+        // the repository's scenes, one form or the other: 1.27.0's 327 and more (rung AN.6
+        // kept the count's bound, every scene being here in one form)
         assert!(out.len() > 300, "{} scenes found", out.len());
+        assert!(old > 0 && current > 0, "{old} old, {current} version 19");
         out
     })
 }
@@ -416,6 +463,7 @@ fn every_scene_migrates_to_the_model_its_old_reader_gives() {
 
 #[test]
 fn migrating_twice_is_migrating_once_to_the_byte() {
+    let (mut from_files, mut kept_stay) = (0, 0);
     for t in trips() {
         let once = t.m.text();
         let again = migrate(&json::loads(&once).unwrap()).unwrap();
@@ -440,7 +488,27 @@ fn migrating_twice_is_migrating_once_to_the_byte() {
         );
         assert_eq!(t.new.version(), FORMAT_VERSION);
         assert!(once.starts_with(&format!("{{\n \"involve_scene\": {FORMAT_VERSION},")));
+        // rung AN.6: a version-19 file's old form migrates back to the file, to the byte (the
+        // file is what `involve migrate` wrote of its old text, and the old form is that text's
+        // written form less the stays it dropped); a file written with a stay kept (the fuzz
+        // root's display scene, which `Scene::to_json` wrote with every element kept, and the
+        // e2e fixtures that keep theirs) loses it here, and is named
+        if let Some(file) = t.file.strip_suffix(" (old form)") {
+            let text = std::fs::read_to_string(root().join(file)).unwrap();
+            if dropped(&t.m).0.is_empty() {
+                assert_eq!(once, text, "{file}: its old form migrates back to it");
+                from_files += 1;
+            } else {
+                println!("{file}: keeps a stay the migration of its old form drops");
+                kept_stay += 1;
+            }
+        }
     }
+    assert!(from_files > 0);
+    println!(
+        "{from_files} of them the old forms of version-19 files, migrated back to the file \
+         ({kept_stay} more keep a stay)"
+    );
     println!(
         "{} scenes: migrating twice is migrating once",
         trips().len()
@@ -531,14 +599,45 @@ fn every_field_migrates_naming_each_particle_field_and_the_differing_step_settin
     assert!(!m.text().contains("density") && !m.text().contains("\"mode\""));
 }
 
-/// `docs/examples/17-latch`: its one cord is a stay between the frame and
-/// a fixed `Anchor` with no mesh that nothing else names, the cord a scene
-/// needed before 2.0.0.  The migration drops both and names both; the
-/// scene still reads (its springs and hinges are elements enough).
+/// `docs/examples/17-latch` as 1.27.0 held it, version 11 (rung AN.6:
+/// the file is version 19 now, its stay and `Anchor` dropped): the
+/// `migrate` fuzz corpus's seed of it, found as the one seed whose
+/// migration is the file's version-19 text to the byte, so the seed is
+/// the example's old text and `involve migrate` wrote the file from it.
+fn latch_old_text() -> String {
+    let now = std::fs::read_to_string(root().join("docs/examples/17-latch/scene.json")).unwrap();
+    let found: Vec<String> = migrate_corpus()
+        .iter()
+        .map(|p| std::fs::read_to_string(p).unwrap())
+        .filter(|t| {
+            json::loads(t)
+                .ok()
+                .and_then(|d| migrate(&d).ok())
+                .is_some_and(|m| m.text() == now)
+        })
+        .collect();
+    assert_eq!(
+        found.len(),
+        1,
+        "one seed of fuzz/corpus/migrate migrates to docs/examples/17-latch"
+    );
+    found.into_iter().next().unwrap()
+}
+
+/// `docs/examples/17-latch` (its old text, [`latch_old_text`]): its one
+/// cord is a stay between the frame and a fixed `Anchor` with no mesh that
+/// nothing else names, the cord a scene needed before 2.0.0.  The migration
+/// drops both and names both; the scene still reads (its springs and
+/// hinges are elements enough).
 #[test]
 fn a_stay_only_scene_loses_its_stay_and_its_anchor_and_names_both() {
     let f = root().join("docs/examples/17-latch/scene.json");
-    let d = json::loads(&std::fs::read_to_string(&f).unwrap()).unwrap();
+    let d = json::loads(&latch_old_text()).unwrap();
+    assert_eq!(
+        d.get("involve_scene"),
+        Some(&Json::Int(11)),
+        "1.27.0's file"
+    );
     let m = migrate(&d).unwrap();
     print!("{}", m.report());
     let fields: Vec<&str> = m.dropped.iter().map(|n| n.field.as_str()).collect();
@@ -613,6 +712,14 @@ fn only_a_stay_on_fixed_bodies_and_its_bare_anchor_are_dropped() {
     assert_eq!(cords, ["line"]);
 }
 
+/// The value of an object's key, for editing (the key there).
+fn field_mut<'a>(d: &'a mut Json, key: &str) -> &'a mut Json {
+    match d {
+        Json::Object(kv) => &mut kv.iter_mut().find(|(k, _)| k == key).unwrap().1,
+        _ => panic!("no {key}"),
+    }
+}
+
 /// A fixed body a moving parent carries moves with it (rung AN.5, attempt
 /// 2, its verifier's defect 1): `docs/examples/19-arm`'s `Load` rides on
 /// the forearm, so a cord from the frame to it pulls the arm and is no
@@ -622,14 +729,56 @@ fn only_a_stay_on_fixed_bodies_and_its_bare_anchor_are_dropped() {
 #[test]
 fn a_cord_to_a_body_a_moving_parent_carries_is_no_stay() {
     let f = root().join("docs/examples/19-arm/scene.json");
-    let t = std::fs::read_to_string(&f).unwrap();
-    let pull = r#""cables": [{"name": "pull", "EA": 2000, "diameter": 0.001, "slack": 0,
+    // rung AN.6: the file is version 19, its stay (frame to post) and the two bare fixed bodies
+    // only the stay named dropped by `involve migrate`; the scene as 1.27.0 held it is the old
+    // form of the file (`legacy_doc`) with `Frame` and `Post` back at the head of `bodies` and
+    // the stay back in `tendons.cables`, each as 1.27.0's file gave it, and the cord this test
+    // adds (`pull`) before the stay, as it was added before
+    let s19 = Scene::load(&f).unwrap();
+    assert!(s19.body("Frame").is_none() && s19.body("Post").is_none());
+    let mut d = s19.legacy_doc().into_owned();
+    let Json::Array(bodies) = field_mut(&mut d, "bodies") else {
+        panic!("bodies")
+    };
+    for (at, body) in [
+        r#"{"name": "Frame", "kind": "fixed"}"#,
+        r#"{"name": "Post", "kind": "fixed", "position": [0, 0.1, 0]}"#,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        bodies.insert(at, json::loads(body).unwrap());
+    }
+    let Json::Object(tendons) = field_mut(&mut d, "tendons") else {
+        panic!("the old form's tendons")
+    };
+    assert!(
+        !tendons.iter().any(|(k, _)| k == "cables"),
+        "the file has no cord"
+    );
+    tendons.push((
+        "cables".into(),
+        json::loads(
+            r#"[{"name": "pull", "EA": 2000, "diameter": 0.001, "slack": 0,
         "nodes": [{"type": "end", "body": "Frame", "point": [0.3, 0, -0.4]},
-                  {"type": "end", "body": "Load", "point": [0, 0, 0]}]},"#;
-    assert_eq!(t.matches(r#""cables": ["#).count(), 1);
-    let m = migrate(&json::loads(&t.replacen(r#""cables": ["#, pull, 1)).unwrap()).unwrap();
+                  {"type": "end", "body": "Load", "point": [0, 0, 0]}]},
+            {"name": "stay", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+        "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
+                  {"type": "end", "body": "Post", "point": [0, 0, 0.1]}]}]"#,
+        )
+        .unwrap(),
+    ));
+    let m = migrate(&d).unwrap();
     print!("{}", m.report());
-    let fields: Vec<&str> = m.dropped.iter().map(|n| n.field.as_str()).collect();
+    // the cords and bodies dropped whole (rung AN.6: the old form is the written form, which
+    // gives every body's particle fields, so the record names `Load`'s among the dropped
+    // fields; a body or cord dropped is named alone, `tendons.cables[i](name)`, `bodies[i](name)`)
+    let fields: Vec<&str> = m
+        .dropped
+        .iter()
+        .map(|n| n.field.as_str())
+        .filter(|f| f.ends_with(')'))
+        .collect();
     assert!(
         !fields
             .iter()
@@ -698,8 +847,9 @@ fn a_cord_to_a_body_a_moving_parent_carries_is_no_stay() {
 /// nothing, and the record says so.
 #[test]
 fn a_density_the_run_refused_is_refused_and_one_it_ignored_is_named() {
-    let f = root().join("docs/examples/17-latch/scene.json");
-    let t = std::fs::read_to_string(&f).unwrap();
+    // rung AN.6: the example's old text (its file is version 19, which refuses a density by name
+    // before any migration), so the old run's rule is what is held
+    let t = latch_old_text();
     assert_eq!(t.matches(r#""bodies": ["#).count(), 1);
     let with = |body: &str| {
         json::loads(&t.replacen(r#""bodies": ["#, &format!(r#""bodies": [{body},"#), 1)).unwrap()
@@ -896,71 +1046,57 @@ fn corpus_name(text: &str) -> String {
 }
 
 /// The `migrate` fuzz target's seeds (rung AN.5): a scene of each old
-/// version, 1 to 18, each one the old reader reads.  A version some scene
-/// of the repository states is seeded with the first such scene (by path);
-/// a version none states (18, the strict setting's, is given only in
-/// memory by `strict.rs`) with `every_field.json`, every field of the old
-/// format, stating it.  Beside them `every_field.json` itself (every
+/// version, 1 to 18, each one the old reader reads.  At rung AN.5 a version
+/// some scene of the repository stated was seeded with the first such
+/// scene (by path), a version none stated (18, the strict setting's, given
+/// only in memory by `strict.rs`) with `every_field.json`, every field of
+/// the old format, stating it; beside them `every_field.json` itself (every
 /// particle field and the differing step settings) and `17-latch` (a stay
-/// and its `Anchor`).  Each is in `fuzz/corpus/migrate/`
-/// (`INVOLVE_WRITE_CORPUS=1` writes a missing one), so the fuzzer starts
-/// from every version the migration reads.
+/// and its `Anchor`, the first scene stating 11, so one seed for both).
+///
+/// Rung AN.6 rewrote the repository's scenes as version 19, so the seeds
+/// can no longer be made from them: the corpus is kept as AN.5 wrote it,
+/// in the old layout, and this holds what it is.  Each seed is named for
+/// its text (`corpus_name`) and read by the old reader; besides
+/// `every_field.json`'s own text, each old version is stated by exactly one
+/// seed; and `17-latch`'s seed is the one whose migration is the example's
+/// version-19 file ([`latch_old_text`]), stating 11.  So the fuzzer still
+/// starts from every version the migration reads.
 #[test]
 fn the_migrate_fuzz_corpus_holds_a_scene_of_each_old_version() {
-    let write = std::env::var_os("INVOLVE_WRITE_CORPUS").is_some();
-    let corpus = root().join("fuzz/corpus/migrate");
-    if write {
-        std::fs::create_dir_all(&corpus).unwrap();
+    let every_field =
+        std::fs::read_to_string(root().join("tests/fixtures/format/every_field.json")).unwrap();
+    let mut by_version: std::collections::BTreeMap<i64, Vec<String>> =
+        std::collections::BTreeMap::new();
+    let mut every_field_seeded = false;
+    let seeds = migrate_corpus();
+    for p in &seeds {
+        let t = std::fs::read_to_string(p).unwrap();
+        let name = p.file_name().unwrap().to_string_lossy().into_owned();
+        assert_eq!(name, corpus_name(&t), "{}: named for its text", p.display());
+        let d = json::loads(&t).unwrap();
+        let s = involve_scene::legacy::read(&d, None)
+            .unwrap_or_else(|e| panic!("{}: the old reader refuses it: {e}", p.display()));
+        if t == every_field {
+            every_field_seeded = true;
+            println!("every_field.json: {}", p.display());
+            continue;
+        }
+        println!("version {}: {}", s.read_version, p.display());
+        by_version.entry(s.read_version).or_default().push(name);
     }
-    let every_field = root().join("tests/fixtures/format/every_field.json");
-    let base = std::fs::read_to_string(&every_field).unwrap();
-    let mut seeds: Vec<(String, String)> = Vec::new();
+    assert!(every_field_seeded, "every_field.json is not a seed");
     for v in involve_scene::READ_VERSIONS {
-        let stated = scenes()
-            .iter()
-            .find(|(_, d, _)| matches!(d.get("involve_scene"), Some(Json::Int(x)) if *x == v));
-        let (what, text) = if let Some((file, _, _)) = stated {
-            (
-                format!("version {v}: {file}"),
-                std::fs::read_to_string(root().join(file)).unwrap(),
-            )
-        } else {
-            let mut d = json::loads(&base).unwrap();
-            if let Json::Object(kv) = &mut d {
-                kv[0].1 = Json::Int(v);
-            }
-            (
-                format!("version {v}: every_field.json stating it"),
-                json::dumps(&d, &json::DumpOptions::scene()),
-            )
-        };
-        let d = json::loads(&text).unwrap();
-        assert!(
-            involve_scene::legacy::read(&d, None).is_ok(),
-            "{what}: the old reader refuses it"
-        );
-        seeds.push((what, text));
+        let n = by_version.get(&v).map_or(0, Vec::len);
+        assert_eq!(n, 1, "version {v}: {n} seeds");
     }
-    seeds.push(("every_field.json".into(), base));
-    seeds.push((
-        "17-latch".into(),
-        std::fs::read_to_string(root().join("docs/examples/17-latch/scene.json")).unwrap(),
-    ));
-    let mut missing = Vec::new();
-    for (what, t) in &seeds {
-        let p = corpus.join(corpus_name(t));
-        if write && !p.exists() {
-            std::fs::write(&p, t).unwrap();
-        }
-        if std::fs::read_to_string(&p).unwrap_or_default() == *t {
-            println!("{what}: {}", p.display());
-        } else {
-            missing.push(format!(
-                "{what}: not in {} (INVOLVE_WRITE_CORPUS=1 writes it)",
-                p.display()
-            ));
-        }
-    }
-    assert!(missing.is_empty(), "{}", missing.join("\n"));
-    assert_eq!(seeds.len(), involve_scene::READ_VERSIONS.len() + 2);
+    assert_eq!(by_version.len(), involve_scene::READ_VERSIONS.len());
+    let latch = latch_old_text();
+    assert_eq!(
+        by_version[&11],
+        [corpus_name(&latch)],
+        "17-latch's seed is version 11's"
+    );
+    // one seed a version and every_field.json's (17-latch's is version 11's)
+    assert_eq!(seeds.len(), involve_scene::READ_VERSIONS.len() + 1);
 }

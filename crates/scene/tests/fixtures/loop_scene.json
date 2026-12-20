@@ -2,6 +2,22 @@
  "involve_scene": 19,
  "bodies": [
   {
+   "name": "Frame",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
    "name": "Crank",
    "kind": "hinge",
    "material": "default",

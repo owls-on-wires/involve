@@ -38,8 +38,9 @@ fn root() -> PathBuf {
 /// setting's one effect (`involve/tests/strict.rs`) is shown on it too.
 const CUP: &str = "tests/cases/soft_cup/scene.json";
 
-/// The field's path, as a refusal names it.
-const FIELD: &str = "tendons.settings.strict";
+/// The field's path, as a refusal names it (rung AN.6: version 19's
+/// `solver`, the old `tendons.settings`; the cup's file is version 19).
+const FIELD: &str = "solver.strict";
 
 /// The ladder's document.
 fn base() -> Json {
@@ -48,23 +49,28 @@ fn base() -> Json {
 }
 
 /// The ladder with `strict` given as `value` (JSON text) in its tendon
-/// settings (made, the ladder giving none).
+/// settings (made, the ladder giving none): version 19's `solver` (rung
+/// AN.6), made after the scenario, where the writer puts it.
 fn with_strict(value: &str) -> Json {
     let mut d = base();
     let Json::Object(top) = &mut d else {
         panic!("{CUP}: an object")
     };
-    let Some((_, Json::Object(t))) = top.iter_mut().find(|(k, _)| k == "tendons") else {
-        panic!("{CUP}: tendons")
-    };
     assert!(
-        !t.iter().any(|(k, _)| k == "settings"),
+        !top.iter().any(|(k, _)| k == "solver"),
         "{CUP} gives its settings now: put strict among them here"
     );
-    t.push((
-        "settings".into(),
-        Json::Object(vec![("strict".into(), json::loads(value).unwrap())]),
-    ));
+    let at = top
+        .iter()
+        .position(|(k, _)| k == "scenario")
+        .map_or(top.len(), |i| i + 1);
+    top.insert(
+        at,
+        (
+            "solver".into(),
+            Json::Object(vec![("strict".into(), json::loads(value).unwrap())]),
+        ),
+    );
     d
 }
 
@@ -87,7 +93,11 @@ const FORMS: [(&str, bool); 2] = [("true", true), ("false", false)];
 /// written as given (the settings' one key), as `STRICT_SCENE_VERSION` (the
 /// newest the reader takes, the one after the display fields'), and the
 /// written form reads back to itself.  Left out, the ladder is read as false
-/// and written as it was, under the strict version.
+/// and written as it was, under the strict version.  Rung AN.6: the cup is
+/// version 19, so the version raised is the old writer's of its old
+/// written form (`common::old_form`, the setting in `tendons.settings`);
+/// the version-19 writer writes it as given in `solver`, read back to
+/// itself.
 #[test]
 fn each_strict_is_read_written_and_raises_the_version() {
     assert_eq!(STRICT_SCENE_VERSION, DISPLAY_SCENE_VERSION + 1);
@@ -122,6 +132,17 @@ fn each_strict_is_read_written_and_raises_the_version() {
         let again = Scene::parse(&written, None).unwrap();
         assert_eq!(again.old_json(), written, "{text}: a fixed point");
         assert_eq!(settings(&again).strict, want, "{text}: read back");
+        let w19 = s.to_json();
+        assert_eq!(
+            json::loads(&w19).unwrap().get("solver"),
+            Some(&Json::Object(vec![(
+                "strict".into(),
+                json::loads(text).unwrap()
+            )])),
+            "{text}: written as given at version 19"
+        );
+        let again = Scene::parse(&w19, None).unwrap();
+        assert_eq!(again.to_json(), w19, "{text}: a fixed point at version 19");
     }
     println!(
         "{} forms read, written as given at version {STRICT_SCENE_VERSION}; none written as before \
@@ -225,70 +246,92 @@ fn no_committed_scene_gives_strict() {
     println!("{n} committed scenes, none gives strict");
 }
 
-/// The fuzz corpus's folder for the scene reader's target.
-fn corpus() -> PathBuf {
-    root().join("fuzz/corpus/scene_json")
-}
-
 /// The inputs this rung seeds `fuzz/corpus/scene_json` with: each form as
-/// given and as Involve writes it, and each refusal.
-fn corpus_inputs() -> Vec<(String, String)> {
+/// given and as Involve writes it, and each refusal; each (what it is, its
+/// text, the form's value if it reads, whether it is the written form).
+/// Rung AN.6: the cup is version 19, so each input is version 19's text,
+/// and Involve writes it as version 19 (`Scene::to_json`); the corpus's
+/// seeds of them are 1.27.0's, in the old layout, as given and as the old
+/// writer wrote them (the strict version).
+fn corpus_inputs() -> Vec<(String, String, Option<bool>, bool)> {
     let text = |d: &Json| json::dumps(d, &DumpOptions::scene());
     let mut out = Vec::new();
-    for (value, _) in FORMS {
+    for (value, want) in FORMS {
         let d = with_strict(value);
-        out.push((format!("strict {value} as given"), text(&d)));
+        out.push((
+            format!("strict {value} as given"),
+            text(&d),
+            Some(want),
+            false,
+        ));
         out.push((
             format!("strict {value} as written"),
-            read(&d).unwrap().old_json(),
+            read(&d).unwrap().to_json(),
+            Some(want),
+            true,
         ));
     }
     for (value, _) in refusals() {
-        out.push((format!("strict {value} refused"), text(&with_strict(value))));
+        out.push((
+            format!("strict {value} refused"),
+            text(&with_strict(value)),
+            None,
+            false,
+        ));
     }
     out
-}
-
-/// A corpus file's name for `text`: its SHA-256's first 40 hex digits, as
-/// `looks.rs` and `shapes.rs` name their own.
-fn corpus_name(text: &str) -> String {
-    let mut h = involve_testkit::Sha256::default();
-    h.update(text.as_bytes());
-    h.hex()[..40].to_string()
 }
 
 /// The scene reader's fuzz corpus holds every input of [`corpus_inputs`]
 /// (so the setting is fuzzed from scenes that give it), and each holds the
 /// target's property: it reads or is refused, never panics, and a scene the
-/// rules take is written to text that reads back to itself.
-/// `INVOLVE_WRITE_CORPUS=1` writes the missing ones.
+/// rules take is written to text that reads back to itself
+/// (`fuzz/fuzz_targets/scene_json.rs`, `Scene::to_json`).
+/// `INVOLVE_WRITE_CORPUS=1` writes the missing ones.  Rung AN.6: an input
+/// is held seeded when its text is a corpus file, or a seed reads as it
+/// does (`common::in_corpus`): one the rules take that gives `strict` as
+/// the form (stating the strict version, for the written form), or one
+/// refused at the same field (in version 19's layout) with the same
+/// expected words.
 #[test]
 fn the_fuzz_corpus_holds_every_strict() {
     let write = std::env::var_os("INVOLVE_WRITE_CORPUS").is_some();
     let inputs = corpus_inputs();
-    let (mut valid, mut refused) = (0, 0);
-    for (what, text) in &inputs {
-        let p = corpus().join(corpus_name(text));
-        if write && !p.exists() {
-            std::fs::write(&p, text).unwrap();
+    let (mut valid, mut refused, mut by_read) = (0, 0, 0);
+    let mut missing = Vec::new();
+    for (what, text, want, as_written) in &inputs {
+        let r = Scene::parse(text, None).and_then(|s| s.validate().map(|()| s));
+        let seeded = |seed: &common::SeedRead| match (&r, seed) {
+            // the seed gives the setting (the old writer writes it at the strict version, which
+            // only a given `strict` raises it to), as the form's value
+            (Ok(_), Ok(x)) => {
+                involve_scene::legacy::version(x) == Some(STRICT_SCENE_VERSION)
+                    && x.tendons.as_ref().map(|t| t.settings.strict) == *want
+                    && (!as_written || x.read_version == STRICT_SCENE_VERSION)
+            }
+            (Err(e), Err((f, x))) => *f == e.field && *x == e.expected,
+            _ => false,
+        };
+        let exact = common::scene_json_corpus()
+            .join(common::corpus_name(text))
+            .is_file();
+        match common::in_corpus(text, write, seeded) {
+            Ok(()) => by_read += usize::from(!exact),
+            Err(why) => missing.push(format!("{what}: {why}")),
         }
-        assert_eq!(
-            &std::fs::read_to_string(&p).unwrap_or_default(),
-            text,
-            "{what}: not in {} (INVOLVE_WRITE_CORPUS=1 writes it)",
-            p.display()
-        );
-        match Scene::parse(text, None).and_then(|s| s.validate().map(|()| s)) {
+        match r {
             Ok(s) => {
-                let w = s.old_json();
-                assert_eq!(Scene::parse(&w, None).unwrap().old_json(), w, "{what}");
+                let w = s.to_json();
+                assert_eq!(Scene::parse(&w, None).unwrap().to_json(), w, "{what}");
                 valid += 1;
             }
             Err(_) => refused += 1,
         }
     }
+    assert!(missing.is_empty(), "{}", missing.join("\n"));
     println!(
-        "{} corpus inputs for strict: {valid} read, {refused} refused",
+        "{} corpus inputs for strict: {valid} read, {refused} refused ({by_read} seeded by a \
+         seed of the old layout that reads as it does)",
         inputs.len()
     );
     assert_eq!(valid, 2 * FORMS.len(), "each form as given and as written");

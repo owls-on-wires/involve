@@ -142,7 +142,10 @@ fn the_base_scene_passes() {
 }
 
 /// The table: (what is broken, the JSON text, the field named, the words
-/// the message must hold).  Each row a refusal 1.0.0's record quotes (V.3).
+/// the message must hold).  Each row a refusal 1.0.0's record quotes (V.3),
+/// its path in version 19's layout since rung AN.6 rewrote the base as
+/// version 19 (`cords[0]` where the record says `tendons.cables[0]`,
+/// `solver.step` for `tendons.settings.step`, `joints` at the top level).
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -184,9 +187,9 @@ fn each_value_refused_by_name() {
             finite,
         ),
         (
-            &["tendons", "cables", "0", "EA"],
+            &["cords", "0", "EA"],
             "NaN",
-            "tendons.cables[0](tether).EA",
+            "cords[0](tether).EA",
             // the reader's own rule (tendon.validate's `not EA > 0`) meets it first
             "expected EA > 0; found NaN",
         ),
@@ -216,9 +219,9 @@ fn each_value_refused_by_name() {
             "an inertia's diagonal",
         ),
         (
-            &["tendons", "cables", "0", "diameter"],
+            &["cords", "0", "diameter"],
             "1e-9",
-            "tendons.cables[0](tether).diameter",
+            "cords[0](tether).diameter",
             "a diameter >= 1e-6",
         ),
         (
@@ -246,33 +249,33 @@ fn each_value_refused_by_name() {
             "an output rate > 0",
         ),
         (
-            &["tendons", "settings", "step"],
+            &["solver", "step"],
             "0.0",
-            "tendons.settings.step",
+            "solver.step",
             "a step >= 1e-7 and <= 1 s",
         ),
         (
-            &["tendons", "settings", "step"],
+            &["solver", "step"],
             "-0.001",
-            "tendons.settings.step",
+            "solver.step",
             "a step >= 1e-7",
         ),
         (
-            &["tendons", "cables", "0", "damping"],
+            &["cords", "0", "damping"],
             "-0.01",
-            "tendons.cables[0](tether).damping",
+            "cords[0](tether).damping",
             "a cord's damping >= 0",
         ),
         (
-            &["tendons", "cables", "0", "slack"],
+            &["cords", "0", "slack"],
             "-0.01",
-            "tendons.cables[0](tether).slack",
+            "cords[0](tether).slack",
             "a slack >= 0",
         ),
         (
-            &["tendons", "joints"],
+            &["joints"],
             "[{\"body\": \"B\", \"mu\": -0.1}]",
-            "tendons.joints[0](B).mu",
+            "joints[0](B).mu",
             "a friction coefficient >= 0",
         ),
         (
@@ -289,9 +292,9 @@ fn each_value_refused_by_name() {
             "<= 10000 kg",
         ),
         (
-            &["tendons", "settings", "step"],
+            &["solver", "step"],
             "1e-30",
-            "tendons.settings.step",
+            "solver.step",
             "a step >= 1e-7",
         ),
         (
@@ -313,9 +316,9 @@ fn each_value_refused_by_name() {
             "<= 1e6 frames/s",
         ),
         (
-            &["tendons", "cables", "0", "EA"],
+            &["cords", "0", "EA"],
             "1e300",
-            "tendons.cables[0](tether).EA",
+            "cords[0](tether).EA",
             "an axial stiffness EA >= 1e-3 and <= 1e9 N",
         ),
         (
@@ -354,16 +357,20 @@ fn each_value_refused_by_name() {
 
 #[test]
 fn the_structure_refused_by_name() {
-    // an empty bodies list (no stop, tendon or guide left to name one)
+    // an empty bodies list (no stop, cord or guide left to name one)
     let mut d = json::loads(&base()).unwrap();
     *at(&mut d, &["bodies"]) = Json::Array(Vec::new());
-    for k in ["tendons", "drives"] {
+    // rung AN.6: the base is version 19 now, its elements at the top level and no
+    // `solver.mode` (version 19 has one mode, and refuses the field by name).  The old layout's
+    // `tendons`, drives and stops went and the mode was set to the particle solver's, which ran
+    // bodies alone; version 19 refuses a scene of bodies alone as it reads (nothing to run), so
+    // the base's load stays, the one element the reader leaves to the rules to check the body it
+    // names, which they check after the bodies' count, and the cords, drives and stops go
+    for k in ["cords", "drives", "stops"] {
         if let Json::Object(kv) = &mut d {
             kv.retain(|(x, _)| x != k);
         }
     }
-    *at(&mut d, &["scenario", "stops"]) = Json::Array(Vec::new());
-    *at(&mut d, &["solver", "mode"]) = Json::Str("dynamic".into());
     let text = json::dumps(&d, &DumpOptions::compact());
     refused_text(&text, "bodies", "at least one body");
 
@@ -385,77 +392,77 @@ fn the_structure_refused_by_name() {
 
     // a tendon cable with no segments: one node (the reader's rule, kept)
     refused(
-        &["tendons", "cables", "0", "nodes"],
+        &["cords", "0", "nodes"],
         "[{\"type\": \"end\", \"body\": \"A\", \"point\": [0, 0, 0]}]",
-        "tendons.cables[0](tether).nodes",
+        "cords[0](tether).nodes",
         "a route of at least two nodes",
     );
 
     // two tendon cables of one name
     let mut d = json::loads(&base()).unwrap();
-    let c = at(&mut d, &["tendons", "cables", "0"]).clone();
-    if let Json::Array(a) = at(&mut d, &["tendons", "cables"]) {
+    let c = at(&mut d, &["cords", "0"]).clone();
+    if let Json::Array(a) = at(&mut d, &["cords"]) {
         a.push(c);
     }
     let text = json::dumps(&d, &DumpOptions::compact());
     refused_text(
         &text,
-        "tendons.cables[1](tether).name",
+        "cords[1](tether).name",
         "a name no other tendon cable has",
     );
 
     // a joint whose parent is missing, itself, or round a cycle
     refused(
-        &["tendons", "joints"],
+        &["joints"],
         "[{\"body\": \"B\", \"parent\": \"Z\"}]",
-        "tendons.joints[0](B).parent",
+        "joints[0](B).parent",
         "the name of a body of the scene",
     );
     refused(
-        &["tendons", "joints"],
+        &["joints"],
         "[{\"body\": \"B\", \"parent\": \"B\"}]",
-        "tendons.joints[0](B).parent",
+        "joints[0](B).parent",
         "B -> B",
     );
     refused(
-        &["tendons", "joints"],
+        &["joints"],
         "[{\"body\": \"B\", \"parent\": \"A\"}, {\"body\": \"A\", \"parent\": \"B\"}]",
-        "tendons.joints[0](B).parent",
+        "joints[0](B).parent",
         "B -> A -> B",
     );
     // two joints for one body
     refused(
-        &["tendons", "joints"],
+        &["joints"],
         "[{\"body\": \"B\"}, {\"body\": \"B\", \"mu\": 0.1}]",
-        "tendons.joints[1](B).body",
+        "joints[1](B).body",
         "one joint entry for each body",
     );
 
     // a stop naming a body or a guide the scene does not have (the reader's
     // rule, kept)
     refused(
-        &["scenario", "stops", "0", "body_a"],
+        &["stops", "0", "body_a"],
         "\"Z\"",
-        "scenario.stops[0].body_a",
+        "stops[0].body_a",
         "the name of a body of the scene",
     );
     refused(
-        &["scenario", "stops", "0", "face_a"],
+        &["stops", "0", "face_a"],
         "\"nowhere\"",
-        "scenario.stops[0].face_a",
+        "stops[0].face_a",
         "the name of a face guide",
     );
     // a node, a load, a drive naming a body that is not there
     refused(
-        &["tendons", "cables", "0", "nodes", "0", "body"],
+        &["cords", "0", "nodes", "0", "body"],
         "\"Z\"",
-        "tendons.cables[0](tether).nodes[0](Z).body",
+        "cords[0](tether).nodes[0](Z).body",
         "the name of a body of the scene",
     );
     refused(
-        &["scenario", "loads"],
+        &["loads"],
         "[{\"body\": \"Z\", \"force\": [[0, 0, 0, -1]]}]",
-        "scenario.loads[0](Z).body",
+        "loads[0](Z).body",
         "the name of a body of the scene",
     );
     refused(
@@ -469,14 +476,10 @@ fn the_structure_refused_by_name() {
 #[test]
 fn a_negative_pretension_is_refused() {
     let mut d = json::loads(&base()).unwrap();
-    *at(&mut d, &["tendons", "cables", "0", "slack"]) = Json::Int(0);
-    *at(&mut d, &["tendons", "cables", "0", "pretension"]) = Json::Float(-2.0);
+    *at(&mut d, &["cords", "0", "slack"]) = Json::Int(0);
+    *at(&mut d, &["cords", "0", "pretension"]) = Json::Float(-2.0);
     let text = json::dumps(&d, &DumpOptions::compact());
-    refused_text(
-        &text,
-        "tendons.cables[0](tether).pretension",
-        "a tension >= 0",
-    );
+    refused_text(&text, "cords[0](tether).pretension", "a tension >= 0");
 }
 
 #[test]
@@ -511,7 +514,7 @@ fn a_bodys_parent_is_another_body_and_its_chain_ends() {
     let nulled = Scene::parse(&with(&["bodies", "1", "parent"], "null"), None).unwrap();
     assert_eq!(nulled.bodies[1].parent, None);
     assert_eq!(nulled.old_json(), plain);
-    // the joint parent of tendons.joints is another field: B's joint entry still names A
+    // the joint parent of a `joints` entry (the old form's `tendons.joints`) is another field
     assert_eq!(
         plain.matches("\"parent\"").count(),
         base().matches("\"parent\"").count()
@@ -603,8 +606,8 @@ fn a_slides_mu_without_its_parent_is_taken() {
         let t = json::dumps(&d, &DumpOptions::compact());
         Scene::parse(&t, None).unwrap().validate()
     };
-    let joint = ["tendons", "joints", "0"];
-    let key = |k: &'static str| [joint[0], joint[1], joint[2], k];
+    let joint = ["joints", "0"];
+    let key = |k: &'static str| [joint[0], joint[1], k];
     // the parent named, a drag beside the mu, no friction asked for: each taken as before
     edited(&key("parent"), Json::Str("Anchor".into())).unwrap();
     edited(&key("drag"), Json::Float(1e-9)).unwrap();
@@ -613,7 +616,7 @@ fn a_slides_mu_without_its_parent_is_taken() {
     // a hinge's mu is its thrust bearing's and needs no parent
     let mut d = json::loads(&text).unwrap();
     *at(&mut d, &["bodies", "1", "kind"]) = Json::Str("hinge".into());
-    *at(&mut d, &["tendons", "joints", "0", "radius"]) = Json::Float(0.005);
+    *at(&mut d, &["joints", "0", "radius"]) = Json::Float(0.005);
     let t = json::dumps(&d, &DumpOptions::compact());
     Scene::parse(&t, None).unwrap().validate().unwrap();
 }
@@ -1807,8 +1810,16 @@ fn the_loop_fuzz_seed_passes_at_the_loops_bound() {
         (bound, false),
         "the seed's pins and slots"
     );
-    // a fixed body on the world, for the no-chain refusal's edit
-    assert!(s.bodies.iter().any(|b| b.name == "Frame"));
+    // a fixed body on the world, for the no-chain refusal's edit.  Rung AN.6: `involve migrate`
+    // dropped the seed's stay (a cord from Frame to Frame) and with it Frame, a bare fixed body
+    // only the stay named; Frame is put back in the fixture as `bodies[0]`, its index before, in
+    // the writer's form (the fuzz root's doc says "with a fixed body beside them", and the
+    // corpus inputs that choose the seed name its bodies by their index), which a version-19
+    // scene may hold with no cord
+    assert!(
+        s.bodies.iter().any(|b| b.name == "Frame"),
+        "loop_scene.json has no fixed body Frame on the world for the no-chain refusal's edit"
+    );
 }
 
 // -- the screw and the joint spring (rung X.2, 1.14.0) ------------------------------------------
@@ -3356,9 +3367,9 @@ fn a_joint_pins_numbers_are_held_to_their_bounds() {
 const BELT: &str = include_str!("fixtures/belt_scene.json");
 
 /// The path of [`BELT`]'s cord `c` (0 the belt, 1 the open cord).
-fn belt_cord(c: usize) -> [&'static str; 3] {
+fn belt_cord(c: usize) -> [&'static str; 2] {
     const C: [&str; 2] = ["0", "1"];
-    ["tendons", "cables", C[c]]
+    ["cords", C[c]]
 }
 
 /// [`BELT`] edited by `edit`, as text.
@@ -3438,7 +3449,7 @@ fn a_closed_cord_is_refused_by_name() {
     ] {
         let msg = refused_text(
             &belt_set(0, &["nodes", k, "type"], &format!("\"{t}\"")),
-            &format!("tendons.cables[0](belt).nodes[{k}]({body}).type"),
+            &format!("cords[0](belt).nodes[{k}]({body}).type"),
             CLOSED_TYPES,
         );
         assert!(msg.contains(&format!("{t:?} on a closed cord")), "{msg}");
@@ -3447,7 +3458,7 @@ fn a_closed_cord_is_refused_by_name() {
     // a runner on a closed cord: at its type, in the sleeve's words
     let msg = refused_text(
         &belt_set(0, &["nodes", "1", "type"], "\"runner\""),
-        "tendons.cables[0](belt).nodes[1](Frame).type",
+        "cords[0](belt).nodes[1](Frame).type",
         CLOSED_TYPES,
     );
     assert!(
@@ -3462,7 +3473,7 @@ fn a_closed_cord_is_refused_by_name() {
     ] {
         refused_text(
             &belt_set(0, &["nodes"], nodes),
-            "tendons.cables[0](belt).nodes",
+            "cords[0](belt).nodes",
             "a closed cord's route of at least two nodes",
         );
     }
@@ -3477,7 +3488,7 @@ fn a_closed_cord_is_refused_by_name() {
     ] {
         let msg = refused_text(
             &belt(edit),
-            "tendons.cables[0](belt).closed",
+            "cords[0](belt).closed",
             "a closed cord laid at a `pretension` (N) or a `slack` (m)",
         );
         assert!(msg.contains("`\"slack\": 0`"), "{msg}");
@@ -3493,7 +3504,7 @@ fn a_closed_cord_is_refused_by_name() {
             &["nodes", "1", "twist"],
             r#"{"radius": 0.01, "axis": [0, 0, 1], "turns": 1}"#,
         ),
-        "tendons.cables[0](belt).nodes[1](Frame).twist",
+        "cords[0](belt).nodes[1](Frame).twist",
         "no `twist` on a closed cord",
     );
     assert!(msg.contains("on a closed cord"), "{msg}");
@@ -3503,7 +3514,7 @@ fn a_closed_cord_is_refused_by_name() {
             &["nodes", "2", "bears_on"],
             r#"[{"cable": "cord", "node": 1}]"#,
         ),
-        "tendons.cables[0](belt).nodes[2](Large).bears_on",
+        "cords[0](belt).nodes[2](Large).bears_on",
         "no `bears_on` on a closed cord",
     );
     // named by another cord's bears_on: the sleeve's strings made a closed loop of three
@@ -3535,7 +3546,7 @@ fn a_closed_cord_is_refused_by_name() {
             let name = ["belt", "cord"][c];
             let msg = refused_text(
                 &belt_set(c, &["nodes", k, "teeth"], v),
-                &format!("tendons.cables[{c}]({name}).nodes[{k}]({body}).teeth"),
+                &format!("cords[{c}]({name}).nodes[{k}]({body}).teeth"),
                 "`teeth` on a 'wrap' only",
             );
             assert!(msg.contains(&format!("{v}, on a")), "{msg}");
@@ -3546,29 +3557,29 @@ fn a_closed_cord_is_refused_by_name() {
     for v in ["1", "\"yes\"", "[true]"] {
         refused_text(
             &belt_set(0, &["closed"], v),
-            "tendons.cables[0](belt).closed",
+            "cords[0](belt).closed",
             "true or false",
         );
         refused_text(
             &belt_set(0, &["nodes", "0", "teeth"], v),
-            "tendons.cables[0](belt).nodes[0](Small).teeth",
+            "cords[0](belt).nodes[0](Small).teeth",
             "true or false",
         );
     }
     refused_text(
         &belt_set(0, &["closed"], "null"),
-        "tendons.cables[0](belt).closed",
+        "cords[0](belt).closed",
         "the field left out for its default",
     );
     refused_text(
         &belt_set(0, &["nodes", "0", "teeth"], "null"),
-        "tendons.cables[0](belt).nodes[0](Small).teeth",
+        "cords[0](belt).nodes[0](Small).teeth",
         "the field left out for its default",
     );
     // a pretension for each segment counts the closed route's segments, one for each node
     refused_text(
         &belt_set(0, &["pretension"], "[10, 10]"),
-        "tendons.cables[0](belt).pretension",
+        "cords[0](belt).pretension",
         "a tension for each of the route's 3 segments",
     );
 }
@@ -3591,6 +3602,20 @@ const PART: [&str; 2] = ["bodies", "5"];
 /// [`JOINTS`] edited by `edit`, as text.
 fn joints(edit: impl FnOnce(&mut Json)) -> String {
     let mut d = json::loads(JOINTS).unwrap();
+    edit(&mut d);
+    json::dumps(&d, &DumpOptions::compact())
+}
+
+/// [`JOINTS`]'s old written form (rung AN.6: the fixture is version 19
+/// since `involve migrate` rewrote it, and version 19 has one mode and no
+/// particle field, refusing `density` and `solver.mode` by name as it
+/// reads), edited by `edit`, as text: what the old reader read of the
+/// fixture at 1.27.0, `tendons` its section and `solver.mode` the tendon
+/// mode's, for the refusals and reads of the old reader's particle solver
+/// (a mass from a density, a joint of more than one coordinate with no
+/// `tendons` section, the particle solver's free body).
+fn old_joints(edit: impl FnOnce(&mut Json)) -> String {
+    let mut d = common::old_doc(&json::loads(JOINTS).unwrap());
     edit(&mut d);
     json::dumps(&d, &DumpOptions::compact())
 }
@@ -3800,9 +3825,10 @@ fn each_joint_of_more_than_one_coordinate_is_read_and_refused_by_name() {
             &format!("bodies[{}]({name}).inertia", path[1]),
             &format!("a {kind} body turns with it"),
         );
-        // a mass from a density is no mass given
+        // a mass from a density is no mass given (the old reader's rule: version 19 refuses the
+        // `density` itself as the particle solver's, so the old form is broken, rung AN.6)
         refused_text(
-            &joints(|d| {
+            &old_joints(|d| {
                 without(at(d, &path), "mass");
                 *at(d, &under(&path, &["density"])) = j("1000");
             }),
@@ -3858,13 +3884,14 @@ fn each_joint_of_more_than_one_coordinate_is_read_and_refused_by_name() {
         assert!(msg.contains(" on a "), "{msg}");
     }
     // a ball, a cylindrical joint and a universal in a scene with no tendons section (the
-    // particle solver's free body reads there as it did)
+    // particle solver's free body reads there as it did): the old reader's rule, on the old
+    // form (rung AN.6: version 19 has no such scene, one mode and no `solver.mode`)
     for (path, name, kind) in [
         (CROSS, "Cross", "universal"),
         (SOCKET, "Socket", "ball"),
         (SHAFT, "Shaft", "cylindrical"),
     ] {
-        let text = joints(|d| {
+        let text = old_joints(|d| {
             without(d, "tendons");
             *at(d, &["solver", "mode"]) = j("\"dynamic\"");
             let Json::Array(bodies) = at(d, &["bodies"]) else {
@@ -3898,30 +3925,30 @@ fn each_joint_of_more_than_one_coordinate_is_read_and_refused_by_name() {
     // a coupling, a law and a joint spring on a ball (each the one coordinate's)
     refused_text(
         &joints_set(
-            &["tendons"],
+            &[],
             "couplings",
             r#"[{"name": "gear", "body_a": "Lid", "body_b": "Socket", "ratio": 1}]"#,
         ),
-        "tendons.couplings[0](gear).body_b",
+        "couplings[0](gear).body_b",
         "\"Socket\", a ball (three coordinates, not one)",
     );
     refused_text(
         &joints_set(
-            &["tendons"],
+            &[],
             "laws",
             r#"[{"name": "cam", "body_a": "Shaft", "body_b": "Lid", "sense": ">=",
                  "profile": [[0, 0], [1, 1]]}]"#,
         ),
-        "tendons.laws[0](cam).body_a",
+        "laws[0](cam).body_a",
         "\"Shaft\", a cylindrical joint (two coordinates, not one)",
     );
     refused_text(
         &joints_set(
-            &["tendons"],
+            &[],
             "springs",
             r#"[{"name": "torsion", "joint": "Cross", "stiffness": 0.1}]"#,
         ),
-        "tendons.springs[0](torsion).joint",
+        "springs[0](torsion).joint",
         "the name of a body with one joint coordinate",
     );
 }
@@ -3938,7 +3965,7 @@ fn a_balls_damping_is_read_and_refused_on_any_other_kind_by_name() {
     use involve_scene::validate::JOINT_DAMPING;
     let with_damping = |body: &str, c: &str| {
         joints_set(
-            &["tendons"],
+            &[],
             "joints",
             &format!(r#"[{{"body": "{body}", "damping": {c}}}]"#),
         )
@@ -3953,12 +3980,8 @@ fn a_balls_damping_is_read_and_refused_on_any_other_kind_by_name() {
     let again = Scene::parse(&once, None).unwrap();
     assert_eq!(again.old_json(), once, "a fixed point");
     assert_eq!(again.tendons, s.tendons);
-    // left out, none: JOINTS itself has no tendons.joints entry, and a ball's entry without it
-    let s = Scene::parse(
-        &joints_set(&["tendons"], "joints", r#"[{"body": "Socket"}]"#),
-        None,
-    )
-    .unwrap();
+    // left out, none: JOINTS itself has no `joints` entry, and a ball's entry without it
+    let s = Scene::parse(&joints_set(&[], "joints", r#"[{"body": "Socket"}]"#), None).unwrap();
     assert_eq!(s.tendons.as_ref().unwrap().joints[0].damping, None);
     for (name, kind) in [
         ("Cross", "universal"),
@@ -3969,7 +3992,7 @@ fn a_balls_damping_is_read_and_refused_on_any_other_kind_by_name() {
     ] {
         let msg = refused_text(
             &with_damping(name, "0.01"),
-            &format!("tendons.joints[0]({name}).damping"),
+            &format!("joints[0]({name}).damping"),
             "no damping: a ball's turn only",
         );
         assert!(
@@ -3981,7 +4004,7 @@ fn a_balls_damping_is_read_and_refused_on_any_other_kind_by_name() {
     for c in [-1e-3, JOINT_DAMPING.hi * 2.0] {
         let msg = refused_text(
             &with_damping("Socket", &c.to_string()),
-            "tendons.joints[0](Socket).damping",
+            "joints[0](Socket).damping",
             &JOINT_DAMPING.expected(),
         );
         assert!(msg.contains(&c.to_string()), "{msg}");
@@ -3997,9 +4020,11 @@ fn a_balls_damping_is_read_and_refused_on_any_other_kind_by_name() {
 #[test]
 fn the_particle_solvers_free_body_reads_as_it_did() {
     // JOINTS made a particle scene: no tendons, the dynamic mode, every body but the free part
-    // fixed with its joint's fields taken out, no drive
+    // fixed with its joint's fields taken out, no drive.  Rung AN.6: on JOINTS' old form, read
+    // by the old reader (version 19 has no particle solver, so no such scene), which is what
+    // this test holds: the scenes 1.18.0 read still read as it read them
     let particle = |edit: &dyn Fn(&mut Json)| {
-        joints(|d| {
+        old_joints(|d| {
             without(d, "tendons");
             *at(d, &["solver", "mode"]) = j("\"dynamic\"");
             let Json::Array(bodies) = at(d, &["bodies"]) else {
@@ -4070,9 +4095,9 @@ fn the_joints_numbers_are_held_to_their_bounds() {
 const FORCES: &str = include_str!("fixtures/forces_scene.json");
 
 /// The path of [`FORCES`]' force law `i`.
-fn force_at(i: usize) -> [&'static str; 3] {
+fn force_at(i: usize) -> [&'static str; 2] {
     const I: [&str; 5] = ["0", "1", "2", "3", "4"];
-    ["tendons", "forces", I[i]]
+    ["forces", I[i]]
 }
 
 /// [`FORCES`] edited by `edit`, as text.
@@ -4202,7 +4227,7 @@ fn the_force_laws_pass_read_typed() {
     reason = "the table of refusals, one row a case, read down"
 )]
 fn a_force_law_is_refused_by_name() {
-    let at_f = |i: usize, name: &str, k: &str| format!("tendons.forces[{i}]({name}).{k}");
+    let at_f = |i: usize, name: &str, k: &str| format!("forces[{i}]({name}).{k}");
     // a magnet with F0 and table both, and with neither
     refused_text(
         &forces_set(0, "table", "[[0, 8], [0.002, 0]]"),
@@ -4243,13 +4268,13 @@ fn a_force_law_is_refused_by_name() {
     // a table's gaps that do not increase from 0: its first gap not 0, a gap twice, a gap falling
     let msg = refused_text(
         &forces_set(1, "table", "[[0.0005, 8], [0.001, 4], [0.006, 0]]"),
-        "tendons.forces[1](latch).table[0][0]",
+        "forces[1](latch).table[0][0]",
         "a first gap of 0 (the table starts at contact)",
     );
     assert!(msg.contains("found 0.0005"), "{msg}");
     let msg = refused_text(
         &forces_set(1, "table", "[[0, 8], [0.001, 4], [0.001, 1], [0.006, 0]]"),
-        "tendons.forces[1](latch).table[2][0]",
+        "forces[1](latch).table[2][0]",
         "gaps strictly increasing down the table",
     );
     assert!(
@@ -4258,37 +4283,37 @@ fn a_force_law_is_refused_by_name() {
     );
     refused_text(
         &forces_set(1, "table", "[[0, 8], [0.003, 4], [0.001, 1], [0.006, 0]]"),
-        "tendons.forces[1](latch).table[2][0]",
+        "forces[1](latch).table[2][0]",
         "gaps strictly increasing down the table",
     );
     // its forces rising, or negative
     let msg = refused_text(
         &forces_set(1, "table", "[[0, 8], [0.001, 4], [0.003, 5], [0.006, 0]]"),
-        "tendons.forces[1](latch).table[2][1]",
+        "forces[1](latch).table[2][1]",
         "forces never rising down the table",
     );
     assert!(msg.contains("force 5 after the row before's 4"), "{msg}");
     refused_text(
         &forces_set(1, "table", "[[0, 8], [0.001, 4], [0.003, -1], [0.006, 0]]"),
-        "tendons.forces[1](latch).table[2][1]",
+        "forces[1](latch).table[2][1]",
         &involve_scene::validate::MAGNET_FORCE.expected(),
     );
     // its last force not 0 (a pull past the table), and a last force below 0 (the bound first)
     let msg = refused_text(
         &forces_set(1, "table", "[[0, 8], [0.001, 4], [0.006, 0.5]]"),
-        "tendons.forces[1](latch).table[2][1]",
+        "forces[1](latch).table[2][1]",
         "a last force of 0 (the pull meets the zero past the table)",
     );
     assert!(msg.contains("found 0.5"), "{msg}");
     refused_text(
         &forces_set(1, "table", "[[0, 8], [0.006, -0.5]]"),
-        "tendons.forces[1](latch).table[1][1]",
+        "forces[1](latch).table[1][1]",
         &involve_scene::validate::MAGNET_FORCE.expected(),
     );
     // a row of three numbers, a table that is no list, one row (FORCE_TABLE_ROWS)
     refused_text(
         &forces_set(1, "table", "[[0, 8, 1], [0.006, 0]]"),
-        "tendons.forces[1](latch).table[0]",
+        "forces[1](latch).table[0]",
         "a row [gap, force]: two numbers",
     );
     refused_text(
@@ -4404,7 +4429,7 @@ fn a_force_law_is_refused_by_name() {
     );
     refused_text(
         &forces_set(2, "name", "\"catch\""),
-        "tendons.forces[2](catch).name",
+        "forces[2](catch).name",
         "a name unique among the force laws",
     );
     refused_text(
@@ -4414,8 +4439,8 @@ fn a_force_law_is_refused_by_name() {
     );
     // the list itself: no list
     refused_text(
-        &forces(|d| *at(d, &["tendons", "forces"]) = j("{}")),
-        "tendons.forces",
+        &forces(|d| *at(d, &["forces"]) = j("{}")),
+        "forces",
         "a list of force laws",
     );
 }
@@ -4440,7 +4465,7 @@ fn the_force_laws_numbers_are_held_to_their_bounds() {
             .and_then(|s| s.validate())
             .unwrap_or_else(|e| panic!("{e}"));
     };
-    let at_f = |i: usize, name: &str, k: &str| format!("tendons.forces[{i}]({name}).{k}");
+    let at_f = |i: usize, name: &str, k: &str| format!("forces[{i}]({name}).{k}");
     // the closed magnet: F0 to MAGNET_FORCE's top, g0 at both of MAGNET_GAP's edges
     reads(&forces_set(0, "F0", &written(MAGNET_FORCE.hi)));
     refused_text(
@@ -4488,7 +4513,7 @@ fn the_force_laws_numbers_are_held_to_their_bounds() {
             "table",
             &format!("[[0, {}], [0.006, 0]]", written(MAGNET_FORCE.hi * 2.0)),
         ),
-        "tendons.forces[1](latch).table[0][1]",
+        "forces[1](latch).table[0][1]",
         &MAGNET_FORCE.expected(),
     );
     refused_text(
@@ -4497,7 +4522,7 @@ fn the_force_laws_numbers_are_held_to_their_bounds() {
             "table",
             &format!("[[0, 8], [{}, 0]]", written(LENGTH.hi * 2.0)),
         ),
-        "tendons.forces[1](latch).table[1][0]",
+        "forces[1](latch).table[1][0]",
         &LENGTH.expected(),
     );
     // the damper's and the bumpers' numbers
@@ -4530,12 +4555,12 @@ fn the_force_laws_numbers_are_held_to_their_bounds() {
     let far = written(LENGTH.hi * 2.0);
     refused_text(
         &forces_set(2, "point_b", &format!("[0, 0, {far}]")),
-        "tendons.forces[2](air).point_b[2]",
+        "forces[2](air).point_b[2]",
         &LENGTH.expected(),
     );
     refused_text(
         &forces_set(0, "point_a", &format!("[{far}, 0, 0]")),
-        "tendons.forces[0](catch).point_a[0]",
+        "forces[0](catch).point_a[0]",
         &LENGTH.expected(),
     );
 }

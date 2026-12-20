@@ -15,7 +15,11 @@
 //! end.  Each is one edit of a committed scene here, refused at its field
 //! with its own words and an adjustment, and each is in
 //! `fuzz/corpus/scene_json`, so the fuzzer starts from every refusal
-//! (`INVOLVE_WRITE_CORPUS=1` writes a missing one).  The two the reader's
+//! (`INVOLVE_WRITE_CORPUS=1` writes a missing one).  Since rung AN.6 the
+//! committed scenes but `every_field.json` are version 19 (`involve
+//! migrate` rewrote them), each case's edits in the new layout; the corpus
+//! keeps their 1.27.0 seeds in the old layout, which the fuzz root reads
+//! too, matched by the refusal they reach (`in_corpus`).  The two the reader's
 //! text cannot reach (a scene file that does not exist, a file that is not
 //! UTF-8) are `Scene::load`'s, held here to the same form on files.
 
@@ -26,6 +30,8 @@
     reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
 )]
 
+mod common;
+use common::{corpus_name, in_corpus, scene_json_corpus};
 use std::path::PathBuf;
 
 use involve_scene::Scene;
@@ -93,21 +99,21 @@ const CASES: &[Case] = &[
     Case {
         what: "a runner's guide not a name",
         base: RUNNER,
-        edits: &[("tendons/cables/0/nodes/1/guide", Some("1"))],
+        edits: &[("cords/0/nodes/1/guide", Some("1"))],
         expected: "the name of a cylinder guide of body Core",
     },
     Case {
         what: "a bears_on at a negative node",
         base: SLEEVE,
-        edits: &[("tendons/cables/0/nodes/0/twist/bears_on/0/node", Some("-1"))],
+        edits: &[("cords/0/nodes/0/twist/bears_on/0/node", Some("-1"))],
         expected: "the node's index in the cord's route, from 0",
     },
     Case {
         what: "a bears_on on another cord's end",
         base: SLEEVE,
         edits: &[
-            ("tendons/cables/1/nodes/0/body", Some("\"Core\"")),
-            ("tendons/cables/0/nodes/0/twist/bears_on/0/node", Some("0")),
+            ("cords/1/nodes/0/body", Some("\"Core\"")),
+            ("cords/0/nodes/0/twist/bears_on/0/node", Some("0")),
         ],
         expected: "a via or a wrap",
     },
@@ -120,20 +126,20 @@ const CASES: &[Case] = &[
     Case {
         what: "a joint spring's negative stiffness",
         base: TORSION,
-        edits: &[("tendons/springs/0/stiffness", Some("-1"))],
+        edits: &[("springs/0/stiffness", Some("-1"))],
         expected: "a stiffness >= 0",
     },
     Case {
         what: "a spring's negative damping",
         base: SPRING,
-        edits: &[("tendons/springs/0/damping", Some("-1"))],
+        edits: &[("springs/0/damping", Some("-1"))],
         expected: "a damping coefficient >= 0",
     },
     Case {
         what: "two springs of one name",
         base: SPRING,
         edits: &[(
-            "tendons/springs/1",
+            "springs/1",
             Some(
                 r#"{"name": "spring", "body_a": "Weight", "point_a": [0, 0, 0], "point_b": [0, 0, 0], "stiffness": 50}"#,
             ),
@@ -143,27 +149,27 @@ const CASES: &[Case] = &[
     Case {
         what: "a rack's pitch radius of 0",
         base: COUPLING,
-        edits: &[("tendons/couplings/0/pitch_radius_a", Some("0"))],
+        edits: &[("couplings/0/pitch_radius_a", Some("0"))],
         expected: "a pitch radius > 0 (m), finite",
     },
     Case {
         what: "a rack with no pitch radius",
         base: COUPLING,
-        edits: &[("tendons/couplings/0/pitch_radius_a", None)],
+        edits: &[("couplings/0/pitch_radius_a", None)],
         expected: "the hinge's pitch radius (m)",
     },
     Case {
         what: "a pitch radius on two slides",
         base: COUPLING,
-        edits: &[("bodies/2/kind", Some("\"slide\""))],
+        edits: &[("bodies/0/kind", Some("\"slide\""))],
         expected: "a pitch radius on a hinge only",
     },
     Case {
         what: "a pitch radius beside a ratio on two slides",
         base: COUPLING,
         edits: &[
-            ("bodies/2/kind", Some("\"slide\"")),
-            ("tendons/couplings/0/ratio", Some("0.5")),
+            ("bodies/0/kind", Some("\"slide\"")),
+            ("couplings/0/ratio", Some("0.5")),
         ],
         expected: "a pitch radius on a hinge only",
     },
@@ -171,8 +177,8 @@ const CASES: &[Case] = &[
         what: "two slides with no ratio",
         base: COUPLING,
         edits: &[
-            ("bodies/2/kind", Some("\"slide\"")),
-            ("tendons/couplings/0/pitch_radius_a", None),
+            ("bodies/0/kind", Some("\"slide\"")),
+            ("couplings/0/pitch_radius_a", None),
         ],
         expected: "a ratio (q_b per q_a) on two slides",
     },
@@ -180,12 +186,12 @@ const CASES: &[Case] = &[
         what: "two hinges with neither ratio nor pitch radii",
         base: COUPLING,
         edits: &[
-            ("bodies/3/kind", Some("\"hinge\"")),
+            ("bodies/1/kind", Some("\"hinge\"")),
             (
-                "bodies/3/inertia",
+                "bodies/1/inertia",
                 Some("[[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]"),
             ),
-            ("tendons/couplings/0/pitch_radius_a", None),
+            ("couplings/0/pitch_radius_a", None),
         ],
         expected: "a ratio (q_b per q_a), or both pitch radii, on two hinges",
     },
@@ -193,9 +199,9 @@ const CASES: &[Case] = &[
         what: "two hinges with one pitch radius",
         base: COUPLING,
         edits: &[
-            ("bodies/3/kind", Some("\"hinge\"")),
+            ("bodies/1/kind", Some("\"hinge\"")),
             (
-                "bodies/3/inertia",
+                "bodies/1/inertia",
                 Some("[[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]"),
             ),
         ],
@@ -205,13 +211,13 @@ const CASES: &[Case] = &[
         what: "two hinges with body_b's pitch radius alone",
         base: COUPLING,
         edits: &[
-            ("bodies/3/kind", Some("\"hinge\"")),
+            ("bodies/1/kind", Some("\"hinge\"")),
             (
-                "bodies/3/inertia",
+                "bodies/1/inertia",
                 Some("[[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]"),
             ),
-            ("tendons/couplings/0/pitch_radius_a", None),
-            ("tendons/couplings/0/pitch_radius_b", Some("0.02")),
+            ("couplings/0/pitch_radius_a", None),
+            ("couplings/0/pitch_radius_b", Some("0.02")),
         ],
         expected: "both pitch radii on two hinges",
     },
@@ -219,7 +225,7 @@ const CASES: &[Case] = &[
         what: "two couplings of one name",
         base: COUPLING,
         edits: &[(
-            "tendons/couplings/1",
+            "couplings/1",
             Some(
                 r#"{"name": "rack", "body_a": "Pinion", "body_b": "Load", "pitch_radius_a": 0.01}"#,
             ),
@@ -229,29 +235,31 @@ const CASES: &[Case] = &[
     Case {
         what: "a law with no profile",
         base: LAW,
-        edits: &[("tendons/laws/0/profile", None)],
+        edits: &[("laws/0/profile", None)],
         expected: "the law's table, rows [q_a, f], two or more",
     },
     Case {
         what: "a magnet's gap scale of 0",
         base: MAGNET,
-        edits: &[("tendons/forces/0/g0", Some("0"))],
+        edits: &[("forces/0/g0", Some("0"))],
         expected: "a gap scale > 0 (m)",
     },
     Case {
         what: "a bumper with no stiffness",
         base: BUMPER,
-        edits: &[("tendons/forces/0/stiffness", None)],
+        edits: &[("forces/0/stiffness", None)],
         expected: "a bumper's stiffness > 0 (N/m)",
     },
     // rung AN.4 (2.0.0's item 3): a scene with no cable reads (`a_cordless_scene_reads_and_is_in_the_
     // corpus`); until then this case, `tendons.cables` emptied on COUPLING, was refused "a tendons
     // section with at least one cable".  What is refused now is bodies alone: the lid's stay and
-    // its spring taken off, nothing driving it
+    // its spring taken off, nothing driving it.  Rung AN.6: `involve migrate` dropped the lid's
+    // stay (a cord on the frame and its anchor, both fixed to the world) and the two bodies with
+    // it, so the version-19 scene's spring is the one element to take off
     Case {
         what: "a tendon scene of bodies alone, no cable, drive or element",
         base: SWING,
-        edits: &[("tendons/cables", Some("[]")), ("tendons/springs", None)],
+        edits: &[("springs", None)],
         expected: "a cord, a drive or another element",
     },
     Case {
@@ -338,22 +346,16 @@ fn text(c: &Case) -> String {
     json::dumps(&doc, &DumpOptions::scene())
 }
 
-/// A corpus file's name for `text`: its SHA-256's first 40 hex digits, as
-/// `strict.rs`, `looks.rs` and `shapes.rs` name their own.
-fn corpus_name(text: &str) -> String {
-    let mut h = involve_testkit::Sha256::default();
-    h.update(text.as_bytes());
-    h.hex()[..40].to_string()
-}
-
 /// Each case is refused at a field by its rule's own words, with an
 /// adjustment appended after the unchanged prefix, and its scene is in the
-/// scene reader's fuzz corpus.
+/// scene reader's fuzz corpus: the case's text itself, or (rung AN.6, a
+/// base rewritten as version 19) a seed refused at the same field, named
+/// in the new layout, by the same rule ([`in_corpus`]).
 #[test]
 fn each_rule_no_mutation_reaches_is_refused_with_an_adjustment_and_in_the_corpus() {
     let write = std::env::var_os("INVOLVE_WRITE_CORPUS").is_some();
-    let corpus = root().join("fuzz/corpus/scene_json");
     let mut wrong = Vec::new();
+    let mut by_rule = 0;
     for c in CASES {
         let t = text(c);
         let r = Scene::parse(&t, None).and_then(|s| s.validate().map(|()| s));
@@ -374,21 +376,20 @@ fn each_rule_no_mutation_reaches_is_refused_with_an_adjustment_and_in_the_corpus
         } else {
             println!("{}: {e}", c.what);
         }
-        let p = corpus.join(corpus_name(&t));
-        if write && !p.exists() {
-            std::fs::write(&p, &t).unwrap();
-        }
-        if std::fs::read_to_string(&p).unwrap_or_default() != t {
-            wrong.push(format!(
-                "{}: not in {} (INVOLVE_WRITE_CORPUS=1 writes it)",
-                c.what,
-                p.display()
-            ));
+        let exact = scene_json_corpus().join(corpus_name(&t)).is_file();
+        match in_corpus(
+            &t,
+            write,
+            |seed| matches!(seed, Err((field, words)) if *field == e.field && words.starts_with(c.expected)),
+        ) {
+            Ok(()) => by_rule += usize::from(!exact),
+            Err(why) => wrong.push(format!("{}: {why}", c.what)),
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     println!(
-        "{} rules, each refused with its adjustment and in the corpus",
+        "{} rules, each refused with its adjustment and in the corpus ({by_rule} by a seed of \
+         its base's old text refused at the same field by the same rule)",
         CASES.len()
     );
 }
@@ -399,11 +400,16 @@ fn each_rule_no_mutation_reaches_is_refused_with_an_adjustment_and_in_the_corpus
 /// coupling case this file once refused with its cables emptied, as text,
 /// each read and valid with no cord, and each a seed of the scene reader's
 /// fuzz corpus (`INVOLVE_WRITE_CORPUS=1` writes a missing one), so the
-/// fuzzer starts from a cordless scene.
+/// fuzzer starts from a cordless scene.  Rung AN.6: the three are version
+/// 19 now (`involve migrate` rewrote the cases, and dropped the coupling
+/// case's stay, its frame and its anchor, so the case itself has no cord);
+/// the corpus's seeds are their 1.27.0 texts, found by what they read as
+/// ([`in_corpus`]): a cordless scene the old reader read, valid, whose
+/// elements (`tendons`, the step's settings with them), drives and
+/// scenario are the case's.
 #[test]
 fn a_cordless_scene_reads_and_is_in_the_corpus() {
     let write = std::env::var_os("INVOLVE_WRITE_CORPUS").is_some();
-    let corpus = root().join("fuzz/corpus/scene_json");
     let mut texts: Vec<(String, String)> = [
         case_scene!("cordless_driven_arm"),
         case_scene!("cordless_spring_pendulum"),
@@ -421,7 +427,7 @@ fn a_cordless_scene_reads_and_is_in_the_corpus() {
         text(&Case {
             what: "",
             base: COUPLING,
-            edits: &[("tendons/cables", Some("[]"))],
+            edits: &[("cords", Some("[]"))],
             expected: "",
         }),
     ));
@@ -432,16 +438,15 @@ fn a_cordless_scene_reads_and_is_in_the_corpus() {
             s.tendons.as_ref().is_some_and(|x| x.cables.is_empty()),
             "{what}: no cord"
         );
-        let p = corpus.join(corpus_name(t));
-        if write && !p.exists() {
-            std::fs::write(&p, t).unwrap();
+        let seeded = |r: &Result<Scene, (String, String)>| {
+            matches!(r, Ok(o) if o.read_version != involve_scene::FORMAT_VERSION
+                && o.tendons == s.tendons
+                && o.drives == s.drives
+                && o.scenario == s.scenario)
+        };
+        if let Err(why) = in_corpus(t, write, seeded) {
+            panic!("{what}: {why}");
         }
-        assert_eq!(
-            std::fs::read_to_string(&p).unwrap_or_default(),
-            *t,
-            "{what}: not in {} (INVOLVE_WRITE_CORPUS=1 writes it)",
-            p.display()
-        );
     }
 }
 

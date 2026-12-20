@@ -8,6 +8,12 @@
 //! which builds it and reads the containers).  The probes of each bound and each required field, refused
 //! by both the schema and the reader, are `crate::format`'s unit tests
 //! (they splice the every-field scene those tests build).
+//!
+//! Rung AN.6 rewrote the committed scenes as version 19, while the schema
+//! is still the old layout's (the format's table names it until rung AN.7
+//! regenerates both): a version-19 scene is held to the schema through the
+//! old written form it means (`Scene::legacy_doc`), the document the old
+//! reader reads and the schema was written for.
 
 #![allow(
     clippy::unwrap_used,
@@ -291,7 +297,10 @@ fn scenes(dirs: &[PathBuf]) -> Vec<PathBuf> {
 /// Every committed scene the reader takes (read and validated), the schema
 /// takes; the count of each folder's, and of the scenes the reader refuses
 /// (a ladder's waiting case, a fixture of a refusal) with the schema's
-/// verdict on them, printed.
+/// verdict on them, printed.  Rung AN.6: a version-19 scene the reader
+/// takes is held through its old written form (`Scene::legacy_doc`), the
+/// layout the schema describes until rung AN.7; one it refuses, by its own
+/// text.
 #[test]
 fn every_committed_scene_the_reader_takes_validates() {
     let s = the_schema();
@@ -315,8 +324,15 @@ fn every_committed_scene_the_reader_takes_validates() {
                 refused += 1;
                 continue;
             };
-            let read = Scene::from_json(&doc, Some(p.clone())).and_then(|x| x.validate());
-            let verdict = validate(&s, &doc);
+            let scene = Scene::from_json(&doc, Some(p.clone()));
+            let read = scene
+                .as_ref()
+                .map_err(Clone::clone)
+                .and_then(Scene::validate);
+            let verdict = match &scene {
+                Ok(x) if read.is_ok() => validate(&s, &x.legacy_doc()),
+                _ => validate(&s, &doc),
+            };
             if read.is_ok() {
                 taken += 1;
                 if let Err(b) = verdict {
@@ -427,7 +443,12 @@ fn at_mut<'a>(doc: &'a mut Json, steps: &[Step]) -> &'a mut Json {
 /// `"involve_scene": true`, which the reader takes and `involve check`
 /// runs).  The every-field scene's probe (`crate::format`'s
 /// `the_schema_refuses_no_value_the_reader_takes`) reaches each field once;
-/// this one reaches them in the contexts the examples give.
+/// this one reaches them in the contexts the examples give.  Rung AN.6: the
+/// examples are version 19, and the schema the old layout's until rung
+/// AN.7, so each example is probed in its old written form
+/// (`common::old_doc`, `Scene::legacy_doc`: the old layout, every field
+/// the old writer writes given), read by the old reader as the schema's
+/// layout is.
 #[test]
 fn no_form_the_reader_takes_in_a_docs_example_is_refused() {
     let s = the_schema();
@@ -438,7 +459,7 @@ fn no_form_the_reader_takes_in_a_docs_example_is_refused() {
     let (mut probes, mut taken, mut by_both, mut by_reader) = (0, 0, 0, 0);
     let mut stricter = Vec::new();
     for p in &files {
-        let doc = loads(&std::fs::read_to_string(p).unwrap()).unwrap();
+        let doc = common::old_doc(&loads(&std::fs::read_to_string(p).unwrap()).unwrap());
         let mut paths = Vec::new();
         key_paths(&doc, &mut Vec::new(), &mut paths);
         for steps in &paths {
