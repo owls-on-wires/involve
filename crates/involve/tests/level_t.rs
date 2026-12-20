@@ -747,16 +747,18 @@ fn t_1_format() {
     };
     let src = read_json(&scene);
     let sc = involve_scene::Scene::load(&scene).expect("the tackle loads");
-    let text = sc.to_json();
+    // the old writer's text (rung AN.5: `Scene::to_json` writes version 19's layout, and this
+    // test is the Python T.1's, of the format it wrote)
+    let old =
+        |s: &involve_scene::Scene| involve_scene::legacy::written(s).expect("read as version 3");
+    let text = old(&sc);
     let d = loads(&text).expect("written JSON");
     assert_eq!(num(path(&d, &["involve_scene"])), 3.0);
     assert!(
         json_eq(path(&d, &["tendons"]), path(&src, &["tendons"])),
         "tendons written as read"
     );
-    let again = involve_scene::Scene::parse(&text, Some(scene.clone()))
-        .expect("reads back")
-        .to_json();
+    let again = old(&involve_scene::Scene::parse(&text, Some(scene.clone())).expect("reads back"));
     assert!(
         json_eq(&loads(&again).unwrap(), &d),
         "written again, the same"
@@ -766,7 +768,7 @@ fn t_1_format() {
         None,
     )
     .expect("a plain scene");
-    let d0 = loads(&plain.to_json()).unwrap();
+    let d0 = loads(&old(&plain)).unwrap();
     assert_eq!(num(path(&d0, &["involve_scene"])), 2.0);
     assert!(d0.get("tendons").is_none());
     let bad: [(&str, Edit); 3] = [

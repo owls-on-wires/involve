@@ -767,10 +767,12 @@ fn the_solver_and_the_outputs_read_no_size_or_colour() {
         std::fs::write(d.join(dir).join("scene.json"), t).unwrap();
     }
     // the two scenes as Involve writes them: 5 and 4
+    // (the old writer's choice, `legacy::version`, since rung AN.5 made the writer write one)
     let version = |dir: &str| {
-        involve_scene::Scene::load(d.join(dir).join("scene.json"))
-            .unwrap()
-            .version()
+        involve_scene::legacy::version(
+            &involve_scene::Scene::load(d.join(dir).join("scene.json")).unwrap(),
+        )
+        .unwrap()
     };
     assert_eq!(
         (version("sized"), version("plain")),
