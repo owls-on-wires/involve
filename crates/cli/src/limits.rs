@@ -1308,15 +1308,21 @@ pub const SCALE_FRAME_HEAP: usize = 339;
 /// most [`SCALE_HEAP_UNDER`] less [`SCALE_MARGIN`] of it.
 pub const SCALE_CHAIN_LARGEST: usize = 5632;
 /// The chain's peak heap at [`SCALE_CHAIN_LARGEST`] (bytes).
-pub const SCALE_CHAIN_HEAP: u64 = 3_653_946_308;
+pub const SCALE_CHAIN_HEAP: u64 = 3_647_507_442;
 /// The chain's instructions a step grow as N to this power.
 pub const SCALE_CHAIN_STEP: f64 = 2.275;
+// Rung AN.6 (attempt 4): 1.967 until then.  The stress rows of at4gb.csv
+// were re-measured on version 19's reader, which holds a scene in fewer
+// bytes (chain 5632: 1.8e-3 less); the rows beside them (4096, 6144) are
+// 1.25.0's, so the fit near the largest size is over two readers, and
+// the scale test's fit gives 1.9654 now.  The other families' fits moved
+// under EXPONENT_WITHIN.
 /// The chain's heap grows as N to this power near its largest size.
-pub const SCALE_CHAIN_HEAP_EXPONENT: f64 = 1.967;
+pub const SCALE_CHAIN_HEAP_EXPONENT: f64 = 1.965;
 /// The drum family's largest size (cords), as [`SCALE_CHAIN_LARGEST`].
 pub const SCALE_DRUM_LARGEST: usize = 2432;
 /// The drum's peak heap at [`SCALE_DRUM_LARGEST`] (bytes).
-pub const SCALE_DRUM_HEAP: u64 = 3_757_294_344;
+pub const SCALE_DRUM_HEAP: u64 = 3_751_180_763;
 /// The drum's instructions a step grow as N to this power.
 pub const SCALE_DRUM_STEP: f64 = 2.725;
 /// The drum's heap grows as N to this power near its largest size.
@@ -1325,7 +1331,7 @@ pub const SCALE_DRUM_HEAP_EXPONENT: f64 = 1.972;
 /// [`SCALE_CHAIN_LARGEST`].
 pub const SCALE_CONTACTS_LARGEST: usize = 2688;
 /// The contacts' peak heap at [`SCALE_CONTACTS_LARGEST`] (bytes).
-pub const SCALE_CONTACTS_HEAP: u64 = 3_801_746_623;
+pub const SCALE_CONTACTS_HEAP: u64 = 3_799_083_891;
 /// The contacts' instructions a step grow as N to this power.
 pub const SCALE_CONTACTS_STEP: f64 = 2.166;
 /// The contacts' heap grows as N to this power near their largest size.
@@ -1333,7 +1339,7 @@ pub const SCALE_CONTACTS_HEAP_EXPONENT: f64 = 1.986;
 /// The mesh family's largest size (facets), as [`SCALE_CHAIN_LARGEST`].
 pub const SCALE_MESH_LARGEST: usize = 2_490_368;
 /// The mesh's peak heap at [`SCALE_MESH_LARGEST`] (bytes).
-pub const SCALE_MESH_HEAP: u64 = 3_697_158_632;
+pub const SCALE_MESH_HEAP: u64 = 3_697_151_200;
 /// The mesh's instructions a step grow as N to this power.
 pub const SCALE_MESH_STEP: f64 = 0.018;
 /// The mesh's heap grows as N to this power near its largest size.

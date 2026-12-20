@@ -310,19 +310,19 @@ What this release measured of a scene's cost as it grows, not a bound it enforce
 | `frames` | 2 | frames | the frames each measured run wrote (one step: the start's frame and the step's); the heaps below are at this count |
 | `frame_heap` | 339 | bytes | the most heap a written frame added, a body a frame, measured on the chain family's runs that differ in their frames alone (tests/fixtures/scale/at4gb.csv's frames rows): a run's peak heap is about a family's heap at its size plus this times its bodies times its frames past `frames`, an estimate from the chain alone (the other families' frames rows are not measured); a long run's frames are capped by run.max_memory_default |
 | `chain_largest` | 5632 | pendulums | the most pendulums, each hinged to the frame and linked to the next by a cord, measured to run under heap_under less margin |
-| `chain_heap` | 3653946308 | bytes | the chain's peak heap at chain_largest |
+| `chain_heap` | 3647507442 | bytes | the chain's peak heap at chain_largest |
 | `chain_step_exponent` | 2.275 |  | the chain's instructions a step grow as N to this power (fitted over four sizes far below the largest, each doubling or quadrupling the last): twice the pendulums, this power of two times the time a step |
-| `chain_heap_exponent` | 1.967 |  | the chain's peak heap grows as N to this power near chain_largest (fitted over the sizes within a factor 4 of it) |
+| `chain_heap_exponent` | 1.965 |  | the chain's peak heap grows as N to this power near chain_largest (fitted over the sizes within a factor 4 of it) |
 | `drum_largest` | 2432 | cords | the most cords over one drum, each with its own weight, measured to run under heap_under less margin |
-| `drum_heap` | 3757294344 | bytes | the drum's peak heap at drum_largest |
+| `drum_heap` | 3751180763 | bytes | the drum's peak heap at drum_largest |
 | `drum_step_exponent` | 2.725 |  | the drum's instructions a step grow as N to this power (fitted over four sizes far below the largest, each doubling or quadrupling the last) |
 | `drum_heap_exponent` | 1.972 |  | the drum's peak heap grows as N to this power near drum_largest (fitted over the sizes within a factor 4 of it) |
 | `contacts_largest` | 2688 | contacts | the most pins seated on one face, each its own pair of bodies, measured to run under heap_under less margin |
-| `contacts_heap` | 3801746623 | bytes | the contacts' peak heap at contacts_largest |
+| `contacts_heap` | 3799083891 | bytes | the contacts' peak heap at contacts_largest |
 | `contacts_step_exponent` | 2.166 |  | the contacts' instructions a step grow as N to this power (fitted over four sizes far below the largest, each doubling or quadrupling the last) |
 | `contacts_heap_exponent` | 1.986 |  | the contacts' peak heap grows as N to this power near contacts_largest (fitted over the sizes within a factor 4 of it) |
 | `mesh_largest` | 2490368 | facets | the most facets of one mesh under one guide, read, indexed and checked at the start, measured to run under heap_under less margin (below mesh.faces_most, which memory meets first) |
-| `mesh_heap` | 3697158632 | bytes | the mesh's peak heap at mesh_largest |
+| `mesh_heap` | 3697151200 | bytes | the mesh's peak heap at mesh_largest |
 | `mesh_step_exponent` | 0.018 |  | the mesh's instructions a step grow as N to this power (fitted over four sizes far below the largest, each doubling or quadrupling the last): a step's mesh query does not grow with the facets |
 | `mesh_heap_exponent` | 0.948 |  | the mesh's peak heap grows as N to this power near mesh_largest (fitted over the sizes within a factor 4 of it) |
 

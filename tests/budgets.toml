@@ -502,44 +502,63 @@ fail_at_steps = 8310143
 # host-specific, so the stress test refuses by name on a CPU other than
 # `cpu`: another host needs its own baselines, since this one's margin is
 # untested there.
+#
+# Rung AN.6 (attempt 4) re-based all four on the release binary at
+# 39747755 (scalegen writing version 19), the owner's ruling after the
+# stress test's layout guard failed on chain (1.8e-3) and drum (1.6e-3).
+# Before (0c57e65d) and after, instructions and heap:
+#   chain    2211273062158  3653946308  ->  2218217571304  3647507442
+#   drum     9771890883628  3757294344  ->  9314205847467  3751180763
+#   contacts  274773613572  3801746623  ->   275937112148  3799083891
+#   mesh    14830467692641  3697158632  -> 14830454161532  3697151200
+# The heaps move by the reader's: on one stage `involve check` (no step)
+# on 1.27.0 with the old layout and on this binary with version 19
+# differs by exactly the runs' difference (chain 6,529,058 B, drum
+# 6,269,389 B), and the runs' instructions by the read's within 1e-4 of
+# the run (chain +5.6e8 run, +5.4e8 read; drum +3.1e8, +3.0e8).  The
+# drum's 4.7 % fewer instructions are not this rung's: 1.27.0's own run
+# on that stage counts 9313896609851, so the drop came between 0c57e65d
+# and 1.27.0 under a budget that fails only over; re-basing moves it down
+# so the budget guards the work done now (tests/fixtures/scale/at4gb.csv's
+# stress rows re-measured with them).
 # ---------------------------------------------------------------------
 
 [scale.chain]
 n = 5632
 frames = 2
-instructions = 2211273062158
-heap = 3653946308
+instructions = 2218217571304
+heap = 3647507442
 cpu = "12th Gen Intel(R) Core(TM) i7-12700K"
-baseline_date = "2026-12-16"
-baseline_commit = "0c57e65d"
+baseline_date = "2026-12-20"
+baseline_commit = "39747755"
 fail_over = 0.05
 
 [scale.drum]
 n = 2432
 frames = 2
-instructions = 9771890883628
-heap = 3757294344
+instructions = 9314205847467
+heap = 3751180763
 cpu = "12th Gen Intel(R) Core(TM) i7-12700K"
-baseline_date = "2026-12-16"
-baseline_commit = "0c57e65d"
+baseline_date = "2026-12-20"
+baseline_commit = "39747755"
 fail_over = 0.05
 
 [scale.contacts]
 n = 2688
 frames = 2
-instructions = 274773613572
-heap = 3801746623
+instructions = 275937112148
+heap = 3799083891
 cpu = "12th Gen Intel(R) Core(TM) i7-12700K"
-baseline_date = "2026-12-16"
-baseline_commit = "0c57e65d"
+baseline_date = "2026-12-20"
+baseline_commit = "39747755"
 fail_over = 0.05
 
 [scale.mesh]
 n = 2490368
 frames = 2
-instructions = 14830467692641
-heap = 3697158632
+instructions = 14830454161532
+heap = 3697151200
 cpu = "12th Gen Intel(R) Core(TM) i7-12700K"
-baseline_date = "2026-12-16"
-baseline_commit = "0c57e65d"
+baseline_date = "2026-12-20"
+baseline_commit = "39747755"
 fail_over = 0.05
