@@ -132,6 +132,7 @@ run_pair() {
 }
 export -f run_pair
 export out bin old_bin
+# shellcheck disable=SC2016 # $1 is the inner bash's, expanded there
 xargs -P "$jobs" -I{} bash -c 'run_pair "$1"' _ {} < "$out/scenes.txt"
 
 python3 -I - "$out" <<'PY'
