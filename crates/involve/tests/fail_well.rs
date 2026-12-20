@@ -24,6 +24,10 @@ use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
+// the reference scenes given to the binary as their in-memory migration (rung AN.6:
+// `common::current`, the run commands refusing the reference set's versions 1 to 18)
+mod common;
+
 const BIN: &str = env!("CARGO_BIN_EXE_involve");
 
 fn tmp(name: &str) -> PathBuf {
@@ -1248,7 +1252,7 @@ fn the_meshes_estimate_is_within_a_fifth_of_the_heaps_peak_on_mk2() {
         "cc: {}",
         String::from_utf8_lossy(&cc.stderr)
     );
-    let sc = root.join("L5/cycle/scene.json");
+    let sc = common::current(&root.join("L5/cycle/scene.json"));
     let o = run(
         &[&"run", &sc, &"--dry-run"],
         &[("LD_PRELOAD", so.to_str().unwrap())],
@@ -1288,7 +1292,7 @@ fn the_estimate_is_within_a_fifth_of_the_peak_on_cycles3() {
     let Some(root) = involve_testkit::reference("the estimate on L5/cycles3") else {
         return;
     };
-    let sc = root.join("L5/cycles3/scene.json");
+    let sc = common::current(&root.join("L5/cycles3/scene.json"));
     let o = run(&[&"run", &sc, &"--dry-run"], &[]);
     assert!(o.status.success(), "{}", stderr(&o));
     let text = String::from_utf8_lossy(&o.stdout).into_owned();
@@ -1342,6 +1346,11 @@ fn a_guide_far_off_a_coarse_mesh_is_not_resampled_past_the_cap() {
     // A is the scene's first body; its guides' list opens after its name
     let at = text.find("\"guides\": [").unwrap() + "\"guides\": [".len();
     let edited = format!("{}{guide},{}", &text[..at], &text[at..]);
+    // the edited reference scene written as version 19 (rung AN.6: the check command refuses
+    // the reference set's version; `Scene::to_json` keeps every element, the guide too)
+    let edited = involve_scene::Scene::parse(&edited, None)
+        .unwrap()
+        .to_json();
     let sc = d.join("scene.json");
     std::fs::write(&sc, edited).unwrap();
     let t0 = std::time::Instant::now();
