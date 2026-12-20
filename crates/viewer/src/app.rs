@@ -1406,7 +1406,12 @@ impl App {
         } else {
             None
         };
-        let doc = sc.doc();
+        // the old written form (rung AN.6): a scene read as version 19
+        // answers as the scene it was migrated from, so the response's
+        // `scenario` (its loads, stops and contacts) and a cord's diameter
+        // (from `tendons.cables`) are the same bytes (ground rule 4)
+        let legacy = sc.legacy_doc();
+        let doc: &Json = &legacy;
         let empty = Vec::new();
         let doc_bodies = match doc.get("bodies") {
             Some(Json::Array(a)) => a,

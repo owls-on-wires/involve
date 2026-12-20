@@ -221,6 +221,47 @@ pub(crate) fn read_current(d: &Json, path: Option<PathBuf>) -> Result<Scene, Sce
     Ok(s)
 }
 
+/// The input commands' gate (rung AN.6, decision 9): a document that says
+/// one of versions 1 to 18 is refused at `involve_scene`, naming every one
+/// of them, with the one remedy, `involve migrate FILE` (`file` as the
+/// command was given it).  A version neither reader takes is left to the
+/// reader, which refuses it naming both.  `involve migrate`, and the readers
+/// of a run's scene (the viewer, an `.isim`, the tests over `reference/`),
+/// read the earlier versions through [`crate::legacy`] instead.
+///
+/// # Errors
+///
+/// The document says an earlier version.
+pub fn refuse_earlier(d: &Json, file: &str) -> Result<(), SceneError> {
+    if is_current(d) || !crate::legacy::reads_version(d) {
+        return Ok(());
+    }
+    let p = Path::root().key("involve_scene");
+    let v = d.get("involve_scene").unwrap_or(&Json::Null);
+    let old: Vec<String> = READ_VERSIONS.iter().map(ToString::to_string).collect();
+    Err(SceneError::value(
+        &p,
+        v,
+        format!(
+            "the scene format's version {FORMAT_VERSION} (versions {} are an earlier format, \
+             which only `involve migrate` reads)",
+            old.join(", ")
+        ),
+    )
+    .adjusted(format!(
+        "run `involve migrate {file}`, which rewrites the scene as version {FORMAT_VERSION} and \
+         says what it dropped and moved, then give the command the migrated scene"
+    )))
+}
+
+/// The old written form a version-19 written document means
+/// ([`Scene::legacy_doc`]): [`old_form`] read as the old reader reads it.
+/// A document [`read_current`] took gives the form; anything else is given
+/// back as it is.
+pub(crate) fn legacy_doc(d: &Json) -> Json {
+    crate::legacy::normalize::normalize(&old_form(d)).map_or_else(|_| d.clone(), |(n, _)| n)
+}
+
 /// A refusal of a field that version 19 does not have where it stands.
 fn not_here(path: &Path, key: &str, v: &Json, why: &str, adjust: String) -> SceneError {
     SceneError::new(

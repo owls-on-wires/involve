@@ -3146,11 +3146,17 @@ pub fn near_misses(text: &str) -> Vec<(String, &'static str)> {
     let Ok(crate::json::Json::Object(kv)) = crate::json::loads(text) else {
         return Vec::new();
     };
-    let known: Vec<&'static str> = FIELDS
-        .iter()
-        .map(|f| f.path)
-        .filter(|p| !p.contains('.') && !p.contains('['))
-        .collect();
+    // a scene of version 19 (rung AN.6) is held to its own top level
+    let doc = crate::json::Json::Object(kv.clone());
+    let known: Vec<&'static str> = if crate::migrate::is_current(&doc) {
+        crate::migrate::TOP.to_vec()
+    } else {
+        FIELDS
+            .iter()
+            .map(|f| f.path)
+            .filter(|p| !p.contains('.') && !p.contains('['))
+            .collect()
+    };
     let mut out = Vec::new();
     for (k, _) in &kv {
         if known.contains(&k.as_str()) {

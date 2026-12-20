@@ -715,12 +715,35 @@ impl Container {
     ///
     /// `scene.json` cannot be read, is not UTF-8, or is not a valid scene (the field named).
     pub fn scene(self: &Arc<Self>) -> Result<Scene, ContainerError> {
+        self.scene_as(false)
+    }
+
+    /// The scene as an input command reads it (`involve run x.iscene`,
+    /// `check`, `pack`; rung AN.6, decision 9): [`Container::scene`], but a
+    /// scene of versions 1 to 18 is refused at `involve_scene` with the
+    /// remedy `involve migrate` (`Scene::parse_input`).
+    ///
+    /// # Errors
+    ///
+    /// What [`Container::scene`] refuses, or an earlier version.
+    pub fn input_scene(self: &Arc<Self>) -> Result<Scene, ContainerError> {
+        self.scene_as(true)
+    }
+
+    /// [`Container::scene`] (`input` false) or [`Container::input_scene`].
+    fn scene_as(self: &Arc<Self>, input: bool) -> Result<Scene, ContainerError> {
         let bytes = self.read(SCENE)?;
         let at = self.label(SCENE);
         let text = String::from_utf8(bytes)
             .map_err(|e| ContainerError::data(format!("{at}: not UTF-8 ({e})")))?;
+        let path = Some(self.path.clone());
+        let read = if input {
+            Scene::parse_input(&text, path, &self.path.display().to_string())
+        } else {
+            Scene::parse(&text, path)
+        };
         // the reader, then Involve's input rules (rung V.3), as for a file
-        let mut sc = Scene::parse(&text, Some(self.path.clone()))
+        let mut sc = read
             .and_then(|s| s.validate().map(|()| s))
             .map_err(|e| ContainerError::data(e.in_file(&at).to_string()))?;
         sc.members = Some(MemberSource(self.clone()));

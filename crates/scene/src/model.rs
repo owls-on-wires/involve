@@ -701,7 +701,26 @@ impl Scene {
     /// The file cannot be read, is not JSON, or a field is wrong; the error names the file and the
     /// field's path.
     pub fn load(path: impl AsRef<FsPath>) -> Result<Scene, SceneError> {
-        let path = path.as_ref();
+        Scene::load_as(path.as_ref(), false)
+    }
+
+    /// Loads a scene file an input command was given (`run`, `check`,
+    /// `pack`; rung AN.6, decision 9): [`Scene::load`], but a file of
+    /// versions 1 to 18 is refused at `involve_scene` before it is read,
+    /// with the remedy `involve migrate` ([`crate::migrate::refuse_earlier`]).
+    /// A run's scene (the viewer's, an `.isim`'s) is read by
+    /// [`Scene::load`], which reads every version.
+    ///
+    /// # Errors
+    ///
+    /// What [`Scene::load`] refuses, or an earlier version; the error names
+    /// the file and the field.
+    pub fn load_input(path: impl AsRef<FsPath>) -> Result<Scene, SceneError> {
+        Scene::load_as(path.as_ref(), true)
+    }
+
+    /// [`Scene::load`] (`input` false) or [`Scene::load_input`] (true).
+    fn load_as(path: &FsPath, input: bool) -> Result<Scene, SceneError> {
         let shown = path.display().to_string();
         let text = std::fs::read(path).map_err(|e| {
             SceneError::new(
@@ -721,7 +740,13 @@ impl Scene {
             )
             .in_file(&shown)
         })?;
-        Scene::parse(&text, Some(path.to_path_buf())).map_err(|e| e.in_file(&shown))
+        let p = Some(path.to_path_buf());
+        if input {
+            Scene::parse_input(&text, p, &shown)
+        } else {
+            Scene::parse(&text, p)
+        }
+        .map_err(|e| e.in_file(&shown))
     }
 
     /// Reads a scene from its JSON text (`path`: where it is said to be
@@ -731,15 +756,35 @@ impl Scene {
     ///
     /// Text that is not JSON, or a field that is wrong; the error names the field's path.
     pub fn parse(text: &str, path: Option<PathBuf>) -> Result<Scene, SceneError> {
-        let d = json::loads(text).map_err(|e| {
+        Scene::from_json(&Scene::json_of(text)?, path)
+    }
+
+    /// [`Scene::parse`] for an input command (rung AN.6, decision 9): a
+    /// document of versions 1 to 18 is refused at `involve_scene` before it
+    /// is read, its remedy `involve migrate FILE` (`file`: the scene file or
+    /// container as the command was given it).
+    ///
+    /// # Errors
+    ///
+    /// Text that is not JSON, an earlier version, or a field that is wrong;
+    /// the error names the field's path.
+    pub fn parse_input(text: &str, path: Option<PathBuf>, file: &str) -> Result<Scene, SceneError> {
+        let d = Scene::json_of(text)?;
+        crate::migrate::refuse_earlier(&d, file)?;
+        Scene::from_json(&d, path)
+    }
+
+    /// The scene's text parsed, refused as the reader refuses text that is
+    /// not JSON.
+    fn json_of(text: &str) -> Result<Json, SceneError> {
+        json::loads(text).map_err(|e| {
             SceneError::new(
                 &Path::root(),
                 format!("text that is not JSON: {e}"),
                 "a JSON object (a scene)",
                 "correct the JSON at the place the parser names",
             )
-        })?;
-        Scene::from_json(&d, path)
+        })
     }
 
     /// Reads a scene from a parsed document as a file would hold it.
@@ -768,6 +813,21 @@ impl Scene {
     #[must_use]
     pub fn doc(&self) -> &Json {
         &self.doc
+    }
+
+    /// The written form of versions 1 to 18 this scene means (rung AN.6):
+    /// [`Scene::doc`] for a scene read as one of them, and for a scene read
+    /// as version 19 the old written form its elements stand for (`tendons`,
+    /// the scenario's `loads`, `stops` and `contacts`).  The viewer answers
+    /// from it, so a migrated scene's responses are its old scene's, byte
+    /// for byte (ground rule 4: the protocol only grows).
+    #[must_use]
+    pub fn legacy_doc(&self) -> std::borrow::Cow<'_, Json> {
+        if self.read_version == crate::migrate::FORMAT_VERSION {
+            std::borrow::Cow::Owned(crate::migrate::legacy_doc(&self.doc))
+        } else {
+            std::borrow::Cow::Borrowed(&self.doc)
+        }
     }
 
     /// The version this scene is written as: [`crate::FORMAT_VERSION`],

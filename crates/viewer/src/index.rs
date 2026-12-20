@@ -668,7 +668,9 @@ fn scene_details_of(
         .and_then(|s| s.get("mode"))
         .and_then(Json::as_str)
         == Some("tendon");
+    // a scene of version 19 (rung AN.6) holds its cords at the top level
     let cables = match d.get("tendons") {
+        _ if involve_scene::migrate::is_current(&d) => list_len(&d, "cords"),
         Some(td) if tendon => list_len(td, "cables"),
         _ => list_len(&d, "cables"),
     };
