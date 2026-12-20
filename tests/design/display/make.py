@@ -9,12 +9,17 @@ It writes twelve scenes, a pair for each WARN of `crates/design/src/displays.rs`
 (the display fields a solver field contradicts), and puts their five pairs
 into `tests/design/fixtures.json` (its `display/` entries replaced, every
 other entry kept as it is), which `crates/involve/tests/design.rs` reads.
-Then, so each file is Involve's own written form (ground rule 5: a file a
-test compares bytes against was written by Involve; AH.4's verifier's note
-6, rung AH.8), rewrite them through the scene crate's writer:
-
-    INVOLVE_WRITE_FIXTURES=1 cargo test -p involve-scene --test shapes \
-        the_display_fixtures_are_the_writers_bytes
+Since rung AN.7 (2.0.0) it reads the cases and writes its scenes in the
+scene format's version 19 (the couplings, joints and pins at the top
+level), each as Involve's writer writes it (a body's defaults written out
+in the format's order, indented by one, no newline at the end): the bytes
+`involve migrate` made in rung AN.6 of the files Involve had written, so
+each file is Involve's own written form as it stands (ground rule 5),
+which `crates/scene/tests/shapes.rs`'s
+`the_display_fixtures_are_the_writers_bytes` holds.  The pin pair's tie (a
+cord between the frame and a fixed anchor, so that a tendon scene had one)
+was a stay, which the migration dropped with both bodies; version 19 needs
+no cord.
 No test runs this script or any Python; the files are committed, and
 `crates/design/src/displays.rs`'s `each_display_pair_straddles_its_threshold`
 re-derives each pair's numbers from `DISPLAY_FIT`.
@@ -29,17 +34,6 @@ import copy
 import json
 import math
 import os
-import sys
-
-# Rung AN.6 (2.0.0): the scenes this script wrote or read were rewritten by
-# `involve migrate` as the scene format's version 19 in the one rewrite of the
-# repository's scenes, and this script still speaks the layout of versions 1
-# to 18 (`tendons`, `scenario.stops`, `solver.mode`).  It refuses to run until
-# it is ported to version 19 (the record's deferred list), rather than write
-# scenes the binary refuses or fail half-way on one it can no longer read.
-sys.exit(f"{__file__}: written for the scene format's versions 1 to 18; since rung AN.6 its "
-         "scenes are version 19, so port it to version 19 before running it")
-
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
@@ -74,7 +68,6 @@ def write(rel, sc, cls, want, why):
     os.makedirs(d, exist_ok=True)
     with open(os.path.join(d, SCENE), "w") as f:
         json.dump(sc, f, indent=1)
-        f.write("\n")
     FIXTURES.append({"scene": "display/" + rel + "/" + SCENE, "class": cls,
                      "want": want, "why": why})
 
@@ -88,7 +81,7 @@ def teeth():
         ("teeth_fit", UNDER, "none", "a ratio half DISPLAY_FIT over teeth_a / teeth_b"),
     ]:
         sc = ladder("coupling_backlash")
-        c = sc["tendons"]["couplings"][0]
+        c = sc["couplings"][0]
         c["ratio"] = 0.5 * f
         c["teeth_a"] = 20
         c["teeth_b"] = 40
@@ -105,7 +98,7 @@ def module():
         ("module_fit", UNDER, "none", "body_b's module half DISPLAY_FIT over body_a's"),
     ]:
         sc = ladder("coupling_arm")
-        c = sc["tendons"]["couplings"][0]
+        c = sc["couplings"][0]
         rb = 0.02 * f
         c["pitch_radius_b"] = rb
         c["teeth_a"] = 20
@@ -125,7 +118,7 @@ def radii():
         ("radii_fit", UNDER, "none", "r_a / r_b drawn beside the ratio, half DISPLAY_FIT over it"),
     ]:
         sc = ladder("coupling_backlash")
-        c = sc["tendons"]["couplings"][0]
+        c = sc["couplings"][0]
         c["pitch_radius_a"] = 0.01
         c["pitch_radius_b"] = 0.01 / (0.5 * f)
         write(rel, sc, "coupling", want, why)
@@ -139,7 +132,7 @@ def screw():
         ("screw_outside", STEP, "none", "a thread diameter 10 um over twice its mean radius"),
     ]:
         sc = ladder("screw_lift")
-        j = sc["tendons"]["joints"][0]
+        j = sc["joints"][0]
         j["diameter"] = 2.0 * j["radius"] + d
         write(rel, sc, "screw", want, why)
 
@@ -158,47 +151,36 @@ def pin():
     twice the fit and half of it over twice the joint pin's radius."""
     o, p, q = [0.0, 0.0, 0.1], [0.0, 0.0, 0.14], [0.03, 0.0, 0.1]
     axis = [0, -1, 0]
+    # each body's defaults written out, in the format's order, as the writer writes them
+    at = {"quaternion": [0.0, 0.0, 0.0, 1.0]}
     base = {
-        "involve_scene": 3,
+        "involve_scene": 19,
         "bodies": [
-            {"name": "Frame", "kind": "fixed"},
-            {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
-            {"name": "Crank", "kind": "hinge", "position": o, "axis": axis,
-             "mass": 0.01, "com": [0, 0, 0.02], "inertia": inertia(0.01, 0.02)},
-            {"name": "Rod", "kind": "hinge", "parent": "Crank", "position": p,
-             "axis": axis, "mass": 0.01, "com": [0.02, 0, 0],
-             "inertia": inertia(0.01, 0.02)},
-            {"name": "Rocker", "kind": "hinge", "position": q, "axis": axis,
-             "mass": 0.01, "com": [-0.015, 0, 0.02],
-             "inertia": inertia(0.01, 0.025)},
+            {"name": "Crank", "kind": "hinge", "material": "default", "position": o, **at,
+             "mass": 0.01, "com": [0, 0, 0.02], "inertia": inertia(0.01, 0.02), "axis": axis},
+            {"name": "Rod", "kind": "hinge", "material": "default", "position": p, **at,
+             "mass": 0.01, "com": [0.02, 0, 0], "inertia": inertia(0.01, 0.02), "axis": axis,
+             "parent": "Crank"},
+            {"name": "Rocker", "kind": "hinge", "material": "default", "position": q, **at,
+             "mass": 0.01, "com": [-0.015, 0, 0.02], "inertia": inertia(0.01, 0.025),
+             "axis": axis},
+        ],
+        "joints": [{"body": "Rod", "pin": {"radius": 0.002}}],
+        "pins": [
+            {"name": "knuckle", "body_a": "Rod", "point_a": [0, 0, 0],
+             "body_b": "Rocker",
+             "point_b": [p[0] - q[0], p[1] - q[1], p[2] - q[2]],
+             "axis": axis}
         ],
         "scenario": {"gravity": [0, 0, 0], "duration": 0.1, "output_rate": 100},
-        "solver": {"mode": "tendon"},
-        "tendons": {
-            "cables": [
-                {"name": "tie", "EA": 2000, "diameter": 0.001, "damping": 0.002,
-                 "slack": 0.05,
-                 "nodes": [
-                     {"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
-                     {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]},
-                 ]}
-            ],
-            "joints": [{"body": "Rod", "pin": {"radius": 0.002}}],
-            "pins": [
-                {"name": "knuckle", "body_a": "Rod", "point_a": [0, 0, 0],
-                 "body_b": "Rocker",
-                 "point_b": [p[0] - q[0], p[1] - q[1], p[2] - q[2]],
-                 "axis": axis}
-            ],
-            "settings": {"step": 0.0005},
-        },
+        "solver": {"step": 0.0005},
     }
     for rel, f, want, why in [
         ("pin_off", OVER, "WARN", "a loop pin's diameter twice DISPLAY_FIT over twice its joint pin's radius"),
         ("pin_fit", UNDER, "none", "a loop pin's diameter half DISPLAY_FIT over twice its joint pin's radius"),
     ]:
         sc = copy.deepcopy(base)
-        sc["tendons"]["pins"][0]["diameter"] = 2.0 * 0.002 * f
+        sc["pins"][0]["diameter"] = 2.0 * 0.002 * f
         write(rel, sc, "pin", want, why)
 
 
