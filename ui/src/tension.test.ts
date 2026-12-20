@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOAD_RAMP, MIN_SCALE_N, SLACK_COLOUR, SLACK_FRACTION, TensionScale, cableLook, formatNewtons, hasLoad, type RGB } from "./tension";
+import { LOAD_RAMP, MIN_SCALE_N, SLACK_COLOUR, SLACK_FRACTION, TensionScale, cableLook, formatNewtons, hasLoad, legendMode, type RGB } from "./tension";
 
 const rgb = (hex: string): RGB => {
   const v = parseInt(hex.slice(1), 16);
@@ -127,5 +127,27 @@ describe("cableLook", () => {
   it("never takes a NaN or an infinite tension for the peak", () => {
     const l = cableLook(s, [NaN, 0.3], [Infinity, 0.2], [SPAN, SPAN], false);
     expect(l.peak).toBe(0.3);
+  });
+});
+
+// rung AN.4 (2.0.0's item 3): a scene may have no cord, and the cord
+// legend of its run or of the scene alone is then empty, not an error
+describe("legendMode", () => {
+  it("shows nothing for a run or a scene with no cord, whatever the colouring or the peak", () => {
+    for (const kind of ["trajectory", "scene"]) {
+      for (const colouring of ["tension", "scene"]) {
+        for (const peak of [0, 1e-12, 2.0, NaN]) {
+          expect(legendMode(kind, 0, colouring, peak)).toBe("none");
+        }
+      }
+    }
+  });
+
+  it("keeps every other legend as it was", () => {
+    expect(legendMode("scene", 1, "tension", 0)).toBe("routes");
+    expect(legendMode("trajectory", 2, "scene", 2.0)).toBe("scene");
+    expect(legendMode("trajectory", 1, "tension", 0)).toBe("noload");
+    expect(legendMode("trajectory", 1, "tension", MIN_SCALE_N / 2)).toBe("noload");
+    expect(legendMode("trajectory", 1, "tension", 2.0)).toBe("scale");
   });
 });

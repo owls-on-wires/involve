@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import { couplingTip, couplingsOf } from "./coupling";
 import { forceTip, forcesOf } from "./forcelaw";
-import { bodiesLine, brandText, cablesLine, couplingsLine, forcesLine, pinsLine, stopsLine, detailLabel, emptyRootText, meshFailure, meshProgress, springsLine, widthNote } from "./info";
+import { bodiesLine, brandText, cablesLine, couplingsLine, forcesLine, pinsLine, stopsLine, detailLabel, emptyRootText, meshFailure, meshProgress, peakTensionLine, springsLine, widthNote } from "./info";
 
 describe("the info panel's lines (B-9)", () => {
   it("counts what is shown, not what is hidden", () => {
@@ -164,5 +164,18 @@ describe("a force law counted and hovered (rung AD.7)", () => {
     expect(tb.lines.at(-1)).toBe(`closed: force ${fmt.force(w)}, length ${fmt.length(L)}`);
     // a scene alone: what its law does, no reading
     expect(forceTip(b, { force: null, length: null }, fmt).lines.at(-1)).toBe("a push while shorter than its free length, never a pull");
+  });
+});
+
+// rung AN.4 (2.0.0's item 3): a scene may have no cord
+describe("the peak tension line", () => {
+  const n = (v: number): string => `${v} N`;
+  it("states the run's peak, or none for a scene alone, where there is a cord", () => {
+    expect(peakTensionLine("trajectory", 2, 3.5, n)).toBe("Peak tension: 3.5 N");
+    expect(peakTensionLine("scene", 1, 0, n)).toBe("Peak tension: none (a scene alone)");
+  });
+  it("is left out for a run or a scene with no cord", () => {
+    expect(peakTensionLine("trajectory", 0, 0, n)).toBe("");
+    expect(peakTensionLine("scene", 0, 0, n)).toBe("");
   });
 });

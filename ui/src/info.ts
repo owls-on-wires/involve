@@ -25,6 +25,15 @@ export function cablesLine(total: number, shown: number, points: number, factor 
   return `Cables: ${total}${inner ? ` (${inner})` : ""}${widthNote(total, factor)}`;
 }
 
+/** The card's peak tension line: the run's peak segment tension, "none (a
+ *  scene alone)" for a scene, and nothing at all for a run or a scene with
+ *  no cord (rung AN.4, 2.0.0's item 3: a scene may have none, and the card
+ *  then states no tension rather than a peak of 0 N it never measured). */
+export function peakTensionLine(kind: string, cables: number, max: number, fmt: (n: number) => string): string {
+  if (cables <= 0) return "";
+  return `Peak tension: ${kind === "trajectory" ? fmt(max) : "none (a scene alone)"}`;
+}
+
 /** Rung F.7: what the card adds to a kind's line when the width control
  *  is not 1×, since every cable and spring is otherwise at its true size:
  *  ", drawn 3× their diameter" (nothing for none of the kind). */

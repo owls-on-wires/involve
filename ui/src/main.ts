@@ -15,7 +15,7 @@ import { clockNote } from "./clock";
 import { compareLines, elementCompareLines, pinTitle, plotCompare, togglePin } from "./compare";
 import { paintPanels } from "./compose";
 import { imageName, imageScales, scaleLabel, tableColumns, tableCsv, tableHeader, tableName, tableSize, type TableKind } from "./export";
-import { bodiesLine, bodyTip, brandText, cablesLine, contactsLine, couplingsLine, forcesLine, lawsLine, pinsLine, springsLine, stopsLine, detailLabel, detailSettingLabel, emptyRootText, errorHint, errorTitle, facesAt, gridText, levelFaces, meshFailure, meshProgress, offeredLevels, runLabel, runNotFound, shownAs, shownLevel } from "./info";
+import { bodiesLine, bodyTip, brandText, cablesLine, contactsLine, couplingsLine, forcesLine, lawsLine, peakTensionLine, pinsLine, springsLine, stopsLine, detailLabel, detailSettingLabel, emptyRootText, errorHint, errorTitle, facesAt, gridText, levelFaces, meshFailure, meshProgress, offeredLevels, runLabel, runNotFound, shownAs, shownLevel } from "./info";
 import { keyOwner, cameraKey, escapeAction, DoubleClick, pageStep, timelineKey, TAP_PIXELS } from "./keys";
 import { NO_DEBTS, decide, type Cause, type Debts } from "./framing";
 import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, moreBelow, only, placeTip, relayout, startPanels, startView, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
@@ -52,7 +52,7 @@ import { decodeMesh, type Frame } from "./decode";
 import { FrameStore } from "./frames";
 import { SPEEDS, TimeAxis, defaultSpeed, endAction, eventTolerance } from "./playback";
 import { glyphWords, planGlyphs, type Glyph } from "./glyphs";
-import { CABLE_COLOUR_HINT, CABLE_COLOUR_TEXT, NO_LOAD_TEXT, SCENE_COLOURS_TEXT, SLACK_FRACTION, STORED_TEXT, formatNewtons, hasLoad } from "./tension";
+import { CABLE_COLOUR_HINT, CABLE_COLOUR_TEXT, NO_LOAD_TEXT, SCENE_COLOURS_TEXT, SLACK_FRACTION, STORED_TEXT, formatNewtons, legendMode } from "./tension";
 import { canCarry, clampOffset, defaultReference, describe, offsetValueText, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
 import { FileTree } from "./filetree";
 import { axisSum, bodyCoordinate, bodyForces, cableReadout, coordinateMagnitude, forcesWhy, isLinear, kindWords, rateFloor, readout, solverRate, speedAt, springReadout, type ElementReadout, type JointBody, type Readout, type ReadoutScales } from "./readout";
@@ -2356,17 +2356,19 @@ function fillLegend(run: RunSummary, drums: boolean): void {
   // the theme's colours (theme.ts): the legend shows what the view draws
   const pal = PALETTES[theme];
   const stored = drums ? `<div class="stored"><i style="background:${pal.stored}"></i>${esc(STORED_TEXT)}</div>` : "";
-  if (run.kind !== "trajectory" || !run.cables.length) {
+  // which legend (tension.ts legendMode; rung AN.4: a run or a scene with no cord, none)
+  const mode = legendMode(run.kind, run.cables.length, cableColouring(), run.tension.max);
+  if (mode === "none" || mode === "routes") {
     // a scene alone draws its cables in the scene's colours (rung F.9)
-    el.innerHTML = run.cables.length ? `<div class="title">Cables: routes as laid (no frames)</div><div class="means">${esc(SCENE_COLOURS_TEXT)}</div>${stored}` : "";
+    el.innerHTML = mode === "routes" ? `<div class="title">Cables: routes as laid (no frames)</div><div class="means">${esc(SCENE_COLOURS_TEXT)}</div>${stored}` : "";
     return;
   }
-  if (cableColouring() === "scene") {
+  if (mode === "scene") {
     // the View's "colour cables by: scene" (rung F.9): no scale to show
     el.innerHTML = `<div class="title">Cable colours: the scene's</div><div class="means" title="${esc(CABLE_COLOURING_HELP)}">${esc(SCENE_COLOURS_TEXT)}</div>`;
     return;
   }
-  if (!hasLoad(run.tension.max)) {
+  if (mode === "noload") {
     // no cord carries load: words, no scale (its floor is not a measurement)
     el.innerHTML = `
     <div class="title">Cable tension</div>
@@ -3853,6 +3855,8 @@ function renderInfo(): void {
   // the counts in spans of their own: a narrow window leaves them out (the
   // bodies panel lists them), so the panel covers less of the model
   const label = runLabel(run.name);
+  // rung AN.4: no line for a run or a scene with no cord (info.ts peakTensionLine)
+  const peak = peakTensionLine(run.kind, run.cables.length, run.tension.max, formatNewtons);
   el.innerHTML = `<strong title="${esc(label.title)}">${esc(label.text)}</strong>
     <div class="count">${esc(bodiesLine(run.bodies.length, shown.length, faces, S.meshesPending))}</div>
     <div class="count">${esc(cablesLine(run.cables.length, cablesShown, particles, viewer.thickness))}</div>
@@ -3863,7 +3867,7 @@ function renderInfo(): void {
     ${laws ? `<div class="count">${esc(laws)}</div>` : ""}
     ${forces ? `<div class="count">${esc(forces)}</div>` : ""}
     ${stops ? `<div class="count">${esc(stops)}</div>` : ""}
-    <div>Peak tension: ${run.kind === "trajectory" ? formatNewtons(run.tension.max) : "none (a scene alone)"}</div>
+    ${peak ? `<div>${esc(peak)}</div>` : ""}
     ${S.playing && fps ? `<div class="count num">Playing: ${fps.toFixed(1)} frames drawn a second, ${renderMs.toFixed(1)} ms of script each</div>` : ""}`;
 }
 

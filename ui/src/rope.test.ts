@@ -888,3 +888,17 @@ describe("a cord's section: round, or a band at its width (rung AH.6)", () => {
     expect(bandAcross([0, 0, 0, 1, 1, 1])).toBeNull();
   });
 });
+
+// rung AN.4 (2.0.0's item 3): a run with no cord.  /api/turns answers its
+// chunks with `cables: []` and /api/nodes with `cables: []`; each frame then
+// has no cord's turns, and no rope is laid: nothing drawn, nothing refused.
+describe("a run with no cord", () => {
+  it("parses /api/turns' empty cords to a frame of nothing each", () => {
+    const answer = { first: 0, count: 3, frames: 401, cables: [] };
+    expect(parseTurns(answer, [])).toEqual([[], [], []]);
+  });
+
+  it("lays no rope", () => {
+    expect(layRopes([])).toEqual([]);
+  });
+});

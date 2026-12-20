@@ -52,6 +52,21 @@ export const MIN_SCALE_N = 1e-9;
 
 export type RGB = [number, number, number]; // 0..1
 
+/** What the View panel's cord legend shows (rung AN.4, 2.0.0's item 3:
+ *  taken out of main.ts's fillLegend so a run with no cord is held by a
+ *  test): nothing for a run or a scene with no cord (a scene may have
+ *  none since 2.0.0: the panel is empty, not an error); a scene alone's
+ *  routes as laid; the scene's colours when the View asks for them; the
+ *  slack line alone when no cord carries load; else the tension scale. */
+export type LegendMode = "none" | "routes" | "scene" | "noload" | "scale";
+
+export function legendMode(kind: string, cables: number, colouring: string, peak: number): LegendMode {
+  if (cables === 0) return "none";
+  if (kind !== "trajectory") return "routes";
+  if (colouring === "scene") return "scene";
+  return hasLoad(peak) ? "scale" : "noload";
+}
+
 export function hexToRgb(hex: string): RGB {
   const v = parseInt(hex.slice(1), 16);
   return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];
