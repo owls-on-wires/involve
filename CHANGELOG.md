@@ -78,8 +78,7 @@ whose files are named `scene.display` and which the first pass's list of
   involve run: scene.json: involve_scene: expected the scene format's version 19 (versions 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 are an earlier format, which `involve migrate` rewrites); found 11; adjust: run `involve migrate scene.json`, which rewrites the scene as version 19 and says what it dropped and moved, then give the command the migrated scene
   ```
 
-  `involve guides` takes a mesh; the scene it builds for a shape is
-  version 19. `crates/involve/tests/fail_well.rs`'s
+  `crates/involve/tests/fail_well.rs`'s
   `a_scene_of_an_earlier_version_is_refused_naming_involve_migrate` holds
   every word above for `run`, `check`, `pack` and a packed `.iscene`, and
   that the migrated scene runs.
