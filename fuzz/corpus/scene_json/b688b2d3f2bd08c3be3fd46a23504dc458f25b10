@@ -1,0 +1,121 @@
+{
+ "involve_scene": 3,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed"
+  },
+  {
+   "name": "Anchor",
+   "kind": "fixed",
+   "position": [
+    0,
+    0.5,
+    0
+   ]
+  },
+  {
+   "name": "Pinion",
+   "kind": "hinge",
+   "position": [
+    0,
+    0,
+    0.3
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "mass": 0.01,
+   "inertia": [
+    [
+     2e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-05,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-05
+    ]
+   ]
+  },
+  {
+   "name": "Load",
+   "kind": "slide",
+   "position": [
+    0,
+    0.01,
+    0.3
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "mass": 0.5
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 0.3,
+  "output_rate": 100
+ },
+ "solver": {
+  "mode": "tendon"
+ },
+ "tendons": {
+  "cables": [
+   {
+    "name": "tie",
+    "EA": 2000,
+    "diameter": 0.001,
+    "damping": 0.002,
+    "slack": 0.05,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Frame",
+      "point": [
+       0,
+       0,
+       0.1
+      ]
+     },
+     {
+      "type": "end",
+      "body": "Anchor",
+      "point": [
+       0,
+       0,
+       0.1
+      ]
+     }
+    ]
+   }
+  ],
+  "couplings": [
+   {
+    "name": "rack",
+    "body_a": "Pinion",
+    "body_b": "Load",
+    "pitch_radius_a": 0,
+    "efficiency": 0.7,
+    "backlash": 0
+   }
+  ],
+  "settings": {
+   "step": 0.0005
+  }
+ }
+}

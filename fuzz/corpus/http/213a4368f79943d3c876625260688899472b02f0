@@ -1,3 +1,0 @@
-GET /api/frames?run=0/0&count=3 HTTP/1.1
-HosNone-Match: "x"
-

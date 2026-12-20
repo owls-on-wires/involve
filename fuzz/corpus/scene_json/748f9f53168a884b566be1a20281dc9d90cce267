@@ -1,0 +1,105 @@
+{
+ "involve_scene": 3,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed"
+  },
+  {
+   "name": "Anchor",
+   "kind": "fixed",
+   "position": [
+    0,
+    0.5,
+    0
+   ]
+  },
+  {
+   "name": "Lid",
+   "kind": "hinge",
+   "axis": [
+    0,
+    -1,
+    0
+   ],
+   "mass": 0.1,
+   "com": [
+    0.08,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     1e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     0.0001,
+     0
+    ],
+    [
+     0,
+     0,
+     0.0001
+    ]
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 2,
+  "output_rate": 100
+ },
+ "solver": {
+  "mode": "tendon"
+ },
+ "tendons": {
+  "cables": [
+   {
+    "name": "tie",
+    "EA": 2000,
+    "diameter": 0.001,
+    "damping": 0.002,
+    "slack": 0.05,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Frame",
+      "point": [
+       0,
+       0,
+       0.1
+      ]
+     },
+     {
+      "type": "end",
+      "body": "Anchor",
+      "point": [
+       0,
+       0,
+       0.1
+      ]
+     }
+    ]
+   }
+  ],
+  "springs": [
+   {
+    "name": "torsion",
+    "joint": "Lid",
+    "stiffness": -1,
+    "damping": 0.02,
+    "rest": 1.2
+   }
+  ],
+  "settings": {
+   "step": 0.0005
+  }
+ }
+}

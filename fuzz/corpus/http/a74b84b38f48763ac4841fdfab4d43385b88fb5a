@@ -1,3 +1,0 @@
-GET /api/frames?run=0/stop/trajectory.npz&start=0&count=6 HTTP/1.1
-Hof-Uone-Match: "x"
-

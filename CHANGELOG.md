@@ -87,9 +87,31 @@ time and an asset holding runs could not be built twice to the same
 bytes.  A scene of the asset runs in seconds (`docs/examples.md` gives
 the command).
 
-The fuzz corpus is minimised with `tools/fuzz.sh --cmin` (`cargo fuzz
-cmin` per target, kept only where `cargo fuzz coverage` covers no fewer
-lines; `fuzz/README.md`, "The corpus").
+The fuzz corpus is minimised with `tools/fuzz.sh --cmin` (`fuzz/README.md`,
+"The corpus").  The script runs `cargo fuzz cmin` per target.  Each line of
+Involve's own sources that `cargo fuzz coverage` covered before is still
+covered after: a line the merge lost is put back with one input it
+dropped.  The corpus went from 11,998 files and 25,832,601 bytes (65 MB on
+disk) to 9,878 files and 21,076,417 bytes (54 MB).  It had been minimised
+before each earlier commit, so the merge found little to drop:
+
+| Target | Files before | Files after | Bytes before | Bytes after | Lines covered before | Lines covered after | Kept |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `api` | 1720 | 984 | 124247 | 78788 | 17701 | 17701 | yes |
+| `container` | 687 | 661 | 4930291 | 4650094 | 2260 | 2260 | yes |
+| `container_parts` | 1475 | 1443 | 334933 | 331674 | 513 | 513 | yes |
+| `events_csv` | 1430 | 1114 | 508535 | 337418 | 307 | 307 | yes |
+| `export_args` | 291 | 289 | 48463 | 48425 | 155 | 155 | yes |
+| `fit` | 6 | 6 | 58504 | 58504 | 2567 | 2567 | yes |
+| `guides` | 15 | 15 | 156890 | 156890 | 5371 | 5371 | yes |
+| `http` | 1730 | 1466 | 1179975 | 775763 | 14900 | 14900 | yes |
+| `ivm1` | 27 | 27 | 4417 | 4417 | 50 | 50 | yes |
+| `limits` | 3 | 3 | 2664 | 2664 | 12 | 12 | yes |
+| `npz` | 1077 | 753 | 8239069 | 5289246 | 2383 | 2383 | yes |
+| `scene_json` | 1664 | 1550 | 7039193 | 6443643 | 5293 | 5293 | yes, 1 dropped input(s) put back for their lines |
+| `scene_mutate` | 1016 | 750 | 50065 | 39725 | 9459 | 9459 | yes |
+| `stl` | 258 | 251 | 405217 | 378374 | 258 | 258 | yes |
+| `viewer_mesh` | 599 | 566 | 2750138 | 2480792 | 1065 | 1065 | yes |
 
 `CONTRIBUTING.md`'s "Layout" and `README.md`'s map of the repository are
 held to the tree by `crates/involve/tests/docs.rs`, and `tests/README.md`
