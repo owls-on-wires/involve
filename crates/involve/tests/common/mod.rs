@@ -196,21 +196,120 @@ pub fn reference() -> Option<PathBuf> {
     involve_testkit::reference("the physics checks")
 }
 
+/// The scene the binary is given for `scene` (rung AN.6, decision 9): the
+/// file itself when it says version 19; for a scene of versions 1 to 18 (the
+/// reference set's, which is never rewritten), its migration in memory: the
+/// legacy reader's scene written as version 19 by `Scene::to_json`, which
+/// drops nothing but the particle solver's fields (no run reads them; a stay
+/// is kept, so the run's cords are the old run's, index for index), each
+/// mesh named by its absolute path, in `<CARGO_TARGET_TMPDIR>/migrated/`
+/// under a folder of the scene's own folder's name (a run of several
+/// scenes names its outputs by it) and the scene's file name.  The test
+/// reads the scene's fields from `scene` itself; only the binary's input
+/// is the migrated copy, and nothing is written under `reference/`.
+pub fn current(scene: &Path) -> PathBuf {
+    let text =
+        std::fs::read_to_string(scene).unwrap_or_else(|e| panic!("{}: {e}", scene.display()));
+    let d = loads(&text).unwrap_or_else(|e| panic!("{}: {e}", scene.display()));
+    if involve_scene::migrate::is_current(&d) || !involve_scene::legacy::reads_version(&d) {
+        return scene.to_path_buf();
+    }
+    let sc = involve_scene::Scene::load(scene).unwrap_or_else(|e| panic!("{e}"));
+    let mut doc = loads(&sc.to_json()).expect("the writer writes JSON");
+    let dir = involve_scene::absolute(scene.parent().unwrap_or(Path::new(".")));
+    if let Json::Object(kv) = &mut doc
+        && let Some((_, Json::Array(bodies))) = kv.iter_mut().find(|(k, _)| k == "bodies")
+    {
+        for b in bodies {
+            let Json::Object(bkv) = b else { continue };
+            if let Some((_, Json::Str(m))) = bkv.iter_mut().find(|(k, _)| k == "mesh") {
+                *m = dir.join(&*m).to_string_lossy().into_owned();
+            }
+        }
+    }
+    let key: String = dir
+        .to_string_lossy()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect();
+    let folder = scene.parent().and_then(Path::file_name).unwrap_or_default();
+    let out_dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("migrated")
+        .join(format!("{key}-{}", std::process::id()))
+        .join(folder);
+    std::fs::create_dir_all(&out_dir).unwrap_or_else(|e| panic!("{}: {e}", out_dir.display()));
+    let out = out_dir.join(scene.file_name().unwrap_or_default());
+    // written whole then renamed: two tests may migrate the same scene at once
+    let part = out.with_extension(format!("part{:?}", std::thread::current().id()));
+    let part = PathBuf::from(
+        part.to_string_lossy()
+            .chars()
+            .filter(|c| !"() ".contains(*c))
+            .collect::<String>(),
+    );
+    let written = involve_scene::json::dumps(&doc, &involve_scene::json::DumpOptions::scene());
+    std::fs::write(&part, written).unwrap_or_else(|e| panic!("{}: {e}", part.display()));
+    std::fs::rename(&part, &out).unwrap_or_else(|e| panic!("{}: {e}", out.display()));
+    out
+}
+
 /// A scene's JSON.
 pub fn read_json(p: &Path) -> Json {
     let t = std::fs::read_to_string(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
     loads(&t).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
 }
 
-/// `v[k0][k1]...`.
+/// An empty list: what a version-19 scene's absent list section holds
+/// (its writer leaves an empty list out, rung AN.5).
+static EMPTY: Json = Json::Array(Vec::new());
+
+/// `v[k0][k1]...`, the keys named in the old layout (`tendons.cables`,
+/// `tendons.settings`, `scenario.stops`), which the reference set's scenes
+/// keep.  On a scene of version 19 (rung AN.6: the repository's, rewritten by
+/// `involve migrate`) the same field is found where version 19 holds it
+/// (`cords`, `solver`, `stops`: `involve_scene::migrate::ELEMENTS` and
+/// `RISEN`), and a list section the writer left out for being empty reads as
+/// an empty list, so a test reads a field by one name in either layout.
 pub fn path<'a>(v: &'a Json, keys: &[&str]) -> &'a Json {
+    let moved = current_keys(v, keys);
+    let keys: &[&str] = &moved;
     let mut x = v;
-    for k in keys {
-        x = x
-            .get(k)
-            .unwrap_or_else(|| panic!("no field {k} (of {keys:?})"));
+    for (i, k) in keys.iter().enumerate() {
+        x = match x.get(k) {
+            Some(y) => y,
+            None if i == 0 && involve_scene::migrate::is_current(v) && list_section(k) => &EMPTY,
+            None => panic!("no field {k} (of {keys:?})"),
+        };
     }
     x
+}
+
+/// Whether `k` is one of version 19's list sections.
+fn list_section(k: &str) -> bool {
+    ["friction", "bodies", "drives", "acknowledged"].contains(&k)
+        || involve_scene::migrate::ELEMENTS.iter().any(|(new, _)| *new == k)
+        || involve_scene::migrate::RISEN.contains(&k)
+}
+
+/// The keys of an old-layout path as a version-19 scene `v` holds the field
+/// (`tendons.cables` as `cords`, `tendons.<list>` as `<list>`,
+/// `tendons.settings` as `solver`, `scenario.<risen>` as `<risen>`); the
+/// keys unchanged for any other document.
+fn current_keys<'k>(v: &Json, keys: &[&'k str]) -> Vec<&'k str> {
+    if !involve_scene::migrate::is_current(v) || keys.len() < 2 {
+        return keys.to_vec();
+    }
+    let rest = &keys[2..];
+    let head: &'k str = match (keys[0], keys[1]) {
+        ("tendons", "settings") => "solver",
+        ("tendons", list) => involve_scene::migrate::ELEMENTS
+            .iter()
+            .find(|(_, old)| *old == list)
+            .map_or(list, |(new, _)| new),
+        ("scenario", risen) if involve_scene::migrate::RISEN.contains(&risen) => risen,
+        _ => return keys.to_vec(),
+    };
+    std::iter::once(head).chain(rest.iter().copied()).collect()
 }
 
 /// A number.
@@ -269,7 +368,11 @@ pub fn body<'a>(scene: &'a Json, name: &str) -> &'a Json {
     reason = "a test's quantities, named as in its derivation"
 )]
 pub fn mu(scene: &Json, a: &str, b: &str) -> f64 {
-    for row in arr(path(scene, &["friction"])) {
+    let Some(table) = scene.get("friction") else {
+        // a version-19 scene leaves an empty table out (rung AN.6)
+        return 0.0;
+    };
+    for row in arr(table) {
         let r = arr(row);
         let (x, y) = (
             r[0].as_str().unwrap_or_default(),
@@ -602,7 +705,7 @@ pub fn run_scenes(tag: &str, scenes: &[PathBuf], extra: &[&str], jobs: usize) ->
     let out = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), tag);
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_involve"));
     cmd.arg("run")
-        .args(scenes)
+        .args(scenes.iter().map(|s| current(s)))
         .arg("--out")
         .arg(&out)
         .args(extra);
