@@ -211,11 +211,13 @@ fn bob_turn(sol: &Solver) -> usize {
     sol.model.bodies[bob].frame.turn_coords().unwrap().start
 }
 
-/// The conical pendulum's scene without its ball's `tendons.joints[]` entry: its bob undamped,
-/// swinging about the cone the whole run.
+/// The conical pendulum's scene without its ball's `joints[]` entry (`tendons.joints[]` before
+/// version 19, rung AN.6): its bob undamped, swinging about the cone the whole run.
 fn cone_undamped_text() -> String {
-    let cone = ladder_text("conical_pendulum")
-        .replace(r#""joints": [{"body": "Bob", "damping": 0.01}],"#, "");
+    let cone = ladder_text("conical_pendulum").replace(
+        "\"joints\": [\n  {\n   \"body\": \"Bob\",\n   \"damping\": 0.01\n  }\n ],",
+        "",
+    );
     assert!(!cone.contains("\"joints\""), "the ball's entry taken out");
     cone
 }

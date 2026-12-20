@@ -16106,9 +16106,11 @@ mod reaction_tests {
              0.2]]}],\n \"scenario\": {",
             1,
         );
+        // version 19 (rung AN.6): the joints are a top-level section, before
+        // the solver's settings
         let t = t.replacen(
-            "\"settings\": {",
-            "\"joints\": [{\"body\": \"Fore\", \"drag\": 0.002}],\n  \"settings\": {",
+            "\"solver\": {",
+            "\"joints\": [{\"body\": \"Fore\", \"drag\": 0.002}],\n \"solver\": {",
             1,
         );
         assert!(t.contains("\"drag\"") && t.contains("\"angle\""), "{t}");
@@ -16299,7 +16301,8 @@ mod reaction_tests {
     /// omissions are empty.
     #[test]
     fn a_scene_without_a_chain_or_a_pin_computes_no_reaction() {
-        let sc = TWO_LINK.replace("  \"parent\": \"Upper\",\n", "");
+        // version 19's writer (rung AN.6) puts `parent` last in its body
+        let sc = TWO_LINK.replace(",\n   \"parent\": \"Upper\"", "");
         assert!(!sc.contains("\"parent\""));
         let mut sol = solver(&sc);
         assert!(!sol.model.reacting());
@@ -16323,8 +16326,9 @@ mod pin_friction_tests {
     /// radius `pin_radius`, released at rest th0 from the bottom.
     const CHAIN_PENDULUM: &str = include_str!("../../../tests/cases/chain_pendulum/scene.json");
 
-    /// The scene's step as written there, the text this test rewrites.
-    const STEP_TEXT: &str = "\"settings\": {\"step\": 0.0005}";
+    /// The scene's step as written there, the text this test rewrites (its
+    /// `solver` section as version 19's writer lays it out, rung AN.6).
+    const STEP_TEXT: &str = "\"solver\": {\n  \"step\": 0.0005\n }";
 
     /// One run's record: the period drops, its halvings, rescues and steps.
     struct Swing {
@@ -16359,7 +16363,7 @@ mod pin_friction_tests {
     fn swing(h: f64, mu: &str, in_step: bool) -> Swing {
         assert!(CHAIN_PENDULUM.contains(STEP_TEXT) && CHAIN_PENDULUM.contains("\"mu\": 0.1"));
         let text = CHAIN_PENDULUM
-            .replacen(STEP_TEXT, &format!("\"settings\": {{\"step\": {h:e}}}"), 1)
+            .replacen(STEP_TEXT, &format!("\"solver\": {{\"step\": {h:e}}}"), 1)
             .replacen("\"mu\": 0.1", &format!("\"mu\": {mu}"), 1);
         let sc = involve_scene::Scene::parse(&text, None).unwrap();
         let rate = sc.scenario.output_rate;
@@ -16490,6 +16494,14 @@ mod pin_friction_refusals {
         }
     }
 
+    /// A scene's text on one line as `json.dumps` writes it: rung AN.6
+    /// rewrote the ladder's scenes as version 19 an item a line, and the
+    /// edits below are written against the one-line form.
+    fn one_line(text: &str) -> String {
+        use involve_scene::json::{DumpOptions, dumps, loads};
+        dumps(&loads(text).unwrap(), &DumpOptions::compact())
+    }
+
     /// The lag's gain on the ladder's two pins, against the scenes' own
     /// numbers: the chained pendulum's mu `r_p` m c / (`I_c` + m c^2)
     /// (1.25e-3, AA.0's mu `r_p` / c for a point mass) and `pin_friction`'s
@@ -16539,12 +16551,13 @@ mod pin_friction_refusals {
     /// its pinion given a pin's friction) names the coupling.
     #[test]
     fn a_pins_friction_the_reaction_cannot_give_is_refused_by_name() {
-        let big = CHAIN_PENDULUM.replacen(
+        let chain_pendulum = one_line(CHAIN_PENDULUM);
+        let big = chain_pendulum.replacen(
             r#""mu": 0.1, "pin_radius": 0.00125"#,
             r#""mu": 0.9, "pin_radius": 0.06"#,
             1,
         );
-        assert_ne!(big, CHAIN_PENDULUM);
+        assert_ne!(big, chain_pendulum);
         let msg = refusal(&big);
         assert!(
             msg.starts_with("tendons.joints[0](Bob).mu: expected a pin's friction whose lag feeds")
@@ -16554,19 +16567,22 @@ mod pin_friction_refusals {
             "{msg}"
         );
         // just under it the same pendulum runs: mu 0.8 at 60 mm, 0.48
-        let under = CHAIN_PENDULUM.replacen(
+        let under = chain_pendulum.replacen(
             r#""mu": 0.1, "pin_radius": 0.00125"#,
             r#""mu": 0.8, "pin_radius": 0.06"#,
             1,
         );
+        assert_ne!(under, chain_pendulum);
         solver(&under).unwrap();
-        let coupled = COUPLING_ARM.replacen(
-            r#""settings": {"step": 0.0005}"#,
+        // version 19 (rung AN.6): the joints are a top-level section
+        let coupling_arm = one_line(COUPLING_ARM);
+        let coupled = coupling_arm.replacen(
+            r#""solver": {"step": 0.0005}"#,
             r#""joints": [{"body": "Pinion", "mu": 0.2, "pin_radius": 0.002}],
-  "settings": {"step": 0.0005}"#,
+  "solver": {"step": 0.0005}"#,
             1,
         );
-        assert_ne!(coupled, COUPLING_ARM);
+        assert_ne!(coupled, coupling_arm);
         let msg = refusal(&coupled);
         assert!(
             msg.starts_with("tendons.joints[0](Pinion).mu: expected a mu that reads its joint's")
@@ -16615,14 +16631,14 @@ mod pin_friction_refusals {
             assert_eq!(o.name, "coupling:mesh", "{case}");
             assert_eq!(bodies, ["GearA", "GearB"], "{case}");
         }
-        let gears = r#""body_a": "GearA",
-    "body_b": "GearB","#;
-        assert!(TRIAGE_0020.contains(gears));
+        let triage = one_line(TRIAGE_0020);
+        let gears = r#""body_a": "GearA", "body_b": "GearB","#;
+        assert!(triage.contains(gears));
         // a law from gear A to the carriage beside the coupling: the carriage in the subtree,
         // the gear not (open over the run: the carriage held at most 1 m along its axis)
         let couplings = r#""couplings": ["#;
-        assert!(TRIAGE_0020.contains(couplings));
-        let across = TRIAGE_0020.replacen(
+        assert!(triage.contains(couplings));
+        let across = triage.replacen(
             couplings,
             r#""laws": [{"name": "lock", "body_a": "GearA", "body_b": "Carriage", "sense": "<=",
               "profile": [[0, 1], [1, 1]]}],
@@ -16642,7 +16658,7 @@ mod pin_friction_refusals {
              side of Carriage's joint"
         );
         // both gears hung on the carriage: the coupling inside the subtree it carries
-        let mut within = TRIAGE_0020.to_string();
+        let mut within = triage;
         for g in ["GearA", "GearB"] {
             let at = format!("\"name\": \"{g}\",");
             assert!(within.contains(&at));
@@ -16671,6 +16687,14 @@ mod belt_tests {
     const BELT_RATIO: &str = include_str!("../../../tests/cases/belt_ratio/scene.json");
     const BELT_SLIP: &str = include_str!("../../../tests/cases/belt_slip/scene.json");
 
+    /// A scene's text on one line as `json.dumps` writes it: rung AN.6
+    /// rewrote the ladder's scenes as version 19 an item a line, and the
+    /// edits below are written against the one-line form.
+    fn one_line(text: &str) -> String {
+        use involve_scene::json::{DumpOptions, dumps, loads};
+        dumps(&loads(text).unwrap(), &DumpOptions::compact())
+    }
+
     /// The ladder's two-pulley belt (`belt_ratio`) with a third pulley, a
     /// hinged idler under the line of centres (radius 0.01 m at (0.04, 0,
     /// -0.03)), the friction table's mu `mu`, and `teeth` on the large
@@ -16678,16 +16702,20 @@ mod belt_tests {
     /// segment before it the last, so every cyclic index is read.
     fn three_pulleys(mu: &str, teeth: bool) -> Solver {
         let large = r#"{"type": "wrap", "body": "Large", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.025}"#;
+        let belt_ratio = one_line(BELT_RATIO);
         assert!(
-            BELT_RATIO.contains(large),
+            belt_ratio.contains(large),
             "the ladder's belt names its large wrap"
         );
+        for held in [r#"["belt", "rubber", 0.3]"#, r#"{"name": "Large","#] {
+            assert!(belt_ratio.contains(held), "the ladder's belt holds {held}");
+        }
         let toothed = if teeth {
             large.replace("0.025}", r#"0.025, "teeth": true}"#)
         } else {
             large.to_string()
         };
-        let text = BELT_RATIO
+        let text = belt_ratio
             .replacen(r#"["belt", "rubber", 0.3]"#, &format!(r#"["belt", "rubber", {mu}]"#), 1)
             .replacen(
                 large,
@@ -16698,8 +16726,8 @@ mod belt_tests {
                 1,
             )
             .replacen(
-                r#"  {"name": "Large","#,
-                r#"  {"name": "Idler", "kind": "hinge", "position": [0.04, 0, -0.03], "axis": [0, 1, 0], "mass": 0.01, "material": "rubber",
+                r#"{"name": "Large","#,
+                r#"{"name": "Idler", "kind": "hinge", "position": [0.04, 0, -0.03], "axis": [0, 1, 0], "mass": 0.01, "material": "rubber",
    "inertia": [[1e-6, 0, 0], [0, 2e-6, 0], [0, 0, 1e-6]]},
   {"name": "Large","#,
                 1,
@@ -16892,10 +16920,10 @@ mod belt_tests {
         }
     }
 
-    /// The ladder's `belt_ratio` with every `edit` applied, its solver at the
-    /// lay.
+    /// The ladder's `belt_ratio` with every `edit` applied (to its text on
+    /// one line), its solver at the lay.
     fn belt(text: &str, edits: &[(&str, &str)]) -> Solver {
-        let mut t = text.to_string();
+        let mut t = one_line(text);
         for (from, to) in edits {
             assert!(t.contains(from), "the scene holds {from}");
             t = t.replacen(from, to, 1);
@@ -17238,12 +17266,14 @@ mod loop_drag_tests {
     /// reversal, near 0.506 s).
     const FOURBAR_DRAG: &str = include_str!("../../../tests/cases/fourbar_drag/scene.json");
 
-    /// The case's drive, as its scene writes it.
+    /// The case's drive, as its scene writes it (version 19's writer, rung
+    /// AN.6, writes its default `stall_fraction` too).
     const DRIVE: &str = r#""drives": [
   {
    "body": "Crank",
    "type": "velocity",
-   "velocity": 1.0
+   "velocity": 1.0,
+   "stall_fraction": 0.05
   }
  ],"#;
 
@@ -17429,6 +17459,7 @@ mod loop_drag_tests {
   }}
  ],"#
         );
+        assert!(FOURBAR_DRAG.contains(DRIVE));
         let sc = involve_scene::Scene::parse(&FOURBAR_DRAG.replace(DRIVE, &motor), None).unwrap();
         let prep = crate::run::prepare(&sc, Some(0.2), None).unwrap();
         let m = &prep.solver().model;

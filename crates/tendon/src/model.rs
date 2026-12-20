@@ -4898,11 +4898,20 @@ mod tests {
     /// refused by name with that distance.
     #[test]
     fn a_racks_pitch_line_runs_through_its_slides_position_along_its_axis() {
-        let text = include_str!("../../../tests/cases/coupling_rack/scene.json");
+        // version 19's writer (rung AN.6) writes the slide's position, the
+        // origin, which this replaces, on the scene's text on one line
+        let text = one_line(include_str!(
+            "../../../tests/cases/coupling_rack/scene.json"
+        ));
+        let rack = "{\"name\": \"Rack\", \"kind\": \"slide\", \"material\": \"default\", \
+                    \"position\": [0.0, 0.0, 0.0],";
         let rho = |at: &str| {
             let t = text.replace(
-                "{\"name\": \"Rack\", \"kind\": \"slide\",",
-                &format!("{{\"name\": \"Rack\", \"kind\": \"slide\", \"position\": {at},"),
+                rack,
+                &format!(
+                    "{{\"name\": \"Rack\", \"kind\": \"slide\", \"material\": \"default\", \
+                     \"position\": {at},"
+                ),
             );
             assert_ne!(t, text);
             let s = involve_scene::Scene::parse(&t, None).unwrap();
@@ -4924,6 +4933,14 @@ mod tests {
                 && msg.contains("its pitch radius 0.01 m"),
             "{msg}"
         );
+    }
+
+    /// A scene's text on one line as `json.dumps` writes it: rung AN.6
+    /// rewrote the ladder's scenes as version 19 an item a line, and the
+    /// edits of these tests are written against the one-line form.
+    fn one_line(text: &str) -> String {
+        use involve_scene::json::{DumpOptions, dumps, loads};
+        dumps(&loads(text).unwrap(), &DumpOptions::compact())
     }
 
     /// Rung AB.4 (1.18.0): a closed cord and a toothed wrap are built (rung
@@ -4978,10 +4995,12 @@ mod tests {
         );
     }
 
-    /// The ladder's `belt_ratio` scene with `edit` applied to its text, read
-    /// and validated.
+    /// The ladder's `belt_ratio` scene with `edit` applied to its text on one
+    /// line, read and validated.
     fn belt(edit: impl Fn(&str) -> String) -> involve_scene::Scene {
-        let text = edit(include_str!("../../../tests/cases/belt_ratio/scene.json"));
+        let text = edit(&one_line(include_str!(
+            "../../../tests/cases/belt_ratio/scene.json"
+        )));
         let sc = involve_scene::Scene::parse(&text, None).unwrap_or_else(|e| panic!("{e}"));
         sc.validate().unwrap_or_else(|e| panic!("{e}"));
         sc

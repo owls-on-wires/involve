@@ -1451,16 +1451,19 @@ fn lowering_text(mass: f64, bumper: Option<f64>) -> String {
         "the duty reversed"
     );
     if let Some(c) = bumper {
+        // version 19 (rung AN.6): the contacts and the forces are top-level
+        // sections, the contacts' list closed at the top level's indent
         let at = t.find("\"contacts\": [").unwrap();
-        let end = at + t[at..].find("\n  ]").unwrap() + "\n  ]".len();
+        let end = at + t[at..].find("\n ]").unwrap() + "\n ]".len();
         t.replace_range(at..end, "\"contacts\": []");
+        assert!(t.contains("\"scenario\": {") && !t.contains("\"forces\""));
         t = t.replacen(
-            "\"tendons\": {",
+            "\"scenario\": {",
             &format!(
-                "\"tendons\": {{\"forces\": [{{\"name\": \"lift\", \"kind\": \"bumper\", \
+                "\"forces\": [{{\"name\": \"lift\", \"kind\": \"bumper\", \
                  \"body_a\": \"Screw\", \"point_a\": [0, 0, 0.03], \"body_b\": \"Ram\", \
                  \"point_b\": [0, 0, 0], \"stiffness\": 2e7, \"damping\": {c:?}, \"preload\": \
-                 360.0, \"size\": 0.008}}],"
+                 360.0, \"size\": 0.008}}],\n \"scenario\": {{"
             ),
             1,
         );

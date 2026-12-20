@@ -92,10 +92,12 @@ fn an_engaged_touch_under_no_load_is_under_its_zero_and_the_catch_over_it() {
 fn resting(h: f64) -> Vec<(f64, f64)> {
     let path = involve_testkit::repo_root().join("tests/cases/contact_driven_slip/scene.json");
     let text = std::fs::read_to_string(&path).unwrap();
+    // version 19 (rung AN.6): the scenario's last field closes it, and the step is the
+    // top-level `solver` section's
     for key in [
         "\"duration\": 0.1,",
-        "\"output_rate\": 1000,",
-        "\"tendons\": {",
+        "\"output_rate\": 1000\n",
+        "\"scenario\": {",
     ] {
         assert_eq!(
             text.matches(key).count(),
@@ -104,15 +106,15 @@ fn resting(h: f64) -> Vec<(f64, f64)> {
         );
     }
     assert!(
-        !text.contains("\"settings\""),
-        "contact_driven_slip states no settings"
+        !text.contains("\"solver\""),
+        "contact_driven_slip states no solver settings"
     );
     let text = text
         .replace("\"duration\": 0.1,", "\"duration\": 0.002,")
-        .replace("\"output_rate\": 1000,", "\"output_rate\": 5000,")
+        .replace("\"output_rate\": 1000\n", "\"output_rate\": 5000\n")
         .replace(
-            "\"tendons\": {",
-            &format!("\"tendons\": {{\"settings\": {{\"step\": {h:e}}},"),
+            "\"scenario\": {",
+            &format!("\"solver\": {{\"step\": {h:e}}},\n \"scenario\": {{"),
         );
     let sc = involve_scene::Scene::parse(&text, Some(path)).unwrap_or_else(|e| panic!("{e}"));
     let mut out = Vec::new();

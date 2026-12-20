@@ -1041,10 +1041,16 @@ fn a_slides_mu_with_no_parent_acts_against_the_world() {
         let p = tensions.iter().flatten().fold(0.0_f64, |a, &b| a.max(b));
         (p, tensions)
     };
+    // the fixture on one line as `json.dumps` writes it: rung AN.6 rewrote it as version 19 an
+    // item a line
+    let walk4 = involve_scene::json::dumps(
+        &involve_scene::json::loads(WALK4_SLIDE_MU).unwrap(),
+        &involve_scene::json::DumpOptions::compact(),
+    );
     let joint = r#""joints": [{"body": "Block", "mu": 0.3}]"#;
-    assert!(WALK4_SLIDE_MU.contains(joint), "the fixture as written");
-    let with = |j: &str| WALK4_SLIDE_MU.replace(joint, &format!(r#""joints": [{j}]"#));
-    let (none, t_none) = peak(WALK4_SLIDE_MU);
+    assert!(walk4.contains(joint), "the fixture as written");
+    let with = |j: &str| walk4.replace(joint, &format!(r#""joints": [{j}]"#));
+    let (none, t_none) = peak(&walk4);
     let (parent, t_parent) = peak(&with(r#"{"body": "Block", "parent": "Anchor", "mu": 0.3}"#));
     let (drag, _) = peak(&with(r#"{"body": "Block", "mu": 0.3, "drag": 1e-9}"#));
     let (off, _) = peak(&with(r#"{"body": "Block", "mu": 0.3, "friction": false}"#));
