@@ -162,77 +162,35 @@ fn decimation_timeout() -> i64 {
 const FORMATS: &[Constant] = &[
     c(
         "scene_read",
-        Value::Ints(&involve_scene::READ_VERSIONS),
+        Value::Ints(&involve_scene::migrate::VERSIONS),
         "",
-        "the scene format's versions read (`involve_scene`); a newer one is refused by its number",
-        "crates/scene/src/legacy/normalize.rs: READ_VERSIONS",
+        "the scene format's versions read (`involve_scene`): 1 to 18 by the old reader \
+         (`involve_scene::legacy`), the last in version 19's layout; a newer one is refused by \
+         its number",
+        "crates/scene/src/migrate.rs: VERSIONS",
     ),
     c(
         "scene_written",
-        Value::Int(involve_scene::TENDON_SCENE_VERSION),
+        Value::Int(involve_scene::FORMAT_VERSION),
         "",
-        // rung F.3: the sentence said "a spring raises it to the newest of `scene_read`", true
-        // until a spring's size and the colours added a newer version; it names the spring's
-        // constant by its source now, and `the_written_versions_are_the_sentences` holds the order.
-        // It said `involve pack` wrote it: the writer is the scene crate's `Scene::to_json` (the
-        // owner's ruling on attempt 3's question 4); pack and run copy the file's version.
-        // Rung J.1: a node's twist added a newer version, so the size and the colour name their
-        // constant by its source and the twist takes "the newest of `scene_read`" (the owner's
-        // ruling of 2026-11-30); `the_written_versions_are_the_sentences` holds the order.
-        // Rung K.2 (1.10.0): a runner or a bears_on added a newer one again, so the twist names
-        // its constant by its source and the runner takes "the newest of `scene_read`".
-        // Rung U.2 (1.12.0): a coupling added a newer one again, so the runner names its constant
-        // by its source and the coupling takes "the newest of `scene_read`".
-        // Rung W.2 (1.13.0): a pin or a slot added a newer one again, so the coupling names its
-        // constant by its source and the loop takes "the newest of `scene_read`".
-        // Rung X.2 (1.14.0): a screw or a joint spring added a newer one again, so the loop names
-        // its constant by its source and the screw takes "the newest of `scene_read`".
-        // Rung Y.2 (1.15.0): a contact added a newer one again, so the screw names its constant
-        // by its source and the contact takes "the newest of `scene_read`".
-        // Rung Z.2 (1.16.0): a law added a newer one again, so the contact names its constant by
-        // its source and the law takes "the newest of `scene_read`".
-        // Rung AA.2 (1.17.0): a joint's pin added a newer one again, so the law names its constant
-        // by its source and the pin takes "the newest of `scene_read`".
-        // Rung AB.2 (1.18.0): a belt added a newer one again, so the pin names its constant by its
-        // source and the belt takes "the newest of `scene_read`".
-        // Rung AC.2 (1.19.0): a joint of more than one coordinate added a newer one again, so the
-        // belt names its constant by its source and the joint takes "the newest of `scene_read`".
-        // Rung AD.2 (1.20.0): a force law added a newer one again, so the joint names its constant
-        // by its source and the force law takes "the newest of `scene_read`".
-        // Rung AH.3 (1.23.0): a display field added a newer one again, so the force law names
-        // its constant by its source and the display field takes "the newest of `scene_read`"
-        "the version `Scene::to_json` (the scene crate's writer) writes a scene with `tendons` \
-         and no spring as; a spring raises it to `crates/scene/src/legacy/normalize.rs: \
-         SPRING_SCENE_VERSION`, a spring's size or a `color` to `crates/scene/src/legacy/normalize.rs: \
-         APPEARANCE_SCENE_VERSION`, a node's `twist` to `crates/scene/src/legacy/normalize.rs: \
-         TWIST_SCENE_VERSION`, a `runner` or a `bears_on` to `crates/scene/src/legacy/normalize.rs: \
-         RUNNER_SCENE_VERSION`, a coupling (`tendons.couplings`) to \
-         `crates/scene/src/legacy/normalize.rs: COUPLING_SCENE_VERSION`, a pin or a slot \
-         (`tendons.pins`, `tendons.slots`) to `crates/scene/src/legacy/normalize.rs: \
-         LOOP_SCENE_VERSION`, a screw (a body of kind `screw`) or a joint spring (a \
-         `tendons.springs` entry with `joint`) to `crates/scene/src/legacy/normalize.rs: \
-         SCREW_SCENE_VERSION`, a contact (`scenario.contacts`) to \
-         `crates/scene/src/legacy/normalize.rs: CONTACT_SCENE_VERSION`, a law (`tendons.laws`) to \
-         `crates/scene/src/legacy/normalize.rs: LAW_SCENE_VERSION`, a joint's pin (a \
-         `tendons.joints` entry with `pin_radius` or `pin`) to \
-         `crates/scene/src/legacy/normalize.rs: PIN_SCENE_VERSION`, a belt (a cord's `closed` or a \
-         node's `teeth`) to `crates/scene/src/legacy/normalize.rs: BELT_SCENE_VERSION`, a joint of \
-         more than one coordinate (a body of kind `ball`, `cylindrical` or `universal`, a \
-         body's `point`, `axis_a` or `axis_b`, a drive's `on`, or a `free` body beside \
-         `tendons`) to `crates/scene/src/legacy/normalize.rs: BALL_SCENE_VERSION`, a force law \
-         (`tendons.forces`) to `crates/scene/src/legacy/normalize.rs: FORCE_SCENE_VERSION`, a \
-         display field (how a part is drawn, read by no solver: a coupling's `face_width`, a \
-         stop's `depth` ...) to `crates/scene/src/legacy/normalize.rs: DISPLAY_SCENE_VERSION`, and \
-         the tendon settings' `strict` (the rigid verdict) to the newest of `scene_read`. \
-         `involve pack` and `involve run` keep the version the file states",
-        "crates/scene/src/legacy/normalize.rs: TENDON_SCENE_VERSION",
+        // rungs F.3 to AI.3 named here the least version the writer chose for a scene's fields
+        // (a spring's, a colour's, a twist's ... the strict setting's); rung AN.5 (2.0.0's item
+        // 2) made the writer write one version, whatever the scene holds, and the old writer's
+        // choice is `involve_scene::legacy::version`'s
+        "the version `Scene::to_json` (the scene crate's writer) writes every scene as, whatever \
+         it holds and whichever version it was read as (since rung AN.5, 2.0.0: one version; \
+         the old writer chose the least version that held a scene's fields, and `involve \
+         migrate` rewrites a scene of any of `scene_read` as this one). `involve pack` and \
+         `involve run` keep the version the file states",
+        "crates/scene/src/migrate.rs: FORMAT_VERSION",
     ),
     c(
         "scene_written_without_tendons",
-        Value::Int(involve_scene::SCENE_VERSION),
+        Value::Int(involve_scene::FORMAT_VERSION),
         "",
-        "the version `Scene::to_json` writes a scene without `tendons` as",
-        "crates/scene/src/legacy/normalize.rs: SCENE_VERSION",
+        "the version `Scene::to_json` writes a scene without the old `tendons` section as: the \
+         same one version (since rung AN.5, 2.0.0; the old writer wrote such a scene as 2)",
+        "crates/scene/src/migrate.rs: FORMAT_VERSION",
     ),
     c(
         "container",

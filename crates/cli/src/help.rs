@@ -34,6 +34,7 @@ commands:
   pack     pack a scene and its meshes into one .iscene (or a run into .isim)
   unpack   unpack an .iscene or .isim into a folder
   export   write a table of a run (.isim or folder) as CSV
+  migrate  rewrite a scene of an earlier format version as version 19
   version  the version, commit, target and GPU (--json for a document)
   limits   the binary's constants: bounds, defaults, caps (--json)
   schema   the scene format as a JSON Schema, for an editor or a validator
@@ -601,6 +602,57 @@ It takes no flags.
 exit status: 0 printed, 64 usage, 74 standard output not written.
 ";
 
+/// `involve help migrate` (rung AN.5 of 2.0.0).  Its table of moves and its
+/// list of dropped fields are held to `involve_scene::migrate`'s
+/// (`the_migrate_text_names_every_move_and_drop` below).
+pub const MIGRATE: &str = "\
+involve migrate: rewrite a scene of an earlier format version as version 19.
+
+usage: involve migrate SCENE|CONTAINER [-o OUT]
+
+SCENE is a scene.json (or a folder holding one), CONTAINER an x.iscene or
+an x.isim (its scene.json is rewritten, every other member kept).  The
+scene is read by the reader of the version it states (refused as that
+reader refuses it, exit 65) and written in version 19's form, the same
+bytes for the same scene; a scene of version 19 is written as it reads,
+so migrating twice is migrating once.  The form of version 19 has one
+mode and no particle field:
+
+  tendons.cables      to cords, at the top level
+  tendons.joints, tendons.springs, tendons.couplings, tendons.pins,
+  tendons.slots, tendons.laws, tendons.forces
+                      to the same names, at the top level
+  tendons.settings    to solver
+  scenario.loads, scenario.stops, scenario.contacts
+                      to the same names, at the top level
+  dropped             solver.mode and the particle solver's fields: the
+                      top-level cables, a body's density, samples,
+                      grooves, sample_subset, sample_margin, play,
+                      joint_point, tilt and wrap, and every other field
+                      of the old solver
+
+It prints the version read, where it wrote, and what it dropped and
+moved, a line a field.  It also drops a stay (a cord whose every node is
+on a fixed body: it pulls nothing, and a scene needed a cord before
+this form) and a fixed body with no mesh, shape or guides that only such a
+stay named; a stay whose removal would leave nothing to run is kept, and
+said so.  The old solver's step, newton_tol or newton_max is dropped:
+where it differed from tendons.settings' (the one the run read, kept as
+solver's), it is named under \"differed\" with both values.  A scene of
+the particle solver that has nothing version 19 runs (bodies alone) is
+refused by name.
+
+  -o, --out OUT     write to OUT, a new file (a container's of its own
+                    kind), instead of over the input.  A loose scene's
+                    meshes are named relative to its folder, so OUT
+                    keeps them beside it.  Default: the input is
+                    rewritten in place.
+
+exit status: 0 written, 64 usage, 65 the scene or the container is not
+valid (the message names the field), 74 a file not read or written, or
+OUT exists.
+";
+
 /// `involve help help`.
 pub const HELP: &str = "\
 involve help: the command line's documentation.
@@ -619,7 +671,7 @@ and why.
 pub const HIDDEN: [&str; 1] = ["--panic-for-test"];
 
 /// The commands, each with its text, in the overview's order.
-pub const COMMANDS: [(&str, &str); 12] = [
+pub const COMMANDS: [(&str, &str); 13] = [
     ("run", RUN),
     ("check", CHECK),
     ("guides", GUIDES),
@@ -628,6 +680,7 @@ pub const COMMANDS: [(&str, &str); 12] = [
     ("pack", PACK),
     ("unpack", UNPACK),
     ("export", EXPORT),
+    ("migrate", MIGRATE),
     ("version", VERSION),
     ("limits", LIMITS),
     ("schema", SCHEMA),
@@ -717,6 +770,7 @@ mod tests {
         let files = include_str!("files.rs");
         let export = include_str!("export.rs");
         let guides = include_str!("guides.rs");
+        let migrate = include_str!("migrate.rs");
         let cases = [
             ("run", lib, "run_cmd"),
             ("check", lib, "check_cmd"),
@@ -726,6 +780,7 @@ mod tests {
             ("pack", files, "pack_cmd"),
             ("unpack", files, "unpack_cmd"),
             ("export", export, "parse_args"),
+            ("migrate", migrate, "migrate_cmd"),
             ("version", lib, "version_cmd"),
             ("limits", lib, "limits_cmd"),
         ];
@@ -789,6 +844,34 @@ mod tests {
                 "involve help {name} still says the start checks refuse any cord"
             );
         }
+    }
+
+    /// `involve help migrate` names every move and every drop
+    /// `involve_scene::migrate` makes (rung AN.5): each element list of the
+    /// old `tendons` section by its old and new name, the settings' move to
+    /// `solver`, each of the scenario's lists that rises, `solver.mode`, and
+    /// each particle field of a body; so the text cannot drift from the
+    /// migration.
+    #[test]
+    fn the_migrate_text_names_every_move_and_drop() {
+        let flat = MIGRATE.split_whitespace().collect::<Vec<_>>().join(" ");
+        for (new, old) in involve_scene::migrate::ELEMENTS {
+            assert!(flat.contains(&format!("tendons.{old}")), "tendons.{old}");
+            assert!(flat.contains(new), "{new}");
+        }
+        assert!(flat.contains("tendons.cables to cords"));
+        assert!(flat.contains("tendons.settings to solver"));
+        for k in involve_scene::migrate::RISEN {
+            assert!(flat.contains(&format!("scenario.{k}")), "scenario.{k}");
+        }
+        assert!(flat.contains("solver.mode"));
+        for k in involve_scene::migrate::PARTICLE_BODY_FIELDS {
+            assert!(flat.contains(k), "a body's {k}");
+        }
+        for k in involve_scene::migrate::STEP_FIELDS {
+            assert!(flat.contains(k), "{k}");
+        }
+        assert!(flat.contains(&format!("version {}", involve_scene::FORMAT_VERSION)));
     }
 
     /// Every command the overview lists has a text, and every text is

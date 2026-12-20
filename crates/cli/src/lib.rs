@@ -50,6 +50,7 @@ pub mod guides;
 pub mod help;
 pub mod lay;
 pub mod limits;
+pub mod migrate;
 pub mod runctl;
 
 /// The version of this binary (the workspace's `version`).
@@ -251,6 +252,7 @@ pub fn main_with(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i
         "pack" => files::pack_cmd(&args[1..], out, err),
         "unpack" => files::unpack_cmd(&args[1..], out, err),
         "export" => export::export_cmd(&args[1..], out, err),
+        "migrate" => migrate::migrate_cmd(&args[1..], out, err),
         other => {
             let _ = writeln!(
                 err,

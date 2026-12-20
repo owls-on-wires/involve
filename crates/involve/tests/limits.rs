@@ -281,6 +281,15 @@ fn every_helps_numbers_are_the_tables() {
             format!("(default {})", written(v("server", "port_default"))),
         ),
         ("", format!("involve-{version}-docs.tar.gz")),
+        // rung AN.5: the version `involve migrate` writes, the writer's one
+        (
+            "",
+            format!("as version {}", written(v("formats", "scene_written"))),
+        ),
+        (
+            "migrate",
+            format!("version {}", written(v("formats", "scene_written"))),
+        ),
         (
             "run",
             format!("Default: {} (10^{})", written(frames), frames.log10()),
@@ -724,18 +733,15 @@ fn the_document_speaks_the_makers_words() {
     assert!(!class_number("a `plausible` finding") && !class_number("the class names"));
 }
 
-/// Rung F.3: `scene_written`'s sentence says a spring raises the version to
-/// `SPRING_SCENE_VERSION` and a spring's size or a colour to the newest of
-/// `scene_read` (1.6.0's said a spring raised it to the newest, false once
-/// `APPEARANCE_SCENE_VERSION` joined the list).  The order it states is held
-/// here against the constants, and the sentence against the words, so either
-/// moving alone fails.
+/// Rung F.3 held `scene_written`'s sentence to the order of the least
+/// versions the writer chose (a spring's, a colour's ... the strict
+/// setting's).  Rung AN.5 (2.0.0's item 2) made the writer write one
+/// version: `scene_read` is the old reader's versions and then version
+/// 19, `scene_written` and `scene_written_without_tendons` are both 19, the
+/// newest read, and the sentence names the writer and its constant and
+/// says the commands keep the file's version.
 #[test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "each version's constant, its place in the order and its words in the sentence, one after the other (rung AC.2's the fifteenth)"
-)]
-fn the_written_versions_are_the_sentences() {
+fn the_written_version_is_one_and_the_newest_read() {
     let doc = document();
     let formats = doc.get("formats").unwrap();
     // the document's numbers are JSON's: compared as f64, each version a small integer exactly
@@ -743,139 +749,25 @@ fn the_written_versions_are_the_sentences() {
         Json::Array(a) => a.iter().map(|v| num(Some(v))).collect(),
         other => panic!("scene_read is not a list: {other:?}"),
     };
+    let v = |x: i64| f64::from(i32::try_from(x).unwrap());
+    let mut want: Vec<f64> = involve_scene::READ_VERSIONS.iter().map(|x| v(*x)).collect();
+    want.push(v(involve_scene::FORMAT_VERSION));
+    assert_eq!(read, want);
     let written = formats.get("scene_written").unwrap();
-    let tendon = num(written.get("value"));
-    let spring = f64::from(i32::try_from(involve_scene::SPRING_SCENE_VERSION).unwrap());
-    let appearance = f64::from(i32::try_from(involve_scene::APPEARANCE_SCENE_VERSION).unwrap());
-    let twist = f64::from(i32::try_from(involve_scene::TWIST_SCENE_VERSION).unwrap());
-    let runner = f64::from(i32::try_from(involve_scene::RUNNER_SCENE_VERSION).unwrap());
-    let coupling = f64::from(i32::try_from(involve_scene::COUPLING_SCENE_VERSION).unwrap());
-    let looped = f64::from(i32::try_from(involve_scene::LOOP_SCENE_VERSION).unwrap());
-    let screw = f64::from(i32::try_from(involve_scene::SCREW_SCENE_VERSION).unwrap());
-    let contact = f64::from(i32::try_from(involve_scene::CONTACT_SCENE_VERSION).unwrap());
-    let law = f64::from(i32::try_from(involve_scene::LAW_SCENE_VERSION).unwrap());
-    let pin = f64::from(i32::try_from(involve_scene::PIN_SCENE_VERSION).unwrap());
-    let belt = f64::from(i32::try_from(involve_scene::BELT_SCENE_VERSION).unwrap());
-    let ball = f64::from(i32::try_from(involve_scene::BALL_SCENE_VERSION).unwrap());
-    let force = f64::from(i32::try_from(involve_scene::FORCE_SCENE_VERSION).unwrap());
-    let display = f64::from(i32::try_from(involve_scene::DISPLAY_SCENE_VERSION).unwrap());
-    let strict = f64::from(i32::try_from(involve_scene::STRICT_SCENE_VERSION).unwrap());
-    // the newest read is the force law's (rung AD.2; the joint of more than one coordinate's from
-    // rung AC.2, the belt's from rung AB.2, the joint pin's from rung AA.2, the law's from rung
-    // Z.2, the contact's from rung Y.2, the screw's from rung X.2, the loop's from rung W.2, the
-    // coupling's from rung U.2, the runner's from rung K.2 and the twist's from rung J.1 until
-    // then), the joint's, the belt's, the pin's, the law's, the contact's, the screw's, the
-    // loop's, the coupling's, the runner's, the twist's and the appearance's below it, and the
-    // order the sentence states holds (rung AH.3: the display fields' the newest, the force
-    // law's below it; rung AI.3: the strict setting's the newest, the display fields' below it)
-    assert_eq!(read.last().copied(), Some(strict));
-    assert!(
-        read.contains(&spring)
-            && read.contains(&appearance)
-            && read.contains(&twist)
-            && read.contains(&runner)
-            && read.contains(&coupling)
-            && read.contains(&looped)
-            && read.contains(&screw)
-            && read.contains(&contact)
-            && read.contains(&law)
-            && read.contains(&pin)
-            && read.contains(&belt)
-            && read.contains(&ball)
-            && read.contains(&force)
-            && read.contains(&display),
-        "{read:?}"
-    );
-    assert!(
-        tendon < spring
-            && spring < appearance
-            && appearance < twist
-            && twist < runner
-            && runner < coupling
-            && coupling < looped
-            && looped < screw
-            && screw < contact
-            && contact < law
-            && law < pin
-            && pin < belt
-            && belt < ball
-            && ball < force
-            && force < display
-            && display < strict,
-        "{tendon} {spring} {appearance} {twist} {runner} {coupling} {looped} {screw} {contact} \
-         {law} {pin} {belt} {ball} {force} {display} {strict}"
-    );
+    let without = formats.get("scene_written_without_tendons").unwrap();
+    assert_eq!(num(written.get("value")), v(involve_scene::FORMAT_VERSION));
+    assert_eq!(num(without.get("value")), v(involve_scene::FORMAT_VERSION));
+    assert_eq!(read.last().copied(), Some(v(involve_scene::FORMAT_VERSION)));
     let what = written.get("what").and_then(Json::as_str).unwrap();
     assert!(
-        what.contains("crates/scene/src/legacy/normalize.rs: SPRING_SCENE_VERSION")
-            && what.contains("crates/scene/src/legacy/normalize.rs: APPEARANCE_SCENE_VERSION")
-            && what.contains("`color`")
-            && what.contains(
-                "a node's `twist` to `crates/scene/src/legacy/normalize.rs: TWIST_SCENE_VERSION`"
-            )
-            && what.contains(
-                "a `runner` or a `bears_on` to `crates/scene/src/legacy/normalize.rs: RUNNER_SCENE_VERSION`"
-            )
-            && what.contains(
-                "a coupling (`tendons.couplings`) to `crates/scene/src/legacy/normalize.rs: \
-                 COUPLING_SCENE_VERSION`"
-            )
-            && what.contains(
-                "a pin or a slot (`tendons.pins`, `tendons.slots`) to \
-                 `crates/scene/src/legacy/normalize.rs: LOOP_SCENE_VERSION`"
-            )
-            && what.contains(
-                "a screw (a body of kind `screw`) or a joint spring (a `tendons.springs` entry \
-                 with `joint`) to `crates/scene/src/legacy/normalize.rs: SCREW_SCENE_VERSION`"
-            )
-            && what.contains(
-                "a contact (`scenario.contacts`) to `crates/scene/src/legacy/normalize.rs: \
-                 CONTACT_SCENE_VERSION`"
-            )
-            && what.contains(
-                "a law (`tendons.laws`) to `crates/scene/src/legacy/normalize.rs: LAW_SCENE_VERSION`"
-            )
-            && what.contains(
-                "a joint's pin (a `tendons.joints` entry with `pin_radius` or `pin`) to \
-                 `crates/scene/src/legacy/normalize.rs: PIN_SCENE_VERSION`"
-            )
-            && what.contains(
-                "a belt (a cord's `closed` or a node's `teeth`) to \
-                 `crates/scene/src/legacy/normalize.rs: BELT_SCENE_VERSION`"
-            )
-            && what.contains(
-                "a joint of more than one coordinate (a body of kind `ball`, `cylindrical` or \
-                 `universal`, a body's `point`, `axis_a` or `axis_b`, a drive's `on`, or a \
-                 `free` body beside `tendons`) to `crates/scene/src/legacy/normalize.rs: \
-                 BALL_SCENE_VERSION`"
-            )
-            && what.contains(
-                "a force law (`tendons.forces`) to `crates/scene/src/legacy/normalize.rs: \
-                 FORCE_SCENE_VERSION`"
-            )
-            && what.contains(
-                "a display field (how a part is drawn, read by no solver: a coupling's \
-                 `face_width`, a stop's `depth` ...) to `crates/scene/src/legacy/normalize.rs: \
-                 DISPLAY_SCENE_VERSION`"
-            )
-            && what.contains("the tendon settings' `strict` (the rigid verdict) to the newest of `scene_read`"),
-        "{what}"
-    );
-    // the writer is the library's (the owner's ruling on attempt 3's question 4): the sentence
-    // names it and says the commands keep the file's version, and never that pack writes it
-    assert!(
         what.contains("`Scene::to_json`")
+            && what.contains("one version")
+            && what.contains("`involve migrate`")
             && what.contains("`involve pack` and `involve run` keep the version the file states")
             && !what.contains("(`involve pack`)"),
         "{what}"
     );
-    println!(
-        "written {tendon}, a spring {spring}, a size or a colour {appearance}, a twist {twist}, a \
-         runner {runner}, a coupling {coupling}, a pin or a slot {looped}, a screw or a joint \
-         spring {screw}, a contact {contact}, a law {law}, a joint's pin {pin}, a belt {belt}, a \
-         joint of more than one coordinate {ball}, a force law {force}, a display field \
-         {display} (the newest of {read:?})"
-    );
+    println!("read {read:?}, written {}", involve_scene::FORMAT_VERSION);
 }
 
 /// Rung Y.2 (1.15.0): a contact's clearance in its bore is refused at or

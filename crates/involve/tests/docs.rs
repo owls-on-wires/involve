@@ -1201,8 +1201,9 @@ fn cli_page() -> String {
          [check](#involve-check), [guides](#involve-guides), [view](#involve-view), \
          [serve](#involve-serve), \
          [pack](#involve-pack), [unpack](#involve-unpack), [export](#involve-export), \
-         [version](#involve-version), \
-         [limits](#involve-limits), [help](#involve-help)), [Flags](#flags), [Exit \
+         [migrate](#involve-migrate), [version](#involve-version), \
+         [limits](#involve-limits), [schema](#involve-schema), [help](#involve-help)), \
+         [Flags](#flags), [Exit \
          statuses](#exit-statuses), [Environment](#environment), [A worked \
          session](#a-worked-session).\n\n",
     );

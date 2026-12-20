@@ -4,7 +4,7 @@
 
 Involve is one program, `involve`, with a command for each thing it does. This page is its help, every command's in full, then a table of every flag with its default and the numbers `involve limits --json` holds for it, the exit statuses, the environment variables it reads, and a worked session with the real output. The help is the source: the page is written from what the binary prints, so the two cannot differ.
 
-Contents: [involve](#involve), then each command ([run](#involve-run), [check](#involve-check), [guides](#involve-guides), [view](#involve-view), [serve](#involve-serve), [pack](#involve-pack), [unpack](#involve-unpack), [export](#involve-export), [version](#involve-version), [limits](#involve-limits), [help](#involve-help)), [Flags](#flags), [Exit statuses](#exit-statuses), [Environment](#environment), [A worked session](#a-worked-session).
+Contents: [involve](#involve), then each command ([run](#involve-run), [check](#involve-check), [guides](#involve-guides), [view](#involve-view), [serve](#involve-serve), [pack](#involve-pack), [unpack](#involve-unpack), [export](#involve-export), [migrate](#involve-migrate), [version](#involve-version), [limits](#involve-limits), [schema](#involve-schema), [help](#involve-help)), [Flags](#flags), [Exit statuses](#exit-statuses), [Environment](#environment), [A worked session](#a-worked-session).
 
 ## involve
 
@@ -30,6 +30,7 @@ commands:
   pack     pack a scene and its meshes into one .iscene (or a run into .isim)
   unpack   unpack an .iscene or .isim into a folder
   export   write a table of a run (.isim or folder) as CSV
+  migrate  rewrite a scene of an earlier format version as version 19
   version  the version, commit, target and GPU (--json for a document)
   limits   the binary's constants: bounds, defaults, caps (--json)
   schema   the scene format as a JSON Schema, for an editor or a validator
@@ -555,6 +556,58 @@ not, or too many cells), 65 RUN not a run's outputs (an .iscene, a
 refused run's record: no trajectory), 74 a file not read or written.
 ```
 
+## involve migrate
+
+`involve help migrate` (or `involve migrate --help`):
+
+```
+involve migrate: rewrite a scene of an earlier format version as version 19.
+
+usage: involve migrate SCENE|CONTAINER [-o OUT]
+
+SCENE is a scene.json (or a folder holding one), CONTAINER an x.iscene or
+an x.isim (its scene.json is rewritten, every other member kept).  The
+scene is read by the reader of the version it states (refused as that
+reader refuses it, exit 65) and written in version 19's form, the same
+bytes for the same scene; a scene of version 19 is written as it reads,
+so migrating twice is migrating once.  The form of version 19 has one
+mode and no particle field:
+
+  tendons.cables      to cords, at the top level
+  tendons.joints, tendons.springs, tendons.couplings, tendons.pins,
+  tendons.slots, tendons.laws, tendons.forces
+                      to the same names, at the top level
+  tendons.settings    to solver
+  scenario.loads, scenario.stops, scenario.contacts
+                      to the same names, at the top level
+  dropped             solver.mode and the particle solver's fields: the
+                      top-level cables, a body's density, samples,
+                      grooves, sample_subset, sample_margin, play,
+                      joint_point, tilt and wrap, and every other field
+                      of the old solver
+
+It prints the version read, where it wrote, and what it dropped and
+moved, a line a field.  It also drops a stay (a cord whose every node is
+on a fixed body: it pulls nothing, and a scene needed a cord before
+this form) and a fixed body with no mesh, shape or guides that only such a
+stay named; a stay whose removal would leave nothing to run is kept, and
+said so.  The old solver's step, newton_tol or newton_max is dropped:
+where it differed from tendons.settings' (the one the run read, kept as
+solver's), it is named under "differed" with both values.  A scene of
+the particle solver that has nothing version 19 runs (bodies alone) is
+refused by name.
+
+  -o, --out OUT     write to OUT, a new file (a container's of its own
+                    kind), instead of over the input.  A loose scene's
+                    meshes are named relative to its folder, so OUT
+                    keeps them beside it.  Default: the input is
+                    rewritten in place.
+
+exit status: 0 written, 64 usage, 65 the scene or the container is not
+valid (the message names the field), 74 a file not read or written, or
+OUT exists.
+```
+
 ## involve version
 
 `involve help version` (or `involve version --help`):
@@ -687,6 +740,7 @@ Every flag of every command: what it takes, its default in its help's own words,
 | export | `--table` | `NAME` | q, each joint's coordinate |  |  |
 | export | `--columns` | `a,b` | every column of the table |  | `export.cells_most` = 134217728 |
 | export | `--frames` | `F..T` | every frame |  | `export.cells_most` = 134217728 |
+| migrate | `-o, --out` | `OUT` | the input is rewritten in place |  |  |
 | version | `--json` |  | four lines of text |  |  |
 | limits | `--json` |  | text, a section a block and a constant a line |  |  |
 
