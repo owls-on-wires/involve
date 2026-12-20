@@ -47,14 +47,22 @@ struct Case {
 }
 
 const EVERY: &str = "tests/fixtures/format/every_field.json";
-const COUPLING: &str = "tests/cases/coupling_backdrive/scene.json";
-const SPRING: &str = "tests/cases/spring_preload/scene.json";
-const SLEEVE: &str = "tests/cases/sleeve_strings/scene.json";
-const RUNNER: &str = "tests/cases/sleeve_friction/scene.json";
-const LAW: &str = "tests/cases/law_wedge_smooth/scene.json";
-const MAGNET: &str = "tests/cases/magnet_latch/scene.json";
-const BUMPER: &str = "tests/cases/bumper_settle/scene.json";
-const TORSION: &str = "tests/cases/torsion_lid/scene.json";
+/// A ladder case's scene, `tests/cases/<case>/scene.json`: the one place
+/// this file names the cases' folder (AN.1's verifier's minor note 5, fixed
+/// at rung AN.2).
+macro_rules! case_scene {
+    ($case:literal) => {
+        concat!("tests/cases/", $case, "/scene.json")
+    };
+}
+const COUPLING: &str = case_scene!("coupling_backdrive");
+const SPRING: &str = case_scene!("spring_preload");
+const SLEEVE: &str = case_scene!("sleeve_strings");
+const RUNNER: &str = case_scene!("sleeve_friction");
+const LAW: &str = case_scene!("law_wedge_smooth");
+const MAGNET: &str = case_scene!("magnet_latch");
+const BUMPER: &str = case_scene!("bumper_settle");
+const TORSION: &str = case_scene!("torsion_lid");
 
 const CASES: &[Case] = &[
     Case {
