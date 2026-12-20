@@ -21,22 +21,15 @@ not "laid slack").
 
     python3 -I tests/design/belt/make.py
 
-writes the scenes beside it and `fixtures.json`; no test runs it.
+writes the scenes beside it and `fixtures.json`; no test runs it.  Since
+rung AN.7 (2.0.0) it writes the scene format's version 19, each scene as
+Involve's writer writes it (a body's defaults and a drive's stall fraction
+written out, indented by one, no newline at the end): the bytes `involve
+migrate` made in rung AN.6 of the layout it wrote before.
 """
 import json
 import math
 import os
-import sys
-
-# Rung AN.6 (2.0.0): the scenes this script wrote or read were rewritten by
-# `involve migrate` as the scene format's version 19 in the one rewrite of the
-# repository's scenes, and this script still speaks the layout of versions 1
-# to 18 (`tendons`, `scenario.stops`, `solver.mode`).  It refuses to run until
-# it is ported to version 19 (the record's deferred list), rather than write
-# scenes the binary refuses or fail half-way on one it can no longer read.
-sys.exit(f"{__file__}: written for the scene format's versions 1 to 18; since rung AN.6 its "
-         "scenes are version 19, so port it to version 19 before running it")
-
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 R1, R2, C, MU, T0, SF = 0.01, 0.025, 0.08, 0.3, 10.0, 2.0
@@ -49,30 +42,38 @@ def limit():
     return R1 * 2 * T0 * (e - 1) / (e + 1)
 
 
+def body(name, kind, **kw):
+    """A body as Involve writes it: its defaults (material, position,
+    quaternion) written out, in the format's order."""
+    b = {"name": name, "kind": kind, "material": kw.pop("material", "default"),
+         "position": kw.pop("position", [0.0, 0.0, 0.0]), "quaternion": [0.0, 0.0, 0.0, 1.0]}
+    b.update(kw)
+    return b
+
+
 def scene(stall, teeth=False, mu=MU, t0=T0):
     wrap = lambda body, r: dict(type="wrap", body=body, point=[0, 0, 0], axis=[0, 1, 0], radius=r,
                                 **({"teeth": True} if teeth else {}))
     doc = {
-        "involve_scene": 3,
+        "involve_scene": 19,
         "friction": [["belt", "rubber", mu]],
         "bodies": [
-            {"name": "Frame", "kind": "fixed"},
-            {"name": "Small", "kind": "hinge", "axis": [0, 1, 0], "mass": 0.05, "material": "rubber",
-             "inertia": [[1e-5, 0, 0], [0, 2e-5, 0], [0, 0, 1e-5]]},
-            {"name": "Large", "kind": "driven", "position": [C, 0, 0], "axis": [0, 1, 0], "mass": 0.05,
-             "material": "rubber", "inertia": [[2.5e-5, 0, 0], [0, 5e-5, 0], [0, 0, 2.5e-5]]},
+            body("Frame", "fixed"),
+            body("Small", "hinge", material="rubber", mass=0.05,
+                 inertia=[[1e-5, 0, 0], [0, 2e-5, 0], [0, 0, 1e-5]], axis=[0, 1, 0]),
+            body("Large", "driven", material="rubber", position=[C, 0, 0], mass=0.05,
+                 inertia=[[2.5e-5, 0, 0], [0, 5e-5, 0], [0, 0, 2.5e-5]], axis=[0, 1, 0]),
         ],
-        "drives": [{"body": "Small", "type": "motor", "stall_torque": stall, "noload_speed": 20},
-                   {"body": "Large", "type": "angle", "angle": [[0, 0], [0.1, 0]]}],
+        "drives": [{"body": "Small", "type": "motor", "stall_torque": stall, "noload_speed": 20,
+                    "stall_fraction": 0.05},
+                   {"body": "Large", "type": "angle", "angle": [[0, 0], [0.1, 0]],
+                    "stall_fraction": 0.05}],
+        "cords": [{"name": "belt", "closed": True, "EA": 2000, "diameter": 0.001,
+                   "material": "belt", "damping": 0.002, "pretension": t0,
+                   "safety_factor": SF,
+                   "nodes": [wrap("Small", R1), wrap("Large", R2)]}],
         "scenario": {"gravity": [0, 0, -9.81], "duration": 0.1, "output_rate": 1000},
-        "solver": {"mode": "tendon"},
-        "tendons": {
-            "cables": [{"name": "belt", "closed": True, "EA": 2000, "diameter": 0.001,
-                        "material": "belt", "damping": 0.002, "pretension": t0,
-                        "safety_factor": SF,
-                        "nodes": [wrap("Small", R1), wrap("Large", R2)]}],
-            "settings": {"step": 0.0001},
-        },
+        "solver": {"step": 0.0001},
     }
     if mu == 0:
         del doc["friction"]  # no pair: the reader's mu is 0
@@ -99,7 +100,6 @@ def main():
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, "scene.json"), "w") as f:
             json.dump(scene(round(stall, 12), teeth, mu, t0), f, indent=1)
-            f.write("\n")
         out.append({"scene": f"belt/{name}/scene.json", "class": "belt", "want": want, "why": why})
     with open(os.path.join(HERE, "fixtures.json"), "w") as f:
         json.dump(out, f, indent=1)
