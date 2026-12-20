@@ -12,7 +12,9 @@
 //! so a seed the test prints reproduces it on any machine.
 //!
 //! A scene is a fixed `Frame` and `Anchor` with a stand-in cord between them
-//! (every tendon scene has a cord), and one to [`MAX_MODULES`] modules drawn
+//! (every tendon scene had a cord before rung AN.4; kept, so the scenes a
+//! seed made before stay the same scenes), written as the scene format's
+//! version 19 (rung AN.6), and one to [`MAX_MODULES`] modules drawn
 //! with replacement from [`Kind`]'s productions, each laid on its own line
 //! [`SPACING`] apart so they share the step, the Newton solve and the energy
 //! record but no geometry.  Each production is a mechanism the format
@@ -351,7 +353,9 @@ impl Generated {
         ];
         cables.extend(parts.cables);
         let list = |xs: &[String]| format!("[\n    {}\n  ]", xs.join(",\n    "));
-        let mut s = String::from("{\n  \"involve_scene\": 16,\n");
+        // version 19's layout (rung AN.6): every element list and the step's
+        // `solver` at the top level, the scenario the run's world
+        let mut s = String::from("{\n  \"involve_scene\": 19,\n");
         if !parts.contacts.is_empty() {
             // a scene with guides gives the deflection its meshes were made at
             // (the reader refuses one without); these have no mesh, so the
@@ -365,32 +369,23 @@ impl Generated {
         if !parts.drives.is_empty() {
             let _ = writeln!(s, "  \"drives\": {},", list(&parts.drives));
         }
-        let _ = write!(
-            s,
-            "  \"scenario\": {{\"gravity\": [0, 0, {}], \"duration\": {}, \"output_rate\": 1000",
-            n(-GRAVITY),
-            n(t)
-        );
-        if !parts.loads.is_empty() {
-            let _ = write!(s, ",\n  \"loads\": {}", list(&parts.loads));
-        }
-        if !parts.contacts.is_empty() {
-            let _ = write!(s, ",\n  \"contacts\": {}", list(&parts.contacts));
-        }
-        s.push_str("},\n  \"solver\": {\"mode\": \"tendon\"},\n  \"tendons\": {\n");
-        let _ = write!(s, "  \"cables\": {}", list(&cables));
+        let _ = writeln!(s, "  \"cords\": {},", list(&cables));
         for (key, xs) in [
             ("joints", &parts.joints),
             ("springs", &parts.springs),
             ("couplings", &parts.couplings),
+            ("loads", &parts.loads),
+            ("contacts", &parts.contacts),
         ] {
             if !xs.is_empty() {
-                let _ = write!(s, ",\n  \"{key}\": {}", list(xs));
+                let _ = writeln!(s, "  \"{key}\": {},", list(xs));
             }
         }
         let _ = write!(
             s,
-            ",\n  \"settings\": {{\"step\": {}}}\n  }}\n}}\n",
+            "  \"scenario\": {{\"gravity\": [0, 0, {}], \"duration\": {}, \"output_rate\": 1000}},\n  \"solver\": {{\"step\": {}}}\n}}\n",
+            n(-GRAVITY),
+            n(t),
             n(step)
         );
         s

@@ -178,10 +178,10 @@ fn list(xs: &[String]) -> String {
     format!("[\n    {}\n  ]", xs.join(",\n    "))
 }
 
-/// The parts of a tendon scene a family fills.
+/// The parts of a scene a family fills, written as the scene format's
+/// version 19 (rung AN.6: the input commands refuse the earlier versions).
 #[derive(Default)]
 struct Parts {
-    version: u32,
     deflection: Option<f64>,
     friction: Vec<String>,
     bodies: Vec<String>,
@@ -191,9 +191,10 @@ struct Parts {
 }
 
 impl Parts {
-    /// The scene's text, run to `duration`.
+    /// The scene's text, run to `duration`: version 19's layout, the cords,
+    /// loads and contacts at the top level (rung AN.6).
     fn json(&self, duration: f64) -> String {
-        let mut s = format!("{{\n  \"involve_scene\": {},\n", self.version);
+        let mut s = String::from("{\n  \"involve_scene\": 19,\n");
         if let Some(d) = self.deflection {
             let _ = writeln!(s, "  \"mesh_deflection\": {},", n(d));
         }
@@ -201,23 +202,19 @@ impl Parts {
             let _ = writeln!(s, "  \"friction\": [{}],", self.friction.join(", "));
         }
         let _ = writeln!(s, "  \"bodies\": {},", list(&self.bodies));
-        let _ = write!(
+        let _ = writeln!(s, "  \"cords\": {},", list(&self.cables));
+        if !self.loads.is_empty() {
+            let _ = writeln!(s, "  \"loads\": {},", list(&self.loads));
+        }
+        if !self.contacts.is_empty() {
+            let _ = writeln!(s, "  \"contacts\": {},", list(&self.contacts));
+        }
+        let _ = writeln!(
             s,
-            "  \"scenario\": {{\"gravity\": [0, 0, {}], \"duration\": {}, \"output_rate\": {}",
+            "  \"scenario\": {{\"gravity\": [0, 0, {}], \"duration\": {}, \"output_rate\": {}}}\n}}",
             n(-GRAVITY),
             n(duration),
             n(OUTPUT_RATE)
-        );
-        if !self.loads.is_empty() {
-            let _ = write!(s, ",\n  \"loads\": {}", list(&self.loads));
-        }
-        if !self.contacts.is_empty() {
-            let _ = write!(s, ",\n  \"contacts\": {}", list(&self.contacts));
-        }
-        let _ = write!(
-            s,
-            "}},\n  \"solver\": {{\"mode\": \"tendon\"}},\n  \"tendons\": {{\n  \"cables\": {}\n  }}\n}}\n",
-            list(&self.cables)
         );
         s
     }
@@ -333,10 +330,7 @@ fn chain_place(k: usize) -> [f64; 3] {
 
 /// N pendulums linked in series by N - 1 cords.
 fn chain(count: usize, duration: f64) -> Written {
-    let mut p = Parts {
-        version: 3,
-        ..Parts::default()
-    };
+    let mut p = Parts::default();
     p.bodies
         .push(r#"{"name": "Frame", "kind": "fixed"}"#.to_string());
     for k in 0..count {
@@ -397,10 +391,7 @@ fn hang(p: &mut Parts, tag: &str, y: f64, radius: f64) {
 
 /// N cords over one drum.
 fn drum(count: usize, duration: f64) -> Written {
-    let mut p = Parts {
-        version: 3,
-        ..Parts::default()
-    };
+    let mut p = Parts::default();
     p.friction.push(format!(r#"["cord", "drum", {}]"#, n(GRIP)));
     p.bodies
         .push(r#"{"name": "Frame", "kind": "fixed"}"#.to_string());
@@ -433,7 +424,6 @@ fn block(corner: [f64; 3], size: [f64; 3]) -> Result<Vec<u8>, String> {
 /// the start checks hold every guide to its mesh.
 fn contacts(count: usize, duration: f64, meshes: bool) -> Result<Written, String> {
     let mut p = Parts {
-        version: 11,
         // no mesh: the ladder's own value for guides without one
         // (scenegen's, contact_border_drop's)
         deflection: Some(1e-5),
@@ -445,8 +435,9 @@ fn contacts(count: usize, duration: f64, meshes: bool) -> Result<Written, String
         n(-half),
         n(half)
     ));
-    // the cord every tendon scene has: a stand-in between the frame and
-    // itself, beside the pins
+    // a stand-in cord between the frame and itself, beside the pins: every
+    // tendon scene had a cord before rung AN.4, and the measurements and
+    // budgets of this family were taken with it, so it stays
     p.cables.push(format!(
         r#"{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05, "nodes": [{{"type": "end", "body": "Frame", "point": {}}}, {{"type": "end", "body": "Frame", "point": {}}}]}}"#,
         v([0.1, -0.1, 0.1]),
@@ -528,7 +519,6 @@ fn mesh(facets: usize, duration: f64, meshes: bool) -> Result<Written, String> {
     };
     let sagitta = DRUM_RADIUS * (1.0 - (PI / f64::from(sides)).cos());
     let mut p = Parts {
-        version: 3,
         deflection: Some(sagitta.max(DEFLECTION_FLOOR)),
         ..Parts::default()
     };
@@ -553,15 +543,12 @@ fn mesh(facets: usize, duration: f64, meshes: bool) -> Result<Written, String> {
 /// A serial chain whose last body has `depth` parents above it (the
 /// reader's `CHAIN` counts a body's parents): `depth + 1` hinged links,
 /// each the `parent` of the next, the first on the world.  With a stand-in
-/// cord between two points of the frame (every tendon scene has a cord).
-/// A `parent` is read by every version since rung M.4, so the scene is
-/// written as version 3.
+/// cord between two points of the frame (every tendon scene had a cord
+/// before rung AN.4; kept, so the measurements taken with it stand).
+/// Written as version 19, as every family is (rung AN.6).
 #[must_use]
 pub fn serial_chain(depth: usize, duration: f64) -> String {
-    let mut p = Parts {
-        version: 3,
-        ..Parts::default()
-    };
+    let mut p = Parts::default();
     p.bodies
         .push(r#"{"name": "Frame", "kind": "fixed"}"#.to_string());
     for k in 0..=depth {
