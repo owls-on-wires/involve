@@ -316,7 +316,7 @@ The section v1 runs (scene version 3).  Each cord is a route of nodes fixed to b
 
 | Field | Type | Left out | Bounds | What it is |
 |---|---|---|---|---|
-| `cables` | list of objects | [] |  | The cords (below), none or more (rung AN.4): a scene with none has a drive or another element, and its outputs' cord tables are empty. |
+| `cables` | list of objects | [] |  | The cords (below), none or more (rung AN.4, 2.0.0): a scene with none has a drive or another element, and its outputs' cord tables are empty. |
 | `joints` | list of objects | [] |  | Joint friction and limits (below). |
 | `springs` | list of objects | [] |  | Linear springs (below; rung E.2, 1.6.0). |
 | `couplings` | list of objects | [] |  | Couplings between two joint coordinates (below; rung U.2, 1.12.0). |

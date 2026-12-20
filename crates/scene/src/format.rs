@@ -1654,7 +1654,7 @@ pub const FIELDS: &[Field] = &[
         "list of objects",
         D("[]"),
         &[],
-        "The cords (below), none or more (rung AN.4): a scene with none has a drive or another \
+        "The cords (below), none or more (rung AN.4, 2.0.0): a scene with none has a drive or another \
          element, and its outputs' cord tables are empty.",
     ),
     f(

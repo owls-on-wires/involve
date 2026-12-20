@@ -1821,7 +1821,7 @@
       ],
       "properties": {
         "cables": {
-          "description": "The cords (below), none or more (rung AN.4): a scene with none has a drive or another element, and its outputs' cord tables are empty. Left out: []. Read as left out: null.",
+          "description": "The cords (below), none or more (rung AN.4, 2.0.0): a scene with none has a drive or another element, and its outputs' cord tables are empty. Left out: []. Read as left out: null.",
           "default": [],
           "anyOf": [
             {

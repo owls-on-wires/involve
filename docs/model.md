@@ -515,7 +515,7 @@ share), `the_gimbals_level_tilt_and_holding_torque_are_derived_from_its_scene`.
 
 ## Cords
 
-A scene may have no cord (since rung AN.4): `tendons.cables` empty or
+A scene may have no cord (since 2.0.0): `tendons.cables` empty or
 left out reads when the scene has a drive or another element (a joint
 entry, a spring, a coupling, a pin, a slot, a law, a force law, a stop,
 a contact or a load), and steps as the same scene with a slack cord
