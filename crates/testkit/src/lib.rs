@@ -99,8 +99,8 @@ pub fn golden_dir() -> PathBuf {
 /// and T2 runs, the binary's own four files a run, written by
 /// `regen-golden`), checked without `reference/`.  Since rung AN.1 (2.0.0's
 /// item 1) a run here keeps no copy of its scene: it is the golden run of
-/// the same name (`tests/golden/<set>/<run>/`), and only a run with no
-/// golden twin keeps its scene here ([`smoke_scene_root`]).  A test that
+/// the same name (`tests/golden/<set>/<run>/`), and since rung AN.3 the one
+/// run with no golden twin reads its docs example ([`smoke_scene`]).  A test that
 /// wants a run's folder as the binary left it (scene, meshes and outputs
 /// together) takes [`smoke_tree`].
 #[must_use]
@@ -134,25 +134,47 @@ pub fn smoke_runs() -> Vec<String> {
     out
 }
 
-/// The folder a smoke run's scene is run from, the run's relative path
-/// (`T1/hang_down/scene.json`) under it: [`smoke_dir`] for a run that keeps
-/// its own scene (`T1/spring`, the one with no golden twin), else
-/// [`golden_dir`].  Either way the binary is given the same relative path,
-/// so the outputs' `- scene:` line and npz `scene` field are as before the
-/// merge (rung AN.1: 0 of 32 frozen files moved).
+/// The smoke runs whose scene is a docs example, `(run, folder)` (rung
+/// AN.3, 2.0.0's item 1): the golden index's rows that point outside
+/// `tests/golden/`.  `T1/spring` has no golden twin (no golden scene has a
+/// spring), and its scene was a second, written-form copy of
+/// `docs/examples/10-spring`'s; the copy went, and the run reads the docs
+/// example, staged at its old relative path (`T1/spring/scene.json`) so its
+/// frozen outputs' `- scene:` line and npz `scene` field do not move
+/// (`regen-golden --dry-run`: 0 of 32).
+pub const SMOKE_DOCS_SCENES: &[(&str, &str)] = &[("T1/spring", "docs/examples/10-spring")];
+
+/// The docs example a smoke run's scene is ([`SMOKE_DOCS_SCENES`]), or
+/// `None` for a run whose scene is the golden run's of its name.
 #[must_use]
-pub fn smoke_scene_root(run: &str) -> PathBuf {
-    if smoke_dir().join(run).join("scene.json").is_file() {
-        smoke_dir()
-    } else {
-        golden_dir()
-    }
+pub fn smoke_docs_example(run: &str) -> Option<PathBuf> {
+    SMOKE_DOCS_SCENES
+        .iter()
+        .find(|(r, _)| *r == run)
+        .map(|(_, d)| repo_root().join(d))
 }
 
-/// A smoke run's scene file ([`smoke_scene_root`]).
+/// A smoke run's scene file: its docs example's ([`SMOKE_DOCS_SCENES`]),
+/// else the golden run's of its name (`tests/golden/<set>/<run>/`, rung
+/// AN.1).  Either way the binary is given the run's relative path
+/// (`T1/hang_down/scene.json`) from a root ([`smoke_tree`], `regen-golden`).
+///
+/// # Panics
+///
+/// When the run has neither: a smoke run's scene is never silently absent.
 #[must_use]
 pub fn smoke_scene(run: &str) -> PathBuf {
-    smoke_scene_root(run).join(run).join("scene.json")
+    let p = smoke_docs_example(run).map_or_else(
+        || golden_dir().join(run).join("scene.json"),
+        |d| d.join("scene.json"),
+    );
+    assert!(
+        p.is_file(),
+        "the smoke run {run} has no scene: {} is not a file (a smoke run's scene is the \
+         golden run's of its name or a docs example SMOKE_DOCS_SCENES names)",
+        p.display()
+    );
+    p
 }
 
 /// The smoke subset as run folders (rung AN.1): `<tmp>/involve-<pid>-smoke/
@@ -194,11 +216,22 @@ pub fn smoke_tree(tmp: &str) -> PathBuf {
             }
         };
         for run in smoke_runs() {
-            let scene = smoke_scene_root(&run).join(&run);
-            place(&scene, &root.join(&run));
-            if scene != smoke_dir().join(&run) {
-                place(&smoke_dir().join(&run), &root.join(&run));
+            // the run's scene: the golden run's folder (scene and meshes),
+            // or a docs example's scene.json alone (rung AN.3: the one such
+            // run, T1/spring, has no mesh), then its frozen outputs
+            let scene = smoke_scene(&run);
+            match smoke_docs_example(&run) {
+                Some(_) => {
+                    let dst = root.join(&run);
+                    if let Err(e) = std::fs::create_dir_all(&dst)
+                        .and_then(|()| std::fs::copy(&scene, dst.join("scene.json")))
+                    {
+                        panic!("{} -> {}: {e}", scene.display(), dst.display());
+                    }
+                }
+                None => place(&golden_dir().join(&run), &root.join(&run)),
             }
+            place(&smoke_dir().join(&run), &root.join(&run));
             if let Some(set) = run.split('/').next() {
                 let meshes = golden_dir().join(set).join("meshes");
                 if meshes.is_dir() && !root.join(set).join("meshes").is_dir() {

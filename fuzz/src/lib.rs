@@ -13,11 +13,76 @@ use std::sync::OnceLock;
 use arbitrary::Arbitrary;
 use involve_scene::json::{self, DumpOptions, Json};
 
-/// The committed smoke subset's outputs (`tests/golden/smoke/`), and
-/// `T1/spring`'s scene, the one with no golden twin (rung AN.1).
+/// The committed smoke subset's outputs (`tests/golden/smoke/`); a run's
+/// scene is the golden run's of its name, or [`SPRING_SCENE`]'s.
 #[must_use]
 pub fn smoke() -> PathBuf {
     golden().join("smoke")
+}
+
+/// The smoke run `T1/spring`'s scene, under the repository: the docs
+/// example it is (rung AN.3, 2.0.0's item 1; the written-form copy that sat
+/// beside the run's outputs went).  `involve_testkit::SMOKE_DOCS_SCENES` is
+/// the workspace's index of it; this crate is outside the workspace, so
+/// `crates/involve/tests/files.rs` holds this path to that index.
+pub const SPRING_SCENE: &str = "docs/examples/10-spring/scene.json";
+
+/// [`SPRING_SCENE`] as a path.
+#[must_use]
+pub fn spring_scene() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join(SPRING_SCENE)
+}
+
+/// Copies the seed file `src` to `dst` (its folder made), or refuses to
+/// start naming both (rung AN.3, AN.2's verifier's note 13): a root that
+/// silently lost a seed scene would fuzz less than it says, as the
+/// `let _ = std::fs::copy` it replaces allowed.
+///
+/// # Panics
+///
+/// The file is missing or cannot be copied.
+pub fn seed_copy(src: &Path, dst: &Path) {
+    #[expect(
+        clippy::panic,
+        reason = "a root without one of its seed files must not start: stop at once, naming it"
+    )]
+    fn refuse(src: &Path, dst: &Path, e: &std::io::Error) -> ! {
+        panic!(
+            "the fuzz root's seed file {} -> {}: {e}",
+            src.display(),
+            dst.display()
+        )
+    }
+    if let Some(dir) = dst.parent()
+        && let Err(e) = std::fs::create_dir_all(dir)
+    {
+        refuse(src, dst, &e);
+    }
+    if let Err(e) = std::fs::copy(src, dst) {
+        refuse(src, dst, &e);
+    }
+}
+
+/// Copies every file of the folder `src` into `dst` with [`seed_copy`], or
+/// refuses to start naming the folder.
+///
+/// # Panics
+///
+/// The folder cannot be read, or a file copied.
+pub fn seed_copy_dir(src: &Path, dst: &Path) {
+    #[expect(
+        clippy::panic,
+        reason = "a root without one of its seed folders must not start: stop at once, naming it"
+    )]
+    let rd = std::fs::read_dir(src)
+        .unwrap_or_else(|e| panic!("the fuzz root's seed folder {}: {e}", src.display()));
+    for e in rd.flatten() {
+        if e.path().is_file() {
+            seed_copy(&e.path(), &dst.join(e.file_name()));
+        }
+    }
 }
 
 /// The golden runs' scenes and meshes (`tests/golden/`): the smoke runs'
@@ -497,16 +562,15 @@ pub fn app_root() -> &'static Path {
             "spring",
         ] {
             let dst = root.join(run);
-            let _ = std::fs::create_dir_all(&dst);
-            // the run's scene and meshes (the golden run's; `spring` keeps
-            // its own beside its outputs) and its outputs (rung AN.1)
-            for src in [golden().join("T1").join(run), smoke().join("T1").join(run)] {
-                if let Ok(rd) = std::fs::read_dir(&src) {
-                    for e in rd.flatten() {
-                        let _ = std::fs::copy(e.path(), dst.join(e.file_name()));
-                    }
-                }
+            // the run's scene and meshes (the golden run's; `spring`'s is its
+            // docs example since rung AN.3) and its outputs (rung AN.1), each
+            // copied or the root refuses to start (AN.2's verifier's note 13)
+            if run == "spring" {
+                seed_copy(&spring_scene(), &dst.join("scene.json"));
+            } else {
+                seed_copy_dir(&golden().join("T1").join(run), &dst);
             }
+            seed_copy_dir(&smoke().join("T1").join(run), &dst);
         }
         for (run, file) in [("stop", "stop.isim"), ("faults", "faults.iscene")] {
             let _ = involve_container::pack(&root.join(run), &root.join(file), None);
@@ -548,9 +612,7 @@ pub fn app_root() -> &'static Path {
                     || lawful)
                     && scene.is_file()
                 {
-                    let dst = root.join(&name);
-                    let _ = std::fs::create_dir_all(&dst);
-                    let _ = std::fs::copy(&scene, dst.join("scene.json"));
+                    seed_copy(&scene, &root.join(&name).join("scene.json"));
                 }
             }
         }
@@ -559,9 +621,10 @@ pub fn app_root() -> &'static Path {
         // `the_fuzz_roots_display_scene_is_every_field`), so `display=1` reaches each
         // field's given branch and not only its null one (the ladders give none)
         let every = Path::new(env!("CARGO_MANIFEST_DIR")).join("scenes/every_display");
-        let dst = root.join("every_display");
-        let _ = std::fs::create_dir_all(&dst);
-        let _ = std::fs::copy(every.join("scene.json"), dst.join("scene.json"));
+        seed_copy(
+            &every.join("scene.json"),
+            &root.join("every_display").join("scene.json"),
+        );
         // a twisted run (rung J.5): the ladder run packed, a container (since
         // rung AN.2 run here from its case, [`case_isim`]: a missing case refuses)
         let _ = case_isim("twist_statics", &root);

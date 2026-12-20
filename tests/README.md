@@ -29,7 +29,7 @@ test suite: each writer below is run by hand, and its output committed.
 | `tests/golden/T1/` | the reference set's T1: level T's small runs (hangs, capstans, tackles, drums, stops, the work and fault runs, the step's effect) | `golden.rs`; `smoke/T1/` runs its five of them | as `tests/golden/` |
 | `tests/golden/T2/` | the reference set's T2: r4, a three-section telescoping cascade from a real design (`r4_stroke`, `r4_broken`), its meshes in `T2/meshes/` | `golden.rs`, `guides.rs`; `smoke/T2/` runs both | as `tests/golden/` |
 | `tests/golden/L5/` | the reference set's L5: level 5, mk2's six-section telescoping blade under its own motor (cycles, pushes, the lock, the friction sweep, three orientations), its meshes in `L5/meshes/` | `golden.rs`, `guides.rs`, `crates/geom/tests/kept_faces.rs`, the budgets (`budgets.toml`) | as `tests/golden/` |
-| `tests/golden/smoke/` | the smoke subset: eight runs' four output files each, frozen to the bit, under `T1/` and `T2/`; each run's scene is the golden run's of its name, except `T1/spring`, which keeps its own (`README.md` there) | `crates/involve/tests/smoke.rs` (bit for bit), `platform.rs` (by the tolerances, any platform's binary), `involve_testkit::smoke_tree` for the tests that want a whole run | `regen-golden` (`crates/golden`), with the digests |
+| `tests/golden/smoke/` | the smoke subset: eight runs' four output files each, frozen to the bit, under `T1/` and `T2/`; each run's scene is the golden run's of its name, except `T1/spring`'s, which is `docs/examples/10-spring/scene.json` (`involve_testkit::SMOKE_DOCS_SCENES`; `README.md` there) | `crates/involve/tests/smoke.rs` (bit for bit), `platform.rs` (by the tolerances, any platform's binary), `involve_testkit::smoke_tree` for the tests that want a whole run | `regen-golden` (`crates/golden`), with the digests |
 | `tests/golden/budget_cord_chain/` | the cord-chain class's budget scene | `crates/involve/tests/scale.rs`, the budgets (`budgets.toml`) | by hand for that budget (`budgets.toml`); `involve_testkit::scalegen`'s chain at N = 16 is the same scene, and a test holds the two equal |
 | `tests/budgets.toml` | the performance budgets and their baselines | `crates/involve/tests/budgets.rs`, `budgets_file.rs`, `scale.rs`, `limits.rs`, `tools/bench.py` | by hand: a baseline moves as a decision recorded in its version's CHANGELOG section |
 | `tests/golden_digests.json` | the binary's digest of each golden run's four outputs, and its step counts | `crates/involve/tests/golden.rs`, `crates/tendon/tests/reference.rs` | `regen-golden` (`crates/golden`) |
@@ -49,7 +49,7 @@ place they appear:
 | `reference/<set>/` (git-ignored, fetched) | the 34 runs' scenes | `r4_stroke` and `r4_broken` with mk2's figures (`expected.json`) | the 22 runs' scenes with mk2's figures |
 | `tests/golden/<set>/` | the 34 scenes | the 2 scenes and their meshes | the 22 scenes and their meshes |
 | `tests/golden_digests.json`, `runs` | `T1/<run>` | `T2/<run>` | `L5/<run>` |
-| `tests/golden/smoke/<set>/` | five of the 34 and `spring` | both | none |
+| `tests/golden/smoke/<set>/` | five of the 34's outputs, and `spring`'s (its scene `docs/examples/10-spring`'s) | both | none |
 | `tests/reference_manifest.json`, `sets` | `T1/<run>` | `T2/<run>` | `L5/<run>` |
 
 `reference/` keeps these names: renaming inside the fetched asset would

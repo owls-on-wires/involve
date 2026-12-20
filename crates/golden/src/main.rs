@@ -13,7 +13,8 @@
 //!
 //! It runs the 58 golden runs from `tests/golden/` and the eight smoke runs
 //! (their outputs under `tests/golden/smoke/`, their scenes the golden
-//! runs' of the same name, `T1/spring`'s its own there) with the binary, into `out/golden/<commit>/`
+//! runs' of the same name, `T1/spring`'s its docs example, `involve_testkit::SMOKE_DOCS_SCENES`)
+//! with the binary, into `out/golden/<commit>/`
 //! (`golden/<set>/<run>/`, `smoke/<set>/<run>/`, and `report.txt`, the
 //! print), and prints per run the largest change of tendon.npz's `q` (m or
 //! rad) and `tension` (N) against the previous outputs, the steps, halvings
@@ -129,8 +130,8 @@ fn output(dir: &Path, program: &str, args: &[&str]) -> Result<String, String> {
 
 /// The smoke subset's runs, `<set>/<run>`, sorted: every folder under the
 /// committed outputs' `T1/` and `T2/` (since rung AN.1 a folder holds the
-/// outputs and, for a run with no golden twin, its scene; the others' scenes
-/// are the golden runs', `involve_testkit::smoke_scene_root`).
+/// outputs alone: a run's scene is the golden run's of its name, or since
+/// rung AN.3 a docs example, `involve_testkit::smoke_scene`).
 fn smoke_runs(smoke: &Path) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     for set in ["T1", "T2"] {
@@ -361,13 +362,15 @@ fn regen(a: &Args) -> Result<String, String> {
     for set in ["T1", "T2"] {
         // each run from its scene's root by its relative path, as before
         // the merge (rung AN.1): the set's runs with a golden twin in one
-        // `involve run` from the golden root, and a run that keeps its own
-        // scene (`T1/spring`) alone from the smoke folder (one scene takes
-        // no `--jobs` and writes into `--out` itself)
+        // `involve run` from the golden root, and a run whose scene is a
+        // docs example (`T1/spring`, rung AN.3) alone, its scene staged at
+        // its old relative path under `<out>/stage/` so the outputs' scene
+        // line does not move (one scene takes no `--jobs` and writes into
+        // `--out` itself)
         let of: Vec<&str> = smoke
             .iter()
             .filter(|r| r.starts_with(&format!("{set}/")))
-            .filter(|r| involve_testkit::smoke_scene_root(r) != smoke_dir)
+            .filter(|r| involve_testkit::smoke_docs_example(r).is_none())
             .map(String::as_str)
             .collect();
         involve_golden::run_set(
@@ -381,10 +384,16 @@ fn regen(a: &Args) -> Result<String, String> {
         for r in smoke
             .iter()
             .filter(|r| r.starts_with(&format!("{set}/")))
-            .filter(|r| involve_testkit::smoke_scene_root(r) == smoke_dir)
+            .filter(|r| involve_testkit::smoke_docs_example(r).is_some())
         {
+            let stage = out.join("stage");
+            let scene = involve_testkit::smoke_scene(r);
+            let staged = stage.join(r).join("scene.json");
+            std::fs::create_dir_all(stage.join(r))
+                .and_then(|()| std::fs::copy(&scene, &staged))
+                .map_err(|e| format!("{} -> {}: {e}", scene.display(), staged.display()))?;
             let o = command()
-                .current_dir(&smoke_dir)
+                .current_dir(&stage)
                 .arg("run")
                 .arg(format!("{r}/scene.json"))
                 .arg("--out")
@@ -393,8 +402,9 @@ fn regen(a: &Args) -> Result<String, String> {
                 .map_err(|e| format!("the binary does not start: {e}"))?;
             if o.status.code() != Some(0) {
                 return Err(format!(
-                    "involve run {r}/scene.json in {}: exit {:?}\n{}{}",
-                    smoke_dir.display(),
+                    "involve run {r}/scene.json in {} (staged from {}): exit {:?}\n{}{}",
+                    stage.display(),
+                    scene.display(),
                     o.status.code(),
                     String::from_utf8_lossy(&o.stdout),
                     String::from_utf8_lossy(&o.stderr)

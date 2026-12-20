@@ -1190,37 +1190,53 @@ fn twisted_version(s: &Scene) -> i64 {
 }
 
 /// Rung E.2's field leaves every scene before it as it was: each scene
-/// the golden runs and the smoke subset run (Involve's written form,
-/// `tests/golden/` and `tests/golden/smoke/`) reads and writes back to its own
-/// bytes, as it did before `tendons.springs[]` existed (the writer writes
+/// the golden runs run (Involve's written form, `tests/golden/`) reads and
+/// writes back to its own bytes, as it did before `tendons.springs[]` existed (the writer writes
 /// the document as read, so a scene without springs gains no key); and a
 /// scene with springs (the ladder's five cases) writes a form that reads
 /// back to itself, its springs as written, key for key (rung Q.1: the
 /// spring's five cases and `drawer_slide`, named, so the next case to bring
-/// a spring is named in the failure).
+/// a spring is named in the failure).  The smoke subset's spring run reads
+/// `docs/examples/10-spring` since rung AN.3, so it is held here to its
+/// spring and to a written form that reads back to itself.
 #[test]
 fn springs_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
-    let (mut written, mut smoke_spring) = (0, 0);
+    let mut written = 0;
     for p in scenes_under(&root.join("tests/golden")) {
         let text = std::fs::read_to_string(&p).unwrap();
         let s = Scene::load(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
-        // the one scene here with a spring is the smoke subset's spring run
-        // (rung E.5, 1.6.0), written in Involve's form as every other is
+        // no golden scene has a spring; the smoke subset's spring run (rung
+        // E.5, 1.6.0) kept a written-form copy of docs/examples/10-spring
+        // here until rung AN.3, and reads the docs example since (below)
         let sprung = s.tendons.as_ref().is_some_and(|t| !t.springs.is_empty());
         assert!(
-            !sprung || p.ends_with("tests/golden/smoke/T1/spring/scene.json"),
-            "{}: no spring before rung E.2 but the smoke subset's spring run",
+            !sprung,
+            "{}: no scene under tests/golden has a spring (the smoke subset's spring run \
+             reads docs/examples/10-spring since rung AN.3)",
             p.display()
         );
-        smoke_spring += usize::from(sprung);
         assert_eq!(s.to_json(), text, "{}: read and written", p.display());
         written += 1;
     }
-    assert_eq!(smoke_spring, 1, "the smoke subset's spring run");
+    assert!(written >= 58, "the golden runs: {written} scenes");
+    // the smoke subset's spring run's scene (rung AN.3: the docs example):
+    // it has its spring, and its written form reads back to itself
+    let scene_file = involve_testkit::smoke_scene("T1/spring");
+    let s = Scene::load(&scene_file).unwrap_or_else(|e| panic!("{}: {e}", scene_file.display()));
     assert!(
-        written >= 58,
-        "the golden runs and the smoke subset: {written} scenes"
+        s.tendons.as_ref().is_some_and(|t| !t.springs.is_empty()),
+        "{}: the smoke subset's spring run has a spring",
+        scene_file.display()
+    );
+    let w = s.to_json();
+    let again = Scene::parse(&w, Some(scene_file.clone()))
+        .unwrap_or_else(|e| panic!("{}: written form: {e}", scene_file.display()));
+    assert_eq!(
+        again.to_json(),
+        w,
+        "{}: written and read",
+        scene_file.display()
     );
     // rung Q.2: a case on ladders.rs's RED is written in a capability's proposed fields, which the
     // reader refuses by name (the harness holds that it does), so it is skipped by name here, not

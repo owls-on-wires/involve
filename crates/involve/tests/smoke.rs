@@ -124,7 +124,7 @@ fn the_smoke_runs_are_the_references_bits() {
             "faults",
             "hang_down",
             // rung E.5 (1.6.0): the spring's run, docs/examples/10-spring's
-            // scene in Involve's written form
+            // scene (a written-form copy until rung AN.3, the example since)
             "spring",
             "stop",
             "r4_broken",

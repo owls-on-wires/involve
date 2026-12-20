@@ -2378,3 +2378,51 @@ fn every_folder_under_tests_has_its_row() {
         "tests/README.md's rows against the entries of tests/"
     );
 }
+
+/// Rung AN.3 (2.0.0's item 1): the smoke runs whose scene is a docs
+/// example (`involve_testkit::SMOKE_DOCS_SCENES`, the golden index's rows
+/// outside `tests/golden/`) keep no copy beside their outputs, have no
+/// golden twin, and their docs example's scene is a file; the fuzz crate,
+/// outside the workspace, names the same scene (`involve_fuzz::SPRING_SCENE`),
+/// and every other smoke run has its golden twin.
+#[test]
+fn the_smoke_runs_scenes_are_one_copy_each() {
+    let repo = involve_testkit::repo_root();
+    let fuzz = std::fs::read_to_string(repo.join("fuzz/src/lib.rs")).unwrap();
+    for (run, dir) in involve_testkit::SMOKE_DOCS_SCENES {
+        let scene = repo.join(dir).join("scene.json");
+        assert!(scene.is_file(), "{run}: {} is not a file", scene.display());
+        assert_eq!(involve_testkit::smoke_scene(run), scene, "{run}");
+        for twin in [involve_testkit::smoke_dir(), involve_testkit::golden_dir()] {
+            let p = twin.join(run).join("scene.json");
+            assert!(
+                !p.exists(),
+                "{run}: {} is a second copy of {}",
+                p.display(),
+                scene.display()
+            );
+        }
+        assert!(
+            fuzz.contains(&format!("\"{dir}/scene.json\"")),
+            "{run}: fuzz/src/lib.rs does not name {dir}/scene.json"
+        );
+    }
+    for run in involve_testkit::smoke_runs() {
+        assert!(
+            !involve_testkit::smoke_dir()
+                .join(&run)
+                .join("scene.json")
+                .exists(),
+            "{run}: the smoke folder holds outputs only (rung AN.1, AN.3)"
+        );
+        if involve_testkit::smoke_docs_example(&run).is_none() {
+            assert!(
+                involve_testkit::golden_dir()
+                    .join(&run)
+                    .join("scene.json")
+                    .is_file(),
+                "{run}: no golden twin and no row in SMOKE_DOCS_SCENES"
+            );
+        }
+    }
+}

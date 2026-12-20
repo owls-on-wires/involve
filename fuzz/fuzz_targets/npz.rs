@@ -66,8 +66,7 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
             let _ = j.json(0, usize::MAX, rates.as_ref());
             let _ = j.per_frame();
         }
-        let spring = SPRING
-            .get_or_init(|| Scene::load(involve_fuzz::smoke().join("T1/spring/scene.json")).ok());
+        let spring = SPRING.get_or_init(|| Scene::load(involve_fuzz::spring_scene()).ok());
         for sc in [Some(sc), spring.as_ref()].into_iter().flatten() {
             if let Ok(s) =
                 Springs::read(Src::Bytes(bytes.clone()), Path::new("fuzz.npz"), sc, frames)

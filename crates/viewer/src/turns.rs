@@ -2878,8 +2878,10 @@ mod tests {
     /// and the bytes, before any array is read.
     #[test]
     fn the_springs_series_holds_to_its_bound_at_its_edge() {
+        // the run's outputs, and its scene, docs/examples/10-spring's since
+        // rung AN.3 (`involve_testkit::smoke_scene`)
         let dir = involve_testkit::smoke_dir().join("T1/spring");
-        let sc = Scene::load(dir.join("scene.json")).unwrap();
+        let sc = Scene::load(involve_testkit::smoke_scene("T1/spring")).unwrap();
         let path = dir.join(TENDON);
         let (z, _) = open(Src::File(&path), &path).unwrap();
         let mut z = z;

@@ -171,11 +171,10 @@ fn runners_root() -> PathBuf {
         let _ = involve_fuzz::case_isim(run, &root);
     }
     for case in ["sleeve_friction", "sleeve_bunch", "sleeve_strings"] {
-        let dst = root.join(case);
-        let _ = std::fs::create_dir_all(&dst);
-        let _ = std::fs::copy(
-            involve_fuzz::ladders().join(case).join("scene.json"),
-            dst.join("scene.json"),
+        // copied or the root refuses to start (AN.2's verifier's note 13)
+        involve_fuzz::seed_copy(
+            &involve_fuzz::ladders().join(case).join("scene.json"),
+            &root.join(case).join("scene.json"),
         );
     }
     root

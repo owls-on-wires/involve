@@ -12,7 +12,7 @@ push; `fuzz/` seeds its corpus from these scenes):
 | `T1/drum_p1.2mm` | a drum paying out a helix of pitch 1.2 mm |
 | `T1/stop` | a slide falling onto its face pair, the start checks on its meshes |
 | `T1/faults` | every route and load monitor firing on the fault built for it |
-| `T1/spring` | a carriage pulled out by a cord against a preloaded return spring (`docs/examples/10-spring`'s scene in Involve's written form; added in 1.6.0 with the spring. It is not a golden run, since no golden scene has a spring, so the smoke subset is its one frozen run; `tendon.npz` carries `spring_force` and `spring_length`) |
+| `T1/spring` | a carriage pulled out by a cord against a preloaded return spring (`docs/examples/10-spring`'s scene, read from there since 2.0.0; added in 1.6.0 with the spring, as a copy in Involve's written form. It is not a golden run, since no golden scene has a spring, so the smoke subset is its one frozen run; `tendon.npz` carries `spring_force` and `spring_length`) |
 | `T2/r4_stroke` | r4's whole stroke: a three-section telescoping cascade, its drum, wraps and stops over 486 frames (added so that every platform's CI job holds a real r4 run to the tolerances: `crates/involve/tests/platform.rs`) |
 | `T2/r4_broken` | r4's cascade with BD_0 routed through C's wall: `route_through_body` at t = 0 (its start checks pass since 1.0.0, A's `top` warned; before that it was a start-check refusal) |
 
@@ -21,11 +21,14 @@ Each folder holds the four files the binary wrote for its run
 rung AN.1 (2.0.0) the run's scene is the golden run's of the same name
 (`tests/golden/T1/hang_down/scene.json` and the meshes beside it, T2's
 under `tests/golden/T2/meshes/`): the seven scene copies and the 3.4 MB
-of meshes this folder held went, and only `T1/spring`, which has no
-golden twin, keeps its `scene.json` here.  Each run is made from its
-scene's root by its relative path (`involve run T1/hang_down/scene.json`
-in `tests/golden/`, or in this folder for `T1/spring`), so
-`summary.md`'s `- scene:` line and the npz metadata name it that way.
+of meshes this folder held went.  `T1/spring`, which has no golden
+twin, kept its copy here until rung AN.3 (2.0.0), when it went too: its
+scene is `docs/examples/10-spring/scene.json`, the one hand-edited copy
+(`involve_testkit::SMOKE_DOCS_SCENES`, the index of such runs).  Each run
+is made from its scene's root by its relative path (`involve run
+T1/hang_down/scene.json` in `tests/golden/`; for `T1/spring` the docs
+example is staged at `T1/spring/scene.json` under a scratch root), so
+`summary.md`'s `- scene:` line and the npz metadata name it as before.
 A test that wants the run as a folder (scene, meshes and outputs
 together, as the viewer serves one) takes `involve_testkit::smoke_tree`,
 which links the two halves into a scratch folder.  They are written with

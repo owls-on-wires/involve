@@ -745,7 +745,7 @@ tests/fixtures/     the files one test each reads: fit/ the fit ladder's cases; 
                     the scale ladder's measurements and its two counters; npz_variants/
                     trajectories other tools wrote, the viewer's tolerant reading
 tests/golden/       the golden runs' scenes and meshes (T1, T2, L5); smoke/ the fast tier's eight runs'
-                    frozen outputs, each run's scene the golden run's of its name (T1/spring's its own);
+                    frozen outputs, each run's scene the golden run's of its name (T1/spring's docs/examples/10-spring);
                     budget_cord_chain/ the cord-chain class's budget scene
 tests/golden_digests.json  the golden runs' digests, written by regen-golden
 tests/budgets.toml  the performance budgets and their baselines

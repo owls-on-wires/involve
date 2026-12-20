@@ -67,7 +67,8 @@ changed and no golden byte moved in these moves (`regen-golden --dry-run`:
 | Before (1.27.0) | Since 2.0.0 |
 |---|---|
 | `tests/ladders/` | `tests/cases/` ("ladder" stays the word for how a case enters) |
-| `tests/smoke/` (eight runs' outputs, seven scene copies, 3.4 MB of meshes) | `tests/golden/smoke/`: the eight runs' frozen outputs, each run's scene the golden run's of its name (`T1/spring` keeps its own); the copies and meshes are gone |
+| `tests/smoke/` (eight runs' outputs, seven scene copies, 3.4 MB of meshes) | `tests/golden/smoke/`: the eight runs' frozen outputs, each run's scene the golden run's of its name; the copies and meshes are gone |
+| `tests/smoke/T1/spring/scene.json` (`docs/examples/10-spring`'s scene in the written form, a second copy) | gone: the smoke run reads `docs/examples/10-spring/scene.json`, staged at its old relative path so its frozen outputs do not move (`involve_testkit::SMOKE_DOCS_SCENES`) |
 | `tests/fit/` | `tests/fixtures/fit/` |
 | `tests/chain/` | `tests/fixtures/chain/` |
 | `tests/format/` | `tests/fixtures/format/` |
