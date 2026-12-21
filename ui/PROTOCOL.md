@@ -165,9 +165,10 @@ take-off - from the solver's own route geometry at the coordinates a
 run starts from (0, or a prescribed joint's value at t = 0). A scene the
 solver's model refuses (a moving body with no mass, say) gets the polyline through its
 nodes' points at the scene's poses instead (`/api/nodes` says which:
-`exact`). Before 1.1.0 a scene alone of the step's solver was summarised with the
-top-level list, which it leaves empty: no cords, and `/api/runs` counted
-0 for it. This is the one correction to protocol 1's answers that 1.1.0
+`exact`). Before 1.1.0 a scene alone (one with no run beside it) whose
+cords the step's solver lays was summarised from the old format's
+top-level particle list, which such a scene leaves empty: no cords, and
+`/api/runs` counted 0 for it. This is the one correction to protocol 1's answers that 1.1.0
 makes: only such a scene alone's
 `/api/run` and its `/api/runs` entry changed; a run's cords are its
 trajectory's, and no answer for a run moved (the 150 frozen responses
