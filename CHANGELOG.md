@@ -703,14 +703,20 @@ each coupling kind, 24 rows in all.
 A load has a drawing: an arrow at its point (the scene's `point`, or its
 body's centre of mass), along its force at the frame shown, its head on the
 point. Every arrow of a run is drawn against one length: the run's largest
-load (the largest |F| over every load's every row, the largest over the run)
-is 15 % of the scene's size, and every other arrow its force's share of
-that. `loads[]` gains `draw` and `color`, read only by the viewer; the
+load (the largest |F| any load reaches over the run's span, from its first
+frame to its last, or a scene alone's 0 to its duration; a row past the
+run's end is not read) is 15 % of the scene's size, and every other arrow
+its force's share of that. `loads[]` gains `draw` and `color`, read only by the viewer; the
 arrows are in the loads' colour (the corner's gravity arrow's) or the
 scene's `color`. Each load has a row in a new Loads section of the
 Components view, after Stops, with show and hide (kept over a reload), the
 pointer on the row marking the arrow and on the arrow marking the row, and
 a tooltip saying where it is applied, its force there and its arrow's share.
+A load is the stop's peer: the run's card counts the loads shown, its row's
+swatch carries the colour picker, and a click on its arrow or its row's name
+selects it (its arrow marked, its read-out on the card, its popup, and in a
+run its force the plot's quantity and an export column, read from the
+scene's table at each frame's time).
 The View's Symbols section gains a switch for the loads. `/api/nodes` gains
 `loads=1` (each load's name by its place, its body, point and force table;
 with `display=1` its `color`, with `draw=1` its `draw`).
