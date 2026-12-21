@@ -2088,7 +2088,7 @@ pub const FIELDS: &[Field] = &[
     f(
         "couplings[].z",
         "number (m)",
-        D("none (the plane through `body_b`'s origin)"),
+        D("none (the plane through `body_b`'s origin; a worm's where its axes pass closest)"),
         &["LENGTH"],
         "Where its gears are drawn along its first hinge's axis (`body_a`'s when a hinge, else \
          `body_b`'s), from that body's origin; the other hinge's gear in the same plane (a \
@@ -2098,7 +2098,7 @@ pub const FIELDS: &[Field] = &[
     f(
         "couplings[].point",
         "[x, y, z] (m)",
-        D("none (the plane through `body_b`'s origin)"),
+        D("none (the plane through `body_b`'s origin; a worm's where its axes pass closest)"),
         &["LENGTH"],
         "A point of its gears' plane in `body_a`'s frame: each hinge's gear is drawn about its \
          foot on that hinge's axis.  Not with `z`; refused on two slides.  No solver, check or \

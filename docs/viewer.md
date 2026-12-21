@@ -1315,7 +1315,9 @@ joints' axes do not fit (a worm or a bevel on parallel axes), the tooltip
 saying so. Its gears lie in the plane its `z` puts along its first hinge's
 axis from that body's origin, or through its `point`, the other hinge's
 gear in that plane (a compound arbor's second gear is drawn on its gear,
-not over its first); left out, in the plane through `body_b`'s origin.
+not over its first); left out, in the plane through `body_b`'s origin,
+and a worm's two centres where its axes pass closest (the feet of their
+common perpendicular).
 Coaxial hinges with a typed ratio (a motion work the scene does not model)
 are drawn as two concentric circles at the pitch radii the scene gives
 beside the ratio, the parts' own.

@@ -2074,13 +2074,13 @@
                 ]
               },
               "z": {
-                "description": "Where its gears are drawn along its first hinge's axis (`body_a`'s when a hinge, else `body_b`'s), from that body's origin; the other hinge's gear in the same plane (a compound arbor's second gear on its gear).  Not with `point`; refused on two slides.  No solver, check or output reads it (rung AN.10, 2.0.0's item 4). Left out: none (the plane through `body_b`'s origin). Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
+                "description": "Where its gears are drawn along its first hinge's axis (`body_a`'s when a hinge, else `body_b`'s), from that body's origin; the other hinge's gear in the same plane (a compound arbor's second gear on its gear).  Not with `point`; refused on two slides.  No solver, check or output reads it (rung AN.10, 2.0.0's item 4). Left out: none (the plane through `body_b`'s origin; a worm's where its axes pass closest). Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
                 "type": "number",
                 "minimum": -1000.0,
                 "maximum": 1000.0
               },
               "point": {
-                "description": "A point of its gears' plane in `body_a`'s frame: each hinge's gear is drawn about its foot on that hinge's axis.  Not with `z`; refused on two slides.  No solver, check or output reads it (rung AN.10, 2.0.0's item 4). Left out: none (the plane through `body_b`'s origin). Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
+                "description": "A point of its gears' plane in `body_a`'s frame: each hinge's gear is drawn about its foot on that hinge's axis.  Not with `z`; refused on two slides.  No solver, check or output reads it (rung AN.10, 2.0.0's item 4). Left out: none (the plane through `body_b`'s origin; a worm's where its axes pass closest). Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
                 "type": "array",
                 "items": {
                   "type": "number",
