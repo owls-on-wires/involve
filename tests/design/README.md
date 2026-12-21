@@ -347,5 +347,36 @@ their own class's rows: `contact/handover` and `contact/handover_tilted`
 `Frame|Plate`: the trap plate's end, at x = -2.6 mm, runs into the shelf's
 bevel on the frame (its face from x = -0.6 mm to 0), faces crossing with
 no vertex of either inside the other, so the depth is unmeasured (the
-check's limit). The meshes are the report's and are left as they were;
-the tests that read these two filter by their own class and region.
+check's limit). The plate's end cap at y = 35 mm also lies flush on the
+frame's side face with the plate inside the frame, a flush pair the
+check finds too; the row names the crossing, which the check prefers
+when a pair has both. The meshes are the report's and are left as they
+were; the tests that read these two filter by their own class and
+region.
+
+The rows the check notes itself (2.0.0) have their fixtures under
+`noted/`, listed in `noted/fixtures.json`, made by `noted/make.py`
+(`python3 -I tests/design/noted/make.py`, which writes the scenes, their
+meshes and the list). Each pair is made from a fixture above, with one
+change, and expects `NOTED` on the first and no row of the class on the
+second:
+`noted/law_no_point` (`law`: `law/jam_clear` without its law's `point`
+and `mu`, so the profile is drawn from the follower's origin) and
+`noted/law_point` (`law/jam_clear` as it is);
+`noted/force_point_off` (`spring`: `force/bumper_touching` with a box
+mesh on each body, the frame's top face through `point_b` and the part's
+bottom face 1 mm above `point_a`, the distance the row prints) and
+`noted/force_point_on` (the part's face through `point_a`); and
+`noted/cord_touches_nothing` (`cord_clearance`: `cord_clearance/clear`
+with a second cord, `stay`, from the fixed `Top` to a point 1 mm above
+the fixed `Block`'s top face) and `noted/cord_on_block` (the stay's end
+on that face). `crates/design/src/lib.rs`'s
+`the_noted_rows_say_what_the_goal_says` holds the rows' words, and
+`crates/involve/tests/design.rs`'s
+`the_noted_rows_are_noted_and_never_stop_a_run` holds them through the
+binary. Since 2.0.0, five earlier fixtures carry a self-noted row
+beside their own class's: `pin/law/open`, `pin/law/closed` and
+`pin/law/driven` (`law esc_fixed: no point`) and `free_body/loose` and
+`free_body/floating` (`cord/touches nothing`, the stay that ties their
+frame to their anchor). Their entries are of another class, so the
+harness does not count those rows.
