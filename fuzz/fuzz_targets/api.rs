@@ -64,6 +64,10 @@
 //! AN.8 (2.0.0) `draw` reaches it through raw queries too
 //! (`/api/nodes?...&draw=1`: each entry's scene `draw`, counted in its
 //! kind's cap), seeded over that scene, which gives `draw` on every kind.
+//! Since rung AN.9 (2.0.0) `form` reaches it through raw queries too
+//! (`/api/nodes?...&form=1`: each spring's and joint spring's drawn form,
+//! counted in its list's cap), seeded over that scene, whose spring is a
+//! strut and whose joint spring a leaf.
 #![no_main]
 
 use std::fmt::Write;

@@ -177,3 +177,11 @@ to be judged against), and the suite runs it itself. Kept out of
 `shapes.rs` hold every scene there to giving no display field and no
 shape (the same guard). Read by `shape.spec.ts` and `shell.spec.ts`
 (`support.ts shapesServed`).
+
+`forms.json` - a spring of each drawn form (rung AN.9, 2.0.0's item 4),
+written for this suite in version 19: five bodies on a fixed frame, each
+with a joint spring (a helical coil given its `length`, a spiral, a leaf, a
+strut and a pure damper with no form), and three springs between two
+points (a helical coil, a leaf and a strut). `e2e/spring.spec.ts` draws it
+as a scene alone, and `crates/viewer/tests/forms.rs` answers
+`/api/nodes?...&form=1` over it (the app's `src/fixtures/forms.json`).

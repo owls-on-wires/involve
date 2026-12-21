@@ -33,7 +33,8 @@
 //!                                        (rung AD.6); &stops=1 the stops, their
 //!                                        bodies and both faces (rung AH.1); &display=1
 //!                                        each kind's display fields (rung AH.4); &draw=1
-//!                                        each entry's scene `draw` (rung AN.8)
+//!                                        each entry's scene `draw` (rung AN.8); &form=1
+//!                                        each spring's drawn form (rung AN.9)
 //! GET /api/turns?run=ID&start=I&count=N  each wrap's angle and drum's wound length a frame,
 //!                                        from tendon.npz (rung N.3); &joints=1 adds each
 //!                                        joint's drive and each stop's force (rung N.6);
@@ -135,8 +136,9 @@ const ALWAYS_LISTED: usize = 5;
 /// handler reads them by index (rung X.6 named the list, its ninth and
 /// tenth the screws' and joint springs'; rung Y.7 the contacts'; rung
 /// Z.6 the laws'; rung AD.6 the force laws'; rung AH.1 the stops'; rung
-/// AH.4 the display fields'; rung AN.8 its last, the `draw` switches').
-const NODES_PARAMS: [(&str, Option<i64>); 14] = [
+/// AH.4 the display fields'; rung AN.8 the `draw` switches'; rung AN.9 its
+/// last, the springs' drawn `form`).
+const NODES_PARAMS: [(&str, Option<i64>); 15] = [
     ("bends", Some(0)),
     ("springs", Some(0)),
     ("looks", Some(0)),
@@ -151,6 +153,7 @@ const NODES_PARAMS: [(&str, Option<i64>); 14] = [
     ("stops", Some(0)),
     ("display", Some(0)),
     ("draw", Some(0)),
+    ("form", Some(0)),
 ];
 
 /// `/api/turns`' integer parameters and their defaults, in the order its
@@ -428,6 +431,9 @@ struct Ties {
     display: bool,
     /// `&draw=1` (rung AN.8): each entry's scene `draw`, its last field.
     draw: bool,
+    /// `&form=1` (rung AN.9): each spring's and joint spring's drawn form,
+    /// its last fields (after `draw`).
+    form: bool,
 }
 
 /// The scene's items an answer adds after its cords' own, each a last
@@ -932,6 +938,7 @@ impl App {
                         stops: on(11),
                         display: on(12),
                         draw: on(13),
+                        form: on(14),
                     },
                 )
             }),
@@ -2158,6 +2165,13 @@ impl App {
     /// defaults and its symbols switches decide each symbol from.  Counted in
     /// each kind's cap; without it, or with `draw=0`, the answer is byte for
     /// byte what it was.
+    ///
+    /// `form` (rung AN.9, 2.0.0's item 4, `&form=1`, read as `draw` is) adds
+    /// to each spring and each joint spring its drawn `form`, `length`,
+    /// `width` and `rod` (each null where the scene gives none), as its last
+    /// fields, after `draw` when both are asked ([`crate::lay::with_forms`]).
+    /// Counted in each list's cap; without it, or with `form=0`, the answer
+    /// is byte for byte what it was.
     fn nodes(&self, r: &Run, bends: bool, looks: bool, items: Items, ties: Ties) -> R<Reply> {
         let Items { springs, twists } = items;
         let Ties {
@@ -2263,7 +2277,27 @@ impl App {
         if ties.draw {
             Self::with_draws(r, &sc, &mut j)?;
         }
+        if ties.form {
+            Self::with_forms(r, &sc, &mut j)?;
+        }
         Ok(Reply::json(200, &j))
+    }
+
+    /// `&form=1`'s pass over the answer `j` (rung AN.9): each spring's and
+    /// joint spring's drawn form as its last fields
+    /// ([`crate::lay::with_forms`]), bounded as each list is
+    /// (`TURNS_VALUES_MAX` values), a list past it 422 naming `form`.
+    fn with_forms(r: &Run, sc: &Scene, j: &mut Json) -> R<()> {
+        crate::lay::with_forms(j, sc, TURNS_VALUES_MAX).map_err(|(key, e)| {
+            Stop(Reply::detail(
+                422,
+                format!(
+                    "{}: form: its {} {key} take {} values to answer with their form, more than \
+                     the viewer's {} (ask without form)",
+                    r.id, e.items, e.values, e.cap
+                ),
+            ))
+        })
     }
 
     /// `&draw=1`'s pass over the answer `j` (rung AN.8): each entry's scene

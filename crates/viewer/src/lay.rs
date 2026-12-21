@@ -2201,6 +2201,65 @@ fn capped(fields: &[(String, Json)], cap: usize) -> Result<(), (String, TooManyI
     Ok(())
 }
 
+/// `/api/nodes`' `form` (rung AN.9, 2.0.0's item 4, `&form=1`): each spring's
+/// and each joint spring's drawn form, as its last fields (after `draw` when
+/// both are asked): `form` (`"helical"`, `"spiral"`, `"leaf"` or `"strut"`),
+/// `length`, `width` and `rod` (m), each null where the scene gives none (the
+/// app's rule then draws it: a helical coil, or a damper on a joint spring of
+/// stiffness 0).  Each entry is matched to the scene's spring by its `name`.
+/// Every other list of the answer is what it was.
+///
+/// # Errors
+///
+/// The springs' or the joint springs' list would hold more than `cap` values
+/// with the fields added: the error's key is the list's.
+pub fn with_forms(j: &mut Json, sc: &Scene, cap: usize) -> Result<(), (String, TooManyItems)> {
+    let Json::Object(fields) = j else {
+        return Ok(());
+    };
+    let Some(td) = sc.tendons.as_ref() else {
+        return Ok(());
+    };
+    let num = |v: Option<f64>| v.map_or(Json::Null, Json::Float);
+    for (key, v) in fields.iter_mut() {
+        let Json::Array(items) = v else {
+            continue;
+        };
+        for item in items.iter_mut() {
+            let Json::Object(o) = item else {
+                continue;
+            };
+            let name = o
+                .iter()
+                .find(|(k, _)| k == "name")
+                .and_then(|(_, n)| n.as_str())
+                .unwrap_or("")
+                .to_string();
+            let shape = match key.as_str() {
+                "springs" => td.springs.iter().find(|s| s.name == name).map(|s| &s.shape),
+                "joint_springs" => td
+                    .joint_springs
+                    .iter()
+                    .find(|s| s.name == name)
+                    .map(|s| &s.shape),
+                _ => break,
+            };
+            let d = involve_scene::tendons::SpringShape::default();
+            let x = shape.unwrap_or(&d);
+            o.extend([
+                (
+                    "form".into(),
+                    x.form.map_or(Json::Null, |f| Json::Str(f.name().into())),
+                ),
+                ("length".into(), num(x.length)),
+                ("width".into(), num(x.width)),
+                ("rod".into(), num(x.rod)),
+            ]);
+        }
+    }
+    capped(fields, cap)
+}
+
 /// `true`, `false`, or null for a field the scene leaves out.
 fn opt_bool(v: Option<bool>) -> Json {
     v.map_or(Json::Null, Json::Bool)

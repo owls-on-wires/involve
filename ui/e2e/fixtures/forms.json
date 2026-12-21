@@ -1,0 +1,425 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "shape": {
+    "type": "box",
+    "size": [
+     0.62,
+     0.01,
+     0.01
+    ],
+    "offset": {
+     "position": [
+      0.26,
+      -0.05,
+      0
+     ],
+     "quaternion": [
+      0,
+      0,
+      0,
+      1
+     ]
+    }
+   }
+  },
+  {
+   "name": "Coil",
+   "kind": "hinge",
+   "position": [
+    0.0,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "mass": 0.1,
+   "com": [
+    0.02,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     0.0001,
+     0,
+     0
+    ],
+    [
+     0,
+     0.0001,
+     0
+    ],
+    [
+     0,
+     0,
+     0.0001
+    ]
+   ],
+   "shape": {
+    "type": "box",
+    "size": [
+     0.04,
+     0.008,
+     0.004
+    ],
+    "offset": {
+     "position": [
+      0.02,
+      0,
+      -0.006
+     ],
+     "quaternion": [
+      0,
+      0,
+      0,
+      1
+     ]
+    }
+   }
+  },
+  {
+   "name": "Clock",
+   "kind": "hinge",
+   "position": [
+    0.12,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "mass": 0.1,
+   "com": [
+    0.02,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     0.0001,
+     0,
+     0
+    ],
+    [
+     0,
+     0.0001,
+     0
+    ],
+    [
+     0,
+     0,
+     0.0001
+    ]
+   ],
+   "shape": {
+    "type": "box",
+    "size": [
+     0.04,
+     0.008,
+     0.004
+    ],
+    "offset": {
+     "position": [
+      0.02,
+      0,
+      -0.006
+     ],
+     "quaternion": [
+      0,
+      0,
+      0,
+      1
+     ]
+    }
+   }
+  },
+  {
+   "name": "Blade",
+   "kind": "hinge",
+   "position": [
+    0.24,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "mass": 0.1,
+   "com": [
+    0.02,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     0.0001,
+     0,
+     0
+    ],
+    [
+     0,
+     0.0001,
+     0
+    ],
+    [
+     0,
+     0,
+     0.0001
+    ]
+   ],
+   "shape": {
+    "type": "box",
+    "size": [
+     0.04,
+     0.008,
+     0.004
+    ],
+    "offset": {
+     "position": [
+      0.02,
+      0,
+      -0.006
+     ],
+     "quaternion": [
+      0,
+      0,
+      0,
+      1
+     ]
+    }
+   }
+  },
+  {
+   "name": "Strut",
+   "kind": "slide",
+   "position": [
+    0.38,
+    0,
+    0
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "mass": 0.1,
+   "inertia": [
+    [
+     0.0001,
+     0,
+     0
+    ],
+    [
+     0,
+     0.0001,
+     0
+    ],
+    [
+     0,
+     0,
+     0.0001
+    ]
+   ],
+   "shape": {
+    "type": "box",
+    "size": [
+     0.016,
+     0.016,
+     0.016
+    ],
+    "offset": {
+     "position": [
+      0,
+      0,
+      -0.02
+     ],
+     "quaternion": [
+      0,
+      0,
+      0,
+      1
+     ]
+    }
+   }
+  },
+  {
+   "name": "Dashpot",
+   "kind": "slide",
+   "position": [
+    0.52,
+    0,
+    0
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "mass": 0.1,
+   "inertia": [
+    [
+     0.0001,
+     0,
+     0
+    ],
+    [
+     0,
+     0.0001,
+     0
+    ],
+    [
+     0,
+     0,
+     0.0001
+    ]
+   ],
+   "shape": {
+    "type": "box",
+    "size": [
+     0.016,
+     0.016,
+     0.016
+    ],
+    "offset": {
+     "position": [
+      0,
+      0,
+      -0.02
+     ],
+     "quaternion": [
+      0,
+      0,
+      0,
+      1
+     ]
+    }
+   }
+  }
+ ],
+ "springs": [
+  {
+   "name": "coil",
+   "joint": "Coil",
+   "stiffness": 0.2,
+   "form": "helical",
+   "diameter": 0.02,
+   "wire_diameter": 0.002,
+   "turns": 5,
+   "length": 0.03
+  },
+  {
+   "name": "clock",
+   "joint": "Clock",
+   "stiffness": 0.05,
+   "form": "spiral",
+   "diameter": 0.05,
+   "wire_diameter": 0.001,
+   "turns": 6
+  },
+  {
+   "name": "blade",
+   "joint": "Blade",
+   "stiffness": 0.5,
+   "form": "leaf",
+   "length": 0.05,
+   "width": 0.008,
+   "wire_diameter": 0.001
+  },
+  {
+   "name": "gas",
+   "joint": "Strut",
+   "stiffness": 50,
+   "form": "strut",
+   "diameter": 0.02,
+   "rod": 0.008,
+   "length": 0.06
+  },
+  {
+   "name": "dashpot",
+   "joint": "Dashpot",
+   "stiffness": 0,
+   "damping": 2,
+   "diameter": 0.016,
+   "rod": 0.006,
+   "length": 0.05
+  },
+  {
+   "name": "pull",
+   "body_a": "Frame",
+   "point_a": [
+    0.0,
+    0.1,
+    0
+   ],
+   "point_b": [
+    0.1,
+    0.1,
+    0
+   ],
+   "stiffness": 100,
+   "diameter": 0.012,
+   "wire_diameter": 0.0012,
+   "turns": 8
+  },
+  {
+   "name": "reed",
+   "body_a": "Frame",
+   "point_a": [
+    0.16,
+    0.1,
+    0
+   ],
+   "point_b": [
+    0.28,
+    0.1,
+    0
+   ],
+   "stiffness": 100,
+   "form": "leaf",
+   "width": 0.012,
+   "wire_diameter": 0.001
+  },
+  {
+   "name": "lift",
+   "body_a": "Frame",
+   "point_a": [
+    0.36,
+    0.1,
+    0
+   ],
+   "point_b": [
+    0.54,
+    0.1,
+    0
+   ],
+   "stiffness": 100,
+   "form": "strut",
+   "diameter": 0.02,
+   "rod": 0.008,
+   "length": 0.09
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   0
+  ],
+  "duration": 0.05,
+  "output_rate": 100
+ },
+ "solver": {
+  "step": 0.001
+ }
+}
