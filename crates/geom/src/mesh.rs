@@ -1169,6 +1169,19 @@ impl MeshQuery {
         out.sort_unstable();
     }
 
+    /// The hierarchy's node i (rung AN.12, the interference test's dual
+    /// descent, [`crate::interference`]): its box, and either its two
+    /// children or its faces.  None for a mesh with no face (no node).
+    pub(crate) fn node(&self, i: u32) -> Option<(V3, V3, NodeKids<'_>)> {
+        let nd = self.nodes.get(i as usize)?;
+        let kids = if nd.n > 0 {
+            NodeKids::Faces(&self.order[nd.a as usize..(nd.a + nd.n) as usize])
+        } else {
+            NodeKids::Inner(nd.a, nd.b)
+        };
+        Some((nd.lo, nd.hi, kids))
+    }
+
     /// `MeshQuery.contains(P)`: inside by the parity of the faces a ray from
     /// the point crosses (`RAY_DIR`, twice the box's diagonal plus a metre
     /// long), every crossing counted.
@@ -1231,6 +1244,15 @@ impl MeshQuery {
         }
         out
     }
+}
+
+/// What a node of the hierarchy holds (rung AN.12): two children, or (a
+/// leaf) its faces.
+pub(crate) enum NodeKids<'a> {
+    /// An inner node's two children.
+    Inner(u32, u32),
+    /// A leaf's faces.
+    Faces(&'a [u32]),
 }
 
 /// `np.median` of the radii (NaN if any is NaN; the mean of the middle two

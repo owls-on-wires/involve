@@ -27,6 +27,9 @@
 //! - [`twist`]: the twisted segment (rung J.3, 1.9.0): a fibre's helix
 //!   between two bodies turning about one axis, its length, its per-node
 //!   derivative and its polyline, on a surface given as a parameter.
+//! - [`interference`]: two meshes overlapping at a pose (rung AN.12,
+//!   2.0.0): Moller's triangle-triangle test on the two hierarchies walked
+//!   together, the depth as the deepest vertex of one inside the other.
 //! - [`contact`]: a contact's gap between two declared patches (rung Y.3,
 //!   1.15.0): the four pairs' closed forms, the face's extent, the found
 //!   points the Danskin Jacobian is taken at.
@@ -52,6 +55,7 @@ pub mod chain;
 pub mod consts;
 pub mod contact;
 pub mod fit;
+pub mod interference;
 pub mod mesh;
 pub mod num;
 pub mod pose;
