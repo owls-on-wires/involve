@@ -9,6 +9,7 @@ import { quantityKey, quantityOptions } from "./plot";
 import { tableColumns } from "./export";
 import { STANDARD_UNITS } from "./units";
 import { stopSectionHtml } from "./components";
+import { loadSectionHtml } from "./loads";
 import { HINT_WIDTH_OF, JOINT_SPRING_ROW, kindRows, READOUT_HINT, hintWidthEm, SELECTION_KINDS, clearWords, clickSelection, eventSelection, kindSection, plotAfterSelect, plotDefault, revealScroll, selectionQuantities, sameSelection, selectedOf, selectionKey, toggled, validSelection, type Selection } from "./selection";
 import type { RunEvent } from "./api";
 import type { EventMark } from "./eventmark";
@@ -34,7 +35,7 @@ describe("the selection: a kind and an index", () => {
     expect(toggled(spring(0), null)).toBeNull();
   });
   it("is kept only while the run has the element", () => {
-    const counts = { body: 3, cable: 1, spring: 2, coupling: 1, pin: 2, joint_spring: 1, contact: 1, law: 1, force_law: 2, stop: 1 };
+    const counts = { body: 3, cable: 1, spring: 2, coupling: 1, pin: 2, joint_spring: 1, contact: 1, law: 1, force_law: 2, stop: 1, load: 2 };
     expect(validSelection(spring(1), counts)).toEqual(spring(1));
     expect(validSelection(spring(2), counts)).toBeNull();
     expect(validSelection(cable(-1), counts)).toBeNull();
@@ -55,14 +56,16 @@ describe("the selection: a kind and an index", () => {
     expect(validSelection({ kind: "force_law", index: 2 }, counts)).toBeNull();
   });
   it("gives each kind its section in the column, in the column's order", () => {
-    expect(SELECTION_KINDS).toEqual(["body", "cable", "spring", "coupling", "pin", "joint_spring", "contact", "law", "force_law", "stop"]);
+    expect(SELECTION_KINDS).toEqual(["body", "cable", "spring", "coupling", "pin", "joint_spring", "contact", "law", "force_law", "stop", "load"]);
     // rung X.7: a joint spring's rows are Springs', after the point springs';
     // rung Y.8: a contact's are Contacts', a section of its own; rung Z.7:
     // a law's Laws'; rung AD.7: a force law's Force laws'; rung AH.1: a
     // stop's Stops'
-    expect(SELECTION_KINDS.map((k) => kindSection(k).list)).toEqual(["bodyList", "cableList", "springList", "couplingList", "pinList", "springList", "contactList", "lawList", "forceList", "stopList"]);
-    expect(SELECTION_KINDS.map((k) => kindSection(k).head)).toEqual(["secBodies", "secCables", "secSprings", "secCouplings", "secPins", "secSprings", "secContacts", "secLaws", "secForces", "secStops"]);
+    expect(SELECTION_KINDS.map((k) => kindSection(k).list)).toEqual(["bodyList", "cableList", "springList", "couplingList", "pinList", "springList", "contactList", "lawList", "forceList", "stopList", "loadList"]);
+    expect(SELECTION_KINDS.map((k) => kindSection(k).head)).toEqual(["secBodies", "secCables", "secSprings", "secCouplings", "secPins", "secSprings", "secContacts", "secLaws", "secForces", "secStops", "secLoads"]);
     expect(kindRows("stop")).toBe("#stopList .component-item");
+    // rung AN.11 (attempt 4): a load's Loads'
+    expect(kindRows("load")).toBe("#loadList .component-item");
     expect(kindRows("contact")).toBe("#contactList .component-item");
     expect(kindRows("law")).toBe("#lawList .component-item");
     expect(kindRows("force_law")).toBe("#forceList .component-item");
@@ -74,7 +77,7 @@ describe("the selection: a kind and an index", () => {
     // rung U.9): the section a selection unfolds
     // (rung AH.1: the Stops section's from components.ts stopSectionHtml,
     // which main.ts lays after the Force laws' at start)
-    const html = readFileSync(path.resolve(__dirname, "..", "index.html"), "utf8") + stopSectionHtml();
+    const html = readFileSync(path.resolve(__dirname, "..", "index.html"), "utf8") + stopSectionHtml() + loadSectionHtml();
     for (const k of SELECTION_KINDS) {
       expect(html, kindSection(k).list).toContain(`id="${kindSection(k).list}"`);
       expect(html, kindSection(k).head).toContain(`id="${kindSection(k).head}"`);
@@ -402,6 +405,24 @@ describe("a stop selected (rung AH.1)", () => {
     expect(selectionQuantities(st(0))).toEqual([]);
     const offered = new Set(["stop:0"]);
     expect(plotAfterSelect(st(1), null, false, (k) => offered.has(k), undefined, undefined, undefined, undefined, undefined, undefined, undefined, at)).toEqual({ plot: { kind: "stop", stop: 0 }, auto: true });
+  });
+});
+
+// Rung AN.11, attempt 4: a load selected as its peer the stop is, from its
+// arrow or its row: its force from the scene's table (the plot's `load`
+// quantity) plotted by default and carried by the read-out table.
+describe("a load selected (rung AN.11)", () => {
+  const ld = (index: number): Selection => ({ kind: "load", index });
+  const force = [[0, 0, 0, -1], [1, 0, 0, -2]] as const;
+  const q = (k: number) => (k === 1 ? { kind: "load" as const, load: 1, force } : null);
+  it("plots its force by default and carries it in the read-out table", () => {
+    expect(plotDefault(ld(1), undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, q)).toEqual({ kind: "load", load: 1, force });
+    expect(plotDefault(ld(0), undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, q)).toBeNull();
+    expect(plotDefault(ld(1))).toBeNull();
+    expect(selectionQuantities(ld(1), undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, q)).toEqual(["load:1"]);
+    expect(selectionQuantities(ld(1))).toEqual([]);
+    const offered = new Set(["load:1"]);
+    expect(plotAfterSelect(ld(1), null, false, (k) => offered.has(k), undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, q)).toEqual({ plot: { kind: "load", load: 1, force }, auto: true });
   });
 });
 

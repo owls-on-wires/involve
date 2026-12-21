@@ -502,6 +502,14 @@ export function stopColour(run: boolean, p: Palette, color: string | null | unde
   return run ? { colour: null, source: "force" } : { colour: p.route, source: "viewer" };
 }
 
+/** A load's colour (rung AN.11): the scene's `color` when it gives one,
+ *  else the loads' colour, the corner's gravity arrow's (the scene's other
+ *  load), the viewer's. */
+export function loadColour(p: Palette, color: string | null | undefined = null): ColourUse {
+  const c = sceneHex(color);
+  return c ? { colour: c, source: "scene" } : { colour: p.axes.g, source: "viewer" };
+}
+
 /** A spring's colour: the scene's when it gives one, the palette's
  *  magenta otherwise. */
 export function springColour(color: string | null | undefined, p: Palette): ColourUse {

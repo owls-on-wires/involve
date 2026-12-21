@@ -15,7 +15,7 @@ import { clockNote } from "./clock";
 import { compareLines, elementCompareLines, pinTitle, plotCompare, togglePin } from "./compare";
 import { paintPanels } from "./compose";
 import { imageName, imageScales, scaleLabel, tableColumns, tableCsv, tableHeader, tableName, tableSize, type TableKind } from "./export";
-import { bodiesLine, bodyTip, brandText, cablesLine, contactsLine, couplingsLine, forcesLine, lawsLine, peakTensionLine, pinsLine, springsLine, stopsLine, detailLabel, detailSettingLabel, emptyRootText, errorHint, errorTitle, facesAt, gridText, levelFaces, meshFailure, meshProgress, offeredLevels, runLabel, runNotFound, shownAs, shownLevel } from "./info";
+import { bodiesLine, bodyTip, brandText, cablesLine, contactsLine, couplingsLine, forcesLine, lawsLine, peakTensionLine, pinsLine, springsLine, stopsLine, loadsLine, detailLabel, detailSettingLabel, emptyRootText, errorHint, errorTitle, facesAt, gridText, levelFaces, meshFailure, meshProgress, offeredLevels, runLabel, runNotFound, shownAs, shownLevel } from "./info";
 import { keyOwner, cameraKey, escapeAction, DoubleClick, pageStep, timelineKey, TAP_PIXELS } from "./keys";
 import { NO_DEBTS, decide, type Cause, type Debts } from "./framing";
 import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, moreBelow, only, placeTip, relayout, startPanels, startView, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
@@ -45,7 +45,7 @@ import { reactionAt, reactionLine, reactionsAsked } from "./reaction";
 import { bodyLaws, lawOfEvent, lawReadout, lawSizeWords, lawTip, lawWords, lawsOf, type LawInfo, type LawKinds, type LawReading } from "./law";
 import { forceReadout, forceSizeWords, forceTip, forceWords, forcesOf, type ForceInfo, type ForceReading } from "./forcelaw";
 import { stopReadout, stopTip, stopWords, stopsOf, type StopInfo } from "./stop";
-import { loadSectionHtml, loadTip, loadWords, loadsOf, peakLoad, type LoadInfo } from "./loads";
+import { loadReadout, loadSectionHtml, loadSpan, loadTip, loadWords, loadsOf, peakLoad, type LoadInfo, type LoadSpan } from "./loads";
 import { bodyContacts, contactReadout, contactSizeWords, contactTip, contactWords, contactsOf, frictionSize, type ContactInfo, type ContactReading } from "./contact";
 import { coordinateKind, jointSpringReadout, jointSpringTip, jointSpringWords, jointSpringsOf, type JointSpringInfo } from "./jointspring";
 import { currentRow, eventHint, eventLine, eventValues, markGroups, markTitle, nextOfMark, rowParts } from "./events";
@@ -200,6 +200,11 @@ interface State {
   loads: LoadInfo[];
   loadRowHover: number | null;
   loadViewHover: number | null;
+  // attempt 4: the span the loads are read over (the run's frames', or a
+  // scene alone's [0, duration]) and the largest load over it, F_max, one
+  // number for the arrows, the rows, the tooltip and the read-out
+  loadSpan: LoadSpan;
+  loadPeak: number;
 }
 const S: State = {
   runs: [], run: null, events: [], store: null, axis: null, timeStep: null, frame: 0, want: 0,
@@ -215,7 +220,7 @@ const S: State = {
   laws: [], lawRowHover: null, lawViewHover: null,
   forces: [], forceRowHover: null, forceViewHover: null,
   stops: [], stopRowHover: null, stopViewHover: null,
-  loads: [], loadRowHover: null, loadViewHover: null,
+  loads: [], loadRowHover: null, loadViewHover: null, loadSpan: null, loadPeak: 0,
 };
 
 // ---- status line ---------------------------------------------------------
@@ -322,7 +327,7 @@ async function refreshList(): Promise<void> {
 /** The column's sections for the run (components.ts): their counts, and
  *  the bodies', cables' and springs' rows. */
 function fillBodyList(run: RunSummary): void {
-  const sections = columnSections(run, S.springs, S.couplings, S.pins, S.jointSprings, S.contacts, S.laws, S.forces, S.stops);
+  const sections = columnSections(run, S.springs, S.couplings, S.pins, S.jointSprings, S.contacts, S.laws, S.forces, S.stops, S.loads);
   const count = (kind: string): string => String(sections.find((x) => x.kind === kind)?.names.length ?? 0);
   const list = $("bodyList");
   list.innerHTML = "";
@@ -431,7 +436,7 @@ function fillBodyList(run: RunSummary): void {
   $("stopCount").textContent = count("stops");
   // rung AN.11: the loads after the stops
   fillLoadList();
-  $("loadCount").textContent = String(S.loads.length);
+  $("loadCount").textContent = count("loads");
   paintSwatches();
 }
 
@@ -448,7 +453,7 @@ function cableColouring(): CableColouring {
 function colourUses(): Record<ColumnKind, ColourUse[]> | null {
   const run = S.run;
   if (!run) return null;
-  const uses = columnColours(run, S.springs, cableColouring(), run.kind !== "trajectory", PALETTES[theme], S.couplings, S.pins, S.jointSprings, S.contacts, S.laws, S.forces, S.stops);
+  const uses = columnColours(run, S.springs, cableColouring(), run.kind !== "trajectory", PALETTES[theme], S.couplings, S.pins, S.jointSprings, S.contacts, S.laws, S.forces, S.stops, S.loads);
   // rung AH.7: a row's colour for the session over all of them
   return chosenCount(colourChoices) ? withSessionColours(uses, rowColours(colourChoices, rowNames())) : uses;
 }
@@ -473,7 +478,7 @@ function rowNames(): Record<ColumnKind, string[]> {
     for (const k of COLUMN_KINDS) out[k] = [];
     return out;
   }
-  for (const sec of columnSections(S.run, S.springs, S.couplings, S.pins, S.jointSprings, S.contacts, S.laws, S.forces, S.stops)) out[sec.kind] = sec.names;
+  for (const sec of columnSections(S.run, S.springs, S.couplings, S.pins, S.jointSprings, S.contacts, S.laws, S.forces, S.stops, S.loads)) out[sec.kind] = sec.names;
   return out;
 }
 
@@ -546,7 +551,7 @@ function swatch(kind: ColumnKind, name: string): HTMLElement {
 function paintSwatches(): void {
   const uses = colourUses();
   if (!uses) return;
-  const lists: Record<ColumnKind, string> = { bodies: "bodyList", cables: "cableList", springs: "springList", couplings: "couplingList", pins: "pinList", contacts: "contactList", laws: "lawList", forces: "forceList", stops: "stopList" };
+  const lists: Record<ColumnKind, string> = { bodies: "bodyList", cables: "cableList", springs: "springList", couplings: "couplingList", pins: "pinList", contacts: "contactList", laws: "lawList", forces: "forceList", stops: "stopList", loads: "loadList" };
   for (const kind of COLUMN_KINDS) {
     document.querySelectorAll<HTMLElement>(`#${lists[kind]} .component-item`).forEach((row, i) => {
       const u = uses[kind][i];
@@ -572,11 +577,6 @@ function paintSwatches(): void {
       }
     });
   }
-  // rung AN.11: the loads' swatches, the loads' colour the theme's
-  document.querySelectorAll<HTMLElement>("#loadList .component-item .component-color").forEach((sw, k) => {
-    sw.style.background = viewer.loadColour(k);
-    sw.title = `colour ${viewer.loadColour(k)} ${S.loads[k]?.color ? "from the scene" : "the loads'"}`;
-  });
 }
 
 /** The View's "colour cables by" (rung F.9): the cables drawn again, the
@@ -879,7 +879,9 @@ function plotCouplings(): PlotCoupling[] | null {
 /** A line's points on screen for the popup's anchor: a cable's or a
  *  spring's (rung L.4), a coupling's lines (rung U.7), a pin's ends and a
  *  slot's line (rung W.7). */
-function lineAnchor(kind: "cable" | "spring" | "coupling" | "pin" | "joint_spring" | "contact" | "law" | "force_law" | "stop", index: number): ({ x: number; y: number } | null)[] {
+function lineAnchor(kind: "cable" | "spring" | "coupling" | "pin" | "joint_spring" | "contact" | "law" | "force_law" | "stop" | "load", index: number): ({ x: number; y: number } | null)[] {
+  // rung AN.11 (attempt 4): a load's arrow
+  if (kind === "load") return viewer.loadAnchorPoints(index);
   // rung AH.1: a stop's blocks
   if (kind === "stop") return viewer.stopAnchorPoints(index);
   // rung AD.7: a force law's glyph
@@ -1486,7 +1488,7 @@ function fillLoadList(): void {
   ll.innerHTML = "";
   S.loadRowHover = null;
   S.loadViewHover = null;
-  const peak = peakLoad(S.loads);
+  const peak = S.loadPeak;
   S.loads.forEach((l, k) => {
     const item = document.createElement("div");
     item.className = "component-item";
@@ -1496,26 +1498,30 @@ function fillLoadList(): void {
     cb.title = `show / hide ${l.name}`;
     cb.setAttribute("aria-label", `show ${l.name}`);
     cb.addEventListener("change", () => setLoadShown(k, cb.checked));
-    const name = document.createElement("span");
+    const name = document.createElement("button");
+    name.type = "button";
     name.className = "component-name";
-    const w = loadWords(l, peak, loadFmt);
+    name.setAttribute("aria-pressed", "false");
+    const w = loadWords(l, peak, loadFmt, S.loadSpan);
     name.innerHTML = `${esc(l.name)}<span class="component-kind">${esc(w.detail)}</span>`;
-    name.title = `${w.title}, colour ${viewer.loadColour(k)}${l.color ? " from the scene" : ", the loads'"}`;
+    name.title = `${w.title}, ${colourWords(useOf("loads", k))}. Click to read its force`;
+    // attempt 4: its name chooses it, as a stop's does
+    name.addEventListener("click", () => choose(toggled(S.selection, { kind: "load", index: k })));
     item.addEventListener("pointerenter", () => loadRowHover(k));
     item.addEventListener("pointerleave", () => loadRowHover(null));
+    name.addEventListener("focus", () => loadRowHover(k));
+    name.addEventListener("blur", () => loadRowHover(null));
     cb.addEventListener("focus", () => loadRowHover(k));
     cb.addEventListener("blur", () => loadRowHover(null));
-    // its colour, as a peer's swatch shows it (no picker: a load is no
+    // its colour and its picker, as a peer's (attempt 4: the loads a
     // section of the colour choices, components.ts COLUMN_KINDS)
-    const sw = document.createElement("div");
-    sw.className = "component-color";
-    sw.style.background = viewer.loadColour(k);
-    sw.title = `colour ${viewer.loadColour(k)} ${l.color ? "from the scene" : "the loads'"}`;
-    item.append(cb, sw, name);
+    item.append(cb, swatch("loads", l.name), name);
     ll.appendChild(item);
   });
   if (!S.loads.length) ll.innerHTML = '<div class="list-note">none</div>';
+  paintSwatches();
   markLoads();
+  choose(S.selection, "kept");
 }
 
 /** The pointer (or the keyboard's focus) on a load's row, or off it. */
@@ -1563,6 +1569,13 @@ function stopPlotIndex(k: number): number | null {
   const st = S.stops[k];
   const i = st === undefined ? -1 : (stopSeriesNames()?.indexOf(st.name) ?? -1);
   return i >= 0 ? i : null;
+}
+
+/** A load's quantity in the plot (attempt 4 of AN.11): its force from the
+ *  scene's table, offered in a run (plot.ts quantityOptions' loads). */
+function loadPlot(k: number): Quantity | null {
+  const l = S.loads[k];
+  return l && S.run?.kind === "trajectory" ? { kind: "load", load: k, force: l.force } : null;
 }
 
 /** A stop's force at a frame (the joints series' `stop_force`), null where
@@ -1700,6 +1713,7 @@ function selectedName(): string | null {
   if (sel.kind === "law") return S.laws[sel.index]?.name ?? null;
   if (sel.kind === "force_law") return S.forces[sel.index]?.name ?? null;
   if (sel.kind === "stop") return S.stops[sel.index]?.name ?? null;
+  if (sel.kind === "load") return S.loads[sel.index]?.name ?? null;
   return S.springs[sel.index]?.name ?? null;
 }
 
@@ -1710,7 +1724,7 @@ function selectedBody(): number | null {
 
 /** How many of each kind the run has: what a selection is held to. */
 function selectionCounts(): Record<SelectionKind, number> {
-  return { body: S.run?.bodies.length ?? 0, cable: S.run?.cables.length ?? 0, spring: S.springs.length, coupling: S.couplings.length, pin: S.pins.length, joint_spring: S.jointSprings.length, contact: S.contacts.length, law: S.laws.length, force_law: S.forces.length, stop: S.stops.length };
+  return { body: S.run?.bodies.length ?? 0, cable: S.run?.cables.length ?? 0, spring: S.springs.length, coupling: S.couplings.length, pin: S.pins.length, joint_spring: S.jointSprings.length, contact: S.contacts.length, law: S.laws.length, force_law: S.forces.length, stop: S.stops.length, load: S.loads.length };
 }
 
 /** A spring's index (in the column, /api/nodes' order) in the turns'
@@ -1875,6 +1889,7 @@ function setShown(sel: Selection, on: boolean): void {
   else if (sel.kind === "law") setLawShown(sel.index, on);
   else if (sel.kind === "force_law") setForceShown(sel.index, on);
   else if (sel.kind === "stop") setStopShown(sel.index, on);
+  else if (sel.kind === "load") setLoadShown(sel.index, on);
   else setSpringShown(sel.index, on);
 }
 
@@ -1917,6 +1932,10 @@ function subjectOf(sel: Selection): { name: string; shown: boolean; opacity: num
   if (sel.kind === "stop") {
     const st = S.stops[sel.index];
     return st ? { name: st.name, shown: viewer.stopVisible[sel.index] !== false, opacity: 1 } : null;
+  }
+  if (sel.kind === "load") {
+    const l = S.loads[sel.index];
+    return l ? { name: l.name, shown: viewer.loadVisible[sel.index] !== false, opacity: 1 } : null;
   }
   const sp = S.springs[sel.index];
   return sp ? { name: sp.name, shown: viewer.springVisible[sel.index] !== false, opacity: 1 } : null;
@@ -2085,9 +2104,9 @@ function setupPopup(): void {
  *  nothing or the last selection's default; the user's choice kept. */
 function applyPlotDefault(): void {
   const run = S.run;
-  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null, plotForces()) : [];
+  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null, plotForces(), S.loads) : [];
   const keys = new Set(opts.map((o) => o.key));
-  const next = plotAfterSelect(S.selection, S.plot, S.plotAuto, (k) => keys.has(k), springPlotIndex, couplingPlotIndex, pinPlotIndex, jointSpringPlotIndex, contactPlotIndex, lawPlotIndex, forcePlotIndex, stopPlotIndex);
+  const next = plotAfterSelect(S.selection, S.plot, S.plotAuto, (k) => keys.has(k), springPlotIndex, couplingPlotIndex, pinPlotIndex, jointSpringPlotIndex, contactPlotIndex, lawPlotIndex, forcePlotIndex, stopPlotIndex, loadPlot);
   const same = next.plot === null ? S.plot === null : S.plot !== null && quantityKey(S.plot) === quantityKey(next.plot);
   S.plotAuto = next.auto;
   if (same) return;
@@ -2147,6 +2166,7 @@ function markBodies(): void {
   viewer.setChosenLaw(selectedOf(S.selection, "law"));
   viewer.setChosenForce(selectedOf(S.selection, "force_law"));
   viewer.setChosenStop(selectedOf(S.selection, "stop"));
+  viewer.setChosenLoad(selectedOf(S.selection, "load"));
   document.querySelectorAll<HTMLElement>("#bodyList .component-item").forEach((row, i) => {
     row.classList.toggle("hovered", i === hovered);
   });
@@ -2368,6 +2388,14 @@ function currentElementReadout(frame = S.frame): ElementReadout | null {
     const st = S.stops[sel.index];
     if (!st) return null;
     return stopReadout(st, { scene, force: stopForceAt(sel.index, f) }, stopFmt);
+  }
+  if (sel.kind === "load") {
+    // rung AN.11 (attempt 4): its force at the frame's time from the
+    // scene's table (loads.ts loadReadout), in a run and a scene alone
+    // alike; compared as an element
+    const l = S.loads[sel.index];
+    if (!l) return null;
+    return loadReadout(l, scene ? 0 : (S.axis?.time(frame) ?? 0), S.loadPeak, S.loadSpan, loadFmt);
   }
   const s = S.springs[sel.index];
   if (!s) return null;
@@ -2862,6 +2890,8 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   });
   if (gen !== S.generation) return;
   S.loads = loadsOf(ld);
+  S.loadSpan = loadSpan(run);
+  S.loadPeak = peakLoad(S.loads, S.loadSpan);
   // rung AH.7: every answer kept as it came, and drawn as "Parts drawn"
   // says (partchoices.ts asDrawn)
   rawParts = { id: run.id, run: rawRun, nd: rawNd, fd, sd };
@@ -3054,7 +3084,7 @@ function layPartLines(): void {
   viewer.setStops(S.stops, jsStore ? () => jsStore.stopPeaks : null);
   viewer.setStopSeries(stopSeriesNames());
   // and the loads' arrows (rung AN.11)
-  viewer.setLoads(S.loads);
+  viewer.setLoads(S.loads, S.loadPeak);
 }
 
 /** The View's symbols switches (rung AN.8, symbols.ts): each kind's, held
@@ -3824,7 +3854,7 @@ track.addEventListener("pointermove", (ev) => {
 function fillPlotOptions(): void {
   const sel = $<HTMLSelectElement>("plotQuantity");
   const run = S.run;
-  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null, plotForces()) : [];
+  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null, plotForces(), S.loads) : [];
   const key = menuKey(opts);
   if (sel.dataset.key !== key) {
     sel.dataset.key = key;
@@ -4027,7 +4057,7 @@ function setupPlot(): void {
   const sel = $<HTMLSelectElement>("plotQuantity");
   sel.addEventListener("change", () => {
     const run = S.run;
-    const o = run ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null, plotForces()).find((x) => x.key === sel.value) : undefined;
+    const o = run ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null, plotForces(), S.loads).find((x) => x.key === sel.value) : undefined;
     S.plot = o?.quantity ?? null;
     // the user's own choice: a selection never replaces it (rung F.8)
     S.plotAuto = false;
@@ -4145,6 +4175,8 @@ function renderInfo(): void {
   const forces = forcesLine(S.forces.length, S.forces.filter((_, k) => viewer.forceVisible[k] !== false).length);
   // rung AH.1: the stops too
   const stops = stopsLine(S.stops.length, S.stops.filter((_, k) => viewer.stopVisible[k] !== false).length);
+  // rung AN.11 (attempt 4): the loads too, as their peer the stops
+  const loads = loadsLine(S.loads.length, S.loads.filter((_, k) => viewer.loadVisible[k] !== false).length);
   // the points the cords are drawn through, as the line says (rung M.3:
   // it counted the frame's points, and a laid wrap draws more)
   const particles = f || run.kind !== "trajectory" ? viewer.pointsDrawn : 0;
@@ -4163,6 +4195,7 @@ function renderInfo(): void {
     ${laws ? `<div class="count">${esc(laws)}</div>` : ""}
     ${forces ? `<div class="count">${esc(forces)}</div>` : ""}
     ${stops ? `<div class="count">${esc(stops)}</div>` : ""}
+    ${loads ? `<div class="count">${esc(loads)}</div>` : ""}
     ${peak ? `<div>${esc(peak)}</div>` : ""}
     ${S.playing && fps ? `<div class="count num">Playing: ${fps.toFixed(1)} frames drawn a second, ${renderMs.toFixed(1)} ms of script each</div>` : ""}`;
 }
@@ -4203,16 +4236,18 @@ function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; sprin
   // the cord under the pointer; a click chooses the stop
   const stop = contact || law || force ? null : viewer.pickStop(x, y);
   // a load (rung AN.11): its arrow drawn over the bodies as a stop's blocks
-  // are, picked after a stop; a click chooses nothing (a load has no series
-  // to read out), so a cord drawn under the pointer wins over it whatever
-  // its depth, and elsewhere the coil's rule against the cord stands
-  // (pick.ts cordOrLoad, attempt 2: the faults run's arrow along its cord)
+  // are, picked after a stop; a cord drawn under the pointer wins over it
+  // whatever its depth, and elsewhere the coil's rule against the cord
+  // stands (pick.ts cordOrLoad, attempt 2: the faults run's arrow along its
+  // cord); a click chooses the load (attempt 4, the stop's peer)
   const load = contact || law || force || stop ? null : viewer.pickLoad(x, y);
   if (load) {
     const front = { ...load, depth: load.front };
     if (cordOrLoad(near, front) === "load") {
       const body = viewer.pickBodyHit(x, y);
-      return { cord: null, spring: null, load, body: null, chooses: null, hit: body };
+      const w = pickWinner(front, body);
+      const chooses = clickChooses(w, null, body, { kind: "load", index: load.load });
+      return { cord: null, spring: null, load, body: null, chooses, hit: body };
     }
   }
   if (stop) {
@@ -4418,7 +4453,7 @@ function updateTooltip(): void {
     // a load (rung AN.11): its body and point, its force at the frame shown
     // (the scene's table, as the solver reads it) and its arrow's share of
     // the run's largest load (loads.ts loadTip); its colour's words
-    const t = loadTip(lo, viewer.current ? viewer.current.t : 0, peakLoad(S.loads), loadFmt);
+    const t = loadTip(lo, viewer.current ? viewer.current.t : 0, S.loadPeak, loadFmt);
     const colour = `colour ${viewer.loadColour(load.load)} ${lo.color ? "from the scene" : "the loads'"}`;
     tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${[...t.lines, colour].map(esc).join("<br>")}`;
     tip.hidden = false;
@@ -4961,6 +4996,8 @@ function tableColumnsNow(kind: TableKind): ReturnType<typeof tableColumns> {
     if (q.kind === "joint_spring_moment" || q.kind === "joint_spring_q") return S.jointSprings.find((x) => x.name === S.store?.jointSpringNames?.[q.spring])?.color ?? null;
     // a stop's is no element's; a coupling's the scene gives none (rung U.7)
     // nor a pin's (rung W.7)
+    // a load's is its own (the scene's `color`, else the loads' colour)
+    if (q.kind === "load") return viewer.loadColour(q.load);
     if (q.kind === "stop" || q.kind === "coupling_force" || q.kind === "coupling_d" || q.kind === "coupling_loss" || q.kind === "pin_reaction" || q.kind === "slot_reaction") return null;
     // nor a contact's (rung Y.8)
     if (q.kind === "contact_normal" || q.kind === "contact_friction" || q.kind === "contact_gap") return null;
@@ -4980,7 +5017,7 @@ function tableColumnsNow(kind: TableKind): ReturnType<typeof tableColumns> {
     }
     return decodeColor(run.bodies[q.body]?.color);
   };
-  return tableColumns(kind, quantityOptions(bodies, run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null, plotForces()), S.plot ? quantityKey(S.plot) : null, bodies, units(), selectionQuantities(S.selection, springPlotIndex, twistPlotIndices, runnerPlotIndices, couplingPlotIndex, pinPlotIndex, jointSpringPlotIndex, contactPlotIndex, lawPlotIndex, forcePlotIndex, stopPlotIndex), colourOf);
+  return tableColumns(kind, quantityOptions(bodies, run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null, plotForces(), S.loads), S.plot ? quantityKey(S.plot) : null, bodies, units(), selectionQuantities(S.selection, springPlotIndex, twistPlotIndices, runnerPlotIndices, couplingPlotIndex, pinPlotIndex, jointSpringPlotIndex, contactPlotIndex, lawPlotIndex, forcePlotIndex, stopPlotIndex, loadPlot), colourOf);
 }
 
 /** The table as text and its file's name, or null when it has no
@@ -4993,7 +5030,7 @@ function tableNow(kind: TableKind): { name: string; text: string } | null {
   if (!run || !ax || !st || !cols.length) return null;
   const bodies = jointBodies();
   const text = tableCsv(cols, ax.frames, (k) => ax.time(k), ax.t1 - ax.t0, units(), (c, k) => valueAt(c.quantity, k, ax.frames, (j) => st.plotFrame(j), (j) => ax.time(j), bodies, st.jointsMeta));
-  const opts = quantityOptions(bodies, run.cables, st.jointsMeta ?? null, st.springsMeta, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null, plotForces());
+  const opts = quantityOptions(bodies, run.cables, st.jointsMeta ?? null, st.springsMeta, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null, plotForces(), S.loads);
   const plotted = S.plot ? (opts.find((o) => o.key === quantityKey(S.plot!)) ?? null) : null;
   return { name: tableName(run.name, kind, plotted), text };
 }

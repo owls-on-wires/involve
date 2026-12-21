@@ -21,10 +21,18 @@
 // other symbol's rule reads, viewer.ts `size`), and every other in
 // proportion, |F| / F_max of it, so two loads read against each other at a
 // glance (the CAE pre-processors' convention; the record).  F_max is the
-// largest |F| over every load's every row: the size of a force linear in t
-// is convex in t, so over a span between two rows it is largest at one of
-// them, and the largest over the rows is the largest over the run, exactly,
-// not sampled.  A load of no force at a frame draws no arrow there.
+// largest |F| any load reaches over the run's span, [t0, t1]: the frames'
+// first and last time for a run (which `involve run --duration` may have
+// moved off the scene's), [0, scenario.duration] for a scene alone.  The
+// table is linear between rows and held at its ends, so between two
+// consecutive breakpoints (a row's time, or an end of the span) the force
+// is linear in t and its size convex: the largest over the span is at one
+// of them.  So F_max is |F| at t0, at t1 and at every row strictly between,
+// exactly, not sampled; a row past the run's end is a force the run never
+// applies and is not read (attempt 3's verifier: 20-belt's table reaches
+// 3.0 N where its 1.2 s run reaches 2.1 N).  A span unknown (a summary with
+// no duration; the format requires one) reads every row, and the words say
+// "over the table".  A load of no force at a frame draws no arrow there.
 //
 // The arrow ends at its point, its head there and its tail back along the
 // force: a press's arrow comes from outside the part it presses and touches
@@ -33,6 +41,7 @@
 // to a ring LOAD_HEAD_SHARE of the scale back (never more than half the
 // arrow), a wire cone the pick reads as it reads a stop's block.
 
+import type { ElementReadout } from "./readout";
 import type { BodyPose } from "./rope";
 import { endAt, type V3 } from "./spring";
 
@@ -107,7 +116,7 @@ function interp(x: number, xp: readonly number[], fp: readonly number[]): number
 
 /** Load `l`'s force at time `t` (N, world), its table read as the solver
  *  reads it. */
-export function forceAt(l: Pick<LoadInfo, "force">, t: number): V3 {
+export function forceAt(l: { force: readonly (readonly [number, number, number, number])[] }, t: number): V3 {
   const ts = l.force.map((r) => r[0]);
   return [1, 2, 3].map((k) => interp(t, ts, l.force.map((r) => r[k]!))) as V3;
 }
@@ -117,12 +126,42 @@ export function forceSize(f: V3): number {
   return Math.hypot(f[0], f[1], f[2]);
 }
 
-/** The run's largest load, F_max (N): the largest |F| over every load's
- *  every row, the largest over the run (module header). */
-export function peakLoad(list: readonly Pick<LoadInfo, "force">[]): number {
-  let m = 0;
-  for (const l of list) for (const r of l.force) m = Math.max(m, Math.hypot(r[1], r[2], r[3]));
+/** The span a run's loads are read over (s): [t0, t1], or null where
+ *  it is unknown (module header). */
+export type LoadSpan = readonly [number, number] | null;
+
+/** The span of a run's loads (module header): a trajectory's frames' first
+ *  and last time; a scene alone's [0, its scenario's duration]; null where
+ *  neither is known. */
+export function loadSpan(run: { kind: string; time: { frames: number; t0: number; t1: number; scenario_duration: number | null } }): LoadSpan {
+  if (run.kind === "trajectory" && run.time.frames > 0 && Number.isFinite(run.time.t0) && Number.isFinite(run.time.t1)) return [run.time.t0, run.time.t1];
+  const d = run.time.scenario_duration;
+  return typeof d === "number" && Number.isFinite(d) && d >= 0 ? [0, d] : null;
+}
+
+/** One load's largest |F| over the span (N): at its two ends and at every
+ *  row strictly between (module header); every row where the span is
+ *  unknown. */
+export function loadPeak(l: Pick<LoadInfo, "force">, span: LoadSpan): number {
+  if (span === null) return Math.max(0, ...l.force.map((r) => Math.hypot(r[1], r[2], r[3])));
+  const [t0, t1] = span;
+  let m = Math.max(forceSize(forceAt(l, t0)), forceSize(forceAt(l, t1)));
+  for (const r of l.force) if (r[0] > t0 && r[0] < t1) m = Math.max(m, Math.hypot(r[1], r[2], r[3]));
   return m;
+}
+
+/** The run's largest load, F_max (N): the largest of every load's
+ *  `loadPeak` over the span (module header). */
+export function peakLoad(list: readonly Pick<LoadInfo, "force">[], span: LoadSpan): number {
+  let m = 0;
+  for (const l of list) m = Math.max(m, loadPeak(l, span));
+  return m;
+}
+
+/** What F_max is the largest over, in words: "the run" where the span is
+ *  known, "the table" where it is not (module header). */
+export function spanWords(span: LoadSpan): string {
+  return span === null ? "the table" : "the run";
 }
 
 /** The length the largest load's arrow is drawn at (m), for a scene of
@@ -207,10 +246,11 @@ export function loadScaleWords(size: number, peak: number, fmt: LoadFmt): string
 
 /** A load's row in Loads: its body beside its name, where and how big in
  *  its title. */
-export function loadWords(l: LoadInfo, peak: number, fmt: LoadFmt): { detail: string; title: string } {
+export function loadWords(l: LoadInfo, peak: number, fmt: LoadFmt, span: LoadSpan): { detail: string; title: string } {
+  const over = spanWords(span);
   return {
     detail: l.body,
-    title: `${l.name}: a force on ${l.body} ${loadPointWords(l, fmt.length)}, from a table of ${l.force.length} row${l.force.length === 1 ? "" : "s"}, at most ${fmt.force(Math.max(...l.force.map((r) => Math.hypot(r[1], r[2], r[3]))))} (the run's largest load ${fmt.force(peak)}); drawn as an arrow along the force, its head on the point`,
+    title: `${l.name}: a force on ${l.body} ${loadPointWords(l, fmt.length)}, from a table of ${l.force.length} row${l.force.length === 1 ? "" : "s"}, at most ${fmt.force(loadPeak(l, span))} over ${over} (${over}'s largest load ${fmt.force(peak)}); drawn as an arrow along the force, its head on the point`,
   };
 }
 
@@ -227,6 +267,22 @@ export function loadTip(l: LoadInfo, t: number, peak: number, fmt: LoadFmt): { n
       loadScaleWords(size, peak, fmt),
     ],
   };
+}
+
+/** A load's read-out at time `t` (attempt 4 of AN.11, the stop's peer):
+ *  its force there from the scene's table (its size and components, world),
+ *  where it is applied, its arrow's share of the run's largest load; its
+ *  force the value the pinned frame's comparison takes.  The same in a run
+ *  and a scene alone: the force is the scene's, not a result of the run. */
+export function loadReadout(l: LoadInfo, t: number, peak: number, span: LoadSpan, fmt: LoadFmt): ElementReadout {
+  const f = forceAt(l, t);
+  const size = forceSize(f);
+  const lines = [
+    `force: ${fmt.force(size)}, (${f.map((x) => fmt.force(x)).join(", ")}) world, from the scene's table`,
+    `on ${l.body} ${loadPointWords(l, fmt.length)}`,
+    `${loadScaleWords(size, peak, fmt)}; at most ${fmt.force(loadPeak(l, span))} over ${spanWords(span)}`,
+  ];
+  return { title: `${l.name} (load)`, lines, values: [{ label: "force", value: size, fmt: fmt.force }] };
 }
 
 /** The Loads section's markup (rung AN.11): the Stops section's

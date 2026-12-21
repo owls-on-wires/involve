@@ -57,6 +57,7 @@ export function columnUnit(q: Quantity, bodies: readonly JointBody[], u: Units):
   switch (q.kind) {
     case "tension":
     case "stop":
+    case "load":
     case "spring_force":
     case "runner_friction":
     case "runner_normal":
@@ -153,7 +154,7 @@ export function column(o: QuantityOption, bodies: readonly JointBody[], u: Units
   const lbf = forceUnitName(u) === "lbf";
   let convert: (v: number) => number = (v) => v;
   const linearDrive = (q.kind === "drive" && (q.linear ?? isLinear(bodies[q.body]?.kind ?? ""))) || (q.kind === "coupling_force" && q.linear) || (q.kind === "joint_spring_moment" && q.linear) || (q.kind === "law_force" && q.linear);
-  if (lbf && (q.kind === "tension" || q.kind === "stop" || q.kind === "spring_force" || q.kind === "runner_friction" || q.kind === "runner_normal" || q.kind === "pin_reaction" || q.kind === "slot_reaction" || q.kind === "contact_normal" || q.kind === "contact_friction" || q.kind === "law_friction" || q.kind === "reaction_force" || q.kind === "force_law_force" || linearDrive)) convert = (v) => v / N_PER_LBF;
+  if (lbf && (q.kind === "tension" || q.kind === "stop" || q.kind === "load" || q.kind === "spring_force" || q.kind === "runner_friction" || q.kind === "runner_normal" || q.kind === "pin_reaction" || q.kind === "slot_reaction" || q.kind === "contact_normal" || q.kind === "contact_friction" || q.kind === "law_friction" || q.kind === "reaction_force" || q.kind === "force_law_force" || linearDrive)) convert = (v) => v / N_PER_LBF;
   else if (lbf && (q.kind === "drive" || q.kind === "coupling_force" || q.kind === "screw_torque" || q.kind === "joint_spring_moment" || q.kind === "law_force" || q.kind === "reaction_moment")) convert = (v) => v / N_PER_LBF / M_PER_IN;
   return { quantity: q, header: `${name} (${unit})`, unit, convert };
 }

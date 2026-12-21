@@ -116,9 +116,10 @@ export function pickWinner(cord: CordDepth | null, body: { body: number; depth: 
  *  a law (rung Z.7, 1.16.0: its profile and its follower's point) by its
  *  index in law.ts lawsOf's, a force law (rung AD.7, 1.20.0: its glyph)
  *  by its index in forcelaw.ts forcesOf's, a stop (rung AH.1, 1.23.0: its
- *  faces' blocks) by its index in stop.ts stopsOf's. */
+ *  faces' blocks) by its index in stop.ts stopsOf's, a load (rung AN.11,
+ *  2.0.0: its arrow) by its index in loads.ts loadsOf's. */
 export interface LineChoice {
-  kind: "cable" | "spring" | "coupling" | "pin" | "joint_spring" | "contact" | "law" | "force_law" | "stop";
+  kind: "cable" | "spring" | "coupling" | "pin" | "joint_spring" | "contact" | "law" | "force_law" | "stop" | "load";
   index: number;
 }
 

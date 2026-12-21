@@ -93,6 +93,14 @@ export function stopsLine(total: number, shown: number): string {
   return `Stops: ${total}${shown < total ? ` (${shown} of ${total} shown)` : ""}`;
 }
 
+/** The card's loads line (rung AN.11, 2.0.0, the stops' peer): "Loads:
+ *  2", with how many are shown when some are hidden; nothing for a run
+ *  with none. */
+export function loadsLine(total: number, shown: number): string {
+  if (total <= 0) return "";
+  return `Loads: ${total}${shown < total ? ` (${shown} of ${total} shown)` : ""}`;
+}
+
 /** The card's couplings line (rung U.7, 1.12.0, the springs' peer):
  *  "Couplings: 2" with how many are shown when some are hidden; nothing
  *  for a run with none. */

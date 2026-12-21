@@ -83,6 +83,9 @@ export const KIND_CHOICES = {
   laws: { section: "laws", rows: "own", sizes: [] },
   forces: { section: "forces", rows: "own", sizes: ["size"] },
   stops: { section: "stops", rows: "own", sizes: ["depth"] },
+  // rung AN.11 (attempt 4): a load's arrow is sized by its force against
+  // the run's largest load, never by a field of the scene's
+  loads: { section: "loads", rows: "own", sizes: [] },
   // carried (components.ts CARRIED): a twisted segment by its cord, a
   // screw by its body (its thread's diameter, rung AH.4)
   twists: { section: "cables", rows: "carrier", sizes: [] },
@@ -227,6 +230,8 @@ export interface ViewerColours {
   laws: (string | null)[];
   forces: (string | null)[];
   stops: (string | null)[];
+  /** The loads' (attempt 4 of AN.11: a section of the choices). */
+  loads: (string | null)[];
 }
 
 export function viewerColours(rows: Record<ColumnKind, (string | null)[]>, pointSprings: number): ViewerColours {
@@ -241,6 +246,7 @@ export function viewerColours(rows: Record<ColumnKind, (string | null)[]>, point
     laws: rows.laws,
     forces: rows.forces,
     stops: rows.stops,
+    loads: rows.loads,
   };
 }
 

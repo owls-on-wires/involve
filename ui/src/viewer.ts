@@ -67,7 +67,7 @@ import { jointCoilSize, jointFormSize, jointSpringSegments, type JointSpringInfo
 import { LAW_POINT_MIN_PX, LAW_POINT_SCENE_FRACTION, forceShare as lawForceShare, isOpen as lawIsOpen, lawAt, lawMarkSize, profileLines, type LawInfo } from "./law";
 import { forceEnds, forceGlyph, lineFrame, type ForceInfo } from "./forcelaw";
 import { stopDot, stopDrawn, stopShare, type StopInfo } from "./stop";
-import { loadArrow, loadScale, peakLoad, type Arrow, type LoadInfo } from "./loads";
+import { loadArrow, loadScale, type Arrow, type LoadInfo } from "./loads";
 import { CONTACT_MARK_SCENE_FRACTION, CONTACT_MIN_PX, forceShare, guideOutline, markColour, markRadius, type ContactInfo } from "./contact";
 import { COLLAR_RADII, COLLAR_WIDTH_RADII, collarMesh, nearestVertices, segmentChords, sleeveFrames, type RunnerInfo } from "./runner";
 import { FIBRES, MARK_CAGE_RADII, NO_FOLDS, fibre, fibreColour, markCage, twistMarkOn, foldPlan, pitchOf, sleeveAt, sleeveColour, sleeveMesh, type FoldPlan, type SleeveColour, type SleeveFrame, type TwistInfo } from "./twist";
@@ -235,6 +235,10 @@ const STOP_ORDER = MARK_ORDER - 2;
  *  no-shift test, 1400 x 860, "let go": the picture changed, the arrows and
  *  blocks the same; STOP_ORDER's fault, J.7's). */
 const LOAD_ORDER = STOP_ORDER + 0.5;
+/** The points along a load's shaft its popup is anchored to (attempt 4 of
+ *  AN.11): as many as a stop's blocks give in their tens, so the anchor's
+ *  box of the part in sight is as fine. */
+const LOAD_ANCHOR_POINTS = 16;
 // The section's range and centre (section.ts) are measured over the points
 // of what is drawn for each body; a mesh of more vertices than this is
 // sampled evenly down to it (the extent is then short of the true one by
@@ -610,6 +614,11 @@ export class Viewer {
   private ldVisible: boolean[] = [];
   private ldMarked: number | null = null;
   private ldLines: LineSegments2 | null = null;
+  // the largest load over the run's span (loads.ts peakLoad, main.ts') and the one chosen,
+  // its arrow drawn again wider in the selection's colour as a stop's blocks are (attempt 4)
+  private ldPeak = 0;
+  private ldChosen: number | null = null;
+  private ldMarkLines: LineSegments2 | null = null;
   private jsInfo: JointSpringInfo[] = [];
   // rung AN.9: each joint spring's drawing as line segments in its body's frame (two points
   // each, jointspring.ts jointSpringSegments), its form's sizes beside it; `coil` placed at the
@@ -1309,6 +1318,8 @@ export class Viewer {
     this.ldNow = [];
     this.ldVisible = [];
     this.ldMarked = null;
+    this.ldChosen = null;
+    this.ldPeak = 0;
     this.stInfo = [];
     this.stNow = [];
     this.stVisible = [];
@@ -3978,30 +3989,65 @@ export class Viewer {
 
   // ---- the loads (rung AN.11, 2.0.0's item 4; loads.ts) -----------------------------------
 
-  /** The scene's loads to draw (`/api/nodes?loads=1`, loads.ts loadsOf).
-   *  Nothing is framed again: they join the view as drawn. */
-  setLoads(list: LoadInfo[]): void {
+  /** The scene's loads to draw (`/api/nodes?loads=1`, loads.ts loadsOf)
+   *  and the run's largest load they are drawn against (loads.ts peakLoad
+   *  over the run's span, main.ts': one number for the arrows and the
+   *  words).  Nothing is framed again: they join the view as drawn. */
+  setLoads(list: LoadInfo[], peak: number): void {
     this.dropLoadLines();
     this.ldInfo = list;
+    this.ldPeak = peak;
     this.ldVisible = list.map(() => true);
     this.ldMarked = null;
+    this.ldChosen = null;
     this.layLoads(this.current);
   }
 
   private dropLoadLines(): void {
-    const l = this.ldLines;
-    if (l) {
+    for (const l of [this.ldLines, this.ldMarkLines]) {
+      if (!l) continue;
       this.world.remove(l);
       l.geometry.dispose();
       l.material.dispose();
     }
     this.ldLines = null;
+    this.ldMarkLines = null;
   }
 
-  /** A load's colour: the scene's `color`, else the loads' colour, the
-   *  corner's gravity arrow's (the scene's other load). */
+  /** A load's colour: the one chosen for the session in Components (its
+   *  row's picker, attempt 4: the loads a section of the colour choices),
+   *  else the scene's `color`, else the loads' colour, the corner's gravity
+   *  arrow's (the scene's other load). */
   loadColour(k: number): string {
-    return this.ldInfo[k]?.color ?? this.palette.axes.g;
+    return this.colourOv?.loads[k] ?? this.ldInfo[k]?.color ?? this.palette.axes.g;
+  }
+
+  /** Load `k`'s arrow's points on screen (the popup's anchor): its shaft
+   *  from the tail to the tip, LOAD_ANCHOR_POINTS along it; none where it
+   *  is not drawn. */
+  loadAnchorPoints(k: number): ({ x: number; y: number } | null)[] {
+    const a = this.ldNow[k];
+    if (!a) return [];
+    this.world.updateMatrixWorld(true);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const v = new THREE.Vector3();
+    const out: ({ x: number; y: number } | null)[] = [];
+    for (let j = 0; j <= LOAD_ANCHOR_POINTS; j++) {
+      const f = j / LOAD_ANCHOR_POINTS;
+      v.set(a.tail[0] + f * (a.tip[0] - a.tail[0]), a.tail[1] + f * (a.tip[1] - a.tail[1]), a.tail[2] + f * (a.tip[2] - a.tail[2]))
+        .applyMatrix4(this.world.matrixWorld)
+        .project(this.drawCamera);
+      out.push(v.z >= -1 && v.z <= 1 ? { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height } : null);
+    }
+    return out;
+  }
+
+  /** The load selected (null: none), its arrow drawn again wider in the
+   *  selection's colour as a chosen stop's blocks are. */
+  setChosenLoad(k: number | null): void {
+    if (k === this.ldChosen) return;
+    this.ldChosen = k;
+    this.layLoads(this.current);
   }
 
   /** The scale every arrow is drawn against (m): the largest load's arrow
@@ -4018,7 +4064,7 @@ export class Viewer {
     this.dropLoadLines();
     if (!this.ldInfo.length) return;
     const t = f ? f.t : 0;
-    const peak = peakLoad(this.ldInfo);
+    const peak = this.ldPeak;
     const scale = this.loadScale;
     const pose = (i: number | null): ReturnType<Viewer["poseAt"]> => (i === null || this.bodies[i]?.visible === false ? null : this.poseAt(f, i));
     this.ldNow = this.ldInfo.map((l, k) => {
@@ -4039,6 +4085,17 @@ export class Viewer {
     if (pos.length) {
       this.ldLines = this.couplingLine(pos, COUPLING_PX, col);
       this.ldLines.renderOrder = LOAD_ORDER;
+    }
+    const chosen = this.ldChosen === null ? null : (this.ldNow[this.ldChosen] ?? null);
+    if (chosen && this.ldChosen !== null) {
+      const mp: number[] = [];
+      for (const line of chosen.lines) for (let j = 1; j < line.length; j++) mp.push(...line[j - 1]!, ...line[j]!);
+      const sel = cordMarks(this.palette, this.loadColour(this.ldChosen), "hairline").selection;
+      if (mp.length) {
+        this.ldMarkLines = this.couplingLine(mp, COUPLING_PX * COUPLING_MARK_WIDTHS, sel);
+        this.ldMarkLines.userData.chosenAs = sel.chosen;
+        this.ldMarkLines.renderOrder = LOAD_ORDER;
+      }
     }
     this.applyCordClip();
     this.needsRender = true;
@@ -4087,8 +4144,15 @@ export class Viewer {
   /** For the tests (rung AN.11): each load as drawn at the frame shown: its
    *  arrow's tip, tail, length and lines (the world, m; null: not drawn),
    *  its colour as drawn, and the scale and peak it was drawn against. */
-  loadsDrawn(): { loads: { name: string; tip: V3 | null; tail: V3 | null; length: number | null; lines: V3[][] | null; colour: string | null }[]; scale: number; peak: number } {
+  loadsDrawn(): {
+    loads: { name: string; tip: V3 | null; tail: V3 | null; length: number | null; lines: V3[][] | null; colour: string | null }[];
+    scale: number;
+    peak: number;
+    mark: { index: number; colour: string; opacity: number; chosen: string } | null;
+  } {
+    const mk = this.ldMarkLines;
     return {
+      mark: mk && this.ldChosen !== null ? { index: this.ldChosen, colour: "#" + mk.material.color.getHexString(), opacity: mk.material.opacity, chosen: mk.userData.chosenAs as string } : null,
       loads: this.ldInfo.map((l, k) => {
         const a = this.ldNow[k] ?? null;
         return {
@@ -4101,7 +4165,7 @@ export class Viewer {
         };
       }),
       scale: this.loadScale,
-      peak: peakLoad(this.ldInfo),
+      peak: this.ldPeak,
     };
   }
 

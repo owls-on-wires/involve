@@ -49,7 +49,7 @@ import { forceOfEvent } from "./forcelaw";
 import { stopOfEvent } from "./stop";
 
 /** The kinds of element that can be selected, in the column's order. */
-export const SELECTION_KINDS = ["body", "cable", "spring", "coupling", "pin", "joint_spring", "contact", "law", "force_law", "stop"] as const;
+export const SELECTION_KINDS = ["body", "cable", "spring", "coupling", "pin", "joint_spring", "contact", "law", "force_law", "stop", "load"] as const;
 export type SelectionKind = (typeof SELECTION_KINDS)[number];
 
 /** An element selected: its kind and its index in the run's list of that
@@ -179,6 +179,9 @@ export function kindSection(kind: SelectionKind): { list: string; head: string }
     // rung AH.1: a stop's row in Stops, after the Force laws
     case "stop":
       return { list: "stopList", head: "secStops" };
+    // rung AN.11 (attempt 4): a load's row in Loads, after the Stops
+    case "load":
+      return { list: "loadList", head: "secLoads" };
   }
 }
 
@@ -196,6 +199,10 @@ export type ForcePlotIndex = (k: number) => number | null;
  *  `meta.stops` order, by its name), or null where the series does not name
  *  it (rung AH.1). */
 export type StopPlotIndex = (k: number) => number | null;
+
+/** A load's quantity in the plot (rung AN.11, attempt 4: its force from
+ *  the scene's table, plot.ts's `load`), or null where none is offered. */
+export type LoadPlot = (k: number) => Quantity | null;
 
 /** A contact's index in the plot's contact series (the turns'
  *  `meta.contacts` order), or null where the series does not name it
@@ -244,6 +251,7 @@ export function plotDefault(
   lawPlotIndex: LawPlotIndex = () => null,
   forcePlotIndex: ForcePlotIndex = () => null,
   stopPlotIndex: StopPlotIndex = () => null,
+  loadPlot: LoadPlot = () => null,
 ): Quantity | null {
   if (!sel) return null;
   if (sel.kind === "cable") return { kind: "tension", cable: sel.index };
@@ -286,6 +294,8 @@ export function plotDefault(
     const at = stopPlotIndex(sel.index);
     return at === null ? null : { kind: "stop", stop: at };
   }
+  // rung AN.11 (attempt 4): a load's force, from the scene's table
+  if (sel.kind === "load") return loadPlot(sel.index);
   return null;
 }
 
@@ -309,6 +319,7 @@ export function selectionQuantities(
   lawPlotIndex: LawPlotIndex = () => null,
   forcePlotIndex: ForcePlotIndex = () => null,
   stopPlotIndex: StopPlotIndex = () => null,
+  loadPlot: LoadPlot = () => null,
 ): string[] {
   if (!sel) return [];
   if (sel.kind === "cable")
@@ -360,6 +371,11 @@ export function selectionQuantities(
     const at = stopPlotIndex(sel.index);
     return at === null ? [] : [quantityKey({ kind: "stop", stop: at })];
   }
+  // rung AN.11 (attempt 4): a load's force
+  if (sel.kind === "load") {
+    const q = loadPlot(sel.index);
+    return q === null ? [] : [quantityKey(q)];
+  }
   return [];
 }
 
@@ -383,9 +399,10 @@ export function plotAfterSelect(
   lawPlotIndex?: LawPlotIndex,
   forcePlotIndex?: ForcePlotIndex,
   stopPlotIndex?: StopPlotIndex,
+  loadPlot?: LoadPlot,
 ): { plot: Quantity | null; auto: boolean } {
   if (current !== null && !auto) return { plot: current, auto: false };
-  const d = plotDefault(sel, springPlotIndex, couplingPlotIndex, pinPlotIndex, jointSpringPlotIndex, contactPlotIndex, lawPlotIndex, forcePlotIndex, stopPlotIndex);
+  const d = plotDefault(sel, springPlotIndex, couplingPlotIndex, pinPlotIndex, jointSpringPlotIndex, contactPlotIndex, lawPlotIndex, forcePlotIndex, stopPlotIndex, loadPlot);
   if (d && offered(quantityKey(d))) return { plot: d, auto: true };
   return { plot: null, auto: false };
 }

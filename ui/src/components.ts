@@ -98,6 +98,13 @@
 // Springs section, so the two stay one shape).  Before 1.23.0 a stop had no drawing and no row: its force was
 // read out only in each of its bodies' read-outs.
 //
+// A load (rung AN.11, 2.0.0's item 4) is an element of its own, the stop's
+// peer: `/api/nodes?loads=1` reports `loads`, a list of named objects
+// (`[]` in a scene with none; each named by its place, `load 1`), and the
+// column lists it in a Loads section after the Stops, a row each with show
+// and hide, its colour picker and its name choosing it (loads.ts loadWords
+// says the row's words; its markup loadSectionHtml, as the stops').
+//
 // A belt (rung AB.7, 1.18.0) is a cord, its peer the cable: `/api/run`
 // lists it in `cables`, so its row is a cable's, in Cables, shown, hidden
 // and chosen as a cable's.  It is no kind of its own (no list of the
@@ -113,7 +120,7 @@ import type { NodeInfo, SpringInfo } from "./api";
 import { drawnForm, formLooks, formatStiffness, type DrawnForm } from "./spring";
 import type { RunnerInfo } from "./runner";
 import type { TwistInfo } from "./twist";
-import { MARK_STEP, bodyColour, cableColour, contactColour, couplingColour, forceLawColour, lawColour, jointSpringColour, lineMarkColour, pinColour, springColour, stopColour, type CableColouring, type ColourUse, type Palette } from "./theme";
+import { MARK_STEP, bodyColour, cableColour, contactColour, couplingColour, forceLawColour, lawColour, jointSpringColour, lineMarkColour, loadColour, pinColour, springColour, stopColour, type CableColouring, type ColourUse, type Palette } from "./theme";
 import { jointOf, jointWords, markWords, type JointInfo } from "./coords";
 
 /** The kinds the column lists, in its order: the field each comes from in
@@ -121,7 +128,7 @@ import { jointOf, jointWords, markWords, type JointInfo } from "./coords";
  *  `/api/nodes?springs=1`'s `springs`, `/api/nodes?couplings=1`'s
  *  `couplings` since rung U.7, `/api/nodes?pins=1`'s `pins` since rung W.7,
  *  with its `slots` in the same section: `LISTED_IN`). */
-export const COLUMN_KINDS = ["bodies", "cables", "springs", "couplings", "pins", "contacts", "laws", "forces", "stops"] as const;
+export const COLUMN_KINDS = ["bodies", "cables", "springs", "couplings", "pins", "contacts", "laws", "forces", "stops", "loads"] as const;
 export type ColumnKind = (typeof COLUMN_KINDS)[number];
 
 /** The kinds the answers report that the column lists in another kind's
@@ -187,9 +194,10 @@ export function columnSections(
   laws: readonly { name: string }[] = [],
   forces: readonly { name: string }[] = [],
   stops: readonly { name: string }[] = [],
+  loads: readonly { name: string }[] = [],
 ): ColumnSection[] {
   // rung X.7: the joint springs listed in Springs, after the point springs
-  const of: Record<ColumnKind, readonly { name: string }[]> = { bodies: run.bodies, cables: run.cables, springs: [...springs, ...jointSprings], couplings, pins, contacts, laws, forces, stops };
+  const of: Record<ColumnKind, readonly { name: string }[]> = { bodies: run.bodies, cables: run.cables, springs: [...springs, ...jointSprings], couplings, pins, contacts, laws, forces, stops, loads };
   return COLUMN_KINDS.map((kind) => ({ kind, title: sectionTitle(kind), names: of[kind].map((e) => e.name) }));
 }
 
@@ -417,6 +425,7 @@ export function columnColours(
   laws: readonly unknown[] = [],
   forces: readonly { color?: string | null }[] = [],
   stops: readonly unknown[] = [],
+  loads: readonly { color?: string | null }[] = [],
 ): Record<ColumnKind, ColourUse[]> {
   return {
     bodies: run.bodies.map((b) => bodyColour(b)),
@@ -442,6 +451,9 @@ export function columnColours(
     // rung AH.1: on the ramp at its force in a run, the viewer's grey in a
     // scene alone; rung AH.6: the scene's `color` where it gives one
     stops: stops.map((st) => stopColour(!routeOnly, p, (st as { display?: { color?: string | null } } | null)?.display?.color)),
+    // rung AN.11: the scene's `color` (loads.ts LoadInfo's own field), else
+    // the loads' colour, in a run and a scene alone alike
+    loads: loads.map((l) => loadColour(p, l.color)),
   };
 }
 

@@ -32,6 +32,7 @@
 import type { FrameSprings, SpringsMeta } from "./api";
 import { bodyCoordinate, coordinateUnit, fmtDrive, fmtNumber, hasJoint, isLinear, shownCoordinate, solverRate, speedAt, type JointBody, type JointsMeta, type V3 } from "./readout";
 import { formatNewtons } from "./tension";
+import { forceAt, forceSize } from "./loads";
 import { dirWords } from "./pin";
 import { reactionSize, type FrameReactions } from "./reaction";
 import { coordKind, coordLabel, coordName, type CoordsBody, type FrameCoords } from "./coords";
@@ -44,6 +45,11 @@ export type Quantity =
   | { kind: "speed"; body: number }
   | { kind: "drive"; body: number; dof: number; coord?: string; linear?: boolean }
   | { kind: "stop"; stop: number }
+  // rung AN.11 (attempt 4): a load's force, |F| from the scene's table read
+  // as the solver reads it at each frame's time (loads.ts forceAt): an
+  // input the scene holds, not a series of the run's, so the quantity
+  // carries its table and no frame need be loaded to read it
+  | { kind: "load"; load: number; force: readonly (readonly [number, number, number, number])[] }
   | { kind: "spring_force"; spring: number }
   | { kind: "spring_length"; spring: number }
   | { kind: "twist_angle"; twist: number }
@@ -216,6 +222,8 @@ export function quantityKey(q: Quantity): string {
       return `${q.kind}:${q.body}:${q.coord}`;
     case "stop":
       return `stop:${q.stop}`;
+    case "load":
+      return `load:${q.load}`;
     case "spring_force":
     case "spring_length":
       return `${q.kind}:${q.spring}`;
@@ -297,6 +305,7 @@ export function quantityOptions(
   reactions: readonly string[] | null = null,
   coordsBodies: readonly CoordsBody[] | null = null,
   forces: readonly string[] | null = null,
+  loads: readonly { name: string; body: string; force: readonly (readonly [number, number, number, number])[] }[] | null = null,
 ): QuantityOption[] {
   const out: QuantityOption[] = [];
   const add = (quantity: Quantity, label: string): void => {
@@ -422,6 +431,9 @@ export function quantityOptions(
     });
     meta.stops.forEach((s, k) => add({ kind: "stop", stop: k }, `stop ${s.name}: force, ${F}`));
   }
+  // rung AN.11 (attempt 4): each load's force from the scene's table, the
+  // stop's peer (a load needs no series of the run's)
+  loads?.forEach((l, k) => add({ kind: "load", load: k, force: l.force }, `${l.name} on ${l.body}: force, ${F}`));
   return out;
 }
 
@@ -531,6 +543,11 @@ export function valueAt(
     case "stop": {
       const v = f?.joints?.force[q.stop];
       return typeof v === "number" && Number.isFinite(v) ? v : null;
+    }
+    case "load": {
+      if (!q.force.length || i < 0 || i >= n) return null;
+      const v = forceSize(forceAt(q, time(i)));
+      return Number.isFinite(v) ? v : null;
     }
     case "spring_force": {
       const v = f?.springs?.force[q.spring];
@@ -744,6 +761,7 @@ export function fmtValue(q: Quantity, v: number | null, bodies: JointBody[]): st
   switch (q.kind) {
     case "tension":
     case "stop":
+    case "load":
     case "spring_force":
     case "runner_friction":
     case "runner_normal":
@@ -841,6 +859,7 @@ export function quantityScale(q: Quantity, bodies: JointBody[], s: RunScale, val
     }
     case "tension":
     case "stop":
+    case "load":
     case "spring_force":
     case "runner_friction":
     case "runner_normal":

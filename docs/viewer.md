@@ -1348,19 +1348,34 @@ A load is drawn as an arrow at its point (`docs/scene-format.md`,
 `loads[]`: the scene's `point`, or its body's centre of mass), along its
 force at the frame shown, its head on the point and its tail back along
 the force, so a press's arrow comes from outside the part and touches it.
-Every arrow of a run is drawn against one length: the run's largest load,
-the largest |F| over every load's every row (the largest over the run, a
-force linear between rows being largest at a row), is drawn 15 % of the
-scene's size, and every other arrow its force's share of that. The head is
-a wire cone 20 % of that length deep (never more than half the arrow).
+Every arrow of a run is drawn against one length: the run's largest load
+is drawn 15 % of the scene's size, and every other arrow its force's share
+of that. The run's largest load is the largest |F| any load reaches over
+the run's span, from its first frame's time to its last (a scene alone:
+from 0 to its `scenario.duration`); a force linear between rows and held
+at the table's ends is largest at an end of the span or at a row inside
+it, so those are read, and a row past the run's end, a force the run never
+applies, is not. The head is a wire cone 20 % of that length deep (never
+more than half the arrow).
 The arrows are in the loads' colour, the corner's gravity arrow's (the
 scene's other load), or the scene's `color`. Each load has a row in the
 Components view's **Loads** section, after Stops: its name (`load 1`,
 `load 2`, ... by its place: the scene names none) and its body, a box that
-shows and hides its arrow, the pointer on the row marking the arrow and the
-pointer on the arrow marking the row, its tooltip saying where it is
-applied, its force there and its arrow's share. A scene alone draws each
-load's force at time 0.
+shows and hides its arrow, its swatch with the colour picker of every
+row (a colour for the session), the pointer on the row marking the arrow
+and the pointer on the arrow marking the row, its tooltip saying where it
+is applied, its force there and its arrow's share. A load hidden from its
+row is neither drawn nor picked, is kept hidden by a reload, and the run's
+card counts the loads shown as it counts the stops ("Loads: 2 (1 of 2
+shown)"; no line for a run without a load). A click on its arrow, or on
+its row's name, selects it as a stop is selected: its arrow drawn again
+wider in the selection's colour, its read-out on the card (its force at
+the frame from the scene's table, its size and components, where it is
+applied, its arrow's share), its popup with show and hide, and in a run
+its force the plot's quantity and a column of the read-out's export, read
+from the scene's table at each frame's time (the force is the scene's, an
+input of the run, so no output file carries it). A scene alone draws and
+reads out each load's force at time 0.
 
 A wrap's sheave and a drum's barrel on a body with a mesh or a shape are
 not drawn by default, the part showing them; a node that says `draw: true`

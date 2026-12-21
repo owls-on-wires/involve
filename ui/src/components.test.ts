@@ -296,7 +296,7 @@ describe("the couplings, a section after Springs (rung U.7)", () => {
 
   it("is a section after Springs, titled by its key, a row a coupling in the server's order", () => {
     const sections = columnSections(trainRun, [], couplings);
-    expect(COLUMN_KINDS).toEqual(["bodies", "cables", "springs", "couplings", "pins", "contacts", "laws", "forces", "stops"]);
+    expect(COLUMN_KINDS).toEqual(["bodies", "cables", "springs", "couplings", "pins", "contacts", "laws", "forces", "stops", "loads"]);
     const titles = sections.map((s) => s.title);
     expect(titles.indexOf("Couplings")).toBe(titles.indexOf("Springs") + 1);
     expect(sections.find((s) => s.kind === "couplings")!.names).toEqual(couplings.map((c) => c.name));
@@ -545,8 +545,9 @@ describe("the laws, a section after the Contacts (rung Z.7)", () => {
       const sections = columnSections(run, [], [], [], [], [], laws);
       const titles = sections.map((s) => s.title);
       expect(titles.indexOf("Laws")).toBe(titles.indexOf("Contacts") + 1);
-      // rung AD.7: the Force laws after it (rung AH.1: and the Stops last)
-      expect(titles.at(-1)).toBe("Stops");
+      // rung AD.7: the Force laws after it (rung AH.1: and the Stops; rung
+      // AN.11: the Loads last)
+      expect(titles.at(-1)).toBe("Loads");
       expect(titles.indexOf("Force laws")).toBe(titles.indexOf("Laws") + 1);
       expect(sections.find((s) => s.kind === "laws")!.names).toEqual(laws.map((l) => l.name));
       expect(columnSections(run, []).find((s) => s.kind === "laws")!.names).toEqual([]);
@@ -670,12 +671,14 @@ describe("the stops, a section after the Force laws (rung AH.1)", () => {
       expect(unlisted(elementKinds([run, { cables: [], stops: [] }]))).toEqual([]);
     });
 
-    it(`${c}: is a section titled Stops after the Force laws, the last, a row a stop in the server's order`, () => {
+    it(`${c}: is a section titled Stops after the Force laws, before the Loads, a row a stop in the server's order`, () => {
       const sections = columnSections(run, [], [], [], [], [], [], [], stops);
       const titles = sections.map((s) => s.title);
       expect(sectionTitle("stops")).toBe("Stops");
       expect(titles.indexOf("Stops")).toBe(titles.indexOf("Force laws") + 1);
-      expect(titles.at(-1)).toBe("Stops");
+      // rung AN.11: the Loads after it, the last
+      expect(titles.indexOf("Loads")).toBe(titles.indexOf("Stops") + 1);
+      expect(titles.at(-1)).toBe("Loads");
       expect(sections.find((s) => s.kind === "stops")!.names).toEqual(stops.map((s) => s.name));
       expect(columnSections(run, []).find((s) => s.kind === "stops")!.names).toEqual([]);
     });
@@ -692,6 +695,47 @@ describe("the stops, a section after the Force laws (rung AH.1)", () => {
       const alone = columnColours({ bodies: [], cables: [] }, [], "tension", true, p, [], [], [], [], [], [], [{}]);
       expect(alone.stops).toEqual([{ colour: p.route, source: "viewer" }]);
       expect(colourWords(alone.stops[0]!)).toBe(`colour ${p.route}, the viewer's (the scene gives it none)`);
+    }
+  });
+});
+
+// Rung AN.11, attempt 4 (its verifier's defect 2: the stop's peer
+// surfaces): the loads a section of the column, after the Stops, the last;
+// derived from the server's own answer (src/fixtures/loads.json), each row
+// in the scene's colour or the loads' own, so its swatch carries a picker.
+describe("the loads, a section after the Stops (rung AN.11)", () => {
+  const nd = JSON.parse(readFileSync(path.resolve(__dirname, "fixtures", "loads.json"), "utf8")) as { loads: { name: string; color?: string | null }[] };
+  const run = { bodies: [{ name: "Drum" }, { name: "Weight" }], cables: [{ name: "cord" }] };
+  const answers = [run, { cables: [], loads: nd.loads }];
+
+  it("the derivation finds the kind and the column lists it: no kind unlisted", () => {
+    const kinds = elementKinds(answers);
+    expect(kinds.get("loads")).toEqual(["load 1", "load 2"]);
+    expect(unlisted(kinds, carriers(answers))).toEqual([]);
+    expect(listedIn("loads")).toBeNull();
+    expect(carriedBy("loads")).toBeNull();
+  });
+
+  it("is a section titled Loads after the Stops, the last, a row a load in the server's order", () => {
+    const sections = columnSections(run, [], [], [], [], [], [], [], [], nd.loads);
+    const titles = sections.map((s) => s.title);
+    expect(sectionTitle("loads")).toBe("Loads");
+    expect(titles.indexOf("Loads")).toBe(titles.indexOf("Stops") + 1);
+    expect(titles.at(-1)).toBe("Loads");
+    expect(sections.find((s) => s.kind === "loads")!.names).toEqual(["load 1", "load 2"]);
+    expect(columnSections(run, []).find((s) => s.kind === "loads")!.names).toEqual([]);
+  });
+
+  it("colours each row by the scene's colour, else the loads' own, in a run and a scene alone", () => {
+    for (const p of Object.values(PALETTES)) {
+      for (const routeOnly of [true, false]) {
+        const uses = columnColours({ bodies: [], cables: [] }, [], "tension", routeOnly, p, [], [], [], [], [], [], [], nd.loads).loads;
+        expect(uses).toEqual([
+          { colour: p.axes.g, source: "viewer" },
+          { colour: "#2a9d8f", source: "scene" },
+        ]);
+        expect(colourWords(uses[1]!)).toBe("colour #2a9d8f from the scene");
+      }
     }
   });
 });

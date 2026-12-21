@@ -193,7 +193,7 @@ describe("as the rule sizes (ruleSized)", () => {
 });
 
 describe("a colour for the session", () => {
-  const names: Record<ColumnKind, string[]> = { bodies: ["Frame", "Arm"], cables: ["c"], springs: ["s1", "js1"], couplings: [], pins: ["p"], contacts: [], laws: ["l"], forces: [], stops: ["A.fa|B.fb"] };
+  const names: Record<ColumnKind, string[]> = { bodies: ["Frame", "Arm"], cables: ["c"], springs: ["s1", "js1"], couplings: [], pins: ["p"], contacts: [], laws: ["l"], forces: [], stops: ["A.fa|B.fb"], loads: ["load 1"] };
 
   it("is kept by section and name, a choice dropped when given its own again", () => {
     let c = withColour({}, "bodies", "Arm", "#AABBCC");
