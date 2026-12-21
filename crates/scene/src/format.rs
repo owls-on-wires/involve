@@ -1905,7 +1905,9 @@ pub const FIELDS: &[Field] = &[
     // the reader refuses each size on a form that does not draw it, the validator bounds it
     f(
         "springs[].form",
-        "string",
+        // its four choices, so the schema writes them as an `enum` (AN.9's verifier's note 2):
+        // `tendons::SPRING_FORMS`' words, held to it by `the_form_row_lists_every_form`
+        "\"helical\", \"spiral\", \"leaf\" or \"strut\"",
         D("null (a helical coil; a damper on a joint spring of stiffness 0)"),
         &[],
         "What the viewer draws the spring as: `\"helical\"` (a coil: between the ends, or \
@@ -4194,6 +4196,38 @@ mod tests {
             .find(|x| x.path == "bodies[].kind")
             .map(|x| x.ty);
         assert_eq!(row, Some(want.as_str()));
+    }
+
+    /// `springs[].form`'s type is the four words of
+    /// [`crate::tendons::SPRING_FORMS`], in their order, so the schema's
+    /// `enum` is the reader's (AN.9's verifier's note 2); and
+    /// `couplings[].kind`'s the five of [`crate::tendons::COUPLING_KINDS`].
+    #[test]
+    fn the_form_row_lists_every_form() {
+        fn words(names: &[&str]) -> String {
+            let quoted: Vec<String> = names.iter().map(|n| format!("{n:?}")).collect();
+            let (last, rest) = quoted.split_last().unwrap();
+            format!("{} or {last}", rest.join(", "))
+        }
+        for (path, names) in [
+            (
+                "springs[].form",
+                crate::tendons::SPRING_FORMS
+                    .iter()
+                    .map(|(n, _)| *n)
+                    .collect::<Vec<_>>(),
+            ),
+            (
+                "couplings[].kind",
+                crate::tendons::COUPLING_KINDS
+                    .iter()
+                    .map(|(n, _)| *n)
+                    .collect::<Vec<_>>(),
+            ),
+        ] {
+            let row = FIELDS.iter().find(|x| x.path == path).map(|x| x.ty);
+            assert_eq!(row, Some(words(&names).as_str()), "{path}");
+        }
     }
 
     /// The page shows the joints of more than one coordinate (rung AC.2,
