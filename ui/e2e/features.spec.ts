@@ -495,7 +495,8 @@ test("F-2: the plotted quantity is the run's files', the playhead shared, a valu
     const { traj, tendon } = files(CW);
     const n = traj.num("t").length;
     const opts = (await p.ev<any>("window.__involve.plot()")).options.map((o: any) => o.key);
-    expect(opts).toEqual(["", "tension:0", "coordinate:1", "speed:1", "coordinate:2", "speed:2", "stop:0", "stop:1", "stop:2"]);
+    // rung AN.11 (attempt 4): and its load's force, from the scene's table
+    expect(opts).toEqual(["", "tension:0", "coordinate:1", "speed:1", "coordinate:2", "speed:2", "stop:0", "stop:1", "stop:2", "load:0"]);
     // a cord's tension: the most along it each frame, trajectory.npz's
     const T = traj.num("tension");
     const P = traj.get("tension").shape[1]!;
@@ -523,6 +524,22 @@ test("F-2: the plotted quantity is the run's files', the playhead shared, a valu
       pl = await plotOf(p, `stop:${k}`, want);
       expect(pl.values).toEqual(Array.from(want));
     }
+    // its load's force (rung AN.11, attempt 4): |F| from the scene's table
+    // as the server gave it, read as the solver reads it (linear between
+    // rows, held at its ends) at each frame's time, trajectory.npz's t
+    const table: number[][] = (await p.ev<any>("window.__involve.loads()")).info[0].force;
+    const tt = traj.num("t");
+    const at = (t: number, k: number): number => {
+      if (table.length === 1 || t >= table[table.length - 1]![0]!) return table[table.length - 1]![k]!;
+      if (t <= table[0]![0]!) return table[0]![k]!;
+      let j = 0;
+      while (table[j + 1]![0]! <= t) j++;
+      return table[j]![k]! + ((table[j + 1]![k]! - table[j]![k]!) * (t - table[j]![0]!)) / (table[j + 1]![0]! - table[j]![0]!);
+    };
+    const loadF = Array.from({ length: n }, (_, f) => Math.hypot(at(tt[f]!, 1), at(tt[f]!, 2), at(tt[f]!, 3)));
+    pl = await plotOf(p, "load:0", loadF);
+    for (let f = 0; f < n; f++) expect(Math.abs(pl.values[f] - loadF[f]!), `load f${f}`).toBeLessThanOrEqual(1e-9 * Math.max(1, loadF[f]!));
+    console.log(`F-2: load 0's table ${JSON.stringify(table)}; plotted ${pl.values[0]} N at frame 0, ${pl.values[n - 1]} N at frame ${n - 1}`);
     // the playhead is the timeline's frame
     for (const f of [0, 200, n - 1]) {
       await p.seek(f);
