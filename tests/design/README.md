@@ -298,7 +298,7 @@ folder to giving none; `displays.rs`'s
 
 The interference class (2.0.0), `interference`, two bodies' meshes
 passing into each other, has its fixtures under `interference/`, listed
-in `interference/fixtures.json`. Four are made by `interference/make.py`
+in `interference/fixtures.json`. Eight are made by `interference/make.py`
 (`python3 -I tests/design/interference/make.py`, which writes the scenes,
 their meshes and the list), each a frame and one part on a hinge, driven,
 with its depth derived in the script from the parts' numbers:
@@ -310,7 +310,16 @@ of the wall's face); `interference/pin_missing_bore` (WARN: a 2.9 mm pin
 deep) and `interference/pin_in_bore` (none: the pin on the bore's axis,
 42 um inside the bore's flats); `interference/arm_into_block` (WARN at the
 stroke's last pose: a 40 mm arm turned a quarter turn into a block whose
-face is 30 mm out, clear at rest, 10 mm deep at t = 1 s). Two are report
+face is 30 mm out, clear at rest, 10 mm deep at t = 1 s);
+`interference/block_flush_first_on_face` and
+`interference/block_flush_first_inside` (WARN: a 5 by 10 by 10 mm block
+held still in the shaft's wall, one face flush with the wall's, its inner
+corners on the wall's mid-plane, 5 mm deep; the two differ only in the
+STL's first vertex, on the flush face in the first and inside the wall in
+the second, which the first version's one-vertex test told apart) and
+`interference/parts_coincident` (WARN with the depth unmeasured: a part
+whose mesh is the wall's, held in the wall's place, found by the flush
+faces with both parts on one side). Two are report
 scenes, written by `involve migrate` from their exhibits (the migration
 dropped each one's stay and kept its `Anchor`, a fixed body with a mesh),
 then the display fields of their stops, contacts and force laws (`color`,
