@@ -79,7 +79,7 @@ alone:
 
 The stop is turned into a contact, `collar_on_land`: the collar's
 `point` (its centre) on the land, a point on a face (the stop's twin),
-and the scene's version is the one that reads `scenario.contacts`. They
+and the scene's `contacts` stand at the top level (version 19). They
 list themselves in `contact/fixtures.json`. `contact/past` (REFUSE)
 and `contact/seated` (none) set the point 1.5 um and 0.5 um into the
 land, either side of `STOP_PAST`. `contact/beside` (REFUSE) and
@@ -180,7 +180,7 @@ no finding and to their runs.
 Since 1.24.0 the WARNs above (the holding jam and the friction faces;
 the coplanar pads, the handover and the dead point with friction while
 they were warned) end their reason with what the regularized fallback
-does for the configuration and name `tendons.settings.strict`
+does for the configuration and name `solver.strict`
 (`crates/design/src/fallback.rs`). No fixture changed: the warned and
 clean pairs are the ones above. #23's `contact/coplanar_four` and #29's
 `contact/handover` are held by `crates/involve/tests/design.rs`'s
@@ -190,7 +190,7 @@ in a scratch folder (none committed: no committed scene gives `strict`,
 as the scene crate's `no_committed_scene_gives_strict` holds).
 
 The configurations the rigid step may not settle, each a WARN at the
-lay that names `tendons.settings.strict` and what the regularized
+lay that names `solver.strict` and what the regularized
 fallback does there (`crates/design/src/fallback.rs`), five since
 1.27.0, each with its warned fixture and its clean peer:
 
