@@ -110,8 +110,14 @@ test("every docs/examples scene is valid, the capstan's among them", () => {
   }
 });
 
-test("a scene of version 18 is refused: the schema takes only 19", () => {
-  refusedAt({ ...scene(), involve_scene: 18 }, "$.involve_scene");
+// the version is the capstan's own, as Involve wrote it (not typed here): the schema takes it
+// alone, and the one before it is refused
+test("a scene of the version before the capstan's is refused: the schema takes that one only", () => {
+  const v = scene().involve_scene as number;
+  assert.equal(typeof v, "number");
+  const versions = (schema() as { properties: { involve_scene: { enum: Json[] } } }).properties.involve_scene.enum;
+  assert.deepEqual(versions, [v]);
+  refusedAt({ ...scene(), involve_scene: v - 1 }, "$.involve_scene");
 });
 
 test("the old layout's tendons section is refused", () => {
