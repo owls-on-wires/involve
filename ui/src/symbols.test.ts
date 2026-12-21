@@ -37,14 +37,16 @@ function table(page: string, heading: string): string[][] {
 
 /** A row as the page writes it, from the module. */
 function written(r: (typeof SYMBOL_ROWS)[number]): string[] {
-  const label = SYMBOL_KINDS.find((k) => k.kind === r.kind)?.label ?? "?";
+  // rung AN.11: a row with no switch (a body, a drive) says "none"
+  const label = r.kind === null ? "none" : (SYMBOL_KINDS.find((k) => k.kind === r.kind)?.label ?? "?");
+  const changed = r.changedBy ?? ["draw"];
   return [
     r.element,
     `\`${r.list}\``,
-    r.default === "drawn" ? "drawn" : "drawn on a body with no mesh or shape",
-    (r.changedBy ?? ["draw"]).map((f) => `\`${f}\``).join(", "),
+    { drawn: "drawn", meshless: "drawn on a body with no mesh or shape", never: "not drawn" }[r.default],
+    changed.length ? changed.map((f) => `\`${f}\``).join(", ") : "none",
     label,
-    r.sizes.length ? r.sizes.map((s) => `\`${s}\``).join(", ") : "the rule's",
+    r.sizesWords ?? (r.sizes.length ? r.sizes.map((s) => `\`${s}\``).join(", ") : "the rule's"),
   ];
 }
 
@@ -61,19 +63,52 @@ describe("docs/viewer.md's What the scene controls is the module", () => {
   });
 
   it("names every switch, each kind a row's, and every row's list a field the format has", () => {
-    const kinds = new Set(SYMBOL_ROWS.map((r) => r.kind));
+    const kinds = new Set(SYMBOL_ROWS.map((r) => r.kind).filter((k) => k !== null));
     expect(SYMBOL_KINDS.map((k) => k.kind).sort()).toEqual([...kinds].sort());
-    // each row's list has a `draw` row in its section of the format's page
+    // each row's list has a `draw` row in its section of the format's page (a row with no
+    // switch, a body's or a drive's, none: rung AN.11)
     const format = fs.readFileSync(path.join(REPO, "docs", "scene-format.md"), "utf8");
     const sections = format.split("\n## ");
     for (const r of SYMBOL_ROWS) {
       const section = sections.find((x) => x.startsWith(`${r.list}: `));
       expect(section, `${r.id}: the format's section ${r.list}`).toBeDefined();
-      expect(section!.includes("\n| `draw` | boolean |"), `${r.id}: ${r.list}'s draw`).toBe(true);
+      expect(section!.includes("\n| `draw` | boolean |"), `${r.id}: ${r.list}'s draw`).toBe(r.kind !== null);
     }
     // the page's words for the switch's options
     const page = fs.readFileSync(path.join(REPO, "docs", "viewer.md"), "utf8");
     for (const o of SYMBOL_SETTINGS) expect(page.includes(`"${o.label}"`), o.label).toBe(true);
+  });
+});
+
+// Rung AN.11 (the pass line's "the viewer.md table is complete"): every
+// element kind the format has, each top-level list of objects in the schema
+// (`docs/scene.schema.json`, written from the format's table), is a row's
+// list or the list its row names a part of (`cords[].nodes[]`).  Two lists
+// are no element and have nothing to draw: `friction`, a table of
+// coefficients between two materials, and `acknowledged`, the design
+// check's rows the scene's author has read.
+describe("docs/viewer.md's What the scene controls is complete", () => {
+  const NOT_ELEMENTS = ["friction", "acknowledged"];
+  it("has a row for every element kind the format has", () => {
+    const schema = JSON.parse(fs.readFileSync(path.join(REPO, "docs", "scene.schema.json"), "utf8")) as { properties: Record<string, { type?: string; anyOf?: { type?: string; items?: { type?: string } }[]; items?: { type?: string } }> };
+    const lists = Object.entries(schema.properties)
+      .filter(([, v]) => {
+        const arrays = [v, ...(v.anyOf ?? [])].filter((x) => x.type === "array");
+        return arrays.some((x) => x.items?.type === "object");
+      })
+      .map(([k]) => k);
+    // the schema is read, not trusted to be empty
+    expect(lists).toContain("bodies");
+    expect(lists).toContain("loads");
+    const kinds = lists.filter((k) => !NOT_ELEMENTS.includes(k));
+    const rowLists = new Set(SYMBOL_ROWS.map((r) => r.list.split("[]")[0]!));
+    const missing = kinds.filter((k) => !rowLists.has(k));
+    expect(missing, "element kinds with no row").toEqual([]);
+    // and every row's list is one of them: a row for a kind the format has not would be stale
+    for (const l of rowLists) expect(kinds, l).toContain(l);
+    // the excepted names are fields the schema has (friction a list of rows, not of objects)
+    for (const k of NOT_ELEMENTS) expect(Object.keys(schema.properties)).toContain(k);
+    console.log(`${kinds.length} element kinds of the format, each a row's: ${kinds.join(", ")} (${NOT_ELEMENTS.join(", ")} no element)`);
   });
 });
 

@@ -307,6 +307,29 @@ export async function getStops(id: string): Promise<unknown> {
   }
 }
 
+/** `/api/nodes`' URL for the loads alone (rung AN.11, 2.0.0's item 4):
+ *  `loads=1`, with the display fields and the draws (each load's `color`
+ *  and `draw`).  Its own request, as the stops' (`stopsUrl`): a server
+ *  before AN.11 refuses `loads` by name (422), and a refusal then costs the
+ *  loads alone (`getLoads`), never the cords' answer. */
+export function loadsUrl(id: string, display = false): string {
+  return `/api/nodes?run=${q(id)}&loads=1${display ? DISPLAY_AND_DRAW : ""}`;
+}
+
+/** The run's loads as `/api/nodes?loads=1&display=1&draw=1` answers them
+ *  (the answer whole; loads.ts loadsOf reads its `loads`), or null where
+ *  the server refuses the parameter (a server before rung AN.11: 422,
+ *  said); `display` dropped on a refusal naming it (`withDisplay`). */
+export async function getLoads(id: string): Promise<unknown> {
+  try {
+    return await withDisplay((d) => loadsUrl(id, d));
+  } catch (e) {
+    if (!(e instanceof ApiError && e.status === 422)) throw e;
+    console.warn(`loads refused, no load drawn or listed: ${e.message}`);
+    return null;
+  }
+}
+
 export interface RunEvent {
   t: number;
   kind: string;

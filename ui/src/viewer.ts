@@ -67,6 +67,7 @@ import { jointCoilSize, jointFormSize, jointSpringSegments, type JointSpringInfo
 import { LAW_POINT_MIN_PX, LAW_POINT_SCENE_FRACTION, forceShare as lawForceShare, isOpen as lawIsOpen, lawAt, lawMarkSize, profileLines, type LawInfo } from "./law";
 import { forceEnds, forceGlyph, lineFrame, type ForceInfo } from "./forcelaw";
 import { stopDot, stopDrawn, stopShare, type StopInfo } from "./stop";
+import { loadArrow, loadScale, peakLoad, type Arrow, type LoadInfo } from "./loads";
 import { CONTACT_MARK_SCENE_FRACTION, CONTACT_MIN_PX, forceShare, guideOutline, markColour, markRadius, type ContactInfo } from "./contact";
 import { COLLAR_RADII, COLLAR_WIDTH_RADII, collarMesh, nearestVertices, segmentChords, sleeveFrames, type RunnerInfo } from "./runner";
 import { FIBRES, MARK_CAGE_RADII, NO_FOLDS, fibre, fibreColour, markCage, twistMarkOn, foldPlan, pitchOf, sleeveAt, sleeveColour, sleeveMesh, type FoldPlan, type SleeveColour, type SleeveFrame, type TwistInfo } from "./twist";
@@ -593,6 +594,14 @@ export class Viewer {
   private stMarkLines: LineSegments2 | null = null;
   private stPeaks: (() => readonly number[]) | null = null;
   private stSeriesNames: readonly string[] | null = null;
+  // rung AN.11 (2.0.0's item 4): the scene's loads (/api/nodes?loads=1, loads.ts), each an
+  // arrow at its point along its force at the frame shown, scaled against the run's largest
+  // load; at the frame shown, each one's arrow in the world (null: hidden or no force)
+  private ldInfo: LoadInfo[] = [];
+  private ldNow: (Arrow | null)[] = [];
+  private ldVisible: boolean[] = [];
+  private ldMarked: number | null = null;
+  private ldLines: LineSegments2 | null = null;
   private jsInfo: JointSpringInfo[] = [];
   // rung AN.9: each joint spring's drawing as line segments in its body's frame (two points
   // each, jointspring.ts jointSpringSegments), its form's sizes beside it; `coil` placed at the
@@ -1287,6 +1296,11 @@ export class Viewer {
     this.dropForceLines();
     this.fInfo = [];
     this.dropStopLines();
+    this.dropLoadLines();
+    this.ldInfo = [];
+    this.ldNow = [];
+    this.ldVisible = [];
+    this.ldMarked = null;
     this.stInfo = [];
     this.stNow = [];
     this.stVisible = [];
@@ -1474,6 +1488,7 @@ export class Viewer {
     if (this.fInfo.length) this.layForces(this.current);
     // and a stop's blocks, an unbounded face's by the scene (rung AH.1)
     if (this.stInfo.length) this.layStops(this.current);
+    if (this.ldInfo.length) this.layLoads(this.current);
     // and a screw's helix length and a joint spring's coil (rung X.7)
     if (this.screwInfo.length) this.shapeScrews();
     if (this.jsInfo.length) this.shapeJointSprings();
@@ -1798,6 +1813,7 @@ export class Viewer {
     if (this.fInfo.length) this.layForces(this.current);
     // the stops on the theme's ramp and grey (rung AH.1)
     if (this.stInfo.length) this.layStops(this.current);
+    if (this.ldInfo.length) this.layLoads(this.current);
     // the screws and joint springs in the theme's marks and ramp (rung X.7)
     if (this.screwInfo.length) this.layScrews(this.current);
     // the joints' marks in the bodies' colours (rung AC.9)
@@ -1840,6 +1856,7 @@ export class Viewer {
     if (this.lwInfo.length) this.shapeLaws();
     if (this.fInfo.length) this.layForces(this.current);
     if (this.stInfo.length) this.layStops(this.current);
+    if (this.ldInfo.length) this.layLoads(this.current);
     if (this.screwInfo.length) this.layScrews(this.current);
     if (this.jointInfo.length) this.layJoints(this.current);
     if (this.jsInfo.length) this.layJointSprings(this.current);
@@ -2183,6 +2200,7 @@ export class Viewer {
     if (this.fInfo.length) this.layForces(this.current);
     // a stop's face on it (rung AH.1)
     if (this.stInfo.length) this.layStops(this.current);
+    if (this.ldInfo.length) this.layLoads(this.current);
     // its screw's pitch line, its joint spring's coil (rung X.7)
     if (this.screwInfo.length) this.layScrews(this.current);
     // its joint's mark (rung AC.9)
@@ -2236,6 +2254,7 @@ export class Viewer {
     this.layForces(this.current);
     this.layStops(this.current);
     this.layContacts(this.current);
+    this.layLoads(this.current);
     this.needsRender = true;
   }
 
@@ -2505,6 +2524,8 @@ export class Viewer {
     this.layForces(f);
     // and the stops (rung AH.1)
     this.layStops(f);
+    // and the loads' arrows (rung AN.11)
+    if (this.ldInfo.length) this.layLoads(f);
     // and the screws and joint springs (rung X.7)
     this.layScrews(f);
     // and the joints of more than one coordinate (rung AC.9)
@@ -3745,6 +3766,7 @@ export class Viewer {
   setStopSeries(names: readonly string[] | null): void {
     this.stSeriesNames = names;
     if (this.stInfo.length) this.layStops(this.current);
+    if (this.ldInfo.length) this.layLoads(this.current);
   }
 
   /** A stop's index in the joints series (its name), -1 where the names are
@@ -3935,6 +3957,135 @@ export class Viewer {
         v.set(p[0], p[1], p[2]).applyMatrix4(this.world.matrixWorld).project(this.drawCamera);
         return v.z >= -1 && v.z <= 1 ? { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height } : null;
       });
+  }
+
+  // ---- the loads (rung AN.11, 2.0.0's item 4; loads.ts) -----------------------------------
+
+  /** The scene's loads to draw (`/api/nodes?loads=1`, loads.ts loadsOf).
+   *  Nothing is framed again: they join the view as drawn. */
+  setLoads(list: LoadInfo[]): void {
+    this.dropLoadLines();
+    this.ldInfo = list;
+    this.ldVisible = list.map(() => true);
+    this.ldMarked = null;
+    this.layLoads(this.current);
+  }
+
+  private dropLoadLines(): void {
+    const l = this.ldLines;
+    if (l) {
+      this.world.remove(l);
+      l.geometry.dispose();
+      l.material.dispose();
+    }
+    this.ldLines = null;
+  }
+
+  /** A load's colour: the scene's `color`, else the loads' colour, the
+   *  corner's gravity arrow's (the scene's other load). */
+  loadColour(k: number): string {
+    return this.ldInfo[k]?.color ?? this.palette.axes.g;
+  }
+
+  /** The scale every arrow is drawn against (m): the largest load's arrow
+   *  (loads.ts loadScale, of the scene's size). */
+  get loadScale(): number {
+    return loadScale(this.size);
+  }
+
+  /** Every load's arrow at a frame (null: the scene's poses, at t = 0): its
+   *  point placed by its body's pose (a hidden body's not drawn), its
+   *  length its force's share of the run's largest load, the hovered one in
+   *  its mark colour; each one hidden by its row or by its symbol. */
+  private layLoads(f: Frame | null): void {
+    this.dropLoadLines();
+    if (!this.ldInfo.length) return;
+    const t = f ? f.t : 0;
+    const peak = peakLoad(this.ldInfo);
+    const scale = this.loadScale;
+    const pose = (i: number | null): ReturnType<Viewer["poseAt"]> => (i === null || this.bodies[i]?.visible === false ? null : this.poseAt(f, i));
+    this.ldNow = this.ldInfo.map((l, k) => {
+      if (this.ldVisible[k] === false || !shown(this.sym.loads, k)) return null;
+      return loadArrow(l, t, peak, scale, pose(l.body_index));
+    });
+    const pos: number[] = [];
+    const col: number[] = [];
+    const rgbOf = (c: string): RGB => new THREE.Color(c).toArray([0, 0, 0]) as RGB;
+    this.ldNow.forEach((a, k) => {
+      if (!a) return;
+      const own = this.loadColour(k);
+      const c = rgbOf(k === this.ldMarked ? springMarkColour(this.palette, own) : own);
+      const n0 = pos.length;
+      for (const line of a.lines) for (let j = 1; j < line.length; j++) pos.push(...line[j - 1]!, ...line[j]!);
+      for (let j = n0; j < pos.length; j += 3) col.push(...c);
+    });
+    if (pos.length) {
+      this.ldLines = this.couplingLine(pos, COUPLING_PX, col);
+      this.ldLines.renderOrder = STOP_ORDER;
+    }
+    this.applyCordClip();
+    this.needsRender = true;
+  }
+
+  /** Load `k` shown or hidden (its row's box in Loads). */
+  setLoadVisible(k: number, on: boolean): void {
+    if (k < 0 || k >= this.ldInfo.length) return;
+    this.ldVisible[k] = on;
+    this.layLoads(this.current);
+  }
+
+  /** Each load shown or hidden, for the tests and the memory. */
+  get loadVisible(): readonly boolean[] {
+    return this.ldVisible;
+  }
+
+  /** Load `k` marked as hovered (its row, or its arrow under the pointer),
+   *  or none. */
+  setLoadMark(k: number | null): void {
+    if (k === this.ldMarked) return;
+    this.ldMarked = k;
+    this.layLoads(this.current);
+  }
+
+  get loadMark(): number | null {
+    return this.ldMarked;
+  }
+
+  /** The load whose arrow is nearest the pointer, picked in front of
+   *  everything as drawn (its lines as a stop's block's edges, pick.ts
+   *  wireHit); its body its end. */
+  pickLoad(clientX: number, clientY: number): { load: number; depth: number; front: number; radius: number; offPx: number; radiusPx: number; ends: number[] } | null {
+    const wires = this.ldNow.map((a) => {
+      if (!a) return null;
+      const out: [V3, V3][] = [];
+      for (const line of a.lines) for (let j = 1; j < line.length; j++) out.push([line[j - 1]!, line[j]!]);
+      return [out];
+    });
+    const hit = this.pickWires(wires, clientX, clientY);
+    if (!hit) return null;
+    const bi = this.ldInfo[hit.k]?.body_index;
+    return { load: hit.k, depth: hit.depth, front: COUPLING_PICK_DEPTH, radius: hit.radiusPx * this.pixelAtDepth(Math.max(hit.depth, 0)), offPx: hit.offPx, radiusPx: hit.radiusPx, ends: bi === null || bi === undefined ? [] : [bi] };
+  }
+
+  /** For the tests (rung AN.11): each load as drawn at the frame shown: its
+   *  arrow's tip, tail, length and lines (the world, m; null: not drawn),
+   *  its colour as drawn, and the scale and peak it was drawn against. */
+  loadsDrawn(): { loads: { name: string; tip: V3 | null; tail: V3 | null; length: number | null; lines: V3[][] | null; colour: string | null }[]; scale: number; peak: number } {
+    return {
+      loads: this.ldInfo.map((l, k) => {
+        const a = this.ldNow[k] ?? null;
+        return {
+          name: l.name,
+          tip: a ? a.tip : null,
+          tail: a ? a.tail : null,
+          length: a ? a.length : null,
+          lines: a ? a.lines : null,
+          colour: a ? (k === this.ldMarked ? springMarkColour(this.palette, this.loadColour(k)) : this.loadColour(k)) : null,
+        };
+      }),
+      scale: this.loadScale,
+      peak: peakLoad(this.ldInfo),
+    };
   }
 
   // ---- the laws (rung Z.7, 1.16.0; law.ts) ----------------------------------------------

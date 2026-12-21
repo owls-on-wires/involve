@@ -341,8 +341,9 @@ describe("index.html's Couplings section", () => {
     // setting the module's, which add the stops, over them
     expect(html).toContain(`<h2 id="componentsTitle" title="${PAGE_COMPONENTS_TITLE}">`);
     expect(html).toContain(`title="${PAGE_COMPONENTS_ICON_TITLE}"`);
-    expect(COMPONENTS_TITLE).toBe(PAGE_COMPONENTS_TITLE.replace(" and force laws", ", force laws and stops"));
-    expect(COMPONENTS_ICON_TITLE).toBe(`${PAGE_COMPONENTS_ICON_TITLE}, stops`);
+    // rung AN.11: and the loads after the stops
+    expect(COMPONENTS_TITLE).toBe(PAGE_COMPONENTS_TITLE.replace(" and force laws", ", force laws, stops and loads"));
+    expect(COMPONENTS_ICON_TITLE).toBe(`${PAGE_COMPONENTS_ICON_TITLE}, stops, loads`);
   });
 });
 

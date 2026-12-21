@@ -34,7 +34,7 @@ import { eventFrame, eventFramePoints, eventState } from "./eventframe";
 import { MEMORY_KEY, fadedOf, opacityOf, readMemory, restores, writeMemory, type ViewMemory } from "./viewmemory";
 import { OPACITY_STEP, alongLine, boxCorner, lineCorner, nearestOnLine, placePopup, popupAfter, popupContent, seenBox, tabIntoPopup, within, type PopupAnchor, type PopupPointer, type PopupState } from "./popup";
 import { failureStatus, retryDelay, retryable } from "./retry";
-import { ApiError, decodeColor, decodeDisplay, getBinary, getEvents, getForces, getNodes, getStops, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type SpringInfo, type RunListing, type RunSummary } from "./api";
+import { ApiError, decodeColor, decodeDisplay, getBinary, getEvents, getForces, getLoads, getNodes, getStops, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type SpringInfo, type RunListing, type RunSummary } from "./api";
 import { CABLE_COLOURING_HELP, DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, settingName, upWarning, widthLabel, type SettingId, type Settings, type Store } from "./settings";
 import { bandWords, undrawnNote } from "./rope";
 import { clockTime, fmtForce, fmtLength, fmtLengthNumber, fmtTorque, frameStep, lengthScale, playheadTime, quiet, setUnits, units } from "./units";
@@ -45,6 +45,7 @@ import { reactionAt, reactionLine, reactionsAsked } from "./reaction";
 import { bodyLaws, lawOfEvent, lawReadout, lawSizeWords, lawTip, lawWords, lawsOf, type LawInfo, type LawKinds, type LawReading } from "./law";
 import { forceReadout, forceSizeWords, forceTip, forceWords, forcesOf, type ForceInfo, type ForceReading } from "./forcelaw";
 import { stopReadout, stopTip, stopWords, stopsOf, type StopInfo } from "./stop";
+import { loadSectionHtml, loadTip, loadWords, loadsOf, peakLoad, type LoadInfo } from "./loads";
 import { bodyContacts, contactReadout, contactSizeWords, contactTip, contactWords, contactsOf, frictionSize, type ContactInfo, type ContactReading } from "./contact";
 import { coordinateKind, jointSpringReadout, jointSpringTip, jointSpringWords, jointSpringsOf, type JointSpringInfo } from "./jointspring";
 import { currentRow, eventHint, eventLine, eventValues, markGroups, markTitle, nextOfMark, rowParts } from "./events";
@@ -192,6 +193,13 @@ interface State {
   stops: StopInfo[];
   stopRowHover: number | null;
   stopViewHover: number | null;
+  // rung AN.11 (2.0.0's item 4): the scene's loads (/api/nodes?loads=1,
+  // loads.ts), each drawn as an arrow at its point, the stop's peer: named
+  // under the pointer with its force, listed with show and hide; the one
+  // whose row or arrow the pointer is on
+  loads: LoadInfo[];
+  loadRowHover: number | null;
+  loadViewHover: number | null;
 }
 const S: State = {
   runs: [], run: null, events: [], store: null, axis: null, timeStep: null, frame: 0, want: 0,
@@ -207,6 +215,7 @@ const S: State = {
   laws: [], lawRowHover: null, lawViewHover: null,
   forces: [], forceRowHover: null, forceViewHover: null,
   stops: [], stopRowHover: null, stopViewHover: null,
+  loads: [], loadRowHover: null, loadViewHover: null,
 };
 
 // ---- status line ---------------------------------------------------------
@@ -420,6 +429,9 @@ function fillBodyList(run: RunSummary): void {
   // rung AH.1: the stops after the force laws
   fillStopList();
   $("stopCount").textContent = count("stops");
+  // rung AN.11: the loads after the stops
+  fillLoadList();
+  $("loadCount").textContent = String(S.loads.length);
   paintSwatches();
 }
 
@@ -1458,6 +1470,75 @@ function setStopShown(k: number, on: boolean): void {
   saveMemory();
 }
 
+/** The loads' words' units: the force's and the length's, the settings'. */
+const loadFmt = { force: fmtForce, length: (m: number): string => fmtLength(m) };
+
+/** The loads' rows (rung AN.11): a show box, the name with its body, and
+ *  the pointer on a row marking the drawn arrow as the pointer on the
+ *  arrow marks its row, as the stops' rows. */
+function fillLoadList(): void {
+  const ll = $("loadList");
+  ll.innerHTML = "";
+  S.loadRowHover = null;
+  S.loadViewHover = null;
+  const peak = peakLoad(S.loads);
+  S.loads.forEach((l, k) => {
+    const item = document.createElement("div");
+    item.className = "component-item";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = viewer.loadVisible[k] !== false;
+    cb.title = `show / hide ${l.name}`;
+    cb.setAttribute("aria-label", `show ${l.name}`);
+    cb.addEventListener("change", () => setLoadShown(k, cb.checked));
+    const name = document.createElement("span");
+    name.className = "component-name";
+    const w = loadWords(l, peak, loadFmt);
+    name.innerHTML = `${esc(l.name)}<span class="component-kind">${esc(w.detail)}</span>`;
+    name.title = `${w.title}, colour ${viewer.loadColour(k)}${l.color ? " from the scene" : ", the loads'"}`;
+    item.addEventListener("pointerenter", () => loadRowHover(k));
+    item.addEventListener("pointerleave", () => loadRowHover(null));
+    cb.addEventListener("focus", () => loadRowHover(k));
+    cb.addEventListener("blur", () => loadRowHover(null));
+    item.append(cb, name);
+    ll.appendChild(item);
+  });
+  if (!S.loads.length) ll.innerHTML = '<div class="list-note">none</div>';
+  markLoads();
+}
+
+/** The pointer (or the keyboard's focus) on a load's row, or off it. */
+function loadRowHover(k: number | null): void {
+  S.loadRowHover = k;
+  markLoads();
+}
+
+/** The load under the pointer in the view, or none. */
+function setLoadViewHover(k: number | null): void {
+  if (S.loadViewHover === k) return;
+  S.loadViewHover = k;
+  markLoads();
+}
+
+/** The hovered load marked as the state says: its arrow in the view
+ *  (viewer.ts setLoadMark) and its row. */
+function markLoads(): void {
+  const h = hoveredOf(S.loadRowHover, S.loadViewHover);
+  viewer.setLoadMark(h);
+  document.querySelectorAll<HTMLElement>("#loadList .component-item").forEach((row, k) => row.classList.toggle("hovered", k === h));
+}
+
+/** Load `k` shown or hidden, by its row's box, kept for a reload
+ *  (`hiddenLoads`), as a stop's. */
+function setLoadShown(k: number, on: boolean): void {
+  const cb = document.querySelectorAll<HTMLInputElement>("#loadList .component-item input[type=checkbox]")[k];
+  if (cb && cb.checked !== on) cb.checked = on;
+  viewer.setLoadVisible(k, on);
+  if (!on && S.loadViewHover === k) S.loadViewHover = null;
+  markLoads();
+  saveMemory();
+}
+
 /** The stops' names in the run's joints series (`meta.stops`, the store's
  *  `jointsMeta`), or null while the series has not named them. */
 function stopSeriesNames(): string[] | null {
@@ -2353,6 +2434,8 @@ function clearPanels(): void {
   $("forceCount").textContent = "";
   $("stopList").textContent = "";
   $("stopCount").textContent = "";
+  $("loadList").textContent = "";
+  $("loadCount").textContent = "";
   $("eventBadge").hidden = true;
   $("legend").textContent = "";
   $("eventList").textContent = "";
@@ -2760,6 +2843,14 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
     return null;
   });
   if (gen !== S.generation) return;
+  // rung AN.11: and the loads, on a request of their own (api.ts getLoads:
+  // a server before AN.11 refusing it costs them alone)
+  const ld = await getLoads(run.id).catch((e: unknown): null => {
+    console.warn(`loads: ${errText(e)}`);
+    return null;
+  });
+  if (gen !== S.generation) return;
+  S.loads = loadsOf(ld);
   // rung AH.7: every answer kept as it came, and drawn as "Parts drawn"
   // says (partchoices.ts asDrawn)
   rawParts = { id: run.id, run: rawRun, nd: rawNd, fd, sd };
@@ -2951,6 +3042,8 @@ function layPartLines(): void {
   // and the stops' blocks, coloured by their force (rung AH.1)
   viewer.setStops(S.stops, jsStore ? () => jsStore.stopPeaks : null);
   viewer.setStopSeries(stopSeriesNames());
+  // and the loads' arrows (rung AN.11)
+  viewer.setLoads(S.loads);
 }
 
 /** The View's symbols switches (rung AN.8, symbols.ts): each kind's, held
@@ -3010,6 +3103,8 @@ function symbolMask(): SymbolMask {
     laws: S.laws.map((x) => one([{ row: "law-profile", body: x.body_a_index }, { row: "law-point", body: null }], laws.get(x.name), st.laws) as [boolean, boolean]),
     forces: S.forces.map((x) => one([{ row: "force", body: null }], forces.get(x.name), st.forces)[0]!),
     stops: S.stops.map((x) => one([{ row: "stop", body: x.body_a_index }, { row: "stop", body: x.body_b_index }], stops.get(x.name), st.stops) as [boolean, boolean]),
+    // rung AN.11: each load's arrow, its draw as the answer gave it
+    loads: S.loads.map((x) => one([{ row: "load", body: null }], x.draw, st.loads)[0]!),
     contacts: S.contacts.map((x) => one([{ row: "contact", body: null }], contacts.get(x.name), st.contacts)[0]!),
   };
 }
@@ -3052,6 +3147,7 @@ function fillSymbols(): void {
     forces: S.forces.length,
     stops: S.stops.length,
     contacts: S.contacts.length,
+    loads: S.loads.length,
   });
   box.hidden = present.length === 0;
   body.replaceChildren(
@@ -4076,7 +4172,7 @@ let tapped = false;
  *  the cords and, where both are under the pointer, the one it is on as
  *  drawn, or in front, wins (pick.ts, cordOrSpring); then the body as a
  *  cord meets it. */
-function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; spring: ReturnType<Viewer["pickSpring"]>; twist?: ReturnType<Viewer["pickTwist"]>; runner?: ReturnType<Viewer["pickRunner"]>; coupling?: ReturnType<Viewer["pickCoupling"]>; loopPin?: ReturnType<Viewer["pickPin"]>; screw?: ReturnType<Viewer["pickScrew"]>; joint?: ReturnType<Viewer["pickJoint"]>; jointSpring?: ReturnType<Viewer["pickJointSpring"]>; contact?: ReturnType<Viewer["pickContact"]>; law?: ReturnType<Viewer["pickLaw"]>; force?: ReturnType<Viewer["pickForce"]>; stop?: ReturnType<Viewer["pickStop"]>; body: number | null; chooses: Selection | null; hit: ReturnType<Viewer["pickBodyHit"]> } {
+function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; spring: ReturnType<Viewer["pickSpring"]>; twist?: ReturnType<Viewer["pickTwist"]>; runner?: ReturnType<Viewer["pickRunner"]>; coupling?: ReturnType<Viewer["pickCoupling"]>; loopPin?: ReturnType<Viewer["pickPin"]>; screw?: ReturnType<Viewer["pickScrew"]>; joint?: ReturnType<Viewer["pickJoint"]>; jointSpring?: ReturnType<Viewer["pickJointSpring"]>; contact?: ReturnType<Viewer["pickContact"]>; law?: ReturnType<Viewer["pickLaw"]>; force?: ReturnType<Viewer["pickForce"]>; stop?: ReturnType<Viewer["pickStop"]>; load?: ReturnType<Viewer["pickLoad"]>; body: number | null; chooses: Selection | null; hit: ReturnType<Viewer["pickBodyHit"]> } {
   const near = viewer.pick(x, y);
   // a contact (rung Y.8): its mark drawn over everything at its point (on
   // two bodies' surfaces), so picked first, in front of any cord, coil or
@@ -4095,6 +4191,17 @@ function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; sprin
   // law's glyph is, picked after a force law, by the coil's rule against
   // the cord under the pointer; a click chooses the stop
   const stop = contact || law || force ? null : viewer.pickStop(x, y);
+  // a load (rung AN.11): its arrow drawn over the bodies as a stop's blocks
+  // are, picked after a stop, by the coil's rule against the cord under the
+  // pointer; a click chooses nothing (a load has no series to read out)
+  const load = contact || law || force || stop ? null : viewer.pickLoad(x, y);
+  if (load) {
+    const front = { ...load, depth: load.front };
+    if (cordOrSpring(near, front) === "spring") {
+      const body = viewer.pickBodyHit(x, y);
+      return { cord: null, spring: null, load, body: null, chooses: null, hit: body };
+    }
+  }
   if (stop) {
     const front = { ...stop, depth: stop.front };
     if (cordOrSpring(near, front) === "spring") {
@@ -4257,6 +4364,7 @@ function updateTooltip(): void {
     setLawViewHover(null);
     setForceViewHover(null);
     setStopViewHover(null);
+    setLoadViewHover(null);
     return;
   }
   if (S.ruler.mode !== "off") {
@@ -4268,10 +4376,11 @@ function updateTooltip(): void {
     setLawViewHover(null);
     setForceViewHover(null);
     setStopViewHover(null);
+    setLoadViewHover(null);
     rulerHover();
     return;
   }
-  const { cord: hit, spring, twist, runner, coupling, loopPin, screw, jointSpring, contact, law, force, stop, body } = pickAt(mouse.x, mouse.y);
+  const { cord: hit, spring, twist, runner, coupling, loopPin, screw, jointSpring, contact, law, force, stop, load, body } = pickAt(mouse.x, mouse.y);
   setViewHover(body);
   // the spring under the pointer marks its row too (rung F.5)
   setSpringViewHover(spring ? spring.spring : null);
@@ -4289,6 +4398,22 @@ function updateTooltip(): void {
   setForceViewHover(force ? force.force : null);
   // and a stop its own (rung AH.1)
   setStopViewHover(stop ? stop.stop : null);
+  // and a load its own (rung AN.11)
+  setLoadViewHover(load ? load.load : null);
+  const lo = load ? S.loads[load.load] : undefined;
+  if (load && lo) {
+    // a load (rung AN.11): its body and point, its force at the frame shown
+    // (the scene's table, as the solver reads it) and its arrow's share of
+    // the run's largest load (loads.ts loadTip); its colour's words
+    const t = loadTip(lo, viewer.current ? viewer.current.t : 0, peakLoad(S.loads), loadFmt);
+    const colour = `colour ${viewer.loadColour(load.load)} ${lo.color ? "from the scene" : "the loads'"}`;
+    tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${[...t.lines, colour].map(esc).join("<br>")}`;
+    tip.hidden = false;
+    const pos = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
+    tip.style.left = `${pos.left}px`;
+    tip.style.top = `${pos.top}px`;
+    return;
+  }
   const sto = stop ? S.stops[stop.stop] : undefined;
   if (stop && sto) {
     // a stop (rung AH.1): its bodies and faces, its state and stop_force at
@@ -5597,6 +5722,14 @@ function recallView(run: RunSummary): void {
     if (cb) cb.checked = false;
     viewer.setStopVisible(k, false);
   });
+  // the loads as the stops (rung AN.11; none in a memory before 2.0.0)
+  const hideLoads = new Set(recalled.hiddenLoads ?? []);
+  S.loads.forEach((l, k) => {
+    if (!hideLoads.has(l.name)) return;
+    const cb = document.querySelectorAll<HTMLInputElement>("#loadList .component-item input[type=checkbox]")[k];
+    if (cb) cb.checked = false;
+    viewer.setLoadVisible(k, false);
+  });
   // the couplings as the springs (rung U.7; none in a memory before 1.12.0)
   const hideCouplings = new Set(recalled.hiddenCouplings ?? []);
   S.couplings.forEach((c, k) => {
@@ -5686,6 +5819,8 @@ function writeMemoryNow(): void {
   if (hiddenForces.length) m.hiddenForces = hiddenForces;
   const hiddenStops = S.stops.filter((_, k) => viewer.stopVisible[k] === false).map((st) => st.name);
   if (hiddenStops.length) m.hiddenStops = hiddenStops;
+  const hiddenLoads = S.loads.filter((_, k) => viewer.loadVisible[k] === false).map((l) => l.name);
+  if (hiddenLoads.length) m.hiddenLoads = hiddenLoads;
   // rung AH.7: the colours chosen for the session, the field left out
   // when none is
   if (chosenCount(colourChoices)) m.colours = colourChoices;
@@ -6403,6 +6538,8 @@ async function start(): Promise<void> {
   // stopSectionHtml: the page is not this rung's to change), before any
   // section is wired or filled, and the Components heading naming them
   $("forceList").closest(".section")?.insertAdjacentHTML("afterend", stopSectionHtml());
+  // rung AN.11: the Loads section after the stops' (loads.ts loadSectionHtml)
+  $("stopList").closest(".section")?.insertAdjacentHTML("afterend", loadSectionHtml());
   $("componentsTitle").title = COMPONENTS_TITLE;
   setupControls();
   setupSettings();

@@ -451,8 +451,8 @@ export function columnColours(
  *  components.test.ts), the pins (rung W.7), the contacts (rung Y.8) and
  *  the laws (rung Z.7) and the force laws (rung AD.7) and the stops (rung
  *  AH.1: set by main.ts at start, the page's own naming the force laws
- *  last, `PAGE_COMPONENTS_TITLE`). */
-export const COMPONENTS_TITLE = "the run's bodies, cables, springs, couplings, pins, contacts, laws, force laws and stops";
+ *  last, `PAGE_COMPONENTS_TITLE`) and the loads (rung AN.11). */
+export const COMPONENTS_TITLE = "the run's bodies, cables, springs, couplings, pins, contacts, laws, force laws, stops and loads";
 /** index.html's own Components titles (the heading's and the icon's), as
  *  rung AD.7 wrote them; main.ts sets `COMPONENTS_TITLE` and VIEW_EL
  *  `COMPONENTS_ICON_TITLE` over them (rung AH.1, which may not change the
@@ -475,4 +475,4 @@ export function stopSectionHtml(): string {
 }
 
 /** The Components icon's title (main.ts' VIEW_EL). */
-export const COMPONENTS_ICON_TITLE = "Components: bodies, cables, springs, couplings, pins, contacts, laws, force laws, stops";
+export const COMPONENTS_ICON_TITLE = "Components: bodies, cables, springs, couplings, pins, contacts, laws, force laws, stops, loads";

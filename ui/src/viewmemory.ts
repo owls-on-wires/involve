@@ -63,6 +63,9 @@ export interface ViewMemory {
    *  kept hidden as a contact is).  Optional, written only where one is
    *  hidden, as the force laws'. */
   hiddenStops?: string[];
+  /** The loads hidden, by name (rung AN.11, 2.0.0: the stop's peer, kept
+   *  hidden as a stop is).  Optional, written only where one is hidden. */
+  hiddenLoads?: string[];
   /** The camera, world metres: where it is and what it looks at; null
    *  while the camera is as the run's framing left it (a reload frames it
    *  afresh). */
@@ -160,6 +163,7 @@ export function readMemory(raw: string | null, run: string): ViewMemory | null {
   const hl = m.hiddenLaws === undefined ? undefined : names(m.hiddenLaws);
   const hf = m.hiddenForces === undefined ? undefined : names(m.hiddenForces);
   const hst = m.hiddenStops === undefined ? undefined : names(m.hiddenStops);
+  const hld = m.hiddenLoads === undefined ? undefined : names(m.hiddenLoads);
   // rung L.3: absent, every body at 1; present and not opacities by name,
   // no memory at all
   const op = m.opacity === undefined ? undefined : opacities(m.opacity);
@@ -167,7 +171,7 @@ export function readMemory(raw: string | null, run: string): ViewMemory | null {
   // name (partchoices.ts readColourChoices), no memory at all
   const cc = m.colours === undefined ? undefined : readColourChoices(m.colours);
   if (cc === null) return null;
-  if (hb === null || hc === null || hs === null || hk === null || hp === null || hj === null || ht === null || hl === null || hf === null || hst === null || op === null || typeof m.orthographic !== "boolean") return null;
+  if (hb === null || hc === null || hs === null || hk === null || hp === null || hj === null || ht === null || hl === null || hf === null || hst === null || hld === null || op === null || typeof m.orthographic !== "boolean") return null;
   let camera: ViewMemory["camera"] = null;
   if (m.camera !== null) {
     if (typeof m.camera !== "object" || m.camera === undefined) return null;
@@ -188,6 +192,7 @@ export function readMemory(raw: string | null, run: string): ViewMemory | null {
   if (hl !== undefined) out.hiddenLaws = hl;
   if (hf !== undefined) out.hiddenForces = hf;
   if (hst !== undefined) out.hiddenStops = hst;
+  if (hld !== undefined) out.hiddenLoads = hld;
   if (op !== undefined) out.opacity = op;
   if (cc !== undefined && Object.keys(cc).length) out.colours = cc;
   return out;

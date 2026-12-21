@@ -37,6 +37,12 @@
 // point, a force law's damper and a contact's mark gain the sizes the scene
 // may give them.
 //
+// Rung AN.11 (2.0.0's item 4): a load is drawn, an arrow at its point (its
+// row `load`, its switch `loads`); and the table holds every element kind
+// the format has, so a body (its mesh or shape, hidden by its own row's box,
+// never a symbol) and a drive (not drawn: it moves its body) have a row each
+// with no switch, `symbols.test.ts` holding the rows to the schema's lists.
+//
 // `docs/viewer.md`'s "What the scene controls" table is these rows, in
 // their order: `symbols.test.ts` reads the page (`ui/README.md`'s "Using
 // the viewer" section, copied there) and fails on a cell that differs.
@@ -45,14 +51,15 @@ import { COUPLING_KIND_SIZES } from "./coupling";
 import { SPRING_FORM_SIZES, type DrawnForm } from "./spring";
 
 /** One switch of the View's Symbols section: every element of its kind. */
-export type SymbolKind = "cords" | "sheaves" | "springs" | "screws" | "couplings" | "pins" | "laws" | "forces" | "stops" | "contacts";
+export type SymbolKind = "cords" | "sheaves" | "springs" | "screws" | "couplings" | "pins" | "laws" | "forces" | "stops" | "contacts" | "loads";
 
 /** A switch's three states: the scene's word and the defaults, every
  *  element drawn, none drawn. */
 export type SymbolSetting = "scene" | "on" | "off";
 
-/** A row's default (module header). */
-export type SymbolDefault = "drawn" | "meshless";
+/** A row's default (module header); "never" a drive's (rung AN.11): it
+ *  moves its body and has nothing of its own to draw. */
+export type SymbolDefault = "drawn" | "meshless" | "never";
 
 /** One drawing of `docs/viewer.md`'s "What the scene controls". */
 export interface SymbolRow {
@@ -67,10 +74,15 @@ export interface SymbolRow {
   /** The scene's sizes it is drawn at (the rule's where the scene gives
    *  none); empty where its size is the run's or the rule's alone. */
   sizes: readonly string[];
-  /** The switch it answers to. */
-  kind: SymbolKind;
+  /** The switch it answers to; null: none (rung AN.11, a body and a drive:
+   *  not symbols). */
+  kind: SymbolKind | null;
+  /** The sizes cell's words where they are not a list of the scene's
+   *  fields (rung AN.11: a load's arrow, a drive's none). */
+  sizesWords?: string;
   /** The scene's fields that change it: `draw`, a spring's `form` (rung
-   *  AN.9) and a coupling's `kind` (rung AN.10); left out, `draw` alone. */
+   *  AN.9) and a coupling's `kind` (rung AN.10); left out, `draw` alone;
+   *  empty, none (a body, a drive: rung AN.11). */
   changedBy?: readonly string[];
 }
 
@@ -83,6 +95,10 @@ const springRow = (id: string, element: string, sizes: readonly string[]): Symbo
 const couplingRow = (id: string, element: string, sizes: readonly string[]): SymbolRow => ({ id, element, list: "couplings[]", default: "meshless", sizes, kind: "couplings", changedBy: ["draw", "kind"] });
 
 export const SYMBOL_ROWS: readonly SymbolRow[] = [
+  // rung AN.11: a body is drawn as its mesh or shape (else the rule's marks: glyphs.ts),
+  // hidden by its own row's box in Bodies; a drive moves its body and draws nothing
+  { id: "body", element: "a body's mesh or shape", list: "bodies[]", default: "drawn", sizes: ["mesh", "shape"], kind: null, changedBy: [] },
+  { id: "drive", element: "a drive (it moves its body)", list: "drives[]", default: "never", sizes: [], sizesWords: "none", kind: null, changedBy: [] },
   { id: "cord", element: "a cord's spans", list: "cords[]", default: "drawn", sizes: ["diameter", "width"], kind: "cords" },
   { id: "sheave", element: "a wrap node's sheave", list: "cords[].nodes[]", default: "meshless", sizes: ["radius", "width"], kind: "sheaves" },
   { id: "barrel", element: "a drum node's barrel", list: "cords[].nodes[]", default: "meshless", sizes: ["radius", "length"], kind: "sheaves" },
@@ -107,6 +123,8 @@ export const SYMBOL_ROWS: readonly SymbolRow[] = [
   { id: "force", element: "a force law's glyph", list: "forces[]", default: "drawn", sizes: ["size", "length"], kind: "forces" },
   { id: "stop", element: "a stop's blocks", list: "stops[]", default: "meshless", sizes: ["depth"], kind: "stops" },
   { id: "contact", element: "a contact's mark", list: "contacts[]", default: "drawn", sizes: ["size"], kind: "contacts" },
+  // rung AN.11: its length its force's share of the run's largest load (loads.ts)
+  { id: "load", element: "a load's arrow", list: "loads[]", default: "drawn", sizes: [], sizesWords: "the rule's, its length the force's share of the largest load's", kind: "loads" },
 ];
 
 /** The row a spring drawn as `form` is drawn by (rung AN.9): `spring` or
@@ -129,6 +147,7 @@ export const SYMBOL_KINDS: readonly { kind: SymbolKind; label: string }[] = [
   { kind: "forces", label: "force laws" },
   { kind: "stops", label: "stops" },
   { kind: "contacts", label: "contacts" },
+  { kind: "loads", label: "loads" },
 ];
 
 /** A switch's options: its value and its words. */
@@ -175,7 +194,10 @@ export interface SymbolPart {
 export function symbolDrawn(parts: readonly SymbolPart[], draw: boolean | null, setting: SymbolSetting, onPart: (body: number) => boolean): boolean[] {
   if (setting !== "scene") return parts.map(() => setting === "on");
   if (draw !== null) return parts.map(() => draw);
-  return parts.map((p) => symbolRow(p.row).default === "drawn" || p.body === null || !onPart(p.body));
+  return parts.map((p) => {
+    const d = symbolRow(p.row).default;
+    return d === "drawn" || (d === "meshless" && (p.body === null || !onPart(p.body)));
+  });
 }
 
 /** Each entry's `draw` in an answer's list, by name (`key` the list's,
@@ -218,11 +240,13 @@ export interface SymbolMask {
   /** Each stop's two blocks, face a's then face b's. */
   stops: [boolean, boolean][];
   contacts: boolean[];
+  /** Each load's arrow (rung AN.11). */
+  loads: boolean[];
 }
 
 /** A mask that narrows nothing. */
 export function noMask(): SymbolMask {
-  return { cords: [], nodes: [], springs: [], jointSprings: [], screws: [], couplings: [], pins: [], laws: [], forces: [], stops: [], contacts: [] };
+  return { cords: [], nodes: [], springs: [], jointSprings: [], screws: [], couplings: [], pins: [], laws: [], forces: [], stops: [], contacts: [], loads: [] };
 }
 
 /** Whether `mask`'s entry `k` (in a list of booleans) leaves it drawn. */

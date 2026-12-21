@@ -1255,8 +1255,8 @@ so a scene of boxes and cords stays legible and a scene of meshes is not
 drawn twice; every other symbol is drawn by default. A stop not drawn
 still reports its force and is listed in the Stops section.
 
-Every element in the table may say `draw: true` or `draw: false` in the
-scene (`docs/scene-format.md`), which overrides the default for that
+Every element in the table but a body and a drive may say `draw: true`
+or `draw: false` in the scene (`docs/scene-format.md`), which overrides the default for that
 element, all of its parts at once (a stop's two blocks, a coupling's two
 sides, a law's profile and its point). The View's **Symbols** section,
 folded until opened, has one switch for each kind the run has: "as the scene says" (the
@@ -1266,6 +1266,8 @@ opened in it, and never changes the scene; the view does not move.
 
 | What is drawn | Scene list | Default | Changed by | Switch | Sizes from the scene |
 |---|---|---|---|---|---|
+| a body's mesh or shape | `bodies[]` | drawn | none | none | `mesh`, `shape` |
+| a drive (it moves its body) | `drives[]` | not drawn | none | none | none |
 | a cord's spans | `cords[]` | drawn | `draw` | cords | `diameter`, `width` |
 | a wrap node's sheave | `cords[].nodes[]` | drawn on a body with no mesh or shape | `draw` | sheaves and barrels | `radius`, `width` |
 | a drum node's barrel | `cords[].nodes[]` | drawn on a body with no mesh or shape | `draw` | sheaves and barrels | `radius`, `length` |
@@ -1290,6 +1292,7 @@ opened in it, and never changes the scene; the view does not move.
 | a force law's glyph | `forces[]` | drawn | `draw` | force laws | `size`, `length` |
 | a stop's blocks | `stops[]` | drawn on a body with no mesh or shape | `draw` | stops | `depth` |
 | a contact's mark | `contacts[]` | drawn | `draw` | contacts | `size` |
+| a load's arrow | `loads[]` | drawn | `draw` | loads | the rule's, its length the force's share of the largest load's |
 
 A spring is drawn as the real spring, its `form`
 (`docs/scene-format.md`, `springs[].form`): a helical coil (between a
@@ -1341,7 +1344,31 @@ spring's form from its coil's diameter: a
 leaf five diameters long and half one wide, a barrel three diameters long
 on a joint or half the rest length between two points, a rod 0.4 of the
 barrel). A body itself is shown and hidden from its row in
-the Components view, not by `draw`; a load has no drawing yet.
+the Components view, not by `draw`; a drive moves its body and draws
+nothing of its own (its force is the read-out's and the plot's).
+
+A load is drawn as an arrow at its point (`docs/scene-format.md`,
+`loads[]`: the scene's `point`, or its body's centre of mass), along its
+force at the frame shown, its head on the point and its tail back along
+the force, so a press's arrow comes from outside the part and touches it.
+Every arrow of a run is drawn against one length: the run's largest load,
+the largest |F| over every load's every row (the largest over the run, a
+force linear between rows being largest at a row), is drawn 15 % of the
+scene's size, and every other arrow its force's share of that. The head is
+a wire cone 20 % of that length deep (never more than half the arrow).
+The arrows are in the loads' colour, the corner's gravity arrow's (the
+scene's other load), or the scene's `color`. Each load has a row in the
+Components view's **Loads** section, after Stops: its name (`load 1`,
+`load 2`, ... by its place: the scene names none) and its body, a box that
+shows and hides its arrow, the pointer on the row marking the arrow and the
+pointer on the arrow marking the row, its tooltip saying where it is
+applied, its force there and its arrow's share. A scene alone draws each
+load's force at time 0.
+
+A wrap's sheave and a drum's barrel on a body with a mesh or a shape are
+not drawn by default, the part showing them; a node that says `draw: true`
+is drawn over its part at the node's `width` (a sheave) or `length` (a
+barrel), so a modelled drum shows its winding.
 
 ### Settings and themes
 

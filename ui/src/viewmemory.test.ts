@@ -95,6 +95,11 @@ describe("the stops hidden, kept across a reload (rung AH.1)", () => {
     expect(writeMemory(m)).not.toContain("hiddenStops");
     expect(readMemory(writeMemory(m), run)!.hiddenStops).toBeUndefined();
     for (const bad of [[1], "x", null, new Array(MEMORY_NAMES + 1).fill("s")]) expect(readMemory(JSON.stringify({ ...m, hiddenStops: bad }), run)).toBeNull();
+    // rung AN.11: the loads hidden, as the stops
+    const ld: ViewMemory = { ...m, hiddenLoads: ["load 2"] };
+    expect(readMemory(writeMemory(ld), run)).toEqual(ld);
+    expect(readMemory(writeMemory(m), run)!.hiddenLoads).toBeUndefined();
+    for (const bad of [[1], "x", null, new Array(MEMORY_NAMES + 1).fill("s")]) expect(readMemory(JSON.stringify({ ...m, hiddenLoads: bad }), run)).toBeNull();
   });
 });
 
