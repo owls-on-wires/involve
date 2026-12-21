@@ -33,8 +33,8 @@ scene format's version 19 (the laws, springs and loads at the top level),
 each as Involve's writer writes it (indented by one, no newline at the
 end): the bytes `involve migrate` made in rung AN.6 of the layout it wrote
 before.  `fixtures.json` has had entries added since (holding_jam and its
-twin, closed_beside and its twin), which a run drops: restore those from
-git after it.
+twin, closed_beside and its twin); a run replaces its own entries in
+place and keeps those (`merge_listing`).
 """
 
 import copy
@@ -109,6 +109,31 @@ def dwell(interp):
     return sc
 
 
+def merge_listing(path, entries):
+    """Write `entries` into the listing at `path`, keeping its other entries.
+
+    An entry whose `scene` the listing has replaces that one in its place; a
+    new one is appended.  The listing has entries the later classes' scripts
+    and hand edits added (rung AN.7, the verifier's minor note: a run used to
+    overwrite it, so it had to be restored from git after), and they stay.
+    """
+    try:
+        with open(path) as f:
+            have = json.load(f)
+    except FileNotFoundError:
+        have = []
+    at = {e["scene"]: i for i, e in enumerate(have)}
+    for e in entries:
+        if e["scene"] in at:
+            have[at[e["scene"]]] = e
+        else:
+            at[e["scene"]] = len(have)
+            have.append(e)
+    with open(path, "w") as f:
+        json.dump(have, f, indent=1)
+        f.write("\n")
+
+
 def main():
     fixtures = []
 
@@ -139,9 +164,7 @@ def main():
         "the table raised half of STOP_PAST: within it, seated")
     add("jam_down", mirrored(5.5), "REFUSE",
         "jam mirrored: sense <= and its table negated, the follower pushed down past the jam angle")
-    with open(os.path.join(HERE, "fixtures.json"), "w") as f:
-        json.dump(fixtures, f, indent=1)
-        f.write("\n")
+    merge_listing(os.path.join(HERE, "fixtures.json"), fixtures)
 
 
 if __name__ == "__main__":

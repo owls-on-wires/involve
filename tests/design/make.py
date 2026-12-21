@@ -28,8 +28,8 @@ It reads the ladder's cases, which are version 19 too.  Its scenes are
 byte for byte the ones `involve migrate` made of the layout it wrote
 before (versions 1 to 18) in rung AN.6.  The listings it writes
 (`fixtures.json`, `singular/fixtures.json`, `contact/fixtures.json`) have
-had entries added since by the later classes' scripts and by hand, which a
-run drops: restore those from git after it.
+had entries added since by the later classes' scripts and by hand; a run
+replaces its own entries in place and keeps those (`merge_listing`).
 """
 
 import copy
@@ -468,8 +468,31 @@ def write_listed(rel, sc, cls, want, why, listing):
 
 
 def write_listing(cls, listing):
-    with open(os.path.join(HERE, cls, "fixtures.json"), "w") as f:
-        json.dump(listing, f, indent=1)
+    merge_listing(os.path.join(HERE, cls, "fixtures.json"), listing)
+
+
+def merge_listing(path, entries):
+    """Write `entries` into the listing at `path`, keeping its other entries.
+
+    An entry whose `scene` the listing has replaces that one in its place; a
+    new one is appended.  The listing has entries the later classes' scripts
+    and hand edits added (rung AN.7, the verifier's minor note: a run used to
+    overwrite it, so it had to be restored from git after), and they stay.
+    """
+    try:
+        with open(path) as f:
+            have = json.load(f)
+    except FileNotFoundError:
+        have = []
+    at = {e["scene"]: i for i, e in enumerate(have)}
+    for e in entries:
+        if e["scene"] in at:
+            have[at[e["scene"]]] = e
+        else:
+            at[e["scene"]] = len(have)
+            have.append(e)
+    with open(path, "w") as f:
+        json.dump(have, f, indent=1)
         f.write("\n")
 
 
@@ -659,9 +682,7 @@ def main():
     stop_chain()
     plausible()
     units()
-    with open(os.path.join(HERE, "fixtures.json"), "w") as f:
-        json.dump(FIXTURES, f, indent=1)
-        f.write("\n")
+    merge_listing(os.path.join(HERE, "fixtures.json"), FIXTURES)
 
 
 if __name__ == "__main__":
