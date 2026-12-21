@@ -3,9 +3,10 @@
 What each part of a scene does when the scene runs. `scene-format.md`
 says which fields a scene may hold, their types and their defaults; this
 page says what those fields mean once `involve run` steps them, so that
-you can predict a run before you make it. It covers the tendon mode, the
-one solver `involve run` has: a scene with a `tendons` section and
-`solver.mode` "tendon".
+you can predict a run before you make it. Since 2.0.0 there is one
+solver, the one `involve run` steps every scene with, and the scene
+format has no mode to choose it (`migrating.md` names what the format
+before it called each part).
 
 Every number on this page is one of the binary's constants. Each is
 written as its key in `involve limits --json` with its value beside it,
@@ -73,7 +74,7 @@ it: none, one (q), or since 1.19.0 two, three or six:
   that names it as its `parent`) is refused (65) with "bodies[i](B).parent:
   expected a screw on the world, in no chain", and one in a closed loop
   ("Closed loops") is refused too. Its thread's friction is its
-  `tendons.joints[]` entry ("Friction at a joint").
+  `joints[]` entry ("Friction at a joint").
 - `driven`: a hinge whose motion a drive gives. It must have a drive (an
   `angle` table, a `velocity` or a `motor`); without one the scene is
   refused (65) with "bodies[i](B).kind: expected a driven body with a
@@ -105,8 +106,8 @@ it: none, one (q), or since 1.19.0 two, three or six:
   carried it, two hinges in series through one point. The order of the
   axes is the order of the turns. A gimbal's two rings, a Cardan joint's
   cross.
-- `free`: the particle solver's, and since 1.19.0 the tendon mode's
-  too, on the world (a free body with a `parent` is refused): six
+- `free`: since 1.19.0 the solver's too (the particle solver's before
+  it), on the world (a free body with a `parent` is refused): six
   coordinates, `x`, `y` and `z`, its centre of mass's travel from the
   scene's pose (m, world), then `rx`, `ry` and `rz`, the rotation vector
   of its turn about its centre of mass, as a ball's about its point. Its
@@ -202,24 +203,28 @@ What resists a joint's motion, its generalised mass:
   across it). A universal's is its inertia about its point, taken across
   each pair of its two axes.
 
-Left out, `com` is the body's origin and `inertia` is zero (the tendon
-mode does not compute them from the mesh). So a hinge whose `com` is on
+Left out, `com` is the body's origin and `inertia` is zero (the solver
+does not compute them from the mesh). So a hinge whose `com` is on
 its axis and which has no `inertia` has nothing to move; a moving body
 with no mass about its joint is refused (65) with "bodies[i](B).mass:
 expected a mass (and an inertia about its axis if it turns) on a body
 that moves; found ...: moves on its joint with no mass (or inertia
 about the axis); adjust: ...", unless an `angle` table
-or a `velocity` gives its motion (a motor does not). A moving body whose
-`mass` would come from its `density` and mesh is refused by `involve
-check` and `involve run` alike (65, "bodies[i](B).mass: expected a
-body's mass (kg): a mass from its mesh and density is not in the tendon
-mode; found nothing, beside a density ... and a mesh; adjust:
-give the body its mass (kg), and its com and inertia if it turns"), and
-so is a fixed body that a parent carries, whose weight is on the parent
-("...; adjust: give the body its mass (kg): its parent carries its
-weight"): the tendon mode needs `mass`, and
-reads no `density` beside one. A fixed body on the world has no use for
-a mass, and its `density` is read as nothing. It does not weigh the mesh
+or a `velocity` gives its motion (a motor does not). The solver needs
+`mass` and takes none from a mesh: since 2.0.0 a body's `density` is
+not a field of the format, and a scene that gives one is refused by
+`involve check` and `involve run` alike (65, `bodies[i](B).density:
+expected a field of the scene format's version 19; found "density":
+..., a field of the particle solver, which no version runs; adjust:
+remove `density`, or run `involve migrate` on the scene as it was
+written for an earlier version`). A scene written for an earlier
+version whose moving body has a density and a mesh but no mass (a scene
+the run refused) is refused by `involve migrate` (65, "bodies[i](B).mass:
+expected a body's mass (kg): a mass from its mesh and density is not
+computed; ...; adjust: give the body its mass (kg) ..."), and so is one
+whose fixed body a parent carries, its weight on the parent; a fixed
+body on the world has no use for a mass, and the migration drops its
+density. The solver does not weigh the mesh
 because a mesh's volume is a mass only where the mesh is closed and
 drawn in metres; one drawn in millimetres would make the part heavier by
 the cube of a thousand, where a mass given by hand is checked against
@@ -445,7 +450,7 @@ against its motion on its parent. Its row in `meta.friction` is `body|`
 A loop of parents is refused, and a loop of parts is not: a linkage (a
 four-bar, a crank and slider, a toggle clamp) keeps its bodies a tree,
 each body with one parent and its one joint, and the loop is closed by
-a pin's force (`tendons.pins[]`, or a slot's, `tendons.slots[]`): the
+a pin's force (`pins[]`, or a slot's, `slots[]`): the
 pin holds a point of one body on a point of another, its reaction the
 force that does it, and gives no body a second parent, so the chain's
 inertia above is each body's on its own chain, loop or no loop ("Closed
@@ -515,7 +520,7 @@ share), `the_gimbals_level_tilt_and_holding_torque_are_derived_from_its_scene`.
 
 ## Cords
 
-A scene may have no cord (since 2.0.0): `tendons.cables` empty or
+A scene may have no cord (since 2.0.0): `cords` empty or
 left out reads when the scene has a drive or another element (a joint
 entry, a spring, a coupling, a pin, a slot, a law, a force law, a stop,
 a contact or a load), and steps as the same scene with a slack cord
@@ -525,7 +530,7 @@ Bodies alone, nothing driving, joining or loading them, are refused
 (65). A run with no cord writes tendon.npz's cord tables with no column
 and summary.md's line "no cords" (`outputs.md`).
 
-A cord (`tendons.cables[]`) is a route of nodes, first to last. A route
+A cord (`cords[]`) is a route of nodes, first to last. A route
 of n nodes has n - 1 segments; segment k runs from node k to node k + 1.
 A cord has no mass: its tension is the same along a segment and changes
 only across an inner node (a `via` or a `wrap`), by that node's
@@ -680,7 +685,7 @@ contact itself. The step splits at the instant the
 cord comes taut, so the damper's jump to c times the speed it came taut
 at is where the law puts it; what is left is backward Euler's own, a
 damper over a step that is long against m / c, and a shorter
-`tendons.settings.step`, m / c some fifteen steps or more, resolves it.
+`solver.step`, m / c some fifteen steps or more, resolves it.
 Before 1.3.1 the step ramped the damper's pull in over the step the cord
 came taut in, and the heavy catches came out lower: 9 to 29 % low where
 m / c was three to fourteen steps, under half the law's where it was a
@@ -700,7 +705,7 @@ balancing it against a slack segment had no place to stand: such a catch
 stopped the run with "the step does not converge" (79 of 80 slack-laid
 pairs over a post, every weight dropped over a via to a fixed end).
 
-Three behaviours of the tendon mode are choices of design. A damped
+Three behaviours of the solver are choices of design. A damped
 segment coming taut from slack: 1.3.0 runs it (the rate from zero,
 above), and since 1.3.1 the step is also split at the instant of
 contact. A node between two stretched segments carrying nothing: cord
@@ -724,7 +729,7 @@ settles in about a second, and the numbers at rest can be read as soon
 as it has. Without `damping` a load caught on a cord bounces for
 seconds, and only the step's own damping settles it (see "The energy
 balance"): give such a run more time, or a larger
-`tendons.settings.step`, which damps more. `building-scenes.md`'s
+`solver.step`, which damps more. `building-scenes.md`'s
 counterweight recipe has both.
 
 `diameter` gives the cord's radius (half of it), which the route checks
@@ -978,7 +983,7 @@ not at a frame: a step whose span came out reversed (its end went
 through the node) or of zero length, or a step that fails at the
 smallest step while a segment's straight span or its rest length,
 shrinking at its rate over the last step, would reach zero within
-`solver.run_out_steps` (10) steps of `tendons.settings.step`. The span,
+`solver.run_out_steps` (10) steps of `solver.step`. The span,
 not the segment's length: beside a wrap the length holds half the
 wrap's arc, so a tail drawn onto its post fails with its span under a
 millimetre and its segment's length still the arc's 26 mm. And a step
@@ -1174,7 +1179,7 @@ leaning along the axis, each the derived moment);
 
 ## Friction at a joint
 
-A joint has friction only through its entry in `tendons.joints[]`; the
+A joint has friction only through its entry in `joints[]`; the
 friction table alone gives a slide none. One entry for each body.
 
 A slide's friction is Coulomb: the force along its axis is at most mu
@@ -1780,7 +1785,7 @@ motor's current is its line's. The whole torque the table's motion
 takes is `drive` plus the line (the page says so since 1.23.1; the run
 has always done it).
 
-On a motor-driven hinge, `tendons.joints[]` adds two more:
+On a motor-driven hinge, `joints[]` adds two more:
 
 - `duty_cap`: rows of (angle, cap out, cap in), angles increasing. The
   duty's size is capped by the joint's own angle, linear between rows
@@ -1819,8 +1824,8 @@ and a screw lifting near its no-load speed was called stalled one
 window after its duty started). A motor without a `limit` is not judged for its
 current, one without a `stall_window` not for a stall. A stall shorter
 than a frame's interval is caught only if a frame falls in it, so a run
-that must time one finely writes more frames. Before 1.3.0 the tendon
-mode read these three fields and used none of them.
+that must time one finely writes more frames. Before 1.3.0 the solver
+read these three fields and used none of them.
 
 What `drive` is in the outputs (`tendon.npz`'s `drive`, one column per
 coordinate, and `trajectory.npz`'s `motor_torque` for a hinge): while a
@@ -1877,7 +1882,7 @@ pad's drive at a steady rate the contact's friction bound);
 
 ## Loads
 
-A load (`scenario.loads[]`) is a force on a body: the table gives the
+A load (`loads[]`) is a force on a body: the table gives the
 force in the world (N) at each time, linear between rows and held at its
 ends, applied at `point` in the body's frame (its centre of mass when
 left out). It moves the body only through its joint: on a slide, its
@@ -1892,7 +1897,7 @@ table throwing a weight), `t_1_stop` (full tier).
 
 ## Stops
 
-A stop (`scenario.stops[]`) keeps two faces from passing through each
+A stop (`stops[]`) keeps two faces from passing through each
 other: `face_a` and `face_b` name `face` guides of `body_a` and `body_b`
 (the first face guide of each name). Its gap is face a's unit normal (in
 the world, moving with body a) dotted with face b's point less face a's
@@ -1939,7 +1944,7 @@ a small box standing in for a heavy part draws a density WARN, which a
 larger box or the real mass clears.
 
 A stop is a contact without friction, and stays a stop. Since 1.15.0 a
-contact (`scenario.contacts[]`, "Contacts" below) between a `face`'s
+contact (`contacts[]`, "Contacts" below) between a `face`'s
 `point` on one body and a face of another is the same row with the same
 gap, its sides swapped (the stop's `face_b`, its point, is the contact's
 `guide_a`, and the stop's `face_a`, its plane, the contact's `guide_b`), and with a `mu` of zero it runs as the stop does, frame for frame
@@ -1966,7 +1971,7 @@ tier), `faults_events_and_summary_equal_the_reference`,
 
 ## Contacts
 
-A contact (`scenario.contacts[]`, since 1.15.0) is a named pair of
+A contact (`contacts[]`, since 1.15.0) is a named pair of
 patches on two bodies that touch: a latch's hook on its catch, a
 detent's nose in its notch, a pin in a slot with play, a lever's round
 tip on a block. Contact is declared, not found: the scene names the two
@@ -2323,7 +2328,7 @@ recorded with the starts in 1.27.0's record, not of the handover).
 The design check names each of the five at the lay, a
 WARN in the `stop` class (the laws' in the `law` class), and none says
 whether the run will meet it; since 1.24.0 each says what the
-regularized fallback does there and names `tendons.settings.strict`
+regularized fallback does there and names `solver.strict`
 ("The design check", "The WARNs at the lay that name `strict`"):
 
 - *A holding face past the jam angle, with friction, that `body_a` can
@@ -2554,12 +2559,12 @@ box's corner against its own slip, the drive supplying their moment).
 
 ## Laws between joints
 
-A law (`tendons.laws[]`, since 1.16.0) is a one-sided relation between
+A law (`laws[]`, since 1.16.0) is a one-sided relation between
 two bodies' joint coordinates, given as a table: a cam's lift against
 its angle, a ratchet's pawl against its wheel, a detent wheel's notch, a
 wedge's incline under its follower. The table is the part: its shape is
 not read from a mesh or met by one, so a cam drawn as rows of (angle,
-lift) runs from those rows (`scene-format.md`, "tendons.laws[]"), and
+lift) runs from those rows (`scene-format.md`, "laws[]"), and
 `docs/examples/18-cam/` is a cam and a ratchet on one shaft.
 
 **The table.** `profile`'s rows are (q_a, f): q_a `body_a`'s coordinate
@@ -2675,7 +2680,7 @@ written as a law between the two turns) have no such point: wherever it
 is, both motions there are round the shared axis, so a law with friction
 between them is refused at any `point`. Such a clutch is a law without
 friction, and the drag it slips with is a `drag` on `body_b`'s joint
-(`tendons.joints[]`), which acts on its turn relative to its parent: so
+(`joints[]`), which acts on its turn relative to its parent: so
 parent `body_b` on `body_a` (`parent` in its body entry) for the drag to
 act on the slip between them; on a hinge on the world it acts against
 the frame, and `body_a` turning carries nothing. The friction's work is booked in the energy record's `slide`
@@ -2988,7 +2993,7 @@ hold), `the_cams_lift_lift_off_speed_and_hold_are_derived_from_its_scene`;
 
 ## Springs
 
-A spring (`tendons.springs[]`) joins a point of `body_a` to a point of
+A spring (`springs[]`) joins a point of `body_a` to a point of
 `body_b`, or to a point of the world when it names no `body_b`, each
 point in its body's frame (the world's for a world end). Its force acts
 along the line between its two ends:
@@ -3117,7 +3122,7 @@ torsion spring, its rest angle and its spring's moment there).
 
 ## Force laws
 
-A force law (`tendons.forces[]`, since 1.20.0) is a spring's
+A force law (`forces[]`, since 1.20.0) is a spring's
 sibling: a force between a point of `body_a` and a point of `body_b`, or
 of the world when it names no `body_b`, each point in its body's frame,
 along the line between them, as a spring's is. Where a spring's force is
@@ -3229,7 +3234,7 @@ and its release force, its strike and its release),
 
 ## Couplings
 
-A coupling (`tendons.couplings[]`, since 1.12.0) says that one
+A coupling (`couplings[]`, since 1.12.0) says that one
 joint turns another: two gears, a rack and its pinion, a worm and its
 wheel, a stage of a gear train. It joins `body_a`'s joint coordinate,
 `q_a`, to `body_b`'s, `q_b`: each body a `hinge`, a `driven` hinge or a
@@ -3536,12 +3541,12 @@ the loss) and
 
 ## Closed loops
 
-A pin (`tendons.pins[]`, since 1.13.0) closes a loop of parts:
+A pin (`pins[]`, since 1.13.0) closes a loop of parts:
 a four-bar's coupler on its rocker, a crank and slider's rod on its
 slider, a toggle clamp's link on its jaw, a scissor lift's arms where
 they cross. It joins `body_a`'s `point_a` to `body_b`'s `point_b`,
 each in its own body's frame, about an `axis` (in `body_a`'s frame); a
-slot (`tendons.slots[]`) holds `body_a`'s `point_a` on a line of
+slot (`slots[]`) holds `body_a`'s `point_a` on a line of
 `body_b`, through `line_point` along `line_dir`, about an `axis` (both
 in `body_b`'s frame): a pin in a slot, a slotted lever. Each of the two
 bodies has its own joint on its own chain to the world, and the scene
@@ -3997,7 +4002,7 @@ state at its end (every free coordinate's rate, every inner node's place
 on its cord, every stop's force and every friction force) such that
 every equation balances there, by Newton's method.
 
-- The step is `tendons.settings.step`, `solver.step_default` (0.0001) s
+- The step is `solver.step`, `solver.step_default` (0.0001) s
   when left out. It is shortened where needed to land on each output
   frame (`scenario.output_rate`), so a step longer than the frames'
   spacing is cut to it.
@@ -4014,8 +4019,8 @@ every equation balances there, by Newton's method.
   hundred frames a second takes three hundred steps a frame, the last a
   nanosecond longer, not one more of a nanosecond).
 - A step is accepted when every equation's residual is under
-  `tendons.settings.newton_tol`, `solver.newton_tol_default` (1e-8) N
-  (or N m) when left out. Newton has `tendons.settings.newton_max`
+  `solver.newton_tol`, `solver.newton_tol_default` (1e-8) N
+  (or N m) when left out. Newton has `solver.newton_max`
   iterations, `solver.newton_max_default` (30) when left out.
 - A row's scale (since 1.24.0). A stop's, a contact's, a loop's, a
   coupling's and a law's row reads its gap over a compliance, `(g -
@@ -4234,7 +4239,7 @@ every equation balances there, by Newton's method.
   gap closed against three stuck frictions; since 1.27.0 the gap is held
   and the step is rigid). summary.md's count line and the
   `friction_regularized` event name that worst row beside the rows the
-  step smoothed (since 1.27.0). `tendons.settings.strict`
+  step smoothed (since 1.27.0). `solver.strict`
   (since 1.24.0, default false) restores the rigid verdict: the
   regularized step is not tried, and a step whose rigid solve and rescue
   fail at the floor stops the run, the message adding "the regularized
@@ -4319,7 +4324,7 @@ says nothing either ("A self-locking mesh driven past its hold" in
 "Couplings"). A stop
 whose solve failed before Newton stalled says only the first clause, up to `h = H s`. The step it
 fails at is the step over 2 to the `solver.halvings` (8), whatever the
-step is, so a shorter `tendons.settings.step` does not help a step that
+step is, so a shorter `solver.step` does not help a step that
 fails for its model's sake. Before 1.3.0 the case a maker met was a
 damped cord's catch over a via or a wrap ("Cords"); that catch runs now,
 and so does a damped cord's relaxing over a node with both its segments
@@ -4329,7 +4334,7 @@ with friction at its node, an `EA` of twenty thousand newtons, damping
 0.02 s, a step of ten microseconds: its tension's resolution over
 `newton_tol`, the halving only making it coarser). Where a run still
 stops so and its cord is stiff and damped, a larger
-`tendons.settings.newton_tol` (3e-8 N for that cord) is the way round
+`solver.newton_tol` (3e-8 N for that cord) is the way round
 it, at that tolerance's cost in every step.
 
 **Choosing `newton_tol`.** It is the residual every row of the step is
@@ -4424,7 +4429,7 @@ iterations, F frames".
 The step is implicit and damps: a bounce or a swing loses a share of its
 energy each step, more as the step grows against the motion's period. To
 know whether a number is the mechanism's or the step's, halve
-`tendons.settings.step` and run again; what does not move is the
+`solver.step` and run again; what does not move is the
 mechanism's. A few mechanisms answer the step's rounding with a change
 of their own: mk2's stick-slip friction sweeps (the reference set's
 `L5/sweep_mu*`, steps of a millisecond) moved 0.0136 rad mid-run, of 71
@@ -4616,7 +4621,7 @@ places, and a run without writes none of them:
 - the viewer, which says, marks and frames that event as it does a
   loop's.
 
-`tendons.settings.strict` (default false) restores the rigid verdict:
+`solver.strict` (default false) restores the rigid verdict:
 the regularized step is not tried, and the run stops where the rigid
 step and the rescue fail ("The step"). The fallback reaches friction
 rows only: a step whose normal rows have no answer (a handover between
@@ -4654,11 +4659,11 @@ start"; `run` writes only events.csv and summary.md, whose note reads
 "REFUSED TO START: guide_off_mesh at t = 0 (check.py / design.py)" (the
 kinds that refused) before the events.
 
-- `path_invalid`: a particle cable (`cables[]`, the particle solver's)
-  laid through a body's mesh. The tendon mode's cords are never judged
-  here: a tendon cord laid through a part starts, and the run reports it
-  as `route_through_body` from its first frame (and the design check as
-  `cord_clearance`).
+- `path_invalid`: a particle cable (the particle solver's `cables[]`)
+  laid through a body's mesh; since 2.0.0 no scene has one, so it finds
+  nothing. A cord is never judged here: a cord laid through a part
+  starts, and the run reports it as `route_through_body` from its first
+  frame (and the design check as `cord_clearance`).
 - `guides_on_mesh`: every guide of every body against the body's own
   mesh, in the body's frame. A guide passes when its nearest sample lies
   within `start.guide_tolerance_deflections` (2) declared
@@ -4714,7 +4719,7 @@ refused (65) with the stop's own words, "scenario.stops[i].face_b:
 expected two faces whose normals oppose ...; found stop A.f|B.g: the
 faces do not face each other (normals not opposed); adjust: flip ..."
 (since 1.21.1; the path and the adjustment since 1.25.0). A scene the
-tendon model cannot be built from (a body with nothing to move, a stop
+model cannot be built from (a body with nothing to move, a stop
 whose faces are not opposed, a motor on a slide) is refused by `check`
 with `run`'s words and status (65); since 1.23.1 so is one the lay
 cannot place (a spring whose preload over its stiffness leaves no rest
@@ -4820,7 +4825,7 @@ The classes, each with its rule:
   when the faces do not meet where the gap closes; WARN when no joint
   can close it (its gap changing slower than `design.stop_rate_none`
   (1e-12) per unit of every coordinate) or the drives never close it.
-  Since 1.15.0 a contact (`scenario.contacts[]`) is judged in the same
+  Since 1.15.0 a contact (`contacts[]`) is judged in the same
   class, its region `contact NAME` and its body `body_a`, its gap the
   pair's own found at each pose (the run's, its rate its row): REFUSE when
   past at rest (a patch that starts behind its face beyond the face's
@@ -4875,7 +4880,7 @@ The classes, each with its rule:
   hinge, m on a slide or a screw) at rest or at a pose of the stroke,
   by the rule the run's `spring_travel` reads, so a spring laid farther
   from its rest than its travel is refused as laid.
-  The force laws (`tendons.forces[]`, the springs' siblings) are judged
+  The force laws (`forces[]`, the springs' siblings) are judged
   in this class too, each in its region `force NAME`, at rest. WARN when
   a magnet's pull at its gap, F(L), is under the pull the rest of the
   scene opens it with: the generalized force Q that gravity, the loads at
@@ -4969,7 +4974,7 @@ The classes, each with its rule:
   drawn `diameter` against the joint pin it is: a hinge of one of its two
   bodies whose axis lies along the pin's and through its point (within
   eps_p), with a
-  `pin` given on its `tendons.joints[]` entry, one pin through three
+  `pin` given on its `joints[]` entry, one pin through three
   parts, `diameter` not twice that `pin`'s `radius` within `DISPLAY_FIT`
   (0.005); region `pin NAME: diameter`. From 1.23.1 to 1.24.0 a pin
   laid open within eps_p beside a law held closed on its loop was a
@@ -4997,7 +5002,7 @@ The classes, each with its rule:
   coupling's lock is. A screw's thread self-locks when its lead angle is
   at or under its friction angle, mu_eff = `mu / cos(flank_angle)` at or
   over tan(lambda), the `pitch` over the thread's circumference at its
-  `radius` (its `tendons.joints[]` entry's `mu`, or the friction table's
+  `radius` (its `joints[]` entry's `mu`, or the friction table's
   for the nut it names): its load along the axis cannot turn it, the edge
   the run holds it to. WARN when such a screw has no drive: whatever
   moves it along its axis moves it the way it locks, so it stays where it
@@ -5027,7 +5032,7 @@ The classes, each with its rule:
   a body in a chain, or a load the push reaches through other bodies, is
   not followed. Region `screw NAME: contact CONTACT`.
   WARN (since 1.23.0) a screw's drawn thread `diameter` (its
-  `tendons.joints[]` entry's) at or under twice its mean `radius`: a
+  `joints[]` entry's) at or under twice its mean `radius`: a
   thread's outer diameter is over its mean one; region `screw NAME:
   diameter`.
 - `law`: each law between two joints, judged on its table and the
@@ -5079,7 +5084,7 @@ The classes, each with its rule:
   dwell), found at the roots of the piece's f'. Regions `law NAME: past
   at rest`, `law NAME: jam`, `law NAME: lift-off`, `law NAME:
   overshoot`.
-- `pin_load`: each joint whose `tendons.joints[]` entry gives a `pin`
+- `pin_load`: each joint whose `joints[]` entry gives a `pin`
   with a `break_load` (since 1.17.0), its pin held to its limit,
   `break_load` / `safety_factor`, at rest and at each pose of the
   stroke. The load is the part across the joint's free direction (a
@@ -5128,7 +5133,7 @@ The classes, each with its rule:
   friction, a stop or a changing load) is not judged, and a note says
   why. A closed cord with an `end` node is the reader's refusal, before
   the check.
-- `free_body` (WARN, since 1.19.0): a free body of the tendon mode
+- `free_body` (WARN, since 1.19.0): a free body
   that nothing is on: no cord's node, spring's end, force
   law's end (since 1.23.1: a magnet, damper or bumper on it counts, so a
   load hung on a magnet is not warned), stop's or contact's face, pin or
@@ -5194,7 +5199,7 @@ The classes, each with its rule:
 fifth since 1.27.0)
 judge a configuration the rigid step may not settle ("Regularized
 friction"), and since 1.24.0 each ends its reason with what the
-regularized fallback does there and names `tendons.settings.strict`, as
+regularized fallback does there and names `solver.strict`, as
 the scene gives it. One is the decision's own: a body on four or more
 coplanar contacts (with or without friction, as "Contacts" states it;
 `stop`, region `contacts A|B|C|D: coplanar`, GitHub #23); the decision's
@@ -5399,7 +5404,7 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   `segment`, `depth` (m, how deep; `inf` when no face is within
   `solver.route_depth_radii` (4) cord radii of the deepest point),
   `clearance` (m, the threshold). Checked at the first frame, the last,
-  and every `tendons.settings.route_interval` s between (every frame
+  and every `solver.route_interval` s between (every frame
   when zero); `route_check` false switches it off. A body without a mesh
   is never judged.
 - `route_unwrap` (`cable/body`, the node's body): a wrap or drum the
@@ -5445,7 +5450,7 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   solver's zero is `newton_tol` over the open contact's row's scale: on its
   open branch the row is the force itself (one newton per newton), and a step
   is accepted with every row under `newton_tol`, so an open contact's force
-  is zero only to that (`tendons.settings.newton_tol`, else
+  is zero only to that (`solver.newton_tol`, else
   `solver.newton_tol_default` (1e-8) N). Before 1.21.1 the rule was a force
   above exactly zero, and a cam's gate whose gap stood open closed and opened
   a spell a frame apart on that zero's rounding. A real close under the

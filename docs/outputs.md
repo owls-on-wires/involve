@@ -76,7 +76,7 @@ quantity, a row a frame, and a `meta` JSON naming the columns.
 | `friction` | F x rows | each joint friction row's force (N, N m), on a coordinate a drive gives the slip's at its given rate, against it (since 1.21.1; 0 before, and 0 at a given rate of exactly 0, a `noback`'s hold); `meta.friction` (`body\|parent`; a row of a joint of more than one coordinate `body:coordinate\|`, one a coordinate, since 1.19.0) |
 | `energy` | F x 8 | the energy record (J), `meta.energy` names its columns: `in` (work done by the drives, gravity and the loads), `node` (dissipated by friction at vias and wraps, the cord's drag where it slides over a node, `solver.node_drag`, included; a joint's own `drag` is in `slide`; never negative), `damp` (in the cords' damping, with the stored energy a damped cord carries over its nodes), `slide` (at the joints: their friction, a driven joint's included since 1.21.1, and a coupling's mesh loss, `coupling_loss` below), `kinetic`, `elastic`, `start` (kinetic plus elastic at t = 0), and `balance` = in - (kinetic + elastic - start) - dissipated, which a good step keeps near 0 |
 
-A scene with no cord (since 2.0.0: `tendons.cables` empty or left out)
+A scene with no cord (since 2.0.0: `cords` empty or left out)
 writes every cord table all the same, with a row a frame and no column:
 `tension`, `length`, `rest`, `theta`, `s`, `slide` and `wound` are F x 0,
 and `meta.segments`, `meta.nodes`, `meta.inner_nodes` and `meta.drums`
@@ -114,7 +114,7 @@ its segments, their tensions the `tension` columns. A run with one adds
 no array; its meta lists the closed cords' names under `closed`, written
 only when the run has one.
 
-A run with a spring (`tendons.springs[]`) adds two arrays after
+A run with a spring (`springs[]`) adds two arrays after
 `energy`, and a run without one writes neither (nor `meta.springs`):
 
 | Array | Shape | What it is |
@@ -138,7 +138,7 @@ adds three arrays after those, and a run without one writes none of them
 |---|---|---|
 | `runner_z`, `runner_friction`, `runner_normal` | F x runners | each runner's place along its guide's axis from the guide's `point` (m, between the guide's `z0` and `z1`), the friction force the surface puts on it along the axis (N, positive along the axis: the pull of its two segments along the axis reversed, `T_{k-1} S_{k-1} / P_{k-1} - T_k S_k / P_k`; at a track's end, where the end carries the rest, its bound `mu N` against the pull) and its normal force on the core (N: the pressure of its two half-segments, `T_{k-1} th_{k-1} + T_k th_k`, th = r theta^2 / (2 P)); `meta.runners` names them `cord:k:body:guide` (its cord, its node's index in the route, its guide's body and the guide's `name`) |
 
-A run with a coupling (`tendons.couplings[]`: two gears, a rack and its
+A run with a coupling (`couplings[]`: two gears, a rack and its
 pinion, a worm and its wheel; `docs/scene-format.md`) adds three arrays
 after those, and a run without one writes none of them (nor
 `meta.couplings`):
@@ -164,7 +164,7 @@ force scaled by the ratio where that coordinate is `body_a`'s (since
 1.21.1; before, `coupling_loss` jumped at a catch by what the step's
 impulse times its move made of it).
 
-A run with a pin or a slot (`tendons.pins[]`, `tendons.slots[]`: a loop
+A run with a pin or a slot (`pins[]`, `slots[]`: a loop
 of parts closed by joining a point of one to a point or a line of
 another; `docs/scene-format.md`) adds an array after those, and the
 reactions' components after it, a run with a pin `pin_reaction` and a run
@@ -186,7 +186,7 @@ every slot, in that order.
 
 A run with a screw (a body of `kind` `screw`: a lead screw, a bolt as an
 axis, a threaded lid) adds two arrays after those, and a run with a
-spring on a joint (a `tendons.springs[]` entry naming a `joint`: a
+spring on a joint (a `springs[]` entry naming a `joint`: a
 torsion spring on a lid, a living hinge) two more after them; a run
 without one writes none of its pair (nor its meta key). A joint spring's
 arrays are its own: `spring_force`, `spring_length` and `meta.springs`
@@ -203,7 +203,7 @@ stay the springs between two points.
 scene's body order, and `meta.joint_springs` the joint springs', each
 its `name`, in the scene's order.
 
-A run with a contact (a `scenario.contacts[]` entry: a pin in its slot,
+A run with a contact (a `contacts[]` entry: a pin in its slot,
 a lever's tip on a block) adds four arrays after those; a run without one
 writes none of them (nor the meta key).
 
@@ -217,7 +217,7 @@ writes none of them (nor the meta key).
 `meta.contacts` names the contacts' columns, each its `name`, in the
 scene's order.
 
-A run with a law (a `tendons.laws[]` entry: a cam's lift against its
+A run with a law (a `laws[]` entry: a cam's lift against its
 angle, a ratchet's pawl against its wheel) adds five arrays after those,
 and a sixth, `law_friction`, where one of its laws has friction (a
 `point` and a `mu` above 0, its own or the friction table's); a run
@@ -238,7 +238,7 @@ order.
 
 A run whose scene has a body on another moving body (`bodies[].parent`,
 an arm's elbow on its upper arm) or a joint with a pin (a
-`tendons.joints[]` entry with `pin_radius` or `pin`) adds two arrays after
+`joints[]` entry with `pin_radius` or `pin`) adds two arrays after
 every one above: what each joint carries. A run with neither writes
 neither (nor the meta keys below).
 
@@ -276,7 +276,7 @@ a pin radius) takes its normal force from these arrays, a step late:
 
 See `docs/model.md`, "Friction at a joint".
 
-A run whose scene has a force law (a `tendons.forces[]` entry: a
+A run whose scene has a force law (a `forces[]` entry: a
 magnet, a damper or a bumper) adds two arrays after every one above. A
 run without one writes neither (nor `meta.forces`).
 
@@ -322,7 +322,7 @@ every step, more the larger the step is against the motion's period.
 That loss is in none of the dissipated columns, so it shows as
 `balance`. Read it against `in` (or `start`, for a run that starts
 moving): a balance that is a sizeable share of them means the step took
-that much out of the motion. To check, halve `tendons.settings.step` and
+that much out of the motion. To check, halve `solver.step` and
 run again: if the balance halves with it, the loss is the integrator's,
 and the smaller step is nearer the motion without it. For example, a
 0.5 kg weight dropped 20 mm onto a cord (EA 2000 N, no damping) at the
@@ -462,9 +462,10 @@ when it holds a comma or a quote).
   no contact pushed a screw the event has no body and no `contact`),
   `h` (s, the floor's step) and `how` (`rigid` or `regularized`);
   summary.md counts the steps; `model.md`, the screw's thread); in a
-  refusal, the start checks' `path_invalid` (a particle cable, `cables[]`,
-  laid through a part; a tendon cord through a part is a
-  `route_through_body` event of the run instead)
+  refusal, the start checks' `path_invalid` (a particle cable, the
+  particle solver's `cables[]`, laid through a part, which no scene has
+  since 2.0.0; a cord through a part is a `route_through_body` event of
+  the run instead)
   and `guide_off_mesh` (a guide face not on its part's mesh); in a
   refusal by the design check (`--design`), the finding's class
   (`cord_clearance`, `bend_radius`, `wrap_angle`, `via_angle`, `capstan`,

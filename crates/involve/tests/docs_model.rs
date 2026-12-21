@@ -2831,7 +2831,7 @@ fn the_reactions_sections_state_their_rules_and_name_their_proofs() {
         ),
         (
             "The design check",
-            vec!["- `pin_load`: each joint whose `tendons.joints[]` entry gives a `pin`"],
+            vec!["- `pin_load`: each joint whose `joints[]` entry gives a `pin`"],
         ),
     ];
     let proofs = [
@@ -3111,7 +3111,7 @@ fn the_joints_of_more_than_one_coordinate_are_on_the_page_with_their_proofs() {
                 "- `universal` (1.19.0): two coordinates, `a` and `b`",
                 "`rot(axis_a, a) rot(axis_b, b) R0`",
                 "The order of the axes is the order of the turns.",
-                "- `free`: the particle solver's, and since 1.19.0 the tendon mode's",
+                "- `free`: since 1.19.0 the solver's too (the particle solver's before it)",
                 "the rotation vector of its turn about its centre of mass",
                 "**The multiplicative update, and why no pose is singular.**",
                 "`exp(phi1) = exp(h w1) exp(phi0)`, so `phi1 = log(exp(h w1) exp(phi0))`",

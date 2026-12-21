@@ -21,14 +21,12 @@ the words they are stated in).
 
 A scene that `involve run` can run has:
 
-- `"involve_scene": 3`;
+- `"involve_scene": 19`;
 - `bodies`, at least one. A body without a `kind` is `fixed`;
-- `"solver": {"mode": "tendon"}`;
-- `tendons`, the section, and in it `tendons.cables`, the cords, each
-  with `name`, `EA` (N), `diameter` (m) and `nodes`: an `end` or a `drum`
-  first and last, `via` or `wrap` nodes between. Every node names its
+- `cords`, each with `name`, `EA` (N), `diameter` (m) and `nodes`: an
+  `end` or a `drum` first and last, `via` or `wrap` nodes between. Every node names its
   `body`, and its `point` is in that body's frame. A scene may have no
-  cord: `cables` empty or left out reads when the scene has a drive or
+  cord: `cords` empty or left out reads when the scene has a drive or
   another element (a joint entry, a spring, a coupling, a pin, a slot, a
   law, a force law, a stop, a contact or a load), so a driven arm with
   nothing attached is a scene (`tests/cases/cordless_driven_arm`) and
@@ -239,7 +237,7 @@ sqrt(1 - z^2)) = 0.5266 of the way. On the way it drops past that to
 1.5266 x 0.000981 = 0.001498 m, within 0.00005 m (`max(q[Weight])`).
 The run gives a little less: the step is implicit and takes a little of
 every swing's energy (`model.md`, "The step"); halve
-`tendons.settings.step` and the run comes nearer the hand's number.
+`solver.step` and the run comes nearer the hand's number.
 
 ## Step 2: a slide on an incline, with friction
 
@@ -250,7 +248,7 @@ top to a 0.4 kg weight hanging free. Does the block go up, and how fast?
 The fields: the block is a `slide` whose `axis` is up the slope, (cos
 30, 0, sin 30) = (0.866025, 0, 0.5); the hanging weight a `slide`
 straight down. The slope's friction is the block's joint's, given in
-`tendons.joints` as `{"body": "Block", "mu": 0.2}`: with no `parent`
+`joints` as `{"body": "Block", "mu": 0.2}`: with no `parent`
 the coefficient acts against the world (`model.md`, "Friction at a
 joint"). The friction table plays no part here; the pulley has no
 friction because no pair in the table names the cord's material and the
@@ -824,7 +822,7 @@ grows (`model.md`, "Bodies and their joints"), so lifting the lever is
 negative `q`, and the duty is -1.
 
 A stop is two `face` guides, one on each body, named in
-`scenario.stops`. The solver takes face a as a whole plane and face b as
+`stops`. The solver takes face a as a whole plane and face b as
 its `point` alone (`model.md`, "Stops"), so face a goes on the fixed
 part, or the larger of the two (here the frame's pad), and face b on the
 moving one, its point where it touches (the lever's top far corner). A
@@ -1993,7 +1991,7 @@ folder has one, the example that builds it in full.
 - **A winch.** Step 5's drum, turned by step 4's `motor` instead of a
   table: the drum is then a `hinge` with an `inertia` (a motor does not
   give the motion, so the drum needs something to move), and a
-  `tendons.joints` entry can add a `noback` (a brake while the duty is
+  `joints` entry can add a `noback` (a brake while the duty is
   0) and a `duty_cap`. The load rises the cord wound on, and while it
   climbs steadily the motor runs where its torque-speed line meets the
   load's torque, the load's weight times the drum's radius.
@@ -2009,7 +2007,7 @@ folder has one, the example that builds it in full.
   friction table, its `turns` for whole turns. It holds while the load
   is under e^(mu theta) times the tail and slips at that ratio past it.
 - **A return spring.** A `slide` carriage pulled out by a cord against
-  a spring in `tendons.springs` that brings it back (step 2's slide,
+  a spring in `springs` that brings it back (step 2's slide,
   step 7's driven hand): the spring's force along the line between its
   two ends is k (L - L0) + c dL/dt, pulling when stretched and pushing
   when compressed, laid at a `preload` or a `rest_length`, and its
@@ -2044,7 +2042,7 @@ folder has one, the example that builds it in full.
   (`examples/13-sheath-core/`).
 - **A gearbox.** A motor on a `hinge` (step 4's motor) driving shafts
   that are `hinge` bodies, each mesh between two of them an entry of
-  `tendons.couplings` with the pitch radii it is drawn with and its
+  `couplings` with the pitch radii it is drawn with and its
   `efficiency`; a rack, or a rope on a drum that does not stretch, is a
   coupling from a hinge to a `slide` at the pitch radius. At a steady
   speed the output torque is the motor's times the efficiencies over the
@@ -2052,26 +2050,26 @@ folder has one, the example that builds it in full.
   gearbox, whole" below builds one (`examples/14-gearbox/`).
 - **A linkage.** A loop of parts: a four-bar, a crank and slider, a
   toggle clamp, a parallelogram. Each part is a body on its own chain
-  (step 6's `parent`s), and one entry of `tendons.pins` closes the loop,
+  (step 6's `parent`s), and one entry of `pins` closes the loop,
   joining a point of one part to a point of another; a pin riding in a
-  slot is an entry of `tendons.slots`. The run writes each pin's
+  slot is an entry of `slots`. The run writes each pin's
   reaction, and a loop at a dead point is the `loop_singular` event and
   the design check's `singular` finding. "A linkage, whole" below builds
   a crank-rocker (`examples/15-linkage/`).
 - **A lead screw.** A `screw` body: it travels along its `axis` and
   turns about it, a turn a `pitch`, its `hand` the turn's sign. A
-  `motor` on it lifts what it carries; its `tendons.joints` entry is its
+  `motor` on it lifts what it carries; its `joints` entry is its
   thread, a `mu` on the thread's mean `radius`. Raising a load W takes
   W r tan(lambda + phi), lambda the lead angle and phi the friction
   angle, and a thread whose lead angle is under its friction angle holds
   its load with the motor off. A torsion spring (a lid held open, a
-  clothes-peg, a living hinge's web) is a `tendons.springs` entry that
+  clothes-peg, a living hinge's web) is a `springs` entry that
   names a hinge's `joint`. "A lead screw, whole" below builds both
   (`examples/16-lead-screw/`).
 - **A latch.** A hook on a `hinge` catching a part's edge under its
   tooth, a spring holding it shut on a stop (step 4's stop, a joint
   spring as the lead screw's lid has): the tooth and the edge are two
-  guides of their parts, named as a pair in `scenario.contacts` with the
+  guides of their parts, named as a pair in `contacts` with the
   friction between them (`model.md`, "Contacts"). The hook holds without
   effort when the push it takes closes it: its pivot beside the part's
   edge, on the side away from the part. Opening it takes the friction
@@ -2083,7 +2081,7 @@ folder has one, the example that builds it in full.
   `slide`) whose turn moves another's, one way: the follower rests on
   the cam and may leave it, the pawl rides the wheel's teeth and drops
   off each. Neither shape is drawn as a mesh: each is its table, the
-  follower's coordinate against the cam's, one entry of `tendons.laws`
+  follower's coordinate against the cam's, one entry of `laws`
   (`model.md`, "Laws between joints"). Its `profile` is the rows a
   maker draws the part from (a cam's lift each few degrees, a tooth's
   foot, crest and foot again), its `sense` the side the follower stays
@@ -2104,7 +2102,7 @@ folder has one, the example that builds it in full.
   An arm turned by motors at its joints is a chain of `hinge` bodies,
   each with its `motor`: where each motor's stall torque meets the
   weights' moment it carries, the arm holds. Each joint's
-  `tendons.joints` entry gives its `pin`, the pin it turns on: its
+  `joints` entry gives its `pin`, the pin it turns on: its
   `radius` and `mu` give the joint's friction, `mu` x the radius x the
   pin's load (the joint's reaction, every body beyond the joint and its
   motion), and its `break_load` and `safety_factor` the load the design
@@ -2138,7 +2136,7 @@ folder has one, the example that builds it in full.
   (`examples/21-gimbal/`).
 - **A magnet, a damper, a bumper.** A force between a point of a body
   and a point of another, or of the world, by a law of their distance
-  and its rate, is a `tendons.forces` entry with its `kind`: a `magnet`
+  and its rate, is a `forces` entry with its `kind`: a `magnet`
   pulls with its `F0` (its pull with the points together) and its `g0`
   (the gap at which the pull is a quarter of that), or by a `table` of
   pull against gap; a `damper` resists the rate at its `damping` and
@@ -2508,7 +2506,7 @@ the carriage out through a short cord at 0.02 m/s for 1 s. The spring
 is sold with a travel of 35 mm to 70 mm (its coils touch at 35 mm, it
 yields past 70 mm).
 
-The fields: the spring is an entry of `tendons.springs` (`model.md`,
+The fields: the spring is an entry of `springs` (`model.md`,
 "Springs"), its first end the carriage's origin and its second the
 frame's; `preload` lays it at its force, and the cord's `pretension`
 holds the carriage there at the start. `min_length` and `max_length` are
@@ -3914,7 +3912,7 @@ a 20 mm gear, so the motor turns 16 times for one turn of the drum
 (G = 4 x 4), and each mesh passes 0.9 of the power it carries. The
 drum, 10 mm in radius, lifts a 1 kg load on a vertical slide.
 
-The fields: each mesh is an entry of `tendons.couplings` (`model.md`,
+The fields: each mesh is an entry of `couplings` (`model.md`,
 "Couplings"), `body_a` the shaft that drives it and `body_b` the one it
 drives, with the two pitch radii it is drawn with, `pitch_radius_a` and
 `pitch_radius_b`, from which the ratio is derived (-0.25: gears meshing
@@ -4174,7 +4172,7 @@ rests on its hinges. The crank turns on the world and carries the
 coupler (the coupler's `parent` is the crank, its `position` the
 crank's tip); the rocker turns on the world at its own pivot. The
 bodies are a tree, a parent each, and the loop is closed by one entry
-of `tendons.pins` (`model.md`, "Closed loops"): its `name`, the
+of `pins` (`model.md`, "Closed loops"): its `name`, the
 `body_a` and `body_b` it joins, the point of each in its own body's
 frame, `point_a` and `point_b`, and the `axis` the two turn about there.
 Which joint of the loop is the pin is your choice; here the coupler's
@@ -4184,7 +4182,7 @@ in `involve limits`), where a circle of the coupler's length about the
 crank's tip meets a circle of the rocker's about its pivot; the reader
 refuses a pin drawn open and moves no body to close it. The motor is a
 `drives` entry of type `motor` on the crank, and the load a
-`scenario.loads` entry at the pin's point on the rocker. A slack `stay`
+`loads` entry at the pin's point on the rocker. A slack `stay`
 joined two fixed bodies and carried nothing: a scene needed a cord
 before 2.0.0, and `involve migrate` dropped this one's, with the bodies
 only it named ("What every scene needs"). A scene with a pin is version 9 of the format
@@ -4438,13 +4436,13 @@ coordinate is its travel, and it turns as it travels (`model.md`,
 "Bodies and their joints"); it is the screw and the platform at once,
 so its `mass` is the platform's and its `inertia` gives the turn's,
 the inertia about the axis (here 1e-5 kg m^2). The thread is its
-`tendons.joints` entry: `mu` with the thread's mean `radius` (half the
+`joints` entry: `mu` with the thread's mean `radius` (half the
 pitch diameter, 0.004 m), and a `flank_angle` for a thread with flanks
 (left out: a square thread). The motor is a `drives` entry of type
 `motor` on the screw, which counts as a hinge for the motor's line: its
 torque turns the screw, its speed is the screw's rate of turn, and its
 `duty` table turns it off at 2 s. The lid is a `hinge` with its `mass`,
-`com` and `inertia`, and its torsion spring a `tendons.springs` entry
+`com` and `inertia`, and its torsion spring a `springs` entry
 that names the lid's `joint` instead of two points: its `stiffness` in
 N m/rad, its `damping` and its `rest`, the angle at which it holds no
 moment (a `preload` instead gives its moment at the scene's pose). A
@@ -4642,7 +4640,7 @@ and prints them; the scene carries them rounded, and its derivations
 read the scene's), each about -y so that a positive turn opens it. The
 lid's front edge is its `nose`, a `face` guide on its top whose `point`
 is where it touches; the hook's underside is its `tooth`, a `face`
-guide facing down. The contact is one entry of `scenario.contacts`:
+guide facing down. The contact is one entry of `contacts`:
 its `name` (`catch`), the convex side's body and guide (`body_a`,
 `guide_a`: the lid's nose, a point) and the flat side's (`body_b`,
 `guide_b`: the hook's tooth), and the `mu` between them (left out, the
@@ -4650,7 +4648,7 @@ friction table's for the two bodies' materials). A face guide used as
 `guide_a` stands for its `point`; a `cylinder` (a pin, a round tip), an
 `edge` (a rounded rim) and, on the flat side, a `bore` make the other
 pairs (`model.md`, "Contacts"). The hook's seat is a stop, as step 4's
-lever's is, and both springs are `tendons.springs` entries naming a
+lever's is, and both springs are `springs` entries naming a
 `joint`. Guides need meshes: each body with a guide has one, and the
 scene gives `mesh_deflection`. A scene with a contact is version 11 of
 the format (`scene-format.md`). The run writes each contact's normal
@@ -4975,7 +4973,7 @@ stop the follower's spring turning the shaft back.
 The fields: the shaft is a `hinge` with its `inertia` (the motor does not
 give the motion), the follower a `slide` with its `mass`, the pawl a
 `hinge` with its `mass` and `com`. The cam is one entry of
-`tendons.laws`: its `name` (`lift`), the body whose coordinate the table
+`laws`: its `name` (`lift`), the body whose coordinate the table
 reads (`body_a`, the shaft) and the one it bounds (`body_b`, the
 follower), its `sense` (`">="`: the follower stays at or above the
 table), and its `profile`, rows of (shaft angle, lift): here the
@@ -5336,7 +5334,7 @@ The fields: each link is a `hinge` with its `mass`, `com` and `inertia`
 arm, so its angle is its own at the elbow (step 6's chain). The load is
 a `fixed` body whose `parent` is the forearm: carried rigidly at the
 tip. Each joint has a `motor` whose `duty` ramps from zero. Each joint's
-`tendons.joints` entry gives its `mu` and its `pin`: the pin's `radius`
+`joints` entry gives its `mu` and its `pin`: the pin's `radius`
 is the radius the joint's friction acts at, `mu` x the radius x the
 pin's load, and its `material`, `break_load` and `safety_factor` are
 what the design check holds that load to (`break_load` over
@@ -6810,9 +6808,8 @@ fields named in each answer are the ones you must write for that part
 (the scene format has no default for them); everything else has a
 default, which `scene-format.md` gives.
 
-- **The scene itself.** `"involve_scene": 3`, `bodies` (at least one),
-  `"solver": {"mode": "tendon"}` (the `solver`'s `mode` is not the
-  tendon mode by default) and `tendons`, whose `cables` may be empty
+- **The scene itself.** `"involve_scene": 19`, `bodies` (at least one)
+  and `cords`, which may be empty
   or left out when the scene has a drive or another element: an arm held
   by its drives needs no cord and no stay ("What every scene needs"). `mesh_deflection` too as soon as any body has
   guides.
@@ -6865,7 +6862,7 @@ default, which `scene-format.md` gives.
 - **Where is there friction?** At a via or a wrap, the friction table:
   the top-level `friction`, a list of `[material, material, mu]`
   matching the cord's `material` against the node's body's (step 3).
-  At a joint, a `tendons.joints` entry naming its `body`, with its own
+  At a joint, a `joints` entry naming its `body`, with its own
   `mu` or the table's for the body and its `parent`, and a `drag` (step
   2). On a `screw`, the entry is its thread: its `mu` with the thread's
   mean `radius`, and a `flank_angle` for a thread with flanks ("A lead
@@ -6876,25 +6873,25 @@ default, which `scene-format.md` gives.
   `duty` table for its sign and size (without one it runs at full
   positive duty); a `current` line and a `stall_window` if its current
   and its stalls should be judged, as events (`model.md`, "Drives").
-  Gravity and `scenario.loads` push too: each load names its `body` and
+  Gravity and `loads` push too: each load names its `body` and
   its `force` table.
 - **Does one joint turn another?** Gears, a rack and its pinion, a worm
-  and its wheel: a `tendons.couplings` entry each mesh, its `name`, the
+  and its wheel: a `couplings` entry each mesh, its `name`, the
   `body_a` that drives and the `body_b` it drives (each a `hinge` or a
   `slide`), and the ratio: `pitch_radius_a` and `pitch_radius_b` for two
   gears as drawn (the shafts laid their sum apart), `pitch_radius_a` alone
   for a pinion on a rack, or a typed `ratio` (`q_b` per `q_a`, signed) on
   two hinges or two slides. `efficiency` and `backlash` default to a
   perfect mesh ("A gearbox, whole"; `model.md`, "Couplings").
-- **Do the parts close a loop?** A linkage: a `tendons.pins` entry for
+- **Do the parts close a loop?** A linkage: a `pins` entry for
   the joint that closes it, its `name`, the `body_a` and `body_b` it
   joins (each on a chain of hinges or slides to the world), `point_a`
   and `point_b` (the joint's point in each body's frame, one point where
   the scene draws them) and the `axis` the two turn about; a point
-  riding in a slot is a `tendons.slots` entry, its `line_point` and
+  riding in a slot is a `slots` entry, its `line_point` and
   `line_dir` on `body_b` ("A linkage, whole"; `model.md`, "Closed
   loops").
-- **Is there a spring?** Between two points, a `tendons.springs` entry
+- **Is there a spring?** Between two points, a `springs` entry
   with its `name`, `body_a` and `point_a` (and `body_b` and `point_b`,
   or a point of the world), its `stiffness` and a `preload` or a
   `rest_length` ("A return spring, whole"). On a joint (a torsion
@@ -6904,18 +6901,18 @@ default, which `scene-format.md` gives.
   `model.md`, "Springs").
 - **Does one part's turn move another one way?** A cam under its
   follower, a ratchet wheel under its pawl, a detent wheel: a
-  `tendons.laws` entry with its `name`, the `body_a` whose coordinate
+  `laws` entry with its `name`, the `body_a` whose coordinate
   its table reads and the `body_b` it bounds (each a `hinge`, a `driven`
   hinge or a `slide`), the `profile` (rows of `body_a`'s coordinate and
   `body_b`'s bound there) and the `sense` (`">="` or `"<="`); a
   `period` for a table that repeats, `interp` `"spline"` for a smooth
   one, a `point` on `body_b` where they touch and a `mu` there for its
   friction ("A cam, whole"; `model.md`, "Laws between joints").
-- **What limits it?** A `scenario.stops` entry for two faces that meet,
+- **What limits it?** A `stops` entry for two faces that meet,
   `body_a`, `face_a`, `body_b` and `face_b`, each face a `face` guide
   (step 4): face a, a plane, on the fixed or larger part, face b, a
   point, on the moving one; a stop's part beside a cord's line, not on
-  it. A `tendons.joints` entry for a joint's friction, a no-back or a
+  it. A `joints` entry for a joint's friction, a no-back or a
   duty cap.
 - **What must not touch?** Meshes for the parts (each in its body's
   frame, metres), guides where cords and stops meet them, and
@@ -6933,5 +6930,5 @@ default, which `scene-format.md` gives.
   `acknowledged` entry's `region` accepts a finding that is meant (step
   7).
 - **How long, and how fine?** `scenario.duration` and
-  `scenario.output_rate`; `tendons.settings.step` if a number must not
+  `scenario.output_rate`; `solver.step` if a number must not
   depend on the step (halve it and run again, `model.md`, "The step").

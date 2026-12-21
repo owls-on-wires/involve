@@ -952,37 +952,54 @@ fn a_claims_quantity_is_read_as_written() {
 }
 
 /// The sections of `docs/scene-format.md` whose required fields a maker
-/// writes in a tendon scene; the particle solver's `cables[]` and a
-/// motor's `current` line (read for monitors the tendon mode has not) are
-/// left out.
-const MAKERS_SECTIONS: [&str; 17] = [
+/// writes, by their paths in format 2.0 (version 19); a motor's `current`
+/// line (read for monitors the solver has not) is left out.
+const MAKERS_SECTIONS: [&str; 16] = [
     "The document",
     "acknowledged[]",
     "bodies[]",
     "bodies[].guides[]",
     "bodies[].guides[].surface",
     "drives[]",
-    "scenario.loads[]",
-    "scenario.stops[]",
-    "tendons",
-    "tendons.cables[]",
-    "tendons.cables[].nodes[]",
-    "tendons.cables[].nodes[].twist",
-    "tendons.joints[]",
+    "loads[]",
+    "stops[]",
+    "cords[]",
+    "cords[].nodes[]",
+    "cords[].nodes[].twist",
+    "joints[]",
     // rung U.8 (1.12.0): the gearbox's meshes
-    "tendons.couplings[]",
+    "couplings[]",
     // rung W.8 (1.13.0): the linkage's pin, and its peer the slot
-    "tendons.pins[]",
-    "tendons.slots[]",
+    "pins[]",
+    "slots[]",
     // rung Z.8 (1.16.0): the cam's and the ratchet's laws
-    "tendons.laws[]",
+    "laws[]",
 ];
+
+/// A section's heading path in format 2.0's layout (rung AN.7): the page
+/// is regenerated from the reader's tables, and a heading still written in
+/// the layout before it (`tendons.cables[]`, `scenario.stops[]`) names the
+/// same section, so the list above holds either way; the particle solver's
+/// `cables[]` and the old section's own heading map to nothing.
+fn layout_2(head: &str) -> Option<String> {
+    if head == "cables[]" || head == "tendons" || head.starts_with("cables[].") {
+        return None;
+    }
+    let head = head
+        .strip_prefix("tendons.")
+        .or_else(|| head.strip_prefix("scenario."))
+        .unwrap_or(head);
+    Some(
+        head.strip_prefix("cables")
+            .map_or_else(|| head.to_string(), |rest| format!("cords{rest}")),
+    )
+}
 
 /// Fields with no default a scene needs all the same (a moving body's
 /// `mass`, a slide's `axis`, a drive's table), and the ones the fix round
 /// after D.4's verification (F14) found missing: each named in "From a
 /// sketch to the fields".
-const MAKERS_FIELDS: [&str; 16] = [
+const MAKERS_FIELDS: [&str; 15] = [
     "mass",
     "axis",
     "angle",
@@ -990,7 +1007,6 @@ const MAKERS_FIELDS: [&str; 16] = [
     "stall_torque",
     "noload_speed",
     "duty",
-    "mode",
     "wound",
     "pitch",
     "anchor",
@@ -1018,15 +1034,23 @@ fn the_sketch_to_fields_names_every_field_a_maker_must_set() {
     let mut required = Vec::new();
     for sec in format.split("\n## ").skip(1) {
         let title = sec.lines().next().unwrap();
-        let head = title.split(':').next().unwrap().trim();
-        if !MAKERS_SECTIONS.contains(&head) {
+        let Some(head) = layout_2(title.split(':').next().unwrap().trim()) else {
+            continue;
+        };
+        if !MAKERS_SECTIONS.contains(&head.as_str()) {
             continue;
         }
         for line in sec.lines().filter(|l| l.starts_with("| `")) {
             let cells: Vec<&str> = line.split('|').map(str::trim).collect();
             // ["", `field`, type, left out, bounds, what, ""]
+            let field = cells[1].trim_matches('`');
+            // the old layout's section, which format 2.0 has not (rung AN.7), on a page not yet
+            // regenerated
+            if head == "The document" && field == "tendons" {
+                continue;
+            }
             if cells[3].starts_with("required") {
-                required.push((head, cells[1].trim_matches('`').to_string()));
+                required.push((head.clone(), field.to_string()));
             }
         }
     }
