@@ -22,7 +22,7 @@
 //
 // The thread's diameter (rung AH.5, 1.23.0: item 3 of goal-v1.23.0, the
 // turning parts).  The scene may give the thread's outer diameter (its
-// `tendons.joints[]` entry's `diameter`, a display field, the owner's
+// `joints[]` entry's `diameter`, a display field, the owner's
 // ruling Q7 (a)).  Where it does the helix is drawn at its crest, at half
 // that diameter, as a drawing of a thread shows its major diameter (ISO
 // 6410), and the spoke reaches it; where not, at the mean `radius` as
@@ -49,7 +49,7 @@ export type Hand = "right" | "left";
 /** One screw as `/api/nodes?screws=1` gives it (rung X.6): its body by name
  *  and index, its axis (unit) and a point of it in the body's frame, its
  *  pitch (m a turn), its hand, and its thread's mean radius (m; null where
- *  no `tendons.joints[]` entry gives one). */
+ *  no `joints[]` entry gives one). */
 export interface ScrewInfo {
   name: string;
   index: number;

@@ -439,7 +439,7 @@ export function revealScroll(row: { top: number; bottom: number }, box: { top: n
  *  by that value alone too; since rung X.7 (1.14.0) the joint spring a
  *  `spring_travel`'s `spring` value names (its `where` the spring's body),
  *  a spring's name being unique across the point and the joint springs
- *  (one `tendons.springs` list).  Since rung AH.1 (1.23.0) the stop a
+ *  (one `springs[]` list).  Since rung AH.1 (1.23.0) the stop a
  *  `joint_past_stop`'s `stop` value names (its `where` the stop's body_b),
  *  by that value alone; a stop the run does not list selects nothing, as
  *  before.  Since rung AI.4 (1.24.0) a `friction_regularized` names the

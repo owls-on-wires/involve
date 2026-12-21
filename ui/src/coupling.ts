@@ -2,7 +2,7 @@
 // 1.12.0: item 5's app half; the peer is the spring, CONTRIBUTING's peer
 // table).
 //
-// What.  A coupling (`tendons.couplings`, `/api/nodes?couplings=1`, rung
+// What.  A coupling (`couplings[]`, `/api/nodes?couplings=1`, rung
 // U.6) holds `q_b - ratio q_a = d` between two bodies' joint coordinates,
 // `d` within the backlash's band: two gears, a rack and its pinion, a
 // worm and its wheel.  It is drawn as what a maker draws for a gear pair:

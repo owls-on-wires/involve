@@ -1,6 +1,6 @@
 // The scene's linear springs as the viewer draws them (rung E.3, 1.6.0).
 //
-// What.  A spring (`tendons.springs`, `/api/nodes?springs=1`) joins a point
+// What.  A spring (`springs[]`, `/api/nodes?springs=1`) joins a point
 // of one body to a point of another body or of the world; its force along
 // the line between them is k (L - L0) + c dL/dt.  It is drawn as a coil
 // between its two ends, re-laid at every frame: each end placed by its

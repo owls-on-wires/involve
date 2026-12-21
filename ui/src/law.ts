@@ -2,7 +2,7 @@
 // item 5's app half; the peer is the contact of 1.15.0, Z.0's map, and the
 // joint spring's line for the drawing).
 //
-// What.  A law (`tendons.laws[]`, `/api/nodes?laws=1`, rung Z.6) is a
+// What.  A law (`laws[]`, `/api/nodes?laws=1`, rung Z.6) is a
 // one-sided relation between two joint coordinates, `q_b >= f(q_a)` (or
 // `<=`), `f` a table: a cam lifting a follower, a ratchet's wheel under its
 // pawl.  It has no shape of its own, so the server lays its drawing: its

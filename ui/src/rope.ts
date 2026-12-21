@@ -806,7 +806,7 @@ export function parseTurns(j: unknown, names: string[]): (CordTurns | null)[][] 
 // ---- a cord's section: round, or flat at the scene's width (rung AH.6) --------
 //
 // goal-v1.23.0's item 3, the owner's ruling Q6 (a): every tendon cord may
-// give a display `width` (`tendons.cables[].width`, `/api/run?display=1`'s
+// give a display `width` (`cords[].width`, `/api/run?display=1`'s
 // cable `width`), so a flat belt reads as one.  Without it a cord is drawn
 // round at its `diameter`, as since rung N.3 (no diameter: the hairline
 // only, camera.ts cordRadius); with it, as a band `width` wide and its

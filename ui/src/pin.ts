@@ -2,10 +2,10 @@
 // 1.13.0: item 6's app half; the peer is the spring, CONTRIBUTING's peer
 // table).
 //
-// What.  A pin (`tendons.pins`, `/api/nodes?pins=1`, rung W.6) holds a
+// What.  A pin (`pins[]`, `/api/nodes?pins=1`, rung W.6) holds a
 // point of `body_a` and a point of `body_b` together in the plane normal
 // to its `axis`: it closes a loop of the bodies' tree (a four-bar, a
-// crank and slider).  A slot (`tendons.slots`) holds a point of `body_a`
+// crank and slider).  A slot (`slots[]`) holds a point of `body_a`
 // on a line of `body_b`.  Each is drawn as a maker draws the joint (notes:
 // Adams draws a revolute joint as a short cylinder along its axis at its
 // marker, Chrono a ChVisualShapeCylinder on the link):

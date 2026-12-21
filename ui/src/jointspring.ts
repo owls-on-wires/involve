@@ -2,7 +2,7 @@
 // 1.14.0: item 6's app half; the peer is the spring, CONTRIBUTING's peer
 // table).
 //
-// What.  A joint spring (`tendons.springs[]` naming a `joint`,
+// What.  A joint spring (`springs[]` naming a `joint`,
 // `/api/nodes?joint_springs=1`, rung X.6) acts on one body's joint
 // coordinate q: M = k (q - q0) + c dq/dt, a torsion spring on a hinge (N m),
 // a linear one on a slide or a screw (N).  It has no two ends to coil

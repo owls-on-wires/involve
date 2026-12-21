@@ -74,10 +74,12 @@ export interface CableInfo {
    *  1.18.0): its route's last node joins its first, and its polyline
    *  holds the first point again.  Absent on every other cord. */
   closed?: boolean;
-  /** The scene's colour of a tendon cord (`tendons.cables[].color`), null
+  /** The scene's colour of a cord (`cords[].color`, version 18's
+   *  `tendons.cables[].color`), null
    *  where it gives none or for a particle cable; `looks=1` (rung F.4). */
   color?: string | null;
-  /** A tendon cord's display width (`tendons.cables[].width`), null where
+  /** A cord's display width (`cords[].width`, version 18's
+   *  `tendons.cables[].width`), null where
    *  the scene gives none or for a particle cable; `display=1` (rung AH.4,
    *  asked since AH.6: read through `decodeDisplay("cable", ...)`). */
   width?: unknown;

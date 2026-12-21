@@ -1,7 +1,7 @@
 // The scene's force laws as the viewer draws and names them (rung AD.7,
 // 1.20.0: goal-v1.20.0's item 5, its app half; the peer is the spring).
 //
-// What.  A force law (`tendons.forces[]`, `/api/nodes?forces=1`, rung AD.6)
+// What.  A force law (`forces[]`, `/api/nodes?forces=1`, rung AD.6)
 // is a force along the line between a point of `body_a` and a point of
 // `body_b` (or of the world), a law of that line's length L and its rate,
 // positive a pull: a magnet's pull `F0 (g0 / (g0 + L))^2` (or its table)
