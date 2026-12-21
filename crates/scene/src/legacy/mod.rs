@@ -27,6 +27,7 @@ pub use normalize::{
     TWIST_SCENE_VERSION, read_versions_words,
 };
 pub use read::NOTHING_TO_RUN;
+pub(crate) use read::has_something;
 
 /// Reads a scene of one of [`READ_VERSIONS`] from its parsed document
 /// (what `Scene::from_json` did through 1.27.0): the written form
@@ -40,6 +41,16 @@ pub use read::NOTHING_TO_RUN;
 pub fn read(d: &Json, path: Option<PathBuf>) -> Result<Scene, SceneError> {
     let (doc, read_version) = normalize::normalize(d)?;
     let mut s = Scene::from_legacy_doc(doc, path)?;
+    s.read_version = read_version;
+    Ok(s)
+}
+
+/// [`read`] of the old form a version-19 document means
+/// (`migrate::read_current`): a scene of bodies alone is taken (rung AN.7,
+/// the input commands refuse it, [`Scene::runnable`]).
+pub(crate) fn read_old_form(d: &Json, path: Option<PathBuf>) -> Result<Scene, SceneError> {
+    let (doc, read_version) = normalize::normalize(d)?;
+    let mut s = Scene::from_legacy_doc_as(doc, path, false)?;
     s.read_version = read_version;
     Ok(s)
 }

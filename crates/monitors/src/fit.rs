@@ -299,6 +299,8 @@ pub fn entry(p: &Patch, name: &str) -> String {
 /// are bounded by `validate::GUIDE` while the STL reader takes vertices
 /// far past it, so a patch of a mesh that straddles the bound read back
 /// whole, was judged on its mesh, printed, and `check` then refused it).
+/// The scene is the format's own version (rung AN.7; through AN.6 version
+/// 3, read by the old reader, the new one having refused bodies alone).
 ///
 /// # Errors
 ///
@@ -306,8 +308,9 @@ pub fn entry(p: &Patch, name: &str) -> String {
 /// path, the bound, the value found).
 pub fn scene_with(entries: &[&str], deflection: f64) -> Result<Scene, String> {
     let text = format!(
-        "{{\"involve_scene\": 3, \"mesh_deflection\": {}, \"bodies\": [{{\"name\": \"Part\", \
+        "{{\"involve_scene\": {}, \"mesh_deflection\": {}, \"bodies\": [{{\"name\": \"Part\", \
          \"kind\": \"fixed\", \"guides\": [{}]}}]}}",
+        involve_scene::FORMAT_VERSION,
         num(deflection),
         entries.join(", ")
     );

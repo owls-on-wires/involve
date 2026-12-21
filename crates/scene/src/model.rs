@@ -771,7 +771,45 @@ impl Scene {
     pub fn parse_input(text: &str, path: Option<PathBuf>, file: &str) -> Result<Scene, SceneError> {
         let d = Scene::json_of(text)?;
         crate::migrate::refuse_earlier(&d, file)?;
-        Scene::from_json(&d, path)
+        let s = Scene::from_json(&d, path)?;
+        s.runnable_as(&d)?;
+        Ok(s)
+    }
+
+    /// The input commands' refusal of a scene with nothing to run (rung
+    /// AN.7, moved here from the reader): a scene of bodies alone, no cord,
+    /// drive or other element, is refused at `cords` with
+    /// [`crate::NOTHING_TO_RUN`].  The reader of version 19 takes such a
+    /// scene (`involve guides`' own scene of one body is one), as a parser
+    /// takes a program with no entry point and the linker refuses it.
+    /// [`Scene::parse_input`] (so `run`, `check`, `pack` and an `.iscene`
+    /// given to them) calls it; a scene of versions 1 to 18 was refused so
+    /// as it was read.
+    ///
+    /// # Errors
+    ///
+    /// The scene has bodies alone.
+    pub fn runnable(&self) -> Result<(), SceneError> {
+        self.runnable_as(&self.doc)
+    }
+
+    /// [`Scene::runnable`], the refusal's `found` read from `raw`, the
+    /// document as given (an empty `cords` list is written as nothing, and
+    /// the refusal says what the file said: `[]`).
+    fn runnable_as(&self, raw: &Json) -> Result<(), SceneError> {
+        let Some(t) = &self.tendons else {
+            return Ok(());
+        };
+        if crate::legacy::has_something(self, t) {
+            return Ok(());
+        }
+        Err(SceneError::new(
+            &Path::root().key("cords"),
+            raw.get("cords").map_or("nothing".into(), Json::brief),
+            crate::NOTHING_TO_RUN,
+            "add a cord to `cords`, a drive to `drives`, or another element (a joint entry, a \
+             spring, a coupling, a pin, a slot, a law, a force law, a stop, a contact or a load)",
+        ))
     }
 
     /// The scene's text parsed, refused as the reader refuses text that is

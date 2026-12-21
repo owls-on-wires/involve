@@ -42,23 +42,13 @@ fn kind(o: &Obj) -> Result<Kind, SceneError> {
 /// a drive or another element (a joint entry, a spring, a coupling, a pin,
 /// a slot, a law, a force law, a stop, a contact or a load).  A driven arm
 /// with nothing attached is a scene; bodies alone, nothing driving, joining
-/// or loading them, are refused by name at `tendons.cables`.
+/// or loading them, are refused by name at `tendons.cables` as versions 1
+/// to 18 are read (this reader's), and at `cords` by the input commands
+/// for a scene of version 19 ([`Scene::runnable`], rung AN.7: the reader
+/// of version 19 takes a scene of bodies alone, as `involve guides`' own
+/// scene is).
 fn cordless(s: &Scene, t: &Tendons, raw: &Json, p: &Path) -> Result<(), SceneError> {
-    let sc = &s.scenario;
-    let any = !t.cables.is_empty()
-        || !s.drives.is_empty()
-        || !t.joints.is_empty()
-        || !t.springs.is_empty()
-        || !t.joint_springs.is_empty()
-        || !t.couplings.is_empty()
-        || !t.pins.is_empty()
-        || !t.slots.is_empty()
-        || !t.laws.is_empty()
-        || !t.forces.is_empty()
-        || !sc.stops.is_empty()
-        || !sc.contacts.is_empty()
-        || !sc.loads.is_empty();
-    if any {
+    if has_something(s, t) {
         return Ok(());
     }
     Err(SceneError::new(
@@ -69,6 +59,25 @@ fn cordless(s: &Scene, t: &Tendons, raw: &Json, p: &Path) -> Result<(), SceneErr
          entry, a spring, a coupling, a pin, a slot, a law, a force law, a stop, a contact or a \
          load)",
     ))
+}
+
+/// Whether `s` (with its section `t`) has a cord, a drive or another
+/// element: [`cordless`]'s test and [`Scene::runnable`]'s.
+pub(crate) fn has_something(scene: &Scene, section: &Tendons) -> bool {
+    let world = &scene.scenario;
+    !section.cables.is_empty()
+        || !scene.drives.is_empty()
+        || !section.joints.is_empty()
+        || !section.springs.is_empty()
+        || !section.joint_springs.is_empty()
+        || !section.couplings.is_empty()
+        || !section.pins.is_empty()
+        || !section.slots.is_empty()
+        || !section.laws.is_empty()
+        || !section.forces.is_empty()
+        || !world.stops.is_empty()
+        || !world.contacts.is_empty()
+        || !world.loads.is_empty()
 }
 
 /// What [`Scene::from_doc`] expects of a scene with no cord (rung AN.4),
@@ -822,11 +831,23 @@ impl Scene {
     /// # Errors
     ///
     /// A field that is missing, of the wrong type or out of range; the error names its path.
+    pub(crate) fn from_legacy_doc(doc: Json, path: Option<PathBuf>) -> Result<Scene, SceneError> {
+        Scene::from_legacy_doc_as(doc, path, true)
+    }
+
+    /// [`Scene::from_legacy_doc`], refusing a scene of bodies alone
+    /// ([`cordless`]) when `refuse_cordless` (versions 1 to 18) and not for
+    /// the old form of a version-19 document (rung AN.7: that refusal is the
+    /// input commands', [`Scene::runnable`]).
     #[expect(
         clippy::many_single_char_names,
         reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
     )]
-    pub(crate) fn from_legacy_doc(doc: Json, path: Option<PathBuf>) -> Result<Scene, SceneError> {
+    pub(crate) fn from_legacy_doc_as(
+        doc: Json,
+        path: Option<PathBuf>,
+        refuse_cordless: bool,
+    ) -> Result<Scene, SceneError> {
         let d = Obj::of(&doc, Path::root(), "a scene")?;
         let get = |k: &str| d.get(k).cloned().unwrap_or(Json::Null);
         let tendons_raw = d.some("tendons").cloned();
@@ -894,7 +915,9 @@ impl Scene {
             // coordinate is given its mass and inertia; `Model::new` refuses each by name until
             // the step has its coordinates
             multi_masses(&s.bodies, &d.at("bodies"))?;
-            cordless(&s, &t, t_raw, &p)?;
+            if refuse_cordless {
+                cordless(&s, &t, t_raw, &p)?;
+            }
             s.tendons = Some(t);
         } else if let Some((i, b)) = s
             .bodies

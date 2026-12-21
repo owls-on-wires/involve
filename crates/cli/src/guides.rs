@@ -147,21 +147,21 @@ pub fn shape_entry(s: &BodyShape) -> String {
 
 /// A scene whose one body has no mesh and `shape` as its shape, read by
 /// the scene's reader and held to its validator (rung AK.7: the shape
-/// printed is one a scene with the mesh removed takes).  The scene says
-/// version 3 and is read by the old reader (rung AN.6): version 19 refuses a
-/// scene of bodies alone, which has nothing to run, while the old reader
-/// takes one (as the particle solver's), and a body's `shape` is read and
-/// held to the same rules in both, so the shape judged is the one a scene
-/// of either version takes.  It is the program's own scene, never a file:
-/// no input command reads it.
+/// printed is one a scene with the mesh removed takes).  The scene is the
+/// format's own version (rung AN.7; through AN.6 it said version 3 and was
+/// read by the old reader, version 19's having refused a scene of bodies
+/// alone, a refusal now the input commands'): what a user pasting the
+/// shape gets.  It is the program's own scene, never a file: no input
+/// command reads it.
 ///
 /// # Errors
 ///
 /// The reader's or the validator's refusal, in its words.
 pub fn scene_with_shape(shape: &str) -> Result<Scene, String> {
     let text = format!(
-        "{{\"involve_scene\": 3, \"bodies\": [{{\"name\": \"Part\", \"kind\": \"fixed\", \
-         \"shape\": {shape}}}]}}"
+        "{{\"involve_scene\": {}, \"bodies\": [{{\"name\": \"Part\", \"kind\": \"fixed\", \
+         \"shape\": {shape}}}]}}",
+        involve_scene::FORMAT_VERSION
     );
     let sc = Scene::parse(&text, None).map_err(|e| format!("the scene reader refuses it: {e}"))?;
     sc.validate()

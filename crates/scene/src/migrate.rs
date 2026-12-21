@@ -215,7 +215,7 @@ pub(crate) fn read_any(d: &Json, path: Option<PathBuf>) -> Result<Scene, SceneEr
 /// layout; the scene's document is the written form of it ([`written`]).
 pub(crate) fn read_current(d: &Json, path: Option<PathBuf>) -> Result<Scene, SceneError> {
     let old = to_old(d)?;
-    let mut s = crate::legacy::read(&old, path).map_err(renamed)?;
+    let mut s = crate::legacy::read_old_form(&old, path).map_err(renamed)?;
     s.read_version = FORMAT_VERSION;
     s.doc = written(&s.doc, &Skip::default());
     Ok(s)
@@ -844,7 +844,9 @@ pub fn migrate(raw: &Json) -> Result<Migration, SceneError> {
     record(raw, &mut m, &on_the_world(&old));
     let mut skip = stays(n, &old);
     let mut doc = written(n, &skip);
-    if skip != Skip::default() && read_current(&doc, None).is_err() {
+    // a stay is kept where dropping it leaves bodies alone (rung AN.7: the reader takes such a
+    // scene and the input commands refuse it, `Scene::runnable`)
+    if skip != Skip::default() && read_current(&doc, None).and_then(|s| s.runnable()).is_err() {
         for &i in &skip.cords {
             m.kept.push(Note::new(
                 cord_path(n, i),
@@ -889,7 +891,8 @@ pub fn migrate(raw: &Json) -> Result<Migration, SceneError> {
     }
     // the version-19 text must read: a scene of the particle solver with nothing the one mode
     // runs (bodies alone, as version 2 could be) is refused here, not written unreadable
-    if let Err(e) = read_current(&doc, None) {
+    // (rung AN.7: and the input commands must run it, `Scene::runnable`)
+    if let Err(e) = read_current(&doc, None).and_then(|s| s.runnable()) {
         return Err(SceneError {
             found: format!(
                 "{} (the scene as migrated from version {}, the particle solver's fields dropped)",

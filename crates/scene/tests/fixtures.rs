@@ -621,7 +621,9 @@ fn malformed_tendons() {
     );
     // rung AN.4 (2.0.0's item 3): no cord reads (the fixture's stops are elements), and a scene
     // of bodies alone, its cords, stops and loads taken off and nothing driving it, is refused
-    // by name (rung AN.6: at `cords`, the version-19 file's list); the mode with no section is
+    // by name (rung AN.6: at `cords`, the version-19 file's list); rung AN.7 moved that refusal
+    // from the reader to the input commands (`Scene::parse_input`, `Scene::runnable`): the
+    // reader takes bodies alone, as `involve guides`' own scene is; the mode with no section is
     // refused as before, in words that ask for no cable
     let mut d = j(&fixture("stop_scene.json"));
     *at(&mut d, &["cords"]) = j("[]");
@@ -631,21 +633,30 @@ fn malformed_tendons() {
     remove(&mut d, &["cords"]);
     Scene::parse(&json::dumps(&d, &DumpOptions::scene()), None)
         .unwrap_or_else(|e| panic!("`cables` left out, a stop: {e}"));
-    for cables in ["[]", "null", ""] {
-        refused(
-            |d| {
-                if cables.is_empty() {
-                    remove(d, &["cords"]);
-                } else {
-                    *at(d, &["cords"]) = j(cables);
-                }
-                *at(d, &["stops"]) = j("[]");
-                *at(d, &["loads"]) = j("[]");
-                *at(d, &["drives"]) = j("[]");
-            },
-            "cords",
-            involve_scene::NOTHING_TO_RUN,
-        );
+    for (cables, found) in [("[]", "[]"), ("null", "null"), ("", "nothing")] {
+        let mut d = j(&fixture("stop_scene.json"));
+        if cables.is_empty() {
+            remove(&mut d, &["cords"]);
+        } else {
+            *at(&mut d, &["cords"]) = j(cables);
+        }
+        *at(&mut d, &["stops"]) = j("[]");
+        *at(&mut d, &["loads"]) = j("[]");
+        *at(&mut d, &["drives"]) = j("[]");
+        let text = json::dumps(&d, &DumpOptions::scene());
+        let s = Scene::parse(&text, None)
+            .unwrap_or_else(|e| panic!("bodies alone are read (cords {cables:?}): {e}"));
+        let Err(e) = s.runnable() else {
+            panic!("bodies alone do not run")
+        };
+        assert_eq!(e.field, "cords", "{e}");
+        let Err(e) = Scene::parse_input(&text, None, "s.json") else {
+            panic!("an input command refuses bodies alone")
+        };
+        let msg = e.to_string();
+        assert_eq!(e.field, "cords", "{msg}");
+        assert!(msg.contains(involve_scene::NOTHING_TO_RUN), "{msg}");
+        assert!(msg.contains(&format!("found {found}")), "{msg}");
     }
     refused_old(
         |d| remove(d, &["tendons"]),
