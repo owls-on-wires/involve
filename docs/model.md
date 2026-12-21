@@ -4789,6 +4789,37 @@ run` does not run it and says "design check not enforced" on stdout, and
 pattern on a finding's `class:region`) make the findings they match
 NOTED: shown with the pattern's reason, never refusing, never warning.
 
+**The rows the check notes itself (2.0.0).** Three rows are NOTED with no
+pattern, their `noted` reading "by the check itself: a note, never a
+warning or a refusal": each says the picture is wrong where the run is
+not, so each is counted in `noted`, never stops a run (enforced, it is a
+NOTED line of summary.md), and an `acknowledged` pattern that matches it
+puts its own reason there instead.
+
+- A law with no `point` (`law`, region `law NAME: no point`, at the
+  lay): "the profile is drawn from the follower's origin; give `point`".
+  The viewer draws the law's profile from `body_b`'s origin, seldom where
+  the follower touches; the law's pressure angle is not judged either (a
+  note says so).
+- A force law's end off its part (`spring`, the force laws' class, region
+  `force NAME: point_a` or `point_b`): an end whose point, in its body's
+  frame, is outside that body's mesh by more than the touch tolerance
+  (the scene's `mesh_deflection`, else `design.touch_tol` (1e-06) m), by
+  the mesh's nearest face; the reason names the end, the body and the
+  distance in millimetres, the adjustment the mesh's nearest point. The
+  viewer draws a bumper's disc or a magnet's mark there, floating beside
+  the part. An end on the world or on a body with no mesh is not judged;
+  a point inside the mesh or on it is on the part.
+- A cord touching nothing (`cord_clearance`, region `CORD/touches
+  nothing`, at rest): every node on a fixed body and, at rest, outside
+  every body's mesh by more than the touch tolerance (a wrap's or drum's
+  node judged at its centre, the point the scene gives): "every node is
+  on a fixed body and outside every mesh: the cord pulls nothing and
+  touches no part". The old stay a scene of the particle solver's
+  needed, if a migrated scene kept one (`involve migrate` drops one and
+  says so). A body with no mesh is no part to touch, so in a scene
+  without a mesh every cord on fixed bodies alone is noted.
+
 The classes, each with its rule:
 
 - `cord_clearance`: every straight span against every body's mesh.
@@ -5306,6 +5337,14 @@ block, report 0052's buried anchor, and their clean peers),
 `tests/design/interference/block_flush_first_inside` and
 `tests/design/interference/parts_coincident`),
 `an_acknowledged_finding_is_noted_and_never_refuses`,
+`the_noted_rows_say_what_the_goal_says` and
+`the_noted_rows_are_noted_and_never_stop_a_run` (the rows the check notes
+itself, each on its fixture and its clean peer:
+`tests/design/noted/law_no_point` and `tests/design/noted/law_point`,
+`tests/design/noted/force_point_off` and
+`tests/design/noted/force_point_on`,
+`tests/design/noted/cord_touches_nothing` and
+`tests/design/noted/cord_on_block`),
 `run_enforced_refuses_before_the_solve`,
 `run_not_enforced_is_untouched`, `a_region_keeps_its_worst_finding`,
 `how_far_beyond_is_zero_within_and_the_distance_past_an_end`,
