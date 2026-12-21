@@ -131,6 +131,10 @@ fn each_class_triggers_and_just_does_not() {
         // buried Anchor, beside a shaft just short, a pin in its bore and report 0051's scene
         // (`interference/`, made by `interference/make.py` and `involve migrate`)
         "interference/fixtures.json",
+        // rung AN.13 (2.0.0's item 5): the rows the check notes itself, a law with no point, a
+        // force law's point off its part and a cord touching nothing, each beside its clean
+        // peer (`noted/`, made by `noted/make.py`)
+        "noted/fixtures.json",
     ]
     .iter()
     .map(|l| loads(&std::fs::read_to_string(fixtures_dir().join(l)).unwrap()).unwrap())
@@ -233,6 +237,106 @@ fn each_class_triggers_and_just_does_not() {
             );
         }
     }
+    // rung AN.13 (2.0.0's item 5): each class that notes a row itself has a fixture that wants
+    // it noted (beside its clean peer, counted above)
+    for class in ["law", "spring", "cord_clearance"] {
+        assert!(
+            levels.contains(&(class.to_string(), "NOTED".to_string())),
+            "{class}: no fixture wants NOTED"
+        );
+    }
+}
+
+/// Rung AN.13 (2.0.0's item 5): the three rows the check notes itself, on
+/// their fixtures under `tests/design/noted/`, through the binary: each a
+/// NOTED row counted in `noted` (never a warning or a refusal, so `check
+/// --design` passes), its `noted` saying the check noted it, its words the
+/// ones `involve-design`'s `the_noted_rows_say_what_the_goal_says` holds; the
+/// force row's distance the part mesh's own offset (its least z, read from
+/// the STL, less `point_a`'s 0); and a run enforced (`--design`) starts and
+/// writes the row into summary.md as a NOTED line.
+#[test]
+fn the_noted_rows_are_noted_and_never_stop_a_run() {
+    let stl_min_z = |p: &Path| -> f64 {
+        let b = std::fs::read(p).unwrap();
+        let n = u32::from_le_bytes(b[80..84].try_into().unwrap()) as usize;
+        (0..n)
+            .flat_map(|t| (0..3).map(move |v| 84 + 50 * t + 12 + 12 * v + 8))
+            .map(|o| f64::from(f32::from_le_bytes(b[o..o + 4].try_into().unwrap())))
+            .fold(f64::INFINITY, f64::min)
+    };
+    let off = stl_min_z(&fixtures_dir().join("noted/force_point_off/part.stl"));
+    let rows = [
+        (
+            "noted/law_no_point",
+            "law",
+            "law incline: no point".to_string(),
+            "the profile is drawn from the follower's origin; give `point`".to_string(),
+        ),
+        (
+            "noted/force_point_off",
+            "spring",
+            "force pad: point_a".to_string(),
+            format!(
+                "its point_a is outside every mesh of Part, {:.3} mm from it: the end is drawn \
+                 floating off the part",
+                off * 1e3
+            ),
+        ),
+        (
+            "noted/cord_touches_nothing",
+            "cord_clearance",
+            "stay/touches nothing".to_string(),
+            "every node is on a fixed body and outside every mesh: the cord pulls nothing and \
+             touches no part"
+                .to_string(),
+        ),
+    ];
+    for (fx, class, region, reason) in &rows {
+        let (code, j) = check_json(&fixture(fx), &["--design"]);
+        assert_eq!(code, Some(0), "{fx}: a NOTED row never refuses");
+        assert_eq!(
+            (int(&j, "refuse"), int(&j, "warn"), int(&j, "noted")),
+            (0, 0, 1),
+            "{fx}: {j:?}"
+        );
+        let f = arr(j.get("findings").unwrap())
+            .iter()
+            .find(|f| s(f, "class") == *class)
+            .unwrap_or_else(|| panic!("{fx}: no {class} row: {j:?}"));
+        println!(
+            "{fx}: {} {}: {}",
+            s(f, "class"),
+            s(f, "region"),
+            s(f, "reason")
+        );
+        assert_eq!(
+            (s(f, "region"), s(f, "reason")),
+            (region.as_str(), reason.as_str())
+        );
+        assert_eq!(
+            s(f, "noted"),
+            "by the check itself: a note, never a warning or a refusal",
+            "{fx}"
+        );
+    }
+    // a run enforced starts and lists the row as summary.md's NOTED line (the cord's fixture:
+    // 0.02 s)
+    let d = tmp("design_self_noted");
+    let o = run(&[
+        &"run",
+        &fixture("noted/cord_touches_nothing"),
+        &"--design",
+        &"--out",
+        &d.join("out"),
+    ]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+    let summary = std::fs::read_to_string(d.join("out/summary.md")).unwrap();
+    assert!(
+        summary.contains("design NOTED cord_clearance:stay/touches nothing"),
+        "{summary}"
+    );
+    let _ = std::fs::remove_dir_all(&d);
 }
 
 #[test]
