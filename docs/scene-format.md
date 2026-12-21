@@ -447,6 +447,8 @@ A force on a body, from a table of times.
 | `body` | string | required |  | The body loaded. |
 | `point` | [x, y, z] (m) | the body's centre of mass | LENGTH: a coordinate >= -1000 and <= 1000 m (each component) | Where, in the body's frame. |
 | `force` | [[t, fx, fy, fz], ...] | required | TABLE_TIME: a table's time >= -3600 and <= 3600 s; FORCE: a force >= -1e7 and <= 1e7 N (each component) | The force (N, world frame) at time t (s), linear between rows. |
+| `color` | string "#rrggbb" | none (the loads' colour, the corner's gravity arrow's) |  | The colour its arrow is drawn in: a `#` and six hexadecimal digits.  No solver, check or output reads it (rung AN.11, 2.0.0's item 4). |
+| `draw` | boolean | none (the viewer's default for its kind: docs/viewer.md, What the scene controls) |  | Whether the viewer draws the load's arrow: at its point, along the force, its head on the point and its length the force's share of the run's largest load (every load's every row).  Left out, the viewer's default, drawn.  The View's symbols switch for the kind overrides it for a session, and the load's row in the Loads section hides it.  No solver, check or output reads it (rung AN.11, 2.0.0's item 4). |
 
 ## stops[]: faces that meet
 

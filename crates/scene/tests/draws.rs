@@ -85,7 +85,7 @@ fn read(d: &Json) -> Result<Scene, involve_scene::SceneError> {
 /// Each kind's `draw` as the model holds it, in one list: the cords, their
 /// wrap and drum nodes, the joint entries, the point springs, the joint
 /// springs, the couplings, the pins, the slots, the laws, the force laws,
-/// the stops and the contacts.
+/// the stops, the contacts and the loads (rung AN.11).
 fn draws(s: &Scene) -> Vec<(String, Option<bool>)> {
     let mut out = Vec::new();
     let t = s.tendons.as_ref().unwrap();
@@ -126,6 +126,10 @@ fn draws(s: &Scene) -> Vec<(String, Option<bool>)> {
     for x in &s.scenario.contacts {
         out.push((format!("contacts {}", x.name), x.looks.draw));
     }
+    // rung AN.11 (2.0.0's item 4): a load's arrow
+    for (i, x) in s.scenario.loads.iter().enumerate() {
+        out.push((format!("loads[{i}]"), x.looks.draw));
+    }
     out
 }
 
@@ -154,6 +158,7 @@ fn each_kinds_draw_is_read_and_written_as_given() {
         ("forces catch", true),
         ("stops[0]", true),
         ("contacts touch", true),
+        ("loads[0]", true),
     ];
     let want: Vec<(String, Option<bool>)> = want
         .iter()
@@ -191,6 +196,8 @@ fn draw_is_refused_by_name() {
         (&["couplings", "0"][..], "{}", "true or false"),
         (&["pins", "0"][..], "null", "pins[0]"),
         (&["slots", "0"][..], "2", "true or false"),
+        (&["loads", "0"][..], "null", "loads[0]"),
+        (&["loads", "0"][..], "\"no\"", "true or false"),
         (
             &["cords", "0", "nodes", "0"][..],
             "true",
@@ -214,6 +221,41 @@ fn draw_is_refused_by_name() {
         assert!(e.contains(says), "{path:?} draw {value}: {e}");
         assert!(e.contains("draw"), "{path:?} draw {value}: {e}");
         println!("{path:?} draw {value}: {}", e.lines().next().unwrap_or(""));
+    }
+}
+
+/// A load's `color` (rung AN.11, 2.0.0's item 4): read as given (its arrow's
+/// colour), written back as given, and refused by name where it is not a
+/// `#rrggbb` colour, as every other element's `color` is.
+#[test]
+fn a_loads_colour_is_read_and_refused_by_name() {
+    let d = json::loads(&text(EVERY_DISPLAY)).unwrap();
+    let s = read(&d).unwrap();
+    assert_eq!(s.scenario.loads[0].looks.color.as_deref(), Some("#aa6600"));
+    assert_eq!(s.scenario.loads[0].looks.draw, Some(true));
+    let set = |value: &str| {
+        let mut d = d.clone();
+        let Json::Object(top) = &mut d else {
+            panic!("an object")
+        };
+        let (_, Json::Array(loads)) = top.iter_mut().find(|(k, _)| k == "loads").unwrap() else {
+            panic!("a loads list")
+        };
+        let Json::Object(kv) = &mut loads[0] else {
+            panic!("a load")
+        };
+        kv.retain(|(k, _)| k != "color");
+        kv.push(("color".into(), json::loads(value).unwrap()));
+        d
+    };
+    for bad in ["\"#aa660\"", "\"orange\"", "null", "3"] {
+        let e = read(&set(bad))
+            .err()
+            .unwrap_or_else(|| panic!("color {bad} read"))
+            .to_string();
+        assert!(e.contains("loads[0]"), "color {bad}: {e}");
+        assert!(e.contains("color"), "color {bad}: {e}");
+        println!("loads[0].color {bad}: {}", e.lines().next().unwrap_or(""));
     }
 }
 

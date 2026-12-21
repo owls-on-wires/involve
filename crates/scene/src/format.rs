@@ -2509,6 +2509,26 @@ pub const FIELDS: &[Field] = &[
         &["TABLE_TIME", "FORCE"],
         "The force (N, world frame) at time t (s), linear between rows.",
     ),
+    // rung AN.11 (2.0.0's item 4): how a load is drawn
+    f(
+        "loads[].color",
+        "string \"#rrggbb\"",
+        D("none (the loads' colour, the corner's gravity arrow's)"),
+        &[],
+        "The colour its arrow is drawn in: a `#` and six hexadecimal digits.  No solver, check \
+         or output reads it (rung AN.11, 2.0.0's item 4).",
+    ),
+    f(
+        "loads[].draw",
+        "boolean",
+        D("none (the viewer's default for its kind: docs/viewer.md, What the scene controls)"),
+        &[],
+        "Whether the viewer draws the load's arrow: at its point, along the force, its head on \
+         the point and its length the force's share of the run's largest load (every load's \
+         every row).  Left out, the viewer's default, drawn.  The View's symbols switch for \
+         the kind overrides it for a session, and the load's row in the Loads section hides \
+         it.  No solver, check or output reads it (rung AN.11, 2.0.0's item 4).",
+    ),
     // stops[]
     f("stops[].body_a", "string", R, &[], "One body."),
     f(
@@ -3359,7 +3379,7 @@ mod tests {
     /// rung's paths too): a cord's `width` on its first cord, a `wrap`'s
     /// `width` and `color` and a `drum`'s `length` and `color` on the
     /// rope's, and a stop's `depth` and `color` on its stop.
-    const LOOKS: [(&str, &str, &str); 11] = [
+    const LOOKS: [(&str, &str, &str); 13] = [
         ("cable", "width", "0.003"),
         // rung AN.8 (2.0.0's item 4): each kind's `draw`, both values among them
         ("cable", "draw", "true"),
@@ -3372,10 +3392,13 @@ mod tests {
         ("drum", "color", "\"#445566\""),
         ("stop", "depth", "0.002"),
         ("stop", "color", "\"#ff0000\""),
+        // rung AN.11 (2.0.0's item 4): a load's `draw` and `color`
+        ("load", "draw", "true"),
+        ("load", "color", "\"#aa6600\""),
     ];
 
     /// [`LOOKS`] put on the fixture's first cord, its first `wrap` and
-    /// `drum` nodes and its first stop (rung AH.3), `top` the fixture's
+    /// `drum` nodes and its first stop (rung AH.3) and load (rung AN.11), `top` the fixture's
     /// document and `text` its file.
     fn put_looks(top: &mut [(String, Json)], text: &str) {
         fn on(x: &mut Json, key: &str, value: &str) {
@@ -3410,6 +3433,7 @@ mod tests {
         for (what, key, value) in LOOKS {
             match what {
                 "stop" => on(&mut list(top, &["scenario", "stops"])[0], key, value),
+                "load" => on(&mut list(top, &["scenario", "loads"])[0], key, value),
                 "cable" => on(&mut list(top, &["tendons", "cables"])[0], key, value),
                 node => {
                     let cables = list(top, &["tendons", "cables"]);

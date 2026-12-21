@@ -2614,6 +2614,15 @@
                   "items": false,
                   "minItems": 4
                 }
+              },
+              "color": {
+                "description": "The colour its arrow is drawn in: a `#` and six hexadecimal digits.  No solver, check or output reads it (rung AN.11, 2.0.0's item 4). Left out: none (the loads' colour, the corner's gravity arrow's).",
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              "draw": {
+                "description": "Whether the viewer draws the load's arrow: at its point, along the force, its head on the point and its length the force's share of the run's largest load (every load's every row).  Left out, the viewer's default, drawn.  The View's symbols switch for the kind overrides it for a session, and the load's row in the Loads section hides it.  No solver, check or output reads it (rung AN.11, 2.0.0's item 4). Left out: none (the viewer's default for its kind: docs/viewer.md, What the scene controls).",
+                "type": "boolean"
               }
             },
             "required": [

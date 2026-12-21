@@ -469,6 +469,10 @@ pub struct Load {
     pub point: Option<[f64; 3]>,
     /// [[t, fx, fy, fz], ...] world (N), piecewise linear.
     pub force: Vec<[f64; 4]>,
+    /// How its arrow is drawn (rung AN.11, 2.0.0's item 4): its `draw`
+    /// and its `color` (the arrow's length is its force's share of the
+    /// run's largest load).  No solver, check or output reads it.
+    pub looks: crate::tendons::Looks,
 }
 
 /// Two faces that can meet (`Scenario.stops`): guide names on two bodies.

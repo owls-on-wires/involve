@@ -674,6 +674,10 @@ fn scenario(v: &Json, path: Path) -> Result<Scenario, SceneError> {
                     .into_iter()
                     .map(|r| [r[0], r[1], r[2], r[3]])
                     .collect(),
+                // rung AN.11 (2.0.0's item 4): how its arrow is drawn, its
+                // `draw` and `color` (a load's other keys are kept unread,
+                // as Python kept them, as a stop's are)
+                looks: looks_of(&l, &["color"])?,
             })
         })
         .collect::<Result<_, SceneError>>()?;
