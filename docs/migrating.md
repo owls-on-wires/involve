@@ -8,7 +8,7 @@ Involve 2.0.0 reads one scene format, the format 2.0, whose `involve_scene` is 1
 involve run: scene.json: involve_scene: expected the scene format's version 19 (versions 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 are an earlier format, which `involve migrate` rewrites); found 18; adjust: run `involve migrate scene.json`, which rewrites the scene as version 19 and says what it dropped and moved, then give the command the migrated scene
 ```
 
-`involve migrate scene.json` rewrites the scene in place (`-o OUT` writes it elsewhere; in an `.iscene` or an `.isim` the scene is rewritten and every other member kept), deterministically, and prints what it dropped and what it moved, a line a field (`involve help migrate`, `cli.md`).  Migrating a scene of version 19 changes nothing.  A run's scene (an `.isim`, the viewer's) of an earlier version is still read, migrated in memory.
+`involve migrate scene.json` rewrites the scene in place (`-o OUT` writes it elsewhere; in an `.iscene` or an `.isim` the scene is rewritten and every other member kept), deterministically, and prints what it dropped and what it moved, a line a field (`involve help migrate`, `cli.md`).  Migrating a scene of version 19 changes nothing of its meaning: it is read and written again, so its bytes may change (a field left at its default is written out, the writer's layout).  A run's scene (an `.isim`, the viewer's) of an earlier version is still read, migrated in memory.
 
 ## Where each field went
 

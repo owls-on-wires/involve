@@ -748,7 +748,9 @@ pub fn page() -> String {
          elsewhere; in an `.iscene` or an `.isim` the scene is rewritten and every other member \
          kept), deterministically, and prints what it \
          dropped and what it moved, a line a field (`involve help migrate`, `cli.md`).  \
-         Migrating a scene of version {FORMAT_VERSION} changes nothing.  A run's scene (an \
+         Migrating a scene of version {FORMAT_VERSION} changes nothing of its meaning: it is \
+         read and written again, so its bytes may change (a field left at its default is \
+         written out, the writer's layout).  A run's scene (an \
          `.isim`, the viewer's) of an earlier version is still read, migrated in memory.\n"
     );
     let _ = writeln!(o, "## Where each field went\n");
