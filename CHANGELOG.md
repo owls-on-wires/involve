@@ -698,6 +698,32 @@ two concentric circles, at the pitch radii the scene gives beside the
 ratio. "What the scene controls" (`docs/viewer.md`) now has one row for
 each coupling kind, 24 rows in all.
 
+### Loads drawn, and sheaves and barrels on meshed bodies (rung AN.11)
+
+A load has a drawing: an arrow at its point (the scene's `point`, or its
+body's centre of mass), along its force at the frame shown, its head on the
+point. Every arrow of a run is drawn against one length: the run's largest
+load (the largest |F| over every load's every row, the largest over the run)
+is 15 % of the scene's size, and every other arrow its force's share of
+that. `loads[]` gains `draw` and `color`, read only by the viewer; the
+arrows are in the loads' colour (the corner's gravity arrow's) or the
+scene's `color`. Each load has a row in a new Loads section of the
+Components view, after Stops, with show and hide (kept over a reload), the
+pointer on the row marking the arrow and on the arrow marking the row, and
+a tooltip saying where it is applied, its force there and its arrow's share.
+The View's Symbols section gains a switch for the loads. `/api/nodes` gains
+`loads=1` (each load's name by its place, its body, point and force table;
+with `display=1` its `color`, with `draw=1` its `draw`).
+
+A `wrap` or `drum` node that says `draw: true` on a body with a mesh or a
+shape is drawn over its part at the node's `width` or `length`, so a
+modelled drum shows its winding (the e2e's loads fixture, a meshed drum).
+
+`docs/viewer.md`'s "What the scene controls" gains a row for every element
+kind the format has: a body's mesh or shape and a drive (not drawn: it moves
+its body), each with no switch, and a load's arrow. A vitest holds the
+table to the schema's lists, `friction` and `acknowledged` excepted by name.
+
 ### The repository's moves
 
 One hand-edited copy of each scene, everything derived from it built
