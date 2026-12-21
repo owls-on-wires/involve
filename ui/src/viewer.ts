@@ -227,6 +227,14 @@ const GHOST_ORDER = 5;
  *  coil, 38 pixels, where it was drawn under it before (TWIST_ORDER's
  *  fault, J.7). */
 const STOP_ORDER = MARK_ORDER - 2;
+/** A load's arrow (rung AN.11): after the stops' blocks and before every
+ *  other part's lines, an order of its own.  With the stops' order the tie
+ *  went by the objects' ids, so a stop hidden and shown again by its row
+ *  (its lines laid after the arrow) drew its block over the magnet latch's
+ *  load arrow where the arrow was drawn over it before (item 20 of the
+ *  no-shift test, 1400 x 860, "let go": the picture changed, the arrows and
+ *  blocks the same; STOP_ORDER's fault, J.7's). */
+const LOAD_ORDER = STOP_ORDER + 0.5;
 // The section's range and centre (section.ts) are measured over the points
 // of what is drawn for each body; a mesh of more vertices than this is
 // sampled evenly down to it (the extent is then short of the true one by
@@ -4030,7 +4038,7 @@ export class Viewer {
     });
     if (pos.length) {
       this.ldLines = this.couplingLine(pos, COUPLING_PX, col);
-      this.ldLines.renderOrder = STOP_ORDER;
+      this.ldLines.renderOrder = LOAD_ORDER;
     }
     this.applyCordClip();
     this.needsRender = true;
