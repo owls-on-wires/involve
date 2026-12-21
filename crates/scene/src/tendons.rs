@@ -185,11 +185,13 @@ pub struct Tendons {
     /// The laws between two joint coordinates (rung Z.2, 1.16.0, the owner's
     /// ruling 6 (a)): none when the section has no `laws`.
     pub laws: Vec<TendonLaw>,
-    /// Each law's `draw` (rung AN.8, [`Looks::draw`]'s rule), index for
-    /// index with [`Tendons::laws`]: whether the viewer draws its profile and
-    /// its follower's point.  Beside the laws rather than in them, so a law
-    /// built in code (the step's own tests build one) needs no display field.
-    pub law_draws: Vec<Option<bool>>,
+    /// Each law's display fields, index for index with [`Tendons::laws`]:
+    /// its `draw` (rung AN.8, [`Looks::draw`]'s rule: whether the viewer
+    /// draws its profile and its follower's point) and its follower mark's
+    /// `size` (rung AN.10).  Beside the laws rather than in them, so a law
+    /// built in code (the step's own tests build one) needs no display
+    /// field.
+    pub law_looks: Vec<Looks>,
     /// The force laws between two points (rung AD.2, 1.20.0, the owner's
     /// ruling 1 (a): a list of its own, each entry a `kind`): none when the
     /// section has no `forces`.
@@ -325,8 +327,67 @@ pub struct TendonCoupling {
     /// Its dead band, in b's units (rad, or m on a slide), >= 0 (default 0).
     pub backlash: f64,
     /// How it is drawn (rung AH.3): its `face_width`, `teeth_a`, `teeth_b`,
-    /// `color`, and the pitch radii given beside a typed ratio.
+    /// `color`, and the pitch radii given beside a typed ratio; a rack's
+    /// line's or a worm's `length` (rung AN.10).
     pub looks: Looks,
+    /// What it is drawn as and where along its axes (rung AN.10, 2.0.0's
+    /// item 4): its `kind`, `z` and `point`.
+    pub place: CouplingPlace,
+}
+
+/// What a coupling is drawn as and where (rung AN.10, 2.0.0's item 4: a
+/// compound arbor's second gear drawn on its gear, a worm across its wheel,
+/// a belt's two spans).  No solver, check or output reads any of it, as no
+/// solver reads a [`Looks`]: the ratio rules the step, these the drawing.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CouplingPlace {
+    /// Its `kind`, `None` where the scene leaves it out: the viewer's rule
+    /// then draws a rack where a side is a slide, a gear pair on parallel
+    /// axes and pitch circles on crossed ones.
+    pub kind: Option<CouplingKind>,
+    /// Its gears' plane (m) along its first hinge's axis (`body_a`'s when a
+    /// hinge, else `body_b`'s) from that body's origin, if given.
+    pub z: Option<f64>,
+    /// A point of its gears' plane in `body_a`'s frame (m), if given: each
+    /// hinge's centre is drawn at its foot on that hinge's axis.
+    pub point: Option<[f64; 3]>,
+}
+
+/// A coupling's `kind` (rung AN.10), as it is drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CouplingKind {
+    /// Two pitch circles touching, on parallel axes.
+    Gear,
+    /// A pinion's pitch circle and a rack's pitch line (a hinge and a
+    /// slide).
+    Rack,
+    /// A worm (`body_a`) as a cylinder across its wheel's pitch circle, on
+    /// crossed axes.
+    Worm,
+    /// Two pitch cones meeting at their apex, on axes that meet.
+    Bevel,
+    /// Two pulleys and the belt's two spans between them, on parallel axes.
+    Belt,
+}
+
+/// [`CouplingKind`]'s words, in the format's order: what `kind` takes.
+pub const COUPLING_KINDS: [(&str, CouplingKind); 5] = [
+    ("gear", CouplingKind::Gear),
+    ("rack", CouplingKind::Rack),
+    ("worm", CouplingKind::Worm),
+    ("bevel", CouplingKind::Bevel),
+    ("belt", CouplingKind::Belt),
+];
+
+impl CouplingKind {
+    /// Its word in the scene ([`COUPLING_KINDS`]).
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        COUPLING_KINDS
+            .iter()
+            .find(|(_, k)| *k == self)
+            .map_or("gear", |(n, _)| n)
+    }
 }
 
 /// A law between two joint coordinates (rung Z.2, 1.16.0, goal-v1.16.0's
@@ -3186,7 +3247,8 @@ fn coupling(
             ));
         }
     }
-    let mut looks = looks_of(&o, &["face_width", "teeth_a", "teeth_b", "color"])?;
+    let place = coupling_place(&o, (ca, cb), pair)?;
+    let mut looks = looks_of(&o, &["face_width", "teeth_a", "teeth_b", "color", "length"])?;
     if matches!(ratio, CouplingRatio::Given(_)) {
         looks.pitch_radius_a = ra;
         looks.pitch_radius_b = rb;
@@ -3199,7 +3261,117 @@ fn coupling(
         efficiency,
         backlash,
         looks,
+        place,
     })
+}
+
+/// A coupling's drawing fields (rung AN.10, 2.0.0's item 4): its `kind`,
+/// `z`, `point` and `length`, each refused by name where nothing drawn reads
+/// it: a kind not one of [`COUPLING_KINDS`]; `rack` where neither side is a
+/// slide, another kind where one is, any kind on two slides (drawn as two
+/// lines, nothing to choose); `z` and `point` both, or either on two slides
+/// (no hinge to place a plane along); `length` off a rack (a hinge and a
+/// slide) or a worm.  `pair` names the two joints in the refusals.  The
+/// sizes' bounds are the validator's.
+fn coupling_place(
+    o: &Obj,
+    (ca, cb): (Coordinate, Coordinate),
+    pair: &str,
+) -> Result<CouplingPlace, SceneError> {
+    let words = || {
+        let w: Vec<String> = COUPLING_KINDS
+            .iter()
+            .map(|(n, _)| format!("{n:?}"))
+            .collect();
+        format!("one of {}", w.join(", "))
+    };
+    let kind = match o.strict("kind")? {
+        None => None,
+        Some(v) => match v
+            .as_str()
+            .and_then(|n| COUPLING_KINDS.iter().find(|(w, _)| *w == n))
+        {
+            Some((_, k)) => Some(*k),
+            None => {
+                return Err(
+                    SceneError::value(&o.at("kind"), v, words()).adjusted(format!(
+                        "set `kind` to {}, or remove it for the viewer's rule",
+                        words()
+                    )),
+                );
+            }
+        },
+    };
+    let slides = usize::from(ca == Coordinate::Travel) + usize::from(cb == Coordinate::Travel);
+    if let Some(k) = kind {
+        let refuse = |expected: &str, adjust: &str| {
+            Err(SceneError::new(
+                &o.at("kind"),
+                format!("{:?}, on {pair}", k.name()),
+                expected.to_string(),
+                adjust.to_string(),
+            ))
+        };
+        match (slides, k) {
+            (2, _) => {
+                return refuse(
+                    "no kind on two slides (a coupling of two slides is drawn as their two \
+                     lines)",
+                    "remove `kind`",
+                );
+            }
+            (1, k) if k != CouplingKind::Rack => {
+                return refuse(
+                    "\"rack\" on a hinge and a slide (a rack and its pinion)",
+                    "set `kind` to \"rack\", or remove it (a hinge and a slide is drawn as one)",
+                );
+            }
+            (0, CouplingKind::Rack) => {
+                return refuse(
+                    "a rack on a hinge and a slide: two hinges are a gear, a worm, a bevel or \
+                     a belt",
+                    "set `kind` to \"gear\", \"worm\", \"bevel\" or \"belt\", or remove it",
+                );
+            }
+            _ => {}
+        }
+    }
+    let z = o.f64_strict("z")?;
+    let point = match o.strict("point")? {
+        None => None,
+        Some(_) => Some(o.vec3("point")?),
+    };
+    if z.is_some() && point.is_some() {
+        return Err(SceneError::new(
+            &o.at("point"),
+            "a point beside `z`",
+            "the gears' plane by `z` or by `point`, not both",
+            "remove `point` or `z`",
+        ));
+    }
+    if slides == 2
+        && let Some(key) = [("z", z.is_some()), ("point", point.is_some())]
+            .into_iter()
+            .find_map(|(k, given)| given.then_some(k))
+    {
+        return Err(SceneError::new(
+            &o.at(key),
+            format!("`{key}`, on two slides"),
+            "a gears' plane on a coupling with a hinge (two slides have no axis to place it \
+             along)",
+            format!("remove `{key}`"),
+        ));
+    }
+    let drawn_long = slides == 1 || kind == Some(CouplingKind::Worm);
+    if !drawn_long && let Some(x) = o.get("length") {
+        return Err(SceneError::new(
+            &o.at("length"),
+            format!("{}, on {pair}", x.brief()),
+            "a length on a rack (its line) or a worm (its cylinder) only",
+            "remove `length`, or set `kind` to \"worm\" on a worm and its wheel",
+        ));
+    }
+    Ok(CouplingPlace { kind, z, point })
 }
 
 /// Refuses the first coupling that closes a cycle of couplings (rung U.2):
@@ -3362,7 +3534,8 @@ fn slot(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonSlot, SceneError>
             "the slot's line direction in body_b's frame",
         )?,
         axis: loop_direction(&o, "axis", "the slot's axis in body_b's frame")?,
-        looks: looks_of(&o, &["diameter"])?,
+        // rung AN.10: its drawn line's `length`
+        looks: looks_of(&o, &["diameter", "length"])?,
     })
 }
 
@@ -3432,7 +3605,7 @@ fn law(
     path: Path,
     all: &[Body],
     drives: &[Drive],
-) -> Result<(TendonLaw, Option<bool>), SceneError> {
+) -> Result<(TendonLaw, Looks), SceneError> {
     let o = Obj::of(
         v,
         path,
@@ -3643,13 +3816,14 @@ fn law(
         point,
         mu,
     };
-    // rung AN.8: its `draw`, kept beside the law (Tendons::law_draws)
-    Ok((law, o.bool_strict("draw")?))
+    // rung AN.8: its `draw`, and rung AN.10 its mark's `size`, kept beside the law
+    // (Tendons::law_looks)
+    Ok((law, looks_of(&o, &["size"])?))
 }
 
 /// The laws (rung Z.2, 1.16.0): each read, its name one of its own (a later
 /// rung's outputs and events name a law by it).
-type Laws = (Vec<TendonLaw>, Vec<Option<bool>>);
+type Laws = (Vec<TendonLaw>, Vec<Looks>);
 
 fn laws(o: &Obj, all: &[Body], drives: &[Drive]) -> Result<Laws, SceneError> {
     let (laws, draws): Laws = o
@@ -3925,6 +4099,21 @@ fn force(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonForce, SceneErro
             }
         }
     };
+    // rung AN.10: a damper's barrel `length`, a damper's alone (a magnet's faces sit at its
+    // two points and a bumper's pad at its free length: nothing else of theirs is a length)
+    if kind != FORCE_KINDS[1]
+        && let Some(x) = o.get("length")
+    {
+        return Err(SceneError::new(
+            &o.at("length"),
+            format!("{}, on a {kind}", x.brief()),
+            format!(
+                "no length on a {kind}: a damper's barrel's alone (a magnet's faces are drawn at \
+                 its two points, a bumper's pad at its free length)"
+            ),
+            "remove `length`, or set `kind` to \"damper\"",
+        ));
+    }
     Ok(TendonForce {
         name,
         body_a,
@@ -3932,7 +4121,7 @@ fn force(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonForce, SceneErro
         body_b,
         point_b,
         law,
-        looks: looks_of(&o, &["size", "color"])?,
+        looks: looks_of(&o, &["size", "length", "color"])?,
     })
 }
 
@@ -4109,7 +4298,7 @@ pub fn parse_tendons(
         }
     };
     // the laws (rung Z.2, 1.16.0), read after the settings
-    let (laws, law_draws) = laws(&o, all, drives)?;
+    let (laws, law_looks) = laws(&o, all, drives)?;
     Ok(Tendons {
         cables,
         joints,
@@ -4119,7 +4308,7 @@ pub fn parse_tendons(
         pins,
         slots,
         laws,
-        law_draws,
+        law_looks,
         forces: forces(&o, bodies)?,
         settings,
     })

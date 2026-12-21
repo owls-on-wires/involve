@@ -2159,7 +2159,7 @@ pub fn with_draws(j: &mut Json, sc: &Scene, cap: usize) -> Result<(), (String, T
                     .and_then(|x| x.looks.draw),
                 "laws" => td.and_then(|t| {
                     let k = t.laws.iter().position(|x| x.name == name)?;
-                    t.law_draws.get(k).copied().flatten()
+                    t.law_looks.get(k).and_then(|l| l.draw)
                 }),
                 "forces" => td
                     .and_then(|t| t.forces.iter().find(|x| x.name == name))

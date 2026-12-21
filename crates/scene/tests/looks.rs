@@ -604,7 +604,8 @@ fn a_display_field_on_the_wrong_element_is_refused_by_name() {
         (&["couplings", "0"][..], "depth"),
         (&["pins", "0"][..], "color"),
         (&["forces", "0"][..], "width"),
-        (&["contacts", "0"][..], "size"),
+        // a contact's `size` is its mark's since rung AN.10: its `depth` is a stop's
+        (&["contacts", "0"][..], "depth"),
     ] {
         let scene = match path[0] {
             "couplings" => TRAIN,

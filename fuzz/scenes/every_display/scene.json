@@ -1062,7 +1062,10 @@
    "name": "rack",
    "body_a": "Arm",
    "body_b": "Slider",
-   "pitch_radius_a": 0.01
+   "pitch_radius_a": 0.01,
+   "kind": "rack",
+   "length": 0.08,
+   "z": 0.002
   },
   {
    "name": "mesh",
@@ -1074,7 +1077,8 @@
    "teeth_a": 12,
    "teeth_b": 36,
    "color": "#aa5500",
-   "draw": false
+   "draw": false,
+   "kind": "gear"
   },
   {
    "name": "drive",
@@ -1084,7 +1088,14 @@
    "efficiency": 0.9,
    "backlash": 0.001,
    "pitch_radius_a": 0.012,
-   "pitch_radius_b": 0.024
+   "pitch_radius_b": 0.024,
+   "kind": "worm",
+   "length": 0.03,
+   "point": [
+    0.0,
+    0.001,
+    0.0
+   ]
   }
  ],
  "pins": [
@@ -1137,7 +1148,8 @@
     0.0
    ],
    "diameter": 0.003,
-   "draw": false
+   "draw": false,
+   "length": 0.05
   }
  ],
  "laws": [
@@ -1167,7 +1179,8 @@
     0.01
    ],
    "mu": 0.1,
-   "draw": false
+   "draw": false,
+   "size": 0.003
   },
   {
    "name": "click",
@@ -1280,7 +1293,8 @@
     0,
     1
    ],
-   "damping": 0.5
+   "damping": 0.5,
+   "length": 0.4
   },
   {
    "name": "stop",
@@ -1344,7 +1358,8 @@
    "guide_b": "plate",
    "mu": 0.2,
    "color": "#00aa00",
-   "draw": true
+   "draw": true,
+   "size": 0.004
   }
  ],
  "scenario": {

@@ -1,0 +1,279 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed"
+  },
+  {
+   "name": "Pinion",
+   "kind": "hinge",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "mass": 0.01
+  },
+  {
+   "name": "Wheel",
+   "kind": "hinge",
+   "position": [
+    0.05,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "mass": 0.03
+  },
+  {
+   "name": "Worm",
+   "kind": "hinge",
+   "position": [
+    0.05,
+    0.04,
+    0
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "mass": 0.01
+  },
+  {
+   "name": "Rack",
+   "kind": "slide",
+   "position": [
+    0,
+    0.02,
+    0
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "mass": 0.02
+  },
+  {
+   "name": "Follower",
+   "kind": "slide",
+   "position": [
+    0,
+    -0.05,
+    0
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "mass": 0.02
+  },
+  {
+   "name": "Pin",
+   "kind": "slide",
+   "position": [
+    0,
+    0,
+    0.1
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "mass": 0.01,
+   "guides": [
+    {
+     "kind": "cylinder",
+     "name": "pin",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "radius": 0.0025,
+     "z0": -0.003,
+     "z1": 0.003
+    }
+   ]
+  },
+  {
+   "name": "Eye",
+   "kind": "slide",
+   "position": [
+    -0.0005,
+    0,
+    0.1
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "mass": 0.005,
+   "guides": [
+    {
+     "kind": "bore",
+     "name": "slot",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "radius": 0.003,
+     "z0": -0.003,
+     "z1": 0.003
+    }
+   ]
+  }
+ ],
+ "couplings": [
+  {
+   "name": "mesh",
+   "body_a": "Pinion",
+   "body_b": "Wheel",
+   "ratio": -0.5
+  },
+  {
+   "name": "worm",
+   "body_a": "Worm",
+   "body_b": "Wheel",
+   "ratio": 0.05
+  },
+  {
+   "name": "rack",
+   "body_a": "Pinion",
+   "body_b": "Rack",
+   "pitch_radius_a": 0.02
+  }
+ ],
+ "slots": [
+  {
+   "name": "guide",
+   "body_a": "Rack",
+   "point_a": [
+    0,
+    0,
+    0
+   ],
+   "body_b": "Wheel",
+   "line_point": [
+    -0.05,
+    0.02,
+    0
+   ],
+   "line_dir": [
+    1,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  }
+ ],
+ "laws": [
+  {
+   "name": "lift",
+   "body_a": "Pinion",
+   "body_b": "Follower",
+   "sense": ">=",
+   "profile": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0.01
+    ]
+   ],
+   "point": [
+    0,
+    0,
+    0
+   ]
+  }
+ ],
+ "forces": [
+  {
+   "name": "air",
+   "kind": "damper",
+   "body_a": "Follower",
+   "point_a": [
+    0,
+    0,
+    0
+   ],
+   "point_b": [
+    0,
+    -0.1,
+    0
+   ],
+   "damping": 0.5
+  },
+  {
+   "name": "pad",
+   "kind": "bumper",
+   "body_a": "Follower",
+   "point_a": [
+    0,
+    0,
+    0
+   ],
+   "point_b": [
+    0,
+    -0.2,
+    0
+   ],
+   "stiffness": 100
+  }
+ ],
+ "contacts": [
+  {
+   "name": "touch",
+   "body_a": "Pin",
+   "guide_a": "pin",
+   "body_b": "Eye",
+   "guide_b": "slot",
+   "size": 0.004
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 0.1,
+  "output_rate": 100
+ },
+ "solver": {
+  "step": 0.001
+ },
+ "mesh_deflection": 1e-06
+}

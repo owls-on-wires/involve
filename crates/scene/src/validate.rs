@@ -665,6 +665,13 @@ pub const RULES: &[&str] = &[
      `rod` on a strut or a damper only, each > 0 (`length` and `width` held to \
      DISPLAY_LENGTH, `rod` to DIAMETER) and the `rod` under the `diameter` when both are \
      given;",
+    // rung AN.10 (2.0.0's item 4): sizes from the scene
+    "a coupling's `kind`, when given, is `\"gear\"`, `\"rack\"`, `\"worm\"`, `\"bevel\"` \
+     or `\"belt\"`: `\"rack\"` on a hinge and a slide and only there, none on two slides; its \
+     gears' plane is given by `z` (held to LENGTH) or by `point` (each component held to \
+     LENGTH), not both, and neither on two slides; its `length` is a rack's (a hinge and a \
+     slide) or a worm's only; a slot's `length`, a contact's and a law's `size` and a \
+     damper's `length` (a force law's of kind `damper` only) are held to DISPLAY_LENGTH;",
     // rung U.2 (1.12.0)
     "a coupling's `body_a` and `body_b` are two bodies of the scene, each a `hinge`, a \
      `driven` hinge or a `slide` (not `fixed`), whose joints are on one parent (both on the \
@@ -1999,6 +2006,10 @@ impl Scene {
         for (i, x) in t.forces.iter().enumerate() {
             one(&tp.key("forces").item(i, Some(&x.name)), &x.looks)?;
         }
+        // rung AN.10: a law's mark's `size` (and AN.8's `draw`, which has no bound)
+        for (i, (x, l)) in t.laws.iter().zip(&t.law_looks).enumerate() {
+            one(&tp.key("laws").item(i, Some(&x.name)), l)?;
+        }
         Ok(())
     }
 
@@ -2129,6 +2140,11 @@ impl Scene {
                 }
             }
             check(&p.key("backlash"), x.backlash, &BACKLASH)?;
+            // rung AN.10: its gears' plane, a place in the scene as a load's point is
+            check_opt(&p.key("z"), x.place.z, &LENGTH)?;
+            if let Some(c) = x.place.point {
+                check_each(&p.key("point"), &c, &LENGTH)?;
+            }
         }
         Ok(())
     }

@@ -2068,6 +2068,48 @@ pub const FIELDS: &[Field] = &[
          (the part shows the gear).  The View's symbols switch for the kind overrides it for a \
          session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4).",
     ),
+    // rung AN.10 (2.0.0's item 4): what it is drawn as, where, and a rack's or a worm's length
+    f(
+        "couplings[].kind",
+        "\"gear\", \"rack\", \"worm\", \"bevel\" or \"belt\"",
+        D("none (the viewer's rule: a rack on a hinge and a slide, a gear pair on parallel axes)"),
+        &[],
+        "What the viewer draws it as: `\"gear\"` (two pitch circles touching, their teeth and \
+         faces where given), `\"rack\"` (a pinion's pitch circle and the rack's pitch line, on a \
+         hinge and a slide and only there), `\"worm\"` (`body_a` a cylinder of its pitch radius \
+         along its axis, `length` long, across the wheel's pitch circle), `\"bevel\"` (two pitch \
+         cones meeting at the apex where the axes meet) or `\"belt\"` (two pulleys at their \
+         pitch radii and the belt's two spans tangent to both, crossed where the ratio reverses \
+         the turn).  Refused on two slides.  No solver, check or output reads it (rung AN.10, \
+         2.0.0's item 4): the ratio rules the step.",
+    ),
+    f(
+        "couplings[].z",
+        "number (m)",
+        D("none (the plane through `body_b`'s origin)"),
+        &["LENGTH"],
+        "Where its gears are drawn along its first hinge's axis (`body_a`'s when a hinge, else \
+         `body_b`'s), from that body's origin; the other hinge's gear in the same plane (a \
+         compound arbor's second gear on its gear).  Not with `point`; refused on two slides.  \
+         No solver, check or output reads it (rung AN.10, 2.0.0's item 4).",
+    ),
+    f(
+        "couplings[].point",
+        "[x, y, z] (m)",
+        D("none (the plane through `body_b`'s origin)"),
+        &["LENGTH"],
+        "A point of its gears' plane in `body_a`'s frame: each hinge's gear is drawn about its \
+         foot on that hinge's axis.  Not with `z`; refused on two slides.  No solver, check or \
+         output reads it (rung AN.10, 2.0.0's item 4).",
+    ),
+    f(
+        "couplings[].length",
+        "number (m)",
+        D("none (the viewer's rule: a rack one turn of its pinion, a worm 1.5 wheel radii)"),
+        &["DISPLAY_LENGTH"],
+        "A rack's drawn pitch line, centred on its pinion, or a worm's drawn cylinder; refused \
+         on any other kind.  No solver, check or output reads it (rung AN.10, 2.0.0's item 4).",
+    ),
     // pins[] and slots[] (rung W.2, 1.13.0): the reader checks the form (the
     // bodies of the scene and two, a direction not zero, a name once); the validator each body's
     // chain, the points meeting at the pose (PIN_GAP) and the count (PINS), after the ranges
@@ -2196,6 +2238,15 @@ pub const FIELDS: &[Field] = &[
         "The riding pin's drawn diameter.  No solver, check or output reads it (rung AH.3, \
          1.23.0).",
     ),
+    // rung AN.10 (2.0.0's item 4)
+    f(
+        "slots[].length",
+        "number (m)",
+        D("none (the viewer's rule: half the scene's size)"),
+        &["DISPLAY_LENGTH"],
+        "The slot's drawn line, centred on the riding point's place at the lay.  No solver, \
+         check or output reads it (rung AN.10, 2.0.0's item 4).",
+    ),
     // rung AN.8 (2.0.0's item 4): whether the viewer draws it
     f(
         "slots[].draw",
@@ -2292,6 +2343,15 @@ pub const FIELDS: &[Field] = &[
          `body_a` with no mesh or shape and not on one with either (the cam's part shows it).  \
          The View's symbols switch for the kind overrides it for a session.  No solver, check or \
          output reads it (rung AN.8, 2.0.0's item 4).",
+    ),
+    // rung AN.10 (2.0.0's item 4)
+    f(
+        "laws[].size",
+        "number (m)",
+        D("none (the viewer's rule: 2 % of the scene's size)"),
+        &["DISPLAY_LENGTH"],
+        "The diameter of its follower's point's drawn mark.  No solver, check or output reads \
+         it (rung AN.10, 2.0.0's item 4).",
     ),
     // forces[] (rung AD.2, 1.20.0): the reader checks the form (the kind, a field of
     // another kind, a magnet's F0 or table, F0 and g0 > 0, a damper's damping > 0, a bumper's
@@ -2402,6 +2462,15 @@ pub const FIELDS: &[Field] = &[
         &["DISPLAY_LENGTH"],
         "Its glyph's size across its line: a magnet's faces, a damper's or a bumper's barrel.  No \
          solver, check or output reads it (rung AH.3, 1.23.0).",
+    ),
+    // rung AN.10 (2.0.0's item 4)
+    f(
+        "forces[].length",
+        "number (m)",
+        D("none (the viewer's rule: half the length at the lay)"),
+        &["DISPLAY_LENGTH"],
+        "A damper's drawn barrel along its line, from `point_a`; refused on a magnet or a \
+         bumper.  No solver, check or output reads it (rung AN.10, 2.0.0's item 4).",
     ),
     f(
         "forces[].color",
@@ -2540,6 +2609,15 @@ pub const FIELDS: &[Field] = &[
         &[],
         "The colour its mark is drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  \
          No solver, check or output reads it.",
+    ),
+    // rung AN.10 (2.0.0's item 4)
+    f(
+        "contacts[].size",
+        "number (m)",
+        D("none (the viewer's rule: 2 % of the scene's size)"),
+        &["DISPLAY_LENGTH"],
+        "The diameter of its drawn mark at its largest force (its area in proportion to the \
+         force).  No solver, check or output reads it (rung AN.10, 2.0.0's item 4).",
     ),
     // rung AN.8 (2.0.0's item 4): whether the viewer draws it
     f(
@@ -3077,12 +3155,14 @@ mod tests {
     /// arm's pitch radius, a mesh between the two hinges by both radii, and
     /// a ratio from the arm to the pinion with every optional field given.
     const COUPLINGS: &str = r##"[
-        {"name": "rack", "body_a": "Arm", "body_b": "Slider", "pitch_radius_a": 0.01},
+        {"name": "rack", "body_a": "Arm", "body_b": "Slider", "pitch_radius_a": 0.01,
+         "kind": "rack", "length": 0.08, "z": 0.002},
         {"name": "mesh", "body_a": "Pinion", "body_b": "Wheel", "pitch_radius_a": 0.006,
          "pitch_radius_b": 0.018, "face_width": 0.004, "teeth_a": 12, "teeth_b": 36,
-         "color": "#aa5500", "draw": false},
+         "color": "#aa5500", "draw": false, "kind": "gear"},
         {"name": "drive", "body_a": "Arm", "body_b": "Pinion", "ratio": -2, "efficiency": 0.9,
-         "backlash": 0.001, "pitch_radius_a": 0.012, "pitch_radius_b": 0.024}
+         "backlash": 0.001, "pitch_radius_a": 0.012, "pitch_radius_b": 0.024, "kind": "worm",
+         "length": 0.03, "point": [0.0, 0.001, 0.0]}
     ]"##;
     /// The two hinges [`COUPLINGS`] meshes, on the world as the arm is.
     const COUPLED_BODIES: &str = r#"[
@@ -3105,7 +3185,7 @@ mod tests {
     const SLOTS: &str = r#"[
         {"name": "slot", "body_a": "Slider", "point_a": [0.0, 0.0, 0.0], "body_b": "Arm",
          "line_point": [-0.1, 0.0, 0.0], "line_dir": [0.0, 0.0, 1.0], "axis": [0.0, 1.0, 0.0],
-         "diameter": 0.003, "draw": false}
+         "diameter": 0.003, "draw": false, "length": 0.05}
     ]"#;
 
     /// The screw and the joint springs of rung X.2 (1.14.0), spliced into
@@ -3132,7 +3212,7 @@ mod tests {
     /// plate, a point on a face, every contact field given.
     const CONTACTS: &str = r##"[
         {"name": "touch", "body_a": "Slider", "guide_a": "stop_face", "body_b": "Frame",
-         "guide_b": "plate", "mu": 0.2, "color": "#00aa00", "draw": true}
+         "guide_b": "plate", "mu": 0.2, "color": "#00aa00", "draw": true, "size": 0.004}
     ]"##;
 
     /// A joint's pin (rung AA.2, 1.17.0), spliced into the fixture's
@@ -3173,7 +3253,7 @@ mod tests {
     const LAWS: &str = r#"[
         {"name": "lift", "body_a": "Pinion", "body_b": "Slider", "sense": ">=",
          "profile": [[0.0, 0.0], [0.5, 0.004], [1.0, 0.01]], "interp": "spline",
-         "point": [0.0, 0.0, 0.01], "mu": 0.1, "draw": false},
+         "point": [0.0, 0.0, 0.01], "mu": 0.1, "draw": false, "size": 0.003},
         {"name": "click", "body_a": "Pinion", "body_b": "Wheel", "sense": "<=",
          "profile": [[0.0, 0.0], [0.5, 0.2], [0.52, 0.0]], "period": 0.52}
     ]"#;
@@ -3267,7 +3347,7 @@ mod tests {
         {"name": "pad", "kind": "bumper", "body_a": "Slider", "point_a": [0, 0, 0],
          "point_b": [0, 0, -0.011], "stiffness": 1000, "damping": 20, "rest_length": 0.01},
         {"name": "air", "kind": "damper", "body_a": "Slider", "point_a": [0, 0, 0],
-         "body_b": "Pinion", "point_b": [0, 0, 1], "damping": 0.5},
+         "body_b": "Pinion", "point_b": [0, 0, 1], "damping": 0.5, "length": 0.4},
         {"name": "stop", "kind": "bumper", "body_a": "Slider", "point_a": [0, 0, 0],
          "point_b": [0, 0, 0.02], "stiffness": 500, "preload": 0.5}
     ]"##;
@@ -3799,7 +3879,11 @@ mod tests {
                 "teeth_a",
                 "teeth_b",
                 "color",
-                "draw"
+                "draw",
+                "kind",
+                "z",
+                "point",
+                "length"
             ]
         );
         let at = page
@@ -3842,6 +3926,7 @@ mod tests {
                     "line_dir",
                     "axis",
                     "diameter",
+                    "length",
                     "draw",
                 ][..],
             ),
@@ -3928,7 +4013,7 @@ mod tests {
         assert_eq!(
             fields,
             [
-                "name", "body_a", "guide_a", "body_b", "guide_b", "mu", "color", "draw"
+                "name", "body_a", "guide_a", "body_b", "guide_b", "mu", "color", "size", "draw"
             ]
         );
         let at = page
@@ -3980,7 +4065,7 @@ mod tests {
             fields,
             [
                 "name", "body_a", "body_b", "profile", "sense", "period", "interp", "point", "mu",
-                "draw"
+                "draw", "size"
             ]
         );
         let at = page
@@ -4212,6 +4297,7 @@ mod tests {
                 "rest_length",
                 "preload",
                 "size",
+                "length",
                 "color",
                 "draw"
             ]

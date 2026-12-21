@@ -2057,6 +2057,39 @@
               "draw": {
                 "description": "Whether the viewer draws its pitch circles (or a rack's line); left out, the viewer's default: each side drawn on a body with no mesh or shape, not drawn on one with either (the part shows the gear).  The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). Left out: none (the viewer's default for its kind: docs/viewer.md, What the scene controls).",
                 "type": "boolean"
+              },
+              "kind": {
+                "description": "What the viewer draws it as: `\"gear\"` (two pitch circles touching, their teeth and faces where given), `\"rack\"` (a pinion's pitch circle and the rack's pitch line, on a hinge and a slide and only there), `\"worm\"` (`body_a` a cylinder of its pitch radius along its axis, `length` long, across the wheel's pitch circle), `\"bevel\"` (two pitch cones meeting at the apex where the axes meet) or `\"belt\"` (two pulleys at their pitch radii and the belt's two spans tangent to both, crossed where the ratio reverses the turn).  Refused on two slides.  No solver, check or output reads it (rung AN.10, 2.0.0's item 4): the ratio rules the step. Left out: none (the viewer's rule: a rack on a hinge and a slide, a gear pair on parallel axes).",
+                "enum": [
+                  "gear",
+                  "rack",
+                  "worm",
+                  "bevel",
+                  "belt"
+                ]
+              },
+              "z": {
+                "description": "Where its gears are drawn along its first hinge's axis (`body_a`'s when a hinge, else `body_b`'s), from that body's origin; the other hinge's gear in the same plane (a compound arbor's second gear on its gear).  Not with `point`; refused on two slides.  No solver, check or output reads it (rung AN.10, 2.0.0's item 4). Left out: none (the plane through `body_b`'s origin). Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
+                "type": "number",
+                "minimum": -1000.0,
+                "maximum": 1000.0
+              },
+              "point": {
+                "description": "A point of its gears' plane in `body_a`'s frame: each hinge's gear is drawn about its foot on that hinge's axis.  Not with `z`; refused on two slides.  No solver, check or output reads it (rung AN.10, 2.0.0's item 4). Left out: none (the plane through `body_b`'s origin). Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -1000.0,
+                  "maximum": 1000.0
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "length": {
+                "description": "A rack's drawn pitch line, centred on its pinion, or a worm's drawn cylinder; refused on any other kind.  No solver, check or output reads it (rung AN.10, 2.0.0's item 4). Left out: none (the viewer's rule: a rack one turn of its pinion, a worm 1.5 wheel radii). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
+                "type": "number",
+                "minimum": 1e-06,
+                "maximum": 1000.0
               }
             },
             "required": [
@@ -2233,6 +2266,12 @@
                 "minimum": 1e-06,
                 "maximum": 1000.0
               },
+              "length": {
+                "description": "The slot's drawn line, centred on the riding point's place at the lay.  No solver, check or output reads it (rung AN.10, 2.0.0's item 4). Left out: none (the viewer's rule: half the scene's size). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
+                "type": "number",
+                "minimum": 1e-06,
+                "maximum": 1000.0
+              },
               "draw": {
                 "description": "Whether the viewer draws the slot's line and its pin; left out, the viewer's default, drawn.  The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). Left out: none (the viewer's default for its kind: docs/viewer.md, What the scene controls).",
                 "type": "boolean"
@@ -2337,6 +2376,12 @@
               "draw": {
                 "description": "Whether the viewer draws the law: `false` hides its profile and its follower's point.  Left out, the viewer's default: the follower's point drawn, the profile drawn on a `body_a` with no mesh or shape and not on one with either (the cam's part shows it).  The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). Left out: none (the viewer's default for its kind: docs/viewer.md, What the scene controls).",
                 "type": "boolean"
+              },
+              "size": {
+                "description": "The diameter of its follower's point's drawn mark.  No solver, check or output reads it (rung AN.10, 2.0.0's item 4). Left out: none (the viewer's rule: 2 % of the scene's size). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
+                "type": "number",
+                "minimum": 1e-06,
+                "maximum": 1000.0
               }
             },
             "required": [
@@ -2471,6 +2516,12 @@
               },
               "size": {
                 "description": "Its glyph's size across its line: a magnet's faces, a damper's or a bumper's barrel.  No solver, check or output reads it (rung AH.3, 1.23.0). Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
+                "type": "number",
+                "minimum": 1e-06,
+                "maximum": 1000.0
+              },
+              "length": {
+                "description": "A damper's drawn barrel along its line, from `point_a`; refused on a magnet or a bumper.  No solver, check or output reads it (rung AN.10, 2.0.0's item 4). Left out: none (the viewer's rule: half the length at the lay). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
                 "type": "number",
                 "minimum": 1e-06,
                 "maximum": 1000.0
@@ -2672,6 +2723,12 @@
                 "description": "The colour its mark is drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  No solver, check or output reads it. Left out: none (the viewer's rule colours it).",
                 "type": "string",
                 "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              "size": {
+                "description": "The diameter of its drawn mark at its largest force (its area in proportion to the force).  No solver, check or output reads it (rung AN.10, 2.0.0's item 4). Left out: none (the viewer's rule: 2 % of the scene's size). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
+                "type": "number",
+                "minimum": 1e-06,
+                "maximum": 1000.0
               },
               "draw": {
                 "description": "Whether the viewer draws the contact's mark; left out, the viewer's default, drawn (it carries the run's force).  The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). Left out: none (the viewer's default for its kind: docs/viewer.md, What the scene controls).",

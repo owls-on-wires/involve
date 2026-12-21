@@ -113,9 +113,9 @@ fn draws(s: &Scene) -> Vec<(String, Option<bool>)> {
     for x in &t.slots {
         out.push((format!("slots {}", x.name), x.looks.draw));
     }
-    assert_eq!(t.laws.len(), t.law_draws.len(), "a draw for each law");
-    for (x, d) in t.laws.iter().zip(&t.law_draws) {
-        out.push((format!("laws {}", x.name), *d));
+    assert_eq!(t.laws.len(), t.law_looks.len(), "a draw for each law");
+    for (x, d) in t.laws.iter().zip(&t.law_looks) {
+        out.push((format!("laws {}", x.name), d.draw));
     }
     for x in &t.forces {
         out.push((format!("forces {}", x.name), x.looks.draw));

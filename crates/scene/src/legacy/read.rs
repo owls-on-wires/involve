@@ -740,7 +740,8 @@ fn contacts(o: &Obj) -> Result<Vec<Contact>, SceneError> {
                 body_b: c.string("body_b")?,
                 guide_b: c.string("guide_b")?,
                 mu: c.f64_strict("mu")?,
-                looks: looks_of(&c, &["color"])?,
+                // rung AN.10: its mark's `size`
+                looks: looks_of(&c, &["color", "size"])?,
             })
         })
         .collect::<Result<_, SceneError>>()?;

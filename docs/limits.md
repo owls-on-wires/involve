@@ -12,7 +12,7 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 
 | Name | Bounds | Fields |
 |---|---|---|
-| LENGTH | a coordinate >= -1000 and <= 1000 m (each component) | `bodies[].position`, `bodies[].com`, `bodies[].point`, `bodies[].shape.offset.position`, `cords[].nodes[].point`, `cords[].nodes[].pitch`, `cords[].nodes[].z`, `springs[].point_a`, `springs[].point_b`, `springs[].rest`, `springs[].rest_length`, `springs[].min_length`, `springs[].max_length`, `springs[].max_deflection`, `pins[].point_a`, `pins[].point_b`, `slots[].point_a`, `slots[].line_point`, `laws[].profile`, `laws[].point`, `forces[].point_a`, `forces[].point_b`, `forces[].table`, `forces[].rest_length`, `loads[].point` |
+| LENGTH | a coordinate >= -1000 and <= 1000 m (each component) | `bodies[].position`, `bodies[].com`, `bodies[].point`, `bodies[].shape.offset.position`, `cords[].nodes[].point`, `cords[].nodes[].pitch`, `cords[].nodes[].z`, `springs[].point_a`, `springs[].point_b`, `springs[].rest`, `springs[].rest_length`, `springs[].min_length`, `springs[].max_length`, `springs[].max_deflection`, `couplings[].z`, `couplings[].point`, `pins[].point_a`, `pins[].point_b`, `slots[].point_a`, `slots[].line_point`, `laws[].profile`, `laws[].point`, `forces[].point_a`, `forces[].point_b`, `forces[].table`, `forces[].rest_length`, `loads[].point` |
 | MASS | a mass >= 1e-6 and <= 10000 kg | `bodies[].mass` |
 | DENSITY | a density >= 1 and <= 1e5 kg/m^3 | bounds no field since 2.0.0; kept for readers of `involve limits` |
 | INERTIA | an inertia's diagonal >= 1e-15 and <= 10000 kg m^2 | `bodies[].inertia` |
@@ -78,7 +78,7 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 | MAGNET_FORCE | a magnet's force >= 0 and <= 1e5 N | `forces[].F0`, `forces[].table` |
 | MAGNET_GAP | a magnet's gap scale >= 1e-6 and <= 1 m | `forces[].g0` |
 | FORCE_TABLE_ROWS | a magnet's table's rows >= 2 and <= 1024 | `forces[].table` |
-| DISPLAY_LENGTH | a display length >= 1e-6 and <= 1000 m | `bodies[].shape.size`, `bodies[].shape.radius`, `bodies[].shape.length`, `cords[].width`, `cords[].nodes[].width`, `cords[].nodes[].length`, `joints[].diameter`, `springs[].length`, `springs[].width`, `couplings[].face_width`, `pins[].diameter`, `slots[].diameter`, `forces[].size`, `stops[].depth` |
+| DISPLAY_LENGTH | a display length >= 1e-6 and <= 1000 m | `bodies[].shape.size`, `bodies[].shape.radius`, `bodies[].shape.length`, `cords[].width`, `cords[].nodes[].width`, `cords[].nodes[].length`, `joints[].diameter`, `springs[].length`, `springs[].width`, `couplings[].face_width`, `couplings[].length`, `pins[].diameter`, `slots[].diameter`, `slots[].length`, `laws[].size`, `forces[].size`, `forces[].length`, `stops[].depth`, `contacts[].size` |
 | TEETH | a tooth count >= 1 and <= 10000 | `couplings[].teeth_a`, `couplings[].teeth_b` |
 | STRICT | the rigid verdict (false 0, true 1) >= 0 and <= 1 | `solver.strict` |
 
