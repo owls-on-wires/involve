@@ -224,6 +224,18 @@
 //    each shape hovered at its middle (its tooltip naming its shape), the
 //    car's travel plotted and the plot let go, and every panel closed:
 //    held as item 21 holds the turning parts.
+// 26. The View's Symbols section (rung AN.8, 2.0.0's item 4; ground rule
+//    11, each new panel added to M.1's test): docs/examples' 17-latch as
+//    it is (its stop between two meshed bodies, no `draw` given) at the
+//    three sizes, both themes, from its home view a third of the run in:
+//    its stop listed and its blocks not drawn (the default on a part),
+//    View opened, the Symbols section folded and unfolded, the stops'
+//    switch set to "all drawn" (both blocks drawn: the picture changes, by
+//    design, the canvas and the camera held), to "none drawn" and back to
+//    "as the scene says" (the picture as it was), and every panel closed;
+//    then the ladder's magnet_latch (a box frame and a box door) as it is:
+//    its stop's blocks drawn by the default on bodies without a mesh, the
+//    picture taken as the legibility record.
 //
 // The root holds the shipped faults example (its events), the relay and
 // the capstan fixtures, each run by the suite into a folder of its own, so
@@ -234,7 +246,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, SAMPLE_ROOT, TURNING, eventRowOverflow, parallelogramThrough, sampleId, samplesPresent, shapesServed, showingServed, startServer, type Server, shoot, turningServed, shippedScene } from "./support";
+import { BINARY, OUT, REPO, SAMPLE_ROOT, TURNING, eventRowOverflow, exampleServed, parallelogramThrough, sampleId, samplesPresent, shapesServed, showingServed, startServer, type Server, shoot, turningServed, shippedScene } from "./support";
 
 const SHOTS = path.join(OUT, "shell");
 /** In a `[name, from]` list, `from` is a fixtures folder, or null for a
@@ -3145,6 +3157,102 @@ for (const scheme of ["dark", "light"] as const) {
       } finally {
         await p.close();
         await served.stop();
+      }
+    });
+  }
+}
+
+// Item 26 (rung AN.8, 2.0.0's item 4; ground rule 11, each new panel added
+// to M.1's test): the Symbols section's stops switch on a meshed stop,
+// held as item 25 holds the shapes; then a box scene's blocks drawn by
+// default (decision 11), its picture the legibility record.
+for (const scheme of ["dark", "light"] as const) {
+  for (const [w, h] of [
+    [1400, 860],
+    [1000, 700],
+    [360, 740],
+  ] as const) {
+    test(`the 3-D view stays still while the Symbols section draws a meshed stop's blocks and takes them away, and a box scene's blocks are drawn by default, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+      type D = { stops: { lines: number[][][] | null }[]; visible: boolean[] };
+      const blocks = async (p: Page): Promise<(number[][][] | null)[]> => (await p.ev<D>("window.__involve.stops()")).stops.map((x) => x.lines);
+      const openAt = async (p: Page, url: string, run: string, sc: Record<string, any>): Promise<void> => {
+        const FRAME = Math.round((sc.scenario.duration * sc.scenario.output_rate) / 3);
+        await p.page.goto(`${url}?run=${encodeURIComponent(run)}&frame=${FRAME}`);
+        await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+        await p.page.waitForTimeout(350);
+        expect((await p.state()).error).toBeNull();
+        for (const v of VIEWS) {
+          const lay = await p.ev<any>("window.__involve.layout()");
+          if (lay.panels[v]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(v)})`);
+        }
+      };
+      const latch = await exampleServed("17-latch");
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+      try {
+        await openAt(p, latch.url, latch.run, latch.scene);
+        const label = `${w} x ${h} ${scheme} (symbols)`;
+        // the stop listed and shown, its blocks not drawn: both faces' bodies are meshed
+        const d0 = await p.ev<D>("window.__involve.stops()");
+        expect(d0.stops.length, "17-latch's stop").toBe(1);
+        expect(d0.visible, "its row shown").toEqual([true]);
+        expect(await blocks(p), "no block drawn by default on its meshed bodies").toEqual([null]);
+        expect((await p.ev<any>("window.__involve.symbols()")).mask.stops, "both faces off by the default").toEqual([[false, false]]);
+        await p.shot(`noshift_${w}_${scheme}_symbols_latch_default`);
+        const base = await still(p);
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        same(`${label}: View opened`, base, await still(p));
+        const sw = await p.ev<any>("window.__involve.symbols()");
+        expect(sw.switches.map((x: { kind: string }) => x.kind), "a switch for each kind the latch has").toEqual(["springs", "stops", "contacts"]);
+        expect(sw.switches.every((x: { value: string }) => x.value === "scene"), "each as the scene says").toBe(true);
+        await p.page.click("#secSymbols");
+        expect(await p.page.locator("#symbolsBody").isHidden()).toBe(true);
+        same(`${label}: Symbols folded`, base, await still(p), false);
+        await p.page.click("#secSymbols");
+        expect(await p.page.locator("#symbolsBody").isVisible()).toBe(true);
+        same(`${label}: Symbols unfolded`, base, await still(p), false);
+        // all drawn: both blocks, the picture changed by design, nothing moved
+        await p.page.selectOption("#symbols-stops", "on");
+        const on = await blocks(p);
+        expect(on[0], "the blocks drawn").not.toBeNull();
+        expect(on[0]!.length, "lines of both blocks").toBeGreaterThan(0);
+        const drawn = await still(p);
+        same(`${label}: the stops all drawn`, base, drawn, false);
+        expect(drawn.pixels, `${label}: the blocks change the picture`).not.toBe(base.pixels);
+        await p.shot(`noshift_${w}_${scheme}_symbols_latch_on`);
+        await p.page.selectOption("#symbols-stops", "off");
+        expect(await blocks(p), "none drawn").toEqual([null]);
+        same(`${label}: the stops none drawn`, base, await still(p), false);
+        await p.page.selectOption("#symbols-stops", "scene");
+        expect(await blocks(p), "as the scene says: none again").toEqual([null]);
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        same(`${label}: View closed, the picture as it was`, base, await still(p));
+        // the stop still reports its force and is listed (its row in Components)
+        expect((await p.ev<D>("window.__involve.stops()")).visible).toEqual([true]);
+        expect(p.errors).toEqual([]);
+      } finally {
+        await p.close();
+        await latch.stop();
+      }
+      // a box scene stays legible: the magnet latch's blocks drawn by default
+      const boxes = await exampleServed("magnet_latch", "cases");
+      const q = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+      try {
+        await openAt(q, boxes.url, boxes.run, boxes.scene);
+        expect((await blocks(q))[0], "the magnet latch's blocks drawn by default on its box bodies").not.toBeNull();
+        expect((await q.ev<any>("window.__involve.symbols()")).mask.stops).toEqual([[true, true]]);
+        // looked at from four times its blocks' reach, as item 20 looks at it (the home view is
+        // framed by the whole run, the stop a few pixels across)
+        const st = (await q.ev<{ stops: { lines: number[][][]; centres: number[][] }[] }>("window.__involve.stops()")).stops[0]!;
+        const c0 = st.centres[0]!;
+        let reach = 0;
+        for (const line of st.lines) for (const x of line) reach = Math.max(reach, Math.hypot(x[0]! - c0[0]!, x[1]! - c0[1]!, x[2]! - c0[2]!));
+        await q.ev(`window.__involve.focus(${c0.join(", ")}, ${4 * reach * (w < 600 ? 1.5 : 1)})`);
+        await q.page.waitForTimeout(350);
+        await q.shot(`noshift_${w}_${scheme}_symbols_boxes_default`);
+        expect(q.errors).toEqual([]);
+      } finally {
+        await q.close();
+        await boxes.stop();
       }
     });
   }

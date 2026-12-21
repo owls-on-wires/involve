@@ -514,7 +514,10 @@ export async function shapesServed(edit: (scene: any) => void = () => {}): Promi
  *  each docs example it names, the display fields laid on its scene, each
  *  under the path of the entry it is laid on ("" the scene itself, "a.b.0"
  *  `a.b[0]`).  The examples stay the docs' own files (a fact in one place):
- *  17-latch's stop's `depth` and `color` and its contact's `color`, 20-belt's
+ *  17-latch's stop's `depth` and `color` (and since rung AN.8 its `draw:
+ *  true`, so its blocks stay drawn on its meshed bodies for the specs that
+ *  read them; the example as it is shows the default, `exampleServed`) and
+ *  its contact's `color`, 20-belt's
  *  belt's `width`, 22-lid's force laws' `size` and `color`. */
 export const SHOWING = path.join(REPO, "ui", "e2e", "fixtures", "showing.json");
 
@@ -545,6 +548,47 @@ export function showingScene(name: string): Record<string, unknown> {
     Object.assign(o, fields);
   }
   return sc;
+}
+
+/** Rung AN.8 (2.0.0's item 4): a docs example as it is (no field laid on
+ *  it: what a maker opens), or a ladder case's scene (`from` "cases"),
+ *  served as `showingServed` serves the showing fixture's. */
+export async function exampleServed(name: string, from: "examples" | "cases" = "examples"): Promise<{ url: string; run: string; alone: string; scene: Record<string, any>; stop: () => Promise<void> }> {
+  const src = from === "examples" ? path.join(REPO, "docs", "examples", name) : path.join(REPO, "tests", "cases", name);
+  return servedScene(name, src, JSON.parse(fs.readFileSync(path.join(src, "scene.json"), "utf8")) as Record<string, any>);
+}
+
+/** `scene` with its folder `src`'s other files (its meshes), run by this
+ *  binary into a root of its own (`run/NAME` its run, `alone/NAME` its
+ *  scene alone) and served. */
+async function servedScene(name: string, src: string, scene: Record<string, any>): Promise<{ url: string; run: string; alone: string; scene: Record<string, any>; stop: () => Promise<void> }> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-example-"));
+  for (const d of ["run", "alone"]) {
+    const to = path.join(dir, d, name);
+    fs.cpSync(src, to, { recursive: true });
+    fs.writeFileSync(path.join(to, "scene.json"), JSON.stringify(scene, null, 2));
+  }
+  try {
+    // --no-check: a ladder case's bodies may carry no mesh
+    execFileSync(BINARY, ["run", path.join(dir, "run", name, "scene.json"), "--no-check"], { stdio: "ignore" });
+  } catch {
+    // its monitors fired: non-zero, the .isim written
+  }
+  const own = await startServer([dir]);
+  const list = (await (await fetch(own.url + "api/runs")).json()) as { runs: { id: string; kind: string; path: string }[] };
+  const run = list.runs.find((r) => r.path.startsWith(`run/${name}/`) && r.kind !== "scene")?.id ?? "";
+  const alone = list.runs.find((r) => r.path.startsWith(`alone/${name}/`) && r.kind === "scene")?.id ?? "";
+  if (!run || !alone) throw new Error(`${name} not listed: ${JSON.stringify(list)}`);
+  return {
+    url: own.url,
+    run,
+    alone,
+    scene,
+    stop: async () => {
+      await own.stop();
+      fs.rmSync(dir, { recursive: true, force: true });
+    },
+  };
 }
 
 /** A docs example with the showing fixture's fields, run by this binary

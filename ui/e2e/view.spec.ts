@@ -211,7 +211,13 @@ test("1: every event of the shipped faults run is marked in 3-D where its row sa
       if (stop >= 0) {
         // the dot at face a's centre as the stop's block is drawn (stop.ts stopDot)
         expect(m.drawn.eventDot, `${label}: the stop's dot`).not.toBeNull();
+        // rung AN.8: the faults run's stop is between meshed bodies, its blocks not drawn by
+        // default; the dot is placed all the same, and the blocks drawn for a moment (the stops'
+        // switch, then back) give the centre it is held to
+        expect((await p.ev<any>("window.__involve.stops()")).stops[stop].lines, `${label}: no block by default`).toBeNull();
+        await p.ev(`window.__involve.setSymbol("stops", "on")`);
         const drawn = (await p.ev<any>("window.__involve.stops()")).stops[stop];
+        await p.ev(`window.__involve.setSymbol("stops", "scene")`);
         for (let a = 0; a < 3; a++) expect(Math.abs(m.drawn.eventDot[a] - drawn.centres[0][a]), `${label}: the dot on face a's centre`).toBeLessThan(1e-9);
       }
       const wantBody = e.values.node !== undefined || stop >= 0 ? null : bodyPart;

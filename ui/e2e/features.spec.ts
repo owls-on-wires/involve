@@ -893,10 +893,14 @@ test("the features at 360 px by touch: a tap selects, the read-out shows, the pl
     // px car (of its 496 pixels a tap chose a stop at 470, the car at 11);
     // since AH.6 an edge over a body is the pointer's only where drawn
     // (pick.ts wireHit), and the car keeps 94 of them (AH.6's carpick.mjs)
+    // rung AN.8 (2.0.0's item 4, the owner's decision 3): the counterweight's
+    // stops are on meshed bodies, so their blocks are not drawn by default
+    // (the parts show the buffer and the bracket): each listed and its row
+    // shown, none drawn, and the car picked where it is drawn all the more
     const shown = await p.ev<any>("window.__involve.stops()");
     expect(shown.stops.length, "the counterweight's stops").toBeGreaterThan(0);
-    expect(shown.visible.every((v: boolean) => v), "every stop shown").toBe(true);
-    expect(shown.stops.every((s: any) => s.lines !== null), "every stop drawn").toBe(true);
+    expect(shown.visible.every((v: boolean) => v), "every stop's row shown").toBe(true);
+    expect(shown.stops.every((s: any) => s.lines === null), "no stop's blocks drawn by default on its meshed bodies").toBe(true);
     // a tap on the car: its name in the tooltip, chosen, the read-out on screen
     const car = await pixelOn(p, 1);
     await p.page.touchscreen.tap(car.x, car.y);

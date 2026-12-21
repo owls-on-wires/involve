@@ -1,7 +1,7 @@
 {
   "17-latch": {
     "": { "involve_scene": 19 },
-    "stops.0": { "depth": 0.003, "color": "#c0392b" },
+    "stops.0": { "depth": 0.003, "color": "#c0392b", "draw": true },
     "contacts.0": { "color": "#1abc9c" }
   },
   "20-belt": {
