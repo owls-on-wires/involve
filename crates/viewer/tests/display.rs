@@ -728,8 +728,9 @@ fn the_protocol_names_the_parameter() {
     let page = std::fs::read_to_string(repo().join("ui/PROTOCOL.md")).unwrap();
     for word in [
         "[&looks=1][&display=1]`",
-        // rung AN.8: `[&draw=1]` follows it; rung AN.9: `[&form=1]` after that
-        "[&stops=1][&display=1][&draw=1][&form=1]`",
+        // rung AN.8: `[&draw=1]` follows it; rung AN.9: `[&form=1]` after that; rung AN.10:
+        // `[&sizes=1]` last
+        "[&stops=1][&display=1][&draw=1][&form=1][&sizes=1]`",
         "`display=1` (rung AH.4, 1.23.0",
         "422 naming `display`",
         "### The display fields (`display=1`, rung AH.4)",

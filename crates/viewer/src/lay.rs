@@ -2260,6 +2260,97 @@ pub fn with_forms(j: &mut Json, sc: &Scene, cap: usize) -> Result<(), (String, T
     capped(fields, cap)
 }
 
+/// `/api/nodes`' `sizes` (rung AN.10, 2.0.0's item 4, `&sizes=1`): the sizes
+/// the scene gives each element the viewer would otherwise size by its rule,
+/// as its last fields (after `draw` when both are asked), each null where the
+/// scene gives none (the app's rule then sizes it, and its read-out says
+/// "the rule's"): a slot's `length` (its drawn line), a contact's and a law's
+/// `size` (their marks' diameter), a force law's `length` (a damper's
+/// barrel), and a coupling's `kind` (`"gear"`, `"rack"`, `"worm"`, `"bevel"`
+/// or `"belt"`), `length` (a rack's line, a worm's cylinder), `z` (its gears'
+/// plane along its first hinge's axis) and `point` (a point of that plane in
+/// `body_a`'s frame).  Each entry is matched to the scene's element by its
+/// `name`.  Every other list of the answer is what it was.
+///
+/// # Errors
+///
+/// A list would hold more than `cap` values with the fields added: the
+/// error's key is the list's.
+pub fn with_sizes(j: &mut Json, sc: &Scene, cap: usize) -> Result<(), (String, TooManyItems)> {
+    let Json::Object(fields) = j else {
+        return Ok(());
+    };
+    let td = sc.tendons.as_ref();
+    let num = |v: Option<f64>| v.map_or(Json::Null, Json::Float);
+    for (key, v) in fields.iter_mut() {
+        let Json::Array(items) = v else {
+            continue;
+        };
+        for item in items.iter_mut() {
+            let Json::Object(o) = item else {
+                continue;
+            };
+            let name = o
+                .iter()
+                .find(|(k, _)| k == "name")
+                .and_then(|(_, n)| n.as_str())
+                .unwrap_or("")
+                .to_string();
+            let added: Vec<(String, Json)> = match key.as_str() {
+                "slots" => {
+                    let l = td
+                        .and_then(|t| t.slots.iter().find(|x| x.name == name))
+                        .and_then(|x| x.looks.length);
+                    vec![("length".into(), num(l))]
+                }
+                "contacts" => {
+                    let l = sc
+                        .scenario
+                        .contacts
+                        .iter()
+                        .find(|x| x.name == name)
+                        .and_then(|x| x.looks.size);
+                    vec![("size".into(), num(l))]
+                }
+                "laws" => {
+                    let l = td.and_then(|t| {
+                        let k = t.laws.iter().position(|x| x.name == name)?;
+                        t.law_looks.get(k).and_then(|l| l.size)
+                    });
+                    vec![("size".into(), num(l))]
+                }
+                "forces" => {
+                    let l = td
+                        .and_then(|t| t.forces.iter().find(|x| x.name == name))
+                        .and_then(|x| x.looks.length);
+                    vec![("length".into(), num(l))]
+                }
+                "couplings" => {
+                    let c = td.and_then(|t| t.couplings.iter().find(|x| x.name == name));
+                    let p = c.map(|c| &c.place);
+                    vec![
+                        (
+                            "kind".into(),
+                            p.and_then(|p| p.kind)
+                                .map_or(Json::Null, |k| Json::Str(k.name().into())),
+                        ),
+                        ("length".into(), num(c.and_then(|c| c.looks.length))),
+                        ("z".into(), num(p.and_then(|p| p.z))),
+                        (
+                            "point".into(),
+                            p.and_then(|p| p.point).map_or(Json::Null, vec3),
+                        ),
+                    ]
+                }
+                // the pins, the springs, the stops and the rest: no size of this rung's
+                _ => break,
+            };
+            o.extend(added);
+        }
+    }
+    capped(fields, cap)
+}
+
 /// `true`, `false`, or null for a field the scene leaves out.
 fn opt_bool(v: Option<bool>) -> Json {
     v.map_or(Json::Null, Json::Bool)

@@ -67,7 +67,11 @@
 //! Since rung AN.9 (2.0.0) `form` reaches it through raw queries too
 //! (`/api/nodes?...&form=1`: each spring's and joint spring's drawn form,
 //! counted in its list's cap), seeded over that scene, whose spring is a
-//! strut and whose joint spring a leaf.
+//! strut and whose joint spring a leaf.  Since rung AN.10 (2.0.0) `sizes`
+//! reaches it through raw queries too (`/api/nodes?...&sizes=1`: each
+//! slot's, contact's, law's, force law's and coupling's sizes from the
+//! scene, counted in its list's cap), seeded over that scene, which gives
+//! each of them.
 #![no_main]
 
 use std::fmt::Write;

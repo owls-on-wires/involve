@@ -1,0 +1,506 @@
+{
+ "cables": [],
+ "exact": false,
+ "couplings": [
+  {
+   "name": "first",
+   "body_a": "Motor",
+   "body_a_index": 1,
+   "joint_a": "hinge",
+   "body_b": "Arbor",
+   "body_b_index": 2,
+   "joint_b": "hinge",
+   "ratio": null,
+   "efficiency": 1.0,
+   "backlash": 0.0,
+   "pitch_radius_a": 0.02,
+   "pitch_radius_b": 0.03,
+   "pitch_a": {
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "pitch_b": {
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "face_width": 0.006,
+   "teeth_a": 16,
+   "teeth_b": 24,
+   "drawn_radius_a": 0.02,
+   "drawn_radius_b": 0.03,
+   "color": null,
+   "draw": null,
+   "kind": "gear",
+   "length": null,
+   "z": null,
+   "point": null
+  },
+  {
+   "name": "second",
+   "body_a": "Arbor",
+   "body_a_index": 2,
+   "joint_a": "hinge",
+   "body_b": "Output",
+   "body_b_index": 3,
+   "joint_b": "hinge",
+   "ratio": null,
+   "efficiency": 1.0,
+   "backlash": 0.0,
+   "pitch_radius_a": 0.01,
+   "pitch_radius_b": 0.025,
+   "pitch_a": {
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "pitch_b": {
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "face_width": 0.006,
+   "teeth_a": 10,
+   "teeth_b": 25,
+   "drawn_radius_a": 0.01,
+   "drawn_radius_b": 0.025,
+   "color": null,
+   "draw": null,
+   "kind": "gear",
+   "length": null,
+   "z": 0.02,
+   "point": null
+  },
+  {
+   "name": "belt",
+   "body_a": "Driver",
+   "body_a_index": 4,
+   "joint_a": "hinge",
+   "body_b": "Driven",
+   "body_b_index": 5,
+   "joint_b": "hinge",
+   "ratio": 3.0,
+   "efficiency": 1.0,
+   "backlash": 0.0,
+   "pitch_radius_a": null,
+   "pitch_radius_b": null,
+   "pitch_a": {
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "pitch_b": {
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "face_width": null,
+   "teeth_a": null,
+   "teeth_b": null,
+   "drawn_radius_a": 0.03,
+   "drawn_radius_b": 0.01,
+   "color": null,
+   "draw": null,
+   "kind": "belt",
+   "length": null,
+   "z": null,
+   "point": null
+  },
+  {
+   "name": "worm",
+   "body_a": "Worm",
+   "body_a_index": 6,
+   "joint_a": "hinge",
+   "body_b": "Wheel",
+   "body_b_index": 7,
+   "joint_b": "hinge",
+   "ratio": 0.05,
+   "efficiency": 1.0,
+   "backlash": 0.0,
+   "pitch_radius_a": null,
+   "pitch_radius_b": null,
+   "pitch_a": {
+    "axis": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "pitch_b": {
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "face_width": null,
+   "teeth_a": 1,
+   "teeth_b": 20,
+   "drawn_radius_a": 0.008,
+   "drawn_radius_b": 0.03,
+   "color": null,
+   "draw": null,
+   "kind": "worm",
+   "length": 0.04,
+   "z": null,
+   "point": null
+  },
+  {
+   "name": "bevel",
+   "body_a": "Crown",
+   "body_a_index": 8,
+   "joint_a": "hinge",
+   "body_b": "Bevel",
+   "body_b_index": 9,
+   "joint_b": "hinge",
+   "ratio": 0.5,
+   "efficiency": 1.0,
+   "backlash": 0.0,
+   "pitch_radius_a": null,
+   "pitch_radius_b": null,
+   "pitch_a": {
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "pitch_b": {
+    "axis": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "face_width": null,
+   "teeth_a": null,
+   "teeth_b": null,
+   "drawn_radius_a": 0.02,
+   "drawn_radius_b": 0.04,
+   "color": null,
+   "draw": null,
+   "kind": "bevel",
+   "length": null,
+   "z": null,
+   "point": [
+    0.03,
+    0.0,
+    0.03
+   ]
+  },
+  {
+   "name": "rack",
+   "body_a": "Pinion",
+   "body_a_index": 10,
+   "joint_a": "hinge",
+   "body_b": "Rack",
+   "body_b_index": 11,
+   "joint_b": "slide",
+   "ratio": null,
+   "efficiency": 1.0,
+   "backlash": 0.0,
+   "pitch_radius_a": 0.02,
+   "pitch_radius_b": null,
+   "pitch_a": {
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "pitch_b": {
+    "axis": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "face_width": null,
+   "teeth_a": null,
+   "teeth_b": null,
+   "drawn_radius_a": 0.02,
+   "drawn_radius_b": null,
+   "color": null,
+   "draw": null,
+   "kind": "rack",
+   "length": 0.15,
+   "z": 0.005,
+   "point": null
+  },
+  {
+   "name": "motion",
+   "body_a": "Minute",
+   "body_a_index": 12,
+   "joint_a": "hinge",
+   "body_b": "Hour",
+   "body_b_index": 13,
+   "joint_b": "hinge",
+   "ratio": 0.0833333333333333,
+   "efficiency": 1.0,
+   "backlash": 0.0,
+   "pitch_radius_a": null,
+   "pitch_radius_b": null,
+   "pitch_a": {
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "pitch_b": {
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "face_width": null,
+   "teeth_a": null,
+   "teeth_b": null,
+   "drawn_radius_a": 0.006,
+   "drawn_radius_b": 0.02,
+   "color": null,
+   "draw": null,
+   "kind": null,
+   "length": null,
+   "z": 0.004,
+   "point": null
+  }
+ ],
+ "slots": [
+  {
+   "name": "yoke",
+   "body_a": "Crank",
+   "body_a_index": 14,
+   "point_a": [
+    0.03,
+    0.0,
+    0.0
+   ],
+   "body_b": "Yoke",
+   "body_b_index": 15,
+   "line_point": [
+    0.03,
+    0.0,
+    0.0
+   ],
+   "line_dir": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "diameter": 0.006,
+   "draw": null,
+   "length": 0.08
+  }
+ ],
+ "contacts": [
+  {
+   "name": "touch",
+   "body_a": "Pin",
+   "body_a_index": 18,
+   "guide_a": {
+    "name": "pin",
+    "kind": "cylinder",
+    "shape": "cylinder",
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "ref": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "radius": 0.0025,
+    "z0": -0.003,
+    "z1": 0.003,
+    "a0": 0.0,
+    "a1": 6.283185307179586
+   },
+   "body_b": "Eye",
+   "body_b_index": 19,
+   "guide_b": {
+    "name": "slot",
+    "kind": "bore",
+    "shape": "cylinder",
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "ref": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "radius": 0.003,
+    "z0": -0.003,
+    "z1": 0.003,
+    "a0": 0.0,
+    "a1": 6.283185307179586
+   },
+   "mu": 0.0,
+   "mu_given": false,
+   "color": null,
+   "draw": null,
+   "size": 0.01
+  }
+ ],
+ "laws": [
+  {
+   "name": "lift",
+   "body_a": "Cam",
+   "body_a_index": 16,
+   "body_b": "Follower",
+   "body_b_index": 17,
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "axis_point": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "sense": ">=",
+   "interp": "linear",
+   "period": null,
+   "point": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mu": 0.0,
+   "profile": null,
+   "draw": null,
+   "size": 0.008
+  }
+ ],
+ "forces": [
+  {
+   "name": "dashpot",
+   "kind": "damper",
+   "body_a": "Follower",
+   "body_a_index": 17,
+   "point_a": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "body_b": null,
+   "body_b_index": null,
+   "point_b": [
+    0.6,
+    0.12,
+    0.0
+   ],
+   "damping": 0.5,
+   "color": "#8a6fc8",
+   "size": 0.012,
+   "scene_color": null,
+   "draw": null,
+   "length": 0.03
+  }
+ ]
+}

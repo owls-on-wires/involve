@@ -187,3 +187,25 @@ strut and a pure damper with no form), and three springs between two
 points (a helical coil, a leaf and a strut). `e2e/spring.spec.ts` draws it
 as a scene alone, and `crates/viewer/tests/forms.rs` answers
 `/api/nodes?...&form=1` over it (the app's `src/fixtures/forms.json`).
+
+`sizes.json` - an element of each size from the scene (rung AN.10, 2.0.0's
+item 4), written for this suite in version 19 and put in the written form
+by `involve migrate`. Its parts:
+
+- a compound arbor: the motor's gear on the arbor's first gear, and the
+  arbor's second gear, at its `z` 20 mm up the arbor, on the output's;
+- a belt between two pulleys, a worm across its wheel, and two bevel gears
+  whose axes meet (placed by a `point`);
+- a rack `length` 150 mm long at its `z`;
+- a coaxial typed ratio (a motion work's minute and hour wheels, at their
+  pitch radii);
+- a scotch yoke's slot `length` 80 mm;
+- a cam's law, its mark `size` 8 mm;
+- a damper of barrel `length` 30 mm;
+- a pin in a bore, its contact's mark `size` 10 mm.
+
+Its bodies carry no mesh or shape, so every symbol is drawn by default.
+The contact's guides have no mesh either, so `involve check` refuses the
+scene and nothing runs it: it is a scene alone. `e2e/coupling.spec.ts`
+draws it, and `crates/viewer/tests/sizes.rs` answers
+`/api/nodes?...&sizes=1` over it (the app's `src/fixtures/sizes.json`).

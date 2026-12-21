@@ -280,7 +280,8 @@ fn form_counts_in_each_lists_cap() {
 fn the_protocol_names_the_parameter() {
     let page = std::fs::read_to_string(repo().join("ui/PROTOCOL.md")).unwrap();
     for word in [
-        "[&draw=1][&form=1]`",
+        // rung AN.10: `[&sizes=1]` after it
+        "[&draw=1][&form=1][&sizes=1]`",
         "`form=1` (rung AN.9, 2.0.0",
         "422 naming `form`",
         "### The springs' forms (`form=1`, rung AN.9)",

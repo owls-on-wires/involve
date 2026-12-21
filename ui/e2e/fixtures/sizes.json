@@ -1,0 +1,651 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Motor",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Arbor",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.05,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Output",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.05,
+    0.035,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Driver",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.2,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Driven",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.3,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Worm",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.2,
+    -0.112,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "axis": [
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Wheel",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.2,
+    -0.15,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.03,
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Crown",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.4,
+    -0.15,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Bevel",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.4,
+    -0.15,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "axis": [
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Pinion",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0,
+    0.15,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Rack",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0,
+    0.17,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "axis": [
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Minute",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.2,
+    0.15,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Hour",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.2,
+    0.15,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Crank",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.4,
+    0.15,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Yoke",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.4,
+    0.15,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "axis": [
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Cam",
+   "kind": "hinge",
+   "material": "default",
+   "position": [
+    0.6,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Follower",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.6,
+    0.04,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "axis": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "Pin",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.6,
+    -0.15,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "cylinder",
+     "name": "pin",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "radius": 0.0025,
+     "z0": -0.003,
+     "z1": 0.003
+    }
+   ]
+  },
+  {
+   "name": "Eye",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.5995,
+    -0.15,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.005,
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "bore",
+     "name": "slot",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "radius": 0.003,
+     "z0": -0.003,
+     "z1": 0.003
+    }
+   ]
+  }
+ ],
+ "couplings": [
+  {
+   "name": "first",
+   "body_a": "Motor",
+   "body_b": "Arbor",
+   "pitch_radius_a": 0.02,
+   "pitch_radius_b": 0.03,
+   "teeth_a": 16,
+   "teeth_b": 24,
+   "face_width": 0.006,
+   "kind": "gear"
+  },
+  {
+   "name": "second",
+   "body_a": "Arbor",
+   "body_b": "Output",
+   "pitch_radius_a": 0.01,
+   "pitch_radius_b": 0.025,
+   "teeth_a": 10,
+   "teeth_b": 25,
+   "face_width": 0.006,
+   "kind": "gear",
+   "z": 0.02
+  },
+  {
+   "name": "belt",
+   "body_a": "Driver",
+   "body_b": "Driven",
+   "ratio": 3,
+   "pitch_radius_a": 0.03,
+   "pitch_radius_b": 0.01,
+   "kind": "belt"
+  },
+  {
+   "name": "worm",
+   "body_a": "Worm",
+   "body_b": "Wheel",
+   "ratio": 0.05,
+   "pitch_radius_a": 0.008,
+   "pitch_radius_b": 0.03,
+   "teeth_a": 1,
+   "teeth_b": 20,
+   "kind": "worm",
+   "length": 0.04
+  },
+  {
+   "name": "bevel",
+   "body_a": "Crown",
+   "body_b": "Bevel",
+   "ratio": 0.5,
+   "pitch_radius_a": 0.02,
+   "pitch_radius_b": 0.04,
+   "kind": "bevel",
+   "point": [
+    0.03,
+    0,
+    0.03
+   ]
+  },
+  {
+   "name": "rack",
+   "body_a": "Pinion",
+   "body_b": "Rack",
+   "pitch_radius_a": 0.02,
+   "kind": "rack",
+   "length": 0.15,
+   "z": 0.005
+  },
+  {
+   "name": "motion",
+   "body_a": "Minute",
+   "body_b": "Hour",
+   "ratio": 0.0833333333333333,
+   "pitch_radius_a": 0.006,
+   "pitch_radius_b": 0.02,
+   "z": 0.004
+  }
+ ],
+ "slots": [
+  {
+   "name": "yoke",
+   "body_a": "Crank",
+   "point_a": [
+    0.03,
+    0,
+    0
+   ],
+   "body_b": "Yoke",
+   "line_point": [
+    0.03,
+    0,
+    0
+   ],
+   "line_dir": [
+    0,
+    1,
+    0
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "diameter": 0.006,
+   "length": 0.08
+  }
+ ],
+ "laws": [
+  {
+   "name": "lift",
+   "body_a": "Cam",
+   "body_b": "Follower",
+   "sense": ">=",
+   "profile": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0.005
+    ]
+   ],
+   "point": [
+    0,
+    0,
+    0
+   ],
+   "size": 0.008
+  }
+ ],
+ "forces": [
+  {
+   "name": "dashpot",
+   "kind": "damper",
+   "body_a": "Follower",
+   "point_a": [
+    0,
+    0,
+    0
+   ],
+   "point_b": [
+    0.6,
+    0.12,
+    0
+   ],
+   "damping": 0.5,
+   "length": 0.03,
+   "size": 0.012
+  }
+ ],
+ "contacts": [
+  {
+   "name": "touch",
+   "body_a": "Pin",
+   "guide_a": "pin",
+   "body_b": "Eye",
+   "guide_b": "slot",
+   "size": 0.01
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 0.1,
+  "output_rate": 100
+ },
+ "solver": {
+  "step": 0.001
+ },
+ "mesh_deflection": 1e-06
+}

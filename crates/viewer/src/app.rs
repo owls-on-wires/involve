@@ -34,7 +34,9 @@
 //!                                        bodies and both faces (rung AH.1); &display=1
 //!                                        each kind's display fields (rung AH.4); &draw=1
 //!                                        each entry's scene `draw` (rung AN.8); &form=1
-//!                                        each spring's drawn form (rung AN.9)
+//!                                        each spring's drawn form (rung AN.9); &sizes=1
+//!                                        each slot's, contact's, law's, force law's and
+//!                                        coupling's sizes from the scene (rung AN.10)
 //! GET /api/turns?run=ID&start=I&count=N  each wrap's angle and drum's wound length a frame,
 //!                                        from tendon.npz (rung N.3); &joints=1 adds each
 //!                                        joint's drive and each stop's force (rung N.6);
@@ -136,9 +138,9 @@ const ALWAYS_LISTED: usize = 5;
 /// handler reads them by index (rung X.6 named the list, its ninth and
 /// tenth the screws' and joint springs'; rung Y.7 the contacts'; rung
 /// Z.6 the laws'; rung AD.6 the force laws'; rung AH.1 the stops'; rung
-/// AH.4 the display fields'; rung AN.8 the `draw` switches'; rung AN.9 its
-/// last, the springs' drawn `form`).
-const NODES_PARAMS: [(&str, Option<i64>); 15] = [
+/// AH.4 the display fields'; rung AN.8 the `draw` switches'; rung AN.9 the
+/// springs' drawn `form`; rung AN.10 its last, the sizes from the scene).
+const NODES_PARAMS: [(&str, Option<i64>); 16] = [
     ("bends", Some(0)),
     ("springs", Some(0)),
     ("looks", Some(0)),
@@ -154,6 +156,7 @@ const NODES_PARAMS: [(&str, Option<i64>); 15] = [
     ("display", Some(0)),
     ("draw", Some(0)),
     ("form", Some(0)),
+    ("sizes", Some(0)),
 ];
 
 /// `/api/turns`' integer parameters and their defaults, in the order its
@@ -434,6 +437,9 @@ struct Ties {
     /// `&form=1` (rung AN.9): each spring's and joint spring's drawn form,
     /// its last fields (after `draw`).
     form: bool,
+    /// `&sizes=1` (rung AN.10): each slot's, contact's, law's, force law's
+    /// and coupling's sizes from the scene, its last fields (after `draw`).
+    sizes: bool,
 }
 
 /// The scene's items an answer adds after its cords' own, each a last
@@ -939,6 +945,7 @@ impl App {
                         display: on(12),
                         draw: on(13),
                         form: on(14),
+                        sizes: on(15),
                     },
                 )
             }),
@@ -2172,6 +2179,14 @@ impl App {
     /// fields, after `draw` when both are asked ([`crate::lay::with_forms`]).
     /// Counted in each list's cap; without it, or with `form=0`, the answer
     /// is byte for byte what it was.
+    ///
+    /// `sizes` (rung AN.10, 2.0.0's item 4, `&sizes=1`, read as `form` is)
+    /// adds the sizes from the scene, each null where the scene gives none,
+    /// as each entry's last fields, after `draw` when both are asked
+    /// ([`crate::lay::with_sizes`]): a slot's `length`, a contact's and a
+    /// law's `size`, a force law's `length`, a coupling's `kind`, `length`,
+    /// `z` and `point`.  Counted in each list's cap; without it, or with
+    /// `sizes=0`, the answer is byte for byte what it was.
     fn nodes(&self, r: &Run, bends: bool, looks: bool, items: Items, ties: Ties) -> R<Reply> {
         let Items { springs, twists } = items;
         let Ties {
@@ -2274,13 +2289,41 @@ impl App {
         if let Json::Object(o) = &mut j {
             o.extend(Self::touching_fields(r, &sc, ties, looks)?);
         }
+        Self::last_fields(r, &sc, ties, &mut j)?;
+        Ok(Reply::json(200, &j))
+    }
+
+    /// The passes that add each entry's last fields, in the protocol's
+    /// order: `draw` (rung AN.8), then `form` (rung AN.9), then `sizes`
+    /// (rung AN.10), each where asked.
+    fn last_fields(r: &Run, sc: &Scene, ties: Ties, j: &mut Json) -> R<()> {
         if ties.draw {
-            Self::with_draws(r, &sc, &mut j)?;
+            Self::with_draws(r, sc, j)?;
         }
         if ties.form {
-            Self::with_forms(r, &sc, &mut j)?;
+            Self::with_forms(r, sc, j)?;
         }
-        Ok(Reply::json(200, &j))
+        if ties.sizes {
+            Self::with_sizes(r, sc, j)?;
+        }
+        Ok(())
+    }
+
+    /// `&sizes=1`'s pass over the answer `j` (rung AN.10): each slot's,
+    /// contact's, law's, force law's and coupling's sizes from the scene as
+    /// its last fields ([`crate::lay::with_sizes`]), bounded as each list is
+    /// (`TURNS_VALUES_MAX` values), a list past it 422 naming `sizes`.
+    fn with_sizes(r: &Run, sc: &Scene, j: &mut Json) -> R<()> {
+        crate::lay::with_sizes(j, sc, TURNS_VALUES_MAX).map_err(|(key, e)| {
+            Stop(Reply::detail(
+                422,
+                format!(
+                    "{}: sizes: its {} {key} take {} values to answer with their sizes, more \
+                     than the viewer's {} (ask without sizes)",
+                    r.id, e.items, e.values, e.cap
+                ),
+            ))
+        })
     }
 
     /// `&form=1`'s pass over the answer `j` (rung AN.9): each spring's and
