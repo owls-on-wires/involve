@@ -1,0 +1,38 @@
+[
+ {
+  "scene": "noted/law_no_point/scene.json",
+  "class": "law",
+  "want": "NOTED",
+  "why": "law/jam_clear without its point (and its mu, refused without one): the profile is drawn from the follower's origin"
+ },
+ {
+  "scene": "noted/law_point/scene.json",
+  "class": "law",
+  "want": "none",
+  "why": "law/jam_clear as it is, its point given"
+ },
+ {
+  "scene": "noted/force_point_off/scene.json",
+  "class": "spring",
+  "want": "NOTED",
+  "why": "the bumper's point_a 1 mm under its part's mesh: outside every mesh of its body"
+ },
+ {
+  "scene": "noted/force_point_on/scene.json",
+  "class": "spring",
+  "want": "none",
+  "why": "point_a on the part's bottom face, point_b on the frame's top face"
+ },
+ {
+  "scene": "noted/cord_touches_nothing/scene.json",
+  "class": "cord_clearance",
+  "want": "NOTED",
+  "why": "a stay from the fixed Top to the fixed Block, its end 1 mm above the block: every node on a fixed body and outside every mesh"
+ },
+ {
+  "scene": "noted/cord_on_block/scene.json",
+  "class": "cord_clearance",
+  "want": "none",
+  "why": "the stay's end on the block's top face: it touches a part"
+ }
+]

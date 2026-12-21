@@ -1,0 +1,127 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Top",
+   "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Block",
+   "kind": "fixed",
+   "mesh": "Block.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Load",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    -0.05
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "axis": [
+    0.0,
+    0.0,
+    -1.0
+   ]
+  }
+ ],
+ "cords": [
+  {
+   "name": "cord",
+   "EA": 2000.0,
+   "diameter": 0.0005,
+   "material": "cord",
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Top",
+     "point": [
+      0,
+      0,
+      0.05
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Load",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "stay",
+   "EA": 2000.0,
+   "diameter": 0.0005,
+   "material": "cord",
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Top",
+     "point": [
+      0,
+      0,
+      0.05
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Block",
+     "point": [
+      0.005,
+      0,
+      0.005
+     ]
+    }
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "duration": 0.02,
+  "output_rate": 200.0
+ },
+ "solver": {
+  "step": 0.001
+ },
+ "mesh_deflection": 1e-06
+}
