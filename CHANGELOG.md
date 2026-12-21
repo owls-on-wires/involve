@@ -664,6 +664,40 @@ off a leaf, `rod` off a strut or a damper) and bounded by the validator
 | `strut` | a barrel along its axis and a rod | a barrel from the first end and a rod to the second | `diameter`, `rod`, `length` |
 | none, stiffness 0 | a damper: a barrel and a rod | (a point spring's k is > 0) | `diameter`, `rod`, `length` |
 
+### Sizes from the scene (rung AN.10)
+
+The sizes the viewer used to invent are the scene's now. Each element
+below gains fields that only the viewer reads; no solver, check or output
+reads any of them. Each field is refused by name where nothing drawn reads
+it, and each is bounded by the validator: the lengths and sizes by
+DISPLAY_LENGTH, `z` and `point` by LENGTH. Where the scene leaves a size
+out, the rule sizes it as before, and the tooltip and the card say "the
+rule's". `/api/nodes` gains `sizes=1`, which adds each element's sizes as
+its last fields.
+
+| Element | New fields | Drawn as | Left out (the rule's) |
+|---|---|---|---|
+| `slots[]` | `length` | the slot's line, centred on the riding point at the lay | half the scene's size |
+| `contacts[]` | `size` | the mark's diameter at its largest force | 2 % of the scene's size |
+| `laws[]` | `size` | the follower's mark's diameter | 2 % of the scene's size |
+| `forces[]` (a damper's) | `length` | the barrel along its line from `point_a` | half its length at the lay |
+| `couplings[]` | `kind`: `gear`, `rack`, `worm`, `bevel` or `belt` | a gear pair's touching pitch circles; a rack's line and its pinion; a worm (`body_a`), a cylinder across its wheel; a bevel pair, two pitch cones from the apex where the axes meet; a belt, two pulleys and the two tangent spans | a rack on a hinge and a slide, a gear pair on parallel axes, pitch circles on crossed axes |
+| `couplings[]` | `z` or `point` | the gears' plane: `z` along the first hinge's axis from its body's origin, or through `point`; the other hinge's gear in that plane (a compound arbor's second gear drawn on its gear) | the plane through `body_b`'s origin (a worm's: where its axes pass closest) |
+| `couplings[]` | `length` (a rack's or a worm's) | the rack's line; the worm's cylinder | one turn of its pinion; 1.5 wheel radii |
+
+The reader refuses each of these:
+
+- `rack` where neither side is a slide, and any other kind where one is;
+- any kind on two slides;
+- `z` and `point` given together, or either on two slides;
+- `length` on a coupling that is neither a rack nor a worm;
+- `length` on a magnet or a bumper.
+
+Two hinges on one axis with a typed ratio (a motion work) are drawn as
+two concentric circles, at the pitch radii the scene gives beside the
+ratio. "What the scene controls" (`docs/viewer.md`) now has one row for
+each coupling kind, 24 rows in all.
+
 ### The repository's moves
 
 One hand-edited copy of each scene, everything derived from it built
