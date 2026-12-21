@@ -652,12 +652,8 @@ fn check_loop(k: usize) -> String {
         ..With::default()
     };
     let what = format!("{} joint", KIND_NAMES[k]);
-    let a = refused(k, &pin, &["tendons.pins[0](p)", "a spatial joint", &what]);
-    let b = refused(
-        k,
-        &slot,
-        &["tendons.slots[0](sl)", "a spatial joint", &what],
-    );
+    let a = refused(k, &pin, &["pins[0](p)", "a spatial joint", &what]);
+    let b = refused(k, &slot, &["slots[0](sl)", "a spatial joint", &what]);
     format!("{a} / {b}")
 }
 
@@ -806,7 +802,7 @@ fn check_joint_friction(k: usize) -> String {
             k,
             &w,
             &[
-                "tendons.joints[0](B).mu",
+                "joints[0](B).mu",
                 "expected no friction on a free body (it has no joint: its 6 coordinates",
             ],
         );

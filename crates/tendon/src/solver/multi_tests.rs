@@ -236,7 +236,7 @@ fn iterations(text: &str, turn_jac: TurnJac, end: f64) -> (usize, usize, usize) 
 /// AC.0's decision rule 3, measured (rung AC.4's record): each case with a turn or a joint of
 /// more than one coordinate run to its end with `J_l` and with the identity in its place, the
 /// Newton iterations a step printed.  The conical pendulum is run as its scene gives it (its
-/// ball's damping read from its `tendons.joints[]` entry since the owner's ruling 1 of
+/// ball's damping read from its `joints[]` entry since the owner's ruling 1 of
 /// 2026-12-07) and without the entry (its bob swinging about the cone the whole run).  Held:
 /// `J_l`'s count is not over the identity's by more than the rule's 1 %.
 #[test]
@@ -267,7 +267,7 @@ fn jl_against_the_identity_in_newton_on_the_ladders_cases() {
 }
 
 /// The owner's ruling 1 of 2026-12-07 (rung AC.4): the conical pendulum's ball's
-/// `tendons.joints[].damping` lands on the model as its turn's damping, on the bob's turn's
+/// `joints[].damping` lands on the model as its turn's damping, on the bob's turn's
 /// first coordinate with the scene's c; without the entry the model has none, so its step is
 /// the undamped one.  (The cone's convergence under it is the ladder's `conical_pendulum`
 /// case, Convergence by the same ruling's second item.)
@@ -300,9 +300,9 @@ fn a_damping_on_any_body_but_a_ball_is_refused_by_the_model_too() {
     assert_eq!(
         refused(&sc),
         format!(
-            "tendons.joints[0](Spindle).damping: expected no damping: a ball's turn only; found \
+            "joints[0](Spindle).damping: expected no damping: a ball's turn only; found \
              {c} on body Spindle, a driven body; adjust: remove `damping`; a hinge's or a slide's \
-             damper is a joint spring's (tendons.springs[] with `joint` and `damping`)"
+             damper is a joint spring's (springs[] with `joint` and `damping`)"
         )
     );
     let free = r#"{"name": "Part", "kind": "free", "position": [0.3, 0, 0], "mass": 0.12,
@@ -321,9 +321,9 @@ fn a_damping_on_any_body_but_a_ball_is_refused_by_the_model_too() {
     assert_eq!(
         refused(&sc),
         format!(
-            "tendons.joints[0](Part).damping: expected no damping: a ball's turn only; found {c} \
+            "joints[0](Part).damping: expected no damping: a ball's turn only; found {c} \
              on body Part, a free body; adjust: remove `damping`; a hinge's or a slide's damper is \
-             a joint spring's (tendons.springs[] with `joint` and `damping`)"
+             a joint spring's (springs[] with `joint` and `damping`)"
         )
     );
 }

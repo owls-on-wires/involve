@@ -562,7 +562,7 @@ fn bearings(
                             .map(|(_, x)| format!("{:?} (nodes 1 to {})", x.name, x.k - 1))
                             .collect();
                         return Err(crate::refuse(
-                            crate::at::tendons("cables", ci, &c.name)
+                            crate::at::element("cords", ci, &c.name)
                                 .key("nodes")
                                 .item(k, Some(&n.body))
                                 .key(field)
@@ -629,9 +629,9 @@ fn sleeve_of(
     rz0: &mut Vec<f64>,
 ) -> Result<crate::runner::Sleeve, Error> {
     use involve_geom::twist::{Cylinder, TWIST_PARALLEL, off_axis, shares};
-    // node k's path as the reader writes it (rung AK.10): `tendons.cables[0](rope).nodes[2](Core)`
+    // node k's path as the reader writes it (rung AK.10): `cords[0](rope).nodes[2](Core)`
     let node = |k: usize| {
-        crate::at::tendons("cables", ci, &c.name)
+        crate::at::element("cords", ci, &c.name)
             .key("nodes")
             .item(k, Some(&c.nodes[k].body))
     };
@@ -642,7 +642,7 @@ fn sleeve_of(
         .find_map(|(k, n)| n.runner.as_ref().map(|r| (k, r)))
         .ok_or_else(|| {
             crate::refuse(
-                crate::at::tendons("cables", ci, &c.name).key("nodes"),
+                crate::at::element("cords", ci, &c.name).key("nodes"),
                 "no node with a runner",
                 "a sleeve's runner: a node with a `guide`",
                 "give one of the route's nodes a `guide` (a cylinder of its body), or no node a \
@@ -913,7 +913,7 @@ fn coupling_ratio(
     };
     let refuse = |what: String| {
         crate::refuse(
-            crate::at::tendons("couplings", ci, &c.name).key(field),
+            crate::at::element("couplings", ci, &c.name).key(field),
             format!(
                 "coupling {:?} ({} to {}): {what}",
                 c.name, c.body_a, c.body_b
@@ -1003,7 +1003,7 @@ fn couplings(
                     .filter(|b| b.dof().is_some())
                     .ok_or_else(|| {
                         crate::refuse(
-                            crate::at::tendons("couplings", ci, &c.name).key(side),
+                            crate::at::element("couplings", ci, &c.name).key(side),
                             format!("coupling {:?}'s {n:?}", c.name),
                             "a body with a joint coordinate",
                             format!(
@@ -1016,7 +1016,7 @@ fn couplings(
             let (ba, bb) = (body(&c.body_a, "body_a")?, body(&c.body_b, "body_b")?);
             let (Some(a), Some(b)) = (ba.dof(), bb.dof()) else {
                 return Err(crate::refuse(
-                    crate::at::tendons("couplings", ci, &c.name),
+                    crate::at::element("couplings", ci, &c.name),
                     "a body with no coordinate",
                     "two bodies with a joint coordinate each",
                     format!(
@@ -1087,7 +1087,7 @@ fn joint_springs(
             let b = bodies.iter().find(|b| b.name == x.joint);
             let Some((b, dof)) = b.and_then(|b| Some((b, b.dof()?))) else {
                 return Err(crate::refuse(
-                    crate::at::tendons("springs", x.index, &x.name).key("joint"),
+                    crate::at::element("springs", x.index, &x.name).key("joint"),
                     format!("{:?}", x.joint),
                     "the name of a body with one joint coordinate",
                     format!(
@@ -1120,7 +1120,7 @@ fn joint_springs(
         .collect()
 }
 
-/// A screw's friction row from its `tendons.joints[]` entry (rung X.3,
+/// A screw's friction row from its `joints[]` entry (rung X.3,
 /// 1.14.0's item 1), or None where it has neither a mu nor a drag: its `mu`
 /// (given, or the friction table's between the screw and the fixed body
 /// its entry names as its nut) over cos(`flank_angle`) (ruling 2 (a)), on
@@ -1149,7 +1149,7 @@ fn thread_fric(
     body: &dyn Fn(&str) -> Result<usize, Error>,
     bodies: &[Body],
 ) -> Result<Option<Fric>, Error> {
-    let at = crate::at::tendons("joints", ji, &b.name);
+    let at = crate::at::element("joints", ji, &b.name);
     let nut = j.parent.as_deref().map(body).transpose()?;
     if let Some(n) = nut.filter(|&n| bodies[n].dof().is_some()) {
         return Err(crate::refuse(
@@ -1300,19 +1300,19 @@ fn own_masses(b: &Body) -> Vec<f64> {
         .collect()
 }
 
-/// The refusal of a `tendons.joints[]` entry's `damping` (entry `ji`, value c) on body b, which
+/// The refusal of a `joints[]` entry's `damping` (entry `ji`, value c) on body b, which
 /// is not a ball (rung AC.4; a model built other than by the reader, which refuses it first).
 fn not_a_balls_damping(ji: usize, b: &Body, c: f64) -> Error {
     crate::refuse(
-        crate::at::tendons("joints", ji, &b.name).key("damping"),
+        crate::at::element("joints", ji, &b.name).key("damping"),
         format!("{c} on body {}, a {} body", b.name, b.kind.name()),
         "no damping: a ball's turn only",
-        "remove `damping`; a hinge's or a slide's damper is a joint spring's (tendons.springs[] \
+        "remove `damping`; a hinge's or a slide's damper is a joint spring's (springs[] \
          with `joint` and `damping`)",
     )
 }
 
-/// A joint of more than one coordinate's friction rows from its `tendons.joints[]` entry `j`
+/// A joint of more than one coordinate's friction rows from its `joints[]` entry `j`
 /// (entry `ji`) on body b, `parent` its `bodies[].parent` and `named` the entry's `parent`
 /// (rung AC.6, 1.19.0's friction on these joints; the owner's ruling 2 (a), AC.0's derivation
 /// section 9): one row on each coordinate the joint's friction bears on, each reading the
@@ -1412,11 +1412,11 @@ fn multi_fric(
     Ok(rows)
 }
 
-/// The refusal of field `field` of `tendons.joints[ji]` on body b, a joint of more than one
+/// The refusal of field `field` of `joints[ji]` on body b, a joint of more than one
 /// coordinate (rung AC.6, [`multi_fric`]'s words): what was `expected`, and the body's kind.
 fn multi_refusal(ji: usize, b: &Body, field: &str, expected: &str, adjust: &str) -> Error {
     crate::refuse(
-        crate::at::tendons("joints", ji, &b.name).key(field),
+        crate::at::element("joints", ji, &b.name).key(field),
         format!("{field} on body {}, a {} joint", b.name, b.kind.name()),
         expected,
         adjust,
@@ -1490,7 +1490,7 @@ fn multi_fric_fields(
     }
     if let Some(p) = named.filter(|&p| Some(p) != parent) {
         return Err(crate::refuse(
-            crate::at::tendons("joints", ji, &b.name).key("parent"),
+            crate::at::element("joints", ji, &b.name).key("parent"),
             format!("{} on body {}, a {kind} joint", bodies[p].name, b.name),
             format!(
                 "the body's own bodies[].parent ({}) or none, its joint's other body",
@@ -1505,7 +1505,7 @@ fn multi_fric_fields(
     Ok(())
 }
 
-/// The first field of a `tendons.joints[]` entry that a joint of more than one coordinate
+/// The first field of a `joints[]` entry that a joint of more than one coordinate
 /// would read as friction or a joint law (rung AC.4): `mu`, `drag`, `radius`, `flank_angle`,
 /// `noback`, `duty_cap`, `pin_radius`, `pin`; None for an entry that gives none of them.
 fn multi_friction_field(j: &involve_scene::tendons::TendonJoint) -> Option<&'static str> {
@@ -1606,7 +1606,7 @@ fn laws(sc: &Scene, bodies: &[Body]) -> Result<Vec<crate::law::Law>, Error> {
         .iter()
         .enumerate()
         .map(|(i, l)| {
-            let at = crate::at::tendons("laws", i, &l.name);
+            let at = crate::at::element("laws", i, &l.name);
             let coord = |n: &str, side: &str| {
                 bodies
                     .iter()
@@ -1689,7 +1689,7 @@ pub const LAW_NORMAL_LEAST: f64 = 1e-6;
 fn contact_of(sc: &Scene, i: usize, bi: &HashMap<&str, usize>) -> Result<Contact, Error> {
     use involve_scene::guides::Shape;
     let c = &sc.scenario.contacts[i];
-    let at = crate::at::scenario("contacts", i, Some(&c.name));
+    let at = crate::at::risen("contacts", i, Some(&c.name));
     let body = |name: &str, side: &str| {
         bi.get(name).copied().ok_or_else(|| {
             crate::refuse(
@@ -1947,7 +1947,7 @@ fn pin_stays_parallel(i: usize, c: &Contact, bodies: &[Body], tree: &Tree) -> Re
             let off = off_axis(f.axis, pin);
             if off.is_nan() || off > TWIST_PARALLEL {
                 return Err(crate::refuse(
-                    crate::at::scenario("contacts", i, Some(&c.name)).key("guide_a"),
+                    crate::at::risen("contacts", i, Some(&c.name)).key("guide_a"),
                     format!(
                         "body {}'s joint turning {off:.3e} rad off the pin's axis",
                         bodies[j].name
@@ -1985,7 +1985,7 @@ fn twisted(
 ) -> Result<SegTwist, Error> {
     // the first node's twist, as the reader writes its path (rung AK.10)
     let node = |k: usize| {
-        crate::at::tendons("cables", ci, &c.name)
+        crate::at::element("cords", ci, &c.name)
             .key("nodes")
             .item(k, Some(&c.nodes[k].body))
     };
@@ -2086,7 +2086,7 @@ impl Cable {
 pub struct Spring {
     /// The scene's name.
     pub name: String,
-    /// Its path in the scene as the reader writes it, `tendons.springs[i](name)` (rung AK.10: the
+    /// Its path in the scene as the reader writes it, `springs[i](name)` (rung AK.10: the
     /// lay's refusals name it).
     pub at: String,
     /// The first end's body (its index).
@@ -2243,7 +2243,7 @@ pub enum PairLaw {
 pub struct PairForce {
     /// The scene's name.
     pub name: String,
-    /// Its path in the scene as the reader writes it, `tendons.forces[i](name)` (rung AK.10: the
+    /// Its path in the scene as the reader writes it, `forces[i](name)` (rung AK.10: the
     /// lay's refusals name it).
     pub at: String,
     /// The first end's body (its index).
@@ -2279,7 +2279,7 @@ pub struct Model {
     /// momentum row is the chain's (`Solver`'s Kane rows), not `m dv / h`.
     pub coupled: Vec<bool>,
     /// Each ball's viscous damping on its turn relative to its parent (rung AC.4): its turn's
-    /// first coordinate and c (N m s/rad), a torque `-c w`, from its `tendons.joints[]`
+    /// first coordinate and c (N m s/rad), a torque `-c w`, from its `joints[]`
     /// entry's `damping` (Q.7's proposal, the conical pendulum's; read since the owner's
     /// ruling 1 of 2026-12-07).  Empty for a scene without one, whose step is as before.
     pub turn_damping: Vec<(usize, f64)>,
@@ -2359,7 +2359,7 @@ pub struct Model {
     pub newton_tol: f64,
     /// Newton iterations before a step is halved.
     pub newton_max: usize,
-    /// The rigid verdict (rung AI.3, `tendons.settings.strict`): the
+    /// The rigid verdict (rung AI.3, `solver.strict`): the
     /// regularized fallback is not tried, and a step whose rigid solve and
     /// rescue fail at the halving's floor stops the run, the message naming
     /// the setting and the fallback.  False (the default) where the scene
@@ -2367,7 +2367,7 @@ pub struct Model {
     pub strict: bool,
     /// The scene's file, as given (tendon.npz's meta).
     pub scene_path: Option<String>,
-    /// Whether each body's `tendons.joints[]` entry declares a pin (rung
+    /// Whether each body's `joints[]` entry declares a pin (rung
     /// AA.3, 1.17.0: a `pin_radius` or a `pin`, read since rung AA.2), by
     /// body index: with a chain, what makes a run compute and write its
     /// joints' reactions ([`Model::reacting`], the owner's ruling 5 (a)).
@@ -2413,7 +2413,7 @@ pub fn stop_not_opposed(sc: &Scene, i: usize) -> involve_scene::SceneError {
             |b| crate::at::guide(sc, b, &s.face_b).key("normal").to_string(),
         );
     involve_scene::SceneError::new(
-        &crate::at::scenario("stops", i, None).key("face_b"),
+        &crate::at::risen("stops", i, None).key("face_b"),
         format!(
             "stop {}.{}|{}.{}: the faces do not face each other (normals not opposed)",
             s.body_a, s.face_a, s.body_b, s.face_b
@@ -2485,15 +2485,14 @@ impl Model {
     )]
     pub fn new(sc: &Scene, step: Option<f64>) -> Result<Model, Error> {
         let td = sc.tendons.as_ref().ok_or_else(|| {
+            // every scene of version 19 has the model's lists (its `cords` may be empty, rung
+            // AN.4); a scene of the particle solver's, a version before 19 read for a run's
+            // record (`Scene::load`), has none (rung AN.7: said in version 19's words)
             crate::refuse(
-                Path::root().key("tendons"),
-                "nothing (the section is missing)",
-                "a tendons section (the tendon mode's)",
-                // rung AN.4 (2.0.0's item 3): the section's `cables` may be empty; until then
-                // "a section with at least one cable", and a mechanism with no cord carried a
-                // slack stay between two fixed bodies
-                "add a `tendons` section (its `cables` may be empty) and set `solver.mode` to \
-                 \"tendon\"",
+                Path::root().key("cords"),
+                "nothing: the scene is one of the particle solver's (a version before 19)",
+                "a scene of version 19 (its `cords` may be empty)",
+                "write the scene at version 19 with `involve migrate`",
             )
         })?;
         let st = &td.settings;
@@ -2502,10 +2501,7 @@ impl Model {
         let newton_max = match st.newton_max {
             Some(n) if n < 0 => {
                 return Err(crate::refuse(
-                    Path::root()
-                        .key("tendons")
-                        .key("settings")
-                        .key("newton_max"),
+                    crate::at::solver("newton_max"),
                     format!("{n} < 0"),
                     "Newton's iterations a step, 0 or more",
                     format!(
@@ -2578,7 +2574,7 @@ impl Model {
                     b.density.unwrap_or_default()
                 );
                 let expected = "a body's mass (kg): a mass from its mesh and density is not in \
-                                the tendon mode";
+                                the model";
                 if joint != Joint::Fixed {
                     return Err(crate::refuse(
                         at,
@@ -2939,11 +2935,11 @@ impl Model {
         let mut noback: Vec<Option<i8>> = vec![None; nq];
         let mut duty_cap: Vec<Option<DutyCap>> = vec![None; nq];
         // a ball's damping on its turn (rung AC.4, the owner's ruling 1 of 2026-12-07): the
-        // reader reads `tendons.joints[].damping` on a ball alone
+        // reader reads `joints[].damping` on a ball alone
         let mut turn_damping = Vec::new();
         for (ji, j) in td.joints.iter().enumerate() {
             let b = &bodies[body(&j.body)?];
-            let at = crate::at::tendons("joints", ji, &j.body);
+            let at = crate::at::element("joints", ji, &j.body);
             // a joint of more than one coordinate's friction (rung AC.6, goal-v1.19.0's
             // friction on these joints; AC.4 refused it by name until the step had it): a row on
             // each coordinate it bears on, its normal force the joint's reaction (`multi_fric`)
@@ -3227,7 +3223,7 @@ impl Model {
         // stops: two face guides
         let mut stops = Vec::new();
         for (si, s) in sc.scenario.stops.iter().enumerate() {
-            let at = crate::at::scenario("stops", si, None);
+            let at = crate::at::risen("stops", si, None);
             let (ba, bb) = (body(&s.body_a)?, body(&s.body_b)?);
             let face = |bi_: usize, name: &str, side: &str| {
                 let b = &sc.bodies[bi_];
@@ -3309,7 +3305,7 @@ impl Model {
             let mut mu = Vec::with_capacity(c.nodes.len());
             for (k, n) in c.nodes.iter().enumerate() {
                 let b = body(&n.body)?;
-                let at = crate::at::tendons("cables", ci, &c.name)
+                let at = crate::at::element("cords", ci, &c.name)
                     .key("nodes")
                     .item(k, Some(&n.body));
                 let unit_n = |v: V3| unit_or(v, &at.key("normal"));
@@ -3401,7 +3397,7 @@ impl Model {
                     .find(|&a| bodies[a].frame.joint.n() > 1)
             {
                 return Err(crate::refuse(
-                    crate::at::tendons("cables", ci, &c.name).key("nodes"),
+                    crate::at::element("cords", ci, &c.name).key("nodes"),
                     format!(
                         "it on or under {}, a {} joint (its turn is not a hinge's)",
                         bodies[mb].name,
@@ -3489,7 +3485,7 @@ impl Model {
         // (each knows its index): the p-th place no joint spring takes, the scene crate's
         // own count (AK.10's verifier's note 2: one fact, one place)
         let spring_at =
-            |p: usize, name: &str| crate::at::tendons("springs", td.spring_index(p), name);
+            |p: usize, name: &str| crate::at::element("springs", td.spring_index(p), name);
         let springs = td
             .springs
             .iter()
@@ -3521,7 +3517,7 @@ impl Model {
             .iter()
             .enumerate()
             .map(|(fi, f)| {
-                let at = || crate::at::tendons("forces", fi, &f.name);
+                let at = || crate::at::element("forces", fi, &f.name);
                 Ok(PairForce {
                     name: f.name.clone(),
                     at: at().to_string(),
@@ -3647,10 +3643,10 @@ impl Model {
                 continue;
             }
             let at = |k: usize| {
-                format!(
-                    "tendons.cables[{i}]({}).nodes[{k}]({})",
-                    c.name, bodies[c.nodes[k].body].name
-                )
+                crate::at::element("cords", i, &c.name)
+                    .key("nodes")
+                    .item(k, Some(bodies[c.nodes[k].body].name.as_str()))
+                    .to_string()
             };
             let gc = route::closed_cable_geometry(&c.nodes, &kin, &joints.poses, nq, None, None);
             let axis = route::closed_axis(&gc, &c.nodes).map_err(|(k, off)| {
@@ -3677,11 +3673,11 @@ impl Model {
                     )
                 };
                 return Err(crate::refuse(
-                    format!("tendons.cables[{i}]({}).nodes", c.name),
+                    crate::at::element("cords", i, &c.name).key("nodes"),
                     format!("{} crossing {}", span(a), span(b)),
                     "a route that does not cross itself: a closed cord's spans are judged at the \
                      scene's pose in the plane normal to its wraps' axis, and a crossed \
-                     (twisted) belt is not in the tendon mode",
+                     (twisted) belt is not in the model",
                     "order the nodes round the belt as it runs, each wrap's sense (its axis's \
                      sign) the side the belt passes it on, so no two spans cross",
                 ));
@@ -3693,7 +3689,7 @@ impl Model {
             };
             if t0.len() != k {
                 return Err(crate::refuse(
-                    format!("tendons.cables[{i}]({}).pretension", c.name),
+                    crate::at::element("cords", i, &c.name).key("pretension"),
                     format!("{}", t0.len()),
                     format!(
                         "one tension for each of a closed cord's {k} segments (one a node, the \
@@ -3858,7 +3854,7 @@ impl Model {
         // the joint entry's `mu`, as the reader writes its path (rung AK.10)
         let mu_at = |name: &str| {
             let i = entries.iter().position(|j| j.body == name).unwrap_or(0);
-            crate::at::tendons("joints", i, name).key("mu")
+            crate::at::element("joints", i, name).key("mu")
         };
         // the scene's pose: every coordinate at 0
         let joints = &md.tree.at(&vec![0.0; md.nq()]);
@@ -4149,7 +4145,7 @@ mod tests {
             panic!("a bears_on on an end is refused");
         };
         assert!(
-            msg == "tendons.cables[0](sleeve).nodes[0](Core).twist.bears_on[0]: expected an inner \
+            msg == "cords[0](sleeve).nodes[0](Core).twist.bears_on[0]: expected an inner \
                     node of another cord of the scene; found node 2 of cord \"strings\"; adjust: \
                     name another cord's inner node in `cable` and `node`: \"strings\" (nodes 1 \
                     to 1)",
@@ -4160,7 +4156,7 @@ mod tests {
     /// A two-link arm for rung AA.2: `Upper` a hinge on the world, `Fore` a
     /// hinge carried by it (so both are in a chain), a cord holding the fore
     /// arm, and `Solo`, a hinge on the world that carries nothing; `joints`
-    /// is the `tendons.joints` list as JSON text.
+    /// is the `joints` list as JSON text.
     fn arm(joints: &str) -> involve_scene::Scene {
         let text = format!(
             r#"{{"involve_scene": 19,
@@ -4266,7 +4262,7 @@ mod tests {
         // a hinge's mu with neither radius
         let msg = refusal(&arm(r#"[{"body": "Solo", "mu": 0.1}]"#));
         assert!(
-            msg.starts_with("tendons.joints[0](Solo).mu: expected a hinge's mu beside a radius")
+            msg.starts_with("joints[0](Solo).mu: expected a hinge's mu beside a radius")
                 && msg.contains("or a pin radius (`pin_radius`, or the `pin`'s `radius`)")
                 && msg.contains("found mu 0.1 and neither")
                 && msg.contains(
@@ -4306,9 +4302,8 @@ mod tests {
             panic!("a runner off its track is refused");
         };
         assert!(
-            msg.starts_with(
-                "tendons.cables[0](sleeve).nodes[1](Core).point: expected a runner's point"
-            ) && msg.contains("found a runner laid off its track")
+            msg.starts_with("cords[0](sleeve).nodes[1](Core).point: expected a runner's point")
+                && msg.contains("found a runner laid off its track")
                 && msg.contains("0.6 m along guide \"sleeve\"'s axis, outside its z0 0 to z1 0.5")
                 && msg.contains(
                     "; adjust: move `point` along guide \"sleeve\"'s axis to between 0 and 0.5 m"
@@ -4327,7 +4322,7 @@ mod tests {
             panic!("an end's twist off the guide is refused");
         };
         assert!(
-            msg.starts_with("tendons.cables[0](sleeve).nodes[0](Core).twist: expected")
+            msg.starts_with("cords[0](sleeve).nodes[0](Core).twist: expected")
                 && msg.contains(
                     "a twisted segment beside a runner on the runner's guide \"sleeve\" of body \
                      Core"
@@ -4398,7 +4393,7 @@ mod tests {
         };
         assert!(
             msg.starts_with(
-                "tendons.couplings[0](spur).pitch_radius_a: expected a mesh its pitch radii fit"
+                "couplings[0](spur).pitch_radius_a: expected a mesh its pitch radii fit"
             ) && msg.contains("meets neither")
                 && msg.contains("; adjust: lay bodies Pinion and Gear where"),
             "{msg}"
@@ -4473,7 +4468,7 @@ mod tests {
     }
 
     /// A nut on a screw (axis up through (0.2, 0, 0)) beside a slide, with
-    /// the body's extra fields, the screw's `tendons.joints[]` entries and
+    /// the body's extra fields, the screw's `joints[]` entries and
     /// the scene's drives as given.
     fn screwed(nut: &str, joints: &str, drives: &str) -> involve_scene::Scene {
         let text = format!(
@@ -4566,7 +4561,7 @@ mod tests {
         );
         let msg = refused(&screwed("", r#"{"body": "Nut", "noback": true}"#, motor));
         assert!(
-            msg.starts_with("tendons.joints[0](Nut).noback: expected noback on Nut:"),
+            msg.starts_with("joints[0](Nut).noback: expected noback on Nut:"),
             "{msg}"
         );
         let msg = refused(&screwed(
@@ -4575,7 +4570,7 @@ mod tests {
             motor,
         ));
         assert!(
-            msg.starts_with("tendons.joints[0](Nut).duty_cap: expected duty_cap on Nut:"),
+            msg.starts_with("joints[0](Nut).duty_cap: expected duty_cap on Nut:"),
             "{msg}"
         );
         let msg = refused(&screwed(
@@ -4584,8 +4579,7 @@ mod tests {
             "",
         ));
         assert!(
-            msg.starts_with("tendons.joints[0](Nut).parent:")
-                && msg.contains("Rail, a body that moves"),
+            msg.starts_with("joints[0](Nut).parent:") && msg.contains("Rail, a body that moves"),
             "{msg}"
         );
         let msg = refused(&screwed(
@@ -4594,9 +4588,8 @@ mod tests {
             "",
         ));
         assert!(
-            msg.starts_with(
-                "tendons.joints[0](Nut).mu: expected a thread inside its Painleve bound"
-            ) && msg.contains("; adjust: give the screw its inertia about its axis"),
+            msg.starts_with("joints[0](Nut).mu: expected a thread inside its Painleve bound")
+                && msg.contains("; adjust: give the screw its inertia about its axis"),
             "{msg}"
         );
         // a slide naming the screw as the body it slides on: a screw named as one (rung X.4, X.3's
@@ -4607,7 +4600,7 @@ mod tests {
             "",
         ));
         assert!(
-            msg.starts_with("tendons.joints[0](Rail).parent: expected")
+            msg.starts_with("joints[0](Rail).parent: expected")
                 && msg.contains(
                     "found slide friction on Rail: its entry names the parent Nut, a screw on the \
                      world"
@@ -4734,7 +4727,7 @@ mod tests {
                 Ok(_) => panic!("built: {pin} in {bore}"),
             };
             assert!(
-                msg.starts_with("scenario.contacts[0](pin_in_bore).guide_a: expected a pin")
+                msg.starts_with("contacts[0](pin_in_bore).guide_a: expected a pin")
                     && msg.contains(&format!("found body {who}'s joint turning")),
                 "{msg}"
             );
@@ -4818,7 +4811,7 @@ mod tests {
         };
         assert!(
             msg.starts_with(
-                "tendons.laws[0](lift).point: expected a point where body_b's motion and body_a's \
+                "laws[0](lift).point: expected a point where body_b's motion and body_a's \
                  are not parallel"
             ) && msg.contains("found |e x u| = 0 at the scene's pose"),
             "{msg}"
@@ -4872,7 +4865,7 @@ mod tests {
             println!("point {point}: {msg}");
             assert!(
                 msg.starts_with(
-                    "tendons.laws[0](clutch).point: expected a point where body_b's motion and \
+                    "laws[0](clutch).point: expected a point where body_b's motion and \
                      body_a's are not parallel"
                 ) && msg.contains("found |e x u| = 0 at the scene's pose"),
                 "{msg}"
@@ -5214,13 +5207,13 @@ mod tests {
                 }
                 "cylindrical" => assert_eq!(
                     refused(&drag),
-                    "tendons.joints[0](Part).drag: expected no drag on a cylindrical joint (a \
+                    "joints[0](Part).drag: expected no drag on a cylindrical joint (a \
                      cylindrical joint's friction takes a mu, a pin_radius and a radius); found \
                      drag on body Part, a cylindrical joint; adjust: remove `drag`"
                 ),
                 _ => assert_eq!(
                     refused(&drag),
-                    "tendons.joints[0](Part).drag: expected no friction on a free body (it has \
+                    "joints[0](Part).drag: expected no friction on a free body (it has \
                      no joint: its 6 coordinates are its own against the world); found drag on \
                      body Part, a free joint; adjust: remove `drag`: a free body has no joint to \
                      rub"
@@ -5236,7 +5229,7 @@ mod tests {
             ));
             assert!(
                 msg.starts_with(
-                    "tendons.cables[0](cord).nodes: expected a twisted segment or a sleeve on \
+                    "cords[0](cord).nodes: expected a twisted segment or a sleeve on \
                      bodies"
                 ) && msg.contains(&format!("on or under Part, a {kind} joint"))
                     && msg.contains("; adjust: tie the twisted segment"),
@@ -5268,7 +5261,7 @@ mod tests {
         let tilted = refusal(&belt(with("[0.001, 1, 0]")));
         assert!(
             tilted.starts_with(
-                "tendons.cables[0](belt).nodes[1](Large).axis: expected a wrap about an axis \
+                "cords[0](belt).nodes[1](Large).axis: expected a wrap about an axis \
                  parallel to the cord's first wrap's"
             ) && tilted.contains(&format!(
                 "found {:.3e} rad off at the scene's pose; adjust: write this wrap's `axis` \
@@ -5280,7 +5273,7 @@ mod tests {
         let crossed = refusal(&belt(with("[0, -1, 0]")));
         assert!(
             crossed.starts_with(
-                "tendons.cables[0](belt).nodes: expected a route that does not cross itself"
+                "cords[0](belt).nodes: expected a route that does not cross itself"
             ) && crossed.contains(
                 "found span 0 (node 0(Small) to node 1(Large)) crossing span 1 (node 1(Large) to \
                  node 0(Small)); adjust: order the nodes"

@@ -627,7 +627,7 @@ fn exit_65_a_pins_friction_the_reaction_cannot_give() {
                 r#""mu": 0.9, "pin_radius": 0.06"#,
                 1,
             ),
-            "tendons.joints[0](Bob).mu",
+            "joints[0](Bob).mu",
             "whose lag feeds back under",
         ),
         (
@@ -637,7 +637,7 @@ fn exit_65_a_pins_friction_the_reaction_cannot_give() {
                 r#""joints": [{"body": "Pinion", "mu": 0.2, "pin_radius": 0.002}], "solver": {"step": 0.0005}"#,
                 1,
             ),
-            "tendons.joints[0](Pinion).mu",
+            "joints[0](Pinion).mu",
             "found coupling:mesh",
         ),
     ] {
@@ -706,7 +706,7 @@ fn exit_65_a_reaction_read_mu_only_beside_an_element_across_its_joint() {
     std::fs::create_dir_all(&d).unwrap();
     let sc = d.join("scene.json");
     std::fs::write(&sc, &across).unwrap();
-    let field = "tendons.joints[0](Carriage).mu";
+    let field = "joints[0](Carriage).mu";
     let why = "expected a mu that reads its joint's reaction (a joint in a chain, or a hinge at \
                a pin radius) on a model whose reactions hold every force across a joint; found \
                law:lock acting between bodies not through a joint, whose part across the joint \
@@ -746,13 +746,13 @@ fn exit_65_a_belt_tilted_or_crossed() {
         (
             "tilted",
             with("[0.001, 1, 0]"),
-            "tendons.cables[0](belt).nodes[1](Large).axis",
+            "cords[0](belt).nodes[1](Large).axis",
             "expected a wrap about an axis parallel to the cord's first wrap's",
         ),
         (
             "crossed",
             with("[0, -1, 0]"),
-            "tendons.cables[0](belt).nodes",
+            "cords[0](belt).nodes",
             "expected a route that does not cross itself",
         ),
     ] {
@@ -859,7 +859,7 @@ fn a_twisted_segment_runs_and_one_out_of_its_bounds_or_its_axis_is_refused_65() 
     let out3 = d.join("out3");
     let names = [
         // rung AK.10: the field's path as the reader writes it, and an adjustment
-        "tendons.cables[0](sleeve).nodes[0](Ring).twist: expected",
+        "cords[0](sleeve).nodes[0](Ring).twist: expected",
         "; adjust: write body Ring's `axis` parallel to the twist's `axis`",
         "body Ring's hinge turns about an axis not parallel to the twist's: 1.000e-3 rad off it",
     ];

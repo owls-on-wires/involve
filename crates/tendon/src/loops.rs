@@ -79,7 +79,7 @@ pub enum Closes {
 pub struct Loop {
     /// The scene's name.
     pub name: String,
-    /// Where the scene has it: `tendons.pins[k]` or `tendons.slots[k]`.
+    /// Where the scene has it: `pins[k]` or `slots[k]`.
     pub at: String,
     /// `body_a`'s index.
     pub a: usize,
@@ -283,7 +283,7 @@ pub fn build(
     };
     let mut loops = Vec::new();
     for (k, p) in td.pins.iter().enumerate() {
-        let at = format!("tendons.pins[{k}]({})", p.name);
+        let at = crate::at::element("pins", k, &p.name).to_string();
         let (a, b) = (
             index(&at, "body_a", &p.body_a)?,
             index(&at, "body_b", &p.body_b)?,
@@ -311,7 +311,7 @@ pub fn build(
         });
     }
     for (k, s) in td.slots.iter().enumerate() {
-        let at = format!("tendons.slots[{k}]({})", s.name);
+        let at = crate::at::element("slots", k, &s.name).to_string();
         let (a, b) = (
             index(&at, "body_a", &s.body_a)?,
             index(&at, "body_b", &s.body_b)?,
@@ -560,7 +560,7 @@ pub fn refuse_looped_mu(
             let name = &bodies[fr.body].name;
             let i = entries.iter().position(|j| &j.body == name).unwrap_or(0);
             return Err(crate::refuse(
-                crate::at::tendons("joints", i, name).key("mu"),
+                crate::at::element("joints", i, name).key("mu"),
                 format!("mu {} on joint friction on {name}", fr.mu),
                 format!(
                     "no mu on a joint a closed loop moves ({}: its bound reads the forces on the \
@@ -677,7 +677,7 @@ pub(crate) mod tests {
         assert_eq!(m.loops.iter().map(super::Loop::rows).sum::<usize>(), 3);
         assert_eq!(
             (m.loops[0].at.as_str(), m.loops[1].at.as_str()),
-            ("tendons.pins[0](knee)", "tendons.slots[0](guide)")
+            ("pins[0](knee)", "slots[0](guide)")
         );
     }
 
@@ -694,9 +694,8 @@ pub(crate) mod tests {
         });
         println!("{msg}");
         assert!(
-            msg.starts_with(
-                "tendons.pins[1](knee2): expected a pin or slot that closes a loop of its own"
-            ) && msg.contains("\"knee2\" and tendons.pins[0](knee) (\"knee\")")
+            msg.starts_with("pins[1](knee2): expected a pin or slot that closes a loop of its own")
+                && msg.contains("\"knee2\" and pins[0](knee) (\"knee\")")
                 && msg.contains("a redundant pin"),
             "{msg}"
         );
@@ -728,7 +727,7 @@ pub(crate) mod tests {
         });
         println!("{msg}");
         assert!(
-            msg.starts_with("tendons.pins[0](knee): expected a loop off a change point")
+            msg.starts_with("pins[0](knee): expected a loop off a change point")
                 && msg.contains("found 0e0"),
             "{msg}"
         );
@@ -748,7 +747,7 @@ pub(crate) mod tests {
         });
         println!("{msg}");
         assert!(
-            msg.starts_with("tendons.pins[0](knee): expected a planar loop")
+            msg.starts_with("pins[0](knee): expected a planar loop")
                 && msg.contains("body Rocker's hinge axis")
                 && msg.contains("waits for a later batch (more joints)"),
             "{msg}"
@@ -770,7 +769,7 @@ pub(crate) mod tests {
         });
         println!("{msg}");
         assert!(
-            msg.starts_with("tendons.pins[0](knee): expected a planar loop")
+            msg.starts_with("pins[0](knee): expected a planar loop")
                 && msg.contains("found body Rocker's screw (its axis [")
                 && msg.contains("a spatial joint: a spatial loop")
                 && !msg.contains("inf"),
@@ -796,8 +795,9 @@ pub(crate) mod tests {
         let msg = refused(&joints(r#"{"body": "Rocker", "mu": 0.2, "radius": 0.005}"#));
         println!("{msg}");
         assert!(
-            msg.starts_with("tendons.joints[0](Rocker).mu: expected no mu on a joint a closed loop moves (tendons.pins[0](knee)")
-                && msg.contains("found mu 0.2")
+            msg.starts_with(
+                "joints[0](Rocker).mu: expected no mu on a joint a closed loop moves (pins[0](knee)"
+            ) && msg.contains("found mu 0.2")
                 && msg.contains("; adjust: remove `mu`, and give the joint a `drag`"),
             "{msg}"
         );
@@ -824,9 +824,8 @@ pub(crate) mod tests {
         let msg = refused(&along);
         println!("{msg}");
         assert!(
-            msg.starts_with(
-                "tendons.slots[0](guide).axis: expected an axis across the slot's line"
-            ) && msg.contains("along line_dir"),
+            msg.starts_with("slots[0](guide).axis: expected an axis across the slot's line")
+                && msg.contains("along line_dir"),
             "{msg}"
         );
     }

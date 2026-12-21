@@ -900,7 +900,7 @@ a drum's or a wrap's `ref` is the x of its body's frame made
 perpendicular to the axis, or the frame's y when the axis is within
 25.8 degrees of x (its x part `solver.ref_fallback_x` (0.9) of its
 length or more). A `ref` along
-the axis is refused (65) with "tendons.cables[i](c).nodes[k](C).ref:
+the axis is refused (65) with "cords[i](c).nodes[k](C).ref:
 expected a ref across the node's axis (where its angles start); found
 ...; adjust: set `ref` to a direction not along `axis`, or remove it
 ...". From the
@@ -1220,7 +1220,7 @@ and slid under a pull its foot should have held.
   back. With no parent, the world is both: the `mu` acts against the
   world and the reaction goes to it. A hinge on the world (or a driven
   body) named as `parent` is refused by `involve check` and `involve
-  run` (65): "tendons.joints[i](S).parent: expected the body the slide
+  run` (65): "joints[i](S).parent: expected the body the slide
   slides on for its friction (a fixed body, a slide on the world, or its
   own bodies[].parent); found slide friction on S: its entry names the
   parent P, a hinge on the world that does not carry S; adjust: ...". A slide whose axis is fixed in the world cannot
@@ -1339,7 +1339,7 @@ A self-locking thread with too little inertia about its axis has two
 ways to slip, and no step can say which it takes (its Painleve case:
 it is unique only while `mu_eff tan(lambda) |m r^2 - I| < tan(lambda)^2
 m r^2 + I`); such a screw is refused (65) with
-"tendons.joints[i](B).mu: expected a thread inside its Painleve bound
+"joints[i](B).mu: expected a thread inside its Painleve bound
 ...; adjust: give the screw its inertia about its axis ...". A screw's travel is not
 an angle, so a `noback` or a `duty_cap` on one is refused (65).
 
@@ -1378,7 +1378,7 @@ the joint carries, d their centre's distance from the axis, and `I_a`
 their inertia about it. So the lag feeds back with the gain `mu`
 `pin_radius` M d / `I_a`, read at the scene's pose. A gain at or past
 `solver.pin_lag_gain` (0.5) is refused (65) by `involve check` and
-`involve run`: "tendons.joints[i](B).mu:
+`involve run`: "joints[i](B).mu:
 expected a pin's friction whose lag feeds back under ...; adjust: ...".
 
 What the bound asks of a joint held by its pin's friction alone (a stiff
@@ -1415,7 +1415,7 @@ refused every `mu` that reads a reaction.
 A hinge's `mu` with neither a `radius` nor a pin radius is refused, and a hinge's entry
 may name a `parent` only when it is the hinge's own `bodies[].parent`:
 on a hinge on the world it is refused (65) with
-"tendons.joints[i](B).parent: expected only the hinge's own
+"joints[i](B).parent: expected only the hinge's own
 bodies[].parent, or no parent; found hinge friction on B: its entry
 names the parent P, but the hinge is on the world (no bodies[].parent);
 adjust: remove `parent`: the hinge turns against the world".
@@ -4243,7 +4243,7 @@ every equation balances there, by Newton's method.
   (since 1.24.0, default false) restores the rigid verdict: the
   regularized step is not tried, and a step whose rigid solve and rescue
   fail at the floor stops the run, the message adding "the regularized
-  fallback was not tried: the scene's `strict` (tendons.settings) is
+  fallback was not tried: the scene's `strict` (solver) is
   true". The rigid attempt is the same with it on or off, so a run that
   never needs the fallback is the same to the byte.
 - When the Jacobian is singular (a pivot under `solver.singular_pivot`
@@ -4297,7 +4297,7 @@ formed (the row's floor read as zero, or not read at all). Since 1.27.0 a
 row whose residual is its whole load says so in place of the ratio:
 `residual R, its whole load: an active-set cycle (the row's force set and
 released in turn), which a larger newton_tol or a smaller step
-(tendons.settings) may settle`. That is a row that carries a force (a stop,
+(solver) may settle`. That is a row that carries a force (a stop,
 a contact, a law, a coupling or its loss, a loop, a friction row; not a
 momentum, node or runner row) whose residual is its own force to the
 bit, the side of its equation that reads the force alone: a law's or a
@@ -4715,7 +4715,7 @@ are held to face each other at the scene's pose (the stop's rule,
 "Stops"): a face whose `normal` is written flipped points into its part,
 which `guides_on_mesh` would count as `facing_wrong` and refuse as
 `guide_off_mesh`, so the stop's rule is judged first and the scene is
-refused (65) with the stop's own words, "scenario.stops[i].face_b:
+refused (65) with the stop's own words, "stops[i].face_b:
 expected two faces whose normals oppose ...; found stop A.f|B.g: the
 faces do not face each other (normals not opposed); adjust: flip ..."
 (since 1.21.1; the path and the adjustment since 1.25.0). A scene the

@@ -1,7 +1,7 @@
 //! Rung AK.10 (1.25.0's item 8, part 2): the tendon model's refusals take
 //! the scene reader's form, `field: expected X; found Y; adjust: Z`, the
 //! field's path the document's as the reader writes it
-//! (`tendons.cables[0](rope).nodes[2](Core)`, `bodies[1](Load).mass`) and
+//! (`cords[0](rope).nodes[2](Core)`, `bodies[1](Load).mass`) and
 //! the adjustment an imperative.  Two guards: every `Error::Scene` the
 //! crate's source makes goes through its one helper (`refuse`, which builds
 //! an `involve_scene::SceneError` and keeps its text), so a refusal written
@@ -148,16 +148,16 @@ fn each_section_s_refusal_names_its_field_and_an_adjustment() {
             )],
             "drives[0](Load).body",
         ),
-        // a no-back with no motor (tendons.joints[].noback)
+        // a no-back with no motor (joints[].noback)
         (
             &[(
                 settings,
                 r#""joints": [{"body": "Load", "drag": 0.1, "noback": true}],
                     "solver": {"step": 0.0001}"#,
             )],
-            "tendons.joints[0](Load).noback",
+            "joints[0](Load).noback",
         ),
-        // two faces that do not face each other (scenario.stops[].face_b): Load's face turned
+        // two faces that do not face each other (stops[].face_b): Load's face turned
         // to point the way Top's does
         (
             &[
@@ -171,9 +171,9 @@ fn each_section_s_refusal_names_its_field_and_an_adjustment() {
                         "body_b": "Load", "face_b": "collar"}],"#,
                 ),
             ],
-            "scenario.stops[0].face_b",
+            "stops[0].face_b",
         ),
-        // a spring laid at one point (tendons.springs[])
+        // a spring laid at one point (springs[])
         (
             &[(
                 settings,
@@ -181,7 +181,7 @@ fn each_section_s_refusal_names_its_field_and_an_adjustment() {
                     "body_b": "Load", "point_b": [0, 0, 0], "stiffness": 10,
                     "rest_length": 0.1}], "solver": {"step": 0.0001}"#,
             )],
-            "tendons.springs[0](s)",
+            "springs[0](s)",
         ),
     ];
     for (edits, path) in cases {
@@ -203,15 +203,15 @@ fn a_point_springs_place_is_the_scene_crates_spring_index() {
     let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(
         flat.contains(
-            "let spring_at = |p: usize, name: &str| crate::at::tendons(\"springs\", \
+            "let spring_at = |p: usize, name: &str| crate::at::element(\"springs\", \
              td.spring_index(p), name);"
         ),
         "spring_at calls Tendons::spring_index"
     );
     // every other path into springs[] is a joint spring's, at the index
     // the scene crate stored with it
-    for (i, _) in flat.match_indices("crate::at::tendons(\"springs\", ") {
-        let arg = &flat[i + "crate::at::tendons(\"springs\", ".len()..];
+    for (i, _) in flat.match_indices("crate::at::element(\"springs\", ") {
+        let arg = &flat[i + "crate::at::element(\"springs\", ".len()..];
         assert!(
             arg.starts_with("td.spring_index(p),") || arg.starts_with("x.index,"),
             "springs[] named at a place counted in model.rs: {}",

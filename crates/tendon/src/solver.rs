@@ -132,12 +132,12 @@ const RESCUE_DEPTH: usize = 1;
 /// rule dearer, the choice here inside that flat range.
 const RESCUE_ARMED: usize = 1 << (HALVINGS - 1);
 
-/// What a stop under `tendons.settings.strict` adds to the rigid step's own
+/// What a stop under `solver.strict` adds to the rigid step's own
 /// words (rung AI.3, 1.24.0's item 4, the decision "`strict` restores the
 /// stop"): the setting, and the fallback it withheld, so the message says how
 /// to get an answer.
 pub const STRICT_STOP: &str = "; the regularized fallback was not tried: the scene's \
-     `strict` (tendons.settings) is true, the rigid verdict (left out or false, the step is \
+     `strict` (solver) is true, the rigid verdict (left out or false, the step is \
      solved again with every friction row regularized, and counted)";
 
 /// What a stop under `strict` adds after [`STRICT_STOP`] where the halving floor's last try
@@ -9539,7 +9539,7 @@ fn pretensions(i: usize, c: &Cable) -> Result<Vec<f64>, Error> {
     };
     if t0.len() != k {
         return Err(crate::refuse(
-            crate::at::tendons("cables", i, &c.name).key("pretension"),
+            crate::at::element("cords", i, &c.name).key("pretension"),
             format!("{} tensions", t0.len()),
             format!(
                 "tendon {}: a pretension for each of its {k} segments",
@@ -10225,7 +10225,7 @@ impl Stall {
     /// The message's tail: `: its worst row is the <kind> row of <element>, residual R, (not)
     /// at float64's floor (Q times it)`; for a row whose residual is its whole load (rung AM.5,
     /// [`Stall::cycle`]) `residual R, its whole load: an active-set cycle (...), which a larger
-    /// newton_tol or a smaller step (tendons.settings) may settle`, in place of the ratio that
+    /// newton_tol or a smaller step (solver) may settle`, in place of the ratio that
     /// says nothing there; for a loss row at its box's corner (rung AM.11, [`Stall::corner`])
     /// `residual R, at its friction's corner (its stick and its slip leave the same residual,
     /// body "A" turning): a self-locking mesh driven past its hold, which neither newton_tol
@@ -10242,7 +10242,7 @@ impl Stall {
             )
         } else if self.cycle {
             "its whole load: an active-set cycle (the row's force set and released in turn), \
-             which a larger newton_tol or a smaller step (tendons.settings) may settle"
+             which a larger newton_tol or a smaller step (solver) may settle"
                 .to_string()
         } else if self.ratio.is_finite() {
             let at = if self.ratio <= 1.0 { "at" } else { "not at" };
@@ -11292,7 +11292,7 @@ mod tests {
             };
             assert_eq!(
                 e,
-                "tendons.forces[0](catch): expected a force law whose two ends are apart at the \
+                "forces[0](catch): expected a force law whose two ends are apart at the \
                  lay; found force law catch: laid with its two ends at one point (no line to act \
                  along); adjust: move `point_a` or `point_b` (or a body's position) so the ends \
                  are apart at the scene's pose"
@@ -11559,7 +11559,7 @@ mod tests {
         let e = refused(lay(0.0, 0.01, &bumper(r#""rest_length": 0.012"#)));
         assert_eq!(
             e,
-            "tendons.forces[0](pad).rest_length: expected a bumper laid at or beyond its rest \
+            "forces[0](pad).rest_length: expected a bumper laid at or beyond its rest \
              length, or its push at the lay given as preload; found force law pad: a bumper laid \
              compressed without preload (0.01 m laid, 0.002 m shorter than its rest_length 0.012 \
              m: give its push at the lay as preload); adjust: set `rest_length` to 0.01 m or \
@@ -11592,7 +11592,7 @@ mod tests {
         assert_eq!(
             e,
             format!(
-                "tendons.forces[0](pad).rest_length: expected a bumper laid at or beyond its rest \
+                "forces[0](pad).rest_length: expected a bumper laid at or beyond its rest \
                  length, or its push at the lay given as preload; found force law pad: a bumper \
                  laid compressed without preload (0.011 m laid, 1e-10 m shorter than its \
                  rest_length 0.011 m: give its push at the lay as preload); adjust: set \
@@ -12339,7 +12339,7 @@ mod tests {
             panic!("a hinge 1e-3 rad off the twist's axis is refused");
         };
         assert!(
-            msg.starts_with("tendons.cables[0](string).nodes[0](Ring).twist: expected")
+            msg.starts_with("cords[0](string).nodes[0](Ring).twist: expected")
                 && msg.contains(
                     "found body Ring's hinge turns about an axis not parallel to the twist's"
                 )
@@ -15255,7 +15255,7 @@ mod law_tests {
             point: None,
             mu: None,
         };
-        Law::new(&l, "tendons.laws[0](t)", 0, 1).unwrap()
+        Law::new(&l, "laws[0](t)", 0, 1).unwrap()
     }
 
     /// Rung Z.3's pass line (b): the spline's f' and f'' continuous at
@@ -16533,7 +16533,7 @@ mod pin_friction_refusals {
         assert_ne!(big, chain_pendulum);
         let msg = refusal(&big);
         assert!(
-            msg.starts_with("tendons.joints[0](Bob).mu: expected a pin's friction whose lag feeds")
+            msg.starts_with("joints[0](Bob).mu: expected a pin's friction whose lag feeds")
                 && msg.contains(&format!("under {PIN_LAG_GAIN}"))
                 && msg.contains("found 5.39")
                 && msg.contains("; adjust: give its bodies their inertia about the axis"),
@@ -16558,7 +16558,7 @@ mod pin_friction_refusals {
         assert_ne!(coupled, coupling_arm);
         let msg = refusal(&coupled);
         assert!(
-            msg.starts_with("tendons.joints[0](Pinion).mu: expected a mu that reads its joint's")
+            msg.starts_with("joints[0](Pinion).mu: expected a mu that reads its joint's")
                 && msg.contains("found coupling:mesh acting between bodies not through a joint"),
             "{msg}"
         );
@@ -16622,7 +16622,7 @@ mod pin_friction_refusals {
         println!("across: {msg}");
         assert_eq!(
             msg,
-            "tendons.joints[0](Carriage).mu: expected a mu that reads its joint's reaction (a \
+            "joints[0](Carriage).mu: expected a mu that reads its joint's reaction (a \
              joint in a chain, or a hinge at a pin radius) on a model whose reactions hold every \
              force across a joint; found law:lock acting between bodies not through a joint, \
              whose part across the joint the reaction leaves out (joint friction on \

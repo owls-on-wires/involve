@@ -720,7 +720,7 @@ scene's names, its residual and its ratio to float64's floor (model.md,
 "The step"), or, for a row whose residual is its whole load (since
 1.27.0), `residual R, its whole load: an active-set cycle (the row's
 force set and released in turn), which a larger newton_tol or a smaller
-step (tendons.settings) may settle`, or, for a self-locking coupling's
+step (solver) may settle`, or, for a self-locking coupling's
 loss row stalled at its friction's corner (since 1.27.0), `residual R, at its
 friction's corner (its stick and its slip leave the same residual, body
 "A" turning): a self-locking mesh driven past its hold, which neither

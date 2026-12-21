@@ -32,7 +32,7 @@
 //! Rust in [`linalg`].  A mass
 //! from a mesh's volume is refused by name (no reference scene uses it).
 //!
-//! Rung E.2 (1.6.0) adds the linear spring (`tendons.springs[]`): a
+//! Rung E.2 (1.6.0) adds the linear spring (`springs[]`): a
 //! stiffness and a damper between two bodies' points, or a body's and the
 //! world's, laid at a preload or a rest length; its force enters the
 //! momentum rows and the bodies' force (a slide's friction bound sees it),
@@ -81,7 +81,7 @@ pub use traj::TrajFrame;
 /// part 2): in the reader's own form, `field: expected X; found Y; adjust:
 /// Z`, made by [`involve_scene::SceneError`]'s `Display` so that the two
 /// never differ, its path the document's as the reader writes it
-/// (`tendons.cables[0](rope).nodes[2]`, `bodies[2](drum).guides[0](top)`:
+/// (`cords[0](rope).nodes[2]`, `bodies[2](drum).guides[0](top)`:
 /// [`at`]) and its adjustment an imperative naming the field or the value.
 /// The arguments in [`involve_scene::SceneError::new`]'s order.  Every
 /// [`Error::Scene`] this crate makes is made here: the source test
@@ -117,10 +117,12 @@ pub(crate) mod at {
         Path::root().key("bodies").item(i, Some(name))
     }
 
-    /// `tendons.<list>[i](label)`: a cable, a joint (labelled by its
-    /// body), a spring, a coupling, a law, a pin, a slot, a force law.
-    pub fn tendons(list: &str, i: usize, label: &str) -> Path {
-        Path::root().key("tendons").key(list).item(i, Some(label))
+    /// `<list>[i](label)` at the top level, version 19's layout (rung
+    /// AN.7: the lists of the old `tendons` section stand there): a cord
+    /// (`cords`), a joint (labelled by its body), a spring, a coupling, a
+    /// law, a pin, a slot, a force law.
+    pub fn element(list: &str, i: usize, label: &str) -> Path {
+        Path::root().key(list).item(i, Some(label))
     }
 
     /// `drives[i](body)`.
@@ -128,10 +130,17 @@ pub(crate) mod at {
         Path::root().key("drives").item(i, Some(body))
     }
 
-    /// `scenario.<list>[i]`, labelled where the reader labels it (a
-    /// contact by its name; a stop has none).
-    pub fn scenario(list: &str, i: usize, label: Option<&str>) -> Path {
-        Path::root().key("scenario").key(list).item(i, label)
+    /// `<list>[i]` of the lists that stood in the old `scenario` (`stops`,
+    /// `contacts`; version 19's top level, rung AN.7), labelled where the
+    /// reader labels it (a contact by its name; a stop has none).
+    pub fn risen(list: &str, i: usize, label: Option<&str>) -> Path {
+        Path::root().key(list).item(i, label)
+    }
+
+    /// `solver.<field>`: a field of the step's settings (the old
+    /// `tendons.settings`, version 19's `solver`, rung AN.7).
+    pub fn solver(field: &str) -> Path {
+        Path::root().key("solver").key(field)
     }
 
     /// Body `bi`'s guide named `guide` in `sc` (`bodies[2](drum).guides[0](top)`),

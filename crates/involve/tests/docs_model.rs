@@ -918,9 +918,8 @@ fn a_wraps_side_and_a_nodes_ref_are_as_the_page_says() {
     let along = drum_ref("model_ref_along", "[1, 0, 0]", "[1, 0, 0]", below_x).unwrap_err();
     assert!(
         along.starts_with("Some(65)")
-            && along.contains(
-                "tendons.cables[0](c).nodes[0](Drum).ref: expected a ref across the node's axis"
-            )
+            && along
+                .contains("cords[0](c).nodes[0](Drum).ref: expected a ref across the node's axis")
             && along.contains("; adjust: set `ref` to a direction not along `axis`"),
         "{along}"
     );
@@ -1023,7 +1022,7 @@ fn a_slide_naming_a_hinge_on_the_world_as_its_parent_is_refused() {
         )
     };
     // rung AK.10: the field's path as the reader writes it, then the words
-    let words = "tendons.joints[0](S).parent: expected the body the slide slides on for its \
+    let words = "joints[0](S).parent: expected the body the slide slides on for its \
                  friction (a fixed body, a slide on the world, or its own bodies[].parent); \
                  found slide friction on S: its entry names the parent Plate, a hinge on the \
                  world that does not carry S; adjust: ";
@@ -2637,7 +2636,7 @@ fn the_contacts_section_states_its_rules() {
 /// "Laws between joints" (rung Z.8, 1.16.0's item 6) states the law's
 /// rules as the model runs them, and its Proved by names the ladder's law
 /// cases (read from the folders: every case whose scene gives
-/// `tendons.laws`), rung Z.2's reader, Z.3's and Z.4's unit tests and the
+/// `laws`), rung Z.2's reader, Z.3's and Z.4's unit tests and the
 /// example; "The energy balance" names a law's friction and its landings.
 #[test]
 #[expect(
@@ -3225,7 +3224,7 @@ fn the_joints_of_more_than_one_coordinate_are_on_the_page_with_their_proofs() {
 /// Rung AD.8 (1.20.0's item 6): "Force laws" is the section after
 /// "Springs" (the springs' siblings), states each kind's law, its lay, its
 /// energy's account and what is refused, and its Proved by names every
-/// ladder case whose scene gives `tendons.forces` and every docs example
+/// ladder case whose scene gives `forces` and every docs example
 /// that does (both read from the folders), each unit test of the laws and
 /// of the events (every test of `crates/tendon/src/solver.rs`,
 /// `crates/tendon/src/model.rs` and `crates/monitors/src/route.rs` whose

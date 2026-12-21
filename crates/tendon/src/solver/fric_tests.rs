@@ -386,7 +386,7 @@ fn friction_these_joints_cannot_take_is_refused_by_name() {
             &ball,
             r#"{"body": "B", "mu": 0.3, "pin_radius": 0.005, "radius": 0.01}"#,
             &[
-                "tendons.joints[0](B).radius: expected no radius on a ball joint",
+                "joints[0](B).radius: expected no radius on a ball joint",
                 "found radius on body B, a ball joint",
             ][..],
         ),
@@ -394,14 +394,14 @@ fn friction_these_joints_cannot_take_is_refused_by_name() {
             &ball,
             r#"{"body": "B", "mu": 0.3}"#,
             &[
-                "tendons.joints[0](B).mu: expected a ball joint's mu beside the radius it acts at (its pin_radius, the ball's)",
+                "joints[0](B).mu: expected a ball joint's mu beside the radius it acts at (its pin_radius, the ball's)",
             ][..],
         ),
         (
             &cyl,
             r#"{"body": "B", "mu": 0.3, "drag": 0.01}"#,
             &[
-                "tendons.joints[0](B).drag: expected no drag on a cylindrical joint",
+                "joints[0](B).drag: expected no drag on a cylindrical joint",
                 "found drag on body B, a cylindrical joint",
             ][..],
         ),
@@ -409,31 +409,31 @@ fn friction_these_joints_cannot_take_is_refused_by_name() {
             &uni,
             r#"{"body": "B", "mu": 0.3}"#,
             &[
-                "tendons.joints[0](B).mu: expected a universal joint's mu beside the radius it acts at (a pin_radius or a thrust bearing's radius)",
+                "joints[0](B).mu: expected a universal joint's mu beside the radius it acts at (a pin_radius or a thrust bearing's radius)",
             ][..],
         ),
         (
             &free,
             r#"{"body": "B", "drag": 0.01}"#,
             &[
-                "tendons.joints[0](B).drag: expected no friction on a free body (it has no joint: its 6 coordinates",
+                "joints[0](B).drag: expected no friction on a free body (it has no joint: its 6 coordinates",
             ][..],
         ),
         (
             &free,
             r#"{"body": "B", "mu": 0.3}"#,
-            &["tendons.joints[0](B).mu: expected no friction on a free body"][..],
+            &["joints[0](B).mu: expected no friction on a free body"][..],
         ),
         (
             &ball,
             r#"{"body": "B", "noback": true}"#,
-            &["tendons.joints[0](B).noback: expected no noback on a ball joint"][..],
+            &["joints[0](B).noback: expected no noback on a ball joint"][..],
         ),
         (
             &ball,
             r#"{"body": "B", "parent": "Anchor", "mu": 0.3, "pin_radius": 0.005}"#,
             &[
-                "tendons.joints[0](B).parent: expected the body's own bodies[].parent (none: it is on the world) or none",
+                "joints[0](B).parent: expected the body's own bodies[].parent (none: it is on the world) or none",
                 "found Anchor on body B, a ball joint",
             ][..],
         ),
