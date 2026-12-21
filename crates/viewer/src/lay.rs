@@ -2082,6 +2082,69 @@ pub fn stops_json_with(
     Ok(vec![("stops".to_string(), Json::Array(items))])
 }
 
+/// `/api/nodes`' `loads` (rung AN.11, 2.0.0's item 4, `&loads=1`;
+/// `ui/PROTOCOL.md` has the fields): each of the scene's loads in its order,
+/// what the app draws its arrow from.  `name` is `load <k>` by its place
+/// (1 first: the scene names no load), `body` by name and `body_index`
+/// (null for a body the scene does not have: the validator refuses it, the
+/// viewer not trusting it), `point` in the body's frame, the scene's or,
+/// left out, the body's centre of mass as the solver takes it (its `com`,
+/// else its frame's origin: `involve_tendon`'s model), `at_com` true for
+/// the latter, and `force` the table as the scene gives it, `[t, fx, fy,
+/// fz]` rows (N, world).  With `display` (`&display=1`) its `color` after
+/// them, null where the scene gives none.
+///
+/// # Errors
+///
+/// The answer would hold more than `cap` values (its leaves, counted on the
+/// answer as built): the format bounds no count of loads nor of a table's
+/// rows, and a scene file's size is not bounded, so the answer is, as every
+/// other of this endpoint.
+pub fn loads_json_with(
+    sc: &Scene,
+    cap: usize,
+    display: bool,
+) -> Result<Vec<(String, Json)>, TooManyItems> {
+    let floats = |v: &[f64]| Json::Array(v.iter().map(|&x| Json::Float(x)).collect());
+    let items: Vec<Json> = sc
+        .scenario
+        .loads
+        .iter()
+        .enumerate()
+        .map(|(k, l)| {
+            let index = sc.bodies.iter().position(|b| b.name == l.body);
+            let com = index.and_then(|i| sc.bodies[i].com).unwrap_or([0.0; 3]);
+            let mut o: Vec<(String, Json)> = vec![
+                ("name".into(), Json::Str(format!("load {}", k + 1))),
+                ("body".into(), Json::Str(l.body.clone())),
+                (
+                    "body_index".into(),
+                    index.map_or(Json::Null, |i| Json::Int(i64::try_from(i).unwrap_or(-1))),
+                ),
+                ("point".into(), floats(&l.point.unwrap_or(com))),
+                ("at_com".into(), Json::Bool(l.point.is_none())),
+                (
+                    "force".into(),
+                    Json::Array(l.force.iter().map(|r| floats(r)).collect()),
+                ),
+            ];
+            if display {
+                o.push(("color".into(), display_colour(l.looks.color.as_deref())));
+            }
+            Json::Object(o)
+        })
+        .collect();
+    let held: usize = items.iter().map(values).sum();
+    if held > cap {
+        return Err(TooManyItems {
+            items: items.len(),
+            values: held,
+            cap,
+        });
+    }
+    Ok(vec![("loads".to_string(), Json::Array(items))])
+}
+
 /// `/api/nodes`' `draw` (rung AN.8, 2.0.0's item 4, `&draw=1`): what each
 /// entry of every kind the answer `j` holds says of its own `draw`, as its
 /// last field: `true` or `false` as the scene gives it, null where it gives
@@ -2089,10 +2152,10 @@ pub fn stops_json_with(
 /// the scene controls").  A cord's (`cables[]`), a `wrap` or a `drum` node's
 /// (`cables[].nodes[]`, the other nodes draw no sheave or barrel and take
 /// none), a spring's, a joint spring's, a screw's (its `joints[]` entry's), a
-/// coupling's, a pin's, a slot's, a law's, a force law's, a stop's and a
-/// contact's.  A twisted segment (`twists`) draws with its cord and takes
+/// coupling's, a pin's, a slot's, a law's, a force law's, a stop's, a
+/// contact's and a load's (rung AN.11).  A twisted segment (`twists`) draws with its cord and takes
 /// none.  Each entry is matched to the scene's element by its `name` (a
-/// screw's is its body's), a cord and a stop by their place: every builder
+/// screw's is its body's), a cord, a stop and a load by their place: every builder
 /// above answers in the scene's order.  Without it the answer is what it was.
 ///
 /// # Errors
@@ -2171,6 +2234,8 @@ pub fn with_draws(j: &mut Json, sc: &Scene, cap: usize) -> Result<(), (String, T
                     .iter()
                     .find(|x| x.name == name)
                     .and_then(|x| x.looks.draw),
+                // rung AN.11: a load by its place, as a stop (the scene names none)
+                "loads" => sc.scenario.loads.get(i).and_then(|x| x.looks.draw),
                 // `twists`: a twisted segment draws with its cord
                 _ => break,
             };

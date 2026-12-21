@@ -347,7 +347,8 @@ fn sizes_counts_in_each_lists_cap() {
 fn the_protocol_names_the_parameter() {
     let page = read("ui/PROTOCOL.md");
     for word in [
-        "[&draw=1][&form=1][&sizes=1]`",
+        // rung AN.11: `[&loads=1]` after it
+        "[&draw=1][&form=1][&sizes=1][&loads=1]`",
         "`sizes=1` (since 2.0.0, rung AN.10, 2.0.0",
         "422 naming `sizes`",
         "### The sizes from the scene (`sizes=1`, rung AN.10)",

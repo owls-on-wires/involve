@@ -36,7 +36,9 @@
 //!                                        each entry's scene `draw` (rung AN.8); &form=1
 //!                                        each spring's drawn form (rung AN.9); &sizes=1
 //!                                        each slot's, contact's, law's, force law's and
-//!                                        coupling's sizes from the scene (rung AN.10)
+//!                                        coupling's sizes from the scene (rung AN.10);
+//!                                        &loads=1 the loads, their bodies, points and
+//!                                        force tables (rung AN.11)
 //! GET /api/turns?run=ID&start=I&count=N  each wrap's angle and drum's wound length a frame,
 //!                                        from tendon.npz (rung N.3); &joints=1 adds each
 //!                                        joint's drive and each stop's force (rung N.6);
@@ -139,8 +141,9 @@ const ALWAYS_LISTED: usize = 5;
 /// tenth the screws' and joint springs'; rung Y.7 the contacts'; rung
 /// Z.6 the laws'; rung AD.6 the force laws'; rung AH.1 the stops'; rung
 /// AH.4 the display fields'; rung AN.8 the `draw` switches'; rung AN.9 the
-/// springs' drawn `form`; rung AN.10 its last, the sizes from the scene).
-const NODES_PARAMS: [(&str, Option<i64>); 16] = [
+/// springs' drawn `form`; rung AN.10 the sizes from the scene; rung AN.11
+/// its last, the loads).
+const NODES_PARAMS: [(&str, Option<i64>); 17] = [
     ("bends", Some(0)),
     ("springs", Some(0)),
     ("looks", Some(0)),
@@ -157,6 +160,7 @@ const NODES_PARAMS: [(&str, Option<i64>); 16] = [
     ("draw", Some(0)),
     ("form", Some(0)),
     ("sizes", Some(0)),
+    ("loads", Some(0)),
 ];
 
 /// `/api/turns`' integer parameters and their defaults, in the order its
@@ -440,6 +444,8 @@ struct Ties {
     /// `&sizes=1` (rung AN.10): each slot's, contact's, law's, force law's
     /// and coupling's sizes from the scene, its last fields (after `draw`).
     sizes: bool,
+    /// `&loads=1` (rung AN.11): the loads, after `stops`.
+    loads: bool,
 }
 
 /// The scene's items an answer adds after its cords' own, each a last
@@ -946,6 +952,7 @@ impl App {
                         draw: on(13),
                         form: on(14),
                         sizes: on(15),
+                        loads: on(16),
                     },
                 )
             }),
@@ -2187,6 +2194,17 @@ impl App {
     /// law's `size`, a force law's `length`, a coupling's `kind`, `length`,
     /// `z` and `point`.  Counted in each list's cap; without it, or with
     /// `sizes=0`, the answer is byte for byte what it was.
+    ///
+    /// `loads` (rung AN.11, 2.0.0's item 4, `&loads=1`, read as `stops` is)
+    /// adds a last field `loads` (after `stops` when both are asked): each
+    /// load's name (`load 1`, `load 2`, ... by its place: the scene names
+    /// none), its body by name and index, its point in the body's frame (the
+    /// scene's, or the body's centre of mass as the solver takes it, with
+    /// `at_com` saying which) and its force table as the scene gives it
+    /// ([`crate::lay::loads_json_with`]), what the app draws each load's
+    /// arrow from; with `display` its `color`, with `draw` its `draw` last;
+    /// `[]` for a scene with none; bounded as the springs are; without it
+    /// the answer is byte for byte what it was.
     fn nodes(&self, r: &Run, bends: bool, looks: bool, items: Items, ties: Ties) -> R<Reply> {
         let Items { springs, twists } = items;
         let Ties {
@@ -2610,8 +2628,8 @@ impl App {
 
     /// `/api/nodes`' last fields, each when asked: rung Y.7's contacts,
     /// then rung Z.6's laws, then rung AD.6's force laws (with `looks` each
-    /// one's colour), then rung AH.1's stops (each `[]` for a scene with
-    /// none), each bounded as the
+    /// one's colour), then rung AH.1's stops, then rung AN.11's loads (each
+    /// `[]` for a scene with none), each bounded as the
     /// springs are ([`TURNS_VALUES_MAX`] values an answer) and refused past
     /// it naming its parameter; rung Z.6 moved the contacts' here beside its
     /// own, the nodes' handler having grown past a page.
@@ -2621,6 +2639,7 @@ impl App {
             laws,
             forces,
             stops,
+            loads,
             display,
             ..
         } = ties;
@@ -2687,6 +2706,22 @@ impl App {
                         format!(
                             "{}: stops: its {} stops take {} values to answer, more than the \
                          viewer's {} (ask without stops)",
+                            r.id, e.items, e.values, e.cap
+                        ),
+                    ))
+                })?,
+            );
+        }
+        if loads {
+            on_time(&r.id)?;
+            // bounded as the springs are (TURNS_VALUES_MAX values an answer)
+            out.extend(
+                crate::lay::loads_json_with(sc, TURNS_VALUES_MAX, display).map_err(|e| {
+                    Stop(Reply::detail(
+                        422,
+                        format!(
+                            "{}: loads: its {} loads take {} values to answer, more than the \
+                             viewer's {} (ask without loads)",
                             r.id, e.items, e.values, e.cap
                         ),
                     ))

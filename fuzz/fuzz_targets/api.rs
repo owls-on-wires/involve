@@ -72,6 +72,10 @@
 //! slot's, contact's, law's, force law's and coupling's sizes from the
 //! scene, counted in its list's cap), seeded over that scene, which gives
 //! each of them.
+//! Since rung AN.11 (2.0.0) `loads` reaches it through raw queries too
+//! (`/api/nodes?...&loads=1`: each load's body, point and force table, its
+//! `color` and `draw`, counted in its list's cap), seeded over that scene,
+//! whose load gives both.
 #![no_main]
 
 use std::fmt::Write;
