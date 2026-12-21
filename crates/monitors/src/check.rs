@@ -1454,9 +1454,13 @@ mod tests {
     #[test]
     fn body_at_finds_by_identity_else_by_name_else_names_it_without_an_index() {
         let Ok(sc) = involve_scene::Scene::parse(
-            r#"{"involve_scene": 3, "bodies": [
+            // rung AN.7: version 19, which reads bodies alone (through AN.6 version 3, the
+            // particle solver's, version 19's reader having refused them); a free body there
+            // gives its inertia
+            r#"{"involve_scene": 19, "bodies": [
                 {"name": "Frame", "kind": "fixed"},
-                {"name": "Arm", "kind": "free", "mass": 1}]}"#,
+                {"name": "Arm", "kind": "free", "mass": 1,
+                 "inertia": [[0.001, 0, 0], [0, 0.001, 0], [0, 0, 0.001]]}]}"#,
             None,
         ) else {
             panic!("the scene reads");

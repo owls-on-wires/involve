@@ -626,7 +626,7 @@ mod tests {
     fn the_shape_inertia_is_the_solids() {
         let text = |shape: &str| {
             format!(
-                r#"{{"involve_scene": 17, "bodies": [{{"name": "P", "kind": "hinge",
+                r#"{{"involve_scene": 19, "bodies": [{{"name": "P", "kind": "hinge",
                 "axis": [0, 0, 1], "mass": 2.0, "shape": {shape}}}]}}"#
             )
         };
@@ -671,7 +671,7 @@ mod tests {
     fn the_shape_warn_reads_the_diagonal_about_the_solids_centre() {
         let warned = |com: &str, inertia: &str| {
             let text = format!(
-                r#"{{"involve_scene": 17, "bodies": [{{"name": "P", "kind": "hinge",
+                r#"{{"involve_scene": 19, "bodies": [{{"name": "P", "kind": "hinge",
                 "axis": [0, 0, 1], "mass": 2.0, "com": {com}, "inertia": {inertia},
                 "shape": {{"type": "box", "size": [0.3, 0.2, 0.1],
                 "offset": {{"position": {com}}}}}}}]}}"#
@@ -707,7 +707,7 @@ mod tests {
     fn the_shape_margin_holds_shells_and_warns_frames_and_cores() {
         let solid = |shape: &str| {
             let text = format!(
-                r#"{{"involve_scene": 17, "bodies": [{{"name": "P", "kind": "hinge",
+                r#"{{"involve_scene": 19, "bodies": [{{"name": "P", "kind": "hinge",
                 "axis": [0, 0, 1], "mass": 1.0, "shape": {shape}}}]}}"#
             );
             shape_inertia(&Scene::parse(&text, None).unwrap().bodies[0]).unwrap()
