@@ -4,7 +4,7 @@
 //! reader) judged from the scene alone, before any stroke is posed.
 //!
 //! - **WARN** a free body that nothing is on: no cord's node, no
-//!   spring's end, no force law's end (`tendons.forces[]`: a magnet, a
+//!   spring's end, no force law's end (`forces[]`: a magnet, a
 //!   damper, a bumper; since rung AJ.6), no stop's or contact's face and no
 //!   pin or slot is on it, nor on any body it carries (a body whose chain
 //!   of `parent`s reaches it, whose joint passes such a force on to it).

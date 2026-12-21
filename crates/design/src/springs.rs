@@ -1,6 +1,6 @@
 //! `spring` (rung E.3, 1.6.0): each spring's length at rest and at every
 //! pose of the stroke against its travel, `min_length` to `max_length`
-//! (`tendons.springs[]`).  The model does not hold a spring to its travel
+//! (`springs[]`).  The model does not hold a spring to its travel
 //! (a travel is a part's, a compression spring's solid length or an
 //! extension spring's longest before it yields, not a law of the step), so
 //! a spring the design poses beyond it is a design that cannot work as the
@@ -23,7 +23,7 @@
 //! the model does not hold a spring to its sizes (its stiffness is the
 //! scene's `k`), so a run is not wrong, only the part it stands for.
 //!
-//! A joint spring (rung X.5, 1.14.0: a `tendons.springs[]` entry naming a
+//! A joint spring (rung X.5, 1.14.0: a `springs[]` entry naming a
 //! `joint`) has no length: its travel is its `max_deflection` from its rest
 //! (the owner's ruling 9 (a)), rad on a hinge and m on a slide or a screw.
 //! It is judged as the point spring is, by [`joints`]: its deflection

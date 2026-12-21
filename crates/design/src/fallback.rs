@@ -16,7 +16,7 @@
 //! no step regularized, so a WARN predicting its stop was a wrong one (the owner's ruling on
 //! AI.7, as AJ.10's pin WARN at AI.6).  Since 1.24.0 a step whose rigid solve and rescue
 //! fail is solved once more with every friction row regularized (rungs AI.1 and AI.2),
-//! unless the scene's `tendons.settings.strict` is true (rung AI.3).  Each WARN now ends with [`words`]: what
+//! unless the scene's `solver.strict` is true (rung AI.3).  Each WARN now ends with [`words`]: what
 //! that fallback does for its configuration, and the setting, as the scene gives it.
 //!
 //! What the fallback does is measured, not assumed (AI.5's notes, `involve run` on each
@@ -42,7 +42,7 @@
 
 /// The setting that withholds the fallback, as a WARN names it (the format's row,
 /// `crates/scene/src/format.rs`).
-pub const STRICT: &str = "tendons.settings.strict";
+pub const STRICT: &str = "solver.strict";
 
 /// Where a configuration's stall lies, which decides what the fallback can do for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -51,7 +51,7 @@
 //! - [`bodies`]: `plausible` and `units`, the numbers a scene states;
 //! - [`fallback`]: the sentence the WARNs of a configuration the rigid step
 //!   may not settle end with (rung AI.5, 1.24.0): what the regularized
-//!   fallback does for it, and `tendons.settings.strict`;
+//!   fallback does for it, and `solver.strict`;
 //! - [`stroke`]: the poses the check judges (rest, then the scene's drives
 //!   sampled without solving) and the routes laid at them.
 //!
@@ -600,12 +600,14 @@ pub fn design_check(scene: &Scene) -> Result<Report, CheckError> {
     let mut poses = 1;
     match stroke::Stroke::new(scene) {
         Ok(None) => notes.push(
-            "the scene has no tendons section: its bodies, friction and units are judged, its \
-             routes and stops are not"
+            // a scene of a version before 19 read for a run's record, with none of the model's
+            // lists (rung AN.7: no "tendons section" in version 19's words)
+            "the scene is one of the particle solver's (a version before 19): its bodies, \
+             friction and units are judged, its routes and stops are not"
                 .into(),
         ),
         Err(e) => notes.push(format!(
-            "the routes and stops are not judged: the tendon model cannot be built ({e})"
+            "the routes and stops are not judged: the model cannot be built ({e})"
         )),
         Ok(Some(st)) => {
             let meshes = queries(&raw);
@@ -708,7 +710,7 @@ mod tests {
     use super::{CLASSES, Class, Finding, Findings, Level};
 
     /// Rung AN.4 (2.0.0's item 3): the design check of a scene with no cord
-    /// (the ladder's two `cordless_*` cases, one with `tendons.cables` empty,
+    /// (the ladder's two `cordless_*` cases, one with `cords` empty,
     /// one with it left out) poses its stroke and judges it, and has no
     /// row of a cord's classes: the routes' rows run over no cord.
     #[test]

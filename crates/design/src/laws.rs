@@ -1,5 +1,5 @@
 //! `law` (rung Z.5, 1.16.0's item 4): each law between two joint
-//! coordinates (`tendons.laws[]`, a cam's lift against its angle, a
+//! coordinates (`laws[]`, a cam's lift against its angle, a
 //! ratchet's pawl against its wheel) judged on its table and the geometry
 //! at its `point`, before any step.  Z.0's derivation (sections 4 and 6)
 //! and the owner's ruling 5 (a) give the rules:

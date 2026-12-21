@@ -26,9 +26,9 @@
 //!   drawn) on two hinges on parallel axes, `r_a / r_b` not `|ratio|`
 //!   within [`DISPLAY_FIT`].
 //! - **WARN** `screw N: diameter`: a screw's thread `diameter` (its
-//!   `tendons.joints[]` entry's, ruling Q7 (a)) at or under twice its mean
+//!   `joints[]` entry's, ruling Q7 (a)) at or under twice its mean
 //!   `radius`: the thread's outer diameter cannot be inside its mean one.
-//! - **WARN** `pin N: diameter`: a loop pin's `diameter` (`tendons.pins[]`)
+//! - **WARN** `pin N: diameter`: a loop pin's `diameter` (`pins[]`)
 //!   against the `pin`'s `radius` of the joint it is the pin of, where both
 //!   are given: a hinge of one of the pin's two bodies whose axis lies along
 //!   the pin's axis (within `involve_geom::consts::MESH_FIT`) through the

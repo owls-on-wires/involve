@@ -1,5 +1,5 @@
 //! `coupling` (rung U.5, 1.12.0's item 4): each coupling of
-//! `tendons.couplings[]` judged as a mesh of two parts, from the scene
+//! `couplings[]` judged as a mesh of two parts, from the scene
 //! alone, before any stroke is posed (a rack the model refuses leaves no
 //! tendon model to pose, so the stroke's classes would not see it):
 //!

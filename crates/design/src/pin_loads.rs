@@ -2,7 +2,7 @@
 //! AA.0's derivation, section 7): each joint's pin against the load across
 //! it, at rest and at each pose of the stroke.
 //!
-//! A joint whose `tendons.joints[]` entry declares a `pin` with a
+//! A joint whose `joints[]` entry declares a `pin` with a
 //! `break_load` (the owner's rulings 3 (a) and 4 (a)) is judged; its limit is
 //! `break_load / safety_factor`, as a cord's overload limit is.  The load is
 //! the quasi-static reaction's part across the joint's free direction: a

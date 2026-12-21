@@ -5,7 +5,7 @@
 //! pose's).
 //!
 //! The thread's lead angle lambda, `tan(lambda) = p / (2 pi r)` (its body's
-//! `pitch` p, its `tendons.joints[]` entry's mean `radius` r), against its
+//! `pitch` p, its `joints[]` entry's mean `radius` r), against its
 //! friction angle phi, `tan(phi) = mu_eff = mu / cos(alpha_n)` (the entry's
 //! `mu`, or the friction table's between the screw and the fixed body its
 //! entry names as its nut, over the cosine of its `flank_angle`: the
@@ -117,7 +117,7 @@ impl Thread {
     }
 }
 
-/// The thread of the screw `body` from its `tendons.joints[]` entry `j`, as
+/// The thread of the screw `body` from its `joints[]` entry `j`, as
 /// the model reads it (`involve_tendon::model`'s `thread_fric`): None where
 /// the entry switches friction off, gives no mu (nor a nut the table has
 /// one for), or gives no mean radius (the model refuses that by name).

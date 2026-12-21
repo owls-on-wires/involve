@@ -1,7 +1,7 @@
 //! The force laws in the `spring` class (rung AD.5, goal-v1.20.0's item 4):
 //! a magnet that does not alone hold its part at rest (WARN), a bumper laid
 //! compressed without `preload` (REFUSE).  The force laws are the spring's siblings,
-//! each a force along the line between two points (`tendons.forces[]`), so
+//! each a force along the line between two points (`forces[]`), so
 //! their findings join the spring's class, each in its own region, `force
 //! <name>`, as a spring's sizes have theirs.
 //!
@@ -46,7 +46,7 @@
 //! seat it leaves out may carry what the magnet does not (#30's gate resting
 //! on a face, scene 83's boom on its seat: each run holds).  It now says the
 //! magnet alone does not hold the part, and names what is not counted: what
-//! the stops, contacts, pins, slots, laws between joints (`tendons.laws[]`,
+//! the stops, contacts, pins, slots, laws between joints (`laws[]`,
 //! not the force laws) and couplings carry, and a bumper's push easing as
 //! the gap opens.
 //!
@@ -367,7 +367,7 @@ fn bumpers(st: &Stroke, found: &mut Findings) {
         let Err(involve_tendon::Error::Scene(msg)) = involve_tendon::Solver::new(one) else {
             continue;
         };
-        // since rung AK.10 the lay's refusal is in the reader's form, `tendons.forces[i](pad)
+        // since rung AK.10 the lay's refusal is in the reader's form, `forces[i](pad)
         // .rest_length: expected ...; found <these words>; adjust: ...`: the finding keeps the
         // words it had (its own adjustment follows), the part from the head to the adjustment
         let Some(at) = msg.find(&head) else {

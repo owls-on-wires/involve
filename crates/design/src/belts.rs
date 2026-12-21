@@ -15,7 +15,7 @@
 //!   `dT = (e - 1) S0 / (L + L_t (e - 1))`; for two pulleys at one
 //!   pretension T0 that is Shigley's `2 T0 (e - 1) / (e + 1)`;
 //! - **a tensioner** (one free pulley whose centre moves on one free
-//!   slide, loaded by `scenario.loads`, gravity and springs): its slide's
+//!   slide, loaded by `loads`, gravity and springs): its slide's
 //!   balance holds the belt at `T0 = F / c` at the lay (F its force along
 //!   the slide, `c = dP/dy` the belt's path length per metre of travel),
 //!   and with `kappa = EA c^2 / k` (k the springs' rate along the slide,

@@ -1630,7 +1630,7 @@ fn a_pin_the_drives_leave_open_is_refused_at_the_first_pose_past_eps_p() {
     assert_eq!(s(f, "body"), "Coupler");
     assert_eq!(f.get("t").and_then(Json::as_f64), Some(first));
     assert!(
-        s(f, "reason").starts_with("tendons.pins[0](coupler_rocker): its points stay ")
+        s(f, "reason").starts_with("pins[0](coupler_rocker): its points stay ")
             && s(f, "reason").contains(&format!("at the pose the drives give at t = {first} s")),
         "{f:?}"
     );
@@ -2993,7 +2993,7 @@ fn a_law_and_a_contact_closed_together_are_warned_and_their_peer_is_not() {
         assert_eq!(hits.len(), want, "{name}: {f:?}");
         for x in hits {
             assert_eq!(s(x, "level"), "WARN", "{x:?}");
-            assert!(s(x, "reason").contains("tendons.settings.strict"), "{x:?}");
+            assert!(s(x, "reason").contains("solver.strict"), "{x:?}");
         }
         let out = d.join(name);
         let o = run(&[&"run", &sc, &"--out", &out, &"--no-pack"]);

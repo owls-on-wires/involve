@@ -1,7 +1,7 @@
 //! `twist` (rung J.4, 1.9.0): each twisted segment's stretch, its helix's
 //! length over its rest length, at rest and at every pose of the stroke,
 //! against the `max_stretch` its twist declares
-//! (`tendons.cables[].nodes[0].twist`).  The model holds a twisted segment
+//! (`cords[].nodes[0].twist`).  The model holds a twisted segment
 //! to the cord's law and nothing more: a fabric sleeve or a twisted string
 //! has an elongation it breaks or creeps at, which is the part's, not the
 //! step's, so a design that poses one past its `max_stretch` cannot work as
