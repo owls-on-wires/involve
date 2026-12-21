@@ -4,23 +4,42 @@
   {
    "name": "Frame",
    "kind": "fixed",
-   "mesh": "block.stl"
-  },
-  {
-   "name": "Arm",
-   "kind": "hinge",
-   "mesh": "arm.stl",
+   "mesh": "block.stl",
+   "material": "default",
    "position": [
     0.0,
     0.0,
     0.0
    ],
-   "axis": [
-    0,
-    0,
-    1
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Arm",
+   "kind": "hinge",
+   "mesh": "arm.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.005024,
+   "com": [
+    0.02,
+    0,
+    0
+   ],
    "inertia": [
     [
      1.3397333e-08,
@@ -38,10 +57,10 @@
      6.76565333e-07
     ]
    ],
-   "com": [
-    0.02,
+   "axis": [
     0,
-    0
+    0,
+    1
    ]
   }
  ],
@@ -58,7 +77,8 @@
      1,
      1.570796326795
     ]
-   ]
+   ],
+   "stall_fraction": 0.05
   }
  ],
  "scenario": {

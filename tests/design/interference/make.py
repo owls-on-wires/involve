@@ -46,6 +46,7 @@ BORE_R, BOSS_R, BOSS_T = 3.0, 20.0, 4.0
 PIN_R, PIN_OFF = 2.9, 9.0
 STEEL = 7850.0
 ARM_L, ARM_H, BLOCK_Y = 40.0, 2.0, 30.0
+QUAT = [0.0, 0.0, 0.0, 1.0]
 
 
 def sub(a, b):
@@ -166,26 +167,41 @@ def bar(length, h):
     return round(m, 9), [length / 2 * MM, 0, 0], [round(i_long, 15), round(i_across, 15)]
 
 
-def scene(moving, axis, position, mesh, frame_mesh, mass):
+def scene(moving, axis, position, mesh, frame_mesh, mass, com=None):
     """Frame (fixed, its mesh) and one moving part on a hinge about `axis`
     through `position` (mm), driven half a turn over the run; `mass` its
-    (mass, inertia) from `solid`."""
+    (mass, inertia) from `solid`, `com` its centre of mass if not the origin.
+    Each body's and the drive's fields are the writer's, in its order, with
+    the defaults it writes (`material`, `quaternion`, the drive's
+    `stall_fraction`): the scene is byte for byte what `involve migrate`
+    writes of it (rung AN.12, attempt 2: the scene crate's
+    `migrating_twice_is_migrating_once_to_the_byte` holds every committed
+    version-19 scene to that)."""
     m, i = mass
+    if not isinstance(i, list):
+        i = [[i, 0, 0], [0, i, 0], [0, 0, i]]
+    body = {
+        "name": moving,
+        "kind": "hinge",
+        "mesh": mesh,
+        "material": "default",
+        "position": [x * MM for x in position],
+        "quaternion": QUAT,
+        "mass": m,
+    }
+    if com is not None:
+        body["com"] = com
+    body["inertia"] = i
+    body["axis"] = axis
     return {
         "involve_scene": 19,
         "bodies": [
-            {"name": "Frame", "kind": "fixed", "mesh": frame_mesh},
-            {
-                "name": moving,
-                "kind": "hinge",
-                "mesh": mesh,
-                "position": [x * MM for x in position],
-                "axis": axis,
-                "mass": m,
-                "inertia": [[i, 0, 0], [0, i, 0], [0, 0, i]],
-            },
+            {"name": "Frame", "kind": "fixed", "mesh": frame_mesh, "material": "default",
+             "position": [0.0, 0.0, 0.0], "quaternion": QUAT},
+            body,
         ],
-        "drives": [{"body": moving, "type": "angle", "angle": [[0, 0], [1, 3.14]]}],
+        "drives": [{"body": moving, "type": "angle", "angle": [[0, 0], [1, 3.14]],
+                    "stall_fraction": 0.05}],
         "scenario": {"gravity": [0, 0, 0], "duration": 1, "output_rate": 100},
         "solver": {"step": 0.001},
     }
@@ -198,7 +214,7 @@ def write(name, sc, meshes):
         with open(os.path.join(d, f), "wb") as fh:
             fh.write(data)
     with open(os.path.join(d, "scene.json"), "w") as fh:
-        fh.write(json.dumps(sc, indent=1) + "\n")
+        fh.write(json.dumps(sc, indent=1))
 
 
 def main():
@@ -219,10 +235,8 @@ def main():
           scene("Pin", [0, 0, 1], [0, 0, 0], "pin.stl", "boss.stl", solid(PIN_R, 12.0)),
           {"boss.stl": boss, "pin.stl": pin})
     m, com, (il, ia) = bar(ARM_L, ARM_H)
-    arm = scene("Arm", [0, 0, 1], [0, 0, 0], "arm.stl", "block.stl", (m, 0.0))
-    body = arm["bodies"][1]
-    body["com"] = com
-    body["inertia"] = [[il, 0, 0], [0, ia, 0], [0, 0, ia]]
+    arm = scene("Arm", [0, 0, 1], [0, 0, 0], "arm.stl", "block.stl",
+                (m, [[il, 0, 0], [0, ia, 0], [0, 0, ia]]), com)
     arm["drives"][0]["angle"] = [[0, 0], [1, round(math.pi / 2, 12)]]
     write("arm_into_block", arm, {
         "block.stl": stl(box((-20.0, BLOCK_Y, -20.0), (20.0, BLOCK_Y + 20.0, 20.0)), "a block"),
