@@ -398,3 +398,36 @@ describe("a force law's display fields (rung AH.6)", () => {
     expect(forceReadout(f, { scene: false, force: 1, length: 0.004 }, fmt).lines).toContain(words);
   });
 });
+
+// rung AN.10: a damper's barrel is its `length` along its line (the scene of
+// every size as this server answers it: src/fixtures/sizes.json)
+describe("a damper's barrel from the scene (rung AN.10)", () => {
+  const answer = JSON.parse(fs.readFileSync(path.resolve(__dirname, "fixtures", "sizes.json"), "utf8"));
+  const dashpot = forcesOf(answer).find((f) => f.name === "dashpot")!;
+  const mm = (m: number): string => `${Number((m * 1000).toFixed(3))} mm`;
+
+  it("draws its barrel the scene's length from point_a, the piston mid-barrel at the lay; the rule's half the laid length without it", async () => {
+    const { barrelLength, forceSizeWords } = await import("./forcelaw");
+    expect(dashpot.sizes).toEqual({ length: 0.03 });
+    // the follower at (0.6, 0.04, 0), point_b at (0.6, 0.12, 0): laid 80 mm along +y
+    const a: [number, number, number] = [0.6, 0.04, 0];
+    const b: [number, number, number] = [0.6, 0.12, 0];
+    const lay = 0.08;
+    const g = forceGlyph(dashpot, a, b, 0.5, lay);
+    // its mouth circle 30 mm from a, the piston mid-barrel (15 mm) at the lay
+    const mouth = g.lines[1]!;
+    for (const q of mouth) expect(q[1]).toBeCloseTo(0.04 + 0.03, 15);
+    expect(g.dot[1]).toBeCloseTo(0.04 + 0.015, 15);
+    // its radius the scene's size: 12 mm across
+    expect(Math.hypot(mouth[0]![0] - 0.6, mouth[0]![2])).toBeCloseTo(0.006, 15);
+    const bare = forceGlyph({ ...dashpot, sizes: undefined }, a, b, 0.5, lay);
+    for (const q of bare.lines[1]!) expect(q[1]).toBeCloseTo(0.04 + DAMPER_CYLINDER_SHARE * lay, 15);
+    expect(barrelLength(null, lay)).toEqual({ value: DAMPER_CYLINDER_SHARE * lay, from: "rule" });
+    expect(forceSizeWords(dashpot, 0.5, lay, mm)).toBe("drawn at: glyph 12 mm across its line, the scene's; barrel 30 mm long, the scene's");
+    const words = forceSizeWords({ ...dashpot, display: undefined, sizes: undefined }, 0.5, lay, mm)!;
+    expect(words).toBe(`drawn at: glyph ${mm(2 * FORCE_GLYPH_SCENE_FRACTION * 0.5)} across its line, the rule's; barrel ${mm(DAMPER_CYLINDER_SHARE * lay)} long, the rule's`);
+    const fmt = { force: (n: number) => `${n} N`, length: mm };
+    expect(forceTip(dashpot, { force: null, length: null }, fmt, words).lines).toContain(words);
+    expect(forceReadout(dashpot, { scene: true, force: null, length: null }, fmt, words).lines).toContain(words);
+  });
+});

@@ -264,3 +264,22 @@ describe("a screw read out as a slide (rung X.7)", () => {
     expect(coordinateUnit("screw")).toBe(coordinateUnit("slide"));
   });
 });
+
+// rung AN.10: every size a symbol is drawn at, named the scene's or the rule's
+describe("sizeWords: the read-out's sizes and whose (rung AN.10)", () => {
+  it("a size the scene gives is the scene's, one it leaves out the rule's", async () => {
+    const { sizeOr, sizeWords, fromWords } = await import("./readout");
+    expect(sizeOr(0.08, 0.5)).toEqual({ value: 0.08, from: "scene" });
+    // left out, null, or not a size the viewer can draw: the rule's
+    for (const left of [null, undefined, 0, -0.01, Number.NaN, Number.POSITIVE_INFINITY]) expect(sizeOr(left, 0.5)).toEqual({ value: 0.5, from: "rule" });
+    expect(fromWords("scene")).toBe("the scene's");
+    expect(fromWords("rule")).toBe("the rule's");
+    expect(
+      sizeWords([
+        { what: "line", value: "80 mm", from: "scene" },
+        { what: "pin", value: "5 mm across", from: "rule" },
+      ]),
+    ).toBe("drawn at: line 80 mm, the scene's; pin 5 mm across, the rule's");
+    expect(sizeWords([])).toBeNull();
+  });
+});

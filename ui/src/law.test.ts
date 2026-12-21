@@ -464,3 +464,27 @@ describe("the guide's words for the law's drawing", () => {
     expect(text).toContain(`along the axis, ${words[LAW_SLIDE_REPEAT]} either side, for a slide`);
   });
 });
+
+// rung AN.10: a law's follower mark is its `size` across (the scene of every
+// size as this server answers it: src/fixtures/sizes.json)
+describe("a law's mark size from the scene (rung AN.10)", () => {
+  const answer = JSON.parse(fs.readFileSync(path.resolve(__dirname, "fixtures", "sizes.json"), "utf8"));
+  const lift = lawsOf(answer).find((l) => l.name === "lift")!;
+  const mm = (m: number): string => `${Number((m * 1000).toFixed(3))} mm`;
+
+  it("draws the follower's mark the scene's size across, the rule's without it, and says whose", async () => {
+    const { lawMarkSize, lawSizeWords } = await import("./law");
+    expect(lift.sizes).toEqual({ size: 0.008 });
+    expect(lawMarkSize(lift, 0.5)).toEqual({ value: 0.008, from: "scene" });
+    // the rule's: LAW_POINT_SCENE_FRACTION of the scene in radius, as before
+    expect(lawMarkSize({ sizes: undefined }, 0.5)).toEqual({ value: 2 * LAW_POINT_SCENE_FRACTION * 0.5, from: "rule" });
+    expect(lawSizeWords(lift, 0.5, mm)).toBe("drawn at: follower's mark 8 mm across, the scene's");
+    const words = lawSizeWords({ sizes: undefined }, 0.5, mm)!;
+    expect(words).toBe(`drawn at: follower's mark ${mm(2 * LAW_POINT_SCENE_FRACTION * 0.5)} across, the rule's`);
+    const kinds = { slideA: false, slideB: true };
+    const fmt = { force: (n: number) => `${n} N`, torque: (n: number) => `${n} N m` };
+    const r = { force: null, gap: null, friction: null, qa: null };
+    expect(lawTip(lift, r, kinds, fmt, words).lines.at(-1)).toBe(words);
+    expect(lawReadout(lift, { scene: true, ...r }, kinds, fmt, words).lines.at(-1)).toBe(words);
+  });
+});

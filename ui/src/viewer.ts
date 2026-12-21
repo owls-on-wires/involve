@@ -59,12 +59,12 @@ import { coilSize, drawnForm, endAt, formLooks, formSize, helixRadius, nearestOn
 import { decodeDisplay, springLooks } from "./api";
 import { jointMarkShown, runnerShown, springMarkColour } from "./components";
 import { cordSnapPoints } from "./ruler";
-import { couplingShape, crossedAxes, meshPoint, pitchRadii, sideAt, type CouplingInfo, type CouplingSide, type PitchRadius } from "./coupling";
+import { beltAt, beltCrossed, couplingShape, crossedAxes, drawnKind, meshPoint, pitchRadii, placed, sideAt, type CouplingInfo, type CouplingSide, type KindDrawn, type PitchRadius } from "./coupling";
 import { pinAt, pinSizeOf, pointBAt, slotLine, slotLines, type PinInfo } from "./pin";
 import { screwHelix, screwRadius, screwSpoke, screwTurns, type ScrewInfo } from "./screw";
 import { jointMark, jointMarkRadius, jointOf, layMark, markInFrames, type JointInfo, type MarkInFrames } from "./coords";
 import { jointCoilSize, jointFormSize, jointSpringSegments, type JointSpringInfo } from "./jointspring";
-import { LAW_POINT_MIN_PX, LAW_POINT_SCENE_FRACTION, forceShare as lawForceShare, isOpen as lawIsOpen, lawAt, profileLines, type LawInfo } from "./law";
+import { LAW_POINT_MIN_PX, LAW_POINT_SCENE_FRACTION, forceShare as lawForceShare, isOpen as lawIsOpen, lawAt, lawMarkSize, profileLines, type LawInfo } from "./law";
 import { forceEnds, forceGlyph, lineFrame, type ForceInfo } from "./forcelaw";
 import { stopDot, stopDrawn, stopShare, type StopInfo } from "./stop";
 import { CONTACT_MARK_SCENE_FRACTION, CONTACT_MIN_PX, forceShare, guideOutline, markColour, markRadius, type ContactInfo } from "./contact";
@@ -468,6 +468,12 @@ export class Viewer {
   /** Each coupling's hinges' axes crossing at the lay (coupling.ts
    *  crossedAxes: its teeth not drawn, rung AH.5). */
   private couplingCrossed: boolean[] = [];
+  /** Each coupling's drawn kind and whose (coupling.ts drawnKind, rung
+   *  AN.10), and the coupling with its pitch points where the scene places
+   *  its gears (coupling.ts placed): what its sides, its belt's spans and
+   *  its mesh point are laid from. */
+  private couplingKinds: KindDrawn[] = [];
+  private couplingPlaced: CouplingInfo[] = [];
   private couplingAt: (V3[][] | null)[] = [];
   couplingVisible: boolean[] = [];
   private couplingMarked: number | null = null;
@@ -2702,8 +2708,11 @@ export class Viewer {
    *  and the scene's size (coupling.ts pitchRadii, couplingShape). */
   private shapeCouplings(): void {
     const lay = (i: number): ReturnType<Viewer["poseAt"]> => this.poseAt(null, i);
-    this.couplingRadii = this.couplingInfo.map((c) => pitchRadii(c, lay, this.size));
-    this.couplingSides = this.couplingInfo.map((c, k) => couplingShape(c, this.couplingRadii[k]!, lay, this.size));
+    // rung AN.10: each drawn as its kind, where the scene places it
+    this.couplingKinds = this.couplingInfo.map((c) => drawnKind(c, lay));
+    this.couplingPlaced = this.couplingInfo.map((c, k) => placed(c, lay, this.couplingKinds[k]!.kind));
+    this.couplingRadii = this.couplingPlaced.map((c, k) => pitchRadii(c, lay, this.size, this.couplingKinds[k]!.kind));
+    this.couplingSides = this.couplingPlaced.map((c, k) => couplingShape(c, this.couplingRadii[k]!, lay, this.size, this.couplingKinds[k]!.kind));
     this.couplingCrossed = this.couplingInfo.map((c) => crossedAxes(c, lay));
   }
 
@@ -2773,6 +2782,13 @@ export class Viewer {
         const pose = this.poseAt(f, side.body);
         if (pose) lines.push(...sideAt(side, pose));
       }
+      // rung AN.10: a belt's two spans, tangent to both pulleys where they are at the frame,
+      // drawn while both pulleys are
+      const pc = this.couplingPlaced[k];
+      if (this.couplingKinds[k]?.kind === "belt" && pc && onA && onB && this.bodies[pc.body_a_index ?? -1]?.visible !== false && this.bodies[pc.body_b_index ?? -1]?.visible !== false) {
+        const pose = (i: number): ReturnType<Viewer["poseAt"]> => this.poseAt(f, i);
+        lines.push(...beltAt(pc, this.couplingRadii[k]!, pose, beltCrossed(pc, pose)));
+      }
       return lines.length ? lines : null;
     });
     this.dropCouplingLines();
@@ -2807,10 +2823,33 @@ export class Viewer {
   /** Where coupling `k`'s teeth mesh at the frame shown (the world, m;
    *  coupling.ts meshPoint), or null. */
   private couplingMeshAt(k: number): V3 | null {
-    const c = this.couplingInfo[k];
+    const c = this.couplingPlaced[k];
     const r = this.couplingRadii[k];
     if (!c || !r) return null;
-    return meshPoint(c, r, (i) => this.poseAt(this.current, i));
+    return meshPoint(c, r, (i) => this.poseAt(this.current, i), this.couplingKinds[k]?.kind ?? null);
+  }
+
+  /** The scene's size (its largest extent, m) the rule's sizes are shares
+   *  of (rung AN.10: the read-out's sizes, readout.ts sizeWords). */
+  sceneSize(): number {
+    return this.size;
+  }
+
+  /** Force law `k`'s length at the scene's lay (m; 0 not known): a
+   *  damper's rule barrel is a share of it (rung AN.10, forcelaw.ts
+   *  forceSizeWords). */
+  forceLayOf(k: number): number {
+    return this.fLay[k] ?? 0;
+  }
+
+  /** Coupling `k` as drawn (rung AN.10): its kind and whose, and the
+   *  coupling with its pitch points where the scene places its gears (the
+   *  read-out's sizes, coupling.ts couplingSizesLine); null where there is
+   *  none. */
+  couplingDrawnOf(k: number): { kind: KindDrawn; placed: CouplingInfo } | null {
+    const kind = this.couplingKinds[k];
+    const p = this.couplingPlaced[k];
+    return kind && p ? { kind, placed: p } : null;
   }
 
   /** Coupling `k`'s drawn radii and whose (the tooltip's), or null. */
@@ -2900,7 +2939,7 @@ export class Viewer {
    *  world, m; null: not drawn), where its teeth mesh, its colour, and
    *  the selected one's mark (its colour, opacity and width). */
   couplingsDrawn(): {
-    couplings: { name: string; radii: { a: PitchRadius | null; b: PitchRadius | null }; lines: V3[][] | null; mesh: V3 | null; colour: string | null }[];
+    couplings: { name: string; kind: KindDrawn | null; radii: { a: PitchRadius | null; b: PitchRadius | null }; lines: V3[][] | null; mesh: V3 | null; colour: string | null }[];
     mark: { index: number; colour: string; opacity: number; width: number; chosen: string } | null;
     width: number;
   } {
@@ -2910,6 +2949,8 @@ export class Viewer {
         const lines = this.couplingAt[k] ?? null;
         return {
           name: c.name,
+          // rung AN.10: what it is drawn as, and whose
+          kind: this.couplingKinds[k] ?? null,
           radii: this.couplingRadii[k] ?? { a: null, b: null },
           lines,
           mesh: this.couplingMeshAt(k),
@@ -4056,13 +4097,15 @@ export class Viewer {
         this.lwMarkLines.userData.chosenAs = sel.chosen;
       }
     }
-    const r = LAW_POINT_SCENE_FRACTION * (this.size > 0 ? this.size : 1);
     this.lwBalls.forEach((m, k) => {
       const at = this.lwNow[k];
       if (!at || !at.pointShown) {
         m.group.visible = false;
         return;
       }
+      // rung AN.10: the scene's `size` across where it gives one, else the rule's
+      // (LAW_POINT_SCENE_FRACTION of the scene in radius: law.ts lawMarkSize)
+      const r = lawMarkSize(this.lwInfo[k] ?? {}, this.size).value / 2;
       const base = at.open ? this.palette.slack : at.colour;
       (m.mesh.material as THREE.MeshBasicMaterial).color.set(k === this.lwMarked ? springMarkColour(this.palette, base) : base);
       m.group.position.set(...at.point);
@@ -4284,7 +4327,8 @@ export class Viewer {
       const normal = fc.normal[i];
       const point = fc.point[i];
       const peak = this.ctPeaks?.()[i];
-      const r = markRadius(this.size, normal, peak);
+      // rung AN.10: the scene's `size` across at its largest force, where it gives one
+      const r = markRadius(this.size, normal, peak, c.sizes?.size ?? null);
       if (r === null || !point || !point.every(Number.isFinite)) return null;
       const share = forceShare(normal, peak) ?? 1;
       // rung AH.6: the scene's colour where it gives one (contact.ts

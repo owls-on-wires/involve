@@ -38,14 +38,14 @@ import { ApiError, decodeColor, decodeDisplay, getBinary, getEvents, getForces, 
 import { CABLE_COLOURING_HELP, DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, settingName, upWarning, widthLabel, type SettingId, type Settings, type Store } from "./settings";
 import { bandWords, undrawnNote } from "./rope";
 import { clockTime, fmtForce, fmtLength, fmtLengthNumber, fmtTorque, frameStep, lengthScale, playheadTime, quiet, setUnits, units } from "./units";
-import { couplingReadout, couplingTip, couplingWords, couplingsOf, fmtCouplingD, type CouplingInfo } from "./coupling";
-import { pinReadout, pinTip, pinWords, pinsOf, type PinInfo } from "./pin";
+import { couplingReadout, couplingSizesLine, couplingTip, couplingWords, couplingsOf, fmtCouplingD, type CouplingInfo } from "./coupling";
+import { pinReadout, pinTip, pinWords, pinsOf, slotSizeWords, type PinInfo } from "./pin";
 import { screwReadoutLines, screwTip, screwWords, screwsOf, type ScrewInfo } from "./screw";
 import { reactionAt, reactionLine, reactionsAsked } from "./reaction";
-import { bodyLaws, lawOfEvent, lawReadout, lawTip, lawWords, lawsOf, type LawInfo, type LawKinds, type LawReading } from "./law";
-import { forceReadout, forceTip, forceWords, forcesOf, type ForceInfo, type ForceReading } from "./forcelaw";
+import { bodyLaws, lawOfEvent, lawReadout, lawSizeWords, lawTip, lawWords, lawsOf, type LawInfo, type LawKinds, type LawReading } from "./law";
+import { forceReadout, forceSizeWords, forceTip, forceWords, forcesOf, type ForceInfo, type ForceReading } from "./forcelaw";
 import { stopReadout, stopTip, stopWords, stopsOf, type StopInfo } from "./stop";
-import { bodyContacts, contactReadout, contactTip, contactWords, contactsOf, frictionSize, type ContactInfo, type ContactReading } from "./contact";
+import { bodyContacts, contactReadout, contactSizeWords, contactTip, contactWords, contactsOf, frictionSize, type ContactInfo, type ContactReading } from "./contact";
 import { coordinateKind, jointSpringReadout, jointSpringTip, jointSpringWords, jointSpringsOf, type JointSpringInfo } from "./jointspring";
 import { currentRow, eventHint, eventLine, eventValues, markGroups, markTitle, nextOfMark, rowParts } from "./events";
 import { PALETTES, colourWords, forceLawColour, type CableColouring, type ColourUse } from "./theme";
@@ -1246,6 +1246,37 @@ function lawReadingAt(k: number, f: { laws?: { force: ArrayLike<number>; gap: Ar
 /** The force laws' units in words (forcelaw.ts ForceFmt): the settings'. */
 const forceFmt = { force: fmtForce, length: (m: number): string => fmtLength(m) };
 
+/** The sizes element `k` of a kind is drawn at and whose, in the
+ *  read-out's one line (rung AN.10: the tooltip and the card; each module's
+ *  words, readout.ts sizeWords); null where it has none to name (a pin's
+ *  diameter is its own line). */
+function sizesLine(kind: "coupling" | "pin" | "contact" | "law" | "force_law", k: number): string | null {
+  const len = (m: number): string => fmtLength(m);
+  const size = viewer.sceneSize();
+  switch (kind) {
+    case "coupling": {
+      const d = viewer.couplingDrawnOf(k);
+      return d ? couplingSizesLine(d.placed, d.kind, viewer.couplingRadiiOf(k), len) : null;
+    }
+    case "pin": {
+      const p = S.pins[k];
+      return p ? slotSizeWords(p, size, len) : null;
+    }
+    case "contact": {
+      const c = S.contacts[k];
+      return c ? contactSizeWords(c, size, len) : null;
+    }
+    case "law": {
+      const l = S.laws[k];
+      return l ? lawSizeWords(l, size, len) : null;
+    }
+    case "force_law": {
+      const f = S.forces[k];
+      return f ? forceSizeWords(f, size, viewer.forceLayOf(k), len) : null;
+    }
+  }
+}
+
 /** The force laws' rows: a show box, the name with its kind, and the
  *  pointer on a row marking the drawn glyph as the pointer on it marks its
  *  row. */
@@ -2201,7 +2232,7 @@ function currentElementReadout(frame = S.frame): ElementReadout | null {
     const fc = pi !== null ? f?.couplings : undefined;
     const at = (v: ArrayLike<number> | undefined): number | null => (v && pi !== null ? (v[pi.index] ?? null) : null);
     // rung AH.5: with the radii drawn and its display fields named
-    return couplingReadout(c, { scene, force: at(fc?.force), d: at(fc?.d), loss: at(fc?.loss) }, { length: (m) => fmtLength(m), force: fmtForce, torque: fmtTorque, d: fmtCouplingD(c, (m) => fmtLength(m)) }, viewer.couplingRadiiOf(sel.index), viewer.couplingCrossedOf(sel.index));
+    return couplingReadout(c, { scene, force: at(fc?.force), d: at(fc?.d), loss: at(fc?.loss) }, { length: (m) => fmtLength(m), force: fmtForce, torque: fmtTorque, d: fmtCouplingD(c, (m) => fmtLength(m)) }, viewer.couplingRadiiOf(sel.index), viewer.couplingCrossedOf(sel.index), sizesLine("coupling", sel.index));
   }
   if (sel.kind === "pin") {
     // rung W.7: its reaction's size and components, from the run's pin
@@ -2209,7 +2240,7 @@ function currentElementReadout(frame = S.frame): ElementReadout | null {
     const p = S.pins[sel.index];
     if (!p) return null;
     const r = pinReadingAt(sel.index, f);
-    return pinReadout(p, { scene, components: r.components, normals: r.normals }, fmtForce, (m) => fmtLength(m));
+    return pinReadout(p, { scene, components: r.components, normals: r.normals }, fmtForce, (m) => fmtLength(m), sizesLine("pin", sel.index));
   }
   if (sel.kind === "joint_spring") {
     // rung X.7: its moment and its joint's coordinate, from the run's
@@ -2223,21 +2254,21 @@ function currentElementReadout(frame = S.frame): ElementReadout | null {
     // series (contact.ts contactReadout); compared as an element
     const c = S.contacts[sel.index];
     if (!c) return null;
-    return contactReadout(c, { scene, ...contactReadingAt(sel.index, f) }, { force: fmtForce, length: (m) => fmtLength(m) });
+    return contactReadout(c, { scene, ...contactReadingAt(sel.index, f) }, { force: fmtForce, length: (m) => fmtLength(m) }, sizesLine("contact", sel.index));
   }
   if (sel.kind === "law") {
     // rung Z.7: its force, gap and friction, from the run's law series
     // (law.ts lawReadout); compared as an element
     const l = S.laws[sel.index];
     if (!l) return null;
-    return lawReadout(l, { scene, ...lawReadingAt(sel.index, f) }, lawKinds(l), { force: fmtForce, torque: fmtTorque });
+    return lawReadout(l, { scene, ...lawReadingAt(sel.index, f) }, lawKinds(l), { force: fmtForce, torque: fmtTorque }, sizesLine("law", sel.index));
   }
   if (sel.kind === "force_law") {
     // rung AD.7: its force and length, from the run's force law series
     // (forcelaw.ts forceReadout); compared as an element
     const fl = S.forces[sel.index];
     if (!fl) return null;
-    return forceReadout(fl, { scene, ...forceReadingAt(sel.index, f) }, forceFmt);
+    return forceReadout(fl, { scene, ...forceReadingAt(sel.index, f) }, forceFmt, sizesLine("force_law", sel.index));
   }
   if (sel.kind === "stop") {
     // rung AH.1: its force, from the run's joints series (stop.ts
@@ -4276,7 +4307,7 @@ function updateTooltip(): void {
     // a force law (rung AD.7): its law and ends, its state, force and
     // length at the frame shown (forcelaw.ts forceTip), the run's series;
     // its colour's words
-    const t = forceTip(fo, forceReadingAt(force.force, viewer.current), forceFmt);
+    const t = forceTip(fo, forceReadingAt(force.force, viewer.current), forceFmt, sizesLine("force_law", force.force));
     tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${[...t.lines, colourWords(useOf("forces", force.force))].map(esc).join("<br>")}`;
     tip.hidden = false;
     const pos = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
@@ -4289,7 +4320,7 @@ function updateTooltip(): void {
     // a law (rung Z.7): what it bounds and its mu, its state and force,
     // gap, friction and body_a's place in its table at the frame shown
     // (law.ts lawTip), the run's series; its colour's words
-    const t = lawTip(lw, lawReadingAt(law.law, viewer.current), lawKinds(lw), { force: fmtForce, torque: fmtTorque });
+    const t = lawTip(lw, lawReadingAt(law.law, viewer.current), lawKinds(lw), { force: fmtForce, torque: fmtTorque }, sizesLine("law", law.law));
     tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${[...t.lines, colourWords(useOf("laws", law.law))].map(esc).join("<br>")}`;
     tip.hidden = false;
     const pos = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
@@ -4302,7 +4333,7 @@ function updateTooltip(): void {
     // a contact (rung Y.8): its pair and mu, its state, normal force,
     // friction and gap at the frame shown (contact.ts contactTip), the
     // run's series; its colour's words; its patches outlined (markContacts)
-    const t = contactTip(ct, contactReadingAt(contact.contact, viewer.current), { force: fmtForce, length: (m) => fmtLength(m) });
+    const t = contactTip(ct, contactReadingAt(contact.contact, viewer.current), { force: fmtForce, length: (m) => fmtLength(m) }, sizesLine("contact", contact.contact));
     tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${[...t.lines, colourWords(useOf("contacts", contact.contact))].map(esc).join("<br>")}`;
     tip.hidden = false;
     const pos = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
@@ -4338,7 +4369,7 @@ function updateTooltip(): void {
     // reaction's size and components at the frame shown (pin.ts pinTip),
     // the run's series; its colour's words
     const r = pinReadingAt(loopPin.pin, viewer.current);
-    const t = pinTip(lp, r.components, r.normals, fmtForce, (m) => fmtLength(m));
+    const t = pinTip(lp, r.components, r.normals, fmtForce, (m) => fmtLength(m), sizesLine("pin", loopPin.pin));
     tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${[...t.lines, colourWords(useOf("pins", loopPin.pin))].map(esc).join("<br>")}`;
     tip.hidden = false;
     const pos = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
@@ -4354,7 +4385,7 @@ function updateTooltip(): void {
     const pi = couplingPlotIndex(coupling.coupling);
     const fc = pi !== null ? viewer.current?.couplings : undefined;
     const at = fc && pi !== null ? { force: fc.force[pi.index] ?? null, d: fc.d[pi.index] ?? null } : null;
-    const t = couplingTip(cp, at, { length: (m) => fmtLength(m), force: fmtForce, torque: fmtTorque, d: fmtCouplingD(cp, (m) => fmtLength(m)) }, viewer.couplingRadiiOf(coupling.coupling), viewer.couplingCrossedOf(coupling.coupling));
+    const t = couplingTip(cp, at, { length: (m) => fmtLength(m), force: fmtForce, torque: fmtTorque, d: fmtCouplingD(cp, (m) => fmtLength(m)) }, viewer.couplingRadiiOf(coupling.coupling), viewer.couplingCrossedOf(coupling.coupling), sizesLine("coupling", coupling.coupling));
     tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${[...t.lines, colourWords(useOf("couplings", coupling.coupling))].map(esc).join("<br>")}`;
     tip.hidden = false;
     const pos = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());

@@ -283,3 +283,36 @@ describe("a pin and a slot drawn at their diameters (rung AH.5)", () => {
     expect(pinReadout(bare, { scene: true, components: null, normals: null }, N, mm)).toEqual(pinReadout(bare, { scene: true, components: null, normals: null }, N));
   });
 });
+
+// rung AN.10: a slot's drawn line is its `length` (the scene of every size,
+// ui/e2e/fixtures/sizes.json, as this server answers it with `sizes=1`:
+// src/fixtures/sizes.json); left out, the rule's half the scene
+describe("a slot's length from the scene (rung AN.10)", () => {
+  const answer = JSON.parse(fs.readFileSync(path.resolve(__dirname, "fixtures", "sizes.json"), "utf8"));
+  const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "e2e", "fixtures", "sizes.json"), "utf8")) as { bodies: { position: [number, number, number] }[] };
+  const lay = (i: number): BodyPose | null => (scene.bodies[i] ? { X: scene.bodies[i]!.position, Q: [0, 0, 0, 1], com: [0, 0, 0] } : null);
+  const yoke = pinsOf(answer).find((p) => p.name === "yoke")!;
+  const mm = (m: number): string => `${Number((m * 1000).toFixed(3))} mm`;
+
+  it("reads the slot's length, and draws its line that long about the riding point's foot", async () => {
+    const { slotLength, slotSizeWords } = await import("./pin");
+    expect(yoke.sizes).toEqual({ length: 0.08 });
+    // the crank's pin at (0.4, 0.15, 0) + (0.03, 0, 0): its foot on the yoke's line (x = 0.43, along y)
+    const [a, b] = slotLine(yoke, lay, 0.5)!;
+    expect(a).toEqual([0.03, 0 - 0.04, 0]);
+    expect(b).toEqual([0.03, 0 + 0.04, 0]);
+    expect(slotLength(yoke, 0.5)).toEqual({ value: 0.08, from: "scene" });
+    // left out: SLOT_SCENE_FRACTION of the scene, the rule's
+    const bare = { ...yoke, sizes: undefined };
+    const [c, d] = slotLine(bare, lay, 0.5)!;
+    expect(d[1] - c[1]).toBeCloseTo(SLOT_SCENE_FRACTION * 0.5, 15);
+    expect(slotLength(bare, 0.5)).toEqual({ value: SLOT_SCENE_FRACTION * 0.5, from: "rule" });
+    // the read-out: its line and its pin, each whose
+    expect(slotSizeWords(yoke, 0.5, mm)).toBe("drawn at: line 80 mm, the scene's; pin 6 mm across, the scene's");
+    const none = { ...bare, display: undefined };
+    expect(slotSizeWords(none, 0.5, mm)).toBe(`drawn at: line ${mm(SLOT_SCENE_FRACTION * 0.5)}, the rule's; pin ${mm(PIN_DIAMETER_SCENE_FRACTION * 0.5)} across, the rule's`);
+    const words = slotSizeWords(none, 0.5, mm);
+    expect(pinTip(none, null, null, (n) => `${n} N`, mm, words).lines).toContain(words);
+    expect(pinReadout(none, { scene: true, components: null, normals: null }, (n) => `${n} N`, mm, words).lines).toContain(words);
+  });
+});

@@ -250,7 +250,8 @@ export interface NodesAnswer {
 export function forcesUrl(id: string, display = false): string {
   // rung AH.6: the display fields last (each force law's size and
   // scene_color, PROTOCOL.md "The display fields")
-  return `/api/nodes?run=${q(id)}&forces=1&looks=1${display ? DISPLAY_AND_DRAW : ""}`;
+  // rung AN.10: `sizes=1` after the draws, a damper's barrel `length`
+  return `/api/nodes?run=${q(id)}&forces=1&looks=1${display ? `${DISPLAY_AND_DRAW}&sizes=1` : ""}`;
 }
 
 /** An answer asked with `display=1` (rung AH.6, AH.5's rule for the
@@ -412,8 +413,11 @@ export async function getRun(id: string, looks = false, display = false): Promis
 const DISPLAY_AND_DRAW = "&display=1&draw=1";
 /** The nodes' own: since rung AN.9 `form=1` after `draw=1`, each spring's
  *  and joint spring's drawn form (spring.ts formLooks), asked with them (a
- *  server before AN.9 answers without it: every spring then a coil). */
-const DISPLAY_DRAW_AND_FORM = `${DISPLAY_AND_DRAW}&form=1`;
+ *  server before AN.9 answers without it: every spring then a coil); since
+ *  rung AN.10 `sizes=1` after it, each slot's, contact's, law's and
+ *  coupling's sizes from the scene (`decodeSizes`; a server before AN.10
+ *  answers without them: each then the rule's). */
+const DISPLAY_DRAW_AND_FORM = `${DISPLAY_AND_DRAW}&form=1&sizes=1`;
 
 /** `/api/nodes`' URL: `bends`, `springs` and (rung F.4, with `springs`)
  *  `looks`, each spring's sizes and colour; `display` (rung AH.5, the
@@ -670,6 +674,45 @@ export function springLooks(s: SpringInfo): SpringLooks {
  *  `/api/nodes` a `wrap` or `drum` node and an entry of `couplings`, `pins`,
  *  `slots`, `screws`, `contacts`, `forces` or `stops`. */
 export type DisplayKind = "cable" | "wrap" | "drum" | "coupling" | "pin" | "slot" | "screw" | "contact" | "force" | "stop";
+
+/** The kinds whose sizes `sizes=1` adds (rung AN.10, PROTOCOL.md "The sizes
+ *  from the scene"). */
+export type SizesKind = "slot" | "contact" | "law" | "force" | "coupling";
+
+/** A coupling's `kind` as the scene gives it. */
+export const COUPLING_KIND_WORDS = ["gear", "rack", "worm", "bevel", "belt"] as const;
+export type CouplingKindWord = (typeof COUPLING_KIND_WORDS)[number];
+
+/** Each kind's sizes from the scene as the app reads them (null where the
+ *  scene gives none, or the answer's value is not one the app can draw: the
+ *  rule's is drawn for that size). */
+export interface SizesOf {
+  slot: { length: number | null };
+  contact: { size: number | null };
+  law: { size: number | null };
+  force: { length: number | null };
+  coupling: { kind: CouplingKindWord | null; length: number | null; z: number | null; point: [number, number, number] | null };
+}
+
+/** One entry's sizes (`/api/nodes?...&sizes=1`, rung AN.10), each read on
+ *  its own, null where absent, null or not drawable (a length not a
+ *  positive finite number, a `z` not finite, a `point` not three finite
+ *  numbers, a `kind` not one of COUPLING_KIND_WORDS); every other field of
+ *  the entry is not read. */
+export function decodeSizes<K extends SizesKind>(kind: K, entry: unknown): SizesOf[K] {
+  const e = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
+  const finite = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const point = (v: unknown): [number, number, number] | null => (Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Number.isFinite(x)) ? [v[0], v[1], v[2]] : null);
+  const word = (v: unknown): CouplingKindWord | null => ((COUPLING_KIND_WORDS as readonly unknown[]).includes(v) ? (v as CouplingKindWord) : null);
+  const out: { [k in SizesKind]: () => SizesOf[k] } = {
+    slot: () => ({ length: displayLength(e.length) }),
+    contact: () => ({ size: displayLength(e.size) }),
+    law: () => ({ size: displayLength(e.size) }),
+    force: () => ({ length: displayLength(e.length) }),
+    coupling: () => ({ kind: word(e.kind), length: displayLength(e.length), z: finite(e.z), point: point(e.point) }),
+  };
+  return out[kind]();
+}
 
 /** Each kind's display fields as the app reads them: lengths in metres,
  *  tooth counts, a colour.  A field is null where the scene gives none, or

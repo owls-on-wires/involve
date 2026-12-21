@@ -30,10 +30,18 @@
 // `form`, so its row is one a form (and a damper), each reading the sizes
 // spring.ts SPRING_FORM_SIZES lists, and changed by `form` as well as `draw`.
 //
+// Rung AN.10 (2.0.0's item 4): a coupling is drawn as its `kind`, so its
+// row is one a kind (a gear pair's is the rule's on parallel axes and keeps
+// the id `coupling`), each reading the sizes coupling.ts COUPLING_KIND_SIZES
+// lists and changed by `kind` as well as `draw`; a slot's line, a law's
+// point, a force law's damper and a contact's mark gain the sizes the scene
+// may give them.
+//
 // `docs/viewer.md`'s "What the scene controls" table is these rows, in
 // their order: `symbols.test.ts` reads the page (`ui/README.md`'s "Using
 // the viewer" section, copied there) and fails on a cell that differs.
 
+import { COUPLING_KIND_SIZES } from "./coupling";
 import { SPRING_FORM_SIZES, type DrawnForm } from "./spring";
 
 /** One switch of the View's Symbols section: every element of its kind. */
@@ -61,14 +69,18 @@ export interface SymbolRow {
   sizes: readonly string[];
   /** The switch it answers to. */
   kind: SymbolKind;
-  /** The scene's fields that change it: `draw`, and a spring's `form`
-   *  (rung AN.9); left out, `draw` alone. */
+  /** The scene's fields that change it: `draw`, a spring's `form` (rung
+   *  AN.9) and a coupling's `kind` (rung AN.10); left out, `draw` alone. */
   changedBy?: readonly string[];
 }
 
 /** A spring's row: one a form it may be drawn as, on a joint or between
  *  two points (rung AN.9), its sizes spring.ts SPRING_FORM_SIZES'. */
 const springRow = (id: string, element: string, sizes: readonly string[]): SymbolRow => ({ id, element, list: "springs[]", default: "drawn", sizes, kind: "springs", changedBy: ["draw", "form"] });
+
+/** A coupling's row: one a kind it may be drawn as (rung AN.10), its sizes
+ *  coupling.ts COUPLING_KIND_SIZES'. */
+const couplingRow = (id: string, element: string, sizes: readonly string[]): SymbolRow => ({ id, element, list: "couplings[]", default: "meshless", sizes, kind: "couplings", changedBy: ["draw", "kind"] });
 
 export const SYMBOL_ROWS: readonly SymbolRow[] = [
   { id: "cord", element: "a cord's spans", list: "cords[]", default: "drawn", sizes: ["diameter", "width"], kind: "cords" },
@@ -83,14 +95,18 @@ export const SYMBOL_ROWS: readonly SymbolRow[] = [
   springRow("joint-spring-strut", "a joint spring's strut", SPRING_FORM_SIZES.joint.strut),
   springRow("joint-spring-damper", "a joint spring's damper (stiffness 0, no form)", SPRING_FORM_SIZES.joint.damper),
   { id: "screw", element: "a screw's thread", list: "joints[]", default: "drawn", sizes: ["radius", "diameter"], kind: "screws" },
-  { id: "coupling", element: "a coupling's pitch circles", list: "couplings[]", default: "meshless", sizes: ["pitch_radius_a", "pitch_radius_b", "face_width", "teeth_a", "teeth_b"], kind: "couplings" },
+  couplingRow("coupling", "a gear pair's pitch circles", COUPLING_KIND_SIZES.gear),
+  couplingRow("coupling-rack", "a rack's line and its pinion's circle", COUPLING_KIND_SIZES.rack),
+  couplingRow("coupling-worm", "a worm's cylinder and its wheel's circle", COUPLING_KIND_SIZES.worm),
+  couplingRow("coupling-bevel", "a bevel pair's pitch cones", COUPLING_KIND_SIZES.bevel),
+  couplingRow("coupling-belt", "a belt's pulleys and its two spans", COUPLING_KIND_SIZES.belt),
   { id: "pin", element: "a pin", list: "pins[]", default: "drawn", sizes: ["diameter"], kind: "pins" },
-  { id: "slot", element: "a slot's line and pin", list: "slots[]", default: "drawn", sizes: ["diameter"], kind: "pins" },
+  { id: "slot", element: "a slot's line and pin", list: "slots[]", default: "drawn", sizes: ["diameter", "length"], kind: "pins" },
   { id: "law-profile", element: "a law's profile", list: "laws[]", default: "meshless", sizes: [], kind: "laws" },
-  { id: "law-point", element: "a law's follower point", list: "laws[]", default: "drawn", sizes: [], kind: "laws" },
-  { id: "force", element: "a force law's glyph", list: "forces[]", default: "drawn", sizes: ["size"], kind: "forces" },
+  { id: "law-point", element: "a law's follower point", list: "laws[]", default: "drawn", sizes: ["size"], kind: "laws" },
+  { id: "force", element: "a force law's glyph", list: "forces[]", default: "drawn", sizes: ["size", "length"], kind: "forces" },
   { id: "stop", element: "a stop's blocks", list: "stops[]", default: "meshless", sizes: ["depth"], kind: "stops" },
-  { id: "contact", element: "a contact's mark", list: "contacts[]", default: "drawn", sizes: [], kind: "contacts" },
+  { id: "contact", element: "a contact's mark", list: "contacts[]", default: "drawn", sizes: ["size"], kind: "contacts" },
 ];
 
 /** The row a spring drawn as `form` is drawn by (rung AN.9): `spring` or

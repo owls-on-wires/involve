@@ -381,3 +381,29 @@ describe("a contact's display field, its mark's colour (rung AH.6)", () => {
     expect(colourWords(use)).toBe("colour #1abc9c from the scene");
   });
 });
+
+// rung AN.10: a contact's mark is its `size` across at its largest force
+// (the scene of every size as this server answers it: src/fixtures/sizes.json)
+describe("a contact's mark size from the scene (rung AN.10)", () => {
+  const answer = JSON.parse(fs.readFileSync(path.resolve(__dirname, "fixtures", "sizes.json"), "utf8"));
+  const touch = contactsOf(answer).find((c) => c.name === "touch")!;
+  const mm = (m: number): string => `${Number((m * 1000).toFixed(3))} mm`;
+
+  it("draws its mark the scene's size across at its largest force, its area the force's share; the rule's without it", async () => {
+    const { markSize, contactSizeWords } = await import("./contact");
+    expect(touch.sizes).toEqual({ size: 0.01 });
+    // 10 mm across at the peak: radius 5 mm; at a quarter of the peak, half that (area in proportion)
+    expect(markRadius(0.5, 8, 8, touch.sizes!.size)).toBeCloseTo(0.005, 15);
+    expect(markRadius(0.5, 2, 8, touch.sizes!.size)).toBeCloseTo(0.005 * Math.sqrt(0.25), 15);
+    // the rule's: CONTACT_MARK_SCENE_FRACTION of the scene in radius, as before
+    expect(markRadius(0.5, 8, 8)).toBe(CONTACT_MARK_SCENE_FRACTION * 0.5);
+    expect(markSize(touch, 0.5)).toEqual({ value: 0.01, from: "scene" });
+    expect(markSize({ sizes: undefined }, 0.5)).toEqual({ value: 2 * CONTACT_MARK_SCENE_FRACTION * 0.5, from: "rule" });
+    expect(contactSizeWords(touch, 0.5, mm)).toBe("drawn at: mark 10 mm across at its largest force, the scene's");
+    const words = contactSizeWords({ sizes: undefined }, 0.5, mm);
+    expect(words).toBe(`drawn at: mark ${mm(2 * CONTACT_MARK_SCENE_FRACTION * 0.5)} across at its largest force, the rule's`);
+    const fmt = { force: (n: number) => `${n} N`, length: mm };
+    expect(contactTip(touch, { normal: null, friction: null, gap: null }, fmt, words).lines.at(-1)).toBe(words);
+    expect(contactReadout(touch, { scene: true, normal: null, friction: null, gap: null }, fmt, words).lines.at(-1)).toBe(words);
+  });
+});

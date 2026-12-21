@@ -33,6 +33,7 @@ import {
 } from "./coupling";
 import type { BodyPose } from "./rope";
 import { COUPLING_PX } from "./viewer";
+import { endAt } from "./spring";
 import type { V3 } from "./spring";
 
 const ladder = (name: string): { bodies: { name: string; kind: string; position?: V3; axis?: V3 }[]; couplings: Record<string, unknown>[] } =>
@@ -478,5 +479,230 @@ describe("the gears drawn from the scene's display fields (rung AH.5)", () => {
     expect(gears.drawnWords(bare, mm)).toBeNull();
     expect(couplingTip(bare, null, fmt, pitchRadii(bare, lay, 0.3)).lines).toEqual(couplingTip({ ...bare, display: undefined }, null, fmt, pitchRadii(bare, lay, 0.3)).lines);
     expect(gears.couplingReadout(bare, { scene: true, force: null, d: null, loss: null }, fmt, pitchRadii(bare, lay, 0.3)).lines).toEqual(gears.couplingReadout(bare, { scene: true, force: null, d: null, loss: null }, fmt).lines);
+  });
+});
+
+// ---- rung AN.10: sizes from the scene ------------------------------------------------------
+//
+// The scene of every size (ui/e2e/fixtures/sizes.json, which the e2e spec
+// draws) as this server answers it with `sizes=1` (src/fixtures/sizes.json,
+// held to the server by crates/viewer/tests/sizes.rs), each body at its
+// position with no turn (the lay).  Every number checked below is worked by
+// hand from the scene's file, not read back from the module.
+describe("the sizes from the scene (rung AN.10)", () => {
+  type SceneBody = { name: string; position: V3 };
+  const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "e2e", "fixtures", "sizes.json"), "utf8")) as { bodies: SceneBody[]; couplings: Record<string, unknown>[] };
+  const answer = JSON.parse(readFileSync(path.resolve(__dirname, "fixtures", "sizes.json"), "utf8"));
+  const info = couplingsOf(answer);
+  const byName = (n: string): CouplingInfo => info.find((c) => c.name === n)!;
+  const at = (n: string): V3 => scene.bodies.find((b) => b.name === n)!.position;
+  const lay = (i: number): BodyPose | null => {
+    const b = scene.bodies[i];
+    return b ? { X: b.position, Q: [0, 0, 0, 1], com: [0, 0, 0] } : null;
+  };
+  const mm = (m: number): string => `${Number((m * 1000).toFixed(3))} mm`;
+  const add3 = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+  const near = (a: V3, b: V3, eps = 1e-12): void => {
+    expect(dist(a, b), `${a} against ${b}`).toBeLessThan(eps);
+  };
+  /** A coupling drawn as the viewer draws it: its kind, placed, its radii
+   *  and its sides in the world at the lay. */
+  const drawn = (c: CouplingInfo): { kd: gears.KindDrawn; p: CouplingInfo; radii: ReturnType<typeof pitchRadii>; world: V3[][][] } => {
+    const kd = gears.drawnKind(c, lay);
+    const p = gears.placed(c, lay, kd.kind);
+    const radii = pitchRadii(p, lay, SIZE, kd.kind);
+    const world = couplingShape(p, radii, lay, SIZE, kd.kind).map((s) => sideAt(s, lay(s.body)));
+    return { kd, p, radii, world };
+  };
+
+  it("reads each coupling's kind, length, z and point from the answer, nothing where the scene gives none", () => {
+    for (const c of scene.couplings) {
+      const got = byName(c.name as string).sizes!;
+      expect(got, c.name as string).toEqual({ kind: c.kind ?? null, length: c.length ?? null, z: c.z ?? null, point: c.point ?? null });
+    }
+    // an answer asked without sizes reads none (every size the rule's)
+    const { kind: _k, length: _l, z: _z, point: _p, ...asked } = answer.couplings[0];
+    expect(couplingsOf({ couplings: [asked] })[0]!.sizes).toBeUndefined();
+  });
+
+  it("a compound arbor: the second pair drawn at its z, 20 mm up the arbor, the first in the plane of the arbor's origin", () => {
+    const second = drawn(byName("second"));
+    expect(second.kd).toEqual({ kind: "gear", from: "scene", given: "gear" });
+    // the arbor's second gear about (0.05, 0, 0) + 0.02 z, the output's at its foot on its own axis
+    const z = 0.02;
+    near(endAt(second.p.pitch_a!.point, lay(second.p.body_a_index!)), add3(at("Arbor"), [0, 0, z]));
+    near(endAt(second.p.pitch_b!.point, lay(second.p.body_b_index!)), add3(at("Output"), [0, 0, z]));
+    // every line on its gears' two faces, face_width (6 mm) apart about the plane
+    const half = 0.006 / 2;
+    const faces = (world: V3[][][], at: number): number[] => [...new Set(world.flat(2).map((q) => Number((q[2] - at).toFixed(12))))].sort((x, y) => x - y);
+    expect(faces(second.world, z)).toEqual([-half, half]);
+    // the scene's radii, touching: the centres 35 mm apart, 10 mm + 25 mm
+    expect([second.radii.a!.radius, second.radii.b!.radius]).toEqual([0.01, 0.025]);
+    const first = drawn(byName("first"));
+    expect(faces(first.world, 0)).toEqual([-half, half]);
+    // without its z the second pair lies on the first (the bug the field fixes)
+    const unplaced = drawn({ ...byName("second"), sizes: { ...byName("second").sizes!, z: null } });
+    expect(faces(unplaced.world, 0)).toEqual([-half, half]);
+  });
+
+  it("a belt: two pulleys and the two spans tangent to both, worked by hand (cos phi = (r_a - r_b) / d)", () => {
+    const belt = drawn(byName("belt"));
+    expect(belt.kd.kind).toBe("belt");
+    // Driver at (0.2, 0, 0) r 30 mm, Driven at (0.3, 0, 0) r 10 mm: d = 0.1, cos phi = 0.2
+    const s = Math.sqrt(1 - 0.2 * 0.2);
+    expect(gears.beltCrossed(belt.p, lay)).toBe(false);
+    const spans = gears.beltAt(belt.p, belt.radii, lay, false);
+    expect(spans.length).toBe(2);
+    near(spans[0]![0], [0.2 + 0.03 * 0.2, 0.03 * s, 0], 1e-15);
+    near(spans[0]![1], [0.3 + 0.01 * 0.2, 0.01 * s, 0], 1e-15);
+    near(spans[1]![0], [0.2 + 0.03 * 0.2, -0.03 * s, 0], 1e-15);
+    near(spans[1]![1], [0.3 + 0.01 * 0.2, -0.01 * s, 0], 1e-15);
+    // each span square to the radius at both its ends: tangent
+    for (const [p, q] of spans) {
+      const u: V3 = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+      expect(Math.abs(u[0] * (p[0] - 0.2) + u[1] * p[1])).toBeLessThan(1e-15);
+      expect(Math.abs(u[0] * (q[0] - 0.3) + u[1] * q[1])).toBeLessThan(1e-15);
+    }
+    // crossed where the ratio reverses the turn: cos phi = (r_a + r_b) / d = 0.4, b's point opposite
+    const crossed = { ...belt.p, ratio: -3 };
+    expect(gears.beltCrossed(crossed, lay)).toBe(true);
+    const c2 = Math.sqrt(1 - 0.4 * 0.4);
+    const x = gears.beltAt(crossed, belt.radii, lay, true);
+    near(x[0]![0], [0.2 + 0.03 * 0.4, 0.03 * c2, 0], 1e-15);
+    near(x[0]![1], [0.3 - 0.01 * 0.4, -0.01 * c2, 0], 1e-15);
+    // the pulleys carry no teeth: a circle and a spoke each
+    for (const side of belt.world) expect(side.length).toBe(2);
+  });
+
+  it("a worm: its axis across its wheel in the wheel's mid-plane, r_worm + r_wheel from its centre, its cylinder its length long", () => {
+    const worm = drawn(byName("worm"));
+    expect(worm.kd.kind).toBe("worm");
+    // the worm's axis along x through (0.2, -0.112, 0); the wheel's z through (0.2, -0.15, 0):
+    // their common perpendicular's feet are the two positions, 38 mm apart = 8 mm + 30 mm
+    near(endAt(worm.p.pitch_a!.point, lay(worm.p.body_a_index!)), at("Worm"));
+    near(endAt(worm.p.pitch_b!.point, lay(worm.p.body_b_index!)), at("Wheel"));
+    expect([worm.radii.a!.radius, worm.radii.b!.radius]).toEqual([0.008, 0.03]);
+    const [cyl, wheel] = worm.world;
+    // the worm's every point within its pitch radius of its axis (y = -0.112, z = 0), x from 0.18 to 0.22
+    const xs = cyl!.flat().map((q) => q[0]);
+    expect(Math.min(...xs)).toBeCloseTo(0.2 - 0.04 / 2, 15);
+    expect(Math.max(...xs)).toBeCloseTo(0.2 + 0.04 / 2, 15);
+    for (const q of cyl!.flat()) {
+      const r = Math.hypot(q[1] + 0.112, q[2]);
+      expect(Math.min(Math.abs(r - 0.008), r)).toBeLessThan(1e-12);
+    }
+    // its axis drawn: a line at y = -0.112, z = 0, in the wheel's mid-plane, 38 mm from its centre
+    const axis = cyl!.find((l) => l.length === 2 && l.every((q) => Math.abs(q[1] + 0.112) < 1e-12 && Math.abs(q[2]) < 1e-12))!;
+    expect(axis).toBeDefined();
+    expect(Math.abs(axis[0]![1] - at("Wheel")[1])).toBeCloseTo(0.008 + 0.03, 15);
+    // the wheel's circle 30 mm about its centre in z = 0; the mesh point on it toward the worm
+    for (const q of wheel![0]!) expect(dist(q, at("Wheel"))).toBeCloseTo(0.03, 12);
+    near(meshPoint(worm.p, worm.radii, lay, "worm")!, [0.2, -0.12, 0]);
+    // by the rule: WORM_LENGTH_RADII wheel radii long
+    expect(gears.wormLength({ sizes: undefined }, 0.03)).toBeCloseTo(gears.WORM_LENGTH_RADII * 0.03, 15);
+  });
+
+  it("a bevel pair: the cones' apex where the axes meet, each pitch circle at Shigley's cone distance (90 deg, r 20 and 40 mm)", () => {
+    const bevel = drawn(byName("bevel"));
+    expect(bevel.kd.kind).toBe("bevel");
+    const apex = at("Crown");
+    const g = gears.bevelCones(bevel.p, bevel.radii, lay)!;
+    near(g.apex, apex);
+    // tan(gamma_a) = r_a / r_b at 90 deg: a's centre r_b = 40 mm up z from the apex, b's r_a = 20 mm along x
+    near(g.centreA, add3(apex, [0, 0, 0.04]));
+    near(g.centreB, add3(apex, [0.02, 0, 0]));
+    // the generator they share: the mesh point on both circles
+    near(g.mesh, add3(apex, [0.02, 0, 0.04]));
+    near(meshPoint(bevel.p, bevel.radii, lay, "bevel")!, g.mesh);
+    for (const [side, centre, r] of [
+      [bevel.world[0]!, g.centreA, 0.02],
+      [bevel.world[1]!, g.centreB, 0.04],
+    ] as const) {
+      for (const q of side[0]!) expect(dist(q, centre)).toBeCloseTo(r, 12);
+      // every cone line from the apex to its circle
+      const cone = side.slice(2);
+      expect(cone.length).toBe(gears.GEAR_GENERATORS);
+      for (const l of cone) {
+        near(l[0]!, apex);
+        expect(dist(l[1]!, centre)).toBeCloseTo(r, 12);
+      }
+    }
+  });
+
+  it("a rack: its line the scene's length at its z, the rule's one turn of its pinion without it", () => {
+    const rack = drawn(byName("rack"));
+    expect(rack.kd.kind).toBe("rack");
+    const line = rack.world[1]![0]!;
+    expect(dist(line[0]!, line[1]!)).toBeCloseTo(0.15, 15);
+    // the pinion at z = 5 mm on its axis, the rack's line moved there (y = 0.17)
+    near(endAt(rack.p.pitch_a!.point, lay(rack.p.body_a_index!)), add3(at("Pinion"), [0, 0, 0.005]));
+    for (const q of line) expect([q[1], q[2]]).toEqual([0.17, 0.005]);
+    const bare = drawn({ ...byName("rack"), sizes: { ...byName("rack").sizes!, length: null } });
+    const l2 = bare.world[1]![0]!;
+    expect(dist(l2[0]!, l2[1]!)).toBeCloseTo(RACK_TURNS * 2 * Math.PI * 0.02, 15);
+  });
+
+  it("coaxial typed ratio: two concentric circles at the parts' radii the scene gives, at its z", () => {
+    const motion = drawn(byName("motion"));
+    // no kind given: two hinges on parallel (one) axes, a gear pair by the rule
+    expect(motion.kd).toEqual({ kind: "gear", from: "rule", given: null });
+    expect([motion.radii.a, motion.radii.b]).toEqual([
+      { radius: 0.006, from: "scene" },
+      { radius: 0.02, from: "scene" },
+    ]);
+    const centre = add3(at("Minute"), [0, 0, 0.004]);
+    for (const [side, r] of [
+      [motion.world[0]!, 0.006],
+      [motion.world[1]!, 0.02],
+    ] as const)
+      for (const q of side[0]!) expect(dist(q, centre)).toBeCloseTo(r, 12);
+  });
+
+  it("a kind its axes do not fit is drawn by the rule, and the read-out says so", () => {
+    const wrong = { ...byName("worm"), sizes: { ...byName("worm").sizes!, kind: "gear" as const } };
+    expect(gears.drawnKind(wrong, lay)).toEqual({ kind: "circles", from: "rule", given: "gear" });
+    expect(gears.couplingSizesLine(wrong, gears.drawnKind(wrong, lay), null, mm)).toContain(`as two pitch circles (its kind "gear" does not fit its joints' axes), the rule's`);
+  });
+
+  it("the read-out names each size and whose: the scene's where given, the rule's where left out", () => {
+    const line = (n: string, c: CouplingInfo = byName(n)): string => {
+      const d = drawn(c);
+      return gears.couplingSizesLine(c, d.kd, d.radii, mm)!;
+    };
+    expect(line("second")).toBe("drawn at: as a gear pair, the scene's; plane 20 mm along Arbor's axis, the scene's");
+    expect(line("first")).toBe("drawn at: as a gear pair, the scene's; plane through Arbor's origin, the rule's");
+    expect(line("motion")).toBe("drawn at: as a gear pair, the rule's; plane 4 mm along Minute's axis, the scene's");
+    expect(line("bevel")).toBe("drawn at: as a bevel pair, the scene's; plane through (30 mm, 0 mm, 30 mm) in Crown's frame, the scene's");
+    expect(line("worm")).toBe("drawn at: as a worm and its wheel, the scene's; plane where its axes pass closest, the rule's; worm 40 mm long, the scene's");
+    expect(line("rack")).toBe("drawn at: as a rack and its pinion, the scene's; plane 5 mm along Pinion's axis, the scene's; rack line 150 mm, the scene's");
+    const bare = { ...byName("rack"), sizes: undefined };
+    expect(line("rack", bare)).toBe(`drawn at: as a rack and its pinion, the rule's; plane through Rack's origin, the rule's; rack line ${mm(RACK_TURNS * 2 * Math.PI * 0.02)}, the rule's`);
+    // under the pointer and on the card, its last line
+    const fmt = { length: mm, force: (n: number) => `${n} N`, torque: (n: number) => `${n} N m`, d: (v: number) => `${v}` };
+    const sizes = line("rack", bare);
+    expect(couplingTip(bare, null, fmt, null, false, sizes).lines.at(-1)).toBe(sizes);
+    expect(gears.couplingReadout(bare, { scene: true, force: null, d: null, loss: null }, fmt, null, false, sizes).lines.at(-1)).toBe(sizes);
+  });
+});
+
+// rung AN.10: the guide's sentence on the rule's sizes, each number from the
+// constant that draws it (ground rule 9)
+describe("the guide's sentence on the rule's sizes (rung AN.10)", () => {
+  const text = readFileSync(path.resolve(__dirname, "..", "README.md"), "utf8").replace(/\s+/g, " ");
+  const share = (x: number): string => (x === 0.5 ? "half" : x === 0.25 ? "a quarter" : `${x}`);
+  const turns = (n: number): string => (n === 1 ? "one turn" : `${n} turns`);
+  it("states each rule's size from its constant", async () => {
+    const { SLOT_SCENE_FRACTION } = await import("./pin");
+    const { CONTACT_MARK_SCENE_FRACTION } = await import("./contact");
+    const { LAW_POINT_SCENE_FRACTION } = await import("./law");
+    const { DAMPER_CYLINDER_SHARE } = await import("./forcelaw");
+    // the two marks share one rule, said once
+    expect(LAW_POINT_SCENE_FRACTION).toBe(CONTACT_MARK_SCENE_FRACTION);
+    expect(text).toContain(
+      `(a slot's line ${share(SLOT_SCENE_FRACTION)} the scene's size; a contact's and a law's mark ${2 * CONTACT_MARK_SCENE_FRACTION * 100} % of it across; ` +
+        `a damper's barrel ${share(DAMPER_CYLINDER_SHARE)} its length at the lay; a rack's line ${turns(RACK_TURNS)} of its pinion; ` +
+        `a worm ${gears.WORM_LENGTH_RADII} wheel radii long, its pitch radius ${share(gears.WORM_RADIUS_SHARE)} of its axis's distance from the wheel's; ` +
+        `a belt's two pulleys ${share(gears.BELT_RADII_SHARE)} their centre distance together;`,
+    );
   });
 });

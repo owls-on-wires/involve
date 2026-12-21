@@ -42,8 +42,8 @@
 //
 // Plain numbers (no three.js): contact.test.ts.
 
-import { decodeColor, decodeDisplay, type ContactDisplay } from "./api";
-import type { ElementReadout, ElementValue } from "./readout";
+import { decodeColor, decodeDisplay, decodeSizes, type ContactDisplay, type SizesOf } from "./api";
+import { sizeOr, sizeWords, type ElementReadout, type ElementValue, type SizeFrom } from "./readout";
 import type { V3 } from "./spring";
 
 /** The data of a guide as `/api/nodes?contacts=1` gives it (PROTOCOL.md,
@@ -95,6 +95,9 @@ export interface ContactInfo {
    *  the mark's colour; absent or null where it gives none (the ramp's).
    *  Its mark's size stays its force's (the scene format's words). */
   display?: ContactDisplay;
+  /** Its mark's `size` as the scene gives it (rung AN.10: `/api/nodes?
+   *  contacts=1&sizes=1`, api.ts decodeSizes); absent or null: the rule's. */
+  sizes?: SizesOf["contact"];
 }
 
 const v3 = (v: unknown): V3 | null => (Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Number.isFinite(x)) ? [v[0], v[1], v[2]] : null);
@@ -144,6 +147,8 @@ export function contactsOf(j: unknown): ContactInfo[] {
       mu: num(e.mu),
       mu_given: e.mu_given === true,
       display: decodeDisplay("contact", e),
+      // rung AN.10: its mark's size, where the answer was asked it
+      ...("size" in e ? { sizes: decodeSizes("contact", e) } : {}),
     });
   }
   return out;
@@ -254,11 +259,27 @@ export function markColour(c: Pick<ContactInfo, "display">, share: number, ramp:
  *  `sceneSize` at its largest force, its area in proportion to the force
  *  (the radius as the square root of the share), never under
  *  `CONTACT_MARK_LEAST` of the full area. */
-export function markRadius(sceneSize: number, normal: number | null | undefined, peak: number | null | undefined): number | null {
+export function markRadius(sceneSize: number, normal: number | null | undefined, peak: number | null | undefined, given: number | null = null): number | null {
   const share = forceShare(normal, peak);
   if (share === null) return null;
+  // rung AN.10: the scene's `size` across at the largest force (markSize)
+  return (markSize({ sizes: { size: given } }, sceneSize).value / 2) * Math.sqrt(Math.max(share, CONTACT_MARK_LEAST));
+}
+
+/** A contact's mark's diameter at its largest force (m) and whose (rung
+ *  AN.10): the scene's `size`, else twice CONTACT_MARK_SCENE_FRACTION of
+ *  the scene's size `sceneSize` (the rule's radius across). */
+export function markSize(c: Pick<ContactInfo, "sizes">, sceneSize: number): { value: number; from: SizeFrom } {
   const s = sceneSize > 0 && Number.isFinite(sceneSize) ? sceneSize : 1;
-  return CONTACT_MARK_SCENE_FRACTION * s * Math.sqrt(Math.max(share, CONTACT_MARK_LEAST));
+  return sizeOr(c.sizes?.size, 2 * CONTACT_MARK_SCENE_FRACTION * s);
+}
+
+/** A contact's sizes in the read-out's one line (rung AN.10, readout.ts
+ *  sizeWords): its mark across at its largest force, the scene's or the
+ *  rule's. */
+export function contactSizeWords(c: Pick<ContactInfo, "sizes">, sceneSize: number, fmtLength: (m: number) => string): string | null {
+  const m = markSize(c, sceneSize);
+  return sizeWords([{ what: "mark", value: `${fmtLength(m.value)} across at its largest force`, from: m.from }]);
 }
 
 // ---- the patches' outlines ----------------------------------------------------------------
@@ -448,12 +469,14 @@ const known = (v: number | null): v is number => v !== null && Number.isFinite(v
 /** The tooltip of a contact under the pointer: its pair and its friction
  *  coefficient; at the frame shown, its state, normal force, friction and
  *  gap (the run's series); in a scene alone, what it holds. */
-export function contactTip(c: ContactInfo, r: ContactReading, fmt: ContactFmt): { name: string; lines: string[] } {
+export function contactTip(c: ContactInfo, r: ContactReading, fmt: ContactFmt, sizes: string | null = null): { name: string; lines: string[] } {
   const lines = [pairWords(c), muWords(c)];
   if (known(r.normal) || known(r.friction) || known(r.gap)) {
     lines.push(`${stateWords(r.normal)}: normal ${known(r.normal) ? fmt.force(r.normal) : "-"}, friction ${known(r.friction) ? fmt.force(r.friction) : "-"}`);
     lines.push(`gap ${known(r.gap) ? fmt.length(r.gap) : "-"}`);
   } else lines.push("a normal force never negative, Coulomb friction up to mu times it");
+  // rung AN.10: its mark's size and whose (contactSizeWords), where the caller gives it
+  if (sizes) lines.push(sizes);
   return { name: c.name, lines };
 }
 
@@ -469,7 +492,7 @@ export function contactWords(c: ContactInfo): { detail: string; title: string } 
 /** A contact's read-out at a frame (the spring's peer): its normal force,
  *  friction and gap, each null where not read; its values the pinned
  *  frame's comparison takes (compare.ts elementCompareLines). */
-export function contactReadout(c: ContactInfo, o: { scene: boolean } & ContactReading, fmt: ContactFmt): ElementReadout {
+export function contactReadout(c: ContactInfo, o: { scene: boolean } & ContactReading, fmt: ContactFmt, sizes: string | null = null): ElementReadout {
   const none = o.scene ? "none in a scene alone (open its run to see it)" : "- (not loaded yet)";
   const n = known(o.normal) ? o.normal : null;
   const f = known(o.friction) ? o.friction : null;
@@ -485,6 +508,8 @@ export function contactReadout(c: ContactInfo, o: { scene: boolean } & ContactRe
     { label: "friction", value: f, fmt: fmt.force },
     { label: "gap", value: g, fmt: fmt.length },
   ];
+  // rung AN.10: its mark's size and whose, where the caller gives it
+  if (sizes) lines.push(sizes);
   return { title: `${c.name} (contact)`, lines, values };
 }
 

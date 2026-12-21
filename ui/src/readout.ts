@@ -528,6 +528,47 @@ export function readout(
 // where it gives none; both give the length as laid (rung F.8, attempt 3:
 // the sentence said a spring's force was never given in a scene alone).
 
+// ---- sizes from the scene (rung AN.10, 2.0.0's item 4) ----------------------------------
+//
+// Each symbol the viewer draws has sizes: a slot's line, a contact's and a
+// law's mark, a damper's barrel, a rack's line, a coupling's kind and its
+// gears' plane.  The scene may give each one (`docs/viewer.md`, "What the
+// scene controls"); where it leaves one out, the viewer's rule sizes it, as
+// it did before the scene could say.  The pointer's read-out (the tooltip,
+// and the card when the element is chosen) names every size it was drawn
+// at and whose it is, so a maker reading a drawing knows which numbers are
+// theirs and which are the viewer's invention.
+
+/** Whose a drawn size is: the scene's (it gives the field) or the rule's
+ *  (the viewer's, the scene leaving it out). */
+export type SizeFrom = "scene" | "rule";
+
+/** One size a symbol is drawn at: what it is ("line", "mark"), its value in
+ *  words (the settings' units, already formatted), and whose. */
+export interface DrawnSize {
+  what: string;
+  value: string;
+  from: SizeFrom;
+}
+
+/** Whose, in words: "the scene's" or "the rule's". */
+export function fromWords(from: SizeFrom): string {
+  return from === "scene" ? "the scene's" : "the rule's";
+}
+
+/** A symbol's sizes in one read-out line: "drawn at: line 80.0 mm, the
+ *  scene's; pin 6.00 mm across, the rule's"; null for none. */
+export function sizeWords(sizes: readonly DrawnSize[]): string | null {
+  if (!sizes.length) return null;
+  return `drawn at: ${sizes.map((s) => `${s.what} ${s.value}, ${fromWords(s.from)}`).join("; ")}`;
+}
+
+/** A size given by the scene where it is a positive finite number, else
+ *  the rule's `rule`, and whose. */
+export function sizeOr(given: number | null | undefined, rule: number): { value: number; from: SizeFrom } {
+  return given !== null && given !== undefined && Number.isFinite(given) && given > 0 ? { value: given, from: "scene" } : { value: rule, from: "rule" };
+}
+
 /** One value of an element's read-out: its name, its value (SI: N or m;
  *  null not known) and its words in the settings' units. */
 export interface ElementValue {

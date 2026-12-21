@@ -59,8 +59,8 @@
 //
 // Plain numbers (no three.js): forcelaw.test.ts.
 
-import { decodeDisplay, type ForceDisplay } from "./api";
-import type { ElementReadout, ElementValue } from "./readout";
+import { decodeDisplay, decodeSizes, type ForceDisplay, type SizesOf } from "./api";
+import { sizeOr, sizeWords, type DrawnSize, type ElementReadout, type ElementValue, type SizeFrom } from "./readout";
 import { DEFAULT_COIL_SCENE_FRACTION, endAt, formatStiffness, type V3 } from "./spring";
 import type { BodyPose } from "./rope";
 
@@ -98,6 +98,10 @@ export interface ForceInfo {
    *  `size` and `scene_color`, api.ts decodeDisplay); absent or null where
    *  it gives none (the rule's). */
   display?: ForceDisplay;
+  /** A damper's barrel `length` as the scene gives it (rung AN.10: `/api/
+   *  nodes?forces=1&sizes=1`, api.ts decodeSizes); absent or null: the
+   *  rule's (DAMPER_CYLINDER_SHARE of its laid length). */
+  sizes?: SizesOf["force"];
 }
 
 const v3 = (v: unknown): V3 | null => (Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Number.isFinite(x)) ? [v[0], v[1], v[2]] : null);
@@ -141,6 +145,8 @@ export function forcesOf(j: unknown): ForceInfo[] {
       rest_length: num(e.rest_length),
       color: typeof e.color === "string" ? e.color : null,
       display: decodeDisplay("force", e),
+      // rung AN.10: a damper's barrel length, where the answer was asked it
+      ...("length" in e ? { sizes: decodeSizes("force", e) } : {}),
     });
   }
   return out;
@@ -289,9 +295,10 @@ export function magnetGlyph(a: V3, b: V3, r: number): ForceGlyph {
 /** Where a damper's piston sits along the line from body_a's point (m),
  *  its length now `L` and at the lay `lay`: mid-cylinder at the lay,
  *  moving with L, clamped to the cylinder ([0, cylinder]). */
-export function pistonAt(L: number, lay: number): { cylinder: number; piston: number } {
+export function pistonAt(L: number, lay: number, given: number | null = null): { cylinder: number; piston: number } {
   const ref = lay > 0 && Number.isFinite(lay) ? lay : L;
-  const cylinder = DAMPER_CYLINDER_SHARE * ref;
+  // rung AN.10: the scene's barrel `length` where it gives one (barrelLength)
+  const cylinder = barrelLength(given, ref).value;
   const piston = Math.min(cylinder, Math.max(0, L - (ref - cylinder / 2)));
   return { cylinder, piston };
 }
@@ -300,10 +307,10 @@ export function pistonAt(L: number, lay: number): { cylinder: number; piston: nu
  *  on `a`, `lay` its length at the scene's lay (m): the cylinder's bottom
  *  and mouth circles and side lines, the piston's disc at `pistonAt`, the
  *  rod from the piston to `b`.  Its dot the piston's centre. */
-export function damperGlyph(a: V3, b: V3, r: number, lay: number): ForceGlyph {
+export function damperGlyph(a: V3, b: V3, r: number, lay: number, given: number | null = null): ForceGlyph {
   const f = lineFrame(a, b);
   if (!f) return { lines: [], dot: [a[0], a[1], a[2]] };
-  const { cylinder, piston } = pistonAt(f.L, lay);
+  const { cylinder, piston } = pistonAt(f.L, lay, given);
   const mouth = add(a, mul(f.u, cylinder));
   const p = add(a, mul(f.u, piston));
   return {
@@ -337,6 +344,26 @@ export function bumperGlyph(a: V3, b: V3, r: number, L0: number | null): ForceGl
   };
 }
 
+/** A damper's barrel (m) and whose (rung AN.10): the scene's `length`
+ *  (`given`), else DAMPER_CYLINDER_SHARE of `ref`, its length at the lay. */
+export function barrelLength(given: number | null | undefined, ref: number): { value: number; from: SizeFrom } {
+  return sizeOr(given, DAMPER_CYLINDER_SHARE * ref);
+}
+
+/** A force law's sizes in the read-out's one line (rung AN.10, readout.ts
+ *  sizeWords): its glyph across its line, and a damper's barrel along it
+ *  (`lay` its length at the scene's lay, m), each the scene's or the
+ *  rule's. */
+export function forceSizeWords(f: Pick<ForceInfo, "kind" | "display" | "sizes">, sceneSize: number, lay: number, fmtLength: (m: number) => string): string | null {
+  const across = sizeOr(givenSize(f) ?? null, 2 * glyphRadius({ display: undefined }, sceneSize));
+  const out: DrawnSize[] = [{ what: "glyph", value: `${fmtLength(across.value)} across its line`, from: across.from }];
+  if (f.kind === "damper") {
+    const b = barrelLength(f.sizes?.length, lay);
+    out.push({ what: "barrel", value: `${fmtLength(b.value)} long`, from: b.from });
+  }
+  return sizeWords(out);
+}
+
 /** The size the scene gives a force law's glyph across its line (m, rung
  *  AH.6), or undefined where it gives none (the rule's). */
 export function givenSize(info: Pick<ForceInfo, "display">): number | undefined {
@@ -355,13 +382,13 @@ export function glyphRadius(info: Pick<ForceInfo, "display">, extent: number): n
  *  (the scene's `size` where given, else a share of the scene's extent
  *  `sceneSize`), `lay` its length at the scene's lay (a damper's
  *  cylinder). */
-export function forceGlyph(info: Pick<ForceInfo, "kind" | "rest_length" | "display">, a: V3, b: V3, sceneSize: number, lay: number): ForceGlyph {
+export function forceGlyph(info: Pick<ForceInfo, "kind" | "rest_length" | "display" | "sizes">, a: V3, b: V3, sceneSize: number, lay: number): ForceGlyph {
   const r = glyphRadius(info, sceneSize);
   switch (info.kind) {
     case "magnet":
       return magnetGlyph(a, b, r);
     case "damper":
-      return damperGlyph(a, b, r, lay);
+      return damperGlyph(a, b, r, lay, info.sizes?.length ?? null);
     case "bumper":
       return bumperGlyph(a, b, r, info.rest_length);
   }
@@ -457,9 +484,11 @@ export function forceDisplayWords(f: Pick<ForceInfo, "display">, fmt: (m: number
 /** The tooltip of a force law under the pointer: its law and its ends; at
  *  the frame shown, its state, force and length (the run's series); in a
  *  scene alone, what its law does; the size the scene gives (rung AH.6). */
-export function forceTip(f: ForceInfo, r: ForceReading, fmt: ForceFmt): { name: string; lines: string[] } {
+export function forceTip(f: ForceInfo, r: ForceReading, fmt: ForceFmt, sizes: string | null = null): { name: string; lines: string[] } {
   const lines = [lawWords(f, fmt), endWords(f)];
-  const shown = forceDisplayWords(f, fmt.length);
+  // rung AN.10: its sizes and whose (forceSizeWords) where the caller gives them, else the
+  // size the scene gives (rung AH.6)
+  const shown = sizes ?? forceDisplayWords(f, fmt.length);
   if (shown) lines.push(shown);
   if (known(r.force) || known(r.length)) {
     lines.push(`${stateWords(f, r)}: force ${known(r.force) ? fmt.force(r.force) : "-"}, ${lengthName(f.kind)} ${known(r.length) ? fmt.length(r.length) : "-"}`);
@@ -490,13 +519,14 @@ export function forceWords(f: ForceInfo, fmt: ForceFmt): { detail: string; title
 /** A force law's read-out at a frame (the spring's peer): its force and
  *  state and its length, each null where not read; its values the pinned
  *  frame's comparison takes (compare.ts elementCompareLines). */
-export function forceReadout(f: ForceInfo, o: { scene: boolean } & ForceReading, fmt: ForceFmt): ElementReadout {
+export function forceReadout(f: ForceInfo, o: { scene: boolean } & ForceReading, fmt: ForceFmt, sizes: string | null = null): ElementReadout {
   const none = o.scene ? "none in a scene alone (open its run to see it)" : "- (not loaded yet)";
   const F = known(o.force) ? o.force : null;
   const L = known(o.length) ? o.length : null;
   const lines = [`force: ${F === null ? none : `${fmt.force(F)}, ${stateWords(f, o)}`}`, `${lengthName(f.kind)}: ${L === null ? none : fmt.length(L)}`, `${lawWords(f, fmt)}, ${endWords(f)}`];
-  // rung AH.6: the size the scene gives, nothing new without it
-  const shown = forceDisplayWords(f, fmt.length);
+  // rung AH.6: the size the scene gives, nothing new without it; rung AN.10: every size and
+  // whose, where the caller gives them (forceTip's rule)
+  const shown = sizes ?? forceDisplayWords(f, fmt.length);
   if (shown) lines.push(shown);
   const values: ElementValue[] = [
     { label: "force", value: F, fmt: fmt.force },

@@ -43,8 +43,9 @@
 //
 // Plain numbers (no three.js): law.test.ts.
 
-import type { BodyLaw, ElementReadout, ElementValue } from "./readout";
-import { coordinateUnit, fmtNumber, shownCoordinate } from "./readout";
+import type { BodyLaw, ElementReadout, ElementValue, SizeFrom } from "./readout";
+import { coordinateUnit, fmtNumber, shownCoordinate, sizeOr, sizeWords } from "./readout";
+import { decodeSizes, type SizesOf } from "./api";
 import { endAt, type V3 } from "./spring";
 import type { BodyPose } from "./rope";
 
@@ -73,6 +74,10 @@ export interface LawInfo {
   /** The profile as drawn, a polyline in `body_a`'s own frame (null:
    *  the model refused the scene, or not of its kind). */
   profile: V3[] | null;
+  /** Its follower mark's `size` as the scene gives it (rung AN.10: `/api/
+   *  nodes?laws=1&sizes=1`, api.ts decodeSizes); absent or null: the
+   *  rule's (lawMarkSize). */
+  sizes?: SizesOf["law"];
 }
 
 const v3 = (v: unknown): V3 | null => (Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Number.isFinite(x)) ? [v[0], v[1], v[2]] : null);
@@ -108,6 +113,8 @@ export function lawsOf(j: unknown): LawInfo[] {
       interp: typeof e.interp === "string" ? e.interp : "linear",
       period: period !== null && period > 0 ? period : null,
       point: v3(e.point),
+      // rung AN.10: its mark's size, where the answer was asked it
+      ...("size" in e ? { sizes: decodeSizes("law", e) } : {}),
       mu: num(e.mu),
       profile,
     });
@@ -288,6 +295,21 @@ export const LAW_POINT_SCENE_FRACTION = 0.01;
  *  screen (contact.ts CONTACT_MIN_PX). */
 export const LAW_POINT_MIN_PX = 4;
 
+/** A law's follower mark's diameter (m) and whose (rung AN.10): the
+ *  scene's `size`, else twice LAW_POINT_SCENE_FRACTION of the scene's size
+ *  `sceneSize` (the rule's radius across). */
+export function lawMarkSize(law: Pick<LawInfo, "sizes">, sceneSize: number): { value: number; from: SizeFrom } {
+  const s = sceneSize > 0 && Number.isFinite(sceneSize) ? sceneSize : 1;
+  return sizeOr(law.sizes?.size, 2 * LAW_POINT_SCENE_FRACTION * s);
+}
+
+/** A law's sizes in the read-out's one line (rung AN.10, readout.ts
+ *  sizeWords): its follower's mark across, the scene's or the rule's. */
+export function lawSizeWords(law: Pick<LawInfo, "sizes">, sceneSize: number, fmtLength: (m: number) => string): string | null {
+  const m = lawMarkSize(law, sceneSize);
+  return sizeWords([{ what: "follower's mark", value: `${fmtLength(m.value)} across`, from: m.from }]);
+}
+
 // ---- the words ------------------------------------------------------------------------------
 
 /** A law's coordinate kinds: whether `body_a` and `body_b` are slides (a
@@ -345,12 +367,14 @@ const known = (v: number | null): v is number => v !== null && Number.isFinite(v
  *  friction; at the frame shown, its state and force, its gap and
  *  friction, and where `body_a` reads its table (the run's series); in a
  *  scene alone, what it holds. */
-export function lawTip(law: LawInfo, r: LawReading, kinds: LawKinds, fmt: LawFmt): { name: string; lines: string[] } {
+export function lawTip(law: LawInfo, r: LawReading, kinds: LawKinds, fmt: LawFmt, sizes: string | null = null): { name: string; lines: string[] } {
   const lines = [relationWords(law, kinds), muWords(law)];
   if (known(r.force) || known(r.gap)) {
     lines.push(`${stateWords(r.gap)}: force ${known(r.force) ? forceWords(kinds.slideB, r.force, fmt) : "-"}, gap ${known(r.gap) ? coordWords(kinds.slideB, r.gap) : "-"}`);
     lines.push(`friction ${known(r.friction) ? fmt.force(r.friction) : "-"}, ${law.body_a} at ${known(r.qa) ? coordWords(kinds.slideA, r.qa) : "-"} in its table`);
   } else lines.push("a force never pulling, zero while the follower is off its profile");
+  // rung AN.10: its mark's size and whose (lawSizeWords), where the caller gives it
+  if (sizes) lines.push(sizes);
   return { name: law.name, lines };
 }
 
@@ -366,7 +390,7 @@ export function lawWords(law: LawInfo, kinds: LawKinds): { detail: string; title
 /** A law's read-out at a frame (the contact's peer): its force and state,
  *  gap and friction, each null where not read; its values the pinned
  *  frame's comparison takes (compare.ts elementCompareLines). */
-export function lawReadout(law: LawInfo, o: { scene: boolean } & LawReading, kinds: LawKinds, fmt: LawFmt): ElementReadout {
+export function lawReadout(law: LawInfo, o: { scene: boolean } & LawReading, kinds: LawKinds, fmt: LawFmt, sizes: string | null = null): ElementReadout {
   const none = o.scene ? "none in a scene alone (open its run to see it)" : "- (not loaded yet)";
   const f = known(o.force) ? o.force : null;
   const g = known(o.gap) ? o.gap : null;
@@ -384,6 +408,8 @@ export function lawReadout(law: LawInfo, o: { scene: boolean } & LawReading, kin
     { label: "gap", value: g, fmt: fmtG },
     { label: "friction", value: fr, fmt: fmt.force },
   ];
+  // rung AN.10: its mark's size and whose, where the caller gives it
+  if (sizes) lines.push(sizes);
   return { title: `${law.name} (law)`, lines, values };
 }
 

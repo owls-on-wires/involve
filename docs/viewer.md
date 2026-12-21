@@ -1275,14 +1275,18 @@ opened in it, and never changes the scene; the view does not move.
 | a joint spring's strut | `springs[]` | drawn | `draw`, `form` | springs | `diameter`, `rod`, `length` |
 | a joint spring's damper (stiffness 0, no form) | `springs[]` | drawn | `draw`, `form` | springs | `diameter`, `rod`, `length` |
 | a screw's thread | `joints[]` | drawn | `draw` | screws | `radius`, `diameter` |
-| a coupling's pitch circles | `couplings[]` | drawn on a body with no mesh or shape | `draw` | couplings | `pitch_radius_a`, `pitch_radius_b`, `face_width`, `teeth_a`, `teeth_b` |
+| a gear pair's pitch circles | `couplings[]` | drawn on a body with no mesh or shape | `draw`, `kind` | couplings | `pitch_radius_a`, `pitch_radius_b`, `face_width`, `teeth_a`, `teeth_b`, `z`, `point` |
+| a rack's line and its pinion's circle | `couplings[]` | drawn on a body with no mesh or shape | `draw`, `kind` | couplings | `pitch_radius_a`, `pitch_radius_b`, `face_width`, `teeth_a`, `teeth_b`, `length`, `z`, `point` |
+| a worm's cylinder and its wheel's circle | `couplings[]` | drawn on a body with no mesh or shape | `draw`, `kind` | couplings | `pitch_radius_a`, `pitch_radius_b`, `length`, `z`, `point` |
+| a bevel pair's pitch cones | `couplings[]` | drawn on a body with no mesh or shape | `draw`, `kind` | couplings | `pitch_radius_a`, `pitch_radius_b`, `z`, `point` |
+| a belt's pulleys and its two spans | `couplings[]` | drawn on a body with no mesh or shape | `draw`, `kind` | couplings | `pitch_radius_a`, `pitch_radius_b`, `face_width`, `z`, `point` |
 | a pin | `pins[]` | drawn | `draw` | pins and slots | `diameter` |
-| a slot's line and pin | `slots[]` | drawn | `draw` | pins and slots | `diameter` |
+| a slot's line and pin | `slots[]` | drawn | `draw` | pins and slots | `diameter`, `length` |
 | a law's profile | `laws[]` | drawn on a body with no mesh or shape | `draw` | laws | the rule's |
-| a law's follower point | `laws[]` | drawn | `draw` | laws | the rule's |
-| a force law's glyph | `forces[]` | drawn | `draw` | force laws | `size` |
+| a law's follower point | `laws[]` | drawn | `draw` | laws | `size` |
+| a force law's glyph | `forces[]` | drawn | `draw` | force laws | `size`, `length` |
 | a stop's blocks | `stops[]` | drawn on a body with no mesh or shape | `draw` | stops | `depth` |
-| a contact's mark | `contacts[]` | drawn | `draw` | contacts | the rule's |
+| a contact's mark | `contacts[]` | drawn | `draw` | contacts | `size` |
 
 A spring is drawn as the real spring, its `form`
 (`docs/scene-format.md`, `springs[].form`): a helical coil (between a
@@ -1297,8 +1301,38 @@ stiffness 0 with no form is drawn as its damper, a barrel and a rod.
 Each form reads only the sizes its row lists, and its tooltip names its
 form and says which sizes are the scene's and which the rule's.
 
+A coupling is drawn as its `kind` (`docs/scene-format.md`,
+`couplings[].kind`): a gear pair's two pitch circles touching; a rack's
+pitch line and its pinion's circle; a worm, `body_a`, as a cylinder of its
+pitch radius along its own axis, across its wheel's pitch circle where the
+two axes pass closest; a bevel pair as two pitch cones from the apex where
+the axes meet, each pitch circle where the cone distance for the two radii
+puts it; or a belt's two pulleys and the two spans tangent to both (crossed
+where the ratio reverses the turn), the spans laid again at every frame.
+Left out, the rule draws a rack on a hinge and a slide, a gear pair on
+parallel axes and two pitch circles on crossed ones, and so does a kind the
+joints' axes do not fit (a worm or a bevel on parallel axes), the tooltip
+saying so. Its gears lie in the plane its `z` puts along its first hinge's
+axis from that body's origin, or through its `point`, the other hinge's
+gear in that plane (a compound arbor's second gear is drawn on its gear,
+not over its first); left out, in the plane through `body_b`'s origin.
+Coaxial hinges with a typed ratio (a motion work the scene does not model)
+are drawn as two concentric circles at the pitch radii the scene gives
+beside the ratio, the parts' own.
+
+A slot's line is drawn its `length`, a contact's mark its `size` across at
+its largest force, a law's follower mark its `size` across, and a damper's
+barrel its `length` along its line from `point_a`. The tooltip, and the
+card of an element chosen, say each size an element is drawn at and
+whether it is the scene's or the rule's.
+
 Where the scene leaves a size out, the viewer's rule sizes the symbol
-from the scene's own extent (a spring's form from its coil's diameter: a
+from the scene's own extent (a slot's line half the scene's size; a
+contact's and a law's mark 2 % of it across; a damper's barrel half its
+length at the lay; a rack's line one turn of its pinion; a worm 1.5 wheel
+radii long, its pitch radius a quarter of its axis's distance from the
+wheel's; a belt's two pulleys half their centre distance together; a
+spring's form from its coil's diameter: a
 leaf five diameters long and half one wide, a barrel three diameters long
 on a joint or half the rest length between two points, a rod 0.4 of the
 barrel). A body itself is shown and hidden from its row in
