@@ -83,7 +83,7 @@ export const SYMBOL_ROWS: readonly SymbolRow[] = [
   springRow("joint-spring-strut", "a joint spring's strut", SPRING_FORM_SIZES.joint.strut),
   springRow("joint-spring-damper", "a joint spring's damper (stiffness 0, no form)", SPRING_FORM_SIZES.joint.damper),
   { id: "screw", element: "a screw's thread", list: "joints[]", default: "drawn", sizes: ["radius", "diameter"], kind: "screws" },
-  { id: "coupling", element: "a coupling's pitch circles", list: "couplings[]", default: "meshless", sizes: ["pitch_radius_a", "pitch_radius_b", "face_width"], kind: "couplings" },
+  { id: "coupling", element: "a coupling's pitch circles", list: "couplings[]", default: "meshless", sizes: ["pitch_radius_a", "pitch_radius_b", "face_width", "teeth_a", "teeth_b"], kind: "couplings" },
   { id: "pin", element: "a pin", list: "pins[]", default: "drawn", sizes: ["diameter"], kind: "pins" },
   { id: "slot", element: "a slot's line and pin", list: "slots[]", default: "drawn", sizes: ["diameter"], kind: "pins" },
   { id: "law-profile", element: "a law's profile", list: "laws[]", default: "meshless", sizes: [], kind: "laws" },

@@ -1278,7 +1278,7 @@ opened in it, and never changes the scene; the view does not move.
 | a joint spring's strut | `springs[]` | drawn | `draw`, `form` | springs | `diameter`, `rod`, `length` |
 | a joint spring's damper (stiffness 0, no form) | `springs[]` | drawn | `draw`, `form` | springs | `diameter`, `rod`, `length` |
 | a screw's thread | `joints[]` | drawn | `draw` | screws | `radius`, `diameter` |
-| a coupling's pitch circles | `couplings[]` | drawn on a body with no mesh or shape | `draw` | couplings | `pitch_radius_a`, `pitch_radius_b`, `face_width` |
+| a coupling's pitch circles | `couplings[]` | drawn on a body with no mesh or shape | `draw` | couplings | `pitch_radius_a`, `pitch_radius_b`, `face_width`, `teeth_a`, `teeth_b` |
 | a pin | `pins[]` | drawn | `draw` | pins and slots | `diameter` |
 | a slot's line and pin | `slots[]` | drawn | `draw` | pins and slots | `diameter` |
 | a law's profile | `laws[]` | drawn on a body with no mesh or shape | `draw` | laws | the rule's |
