@@ -220,6 +220,24 @@ export function cordOrSpring(cord: LineReach | null, spring: LineReach | null): 
   return spring.offPx < cord.offPx ? "spring" : "cord";
 }
 
+/** Which of a cord and a load's arrow within the pick's reach the pointer
+ *  is on, or null for neither (rung AN.11, attempt 2).  A cord drawn under
+ *  the pointer (on its tube, within its drawn radius and the half pixel
+ *  ON_TUBE_SLACK_PX) is the pointer's whatever arrow lies in front of it:
+ *  a load is drawn with its head on its point, and a cord's end is often
+ *  that point (the faults run's weight hangs by its cord from where its
+ *  load acts), so the arrow lies along the cord's last span; the coil's
+ *  rule (`cordOrSpring`) gave the nearer in depth, the arrow, and a click
+ *  there chose nothing (a load has no series to read out) where L.1 has
+ *  it choose the cord (walk4.spec's test 1).  Off the cord's tube the
+ *  coil's rule stands, so the arrow is hovered where it is drawn apart
+ *  from the cord. */
+export function cordOrLoad(cord: LineReach | null, load: LineReach | null): "cord" | "load" | null {
+  if (cord && cord.offPx <= cord.radiusPx + ON_TUBE_SLACK_PX) return "cord";
+  const w = cordOrSpring(cord, load);
+  return w === "spring" ? "load" : w;
+}
+
 // ---- a part drawn as lines over a body (rung AH.6, 1.23.0) ----------------------
 //
 // The owner's ruling 3 on AH.1 (2026-12-10): a part is picked where it is

@@ -19,7 +19,7 @@ import { bodiesLine, bodyTip, brandText, cablesLine, contactsLine, couplingsLine
 import { keyOwner, cameraKey, escapeAction, DoubleClick, pageStep, timelineKey, TAP_PIXELS } from "./keys";
 import { NO_DEBTS, decide, type Cause, type Debts } from "./framing";
 import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, moreBelow, only, placeTip, relayout, startPanels, startView, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
-import { clickChooses, cordOrSpring, pickWinner } from "./pick";
+import { clickChooses, cordOrLoad, cordOrSpring, pickWinner } from "./pick";
 import { JOINT_SPRING_ROW, SELECTION_KINDS, kindRows, clearWords, clickSelection, eventSelection, kindSection, plotAfterSelect, revealScroll, sameSelection, selectedOf, selectionKey, selectionQuantities, toggled, validSelection, HINT_WIDTH_OF, READOUT_HINT, hintWidthEm, type Selection, type SelectionKind } from "./selection";
 import { drawnForm, formLines, formLooks, springTip } from "./spring";
 import { stretchLegend, stretchWords, twistTip, type TwistInfo } from "./twist";
@@ -4203,12 +4203,14 @@ function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; sprin
   // the cord under the pointer; a click chooses the stop
   const stop = contact || law || force ? null : viewer.pickStop(x, y);
   // a load (rung AN.11): its arrow drawn over the bodies as a stop's blocks
-  // are, picked after a stop, by the coil's rule against the cord under the
-  // pointer; a click chooses nothing (a load has no series to read out)
+  // are, picked after a stop; a click chooses nothing (a load has no series
+  // to read out), so a cord drawn under the pointer wins over it whatever
+  // its depth, and elsewhere the coil's rule against the cord stands
+  // (pick.ts cordOrLoad, attempt 2: the faults run's arrow along its cord)
   const load = contact || law || force || stop ? null : viewer.pickLoad(x, y);
   if (load) {
     const front = { ...load, depth: load.front };
-    if (cordOrSpring(near, front) === "spring") {
+    if (cordOrLoad(near, front) === "load") {
       const body = viewer.pickBodyHit(x, y);
       return { cord: null, spring: null, load, body: null, chooses: null, hit: body };
     }

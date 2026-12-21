@@ -12,7 +12,7 @@
 // the rules it keeps.  The depths are display units along the view, as
 // viewer.ts measures them.
 import { describe, expect, it } from "vitest";
-import { ON_TUBE_SLACK_PX, clickChooses, convexHull, cordOrSpring, insideHull, pickWinner, wireHit, type CordDepth, type LineChoice } from "./pick";
+import { ON_TUBE_SLACK_PX, clickChooses, convexHull, cordOrLoad, cordOrSpring, insideHull, pickWinner, wireHit, type CordDepth, type LineChoice } from "./pick";
 import { COUPLING_PICK_DEPTH, COUPLING_PX, HOVER_PIXELS } from "./viewer";
 
 /** A cord's nearest point at `depth`, drawn `radius` thick, its segment
@@ -213,5 +213,21 @@ describe("a wire farther than the reach is no hit, a body under the pointer or n
       [[0, 100], [0, 0]],
     ];
     for (const onBody of [false, true]) expect(wireHit(edges, [50, 50], reach, COUPLING_PX / 2, onBody)).toBeNull();
+  });
+});
+
+// Rung AN.11, attempt 2: a load's arrow yields to a cord drawn under the
+// pointer, in front or behind; off the cord's tube the coil's rule stands
+describe("a cord drawn under the pointer wins over a load's arrow (rung AN.11)", () => {
+  const cord = (offPx: number, depth: number) => ({ offPx, radiusPx: 2, depth });
+  it("gives the cord on its tube, the arrow in front of it or not", () => {
+    for (const depth of [0.5, 1, 2]) expect(cordOrLoad(cord(2 + ON_TUBE_SLACK_PX, 1), { offPx: 0, radiusPx: 1, depth })).toBe("cord");
+  });
+  it("gives the arrow off the cord's tube where it is the nearer, and either alone", () => {
+    expect(cordOrLoad(cord(4, 1), { offPx: 0, radiusPx: 1, depth: 2 })).toBe("load");
+    expect(cordOrLoad(cord(3, 1), { offPx: 4, radiusPx: 1, depth: 0.5 })).toBe("cord");
+    expect(cordOrLoad(null, { offPx: 3, radiusPx: 1, depth: 1 })).toBe("load");
+    expect(cordOrLoad(cord(0, 1), null)).toBe("cord");
+    expect(cordOrLoad(null, null)).toBeNull();
   });
 });
