@@ -644,6 +644,26 @@ A stop between meshed bodies (`docs/examples/4-lever`, `9-counterweight`,
 `17-latch`, the shipped faults example, `tests/cases/winch_stall`) now
 shows no block by default; it still reports its force and is listed.
 
+### Springs as the real spring (rung AN.9)
+
+A `springs[]` entry gains `form`, what the viewer draws it as, and the
+sizes only a form reads; no solver, check or output reads any of them.
+Each is refused by name where nothing drawn reads it (a spiral between two
+points, a form other than `strut` on a joint spring of stiffness 0,
+`length` on a coil or a leaf between two points or on a spiral, `width`
+off a leaf, `rod` off a strut or a damper) and bounded by the validator
+(`length` and `width` DISPLAY_LENGTH, `rod` DIAMETER and under `diameter`).
+`/api/nodes` gains `form=1` (each spring's and joint spring's `form`,
+`length`, `width` and `rod`, its last fields).
+
+| `form` | On a joint spring | Between two points | Sizes from the scene |
+|---|---|---|---|
+| `helical` (none given) | a coil about its axis, `length` long whatever its turns | a coil between the ends | `diameter`, `wire_diameter`, `turns` (a joint's `length`) |
+| `spiral` | a flat spiral in the plane normal to its axis | refused | `diameter`, `wire_diameter`, `turns` |
+| `leaf` | a blade from its point | a blade between the ends | `width`, `wire_diameter` (a joint's `length`) |
+| `strut` | a barrel along its axis and a rod | a barrel from the first end and a rod to the second | `diameter`, `rod`, `length` |
+| none, stiffness 0 | a damper: a barrel and a rod | (a point spring's k is > 0) | `diameter`, `rod`, `length` |
+
 ### The repository's moves
 
 One hand-edited copy of each scene, everything derived from it built
