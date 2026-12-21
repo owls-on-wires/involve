@@ -25,6 +25,7 @@ import { springTip } from "./spring";
 import { stretchLegend, stretchWords, twistTip, type TwistInfo } from "./twist";
 import { coordLines, coordReadings, jointOf, withCoordLines, type JointInfo } from "./coords";
 import { COLUMN_KINDS, COMPONENTS_ICON_TITLE, COMPONENTS_TITLE, stopSectionHtml, jointRowWords, beltWords, columnColours, columnSections, cordRunners, hovered as hoveredOf, springWords, twistWords, twistsOf, type ColumnKind } from "./components";
+import { SYMBOL_KINDS, SYMBOL_SETTINGS, decodeDraw, decodeSetting, drawsByName, kindsPresent, sceneSettings, symbolDrawn, type SymbolKind, type SymbolMask, type SymbolPart, type SymbolSetting } from "./symbols";
 import { asDrawn, choicesFor, chosenCount, resetWords, rowColours, rowLabels, viewerColours, withColour, withSessionColours, type ColourChoices, type PartsDrawn } from "./partchoices";
 import { readingAt, runnerTip, runnersOf, type RunnerInfo } from "./runner";
 import { RULER_OFF, SNAP_PX, addPoint, measure, needed, rulerText, setMode, snap, type Candidate, type Ruler, type RulerMode, type Snap } from "./ruler";
@@ -2836,6 +2837,9 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   layPartLines();
   fillSectionRefs();
   layGlyphs(run, nd);
+  // rung AN.8: the symbols as the scene, the defaults and the switches say
+  viewer.setSymbols(symbolMask());
+  fillSymbols();
   syncSection();
   S.simTime = S.axis ? S.axis.time(S.frame) : 0;
   fillBodyList(run);
@@ -2918,6 +2922,143 @@ function layPartLines(): void {
   viewer.setStopSeries(stopSeriesNames());
 }
 
+/** The View's symbols switches (rung AN.8, symbols.ts): each kind's, held
+ *  for the page's session across the runs opened in it, never written to a
+ *  scene; every one "as the scene says" until the user picks another. */
+let symbolSettings: Record<SymbolKind, SymbolSetting> = sceneSettings();
+
+/** Whether body `b` is drawn as a part, its mesh or its shape (rung AN.8's
+ *  "on a part": the glyph plan's `hasMesh`, rung AH.9). */
+function bodyOnPart(b: RunSummary["bodies"][number] | undefined): boolean {
+  return !!b && ((!!b.mesh && "url" in b.mesh) || drawnShape(b) !== null);
+}
+
+/** Whether body `i` of the run shown is drawn as a part. */
+function onPart(i: number): boolean {
+  return bodyOnPart(S.run?.bodies[i]);
+}
+
+/** Whether cord `ci`'s node `k` (a wrap or a drum) is drawn as its sheave or
+ *  barrel (rung AN.8): its `draw` in the nodes' answer kept as it came, the
+ *  sheaves' switch, and the default on a body with a mesh or a shape. */
+function curvedDrawn(run: RunSummary, ci: number, k: number, part: boolean): boolean {
+  const name = run.cables[ci]?.name;
+  const node = rawParts?.nd.cables.find((c) => c.name === name)?.nodes[k] as (NodeInfo & { draw?: unknown }) | undefined;
+  const row = node?.type === "drum" ? "barrel" : "sheave";
+  return symbolDrawn([{ row, body: 0 }], decodeDraw(node?.draw), symbolSettings.sheaves, () => part)[0]!;
+}
+
+/** Each kind's elements drawn or not (rung AN.8, symbols.ts), in the
+ *  viewer's lists' order, from each one's `draw` in the answers kept as
+ *  they came (`rawParts`), the switches and the defaults. */
+function symbolMask(): SymbolMask {
+  const raw = rawParts;
+  const st = symbolSettings;
+  const one = (parts: SymbolPart[], draw: boolean | null | undefined, set: SymbolSetting): boolean[] => symbolDrawn(parts, draw ?? null, set, onPart);
+  const by = (answer: unknown, key: string, name?: string): Map<string, boolean | null> => drawsByName(answer, key, name);
+  const cords = by(raw?.nd, "cables");
+  const springs = by(raw?.nd, "springs");
+  const jointSprings = by(raw?.nd, "joint_springs");
+  const screws = by(raw?.nd, "screws");
+  const couplings = by(raw?.nd, "couplings");
+  const pins = new Map([...by(raw?.nd, "pins"), ...by(raw?.nd, "slots")]);
+  const laws = by(raw?.nd, "laws");
+  const contacts = by(raw?.nd, "contacts");
+  const forces = by(raw?.fd, "forces");
+  const stops = by(raw?.sd, "stops");
+  const run = S.run;
+  return {
+    cords: (run?.cables ?? []).map((c) => one([{ row: "cord", body: null }], cords.get(c.name), st.cords)[0]!),
+    nodes: (run?.cables ?? []).map((c, ci) => (rawParts?.nd.cables.find((x) => x.name === c.name)?.nodes ?? []).map((n, k) => (n.type === "wrap" || n.type === "drum") && run ? curvedDrawn(run, ci, k, n.body_index !== null && onPart(n.body_index)) : true)),
+    springs: S.springs.map((x) => one([{ row: "spring", body: null }], springs.get(x.name), st.springs)[0]!),
+    jointSprings: S.jointSprings.map((x) => one([{ row: "joint-spring", body: null }], jointSprings.get(x.name), st.springs)[0]!),
+    screws: S.screws.map((x) => one([{ row: "screw", body: null }], screws.get(x.name), st.screws)[0]!),
+    couplings: S.couplings.map((x) => one([{ row: "coupling", body: x.body_a_index }, { row: "coupling", body: x.body_b_index }], couplings.get(x.name), st.couplings) as [boolean, boolean]),
+    pins: S.pins.map((x) => one([{ row: x.kind === "slot" ? "slot" : "pin", body: null }], pins.get(x.name), st.pins)[0]!),
+    laws: S.laws.map((x) => one([{ row: "law-profile", body: x.body_a_index }, { row: "law-point", body: null }], laws.get(x.name), st.laws) as [boolean, boolean]),
+    forces: S.forces.map((x) => one([{ row: "force", body: null }], forces.get(x.name), st.forces)[0]!),
+    stops: S.stops.map((x) => one([{ row: "stop", body: x.body_a_index }, { row: "stop", body: x.body_b_index }], stops.get(x.name), st.stops) as [boolean, boolean]),
+    contacts: S.contacts.map((x) => one([{ row: "contact", body: null }], contacts.get(x.name), st.contacts)[0]!),
+  };
+}
+
+/** The View's Symbols section's frame (rung AN.8), put after Display
+ *  once at start: its header (folding as every section's does) and an
+ *  empty body that `fillSymbols` fills for the run shown; hidden until a
+ *  run with a symbol is.  Built here rather than in index.html, whose
+ *  sections it matches, so the page's file is not this rung's. */
+function buildSymbolsSection(): void {
+  const display = document.getElementById("displayBody")?.closest(".section");
+  if (!display || document.getElementById("symbolsBox")) return;
+  display.insertAdjacentHTML(
+    "afterend",
+    `<div class="section" id="symbolsBox" hidden>` +
+      `<h3 class="section-title"><button id="secSymbols" class="section-head" aria-expanded="true" aria-controls="symbolsBody" title="what the view draws of each kind of symbol: as the scene and the defaults say, all, or none, for this session (the scene is not changed)">` +
+      `<svg class="chev" aria-hidden="true"><use href="#i-chev-right"/></svg><span>Symbols</span></button></h3>` +
+      `<div id="symbolsBody" class="section-body"></div></div>`,
+  );
+}
+
+/** The View's Symbols section (rung AN.8): a switch for each kind the run
+ *  shown has, in symbols.ts's order, each at the session's setting; the
+ *  section hidden for a run with none. */
+function fillSymbols(): void {
+  const box = document.getElementById("symbolsBox");
+  const body = document.getElementById("symbolsBody");
+  if (!box || !body) return;
+  const nodes = (rawParts?.nd.cables ?? []).reduce((n, c) => n + c.nodes.filter((x) => x.type === "wrap" || x.type === "drum").length, 0);
+  const present = kindsPresent({
+    cords: S.run?.cables.length ?? 0,
+    sheaves: nodes,
+    springs: S.springs.length + S.jointSprings.length,
+    screws: S.screws.length,
+    couplings: S.couplings.length,
+    pins: S.pins.length,
+    laws: S.laws.length,
+    forces: S.forces.length,
+    stops: S.stops.length,
+    contacts: S.contacts.length,
+  });
+  box.hidden = present.length === 0;
+  body.replaceChildren(
+    ...present.map((kind) => {
+      const row = document.createElement("div");
+      row.className = "row";
+      const id = `symbols-${kind}`;
+      const label = document.createElement("label");
+      label.htmlFor = id;
+      label.textContent = SYMBOL_KINDS.find((x) => x.kind === kind)?.label ?? kind;
+      const sel = document.createElement("select");
+      sel.id = id;
+      sel.dataset.kind = kind;
+      sel.title = `what is drawn of the ${label.textContent}: as the scene and the defaults say, all, or none, for this session`;
+      for (const o of SYMBOL_SETTINGS) sel.append(new Option(o.label, o.value));
+      sel.value = symbolSettings[kind];
+      sel.addEventListener("change", () => {
+        symbolSettings = { ...symbolSettings, [kind]: decodeSetting(sel.value) };
+        applySymbols();
+      });
+      row.append(label, sel);
+      return row;
+    }),
+  );
+}
+
+/** The symbols' mask handed to the viewer, the sheaves and barrels planned
+ *  again with it (the glyphs), and the section's switches filled: nothing
+ *  framed again, the camera not touched. */
+function applySymbols(): void {
+  const run = S.run;
+  const raw = rawParts;
+  if (run && raw && raw.id === run.id) {
+    layGlyphs(run, asDrawn(raw.nd, partsApplied ?? settings.partsDrawn));
+    // a drum drawn anew widened to the run's take-offs, as relayParts widens it
+    viewer.measureLoad(extentFrames(), false);
+  }
+  viewer.setSymbols(symbolMask());
+  fillSymbols();
+}
+
 /** The bodies' glyphs laid from the run's nodes (glyphs.ts). */
 function layGlyphs(run: RunSummary, nd: NodesAnswer): void {
   const plan = glyphPlan(run, nd);
@@ -2950,6 +3091,7 @@ function relayParts(): void {
   viewer.setRopeNodes(ropeNodes);
   layPartLines();
   layGlyphs(run, nd);
+  viewer.setSymbols(symbolMask());
   // a drum drawn anew widened to the run's take-offs as the opening's
   // framing widened it (viewer.ts measureLoad, its drums alone: nothing
   // the camera sees moves)
@@ -3011,9 +3153,11 @@ function glyphPlan(run: RunSummary, nd: NodesAnswer) {
       // rung AH.9: a body drawn as its shape is a meshed body to the plan
       // (no marker, knot or sheave on it: the part itself shows them); a
       // body without one is planned as before, byte for byte
-      kind: b.kind, hasMesh: (!!b.mesh && "url" in b.mesh) || drawnShape(b) !== null, position: b.position, quaternion: b.quaternion, com: b.com,
+      kind: b.kind, hasMesh: bodyOnPart(b), position: b.position, quaternion: b.quaternion, com: b.com,
     })),
     cables,
+    // rung AN.8: a sheave or a barrel as its symbol says
+    (ci, k, part) => curvedDrawn(run, ci, k, part),
   );
 }
 
@@ -5659,6 +5803,14 @@ window.__involve = {
   // polylines and faces' centres in the world, its colour and force, the
   // selected one's mark), as the server gave them, the joints series'
   // names, the hovered one with each row's classes
+  // rung AN.8: the symbols' switches and the mask the viewer was handed
+  // a switch set as its select sets it (the Symbols section need not be open)
+  setSymbol: (kind: string, value: string) => {
+    if (!SYMBOL_KINDS.some((k) => k.kind === kind)) throw new Error(`no symbols switch ${kind}`);
+    symbolSettings = { ...symbolSettings, [kind]: decodeSetting(value) };
+    applySymbols();
+  },
+  symbols: () => ({ settings: { ...symbolSettings }, mask: symbolMask(), switches: [...document.querySelectorAll<HTMLSelectElement>("#symbolsBody select")].map((x) => ({ kind: x.dataset.kind, value: x.value })) }),
   stops: () => ({
     ...viewer.stopsDrawn(),
     info: S.stops,
@@ -6044,6 +6196,8 @@ function setupShell(): void {
       icons[k]!.focus();
     });
   });
+  // rung AN.8: the View's Symbols section, after Display, before the sections are wired
+  buildSymbolsSection();
   // the sections of the views fold and unfold (1a), each by its header
   for (const head of document.querySelectorAll<HTMLButtonElement>(".section-head")) {
     head.addEventListener("click", () => {

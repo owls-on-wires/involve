@@ -244,7 +244,7 @@ export interface NodesAnswer {
 export function forcesUrl(id: string, display = false): string {
   // rung AH.6: the display fields last (each force law's size and
   // scene_color, PROTOCOL.md "The display fields")
-  return `/api/nodes?run=${q(id)}&forces=1&looks=1${display ? "&display=1" : ""}`;
+  return `/api/nodes?run=${q(id)}&forces=1&looks=1${display ? DISPLAY_AND_DRAW : ""}`;
 }
 
 /** An answer asked with `display=1` (rung AH.6, AH.5's rule for the
@@ -283,7 +283,7 @@ export async function getForces(id: string): Promise<unknown> {
  *  (`getStops`), never the cords' answer. */
 export function stopsUrl(id: string, display = false): string {
   // rung AH.6: the display fields last (each stop's depth and color)
-  return `/api/nodes?run=${q(id)}&stops=1${display ? "&display=1" : ""}`;
+  return `/api/nodes?run=${q(id)}&stops=1${display ? DISPLAY_AND_DRAW : ""}`;
 }
 
 /** The run's stops as `/api/nodes?stops=1&display=1` answers them (the
@@ -397,6 +397,14 @@ export async function getRun(id: string, looks = false, display = false): Promis
   return (await withDisplay((d) => runUrl(id, looks, display && d))) as RunSummary;
 }
 
+/** `/api/nodes`' last parameters when the display fields are asked (rung
+ *  AH.5): `display=1`, and since rung AN.8 `draw=1` after it, each entry's
+ *  scene `draw` (symbols.ts).  Asked together: a server before AN.8 reads
+ *  only the parameters it knows and answers without `draw` (each symbol
+ *  then as its default), and one that refuses `display` is asked again
+ *  without both (`withDisplay`, the nodes' chain). */
+const DISPLAY_AND_DRAW = "&display=1&draw=1";
+
 /** `/api/nodes`' URL: `bends`, `springs` and (rung F.4, with `springs`)
  *  `looks`, each spring's sizes and colour; `display` (rung AH.5, the
  *  server's since AH.4) last, each node's and entry's display fields. */
@@ -404,7 +412,7 @@ export function nodesUrl(id: string, bends = false, springs = false, looks = fal
   // rung X.7: the screws and the joint springs asked together (one rung of
   // the server gave both, X.6); rung Y.8: the contacts; rung Z.7: the laws;
   // rung AH.5: the display fields last
-  return `/api/nodes?run=${q(id)}${bends ? "&bends=1" : ""}${springs ? "&springs=1" : ""}${springs && looks ? "&looks=1" : ""}${twists ? "&twists=1" : ""}${couplings ? "&couplings=1" : ""}${pins ? "&pins=1" : ""}${screws ? "&screws=1&joint_springs=1" : ""}${contacts ? "&contacts=1" : ""}${laws ? "&laws=1" : ""}${display ? "&display=1" : ""}`;
+  return `/api/nodes?run=${q(id)}${bends ? "&bends=1" : ""}${springs ? "&springs=1" : ""}${springs && looks ? "&looks=1" : ""}${twists ? "&twists=1" : ""}${couplings ? "&couplings=1" : ""}${pins ? "&pins=1" : ""}${screws ? "&screws=1&joint_springs=1" : ""}${contacts ? "&contacts=1" : ""}${laws ? "&laws=1" : ""}${display ? DISPLAY_AND_DRAW : ""}`;
 }
 
 /** Whether a call of `getNodes` still asks for the display fields (rung

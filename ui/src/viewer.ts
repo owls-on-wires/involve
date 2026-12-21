@@ -71,6 +71,7 @@ import { CONTACT_MARK_SCENE_FRACTION, CONTACT_MIN_PX, forceShare, guideOutline, 
 import { COLLAR_RADII, COLLAR_WIDTH_RADII, collarMesh, nearestVertices, segmentChords, sleeveFrames, type RunnerInfo } from "./runner";
 import { FIBRES, MARK_CAGE_RADII, NO_FOLDS, fibre, fibreColour, markCage, twistMarkOn, foldPlan, pitchOf, sleeveAt, sleeveColour, sleeveMesh, type FoldPlan, type SleeveColour, type SleeveFrame, type TwistInfo } from "./twist";
 import { axialOf, extendDrum, generators, toBody, type Glyph, type GlyphPlan, type V3 } from "./glyphs";
+import { noMask, shown, type SymbolMask } from "./symbols";
 import {
   defaultSettings,
   sectionBodyOf,
@@ -457,6 +458,10 @@ export class Viewer {
   private couplingInfo: CouplingInfo[] = [];
   private couplingRadii: { a: PitchRadius | null; b: PitchRadius | null }[] = [];
   private couplingSides: CouplingSide[][] = [];
+  /** What the scene's `draw` and the View's symbols switches leave drawn
+   *  of each kind (rung AN.8, symbols.ts), beside each row's own box:
+   *  nothing narrowed until main.ts says (setSymbols). */
+  private sym: SymbolMask = noMask();
   /** Each coupling's hinges' axes crossing at the lay (coupling.ts
    *  crossedAxes: its teeth not drawn, rung AH.5). */
   private couplingCrossed: boolean[] = [];
@@ -539,7 +544,8 @@ export class Viewer {
   private lwInfo: LawInfo[] = [];
   private lwSlideA: boolean[] = [];
   private lwShape: V3[][][] = [];
-  private lwNow: ({ lines: V3[][]; point: V3; colour: string; open: boolean; force: number | null; gap: number | null } | null)[] = [];
+  // rung AN.8: `pointShown`, the follower's point's symbol (its ball, and its pick)
+  private lwNow: ({ lines: V3[][]; point: V3; pointShown: boolean; colour: string; open: boolean; force: number | null; gap: number | null } | null)[] = [];
   private lwVisible: boolean[] = [];
   private lwMarked: number | null = null;
   private lwChosen: number | null = null;
@@ -2194,6 +2200,29 @@ export class Viewer {
     this.needsRender = true;
   }
 
+  /** Cord `j` drawn: its row's box and its symbol (rung AN.8, the scene's
+   *  `draw` and the cords' switch) both leave it on. */
+  private cableShown(j: number): boolean {
+    return this.cableVisible[j] !== false && shown(this.sym.cords, j);
+  }
+
+  /** The symbols' mask (rung AN.8, symbols.ts): every kind laid again at
+   *  the frame shown, nothing framed again (the camera is not touched). */
+  setSymbols(mask: SymbolMask): void {
+    this.sym = mask;
+    this.setFrame(this.current);
+    this.laySprings(this.current);
+    this.layJointSprings(this.current);
+    this.layScrews(this.current);
+    this.layCouplings(this.current);
+    this.layPins(this.current);
+    this.layLaws(this.current);
+    this.layForces(this.current);
+    this.layStops(this.current);
+    this.layContacts(this.current);
+    this.needsRender = true;
+  }
+
   setCableVisible(i: number, on: boolean): void {
     this.cableVisible[i] = on;
     this.setFrame(this.current);
@@ -2343,7 +2372,7 @@ export class Viewer {
     const inputs: { j: number; inp: LayInput }[] = [];
     const out: (Rope | null)[] = this.cableInfo.map(() => null);
     this.cableInfo.forEach((info, j) => {
-      if (this.cableVisible[j] === false) return;
+      if (!this.cableShown(j)) return;
       const points: ArrayLike<number> = f ? (f.cables[j]?.points ?? []) : (info.route ?? []).flat();
       const tension = f ? (f.cables[j]?.tension ?? null) : null;
       const nodes = this.ropeNodes[j];
@@ -2533,7 +2562,7 @@ export class Viewer {
     t.clear();
     // a spring on a body hidden is hidden with it, as the body's glyphs
     // are, and one hidden from its row (rung F.5) is not drawn or picked
-    this.springAt = this.springInfo.map((s, k) => (this.springVisible[k] === false ? null : springEnds(s, (i) => (this.bodies[i]?.visible === false ? null : this.poseAt(f, i)))));
+    this.springAt = this.springInfo.map((s, k) => (this.springVisible[k] === false || !shown(this.sym.springs, k) ? null : springEnds(s, (i) => (this.bodies[i]?.visible === false ? null : this.poseAt(f, i)))));
     this.springVerts = this.springInfo.map(() => 0);
     if (!this.springInfo.length && !this.springMesh) {
       this.layChosen();
@@ -2698,8 +2727,12 @@ export class Viewer {
     this.couplingAt = this.couplingInfo.map((_, k) => {
       if (this.couplingVisible[k] === false) return null;
       const lines: V3[][] = [];
+      // rung AN.8: each side's symbol (the scene's draw, the default on its body, the switch)
+      const [onA, onB] = this.sym.couplings[k] ?? [true, true];
+      const info = this.couplingInfo[k];
       for (const side of this.couplingSides[k] ?? []) {
         if (this.bodies[side.body]?.visible === false) continue;
+        if (side.body === info?.body_a_index ? !onA : !onB) continue;
         const pose = this.poseAt(f, side.body);
         if (pose) lines.push(...sideAt(side, pose));
       }
@@ -2916,6 +2949,7 @@ export class Viewer {
     if (!this.screwInfo.length) return;
     const pose = (i: number): ReturnType<Viewer["poseAt"]> => (this.bodies[i]?.visible === false ? null : this.poseAt(f, i));
     this.screwNow = this.screwInfo.map((s, k) => {
+      if (!shown(this.sym.screws, k)) return null;
       const p = pose(s.index);
       const sh = this.screwShape[k];
       if (!p || !sh) return null;
@@ -3288,7 +3322,7 @@ export class Viewer {
     this.dropJointSpringLines();
     if (!this.jsInfo.length) return;
     this.jsNow = this.jsInfo.map((js, k) => {
-      if (this.jsVisible[k] === false || js.body_index === null || this.bodies[js.body_index]?.visible === false) return null;
+      if (this.jsVisible[k] === false || !shown(this.sym.jointSprings, k) || js.body_index === null || this.bodies[js.body_index]?.visible === false) return null;
       const p = this.poseAt(f, js.body_index);
       const sh = this.jsShape[k];
       if (!p || !sh) return null;
@@ -3455,7 +3489,7 @@ export class Viewer {
     if (!this.fInfo.length) return;
     const hidden = (i: number | null): boolean => i !== null && this.bodies[i]?.visible === false;
     this.fNow = this.fInfo.map((info, k) => {
-      if (this.fVisible[k] === false || info.body_a_index === null || hidden(info.body_a_index) || hidden(info.body_b_index)) return null;
+      if (this.fVisible[k] === false || !shown(this.sym.forces, k) || info.body_a_index === null || hidden(info.body_a_index) || hidden(info.body_b_index)) return null;
       const ends = forceEnds(info, (i) => this.poseAt(f, i));
       if (!ends) return null;
       const g = forceGlyph(info, ends[0], ends[1], this.size, this.fLay[k] ?? 0);
@@ -3678,7 +3712,11 @@ export class Viewer {
     const pose = (i: number): ReturnType<Viewer["poseAt"]> => (this.bodies[i]?.visible === false ? null : this.poseAt(f, i));
     this.stNow = this.stInfo.map((info, k) => {
       if (this.stVisible[k] === false) return null;
-      const d = stopDrawn(info, this.size, pose);
+      const drawn = stopDrawn(info, this.size, pose);
+      // rung AN.8: each face's block as its symbol says (the scene's draw, the default on its
+      // body, the switch)
+      const [onA, onB] = this.sym.stops[k] ?? [true, true];
+      const d = { a: onA ? drawn.a : null, b: onB ? drawn.b : null };
       if (!d.a && !d.b) return null;
       const lines = [...(d.a?.lines ?? []), ...(d.b?.lines ?? [])];
       // each face's block apart (rung AH.6): the pick's area is a block's
@@ -3938,12 +3976,16 @@ export class Viewer {
       const sh = this.lwShape[k];
       const at = sh ? lawAt(sh, l, this.poseAt(f, l.body_a_index!), this.poseAt(f, l.body_b_index!)) : null;
       if (!at) return null;
+      // rung AN.8: the profile and the follower's point as their symbols say
+      const [profile, point] = this.sym.laws[k] ?? [true, true];
+      if (!profile && !point) return null;
       const i = this.lwSeries(k);
       const force = i >= 0 ? f?.laws?.force[i] : undefined;
       const gap = i >= 0 ? f?.laws?.gap[i] : undefined;
       return {
-        lines: at.lines,
+        lines: profile ? at.lines : [],
         point: at.point,
+        pointShown: point,
         colour: this.lawColour(k, f),
         open: lawIsOpen(gap),
         force: typeof force === "number" && Number.isFinite(force) ? force : null,
@@ -3977,7 +4019,7 @@ export class Viewer {
     const r = LAW_POINT_SCENE_FRACTION * (this.size > 0 ? this.size : 1);
     this.lwBalls.forEach((m, k) => {
       const at = this.lwNow[k];
-      if (!at) {
+      if (!at || !at.pointShown) {
         m.group.visible = false;
         return;
       }
@@ -4033,7 +4075,7 @@ export class Viewer {
   pickLaw(clientX: number, clientY: number): { law: number; depth: number; front: number; radius: number; offPx: number; radiusPx: number; ends: number[] } | null {
     const lines = this.lwNow.map((at) => {
       if (!at) return null;
-      const out: [V3, V3][] = [[at.point, at.point]];
+      const out: [V3, V3][] = at.pointShown ? [[at.point, at.point]] : [];
       for (const line of at.lines) for (let j = 1; j < line.length; j++) out.push([line[j - 1]!, line[j]!]);
       return out;
     });
@@ -4060,7 +4102,7 @@ export class Viewer {
         return {
           name: l.name,
           lines: at ? at.lines : null,
-          point: at ? at.point : null,
+          point: at?.pointShown ? at.point : null,
           colour: at ? (k === this.lwMarked ? springMarkColour(this.palette, at.colour) : at.colour) : null,
           ball: at && ball ? "#" + (ball.mesh.material as THREE.MeshBasicMaterial).color.getHexString() : null,
           open: at ? at.open : null,
@@ -4195,7 +4237,7 @@ export class Viewer {
     if (!this.ctInfo.length) return;
     const hidden = (i: number | null): boolean => i === null || this.bodies[i]?.visible === false;
     this.ctNow = this.ctInfo.map((c, k) => {
-      if (this.ctVisible[k] === false || hidden(c.body_a_index) || hidden(c.body_b_index)) return null;
+      if (this.ctVisible[k] === false || !shown(this.sym.contacts, k) || hidden(c.body_a_index) || hidden(c.body_b_index)) return null;
       const i = this.ctSeries(k);
       const fc = f?.contacts;
       if (!fc || i < 0) return null;
@@ -4242,7 +4284,7 @@ export class Viewer {
     for (const k of outlined) {
       const c = this.ctInfo[k];
       const sh = this.ctShape[k];
-      if (!c || !sh || this.ctVisible[k] === false) continue;
+      if (!c || !sh || this.ctVisible[k] === false || !shown(this.sym.contacts, k)) continue;
       const base = this.ctNow[k]?.colour ?? this.palette.ramp[this.palette.ramp.length - 1] ?? "#ffffff";
       const rgb = rgbOf(k === this.ctChosen ? cordMarks(this.palette, base, "hairline").selection.colour : springMarkColour(this.palette, base));
       for (const [lines, bi] of [
@@ -4512,7 +4554,7 @@ export class Viewer {
     if (!this.pinInfo.length) return;
     const pose = (i: number): ReturnType<Viewer["poseAt"]> => (this.bodies[i]?.visible === false ? null : this.poseAt(f, i));
     this.pinNow = this.pinInfo.map((p, k) => {
-      if (this.pinVisible[k] === false) return null;
+      if (this.pinVisible[k] === false || !shown(this.sym.pins, k)) return null;
       const at = pinAt(p, pose);
       if (!at) return null;
       const sl = this.pinSlot[k];
@@ -4745,7 +4787,7 @@ export class Viewer {
     const byCable = new Map<number, number[]>();
     this.twistInfo.forEach((t, k) => byCable.set(t.cable_index, [...(byCable.get(t.cable_index) ?? []), k]));
     for (const [ci, ks] of byCable) {
-      if (this.cableVisible[ci] === false) continue;
+      if (!this.cableShown(ci)) continue;
       const nodes = this.ropeNodes[ci];
       if (!nodes) continue;
       const order = [...ks].sort((a, b) => this.twistInfo[a]!.segment - this.twistInfo[b]!.segment);
@@ -6177,7 +6219,7 @@ export class Viewer {
       if (b?.visible && b.opacity > 0) out.push({ kind: "frame", world: p.origin, body: i, label: `the frame of ${b.info.name}` });
     });
     this.cableInfo.forEach((c, j) => {
-      if (this.cableVisible[j] === false) return;
+      if (!this.cableShown(j)) return;
       const pts: ArrayLike<number> = this.current ? (this.current.cables[j]?.points ?? []) : (c.route ?? []).flat();
       // a closed cord's repeated last point is not offered (rung AE.5)
       cordSnapPoints(pts, c.closed === true).forEach((world, k) => out.push({ kind: "cord", world, body: null, label: `point ${k} of ${c.name}` }));

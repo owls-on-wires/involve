@@ -1,0 +1,189 @@
+// What the viewer draws by default, and what the scene and the View's
+// symbols switches may say (rung AN.8, 2.0.0's item 4; the owner's
+// decisions 3 and 11).  Pure: main.ts reads each element's `draw` from the
+// server's answers (`/api/nodes?...&draw=1`), asks this module what each
+// symbol's parts are, and hands the viewer the mask; the viewer only
+// draws what the mask leaves on.
+//
+// The rule, one place.  A symbol is the viewer's drawing of an element the
+// scene has no mesh for, or that it draws beside a mesh: a cord, a
+// sheave, a spring's coil, a stop's block, a coupling's pitch circles.
+// Each row of `SYMBOL_ROWS` is one such drawing, its default one of two:
+//
+// - "drawn": drawn unless the scene says `draw: false`.  A cord, a spring,
+//   a force law, a pin and a slot are parts the scene has no mesh for; a
+//   contact's mark carries the run's force; a law's follower point is a
+//   point, never a part.
+// - "meshless": drawn only where its body has no mesh or shape (decision
+//   11: a box-and-cord ladder scene stays legible), unless the scene says.
+//   A stop's block behind each face, a wrap's sheave, a drum's barrel, a
+//   law's profile and a coupling's pitch circles draw a part the mesh
+//   already shows, so on a meshed body they would overlap it (decision 3).
+//
+// The scene's `draw` overrides the default for its element, all its parts
+// at once (a stop's two blocks, a coupling's two sides, a law's profile and
+// point); a switch other than "as the scene says" overrides both for the
+// session, every element of its kind.  The switches are never written to
+// the scene.
+//
+// `docs/viewer.md`'s "What the scene controls" table is these rows, in
+// their order: `symbols.test.ts` reads the page (`ui/README.md`'s "Using
+// the viewer" section, copied there) and fails on a cell that differs.
+
+/** One switch of the View's Symbols section: every element of its kind. */
+export type SymbolKind = "cords" | "sheaves" | "springs" | "screws" | "couplings" | "pins" | "laws" | "forces" | "stops" | "contacts";
+
+/** A switch's three states: the scene's word and the defaults, every
+ *  element drawn, none drawn. */
+export type SymbolSetting = "scene" | "on" | "off";
+
+/** A row's default (module header). */
+export type SymbolDefault = "drawn" | "meshless";
+
+/** One drawing of `docs/viewer.md`'s "What the scene controls". */
+export interface SymbolRow {
+  /** Its id, what main.ts asks a part's default by. */
+  id: string;
+  /** What is drawn, in the table's words. */
+  element: string;
+  /** The scene's list that holds the element. */
+  list: string;
+  /** Its default. */
+  default: SymbolDefault;
+  /** The scene's sizes it is drawn at (the rule's where the scene gives
+   *  none); empty where its size is the run's or the rule's alone. */
+  sizes: readonly string[];
+  /** The switch it answers to. */
+  kind: SymbolKind;
+}
+
+export const SYMBOL_ROWS: readonly SymbolRow[] = [
+  { id: "cord", element: "a cord's spans", list: "cords[]", default: "drawn", sizes: ["diameter", "width"], kind: "cords" },
+  { id: "sheave", element: "a wrap node's sheave", list: "cords[].nodes[]", default: "meshless", sizes: ["radius", "width"], kind: "sheaves" },
+  { id: "barrel", element: "a drum node's barrel", list: "cords[].nodes[]", default: "meshless", sizes: ["radius", "length"], kind: "sheaves" },
+  { id: "spring", element: "a spring's coil", list: "springs[]", default: "drawn", sizes: ["diameter", "wire_diameter", "turns"], kind: "springs" },
+  { id: "joint-spring", element: "a joint spring's coil", list: "springs[]", default: "drawn", sizes: ["diameter", "wire_diameter", "turns"], kind: "springs" },
+  { id: "screw", element: "a screw's thread", list: "joints[]", default: "drawn", sizes: ["radius", "diameter"], kind: "screws" },
+  { id: "coupling", element: "a coupling's pitch circles", list: "couplings[]", default: "meshless", sizes: ["pitch_radius_a", "pitch_radius_b", "face_width"], kind: "couplings" },
+  { id: "pin", element: "a pin", list: "pins[]", default: "drawn", sizes: ["diameter"], kind: "pins" },
+  { id: "slot", element: "a slot's line and pin", list: "slots[]", default: "drawn", sizes: ["diameter"], kind: "pins" },
+  { id: "law-profile", element: "a law's profile", list: "laws[]", default: "meshless", sizes: [], kind: "laws" },
+  { id: "law-point", element: "a law's follower point", list: "laws[]", default: "drawn", sizes: [], kind: "laws" },
+  { id: "force", element: "a force law's glyph", list: "forces[]", default: "drawn", sizes: ["size"], kind: "forces" },
+  { id: "stop", element: "a stop's blocks", list: "stops[]", default: "meshless", sizes: ["depth"], kind: "stops" },
+  { id: "contact", element: "a contact's mark", list: "contacts[]", default: "drawn", sizes: [], kind: "contacts" },
+];
+
+/** The switches in the View's Symbols section, in its order, with their
+ *  labels. */
+export const SYMBOL_KINDS: readonly { kind: SymbolKind; label: string }[] = [
+  { kind: "cords", label: "cords" },
+  { kind: "sheaves", label: "sheaves and barrels" },
+  { kind: "springs", label: "springs" },
+  { kind: "screws", label: "screws" },
+  { kind: "couplings", label: "couplings" },
+  { kind: "pins", label: "pins and slots" },
+  { kind: "laws", label: "laws" },
+  { kind: "forces", label: "force laws" },
+  { kind: "stops", label: "stops" },
+  { kind: "contacts", label: "contacts" },
+];
+
+/** A switch's options: its value and its words. */
+export const SYMBOL_SETTINGS: readonly { value: SymbolSetting; label: string }[] = [
+  { value: "scene", label: "as the scene says" },
+  { value: "on", label: "all drawn" },
+  { value: "off", label: "none drawn" },
+];
+
+/** Every switch at "as the scene says": what a page opens with. */
+export function sceneSettings(): Record<SymbolKind, SymbolSetting> {
+  return Object.fromEntries(SYMBOL_KINDS.map(({ kind }) => [kind, "scene"])) as Record<SymbolKind, SymbolSetting>;
+}
+
+/** A switch's value as the app takes it: one of the three, else "scene". */
+export function decodeSetting(v: unknown): SymbolSetting {
+  return v === "on" || v === "off" ? v : "scene";
+}
+
+/** An answer's `draw` as the app takes it: `true` or `false`, null for
+ *  anything else (left out by the scene, or by a server before it). */
+export function decodeDraw(v: unknown): boolean | null {
+  return typeof v === "boolean" ? v : null;
+}
+
+/** The row of `id`; an id this module does not have is a programming
+ *  error, refused at once. */
+export function symbolRow(id: string): SymbolRow {
+  const row = SYMBOL_ROWS.find((r) => r.id === id);
+  if (!row) throw new Error(`no symbol row ${id}`);
+  return row;
+}
+
+/** One part of an element: the row it is drawn by, and the body whose mesh
+ *  or shape a "meshless" row asks about (null: none, the world). */
+export interface SymbolPart {
+  row: string;
+  body: number | null;
+}
+
+/** Whether each part of an element is drawn: the switch's word, else the
+ *  scene's `draw` for the whole element, else each part's row's default
+ *  (`onPart(i)`: body i has a mesh or a shape). */
+export function symbolDrawn(parts: readonly SymbolPart[], draw: boolean | null, setting: SymbolSetting, onPart: (body: number) => boolean): boolean[] {
+  if (setting !== "scene") return parts.map(() => setting === "on");
+  if (draw !== null) return parts.map(() => draw);
+  return parts.map((p) => symbolRow(p.row).default === "drawn" || p.body === null || !onPart(p.body));
+}
+
+/** Each entry's `draw` in an answer's list, by name (`key` the list's,
+ *  `name` the entry's naming field): what main.ts matches its parts by. */
+export function drawsByName(answer: unknown, key: string, name = "name"): Map<string, boolean | null> {
+  const out = new Map<string, boolean | null>();
+  const list = answer !== null && typeof answer === "object" ? (answer as Record<string, unknown>)[key] : undefined;
+  if (!Array.isArray(list)) return out;
+  for (const e of list) {
+    if (e === null || typeof e !== "object") continue;
+    const n = (e as Record<string, unknown>)[name];
+    if (typeof n === "string") out.set(n, decodeDraw((e as Record<string, unknown>).draw));
+  }
+  return out;
+}
+
+/** The kinds a scene has an element of (`counts`: each kind's count), in
+ *  the Symbols section's order: the switches it shows. */
+export function kindsPresent(counts: Partial<Record<SymbolKind, number>>): SymbolKind[] {
+  return SYMBOL_KINDS.map(({ kind }) => kind).filter((k) => (counts[k] ?? 0) > 0);
+}
+
+/** What the viewer is told: each kind's elements, each element's parts
+ *  drawn or not, in the viewer's own lists' order.  A kind or an element
+ *  missing is drawn (a mask is only ever a narrowing). */
+export interface SymbolMask {
+  cords: boolean[];
+  /** Each cord's nodes (a wrap's sheave, a drum's barrel). */
+  nodes: boolean[][];
+  springs: boolean[];
+  jointSprings: boolean[];
+  screws: boolean[];
+  /** Each coupling's two sides, body_a's then body_b's. */
+  couplings: [boolean, boolean][];
+  /** Each pin and slot, in the viewer's one list. */
+  pins: boolean[];
+  /** Each law's profile and follower point. */
+  laws: [boolean, boolean][];
+  forces: boolean[];
+  /** Each stop's two blocks, face a's then face b's. */
+  stops: [boolean, boolean][];
+  contacts: boolean[];
+}
+
+/** A mask that narrows nothing. */
+export function noMask(): SymbolMask {
+  return { cords: [], nodes: [], springs: [], jointSprings: [], screws: [], couplings: [], pins: [], laws: [], forces: [], stops: [], contacts: [] };
+}
+
+/** Whether `mask`'s entry `k` (in a list of booleans) leaves it drawn. */
+export function shown(list: readonly boolean[] | undefined, k: number): boolean {
+  return list?.[k] !== false;
+}

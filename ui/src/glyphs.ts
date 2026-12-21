@@ -204,7 +204,12 @@ export function drumSpan(n: NodeInfo): [number, number] {
 }
 
 /** The plan for a run's or a scene's bodies and cords (module header). */
-export function planGlyphs(bodies: GlyphBody[], cables: CableNodes[]): GlyphPlan {
+/** `curvedDrawn` (rung AN.8, symbols.ts): whether cord `ci`'s node `k`, a
+ *  wrap or a drum on a body with a mesh or a shape (`onPart`) or without,
+ *  is drawn as its sheave or barrel: the scene's `draw`, the default and
+ *  the View's switch.  Left out, the rule before it: drawn on a body
+ *  without either, never on one with. */
+export function planGlyphs(bodies: GlyphBody[], cables: CableNodes[], curvedDrawn?: (ci: number, k: number, onPart: boolean) => boolean): GlyphPlan {
   const nb = bodies.length;
   // the mechanisms: bodies joined by a cord, transitively (union-find)
   const parent = bodies.map((_, i) => i);
@@ -246,7 +251,10 @@ export function planGlyphs(bodies: GlyphBody[], cables: CableNodes[]): GlyphPlan
       if (!valid(n)) return;
       const bi = n.body_index!;
       const b = bodies[bi]!;
-      if (b.hasMesh) return; // the part itself shows it
+      if (curvedDrawn && (n.type === "wrap" || n.type === "drum")) {
+        // rung AN.8: a sheave or a barrel as its symbol says
+        if (!curvedDrawn(ci, k, b.hasMesh)) return;
+      } else if (b.hasMesh) return; // the part itself shows it
       // a runner (rung K.8, 1.10.0) is not fixed to its body: the solve
       // moves it along its guide, and its sleeve draws it there a frame at
       // a time (runner.ts, a collar).  A knot at its laid point would stay

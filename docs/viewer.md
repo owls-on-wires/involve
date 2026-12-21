@@ -1240,6 +1240,48 @@ the default's reason: the slides' axis when every sliding body shares one
 settings stay through a change of frame or mesh detail; opening another
 run takes its own default axis.
 
+### What the scene controls
+
+A scene made of real parts reads as the parts: a body is drawn as its
+mesh, or its shape where it has no mesh, and the viewer draws a symbol
+for what the scene has no part for, or beside a part. A symbol that would
+draw a part the mesh already shows (a stop's block behind each face, a
+wrap's sheave, a drum's barrel, a law's profile, a coupling's pitch
+circles) is drawn by default only where its body has no mesh or shape,
+so a scene of boxes and cords stays legible and a scene of meshes is not
+drawn twice; every other symbol is drawn by default. A stop not drawn
+still reports its force and is listed in the Stops section.
+
+Every element in the table may say `draw: true` or `draw: false` in the
+scene (`docs/scene-format.md`), which overrides the default for that
+element, all of its parts at once (a stop's two blocks, a coupling's two
+sides, a law's profile and its point). The View's **Symbols** section
+has one switch for each kind the run has: "as the scene says" (the
+scene's `draw` where it gives one, else the default), "all drawn" or
+"none drawn". A switch holds for the page's session, across the runs
+opened in it, and never changes the scene; the view does not move.
+
+| What is drawn | Scene list | Default | Changed by | Switch | Sizes from the scene |
+|---|---|---|---|---|---|
+| a cord's spans | `cords[]` | drawn | `draw` | cords | `diameter`, `width` |
+| a wrap node's sheave | `cords[].nodes[]` | drawn on a body with no mesh or shape | `draw` | sheaves and barrels | `radius`, `width` |
+| a drum node's barrel | `cords[].nodes[]` | drawn on a body with no mesh or shape | `draw` | sheaves and barrels | `radius`, `length` |
+| a spring's coil | `springs[]` | drawn | `draw` | springs | `diameter`, `wire_diameter`, `turns` |
+| a joint spring's coil | `springs[]` | drawn | `draw` | springs | `diameter`, `wire_diameter`, `turns` |
+| a screw's thread | `joints[]` | drawn | `draw` | screws | `radius`, `diameter` |
+| a coupling's pitch circles | `couplings[]` | drawn on a body with no mesh or shape | `draw` | couplings | `pitch_radius_a`, `pitch_radius_b`, `face_width` |
+| a pin | `pins[]` | drawn | `draw` | pins and slots | `diameter` |
+| a slot's line and pin | `slots[]` | drawn | `draw` | pins and slots | `diameter` |
+| a law's profile | `laws[]` | drawn on a body with no mesh or shape | `draw` | laws | the rule's |
+| a law's follower point | `laws[]` | drawn | `draw` | laws | the rule's |
+| a force law's glyph | `forces[]` | drawn | `draw` | force laws | `size` |
+| a stop's blocks | `stops[]` | drawn on a body with no mesh or shape | `draw` | stops | `depth` |
+| a contact's mark | `contacts[]` | drawn | `draw` | contacts | the rule's |
+
+Where the scene leaves a size out, the viewer's rule sizes the symbol
+from the scene's own extent. A body itself is shown and hidden from its row in
+the Components view, not by `draw`; a load has no drawing yet.
+
 ### Settings and themes
 
 **The title, themes, settings and motion.** "Involve" at the top

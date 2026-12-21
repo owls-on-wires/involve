@@ -48,6 +48,22 @@ const capstanCords: CableNodes[] = [
 ];
 
 describe("planGlyphs", () => {
+  // rung AN.8 (symbols.ts): a sheave or a barrel as its symbol says, the plan before it
+  // without the hook
+  it("plans a sheave as its symbol says: off a meshless body, on a meshed one, and as before without the hook", () => {
+    const wraps = (p: ReturnType<typeof planGlyphs>): number => p.glyphs.filter((g) => g.role === "wrap").length;
+    const meshed = [body("fixed", [0, 0, 0], true), capstanBodies[1]!, capstanBodies[2]!];
+    expect(wraps(planGlyphs(capstanBodies, capstanCords))).toBe(1);
+    expect(wraps(planGlyphs(meshed, capstanCords))).toBe(0);
+    const asked: [number, number, boolean][] = [];
+    expect(wraps(planGlyphs(capstanBodies, capstanCords, (ci, k, part) => (asked.push([ci, k, part]), !part)))).toBe(1);
+    expect(wraps(planGlyphs(meshed, capstanCords, (_ci, _k, part) => !part))).toBe(0);
+    expect(wraps(planGlyphs(capstanBodies, capstanCords, () => false))).toBe(0);
+    expect(wraps(planGlyphs(meshed, capstanCords, () => true))).toBe(1);
+    // asked of the wrap alone, never of an end
+    expect(asked).toEqual([[0, 1, false]]);
+  });
+
   it("draws a wrap on a mesh-less body at its own radius, less half the cord", () => {
     const p = planGlyphs(capstanBodies, capstanCords);
     const w = p.glyphs.filter((g) => g.role === "wrap");
