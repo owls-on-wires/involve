@@ -341,9 +341,11 @@ pub fn pack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
 
 /// The refusal of a loose scene (a file, or a folder holding one) that says
 /// one of versions 1 to 18 (`involve_scene::migrate::refuse_earlier`, its
-/// remedy `involve migrate`), in the file's words; None for any other scene,
-/// and for one that cannot be found or read, which the reader refuses in its
-/// own words after.
+/// remedy `involve migrate`), or that has bodies alone and nothing to run
+/// (`Scene::runnable`, rung AN.7: the reader takes such a scene, and the
+/// input commands refuse it, `pack` here before the container's reader), in
+/// the file's words; None for any other scene, and for one that cannot be
+/// found or read, which the reader refuses in its own words after.
 fn earlier_version(src: &str) -> Option<String> {
     let p = Path::new(src);
     let file = if p.is_dir() {
@@ -354,7 +356,12 @@ fn earlier_version(src: &str) -> Option<String> {
     let text = std::fs::read_to_string(&file).ok()?;
     let d = involve_scene::json::loads(&text).ok()?;
     let shown = file.display().to_string();
-    involve_scene::migrate::refuse_earlier(&d, &shown)
+    if let Err(e) = involve_scene::migrate::refuse_earlier(&d, &shown) {
+        return Some(e.in_file(&shown).to_string());
+    }
+    let scene = involve_scene::Scene::from_json(&d, Some(file.clone())).ok()?;
+    scene
+        .runnable_as(&d)
         .err()
         .map(|e| e.in_file(&shown).to_string())
 }

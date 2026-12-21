@@ -97,7 +97,7 @@ usage:
 SCENE is x.iscene, x.isim (the scene inside it), a scene.json with its
 meshes beside it, or a folder holding one.  The start checks run first
 (a guide face off its part's mesh; path_invalid, the particle solver's
-cable through a part, has none to judge since 2.0.0): a refusal writes
+cable through a part, has none to judge, that solver gone): a refusal writes
 events.csv and summary.md naming each event and exits 2.  A cord through
 a part is not judged there: the run reports it as a route_through_body
 event, and the design check as a cord_clearance finding.  Then the run,
@@ -232,7 +232,7 @@ usage: involve check SCENE [--out DIR] [--design] [--json] [--lay]
 
 The start checks first, as involve run makes them (a guide face off its
 part's mesh; path_invalid, the particle solver's cable through a part, has
-none to judge since 2.0.0), each event on stderr; a cord through a part is
+none to judge, that solver gone), each event on stderr; a cord through a part is
 not judged there, but is the design check's cord_clearance finding and the
 run's route_through_body event.  A guide_off_mesh event is followed by a
 line naming the fix: the patch of the guide's kind that involve guides
