@@ -620,6 +620,30 @@ reader's work), the limits page's four heaps follow, and the chain's
 heap exponent near its largest size is now fitted as 1.965 (1.967),
 the rows beside the stress row being 1.25.0's.
 
+### What the viewer draws by default, and `draw` (rung AN.8)
+
+The owner's decision 3: no presentation mode, one set of defaults, a
+per-element switch and a session switch per kind. Every element that the
+viewer draws a symbol for reads `draw: true | false` (`cords[]`, a `wrap`
+or `drum` node, a screw's `joints[]` entry, `springs[]`, `couplings[]`,
+`pins[]`, `slots[]`, `laws[]`, `forces[]`, `stops[]`, `contacts[]`),
+refused by name where it is not a boolean or where the element draws
+nothing it could switch (an `end` or `via` node, a joint entry that is not
+a screw's). A scene without it is read and written to the same bytes.
+`/api/nodes` gains `draw=1` (each entry's `draw`, its last field); the
+View gains a Symbols section, one switch per kind ("as the scene says",
+"all drawn", "none drawn"), for the session. The defaults, `docs/viewer.md`
+"What the scene controls" (held to `ui/src/symbols.ts` by a vitest):
+
+| Symbol | Default |
+|---|---|
+| a stop's blocks, a wrap's sheave, a drum's barrel, a law's profile, a coupling's pitch circles | drawn only on a body with no mesh or shape |
+| a cord, a spring's coil, a screw's thread, a pin, a slot, a force law's glyph, a contact's mark, a law's follower point | drawn |
+
+A stop between meshed bodies (`docs/examples/4-lever`, `9-counterweight`,
+`17-latch`, the shipped faults example, `tests/cases/winch_stall`) now
+shows no block by default; it still reports its force and is listed.
+
 ### The repository's moves
 
 One hand-edited copy of each scene, everything derived from it built

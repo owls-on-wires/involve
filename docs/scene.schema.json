@@ -2033,7 +2033,7 @@
                 "pattern": "^#[0-9a-fA-F]{6}$"
               },
               "draw": {
-                "description": "Whether the viewer draws its pitch circles (or a rack's line); left out, the viewer's default: each side drawn on a body with no mesh or shape, not drawn on one with either (the part shows the gear).  The View's symbols switch for the kind overrides it for a session. No solver, check or output reads it (rung AN.8, 2.0.0's item 4). Left out: none (the viewer's default for its kind: docs/viewer.md, What the scene controls).",
+                "description": "Whether the viewer draws its pitch circles (or a rack's line); left out, the viewer's default: each side drawn on a body with no mesh or shape, not drawn on one with either (the part shows the gear).  The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). Left out: none (the viewer's default for its kind: docs/viewer.md, What the scene controls).",
                 "type": "boolean"
               }
             },
@@ -2115,7 +2115,7 @@
                 "maximum": 1000.0
               },
               "draw": {
-                "description": "Whether the viewer draws the pin; left out, the viewer's default, drawn. The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). Left out: none (the viewer's default for its kind: docs/viewer.md, What the scene controls).",
+                "description": "Whether the viewer draws the pin; left out, the viewer's default, drawn.  The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). Left out: none (the viewer's default for its kind: docs/viewer.md, What the scene controls).",
                 "type": "boolean"
               }
             },
@@ -2459,7 +2459,7 @@
                 "pattern": "^#[0-9a-fA-F]{6}$"
               },
               "draw": {
-                "description": "Whether the viewer draws the force law's glyph and its line; left out, the viewer's default, drawn (the scene has no mesh for a magnet's field or a damper). The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). Left out: none (the viewer's default for its kind: docs/viewer.md, What the scene controls).",
+                "description": "Whether the viewer draws the force law's glyph and its line; left out, the viewer's default, drawn (the scene has no mesh for a magnet's field or a damper).  The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). Left out: none (the viewer's default for its kind: docs/viewer.md, What the scene controls).",
                 "type": "boolean"
               }
             },
@@ -2652,7 +2652,7 @@
                 "pattern": "^#[0-9a-fA-F]{6}$"
               },
               "draw": {
-                "description": "Whether the viewer draws the contact's mark; left out, the viewer's default, drawn (it carries the run's force).  The View's symbols switch for the kind overrides it for a session. No solver, check or output reads it (rung AN.8, 2.0.0's item 4). Left out: none (the viewer's default for its kind: docs/viewer.md, What the scene controls).",
+                "description": "Whether the viewer draws the contact's mark; left out, the viewer's default, drawn (it carries the run's force).  The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). Left out: none (the viewer's default for its kind: docs/viewer.md, What the scene controls).",
                 "type": "boolean"
               }
             },

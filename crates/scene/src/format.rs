@@ -2021,7 +2021,7 @@ pub const FIELDS: &[Field] = &[
         "Whether the viewer draws its pitch circles (or a rack's line); left out, the viewer's \
          default: each side drawn on a body with no mesh or shape, not drawn on one with either \
          (the part shows the gear).  The View's symbols switch for the kind overrides it for a \
-         session. No solver, check or output reads it (rung AN.8, 2.0.0's item 4).",
+         session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4).",
     ),
     // pins[] and slots[] (rung W.2, 1.13.0): the reader checks the form (the
     // bodies of the scene and two, a direction not zero, a name once); the validator each body's
@@ -2086,7 +2086,7 @@ pub const FIELDS: &[Field] = &[
         "boolean",
         D("none (the viewer's default for its kind: docs/viewer.md, What the scene controls)"),
         &[],
-        "Whether the viewer draws the pin; left out, the viewer's default, drawn. The View's \
+        "Whether the viewer draws the pin; left out, the viewer's default, drawn.  The View's \
          symbols switch for the kind overrides it for a session.  No solver, check or output \
          reads it (rung AN.8, 2.0.0's item 4).",
     ),
@@ -2373,7 +2373,7 @@ pub const FIELDS: &[Field] = &[
         D("none (the viewer's default for its kind: docs/viewer.md, What the scene controls)"),
         &[],
         "Whether the viewer draws the force law's glyph and its line; left out, the viewer's \
-         default, drawn (the scene has no mesh for a magnet's field or a damper). The View's \
+         default, drawn (the scene has no mesh for a magnet's field or a damper).  The View's \
          symbols switch for the kind overrides it for a session.  No solver, check or output \
          reads it (rung AN.8, 2.0.0's item 4).",
     ),
@@ -2504,7 +2504,7 @@ pub const FIELDS: &[Field] = &[
         &[],
         "Whether the viewer draws the contact's mark; left out, the viewer's default, drawn (it \
          carries the run's force).  The View's symbols switch for the kind overrides it for a \
-         session. No solver, check or output reads it (rung AN.8, 2.0.0's item 4).",
+         session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4).",
     ),
     // scenario
     f(
