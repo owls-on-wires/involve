@@ -947,10 +947,11 @@ export function couplingTip(
   lines.push(bandWords(bandState(c.backlash, force, at?.d ?? null), c.backlash, fmt.d));
   const r = radii ? radiiWords(radii, fmt.length) : null;
   if (r) lines.push(r);
+  // rung AN.10: its kind, place and length, each the scene's or the rule's (before its gear
+  // words, which main.ts's colour line follows)
+  if (sizes) lines.push(sizes);
   const drawn = drawnWords(c, fmt.length, crossed, false);
   if (drawn) lines.push(drawn);
-  // rung AN.10: its kind, place and length, each the scene's or the rule's
-  if (sizes) lines.push(sizes);
   return { name: c.name, lines };
 }
 

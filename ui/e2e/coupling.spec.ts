@@ -32,6 +32,22 @@
 //   drum's barrel at its length, each in its colour; each field named under
 //   the pointer and in the read-out, at 1400 x 900 and 360 x 740.
 //
+// - Sizes from the scene (rung AN.10, 2.0.0's item 4; fixtures/sizes.json,
+//   a scene alone of every size): at 1400 x 900 and 360 x 740 in both
+//   themes, each coupling drawn as its kind where the scene places it (a
+//   compound arbor's second pair at its z, 20 mm up the arbor, on its gear
+//   and not over the first; a belt's spans tangent to both pulleys at the
+//   hand-worked points; a worm's axis across its wheel in its mid-plane; a
+//   bevel pair's cone lines from their apex; a rack's line its length at its
+//   z; a motion work's concentric circles at the scene's radii), a slot's
+//   line its length, a law's mark its size, a damper's barrel its length;
+//   the card and the tooltip naming each size the scene's or the rule's;
+//   the screenshots sizes-1400 and sizes-360 (the whole scene), kinds-1400
+//   and kinds-360 (the belt, the worm and the bevel pair, closer), and
+//   arbor-1400 and arbor-360 (the compound arbor made of its parts, its
+//   gears' discs written by the suite from the scene's numbers, each
+//   pitch circle on its disc), each in both themes.
+//
 // Screenshots in both themes (support.ts's shoot), at 1400 x 900 and at
 // 360 x 740, go to out/e2e/coupling/.
 import { test, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page as PwPage } from "@playwright/test";
@@ -60,7 +76,63 @@ test.describe.configure({ mode: "serial" });
 
 let server: Server;
 let tmp: string;
-const ids = { alone: "", run: "", backlash: "", hoist: "" };
+const ids = { alone: "", run: "", backlash: "", hoist: "", sizes: "", arbor: "" };
+/** Rung AN.10: the scene of every size, a scene alone (fixtures/README.md). */
+const SIZES = path.join(REPO, "ui", "e2e", "fixtures", "sizes.json");
+const sized = JSON.parse(fs.readFileSync(SIZES, "utf8"));
+
+/** An ASCII STL of solid cylinders about z (each `r` across from `z0` to
+ *  `z1`, m), CIRCLE_SIDES a turn: the compound arbor's parts, written by the
+ *  suite from the scene's own numbers (nothing committed). */
+function cylindersStl(parts: { r: number; z0: number; z1: number }[]): string {
+  const n = 48;
+  const facets: string[] = [];
+  const v = (p: number[]): string => `   vertex ${p.join(" ")}`;
+  const tri = (a: number[], b: number[], c: number[]): void => {
+    facets.push(`facet normal 0 0 0\n  outer loop\n${v(a)}\n${v(b)}\n${v(c)}\n  endloop\nendfacet`);
+  };
+  for (const { r, z0, z1 } of parts)
+    for (let i = 0; i < n; i++) {
+      const t0 = (2 * Math.PI * i) / n;
+      const t1 = (2 * Math.PI * (i + 1)) / n;
+      const at = (t: number, z: number): number[] => [r * Math.cos(t), r * Math.sin(t), z];
+      tri(at(t0, z0), at(t1, z0), at(t1, z1));
+      tri(at(t0, z0), at(t1, z1), at(t0, z1));
+      tri([0, 0, z0], at(t1, z0), at(t0, z0));
+      tri([0, 0, z1], at(t0, z1), at(t1, z1));
+    }
+  return `solid parts\n${facets.join("\n")}\nendsolid parts\n`;
+}
+
+/** The compound arbor of the scene of every size made of its parts: the
+ *  motor's gear, the arbor's two gears on its shaft and the output's gear,
+ *  each a disc at its pitch radius and face width where the couplings' z
+ *  places it (a mesh each), the two couplings `draw: true` (a coupling's
+ *  pitch circles are not drawn on a meshed body by default, rung AN.8): the
+ *  screenshot of the second gear drawn on its gear. */
+function arborScene(dir: string): void {
+  const [first, second] = ["first", "second"].map((n) => sized.couplings.find((c: { name: string }) => c.name === n));
+  const fw = first.face_width / 2;
+  const shaft = 0.003;
+  const meshes: Record<string, { r: number; z0: number; z1: number }[]> = {
+    Motor: [{ r: first.pitch_radius_a, z0: -fw, z1: fw }],
+    Arbor: [
+      { r: first.pitch_radius_b, z0: -fw, z1: fw },
+      { r: shaft, z0: fw, z1: second.z - fw },
+      { r: second.pitch_radius_a, z0: second.z - fw, z1: second.z + fw },
+    ],
+    Output: [
+      { r: shaft, z0: 0, z1: second.z - fw },
+      { r: second.pitch_radius_b, z0: second.z - fw, z1: second.z + fw },
+    ],
+  };
+  const bodies = sized.bodies
+    .filter((b: { name: string }) => b.name === "Frame" || b.name in meshes)
+    .map((b: { name: string }) => (b.name in meshes ? { ...b, mesh: `${b.name.toLowerCase()}.stl` } : b));
+  for (const [name, parts] of Object.entries(meshes)) fs.writeFileSync(path.join(dir, `${name.toLowerCase()}.stl`), cylindersStl(parts));
+  const scene = { ...sized, bodies, couplings: [first, second].map((c) => ({ ...c, draw: true })), slots: [], laws: [], forces: [], contacts: [] };
+  fs.writeFileSync(path.join(dir, "scene.json"), JSON.stringify(scene, null, 1));
+}
 const scene = JSON.parse(fs.readFileSync(TRAIN, "utf8"));
 const lash = JSON.parse(fs.readFileSync(BACKLASH, "utf8"));
 let frames = 0;
@@ -71,7 +143,9 @@ test.beforeAll(async () => {
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`);
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-coupling-"));
-  for (const d of ["alone", "run", "backlash", "hoist"]) fs.mkdirSync(path.join(tmp, d));
+  for (const d of ["alone", "run", "backlash", "hoist", "sizes", "arbor"]) fs.mkdirSync(path.join(tmp, d));
+  fs.copyFileSync(SIZES, path.join(tmp, "sizes", "scene.json"));
+  arborScene(path.join(tmp, "arbor"));
   fs.copyFileSync(HOIST, path.join(tmp, "hoist", "scene.json"));
   fs.copyFileSync(TRAIN, path.join(tmp, "alone", "scene.json"));
   fs.copyFileSync(TRAIN, path.join(tmp, "run", "scene.json"));
@@ -93,6 +167,8 @@ test.beforeAll(async () => {
   ids.run = find("run", false);
   ids.backlash = find("backlash", false);
   ids.hoist = find("hoist", false);
+  ids.sizes = find("sizes", true);
+  ids.arbor = find("arbor", true);
   for (const [k, v] of Object.entries(ids)) expect(v, `${k}: ${JSON.stringify(list)}`).not.toBe("");
   frames = list.runs.find((r) => r.id === ids.run)!.frames;
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -607,3 +683,117 @@ for (const [w, h, tap, theme] of [
     }
   });
 }
+
+// ---- rung AN.10: sizes from the scene -----------------------------------------------------
+
+test("each coupling drawn as its kind where the scene places it, each size the scene's, at 1400 and 360 px in both themes, named on the card and under the pointer", async ({ browser }) => {
+  const at = (n: string): V3 => sized.bodies.find((b: { name: string }) => b.name === n).position as V3;
+  const sc = (n: string): any => sized.couplings.find((c: { name: string }) => c.name === n);
+  const log: string[] = [];
+  for (const [w, h] of [
+    [1400, 900],
+    [360, 740],
+  ] as const) {
+    for (const theme of ["dark", "light"] as const) {
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: theme });
+      try {
+        await p.open(ids.sizes);
+        const d = (await p.couplings()) as Drawn & { couplings: { kind: { kind: string; from: string } | null }[] };
+        const by = (n: string) => d.couplings.find((c) => c.name === n)!;
+        expect(d.couplings.map((c) => `${c.name} ${c.kind?.kind} ${c.kind?.from}`)).toEqual(["first gear scene", "second gear scene", "belt belt scene", "worm worm scene", "bevel bevel scene", "rack rack scene", "motion gear rule"]);
+        for (const c of d.couplings) expect(c.lines, `${c.name}: drawn (its bodies have no mesh or shape)`).not.toBeNull();
+        // the compound arbor: the second pair on the faces of its z (20 mm), the first on z 0
+        const zs = (n: string): number[] => [...new Set(by(n).lines!.flat().map((q) => Number(q[2].toFixed(9))))].sort((a, b) => a - b);
+        const half = sc("second").face_width / 2;
+        expect(zs("second")).toEqual([sc("second").z - half, sc("second").z + half]);
+        expect(zs("first")).toEqual([-half, half]);
+        // the belt's spans: the hand-worked tangent points (cos phi = (r_a - r_b) / d = 0.2)
+        const [ra, rb] = [sc("belt").pitch_radius_a, sc("belt").pitch_radius_b];
+        const dd = at("Driven")[0] - at("Driver")[0];
+        const cp = (ra - rb) / dd;
+        const sp = Math.sqrt(1 - cp * cp);
+        const spans = by("belt").lines!.filter((l) => l.length === 2 && Math.abs(l[0]![0] - at("Driver")[0] - ra * cp) < 1e-9);
+        expect(spans.length, "two spans").toBe(2);
+        for (const sg of [1, -1]) {
+          const span = spans.find((l) => Math.sign(l[0]![1]) === sg)!;
+          expect(Math.hypot(span[0]![0] - (at("Driver")[0] + ra * cp), span[0]![1] - sg * ra * sp, span[0]![2])).toBeLessThan(1e-9);
+          expect(Math.hypot(span[1]![0] - (at("Driven")[0] + rb * cp), span[1]![1] - sg * rb * sp, span[1]![2])).toBeLessThan(1e-9);
+        }
+        // the worm: its axis across its wheel, in the wheel's mid-plane (z 0), r_worm + r_wheel off its centre
+        const wy = at("Worm")[1];
+        const axis = by("worm").lines!.find((l) => l.length === 2 && l.every((q) => Math.abs(q[1] - wy) < 1e-9 && Math.abs(q[2]) < 1e-9))!;
+        expect(axis, "the worm's axis drawn").toBeDefined();
+        expect(Math.abs(axis[1]![0] - axis[0]![0])).toBeCloseTo(sc("worm").length, 9);
+        expect(Math.abs(wy - at("Wheel")[1])).toBeCloseTo(sc("worm").pitch_radius_a + sc("worm").pitch_radius_b, 12);
+        // the bevel pair: its cone lines from the apex where the axes meet
+        const apex = at("Crown");
+        expect(by("bevel").lines!.filter((l) => l.length === 2 && Math.hypot(l[0]![0] - apex[0], l[0]![1] - apex[1], l[0]![2] - apex[2]) < 1e-9).length).toBe(16);
+        // the rack: its line the scene's length, at its z
+        const rl = by("rack").lines!.find((l) => l.length === 2 && Math.abs(l[0]![1] - at("Rack")[1]) < 1e-9 && Math.abs(l[0]![2] - sc("rack").z) < 1e-9 && Math.abs(l[1]![1] - at("Rack")[1]) < 1e-9)!;
+        expect(Math.hypot(rl[1]![0] - rl[0]![0], rl[1]![1] - rl[0]![1])).toBeCloseTo(sc("rack").length, 9);
+        // the motion work: two concentric circles at the scene's radii, at its z
+        const mc = add(at("Minute"), [0, 0, sc("motion").z]);
+        const radii = by("motion").lines!.filter((l) => l.length > 2).map((l) => Number(dist(l[0]!, mc).toFixed(9)));
+        expect([...new Set(radii)].sort()).toEqual([sc("motion").pitch_radius_a, sc("motion").pitch_radius_b]);
+        // a slot's line its length; a law's mark its size across; a damper's barrel its length
+        const pins = await p.ev<{ pins: { name: string; line: [V3, V3] | null }[] }>("window.__involve.pins()");
+        const yoke = pins.pins.find((x) => x.name === "yoke")!;
+        expect(dist(yoke.line![0], yoke.line![1])).toBeCloseTo(sized.slots[0].length, 9);
+        const laws = await p.ev<{ laws: { name: string; radius: number | null }[] }>("window.__involve.laws()");
+        expect(laws.laws[0]!.radius).toBeCloseTo(sized.laws[0].size / 2, 12);
+        const forces = await p.ev<{ forces: { name: string; lines: V3[][] | null; ends: [V3, V3] | null }[] }>("window.__involve.forces()");
+        const dash = forces.forces[0]!;
+        const mouth = dash.lines![1]!;
+        for (const q of mouth) expect(Math.abs(q[1] - dash.ends![0][1])).toBeCloseTo(sized.forces[0].length, 9);
+        // the card: each size and whose
+        for (const [k, words] of [
+          [1, "plane 20.00 mm along Arbor's axis, the scene's"],
+          [3, "as a worm and its wheel, the scene's"],
+          [6, "as a gear pair, the rule's"],
+        ] as const) {
+          await p.ev(`window.__involve.choose("coupling", ${k})`);
+          await p.page.waitForTimeout(150);
+          const ro = await p.ev<{ shown: string | null }>("window.__involve.readout()");
+          expect(ro.shown, `coupling ${k}'s card`).toContain(words);
+          await p.ev(`window.__involve.choose(null)`);
+        }
+        // under the pointer: the worm's end ring, looked at closely
+        await p.look(at("Worm"), w < 600 ? 0.25 : 0.15);
+        const wd = (await p.couplings()).couplings[3]!;
+        const ring = wd.lines![0]!;
+        const pt = await p.toClient(ring[Math.floor(ring.length / 4)]!);
+        await p.page.mouse.move(pt.x, pt.y);
+        await p.page.waitForTimeout(250);
+        const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+        expect(tip.hidden, "the worm's tooltip").toBe(false);
+        expect(tip.text).toContain("drawn at: as a worm and its wheel, the scene's; plane where its axes pass closest, the rule's; worm 40.00 mm long, the scene's");
+        await p.page.mouse.move(5, h / 2);
+        await p.page.waitForTimeout(150);
+        if (theme === "dark") {
+          await p.open(ids.sizes);
+          await p.shot(`sizes-${w}`);
+          // the belt, the worm and the bevel pair, closer
+          await p.ev(`window.__involve.lookFrom([0.3, -0.36, 0.17], [0.3, -0.09, 0])`);
+          await p.page.waitForTimeout(300);
+          await p.shot(`kinds-${w}`);
+        }
+        // the compound arbor made of its parts: each pitch circle on its gear's disc, the
+        // second pair on the arbor's second gear, 20 mm up its shaft
+        await p.open(ids.arbor);
+        const ad = await p.couplings();
+        expect(ad.couplings.map((c) => c.lines !== null), "drawn on the meshed gears by their draw").toEqual([true, true]);
+        const az = [...new Set(ad.couplings[1]!.lines!.flat().map((q) => Number(q[2].toFixed(9))))].sort((a, b) => a - b);
+        expect(az).toEqual([sc("second").z - half, sc("second").z + half]);
+        const ac = at("Arbor");
+        await p.ev(`window.__involve.lookFrom([${ac[0] + 0.07}, ${ac[1] - 0.11}, ${ac[2] + 0.09}], [${ac[0]}, ${ac[1] + 0.012}, ${ac[2] + 0.008}])`);
+        await p.page.waitForTimeout(300);
+        if (theme === "dark") await p.shot(`arbor-${w}`);
+        expect(p.errors, p.errors.join("\n")).toEqual([]);
+        log.push(`${w} px ${theme}: ${d.couplings.length} couplings as their kinds, the arbor's second pair at z ${sc("second").z}, the belt's spans tangent, the worm across its wheel, the bevel's cones from their apex`);
+      } finally {
+        await p.close();
+      }
+    }
+  }
+  console.log(log.join("\n"));
+});

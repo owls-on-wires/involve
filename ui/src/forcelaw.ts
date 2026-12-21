@@ -486,13 +486,14 @@ export function forceDisplayWords(f: Pick<ForceInfo, "display">, fmt: (m: number
  *  scene alone, what its law does; the size the scene gives (rung AH.6). */
 export function forceTip(f: ForceInfo, r: ForceReading, fmt: ForceFmt, sizes: string | null = null): { name: string; lines: string[] } {
   const lines = [lawWords(f, fmt), endWords(f)];
-  // rung AN.10: its sizes and whose (forceSizeWords) where the caller gives them, else the
-  // size the scene gives (rung AH.6)
-  const shown = sizes ?? forceDisplayWords(f, fmt.length);
+  // rung AH.6: the size the scene gives
+  const shown = forceDisplayWords(f, fmt.length);
   if (shown) lines.push(shown);
   if (known(r.force) || known(r.length)) {
     lines.push(`${stateWords(f, r)}: force ${known(r.force) ? fmt.force(r.force) : "-"}, ${lengthName(f.kind)} ${known(r.length) ? fmt.length(r.length) : "-"}`);
   } else lines.push(sceneWords(f.kind));
+  // rung AN.10: every size and whose, where the caller gives them (forceSizeWords)
+  if (sizes) lines.push(sizes);
   return { name: f.name, lines };
 }
 
@@ -524,10 +525,11 @@ export function forceReadout(f: ForceInfo, o: { scene: boolean } & ForceReading,
   const F = known(o.force) ? o.force : null;
   const L = known(o.length) ? o.length : null;
   const lines = [`force: ${F === null ? none : `${fmt.force(F)}, ${stateWords(f, o)}`}`, `${lengthName(f.kind)}: ${L === null ? none : fmt.length(L)}`, `${lawWords(f, fmt)}, ${endWords(f)}`];
-  // rung AH.6: the size the scene gives, nothing new without it; rung AN.10: every size and
-  // whose, where the caller gives them (forceTip's rule)
-  const shown = sizes ?? forceDisplayWords(f, fmt.length);
+  // rung AH.6: the size the scene gives, nothing new without it
+  const shown = forceDisplayWords(f, fmt.length);
   if (shown) lines.push(shown);
+  // rung AN.10: every size and whose, where the caller gives them (forceSizeWords)
+  if (sizes) lines.push(sizes);
   const values: ElementValue[] = [
     { label: "force", value: F, fmt: fmt.force },
     { label: lengthName(f.kind), value: L, fmt: fmt.length },

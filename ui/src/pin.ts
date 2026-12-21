@@ -355,10 +355,11 @@ export function diameterWords(p: Pick<PinInfo, "display">, fmtLength: (m: number
  *  what it holds. */
 export function pinTip(p: PinInfo, components: readonly number[] | null, normals: readonly V3[] | null, fmtForce: (n: number) => string, fmtLength: ((m: number) => string) | null = null, sizes: string | null = null): { name: string; lines: string[] } {
   const lines = [`${kindWords(p)}, about ${dirWords(p.axis)} in ${p.kind === "pin" ? p.body_a : p.body_b}'s frame`];
-  // rung AN.10: a slot's sizes, its line's and its pin's, each the scene's or the rule's
-  // (slotSizeWords), where the caller gives them; else its diameter where the scene gives it
-  const dia = sizes ?? (fmtLength ? diameterWords(p, fmtLength) : null);
+  const dia = fmtLength ? diameterWords(p, fmtLength) : null;
   if (dia) lines.push(dia);
+  // rung AN.10: a slot's sizes, its line's and its pin's, each the scene's or the rule's
+  // (slotSizeWords), where the caller gives them
+  if (sizes) lines.push(sizes);
   const m = reactionMagnitude(components);
   if (m !== null && components) {
     lines.push(`reaction ${fmtForce(m)} on ${p.body_a}`);
@@ -400,9 +401,10 @@ export function pinReadout(
   const lines = [`reaction on ${p.body_a}: ${m === null ? none : fmtForce(m)}`];
   if (m !== null && comps) lines.push(componentWords(p.kind, comps, o.normals, fmtForce));
   lines.push(kindWords(p));
-  // rung AN.10: a slot's sizes where the caller gives them (pinTip's rule)
-  const dia = sizes ?? (fmtLength ? diameterWords(p, fmtLength) : null);
+  const dia = fmtLength ? diameterWords(p, fmtLength) : null;
   if (dia) lines.push(dia);
+  // rung AN.10: a slot's sizes where the caller gives them (pinTip's rule)
+  if (sizes) lines.push(sizes);
   const values: ElementValue[] = [{ label: "reaction", value: m, fmt: fmtForce }];
   for (let k = 0; k < n; k++) {
     const c = comps?.[k];

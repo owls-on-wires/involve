@@ -237,6 +237,17 @@
 //    then the ladder's magnet_latch (a box frame and a box door) as it is:
 //    its stop's blocks drawn by the default on bodies without a mesh, the
 //    picture taken as the legibility record.
+// 27. The sizes from the scene (rung AN.10, 2.0.0's item 4; ground rule 11,
+//    each new drawing added to M.1's test): fixtures/sizes.json, a scene
+//    alone of every size (a coupling of each kind at its place, a slot, a
+//    law, a damper and a contact, each given its size) at 1400 x 860 and
+//    360 x 740, both themes, from its home view: a coupling chosen (its
+//    card naming each size the scene's or the rule's) and let go, the
+//    belt's span hovered (its tooltip naming its sizes) and left, the View
+//    opened, Symbols unfolded, the couplings' switch set to "none drawn"
+//    (every coupling gone: the picture changes, by design, the canvas and
+//    the camera held), to "all drawn" and back to "as the scene says", the
+//    View closed (the picture as it was).
 //
 // The root holds the shipped faults example (its events), the relay and
 // the capstan fixtures, each run by the suite into a folder of its own, so
@@ -3259,6 +3270,83 @@ for (const scheme of ["dark", "light"] as const) {
       } finally {
         await q.close();
         await boxes.stop();
+      }
+    });
+  }
+}
+
+// Item 27 (rung AN.10, 2.0.0's item 4; ground rule 11): the scene of every
+// size, held as item 26 holds the Symbols section, its coupling chosen and
+// hovered with the sizes named.
+for (const scheme of ["dark", "light"] as const) {
+  for (const [w, h] of [
+    [1400, 860],
+    [360, 740],
+  ] as const) {
+    test(`the 3-D view stays still on the scene of every size while a coupling is chosen and hovered with its sizes named and the couplings' symbols switched, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+      type C = { couplings: { name: string; lines: number[][][] | null }[] };
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-sizes-"));
+      fs.mkdirSync(path.join(dir, "alone"));
+      fs.copyFileSync(path.join(REPO, "ui", "e2e", "fixtures", "sizes.json"), path.join(dir, "alone", "scene.json"));
+      const own = await startServer([dir]);
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+      try {
+        const list = (await (await fetch(own.url + "api/runs")).json()) as { runs: { id: string; kind: string; path: string }[] };
+        const alone = list.runs.find((r) => r.path.startsWith("alone/") && r.kind === "scene")!.id;
+        await p.page.goto(`${own.url}?run=${encodeURIComponent(alone)}`);
+        await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+        await p.page.waitForTimeout(350);
+        expect((await p.state()).error).toBeNull();
+        for (const v of VIEWS) {
+          const lay = await p.ev<any>("window.__involve.layout()");
+          if (lay.panels[v]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(v)})`);
+        }
+        const label = `${w} x ${h} ${scheme} (sizes)`;
+        const drawn = async (): Promise<boolean[]> => (await p.ev<C>("window.__involve.couplings()")).couplings.map((c) => c.lines !== null);
+        expect(await drawn(), "every coupling drawn (no body has a mesh or shape)").toEqual([true, true, true, true, true, true, true]);
+        await p.shot(`noshift_${w}_${scheme}_sizes`);
+        const base = await still(p);
+        // a coupling chosen: its card names its sizes and whose
+        await p.ev(`window.__involve.choose("coupling", 1)`);
+        const ro = await p.ev<{ shown: string | null }>("window.__involve.readout()");
+        expect(ro.shown).toContain("drawn at: as a gear pair, the scene's; plane 20.00 mm along Arbor's axis, the scene's");
+        same(`${label}: a coupling chosen`, base, await still(p), false);
+        await p.ev(`window.__involve.choose(null)`);
+        same(`${label}: the coupling let go`, base, await still(p));
+        // the belt's span hovered: its tooltip names its sizes
+        const belt = (await p.ev<C>("window.__involve.couplings()")).couplings[2]!;
+        const span = belt.lines!.filter((l) => l.length === 2).at(-1)!;
+        const mid = [0, 1, 2].map((i) => (span[0]![i]! + span[1]![i]!) / 2);
+        const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${mid.join(", ")})`);
+        await p.page.mouse.move(at.x, at.y);
+        await p.page.waitForTimeout(250);
+        const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+        expect(tip.hidden, `${label}: the belt's tooltip`).toBe(false);
+        expect(tip.text).toContain("drawn at: as a belt over two pulleys, the scene's; plane through Driven's origin, the rule's");
+        same(`${label}: the belt hovered`, base, await still(p), false);
+        await p.page.mouse.move(2, h - 2);
+        await p.page.waitForTimeout(250);
+        same(`${label}: the belt left`, base, await still(p));
+        // the couplings' symbols switched: none, all, as the scene says
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        same(`${label}: View opened`, base, await still(p));
+        if (await p.page.locator("#symbolsBody").isHidden()) await p.page.click("#secSymbols");
+        await p.page.selectOption("#symbols-couplings", "off");
+        expect(await drawn(), "none drawn").toEqual([false, false, false, false, false, false, false]);
+        const off = await still(p);
+        same(`${label}: the couplings none drawn`, base, off, false);
+        expect(off.pixels, `${label}: the couplings gone from the picture`).not.toBe(base.pixels);
+        await p.page.selectOption("#symbols-couplings", "on");
+        expect(await drawn()).toEqual([true, true, true, true, true, true, true]);
+        same(`${label}: the couplings all drawn`, base, await still(p), false);
+        await p.page.selectOption("#symbols-couplings", "scene");
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        same(`${label}: View closed, the picture as it was`, base, await still(p));
+        expect(p.errors).toEqual([]);
+      } finally {
+        await p.close();
+        await own.stop();
+        fs.rmSync(dir, { recursive: true, force: true });
       }
     });
   }

@@ -4171,10 +4171,11 @@ export class Viewer {
 
   /** For the tests (rung Z.7): each law as drawn at the frame shown: its
    *  profile's polylines (the world, m; null: not drawn), its follower's
-   *  point, its colour and its ball's, whether it is open, the force and
-   *  gap it was drawn for; and the selected one's mark. */
+   *  point, its colour and its ball's and (rung AN.10) its ball's radius
+   *  in the world before the screen's least, whether it is open, the force
+   *  and gap it was drawn for; and the selected one's mark. */
   lawsDrawn(): {
-    laws: { name: string; lines: V3[][] | null; point: V3 | null; colour: string | null; ball: string | null; open: boolean | null; force: number | null; gap: number | null }[];
+    laws: { name: string; lines: V3[][] | null; point: V3 | null; colour: string | null; ball: string | null; radius: number | null; open: boolean | null; force: number | null; gap: number | null }[];
     mark: { index: number; colour: string; opacity: number; chosen: string } | null;
   } {
     const mk = this.lwMarkLines;
@@ -4188,6 +4189,7 @@ export class Viewer {
           point: at?.pointShown ? at.point : null,
           colour: at ? (k === this.lwMarked ? springMarkColour(this.palette, at.colour) : at.colour) : null,
           ball: at && ball ? "#" + (ball.mesh.material as THREE.MeshBasicMaterial).color.getHexString() : null,
+          radius: at?.pointShown && ball ? (ball.mesh.userData.r as number) : null,
           open: at ? at.open : null,
           force: at ? at.force : null,
           gap: at ? at.gap : null,
