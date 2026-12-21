@@ -8,20 +8,20 @@ The document's top-level keys: `involve_limits` (this document's version, 1), `v
 
 ## scene_bounds
 
-Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; docs/scene-format.md's Bounds table is the same).  Each is an object: `what`, `unit`, `low`, `low_inclusive`, `high`, `high_inclusive` (always true), `expected` (the bound in a refusal's words), `why` (the reason for it) and `fields` (the scene format's fields it holds, as docs/scene-format.md names them).
+Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; docs/scene-format.md's Bounds table holds those of them that bound a field, the same numbers).  Each is an object: `what`, `unit`, `low`, `low_inclusive`, `high`, `high_inclusive` (always true), `expected` (the bound in a refusal's words), `why` (the reason for it) and `fields` (the scene format's fields it holds, as docs/scene-format.md names them).
 
 | Name | Bounds | Fields |
 |---|---|---|
 | LENGTH | a coordinate >= -1000 and <= 1000 m (each component) | `bodies[].position`, `bodies[].com`, `bodies[].point`, `bodies[].shape.offset.position`, `cords[].nodes[].point`, `cords[].nodes[].pitch`, `cords[].nodes[].z`, `springs[].point_a`, `springs[].point_b`, `springs[].rest`, `springs[].rest_length`, `springs[].min_length`, `springs[].max_length`, `springs[].max_deflection`, `pins[].point_a`, `pins[].point_b`, `slots[].point_a`, `slots[].line_point`, `laws[].profile`, `laws[].point`, `forces[].point_a`, `forces[].point_b`, `forces[].table`, `forces[].rest_length`, `loads[].point` |
 | MASS | a mass >= 1e-6 and <= 10000 kg | `bodies[].mass` |
-| DENSITY | a density >= 1 and <= 1e5 kg/m^3 | (see docs/scene-format.md) |
+| DENSITY | a density >= 1 and <= 1e5 kg/m^3 | bounds no field since 2.0.0; kept for readers of `involve limits` |
 | INERTIA | an inertia's diagonal >= 1e-15 and <= 10000 kg m^2 | `bodies[].inertia` |
 | INERTIA_OFF | an inertia's product >= -10000 and <= 10000 kg m^2 | `bodies[].inertia` |
 | DIRECTION | a direction's length >= 1e-6 and <= 1e6 | `bodies[].axis`, `bodies[].axis_a`, `bodies[].axis_b`, `cords[].nodes[].normal`, `cords[].nodes[].axis`, `cords[].nodes[].ref`, `pins[].axis`, `slots[].line_dir`, `slots[].axis` |
 | QUATERNION | a quaternion's length >= 0.5 and <= 2 | `bodies[].quaternion`, `bodies[].shape.offset.quaternion` |
 | DIAMETER | a diameter >= 1e-6 and <= 0.1 m | `cords[].diameter`, `springs[].diameter`, `springs[].wire_diameter` |
 | EA | an axial stiffness EA >= 1e-3 and <= 1e9 N | `cords[].EA` |
-| CORD_DENSITY | a cord's density >= 1 and <= 1e5 kg/m^3 | (see docs/scene-format.md) |
+| CORD_DENSITY | a cord's density >= 1 and <= 1e5 kg/m^3 | bounds no field since 2.0.0; kept for readers of `involve limits` |
 | DAMPING | a cord's damping >= 0 and <= 10 s | `cords[].damping` |
 | TENSION | a tension >= 0 and <= 1e7 N | `cords[].pretension` |
 | BREAK_LOAD | a breaking load > 0 and <= 1e7 N | `cords[].break_load`, `joints[].pin.break_load` |
@@ -37,10 +37,10 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 | OUTPUT_RATE | an output rate > 0 and <= 1e6 frames/s | `scenario.output_rate` |
 | NEWTON_TOL | a Newton tolerance > 0 and <= 1000 N or N m | `solver.newton_tol` |
 | ITERATIONS | an iteration count >= 1 and <= 1e6 | `solver.newton_max` |
-| COUNT | a count >= 0 and <= 1e9 | (see docs/scene-format.md) |
+| COUNT | a count >= 0 and <= 1e9 | bounds no field since 2.0.0; kept for readers of `involve limits` |
 | TIME | a time >= 0 and <= 3600 s | `drives[].stall_window`, `solver.route_interval` |
-| SPACING | a spacing >= 1e-7 and <= 1 m | (see docs/scene-format.md) |
-| SMALL_LENGTH | a distance >= 0 and <= 1 m | (see docs/scene-format.md) |
+| SPACING | a spacing >= 1e-7 and <= 1 m | bounds no field since 2.0.0; kept for readers of `involve limits` |
+| SMALL_LENGTH | a distance >= 0 and <= 1 m | bounds no field since 2.0.0; kept for readers of `involve limits` |
 | DEFLECTION | a mesh deflection >= 1e-9 and <= 0.01 m | `mesh_deflection` |
 | MIN_WALL | a wall thickness > 0 and <= 1 m | `min_wall` |
 | GRAVITY | gravity >= -1000 and <= 1000 m/s^2 (each component) | `scenario.gravity` |
@@ -56,7 +56,7 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 | SLACK | a slack >= 0 and <= 1000 m | `cords[].slack` |
 | BEARING | a bearing radius >= 0 and <= 1000 m | `joints[].radius` |
 | DUTY_CAP | a duty cap >= 0 and <= 1000 | `joints[].duty_cap` |
-| DAMPING_RATE | a damping rate >= 0 and <= 1e6 1/s | (see docs/scene-format.md) |
+| DAMPING_RATE | a damping rate >= 0 and <= 1e6 1/s | bounds no field since 2.0.0; kept for readers of `involve limits` |
 | CHAIN | a chain's depth (the parents above a body) >= 0 and <= 16 | `bodies[].parent` |
 | STIFFNESS | a spring's stiffness > 0 and <= 1e9 N/m | `springs[].stiffness`, `forces[].stiffness` |
 | SPRING_DAMPING | a spring's damping >= 0 and <= 1e6 N s/m | `springs[].damping`, `forces[].damping` |

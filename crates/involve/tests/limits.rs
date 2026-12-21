@@ -10,7 +10,8 @@
 //!   checks, the scene JSON's nesting, the viewer's npy header and
 //!   `runctl.rs` a key somewhere (each found by reading the source, so a
 //!   constant added there without a key fails here).
-//! - `docs/scene-format.md`'s Bounds table holds the same numbers.
+//! - `docs/scene-format.md`'s Bounds table holds the same numbers, and
+//!   `docs/limits.md` says a bound with no field is one (rung AN.7).
 //! - `tests/limits_keys.txt` holds every key printed so far: each is still
 //!   printed (never renamed or dropped), and a new one is added to it
 //!   (`INVOLVE_WRITE_DOCS=1` appends, `tools/gen_format_docs.sh`).
@@ -638,6 +639,52 @@ fn scene_formats_bounds_are_the_same_numbers() {
         "docs/scene-format.md's Bounds table has {n} rows"
     );
     println!("docs/scene-format.md: {n} bounds, the same numbers");
+}
+
+/// A bound `involve limits --json` gives no field (the particle solver's, whose
+/// fields left the format at 2.0.0) is written on `docs/limits.md` as one that
+/// bounds no field, and every other bound names its fields there and is a row of
+/// `docs/scene-format.md`'s Bounds table (rung AN.7, the verifier's defect 3 of
+/// attempt 1: the page pointed six such bounds at rows that do not exist).
+#[test]
+fn a_bound_with_no_field_says_so_on_the_limits_page() {
+    let doc = document();
+    let Some(Json::Object(bounds)) = doc.get("scene_bounds") else {
+        panic!("no scene_bounds")
+    };
+    let page = std::fs::read_to_string(root().join("docs/limits.md")).unwrap();
+    let format = std::fs::read_to_string(root().join("docs/scene-format.md")).unwrap();
+    let mut unfielded = Vec::new();
+    for (name, b) in bounds {
+        let Some(Json::Array(fields)) = b.get("fields") else {
+            panic!("{name}: no fields array")
+        };
+        let prefix = format!("| {name} | ");
+        let row = page
+            .lines()
+            .find(|l| l.starts_with(&prefix))
+            .unwrap_or_else(|| panic!("docs/limits.md has no row for {name}"));
+        let cell = row.trim_end_matches(" |").rsplit(" | ").next().unwrap();
+        let in_format = format.lines().any(|l| l.starts_with(&prefix));
+        if fields.is_empty() {
+            assert_eq!(cell, involve_cli::limits::UNFIELDED, "{name}'s Fields cell");
+            assert!(!in_format, "{name} has no field but a scene-format.md row");
+            unfielded.push(name.clone());
+        } else {
+            assert_ne!(cell, involve_cli::limits::UNFIELDED, "{name} has fields");
+            assert!(in_format, "{name} has fields but no scene-format.md row");
+        }
+    }
+    assert!(
+        !page.contains("(see docs/scene-format.md)"),
+        "docs/limits.md still points a bound at docs/scene-format.md"
+    );
+    println!(
+        "{} of {} bounds have no field: {}",
+        unfielded.len(),
+        bounds.len(),
+        unfielded.join(", ")
+    );
 }
 
 #[test]

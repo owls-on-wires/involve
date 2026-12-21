@@ -35,6 +35,12 @@ use involve_viewer::config;
 /// so it is expected to stay 1.
 pub const DOCUMENT_VERSION: i64 = 1;
 
+/// What `docs/limits.md` writes in a scene bound's Fields cell when the bound
+/// holds no field of the format (its `fields` is empty): the particle solver's
+/// bounds, whose fields left the format at 2.0.0 and whose keys stay printed
+/// (rung AN.7).
+pub const UNFIELDED: &str = "bounds no field since 2.0.0; kept for readers of `involve limits`";
+
 /// One constant's value, as the document writes it.
 #[derive(Clone, Copy, Debug)]
 pub enum Value {
@@ -1797,7 +1803,8 @@ pub fn reference() -> String {
     t.push_str(
         "## scene_bounds\n\n\
          Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; \
-         docs/scene-format.md's Bounds table is the same).  Each is an object: `what`, `unit`, \
+         docs/scene-format.md's Bounds table holds those of them that bound a field, the same \
+         numbers).  Each is an object: `what`, `unit`, \
          `low`, `low_inclusive`, `high`, `high_inclusive` (always true), `expected` (the bound \
          in a refusal's words), `why` (the reason for it) and `fields` (the scene format's fields \
          it holds, as docs/scene-format.md names them).\n\n\
@@ -1805,8 +1812,11 @@ pub fn reference() -> String {
     );
     for (name, l) in LIMITS {
         let f = fields_of(name);
+        // (rung AN.7: the particle solver's bounds lost their fields with the format's 2.0.0;
+        // their keys stay printed, `tests/limits_keys.txt`, so the page says why a row is here
+        // with no field rather than point at a scene-format row that does not exist)
         let fields = if f.is_empty() {
-            "(see docs/scene-format.md)".to_string()
+            UNFIELDED.to_string()
         } else {
             f.iter()
                 .map(|p| format!("`{p}`"))
