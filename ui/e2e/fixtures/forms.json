@@ -4,6 +4,18 @@
   {
    "name": "Frame",
    "kind": "fixed",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
    "shape": {
     "type": "box",
     "size": [
@@ -29,15 +41,17 @@
   {
    "name": "Coil",
    "kind": "hinge",
+   "material": "default",
    "position": [
     0.0,
     0,
     0
    ],
-   "axis": [
-    0,
-    0,
-    1
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.1,
    "com": [
@@ -61,6 +75,11 @@
      0,
      0.0001
     ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
    ],
    "shape": {
     "type": "box",
@@ -87,15 +106,17 @@
   {
    "name": "Clock",
    "kind": "hinge",
+   "material": "default",
    "position": [
     0.12,
     0,
     0
    ],
-   "axis": [
-    0,
-    0,
-    1
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.1,
    "com": [
@@ -119,6 +140,11 @@
      0,
      0.0001
     ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
    ],
    "shape": {
     "type": "box",
@@ -145,15 +171,17 @@
   {
    "name": "Blade",
    "kind": "hinge",
+   "material": "default",
    "position": [
     0.24,
     0,
     0
    ],
-   "axis": [
-    0,
-    0,
-    1
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.1,
    "com": [
@@ -177,6 +205,11 @@
      0,
      0.0001
     ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
    ],
    "shape": {
     "type": "box",
@@ -203,15 +236,17 @@
   {
    "name": "Strut",
    "kind": "slide",
+   "material": "default",
    "position": [
     0.38,
     0,
     0
    ],
-   "axis": [
-    1,
-    0,
-    0
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.1,
    "inertia": [
@@ -230,6 +265,11 @@
      0,
      0.0001
     ]
+   ],
+   "axis": [
+    1,
+    0,
+    0
    ],
    "shape": {
     "type": "box",
@@ -256,15 +296,17 @@
   {
    "name": "Dashpot",
    "kind": "slide",
+   "material": "default",
    "position": [
     0.52,
     0,
     0
    ],
-   "axis": [
-    1,
-    0,
-    0
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
    ],
    "mass": 0.1,
    "inertia": [
@@ -283,6 +325,11 @@
      0,
      0.0001
     ]
+   ],
+   "axis": [
+    1,
+    0,
+    0
    ],
    "shape": {
     "type": "box",
