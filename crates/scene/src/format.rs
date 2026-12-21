@@ -1291,6 +1291,17 @@ pub const FIELDS: &[Field] = &[
          (a): every cord may give it); left out, it is drawn round at its `diameter`.  No solver, \
          check or output reads it (rung AH.3, 1.23.0).",
     ),
+    // rung AN.8 (2.0.0's item 4): whether the viewer draws it
+    f(
+        "cords[].draw",
+        "boolean",
+        D("none (the viewer's default for its kind: docs/viewer.md, What the scene controls)"),
+        &[],
+        "Whether the viewer draws the cord: `false` hides its spans, `true` draws them; left \
+         out, the viewer's default for a cord, drawn.  The View's symbols switch for the kind \
+         overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's \
+         item 4).",
+    ),
     // a belt (rung AB.2, 1.18.0): the route closed on itself
     f(
         "cords[].closed",
@@ -1413,6 +1424,18 @@ pub const FIELDS: &[Field] = &[
         "wrap, drum: the colour its sheave or barrel is drawn in, a `#` and six hexadecimal \
          digits; refused on any other node (rung AH.3, 1.23.0).  No solver, check or output reads \
          it.",
+    ),
+    // rung AN.8 (2.0.0's item 4): whether the viewer draws it
+    f(
+        "cords[].nodes[].draw",
+        "boolean",
+        D("none (the viewer's default for its kind: docs/viewer.md, What the scene controls)"),
+        &[],
+        "wrap, drum: whether the viewer draws its sheave or barrel; refused on any other node.  \
+         Left out, the viewer's default: drawn on a body with no mesh or shape, not drawn on \
+         one with either (the part shows the sheave or the drum).  The View's symbols switch for \
+         the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, \
+         2.0.0's item 4).",
     ),
     f(
         "cords[].nodes[].pitch",
@@ -1666,6 +1689,17 @@ pub const FIELDS: &[Field] = &[
          whose body is not a screw.  No solver or output reads it (rung AH.3, 1.23.0); the design \
          check reads it only to warn at or under 2 x `radius` (`screw N: diameter`, rung AH.4).",
     ),
+    // rung AN.8 (2.0.0's item 4): whether the viewer draws it
+    f(
+        "joints[].draw",
+        "boolean",
+        D("none (the viewer's default for its kind: docs/viewer.md, What the scene controls)"),
+        &[],
+        "screw: whether the viewer draws the thread's pitch line; refused on any other kind.  \
+         Left out, the viewer's default, drawn.  The View's symbols switch for the kind \
+         overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's \
+         item 4).",
+    ),
     // joints[].pin
     f(
         "joints[].pin.radius",
@@ -1856,6 +1890,17 @@ pub const FIELDS: &[Field] = &[
          viewer draws the coil in it as given (rung F.9), and in its own magenta when it is left \
          out.",
     ),
+    // rung AN.8 (2.0.0's item 4): whether the viewer draws it
+    f(
+        "springs[].draw",
+        "boolean",
+        D("none (the viewer's default for its kind: docs/viewer.md, What the scene controls)"),
+        &[],
+        "Whether the viewer draws the spring (its coil, or a joint spring's coil along its \
+         pivot); left out, the viewer's default, drawn (the scene has no mesh for a spring).  \
+         The View's symbols switch for the kind overrides it for a session.  No solver, check or \
+         output reads it (rung AN.8, 2.0.0's item 4).",
+    ),
     // couplings[] (rung U.2, 1.12.0): the reader checks the form (a ratio not 0, a
     // radius > 0, an efficiency in (0, 1]); the sizes are rule 3's, RATIO on the ratio's size
     // (its sign is the mesh's), PITCH_RADIUS and BACKLASH (attempt 2, the verifier's finding)
@@ -1967,6 +2012,17 @@ pub const FIELDS: &[Field] = &[
         "The colour its gears are drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0). \
          No solver, check or output reads it.",
     ),
+    // rung AN.8 (2.0.0's item 4): whether the viewer draws it
+    f(
+        "couplings[].draw",
+        "boolean",
+        D("none (the viewer's default for its kind: docs/viewer.md, What the scene controls)"),
+        &[],
+        "Whether the viewer draws its pitch circles (or a rack's line); left out, the viewer's \
+         default: each side drawn on a body with no mesh or shape, not drawn on one with either \
+         (the part shows the gear).  The View's symbols switch for the kind overrides it for a \
+         session. No solver, check or output reads it (rung AN.8, 2.0.0's item 4).",
+    ),
     // pins[] and slots[] (rung W.2, 1.13.0): the reader checks the form (the
     // bodies of the scene and two, a direction not zero, a name once); the validator each body's
     // chain, the points meeting at the pose (PIN_GAP) and the count (PINS), after the ranges
@@ -2023,6 +2079,16 @@ pub const FIELDS: &[Field] = &[
         "The pin's drawn diameter.  No solver or output reads it (rung AH.3, 1.23.0); the design \
          check reads it only to warn where it is not twice the `pin`'s `radius` of the joint the \
          pin is the pin of (`pin N: diameter`, rung AH.4).",
+    ),
+    // rung AN.8 (2.0.0's item 4): whether the viewer draws it
+    f(
+        "pins[].draw",
+        "boolean",
+        D("none (the viewer's default for its kind: docs/viewer.md, What the scene controls)"),
+        &[],
+        "Whether the viewer draws the pin; left out, the viewer's default, drawn. The View's \
+         symbols switch for the kind overrides it for a session.  No solver, check or output \
+         reads it (rung AN.8, 2.0.0's item 4).",
     ),
     f(
         "slots[].name",
@@ -2084,6 +2150,16 @@ pub const FIELDS: &[Field] = &[
         &["DISPLAY_LENGTH"],
         "The riding pin's drawn diameter.  No solver, check or output reads it (rung AH.3, \
          1.23.0).",
+    ),
+    // rung AN.8 (2.0.0's item 4): whether the viewer draws it
+    f(
+        "slots[].draw",
+        "boolean",
+        D("none (the viewer's default for its kind: docs/viewer.md, What the scene controls)"),
+        &[],
+        "Whether the viewer draws the slot's line and its pin; left out, the viewer's default, \
+         drawn.  The View's symbols switch for the kind overrides it for a session.  No solver, \
+         check or output reads it (rung AN.8, 2.0.0's item 4).",
     ),
     // laws[] (rung Z.2, 1.16.0): the reader checks the form (the bodies' coordinates,
     // the table's rows increasing, a period the span and closing, the words, a mu beside a
@@ -2159,6 +2235,18 @@ pub const FIELDS: &[Field] = &[
         D("the friction table's for the two bodies' materials (0 without a `point`)"),
         &["MU"],
         "The friction coefficient at `point`; refused without a `point`.",
+    ),
+    // rung AN.8 (2.0.0's item 4): whether the viewer draws it
+    f(
+        "laws[].draw",
+        "boolean",
+        D("none (the viewer's default for its kind: docs/viewer.md, What the scene controls)"),
+        &[],
+        "Whether the viewer draws the law: `false` hides its profile and its follower's point.  \
+         Left out, the viewer's default: the follower's point drawn, the profile drawn on a \
+         `body_a` with no mesh or shape and not on one with either (the cam's part shows it).  \
+         The View's symbols switch for the kind overrides it for a session.  No solver, check or \
+         output reads it (rung AN.8, 2.0.0's item 4).",
     ),
     // forces[] (rung AD.2, 1.20.0): the reader checks the form (the kind, a field of
     // another kind, a magnet's F0 or table, F0 and g0 > 0, a damper's damping > 0, a bumper's
@@ -2278,6 +2366,17 @@ pub const FIELDS: &[Field] = &[
         "The colour its glyph is drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  \
          No solver, check or output reads it.",
     ),
+    // rung AN.8 (2.0.0's item 4): whether the viewer draws it
+    f(
+        "forces[].draw",
+        "boolean",
+        D("none (the viewer's default for its kind: docs/viewer.md, What the scene controls)"),
+        &[],
+        "Whether the viewer draws the force law's glyph and its line; left out, the viewer's \
+         default, drawn (the scene has no mesh for a magnet's field or a damper). The View's \
+         symbols switch for the kind overrides it for a session.  No solver, check or output \
+         reads it (rung AN.8, 2.0.0's item 4).",
+    ),
     // loads[]
     f("loads[].body", "string", R, &[], "The body loaded."),
     f(
@@ -2328,6 +2427,19 @@ pub const FIELDS: &[Field] = &[
         &[],
         "The colour its block is drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  \
          No solver, check or output reads it.",
+    ),
+    // rung AN.8 (2.0.0's item 4): whether the viewer draws it
+    f(
+        "stops[].draw",
+        "boolean",
+        D("none (the viewer's default for its kind: docs/viewer.md, What the scene controls)"),
+        &[],
+        "Whether the viewer draws the stop's blocks: `true` draws a block behind each face, \
+         `false` none.  Left out, the viewer's default: a face's block drawn on a body with no \
+         mesh or shape, not on one with either (the part shows the lug and the pad; the stop \
+         still reports its force and is listed).  The View's symbols switch for the kind \
+         overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's \
+         item 4).",
     ),
     f(
         "contacts[].name",
@@ -2383,6 +2495,16 @@ pub const FIELDS: &[Field] = &[
         &[],
         "The colour its mark is drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  \
          No solver, check or output reads it.",
+    ),
+    // rung AN.8 (2.0.0's item 4): whether the viewer draws it
+    f(
+        "contacts[].draw",
+        "boolean",
+        D("none (the viewer's default for its kind: docs/viewer.md, What the scene controls)"),
+        &[],
+        "Whether the viewer draws the contact's mark; left out, the viewer's default, drawn (it \
+         carries the run's force).  The View's symbols switch for the kind overrides it for a \
+         session. No solver, check or output reads it (rung AN.8, 2.0.0's item 4).",
     ),
     // scenario
     f(
@@ -2851,7 +2973,7 @@ mod tests {
         {"name": "return", "body_a": "Slider", "point_a": [0, 0, 0.01], "body_b": "Frame",
          "point_b": [0, 0, 0.05], "stiffness": 200, "damping": 0.5, "preload": 1.5,
          "min_length": 0.01, "max_length": 0.08, "diameter": 0.006, "wire_diameter": 0.0008,
-         "turns": 7.5, "color": "#c0ffee"},
+         "turns": 7.5, "color": "#c0ffee", "draw": true},
         {"name": "latch", "body_a": "Arm", "point_a": [0.02, 0, 0], "point_b": [0.03, 0.01, 0],
          "stiffness": 50, "rest_length": 0.004}
     ]"##;
@@ -2912,7 +3034,7 @@ mod tests {
         {"name": "rack", "body_a": "Arm", "body_b": "Slider", "pitch_radius_a": 0.01},
         {"name": "mesh", "body_a": "Pinion", "body_b": "Wheel", "pitch_radius_a": 0.006,
          "pitch_radius_b": 0.018, "face_width": 0.004, "teeth_a": 12, "teeth_b": 36,
-         "color": "#aa5500"},
+         "color": "#aa5500", "draw": false},
         {"name": "drive", "body_a": "Arm", "body_b": "Pinion", "ratio": -2, "efficiency": 0.9,
          "backlash": 0.001, "pitch_radius_a": 0.012, "pitch_radius_b": 0.024}
     ]"##;
@@ -2931,12 +3053,13 @@ mod tests {
     /// arm's line through the world's origin along z, every field given.
     const PINS: &str = r#"[
         {"name": "knuckle", "body_a": "Arm", "point_a": [0.05, 0.0, 0.012], "body_b": "Wheel",
-         "point_b": [-0.05, 0.0, -0.012], "axis": [0.0, 1.0, 0.0], "diameter": 0.004}
+         "point_b": [-0.05, 0.0, -0.012], "axis": [0.0, 1.0, 0.0], "diameter": 0.004,
+         "draw": true}
     ]"#;
     const SLOTS: &str = r#"[
         {"name": "slot", "body_a": "Slider", "point_a": [0.0, 0.0, 0.0], "body_b": "Arm",
          "line_point": [-0.1, 0.0, 0.0], "line_dir": [0.0, 0.0, 1.0], "axis": [0.0, 1.0, 0.0],
-         "diameter": 0.003}
+         "diameter": 0.003, "draw": false}
     ]"#;
 
     /// The screw and the joint springs of rung X.2 (1.14.0), spliced into
@@ -2949,11 +3072,11 @@ mod tests {
         "axis": [0.0, 0.0, 1.0], "pitch": 0.002, "hand": "left", "mass": 0.05,
         "inertia": [[1e-6, 0, 0], [0, 1e-6, 0], [0, 0, 2e-7]]}"#;
     const SCREW_JOINT: &str = r#"{"body": "Lead", "mu": 0.2, "radius": 0.004,
-        "flank_angle": 0.25, "drag": 0.01, "diameter": 0.01}"#;
+        "flank_angle": 0.25, "drag": 0.01, "diameter": 0.01, "draw": true}"#;
     const JOINT_SPRINGS: &str = r##"[
         {"name": "lid", "joint": "Arm", "stiffness": 0.2, "damping": 0.02, "rest": 1.2,
          "max_deflection": 1.5, "diameter": 0.01, "wire_diameter": 0.001, "turns": 4,
-         "color": "#336699"},
+         "color": "#336699", "draw": false},
         {"name": "nut", "joint": "Lead", "stiffness": 50, "preload": 0.5}
     ]"##;
 
@@ -2963,7 +3086,7 @@ mod tests {
     /// plate, a point on a face, every contact field given.
     const CONTACTS: &str = r##"[
         {"name": "touch", "body_a": "Slider", "guide_a": "stop_face", "body_b": "Frame",
-         "guide_b": "plate", "mu": 0.2, "color": "#00aa00"}
+         "guide_b": "plate", "mu": 0.2, "color": "#00aa00", "draw": true}
     ]"##;
 
     /// A joint's pin (rung AA.2, 1.17.0), spliced into the fixture's
@@ -3004,7 +3127,7 @@ mod tests {
     const LAWS: &str = r#"[
         {"name": "lift", "body_a": "Pinion", "body_b": "Slider", "sense": ">=",
          "profile": [[0.0, 0.0], [0.5, 0.004], [1.0, 0.01]], "interp": "spline",
-         "point": [0.0, 0.0, 0.01], "mu": 0.1},
+         "point": [0.0, 0.0, 0.01], "mu": 0.1, "draw": false},
         {"name": "click", "body_a": "Pinion", "body_b": "Wheel", "sense": "<=",
          "profile": [[0.0, 0.0], [0.5, 0.2], [0.52, 0.0]], "period": 0.52}
     ]"#;
@@ -3091,7 +3214,7 @@ mod tests {
     const FORCES: &str = r##"[
         {"name": "catch", "kind": "magnet", "body_a": "Pinion", "point_a": [0, 0, 0],
          "body_b": "Slider", "point_b": [0.001, 0, 0], "F0": 12.5, "g0": 0.004,
-         "size": 0.01, "color": "#cc3333"},
+         "size": 0.01, "color": "#cc3333", "draw": true},
         {"name": "latch", "kind": "magnet", "body_a": "Pinion", "point_a": [0, 0, 0],
          "body_b": "Slider", "point_b": [0, 0.001, 0],
          "table": [[0, 8], [0.001, 4], [0.003, 1], [0.006, 0]]},
@@ -3108,8 +3231,13 @@ mod tests {
     /// rung's paths too): a cord's `width` on its first cord, a `wrap`'s
     /// `width` and `color` and a `drum`'s `length` and `color` on the
     /// rope's, and a stop's `depth` and `color` on its stop.
-    const LOOKS: [(&str, &str, &str); 7] = [
+    const LOOKS: [(&str, &str, &str); 11] = [
         ("cable", "width", "0.003"),
+        // rung AN.8 (2.0.0's item 4): each kind's `draw`, both values among them
+        ("cable", "draw", "true"),
+        ("wrap", "draw", "false"),
+        ("drum", "draw", "true"),
+        ("stop", "draw", "true"),
         ("wrap", "width", "0.006"),
         ("wrap", "color", "\"#778899\""),
         ("drum", "length", "0.03"),
@@ -3441,7 +3569,8 @@ mod tests {
             .filter(|p| p.starts_with("springs[]."))
             .collect();
         // rung X.2 (1.14.0): the joint spring's three, `joint`, `rest` and `max_deflection`
-        assert_eq!(fields.len(), 11 + 4 + 3, "{fields:?}");
+        // rung AN.8 (2.0.0's item 4): its `draw`
+        assert_eq!(fields.len(), 11 + 4 + 3 + 1, "{fields:?}");
         let at = page
             .find("## springs[]: linear springs")
             .expect("the springs' section");
@@ -3623,7 +3752,8 @@ mod tests {
                 "face_width",
                 "teeth_a",
                 "teeth_b",
-                "color"
+                "color",
+                "draw"
             ]
         );
         let at = page
@@ -3651,7 +3781,7 @@ mod tests {
                 "pins[]",
                 "## pins[]: pins that close a loop",
                 &[
-                    "name", "body_a", "point_a", "body_b", "point_b", "axis", "diameter",
+                    "name", "body_a", "point_a", "body_b", "point_b", "axis", "diameter", "draw",
                 ][..],
             ),
             (
@@ -3666,6 +3796,7 @@ mod tests {
                     "line_dir",
                     "axis",
                     "diameter",
+                    "draw",
                 ][..],
             ),
         ] {
@@ -3751,7 +3882,7 @@ mod tests {
         assert_eq!(
             fields,
             [
-                "name", "body_a", "guide_a", "body_b", "guide_b", "mu", "color"
+                "name", "body_a", "guide_a", "body_b", "guide_b", "mu", "color", "draw"
             ]
         );
         let at = page
@@ -3802,7 +3933,8 @@ mod tests {
         assert_eq!(
             fields,
             [
-                "name", "body_a", "body_b", "profile", "sense", "period", "interp", "point", "mu"
+                "name", "body_a", "body_b", "profile", "sense", "period", "interp", "point", "mu",
+                "draw"
             ]
         );
         let at = page
@@ -4034,7 +4166,8 @@ mod tests {
                 "rest_length",
                 "preload",
                 "size",
-                "color"
+                "color",
+                "draw"
             ]
         );
         let at = page

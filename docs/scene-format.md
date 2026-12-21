@@ -215,6 +215,7 @@ One cord: its stiffness, its size, its friction material, how it is laid, and it
 | `min_bend_radius` | number (m) or null | null | RADIUS: a radius >= 1e-6 and <= 1000 m | The least bend radius of the cord's centre line the design check holds each guide to (REFUSE below it); left out, the check warns under twice the diameter.  The solver does not read it. |
 | `color` | string "#rrggbb" | null (none given) |  | Its colour: a `#` and six hexadecimal digits (rung F.3, 1.7.0).  No solver, check or output reads it.  The viewer colours a run's cables by their tension unless its View says "colour cables by: scene", and a scene alone by this (rung F.9); left out, the route's grey. |
 | `width` | number (m) | none (the viewer's rule sizes it) | DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m | Its drawn width across its spans, so a flat belt reads as one (the owner's ruling Q6 (a): every cord may give it); left out, it is drawn round at its `diameter`.  No solver, check or output reads it (rung AH.3, 1.23.0). |
+| `draw` | boolean | none (the viewer's default for its kind: docs/viewer.md, What the scene controls) |  | Whether the viewer draws the cord: `false` hides its spans, `true` draws them; left out, the viewer's default for a cord, drawn.  The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). |
 | `closed` | boolean | false |  | Whether the route is closed (a belt): its last node joins its first.  It then has no `end` or `drum`, at least two nodes, and a `pretension` or a `slack` given. |
 | `nodes` | list of objects | required |  | Its route, first node to last (below): at least two. |
 
@@ -237,6 +238,7 @@ An `end` (a knot or ball fixed to its body) or a `drum` at each end of the route
 | `width` | number (m) | none (the viewer's rule sizes it) | DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m | wrap: its sheave's width along its axis; refused on any other node.  No solver, check or output reads it (rung AH.3, 1.23.0). |
 | `length` | number (m) | none (the viewer's rule sizes it) | DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m | drum: its barrel's length along its axis; refused on any other node.  No solver, check or output reads it (rung AH.3, 1.23.0). |
 | `color` | string "#rrggbb" | none (the viewer's rule colours it) |  | wrap, drum: the colour its sheave or barrel is drawn in, a `#` and six hexadecimal digits; refused on any other node (rung AH.3, 1.23.0).  No solver, check or output reads it. |
+| `draw` | boolean | none (the viewer's default for its kind: docs/viewer.md, What the scene controls) |  | wrap, drum: whether the viewer draws its sheave or barrel; refused on any other node.  Left out, the viewer's default: drawn on a body with no mesh or shape, not drawn on one with either (the part shows the sheave or the drum).  The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). |
 | `pitch` | number (m) | 0 | LENGTH: a coordinate >= -1000 and <= 1000 m (each component) | drum: the winding's axial advance a turn. |
 | `anchor` | number (rad) | 0 | ANGLE: an angle >= -10000 and <= 10000 rad | drum: the anchor's angle. |
 | `z` | number (m) | 0 | LENGTH: a coordinate >= -1000 and <= 1000 m (each component) | drum: the anchor's place along the axis. |
@@ -295,6 +297,7 @@ One entry for each body whose joint has friction, drag, a thrust bearing, a no-b
 | `pin` | object | null (no pin) |  | The joint's pin (below). |
 | `damping` | number (N m s/rad) | null (none) | JOINT_DAMPING: a joint spring's damping >= 0 and <= 1e6 N m s/rad or N s/m | A ball's viscous damping on its turn relative to its parent: a torque `-c w` against its relative angular velocity w (MuJoCo's joint `damping` on a ball).  Refused on a body that is not a ball (a hinge's or a slide's damper is a joint spring's). |
 | `diameter` | number (m) | none (the viewer's rule sizes it) | DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m | A screw's thread's drawn outer diameter, beside its mean `radius`; refused on a joint whose body is not a screw.  No solver or output reads it (rung AH.3, 1.23.0); the design check reads it only to warn at or under 2 x `radius` (`screw N: diameter`, rung AH.4). |
+| `draw` | boolean | none (the viewer's default for its kind: docs/viewer.md, What the scene controls) |  | screw: whether the viewer draws the thread's pitch line; refused on any other kind.  Left out, the viewer's default, drawn.  The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). |
 
 ## joints[].pin: the joint's pin
 
@@ -331,6 +334,7 @@ A spring with a damper between a point of one body and a point of another, or of
 | `wire_diameter` | number (m) | null | DIAMETER: a diameter >= 1e-6 and <= 0.1 m | Its wire's diameter, > 0.  The design check warns when it is not under half of `diameter` (no bore left), and with `turns` judges `min_length` against the solid height. |
 | `turns` | number | null (none given) | TURNS: turns >= 0 and <= 10000 | Its active coils, > 0 (a fraction is allowed: 7.5).  The design check warns when `min_length` is under the solid height, (`turns` + the end coils) x `wire_diameter`. |
 | `color` | string "#rrggbb" | null (none given) |  | Its colour: a `#` and six hexadecimal digits.  No solver, check or output reads it.  The viewer draws the coil in it as given (rung F.9), and in its own magenta when it is left out. |
+| `draw` | boolean | none (the viewer's default for its kind: docs/viewer.md, What the scene controls) |  | Whether the viewer draws the spring (its coil, or a joint spring's coil along its pivot); left out, the viewer's default, drawn (the scene has no mesh for a spring).  The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). |
 
 ## couplings[]: gears, racks and worms
 
@@ -350,6 +354,7 @@ A ratio between two bodies' joint coordinates, as two gears, a rack and its pini
 | `teeth_a` | integer | none (the viewer's rule sizes it) | TEETH: a tooth count >= 1 and <= 10000 | `body_a`'s gear's tooth count (a worm's starts), drawn at it; refused on a slide's side (a rack is drawn from its pinion's pitch).  No solver or output reads it (rung AH.3, 1.23.0); the design check reads it only to warn where the teeth contradict the `ratio` (`teeth_a / teeth_b` against its size) or the pitch radii's module (`coupling N: teeth`, `coupling N: module`, rung AH.4), the module on parallel axes alone (a worm's crossed axes are judged on the teeth against the ratio, rung AM.15). |
 | `teeth_b` | integer | none (the viewer's rule sizes it) | TEETH: a tooth count >= 1 and <= 10000 | `body_b`'s gear's tooth count, as `teeth_a` is `body_a`'s.  No solver or output reads it (rung AH.3, 1.23.0); the design check reads it only to warn, as `teeth_a`'s row says. |
 | `color` | string "#rrggbb" | none (the viewer's rule colours it) |  | The colour its gears are drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0). No solver, check or output reads it. |
+| `draw` | boolean | none (the viewer's default for its kind: docs/viewer.md, What the scene controls) |  | Whether the viewer draws its pitch circles (or a rack's line); left out, the viewer's default: each side drawn on a body with no mesh or shape, not drawn on one with either (the part shows the gear).  The View's symbols switch for the kind overrides it for a session. No solver, check or output reads it (rung AN.8, 2.0.0's item 4). |
 
 ## pins[]: pins that close a loop
 
@@ -364,6 +369,7 @@ A pin joining a point of one body to a point of another (rung W.2, 1.13.0): a li
 | `point_b` | [x, y, z] (m) | required | LENGTH: a coordinate >= -1000 and <= 1000 m (each component); PIN_GAP: a pin's or a slot's gap at the scene's pose >= 0 and <= 1e-6 m | The pin's point in `body_b`'s frame: at the scene's pose, where `point_a` is. |
 | `axis` | [x, y, z] | required | DIRECTION: a direction's length >= 1e-6 and <= 1e6 | The axis the two bodies turn about at the pin, in `body_a`'s frame, not zero: the points are one in the plane normal to it. |
 | `diameter` | number (m) | none (the viewer's rule sizes it) | DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m | The pin's drawn diameter.  No solver or output reads it (rung AH.3, 1.23.0); the design check reads it only to warn where it is not twice the `pin`'s `radius` of the joint the pin is the pin of (`pin N: diameter`, rung AH.4). |
+| `draw` | boolean | none (the viewer's default for its kind: docs/viewer.md, What the scene controls) |  | Whether the viewer draws the pin; left out, the viewer's default, drawn. The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). |
 
 ## slots[]: slots that close a loop
 
@@ -379,6 +385,7 @@ A point of one body riding on a line of another (rung W.2, 1.13.0): a pin in a s
 | `line_dir` | [x, y, z] | required | DIRECTION: a direction's length >= 1e-6 and <= 1e6 | The slot's line's direction in `body_b`'s frame, not zero. |
 | `axis` | [x, y, z] | required | DIRECTION: a direction's length >= 1e-6 and <= 1e6 | The axis the loop turns about, in `body_b`'s frame, not zero: the point is held to the line in the direction normal to both. |
 | `diameter` | number (m) | none (the viewer's rule sizes it) | DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m | The riding pin's drawn diameter.  No solver, check or output reads it (rung AH.3, 1.23.0). |
+| `draw` | boolean | none (the viewer's default for its kind: docs/viewer.md, What the scene controls) |  | Whether the viewer draws the slot's line and its pin; left out, the viewer's default, drawn.  The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). |
 
 ## laws[]: laws between two joints
 
@@ -395,6 +402,7 @@ A one-sided law between two bodies' joint coordinates, given as a table (rung Z.
 | `interp` | string | "linear" |  | How the table is read between rows: `"linear"` or `"spline"` (the cubic spline through the rows, natural without a period and periodic with one). |
 | `point` | [x, y, z] (m) | null (none) | LENGTH: a coordinate >= -1000 and <= 1000 m (each component) | Where the two touch, a point of `body_b` in its frame: what friction, the pressure angle and the drawing read. |
 | `mu` | number | the friction table's for the two bodies' materials (0 without a `point`) | MU: a friction coefficient >= 0 and <= 100 | The friction coefficient at `point`; refused without a `point`. |
+| `draw` | boolean | none (the viewer's default for its kind: docs/viewer.md, What the scene controls) |  | Whether the viewer draws the law: `false` hides its profile and its follower's point.  Left out, the viewer's default: the follower's point drawn, the profile drawn on a `body_a` with no mesh or shape and not on one with either (the cam's part shows it).  The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). |
 
 ## forces[]: magnets, dampers and bumpers
 
@@ -417,6 +425,7 @@ A force between a point of one body and a point of another, or of the world, giv
 | `preload` | number (N) | 0 (laid just touching) | FORCE: a force >= -1e7 and <= 1e7 N (each component) | A bumper's push at the lay, >= 0: its free length is the lay's length plus preload / k.  Not with `rest_length`. |
 | `size` | number (m) | none (the viewer's rule sizes it) | DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m | Its glyph's size across its line: a magnet's faces, a damper's or a bumper's barrel.  No solver, check or output reads it (rung AH.3, 1.23.0). |
 | `color` | string "#rrggbb" | none (the viewer's rule colours it) |  | The colour its glyph is drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  No solver, check or output reads it. |
+| `draw` | boolean | none (the viewer's default for its kind: docs/viewer.md, What the scene controls) |  | Whether the viewer draws the force law's glyph and its line; left out, the viewer's default, drawn (the scene has no mesh for a magnet's field or a damper). The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). |
 
 ## loads[]: external forces
 
@@ -440,6 +449,7 @@ Two face guides (on two bodies) that stop a joint when they meet.
 | `face_b` | string | required |  | The name of a `face` guide on `body_b`: the joint stops where the two faces meet. |
 | `depth` | number (m) | none (the viewer's rule sizes it) | DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m | The depth of the block drawn behind face a, along its normal.  No solver, check or output reads it (rung AH.3, 1.23.0). |
 | `color` | string "#rrggbb" | none (the viewer's rule colours it) |  | The colour its block is drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  No solver, check or output reads it. |
+| `draw` | boolean | none (the viewer's default for its kind: docs/viewer.md, What the scene controls) |  | Whether the viewer draws the stop's blocks: `true` draws a block behind each face, `false` none.  Left out, the viewer's default: a face's block drawn on a body with no mesh or shape, not on one with either (the part shows the lug and the pad; the stop still reports its force and is listed).  The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). |
 
 ## contacts[]: patches that touch
 
@@ -454,6 +464,7 @@ Two guides on two bodies that touch (rung Y.2, 1.15.0): a latch's hook on its ca
 | `guide_b` | string | required | AXES_PARALLEL: the sine of the angle between a contact's pin and its bore, and the cosine of the angle between a universal's two axes >= 0 and <= 1e-12; CLEARANCE: a pin's clearance in its bore (the bore's radius less the pin's) > 1e-12 and <= 1000 m | The name of one guide on `body_b`: a `face`, or a `bore` for a `cylinder`; the two make one of the four pairs (the section's text). |
 | `mu` | number | the friction table's for the two bodies' materials, else 0 | MU: a friction coefficient >= 0 and <= 100 | The friction coefficient between the two patches. |
 | `color` | string "#rrggbb" | none (the viewer's rule colours it) |  | The colour its mark is drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  No solver, check or output reads it. |
+| `draw` | boolean | none (the viewer's default for its kind: docs/viewer.md, What the scene controls) |  | Whether the viewer draws the contact's mark; left out, the viewer's default, drawn (it carries the run's force).  The View's symbols switch for the kind overrides it for a session. No solver, check or output reads it (rung AN.8, 2.0.0's item 4). |
 
 ## scenario: the run's world
 

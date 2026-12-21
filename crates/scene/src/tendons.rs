@@ -147,6 +147,13 @@ pub struct Looks {
     pub pitch_radius_a: Option<f64>,
     /// A coupling's `body_b` pitch radius (m) drawn beside a typed `ratio`.
     pub pitch_radius_b: Option<f64>,
+    /// Whether the viewer draws the element's symbol (rung AN.8, 2.0.0's
+    /// item 4): `None` where the scene does not say, and the viewer's
+    /// default for its kind holds (`docs/viewer.md`, "What the scene
+    /// controls": a stop's block, a sheave, a barrel and a coupling's pitch
+    /// circles are drawn only on a body with no mesh or shape).  Every
+    /// element that draws a symbol reads it; nothing but the viewer does.
+    pub draw: Option<bool>,
 }
 
 /// The `tendons` section.
@@ -178,6 +185,11 @@ pub struct Tendons {
     /// The laws between two joint coordinates (rung Z.2, 1.16.0, the owner's
     /// ruling 6 (a)): none when the section has no `laws`.
     pub laws: Vec<TendonLaw>,
+    /// Each law's `draw` (rung AN.8, [`Looks::draw`]'s rule), index for
+    /// index with [`Tendons::laws`]: whether the viewer draws its profile and
+    /// its follower's point.  Beside the laws rather than in them, so a law
+    /// built in code (the step's own tests build one) needs no display field.
+    pub law_draws: Vec<Option<bool>>,
     /// The force laws between two points (rung AD.2, 1.20.0, the owner's
     /// ruling 1 (a): a list of its own, each entry a `kind`): none when the
     /// section has no `forces`.
@@ -557,6 +569,9 @@ pub struct TendonSpring {
     /// The colour the viewer draws it in, `#rrggbb`, if given (rung F.3);
     /// absent, the viewer's spring colour.  Read by nothing else.
     pub color: Option<String>,
+    /// Whether the viewer draws it (rung AN.8, [`Looks::draw`]'s rule): `None`
+    /// where the scene does not say.  Read by nothing else.
+    pub draw: Option<bool>,
 }
 
 impl Tendons {
@@ -617,6 +632,8 @@ pub struct TendonJointSpring {
     pub turns: Option<f64>,
     /// The colour the viewer draws it in, `#rrggbb`, if given.
     pub color: Option<String>,
+    /// Whether the viewer draws it (rung AN.8, [`Looks::draw`]'s rule).
+    pub draw: Option<bool>,
 }
 
 /// How a joint spring's rest q0 is given (rung X.2; the owner's ruling 5:
@@ -1201,10 +1218,12 @@ fn node(
 /// A node's display fields and the node types that may give each (rung
 /// AH.3, 1.23.0): a `wrap`'s sheave `width`, a `drum`'s barrel `length`,
 /// and the `color` of either.
-const NODE_LOOKS: [(&str, &[&str]); 3] = [
+const NODE_LOOKS: [(&str, &[&str]); 4] = [
     ("width", &["wrap"]),
     ("length", &["drum"]),
     ("color", &["wrap", "drum"]),
+    // rung AN.8: whether the sheave or the barrel is drawn
+    ("draw", &["wrap", "drum"]),
 ];
 
 /// A node's display fields (rung AH.3, 1.23.0, [`NODE_LOOKS`]), each
@@ -1269,6 +1288,8 @@ pub(crate) fn looks_of(o: &Obj, keys: &[&str]) -> Result<Looks, SceneError> {
         teeth_b: count("teeth_b")?,
         pitch_radius_a: None,
         pitch_radius_b: None,
+        // rung AN.8: every element that reads its looks may say whether it is drawn
+        draw: o.bool_strict("draw")?,
     })
 }
 
@@ -2173,19 +2194,22 @@ fn joint(v: &Json, path: Path, all: &[Body]) -> Result<TendonJoint, SceneError> 
 /// screw's alone, refused by name on any other kind (on a hinge or a slide
 /// it would size nothing drawn).
 fn joint_looks(o: &Obj, body: &str, kind: Option<Kind>) -> Result<Looks, SceneError> {
-    if kind != Some(Kind::Screw)
-        && let Some(x) = o.get("diameter")
-    {
-        return Err(SceneError::new(
-            &o.at("diameter"),
-            format!(
-                "{} on body {body}, a {} body",
-                x.brief(),
-                kind.map_or("?", Kind::name)
-            ),
-            "no diameter: a screw's thread only (the body's `kind` \"screw\")",
-            format!("remove `diameter`, or make body {body}'s `kind` \"screw\""),
-        ));
+    // rung AN.8: a joint entry's `draw` switches its screw's thread, so it is a screw's alone too
+    for key in ["diameter", "draw"] {
+        if kind != Some(Kind::Screw)
+            && let Some(x) = o.get(key)
+        {
+            return Err(SceneError::new(
+                &o.at(key),
+                format!(
+                    "{} on body {body}, a {} body",
+                    x.brief(),
+                    kind.map_or("?", Kind::name)
+                ),
+                format!("no {key}: a screw's thread only (the body's `kind` \"screw\")"),
+                format!("remove `{key}`, or make body {body}'s `kind` \"screw\""),
+            ));
+        }
     }
     looks_of(o, &["diameter"])
 }
@@ -2558,6 +2582,7 @@ fn joint_spring(o: &Obj, index: usize, all: &[Body]) -> Result<TendonJointSpring
             "active coils > 0 (a count, which may be a fraction)",
         )?,
         color: color_strict(o)?,
+        draw: o.bool_strict("draw")?,
     })
 }
 
@@ -2663,6 +2688,7 @@ fn spring(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonSpring, SceneEr
         wire_diameter,
         turns,
         color: color_strict(&o)?,
+        draw: o.bool_strict("draw")?,
     })
 }
 
@@ -3244,7 +3270,12 @@ const LAW_BODY: &str = COUPLED_BODY;
     reason = "a negated comparison fails NaN too (the finite rule names it later, but the reader \
               refuses no less)"
 )]
-fn law(v: &Json, path: Path, all: &[Body], drives: &[Drive]) -> Result<TendonLaw, SceneError> {
+fn law(
+    v: &Json,
+    path: Path,
+    all: &[Body],
+    drives: &[Drive],
+) -> Result<(TendonLaw, Option<bool>), SceneError> {
     let o = Obj::of(
         v,
         path,
@@ -3444,7 +3475,7 @@ fn law(v: &Json, path: Path, all: &[Body], drives: &[Drive]) -> Result<TendonLaw
             "add a `point` on body_b where the two touch, or remove `mu`",
         ));
     }
-    Ok(TendonLaw {
+    let law = TendonLaw {
         name,
         body_a: a.name.clone(),
         body_b: b.name.clone(),
@@ -3454,17 +3485,23 @@ fn law(v: &Json, path: Path, all: &[Body], drives: &[Drive]) -> Result<TendonLaw
         interp,
         point,
         mu,
-    })
+    };
+    // rung AN.8: its `draw`, kept beside the law (Tendons::law_draws)
+    Ok((law, o.bool_strict("draw")?))
 }
 
 /// The laws (rung Z.2, 1.16.0): each read, its name one of its own (a later
 /// rung's outputs and events name a law by it).
-fn laws(o: &Obj, all: &[Body], drives: &[Drive]) -> Result<Vec<TendonLaw>, SceneError> {
-    let laws: Vec<TendonLaw> = o
+type Laws = (Vec<TendonLaw>, Vec<Option<bool>>);
+
+fn laws(o: &Obj, all: &[Body], drives: &[Drive]) -> Result<Laws, SceneError> {
+    let (laws, draws): Laws = o
         .list("laws", "laws")?
         .into_iter()
         .map(|(p, x)| law(x, p, all, drives))
-        .collect::<Result<_, _>>()?;
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .unzip();
     for (i, x) in laws.iter().enumerate() {
         if laws[..i].iter().any(|y| y.name == x.name) {
             return Err(SceneError::new(
@@ -3475,7 +3512,7 @@ fn laws(o: &Obj, all: &[Body], drives: &[Drive]) -> Result<Vec<TendonLaw>, Scene
             ));
         }
     }
-    Ok(laws)
+    Ok((laws, draws))
 }
 
 /// Each kind's own fields (rung AD.2, 1.20.0), in [`FORCE_KINDS`]' order:
@@ -3914,6 +3951,8 @@ pub fn parse_tendons(
             }
         }
     };
+    // the laws (rung Z.2, 1.16.0), read after the settings
+    let (laws, law_draws) = laws(&o, all, drives)?;
     Ok(Tendons {
         cables,
         joints,
@@ -3922,8 +3961,8 @@ pub fn parse_tendons(
         couplings,
         pins,
         slots,
-        // the laws (rung Z.2, 1.16.0), read after the settings
-        laws: laws(&o, all, drives)?,
+        laws,
+        law_draws,
         forces: forces(&o, bodies)?,
         settings,
     })

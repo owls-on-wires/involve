@@ -1254,6 +1254,10 @@
                 "minimum": 1e-06,
                 "maximum": 1000.0
               },
+              "draw": {
+                "description": "Whether the viewer draws the cord: `false` hides its spans, `true` draws them; left out, the viewer's default for a cord, drawn.  The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). Left out: none (the viewer's default for its kind: docs/viewer.md, What the scene controls).",
+                "type": "boolean"
+              },
               "closed": {
                 "description": "Whether the route is closed (a belt): its last node joins its first.  It then has no `end` or `drum`, at least two nodes, and a `pretension` or a `slack` given. Left out: false.",
                 "default": false,
@@ -1370,6 +1374,10 @@
                       "description": "wrap, drum: the colour its sheave or barrel is drawn in, a `#` and six hexadecimal digits; refused on any other node (rung AH.3, 1.23.0).  No solver, check or output reads it. Left out: none (the viewer's rule colours it).",
                       "type": "string",
                       "pattern": "^#[0-9a-fA-F]{6}$"
+                    },
+                    "draw": {
+                      "description": "wrap, drum: whether the viewer draws its sheave or barrel; refused on any other node.  Left out, the viewer's default: drawn on a body with no mesh or shape, not drawn on one with either (the part shows the sheave or the drum).  The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). Left out: none (the viewer's default for its kind: docs/viewer.md, What the scene controls).",
+                      "type": "boolean"
                     },
                     "pitch": {
                       "description": "drum: the winding's axial advance a turn. Left out: 0. Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
@@ -1784,6 +1792,10 @@
                 "type": "number",
                 "minimum": 1e-06,
                 "maximum": 1000.0
+              },
+              "draw": {
+                "description": "screw: whether the viewer draws the thread's pitch line; refused on any other kind.  Left out, the viewer's default, drawn.  The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). Left out: none (the viewer's default for its kind: docs/viewer.md, What the scene controls).",
+                "type": "boolean"
               }
             },
             "required": [
@@ -1924,6 +1936,10 @@
                 "description": "Its colour: a `#` and six hexadecimal digits.  No solver, check or output reads it.  The viewer draws the coil in it as given (rung F.9), and in its own magenta when it is left out. Left out: null (none given).",
                 "type": "string",
                 "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              "draw": {
+                "description": "Whether the viewer draws the spring (its coil, or a joint spring's coil along its pivot); left out, the viewer's default, drawn (the scene has no mesh for a spring).  The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). Left out: none (the viewer's default for its kind: docs/viewer.md, What the scene controls).",
+                "type": "boolean"
               }
             },
             "required": [
@@ -2015,6 +2031,10 @@
                 "description": "The colour its gears are drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0). No solver, check or output reads it. Left out: none (the viewer's rule colours it).",
                 "type": "string",
                 "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              "draw": {
+                "description": "Whether the viewer draws its pitch circles (or a rack's line); left out, the viewer's default: each side drawn on a body with no mesh or shape, not drawn on one with either (the part shows the gear).  The View's symbols switch for the kind overrides it for a session. No solver, check or output reads it (rung AN.8, 2.0.0's item 4). Left out: none (the viewer's default for its kind: docs/viewer.md, What the scene controls).",
+                "type": "boolean"
               }
             },
             "required": [
@@ -2093,6 +2113,10 @@
                 "type": "number",
                 "minimum": 1e-06,
                 "maximum": 1000.0
+              },
+              "draw": {
+                "description": "Whether the viewer draws the pin; left out, the viewer's default, drawn. The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). Left out: none (the viewer's default for its kind: docs/viewer.md, What the scene controls).",
+                "type": "boolean"
               }
             },
             "required": [
@@ -2186,6 +2210,10 @@
                 "type": "number",
                 "minimum": 1e-06,
                 "maximum": 1000.0
+              },
+              "draw": {
+                "description": "Whether the viewer draws the slot's line and its pin; left out, the viewer's default, drawn.  The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). Left out: none (the viewer's default for its kind: docs/viewer.md, What the scene controls).",
+                "type": "boolean"
               }
             },
             "required": [
@@ -2283,6 +2311,10 @@
                 "type": "number",
                 "minimum": 0.0,
                 "maximum": 100.0
+              },
+              "draw": {
+                "description": "Whether the viewer draws the law: `false` hides its profile and its follower's point.  Left out, the viewer's default: the follower's point drawn, the profile drawn on a `body_a` with no mesh or shape and not on one with either (the cam's part shows it).  The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). Left out: none (the viewer's default for its kind: docs/viewer.md, What the scene controls).",
+                "type": "boolean"
               }
             },
             "required": [
@@ -2425,6 +2457,10 @@
                 "description": "The colour its glyph is drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  No solver, check or output reads it. Left out: none (the viewer's rule colours it).",
                 "type": "string",
                 "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              "draw": {
+                "description": "Whether the viewer draws the force law's glyph and its line; left out, the viewer's default, drawn (the scene has no mesh for a magnet's field or a damper). The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). Left out: none (the viewer's default for its kind: docs/viewer.md, What the scene controls).",
+                "type": "boolean"
               }
             },
             "required": [
@@ -2552,6 +2588,10 @@
                 "description": "The colour its block is drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  No solver, check or output reads it. Left out: none (the viewer's rule colours it).",
                 "type": "string",
                 "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              "draw": {
+                "description": "Whether the viewer draws the stop's blocks: `true` draws a block behind each face, `false` none.  Left out, the viewer's default: a face's block drawn on a body with no mesh or shape, not on one with either (the part shows the lug and the pad; the stop still reports its force and is listed).  The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). Left out: none (the viewer's default for its kind: docs/viewer.md, What the scene controls).",
+                "type": "boolean"
               }
             },
             "required": [
@@ -2610,6 +2650,10 @@
                 "description": "The colour its mark is drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  No solver, check or output reads it. Left out: none (the viewer's rule colours it).",
                 "type": "string",
                 "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              "draw": {
+                "description": "Whether the viewer draws the contact's mark; left out, the viewer's default, drawn (it carries the run's force).  The View's symbols switch for the kind overrides it for a session. No solver, check or output reads it (rung AN.8, 2.0.0's item 4). Left out: none (the viewer's default for its kind: docs/viewer.md, What the scene controls).",
+                "type": "boolean"
               }
             },
             "required": [

@@ -151,6 +151,16 @@ impl<'a> Obj<'a> {
         }
     }
 
+    /// `key` as `true` or `false`, absent `None`, null refused as every
+    /// optional field [`Obj::strict`] reads (rung AN.8: an element's `draw`).
+    pub fn bool_strict(&self, key: &str) -> Result<Option<bool>, SceneError> {
+        match self.strict(key)? {
+            None => Ok(None),
+            Some(Json::Bool(b)) => Ok(Some(*b)),
+            Some(v) => Err(SceneError::value(&self.at(key), v, "true or false")),
+        }
+    }
+
     pub fn int_opt(&self, key: &str) -> Result<Option<i64>, SceneError> {
         self.some(key).map(|v| int(v, &self.at(key))).transpose()
     }

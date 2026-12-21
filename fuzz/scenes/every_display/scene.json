@@ -736,6 +736,7 @@
      ],
      "radius": 0.01,
      "turns": 0,
+     "draw": false,
      "width": 0.006,
      "color": "#778899"
     },
@@ -762,12 +763,14 @@
      "anchor": 0.0,
      "z": 0.0,
      "wound": 0.05,
+     "draw": true,
      "length": 0.03,
      "color": "#445566"
     }
    ],
    "color": "#ff8800",
-   "width": 0.003
+   "width": 0.003,
+   "draw": true
   },
   {
    "name": "tail",
@@ -974,7 +977,8 @@
    "radius": 0.004,
    "flank_angle": 0.25,
    "drag": 0.01,
-   "diameter": 0.01
+   "diameter": 0.01,
+   "draw": true
   },
   {
    "body": "Spool",
@@ -1008,7 +1012,8 @@
    "diameter": 0.006,
    "wire_diameter": 0.0008,
    "turns": 7.5,
-   "color": "#c0ffee"
+   "color": "#c0ffee",
+   "draw": true
   },
   {
    "name": "latch",
@@ -1036,7 +1041,8 @@
    "diameter": 0.01,
    "wire_diameter": 0.001,
    "turns": 4,
-   "color": "#336699"
+   "color": "#336699",
+   "draw": false
   },
   {
    "name": "nut",
@@ -1061,7 +1067,8 @@
    "face_width": 0.004,
    "teeth_a": 12,
    "teeth_b": 36,
-   "color": "#aa5500"
+   "color": "#aa5500",
+   "draw": false
   },
   {
    "name": "drive",
@@ -1094,7 +1101,8 @@
     1.0,
     0.0
    ],
-   "diameter": 0.004
+   "diameter": 0.004,
+   "draw": true
   }
  ],
  "slots": [
@@ -1122,7 +1130,8 @@
     1.0,
     0.0
    ],
-   "diameter": 0.003
+   "diameter": 0.003,
+   "draw": false
   }
  ],
  "laws": [
@@ -1151,7 +1160,8 @@
     0.0,
     0.01
    ],
-   "mu": 0.1
+   "mu": 0.1,
+   "draw": false
   },
   {
    "name": "click",
@@ -1194,7 +1204,8 @@
    "F0": 12.5,
    "g0": 0.004,
    "size": 0.01,
-   "color": "#cc3333"
+   "color": "#cc3333",
+   "draw": true
   },
   {
    "name": "latch",
@@ -1313,6 +1324,7 @@
    "face_a": "seat",
    "body_b": "Slider",
    "face_b": "stop_face",
+   "draw": true,
    "depth": 0.002,
    "color": "#ff0000"
   }
@@ -1325,7 +1337,8 @@
    "body_b": "Frame",
    "guide_b": "plate",
    "mu": 0.2,
-   "color": "#00aa00"
+   "color": "#00aa00",
+   "draw": true
   }
  ],
  "scenario": {
