@@ -21,11 +21,11 @@ import { NO_DEBTS, decide, type Cause, type Debts } from "./framing";
 import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, moreBelow, only, placeTip, relayout, startPanels, startView, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
 import { clickChooses, cordOrSpring, pickWinner } from "./pick";
 import { JOINT_SPRING_ROW, SELECTION_KINDS, kindRows, clearWords, clickSelection, eventSelection, kindSection, plotAfterSelect, revealScroll, sameSelection, selectedOf, selectionKey, selectionQuantities, toggled, validSelection, HINT_WIDTH_OF, READOUT_HINT, hintWidthEm, type Selection, type SelectionKind } from "./selection";
-import { springTip } from "./spring";
+import { drawnForm, formLines, formLooks, springTip } from "./spring";
 import { stretchLegend, stretchWords, twistTip, type TwistInfo } from "./twist";
 import { coordLines, coordReadings, jointOf, withCoordLines, type JointInfo } from "./coords";
 import { COLUMN_KINDS, COMPONENTS_ICON_TITLE, COMPONENTS_TITLE, stopSectionHtml, jointRowWords, beltWords, columnColours, columnSections, cordRunners, hovered as hoveredOf, springWords, twistWords, twistsOf, type ColumnKind } from "./components";
-import { SYMBOL_KINDS, SYMBOL_SETTINGS, decodeDraw, decodeSetting, drawsByName, kindsPresent, sceneSettings, symbolDrawn, type SymbolKind, type SymbolMask, type SymbolPart, type SymbolSetting } from "./symbols";
+import { SYMBOL_KINDS, SYMBOL_SETTINGS, decodeDraw, decodeSetting, drawsByName, kindsPresent, sceneSettings, springRowId, symbolDrawn, type SymbolKind, type SymbolMask, type SymbolPart, type SymbolSetting } from "./symbols";
 import { asDrawn, choicesFor, chosenCount, resetWords, rowColours, rowLabels, viewerColours, withColour, withSessionColours, type ColourChoices, type PartsDrawn } from "./partchoices";
 import { readingAt, runnerTip, runnersOf, type RunnerInfo } from "./runner";
 import { RULER_OFF, SNAP_PX, addPoint, measure, needed, rulerText, setMode, snap, type Candidate, type Ruler, type RulerMode, type Snap } from "./ruler";
@@ -2970,8 +2970,9 @@ function symbolMask(): SymbolMask {
   return {
     cords: (run?.cables ?? []).map((c) => one([{ row: "cord", body: null }], cords.get(c.name), st.cords)[0]!),
     nodes: (run?.cables ?? []).map((c, ci) => (rawParts?.nd.cables.find((x) => x.name === c.name)?.nodes ?? []).map((n, k) => (n.type === "wrap" || n.type === "drum") && run ? curvedDrawn(run, ci, k, n.body_index !== null && onPart(n.body_index)) : true)),
-    springs: S.springs.map((x) => one([{ row: "spring", body: null }], springs.get(x.name), st.springs)[0]!),
-    jointSprings: S.jointSprings.map((x) => one([{ row: "joint-spring", body: null }], jointSprings.get(x.name), st.springs)[0]!),
+    // rung AN.9: each spring by its form's row
+    springs: S.springs.map((x) => one([{ row: springRowId(false, drawnForm(formLooks(x), false, x.stiffness)), body: null }], springs.get(x.name), st.springs)[0]!),
+    jointSprings: S.jointSprings.map((x) => one([{ row: springRowId(true, drawnForm(x.form, true, x.stiffness)), body: null }], jointSprings.get(x.name), st.springs)[0]!),
     screws: S.screws.map((x) => one([{ row: "screw", body: null }], screws.get(x.name), st.screws)[0]!),
     couplings: S.couplings.map((x) => one([{ row: "coupling", body: x.body_a_index }, { row: "coupling", body: x.body_b_index }], couplings.get(x.name), st.couplings) as [boolean, boolean]),
     pins: S.pins.map((x) => one([{ row: x.kind === "slot" ? "slot" : "pin", body: null }], pins.get(x.name), st.pins)[0]!),
@@ -4320,6 +4321,9 @@ function updateTooltip(): void {
     const t = sc
       ? screwTip(sc, screwReadingAt(sc, viewer.current).turn, screwReadingAt(sc, viewer.current).torque, { length: (m) => fmtLength(m), torque: fmtTorque })
       : jointSpringTip(js!, jointSpringReadingAt(jointSpring!.jointSpring, viewer.current).moment, jointSpringReadingAt(jointSpring!.jointSpring, viewer.current).q, { force: fmtForce, torque: fmtTorque });
+    // rung AN.9: a joint spring's form and its sizes, each the scene's or the rule's
+    const jz = sc ? null : viewer.jointSpringFormSize(jointSpring!.jointSpring);
+    if (jz) t.lines.push(...formLines(jz, (m) => fmtLength(m)));
     const words = sc ? colourWords(bodyUse(sc.index)) : colourWords(useOf("springs", S.springs.length + jointSpring!.jointSpring));
     tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${[...t.lines, words].map(esc).join("<br>")}`;
     tip.hidden = false;
@@ -4362,7 +4366,10 @@ function updateTooltip(): void {
   if (spring && sp) {
     // a spring (rung E.3): its name, k and length now, and its elastic
     // force where its rest length is known (spring.ts)
-    const t = springTip(sp, spring.length, (m) => fmtLength(m), formatNewtons, viewer.springSize(spring.spring), viewer.thickness);
+    // rung AN.9: the coil's sizes for a coil, the form's for any other form
+    const z = viewer.springFormSize(spring.spring);
+    const t = springTip(sp, spring.length, (m) => fmtLength(m), formatNewtons, !z || z.form === "helical" ? viewer.springSize(spring.spring) : null, viewer.thickness);
+    if (z) t.lines.push(...formLines(z, (m) => fmtLength(m)));
     // its colour where it names the kind (rung F.9)
     tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${[...t.lines, colourWords(useOf("springs", spring.spring))].map(esc).join("<br>")}`;
     tip.hidden = false;

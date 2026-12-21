@@ -191,6 +191,12 @@ export interface SpringInfo {
   wire_diameter?: number | null;
   turns?: number | null;
   color?: string | null;
+  /** Its drawn form and the sizes only a form reads (rung AN.9; spring.ts
+   *  formLooks), asked for with `form=1`, absent without it. */
+  form?: string | null;
+  length?: number | null;
+  width?: number | null;
+  rod?: number | null;
 }
 
 /** `/api/nodes`: every tendon cord of the run's scene (none for a particle
@@ -404,6 +410,10 @@ export async function getRun(id: string, looks = false, display = false): Promis
  *  then as its default), and one that refuses `display` is asked again
  *  without both (`withDisplay`, the nodes' chain). */
 const DISPLAY_AND_DRAW = "&display=1&draw=1";
+/** The nodes' own: since rung AN.9 `form=1` after `draw=1`, each spring's
+ *  and joint spring's drawn form (spring.ts formLooks), asked with them (a
+ *  server before AN.9 answers without it: every spring then a coil). */
+const DISPLAY_DRAW_AND_FORM = `${DISPLAY_AND_DRAW}&form=1`;
 
 /** `/api/nodes`' URL: `bends`, `springs` and (rung F.4, with `springs`)
  *  `looks`, each spring's sizes and colour; `display` (rung AH.5, the
@@ -411,8 +421,8 @@ const DISPLAY_AND_DRAW = "&display=1&draw=1";
 export function nodesUrl(id: string, bends = false, springs = false, looks = false, twists = false, couplings = false, pins = false, screws = false, contacts = false, laws = false, display = false): string {
   // rung X.7: the screws and the joint springs asked together (one rung of
   // the server gave both, X.6); rung Y.8: the contacts; rung Z.7: the laws;
-  // rung AH.5: the display fields last
-  return `/api/nodes?run=${q(id)}${bends ? "&bends=1" : ""}${springs ? "&springs=1" : ""}${springs && looks ? "&looks=1" : ""}${twists ? "&twists=1" : ""}${couplings ? "&couplings=1" : ""}${pins ? "&pins=1" : ""}${screws ? "&screws=1&joint_springs=1" : ""}${contacts ? "&contacts=1" : ""}${laws ? "&laws=1" : ""}${display ? DISPLAY_AND_DRAW : ""}`;
+  // rung AH.5: the display fields last (rung AN.8 the draws, AN.9 the forms)
+  return `/api/nodes?run=${q(id)}${bends ? "&bends=1" : ""}${springs ? "&springs=1" : ""}${springs && looks ? "&looks=1" : ""}${twists ? "&twists=1" : ""}${couplings ? "&couplings=1" : ""}${pins ? "&pins=1" : ""}${screws ? "&screws=1&joint_springs=1" : ""}${contacts ? "&contacts=1" : ""}${laws ? "&laws=1" : ""}${display ? DISPLAY_DRAW_AND_FORM : ""}`;
 }
 
 /** Whether a call of `getNodes` still asks for the display fields (rung

@@ -42,7 +42,7 @@ function written(r: (typeof SYMBOL_ROWS)[number]): string[] {
     r.element,
     `\`${r.list}\``,
     r.default === "drawn" ? "drawn" : "drawn on a body with no mesh or shape",
-    "`draw`",
+    (r.changedBy ?? ["draw"]).map((f) => `\`${f}\``).join(", "),
     label,
     r.sizes.length ? r.sizes.map((s) => `\`${s}\``).join(", ") : "the rule's",
   ];

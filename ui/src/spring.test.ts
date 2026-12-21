@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { SpringInfo } from "./api";
 import { cordOrSpring } from "./pick";
 import type { BodyPose } from "./rope";
+import { LEAF_WIDTH_OF_THICKNESS, ROD_OF_DIAMETER, SPRING_FORM_SIZES, STRUT_BARREL_SHARE, drawnForm, formLines, formLooks, formSize, springTube, type FormLooks } from "./spring";
 import { COIL_TURNS, DEFAULT_COIL_SCENE_FRACTION, DEFAULT_SPRING_INDEX, END_TAPER_TURNS, POINTS_PER_TURN, coil, coilLines, coilSize, endAt, formatStiffness, helixRadius, nearestOnSegment, springEnds, springTip, taperAt, type V3 } from "./spring";
 
 const spring = (o: Partial<SpringInfo> = {}): SpringInfo => ({
@@ -234,5 +235,122 @@ describe("the guide's coil sentence", () => {
     expect(text).toContain(`a diameter of ${DEFAULT_COIL_SCENE_FRACTION * 100} % of the scene's size`);
     expect(text).toContain(`a wire of ${share[DEFAULT_SPRING_INDEX]} of that, and ${COIL_TURNS} turns`);
     expect(text).toContain(`tapering to the axis over the last ${half[END_TAPER_TURNS]}`);
+  });
+});
+
+// ---- the real spring (rung AN.9, 2.0.0's item 4) ---------------------------------------
+
+
+describe("a spring's form as the app reads it (formLooks, drawnForm)", () => {
+  it("reads the four fields, null for anything it cannot draw", () => {
+    expect(formLooks({ form: "leaf", length: 0.03, width: 0.004, rod: null })).toEqual({ form: "leaf", length: 0.03, width: 0.004, rod: null });
+    expect(formLooks({ form: "coil", length: -1, width: "x", rod: NaN })).toEqual({ form: null, length: null, width: null, rod: null });
+    expect(formLooks(undefined)).toEqual({ form: null, length: null, width: null, rod: null });
+  });
+  it("draws no form as a coil, and as a damper on a joint spring of stiffness 0", () => {
+    const none = { form: null };
+    expect(drawnForm(none, false, 10)).toBe("helical");
+    expect(drawnForm(none, true, 0.2)).toBe("helical");
+    expect(drawnForm(none, true, 0)).toBe("damper");
+    expect(drawnForm({ form: "strut" }, true, 0)).toBe("strut");
+    // a spiral between two points (the reader refuses it) is drawn as a coil
+    expect(drawnForm({ form: "spiral" }, false, 10)).toBe("helical");
+    expect(drawnForm({ form: "spiral" }, true, 1)).toBe("spiral");
+  });
+});
+
+describe("a spring between two points drawn as its form (springTube): hand values", () => {
+  const a: V3 = [0, 0, 0];
+  const b: V3 = [0.1, 0, 0];
+  const looks = (o: Partial<FormLooks>): FormLooks => ({ form: null, length: null, width: null, rod: null, ...o });
+  it("a strut: the barrel 20 mm across for 60 mm from a, the 8 mm rod on to b", () => {
+    const coil = coilSize({ diameter: 0.02, wire_diameter: null, turns: null }, 1);
+    const z = formSize("strut", coil, looks({ form: "strut", length: 0.06, rod: 0.008 }), false, 0.1);
+    const t = springTube(a, b, z);
+    near(t.points, [0, 0, 0, 0.06, 0, 0, 0.1, 0, 0], 1e-7);
+    near(t.radii, [0.01, 0.004]);
+    expect(t.band).toBeNull();
+    expect(z.from).toMatchObject({ length: "scene", rod: "scene" });
+  });
+  it("a strut's rule: its barrel half the rest length, its rod 0.4 of its diameter, never past b", () => {
+    const coil = coilSize({ diameter: 0.02, wire_diameter: null, turns: null }, 1);
+    const z = formSize("strut", coil, looks({ form: "strut" }), false, 0.1);
+    expect(z.length).toBeCloseTo(STRUT_BARREL_SHARE * 0.1, 15);
+    expect(z.rod).toBeCloseTo(ROD_OF_DIAMETER * 0.02, 15);
+    expect(z.from).toMatchObject({ length: "viewer", rod: "viewer" });
+    near(springTube(a, b, z).points, [0, 0, 0, 0.05, 0, 0, 0.1, 0, 0], 1e-7);
+    // a barrel longer than the ends' distance is the whole line
+    const long = formSize("strut", coil, looks({ form: "strut", length: 0.5 }), false, 0.1);
+    const t = springTube(a, b, long);
+    near(t.points, [0, 0, 0, 0.1, 0, 0], 1e-7);
+    near(t.radii, [0.01]);
+  });
+  it("a leaf: one band from a to b, 12 mm wide across the line, 1 mm thick", () => {
+    const coil = coilSize({ diameter: null, wire_diameter: 0.001, turns: null }, 1);
+    const z = formSize("leaf", coil, looks({ form: "leaf", width: 0.012 }), false);
+    const t = springTube(a, b, z);
+    near(t.points, [0, 0, 0, 0.1, 0, 0], 1e-7);
+    near(t.radii, [0.0005]);
+    expect(t.band!.half).toBeCloseTo(0.006, 15);
+    // square to the line (x): perp's choice, +y
+    near(t.band!.across, [0, 1, 0]);
+    // a leaf with no wire given: its width over LEAF_WIDTH_OF_THICKNESS thick
+    const rule = formSize("leaf", coilSize(null, 1), looks({ form: "leaf", width: 0.012 }), false);
+    expect(rule.thickness).toBeCloseTo(0.012 / LEAF_WIDTH_OF_THICKNESS, 15);
+    expect(rule.from.thickness).toBe("viewer");
+  });
+  it("a helical coil: the coil as before, the wire's radius each segment", () => {
+    const coilZ = coilSize({ diameter: 0.012, wire_diameter: 0.0012, turns: 8 }, 1);
+    const t = springTube(a, b, formSize("helical", coilZ, looks({}), false));
+    near(t.points, coil(a, b, helixRadius(coilZ), 8));
+    expect(t.radii.every((r) => r === 0.0006)).toBe(true);
+  });
+  it("names its form and its sizes, the scene's or the rule's", () => {
+    const fmt = (m: number): string => `${Number((m * 1000).toPrecision(3))} mm`;
+    const coilZ = coilSize({ diameter: 0.02, wire_diameter: null, turns: null }, 1);
+    expect(formLines(formSize("strut", coilZ, looks({ form: "strut", rod: 0.008 }), false, 0.1), fmt)).toEqual(["a strut: barrel 20 mm across (the scene's), 50 mm long (the rule's); rod 8 mm (the scene's)"]);
+    expect(formLines(formSize("helical", coilZ, looks({}), false), fmt)).toEqual([]);
+  });
+});
+
+describe("SPRING_FORM_SIZES is what each form's drawing reads (the viewer.md table's sizes)", () => {
+  const all: Record<string, number> = { diameter: 0.02, wire_diameter: 0.001, turns: 5, length: 0.06, width: 0.01, rod: 0.008 };
+  /** The tube of form `form` with every size given, `k` moved. */
+  const tube = (form: "helical" | "leaf" | "strut", moved: string | null): number[] => {
+    const v = (key: string): number => all[key]! * (key === moved ? 1.25 : 1);
+    const coil = coilSize({ diameter: v("diameter"), wire_diameter: v("wire_diameter"), turns: v("turns") }, 1);
+    const z = formSize(form, coil, { form, length: v("length"), width: v("width"), rod: v("rod") }, false, 0.1);
+    const t = springTube([0, 0, 0], [0.1, 0, 0], z);
+    return [...t.points, ...t.radii, t.band?.half ?? -1];
+  };
+  for (const [form, sizes] of Object.entries(SPRING_FORM_SIZES.points) as ["helical" | "leaf" | "strut", readonly string[]][]) {
+    it(`a ${form} between two points reads ${sizes.join(", ")} and nothing else`, () => {
+      const base = tube(form, null);
+      for (const k of Object.keys(all)) {
+        const moved = tube(form, k);
+        const same = moved.length === base.length && moved.every((x, i) => x === base[i]);
+        expect(same, `${form}: ${k} ${sizes.includes(k) ? "moves" : "does not move"} the drawing`).toBe(!sizes.includes(k));
+      }
+    });
+  }
+});
+
+describe("the server's answer with form=1 (ui/src/fixtures/forms.json, crates/viewer/tests/forms.rs)", () => {
+  const answer = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "forms.json"), "utf8"));
+  const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "e2e", "fixtures", "forms.json"), "utf8"));
+  it("decodes each spring's and joint spring's form as the scene gives it, and draws each as its form", async () => {
+    const { jointSpringsOf } = await import("./jointspring");
+    const byName = new Map<string, Record<string, unknown>>(scene.springs.map((x: Record<string, unknown>) => [x.name as string, x]));
+    const drawn: string[] = [];
+    for (const s of answer.springs as SpringInfo[]) {
+      const given = byName.get(s.name)!;
+      expect(formLooks(s), s.name).toEqual(formLooks(given));
+      drawn.push(`${s.name} ${drawnForm(formLooks(s), false, s.stiffness)}`);
+    }
+    for (const js of jointSpringsOf(answer)) {
+      expect(js.form, js.name).toEqual(formLooks(byName.get(js.name)!));
+      drawn.push(`${js.name} ${drawnForm(js.form, true, js.stiffness)}`);
+    }
+    expect(drawn.sort()).toEqual(["blade leaf", "clock spiral", "coil helical", "dashpot damper", "gas strut", "lift strut", "pull helical", "reed leaf"]);
   });
 });

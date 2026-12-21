@@ -55,7 +55,7 @@ import type { MarkParts } from "./eventframe";
 import { gridPlan } from "./grid";
 import { mouseButtons, type CameraAction, type CameraMove, type MouseScheme } from "./keys";
 import { chooseSegment, pickWinner, wireHit } from "./pick";
-import { coil, coilSize, endAt, helixRadius, nearestOnSegment, springEnds, type CoilSize } from "./spring";
+import { coilSize, drawnForm, endAt, formLooks, formSize, helixRadius, nearestOnSegment, springEnds, springTube, type CoilSize, type FormSize, type SpringTube } from "./spring";
 import { decodeDisplay, springLooks } from "./api";
 import { jointMarkShown, runnerShown, springMarkColour } from "./components";
 import { cordSnapPoints } from "./ruler";
@@ -63,7 +63,7 @@ import { couplingShape, crossedAxes, meshPoint, pitchRadii, sideAt, type Couplin
 import { pinAt, pinSizeOf, pointBAt, slotLine, slotLines, type PinInfo } from "./pin";
 import { screwHelix, screwRadius, screwSpoke, screwTurns, type ScrewInfo } from "./screw";
 import { jointMark, jointMarkRadius, jointOf, layMark, markInFrames, type JointInfo, type MarkInFrames } from "./coords";
-import { jointCoil, jointCoilSize, type JointSpringInfo } from "./jointspring";
+import { jointCoilSize, jointFormSize, jointSpringSegments, type JointSpringInfo } from "./jointspring";
 import { LAW_POINT_MIN_PX, LAW_POINT_SCENE_FRACTION, forceShare as lawForceShare, isOpen as lawIsOpen, lawAt, profileLines, type LawInfo } from "./law";
 import { forceEnds, forceGlyph, lineFrame, type ForceInfo } from "./forcelaw";
 import { stopDot, stopDrawn, stopShare, type StopInfo } from "./stop";
@@ -421,6 +421,9 @@ export class Viewer {
   // not drawn), and every coil's tube in one mesh, laid with the cords
   private springInfo: SpringInfo[] = [];
   private springCoil: CoilSize[] = [];
+  // each spring's drawn form and its sizes (rung AN.9, spring.ts formSize),
+  // fixed with its coil's
+  private springForm: FormSize[] = [];
   private springAt: ([V3, V3] | null)[] = [];
   private springVerts: number[] = [];
   private springMesh: THREE.Mesh | null = null;
@@ -585,7 +588,11 @@ export class Viewer {
   private stPeaks: (() => readonly number[]) | null = null;
   private stSeriesNames: readonly string[] | null = null;
   private jsInfo: JointSpringInfo[] = [];
+  // rung AN.9: each joint spring's drawing as line segments in its body's frame (two points
+  // each, jointspring.ts jointSpringSegments), its form's sizes beside it; `coil` placed at the
+  // frame shown, its points two a segment
   private jsShape: Float32Array[] = [];
+  private jsForm: FormSize[] = [];
   private jsNow: ({ coil: V3[]; centre: V3; colour: string } | null)[] = [];
   private jsVisible: boolean[] = [];
   private jsMarked: number | null = null;
@@ -1238,6 +1245,7 @@ export class Viewer {
     this.springVisible = [];
     this.springMarked = null;
     this.springCoil = [];
+    this.springForm = [];
     this.springAt = [];
     this.springVerts = [];
     for (const o of [this.twistMesh, this.twistLines]) {
@@ -1314,6 +1322,7 @@ export class Viewer {
     this.dropJointSpringLines();
     this.jsInfo = [];
     this.jsShape = [];
+    this.jsForm = [];
     this.jsNow = [];
     this.jsVisible = [];
     this.jsMarked = null;
@@ -1437,6 +1446,7 @@ export class Viewer {
     // now, so a refit over the run's stroke sizes it as the home view does
     if (this.springInfo.length) {
       this.springCoil = this.springInfo.map((sp) => coilSize(springLooks(sp), this.size));
+      this.shapeSprings();
       this.laySprings(this.current);
     }
     // a joint's mark likewise (rung AC.9: coords.ts jointMarkRadius)
@@ -2548,8 +2558,32 @@ export class Viewer {
     this.springVisible = list.map(() => true);
     this.springMarked = null;
     this.springCoil = list.map((s) => coilSize(springLooks(s), this.size));
+    this.shapeSprings();
     this.laySprings(this.current);
     this.needsRender = true;
+  }
+
+  /** Each spring's drawn form and sizes (rung AN.9, spring.ts formSize):
+   *  its form, or a coil; a strut's barrel by the rule from its rest
+   *  length at the lay, or its ends' distance at the scene's poses where
+   *  none is known, so the barrel keeps its length as the ends move. */
+  private shapeSprings(): void {
+    this.springForm = this.springInfo.map((s, k) => {
+      const looks = formLooks(s);
+      let hint = s.rest_length;
+      if (hint === null || !(hint > 0)) {
+        const e = springEnds(s, (i) => this.poseAt(null, i));
+        hint = e ? Math.hypot(e[1][0] - e[0][0], e[1][1] - e[0][1], e[1][2] - e[0][2]) : null;
+      }
+      return formSize(drawnForm(looks, false, s.stiffness), this.springCoil[k]!, looks, false, hint);
+    });
+  }
+
+  /** Spring `k`'s tube between its ends `e` (spring.ts springTube), or
+   *  null where it has no form laid yet. */
+  private springShape(k: number, e: [V3, V3]): SpringTube | null {
+    const z = this.springForm[k];
+    return z ? springTube(e[0], e[1], z) : null;
   }
 
   /** Every spring's coil at a frame (null: the scene's poses), each end
@@ -2578,13 +2612,16 @@ export class Viewer {
     this.springSegSpan = this.springInfo.map(() => [0, 0]);
     this.springSpan = this.springInfo.map(() => null);
     this.springAt.forEach((e, k) => {
-      const z = this.springCoil[k];
-      if (!e || !z) return;
-      const c = coil(e[0], e[1], helixRadius(z), z.turns);
+      const sh = e ? this.springShape(k, e) : null;
+      if (!e || !sh) return;
+      const c = sh.points;
       const own = this.springUse(k).colour!;
       const col = rgb(k === this.springMarked ? springMarkColour(this.palette, own) : own);
-      const wire = cordRadius(z.wire / 2, this.thickness);
-      this.springVerts[k] = t.addCable(c, col, wire);
+      // each segment at its own radius (rung AN.9: a strut's barrel and rod), the width control's
+      // factor on each; a leaf a band its width across
+      const radii = sh.radii.map((r) => cordRadius(r, this.thickness));
+      const cs = radii.map(() => col);
+      this.springVerts[k] = t.add(c, cs, cs, radii, radii, sh.band);
       this.springSpan[k] = this.springVerts[k]! > 0 ? t.spans[t.spans.length - 1]! : null;
       // its centre line for the hairline, a segment between each two points
       const segs = c.length / 3 - 1;
@@ -2605,7 +2642,7 @@ export class Viewer {
           this.springSegColour[6 * (m + q) + i] = col[i]!;
           this.springSegColour[6 * (m + q) + 3 + i] = col[i]!;
         }
-        this.springSegR[m + q] = wire;
+        this.springSegR[m + q] = radii[q] ?? 0;
       }
       this.springSegSpan[k] = [m, segs];
       m += segs;
@@ -3264,7 +3301,9 @@ export class Viewer {
   }
 
   private shapeJointSprings(): void {
-    this.jsShape = this.jsInfo.map((js) => jointCoil(js, jointCoilSize(js, this.size)));
+    // rung AN.9: each by its form (jointspring.ts jointSpringSegments), segments in its body's frame
+    this.jsForm = this.jsInfo.map((js) => jointFormSize(js, this.size));
+    this.jsShape = this.jsInfo.map((js, k) => jointSpringSegments(js, this.jsForm[k]!));
     this.layJointSprings(this.current);
   }
 
@@ -3336,7 +3375,7 @@ export class Viewer {
     this.jsNow.forEach((at, k) => {
       if (!at) return;
       const c = rgbOf(k === this.jsMarked ? springMarkColour(this.palette, at.colour) : at.colour);
-      for (let j = 1; j < at.coil.length; j++) {
+      for (let j = 1; j < at.coil.length; j += 2) {
         pos.push(...at.coil[j - 1]!, ...at.coil[j]!);
         col.push(...c, ...c);
       }
@@ -3345,7 +3384,7 @@ export class Viewer {
     const chosen = this.jsChosen === null ? null : (this.jsNow[this.jsChosen] ?? null);
     if (chosen) {
       const mp: number[] = [];
-      for (let j = 1; j < chosen.coil.length; j++) mp.push(...chosen.coil[j - 1]!, ...chosen.coil[j]!);
+      for (let j = 1; j < chosen.coil.length; j += 2) mp.push(...chosen.coil[j - 1]!, ...chosen.coil[j]!);
       const sel = cordMarks(this.palette, chosen.colour, "hairline").selection;
       this.jsMarkLines = this.couplingLine(mp, COUPLING_PX * COUPLING_MARK_WIDTHS, sel);
       this.jsMarkLines.userData.chosenAs = sel.chosen;
@@ -3389,7 +3428,7 @@ export class Viewer {
   /** The joint spring whose coil is nearest the pointer (pickLines' rule),
    *  picked in front of everything as drawn; its body its one end. */
   pickJointSpring(clientX: number, clientY: number): { jointSpring: number; depth: number; front: number; radius: number; offPx: number; radiusPx: number; ends: number[] } | null {
-    const lines = this.jsNow.map((at) => (at ? at.coil.slice(1).map((p, j) => [at.coil[j]!, p] as [V3, V3]) : null));
+    const lines = this.jsNow.map((at) => (at ? at.coil.filter((_, j) => j % 2 === 1).map((p, j) => [at.coil[2 * j]!, p] as [V3, V3]) : null));
     const hit = this.pickLines(lines, clientX, clientY);
     if (!hit) return null;
     const b = this.jsInfo[hit.k]!.body_index;
@@ -3399,9 +3438,10 @@ export class Viewer {
   /** For the tests (rung X.7): each joint spring as drawn at the frame
    *  shown: its centre (its joint's point placed by its body's pose), its
    *  coil's first point and point count (null: not drawn), its colour, its
-   *  coil's size; and the selected one's mark. */
+   *  coil's size, and (rung AN.9) its drawn form and its segments' points
+   *  (two a segment, in the world); and the selected one's mark. */
   jointSpringsDrawn(): {
-    springs: { name: string; centre: V3 | null; first: V3 | null; points: number; colour: string | null; diameter: number; wire: number; turns: number }[];
+    springs: { name: string; centre: V3 | null; first: V3 | null; points: number; colour: string | null; diameter: number; wire: number; turns: number; form: string | null; segments: V3[] }[];
     mark: { index: number; colour: string; opacity: number; chosen: string } | null;
   } {
     const mk = this.jsMarkLines;
@@ -3409,7 +3449,7 @@ export class Viewer {
       springs: this.jsInfo.map((js, k) => {
         const at = this.jsNow[k] ?? null;
         const size = jointCoilSize(js, this.size);
-        return { name: js.name, centre: at?.centre ?? null, first: at?.coil[0] ?? null, points: at?.coil.length ?? 0, colour: at ? (k === this.jsMarked ? springMarkColour(this.palette, at.colour) : at.colour) : null, diameter: size.diameter, wire: size.wire, turns: size.turns };
+        return { name: js.name, centre: at?.centre ?? null, first: at?.coil[0] ?? null, points: at?.coil.length ?? 0, colour: at ? (k === this.jsMarked ? springMarkColour(this.palette, at.colour) : at.colour) : null, diameter: size.diameter, wire: size.wire, turns: size.turns, form: this.jsForm[k]?.form ?? null, segments: at?.coil ?? [] };
       }),
       mark: mk && this.jsChosen !== null ? { index: this.jsChosen, colour: "#" + mk.material.color.getHexString(), opacity: mk.material.opacity, chosen: mk.userData.chosenAs as string } : null,
     };
@@ -5207,7 +5247,7 @@ export class Viewer {
    *  world, m), which the tests look for on screen; the coil as drawn
    *  (rung F.7: its sizes and where they came from, the wire's drawn
    *  radius, its centre line's points) and its hairline's segments. */
-  springsDrawn(): { name: string; ends: [V3, V3] | null; radius: number; meshRadius: number; middle: V3 | null; vertices: number; size: CoilSize | null; wireRadius: number; line: number[]; hairline: number }[] {
+  springsDrawn(): { name: string; ends: [V3, V3] | null; radius: number; meshRadius: number; middle: V3 | null; vertices: number; size: CoilSize | null; wireRadius: number; line: number[]; hairline: number; form: string | null; radii: number[]; band: number | null }[] {
     const hairBy = this.hairBySpring();
     return this.springInfo.map((s, k) => {
       const e = this.springAt[k] ?? null;
@@ -5215,12 +5255,18 @@ export class Viewer {
       const wireRadius = z ? cordRadius(z.wire / 2, this.thickness) : 0;
       let middle: V3 | null = null;
       let line: number[] = [];
-      if (e && z) {
-        const c = coil(e[0], e[1], helixRadius(z), z.turns);
+      // rung AN.9: its tube by its form, each segment's radius as drawn, a leaf's band half width
+      let radii: number[] = [];
+      let band: number | null = null;
+      const sh = e ? this.springShape(k, e) : null;
+      if (e && sh) {
+        const c = sh.points;
         line = Array.from(c);
         const n = c.length / 3;
         const i = Math.floor(n / 2);
-        middle = [c[3 * i]!, c[3 * i + 1]!, c[3 * i + 2]!];
+        middle = this.springForm[k]?.form === "helical" ? [c[3 * i]!, c[3 * i + 1]!, c[3 * i + 2]!] : [(e[0][0] + e[1][0]) / 2, (e[0][1] + e[1][1]) / 2, (e[0][2] + e[1][2]) / 2];
+        radii = sh.radii.map((r) => cordRadius(r, this.thickness));
+        band = sh.band?.half ?? null;
       }
       const radius = z ? helixRadius(z) + wireRadius : 0;
       // the largest distance from the axis of the tube's vertices as
@@ -5237,8 +5283,20 @@ export class Viewer {
           meshRadius = Math.max(meshRadius, Math.sqrt(Math.max(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] - along * along, 0)));
         }
       }
-      return { name: s.name, ends: e, radius, meshRadius, middle, vertices: this.springVerts[k] ?? 0, size: z, wireRadius, line, hairline: hairBy[k] ?? 0 };
+      return { name: s.name, ends: e, radius, meshRadius, middle, vertices: this.springVerts[k] ?? 0, size: z, wireRadius, line, hairline: hairBy[k] ?? 0, form: this.springForm[k]?.form ?? null, radii, band };
     });
+  }
+
+  /** Spring `k`'s drawn form and its sizes (rung AN.9, spring.ts
+   *  formSize), for the tooltip; null for none. */
+  springFormSize(k: number): FormSize | null {
+    return this.springForm[k] ?? null;
+  }
+
+  /** Joint spring `k`'s drawn form and its sizes (rung AN.9), for the
+   *  tooltip; null for none. */
+  jointSpringFormSize(k: number): FormSize | null {
+    return this.jsForm[k] ?? null;
   }
 
   /** Spring `k`'s coil as drawn (rung F.7: its sizes and where they came
@@ -5686,9 +5744,10 @@ export class Viewer {
       return rope && rope.points.length >= 6 ? { points: rope.points, r0: this.cordR0[c.index] ?? 0 } : null;
     }
     const e = this.springAt[c.index];
-    const z = this.springCoil[c.index];
-    if (!e || !z) return null;
-    return { points: coil(e[0], e[1], helixRadius(z), z.turns), r0: cordRadius(z.wire / 2, this.thickness) };
+    const sh = e ? this.springShape(c.index, e) : null;
+    if (!e || !sh) return null;
+    // its widest segment (rung AN.9: a strut's barrel), so the sleeve covers the whole tube
+    return { points: sh.points, r0: cordRadius(Math.max(...sh.radii), this.thickness) };
   }
 
   private layChosen(): void {

@@ -1266,8 +1266,14 @@ opened in it, and never changes the scene; the view does not move.
 | a cord's spans | `cords[]` | drawn | `draw` | cords | `diameter`, `width` |
 | a wrap node's sheave | `cords[].nodes[]` | drawn on a body with no mesh or shape | `draw` | sheaves and barrels | `radius`, `width` |
 | a drum node's barrel | `cords[].nodes[]` | drawn on a body with no mesh or shape | `draw` | sheaves and barrels | `radius`, `length` |
-| a spring's coil | `springs[]` | drawn | `draw` | springs | `diameter`, `wire_diameter`, `turns` |
-| a joint spring's coil | `springs[]` | drawn | `draw` | springs | `diameter`, `wire_diameter`, `turns` |
+| a spring's helical coil | `springs[]` | drawn | `draw`, `form` | springs | `diameter`, `wire_diameter`, `turns` |
+| a spring's leaf | `springs[]` | drawn | `draw`, `form` | springs | `width`, `wire_diameter` |
+| a spring's strut | `springs[]` | drawn | `draw`, `form` | springs | `diameter`, `rod`, `length` |
+| a joint spring's helical coil | `springs[]` | drawn | `draw`, `form` | springs | `diameter`, `wire_diameter`, `turns`, `length` |
+| a joint spring's spiral | `springs[]` | drawn | `draw`, `form` | springs | `diameter`, `wire_diameter`, `turns` |
+| a joint spring's leaf | `springs[]` | drawn | `draw`, `form` | springs | `length`, `width`, `wire_diameter` |
+| a joint spring's strut | `springs[]` | drawn | `draw`, `form` | springs | `diameter`, `rod`, `length` |
+| a joint spring's damper (stiffness 0, no form) | `springs[]` | drawn | `draw`, `form` | springs | `diameter`, `rod`, `length` |
 | a screw's thread | `joints[]` | drawn | `draw` | screws | `radius`, `diameter` |
 | a coupling's pitch circles | `couplings[]` | drawn on a body with no mesh or shape | `draw` | couplings | `pitch_radius_a`, `pitch_radius_b`, `face_width` |
 | a pin | `pins[]` | drawn | `draw` | pins and slots | `diameter` |
@@ -1278,8 +1284,24 @@ opened in it, and never changes the scene; the view does not move.
 | a stop's blocks | `stops[]` | drawn on a body with no mesh or shape | `draw` | stops | `depth` |
 | a contact's mark | `contacts[]` | drawn | `draw` | contacts | the rule's |
 
+A spring is drawn as the real spring, its `form`
+(`docs/scene-format.md`, `springs[].form`): a helical coil (between a
+spring's two ends, or about a joint spring's axis, centred on its point
+and `length` long along it whatever its `turns`); a flat spiral in the
+plane normal to a joint spring's axis, a clock spring, from its arbor (a
+quarter of its outer radius) out to `diameter`; a leaf, a blade `width`
+wide and `wire_diameter` thick, between a spring's ends or from a joint
+spring's point for its `length`; or a strut, a barrel of `diameter` and
+`length` and a thinner `rod`, the coil hidden. A joint spring of
+stiffness 0 with no form is drawn as its damper, a barrel and a rod.
+Each form reads only the sizes its row lists, and its tooltip names its
+form and says which sizes are the scene's and which the rule's.
+
 Where the scene leaves a size out, the viewer's rule sizes the symbol
-from the scene's own extent. A body itself is shown and hidden from its row in
+from the scene's own extent (a spring's form from its coil's diameter: a
+leaf five diameters long and half one wide, a barrel three diameters long
+on a joint or half the rest length between two points, a rod 0.4 of the
+barrel). A body itself is shown and hidden from its row in
 the Components view, not by `draw`; a load has no drawing yet.
 
 ### Settings and themes

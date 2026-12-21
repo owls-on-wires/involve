@@ -267,10 +267,10 @@ describe("the nodes asked with display=1 (rung AH.5)", () => {
     expect(refusesParam(new Error("x"), "display")).toBe(false);
   });
 
-  // rung AN.8: `draw=1` asked after it (symbols.ts)
+  // rung AN.8: `draw=1` asked after it (symbols.ts); rung AN.9: `form=1` after that (spring.ts)
   it("puts display=1 last, and leaves every other request as it was", () => {
     const every = nodesUrl("0/a", true, true, true, true, true, true, true, true, true);
-    expect(nodesUrl("0/a", true, true, true, true, true, true, true, true, true, true)).toBe(`${every}&display=1&draw=1`);
+    expect(nodesUrl("0/a", true, true, true, true, true, true, true, true, true, true)).toBe(`${every}&display=1&draw=1&form=1`);
     expect(nodesUrl("0/a", true, true, true, true, true, true, true, true, true, false)).toBe(every);
   });
 
@@ -286,14 +286,14 @@ describe("the nodes asked with display=1 (rung AH.5)", () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     expect(await getNodes("0/a", true, true, true, true, true, true, true, true, true, true)).toEqual(answer);
     const plain = nodesUrl("0/a", true, true, true, true, true, true, true, true, true).replace(/^\//, "");
-    expect(asked).toEqual([`${plain}&display=1&draw=1`, plain]);
+    expect(asked).toEqual([`${plain}&display=1&draw=1&form=1`, plain]);
     asked.length = 0;
     vi.stubGlobal("fetch", async (url: string) => {
       asked.push(url);
       return new Response(JSON.stringify(answer), { status: 200 });
     });
     await getNodes("0/a", true, true, true, true, true, true, true, true, true, true);
-    expect(asked).toEqual([`${plain}&display=1&draw=1`]);
+    expect(asked).toEqual([`${plain}&display=1&draw=1&form=1`]);
     // a refusal of another parameter (an old server's `springs`) is that
     // parameter's layer's: display kept, one refusal (spring.spec's count)
     asked.length = 0;
@@ -303,6 +303,6 @@ describe("the nodes asked with display=1 (rung AH.5)", () => {
     });
     await getNodes("0/a", true, true, true, true, true, true, true, true, true, true);
     expect(asked.filter((u) => /[?&]springs=/.test(u)).length).toBe(1);
-    expect(asked.every((u) => u.endsWith("&display=1&draw=1")), asked.join("\n")).toBe(true);
+    expect(asked.every((u) => u.endsWith("&display=1&draw=1&form=1")), asked.join("\n")).toBe(true);
   });
 });

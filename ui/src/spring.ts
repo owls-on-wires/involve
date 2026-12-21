@@ -259,3 +259,200 @@ export function formatStiffness(k: number): string {
   const [v, unit] = a >= 1e6 ? [k / 1e6, "MN/m"] : a >= 1e3 ? [k / 1e3, "kN/m"] : [k, "N/m"];
   return `${Number(v.toPrecision(3))} ${unit}`;
 }
+
+// ---- the real spring (rung AN.9, 2.0.0's item 4) ---------------------------------------
+//
+// A spring is drawn as the spring it is: the scene's `form` (`/api/nodes?
+// ...&form=1`, PROTOCOL.md "The springs' forms") is a helical coil (as
+// above), a flat spiral about a joint's axis (a clock spring: Chrono's
+// ChVisualShapeRotSpring), a leaf's blade, or a strut's barrel and rod (a gas
+// strut; Adams' spring-damper graphic), and a joint spring of stiffness 0
+// with no form, a pure damper, is drawn as its damper, a barrel and a rod.
+// Each form reads the sizes `SPRING_FORM_SIZES` lists and no other (the
+// viewer.md table, "What the scene controls", is written from that list and
+// spring.test.ts moves each size to see the shape move); where the scene
+// leaves one out, the rule's below sizes it, and the read-out says so.
+// The notes (.external/handoff/notes.md of rung AN.9) give the prior art.
+
+/** A spring's `form` as the scene gives it. */
+export type SpringForm = "helical" | "spiral" | "leaf" | "strut";
+/** What a spring is drawn as: its form, or a damper (a joint spring of
+ *  stiffness 0 with no form). */
+export type DrawnForm = SpringForm | "damper";
+
+/** The scene's form fields as the app reads them (`form=1`'s four), each
+ *  null where the scene gives none or the answer's value is not one the
+ *  app can draw. */
+export interface FormLooks {
+  form: SpringForm | null;
+  length: number | null;
+  width: number | null;
+  rod: number | null;
+}
+
+/** The sizes each form reads, on a joint spring and on a spring between
+ *  two points (a spiral and a damper are a joint spring's only): the one
+ *  list the viewer.md table and the geometry are held to. */
+export const SPRING_FORM_SIZES: {
+  joint: Record<DrawnForm, readonly string[]>;
+  points: Record<"helical" | "leaf" | "strut", readonly string[]>;
+} = {
+  joint: {
+    helical: ["diameter", "wire_diameter", "turns", "length"],
+    spiral: ["diameter", "wire_diameter", "turns"],
+    leaf: ["length", "width", "wire_diameter"],
+    strut: ["diameter", "rod", "length"],
+    damper: ["diameter", "rod", "length"],
+  },
+  points: {
+    helical: ["diameter", "wire_diameter", "turns"],
+    leaf: ["width", "wire_diameter"],
+    strut: ["diameter", "rod", "length"],
+  },
+};
+
+/** A spiral's inner end, on its arbor, as a share of its outer radius
+ *  (a clock spring's arbor is a quarter of its barrel, near enough). */
+export const SPIRAL_ARBOR_FRACTION = 0.25;
+/** Without the scene's `length`, a leaf on a joint is this many coil
+ *  diameters long (the coil's size: the scene's `diameter` or the rule's). */
+export const LEAF_OF_DIAMETER = 5;
+/** Without the scene's `width`, a leaf is this share of a coil diameter
+ *  wide. */
+export const LEAF_WIDTH_OF_DIAMETER = 0.5;
+/** Without the scene's `wire_diameter`, a leaf is its width over this
+ *  thick (a blade, not a bar). */
+export const LEAF_WIDTH_OF_THICKNESS = 10;
+/** Without the scene's `length`, a strut's or a damper's barrel on a joint
+ *  is this many of its diameters long. */
+export const STRUT_OF_DIAMETER = 3;
+/** Without the scene's `length`, a strut's barrel between two points is
+ *  this share of its rest length (of its ends' distance where none is
+ *  known), never longer than the ends' distance. */
+export const STRUT_BARREL_SHARE = 0.5;
+/** Without the scene's `rod`, the rod is this share of the barrel's
+ *  diameter (gas struts' catalogues: 15/6, 18/8, 22/10 mm). */
+export const ROD_OF_DIAMETER = 0.4;
+
+const FORMS: readonly SpringForm[] = ["helical", "spiral", "leaf", "strut"];
+
+/** An answer entry's form fields as the app reads them (`form=1`; a server
+ *  before rung AN.9 gives none: every field null, the coil drawn). */
+export function formLooks(e: { form?: unknown; length?: unknown; width?: unknown; rod?: unknown } | null | undefined): FormLooks {
+  const size = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
+  const f = e?.form;
+  return { form: FORMS.includes(f as SpringForm) ? (f as SpringForm) : null, length: size(e?.length), width: size(e?.width), rod: size(e?.rod) };
+}
+
+/** What a spring is drawn as: its form; with none, a damper on a joint
+ *  spring of stiffness 0 and a helical coil otherwise.  A spiral between
+ *  two points (which the reader refuses) is drawn as a coil. */
+export function drawnForm(looks: Pick<FormLooks, "form">, onJoint: boolean, stiffness: number): DrawnForm {
+  if (looks.form === null) return onJoint && stiffness === 0 ? "damper" : "helical";
+  if (looks.form === "spiral" && !onJoint) return "helical";
+  return looks.form;
+}
+
+/** A form's sizes as drawn (m) and where each came from: the coil's three
+ *  (spring.ts coilSize) and the form's own. */
+export interface FormSize {
+  form: DrawnForm;
+  coil: CoilSize;
+  /** The drawn length: a coil's along its axis (a joint's), a leaf's, a
+   *  barrel's; null where the form has none of its own. */
+  length: number | null;
+  /** A leaf's width and thickness (m), else null. */
+  width: number | null;
+  thickness: number | null;
+  /** A strut's or a damper's rod diameter (m), else null. */
+  rod: number | null;
+  from: { length: SizeFrom; width: SizeFrom; thickness: SizeFrom; rod: SizeFrom };
+}
+
+/** The sizes a spring of form `form` is drawn at: each the scene's where
+ *  `looks` gives it, the rule's above otherwise.  `coil` is the spring's
+ *  coil size (coilSize), `wireGiven` whether its wire is the scene's (a
+ *  leaf's thickness), `lengthHint` the rule's length for a strut between
+ *  two points (its rest length, or its ends' distance). */
+export function formSize(form: DrawnForm, coil: CoilSize, looks: FormLooks, onJoint: boolean, lengthHint: number | null = null): FormSize {
+  const out: FormSize = { form, coil, length: null, width: null, thickness: null, rod: null, from: { length: "viewer", width: "viewer", thickness: "viewer", rod: "viewer" } };
+  const take = (k: "length" | "width" | "rod", given: number | null, rule: number): number => {
+    out.from[k] = given !== null ? "scene" : "viewer";
+    return given ?? rule;
+  };
+  if (form === "helical" && onJoint) out.length = take("length", looks.length, jointCoilRuleLength(coil));
+  if (form === "leaf") {
+    if (onJoint) out.length = take("length", looks.length, LEAF_OF_DIAMETER * coil.diameter);
+    out.width = take("width", looks.width, LEAF_WIDTH_OF_DIAMETER * coil.diameter);
+    out.from.thickness = coil.from.wire;
+    out.thickness = coil.from.wire === "scene" ? coil.wire : out.width / LEAF_WIDTH_OF_THICKNESS;
+  }
+  if (form === "strut" || form === "damper") {
+    const rule = onJoint ? STRUT_OF_DIAMETER * coil.diameter : STRUT_BARREL_SHARE * (lengthHint !== null && lengthHint > 0 ? lengthHint : 0);
+    out.length = take("length", looks.length, rule);
+    out.rod = take("rod", looks.rod, ROD_OF_DIAMETER * coil.diameter);
+  }
+  return out;
+}
+
+/** A joint spring's coil length along its axis by the rule (rung X.7): its
+ *  turns two wires apart (jointspring.ts JOINT_COIL_PITCH_WIRES, the same
+ *  number, kept here so spring.ts imports nothing of jointspring.ts). */
+export function jointCoilRuleLength(size: Pick<CoilSize, "wire" | "turns">): number {
+  return size.turns * 2 * size.wire;
+}
+
+/** A spring between two points as its tube is drawn (viewer.ts lays it
+ *  with tube.ts `add`): the centre line's points (world, m), each segment's
+ *  radius (m, before the width control), and a leaf's band (its half width
+ *  and the direction it lies across), null for a round tube. */
+export interface SpringTube {
+  points: Float32Array;
+  radii: number[];
+  band: { half: number; across: V3 } | null;
+}
+
+/** The tube of a spring between `a` and `b` (world, m) drawn as `z`: a
+ *  helical coil (coil, the wire's radius each segment); a leaf, one
+ *  segment from a to b, a band `width` across (square to the line, the
+ *  coil's own first direction) and as thick as its `thickness`; a strut, a
+ *  barrel of radius diameter / 2 from a toward b for its length (never past
+ *  b), then the rod of radius rod / 2 on to b. */
+export function springTube(a: V3, b: V3, z: FormSize): SpringTube {
+  const d = sub(b, a);
+  const L = len(d);
+  if (z.form === "leaf" && L > 0 && isFinite(L)) {
+    const u = mul(d, 1 / L);
+    return { points: Float32Array.from([...a, ...b]), radii: [z.thickness! / 2], band: { half: z.width! / 2, across: perp(u) } };
+  }
+  if ((z.form === "strut" || z.form === "damper") && L > 0 && isFinite(L)) {
+    const u = mul(d, 1 / L);
+    const lb = Math.min(Math.max(z.length ?? 0, 0), L);
+    if (lb >= L) return { points: Float32Array.from([...a, ...b]), radii: [z.coil.diameter / 2], band: null };
+    if (!(lb > 0)) return { points: Float32Array.from([...a, ...b]), radii: [z.rod! / 2], band: null };
+    const m = add(a, mul(u, lb));
+    return { points: Float32Array.from([...a, ...m, ...b]), radii: [z.coil.diameter / 2, z.rod! / 2], band: null };
+  }
+  const c = coil(a, b, helixRadius(z.coil), z.coil.turns);
+  return { points: c, radii: new Array<number>(c.length / 3 - 1).fill(z.coil.wire / 2), band: null };
+}
+
+/** The tooltip's and the read-out's line for a form other than the coil:
+ *  what it is drawn as and its sizes, each named the scene's or the rule's
+ *  (the coil's own lines are coilLines'). */
+export function formLines(z: FormSize, fmtLength: (m: number) => string): string[] {
+  const whose = (w: SizeFrom): string => (w === "scene" ? "the scene's" : "the rule's");
+  switch (z.form) {
+    case "helical":
+      return z.length === null ? [] : [`a helical coil ${fmtLength(z.length)} long (${whose(z.from.length)})`];
+    case "spiral":
+      return [`a flat spiral ${fmtLength(z.coil.diameter)} across (${whose(z.coil.from.diameter)}), ${Number(z.coil.turns.toPrecision(3))} turns`];
+    case "leaf": {
+      const along = z.length === null ? "between its ends" : `${fmtLength(z.length)} long (${whose(z.from.length)})`;
+      return [`a leaf ${along}, ${fmtLength(z.width!)} wide (${whose(z.from.width)}), ${fmtLength(z.thickness!)} thick (${whose(z.from.thickness)})`];
+    }
+    case "strut":
+    case "damper":
+      return [`${z.form === "strut" ? "a strut" : "a damper"}: barrel ${fmtLength(z.coil.diameter)} across (${whose(z.coil.from.diameter)}), ${fmtLength(z.length ?? 0)} long (${whose(z.from.length)}); rod ${fmtLength(z.rod!)} (${whose(z.from.rod)})`];
+  }
+}

@@ -26,9 +26,15 @@
 // session, every element of its kind.  The switches are never written to
 // the scene.
 //
+// Rung AN.9 (2.0.0's item 4): a spring is drawn as the real spring, its
+// `form`, so its row is one a form (and a damper), each reading the sizes
+// spring.ts SPRING_FORM_SIZES lists, and changed by `form` as well as `draw`.
+//
 // `docs/viewer.md`'s "What the scene controls" table is these rows, in
 // their order: `symbols.test.ts` reads the page (`ui/README.md`'s "Using
 // the viewer" section, copied there) and fails on a cell that differs.
+
+import { SPRING_FORM_SIZES, type DrawnForm } from "./spring";
 
 /** One switch of the View's Symbols section: every element of its kind. */
 export type SymbolKind = "cords" | "sheaves" | "springs" | "screws" | "couplings" | "pins" | "laws" | "forces" | "stops" | "contacts";
@@ -55,14 +61,27 @@ export interface SymbolRow {
   sizes: readonly string[];
   /** The switch it answers to. */
   kind: SymbolKind;
+  /** The scene's fields that change it: `draw`, and a spring's `form`
+   *  (rung AN.9); left out, `draw` alone. */
+  changedBy?: readonly string[];
 }
+
+/** A spring's row: one a form it may be drawn as, on a joint or between
+ *  two points (rung AN.9), its sizes spring.ts SPRING_FORM_SIZES'. */
+const springRow = (id: string, element: string, sizes: readonly string[]): SymbolRow => ({ id, element, list: "springs[]", default: "drawn", sizes, kind: "springs", changedBy: ["draw", "form"] });
 
 export const SYMBOL_ROWS: readonly SymbolRow[] = [
   { id: "cord", element: "a cord's spans", list: "cords[]", default: "drawn", sizes: ["diameter", "width"], kind: "cords" },
   { id: "sheave", element: "a wrap node's sheave", list: "cords[].nodes[]", default: "meshless", sizes: ["radius", "width"], kind: "sheaves" },
   { id: "barrel", element: "a drum node's barrel", list: "cords[].nodes[]", default: "meshless", sizes: ["radius", "length"], kind: "sheaves" },
-  { id: "spring", element: "a spring's coil", list: "springs[]", default: "drawn", sizes: ["diameter", "wire_diameter", "turns"], kind: "springs" },
-  { id: "joint-spring", element: "a joint spring's coil", list: "springs[]", default: "drawn", sizes: ["diameter", "wire_diameter", "turns"], kind: "springs" },
+  springRow("spring", "a spring's helical coil", SPRING_FORM_SIZES.points.helical),
+  springRow("spring-leaf", "a spring's leaf", SPRING_FORM_SIZES.points.leaf),
+  springRow("spring-strut", "a spring's strut", SPRING_FORM_SIZES.points.strut),
+  springRow("joint-spring", "a joint spring's helical coil", SPRING_FORM_SIZES.joint.helical),
+  springRow("joint-spring-spiral", "a joint spring's spiral", SPRING_FORM_SIZES.joint.spiral),
+  springRow("joint-spring-leaf", "a joint spring's leaf", SPRING_FORM_SIZES.joint.leaf),
+  springRow("joint-spring-strut", "a joint spring's strut", SPRING_FORM_SIZES.joint.strut),
+  springRow("joint-spring-damper", "a joint spring's damper (stiffness 0, no form)", SPRING_FORM_SIZES.joint.damper),
   { id: "screw", element: "a screw's thread", list: "joints[]", default: "drawn", sizes: ["radius", "diameter"], kind: "screws" },
   { id: "coupling", element: "a coupling's pitch circles", list: "couplings[]", default: "meshless", sizes: ["pitch_radius_a", "pitch_radius_b", "face_width"], kind: "couplings" },
   { id: "pin", element: "a pin", list: "pins[]", default: "drawn", sizes: ["diameter"], kind: "pins" },
@@ -73,6 +92,13 @@ export const SYMBOL_ROWS: readonly SymbolRow[] = [
   { id: "stop", element: "a stop's blocks", list: "stops[]", default: "meshless", sizes: ["depth"], kind: "stops" },
   { id: "contact", element: "a contact's mark", list: "contacts[]", default: "drawn", sizes: [], kind: "contacts" },
 ];
+
+/** The row a spring drawn as `form` is drawn by (rung AN.9): `spring` or
+ *  `joint-spring` for a coil, the form's own row otherwise. */
+export function springRowId(onJoint: boolean, form: DrawnForm): string {
+  const base = onJoint ? "joint-spring" : "spring";
+  return form === "helical" ? base : `${base}-${form}`;
+}
 
 /** The switches in the View's Symbols section, in its order, with their
  *  labels. */

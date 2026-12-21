@@ -32,7 +32,7 @@
 
 import type { ElementReadout, ElementValue } from "./readout";
 import { coordinateUnit, fmtNumber, shownCoordinate } from "./readout";
-import { coilSize, helixRadius, type CoilSize, type V3 } from "./spring";
+import { coilSize, drawnForm, formLooks, formSize, helixRadius, SPIRAL_ARBOR_FRACTION, type CoilSize, type FormLooks, type FormSize, type V3 } from "./spring";
 import { perpOf } from "./screw";
 
 /** The joint a joint spring acts on: a driven body's is a hinge. */
@@ -54,6 +54,9 @@ export interface JointSpringInfo {
   wire_diameter: number | null;
   turns: number | null;
   color: string | null;
+  /** Its drawn form (rung AN.9, `form=1`; spring.ts FormLooks), each
+   *  field null where the scene gives none or the server does not say. */
+  form: FormLooks;
 }
 
 const v3 = (v: unknown): V3 | null => (Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Number.isFinite(x)) ? [v[0], v[1], v[2]] : null);
@@ -93,6 +96,7 @@ export function jointSpringsOf(j: unknown): JointSpringInfo[] {
       wire_diameter: posOrNull(e.wire_diameter),
       turns: posOrNull(e.turns),
       color: typeof e.color === "string" ? e.color : null,
+      form: formLooks(e),
     });
   }
   return out;
@@ -125,15 +129,16 @@ export function jointCoilLength(size: Pick<CoilSize, "wire" | "turns">): number 
 /** The coil's centre line in the body's frame (3 numbers a point):
  *  `size.turns` turns about the unit axis through `point`, centred on it,
  *  at the helix's radius (spring.ts helixRadius), POINTS_PER_TURN points a
- *  turn (spring.ts' count). */
-export function jointCoil(js: Pick<JointSpringInfo, "axis" | "point">, size: CoilSize, pointsPerTurn = 24): Float32Array {
+ *  turn (spring.ts' count), `length` long along the axis (rung AN.9: the
+ *  scene's drawn `length`; left out, jointCoilLength's two wires a turn). */
+export function jointCoil(js: Pick<JointSpringInfo, "axis" | "point">, size: CoilSize, pointsPerTurn = 24, length: number | null = null): Float32Array {
   const l = Math.hypot(js.axis[0], js.axis[1], js.axis[2]);
   const u: V3 = l > 0 ? [js.axis[0] / l, js.axis[1] / l, js.axis[2] / l] : [0, 0, 1];
   const e1 = perpOf(u);
   const e2: V3 = [u[1] * e1[2] - u[2] * e1[1], u[2] * e1[0] - u[0] * e1[2], u[0] * e1[1] - u[1] * e1[0]];
   const r = helixRadius(size);
   const turns = size.turns > 0 && Number.isFinite(size.turns) ? size.turns : 1;
-  const L = jointCoilLength({ wire: size.wire, turns });
+  const L = length !== null && length > 0 && Number.isFinite(length) ? length : jointCoilLength({ wire: size.wire, turns });
   const n = Math.max(2, Math.ceil(turns * pointsPerTurn));
   const out = new Float32Array(3 * (n + 1));
   for (let k = 0; k <= n; k++) {
@@ -143,6 +148,112 @@ export function jointCoil(js: Pick<JointSpringInfo, "axis" | "point">, size: Coi
     for (let c = 0; c < 3; c++) out[3 * k + c] = js.point[c]! + u[c]! * z + r * (e1[c]! * Math.cos(th) + e2[c]! * Math.sin(th));
   }
   return out;
+}
+
+// ---- the real spring (rung AN.9, 2.0.0's item 4; spring.ts' forms) -------------------
+
+/** What a joint spring is drawn as and at what sizes (spring.ts drawnForm
+ *  and formSize): its form, a damper where it has none and a stiffness of
+ *  0, a helical coil otherwise. */
+export function jointFormSize(js: Pick<JointSpringInfo, "diameter" | "wire_diameter" | "turns" | "stiffness" | "form">, sceneSize: number): FormSize {
+  const coil = jointCoilSize(js, sceneSize);
+  return formSize(drawnForm(js.form, true, js.stiffness), coil, js.form, true);
+}
+
+/** Points of a circle drawn as lines: this many a turn. */
+export const CIRCLE_POINTS = 24;
+/** A barrel's and a rod's generators (lines along the axis on the
+ *  cylinder), so the wireframe reads as a cylinder at any turn of the view. */
+export const STRUT_GENERATORS = 4;
+
+/** The spiral's centre line (3 numbers a point) in the plane normal to the
+ *  unit axis through `point`: from its arbor, SPIRAL_ARBOR_FRACTION of its
+ *  outer radius, out to the helix's radius (spring.ts helixRadius: the
+ *  outside of the wire at diameter / 2), `turns` turns, Archimedean. */
+export function jointSpiral(js: Pick<JointSpringInfo, "axis" | "point">, size: CoilSize, pointsPerTurn = 24): Float32Array {
+  const { e1, e2 } = frameOf(js.axis);
+  const rOut = helixRadius(size);
+  const rIn = SPIRAL_ARBOR_FRACTION * rOut;
+  const turns = size.turns > 0 && Number.isFinite(size.turns) ? size.turns : 1;
+  const n = Math.max(2, Math.ceil(turns * pointsPerTurn));
+  const out = new Float32Array(3 * (n + 1));
+  for (let k = 0; k <= n; k++) {
+    const s = k / n;
+    const th = 2 * Math.PI * turns * s;
+    const r = rIn + (rOut - rIn) * s;
+    for (let c = 0; c < 3; c++) out[3 * k + c] = js.point[c]! + r * (e1[c]! * Math.cos(th) + e2[c]! * Math.sin(th));
+  }
+  return out;
+}
+
+/** The unit axis and two unit vectors square to it and each other (e1
+ *  screw.ts perpOf's choice, e2 = axis x e1). */
+function frameOf(axis: V3): { u: V3; e1: V3; e2: V3 } {
+  const l = Math.hypot(axis[0], axis[1], axis[2]);
+  const u: V3 = l > 0 ? [axis[0] / l, axis[1] / l, axis[2] / l] : [0, 0, 1];
+  const e1 = perpOf(u);
+  const e2: V3 = [u[1] * e1[2] - u[2] * e1[1], u[2] * e1[0] - u[0] * e1[2], u[0] * e1[1] - u[1] * e1[0]];
+  return { u, e1, e2 };
+}
+
+/** A polyline's points as segments (two points each). */
+function segmentsOf(line: Float32Array): number[] {
+  const out: number[] = [];
+  for (let k = 3; k < line.length; k += 3) out.push(line[k - 3]!, line[k - 2]!, line[k - 1]!, line[k]!, line[k + 1]!, line[k + 2]!);
+  return out;
+}
+
+/** A cylinder's wireframe about the unit axis `u` (e1, e2 square to it):
+ *  radius `r` from `z0` to `z1` along it from `p`, a circle at each end and
+ *  STRUT_GENERATORS lines between them. */
+function cylinderSegments(p: V3, f: { u: V3; e1: V3; e2: V3 }, r: number, z0: number, z1: number): number[] {
+  const at = (z: number, th: number): V3 => [0, 1, 2].map((c) => p[c]! + f.u[c]! * z + r * (f.e1[c]! * Math.cos(th) + f.e2[c]! * Math.sin(th))) as V3;
+  const out: number[] = [];
+  for (const z of [z0, z1]) {
+    for (let k = 0; k < CIRCLE_POINTS; k++) out.push(...at(z, (2 * Math.PI * k) / CIRCLE_POINTS), ...at(z, (2 * Math.PI * (k + 1)) / CIRCLE_POINTS));
+  }
+  for (let g = 0; g < STRUT_GENERATORS; g++) {
+    const th = (2 * Math.PI * g) / STRUT_GENERATORS;
+    out.push(...at(z0, th), ...at(z1, th));
+  }
+  return out;
+}
+
+/** A joint spring as drawn, in its body's frame: line segments, six
+ *  numbers each (two points), by its form (spring.ts FormSize):
+ *  - helical: the coil about the axis, centred on its point, its length
+ *    the scene's or two wires a turn (jointCoil);
+ *  - spiral: the flat spiral in the plane normal to the axis (jointSpiral);
+ *  - leaf: a blade from the point along e1 (screw.ts perpOf of the axis)
+ *    for its length, its width along the axis, its thickness along e2: the
+ *    outline of its two faces and their four long edges' ends joined;
+ *  - strut, damper: a barrel of radius diameter / 2 along the axis centred
+ *    on the point for its length, and a rod of radius rod / 2 from the
+ *    barrel's +axis end out for half the barrel's length. */
+export function jointSpringSegments(js: Pick<JointSpringInfo, "axis" | "point">, z: FormSize): Float32Array {
+  const f = frameOf(js.axis);
+  const p = js.point;
+  if (z.form === "spiral") return Float32Array.from(segmentsOf(jointSpiral(js, z.coil)));
+  if (z.form === "leaf") {
+    const L = z.length!;
+    const w = z.width! / 2;
+    const t = z.thickness! / 2;
+    const at = (x: number, y: number, s: number): V3 => [0, 1, 2].map((c) => p[c]! + f.e1[c]! * x + f.u[c]! * y + f.e2[c]! * s) as V3;
+    const out: number[] = [];
+    for (const s of [-t, t]) {
+      const q = [at(0, -w, s), at(L, -w, s), at(L, w, s), at(0, w, s)];
+      for (let k = 0; k < 4; k++) out.push(...q[k]!, ...q[(k + 1) % 4]!);
+    }
+    for (const [x, y] of [[0, -w], [L, -w], [L, w], [0, w]] as const) out.push(...at(x, y, -t), ...at(x, y, t));
+    return Float32Array.from(out);
+  }
+  if (z.form === "strut" || z.form === "damper") {
+    const L = z.length!;
+    const out = cylinderSegments(p, f, z.coil.diameter / 2, -L / 2, L / 2);
+    out.push(...cylinderSegments(p, f, z.rod! / 2, L / 2, L));
+    return Float32Array.from(out);
+  }
+  return Float32Array.from(segmentsOf(jointCoil(js, z.coil, 24, z.length)));
 }
 
 // ---- the moment's colour ----------------------------------------------------------
@@ -206,6 +317,15 @@ export function jointSpringTip(
   return { name: js.name, lines };
 }
 
+/** What a joint spring is drawn as, in its row's title. */
+const FORM_WORDS: Record<string, string> = {
+  helical: "a coil about its axis",
+  spiral: "a flat spiral about its axis",
+  leaf: "a leaf from its pivot",
+  strut: "a strut along its axis",
+  damper: "a damper along its axis",
+};
+
 /** A joint spring's row in Springs: its stiffness beside its name, its
  *  joint, damping, rest and travel in its title. */
 export function jointSpringWords(js: JointSpringInfo): { detail: string; title: string } {
@@ -213,7 +333,7 @@ export function jointSpringWords(js: JointSpringInfo): { detail: string; title: 
   if (js.damping) parts.push(`c ${Number(js.damping.toPrecision(3))} ${js.joint === "hinge" ? "N m s/rad" : "N s/m"}`);
   parts.push(`rest ${qWords(js.joint, js.rest)}`);
   if (js.travel !== null) parts.push(`travel ${qWords(js.joint, js.travel)} either side of its rest`);
-  parts.push("drawn as a coil about its axis, coloured by its moment");
+  parts.push(`drawn as ${FORM_WORDS[drawnForm(js.form, true, js.stiffness)]}, coloured by its moment`);
   return { detail: stiffnessWords(js), title: `${js.name}: ${parts.join(", ")}` };
 }
 
