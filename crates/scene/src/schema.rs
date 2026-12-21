@@ -16,7 +16,7 @@
 //! takes (`crates/scene/tests/schema.rs`, `crates/involve/tests/schema.rs`).
 //! The forms the reader takes beyond a field's documented type - a switch
 //! read by its truth ([`TRUTH_READ`]), a falsy value read as the field left
-//! out ([`LEFT_OUT_AS`]), `true` as version 1 ([`VERSION_ALIASES`]) - the
+//! out ([`LEFT_OUT_AS`]) - the
 //! schema takes too (attempt 2 of the rung, after its verifier found
 //! attempt 1's schema refusing `"design_check": 1`, which `involve check`
 //! runs).
@@ -100,27 +100,27 @@ pub const RELATIONAL: &[(&str, &str, &str)] = &[
         "the angle between `axis_a` and `axis_b`",
     ),
     (
-        "scenario.contacts[].guide_b",
+        "contacts[].guide_b",
         "AXES_PARALLEL",
         "the angle between two guides' axes, on two bodies at the scene's pose",
     ),
     (
-        "scenario.contacts[].guide_b",
+        "contacts[].guide_b",
         "CLEARANCE",
         "the difference of two guides' radii",
     ),
     (
-        "tendons.pins[].point_a",
+        "pins[].point_a",
         "PIN_GAP",
         "the distance between two points on two bodies at the scene's pose",
     ),
     (
-        "tendons.pins[].point_b",
+        "pins[].point_b",
         "PIN_GAP",
         "the distance between two points on two bodies at the scene's pose",
     ),
     (
-        "tendons.slots[].point_a",
+        "slots[].point_a",
         "PIN_GAP",
         "the distance from a point to a line on another body at the scene's pose",
     ),
@@ -130,10 +130,10 @@ pub const RELATIONAL: &[(&str, &str, &str)] = &[
 /// `minItems`, the top `maxItems` (PINS bounds the pins and the slots
 /// together; each list alone is within it).
 pub const COUNTS: &[(&str, &str)] = &[
-    ("tendons.laws[].profile", "LAW_ROWS"),
-    ("tendons.forces[].table", "FORCE_TABLE_ROWS"),
-    ("tendons.pins", "PINS"),
-    ("tendons.slots", "PINS"),
+    ("laws[].profile", "LAW_ROWS"),
+    ("forces[].table", "FORCE_TABLE_ROWS"),
+    ("pins", "PINS"),
+    ("slots", "PINS"),
 ];
 
 /// The tables whose columns have different bounds: (the field, the limits
@@ -149,28 +149,19 @@ pub type Columns = (
 
 /// See [`Columns`].
 pub const COLUMNS: &[Columns] = &[
-    (
-        "cables[].pretension",
-        &["TENSION"],
-        &[&["LENGTH"], &["TENSION"]],
-    ),
     ("drives[].angle", &[], &[&["TABLE_TIME"], &["DRIVE_VALUE"]]),
     ("drives[].duty", &[], &[&["TABLE_TIME"], &["DUTY"]]),
     (
-        "scenario.loads[].force",
+        "loads[].force",
         &[],
         &[&["TABLE_TIME"], &["FORCE"], &["FORCE"], &["FORCE"]],
     ),
     (
-        "tendons.joints[].duty_cap",
+        "joints[].duty_cap",
         &[],
         &[&["DRIVE_VALUE"], &["DUTY_CAP"], &["DUTY_CAP"]],
     ),
-    (
-        "tendons.forces[].table",
-        &[],
-        &[&["LENGTH"], &["MAGNET_FORCE"]],
-    ),
+    ("forces[].table", &[], &[&["LENGTH"], &["MAGNET_FORCE"]]),
 ];
 
 /// The objects whose fields the reader closes (`validate::RULES`'
@@ -179,29 +170,29 @@ pub const COLUMNS: &[Columns] = &[
 /// field to each object of the every-field scene and holds the reader's
 /// verdict to this list.
 pub const CLOSED: &[&str] = &[
+    // the top level (rung AN.7: version 19's reader refuses a key it does not have, naming the
+    // field meant)
+    "",
     "bodies[]",
     "bodies[].shape",
     "bodies[].shape.offset",
-    "cables[]",
     "drives[]",
     "scenario",
-    "scenario.contacts[]",
+    "contacts[]",
+    "cords[]",
+    "cords[].nodes[]",
+    "cords[].nodes[].bears_on[]",
+    "cords[].nodes[].twist",
+    "cords[].nodes[].twist.bears_on[]",
+    "joints[]",
+    "joints[].pin",
+    "springs[]",
+    "couplings[]",
+    "pins[]",
+    "slots[]",
+    "laws[]",
+    "forces[]",
     "solver",
-    "tendons",
-    "tendons.cables[]",
-    "tendons.cables[].nodes[]",
-    "tendons.cables[].nodes[].bears_on[]",
-    "tendons.cables[].nodes[].twist",
-    "tendons.cables[].nodes[].twist.bears_on[]",
-    "tendons.joints[]",
-    "tendons.joints[].pin",
-    "tendons.springs[]",
-    "tendons.couplings[]",
-    "tendons.pins[]",
-    "tendons.slots[]",
-    "tendons.laws[]",
-    "tendons.forces[]",
-    "tendons.settings",
 ];
 
 /// The objects whose required fields depend on a discriminator: (the
@@ -258,7 +249,7 @@ pub const KINDED: &[Kinded] = &[
         &[("box", &["size"]), ("cylinder", &["radius", "length"])],
     ),
     (
-        "tendons.cables[].nodes[]",
+        "cords[].nodes[]",
         "type",
         &[
             // a twist on an `end` gives its cylinder; a runner's is its guide's
@@ -287,16 +278,7 @@ pub const DEPENDENT: &[(&str, &str, &[&str])] =
 /// reader holds to a boolean.  A test holds the list to the reader both
 /// ways: each listed field takes every probe form, and each boolean field
 /// not listed refuses a string.
-pub const TRUTH_READ: &[&str] = &[
-    "design_check",
-    "bodies[].wrap",
-    "cables[].particles",
-    "solver.lay_forces",
-    "solver.crease",
-    "solver.wrap",
-    "tendons.joints[].friction",
-    "tendons.settings.route_check",
-];
+pub const TRUTH_READ: &[&str] = &["design_check", "joints[].friction", "solver.route_check"];
 
 /// The values the reader reads as the field left out, beyond its type's
 /// own (`null` where the type words say `or null`): (the field, the values
@@ -313,41 +295,25 @@ pub const LEFT_OUT_AS: &[(&str, &[&str])] = &[
     ("bodies[].parent", &["null"]),
     ("bodies[].guides", &["null"]),
     ("bodies[].guides[].crest", &["false", "\"\"", "[]", "{}"]),
-    ("scenario.loads", &["null"]),
-    ("scenario.stops", &["null"]),
-    ("scenario.contacts", &["null"]),
+    ("loads", &["null"]),
+    ("stops", &["null"]),
+    ("contacts", &["null"]),
     // rung AN.4: the cords' list may be left out, and like every other list of the section a
     // null reads as left out
-    ("tendons.cables", &["null"]),
-    ("tendons.joints", &["null"]),
-    ("tendons.springs", &["null"]),
-    ("tendons.couplings", &["null"]),
-    ("tendons.pins", &["null"]),
-    ("tendons.slots", &["null"]),
-    ("tendons.laws", &["null"]),
-    ("tendons.forces", &["null"]),
-    (
-        "tendons.cables[].pretension",
-        &["null", "false", "\"\"", "{}"],
-    ),
-    (
-        "tendons.cables[].slack",
-        &["null", "false", "\"\"", "[]", "{}"],
-    ),
-    (
-        "tendons.joints[].drag",
-        &["null", "false", "\"\"", "[]", "{}"],
-    ),
-    (
-        "tendons.joints[].radius",
-        &["null", "false", "\"\"", "[]", "{}"],
-    ),
-    ("tendons.joints[].noback", &["false"]),
+    ("cords", &["null"]),
+    ("joints", &["null"]),
+    ("springs", &["null"]),
+    ("couplings", &["null"]),
+    ("pins", &["null"]),
+    ("slots", &["null"]),
+    ("laws", &["null"]),
+    ("forces", &["null"]),
+    ("cords[].pretension", &["null", "false", "\"\"", "{}"]),
+    ("cords[].slack", &["null", "false", "\"\"", "[]", "{}"]),
+    ("joints[].drag", &["null", "false", "\"\"", "[]", "{}"]),
+    ("joints[].radius", &["null", "false", "\"\"", "[]", "{}"]),
+    ("joints[].noback", &["false"]),
 ];
-
-/// The values the reader takes as a version beside [`crate::READ_VERSIONS`]:
-/// `true`, which `normalize::version` reads as 1 (Python's `True == 1`).
-pub const VERSION_ALIASES: &[&str] = &["true"];
 
 /// A column of a table's rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -984,16 +950,13 @@ fn field_schema(field: &Field) -> Result<Json, String> {
         }
         one
     };
-    // the version: one of the versions the reader takes, and its aliases
+    // the version: the one the input commands read (rung AN.7: every earlier one is refused
+    // by name, `involve migrate` its remedy)
     if field.path == "involve_scene" {
-        let mut versions: Vec<Json> = crate::READ_VERSIONS.iter().map(|v| Json::Int(*v)).collect();
-        versions.extend(
-            VERSION_ALIASES
-                .iter()
-                .map(|t| parsed(t))
-                .collect::<Result<Vec<_>, _>>()?,
-        );
-        schema = obj(vec![("enum", Json::Array(versions))]);
+        schema = obj(vec![(
+            "enum",
+            Json::Array(vec![Json::Int(crate::FORMAT_VERSION)]),
+        )]);
     }
     let mut description = describe(field);
     if TRUTH_READ.contains(&field.path) {
@@ -1234,16 +1197,7 @@ pub fn text(ref_fallback_deg: f64) -> Result<String, String> {
     };
     let mut out = dumps(&schema()?, &opts);
     out.push('\n');
-    Ok(out
-        .replace(format::REF_FALLBACK_DEG, &format!("{ref_fallback_deg:.1}"))
-        .replace(
-            format::DISPLAY_VERSION,
-            &crate::DISPLAY_SCENE_VERSION.to_string(),
-        )
-        .replace(
-            format::STRICT_VERSION,
-            &crate::STRICT_SCENE_VERSION.to_string(),
-        ))
+    Ok(format::filled(&out, ref_fallback_deg))
 }
 
 /// One place a value breaks its schema: the value's path

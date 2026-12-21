@@ -796,7 +796,11 @@ impl Scene {
     /// [`Scene::runnable`], the refusal's `found` read from `raw`, the
     /// document as given (an empty `cords` list is written as nothing, and
     /// the refusal says what the file said: `[]`).
-    fn runnable_as(&self, raw: &Json) -> Result<(), SceneError> {
+    ///
+    /// # Errors
+    ///
+    /// The scene has bodies alone.
+    pub fn runnable_as(&self, raw: &Json) -> Result<(), SceneError> {
         let Some(t) = &self.tendons else {
             return Ok(());
         };

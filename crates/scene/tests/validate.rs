@@ -405,11 +405,7 @@ fn the_structure_refused_by_name() {
         a.push(c);
     }
     let text = json::dumps(&d, &DumpOptions::compact());
-    refused_text(
-        &text,
-        "cords[1](tether).name",
-        "a name no other tendon cable has",
-    );
+    refused_text(&text, "cords[1](tether).name", "a name no other cord has");
 
     // a joint whose parent is missing, itself, or round a cycle
     refused(
@@ -908,16 +904,16 @@ fn a_runner_and_a_bears_on_are_refused_by_name() {
     let msg = refused_text(
         &on(r#"[{"cable": "strands", "node": 1}]"#),
         &format!("{item}.cable"),
-        "the name of another tendon cable of the scene (strings)",
+        "the name of another cord of the scene (strings)",
     );
     assert!(
-        msg.contains("found \"strands\", which no tendon cable is named"),
+        msg.contains("found \"strands\", which no cord is named"),
         "{msg}"
     );
     refused_text(
         &twist_on(r#"[{"cable": "strands", "node": 1}]"#),
         &format!("{twist_item}.cable"),
-        "the name of another tendon cable",
+        "the name of another cord",
     );
     let msg = refused_text(
         &on(r#"[{"cable": "strings", "node": 4}]"#),
@@ -3833,7 +3829,7 @@ fn each_joint_of_more_than_one_coordinate_is_read_and_refused_by_name() {
                 *at(d, &under(&path, &["density"])) = j("1000");
             }),
             &format!("bodies[{}]({name}).mass", path[1]),
-            "the tendon mode takes no mass from a mesh",
+            "the solver takes no mass from a mesh",
         );
     }
     // a field on a kind that does not have it

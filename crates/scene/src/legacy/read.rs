@@ -118,8 +118,8 @@ fn multi_masses(bodies: &[Body], at: &Path) -> Result<(), SceneError> {
             return Err(SceneError::missing(
                 &p.key("mass"),
                 format!(
-                    "a mass (kg): a {} body moves on its {} coordinates with it, and the tendon \
-                     mode takes no mass from a mesh",
+                    "a mass (kg): a {} body moves on its {} coordinates with it, and the solver \
+                     takes no mass from a mesh",
                     b.kind.name(),
                     b.kind.coordinates().len()
                 ),
@@ -716,7 +716,8 @@ fn scenario(v: &Json, path: Path) -> Result<Scenario, SceneError> {
 fn contacts(o: &Obj) -> Result<Vec<Contact>, SceneError> {
     let names: Vec<&str> = crate::format::FIELDS
         .iter()
-        .filter(|f| crate::format::section_of(f.path) == "scenario.contacts[]")
+        // the table is keyed by version 19's paths (rung AN.7)
+        .filter(|f| crate::format::section_of(f.path) == "contacts[]")
         .map(|f| crate::format::name_of(f.path))
         .collect();
     let out: Vec<Contact> = o

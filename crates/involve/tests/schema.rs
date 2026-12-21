@@ -8,12 +8,9 @@
 //! `involve schema`).  The loose scenes (`docs/examples/`, `tests/`, the fixtures)
 //! are the scene crate's `tests/schema.rs`.
 //!
-//! Until rung AN.7 the shipped schema describes versions 1 to 18 while the
-//! packed examples are version 19 (rung AN.6 rewrote every scene of the
-//! repository): what the schema takes here is each example's old written
-//! form (`Scene::legacy_doc`, the in-memory form the scene means in the old
-//! layout), and each member is held to say version 19.  AN.7 regenerates
-//! the schema for version 19 and must then validate the members themselves.
+//! Rung AN.7 regenerated the schema for version 19, so each member is held
+//! to it as packed (through AN.6 the schema described versions 1 to 18 and
+//! took each example's old written form, `Scene::legacy_doc`).
 
 #![allow(
     clippy::unwrap_used,
@@ -82,7 +79,7 @@ fn examples_asset(dir: &Path) -> PathBuf {
 }
 
 /// Every packed example's scene is taken by the reader and by the schema
-/// as the docs folder ships it (until rung AN.7, in its old written form).
+/// as the docs folder ships it, the member itself (rung AN.7).
 #[test]
 fn every_packed_example_validates_against_the_shipped_schema() {
     let text = std::fs::read_to_string(root().join("docs/scene.schema.json")).unwrap();
@@ -93,8 +90,7 @@ fn every_packed_example_validates_against_the_shipped_schema() {
     let mut failures = Vec::new();
     for p in &files {
         let c = Container::open(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
-        let scene = c
-            .scene()
+        c.scene()
             .unwrap_or_else(|e| panic!("{}: the reader refuses it: {e}", p.display()));
         let (name, bytes) = c.scene_members().unwrap().swap_remove(0);
         let member = loads(std::str::from_utf8(&bytes).unwrap())
@@ -104,11 +100,7 @@ fn every_packed_example_validates_against_the_shipped_schema() {
             "{}: {name}: not version 19",
             p.display()
         );
-        // rung AN.6: the shipped schema is still the old format's until AN.7
-        // regenerates it, so it validates the old written form the member
-        // means; AN.7 validates `member` itself
-        let doc = scene.legacy_doc();
-        if let Err(b) = validate(&schema, &doc) {
+        if let Err(b) = validate(&schema, &member) {
             failures.push(format!(
                 "{}: {}",
                 p.display(),

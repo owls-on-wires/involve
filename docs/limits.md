@@ -12,75 +12,75 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 
 | Name | Bounds | Fields |
 |---|---|---|
-| LENGTH | a coordinate >= -1000 and <= 1000 m (each component) | `bodies[].position`, `bodies[].com`, `bodies[].point`, `bodies[].joint_point`, `bodies[].shape.offset.position`, `cables[].points`, `cables[].pretension`, `scenario.loads[].point`, `tendons.cables[].nodes[].point`, `tendons.cables[].nodes[].pitch`, `tendons.cables[].nodes[].z`, `tendons.springs[].point_a`, `tendons.springs[].point_b`, `tendons.springs[].rest`, `tendons.springs[].rest_length`, `tendons.springs[].min_length`, `tendons.springs[].max_length`, `tendons.springs[].max_deflection`, `tendons.pins[].point_a`, `tendons.pins[].point_b`, `tendons.slots[].point_a`, `tendons.slots[].line_point`, `tendons.laws[].profile`, `tendons.laws[].point`, `tendons.forces[].point_a`, `tendons.forces[].point_b`, `tendons.forces[].table`, `tendons.forces[].rest_length` |
+| LENGTH | a coordinate >= -1000 and <= 1000 m (each component) | `bodies[].position`, `bodies[].com`, `bodies[].point`, `bodies[].shape.offset.position`, `cords[].nodes[].point`, `cords[].nodes[].pitch`, `cords[].nodes[].z`, `springs[].point_a`, `springs[].point_b`, `springs[].rest`, `springs[].rest_length`, `springs[].min_length`, `springs[].max_length`, `springs[].max_deflection`, `pins[].point_a`, `pins[].point_b`, `slots[].point_a`, `slots[].line_point`, `laws[].profile`, `laws[].point`, `forces[].point_a`, `forces[].point_b`, `forces[].table`, `forces[].rest_length`, `loads[].point` |
 | MASS | a mass >= 1e-6 and <= 10000 kg | `bodies[].mass` |
-| DENSITY | a density >= 1 and <= 1e5 kg/m^3 | `bodies[].density` |
+| DENSITY | a density >= 1 and <= 1e5 kg/m^3 | (see docs/scene-format.md) |
 | INERTIA | an inertia's diagonal >= 1e-15 and <= 10000 kg m^2 | `bodies[].inertia` |
 | INERTIA_OFF | an inertia's product >= -10000 and <= 10000 kg m^2 | `bodies[].inertia` |
-| DIRECTION | a direction's length >= 1e-6 and <= 1e6 | `bodies[].axis`, `bodies[].axis_a`, `bodies[].axis_b`, `tendons.cables[].nodes[].normal`, `tendons.cables[].nodes[].axis`, `tendons.cables[].nodes[].ref`, `tendons.pins[].axis`, `tendons.slots[].line_dir`, `tendons.slots[].axis` |
+| DIRECTION | a direction's length >= 1e-6 and <= 1e6 | `bodies[].axis`, `bodies[].axis_a`, `bodies[].axis_b`, `cords[].nodes[].normal`, `cords[].nodes[].axis`, `cords[].nodes[].ref`, `pins[].axis`, `slots[].line_dir`, `slots[].axis` |
 | QUATERNION | a quaternion's length >= 0.5 and <= 2 | `bodies[].quaternion`, `bodies[].shape.offset.quaternion` |
-| DIAMETER | a diameter >= 1e-6 and <= 0.1 m | `cables[].diameter`, `tendons.cables[].diameter`, `tendons.springs[].diameter`, `tendons.springs[].wire_diameter` |
-| EA | an axial stiffness EA >= 1e-3 and <= 1e9 N | `cables[].EA`, `tendons.cables[].EA` |
-| CORD_DENSITY | a cord's density >= 1 and <= 1e5 kg/m^3 | `cables[].density` |
-| DAMPING | a cord's damping >= 0 and <= 10 s | `tendons.cables[].damping` |
-| TENSION | a tension >= 0 and <= 1e7 N | `cables[].pretension`, `cables[].running_tension`, `solver.slack_tension`, `tendons.cables[].pretension` |
-| BREAK_LOAD | a breaking load > 0 and <= 1e7 N | `cables[].break_load`, `tendons.cables[].break_load`, `tendons.joints[].pin.break_load` |
-| SAFETY_FACTOR | a safety factor > 0 and <= 1000 | `cables[].safety_factor`, `tendons.cables[].safety_factor`, `tendons.joints[].pin.safety_factor` |
-| RADIUS | a radius >= 1e-6 and <= 1000 m | `tendons.cables[].min_bend_radius`, `tendons.cables[].nodes[].radius`, `tendons.joints[].pin_radius`, `tendons.joints[].pin.radius` |
-| TURNS | turns >= 0 and <= 10000 | `tendons.cables[].nodes[].turns`, `tendons.springs[].turns` |
-| WOUND | a wound angle >= 0 and <= 10000 rad | `tendons.cables[].nodes[].wound` |
-| ANGLE | an angle >= -10000 and <= 10000 rad | `tendons.cables[].nodes[].anchor`, `tendons.springs[].rest`, `tendons.springs[].max_deflection`, `tendons.laws[].profile` |
-| MU | a friction coefficient >= 0 and <= 100 | `friction`, `scenario.contacts[].mu`, `tendons.joints[].mu`, `tendons.laws[].mu` |
-| DRAG | a drag >= 0 and <= 1e6 N or N m | `tendons.joints[].drag` |
-| STEP | a step >= 1e-7 and <= 1 s | `solver.substep`, `solver.step`, `tendons.settings.step` |
+| DIAMETER | a diameter >= 1e-6 and <= 0.1 m | `cords[].diameter`, `springs[].diameter`, `springs[].wire_diameter` |
+| EA | an axial stiffness EA >= 1e-3 and <= 1e9 N | `cords[].EA` |
+| CORD_DENSITY | a cord's density >= 1 and <= 1e5 kg/m^3 | (see docs/scene-format.md) |
+| DAMPING | a cord's damping >= 0 and <= 10 s | `cords[].damping` |
+| TENSION | a tension >= 0 and <= 1e7 N | `cords[].pretension` |
+| BREAK_LOAD | a breaking load > 0 and <= 1e7 N | `cords[].break_load`, `joints[].pin.break_load` |
+| SAFETY_FACTOR | a safety factor > 0 and <= 1000 | `cords[].safety_factor`, `joints[].pin.safety_factor` |
+| RADIUS | a radius >= 1e-6 and <= 1000 m | `cords[].min_bend_radius`, `cords[].nodes[].radius`, `joints[].pin_radius`, `joints[].pin.radius` |
+| TURNS | turns >= 0 and <= 10000 | `cords[].nodes[].turns`, `springs[].turns` |
+| WOUND | a wound angle >= 0 and <= 10000 rad | `cords[].nodes[].wound` |
+| ANGLE | an angle >= -10000 and <= 10000 rad | `cords[].nodes[].anchor`, `springs[].rest`, `springs[].max_deflection`, `laws[].profile` |
+| MU | a friction coefficient >= 0 and <= 100 | `friction`, `joints[].mu`, `laws[].mu`, `contacts[].mu` |
+| DRAG | a drag >= 0 and <= 1e6 N or N m | `joints[].drag` |
+| STEP | a step >= 1e-7 and <= 1 s | `solver.step` |
 | DURATION | a duration > 0 and <= 3600 s | `scenario.duration` |
 | OUTPUT_RATE | an output rate > 0 and <= 1e6 frames/s | `scenario.output_rate` |
-| NEWTON_TOL | a Newton tolerance > 0 and <= 1000 N or N m | `solver.newton_tol`, `tendons.settings.newton_tol` |
-| ITERATIONS | an iteration count >= 1 and <= 1e6 | `solver.iterations`, `solver.newton_max`, `tendons.settings.newton_max` |
-| COUNT | a count >= 0 and <= 1e9 | `solver.friction_iterations`, `solver.lay_settle` |
-| TIME | a time >= 0 and <= 3600 s | `drives[].stall_window`, `solver.damping_until`, `tendons.settings.route_interval` |
-| SPACING | a spacing >= 1e-7 and <= 1 m | `bodies[].samples`, `solver.spacing` |
-| SMALL_LENGTH | a distance >= 0 and <= 1 m | `bodies[].sample_margin`, `bodies[].play`, `cables[].slack`, `solver.contact_margin`, `solver.penetration_target`, `solver.release_margin` |
+| NEWTON_TOL | a Newton tolerance > 0 and <= 1000 N or N m | `solver.newton_tol` |
+| ITERATIONS | an iteration count >= 1 and <= 1e6 | `solver.newton_max` |
+| COUNT | a count >= 0 and <= 1e9 | (see docs/scene-format.md) |
+| TIME | a time >= 0 and <= 3600 s | `drives[].stall_window`, `solver.route_interval` |
+| SPACING | a spacing >= 1e-7 and <= 1 m | (see docs/scene-format.md) |
+| SMALL_LENGTH | a distance >= 0 and <= 1 m | (see docs/scene-format.md) |
 | DEFLECTION | a mesh deflection >= 1e-9 and <= 0.01 m | `mesh_deflection` |
 | MIN_WALL | a wall thickness > 0 and <= 1 m | `min_wall` |
 | GRAVITY | gravity >= -1000 and <= 1000 m/s^2 (each component) | `scenario.gravity` |
-| FORCE | a force >= -1e7 and <= 1e7 N (each component) | `scenario.loads[].force`, `tendons.springs[].preload`, `tendons.forces[].preload` |
-| TABLE_TIME | a table's time >= -3600 and <= 3600 s | `drives[].angle`, `drives[].duty`, `scenario.loads[].force` |
-| DRIVE_VALUE | a drive's angle, position or speed >= -10000 and <= 10000 rad, m, rad/s or m/s | `drives[].angle`, `drives[].velocity`, `tendons.joints[].duty_cap` |
+| FORCE | a force >= -1e7 and <= 1e7 N (each component) | `springs[].preload`, `forces[].preload`, `loads[].force` |
+| TABLE_TIME | a table's time >= -3600 and <= 3600 s | `drives[].angle`, `drives[].duty`, `loads[].force` |
+| DRIVE_VALUE | a drive's angle, position or speed >= -10000 and <= 10000 rad, m, rad/s or m/s | `drives[].angle`, `drives[].velocity`, `joints[].duty_cap` |
 | DUTY | a duty >= -1 and <= 1 | `drives[].duty` |
 | TORQUE | a torque > 0 and <= 1e6 N m | `drives[].stall_torque`, `drives[].torque_limit` |
 | SPEED | a no-load speed > 0 and <= 1e5 rad/s | `drives[].noload_speed` |
 | CURRENT | a current >= 0 and <= 10000 A | `drives[].current.i0`, `drives[].current.i_stall`, `drives[].current.limit` |
 | FRACTION | a fraction > 0 and <= 1 | `drives[].stall_fraction` |
-| GUIDE | a guide's number >= -1000 and <= 1000 m, rad or a direction's component | `bodies[].guides[].point`, `bodies[].guides[].axis`, `bodies[].guides[].ref`, `bodies[].guides[].radius`, `bodies[].guides[].z0`, `bodies[].guides[].z1`, `bodies[].guides[].a0`, `bodies[].guides[].a1`, `bodies[].guides[].b0`, `bodies[].guides[].b1`, `bodies[].guides[].radius_major`, `bodies[].guides[].radius_minor`, `bodies[].guides[].groove_radius`, `bodies[].guides[].pitch`, `bodies[].guides[].hand`, `bodies[].guides[].phase`, `bodies[].guides[].extent`, `bodies[].guides[].crest`, `bodies[].guides[].crest_z0`, `bodies[].guides[].crest_z1`, `bodies[].guides[].normal`, `bodies[].guides[].radius_in`, `bodies[].guides[].radius_out`, `bodies[].guides[].u`, `bodies[].guides[].u0`, `bodies[].guides[].u1`, `bodies[].guides[].v0`, `bodies[].guides[].v1`, `bodies[].guides[].surface.point`, `bodies[].guides[].surface.normal`, `bodies[].guides[].surface.axis`, `bodies[].guides[].surface.radius`, `tendons.cables[].nodes[].twist.radius`, `tendons.cables[].nodes[].twist.axis`, `tendons.cables[].nodes[].twist.point` |
-| SLACK | a slack >= 0 and <= 1000 m | `tendons.cables[].slack` |
-| BEARING | a bearing radius >= 0 and <= 1000 m | `tendons.joints[].radius` |
-| DUTY_CAP | a duty cap >= 0 and <= 1000 | `tendons.joints[].duty_cap` |
-| DAMPING_RATE | a damping rate >= 0 and <= 1e6 1/s | `solver.damping` |
+| GUIDE | a guide's number >= -1000 and <= 1000 m, rad or a direction's component | `bodies[].guides[].point`, `bodies[].guides[].axis`, `bodies[].guides[].ref`, `bodies[].guides[].radius`, `bodies[].guides[].z0`, `bodies[].guides[].z1`, `bodies[].guides[].a0`, `bodies[].guides[].a1`, `bodies[].guides[].b0`, `bodies[].guides[].b1`, `bodies[].guides[].radius_major`, `bodies[].guides[].radius_minor`, `bodies[].guides[].groove_radius`, `bodies[].guides[].pitch`, `bodies[].guides[].hand`, `bodies[].guides[].phase`, `bodies[].guides[].extent`, `bodies[].guides[].crest`, `bodies[].guides[].crest_z0`, `bodies[].guides[].crest_z1`, `bodies[].guides[].normal`, `bodies[].guides[].radius_in`, `bodies[].guides[].radius_out`, `bodies[].guides[].u`, `bodies[].guides[].u0`, `bodies[].guides[].u1`, `bodies[].guides[].v0`, `bodies[].guides[].v1`, `bodies[].guides[].surface.point`, `bodies[].guides[].surface.normal`, `bodies[].guides[].surface.axis`, `bodies[].guides[].surface.radius`, `cords[].nodes[].twist.radius`, `cords[].nodes[].twist.axis`, `cords[].nodes[].twist.point` |
+| SLACK | a slack >= 0 and <= 1000 m | `cords[].slack` |
+| BEARING | a bearing radius >= 0 and <= 1000 m | `joints[].radius` |
+| DUTY_CAP | a duty cap >= 0 and <= 1000 | `joints[].duty_cap` |
+| DAMPING_RATE | a damping rate >= 0 and <= 1e6 1/s | (see docs/scene-format.md) |
 | CHAIN | a chain's depth (the parents above a body) >= 0 and <= 16 | `bodies[].parent` |
-| STIFFNESS | a spring's stiffness > 0 and <= 1e9 N/m | `tendons.springs[].stiffness`, `tendons.forces[].stiffness` |
-| SPRING_DAMPING | a spring's damping >= 0 and <= 1e6 N s/m | `tendons.springs[].damping`, `tendons.forces[].damping` |
-| TWIST_TURNS | a twist's turns >= -10000 and <= 10000 | `tendons.cables[].nodes[].twist.turns` |
-| STRETCH | a stretch (a length over its rest length) > 1 and <= 10 | `tendons.cables[].nodes[].twist.max_stretch` |
-| PITCH_RADIUS | a pitch radius >= 1e-4 and <= 1 m | `tendons.couplings[].pitch_radius_a`, `tendons.couplings[].pitch_radius_b` |
-| RATIO | a ratio's size (its sign free) >= 1e-4 and <= 10000 | `tendons.couplings[].ratio` |
-| BACKLASH | a backlash >= 0 and <= 1 rad or m | `tendons.couplings[].backlash` |
-| PIN_GAP | a pin's or a slot's gap at the scene's pose >= 0 and <= 1e-6 m | `tendons.pins[].point_a`, `tendons.pins[].point_b`, `tendons.slots[].point_a` |
-| PINS | a scene's loops (its pins and slots together) >= 0 and <= 4 | `tendons.pins`, `tendons.slots` |
+| STIFFNESS | a spring's stiffness > 0 and <= 1e9 N/m | `springs[].stiffness`, `forces[].stiffness` |
+| SPRING_DAMPING | a spring's damping >= 0 and <= 1e6 N s/m | `springs[].damping`, `forces[].damping` |
+| TWIST_TURNS | a twist's turns >= -10000 and <= 10000 | `cords[].nodes[].twist.turns` |
+| STRETCH | a stretch (a length over its rest length) > 1 and <= 10 | `cords[].nodes[].twist.max_stretch` |
+| PITCH_RADIUS | a pitch radius >= 1e-4 and <= 1 m | `couplings[].pitch_radius_a`, `couplings[].pitch_radius_b` |
+| RATIO | a ratio's size (its sign free) >= 1e-4 and <= 10000 | `couplings[].ratio` |
+| BACKLASH | a backlash >= 0 and <= 1 rad or m | `couplings[].backlash` |
+| PIN_GAP | a pin's or a slot's gap at the scene's pose >= 0 and <= 1e-6 m | `pins[].point_a`, `pins[].point_b`, `slots[].point_a` |
+| PINS | a scene's loops (its pins and slots together) >= 0 and <= 4 | `pins`, `slots` |
 | SCREW_PITCH | a screw's pitch >= 1e-5 and <= 1 m | `bodies[].pitch` |
-| FLANK_ANGLE | a thread's flank angle >= 0 and <= 1 rad | `tendons.joints[].flank_angle` |
-| JOINT_STIFFNESS | a joint spring's stiffness >= 0 and <= 1e9 N m/rad or N/m | `tendons.springs[].stiffness` |
-| JOINT_DAMPING | a joint spring's damping >= 0 and <= 1e6 N m s/rad or N s/m | `tendons.joints[].damping`, `tendons.springs[].damping` |
-| JOINT_PRELOAD | a joint spring's preload >= -1e7 and <= 1e7 N m or N | `tendons.springs[].preload` |
-| AXES_PARALLEL | the sine of the angle between a contact's pin and its bore, and the cosine of the angle between a universal's two axes >= 0 and <= 1e-12 | `bodies[].axis_b`, `scenario.contacts[].guide_b` |
-| CLEARANCE | a pin's clearance in its bore (the bore's radius less the pin's) > 1e-12 and <= 1000 m | `scenario.contacts[].guide_b` |
-| LAW_ROWS | a law's table's rows >= 2 and <= 1024 | `tendons.laws[].profile` |
-| MAGNET_FORCE | a magnet's force >= 0 and <= 1e5 N | `tendons.forces[].F0`, `tendons.forces[].table` |
-| MAGNET_GAP | a magnet's gap scale >= 1e-6 and <= 1 m | `tendons.forces[].g0` |
-| FORCE_TABLE_ROWS | a magnet's table's rows >= 2 and <= 1024 | `tendons.forces[].table` |
-| DISPLAY_LENGTH | a display length >= 1e-6 and <= 1000 m | `bodies[].shape.size`, `bodies[].shape.radius`, `bodies[].shape.length`, `scenario.stops[].depth`, `tendons.cables[].width`, `tendons.cables[].nodes[].width`, `tendons.cables[].nodes[].length`, `tendons.joints[].diameter`, `tendons.couplings[].face_width`, `tendons.pins[].diameter`, `tendons.slots[].diameter`, `tendons.forces[].size` |
-| TEETH | a tooth count >= 1 and <= 10000 | `tendons.couplings[].teeth_a`, `tendons.couplings[].teeth_b` |
-| STRICT | the rigid verdict (false 0, true 1) >= 0 and <= 1 | `tendons.settings.strict` |
+| FLANK_ANGLE | a thread's flank angle >= 0 and <= 1 rad | `joints[].flank_angle` |
+| JOINT_STIFFNESS | a joint spring's stiffness >= 0 and <= 1e9 N m/rad or N/m | `springs[].stiffness` |
+| JOINT_DAMPING | a joint spring's damping >= 0 and <= 1e6 N m s/rad or N s/m | `joints[].damping`, `springs[].damping` |
+| JOINT_PRELOAD | a joint spring's preload >= -1e7 and <= 1e7 N m or N | `springs[].preload` |
+| AXES_PARALLEL | the sine of the angle between a contact's pin and its bore, and the cosine of the angle between a universal's two axes >= 0 and <= 1e-12 | `bodies[].axis_b`, `contacts[].guide_b` |
+| CLEARANCE | a pin's clearance in its bore (the bore's radius less the pin's) > 1e-12 and <= 1000 m | `contacts[].guide_b` |
+| LAW_ROWS | a law's table's rows >= 2 and <= 1024 | `laws[].profile` |
+| MAGNET_FORCE | a magnet's force >= 0 and <= 1e5 N | `forces[].F0`, `forces[].table` |
+| MAGNET_GAP | a magnet's gap scale >= 1e-6 and <= 1 m | `forces[].g0` |
+| FORCE_TABLE_ROWS | a magnet's table's rows >= 2 and <= 1024 | `forces[].table` |
+| DISPLAY_LENGTH | a display length >= 1e-6 and <= 1000 m | `bodies[].shape.size`, `bodies[].shape.radius`, `bodies[].shape.length`, `cords[].width`, `cords[].nodes[].width`, `cords[].nodes[].length`, `joints[].diameter`, `couplings[].face_width`, `pins[].diameter`, `slots[].diameter`, `forces[].size`, `stops[].depth` |
+| TEETH | a tooth count >= 1 and <= 10000 | `couplings[].teeth_a`, `couplings[].teeth_b` |
+| STRICT | the rigid verdict (false 0, true 1) >= 0 and <= 1 | `solver.strict` |
 
 ## scene_rules
 
@@ -142,13 +142,13 @@ Involve export's bounds.  Each key is an object: `value`, `unit` (empty for a co
 
 ## solver
 
-The tendon mode's numerical constants.  Each key is an object: `value`, `unit` (empty for a count or a ratio), `what` and `source` (the constant in the code).
+The model's numerical constants.  Each key is an object: `value`, `unit` (empty for a count or a ratio), `what` and `source` (the constant in the code).
 
 | Key | Value | Unit | What |
 |---|---|---|---|
-| `step_default` | 0.0001 | s | the step when `tendons.settings.step` is left out |
-| `newton_tol_default` | 1e-08 | N or N m | the residual a step is accepted at when `tendons.settings.newton_tol` is left out |
-| `newton_max_default` | 30 |  | Newton iterations before a step is halved, when `tendons.settings.newton_max` is left out |
+| `step_default` | 0.0001 | s | the step when `solver.step` is left out |
+| `newton_tol_default` | 1e-08 | N or N m | the residual a step is accepted at when `solver.newton_tol` is left out |
+| `newton_max_default` | 30 |  | Newton iterations before a step is halved, when `solver.newton_max` is left out |
 | `halvings` | 8 |  | how often a step may be halved before the run stops ("the step does not converge at h = H s: its worst row is the K row of E, residual R, not at float64's floor (Q times it)"; exit 1) |
 | `floor_ulps` | 4.0 |  | at the smallest step (or at any step where a taut cord's damping is at least the step, a taut segment's tension or an engaged stop's, contact's, pin's or slot's gap row resolves no finer than newton_tol), a residual within this many times one double's reach of every quantity it depends on (the unknowns, the body positions) is accepted |
 | `tangent_tol` | 1e-13 | m | the tangent points' iteration has converged when none moved by more than this |

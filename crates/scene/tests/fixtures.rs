@@ -822,12 +822,12 @@ fn misspelled_tendon_fields_are_refused_by_name() {
     refused(
         rename(&["cords", "0"], "slack", "slak"),
         "cords[0](tether).slak",
-        "one of tendon cable's fields: name, EA, diameter",
+        "one of cord's fields: name, EA, diameter",
     );
     refused(
         |d| *at(d, &["cords", "0", "brake_load"]) = j("50"),
         "cords[0](tether).brake_load",
-        "a field the format's tendon cable does not have",
+        "a field the format's cord does not have",
     );
     refused(
         |d| *at(d, &["cords", "0", "nodes", "1", "tpye"]) = j("\"end\""),
@@ -842,7 +842,7 @@ fn misspelled_tendon_fields_are_refused_by_name() {
     refused(
         |d| *at(d, &["joints"]) = j(r#"[{"body": "B", "mu": 0.2, "dragg": 1}]"#),
         "joints[0](B).dragg",
-        "one of tendon joint's fields: body, parent",
+        "one of joint entry's fields: body, parent",
     );
     refused(
         rename(&["solver"], "step", "stepp"),

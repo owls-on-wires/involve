@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Writes docs/scene-format.md from the scene crate's own tables, and
+# Writes docs/scene-format.md from the scene crate's own tables,
+# docs/migrating.md from `involve migrate`'s (crates/scene/src/migrate.rs), and
 # docs/scene.schema.json, the same tables as a JSON Schema (what `involve
 # schema` prints, crates/scene/src/schema.rs):
 # the fields, their types and defaults (crates/scene/src/format.rs and the
@@ -16,6 +17,8 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$here"
 INVOLVE_WRITE_DOCS=1 cargo test -q -p involve --test docs the_scene_format_reference_is_what_the_code_writes
+# where each field of versions 1 to 18 went, from `involve migrate`'s own tables (rung AN.7)
+INVOLVE_WRITE_DOCS=1 cargo test -q -p involve --test docs the_migration_page_is_what_the_code_writes
 # the same tables as a JSON Schema, what `involve schema` prints
 INVOLVE_WRITE_DOCS=1 cargo test -q -p involve --test docs the_scene_schema_is_what_the_code_writes
 INVOLVE_WRITE_DOCS=1 cargo test -q -p involve --test docs the_limits_reference_is_what_the_code_writes
@@ -26,4 +29,4 @@ INVOLVE_WRITE_DOCS=1 cargo test -q -p involve --test limits a_key_once_printed_i
 INVOLVE_WRITE_DOCS=1 cargo test -q -p involve --test docs the_viewer_page_is_ui_readmes_using_the_viewer
 INVOLVE_WRITE_DOCS=1 cargo test -q -p involve --test docs the_protocol_page_is_ui_protocol_md
 INVOLVE_WRITE_DOCS=1 cargo test -q -p involve --test docs the_cli_page_is_what_the_binary_writes
-echo "docs/scene-format.md, docs/scene.schema.json, docs/limits.md, docs/viewer.md, docs/protocol.md, docs/cli.md and tests/limits_keys.txt written"
+echo "docs/scene-format.md, docs/migrating.md, docs/scene.schema.json, docs/limits.md, docs/viewer.md, docs/protocol.md, docs/cli.md and tests/limits_keys.txt written"

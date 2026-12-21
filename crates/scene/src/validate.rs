@@ -580,56 +580,54 @@ pub const GUIDE: Limit = lim(
 /// lists them (`crate::format::reference`); each is refused by name, and
 /// each refusal has its test (this crate's `tests/`, the V.3 record).
 pub const RULES: &[&str] = &[
-    // the versions in words are crate::read_versions_words()'s (rung E.3 raised them to 4, F.3 to 5,
-    // J.1 to 6, K.2 to 7, U.2 to 8, W.2 to 9, X.2 to 10, Y.2 to 11, Z.2 to 12, AA.2 to 13, AB.2
-    // to 14, AC.2 to 15, AD.2 to 16, AH.3 to 17, AI.3 to 18); a test below holds this line to it,
-    // so a version added to READ_VERSIONS fails it here
-    "the file is one JSON object whose `involve_scene` is 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, \
-     13, 14, 15, 16, 17 or 18;",
+    // rung AN.7: the one version the input commands read, crate::FORMAT_VERSION and the last
+    // earlier one; `format`'s test `the_versions_in_words_are_the_readers` holds this line to them
+    "the file is one JSON object whose `involve_scene` is 19 (a scene of versions 1 to 18 is \
+     refused by name, `involve migrate` rewriting it);",
     "every number is finite: NaN, Infinity and numbers past 1.8e308 (`1e999`) are refused \
      where they stand, anywhere in the document;",
     "a number field holds a number (not a string or a boolean), an integer field an integer \
      (or a float with no fraction), a vector three numbers, a quaternion four;",
-    "`bodies[]`, `cables[]`, `drives[]`, `scenario` (and its contacts), `solver` and \
-     `tendons` (the section, its cables, their nodes, its joints and their pins, its springs, its couplings, its pins, its slots, its laws, its force laws and \
-     its settings) hold only the fields this page \
-     lists for them (any other is refused, naming the fields they have); elsewhere a field \
-     the format does not read is kept as written and not read;",
-    "there is at least one body, and the bodies' names are unique, as are the cables' (each \
-     list), the tendon joints' bodies (one entry a body), the springs' names, the \
+    "the document's top level, `bodies[]`, `drives[]`, `cords[]` and their nodes, `joints[]` \
+     and their pins, `springs[]`, `couplings[]`, `pins[]`, `slots[]`, `laws[]`, `forces[]`, \
+     `contacts[]`, `scenario` and `solver` hold only the fields this page lists for them \
+     (any other is refused, naming the fields they have, or the one meant); elsewhere a \
+     field the format does not read is kept as written and not read;",
+    "there is at least one body, and the bodies' names are unique, as are the cords', the \
+     joint entries' bodies (one entry a body), the springs' names, the \
      couplings' names, the names of the pins and the slots (one list), the laws' names and \
      the force laws' names;",
     "every body a node, a joint (`body` and `parent`), a drive, a load or a stop names is a \
      body of the scene, and a stop's `face_a` and `face_b` are `face` guides of its bodies;",
     "a body's `parent` is another body of the scene, and its chain of parents ends at the \
      world (no body is its own parent, directly or round a cycle) within CHAIN;",
-    // rung X.2 (1.14.0): the screw; rung AC.2 (1.19.0): the cylindrical joint, and the tendon
-    // mode's free body
+    // rung X.2 (1.14.0): the screw; rung AC.2 (1.19.0): the cylindrical joint, and the free body
     "a `slide`, `hinge`, `driven`, `screw` or `cylindrical` body has an `axis`;",
     // rung AC.2 (1.19.0): the joints of more than one coordinate
     "a `ball` body has a `point`, and a `universal` body a `point`, an `axis_a` and an `axis_b`, \
      the two axes across each other at the scene's pose (the cosine of the angle between them, \
      made unit, within AXES_PARALLEL's bound); no other kind has a `point`, an `axis_a` or an \
-     `axis_b`, and neither a ball nor a universal an `axis`; a `ball`, `cylindrical` or \
-     `universal` body is in a scene with a `tendons` section, and there, each of them and each \
-     `free` body gives its `mass` and its `inertia`, and a `free` body has no `parent`;",
+     `axis_b`, and neither a ball nor a universal an `axis`; a `ball`, `cylindrical`, \
+     `universal` or `free` body gives its `mass` and its `inertia`, and a `free` body has no \
+     `parent`;",
     "a drive on a `cylindrical` body names the coordinate it drives, `on` \"turn\" or \
      \"travel\", and one on a `universal` body `on` \"a\" or \"b\"; no drive on any other \
-     kind gives `on`, and none is on a `ball`, nor on a `free` body in a scene with a \
-     `tendons` section;",
+     kind gives `on`, and none is on a `ball` or a `free` body;",
     "a `screw` body has a `pitch` > 0 and a `hand`, \"right\" or \"left\", and no other kind \
-     has either; a screw's `tendons.joints[]` entry that gives `mu` gives the thread's mean \
+     has either; a screw's `joints[]` entry that gives `mu` gives the thread's mean \
      `radius` > 0, and only a screw's gives `flank_angle`; a coupling's body is not a screw;",
-    "a scene with a `tendons` section has `solver.mode` \"tendon\", and a scene whose \
-     `solver.mode` is \"tendon\" has the section; its `cables` may be empty or left out, \
-     and a scene with no cable has a drive or another element (a joint entry, a \
-     spring, a coupling, a pin, a slot, a law, a force law, a stop, a contact or a load);",
-    "a tendon cable's route has at least two nodes, an `end` or a `drum` at each end and \
+    // rung AN.7: the reader takes bodies alone; `run`, `check` and `pack` refuse them
+    // (`Scene::runnable`)
+    "`cords` may be empty or left out; a scene the input commands (`run`, `check`, `pack`) \
+     are given has a cord, a drive or another element (a joint entry, a spring, a coupling, \
+     a pin, a slot, a law, a force law, a stop, a contact or a load): bodies alone are \
+     refused at `cords`, having nothing to run;",
+    "a cord's route has at least two nodes, an `end` or a `drum` at each end and \
      `via`, `wrap` or `runner` nodes between; `EA`, `diameter` and a wrap's or drum's `radius` are \
      > 0; it is laid at a `pretension` or with `slack`, not both, and a pretension given per \
      segment has one tension for each segment;",
     // rung AB.2 (1.18.0): a belt
-    "a `closed` tendon cable has at least two nodes, each a `via` or a `wrap` (no `end`, \
+    "a `closed` cord has at least two nodes, each a `via` or a `wrap` (no `end`, \
      `drum` or `runner`, no `twist` and no `bears_on`, and named by no other cord's \
      `bears_on`), one segment for each node, and gives a `pretension` or a `slack` (`\"slack\": \
      0` for a belt laid at its route's length); a node's `teeth` is given on a `wrap` only;",
@@ -644,7 +642,7 @@ pub const RULES: &[&str] = &[
      `end`; its `guide` is the one guide of its own body with that name, and a `cylinder`; a \
      `guide` or a node's `bears_on` is given on a runner only;",
     "a `bears_on` (a runner's, or a twist's) names, by `cable` and `node` (its index from 0), \
-     a `via` or a `wrap` of another tendon cable on the body of the node it is given on, each \
+     a `via` or a `wrap` of another cord on the body of the node it is given on, each \
      such node once;",
     "a spring's `stiffness` is > 0 and its `damping` >= 0; it is laid at a `preload` or at a \
      `rest_length` > 0, not both, its ends apart at the lay and a `preload` < k times its \
@@ -707,13 +705,13 @@ pub const RULES: &[&str] = &[
      `damping` is given and > 0; a bumper's `stiffness` is > 0 (held to STIFFNESS) and its \
      `damping` >= 0 (both dampings held to SPRING_DAMPING), and it is laid at a `preload` \
      >= 0 (held to FORCE) or at a `rest_length` > 0 (held to LENGTH), not both;",
-    "a `color` (a body's, a tendon cable's, a spring's; a coupling's, a `wrap`'s or a \
+    "a `color` (a body's, a cord's, a spring's; a coupling's, a `wrap`'s or a \
      `drum`'s, a force law's, a stop's, a contact's) is a string `\"#rrggbb\"`: a `#` and six \
      hexadecimal digits;",
     // rung AH.3 (1.23.0)
     "a display field is read by no solver and no output, and by the design check only to \
      warn where a solver field contradicts it; it is given or left out, never null: each \
-     length (a coupling's `face_width`, a `wrap`'s or a tendon cable's `width`, a `drum`'s \
+     length (a coupling's `face_width`, a `wrap`'s or a cord's `width`, a `drum`'s \
      `length`, a pin's, a slot's or a screw's joint's `diameter`, a stop's `depth`, a force \
      law's `size`) is held to DISPLAY_LENGTH and a coupling's `teeth_a` and `teeth_b`, whole \
      numbers, to TEETH; a node's `width` is a `wrap`'s only, its `length` a `drum`'s only and \
@@ -736,8 +734,10 @@ pub const RULES: &[&str] = &[
     "a scene with guides gives `mesh_deflection` > 0; a guide's `kind` is one of the seven, \
      its axis or normal is not zero, and its own geometry holds (a helix's `groove_radius` \
      between 0 and `radius`, `pitch` > 0, `extent` in (0, pi]; a rim's surface wider than its \
-     hole and not along it);",
-    "a particle cable's route has at least two points.",
+     hole and not along it).",
+    // (rung AN.7: "a particle cable's route has at least two points" left with the particle
+    // solver's `cables`, which version 19 does not have; the reader of versions 1 to 18 keeps
+    // the rule)
 ];
 
 /// Every bound, for the record and the tests: (the name a message uses,
@@ -1691,7 +1691,7 @@ impl Scene {
             return Err(SceneError::new(
                 &tp.key("cables").item(i, Some(n)).key("name"),
                 format!("{n:?}, the name of an earlier cable"),
-                "a name no other tendon cable has (events and the viewer name cables)",
+                "a name no other cord has (events and the viewer name cords)",
                 format!(
                     "rename this cable or the earlier {n:?}, and what names it (bears_on, events)"
                 ),

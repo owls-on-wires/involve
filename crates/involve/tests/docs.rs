@@ -3,7 +3,9 @@
 //!
 //! - `docs/scene-format.md` is what `involve_scene::format::reference`
 //!   writes from the scene crate's own tables, byte for byte
-//!   (`INVOLVE_WRITE_DOCS=1` rewrites it: `tools/gen_format_docs.sh`);
+//!   (`INVOLVE_WRITE_DOCS=1` rewrites it: `tools/gen_format_docs.sh`), and
+//!   (rung AN.7) `docs/migrating.md` what `involve_scene::migrate::page`
+//!   writes;
 //! - the format's defaults for the step are the solver's constants;
 //! - each scene 1.27.0 shipped as `examples/*.iscene`, a smoke scene
 //!   packed by this binary (`involve pack`), runs, and gives the smoke
@@ -71,6 +73,27 @@ fn the_scene_format_reference_is_what_the_code_writes() {
     assert!(
         have == want,
         "{} is not what crates/scene/src/format.rs writes: run tools/gen_format_docs.sh",
+        p.display()
+    );
+}
+
+/// Rung AN.7: `docs/migrating.md`, the one page that names the layout of
+/// versions 1 to 18, is what `involve_scene::migrate::page` writes from
+/// `involve migrate`'s own tables, byte for byte (`INVOLVE_WRITE_DOCS=1`
+/// rewrites it: `tools/gen_format_docs.sh`).
+#[test]
+fn the_migration_page_is_what_the_code_writes() {
+    let p = root().join("docs/migrating.md");
+    let want = involve_scene::migrate::page();
+    if std::env::var_os("INVOLVE_WRITE_DOCS").is_some() {
+        std::fs::write(&p, &want).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+        println!("wrote {}", p.display());
+        return;
+    }
+    let have = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    assert!(
+        have == want,
+        "{} is not what crates/scene/src/migrate.rs writes: run tools/gen_format_docs.sh",
         p.display()
     );
 }
@@ -160,16 +183,13 @@ fn the_scene_schema_is_what_the_code_writes() {
 #[test]
 fn the_step_defaults_are_the_solvers() {
     let want = [
+        ("solver.step", format!("{:e}", involve_geom::consts::STEP)),
         (
-            "tendons.settings.step",
-            format!("{:e}", involve_geom::consts::STEP),
-        ),
-        (
-            "tendons.settings.newton_tol",
+            "solver.newton_tol",
             format!("{:e}", involve_geom::consts::NEWTON_TOL),
         ),
         (
-            "tendons.settings.newton_max",
+            "solver.newton_max",
             involve_geom::consts::NEWTON_MAX.to_string(),
         ),
     ];

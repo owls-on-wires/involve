@@ -257,7 +257,7 @@ const CASES: &[Case] = &[
     // stay (a cord on the frame and its anchor, both fixed to the world) and the two bodies with
     // it, so the version-19 scene's spring is the one element to take off
     Case {
-        what: "a tendon scene of bodies alone, no cable, drive or element",
+        what: "a scene of bodies alone, no cord, drive or element",
         base: SWING,
         edits: &[("springs", None)],
         expected: "a cord, a drive or another element",
@@ -358,7 +358,16 @@ fn each_rule_no_mutation_reaches_is_refused_with_an_adjustment_and_in_the_corpus
     let mut by_rule = 0;
     for c in CASES {
         let t = text(c);
-        let r = Scene::parse(&t, None).and_then(|s| s.validate().map(|()| s));
+        // read as an input command reads it (rung AN.7: bodies alone are read, and `run`, `check`
+        // and `pack` refuse them, `Scene::parse_input`); a base of an earlier version as the
+        // reader of a run's scene reads it
+        let current = json::loads(&t).is_ok_and(|d| involve_scene::migrate::is_current(&d));
+        let r = if current {
+            Scene::parse_input(&t, None, "s.json")
+        } else {
+            Scene::parse(&t, None)
+        }
+        .and_then(|s| s.validate().map(|()| s));
         let Err(e) = r else {
             wrong.push(format!("{}: read", c.what));
             continue;

@@ -628,9 +628,13 @@ fn scene_formats_bounds_are_the_same_numbers() {
         n += 1;
     }
     let Json::Object(kv) = bounds else { panic!() };
+    // (rung AN.7: the page lists the bounds a field of version 19 or a rule names; `involve
+    // limits` keeps the particle solver's too, a key once printed never dropped)
     assert_eq!(
         n,
-        kv.len(),
+        kv.iter()
+            .filter(|(k, _)| involve_scene::format::named(k))
+            .count(),
         "docs/scene-format.md's Bounds table has {n} rows"
     );
     println!("docs/scene-format.md: {n} bounds, the same numbers");

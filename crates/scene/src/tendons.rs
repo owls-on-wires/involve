@@ -1023,6 +1023,17 @@ pub struct TendonSettings {
 /// fields: the table is the one `docs/scene-format.md` is written from,
 /// so what is refused is what the page does not list.
 fn listed(o: &Obj, section: &str, what: &str) -> Result<(), SceneError> {
+    // the table is keyed by version 19's paths (rung AN.7); this reader names the old ones,
+    // and the old section's own fields are version 19's element lists by their old names
+    if section == "tendons" {
+        let names: Vec<&str> = crate::migrate::ELEMENTS
+            .iter()
+            .map(|(_, old)| *old)
+            .chain(["settings"])
+            .collect();
+        return unlisted(o.kv, &o.path, &names, what);
+    }
+    let section = crate::migrate::rename_path(section);
     let names: Vec<&str> = FIELDS
         .iter()
         .filter(|f| section_of(f.path) == section)
@@ -1781,9 +1792,9 @@ fn bears_on_resolved(cables: &[TendonCable], paths: &[Path]) -> Result<(), Scene
                             .collect();
                         return Err(SceneError::new(
                             &ip.key("cable"),
-                            format!("{:?}, which no tendon cable is named", b.cable),
+                            format!("{:?}, which no cord is named", b.cable),
                             format!(
-                                "the name of another tendon cable of the scene ({})",
+                                "the name of another cord of the scene ({})",
                                 if names.is_empty() {
                                     "it has none".to_string()
                                 } else {
@@ -1791,10 +1802,10 @@ fn bears_on_resolved(cables: &[TendonCable], paths: &[Path]) -> Result<(), Scene
                                 }
                             ),
                             if names.is_empty() {
-                                format!("add a tendon cable named {:?} to bear on", b.cable)
+                                format!("add a cord named {:?} to bear on", b.cable)
                             } else {
                                 format!(
-                                    "set `cable` to one of {}, or add a tendon cable named {:?}",
+                                    "set `cable` to one of {}, or add a cord named {:?}",
                                     names.join(", "),
                                     b.cable
                                 )
@@ -1911,8 +1922,8 @@ fn open_bearing(other: &TendonCable, ip: &Path) -> Result<(), SceneError> {
     reason = "each refusal with its adjustment (rung AK.9): the rules read in order, one place"
 )]
 fn cable(v: &Json, path: Path, bodies: &[Body]) -> Result<TendonCable, SceneError> {
-    let o = Obj::of(v, path, "a tendon cable {name, EA, diameter, nodes, ...}")?;
-    listed(&o, "tendons.cables[]", "tendon cable")?;
+    let o = Obj::of(v, path, "a cord {name, EA, diameter, nodes, ...}")?;
+    listed(&o, "tendons.cables[]", "cord")?;
     let name = o.string("name")?;
     // a belt (rung AB.2, 1.18.0): read before the route, whose rules it changes
     let closed = o.bool_or("closed", false)?;
@@ -2046,7 +2057,7 @@ fn joint(v: &Json, path: Path, all: &[Body]) -> Result<TendonJoint, SceneError> 
     let names: Vec<&str> = all.iter().map(|b| b.name.as_str()).collect();
     let bodies = names.as_slice();
     let o = Obj::of(v, path, "a joint {body, parent, mu, ...}")?;
-    listed(&o, "tendons.joints[]", "tendon joint")?;
+    listed(&o, "tendons.joints[]", "joint entry")?;
     let known = |key: &str, x: Option<&Json>| match x {
         Some(Json::Str(b)) if bodies.contains(&b.as_str()) => Ok(b.clone()),
         Some(x) => Err(
@@ -2196,10 +2207,10 @@ fn joint_damping(o: &Obj, body: &str, kind: Option<Kind>) -> Result<Option<f64>,
                 kind.map_or("?", Kind::name)
             ),
             "no damping: a ball's turn only (the body's `kind` \"ball\"); a hinge's or a \
-             slide's damper is a joint spring's (`tendons.springs[]` with `joint`)",
+             slide's damper is a joint spring's (`springs[]` with `joint`)",
             format!(
                 "remove `damping`, and damp body {body}'s joint with a spring in \
-                 `tendons.springs[]` that names it in `joint`"
+                 `springs[]` that names it in `joint`"
             ),
         ));
     }
@@ -2798,7 +2809,7 @@ fn coupling(
             ),
             "a body whose joint is on body_a's parent (both on the world, or both on one body): \
              a coupling across a moving carrier, a planetary train's, is not one ratio between \
-             two coordinates (Willis's row has three), and the tendon mode has none",
+             two coordinates (Willis's row has three), and the solver has none",
             format!(
                 "name in `body_b` a body whose `parent` is {}, or move {:?} onto that parent",
                 a.parent
@@ -3814,7 +3825,7 @@ pub fn parse_tendons(
     // with at least one cable", which made a mechanism with no cord carry a slack stay between two
     // fixed bodies); a scene with nothing but bodies is refused by the scene's reader, which sees
     // the drives and the scenario's elements too (`Scene::from_doc`'s `cordless`)
-    let listed_cables = o.list("cables", "tendon cables")?;
+    let listed_cables = o.list("cables", "cords")?;
     let paths: Vec<Path> = listed_cables.iter().map(|(p, _)| p.clone()).collect();
     let cables: Vec<TendonCable> = listed_cables
         .into_iter()
@@ -3888,9 +3899,9 @@ pub fn parse_tendons(
             let s = Obj::of(
                 s,
                 o.at("settings"),
-                "the tendon settings {step, newton_tol, ...}",
+                "the solver settings {step, newton_tol, ...}",
             )?;
-            listed(&s, "tendons.settings", "tendon settings")?;
+            listed(&s, "tendons.settings", "solver settings")?;
             TendonSettings {
                 // float(st.get("step", STEP)) ...: absent the named default, null refused
                 step: s.f64_strict("step")?,
