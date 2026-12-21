@@ -1824,14 +1824,6 @@ fn run_into(
             }
         }
     }
-    if sc.tendons.is_none() {
-        let _ = writeln!(
-            err,
-            "involve run: {scene} has no tendons section: the particle solver is phase R.P (not ported); \
-             the Python engine runs it"
-        );
-        return EXIT_DATA;
-    }
     let mut mon = match involve_monitors::RouteMonitor::new(sc) {
         Ok(m) => m,
         Err(e) => {
@@ -2280,19 +2272,6 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     if let Err(msg) = address_within_limit(&sc, &meshes, true) {
         let _ = writeln!(err, "involve check: {scene}: {msg}");
         return EXIT_REFUSED;
-    }
-    // rung AK.11: a scene with no cords lays nothing; said, and not an error (the start
-    // checks are a particle scene's own, which `--lay` does not ask for)
-    if lay && sc.tendons.is_none() {
-        // rung AK.12: the picture is written still, its three views empty, so a
-        // status of 0 always means the file is there
-        if let Some(file) = &svg
-            && let Err(code) = lay::write_svg(&lay::Lay::default(), &scene, file, err)
-        {
-            return code;
-        }
-        let _ = write!(out, "{}", lay::untendoned(&scene, json));
-        return 0;
     }
     // on stdout, or on stderr beside the start checks' line under --json (and under --lay,
     // whose stdout is the lay)

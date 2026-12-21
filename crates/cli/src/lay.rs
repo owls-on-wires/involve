@@ -2,7 +2,7 @@
 //! laid scene as text, so an agent, or anyone without a browser, inspects
 //! where the cords go before a run.
 //!
-//! **What is printed.**  Each cord's nodes (in `tendons.cables` order, then
+//! **What is printed.**  Each cord's nodes (in `cords` order, then
 //! route order) with their world places, each segment's length, rest length
 //! and tension, and each contact's gap, all at the lay: the coordinates a
 //! run starts from, before its first step.
@@ -18,11 +18,11 @@
 //! its polyline: an end's or a via's point; a wrap's in-tangent point,
 //! marker and out-tangent point; a drum's take-off.  The viewer's lay
 //! (`involve_viewer::lay::laid`) is that polyline; `crates/involve/tests/
-//! lay.rs` holds both equalities for every docs example with tendons.
+//! lay.rs` holds both equalities for every docs example with a cord.
 //!
 //! **The springs** (rung AM.17, 1.27.0's item 9): each point spring
-//! (`tendons.springs[]` with two ends) and each force law
-//! (`tendons.forces[]`: a magnet, a damper, a bumper), in the model's
+//! (`springs[]` with two ends) and each force law
+//! (`forces[]`: a magnet, a damper, a bumper), in the model's
 //! order, which is `tendon.npz`'s `meta.springs` then `meta.forces`: its two
 //! ends in the world (the same evaluation's poses at its points, as the
 //! solver's own `spring_ends` reads them), its length, its rest length (a
@@ -48,13 +48,15 @@ use involve_scene::Scene;
 use involve_scene::json::{DumpOptions, Json, dumps};
 
 /// The keys `--json`'s document writes, at every level: the document's,
-/// a cable's, a node's, a segment's and a contact's.  The help names
+/// a cord's, a node's, a segment's and a contact's.  The help names
 /// each (a unit test holds it to [`crate::help::CHECK`]).
-/// Rung AM.17 added `springs`, `kind` and `bodies` (a spring's), at the end,
-/// none renamed.
-pub const KEYS: [&str; 18] = [
-    "scene", "tendons", "cables", "contacts", "name", "closed", "nodes", "segments", "body",
-    "type", "places", "length", "rest", "tension", "gap", "springs", "kind", "bodies",
+/// Rung AM.17 added `springs`, `kind` and `bodies` (a spring's), at the end.
+/// Rung AN.7 (2.0.0, format 2.0) renamed `cables` to `cords`, the scene's
+/// own list, and dropped `tendons` (true for every scene of version 19,
+/// which always has the model's lists).
+pub const KEYS: [&str; 17] = [
+    "scene", "cords", "contacts", "name", "closed", "nodes", "segments", "body", "type", "places",
+    "length", "rest", "tension", "gap", "springs", "kind", "bodies",
 ];
 
 /// One node at the lay.
@@ -148,9 +150,9 @@ pub struct Spring {
 /// The scene at the lay.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Lay {
-    /// The cords, in `tendons.cables` order.
+    /// The cords, in `cords` order.
     pub cords: Vec<Cord>,
-    /// The contacts, in `scenario.contacts` order.
+    /// The contacts, in `contacts` order.
     pub contacts: Vec<Contact>,
     /// The point springs, then the force laws, each in the scene's order
     /// (rung AM.17).
@@ -167,9 +169,8 @@ fn places(geom: &NodeGeom, w: &involve_geom::route::NodeWorld) -> Vec<V3> {
     }
 }
 
-/// The scene laid as `involve run` lays it (module doc); the tendon
-/// mode's refusal when it cannot be.  A scene with no `tendons` section is
-/// the caller's to say so of.
+/// The scene laid as `involve run` lays it (module doc); the model's
+/// refusal when it cannot be.
 ///
 /// # Errors
 ///
@@ -325,7 +326,7 @@ fn options() -> DumpOptions {
 }
 
 impl Lay {
-    /// `--json`'s document: `scene`, `tendons` (true), `cables` (each
+    /// `--json`'s document: `scene`, `cords` (each
     /// `name`, `closed`, `nodes` (each `body`, `type`, `places`) and
     /// `segments` (each `length`, `rest`, `tension`)), `contacts` (each
     /// `name`, `gap`) and `springs` (rung AM.17: each `name`, `kind`,
@@ -334,7 +335,7 @@ impl Lay {
     /// every float in its shortest form that reads back to the same number.
     #[must_use]
     pub fn json(&self, scene: &str) -> String {
-        let cables = self
+        let cords = self
             .cords
             .iter()
             .map(|c| {
@@ -407,8 +408,7 @@ impl Lay {
             .collect();
         let doc = obj(vec![
             ("scene", Json::Str(scene.to_string())),
-            ("tendons", Json::Bool(true)),
-            ("cables", Json::Array(cables)),
+            ("cords", Json::Array(cords)),
             ("contacts", Json::Array(contacts)),
             ("springs", Json::Array(springs)),
         ]);
@@ -775,7 +775,7 @@ impl Lay {
     ///
     /// Each view is a group whose `transform` flips y and places it, so its
     /// points are written in world metres as they are: a `<polyline>` a
-    /// cord (`data-cord`, its index in `cables`) whose points are its
+    /// cord (`data-cord`, its index in `cords`) whose points are its
     /// places' (across, up) coordinates in the digits `--lay --json`
     /// writes; a circle the unit `<circle>` under the `matrix` that maps it
     /// onto the projected circle (`data-cord`, `data-node`), or the
@@ -1003,7 +1003,7 @@ fn spring(s: &mut String, i: usize, sp: &Spring, (h, v): (usize, usize)) {
 }
 
 /// `--lay` once the start checks pass: the lay on `out` (a table, or
-/// under `json` the document) and 0, or the tendon mode's refusal on `err`
+/// under `json` the document) and 0, or the model's refusal on `err`
 /// with `involve run`'s status for it (65 the scene, 1 a lay that fails
 /// as a run's first evaluation would).  With `svg` (`--lay-svg FILE`,
 /// rung AK.12) the picture is written to FILE whole first; a picture not
@@ -1053,24 +1053,6 @@ pub fn write_svg(l: &Lay, scene: &str, file: &Path, err: &mut dyn Write) -> Resu
         let _ = writeln!(err, "involve check: --lay-svg: {e}");
         crate::EXIT_IO
     })
-}
-
-/// What `--lay` prints for a scene with no `tendons` section: the line,
-/// or under `--json` the document with `tendons` false and empty lists.
-#[must_use]
-pub fn untendoned(scene: &str, json: bool) -> String {
-    if json {
-        let doc = obj(vec![
-            ("scene", Json::Str(scene.to_string())),
-            ("tendons", Json::Bool(false)),
-            ("cables", Json::Array(Vec::new())),
-            ("contacts", Json::Array(Vec::new())),
-            ("springs", Json::Array(Vec::new())),
-        ]);
-        format!("{}\n", dumps(&doc, &options()))
-    } else {
-        format!("{scene}: no tendons section: nothing is laid\n")
-    }
 }
 
 #[cfg(test)]
@@ -1231,12 +1213,5 @@ mod tests {
                 "involve help check does not name the --lay key \"{k}\""
             );
         }
-        // the empty document writes the same top-level keys
-        let none = involve_scene::json::loads(&untendoned("s.json", true)).unwrap();
-        let Json::Object(top) = none else {
-            panic!("not an object")
-        };
-        let top: Vec<&str> = top.iter().map(|(k, _)| k.as_str()).collect();
-        assert_eq!(top, ["scene", "tendons", "cables", "contacts", "springs"]);
     }
 }

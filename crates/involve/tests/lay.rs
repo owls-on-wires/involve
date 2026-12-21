@@ -118,7 +118,7 @@ fn places_are_the_viewers(name: &str, scene: &Path, doc: &Json) -> usize {
         laid.exact,
         "{name}: the viewer sketched a scene the run lays"
     );
-    let cables = arr(doc.get("cables").unwrap());
+    let cables = arr(doc.get("cords").unwrap());
     assert_eq!(cables.len(), laid.routes.len(), "{name}: cords");
     let mut places = 0;
     for (c, route) in cables.iter().zip(&laid.routes) {
@@ -162,7 +162,8 @@ fn the_lay_is_the_runs_frame_0_and_the_viewers_lay() {
             .unwrap()
             .to_string_lossy();
         let doc = lay_doc(scene);
-        assert_eq!(doc.get("tendons"), Some(&Json::Bool(true)), "{name}");
+        // no `tendons` key since rung AN.7: every version-19 scene has the model
+        assert_eq!(doc.get("tendons"), None, "{name}");
         // one output interval: frame 0 and the next
         let rate = common::num(common::path(
             &common::read_json(scene),
@@ -179,7 +180,7 @@ fn the_lay_is_the_runs_frame_0_and_the_viewers_lay() {
         // the segments: length, rest and tension at frame 0, in meta.segments' order
         let segs = run.names("segments");
         let mut k = 0;
-        for c in arr(doc.get("cables").unwrap()) {
+        for c in arr(doc.get("cords").unwrap()) {
             let cname = c.get("name").unwrap().as_str().unwrap();
             for (j, s) in arr(c.get("segments").unwrap()).iter().enumerate() {
                 assert_eq!(segs[k], format!("{cname}:{j}"), "{name}: segment order");
@@ -237,7 +238,7 @@ fn the_lay_is_the_runs_frame_0_and_the_viewers_lay() {
         springs_seen[1] += bumpers;
 
         let places = places_are_the_viewers(&name, scene, &doc);
-        let cables = arr(doc.get("cables").unwrap());
+        let cables = arr(doc.get("cords").unwrap());
         rows.push(format!(
             "{name}: {} cords, {k} segments, {places} places, {} contacts: equal",
             cables.len(),
@@ -534,7 +535,7 @@ fn bare_scene(dir: &Path) -> PathBuf {
 /// alone) by name with the remedy `involve migrate`, 65; a version-19 scene
 /// with no element (a hinge and its drive, [`bare_scene`]) has the tendon
 /// model and lays nothing: no cord, contact or spring, exit 0, as a line and
-/// as a document with `tendons` true and its lists empty.
+/// as a document with its lists empty (rung AN.7: `cords`, no `tendons` key).
 #[test]
 fn a_scene_with_no_tendons_says_so_and_exits_0() {
     let scene = root().join("crates/scene/tests/fixtures/scene_v2_body.json");
@@ -569,8 +570,8 @@ fn a_scene_with_no_tendons_says_so_and_exits_0() {
     let (code, out, err) = involve(&["check", s, "--lay", "--json"]);
     assert_eq!(code, 0, "{out}\n{err}");
     let doc = loads(&out).unwrap();
-    assert_eq!(doc.get("tendons"), Some(&Json::Bool(true)));
-    assert_eq!(doc.get("cables"), Some(&Json::Array(Vec::new())));
+    assert_eq!(doc.get("tendons"), None);
+    assert_eq!(doc.get("cords"), Some(&Json::Array(Vec::new())));
     assert_eq!(doc.get("contacts"), Some(&Json::Array(Vec::new())));
     assert_eq!(doc.get("springs"), Some(&Json::Array(Vec::new())));
     let _ = std::fs::remove_dir_all(&dir);
@@ -644,7 +645,10 @@ fn under_lay_the_design_check_is_not_run_and_stdout_is_the_lay_or_nothing() {
     assert!(out.contains("\"enforced\""), "{out}");
     let (code, out, err) = involve(&["check", s, "--lay", "--json"]);
     assert_eq!(code, 0, "{out}\n{err}");
-    assert_eq!(loads(&out).unwrap().get("tendons"), Some(&Json::Bool(true)));
+    assert!(matches!(
+        loads(&out).unwrap().get("cords"),
+        Some(Json::Array(_))
+    ));
     let (code, out, err) = involve(&["check", s, "--lay", "--design"]);
     assert_eq!(code, 64, "{out}\n{err}");
     assert!(out.is_empty(), "{out}");
@@ -799,7 +803,7 @@ fn the_picture_is_the_documents(name: &str, svg: &str, doc: &Json) -> (usize, us
         .map(|(n, h, v)| ((*n).to_string(), *h, *v))
         .collect();
     assert_eq!(views, want, "{name}: the views");
-    let cables = arr(doc.get("cables").unwrap());
+    let cables = arr(doc.get("cords").unwrap());
     let springs: &[Json] = doc.get("springs").map_or(&[], arr);
     let (mut points, mut circles, mut spring_lines) = (0, 0, 0);
     for (view, h, v) in &want {
@@ -1034,7 +1038,7 @@ fn the_svg_of_no_tendons_is_three_empty_views_and_a_file_not_written_is_74() {
         "{out}"
     );
     let svg = std::fs::read_to_string(&file).unwrap();
-    let doc = loads(r#"{"cables": []}"#).unwrap();
+    let doc = loads(r#"{"cords": []}"#).unwrap();
     assert_eq!(
         the_picture_is_the_documents("no tendons", &svg, &doc),
         (0, 0, 0)

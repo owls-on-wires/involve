@@ -351,27 +351,27 @@ const RUN: &[Constant] = &[
     ),
 ];
 
-/// The tendon mode's numerical constants (`involve_geom::consts`).
+/// The model's numerical constants (`involve_geom::consts`).
 const SOLVER: &[Constant] = &[
     c(
         "step_default",
         Value::Float(solver::STEP),
         "s",
-        "the step when `tendons.settings.step` is left out",
+        "the step when `solver.step` is left out",
         "crates/geom/src/consts.rs: STEP",
     ),
     c(
         "newton_tol_default",
         Value::Float(solver::NEWTON_TOL),
         "N or N m",
-        "the residual a step is accepted at when `tendons.settings.newton_tol` is left out",
+        "the residual a step is accepted at when `solver.newton_tol` is left out",
         "crates/geom/src/consts.rs: NEWTON_TOL",
     ),
     c(
         "newton_max_default",
         int(solver::NEWTON_MAX),
         "",
-        "Newton iterations before a step is halved, when `tendons.settings.newton_max` is left out",
+        "Newton iterations before a step is halved, when `solver.newton_max` is left out",
         "crates/geom/src/consts.rs: NEWTON_MAX",
     ),
     c(
@@ -1515,7 +1515,7 @@ pub const TABLE: &[Section] = &[
     },
     Section {
         key: "solver",
-        what: "the tendon mode's numerical constants",
+        what: "the model's numerical constants",
         constants: SOLVER,
     },
     Section {
