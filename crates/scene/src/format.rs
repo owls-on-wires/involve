@@ -1913,10 +1913,10 @@ pub const FIELDS: &[Field] = &[
         "What the viewer draws the spring as: `\"helical\"` (a coil: between the ends, or \
          about a joint's axis at `diameter`, `wire_diameter` and `turns`, a joint spring's \
          along its axis for `length`), `\"spiral\"` (a joint spring's flat spiral in the \
-         plane normal to its axis, a clock spring, at `diameter` and `turns`; refused between \
-         two points), `\"leaf\"` (a blade `width` wide and `wire_diameter` thick: from a \
-         joint's point for `length`, or between the ends) or `\"strut\"` (a barrel of \
-         `diameter` and `length` and a `rod`, the coil hidden).  A joint spring of stiffness \
+         plane normal to its axis, a clock spring, at `diameter`, `wire_diameter` and `turns`; \
+         refused between two points), `\"leaf\"` (a blade `width` wide and `wire_diameter` \
+         thick: from a joint's point for `length`, or between the ends) or `\"strut\"` (a \
+         barrel of `diameter` and `length` and a `rod`, the coil hidden).  A joint spring of stiffness \
          0 is drawn as a damper, a barrel and a rod, and takes `\"strut\"` or no form.  No \
          solver, check or output reads it (rung AN.9, 2.0.0's item 4).",
     ),

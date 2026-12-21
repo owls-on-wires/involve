@@ -2715,8 +2715,8 @@ fn joint_spring(o: &Obj, index: usize, all: &[Body]) -> Result<TendonJointSpring
 /// axis); a form other than `strut` on a pure damper (it is drawn as a
 /// damper, a barrel and a rod); `length` where nothing it draws reads it
 /// (a point spring's helical coil and leaf lie between its ends, a spiral is
-/// sized by `diameter` and `turns`); `width` off a leaf; `rod` off a strut or
-/// a damper.  The sizes' bounds are the validator's.
+/// sized by `diameter`, `wire_diameter` and `turns`); `width` off a leaf;
+/// `rod` off a strut or a damper.  The sizes' bounds are the validator's.
 fn spring_shape(o: &Obj, damper: Option<bool>) -> Result<SpringShape, SceneError> {
     let words = || {
         let w: Vec<String> = SPRING_FORMS.iter().map(|(n, _)| format!("{n:?}")).collect();
@@ -2778,7 +2778,7 @@ fn spring_shape(o: &Obj, damper: Option<bool>) -> Result<SpringShape, SceneError
         "length",
         strut || (on_joint && !spiral),
         if spiral {
-            "a spiral is sized by `diameter` and `turns`"
+            "a spiral is sized by `diameter`, `wire_diameter` and `turns`"
         } else {
             "a spring between two points is drawn between its ends (a strut's barrel takes \
              `length`)"

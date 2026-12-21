@@ -4752,7 +4752,7 @@ fn a_springs_form_is_refused_by_name() {
     refused_text(
         &spring_with(&TORSION, &[("form", "\"spiral\""), ("length", "0.05")]),
         &torsion("length"),
-        "no length here: a spiral is sized by `diameter` and `turns`",
+        "no length here: a spiral is sized by `diameter`, `wire_diameter` and `turns`",
     );
     for (path, name, form) in [
         (&TORSION, torsion("width"), "\"helical\""),
