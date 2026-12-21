@@ -20,16 +20,34 @@
 //! skipped when their boxes are more than `eps` apart, the second mesh's
 //! box taken into the first's frame as the box of its eight turned corners
 //! (larger than the turned box, so it only adds pairs to test).  The walk
-//! stops at the first crossing.  With none, one mesh may still lie wholly
-//! inside the other (no surface crosses): one vertex of each is tested.
+//! stops at the first crossing.
+//!
+//! **Flush faces** ([`flush_point`]): two faces flat on each other touch,
+//! whichever side their solids are on, so the triangle test alone cannot
+//! tell a block resting on a plate from two parts drawn in one place, or a
+//! block buried in a wall with one face flush with the wall's.  Where two
+//! faces are coplanar within `eps` and their overlap has a point more than
+//! `eps` inside both triangles' edges, the two points `2 eps` either side
+//! of the plane at it are tested with [`MeshQuery::contains`] in both
+//! meshes: one inside both is the two solids on the same side of the
+//! faces, an overlap (rung AN.12's third attempt: the verifier's
+//! coincident parts).  Parity, not the faces' winding, decides it.
+//!
+//! **One inside the other**: with no crossing and no flush overlap, one
+//! mesh may still lie inside the other.  Every vertex of each inside the
+//! other's box is tested (the depth's own pass, below), so a vertex lying on
+//! the other's surface decides nothing (the third attempt: the first vertex
+//! alone was tested, and a buried block whose first vertex lay on a flush
+//! face was missed).
 //!
 //! **The depth** is the largest penetration of a vertex of one mesh into
 //! the other: inside by [`MeshQuery::contains`] (the ray's parity), how far
 //! by [`MeshQuery::nearest`] (the distance to the nearest face).  Its limit:
 //! where no vertex is inside (two thin shells, or two long faces, passing
-//! through each other between their vertices) the crossing is found but
-//! its depth is not measured, and the depth found is never more than the
-//! overlap's true depth.
+//! through each other between their vertices; two parts drawn in one place,
+//! every vertex on the other's surface) the overlap is found but its depth
+//! is not measured, and the depth found is never more than the overlap's
+//! true depth.
 
 use crate::mesh::{MeshQuery, NodeKids, closest_on_triangle, segment_triangle};
 use crate::num::{V3, add, cross, dot, norm, rowmat, scale, sub};
@@ -157,6 +175,67 @@ fn cut(t: &[V3; 3], d: [f64; 3], l: V3, eps: f64) -> (f64, f64) {
     (lo, hi)
 }
 
+/// Where two coplanar faces overlap: a point of `b` (on `a`'s plane) more
+/// than `eps` inside every edge of both, `a`'s unit normal beside it; None
+/// when the two are not coplanar within `eps`, or overlap only along a
+/// border band `eps` wide (module docs, "Flush faces").  The overlap is `b`
+/// clipped by the six half-planes (Sutherland-Hodgman), each edge's moved
+/// `eps` inward; the clipped polygon is convex, so its vertices' mean is
+/// inside it.
+#[must_use]
+pub fn flush_point(a: &[V3; 3], b: &[V3; 3], eps: f64) -> Option<(V3, V3)> {
+    let (na, nb) = (normal(a)?, normal(b)?);
+    if norm(cross(na, nb)) > f64::EPSILON.sqrt() {
+        return None;
+    }
+    if b.iter().any(|&v| dot(na, sub(v, a[0])).abs() > eps) {
+        return None;
+    }
+    // b's corners on a's plane
+    let mut poly: Vec<V3> = b
+        .iter()
+        .map(|&v| sub(v, scale(dot(na, sub(v, a[0])), na)))
+        .collect();
+    for tri in [a, b] {
+        for (e0, e1, opp) in [(0, 1, 2), (1, 2, 0), (2, 0, 1)] {
+            let across = cross(na, sub(tri[e1], tri[e0]));
+            let len = norm(across);
+            if len <= 0.0 {
+                return None;
+            }
+            // the edge's in-plane normal, turned toward the third corner
+            let mut inward = scale(1.0 / len, across);
+            if dot(inward, sub(tri[opp], tri[e0])) < 0.0 {
+                inward = scale(-1.0, inward);
+            }
+            // signed distance inside the edge, less eps
+            let inside = |pt: V3| dot(inward, sub(pt, tri[e0])) - eps;
+            let mut out = Vec::with_capacity(poly.len() + 1);
+            for (idx, &from) in poly.iter().enumerate() {
+                let to = poly[(idx + 1) % poly.len()];
+                let (hf, ht) = (inside(from), inside(to));
+                if hf > 0.0 {
+                    out.push(from);
+                }
+                if (hf > 0.0) != (ht > 0.0) {
+                    out.push(add(from, scale(hf / (hf - ht), sub(to, from))));
+                }
+            }
+            if out.len() < 3 {
+                return None;
+            }
+            poly = out;
+        }
+    }
+    // the mean of the clipped polygon's corners (at most nine), counted as
+    // they are summed
+    let (sum, count) = poly
+        .iter()
+        .fold(([0.0; 3], 0.0), |(acc, n), &pt| (add(acc, pt), n + 1.0));
+    let c = scale(1.0 / count, sum);
+    Some((c, na))
+}
+
 /// Whether two triangles cross, touch or are apart, `eps` the band within
 /// which a distance is 0 (module docs).
 #[must_use]
@@ -221,9 +300,14 @@ pub struct Deepest {
 /// Two meshes overlapping at a pose ([`overlap`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Overlap {
-    /// The first crossing found: a face of the first mesh and one of the
-    /// second.  None when one mesh lies wholly inside the other.
+    /// The first pair of faces found passing into each other, a face of
+    /// the first mesh and one of the second: crossing, or flush with both
+    /// solids on one side (`flush`).  None when one mesh lies inside the
+    /// other with no face of either meeting a face of the other.
     pub crossing: Option<(u32, u32)>,
+    /// Whether that pair is two flush faces (module docs, "Flush faces"),
+    /// not a crossing.
+    pub flush: bool,
     /// The deepest vertex of either mesh inside the other, by more than
     /// `eps`; None where no vertex is (the module's limit).
     pub deepest: Option<Deepest>,
@@ -269,10 +353,30 @@ fn diag((lo, hi): (V3, V3)) -> f64 {
     norm(sub(hi, lo))
 }
 
-/// The first crossing of a face of `a` and one of `b`, `b`'s faces turned
-/// into `a`'s frame by `b_in_a` (the module's dual descent).
-fn first_crossing(a: &MeshQuery, b: &MeshQuery, b_in_a: &Pose, eps: f64) -> Option<(u32, u32)> {
+/// Whether the two flush faces' solids lie on the same side of them: one of
+/// the points `2 eps` either side of the plane at `c` (`a`'s frame, `n` the
+/// plane's normal) inside both meshes (module docs, "Flush faces").
+fn same_side(a: &MeshQuery, b: &MeshQuery, a_in_b: &Pose, (c, n): (V3, V3), eps: f64) -> bool {
+    let pts = [add(c, scale(2.0 * eps, n)), add(c, scale(-2.0 * eps, n))];
+    let in_a = a.contains(&pts);
+    let in_b = b.contains(&pts.map(|p| a_in_b.point(p)));
+    (0..2).any(|k| in_a[k] && in_b[k])
+}
+
+/// The first pair of faces of `a` and `b` that cross, else the first that
+/// lie flush with both solids on one side (then `true`), `b`'s faces turned into `a`'s
+/// frame by `b_in_a` (the module's dual descent).
+fn first_crossing(
+    a: &MeshQuery,
+    b: &MeshQuery,
+    b_in_a: &Pose,
+    eps: f64,
+) -> Option<((u32, u32), bool)> {
+    let a_in_b = inverse(b_in_a);
     let turned = |f: u32| -> [V3; 3] { b.tri[f as usize].map(|v| b_in_a.point(v)) };
+    // a flush pair is kept and the walk goes on: a crossing, found later,
+    // is the plainer thing to name
+    let mut flush: Option<(u32, u32)> = None;
     let mut stack = vec![(0u32, 0u32)];
     while let Some((i, j)) = stack.pop() {
         let (Some((alo, ahi, ak)), Some((blo, bhi, bk))) = (a.node(i), b.node(j)) else {
@@ -290,10 +394,21 @@ fn first_crossing(a: &MeshQuery, b: &MeshQuery, b_in_a: &Pose, eps: f64) -> Opti
                     let ghi = std::array::from_fn(|k| tb[0][k].max(tb[1][k]).max(tb[2][k]));
                     for &f in fa {
                         let (flo, fhi) = (a.lo[f as usize], a.hi[f as usize]);
-                        if boxes_meet(flo, fhi, glo, ghi, eps)
-                            && tri_tri(&a.tri[f as usize], &tb, eps) == TriContact::Cross
-                        {
-                            return Some((f, g));
+                        if !boxes_meet(flo, fhi, glo, ghi, eps) {
+                            continue;
+                        }
+                        let ta = &a.tri[f as usize];
+                        match tri_tri(ta, &tb, eps) {
+                            TriContact::Cross => return Some(((f, g), false)),
+                            TriContact::Touch => {
+                                if flush.is_none()
+                                    && let Some(at) = flush_point(ta, &tb, eps)
+                                    && same_side(a, b, &a_in_b, at, eps)
+                                {
+                                    flush = Some((f, g));
+                                }
+                            }
+                            TriContact::Apart => {}
                         }
                     }
                 }
@@ -318,7 +433,7 @@ fn first_crossing(a: &MeshQuery, b: &MeshQuery, b_in_a: &Pose, eps: f64) -> Opti
             }
         }
     }
-    None
+    flush.map(|p| (p, true))
 }
 
 /// The deepest of `pts` (vertices of one mesh, in `inside`'s frame) inside
@@ -380,19 +495,6 @@ fn deepest(a: &MeshQuery, b: &MeshQuery, b_in_a: &Pose, eps: f64) -> Option<Deep
     }
 }
 
-/// Whether one vertex of `a` is inside `b` by more than `eps` (`b_in_a`
-/// taking `b`'s frame into `a`'s): with no crossing, all of `a` is then.
-fn one_inside(a: &MeshQuery, b: &MeshQuery, b_in_a: &Pose, eps: f64) -> bool {
-    let Some(&v) = a.vertices.first() else {
-        return false;
-    };
-    let p = rowmat(sub(v, b_in_a.p), &b_in_a.r);
-    if !in_box(p, b.bbox, 0.0) {
-        return false;
-    }
-    deepest_of(b, &[p], eps).is_some()
-}
-
 /// The inverse of a pose: `a`'s frame into `b`'s, given `b`'s into `a`'s.
 fn inverse(p: &Pose) -> Pose {
     let r: crate::num::M3 = std::array::from_fn(|i| std::array::from_fn(|j| p.r[j][i]));
@@ -404,8 +506,8 @@ fn inverse(p: &Pose) -> Pose {
 
 /// Whether the meshes `a` and `b` overlap, `b_in_a` taking `b`'s frame
 /// into `a`'s, `eps` the band within which they only touch (module docs):
-/// None when they do not; else the first crossing found and the deepest
-/// vertex inside the other.
+/// None when they do not; else the first crossing (or flush pair) found and
+/// the deepest vertex inside the other.
 #[must_use]
 pub fn overlap(a: &MeshQuery, b: &MeshQuery, b_in_a: &Pose, eps: f64) -> Option<Overlap> {
     let b_box = turned_box(b.bbox.0, b.bbox.1, b_in_a);
@@ -415,22 +517,23 @@ pub fn overlap(a: &MeshQuery, b: &MeshQuery, b_in_a: &Pose, eps: f64) -> Option<
     {
         return None;
     }
-    let crossing = first_crossing(a, b, b_in_a, eps);
-    if crossing.is_none()
-        && !one_inside(a, b, b_in_a, eps)
-        && !one_inside(b, a, &inverse(b_in_a), eps)
-    {
+    let meet = first_crossing(a, b, b_in_a, eps);
+    // every vertex in the other's box, not one: a vertex on the other's
+    // surface decides nothing (module docs, "One inside the other")
+    let deepest = deepest(a, b, b_in_a, eps);
+    if meet.is_none() && deepest.is_none() {
         return None;
     }
     Some(Overlap {
-        crossing,
-        deepest: deepest(a, b, b_in_a, eps),
+        crossing: meet.map(|(p, _)| p),
+        flush: meet.is_some_and(|(_, f)| f),
+        deepest,
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{TriContact, overlap, tri_tri};
+    use super::{TriContact, flush_point, overlap, tri_tri};
     use crate::mesh::MeshQuery;
     use crate::num::V3;
     use crate::pose::Pose;
@@ -496,6 +599,40 @@ mod tests {
             assert_eq!(tri_tri(&a, &b, EPS), want, "{name}");
             assert_eq!(tri_tri(&b, &a, EPS), want, "{name}, swapped");
         }
+        // the flush faces' overlap point: inside both for the coplanar overlapping pair, none
+        // for the coplanar pair apart, a shared edge, or a pair not coplanar
+        let (c, n) = flush_point(
+            &a,
+            &[[0.2, 0.2, 0.0], [1.0, 0.2, 0.0], [0.2, 1.0, 0.0]],
+            EPS,
+        )
+        .unwrap();
+        assert!(
+            c[0] > 0.2 && c[1] > 0.2 && c[0] + c[1] < 1.0 && c[2] == 0.0,
+            "{c:?}"
+        );
+        assert!((n[2].abs() - 1.0).abs() < 1e-15, "{n:?}");
+        let beside = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]];
+        assert!(
+            flush_point(&a, &beside, EPS).is_none(),
+            "sharing only an edge"
+        );
+        assert!(
+            flush_point(
+                &a,
+                &[[2.0, 0.0, 0.0], [3.0, 0.0, 0.0], [2.0, 1.0, 0.0]],
+                EPS
+            )
+            .is_none()
+        );
+        assert!(
+            flush_point(
+                &a,
+                &[[0.2, 0.2, -0.5], [0.2, 0.2, 0.5], [0.3, 0.25, 0.5]],
+                EPS
+            )
+            .is_none()
+        );
         // within eps: a triangle through the base by less than eps only touches it
         let shallow = [[0.2, 0.2, -0.5 * EPS], [0.4, 0.2, 0.5], [0.2, 0.4, 0.5]];
         assert_eq!(tri_tri(&a, &shallow, EPS), TriContact::Touch);
@@ -570,6 +707,44 @@ mod tests {
         };
         let o = overlap(&a, &b, &q, EPS).unwrap();
         assert!((o.depth() - 0.2).abs() < 1e-12, "{o:?}");
+    }
+
+    /// Rung AN.12's third attempt (the verifier's defect 1): a block buried
+    /// in a wall with one face flush with the wall's face is found, with its
+    /// depth, whichever of its vertices comes first (the cube's first vertex
+    /// is its least corner: on the flush face at the wall's -x face, inside
+    /// at the +x face); two parts in one place are found by their flush
+    /// faces, the depth unmeasured; two faces flat on each other with the
+    /// solids on either side are not an overlap.
+    #[test]
+    fn a_block_flush_in_a_wall_or_two_parts_in_one_place_overlap() {
+        let wall = cube([0.0; 3], [1.0, 2.0, 2.0]);
+        // flush at -x: x from -1 to 0, its first vertex (-1, -0.5, -0.5) on the wall's face
+        let flush_lo = cube([-0.5, 0.0, 0.0], [0.5; 3]);
+        // flush at +x: x from 0 to 1, its first vertex (0, -0.5, -0.5) 1 inside the wall
+        let flush_hi = cube([0.5, 0.0, 0.0], [0.5; 3]);
+        for (name, blk) in [("flush at -x", &flush_lo), ("flush at +x", &flush_hi)] {
+            for o in [
+                overlap(&wall, blk, &at([0.0; 3]), EPS),
+                overlap(blk, &wall, &at([0.0; 3]), EPS),
+            ] {
+                let o = o.unwrap_or_else(|| panic!("{name}: missed"));
+                // the inner corners are 1 from the wall's other x face, 1.5 from its y and z faces
+                assert!((o.depth() - 1.0).abs() < 1e-12, "{name}: {o:?}");
+            }
+        }
+        // two parts drawn in one place: every vertex on the other's surface, found flush
+        let o = overlap(&wall, &wall, &at([0.0; 3]), EPS).unwrap();
+        assert!(
+            o.flush && o.crossing.is_some() && o.deepest.is_none(),
+            "{o:?}"
+        );
+        // the same, one shifted along y by half: no face crosses, no vertex is inside
+        let o = overlap(&wall, &wall, &at([0.0, 2.0, 0.0]), EPS).unwrap();
+        assert!(o.flush && o.deepest.is_none(), "{o:?}");
+        // face to face, the solids either side of the faces: not an overlap
+        assert!(overlap(&wall, &wall, &at([2.0, 0.0, 0.0]), EPS).is_none());
+        assert!(overlap(&wall, &flush_lo, &at([2.0, 0.0, 0.0]), EPS).is_none());
     }
 
     /// Rung AN.12, the module's limit: a thin plate through a thin plate
