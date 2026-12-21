@@ -25,7 +25,7 @@
 
 Involve is a physics simulator for verifying a mechanism's design before it is printed or machined. It is built to run inside an agent's loop: the agent writes a scene, runs it, reads the result and changes the design.
 
-![The Involve viewer on a telescoping mechanism: the parts list, the 3-D view with the cord wound on its drum, and the drum's reaction moment plotted over the run](.github/involve-demo.png)
+![The Involve viewer on a tendon-driven gripper: the parts list at the left, the 3-D view of two fingers closing on a ball as a crank winds their tendons over a gear pair and a spool, and the run's events on the track below](.github/involve-demo.gif)
 
 | | |
 |---|---|
