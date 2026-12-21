@@ -104,7 +104,7 @@ body it names boxed - not a node's own body, the arc saying where, nor
 the body of the node a segment ran out at (`route_run_out`: the segment
 sleeved alone). The
 cord is found by the run's own cord names in `events.csv`'s `where`
-(a tendon run's events name their cord in `where`), its segment or node
+(a run's events name their cord in `where`), its segment or node
 by the row's value; the line under the view says in its title what is
 marked. "Frame" at that line's end (or F) frames the chosen event: the
 camera keeps the direction it looks from and centres the mark in the
@@ -444,14 +444,14 @@ or standard view.
   particle run's drive on a slide, `drive`, and its stops' forces,
   `stop_force`: they are `tendon.npz`'s, which a particle run does not
   write, and its `trajectory.npz` has neither (the read-out says "in no
-  file the viewer reads (a particle run)"). A tendon run's motor
+  file the viewer reads (a particle run)"). A run's motor
   current, `motor_current`, for a motor with no `current` line:
   `trajectory.npz` has the field but every value is NaN. Held in a file
   but not read by the viewer, so not absent: a motor's current where it
   declares its line (`trajectory.npz`'s `motor_current`; its
   `motor_current` and `motor_stall` events are in the Events list), a
   particle run's hinge torque (`trajectory.npz`'s `motor_torque`) and a
-  tendon run's own speeds between its first and last frames
+  run's own speeds between its first and last frames
   (`tendon.npz`'s `v`; the read-out's speed there is the frames'
   difference).
 - A plot: the menu beside the speed plots one quantity over the
@@ -574,7 +574,7 @@ size the rule would choose.
 A scene alone draws its cords as laid; a run whose cords never carry
 load says so in the legend instead of showing a scale.
 
-A linear spring (the scene's `tendons.springs`, 1.6.0) is drawn as a
+A linear spring (the scene's `springs`, 1.6.0) is drawn as a
 coil between its two ends, in a magenta no cord is drawn in: each end
 where its body's pose puts it (a world end fixed), the coil laid again
 at every frame, so it is seen to stretch and close. The coil is drawn
@@ -608,7 +608,7 @@ nodes (`/api/nodes?springs=1`); an older server refuses the parameter
 and the app draws the cords without them (the Springs section then
 says none).
 
-A coupling (the scene's `tendons.couplings`, 1.12.0: two gears, a rack
+A coupling (the scene's `couplings`, 1.12.0: two gears, a rack
 and its pinion, a worm and its wheel) is drawn as its pitch circles: on
 each hinge a circle about its axis, on a rack's slide its pitch line
 along the slide, each placed by its body's pose at every frame, so the
@@ -668,12 +668,12 @@ and their series with the turns (`/api/turns?couplings=1`); an older
 server refuses the parameter and the app draws the rest without them
 (the Couplings section then says none).
 
-A pin (the scene's `tendons.pins`, 1.13.0: the joint that closes a
+A pin (the scene's `pins`, 1.13.0: the joint that closes a
 loop of parts, a four-bar's coupler to its rocker, a crank and slider's
 rod to its slider) is drawn as a short pin along its axis at the joined
 point, laid from its first body's (`body_a`'s) pose at every frame, so
 it turns and moves with that part; the second body's point meets it, as
-the solver closes the loop. A slot (`tendons.slots`) is drawn as its
+the solver closes the loop. A slot (`slots`) is drawn as its
 line on its slotted body (`body_b`), moving with it, and the point that
 rides it as a pin on the other body, so the point is seen to slide along
 the line. A pin is drawn at the scene's `diameter`, or 1 % of the
@@ -711,7 +711,7 @@ draws the rest without them (the Pins section then says none).
 A screw (a body of `kind` `screw`, 1.14.0: a lead screw, a bolt as an
 axis, a threaded lid) is drawn as its thread's pitch line: a helix of
 its pitch a turn about its axis, at its thread's radius (the scene's
-`tendons.joints[]` radius; without one, half a spring's coil diameter),
+`joints[]` radius; without one, half a spring's coil diameter),
 or at its crest, half the thread's `diameter`, where that entry gives
 one (the pointer on it, its row's title and its read-out then name it),
 in the body's own frame, so it turns with the body and travels with it
@@ -729,7 +729,7 @@ read-out reads a screw as a slide, its travel along its axis and its
 speed, with its turn and friction torque beside; the plot and the CSV
 export offer its turn and its torque, and its travel as a slide's.
 
-A joint spring (a `tendons.springs[]` entry naming a `joint`, 1.14.0: a
+A joint spring (a `springs[]` entry naming a `joint`, 1.14.0: a
 torsion spring on a lid, a living hinge, a spring on a slide's travel)
 is drawn as a coil about its joint's axis, centred on the joint, in its
 body's frame (it turns with a hinge and travels with a slide), at the
@@ -776,7 +776,7 @@ shade of the body's colour, on the light one nearly black, or a fallback
 colour such as violet where none of those shows). While its body is
 hovered, and so drawn lighter, the mark takes another colour that stands
 as far apart from the body as it is drawn hovered and from the mark's
-own colour (on the light theme mostly violet). A free body (`kind` `free` in a tendon scene: a
+own colour (on the light theme mostly violet). A free body (`kind` `free`: a
 dropped part, a load swinging on two cords) is drawn as itself, with no
 joint mark. A joint is its body's: its body's row in Components carries
 it (its title says what the joint is and how it is drawn), its box shows
@@ -794,7 +794,7 @@ server sends the joint with the run's summary and the coordinates with
 the turns (`/api/turns?coords=1`); an older server sends neither and the
 app draws the bodies without the marks.
 
-A contact (the scene's `scenario.contacts`, 1.15.0: a latch's tooth on
+A contact (the scene's `contacts`, 1.15.0: a latch's tooth on
 its bar's nose, a pin in its slot, a detent's nose on its flank) is drawn
 as a round mark at its contact point, the point the solver found on its
 two patches at the frame (it moves on a cylinder or an edge as the parts
@@ -844,7 +844,7 @@ their series with the turns (`/api/turns?contacts=1`); an older server
 refuses the parameter and the app draws the rest without them (the
 Contacts section then says none).
 
-A law (the scene's `tendons.laws`, 1.16.0: a cam lifting its follower,
+A law (the scene's `laws`, 1.16.0: a cam lifting its follower,
 a ratchet's wheel under its pawl, a detent wheel) has no shape of its
 own: it is drawn as its profile, the curve its table makes on the part
 that turns, the cam's polar plot or the ratchet's sawtooth (the server
@@ -888,7 +888,7 @@ in front of them. The server sends the laws with the nodes
 (`/api/turns?laws=1`); an older server refuses the parameter and the
 app draws the rest without them (the Laws section then says none).
 
-A force law (the scene's `tendons.forces`, 1.20.0: a magnet that holds a
+A force law (the scene's `forces`, 1.20.0: a magnet that holds a
 lid, a damper that slows it, a bumper that catches it) is a force along
 the line between a point of one part and a point of another (or of the
 world), and is drawn there, laid again at every frame by the two parts'
@@ -934,7 +934,7 @@ of their own (`/api/nodes?forces=1`) and their series with the turns
 (`/api/turns?forces=1`); an older server refuses the parameter and the
 app draws the rest without them (the Force laws section then says none).
 
-A stop (the scene's `scenario.stops`, drawn from 1.23.0) is two faces on
+A stop (the scene's `stops`, drawn from 1.23.0) is two faces on
 two parts that may meet: its force holds them apart and never pulls. It
 is drawn as a block behind each of its two faces, in that face's part's
 frame and laid again at every frame by the part's pose, so a stop that
@@ -1187,7 +1187,7 @@ blue-grey one the red). The tests measure each mark over a grid of
 scale, in both themes, fail if one is lost or a fallback does not stand
 off both, and print how many colours took each fallback.
 
-A tendon cord is drawn as the solver models it: an arc round each wrap
+A cord is drawn as the solver models it: an arc round each wrap
 (through its whole turns: the run's `theta`), every turn wound on each
 drum (a helix of the drum's radius and pitch from its anchor, laid in
 whole fractions of a turn so that it turns with the drum, its length the

@@ -56,12 +56,12 @@ listed.
 | Request | Answer |
 |---|---|
 | `GET /api/runs` | `{roots, runs: [{id, name, kind: "trajectory" \| "scene", root, path, scene, frames, t0, t1, duration, output_rate, scenario_duration, bodies, cables, has_events, events}]}` - a broken file is listed with `error`, and so is a scene alone (a folder's or an `.iscene`'s) that `/api/run` would refuse, its `error` the refusal (`SceneError: <field>: expected ...; found ...`); the roots are walked again for every request, so asking again is a refresh |
-| `GET /api/run?run=ID[&chain=1][&looks=1][&display=1]` | the scene summary (below). `chain=1` (an addition within protocol 1) adds a last field to each body, `parent`: the body its joint is on (the scene's `bodies[].parent`, a serial joint), or null for the world. `chain` is read as `bends` is (a whole number, above 0 meaning 1; 422 naming it otherwise); without it, or with `chain=0`, the answer is byte for byte what it was. Bounded as the plain answer is (the scene's bodies, at most the scene format's). `looks=1` (since 1.7.0, an addition within protocol 1) adds a last field to each body and each cable, `color`: the scene's own colour (`bodies[].color`, `tendons.cables[].color`, `"#rrggbb"`), or null where it gives none (a particle cable's format has none); after `parent` when both are asked. It is not `colour`, the kind's palette colour, which stays as it was. `looks` is read as `bends` is (422 naming it otherwise); without it, or with `looks=0`, the answer is byte for byte what it was. Bounded as the plain answer is (one value more an item). Since 1.19.0 (an addition within protocol 1, no parameter) a tendon scene's body of more than one coordinate (`kind` `ball`, `cylindrical`, `universal`, or the tendon mode's `free`) carries a last field `joint`, after `parent` and `color` when they are asked: its kind, its coordinates' names and the scene's point and axes (below); `kind_colours` lists `ball`, `cylindrical` and `universal` each only in a scene with one; every other body and summary is byte for byte what it was. Bounded as the plain answer is (at most 6 names and 12 numbers more a body). `display=1` (since 1.23.0, an addition within protocol 1) adds a last field to each cable, `width` (after `looks`' `color` when both are asked): a tendon cord's display width (`tendons.cables[].width`, so a flat belt reads as one), or null where the scene gives none and for a particle cable; since 1.23.0 it adds a last field to each body too, `shape` (after `joint` when it has one): the box or cylinder the scene gives it to draw where it has no mesh (`bodies[].shape`), as the scene file gives it (a scene Involve wrote: its written form), or null. `display` is read as `looks` is (`-1`, `x`, `1.5` and empty 422 naming `display`); without it, or with `display=0`, the answer is byte for byte what it was. Bounded as the plain answer is (one value more a cable; at most 1 name and 10 numbers more a body, the shape's whole form: a box's 3 sides and its offset's 3 and 4) |
+| `GET /api/run?run=ID[&chain=1][&looks=1][&display=1]` | the scene summary (below). `chain=1` (an addition within protocol 1) adds a last field to each body, `parent`: the body its joint is on (the scene's `bodies[].parent`, a serial joint), or null for the world. `chain` is read as `bends` is (a whole number, above 0 meaning 1; 422 naming it otherwise); without it, or with `chain=0`, the answer is byte for byte what it was. Bounded as the plain answer is (the scene's bodies, at most the scene format's). `looks=1` (since 1.7.0, an addition within protocol 1) adds a last field to each body and each cable, `color`: the scene's own colour (`bodies[].color`, `cords[].color`, `"#rrggbb"`), or null where it gives none (a particle cable's format has none); after `parent` when both are asked. It is not `colour`, the kind's palette colour, which stays as it was. `looks` is read as `bends` is (422 naming it otherwise); without it, or with `looks=0`, the answer is byte for byte what it was. Bounded as the plain answer is (one value more an item). Since 1.19.0 (an addition within protocol 1, no parameter) a body of more than one coordinate (`kind` `ball`, `cylindrical`, `universal`, or `free`) carries a last field `joint`, after `parent` and `color` when they are asked: its kind, its coordinates' names and the scene's point and axes (below); `kind_colours` lists `ball`, `cylindrical` and `universal` each only in a scene with one; every other body and summary is byte for byte what it was. Bounded as the plain answer is (at most 6 names and 12 numbers more a body). `display=1` (since 1.23.0, an addition within protocol 1) adds a last field to each cable, `width` (after `looks`' `color` when both are asked): a cord's display width (`cords[].width`, so a flat belt reads as one), or null where the scene gives none and for a particle cable; since 1.23.0 it adds a last field to each body too, `shape` (after `joint` when it has one): the box or cylinder the scene gives it to draw where it has no mesh (`bodies[].shape`), as the scene file gives it (a scene Involve wrote: its written form), or null. `display` is read as `looks` is (`-1`, `x`, `1.5` and empty 422 naming `display`); without it, or with `display=0`, the answer is byte for byte what it was. Bounded as the plain answer is (one value more a cable; at most 1 name and 10 numbers more a body, the shape's whole form: a box's 3 sides and its offset's 3 and 4) |
 | `GET /api/frames?run=ID&start=I&count=N` | a frame chunk (`IVF1`, below), frames I .. I+N-1, clamped to the run; N defaults to the summary's `chunk_frames` and is capped at 16 MB of records; 416 if I is past the end; 404 for a scene alone |
 | `GET /api/mesh?run=ID&body=NAME&faces=B` | the body's mesh (`IVM1`, below) at no more than B faces (default `display_faces`, 50 000; `0` = as written), header `X-Involve-Faces` |
-| `GET /api/events?run=ID[&cords=1]` | `{events: [{t, kind, cable, body, where, values: {k: v}}]}` from events.csv. `cords=1` (an addition within protocol 1) adds a last field to each event, `cord`: the tendon cord its `where` names (the first of `where`'s parts that is one of the scene's `tendons.cables`), or null. A tendon run's cords are not the scene's top-level `cables`, so its events' `cable` is null and the cord was left in `where` for the app to find; `cable` keeps that meaning. `cords` is read as `bends` is (a whole number, above 0 meaning 1; 422 naming it otherwise); without it, or with `cords=0`, the answer is byte for byte what it was. Bounded as the plain answer is (events.csv at most 64 MiB) |
+| `GET /api/events?run=ID[&cords=1]` | `{events: [{t, kind, cable, body, where, values: {k: v}}]}` from events.csv. `cords=1` (an addition within protocol 1) adds a last field to each event, `cord`: the cord its `where` names (the first of `where`'s parts that is one of the scene's `cords`), or null. A run's cords are the scene's `cords`, not the top-level `cables` of the retired particle solver's scenes, so its events' `cable` is null and the cord was left in `where` for the app to find; `cable` keeps that meaning. `cords` is read as `bends` is (a whole number, above 0 meaning 1; 422 naming it otherwise); without it, or with `cords=0`, the answer is byte for byte what it was. Bounded as the plain answer is (events.csv at most 64 MiB) |
 | `GET /api/summary?run=ID` | summary.md, text |
-| `GET /api/nodes?run=ID&bends=1[&springs=1][&looks=1][&twists=1][&couplings=1][&pins=1][&screws=1][&joint_springs=1][&contacts=1][&laws=1][&forces=1][&stops=1][&display=1]` | the scene's tendon cords with their nodes, each in its body's frame (below) - an addition within protocol 1; `bends=1` adds each via's `bend_radius` (without it, or with `bends=0`, the answer is 1.1.0's byte for byte). `springs=1` (an addition within protocol 1) adds a last field, `springs`: the scene's linear springs (`tendons.springs`) with their ends, stiffness, damping, travel and rest length at the lay (below). `springs` is read as `bends` is (a whole number, above 0 meaning 1; 422 naming it otherwise); without it, or with `springs=0`, the answer is byte for byte what it was. Bounded as the turns are: the springs' answer holds at most 1,048,576 values (each number, name and null of it), and a scene whose springs would take more (the format sets no count of springs, and a loose scene file's size is not bounded) is 422 naming `springs`, its count of springs, the values and the cap; asked without `springs` it answers as before. `looks=1` with `springs=1` (since 1.7.0, an addition within protocol 1) adds to each spring, after `max_length`, the scene's `diameter`, `wire_diameter`, `turns` and `color` (each null where the scene leaves it out), counted in the same cap; `looks` is read as `bends` is (422 naming it otherwise); without it, with `looks=0`, or without `springs` (there is then no spring to add them to), the answer is byte for byte what it was. `twists=1` (since 1.9.0, an addition within protocol 1) adds a last field, `twists` (after `springs` when both are asked): the scene's twisted segments with their cords, bodies, surface, laid turns, `max_stretch`, rest length at the lay and their cord's colour (below); read as `bends` is (422 naming `twists` otherwise); bounded as the springs are, at most 1,048,576 values, a scene past it 422 naming `twists`, its count of twisted segments, the values and the cap; without it, or with `twists=0`, the answer is byte for byte what it was. Since 1.10.0 (an addition within protocol 1) a `runner` node answers as one, with its guide and its laid place, `twists` lists a sleeve's every twisted segment, and a runner and a twisted segment give their `bears_on`, each only in a scene that has them (below): every other scene's answer is byte for byte what it was. `couplings=1` (since 1.12.0, an addition within protocol 1) adds a last field, `couplings` (after `twists` when both are asked): the scene's couplings (`tendons.couplings`) with their bodies, joints, ratio as the run reads it, efficiency, backlash, pitch radii and each side's pitch geometry in its body's frame (below); read as `springs` is (422 naming `couplings` otherwise); bounded as the springs are, at most 1,048,576 values, a scene past it 422 naming `couplings`, its count of couplings, the values and the cap; a scene with none answers `couplings: []`; without it, or with `couplings=0`, the answer is byte for byte what it was. `pins=1` (since 1.13.0, an addition within protocol 1) adds, only in a scene with one, a last field `pins` (a scene with a pin) and a last field `slots` (a scene with a slot), after `couplings` when both are asked: each pin's and slot's name, bodies by name and index, points in their bodies' frames, axis and (a slot's) line (below); read as `springs` is (422 naming `pins` otherwise); bounded as the springs are, at most 1,048,576 values, a scene past it 422 naming `pins`, its counts of pins and slots, the values and the cap; a scene with neither, an answer without it, and one with `pins=0` are byte for byte what they were. `screws=1` (since 1.14.0, an addition within protocol 1) adds, only in a scene with a screw, a last field `screws` (after `pins` and `slots` when both are asked): each screw's body by name and index, its axis and a point of it in the body's frame, its pitch, hand and thread radius (below); `joint_springs=1` adds, only in a scene with a spring on a joint, a last field `joint_springs` (after `screws` when both are asked): each one's body, joint, axis, stiffness, damping, rest and travel and its coil's looks (below); each read as `springs` is (422 naming `screws` or `joint_springs` otherwise); each bounded as the springs are, at most 1,048,576 values, a scene past it 422 naming the parameter, its count of screws or joint springs, the values and the cap; a scene without one, an answer without the parameter, and one with it `=0` are byte for byte what they were. `contacts=1` (since 1.15.0, an addition within protocol 1) adds a last field `contacts` (after `joint_springs` when both are asked): each contact's name, its bodies by name and index, both guides as data (kind, shape and parameters in their bodies' frames) and its friction coefficient (below); read as `springs` is (422 naming `contacts` otherwise); bounded as the springs are, at most 1,048,576 values, a scene past it 422 naming `contacts`, its count of contacts, the values and the cap; a scene with none answers `contacts: []`; without it, or with `contacts=0`, the answer is byte for byte what it was. `laws=1` (since 1.16.0, an addition within protocol 1) adds a last field `laws` (after `contacts` when both are asked): each law's name, its bodies by name and index, `body_a`'s joint axis and a point of it in its frame, its sense, interp and period, the follower's point on `body_b`, its friction coefficient and its profile as drawn, a polyline in `body_a`'s frame (below); read as `springs` is (422 naming `laws` otherwise); bounded as the springs are, at most 1,048,576 values, the profiles' points reckoned from the tables before any is laid, a scene past it 422 naming `laws`, its count of laws, the values and the cap; a scene with none answers `laws: []`; without it, or with `laws=0`, the answer is byte for byte what it was. `forces=1` (since 1.20.0, an addition within protocol 1) adds a last field `forces` (after `laws` when both are asked): each force law's name, kind (`magnet`, `damper` or `bumper`), its two ends (bodies by name and index, points in their frames) and its kind's law parameters as the scene format names them (a magnet's `F0` and `g0`, or its `table`; a damper's `damping`; a bumper's `stiffness`, `damping` and `rest_length` at the lay, null where the model refuses the scene), and with `looks=1` its `color`, its kind's (below); read as `bends` is (`-1`, `x`, `1.5` and empty 422 naming `forces`); bounded as the springs are, at most 1,048,576 values, a scene past it 422 naming `forces`, its count of force laws, the values and the cap; a scene with none answers `forces: []`; without it, or with `forces=0`, the answer is byte for byte what it was. `stops=1` (since 1.23.0, an addition within protocol 1) adds a last field `stops` (after `forces` when both are asked): each stop's name as the run names it, its bodies by name and index and both face guides as data (`point`, `normal` and the face's extent, an annulus's `radius_in` and `radius_out`, a rectangle's `u` and spans, in their bodies' frames) (below); read as `springs` is (`-1`, `x`, `1.5` and empty 422 naming `stops`); bounded as the springs are, at most 1,048,576 values, a scene past it 422 naming `stops`, its count of stops, the values and the cap; a scene with none answers `stops: []`; without it, or with `stops=0`, the answer is byte for byte what it was. `display=1` (since 1.23.0, an addition within protocol 1) adds to each entry of each kind asked its display fields (the scene's own, each null where the scene gives none), after every other field of the entry: a `wrap` node's `width` and `color`, a `drum` node's `length` and `color`, a coupling's `face_width`, `teeth_a`, `teeth_b`, `drawn_radius_a`, `drawn_radius_b` and `color`, a pin's and a slot's `diameter`, a screw's `diameter`, a contact's `color`, a force law's `size` and `scene_color`, a stop's `depth` and `color` (below); read as `looks` is (`-1`, `x`, `1.5` and empty 422 naming `display`); each kind's fields counted in that kind's cap (1,048,576 values, a scene past it 422 naming the kind's parameter); without it, or with `display=0`, the answer is byte for byte what it was |
+| `GET /api/nodes?run=ID&bends=1[&springs=1][&looks=1][&twists=1][&couplings=1][&pins=1][&screws=1][&joint_springs=1][&contacts=1][&laws=1][&forces=1][&stops=1][&display=1]` | the scene's cords with their nodes, each in its body's frame (below) - an addition within protocol 1; `bends=1` adds each via's `bend_radius` (without it, or with `bends=0`, the answer is 1.1.0's byte for byte). `springs=1` (an addition within protocol 1) adds a last field, `springs`: the scene's linear springs (`springs`) with their ends, stiffness, damping, travel and rest length at the lay (below). `springs` is read as `bends` is (a whole number, above 0 meaning 1; 422 naming it otherwise); without it, or with `springs=0`, the answer is byte for byte what it was. Bounded as the turns are: the springs' answer holds at most 1,048,576 values (each number, name and null of it), and a scene whose springs would take more (the format sets no count of springs, and a loose scene file's size is not bounded) is 422 naming `springs`, its count of springs, the values and the cap; asked without `springs` it answers as before. `looks=1` with `springs=1` (since 1.7.0, an addition within protocol 1) adds to each spring, after `max_length`, the scene's `diameter`, `wire_diameter`, `turns` and `color` (each null where the scene leaves it out), counted in the same cap; `looks` is read as `bends` is (422 naming it otherwise); without it, with `looks=0`, or without `springs` (there is then no spring to add them to), the answer is byte for byte what it was. `twists=1` (since 1.9.0, an addition within protocol 1) adds a last field, `twists` (after `springs` when both are asked): the scene's twisted segments with their cords, bodies, surface, laid turns, `max_stretch`, rest length at the lay and their cord's colour (below); read as `bends` is (422 naming `twists` otherwise); bounded as the springs are, at most 1,048,576 values, a scene past it 422 naming `twists`, its count of twisted segments, the values and the cap; without it, or with `twists=0`, the answer is byte for byte what it was. Since 1.10.0 (an addition within protocol 1) a `runner` node answers as one, with its guide and its laid place, `twists` lists a sleeve's every twisted segment, and a runner and a twisted segment give their `bears_on`, each only in a scene that has them (below): every other scene's answer is byte for byte what it was. `couplings=1` (since 1.12.0, an addition within protocol 1) adds a last field, `couplings` (after `twists` when both are asked): the scene's couplings (`couplings`) with their bodies, joints, ratio as the run reads it, efficiency, backlash, pitch radii and each side's pitch geometry in its body's frame (below); read as `springs` is (422 naming `couplings` otherwise); bounded as the springs are, at most 1,048,576 values, a scene past it 422 naming `couplings`, its count of couplings, the values and the cap; a scene with none answers `couplings: []`; without it, or with `couplings=0`, the answer is byte for byte what it was. `pins=1` (since 1.13.0, an addition within protocol 1) adds, only in a scene with one, a last field `pins` (a scene with a pin) and a last field `slots` (a scene with a slot), after `couplings` when both are asked: each pin's and slot's name, bodies by name and index, points in their bodies' frames, axis and (a slot's) line (below); read as `springs` is (422 naming `pins` otherwise); bounded as the springs are, at most 1,048,576 values, a scene past it 422 naming `pins`, its counts of pins and slots, the values and the cap; a scene with neither, an answer without it, and one with `pins=0` are byte for byte what they were. `screws=1` (since 1.14.0, an addition within protocol 1) adds, only in a scene with a screw, a last field `screws` (after `pins` and `slots` when both are asked): each screw's body by name and index, its axis and a point of it in the body's frame, its pitch, hand and thread radius (below); `joint_springs=1` adds, only in a scene with a spring on a joint, a last field `joint_springs` (after `screws` when both are asked): each one's body, joint, axis, stiffness, damping, rest and travel and its coil's looks (below); each read as `springs` is (422 naming `screws` or `joint_springs` otherwise); each bounded as the springs are, at most 1,048,576 values, a scene past it 422 naming the parameter, its count of screws or joint springs, the values and the cap; a scene without one, an answer without the parameter, and one with it `=0` are byte for byte what they were. `contacts=1` (since 1.15.0, an addition within protocol 1) adds a last field `contacts` (after `joint_springs` when both are asked): each contact's name, its bodies by name and index, both guides as data (kind, shape and parameters in their bodies' frames) and its friction coefficient (below); read as `springs` is (422 naming `contacts` otherwise); bounded as the springs are, at most 1,048,576 values, a scene past it 422 naming `contacts`, its count of contacts, the values and the cap; a scene with none answers `contacts: []`; without it, or with `contacts=0`, the answer is byte for byte what it was. `laws=1` (since 1.16.0, an addition within protocol 1) adds a last field `laws` (after `contacts` when both are asked): each law's name, its bodies by name and index, `body_a`'s joint axis and a point of it in its frame, its sense, interp and period, the follower's point on `body_b`, its friction coefficient and its profile as drawn, a polyline in `body_a`'s frame (below); read as `springs` is (422 naming `laws` otherwise); bounded as the springs are, at most 1,048,576 values, the profiles' points reckoned from the tables before any is laid, a scene past it 422 naming `laws`, its count of laws, the values and the cap; a scene with none answers `laws: []`; without it, or with `laws=0`, the answer is byte for byte what it was. `forces=1` (since 1.20.0, an addition within protocol 1) adds a last field `forces` (after `laws` when both are asked): each force law's name, kind (`magnet`, `damper` or `bumper`), its two ends (bodies by name and index, points in their frames) and its kind's law parameters as the scene format names them (a magnet's `F0` and `g0`, or its `table`; a damper's `damping`; a bumper's `stiffness`, `damping` and `rest_length` at the lay, null where the model refuses the scene), and with `looks=1` its `color`, its kind's (below); read as `bends` is (`-1`, `x`, `1.5` and empty 422 naming `forces`); bounded as the springs are, at most 1,048,576 values, a scene past it 422 naming `forces`, its count of force laws, the values and the cap; a scene with none answers `forces: []`; without it, or with `forces=0`, the answer is byte for byte what it was. `stops=1` (since 1.23.0, an addition within protocol 1) adds a last field `stops` (after `forces` when both are asked): each stop's name as the run names it, its bodies by name and index and both face guides as data (`point`, `normal` and the face's extent, an annulus's `radius_in` and `radius_out`, a rectangle's `u` and spans, in their bodies' frames) (below); read as `springs` is (`-1`, `x`, `1.5` and empty 422 naming `stops`); bounded as the springs are, at most 1,048,576 values, a scene past it 422 naming `stops`, its count of stops, the values and the cap; a scene with none answers `stops: []`; without it, or with `stops=0`, the answer is byte for byte what it was. `display=1` (since 1.23.0, an addition within protocol 1) adds to each entry of each kind asked its display fields (the scene's own, each null where the scene gives none), after every other field of the entry: a `wrap` node's `width` and `color`, a `drum` node's `length` and `color`, a coupling's `face_width`, `teeth_a`, `teeth_b`, `drawn_radius_a`, `drawn_radius_b` and `color`, a pin's and a slot's `diameter`, a screw's `diameter`, a contact's `color`, a force law's `size` and `scene_color`, a stop's `depth` and `color` (below); read as `looks` is (`-1`, `x`, `1.5` and empty 422 naming `display`); each kind's fields counted in that kind's cap (1,048,576 values, a scene past it 422 naming the kind's parameter); without it, or with `display=0`, the answer is byte for byte what it was |
 | `GET /api/turns?run=ID&start=I&count=N[&joints=1][&springs=1][&twists=1][&runners=1][&couplings=1][&pins=1][&screws=1][&joint_springs=1][&contacts=1][&laws=1][&reactions=1][&coords=1][&forces=1]` | each tendon cord's wrap angles and drums' wound lengths for frames I .. I+N-1, read from the run's `tendon.npz` (below) - an addition within protocol 1; `count` defaults to, and is capped at, as many frames as fit in 1,048,576 values (clamped to the run; with `joints=1` the joints' values count too); 416 if I is past the end; 404 for a scene alone or a run with no `tendon.npz`; 422 naming the file if it is not a tendon.npz of this scene's cords. `joints=1` adds each moving body's drive and each stop's force over the same frames (below); `joints` is read as `bends` is, a whole number with any value above 0 meaning 1 (422 naming it if it is not a whole number 0 or more: `-1`, `x`, empty); 422 naming the file if the file's `dofs` and `stops` are not the scene's joints. Without it the answer is byte for byte what it was. `rates=1` with `joints=1` adds each moving body's `rate` (below), read as `joints` is and refused by name as it is; its values count toward the cap too; without it, or without `joints`, the answer is byte for byte what it was. `springs=1` (since 1.7.0) adds a last field, `springs`: each linear spring's force and length over the same frames, from the file's `spring_force` and `spring_length` (below), after `joints` when both are asked; read as `joints` is and refused by name as it is (422 naming `springs`); 422 naming the file if its `meta.springs` are not the scene's springs; its values (two a spring a frame) count toward the cap; without it, or with `springs=0`, the answer is byte for byte what it was. `twists=1` (since 1.9.0) adds a last field, `twists`: each twisted segment's twist angle and helix length over the same frames, from the file's `twist_angle` and `twist_length` (below), after `springs` when both are asked; read as `joints` is and refused by name as it is (422 naming `twists`); 422 naming the file if its `meta.twists` are not the scene's twisted segments; its values (two a twisted segment a frame) count toward the cap; without it, or with `twists=0`, the answer is byte for byte what it was. `runners=1` (since 1.10.0) adds a last field, `runners`: each runner's place along its guide, normal force and friction over the same frames, from the file's `runner_z`, `runner_normal` and `runner_friction` (below), after `twists` when both are asked; read as `joints` is and refused by name as it is (422 naming `runners`); 422 naming the file if its `meta.runners` are not the scene's runners; its values (three a runner a frame) count toward the cap, its three arrays within `VIEW_FIELDS_MAX` bytes; without it, or with `runners=0`, the answer is byte for byte what it was. `couplings=1` (since 1.12.0) adds a last field, `couplings`: each coupling's transmitted force or torque, its relative coordinate `d` and its loss over the same frames, from the file's `coupling_force`, `coupling_d` and `coupling_loss` (below), after `runners` when both are asked; read as `springs` is and refused by name as it is (422 naming `couplings`); 422 naming the file if its `meta.couplings` are not the scene's couplings; its values (three a coupling a frame) count toward the cap, its three arrays within `VIEW_FIELDS_MAX` bytes; a run with none answers `couplings: []`; without it, or with `couplings=0`, the answer is byte for byte what it was. `pins=1` (since 1.13.0) adds, only in a run with one, a last field `pins` (a run with a pin) and a last field `slots` (a run with a slot), after `couplings` when both are asked: each one's normals and its reaction's components along them over the same frames, from the file's `pin_reaction` and `slot_reaction` (below); read as `springs` is and refused by name as it is (422 naming `pins`); 422 naming the file if its `meta.pins` or `meta.slots` are not the scene's pins or slots, or an entry of them is not `{name, normals}` as its kind has them; its values (two a pin and one a slot a frame) count toward the cap, its two arrays within `VIEW_FIELDS_MAX` bytes; a run with neither, an answer without it, and one with `pins=0` are byte for byte what they were. `screws=1` (since 1.14.0) adds, only in a run with a screw, a last field `screws` (after the pins' when both are asked): each screw's turn and friction torque over the same frames, from the file's `screw_turn` and `screw_torque` (below); `joint_springs=1` adds, only in a run with a spring on a joint, a last field `joint_springs` (after `screws` when both are asked): each one's moment and its joint's coordinate over the same frames, from the file's `joint_spring_moment` and `joint_spring_q` (below); each read as `springs` is and refused by name as it is (422 naming `screws` or `joint_springs`); 422 naming the file if its `meta.screws` or `meta.joint_springs` are not the scene's; their values (two an item a frame) count toward the cap, each pair of arrays within `VIEW_FIELDS_MAX` bytes; a run without one, an answer without the parameter, and one with it `=0` are byte for byte what they were. `contacts=1` (since 1.15.0) adds a last field `contacts` (after `joint_springs` when both are asked): each contact's normal force, friction force (a world vector), gap and contact point (a world point) over the same frames, from the file's `contact_normal`, `contact_friction`, `contact_gap` and `contact_point` (below); read as `springs` is and refused by name as it is (422 naming `contacts`); 422 naming the file if its `meta.contacts` are not the scene's contacts; its values (eight a contact a frame) count toward the cap, its four arrays within `VIEW_FIELDS_MAX` bytes; a run with none answers `contacts: []`; without it, or with `contacts=0`, the answer is byte for byte what it was. `laws=1` (since 1.16.0) adds a last field `laws` (after `contacts` when both are asked): each law's force, gap and friction over the same frames, from the file's `law_force`, `law_gap` and `law_friction`, and its `body_a`'s coordinate wrapped into its table, from the file's `q` (below); read as `springs` is and refused by name as it is (422 naming `laws`); 422 naming the file if its `meta.laws` are not the scene's laws or its `meta.dofs` not the scene's moving bodies; its values (four a law a frame) count toward the cap, the arrays it reads within `VIEW_FIELDS_MAX` bytes together; a run with none answers `laws: []`; without it, or with `laws=0`, the answer is byte for byte what it was. `reactions=1` (since 1.17.0) adds a last field `reactions` (after `laws` when both are asked, so after `runners` and every field asked): each body's joint reaction, its force and its moment (each a world vector) over the same frames, from the file's `reaction_force` and `reaction_moment` (below); read as `springs` is and refused by name as it is (422 naming `reactions`); 422 naming the file if its `meta.reactions` are not the scene's bodies; its values (six a body a frame) count toward the cap, its two arrays within `VIEW_FIELDS_MAX` bytes together; a run that wrote none (neither a chain nor a pin, or a run before 1.17.0) answers `reactions: []`; without it, or with `reactions=0`, the answer is byte for byte what it was. `coords=1` (since 1.19.0) adds a last field `coords` (after `reactions` when both are asked, so after `runners` and every field asked): each body of more than one coordinate's `q` and `v` (an n-vector a frame) over the same frames, from the file's `q` and `v`, its columns named by `meta.coords` (below); read as `springs` is and refused by name as it is (422 naming `coords`); 422 naming the file if its `meta.coords` are not the scene's coordinates (`body:coordinate`, in order), its `meta.dofs` not each moving body once a coordinate, or the scene has a body of more than one coordinate and the file no `meta.coords`; its values (2 n a body of n a frame) count toward the cap, `q` and `v` within `VIEW_FIELDS_MAX` bytes together; a run with no such body answers `coords: []`; without it, or with `coords=0`, the answer is byte for byte what it was. Since 1.19.0 `joints=1` (with `rates=1`, and `laws=1`'s read of `meta.dofs`) accepts a body named n times in `meta.dofs` exactly when the file has `meta.coords`: each column is then a `joints.dofs` entry of its own, with its coordinate's name (`coord`, below). `forces=1` (since 1.20.0) adds a last field `forces` (after `coords` when both are asked, so after `runners` and every field asked): each force law's force and length over the same frames, from the file's `force_law_force` and `force_law_length` (below); read as `bends` is (`-1`, `x`, `1.5` and empty 422 naming `forces`); 422 naming the file if its `meta.forces` are not the scene's force laws by name and kind, in order, or an entry of them is not `{name, kind}`; its values (two a force law a frame) count toward the cap, its two arrays within `VIEW_FIELDS_MAX` bytes together; a run with none answers `forces: []`; without it, or with `forces=0`, the answer is byte for byte what it was |
 | `GET /api/status` | the server's bounds and load (not cached): `{involve, commit, protocol, requests: {in_flight, answer_s}, mesh_cache: {entries, bytes, limit, disk, corrupt_removed}, decimation: {jobs, running, faces, faces_limit, waiting, queue, wait_s, timeout_s, refused}, limits: {...}}` - an addition within protocol 1; `involve` is the binary's version and `commit` the commit it was built from (`unknown` when the build had none), as `involve version` prints them: the app's title shows both |
 | `GET /api/docs` | the generated OpenAPI page |
@@ -104,14 +104,14 @@ what a reload keeps lives in the browser's sessionStorage.
             axis, mesh: {url, faces, display_faces} | {error} | null,
             parent?,                           # chain=1 only: the parent's name, or null
             color?,                            # looks=1 only: the scene's "#rrggbb", or null
-            joint?,                            # a tendon scene's body of more than one coordinate only: below
+            joint?,                            # a body of more than one coordinate only: below
             shape?}],                          # display=1 only: bodies[].shape as the scene gives it, or null
   cables: [{index, name, diameter, route,      # route: the polyline as laid (a scene alone; below), else null
             start, end, points,                # particle range in the trajectory, its count
             break_load, safety_factor, tension_max,
             closed?,                           # true on a closed cord (a belt) only (rung AB.6): below
-            color?,                            # looks=1 only: tendons.cables[].color, or null
-            width?}],                          # display=1 only: tendons.cables[].width, or null
+            color?,                            # looks=1 only: cords[].color, or null
+            width?}],                          # display=1 only: cords[].width, or null
   states: {"0": "free", "1": "fixed", ...},     # per-point contact state codes (solver.C_*)
   kind_colours: {fixed: "#...", ...},           # screw only in a scene with a screw body
   gravity,
@@ -129,11 +129,12 @@ always, in that order, and `screw` after them only in a scene with a
 for byte what it was (the five frozen responses holding the map among
 them). Since 1.19.0 `ball`, `cylindrical` and `universal`
 follow, in that order, each only in a scene with a body of its kind (a
-tendon-mode `free` body is coloured as the particle solver's). The app
+`free` body is coloured as the retired particle solver's was). The app
 reads the map as a record, not as a list of kinds.
 
 **The joints of more than one coordinate** (since 1.19.0). In a
-tendon scene (`solver.mode` "tendon") a body whose joint has more than
+scene (an earlier format's run
+is read migrated, `docs/migrating.md`) a body whose joint has more than
 one coordinate carries a last field, `joint`:
 
 ```
@@ -152,25 +153,24 @@ and their joints"); a free body has none (its coordinates are its centre
 of mass's travel from the scene's pose and its turn about it). What the
 app draws at the joint (a ball's socket at its point, a universal's
 cross, a cylindrical's slide and hinge marks) it takes from here, and a
-body's coordinates over a run from `/api/turns?coords=1` (below). A
-particle scene's `free` body is the particle solver's and carries none,
-so no summary of a scene without such a body moves (the 150 frozen
+body's coordinates over a run from `/api/turns?coords=1` (below). An
+old run's particle scene's `free` body was the retired particle solver's
+and carries none, so no summary of a scene without such a body moves (the 150 frozen
 responses hold).
 
 **A scene alone's cords**. For a scene alone the cords are
-the scene's: a particle scene's top-level `cables`, each `route` its
-`points`; a tendon scene's (`solver.mode` "tendon") `tendons.cables`,
-in their order, each `route` the polyline a run of it would hold at its
-first frame - an end's or via's point, a wrap's in-tangent point,
-marker and out-tangent point, a drum's take-off - from the tendon
-mode's own route geometry at the coordinates a run starts from (0, or a
-prescribed joint's value at t = 0). A scene the tendon mode's model
-refuses (a moving body with no mass, say) gets the polyline through its
+the scene's `cords`, in their order (an old run's particle scene: its
+top-level list, each `route` its `points`), each `route` the polyline a
+run of it would hold at its first frame - an end's or via's point, a
+wrap's in-tangent point, marker and out-tangent point, a drum's
+take-off - from the solver's own route geometry at the coordinates a
+run starts from (0, or a prescribed joint's value at t = 0). A scene the
+solver's model refuses (a moving body with no mass, say) gets the polyline through its
 nodes' points at the scene's poses instead (`/api/nodes` says which:
-`exact`). Before 1.1.0 a tendon scene alone was summarised with the
+`exact`). Before 1.1.0 a scene alone of the step's solver was summarised with the
 top-level list, which it leaves empty: no cords, and `/api/runs` counted
 0 for it. This is the one correction to protocol 1's answers that 1.1.0
-makes: only a tendon scene alone's
+makes: only such a scene alone's
 `/api/run` and its `/api/runs` entry changed; a run's cords are its
 trajectory's, and no answer for a run moved (the 150 frozen responses
 of `v_reference`, all runs, hold).
@@ -194,7 +194,7 @@ at its scene `position` and `quaternion` there, and the com worked out
 from frame 0 as above would be wrong (154 mm on
 `tests/fixtures/chain/moved_start.json`'s carriage), and the mesh misplaced with
 it. For a body of a chain (one that names a parent or is one) in a
-tendon run the summary's `com` is the tendon mode's own: the scene's
+run the summary's `com` is the solver's own: the scene's
 `com`, or the origin when it gives none. No run of the 150 frozen
 responses has a parent, so none of them moves
 (`crates/viewer/tests/chain.rs` places each body of a moved chain on its
@@ -206,7 +206,7 @@ so it is left as it is.
 ### The cords' nodes (`/api/nodes`)
 
 ```
-{ cables: [{name, diameter,                     # tendons.cables, in order (none: a particle scene)
+{ cables: [{name, diameter,                     # cords, in order (none: a particle scene)
             nodes: [{type, body, body_index,    # "end" | "via" | "wrap" | "drum" | "runner"; the body by name and index
                      point,                     # body frame, m
                      normal?,                   # end, via: the hole's axis, if the scene gives one
@@ -309,7 +309,7 @@ model has a corner, and the app draws one.
 With `springs=1` the answer has a last field:
 
 ```
-  springs: [{name,                              # tendons.springs, in order
+  springs: [{name,                              # springs, in order
              body_a, body_a_index, point_a,     # the first end: its body by name and index, a point in its frame (m)
              body_b, body_b_index, point_b,     # the second: null and null for the world, the point then the world's
              stiffness, damping,                # k (N/m), c (N s/m; 0 when the scene gives none)
@@ -329,7 +329,7 @@ its own where it is not, and says which.
 A spring's force along the line between its two ends is `k (L - L0) + c
 dL/dt`, positive stretched. `rest_length` is the solver's own at the lay
 (the scene's `rest_length`, or the length at the lay less `preload / k`)
-when the tendon model builds and lays the scene; when it does not
+when the solver's model builds and lays the scene; when it does not
 (`exact` false, or a lay it refuses) it is the scene's `rest_length` where
 the scene gives one, and null for a preload, whose length at the lay only
 the model knows. A spring's end is fixed to its body (or to the world), so
@@ -342,7 +342,7 @@ With `twists=1` (since 1.9.0) the answer has a last field, after
 
 ```
   twists: [{name,                               # "cable:k": tendon.npz meta.twists' name for it
-            cable, cable_index, segment,        # its cord by name and index in tendons.cables; the segment k
+            cable, cable_index, segment,        # its cord by name and index in cords; the segment k
             body, body_index,                   # the first node's body: the twist's surface is in its frame
             body_b, body_b_index,               # the second node's body
             point, axis, radius,                # the surface (m; the axis not unit), as the scene writes them
@@ -367,10 +367,10 @@ node's body's frame, placed as that body's mesh is; the app draws the
 segment as a tube on it between the nodes, its fibres at the frame's
 angle, coloured by its stretch, `length / rest_length`. `rest_length` is
 the solver's own at the lay (the helix there, less the cord's
-pretension's stretch or plus its slack) when the tendon model builds and
+pretension's stretch or plus its slack) when the solver's model builds and
 lays the scene; when it does not (`exact` false, or a lay it refuses) it
 is null: a twisted segment's rest length always needs the lay. A twist
-has no colour of its own: `color` is its cord's (`tendons.cables[].color`).
+has no colour of its own: `color` is its cord's (`cords[].color`).
 A scene with no twisted segment answers `twists: []`. Everything is the
 scene's or the lay's, so a run and its scene alone give the same answer.
 
@@ -378,7 +378,7 @@ With `couplings=1` (since 1.12.0) the answer has a last field, after
 `twists` when both are asked:
 
 ```
-  couplings: [{name,                            # tendons.couplings, in order: tendon.npz meta.couplings' name for it
+  couplings: [{name,                            # couplings, in order: tendon.npz meta.couplings' name for it
                body_a, body_a_index, joint_a,   # the driving body by name and index, its joint: "hinge" or "slide"
                                                 #   (a driven body is a hinge; null for a body with none)
                body_b, body_b_index, joint_b,   # the driven body, likewise
@@ -392,7 +392,7 @@ With `couplings=1` (since 1.12.0) the answer has a last field, after
 
 A coupling holds `q_b - ratio q_a = d`, `d` within `[-backlash / 2,
 backlash / 2]` about its value at the scene's pose (`docs/outputs.md`,
-`coupling_d`). `ratio` is the model's own when the tendon model builds the
+`coupling_d`). `ratio` is the model's own when the solver's model builds the
 scene: a typed `ratio` as written, two hinges' pitch radii as their
 quotient with its sign from the axes and the centre distance (an
 external mesh's negative), a rack's pinion radius as metres of rack a
@@ -422,11 +422,11 @@ last field `pins`, and in a scene with a slot a last field `slots` (after
 `couplings` when both are asked; after `pins` when the scene has both):
 
 ```
-  pins: [{name,                           # tendons.pins, in order: tendon.npz meta.pins' name for it
+  pins: [{name,                           # pins, in order: tendon.npz meta.pins' name for it
           body_a, body_a_index, point_a,  # the first body by name and index, the pin's point in its frame (m)
           body_b, body_b_index, point_b,  # the second body, likewise
           axis}]                          # the pin's axis in body_a's frame, made unit
-  slots: [{name,                          # tendons.slots, in order: tendon.npz meta.slots' name for it
+  slots: [{name,                          # slots, in order: tendon.npz meta.slots' name for it
            body_a, body_a_index, point_a, # the body whose point rides in the slot, the point in its frame (m)
            body_b, body_b_index,          # the slotted body by name and index
            line_point, line_dir,          # the slot's line in body_b's frame: a point (m), its direction made unit
@@ -453,7 +453,7 @@ answer.
 With `screws=1` (since 1.14.0) the answer has, in a scene with a
 screw (a `kind: "screw"` body), a last field `screws`, and with
 `joint_springs=1`, in a scene with a spring on a joint (a
-`tendons.springs[]` entry naming `joint`), a last field `joint_springs`
+`springs[]` entry naming `joint`), a last field `joint_springs`
 (after `pins` and `slots` when asked; `joint_springs` after `screws`
 when both are):
 
@@ -462,7 +462,7 @@ when both are):
                                           #   body order: tendon.npz meta.screws' order)
             axis, point,                  # its axis made unit and a point of it, in the body's own frame
             pitch, hand,                  # m a turn (the travel a turn); "right" or "left"
-            radius}]                      # its thread's mean radius (m), its tendons.joints[] entry's;
+            radius}]                      # its thread's mean radius (m), its joints[] entry's;
                                           #   null where no entry gives one
   joint_springs: [{name,                  # its scene name: tendon.npz meta.joint_springs', in order
                    body, body_index,      # the body whose joint it acts on, by name and index
@@ -485,7 +485,7 @@ helix of `pitch` a turn about `axis` at `radius` (its own size where
 each frame turns it and carries it with the body; it names the screw
 under the pointer with its turn and friction torque (the series below).
 A joint spring's `rest` is the model's own `q0`: the scene's `rest`, or
-`-preload / k` (0 on a pure damper); where the tendon model refuses the
+`-preload / k` (0 on a pure damper); where the solver's model refuses the
 scene it is worked out by the same rule from the scene's fields. The app
 draws it as a coil about the joint's axis, coloured by its moment (the
 series below). A scene without a screw or a joint spring answers what it
@@ -498,7 +498,7 @@ With `contacts=1` (since 1.15.0) the answer has a last field
 `contacts` (after `joint_springs` when both are asked):
 
 ```
-  contacts: [{name,                       # scenario.contacts, in order: tendon.npz meta.contacts' order
+  contacts: [{name,                       # contacts, in order: tendon.npz meta.contacts' order
               body_a, body_a_index,       # the body of the convex patch, by name and index (null: not the scene's)
               guide_a,                    # its guide as data (below), in body_a's own frame; null: not the scene's
               body_b, body_b_index,       # the body of the surface it meets
@@ -546,7 +546,7 @@ With `laws=1` (since 1.16.0) the answer has a last field `laws`
 (after `contacts` when both are asked):
 
 ```
-  laws: [{name,                           # tendons.laws, in order: tendon.npz meta.laws' order
+  laws: [{name,                           # laws, in order: tendon.npz meta.laws' order
           body_a, body_a_index,           # the body whose coordinate the table reads (the cam, the wheel),
                                           #   by name and index (null: not the scene's)
           body_b, body_b_index,           # the body whose coordinate the law bounds (the follower, the pawl)
@@ -560,7 +560,7 @@ With `laws=1` (since 1.16.0) the answer has a last field `laws`
                                           #   the friction table's for the two bodies' materials; 0 without
                                           #   a point
           profile: [[m, m, m]...]}]       # the profile as drawn, a polyline in body_a's own frame; null
-                                          #   where the tendon mode's model refuses the scene
+                                          #   where the solver's model refuses the scene
 ```
 
 A law is a one-sided relation between two joint coordinates, `q_b >=
@@ -591,7 +591,7 @@ With `forces=1` (since 1.20.0) the answer has a last field `forces`
 (after `laws` when both are asked):
 
 ```
-  forces: [{name,                         # tendons.forces, in order: tendon.npz meta.forces' order
+  forces: [{name,                         # forces, in order: tendon.npz meta.forces' order
             kind,                         # "magnet" | "damper" | "bumper"
             body_a, body_a_index, point_a, # the first end: its body by name and index, a point in its frame (m)
             body_b, body_b_index, point_b, # the second: null and null for the world, the point then the world's
@@ -605,7 +605,7 @@ With `forces=1` (since 1.20.0) the answer has a last field `forces`
 
 A force law acts along the line between its two points, its force P a
 law of that line's length L (a magnet's gap) and its rate, P > 0 a pull
-(`docs/scene-format.md`'s `tendons.forces[]`, `docs/outputs.md`'s
+(`docs/scene-format.md`'s `forces[]`, `docs/outputs.md`'s
 `force_law_force`): a magnet's pull `F0 (g0 / (g0 + L))^2`
 or its table read straight between rows and 0 past the last, a damper's
 `c dL/dt`, a bumper's push `k (L - L0) + c dL/dt` while `L < L0`, held
@@ -613,7 +613,7 @@ at 0 where that would pull and 0 while open. Each entry carries its
 kind's own fields only, under the scene format's names, in the order
 above (a magnet's three, a damper's one, a bumper's three). A bumper's
 `rest_length` is the solver's own at the lay (the scene's `rest_length`,
-or the length at the lay plus `preload / k`) when the tendon model builds
+or the length at the lay plus `preload / k`) when the solver's model builds
 and lays the scene, and null when it does not: the model's refusal of a
 bumper is most often its being laid compressed, so the scene's number is
 then no length at the lay. With `looks=1` each has its kind's colour
@@ -621,7 +621,7 @@ from the server's one table
 (`FORCE_COLOURS`: a magnet `#d0453a`, a damper `#8a6fc8`, a bumper
 `#a8643a`), as the bodies' kinds have theirs in `kind_colours`; without
 `forces`, `looks` adds nothing here. The scene's own colour for a force
-law (`tendons.forces[].color`) is `display=1`'s `scene_color`
+law (`forces[].color`) is `display=1`'s `scene_color`
 (below), named apart so this `color` stays its kind's. The app draws a magnet as its two
 faces, a damper as a dashpot and a bumper as a pad between the two points
 placed by their bodies' poses each frame, and names each with its force
@@ -645,7 +645,7 @@ With `stops=1` (rung AH.1, 1.23.0) the answer has a last field `stops`
        | shape: "rectangle", point, normal, u, u0, u1, v0, v1}
 ```
 
-A stop (`scenario.stops[]`) is two face guides on two bodies that may
+A stop (`stops[]`) is two face guides on two bodies that may
 meet: its force (`stop_force`) holds them apart and never pulls
 (`docs/model.md`). Each face is the guide data a contact's guide is
 (`contacts=1`, above): its `point`, its outward `normal` made unit, and
@@ -679,7 +679,7 @@ other field of the entry, each null where the scene gives none:
                color                                          # "#rrggbb"
   pins[]: ... axis, diameter                                  # the pin's diameter (m)
   slots[]: ... axis, diameter                                 # the slot's pin's diameter (m)
-  screws[]: ... radius, diameter                              # the thread's diameter (m), its tendons.joints[] entry's
+  screws[]: ... radius, diameter                              # the thread's diameter (m), its joints[] entry's
   contacts[]: ... mu_given, color                             # the mark's colour (its size stays its force's)
   forces[]: ... color?, size, scene_color                     # the glyph's size across its line (m), the scene's "#rrggbb"
   stops[]: ... face_b, depth, color                           # the block's depth behind its face (m), "#rrggbb"
@@ -733,7 +733,7 @@ is placed as the body's mesh is (below).
 
 ```
 { first, count, frames,                  # the frames answered, and the run's
-  cables: [{name,                        # tendons.cables, in order
+  cables: [{name,                        # cords, in order
             wraps: [k...],               # the cord's wrap nodes' indices
             theta: [[rad...]...],        # a row a frame, a value a wrap: tendon.npz `theta`
             drums: [k...],               # the cord's drum nodes' indices
@@ -746,7 +746,7 @@ its `theta` (the capstan angle) and a drum's from its `wound` length.
 The values are the file's float64 columns, number for number; a value
 that is not finite (the solver writes none) is null. The app asks for
 each chunk's turns beside its frames (`ui/src/frames.ts`) and lays each
-tendon cord as the solver models it: arcs round its wraps, every turn
+cord as the solver models it: arcs round its wraps, every turn
 wound on its drums, fillets at the vias with a `bend_radius`, straight
 spans between (`ui/src/rope.ts`). The app, not the server, lays the
 curves because the tooltip's places (a span between two named nodes, a
@@ -817,7 +817,7 @@ the viewer reads, and the read-out says so.
 
 ```
 { ...the answer above...,
-  springs: [{name,                     # tendon.npz meta.springs: the scene's tendons.springs, in order
+  springs: [{name,                     # tendon.npz meta.springs: the scene's springs, in order
              force: [N...],            # a value a frame: tendon.npz `spring_force`, positive stretched
              length: [m...]}] }        # a value a frame: tendon.npz `spring_length`, between its ends
 ```
@@ -892,7 +892,7 @@ run).
 
 ```
 { ...the answer above...,
-  couplings: [{name,                   # tendon.npz meta.couplings: the scene's tendons.couplings, in order
+  couplings: [{name,                   # tendon.npz meta.couplings: the scene's couplings, in order
                force: [N or N m...],   # a value a frame: tendon.npz `coupling_force`, the multiplier lam
                d: [rad or m...],       # a value a frame: tendon.npz `coupling_d`, q_b - ratio q_a less its lay
                loss: [J...]}] }        # a value a frame: tendon.npz `coupling_loss`, since t = 0
@@ -920,12 +920,12 @@ their refusals).
 
 ```
 { ...the answer above...,
-  pins: [{name,                          # tendon.npz meta.pins: the scene's tendons.pins, in order
+  pins: [{name,                          # tendon.npz meta.pins: the scene's pins, in order
           normals: [[x, y, z], [x, y, z]], # meta.pins' normals: the two unit directions across the pin's axis,
                                          #   in the world at the scene's pose, fixed for the run
           reaction: [[N...], [N...]]}]   # a series a normal, a value a frame: tendon.npz `pin_reaction`'s
                                          #   two columns of this pin, side by side, in the normals' order
-  slots: [{name,                         # tendon.npz meta.slots: the scene's tendons.slots, in order
+  slots: [{name,                         # tendon.npz meta.slots: the scene's slots, in order
            normals: [[x, y, z]],         # meta.slots' normal: across both the axis and the line, at the
                                          #   scene's pose (it turns with body_b after it)
            reaction: [[N...]]}] }        # one series, a value a frame: tendon.npz `slot_reaction`'s column
@@ -1142,7 +1142,7 @@ ladder's packed `gimbal`, `conical_pendulum` and `dropped_part` runs; the
 
 ```
 { ...the answer above...,
-  forces: [{name,                      # tendon.npz meta.forces' names: the scene's tendons.forces, in order
+  forces: [{name,                      # tendon.npz meta.forces' names: the scene's forces, in order
             force: [N...],             # a value a frame: tendon.npz `force_law_force`, positive a pull
             length: [m...]}] }         # a value a frame: tendon.npz `force_law_length`, between its points
 ```
@@ -1188,7 +1188,7 @@ A cable is a **polyline of m points with its m - 1 segment tensions**
 (segment i joins points i and i+1, newtons) and a contact-state byte per
 point (`states` names them; 0 where a source has none). The particle solver
 writes the same m every frame (the cable's particle count); a source whose
-polylines change length from frame to frame (the tendon mode's routes,
+polylines change length from frame to frame (the solver's routes,
 `crates/tendon`: a route's points follow its wraps and drums) encodes the
 same way - each record says its own m, which is why records are walked,
 not indexed by a fixed stride, and why the offsets table is there for
