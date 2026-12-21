@@ -92,6 +92,13 @@ describe("a spring's row", () => {
     expect(w.title).not.toContain("rest length");
     expect(w.title).toContain(`travel - to ${fmt(s.max_length!)}`);
   });
+
+  // rung AN.10 (AN.9's verifier's note 3): its drawn form, as a joint spring's row says
+  it("says what it is drawn as: a coil with no form, else its form", () => {
+    expect(springWords(s, fmt).title).toContain("drawn as a coil between its ends");
+    expect(springWords({ ...s, form: "leaf" }, fmt).title).toContain("drawn as a leaf between its ends");
+    expect(springWords({ ...s, form: "strut" }, fmt).title).toContain("drawn as a strut, its barrel from its first end");
+  });
 });
 
 describe("the hover, both ways", () => {

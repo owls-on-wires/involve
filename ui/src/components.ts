@@ -110,7 +110,7 @@
 // rule 10).
 
 import type { NodeInfo, SpringInfo } from "./api";
-import { formatStiffness } from "./spring";
+import { drawnForm, formLooks, formatStiffness, type DrawnForm } from "./spring";
 import type { RunnerInfo } from "./runner";
 import type { TwistInfo } from "./twist";
 import { MARK_STEP, bodyColour, cableColour, contactColour, couplingColour, forceLawColour, lawColour, jointSpringColour, lineMarkColour, pinColour, springColour, stopColour, type CableColouring, type ColourUse, type Palette } from "./theme";
@@ -358,8 +358,21 @@ export function springWords(s: SpringInfo, fmtLength: (m: number) => string): { 
   if (s.min_length !== null || s.max_length !== null) {
     parts.push(`travel ${s.min_length !== null ? fmtLength(s.min_length) : "-"} to ${s.max_length !== null ? fmtLength(s.max_length) : "-"}`);
   }
+  // rung AN.10: its drawn form, as a joint spring's row says its own (AN.9's verifier's note 3)
+  parts.push(`drawn as ${SPRING_FORM_WORDS[drawnForm(formLooks(s), false, s.stiffness)]}`);
   return { detail: `k ${formatStiffness(s.stiffness)}`, title: `${s.name}: ${parts.join(", ")}` };
 }
+
+/** What a spring between two points is drawn as, in its row's title (a
+ *  spiral there is drawn as a coil, spring.ts drawnForm; a damper is a
+ *  joint spring's alone). */
+const SPRING_FORM_WORDS: Record<DrawnForm, string> = {
+  helical: "a coil between its ends",
+  spiral: "a coil between its ends",
+  leaf: "a leaf between its ends",
+  strut: "a strut, its barrel from its first end",
+  damper: "a damper between its ends",
+};
 
 /** The step the hovered spring's mix is searched in (springMarkColour). */
 export const SPRING_MARK_STEP = MARK_STEP;
