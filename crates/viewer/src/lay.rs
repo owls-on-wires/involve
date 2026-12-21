@@ -2081,3 +2081,127 @@ pub fn stops_json_with(
     }
     Ok(vec![("stops".to_string(), Json::Array(items))])
 }
+
+/// `/api/nodes`' `draw` (rung AN.8, 2.0.0's item 4, `&draw=1`): what each
+/// entry of every kind the answer `j` holds says of its own `draw`, as its
+/// last field: `true` or `false` as the scene gives it, null where it gives
+/// none (the app's default for the kind then holds, `docs/viewer.md`, "What
+/// the scene controls").  A cord's (`cables[]`), a `wrap` or a `drum` node's
+/// (`cables[].nodes[]`, the other nodes draw no sheave or barrel and take
+/// none), a spring's, a joint spring's, a screw's (its `joints[]` entry's), a
+/// coupling's, a pin's, a slot's, a law's, a force law's, a stop's and a
+/// contact's.  A twisted segment (`twists`) draws with its cord and takes
+/// none.  Each entry is matched to the scene's element by its `name` (a
+/// screw's is its body's), a cord and a stop by their place: every builder
+/// above answers in the scene's order.  Without it the answer is what it was.
+///
+/// # Errors
+///
+/// A kind's list would hold more than `cap` values with the field added
+/// (counted on the answer as built, as each list's own cap): the error's
+/// `items` is the list's entries.
+pub fn with_draws(j: &mut Json, sc: &Scene, cap: usize) -> Result<(), (String, TooManyItems)> {
+    let Json::Object(fields) = j else {
+        return Ok(());
+    };
+    // a scene with no element in the tendons model still has its stops and contacts
+    let td = sc.tendons.as_ref();
+    for (key, v) in fields.iter_mut() {
+        let Json::Array(items) = v else {
+            continue;
+        };
+        for (i, item) in items.iter_mut().enumerate() {
+            let Json::Object(o) = item else {
+                continue;
+            };
+            let name = o
+                .iter()
+                .find(|(k, _)| k == "name")
+                .and_then(|(_, n)| n.as_str())
+                .unwrap_or("")
+                .to_string();
+            let draw = match key.as_str() {
+                "cables" => {
+                    let c = td.and_then(|t| t.cables.get(i));
+                    if let Some(c) = c
+                        && let Some((_, Json::Array(nodes))) =
+                            o.iter_mut().find(|(k, _)| k == "nodes")
+                    {
+                        for (n, node) in nodes.iter_mut().zip(&c.nodes) {
+                            if let Json::Object(no) = n
+                                && no.iter().any(|(k, t)| {
+                                    k == "type" && matches!(t.as_str(), Some("wrap" | "drum"))
+                                })
+                            {
+                                no.push(("draw".into(), opt_bool(node.looks.draw)));
+                            }
+                        }
+                    }
+                    c.and_then(|c| c.looks.draw)
+                }
+                "springs" => td
+                    .and_then(|t| t.springs.iter().find(|s| s.name == name))
+                    .and_then(|s| s.draw),
+                "joint_springs" => td
+                    .and_then(|t| t.joint_springs.iter().find(|s| s.name == name))
+                    .and_then(|s| s.draw),
+                "screws" => td
+                    .and_then(|t| t.joints.iter().find(|x| x.body == name))
+                    .and_then(|x| x.looks.draw),
+                "couplings" => td
+                    .and_then(|t| t.couplings.iter().find(|x| x.name == name))
+                    .and_then(|x| x.looks.draw),
+                "pins" => td
+                    .and_then(|t| t.pins.iter().find(|x| x.name == name))
+                    .and_then(|x| x.looks.draw),
+                "slots" => td
+                    .and_then(|t| t.slots.iter().find(|x| x.name == name))
+                    .and_then(|x| x.looks.draw),
+                "laws" => td.and_then(|t| {
+                    let k = t.laws.iter().position(|x| x.name == name)?;
+                    t.law_draws.get(k).copied().flatten()
+                }),
+                "forces" => td
+                    .and_then(|t| t.forces.iter().find(|x| x.name == name))
+                    .and_then(|x| x.looks.draw),
+                "stops" => sc.scenario.stops.get(i).and_then(|x| x.looks.draw),
+                "contacts" => sc
+                    .scenario
+                    .contacts
+                    .iter()
+                    .find(|x| x.name == name)
+                    .and_then(|x| x.looks.draw),
+                // `twists`: a twisted segment draws with its cord
+                _ => break,
+            };
+            o.push(("draw".into(), opt_bool(draw)));
+        }
+    }
+    capped(fields, cap)
+}
+
+/// Each list of the answer within `cap` values, or the first past it with
+/// its key.
+fn capped(fields: &[(String, Json)], cap: usize) -> Result<(), (String, TooManyItems)> {
+    for (key, v) in fields {
+        if let Json::Array(items) = v {
+            let held = values(v);
+            if held > cap {
+                return Err((
+                    key.clone(),
+                    TooManyItems {
+                        items: items.len(),
+                        values: held,
+                        cap,
+                    },
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `true`, `false`, or null for a field the scene leaves out.
+fn opt_bool(v: Option<bool>) -> Json {
+    v.map_or(Json::Null, Json::Bool)
+}

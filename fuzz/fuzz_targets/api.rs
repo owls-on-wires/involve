@@ -60,7 +60,10 @@
 //! alone already in the shared root.  Since rung AH.8 (1.23.0) the shared
 //! root holds a scene alone that gives every display field and a body's
 //! `shape` (`fuzz/scenes/every_display`), so its seeds reach each field's
-//! given branch, and `/api/run?display=1` each body's `shape`.
+//! given branch, and `/api/run?display=1` each body's `shape`.  Since rung
+//! AN.8 (2.0.0) `draw` reaches it through raw queries too
+//! (`/api/nodes?...&draw=1`: each entry's scene `draw`, counted in its
+//! kind's cap), seeded over that scene, which gives `draw` on every kind.
 #![no_main]
 
 use std::fmt::Write;

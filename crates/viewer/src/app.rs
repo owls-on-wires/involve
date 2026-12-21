@@ -32,7 +32,8 @@
 //!                                        parameters, with &looks=1 their colours
 //!                                        (rung AD.6); &stops=1 the stops, their
 //!                                        bodies and both faces (rung AH.1); &display=1
-//!                                        each kind's display fields (rung AH.4)
+//!                                        each kind's display fields (rung AH.4); &draw=1
+//!                                        each entry's scene `draw` (rung AN.8)
 //! GET /api/turns?run=ID&start=I&count=N  each wrap's angle and drum's wound length a frame,
 //!                                        from tendon.npz (rung N.3); &joints=1 adds each
 //!                                        joint's drive and each stop's force (rung N.6);
@@ -134,8 +135,8 @@ const ALWAYS_LISTED: usize = 5;
 /// handler reads them by index (rung X.6 named the list, its ninth and
 /// tenth the screws' and joint springs'; rung Y.7 the contacts'; rung
 /// Z.6 the laws'; rung AD.6 the force laws'; rung AH.1 the stops'; rung
-/// AH.4 its last, the display fields').
-const NODES_PARAMS: [(&str, Option<i64>); 13] = [
+/// AH.4 the display fields'; rung AN.8 its last, the `draw` switches').
+const NODES_PARAMS: [(&str, Option<i64>); 14] = [
     ("bends", Some(0)),
     ("springs", Some(0)),
     ("looks", Some(0)),
@@ -149,6 +150,7 @@ const NODES_PARAMS: [(&str, Option<i64>); 13] = [
     ("forces", Some(0)),
     ("stops", Some(0)),
     ("display", Some(0)),
+    ("draw", Some(0)),
 ];
 
 /// `/api/turns`' integer parameters and their defaults, in the order its
@@ -424,6 +426,8 @@ struct Ties {
     /// `&display=1` (rung AH.4): each kind's display fields, after every
     /// other field of its entries (not a field of the answer's own).
     display: bool,
+    /// `&draw=1` (rung AN.8): each entry's scene `draw`, its last field.
+    draw: bool,
 }
 
 /// The scene's items an answer adds after its cords' own, each a last
@@ -927,6 +931,7 @@ impl App {
                         forces: on(10),
                         stops: on(11),
                         display: on(12),
+                        draw: on(13),
                     },
                 )
             }),
@@ -2145,6 +2150,14 @@ impl App {
     /// the joint springs already carry theirs (`looks`, rung F.4; rung X.6).
     /// Without it, or with `display=0`, the answer is byte for byte what it
     /// was.
+    ///
+    /// `draw` (rung AN.8, 2.0.0's item 4, `&draw=1`, read as `display` is)
+    /// adds to each entry of every kind asked its scene `draw` (`true`,
+    /// `false`, null where the scene gives none), as the entry's last field,
+    /// after the display fields ([`crate::lay::with_draws`]): what the app's
+    /// defaults and its symbols switches decide each symbol from.  Counted in
+    /// each kind's cap; without it, or with `draw=0`, the answer is byte for
+    /// byte what it was.
     fn nodes(&self, r: &Run, bends: bool, looks: bool, items: Items, ties: Ties) -> R<Reply> {
         let Items { springs, twists } = items;
         let Ties {
@@ -2247,7 +2260,27 @@ impl App {
         if let Json::Object(o) = &mut j {
             o.extend(Self::touching_fields(r, &sc, ties, looks)?);
         }
+        if ties.draw {
+            Self::with_draws(r, &sc, &mut j)?;
+        }
         Ok(Reply::json(200, &j))
+    }
+
+    /// `&draw=1`'s pass over the answer `j` (rung AN.8): each entry's scene
+    /// `draw` as its last field ([`crate::lay::with_draws`]), bounded as each
+    /// kind's list is (`TURNS_VALUES_MAX` values), a list past it 422 naming
+    /// `draw`.
+    fn with_draws(r: &Run, sc: &Scene, j: &mut Json) -> R<()> {
+        crate::lay::with_draws(j, sc, TURNS_VALUES_MAX).map_err(|(key, e)| {
+            Stop(Reply::detail(
+                422,
+                format!(
+                    "{}: draw: its {} {key} take {} values to answer with their draw, more than \
+                     the viewer's {} (ask without draw)",
+                    r.id, e.items, e.values, e.cap
+                ),
+            ))
+        })
     }
 
     /// `/api/turns` (rung N.3, an addition within protocol 1): each tendon

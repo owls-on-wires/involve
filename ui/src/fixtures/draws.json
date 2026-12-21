@@ -1,0 +1,1004 @@
+{
+ "cables": [
+  {
+   "name": "rope",
+   "diameter": 0.0005,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Slider",
+     "body_index": 1,
+     "point": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "normal": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "type": "via",
+     "body": "Frame",
+     "body_index": 0,
+     "point": [
+      0.0,
+      0.0,
+      0.05
+     ],
+     "normal": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "turns": 0,
+     "bend_radius": null
+    },
+    {
+     "type": "wrap",
+     "body": "Frame",
+     "body_index": 0,
+     "point": [
+      0.0,
+      0.0,
+      0.1
+     ],
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "e1": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "radius": 0.01,
+     "turns": 0,
+     "width": 0.006,
+     "color": "#778899",
+     "draw": false
+    },
+    {
+     "type": "drum",
+     "body": "Spool",
+     "body_index": 3,
+     "point": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "e1": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "radius": 0.005,
+     "pitch": 0.0012,
+     "anchor": 0.0,
+     "z": 0.0,
+     "wound": 0.05,
+     "psi": null,
+     "length": 0.03,
+     "color": "#445566",
+     "draw": true
+    }
+   ],
+   "draw": true
+  },
+  {
+   "name": "tail",
+   "diameter": 0.0004,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Arm",
+     "body_index": 2,
+     "point": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "normal": null
+    },
+    {
+     "type": "end",
+     "body": "Frame",
+     "body_index": 0,
+     "point": [
+      0.1,
+      0.0,
+      0.0
+     ],
+     "normal": null
+    }
+   ],
+   "draw": null
+  },
+  {
+   "name": "sleeve",
+   "diameter": 0.0004,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Arm",
+     "body_index": 2,
+     "point": [
+      0.0137,
+      0.0,
+      0.0
+     ],
+     "normal": null
+    },
+    {
+     "type": "end",
+     "body": "Slider",
+     "body_index": 1,
+     "point": [
+      0.0137,
+      0.0,
+      0.168
+     ],
+     "normal": null
+    }
+   ],
+   "draw": null
+  },
+  {
+   "name": "sheath",
+   "diameter": 0.0004,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Frame",
+     "body_index": 0,
+     "point": [
+      0.01,
+      0.0,
+      -0.01
+     ],
+     "normal": null
+    },
+    {
+     "type": "runner",
+     "body": "Frame",
+     "body_index": 0,
+     "point": [
+      0.01,
+      0.0,
+      0.0
+     ],
+     "guide": {
+      "name": "post",
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "point": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "radius": 0.01,
+      "z0": -0.01,
+      "z1": 0.01
+     },
+     "z": null,
+     "bears_on": [
+      {
+       "cable": "rope",
+       "cable_index": 0,
+       "node": 2
+      }
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Frame",
+     "body_index": 0,
+     "point": [
+      0.01,
+      0.0,
+      0.01
+     ],
+     "normal": null
+    }
+   ],
+   "draw": null
+  },
+  {
+   "name": "belt",
+   "diameter": 0.001,
+   "nodes": [
+    {
+     "type": "wrap",
+     "body": "Frame",
+     "body_index": 0,
+     "point": [
+      0.2,
+      0.0,
+      0.0
+     ],
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "e1": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "radius": 0.01,
+     "turns": 0,
+     "teeth": true,
+     "width": null,
+     "color": null,
+     "draw": null
+    },
+    {
+     "type": "wrap",
+     "body": "Arm",
+     "body_index": 2,
+     "point": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "e1": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "radius": 0.02,
+     "turns": 0,
+     "width": null,
+     "color": null,
+     "draw": null
+    }
+   ],
+   "closed": true,
+   "draw": null
+  }
+ ],
+ "exact": false,
+ "springs": [
+  {
+   "name": "return",
+   "body_a": "Slider",
+   "body_a_index": 1,
+   "point_a": [
+    0.0,
+    0.0,
+    0.01
+   ],
+   "body_b": "Frame",
+   "body_b_index": 0,
+   "point_b": [
+    0.0,
+    0.0,
+    0.05
+   ],
+   "stiffness": 200.0,
+   "damping": 0.5,
+   "rest_length": null,
+   "min_length": 0.01,
+   "max_length": 0.08,
+   "diameter": 0.006,
+   "wire_diameter": 0.0008,
+   "turns": 7.5,
+   "color": "#c0ffee",
+   "draw": true
+  },
+  {
+   "name": "latch",
+   "body_a": "Arm",
+   "body_a_index": 2,
+   "point_a": [
+    0.02,
+    0.0,
+    0.0
+   ],
+   "body_b": null,
+   "body_b_index": null,
+   "point_b": [
+    0.03,
+    0.01,
+    0.0
+   ],
+   "stiffness": 50.0,
+   "damping": 0.0,
+   "rest_length": 0.004,
+   "min_length": null,
+   "max_length": null,
+   "diameter": null,
+   "wire_diameter": null,
+   "turns": null,
+   "color": null,
+   "draw": null
+  }
+ ],
+ "twists": [
+  {
+   "name": "sleeve:0",
+   "cable": "sleeve",
+   "cable_index": 2,
+   "segment": 0,
+   "body": "Arm",
+   "body_index": 2,
+   "body_b": "Slider",
+   "body_b_index": 1,
+   "point": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "radius": 0.0137,
+   "turns": 10.8,
+   "max_stretch": 1.3,
+   "rest_length": null,
+   "color": null,
+   "bears_on": []
+  },
+  {
+   "name": "sheath:0",
+   "cable": "sheath",
+   "cable_index": 3,
+   "segment": 0,
+   "body": "Frame",
+   "body_index": 0,
+   "body_b": "Frame",
+   "body_b_index": 0,
+   "point": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "radius": 0.01,
+   "turns": 1.0,
+   "max_stretch": null,
+   "rest_length": null,
+   "color": null,
+   "bears_on": [
+    {
+     "cable": "rope",
+     "cable_index": 0,
+     "node": 1
+    }
+   ]
+  },
+  {
+   "name": "sheath:1",
+   "cable": "sheath",
+   "cable_index": 3,
+   "segment": 1,
+   "body": "Frame",
+   "body_index": 0,
+   "body_b": "Frame",
+   "body_b_index": 0,
+   "point": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "radius": 0.01,
+   "turns": 1.0,
+   "max_stretch": null,
+   "rest_length": null,
+   "color": null,
+   "bears_on": []
+  }
+ ],
+ "couplings": [
+  {
+   "name": "rack",
+   "body_a": "Arm",
+   "body_a_index": 2,
+   "joint_a": "hinge",
+   "body_b": "Slider",
+   "body_b_index": 1,
+   "joint_b": "slide",
+   "ratio": null,
+   "efficiency": 1.0,
+   "backlash": 0.0,
+   "pitch_radius_a": 0.01,
+   "pitch_radius_b": null,
+   "pitch_a": {
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "pitch_b": {
+    "axis": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "point": [
+     0.0,
+     0.0,
+     0.05
+    ]
+   },
+   "face_width": null,
+   "teeth_a": null,
+   "teeth_b": null,
+   "drawn_radius_a": 0.01,
+   "drawn_radius_b": null,
+   "color": null,
+   "draw": null
+  },
+  {
+   "name": "mesh",
+   "body_a": "Pinion",
+   "body_a_index": 4,
+   "joint_a": "hinge",
+   "body_b": "Wheel",
+   "body_b_index": 5,
+   "joint_b": "hinge",
+   "ratio": null,
+   "efficiency": 1.0,
+   "backlash": 0.0,
+   "pitch_radius_a": 0.006,
+   "pitch_radius_b": 0.018,
+   "pitch_a": {
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "pitch_b": {
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "face_width": 0.004,
+   "teeth_a": 12,
+   "teeth_b": 36,
+   "drawn_radius_a": 0.006,
+   "drawn_radius_b": 0.018,
+   "color": "#aa5500",
+   "draw": false
+  },
+  {
+   "name": "drive",
+   "body_a": "Arm",
+   "body_a_index": 2,
+   "joint_a": "hinge",
+   "body_b": "Pinion",
+   "body_b_index": 4,
+   "joint_b": "hinge",
+   "ratio": -2.0,
+   "efficiency": 0.9,
+   "backlash": 0.001,
+   "pitch_radius_a": null,
+   "pitch_radius_b": null,
+   "pitch_a": {
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "pitch_b": {
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "face_width": null,
+   "teeth_a": null,
+   "teeth_b": null,
+   "drawn_radius_a": 0.012,
+   "drawn_radius_b": 0.024,
+   "color": null,
+   "draw": null
+  }
+ ],
+ "pins": [
+  {
+   "name": "knuckle",
+   "body_a": "Arm",
+   "body_a_index": 2,
+   "point_a": [
+    0.05,
+    0.0,
+    0.012
+   ],
+   "body_b": "Wheel",
+   "body_b_index": 5,
+   "point_b": [
+    -0.05,
+    0.0,
+    -0.012
+   ],
+   "axis": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "diameter": 0.004,
+   "draw": true
+  }
+ ],
+ "slots": [
+  {
+   "name": "slot",
+   "body_a": "Slider",
+   "body_a_index": 1,
+   "point_a": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "body_b": "Arm",
+   "body_b_index": 2,
+   "line_point": [
+    -0.1,
+    0.0,
+    0.0
+   ],
+   "line_dir": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "axis": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "diameter": 0.003,
+   "draw": false
+  }
+ ],
+ "screws": [
+  {
+   "name": "Lead",
+   "index": 6,
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "point": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "pitch": 0.002,
+   "hand": "left",
+   "radius": 0.004,
+   "diameter": 0.01,
+   "draw": true
+  }
+ ],
+ "joint_springs": [
+  {
+   "name": "lid",
+   "body": "Arm",
+   "body_index": 2,
+   "joint": "hinge",
+   "axis": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "point": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "stiffness": 0.2,
+   "damping": 0.02,
+   "rest": 1.2,
+   "travel": 1.5,
+   "diameter": 0.01,
+   "wire_diameter": 0.001,
+   "turns": 4.0,
+   "color": "#336699",
+   "draw": false
+  },
+  {
+   "name": "nut",
+   "body": "Lead",
+   "body_index": 6,
+   "joint": "screw",
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "point": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "stiffness": 50.0,
+   "damping": 0.0,
+   "rest": -0.01,
+   "travel": null,
+   "diameter": null,
+   "wire_diameter": null,
+   "turns": null,
+   "color": null,
+   "draw": null
+  }
+ ],
+ "contacts": [
+  {
+   "name": "touch",
+   "body_a": "Slider",
+   "body_a_index": 1,
+   "guide_a": {
+    "name": "stop_face",
+    "kind": "face",
+    "shape": "annulus",
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "ref": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "radius_in": 0.0,
+    "radius_out": 0.005,
+    "a0": 0.0,
+    "a1": 6.283185307179586
+   },
+   "body_b": "Frame",
+   "body_b_index": 0,
+   "guide_b": {
+    "name": "plate",
+    "kind": "face",
+    "shape": "rectangle",
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "u": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "u0": -0.01,
+    "u1": 0.01,
+    "v0": -0.01,
+    "v1": 0.01
+   },
+   "mu": 0.2,
+   "mu_given": true,
+   "color": "#00aa00",
+   "draw": true
+  }
+ ],
+ "laws": [
+  {
+   "name": "lift",
+   "body_a": "Pinion",
+   "body_a_index": 4,
+   "body_b": "Slider",
+   "body_b_index": 1,
+   "axis": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_point": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "sense": ">=",
+   "interp": "spline",
+   "period": null,
+   "point": [
+    0.0,
+    0.0,
+    0.01
+   ],
+   "mu": 0.1,
+   "profile": null,
+   "draw": false
+  },
+  {
+   "name": "click",
+   "body_a": "Pinion",
+   "body_a_index": 4,
+   "body_b": "Wheel",
+   "body_b_index": 5,
+   "axis": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_point": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "sense": "<=",
+   "interp": "linear",
+   "period": 0.52,
+   "point": null,
+   "mu": 0.0,
+   "profile": null,
+   "draw": null
+  }
+ ],
+ "forces": [
+  {
+   "name": "catch",
+   "kind": "magnet",
+   "body_a": "Pinion",
+   "body_a_index": 4,
+   "point_a": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "body_b": "Slider",
+   "body_b_index": 1,
+   "point_b": [
+    0.001,
+    0.0,
+    0.0
+   ],
+   "F0": 12.5,
+   "g0": 0.004,
+   "table": null,
+   "color": "#d0453a",
+   "size": 0.01,
+   "scene_color": "#cc3333",
+   "draw": true
+  },
+  {
+   "name": "latch",
+   "kind": "magnet",
+   "body_a": "Pinion",
+   "body_a_index": 4,
+   "point_a": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "body_b": "Slider",
+   "body_b_index": 1,
+   "point_b": [
+    0.0,
+    0.001,
+    0.0
+   ],
+   "F0": null,
+   "g0": null,
+   "table": [
+    [
+     0.0,
+     8.0
+    ],
+    [
+     0.001,
+     4.0
+    ],
+    [
+     0.003,
+     1.0
+    ],
+    [
+     0.006,
+     0.0
+    ]
+   ],
+   "color": "#d0453a",
+   "size": null,
+   "scene_color": null,
+   "draw": null
+  },
+  {
+   "name": "pad",
+   "kind": "bumper",
+   "body_a": "Slider",
+   "body_a_index": 1,
+   "point_a": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "body_b": null,
+   "body_b_index": null,
+   "point_b": [
+    0.0,
+    0.0,
+    -0.011
+   ],
+   "stiffness": 1000.0,
+   "damping": 20.0,
+   "rest_length": null,
+   "color": "#a8643a",
+   "size": null,
+   "scene_color": null,
+   "draw": null
+  },
+  {
+   "name": "air",
+   "kind": "damper",
+   "body_a": "Slider",
+   "body_a_index": 1,
+   "point_a": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "body_b": "Pinion",
+   "body_b_index": 4,
+   "point_b": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "damping": 0.5,
+   "color": "#8a6fc8",
+   "size": null,
+   "scene_color": null,
+   "draw": null
+  },
+  {
+   "name": "stop",
+   "kind": "bumper",
+   "body_a": "Slider",
+   "body_a_index": 1,
+   "point_a": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "body_b": null,
+   "body_b_index": null,
+   "point_b": [
+    0.0,
+    0.0,
+    0.02
+   ],
+   "stiffness": 500.0,
+   "damping": 0.0,
+   "rest_length": null,
+   "color": "#a8643a",
+   "size": null,
+   "scene_color": null,
+   "draw": null
+  }
+ ],
+ "stops": [
+  {
+   "name": "Frame.seat|Slider.stop_face",
+   "body_a": "Frame",
+   "body_a_index": 0,
+   "face_a": {
+    "name": "seat",
+    "kind": "face",
+    "shape": "annulus",
+    "point": [
+     0.0,
+     0.0,
+     0.05
+    ],
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "ref": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "radius_in": 0.0,
+    "radius_out": 0.01,
+    "a0": 0.0,
+    "a1": 6.283185307179586
+   },
+   "body_b": "Slider",
+   "body_b_index": 1,
+   "face_b": {
+    "name": "stop_face",
+    "kind": "face",
+    "shape": "annulus",
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "ref": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "radius_in": 0.0,
+    "radius_out": 0.005,
+    "a0": 0.0,
+    "a1": 6.283185307179586
+   },
+   "depth": 0.002,
+   "color": "#ff0000",
+   "draw": true
+  }
+ ]
+}
