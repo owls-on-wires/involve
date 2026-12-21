@@ -3387,7 +3387,7 @@ for (const scheme of ["dark", "light"] as const) {
     [360, 740],
   ] as const) {
     test(`the 3-D view stays still on the loads' scene while a load's arrow is hovered, its row hovered and its box toggled, and the loads' symbols switched, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
-      type L = { loads: { name: string; tip: number[] | null; tail: number[] | null; length: number | null; lines: number[][][] | null; colour: string | null }[]; scale: number; peak: number; marked: number | null; visible: boolean[]; rows: string[]; boxes: boolean[] };
+      type L = { loads: { name: string; tip: number[] | null; tail: number[] | null; length: number | null; lines: number[][][] | null; colour: string | null }[]; scale: number; peak: number; marked: number | null; visible: boolean[]; rows: string[]; boxes: boolean[]; mark: { index: number } | null };
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-loads-"));
       fs.mkdirSync(path.join(dir, "alone"));
       for (const [from, to] of [
@@ -3438,6 +3438,10 @@ for (const scheme of ["dark", "light"] as const) {
         expect(tip.text).toContain("load 2");
         expect(tip.text).toContain("arrow 0.75 of the largest load's");
         expect((await loads()).marked).toBe(1);
+        // attempt 4 (the stop's peer): a click there chooses it
+        const pick = await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`);
+        expect(pick.load, `${label}: load 2 under the pointer`).toBe(1);
+        expect(pick.chooses, `${label}: a click chooses load 2`).toEqual({ kind: "load", index: 1 });
         await p.shot(`noshift_${w}_${scheme}_loads_hovered`);
         same(`${label}: the load hovered`, base, await still(p), false);
         await p.page.mouse.move(2, h - 2);
@@ -3462,6 +3466,9 @@ for (const scheme of ["dark", "light"] as const) {
         expect(off.visible).toEqual([true, false]);
         expect(off.boxes).toEqual([true, false]);
         expect(off.loads[1]!.tip).toBeNull();
+        // the run card counts them, as it counts the stops (attempt 4)
+        const card = (): Promise<string> => p.ev("document.getElementById('info').textContent");
+        expect(await card()).toContain("Loads: 2 (1 of 2 shown)");
         await p.shot(`noshift_${w}_${scheme}_loads_hidden`);
         const hidden = await still(p);
         same(`${label}: load 2 hidden`, base, hidden, false);
@@ -3469,6 +3476,28 @@ for (const scheme of ["dark", "light"] as const) {
         await p.page.hover("#secLoads");
         await p.page.waitForTimeout(150);
         expect((await loads()).visible).toEqual([true, true]);
+        expect(await card()).toContain("Loads: 2");
+        expect(await card()).not.toContain("of 2 shown");
+        // attempt 4: a click on its row's name chooses it, its arrow drawn
+        // again in the selection's colour, its read-out its force from the
+        // table; a second click lets it go and the picture is as it was
+        await p.page.click(`${row(0)} .component-name`);
+        await expect.poll(async () => (await p.ev<any>("window.__involve.selection()")).key, { message: `${label}: load 1 chosen from its row` }).toBe("load:0");
+        expect((await loads()).mark?.index, `${label}: load 1's mark drawn`).toBe(0);
+        const ro = await p.ev<{ shown: string | null }>("window.__involve.readout()");
+        expect(ro.shown, `${label}: load 1's read-out`).toContain("load 1 (load)");
+        expect(ro.shown).toContain("from the scene's table");
+        await p.shot(`noshift_${w}_${scheme}_loads_chosen`);
+        same(`${label}: load 1 chosen`, base, await still(p), false);
+        await p.page.click(`${row(0)} .component-name`);
+        await expect.poll(async () => (await p.ev<any>("window.__involve.selection()")).key, { message: `${label}: load 1 let go` }).toBe("");
+        expect((await loads()).mark).toBeNull();
+        // its swatch carries the colour picker, as a stop's: a colour for the session
+        await p.page.locator(`${row(0)} .component-pick`).fill("#ff00ff");
+        await expect.poll(async () => (await loads()).loads[0]!.colour, { message: `${label}: load 1 in its chosen colour` }).toBe("#ff00ff");
+        await p.page.click("#resetColours");
+        await expect.poll(async () => (await loads()).loads[0]!.colour, { message: `${label}: load 1's colour given back` }).toBe(l0.loads[0]!.colour);
+        await p.page.hover("#secLoads");
         await p.ev(`window.__involve.togglePanel("bodies")`);
         await p.page.mouse.move(2, h - 2);
         await p.page.waitForTimeout(150);

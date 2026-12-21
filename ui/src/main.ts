@@ -1553,6 +1553,9 @@ function setLoadShown(k: number, on: boolean): void {
   viewer.setLoadVisible(k, on);
   if (!on && S.loadViewHover === k) S.loadViewHover = null;
   markLoads();
+  // attempt 4: the card's count and the popup's box with it, as a stop's
+  renderInfo();
+  renderPopup();
   saveMemory();
 }
 
@@ -6258,7 +6261,7 @@ window.__involve = {
   pickAt: (x: number, y: number) => {
     const r = pickAt(x, y);
     // rung J.7: and the twisted tube under it (pickTwist), which chooses its cord
-    return { cord: r.cord !== null, cable: r.cord?.cable ?? null, spring: r.spring?.spring ?? null, twist: r.twist?.twist ?? null, runner: r.runner?.runner ?? null, coupling: r.coupling?.coupling ?? null, pin: r.loopPin?.pin ?? null, screw: r.screw?.screw ?? null, joint: r.joint?.joint ?? null, jointSpring: r.jointSpring?.jointSpring ?? null, contact: r.contact?.contact ?? null, law: r.law?.law ?? null, force: r.force?.force ?? null, stop: r.stop?.stop ?? null, body: r.body, chooses: r.chooses };
+    return { cord: r.cord !== null, cable: r.cord?.cable ?? null, spring: r.spring?.spring ?? null, twist: r.twist?.twist ?? null, runner: r.runner?.runner ?? null, coupling: r.coupling?.coupling ?? null, pin: r.loopPin?.pin ?? null, screw: r.screw?.screw ?? null, joint: r.joint?.joint ?? null, jointSpring: r.jointSpring?.jointSpring ?? null, contact: r.contact?.contact ?? null, law: r.law?.law ?? null, force: r.force?.force ?? null, stop: r.stop?.stop ?? null, load: r.load?.load ?? null, body: r.body, chooses: r.chooses };
   },
   rulerClick: (x: number, y: number) => rulerClick(x, y),
   rulerSnap: (x: number, y: number) => rulerSnap(x, y),
