@@ -5156,6 +5156,31 @@ The classes, each with its rule:
   output: past a half turn from the scene's pose, `q` (`log` of the turn,
   `|q| <= pi`) flips to the opposite sense while the body turns on
   smoothly.
+- `interference` (WARN, since 2.0.0): two bodies' meshes passing into
+  each other at rest or at a pose of the stroke. A face of one crossing a
+  face of the other is found by a triangle-against-triangle test (Moller's,
+  each triangle through the other's plane and the two cuts overlapping)
+  on the two meshes' bounding-volume trees walked together, every
+  distance read against the touch tolerance (the scene's
+  `mesh_deflection`, else `design.touch_tol` (1e-06) m): two faces flat on
+  each other, an edge on a face or two faces meeting at an edge touch and
+  are not found. With no crossing, one mesh wholly inside the other is
+  found by one vertex of each. The depth is the largest penetration of a
+  vertex of either mesh into the other: inside by the mesh's ray parity,
+  how far by its nearest face. Region `A|B` (the bodies in the scene's
+  order), its reason the pose (at rest, or the stroke's time), the depth
+  in millimetres and the deepest vertex; at several poses the deepest is
+  kept. A pair a contact, a stop, a law, a pin or a slot names is not
+  judged: those parts are meant to bear on each other, and a contact's
+  or a stop's overlap is its own class's. A joint's parent and child are
+  judged (an axle drawn in its bore with no clearance is warned). A WARN,
+  not a REFUSE: the solver reads no mesh but a guide's, so the run is the
+  run of a correct scene; the picture is what is wrong. Its limit: the
+  depth is a vertex's, so two thin walls, or two long faces, passing
+  through each other between their vertices are warned with the depth
+  unmeasured ("their faces cross with no vertex of either inside the
+  other"), and a depth is never more than the overlap's own. A body
+  with no mesh (a `shape`, or none) is not judged.
 - `plausible` (WARN): a mass outside `design.mass_least` (1e-05) to
   `design.mass_most` (1000) kg; mass over the mesh's volume outside
   `design.density_least` (50) to `design.density_most` (25000) kg/m^3;
@@ -5259,6 +5284,16 @@ part on a magnet: `tests/design/force/magnet_balance`,
 `tests/design/force/magnet_past_balance`,
 `tests/design/force/gate_on_rest`, `tests/design/free_body/on_magnet`),
 `a_balls_q_is_its_turns_log_through_the_branch`,
+`an_interference_names_the_two_bodies_the_pose_and_the_depth` (the
+fixtures `tests/design/interference/shaft_through_wall` and
+`tests/design/interference/arm_into_block`),
+`each_fixtures_depth_is_its_derived_overlap` (`tests/design/interference/`:
+a shaft through a wall, a pin missing its bore, an arm turned into a
+block, report 0052's buried anchor, and their clean peers),
+`a_pair_a_contact_names_is_not_judged`,
+`two_triangles_cross_touch_or_are_apart`,
+`two_meshes_overlap_by_their_deepest_vertex`,
+`two_thin_shells_crossing_have_no_depth`,
 `an_acknowledged_finding_is_noted_and_never_refuses`,
 `run_enforced_refuses_before_the_solve`,
 `run_not_enforced_is_untouched`, `a_region_keeps_its_worst_finding`,
@@ -6054,6 +6089,7 @@ fails when a value is not the binary's.
 | `design.stroke_poses` | 16 |  | the stroke's poses |
 | `design.hinge_substep` | 0.39269908169872414 | rad | the largest turn between route evaluations |
 | `design.cord_clearance` | 0.0001 | m | a cord's clearance beyond its radius |
+| `design.touch_tol` | 1e-06 | m | the touch tolerance without `mesh_deflection`: a cord's, and two meshes' (`interference`) |
 | `design.bend_diameters_default` | 2 | cord diameters | the least bend radius by default |
 | `design.angle_near` | 0.08726646259971647 | rad | an angle near its range's end |
 | `design.capstan_ratio` | 10000 |  | the most a capstan holds |
