@@ -4938,7 +4938,9 @@ export class Viewer {
   private layRunners(places: Map<string, V3>): void {
     this.dropRunnerMesh();
     this.runnerAt = this.runnerInfo.map((r) => {
-      if (!runnerShown(r, this.cableVisible)) return null;
+      // its cord drawn: the row's box and the cords' symbol (AN.8's verifier's note 8: the
+      // rule here, not only through layTwists' places)
+      if (!runnerShown(r, this.cableVisible) || !this.cableShown(r.cable_index)) return null;
       const place = places.get(`${r.cable_index}:${r.node}`);
       const k = this.twistInfo.findIndex((t) => t.cable_index === r.cable_index && t.segment + 1 === r.node);
       const a = k < 0 ? null : this.twistAt[k];
