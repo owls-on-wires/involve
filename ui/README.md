@@ -1398,8 +1398,10 @@ themselves (its own npz reader, the scene JSON, the STL);
 `e2e/app.spec.ts` drives the page: each sample run plays, events on the
 timeline, sections and hover, playback while still streaming, and the
 frame rate (written with screenshots to `../out/e2e/`).
-`e2e/examples.spec.ts` opens the five shipped examples (`../examples/`,
-run by the suite into `.isim` files in a temporary root), each as a
+`e2e/examples.spec.ts` opens the five shipped examples (packed from their
+sources under `docs/examples/` and `tests/cases/` by `e2e/support.ts`'s
+`shippedScene` into the ignored `../out/e2e/shipped/`, and run by the
+suite into `.isim` files in a temporary root), each as a
 scene alone and as a run, and holds each to what it should show: the
 scene's cords listed and drawn, something drawn at every wrap and drum,
 the legend's words for a run with no load; screenshots, with close-ups
@@ -1417,7 +1419,8 @@ cutting something; the settings kept through a change of frame and of
 detail; r4's default cut the same plane and the same picture as the
 first cut's. Screenshots in `../out/e2e/section/`.
 `e2e/tree.spec.ts` holds the file tree of 1.1.0 over a root the
-suite builds from `../examples/` with the binary (no reference set):
+suite builds from the shipped examples (`shippedScene`, above) with the
+binary (no reference set):
 folders three deep holding a loose run, a container run, a container
 scene, a scene alone, an unreadable run, and a folder whose id needs
 escaping. Each item opens (the unreadable one onto its error page, the
