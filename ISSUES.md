@@ -64,17 +64,21 @@ it would need, helps more than a description.
 ```markdown
 ## What a maker could do
 
-Model a drawer on a gas strut: a spring whose force depends on its
-velocity as well as its length.
+Model a heavy cord: a washing line or a long tow rope that sags under
+its own weight between two posts.
 
 ## Known answers
 
-A strut of rate c between a fixed body and a slide of mass m released
-from rest: the velocity is v(t) = (mg/c)(1 - exp(-ct/m)).
+A cord of weight w per metre hung between two points at one height, a
+span L apart, at a horizontal tension H: its middle sags
+(H/w)(cosh(wL/2H) - 1), the catenary.
 
 ## A scene that would use it
 
-    {"springs": [{"name": "strut", "kind": "damper", "c": 120, ...}]}
+docs/examples/1-hang/scene.json with its Weight made a second fixed
+hook, a span from the first at its height, and the cord given a mass
+per metre beside its EA (a field cords[] does not have: a cord has no
+mass today).
 ```
 
 ## Labels

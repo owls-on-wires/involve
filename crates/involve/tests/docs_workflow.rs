@@ -525,3 +525,237 @@ fn the_order_is_the_paths() {
         assert!(e.contains(says), "{e:?} does not say {says:?}");
     }
 }
+
+// -- rung AN.7: the repository's own pages, README.md and ISSUES.md --------------------------------
+
+/// The pages at the repository's top that quote scenes or a run.
+const TOP_PAGES: [&str; 2] = ["README.md", "ISSUES.md"];
+
+/// A scene `text` quotes: each ```` ```json ```` block of it, with the
+/// path the nearest non-empty line above it names in a code span (`` `docs/examples/<n>-<name>/scene.json` ``),
+/// and the block's text.  `Err` names a block that is not so placed, and
+/// any other block (fenced, or indented as Markdown's code) holding a
+/// JSON key: a scene quoted where no test holds it to a file.
+fn quoted_scenes(file: &str, text: &str) -> Result<Vec<(String, String)>, String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let json_key = |l: &str| {
+        l.split('"')
+            .collect::<Vec<_>>()
+            .windows(3)
+            .any(|w| !w[1].is_empty() && w[2].trim_start().starts_with(':'))
+    };
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < lines.len() {
+        let l = lines[i];
+        if l.trim_start().starts_with("```") {
+            let open = l.trim();
+            let end = i
+                + 1
+                + lines[i + 1..]
+                    .iter()
+                    .position(|x| x.trim_start().starts_with("```"))
+                    .ok_or_else(|| format!("{file}:{}: an unclosed fence", i + 1))?;
+            let block = &lines[i + 1..end];
+            if open == "```json" {
+                let above = lines[..i]
+                    .iter()
+                    .rev()
+                    .find(|x| !x.trim().is_empty())
+                    .copied()
+                    .unwrap_or("");
+                let named = above
+                    .split('`')
+                    .skip(1)
+                    .step_by(2)
+                    .find(|w| w.starts_with(SCENES) && w.ends_with("/scene.json"))
+                    .ok_or_else(|| {
+                        format!(
+                            "{file}:{}: a json block whose line above names no \
+                             {SCENES}<n>-<name>/scene.json: {above:?}",
+                            i + 1
+                        )
+                    })?;
+                out.push((named.to_string(), block.join("\n")));
+            } else if let Some(k) = block.iter().position(|x| json_key(x)) {
+                return Err(format!(
+                    "{file}:{}: a scene's text in a {open} block, not a json block quoting a file \
+                     of {SCENES}",
+                    i + 2 + k
+                ));
+            }
+            i = end + 1;
+            continue;
+        }
+        if l.starts_with("    ") && json_key(l) {
+            return Err(format!(
+                "{file}:{}: a scene's text in an indented block, not a json block quoting a \
+                 file of {SCENES}",
+                i + 1
+            ));
+        }
+        i += 1;
+    }
+    Ok(out)
+}
+
+/// Every scene README.md and ISSUES.md quote is a file of
+/// `docs/examples/<n>-<name>/`, byte for byte, which `docs_examples.rs`'s
+/// `every_example_runs_and_holds_what_the_page_claims` checks and runs in
+/// the fast tier; no other block of them holds a scene's text; README
+/// quotes one (its Usage's scene).
+#[test]
+fn the_top_pages_quote_only_example_scenes_as_they_are() {
+    let mut n = 0;
+    for file in TOP_PAGES {
+        let text = std::fs::read_to_string(root().join(file)).unwrap();
+        let quotes = quoted_scenes(file, &text).unwrap();
+        for (path, block) in &quotes {
+            let p = root().join(path);
+            let folder = Path::new(path).parent().unwrap();
+            assert_eq!(
+                folder.parent(),
+                Some(Path::new(SCENES.trim_end_matches('/'))),
+                "{file} quotes {path}: not a scene of an example's folder"
+            );
+            let have =
+                std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{file} quotes {path}: {e}"));
+            assert_eq!(
+                block.trim_end(),
+                have.trim_end(),
+                "{file}'s quotation of {path} is not the file"
+            );
+        }
+        if file == "README.md" {
+            assert!(!quotes.is_empty(), "README.md quotes no scene");
+        }
+        n += quotes.len();
+    }
+    println!("{n} scenes quoted, each its file");
+}
+
+/// The checker refuses a quotation that is not its file's place or text.
+#[test]
+fn the_top_pages_checker_refuses_a_scene_it_cannot_hold() {
+    for (body, says) in [
+        (
+            "Some text.\n\n```json\n{\"bodies\": []}\n```\n",
+            "names no docs/examples/",
+        ),
+        (
+            "```markdown\n## A scene\n\n    {\"springs\": [{\"name\": \"s\"}]}\n```\n",
+            "a scene's text in a ```markdown block",
+        ),
+        (
+            "A report:\n\n    {\"cords\": []}\n",
+            "a scene's text in an indented block",
+        ),
+    ] {
+        let e = quoted_scenes("t.md", body).expect_err(body);
+        assert!(e.contains(says), "{e:?} does not say {says:?}");
+    }
+    let ok = quoted_scenes(
+        "t.md",
+        "`docs/examples/1-hang/scene.json`:\n\n```json\n{}\n```\n\n```sh\ninvolve run x\n```\n",
+    )
+    .unwrap();
+    assert_eq!(
+        ok,
+        [(
+            "docs/examples/1-hang/scene.json".to_string(),
+            "{}".to_string()
+        )]
+    );
+}
+
+/// `line` with a run's wall time (`, W s -> `) written as `W`: the one
+/// number of the line that is the machine's, not the code's.
+fn wall_time_masked(line: &str) -> String {
+    let Some(at) = line.find(" s -> ") else {
+        return line.to_string();
+    };
+    let Some(comma) = line[..at].rfind(", ") else {
+        return line.to_string();
+    };
+    format!("{}, W{}", &line[..comma], &line[at..])
+}
+
+/// README.md's Usage runs as written: the quoted scene's folder copied
+/// into a scratch folder, its `$ involve run scene.json` prints the lines
+/// the page shows (stdout, the wall time aside) and exits 0, and every
+/// `involve` line after it (the view, the export) runs there with the
+/// status the page gives, as `run_all` runs the docs pages' lines.
+#[test]
+fn the_readmes_usage_runs_and_prints_as_written() {
+    let text = std::fs::read_to_string(root().join("README.md")).unwrap();
+    let usage = section(&text, "## Usage");
+    let quotes = quoted_scenes("README.md", &usage.join("\n")).unwrap();
+    let [(scene, _)] = quotes.as_slice() else {
+        panic!("README.md's Usage quotes {} scenes, not one", quotes.len())
+    };
+    let folder = root().join(Path::new(scene).parent().unwrap());
+    let name = folder.file_name().unwrap().to_owned();
+    let tmp = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "workflow-readme");
+    let dir = tmp.join(&name);
+    std::fs::create_dir_all(&dir).unwrap();
+    for e in std::fs::read_dir(&folder).unwrap() {
+        let p = e.unwrap().path();
+        if p.extension()
+            .is_some_and(|x| ["md", "json", "stl", "py"].iter().any(|k| x == *k))
+        {
+            std::fs::copy(&p, dir.join(p.file_name().unwrap())).unwrap();
+        }
+    }
+    // the shown run: the `$ ` line and the lines after it in its block
+    let at = usage
+        .iter()
+        .position(|l| l.starts_with("$ ") && is_binary(&words(&l[2..]).unwrap()[0]))
+        .expect("README.md's Usage shows no `$ involve` line");
+    let shown: Vec<String> = usage[at + 1..]
+        .iter()
+        .take_while(|l| !l.starts_with("```"))
+        .map(|l| wall_time_masked(l))
+        .collect();
+    assert!(!shown.is_empty(), "README.md's run shows no output");
+    let args = words(&usage[at][2..]).unwrap();
+    let o = Command::new(BIN)
+        .current_dir(&dir)
+        .args(&args[1..])
+        .output()
+        .unwrap();
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let printed: Vec<String> = String::from_utf8_lossy(&o.stdout)
+        .lines()
+        .map(wall_time_masked)
+        .collect();
+    assert_eq!(
+        shown, printed,
+        "README.md's run is not what `{}` prints in {scene}'s folder",
+        usage[at]
+    );
+    // the lines after its block (the closing fence skipped): the results' view and export
+    let rest: Vec<&str> = usage[at..]
+        .iter()
+        .skip_while(|l| !l.starts_with("```"))
+        .skip(1)
+        .copied()
+        .collect();
+    let lines = commands(&rest).unwrap();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.args.first().is_some_and(|a| a == "export")),
+        "README.md's Usage has no export line after its run"
+    );
+    run_all(&dir, &lines).unwrap();
+    let _ = std::fs::remove_dir_all(&tmp);
+    println!(
+        "README.md's Usage: {scene} run as shown, {} lines after it",
+        lines.len()
+    );
+}

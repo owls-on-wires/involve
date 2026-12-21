@@ -90,7 +90,7 @@ flowchart LR
         b["lever.stl"]
     end
     subgraph scene["2. Scene"]
-        s["scene.json<br/>bodies, joints, cables,<br/>springs, motors, stops"]
+        s["scene.json<br/>bodies, joints, cords,<br/>springs, motors, stops"]
     end
     subgraph run["3. Run"]
         r["involve run scene.json"]
@@ -111,99 +111,221 @@ flowchart LR
 
 **1. Parts.** STL files, exported from any CAD program.
 
-**2. Scene.** One JSON file. This one is a lever on a hinge, driven by a motor, lifting a weight on a cord, with a stop where the lever's tip meets a pad on the frame. The frame and the lever are STL parts; each names its file and the guide on it that the stop uses. The guide entries come from `involve guides frame.stl`, not from typing.
+**2. Scene.** One JSON file. This one is a lever on a hinge, driven by a motor, lifting a weight on a cord, with a stop where the lever's tip meets a pad on the frame. The frame and the lever are STL parts; each names its file and the guide on it that the stop uses. The guide entries come from `involve guides frame.stl`, not from typing. The file's top level lists the `bodies`, the `drives`, the `cords` and the `stops`, and its `scenario` the gravity, the duration and the frames a second; `involve migrate` rewrites a scene written for a release before 2.0.0 in this form ([docs/migrating.md](docs/migrating.md) names where each field went).
+
+<details>
+<summary>scene.json, the whole file</summary>
+
+`docs/examples/4-lever/scene.json`, step 4 of the tutorial (`docs/building-scenes.md`):
 
 ```json
 {
-  "involve_scene": 3,
-  "mesh_deflection": 1e-6,
-
-  "bodies": [
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "mesh": "frame.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "guides": [
     {
-      "name": "Frame",
-      "kind": "fixed",
-      "mesh": "frame.stl",
-      "guides": [
-        {
-          "kind": "face",
-          "name": "pad",
-          "point": [0.175, 0, 0.1086603],
-          "normal": [0, 0, -1],
-          "u": [1, 0, 0],
-          "u0": -0.025,
-          "u1": 0.025,
-          "v0": -0.015,
-          "v1": 0.015
-        }
-      ]
-    },
-    {
-      "name": "Lever",
-      "kind": "hinge",
-      "mesh": "lever.stl",
-      "axis": [0, 1, 0],
-      "mass": 0.5,
-      "com": [0.1, 0, 0],
-      "inertia": [[3.3e-5, 0, 0], [0, 0.00168, 0], [0, 0, 0.00168]],
-      "guides": [
-        {
-          "kind": "face",
-          "name": "tip",
-          "point": [0.2, 0, 0.01],
-          "normal": [0, 0, 1],
-          "u": [1, 0, 0],
-          "u0": -0.02,
-          "u1": 0,
-          "v0": -0.01,
-          "v1": 0.01
-        }
-      ]
-    },
-    {
-      "name": "Weight",
-      "kind": "slide",
-      "position": [0.173205, 0, -0.1],
-      "axis": [0, 0, -1],
-      "mass": 0.2
+     "kind": "face",
+     "name": "pad",
+     "point": [
+      0.175,
+      0,
+      0.1086603
+     ],
+     "normal": [
+      0,
+      0,
+      -1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.025,
+     "u1": 0.025,
+     "v0": -0.015,
+     "v1": 0.015
     }
-  ],
-
-  "drives": [
-    {
-      "body": "Lever",
-      "type": "motor",
-      "stall_torque": 1.5,
-      "noload_speed": 6,
-      "duty": [[0, -1], [1, -1]]
-    }
-  ],
-
-  "scenario": {
-    "duration": 1.0,
-    "output_rate": 100,
-    "stops": [
-      {"body_a": "Frame", "face_a": "pad", "body_b": "Lever", "face_b": "tip"}
-    ]
+   ]
   },
-
-  "solver": {"mode": "tendon"},
-
-  "tendons": {
-    "cables": [
-      {
-        "name": "cord",
-        "EA": 2000,
-        "diameter": 0.001,
-        "damping": 0.004,
-        "nodes": [
-          {"type": "end", "body": "Lever", "point": [0.2, 0, 0]},
-          {"type": "end", "body": "Weight", "point": [0, 0, 0]}
-        ]
-      }
+  {
+   "name": "Lever",
+   "kind": "hinge",
+   "mesh": "lever.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.5,
+   "com": [
+    0.1,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     3.3e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     0.00168,
+     0
+    ],
+    [
+     0,
+     0,
+     0.00168
     ]
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "tip",
+     "point": [
+      0.2,
+      0,
+      0.01
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.02,
+     "u1": 0,
+     "v0": -0.01,
+     "v1": 0.01
+    }
+   ]
+  },
+  {
+   "name": "Weight",
+   "kind": "slide",
+   "material": "default",
+   "position": [
+    0.173205,
+    0,
+    -0.1
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.2,
+   "axis": [
+    0,
+    0,
+    -1
+   ]
   }
+ ],
+ "drives": [
+  {
+   "body": "Lever",
+   "type": "motor",
+   "stall_torque": 1.5,
+   "noload_speed": 6,
+   "duty": [
+    [
+     0,
+     -1
+    ],
+    [
+     1,
+     -1
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "cords": [
+  {
+   "name": "cord",
+   "EA": 2000,
+   "diameter": 0.001,
+   "damping": 0.004,
+   "nodes": [
+    {
+     "type": "end",
+     "body": "Lever",
+     "point": [
+      0.2,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "end",
+     "body": "Weight",
+     "point": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "stops": [
+  {
+   "body_a": "Frame",
+   "face_a": "pad",
+   "body_b": "Lever",
+   "face_b": "tip"
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 1.0,
+  "output_rate": 100
+ },
+ "mesh_deflection": 1e-06
 }
 ```
+
+</details>
 
 **3. Run.**
 
