@@ -15,7 +15,7 @@ the tolerances the claims give. `the_lead_screws_lift_hold_and_lid_are_derived_f
   right `hand`, so it rises as it turns positively about its axis. Its coordinate q is its
   travel; it turns 2 pi q / p as it travels (`model.md`, "Bodies and their joints"). The
   platform and the screw are one body: m = 1 kg, its inertia about the axis I = 1e-5 kg m^2.
-- The thread: its `tendons.joints[]` entry, mu = 0.2 on the thread's mean `radius`
+- The thread: its `joints[]` entry, mu = 0.2 on the thread's mean `radius`
   r = 0.004 m (an 8 mm pitch diameter), a square thread (no `flank_angle`). Its lead angle
   lambda = atan(p / (2 pi r)) = 0.0794101 rad (4.550 degrees), its friction angle
   phi = atan(mu) = 0.1973956 rad (11.310 degrees).

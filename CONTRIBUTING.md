@@ -435,22 +435,22 @@ fields, which `ui/src/partchoices.test.ts` holds.
 | Kind | Its peer | Skipped surfaces, with the reason |
 |---|---|---|
 | drum (1.1.0, a cord node of `type` `drum`) | the wrap | No Components section: its cord's row shows and hides its turns, its body's row the barrel. Not plotted: `wound` is a shape, not a reading (`NOT_PLOTTED` in `ui/src/plotted.ts`). No event of its own: a run-out is its cord's `route_run_out`, and a drum wound past its turns is the design check's `drum_capacity`. The barrel is drawn only on a body with no mesh. |
-| spring (1.6.0, `tendons.springs[]`) | the cable | None. |
+| spring (1.6.0, `springs[]`) | the cable | None. |
 | twisted segment (1.9.0, a node's `twist`) | the cable | No Components section: its cord carries it (`CARRIED` in `ui/src/components.ts`). |
 | runner (1.10.0, a node of `type` `runner`) | the via | No Components section: its cord carries it, as a via is carried. |
 | several-segment route (1.10.0, a sleeve's twisted segments over runners) | the cable's segment | No Components section: its cord carries every segment. |
-| coupling (1.12.0, `tendons.couplings[]`) | the spring | The width control does not widen it: its outline is a screen-space line of `COUPLING_PX` with no diameter to multiply. |
-| pin and slot (1.13.0, `tendons.pins[]`, `tendons.slots[]`) | the spring | Colour: always the theme's `pin`, since the scene gives a pin or a slot no `color`. The width control does not widen them (a pin is never under `PIN_MIN_PX` on screen). `pin_force` is not plotted: it is the sum of the components the plot shows (`PIN_NOT_PLOTTED`). |
+| coupling (1.12.0, `couplings[]`) | the spring | The width control does not widen it: its outline is a screen-space line of `COUPLING_PX` with no diameter to multiply. |
+| pin and slot (1.13.0, `pins[]`, `slots[]`) | the spring | Colour: always the theme's `pin`, since the scene gives a pin or a slot no `color`. The width control does not widen them (a pin is never under `PIN_MIN_PX` on screen). `pin_force` is not plotted: it is the sum of the components the plot shows (`PIN_NOT_PLOTTED`). |
 | screw (1.14.0, a body of `kind` `screw`) | the slide | No Components section: its body's row carries it. Its colour is its body's. No event: a self-locking thread is the design check's `screw` finding, judged before the run. |
-| joint spring (1.14.0, a `tendons.springs[]` entry naming a `joint`) | the spring | No length, since it has no ends: `joint_spring_q` stands where `spring_length` does. |
+| joint spring (1.14.0, a `springs[]` entry naming a `joint`) | the spring | No length, since it has no ends: `joint_spring_q` stands where `spring_length` does. |
 | contact (1.15.0, `scenario.contacts[]`) | the runner for its drawing; the spring for its listing, plot and export | Width: its mark is sized by its normal force (`CONTACT_MARK_SCENE_FRACTION`, `CONTACT_MARK_LEAST`). `contact_point` is not plotted (`CONTACT_NOT_PLOTTED`). |
 | stop (`scenario.stops[]`, drawn since 1.23.0) | the contact | None. |
-| law (1.16.0, `tendons.laws[]`) | the contact; the joint spring for its drawing | Colour and width: the scene gives a law neither, and its profile is coloured by its force. `law_reaction`, `law_opens` and `law_closes` are not plotted (`LAW_NOT_PLOTTED`). |
+| law (1.16.0, `laws[]`) | the contact; the joint spring for its drawing | Colour and width: the scene gives a law neither, and its profile is coloured by its force. `law_reaction`, `law_opens` and `law_closes` are not plotted (`LAW_NOT_PLOTTED`). |
 | joint reaction (1.17.0, `reaction_force` and `reaction_moment`, every body's) | the cable's tension | Not drawn: its body is, and the body's hover names the reaction. No Components section: its body's row. Not named on its body's selected card yet. No event: a pin past its limit is the design check's `pin_load` finding. |
 | belt, a closed cord (1.18.0, a cord's `closed: true`) | the cable | No end knot, since it has no `end` node. Its slip over a pulley (`tendon.npz`'s `slide`) is not plotted, as a cable's is not (`NOT_PLOTTED`). It adds two: `route_slip` draws a dot on the pulley, and a toothed wrap is drawn with solid ridges. |
 | ball, cylindrical, universal (1.19.0, a body of that `kind`) | the hinge | No event: a ball has no singular pose to raise one at. A ball offers the section plane no axis. The cylindrical joint's e2e spec opens the scene crate's fixture and no run yet. |
-| free body, the tendon mode's (1.19.0, `kind` `free` with `tendons`) | the hinge | No joint mark and no axis for the section plane. No event: the design check's `free_body` WARN says nothing holds it. |
-| magnet, damper, bumper (1.20.0, `tendons.forces[]` with a `kind`) | the spring | The width control does not widen them, their glyphs being screen-space lines. A damper has no event (a magnet has `magnet_release`, a bumper `bumper_strike`). Their section is titled "Force laws" (`SECTION_TITLES`). |
+| free body (1.19.0, `kind` `free`) | the hinge | No joint mark and no axis for the section plane. No event: the design check's `free_body` WARN says nothing holds it. |
+| magnet, damper, bumper (1.20.0, `forces[]` with a `kind`) | the spring | The width control does not widen them, their glyphs being screen-space lines. A damper has no event (a magnet has `magnet_release`, a bumper `bumper_strike`). Their section is titled "Force laws" (`SECTION_TITLES`). |
 | body's shape (1.23.0, `bodies[].shape`) | the body's mesh | Plot, export and events: a shape is how a body looks, and nothing but the design check reads it. |
 
 **Then the goldens.** A law that no existing scene uses moves no golden
@@ -459,7 +459,7 @@ byte; where one moves, it is a named change regenerated by the tool
 written by `regen-golden`.
 
 **The worked example: springs (1.6.0).** The five cases below came
-first, then the law in the step, then the slice: `tendons.springs[]`
+first, then the law in the step, then the slice: `springs[]`
 raising `involve_scene` to 4 for a scene with one, `spring_force` and
 `spring_length` in `tendon.npz` (only in a run with a spring, so no
 golden byte moved), the travel `min_length` and `max_length` judged by

@@ -60,7 +60,7 @@ I = I_m + rho_1^2 (I_l + rho_2^2 (I_d + m r_d^2) / eta_2) / eta_1 = 1.037191e-06
 
 with I_m 2e-07, I_l 4e-06 and I_d 1.6e-05 kg m^2 the motor's, the layshaft's and the drum's
 `inertia` about their axes. So the speed comes up to w_m as 1 - e^(-t / tau), tau = I / k =
-0.05186 s. The step (`tendons.settings.step` left at its default, 0.0001 s) is backward Euler's,
+0.05186 s. The step (`solver.step` left at its default, 0.0001 s) is backward Euler's,
 whose own decay over N steps is (1 + h / tau)^-N: at 1 s, 10000 steps, what is left of the
 start's distance from the operating point is a share of 4.3e-09 of it (2.7e-06 rad/s of the
 motor's speed), and at 0.9 s, where the loss's window opens, 3.0e-08. Each claim's tolerance is
