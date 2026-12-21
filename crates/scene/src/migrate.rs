@@ -745,7 +745,8 @@ pub fn page() -> String {
     let _ = writeln!(
         o,
         "`involve migrate scene.json` rewrites the scene in place (`-o OUT` writes it \
-         elsewhere; a `.iscene` is rewritten whole), deterministically, and prints what it \
+         elsewhere; in an `.iscene` or an `.isim` the scene is rewritten and every other member \
+         kept), deterministically, and prints what it \
          dropped and what it moved, a line a field (`involve help migrate`, `cli.md`).  \
          Migrating a scene of version {FORMAT_VERSION} changes nothing.  A run's scene (an \
          `.isim`, the viewer's) of an earlier version is still read, migrated in memory.\n"
