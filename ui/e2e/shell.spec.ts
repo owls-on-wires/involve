@@ -248,6 +248,19 @@
 //    (every coupling gone: the picture changes, by design, the canvas and
 //    the camera held), to "all drawn" and back to "as the scene says", the
 //    View closed (the picture as it was).
+// 28. The loads drawn and a modelled drum's barrel (rung AN.11, 2.0.0's
+//    item 4; ground rule 11, each new drawing and panel added to M.1's
+//    test): fixtures/loads.json, a scene alone (a weight on a meshed drum
+//    whose node says `draw: true`, a load on each) at 1400 x 860 and
+//    360 x 740, both themes, from its home view: both arrows drawn, each
+//    its force's share of the largest load times the scale, the drum's
+//    barrel drawn on its mesh at the scene's length; the drum's arrow
+//    hovered (its tooltip naming its force and share, its row marked) and
+//    left (the picture as it was); the Components view opened, the Loads
+//    section's first row hovered (its arrow marked), its box cleared (the
+//    arrow gone: the picture changes, by design, the canvas and the camera
+//    held) and set again; the View's loads switch set to "none drawn" and
+//    back; every panel closed (the picture as it was).
 //
 // The root holds the shipped faults example (its events), the relay and
 // the capstan fixtures, each run by the suite into a folder of its own, so
@@ -3341,6 +3354,125 @@ for (const scheme of ["dark", "light"] as const) {
         same(`${label}: the couplings all drawn`, base, await still(p), false);
         await p.page.selectOption("#symbols-couplings", "scene");
         await p.ev(`window.__involve.togglePanel("controls")`);
+        same(`${label}: View closed, the picture as it was`, base, await still(p));
+        expect(p.errors).toEqual([]);
+      } finally {
+        await p.close();
+        await own.stop();
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+}
+
+// Item 28 (rung AN.11, 2.0.0's item 4; ground rule 11): the loads drawn and
+// listed with show and hide, and a modelled drum's barrel drawn on its mesh,
+// held as item 27 holds the sizes.
+for (const scheme of ["dark", "light"] as const) {
+  for (const [w, h] of [
+    [1400, 860],
+    [360, 740],
+  ] as const) {
+    test(`the 3-D view stays still on the loads' scene while a load's arrow is hovered, its row hovered and its box toggled, and the loads' symbols switched, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+      type L = { loads: { name: string; tip: number[] | null; tail: number[] | null; length: number | null; lines: number[][][] | null; colour: string | null }[]; scale: number; peak: number; marked: number | null; visible: boolean[]; rows: string[]; boxes: boolean[] };
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-loads-"));
+      fs.mkdirSync(path.join(dir, "alone"));
+      for (const [from, to] of [
+        ["loads.json", "scene.json"],
+        ["drum.stl", "drum.stl"],
+      ]) fs.copyFileSync(path.join(REPO, "ui", "e2e", "fixtures", from!), path.join(dir, "alone", to!));
+      const own = await startServer([dir]);
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+      try {
+        const list = (await (await fetch(own.url + "api/runs")).json()) as { runs: { id: string; kind: string; path: string }[] };
+        const alone = list.runs.find((r) => r.path.startsWith("alone/") && r.kind === "scene")!.id;
+        await p.page.goto(`${own.url}?run=${encodeURIComponent(alone)}`);
+        await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+        await p.page.waitForTimeout(350);
+        expect((await p.state()).error).toBeNull();
+        for (const v of VIEWS) {
+          const lay = await p.ev<any>("window.__involve.layout()");
+          if (lay.panels[v]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(v)})`);
+        }
+        const label = `${w} x ${h} ${scheme} (loads)`;
+        const loads = (): Promise<L> => p.ev<L>("window.__involve.loads()");
+        // both arrows drawn, each |F| / F_max of the scale: 1 N and 1.5 N of 2 N at t = 0
+        const l0 = await loads();
+        expect(l0.peak).toBe(2);
+        expect(l0.loads.map((l) => l.name)).toEqual(["load 1", "load 2"]);
+        expect(Math.abs(l0.loads[0]!.length! - 0.5 * l0.scale)).toBeLessThan(1e-12);
+        expect(Math.abs(l0.loads[1]!.length! - 0.75 * l0.scale)).toBeLessThan(1e-12);
+        // load 2 in the scene's colour, load 1 in the loads' (the gravity arrow's)
+        expect(l0.loads[1]!.colour).toBe("#2a9d8f");
+        expect(l0.loads[0]!.colour).toBe(scheme === "dark" ? "#f0c040" : "#a86e00");
+        // the drum's barrel drawn on its mesh, the scene's 30 mm long
+        const glyphs = await p.ev<{ role: string; body: number; length: number; visible: boolean }[]>("window.__involve.glyphs()");
+        const drum = glyphs.find((g) => g.role === "drum");
+        expect(drum, "the modelled drum's barrel").toBeDefined();
+        expect(drum!.length).toBe(0.03);
+        expect(drum!.visible).toBe(true);
+        console.log(`${label}: scale ${l0.scale.toFixed(4)} m, arrows ${l0.loads.map((l) => l.length!.toFixed(4)).join(", ")} m, the barrel ${drum!.length} m`);
+        await p.shot(`noshift_${w}_${scheme}_loads`);
+        const base = await still(p);
+        // the drum's arrow hovered: its tooltip names its force and share, its row marked
+        const shaft = l0.loads[1]!.lines![0]!;
+        const mid = [0, 1, 2].map((i) => (shaft[0]![i]! + shaft[1]![i]!) / 2);
+        const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${mid.join(", ")})`);
+        await p.page.mouse.move(at.x, at.y);
+        await p.page.waitForTimeout(250);
+        const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+        expect(tip.hidden, `${label}: the load's tooltip`).toBe(false);
+        expect(tip.text).toContain("load 2");
+        expect(tip.text).toContain("arrow 0.75 of the largest load's");
+        expect((await loads()).marked).toBe(1);
+        await p.shot(`noshift_${w}_${scheme}_loads_hovered`);
+        same(`${label}: the load hovered`, base, await still(p), false);
+        await p.page.mouse.move(2, h - 2);
+        await p.page.waitForTimeout(250);
+        expect((await loads()).marked).toBeNull();
+        same(`${label}: the load left`, base, await still(p));
+        // the Components view: the Loads section's rows, hovered and toggled
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components opened`, base, await still(p));
+        const row = (k: number): string => `#loadList .component-item:nth-child(${k + 1})`;
+        await p.page.locator("#secLoads").scrollIntoViewIfNeeded();
+        await p.page.hover(row(0));
+        await p.page.waitForTimeout(150);
+        const hov = await loads();
+        expect(hov.marked).toBe(0);
+        expect(hov.rows[0]).toContain("hovered");
+        same(`${label}: a load's row hovered`, base, await still(p), false);
+        await p.page.click(`${row(1)} input[type=checkbox]`);
+        await p.page.hover("#secLoads");
+        await p.page.waitForTimeout(150);
+        const off = await loads();
+        expect(off.visible).toEqual([true, false]);
+        expect(off.boxes).toEqual([true, false]);
+        expect(off.loads[1]!.tip).toBeNull();
+        await p.shot(`noshift_${w}_${scheme}_loads_hidden`);
+        const hidden = await still(p);
+        same(`${label}: load 2 hidden`, base, hidden, false);
+        await p.page.click(`${row(1)} input[type=checkbox]`);
+        await p.page.hover("#secLoads");
+        await p.page.waitForTimeout(150);
+        expect((await loads()).visible).toEqual([true, true]);
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        await p.page.mouse.move(2, h - 2);
+        await p.page.waitForTimeout(150);
+        same(`${label}: Components closed, the picture as it was`, base, await still(p));
+        if (w >= 600) expect(hidden.pixels, `${label}: load 2 gone from the picture`).not.toBe(base.pixels);
+        // the loads' symbols switched: none, then as the scene says
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        same(`${label}: View opened`, base, await still(p));
+        if (await p.page.locator("#symbolsBody").isHidden()) await p.page.click("#secSymbols");
+        await p.page.selectOption("#symbols-loads", "off");
+        expect((await loads()).loads.map((l) => l.tip)).toEqual([null, null]);
+        same(`${label}: the loads none drawn`, base, await still(p), false);
+        await p.page.selectOption("#symbols-loads", "scene");
+        expect((await loads()).loads.every((l) => l.tip !== null)).toBe(true);
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        await p.page.mouse.move(2, h - 2);
+        await p.page.waitForTimeout(150);
         same(`${label}: View closed, the picture as it was`, base, await still(p));
         expect(p.errors).toEqual([]);
       } finally {

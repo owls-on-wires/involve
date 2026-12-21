@@ -217,7 +217,7 @@ is a mesh (`drum.stl`, a solid of revolution `make_drum.py` writes: a core
 between two flanges) and whose cord's `drum` node says `draw: true` and
 its barrel's `length`, so its barrel is drawn over the mesh; a weight hung
 from it; a load on the weight growing from 1 N to 2 N down over the first
-second (2 N the run's largest load), and a load of 1.5 N on the drum's rim
+second (2 N the run's largest load), pressing on the weight's top beside its cord, and a load of 1.5 N on the drum's rim
 in its own `color`. `e2e/shell.spec.ts` item 28 draws it as a scene alone
 (the drum's mesh copied beside it), and `crates/viewer/tests/loads.rs`
 answers `/api/nodes?...&loads=1` over it (the app's `src/fixtures/loads.json`).

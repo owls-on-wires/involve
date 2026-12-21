@@ -6,7 +6,7 @@
 // The answer is the server's own (src/fixtures/loads.json, written by
 // crates/viewer/tests/loads.rs over ui/e2e/fixtures/loads.json): a weight
 // on a drum, load 1 on the weight from (0, 0, -1) N at t = 0 to (0, 0, -2) N
-// at t = 1 s, held after; load 2 on the drum's rim, (0.9, 0, 1.2) N, 1.5 N,
+// at t = 1 s, held after, at (-8, 0, 4) mm on the weight's top beside its cord; load 2 on the drum's rim, (0.9, 0, 1.2) N, 1.5 N,
 // at all times.  F_max is 2 N (load 1's last row).
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -28,7 +28,7 @@ describe("the loads as the server answers them", () => {
       ["load 1", "Weight", 1, false, null, null],
       ["load 2", "Drum", 0, false, "#2a9d8f", null],
     ]);
-    expect(loads[0]!.point).toEqual([0, 0, -0.01]);
+    expect(loads[0]!.point).toEqual([-0.008, 0, 0.004]);
     expect(loads[1]!.force).toEqual([[0, 0.9, 0, 1.2]]);
     // an entry the app cannot read is left out, never drawn half
     expect(loadsOf({ loads: [{ ...answer.loads[0], point: [0, 0] }, { ...answer.loads[1], force: [[0, 1, 2]] }, null] })).toEqual([]);
@@ -116,7 +116,7 @@ describe("the loads as the server answers them", () => {
     const peak = peakLoad(loads);
     const w = loadWords(loads[0]!, peak, fmt);
     expect(w.detail).toBe("Weight");
-    expect(w.title).toBe("load 1: a force on Weight at (0.00 mm, 0.00 mm, -10.00 mm) in Weight's frame, from a table of 2 rows, at most 2.00 N (the run's largest load 2.00 N); drawn as an arrow along the force, its head on the point");
+    expect(w.title).toBe("load 1: a force on Weight at (-8.00 mm, 0.00 mm, 4.00 mm) in Weight's frame, from a table of 2 rows, at most 2.00 N (the run's largest load 2.00 N); drawn as an arrow along the force, its head on the point");
     const t = loadTip(loads[1]!, 0, peak, fmt);
     expect(t).toEqual({
       name: "load 2",

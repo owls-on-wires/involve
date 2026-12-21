@@ -572,6 +572,11 @@ function paintSwatches(): void {
       }
     });
   }
+  // rung AN.11: the loads' swatches, the loads' colour the theme's
+  document.querySelectorAll<HTMLElement>("#loadList .component-item .component-color").forEach((sw, k) => {
+    sw.style.background = viewer.loadColour(k);
+    sw.title = `colour ${viewer.loadColour(k)} ${S.loads[k]?.color ? "from the scene" : "the loads'"}`;
+  });
 }
 
 /** The View's "colour cables by" (rung F.9): the cables drawn again, the
@@ -1500,7 +1505,13 @@ function fillLoadList(): void {
     item.addEventListener("pointerleave", () => loadRowHover(null));
     cb.addEventListener("focus", () => loadRowHover(k));
     cb.addEventListener("blur", () => loadRowHover(null));
-    item.append(cb, name);
+    // its colour, as a peer's swatch shows it (no picker: a load is no
+    // section of the colour choices, components.ts COLUMN_KINDS)
+    const sw = document.createElement("div");
+    sw.className = "component-color";
+    sw.style.background = viewer.loadColour(k);
+    sw.title = `colour ${viewer.loadColour(k)} ${l.color ? "from the scene" : "the loads'"}`;
+    item.append(cb, sw, name);
     ll.appendChild(item);
   });
   if (!S.loads.length) ll.innerHTML = '<div class="list-note">none</div>';
@@ -5994,6 +6005,15 @@ window.__involve = {
     marked: viewer.stopMark,
     visible: [...viewer.stopVisible],
     rows: [...document.querySelectorAll<HTMLElement>(kindRows("stop"))].map((r) => r.className),
+  }),
+  // rung AN.11: each load as drawn, its row's class and box
+  loads: () => ({
+    ...viewer.loadsDrawn(),
+    info: S.loads,
+    marked: viewer.loadMark,
+    visible: [...viewer.loadVisible],
+    rows: [...document.querySelectorAll<HTMLElement>("#loadList .component-item")].map((r) => r.className),
+    boxes: [...document.querySelectorAll<HTMLInputElement>("#loadList .component-item input[type=checkbox]")].map((b) => b.checked),
   }),
   laws: () => ({
     ...viewer.lawsDrawn(),
