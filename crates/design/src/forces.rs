@@ -50,6 +50,17 @@
 //! not the force laws) and couplings carry, and a bumper's push easing as
 //! the gap opens.
 //!
+//! **A force law's point off its part** (rung AN.13, 2.0.0's item 5): a
+//! NOTED row (`crate::Finding::note`), `force <name>: point_a` (or
+//! `point_b`), for an end whose point lies outside its body's mesh by more
+//! than the touch tolerance (the clearance class's: the scene's
+//! `mesh_deflection`, else `crate::clearance::TOUCH_TOL`), with the
+//! distance ([`point_off`]): the viewer draws a bumper's disc or a magnet's
+//! mark there, floating in space beside the part.  The run is not wrong
+//! (the force acts at the point as written), only the picture, so a note.
+//! An end on the world, or on a body with no mesh, is not judged; a point
+//! inside the mesh or on its surface is on the part.
+//!
 //! **A bumper laid compressed without `preload`.**  Judged by the run's own
 //! lay (`Solver::new`, AD.4's `lay_forces`, its laid length's rounding
 //! allowance included), so the check and a run refuse one bumper by one
@@ -58,6 +69,7 @@
 //! the design check names it before (AD.4's documented limit: `check` did
 //! not), with the `preload` that lays it as stated.
 
+use involve_geom::mesh::MeshQuery;
 use involve_geom::num::{V3, dot, norm, rowmat, scale, sub};
 use involve_geom::pose::Pose;
 use involve_scene::tendons::BumperLay;
@@ -65,7 +77,7 @@ use involve_tendon::model::{PairForce, PairLaw};
 
 use crate::pin_loads::newtons;
 use crate::stroke::Stroke;
-use crate::{Class, Finding, Findings, Level, mm};
+use crate::{Class, Finding, Findings, Level, at_mm, mm};
 
 /// The central difference's step on a coordinate (m on a slide, rad on a
 /// hinge) for `Q` and `G` (module doc): its truncation error is of order
@@ -275,6 +287,50 @@ fn needed(st: &Stroke, k: usize) -> Option<(f64, f64)> {
         den += g_i * g_i / m;
     }
     (den > 0.0).then(|| (num / den, gap))
+}
+
+/// The NOTED row's reason for a force law's end off its part (module doc;
+/// rung AN.13): which end, its body and how far outside its mesh.
+#[must_use]
+pub fn point_off(end: &str, body: &str, d: f64) -> String {
+    format!(
+        "its {end} is outside every mesh of {body}, {} from it: the end is drawn floating off \
+         the part",
+        mm(d)
+    )
+}
+
+/// The force laws' ends against their bodies' meshes (module doc; rung
+/// AN.13): a NOTED row an end outside its body's mesh by more than `tol`.
+pub fn points(st: &Stroke, meshes: &[Option<MeshQuery>], tol: f64, found: &mut Findings) {
+    let md = &st.model;
+    for f in &md.forces {
+        for (end, body, p) in [("point_a", Some(f.a), f.pa), ("point_b", f.b, f.pb)] {
+            let Some(b) = body else { continue };
+            let Some(Some(mq)) = meshes.get(b) else {
+                continue;
+            };
+            let near = mq.nearest(p, f64::INFINITY);
+            if !near.sd.is_finite() || near.sd <= tol {
+                continue;
+            }
+            let name = &md.bodies[b].name;
+            found.add(
+                Finding::new(
+                    Level::Warn,
+                    Class::Spring,
+                    format!("force {}: {end}", f.name),
+                    point_off(end, name, near.sd),
+                )
+                .body(name)
+                .adjust(format!(
+                    "put {end} on {name}'s mesh: its nearest point there is {}",
+                    at_mm(near.cp)
+                ))
+                .note(),
+            );
+        }
+    }
 }
 
 /// The force laws' findings (module doc): each magnet that alone does not

@@ -93,9 +93,12 @@
 //! The samples: every row and [`SAMPLES`] points on each piece of the
 //! table between, each piece's own polynomial (its slope at a corner the
 //! piece's, both sides of a knot judged).  A law without a `point` has no
-//! pressure angle and gets a note; a motor-driven `body_a` has no rate
+//! pressure angle and gets a note, and (rung AN.13, 2.0.0's item 5) a NOTED
+//! row at the lay, `law <name>: no point`, [`NO_POINT`]: the viewer draws
+//! its profile from the follower's origin, which is seldom where it
+//! touches; a motor-driven `body_a` has no rate
 //! before the run, so its lift-off is not judged (a note says so).
-//! Regions: `law <name>: past at rest`, `law <name>: jam`, `law <name>:
+//! Regions: `law <name>: no point`, `law <name>: past at rest`, `law <name>: jam`, `law <name>:
 //! holding jam`, `law <name>: lift-off`, `law <name>: overshoot`, `law <name>|contact
 //! <contact>: both closed`.  Angles in degrees, lengths in millimetres.
 
@@ -240,11 +243,35 @@ pub fn check(scene: &Scene, st: &Stroke, found: &mut Findings, notes: &mut Vec<S
         return;
     }
     for l in &st.model.laws {
+        no_point(st, l, found);
         past(st, l, &rest, found);
         faces(st, l, &rest, found, notes);
         lift_off(scene, st, l, &rest, found, notes);
         overshoot(st, l, found);
         closed_beside(st, l, &rest, found);
+    }
+}
+
+/// The NOTED row's reason for a law with no `point` (rung AN.13, 2.0.0's
+/// item 5): the viewer draws its profile from `body_b`'s origin, which is
+/// seldom where the follower touches.
+pub const NO_POINT: &str = "the profile is drawn from the follower's origin; give `point`";
+
+/// The NOTED row of a law with no `point` (module doc; rung AN.13), at the
+/// lay: nothing in the run reads the point but friction, so the scene runs,
+/// and only the picture is wrong.
+fn no_point(st: &Stroke, l: &Law, found: &mut Findings) {
+    if l.point.is_none() {
+        found.add(
+            Finding::new(
+                Level::Warn,
+                Class::Law,
+                format!("law {}: no point", l.name),
+                NO_POINT.into(),
+            )
+            .body(&st.model.bodies[l.bodies.1].name)
+            .note(),
+        );
     }
 }
 

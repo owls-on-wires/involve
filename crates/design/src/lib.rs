@@ -245,6 +245,11 @@ impl Class {
     }
 }
 
+/// The `noted` of a row the check notes itself ([`Finding::note`], rung
+/// AN.13): read after "acknowledged: " where a run's summary prints a
+/// NOTED row, so it says who noted it and what it does not do.
+pub const SELF_NOTED: &str = "by the check itself: a note, never a warning or a refusal";
+
 /// One finding.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Finding {
@@ -318,6 +323,17 @@ impl Finding {
     #[must_use]
     pub fn adjust(mut self, a: String) -> Finding {
         self.adjustment = Some(a);
+        self
+    }
+
+    /// The same finding noted by the check itself (rung AN.13, 2.0.0's
+    /// item 5): a NOTED row as an `acknowledged` pattern makes one, counted
+    /// in `noted`, never a warning or a refusal, its `noted` the sentence
+    /// [`SELF_NOTED`].  A pattern that matches it still puts its own reason
+    /// there.
+    #[must_use]
+    pub fn note(mut self) -> Finding {
+        self.noted = Some(SELF_NOTED.to_string());
         self
     }
 
@@ -487,8 +503,13 @@ impl Report {
                 if let Some(a) = &f.adjustment {
                     let _ = writeln!(s, "  {:<6}  -> {a}", "");
                 }
+                // a row the check notes itself (rung AN.13) says so, not "acknowledged"
                 if let Some(n) = &f.noted {
-                    let _ = writeln!(s, "  {:<6}  acknowledged: {n}", "");
+                    if n == SELF_NOTED {
+                        let _ = writeln!(s, "  {:<6}  {n}", "");
+                    } else {
+                        let _ = writeln!(s, "  {:<6}  acknowledged: {n}", "");
+                    }
                 }
             }
         }
@@ -660,6 +681,10 @@ pub fn design_check(scene: &Scene) -> Result<Report, CheckError> {
                 .filter(|m| *m > 0.0)
                 .unwrap_or(clearance::TOUCH_TOL);
             clearance::check(&st, &meshes, tol, &mut found);
+            // a cord touching nothing and a force law's point off its part (rung AN.13, 2.0.0's
+            // item 5): NOTED rows, at the clearance class's touch tolerance and on its hierarchies
+            clearance::touching_nothing(scene, &st, &meshes, tol, &mut found);
+            forces::points(&st, &meshes, tol, &mut found);
             // two bodies' meshes overlapping (rung AN.12, 2.0.0's item 5), at the clearance
             // class's touch tolerance and on its hierarchies
             interference::check(scene, &st, &meshes, tol, &mut found);
@@ -792,6 +817,90 @@ mod tests {
             .filter(|n| !pending.contains(n))
             .collect();
         assert_eq!(listed, names, "docs/outputs.md's design classes");
+    }
+
+    /// Rung AN.13 (2.0.0's item 5): the three rows the check notes itself,
+    /// their words held here, each on its fixture under `tests/design/noted/`
+    /// (`make.py` there) beside its clean peer: a NOTED row of its class and
+    /// region with exactly these words, never a warning or a refusal, and no
+    /// finding of the class on the peer.
+    #[test]
+    fn the_noted_rows_say_what_the_goal_says() {
+        assert_eq!(
+            crate::laws::NO_POINT,
+            "the profile is drawn from the follower's origin; give `point`"
+        );
+        assert_eq!(
+            crate::clearance::TOUCHES_NOTHING,
+            "every node is on a fixed body and outside every mesh: the cord pulls nothing and \
+             touches no part"
+        );
+        assert_eq!(
+            crate::forces::point_off("point_a", "Part", 1e-3),
+            "its point_a is outside every mesh of Part, 1.000 mm from it: the end is drawn \
+             floating off the part"
+        );
+        assert_eq!(
+            super::SELF_NOTED,
+            "by the check itself: a note, never a warning or a refusal"
+        );
+        // the force pair's offset, `make.py`'s OFF, as the part's mesh writes it (an f32)
+        let off = f64::from(1e-3_f32);
+        let rows = [
+            (
+                "law_no_point",
+                "law_point",
+                Class::Law,
+                "law incline: no point",
+                crate::laws::NO_POINT.to_string(),
+            ),
+            (
+                "force_point_off",
+                "force_point_on",
+                Class::Spring,
+                "force pad: point_a",
+                crate::forces::point_off("point_a", "Part", off),
+            ),
+            (
+                "cord_touches_nothing",
+                "cord_on_block",
+                Class::CordClearance,
+                "stay/touches nothing",
+                crate::clearance::TOUCHES_NOTHING.to_string(),
+            ),
+        ];
+        let check = |name: &str| {
+            let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tests/design/noted")
+                .join(name)
+                .join("scene.json");
+            let sc = involve_scene::Scene::load(&p).unwrap_or_else(|e| panic!("{name}: {e}"));
+            super::design_check(&sc).unwrap_or_else(|e| panic!("{name}: {e}"))
+        };
+        for (noted, clean, class, region, reason) in rows {
+            let r = check(noted);
+            let of: Vec<&Finding> = r.findings.iter().filter(|f| f.class == class).collect();
+            let [f] = of.as_slice() else {
+                panic!("{noted}: one {} row: {of:?}", class.name())
+            };
+            assert_eq!(
+                (f.region.as_str(), f.reason.as_str(), f.noted.as_deref()),
+                (region, reason.as_str(), Some(super::SELF_NOTED)),
+                "{noted}"
+            );
+            assert_eq!(
+                (r.refusals().count(), r.warnings().count()),
+                (0, 0),
+                "{noted}"
+            );
+            assert_eq!(r.noted().count(), 1, "{noted}");
+            let r = check(clean);
+            assert!(
+                r.findings.iter().all(|f| f.class != class),
+                "{clean}: {:?}",
+                r.findings
+            );
+        }
     }
 
     #[test]

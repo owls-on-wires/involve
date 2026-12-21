@@ -23,6 +23,18 @@
 //!   centre line nearer than its radius r) or runs inside it, WARN when it
 //!   passes within r + [`CORD_CLEARANCE`].
 //!
+//! **A cord touching nothing** (rung AN.13, 2.0.0's item 5): a NOTED row
+//! (`crate::Finding::note`), `<cord>/touches nothing` ([`TOUCHES_NOTHING`]),
+//! for a cord every node of which is on a fixed body and, at rest, outside
+//! every body's mesh by more than the touch tolerance (a wrap's or a drum's
+//! node judged at its centre, the point the scene gives).  Such a cord pulls
+//! nothing (no end of it can move) and is drawn in space: the old stay a
+//! scene of the particle solver's needed, if a migrated scene kept one
+//! (`involve migrate` drops one whose nodes are all on fixed bodies and
+//! says so).  A note and not a WARN: the run is not wrong.  A body with no
+//! mesh is not a part the cord can touch, so in a scene of no mesh every
+//! cord on fixed bodies alone is noted.
+//!
 //! Distances in metres; a mesh is in its body's frame, positive outside.
 
 use std::collections::HashSet;
@@ -31,8 +43,68 @@ use involve_geom::consts::{ROUTE_CLEARANCE_RADII, ROUTE_REACH};
 use involve_geom::mesh::{MeshQuery, closest_on_triangle, segment_triangle};
 use involve_geom::num::{V3, add, dot, norm, np_round15, rowmat, scale, sub};
 
+use involve_scene::{Kind, Scene};
+
 use crate::stroke::Stroke;
 use crate::{Class, Finding, Findings, Level, at_mm, mm};
+
+/// The NOTED row's reason for a cord touching nothing (module doc; rung
+/// AN.13).
+pub const TOUCHES_NOTHING: &str = "every node is on a fixed body and outside every mesh: the \
+                                   cord pulls nothing and touches no part";
+
+/// The cords touching nothing (module doc; rung AN.13): a NOTED row each,
+/// judged at rest (the stroke's first pose; nothing of such a cord moves).
+pub fn touching_nothing(
+    scene: &Scene,
+    st: &Stroke,
+    meshes: &[Option<MeshQuery>],
+    tol: f64,
+    found: &mut Findings,
+) {
+    let md = &st.model;
+    let (Some(t), Some(rest)) = (&scene.tendons, st.poses.first()) else {
+        return;
+    };
+    let index = |name: &str| md.bodies.iter().position(|b| b.name == name);
+    for c in &t.cables {
+        let mut on: Vec<usize> = Vec::with_capacity(c.nodes.len());
+        for n in &c.nodes {
+            match index(&n.body) {
+                Some(b) if md.bodies[b].kind == Kind::Fixed => on.push(b),
+                _ => break,
+            }
+        }
+        if c.nodes.is_empty() || on.len() != c.nodes.len() {
+            continue;
+        }
+        let touches = c.nodes.iter().zip(&on).any(|(n, &b)| {
+            let Some(pb) = rest.poses.get(b) else {
+                return true;
+            };
+            let x = pb.point(n.point);
+            meshes.iter().zip(&rest.poses).any(|(mq, pj)| {
+                mq.as_ref().is_some_and(|mq| {
+                    let sd = mq.nearest(rowmat(sub(x, pj.p), &pj.r), f64::INFINITY).sd;
+                    sd.is_finite() && sd <= tol
+                })
+            })
+        });
+        if !touches {
+            found.add(
+                Finding::new(
+                    Level::Warn,
+                    Class::CordClearance,
+                    format!("{}/touches nothing", c.name),
+                    TOUCHES_NOTHING.into(),
+                )
+                .cable(&c.name)
+                .adjust("remove the cord, or end it on the part it is meant to hold or wrap".into())
+                .note(),
+            );
+        }
+    }
+}
 
 /// The clearance a cord needs beyond its own radius (m): a printed part
 /// is within about 0.1 mm of its model (resin and FDM alike), so a cord
