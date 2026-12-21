@@ -43,6 +43,14 @@
 // (selection.spec.ts holds the rest: the box and the row's as one state
 // across a reload, the row's and Frame's anchor).  Screenshots, in both themes, at 1400 x 900 and at 360 x 740,
 // go to out/e2e/spring/.
+//
+// Rung AN.9 (2.0.0's item 4): springs as the real spring.  The scene of
+// every form (fixtures/forms.json), alone, at 1400 x 900 and 360 x 740 in
+// both themes: each spring and joint spring is drawn as its `form` (a
+// helical coil, a spiral, a leaf, a strut) and the pure damper as its
+// damper, each at the scene's sizes (a spiral's outer radius, a leaf's tip
+// and width, a strut's barrel and rod), its tooltip naming its form; the
+// screenshots forms-1400 and forms-360 in both themes.
 import { test, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page as PwPage } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
@@ -64,7 +72,11 @@ test.describe.configure({ mode: "serial" });
 
 let server: Server;
 let tmp: string;
-const ids = { scene: "", run: "", issue: "", sized: "" };
+const ids = { scene: "", run: "", issue: "", sized: "", forms: "" };
+/** Rung AN.9: a spring of each drawn form (fixtures/forms.json), a scene
+ *  alone. */
+const FORMS = path.join(REPO, "ui", "e2e", "fixtures", "forms.json");
+const forms = JSON.parse(fs.readFileSync(FORMS, "utf8"));
 /** Issue 0002's minimal scene (fixtures/README.md), and the sizes the
  *  suite's sized copy gives its spring (rung F.7): a 6 mm coil of 0.6 mm
  *  wire, 12 active turns, a soft extension spring's proportions. */
@@ -101,6 +113,9 @@ test.beforeAll(async () => {
   fs.mkdirSync(path.join(tmp, "sized"));
   fs.writeFileSync(path.join(tmp, "sized", "scene.json"), JSON.stringify(sized, null, 1));
   execFileSync(BINARY, ["run", path.join(tmp, "sized", "scene.json")], { stdio: "ignore" });
+  // rung AN.9: the scene of every form, alone (nothing to run: the forms are its drawing)
+  fs.mkdirSync(path.join(tmp, "forms"));
+  fs.copyFileSync(FORMS, path.join(tmp, "forms", "scene.json"));
   expect(fs.existsSync(path.join(tmp, "run", "run.isim")), "run.isim").toBe(true);
   server = await startServer([tmp]);
   const list = (await (await fetch(server.url + "api/runs")).json()) as { runs: { id: string; kind: string; path: string }[] };
@@ -108,6 +123,8 @@ test.beforeAll(async () => {
   ids.run = list.runs.find((r) => r.path.startsWith("run/") && r.kind !== "scene")?.id ?? "";
   ids.issue = list.runs.find((r) => r.path.startsWith("issue/") && r.kind !== "scene")?.id ?? "";
   ids.sized = list.runs.find((r) => r.path.startsWith("sized/") && r.kind !== "scene")?.id ?? "";
+  ids.forms = list.runs.find((r) => r.path.startsWith("forms/"))?.id ?? "";
+  expect(ids.forms, JSON.stringify(list)).not.toBe("");
   expect(ids.issue, JSON.stringify(list)).not.toBe("");
   expect(ids.sized, JSON.stringify(list)).not.toBe("");
   runFile = path.join(tmp, "run", "run.isim");
@@ -803,4 +820,87 @@ test("every cable and spring at its true size: the hairline at the home view, th
     await m.close();
     console.log(`F.7 sizes:\n  ${log.join("\n  ")}`);
   }
+});
+
+// ---- rung AN.9: springs as the real spring ------------------------------------------------
+
+/** A joint spring as drawn (viewer.ts jointSpringsDrawn). */
+type JsDrawn = { name: string; centre: number[] | null; colour: string | null; form: string | null; segments: number[][] };
+
+test("each spring drawn as its form, at 1400 and 360 px in both themes, at the scene's sizes, named under the pointer", async ({ browser }) => {
+  const byName = new Map<string, any>(forms.springs.map((x: any) => [x.name, x]));
+  const log: string[] = [];
+  for (const [w, h] of [
+    [1400, 900],
+    [360, 740],
+  ] as const) {
+    for (const theme of ["dark", "light"] as const) {
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: theme });
+      try {
+        await p.open(ids.forms);
+        // the springs between two points: a coil, a leaf's band, a strut's barrel and rod
+        const sp = await p.springs();
+        const point = Object.fromEntries(sp.drawn.map((d: any) => [d.name, d]));
+        expect(Object.keys(point).sort()).toEqual(["lift", "pull", "reed"]);
+        expect([point.pull.form, point.reed.form, point.lift.form]).toEqual(["helical", "leaf", "strut"]);
+        for (const d of sp.drawn as any[]) {
+          expect(d.vertices, `${d.name}: a tube`).toBeGreaterThan(0);
+          if (theme === "dark") {
+            const m = await p.toClient(d.middle);
+            expect(await p.lit(m.x, m.y), `${w} px: ${d.name} on screen at its middle`).toBeGreaterThan(LIT);
+          }
+        }
+        // the leaf: one band 12 mm across, 1 mm thick (the width control's factor 1 at the start)
+        expect(point.reed.band).toBeCloseTo(byName.get("reed").width / 2, 9);
+        expect(point.reed.radii).toEqual([byName.get("reed").wire_diameter / 2]);
+        // the strut: its barrel 20 mm across for its 90 mm, then its 8 mm rod
+        const lift = byName.get("lift");
+        expect(point.lift.radii[0]).toBeCloseTo(lift.diameter / 2, 9);
+        expect(point.lift.radii[1]).toBeCloseTo(lift.rod / 2, 9);
+        const e = point.lift.ends as number[][];
+        const barrelEnd = point.lift.line.slice(3, 6) as number[];
+        expect(Math.hypot(barrelEnd[0]! - e[0]![0]!, barrelEnd[1]! - e[0]![1]!, barrelEnd[2]! - e[0]![2]!)).toBeCloseTo(lift.length, 6);
+        // the joint springs: a coil at its length, a spiral, a leaf, a strut, the damper
+        const js = ((await p.ev<{ springs: JsDrawn[] }>("window.__involve.jointSprings()")).springs);
+        const joint = Object.fromEntries(js.map((d) => [d.name, d]));
+        expect(js.map((d) => `${d.name} ${d.form}`).sort()).toEqual(["blade leaf", "clock spiral", "coil helical", "dashpot damper", "gas strut"]);
+        const far = (d: JsDrawn): number => Math.max(...d.segments.map((q) => Math.hypot(q[0]! - d.centre![0]!, q[1]! - d.centre![1]!, q[2]! - d.centre![2]!)));
+        for (const d of js) expect(d.segments.length, `${d.name}: drawn`).toBeGreaterThan(0);
+        // the spiral's outer radius: (diameter - wire) / 2, flat in the plane normal to z
+        const clock = byName.get("clock");
+        expect(far(joint.clock!)).toBeCloseTo((clock.diameter - clock.wire_diameter) / 2, 6);
+        expect(Math.max(...joint.clock!.segments.map((q) => Math.abs(q[2]! - joint.clock!.centre![2]!)))).toBeLessThan(1e-9);
+        // the leaf's tip: its length along the blade, its corners its width and thickness off it
+        const blade = byName.get("blade");
+        expect(far(joint.blade!)).toBeCloseTo(Math.hypot(blade.length, blade.width / 2, blade.wire_diameter / 2), 6);
+        // the coil: its extent along the axis (z) the scene's length, whatever its turns
+        const coilZ = joint.coil!.segments.map((q) => q[2]!);
+        expect(Math.max(...coilZ) - Math.min(...coilZ)).toBeCloseTo(byName.get("coil").length, 6);
+        // the strut's and the damper's barrels on their slides' axes (x), at the scene's diameter
+        for (const n of ["gas", "dashpot"]) {
+          const d = joint[n]!;
+          const off = Math.max(...d.segments.map((q) => Math.hypot(q[1]! - d.centre![1]!, q[2]! - d.centre![2]!)));
+          expect(off, `${n}: its barrel's radius`).toBeCloseTo(byName.get(n).diameter / 2, 6);
+          const xs = d.segments.map((q) => q[0]! - d.centre![0]!);
+          expect(Math.min(...xs), `${n}: its barrel from -length/2`).toBeCloseTo(-byName.get(n).length / 2, 6);
+          expect(Math.max(...xs), `${n}: its rod out to its length`).toBeCloseTo(byName.get(n).length, 6);
+        }
+        // the tooltip names a form other than the coil
+        const tip = await p.hover(2);
+        expect(tip.pick.spring).toBe(2);
+        expect(tip.text).toContain("a strut: barrel");
+        expect(tip.text).toContain("(the scene's)");
+        const leafTip = await p.hover(1);
+        expect(leafTip.text).toContain("a leaf between its ends");
+        await p.page.mouse.move(5, h / 2);
+        await p.page.waitForTimeout(150);
+        if (theme === "dark") await p.shot(`forms-${w}`);
+        expect(p.errors, p.errors.join("\n")).toEqual([]);
+        log.push(`${w} px ${theme}: ${sp.drawn.length} springs and ${js.length} joint springs drawn as their forms`);
+      } finally {
+        await p.close();
+      }
+    }
+  }
+  console.log(log.join("\n"));
 });
