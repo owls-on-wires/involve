@@ -811,6 +811,10 @@ for (const scheme of ["dark", "light"] as const) {
         // its coil is marked); let go by its row
         await p.ev("document.getElementById('components').scrollTop = 0");
         const col = await p.ev<{ client: number; scroll: number }>("(() => { const b = document.getElementById('components'); return { client: b.clientHeight, scroll: b.scrollHeight }; })()");
+        // the last spring's row out of sight at the column's top (the "in
+        // sight" rule below, the cue's height kept clear)
+        const SIGHT = "(() => { const box = document.getElementById('components'); const b = box.getBoundingClientRect(); const r = document.querySelectorAll('#springList .component-item')[1].getBoundingClientRect(); const cue = box.querySelector(':scope > .scroll-more'); const more = box.scrollHeight - (box.scrollTop + box.clientHeight) > 2; const bottom = more && cue ? b.bottom - parseFloat(getComputedStyle(cue).height) : b.bottom; return r.top >= b.top - 0.5 && r.bottom <= bottom + 0.5; })()";
+        const hidden = !(await p.ev<boolean>(SIGHT));
         await p.ev("window.__involve.choose('spring', 1)");
         const chosen = await p.ev<any>("window.__involve.selection()");
         expect(chosen.key).toBe("spring:1");
@@ -818,10 +822,19 @@ for (const scheme of ["dark", "light"] as const) {
         // at the short size the column must scroll (attempt 2: a check
         // behind a condition never met is no check)
         if (h === 250) expect(col.scroll, `${label}: the column scrolls at this size`).toBeGreaterThan(col.client);
-        if (col.scroll > col.client) expect(chosen.scroll, `${label}: the column scrolled to the row`).toBeGreaterThan(0);
+        if (h === 250) expect(hidden, `${label}: the last spring's row out of sight at the column's top`).toBe(true);
+        // rung AN.11, attempt 2: the column scrolls to the row where the row
+        // was out of sight, and not where it was in sight.  Until AN.11 the
+        // condition was "the column scrolls", a proxy for the row being out
+        // of sight that the Loads section's head (shown with no rows, as the
+        // Stops section's is) broke at 360 x 740: the column a few pixels
+        // taller than its box, the last spring's row in sight, nothing to
+        // scroll, and rightly nothing scrolled
+        if (hidden) expect(chosen.scroll, `${label}: the column scrolled to the row`).toBeGreaterThan(0);
+        else expect(chosen.scroll, `${label}: the row in sight, the column not scrolled`).toBe(0);
         // in sight: inside the column's box, and not under its "more below"
         // cue while there is more below (style.css .scroll-more)
-        expect(await p.ev<boolean>("(() => { const box = document.getElementById('components'); const b = box.getBoundingClientRect(); const r = document.querySelectorAll('#springList .component-item')[1].getBoundingClientRect(); const cue = box.querySelector(':scope > .scroll-more'); const more = box.scrollHeight - (box.scrollTop + box.clientHeight) > 2; const bottom = more && cue ? b.bottom - parseFloat(getComputedStyle(cue).height) : b.bottom; return r.top >= b.top - 0.5 && r.bottom <= bottom + 0.5; })()"), `${label}: its row in sight, clear of the "more below" cue`).toBe(true);
+        expect(await p.ev<boolean>(SIGHT), `${label}: its row in sight, clear of the "more below" cue`).toBe(true);
         expect(await p.ev<number>("document.scrollingElement.scrollTop"), `${label}: the page not scrolled`).toBe(0);
         same(`${label}: a spring chosen, the column scrolled to its row`, base, await still(p), false);
         await p.shot(`noshift_${w}_${scheme}_springs_chosen`);
