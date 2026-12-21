@@ -5164,8 +5164,12 @@ The classes, each with its rule:
   distance read against the touch tolerance (the scene's
   `mesh_deflection`, else `design.touch_tol` (1e-06) m): two faces flat on
   each other, an edge on a face or two faces meeting at an edge touch and
-  are not found. With no crossing, one mesh wholly inside the other is
-  found by one vertex of each. The depth is the largest penetration of a
+  are not found, unless two faces lie flat on each other with both parts
+  on the same side of them (a point just either side of the faces' overlap
+  inside both meshes, by their ray parity): two parts drawn in one place,
+  or a block flush in a wall. With no face found, one mesh inside the
+  other is found by every vertex of each inside the other's box, so a
+  vertex lying on the other's surface decides nothing. The depth is the largest penetration of a
   vertex of either mesh into the other: inside by the mesh's ray parity,
   how far by its nearest face. Region `A|B` (the bodies in the scene's
   order), its reason the pose (at rest, or the stroke's time), the depth
@@ -5179,7 +5183,9 @@ The classes, each with its rule:
   depth is a vertex's, so two thin walls, or two long faces, passing
   through each other between their vertices are warned with the depth
   unmeasured ("their faces cross with no vertex of either inside the
-  other"), and a depth is never more than the overlap's own. A body
+  other"), as are two parts drawn in one place, every vertex of each on
+  the other's surface ("faces of the two lie flat on each other"), and a
+  depth is never more than the overlap's own. A body
   with no mesh (a `shape`, or none) is not judged.
 - `plausible` (WARN): a mass outside `design.mass_least` (1e-05) to
   `design.mass_most` (1000) kg; mass over the mesh's volume outside
@@ -5294,6 +5300,11 @@ block, report 0052's buried anchor, and their clean peers),
 `two_triangles_cross_touch_or_are_apart`,
 `two_meshes_overlap_by_their_deepest_vertex`,
 `two_thin_shells_crossing_have_no_depth`,
+`a_block_flush_in_a_wall_or_two_parts_in_one_place_overlap`,
+`a_flush_block_or_two_parts_in_one_place_are_warned` (the fixtures
+`tests/design/interference/block_flush_first_on_face`,
+`tests/design/interference/block_flush_first_inside` and
+`tests/design/interference/parts_coincident`),
 `an_acknowledged_finding_is_noted_and_never_refuses`,
 `run_enforced_refuses_before_the_solve`,
 `run_not_enforced_is_untouched`, `a_region_keeps_its_worst_finding`,
