@@ -1258,8 +1258,8 @@ still reports its force and is listed in the Stops section.
 Every element in the table may say `draw: true` or `draw: false` in the
 scene (`docs/scene-format.md`), which overrides the default for that
 element, all of its parts at once (a stop's two blocks, a coupling's two
-sides, a law's profile and its point). The View's **Symbols** section
-has one switch for each kind the run has: "as the scene says" (the
+sides, a law's profile and its point). The View's **Symbols** section,
+folded until opened, has one switch for each kind the run has: "as the scene says" (the
 scene's `draw` where it gives one, else the default), "all drawn" or
 "none drawn". A switch holds for the page's session, across the runs
 opened in it, and never changes the scene; the view does not move.

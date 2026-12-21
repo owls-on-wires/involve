@@ -229,7 +229,8 @@
 //    it is (its stop between two meshed bodies, no `draw` given) at the
 //    three sizes, both themes, from its home view a third of the run in:
 //    its stop listed and its blocks not drawn (the default on a part),
-//    View opened, the Symbols section folded and unfolded, the stops'
+//    View opened, the Symbols section folded at start, unfolded, folded and
+//    unfolded, the stops'
 //    switch set to "all drawn" (both blocks drawn: the picture changes, by
 //    design, the canvas and the camera held), to "none drawn" and back to
 //    "as the scene says" (the picture as it was), and every panel closed;
@@ -3204,12 +3205,17 @@ for (const scheme of ["dark", "light"] as const) {
         const sw = await p.ev<any>("window.__involve.symbols()");
         expect(sw.switches.map((x: { kind: string }) => x.kind), "a switch for each kind the latch has").toEqual(["springs", "stops", "contacts"]);
         expect(sw.switches.every((x: { value: string }) => x.value === "scene"), "each as the scene says").toBe(true);
+        // folded at start, so the events list keeps the View's free height
+        expect(await p.page.locator("#symbolsBody").isHidden(), "Symbols folded at start").toBe(true);
+        await p.page.click("#secSymbols");
+        expect(await p.page.locator("#symbolsBody").isVisible()).toBe(true);
+        same(`${label}: Symbols unfolded`, base, await still(p), false);
         await p.page.click("#secSymbols");
         expect(await p.page.locator("#symbolsBody").isHidden()).toBe(true);
         same(`${label}: Symbols folded`, base, await still(p), false);
         await p.page.click("#secSymbols");
         expect(await p.page.locator("#symbolsBody").isVisible()).toBe(true);
-        same(`${label}: Symbols unfolded`, base, await still(p), false);
+        same(`${label}: Symbols unfolded again`, base, await still(p), false);
         // all drawn: both blocks, the picture changed by design, nothing moved
         await p.page.selectOption("#symbols-stops", "on");
         const on = await blocks(p);

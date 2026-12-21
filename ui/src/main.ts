@@ -2985,7 +2985,9 @@ function symbolMask(): SymbolMask {
 /** The View's Symbols section's frame (rung AN.8), put after Display
  *  once at start: its header (folding as every section's does) and an
  *  empty body that `fillSymbols` fills for the run shown; hidden until a
- *  run with a symbol is.  Built here rather than in index.html, whose
+ *  run with a symbol is.  Folded at start (attempt 3): a session's override
+ *  is a rare act, and its rows unfolded took the View's free height from
+ *  the events list (walk4's item 2, the faults run's six events).  Built here rather than in index.html, whose
  *  sections it matches, so the page's file is not this rung's. */
 function buildSymbolsSection(): void {
   const display = document.getElementById("displayBody")?.closest(".section");
@@ -2993,9 +2995,9 @@ function buildSymbolsSection(): void {
   display.insertAdjacentHTML(
     "afterend",
     `<div class="section" id="symbolsBox" hidden>` +
-      `<h3 class="section-title"><button id="secSymbols" class="section-head" aria-expanded="true" aria-controls="symbolsBody" title="what the view draws of each kind of symbol: as the scene and the defaults say, all, or none, for this session (the scene is not changed)">` +
+      `<h3 class="section-title"><button id="secSymbols" class="section-head" aria-expanded="false" aria-controls="symbolsBody" title="what the view draws of each kind of symbol: as the scene and the defaults say, all, or none, for this session (the scene is not changed)">` +
       `<svg class="chev" aria-hidden="true"><use href="#i-chev-right"/></svg><span>Symbols</span></button></h3>` +
-      `<div id="symbolsBody" class="section-body"></div></div>`,
+      `<div id="symbolsBody" class="section-body" hidden></div></div>`,
   );
 }
 
