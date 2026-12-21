@@ -4400,7 +4400,8 @@ function updateTooltip(): void {
     // rung AN.9: the coil's sizes for a coil, the form's for any other form
     const z = viewer.springFormSize(spring.spring);
     const t = springTip(sp, spring.length, (m) => fmtLength(m), formatNewtons, !z || z.form === "helical" ? viewer.springSize(spring.spring) : null, viewer.thickness);
-    if (z) t.lines.push(...formLines(z, (m) => fmtLength(m)));
+    // the width control's factor beside the form's sizes it scales (AN.9's verifier's note 4)
+    if (z) t.lines.push(...formLines(z, (m) => fmtLength(m), viewer.thickness));
     // its colour where it names the kind (rung F.9)
     tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${[...t.lines, colourWords(useOf("springs", spring.spring))].map(esc).join("<br>")}`;
     tip.hidden = false;

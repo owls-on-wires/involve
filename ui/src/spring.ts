@@ -440,8 +440,19 @@ export function springTube(a: V3, b: V3, z: FormSize): SpringTube {
 /** The tooltip's and the read-out's line for a form other than the coil:
  *  what it is drawn as and its sizes, each named the scene's or the rule's
  *  (the coil's own lines are coilLines'). */
-export function formLines(z: FormSize, fmtLength: (m: number) => string): string[] {
+export function formLines(z: FormSize, fmtLength: (m: number) => string, factor = 1): string[] {
   const whose = (w: SizeFrom): string => (w === "scene" ? "the scene's" : "the rule's");
+  // the width control's factor (viewer.ts laySprings scales a spring between two points' every
+  // radius by it), said beside the sizes it scales as coilLines says a coil's (AN.9's
+  // verifier's note 4): a strut's barrel and rod, a leaf's band
+  const scaled = factor !== 1 && (z.form === "strut" || z.form === "damper" || z.form === "leaf");
+  const lines = formSizeLines(z, fmtLength, whose);
+  if (scaled) lines.push(z.form === "leaf" ? `drawn ${formatFactor(factor)}× its width and thickness` : `barrel and rod drawn ${formatFactor(factor)}× their diameters`);
+  return lines;
+}
+
+/** `formLines`' sizes, before the width control's factor. */
+function formSizeLines(z: FormSize, fmtLength: (m: number) => string, whose: (w: SizeFrom) => string): string[] {
   switch (z.form) {
     case "helical":
       return z.length === null ? [] : [`a helical coil ${fmtLength(z.length)} long (${whose(z.from.length)})`];

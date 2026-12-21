@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { SpringInfo } from "./api";
 import { cordOrSpring } from "./pick";
 import type { BodyPose } from "./rope";
-import { LEAF_WIDTH_OF_THICKNESS, ROD_OF_DIAMETER, SPRING_FORM_SIZES, STRUT_BARREL_SHARE, drawnForm, formLines, formLooks, formSize, springTube, type FormLooks } from "./spring";
+import { LEAF_WIDTH_OF_THICKNESS, ROD_OF_DIAMETER, SPRING_FORM_SIZES, STRUT_BARREL_SHARE, drawnForm, formLines, formatFactor, formLooks, formSize, springTube, type FormLooks } from "./spring";
 import { COIL_TURNS, DEFAULT_COIL_SCENE_FRACTION, DEFAULT_SPRING_INDEX, END_TAPER_TURNS, POINTS_PER_TURN, coil, coilLines, coilSize, endAt, formatStiffness, helixRadius, nearestOnSegment, springEnds, springTip, taperAt, type V3 } from "./spring";
 
 const spring = (o: Partial<SpringInfo> = {}): SpringInfo => ({
@@ -310,6 +310,13 @@ describe("a spring between two points drawn as its form (springTube): hand value
     const coilZ = coilSize({ diameter: 0.02, wire_diameter: null, turns: null }, 1);
     expect(formLines(formSize("strut", coilZ, looks({ form: "strut", rod: 0.008 }), false, 0.1), fmt)).toEqual(["a strut: barrel 20 mm across (the scene's), 50 mm long (the rule's); rod 8 mm (the scene's)"]);
     expect(formLines(formSize("helical", coilZ, looks({}), false), fmt)).toEqual([]);
+    // the width control's factor beside the sizes it scales (AN.9's verifier's note 4): a strut's
+    // barrel and rod, a leaf's band; a coil's is coilLines' own line, a factor of 1 says nothing
+    const strut = formSize("strut", coilZ, looks({ form: "strut", rod: 0.008 }), false, 0.1);
+    expect(formLines(strut, fmt, 2).at(-1)).toBe(`barrel and rod drawn ${formatFactor(2)}× their diameters`);
+    expect(formLines(strut, fmt, 1)).toEqual(formLines(strut, fmt));
+    expect(formLines(formSize("leaf", coilZ, looks({ form: "leaf", width: 0.004 }), false), fmt, 1.5).at(-1)).toBe(`drawn ${formatFactor(1.5)}× its width and thickness`);
+    expect(formLines(formSize("helical", coilZ, looks({}), false), fmt, 2)).toEqual([]);
   });
 });
 
