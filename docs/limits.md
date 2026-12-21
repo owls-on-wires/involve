@@ -19,7 +19,7 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 | INERTIA_OFF | an inertia's product >= -10000 and <= 10000 kg m^2 | `bodies[].inertia` |
 | DIRECTION | a direction's length >= 1e-6 and <= 1e6 | `bodies[].axis`, `bodies[].axis_a`, `bodies[].axis_b`, `cords[].nodes[].normal`, `cords[].nodes[].axis`, `cords[].nodes[].ref`, `pins[].axis`, `slots[].line_dir`, `slots[].axis` |
 | QUATERNION | a quaternion's length >= 0.5 and <= 2 | `bodies[].quaternion`, `bodies[].shape.offset.quaternion` |
-| DIAMETER | a diameter >= 1e-6 and <= 0.1 m | `cords[].diameter`, `springs[].diameter`, `springs[].wire_diameter` |
+| DIAMETER | a diameter >= 1e-6 and <= 0.1 m | `cords[].diameter`, `springs[].diameter`, `springs[].wire_diameter`, `springs[].rod` |
 | EA | an axial stiffness EA >= 1e-3 and <= 1e9 N | `cords[].EA` |
 | CORD_DENSITY | a cord's density >= 1 and <= 1e5 kg/m^3 | bounds no field since 2.0.0; kept for readers of `involve limits` |
 | DAMPING | a cord's damping >= 0 and <= 10 s | `cords[].damping` |
@@ -78,7 +78,7 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 | MAGNET_FORCE | a magnet's force >= 0 and <= 1e5 N | `forces[].F0`, `forces[].table` |
 | MAGNET_GAP | a magnet's gap scale >= 1e-6 and <= 1 m | `forces[].g0` |
 | FORCE_TABLE_ROWS | a magnet's table's rows >= 2 and <= 1024 | `forces[].table` |
-| DISPLAY_LENGTH | a display length >= 1e-6 and <= 1000 m | `bodies[].shape.size`, `bodies[].shape.radius`, `bodies[].shape.length`, `cords[].width`, `cords[].nodes[].width`, `cords[].nodes[].length`, `joints[].diameter`, `couplings[].face_width`, `pins[].diameter`, `slots[].diameter`, `forces[].size`, `stops[].depth` |
+| DISPLAY_LENGTH | a display length >= 1e-6 and <= 1000 m | `bodies[].shape.size`, `bodies[].shape.radius`, `bodies[].shape.length`, `cords[].width`, `cords[].nodes[].width`, `cords[].nodes[].length`, `joints[].diameter`, `springs[].length`, `springs[].width`, `couplings[].face_width`, `pins[].diameter`, `slots[].diameter`, `forces[].size`, `stops[].depth` |
 | TEETH | a tooth count >= 1 and <= 10000 | `couplings[].teeth_a`, `couplings[].teeth_b` |
 | STRICT | the rigid verdict (false 0, true 1) >= 0 and <= 1 | `solver.strict` |
 

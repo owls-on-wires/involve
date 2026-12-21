@@ -657,6 +657,14 @@ pub const RULES: &[&str] = &[
      `preload` or at a `rest`, not both, and neither on a stiffness of 0; its \
      `max_deflection`, when given, is > 0; `rest` and `max_deflection` are a joint spring's \
      only;",
+    // rung AN.9 (2.0.0's item 4): the real spring's drawn form
+    "a spring's `form`, when given, is `\"helical\"`, `\"spiral\"`, `\"leaf\"` or \
+     `\"strut\"`, a spiral on a joint spring only and a joint spring of stiffness 0 (a \
+     damper) `\"strut\"` or none; its `length` is given only where it is drawn (a helical \
+     coil or a leaf on a joint, a strut or a damper), its `width` on a leaf only and its \
+     `rod` on a strut or a damper only, each > 0 (`length` and `width` held to \
+     DISPLAY_LENGTH, `rod` to DIAMETER) and the `rod` under the `diameter` when both are \
+     given;",
     // rung U.2 (1.12.0)
     "a coupling's `body_a` and `body_b` are two bodies of the scene, each a `hinge`, a \
      `driven` hinge or a `slide` (not `fixed`), whose joints are on one parent (both on the \
@@ -2063,6 +2071,7 @@ impl Scene {
             check_opt(&p.key("diameter"), x.diameter, &DIAMETER)?;
             check_opt(&p.key("wire_diameter"), x.wire_diameter, &DIAMETER)?;
             check_opt(&p.key("turns"), x.turns, &TURNS)?;
+            shape_ranges(&p, &x.shape, x.diameter)?;
         }
         Ok(())
     }
@@ -2090,6 +2099,7 @@ impl Scene {
             check_opt(&p.key("diameter"), x.diameter, &DIAMETER)?;
             check_opt(&p.key("wire_diameter"), x.wire_diameter, &DIAMETER)?;
             check_opt(&p.key("turns"), x.turns, &TURNS)?;
+            shape_ranges(&p, &x.shape, x.diameter)?;
             if let (Some(lo), Some(hi)) = (x.min_length, x.max_length)
                 && lo >= hi
             {
@@ -2388,6 +2398,28 @@ impl Scene {
         check(&sp.key("strict"), f64::from(u8::from(s.strict)), &STRICT)?;
         Ok(())
     }
+}
+
+/// Rule 3 for a spring's drawn form (rung AN.9, 2.0.0's item 4): its
+/// `length` and `width` [`DISPLAY_LENGTH`], its `rod` [`DIAMETER`] and
+/// under the barrel's `diameter` when both are given (a rod as wide as its
+/// barrel is no strut), checked after both are in their bounds so a number
+/// out of bounds is named by its bound.
+fn shape_ranges(p: &Path, x: &crate::tendons::SpringShape, diameter: Option<f64>) -> R {
+    check_opt(&p.key("length"), x.length, &DISPLAY_LENGTH)?;
+    check_opt(&p.key("width"), x.width, &DISPLAY_LENGTH)?;
+    check_opt(&p.key("rod"), x.rod, &DIAMETER)?;
+    if let (Some(rod), Some(d)) = (x.rod, diameter)
+        && rod >= d
+    {
+        return Err(SceneError::new(
+            &p.key("rod"),
+            format!("{rod}, with diameter {d}"),
+            "a rod's diameter under the barrel's `diameter`",
+            "lower `rod` under `diameter`, or raise `diameter` above it",
+        ));
+    }
+    Ok(())
 }
 
 /// The tendon settings' `strict` (rung AI.3, 1.24.0's item 4), its two

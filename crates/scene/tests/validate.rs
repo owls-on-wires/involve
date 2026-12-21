@@ -4560,3 +4560,268 @@ fn the_force_laws_numbers_are_held_to_their_bounds() {
         &LENGTH.expected(),
     );
 }
+
+// -- the real spring's drawn form (rung AN.9, 2.0.0's item 4) ---------------------------------
+
+/// The springs' places in [`LEADSCREW`]: the spring between two points, the
+/// torsion spring on the lid and the pure damper on the carriage.
+const PULL: [&str; 3] = ["tendons", "springs", "0"];
+const DAMPER: [&str; 3] = ["tendons", "springs", "2"];
+
+/// [`LEADSCREW`] with the fields `kv` (each a key and its JSON text) set on
+/// the spring at `path`.
+fn spring_with(path: &[&str], kv: &[(&str, &str)]) -> String {
+    leadscrew(|d| {
+        for (k, v) in kv {
+            *at(d, &under(path, &[k])) = j(v);
+        }
+    })
+}
+
+/// A spring's place, the fields set on it and the form it reads as.
+type FormCase<'a> = (
+    &'a [&'a str],
+    &'a [(&'a str, &'a str)],
+    Option<involve_scene::tendons::SpringForm>,
+);
+
+/// Rung AN.9: every form reads where it is drawn, its sizes kept as given
+/// and written back as given; a scene that gives none reads with none.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one case a form, each written out with its sizes"
+)]
+fn each_springs_form_reads_where_it_is_drawn() {
+    use involve_scene::tendons::SpringForm;
+    let read = |t: &str| {
+        let s = Scene::parse(t, None).unwrap();
+        s.validate().unwrap();
+        let w = s.to_json();
+        assert_eq!(Scene::parse(&w, None).unwrap().to_json(), w);
+        s
+    };
+    let s = read(LEADSCREW);
+    let t = s.tendons.as_ref().unwrap();
+    assert!(
+        t.springs
+            .iter()
+            .all(|x| x.shape == involve_scene::tendons::SpringShape::default())
+    );
+    assert!(
+        t.joint_springs
+            .iter()
+            .all(|x| x.shape == involve_scene::tendons::SpringShape::default())
+    );
+    let cases: [FormCase; 7] = [
+        (
+            &TORSION,
+            &[("form", "\"helical\""), ("length", "0.012")],
+            Some(SpringForm::Helical),
+        ),
+        (&TORSION, &[("length", "0.012")], None),
+        (
+            &TORSION,
+            &[("form", "\"spiral\""), ("diameter", "0.04"), ("turns", "5")],
+            Some(SpringForm::Spiral),
+        ),
+        (
+            &TORSION,
+            &[("form", "\"leaf\""), ("length", "0.03"), ("width", "0.004")],
+            Some(SpringForm::Leaf),
+        ),
+        (
+            &TORSION,
+            &[
+                ("form", "\"strut\""),
+                ("diameter", "0.02"),
+                ("rod", "0.008"),
+                ("length", "0.06"),
+            ],
+            Some(SpringForm::Strut),
+        ),
+        (
+            &DAMPER,
+            &[("diameter", "0.02"), ("rod", "0.008"), ("length", "0.06")],
+            None,
+        ),
+        (
+            &PULL,
+            &[
+                ("form", "\"strut\""),
+                ("diameter", "0.02"),
+                ("rod", "0.008"),
+                ("length", "0.06"),
+            ],
+            Some(SpringForm::Strut),
+        ),
+    ];
+    for (path, kv, form) in cases {
+        let s = read(&spring_with(path, kv));
+        let t = s.tendons.as_ref().unwrap();
+        let shape = if path == PULL {
+            t.springs[0].shape.clone()
+        } else {
+            let i: usize = path[2].parse().unwrap();
+            t.joint_springs
+                .iter()
+                .find(|x| x.index == i)
+                .unwrap()
+                .shape
+                .clone()
+        };
+        assert_eq!(shape.form, form, "{kv:?}");
+        let given = |k: &str| {
+            kv.iter()
+                .find(|(x, _)| *x == k)
+                .map(|(_, v)| v.parse::<f64>().unwrap())
+        };
+        assert_eq!(
+            (shape.length, shape.width, shape.rod),
+            (given("length"), given("width"), given("rod")),
+            "{kv:?}"
+        );
+    }
+    // a leaf between two points: its width, its thickness the wire's
+    let s = read(&spring_with(
+        &PULL,
+        &[
+            ("form", "\"leaf\""),
+            ("width", "0.005"),
+            ("wire_diameter", "0.0005"),
+        ],
+    ));
+    assert_eq!(
+        s.tendons.as_ref().unwrap().springs[0].shape.width,
+        Some(0.005)
+    );
+}
+
+/// Rung AN.9: each misuse of a spring's form refused by name at its field:
+/// a form not one of the four; a spiral between two points; a form other
+/// than `strut` on a pure damper; `length` where nothing drawn reads it (a
+/// helical coil or a leaf between two points, a spiral); `width` off a leaf;
+/// `rod` off a strut or a damper; each size not > 0 or past its bound
+/// (`length` and `width` `DISPLAY_LENGTH`, `rod` `DIAMETER`); a rod not under its
+/// barrel's diameter.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one refusal a rule, read down in the order the format page states them"
+)]
+fn a_springs_form_is_refused_by_name() {
+    let pull = |k: &str| format!("tendons.springs[0](pull).{k}");
+    let torsion = |k: &str| format!("tendons.springs[1](torsion).{k}");
+    let damper = |k: &str| format!("tendons.springs[2](damper).{k}");
+    for v in ["\"coil\"", "\"Helical\"", "1", "true"] {
+        refused_text(
+            &spring_with(&TORSION, &[("form", v)]),
+            &torsion("form"),
+            "one of \"helical\", \"spiral\", \"leaf\", \"strut\"",
+        );
+    }
+    refused_text(
+        &spring_with(&TORSION, &[("form", "null")]),
+        &torsion("form"),
+        "a value, or the field left out",
+    );
+    refused_text(
+        &spring_with(&PULL, &[("form", "\"spiral\"")]),
+        &pull("form"),
+        "a spiral on a joint spring only",
+    );
+    for f in ["\"helical\"", "\"spiral\"", "\"leaf\""] {
+        refused_text(
+            &spring_with(&DAMPER, &[("form", f)]),
+            &damper("form"),
+            "a pure damper (stiffness 0) is drawn as a damper",
+        );
+    }
+    // a size where nothing drawn reads it
+    let msg = refused_text(
+        &spring_with(&PULL, &[("length", "0.05")]),
+        &pull("length"),
+        "no length here: a spring between two points is drawn between its ends",
+    );
+    assert!(msg.contains("0.05, on a helical spring"), "{msg}");
+    refused_text(
+        &spring_with(&PULL, &[("form", "\"leaf\""), ("length", "0.05")]),
+        &pull("length"),
+        "no length here",
+    );
+    refused_text(
+        &spring_with(&TORSION, &[("form", "\"spiral\""), ("length", "0.05")]),
+        &torsion("length"),
+        "no length here: a spiral is sized by `diameter` and `turns`",
+    );
+    for (path, name, form) in [
+        (&TORSION, torsion("width"), "\"helical\""),
+        (&PULL, pull("width"), "\"strut\""),
+    ] {
+        refused_text(
+            &spring_with(path, &[("form", form), ("width", "0.004")]),
+            &name,
+            "no width here: a leaf's blade alone",
+        );
+    }
+    refused_text(
+        &spring_with(&TORSION, &[("width", "0.004")]),
+        &torsion("width"),
+        "no width here",
+    );
+    for form in ["\"helical\"", "\"leaf\"", "\"spiral\""] {
+        refused_text(
+            &spring_with(&TORSION, &[("form", form), ("rod", "0.004")]),
+            &torsion("rod"),
+            "no rod here: a strut's or a damper's rod alone",
+        );
+    }
+    // each size not > 0, or past its bound
+    for v in ["0", "-0.01", "NaN"] {
+        refused_text(
+            &spring_with(&TORSION, &[("length", v)]),
+            &torsion("length"),
+            "a drawn length > 0 (m)",
+        );
+        refused_text(
+            &spring_with(&DAMPER, &[("rod", v)]),
+            &damper("rod"),
+            "a rod's diameter > 0 (m)",
+        );
+        refused_text(
+            &spring_with(&TORSION, &[("form", "\"leaf\""), ("width", v)]),
+            &torsion("width"),
+            "a blade's width > 0 (m)",
+        );
+    }
+    let display = involve_scene::validate::DISPLAY_LENGTH.expected();
+    refused_text(
+        &spring_with(&TORSION, &[("length", "2000")]),
+        &torsion("length"),
+        &display,
+    );
+    refused_text(
+        &spring_with(&DAMPER, &[("length", "1e9")]),
+        &damper("length"),
+        &display,
+    );
+    refused_text(
+        &spring_with(&TORSION, &[("form", "\"leaf\""), ("width", "5000")]),
+        &torsion("width"),
+        &display,
+    );
+    refused_text(
+        &spring_with(&DAMPER, &[("rod", "0.5")]),
+        &damper("rod"),
+        &involve_scene::validate::DIAMETER.expected(),
+    );
+    // a rod not under its barrel
+    for rod in ["0.02", "0.03"] {
+        let msg = refused_text(
+            &spring_with(&DAMPER, &[("diameter", "0.02"), ("rod", rod)]),
+            &damper("rod"),
+            "a rod's diameter under the barrel's `diameter`",
+        );
+        assert!(msg.contains("with diameter 0.02"), "{msg}");
+    }
+}

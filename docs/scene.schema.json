@@ -1940,6 +1940,28 @@
               "draw": {
                 "description": "Whether the viewer draws the spring (its coil, or a joint spring's coil along its pivot); left out, the viewer's default, drawn (the scene has no mesh for a spring).  The View's symbols switch for the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4). Left out: none (the viewer's default for its kind: docs/viewer.md, What the scene controls).",
                 "type": "boolean"
+              },
+              "form": {
+                "description": "What the viewer draws the spring as: `\"helical\"` (a coil: between the ends, or about a joint's axis at `diameter`, `wire_diameter` and `turns`, a joint spring's along its axis for `length`), `\"spiral\"` (a joint spring's flat spiral in the plane normal to its axis, a clock spring, at `diameter` and `turns`; refused between two points), `\"leaf\"` (a blade `width` wide and `wire_diameter` thick: from a joint's point for `length`, or between the ends) or `\"strut\"` (a barrel of `diameter` and `length` and a `rod`, the coil hidden).  A joint spring of stiffness 0 is drawn as a damper, a barrel and a rod, and takes `\"strut\"` or no form.  No solver, check or output reads it (rung AN.9, 2.0.0's item 4). Left out: null (a helical coil; a damper on a joint spring of stiffness 0).",
+                "type": "string"
+              },
+              "length": {
+                "description": "The drawn length, > 0: a helical joint spring's coil along its axis (independent of `turns`; left out, two wires a turn), a leaf on a joint's blade (left out, five coil diameters), a strut's or a damper's barrel (left out, three diameters on a joint, half the rest length between two points).  Refused where nothing drawn reads it: a helical coil or a leaf between two points (drawn between the ends) and a spiral.  No solver reads it. Left out: null (the viewer's rule). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
+                "type": "number",
+                "minimum": 1e-06,
+                "maximum": 1000.0
+              },
+              "width": {
+                "description": "A leaf's width, > 0 (along a joint's axis, or across the line between the ends); its thickness is `wire_diameter`.  Refused on any other form.  No solver reads it. Left out: null (half the coil's diameter). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
+                "type": "number",
+                "minimum": 1e-06,
+                "maximum": 1000.0
+              },
+              "rod": {
+                "description": "A strut's or a damper's rod diameter, > 0 and under `diameter` when both are given.  Refused on any other form.  No solver reads it. Left out: null (0.4 of `diameter`). Bounds: DIAMETER: a diameter >= 1e-6 and <= 0.1 m.",
+                "type": "number",
+                "minimum": 1e-06,
+                "maximum": 0.1
               }
             },
             "required": [

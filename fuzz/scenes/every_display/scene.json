@@ -1013,7 +1013,10 @@
    "wire_diameter": 0.0008,
    "turns": 7.5,
    "color": "#c0ffee",
-   "draw": true
+   "draw": true,
+   "form": "strut",
+   "length": 0.02,
+   "rod": 0.002
   },
   {
    "name": "latch",
@@ -1042,7 +1045,10 @@
    "wire_diameter": 0.001,
    "turns": 4,
    "color": "#336699",
-   "draw": false
+   "draw": false,
+   "form": "leaf",
+   "length": 0.03,
+   "width": 0.004
   },
   {
    "name": "nut",

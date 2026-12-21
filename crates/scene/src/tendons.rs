@@ -572,6 +572,64 @@ pub struct TendonSpring {
     /// Whether the viewer draws it (rung AN.8, [`Looks::draw`]'s rule): `None`
     /// where the scene does not say.  Read by nothing else.
     pub draw: Option<bool>,
+    /// How the viewer draws it, and the sizes only a form reads (rung AN.9,
+    /// [`SpringShape`]).  Read by nothing else.
+    pub shape: SpringShape,
+}
+
+/// The real spring a `springs[]` entry is drawn as (rung AN.9, 2.0.0's item
+/// 4: a mousetrap's spiral, a trigger's leaf, a rifle's strut each drawn as
+/// itself, not as one coil): its `form` and the sizes only a form reads.
+/// No solver, check or output reads any of it; the reader refuses a size on
+/// a form that does not draw it, each by name (`spring_shape`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SpringShape {
+    /// Its `form`, `None` where the scene leaves it out: a helical coil, or
+    /// a damper on a joint spring of stiffness 0.
+    pub form: Option<SpringForm>,
+    /// Its drawn `length` (m), > 0, if given: a helical joint spring's coil
+    /// along its axis, a leaf on a joint's blade, a strut's or a damper's
+    /// barrel.
+    pub length: Option<f64>,
+    /// A leaf's `width` (m), > 0, if given.
+    pub width: Option<f64>,
+    /// A strut's or a damper's `rod` diameter (m), > 0 and under `diameter`,
+    /// if given.
+    pub rod: Option<f64>,
+}
+
+/// A spring's `form` (rung AN.9).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpringForm {
+    /// A coil: between a point spring's ends, or about a joint's axis.
+    Helical,
+    /// A flat spiral in the plane normal to a joint's axis (a clock spring):
+    /// on a joint spring only.
+    Spiral,
+    /// A blade: from a joint's point, or between a point spring's ends.
+    Leaf,
+    /// A barrel and a rod, the coil hidden (a gas strut, or a coil over a
+    /// damper drawn as its damper).
+    Strut,
+}
+
+/// [`SpringForm`]'s words, in the format's order: what `form` takes.
+pub const SPRING_FORMS: [(&str, SpringForm); 4] = [
+    ("helical", SpringForm::Helical),
+    ("spiral", SpringForm::Spiral),
+    ("leaf", SpringForm::Leaf),
+    ("strut", SpringForm::Strut),
+];
+
+impl SpringForm {
+    /// Its word in the scene ([`SPRING_FORMS`]).
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        SPRING_FORMS
+            .iter()
+            .find(|(_, f)| *f == self)
+            .map_or("helical", |(n, _)| n)
+    }
 }
 
 impl Tendons {
@@ -634,6 +692,8 @@ pub struct TendonJointSpring {
     pub color: Option<String>,
     /// Whether the viewer draws it (rung AN.8, [`Looks::draw`]'s rule).
     pub draw: Option<bool>,
+    /// How the viewer draws it (rung AN.9, [`SpringShape`]).
+    pub shape: SpringShape,
 }
 
 /// How a joint spring's rest q0 is given (rung X.2; the owner's ruling 5:
@@ -2583,7 +2643,103 @@ fn joint_spring(o: &Obj, index: usize, all: &[Body]) -> Result<TendonJointSpring
         )?,
         color: color_strict(o)?,
         draw: o.bool_strict("draw")?,
+        shape: spring_shape(o, Some(stiffness == 0.0))?,
     })
+}
+
+/// A spring's `form` and the sizes only a form reads (rung AN.9): `damper`
+/// `None` on a spring between two points, else whether the joint spring is a
+/// pure damper (stiffness 0).  Refused by name: a `form` not one of
+/// [`SPRING_FORMS`]; a spiral between two points (it winds about a joint's
+/// axis); a form other than `strut` on a pure damper (it is drawn as a
+/// damper, a barrel and a rod); `length` where nothing it draws reads it
+/// (a point spring's helical coil and leaf lie between its ends, a spiral is
+/// sized by `diameter` and `turns`); `width` off a leaf; `rod` off a strut or
+/// a damper.  The sizes' bounds are the validator's.
+fn spring_shape(o: &Obj, damper: Option<bool>) -> Result<SpringShape, SceneError> {
+    let words = || {
+        let w: Vec<String> = SPRING_FORMS.iter().map(|(n, _)| format!("{n:?}")).collect();
+        format!("one of {}", w.join(", "))
+    };
+    let form = match o.strict("form")? {
+        None => None,
+        Some(v) => match v
+            .as_str()
+            .and_then(|n| SPRING_FORMS.iter().find(|(w, _)| *w == n))
+        {
+            Some((_, f)) => Some(*f),
+            None => {
+                return Err(
+                    SceneError::value(&o.at("form"), v, words()).adjusted(format!(
+                        "set `form` to {}, or remove it for a helical coil",
+                        words()
+                    )),
+                );
+            }
+        },
+    };
+    let on_joint = damper.is_some();
+    let pure_damper = damper == Some(true);
+    if form == Some(SpringForm::Spiral) && !on_joint {
+        return Err(SceneError::new(
+            &o.at("form"),
+            "\"spiral\", on a spring between two points",
+            "a spiral on a joint spring only: it winds flat about its joint's axis",
+            "name the joint in `joint` (a torsion spring), or choose another `form`",
+        ));
+    }
+    if pure_damper && form.is_some_and(|f| f != SpringForm::Strut) {
+        let f = form.map_or("helical", SpringForm::name);
+        return Err(SceneError::new(
+            &o.at("form"),
+            format!("{f:?}, on a spring of stiffness 0"),
+            "a pure damper (stiffness 0) is drawn as a damper, a barrel and a rod: `strut` or \
+             no form",
+            "set `form` to \"strut\" or remove it, or raise `stiffness` above 0",
+        ));
+    }
+    // the drawing each form makes, and so the sizes it reads
+    let strut = form == Some(SpringForm::Strut) || (pure_damper && form.is_none());
+    let leaf = form == Some(SpringForm::Leaf);
+    let spiral = form == Some(SpringForm::Spiral);
+    let drawn = |key: &str, reads: bool, why: &str| -> Result<(), SceneError> {
+        match o.get(key) {
+            Some(x) if !reads => Err(SceneError::new(
+                &o.at(key),
+                format!("{}, on a {} spring", x.brief(), drawn_as(form, pure_damper)),
+                format!("no {key} here: {why}"),
+                format!("remove `{key}`, or choose the `form` that draws it"),
+            )),
+            _ => Ok(()),
+        }
+    };
+    drawn(
+        "length",
+        strut || (on_joint && !spiral),
+        if spiral {
+            "a spiral is sized by `diameter` and `turns`"
+        } else {
+            "a spring between two points is drawn between its ends (a strut's barrel takes \
+             `length`)"
+        },
+    )?;
+    drawn("width", leaf, "a leaf's blade alone has a width")?;
+    drawn("rod", strut, "a strut's or a damper's rod alone")?;
+    Ok(SpringShape {
+        form,
+        length: above_zero(o, "length", "a drawn length > 0 (m)")?,
+        width: above_zero(o, "width", "a blade's width > 0 (m)")?,
+        rod: above_zero(o, "rod", "a rod's diameter > 0 (m)")?,
+    })
+}
+
+/// What a spring is drawn as, in a refusal's words.
+fn drawn_as(form: Option<SpringForm>, pure_damper: bool) -> &'static str {
+    match form {
+        None if pure_damper => "damper",
+        None => "helical",
+        Some(f) => f.name(),
+    }
 }
 
 /// A spring between two points (rung E.2): its fields' types, its bodies
@@ -2689,6 +2845,7 @@ fn spring(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonSpring, SceneEr
         turns,
         color: color_strict(&o)?,
         draw: o.bool_strict("draw")?,
+        shape: spring_shape(&o, None)?,
     })
 }
 

@@ -1,0 +1,105 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed"
+  },
+  {
+   "name": "Lid",
+   "kind": "hinge",
+   "position": [
+    0.1,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "mass": 0.1,
+   "com": [
+    0.05,
+    0,
+    0
+   ],
+   "shape": {
+    "type": "box",
+    "size": [
+     0.1,
+     0.02,
+     0.005
+    ]
+   }
+  },
+  {
+   "name": "Carriage",
+   "kind": "slide",
+   "position": [
+    0.2,
+    0,
+    0
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "mass": 0.1,
+   "shape": {
+    "type": "box",
+    "size": [
+     0.03,
+     0.03,
+     0.03
+    ]
+   }
+  }
+ ],
+ "springs": [
+  {
+   "name": "pull",
+   "body_a": "Carriage",
+   "point_a": [
+    0,
+    0,
+    0
+   ],
+   "point_b": [
+    0.3,
+    0,
+    0
+   ],
+   "stiffness": 10
+  },
+  {
+   "name": "torsion",
+   "joint": "Lid",
+   "stiffness": 0.2,
+   "rest": 0.5,
+   "form": "leaf",
+   "length": 0.03,
+   "width": 0.004,
+   "wire_diameter": 0.0005
+  },
+  {
+   "name": "damper",
+   "joint": "Carriage",
+   "stiffness": 0,
+   "damping": 0.5
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 0.1,
+  "output_rate": 100
+ },
+ "solver": {
+  "step": 0.001
+ }
+}

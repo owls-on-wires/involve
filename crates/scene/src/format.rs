@@ -1901,6 +1901,51 @@ pub const FIELDS: &[Field] = &[
          The View's symbols switch for the kind overrides it for a session.  No solver, check or \
          output reads it (rung AN.8, 2.0.0's item 4).",
     ),
+    // rung AN.9 (2.0.0's item 4): the real spring, its form and the sizes only a form reads;
+    // the reader refuses each size on a form that does not draw it, the validator bounds it
+    f(
+        "springs[].form",
+        "string",
+        D("null (a helical coil; a damper on a joint spring of stiffness 0)"),
+        &[],
+        "What the viewer draws the spring as: `\"helical\"` (a coil: between the ends, or \
+         about a joint's axis at `diameter`, `wire_diameter` and `turns`, a joint spring's \
+         along its axis for `length`), `\"spiral\"` (a joint spring's flat spiral in the \
+         plane normal to its axis, a clock spring, at `diameter` and `turns`; refused between \
+         two points), `\"leaf\"` (a blade `width` wide and `wire_diameter` thick: from a \
+         joint's point for `length`, or between the ends) or `\"strut\"` (a barrel of \
+         `diameter` and `length` and a `rod`, the coil hidden).  A joint spring of stiffness \
+         0 is drawn as a damper, a barrel and a rod, and takes `\"strut\"` or no form.  No \
+         solver, check or output reads it (rung AN.9, 2.0.0's item 4).",
+    ),
+    f(
+        "springs[].length",
+        "number (m)",
+        D("null (the viewer's rule)"),
+        &["DISPLAY_LENGTH"],
+        "The drawn length, > 0: a helical joint spring's coil along its axis (independent of \
+         `turns`; left out, two wires a turn), a leaf on a joint's blade (left out, five coil \
+         diameters), a strut's or a damper's barrel (left out, three diameters on a joint, half \
+         the rest length between two points).  Refused where nothing drawn reads it: a \
+         helical coil or a leaf between two points (drawn between the ends) and a spiral.  No \
+         solver reads it.",
+    ),
+    f(
+        "springs[].width",
+        "number (m)",
+        D("null (half the coil's diameter)"),
+        &["DISPLAY_LENGTH"],
+        "A leaf's width, > 0 (along a joint's axis, or across the line between the ends); its \
+         thickness is `wire_diameter`.  Refused on any other form.  No solver reads it.",
+    ),
+    f(
+        "springs[].rod",
+        "number (m)",
+        D("null (0.4 of `diameter`)"),
+        &["DIAMETER"],
+        "A strut's or a damper's rod diameter, > 0 and under `diameter` when both are given.  \
+         Refused on any other form.  No solver reads it.",
+    ),
     // couplings[] (rung U.2, 1.12.0): the reader checks the form (a ratio not 0, a
     // radius > 0, an efficiency in (0, 1]); the sizes are rule 3's, RATIO on the ratio's size
     // (its sign is the mesh's), PITCH_RADIUS and BACKLASH (attempt 2, the verifier's finding)
@@ -2973,7 +3018,8 @@ mod tests {
         {"name": "return", "body_a": "Slider", "point_a": [0, 0, 0.01], "body_b": "Frame",
          "point_b": [0, 0, 0.05], "stiffness": 200, "damping": 0.5, "preload": 1.5,
          "min_length": 0.01, "max_length": 0.08, "diameter": 0.006, "wire_diameter": 0.0008,
-         "turns": 7.5, "color": "#c0ffee", "draw": true},
+         "turns": 7.5, "color": "#c0ffee", "draw": true, "form": "strut", "length": 0.02,
+         "rod": 0.002},
         {"name": "latch", "body_a": "Arm", "point_a": [0.02, 0, 0], "point_b": [0.03, 0.01, 0],
          "stiffness": 50, "rest_length": 0.004}
     ]"##;
@@ -3076,7 +3122,7 @@ mod tests {
     const JOINT_SPRINGS: &str = r##"[
         {"name": "lid", "joint": "Arm", "stiffness": 0.2, "damping": 0.02, "rest": 1.2,
          "max_deflection": 1.5, "diameter": 0.01, "wire_diameter": 0.001, "turns": 4,
-         "color": "#336699", "draw": false},
+         "color": "#336699", "draw": false, "form": "leaf", "length": 0.03, "width": 0.004},
         {"name": "nut", "joint": "Lead", "stiffness": 50, "preload": 0.5}
     ]"##;
 
@@ -3569,8 +3615,8 @@ mod tests {
             .filter(|p| p.starts_with("springs[]."))
             .collect();
         // rung X.2 (1.14.0): the joint spring's three, `joint`, `rest` and `max_deflection`
-        // rung AN.8 (2.0.0's item 4): its `draw`
-        assert_eq!(fields.len(), 11 + 4 + 3 + 1, "{fields:?}");
+        // rung AN.8 (2.0.0's item 4): its `draw`; rung AN.9 its `form`, `length`, `width`, `rod`
+        assert_eq!(fields.len(), 11 + 4 + 3 + 1 + 4, "{fields:?}");
         let at = page
             .find("## springs[]: linear springs")
             .expect("the springs' section");
