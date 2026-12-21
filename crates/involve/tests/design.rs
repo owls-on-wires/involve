@@ -126,6 +126,11 @@ fn each_class_triggers_and_just_does_not() {
         // (`force/`, made by `force/make.py`); rung AJ.6 (GitHub #30): the magnet's relative
         // tolerance either side and #30's minimal scene, a gate resting on a contact
         "force/fixtures.json",
+        // rung AN.12 (2.0.0's item 5): two bodies' meshes overlapping, a shaft through a wall,
+        // a pin missing its bore, an arm turned into a block along the stroke and report 0052's
+        // buried Anchor, beside a shaft just short, a pin in its bore and report 0051's scene
+        // (`interference/`, made by `interference/make.py` and `involve migrate`)
+        "interference/fixtures.json",
     ]
     .iter()
     .map(|l| loads(&std::fs::read_to_string(fixtures_dir().join(l)).unwrap()).unwrap())
@@ -210,6 +215,8 @@ fn each_class_triggers_and_just_does_not() {
         "belt",
         // rung AC.7 (1.19.0): a free body nothing holds, under tests/design/free_body/
         "free_body",
+        // rung AN.12 (2.0.0): two bodies' meshes overlapping, under tests/design/interference/
+        "interference",
     ] {
         let (hit, miss) = classes.get(c).copied().unwrap_or_default();
         assert!(hit > 0 && miss > 0, "{c}: {hit} triggering, {miss} not");
@@ -3009,5 +3016,78 @@ fn a_law_and_a_contact_closed_together_are_warned_and_their_peer_is_not() {
     let ((ln, hv), (ln_open, hv_open)) = (counts[0], counts[1]);
     assert!(ln >= 10 * ln_open.max(1), "{counts:?}");
     assert!(hv > hv_open, "{counts:?}");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Body `name`'s mesh's extent along axis k in its own frame, read from the scene's STL.
+fn mesh_extent(sc: &Path, name: &str, k: usize) -> (f64, f64) {
+    let doc = scene_json(sc);
+    let body = arr(doc.get("bodies").unwrap())
+        .iter()
+        .find(|b| s(b, "name") == name)
+        .unwrap();
+    let m = involve_scene::stl::load_stl(sc.parent().unwrap().join(s(body, "mesh"))).unwrap();
+    let lo = m
+        .vertices
+        .iter()
+        .map(|v| v[k])
+        .fold(f64::INFINITY, f64::min);
+    let hi = m
+        .vertices
+        .iter()
+        .map(|v| v[k])
+        .fold(f64::NEG_INFINITY, f64::max);
+    (lo, hi)
+}
+
+/// Rung AN.12 (2.0.0's item 5): an `interference` row names the two bodies (its region
+/// `A|B`, its body the first), the pose (at rest, or the stroke's time) and the depth in the
+/// table's millimetres, derived here from the fixture's meshes: the shaft through the wall at
+/// rest, half the wall's thickness deep; the arm turned into the block at the stroke's last
+/// pose, its length past the block's face.  `check --design` does not refuse on it (a WARN),
+/// and an `acknowledged` pattern on `interference:Frame|Shaft` notes it.
+#[test]
+fn an_interference_names_the_two_bodies_the_pose_and_the_depth() {
+    let shaft = fixture("interference/shaft_through_wall");
+    let (lo, hi) = mesh_extent(&shaft, "Frame", 0);
+    let f = findings_of(&shaft, "interference");
+    assert_eq!(f.len(), 1, "{f:?}");
+    assert_eq!(
+        (s(&f[0], "level"), s(&f[0], "region"), s(&f[0], "body")),
+        ("WARN", "Frame|Shaft", "Frame")
+    );
+    let want = format!("overlap at rest, {:.3} mm deep", (hi - lo) / 2.0 * 1e3);
+    assert!(s(&f[0], "reason").contains(&want), "{want:?} in {f:?}");
+    let arm = fixture("interference/arm_into_block");
+    let length = mesh_extent(&arm, "Arm", 0).1;
+    let face = mesh_extent(&arm, "Frame", 1).0;
+    let f = findings_of(&arm, "interference");
+    assert_eq!(f.len(), 1, "{f:?}");
+    assert_eq!(s(&f[0], "region"), "Frame|Arm");
+    assert_eq!(f[0].get("t").and_then(Json::as_f64), Some(1.0), "{f:?}");
+    let want = format!(
+        "at the stroke's pose t = 1 s, {:.3} mm deep",
+        (length - face) * 1e3
+    );
+    assert!(s(&f[0], "reason").contains(&want), "{want:?} in {f:?}");
+    // a WARN: enforced, the check passes
+    let (code, j) = check_json(&shaft, &["--design"]);
+    assert_eq!((code, int(&j, "warn")), (Some(0), 1));
+    // acknowledged by its key
+    let d = tmp("interference_noted");
+    let noted = copy_with(&shaft, &d, |t| {
+        t.replacen(
+            "\"bodies\":",
+            "\"acknowledged\": [{\"region\": \"interference:Frame|Shaft\", \"reason\": \"the fixture\"}], \"bodies\":",
+            1,
+        )
+    });
+    assert!(
+        std::fs::read_to_string(&noted)
+            .unwrap()
+            .contains("acknowledged")
+    );
+    let (code, j) = check_json(&noted, &[]);
+    assert_eq!((code, int(&j, "warn"), int(&j, "noted")), (Some(0), 0, 1));
     let _ = std::fs::remove_dir_all(&d);
 }

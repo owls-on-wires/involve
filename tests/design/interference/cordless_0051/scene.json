@@ -1,0 +1,264 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "mesh": "frame.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "color": "#4a4f57"
+  },
+  {
+   "name": "Anchor",
+   "kind": "fixed",
+   "mesh": "anchor.stl",
+   "material": "default",
+   "position": [
+    0.1,
+    0.1,
+    -0.1
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "color": "#4a4f57"
+  },
+  {
+   "name": "Hammer",
+   "kind": "hinge",
+   "mesh": "hammer.stl",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0.05
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02516,
+   "com": [
+    0.047989,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     6.824e-07,
+     0,
+     0
+    ],
+    [
+     0,
+     1.462e-05,
+     0
+    ],
+    [
+     0,
+     0,
+     1.445e-05
+    ]
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "hook",
+     "point": [
+      -0.016,
+      0,
+      0.004
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.003,
+     "u1": 0.003,
+     "v0": -0.003,
+     "v1": 0.003
+    }
+   ],
+   "color": "#c0392b"
+  },
+  {
+   "name": "Sear",
+   "kind": "slide",
+   "mesh": "sear.stl",
+   "material": "default",
+   "position": [
+    -0.016,
+    0,
+    0.054
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.0018749,
+   "com": [
+    -0.01425,
+    0,
+    0.003
+   ],
+   "inertia": [
+    [
+     1.562e-08,
+     0,
+     0
+    ],
+    [
+     0,
+     1.607e-07,
+     0
+    ],
+    [
+     0,
+     0,
+     1.65e-07
+    ]
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "sear_face",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      -1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.006,
+     "u1": 0.0015,
+     "v0": -0.004,
+     "v1": 0.004
+    }
+   ],
+   "color": "#e06a5a"
+  }
+ ],
+ "drives": [
+  {
+   "body": "Sear",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     0.1,
+     0
+    ],
+    [
+     0.3,
+     -0.003
+    ],
+    [
+     0.4,
+     -0.003
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "springs": [
+  {
+   "name": "mainspring",
+   "joint": "Hammer",
+   "stiffness": 0.04,
+   "rest": 1.6,
+   "max_deflection": 1.8,
+   "diameter": 0.008,
+   "wire_diameter": 0.001,
+   "turns": 9.75,
+   "color": "#b8bcc4"
+  }
+ ],
+ "forces": [
+  {
+   "kind": "bumper",
+   "name": "anvil",
+   "body_a": "Hammer",
+   "point_a": [
+    0.061,
+    0,
+    -0.008
+   ],
+   "point_b": [
+    0.047339,
+    0,
+    0.010503
+   ],
+   "stiffness": 100000.0,
+   "damping": 150,
+   "rest_length": 0.004
+  }
+ ],
+ "contacts": [
+  {
+   "name": "sear",
+   "body_a": "Hammer",
+   "guide_a": "hook",
+   "body_b": "Sear",
+   "guide_b": "sear_face",
+   "mu": 0.3
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 0.4,
+  "output_rate": 5000
+ },
+ "solver": {
+  "step": 2e-05
+ },
+ "mesh_deflection": 1e-06
+}

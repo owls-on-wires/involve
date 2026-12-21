@@ -1,0 +1,76 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "mesh": "block.stl"
+  },
+  {
+   "name": "Arm",
+   "kind": "hinge",
+   "mesh": "arm.stl",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "mass": 0.005024,
+   "inertia": [
+    [
+     1.3397333e-08,
+     0,
+     0
+    ],
+    [
+     0,
+     6.76565333e-07,
+     0
+    ],
+    [
+     0,
+     0,
+     6.76565333e-07
+    ]
+   ],
+   "com": [
+    0.02,
+    0,
+    0
+   ]
+  }
+ ],
+ "drives": [
+  {
+   "body": "Arm",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     1.570796326795
+    ]
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   0
+  ],
+  "duration": 1,
+  "output_rate": 100
+ },
+ "solver": {
+  "step": 0.001
+ }
+}

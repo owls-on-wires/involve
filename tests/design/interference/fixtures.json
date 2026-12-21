@@ -1,0 +1,48 @@
+[
+ {
+  "scene": "interference/shaft_through_wall/scene.json",
+  "class": "interference",
+  "want": "WARN",
+  "region": "Frame|Shaft",
+  "why": "the shaft through the 10 mm wall: its mid ring 5 mm deep"
+ },
+ {
+  "scene": "interference/shaft_short/scene.json",
+  "class": "interference",
+  "want": "none",
+  "why": "the shaft ending 10 um short of the wall's face"
+ },
+ {
+  "scene": "interference/pin_missing_bore/scene.json",
+  "class": "interference",
+  "want": "WARN",
+  "region": "Frame|Pin",
+  "why": "the pin 9 mm off its bore, through the boss: its mid ring 2 mm deep"
+ },
+ {
+  "scene": "interference/pin_in_bore/scene.json",
+  "class": "interference",
+  "want": "none",
+  "why": "the pin in its bore, 42 um inside the bore's flats"
+ },
+ {
+  "scene": "interference/arm_into_block/scene.json",
+  "class": "interference",
+  "want": "WARN",
+  "region": "Frame|Arm",
+  "why": "the arm turned into the block: clear at rest, its end 10 mm deep at t = 1 s"
+ },
+ {
+  "scene": "interference/trigger_0052/scene.json",
+  "class": "interference",
+  "want": "WARN",
+  "region": "Frame|Anchor",
+  "why": "report 0052's scene 101: its Anchor, a 1.6 mm cube, buried in the 3 mm left wall, 0.7 mm deep"
+ },
+ {
+  "scene": "interference/cordless_0051/scene.json",
+  "class": "interference",
+  "want": "none",
+  "why": "report 0051's scene: its Anchor cube 67 mm clear of the frame's box, nothing overlaps"
+ }
+]

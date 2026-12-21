@@ -295,3 +295,48 @@ crate's `looks_leave_every_scene_before_them_byte_identical`
 (`crates/scene/tests/looks.rs`) holds every `*.json` scene under this
 folder to giving none; `displays.rs`'s
 `no_display_fixture_is_a_json_scene` keeps it so.
+
+The interference class (2.0.0), `interference`, two bodies' meshes
+passing into each other, has its fixtures under `interference/`, listed
+in `interference/fixtures.json`. Four are made by `interference/make.py`
+(`python3 -I tests/design/interference/make.py`, which writes the scenes,
+their meshes and the list), each a frame and one part on a hinge, driven,
+with its depth derived in the script from the parts' numbers:
+`interference/shaft_through_wall` (WARN: a 16-sided shaft of 4 mm radius
+through a 10 mm wall, its mid ring of vertices on the wall's mid-plane, 5
+mm deep) and `interference/shaft_short` (none: the shaft ending 10 um short
+of the wall's face); `interference/pin_missing_bore` (WARN: a 2.9 mm pin
+9 mm off its boss's 3 mm bore, through the boss's 4 mm, its mid ring 2 mm
+deep) and `interference/pin_in_bore` (none: the pin on the bore's axis,
+42 um inside the bore's flats); `interference/arm_into_block` (WARN at the
+stroke's last pose: a 40 mm arm turned a quarter turn into a block whose
+face is 30 mm out, clear at rest, 10 mm deep at t = 1 s). Two are report
+scenes, written by `involve migrate` from their exhibits (the migration
+dropped each one's stay and kept its `Anchor`, a fixed body with a mesh),
+then the display fields of their stops, contacts and force laws (`color`,
+`size`, a stop's `depth`) taken off, which the check does not read and
+the scene crate's `looks_leave_every_scene_before_them_byte_identical`
+holds every `*.json` scene under this folder to giving none:
+`interference/trigger_0052` (WARN, region `Frame|Anchor`: report 0052's
+scene 101, `.external/exhibits/issue-0052-trigger/scene.json` and its six
+meshes, whose `Anchor`, a 1.6 mm cube, is buried in the receiver's 3 mm
+left wall, 0.7 mm deep) and `interference/cordless_0051` (none: report
+0051's scene, `.external/exhibits/issue-0051-cordless/scene.json` and its
+four meshes, whose `Anchor` cube is 67 mm clear of the frame's box). The
+goal named report 0051's scene as the one whose `Anchor` sits in the
+frame's wall; measured, it is report 0052's, so both are here, each with
+what the check finds on it. `crates/design/src/interference.rs`'s
+`each_fixtures_depth_is_its_derived_overlap` re-derives each WARN's depth
+from the scene's own meshes and positions and holds the check's to it
+within the touch tolerance; `crates/involve/tests/design.rs`'s
+`an_interference_names_the_two_bodies_the_pose_and_the_depth` holds the
+row's words.
+
+Since 2.0.0 two earlier fixtures carry an `interference` WARN beside
+their own class's rows: `contact/handover` and `contact/handover_tilted`
+(GitHub #29's minimal, its meshes as the report gave them), region
+`Frame|Plate`: the trap plate's end, at x = -2.6 mm, runs into the shelf's
+bevel on the frame (its face from x = -0.6 mm to 0), faces crossing with
+no vertex of either inside the other, so the depth is unmeasured (the
+check's limit). The meshes are the report's and are left as they were;
+the tests that read these two filter by their own class and region.

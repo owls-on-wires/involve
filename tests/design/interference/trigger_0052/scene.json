@@ -1,0 +1,715 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "mesh": "frame.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "trig_stop",
+     "point": [
+      -0.0038,
+      0.0,
+      -0.0306
+     ],
+     "normal": [
+      -1,
+      0,
+      0
+     ],
+     "u": [
+      0,
+      0,
+      1
+     ],
+     "u0": -0.0054,
+     "u1": 0.0016,
+     "v0": -0.0045,
+     "v1": 0.0045
+    },
+    {
+     "kind": "face",
+     "name": "sear_stop",
+     "point": [
+      -0.0237,
+      0.0,
+      -0.0086
+     ],
+     "normal": [
+      0,
+      0,
+      -1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.0015,
+     "u1": 0.0015,
+     "v0": -0.0045,
+     "v1": 0.0045
+    },
+    {
+     "kind": "face",
+     "name": "pin_stop",
+     "point": [
+      0.012,
+      0.0,
+      0.02625
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ],
+     "u": [
+      0,
+      0,
+      1
+     ],
+     "u0": -0.00045,
+     "u1": 0.00375,
+     "v0": -0.0045,
+     "v1": 0.0045
+    }
+   ],
+   "color": "#3b3f45"
+  },
+  {
+   "name": "Anchor",
+   "kind": "fixed",
+   "mesh": "anchor.stl",
+   "material": "default",
+   "position": [
+    -0.036,
+    -0.006,
+    -0.03
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "color": "#3b3f45"
+  },
+  {
+   "name": "Hammer",
+   "kind": "hinge",
+   "mesh": "hammer.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.018837,
+   "com": [
+    -0.00918734,
+    0.0,
+    0.0113784
+   ],
+   "inertia": [
+    [
+     2.2361e-06,
+     0.0,
+     1.5881e-06
+    ],
+    [
+     0.0,
+     3.6514e-06,
+     0.0
+    ],
+    [
+     1.5881e-06,
+     0.0,
+     1.5283e-06
+    ]
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "hook",
+     "point": [
+      0.0,
+      0.0,
+      -0.01
+     ],
+     "normal": [
+      -1,
+      0,
+      0
+     ],
+     "u": [
+      0,
+      0,
+      -1
+     ],
+     "u0": -0.0048,
+     "u1": 0.0006,
+     "v0": -0.0029,
+     "v1": 0.0029
+    },
+    {
+     "kind": "face",
+     "name": "strike",
+     "point": [
+      -0.010250077,
+      0.0,
+      0.022066625
+     ],
+     "normal": [
+      0.825335615,
+      0,
+      0.564642473
+     ],
+     "u": [
+      -0.564642473,
+      0,
+      0.825335615
+     ],
+     "u0": -0.006,
+     "u1": 0.006,
+     "v0": -0.0029,
+     "v1": 0.0029
+    }
+   ],
+   "color": "#24313f"
+  },
+  {
+   "name": "Sear",
+   "kind": "hinge",
+   "mesh": "sear.stl",
+   "material": "default",
+   "position": [
+    -0.0118,
+    0.0,
+    -0.0121
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.00428727,
+   "com": [
+    -0.00123032,
+    0.0,
+    -0.000108463
+   ],
+   "inertia": [
+    [
+     2.1485e-08,
+     0.0,
+     2.8502e-09
+    ],
+    [
+     0.0,
+     2.0958e-07,
+     0.0
+    ],
+    [
+     2.8502e-09,
+     0.0,
+     2.0596e-07
+    ]
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "nose",
+     "point": [
+      0.0118,
+      0.0,
+      0.0021
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ],
+     "u": [
+      0,
+      0,
+      -1
+     ],
+     "u0": 0.0,
+     "u1": 0.003,
+     "v0": -0.0024,
+     "v1": 0.0024
+    },
+    {
+     "kind": "face",
+     "name": "tail_under",
+     "point": [
+      -0.009,
+      0.0,
+      -0.0025
+     ],
+     "normal": [
+      0,
+      0,
+      -1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.0025,
+     "u1": 0.004,
+     "v0": -0.0024,
+     "v1": 0.0024
+    },
+    {
+     "kind": "face",
+     "name": "tail_top",
+     "point": [
+      -0.0119,
+      0.0,
+      0.0025
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": 0.0,
+     "u1": 0.0008,
+     "v0": -0.0024,
+     "v1": 0.0024
+    }
+   ],
+   "color": "#41505f"
+  },
+  {
+   "name": "Trigger",
+   "kind": "hinge",
+   "mesh": "trigger.stl",
+   "material": "default",
+   "position": [
+    -0.0068,
+    0.0,
+    -0.0226
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.00951734,
+   "com": [
+    -0.000331287,
+    0.0,
+    -0.0136814
+   ],
+   "inertia": [
+    [
+     1.3401e-06,
+     0.0,
+     2.288e-07
+    ],
+    [
+     0.0,
+     1.4399e-06,
+     0.0
+    ],
+    [
+     2.288e-07,
+     0.0,
+     1.3945e-07
+    ]
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "bar_tip",
+     "point": [
+      -0.014,
+      0.0,
+      0.008
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.0001,
+     "u1": 0.0001,
+     "v0": -0.0024,
+     "v1": 0.0024
+    },
+    {
+     "kind": "face",
+     "name": "front",
+     "point": [
+      0.003,
+      0.0,
+      -0.008
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ],
+     "u": [
+      0,
+      0,
+      -1
+     ],
+     "u0": -0.001,
+     "u1": 0.001,
+     "v0": -0.0024,
+     "v1": 0.0024
+    }
+   ],
+   "color": "#5b6b7b"
+  },
+  {
+   "name": "FiringPin",
+   "kind": "slide",
+   "mesh": "pin.stl",
+   "material": "default",
+   "position": [
+    0.004,
+    0.0,
+    0.024
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.00221375,
+   "com": [
+    0.0144308,
+    0.0,
+    0.0
+   ],
+   "inertia": [
+    [
+     4.6095e-09,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.5814e-07,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.5814e-07
+    ]
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "rear",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "normal": [
+      -1,
+      0,
+      0
+     ],
+     "u": [
+      0,
+      0,
+      1
+     ],
+     "u0": -0.0001,
+     "u1": 0.0001,
+     "v0": -0.0001,
+     "v1": 0.0001
+    },
+    {
+     "kind": "face",
+     "name": "collar_rear",
+     "point": [
+      0.008,
+      0,
+      0.00225
+     ],
+     "normal": [
+      -1,
+      0,
+      0
+     ],
+     "u": [
+      0,
+      0,
+      1
+     ],
+     "u0": -0.0004,
+     "u1": 0.0004,
+     "v0": -0.0004,
+     "v1": 0.0004
+    }
+   ],
+   "color": "#b8c0c8"
+  }
+ ],
+ "springs": [
+  {
+   "name": "mainspring",
+   "body_a": "Hammer",
+   "point_a": [
+    0.0082,
+    0.0,
+    -0.0052
+   ],
+   "body_b": "Frame",
+   "point_b": [
+    0.029850635,
+    0.0,
+    0.0073
+   ],
+   "stiffness": 3000.0,
+   "rest_length": 0.0416667,
+   "min_length": 0.0225,
+   "max_length": 0.0416667,
+   "diameter": 0.0075,
+   "wire_diameter": 0.0011,
+   "turns": 18.45,
+   "color": "#c7ccd3"
+  },
+  {
+   "name": "sear_spring",
+   "body_a": "Sear",
+   "point_a": [
+    -0.006,
+    0.0,
+    0.0025
+   ],
+   "body_b": "Frame",
+   "point_b": [
+    -0.0178,
+    0.0,
+    -0.0016
+   ],
+   "stiffness": 800.0,
+   "rest_length": 0.013,
+   "min_length": 0.00602,
+   "max_length": 0.013,
+   "diameter": 0.004,
+   "wire_diameter": 0.00045000000000000004,
+   "turns": 11.36,
+   "color": "#c7ccd3"
+  },
+  {
+   "name": "trigger_return",
+   "body_a": "Trigger",
+   "point_a": [
+    -0.003,
+    0.0,
+    -0.01
+   ],
+   "body_b": "Frame",
+   "point_b": [
+    -0.0198,
+    0.0,
+    -0.0326
+   ],
+   "stiffness": 1000.0,
+   "rest_length": 0.02,
+   "min_length": 0.0061,
+   "max_length": 0.02,
+   "diameter": 0.006,
+   "wire_diameter": 0.0006,
+   "turns": 8.16,
+   "color": "#c7ccd3"
+  },
+  {
+   "name": "pin_return",
+   "body_a": "FiringPin",
+   "point_a": [
+    0.011,
+    0.0,
+    0.0
+   ],
+   "body_b": "Frame",
+   "point_b": [
+    0.03,
+    0.0,
+    0.024
+   ],
+   "stiffness": 600.0,
+   "rest_length": 0.019,
+   "min_length": 0.00585,
+   "max_length": 0.019,
+   "diameter": 0.0044,
+   "wire_diameter": 0.00045000000000000004,
+   "turns": 10.99,
+   "color": "#c7ccd3"
+  }
+ ],
+ "forces": [
+  {
+   "name": "primer",
+   "kind": "bumper",
+   "body_a": "Frame",
+   "point_a": [
+    0.0415,
+    0.0,
+    0.024
+   ],
+   "body_b": "FiringPin",
+   "point_b": [
+    0.032,
+    0,
+    0
+   ],
+   "stiffness": 1000000.0,
+   "damping": 250.0,
+   "rest_length": 0.003
+  }
+ ],
+ "loads": [
+  {
+   "body": "Trigger",
+   "point": [
+    0.003430781,
+    0.0,
+    -0.022
+   ],
+   "force": [
+    [
+     0.0,
+     -0.0,
+     0,
+     0
+    ],
+    [
+     0.02,
+     -0.0,
+     0,
+     0
+    ],
+    [
+     0.62,
+     -30.0,
+     0,
+     0
+    ]
+   ]
+  }
+ ],
+ "stops": [
+  {
+   "body_a": "Frame",
+   "face_a": "trig_stop",
+   "body_b": "Trigger",
+   "face_b": "front"
+  },
+  {
+   "body_a": "Frame",
+   "face_a": "sear_stop",
+   "body_b": "Sear",
+   "face_b": "tail_top"
+  },
+  {
+   "body_a": "Frame",
+   "face_a": "pin_stop",
+   "body_b": "FiringPin",
+   "face_b": "collar_rear"
+  }
+ ],
+ "contacts": [
+  {
+   "name": "sear_nose",
+   "body_a": "Sear",
+   "guide_a": "nose",
+   "body_b": "Hammer",
+   "guide_b": "hook",
+   "mu": 0.15
+  },
+  {
+   "name": "trigger_bar",
+   "body_a": "Trigger",
+   "guide_a": "bar_tip",
+   "body_b": "Sear",
+   "guide_b": "tail_under",
+   "mu": 0.0
+  },
+  {
+   "name": "strike",
+   "body_a": "FiringPin",
+   "guide_a": "rear",
+   "body_b": "Hammer",
+   "guide_b": "strike",
+   "mu": 0.0
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 0.45,
+  "output_rate": 20000
+ },
+ "solver": {
+  "step": 1e-05
+ },
+ "mesh_deflection": 1.5e-05
+}
