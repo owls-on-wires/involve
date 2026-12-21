@@ -196,3 +196,22 @@ describe("a wireframe block is picked on its edges, not inside them (rung AH.6)"
     expect(wireHit(seg, [5, 4], REACH, DRAWN)).toBe(4);
   });
 });
+
+// Rung AN.11: viewer.ts pickWires asks whether a body is under the pointer
+// (a ray through every mesh, the move's largest cost on a large run) only
+// of a wire with an edge within the reach outside its area; that skips no
+// hit only while the reach inside the area is within the reach outside.
+describe("a wire farther than the reach is no hit, a body under the pointer or not (rung AN.11)", () => {
+  it("has the reach inside the area within the reach outside it", () => {
+    const reach = COUPLING_PX / 2 + HOVER_PIXELS;
+    expect(COUPLING_PX / 2 + ON_TUBE_SLACK_PX).toBeLessThanOrEqual(reach);
+    // a square's edges, the pointer inside it and farther than the reach from each
+    const edges: [[number, number], [number, number]][] = [
+      [[0, 0], [100, 0]],
+      [[100, 0], [100, 100]],
+      [[100, 100], [0, 100]],
+      [[0, 100], [0, 0]],
+    ];
+    for (const onBody of [false, true]) expect(wireHit(edges, [50, 50], reach, COUPLING_PX / 2, onBody)).toBeNull();
+  });
+});

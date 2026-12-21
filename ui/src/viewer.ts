@@ -3163,8 +3163,16 @@ export class Viewer {
     const depthOf = (p: V3): number => -(dv[2]! * p[0] + dv[6]! * p[1] + dv[10]! * p[2] + dv[14]!);
     const P: [number, number] = [clientX - rect.left, clientY - rect.top];
     // a body drawn filled under the pointer keeps the area between the
-    // edges (pick.ts, the drum's precedent)
-    const onBody = this.pickBodyHit(clientX, clientY) !== null;
+    // edges (pick.ts, the drum's precedent).  Asked only of a wire with an
+    // edge within the pick's reach (rung AN.11): the body's ray costs a
+    // pointer move most of its time on a large run (r4's load arrow made it
+    // 18 ms a move, features.spec F-3's bound 16), and a wire farther than
+    // the reach is no hit whether a body is under the pointer or not (the
+    // reach inside, the drawn half-width and ON_TUBE_SLACK_PX, is within
+    // the reach outside, HOVER_PIXELS more: pick.test.ts holds it)
+    const reach = COUPLING_PX / 2 + HOVER_PIXELS;
+    let bodyUnder: boolean | null = null;
+    const onBody = (): boolean => (bodyUnder ??= this.pickBodyHit(clientX, clientY) !== null);
     const cands: { k: number; offPx: number; radiusPx: number; depth: number }[] = [];
     wires.forEach((blocks, k) => {
       if (!blocks) return;
@@ -3179,7 +3187,8 @@ export class Viewer {
           on.push([A, B]);
           world.push([a, b]);
         }
-        const d = wireHit(on, P, COUPLING_PX / 2 + HOVER_PIXELS, COUPLING_PX / 2, onBody);
+        if (!on.some(([A, B]) => nearestOnSegment(A, B, P).d <= reach)) continue;
+        const d = wireHit(on, P, reach, COUPLING_PX / 2, onBody());
         if (d === null || (best && d >= best.offPx)) continue;
         // the depth of the nearest edge's nearest point
         let near = 0;
