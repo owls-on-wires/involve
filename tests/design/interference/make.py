@@ -25,6 +25,20 @@ each with a depth derived here from the parts' own numbers:
   are 18 mm from the arm's end): clear at rest, its end ARM_L - BLOCK_Y =
   10 mm inside at t = 1 s, the deepest of the stroke.
 
+- `block_flush_first_on_face` (WARN): the shaft's wall and, held still on
+  a hinge, a block FLUSH_W = 5 mm by 10 by 10 buried in it with its -x face
+  flush with the wall's -x face; the STL's first vertex is the block's least
+  corner, on that flush face.  Its inner face is on the wall's mid-plane, so
+  its four inner corners are WALL_T / 2 = 5 mm deep.
+- `block_flush_first_inside` (WARN): the same block flush with the wall's
+  +x face instead, its first vertex (its least corner) now an inner one,
+  5 mm deep: the two differ only in which vertex the STL lists first (rung
+  AN.12's third attempt: the verifier found the first of these missed).
+- `parts_coincident` (WARN, the depth unmeasured): a part drawn in the
+  wall's place, its mesh the wall's, held still: every vertex of each on
+  the other's surface, found by the flush faces with both parts on the
+  same side.
+
 Two more are report scenes, not made here (README.md): `trigger_0052`
 and `cordless_0051`.
 
@@ -46,6 +60,7 @@ BORE_R, BOSS_R, BOSS_T = 3.0, 20.0, 4.0
 PIN_R, PIN_OFF = 2.9, 9.0
 STEEL = 7850.0
 ARM_L, ARM_H, BLOCK_Y = 40.0, 2.0, 30.0
+FLUSH_W, FLUSH_H = 5.0, 5.0
 QUAT = [0.0, 0.0, 0.0, 1.0]
 
 
@@ -167,6 +182,21 @@ def bar(length, h):
     return round(m, 9), [length / 2 * MM, 0, 0], [round(i_long, 15), round(i_across, 15)]
 
 
+def block_mass(lo, hi):
+    """A steel box's mass, centre of mass and inertia about it (mm)."""
+    d = [(hi[k] - lo[k]) * MM for k in range(3)]
+    m = STEEL * d[0] * d[1] * d[2]
+    i = [m * (d[(k + 1) % 3] ** 2 + d[(k + 2) % 3] ** 2) / 12 for k in range(3)]
+    com = [(lo[k] + hi[k]) / 2 * MM for k in range(3)]
+    return round(m, 9), com, [[round(i[0], 15), 0, 0], [0, round(i[1], 15), 0], [0, 0, round(i[2], 15)]]
+
+
+def still(sc):
+    """The scene's moving part held still: its drive's angle 0 over the run."""
+    sc["drives"][0]["angle"] = [[0, 0], [1, 0]]
+    return sc
+
+
 def scene(moving, axis, position, mesh, frame_mesh, mass, com=None):
     """Frame (fixed, its mesh) and one moving part on a hinge about `axis`
     through `position` (mm), driven half a turn over the run; `mass` its
@@ -242,6 +272,17 @@ def main():
         "block.stl": stl(box((-20.0, BLOCK_Y, -20.0), (20.0, BLOCK_Y + 20.0, 20.0)), "a block"),
         "arm.stl": stl(box((0.0, -ARM_H, -ARM_H), (ARM_L, ARM_H, ARM_H)), "an arm"),
     })
+    for name, x0 in (("block_flush_first_on_face", -WALL_T / 2),
+                     ("block_flush_first_inside", WALL_T / 2 - FLUSH_W)):
+        lo, hi = (x0, -FLUSH_H, -FLUSH_H), (x0 + FLUSH_W, FLUSH_H, FLUSH_H)
+        m, com, i = block_mass(lo, hi)
+        write(name, still(scene("Block", [1, 0, 0], [0, 0, 0], "block.stl", "wall.stl", (m, i), com)),
+              {"wall.stl": wall, "block.stl": stl(box(lo, hi), "a block flush in the wall")})
+    m, com, i = block_mass((-WALL_T / 2, -WALL_H, -WALL_H), (WALL_T / 2, WALL_H, WALL_H))
+    write("parts_coincident",
+          still(scene("Part", [1, 0, 0], [0, 0, 0], "part.stl", "wall.stl", (m, i), com)),
+          {"wall.stl": wall, "part.stl": wall})
+    assert FLUSH_W == WALL_T / 2 and FLUSH_H < WALL_H
     assert PIN_R < BORE_R * math.cos(math.pi / N)
     assert PIN_OFF - PIN_R - BORE_R > BOSS_T / 2
     fixtures = [
@@ -259,6 +300,17 @@ def main():
          "want": "WARN", "region": "Frame|Arm",
          "why": "the arm turned into the block: clear at rest, its end %g mm deep at t = 1 s"
                 % (ARM_L - BLOCK_Y)},
+        {"scene": "interference/block_flush_first_on_face/scene.json", "class": "interference",
+         "want": "WARN", "region": "Frame|Block",
+         "why": "a block buried flush in the wall, its first vertex on the flush face: its inner "
+                "corners %g mm deep" % (WALL_T / 2)},
+        {"scene": "interference/block_flush_first_inside/scene.json", "class": "interference",
+         "want": "WARN", "region": "Frame|Block",
+         "why": "the same block flush with the other face, its first vertex inside: %g mm deep"
+                % (WALL_T / 2)},
+        {"scene": "interference/parts_coincident/scene.json", "class": "interference",
+         "want": "WARN", "region": "Frame|Part",
+         "why": "a part drawn in the wall's place: their faces flush, the depth unmeasured"},
         {"scene": "interference/trigger_0052/scene.json", "class": "interference", "want": "WARN",
          "region": "Frame|Anchor",
          "why": "report 0052's scene 101: its Anchor, a 1.6 mm cube, buried in the 3 mm left wall, "

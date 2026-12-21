@@ -1,0 +1,96 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "mesh": "wall.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Part",
+   "kind": "hinge",
+   "mesh": "part.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.2826,
+   "com": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "inertia": [
+    [
+     0.00016956,
+     0,
+     0
+    ],
+    [
+     0,
+     8.7135e-05,
+     0
+    ],
+    [
+     0,
+     0,
+     8.7135e-05
+    ]
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ]
+  }
+ ],
+ "drives": [
+  {
+   "body": "Part",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   0
+  ],
+  "duration": 1,
+  "output_rate": 100
+ },
+ "solver": {
+  "step": 0.001
+ }
+}

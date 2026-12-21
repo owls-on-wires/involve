@@ -4,8 +4,9 @@
 //!
 //! - **WARN** a pair of bodies whose meshes pass into each other at a pose
 //!   ([`involve_geom::interference::overlap`]: a face of one crossing a face
-//!   of the other by more than the touch tolerance, or one wholly inside the
-//!   other), naming the two bodies, the pose (its time) and the overlap's
+//!   of the other by more than the touch tolerance, two faces flush with both
+//!   parts on the same side of them, or a vertex of one inside the other),
+//!   naming the two bodies, the pose (its time) and the overlap's
 //!   depth: the deepest vertex of either mesh inside the other.  A pair
 //!   found at several poses keeps its deepest (the finding's severity).
 //!   A WARN and not a REFUSE: a shaft through a wall, a pin that misses its
@@ -27,9 +28,10 @@
 //!
 //! **What it cannot see** (`docs/model.md`, "The design check"): the depth
 //! is a vertex's, so two thin shells, or two long faces, passing through
-//! each other between their vertices are found by their crossing faces and
-//! reported with the depth unmeasured; and a depth is never more than the
-//! overlap's own.
+//! each other between their vertices are found by their crossing faces, and
+//! two parts drawn in one place by their flush faces, and both are reported
+//! with the depth unmeasured; and a depth is never more than the overlap's
+//! own.
 //!
 //! **Cost.** A pair whose relative pose is the same, bit for bit, as at a
 //! pose already judged (two fixed bodies, two bodies on one chain that does
@@ -158,22 +160,37 @@ pub fn check(
                         mm(d.depth)
                     )
                 }
+                (Some(_), None) if o.flush => "faces of the two lie flat on each other with both \
+                                               parts on the same side of them and no vertex of \
+                                               either inside the other (two parts drawn in one \
+                                               place, or flush and shifted): the depth is not \
+                                               measured, the check's limit"
+                    .to_string(),
                 (Some(_), None) => "their faces cross with no vertex of either inside the other \
                                     (two thin walls or long faces passing through each other): \
                                     the depth is not measured, the check's limit"
                     .to_string(),
                 (None, None) => "one lies inside the other".to_string(),
             };
+            // no vertex inside: "0.000 mm deep" would read as no overlap
+            let deep = if o.deepest.is_some() {
+                format!("{} deep", mm(depth))
+            } else {
+                "the depth unmeasured".to_string()
+            };
             let reason = format!(
-                "{na}'s and {nb}'s meshes overlap {when}, {} deep: {how}; no contact, stop, law, \
-                 pin or slot names the pair",
-                mm(depth)
+                "{na}'s and {nb}'s meshes overlap {when}, {deep}: {how}; no contact, stop, law, \
+                 pin or slot names the pair"
             );
             let adjust = format!(
                 "move or reshape {na} or {nb} so their parts do not pass into each other \
-                 (by more than {} at this pose); or, if they are meant to bear on each other, \
-                 give the pair a contact or a stop",
-                mm(depth)
+                 at this pose{}; or, if they are meant to bear on each other, give the pair a \
+                 contact or a stop",
+                if o.deepest.is_some() {
+                    format!(" (by {} now)", mm(depth))
+                } else {
+                    String::new()
+                }
             );
             found.add(
                 Finding::new(
@@ -319,6 +336,56 @@ mod tests {
         for clean in ["shaft_short", "pin_in_bore", "cordless_0051"] {
             assert!(found(&fixture(clean)).is_empty(), "{clean}");
         }
+    }
+
+    /// Rung AN.12's third attempt (the verifier's defect 1): a block buried
+    /// in the wall with one face flush is warned at half the wall's
+    /// thickness (its inner face on the wall's mid-plane), whichever of its
+    /// vertices its STL lists first; a part drawn in the wall's place is
+    /// warned with the depth unmeasured, by its flush faces.
+    #[test]
+    fn a_flush_block_or_two_parts_in_one_place_are_warned() {
+        for name in ["block_flush_first_on_face", "block_flush_first_inside"] {
+            let sc = fixture(name);
+            let (lo, hi) = extent(&sc, "Frame", 0);
+            let want = (hi - lo) / 2.0;
+            let got = found(&sc);
+            assert_eq!(got.len(), 1, "{name}: {got:?}");
+            assert_eq!(got[0].0, "Frame|Block", "{name}");
+            assert!(got[0].1 <= 0.0, "{name}: at rest: {got:?}");
+            assert!(
+                (got[0].2 - want).abs() <= TOUCH_TOL,
+                "{name}: {got:?} against {want}"
+            );
+        }
+        // the first fixture's STL lists a vertex on the flush face first: the case the
+        // first vertex alone missed
+        let sc = fixture("block_flush_first_on_face");
+        let bi = sc.bodies.iter().position(|b| b.name == "Block").unwrap();
+        let first = meshes(&sc).unwrap()[bi].clone().unwrap().vertices[0];
+        assert!(
+            (first[0] - extent(&sc, "Frame", 0).0).abs() < 1e-12,
+            "{first:?}"
+        );
+        let sc = fixture("parts_coincident");
+        let rows: Vec<_> = design_check(&sc)
+            .unwrap()
+            .findings
+            .into_iter()
+            .filter(|f| f.class == Class::Interference)
+            .collect();
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(rows[0].region, "Frame|Part");
+        assert!(
+            rows[0].reason.contains("the depth unmeasured"),
+            "{}",
+            rows[0].reason
+        );
+        assert!(
+            rows[0].reason.contains("lie flat on each other"),
+            "{}",
+            rows[0].reason
+        );
     }
 
     /// A pair a contact names is not judged: report 0052's scene, its

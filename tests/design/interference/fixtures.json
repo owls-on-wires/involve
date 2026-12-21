@@ -33,6 +33,27 @@
   "why": "the arm turned into the block: clear at rest, its end 10 mm deep at t = 1 s"
  },
  {
+  "scene": "interference/block_flush_first_on_face/scene.json",
+  "class": "interference",
+  "want": "WARN",
+  "region": "Frame|Block",
+  "why": "a block buried flush in the wall, its first vertex on the flush face: its inner corners 5 mm deep"
+ },
+ {
+  "scene": "interference/block_flush_first_inside/scene.json",
+  "class": "interference",
+  "want": "WARN",
+  "region": "Frame|Block",
+  "why": "the same block flush with the other face, its first vertex inside: 5 mm deep"
+ },
+ {
+  "scene": "interference/parts_coincident/scene.json",
+  "class": "interference",
+  "want": "WARN",
+  "region": "Frame|Part",
+  "why": "a part drawn in the wall's place: their faces flush, the depth unmeasured"
+ },
+ {
   "scene": "interference/trigger_0052/scene.json",
   "class": "interference",
   "want": "WARN",

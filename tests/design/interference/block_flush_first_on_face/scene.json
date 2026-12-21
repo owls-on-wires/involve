@@ -1,0 +1,96 @@
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "mesh": "wall.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Block",
+   "kind": "hinge",
+   "mesh": "block.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.003925,
+   "com": [
+    -0.0025,
+    0.0,
+    0.0
+   ],
+   "inertia": [
+    [
+     6.5416667e-08,
+     0,
+     0
+    ],
+    [
+     0,
+     4.0885417e-08,
+     0
+    ],
+    [
+     0,
+     0,
+     4.0885417e-08
+    ]
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ]
+  }
+ ],
+ "drives": [
+  {
+   "body": "Block",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ]
+   ],
+   "stall_fraction": 0.05
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   0
+  ],
+  "duration": 1,
+  "output_rate": 100
+ },
+ "solver": {
+  "step": 0.001
+ }
+}
