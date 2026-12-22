@@ -26,7 +26,11 @@
 //! - (rung AO.1) no public page (the README, the notes beside it, the
 //!   `docs/` folder, the viewer's README and protocol, the VS Code
 //!   extension's README) cites the development record: no rung's name and
-//!   none of its words, the pages still to be scrubbed listed with why.
+//!   none of its words, the pages still to be scrubbed listed with why;
+//! - (2.0.2) nor does the source: `crates/`, `ui/src/`, `ui/e2e/`,
+//!   `fuzz/`, `tools/`, `.github/` and the prose under `tests/`, with the
+//!   workshop's own words besides, its exclusions and the paths still to
+//!   be scrubbed listed with why.
 
 #![allow(
     clippy::unwrap_used,
@@ -2623,16 +2627,20 @@ fn trimmed(x: f64, d: usize) -> String {
         .to_string()
 }
 
-/// The record's categories a public page must not name (rung AO.1, 2.0.1's
-/// item 2): the development record's words, its goal files, the owner's
-/// rulings and the goals' items and decisions, and a rung's name.
+// The record scans: the public pages' (2.0.1) and the source's (2.0.2).
+// Their word lists and their self-tests quote what they look for, so this
+// section, down to its closing line, is on `SOURCE_EXCLUDED`.
+
+/// The record's categories a public page must not name (2.0.1): the
+/// development record's words, its goal files, the rulings and the goals'
+/// items and decisions, and a rung's name.
 const RECORD_WORDS: [&str; 6] = ["rung", "rungs", "batch", "batches", "ruling", "rulings"];
 
 /// The pages that still cite the record, each with the rung that scrubs it
-/// and why it waits (rung AO.1).  A page listed here with no hit fails, so
-/// the list empties as those rungs land and never goes stale.  Empty since
-/// rung AO.3 scrubbed the scene format's pages at their source: every public
-/// page is held to no citation.
+/// and why it waits.  A page listed here with no hit fails, so the list
+/// empties as those rungs land and never goes stale.  Empty since 2.0.1
+/// scrubbed the scene format's pages at their source: every public page is
+/// held to no citation.
 const PENDING: [(&str, &str); 0] = [];
 
 /// A byte of a word: ASCII alphanumeric or `_`.
@@ -2736,7 +2744,20 @@ fn record_hits(line: &str) -> Vec<(&'static str, String)> {
 /// The `name` hits of [`record_hits`]: a rung's name in `line`, pushed on
 /// `hits`.
 fn name_hits(line: &str, hits: &mut Vec<(&'static str, String)>) {
+    for (a, b) in name_spans(line, false) {
+        hits.push(("name", line[a..b].to_string()));
+    }
+}
+
+/// The byte spans of the rung names in `line`, in order: one or two
+/// capitals, a dot, one or two digits and an optional lower-case letter,
+/// with no word byte or dot before and no word byte (nor a dot and a word
+/// byte) after.  The first digit is 1 to 9, or (`zero`, the source's scan)
+/// 0 too: a batch's plan was its `.0` (`V.0`, `Y.0`), cited across the
+/// source, where the public pages' scan leaves `AN.0` alone.
+fn name_spans(line: &str, zero: bool) -> Vec<(usize, usize)> {
     let raw = line.as_bytes();
+    let mut spans = Vec::new();
     let mut i = 0;
     while i < raw.len() {
         if !raw[i].is_ascii_uppercase() || (i > 0 && (word_byte(raw[i - 1]) || raw[i - 1] == b'.'))
@@ -2759,25 +2780,25 @@ fn name_hits(line: &str, hits: &mut Vec<(&'static str, String)>) {
             }
             let next = raw.get(j).copied();
             (1..=2).contains(&digits)
-                && first != b'0'
+                && (zero || first != b'0')
                 && !next.is_some_and(word_byte)
                 && !(next == Some(b'.') && raw.get(j + 1).is_some_and(|b| word_byte(*b)))
         };
         if ok {
-            hits.push(("name", line[i..j].to_string()));
+            spans.push((i, j));
             i = j;
         } else {
             i += caps;
         }
     }
+    spans
 }
 
-/// The public pages (rung AO.1, 2.0.1's decision 4 and the owner's ruling
-/// 2): the README, the three notes beside it, every page under `docs/` (the
-/// generated ones and the examples' READMEs; an example's scene, script and
-/// mesh are its files, not pages), the viewer's README and protocol and the
-/// VS Code extension's README.  Nothing under `crates/`, `ui/src/` or
-/// `tests/`: comments and test names keep their citations.
+/// The public pages (2.0.1): the README, the three notes beside it, every
+/// page under `docs/` (the generated ones and the examples' READMEs; an
+/// example's scene, script and mesh are its files, not pages), the viewer's
+/// README and protocol and the VS Code extension's README.  The source (`crates/`, `ui/src/`, `tests/`
+/// and the rest) has its own scan, [`source_hits`], since 2.0.2.
 fn public_pages() -> Vec<String> {
     let mut pages: Vec<String> = [
         "README.md",
@@ -2814,7 +2835,7 @@ fn record_citations(pages: &[String]) -> Vec<(String, String)> {
     out
 }
 
-/// No public page cites the development record (rung AO.1): no rung's
+/// No public page cites the development record (2.0.1): no rung's
 /// name, no goal file, ruling, goal item or decision, and none of the
 /// record's words.  Every hit is printed; one on a page outside `PENDING`
 /// fails, and so does a `PENDING` page with none.
@@ -2851,7 +2872,7 @@ fn no_public_page_cites_the_record() {
     }
 }
 
-/// The scan's own cases (rung AO.1): what it finds and what it leaves.
+/// The scan's own cases (2.0.1): what it finds and what it leaves.
 #[test]
 fn the_record_scan_finds_what_it_looks_for() {
     let hit: [(&str, &str, &str); 16] = [
@@ -2896,3 +2917,534 @@ fn the_record_scan_finds_what_it_looks_for() {
         assert!(got.is_empty(), "{line:?}: wants nothing, found {got:?}");
     }
 }
+
+/// The letters of the rungs a line of the source may cite: the 37 of the
+/// pre-launch CHANGELOG's table (`git show involve-v2.0.0:CHANGELOG.md`,
+/// each batch's letter beside its release, R's 0.2.0 to AN's 2.0.0) and
+/// AO, 2.0.1's.  Written out rather than read: the table left the tree
+/// with 2.0.1 and a fast test reads no history (a source archive has
+/// none).  The scan is narrowed to them because the source holds the rung
+/// shape where it is no rung: a coefficient's name (`MU.1`), the earlier
+/// engine's steps (`T.1`, `T.2`; T is not in the table), an appendix's
+/// section ("appendix A.5", left alone by [`source_hits`]).
+const RUNG_LETTERS: [&str; 38] = [
+    "A", "AA", "AB", "AC", "AD", "AE", "AF", "AG", "AH", "AI", "AJ", "AK", "AL", "AM", "AN", "AO",
+    "B", "C", "D", "E", "F", "G", "H", "J", "K", "L", "M", "N", "P", "Q", "R", "S", "U", "V", "W",
+    "X", "Y", "Z",
+];
+
+/// The source's folders the scan walks; besides them, the `.md` and `.txt`
+/// files under `tests/` and `tests/reference_manifest.json`
+/// ([`source_files`]).
+const SOURCE_ROOTS: [&str; 6] = ["crates", "ui/src", "ui/e2e", "fuzz", "tools", ".github"];
+
+/// What the walk does not read, a folder or a file, with why.  A file that
+/// is not UTF-8 is skipped too, and counted: a mesh, an archive, an image,
+/// a packed scene.
+const SOURCE_SKIPPED: [(&str, &str); 5] = [
+    (
+        "fuzz/corpus",
+        "the fuzzers' inputs: bytes a fuzzer kept, not words anyone wrote",
+    ),
+    (
+        "fuzz/target",
+        "cargo's build folder for the fuzzers (git-ignored)",
+    ),
+    (
+        "fuzz/artifacts",
+        "the crashes and timeouts a fuzz run leaves (git-ignored)",
+    ),
+    ("fuzz/coverage", "a coverage run's output (git-ignored)"),
+    (
+        "ui/src/vendor/THREE-LICENSE",
+        "three.js's licence, word for word as its authors wrote it",
+    ),
+];
+
+/// The lines of a file an exclusion covers: those holding the text, or a
+/// region, from the first line whose text (leading space trimmed) starts
+/// with the first string to the next that starts with the second, both
+/// included.
+#[derive(Clone, Copy)]
+enum Span {
+    Line(&'static str),
+    Region(&'static str, &'static str),
+}
+
+/// The source's lines that may name the record, each with why.  An entry
+/// that covers no hit fails, so the list never goes stale.
+const SOURCE_EXCLUDED: [(&str, Span, &str); 4] = [
+    (
+        "crates/involve/tests/docs.rs",
+        Span::Region(
+            "// The record scans: the public pages'",
+            "// End of the record scans.",
+        ),
+        "the scans' word lists, letters, lists and self-tests: what they look for, quoted",
+    ),
+    (
+        "ui/src/readme.test.ts",
+        Span::Region("[\"rung\", /", "[\"the record\", /"),
+        "the viewer README test's own patterns: what it refuses on a README, quoted",
+    ),
+    (
+        "crates/involve/tests/exit_codes.rs",
+        Span::Line("for stale in [\"rung\""),
+        "the words a refused migration must not print, quoted to test that it does not",
+    ),
+    (
+        "tools/migrate_meaning.sh",
+        Span::Line("subject='^involve: rung AN.6"),
+        "the subject of the history's commits that rewrote every scene, which `git log --grep` \
+         finds them by: the history keeps its rung names",
+    ),
+];
+
+/// The source still to be scrubbed, a folder or a file with the rung that
+/// scrubs it; a path under two entries is the longer one's.  Its hits are
+/// printed, not failed; an entry with none prints "clean".  The rung of
+/// 2.0.2 that holds the whole scope deletes the list.
+const PENDING_SOURCE: [(&str, &str); 17] = [
+    ("crates/golden", "AP.2"),
+    ("crates/involve/tests/golden.rs", "AP.2"),
+    ("crates/involve/tests/limits.rs", "AP.2"),
+    ("crates/involve/tests/outputs.rs", "AP.2"),
+    ("tests", "AP.2"),
+    ("crates/tendon", "AP.3"),
+    ("crates/output", "AP.3"),
+    ("crates/scene", "AP.4"),
+    ("crates/geom", "AP.4"),
+    ("crates/involve/tests/ladders.rs", "AP.5"),
+    ("crates/involve", "AP.6"),
+    ("crates/viewer", "AP.7"),
+    ("crates/cli", "AP.7"),
+    ("crates/design", "AP.7"),
+    ("crates/monitors", "AP.7"),
+    ("ui/src", "AP.8"),
+    ("ui/e2e", "AP.9"),
+];
+
+/// The hits a rung could not resolve to what they stood for (path, the
+/// line's text, why), printed for the owner to rule; an entry with no hit
+/// fails.
+const UNRESOLVED: [(&str, &str, &str); 0] = [];
+
+/// The words in `line` with their byte offsets.
+fn words_at(line: &str) -> Vec<(usize, &str)> {
+    let raw = line.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < raw.len() {
+        if word_byte(raw[i]) {
+            let start = i;
+            while i < raw.len() && word_byte(raw[i]) {
+                i += 1;
+            }
+            out.push((start, &line[start..i]));
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Whether `batch` on this line of `path` is the code's and not the
+/// record's: anywhere in `crates/atomic/` (an `involve_atomic` batch is the
+/// files of one result), on a line naming the type `Batch`, or on a line
+/// where `batch` is a binding (`let [mut] batch`, `fn batch`, `&batch`,
+/// `batch.` and a name, `batch(`, or the line's only word).
+fn batch_is_code(path: &str, line: &str) -> bool {
+    let words = words_at(line);
+    if path.starts_with("crates/atomic/") || words.iter().any(|(_, w)| *w == "Batch") {
+        return true;
+    }
+    if line.trim() == "batch" {
+        return true;
+    }
+    words.iter().enumerate().any(|(k, &(at, w))| {
+        if w != "batch" {
+            return false;
+        }
+        let before = line[..at].trim_end();
+        let after = &line.as_bytes()[at + w.len()..];
+        let prev = k.checked_sub(1).map(|p| words[p].1);
+        matches!(prev, Some("let" | "mut" | "fn")) && before.ends_with(prev.unwrap_or(""))
+            || before.ends_with('&')
+            || after.first() == Some(&b'(')
+            || (after.first() == Some(&b'.') && after.get(1).is_some_and(|b| word_byte(*b)))
+    })
+}
+
+/// The development workshop's words in `line`, pushed on `hits`:
+///
+/// - `pointer`: `.external/` (a folder outside the repository) and the
+///   word handoff;
+/// - `role`: the owner, the verifier, the builder, the delegate (or their
+///   plurals), at a word's start;
+/// - `attempt`: the word and a number;
+/// - `engine`: the earlier engine by name (`Python engine`, `involve-py`)
+///   or by its files (`involve/` and a `.py` name).
+fn workshop_hits(line: &str, hits: &mut Vec<(&'static str, String)>) {
+    let lower = line.to_ascii_lowercase();
+    let low = lower.as_bytes();
+    let ends_word = |at: usize| !low.get(at).is_some_and(|b| word_byte(*b));
+    for (at, _) in lower.match_indices(".external/") {
+        hits.push(("pointer", line[at..at + ".external/".len()].to_string()));
+    }
+    for (at, w) in words_at(&lower) {
+        if w == "handoff" || w == "handoffs" {
+            hits.push(("pointer", line[at..at + w.len()].to_string()));
+        }
+    }
+    for who in ["the owner", "the verifier", "the builder", "the delegate"] {
+        for (at, _) in lower.match_indices(who) {
+            let mut end = at + who.len();
+            if low.get(end) == Some(&b's') {
+                end += 1;
+            }
+            if !word_before(low, at) && ends_word(end) {
+                hits.push(("role", line[at..at + who.len()].to_string()));
+            }
+        }
+    }
+    for (at, _) in lower.match_indices("attempt ") {
+        let after = at + "attempt ".len();
+        let n = low[after..]
+            .iter()
+            .take_while(|b| b.is_ascii_digit())
+            .count();
+        if n > 0 && !word_before(low, at) {
+            hits.push(("attempt", line[at..after + n].to_string()));
+        }
+    }
+    for name in ["python engine", "involve-py"] {
+        for (at, _) in lower.match_indices(name) {
+            if !word_before(low, at) && ends_word(at + name.len()) {
+                hits.push(("engine", line[at..at + name.len()].to_string()));
+            }
+        }
+    }
+    for (at, _) in lower.match_indices("involve/") {
+        let from = at + "involve/".len();
+        let stem = low[from..].iter().take_while(|b| word_byte(**b)).count();
+        let end = from + stem + ".py".len();
+        if stem > 0 && lower[from + stem..].starts_with(".py") && ends_word(end) {
+            hits.push(("engine", line[at..end].to_string()));
+        }
+    }
+}
+
+/// The record's citations in a line of the source at `path`: (category,
+/// the text matched).  The public pages' [`record_hits`], with `name`
+/// narrowed to [`RUNG_LETTERS`] (a plan's `.0` included, an appendix's
+/// section not), `batch` left to the code where [`batch_is_code`] says it
+/// is the code's, and the workshop's words of [`workshop_hits`].
+fn source_hits(path: &str, line: &str) -> Vec<(&'static str, String)> {
+    let mut hits: Vec<(&'static str, String)> = record_hits(line)
+        .into_iter()
+        .filter(|(cat, text)| {
+            *cat != "name"
+                && !(*cat == "word"
+                    && ["batch", "batches"].contains(&text.to_ascii_lowercase().as_str())
+                    && batch_is_code(path, line))
+        })
+        .collect();
+    let lower = line.to_ascii_lowercase();
+    for (a, b) in name_spans(line, true) {
+        let letters = line[a..b].split('.').next().unwrap_or("");
+        if RUNG_LETTERS.contains(&letters) && !lower[..a].ends_with("appendix ") {
+            hits.push(("name", line[a..b].to_string()));
+        }
+    }
+    workshop_hits(line, &mut hits);
+    hits
+}
+
+/// Whether `path` is `prefix` or under it.
+fn under(path: &str, prefix: &str) -> bool {
+    path == prefix
+        || path
+            .strip_prefix(prefix)
+            .is_some_and(|r| r.starts_with('/'))
+}
+
+/// The files under `rel` (a folder of the repository), recursively, with
+/// [`SOURCE_SKIPPED`]'s paths left out; a file that is not UTF-8 goes on
+/// `unread`.
+fn walk(rel: &str, out: &mut Vec<(String, String)>, unread: &mut Vec<String>) {
+    let mut entries: Vec<_> = std::fs::read_dir(root().join(rel))
+        .unwrap_or_else(|e| panic!("{rel}: {e}"))
+        .map(|e| e.unwrap().path())
+        .collect();
+    entries.sort();
+    for p in entries {
+        let name = p.file_name().unwrap().to_string_lossy().into_owned();
+        let sub = format!("{rel}/{name}");
+        if SOURCE_SKIPPED.iter().any(|(s, _)| *s == sub) {
+            continue;
+        }
+        if p.is_dir() {
+            walk(&sub, out, unread);
+        } else {
+            match String::from_utf8(std::fs::read(&p).unwrap()) {
+                Ok(text) => out.push((sub, text)),
+                Err(_) => unread.push(sub),
+            }
+        }
+    }
+}
+
+/// The source the scan reads, (path, text), and the files it could not
+/// read as text: [`SOURCE_ROOTS`]' folders, and under `tests/` its `.md`
+/// and `.txt` files and `reference_manifest.json`.
+fn source_files() -> (Vec<(String, String)>, Vec<String>) {
+    let (mut files, mut unread) = (Vec::new(), Vec::new());
+    for r in SOURCE_ROOTS {
+        walk(r, &mut files, &mut unread);
+    }
+    let (mut tests, mut tests_unread) = (Vec::new(), Vec::new());
+    walk("tests", &mut tests, &mut tests_unread);
+    files.extend(
+        tests
+            .into_iter()
+            .filter(|(p, _)| prose(p) || p == "tests/reference_manifest.json"),
+    );
+    unread.extend(tests_unread.into_iter().filter(|p| prose(p)));
+    (files, unread)
+}
+
+/// Whether `path` is a `.md` or `.txt` file.
+fn prose(path: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("md") || e.eq_ignore_ascii_case("txt"))
+}
+
+/// The lines of `text` (by index) the exclusion `span` covers.
+fn covered(path: &str, text: &str, span: Span) -> Vec<usize> {
+    let lines: Vec<&str> = text.lines().collect();
+    match span {
+        Span::Line(t) => (0..lines.len()).filter(|&n| lines[n].contains(t)).collect(),
+        Span::Region(from, to) => {
+            let starts = |n: usize, t: &str| lines[n].trim_start().starts_with(t);
+            let a = (0..lines.len())
+                .find(|&n| starts(n, from))
+                .unwrap_or_else(|| panic!("{path}: no line starts with {from:?}"));
+            let b = (a..lines.len())
+                .find(|&n| starts(n, to))
+                .unwrap_or_else(|| panic!("{path}: no line after {from:?} starts with {to:?}"));
+            (a..=b).collect()
+        }
+    }
+}
+
+/// The source cites no development record (2.0.2): no rung's name, goal
+/// file, ruling, goal item or decision, none of the record's words, no
+/// pointer into a folder outside the repository, no role of the workshop
+/// that made it and no earlier engine by name.  Every hit is printed under
+/// its pending path; one outside [`PENDING_SOURCE`], [`SOURCE_EXCLUDED`]
+/// and [`UNRESOLVED`] fails, and so does an exclusion or an unresolved
+/// entry that covers nothing.
+#[test]
+fn the_source_cites_no_record() {
+    let (files, unread) = source_files();
+    for (p, why) in SOURCE_SKIPPED {
+        println!("skipped {p}: {why}");
+    }
+    println!(
+        "skipped {} file(s) that are not UTF-8 (meshes, archives, images, packed scenes)",
+        unread.len()
+    );
+    for (p, _) in PENDING_SOURCE {
+        assert!(
+            root().join(p).exists(),
+            "PENDING_SOURCE names {p}, not a path"
+        );
+    }
+    let mut excluded = [0usize; SOURCE_EXCLUDED.len()];
+    let mut unresolved = [0usize; UNRESOLVED.len()];
+    let mut unresolved_hits = Vec::new();
+    let mut pending: Vec<Vec<String>> = vec![Vec::new(); PENDING_SOURCE.len()];
+    let mut bad = Vec::new();
+    for (path, text) in &files {
+        let mut cover: Vec<Option<usize>> = vec![None; text.lines().count()];
+        for (k, (p, span, _)) in SOURCE_EXCLUDED.iter().enumerate() {
+            if p == path {
+                for n in covered(path, text, *span) {
+                    cover[n] = Some(k);
+                }
+            }
+        }
+        let home = PENDING_SOURCE
+            .iter()
+            .enumerate()
+            .filter(|(_, (p, _))| under(path, p))
+            .max_by_key(|(_, (p, _))| p.len())
+            .map(|(k, _)| k);
+        for (n, line) in text.lines().enumerate() {
+            let hits = source_hits(path, line);
+            if hits.is_empty() {
+                continue;
+            }
+            if let Some(k) = cover[n] {
+                excluded[k] += hits.len();
+                continue;
+            }
+            for (cat, t) in hits {
+                let h = format!("{path}:{} ({cat}): {t}", n + 1);
+                if let Some(k) = UNRESOLVED
+                    .iter()
+                    .position(|(p, t, _)| p == path && line.contains(t))
+                {
+                    unresolved[k] += 1;
+                    unresolved_hits.push(h);
+                } else if let Some(k) = home {
+                    pending[k].push(h);
+                } else {
+                    bad.push(h);
+                }
+            }
+        }
+    }
+    for (k, (p, rung)) in PENDING_SOURCE.iter().enumerate() {
+        if pending[k].is_empty() {
+            println!("{p} ({rung}): clean");
+        } else {
+            println!("{p} ({rung}): {} hit(s)", pending[k].len());
+            for h in &pending[k] {
+                println!("  {h}");
+            }
+        }
+    }
+    for h in &unresolved_hits {
+        println!("unresolved: {h}");
+    }
+    assert!(
+        bad.is_empty(),
+        "{} citation(s) of the development record in the source; say what was decided, \
+         measured or found, and a release (\"since 1.23.0\") where the rung was:\n{}",
+        bad.len(),
+        bad.join("\n")
+    );
+    for (k, (p, _, why)) in SOURCE_EXCLUDED.iter().enumerate() {
+        assert!(
+            excluded[k] > 0,
+            "{p} is excluded ({why}) but its lines cite nothing: take it off the list"
+        );
+    }
+    for (k, (p, t, why)) in UNRESOLVED.iter().enumerate() {
+        assert!(
+            unresolved[k] > 0,
+            "{p}'s {t:?} is unresolved ({why}) but cites nothing: take it off the list"
+        );
+    }
+}
+
+/// The source scan's own cases (2.0.2): what it finds and what it leaves,
+/// the public pages' categories with the source's narrowing and every word
+/// it adds.
+#[test]
+fn the_source_scan_finds_what_it_looks_for() {
+    let src = "crates/x/src/lib.rs";
+    let hit: [(&str, &str, &str, &str); 23] = [
+        (src, "the batch's item 5", "word", "batch"),
+        (src, "two batches of runs", "word", "batches"),
+        (src, "as goal-v1.23.0's item 2 says", "goal", "goal-v1"),
+        (src, "rung AH.3 drew them", "word", "rung"),
+        (src, "rung AH.3 drew them", "name", "AH.3"),
+        (src, "since AO.3, 2.0.1", "name", "AO.3"),
+        (src, "Y.0's plan, rule 3", "name", "Y.0"),
+        (src, "criterion A.6 of level 5", "name", "A.6"),
+        (src, "(rung F.9)", "name", "F.9"),
+        (
+            src,
+            "in .external/handoff/notes.md",
+            "pointer",
+            ".external/",
+        ),
+        (src, "in .external/handoff/notes.md", "pointer", "handoff"),
+        (src, "the Handoff's report", "pointer", "Handoff"),
+        (src, "the owner's ruling Q2 (a)", "role", "the owner"),
+        (src, "as the verifier found", "role", "the verifier"),
+        (src, "The builder measured it", "role", "The builder"),
+        (src, "the delegate's ruling", "role", "the delegate"),
+        (src, "the verifiers' faults", "role", "the verifier"),
+        (src, "attempt 2 failed", "attempt", "attempt 2"),
+        (src, "its Attempt 3", "attempt", "Attempt 3"),
+        (
+            src,
+            "as the Python engine's argmin",
+            "engine",
+            "Python engine",
+        ),
+        (
+            src,
+            "what involve-py's monitors did",
+            "engine",
+            "involve-py",
+        ),
+        (
+            src,
+            "ported from involve/scene.py",
+            "engine",
+            "involve/scene.py",
+        ),
+        (
+            "crates/atomic/src/lib.rs",
+            "the batch's ruling",
+            "word",
+            "ruling",
+        ),
+    ];
+    for (path, line, cat, text) in hit {
+        let got = source_hits(path, line);
+        assert!(
+            got.iter().any(|(c, t)| *c == cat && t == text),
+            "{path}: {line:?}: wants ({cat}) {text:?}, found {got:?}"
+        );
+    }
+    let miss: [(&str, &str); 14] = [
+        (
+            src,
+            "a coefficient MU.1, the steps T.1 and T.2, I.2 and O.4",
+        ),
+        (src, "AP.1 is no letter of the table, nor ABC.1"),
+        (src, "Batch::new(dir)"),
+        (src, "let mut batch = involve_atomic::Batch::new(dir);"),
+        (src, "let mut batch = Vec::new();"),
+        (src, "        batch.commit()?;"),
+        (src, "        batch"),
+        (src, "let (runs, wall) = batch(&CELL, \"l5\", &names, 2);"),
+        (
+            "crates/atomic/src/lib.rs",
+            "a batch of files, renamed in order",
+        ),
+        (src, "appendix A.5 of the plan"),
+        (
+            src,
+            "the ownership, a builder, the delegated work, re-verified",
+        ),
+        (src, "an attempted fit, attempts 3 and attempt. 2"),
+        (
+            src,
+            "python3 tools/bench.py, involve/src/lib.rs, involve-python",
+        ),
+        (src, "an external/ folder and a handoffish word"),
+    ];
+    for (path, line) in miss {
+        let got = source_hits(path, line);
+        assert!(
+            got.is_empty(),
+            "{path}: {line:?}: wants nothing, found {got:?}"
+        );
+    }
+    assert!(
+        RUNG_LETTERS.windows(2).all(|w| w[0] < w[1])
+            && RUNG_LETTERS
+                .iter()
+                .all(|l| (1..=2).contains(&l.len()) && l.bytes().all(|b| b.is_ascii_uppercase())),
+        "RUNG_LETTERS holds one or two capitals each, sorted and once"
+    );
+}
+
+// End of the record scans.
