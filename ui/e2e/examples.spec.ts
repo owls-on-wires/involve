@@ -54,6 +54,10 @@ test.describe.configure({ mode: "serial" });
 let server: Server;
 let tmp: string;
 const scenes = new Map<string, any>();
+/** Rung AN.15: the exemplar's folder, a scene built as its parts, and its run's events (time,
+ *  kind, where, value). */
+const TRIGGER = "docs/examples/24-trigger";
+let triggerEvents: string[][] = [];
 
 test.beforeAll(async () => {
   // the reference set is not needed here: the examples are packed from their sources
@@ -74,6 +78,17 @@ test.beforeAll(async () => {
     scenes.set(name, JSON.parse(fs.readFileSync(path.join(un, "scene.json"), "utf8")));
     fs.rmSync(un, { recursive: true, force: true });
   }
+  // rung AN.15: the exemplar (docs/examples/24-trigger), packed from its folder and run, its
+  // scene and its events read from the run as written
+  const trig = path.join(tmp, "trigger.iscene");
+  execFileSync(BINARY, ["pack", path.join(REPO, TRIGGER, "scene.json"), "-o", trig, "--name", "trigger"], { stdio: "ignore" });
+  execFileSync(BINARY, ["run", trig], { stdio: "ignore" });
+  const un = path.join(os.tmpdir(), `involve-e2e-unpack-${process.pid}-trigger`);
+  fs.rmSync(un, { recursive: true, force: true });
+  execFileSync(BINARY, ["unpack", path.join(tmp, "trigger.isim"), "-o", un], { stdio: "ignore" });
+  scenes.set("trigger", JSON.parse(fs.readFileSync(path.join(un, "scene.json"), "utf8")));
+  triggerEvents = fs.readFileSync(path.join(un, "events.csv"), "utf8").trim().split("\n").slice(1).map((l) => l.split(","));
+  fs.rmSync(un, { recursive: true, force: true });
   server = await startServer([tmp]);
   fs.mkdirSync(SHOTS, { recursive: true });
 });
@@ -302,5 +317,99 @@ test("the faults example's five set-ups, close up", async ({ browser }) => {
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();
+  }
+});
+
+// Rung AN.15 (2.0.0, item 6): docs/examples/24-trigger, the exemplar of
+// building-scenes.md's "The scene as the parts", in the viewer as its
+// pre-pack checklist asks: every body drawn by its mesh (the receiver, the
+// hammer, the sear, the trigger, the firing pin), no stop's blocks over the
+// receiver's lugs (off by default on a body with a mesh), and the parts the
+// meshes do not show drawn: the four coils between their seats, the three
+// contacts' marks (each where its contact carries force), the primer's
+// bumper and the finger's load arrow.  Held (the last frame before the run's
+// `contact_open` of `sear_nose`), at the strike (the frame of its
+// `contact_close` of `strike`) and at the rest, at 1400 x 900 and at 360 x
+// 740 (no sideways scroll), and again cut at the parts' mid-plane (the
+// receiver's near wall off), each screenshot in both themes (support.ts's
+// shoot) to out/e2e/examples/.
+test("the trigger group reads as its parts, at 1400 and 360 px", async ({ browser }) => {
+  const sc = scenes.get("trigger");
+  const meshed = sc.bodies.filter((b: any) => b.mesh).length;
+  expect(meshed, "every body carries its mesh").toBe(sc.bodies.length);
+  const strike = triggerEvents.find((e) => e[1] === "contact_close" && e[3]!.startsWith("contact=strike"));
+  expect(strike, "the run's strike").toBeTruthy();
+  const strikeFrame = Math.round(Number(strike![0]) * sc.scenario.output_rate);
+  const release = triggerEvents.find((e) => e[1] === "contact_open" && e[3]!.startsWith("contact=sear_nose"));
+  expect(release, "the run's release").toBeTruthy();
+  // the last frame the sear holds the hook, the pull at its most before the break
+  const heldFrame = Math.round(Number(release![0]) * sc.scenario.output_rate) - 1;
+  for (const [w, h] of [[1400, 900], [360, 740]] as const) {
+    const narrow = w < 400;
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, ...(narrow ? { isMobile: true, hasTouch: true } : {}) });
+    const page = await ctx.newPage();
+    const errors: string[] = [];
+    page.on("console", (m) => {
+      if (m.type() === "error") errors.push(m.text());
+    });
+    page.on("pageerror", (e) => errors.push(String(e)));
+    try {
+      await page.goto(`${server.url}?run=${encodeURIComponent("0/trigger.isim")}`);
+      await page.waitForFunction(
+        "(() => { const s = window.__involve && window.__involve.state(); return s && s.run && (s.error || (s.ready && s.complete)); })()",
+        undefined,
+        { timeout: 120_000 },
+      );
+      const st: any = await page.evaluate("window.__involve.state()");
+      expect(st.error, "trigger: error").toBeNull();
+      for (const [label, f] of [["held", heldFrame], ["strike", strikeFrame], ["rest", st.frames - 1]] as const) {
+        await page.evaluate(`window.__involve.seek(${f})`);
+        await page.waitForFunction(`(() => window.__involve.state().frame === ${f})()`);
+        await page.waitForTimeout(300);
+        const meshes: any[] = await page.evaluate("window.__involve.meshes()");
+        expect(meshes.length, `${label}: a mesh a body`).toBe(sc.bodies.length);
+        expect(meshes.every((m) => m.shown && m.faces > 0), `${label}: every mesh shown`).toBe(true);
+        const stops: any = await page.evaluate("window.__involve.stops()");
+        expect(stops.stops.length).toBe(sc.stops.length);
+        expect(stops.stops.every((x: any) => x.lines === null), `${label}: no stop's blocks over the lugs`).toBe(true);
+        const springs: any = await page.evaluate("window.__involve.springs()");
+        expect(springs.drawn.length).toBe(sc.springs.length);
+        expect(springs.drawn.every((x: any) => x.ends !== null && x.vertices > 0), `${label}: every coil drawn`).toBe(true);
+        const contacts: any = await page.evaluate("window.__involve.contacts()");
+        expect(contacts.contacts.length).toBe(sc.contacts.length);
+        // a contact's mark carries its force: drawn where the frame's normal is above zero, as
+        // at every frame but the first (a contact closed from the start has none there)
+        expect(
+          contacts.contacts.map((x: any) => x.centre !== null),
+          `${label}: each contact's mark where it carries force`,
+        ).toEqual(contacts.frame.normal.map((n: number) => n > 0));
+        expect(contacts.contacts.some((x: any) => x.centre !== null), `${label}: a contact loaded`).toBe(true);
+        const forces: any = await page.evaluate("window.__involve.forces()");
+        expect(forces.forces.map((x: any) => x.lines !== null), `${label}: the primer drawn`).toEqual([true]);
+        const loads: any = await page.evaluate("window.__involve.loads()");
+        expect(loads.loads.length).toBe(sc.loads.length);
+        expect(loads.loads[0].tip, `${label}: the finger's arrow`).not.toBeNull();
+        if (narrow) {
+          const sw = await page.evaluate("document.documentElement.scrollWidth");
+          expect(sw, "no sideways scroll at 360 px").toBeLessThanOrEqual(w);
+        }
+        await shoot(page, path.join(SHOTS, `trigger.isim_${label}_${w}.png`));
+      }
+      // and inside the receiver: the section at the parts' mid-plane (world y = 0), the near
+      // half kept off, seen from -y, so the walls stand behind the parts they hold
+      await page.evaluate(() => (window as any).__involve.setSection({ mode: "normal", ref: "world:1", offset: 0, flip: true }));
+      const sec: any = await page.evaluate("window.__involve.section()");
+      expect(sec.plane, "the section's plane").not.toBeNull();
+      await page.evaluate(() => (window as any).__involve.lookFrom([0.002, -0.16, -0.004], [0.002, 0, -0.004]));
+      for (const [label, f] of [["held", heldFrame], ["strike", strikeFrame], ["rest", st.frames - 1]] as const) {
+        await page.evaluate(`window.__involve.seek(${f})`);
+        await page.waitForFunction(`(() => window.__involve.state().frame === ${f})()`);
+        await page.waitForTimeout(300);
+        await shoot(page, path.join(SHOTS, `trigger.isim_${label}_${w}_section.png`));
+      }
+      expect(errors, "trigger: console").toEqual([]);
+    } finally {
+      await ctx.close();
+    }
   }
 });
