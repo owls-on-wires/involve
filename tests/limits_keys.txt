@@ -1,4 +1,4 @@
-# Every key `involve limits --json` has printed (rung M.4a, 1.2.0): a key, once
+# Every key `involve limits --json` has printed (since 1.2.0): a key, once
 # printed, is never renamed or dropped, since others read it.  New keys are
 # appended by tools/gen_format_docs.sh; none is ever removed.
 involve_limits
