@@ -730,6 +730,37 @@ kind the format has: a body's mesh or shape and a drive (not drawn: it moves
 its body), each with no switch, and a load's arrow. A vitest holds the
 table to the schema's lists, `friction` and `acknowledged` excepted by name.
 
+### One download, one folder (rung AN.15b)
+
+A release is one archive per platform, named for the platform and not the
+version, so a link to `releases/latest/download/` never goes stale:
+
+| Platform | Asset |
+|---|---|
+| Linux x86-64 | `involve-linux-x86_64.tar.gz` |
+| Linux arm64 | `involve-linux-arm64.tar.gz` |
+| macOS arm64 | `involve-macos-arm64.tar.gz` |
+| Windows x86-64 | `involve-windows-x86_64.zip` |
+
+Each unpacks to one folder `involve-<version>/` holding the binary as
+`involve` (`involve.exe`), `README.md`, `CHANGELOG.md`, `LICENSE`, `NOTICE`,
+the documentation as `docs/` and the examples as `examples/`. Until 1.27.0
+a release was the binaries named for their targets, the documentation's
+tarball and the examples' tarball as separate assets, and `SHA256SUMS`;
+those two tarballs are no longer made, and `SHA256SUMS` covers the
+archives alone. The reference set stays its own asset.
+
+`tools/pack_release.sh BIN TARGET VERSION OUT` writes one platform's
+archive, deterministically (sorted members, dated 1980-01-01, owner 0:0,
+fixed modes, `gzip -n`; the zip written with the same dates and modes and
+no extra field), and is the one place the names and the folder's layout
+live (`--names` prints the four). `tools/release.sh` calls it for the
+Linux targets and CI's `publish` and `attach` jobs for theirs.
+`tools/pack_docs.sh` is folded into it, and `tools/pack_examples.sh OUT`
+writes the folder `OUT/examples/` (its size cap now on the folder
+gzipped). `involve help` ends naming `docs/` beside the binary; the
+README's download commands fetch the platform's archive.
+
 ### The repository's moves
 
 One hand-edited copy of each scene, everything derived from it built
