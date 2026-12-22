@@ -40,7 +40,7 @@
 )]
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 fn root() -> PathBuf {
     involve_testkit::repo_root()
@@ -510,5 +510,96 @@ fn every_link_names_a_heading_of_the_folder_and_the_force_law_rows_link_their_pr
     assert_eq!(rows, 3, "the magnet's, the damper's and the bumper's rows");
     println!(
         "docs/mechanisms.md: {links} links, each a heading of the folder; {rows} force-law rows linking theirs"
+    );
+}
+
+/// The last of `CAPABILITIES` that adds to what a scene can say (rung
+/// AN.14): the ones after it are fixes of how a mechanism runs, and the
+/// page says so.
+const LAST_ELEMENT: &str = "a force law";
+
+/// Rung AN.14 (2.0.0's item 6): "Where each capability is in the scene"
+/// reads against the format 2.0.  Its rows are `CAPABILITIES` from the first
+/// after "none" to [`LAST_ELEMENT`], in their order; each backticked name of
+/// a row is a field of the format (`involve_scene::format::FIELDS`' path), a
+/// value (`"screw"`) the type or the words of one of the row's fields
+/// give, or an output `outputs.md` lists (`reaction_force`) or a page of
+/// the folder; and every field named that is a list of its own is one of
+/// the document's top-level fields.  A section renamed in the format, or a
+/// capability added before the fixes, fails here.
+#[test]
+fn each_capability_is_named_where_the_format_has_it() {
+    let l = lists();
+    let page = read("docs/mechanisms.md");
+    let rows = table(&page, "Where each capability is in the scene");
+    let end = l
+        .capabilities
+        .iter()
+        .position(|c| c == LAST_ELEMENT)
+        .expect("CAPABILITIES names the force law");
+    let want = &l.capabilities[1..=end];
+    let got: Vec<&str> = rows.iter().map(|r| r[0].as_str()).collect();
+    assert_eq!(got, want, "the section's capabilities");
+    assert!(
+        table_free_section(&page, "Where each capability is in the scene")
+            .contains("The capabilities after the force law are fixes"),
+        "the section says the later capabilities add no field"
+    );
+    let fields = involve_scene::format::FIELDS;
+    let outputs = read("docs/outputs.md");
+    for row in &rows {
+        let named = names(&row[1]);
+        let paths: Vec<_> = named
+            .iter()
+            .filter_map(|n| fields.iter().find(|f| f.path == n.as_str()))
+            .collect();
+        // a capability that is an output only says so ("no field: ...")
+        assert!(
+            !paths.is_empty() || row[1].starts_with("no field: "),
+            "{}: names no field",
+            row[0]
+        );
+        for n in &named {
+            if fields.iter().any(|f| f.path == n.as_str()) {
+                continue;
+            }
+            if let Some(v) = n.strip_prefix('"').and_then(|v| v.strip_suffix('"')) {
+                let q = format!("\"{v}\"");
+                assert!(
+                    paths
+                        .iter()
+                        .any(|f| f.ty.contains(&q) || f.doc.contains(&q)),
+                    "{}: {n} is no value of {:?}",
+                    row[0],
+                    paths.iter().map(|f| f.path).collect::<Vec<_>>()
+                );
+            } else if Path::new(n).extension().is_some_and(|x| x == "md") {
+                assert!(root().join("docs").join(n).is_file(), "{}: {n}", row[0]);
+            } else {
+                assert!(
+                    outputs.contains(&format!("| `{n}` |")),
+                    "{}: {n} is no field of the format and no output",
+                    row[0]
+                );
+            }
+        }
+    }
+    // the lists named are top-level sections of the document
+    for row in &rows {
+        for n in names(&row[1]) {
+            if fields.iter().any(|f| f.path == n.as_str()) && !n.contains('.') && !n.contains('[') {
+                assert!(
+                    involve_scene::format::SECTIONS
+                        .iter()
+                        .any(|(p, _, _)| *p == format!("{n}[]")),
+                    "{}: {n} is not a list of its own",
+                    row[0]
+                );
+            }
+        }
+    }
+    println!(
+        "docs/mechanisms.md: {} capabilities each where the format has it",
+        rows.len()
     );
 }

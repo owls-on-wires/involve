@@ -147,6 +147,27 @@ on the ratchet's law row, until 1.27.0. The worm turntable waits so, its
 run stopping on the worm's mesh loss row as the motor starts. Each case's own
 numbers, the answer and what the run gives, are in its test.
 
+## Where each capability is in the scene
+
+Each capability that adds to what a scene can say is a list of its own
+at the scene's top level, or a body's joint, in the format 2.0
+(`scene-format.md`): no element lives under another's section, and none
+needs a cord beside it. The capabilities after the force law are fixes
+of how a mechanism runs and add no field.
+
+| Capability | In the scene |
+|---|---|
+| the coupling | `couplings`, one entry a mesh between two joints, drawn as its `couplings[].kind`: `"gear"`, `"rack"`, `"worm"`, `"bevel"` or `"belt"` |
+| the closed loop | `pins`, a pin joining two bodies, and `slots`, a pin riding a slot |
+| the screw joint | a body whose `bodies[].kind` is `"screw"`, its lead its `bodies[].pitch` |
+| the torsion spring | a joint spring: an entry of `springs` that names its body in `springs[].joint` |
+| contact between patches | `contacts`, each between two patches of the bodies' `bodies[].guides` |
+| a law between two coordinates | `laws`, each a table, its `laws[].profile` |
+| joint reactions | no field: a run writes the force each joint carries, `reaction_force` (`outputs.md`) |
+| the belt | a closed cord: an entry of `cords` whose `cords[].closed` is true, its nodes of `cords[].nodes[].type` `"wrap"` |
+| a joint of more than one axis | a body whose `bodies[].kind` is `"ball"`, `"cylindrical"` or `"universal"`, or `"free"` |
+| a force law | `forces`, each of `forces[].kind` `"magnet"`, `"damper"` or `"bumper"` |
+
 ## The catalogue
 
 A row may link the section of `model.md` that states its law and names
