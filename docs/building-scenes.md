@@ -2060,8 +2060,8 @@ stop's two faces on the lug and the pad, a contact's guides on the faces
 that touch, a law's `point` where the follower meets the cam, a force
 law's ends on the magnet's and the plate's faces, a spring's ends on its
 seats. `involve guides` names a mesh's faces (`face-2`, `cylinder-1`)
-and gives each one's point and normal, so a symbol is placed on a fitted
-face, not on a typed point. Where a part's mesh already shows an
+and gives each one's point and its normal (a cylinder's axis), so a
+symbol is placed on a fitted face, not on a typed point. Where a part's mesh already shows an
 element, its symbol is off by default: a stop's blocks, a wrap's sheave,
 a drum's barrel, a law's profile and a coupling's circles are not drawn
 on a body with a mesh or a shape.

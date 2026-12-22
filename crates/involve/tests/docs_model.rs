@@ -4947,7 +4947,7 @@ fn named_item<'a>(sc: &'a Json, list: &str, name: &str) -> &'a Json {
 )]
 fn the_scene_as_the_parts_states_only_numbers_its_examples_give() {
     // the worked example's inputs: a steel spring wire's shear and Young's moduli (Shigley's
-    // table 10-5, round figures), and the wire and the coil chosen for each spring
+    // table A-5, carbon steel), and the wire and the coil chosen for each spring
     const G: f64 = 79.3e9;
     const E: f64 = 207e9;
     const WIRE: f64 = 0.8e-3;
