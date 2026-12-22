@@ -444,23 +444,33 @@ impl Digests {
             })
             .collect();
         let doc = Json::Object(vec![
+            ("what".into(), Json::Str(digests_what())),
             (
-                "what".into(),
-                Json::Str(
-                    "Involve's golden digests (goal-v1.4.0, rule 1; the owner's ruling after V.0): the binary's \
-                     digest of every output file of the 58 golden runs, each scene run from tests/golden/ by its \
-                     relative path (so the scene path in the npz meta and summary.md is a constant), summary.md \
-                     with its wall time and route-check CPU masked, trajectory.npz over its members with the meta's \
-                     writer version masked, and each run's step counts. Written by tools/golden's regen-golden; \
-                     crates/involve/tests/golden.rs runs them and compares (tools/golden/src/lib.rs defines them)."
-                        .into(),
-                ),
+                "binary_commit".into(),
+                Json::Str(self.binary_commit.clone()),
             ),
-            ("binary_commit".into(), Json::Str(self.binary_commit.clone())),
             ("runs".into(), Json::Object(runs)),
         ]);
         dumps(&doc, &DumpOptions::scene()) + "\n"
     }
+}
+
+/// The digests file's `what`: what the file is and who writes and reads
+/// it, its run count [`GOLDEN_RUNS`].  [`Digests::to_text`] writes it, so a
+/// change to it reaches the file at the next `regen-golden` (a header-only
+/// write when no entry moved), and `crates/golden/tests/digests.rs` holds
+/// the committed file's to it.
+#[must_use]
+pub fn digests_what() -> String {
+    format!(
+        "Involve's golden digests: the binary's digest of every output file of the {GOLDEN_RUNS} golden runs, \
+         each scene run from tests/golden/ by its relative path (so the scene path in the npz meta and \
+         summary.md is a constant), summary.md with its wall time and route-check CPU masked, \
+         trajectory.npz over its members with the meta's writer version masked, and each run's step \
+         counts. A golden byte moves only in a named change: crates/golden's regen-golden runs the set \
+         with the release binary and writes this file (crates/golden/src/lib.rs defines the digests); \
+         crates/involve/tests/golden.rs runs the set and compares."
+    )
 }
 
 /// How many runs `involve run` is given to run at once: the machine's

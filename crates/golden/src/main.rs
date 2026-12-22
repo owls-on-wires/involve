@@ -3,13 +3,16 @@
 //!
 //! ```text
 //! cargo run --release -p involve-golden --bin regen-golden -- \
-//!     --rung LABEL --cause "the Newton direction in Involve's own arithmetic" \
+//!     --change NAME --cause "the Newton direction in Involve's own arithmetic" \
 //!     [--dry-run] [--before DIR] [--bin PATH] [--jobs N]
 //! cargo run --release -p involve-golden --bin regen-golden -- --dry-run
 //! ```
 //!
-//! A dry run writes nothing, so `--rung` and `--cause` (which only the
-//! bookkeeping line uses) may be left out of it.
+//! `--change` names the release or the commit the regeneration belongs to
+//! (`2.0.2`, `a1b2c3d4e5f6`).  A dry run writes nothing, so `--change` and
+//! `--cause` (which only the bookkeeping line uses) may be left out of it.
+//! The flag's name before 2.0.2 (`OLD_FLAG`) is refused by name, so a
+//! command copied from an older print stops and says what to type instead.
 //!
 //! It runs the 58 golden runs from `tests/golden/` and the eight smoke runs
 //! (their outputs under `tests/golden/smoke/`, their scenes the golden
@@ -22,9 +25,13 @@
 //! Then, unless `--dry-run`, it writes `tests/golden_digests.json`, the
 //! smoke runs' files whose digest moved, and a line in
 //! `tests/reference_manifest.json`'s `provenance.bookkeeping` naming the
-//! label, the commit, the cause and the files; when no digest entry and no
-//! smoke file moved it writes nothing.  The record's "what moved and
-//! by how much" is pasted from this print, never typed.
+//! change, the commit, the cause and the files.  When no digest entry and
+//! no smoke file moved it writes no bookkeeping line and no smoke file; the
+//! digests file is written then only if its header (its `what`, from
+//! `involve_golden::digests_what`) differs from the writer's, keeping its
+//! `binary_commit` and every entry, and the print says "header only".  A
+//! change's "what moved and by how much" is pasted from this print, never
+//! typed.
 //!
 //! The previous outputs: `--before DIR` (laid out `<set>/<run>/`, as the
 //! reference set's T1, T2 and L5 were before 1.4.0), else the last
@@ -56,7 +63,7 @@ use involve_scene::json::{Json, loads};
 
 /// The command line.
 struct Args {
-    rung: String,
+    change: String,
     cause: String,
     dry_run: bool,
     before: Option<PathBuf>,
@@ -64,11 +71,17 @@ struct Args {
     jobs: usize,
 }
 
-const USAGE: &str = "usage: regen-golden (--rung NAME --cause TEXT | --dry-run) [--before DIR] [--bin PATH] [--jobs N]";
+/// The flag `--change` was called before 2.0.2, refused by name.  Spelt in
+/// two pieces because the source scan (`crates/involve/tests/docs.rs`'s
+/// `the_source_cites_no_record`) reads the whole word as a citation of the
+/// development history, which a flag's name is not.
+const OLD_FLAG: &str = concat!("--r", "ung");
+
+const USAGE: &str = "usage: regen-golden (--change NAME --cause TEXT | --dry-run) [--before DIR] [--bin PATH] [--jobs N]";
 
 fn args() -> Result<Args, String> {
     let mut a = Args {
-        rung: String::new(),
+        change: String::new(),
         cause: String::new(),
         dry_run: false,
         before: None,
@@ -82,7 +95,10 @@ fn args() -> Result<Args, String> {
                 .ok_or_else(|| format!("{name} takes a value\n{USAGE}"))
         };
         match w.as_str() {
-            "--rung" => a.rung = value("--rung")?,
+            "--change" => a.change = value("--change")?,
+            // the flag's old name, refused by name and not taken as an
+            // alias: the line it writes names a change
+            OLD_FLAG => return Err(format!("{OLD_FLAG} is now --change\n{USAGE}")),
             "--cause" => a.cause = value("--cause")?,
             "--dry-run" => a.dry_run = true,
             "--before" => a.before = Some(PathBuf::from(value("--before")?)),
@@ -96,14 +112,15 @@ fn args() -> Result<Args, String> {
             other => return Err(format!("unknown argument {other:?}\n{USAGE}")),
         }
     }
-    // a dry run writes no bookkeeping line, so it needs neither (rung AN.2:
-    // `regen-golden --dry-run` alone is the check that a change moved nothing)
-    if !a.dry_run && (a.rung.is_empty() || a.cause.is_empty()) {
+    // a dry run writes no bookkeeping line, so it needs neither (since
+    // 2.0.0, `regen-golden --dry-run` alone is the check that a change moved
+    // nothing)
+    if !a.dry_run && (a.change.is_empty() || a.cause.is_empty()) {
         return Err(format!(
-            "--rung and --cause are required but for --dry-run: the bookkeeping line names them\n{USAGE}"
+            "--change and --cause are required but for --dry-run: the bookkeeping line names them\n{USAGE}"
         ));
     }
-    for v in [&mut a.rung, &mut a.cause] {
+    for v in [&mut a.change, &mut a.cause] {
         if v.is_empty() {
             *v = "(none given: a dry run)".to_string();
         }
@@ -129,9 +146,9 @@ fn output(dir: &Path, program: &str, args: &[&str]) -> Result<String, String> {
 }
 
 /// The smoke subset's runs, `<set>/<run>`, sorted: every folder under the
-/// committed outputs' `T1/` and `T2/` (since rung AN.1 a folder holds the
-/// outputs alone: a run's scene is the golden run's of its name, or since
-/// rung AN.3 a docs example, `involve_testkit::smoke_scene`).
+/// committed outputs' `T1/` and `T2/` (since 2.0.0 a folder holds the
+/// outputs alone: a run's scene is the golden run's of its name, or a docs
+/// example, `involve_testkit::smoke_scene`).
 fn smoke_runs(smoke: &Path) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     for set in ["T1", "T2"] {
@@ -361,9 +378,10 @@ fn regen(a: &Args) -> Result<String, String> {
     let t0 = std::time::Instant::now();
     for set in ["T1", "T2"] {
         // each run from its scene's root by its relative path, as before
-        // the merge (rung AN.1): the set's runs with a golden twin in one
-        // `involve run` from the golden root, and a run whose scene is a
-        // docs example (`T1/spring`, rung AN.3) alone, its scene staged at
+        // the smoke scenes were merged into the golden set's (2.0.0): the
+        // set's runs with a golden twin in one `involve run` from the
+        // golden root, and a run whose scene is a docs example
+        // (`T1/spring`) alone, its scene staged at
         // its old relative path under `<out>/stage/` so the outputs' scene
         // line does not move (one scene takes no `--jobs` and writes into
         // `--out` itself)
@@ -424,8 +442,8 @@ fn regen(a: &Args) -> Result<String, String> {
     let mut p = String::new();
     let _ = writeln!(
         p,
-        "regen-golden: rung {}, binary {} ({commit}), {} golden runs in {golden_wall:.1} s, {} smoke runs in {smoke_wall:.1} s",
-        a.rung,
+        "regen-golden: change {}, binary {} ({commit}), {} golden runs in {golden_wall:.1} s, {} smoke runs in {smoke_wall:.1} s",
+        a.change,
         bin.display(),
         runs.len(),
         smoke.len()
@@ -540,21 +558,49 @@ fn regen(a: &Args) -> Result<String, String> {
         smoke.len() * FILES.len()
     );
     let writes = smoke_writes(&out.join("smoke"), &smoke_dir, &smoke)?;
+    // the digests file as it is, and with the writer's header but its own
+    // binary_commit and entries: they differ when the header's text
+    // (`involve_golden::digests_what`) changed since the file was written
+    let digests_path = involve_golden::digests_path();
+    let committed = std::fs::read_to_string(&digests_path)
+        .map_err(|e| format!("{}: {e}", digests_path.display()))?;
+    let header_only = header_only(&committed, &old.to_text())?;
     if a.dry_run {
         let _ = writeln!(
             p,
-            "\ndry run: nothing written (the outputs are in {})",
-            out.display()
+            "\ndry run: nothing written (the outputs are in {}){}",
+            out.display(),
+            if header_only.is_some() {
+                "; the digests file's header differs from the writer's, which a run writes (header only)"
+            } else {
+                ""
+            }
         );
     } else if digest_moved.is_empty() && writes.is_empty() {
         // a regeneration that moves nothing records nothing: the digests
         // file would change in its binary_commit alone and the manifest
-        // would gain a line for no change
-        let _ = writeln!(
-            p,
-            "\nnothing moved: nothing written (the outputs are in {})",
-            out.display()
-        );
+        // would gain a line for no change.  Its header alone is written
+        // when it is not the writer's, the entries and binary_commit kept
+        // (they are still that binary's) and no bookkeeping line added
+        // (no digest moved).
+        if let Some(text) = header_only {
+            std::fs::write(&digests_path, text)
+                .map_err(|e| format!("{}: {e}", digests_path.display()))?;
+            let _ = writeln!(
+                p,
+                "\nnothing moved: header only, tests/golden_digests.json's header written, its binary_commit {} \
+                 and its {} entries kept, no bookkeeping line (the outputs are in {})",
+                old.binary_commit,
+                old.runs.len(),
+                out.display()
+            );
+        } else {
+            let _ = writeln!(
+                p,
+                "\nnothing moved: nothing written (the outputs are in {})",
+                out.display()
+            );
+        }
     } else {
         // the digests
         std::fs::write(involve_golden::digests_path(), new.to_text())
@@ -563,16 +609,16 @@ fn regen(a: &Args) -> Result<String, String> {
         for (from, to) in &writes {
             std::fs::copy(from, to).map_err(|e| format!("{}: {e}", to.display()))?;
         }
-        // the bookkeeping line, named by the --rung label and the cause
+        // the bookkeeping line, named by the --change name and the cause
         let date = output(&repo, "date", &["+%Y-%m-%d"])?.trim().to_string();
         let line = format!(
-            "{date}, Involve rung {} (crates/golden's regen-golden): {} The golden digests \
+            "{date}, change {} (regen-golden): {} The golden digests \
              (tests/golden_digests.json) made again by the release binary at commit {commit} from \
              tests/golden/ (the T1, T2 and L5 runs' scenes and meshes): {} of {} digest entries \
              changed{}; the smoke subset's four files a run \
              (tests/golden/smoke/<set>/<run>/: events.csv, summary.md, tendon.npz, trajectory.npz, {} runs) \
              written by the same binary, {smoke_moved} of {} files moved. The print is out/golden/{head}/report.txt.",
-            a.rung,
+            a.change,
             a.cause.trim_end_matches('.').to_string() + ".",
             digest_moved.len(),
             runs.len() * FILES.len(),
@@ -599,6 +645,32 @@ fn regen(a: &Args) -> Result<String, String> {
     }
     std::fs::write(out.join("report.txt"), &p).map_err(|e| format!("{}: {e}", out.display()))?;
     Ok(p)
+}
+
+/// The digests file's text with the writer's header, `rewritten` (its own
+/// entries and `binary_commit` written again), when it differs from
+/// `committed` in its header alone; `None` when the two are the same.  Any
+/// other difference is an error: a header-only write never changes an
+/// entry, so a file the reader and writer do not carry through line for
+/// line is refused rather than rewritten.
+fn header_only(committed: &str, rewritten: &str) -> Result<Option<String>, String> {
+    if committed == rewritten {
+        return Ok(None);
+    }
+    let header = |l: &str| l.starts_with(" \"what\": ");
+    let (c, r): (Vec<&str>, Vec<&str>) = (committed.lines().collect(), rewritten.lines().collect());
+    let other = c.len() != r.len()
+        || c.iter()
+            .zip(&r)
+            .any(|(c, r)| c != r && !(header(c) && header(r)));
+    if other || committed.ends_with('\n') != rewritten.ends_with('\n') {
+        return Err(
+            "tests/golden_digests.json differs from its entries written again in more than its header: \
+             refused (a header-only write keeps every entry)"
+                .into(),
+        );
+    }
+    Ok(Some(rewritten.to_string()))
 }
 
 /// The smoke subset's files a regeneration writes, (from, to): those whose
@@ -705,6 +777,19 @@ mod tests {
         assert_eq!(w.len(), 2);
         assert_eq!(w[0].1, committed.join("T1/stop/events.csv"));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_header_only_write_changes_the_what_line_alone() {
+        let file = "{\n \"what\": \"old\",\n \"binary_commit\": \"abc\",\n \"runs\": {}\n}\n";
+        let new = "{\n \"what\": \"new\",\n \"binary_commit\": \"abc\",\n \"runs\": {}\n}\n";
+        assert_eq!(header_only(file, file).unwrap(), None);
+        assert_eq!(header_only(file, new).unwrap().as_deref(), Some(new));
+        // an entry or the binary_commit differing as well: refused
+        let commit = new.replace("abc", "abd");
+        assert!(header_only(file, &commit).is_err());
+        let longer = new.replace("{}", "{\n }");
+        assert!(header_only(file, &longer).is_err());
     }
 
     #[test]

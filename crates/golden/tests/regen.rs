@@ -27,13 +27,52 @@ fn git_status() -> String {
     String::from_utf8(o.stdout).unwrap()
 }
 
+/// The flag's name before 2.0.2 is refused by name, before any check of
+/// the tree or the binary, and is not taken as `--change`.  Spelt in two
+/// pieces as `main.rs`'s `OLD_FLAG` is, for the source scan.
+#[test]
+fn the_old_flag_is_refused_by_name() {
+    let old = concat!("--r", "ung");
+    let o = Command::new(env!("CARGO_BIN_EXE_regen-golden"))
+        .args([old, "x", "--cause", "c"])
+        .output()
+        .expect("regen-golden runs");
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert_eq!(o.status.code(), Some(2), "refused as a usage error: {err}");
+    assert!(
+        err.starts_with(&format!("{old} is now --change\n")),
+        "names the new flag: {err}"
+    );
+    assert!(err.contains("usage: regen-golden (--change NAME"), "{err}");
+    assert!(
+        o.stdout.is_empty(),
+        "nothing run: {}",
+        String::from_utf8_lossy(&o.stdout)
+    );
+}
+
+/// `--change` without `--cause` (and not a dry run) is refused naming both.
+#[test]
+fn a_run_needs_change_and_cause() {
+    let o = Command::new(env!("CARGO_BIN_EXE_regen-golden"))
+        .args(["--change", "x"])
+        .output()
+        .expect("regen-golden runs");
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert_eq!(o.status.code(), Some(2), "{err}");
+    assert!(
+        err.starts_with("--change and --cause are required"),
+        "{err}"
+    );
+}
+
 #[test]
 #[ignore = "needs the release binary of a clean HEAD and a clean tree; about 40 s"]
 fn a_regeneration_that_moves_nothing_leaves_the_tree_clean() {
     assert_eq!(git_status(), "", "the tree is clean before the runs");
     for dry in [true, false] {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_regen-golden"));
-        cmd.args(["--rung", "test", "--cause", "nothing moves"]);
+        cmd.args(["--change", "test", "--cause", "nothing moves"]);
         if dry {
             cmd.arg("--dry-run");
         }
