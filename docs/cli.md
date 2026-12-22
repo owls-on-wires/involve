@@ -952,7 +952,7 @@ Every bound and default the binary holds, as text (`--json`: one document). Its 
 
 ```
 $ involve limits
-Involve 2.0.0 (<commit>, <target>): the binary's limits.
+Involve 2.0.1 (<commit>, <target>): the binary's limits.
 `involve limits --json` gives them as one document; docs/limits.md says
 what each key is.
 
