@@ -184,7 +184,7 @@ const FORMATS: &[Constant] = &[
         // 2) made the writer write one version, whatever the scene holds, and the old writer's
         // choice is `involve_scene::legacy::version`'s
         "the version `Scene::to_json` (the scene crate's writer) writes every scene as, whatever \
-         it holds and whichever version it was read as (since rung AN.5, 2.0.0: one version; \
+         it holds and whichever version it was read as (since 2.0.0: one version; \
          the old writer chose the least version that held a scene's fields, and `involve \
          migrate` rewrites a scene of any of `scene_read` as this one). `involve pack` and \
          `involve run` keep the version the file states",
@@ -195,7 +195,7 @@ const FORMATS: &[Constant] = &[
         Value::Int(involve_scene::FORMAT_VERSION),
         "",
         "the version `Scene::to_json` writes a scene without the old `tendons` section as: the \
-         same one version (since rung AN.5, 2.0.0; the old writer wrote such a scene as 2)",
+         same one version (since 2.0.0; the old writer wrote such a scene as 2)",
         "crates/scene/src/migrate.rs: FORMAT_VERSION",
     ),
     c(
@@ -262,7 +262,7 @@ const MESH: &[Constant] = &[
         "memory_most",
         int64(involve_scene::stl::MESHES_MOST),
         "bytes",
-        "the most a scene's meshes may take together (facet_bytes a facet), the engine's hard cap, with no flag and separate from run.max_memory_default (the frames'): past it involve run, involve check and involve pack refuse the scene before reading a mesh (2), naming the total, and involve guides a mesh it is given alone (rung AL.13); involve export reads no mesh; the viewer's server.mesh_cache is another bound, on the decimated display meshes it keeps, which it evicts past it and never refuses for",
+        "the most a scene's meshes may take together (facet_bytes a facet), the engine's hard cap, with no flag and separate from run.max_memory_default (the frames'): past it involve run, involve check and involve pack refuse the scene before reading a mesh (2), naming the total, and involve guides a mesh it is given alone; involve export reads no mesh; the viewer's server.mesh_cache is another bound, on the decimated display meshes it keeps, which it evicts past it and never refuses for",
         "crates/scene/src/stl.rs: MESHES_MOST",
     ),
     // rung AL.12 (1.26.0's item 5): the start checks' peak beside the cap, and the address
@@ -331,7 +331,7 @@ const RUN: &[Constant] = &[
         "address_floor",
         int64(involve_output::address::ADDRESS_FLOOR),
         "bytes",
-        "what the process maps before a scene's meshes, the peak address space at the first step of a tiny scene (rung AL.11's measurement, rounded up to whole MiB): involve run (its --dry-run too) and involve check reckon this plus each facet at mesh.facet_address_checks and the largest guide's samples at start.guide_sample_address (each facet at mesh.facet_address_run alone with --no-check) and, on Linux, refuse before any mesh is read a run whose reckoning passes the soft address-space limit (ulimit -v, read from /proc/self/limits) (2), naming both; on macOS and Windows the limit is not known, the dry run says so and nothing is refused for it. Under about 14 MB the process cannot start far enough to refuse",
+        "what the process maps before a scene's meshes, the peak address space at the first step of a tiny scene (as measured, rounded up to whole MiB): involve run (its --dry-run too) and involve check reckon this plus each facet at mesh.facet_address_checks and the largest guide's samples at start.guide_sample_address (each facet at mesh.facet_address_run alone with --no-check) and, on Linux, refuse before any mesh is read a run whose reckoning passes the soft address-space limit (ulimit -v, read from /proc/self/limits) (2), naming both; on macOS and Windows the limit is not known, the dry run says so and nothing is refused for it. Under about 14 MB the process cannot start far enough to refuse",
         "crates/output/src/address.rs: ADDRESS_FLOOR",
     ),
     c(
@@ -897,14 +897,14 @@ const START: &[Constant] = &[
         "guide_samples_most",
         int(involve_monitors::guides::SAMPLES_MOST),
         "samples",
-        "the most samples a guide is sampled at, its directions' counts multiplied (rung AL.12): fit.patch_samples_most, so a guide involve guides prints is never refused for its count; past it the guide is refused by name with its count, before a sample is made (65)",
+        "the most samples a guide is sampled at, its directions' counts multiplied: fit.patch_samples_most, so a guide involve guides prints is never refused for its count; past it the guide is refused by name with its count, before a sample is made (65)",
         "crates/monitors/src/guides.rs: SAMPLES_MOST",
     ),
     c(
         "guide_sample_address",
         int64(involve_output::address::SAMPLE_ADDRESS),
         "bytes",
-        "the address space a guide's sample is reckoned at while the start checks judge it (rung AL.12): the slope of the least ulimit -v involve check passed under for a small mesh with a cylinder guide at two sizes (2,622,096 and 10,481,905 samples). The reckoning (run.address_floor) counts the largest guide's samples, judged one at a time: its first pass (at most guide_samples_most) and, for a curved guide whose dense pass can be made, guide_dense_most beside it, since the dense pass's count depends on the mesh, not read yet",
+        "the address space a guide's sample is reckoned at while the start checks judge it: the slope of the least ulimit -v involve check passed under for a small mesh with a cylinder guide at two sizes (2,622,096 and 10,481,905 samples). The reckoning (run.address_floor) counts the largest guide's samples, judged one at a time: its first pass (at most guide_samples_most) and, for a curved guide whose dense pass can be made, guide_dense_most beside it, since the dense pass's count depends on the mesh, not read yet",
         "crates/output/src/address.rs: SAMPLE_ADDRESS",
     ),
 ];
@@ -922,7 +922,7 @@ const FIT: &[Constant] = &[
         "helix_chord_turn",
         Value::Float(involve_geom::fit::HELIX_CHORD_TURN),
         "rad",
-        "the most a groove's chord may turn across a helical sweep's section and still be a helix's (rung AK.6): the start check's own bound on a tessellation, past curve_dihedral, since a helicoid strip is no face (a drum's groove cut in chords of 30 degrees is a helix; a hexagon's 60 is not a curve). A coil is fitted only while the clearance between its turns (the pitch less the section's axial width) is wider than the axial span of its groove's widest chord, the one at the inward radial (2 groove_radius sin(extent / m) for m chords, m odd; groove_radius sin(2 extent / m), m even): the section is wrapped into a pitch-long window that opens in the widest gap of its vertices' axial places, at its middle, so a wider chord cuts the groove's arc there (rung AK.13b). The least lead is that span over one less the width's share of the pitch: the fit ladder's drum_groove at its 3 coarse chords (groove_radius 0.0008 m, extent 0.9 rad, its width scaled with the pitch from 0.0024 m at 0.003 m) is fitted down to a lead of 0.0023642 m and not under it, as one helix at every lead it fits. The steepest lead is the start check's (rung AL.13): the scene format's helix is the pipe about the groove's centre line, a circle in the plane normal to it, where the mesh sweeps a circle in the plane through the axis, so the pipe's axial section is wider by about sec(alpha) (tan(alpha) = pitch / (2 pi radius)) and its samples off the inward radial stand inside the part, deeper as the lead steepens; the check refuses a sample deeper than guide_tolerance_deflections times the deflection. drum_groove at its 3 coarse chords and 48 stations a turn (radius 0.012 m) is fitted up to a lead of 0.04624 m, 0.61 of a turn a circumference, and withheld above it, as derived: the samples' depth inside the section's chords at a station reaches the tolerance, and less the rings' sag between stations ((radius - groove_radius cos(extent)) (1 - cos(pi / stations))) passes it, between a lead of 0.04275 m and 0.05637 m. A one-turn coil of 16 stations at its 3 coarse chords is fitted as one helix at every lead from 0.003 m to 0.07725 m, where 1.26.0 printed none at scattered leads, its record naming 0.0618 m (which fits there): its window opened at a vertex, and the wrap's rounding moved one vertex of that node a whole pitch from the rest",
+        "the most a groove's chord may turn across a helical sweep's section and still be a helix's: the start check's own bound on a tessellation, past curve_dihedral, since a helicoid strip is no face (a drum's groove cut in chords of 30 degrees is a helix; a hexagon's 60 is not a curve). A coil is fitted only while the clearance between its turns (the pitch less the section's axial width) is wider than the axial span of its groove's widest chord, the one at the inward radial (2 groove_radius sin(extent / m) for m chords, m odd; groove_radius sin(2 extent / m), m even): the section is wrapped into a pitch-long window that opens in the widest gap of its vertices' axial places, at its middle, so a wider chord cuts the groove's arc there. The least lead is that span over one less the width's share of the pitch: the fit ladder's drum_groove at its 3 coarse chords (groove_radius 0.0008 m, extent 0.9 rad, its width scaled with the pitch from 0.0024 m at 0.003 m) is fitted down to a lead of 0.0023642 m and not under it, as one helix at every lead it fits. The steepest lead is the start check's: the scene format's helix is the pipe about the groove's centre line, a circle in the plane normal to it, where the mesh sweeps a circle in the plane through the axis, so the pipe's axial section is wider by about sec(alpha) (tan(alpha) = pitch / (2 pi radius)) and its samples off the inward radial stand inside the part, deeper as the lead steepens; the check refuses a sample deeper than guide_tolerance_deflections times the deflection. drum_groove at its 3 coarse chords and 48 stations a turn (radius 0.012 m) is fitted up to a lead of 0.04624 m, 0.61 of a turn a circumference, and withheld above it, as derived: the samples' depth inside the section's chords at a station reaches the tolerance, and less the rings' sag between stations ((radius - groove_radius cos(extent)) (1 - cos(pi / stations))) passes it, between a lead of 0.04275 m and 0.05637 m. A one-turn coil of 16 stations at its 3 coarse chords is fitted as one helix at every lead from 0.003 m to 0.07725 m, where 1.26.0 printed none at scattered leads, 0.0618 m among them (which fits there): its window opened at a vertex, and the wrap's rounding moved one vertex of that node a whole pitch from the rest",
         "crates/geom/src/fit.rs: HELIX_CHORD_TURN",
     ),
     c(
@@ -957,7 +957,7 @@ const FIT: &[Constant] = &[
         "arc_chords_least",
         int(involve_geom::fit::MIN_ARC_CHORDS),
         "chords",
-        "the fewest chords of a smooth region on one circle that are a curve (a cylinder, a bore, a fillet or a torus edge, whose sagitta the inferred deflection is); a bend of fewer stays faces, and as many or more on no circle stay unfitted; a cylinder or a bore holds at any count; a profile's arc (a fillet or a torus) is grown while two of its chords' sagitta, r δ² / 2, stands clear of the vertex tolerance, and arcs turning one way that one circle holds whole, the lines between them included, are one arc (rung AK.4: a 4 mm fillet of 512 chords is one fillet); finer still (1024 chords there), it stays unfitted, and no split arc sets the deflection, an arc's sagitta being its fitted radius's over its widest chord",
+        "the fewest chords of a smooth region on one circle that are a curve (a cylinder, a bore, a fillet or a torus edge, whose sagitta the inferred deflection is); a bend of fewer stays faces, and as many or more on no circle stay unfitted; a cylinder or a bore holds at any count; a profile's arc (a fillet or a torus) is grown while two of its chords' sagitta, r δ² / 2, stands clear of the vertex tolerance, and arcs turning one way that one circle holds whole, the lines between them included, are one arc (a 4 mm fillet of 512 chords is one fillet); finer still (1024 chords there), it stays unfitted, and no split arc sets the deflection, an arc's sagitta being its fitted radius's over its widest chord",
         "crates/geom/src/fit.rs: MIN_ARC_CHORDS",
     ),
 ];

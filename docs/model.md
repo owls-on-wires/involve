@@ -2944,8 +2944,8 @@ without by its follower's),
 `tests/cases/law_gear_steady/` (GitHub #33's law closed
 under a steady load: closed once and quiet to the exhibit's end at its
 step; at half of it the run goes to its end too and the gear opens once
-for about 160 ms; on the ladders' red list from 1.27.0's first
-rung until its step held it: it opened and closed where it should stay
+for about 160 ms; on the ladders' red list from the start of
+1.27.0's work until its step held it: it opened and closed where it should stay
 closed),
 `a_step_over_one_crest_with_the_follower_below_it_is_halved_not_committed`,
 `every_ladder_case_holds`,
