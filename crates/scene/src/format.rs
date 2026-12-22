@@ -542,7 +542,7 @@ pub const FIELDS: &[Field] = &[
         "list of objects",
         D("[]"),
         &[],
-        "Contacts between patches (below). Written only when given.",
+        "Contacts between patches (below).  Written only when given.",
     ),
     f(
         "scenario",
@@ -680,7 +680,7 @@ pub const FIELDS: &[Field] = &[
         &["SCREW_PITCH"],
         "A screw's pitch: its travel a turn, > 0 (a lead screw's lead; a multi-start thread's \
          lead, not its thread spacing).  Its turn is 2 pi q / `pitch` for a travel q.  Required \
-         on a screw, refused on any other kind. Written only when given.",
+         on a screw, refused on any other kind.  Written only when given.",
     ),
     f(
         "bodies[].hand",
@@ -701,7 +701,7 @@ pub const FIELDS: &[Field] = &[
         &["LENGTH"],
         "A `ball`'s or a `universal`'s point, world frame at the scene's pose (as a hinge's \
          pivot, its `position`, is: with a `parent` it moves with the parent): the centre it \
-         turns about.  Required on those kinds, refused on any other. Written only when given.",
+         turns about.  Required on those kinds, refused on any other.  Written only when given.",
     ),
     f(
         "bodies[].axis_a",
@@ -749,7 +749,7 @@ pub const FIELDS: &[Field] = &[
         &[],
         "Its colour: a `#` and six hexadecimal digits (rung F.3, 1.7.0).  No solver, check or \
          output reads it.  The viewer draws the body in it as given (rung F.9), and in its kind's \
-         colour when it is left out. Written only when given.",
+         colour when it is left out.  Written only when given.",
     ),
     f(
         "bodies[].shape",
@@ -759,7 +759,7 @@ pub const FIELDS: &[Field] = &[
         "The solid the viewer draws the body as where it has no mesh: a box or a cylinder (below; \
          rung AH.8, 1.23.0).  No solver or output reads it; the design check reads it only to \
          warn where the body's given inertia is far from the solid's.  Null is not given, as a \
-         `color`'s is. Written only when given.",
+         `color`'s is.  Written only when given.",
     ),
     f(
         "bodies[].shape.type",
@@ -1108,7 +1108,7 @@ pub const FIELDS: &[Field] = &[
          (an `angle` table's q in rad on the turn, m on the travel), `a` or `b` on a `universal` \
          (its turn about `axis_a` or `axis_b`, rad).  Required there, refused on any other kind \
          (a one-coordinate joint's drive drives its one); no drive is on a `ball` or a `free` \
-         body, whose turn is a rotation vector, not an angle. Written only when given.",
+         body, whose turn is a rotation vector, not an angle.  Written only when given.",
     ),
     f(
         "drives[].angle",
@@ -1405,7 +1405,8 @@ pub const FIELDS: &[Field] = &[
         "number (m)",
         D("none (the viewer's rule sizes it)"),
         &["DISPLAY_LENGTH"],
-        "wrap: its sheave's width along its axis; refused on any other node.  No solver, check or \
+        "wrap: its sheave's width along its axis; refused on any other node.  The viewer draws \
+         the sheave this wide where it draws it (`draw`; rung AN.11).  No solver, check or \
          output reads it (rung AH.3, 1.23.0).",
     ),
     f(
@@ -1413,8 +1414,9 @@ pub const FIELDS: &[Field] = &[
         "number (m)",
         D("none (the viewer's rule sizes it)"),
         &["DISPLAY_LENGTH"],
-        "drum: its barrel's length along its axis; refused on any other node.  No solver, check \
-         or output reads it (rung AH.3, 1.23.0).",
+        "drum: its barrel's length along its axis; refused on any other node.  The viewer draws \
+         the barrel this long where it draws it (`draw`; rung AN.11).  No solver, check or \
+         output reads it (rung AH.3, 1.23.0).",
     ),
     f(
         "cords[].nodes[].color",
@@ -1869,17 +1871,20 @@ pub const FIELDS: &[Field] = &[
         "number (m)",
         D("null"),
         &["DIAMETER"],
-        "Its wire's diameter, > 0.  The design check warns when it is not under half of \
-         `diameter` (no bore left), and with `turns` judges `min_length` against the solid \
-         height.",
+        "Its wire's diameter, > 0.  The solver does not read it.  The viewer draws the coil's \
+         wire this thick (a leaf's blade this thick), and its own size when it is left out (it \
+         says which).  The design check warns when it is not under half of `diameter` (no bore \
+         left), and with `turns` judges `min_length` against the solid height.",
     ),
     f(
         "springs[].turns",
         "number",
         D("null (none given)"),
         &["TURNS"],
-        "Its active coils, > 0 (a fraction is allowed: 7.5).  The design check warns when \
-         `min_length` is under the solid height, (`turns` + the end coils) x `wire_diameter`.",
+        "Its active coils, > 0 (a fraction is allowed: 7.5).  The solver does not read it.  The \
+         viewer draws the coil (or a spiral) with this many turns, and its own count when it is \
+         left out (it says which).  The design check warns when `min_length` is under the solid \
+         height, (`turns` + the end coils) x `wire_diameter`.",
     ),
     f(
         "springs[].color",
@@ -1937,16 +1942,18 @@ pub const FIELDS: &[Field] = &[
         "number (m)",
         D("null (half the coil's diameter)"),
         &["DISPLAY_LENGTH"],
-        "A leaf's width, > 0 (along a joint's axis, or across the line between the ends); its \
-         thickness is `wire_diameter`.  Refused on any other form.  No solver reads it.",
+        "A leaf's width, > 0 (along a joint's axis, or across the line between the ends): the \
+         viewer draws the blade this wide, its thickness `wire_diameter`.  Refused on any other \
+         form.  No solver reads it.",
     ),
     f(
         "springs[].rod",
         "number (m)",
         D("null (0.4 of `diameter`)"),
         &["DIAMETER"],
-        "A strut's or a damper's rod diameter, > 0 and under `diameter` when both are given.  \
-         Refused on any other form.  No solver reads it.",
+        "A strut's or a damper's rod diameter, > 0 and under `diameter` when both are given: the \
+         viewer draws the rod this thick out of its barrel.  Refused on any other form.  No \
+         solver reads it.",
     ),
     // couplings[] (rung U.2, 1.12.0): the reader checks the form (a ratio not 0, a
     // radius > 0, an efficiency in (0, 1]); the sizes are rule 3's, RATIO on the ratio's size
@@ -2028,7 +2035,8 @@ pub const FIELDS: &[Field] = &[
         "number (m)",
         D("none (the viewer's rule sizes it)"),
         &["DISPLAY_LENGTH"],
-        "Its gears' face width along their axes.  No solver, check or output reads it (rung AH.3, \
+        "Its gears' face width along their axes: the viewer draws each gear's two faces this far \
+         apart, joined by lines along its axis.  No solver, check or output reads it (rung AH.3, \
          1.23.0).",
     ),
     f(
@@ -2048,16 +2056,17 @@ pub const FIELDS: &[Field] = &[
         "integer",
         D("none (the viewer's rule sizes it)"),
         &["TEETH"],
-        "`body_b`'s gear's tooth count, as `teeth_a` is `body_a`'s.  No solver or output reads it \
-         (rung AH.3, 1.23.0); the design check reads it only to warn, as `teeth_a`'s row says.",
+        "`body_b`'s gear's tooth count, drawn at it, as `teeth_a` is `body_a`'s.  No solver or \
+         output reads it (rung AH.3, 1.23.0); the design check reads it only to warn, as \
+         `teeth_a`'s row says.",
     ),
     f(
         "couplings[].color",
         "string \"#rrggbb\"",
         D("none (the viewer's rule colours it)"),
         &[],
-        "The colour its gears are drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0). \
-         No solver, check or output reads it.",
+        "The colour its gears are drawn in: a `#` and six hexadecimal digits (rung AH.3, \
+         1.23.0).  No solver, check or output reads it.",
     ),
     // rung AN.8 (2.0.0's item 4): whether the viewer draws it
     f(
@@ -2462,8 +2471,8 @@ pub const FIELDS: &[Field] = &[
         "number (m)",
         D("none (the viewer's rule sizes it)"),
         &["DISPLAY_LENGTH"],
-        "Its glyph's size across its line: a magnet's faces, a damper's or a bumper's barrel.  No \
-         solver, check or output reads it (rung AH.3, 1.23.0).",
+        "The size across its line of the glyph the viewer draws: a magnet's faces, a damper's or \
+         a bumper's barrel.  No solver, check or output reads it (rung AH.3, 1.23.0).",
     ),
     // rung AN.10 (2.0.0's item 4)
     f(
@@ -2772,6 +2781,89 @@ pub fn name_of(path: &str) -> &str {
     path.rfind('.').map_or(path, |i| &path[i + 1..])
 }
 
+/// The display fields (rung AN.14, 2.0.0's item 6): the fields the viewer
+/// draws from and no solver reads, each a path of [`FIELDS`].  The page's
+/// section "What the viewer draws" lists them with the sentences of their
+/// own words that say what is drawn ([`drawn`]), so what a field draws is
+/// written once, in its [`Field::doc`] (the schema's `description` starts
+/// with the same words).  A test holds the list: every path a field, each
+/// field's words saying what is drawn, and every field whose words say no
+/// solver reads it here or in [`NOT_DRAWN`].
+pub const DISPLAY: &[&str] = &[
+    "bodies[].color",
+    "bodies[].shape",
+    "cords[].color",
+    "cords[].width",
+    "cords[].draw",
+    "cords[].nodes[].width",
+    "cords[].nodes[].length",
+    "cords[].nodes[].color",
+    "cords[].nodes[].draw",
+    "joints[].diameter",
+    "joints[].draw",
+    "springs[].diameter",
+    "springs[].wire_diameter",
+    "springs[].turns",
+    "springs[].color",
+    "springs[].draw",
+    "springs[].form",
+    "springs[].length",
+    "springs[].width",
+    "springs[].rod",
+    "couplings[].face_width",
+    "couplings[].teeth_a",
+    "couplings[].teeth_b",
+    "couplings[].color",
+    "couplings[].draw",
+    "couplings[].kind",
+    "couplings[].z",
+    "couplings[].point",
+    "couplings[].length",
+    "pins[].diameter",
+    "pins[].draw",
+    "slots[].diameter",
+    "slots[].length",
+    "slots[].draw",
+    "laws[].draw",
+    "laws[].size",
+    "forces[].size",
+    "forces[].length",
+    "forces[].color",
+    "forces[].draw",
+    "loads[].color",
+    "loads[].draw",
+    "stops[].depth",
+    "stops[].color",
+    "stops[].draw",
+    "contacts[].color",
+    "contacts[].size",
+    "contacts[].draw",
+];
+
+/// The fields whose words say no solver reads them that are not display
+/// fields (rung AN.14), each with why: what reads them is the design check.
+pub const NOT_DRAWN: &[(&str, &str)] = &[(
+    "cords[].min_bend_radius",
+    "the design check's bound on a guide's bend, not drawn",
+)];
+
+/// The sentences of `field`'s words that say what the viewer draws from it
+/// (rung AN.14): each sentence (the words end one with a full stop and two
+/// spaces) that names the viewer or a drawing, in order.  Empty for a field
+/// whose words say neither.
+#[must_use]
+pub fn drawn(field: &Field) -> Vec<&'static str> {
+    field
+        .doc
+        .split(".  ")
+        .map(str::trim)
+        .filter(|s| {
+            let l = s.to_ascii_lowercase();
+            l.contains("viewer") || l.contains("draw")
+        })
+        .collect()
+}
+
 /// The reader's table for a dataclass section, if `section` is one.
 pub(crate) fn table_of(section: &str) -> Option<&'static [normalize::Field]> {
     match section {
@@ -2926,7 +3018,8 @@ pub fn reference(ref_fallback_deg: f64) -> String {
     }
     let _ = writeln!(
         o,
-        "- [Bounds](#bounds)\n- [Rules](#rules)\n- [Meshes](#meshes)\n"
+        "- [What the viewer draws](#what-the-viewer-draws)\n- [Bounds](#bounds)\n- \
+         [Rules](#rules)\n- [Meshes](#meshes)\n"
     );
     for (path, title, intro) in SECTIONS {
         let _ = writeln!(o, "## {title}\n\n{intro}\n");
@@ -2953,6 +3046,37 @@ pub fn reference(ref_fallback_deg: f64) -> String {
         }
         let _ = writeln!(o);
     }
+    // rung AN.14 (2.0.0's item 6): the display fields gathered, each with the sentences of its
+    // own row that say what is drawn, so the fact stays in the row's words (DISPLAY, drawn)
+    let _ = writeln!(
+        o,
+        "## What the viewer draws\n\nThe display fields: what the viewer draws from each, in \
+         the words of its row above (the same words open its `description` in \
+         `scene.schema.json`).  No solver reads any of them, and a run is the same with them \
+         left out.  Where a size is left out the viewer's rule sizes the symbol, and its \
+         pointer's read-out says \"the rule's\"; `viewer.md`, \"What the scene controls\", \
+         gives each kind's default and the View's symbols switch that overrides `draw` for a \
+         session.\n"
+    );
+    let _ = writeln!(o, "| Field | What the viewer draws from it |");
+    let _ = writeln!(o, "|---|---|");
+    for path in DISPLAY {
+        let Some(fld) = FIELDS.iter().find(|f| f.path == *path) else {
+            continue;
+        };
+        let said: Vec<String> = drawn(fld)
+            .iter()
+            .map(|t| {
+                if t.ends_with('.') {
+                    (*t).to_string()
+                } else {
+                    format!("{t}.")
+                }
+            })
+            .collect();
+        let _ = writeln!(o, "| `{path}` | {} |", cell(&said.join("  ")));
+    }
+    let _ = writeln!(o);
     let _ = writeln!(
         o,
         "## Bounds\n\nEach bound is a plausibility limit, not a property of the solver: wide \
@@ -3101,6 +3225,75 @@ mod tests {
     /// The repository's root (two folders above this crate).
     fn repo() -> PathBuf {
         FsPath::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    }
+
+    /// Rung AN.14 (2.0.0's item 6): [`DISPLAY`] is the format's display
+    /// fields.  Each path is a field, named once; each one's words say what
+    /// the viewer draws ([`drawn`] finds a sentence); and every field whose
+    /// words say no solver reads it is a display field or is in
+    /// [`NOT_DRAWN`], so a new field that only draws cannot be left off the
+    /// page's "What the viewer draws", nor one listed whose words stop saying
+    /// what is drawn.
+    #[test]
+    fn the_display_fields_each_say_what_is_drawn() {
+        let mut seen = BTreeSet::new();
+        for path in DISPLAY {
+            assert!(seen.insert(*path), "{path} is in DISPLAY twice");
+            let fld = FIELDS
+                .iter()
+                .find(|f| f.path == *path)
+                .unwrap_or_else(|| panic!("DISPLAY's {path} is no field of FIELDS"));
+            assert!(
+                !drawn(fld).is_empty(),
+                "{path}'s words do not say what the viewer draws from it: {:?}",
+                fld.doc
+            );
+            assert!(
+                !NOT_DRAWN.iter().any(|(p, _)| p == path),
+                "{path} is in DISPLAY and NOT_DRAWN"
+            );
+        }
+        for (path, why) in NOT_DRAWN {
+            assert!(
+                FIELDS.iter().any(|f| f.path == *path),
+                "NOT_DRAWN's {path} is no field"
+            );
+            assert!(!why.is_empty(), "{path}: its reason");
+        }
+        for fld in FIELDS {
+            let l = fld.doc.to_ascii_lowercase();
+            if l.contains("no solver") || l.contains("solver does not read") {
+                assert!(
+                    DISPLAY.contains(&fld.path) || NOT_DRAWN.iter().any(|(p, _)| *p == fld.path),
+                    "{}'s words say no solver reads it: put it in DISPLAY (if the viewer draws \
+                     from it) or NOT_DRAWN (with what reads it)",
+                    fld.path
+                );
+            }
+        }
+        // the page gathers each, in DISPLAY's order, with its own sentences
+        let page = reference(0.0);
+        let at = page
+            .find("\n## What the viewer draws\n")
+            .expect("the page's section");
+        let end = page[at..]
+            .find("\n## Bounds")
+            .map_or(page.len(), |e| at + e);
+        let sec = &page[at..end];
+        let mut last = 0;
+        for path in DISPLAY {
+            let row = format!("| `{path}` | ");
+            let here = sec
+                .find(&row)
+                .unwrap_or_else(|| panic!("the section has no row for {path}"));
+            assert!(here > last, "{path}'s row is out of DISPLAY's order");
+            last = here;
+        }
+        assert_eq!(
+            sec.lines().filter(|l| l.starts_with("| `")).count(),
+            DISPLAY.len(),
+            "a row a display field"
+        );
     }
 
     /// The scene holding every field of the format, from the repository's

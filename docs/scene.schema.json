@@ -282,7 +282,7 @@
             "maxItems": 3
           },
           "pitch": {
-            "description": "A screw's pitch: its travel a turn, > 0 (a lead screw's lead; a multi-start thread's lead, not its thread spacing).  Its turn is 2 pi q / `pitch` for a travel q.  Required on a screw, refused on any other kind. Written only when given. Left out: absent (and not written). Bounds: SCREW_PITCH: a screw's pitch >= 1e-5 and <= 1 m.",
+            "description": "A screw's pitch: its travel a turn, > 0 (a lead screw's lead; a multi-start thread's lead, not its thread spacing).  Its turn is 2 pi q / `pitch` for a travel q.  Required on a screw, refused on any other kind.  Written only when given. Left out: absent (and not written). Bounds: SCREW_PITCH: a screw's pitch >= 1e-5 and <= 1 m.",
             "type": [
               "number",
               "null"
@@ -299,7 +299,7 @@
             ]
           },
           "point": {
-            "description": "A `ball`'s or a `universal`'s point, world frame at the scene's pose (as a hinge's pivot, its `position`, is: with a `parent` it moves with the parent): the centre it turns about.  Required on those kinds, refused on any other. Written only when given. Left out: absent (and not written). Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
+            "description": "A `ball`'s or a `universal`'s point, world frame at the scene's pose (as a hinge's pivot, its `position`, is: with a `parent` it moves with the parent): the centre it turns about.  Required on those kinds, refused on any other.  Written only when given. Left out: absent (and not written). Bounds: LENGTH: a coordinate >= -1000 and <= 1000 m (each component).",
             "type": [
               "array",
               "null"
@@ -818,7 +818,7 @@
             ]
           },
           "color": {
-            "description": "Its colour: a `#` and six hexadecimal digits (rung F.3, 1.7.0).  No solver, check or output reads it.  The viewer draws the body in it as given (rung F.9), and in its kind's colour when it is left out. Written only when given. Left out: absent (and not written).",
+            "description": "Its colour: a `#` and six hexadecimal digits (rung F.3, 1.7.0).  No solver, check or output reads it.  The viewer draws the body in it as given (rung F.9), and in its kind's colour when it is left out.  Written only when given. Left out: absent (and not written).",
             "type": [
               "string",
               "null"
@@ -826,7 +826,7 @@
             "pattern": "^#[0-9a-fA-F]{6}$"
           },
           "shape": {
-            "description": "The solid the viewer draws the body as where it has no mesh: a box or a cylinder (below; rung AH.8, 1.23.0).  No solver or output reads it; the design check reads it only to warn where the body's given inertia is far from the solid's.  Null is not given, as a `color`'s is. Written only when given. Left out: absent (and not written).",
+            "description": "The solid the viewer draws the body as where it has no mesh: a box or a cylinder (below; rung AH.8, 1.23.0).  No solver or output reads it; the design check reads it only to warn where the body's given inertia is far from the solid's.  Null is not given, as a `color`'s is.  Written only when given. Left out: absent (and not written).",
             "title": "bodies[].shape: the solid drawn without a mesh",
             "description": "How the viewer draws a body that has no mesh (rung AH.8, 1.23.0): a `box` with its three sides, or a `cylinder` with its radius and its length along its axis (the shape's own z), in the body's frame, centred on the body's origin or placed by its `offset`.  Sizes are full lengths, as URDF's and SDF's are (not half sizes).  A `sphere` is a later addition.  No solver or output reads it: the body's mass and inertia stay the numbers the scene gives, never derived from it, and the design check only compares them (a WARN where a given inertia's diagonal is more than `SHAPE_INERTIA_FACTOR` times off the solid's of that mass, `model.md`, \"The design check\").  Refused by name: an unknown `type`, a missing side, a field of the other type, a field the shape does not have, null inside it.",
             "type": [
@@ -968,7 +968,7 @@
             ]
           },
           "on": {
-            "description": "The coordinate it drives on a body of two: `turn` or `travel` on a `cylindrical` joint (an `angle` table's q in rad on the turn, m on the travel), `a` or `b` on a `universal` (its turn about `axis_a` or `axis_b`, rad).  Required there, refused on any other kind (a one-coordinate joint's drive drives its one); no drive is on a `ball` or a `free` body, whose turn is a rotation vector, not an angle. Written only when given. Left out: absent (and not written).",
+            "description": "The coordinate it drives on a body of two: `turn` or `travel` on a `cylindrical` joint (an `angle` table's q in rad on the turn, m on the travel), `a` or `b` on a `universal` (its turn about `axis_a` or `axis_b`, rad).  Required there, refused on any other kind (a one-coordinate joint's drive drives its one); no drive is on a `ball` or a `free` body, whose turn is a rotation vector, not an angle.  Written only when given. Left out: absent (and not written).",
             "enum": [
               "turn",
               "travel",
@@ -1359,13 +1359,13 @@
                       "type": "boolean"
                     },
                     "width": {
-                      "description": "wrap: its sheave's width along its axis; refused on any other node.  No solver, check or output reads it (rung AH.3, 1.23.0). Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
+                      "description": "wrap: its sheave's width along its axis; refused on any other node.  The viewer draws the sheave this wide where it draws it (`draw`; rung AN.11).  No solver, check or output reads it (rung AH.3, 1.23.0). Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
                       "type": "number",
                       "minimum": 1e-06,
                       "maximum": 1000.0
                     },
                     "length": {
-                      "description": "drum: its barrel's length along its axis; refused on any other node.  No solver, check or output reads it (rung AH.3, 1.23.0). Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
+                      "description": "drum: its barrel's length along its axis; refused on any other node.  The viewer draws the barrel this long where it draws it (`draw`; rung AN.11).  No solver, check or output reads it (rung AH.3, 1.23.0). Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
                       "type": "number",
                       "minimum": 1e-06,
                       "maximum": 1000.0
@@ -1921,13 +1921,13 @@
                 "maximum": 0.1
               },
               "wire_diameter": {
-                "description": "Its wire's diameter, > 0.  The design check warns when it is not under half of `diameter` (no bore left), and with `turns` judges `min_length` against the solid height. Left out: null. Bounds: DIAMETER: a diameter >= 1e-6 and <= 0.1 m.",
+                "description": "Its wire's diameter, > 0.  The solver does not read it.  The viewer draws the coil's wire this thick (a leaf's blade this thick), and its own size when it is left out (it says which).  The design check warns when it is not under half of `diameter` (no bore left), and with `turns` judges `min_length` against the solid height. Left out: null. Bounds: DIAMETER: a diameter >= 1e-6 and <= 0.1 m.",
                 "type": "number",
                 "minimum": 1e-06,
                 "maximum": 0.1
               },
               "turns": {
-                "description": "Its active coils, > 0 (a fraction is allowed: 7.5).  The design check warns when `min_length` is under the solid height, (`turns` + the end coils) x `wire_diameter`. Left out: null (none given). Bounds: TURNS: turns >= 0 and <= 10000.",
+                "description": "Its active coils, > 0 (a fraction is allowed: 7.5).  The solver does not read it.  The viewer draws the coil (or a spiral) with this many turns, and its own count when it is left out (it says which).  The design check warns when `min_length` is under the solid height, (`turns` + the end coils) x `wire_diameter`. Left out: null (none given). Bounds: TURNS: turns >= 0 and <= 10000.",
                 "type": "number",
                 "minimum": 0.0,
                 "maximum": 10000.0
@@ -1957,13 +1957,13 @@
                 "maximum": 1000.0
               },
               "width": {
-                "description": "A leaf's width, > 0 (along a joint's axis, or across the line between the ends); its thickness is `wire_diameter`.  Refused on any other form.  No solver reads it. Left out: null (half the coil's diameter). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
+                "description": "A leaf's width, > 0 (along a joint's axis, or across the line between the ends): the viewer draws the blade this wide, its thickness `wire_diameter`.  Refused on any other form.  No solver reads it. Left out: null (half the coil's diameter). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
                 "type": "number",
                 "minimum": 1e-06,
                 "maximum": 1000.0
               },
               "rod": {
-                "description": "A strut's or a damper's rod diameter, > 0 and under `diameter` when both are given.  Refused on any other form.  No solver reads it. Left out: null (0.4 of `diameter`). Bounds: DIAMETER: a diameter >= 1e-6 and <= 0.1 m.",
+                "description": "A strut's or a damper's rod diameter, > 0 and under `diameter` when both are given: the viewer draws the rod this thick out of its barrel.  Refused on any other form.  No solver reads it. Left out: null (0.4 of `diameter`). Bounds: DIAMETER: a diameter >= 1e-6 and <= 0.1 m.",
                 "type": "number",
                 "minimum": 1e-06,
                 "maximum": 0.1
@@ -2037,7 +2037,7 @@
                 "maximum": 1.0
               },
               "face_width": {
-                "description": "Its gears' face width along their axes.  No solver, check or output reads it (rung AH.3, 1.23.0). Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
+                "description": "Its gears' face width along their axes: the viewer draws each gear's two faces this far apart, joined by lines along its axis.  No solver, check or output reads it (rung AH.3, 1.23.0). Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
                 "type": "number",
                 "minimum": 1e-06,
                 "maximum": 1000.0
@@ -2049,13 +2049,13 @@
                 "maximum": 10000
               },
               "teeth_b": {
-                "description": "`body_b`'s gear's tooth count, as `teeth_a` is `body_a`'s.  No solver or output reads it (rung AH.3, 1.23.0); the design check reads it only to warn, as `teeth_a`'s row says. Left out: none (the viewer's rule sizes it). Bounds: TEETH: a tooth count >= 1 and <= 10000.",
+                "description": "`body_b`'s gear's tooth count, drawn at it, as `teeth_a` is `body_a`'s.  No solver or output reads it (rung AH.3, 1.23.0); the design check reads it only to warn, as `teeth_a`'s row says. Left out: none (the viewer's rule sizes it). Bounds: TEETH: a tooth count >= 1 and <= 10000.",
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 10000
               },
               "color": {
-                "description": "The colour its gears are drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0). No solver, check or output reads it. Left out: none (the viewer's rule colours it).",
+                "description": "The colour its gears are drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  No solver, check or output reads it. Left out: none (the viewer's rule colours it).",
                 "type": "string",
                 "pattern": "^#[0-9a-fA-F]{6}$"
               },
@@ -2520,7 +2520,7 @@
                 "maximum": 10000000.0
               },
               "size": {
-                "description": "Its glyph's size across its line: a magnet's faces, a damper's or a bumper's barrel.  No solver, check or output reads it (rung AH.3, 1.23.0). Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
+                "description": "The size across its line of the glyph the viewer draws: a magnet's faces, a damper's or a bumper's barrel.  No solver, check or output reads it (rung AH.3, 1.23.0). Left out: none (the viewer's rule sizes it). Bounds: DISPLAY_LENGTH: a display length >= 1e-6 and <= 1000 m.",
                 "type": "number",
                 "minimum": 1e-06,
                 "maximum": 1000.0
@@ -2697,7 +2697,7 @@
       ]
     },
     "contacts": {
-      "description": "Contacts between patches (below). Written only when given. Left out: []. Read as left out: null.",
+      "description": "Contacts between patches (below).  Written only when given. Left out: []. Read as left out: null.",
       "default": [],
       "anyOf": [
         {
