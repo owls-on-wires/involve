@@ -23,21 +23,22 @@
 
 ---
 
-Involve is a physics simulator for verifying a mechanism's design before it is printed or machined. It is built to run inside an agent's loop: the agent writes a scene, runs it, reads the result and changes the design.
+Involve helps agents design mechanical mechanisms by allowing them to simulate designs in a virtual environment. It acts as a "verifier" in an agentic loop, where an agent can form a design, simulate it, read the results and make adjustments accordingly.
 
 ![The Involve viewer on a tendon-driven gripper: the parts list at the left, the 3-D view of two fingers closing on a ball as a crank winds their tendons over a gear pair and a spool, and the run's events on the track below](.github/involve-demo.gif)
 
 | | |
 |---|---|
-| **Models** | Rigid bodies; slides, hinges and lead screws; cords, pulleys and drums; springs; gears and belts; cams, latches and ratchets; contacts and friction; stops; motors. |
-| **Guides from STL** | `involve guides` fits a part's faces, cylinders, bores and edges from its mesh and writes them as scene entries. The geometry is generated, not typed. |
-| **Checks before it runs** | `involve check` judges a scene without running it: the start checks and the design check. A scene that breaks a rule is refused with the field named, the bound and the fix. |
-| **One file in, one file out** | `involve pack` makes a scene and its meshes one `.iscene`; `involve run` writes one `.isim` with every frame, every event and a summary. `involve export` writes any table of it as CSV. |
-| **Proven** | Each mechanism is documented with the cases that prove it: a static equilibrium, a closed-form period, an energy balance. Every section of [docs/model.md](docs/model.md) ends with the test that holds it. |
-| **Stable** | A scene written for an earlier release runs and means the same, or `involve migrate` rewrites it into the current form and says what it changed. A run on x86-64 Linux gives the same bytes every time; the other platforms are held to tolerances. |
-| **VS Code extension** | Opens an `.isim` or `.iscene` in the viewer inside the editor, and validates a `scene.json` against the schema as it is typed. |
-| **Built for agents** | `involve schema` prints the scene format as a JSON Schema, `involve limits` every bound and default, `involve help` every command. The docs ship with every release and every failure has an exit status. |
-| **Built for humans** | `involve view` opens the run in your browser: the parts list, 3-D playback, the cords coloured by tension, every event on a timeline. A tutorial takes you from the smallest scene to a design check. |
+| **Simulate a mechanism from its CAD parts** | STL parts from any CAD program, placed on hinges, slides, lead screws, ball and universal joints, or left free. Motors, angle tables and gravity move them; cords, springs, gears and contacts carry the motion between them. The mechanism runs before anything is printed. |
+| **Find out whether it works** | Does the latch catch, does the gripper close on the ball, does the lever reach its stop, does the motor stall under the load. The run writes the moment a cord runs out or is overloaded, a drum unwinds, a belt slips, a stop is struck, a motor stalls or a gear takes up its backlash, each as an event with its time and its numbers. |
+| **Measure the forces** | The tension in every cord over time, the force each joint carries, the push at every contact and stop, a motor's torque and speed, the friction's work, and an energy balance that says where the input went. Any table exports as CSV with `involve export`. |
+| **Catch design faults before the run** | `involve check --design` judges the scene at rest and over its stroke without stepping it: two parts' meshes interfering, a pin missing its bore, a bumper pressed at rest, a rack set off its pinion, a self-locking worm driven from the wrong side, a mass that does not match its mesh. Each finding names the part, the pose and the fix. |
+| **Take the geometry from the mesh** | `involve guides frame.stl` fits the faces, cylinders, bores and edges a scene needs from the part's mesh and writes them as scene entries. A guide the mesh does not carry is refused by name. Nothing is typed from a drawing. |
+| **Model what a maker prints** | Rigid bodies; hinges, slides, lead screws, ball, cylindrical and universal joints; cords over pulleys, through fairleads and onto drums; helical, torsion, leaf and strut springs; gears, racks, worms, bevels and belts; cams, ratchets and latches as laws between joints; contacts with friction; stops and bumpers; motors, angle tables and velocity drives; magnets and air dampers; chains and closed loops. [docs/mechanisms.md](docs/mechanisms.md) lists each with the case that proves it. |
+| **Watch the run** | `involve view` opens a run in the browser: 3-D playback with every part drawn as its mesh, springs and gears as the parts they are, the cords coloured by tension, every event on a timeline, a plot of any quantity, and a click on a part to read its numbers. Offline, from the one binary. |
+| **Drive it from an agent** | `involve schema` prints the scene format as a JSON Schema, `involve limits` every bound and default. A scene that breaks a rule is refused with the field named, the bound and the fix; every failure has an exit status. `involve pack` makes a scene and its meshes one `.iscene`, `involve run` one `.isim`. The docs ship in the release folder. |
+| **Trust the numbers** | Each mechanism is held to cases with known answers: a static equilibrium, a closed-form period, an energy balance. Every section of [docs/model.md](docs/model.md) ends with the test that proves it. A run on x86-64 Linux gives the same bytes every time; a scene written for an earlier release runs and means the same, or `involve migrate` rewrites it and says what it changed. |
+| **Edit in VS Code** | The extension opens an `.isim` or `.iscene` in the viewer inside the editor and validates a `scene.json` against the schema as it is typed. |
 
 ## Download
 
