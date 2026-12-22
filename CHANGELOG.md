@@ -51,15 +51,94 @@ release up to 1.26.0 is at its tag; the table gives each batch's release:
 | AK | guides from the mesh | 1.25.0 |
 | AL | what a scene costs, measured and bounded | 1.26.0 |
 | AM | the makers' fourth round | 1.27.0 |
+| AN | the format without its history (cited as 2.0.0's items) | 2.0.0 |
 
-## 2.0.0 - draft, not released
+## 2.0.0 - the format without its history (tag `involve-v2.0.0`, 2026-12-22)
 
-A draft, written as the batch goes; the close rewrites it, with the
-format change first.
+The feedback from the first hundred mechanisms another agent built against
+Involve, read against the pages, said where the product broke from the
+owner's picture: a format that carried the retired particle solver's mode
+and fields and a `tendons` section that held the gears, a cord every scene
+had to carry for no reason, a viewer that drew by rule where the scene had
+the real geometry, a design check blind to two parts drawn through each
+other, and pages that taught a scene that runs rather than one that looks
+like the parts. This release answers all four, and with them the
+repository's folders and the release's download.
 
-### The format's version 19: the one rewrite (rung AN.6)
+It breaks every scene written for 1.27.0: the scene format is now the
+format 2.0 (`involve_scene` 19), the input commands refuse every earlier
+version by name, and `involve migrate scene.json` rewrites a scene of any
+earlier version into it (`docs/migrating.md`). Ground rule 2 was suspended
+for this release by the owner's decision (2026-12-19); every other rule
+holds. A release is now one archive per platform with the docs and the
+examples inside (`docs/install.md`).
 
-Every scene in the repository was rewritten by `involve migrate` (rung
+### The format 2.0: what was removed, what was renamed, and `involve migrate`
+
+**What was removed.** The retired particle solver's mode and fields, which
+1.27.0 kept as read and nothing ran (`docs/migrating.md`, "What it drops", is
+generated from `involve migrate`'s own tables):
+
+- `solver.mode`: there is one solver, the one the mode `"tendon"` named.
+- Every particle field of `solver`: `spacing`, `substep`, `iterations`,
+  `contact_margin`, `penetration_target`, `slack_tension`, `damping`,
+  `damping_until`, `theta`, `beta_damping`, `release_margin`,
+  `friction_iterations`, `lay_forces`, `crease`, `wrap`, `lay_settle` and
+  `adaptive`. What `solver` holds now is the step's own: `step`,
+  `newton_tol`, `newton_max`, `route_check`, `route_interval` and
+  `strict`, today's `tendons.settings` merged into it.
+- The top-level `cables[]`, the particle solver's cords.
+- A body's particle fields: `density`, `samples`, `grooves`,
+  `sample_subset`, `sample_margin`, `play`, `joint_point`, `tilt` and
+  `wrap`.
+- The cord a scene had to carry (rung AN.4). `cords` may be empty or
+  absent when the scene has any other element, or only bodies and drives:
+  a driven arm with nothing attached is a scene. `tendon.npz` with no cord
+  writes its cord tables empty, `summary.md` says "no cords", the start
+  checks and the design check skip the cord rows, and the viewer's cord
+  panels show nothing. The ladder cases `cordless_driven_arm` and
+  `cordless_spring_pendulum`, red on 1.27.0 (which refuses a scene with no
+  cord) and green now, and a fuzz seed with no cord hold it. A scene of
+  bodies alone is still refused, by the input commands: nothing to run.
+
+**What was renamed.** The `tendons` wrapper is gone, and the word "tendon"
+left the format and the pages (`tendon.npz` keeps its name: readers of a
+run are not broken). Each list is a top-level section named for what it
+holds; `loads`, `stops` and `contacts` rose beside them (decision 12), and
+`scenario` keeps the run's world:
+
+| Through version 18 | In the format 2.0 |
+|---|---|
+| `tendons.cables` | `cords` |
+| `tendons.joints`, `springs`, `couplings`, `pins`, `slots`, `laws`, `forces` | `joints`, `springs`, `couplings`, `pins`, `slots`, `laws`, `forces` |
+| `tendons.settings` | `solver` |
+| `scenario.loads`, `scenario.stops`, `scenario.contacts` | `loads`, `stops`, `contacts` |
+| `scenario` | `scenario`: `gravity`, `duration`, `output_rate`, `expect`, `taut` |
+
+Every other field keeps its name and its meaning. `docs/scene-format.md`,
+`docs/scene.schema.json` (what `involve schema` prints) and
+`docs/limits.md` are regenerated from the code for the new format
+(rung AN.7); the VS Code client (`clients/vscode/`) validates against the
+new schema. The scene generators under `tests/design/` and `tests/cases/`
+write version 19, so each committed scene is what its script writes.
+
+**`involve migrate SCENE|CONTAINER [-o OUT]`** (rung AN.5) reads a scene of
+any version from 1 to 19 and writes it in the new form, deterministically:
+in place, or to `OUT`; in an `.iscene` or an `.isim` the scene member is
+rewritten and every other member kept byte for byte. It prints what it
+dropped (the particle fields; a stay, a cord whose every node is on a body
+fixed to the world, which pulls nothing; and an `Anchor`-style body, fixed
+to the world with no mesh, shape, guides or mass, that only such a stay
+named), what it moved, and any old `solver` value that differed from the
+`tendons.settings` value the run read. It refuses by name a moving body
+with a mesh and a `density` and no `mass` (the old run refused it, and
+dropping the density would make it weigh nothing). The writer
+(`Scene::to_json`) writes only version 19. Today's reader stays whole as
+`involve_scene::legacy` (decision 9), used by `involve migrate` and by the
+readers of a run's scene. A fuzz target `migrate` has a seed of each old
+version, proving the refusal and the migration.
+
+**The one rewrite** (rung AN.6). Every scene in the repository was rewritten by `involve migrate` (rung
 AN.5's command), and from then on the input commands refuse the earlier
 versions. The rewrite is one commit, `involve: rung AN.6 - every scene of
 the repository rewritten by involve migrate as version 19`, and a second
@@ -98,8 +177,8 @@ whose files are named `scene.display` and which the first pass's list of
   particle solver's fields, the meshes named by their absolute paths, in
   the test's scratch folder); nothing under `reference/` is written.
 - **Kept in the old format on purpose:** `reference/` (decision 9);
-  `tests/fixtures/format/every_field.json` (the format's table names the
-  old layout until AN.7 regenerates it); the scene crate's `scene_v1_*`,
+  `tests/fixtures/format/every_field.json` (the migration's own fixture,
+  every field of the old format, read by `crates/scene/tests/migrate.rs`); the scene crate's `scene_v1_*`,
   `scene_v2_*`, `scene_v3_tendons_null*`, `scene_unicode*` and
   `scene_v_true*` fixtures and their `.written.json` twins (they test the
   old reader the run readers use); `fuzz/corpus/migrate` (a seed of each
@@ -110,8 +189,8 @@ whose files are named `scene.display` and which the first pass's list of
   `fuzz/scenes/every_display` is the scene crate's every-display-field
   scene as `Scene::to_json` writes it (version 19, its stay kept, since
   its display fields are on it). The scene generators under
-  `tests/design/` and `tests/cases/winch_stall/make_meshes.py` speak the
-  old layout and now refuse to run, saying so, until they are ported.
+  `tests/design/` and `tests/cases/winch_stall/make_meshes.py` were ported
+  to write version 19 after the rewrite (rung AN.7).
 
 - **What the rewrite makes visible.** Version 19's reader (rung AN.5)
   holds a scene's top level to the format's fields, so a misspelt
@@ -120,7 +199,7 @@ whose files are named `scene.display` and which the first pass's list of
   `design_check`, or remove it"), where through 1.27.0 check and run noted
   it and ran the scene as written (M.6); `design.rs`'s
   `a_near_miss_at_the_top_is_refused_naming_the_field_meant` holds it, and
-  `docs/scene-format.md` still says the note until AN.7 regenerates it. A
+  `docs/scene-format.md` says so. A
   field the program keeps unread must now be one the format has
   (`files.rs`' record test keeps a `scenario.expect` entry where it kept an
   unknown top-level field). The dropped stays had also hidden two gaps in
@@ -546,9 +625,88 @@ migrated it. The table, one row a scene:
 
 </details>
 
-**The goldens.** No golden scene had a stay, so no golden byte moves:
-`regen-golden --dry-run` on the rewritten tree (`cargo run --release -p
-involve-golden --bin regen-golden -- --dry-run`, run in a clean checkout of the rewritten tree; its scratch paths shown from the checkout's root):
+### The repository's moves
+
+One hand-edited copy of each scene, everything derived from it built
+rather than committed, and folders named for what they are.  No behaviour
+changed and no golden byte moved in these moves (`regen-golden --dry-run`:
+0 of 232 digests, 0 of 32 smoke files).
+
+| Before (1.27.0) | Since 2.0.0 |
+|---|---|
+| `tests/ladders/` | `tests/cases/` ("ladder" stays the word for how a case enters) |
+| `tests/smoke/` (eight runs' outputs, seven scene copies, 3.4 MB of meshes) | `tests/golden/smoke/`: the eight runs' frozen outputs, each run's scene the golden run's of its name; the copies and meshes are gone |
+| `tests/smoke/T1/spring/scene.json` (`docs/examples/10-spring`'s scene in the written form, a second copy) | gone: the smoke run reads `docs/examples/10-spring/scene.json`, staged at its old relative path so its frozen outputs do not move (`involve_testkit::SMOKE_DOCS_SCENES`) |
+| `tests/fit/` | `tests/fixtures/fit/` |
+| `tests/chain/` | `tests/fixtures/chain/` |
+| `tests/format/` | `tests/fixtures/format/` |
+| `tests/scale/` | `tests/fixtures/scale/` |
+| `tests/npz_variants/` | `tests/fixtures/npz_variants/` |
+| `tools/golden/` (the `involve-golden` crate, `regen-golden`) | `crates/golden/` |
+| `vscode/` | `clients/vscode/` |
+| `examples/` (eight packed showcases and `ladders/`, every case packed with its run, 15 MB) | gone: the release folder's `examples/` is built at the release by `tools/pack_examples.sh` from `docs/examples/` and `tests/cases/`, its size cap in the script (an examples asset of its own until rung AN.15b) |
+| `examples/README.md` | `docs/examples.md`, packed as the release folder's `examples/README.md` |
+| `tools/run_examples.sh` | gone, with the folder it wrote |
+| the `.iscene` pack lines in `CONTRIBUTING.md` | gone: one script writes every packed file |
+| | `tests/README.md`: each entry of `tests/`, its reader and its writer, and what T1, T2 and L5 name |
+
+1.27.0's examples asset was the last to carry runs: since 2.0.0 the
+release folder's `examples/` is the worked scenes alone, since a run's
+`summary.md` records its wall time and an archive holding runs could not
+be built twice to the same bytes.  A scene there runs in seconds
+(`docs/examples.md` gives the command).
+
+The fuzz corpus is minimised with `tools/fuzz.sh --cmin` (`fuzz/README.md`,
+"The corpus").  The script runs `cargo fuzz cmin` per target.  Each line of
+Involve's own sources that `cargo fuzz coverage` covered before is still
+covered after: a line the merge lost is put back with one input it
+dropped.  The corpus went from 11,998 files and 25,832,601 bytes (65 MB on
+disk) to 9,811 files and 20,802,672 bytes (53 MB), in two passes.  It had
+been minimised before each earlier commit, so the merge found little to
+drop.  The first pass, every target:
+
+| Target | Files before | Files after | Bytes before | Bytes after | Lines covered before | Lines covered after | Kept |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `api` | 1720 | 984 | 124247 | 78788 | 17701 | 17701 | yes |
+| `container` | 687 | 661 | 4930291 | 4650094 | 2260 | 2260 | yes |
+| `container_parts` | 1475 | 1443 | 334933 | 331674 | 513 | 513 | yes |
+| `events_csv` | 1430 | 1114 | 508535 | 337418 | 307 | 307 | yes |
+| `export_args` | 291 | 289 | 48463 | 48425 | 155 | 155 | yes |
+| `fit` | 6 | 6 | 58504 | 58504 | 2567 | 2567 | yes |
+| `guides` | 15 | 15 | 156890 | 156890 | 5371 | 5371 | yes |
+| `http` | 1730 | 1466 | 1179975 | 775763 | 14900 | 14900 | yes |
+| `ivm1` | 27 | 27 | 4417 | 4417 | 50 | 50 | yes |
+| `limits` | 3 | 3 | 2664 | 2664 | 12 | 12 | yes |
+| `npz` | 1077 | 753 | 8239069 | 5289246 | 2383 | 2383 | yes |
+| `scene_json` | 1664 | 1550 | 7039193 | 6443643 | 5293 | 5293 | yes, 1 dropped input(s) put back for their lines |
+| `scene_mutate` | 1016 | 750 | 50065 | 39725 | 9459 | 9459 | yes |
+| `stl` | 258 | 251 | 405217 | 378374 | 258 | 258 | yes |
+| `viewer_mesh` | 599 | 566 | 2750138 | 2480792 | 1065 | 1065 | yes |
+
+The second pass, the three targets whose roots changed after the first
+(the spring run's scene read from `docs/examples/10-spring`, the `api` and
+`http` roots built before the first input).  libFuzzer's merge is not
+idempotent, so it dropped a few more inputs; the lines are counted on the
+changed sources, so they differ from the first pass's:
+
+| Target | Files before | Files after | Bytes before | Bytes after | Lines covered before | Lines covered after | Kept |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `npz` | 753 | 719 | 5289246 | 5027756 | 2386 | 2386 | yes |
+| `api` | 984 | 960 | 78788 | 78107 | 17718 | 17718 | yes |
+| `http` | 1466 | 1457 | 775763 | 764189 | 14917 | 14917 | yes |
+
+`CONTRIBUTING.md`'s "Layout" and `README.md`'s map of the repository are
+held to the tree by `crates/involve/tests/docs.rs`, and `tests/README.md`
+to the entries of `tests/` by `crates/involve/tests/files.rs`.
+
+### The named golden move
+
+The release's one named change of the frozen outputs is the rewrite of
+every scene by `involve migrate` (rung AN.6). No golden scene had a stay,
+so the rewrite moved no golden byte: `regen-golden --dry-run` on the
+rewritten tree (`cargo run --release -p involve-golden --bin regen-golden
+-- --dry-run`, run in a clean checkout of the rewritten tree; its scratch
+paths shown from the checkout's root):
 
 ```
 regen-golden: rung (none given: a dry run), binary target/release/involve (04a8f563c63f), 58 golden runs in 18.6 s, 8 smoke runs in 0.8 s
@@ -568,7 +726,32 @@ the smoke subset (tests/golden/smoke/, against its committed files)
 dry run: nothing written (the outputs are in out/golden/04a8f563c63f)
 ```
 
-**The budgets.** One budgeted scene lost a stay: the `contact` budget's
+At the close (rung AN.16), after the version's bump to 2.0.0 (the version
+in `trajectory.npz`'s meta is masked by every comparison), on the last
+commit before this section was written (the commits after it touch
+`CHANGELOG.md` alone), its paths shown from the checkout's root:
+
+```
+regen-golden: rung (none given: a dry run), binary target/release/involve (91aadfd7f244), 58 golden runs in 16.7 s, 8 smoke runs in 0.8 s
+cause: (none given: a dry run)
+before: no previous outputs (--before DIR names them); the digests' move alone
+  the digests file's entries that change: 0 of 232 (old binary_commit ed897f57be80, new 91aadfd7f244)
+the smoke subset (tests/golden/smoke/, against its committed files)
+  T1/capstan_180_mu0.3_x1.01   -                        q         0  tension         0  steps 2500, halved 0, Newton 5000
+  T1/drum_p1.2mm               -                        q         0  tension         0  steps 4500, halved 0, Newton 8914
+  T1/faults                    -                        q         0  tension         0  steps 200, halved 0, Newton 401
+  T1/hang_down                 -                        q         0  tension         0  steps 3000, halved 0, Newton 4915
+  T1/spring                    -                        q         0  tension         0  steps 10000, halved 0, Newton 11471
+  T1/stop                      -                        q         0  tension         0  steps 2000, halved 0, Newton 2004
+  T2/r4_broken                 -                        q         0  tension         0  steps 25, halved 0, Newton 42
+  T2/r4_stroke                 -                        q         0  tension         0  steps 2425, halved 0, Newton 7369
+  moved: 0 of 32 files
+dry run: nothing written (the outputs are in out/golden/91aadfd7f244)
+```
+
+### The budgets
+
+One budgeted scene lost a stay: the `contact` budget's
 `tests/cases/contact_coplanar_mixed_mu`, whose bare `dummy` stay and the
 `Frame` only it named were dropped. Its run costs 3.2 % fewer
 instructions, the stay's two nodes no longer in the Newton solve
@@ -620,31 +803,45 @@ reader's work), the limits page's four heaps follow, and the chain's
 heap exponent near its largest size is now fitted as 1.965 (1.967),
 the rows beside the stress row being 1.25.0's.
 
-### What the viewer draws by default, and `draw` (rung AN.8)
+### What the viewer draws by default (rungs AN.8 to AN.11)
 
 The owner's decision 3: no presentation mode, one set of defaults, a
-per-element switch and a session switch per kind. Every element that the
-viewer draws a symbol for reads `draw: true | false` (`cords[]`, a `wrap`
-or `drum` node, a screw's `joints[]` entry, `springs[]`, `couplings[]`,
-`pins[]`, `slots[]`, `laws[]`, `forces[]`, `stops[]`, `contacts[]`),
-refused by name where it is not a boolean or where the element draws
-nothing it could switch (an `end` or `via` node, a joint entry that is not
-a screw's). A scene without it is read and written to the same bytes.
-`/api/nodes` gains `draw=1` (each entry's `draw`, its last field); the
-View gains a Symbols section, one switch per kind ("as the scene says",
-"all drawn", "none drawn"), for the session. The defaults, `docs/viewer.md`
-"What the scene controls" (held to `ui/src/symbols.ts` by a vitest):
+switch on each element and one per kind for the session. A scene made of
+real parts reads as the parts; a symbol that would draw a part the mesh
+already shows is drawn by default only where its body has no mesh or
+shape (decision 11), so a scene of boxes and cords stays legible and a
+scene of meshes is not drawn twice. The defaults, as `docs/viewer.md`'s
+"What the scene controls" gives them (held to `ui/src/symbols.ts` by a
+vitest), one row per element kind:
 
-| Symbol | Default |
-|---|---|
-| a stop's blocks, a wrap's sheave, a drum's barrel, a law's profile, a coupling's pitch circles | drawn only on a body with no mesh or shape |
-| a cord, a spring's coil, a screw's thread, a pin, a slot, a force law's glyph, a contact's mark, a law's follower point | drawn |
+| Element | On a body with a mesh or shape | On a body with neither | Since 1.27.0 |
+|---|---|---|---|
+| a body's mesh or shape | drawn | - | unchanged |
+| a cord's spans | drawn | drawn | `draw` |
+| a wrap's sheave, a drum's barrel | not drawn (drawn with the node's `draw: true`, at its `width` or `length`) | drawn | was drawn only on a body with no mesh |
+| a spring (`springs[]`, a joint spring) | drawn, as its `form` | drawn, as its `form` | `form`: `helical`, `spiral`, `leaf`, `strut`; a damper at stiffness 0 |
+| a screw's thread | drawn | drawn | `draw` |
+| a coupling's pitch circles, rack, worm, bevel cones or belt | not drawn | drawn, as its `kind` | was drawn always, as circles in the body's origin plane |
+| a pin; a slot's line and pin | drawn | drawn | the slot's line is its `length` |
+| a law's profile | not drawn | drawn | was drawn always |
+| a law's follower point | drawn | drawn | its mark's `size` |
+| a force law's glyph | drawn | drawn | a damper's barrel `length`, a mark's `size` |
+| a stop's blocks | not drawn (it still reports its force and is listed) | drawn | was drawn always |
+| a contact's mark | drawn | drawn | its `size` |
+| a load's arrow | drawn | drawn | new |
+| a drive | not drawn (it moves its body) | not drawn | unchanged |
 
-A stop between meshed bodies (`docs/examples/4-lever`, `9-counterweight`,
-`17-latch`, the shipped faults example, `tests/cases/winch_stall`) now
-shows no block by default; it still reports its force and is listed.
+Every element but a body and a drive reads `draw: true | false`, which
+overrides the default for that element; the View's Symbols section has
+one switch per kind ("as the scene says", "all drawn", "none drawn") for
+the page's session, and the view does not move. The data reaches the app
+as new last fields of `/api/nodes` (`draw=1`, `form=1`, `sizes=1`,
+`loads=1`), written into `ui/PROTOCOL.md`, bounded and fuzzed; the 150
+frozen viewer responses hold. A stop between meshed bodies
+(`docs/examples/4-lever`, `9-counterweight`, `17-latch`, the shipped
+faults example, `tests/cases/winch_stall`) now shows no block by default.
 
-### Springs as the real spring (rung AN.9)
+#### Springs as the real spring (rung AN.9)
 
 A `springs[]` entry gains `form`, what the viewer draws it as, and the
 sizes only a form reads; no solver, check or output reads any of them.
@@ -664,7 +861,7 @@ off a leaf, `rod` off a strut or a damper) and bounded by the validator
 | `strut` | a barrel along its axis and a rod | a barrel from the first end and a rod to the second | `diameter`, `rod`, `length` |
 | none, stiffness 0 | a damper: a barrel and a rod | (a point spring's k is > 0) | `diameter`, `rod`, `length` |
 
-### Sizes from the scene (rung AN.10)
+#### Sizes from the scene (rung AN.10)
 
 The sizes the viewer used to invent are the scene's now. Each element
 below gains fields that only the viewer reads; no solver, check or output
@@ -698,7 +895,7 @@ two concentric circles, at the pitch radii the scene gives beside the
 ratio. "What the scene controls" (`docs/viewer.md`) now has one row for
 each coupling kind, 24 rows in all.
 
-### Loads drawn, and sheaves and barrels on meshed bodies (rung AN.11)
+#### Loads drawn, and sheaves and barrels on meshed bodies (rung AN.11)
 
 A load has a drawing: an arrow at its point (the scene's `point`, or its
 body's centre of mass), along its force at the frame shown, its head on the
@@ -730,7 +927,94 @@ kind the format has: a body's mesh or shape and a drive (not drawn: it moves
 its body), each with no switch, and a load's arrow. A vitest holds the
 table to the schema's lists, `friction` and `acknowledged` excepted by name.
 
-### One download, one folder (rung AN.15b)
+### The interference check and its limit (rung AN.12)
+
+A new class of the design check, `interference` (WARN): two bodies'
+meshes passing into each other at rest or at a pose of the stroke the
+check already builds, its row `A|B` naming the two bodies, the pose and
+the overlap's depth in millimetres. A pair that a contact, a stop, a law,
+a pin or a slot names is not judged: those parts are meant to bear on each
+other. It is a WARN, not a REFUSE: the solver reads no mesh but a guide's,
+so the run is a correct scene's run; the picture is what is wrong.
+
+It is pure Rust in `crates/geom` (`interference.rs`): a
+triangle-against-triangle test (Moller's) on the two meshes'
+bounding-volume trees walked together, every distance read against the
+touch tolerance (the scene's `mesh_deflection`, else `design.touch_tol`);
+two faces lying flat on each other with both parts on the same side of
+them (two parts drawn in one place, a block flush in a wall) are found by
+the points either side of the faces' overlap; with no face found, one
+mesh inside the other is found by its vertices. The depth is the largest
+penetration of a vertex of either mesh into the other (`MeshQuery`'s ray
+parity and nearest face).
+
+**Its limit**, written on `docs/model.md`'s "The design check": the depth
+is a vertex's, so two thin walls, or two long faces, passing through each
+other between their vertices are warned with the depth unmeasured, and
+two parts drawn in one place with no vertex inside the other likewise.
+
+Its fixtures (`tests/design/interference/`, held by
+`crates/involve/tests/design.rs`), each row's depth derived from the
+fixture's own dimensions:
+
+| Fixture | Row |
+|---|---|
+| `shaft_through_wall` | WARN `Frame\|Shaft`, at rest, 5.000 mm (half the wall) |
+| `pin_missing_bore` | WARN `Frame\|Pin`, at rest, 2.000 mm (half the boss) |
+| `pin_in_bore` | clean |
+| `shaft_short` | clean |
+| `arm_into_block` | WARN `Frame\|Arm`, at t = 1 s, 10.000 mm |
+| `block_flush_first_on_face`, `block_flush_first_inside` | WARN `Frame\|Block`, at rest, 5.000 mm |
+| `parts_coincident` | WARN `Frame\|Part`, at rest, the depth unmeasured |
+| `trigger_0052` (report 0052's scene 101) | WARN `Frame\|Anchor`, at rest, 0.700 mm |
+| `cordless_0051` (report 0051's scene) | clean: its `Anchor` is clear of the frame |
+
+Its cost (callgrind's instructions of `involve check --json`, before the
+class and after): 1.0000 to 1.0007 of before on the meshed docs examples
+(13-sheath-core, the largest by mesh bytes, 1.0000), 1.105 on report
+0052's six meshes and 1.133 on the fixture whose every face is flush,
+under the goal's bound of twice. Over the repository's scenes the only
+rows outside its fixtures are `tests/design/contact/handover` and
+`handover_tilted` (GitHub #29's meshes, kept as the report gave them),
+warned `Frame|Plate` at rest: the trap plate's end runs into the frame
+shelf's bevel.
+
+**Three rows the check notes itself** (rung AN.13), NOTED, never a WARN
+and never a refusal:
+
+- `law NAME: no point`: "the profile is drawn from the follower's origin;
+  give `point`".
+- `force NAME: point_a` (or `point_b`): the force law's end is outside every
+  mesh of its body, with the distance ("the end is drawn floating off the
+  part"), and the mesh's nearest point as the adjustment.
+- `CORD/touches nothing`: every node of the cord is on a fixed body and
+  outside every mesh (the old stay, where a migrated scene kept one).
+
+### The pages teach the drawn scene (rungs AN.14 and AN.15)
+
+- `docs/building-scenes.md` gains "The scene as the parts": the fixed body
+  is the housing and carries its mesh; a moving part's mesh is the part,
+  its mass and inertia from the mesh (`involve guides` gives them); a
+  spring is the real spring, with the coil formulas for its stiffness
+  from wire, diameter and turns, and its `form`; the symbols sit on the
+  parts' faces; one clean cycle in `duration`; and a checklist before
+  packing. `docs_model.rs`'s
+  `the_scene_as_the_parts_states_only_numbers_its_examples_give` holds
+  every number the section writes to its source.
+- An exemplar, `docs/examples/24-trigger`: report 0052's scene 101's
+  trigger group re-made as a scene whose five meshes are written by
+  `make.py` in its folder (plate outlines extruded with their bores, the
+  firing pin a solid of revolution, the receiver), every body a mesh, the
+  coils at their real sizes, no `Anchor` and no stay, with its
+  `claims.json` (no WARN, no NOTED). The page walks the checklist on it.
+- `docs/scene-format.md` gains "What the viewer draws": each display
+  field's row says what is drawn from it, generated from the field's own
+  description, the same words the schema carries.
+- `docs/mechanisms.md` gains "Where each capability is in the scene", and
+  `README.md`'s flow and `ISSUES.md` read against the new format, every
+  quoted scene a file a test runs.
+
+### One download, one folder (rungs AN.15b and AN.15c)
 
 A release is one archive per platform, named for the platform and not the
 version, so a link to `releases/latest/download/` never goes stale:
@@ -771,79 +1055,37 @@ page's asset names to `tools/pack_release.sh --names` and fails on a
 version number in the section. There is no install script: for one static
 binary the three lines are all it would do.
 
-### The repository's moves
+### Known limits
 
-One hand-edited copy of each scene, everything derived from it built
-rather than committed, and folders named for what they are.  No behaviour
-changed and no golden byte moved in these moves (`regen-golden --dry-run`:
-0 of 232 digests, 0 of 32 smoke files).
+- **The interference check's depth is a vertex's** (its section above):
+  two thin walls or long faces passing through each other between their
+  vertices, and two parts drawn in one place, are warned with the depth
+  unmeasured. A scene driven by a load alone has no stroke for the check
+  to sweep, so its interference rows cover the lay alone
+  (`docs/examples/24-trigger`).
+- **The legacy byte-identity walks** (`crates/scene/tests/looks.rs` and
+  the `*_leave_every_scene_before_them_byte_identical` walks, ground rule
+  2's guards, which this release suspends) still hold that no repository
+  scene gives an element's display field that version 17 introduced: so
+  `docs/examples/24-trigger` gives its stops, contacts and primer no
+  `color`, `depth` or `size`, and the primer is drawn at the rule's size.
+- **The trigger's let-go.** `docs/examples/24-trigger`'s energy walk names
+  the frames from the sear's release to the hammer's strike as a finding
+  (`TRIGGER_LET_GO`, the class of `17-latch`'s `LATCH_LET_GO`): the sear's
+  nose, a point, leaves the hook's border within one step.
+- **The release examples are scenes alone.** A run's `summary.md` records
+  its wall time, so an archive holding runs could not be built twice to
+  the same bytes; a scene of `examples/` runs in seconds.
+- The bounded faults of 1.27.0 (#10, #39, #40) stand as that release's
+  "Known limits" state them.
 
-| Before (1.27.0) | Since 2.0.0 |
-|---|---|
-| `tests/ladders/` | `tests/cases/` ("ladder" stays the word for how a case enters) |
-| `tests/smoke/` (eight runs' outputs, seven scene copies, 3.4 MB of meshes) | `tests/golden/smoke/`: the eight runs' frozen outputs, each run's scene the golden run's of its name; the copies and meshes are gone |
-| `tests/smoke/T1/spring/scene.json` (`docs/examples/10-spring`'s scene in the written form, a second copy) | gone: the smoke run reads `docs/examples/10-spring/scene.json`, staged at its old relative path so its frozen outputs do not move (`involve_testkit::SMOKE_DOCS_SCENES`) |
-| `tests/fit/` | `tests/fixtures/fit/` |
-| `tests/chain/` | `tests/fixtures/chain/` |
-| `tests/format/` | `tests/fixtures/format/` |
-| `tests/scale/` | `tests/fixtures/scale/` |
-| `tests/npz_variants/` | `tests/fixtures/npz_variants/` |
-| `tools/golden/` (the `involve-golden` crate, `regen-golden`) | `crates/golden/` |
-| `vscode/` | `clients/vscode/` |
-| `examples/` (eight packed showcases and `ladders/`, every case packed with its run, 15 MB) | gone: the release's examples asset is built at the release by `tools/pack_examples.sh` from `docs/examples/` and `tests/cases/`, its size cap in the script |
-| `examples/README.md` | `docs/examples.md`, packed as the asset's `README.md` |
-| `tools/run_examples.sh` | gone, with the folder it wrote |
-| the `.iscene` pack lines in `CONTRIBUTING.md` | gone: one script writes every packed file |
-| | `tests/README.md`: each entry of `tests/`, its reader and its writer, and what T1, T2 and L5 name |
+### What waits
 
-1.27.0's examples asset was the last to carry runs: since 2.0.0 the asset
-is the worked scenes alone, since a run's `summary.md` records its wall
-time and an asset holding runs could not be built twice to the same
-bytes.  A scene of the asset runs in seconds (`docs/examples.md` gives
-the command).
-
-The fuzz corpus is minimised with `tools/fuzz.sh --cmin` (`fuzz/README.md`,
-"The corpus").  The script runs `cargo fuzz cmin` per target.  Each line of
-Involve's own sources that `cargo fuzz coverage` covered before is still
-covered after: a line the merge lost is put back with one input it
-dropped.  The corpus went from 11,998 files and 25,832,601 bytes (65 MB on
-disk) to 9,811 files and 20,802,672 bytes (53 MB), in two passes.  It had
-been minimised before each earlier commit, so the merge found little to
-drop.  The first pass, every target:
-
-| Target | Files before | Files after | Bytes before | Bytes after | Lines covered before | Lines covered after | Kept |
-|---|---:|---:|---:|---:|---:|---:|---|
-| `api` | 1720 | 984 | 124247 | 78788 | 17701 | 17701 | yes |
-| `container` | 687 | 661 | 4930291 | 4650094 | 2260 | 2260 | yes |
-| `container_parts` | 1475 | 1443 | 334933 | 331674 | 513 | 513 | yes |
-| `events_csv` | 1430 | 1114 | 508535 | 337418 | 307 | 307 | yes |
-| `export_args` | 291 | 289 | 48463 | 48425 | 155 | 155 | yes |
-| `fit` | 6 | 6 | 58504 | 58504 | 2567 | 2567 | yes |
-| `guides` | 15 | 15 | 156890 | 156890 | 5371 | 5371 | yes |
-| `http` | 1730 | 1466 | 1179975 | 775763 | 14900 | 14900 | yes |
-| `ivm1` | 27 | 27 | 4417 | 4417 | 50 | 50 | yes |
-| `limits` | 3 | 3 | 2664 | 2664 | 12 | 12 | yes |
-| `npz` | 1077 | 753 | 8239069 | 5289246 | 2383 | 2383 | yes |
-| `scene_json` | 1664 | 1550 | 7039193 | 6443643 | 5293 | 5293 | yes, 1 dropped input(s) put back for their lines |
-| `scene_mutate` | 1016 | 750 | 50065 | 39725 | 9459 | 9459 | yes |
-| `stl` | 258 | 251 | 405217 | 378374 | 258 | 258 | yes |
-| `viewer_mesh` | 599 | 566 | 2750138 | 2480792 | 1065 | 1065 | yes |
-
-The second pass, the three targets whose roots changed after the first
-(the spring run's scene read from `docs/examples/10-spring`, the `api` and
-`http` roots built before the first input).  libFuzzer's merge is not
-idempotent, so it dropped a few more inputs; the lines are counted on the
-changed sources, so they differ from the first pass's:
-
-| Target | Files before | Files after | Bytes before | Bytes after | Lines covered before | Lines covered after | Kept |
-|---|---:|---:|---:|---:|---:|---:|---|
-| `npz` | 753 | 719 | 5289246 | 5027756 | 2386 | 2386 | yes |
-| `api` | 984 | 960 | 78788 | 78107 | 17718 | 17718 | yes |
-| `http` | 1466 | 1457 | 775763 | 764189 | 14917 | 14917 | yes |
-
-`CONTRIBUTING.md`'s "Layout" and `README.md`'s map of the repository are
-held to the tree by `crates/involve/tests/docs.rs`, and `tests/README.md`
-to the entries of `tests/` by `crates/involve/tests/files.rs`.
+Held for the next goal: the bounded defects of 1.27.0 (#10, #39, #40),
+reports 0053 and 0054, and 1.27.0's "What waits" list. Nix's package
+(the flake's `packages.default` already builds it) and a container image
+are not in this release, and no install script is written: for one
+static binary the three lines of each platform are all it would do.
 
 ## 1.27.0 - the makers' fourth round (tag `involve-v1.27.0`, 2026-12-19)
 
