@@ -47,7 +47,12 @@
 # per member, sorted as the tar's, dated 1980-01-01 00:00:00 (DOS time, so no time zone
 # enters), made on Unix with the same modes, deflated at level 9, with no
 # extra field and no comment.  So one binary and one tree give the same
-# bytes, on any machine with GNU tar, gzip and Python 3.
+# bytes, on any machine with GNU tar, gzip and Python 3.  The compressed
+# bytes are the compressor's (gzip's, and the zlib Python links for the
+# zip): another version of either can deflate the same members to other
+# bytes, so the archives are compared on one machine (tools/release.sh run
+# twice, rung AN.16) and across machines by their members, unpacked
+# (AN.15b's verifier's note 3).
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TARGETS_ALL="x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu aarch64-apple-darwin x86_64-pc-windows-msvc"
