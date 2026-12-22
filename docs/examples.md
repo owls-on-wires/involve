@@ -14,8 +14,9 @@ documentation and Involve's tests keep, one copy of each:
   enough to solve by hand, packed.
 
 A scene runs in seconds, and its run opens in the viewer (the commands
-below are written for `involve` on the PATH; from inside the release's
-folder `../involve` or `..\involve.exe` runs the one beside them):
+below are written for `involve` on the PATH; from inside the release
+folder's `examples/`, `../involve` or `..\involve.exe` runs the binary
+beside it):
 
 ```
 cd examples
