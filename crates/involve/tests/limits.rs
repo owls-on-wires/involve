@@ -269,19 +269,12 @@ fn every_helps_numbers_are_the_tables() {
             .get("value"))
     };
     let frames = v("run", "max_frames_default");
-    let version = doc
-        .get("version")
-        .and_then(|x| x.get("version"))
-        .and_then(Json::as_str)
-        .unwrap()
-        .to_string();
     // (command, "" the overview; the words its help holds, from the table)
     let held: Vec<(&str, String)> = vec![
         (
             "",
             format!("(default {})", written(v("server", "port_default"))),
         ),
-        ("", format!("involve-{version}-docs.tar.gz")),
         // rung AN.5: the version `involve migrate` writes, the writer's one
         (
             "",

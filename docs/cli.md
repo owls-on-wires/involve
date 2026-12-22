@@ -75,8 +75,8 @@ environment:
   INVOLVE_TELEMETRY   a file: run appends the solver's telemetry to it, one
                       JSON object a line (docs/cli.md, its Environment)
 
-The documentation is the folder docs/ (start with docs/README.md); the
-release ships it as involve-1.27.0-docs.tar.gz.
+The documentation is the folder docs/ beside the binary in the release's
+folder (start with docs/README.md), and the examples are in examples/.
 ```
 
 ## involve run

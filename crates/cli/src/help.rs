@@ -10,11 +10,11 @@
 //! its documentation, nor documentation outlive its flag.
 
 /// The overview: `involve`, `involve --help`, `involve help`.  Its last
-/// two lines name the documentation folder and the release's tarball of it
-/// (rung D.1 of 1.2.1), the tarball's name built from the crate's
-/// version so it cannot go stale (`tools/pack_docs.sh` names it so).
-pub const OVERVIEW: &str = concat!(
-    "\
+/// two lines name the documentation folder and where it is: until rung
+/// AN.15b the release's tarball of it (rung D.1 of 1.2.1), since AN.15b
+/// (2.0.0's item 6b) the folder `docs/` beside the binary in the release's
+/// one folder, with `examples/` (`tools/pack_release.sh` lays it out so).
+pub const OVERVIEW: &str = "\
 Involve: a mechanism simulator for makers.
 
 A scene describes a mechanism - rigid bodies on slides and hinges, cords
@@ -79,12 +79,9 @@ environment:
   INVOLVE_TELEMETRY   a file: run appends the solver's telemetry to it, one
                       JSON object a line (docs/cli.md, its Environment)
 
-The documentation is the folder docs/ (start with docs/README.md); the
-release ships it as involve-",
-    env!("CARGO_PKG_VERSION"),
-    "-docs.tar.gz.
-"
-);
+The documentation is the folder docs/ beside the binary in the release's
+folder (start with docs/README.md), and the examples are in examples/.
+";
 
 /// `involve help run`.
 pub const RUN: &str = "\
@@ -808,22 +805,23 @@ mod tests {
     }
 
     /// The overview ends naming the documentation folder, its first page
-    /// and the release's tarball of it, as `tools/pack_docs.sh` names the
-    /// tarball (rung D.1 of 1.2.1).
+    /// and where the release puts it: beside the binary, with the examples
+    /// (rung AN.15b; from rung D.1 of 1.2.1 to AN.15b it named the docs
+    /// tarball, a separate asset `tools/pack_release.sh` no longer makes).
     #[test]
-    fn the_overview_ends_naming_the_docs_folder_and_its_tarball() {
+    fn the_overview_ends_naming_the_docs_folder_beside_the_binary() {
         let tail: Vec<&str> = OVERVIEW.lines().rev().take(2).collect();
         let tail = format!("{} {}", tail[1], tail[0]);
-        for want in [
-            "docs/".to_string(),
-            "docs/README.md".to_string(),
-            format!("involve-{}-docs.tar.gz", env!("CARGO_PKG_VERSION")),
-        ] {
+        for want in ["docs/", "docs/README.md", "beside the binary", "examples/"] {
             assert!(
-                tail.contains(&want),
+                tail.contains(want),
                 "the overview's last lines {tail:?} do not name {want}"
             );
         }
+        assert!(
+            !OVERVIEW.contains("tar.gz") && !OVERVIEW.contains(".zip"),
+            "the overview names an archive: the docs are a folder beside the binary"
+        );
     }
 
     /// `run`'s and `check`'s help say what the start checks judge: a

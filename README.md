@@ -46,39 +46,33 @@ Involve is a physics simulator for verifying a mechanism's design before it is p
 [![macOS](https://img.shields.io/badge/macOS-Apple_silicon-2ea44f?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/owls-on-wires/involve/releases/latest)
 [![Windows](https://img.shields.io/badge/Windows-x86__64-2ea44f?style=for-the-badge&logoColor=white)](https://github.com/owls-on-wires/involve/releases/latest)
 
-Involve is a single static binary. Each release also carries the documentation (`involve-<version>-docs.tar.gz`) and the examples, each a scene in one file to run and view (`involve-<version>-examples.tar.gz`, its README `docs/examples.md`).
+Involve is a single static binary. Each release is one archive per platform, which unpacks to one folder `involve-<version>/` holding the binary, this README, the documentation as `docs/` and the examples as `examples/`, each a scene in one file to run and view (its README `docs/examples.md`).
 
-**Linux** (x86-64; for arm64 use `aarch64-unknown-linux-gnu`)
+**Linux** (x86-64; for arm64 use `involve-linux-arm64.tar.gz`)
 
 ```sh
-curl -L -O https://github.com/owls-on-wires/involve/releases/latest/download/involve-1.27.0-x86_64-unknown-linux-gnu
-curl -L -O https://github.com/owls-on-wires/involve/releases/latest/download/involve-1.27.0-docs.tar.gz
-chmod +x involve-1.27.0-x86_64-unknown-linux-gnu && mv involve-1.27.0-x86_64-unknown-linux-gnu involve
-tar -xzf involve-1.27.0-docs.tar.gz
-./involve version
+curl -L -O https://github.com/owls-on-wires/involve/releases/latest/download/involve-linux-x86_64.tar.gz
+tar -xzf involve-linux-x86_64.tar.gz
+involve-*/involve version
 ```
 
 **macOS** (Apple silicon)
 
 ```sh
-curl -L -O https://github.com/owls-on-wires/involve/releases/latest/download/involve-1.27.0-aarch64-apple-darwin
-curl -L -O https://github.com/owls-on-wires/involve/releases/latest/download/involve-1.27.0-docs.tar.gz
-chmod +x involve-1.27.0-aarch64-apple-darwin && mv involve-1.27.0-aarch64-apple-darwin involve
-tar -xzf involve-1.27.0-docs.tar.gz
-./involve version
+curl -L -O https://github.com/owls-on-wires/involve/releases/latest/download/involve-macos-arm64.tar.gz
+tar -xzf involve-macos-arm64.tar.gz
+involve-*/involve version
 ```
 
 **Windows** (PowerShell)
 
 ```powershell
-curl.exe -L -O https://github.com/owls-on-wires/involve/releases/latest/download/involve-1.27.0-x86_64-pc-windows-msvc.exe
-curl.exe -L -O https://github.com/owls-on-wires/involve/releases/latest/download/involve-1.27.0-docs.tar.gz
-Move-Item involve-1.27.0-x86_64-pc-windows-msvc.exe involve.exe
-tar -xzf involve-1.27.0-docs.tar.gz
-.\involve.exe version
+curl.exe -L -O https://github.com/owls-on-wires/involve/releases/latest/download/involve-windows-x86_64.zip
+Expand-Archive involve-windows-x86_64.zip .
+& (Resolve-Path .\involve-*\involve.exe) version
 ```
 
-`SHA256SUMS` on the release page covers every file. The x86-64 binaries need a CPU from 2013 or later (AVX2 and FMA); on an older one the binary says so and prints the build command for it.
+`SHA256SUMS` on the release page covers every archive. The x86-64 binaries need a CPU from 2013 or later (AVX2 and FMA); on an older one the binary says so and prints the build command for it.
 
 ## Usage
 
@@ -353,7 +347,7 @@ an agent that needs the whole picture:
 |---|---|
 | `involve help`, `involve help run`, `involve schema`, `involve limits` | the commands, each command's flags, the scene format as a JSON Schema, and every bound |
 | [docs/building-scenes.md](docs/building-scenes.md) | the tutorial, from the smallest scene to a drum and a design check |
-| [docs/examples/](docs/examples/) | the tutorial's scenes, each a folder with its meshes; packed as `involve-<version>-examples.tar.gz` |
+| [docs/examples/](docs/examples/) | the tutorial's scenes, each a folder with its meshes; packed into the release's `examples/` |
 | [docs/scene-format.md](docs/scene-format.md) | the scene file, field by field, with every bound |
 | [docs/mechanisms.md](docs/mechanisms.md) | what Involve models, by mechanism, with the cases that prove it |
 | [docs/cli.md](docs/cli.md) | every command and flag |
