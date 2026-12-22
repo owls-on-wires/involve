@@ -1,5 +1,5 @@
-//! Rung R.5's outputs as the binary writes them, against frozen outputs
-//! (rung C.3: every frozen file the binary's own; the reference set holds
+//! The outputs (since 0.2.0) as the binary writes them, against frozen outputs
+//! (1.4.0: every frozen file the binary's own; the reference set holds
 //! the scenes and the refusals' check/ files, `reference/`, through
 //! `involve-testkit`, skipped in the fast tier):
 //!
@@ -7,39 +7,39 @@
 //!   events.csv equal to the smoke subset's to the byte, summary.md equal
 //!   but for the lines a run cannot repeat (the scene's path, the wall time,
 //!   the CPU seconds);
-//! - every start-check refusal the set holds (since rung V.F of 1.0.0 the
+//! - every start-check refusal the set holds (since 1.0.0 the
 //!   two L5 `lock_shim` runs, `guide_off_mesh`): `involve check --out` and
 //!   `involve run` exit 2 and write the reference's check/events.csv to the
 //!   byte, summary.md equal but for the scene's path;
-//! - rung V.F: every other scene's start checks pass, as the manifest says
+//! - since 1.0.0, every other scene's start checks pass, as the manifest says
 //!   (the mk2 and r4 scenes with one `guide_uncovered` warning), and a run
 //!   without --no-check writes the bytes of one with it, which are the
 //!   golden digests';
 //! - determinism: the same run twice gives the same four files to the byte
 //!   (summary.md as above).
-//! - rung F.6 (1.7.0), in the fast tier: every array tendon.npz holds (the
-//!   output crate's `FIELDS`, `SPRING_FIELDS` and, since rung J.4,
+//! - 1.7.0, in the fast tier: every array tendon.npz holds (the
+//!   output crate's `FIELDS`, `SPRING_FIELDS` and, since 1.9.0,
 //!   `TWIST_FIELDS`) is plotted by the viewer or listed with the reason it
 //!   is not (`ui/src/plotted.ts`).
-//! - rung K.6 (1.10.0), in the fast tier: a runner run's columns
-//!   (`RUNNER_FIELDS`, named by `meta.runners`) are the K.0 §4 laws on the
+//! - 1.10.0, in the fast tier: a runner run's columns
+//!   (`RUNNER_FIELDS`, named by `meta.runners`) are the runner laws (derived at 1.10.0) on the
 //!   columns beside them, and a runner at its track's end is one
 //!   `runner_end` event a spell.
-//! - rung W.3 (1.13.0), in the fast tier: a pin run's column (`PIN_FIELDS`,
+//! - 1.13.0, in the fast tier: a pin run's column (`PIN_FIELDS`,
 //!   `pin_force`, named by `meta.pins`) is the pin's reaction, in the plane
 //!   normal to its axis and the crank-slider's at its dead centre.
-//! - rung W.4 (1.13.0's item 5), in the fast tier: the reactions'
+//! - 1.13.0, in the fast tier: the reactions'
 //!   components (`REACTION_FIELDS`: `pin_reaction` for a run with a pin,
 //!   `slot_reaction` for one with a slot) after every earlier array, named
 //!   by `meta.pins` and `meta.slots` with their normals, `pin_force` their
 //!   sum along them; a loop run without a singular pose writes no
 //!   `loop_singular`, and one driven through a change point writes one.
-//! - rung X.5 (1.14.0's item 5), in the fast tier: a screw run's columns
+//! - 1.14.0, in the fast tier: a screw run's columns
 //!   (`SCREW_FIELDS`, named by `meta.screws`) are its turn and its friction
 //!   row's torque, the lifting torque split as the textbook's, and a joint
 //!   spring run's (`JOINT_SPRING_FIELDS`, `meta.joint_springs`) its law on
 //!   the columns beside them, each pair after the fifteen fields alone.
-//! - rung AC.7 (1.19.0's item 4), in the fast tier: a body of more than one
+//! - 1.19.0, in the fast tier: a body of more than one
 //!   coordinate's adjacent columns of `q`, `v` and `drive`, named by
 //!   `meta.dofs` and `meta.coords`, against the poses and rates trajectory.npz
 //!   draws for each kind; a ball's `q` the `log` of its turn through the
@@ -65,7 +65,7 @@ use std::process::Command;
 use involve_scene::json::{Json, loads};
 
 /// `tests/cases/`, the ladder's cases: the one place this file names the
-/// folder (AN.1's verifier's minor note, fixed at rung AN.2).
+/// folder (since 2.0.0).
 fn cases_dir() -> std::path::PathBuf {
     involve_testkit::repo_root().join("tests/cases")
 }
@@ -76,7 +76,7 @@ fn case_scene(case: &str) -> std::path::PathBuf {
 }
 
 fn reference_root() -> Option<PathBuf> {
-    involve_testkit::reference("the R.5 / V.F output checks")
+    involve_testkit::reference("the output checks against the reference set")
 }
 
 /// A fresh, empty folder for one test's outputs.
@@ -121,7 +121,7 @@ fn bytes(p: &Path) -> Vec<u8> {
 }
 
 /// The faults scene's events and summary are the smoke subset's (its
-/// frozen T1/faults, written by this binary's version; rung C.3).
+/// frozen T1/faults, written by this binary's version; 1.4.0).
 #[test]
 fn faults_events_and_summary_equal_the_reference() {
     let r = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/faults");
@@ -151,7 +151,7 @@ fn faults_events_and_summary_equal_the_reference() {
 
 /// The reference manifest (`tests/reference_manifest.json`, committed):
 /// its `sets` say how each run was made and what its start checks give
-/// (rung V.F's bookkeeping).
+/// (1.0.0's bookkeeping, its `start_checks` lines).
 fn manifest() -> Json {
     let p = involve_testkit::manifest_path();
     let t = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
@@ -193,14 +193,15 @@ fn runs_start_checks(sets: &[(String, Json)], name: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// The start-check refusals the set holds (rung V.F: the two `lock_shim`
+/// The start-check refusals the set holds (since 1.0.0: the two `lock_shim`
 /// runs of L5, whose exporter moves the `collar_top` guides 0.08 - 0.19 mm off
-/// their meshes - refused by construction, the owner's ruling of
-/// 2026-11-11 - their runs made with --no-check): `involve check --out`
+/// their meshes - refused by construction, as decided on 2026-11-11: the
+/// scenes stay as exported and the check refuses them - their runs made
+/// with --no-check): `involve check --out`
 /// and `involve run` without --no-check exit 2 and write the reference's
 /// check/events.csv to the byte, summary.md equal but for the scene's path.
-/// Before V.F the set held 25 refusals (every mk2 and r4 scene, Python's
-/// rule against the declared deflection); the 20 other L5 runs now pass
+/// Before 1.0.0 the set held 25 refusals (every mk2 and r4 scene, the first
+/// engine's rule, judged against the declared deflection); the 20 other L5 runs now pass
 /// ([`start_checks_pass_where_the_manifest_says`]).
 #[test]
 fn refusals_equal_the_reference() {
@@ -219,7 +220,7 @@ fn refusals_equal_the_reference() {
         let r = root.join(name);
         let tag = name.replace('/', "_");
         // the reference scene (versions 1 to 18, never rewritten) given to the binary as its
-        // in-memory migration (rung AN.6, `common::current`)
+        // in-memory migration (2.0.0, `common::current`)
         let scene = common::current(&r.join("scene.json"));
         let want_ev = String::from_utf8(bytes(&r.join("check/events.csv"))).unwrap();
         let want_md = masked(&r.join("check/summary.md"));
@@ -266,7 +267,7 @@ fn refusals_equal_the_reference() {
             !run.join("trajectory.npz").exists(),
             "{name}: a refused run writes no trajectory"
         );
-        // rung AG.2: and DIR/NAME.isim holding the refusal's two files
+        // 1.22.0: and DIR/NAME.isim holding the refusal's two files
         let isim = run.join(format!("{}.isim", involve_container::default_name(&scene)));
         let c = involve_container::Container::open(&isim)
             .unwrap_or_else(|e| panic!("{name}: the refusal's .isim: {e:?}"));
@@ -297,19 +298,24 @@ fn check(scene: &Path) -> (i32, String, String) {
     )
 }
 
-/// Rung V.F: every scene of the set whose start checks the manifest says
+/// Since 1.0.0, every scene of the set whose start checks the manifest says
 /// pass does pass (`involve check` exit 0), the 20 mk2 L5 runs and r4's two
-/// T2 runs among them, which Python's rule refused.  Each of those (and
+/// T2 runs among them, which the first engine's rule refused.  Each of those (and
 /// each refused `lock_shim` run) warns exactly once, `guide_uncovered` on
 /// A's full-turn `top` face: six arcs (the part's three notches under it
 /// and its three cord holes), under a quarter of the patch.
+/// The words the manifest's `start_checks` give the runs whose guides are
+/// judged against their meshes since 1.0.0 (the mk2 and r4 runs, passed or
+/// refused): each of those warns once, every other run not at all.
+const MESH_RULE: &str = "guides judged against the mesh the scene references";
+
 #[test]
 fn start_checks_pass_where_the_manifest_says() {
     let Some(root) = reference_root() else { return };
     let verdicts = start_check_verdicts();
     let (mut passed, mut warned) = (0, 0);
     for (name, sc) in &verdicts {
-        // the binary is given the reference scene's in-memory migration (rung AN.6)
+        // the binary is given the reference scene's in-memory migration (2.0.0)
         let scene = common::current(&root.join(name).join("scene.json"));
         let (code, stdout, stderr) = check(&scene);
         let warns: Vec<&str> = stderr.lines().filter(|l| l.starts_with("WARN ")).collect();
@@ -320,7 +326,7 @@ fn start_checks_pass_where_the_manifest_says() {
         } else {
             assert_eq!(code, 2, "{name}: refused\n{stderr}");
         }
-        if !sc.contains("Involve rung V.F") {
+        if !sc.contains(MESH_RULE) {
             assert!(warns.is_empty(), "{name}: no warning: {warns:?}");
             continue;
         }
@@ -349,12 +355,12 @@ fn start_checks_pass_where_the_manifest_says() {
     );
 }
 
-/// Rung V.F: runs that Python's rule refused now start without
+/// Since 1.0.0, runs that the first engine's rule refused start without
 /// `--no-check`, and passing the checks moves no byte: r4's broken route
 /// (`T2/r4_broken`: its start checks pass, A's top warned, and the run
 /// reports its `route_through_body` as before), r4's stroke and two mk2 L5
 /// runs.  Each writes the bytes the same binary writes with --no-check,
-/// and those are the golden digests' (rung C.3: events.csv, tendon.npz and
+/// and those are the golden digests' (1.4.0: events.csv, tendon.npz and
 /// trajectory.npz by `involve_golden::digest`, each run from
 /// `tests/golden/` by its relative path as the digests are made; summary.md
 /// is held between the two runs, its scene line included).
@@ -423,7 +429,7 @@ fn checked_runs_are_the_unchecked_bytes() {
 fn a_run_repeats_to_the_byte() {
     let Some(root) = reference_root() else { return };
     for name in ["faults", "drum_p1.2mm"] {
-        // the binary is given the reference scene's in-memory migration (rung AN.6)
+        // the binary is given the reference scene's in-memory migration (2.0.0)
         let scene = common::current(&root.join("T1").join(name).join("scene.json"));
         let dirs: Vec<PathBuf> = (0..2)
             .map(|i| scratch(&format!("repeat-{name}-{i}")))
@@ -450,7 +456,7 @@ fn a_run_repeats_to_the_byte() {
     }
 }
 
-/// Rung R.8: several runs side by side (`involve run a b ... --jobs N`, one
+/// 0.2.0: several runs side by side (`involve run a b ... --jobs N`, one
 /// run per thread) write the very bytes each writes alone - the
 /// "parallel == serial bit for bit" phase R's ground rule 5 asks of
 /// parallelism across runs.  Six T.1 scenes on three threads, so threads
@@ -469,7 +475,7 @@ fn side_by_side_runs_are_the_lone_runs_bytes() {
     let scenes: Vec<String> = names
         .iter()
         .map(|n| {
-            // the reference scene's in-memory migration (rung AN.6), in a folder of its name
+            // the reference scene's in-memory migration (2.0.0), in a folder of its name
             common::current(&root.join("T1").join(n).join("scene.json"))
                 .to_str()
                 .unwrap()
@@ -511,7 +517,7 @@ fn side_by_side_runs_are_the_lone_runs_bytes() {
 
 /// `scene` (an L5 reference scene) written into `dir` with its meshes named
 /// by absolute path and `edit` applied to body `body`'s guide `guide`: the
-/// scene's in-memory migration (rung AN.6, `common::current`: version 19,
+/// scene's in-memory migration (2.0.0, `common::current`: version 19,
 /// nothing dropped, its meshes absolute already) edited.
 fn edited_scene(
     scene: &Path,
@@ -560,7 +566,7 @@ fn edited_scene(
     p
 }
 
-/// Rung V.F: a guide moved 0.1 mm off its mesh is refused, on the coarse
+/// Since 1.0.0, a guide moved 0.1 mm off its mesh is refused, on the coarse
 /// `t` meshes the L5 scenes reference (D ~ 8 um there, so the tolerance is
 /// ~17 um, still far under 0.1 mm): A's first `land_bottom` face (normal
 /// -z, an arc of the annulus under A's lands) moved along its normal out
@@ -569,7 +575,7 @@ fn edited_scene(
 /// meets its bore's wall, so it stays on the mesh when the face moves along
 /// its normal: a third of the samples are on, and the coverage rule (3/4)
 /// is what refuses it.  (The fine meshes' case, D the declared
-/// 0.5 um, is `involve-monitors`' deflection test and the rung's record.)
+/// 0.5 um, is `involve-monitors`' deflection test.)
 #[test]
 fn a_guide_moved_off_its_mesh_is_refused() {
     let Some(root) = reference_root() else { return };
@@ -627,7 +633,7 @@ fn a_guide_moved_off_its_mesh_is_refused() {
     }
 }
 
-// ---- rung F.6 (1.7.0): every tendon.npz array has its place in the viewer ----
+// ---- 1.7.0: every tendon.npz array has its place in the viewer ----
 
 /// A `pub const NAME: [&str; N] = [...];` list of `crates/output/src/
 /// tendon.rs`, read from the crate's own source (`involve-output` is not
@@ -679,7 +685,7 @@ fn plotted_table(ts: &str, table: &str) -> Vec<(String, String)> {
 
 /// Test (b) of 1.7.0's peer rule: every array `involve_output::tendon`
 /// writes (`FIELDS`, `SPRING_FIELDS` for a run with a spring and
-/// `TWIST_FIELDS` for one with a twisted segment, rung J.4; the
+/// `TWIST_FIELDS` for one with a twisted segment, 1.9.0; the
 /// same names `docs/outputs.md` lists under tendon.npz) is a quantity the
 /// viewer plots (`ui/src/plotted.ts`, `PLOTTED`) or on its short list of
 /// arrays it does not plot, each with its reason (`NOT_PLOTTED`); and
@@ -692,7 +698,7 @@ fn every_tendon_array_is_plotted_or_listed_with_its_reason() {
         |p: &str| std::fs::read_to_string(root.join(p)).unwrap_or_else(|e| panic!("{p}: {e}"));
     let src = read("crates/output/src/tendon.rs");
     let mut arrays = Vec::new();
-    // rung J.4 (1.9.0): the twisted segments' arrays, which the viewer plots since rung J.7
+    // 1.9.0: the twisted segments' arrays, which the viewer plots
     for list in ["FIELDS", "SPRING_FIELDS", "TWIST_FIELDS"] {
         let (names, n) = output_list(&src, list);
         assert_eq!(names.len(), n, "tendon.rs {list}: {names:?}");
@@ -732,7 +738,7 @@ fn every_tendon_array_is_plotted_or_listed_with_its_reason() {
         .filter(|(_, why)| why.trim().len() < 12)
         .map(|(k, _)| k)
         .collect();
-    // a twisted segment's arrays (rung J.4) are plotted since rung J.7, each as its own
+    // a twisted segment's arrays are plotted since 1.9.0, each as its own
     // quantity (plot.ts `twist_angle`, `twist_length`), the peer rule's output half: the
     // twist is not listed as unplotted again
     let (twists, _) = output_list(&src, "TWIST_FIELDS");
@@ -758,12 +764,12 @@ fn every_tendon_array_is_plotted_or_listed_with_its_reason() {
     );
 }
 
-/// Rung H.2 (1.7.2's item 4): a run the rescue solved steps of says so,
+/// 1.7.2: a run the rescue solved steps of says so,
 /// in summary.md (the steps it solved and how many of those its third pass
 /// did) and in `, N rescued` on its stdout line, both N the count of
 /// `solver.rescue` events with `solved` 1 in that run's telemetry and the
 /// third pass's the count of those with `passes` 3 (none taken from a
-/// literal).  `handover_corner` rescues at its handover (G.3's case for the
+/// literal).  `handover_corner` rescues at its handover (1.7.1's case for the
 /// rescue); it runs in its own child with `INVOLVE_TELEMETRY` naming a file
 /// in the scratch folder, since telemetry is opened once a process.  A run
 /// that never rescues prints neither (`the_rescue_line_is_said_only_when_a_
@@ -799,7 +805,7 @@ fn a_rescued_run_counts_its_rescues_in_summary_and_on_stdout() {
         let v = ev.get("value").unwrap();
         let int = |k: &str| v.get(k).and_then(Json::as_f64).unwrap();
         // the counts are of the steps the rescue solved: an unsolved one at
-        // the halving's floor stops the run, and since rung H.3 an unsolved
+        // the halving's floor stops the run, and since 1.7.2 an unsolved
         // one above it, in an armed run, leaves the step to be halved again
         // and is not counted
         if (int("solved") - 1.0).abs() >= f64::EPSILON {
@@ -835,11 +841,11 @@ fn a_rescued_run_counts_its_rescues_in_summary_and_on_stdout() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-// ---- rung J.4 (1.9.0): a twisted segment's columns and its slack event ----
+// ---- 1.9.0: a twisted segment's columns and its slack event ----
 
 /// The keys of a path named in the old layout (`tendons.cables`,
 /// `tendons.<list>`, `tendons.settings`, `scenario.loads`, `.stops`,
-/// `.contacts`) as a version-19 scene `j` holds the field (rung AN.6: the
+/// `.contacts`) as a version-19 scene `j` holds the field (2.0.0: the
 /// repository's scenes rewritten by `involve migrate`; `cords`, `<list>`,
 /// `solver`, the risen lists at the top level); the keys unchanged for a
 /// scene in the old layout.  A body's index moved where `involve migrate`
@@ -864,7 +870,7 @@ fn now<'k>(j: &Json, path: &[&'k str]) -> Vec<&'k str> {
 }
 
 /// The index in `sc`'s `bodies` of the body named `name`, as a path key.
-/// Rung AN.6: `involve migrate` dropped the cases' stays (a `tie` from
+/// 2.0.0: `involve migrate` dropped the cases' stays (a `tie` from
 /// Frame to an `Anchor`) and the bodies only they named, so a body's index
 /// is read from its name rather than written.
 fn body_index(sc: &Json, name: &str) -> String {
@@ -878,7 +884,7 @@ fn body_index(sc: &Json, name: &str) -> String {
         .to_string()
 }
 
-/// The scene file at `p` as one line (rung AN.6: the repository's scenes
+/// The scene file at `p` as one line (2.0.0: the repository's scenes
 /// are written by version 19's writer, one item a line; the tests' text
 /// edits are made on the compact form, `", "` and `": "` between items).
 fn compact_text(p: &Path) -> String {
@@ -902,7 +908,7 @@ fn number_at(j: &Json, path: &[&str]) -> f64 {
     x.as_f64().unwrap_or_else(|| panic!("{path:?}: a number"))
 }
 
-/// Rung J.4's outputs through the binary, on `twist_stroke` (the ladder's
+/// 1.9.0's outputs through the binary, on `twist_stroke` (the ladder's
 /// sleeve: untwisted by its ring's table while its tip's draws it out,
 /// slack mid-stroke).  tendon.npz ends with `twist_angle` and
 /// `twist_length`, one column each, named `sleeve:0` by `meta.twists`, the
@@ -915,8 +921,8 @@ fn number_at(j: &Json, path: &[&str]) -> f64 {
 /// summary.md lists it as it lists every event; and the row
 /// `docs/outputs.md` shows is this run's, to the byte.
 /// `twist_stroke`'s slack onset in closed form from the scene, and its
-/// first `twist_slack` event's `row` held within one output interval of it (rung J.4,
-/// the owner's ruling: the monitors look only at output frames,
+/// first `twist_slack` event's `row` held within one output interval of it (1.9.0,
+/// decided then: the monitors look only at output frames,
 /// docs/model.md, so the event is frame-resolved; the step is not its
 /// resolution).  Both tables move linearly over the same rows [`t_a`, `t_b`]
 /// (rows 1 and 2), so with s the stroke's share the twist is theta0 + phi1 s
@@ -1062,7 +1068,7 @@ fn a_twisted_run_writes_its_columns_and_one_slack_event_a_spell() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
-// ---- rung K.6 (1.10.0's item 5): a runner's columns and its track-end event ----
+// ---- 1.10.0: a runner's columns and its track-end event ----
 
 /// One npz's float array as (shape, values).
 fn npz_col(z: &mut involve_viewer::npz::Npz, k: &str) -> (Vec<usize>, Vec<f64>) {
@@ -1085,7 +1091,7 @@ fn run_unchecked(scene: &Path, out: &Path) {
     assert_eq!(code, 0, "{stdout}");
 }
 
-/// Rung K.6's columns through the binary, on `sleeve_friction` (four
+/// 1.10.0's columns through the binary, on `sleeve_friction` (four
 /// twisted segments over three runners on a fixed core's guide, the tip
 /// drawn out 2 mm by its table, no runner reaching its track's end).
 /// tendon.npz ends with `twist_angle`, `twist_length` (a column a segment,
@@ -1094,7 +1100,7 @@ fn run_unchecked(scene: &Path, out: &Path) {
 /// the meta's last key.  Every column of the arrays before them is where it
 /// was: the runners are the cord's inner nodes in `s` and `slide`
 /// (`meta.inner_nodes`), each held at its laid material coordinate (slide
-/// 0).  Each runner's columns are the K.0 §4 laws on the columns the run
+/// 0).  Each runner's columns are the runner laws (derived at 1.10.0) on the columns the run
 /// writes beside them, every frame: its place the end's (z = 0 on the
 /// guide) plus its segments' reaches `S_j = sqrt(P_j^2 - (r phi_j)^2)`, its
 /// normal force `T_{k-1} th_{k-1} + T_k th_k` (th = r phi^2 / (2 P)) and its
@@ -1235,9 +1241,9 @@ fn a_runner_run_writes_its_columns_named_by_the_meta() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
-/// Rung K.6's `runner_end` through the binary: `sleeve_friction` with its
+/// 1.10.0's `runner_end` through the binary: `sleeve_friction` with its
 /// guide's track cut short 0.1 mm past the tip-side runner's laid place
-/// (K.3's `a_runner_stops_at_its_tracks_end_and_the_end_carries_the_rest`:
+/// (1.10.0's `a_runner_stops_at_its_tracks_end_and_the_end_carries_the_rest`:
 /// short of the 0.32 mm that runner slides on the open track).  That
 /// runner reaches z1 and stays: events.csv has one `runner_end` row, at the
 /// first frame whose `runner_z` is z1 (within a micrometre's millionth),
@@ -1249,7 +1255,7 @@ fn a_runner_run_writes_its_columns_named_by_the_meta() {
 #[test]
 fn a_runner_at_its_tracks_end_is_one_event_a_spell() {
     let root = involve_testkit::repo_root();
-    // the case's compact text (rung AN.6: the file is written one item a line)
+    // the case's compact text (2.0.0: the file is written one item a line)
     let text = compact_text(&case_scene("sleeve_friction"));
     let sc = loads(&text).unwrap();
     let laid = number_at(&sc, &["tendons", "cables", "0", "nodes", "3", "point", "2"]);
@@ -1308,9 +1314,9 @@ fn a_runner_at_its_tracks_end_is_one_event_a_spell() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
-// ---- rung U.5 (1.12.0's item 4): a coupling's columns and its band event ----
+// ---- 1.12.0: a coupling's columns and its band event ----
 
-/// Rung U.5's columns through the binary, on `coupling_worm` (a motor on a
+/// 1.12.0's columns through the binary, on `coupling_worm` (a motor on a
 /// worm of efficiency 0.4 into a wheel, the wheel's pitch radius a rack to a
 /// 1 kg load: lifting at full duty, then the motor off and the load held
 /// by the worm's lock).  tendon.npz ends with `coupling_force`,
@@ -1438,7 +1444,7 @@ fn a_coupling_run_writes_its_columns_named_by_the_meta() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
-/// Rung U.5's `coupling_band` through the binary: `coupling_backlash` (a
+/// 1.12.0's `coupling_band` through the binary: `coupling_backlash` (a
 /// driven hinge on an angle table through a mesh of backlash 0.05 rad,
 /// forward then back: one reversal) writes one `coupling_band` row, on the
 /// driven body, naming the coupling at the band's upper edge; summary.md
@@ -1476,13 +1482,13 @@ fn a_coupling_band_crossing_is_one_event_row() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
-// ---- rung W.3 (1.13.0's item 5, by the owner's ruling on W.3's first attempt): a pin's column ----
+// ---- 1.13.0: a pin's column ----
 
-/// Rung W.3's column through the binary, on `crank_slider` (a crank turned
+/// 1.13.0's column through the binary, on `crank_slider` (a crank turned
 /// two turns at the steady rate omega by its angle table, a rod on its end
 /// pinned to a slider on a frictionless line through the crank's axis).
 /// tendon.npz ends with `pin_force` (the output crate's `PIN_FIELDS`), F x 3,
-/// after `energy` and nothing else, then (rung W.4) `pin_reaction` alone of
+/// after `energy` and nothing else, then (1.13.0) `pin_reaction` alone of
 /// `REACTION_FIELDS` (the run has a pin and no slot), its triple named
 /// `rod_slider` by `meta.pins`, the meta's last key, and the page that
 /// documents tendon.npz lists them.  The column against what the run holds
@@ -1501,12 +1507,12 @@ fn a_coupling_band_crossing_is_one_event_row() {
 ///   h (the ladder's `CrankSlider` holds the order itself; x''' is 0 at the
 ///   dead centre, so the error there is smaller still).
 ///
-/// And (rung W.4) the reactions' components: `pin_reaction` F x 2, the
+/// And (1.13.0) the reactions' components: `pin_reaction` F x 2, the
 /// meta's entry's two `normals` unit, normal to each other and to the
 /// pin's axis, and `pin_force` their sum along them at every frame, to
 /// rounding (4 eps of the force's size); events.csv has no `loop_singular`
 /// (the crank-slider's least scaled sigma over its turn is 178 times its
-/// bound, W.0-derive's section 9).
+/// bound, as derived at 1.13.0).
 #[test]
 #[expect(
     clippy::many_single_char_names,
@@ -1514,7 +1520,7 @@ fn a_coupling_band_crossing_is_one_event_row() {
 )]
 #[expect(
     clippy::too_many_lines,
-    reason = "one run read in the order its doc states: W.3's column, then W.4's reactions beside it"
+    reason = "one run read in the order its doc states: the pin's column, then its reactions beside it"
 )]
 fn a_pin_run_writes_its_column_named_by_the_meta() {
     let root = involve_testkit::repo_root();
@@ -1549,11 +1555,11 @@ fn a_pin_run_writes_its_column_named_by_the_meta() {
     let (reactions, _) = output_list(&src, "REACTION_FIELDS");
     let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
     let files = z.files();
-    // (rung AA.3) the crank-slider is a chain: its joints' reactions after every other array,
+    // (1.17.0) the crank-slider is a chain: its joints' reactions after every other array,
     // named by the meta's last key, and the arrays before them where they were
     let files = joint_reactions_last(&src, &files);
     let n = files.len();
-    // W.3's arrays where they were (no array moves), then the pin's reaction alone
+    // 1.13.0's arrays where they were (no array moves), then the pin's reaction alone
     assert_eq!(files[n - 1], reactions[0], "{files:?}");
     assert_eq!(files[n - 1 - count..n - 1], fields[..], "{files:?}");
     assert_eq!(
@@ -1610,7 +1616,7 @@ fn a_pin_run_writes_its_column_named_by_the_meta() {
         t[nf - 1]
     );
     assert!((along - want).abs() <= tol, "{along} against {want}");
-    // rung W.4: the normals an orthonormal pair across the axis, and the force their components'
+    // 1.13.0: the normals an orthonormal pair across the axis, and the force their components'
     // sum along them
     for (j, a) in normals.iter().enumerate() {
         assert!((dot(a, a) - 1.0).abs() <= 4.0 * f64::EPSILON, "{a:?}");
@@ -1630,7 +1636,7 @@ fn a_pin_run_writes_its_column_named_by_the_meta() {
 }
 
 /// The `normals` of the meta's `key` (`pins` or `slots`) entry `name`
-/// (rung W.4): each a world direction, at the scene's pose.
+/// (1.13.0): each a world direction, at the scene's pose.
 fn loop_entry(meta: &Json, key: &str, name: &str) -> Vec<Vec<f64>> {
     let Some(Json::Array(entries)) = meta.get(key) else {
         panic!("meta has no {key}: {meta:?}")
@@ -1671,7 +1677,7 @@ fn sum_along(f: &[f64], rc: &[f64], normals: &[Vec<f64>], width: usize) -> f64 {
         .fold(0.0_f64, f64::max)
 }
 
-/// Rung W.4's `slot_reaction` through the binary: `crank_slider` with its
+/// 1.13.0's `slot_reaction` through the binary: `crank_slider` with its
 /// pin made a slot (the slider's point held on the rod's line through the
 /// rod's end, the slot's line along the rod), run a quarter of its stroke.
 /// tendon.npz ends with `pin_force` then `slot_reaction` alone (no pin, so
@@ -1683,7 +1689,7 @@ fn sum_along(f: &[f64], rc: &[f64], normals: &[Vec<f64>], width: usize) -> f64 {
 #[test]
 fn a_slot_run_writes_its_reaction_named_by_the_meta() {
     let root = involve_testkit::repo_root();
-    // the case's compact text (rung AN.6: the file is written one item a line, the pins at
+    // the case's compact text (2.0.0: the file is written one item a line, the pins at
     // the top level)
     let text = compact_text(&case_scene("crank_slider"));
     let sc = loads(&text).unwrap();
@@ -1760,7 +1766,7 @@ fn a_slot_run_writes_its_reaction_named_by_the_meta() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
-/// Rung W.4's `loop_singular` through the binary: the `parallelogram`
+/// 1.13.0's `loop_singular` through the binary: the `parallelogram`
 /// ladder case with its crank turned at a steady 2 rad/s for a second,
 /// through the flat pose at a quarter turn where its branch and the
 /// antiparallelogram's meet (a change point): events.csv has one
@@ -1772,7 +1778,7 @@ fn a_slot_run_writes_its_reaction_named_by_the_meta() {
 fn a_change_point_is_one_loop_singular_row() {
     const TABLE: &str = r#""angle": [[0, 0], [1, -0.7853981633974483], [2, 0.39269908169872414], [3, 0.7853981633974483]]"#;
     let root = involve_testkit::repo_root();
-    // the case's compact text (rung AN.6: the file is written one item a line)
+    // the case's compact text (2.0.0: the file is written one item a line)
     let text = compact_text(&case_scene("parallelogram"));
     assert!(text.contains(TABLE) && text.contains(r#""duration": 3,"#));
     let text = text
@@ -1809,7 +1815,7 @@ fn a_change_point_is_one_loop_singular_row() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
-/// Rung AI.8 (the owner's ruling 3 on its second attempt, "no silent fallbacks"): a coplanar
+/// 1.24.0 ("no silent fallbacks"): a coplanar
 /// patch's steps solved again are said in summary.md and on stdout, not only in telemetry.
 ///
 /// - `contact_coplanar_handover` (#29's can, handed from a shelf to a coplanar plate): its
@@ -1887,7 +1893,7 @@ fn a_patchs_solves_again_are_said_in_the_summary_and_on_stdout() {
     }
 }
 
-/// Rung AI.9 (the owner's ruling Q5 (a): the record says how often each path was taken): a
+/// 1.24.0 (how often each path was taken is said, not only counted): a
 /// loaded point let go at its face's border is said in summary.md and on stdout, beside the
 /// split that located it.
 ///
@@ -1967,20 +1973,20 @@ fn a_point_let_go_at_its_border_is_said_in_the_summary_and_on_stdout() {
     }
 }
 
-/// Rung AI.4 (1.24.0's item 2, "counted, shown, never silent") through the binary: a run with
+/// 1.24.0 ("counted, shown, never silent") through the binary: a run with
 /// regularized steps says them in four places, and a run without writes none of them.
 ///
-/// - `soft_cup` (GitHub #21's cup, AI.2's ladder case): summary.md's lines after the
+/// - `soft_cup` (GitHub #21's cup, 1.24.0's ladder case): summary.md's lines after the
 ///   rescue's place, `N steps solved with friction regularized at v_t = SOFT_CREEP / T m/s`
-///   (T the scene's duration) with (rung AM.13) the first step's end and the rigid attempt's
+///   (T the scene's duration) with (1.27.0) the first step's end and the rigid attempt's
 ///   worst row, the largest creep with its row, within the bound `soft_creep` (`involve
-///   limits`), and (AM.13) a line per softened row with no more steps than the run's;
+///   limits`), and (1.27.0) a line per softened row with no more steps than the run's;
 ///   stdout's `, N regularized` with the same N; one `friction_regularized` row in
 ///   events.csv, in time order, naming the contact friction row it softened, its `v_t` the
-///   summary's and (AM.13) the summary's rigid worst row, at the summary's first step's end,
+///   summary's and (1.27.0) the summary's rigid worst row, at the summary's first step's end,
 ///   and summary.md lists it; the row `docs/outputs.md` shows is this run's, to the byte.
 /// - `soft_dead_point` (#22's dead point) was the second run, the same lines on a contact's
-///   friction on a loop, until rung AI.7: the determined-row rule settles its dead point
+///   friction on a loop, until 1.24.0: the determined-row rule settles its dead point
 ///   rigidly (`dead_point_rub`, no regularized step), so `soft_cup` is the run this reads.
 /// - the `parallelogram` ladder case (no regularized step): none of the lines, no
 ///   `regularized` on stdout and no `friction_regularized` row.
@@ -2031,7 +2037,7 @@ fn a_regularized_run_counts_shows_and_names_its_softened_row() {
         let n: usize = notes[at].split(' ').next().unwrap().parse().unwrap();
         println!("{case}: {}\n{case}: {}", notes[at], notes[at + 1]);
         assert!(n > 0);
-        // the count, then (rung AM.13, GitHub #41) the first step's end and the rigid attempt's
+        // the count, then (1.27.0, GitHub #41) the first step's end and the rigid attempt's
         // worst row there, the time the event's
         let (count, first) = notes[at].split_once("; the first at t = ").unwrap();
         assert_eq!(
@@ -2050,7 +2056,7 @@ fn a_regularized_run_counts_shows_and_names_its_softened_row() {
             .unwrap_or_else(|| panic!("{case}: {}", notes[at]));
         let t1: f64 = t1.parse().unwrap();
         let (rigid_kind, rigid_element) = rigid.split_once(" row of ").unwrap();
-        // (rung AM.13) one line per softened row, after the creep's (no creep past the bound
+        // (1.27.0) one line per softened row, after the creep's (no creep past the bound
         // here), each with its steps, no more than the run's, and its slip and creep
         let books: Vec<&str> = notes[at + 2..]
             .iter()
@@ -2120,7 +2126,7 @@ fn a_regularized_run_counts_shows_and_names_its_softened_row() {
             "{}",
             rows[0]
         );
-        // its v_t, then (rung AM.13) the rigid attempt's worst row, the summary's, in words
+        // its v_t, then (1.27.0) the rigid attempt's worst row, the summary's, in words
         // joined by `_`, at the summary's first step's end
         let word = |s: &str| s.replace('"', "").replace(' ', "_");
         assert!(
@@ -2168,9 +2174,9 @@ fn a_regularized_run_counts_shows_and_names_its_softened_row() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
-/// The `screw_contact_heavy` case's scene (its compact text, rung AN.6) with its screw
+/// The `screw_contact_heavy` case's scene (its compact text, 2.0.0) with its screw
 /// lowering the ram (the duty -1 from 0.06 s), at the step `h` (version 19's `solver`, which
-/// the case leaves out), to 0.08 s (rung AM.10, attempt 5).
+/// the case leaves out), to 0.08 s (1.27.0).
 fn lowered_at(text: &str, h: f64) -> String {
     assert!(!text.contains("\"solver\""), "the case sets no step");
     let lowered = text
@@ -2188,9 +2194,9 @@ fn lowered_at(text: &str, h: f64) -> String {
 }
 
 /// A scene with a fixed body Far a metre above the screw's tip and a contact `spare` from the
-/// tip to Far's face listed before `lift` (rung AM.10, attempt 6: attempt 5's verifier's defect
-/// 1): it never closes (the screw lowers away from it), and a lagged push's line and row name
-/// `lift`, the contact pushing the screw, where attempt 5 named `spare`.
+/// tip to Far's face listed before `lift` (1.27.0): it never closes (the screw lowers away
+/// from it), and a lagged push's line and row name `lift`, the contact pushing the screw,
+/// where a first version of the line named `spare`, the first contact listed.
 fn with_spare(scene: &str) -> String {
     let spared = scene
         .replacen(
@@ -2211,8 +2217,8 @@ fn with_spare(scene: &str) -> String {
     spared
 }
 
-/// Rung AM.10, attempt 5 (attempt 4's verifier's defect 1: the floor's lagged push said on
-/// stdout and in telemetry only) through the binary: the `screw_contact_heavy` ladder case
+/// 1.27.0 (the floor's lagged push had been said on stdout and in telemetry only) through
+/// the binary: the `screw_contact_heavy` ladder case
 /// with its screw lowering the 50 kg ram (the duty -1 from 0.06 s, as the solver's
 /// `lowering` test reverses it), past its thread's Painleve bound with the ram's mass in it,
 /// at the scene's step over 8 to 0.08 s, where the halving floor's last try solves steps on
@@ -2221,7 +2227,7 @@ fn with_spare(scene: &str) -> String {
 /// summary.md's line with the same N and the first step's screw and contact, and one
 /// `push_lagged` row in events.csv, in time order, on the screw, naming the contact and the
 /// step, which summary.md's event list counts.  The case as it is (raising, at its own step)
-/// takes no such step: none of it.  Attempt 6: the same lowered with an open contact listed
+/// takes no such step: none of it.  And the same lowered with an open contact listed
 /// before `lift` (`with_spare`) names `lift`.
 #[test]
 fn a_run_on_a_threads_push_of_the_step_before_says_it_in_summary_and_events() {
@@ -2332,7 +2338,7 @@ fn a_run_on_a_threads_push_of_the_step_before_says_it_in_summary_and_events() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
-/// Rung W.4, attempt 4 (its verifier's defect 1) through the binary: the
+/// 1.13.0, through the binary: the
 /// `toggle_clamp` ladder case with its jaw driven past the straight pose
 /// (two links of length l from the hinge at the origin, the jaw laid at x0:
 /// straight at 2 l - x0, read from the scene) in a second, at an output
@@ -2343,7 +2349,7 @@ fn a_run_on_a_threads_push_of_the_step_before_says_it_in_summary_and_events() {
 /// 1000, whose frame on the spell's own step (t = 0.869 s) is written
 /// before the step fails (at 0.8696 s), so one row comes through the
 /// closing call and the other through the frame's path: the spell is the
-/// step's, not the frame's.  (Rung W.9, W.4's verifier's minor note 4: at
+/// step's, not the frame's.  (Found at 1.13.0: at
 /// 400 the run failed before its 0.870 s frame, so both rows came through
 /// the closing call; the summary's frame count now holds the fine run to
 /// the frame path.)
@@ -2354,7 +2360,7 @@ fn a_spell_found_after_the_last_frame_is_written_when_the_run_fails() {
     const FINE: u32 = 1000;
     // how far past the straight pose the table drives the jaw, a share of its travel there
     const PAST: f64 = 1.15;
-    // the case's compact text (rung AN.6: the file is written one item a line)
+    // the case's compact text (2.0.0: the file is written one item a line)
     let text = compact_text(&case_scene("toggle_clamp"));
     assert!(
         text.contains(TABLE)
@@ -2436,11 +2442,11 @@ fn a_spell_found_after_the_last_frame_is_written_when_the_run_fails() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
-/// Rung X.5: the run of the ladder case `case` (into a scratch folder,
+/// 1.14.0: the run of the ladder case `case` (into a scratch folder,
 /// `out`), its tendon.npz's members held to the fifteen fields untouched
 /// and then `pair` (the output crate's list of that name) alone, its meta's
 /// last key `key`, naming `names`, and neither `springs` nor `other` in it
-/// (the owner's ruling 8 (a): a joint spring's arrays are its own); the
+/// (decided at 1.14.0: a joint spring's arrays are its own); the
 /// pair is listed by `docs/outputs.md`.  The scene's JSON and the open
 /// file.
 fn x5_columns(
@@ -2477,7 +2483,7 @@ fn x5_columns(
         panic!("{meta:?}")
     };
     assert_eq!(kv.last().map(|x| x.0.as_str()), Some(key), "{case}");
-    // each entry its name, or (rung AD.5's `meta.forces`, as `meta.pins`) an object whose
+    // each entry its name, or (1.20.0's `meta.forces`, as `meta.pins`) an object whose
     // `name` it is
     let Some(Json::Array(entries)) = meta.get(key) else {
         panic!("{case}: meta has no list {key}: {meta:?}")
@@ -2498,7 +2504,7 @@ fn x5_columns(
     (sc, z)
 }
 
-/// Rung X.5's screw columns through the binary, on the ladder's
+/// 1.14.0's screw columns through the binary, on the ladder's
 /// `screw_lift` (a motor lifting a 2 kg nut through a right-hand thread of
 /// p 2 mm on r 4 mm, mu 0.2): the fifteen fields untouched, then
 /// `screw_turn` and `screw_torque`, named by the meta's last key, `screws`
@@ -2585,7 +2591,7 @@ fn a_screw_run_writes_its_turn_and_friction_torque_named_by_the_meta() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
-/// A chained run's tendon.npz members (rung AA.3): its last two the joints'
+/// A chained run's tendon.npz members (1.17.0): its last two the joints'
 /// reactions, `JOINT_REACTION_FIELDS` in order, and the meta's last key
 /// `reactions` (held where the meta is read); the members before them,
 /// which the run wrote as before.
@@ -2597,7 +2603,7 @@ fn joint_reactions_last(src: &str, files: &[String]) -> Vec<String> {
     files[..n - count].to_vec()
 }
 
-/// Rung X.5's joint spring columns through the binary, on the ladder's
+/// 1.14.0's joint spring columns through the binary, on the ladder's
 /// `torsion_lid` (a lid on a damped torsion spring, rest 1.2 rad): the
 /// fifteen fields untouched, then `joint_spring_moment` and
 /// `joint_spring_q`, named by the meta's last key, `joint_springs`
@@ -2657,9 +2663,9 @@ fn a_joint_spring_run_writes_its_moment_and_coordinate_named_by_the_meta() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
-// ---- rung Y.6 (goal-v1.15.0's item 4): a contact's columns and its events ----
+// ---- 1.15.0: a contact's columns and its events ----
 
-/// Rung Y.6's columns and events through the binary, on the ladder's
+/// 1.15.0's columns and events through the binary, on the ladder's
 /// `contact_pin_slot` (a driver's pin in a follower's bore, its clearance
 /// 0.5 mm, the driver turned on an angle table that reverses at 0.5 s,
 /// the follower held by a drag): the fifteen fields untouched, then
@@ -2669,7 +2675,7 @@ fn a_joint_spring_run_writes_its_moment_and_coordinate_named_by_the_meta() {
 /// The columns against the law: the normal force never negative and 0 at
 /// frame 0, the gap held within a nanometre wherever the force is above
 /// zero (the row holds it to `GAP_HOLD`), and the friction zero at every
-/// frame (the pin's two friction rows are null rows, Y.4: neither slide
+/// frame (the pin's two friction rows are null rows, 1.15.0: neither slide
 /// moves along them).  events.csv holds `contact_close`, `contact_open`,
 /// `contact_close` (the pin on the forward wall, let go at the reversal,
 /// across the dead travel 2 (R - r) onto the other), on the driver, each
@@ -2754,7 +2760,7 @@ fn a_contact_run_writes_its_columns_and_its_close_and_open_rows() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
-/// Rung Y.6's `contact_past` through the binary, on the design check's
+/// 1.15.0's `contact_past` through the binary, on the design check's
 /// `tests/design/contact/past` (a collar's point on a land, 1.5 um past it
 /// at the scene's pose, which the check refuses and a run not enforcing it
 /// starts): one row at time 0 with its gap, on the collar's body (`body_a`),
@@ -2793,9 +2799,9 @@ fn a_contact_past_at_the_start_is_one_contact_past_row() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
-// ---- rung Z.3 (goal-v1.16.0's item 1): a law's force and reaction ----
+// ---- 1.16.0: a law's force and reaction ----
 
-/// Rung Z.3's columns through the binary, on the ladder's `ratchet_hold`
+/// 1.16.0's columns through the binary, on the ladder's `ratchet_hold`
 /// (two wheels each loaded back into a pawl's tooth, one under the
 /// holding moment and one over it): the fifteen fields untouched, then
 /// `law_force` and `law_reaction` (F x 2, the output crate's `LAW_FIELDS`),
@@ -2808,14 +2814,14 @@ fn a_contact_past_at_the_start_is_one_contact_past_row() {
 /// two rows share it); and the holding wheel's reaction at the end is its
 /// load's moment, which `ladders.rs` holds to the closed form.
 ///
-/// Rung Z.4: `law_gap`, `law_opens` and `law_closes` after them (F x 2
+/// 1.16.0: `law_gap`, `law_opens` and `law_closes` after them (F x 2
 /// each): wherever a pawl is pressed (its force above zero) its gap is held
 /// within `solver.gap_hold`; the counts are whole, never fall, and each
 /// law's closes trail its opens by none or one (both pawls seated at the
 /// lay, so a spell starts with an open); and the slipping pawl, which
 /// rides over its tooth and lands at the next foot, opens and closes.
 ///
-/// Rung Z.5: the laws are frictionless (no `mu`, and the friction table
+/// 1.16.0: the laws are frictionless (no `mu`, and the friction table
 /// none), so the run writes no `law_friction` (`x5_columns` holds the
 /// arrays to `LAW_FIELDS` alone).
 #[test]
@@ -2895,7 +2901,7 @@ fn a_law_run_writes_its_force_and_reaction_named_by_the_meta() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
-// ---- rung Z.5 (goal-v1.16.0's item 4): a law's events, and its friction where it has a mu ----
+// ---- 1.16.0: a law's events, and its friction where it has a mu ----
 
 /// The frame a time at a frame of `rate` frames a second is (a small whole
 /// number).
@@ -2916,7 +2922,7 @@ fn row_value<'a>(row: &'a str, key: &str) -> Option<&'a str> {
         .find_map(|kv| kv.strip_prefix(key)?.strip_prefix('='))
 }
 
-/// A law case's run (rung Z.5): tendon.npz's arrays are the fifteen fields
+/// A law case's run (1.16.0): tendon.npz's arrays are the fifteen fields
 /// then each of `lists` (`crates/output/src/tendon.rs`'s, in order), each
 /// array named under docs/outputs.md's tendon.npz, and `meta.laws` its
 /// laws' names, the meta's last key.
@@ -2961,7 +2967,7 @@ fn law_columns(
     (sc, z)
 }
 
-/// Rung Z.5's `law_open` and `law_close` through the binary, on the
+/// 1.16.0's `law_open` and `law_close` through the binary, on the
 /// ladder's `cam_liftoff` (two cams on one table at `(1 -+ eps) omega*`,
 /// each with its spring-returned follower): tendon.npz's arrays are the
 /// fifteen fields and `LAW_FIELDS` (both laws frictionless: no
@@ -3029,7 +3035,7 @@ fn a_law_run_writes_its_open_and_close_rows_at_the_step() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
-/// Rung Z.5's `law_friction` where a law has a `mu`, and the clicks as
+/// 1.16.0's `law_friction` where a law has a `mu`, and the clicks as
 /// rows: the ladder's `ratchet_clicks_mu` (a wheel of 12 teeth driven two
 /// whole turns under a pawl with mu 0.2 at its tip) writes the fifteen
 /// fields, `LAW_FIELDS`, then `LAW_FRICTION_FIELDS` last, named by
@@ -3088,9 +3094,9 @@ fn a_rough_law_run_writes_law_friction_and_a_close_a_tooth() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
-// ---- rung AA.3 (goal-v1.17.0's item 5): the joints' reactions ----
+// ---- 1.17.0: the joints' reactions ----
 
-/// Rung AA.3's arrays through the binary, on the ladder's `chain_reactions`
+/// 1.17.0's arrays through the binary, on the ladder's `chain_reactions`
 /// (a two-link chain held level by two cords from the frame): the fifteen
 /// fields untouched, then `reaction_force` and `reaction_moment`, F x
 /// bodies x 3, every body of the scene in its order named by the meta's
@@ -3154,7 +3160,7 @@ fn a_chained_run_writes_its_joints_reactions_named_by_the_meta() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
-// ---- rung AB.5 (1.18.0's item 4): a closed cord's outputs and its slip event ----
+// ---- 1.18.0: a closed cord's outputs and its slip event ----
 
 /// A meta's string list under `k`, or None where the meta has no `k`.
 fn meta_names(meta: &Json, k: &str) -> Option<Vec<String>> {
@@ -3164,7 +3170,7 @@ fn meta_names(meta: &Json, k: &str) -> Option<Vec<String>> {
     }
 }
 
-/// Rung AB.5 (goal-v1.18.0's item 4), through the binary on `belt_slip`
+/// 1.18.0, through the binary on `belt_slip`
 /// (two belts, `hold` and `slip`, each two wraps on fixed centres at
 /// `pretension` T0, Small's motor ramped under and over the capstan limit):
 ///
@@ -3174,7 +3180,7 @@ fn meta_names(meta: &Json, k: &str) -> Option<Vec<String>> {
 ///   `meta.inner_nodes` (every node from 0), and `meta.closed` naming both
 ///   belts; each belt's two sides are its two segments, and on fixed
 ///   centres with equal spans their tensions sum to 2 T0 at every frame
-///   (AB.0-derive section 6, `sum L0_j T_j = T0 L`) to the stretch's
+///   (derived at 1.18.0: `sum L0_j T_j = T0 L`) to the stretch's
 ///   share of the step's resolution;
 /// - trajectory.npz's meta marks each belt `closed`, and its points close
 ///   the loop: a belt's last point is its first's place at every frame;
@@ -3328,7 +3334,7 @@ fn a_closed_cord_run_writes_n_segments_and_nodes_and_one_slip_event() {
     let _ = std::fs::remove_dir_all(&open);
 }
 
-// ---- rung AC.7 (goal-v1.19.0's item 4): the coordinates of a joint of more than one ----
+// ---- 1.19.0: the coordinates of a joint of more than one ----
 
 /// The quaternion (x, y, z, w) of frame f's body b in trajectory.npz's `Q` (F x nb x 4).
 fn quat_at(q: &[f64], nb: usize, f: usize, b: usize) -> [f64; 4] {
@@ -3454,7 +3460,7 @@ fn body_field(sc: &Json, name: &str, key: &str) -> Option<Vec<f64>> {
     }
 }
 
-/// Rung AC.7's columns through the binary, on the scene crate's fixture of every
+/// 1.19.0's columns through the binary, on the scene crate's fixture of every
 /// kind (`crates/scene/tests/fixtures/joints_scene.json`: a universal, `Cross`, under two
 /// angle tables; a ball, `Socket`, on it; a cylindrical, `Shaft`, driven along its travel; a
 /// hinge, `Lid`; a free part, `Part`, on a cord):
@@ -3469,7 +3475,7 @@ fn body_field(sc: &Json, name: &str, key: &str) -> Option<Vec<f64>> {
 ///   frame); the cylindrical's turn about and travel along its axis (`X`, `V`, `W`); the
 ///   free part's `X` its laid place plus its travel, `V` its first three rates, `W` its last
 ///   three, `Q` `exp` of its rotation vector; and the hinge's `angle` its one column, while
-///   `angle` reads 0 for every body of more than one coordinate (the owner's ruling 5 (a));
+///   `angle` reads 0 for every body of more than one coordinate (decided at 1.19.0);
 /// - the drives' columns: each table's coordinate at its table (alpha = t, beta = t / 2, the
 ///   shaft's travel 0.01 t), `drive` nonzero on a held coordinate after frame 0 and 0 on
 ///   every free one.
@@ -3669,8 +3675,8 @@ fn a_run_of_each_joint_kind_writes_its_coordinates_against_its_poses() {
 /// `q` is the rotation vector `log` of its turn, so it stays within `|q| <= pi` and crosses
 /// the branch (the vector's sense flips as `|q|` passes pi) while trajectory.npz's `Q`,
 /// `exp(q)` times its scene quaternion, turns on continuously; its `v` is trajectory.npz's
-/// `W` (a ball on the world: its parent's frame is the world).  In version 19's layout (rung
-/// AN.6: `involve run` refuses an earlier version), its tie kept.
+/// `W` (a ball on the world: its parent's frame is the world).  In version 19's layout
+/// (2.0.0: `involve run` refuses an earlier version), its tie kept.
 const BALL_SWING: &str = r#"{"involve_scene": 19,
  "bodies": [
   {"name": "Frame", "kind": "fixed"},
@@ -3691,7 +3697,7 @@ const BALL_SWING: &str = r#"{"involve_scene": 19,
  "solver": {"step": 0.0001}
 }"#;
 
-/// Rung AC.7's ball output across its `log` branch (`BALL_SWING`): every frame's `q`
+/// 1.19.0's ball output across its `log` branch (`BALL_SWING`): every frame's `q`
 /// within pi, `exp(q)` the turn trajectory.npz's `Q` holds (to 1e-12, its sign aside), `v`
 /// its `W`; and the run passes a turn of pi, where `q` jumps from near +pi to near -pi
 /// along its axis (one frame's `q` against the last's: their dot product negative at
@@ -3749,10 +3755,10 @@ fn a_balls_q_is_its_turns_log_through_the_branch() {
     let _ = std::fs::remove_file(&scene);
 }
 
-/// A part on a joint of more than one coordinate against a stop it declares (rung AC.7):
+/// A part on a joint of more than one coordinate against a stop it declares (1.19.0):
 /// its land a fixed face at the origin, normal up; its foot a face at its origin, normal
 /// down; a tie between two fixed bodies so the scene has its cord. `{kind}` and `{at}` are
-/// the part's joint and height, `{g}` the gravity.  In version 19's layout (rung AN.6:
+/// the part's joint and height, `{g}` the gravity.  In version 19's layout (2.0.0:
 /// `involve run` refuses an earlier version), the stop at the top level.
 const STOPPED: &str = r#"{"involve_scene": 19,
  "bodies": [
@@ -3778,7 +3784,7 @@ const STOPPED: &str = r#"{"involve_scene": 19,
  "solver": {"step": 0.0001}
 }"#;
 
-/// Rung AC.7's events: none new, and the stop's on a body of more than one coordinate.
+/// 1.19.0's events: none new, and the stop's on a body of more than one coordinate.
 ///
 /// - A free part laid 1 mm over the land falls onto it and stays: no `joint_past_stop`
 ///   (its gap never under `-solver.stop_past`, the geom crate's `STOP_PAST`), its
@@ -3846,8 +3852,8 @@ fn a_stop_on_a_body_of_several_coordinates_holds_it_and_fires_past() {
     }
 }
 
-/// Rung AD.4 (1.20.0; goal-v1.20.0's item 4's columns, pulled forward for
-/// the ladder's `bumper_settle`; rung AD.5 their names, the item's): a run
+/// 1.20.0 (the columns of the release's force-law outputs, pulled forward
+/// for the ladder's `bumper_settle`, under the names they kept): a run
 /// with a force law writes `force_law_force` and `force_law_length` after
 /// the fifteen fields (the case has no spring, no law and no chain), named
 /// by the meta's last key, `forces` (`[{"name": "pad", "kind": "bumper"}]`;
@@ -3932,13 +3938,13 @@ fn a_force_law_run_writes_its_force_and_length_named_by_the_meta() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
-/// Rung AD.5's events through the binary (goal-v1.20.0's item 4): the
+/// 1.20.0's events through the binary: the
 /// ladder's `magnet_latch` (F0 12.5 N, g0 4 mm, seated at a 1 mm gap, so
 /// its hold `F(L_s)` = 8 N, pulled open by a load rising at r = 4 N/s) writes
 /// one `magnet_release` row, on the door, after the hold is passed at `F(L_s)`
 /// / r = 2 s, its pull under half of F0 and its gap past g0 (sqrt(2) - 1);
 /// `bumper_settle` (0.1 kg dropped d = 1 mm onto a bumper, critically
-/// damped, never reopened: AD.0-derive's section 4.3) one `bumper_strike`
+/// damped, never reopened, as derived at 1.20.0) one `bumper_strike`
 /// row, on the part, at the first frame after sqrt(2 d / g), its `speed` the
 /// step's free fall at the frame before, g t exactly (backward Euler's v
 /// after n steps under g alone is n h g); `damper_terminal` none.  summary.md
@@ -4036,9 +4042,10 @@ fn a_force_law_run_writes_its_release_and_strike_rows() {
     assert!(rows.is_empty(), "{rows:?}");
 }
 
-// ---- rung AF.3 (1.21.1's item 2): a given coordinate's friction in the outputs ----
+// ---- 1.21.1: a given coordinate's friction in the outputs ----
 
-/// Rung AF.3 (issue 0008, the owner's ruling Q1 (b)), through the binary on
+/// 1.21.1 (issue 0008; the given coordinate's friction is booked in `drive`, in its
+/// `friction` row each frame and in the energy's `slide`), through the binary on
 /// `tests/cases/drive_drag` (a hinge on a velocity drive w, its joint's
 /// `drag` `M_f`, gravity along its axis): the joint's friction at the given
 /// rate is the slip's, `-M_f sign(w)`, and the drive supplies it.  So at
@@ -4055,8 +4062,8 @@ fn a_force_law_run_writes_its_release_and_strike_rows() {
 ///   `in` gains the same work, so `balance` is the kinetic energy's alone,
 ///   as it was with the friction left out.
 ///
-/// 1.21.0 wrote 0 in all three (`drive` 3.9e-12 at most, AF.0-derive's
-/// section 2): a given coordinate's friction entered no row.
+/// 1.21.0 wrote 0 in all three (`drive` 3.9e-12 at most, measured at
+/// 1.21.1): a given coordinate's friction entered no row.
 #[test]
 fn a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame() {
     use involve_geom::consts::{NEWTON_TOL, STEP};
@@ -4074,7 +4081,7 @@ fn a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame
     let m_f = number_at(&sc, &["tendons", "joints", "0", "drag"]);
     let w = number_at(&sc, &["drives", "0", "velocity"]);
     // the scene sets no solver settings (so no `newton_tol` and no `step`): the defaults'
-    // (version 19's `solver`, the old `tendons.settings`, rung AN.6)
+    // (version 19's `solver`, the old `tendons.settings`, 2.0.0)
     assert!(sc.get("solver").is_none());
     let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
     let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
@@ -4152,9 +4159,9 @@ fn a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame
     let _ = std::fs::remove_dir_all(&out);
 }
 
-// ---- rung AM.13 (1.27.0): a stall with no current line writes no `current` ----
+// ---- 1.27.0: a stall with no current line writes no `current` ----
 
-/// Rung AM.13 (GitHub #43, triage 0049; the batch's named output change): an arm on a hinge
+/// 1.27.0 (GitHub #43, triage 0049; the release's named output change): an arm on a hinge
 /// whose motor winds a cord taut and stalls against it, judged with a `stall_window`, run by
 /// the binary with no current line and with one.  Without the line `events.csv`'s
 /// `motor_stall` row ends at `torque` (1.26.0 wrote `current=nan` after it, the line's NaN
@@ -4162,7 +4169,7 @@ fn a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame
 /// kind and writes no values, so it holds no `nan` either way.
 #[test]
 fn a_stall_without_a_current_line_writes_no_current_key() {
-    // version 19's layout (rung AN.6: `involve run` refuses an earlier version)
+    // version 19's layout (2.0.0: `involve run` refuses an earlier version)
     let scene = |extra: &str| {
         r#"{"involve_scene": 19,
  "bodies": [{"name": "Hook", "kind": "fixed"},
@@ -4224,7 +4231,7 @@ fn a_stall_without_a_current_line_writes_no_current_key() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-// ---- rung AN.4 (2.0.0's item 3): a run with no cord ----
+// ---- 2.0.0: a run with no cord ----
 
 /// summary.md's line for a run with no cord, read from the output crate's
 /// `NO_CORDS` (this crate does not depend on it: one text, read where it is).
@@ -4237,7 +4244,7 @@ fn no_cords_line() -> String {
     src[at..at + src[at..].find("\";").unwrap()].to_string()
 }
 
-/// Rung AN.4 (2.0.0's item 3): a run of a scene with no cord, the two
+/// 2.0.0: a run of a scene with no cord, the two
 /// forms the reader takes (`cordless_driven_arm`'s empty `tendons.cables`,
 /// `cordless_spring_pendulum`'s left out), writes tendon.npz's cord tables
 /// with a row a frame and no column (`tension`, `length` and `rest` a
@@ -4318,13 +4325,13 @@ fn a_cordless_run_writes_empty_cord_tables_and_says_no_cords() {
     }
 }
 
-/// Rung AN.4 (2.0.0's item 3): `torsion_swing`, a lid on its joint spring
+/// 2.0.0: `torsion_swing`, a lid on its joint spring
 /// carrying the slack stay between two fixed bodies a scene needed until
-/// AN.4, and the same lid with the stay and the stay's `Anchor` taken off,
+/// 2.0.0, and the same lid with the stay and the stay's `Anchor` taken off,
 /// run to the bit of each other's coordinates, rates, drive, spring moment
 /// and energy record: the stay changed nothing (`docs/model.md`, "Cords"),
 /// and the run without it says "no cords" where the stay's does not.  Since
-/// rung AN.6 the case is the lid without its stay (`involve migrate` dropped
+/// 2.0.0 the case is the lid without its stay (`involve migrate` dropped
 /// it, and the `Frame` and `Anchor` only it named), so the stayed lid is the
 /// case with them given back as the case had them before: `Frame` and
 /// `Anchor` (fixed, 0.5 m along y) first, and the slack `tie` between them.
@@ -4343,7 +4350,7 @@ fn a_lid_without_its_stay_runs_to_the_bit_of_the_lid_with_it() {
     let Json::Object(top) = &mut sc else { panic!() };
     assert!(
         !top.iter().any(|(k, _)| k == "cords"),
-        "torsion_swing has no cord since rung AN.6"
+        "torsion_swing has no cord since 2.0.0"
     );
     for (k, v) in top.iter_mut() {
         if let ("bodies", Json::Array(bs)) = (k.as_str(), v) {
@@ -4352,7 +4359,7 @@ fn a_lid_without_its_stay_runs_to_the_bit_of_the_lid_with_it() {
                     b.get("name").and_then(Json::as_str),
                     Some("Frame" | "Anchor")
                 )),
-                "torsion_swing has no Frame and no Anchor since rung AN.6"
+                "torsion_swing has no Frame and no Anchor since 2.0.0"
             );
             let given = loads(
                 r#"[{"name": "Frame", "kind": "fixed"},
