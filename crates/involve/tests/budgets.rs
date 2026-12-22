@@ -242,7 +242,7 @@ fn command_of(name: &str, b: &Section, stage: &Stage) -> Vec<OsString> {
             assert!(
                 mesh.is_file(),
                 "{}: not there (the budget is measured on the reference set's largest mesh: \
-                 tools/fetch_reference.sh, CONTRIBUTING.md 'The reference set')",
+                 tools/fetch_reference.sh)",
                 mesh.display()
             );
             args.extend(["guides".into(), format!("ref/{}", st(b, "mesh")).into()]);
@@ -507,7 +507,7 @@ fn guides_instructions_within_their_budget() {
     let bytes = std::fs::read(&mesh).unwrap_or_else(|e| {
         panic!(
             "{}: {e} (the budget is measured on the reference set's largest mesh: \
-             tools/fetch_reference.sh, CONTRIBUTING.md 'The reference set')",
+             tools/fetch_reference.sh)",
             mesh.display()
         )
     });

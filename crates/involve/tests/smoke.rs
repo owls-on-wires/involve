@@ -357,8 +357,6 @@ fn every_text_that_counts_the_smoke_runs_counts_the_disk() {
         .unwrap_or_else(|| panic!("{n} smoke runs: WORDS stops at {}", WORDS.len() - 1));
     // (file, the sentence with `{}` where the count stands)
     let sentences = [
-        ("CONTRIBUTING.md", "`tests/golden/smoke/` ({} small runs"),
-        ("CONTRIBUTING.md", "golden runs and the {} smoke runs"),
         ("tests/golden/smoke/README.md", "runs the same {} with"),
         ("tools/platform-check.sh", "smoke subset ({} runs"),
         ("crates/golden/src/main.rs", "the {} smoke runs"),

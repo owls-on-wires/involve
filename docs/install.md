@@ -141,6 +141,8 @@ cargo build --release         # target/release/involve
 
 A release build fails, naming `tools/build-app.sh`, without the app. For an x86-64 CPU
 older than x86-64-v3, the binary's own refusal prints the build command
-with the CPU level to give it. The source's `CONTRIBUTING.md`,
-"Building and testing", says the rest: the tests, the format check and
-the lints.
+with the CPU level to give it. The tests are `cargo test --all` (the
+fast tier; `--features reference` adds the full tier, which needs the
+reference set), the format check `cargo +nightly-2025-12-04 fmt --all
+--check` and the lints `cargo clippy --all-targets -- -D warnings`; the
+viewer's are `npm test` and `npm run e2e` in `ui/`.

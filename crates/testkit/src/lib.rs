@@ -66,7 +66,7 @@ pub fn reference(what: &str) -> Option<PathBuf> {
     if !full_tier() {
         println!(
             "SKIPPED: {what} needs the reference set: the full tier, \
-             `cargo test --all --features reference` (CONTRIBUTING.md, 'Test tiers')"
+             `cargo test --all --features reference`"
         );
         return None;
     }
@@ -74,7 +74,7 @@ pub fn reference(what: &str) -> Option<PathBuf> {
     assert!(
         root.join("T1").is_dir(),
         "no reference set at {} for {what}: fetch it (tools/fetch_reference.sh ASSETS, then \
-         tools/check_reference.sh --from ASSETS; CONTRIBUTING.md, 'The reference set') or set \
+         tools/check_reference.sh --from ASSETS) or set \
          INVOLVE_REFERENCE (the full tier, the `reference` feature, never skips)",
         root.display()
     );

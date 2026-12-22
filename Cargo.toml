@@ -1,5 +1,5 @@
 # Involve: a mechanism simulator for makers, one binary (README.md).
-# CHANGELOG.md says what each release changed; CONTRIBUTING.md has the rules.
+# CHANGELOG.md says what each release changed; docs/install.md says how to build it.
 #
 # One crate per part, each a library, and one binary, `involve`, that links
 # them all.  The split keeps each part's dependencies its own: only `viewer`

@@ -212,14 +212,13 @@ fn a_malformed_budgets_file_is_refused_by_its_line() {
     );
 }
 
-/// README.md's budgets passage (the paragraph that starts `**Budgets**`)
-/// names each kind of budget as `` `[kind.*]` ``, and those kinds are the
-/// file's section kinds, which are the parser's (every one of `SCHEMA`'s
-/// kinds has a section): the README says what the budgets hold now, and a
-/// kind added or dropped fails here until it does again (rung AL.13; the
-/// passage said "0.2 s" for a startup that had been a count since AL.2).
+/// The file's section kinds are the parser's (every one of `SCHEMA`'s
+/// kinds has a section, and no other), so a kind added or dropped on one
+/// side fails here until the other follows (rung AL.13). Until 2026-12-22
+/// this test also held the developer guide's **Budgets** paragraph to the
+/// kinds; that page left the repository with the public CONTRIBUTING.md.
 #[test]
-fn the_readme_names_the_budgets_files_kinds() {
+fn the_budgets_files_kinds_are_the_parsers() {
     let all = budgets();
     let file: BTreeSet<&str> = all
         .keys()
@@ -230,22 +229,4 @@ fn the_readme_names_the_budgets_files_kinds() {
     for kind in &file {
         assert!(!of_kind(&all, kind).is_empty(), "{kind}");
     }
-    let readme =
-        std::fs::read_to_string(involve_testkit::repo_root().join("CONTRIBUTING.md")).unwrap();
-    let start = readme
-        .find("\n**Budgets** (")
-        .expect("CONTRIBUTING.md: no paragraph starting **Budgets**");
-    let passage = &readme[start + 1..];
-    let passage = &passage[..passage.find("\n\n").unwrap_or(passage.len())];
-    let named: BTreeSet<&str> = passage
-        .split('`')
-        .skip(1)
-        .step_by(2)
-        .filter_map(|code| code.strip_prefix('[')?.strip_suffix(".*]"))
-        .collect();
-    println!("CONTRIBUTING.md names {named:?}; tests/budgets.toml has {file:?}");
-    assert_eq!(
-        named, file,
-        "CONTRIBUTING.md's **Budgets** passage names the kinds (as `[kind.*]`) other than tests/budgets.toml's"
-    );
 }

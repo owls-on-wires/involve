@@ -86,14 +86,6 @@ fn the_script_states_the_limit() {
         s.lines().any(|l| l == format!("LIMIT={GITHUB_BODY_LIMIT}")),
         "tools/release_notes.sh's LIMIT is GitHub's {GITHUB_BODY_LIMIT}"
     );
-    // CONTRIBUTING.md's "Releases" quotes it with a thousands comma
-    let readme = std::fs::read_to_string(root().join("CONTRIBUTING.md")).unwrap();
-    let quoted = format!(
-        "{},{:03} characters",
-        GITHUB_BODY_LIMIT / 1000,
-        GITHUB_BODY_LIMIT % 1000
-    );
-    assert!(readme.contains(&quoted), "CONTRIBUTING.md says {quoted:?}");
 }
 
 #[test]

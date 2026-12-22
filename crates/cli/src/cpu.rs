@@ -227,7 +227,7 @@ pub fn write_message(lacking: u32, put: &mut dyn FnMut(&'static str)) {
     } else {
         "x86-64-v2 (SSE4.2 and POPCNT: Intel Nehalem, AMD Bulldozer, 2008 - 2011, and later)"
     });
-    put(".\nBuild Involve from source for this CPU (CONTRIBUTING.md, \"Building and testing\"):\n");
+    put(".\nBuild Involve from source for this CPU (docs/install.md, \"Building from source\"):\n");
     put(if lacking & V2 == 0 {
         "    RUSTFLAGS=\"-C target-cpu=x86-64-v2\" cargo build --release\n"
     } else {

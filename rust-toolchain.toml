@@ -1,5 +1,5 @@
 # The toolchain Involve is built and tested with.  rustfmt and clippy are
-# part of the gate (CONTRIBUTING.md).
+# part of the gate (docs/install.md, "Building from source").
 [toolchain]
 channel = "1.93"
 components = ["rustfmt", "clippy"]
