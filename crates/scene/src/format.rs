@@ -116,12 +116,12 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
         "bodies[]: the parts",
         "Each rigid part: its joint (`kind`), its pose, its mass and its mesh.  A `fixed` body \
          never moves; `slide` translates along `axis`; `hinge` turns about `axis` through its \
-         `position`; `driven` is a hinge whose angle a drive prescribes; `screw` (rung X.2, \
-         1.14.0) travels along `axis` and turns about it through its `position` as it travels, a \
+         `position`; `driven` is a hinge whose angle a drive prescribes; `screw` (since 1.14.0) \
+         travels along `axis` and turns about it through its `position` as it travels, a \
          turn a `pitch`, its coordinate the travel (m) and its `hand` the turn's sign; `free` has \
-         six degrees of freedom, on the world (no `parent`; rung AC.2, 1.19.0).  The solver runs \
-         it since rung X.3, its thread's friction its `joints[]` entry (`model.md`, \"Friction at \
-         a joint\").  Rung AC.2 (1.19.0) reads the joints of more than one coordinate: `ball` \
+         six degrees of freedom, on the world (no `parent`; since 1.19.0).  The solver runs \
+         it since 1.14.0, its thread's friction its `joints[]` entry (`model.md`, \"Friction at \
+         a joint\").  Since 1.19.0 the format reads the joints of more than one coordinate: `ball` \
          turns every way about its `point` (three coordinates, its turn's rotation vector), \
          `cylindrical` turns about its `axis` through its `position` and slides along it (two, \
          `turn` and `travel`), `universal` turns about `axis_a` and about `axis_b`, across it and \
@@ -132,7 +132,7 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
     (
         "bodies[].shape",
         "bodies[].shape: the solid drawn without a mesh",
-        "How the viewer draws a body that has no mesh (rung AH.8, 1.23.0): a `box` with its three \
+        "How the viewer draws a body that has no mesh (since 1.23.0): a `box` with its three \
          sides, or a `cylinder` with its radius and its length along its axis (the shape's own \
          z), in the body's frame, centred on the body's origin or placed by its `offset`.  Sizes \
          are full lengths, as URDF's and SDF's are (not half sizes).  A `sphere` is a later \
@@ -146,7 +146,7 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
     (
         "bodies[].shape.offset",
         "bodies[].shape.offset: where the shape sits",
-        "The shape's pose in the body's frame (rung AH.8): its origin and its orientation, as \
+        "The shape's pose in the body's frame: its origin and its orientation, as \
          a body's own pose is written in the world.  Left out, the shape's frame is the \
          body's.  It lists only these two fields.",
     ),
@@ -186,14 +186,14 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
         "cords[]",
         "cords[]: the cords",
         "One cord: its stiffness, its size, its friction material, how it is laid, and its route \
-         of nodes from first to last.  A `closed` cord (rung AB.2, 1.18.0) is a belt: its last \
+         of nodes from first to last.  A `closed` cord (since 1.18.0) is a belt: its last \
          node joins its first, so it has no ends and every node is a `via` or a `wrap`, its \
          segments one for each node, the last from the last node back to the first.  It is laid \
          at a `pretension` or a `slack` over the closed route, one of the two given (`\"slack\": \
          0` lays it at its route's length), and is refused by name with an `end` or a `drum`, \
          with fewer than two nodes, with a `twist`, a `runner` or a `bears_on`, or named by \
          another cord's `bears_on`.  A wrap's `teeth` makes it a timing belt's pulley.  The \
-         solver steps both (rung AB.4): a toothed wrap's node holds, the others slip at the \
+         solver steps both: a toothed wrap's node holds, the others slip at the \
          capstan bound as a via's.",
     ),
     (
@@ -203,7 +203,7 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          (a hole or fairlead the cord slides through, with friction), `wrap` (round a cylinder or \
          a rounded edge, with capstan friction) and `runner` between.  Every point and axis is in \
          the node's body's frame.  A drum pays the cord out along a pitched winding: `radius` x \
-         angle, advancing `pitch` a turn.  A `runner` (rung K.2, 1.10.0) is a point of a twisted \
+         angle, advancing `pitch` a turn.  A `runner` (since 1.10.0) is a point of a twisted \
          sleeve that slides along a `cylinder` guide of its body, with friction against it: its \
          `guide` names the guide, its `point` is where it is laid, projected onto the guide's \
          axis.  It stands between two twisted segments, or between a twisted segment and an \
@@ -213,7 +213,7 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
     (
         "cords[].nodes[].bears_on[]",
         "cords[].nodes[].bears_on[]: what a runner's pressure bears on",
-        "A runner's pressure on its core bears on these nodes of other cords (rung K.2, 1.10.0): \
+        "A runner's pressure on its core bears on these nodes of other cords (since 1.10.0): \
          each a `via` or a `wrap` on the runner's body, named by its cord and its index in that \
          cord's route, whose friction gains the pressure as added normal force.  A cord that is \
          missing, a node past its route, the runner's own cord, a node on another body, a node \
@@ -225,20 +225,20 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
         "cords[].nodes[].twist: a twisted segment",
         "The segment from this node to the next runs as a helix on a cylinder, twisted by the \
          turns laid and by the relative rotation of the two nodes' bodies about its axis: a \
-         fabric sleeve twisted round what it covers, or a twisted string pair (rung J.1, 1.9.0).  \
+         fabric sleeve twisted round what it covers, or a twisted string pair (since 1.9.0).  \
          The cylinder's `axis`, `point` and `radius` have the meaning, the names and the bounds a \
          `cylinder` guide gives them (`bodies[].guides[]`), in the node's body's frame; the \
          node's own `point` stays where the fibre is tied.  A twist stands on a segment whose two \
          nodes are each an `end` or a `runner`: with no runner, the first node of a route of two \
          `end` nodes.  It is refused by name anywhere else (a `via`, a `wrap`, a `drum`, the \
-         route's last node, a segment to one of those).  On a `runner` (rung K.2) the cylinder is \
+         route's last node, a segment to one of those).  On a `runner` the cylinder is \
          the runner's guide's: its `radius`, `axis` and `point` are not given, and are refused by \
-         name if they are.  The solver runs it since rung J.3.",
+         name if they are.  The solver runs it since 1.9.0.",
     ),
     (
         "cords[].nodes[].twist.bears_on[]",
         "cords[].nodes[].twist.bears_on[]: what a sleeve's pressure bears on",
-        "A twisted segment's pressure on its core bears on these nodes of other cords (rung K.2, \
+        "A twisted segment's pressure on its core bears on these nodes of other cords (since \
          1.10.0): each a `via` or a `wrap` on the body of the node that starts the segment, named \
          by its cord and its index in that cord's route, whose friction gains the pressure as \
          added normal force (the blade strings' vias inside a sleeve).  Its refusals are a \
@@ -248,15 +248,15 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
         "joints[]",
         "joints[]: joint friction and limits",
         "One entry for each body whose joint has friction, drag, a thrust bearing, a no-back or a \
-         duty cap.  On a screw (rung X.2, 1.14.0) it is the thread's: its `mu` with the thread's \
+         duty cap.  On a screw (since 1.14.0) it is the thread's: its `mu` with the thread's \
          mean `radius` (refused without it) and an optional `flank_angle`, the effective \
          coefficient `mu / cos(flank_angle)`, and its `drag` in N along the travel.  A hinge's \
-         entry may give its `pin_radius` (rung AA.2, 1.17.0), the radius its friction acts at \
+         entry may give its `pin_radius` (since 1.17.0), the radius its friction acts at \
          against the pin's radial load, and a hinge's or a slide's its `pin` (below), what the \
          design check holds the joint's load to.  The solver reads a `mu` beside a pin radius \
          against the joint's reaction (`model.md`, \"Friction at a joint\").  A ball's entry \
-         gives its `damping` (rung AC.4, 1.19.0): its turn's viscous damping against its parent.  \
-         Since rung AC.6 the joints of more than one coordinate have friction, a row on each \
+         gives its `damping` (since 1.19.0): its turn's viscous damping against its parent.  \
+         Since 1.19.0 the joints of more than one coordinate have friction, a row on each \
          coordinate, its normal force the joint's reaction: a ball's `mu` with its `pin_radius` \
          and a `drag`; a cylindrical's `mu` (its travel's row, a slide's) with a `pin_radius` or \
          a `radius` for its turn's (a hinge's); a universal's `mu` with a `pin_radius` or a \
@@ -267,7 +267,7 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
     (
         "joints[].pin",
         "joints[].pin: the joint's pin",
-        "The pin a hinge turns on or a slide rides on (rung AA.2, 1.17.0): its radius, its \
+        "The pin a hinge turns on or a slide rides on (since 1.17.0): its radius, its \
          material and the load it breaks at, as a cord's (`break_load` over `safety_factor` \
          is its limit).  A hinge's friction radius is its `radius` when the entry gives no \
          `pin_radius` (one pin: the two given unequal are refused).  Refused by name on a \
@@ -278,28 +278,28 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
         "springs[]",
         "springs[]: linear springs",
         "A spring with a damper between a point of one body and a point of another, or of the \
-         world (rung E.2, 1.6.0).  Its force along the line between them is k (L - L0) + c dL/dt, \
+         world (since 1.6.0).  Its force along the line between them is k (L - L0) + c dL/dt, \
          positive stretched: it pulls when stretched and pushes when compressed.  Its travel, \
          `min_length` to `max_length`, is judged, not enforced: the design check refuses a spring \
          beyond it at rest or along the stroke, and a run's `spring_travel` event says when it \
-         leaves it.  Its sizes, `diameter`, `wire_diameter` and `turns` (rung F.3, 1.7.0), are \
+         leaves it.  Its sizes, `diameter`, `wire_diameter` and `turns` (since 1.7.0), are \
          optional and read by no solver and no output: the stiffness stays `stiffness`, and the \
          design check judges them.  They describe a helical coil, the only spring the viewer \
          draws: a joint spring that is a flat spiral, a reed or a damper of stiffness 0 has no \
          coil to give and is drawn as a coil all the same, at the sizes given or the viewer's \
-         (rung AM.15, GitHub #44).  A spring that names a `joint` (rung X.2, 1.14.0) is a joint \
+         (GitHub #44).  A spring that names a `joint` (since 1.14.0) is a joint \
          spring: no points, it acts on that body's own coordinate q (rad on a hinge, m on a slide \
          or a screw), its moment or force k (q - q0) + c dq/dt, positive wound past its rest q0 \
          toward +q (a torsion spring on a lid, a living hinge's web); it is laid at a `preload` \
          (q0 = -preload / k) or at a `rest` (q0), not both, and its travel is `max_deflection`.  \
-         The solver runs it since rung X.4 (`model.md`, \"Springs\").",
+         The solver runs it since 1.14.0 (`model.md`, \"Springs\").",
     ),
     (
         "couplings[]",
         "couplings[]: gears, racks and worms",
         "A ratio between two bodies' joint coordinates, as two gears, a rack and its pinion, a \
-         worm and its wheel or a gear train's mesh holds it, with a loss and a dead band (rung \
-         U.2, 1.12.0): `body_b`'s coordinate follows `body_a`'s at the ratio, within the \
+         worm and its wheel or a gear train's mesh holds it, with a loss and a dead band (since \
+         1.12.0): `body_b`'s coordinate follows `body_a`'s at the ratio, within the \
          `backlash` either way of where they are laid.  No teeth are modelled: the teeth decide \
          the ratio, the efficiency and the backlash, and the scene says them.  The ratio is given \
          as a number (`ratio`, q_b per q_a) on two hinges or two slides, or derived from the \
@@ -307,7 +307,7 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          metres a radian; a `ratio` there is refused).  The two bodies each have one joint \
          coordinate (a `hinge`, a `driven` hinge or a `slide`), their joints on one parent (a \
          planetary train's moving carrier is refused), not both given by a drive; couplings close \
-         no cycle over the bodies.  The solver runs it (rungs U.3 and U.4): the ratio and the \
+         no cycle over the bodies.  The solver runs it (since 1.12.0): the ratio and the \
          band as a row of the step with its multiplier, the torque or force on `body_b`, and an \
          `efficiency` under 1 as a friction bounded by (1 / efficiency - 1) times the torque the \
          mesh passes, on `body_a`'s coordinate, or on `body_b`'s (the bound scaled by 1 / \
@@ -318,7 +318,7 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
     (
         "pins[]",
         "pins[]: pins that close a loop",
-        "A pin joining a point of one body to a point of another (rung W.2, 1.13.0): a linkage's \
+        "A pin joining a point of one body to a point of another (since 1.13.0): a linkage's \
          joint where its bodies' tree closes into a loop (a four-bar's coupler on its rocker, a \
          crank-slider's rod on its slider).  Each body keeps its own joint on its own chain; the \
          pin makes `body_a`'s `point_a` and `body_b`'s `point_b`, each in its own body's frame, \
@@ -329,25 +329,25 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          drawn closed: the two points meet at the scene's pose within PIN_GAP, the distance named \
          when they do not (the reader never moves a body to close a pin).  Pins and slots \
          together are at most PINS a scene, and their names are unique among both.  The solver \
-         closes the loop by the pin's force (rung W.3): its two rows enter the step, their \
+         closes the loop by the pin's force: its two rows enter the step, their \
          multipliers the pin's reaction (`model.md`, \"Closed loops\").",
     ),
     (
         "slots[]",
         "slots[]: slots that close a loop",
-        "A point of one body riding on a line of another (rung W.2, 1.13.0): a pin in a slot, a \
+        "A point of one body riding on a line of another (since 1.13.0): a pin in a slot, a \
          slotted lever.  `body_a`'s `point_a` (in its frame) stays on the line through \
          `line_point` along `line_dir` (both in `body_b`'s frame), in the one direction normal to \
          the line and to `axis` (in `body_b`'s frame too).  Its bodies, its directions, its name \
          and the count are held as a pin's are, and the point lies on the line at the scene's \
-         pose within PIN_GAP.  The solver closes the loop by the slot's force (rung W.3): its one \
+         pose within PIN_GAP.  The solver closes the loop by the slot's force: its one \
          row enters the step, its multiplier the slot's reaction (`model.md`, \"Closed loops\").",
     ),
     (
         "laws[]",
         "laws[]: laws between two joints",
-        "A one-sided law between two bodies' joint coordinates, given as a table (rung Z.2, \
-         1.16.0): `body_b`'s coordinate stays on one side of `f(q_a)`, `f` read from `profile`, \
+        "A one-sided law between two bodies' joint coordinates, given as a table (since 1.16.0): \
+         `body_b`'s coordinate stays on one side of `f(q_a)`, `f` read from `profile`, \
          rows of (q_a, f) with `q_a` strictly increasing: a cam's lift against its angle, a \
          ratchet's pawl against its wheel, a detent's notch.  The follower may leave its profile \
          (the law opens) and land on it again; the force that holds it there is never negative.  \
@@ -368,7 +368,7 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
         "forces[]",
         "forces[]: magnets, dampers and bumpers",
         "A force between a point of one body and a point of another, or of the world, given by a \
-         law of their distance L and its rate (rung AD.2, 1.20.0), along the line between them as \
+         law of their distance L and its rate (since 1.20.0), along the line between them as \
          a spring's is; `kind` says which.  A `magnet` pulls with `F0 (g0 / (g0 + g))^2`, the gap \
          g the distance between its two points (no axis, no dipole's torque): `F0` is its pull \
          with the points together and `g0` the gap at which the pull has fallen to a quarter, so \
@@ -395,7 +395,7 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
     (
         "contacts[]",
         "contacts[]: patches that touch",
-        "Two guides on two bodies that touch (rung Y.2, 1.15.0): a latch's hook on its catch, a \
+        "Two guides on two bodies that touch (since 1.15.0): a latch's hook on its catch, a \
          detent's nose on its notch, a pin in its slot.  The contact is one-sided, a normal force \
          that pushes and never pulls and is zero while the gap is open, with Coulomb friction in \
          the plane where they touch; it takes no energy back.  The two guides' kinds make one of \
@@ -407,8 +407,8 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
     (
         "scenario",
         "scenario: the run's world",
-        "How long the run is, how often it records a frame, and gravity (decision 12 of 2.0.0: \
-         the loads, the stops and the contacts, which this section held through version 18, \
+        "How long the run is, how often it records a frame, and gravity (since 2.0.0: the loads, \
+         the stops and the contacts, which this section held through version 18, \
          stand at the top level beside the other elements).",
     ),
     (
@@ -468,7 +468,7 @@ pub const FIELDS: &[Field] = &[
         "list of objects",
         D("[]"),
         &[],
-        "The cords (below), none or more (rung AN.4, 2.0.0): a scene with none has a drive or another \
+        "The cords (below), none or more (since 2.0.0): a scene with none has a drive or another \
          element, and its outputs' cord tables are empty.",
     ),
     f(
@@ -483,44 +483,42 @@ pub const FIELDS: &[Field] = &[
         "list of objects",
         D("[]"),
         &[],
-        "Linear springs (below; rung E.2, 1.6.0).",
+        "Linear springs (below; since 1.6.0).",
     ),
     f(
         "couplings",
         "list of objects",
         D("[]"),
         &[],
-        "Couplings between two joint coordinates (below; rung U.2, 1.12.0).",
+        "Couplings between two joint coordinates (below; since 1.12.0).",
     ),
     f(
         "pins",
         "list of objects",
         D("[]"),
         &["PINS"],
-        "Pins that close a loop (below; rung W.2, 1.13.0).",
+        "Pins that close a loop (below; since 1.13.0).",
     ),
     f(
         "slots",
         "list of objects",
         D("[]"),
         &["PINS"],
-        "Slots that close a loop (below; rung W.2, 1.13.0).",
+        "Slots that close a loop (below; since 1.13.0).",
     ),
     f(
         "laws",
         "list of objects",
         D("[]"),
         &[],
-        "Laws between two joint coordinates: cams, ratchets, detents (below; rung Z.2, \
-         1.16.0).",
+        "Laws between two joint coordinates: cams, ratchets, detents (below; since 1.16.0).",
     ),
     f(
         "forces",
         "list of objects",
         D("[]"),
         &[],
-        "Force laws between two points: magnets, dampers, bumpers (below; rung AD.2, \
-         1.20.0).",
+        "Force laws between two points: magnets, dampers, bumpers (below; since 1.20.0).",
     ),
     f(
         "loads",
@@ -747,8 +745,8 @@ pub const FIELDS: &[Field] = &[
         "string \"#rrggbb\" or null",
         T,
         &[],
-        "Its colour: a `#` and six hexadecimal digits (rung F.3, 1.7.0).  No solver, check or \
-         output reads it.  The viewer draws the body in it as given (rung F.9), and in its kind's \
+        "Its colour: a `#` and six hexadecimal digits (since 1.7.0).  No solver, check or \
+         output reads it.  The viewer draws the body in it as given, and in its kind's \
          colour when it is left out.  Written only when given.",
     ),
     f(
@@ -757,7 +755,7 @@ pub const FIELDS: &[Field] = &[
         T,
         &[],
         "The solid the viewer draws the body as where it has no mesh: a box or a cylinder (below; \
-         rung AH.8, 1.23.0).  No solver or output reads it; the design check reads it only to \
+         since 1.23.0).  No solver or output reads it; the design check reads it only to \
          warn where the body's given inertia is far from the solid's.  Null is not given, as a \
          `color`'s is.  Written only when given.",
     ),
@@ -1276,9 +1274,9 @@ pub const FIELDS: &[Field] = &[
         "string \"#rrggbb\"",
         D("null (none given)"),
         &[],
-        "Its colour: a `#` and six hexadecimal digits (rung F.3, 1.7.0).  No solver, check or \
+        "Its colour: a `#` and six hexadecimal digits (since 1.7.0).  No solver, check or \
          output reads it.  The viewer colours a run's cables by their tension unless its View \
-         says \"colour cables by: scene\", and a scene alone by this (rung F.9); left out, the \
+         says \"colour cables by: scene\", and a scene alone by this; left out, the \
          route's grey.",
     ),
     // rung AH.3 (1.23.0, ruling Q6 (a)): every cord's drawn width
@@ -1287,9 +1285,9 @@ pub const FIELDS: &[Field] = &[
         "number (m)",
         D("none (the viewer's rule sizes it)"),
         &["DISPLAY_LENGTH"],
-        "Its drawn width across its spans, so a flat belt reads as one (the owner's ruling Q6 \
-         (a): every cord may give it); left out, it is drawn round at its `diameter`.  No solver, \
-         check or output reads it (rung AH.3, 1.23.0).",
+        "Its drawn width across its spans, so a flat belt reads as one (every cord may give it); \
+         left out, it is drawn round at its `diameter`.  No solver, \
+         check or output reads it (since 1.23.0).",
     ),
     // rung AN.8 (2.0.0's item 4): whether the viewer draws it
     f(
@@ -1299,8 +1297,7 @@ pub const FIELDS: &[Field] = &[
         &[],
         "Whether the viewer draws the cord: `false` hides its spans, `true` draws them; left \
          out, the viewer's default for a cord, drawn.  The View's symbols switch for the kind \
-         overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's \
-         item 4).",
+         overrides it for a session.  No solver, check or output reads it (since 2.0.0).",
     ),
     // a belt (rung AB.2, 1.18.0): the route closed on itself
     f(
@@ -1406,8 +1403,8 @@ pub const FIELDS: &[Field] = &[
         D("none (the viewer's rule sizes it)"),
         &["DISPLAY_LENGTH"],
         "wrap: its sheave's width along its axis; refused on any other node.  The viewer draws \
-         the sheave this wide where it draws it (`draw`; rung AN.11).  No solver, check or \
-         output reads it (rung AH.3, 1.23.0).",
+         the sheave this wide where it draws it (`draw`).  No solver, check or \
+         output reads it (since 1.23.0).",
     ),
     f(
         "cords[].nodes[].length",
@@ -1415,8 +1412,8 @@ pub const FIELDS: &[Field] = &[
         D("none (the viewer's rule sizes it)"),
         &["DISPLAY_LENGTH"],
         "drum: its barrel's length along its axis; refused on any other node.  The viewer draws \
-         the barrel this long where it draws it (`draw`; rung AN.11).  No solver, check or \
-         output reads it (rung AH.3, 1.23.0).",
+         the barrel this long where it draws it (`draw`).  No solver, check or \
+         output reads it (since 1.23.0).",
     ),
     f(
         "cords[].nodes[].color",
@@ -1424,7 +1421,7 @@ pub const FIELDS: &[Field] = &[
         D("none (the viewer's rule colours it)"),
         &[],
         "wrap, drum: the colour its sheave or barrel is drawn in, a `#` and six hexadecimal \
-         digits; refused on any other node (rung AH.3, 1.23.0).  No solver, check or output reads \
+         digits; refused on any other node (since 1.23.0).  No solver, check or output reads \
          it.",
     ),
     // rung AN.8 (2.0.0's item 4): whether the viewer draws it
@@ -1436,8 +1433,7 @@ pub const FIELDS: &[Field] = &[
         "wrap, drum: whether the viewer draws its sheave or barrel; refused on any other node.  \
          Left out, the viewer's default: drawn on a body with no mesh or shape, not drawn on \
          one with either (the part shows the sheave or the drum).  The View's symbols switch for \
-         the kind overrides it for a session.  No solver, check or output reads it (rung AN.8, \
-         2.0.0's item 4).",
+         the kind overrides it for a session.  No solver, check or output reads it (since 2.0.0).",
     ),
     f(
         "cords[].nodes[].pitch",
@@ -1470,7 +1466,7 @@ pub const FIELDS: &[Field] = &[
          `tendon.npz`'s `wound` is that length, in m).  It picks the turn, not the angle: the \
          take-off sits at the tangent point toward the neighbour, on the turn nearest \
          `anchor` + `wound`, so the angle wound at the start can differ from `wound` by up to \
-         half a turn (rung AM.15, GitHub #44; `model.md`, \"drum\").",
+         half a turn (GitHub #44; `model.md`, \"drum\").",
     ),
     f(
         "cords[].nodes[].twist",
@@ -1607,8 +1603,8 @@ pub const FIELDS: &[Field] = &[
         &["MU"],
         "A slide's coefficient against its `parent`, or against the world with none; a \
          hinge's thrust bearing's (with `radius`, no parent needed) and its pin's (with a pin \
-         radius, rung AA.2), a hinge's refused with neither; a screw's thread's (with its \
-         `radius`, refused without it; rung X.2).",
+         radius), a hinge's refused with neither; a screw's thread's (with its \
+         `radius`, refused without it).",
     ),
     f(
         "joints[].drag",
@@ -1623,14 +1619,14 @@ pub const FIELDS: &[Field] = &[
         D("0 (no bearing)"),
         &["BEARING"],
         "A hinge's thrust bearing radius; a screw's thread's mean radius (half its pitch \
-         diameter), from which its lead angle atan(pitch / (2 pi radius)) (rung X.2).",
+         diameter), from which its lead angle atan(pitch / (2 pi radius)).",
     ),
     f(
         "joints[].flank_angle",
         "number (rad)",
         D("0 (a square thread)"),
         &["FLANK_ANGLE"],
-        "A screw's thread's flank angle in the plane normal to the thread (rung X.2, 1.14.0): \
+        "A screw's thread's flank angle in the plane normal to the thread (since 1.14.0): \
          the thread's friction is `mu / cos(flank_angle)` (a metric thread's is about 0.52, \
          an Acme thread's 0.25).  Refused on a joint that is not a screw's.",
     ),
@@ -1649,7 +1645,7 @@ pub const FIELDS: &[Field] = &[
         &["DRIVE_VALUE", "DUTY_CAP"],
         "The motor's duty capped by the joint's angle, linear between rows (angles increasing, \
          caps >= 0): the duty's size is at most the cap at the joint's angle, min(|duty|, cap) \
-         with the duty's sign, not the duty times the cap (rung AM.15, GitHub #44).",
+         with the duty's sign, not the duty times the cap (GitHub #44).",
     ),
     // a joint's pin (rung AA.2, 1.17.0): the reader checks the form (a radius > 0, a hinge's
     // `pin_radius`, a hinge's or a slide's `pin`, the two radii one); the sizes are rule 3's
@@ -1659,7 +1655,7 @@ pub const FIELDS: &[Field] = &[
         D("null (the `pin`'s `radius`, else none)"),
         &["RADIUS"],
         "A hinge's pin radius, > 0: its friction torque against the pin's radial load is `mu` \
-         times it times that load, beside the thrust bearing's (`radius`).  Since rung AC.6 \
+         times it times that load, beside the thrust bearing's (`radius`).  Since 1.19.0 \
          (1.19.0) also a ball's (its ball's radius: each of its three rows `mu` times it times \
          its whole reaction force), a cylindrical joint's (its shaft's, on its turn's row) and \
          a universal's (on each axis's row).  Refused on any other body.",
@@ -1688,8 +1684,8 @@ pub const FIELDS: &[Field] = &[
         D("none (the viewer's rule sizes it)"),
         &["DISPLAY_LENGTH"],
         "A screw's thread's drawn outer diameter, beside its mean `radius`; refused on a joint \
-         whose body is not a screw.  No solver or output reads it (rung AH.3, 1.23.0); the design \
-         check reads it only to warn at or under 2 x `radius` (`screw N: diameter`, rung AH.4).",
+         whose body is not a screw.  No solver or output reads it (since 1.23.0); the design \
+         check reads it only to warn at or under 2 x `radius` (`screw N: diameter`).",
     ),
     // rung AN.8 (2.0.0's item 4): whether the viewer draws it
     f(
@@ -1699,8 +1695,7 @@ pub const FIELDS: &[Field] = &[
         &[],
         "screw: whether the viewer draws the thread's pitch line; refused on any other kind.  \
          Left out, the viewer's default, drawn.  The View's symbols switch for the kind \
-         overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's \
-         item 4).",
+         overrides it for a session.  No solver, check or output reads it (since 2.0.0).",
     ),
     // joints[].pin
     f(
@@ -1749,7 +1744,7 @@ pub const FIELDS: &[Field] = &[
         "string",
         D("null (a spring between two points)"),
         &[],
-        "The body whose joint it acts on (a joint spring, rung X.2, 1.14.0): one with a joint \
+        "The body whose joint it acts on (a joint spring, since 1.14.0): one with a joint \
          coordinate, a `hinge`, a `driven` hinge, a `slide` or a `screw` (not `fixed`).  Refused \
          beside `body_a`, `point_a`, `body_b`, `point_b`, `rest_length`, `min_length` and \
          `max_length`.",
@@ -1803,8 +1798,8 @@ pub const FIELDS: &[Field] = &[
         D("0 (laid at rest)"),
         &["FORCE", "JOINT_PRELOAD"],
         "Its force at the lay, positive stretched: the rest length is the lay's length less \
-         preload / k, and must be > 0, so a preload is < k times the length at the lay (rung \
-         AJ.4, GitHub #24: one at or past it, or two ends laid at one point, is refused (65) \
+         preload / k, and must be > 0, so a preload is < k times the length at the lay (GitHub \
+         #24: one at or past it, or two ends laid at one point, is refused (65) \
          naming the spring (and, for the preload, both lengths), by `involve check` as by \
          `involve run`).  Not with \
          `rest_length`.  A joint spring's is its moment or force at the \
@@ -1817,8 +1812,8 @@ pub const FIELDS: &[Field] = &[
         "number (rad on a hinge, m on a slide or a screw)",
         D("from `preload`"),
         &["ANGLE", "LENGTH"],
-        "A joint spring's rest coordinate q0, where its elastic moment or force is zero (rung \
-         X.2).  Not with `preload`, nor on a stiffness of 0; refused without `joint`.",
+        "A joint spring's rest coordinate q0, where its elastic moment or force is zero.  Not \
+         with `preload`, nor on a stiffness of 0; refused without `joint`.",
     ),
     f(
         "springs[].rest_length",
@@ -1833,7 +1828,7 @@ pub const FIELDS: &[Field] = &[
         D("null (no shortest)"),
         &["LENGTH"],
         "Its travel's shortest length, > 0 (a compression spring's solid length): judged, not \
-         enforced (rung E.3).",
+         enforced.",
     ),
     f(
         "springs[].max_length",
@@ -1848,8 +1843,8 @@ pub const FIELDS: &[Field] = &[
         "number (rad on a hinge, m on a slide or a screw)",
         D("null (no largest)"),
         &["ANGLE", "LENGTH"],
-        "A joint spring's travel: its largest deflection from its rest, |q - q0|, > 0 (rung \
-         X.2; the owner's ruling 9 (a): `min_length` and `max_length` are refused on a joint \
+        "A joint spring's travel: its largest deflection from its rest, |q - q0|, > 0 \
+         (`min_length` and `max_length` are refused on a joint \
          spring).  Judged, not enforced; refused without `joint`.",
     ),
     // a spring's sizes and colour (rung F.3, 1.7.0): two of them judged by the design check,
@@ -1892,7 +1887,7 @@ pub const FIELDS: &[Field] = &[
         D("null (none given)"),
         &[],
         "Its colour: a `#` and six hexadecimal digits.  No solver, check or output reads it.  The \
-         viewer draws the coil in it as given (rung F.9), and in its own magenta when it is left \
+         viewer draws the coil in it as given, and in its own magenta when it is left \
          out.",
     ),
     // rung AN.8 (2.0.0's item 4): whether the viewer draws it
@@ -1904,7 +1899,7 @@ pub const FIELDS: &[Field] = &[
         "Whether the viewer draws the spring (its coil, or a joint spring's coil along its \
          pivot); left out, the viewer's default, drawn (the scene has no mesh for a spring).  \
          The View's symbols switch for the kind overrides it for a session.  No solver, check or \
-         output reads it (rung AN.8, 2.0.0's item 4).",
+         output reads it (since 2.0.0).",
     ),
     // rung AN.9 (2.0.0's item 4): the real spring, its form and the sizes only a form reads;
     // the reader refuses each size on a form that does not draw it, the validator bounds it
@@ -1923,7 +1918,7 @@ pub const FIELDS: &[Field] = &[
          thick: from a joint's point for `length`, or between the ends) or `\"strut\"` (a \
          barrel of `diameter` and `length` and a `rod`, the coil hidden).  A joint spring of stiffness \
          0 is drawn as a damper, a barrel and a rod, and takes `\"strut\"` or no form.  No \
-         solver, check or output reads it (rung AN.9, 2.0.0's item 4).",
+         solver, check or output reads it (since 2.0.0).",
     ),
     f(
         "springs[].length",
@@ -1987,7 +1982,7 @@ pub const FIELDS: &[Field] = &[
         &["RATIO"],
         "q_b per q_a, signed (an external mesh's reversal is written by the driven axis's \
          sign), not 0.  Refused on a hinge and a slide.  Beside it on two hinges either pitch \
-         radius or both may stand (rung AH.3, 1.23.0, ruling Q2 (a)): the ratio rules the \
+         radius or both may stand (since 1.23.0): the ratio rules the \
          solver, the radii are drawn.",
     ),
     f(
@@ -1997,11 +1992,11 @@ pub const FIELDS: &[Field] = &[
         &["PITCH_RADIUS"],
         "`body_a`'s pitch radius, > 0: the ratio is derived from it (two hinges: the radii's \
          quotient, its sign from the axes and the mesh; a rack: the metres of rack a radian, its \
-         sign from the pose).  Refused on a slide.  Beside a `ratio` on two hinges (rung AH.3, \
-         1.23.0, ruling Q2 (a)) it is drawn and not read by the solver (the design check reads it \
+         sign from the pose).  Refused on a slide.  Beside a `ratio` on two hinges (since 1.23.0) \
+         it is drawn and not read by the solver (the design check reads it \
          only to warn where the two radii contradict the ratio or the teeth, on parallel axes \
          alone: crossed axes, a worm or a bevel, are judged on their teeth against the ratio, a \
-         worm's pitch radius not being its starts' module, rung AH.4), the other side's drawn \
+         worm's pitch radius not being its starts' module), the other side's drawn \
          from the ratio when it is left out.",
     ),
     f(
@@ -2036,7 +2031,7 @@ pub const FIELDS: &[Field] = &[
         D("none (the viewer's rule sizes it)"),
         &["DISPLAY_LENGTH"],
         "Its gears' face width along their axes: the viewer draws each gear's two faces this far \
-         apart, joined by lines along its axis.  No solver, check or output reads it (rung AH.3, \
+         apart, joined by lines along its axis.  No solver, check or output reads it (since \
          1.23.0).",
     ),
     f(
@@ -2045,11 +2040,11 @@ pub const FIELDS: &[Field] = &[
         D("none (the viewer's rule sizes it)"),
         &["TEETH"],
         "`body_a`'s gear's tooth count (a worm's starts), drawn at it; refused on a slide's side \
-         (a rack is drawn from its pinion's pitch).  No solver or output reads it (rung AH.3, \
-         1.23.0); the design check reads it only to warn where the teeth contradict the `ratio` \
+         (a rack is drawn from its pinion's pitch).  No solver or output reads it (since 1.23.0); \
+         the design check reads it only to warn where the teeth contradict the `ratio` \
          (`teeth_a / teeth_b` against its size) or the pitch radii's module (`coupling N: teeth`, \
-         `coupling N: module`, rung AH.4), the module on parallel axes alone (a worm's crossed \
-         axes are judged on the teeth against the ratio, rung AM.15).",
+         `coupling N: module`), the module on parallel axes alone (a worm's crossed \
+         axes are judged on the teeth against the ratio).",
     ),
     f(
         "couplings[].teeth_b",
@@ -2057,7 +2052,7 @@ pub const FIELDS: &[Field] = &[
         D("none (the viewer's rule sizes it)"),
         &["TEETH"],
         "`body_b`'s gear's tooth count, drawn at it, as `teeth_a` is `body_a`'s.  No solver or \
-         output reads it (rung AH.3, 1.23.0); the design check reads it only to warn, as \
+         output reads it (since 1.23.0); the design check reads it only to warn, as \
          `teeth_a`'s row says.",
     ),
     f(
@@ -2065,8 +2060,8 @@ pub const FIELDS: &[Field] = &[
         "string \"#rrggbb\"",
         D("none (the viewer's rule colours it)"),
         &[],
-        "The colour its gears are drawn in: a `#` and six hexadecimal digits (rung AH.3, \
-         1.23.0).  No solver, check or output reads it.",
+        "The colour its gears are drawn in: a `#` and six hexadecimal digits (since 1.23.0).  No \
+         solver, check or output reads it.",
     ),
     // rung AN.8 (2.0.0's item 4): whether the viewer draws it
     f(
@@ -2077,7 +2072,7 @@ pub const FIELDS: &[Field] = &[
         "Whether the viewer draws its pitch circles (or a rack's line); left out, the viewer's \
          default: each side drawn on a body with no mesh or shape, not drawn on one with either \
          (the part shows the gear).  The View's symbols switch for the kind overrides it for a \
-         session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4).",
+         session.  No solver, check or output reads it (since 2.0.0).",
     ),
     // rung AN.10 (2.0.0's item 4): what it is drawn as, where, and a rack's or a worm's length
     f(
@@ -2091,8 +2086,8 @@ pub const FIELDS: &[Field] = &[
          along its axis, `length` long, across the wheel's pitch circle), `\"bevel\"` (two pitch \
          cones meeting at the apex where the axes meet) or `\"belt\"` (two pulleys at their \
          pitch radii and the belt's two spans tangent to both, crossed where the ratio reverses \
-         the turn).  Refused on two slides.  No solver, check or output reads it (rung AN.10, \
-         2.0.0's item 4): the ratio rules the step.",
+         the turn).  Refused on two slides.  No solver, check or output reads it (since 2.0.0): \
+         the ratio rules the step.",
     ),
     f(
         "couplings[].z",
@@ -2102,7 +2097,7 @@ pub const FIELDS: &[Field] = &[
         "Where its gears are drawn along its first hinge's axis (`body_a`'s when a hinge, else \
          `body_b`'s), from that body's origin; the other hinge's gear in the same plane (a \
          compound arbor's second gear on its gear).  Not with `point`; refused on two slides.  \
-         No solver, check or output reads it (rung AN.10, 2.0.0's item 4).",
+         No solver, check or output reads it (since 2.0.0).",
     ),
     f(
         "couplings[].point",
@@ -2111,7 +2106,7 @@ pub const FIELDS: &[Field] = &[
         &["LENGTH"],
         "A point of its gears' plane in `body_a`'s frame: each hinge's gear is drawn about its \
          foot on that hinge's axis.  Not with `z`; refused on two slides.  No solver, check or \
-         output reads it (rung AN.10, 2.0.0's item 4).",
+         output reads it (since 2.0.0).",
     ),
     f(
         "couplings[].length",
@@ -2119,7 +2114,7 @@ pub const FIELDS: &[Field] = &[
         D("none (the viewer's rule: a rack one turn of its pinion, a worm 1.5 wheel radii)"),
         &["DISPLAY_LENGTH"],
         "A rack's drawn pitch line, centred on its pinion, or a worm's drawn cylinder; refused \
-         on any other kind.  No solver, check or output reads it (rung AN.10, 2.0.0's item 4).",
+         on any other kind.  No solver, check or output reads it (since 2.0.0).",
     ),
     // pins[] and slots[] (rung W.2, 1.13.0): the reader checks the form (the
     // bodies of the scene and two, a direction not zero, a name once); the validator each body's
@@ -2174,9 +2169,9 @@ pub const FIELDS: &[Field] = &[
         "number (m)",
         D("none (the viewer's rule sizes it)"),
         &["DISPLAY_LENGTH"],
-        "The pin's drawn diameter.  No solver or output reads it (rung AH.3, 1.23.0); the design \
+        "The pin's drawn diameter.  No solver or output reads it (since 1.23.0); the design \
          check reads it only to warn where it is not twice the `pin`'s `radius` of the joint the \
-         pin is the pin of (`pin N: diameter`, rung AH.4).",
+         pin is the pin of (`pin N: diameter`).",
     ),
     // rung AN.8 (2.0.0's item 4): whether the viewer draws it
     f(
@@ -2186,7 +2181,7 @@ pub const FIELDS: &[Field] = &[
         &[],
         "Whether the viewer draws the pin; left out, the viewer's default, drawn.  The View's \
          symbols switch for the kind overrides it for a session.  No solver, check or output \
-         reads it (rung AN.8, 2.0.0's item 4).",
+         reads it (since 2.0.0).",
     ),
     f(
         "slots[].name",
@@ -2246,8 +2241,7 @@ pub const FIELDS: &[Field] = &[
         "number (m)",
         D("none (the viewer's rule sizes it)"),
         &["DISPLAY_LENGTH"],
-        "The riding pin's drawn diameter.  No solver, check or output reads it (rung AH.3, \
-         1.23.0).",
+        "The riding pin's drawn diameter.  No solver, check or output reads it (since 1.23.0).",
     ),
     // rung AN.10 (2.0.0's item 4)
     f(
@@ -2256,7 +2250,7 @@ pub const FIELDS: &[Field] = &[
         D("none (the viewer's rule: half the scene's size)"),
         &["DISPLAY_LENGTH"],
         "The slot's drawn line, centred on the riding point's place at the lay.  No solver, \
-         check or output reads it (rung AN.10, 2.0.0's item 4).",
+         check or output reads it (since 2.0.0).",
     ),
     // rung AN.8 (2.0.0's item 4): whether the viewer draws it
     f(
@@ -2266,7 +2260,7 @@ pub const FIELDS: &[Field] = &[
         &[],
         "Whether the viewer draws the slot's line and its pin; left out, the viewer's default, \
          drawn.  The View's symbols switch for the kind overrides it for a session.  No solver, \
-         check or output reads it (rung AN.8, 2.0.0's item 4).",
+         check or output reads it (since 2.0.0).",
     ),
     // laws[] (rung Z.2, 1.16.0): the reader checks the form (the bodies' coordinates,
     // the table's rows increasing, a period the span and closing, the words, a mu beside a
@@ -2353,7 +2347,7 @@ pub const FIELDS: &[Field] = &[
          Left out, the viewer's default: the follower's point drawn, the profile drawn on a \
          `body_a` with no mesh or shape and not on one with either (the cam's part shows it).  \
          The View's symbols switch for the kind overrides it for a session.  No solver, check or \
-         output reads it (rung AN.8, 2.0.0's item 4).",
+         output reads it (since 2.0.0).",
     ),
     // rung AN.10 (2.0.0's item 4)
     f(
@@ -2362,7 +2356,7 @@ pub const FIELDS: &[Field] = &[
         D("none (the viewer's rule: 2 % of the scene's size)"),
         &["DISPLAY_LENGTH"],
         "The diameter of its follower's point's drawn mark.  No solver, check or output reads \
-         it (rung AN.10, 2.0.0's item 4).",
+         it (since 2.0.0).",
     ),
     // forces[] (rung AD.2, 1.20.0): the reader checks the form (the kind, a field of
     // another kind, a magnet's F0 or table, F0 and g0 > 0, a damper's damping > 0, a bumper's
@@ -2472,7 +2466,7 @@ pub const FIELDS: &[Field] = &[
         D("none (the viewer's rule sizes it)"),
         &["DISPLAY_LENGTH"],
         "The size across its line of the glyph the viewer draws: a magnet's faces, a damper's or \
-         a bumper's barrel.  No solver, check or output reads it (rung AH.3, 1.23.0).",
+         a bumper's barrel.  No solver, check or output reads it (since 1.23.0).",
     ),
     // rung AN.10 (2.0.0's item 4)
     f(
@@ -2481,14 +2475,14 @@ pub const FIELDS: &[Field] = &[
         D("none (the viewer's rule: half the length at the lay)"),
         &["DISPLAY_LENGTH"],
         "A damper's drawn barrel along its line, from `point_a`; refused on a magnet or a \
-         bumper.  No solver, check or output reads it (rung AN.10, 2.0.0's item 4).",
+         bumper.  No solver, check or output reads it (since 2.0.0).",
     ),
     f(
         "forces[].color",
         "string \"#rrggbb\"",
         D("none (the viewer's rule colours it)"),
         &[],
-        "The colour its glyph is drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  \
+        "The colour its glyph is drawn in: a `#` and six hexadecimal digits (since 1.23.0).  \
          No solver, check or output reads it.",
     ),
     // rung AN.8 (2.0.0's item 4): whether the viewer draws it
@@ -2500,7 +2494,7 @@ pub const FIELDS: &[Field] = &[
         "Whether the viewer draws the force law's glyph and its line; left out, the viewer's \
          default, drawn (the scene has no mesh for a magnet's field or a damper).  The View's \
          symbols switch for the kind overrides it for a session.  No solver, check or output \
-         reads it (rung AN.8, 2.0.0's item 4).",
+         reads it (since 2.0.0).",
     ),
     // loads[]
     f("loads[].body", "string", R, &[], "The body loaded."),
@@ -2525,7 +2519,7 @@ pub const FIELDS: &[Field] = &[
         D("none (the loads' colour, the corner's gravity arrow's)"),
         &[],
         "The colour its arrow is drawn in: a `#` and six hexadecimal digits.  No solver, check \
-         or output reads it (rung AN.11, 2.0.0's item 4).",
+         or output reads it (since 2.0.0).",
     ),
     f(
         "loads[].draw",
@@ -2536,7 +2530,7 @@ pub const FIELDS: &[Field] = &[
          the point and its length the force's share of the run's largest load (every load's \
          every row).  Left out, the viewer's default, drawn.  The View's symbols switch for \
          the kind overrides it for a session, and the load's row in the Loads section hides \
-         it.  No solver, check or output reads it (rung AN.11, 2.0.0's item 4).",
+         it.  No solver, check or output reads it (since 2.0.0).",
     ),
     // stops[]
     f("stops[].body_a", "string", R, &[], "One body."),
@@ -2563,14 +2557,14 @@ pub const FIELDS: &[Field] = &[
         D("none (the viewer's rule sizes it)"),
         &["DISPLAY_LENGTH"],
         "The depth of the block drawn behind face a, along its normal.  No solver, check or \
-         output reads it (rung AH.3, 1.23.0).",
+         output reads it (since 1.23.0).",
     ),
     f(
         "stops[].color",
         "string \"#rrggbb\"",
         D("none (the viewer's rule colours it)"),
         &[],
-        "The colour its block is drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  \
+        "The colour its block is drawn in: a `#` and six hexadecimal digits (since 1.23.0).  \
          No solver, check or output reads it.",
     ),
     // rung AN.8 (2.0.0's item 4): whether the viewer draws it
@@ -2583,8 +2577,7 @@ pub const FIELDS: &[Field] = &[
          `false` none.  Left out, the viewer's default: a face's block drawn on a body with no \
          mesh or shape, not on one with either (the part shows the lug and the pad; the stop \
          still reports its force and is listed).  The View's symbols switch for the kind \
-         overrides it for a session.  No solver, check or output reads it (rung AN.8, 2.0.0's \
-         item 4).",
+         overrides it for a session.  No solver, check or output reads it (since 2.0.0).",
     ),
     f(
         "contacts[].name",
@@ -2608,7 +2601,7 @@ pub const FIELDS: &[Field] = &[
         "The name of one guide on `body_a`: a `face` (its `point` is what touches), a \
          `cylinder` or an `edge`.  A face printed by `involve guides` is a rectangle from its \
          corner (`u0` and `v0` 0), so its `point` is a corner: as `guide_a`, move its `point` \
-         to where the part touches (rung AM.15, GitHub #44).",
+         to where the part touches (GitHub #44).",
     ),
     f(
         "contacts[].body_b",
@@ -2638,7 +2631,7 @@ pub const FIELDS: &[Field] = &[
         "string \"#rrggbb\"",
         D("none (the viewer's rule colours it)"),
         &[],
-        "The colour its mark is drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  \
+        "The colour its mark is drawn in: a `#` and six hexadecimal digits (since 1.23.0).  \
          No solver, check or output reads it.",
     ),
     // rung AN.10 (2.0.0's item 4)
@@ -2648,7 +2641,7 @@ pub const FIELDS: &[Field] = &[
         D("none (the viewer's rule: 2 % of the scene's size)"),
         &["DISPLAY_LENGTH"],
         "The diameter of its drawn mark at its largest force (its area in proportion to the \
-         force).  No solver, check or output reads it (rung AN.10, 2.0.0's item 4).",
+         force).  No solver, check or output reads it (since 2.0.0).",
     ),
     // rung AN.8 (2.0.0's item 4): whether the viewer draws it
     f(
@@ -2658,7 +2651,7 @@ pub const FIELDS: &[Field] = &[
         &[],
         "Whether the viewer draws the contact's mark; left out, the viewer's default, drawn (it \
          carries the run's force).  The View's symbols switch for the kind overrides it for a \
-         session.  No solver, check or output reads it (rung AN.8, 2.0.0's item 4).",
+         session.  No solver, check or output reads it (since 2.0.0).",
     ),
     // scenario
     f(
@@ -2716,7 +2709,7 @@ pub const FIELDS: &[Field] = &[
          resolution, to which an open contact's force is zero and a law's gap is held.  Raised only \
          for a run that stops on a row at float64's floor, or on a row whose residual is \
          \"its whole load: an active-set cycle\", which a larger tolerance or a smaller step may \
-         settle (rung AM.5, GitHub #40); a stop on a row \"not at float64's floor\" otherwise \
+         settle (GitHub #40); a stop on a row \"not at float64's floor\" otherwise \
          is not the tolerance's (`model.md`, \"The step\", choosing `newton_tol`).",
     ),
     f(
@@ -2746,7 +2739,7 @@ pub const FIELDS: &[Field] = &[
         "boolean",
         D("false"),
         &["STRICT"],
-        "The rigid verdict (rung AI.3, 1.24.0): where a step's rigid solve and its rescue do not \
+        "The rigid verdict (since 1.24.0): where a step's rigid solve and its rescue do not \
          converge at the halving's floor, the run stops (\"the step does not converge\"), the \
          message naming `strict` and the regularized fallback it did not try.  Off, that step is \
          solved again with every friction row regularized and counted (`model.md`, \"The step\"). \

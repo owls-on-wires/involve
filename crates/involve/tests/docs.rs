@@ -2630,17 +2630,10 @@ const RECORD_WORDS: [&str; 6] = ["rung", "rungs", "batch", "batches", "ruling", 
 
 /// The pages that still cite the record, each with the rung that scrubs it
 /// and why it waits (rung AO.1).  A page listed here with no hit fails, so
-/// the list empties as those rungs land and never goes stale.
-const PENDING: [(&str, &str); 2] = [
-    (
-        "docs/scene-format.md",
-        "AO.3: generated from the scene crate's field and rule descriptions, scrubbed there",
-    ),
-    (
-        "docs/scene.schema.json",
-        "AO.3: generated from the same descriptions as docs/scene-format.md",
-    ),
-];
+/// the list empties as those rungs land and never goes stale.  Empty since
+/// rung AO.3 scrubbed the scene format's pages at their source: every public
+/// page is held to no citation.
+const PENDING: [(&str, &str); 0] = [];
 
 /// A byte of a word: ASCII alphanumeric or `_`.
 fn word_byte(b: u8) -> bool {
