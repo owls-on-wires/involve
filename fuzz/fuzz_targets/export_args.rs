@@ -1,4 +1,4 @@
-//! `involve export`'s command line (rung AG.4): the argument parser and
+//! `involve export`'s command line (1.22.0): the argument parser and
 //! the frame-range reader on arbitrary text, and the number form on
 //! arbitrary doubles.  Never a panic; a refusal names `--frames` when the
 //! range is the fault; a range read is within the run it is asked of, or

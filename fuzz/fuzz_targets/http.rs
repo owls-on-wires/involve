@@ -1,4 +1,4 @@
-//! Raw bytes to a live server (rung V.3): `involve serve`'s HTTP layer
+//! Raw bytes to a live server (1.0.0): `involve serve`'s HTTP layer
 //! (`tiny_http`'s request parser, the URL split and decoding, the headers
 //! `respond` reads) over a loopback socket, on the root the `api` target
 //! uses.  The server must answer or close, never panic or hang: a panic
@@ -23,7 +23,7 @@ fn port() -> Option<u16> {
 }
 
 // the root is built and the server bound before the first input, outside
-// libFuzzer's per-input timeout (rung AN.3, as the `api` target's)
+// libFuzzer's per-input timeout (since 2.0.0, as the `api` target's)
 libfuzzer_sys::fuzz_target!(init: { let _ = port(); }, |data: &[u8]| {
     let Some(port) = port() else {
         return;

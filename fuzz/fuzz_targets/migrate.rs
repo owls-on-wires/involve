@@ -1,5 +1,5 @@
-//! `involve migrate`'s migration on arbitrary text (rung AN.5, 2.0.0's
-//! item 2): `involve_scene::migrate` reads a scene of any version by its
+//! `involve migrate`'s migration on arbitrary text (2.0.0):
+//! `involve_scene::migrate` reads a scene of any version by its
 //! version's reader and writes version 19's form, and never panics.  A
 //! scene it migrates is written as text the reader takes, and migrating
 //! that text again gives the same bytes and records no change (migrating

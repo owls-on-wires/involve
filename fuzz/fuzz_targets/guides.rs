@@ -1,5 +1,6 @@
-//! `involve guides`' whole path on arbitrary bytes (rung AK.4 of 1.25.0,
-//! the owner's ruling 3 on AK.2's verifier's note 4): the first byte picks
+//! `involve guides`' whole path on arbitrary bytes (1.25.0; the `fit`
+//! target reaches the fitter alone, not the writer, the read-back and the
+//! judge the command also runs): the first byte picks
 //! the deflection (inferred, or one of two given within the format's
 //! bounds), the second the kinds (a bit each of the format's seven, none
 //! set meaning all), the rest is the STL.  What `read_stl_valid` takes runs
@@ -12,12 +13,12 @@
 //! guide is of a kind asked for and was judged on the mesh; the deflection
 //! is finite and positive; and the printed guides, read back as one scene
 //! at the printed deflection, pass the format's validator (`Scene::validate`,
-//! as `involve check` runs it before judging: AK.4 attempt 1's verifier
-//! found guides past `validate::GUIDE`'s ±1000 m printed from a mesh the STL
-//! reader takes, which this target did not then check); and a body's shape
-//! offered (rung AK.7) reads back in a body with no mesh and passes the
+//! as `involve check` runs it before judging: guides past
+//! `validate::GUIDE`'s ±1000 m were once printed from a mesh the STL reader
+//! takes, which this target did not then check); and a body's shape
+//! offered reads back in a body with no mesh and passes the
 //! validator, and the document has a `shape` exactly when one is offered.
-//! Since rung AL.12 (1.26.0) each printed guide, read back, is sampled at
+//! Since 1.26.0 each printed guide, read back, is sampled at
 //! the scene's spacing halved until its total count passes the sampler's
 //! bound (`guides::SAMPLES_MOST`, `start.guide_samples_most`): past it, or
 //! uncountable, `sample` refuses by name with the cap before a sample is
@@ -35,7 +36,7 @@ use involve_scene::read_stl_valid;
 /// the command's bound takes seconds to tens of seconds under the fuzzing
 /// build's instrumentation and up to gigabytes, past libFuzzer's 10 s and
 /// 2 GB (two timeouts on the manual's post mutated to a face 71.5 m long,
-/// 3.6 M samples, at AK.4), a cost the bound states, not a fault; here
+/// 3.6 M samples), a cost the bound states, not a fault; here
 /// every step of the path still runs, on candidates up to this size.
 const MOST: usize = 1 << 16;
 
@@ -86,7 +87,7 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
         "printed guides the format refuses: {:?}",
         read_back.err()
     );
-    // the sampler's total bound (rung AL.12): each guide at ever finer steps, until refused
+    // the sampler's total bound (1.26.0): each guide at ever finer steps, until refused
     if let Ok(sc) = &read_back {
         for guide in sc.bodies.iter().flat_map(|b| &b.guides) {
             let cg = compile(guide);

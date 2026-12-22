@@ -1,8 +1,8 @@
-//! The fitter (`involve guides`, rung AK.2 of 1.25.0) on arbitrary bytes:
+//! The fitter (`involve guides`, 1.25.0) on arbitrary bytes:
 //! what `read_stl_valid` takes, `involve_geom::fit` segments without a
 //! panic, every patch's count and residual a number, and its deflection
 //! finite and positive (a mesh of flats alone gives the float32 term); and
-//! the body's shape recognised from those patches (rung AK.7), where there
+//! the body's shape recognised from those patches, where there
 //! is one, of finite, positive sizes and a unit quaternion.
 #![no_main]
 

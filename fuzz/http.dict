@@ -1,4 +1,4 @@
-# libFuzzer dictionary for the `http` target (rung V.3): the tokens that
+# libFuzzer dictionary for the `http` target (1.0.0): the tokens that
 # drive tiny_http's header-dependent paths (body framing, continuation,
 # connection state) and the viewer's routes, so the fuzzer reaches them
 # without guessing them byte by byte.  Twenty minutes of fuzzing without

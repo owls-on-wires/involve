@@ -1,4 +1,4 @@
-//! `/proc/self/limits` on arbitrary text (rung AL.12): the address-space
+//! `/proc/self/limits` on arbitrary text (1.26.0): the address-space
 //! limit `involve run` and `involve check` hold their reckoning to is read
 //! by `involve_output::address::parse_limits`, never a panic.  A text with
 //! no `Max address space` row is not known; a number read is the row's

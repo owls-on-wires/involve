@@ -1,5 +1,5 @@
-//! A container's manifest and member names on arbitrary text (rung V.3,
-//! V.1's open items: a version past i64, names differing in case): the
+//! A container's manifest and member names on arbitrary text (1.0.0:
+//! a version past i64, names differing in case): the
 //! manifest reader and `check_member_name` never panic, and a manifest
 //! read is written back to one that reads the same.
 #![no_main]

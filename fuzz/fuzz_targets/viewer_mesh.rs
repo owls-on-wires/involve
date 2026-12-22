@@ -1,7 +1,7 @@
-//! The viewer's mesh path on arbitrary bytes (rung V.3): its STL reader,
+//! The viewer's mesh path on arbitrary bytes (1.0.0): its STL reader,
 //! the weld, a decimation to a budget the input chooses, and the IVM1
 //! encoding, which decodes back to the same mesh.  Never a panic or a
-//! loop (a budget of one face on a box looped before this rung).
+//! loop (a budget of one face on a box once looped).
 #![no_main]
 
 use std::path::Path;

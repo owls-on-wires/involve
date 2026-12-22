@@ -1,4 +1,4 @@
-//! The IVM1 decoder on arbitrary bytes (rung V.3): the mesh cache reads
+//! The IVM1 decoder on arbitrary bytes (1.0.0): the mesh cache reads
 //! its on-disk entries with it, so a damaged entry must be refused, not
 //! panicked on; what it accepts encodes back to the same bytes.  (IVF1,
 //! the frame chunks, has no decoder in Involve: the app decodes it; its

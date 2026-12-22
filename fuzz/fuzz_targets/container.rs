@@ -1,4 +1,4 @@
-//! `.iscene` and `.isim` on arbitrary bytes (rung V.3): `Container::open`,
+//! `.iscene` and `.isim` on arbitrary bytes (1.0.0): `Container::open`,
 //! its scene (the reader and the rules), every member, and for a run the
 //! trajectory the viewer would open; never a panic.  The first byte picks
 //! the extension; the rest is the file.

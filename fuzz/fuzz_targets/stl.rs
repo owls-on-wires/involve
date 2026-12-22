@@ -1,7 +1,7 @@
-//! The scene's STL readers on arbitrary bytes (rung V.3): `read_stl`
+//! The scene's STL readers on arbitrary bytes (1.0.0): `read_stl`
 //! (trimesh's reading) and `read_stl_valid` (the input rules) never
 //! panic, and where the rules take a file the mesh is the plain reader's.
-//! Since rung AL.11 (1.26.0) the facet count the mesh cap sizes a scene by
+//! Since 1.26.0 the facet count the mesh cap sizes a scene by
 //! (`stl::count_facets`) never panics either, and is the reader's face
 //! count for every binary STL the reader takes.
 #![no_main]

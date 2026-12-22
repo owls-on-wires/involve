@@ -1,7 +1,7 @@
-//! The scene reader on arbitrary text (rung V.3): `Scene::parse` and the
+//! The scene reader on arbitrary text (1.0.0): `Scene::parse` and the
 //! input rules never panic, whatever the bytes; a scene the rules take is
 //! written back and reads again to the same document.  The near misses
-//! `check` and `run` note (M.6) are looked for in the same text, valid or
+//! `check` and `run` note (1.2.0) are looked for in the same text, valid or
 //! not.
 #![no_main]
 
