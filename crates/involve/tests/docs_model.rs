@@ -4759,3 +4759,506 @@ fn a_pawl_riding_its_face_down_writes_no_law_events() {
     println!("{drops} drops of the pawl over {n} frames, no law event");
     assert_eq!(drops, 3);
 }
+
+/// `text` with its runs of whitespace made one space (a phrase the page
+/// wraps across lines reads as it is written).
+fn flat_text(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// A number written as the page writes a length or a count: rounded to the
+/// nanometre (a sum of two floats, 0.01 + 0.0008, reads 0.0108) and in
+/// Rust's shortest form (35, 0.0108, 10.8).
+fn tidy(x: f64) -> String {
+    format!("{}", (x * 1e9).round() / 1e9)
+}
+
+/// `x` as Python's `repr` writes a small float, and the scene file does
+/// (`1.462e-05`): the exponent of two digits at least.
+fn py_small(x: f64) -> String {
+    let s = format!("{x:e}");
+    let (m, e) = s.split_once('e').unwrap();
+    let e: i32 = e.parse().unwrap();
+    format!("{m}e{}{:02}", if e < 0 { '-' } else { '+' }, e.abs())
+}
+
+/// Whether `computed` is `written` to the digits `written` has (half a unit
+/// of its last significant digit): a scene's inertia rounded by the script
+/// that printed it (`.4g`).
+fn to_its_digits(written: f64, computed: f64) -> bool {
+    let s = format!("{written:e}");
+    let (m, e) = s.split_once('e').unwrap();
+    let digits = m.split_once('.').map_or(0, |(_, f)| f.len());
+    let e: i32 = e.parse().unwrap();
+    (written - computed).abs() <= 0.5 * 10f64.powi(e - i32::try_from(digits).unwrap())
+}
+
+/// A closed mesh's mass properties at `density` (kg/m^3): its mass, its
+/// centre of mass and its inertia about it (kg m^2), by the signed
+/// tetrahedra from the origin to each facet (Mirtich 1996; the design
+/// check's `volume` is the same divergence theorem).
+#[allow(
+    clippy::many_single_char_names,
+    reason = "a facet's corners a, b, c and their sum s, as the formula writes them"
+)]
+fn mass_properties(
+    mesh: &involve_scene::stl::Mesh,
+    density: f64,
+) -> (f64, [f64; 3], [[f64; 3]; 3]) {
+    let mut vol = 0.0;
+    let mut first = [0.0; 3];
+    let mut second = [[0.0; 3]; 3];
+    for f in &mesh.faces {
+        let [a, b, c] = f.map(|i| mesh.vertices[i as usize]);
+        let cross = [
+            b[1] * c[2] - b[2] * c[1],
+            b[2] * c[0] - b[0] * c[2],
+            b[0] * c[1] - b[1] * c[0],
+        ];
+        let v = (a[0] * cross[0] + a[1] * cross[1] + a[2] * cross[2]) / 6.0;
+        let s = [a[0] + b[0] + c[0], a[1] + b[1] + c[1], a[2] + b[2] + c[2]];
+        vol += v;
+        for i in 0..3 {
+            first[i] += v * s[i] / 4.0;
+            for j in 0..3 {
+                second[i][j] += v / 20.0 * (a[i] * a[j] + b[i] * b[j] + c[i] * c[j] + s[i] * s[j]);
+            }
+        }
+    }
+    let com = first.map(|x| x / vol);
+    let mut cov = second;
+    for i in 0..3 {
+        for j in 0..3 {
+            cov[i][j] -= vol * com[i] * com[j];
+        }
+    }
+    let tr = cov[0][0] + cov[1][1] + cov[2][2];
+    let mut inertia = [[0.0; 3]; 3];
+    for i in 0..3 {
+        for j in 0..3 {
+            inertia[i][j] = density * (if i == j { tr } else { 0.0 } - cov[i][j]);
+        }
+    }
+    (density * vol, com, inertia)
+}
+
+/// The value a line `NAME = VALUE` (or `A, B = X, Y`) of a script gives
+/// `name`, read from its text.
+fn script_value(script: &str, name: &str) -> f64 {
+    for line in script.lines() {
+        let Some((names, values)) = line.split_once(" = ") else {
+            continue;
+        };
+        let names: Vec<&str> = names.split(',').map(str::trim).collect();
+        let values: Vec<&str> = values
+            .split('#')
+            .next()
+            .unwrap()
+            .split(',')
+            .map(str::trim)
+            .collect();
+        if names.len() == values.len()
+            && let Some(i) = names.iter().position(|n| *n == name)
+            && let Ok(x) = values[i].parse()
+        {
+            return x;
+        }
+    }
+    panic!("the script gives no {name}")
+}
+
+/// The level rows (`REFUSE`, `WARN`, `NOTED`) of `involve check`'s table,
+/// each a line, its time column dropped.
+fn check_rows(out: &str) -> Vec<String> {
+    out.lines()
+        .filter(|l| {
+            let w = l.split_whitespace().next().unwrap_or("");
+            ["REFUSE", "WARN", "NOTED"].contains(&w)
+        })
+        .map(flat_text)
+        .collect()
+}
+
+/// `involve check` on the repository's scene `rel` (its meshes beside it).
+fn check_file(rel: &str) -> (Option<i32>, String) {
+    let o = Command::new(BIN)
+        .arg("check")
+        .arg(root().join(rel))
+        .output()
+        .unwrap();
+    (
+        o.status.code(),
+        String::from_utf8_lossy(&o.stdout).into_owned(),
+    )
+}
+
+/// `involve check` on the docs example `name` copied into a scratch folder
+/// with its scene's text `edit`ed (its meshes copied beside it).
+fn check_example_edited(name: &str, edit: impl Fn(&str) -> String) -> (Option<i32>, String) {
+    let from = root().join("docs/examples").join(name);
+    let d = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), &format!("parts-{name}"));
+    for e in std::fs::read_dir(&from).unwrap() {
+        let p = e.unwrap().path();
+        if p.extension().is_some_and(|x| x == "stl") {
+            std::fs::copy(&p, d.join(p.file_name().unwrap())).unwrap();
+        }
+    }
+    let scene = std::fs::read_to_string(from.join("scene.json")).unwrap();
+    let sc = d.join("scene.json");
+    std::fs::write(&sc, edit(&scene)).unwrap();
+    let o = Command::new(BIN).arg("check").arg(&sc).output().unwrap();
+    let r = (
+        o.status.code(),
+        String::from_utf8_lossy(&o.stdout).into_owned(),
+    );
+    let _ = std::fs::remove_dir_all(&d);
+    r
+}
+
+/// The item of the scene `sc`'s list `list` named `name`.
+fn named_item<'a>(sc: &'a Json, list: &str, name: &str) -> &'a Json {
+    let Some(Json::Array(xs)) = sc.get(list) else {
+        panic!("no {list}")
+    };
+    xs.iter()
+        .find(|x| x.get("name").and_then(Json::as_str) == Some(name))
+        .unwrap_or_else(|| panic!("no {list} {name}"))
+}
+
+/// Rung AN.14 (2.0.0's item 6): `docs/building-scenes.md`'s "The scene as
+/// the parts" states no number of its own.  Each one is derived here, from
+/// a docs example's scene, mesh or script, from `involve limits --json`, or
+/// from the worked example's inputs (a steel wire's moduli and sizes, the
+/// test's constants below), and the page must say each in the phrase built
+/// here; then every number the section writes outside code must be one of
+/// these phrases' numbers, so a number typed in, or one gone stale, fails.
+/// What the section says the code does is run: the coil sizes it derives
+/// pass the design check on the two examples' scenes as they do without
+/// them, a mass off its mesh is warned by the row it names, `involve
+/// guides` prints the patch names it quotes and no mass, the three NOTED
+/// rows say the words it quotes, and an `interference` WARN is one.
+#[test]
+#[allow(
+    clippy::too_many_lines,
+    clippy::many_single_char_names,
+    clippy::similar_names,
+    reason = "one section of the page, read top to bottom, each part's numbers beside its phrase, \
+              named by the formulas' own letters (k, n, l, w, t)"
+)]
+fn the_scene_as_the_parts_states_only_numbers_its_examples_give() {
+    // the worked example's inputs: a steel spring wire's shear and Young's moduli (Shigley's
+    // table 10-5, round figures), and the wire and the coil chosen for each spring
+    const G: f64 = 79.3e9;
+    const E: f64 = 207e9;
+    const WIRE: f64 = 0.8e-3;
+    const MEAN: f64 = 10e-3;
+    const TORSION_WIRE: f64 = 0.5e-3;
+    const TORSION_MEAN: f64 = 6e-3;
+    let page = std::fs::read_to_string(root().join("docs/building-scenes.md")).unwrap();
+    let at = page
+        .find("\n## The scene as the parts\n")
+        .expect("building-scenes.md has \"The scene as the parts\"");
+    let rest = &page[at + 1..];
+    let sec = &rest[..rest[3..].find("\n## ").map_or(rest.len(), |e| e + 3)];
+    let flat = flat_text(sec);
+    let mut phrases: Vec<String> = Vec::new();
+    let limits = limits_doc();
+    let lim = |k: &str| resolve(&limits, k).unwrap().0;
+
+    // the formulas, the ones computed below
+    for f in [
+        "`k = G d^4 / (8 D^3 n)`",
+        "`k = E d^4 / (64 D n)`",
+        "`k = E b t^3 / (12 L)`",
+        "n = G d^4 / (8 D^3 k)",
+        "n = E d^4 / (64 D k)",
+    ] {
+        phrases.push(f.into());
+    }
+
+    // a part's mesh is the part: 17-latch's lid, from its script, its mesh and its scene
+    let latch = root().join("docs/examples/17-latch");
+    let script = std::fs::read_to_string(latch.join("make_meshes.py")).unwrap();
+    let density = script_value(&script, "ALUMINIUM");
+    let (l, w, t) = (
+        script_value(&script, "LENGTH"),
+        script_value(&script, "WIDTH"),
+        script_value(&script, "THICK"),
+    );
+    let sc = loads(&std::fs::read_to_string(latch.join("scene.json")).unwrap()).unwrap();
+    let lid = body(&sc, "Lid");
+    let mass = lid.get("mass").and_then(Json::as_f64).unwrap();
+    let Some(Json::Array(rows)) = lid.get("inertia") else {
+        panic!("the lid's inertia")
+    };
+    let inertia: Vec<Vec<f64>> = rows
+        .iter()
+        .map(|r| match r {
+            Json::Array(xs) => xs.iter().map(|x| x.as_f64().unwrap()).collect(),
+            _ => panic!("an inertia row"),
+        })
+        .collect();
+    let mesh = involve_scene::stl::load_stl(latch.join("lid.stl")).unwrap();
+    let (m, _, i) = mass_properties(&mesh, density);
+    assert!(
+        to_its_digits(mass, m),
+        "the lid's mass {mass} is not its mesh's at {density} kg/m^3, {m}"
+    );
+    assert!(to_its_digits(mass, density * l * w * t), "the plate's");
+    let biggest = (0..3).map(|k| i[k][k]).fold(0.0, f64::max);
+    for r in 0..3 {
+        for c in 0..3 {
+            if r == c {
+                assert!(
+                    to_its_digits(inertia[r][c], i[r][c]),
+                    "the lid's inertia [{r}][{c}] {} is not its mesh's, {}",
+                    inertia[r][c],
+                    i[r][c]
+                );
+            } else {
+                assert_eq!(inertia[r][c], 0.0);
+                assert!(i[r][c].abs() < 1e-9 * biggest, "{r}{c}: {}", i[r][c]);
+            }
+        }
+    }
+    let line = script
+        .lines()
+        .find(|l| l.starts_with("ALUMINIUM = "))
+        .unwrap();
+    phrases.push(format!("(`{line}`)"));
+    phrases.push(format!(
+        "an aluminium plate (`{line}`) {} m long, {} m wide and {} m thick",
+        tidy(l),
+        tidy(w),
+        tidy(t)
+    ));
+    phrases.push(format!(
+        "its mass is {} kg and its inertia's diagonal {}, {} and {} kg m^2",
+        tidy(mass),
+        py_small(inertia[0][0]),
+        py_small(inertia[1][1]),
+        py_small(inertia[2][2])
+    ));
+    phrases.push(format!(
+        "under {} or over {} kg/m^3 is a WARN (`body Lid/density`",
+        lim("design.density_least"),
+        lim("design.density_most")
+    ));
+    // ... and the row it names is the check's, for a lid a thousand times too heavy
+    let (_, out) = check_example_edited("17-latch", |s| {
+        swapped(
+            s,
+            &format!("\"mass\": {mass}"),
+            &format!("\"mass\": {}", mass * 1e3),
+        )
+    });
+    assert!(
+        check_rows(&out)
+            .iter()
+            .any(|r| r.starts_with("WARN plausible body Lid/density")),
+        "{out}"
+    );
+
+    // the real spring: 10-spring's return spring and 22-lid's torsion spring
+    let spring_sc =
+        loads(&std::fs::read_to_string(root().join("docs/examples/10-spring/scene.json")).unwrap())
+            .unwrap();
+    let ret = named_item(&spring_sc, "springs", "return");
+    let k = ret.get("stiffness").and_then(Json::as_f64).unwrap();
+    let min_length = ret.get("min_length").and_then(Json::as_f64).unwrap();
+    let n = G * WIRE.powi(4) / (8.0 * MEAN.powi(3) * k);
+    let turns = format!("{n:.1}");
+    let turns_given: f64 = turns.parse().unwrap();
+    let outer = MEAN + WIRE;
+    let end = lim("design.spring_end_coils");
+    let solid = (turns_given + end) * WIRE;
+    assert!(solid < min_length, "{solid} m solid, {min_length} m least");
+    assert!(WIRE < lim("design.spring_wire_share") * outer);
+    phrases.push(format!("asks for {} N/m", tidy(k)));
+    phrases.push(format!(
+        "G {} GPa, {} mm across, on a coil {} mm across its middle ({} mm outside), that is n = \
+         G d^4 / (8 D^3 k) = {turns} active turns",
+        tidy(G / 1e9),
+        tidy(WIRE * 1e3),
+        tidy(MEAN * 1e3),
+        tidy(outer * 1e3)
+    ));
+    let sizes = format!(
+        "\"diameter\": {}, \"wire_diameter\": {}, \"turns\": {turns}",
+        tidy(outer),
+        tidy(WIRE)
+    );
+    phrases.push(format!(
+        "`\"diameter\": {}`, `\"wire_diameter\": {}`, `\"turns\": {turns}`",
+        tidy(outer),
+        tidy(WIRE)
+    ));
+    phrases.push(format!(
+        "({turns} + {end} end coils) x {} mm = {:.1} mm, is under its `min_length`, {} mm",
+        tidy(WIRE * 1e3),
+        solid * 1e3,
+        tidy(min_length * 1e3)
+    ));
+    let (code, plain) = check_example_edited("10-spring", str::to_string);
+    let (code_sized, sized) = check_example_edited("10-spring", |s| {
+        swapped(
+            s,
+            "\"name\": \"return\",",
+            &format!("\"name\": \"return\", {sizes},"),
+        )
+    });
+    assert_eq!(code, Some(0), "{plain}");
+    assert_eq!(code_sized, Some(0), "{sized}");
+    assert_eq!(check_rows(&sized), check_rows(&plain), "{sized}");
+
+    let lid_sc =
+        loads(&std::fs::read_to_string(root().join("docs/examples/22-lid/scene.json")).unwrap())
+            .unwrap();
+    let torsion = named_item(&lid_sc, "springs", "torsion");
+    let kt = torsion.get("stiffness").and_then(Json::as_f64).unwrap();
+    let nt = E * TORSION_WIRE.powi(4) / (64.0 * TORSION_MEAN * kt);
+    let nt_text = format!("{nt:.2}");
+    phrases.push(format!(
+        "(`examples/22-lid/`, {} N m/rad) in steel wire, E {} GPa, {} mm across, on a coil {} mm \
+         across its middle, is n = E d^4 / (64 D k) = {nt_text} turns",
+        tidy(kt),
+        tidy(E / 1e9),
+        tidy(TORSION_WIRE * 1e3),
+        tidy(TORSION_MEAN * 1e3)
+    ));
+    let (code, plain) = check_example_edited("22-lid", str::to_string);
+    let (code_sized, sized) = check_example_edited("22-lid", |s| {
+        swapped(
+            s,
+            "\"name\": \"torsion\",",
+            &format!(
+                "\"name\": \"torsion\", \"diameter\": {}, \"wire_diameter\": {}, \"turns\": \
+                 {nt_text},",
+                tidy(TORSION_MEAN + TORSION_WIRE),
+                tidy(TORSION_WIRE)
+            ),
+        )
+    });
+    assert_eq!(code_sized, code, "{sized}");
+    assert_eq!(check_rows(&sized), check_rows(&plain), "{sized}");
+
+    // each form the format has, named as the scene writes it
+    let form = involve_scene::format::FIELDS
+        .iter()
+        .find(|f| f.path == "springs[].form")
+        .unwrap();
+    let forms: Vec<&str> = form.ty.split('"').skip(1).step_by(2).collect();
+    assert_eq!(forms.len(), 4, "{}", form.ty);
+    for f in forms {
+        phrases.push(format!("`\"{f}\"`"));
+    }
+
+    // symbols on the faces: the patch names `involve guides` prints, and no mass
+    let o = Command::new(BIN)
+        .args(["guides", "--json"])
+        .arg(root().join("docs/examples/8-mesh/post.stl"))
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(0));
+    let fitted = loads(&String::from_utf8(o.stdout).unwrap()).unwrap();
+    let Some(Json::Array(guides)) = fitted.get("guides") else {
+        panic!("involve guides --json: its guides")
+    };
+    for name in ["face-2", "cylinder-1"] {
+        assert!(
+            guides
+                .iter()
+                .any(|g| g.get("name").and_then(Json::as_str) == Some(name)),
+            "involve guides names no {name}"
+        );
+        phrases.push(format!("`{name}`"));
+    }
+    let Json::Object(keys) = &fitted else {
+        panic!("an object")
+    };
+    assert!(
+        keys.iter()
+            .all(|(k, _)| !["mass", "inertia", "volume"].contains(&k.as_str())),
+        "involve guides prints a mass now: the page says it prints none"
+    );
+    phrases.push("the `shape` it is; it prints no mass".into());
+
+    // the three NOTED rows, in their words, and an interference WARN
+    for (rel, words) in [
+        (
+            "tests/design/noted/law_no_point/scene.json",
+            "the profile is drawn from the follower's origin; give `point`",
+        ),
+        (
+            "tests/design/noted/force_point_off/scene.json",
+            "its point_a is outside every mesh of",
+        ),
+        (
+            "tests/design/noted/cord_touches_nothing/scene.json",
+            "every node is on a fixed body and outside every mesh: the cord pulls nothing and \
+             touches no part",
+        ),
+    ] {
+        let (code, out) = check_file(rel);
+        assert_eq!(code, Some(0), "{rel}: {out}");
+        let rows = check_rows(&out);
+        assert!(
+            rows.iter()
+                .any(|r| r.starts_with("NOTED") && r.contains(words)),
+            "{rel}: {out}"
+        );
+        phrases.push(format!("\"{words}"));
+    }
+    let (_, out) = check_file("tests/design/interference/shaft_through_wall/scene.json");
+    assert!(
+        check_rows(&out)
+            .iter()
+            .any(|r| r.starts_with("WARN interference Frame|Shaft") && r.contains("deep")),
+        "{out}"
+    );
+    phrases.push("no `interference` WARN".into());
+
+    // one clean cycle: 17-latch's duty table ends where its run does
+    let Some(Json::Array(drives)) = sc.get("drives") else {
+        panic!("17-latch's drives")
+    };
+    let Some(Json::Array(duty)) = drives[0].get("duty") else {
+        panic!("17-latch's duty")
+    };
+    let last = match duty.last() {
+        Some(Json::Array(row)) => row[0].as_f64().unwrap(),
+        _ => panic!("a duty row"),
+    };
+    let duration = sc
+        .get("scenario")
+        .and_then(|s| s.get("duration"))
+        .and_then(Json::as_f64)
+        .unwrap();
+    assert_eq!(last, duration, "17-latch's duty table ends at its duration");
+    phrases.push(format!(
+        "to its last row at {} s, and the scene's `duration` is {} s",
+        tidy(last),
+        tidy(duration)
+    ));
+
+    let mut allowed: Vec<f64> = Vec::new();
+    for p in &phrases {
+        assert!(
+            flat.contains(&flat_text(p)),
+            "docs/building-scenes.md's \"The scene as the parts\" does not say {p:?}"
+        );
+        allowed.extend(numbers_in(p).into_iter().map(|(_, x)| x));
+        allowed.extend(numbers_in(&outside_code(p)).into_iter().map(|(_, x)| x));
+    }
+    for (s, x) in numbers_in(&outside_code(sec)) {
+        assert!(
+            allowed.contains(&x),
+            "\"The scene as the parts\" writes {s}, a number no phrase of this test derives"
+        );
+    }
+    println!(
+        "The scene as the parts: {} phrases held, {} numbers on the section, each derived",
+        phrases.len(),
+        numbers_in(&outside_code(sec)).len()
+    );
+}

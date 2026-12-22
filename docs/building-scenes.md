@@ -4,10 +4,11 @@ A tutorial in eight steps, from a weight on a cord to a scene with a
 mesh, a guide and the design check. Each step is a complete scene in
 `examples/` (this folder's `examples/<n>-<name>/scene.json`) that you
 can check, run and look at, with the numbers its run gives and how to
-predict them by hand. Then recipes for the mechanisms makers ask for,
-one of them (a counterweight) a whole example of its own, how to read a
-scene and its run back, and the questions that take a sketch to a
-scene's fields.
+predict them by hand. Then how to write a scene that reads as the
+mechanism's parts, with a checklist before it is packed; recipes for the
+mechanisms makers ask for, one of them (a counterweight) a whole example
+of its own; how to read a scene and its run back; and the questions that
+take a sketch to a scene's fields.
 
 `scene-format.md` lists every field; `model.md` says what each does when
 the scene runs. This page applies them: where it says why a number comes
@@ -1968,6 +1969,146 @@ more than the 2 the load needs:
 
 `involve view mesh-run` draws the bar from its mesh; a body without a
 mesh is not drawn, which is why the earlier steps show only their cords.
+
+## The scene as the parts
+
+The steps above build scenes that run. A scene a maker shares should
+also look like the mechanism it is, and the viewer draws only what the
+scene says: each body's mesh, and a symbol for each element the scene
+has no mesh for. This section says how to write a scene that reads as
+its parts, and which checks hold it. `scene-format.md`, "What the viewer
+draws", says what each display field draws; `viewer.md`, "What the scene
+controls", gives each element's default and the switch that changes it.
+
+### The fixed body is the housing
+
+The scene's `fixed` body is the part everything else is mounted in: the
+housing, the frame or the base plate, and its `mesh` is that part as it
+is made. It is not a box drawn round the mechanism, nor a body made only
+to hold one end of a cord or a spring. A point fixed to the world is a
+point on the housing's mesh, and so is a spring's or a force law's end
+there, a stop's face and a contact's guide. A scene needs no cord
+(`cords` may be empty or left out), so no stay is laid to hold anything
+up. In `examples/17-latch/` the `Frame` is the fixed body and carries
+`frame.stl`, the block the hook's back is shut against, and the `seat`
+face the hook's stop meets is a guide of that block.
+
+### A part's mesh is the part
+
+A moving body's `mesh` is the part, in the body's frame and in metres,
+with the frame's origin where its joint is. Its `mass` and `inertia` are
+the solid's: the mesh's volume times its material's density, and the
+inertia about its centre of mass (`com`). `involve guides` fits the
+mesh's surfaces (the guides a cord, a stop or a contact meets, and its
+`mesh_deflection`) and, where the whole mesh is one cylinder or one box,
+the `shape` it is; it prints no mass. The script that writes the mesh
+does: `examples/17-latch/make_meshes.py` prints each moving part's mass,
+centre of mass and inertia at the density it names, and the scene
+carries what it prints. Its lid is an aluminium plate
+(`ALUMINIUM = 2700.0`) 0.1 m long, 0.06 m wide and 0.003 m thick; its
+mass is 0.0486 kg and its inertia's diagonal 1.462e-05, 4.054e-05 and
+5.508e-05 kg m^2, the `Lid`'s `mass` and `inertia` in the scene. The
+design check holds the two to the mesh: a mass over the mesh's volume
+under 50 or over 25000 kg/m^3 is a WARN (`body Lid/density`: a mesh
+drawn in millimetres, or a mass in grams), and so is an inertia whose
+radius of gyration, sqrt(Imax / m), passes the mesh's farthest point
+from its centre of mass.
+
+### A spring is the real spring
+
+A spring's `stiffness` is the solver's; its sizes and its `form` are the
+viewer's. Give the real spring's sizes, and take the stiffness from them
+by the coil formulas (Shigley's), with d the wire (`wire_diameter`), D
+the mean coil diameter (`diameter`, the outer one, less the wire), n the
+active `turns`, G the wire's shear modulus and E its Young's modulus:
+
+- a helical spring between two points, pulled or pushed along its line:
+  `k = G d^4 / (8 D^3 n)`, in N/m;
+- a helical torsion spring about a joint (a joint spring, `form`
+  `"helical"`), wound by the joint's turn: `k = E d^4 / (64 D n)`, in
+  N m/rad;
+- a flat spiral about a joint (a clock spring, `form` `"spiral"`), a
+  strip b wide, t thick and L long: `k = E b t^3 / (12 L)`, in N m/rad.
+
+Worked from the examples: "A return spring, whole" (`examples/10-spring/`)
+asks for 200 N/m. In steel wire, G 79.3 GPa, 0.8 mm across, on a coil
+10 mm across its middle (10.8 mm outside), that is n = G d^4 / (8 D^3 k)
+= 20.3 active turns, so the real spring is `"diameter": 0.0108`,
+`"wire_diameter": 0.0008`, `"turns": 20.3`. Its solid height, (20.3 + 2
+end coils) x 0.8 mm = 17.8 mm, is under its `min_length`, 35 mm, and its
+wire under half its diameter, so the design check passes the scene with
+the three sizes as it passes it without them. The lid's torsion spring
+(`examples/22-lid/`, 0.01 N m/rad) in steel wire, E 207 GPa, 0.5 mm
+across, on a coil 6 mm across its middle, is n = E d^4 / (64 D k) = 3.37
+turns.
+
+`form` says what the viewer draws the spring as: `"helical"` (a coil, the
+default; a joint spring's coil along its axis for a drawn `length` that
+does not change its turns), `"spiral"` (a clock spring, flat in the plane
+normal to the joint's axis, at its `diameter` and `turns`), `"leaf"` (a
+blade of `length` and `width`, its thickness the wire) or `"strut"` (a
+gas strut: a barrel of `diameter` and `length` and a `rod`, the coil
+hidden). A joint spring with no stiffness, a damping alone, is drawn as
+a damper, a barrel and a rod, or not at all with `"draw": false`. A size
+left out is the viewer's rule's, and its read-out says so.
+
+### Symbols on the parts' faces
+
+What the scene has no mesh for is drawn as a symbol at the points the
+scene gives, so each point belongs on the face of the part it acts at: a
+stop's two faces on the lug and the pad, a contact's guides on the faces
+that touch, a law's `point` where the follower meets the cam, a force
+law's ends on the magnet's and the plate's faces, a spring's ends on its
+seats. `involve guides` names a mesh's faces (`face-2`, `cylinder-1`)
+and gives each one's point and normal, so a symbol is placed on a fitted
+face, not on a typed point. Where a part's mesh already shows an
+element, its symbol is off by default: a stop's blocks, a wrap's sheave,
+a drum's barrel, a law's profile and a coupling's circles are not drawn
+on a body with a mesh or a shape.
+
+The design check notes a point that floats, as a NOTED row (never a
+warning or a refusal):
+
+- a law with no `point`: "the profile is drawn from the follower's
+  origin; give `point`";
+- a force law's end outside every mesh of its body: "its point_a is
+  outside every mesh of" its body, with the distance and the nearest
+  point on the mesh;
+- a cord every node of which is on a fixed body and outside every mesh:
+  "every node is on a fixed body and outside every mesh: the cord pulls
+  nothing and touches no part".
+
+### One clean cycle
+
+`scenario.duration` is one cycle of the mechanism: from the lay to where
+it ends, the drive's table to its last row or a released part to where
+it comes to rest, not several cycles and not a long wait after. The
+viewer plays the run as it is, so a run of one cycle reads as the
+mechanism working once, and its events (a stop met, a law closing) are
+that cycle's. In `examples/17-latch/` the hook's motor's `duty` table
+holds, ramps and opens the lid to its last row at 1.5 s, and the
+scene's `duration` is 1.5 s.
+
+### Before you pack
+
+Before `involve pack`, run `involve check` and look at the scene in
+`involve view`:
+
+- every body is drawn: it has a `mesh`, or a `shape` where it has none
+  (`involve guides` gives the shape of a mesh that is one cylinder or
+  one box);
+- no point floats: no NOTED row of the three above;
+- no part passes into another: no `interference` WARN (two bodies'
+  meshes overlapping at rest or at a pose of the stroke, with the pair,
+  the pose and the depth), unless the two are meant to touch and a
+  contact, stop, law, pin or slot names the pair;
+- each spring has its real sizes and `form`, and the stiffness its coil
+  formula gives;
+- the symbols you meant are on: `"draw": true` on a sheave or a barrel
+  your part's mesh does not show, or on a stop whose blocks you want;
+- the ones you did not mean are off: `"draw": false` on an element the
+  parts already show;
+- `duration` is one cycle.
 
 ## Recipes
 
