@@ -1991,7 +1991,11 @@ there, a stop's face and a contact's guide. A scene needs no cord
 (`cords` may be empty or left out), so no stay is laid to hold anything
 up. In `examples/17-latch/` the `Frame` is the fixed body and carries
 `frame.stl`, the block the hook's back is shut against, and the `seat`
-face the hook's stop meets is a guide of that block.
+face the hook's stop meets is a guide of that block. In
+`examples/24-trigger/` the `Frame` is a whole receiver: its walls, floor
+and breech block, the pivot pins the levers turn on, and the lugs its
+stops and springs bear on, all one mesh its folder's `make.py` writes
+("A trigger group, whole", below, walks this section's checklist on it).
 
 ### A part's mesh is the part
 
@@ -6920,6 +6924,804 @@ would be:
 The numbers are the counterweight's own: the shapes change none of
 them. `the_shapes_drop_and_tension_are_derived_from_its_scene` computes
 them from the scene and holds this section and `claims.json` to them.
+
+### A trigger group, whole
+
+The sketch: a rifle's trigger group, built as its parts are made. A
+finger's pull, ramped on the trigger's blade, lifts the sear's tail
+through the trigger's bar; the sear's nose holds the hammer's hook with
+friction until the pull breaks it free; the hammer falls on its
+mainspring, strikes the firing pin's rear, and the pin runs onto the
+primer and rests there. It is the example "The scene as the parts" is
+written from (`examples/24-trigger/`): every body drawn as its part, no
+symbol over a part that shows it, and the design check clean. It was
+re-made from a maker's scene of the first hundred built against Involve,
+its stay and the `Anchor` block that held it gone.
+
+The parts are made by `examples/24-trigger/make.py`, a script in the
+example's folder (Python's standard library, nothing imported from
+outside it): `python3 -I make.py` writes the five meshes beside it, the
+same bytes each time. Each plate (the hammer, the sear and the trigger)
+is an outline of straight edges, arcs and fillets, extruded across the
+slot with its pivot's bore cut through; the firing pin is its profile (a
+domed rear, the shaft, a chamfered collar and a tapered tip) turned about
+its axis, a solid of revolution; the receiver is two side walls, the
+floor, the breech block with the pin's bore and the primer's recess, and
+the lugs every stop and spring seat bears on. The script prints each
+moving part's mass, centre of mass and inertia, read back from its own
+mesh at the density of steel (`STEEL = 7850.0`), in the form the scene
+carries them, and each spring's turns, solid height and free length from
+its stiffness by the coil formula.
+
+The checklist of "Before you pack", walked on it:
+
+- every body is drawn: the `Frame` is the receiver, the housing, and
+  carries `frame.stl`; each moving part carries its mesh, its `mass`,
+  `com` and `inertia` the script's print (the `Hammer`'s mass 0.018837
+  kg);
+- no point floats: each stop's faces and each contact's guides are on
+  the faces of the parts (the trigger's stop on the front of its post,
+  the sear's overtravel stop under its lug, the pin's retainer behind
+  its collar), the primer's ends on the recess's floor and the pin's tip,
+  and the check notes none;
+- no part passes into another: the pivot pins stand in the levers'
+  bores with a clearance, the pin in the breech block's bore, and the
+  check gives no `interference` row;
+- each spring has its real sizes: the mainspring, a coil on a strut
+  behind the hammer's lobe, is 3000 N/m in music wire 1.1 mm across on
+  a coil 7.5 mm outside, so n = G d^4 / (8 D^3 k) = 18.45 active turns,
+  its `turns`, and its `min_length`, 0.0225 m, is its solid height,
+  (n + 2) d = 22.500 mm; its `form` is the default, `"helical"`;
+- the symbols: the stops' blocks are off, as on any body with a mesh,
+  since the receiver's lugs are the stops; the contacts' marks, the
+  springs' coils, the primer's bumper and the finger's load arrow are
+  drawn, the parts the meshes do not show;
+- `duration` is one cycle: from the lay through the pull, the break, the
+  fall and the strike to the pin at rest on the primer, 0.45 s.
+
+`examples/24-trigger/scene.json`:
+
+```json
+{
+ "involve_scene": 19,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "mesh": "frame.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "trig_stop",
+     "point": [
+      -0.0038,
+      0.0,
+      -0.0306
+     ],
+     "normal": [
+      -1,
+      0,
+      0
+     ],
+     "u": [
+      0,
+      0,
+      1
+     ],
+     "u0": -0.0054,
+     "u1": 0.0016,
+     "v0": -0.0045,
+     "v1": 0.0045
+    },
+    {
+     "kind": "face",
+     "name": "sear_stop",
+     "point": [
+      -0.0237,
+      0.0,
+      -0.0086
+     ],
+     "normal": [
+      0,
+      0,
+      -1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.0015,
+     "u1": 0.0015,
+     "v0": -0.0045,
+     "v1": 0.0045
+    },
+    {
+     "kind": "face",
+     "name": "pin_stop",
+     "point": [
+      0.012,
+      0.0,
+      0.02625
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ],
+     "u": [
+      0,
+      0,
+      1
+     ],
+     "u0": -0.00045,
+     "u1": 0.00375,
+     "v0": -0.0045,
+     "v1": 0.0045
+    }
+   ],
+   "color": "#3b3f45"
+  },
+  {
+   "name": "Hammer",
+   "kind": "hinge",
+   "mesh": "hammer.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.018837,
+   "com": [
+    -0.00918734,
+    0.0,
+    0.0113784
+   ],
+   "inertia": [
+    [
+     2.2361e-06,
+     0.0,
+     1.5881e-06
+    ],
+    [
+     0.0,
+     3.6514e-06,
+     0.0
+    ],
+    [
+     1.5881e-06,
+     0.0,
+     1.5283e-06
+    ]
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "hook",
+     "point": [
+      0.0,
+      0.0,
+      -0.01
+     ],
+     "normal": [
+      -1,
+      0,
+      0
+     ],
+     "u": [
+      0,
+      0,
+      -1
+     ],
+     "u0": -0.0048,
+     "u1": 0.0006,
+     "v0": -0.0029,
+     "v1": 0.0029
+    },
+    {
+     "kind": "face",
+     "name": "strike",
+     "point": [
+      -0.010250077,
+      0.0,
+      0.022066625
+     ],
+     "normal": [
+      0.825335615,
+      0,
+      0.564642473
+     ],
+     "u": [
+      -0.564642473,
+      0,
+      0.825335615
+     ],
+     "u0": -0.006,
+     "u1": 0.006,
+     "v0": -0.0029,
+     "v1": 0.0029
+    }
+   ],
+   "color": "#24313f"
+  },
+  {
+   "name": "Sear",
+   "kind": "hinge",
+   "mesh": "sear.stl",
+   "material": "default",
+   "position": [
+    -0.0118,
+    0.0,
+    -0.0121
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.00428727,
+   "com": [
+    -0.00123032,
+    0.0,
+    -0.000108463
+   ],
+   "inertia": [
+    [
+     2.1485e-08,
+     0.0,
+     2.8502e-09
+    ],
+    [
+     0.0,
+     2.0958e-07,
+     0.0
+    ],
+    [
+     2.8502e-09,
+     0.0,
+     2.0596e-07
+    ]
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "nose",
+     "point": [
+      0.0118,
+      0.0,
+      0.0021
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ],
+     "u": [
+      0,
+      0,
+      -1
+     ],
+     "u0": 0.0,
+     "u1": 0.003,
+     "v0": -0.0024,
+     "v1": 0.0024
+    },
+    {
+     "kind": "face",
+     "name": "tail_under",
+     "point": [
+      -0.009,
+      0.0,
+      -0.0025
+     ],
+     "normal": [
+      0,
+      0,
+      -1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.0025,
+     "u1": 0.004,
+     "v0": -0.0024,
+     "v1": 0.0024
+    },
+    {
+     "kind": "face",
+     "name": "tail_top",
+     "point": [
+      -0.0119,
+      0.0,
+      0.0025
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": 0.0,
+     "u1": 0.0008,
+     "v0": -0.0024,
+     "v1": 0.0024
+    }
+   ],
+   "color": "#41505f"
+  },
+  {
+   "name": "Trigger",
+   "kind": "hinge",
+   "mesh": "trigger.stl",
+   "material": "default",
+   "position": [
+    -0.0068,
+    0.0,
+    -0.0226
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.00951734,
+   "com": [
+    -0.000331287,
+    0.0,
+    -0.0136814
+   ],
+   "inertia": [
+    [
+     1.3401e-06,
+     0.0,
+     2.288e-07
+    ],
+    [
+     0.0,
+     1.4399e-06,
+     0.0
+    ],
+    [
+     2.288e-07,
+     0.0,
+     1.3945e-07
+    ]
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "bar_tip",
+     "point": [
+      -0.014,
+      0.0,
+      0.008
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.0001,
+     "u1": 0.0001,
+     "v0": -0.0024,
+     "v1": 0.0024
+    },
+    {
+     "kind": "face",
+     "name": "front",
+     "point": [
+      0.003,
+      0.0,
+      -0.008
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ],
+     "u": [
+      0,
+      0,
+      -1
+     ],
+     "u0": -0.001,
+     "u1": 0.001,
+     "v0": -0.0024,
+     "v1": 0.0024
+    }
+   ],
+   "color": "#5b6b7b"
+  },
+  {
+   "name": "FiringPin",
+   "kind": "slide",
+   "mesh": "pin.stl",
+   "material": "default",
+   "position": [
+    0.004,
+    0.0,
+    0.024
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.00221375,
+   "com": [
+    0.0144308,
+    0.0,
+    0.0
+   ],
+   "inertia": [
+    [
+     4.6095e-09,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.5814e-07,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.5814e-07
+    ]
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "guides": [
+    {
+     "kind": "face",
+     "name": "rear",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "normal": [
+      -1,
+      0,
+      0
+     ],
+     "u": [
+      0,
+      0,
+      1
+     ],
+     "u0": -0.0001,
+     "u1": 0.0001,
+     "v0": -0.0001,
+     "v1": 0.0001
+    },
+    {
+     "kind": "face",
+     "name": "collar_rear",
+     "point": [
+      0.008,
+      0,
+      0.00225
+     ],
+     "normal": [
+      -1,
+      0,
+      0
+     ],
+     "u": [
+      0,
+      0,
+      1
+     ],
+     "u0": -0.0004,
+     "u1": 0.0004,
+     "v0": -0.0004,
+     "v1": 0.0004
+    }
+   ],
+   "color": "#b8c0c8"
+  }
+ ],
+ "springs": [
+  {
+   "name": "mainspring",
+   "body_a": "Hammer",
+   "point_a": [
+    0.0082,
+    0.0,
+    -0.0052
+   ],
+   "body_b": "Frame",
+   "point_b": [
+    0.029850635,
+    0.0,
+    0.0073
+   ],
+   "stiffness": 3000.0,
+   "rest_length": 0.0416667,
+   "min_length": 0.0225,
+   "max_length": 0.0416667,
+   "diameter": 0.0075,
+   "wire_diameter": 0.0011,
+   "turns": 18.45,
+   "color": "#c7ccd3"
+  },
+  {
+   "name": "sear_spring",
+   "body_a": "Sear",
+   "point_a": [
+    -0.006,
+    0.0,
+    0.0025
+   ],
+   "body_b": "Frame",
+   "point_b": [
+    -0.0178,
+    0.0,
+    -0.0016
+   ],
+   "stiffness": 800.0,
+   "rest_length": 0.013,
+   "min_length": 0.00602,
+   "max_length": 0.013,
+   "diameter": 0.004,
+   "wire_diameter": 0.00045,
+   "turns": 11.36,
+   "color": "#c7ccd3"
+  },
+  {
+   "name": "trigger_return",
+   "body_a": "Trigger",
+   "point_a": [
+    -0.003,
+    0.0,
+    -0.01
+   ],
+   "body_b": "Frame",
+   "point_b": [
+    -0.0198,
+    0.0,
+    -0.0326
+   ],
+   "stiffness": 1000.0,
+   "rest_length": 0.02,
+   "min_length": 0.0061,
+   "max_length": 0.02,
+   "diameter": 0.006,
+   "wire_diameter": 0.0006,
+   "turns": 8.16,
+   "color": "#c7ccd3"
+  },
+  {
+   "name": "pin_return",
+   "body_a": "FiringPin",
+   "point_a": [
+    0.011,
+    0.0,
+    0.0
+   ],
+   "body_b": "Frame",
+   "point_b": [
+    0.03,
+    0.0,
+    0.024
+   ],
+   "stiffness": 600.0,
+   "rest_length": 0.019,
+   "min_length": 0.00585,
+   "max_length": 0.019,
+   "diameter": 0.0044,
+   "wire_diameter": 0.00045,
+   "turns": 10.99,
+   "color": "#c7ccd3"
+  }
+ ],
+ "forces": [
+  {
+   "name": "primer",
+   "kind": "bumper",
+   "body_a": "Frame",
+   "point_a": [
+    0.0415,
+    0.0,
+    0.024
+   ],
+   "body_b": "FiringPin",
+   "point_b": [
+    0.032,
+    0,
+    0
+   ],
+   "stiffness": 1000000.0,
+   "damping": 250.0,
+   "rest_length": 0.003
+  }
+ ],
+ "loads": [
+  {
+   "body": "Trigger",
+   "point": [
+    0.003430781,
+    0.0,
+    -0.022
+   ],
+   "force": [
+    [
+     0.0,
+     -0.0,
+     0,
+     0
+    ],
+    [
+     0.02,
+     -0.0,
+     0,
+     0
+    ],
+    [
+     0.62,
+     -30.0,
+     0,
+     0
+    ]
+   ]
+  }
+ ],
+ "stops": [
+  {
+   "body_a": "Frame",
+   "face_a": "trig_stop",
+   "body_b": "Trigger",
+   "face_b": "front"
+  },
+  {
+   "body_a": "Frame",
+   "face_a": "sear_stop",
+   "body_b": "Sear",
+   "face_b": "tail_top"
+  },
+  {
+   "body_a": "Frame",
+   "face_a": "pin_stop",
+   "body_b": "FiringPin",
+   "face_b": "collar_rear"
+  }
+ ],
+ "contacts": [
+  {
+   "name": "sear_nose",
+   "body_a": "Sear",
+   "guide_a": "nose",
+   "body_b": "Hammer",
+   "guide_b": "hook",
+   "mu": 0.15
+  },
+  {
+   "name": "trigger_bar",
+   "body_a": "Trigger",
+   "guide_a": "bar_tip",
+   "body_b": "Sear",
+   "guide_b": "tail_under",
+   "mu": 0.0
+  },
+  {
+   "name": "strike",
+   "body_a": "FiringPin",
+   "guide_a": "rear",
+   "body_b": "Hammer",
+   "guide_b": "strike",
+   "mu": 0.0
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 0.45,
+  "output_rate": 20000
+ },
+ "solver": {
+  "step": 1e-05
+ },
+ "mesh_deflection": 1.5e-05
+}
+```
+
+Check it and run it, from the folder that holds `docs/`:
+
+```
+involve check docs/examples/24-trigger/scene.json --design
+involve run docs/examples/24-trigger/scene.json --design --out trigger-run
+```
+
+`involve check --design` on the scene as it is passes the start checks and the design check with no WARN and no NOTED row, interference included:
+
+```
+scene.json: the start checks pass (path_invalid, guides_on_mesh)
+design check: 0 refuse, 0 warn, 0 noted (17 poses)
+  note: stroke: rest and 16 poses over 0 - 0.45 s; drives: none (every joint held at rest)
+```
+
+Everything turns in the plane y = 0 about +y, so a positive turn takes
++z toward +x (the muzzle). The finger's load pulls rearward along -x on
+the blade, nothing from the start and 50 N more each second from 0.02 s.
+The run holds the statics of the hold and of the rest, which are the
+scene's own numbers (the hook's face is a radial plane through the
+hammer's pivot, so the nose's friction has no moment about it, and the
+nose's push is determined whatever the friction does):
+
+- The sear's nose holds the hammer's hook with the mainspring's and the hammer's weight's moment about its pivot over the hook's arm, N = Q_H / a = 42.846973 N, the contact's `contact_normal` at 0.01 s within 0.000001 N.
+- The trigger's return spring is laid pressed by its preload, k (L - L0) = -10 N at the lay, its `spring_force` at 0.01 s within 0.000001 N.
+- Pulled with 15.29 N, past the 12.609615 N at which the trigger leaves its stop, the trigger alone sets the bar's push on the sear's tail, P = (F m_F + Q_T) / m_P = 16.882076 N, its `contact_normal` at 0.3258 s within 0.000001 N,
+  and the sear's balance then sets the nose's stuck friction, 3.212568 N, under its bound mu N = 6.427046 N, its `contact_friction` at 0.3258 s within 0.000001 N.
+- The sear does not move before the break: at 0.37 s the pull, 17.5 N, is under the 17.971979 N at which the nose's friction reaches mu N, and its `q` there is its `q` at the start, 0 within 0.000000001 rad.
+- Let go, the sear turns on to its overtravel stop, where the tail's top meets the lug's face, 0.084892 rad within 0.000001 rad.
+- The hammer comes to rest on the pin and the pin on the primer, where the mainspring's moment and the hammer's weight's balance the primer's push through the strike face: the pin in by 0.002507567 m within 0.000000001 m,
+  the primer pressed with 7.567188 N, its `force_law_force` -7.567188 N (a push) within 0.000001 N,
+  and the mainspring still pressed, its `spring_force` -30.06974 N within 0.000001 N.
+
+Between the hold and the rest the run's events tell the cycle: the nose
+and the bar close at the first frame, the nose opens at the release (the
+hook's edge passes it), the hammer's face closes on the pin's rear, the
+pin's tip strikes the primer, and the pair, let go by the bumper's
+damping, strikes it once more. `the_trigger_groups_hold_and_rest_are_derived_from_its_scene`
+(`crates/involve/tests/docs.rs`) computes each number above from the
+scene, and `the_trigger_groups_parts_are_what_make_py_writes` holds the
+meshes to the script and the scene's masses and coils to the meshes.
 
 ## Reading a scene back
 

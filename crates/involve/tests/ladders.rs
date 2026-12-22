@@ -26119,6 +26119,12 @@ const CATCHES: &[(&str, &str)] = &[
     ("docs/4-lever", "the lever's tip lands on the frame's pad"),
     ("docs/9-counterweight", "the car lands on its buffer"),
     (
+        "docs/24-trigger",
+        "the trigger group: the sear, let go by the hook, caught by its overtravel stop at \
+         0.38745 s, and the hammer's face striking the firing pin's rear at 0.3917 s (a \
+         contact's catch; rung AN.15)",
+    ),
+    (
         "docs/18-cam",
         "the pawl falling off its one tooth's crest and landing on the ramp past the face, once a \
          turn: four while the duty is full and one as the shaft crawls past the face (rung Z.8: \
@@ -26590,6 +26596,12 @@ const ENERGY_FINDINGS: &[(&str, Frames, &str)] = &[
         Frames::Windows(LATCH_RELEASE),
         LATCH_LET_GO,
     ),
+    // rung AN.15 (2.0.0): the trigger group's sear nose, a point, let go at the hook's border
+    (
+        "docs/24-trigger",
+        Frames::Windows(TRIGGER_RELEASE),
+        TRIGGER_LET_GO,
+    ),
     // rung AI.6 (1.24.0): #25's pin, laid open and closed by the first step
     ("law_pin_lay", Frames::All, PIN_LAID_OPEN),
     // rung AJ.11 (1.23.1): #27's pair, the lagged push's first steps (`slide_pressed`'s; the
@@ -26761,6 +26773,32 @@ const LATCH_RELEASE: &[(f64, f64)] = &[(0.728, 0.728)];
 const LATCH_LET_GO: &str = "the lid's nose, a point, leaves the tooth's border within a step, so its 7.75 N falls \
      to zero in one step: the frame after the release holds that step's balance alone, not yet first order \
      (ratio 3.03 for 2 there, 1.95 at the next frame)";
+
+/// `docs/24-trigger`'s window (rung AN.15), [`TRIGGER_LET_GO`]: from the release (the run's
+/// `contact_open` of `sear_nose`, 0.3869 s at h and at h / 2) to the frame before the strike
+/// (its `contact_close` of `strike`, 0.3917 s), the hammer's free swing.  Measured at AN.15:
+/// the frames outside the bound are the release's and every one of the 85 from the sear's
+/// catch to the strike (0.38745 to 0.39165 s); the ten between (0.38695 to 0.3874 s) are inside.
+const TRIGGER_RELEASE: &[(f64, f64)] = &[(0.3869, 0.39165)];
+
+/// The trigger group's finding (rung AN.15), [`LATCH_LET_GO`]'s in another mechanism: the
+/// sear's nose, a point, leaves the hook's border within one step, so its 42.8 N falls to zero
+/// in that step and the hammer, pushed by its mainspring's 50 N, starts its swing from rest at
+/// once; the step that lets it go is a corner of the force, at a step's multiple at each step.
+/// So the release's frame holds that step's balance alone, 2.42 of its bound, not first order.
+/// The ten frames after it are inside the bound; from the sear's catch on its overtravel stop
+/// (named in [`CATCHES`], 0.55 ms after the release, one more corner of a force) every frame of
+/// the hammer's free swing is outside it until the strike's catch on the firing pin, 86 frames
+/// in all with the release's.  Measured, not traced further at AN.15 (its report's documented
+/// limit): the two corners 0.55 ms apart, each at a step's multiple, are where the swing's
+/// balance at h and h / 2 part, and the strike's catch is where they meet again.  Every frame before the release (the
+/// hold, the pull, the nose's slip through the break with its friction booked in `slide`) and
+/// every frame from the strike on (the pin on the primer, its two strikes, the rest) is judged,
+/// at most 0.084 of its bound (at 0.38685 s, the frame before the release).
+const TRIGGER_LET_GO: &str = "the sear's nose, a point, leaves the hook's border within a step, so its 42.8 N falls \
+     to zero in one step and the hammer swings from rest at once: the release's frame holds that step's balance \
+     alone (2.42 of its bound), and the free swing carries it to the strike (86 frames outside, 0.3869 to \
+     0.39165 s)";
 
 /// `law_pin_lay`'s finding (rung AI.6, GitHub #25's pin side): the pin `heel_pin` is laid open
 /// by 5e-8 m, and the loop's rows close it in the first step, a fixed displacement whatever h

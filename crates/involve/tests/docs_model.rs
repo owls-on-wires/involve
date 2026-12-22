@@ -3292,13 +3292,14 @@ fn the_force_laws_section_states_its_rules_and_names_its_proofs() {
     // joints" names it
     // and (rung AM.8) no contact: #37's gripper seats its part on a bumper beside the two pads
     // it is about, and "Friction at a joint" names it
-    let lawed = |c: &String| {
-        std::fs::read_to_string(root().join("tests/cases").join(c).join("scene.json"))
+    let lawed_in = |dir: &str, c: &String| {
+        std::fs::read_to_string(root().join(dir).join(c).join("scene.json"))
             .ok()
             .and_then(|t| loads(&t).ok())
             // (rung AN.6) `laws` and `contacts` top-level sections of a version 19 case
             .is_some_and(|d| d.get("laws").is_some() || d.get("contacts").is_some())
     };
+    let lawed = |c: &String| lawed_in("tests/cases", c);
     let cases: Vec<String> = forced("tests/cases")
         .into_iter()
         .filter(|c| !lawed(c))
@@ -3314,7 +3315,13 @@ fn the_force_laws_section_states_its_rules_and_names_its_proofs() {
             "\"Force laws\" does not name its ladder case {c}"
         );
     }
-    let examples = forced("docs/examples");
+    // (rung AN.15) and a docs example's alike: the trigger group (`docs/examples/24-trigger`)
+    // presses its firing pin on a bumper, the primer, beside the three contacts it is about; it
+    // is the exemplar of a scene built as its parts, held by docs.rs, not a force law's proof
+    let examples: Vec<String> = forced("docs/examples")
+        .into_iter()
+        .filter(|e| !lawed_in("docs/examples", e))
+        .collect();
     assert!(!examples.is_empty(), "a docs example with a force law");
     for e in &examples {
         assert!(

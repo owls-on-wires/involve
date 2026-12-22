@@ -1613,3 +1613,766 @@ fn the_layout_is_the_tree() {
         "the Layout's tools/ row names scripts tools/ does not hold: {stray:?}"
     );
 }
+
+// ---------------------------------------------------------------------------
+// The exemplar (rung AN.15, 2.0.0's item 6): `docs/examples/24-trigger`, a
+// rifle's trigger group built as its parts, its meshes written by the
+// `make.py` in its folder and quoted by building-scenes.md ("A trigger
+// group, whole", and "The scene as the parts"'s housing).  docs_examples.rs
+// checks it, runs it and holds its claims to the run, as every example; the
+// two tests here hold what that walk takes as given: that the meshes are the
+// script's, the scene's masses and coils the meshes' and the coil formula's,
+// and each claim's number the scene's own statics, not a run's transcript.
+
+/// The exemplar's folder.
+fn trigger_dir() -> PathBuf {
+    root().join("docs/examples/24-trigger")
+}
+
+/// The meshes `make.py` writes, the body each is drawn for.
+const TRIGGER_MESHES: [(&str, &str); 5] = [
+    ("Frame", "frame.stl"),
+    ("Hammer", "hammer.stl"),
+    ("Sear", "sear.stl"),
+    ("Trigger", "trigger.stl"),
+    ("FiringPin", "pin.stl"),
+];
+
+/// `NAME = VALUE` in the script, the value a number (a trailing comment
+/// dropped).
+fn py_number(script: &str, name: &str) -> f64 {
+    script
+        .lines()
+        .find_map(|l| {
+            let (n, v) = l.split_once(" = ")?;
+            (n.trim() == name).then(|| v.split('#').next()?.trim().parse().ok())?
+        })
+        .unwrap_or_else(|| panic!("make.py gives no {name} = <number>"))
+}
+
+/// `KEY` of the script's `NAME = dict(KEY=VALUE, ...)`, a number.
+fn py_dict(script: &str, name: &str, key: &str) -> f64 {
+    let line = script
+        .lines()
+        .find(|l| l.starts_with(&format!("{name} = dict(")))
+        .unwrap_or_else(|| panic!("make.py gives no {name} = dict(...)"));
+    let inner = &line[line.find('(').unwrap() + 1..];
+    inner
+        .split(", ")
+        .find_map(|kv| {
+            let (k, v) = kv.split_once('=')?;
+            (k.trim() == key).then(|| v.trim_end_matches([')', ' ']).parse().ok())?
+        })
+        .unwrap_or_else(|| panic!("make.py's {name} gives no {key}"))
+}
+
+/// The solid's mass, centre of mass and inertia about it, at `density`: the
+/// closed mesh's facets each a signed tetrahedron with the origin, as
+/// make.py's `mass_props` (and `docs_model.rs`' `mass_properties`) take them.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the statics' and the solid's formulas in their own letters, as the page and make.py write them"
+)]
+fn solid_of(mesh: &involve_scene::stl::Mesh, density: f64) -> (f64, [f64; 3], [[f64; 3]; 3]) {
+    let mut vol = 0.0;
+    let mut first = [0.0; 3];
+    let mut second = [[0.0; 3]; 3];
+    for f in &mesh.faces {
+        let [a, b, c] = f.map(|i| mesh.vertices[i as usize]);
+        let v = (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
+            + a[2] * (b[0] * c[1] - b[1] * c[0]))
+            / 6.0;
+        vol += v;
+        for i in 0..3 {
+            first[i] += v * (a[i] + b[i] + c[i]) / 4.0;
+            for j in 0..3 {
+                let s = 2.0 * (a[i] * a[j] + b[i] * b[j] + c[i] * c[j])
+                    + a[i] * b[j]
+                    + a[i] * c[j]
+                    + b[i] * a[j]
+                    + b[i] * c[j]
+                    + c[i] * a[j]
+                    + c[i] * b[j];
+                second[i][j] += v * s / 20.0;
+            }
+        }
+    }
+    let com = first.map(|x| x / vol);
+    let mut inertia = [[0.0; 3]; 3];
+    let s = |i: usize, j: usize| density * (second[i][j] - vol * com[i] * com[j]);
+    let tr = s(0, 0) + s(1, 1) + s(2, 2);
+    for (i, row) in inertia.iter_mut().enumerate() {
+        for (j, x) in row.iter_mut().enumerate() {
+            *x = if i == j { tr - s(i, i) } else { -s(i, j) };
+        }
+    }
+    (density * vol, com, inertia)
+}
+
+/// `written` is `x` to `figures` significant figures (as make.py's `%.6g`
+/// and `%.5g` print it), or 0 where `x` is under `zero` (a product of
+/// inertia across the parts' mirror plane, a centre on it).
+fn to_figures(what: &str, x: f64, written: f64, figures: i32, zero: f64) {
+    if written == 0.0 {
+        assert!(x.abs() <= zero, "{what}: written 0, the mesh gives {x:e}");
+        return;
+    }
+    let e = x.abs().log10().floor();
+    let half = 0.5 * 10f64.powf(e - f64::from(figures - 1));
+    assert!(
+        (written - x).abs() <= half * (1.0 + 1e-6),
+        "{what}: written {written:e}, the mesh gives {x:e} ({figures} figures)"
+    );
+}
+
+/// `x` as `s` writes it: to `s`'s decimals, the same digits.
+fn rounds_to(what: &str, x: f64, s: &str) {
+    let d = s.split_once('.').map_or(0, |(_, frac)| frac.len());
+    assert_eq!(
+        format!("{x:.d$}")
+            .trim_end_matches('0')
+            .trim_end_matches('.'),
+        s.trim_end_matches('0').trim_end_matches('.'),
+        "{what}: derived {x}, written {s} (to {d} decimals)"
+    );
+}
+
+/// The exemplar's parts: `python3 -I make.py OUT` run twice writes the five
+/// meshes, each time the committed files' bytes (the meshes are the
+/// script's, regenerated, not edited); the script imports nothing from
+/// outside the standard library; the folder holds the script, the scene,
+/// its claims and the five meshes, nothing else; each moving body's `mass`,
+/// `com` and `inertia` are its mesh's at the script's density, to the
+/// figures the script prints; and each coil spring's `turns` and
+/// `min_length` are the coil formula's from its stiffness and sizes, with
+/// the script's shear modulus.  The page's numbers for them are these.
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    clippy::too_many_lines,
+    reason = "the coil formula in its own letters, as the page and make.py write it; the folder, the \
+              meshes, the masses and the coils held in turn, one part a paragraph"
+)]
+fn the_trigger_groups_parts_are_what_make_py_writes() {
+    use involve_scene::json::{Json, loads};
+    let dir = trigger_dir();
+    let script = std::fs::read_to_string(dir.join("make.py")).unwrap();
+    // nothing but the standard library: no path put on sys.path, no import of a sibling
+    for l in script
+        .lines()
+        .filter(|l| l.starts_with("import ") || l.starts_with("from "))
+    {
+        let module = l.split_whitespace().nth(1).unwrap();
+        assert!(
+            ["json", "math", "os", "struct", "sys"].contains(&module),
+            "make.py imports {module}: the script stands alone in its folder"
+        );
+    }
+    assert!(!script.contains("sys.path"), "make.py edits sys.path");
+    // the folder: the script's five meshes, the scene and its claims
+    let mut have: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    have.sort();
+    let mut want: Vec<String> = ["claims.json", "make.py", "scene.json"]
+        .iter()
+        .map(ToString::to_string)
+        .chain(TRIGGER_MESHES.iter().map(|(_, m)| (*m).to_string()))
+        .collect();
+    want.sort();
+    assert_eq!(have, want, "docs/examples/24-trigger holds");
+    // twice, each the committed bytes
+    let scratch = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "docs-trigger-make");
+    for k in 0..2 {
+        let out = scratch.join(format!("run{k}"));
+        let o = Command::new("python3")
+            .arg("-I")
+            .arg(dir.join("make.py"))
+            .arg(&out)
+            .output()
+            .unwrap_or_else(|e| {
+                panic!("python3 -I make.py (python3 is the gate's, shell.nix): {e}")
+            });
+        assert!(
+            o.status.success(),
+            "make.py: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+        let mut wrote: Vec<String> = std::fs::read_dir(&out)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        wrote.sort();
+        let mut meshes: Vec<String> = TRIGGER_MESHES
+            .iter()
+            .map(|(_, m)| (*m).to_string())
+            .collect();
+        meshes.sort();
+        assert_eq!(
+            wrote, meshes,
+            "make.py writes the five meshes, nothing else"
+        );
+        for m in &meshes {
+            assert!(
+                std::fs::read(out.join(m)).unwrap() == std::fs::read(dir.join(m)).unwrap(),
+                "run {k} of make.py: {m} is not the committed file's bytes (regenerate: python3 -I make.py)"
+            );
+        }
+        println!("make.py run {k}: the five meshes byte-identical to the committed ones");
+    }
+    let _ = std::fs::remove_dir_all(&scratch);
+
+    let scene = loads(&std::fs::read_to_string(dir.join("scene.json")).unwrap()).unwrap();
+    let Some(Json::Array(bodies)) = scene.get("bodies") else {
+        panic!("the scene's bodies")
+    };
+    let page = std::fs::read_to_string(root().join("docs/building-scenes.md")).unwrap();
+    let flat_page = page.split_whitespace().collect::<Vec<_>>().join(" ");
+    let steel = py_number(&script, "STEEL");
+    assert!(
+        flat_page.contains(&format!("`STEEL = {steel:.1}`")),
+        "the page names the script's density"
+    );
+    let names: Vec<&str> = bodies
+        .iter()
+        .map(|b| b.get("name").and_then(Json::as_str).unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        TRIGGER_MESHES.iter().map(|(b, _)| *b).collect::<Vec<_>>(),
+        "the scene's bodies, each drawn by its part"
+    );
+    for (b, (name, mesh)) in bodies.iter().zip(TRIGGER_MESHES) {
+        assert_eq!(
+            b.get("mesh").and_then(Json::as_str),
+            Some(mesh),
+            "{name}'s mesh"
+        );
+        if b.get("kind").and_then(Json::as_str) == Some("fixed") {
+            continue;
+        }
+        let m = involve_scene::stl::load_stl(dir.join(mesh)).unwrap();
+        let (mass, com, inertia) = solid_of(&m, steel);
+        let num = |v: &Json| v.as_f64().unwrap();
+        let written = num(b.get("mass").unwrap());
+        to_figures(&format!("{name}.mass"), mass, written, 6, 0.0);
+        let Some(Json::Array(c)) = b.get("com") else {
+            panic!("{name}.com")
+        };
+        for (i, x) in c.iter().enumerate() {
+            to_figures(&format!("{name}.com[{i}]"), com[i], num(x), 6, 1e-12);
+        }
+        let Some(Json::Array(rows)) = b.get("inertia") else {
+            panic!("{name}.inertia")
+        };
+        for (i, row) in rows.iter().enumerate() {
+            let Json::Array(xs) = row else {
+                panic!("{name}.inertia[{i}]")
+            };
+            for (j, x) in xs.iter().enumerate() {
+                to_figures(
+                    &format!("{name}.inertia[{i}][{j}]"),
+                    inertia[i][j],
+                    num(x),
+                    5,
+                    1e-14,
+                );
+            }
+        }
+        if name == "Hammer" {
+            assert!(
+                flat_page.contains(&format!("mass {written} kg")),
+                "the page's hammer mass"
+            );
+        }
+    }
+
+    // the coils: n = G d^4 / (8 D^3 k), D the outer less the wire, to the hundredth; the solid
+    // height (n + 2) d rounded up to the hundredth of a millimetre, the `min_length`
+    let g = py_number(&script, "G_WIRE");
+    let mm = py_number(&script, "MM");
+    let Some(Json::Array(springs)) = scene.get("springs") else {
+        panic!("the scene's springs")
+    };
+    for (name, spec) in [
+        ("mainspring", "MAIN"),
+        ("sear_spring", "SEARSP"),
+        ("trigger_return", "TRET"),
+        ("pin_return", "PINRET"),
+    ] {
+        let s = springs
+            .iter()
+            .find(|s| s.get("name").and_then(Json::as_str) == Some(name))
+            .unwrap_or_else(|| panic!("no spring {name}"));
+        let field = |k: &str| s.get(k).and_then(Json::as_f64).unwrap();
+        let (k, d_mm, od_mm) = (
+            py_dict(&script, spec, "k"),
+            py_dict(&script, spec, "d"),
+            py_dict(&script, spec, "OD"),
+        );
+        let (d, od) = (d_mm * mm, od_mm * mm);
+        assert!(
+            (field("stiffness") - k).abs() <= f64::EPSILON * k,
+            "{name}'s stiffness"
+        );
+        assert!((field("wire_diameter") - d).abs() < 1e-12, "{name}'s wire");
+        assert!((field("diameter") - od).abs() < 1e-12, "{name}'s diameter");
+        let n = g * d.powi(4) / (8.0 * (od - d).powi(3) * k);
+        rounds_to(
+            &format!("{name}'s turns"),
+            n,
+            &format!("{}", field("turns")),
+        );
+        let solid_mm = (n + 2.0) * d / mm;
+        let min_mm = (solid_mm * 100.0).ceil() / 100.0;
+        assert!(
+            (field("min_length") - min_mm * mm).abs() < 1e-12,
+            "{name}'s min_length: {} for a solid height of {solid_mm} mm",
+            field("min_length")
+        );
+        if name == "mainspring" {
+            for said in [
+                format!("is {k} N/m in music wire {d_mm} mm across"),
+                format!("on a coil {od_mm} mm outside"),
+                format!("= {n:.2} active turns"),
+                format!("its `min_length`, {}", field("min_length")),
+                format!("(n + 2) d = {solid_mm:.3} mm"),
+            ] {
+                assert!(flat_page.contains(&said), "the page does not say {said:?}");
+            }
+        }
+    }
+}
+
+/// A point or a direction in the plane the exemplar moves in, (x, z).
+type Xz = [f64; 2];
+
+/// The exemplar's scene read for its statics: every hinge about +y at its
+/// `position`, the pin a slide along its `axis`, the receiver fixed at the
+/// origin; each spring a point spring from a moving body to the receiver.
+struct Trigger {
+    scene: involve_scene::json::Json,
+}
+
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the statics' and the solid's formulas in their own letters, as the page and make.py write them"
+)]
+impl Trigger {
+    fn body(&self, name: &str) -> &involve_scene::json::Json {
+        let Some(involve_scene::json::Json::Array(bs)) = self.scene.get("bodies") else {
+            panic!("the scene's bodies")
+        };
+        bs.iter()
+            .find(|b| b.get("name").and_then(involve_scene::json::Json::as_str) == Some(name))
+            .unwrap_or_else(|| panic!("no body {name}"))
+    }
+
+    fn item(&self, list: &str, key: &str, value: &str) -> &involve_scene::json::Json {
+        let Some(involve_scene::json::Json::Array(xs)) = self.scene.get(list) else {
+            panic!("the scene's {list}")
+        };
+        xs.iter()
+            .find(|x| x.get(key).and_then(involve_scene::json::Json::as_str) == Some(value))
+            .unwrap_or_else(|| panic!("no {list} entry with {key} {value}"))
+    }
+
+    fn num(v: &involve_scene::json::Json, key: &str) -> f64 {
+        v.get(key)
+            .and_then(involve_scene::json::Json::as_f64)
+            .unwrap_or_else(|| panic!("{key} is not a number"))
+    }
+
+    fn str(v: &involve_scene::json::Json, key: &str) -> String {
+        v.get(key)
+            .and_then(involve_scene::json::Json::as_str)
+            .unwrap_or_else(|| panic!("{key} is not a string"))
+            .to_string()
+    }
+
+    /// A vector field's x and z (the parts' plane; every y is 0, held below).
+    fn xz(v: &involve_scene::json::Json, key: &str) -> Xz {
+        let Some(involve_scene::json::Json::Array(c)) = v.get(key) else {
+            panic!("{key} is not a vector")
+        };
+        let c: Vec<f64> = c.iter().map(|x| x.as_f64().unwrap()).collect();
+        assert!(c[1].abs() < 1e-15, "{key}: {c:?} leaves the plane y = 0");
+        [c[0], c[2]]
+    }
+
+    fn origin(&self, body: &str) -> Xz {
+        if body == "Frame" {
+            return [0.0, 0.0];
+        }
+        Self::xz(self.body(body), "position")
+    }
+
+    /// A body point `p` turned by q about +y: (x cos q + z sin q, -x sin q + z cos q).
+    fn rot(p: Xz, q: f64) -> Xz {
+        let (s, c) = q.sin_cos();
+        [p[0] * c + p[1] * s, -p[0] * s + p[1] * c]
+    }
+
+    /// The y part of r x f: a moment about +y.
+    fn cross(r: Xz, f: Xz) -> f64 {
+        r[1] * f[0] - r[0] * f[1]
+    }
+
+    fn world(&self, body: &str, p: Xz, q: f64) -> Xz {
+        let o = self.origin(body);
+        match body {
+            "Frame" => p,
+            "FiringPin" => {
+                let a = Self::xz(self.body(body), "axis");
+                [o[0] + q * a[0] + p[0], o[1] + q * a[1] + p[1]]
+            }
+            _ => {
+                let r = Self::rot(p, q);
+                [o[0] + r[0], o[1] + r[1]]
+            }
+        }
+    }
+
+    fn dir(body: &str, d: Xz, q: f64) -> Xz {
+        if body == "Frame" || body == "FiringPin" {
+            d
+        } else {
+            Self::rot(d, q)
+        }
+    }
+
+    fn guide(&self, body: &str, name: &str) -> &involve_scene::json::Json {
+        let Some(involve_scene::json::Json::Array(gs)) = self.body(body).get("guides") else {
+            panic!("{body}'s guides")
+        };
+        gs.iter()
+            .find(|g| g.get("name").and_then(involve_scene::json::Json::as_str) == Some(name))
+            .unwrap_or_else(|| panic!("no guide {body}.{name}"))
+    }
+
+    /// The spring on `body` at its coordinate q: its length, its force
+    /// k (L - L0) (a pull positive), and that force's generalized force on q
+    /// (its moment about a hinge's pivot, its part along a slide's axis).
+    fn spring(&self, body: &str, q: f64) -> (f64, f64, f64) {
+        let s = self.item("springs", "body_a", body);
+        assert_eq!(
+            Self::str(s, "body_b"),
+            "Frame",
+            "{body}'s spring is to the receiver"
+        );
+        let a = self.world(body, Self::xz(s, "point_a"), q);
+        let b = Self::xz(s, "point_b");
+        let d = [b[0] - a[0], b[1] - a[1]];
+        let l = d[0].hypot(d[1]);
+        let p = Self::num(s, "stiffness") * (l - Self::num(s, "rest_length"));
+        let f = [p * d[0] / l, p * d[1] / l];
+        let o = self.origin(body);
+        let along = if body == "FiringPin" {
+            let ax = Self::xz(self.body(body), "axis");
+            f[0] * ax[0] + f[1] * ax[1]
+        } else {
+            Self::cross([a[0] - o[0], a[1] - o[1]], f)
+        };
+        (l, p, along)
+    }
+
+    /// The springs' and the weight's generalized force on a hinge at q.
+    fn applied(&self, body: &str, q: f64) -> f64 {
+        let b = self.body(body);
+        let g = Self::xz(&self.scene.get("scenario").unwrap().clone(), "gravity");
+        let m = Self::num(b, "mass");
+        self.spring(body, q).2 + Self::cross(Self::rot(Self::xz(b, "com"), q), [m * g[0], m * g[1]])
+    }
+
+    /// The contact `name` at its bodies' coordinates: its gap, its point
+    /// (`body_a`'s guide's) and its face's normal and u in the world.
+    fn contact(&self, name: &str, qa: f64, qb: f64) -> (f64, Xz, Xz, Xz) {
+        let c = self.item("contacts", "name", name);
+        let (ba, bb) = (Self::str(c, "body_a"), Self::str(c, "body_b"));
+        let ga = self.guide(&ba, &Self::str(c, "guide_a"));
+        let gb = self.guide(&bb, &Self::str(c, "guide_b"));
+        let p = self.world(&ba, Self::xz(ga, "point"), qa);
+        let f = self.world(&bb, Self::xz(gb, "point"), qb);
+        let n = Self::dir(&bb, Self::xz(gb, "normal"), qb);
+        let u = Self::dir(&bb, Self::xz(gb, "u"), qb);
+        let gap = (p[0] - f[0]) * n[0] + (p[1] - f[1]) * n[1];
+        (gap, p, n, u)
+    }
+
+    /// The moment about `body`'s pivot of a force f at the world point p.
+    fn moment(&self, body: &str, p: Xz, f: Xz) -> f64 {
+        let o = self.origin(body);
+        Self::cross([p[0] - o[0], p[1] - o[1]], f)
+    }
+}
+
+/// The root of `f` between `lo` and `hi`, where it changes sign, by halving.
+fn halve(f: impl Fn(f64) -> f64, mut lo: f64, mut hi: f64) -> f64 {
+    let up = f(lo) < 0.0;
+    assert!((f(hi) < 0.0) != up, "no change of sign over [{lo}, {hi}]");
+    for _ in 0..200 {
+        let mid = f64::midpoint(lo, hi);
+        if (f(mid) < 0.0) == up {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    f64::midpoint(lo, hi)
+}
+
+/// `docs/examples/24-trigger`'s claims, each derived from its scene.
+///
+/// - The hold at the lay: the hook's face is a radial plane through the
+///   hammer's pivot (its point and its normal held so below), so the nose's
+///   friction has no moment about it and the nose's push is
+///   `N = Q_H / a`, `Q_H` the mainspring's and the weight's moment and `a`
+///   the push's arm; the trigger's return spring is `k (L - L0)` at the lay.
+/// - The pull: with the trigger's stop open the trigger alone gives the
+///   bar's push, `P = (F m_F + Q_T) / m_P` (`m_F`, `m_P` the load's and the
+///   push's arms), and the sear's balance the nose's stuck friction; the
+///   stop opens at `F1` where the push the sear needs to hold, from its own
+///   balance with no friction, is the trigger's, and the sear breaks at
+///   `F_b` where the friction reaches `mu N` against the slip (the sear
+///   turning on, the hammer following the nose).  The claims' times and
+///   pulls are the load's table's.
+/// - The sear on its overtravel stop: the tail's top face's point on the
+///   lug's face, a halving of the stop's gap over the sear's turn.
+/// - The rest: the hammer on the pin (the strike face through the pin's
+///   rear point: the pin's travel `s(q)` along its axis for the hammer's
+///   angle) and the pin on the primer (the bumper's push `k (L0 - L)` while
+///   pressed): `Q_H(q) + s'(q) (the pin's spring's force - the push) = 0`,
+///   halved between the angle the pin is met and a third of a radian on.
+#[test]
+#[expect(
+    clippy::similar_names,
+    clippy::many_single_char_names,
+    clippy::too_many_lines,
+    reason = "the statics' moments named by their force and body, and its quantities by their letters, \
+              as the page and model write them"
+)]
+fn the_trigger_groups_hold_and_rest_are_derived_from_its_scene() {
+    use involve_scene::json::{Json, loads};
+    let dir = trigger_dir();
+    let t = Trigger {
+        scene: loads(&std::fs::read_to_string(dir.join("scene.json")).unwrap()).unwrap(),
+    };
+    let claims = loads(&std::fs::read_to_string(dir.join("claims.json")).unwrap()).unwrap();
+    let Some(Json::Array(cs)) = claims.get("claims") else {
+        panic!("claims.json's claims")
+    };
+    let expect = |i: usize| {
+        cs[i]
+            .get("expect")
+            .and_then(Json::as_str)
+            .unwrap()
+            .to_string()
+    };
+    let says = |i: usize| {
+        cs[i]
+            .get("says")
+            .and_then(Json::as_str)
+            .unwrap()
+            .to_string()
+    };
+    let said = |i: usize, x: String| {
+        assert!(
+            says(i).contains(&x),
+            "claim {i} does not say {x:?}: {}",
+            says(i)
+        );
+    };
+
+    // the hold
+    let (_, c, n_nose, u_nose) = t.contact("sear_nose", 0.0, 0.0);
+    let (_, pb, n_bar, _) = t.contact("trigger_bar", 0.0, 0.0);
+    let hook = t.guide("Hammer", "hook");
+    let hp = Trigger::xz(hook, "point");
+    let hn = Trigger::xz(hook, "normal");
+    assert!(
+        (hp[0] * hn[0] + hp[1] * hn[1]).abs() < 1e-15
+            && Trigger::cross(hp, Trigger::xz(hook, "u")).abs() < 1e-15,
+        "the hook's face is a radial plane through the hammer's pivot"
+    );
+    let m_hn = t.moment("Hammer", c, [-n_nose[0], -n_nose[1]]);
+    let m_sn = t.moment("Sear", c, n_nose);
+    let m_sp = t.moment("Sear", pb, [-n_bar[0], -n_bar[1]]);
+    let m_tp = t.moment("Trigger", pb, n_bar);
+    let (qh, qs, qt) = (
+        t.applied("Hammer", 0.0),
+        t.applied("Sear", 0.0),
+        t.applied("Trigger", 0.0),
+    );
+    let n0 = -qh / m_hn;
+    rounds_to("the hold's N", n0, &expect(0));
+    rounds_to("the return spring", t.spring("Trigger", 0.0).1, &expect(1));
+
+    // the load: its table's rows (t, F along its direction), its point on the trigger
+    let load = &t.scene.get("loads").and_then(|l| match l {
+        Json::Array(xs) => xs.first().cloned(),
+        _ => None,
+    });
+    let load = load.as_ref().expect("the finger's load");
+    assert_eq!(Trigger::str(load, "body"), "Trigger");
+    let Some(Json::Array(rows)) = load.get("force") else {
+        panic!("the load's table")
+    };
+    let rows: Vec<[f64; 4]> = rows
+        .iter()
+        .map(|r| match r {
+            Json::Array(xs) => {
+                let v: Vec<f64> = xs.iter().map(|x| x.as_f64().unwrap()).collect();
+                [v[0], v[1], v[2], v[3]]
+            }
+            _ => panic!("a load row"),
+        })
+        .collect();
+    let last = rows[rows.len() - 1];
+    let size = last[1].hypot(last[3]);
+    let fdir = [last[1] / size, last[3] / size];
+    let pull = |time: f64| -> f64 {
+        let k = rows
+            .windows(2)
+            .position(|w| w[0][0] <= time && time <= w[1][0])
+            .unwrap();
+        let (a, b) = (rows[k], rows[k + 1]);
+        let (fa, fb) = (a[1].hypot(a[3]), b[1].hypot(b[3]));
+        fa + (fb - fa) * (time - a[0]) / (b[0] - a[0])
+    };
+    let m_f = Trigger::cross(Trigger::xz(load, "point"), fdir);
+    let mu = Trigger::num(t.item("contacts", "name", "sear_nose"), "mu");
+    // the stop opens: the push the sear needs with no friction, from the trigger's balance
+    let p_hold = -(qs + n0 * m_sn) / m_sp;
+    let f1 = -(qt + p_hold * m_tp) / m_f;
+    // the slip the break starts: the sear turning on, the hammer following the nose's gap
+    let e = 1e-7;
+    let gap = |a: f64, b: f64| t.contact("sear_nose", a, b).0;
+    let dg_s = (gap(e, 0.0) - gap(-e, 0.0)) / (2.0 * e);
+    let dg_h = (gap(0.0, e) - gap(0.0, -e)) / (2.0 * e);
+    let wh = -dg_s / dg_h;
+    let (os, oh) = (t.origin("Sear"), t.origin("Hammer"));
+    let rs = [c[0] - os[0], c[1] - os[1]];
+    let rh = [c[0] - oh[0], c[1] - oh[1]];
+    let vrel = [rs[1] - wh * rh[1], -rs[0] + wh * rh[0]];
+    let vt = vrel[0] * u_nose[0] + vrel[1] * u_nose[1];
+    let against = [-vt.signum() * u_nose[0], -vt.signum() * u_nose[1]];
+    let m_sf = t.moment("Sear", c, against);
+    let p_break = -(qs + n0 * m_sn + mu * n0 * m_sf) / m_sp;
+    let f_break = -(qt + p_break * m_tp) / m_f;
+    // the frame the pull reads: claims 2 and 3 at one time, between the stop and the break
+    let at = |i: usize| -> f64 {
+        let of = cs[i].get("of").and_then(Json::as_str).unwrap();
+        of.split("@t=")
+            .nth(1)
+            .unwrap()
+            .split_whitespace()
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    let (t2, t3, t4) = (at(2), at(3), at(4));
+    assert!(
+        (t2 - t3).abs() < f64::EPSILON,
+        "the push and the friction at one frame"
+    );
+    let f = pull(t2);
+    assert!(
+        f1 < f && f < f_break,
+        "{f} N: past the stop's {f1} N and under the break's {f_break} N"
+    );
+    let p = -(qt + f * m_f) / m_tp;
+    let fr = -(qs + n0 * m_sn + p * m_sp) / m_sf;
+    rounds_to("the bar's push", p, &expect(2));
+    rounds_to("the nose's friction", fr.abs(), &expect(3));
+    assert!(fr.abs() < mu * n0, "the friction under its bound");
+    said(2, format!("Pulled with {} N", trimmed(f, 2)));
+    said(2, format!("{f1:.6} N"));
+    said(2, format!("at {t2} s"));
+    said(3, format!("mu N = {:.6} N", mu * n0));
+    // held before the break: the claim's time a pull under F_b
+    let f4 = pull(t4);
+    assert!(
+        f4 < f_break,
+        "{f4} N at {t4} s: under the break's {f_break} N"
+    );
+    said(4, format!("at {t4} s the pull, {} N", trimmed(f4, 2)));
+    said(4, format!("{f_break:.6} N"));
+    rounds_to("held", 0.0, &expect(4));
+
+    // the sear on its overtravel stop
+    let stop = t.item("stops", "body_b", "Sear");
+    let face = t.guide("Frame", &Trigger::str(stop, "face_a"));
+    let top = Trigger::xz(t.guide("Sear", &Trigger::str(stop, "face_b")), "point");
+    let (fp, fnrm) = (Trigger::xz(face, "point"), Trigger::xz(face, "normal"));
+    let stop_gap = |q: f64| {
+        let w = t.world("Sear", top, q);
+        fnrm[0] * (w[0] - fp[0]) + fnrm[1] * (w[1] - fp[1])
+    };
+    rounds_to("the sear's stop", halve(stop_gap, 0.0, 0.5), &expect(5));
+
+    // the rest on the primer
+    let strike = t.guide("Hammer", "strike");
+    let (sp, sn) = (Trigger::xz(strike, "point"), Trigger::xz(strike, "normal"));
+    let rear = Trigger::xz(t.guide("FiringPin", "rear"), "point");
+    let pin_o = t.origin("FiringPin");
+    let ax = Trigger::xz(t.body("FiringPin"), "axis");
+    // the pin's travel s for the hammer's angle q: the rear point on the strike face
+    let s_of = |q: f64| {
+        let f = t.world("Hammer", sp, q);
+        let n = Trigger::rot(sn, q);
+        let base = [pin_o[0] + rear[0] - f[0], pin_o[1] + rear[1] - f[1]];
+        -(n[0] * base[0] + n[1] * base[1]) / (n[0] * ax[0] + n[1] * ax[1])
+    };
+    let ds = |q: f64| (s_of(q + 1e-6) - s_of(q - 1e-6)) / 2e-6;
+    let pad = t.item("forces", "name", "primer");
+    assert_eq!(Trigger::str(pad, "body_b"), "FiringPin");
+    let (kpad, l0) = (
+        Trigger::num(pad, "stiffness"),
+        Trigger::num(pad, "rest_length"),
+    );
+    let (pa, pbp) = (Trigger::xz(pad, "point_a"), Trigger::xz(pad, "point_b"));
+    let pad_len = |s: f64| {
+        let w = t.world("FiringPin", pbp, s);
+        (w[0] - pa[0]).hypot(w[1] - pa[1])
+    };
+    let push = |s: f64| {
+        if pad_len(s) < l0 {
+            kpad * (l0 - pad_len(s))
+        } else {
+            0.0
+        }
+    };
+    let resid = |q: f64| {
+        let s = s_of(q);
+        t.applied("Hammer", q) + ds(q) * (t.spring("FiringPin", s).2 - push(s))
+    };
+    let met = halve(s_of, 0.0, 1.0);
+    let q_rest = halve(resid, met, met + 1.0 / 3.0);
+    let s_rest = s_of(q_rest);
+    rounds_to("the pin's travel", s_rest, &expect(6));
+    rounds_to("the primer's push", -push(s_rest), &expect(7));
+    said(7, format!("pressed with {:.6} N", push(s_rest)));
+    rounds_to(
+        "the mainspring at rest",
+        t.spring("Hammer", q_rest).1,
+        &expect(8),
+    );
+    println!(
+        "24-trigger: N {n0:.6} N, stop open at {f1:.6} N, P {p:.6} N and f {:.6} N at {f} N, break at {f_break:.6} N, \
+         sear stop {:.6} rad, rest: hammer {q_rest:.6} rad, pin {s_rest:.9} m, primer {:.6} N, mainspring {:.6} N",
+        fr.abs(),
+        halve(stop_gap, 0.0, 0.5),
+        push(s_rest),
+        t.spring("Hammer", q_rest).1
+    );
+}
+
+/// `x` to `d` decimals with its trailing zeros dropped (15.29, 17.5).
+fn trimmed(x: f64, d: usize) -> String {
+    format!("{x:.d$}")
+        .trim_end_matches('0')
+        .trim_end_matches('.')
+        .to_string()
+}

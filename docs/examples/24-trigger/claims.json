@@ -1,0 +1,92 @@
+{
+  "check": {
+    "warn": [],
+    "noted": []
+  },
+  "design": true,
+  "events": [
+    "contact_close Sear",
+    "contact_close Trigger",
+    "contact_open Sear",
+    "contact_close FiringPin",
+    "bumper_strike Frame",
+    "bumper_strike Frame"
+  ],
+  "claims": [
+    {
+      "says": "The sear's nose holds the hammer's hook with the mainspring's and the hammer's weight's moment about its pivot over the hook's arm, N = Q_H / a = 42.846973 N, the contact's `contact_normal` at 0.01 s within 0.000001 N",
+      "of": "contact_normal[sear_nose]@t=0.01",
+      "expect": "42.846973",
+      "tol": "0.000001"
+    },
+    {
+      "says": "The trigger's return spring is laid pressed by its preload, k (L - L0) = -10 N at the lay, its `spring_force` at 0.01 s within 0.000001 N",
+      "of": "spring_force[trigger_return]@t=0.01",
+      "expect": "-10",
+      "tol": "0.000001"
+    },
+    {
+      "says": "Pulled with 15.29 N, past the 12.609615 N at which the trigger leaves its stop, the trigger alone sets the bar's push on the sear's tail, P = (F m_F + Q_T) / m_P = 16.882076 N, its `contact_normal` at 0.3258 s within 0.000001 N",
+      "of": "contact_normal[trigger_bar]@t=0.3258",
+      "expect": "16.882076",
+      "tol": "0.000001"
+    },
+    {
+      "says": "and the sear's balance then sets the nose's stuck friction, 3.212568 N, under its bound mu N = 6.427046 N, its `contact_friction` at 0.3258 s within 0.000001 N",
+      "of": "contact_friction[sear_nose]@t=0.3258",
+      "expect": "3.212568",
+      "tol": "0.000001"
+    },
+    {
+      "says": "The sear does not move before the break: at 0.37 s the pull, 17.5 N, is under the 17.971979 N at which the nose's friction reaches mu N, and its `q` there is its `q` at the start, 0 within 0.000000001 rad",
+      "of": "q[Sear]@t=0.37 - q[Sear]@first",
+      "expect": "0",
+      "tol": "0.000000001"
+    },
+    {
+      "says": "Let go, the sear turns on to its overtravel stop, where the tail's top meets the lug's face, 0.084892 rad within 0.000001 rad",
+      "of": "q[Sear]@last",
+      "expect": "0.084892",
+      "tol": "0.000001"
+    },
+    {
+      "says": "The hammer comes to rest on the pin and the pin on the primer, where the mainspring's moment and the hammer's weight's balance the primer's push through the strike face: the pin in by 0.002507567 m within 0.000000001 m",
+      "of": "q[FiringPin]@last",
+      "expect": "0.002507567",
+      "tol": "0.000000001"
+    },
+    {
+      "says": "the primer pressed with 7.567188 N, its `force_law_force` -7.567188 N (a push) within 0.000001 N",
+      "of": "force_law_force[primer]@last",
+      "expect": "-7.567188",
+      "tol": "0.000001"
+    },
+    {
+      "says": "and the mainspring still pressed, its `spring_force` -30.06974 N within 0.000001 N",
+      "of": "spring_force[mainspring]@last",
+      "expect": "-30.06974",
+      "tol": "0.000001"
+    }
+  ],
+  "variants": [
+    {
+      "says": "`involve check --design` on the scene as it is passes the start checks and the design check with no WARN and no NOTED row, interference included",
+      "replace": [],
+      "commands": [
+        {
+          "args": [
+            "check",
+            "--design"
+          ],
+          "printed": [
+            "scene.json: the start checks pass (path_invalid, guides_on_mesh)",
+            "design check: 0 refuse, 0 warn, 0 noted (17 poses)",
+            "  note: stroke: rest and 16 poses over 0 - 0.45 s; drives: none (every joint held at rest)"
+          ],
+          "whole": true
+        }
+      ],
+      "exit": 0
+    }
+  ]
+}

@@ -3995,6 +3995,11 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
     // and skipped above; the forces' walk takes it
     contact_scenes
         .retain(|n| !exhibit_skipped(n, |s, p| since_pin_skipped(s, p) || lawed_skipped(s, p)));
+    // (rung AN.15) and a docs example with a force law beside its contacts (the trigger group,
+    // `docs/examples/24-trigger`, its pin on the primer's bumper): written as the force law's
+    // version and skipped above (`forced_skipped`); the forces' walk takes it
+    let forced_docs = forced_examples();
+    contact_scenes.retain(|n| !forced_docs.contains(n));
     contact_scenes.sort();
     assert_eq!(with, contact_scenes, "the scenes with a contact");
     assert!(
