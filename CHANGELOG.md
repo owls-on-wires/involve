@@ -758,8 +758,18 @@ live (`--names` prints the four). `tools/release.sh` calls it for the
 Linux targets and CI's `publish` and `attach` jobs for theirs.
 `tools/pack_docs.sh` is folded into it, and `tools/pack_examples.sh OUT`
 writes the folder `OUT/examples/` (its size cap now on the folder
-gzipped). `involve help` ends naming `docs/` beside the binary; the
-README's download commands fetch the platform's archive.
+gzipped). `involve help` ends naming `docs/` beside the binary.
+
+The README's Download section (rung AN.15c) is the four badges, each
+linking straight to its asset under `releases/latest/download/`, and three
+commands per platform (fetch, unpack, `involve version`) with no version
+number in them. A new page, `docs/install.md`, says the rest: what the
+folder holds, which platforms each release builds, the CPU the x86-64
+binaries need, `SHA256SUMS`, putting `involve` on the PATH and building
+from source. `crates/involve/tests/docs.rs` holds the section's and the
+page's asset names to `tools/pack_release.sh --names` and fails on a
+version number in the section. There is no install script: for one static
+binary the three lines are all it would do.
 
 ### The repository's moves
 
