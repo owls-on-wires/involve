@@ -1,6 +1,6 @@
 //! SHA-256 (FIPS 180-4), in the tree: the viewer's mesh cache writes the
-//! digest of each entry into it and checks it on every read (rung V.5),
-//! and the tests digest the reference set and the golden outputs with it
+//! digest of each entry into it and checks it on every read, and the
+//! tests digest the reference set and the golden outputs with it
 //! (`involve-testkit` re-exports it).  Its own code rather than a crate's:
 //! a hundred lines, checked against the standard's known answers below,
 //! and the crate stays free of dependencies.

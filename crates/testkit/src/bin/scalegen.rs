@@ -1,12 +1,12 @@
-//! Writes one of the scale ladder's scenes (rung AL.3,
-//! `involve_testkit::scalegen`) into a folder, for `tools/profile.sh` to
-//! measure: `scalegen FAMILY N DURATION DIR` writes `DIR/scene/scene.json`
-//! and its meshes under `DIR/meshes/` (the contacts' `floor.stl` and
-//! `pin.stl`, the mesh family's `drum.stl`; the layout `profile.sh
-//! --duration` copies a scene in) and prints the scene's path.  `FAMILY`
-//! is `chain`, `drum`, `contacts` or `mesh`; `serial` writes the chain of
-//! `parent`s whose last body has N parents.  Exit 64 on a usage error, 73
-//! on a file it cannot write.
+//! Writes one of the scale ladder's scenes (`involve_testkit::scalegen`)
+//! into a folder, for `tools/profile.sh` to measure:
+//! `scalegen FAMILY N DURATION DIR` writes `DIR/scene/scene.json` and its
+//! meshes under `DIR/meshes/` (the contacts' `floor.stl` and `pin.stl`, the
+//! mesh family's `drum.stl`; the layout `profile.sh --duration` copies a
+//! scene in) and prints the scene's path.  `FAMILY` is `chain`, `drum`,
+//! `contacts` or `mesh`; `serial` writes the chain of `parent`s whose last
+//! body has N parents.  Exit 64 on a usage error, 73 on a file it cannot
+//! write.
 
 use std::path::Path;
 use std::process::ExitCode;

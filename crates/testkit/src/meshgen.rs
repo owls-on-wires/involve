@@ -1,11 +1,11 @@
-//! The fit ladder's meshes (rung AK.1, 1.25.0's item 4): binary STL files
-//! of seven CAD-like parts written from their parameters, so the patches a
-//! fitter should find in them are known exactly and nothing is
-//! transcribed.  `crates/involve/tests/fit_ladder.rs` reads each case's
-//! `tests/fixtures/fit/<case>/params.json`, builds a [`Shape`] and a [`Pose`] from
-//! it, writes the mesh with [`generate`] and [`GenMesh::stl`], and derives
-//! the expected patches from the same parameters by its own arithmetic
-//! (never from this module's surfaces).
+//! The fit ladder's meshes (since 1.25.0): binary STL files of seven CAD-like
+//! parts written from their parameters, so the patches a fitter should find in
+//! them are known exactly and nothing is transcribed.
+//! `crates/involve/tests/fit_ladder.rs` reads each case's
+//! `tests/fixtures/fit/<case>/params.json`, builds a [`Shape`] and a [`Pose`]
+//! from it, writes the mesh with [`generate`] and [`GenMesh::stl`], and derives
+//! the expected patches from the same parameters by its own arithmetic (never
+//! from this module's surfaces).
 //!
 //! Every facet carries the analytic [`Surface`] it was cut from (a plane, a
 //! cylinder, a torus or a screw surface), and [`GenMesh::check_on_surfaces`] holds every
@@ -40,11 +40,11 @@
 //!   rings (2 n facets), the bore 2 n facets, and each side the quads
 //!   between its `n / 4 + 1` points top and bottom (2 n facets in all).
 //!
-//! - **The grooved coil** ([`Shape::DrumGroove`], rung AK.6): its axial
-//!   section's `segments + 5` nodes swept by the screw in `stations` steps
-//!   a turn over `turns` turns, each section segment between two stations
-//!   a quad (2 facets: `2 (segments + 5) stations turns` in all), each cap
-//!   a fan of `segments + 5` facets about the section's centre.
+//! - **The grooved coil** ([`Shape::DrumGroove`]): its axial section's
+//!   `segments + 5` nodes swept by the screw in `stations` steps a turn
+//!   over `turns` turns, each section segment between two stations a quad
+//!   (2 facets: `2 (segments + 5) stations turns` in all), each cap a fan
+//!   of `segments + 5` facets about the section's centre.
 //!
 //! Every part is built in its own frame and then posed (a rotation, then
 //! a translation) in f64 before it is written, so a fitter that assumed
@@ -173,8 +173,8 @@ pub enum Shape {
         /// The steps across the fillet's quarter turn (at least 1).
         segments: u32,
     },
-    /// The plain box from the origin to `size` (x, y, z) (rung AK.7: a mesh
-    /// that is one box, so the fitter offers a body's `shape`).
+    /// The plain box from the origin to `size` (x, y, z) (a mesh that is
+    /// one box, so the fitter offers a body's `shape`).
     Block {
         /// The box's sides along x, y and z.
         size: V3,
@@ -192,14 +192,14 @@ pub enum Shape {
         /// The hole's steps (a multiple of 8, at least 8).
         segments: u32,
     },
-    /// A coil with a drum's groove on its outer face (rung AK.6): the
-    /// axial section from `radius_in` to the land, `width` along z about
-    /// zeta = 0, whose outer side is cut by the groove's circle of
-    /// `groove_radius` about (`radius`, 0) over `extent` either side of the
-    /// inward radial (the land at `radius - groove_radius cos(extent)`),
-    /// swept about z by the screw `z = zeta + k theta`, `k = hand pitch /
-    /// (2 pi)`, from theta = 0 for `turns` turns in `stations` steps a turn,
-    /// and capped by its two meridian sections (theta from `phase`).
+    /// A coil with a drum's groove on its outer face: the axial section
+    /// from `radius_in` to the land, `width` along z about zeta = 0, whose
+    /// outer side is cut by the groove's circle of `groove_radius` about
+    /// (`radius`, 0) over `extent` either side of the inward radial (the
+    /// land at `radius - groove_radius cos(extent)`), swept about z by the
+    /// screw `z = zeta + k theta`, `k = hand pitch / (2 pi)`, from
+    /// theta = 0 for `turns` turns in `stations` steps a turn, and capped
+    /// by its two meridian sections (theta from `phase`).
     DrumGroove {
         /// The groove's centre line's radius.
         radius: f64,
@@ -263,7 +263,7 @@ pub enum Surface {
         /// The tube's radius.
         minor: f64,
     },
-    /// A screw surface (rung AK.6): the section `curve`, given in the axial
+    /// A screw surface: the section `curve`, given in the axial
     /// half-plane's `(rho, zeta)` (the distance from `axis` through `point`
     /// and `zeta = z - k theta`, theta about `axis` from `reference`), swept
     /// by the screw of `k` (m a radian).

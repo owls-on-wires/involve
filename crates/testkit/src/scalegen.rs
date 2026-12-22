@@ -1,15 +1,17 @@
-//! The scale ladder's scenes (rung AL.3, 1.26.0's item 1): four families of
-//! synthetic tendon scenes, each a pure function of a size N, so the cost of
-//! a step and the bytes of a run can be measured at growing N and fitted to
-//! a power of it (`crates/involve/tests/scale.rs` holds the scenes valid and
-//! the fit's arithmetic; the record tables the counts).
+//! The scale ladder's scenes (since 1.26.0): four families of synthetic
+//! tendon scenes, each a pure function of a size N, so the cost of a step
+//! and the bytes of a run can be measured at growing N and fitted to a
+//! power of it (`crates/involve/tests/scale.rs` holds the scenes valid and
+//! the fit's arithmetic; `tests/fixtures/scale/points.csv` holds the
+//! counts).
 //!
 //! Each family grows one quantity and holds everything per element the same
 //! at every N (a pendulum's mass, a cord's stiffness, a pin's load per unit
 //! weight; the drum's inertia grows with its cords), so the motion of one
 //! element does not change with N and only the solver's work does:
 //!
-//! - [`Family::Chain`] (the owner's ruling Q5 (a) of 1.26.0's plan): N
+//! - [`Family::Chain`] (not a serial chain of hinges, which meets the
+//!   reader's `CHAIN` bound at 17 bodies, too few for a power law): N
 //!   pendulums hinged to the frame, [`PITCH`] apart, linked in series by
 //!   N - 1 cords, the first released at [`RELEASE`] rad.  At N = 16 it is
 //!   `tests/golden/budget_cord_chain`, the cord-chain class's budget scene,
@@ -27,20 +29,21 @@
 //!   pins lift off one by one between a third and two thirds of
 //!   [`LIFT_RAMP`] (scenegen's `Lift`, N times on one face).  Each contact
 //!   is its own body pair, so none is a coplanar patch's member (a patch is
-//!   contacts on one pair, rung AI.8).
+//!   contacts on one pair).
 //! - [`Family::Mesh`]: one hinged drum whose mesh is meshgen's
 //!   [`Shape::Prism`] of N / 4 sides (two fans of `s` facets and `s` quads:
 //!   4 s facets), its axis along y, one `cylinder` guide on it and one cord
 //!   wrapped over it between two weights.  The scene's `mesh_deflection` is
 //!   the polygon's sagitta, `r (1 - cos(pi / s))`, floored at
 //!   [`DEFLECTION_FLOOR`], which every measured size is under: the start
-//!   checks' cost grows as the deflection falls (AL.3 measured 16384
-//!   facets' `involve check` at 1.94 s and 382 MB at 9.5e-9 m, 0.08 s and
-//!   27 MB at 1e-6 m), so a deflection that fell with N would be measured
+//!   checks' cost grows as the deflection falls (16384 facets' `involve
+//!   check` measured 1.94 s and 382 MB at 9.5e-9 m, 0.08 s and 27 MB at
+//!   1e-6 m), so a deflection that fell with N would be measured
 //!   in place of the facets.
 //!
-//! [`serial_chain`] is the one fixed case of a chain of `parent`s (Q5 (a)):
-//! a body `depth` joints from the world, the reader's `CHAIN` bound.
+//! [`serial_chain`] is the one fixed case of a chain of `parent`s, kept
+//! beside the chain family: a body `depth` joints from the world, the
+//! reader's `CHAIN` bound.
 //!
 //! A scene is written as `scene/scene.json`, its mesh (the mesh family's)
 //! as `meshes/drum.stl`, the scene naming it `../meshes/drum.stl`: the
@@ -95,7 +98,7 @@ pub const GRAVITY: f64 = 9.81;
 /// The two durations a size is run to (s): `T0`, one output frame (the
 /// start's cost and one frame of steps), and `T`, the run.  The steps'
 /// cost is the difference of the two runs' instructions over the
-/// difference of their steps, free of the start (the record's rule D-1).
+/// difference of their steps, free of the start.
 pub const DURATIONS: [f64; 2] = [0.01, 0.03];
 /// The output rate of every family's scene (Hz): one frame at `T0`.
 pub const OUTPUT_RATE: f64 = 100.0;
@@ -103,7 +106,7 @@ pub const OUTPUT_RATE: f64 = 100.0;
 /// A family of the scale ladder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Family {
-    /// N pendulums linked in series by N - 1 cords (Q5 (a)).
+    /// N pendulums linked in series by N - 1 cords.
     Chain,
     /// N cords over one drum.
     Drum,
@@ -113,7 +116,7 @@ pub enum Family {
     Mesh,
 }
 
-/// Every family, in the record's order.
+/// Every family, in the order `points.csv` lists them.
 pub const FAMILIES: [Family; 4] = [Family::Chain, Family::Drum, Family::Contacts, Family::Mesh];
 
 /// What a family's generator wrote: the scene's text, and its meshes'
@@ -179,7 +182,8 @@ fn list(xs: &[String]) -> String {
 }
 
 /// The parts of a scene a family fills, written as the scene format's
-/// version 19 (rung AN.6: the input commands refuse the earlier versions).
+/// version 19 (since 2.0.0 the input commands refuse the earlier
+/// versions).
 #[derive(Default)]
 struct Parts {
     deflection: Option<f64>,
@@ -192,7 +196,7 @@ struct Parts {
 
 impl Parts {
     /// The scene's text, run to `duration`: version 19's layout, the cords,
-    /// loads and contacts at the top level (rung AN.6).
+    /// loads and contacts at the top level.
     fn json(&self, duration: f64) -> String {
         let mut s = String::from("{\n  \"involve_scene\": 19,\n");
         if let Some(d) = self.deflection {
@@ -221,7 +225,7 @@ impl Parts {
 }
 
 impl Family {
-    /// The family's name, as the record and the test print it.
+    /// The family's name, as `points.csv` and the test print it.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
@@ -238,13 +242,12 @@ impl Family {
         FAMILIES.into_iter().find(|f| f.name() == name)
     }
 
-    /// The four sizes the record measures (the notes' rule D2): a
-    /// geometric series of ratio 2 whose largest runs to `DURATIONS[1]`
-    /// in about 30 s natively, so under callgrind in about half an hour
-    /// (measured at 1.25.0's source: drum 64 to 256 went from 4.7 s to
-    /// 257 s for 1000 steps, chain 256 to 1024 from 7.6 s to 844 s; the
-    /// record's table); the mesh's facets ratio 4 to 262144 (524288 took
-    /// 54 s and 3 GB of RSS natively, its start checks most of it).
+    /// The four sizes measured: a geometric series of ratio 2 whose
+    /// largest runs to `DURATIONS[1]` in about 30 s natively, so under
+    /// callgrind in about half an hour (measured at 1.25.0's source: drum
+    /// 64 to 256 went from 4.7 s to 257 s for 1000 steps, chain 256 to 1024
+    /// from 7.6 s to 844 s); the mesh's facets ratio 4 to 262144 (524288
+    /// took 54 s and 3 GB of RSS natively, its start checks most of it).
     #[must_use]
     pub const fn sizes(self) -> [usize; 4] {
         match self {
@@ -436,7 +439,7 @@ fn contacts(count: usize, duration: f64, meshes: bool) -> Result<Written, String
         n(half)
     ));
     // a stand-in cord between the frame and itself, beside the pins: every
-    // tendon scene had a cord before rung AN.4, and the measurements and
+    // tendon scene had a cord before 2.0.0, and the measurements and
     // budgets of this family were taken with it, so it stays
     p.cables.push(format!(
         r#"{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05, "nodes": [{{"type": "end", "body": "Frame", "point": {}}}, {{"type": "end", "body": "Frame", "point": {}}}]}}"#,
@@ -544,8 +547,8 @@ fn mesh(facets: usize, duration: f64, meshes: bool) -> Result<Written, String> {
 /// reader's `CHAIN` counts a body's parents): `depth + 1` hinged links,
 /// each the `parent` of the next, the first on the world.  With a stand-in
 /// cord between two points of the frame (every tendon scene had a cord
-/// before rung AN.4; kept, so the measurements taken with it stand).
-/// Written as version 19, as every family is (rung AN.6).
+/// before 2.0.0; kept, so the measurements taken with it stand).
+/// Written as version 19, as every family is.
 #[must_use]
 pub fn serial_chain(depth: usize, duration: f64) -> String {
     let mut p = Parts::default();

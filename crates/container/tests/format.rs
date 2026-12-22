@@ -1,8 +1,8 @@
-//! The one-file formats (rung V.1, 1.0.0): packing is deterministic,
-//! unpacking gives every member's bytes back, a scene read from a container
-//! has its loose meshes, and every refusal the format names is made, naming
-//! the file and the member.  The smoke subset's runs (`tests/golden/smoke/`) are
-//! the scenes, so this is the fast tier.
+//! The one-file formats: packing is deterministic, unpacking gives every
+//! member's bytes back, a scene read from a container has its loose meshes,
+//! and every refusal the format names is made, naming the file and the
+//! member.  The smoke subset's runs (`tests/golden/smoke/`) are the scenes,
+//! so this is the fast tier.
 
 #![allow(
     clippy::unwrap_used,
@@ -559,14 +559,13 @@ fn compressed(bytes: &[u8], name: &str) -> Vec<u8> {
     bytes[start..start + len].to_vec()
 }
 
-/// Rung AL.7 (the owner's note of 2026-12-10, ruling Q8 (b)): a scene's
-/// members that Involve deflated are copied raw into the `.isim`, and the
-/// file is byte for byte the one the deflating writer gives the same
-/// content; a member whose header names another level (APPNOTE 4.4.4's
-/// bits 1 and 2: Info-ZIP's `-1` sets "fast", 0b100) is deflated anew, at
-/// Involve's level, its source's bytes not copied; and the bound the
-/// module docs state: a member deflated at another level whose header does
-/// not say so is copied as its writer deflated it.
+/// A scene's members that Involve deflated are copied raw into the
+/// `.isim`, and the file is byte for byte the one the deflating writer
+/// gives the same content; a member whose header names another level
+/// (APPNOTE 4.4.4's bits 1 and 2: Info-ZIP's `-1` sets "fast", 0b100) is
+/// deflated anew, at Involve's level, its source's bytes not copied; and
+/// the bound the module docs state: a member deflated at another level
+/// whose header does not say so is copied as its writer deflated it.
 #[test]
 fn an_iscenes_own_members_are_copied_raw_and_another_levels_deflated_anew() {
     // the smoke run with seven meshes, the largest (what level 1 and
@@ -637,13 +636,13 @@ fn an_iscenes_own_members_are_copied_raw_and_another_levels_deflated_anew() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// Rung AL.7 (ground rule 7, the copy's read of a file someone else
-/// made): T1/stop packed, every byte of the file flipped in turn; where the
-/// damaged file still opens, the `.isim` written from it copying its scene
-/// members is refused naming the file and the member, or written; and
-/// where it is written, every member the damaged `.iscene` reads whole
-/// reads the same from the `.isim`.  Never a panic.  (The fuzz targets'
-/// folder is not this rung's; the sweep is exhaustive over one byte.)
+/// The copy's read of a file someone else made: T1/stop packed, every byte
+/// of the file flipped in turn; where the damaged file still opens, the
+/// `.isim` written from it copying its scene members is refused naming the
+/// file and the member, or written; and where it is written, every member
+/// the damaged `.iscene` reads whole reads the same from the `.isim`.
+/// Never a panic.  (A sweep here rather than a fuzz target: it is
+/// exhaustive over one byte.)
 #[test]
 fn a_damaged_iscene_is_copied_or_refused_by_name_never_a_panic() {
     let d = tmp("copied-damaged");

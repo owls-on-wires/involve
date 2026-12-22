@@ -1,5 +1,5 @@
-//! The invariant tester's scenes (rung AI.10, 1.24.0's item 9): valid tendon
-//! scenes drawn from the format's grammar by a seeded generator, for
+//! The invariant tester's scenes (since 1.24.0): valid tendon scenes
+//! drawn from the format's grammar by a seeded generator, for
 //! `crates/involve/tests/invariants.rs`, which runs each and holds it to
 //! invariants that need no known answer (the energy balance, a closed cord's
 //! rest length and material coordinate, the method's loss under h/2, the
@@ -12,28 +12,27 @@
 //! so a seed the test prints reproduces it on any machine.
 //!
 //! A scene is a fixed `Frame` and `Anchor` with a stand-in cord between them
-//! (every tendon scene had a cord before rung AN.4; kept, so the scenes a
-//! seed made before stay the same scenes), written as the scene format's
-//! version 19 (rung AN.6), and one to [`MAX_MODULES`] modules drawn
-//! with replacement from [`Kind`]'s productions, each laid on its own line
-//! [`SPACING`] apart so they share the step, the Newton solve and the energy
-//! record but no geometry.  Each production is a mechanism the format
-//! describes (`docs/scene-format.md`): a pendulum with a joint's Coulomb
-//! drag, a slide held by a damped spring against its joint's friction, a
-//! block pressed by a presser through a contact with friction, a pin lifted
-//! off a face, two hinges in a lossy mesh, a belt on two pulleys under a
-//! motor, a weight on a damped cord.  Its numbers are drawn within ranges
-//! that keep the scene valid (`Scene::validate`, which the test checks
-//! before it runs one) and the step resolving its fastest mode
-//! (`omega h` well under 1).
+//! (every tendon scene had a cord before 2.0.0; kept, so the scenes a seed
+//! made before stay the same scenes), written as the scene format's version
+//! 19, and one to [`MAX_MODULES`] modules drawn with replacement from
+//! [`Kind`]'s productions, each laid on its own line [`SPACING`] apart so
+//! they share the step, the Newton solve and the energy record but no
+//! geometry.  Each production is a mechanism the format describes
+//! (`docs/scene-format.md`): a pendulum with a joint's Coulomb drag, a slide
+//! held by a damped spring against its joint's friction, a block pressed by
+//! a presser through a contact with friction, a pin lifted off a face, two
+//! hinges in a lossy mesh, a belt on two pulleys under a motor, a weight on
+//! a damped cord.  Its numbers are drawn within ranges that keep the scene
+//! valid (`Scene::validate`, which the test checks before it runs one) and
+//! the step resolving its fastest mode (`omega h` well under 1).
 //!
-//! What it does not produce, on purpose (the rung's record, "documented
-//! limits"): a catch (a contact or a coupling's band closing on a moving
-//! body), a given motion's corner (a `velocity` or `angle` drive), a law, a
-//! pin loop or a mesh.  The ladder's energy walk books a catch and a corner
-//! as named jumps; without them the balance is held with none, the
-//! strongest form of the bound.  So every contact is laid closed, and a
-//! contact's event the generator makes is a close at the lay or an open.
+//! What it does not produce, on purpose: a catch (a contact or a coupling's
+//! band closing on a moving body), a given motion's corner (a `velocity` or
+//! `angle` drive), a law, a pin loop or a mesh.  The ladder's energy walk
+//! books a catch and a corner as named jumps; without them the balance is
+//! held with none, the strongest form of the bound.  So every contact is
+//! laid closed, and a contact's event the generator makes is a close at the
+//! lay or an open.
 
 use std::fmt::Write as _;
 
@@ -176,13 +175,13 @@ struct Module {
 /// One of the metamorphic run's loads: a body, a point of it (its own
 /// frame) and the load's unit direction (the world's).
 ///
-/// Placed where the load has a lever on the body's own coordinate (rung
-/// AI.10's second attempt, the verifier's defect 1: a load at the centre of
-/// mass of a pulley, which the tendon mode takes at its origin on the axis,
-/// has no moment, and 128 of the 500 perturbed runs were their base runs):
-/// a slide's along its axis, at its origin; a hinge's at a point off its
-/// axis at the body's own scale (a pendulum's arm, a pulley's radius),
-/// across the lever, so its moment at the lay is the load times that lever.
+/// Placed where the load has a lever on the body's own coordinate (a load at
+/// the centre of mass of a pulley, which the tendon mode takes at its origin
+/// on the axis, has no moment, and 128 of the 500 perturbed runs were their
+/// base runs): a slide's along its axis, at its origin; a hinge's at a point
+/// off its axis at the body's own scale (a pendulum's arm, a pulley's
+/// radius), across the lever, so its moment at the lay is the load times
+/// that lever.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Perturb {
     /// The body loaded.
@@ -282,7 +281,8 @@ impl Generated {
             .collect();
         let duration = (g.range(0.1, 0.3) * 1000.0).round() / 1000.0;
         // the loads are drawn after every module and the duration, so the
-        // scenes (and their runs but the perturbed one) are attempt 1's
+        // scenes (and their runs but the perturbed one) are those a seed
+        // drew before the loads were given a lever
         let perturb = modules
             .iter()
             .enumerate()
@@ -353,7 +353,7 @@ impl Generated {
         ];
         cables.extend(parts.cables);
         let list = |xs: &[String]| format!("[\n    {}\n  ]", xs.join(",\n    "));
-        // version 19's layout (rung AN.6): every element list and the step's
+        // version 19's layout: every element list and the step's
         // `solver` at the top level, the scenario the run's world
         let mut s = String::from("{\n  \"involve_scene\": 19,\n");
         if !parts.contacts.is_empty() {
@@ -658,12 +658,11 @@ mod tests {
         }
     }
 
-    /// Every load has a lever on its body's coordinate (the verifier's defect
-    /// 1 of attempt 1): a hinge's (every generated hinge turns about y
-    /// through its origin) is off the axis and across it, its moment about y
-    /// at the lay, `point x dir`'s y, at least a millimetre's lever; a
-    /// slide's is along the slide's axis.  Over the first thousand scenes,
-    /// so every production's bodies are met.
+    /// Every load has a lever on its body's coordinate: a hinge's (every
+    /// generated hinge turns about y through its origin) is off the axis and
+    /// across it, its moment about y at the lay, `point x dir`'s y, at least a
+    /// millimetre's lever; a slide's is along the slide's axis.  Over the first
+    /// thousand scenes, so every production's bodies are met.
     #[test]
     fn every_load_has_a_lever() {
         for k in 0..1000 {

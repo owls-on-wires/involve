@@ -1,4 +1,4 @@
-//! Involve's one-file formats (rung V.1, 1.0.0): a scene in one file
+//! Involve's one-file formats (since 1.0.0): a scene in one file
 //! (`.iscene`) and a run in one file (`.isim`), so a design can be mailed,
 //! attached or opened from a file manager without the folder it was built
 //! in.
@@ -28,28 +28,26 @@
 //! `miniz_oxide`, no extra fields and no comment.  Packing twice gives the
 //! same sha256.
 //!
-//! **Stored members** (rung AG.2, the owner's delegate's ruling of
-//! 2026-12-10 on AG.0's measurement, which put the pack at 19.9 % of
-//! r4's stroke): in the `.isim` `involve run` writes ([`write_run`]),
+//! **Stored members** (since 1.22.0, when packing the run's `.isim` was
+//! measured at 19.9 % of r4's stroke's instructions): in the `.isim` `involve run` writes ([`write_run`]),
 //! `trajectory.npz` and `tendon.npz` are zips of deflated arrays already,
 //! so deflating them again spent the run's instructions on bytes that do
 //! not shrink; they are stored (`CompressionMethod::Stored`), as `zip -n
 //! .zip` or `jar -0` store what is compressed.  `involve pack` ([`write()`],
 //! [`pack`]) still deflates every member: the format's own test
 //! (`crates/container/tests/format.rs`) holds that layout, and moving it
-//! is a later rung's.  A stored member is the same bytes in and out, so
+//! is left for a later release.  A stored member is the same bytes in and out, so
 //! `involve unpack` gives the run's files byte for byte either way, and a
 //! reader reads both layouts (the method is the member's own); a file's
 //! bytes still depend only on its members and which writer wrote it.
 //!
-//! **Copied members** (rung AL.7, the owner's note of 2026-12-10 and the
-//! ruling Q8 (b)): when `involve run x.iscene` packs its `.isim`
-//! ([`write_run_entries`], an [`Entry::Copy`] each), the scene's members
-//! (`scene.json`, unless `--duration` rewrote it, and the meshes) arrive
-//! deflated in the `.iscene`, so they are copied as they are deflated
-//! there (`zip`'s `raw_copy_file`) instead of inflated and deflated again
-//! (AL.1 measured that round trip at 10.42 % of `involve run
-//! r4_stroke.iscene`).  A member is copied only when its local header's
+//! **Copied members** (since 1.26.0): when `involve run x.iscene` packs
+//! its `.isim` ([`write_run_entries`], an [`Entry::Copy`] each), the
+//! scene's members (`scene.json`, unless `--duration` rewrote it, and the
+//! meshes) arrive deflated in the `.iscene`, so they are copied as they
+//! are deflated there (`zip`'s `raw_copy_file`) instead of inflated and
+//! deflated again (that round trip was measured at 10.42 % of `involve
+//! run r4_stroke.iscene`).  A member is copied only when its local header's
 //! version, flags (the level bits 1 and 2 among them: APPNOTE 4.4.4's
 //! "normal", the bits a writer sets for another level), method, date and
 //! time and its empty extra field are those Involve's own writer gives a
@@ -85,8 +83,8 @@
 //! file's own name, or, when two different files share a name,
 //! `meshes/<stem>-2.<ext>` (`-3`, ...) for the second, in body order.  The
 //! rewritten `scene.json` is the scene writer's JSON (`indent=1`) of the
-//! document as read, so only the `mesh` strings differ from a scene the
-//! Python writer wrote.  Units, frames and every value are the scene's.
+//! document as read, so only the `mesh` strings differ from a scene
+//! Involve wrote.  Units, frames and every value are the scene's.
 
 use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
@@ -110,8 +108,8 @@ pub const REFUSAL_FILES: [&str; 2] = ["events.csv", "summary.md"];
 /// The deflate level every member is written at (`miniz_oxide`'s default;
 /// fixed here so a later default cannot change a packed file's bytes).
 pub const DEFLATE_LEVEL: i64 = 6;
-/// The suffix of the members [`write_run`] stores, not deflated (rung
-/// AG.2, the module docs' "Stored members"): a run's `.npz` files.
+/// The suffix of the members [`write_run`] stores, not deflated (the
+/// module docs' "Stored members"): a run's `.npz` files.
 pub const STORED_SUFFIX: &str = ".npz";
 
 /// Which of the two formats.
@@ -482,8 +480,8 @@ fn read_member<R: Read + Seek>(
 /// then version, flags, method, time, date, CRC, two sizes and two lengths.
 const LOCAL_HEADER: usize = 30;
 
-/// A directory entry's fields a raw copy keeps (rung AL.7): they must be
-/// those Involve's writer gives, or the copy's directory would differ.
+/// A directory entry's fields a raw copy keeps: they must be those
+/// Involve's writer gives, or the copy's directory would differ.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Directory {
     version_made_by: (u8, u8),
@@ -681,8 +679,8 @@ impl Container {
 
     /// The size of the member `name` as the zip's directory declares it
     /// (its uncompressed bytes), without reading it; `None` when there is
-    /// no such member or the archive cannot be asked (rung V.5: the viewer
-    /// bounds what it reads into memory by this first; [`Container::read`]
+    /// no such member or the archive cannot be asked (the viewer bounds
+    /// what it reads into memory by this first; [`Container::read`]
     /// refuses a member that is not its declared size).
     #[must_use]
     pub fn size(&self, name: &str) -> Option<u64> {
@@ -719,9 +717,10 @@ impl Container {
     }
 
     /// The scene as an input command reads it (`involve run x.iscene`,
-    /// `check`, `pack`; rung AN.6, decision 9): [`Container::scene`], but a
-    /// scene of versions 1 to 18 is refused at `involve_scene` with the
-    /// remedy `involve migrate` (`Scene::parse_input`).
+    /// `check`, `pack`; since 2.0.0): [`Container::scene`], but a scene of
+    /// versions 1 to 18 is refused at `involve_scene` with the remedy
+    /// `involve migrate` (`Scene::parse_input`), where a run's scene is
+    /// still read whatever its version.
     ///
     /// # Errors
     ///
@@ -742,7 +741,7 @@ impl Container {
         } else {
             Scene::parse(&text, path)
         };
-        // the reader, then Involve's input rules (rung V.3), as for a file
+        // the reader, then Involve's input rules, as for a file
         let mut sc = read
             .and_then(|s| s.validate().map(|()| s))
             .map_err(|e| ContainerError::data(e.in_file(&at).to_string()))?;
@@ -768,8 +767,8 @@ impl Container {
     }
 
     /// The names of [`Container::scene_members`], in its order:
-    /// `scene.json`, then the meshes sorted (rung AL.7: the `.isim` a run
-    /// packs copies them in this order).
+    /// `scene.json`, then the meshes sorted (the `.isim` a run packs
+    /// copies them in this order).
     #[must_use]
     pub fn scene_member_names(&self) -> Vec<String> {
         let mut meshes = self.meshes.clone();
@@ -909,10 +908,9 @@ fn zip_bytes(members: &[(String, Vec<u8>)], store: bool) -> Result<Vec<u8>, Cont
     Ok(zip_entries(&entries, store)?.0)
 }
 
-/// A member of an `.isim` being written by [`write_run_entries`] (rung
-/// AL.7): its bytes, or a member of an open container, copied as it is
-/// deflated there when its headers are Involve's own (the module docs'
-/// "Copied members").
+/// A member of an `.isim` being written by [`write_run_entries`]: its
+/// bytes, or a member of an open container, copied as it is deflated there
+/// when its headers are Involve's own (the module docs' "Copied members").
 #[derive(Clone, Copy, Debug)]
 pub enum Entry<'a> {
     /// A member's name and bytes, written as [`write_run`] writes them.
@@ -939,7 +937,7 @@ fn zip_entries(
 ) -> Result<(Vec<u8>, Vec<String>), ContainerError> {
     let mut zw = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let opts = deflated();
-    // the npz members stored (rung AG.2): compressed already
+    // the npz members stored: compressed already
     let stored = opts
         .compression_method(zip::CompressionMethod::Stored)
         .compression_level(None);
@@ -973,10 +971,9 @@ fn zip_entries(
     Ok((bytes, copied))
 }
 
-/// Writes `members` to `path` whole or not at all (rung V.4,
-/// `involve_atomic`): to `path.part` beside it, fsynced, then renamed and
-/// the folder synced, so a reader never sees half a file and a kill leaves
-/// at most the `.part`.
+/// Writes `members` to `path` whole or not at all (`involve_atomic`): to
+/// `path.part` beside it, fsynced, then renamed and the folder synced, so a
+/// reader never sees half a file and a kill leaves at most the `.part`.
 ///
 /// # Errors
 ///
@@ -985,8 +982,8 @@ pub fn write(path: &Path, members: &[(String, Vec<u8>)]) -> Result<(), Container
     write_bytes(path, &to_bytes(members)?)
 }
 
-/// [`write()`] for the `.isim` `involve run` writes (rung AG.2): the same,
-/// but its `.npz` members stored (the module docs' "Stored members").
+/// [`write()`] for the `.isim` `involve run` writes: the same, but its
+/// `.npz` members stored (the module docs' "Stored members").
 ///
 /// # Errors
 ///
@@ -995,9 +992,9 @@ pub fn write_run(path: &Path, members: &[(String, Vec<u8>)]) -> Result<(), Conta
     write_bytes(path, &zip_bytes(members, true)?)
 }
 
-/// [`write_run`] of `entries` (rung AL.7, the module docs' "Copied
-/// members"): each [`Entry::Copy`] whose headers are Involve's own is
-/// copied as it is deflated in its container, any other read and deflated;
+/// [`write_run`] of `entries` (the module docs' "Copied members"): each
+/// [`Entry::Copy`] whose headers are Involve's own is copied as it is
+/// deflated in its container, any other read and deflated;
 /// the file is the bytes [`write_run`] writes for the same members' bytes.
 /// Returns the names of the members copied raw, in order.
 ///
@@ -1088,7 +1085,7 @@ pub fn scene_container_members(
 /// The folder cannot be read, or holds no scene file or more than one.
 #[expect(
     clippy::case_sensitive_file_extension_comparisons,
-    reason = "the names are the formats' own, in lower case as the Python engine matched them"
+    reason = "the formats' names are lower case and matched as written: a `.JSON` file is not a scene file"
 )]
 pub fn find_scene(dir: &Path) -> Result<PathBuf, ContainerError> {
     let shown = dir.display();
@@ -1306,8 +1303,8 @@ pub fn pack(src: &Path, out: &Path, name: Option<&str>) -> Result<Packed, Contai
 }
 
 /// [`pack`], the run's outputs of an `.isim` read from the folder `run`
-/// when given (`involve pack SCENE -o x.isim --run DIR`, rung AG.2: a run
-/// folder that is not beside the scene), else from the scene's folder.
+/// when given (`involve pack SCENE -o x.isim --run DIR`: a run folder
+/// that is not beside the scene), else from the scene's folder.
 /// `run` with an `.iscene` `OUT` is refused: a scene holds no run.
 ///
 /// # Errors
@@ -1510,7 +1507,7 @@ mod tests {
         assert_eq!(member_for(Path::new("/d/A.stl"), &taken2), "meshes/A-3.stl");
     }
 
-    /// Rung AG.2: in a run's `.isim` the npz members are stored and the
+    /// In a run's `.isim` the npz members are stored and the
     /// rest deflated; `involve pack`'s layout deflates every member; each
     /// reads back as the same bytes.
     #[test]

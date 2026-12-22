@@ -8,17 +8,18 @@
 //! frozen responses (`V`), the level T and level 5 fixtures, and the oracle
 //! dumps the tests compare with (`oracles/scene`, `geom`, `check`, and the
 //! scenes and meshes they were made from under `oracles/sources`).  The T1,
-//! T2 and L5 runs' outputs left it in rung C.3 of goal-v1.4.0: the golden
-//! digests stand for them, run from the committed `tests/golden/`.  `tests/reference_manifest.json`
-//! (committed) lists every file's size and sha256;
+//! T2 and L5 runs' outputs left it in 1.4.0: the golden digests stand for
+//! them, run from the committed `tests/golden/`.
+//! `tests/reference_manifest.json` (committed) lists every file's size and
+//! sha256;
 //! `crates/involve/tests/reference_set.rs` and `tools/check_reference.sh`
 //! refuse a folder that does not match it.
 //!
-//! Two tiers (rung V.6).  The **fast tier** is plain `cargo test --all`: the
-//! unit tests, the format fixtures, the smoke subset under `tests/golden/smoke/`
-//! and, from rung C.3, the 58 golden runs under `tests/golden/` against
-//! their digests: the binary's outputs checked for bit equality.  A test that needs the reference set prints `SKIPPED` and
-//! passes, whether the folder is there or not, so the tier takes seconds on
+//! Two tiers.  The **fast tier** is plain `cargo test --all`: the unit
+//! tests, the format fixtures, the smoke subset under `tests/golden/smoke/`
+//! and, since 1.4.0, the 58 golden runs under `tests/golden/` against
+//! their digests: the binary's outputs checked for bit equality.  A test
+//! that needs the reference set prints `SKIPPED` and passes, whether the folder is there or not, so the tier takes seconds on
 //! a machine that holds the set.  The **full tier** is
 //! `cargo test --all --features reference`: this crate's `reference`
 //! feature (one crate has it, and Cargo unifies a test-support crate's
@@ -97,11 +98,10 @@ pub fn golden_dir() -> PathBuf {
 
 /// `tests/golden/smoke/`: the committed smoke subset's frozen outputs (T1
 /// and T2 runs, the binary's own four files a run, written by
-/// `regen-golden`), checked without `reference/`.  Since rung AN.1 (2.0.0's
-/// item 1) a run here keeps no copy of its scene: it is the golden run of
-/// the same name (`tests/golden/<set>/<run>/`), and since rung AN.3 the one
-/// run with no golden twin reads its docs example ([`smoke_scene`]).  A test that
-/// wants a run's folder as the binary left it (scene, meshes and outputs
+/// `regen-golden`), checked without `reference/`.  Since 2.0.0 a run here
+/// keeps no copy of its scene: it is the golden run of the same name
+/// (`tests/golden/<set>/<run>/`), and the one run with no golden twin reads
+/// its docs example ([`smoke_scene`]).  A test that wants a run's folder as the binary left it (scene, meshes and outputs
 /// together) takes [`smoke_tree`].
 #[must_use]
 pub fn smoke_dir() -> PathBuf {
@@ -134,9 +134,8 @@ pub fn smoke_runs() -> Vec<String> {
     out
 }
 
-/// The smoke runs whose scene is a docs example, `(run, folder)` (rung
-/// AN.3, 2.0.0's item 1): the golden index's rows that point outside
-/// `tests/golden/`.  `T1/spring` has no golden twin (no golden scene has a
+/// The smoke runs whose scene is a docs example, `(run, folder)`: the
+/// golden index's rows that point outside `tests/golden/`.  `T1/spring` has no golden twin (no golden scene has a
 /// spring), and its scene was a second, written-form copy of
 /// `docs/examples/10-spring`'s; the copy went, and the run reads the docs
 /// example, staged at its old relative path (`T1/spring/scene.json`) so its
@@ -155,8 +154,8 @@ pub fn smoke_docs_example(run: &str) -> Option<PathBuf> {
 }
 
 /// A smoke run's scene file: its docs example's ([`SMOKE_DOCS_SCENES`]),
-/// else the golden run's of its name (`tests/golden/<set>/<run>/`, rung
-/// AN.1).  Either way the binary is given the run's relative path
+/// else the golden run's of its name (`tests/golden/<set>/<run>/`).  Either
+/// way the binary is given the run's relative path
 /// (`T1/hang_down/scene.json`) from a root ([`smoke_tree`], `regen-golden`).
 ///
 /// # Panics
@@ -177,7 +176,7 @@ pub fn smoke_scene(run: &str) -> PathBuf {
     p
 }
 
-/// The smoke subset as run folders (rung AN.1): `<tmp>/involve-<pid>-smoke/
+/// The smoke subset as run folders: `<tmp>/involve-<pid>-smoke/
 /// <set>/<run>/` holding the run's scene and meshes and its four frozen
 /// outputs, and `<set>/meshes/` where the golden set has one (T2's scenes
 /// name `../meshes/`): the layout the smoke folder had before its scene copies
@@ -217,8 +216,8 @@ pub fn smoke_tree(tmp: &str) -> PathBuf {
         };
         for run in smoke_runs() {
             // the run's scene: the golden run's folder (scene and meshes),
-            // or a docs example's scene.json alone (rung AN.3: the one such
-            // run, T1/spring, has no mesh), then its frozen outputs
+            // or a docs example's scene.json alone (the one such run,
+            // T1/spring, has no mesh), then its frozen outputs
             let scene = smoke_scene(&run);
             match smoke_docs_example(&run) {
                 Some(_) => {
@@ -267,8 +266,8 @@ pub fn scratch(tmp: &str, name: &str) -> PathBuf {
     d
 }
 
-/// SHA-256 (moved to `involve-atomic` in rung V.5, where the viewer's
-/// cache entries are verified with it; re-exported so the tests' paths stay).
+/// SHA-256 (in `involve-atomic`, where the viewer's cache entries are
+/// verified with it; re-exported so the tests' paths stay).
 pub use involve_atomic::sha256::{Sha256, sha256};
 
 pub mod meshgen;

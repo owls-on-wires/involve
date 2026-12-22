@@ -1,4 +1,4 @@
-//! Files written whole or not at all (rung V.4): every file goes to
+//! Files written whole or not at all: every file goes to
 //! `<name>.part` beside its final name, is flushed and fsynced, and only
 //! then renamed over the final name; after the renames the folder itself
 //! is fsynced where the platform allows it (Unix: a folder opened for
@@ -18,11 +18,10 @@
 //! (`involve run --force` removes them).
 //!
 //! **The test double.**  This container cannot mount a small tmpfs to fill
-//! (no `CAP_SYS_ADMIN`, no user namespaces: 1.0.0's V.4 record), so a
-//! full disk is simulated at the one place every byte passes:
-//! [`set_byte_budget`] gives the process a number of bytes its `.part`
-//! files may still write, after which a write fails as the system's would
-//! (`ENOSPC`, "No space left on device (os error 28)" on Unix).  The
+//! (no `CAP_SYS_ADMIN`, no user namespaces), so a full disk is simulated
+//! at the one place every byte passes: [`set_byte_budget`] gives the
+//! process a number of bytes its `.part` files may still write, after
+//! which a write fails as the system's would (`ENOSPC`, "No space left on device (os error 28)" on Unix).  The
 //! binary sets it from a hidden environment variable for the tests; it is
 //! unlimited otherwise.
 

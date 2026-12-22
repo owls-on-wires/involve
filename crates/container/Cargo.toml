@@ -1,6 +1,6 @@
 [package]
 name = "involve-container"
-description = "Involve's one-file scene and run formats, .iscene and .isim (Involve, rung V.1, 1.0.0)"
+description = "Involve's one-file scene and run formats, .iscene and .isim"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,16 +14,15 @@ workspace = true
 # The scene (its JSON, to rewrite mesh paths and to read the manifest; the
 # scene model a container is read into).
 involve-scene.workspace = true
-# The container is a zip (rung V.1): the same zip crate and deflate backend
-# the npz writer and reader already use (R.0's decision: miniz_oxide only,
-# no C codec, no `time` - every member is dated 1980-01-01, so a packed
-# file's bytes depend only on its contents).  No crate added to the binary.
+# The container is a zip: the same zip crate and deflate backend the npz
+# writer and reader already use (since 0.2.0: miniz_oxide only, no C
+# codec, no `time` - every member is dated 1980-01-01, so a packed file's
+# bytes depend only on its contents).  No crate added to the binary.
 zip = { version = "=9.5.0", default-features = false, features = ["deflate-flate2"] }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
-# A container is written whole or not at all: x.isim.part, fsynced, renamed
-# (rung V.4).
+# A container is written whole or not at all: x.isim.part, fsynced, renamed.
 involve-atomic.workspace = true
 
 [dev-dependencies]
-# The smoke subset's runs (rung V.0's helper) are the tests' scenes.
+# The smoke subset's runs (involve-testkit's helper) are the tests' scenes.
 involve-testkit.workspace = true
