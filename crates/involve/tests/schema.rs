@@ -48,33 +48,23 @@ fn containers(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// The examples asset `tools/pack_examples.sh` builds with this binary,
-/// unpacked under `dir`: its `examples/` folder.
+/// The examples folder `tools/pack_examples.sh` writes with this binary
+/// under `dir` (the release archive's `examples/` since rung AN.15b, a
+/// tarball of its own before).
 fn examples_asset(dir: &Path) -> PathBuf {
     let o = Command::new("bash")
         .arg(root().join("tools/pack_examples.sh"))
-        .arg("0.0.0-schema")
         .arg(dir)
         .env("INVOLVE_BIN", env!("CARGO_BIN_EXE_involve"))
         .env_remove("INVOLVE_EXAMPLES_MAX_BYTES")
         .output()
         .unwrap();
-    let said = |o: &std::process::Output| {
-        format!(
-            "{}{}",
-            String::from_utf8_lossy(&o.stdout),
-            String::from_utf8_lossy(&o.stderr)
-        )
-    };
-    assert!(o.status.success(), "tools/pack_examples.sh: {}", said(&o));
-    let o = Command::new("tar")
-        .arg("-xzf")
-        .arg(dir.join("involve-0.0.0-schema-examples.tar.gz"))
-        .arg("-C")
-        .arg(dir)
-        .output()
-        .unwrap();
-    assert!(o.status.success(), "tar: {}", said(&o));
+    assert!(
+        o.status.success(),
+        "tools/pack_examples.sh: {}{}",
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    );
     dir.join("examples")
 }
 

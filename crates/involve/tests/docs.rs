@@ -14,8 +14,9 @@
 //!   AN.2 packed here alone: the committed folder is gone);
 //! - (rung D.1 of 1.2.1) `docs/viewer.md` and `docs/protocol.md` are
 //!   `ui/README.md`'s "Using the viewer" and `ui/PROTOCOL.md` copied in,
-//!   `docs/README.md` names every page of the folder, and
-//!   `tools/pack_docs.sh`'s tarball is the folder, file for file;
+//!   `docs/README.md` names every page of the folder, and (rung AN.15b)
+//!   `tools/pack_release.sh`'s archive is one folder holding the binary,
+//!   the docs folder file for file and the examples;
 //! - (rung D.2) `docs/cli.md` is what the binary writes: its help, the
 //!   flags' numbers from `involve limits --json`, the exit statuses, the
 //!   environment variables the crates read, and a session on the docs
@@ -502,58 +503,241 @@ fn the_index_names_every_page_of_the_folder() {
     }
 }
 
-/// `tools/pack_docs.sh` (rung D.1): the tarball holds the folder's files,
-/// each once, under `docs/`, and two packs of one folder are the same bytes.
-#[test]
-fn the_docs_tarball_holds_the_folder() {
-    let tmp = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "docs-tarball");
-    let pack = |sub: &str| -> PathBuf {
-        let out = tmp.join(sub);
-        let o = Command::new("bash")
-            .arg(root().join("tools/pack_docs.sh"))
-            .arg(&out)
-            .arg("0.0.0-test")
-            .output()
-            .expect("bash runs");
-        ok(&o, "tools/pack_docs.sh");
-        let f = out.join("involve-0.0.0-test-docs.tar.gz");
-        assert_eq!(
-            String::from_utf8_lossy(&o.stdout).trim(),
-            f.display().to_string(),
-            "pack_docs.sh prints the tarball's path"
-        );
-        f
-    };
-    let (a, b) = (pack("a"), pack("b"));
-    assert!(
-        std::fs::read(&a).unwrap() == std::fs::read(&b).unwrap(),
-        "two packs of one folder differ: the tarball is not reproducible"
-    );
-    let o = Command::new("tar")
-        .arg("-tzf")
-        .arg(&a)
+/// What the release's folder holds at its root (rung AN.15b, 2.0.0's item
+/// 6b): the binary, the four files beside it, and the two folders.  The
+/// list is the rule `tools/pack_release.sh` is held to, written here and
+/// not read from the script, so a file the script adds to the root fails
+/// `the_release_archive_is_one_folder` until this list (and the pages
+/// that say what the folder holds) say so too.
+const RELEASE_ROOT: [&str; 7] = [
+    "CHANGELOG.md",
+    "LICENSE",
+    "NOTICE",
+    "README.md",
+    "docs",
+    "examples",
+    "involve",
+];
+
+/// `tools/pack_release.sh SHIPPED TARGET 0.0.0-test OUT`, the examples
+/// packed by this binary (`INVOLVE_BIN`): the archive's path (its name the
+/// script's `--name`).  `SHIPPED` is a small stand-in for the binary that
+/// ships: the script copies it and runs it not, and this test binary is a
+/// debug build of 200 MB, whose four packs took 97 s of the test's time
+/// on this host, where a stand-in leaves the examples' packing alone.
+fn pack_release(shipped: &Path, target: &str, out: &Path) -> PathBuf {
+    let script = root().join("tools/pack_release.sh");
+    let o = Command::new("bash")
+        .arg(&script)
+        .args(["--name", target])
         .output()
-        .expect("tar runs");
-    ok(&o, "tar -tzf");
-    let listing: Vec<String> = String::from_utf8(o.stdout)
+        .expect("bash runs");
+    ok(&o, "tools/pack_release.sh --name");
+    let name = String::from_utf8(o.stdout).unwrap().trim().to_string();
+    let o = Command::new("bash")
+        .arg(&script)
+        .arg(shipped)
+        .args([target, "0.0.0-test"])
+        .arg(out)
+        .env("INVOLVE_BIN", BIN)
+        .env_remove("INVOLVE_EXAMPLES_MAX_BYTES")
+        .output()
+        .expect("bash runs");
+    ok(&o, "tools/pack_release.sh");
+    let f = out.join(&name);
+    let line = String::from_utf8_lossy(&o.stdout).trim().to_string();
+    assert!(
+        line.starts_with(&format!("{} ", f.display())),
+        "pack_release.sh prints the archive's path first: {line}"
+    );
+    println!("{line}");
+    f
+}
+
+/// An archive's member files (not its folders), in its own order: `tar
+/// -tzf` for a `.tar.gz`, Python's zipfile for a `.zip` (the writer
+/// `tools/pack_release.sh` uses).
+fn members(archive: &Path) -> Vec<String> {
+    let o = if archive.extension().is_some_and(|e| e == "zip") {
+        Command::new("python3")
+            .args([
+                "-I",
+                "-c",
+                "import sys, zipfile; print('\\n'.join(zipfile.ZipFile(sys.argv[1]).namelist()))",
+            ])
+            .arg(archive)
+            .output()
+            .expect("python3 runs")
+    } else {
+        Command::new("tar")
+            .arg("-tzf")
+            .arg(archive)
+            .output()
+            .expect("tar runs")
+    };
+    ok(&o, "listing the archive");
+    String::from_utf8(o.stdout)
         .unwrap()
         .lines()
-        .filter(|l| !l.ends_with('/'))
+        .filter(|l| !l.is_empty() && !l.ends_with('/'))
         .map(str::to_string)
-        .collect();
-    let docs = root().join("docs");
-    let want: Vec<String> = tree(&docs, &docs)
-        .into_iter()
-        .map(|f| format!("docs/{f}"))
-        .collect();
+        .collect()
+}
+
+/// Rung AN.15b (2.0.0's item 6b; until then rung D.1's docs tarball): the
+/// release of a platform is one archive, `tools/pack_release.sh`'s, which
+/// unpacks to one folder `involve-<version>/` holding the binary as
+/// `involve` (`involve.exe` on Windows), `README.md`, `CHANGELOG.md`,
+/// `LICENSE`, `NOTICE`, `docs/` (the folder's files, file for file, each
+/// the same bytes) and `examples/` (what `tools/pack_examples.sh` writes,
+/// file for file), and nothing else at its root; two packs of one tree
+/// are the same bytes, the `.tar.gz` and the `.zip`; and `--names` prints
+/// the four assets' names, one a line, and nothing else.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one walk over the archive: its names, its bytes twice, its root, its two folders"
+)]
+fn the_release_archive_is_one_folder() {
+    let tmp = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "release-archive");
+    let o = Command::new("bash")
+        .arg(root().join("tools/pack_release.sh"))
+        .arg("--names")
+        .output()
+        .expect("bash runs");
+    ok(&o, "tools/pack_release.sh --names");
+    assert_eq!(
+        String::from_utf8(o.stdout).unwrap(),
+        "involve-linux-x86_64.tar.gz\ninvolve-linux-arm64.tar.gz\n\
+         involve-macos-arm64.tar.gz\ninvolve-windows-x86_64.zip\n",
+        "--names prints the four assets, one a line, and nothing else"
+    );
+    let shipped = tmp.join("shipped");
+    std::fs::write(
+        &shipped,
+        b"#!/bin/sh\necho a stand-in for the binary that ships\n",
+    )
+    .unwrap();
+    let linux = "x86_64-unknown-linux-gnu";
+    let windows = "x86_64-pc-windows-msvc";
+    let (a, b) = (
+        pack_release(&shipped, linux, &tmp.join("a")),
+        pack_release(&shipped, linux, &tmp.join("b")),
+    );
+    assert!(
+        std::fs::read(&a).unwrap() == std::fs::read(&b).unwrap(),
+        "two packs of one tree differ: the archive is not reproducible"
+    );
+    let (za, zb) = (
+        pack_release(&shipped, windows, &tmp.join("a")),
+        pack_release(&shipped, windows, &tmp.join("b")),
+    );
+    assert!(
+        std::fs::read(&za).unwrap() == std::fs::read(&zb).unwrap(),
+        "two packs of one tree differ: the zip is not reproducible"
+    );
+    let folder = "involve-0.0.0-test/";
+    let listing = members(&a);
     let mut sorted = listing.clone();
-    sorted.sort_by(|a, b| by_name(a, b));
+    sorted.sort_by(|x, y| by_name(x, y));
     assert_eq!(
         listing, sorted,
-        "the tarball's members are not in name order"
+        "the archive's members are not in name order"
     );
-    assert_eq!(listing, want, "the tarball's files are not the folder's");
-    println!("{} files in the docs tarball", listing.len());
+    // the root: one folder, and in it the rule's names alone
+    let mut top: Vec<&str> = listing
+        .iter()
+        .map(|m| {
+            m.strip_prefix(folder)
+                .unwrap_or_else(|| panic!("{m} is not under {folder}"))
+                .split('/')
+                .next()
+                .unwrap()
+        })
+        .collect();
+    top.dedup();
+    assert_eq!(
+        top, RELEASE_ROOT,
+        "the folder's root holds what the release's rule says, and nothing else"
+    );
+    // the Windows archive: the same files, the binary named involve.exe
+    let zip: Vec<String> = members(&za)
+        .into_iter()
+        .map(|m| m.replace("involve.exe", "involve"))
+        .collect();
+    assert_eq!(
+        zip, listing,
+        "the zip holds what the tar.gz holds, the binary as involve.exe"
+    );
+    let un = tmp.join("unpacked");
+    std::fs::create_dir_all(&un).unwrap();
+    let o = Command::new("tar")
+        .arg("-xzf")
+        .arg(&a)
+        .arg("-C")
+        .arg(&un)
+        .output()
+        .expect("tar runs");
+    ok(&o, "tar -xzf");
+    let got = un.join(folder);
+    assert!(
+        std::fs::read(got.join("involve")).unwrap() == std::fs::read(&shipped).unwrap(),
+        "the folder's involve is the binary packed"
+    );
+    for f in ["README.md", "CHANGELOG.md", "LICENSE", "NOTICE"] {
+        assert!(
+            std::fs::read(got.join(f)).unwrap() == std::fs::read(root().join(f)).unwrap(),
+            "the folder's {f} is the tree's"
+        );
+    }
+    // docs/: the folder's files, file for file
+    let docs = root().join("docs");
+    let want = tree(&docs, &docs);
+    assert_eq!(
+        tree(&got.join("docs"), &got.join("docs")),
+        want,
+        "the archive's docs/ files are not the folder's"
+    );
+    for f in &want {
+        assert!(
+            std::fs::read(got.join("docs").join(f)).unwrap()
+                == std::fs::read(docs.join(f)).unwrap(),
+            "the archive's docs/{f} is not the folder's bytes"
+        );
+    }
+    // examples/: what tools/pack_examples.sh writes, file for file
+    let ex = tmp.join("examples-alone");
+    let o = Command::new("bash")
+        .arg(root().join("tools/pack_examples.sh"))
+        .arg(&ex)
+        .env("INVOLVE_BIN", BIN)
+        .env_remove("INVOLVE_EXAMPLES_MAX_BYTES")
+        .output()
+        .expect("bash runs");
+    ok(&o, "tools/pack_examples.sh");
+    let (alone, packed) = (ex.join("examples"), got.join("examples"));
+    let files = tree(&alone, &alone);
+    assert!(
+        files.iter().any(|f| f == "README.md"),
+        "pack_examples.sh writes the page"
+    );
+    assert_eq!(
+        tree(&packed, &packed),
+        files,
+        "the archive's examples/ is not what pack_examples.sh writes"
+    );
+    for f in &files {
+        assert!(
+            std::fs::read(packed.join(f)).unwrap() == std::fs::read(alone.join(f)).unwrap(),
+            "the archive's examples/{f} is not pack_examples.sh's bytes"
+        );
+    }
+    println!(
+        "{} files in the archive, {} under docs/, {} under examples/",
+        listing.len(),
+        want.len(),
+        files.len()
+    );
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
@@ -1586,7 +1770,7 @@ fn the_layout_is_the_tree() {
         .map(|(_, w)| w.clone())
         .expect("a tools/ row");
     // the row's script names as a set of whole words (rung AN.4, AN.3's verifier's note 9): a
-    // substring match let a script whose name is part of another's (`pack.sh` in `pack_docs.sh`)
+    // substring match let a script whose name is part of another's (`pack.sh` in `pack_release.sh`)
     // pass unlisted, so the row is split on what cannot be in a file name and its words ending in
     // a script's extension are compared, both ways, with the scripts the tree tracks in `tools/`
     let named_scripts: std::collections::BTreeSet<&str> = tools

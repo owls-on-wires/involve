@@ -585,21 +585,23 @@ whole mesh's.
 
 ## The shipped examples
 
-The release's examples asset, `involve-<version>-examples.tar.gz`, is
-built from the sources by `tools/pack_examples.sh VERSION [OUT]`: each
-step of `docs/examples/` and each case of `tests/cases/` packed by the
-binary, and `docs/examples.md` as the asset's `README.md`. Nothing packed
-is committed for it. The script fails the build when the tarball is over
-its size cap (the cap and its history are the script's), and two builds
-give the same bytes; `crates/involve/tests/files.rs`'s
+The release's examples, the folder `examples/` beside the binary in each
+platform's archive, are built from the sources by `tools/pack_examples.sh
+[OUT]`, which writes `OUT/examples/`: each step of `docs/examples/` and
+each case of `tests/cases/` packed by the binary, and `docs/examples.md`
+as the folder's `README.md`. Nothing packed is committed for it. The
+script fails the build when the folder, gzipped, is over its size cap
+(the cap and its history are the script's), and two builds give the same
+files; `crates/involve/tests/files.rs`'s
 `the_examples_asset_is_built_from_its_sources` holds both.
 
 Until 1.27.0 the repository also committed the asset's contents as the
 folder `examples/` (eight scenes packed from `tests/golden/T1/` and
 `docs/examples/`, each case packed under `examples/ladders/`, every one
 with its run, and `tools/run_examples.sh` their writer). Since 2.0.0 the
-asset is the scenes alone: a run's `summary.md` records its wall time,
-so an asset holding runs could not be built twice to the same bytes, and
+release's folder is the scenes alone: a run's `summary.md` records its
+wall time, so a folder holding runs could not be built twice to the same
+bytes, and
 a scene runs in seconds (`docs/examples.md` gives the command). The tests
 that read a packed scene or run make their own from its source: the
 viewer's tests (`crates/viewer/tests/common`) and the fuzz roots
@@ -683,19 +685,36 @@ push.
 
 ## Releases
 
-`tools/release.sh [TAG]` builds the static Linux binaries (x86-64,
-arm64) from a tag in a clean tree, reproducibly: two runs on one tag
-give the same bytes. It packs the examples (`tools/pack_examples.sh`,
-`involve-<version>-examples.tar.gz`, unpacking to `examples/`, built
-from the tag's scenes by the x86-64 binary it built) and the
-documentation (`tools/pack_docs.sh`, `involve-<version>-docs.tar.gz`,
-unpacking to `docs/`), and writes `SHA256SUMS` over them all.
+A release is one archive per platform: `involve-linux-x86_64.tar.gz`,
+`involve-linux-arm64.tar.gz`, `involve-macos-arm64.tar.gz` and
+`involve-windows-x86_64.zip`, named for the platform and not the
+version, so a link to `releases/latest/download/<asset>` never goes
+stale. Each unpacks to one folder `involve-<version>/` holding the binary
+as `involve` (`involve.exe`), `README.md`, `CHANGELOG.md`, `LICENSE`,
+`NOTICE`, the documentation as `docs/` (the folder, file for file) and
+the examples as `examples/` (`tools/pack_examples.sh`'s). The documentation
+and the examples are there and nowhere else: until 2.0.0 they were
+separate assets. `tools/pack_release.sh BIN TARGET VERSION OUT` writes
+one platform's archive, deterministically (sorted members, a fixed date,
+fixed owners and modes, no name or time in the compression; the zip the
+same way), and is the one place the names and the folder's layout live;
+`tools/pack_release.sh --names` prints the four names.
+`crates/involve/tests/docs.rs`'s `the_release_archive_is_one_folder`
+holds the folder to that rule.
+
+`tools/release.sh [TAG] [OUT]` builds the static Linux binaries (x86-64,
+arm64) from a tag in a clean tree and packs each as its archive (the
+examples packed from the tag's scenes by the x86-64 binary it built),
+reproducibly: two runs on one tag give the same bytes. `OUT` holds the
+archives and `SHA256SUMS` over them, nothing else; the binary a platform
+check or a golden test runs is the one unpacked from the archive.
 
 CI (`.github/workflows/ci.yml`) builds the two Linux targets on an
-`involve-v*` tag and publishes them with the examples, the docs, their
-checksums and the packed reference set. The macOS arm64 and Windows
-x86-64 binaries are built only when asked for, and the `attach` job adds
-them to that tag's release:
+`involve-v*` tag, and its `publish` job packs each as its archive
+(`tools/pack_release.sh`) and publishes them with their checksums and the
+packed reference set. The macOS arm64 and Windows x86-64 binaries are
+built only when asked for, and the `attach` job packs them the same way
+and adds them to that tag's release:
 
 ```
 gh workflow run ci.yml --ref involve-vX.Y.Z -f targets=extra
@@ -741,8 +760,8 @@ crates/testkit      what the tests share: the reference set's place, scenegen, m
 crates/golden       the golden digests and regen-golden, their one writer
 clients/vscode/     the VS Code extension (TypeScript; clients/vscode/README.md)
 ui/                 the web app (TypeScript, Vite, three.js; ui/README.md, ui/PROTOCOL.md)
-docs/               the documentation, shipped as its own asset; docs/README.md is its index,
-                    docs/examples/ the tutorial's scenes, docs/examples.md the examples asset's README
+docs/               the documentation, shipped as docs/ in each release's folder; docs/README.md is its index,
+                    docs/examples/ the tutorial's scenes, docs/examples.md the release's examples/ README
 fuzz/               the fuzz targets, their corpus and the crash-class register (fuzz/README.md)
 tests/README.md     each entry of tests/: what it holds, the test that reads it, what writes it
 tests/cases/        the ladder's cases: a capability's scenes with known answers
@@ -760,7 +779,8 @@ tests/budgets.toml  the performance budgets and their baselines
 tests/limits_keys.txt  every key `involve limits --json` has printed
 tests/reference_manifest.json  the reference set's manifest (every file's size and sha256)
 reference/          (git-ignored) the reference set, fetched by tools/fetch_reference.sh
-tools/              build-app.sh, release.sh, release_notes.sh, pack_examples.sh (the examples asset), pack_docs.sh,
+tools/              build-app.sh, release.sh, release_notes.sh, pack_release.sh (a platform's archive),
+                    pack_examples.sh (its examples/ folder),
                     gen_format_docs.sh, pack_reference.sh, check_reference.sh, fetch_reference.sh, platform-check.sh,
                     fuzz.sh (the targets, and --cmin the corpus), profile.sh, profile_stages.py, bench.py, load.sh,
                     migrate_meaning.sh (2.0.0's migration against 1.27.0's runs)

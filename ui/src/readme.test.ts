@@ -2,10 +2,11 @@
 // walk 2, finding 8): the viewer's README up to "For the developer", the
 // VS Code extension's README and the shipped examples' README cite no
 // rung, round, audit finding or ground rule of the record, and the
-// examples' README names no file the release tarball does not hold.  Since
-// rung AN.2 (2.0.0) the extension is under clients/vscode/ and the
-// examples' README is docs/examples.md, packed into the examples asset as
-// its README.md by tools/pack_examples.sh.
+// examples' README names no file the release does not hold.  Since rung
+// AN.2 (2.0.0) the extension is under clients/vscode/ and the examples'
+// README is docs/examples.md, copied into the examples folder as its
+// README.md by tools/pack_examples.sh (since AN.15b the folder examples/
+// beside the binary in the release's one archive, tools/pack_release.sh's).
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -58,7 +59,7 @@ describe("the READMEs' user-facing words", () => {
     expect(text).toContain("a checkbox Space (Enter leaves it as it is)");
     expect(text).not.toMatch(/checkbox or a button Space and Enter/);
   });
-  it("docs/examples.md, the examples asset's README.md, names only the asset's files", () => {
+  it("docs/examples.md, the examples folder's README.md, names only the release's files", () => {
     const text = fs.readFileSync(path.join(REPO, "docs", "examples.md"), "utf8");
     expect(citations(text)).toEqual([]);
     expect(text).not.toMatch(/tests\/smoke|crates\//);

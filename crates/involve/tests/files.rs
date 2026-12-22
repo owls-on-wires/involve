@@ -1151,13 +1151,13 @@ fn the_examples_page_has_a_row_per_ladder_case_held_to_its_folder() {
     }
 }
 
-/// `tools/pack_examples.sh VERSION OUT` with this binary (`INVOLVE_BIN`)
-/// and the cap `cap` (`INVOLVE_EXAMPLES_MAX_BYTES`, the script's own when
-/// `None`): its output, and the tarball's path.
+/// `tools/pack_examples.sh OUT` with this binary (`INVOLVE_BIN`) and the
+/// cap `cap` (`INVOLVE_EXAMPLES_MAX_BYTES`, the script's own when `None`):
+/// its output, and the folder it writes, `OUT/examples` (since rung AN.15b
+/// the folder the release archive holds; a tarball of its own until then).
 fn pack_examples(out: &Path, cap: Option<u64>) -> (Output, PathBuf) {
     let mut c = Command::new("bash");
     c.arg(involve_testkit::repo_root().join("tools/pack_examples.sh"))
-        .arg("0.0.0-test")
         .arg(out)
         .env("INVOLVE_BIN", env!("CARGO_BIN_EXE_involve"))
         .env_remove("INVOLVE_EXAMPLES_MAX_BYTES");
@@ -1165,10 +1165,34 @@ fn pack_examples(out: &Path, cap: Option<u64>) -> (Output, PathBuf) {
         c.env("INVOLVE_EXAMPLES_MAX_BYTES", cap.to_string());
     }
     let o = c.output().unwrap();
-    (o, out.join("involve-0.0.0-test-examples.tar.gz"))
+    (o, out.join("examples"))
 }
 
-/// Each docs example packed in the unpacked asset `un` (`examples/<step>.iscene`)
+/// The files under `dir`, recursively, relative to it with `/` between
+/// components, sorted.
+fn files_under(dir: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                stack.push(p);
+            } else {
+                let rel = p.strip_prefix(dir).unwrap();
+                let parts: Vec<String> = rel
+                    .components()
+                    .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                    .collect();
+                out.push(parts.join("/"));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// Each docs example packed in the folder `un/examples` (`<step>.iscene`)
 /// holds its folder's scene, as a JSON value, but the mesh paths pack
 /// rewrites to `meshes/<file>`, and each mesh is its source's bytes (AN.2's
 /// verifier's minor note 12, rung AN.3: the cases were held so, the docs
@@ -1224,95 +1248,82 @@ fn docs_examples_are_their_sources(un: &Path, docs: &Path) {
     }
 }
 
-/// Rung AN.2 (2.0.0's item 1): the release's examples asset is built from
-/// the sources, nothing packed committed.  `tools/pack_examples.sh` packs
-/// each step of `docs/examples/` and each case of `tests/cases/` (but the
-/// RED ones) with this binary into `involve-<v>-examples.tar.gz`, which
-/// holds `examples/README.md` (`docs/examples.md`, byte for byte), one
-/// `examples/<step>.iscene` per docs example and one
-/// `examples/cases/<case>.iscene` per case, nothing else; each case's scene
-/// is its folder's as a JSON value and its manifest names it.  Two builds
-/// are the same bytes, and the script prints the size and the SHA-256 the
-/// record compares.  The size cap is the script's: a cap one byte under the
-/// tarball's size fails the build (65) and leaves no tarball, and a cap at
-/// its size passes.  The page says how to run and view a scene of it, in
-/// the words checked here.
+/// Rung AN.2 (2.0.0's item 1): the release's examples are built from the
+/// sources, nothing packed committed.  `tools/pack_examples.sh` packs each
+/// step of `docs/examples/` and each case of `tests/cases/` (but the RED
+/// ones) with this binary into the folder `examples/` (since rung AN.15b
+/// the folder the release archive holds, `tools/pack_release.sh`'s; until
+/// then a tarball of its own), which holds `README.md`
+/// (`docs/examples.md`, byte for byte), one `<step>.iscene` per docs
+/// example and one `cases/<case>.iscene` per case, nothing else; each
+/// case's scene is its folder's as a JSON value and its manifest names it.
+/// Two builds are the same files, and the script prints the folder's
+/// gzipped size and the SHA-256 the record compares.  The size cap is the
+/// script's: a cap one byte under the gzipped size fails the build (65)
+/// and leaves no folder, and a cap at its size passes.
 #[test]
 fn the_examples_asset_is_built_from_its_sources() {
     let d = tmp("examples-asset");
-    let (first, file_a) = pack_examples(&d.join("a"), None);
+    let (first, dir_a) = pack_examples(&d.join("a"), None);
     assert!(first.status.success(), "{}", text(&first));
-    let (second, file_b) = pack_examples(&d.join("b"), None);
+    let (second, dir_b) = pack_examples(&d.join("b"), None);
     assert!(second.status.success(), "{}", text(&second));
-    let bytes = std::fs::read(&file_a).unwrap();
-    assert!(
-        bytes == std::fs::read(&file_b).unwrap(),
-        "two builds of the examples asset differ: it is not reproducible"
-    );
-    let size = u64::try_from(bytes.len()).unwrap();
+    let listing = files_under(&dir_a);
+    assert_eq!(listing, files_under(&dir_b), "two builds list other files");
+    for f in &listing {
+        assert!(
+            std::fs::read(dir_a.join(f)).unwrap() == std::fs::read(dir_b.join(f)).unwrap(),
+            "two builds of examples/{f} differ: it is not reproducible"
+        );
+    }
     let line = String::from_utf8_lossy(&first.stdout).trim().to_string();
+    assert_eq!(
+        line.split(' ').skip(2).collect::<Vec<_>>().join(" "),
+        String::from_utf8_lossy(&second.stdout)
+            .trim()
+            .split(' ')
+            .skip(2)
+            .collect::<Vec<_>>()
+            .join(" "),
+        "two builds print other sizes or sums"
+    );
+    let size: u64 = line
+        .strip_prefix(&format!("{} ", dir_a.display()))
+        .and_then(|r| r.split(' ').next())
+        .and_then(|n| n.parse().ok())
+        .unwrap_or_else(|| panic!("the script prints the folder's path and size: {line}"));
     assert!(
-        line.starts_with(&format!("{} {size} bytes (cap ", file_a.display())),
-        "the script prints the tarball's path and size: {line}"
+        line.contains(&format!("{size} bytes gzipped (cap ")),
+        "the script prints the gzipped size and the cap: {line}"
     );
     println!("{line}");
-    // the listing
-    let o = Command::new("tar")
-        .arg("-tzf")
-        .arg(&file_a)
-        .output()
-        .unwrap();
-    assert!(o.status.success(), "{}", text(&o));
-    let listing: Vec<String> = String::from_utf8(o.stdout)
-        .unwrap()
-        .lines()
-        .filter(|l| !l.ends_with('/'))
-        .map(str::to_string)
-        .collect();
     let docs = involve_testkit::repo_root().join("docs/examples");
-    let mut want = vec!["examples/README.md".to_string()];
+    let mut want = vec!["README.md".to_string()];
     want.extend(
         listing_dirs(&docs)
             .into_iter()
-            .map(|n| format!("examples/{n}.iscene")),
+            .map(|n| format!("{n}.iscene")),
     );
     want.extend(
         ladder_cases()
             .into_iter()
-            .map(|c| format!("examples/cases/{c}.iscene")),
+            .map(|c| format!("cases/{c}.iscene")),
     );
     want.sort();
-    let mut sorted = listing.clone();
-    sorted.sort();
-    assert_eq!(
-        listing, sorted,
-        "the tarball's members are not in name order"
-    );
     assert_eq!(
         listing, want,
-        "the asset holds the page, each docs example and each case packed, nothing else"
+        "the folder holds the page, each docs example and each case packed, nothing else"
     );
     // its contents: the page, and each case's scene its folder's
-    let un = d.join("unpacked");
-    std::fs::create_dir_all(&un).unwrap();
-    let o = Command::new("tar")
-        .arg("-xzf")
-        .arg(&file_a)
-        .arg("-C")
-        .arg(&un)
-        .output()
-        .unwrap();
-    assert!(o.status.success(), "{}", text(&o));
     assert!(
-        std::fs::read(un.join("examples/README.md")).unwrap()
+        std::fs::read(dir_a.join("README.md")).unwrap()
             == std::fs::read(involve_testkit::repo_root().join("docs/examples.md")).unwrap(),
-        "the asset's README.md is not docs/examples.md"
+        "the folder's README.md is not docs/examples.md"
     );
     let value = |bytes: &[u8]| involve_scene::json::loads(&String::from_utf8_lossy(bytes)).unwrap();
     for case in ladder_cases() {
         let c =
-            involve_container::Container::open(un.join(format!("examples/cases/{case}.iscene")))
-                .unwrap();
+            involve_container::Container::open(dir_a.join(format!("cases/{case}.iscene"))).unwrap();
         assert_eq!(c.manifest().name, case, "{case}.iscene names its case");
         assert_eq!(
             value(&c.read("scene.json").unwrap()),
@@ -1320,20 +1331,23 @@ fn the_examples_asset_is_built_from_its_sources() {
             "examples/cases/{case}.iscene's scene is not tests/cases/{case}/scene.json's"
         );
     }
-    docs_examples_are_their_sources(&un, &docs);
+    docs_examples_are_their_sources(&d.join("a"), &docs);
     // the cap: one byte under the size fails and writes nothing, at it passes
     let under = d.join("under");
-    let (o, file) = pack_examples(&under, Some(size - 1));
+    let (o, dir) = pack_examples(&under, Some(size - 1));
     assert_eq!(o.status.code(), Some(65), "{}", text(&o));
     assert!(
-        text(&o).contains(&format!("is {size} bytes, over its cap of {}", size - 1)),
+        text(&o).contains(&format!(
+            "is {size} bytes gzipped, over its cap of {}",
+            size - 1
+        )),
         "{}",
         text(&o)
     );
-    assert!(!file.exists(), "a build over its cap leaves no tarball");
-    let (o, file) = pack_examples(&d.join("at"), Some(size));
+    assert!(!dir.exists(), "a build over its cap leaves no folder");
+    let (o, dir) = pack_examples(&d.join("at"), Some(size));
     assert!(o.status.success(), "{}", text(&o));
-    assert!(std::fs::read(&file).unwrap() == bytes);
+    assert_eq!(files_under(&dir), listing);
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -1348,7 +1362,8 @@ fn the_examples_page_says_how_to_run_a_scene_of_the_asset() {
         &std::fs::read_to_string(involve_testkit::repo_root().join("docs/examples.md")).unwrap(),
     );
     for w in [
-        "involve-<version>-examples.tar.gz",
+        "unpacks to one folder `involve-<version>/` holding the binary `involve`",
+        "the examples as the folder `examples/` beside them",
         "cd examples involve run 1-hang.iscene involve view 1-hang.isim",
         "names the scene `examples/NAME.iscene`",
         "cd examples/cases involve run drawer_slide.iscene --no-check",

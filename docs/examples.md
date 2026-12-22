@@ -1,18 +1,21 @@
 # The examples
 
-Each release carries the examples as one file,
-`involve-<version>-examples.tar.gz`, which unpacks to a folder `examples/`
-whose first page is this one (`README.md` there). The folder holds scenes,
-each one file (`.iscene`: the scene and its meshes), built for the release
-from the scenes this documentation and Involve's tests keep, one copy of
-each:
+Each release is one archive per platform, which unpacks to one folder
+`involve-<version>/` holding the binary `involve` (`involve.exe` on
+Windows), the documentation as `docs/` and the examples as the folder
+`examples/` beside them, whose first page is this one (`README.md`
+there). The examples folder holds scenes, each one file (`.iscene`: the
+scene and its meshes), built for the release from the scenes this
+documentation and Involve's tests keep, one copy of each:
 
 - `examples/<n>-<name>.iscene`: each step of `building-scenes.md`, the
   scene of its folder under `examples/` in the documentation, packed;
 - `examples/cases/<case>.iscene`: each case below, a mechanism small
   enough to solve by hand, packed.
 
-A scene runs in seconds, and its run opens in the viewer:
+A scene runs in seconds, and its run opens in the viewer (the commands
+below are written for `involve` on the PATH; from inside the release's
+folder `../involve` or `..\involve.exe` runs the one beside them):
 
 ```
 cd examples
