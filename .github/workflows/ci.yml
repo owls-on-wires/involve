@@ -345,12 +345,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { path: bins, pattern: "involve-*", merge-multiple: true }
       # each platform's one archive (tools/pack_release.sh, the one place of
-      # the assets' names and the folder's layout, since rung AN.15b; until
+      # the assets' names and the folder's layout, since 2.0.0; until
       # then the binaries, the docs and the examples were separate assets):
       # the binary with the tag's README.md, CHANGELOG.md, LICENSE, NOTICE,
       # docs/ and examples/, the examples packed from the tag's
       # docs/examples/ and tests/cases/ by the x86-64 Linux binary the
-      # release job built, the one this runner runs (rung AN.2: nothing
+      # release job built, the one this runner runs (since 2.0.0, nothing
       # packed is committed); pack_examples.sh fails over its size cap.
       # An artifact loses its mode bits, so the binaries are made runnable.
       - name: archives
@@ -391,7 +391,7 @@ jobs:
     # By hand on a tag (`gh workflow run ci.yml --ref involve-vX.Y.Z -f
     # targets=extra`): the binaries this run built are packed as their
     # platforms' archives (tools/pack_release.sh, as `publish` packs the
-    # Linux ones, since rung AN.15b; the examples packed by the x86-64
+    # Linux ones, since 2.0.0; the examples packed by the x86-64
     # Linux binary of the tag's own release, unpacked from its archive,
     # since this runner runs neither the macOS nor the Windows binary),
     # added to the tag's release, and its SHA256SUMS is rewritten with

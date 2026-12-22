@@ -69,7 +69,7 @@
 #   tools/profile.sh --bin target/profiling/involve --keep DIR SCENE
 #
 # Needs valgrind and python3 on PATH (nix-shell -p valgrind python3).
-# Wall time is printed beside the counts and asserted nowhere (a ruling of
+# Wall time is printed beside the counts and asserted nowhere (decided on
 # 2026-12-12: the host's load moves it).
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

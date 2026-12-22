@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# The release of one platform as one archive (rung AN.15b, 2.0.0's item 6b,
-# the owner's ruling of 2026-12-20): a maker downloads one file, unpacks it
+# The release of one platform as one archive (since 2.0.0, decided on
+# 2026-12-20): a maker downloads one file, unpacks it
 # and has the binary, the manual and the examples side by side.  Until
-# AN.15b a release was four downloads (the binary named for its target, the
+# 2.0.0 a release was four downloads (the binary named for its target, the
 # docs tarball, the examples tarball, SHA256SUMS); this script is now the
 # one place the assets' names and the folder's layout live, and
 # tools/release.sh (the Linux targets) and CI's `publish` and `attach` jobs
@@ -32,7 +32,7 @@
 #     involve          the binary (involve.exe on Windows)
 #     README.md CHANGELOG.md LICENSE NOTICE    this tree's own
 #     docs/            the folder docs/, file for file (its first page
-#                      docs/README.md; until AN.15b tools/pack_docs.sh's
+#                      docs/README.md; until 2.0.0 tools/pack_docs.sh's
 #                      tarball)
 #     examples/        what tools/pack_examples.sh writes
 #
@@ -51,8 +51,8 @@
 # bytes are the compressor's (gzip's, and the zlib Python links for the
 # zip): another version of either can deflate the same members to other
 # bytes, so the archives are compared on one machine (tools/release.sh run
-# twice, rung AN.16) and across machines by their members, unpacked
-# (AN.15b's verifier's note 3).
+# twice) and across machines by their members, unpacked: two machines'
+# zlib were seen to deflate the same members to different bytes.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TARGETS_ALL="x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu aarch64-apple-darwin x86_64-pc-windows-msvc"

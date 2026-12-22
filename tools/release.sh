@@ -26,7 +26,7 @@
 #      as the one archive of its platform, OUT/involve-linux-x86_64.tar.gz
 #      or OUT/involve-linux-arm64.tar.gz, unpacking to involve-<version>/
 #      (tools/pack_release.sh, the one place of the names and the folder's
-#      layout, since rung AN.15b; until then the binaries, the docs and
+#      layout, since 2.0.0; until then the binaries, the docs and
 #      the examples were separate assets); and OUT/SHA256SUMS written over
 #      the archives, and nothing else is in OUT.
 #
@@ -131,7 +131,7 @@ for target in $targets; do
     "
 done
 # each target's archive (tools/pack_release.sh), with the examples packed
-# from the tag's docs/examples/ and tests/cases/ (rung AN.2: nothing packed
+# from the tag's docs/examples/ and tests/cases/ (since 2.0.0, nothing packed
 # is committed) by the x86-64 binary just built, the one this machine runs,
 # for both archives (TARGETS holds it, checked above); pack_examples.sh
 # fails over its size cap

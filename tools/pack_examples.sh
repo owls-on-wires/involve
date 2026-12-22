@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# The examples folder of the release, built from their sources (rung AN.2,
-# 2.0.0's item 1: one hand-edited copy of each scene, everything derived
-# from it built rather than committed).  Until 1.27.0 the examples were the
+# The examples folder of the release, built from their sources (since
+# 2.0.0: one hand-edited copy of each scene, everything derived from it
+# built rather than committed).  Until 1.27.0 the examples were the
 # committed folder examples/, packed copies of scenes kept beside the
 # sources; now nothing packed is committed, and this script is the one
-# writer of the folder.  From AN.2 to AN.15b it wrote a tarball of its own,
-# a release asset; since AN.15b (2.0.0's item 6b) the release is one archive
-# per platform, and tools/pack_release.sh puts this folder in it beside the
+# writer of the folder.  Early in 2.0.0's making it wrote a tarball of its
+# own, a release asset; since 2.0.0 the release is one archive per
+# platform, and tools/pack_release.sh puts this folder in it beside the
 # binary and the docs:
 #
 #   OUT/examples/
@@ -28,24 +28,24 @@
 #     BIN      env INVOLVE_BIN, default target/release/involve (a binary
 #              this machine runs: it packs, it is not what ships)
 #
-# The size cap (moved here from crates/involve/tests/files.rs at AN.2, where
+# The size cap (moved here from crates/involve/tests/files.rs at 2.0.0, where
 # it bounded the committed runs): the folder, as a tar (the members sorted,
 # as the release archive orders them) gzipped with -n -9, is at most
 # EXAMPLES_MAX_BYTES, else the build fails (exit 65) and writes no folder,
 # printing the size and the cap; INVOLVE_EXAMPLES_MAX_BYTES overrides the
 # cap, so a test can lower it and see the failure.  While the bound held
 # the runs together (`examples/` and `examples/ladders/` .isim) it was the
-# owner's, raised at each crossing: E.4's 10 * 1000 * 1000 (measured
-# 122,647 bytes), AD.3's 12 * 1000 * 1000 (10,170,339), AI.6's
-# 16 * 1000 * 1000 (12,141,039), AM.13's 17 * 1000 * 1000 (16,045,560); and
-# each ladder run at most 2 * 1000 * 1000 (F.1's rule; the largest measured
+# maintainer's, raised at each crossing: 1.6.0's 10 * 1000 * 1000 (measured
+# 122,647 bytes), 1.20.0's 12 * 1000 * 1000 (10,170,339), 1.24.0's
+# 16 * 1000 * 1000 (12,141,039), 1.27.0's 17 * 1000 * 1000 (16,045,560); and
+# each ladder run at most 2 * 1000 * 1000 (1.7.0's rule; the largest measured
 # then 258,395 bytes), a run alone adding more than 500 kB lowering its
-# output rate instead (AI.6's and AM.13's rulings).  The folder holds no
+# output rate instead (the rule from 1.24.0 on).  The folder holds no
 # run now, so it bounds another quantity: the scenes packed and gzipped,
-# measured at AN.2 at 125,787 bytes (23 docs examples and 112 cases), when
+# measured at 2.0.0 at 125,787 bytes (23 docs examples and 112 cases), when
 # it was the tarball this script wrote.  The cap is 1000 * 1000, the room
 # left 874,213 bytes (1000 * 1000 - 125_787), about seven times those
-# scenes again; a change that crosses it asks the owner with its number,
+# scenes again; a change that crosses it asks the maintainer with its number,
 # as each crossing of the runs' bound did, and if the runs ship again the
 # bound is the runs' (17 * 1000 * 1000) again.
 #
@@ -131,7 +131,7 @@ tar --sort=name --mtime='1980-01-01 00:00:00Z' --owner=0 --group=0 --numeric-own
 size="$(wc -c < "$stage/measure.gz")"
 sum="$(sha256sum "$stage/measure.gz" | cut -d' ' -f1)"
 if [ "$size" -gt "$cap" ]; then
-    echo "tools/pack_examples.sh: the examples folder is $size bytes gzipped, over its cap of $cap: no folder written (the owner decides whether it ships, as at each earlier crossing)" >&2
+    echo "tools/pack_examples.sh: the examples folder is $size bytes gzipped, over its cap of $cap: no folder written (the maintainer decides whether it ships, as at each earlier crossing)" >&2
     exit 65
 fi
 mv "$stage/examples" "$dest"

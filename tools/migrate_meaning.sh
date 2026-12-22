@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Does the migration keep each scene's meaning?  (rung AN.6, 2.0.0's item 2:
-# the one rewrite of the repository's scenes by `involve migrate`.)
+# Does the migration keep each scene's meaning?  (2.0.0: the one rewrite
+# of the repository's scenes by `involve migrate`.)
 #
 # Each scene a rewrite commit changed is run twice: its text before the
 # rewrite (that commit's parent) by 1.27.0's binary, and its text after (the
 # last rewrite commit's) by this one.  The rewrite is the commits whose
-# subject begins "involve: rung AN.6 - every scene of the repository
-# rewritten": the one rewrite of every `.json` and `.iscene` scene, and a
-# second pass for the twelve `scene.display` fixtures its list missed.  The two copies stand in two trees with the same relative paths
+# subject matches `subject` below (the history's own words): the one
+# rewrite of every `.json` and `.iscene` scene, and a second pass for the
+# twelve `scene.display` fixtures its list missed.  The two copies stand in two trees with the same relative paths
 # (each scene's folder, meshes and all, as `git archive` gives it), so a
 # path written into an output is the same in both.  Then:
 #
@@ -45,13 +45,13 @@
 #                      stopping with 66 when neither holds an index.html.
 #                      Which app the old binary carries does not matter
 #                      here: only `involve run` is asked of it, never
-#                      `serve`.  (AN.6 attempt 5: attempt 4's default built
-#                      in a worktree with no app and failed every time,
-#                      leaving the worktree registered.)
+#                      `serve`.  (A default that built in a worktree with
+#                      no app failed every time and left the worktree
+#                      registered.)
 #     INVOLVE_BIN      this binary, default target/release/involve
 #     MIGRATE_REWRITE  the rewrite commits, separated by spaces; default
-#                      the commits whose subject begins "involve: rung
-#                      AN.6 - every scene of the repository rewritten"
+#                      the commits whose subject matches `subject` below
+#                      (the history's words, kept as they were written)
 #     JOBS             runs at once, default half the CPUs
 #
 # Exit 0 when every scene keeps its meaning, 1 when one does not (the table
@@ -185,7 +185,7 @@ NAMED = {
     "X": "bodies", "Q": "bodies", "V": "bodies", "W": "bodies", "angle": "bodies",
     "motor_torque": "bodies", "motor_current": "bodies",
 }
-# 1.27.0's refusal of a scene with no cord, which 2.0.0 runs (rung AN.4)
+# 1.27.0's refusal of a scene with no cord, which 2.0.0 runs
 NO_CORD = "expected a tendons section with at least one cable"
 
 
@@ -376,7 +376,7 @@ for f in open(os.path.join(out, "scenes.txt")).read().split():
     ok, verdict = True, "kept"
     if co != cn:
         if co == "65" and cn == "0" and NO_CORD in open(os.path.join(r, "old.log")).read():
-            verdict = "1.27.0 refuses a scene with no cord, which 2.0.0 runs (rung AN.4)"
+            verdict = "1.27.0 refuses a scene with no cord, which 2.0.0 runs"
             newcap += 1
         else:
             ok, verdict = False, f"exit {co} to {cn}"

@@ -17,7 +17,7 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$here"
 INVOLVE_WRITE_DOCS=1 cargo test -q -p involve --test docs the_scene_format_reference_is_what_the_code_writes
-# where each field of versions 1 to 18 went, from `involve migrate`'s own tables (rung AN.7)
+# where each field of versions 1 to 18 went, from `involve migrate`'s own tables (since 2.0.0)
 INVOLVE_WRITE_DOCS=1 cargo test -q -p involve --test docs the_migration_page_is_what_the_code_writes
 # the same tables as a JSON Schema, what `involve schema` prints
 INVOLVE_WRITE_DOCS=1 cargo test -q -p involve --test docs the_scene_schema_is_what_the_code_writes

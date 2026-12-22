@@ -14,7 +14,7 @@
 # New corpus entries land in fuzz/corpus/<target>/; minimise them with
 # --cmin before committing (fuzz/README.md, "The corpus").
 #
-# --cmin (rung AN.3, 2.0.0): for each target, the corpus's file count and
+# --cmin (since 2.0.0): for each target, the corpus's file count and
 # bytes and the lines of Involve's own sources (the workspace's and
 # vendor/'s, not the registry's or std's) that `cargo fuzz coverage`
 # covers over it (llvm-cov, from the nightly's llvm-tools component), then
