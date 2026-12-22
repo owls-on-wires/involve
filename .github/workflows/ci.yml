@@ -344,20 +344,28 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: bins, pattern: "involve-*", merge-multiple: true }
-      # the examples, one asset, built from the tag's docs/examples/ and
-      # tests/cases/ by the x86-64 binary the release job built (rung AN.2:
-      # nothing packed is committed); the script fails over its size cap.
-      # An artifact loses its mode bits, so the binary is made runnable.
-      - name: examples
+      # each platform's one archive (tools/pack_release.sh, the one place of
+      # the assets' names and the folder's layout, since rung AN.15b; until
+      # then the binaries, the docs and the examples were separate assets):
+      # the binary with the tag's README.md, CHANGELOG.md, LICENSE, NOTICE,
+      # docs/ and examples/, the examples packed from the tag's
+      # docs/examples/ and tests/cases/ by the x86-64 Linux binary the
+      # release job built, the one this runner runs (rung AN.2: nothing
+      # packed is committed); pack_examples.sh fails over its size cap.
+      # An artifact loses its mode bits, so the binaries are made runnable.
+      - name: archives
         run: |
           v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          chmod +x "bins/involve-$v-x86_64-unknown-linux-gnu"
-          INVOLVE_BIN="bins/involve-$v-x86_64-unknown-linux-gnu" tools/pack_examples.sh "$v" bins
-      # the documentation folder, one asset
-      - name: docs
-        run: tools/pack_docs.sh bins
+          chmod +x bins/involve-*
+          mkdir dist
+          for f in bins/involve-"$v"-*; do
+            t="${f#bins/involve-"$v"-}"
+            t="${t%.exe}"
+            INVOLVE_BIN="bins/involve-$v-x86_64-unknown-linux-gnu" tools/pack_release.sh "$f" "$t" "$v" dist
+          done
+      # the checksums cover the archives alone
       - name: checksums
-        run: cd bins && sha256sum involve-* > SHA256SUMS && cat SHA256SUMS
+        run: cd dist && sha256sum involve-* > SHA256SUMS && cat SHA256SUMS
       # The reference set travels with each release (tools/pack_reference.sh
       # makes the archive, in parts when over 2 GiB; a maintainer uploads it to
       # a release, since CI has no copy of the 2.85 GB set to pack): the
@@ -374,16 +382,20 @@ jobs:
         run: tools/release_notes.sh "${GITHUB_REF_NAME#involve-v}" > notes.md
       - name: release
         run: |
-          gh release create "$GITHUB_REF_NAME" bins/* --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+          gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
           if tools/fetch_reference.sh ref; then
             gh release upload "$GITHUB_REF_NAME" ref/*
           fi
 
   attach:
     # By hand on a tag (`gh workflow run ci.yml --ref involve-vX.Y.Z -f
-    # targets=extra`): the binaries this run built
-    # are added to the tag's release, and its SHA256SUMS is rewritten with
-    # their lines (the other assets' lines kept; nothing large is fetched).
+    # targets=extra`): the binaries this run built are packed as their
+    # platforms' archives (tools/pack_release.sh, as `publish` packs the
+    # Linux ones, since rung AN.15b; the examples packed by the x86-64
+    # Linux binary of the tag's own release, unpacked from its archive,
+    # since this runner runs neither the macOS nor the Windows binary),
+    # added to the tag's release, and its SHA256SUMS is rewritten with
+    # their lines (the other archives' lines kept; nothing large is fetched).
     name: attach to the release
     if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/involve-v')
     needs: release
@@ -393,17 +405,30 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: bins, pattern: "involve-*", merge-multiple: true }
+      - name: archives
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          linux="$(tools/pack_release.sh --name x86_64-unknown-linux-gnu)"
+          mkdir packer dist
+          gh release download "$GITHUB_REF_NAME" --pattern "$linux" --dir packer
+          tar -xzf "packer/$linux" -C packer
+          for f in bins/involve-"$v"-*; do
+            t="${f#bins/involve-"$v"-}"
+            t="${t%.exe}"
+            INVOLVE_BIN="packer/involve-$v/involve" tools/pack_release.sh "$f" "$t" "$v" dist
+          done
       - name: attach
         run: |
-          gh release upload "$GITHUB_REF_NAME" bins/* --clobber
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber
           mkdir sums
           gh release download "$GITHUB_REF_NAME" --pattern SHA256SUMS --dir sums
-          for f in bins/*; do
+          for f in dist/*; do
             grep -v " $(basename "$f")\$" sums/SHA256SUMS > sums/kept || true
             mv sums/kept sums/SHA256SUMS
           done
-          (cd bins && sha256sum involve-*) >> sums/SHA256SUMS
+          (cd dist && sha256sum involve-*) >> sums/SHA256SUMS
           cat sums/SHA256SUMS
           gh release upload "$GITHUB_REF_NAME" sums/SHA256SUMS --clobber
