@@ -19,8 +19,8 @@
 # would need `unsafe` to call a `#[target_feature]` function, which the
 # workspace forbids.  On such a machine, build from source with
 # RUSTFLAGS="-C target-cpu=x86-64-v2" (RUSTFLAGS replaces these flags);
-# README.md, "Build from source".  The flag applies to the host build here
-# too; aarch64 has fused multiply-add in its baseline.
+# docs/install.md, "Building from source".  The flag applies to the host
+# build here too; aarch64 has fused multiply-add in its baseline.
 [target.x86_64-unknown-linux-gnu]
 rustflags = ["-C", "target-cpu=x86-64-v3"]
 
