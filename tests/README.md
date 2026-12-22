@@ -1,7 +1,7 @@
 # tests/: the files the tests read
 
 Every folder and file under `tests/`, the test that reads it and what
-writes it (rung AN.3, 2.0.0: the repository's folders named for what they
+writes it (since 2.0.0, the repository's folders named for what they
 are; the moves that made this tree are in the 2.0.0 section of
 `CHANGELOG.md`).  `crates/involve/tests/files.rs`'s
 `every_folder_under_tests_has_its_row` lists this folder, `tests/golden/`
@@ -17,15 +17,15 @@ test suite: each writer below is run by hand, and its output committed.
 
 | Entry | What it holds | Read by | Written by |
 |---|---|---|---|
-| `tests/cases/` | the ladder's cases: a capability's scenes with known answers, one folder each (`scene.json`, `flags`, the meshes it names) | `crates/involve/tests/ladders.rs` (each case run and held to its answer), `crates/scene/tests/fixtures.rs` (the kind lists), the design check's tests, the viewer's tests and the fuzz roots (a case packed as a run, `involve_fuzz::case_isim`), `tools/pack_examples.sh` (the release folder's `examples/`) | by hand, a case each as a capability enters, rewritten as version 19 by `involve migrate` at rung AN.6; `winch_stall/make_meshes.py` its meshes (it reads the old layout and refuses to run until ported) |
-| `tests/design/` | the design check's fixtures: for each class a scene that triggers it and one a step on the safe side, listed with the level each must give in its `fixtures.json` | `crates/involve/tests/design.rs` (`involve check --json` on each), `exit_codes.rs`, `fail_well.rs`, `guides.rs`, `outputs.rs`, `docs_model.rs`; `crates/viewer/tests/belts.rs`, `springs.rs`; `crates/scene/tests/looks.rs`, `schema.rs`, `shapes.rs`, `strict.rs`; `ui/e2e/belt.spec.ts` | `tests/design/make.py` and the class folders' own `make.py` scripts, run once by hand (`tests/design/README.md`); since rung AN.6 the files are their output as `involve migrate` rewrote it (version 19), and the scripts, which still write the old layout, refuse to run until they are ported |
+| `tests/cases/` | the ladder's cases: a capability's scenes with known answers, one folder each (`scene.json`, `flags`, the meshes it names) | `crates/involve/tests/ladders.rs` (each case run and held to its answer), `crates/scene/tests/fixtures.rs` (the kind lists), the design check's tests, the viewer's tests and the fuzz roots (a case packed as a run, `involve_fuzz::case_isim`), `tools/pack_examples.sh` (the release folder's `examples/`) | by hand, a case each as a capability enters, rewritten as version 19 by `involve migrate` at 2.0.0; `winch_stall/make_meshes.py` its meshes (it reads the old layout and refuses to run until ported) |
+| `tests/design/` | the design check's fixtures: for each class a scene that triggers it and one a step on the safe side, listed with the level each must give in its `fixtures.json` | `crates/involve/tests/design.rs` (`involve check --json` on each), `exit_codes.rs`, `fail_well.rs`, `guides.rs`, `outputs.rs`, `docs_model.rs`; `crates/viewer/tests/belts.rs`, `springs.rs`; `crates/scene/tests/looks.rs`, `schema.rs`, `shapes.rs`, `strict.rs`; `ui/e2e/belt.spec.ts` | `tests/design/make.py` and the class folders' own `make.py` scripts, run once by hand (`tests/design/README.md`); since 2.0.0 the files are their output as `involve migrate` rewrote it (version 19), and the scripts, which still write the old layout, refuse to run until they are ported |
 | `tests/fixtures/` | a folder per reader, most of them read once (below) | | |
 | `tests/fixtures/chain/` | the serial-chain scenes | `crates/viewer/tests/chain.rs`, the solver's `TWO_LINK` test, `ui/e2e/chain.spec.ts`, the fuzz seeds | by hand |
 | `tests/fixtures/fit/` | the fit ladder's cases, a `params.json` a shape | `crates/involve/tests/fit_ladder.rs` (the mesh built by `involve_testkit::meshgen`) | by hand |
-| `tests/fixtures/format/` | `every_field.json`, a scene holding every field of the format | `crates/scene/src/format.rs`'s tests (the format reference), `crates/scene/tests/` | by hand; the layout of versions 1 to 18 until rung AN.7 regenerates the format's table, the one scene the rung AN.6 rewrite left old |
+| `tests/fixtures/format/` | `every_field.json`, a scene holding every field of the format | `crates/scene/src/format.rs`'s tests (the format reference), `crates/scene/tests/` | by hand; the layout of versions 1 to 18 until 2.0.0's format table was regenerated, the one scene 2.0.0's rewrite left old |
 | `tests/fixtures/npz_variants/` | trajectories written by other tools than Involve, for the viewer's tolerant reading | `crates/viewer/tests/npz_variants.rs` | `make.py` beside them, with NumPy (`README.md` there) |
 | `tests/fixtures/scale/` | the scale ladder's measurements (`points.csv`, `at4gb.csv`) and its two counters (`counters/`) | `crates/involve/tests/scale.rs`, `fail_well.rs` (it compiles `counters/peakheap.c`) | `tools/profile.sh`'s measurements, copied by hand (`scale.rs`'s header) |
-| `tests/golden/` | the golden runs' scenes and meshes, by set (below) | `crates/involve/tests/golden.rs` against `golden_digests.json` | copied from the reference set at rung C.3 (1.4.0), rewritten as version 19 by `involve migrate` at rung AN.6 (no output moved: none had a stay); a scene is never edited otherwise, a move of its outputs is `regen-golden`'s |
+| `tests/golden/` | the golden runs' scenes and meshes, by set (below) | `crates/involve/tests/golden.rs` against `golden_digests.json` | copied from the reference set at 1.4.0, rewritten as version 19 by `involve migrate` at 2.0.0 (no output moved: none had a stay); a scene is never edited otherwise, a move of its outputs is `regen-golden`'s |
 | `tests/golden/T1/` | the reference set's T1: level T's small runs (hangs, capstans, tackles, drums, stops, the work and fault runs, the step's effect) | `golden.rs`; `smoke/T1/` runs its five of them | as `tests/golden/` |
 | `tests/golden/T2/` | the reference set's T2: r4, a three-section telescoping cascade from a real design (`r4_stroke`, `r4_broken`), its meshes in `T2/meshes/` | `golden.rs`, `guides.rs`; `smoke/T2/` runs both | as `tests/golden/` |
 | `tests/golden/L5/` | the reference set's L5: level 5, mk2's six-section telescoping blade under its own motor (cycles, pushes, the lock, the friction sweep, three orientations), its meshes in `L5/meshes/` | `golden.rs`, `guides.rs`, `crates/geom/tests/kept_faces.rs`, the budgets (`budgets.toml`), `tools/load.sh` | as `tests/golden/` |
@@ -38,9 +38,9 @@ test suite: each writer below is run by hand, and its output committed.
 
 ## T1, T2 and L5
 
-The three names are the reference set's, from the Python ladder the
-reference set was frozen from: T1 and T2 are level T's two tiers (rungs
-T.1 and T.2, `crates/involve/tests/level_t.rs`), L5 is level 5
+The three names are the reference set's, from the first engine's ladder
+of tests the set was frozen from: T1 and T2 are level T's two tiers
+(`crates/involve/tests/level_t.rs`), L5 is level 5
 (`crates/involve/tests/level_5.rs`).  They name the same runs in each
 place they appear:
 

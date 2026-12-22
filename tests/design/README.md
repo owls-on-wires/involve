@@ -327,12 +327,12 @@ then the display fields of their stops, contacts and force laws (`color`,
 the scene crate's `looks_leave_every_scene_before_them_byte_identical`
 holds every `*.json` scene under this folder to giving none:
 `interference/trigger_0052` (WARN, region `Frame|Anchor`: report 0052's
-scene 101, `.external/exhibits/issue-0052-trigger/scene.json` and its six
-meshes, whose `Anchor`, a 1.6 mm cube, is buried in the receiver's 3 mm
+scene 101, the exhibit of issue 0052 (its `scene.json` and its six
+meshes), whose `Anchor`, a 1.6 mm cube, is buried in the receiver's 3 mm
 left wall, 0.7 mm deep) and `interference/cordless_0051` (none: report
-0051's scene, `.external/exhibits/issue-0051-cordless/scene.json` and its
-four meshes, whose `Anchor` cube is 67 mm clear of the frame's box). The
-goal named report 0051's scene as the one whose `Anchor` sits in the
+0051's scene, the exhibit of issue 0051 (its `scene.json` and its four
+meshes), whose `Anchor` cube is 67 mm clear of the frame's box). Report
+0051's scene was first named as the one whose `Anchor` sits in the
 frame's wall; measured, it is report 0052's, so both are here, each with
 what the check finds on it. `crates/design/src/interference.rs`'s
 `each_fixtures_depth_is_its_derived_overlap` re-derives each WARN's depth

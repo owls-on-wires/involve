@@ -18,11 +18,11 @@ push; `fuzz/` seeds its corpus from these scenes):
 
 Each folder holds the four files the binary wrote for its run
 (`events.csv`, `summary.md`, `tendon.npz`, `trajectory.npz`).  Since
-rung AN.1 (2.0.0) the run's scene is the golden run's of the same name
+2.0.0 the run's scene is the golden run's of the same name
 (`tests/golden/T1/hang_down/scene.json` and the meshes beside it, T2's
 under `tests/golden/T2/meshes/`): the seven scene copies and the 3.4 MB
 of meshes this folder held went.  `T1/spring`, which has no golden
-twin, kept its copy here until rung AN.3 (2.0.0), when it went too: its
+twin, kept its copy here until later in 2.0.0, when it went too: its
 scene is `docs/examples/10-spring/scene.json`, the one hand-edited copy
 (`involve_testkit::SMOKE_DOCS_SCENES`, the index of such runs).  Each run
 is made from its scene's root by its relative path (`involve run
