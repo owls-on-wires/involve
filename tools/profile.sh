@@ -13,7 +13,7 @@
 #                    with `cargo build --release` first)
 #   --flags "F..."   the run's flags; without it, a ladder case's own
 #                    `flags` file (tests/cases/<case>/flags, beside its
-#                    scene.json, or the case of the examples asset's
+#                    scene.json, or the case of the release folder's
 #                    examples/cases/<case>.iscene),
 #                    else none.  `--out DIR` is always added.
 #   --duration S     run a copy of the scene with scenario.duration = S,

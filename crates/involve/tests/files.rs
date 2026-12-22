@@ -833,7 +833,7 @@ fn view_asks_the_opener_and_does_not_wait_for_it() {
 // one writer (`tools/run_examples.sh`) and their guards here (every run
 // what the binary writes, the README's rows, the release named, the
 // documented rerun, each run opened in the viewer).  Since rung AN.2
-// (2.0.0, item 1) the folder is gone: the release's examples asset is
+// (2.0.0, item 1) the folder is gone: the release folder's `examples/` is
 // built from the sources, `docs/examples/` and `tests/cases/`, by
 // `tools/pack_examples.sh`, and what guards it is its build here (twice,
 // byte-identical, under its cap) and its page's rows (`docs/examples.md`).
@@ -1045,7 +1045,7 @@ fn ladder_flags(case: &str) -> Vec<String> {
         .collect()
 }
 
-/// Rung AN.2: `docs/examples.md`, the page the examples asset ships as its
+/// Rung AN.2: `docs/examples.md`, the page the release folder's `examples/` ships as its
 /// README (2.0.0's item 1 folds `examples/README.md` into `docs/`), has the
 /// section "The ladder cases" as `examples/README.md` had (rung F.1, item 8;
 /// question 1 ruled (a)): one row per case, in the folder's order, each
@@ -1351,8 +1351,8 @@ fn the_examples_asset_is_built_from_its_sources() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// Rung AN.2: `docs/examples.md`, the examples asset's README, says how to
-/// run and view a scene of the asset, in these words, and its two commands
+/// Rung AN.2: `docs/examples.md`, the README of the release folder's `examples/`, says how to
+/// run and view a scene of the folder, in these words, and its two commands
 /// name a scene the asset holds (a docs example's, and a case's run with its
 /// folder's `--no-check`).
 #[test]

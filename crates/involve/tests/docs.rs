@@ -255,7 +255,7 @@ fn event_rows(csv: &[u8]) -> Vec<String> {
 /// example), runs from the folder it is in and gives its source's events:
 /// the smoke run's `events.csv`, or the docs example's `claims.json` list.
 /// Until rung AN.2 the committed file was also held to be that pack byte
-/// for byte; the folder is gone, and the release's examples asset is built
+/// for byte; the folder is gone, and the release folder's `examples/` is built
 /// from the sources (`files.rs`, `the_examples_asset_is_built_from_its_sources`).
 #[test]
 fn the_shipped_scenes_packed_run_and_give_their_sources_events() {

@@ -12,7 +12,7 @@
 //! load), so the wheel must stop at its face's top knot and the pawl stay at the table's value
 //! there, each within the creep bound at its lever, as `soft_jam` holds them.
 //!
-//! The pages (docs/model.md, docs/mechanisms.md, and docs/examples.md, the examples asset's
+//! The pages (docs/model.md, docs/mechanisms.md, and docs/examples.md, the release folder's examples/
 //! README since rung AN.2, which folded examples/README.md into it) say that each variant
 //! here holds at the load and friction it names, and nothing more: the hold depends on the
 //! phase at which the wheel arrives at the knot, so the pages say nothing of a value no

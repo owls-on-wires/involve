@@ -1,5 +1,5 @@
 //! The scene format's JSON Schema (rung AK.8 of 1.25.0) on the packed
-//! examples: every `.iscene` of the release's examples asset (since rung
+//! examples: every `.iscene` of the release folder's `examples/` (since rung
 //! AN.2 built here by `tools/pack_examples.sh` with this binary, from
 //! `docs/examples/` and `tests/cases/`; until then the committed
 //! `examples/` and its ladder runs), unpacked here, holds a scene the
@@ -76,7 +76,10 @@ fn every_packed_example_validates_against_the_shipped_schema() {
     let schema = loads(&text).unwrap();
     let scratch = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "schema-examples");
     let files = containers(&examples_asset(&scratch));
-    assert!(!files.is_empty(), "the examples asset: no containers");
+    assert!(
+        !files.is_empty(),
+        "the release folder's examples/: no containers"
+    );
     let mut failures = Vec::new();
     for p in &files {
         let c = Container::open(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
@@ -103,7 +106,7 @@ fn every_packed_example_validates_against_the_shipped_schema() {
         }
     }
     println!(
-        "{} containers in the examples asset, each scene taken by the reader and the schema",
+        "{} containers in the release folder's examples/, each scene taken by the reader and the schema",
         files.len()
     );
     assert!(failures.is_empty(), "{}", failures.join("\n"));
