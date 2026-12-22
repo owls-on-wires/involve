@@ -23,6 +23,10 @@
 //!   flags' numbers from `involve limits --json`, the exit statuses, the
 //!   environment variables the crates read, and a session on the docs
 //!   folder's capstan (step 3).
+//! - (rung AO.1) no public page (the README, the notes beside it, the
+//!   `docs/` folder, the viewer's README and protocol, the VS Code
+//!   extension's README) cites the development record: no rung's name and
+//!   none of its words, the pages still to be scrubbed listed with why.
 
 #![allow(
     clippy::unwrap_used,
@@ -2619,3 +2623,291 @@ fn trimmed(x: f64, d: usize) -> String {
         .to_string()
 }
 
+/// The record's categories a public page must not name (rung AO.1, 2.0.1's
+/// item 2): the development record's words, its goal files, the owner's
+/// rulings and the goals' items and decisions, and a rung's name.
+const RECORD_WORDS: [&str; 6] = ["rung", "rungs", "batch", "batches", "ruling", "rulings"];
+
+/// The pages that still cite the record, each with the rung that scrubs it
+/// and why it waits (rung AO.1).  A page listed here with no hit fails, so
+/// the list empties as those rungs land and never goes stale.
+const PENDING: [(&str, &str); 4] = [
+    (
+        "docs/scene-format.md",
+        "AO.3: generated from the scene crate's field and rule descriptions, scrubbed there",
+    ),
+    (
+        "docs/scene.schema.json",
+        "AO.3: generated from the same descriptions as docs/scene-format.md",
+    ),
+    (
+        "ui/PROTOCOL.md",
+        "AO.2: nine viewer tests quote its lines and follow them in the same change",
+    ),
+    (
+        "docs/protocol.md",
+        "AO.2: ui/PROTOCOL.md's copy, regenerated when it is scrubbed",
+    ),
+];
+
+/// A byte of a word: ASCII alphanumeric or `_`.
+fn word_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
+}
+
+/// Whether `s[..i]` ends a word (true at the start of the line).
+fn word_before(s: &[u8], i: usize) -> bool {
+    i > 0 && word_byte(s[i - 1])
+}
+
+/// The record's citations in one line: (category, the text matched), in the
+/// order found.  Hand-written, with no regex dependency:
+///
+/// - `word`: rung, rungs, batch, batches, ruling, rulings, whole words in
+///   any case;
+/// - `goal`: `goal-v` and a digit, at a word's start;
+/// - `item`: a version `x.y.z`, `'s item ` (or `’s item `) and a number;
+/// - `decision`: `decision ` and a number, at a word's start;
+/// - `name`: a rung's name, one or two capitals, a dot, one or two digits
+///   starting 1 to 9 and an optional lower-case letter, with no word byte
+///   or dot before it and no word byte after it, nor a dot that a word byte
+///   follows (`A.1.2` is a figure's number; `AN.5.` ends a sentence).
+fn record_hits(line: &str) -> Vec<(&'static str, String)> {
+    let raw = line.as_bytes();
+    let lower = line.to_ascii_lowercase();
+    let low = lower.as_bytes();
+    let mut hits = Vec::new();
+    let mut i = 0;
+    while i < raw.len() {
+        if !word_byte(raw[i]) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < raw.len() && word_byte(raw[i]) {
+            i += 1;
+        }
+        let w = &lower[start..i];
+        if RECORD_WORDS.contains(&w) {
+            hits.push(("word", line[start..i].to_string()));
+        }
+    }
+    for (at, _) in lower.match_indices("goal-v") {
+        if !word_before(low, at) && low.get(at + 6).is_some_and(u8::is_ascii_digit) {
+            let end = at
+                + 6
+                + low[at + 6..]
+                    .iter()
+                    .take_while(|b| b.is_ascii_digit())
+                    .count();
+            hits.push(("goal", line[at..end].to_string()));
+        }
+    }
+    for quote in ["'s item ", "’s item "] {
+        for (at, _) in lower.match_indices(quote) {
+            let after = at + quote.len();
+            let n = low[after..]
+                .iter()
+                .take_while(|b| b.is_ascii_digit())
+                .count();
+            // the version before it: three dotted runs of digits
+            let mut from = at;
+            let mut runs = 0;
+            loop {
+                let digits = low[..from]
+                    .iter()
+                    .rev()
+                    .take_while(|c| c.is_ascii_digit())
+                    .count();
+                if digits == 0 {
+                    break;
+                }
+                from -= digits;
+                runs += 1;
+                if runs == 3 || from == 0 || low[from - 1] != b'.' {
+                    break;
+                }
+                from -= 1;
+            }
+            if n > 0 && runs == 3 && !word_before(low, from) {
+                hits.push(("item", line[from..after + n].to_string()));
+            }
+        }
+    }
+    for (at, _) in lower.match_indices("decision ") {
+        let after = at + "decision ".len();
+        let n = low[after..]
+            .iter()
+            .take_while(|b| b.is_ascii_digit())
+            .count();
+        if n > 0 && !word_before(low, at) {
+            hits.push(("decision", line[at..after + n].to_string()));
+        }
+    }
+    name_hits(line, &mut hits);
+    hits
+}
+
+/// The `name` hits of [`record_hits`]: a rung's name in `line`, pushed on
+/// `hits`.
+fn name_hits(line: &str, hits: &mut Vec<(&'static str, String)>) {
+    let raw = line.as_bytes();
+    let mut i = 0;
+    while i < raw.len() {
+        if !raw[i].is_ascii_uppercase() || (i > 0 && (word_byte(raw[i - 1]) || raw[i - 1] == b'.'))
+        {
+            i += 1;
+            continue;
+        }
+        let caps = raw[i..]
+            .iter()
+            .take_while(|b| b.is_ascii_uppercase())
+            .count();
+        let mut j = i + caps;
+        let ok = (1..=2).contains(&caps) && raw.get(j) == Some(&b'.') && {
+            j += 1;
+            let digits = raw[j..].iter().take_while(|b| b.is_ascii_digit()).count();
+            let first = raw.get(j).copied().unwrap_or(b'0');
+            j += digits;
+            if raw.get(j).is_some_and(u8::is_ascii_lowercase) {
+                j += 1;
+            }
+            let next = raw.get(j).copied();
+            (1..=2).contains(&digits)
+                && first != b'0'
+                && !next.is_some_and(word_byte)
+                && !(next == Some(b'.') && raw.get(j + 1).is_some_and(|b| word_byte(*b)))
+        };
+        if ok {
+            hits.push(("name", line[i..j].to_string()));
+            i = j;
+        } else {
+            i += caps;
+        }
+    }
+}
+
+/// The public pages (rung AO.1, 2.0.1's decision 4 and the owner's ruling
+/// 2): the README, the three notes beside it, every page under `docs/` (the
+/// generated ones and the examples' READMEs; an example's scene, script and
+/// mesh are its files, not pages), the viewer's README and protocol and the
+/// VS Code extension's README.  Nothing under `crates/`, `ui/src/` or
+/// `tests/`: comments and test names keep their citations.
+fn public_pages() -> Vec<String> {
+    let mut pages: Vec<String> = [
+        "README.md",
+        "CONTRIBUTING.md",
+        "ISSUES.md",
+        "SECURITY.md",
+        "ui/README.md",
+        "ui/PROTOCOL.md",
+        "clients/vscode/README.md",
+    ]
+    .iter()
+    .map(ToString::to_string)
+    .collect();
+    let docs = root().join("docs");
+    pages.extend(
+        tree(&docs, &docs)
+            .into_iter()
+            .filter(|f| !f.starts_with("examples/") || f.ends_with("/README.md"))
+            .map(|f| format!("docs/{f}")),
+    );
+    pages
+}
+
+/// Every hit on `pages` as `file:line (category): text`.
+fn record_citations(pages: &[String]) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for page in pages {
+        for (n, line) in read(page).lines().enumerate() {
+            for (cat, text) in record_hits(line) {
+                out.push((page.clone(), format!("{page}:{} ({cat}): {text}", n + 1)));
+            }
+        }
+    }
+    out
+}
+
+/// No public page cites the development record (rung AO.1): no rung's
+/// name, no goal file, ruling, goal item or decision, and none of the
+/// record's words.  Every hit is printed; one on a page outside `PENDING`
+/// fails, and so does a `PENDING` page with none.
+#[test]
+fn no_public_page_cites_the_record() {
+    let pages = public_pages();
+    for (p, why) in PENDING {
+        assert!(
+            pages.iter().any(|q| q == p),
+            "PENDING names {p}, not a public page ({why})"
+        );
+    }
+    let hits = record_citations(&pages);
+    for (_, h) in &hits {
+        println!("{h}");
+    }
+    let bad: Vec<&str> = hits
+        .iter()
+        .filter(|(p, _)| !PENDING.iter().any(|(q, _)| q == p))
+        .map(|(_, h)| h.as_str())
+        .collect();
+    assert!(
+        bad.is_empty(),
+        "{} citation(s) of the development record on public pages; a release number stays \
+         (\"since 2.0.0\"), the rung goes:\n{}",
+        bad.len(),
+        bad.join("\n")
+    );
+    for (p, why) in PENDING {
+        assert!(
+            hits.iter().any(|(q, _)| q == p),
+            "{p} is in PENDING ({why}) but cites nothing: take it off the list"
+        );
+    }
+}
+
+/// The scan's own cases (rung AO.1): what it finds and what it leaves.
+#[test]
+fn the_record_scan_finds_what_it_looks_for() {
+    let hit: [(&str, &str, &str); 16] = [
+        ("since rung AN.5, 2.0.0", "word", "rung"),
+        ("since rung AN.5, 2.0.0", "name", "AN.5"),
+        ("Rungs of the ladder", "word", "Rungs"),
+        ("the batch's record", "word", "batch"),
+        ("two batches", "word", "batches"),
+        ("the owner's ruling Q2 (a)", "word", "ruling"),
+        ("see GOAL-v1.2.md", "goal", "GOAL-v1"),
+        ("ruling 5 (a) of goal-v1.19.0", "goal", "goal-v1"),
+        ("since 2.0.0's item 4", "item", "2.0.0's item 4"),
+        ("as decision 12 of 2.0.0 says", "decision", "decision 12"),
+        ("Decision 3's notes", "decision", "Decision 3"),
+        ("(H.3)", "name", "H.3"),
+        ("its third pass, G.3b, rounded", "name", "G.3b"),
+        ("what G.3's two could not", "name", "G.3"),
+        ("ends with AK.13b.", "name", "AK.13b"),
+        ("rows `AN.15c`", "name", "AN.15c"),
+    ];
+    for (line, cat, text) in hit {
+        let got = record_hits(line);
+        assert!(
+            got.iter().any(|(c, t)| *c == cat && t == text),
+            "{line:?}: wants ({cat}) {text:?}, found {got:?}"
+        );
+    }
+    let miss = [
+        "figure A.1.2 of the paper",
+        "x86-64-v3, v1.2 and 1.24.0",
+        "e.g. the cam, i.e. its law",
+        "AN.0 and AN.123 and ABC.1",
+        "AN.5xy and xAN.5 and .AN.5",
+        "brung, batched, ruled, rungless",
+        "decisions 3 and the decision. 4",
+        "a goal-version and goal-vx",
+        "1.2.3 item 4 and 1.2's item 4",
+        "N.B. the U.S. mesh",
+    ];
+    for line in miss {
+        let got = record_hits(line);
+        assert!(got.is_empty(), "{line:?}: wants nothing, found {got:?}");
+    }
+}
