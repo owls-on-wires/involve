@@ -2681,7 +2681,7 @@ pub const DISPLAY_LENGTH: Limit = lim(
     RADIUS.lo,
     RADIUS.open_lo,
     RADIUS.hi,
-    "as RADIUS : positive, a size of zero draws nothing; 1 km as LENGTH. \
+    "as RADIUS: positive, a size of zero draws nothing; 1 km as LENGTH. \
      No solver or output reads it; the design check warns where a solver field contradicts it",
 );
 /// A coupling's gear's tooth count (rung AH.3, 1.23.0, the owner's ruling

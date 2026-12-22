@@ -636,7 +636,7 @@ Each bound is a plausibility limit, not a property of the solver: wide enough fo
 | MAGNET_FORCE | a magnet's force >= 0 and <= 1e5 N | not negative (a magnet pulls) to ten times the largest catalogue pot magnet's hold, about 1e3 kg or 1e4 N |
 | MAGNET_GAP | a magnet's gap scale >= 1e-6 and <= 1 m | a micrometre (a printed face's roughness; the magnet's stiffness at contact, 2 F0 / g0, grows as it shrinks) to a metre (no magnet's pull falls over more) |
 | FORCE_TABLE_ROWS | a magnet's table's rows >= 2 and <= 1024 | a datasheet's pull against gap read every 0.1 mm over 10 mm is 101 rows; as LAW_ROWS |
-| DISPLAY_LENGTH | a display length >= 1e-6 and <= 1000 m | as RADIUS : positive, a size of zero draws nothing; 1 km as LENGTH. No solver or output reads it; the design check warns where a solver field contradicts it |
+| DISPLAY_LENGTH | a display length >= 1e-6 and <= 1000 m | as RADIUS: positive, a size of zero draws nothing; 1 km as LENGTH. No solver or output reads it; the design check warns where a solver field contradicts it |
 | TEETH | a tooth count >= 1 and <= 10000 | a worm has one start, the least; a slewing ring's few hundred teeth sit far inside, so past 10000 is a slip (a module or a diameter typed as the count) |
 | STRICT | the rigid verdict (false 0, true 1) >= 0 and <= 1 | a switch, `true` or `false` only: on, a step the rigid solve cannot settle stops the run (the regularized fallback not tried); off, the default, the fallback solves it and counts it |
 
