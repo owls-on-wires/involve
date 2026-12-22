@@ -2117,8 +2117,8 @@ fn the_trigger_groups_parts_are_what_make_py_writes() {
         );
         if name == "mainspring" {
             for said in [
-                format!("is {k} N/m in music wire {d_mm} mm across"),
-                format!("on a coil {od_mm} mm outside"),
+                format!("is {k} N/m in steel spring wire {d_mm} mm across"),
+                format!("(G {:.1} GPa) on a coil {od_mm} mm outside", g / 1e9),
                 format!("= {n:.2} active turns"),
                 format!("its `min_length`, {}", field("min_length")),
                 format!("(n + 2) d = {solid_mm:.3} mm"),

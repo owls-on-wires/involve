@@ -54,7 +54,7 @@ in front of and below the pivot, so it turns the hammer forward; the sear
 spring presses the sear's tail down from a lug above it; the trigger's
 return pushes the blade forward from a lug behind it; the pin's return
 lies round the pin between the collar and the breech block.  Each is
-music wire, G 79.3 GPa, its active turns n = G d^4 / (8 D^3 k), D the
+steel spring wire, G 79.3 GPa (Shigley's table A-5, carbon steel), its active turns n = G d^4 / (8 D^3 k), D the
 mean diameter (the outer less the wire), its solid height (n + 2) d.
 """
 
@@ -117,7 +117,7 @@ WALL_T = 3.0
 FLOOR = (-39.0, -36.0)         # floor bottom and top
 Y_HAM, Y_SEAR, Y_TRIG = 3.0, 2.5, 2.5   # half thicknesses
 
-# --- springs (music wire) ---
+# --- springs (steel spring wire, G_WIRE) ---
 MAIN = dict(k=3000.0, F=50.0, d=1.1, OD=7.5, L=25.0, tilt=math.radians(30))  # N/m, N, mm, mm, mm
 SEARSP = dict(k=800.0, F=4.0, d=0.45, OD=4.0, L=8.0)
 TRET = dict(k=1000.0, F=10.0, d=0.6, OD=6.0, L=10.0)
@@ -734,7 +734,7 @@ def main():
     # each coil from its stiffness: laid L at the force F, so free L + F / k; the pin's return
     # lies from the collar's front (the pin's x 11 mm) to the breech block's rear (x 30 mm)
     PINRET["L"] = 30.0 - (X_FACE + COLLAR[1])
-    print("the springs (music wire, G %.4g Pa), as scene.json carries them:" % G_WIRE)
+    print("the springs (steel spring wire, G %.4g Pa), as scene.json carries them:" % G_WIRE)
     for name, spec in (("mainspring", MAIN), ("sear_spring", SEARSP), ("trigger_return", TRET),
                        ("pin_return", PINRET)):
         n, solid, D, C, Kw = coil(spec)

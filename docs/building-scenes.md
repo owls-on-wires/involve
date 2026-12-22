@@ -6967,9 +6967,9 @@ The checklist of "Before you pack", walked on it:
 - no part passes into another: the pivot pins stand in the levers'
   bores with a clearance, the pin in the breech block's bore, and the
   check gives no `interference` row;
-- each spring has its real sizes: the mainspring, a coil on a strut
-  behind the hammer's lobe, is 3000 N/m in music wire 1.1 mm across on
-  a coil 7.5 mm outside, so n = G d^4 / (8 D^3 k) = 18.45 active turns,
+- each spring has its real sizes: the mainspring, a coil on a guide rod
+  behind the hammer's lobe, is 3000 N/m in steel spring wire 1.1 mm
+  across (G 79.3 GPa) on a coil 7.5 mm outside, so n = G d^4 / (8 D^3 k) = 18.45 active turns,
   its `turns`, and its `min_length`, 0.0225 m, is its solid height,
   (n + 2) d = 22.500 mm; its `form` is the default, `"helical"`;
 - the symbols: the stops' blocks are off, as on any body with a mesh,
