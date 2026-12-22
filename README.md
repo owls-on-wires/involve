@@ -41,17 +41,15 @@ Involve is a physics simulator for verifying a mechanism's design before it is p
 
 ## Download
 
-[![Linux x86-64](https://img.shields.io/badge/Linux-x86__64-2ea44f?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/owls-on-wires/involve/releases/latest)
-[![Linux arm64](https://img.shields.io/badge/Linux-arm64-2ea44f?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/owls-on-wires/involve/releases/latest)
-[![macOS](https://img.shields.io/badge/macOS-Apple_silicon-2ea44f?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/owls-on-wires/involve/releases/latest)
-[![Windows](https://img.shields.io/badge/Windows-x86__64-2ea44f?style=for-the-badge&logoColor=white)](https://github.com/owls-on-wires/involve/releases/latest)
+[![Linux x86-64](https://img.shields.io/badge/Linux-x86__64-2ea44f?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/owls-on-wires/involve/releases/latest/download/involve-linux-x86_64.tar.gz)
+[![Linux arm64](https://img.shields.io/badge/Linux-arm64-2ea44f?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/owls-on-wires/involve/releases/latest/download/involve-linux-arm64.tar.gz)
+[![macOS](https://img.shields.io/badge/macOS-Apple_silicon-2ea44f?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/owls-on-wires/involve/releases/latest/download/involve-macos-arm64.tar.gz)
+[![Windows](https://img.shields.io/badge/Windows-x86__64-2ea44f?style=for-the-badge&logoColor=white)](https://github.com/owls-on-wires/involve/releases/latest/download/involve-windows-x86_64.zip)
 
-Involve is a single static binary. Each release is one archive per platform, which unpacks to one folder `involve-<version>/` holding the binary, this README, the documentation as `docs/` and the examples as `examples/`, each a scene in one file to run and view (its README `docs/examples.md`).
-
-**Linux** (x86-64; for arm64 use `involve-linux-arm64.tar.gz`)
+**Linux** (x86-64; on arm64 the archive is `involve-linux-arm64.tar.gz`)
 
 ```sh
-curl -L -O https://github.com/owls-on-wires/involve/releases/latest/download/involve-linux-x86_64.tar.gz
+curl -LO https://github.com/owls-on-wires/involve/releases/latest/download/involve-linux-x86_64.tar.gz
 tar -xzf involve-linux-x86_64.tar.gz
 involve-*/involve version
 ```
@@ -59,7 +57,7 @@ involve-*/involve version
 **macOS** (Apple silicon)
 
 ```sh
-curl -L -O https://github.com/owls-on-wires/involve/releases/latest/download/involve-macos-arm64.tar.gz
+curl -LO https://github.com/owls-on-wires/involve/releases/latest/download/involve-macos-arm64.tar.gz
 tar -xzf involve-macos-arm64.tar.gz
 involve-*/involve version
 ```
@@ -67,12 +65,12 @@ involve-*/involve version
 **Windows** (PowerShell)
 
 ```powershell
-curl.exe -L -O https://github.com/owls-on-wires/involve/releases/latest/download/involve-windows-x86_64.zip
+curl.exe -LO https://github.com/owls-on-wires/involve/releases/latest/download/involve-windows-x86_64.zip
 Expand-Archive involve-windows-x86_64.zip .
 & (Resolve-Path .\involve-*\involve.exe) version
 ```
 
-`SHA256SUMS` on the release page covers every archive. The x86-64 binaries need a CPU from 2013 or later (AVX2 and FMA); on an older one the binary says so and prints the build command for it.
+Each archive unpacks to one folder, `involve-<version>/`, holding the binary, this README, the documentation as `docs/` and the examples as `examples/`. [docs/install.md](docs/install.md) says the rest: what the folder holds, the platforms, the CPU the x86-64 binaries need, the checksums, putting `involve` on the PATH and building from source.
 
 ## Usage
 
@@ -346,6 +344,7 @@ an agent that needs the whole picture:
 | Read | For |
 |---|---|
 | `involve help`, `involve help run`, `involve schema`, `involve limits` | the commands, each command's flags, the scene format as a JSON Schema, and every bound |
+| [docs/install.md](docs/install.md) | the download: each platform's archive, what its folder holds, the CPU, the checksums, the PATH, building from source |
 | [docs/building-scenes.md](docs/building-scenes.md) | the tutorial, from the smallest scene to a drum and a design check |
 | [docs/examples/](docs/examples/) | the tutorial's scenes, each a folder with its meshes; packed into the release's `examples/` |
 | [docs/scene-format.md](docs/scene-format.md) | the scene file, field by field, with every bound |

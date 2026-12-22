@@ -16,7 +16,9 @@
 //!   `ui/README.md`'s "Using the viewer" and `ui/PROTOCOL.md` copied in,
 //!   `docs/README.md` names every page of the folder, and (rung AN.15b)
 //!   `tools/pack_release.sh`'s archive is one folder holding the binary,
-//!   the docs folder file for file and the examples;
+//!   the docs folder file for file and the examples, and (rung AN.15c)
+//!   README's Download section and `docs/install.md` name its assets
+//!   and nothing else, with no version number in the README's commands;
 //! - (rung D.2) `docs/cli.md` is what the binary writes: its help, the
 //!   flags' numbers from `involve limits --json`, the exit statuses, the
 //!   environment variables the crates read, and a session on the docs
@@ -615,7 +617,7 @@ fn the_release_archive_is_one_folder() {
     let shipped = tmp.join("shipped");
     std::fs::write(
         &shipped,
-        b"#!/bin/sh\necho a stand-in for the binary that ships\n",
+        b"#!/bin/sh\necho \"a stand-in for the binary that ships, run with: $*\"\n",
     )
     .unwrap();
     let linux = "x86_64-unknown-linux-gnu";
@@ -668,6 +670,28 @@ fn the_release_archive_is_one_folder() {
     assert_eq!(
         zip, listing,
         "the zip holds what the tar.gz holds, the binary as involve.exe"
+    );
+    // rung AN.15c: README's Linux block, run as written in a fresh folder
+    // with its first command (the download) replaced by a copy of the
+    // archive, runs the binary it unpacked with `version`
+    let block = &download_blocks()[0];
+    assert!(
+        block[0].contains(&format!("{DOWNLOAD}involve-linux-x86_64.tar.gz")),
+        "README's first block is the x86-64 Linux one: {block:?}"
+    );
+    let fresh = tmp.join("readme-linux");
+    std::fs::create_dir_all(&fresh).unwrap();
+    std::fs::copy(&a, fresh.join(a.file_name().unwrap())).unwrap();
+    let o = Command::new("bash")
+        .args(["-euc", &block[1..].join("\n")])
+        .current_dir(&fresh)
+        .output()
+        .expect("bash runs");
+    ok(&o, "README's Linux block");
+    assert_eq!(
+        String::from_utf8(o.stdout).unwrap(),
+        "a stand-in for the binary that ships, run with: version\n",
+        "README's Linux block does not end running the unpacked binary's `version`"
     );
     let un = tmp.join("unpacked");
     std::fs::create_dir_all(&un).unwrap();
@@ -739,6 +763,202 @@ fn the_release_archive_is_one_folder() {
         files.len()
     );
     let _ = std::fs::remove_dir_all(&tmp);
+}
+
+/// Where a release's assets are fetched from: the newest release's, by
+/// the asset's name (rung AN.15c), so the README's links never go stale.
+const DOWNLOAD: &str = "https://github.com/owls-on-wires/involve/releases/latest/download/";
+
+/// `tools/pack_release.sh --names`: the four assets' names, the one place
+/// they live (decision 14 of 2.0.0).
+fn release_names() -> Vec<String> {
+    let o = Command::new("bash")
+        .arg(root().join("tools/pack_release.sh"))
+        .arg("--names")
+        .output()
+        .expect("bash runs");
+    ok(&o, "tools/pack_release.sh --names");
+    String::from_utf8(o.stdout)
+        .unwrap()
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
+/// README.md's `## Download` section, from its heading to the next
+/// level-2 heading.
+fn readme_download() -> String {
+    let text = read("README.md");
+    let at = text
+        .find("\n## Download\n")
+        .expect("README.md has \"## Download\"");
+    let rest = &text[at + 1..];
+    let end = rest[3..].find("\n## ").map_or(rest.len(), |e| e + 4);
+    rest[..end].to_string()
+}
+
+/// The commands of each fenced block of README's Download section, in
+/// order: a block's non-empty lines.
+fn download_blocks() -> Vec<Vec<String>> {
+    let mut blocks = Vec::new();
+    let mut open: Option<Vec<String>> = None;
+    for line in readme_download().lines() {
+        if line.starts_with("```") {
+            match open.take() {
+                Some(b) => blocks.push(b),
+                None => open = Some(Vec::new()),
+            }
+        } else if let Some(b) = open.as_mut()
+            && !line.trim().is_empty()
+        {
+            b.push(line.to_string());
+        }
+    }
+    assert!(
+        open.is_none(),
+        "README's Download section has an unclosed block"
+    );
+    blocks
+}
+
+/// The asset names a text holds: each `involve-` followed by letters,
+/// digits, `_`, `.` and `-` that ends `.tar.gz` or `.zip` (a sentence's
+/// full stop after it trimmed). A placeholder (`involve-<version>/`) or a
+/// pattern (`involve-*`) is not a name.
+fn asset_names(text: &str) -> std::collections::BTreeSet<String> {
+    let mut out = std::collections::BTreeSet::new();
+    for (at, _) in text.match_indices("involve-") {
+        let tail = &text[at..];
+        let len = tail
+            .find(|c: char| !(c.is_ascii_alphanumeric() || "_.-".contains(c)))
+            .unwrap_or(tail.len());
+        let name = tail[..len].trim_end_matches('.');
+        // the suffixes as written: an asset's name is lower case, its own rule
+        if [".tar.gz", ".zip"].iter().any(|s| name.ends_with(s)) {
+            out.insert(name.to_string());
+        }
+    }
+    out
+}
+
+/// The version numbers (three dot-separated integers, `2.0.0`) a text holds.
+fn version_numbers(text: &str) -> Vec<String> {
+    text.split(|c: char| !(c.is_ascii_digit() || c == '.'))
+        .filter_map(|run| {
+            let parts: Vec<&str> = run.split('.').collect();
+            parts
+                .windows(3)
+                .find(|w| w.iter().all(|p| !p.is_empty()))
+                .map(|w| w.join("."))
+        })
+        .collect()
+}
+
+/// Rung AN.15c (2.0.0's item 6b, part 2): README's Download section is the
+/// four badges, each linking to its asset under `releases/latest/download/`,
+/// and three blocks (Linux, macOS, Windows) of three commands each (fetch,
+/// unpack, `involve version`) with no version number anywhere in the
+/// section; it and `docs/install.md` name each of `tools/pack_release.sh`'s
+/// assets and no other; and the page's listing of the folder is the
+/// release's rule. That the Linux block runs is
+/// `the_release_archive_is_one_folder`'s.
+#[test]
+fn the_download_names_the_release_s_assets() {
+    let names = release_names();
+    let want: std::collections::BTreeSet<String> = names.iter().cloned().collect();
+    assert_eq!(want.len(), 4, "pack_release.sh --names: {names:?}");
+    let section = readme_download();
+    let install = read("docs/install.md");
+    for (what, text) in [
+        ("README.md's Download section", section.as_str()),
+        ("docs/install.md", install.as_str()),
+    ] {
+        assert_eq!(
+            asset_names(text),
+            want,
+            "{what} names the release's assets, each of tools/pack_release.sh --names and no other"
+        );
+    }
+    assert_eq!(
+        version_numbers(&section),
+        Vec::<String>::new(),
+        "README's Download section carries a version number, which goes stale at the next release"
+    );
+    // the badges: one a line, each an image linking to its asset
+    let badges: Vec<&str> = section.lines().filter(|l| l.starts_with("[![")).collect();
+    let linked: Vec<String> = badges
+        .iter()
+        .map(|b| {
+            let url = b
+                .rsplit_once("](")
+                .and_then(|(_, u)| u.strip_suffix(')'))
+                .unwrap_or_else(|| panic!("a badge with no link: {b}"));
+            url.strip_prefix(DOWNLOAD)
+                .unwrap_or_else(|| panic!("a badge links elsewhere than {DOWNLOAD}: {b}"))
+                .to_string()
+        })
+        .collect();
+    assert_eq!(
+        linked, names,
+        "the four badges link to the four assets, in --names' order"
+    );
+    // three blocks of three commands: fetch, unpack, `involve version`
+    let blocks = download_blocks();
+    let [linux, mac, windows] = [&names[0], &names[2], &names[3]];
+    assert_eq!(blocks.len(), 3, "Linux, macOS and Windows: {blocks:?}");
+    for (block, asset) in blocks.iter().zip([linux, mac, windows]) {
+        assert_eq!(block.len(), 3, "fetch, unpack, version: {block:?}");
+        assert!(
+            block[0].ends_with(&format!("{DOWNLOAD}{asset}")),
+            "the first command fetches {asset}: {block:?}"
+        );
+        assert!(
+            block[1].contains(asset.as_str()),
+            "the second command unpacks {asset}: {block:?}"
+        );
+        assert!(
+            block[2].ends_with(" version") && block[2].contains("involve"),
+            "the third command is `involve version`: {block:?}"
+        );
+    }
+    assert!(
+        section.contains("(docs/install.md)"),
+        "README's Download section links to docs/install.md"
+    );
+    // the page's listing of the folder is the release's rule
+    let listing = install
+        .split("```\n")
+        .find(|b| b.starts_with("involve-<version>/\n"))
+        .expect("docs/install.md lists the folder in a block starting `involve-<version>/`");
+    let mut entries: Vec<&str> = listing
+        .lines()
+        .skip(1)
+        .filter(|l| l.starts_with("  ") && !l.starts_with("   "))
+        .filter_map(|l| l.split_whitespace().next())
+        .map(|e| e.trim_end_matches('/'))
+        .collect();
+    entries.sort_unstable();
+    assert_eq!(
+        entries, RELEASE_ROOT,
+        "docs/install.md's listing of the folder and the release's rule differ"
+    );
+}
+
+#[test]
+fn the_download_scan_finds_what_it_looks_for() {
+    let names = asset_names(
+        "fetch involve-linux-x86_64.tar.gz. Then involve-<version>/ and involve-*/involve, \
+         `involve-windows-x86_64.zip`, involve-v2 and owls-on-wires/involve/x.",
+    );
+    assert_eq!(
+        names.into_iter().collect::<Vec<_>>(),
+        ["involve-linux-x86_64.tar.gz", "involve-windows-x86_64.zip"]
+    );
+    assert_eq!(
+        version_numbers("v2.0.0, x86_64, 1.2, 10.20.30.4"),
+        ["2.0.0", "10.20.30"]
+    );
+    assert_eq!(version_numbers("2ea44f x86__64 2013"), Vec::<String>::new());
 }
 
 // ---------------------------------------------------------------------------

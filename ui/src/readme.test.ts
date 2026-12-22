@@ -64,6 +64,16 @@ describe("the READMEs' user-facing words", () => {
     expect(citations(text)).toEqual([]);
     expect(text).not.toMatch(/tests\/smoke|crates\//);
   });
+  it("docs/install.md and README.md's Download section cite nothing of the record", () => {
+    // rung AN.15c: the page a maker installs from, and the README's part
+    // that sends them there (their asset names are docs.rs's to hold)
+    expect(citations(fs.readFileSync(path.join(REPO, "docs", "install.md"), "utf8"))).toEqual([]);
+    const readme = fs.readFileSync(path.join(REPO, "README.md"), "utf8");
+    const at = readme.indexOf("\n## Download\n");
+    expect(at, "README.md has its Download section").toBeGreaterThan(0);
+    const end = readme.indexOf("\n## ", at + 1);
+    expect(citations(readme.slice(at, end))).toEqual([]);
+  });
   it("finds what it looks for", () => {
     expect(citations("rung M.1; the audit's F-1 (round 5), ground rule 1, U-2's fit")).toHaveLength(5);
     expect(citations("since M.2, outside the column")).toHaveLength(1);
