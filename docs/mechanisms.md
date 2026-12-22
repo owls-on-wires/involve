@@ -9,8 +9,8 @@ capability would add; Involve refuses that scene by naming the field,
 and the row says which capability it waits for. A row turns to "runs"
 in the release that adds its capability.
 
-The cases that run ship with each release in the examples asset, as
-`examples/cases/<case>.iscene`; `involve run` gives its run in seconds
+The cases that run ship with each release in the release folder's
+`examples/`, as `examples/cases/<case>.iscene`; `involve run` gives its run in seconds
 (`examples.md` gives the flags each case runs with), and `involve view`
 opens it. A case that waits is not shipped.
 

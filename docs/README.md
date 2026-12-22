@@ -60,5 +60,6 @@ for the viewer's server reads `protocol.md`.
   runs it and asserts from its outputs the numbers the page states.
 - The folder holds pages, the scene format's JSON Schema
   (`scene.schema.json`, whose generator's line is its `$comment`) and
-  examples, and nothing else; the release's tarball is the folder, file
-  for file (a test holds it).
+  examples, and nothing else; the release's archive holds it as
+  `involve-<version>/docs/`, file for file, beside the binary and the
+  examples (a test holds it).
