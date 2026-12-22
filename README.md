@@ -357,6 +357,7 @@ an agent that needs the whole picture:
 | [CHANGELOG.md](CHANGELOG.md) | every release, newest first; each section is that release's notes |
 | [ISSUES.md](ISSUES.md) | what a bug report and a feature request hold, the labels, and what happens after one is filed |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | that pull requests are not accepted, and where a report goes instead |
+| [SECURITY.md](SECURITY.md) | where a security fault is reported, what the report holds and what counts as one |
 | [LICENSE](LICENSE), [NOTICE](NOTICE) | Apache License 2.0 |
 
 ## Feedback
