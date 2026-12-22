@@ -222,7 +222,7 @@ The design check's thresholds (involve check).  Each key is an object: `value`, 
 | `coaxial` | 1e-06 |  | two directions are parallel, or a point on a line, within this (unit vectors; m) |
 | `wrap_side_margin` | 0.017453292519943295 | rad | a wrap's arc more than this over the turn its neighbours imply is a finding (`wrap_angle`: the cord round the far side, crossing itself; the axis's sign picks the side) |
 | `cord_clearance` | 0.0001 | m | the clearance a cord needs beyond its radius from a part |
-| `touch_tol` | 1e-06 | m | how far inside a cord's radius a centre line passes before it touches, without mesh_deflection |
+| `touch_tol` | 1e-06 | m | the touch tolerance without mesh_deflection, a cord's and two meshes': how far inside a cord's radius a centre line passes before it touches, and how near two bodies' meshes' faces come and still touch rather than interfere (interference) |
 | `bisections` | 48 |  | bisection steps for an interval's end |
 | `join` | 1e-12 |  | two intervals closer than this fraction of a span are one |
 | `stop_rate_none` | 1e-12 | m per m or rad | a stop's gap changing slower than this with its coordinate does not close |

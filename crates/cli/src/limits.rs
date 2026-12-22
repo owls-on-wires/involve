@@ -764,7 +764,7 @@ const DESIGN: &[Constant] = &[
         "touch_tol",
         Value::Float(involve_design::clearance::TOUCH_TOL),
         "m",
-        "how far inside a cord's radius a centre line passes before it touches, without mesh_deflection",
+        "the touch tolerance without mesh_deflection, a cord's and two meshes': how far inside a cord's radius a centre line passes before it touches, and how near two bodies' meshes' faces come and still touch rather than interfere (interference)",
         "crates/design/src/clearance.rs: TOUCH_TOL",
     ),
     c(
