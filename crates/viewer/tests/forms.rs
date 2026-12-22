@@ -282,9 +282,9 @@ fn the_protocol_names_the_parameter() {
     for word in [
         // rung AN.10: `[&sizes=1]` after it; rung AN.11: `[&loads=1]` last
         "[&draw=1][&form=1][&sizes=1][&loads=1]`",
-        "`form=1` (rung AN.9, 2.0.0",
+        "`form=1` (since 2.0.0)",
         "422 naming `form`",
-        "### The springs' forms (`form=1`, rung AN.9)",
+        "### The springs' forms (`form=1`, since 2.0.0)",
     ] {
         assert!(page.contains(word), "{word}");
     }

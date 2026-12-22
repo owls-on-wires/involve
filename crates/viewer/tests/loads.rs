@@ -310,9 +310,9 @@ fn the_protocol_names_the_parameter() {
     let page = read("ui/PROTOCOL.md");
     for word in [
         "[&sizes=1][&loads=1]`",
-        "`loads=1` (since 2.0.0, rung AN.11, 2.0.0",
+        "`loads=1` (since 2.0.0, an addition within protocol 1)",
         "422 naming `loads`",
-        "### The loads (`loads=1`, rung AN.11)",
+        "### The loads (`loads=1`, since 2.0.0)",
     ] {
         assert!(page.contains(word), "{word}");
     }

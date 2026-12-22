@@ -2631,7 +2631,7 @@ const RECORD_WORDS: [&str; 6] = ["rung", "rungs", "batch", "batches", "ruling", 
 /// The pages that still cite the record, each with the rung that scrubs it
 /// and why it waits (rung AO.1).  A page listed here with no hit fails, so
 /// the list empties as those rungs land and never goes stale.
-const PENDING: [(&str, &str); 4] = [
+const PENDING: [(&str, &str); 2] = [
     (
         "docs/scene-format.md",
         "AO.3: generated from the scene crate's field and rule descriptions, scrubbed there",
@@ -2639,14 +2639,6 @@ const PENDING: [(&str, &str); 4] = [
     (
         "docs/scene.schema.json",
         "AO.3: generated from the same descriptions as docs/scene-format.md",
-    ),
-    (
-        "ui/PROTOCOL.md",
-        "AO.2: nine viewer tests quote its lines and follow them in the same change",
-    ),
-    (
-        "docs/protocol.md",
-        "AO.2: ui/PROTOCOL.md's copy, regenerated when it is scrubbed",
     ),
 ];
 

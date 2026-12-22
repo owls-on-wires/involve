@@ -489,10 +489,10 @@ fn the_protocol_names_the_parameter() {
     let page = std::fs::read_to_string(repo().join("ui/PROTOCOL.md")).unwrap();
     for word in [
         "[&forces=1][&stops=1]",
-        "`stops=1` (rung AH.1, 1.23.0",
+        "`stops=1` (since 1.23.0)",
         "a scene with none answers `stops: []`",
         "422 naming `stops`",
-        "### The stops (`/api/nodes?stops=1`, rung AH.1)",
+        "### The stops (`/api/nodes?stops=1`, since 1.23.0)",
         "face_a,",
         "radius_in",
         "radius_out",

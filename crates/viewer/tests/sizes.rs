@@ -349,9 +349,9 @@ fn the_protocol_names_the_parameter() {
     for word in [
         // rung AN.11: `[&loads=1]` after it
         "[&draw=1][&form=1][&sizes=1][&loads=1]`",
-        "`sizes=1` (since 2.0.0, rung AN.10, 2.0.0",
+        "`sizes=1` (since 2.0.0, an addition within protocol 1)",
         "422 naming `sizes`",
-        "### The sizes from the scene (`sizes=1`, rung AN.10)",
+        "### The sizes from the scene (`sizes=1`, since 2.0.0)",
     ] {
         assert!(page.contains(word), "{word}");
     }

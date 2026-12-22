@@ -452,7 +452,7 @@ fn the_protocol_names_the_parameter() {
             .unwrap();
     for word in [
         "[&laws=1][&reactions=1]",
-        "### The joints' reactions (`/api/turns?reactions=1`, rung AA.6)",
+        "### The joints' reactions (`/api/turns?reactions=1`)",
         "`reaction_force`",
         "`reaction_moment`",
         "`meta.reactions`",

@@ -731,9 +731,9 @@ fn the_protocol_names_the_parameter() {
         // rung AN.8: `[&draw=1]` follows it; rung AN.9: `[&form=1]` after that; rung AN.10:
         // `[&sizes=1]` after that; rung AN.11: `[&loads=1]` last
         "[&stops=1][&display=1][&draw=1][&form=1][&sizes=1][&loads=1]`",
-        "`display=1` (rung AH.4, 1.23.0",
+        "`display=1` (since 1.23.0)",
         "422 naming `display`",
-        "### The display fields (`display=1`, rung AH.4)",
+        "### The display fields (`display=1`, since 1.23.0)",
         "drawn_radius_a",
         "scene_color",
     ] {

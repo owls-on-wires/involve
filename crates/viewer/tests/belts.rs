@@ -649,10 +649,10 @@ fn a_refused_belts_sketch_closes() {
 fn the_protocol_names_the_fields() {
     let page = std::fs::read_to_string(repo().join("ui/PROTOCOL.md")).unwrap();
     for word in [
-        "closed?,                           # true on a closed cord (a belt) only (rung AB.6)",
-        "teeth?,                    # wrap: true on a toothed wrap only (rung AB.6)",
-        "closed?}],                          # true on a closed cord (a belt) only (rung AB.6)",
-        "**A belt** (rung AB.6, 1.18.0;",
+        "closed?,                           # true on a closed cord (a belt) only: below",
+        "teeth?,                    # wrap: true on a toothed wrap only: below",
+        "closed?}],                          # true on a closed cord (a belt) only: below",
+        "**A belt** (since 1.18.0;",
         "`meta.cables[].closed`",
         "cable's `closed` that is not `true` or `false` is refused",
         "`/api/run` refuses a run\nwhose meta and scene disagree on a cable",

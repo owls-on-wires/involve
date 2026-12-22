@@ -270,9 +270,9 @@ fn the_protocol_names_the_parameter() {
     let page = std::fs::read_to_string(repo().join("ui/PROTOCOL.md")).unwrap();
     for word in [
         "[&display=1][&draw=1]",
-        "`draw=1` (rung AN.8, 2.0.0",
+        "`draw=1` (since 2.0.0)",
         "422 naming `draw`",
-        "### The draw switches (`draw=1`, rung AN.8)",
+        "### The draw switches (`draw=1`, since 2.0.0)",
     ] {
         assert!(page.contains(word), "{word}");
     }

@@ -676,7 +676,7 @@ fn the_protocol_names_the_parameter() {
     for word in [
         // the header goes on past it since rung AD.6 (`[&forces=1]`)
         "[&reactions=1][&coords=1]",
-        "### The coordinates (`/api/turns?coords=1`, rung AC.8)",
+        "### The coordinates (`/api/turns?coords=1`)",
         "`meta.coords`",
         "`coords: []`",
         "joints: { dofs: [{body, coord?, driven, drive, rate?}...], stops: [...] }",
