@@ -1,6 +1,6 @@
 [package]
 name = "involve-scene"
-description = "Read and write Involve's scene format, versions 1 to 3 (Involve, phase R)"
+description = "Read and write Involve's scene format, version 19 (2.0); versions 1 to 18 through the legacy reader, for `involve migrate` and old runs (Involve, phase R; rung AN.5)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
