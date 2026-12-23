@@ -1,6 +1,6 @@
 //! What the level T and level 5 tests share (1.0.0: the assertions of the
-//! first engine's ladder, the earlier Python program's, as Rust tests over
-//! the binary's outputs): running `involve run`
+//! first engine's ladder, as Rust tests over the binary's outputs):
+//! running `involve run`
 //! on reference scenes, reading what a run wrote (tendon.npz's arrays and
 //! metadata, events.csv, summary.md's counts), the scenes' fields, and the
 //! few numerical helpers those tests used (`polyfit`, `interp`) - written

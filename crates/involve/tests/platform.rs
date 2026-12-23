@@ -1,8 +1,7 @@
 //! The platforms (1.0.0): a binary run on reference scenes and its
 //! outputs judged by the tolerances 0.2.0 set for the port, the comparison
-//! it made with a tool of the first engine, the earlier Python program, written
-//! here so that every platform's CI job can make it with nothing but this
-//! repository.
+//! it made with a tool of the first engine, written here so that every
+//! platform's CI job can make it with nothing but this repository.
 //!
 //! The binary is this build's, or the one `INVOLVE_PLATFORM_BIN` names
 //! (a release binary, another target's); `INVOLVE_PLATFORM_RUNNER` is put in

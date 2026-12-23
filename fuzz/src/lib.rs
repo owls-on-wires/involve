@@ -393,7 +393,7 @@ pub enum Value {
     Float(f64),
     /// Any integer.
     Int(i64),
-    /// An integer past i64 (a Python int), as digits.
+    /// An integer past i64 (JSON's integers have no bound), as digits.
     Big(u8),
     /// A string.
     Str(String),
@@ -433,8 +433,9 @@ pub struct Mutation {
 }
 
 impl Mutation {
-    /// The edited document's text (as Python's json writes it, NaN and
-    /// Infinity as words) and the seed's file, or None without seeds.
+    /// The edited document's text (as the scene format's writer writes it,
+    /// NaN and Infinity as words) and the seed's file, or None without
+    /// seeds.
     #[must_use]
     pub fn apply(&self) -> Option<(String, PathBuf)> {
         let seeds = seeds();
