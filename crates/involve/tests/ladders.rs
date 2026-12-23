@@ -1,4 +1,4 @@
-//! The ladder harness (goal-v1.4.0's item 4, 1.4.0): cases with known
+//! The ladder harness (1.4.0): cases with known
 //! answers, run by the binary, each case's error held against a tolerance
 //! derived from the method and the step, in tiers the rest of the suite
 //! lacks.  It is what a new capability's cases plug into (springs next).
@@ -80,7 +80,7 @@
 //!   energy and counters to the bit on a hang and a seated stop).
 //!   A rescale in units (mm for m) waits on a scene field for units: the
 //!   format is SI throughout (`docs/scene-format.md`, "Units are SI
-//!   throughout") and goal-v1.4.0's rule 2 forbids a new field this batch.
+//!   throughout") and 1.4.0 added no scene field.
 //! - [`Tier::Energy`] (1.4.0): the case is walked like every run (below) and
 //!   each account its scene lets it derive from the state is held to the
 //!   record at every frame ([`Books`]).  Beside the tiers, every ladder
@@ -105,9 +105,9 @@
 //! term while |D h / C| <= `ORDER_BAND`; F, the floor, is `newton_tol` times
 //! the travel so far plus `FLOOR_ULPS` eps n S plus the cords' strain
 //! rounding (`EA` |e| eps L a segment) plus a held contact's creep (its push
-//! times `newton_tol` gam a step, gam its row's own: [`held_creep`], rung
-//! 1.24.0), for the run at h and twice for the
-//! run at h / 2; K is a stop's catch, at each engagement the kinetic energy
+//! times `newton_tol` gam a step, gam its row's own: [`held_creep`],
+//! 1.24.0), for the run at h and twice for the run at h / 2; K is a stop's
+//! catch, at each engagement the kinetic energy
 //! of the bodies the stop's push reaches the frame before plus the work
 //! gravity and the loads did on them over the frame, the sum cut to `in` +
 //! `start` ([`catches`], 1.4.0), for a run named in [`CATCHES`] only, and a
@@ -180,8 +180,8 @@
 //! tolerance is the method's error at the step and the step is varied, so
 //! a case cannot pass by a tolerance loosened until backward Euler's
 //! damping fits.  The capstan's derivation is `level_t.rs`'s
-//! (`capstan_expect`, `tangent_turn`, copied: that file is not this rung's
-//! to change), with the wrap's centre and axis taken into the world by the
+//! (`capstan_expect`, `tangent_turn`, copied, so this file leaves that
+//! one unchanged), with the wrap's centre and axis taken into the world by the
 //! post's position and quaternion (1.4.0), which `level_t.rs`'s scenes,
 //! posts at the origin unturned, never needed.
 //!
@@ -277,8 +277,8 @@ trait Case: Sync {
     fn dissipations(&self) -> &'static [&'static str] {
         &["node", "damp", "slide"]
     }
-    /// A convergence case whose every answer the step does not move (rung
-    /// 1.10.0, the bunch): every body fixed or driven and its free coordinates
+    /// A convergence case whose every answer the step does not move (1.10.0,
+    /// the bunch): every body fixed or driven and its free coordinates
     /// massless (a runner's), so backward Euler meets each friction lock and
     /// each static balance exactly at any step and err(h) / err(h/2) would be
     /// a ratio of roundings.  The tier holds such a case's quantities at h,
@@ -290,11 +290,10 @@ trait Case: Sync {
     /// Whether the quantity named `quantity` (a row of [`Case::derive`]) is
     /// step-free (1.13.0): the case's [`Case::step_free`] for
     /// every quantity, but where one case holds a step-free answer beside a
-    /// first-order one, as the crank-slider does under the owner's ruling 5
-    /// (a) of goal-v1.13.0 (its slider's place exact at every step end, the
-    /// loop closed there to the solve's tolerance; its pin's reaction a
-    /// backward difference of those places, first order: 1.13.0-derive's
-    /// section 6 and finding F1').
+    /// first-order one, as the crank-slider does (decided in 1.13.0: its
+    /// slider's place exact at every step end, the loop closed there to the
+    /// solve's tolerance; its pin's reaction a backward difference of those
+    /// places, first order), which a flag for the whole case cannot say.
     fn step_free_quantity(&self, _quantity: &str) -> bool {
         self.step_free()
     }
@@ -336,27 +335,26 @@ const CASES: &[&dyn Case] = &[
     &FrictionHandover,
     &ChainCatch,
     &HandoverCorner,
-    // 1.9.0: the twisted segment's four, committed red; 1.9.0 runs them
+    // 1.9.0: the twisted segment's four, committed red, then run
     &TwistStatics,
     &TwistStroke,
     &TwistActuator,
     &TwistSwing,
-    // 1.10.0: the runner's three, committed red and not on RED (the rung's pass line:
-    // every_ladder_case_holds failed on them until the reader and the model read them); out of the
-    // energy walk until they ran (1.10.0's REFUSED, emptied at 1.10.0 and removed at 1.11.0)
+    // 1.10.0: the runner's three, committed red and not on RED (every_ladder_case_holds was to
+    // fail on them until the reader and the model read them); out of the energy walk until they
+    // ran (on a REFUSED list, emptied later in 1.10.0 and removed in 1.11.0)
     &SleeveFriction,
     &SleeveBunch,
     &SleeveStrings,
-    // 1.11.0: the maker's mechanisms that run today (1.11.0's catalogue, rows 1, 2, 3, 36
-    // and 41)
+    // 1.11.0: the five of the maker's catalogue of mechanisms that ran then
     &DrawerSlide,
     &WinchStall,
     &CounterweightLid,
     &PendulumDrag,
     &GimbalAngles,
-    // 1.11.0: the coupling's four, on RED (1.11.0's rows 13 to 16); 1.12.0:
-    // renamed into goal-v1.12.0's fields and tiers (the rack, the backlash, the hoist, the worm),
-    // and three added (the arm, the back-drive, the train), all seven on RED
+    // 1.11.0: the coupling's four, on RED; 1.12.0: renamed into the coupling's fields and tiers
+    // (the rack, the backlash, the hoist, the worm), and three added (the arm, the back-drive,
+    // the train), all seven on RED
     &CouplingRack,
     &CouplingBacklash,
     &CouplingArm,
@@ -364,26 +362,26 @@ const CASES: &[&dyn Case] = &[
     &CouplingWorm,
     &CouplingBackdrive,
     &CouplingTrain,
-    // 1.11.0: the closed loop's five, on RED (1.11.0's rows 17 to 21); 1.13.0:
-    // rewritten into goal-v1.13.0's fields and 1.13.0's tiers, still on RED
+    // 1.11.0: the closed loop's five, on RED; 1.13.0: rewritten into the loop's fields and
+    // tiers, still on RED
     &FourBar,
     &CrankSlider,
     &Parallelogram,
     &ScissorLift,
     &ToggleClamp,
-    // 1.11.0: the screw joint's two and the torsion spring's two, on RED (1.11.0's rows 22
-    // to 25); 1.14.0: rewritten into goal-v1.14.0's fields on 1.14.0's derivation (the
-    // screw's two renamed screw_lift and screw_lock) and the lid's swing added, all five on RED;
-    // 1.14.0 turned the screw's two green, 1.14.0 the torsion spring's three
+    // 1.11.0: the screw joint's two and the torsion spring's two, on RED; 1.14.0: rewritten
+    // into the joints' fields and derivations (the screw's two renamed screw_lift and
+    // screw_lock) and the lid's swing added, all five on RED; later in 1.14.0 the screw's two
+    // turned green, then the torsion spring's three
     &ScrewLift,
     &ScrewLock,
     &TorsionLid,
     &LivingHinge,
     &TorsionSwing,
-    // 1.11.0: contact between patches' five, on RED (1.11.0's rows 26 to 30), the snap-fit
-    // waiting for the torsion spring's `flexure` too; 1.15.0: renamed contact_* and
-    // rewritten into goal-v1.15.0's fields on 1.15.0's derivation (the lever's split into its hold and
-    // its drag, six), the snap-fit's beam 1.14.0's joint spring, all six on RED
+    // 1.11.0: contact between patches' five, on RED, the snap-fit waiting for the torsion
+    // spring's `flexure` too; 1.15.0: renamed contact_* and rewritten into the contacts' fields
+    // and derivation (the lever's split into its hold and its drag, six), the snap-fit's beam
+    // 1.14.0's joint spring, all six on RED
     &ContactLeverHold,
     // 1.24.0: GitHub #28's dog clutch's catch, its contact row coarser than
     // newton_tol over its own gam
@@ -395,24 +393,24 @@ const CASES: &[&dyn Case] = &[
     &ContactLatch,
     &ContactDetent,
     &ContactSnap,
-    // 1.11.0: a law between two coordinates' four and the belt's two, on RED (1.11.0's rows
-    // 31 to 34, 38 and 39); 1.16.0: the law's four rewritten into goal-v1.16.0's fields
-    // on 1.16.0's derivation and the wedge added, all five on RED
+    // 1.11.0: a law between two coordinates' four and the belt's two, on RED; 1.16.0: the
+    // law's four rewritten into the law's fields and derivation and the wedge added, all five on
+    // RED
     &CamLift,
     &CamLiftoff,
     &RatchetHold,
     // 1.16.0: an escapement-like catch, a pallet lifted to let its wheel go one tooth a lift
     &EscapementCatch,
     // 1.21.0: issue 0003's escapement, its pallet still coming down at the strike, on
-    // RED (the owner's ruling (a): it runs and reads, and misses its turn) until the strike holds
+    // RED (decided in 1.21.0: it runs and reads, and misses its turn) until the strike holds
     &EscapementStrike,
     // 1.27.0: issue 0006, the escapement held at a step under its law row's crossover
     &LawFineStep,
     &RatchetClicks("ratchet_clicks"),
     // 1.16.0: the clicks again at a tenth of the output rate, counted at the step
     &RatchetClicks("ratchet_clicks_tenth"),
-    // 1.16.0, attempt 2: the clicks again with friction at the pawl's tip (the first verify's
-    // defect 1: a law with friction on a hinge-hinge ratchet stopped at its first landing)
+    // 1.16.0: the clicks again with friction at the pawl's tip (a fault found in 1.16.0: a law
+    // with friction on a hinge-hinge ratchet stopped at its first landing)
     &RatchetClicks("ratchet_clicks_mu"),
     &LawWedge("law_wedge"),
     // 1.16.0: the wedge without friction, law_wedge's mu = 0 quantity
@@ -421,22 +419,20 @@ const CASES: &[&dyn Case] = &[
     &LawWedgeLock,
     &BeltRatio,
     &BeltSlip,
-    // 1.18.0: goal-v1.18.0's third belt case, the tensioner's slip torque
-    // (1.18.0-derive's section 6.3), on RED with the two above
+    // 1.18.0: the third belt case, the tensioner's slip torque, on RED with the two above
     &BeltTensioner,
     // 1.11.0: joint reactions' two (the chain running, its read waiting for
     // reaction_force; the pin's friction refused), a joint of more than one axis' two and a force
-    // law's two, on RED (1.11.0's rows 35, 37, 40, 42, 43 and 44)
+    // law's two, on RED
     &ChainReactions,
     &PinFriction,
-    // 1.17.0: goal-v1.17.0's pendulum on a chained pin and the world-joint bodies'
-    // reactions, on RED (1.17.0-derive's section 6.2, the batch's item 4's third case)
+    // 1.17.0: the pendulum on a chained pin and, a third case beside the chain's two, the
+    // world-joint bodies' reactions against the force balance, on RED
     &ChainPendulum,
     &WorldReactions,
     &ConicalPendulum,
     &FreeDrop,
-    // 1.19.0: goal-v1.19.0's item 3's gimbal on one universal joint and its dropped
-    // part, on RED with the two above (1.19.0-derive's sections 8.2 and 8.3)
+    // 1.19.0: the gimbal on one universal joint and its dropped part, on RED with the two above
     &Gimbal,
     &DroppedPart,
     // 1.19.0: the ladder's first cylindrical joint, a spun shaft settling as static_incline's
@@ -444,36 +440,36 @@ const CASES: &[&dyn Case] = &[
     &SpunShaft,
     &MagnetLatch,
     &DamperTerminal,
-    // 1.20.0: goal-v1.20.0's third force law's case, a part dropped onto a bumper
-    // (the owner's ruling 9; 1.20.0-derive's section 4.3), on RED with the two above
+    // 1.20.0: the third force law's case, a part dropped onto a bumper, on RED with the two
+    // above
     &BumperSettle,
-    // 1.21.1: four of 1.21.0's issue reports, each its exhibit's scene, on RED (the
-    // owner's ruling (a) of 1.21.0: each runs and misses its number) until its fix holds it
+    // 1.21.1: four of 1.21.0's issue reports, each its exhibit's scene, on RED (decided in
+    // 1.21.0: each runs and misses its number) until its fix holds it
     &BeltHoldSlip,
     &DriveDrag,
     &CouplingCatchLoss,
     &FourBarDrag,
     // 1.23.1: #27's minimal pair (triage 0031), a contact's push in the friction bound
-    // of a world slide and of a thread, on RED until the bounds read the contact (the same rung)
+    // of a world slide and of a thread, on RED until the bounds read the contact (1.23.1 too)
     &ContactSlidePress,
     &ContactScrewPush,
-    // 1.24.0: the regularized fallback's cases, bin (c) of 1.24.0's derivation (#21's
+    // 1.24.0: the regularized fallback's cases, the stops with no rigid answer (#21's
     // cup, #19's jam) and #22's dead point, each its exhibit's minimal scene, committed red (the
     // step does not converge on 1.23.1's solver; the jam on the fallback's first form too, which
     // opened the law's friction at a crest) and green with the fallback in the step
     &SoftCup,
     &DeadPointRub,
     &SoftJam,
-    // 1.24.0: bin (a) of 1.24.0's derivation, each its exhibit's minimal scene (#17's
-    // idle gears at their bands' edges, #25's law held at gap 0 beside a pin laid open), committed
-    // red (on 1.24.0's solver before 1.24.0 the gears' step halves and regularizes, the law's
-    // stops) and green with each row's gam in its own units
+    // 1.24.0: the stops of a tolerance not in its row's units, each its exhibit's minimal scene
+    // (#17's idle gears at their bands' edges, #25's law held at gap 0 beside a pin laid open),
+    // committed red (on the solver before this fix the gears' step halves and regularizes, the
+    // law's stops) and green with each row's gam in its own units
     &CouplingIdleBand,
     &LawPinLay,
-    // 1.24.0: bin (b) of 1.24.0's derivation, the determined-row rule's: #20's head
-    // held by a contact with a drag behind a coupling, #15's lever held by its stop and its
-    // latch (#22's dead point is `dead_point_rub`, above), each red on 1.24.0's step before 1.24.0
-    // (the fallback regularizes #20's, #15's latch holds a least-norm share) and green with it
+    // 1.24.0: the stops of redundant rows, the determined-row rule's: #20's head held by a
+    // contact with a drag behind a coupling, #15's lever held by its stop and its latch (#22's
+    // dead point is `dead_point_rub`, above), each red on the step before the rule (the
+    // fallback regularizes #20's, #15's latch holds a least-norm share) and green with it
     &ContactDragHeld,
     &ContactLatchTrip,
     // 1.27.0: GitHub #34's sear held at a fine step, the determined row's rest band
@@ -489,14 +485,14 @@ const CASES: &[&dyn Case] = &[
     &ScrewContactHeavy,
     // 1.27.0: GitHub #37's gripper, a pad at its bound with its peer stuck
     &DeterminedPairAtBound,
-    // 1.24.0, attempt 3: #14's Coulomb side, the wheel's train braked to rest at the scene's
-    // newton_tol 1e-12, red on 1.24.0's step before 1.24.0 (c9cdd580: 27 steps regularized, the
-    // hold's split least-norm) and at the rule's first two attempts (0a4b1cde: 4), green with
-    // the brake's tangent kept before the drags (f9fd7937: none)
+    // 1.24.0: #14's Coulomb side, the wheel's train braked to rest at the scene's newton_tol
+    // 1e-12, red on the step before the determined-row rule (c9cdd580: 27 steps regularized, the
+    // hold's split least-norm) and on the rule's first two forms (0a4b1cde: 4), green with the
+    // brake's tangent kept before the drags (f9fd7937: none)
     &CouplingBrakeRest,
     // 1.24.0: bin (b)'s coplanar family, each its exhibit's minimal scene (#23's tote
     // on four pads under a tilting table, #29's can handed from a shelf to a coplanar plate),
-    // red on 1.24.0's step before 1.24.0 (each stops: a pad's or the trap's normal row) and green
+    // red on the step before the patch (each stops: a pad's or the trap's normal row) and green
     // with coplanar parallel-normal contacts on one pair solved as one patch
     &ContactCoplanarFour,
     &ContactCoplanarHandover,
@@ -505,46 +501,46 @@ const CASES: &[&dyn Case] = &[
     // back border, the trap's row closing by grazing on the shelf's loaded line) and green with
     // the handover on any pair, the leaving face released as the arriving one engages
     &ContactHandoverHinged,
-    // 1.24.0, attempt 2: the patch's friction by its members' own boxes (the verifier's two
-    // probes of attempt 1, written fresh), red on attempt 1's step (the tote turns freely under a
+    // 1.24.0: the patch's friction by its members' own boxes (two probes of the patch's first
+    // form, written fresh), red on that form's step (the tote turns freely under a
     // couple below its pads' friction torque; the low-mu pads carry twice their bound) and green
     // with the twist and the split by the members' bounds
     &ContactCoplanarTwist,
     &ContactCoplanarMixedMu,
-    // 1.24.0, attempt 3: the members' boxes each along its own frame's tangents (the
-    // verifier's probe A of attempt 2, written fresh), red on attempt 2's step (a pad 25 % past
+    // 1.24.0: the members' boxes each along its own frame's tangents (a probe of the patch's
+    // second form, written fresh), red on that form's step (a pad 25 % past
     // its own box) and green with each member's box read in its own frame
     &ContactCoplanarFrames,
     // 1.24.0: a loaded point carried past its face's border (GitHub #18's minimal scene,
-    // exhibit 0022, written fresh), red on 1.24.0's step before 1.24.0 (the step does not
+    // exhibit 0022, written fresh), red on the step before the split (the step does not
     // converge at the crossing) and green with the step split there and the point let go
     &ContactBorderDrop,
-    // 1.27.0: the laws' hold and gap rules, item 1's second (#33's law closed under a
-    // steady load, triage 0038), its exhibit's minimal scene, on RED (held by its miss) until rung
-    // 1.27.0 holds it
+    // 1.27.0: the laws' hold and gap rules, their second fault (#33's law closed under a
+    // steady load, triage 0038), its exhibit's minimal scene, on RED (held by its miss) until a
+    // later fix in 1.27.0 holds it
     &LawGearSteady,
-    // 1.27.0, attempt 3: item 1's first (#32's pawl re-catching a tooth, triage 0037), its
-    // exhibit's minimal scene, on RED (held by its stop) until 1.27.0 holds it
+    // 1.27.0: the rules' first fault (#32's pawl re-catching a tooth, triage 0037), its
+    // exhibit's minimal scene, on RED (held by its stop) until a later fix in 1.27.0 holds it
     &LawPawlRecatch,
-    // 1.27.0: item 1's third (#38's lock held still, triage 0043), its exhibit's
+    // 1.27.0: the rules' third fault (#38's lock held still, triage 0043), its exhibit's
     // minimal scene at its step and at half of it, red on 1.26.0 (a step regularized as the
     // block's gap drifted past GAP_HOLD; at half the step a law_open and a law_close on the
     // loaded pin) and green with a seated gap held at the band's edge and law_open's reach the
     // band plus the step's
     &LawSeatedDrift,
     &LawOpenReachHalved,
-    // 1.27.0: item 4 (#10's worm turntable, triage 0014), its full scene re-cut to
+    // 1.27.0: a lossy coupling under a drag (#10's worm turntable, triage 0014), re-cut to
     // stop on 1.26.0 (its meshes and magnet dropped, 0.3 s), on RED held by its stop on the
     // coupling loss row of `worm`
     &CouplingLossyDragReversal,
-    // 2.0.0 (2.0.0's item 3): a scene with no cord, red on 1.27.0 (its reader refused an
+    // 2.0.0: a scene with no cord, red on 1.27.0 (its reader refused an
     // empty or absent `tendons.cables`, "a tendons section with at least one cable") and green
     // with the reader taking none
     &CordlessDrivenArm,
     &CordlessSpringPendulum,
 ];
 
-// -- each row's tolerance in its own units (1.24.0's item 8, bin (a)) -----------------------
+// -- each row's tolerance in its own units (1.24.0) -----------------------------------------
 
 /// GitHub #17's minimal scene (triage 0021, its meshes dropped; their masses and inertias are
 /// the scene's): a motor on `MotorShaft` (stall 0.008 N m, no-load 30 rad/s, its duty ramped to
@@ -554,7 +550,7 @@ const CASES: &[&dyn Case] = &[
 /// still, which no row of the gears touches.  Until 1.23.1 every row's gam was `h^2 / max(m)`
 /// over every coordinate, the shifter's kg against the gears' 2e-7 to 8.5e-7 kg m^2, so each
 /// band's seated row was some 17,000 times stiffer than its gears make it, and the step halved
-/// to float64's floor (1.23.1 stopped at 0.145240 s; 1.24.0's fallback before 1.24.0 finished it
+/// to float64's floor (1.23.1 stopped at 0.145240 s; 1.24.0's fallback before this fix finished it
 /// with 4394 halved steps and 58 regularized).  Derived, at the scene's step h:
 ///
 /// - **each band's edge**: the largest `|coupling_d|` over the run is `backlash / 2`, a seated
@@ -699,7 +695,7 @@ impl Case for LawPinLay {
     }
 }
 
-// -- a row whose rate the other active rows fix (1.24.0's item 8, bin (b)) ----------------------
+// -- a row whose rate the other active rows fix (1.24.0) -------------------------------------
 
 /// A body point's moment about a hinge `name` (its axis through its origin, as laid) of a world
 /// force `f` at the body's local point `p`.
@@ -709,7 +705,7 @@ fn moment_at(scene: &Json, name: &str, p: [f64; 3], f: [f64; 3]) -> f64 {
     dot(cross(r, f), axis_of(scene, name))
 }
 
-/// GitHub #20's minimal scene (1.24.0; triage 0024, 1.24.0's bin (b): a closed contact's
+/// GitHub #20's minimal scene (1.24.0; triage 0024, a stop of redundant rows: a closed contact's
 /// normal and a drag's stick row fixing one rate), its meshes left out (`--no-check`), run to
 /// 0.5 s at 1000 frames a second: the `Head`, a free hinge about z with a damper, turned by a
 /// constant load of 1 N along y at a point 0.08 m out, presses its arm's point `stubA` on a face
@@ -718,8 +714,8 @@ fn moment_at(scene: &Json, name: &str, p: [f64; 3], f: [f64; 3]) -> f64 {
 /// `counter` (ratio 0.5), carries a drag of 0.0005 N m.  The closed normal fixes the head's one
 /// rate and the coupling the counter's with it, so the drag's stick row (and the contact's
 /// tangent) repeated that rate: on 1.23.1 the step stopped at 0.4 s, the first instant the face
-/// moved, and on 1.24.0 before 1.24.0 the fallback regularized 10 steps there.  The determined-row
-/// rule gives each such row the slip at its rate's sign, 0 at rest.  Derived:
+/// moved, and on 1.24.0 before the rule the fallback regularized 10 steps there.  The
+/// determined-row rule gives each such row the slip at its rate's sign, 0 at rest.  Derived:
 ///
 /// - **held**: at the hold's end (the blocker's table's second row) the face's push on the
 ///   head balances the load's moment alone, `N = -M / l`, `M = (p_L x F) . a` the load's moment
@@ -813,21 +809,21 @@ impl Case for ContactDragHeld {
     }
 }
 
-/// GitHub #15's minimal scene (1.24.0; triage 0019, 1.24.0's bin (b): a lever held three
+/// GitHub #15's minimal scene (1.24.0; triage 0019, a stop of redundant rows: a lever held three
 /// ways), its meshes left out (`--no-check`), at 500 frames a second: a tape dispenser's
 /// `Blade`, a slide pressed by a spring with a 3 N preload through the contact `latch` (mu
 /// 0.3) onto the shelf of the `Lever`, a hinge a joint spring holds on a frame stop; the
 /// `Hand`, held by its `angle` table, its dog open from the lever's arm (the contact `trip`).
 /// Nothing is meant to move.  The stop and the latch's normal fix the lever's one rate and the
 /// blade's, so the latch's stuck tangent repeated them: on 1.23.1 the step stopped at 0.0885 s,
-/// and on 1.24.0 before 1.24.0 the latch's share of the hold was the least-norm one, 5.4e-4 N
+/// and on 1.24.0 before the rule the latch's share of the hold was the least-norm one, 5.4e-4 N
 /// where nothing asks for friction, with a least-norm direction on the first steps.  The
 /// determined-row rule gives the latch's tangent the slip at its rate's sign, 0 at rest.  (The
 /// exhibit's full scene, the hand drawn out until its dog turns the lever at 0.375 s, stopped
-/// there on 1.24.0's step before 1.24.0 and runs through with the rule at its own step; at half
+/// there on 1.24.0's step before the rule and runs through with the rule at its own step; at half
 /// it the dog's normal, a third row on the lever's one rate beside the stop's and the
-/// latch's, stops it both before the rule and with it: a normal row's redundancy, bin (b)'s
-/// coplanar family, 1.24.0's.)  Derived:
+/// latch's, stops it both before the rule and with it: a normal row's redundancy, the coplanar
+/// family's, 1.24.0's.)  Derived:
 ///
 /// - **held**: at the latch's close and at the run's end, the latch's push on the blade is the
 ///   spring's along the blade's axis u, `N = |P (d . u)| / |n . u|`, P the preload, d the
@@ -1250,7 +1246,7 @@ impl Case for DeterminedPairAtBound {
     }
 }
 
-/// GitHub #14's Coulomb side (1.24.0, attempt 3; triage 0018's `minimal`, 1.24.0's bin (b):
+/// GitHub #14's Coulomb side (1.24.0; triage 0018's `minimal`, a stop of redundant rows:
 /// four friction rows on one rate through two couplings), reduced to the wheel's train and run
 /// at the scene's own `newton_tol`, 1e-12, its meshes left out (`--no-check`), at 1000 frames
 /// a second: the bicycle's `Wheel` (a hinge) drives its `Bike` (a 0.8 kg slide) through the
@@ -1261,13 +1257,13 @@ impl Case for DeterminedPairAtBound {
 /// wheel's tread through the contact `brake` (mu 0.6) from 0.2 s, and a hill's 1 N on the
 /// bike is ramped in once the wheel rests.  The exhibit's chain, crank, hub and freewheel are
 /// left out: the law stays open through the hold, and the train's rows alone carried the
-/// stalls (the 23 regularized steps of the minimal at 1.24.0's first two attempts were all in
+/// stalls (the 23 regularized steps of the minimal under the rule's first two forms were all in
 /// the rest hold, the drags' rows with the brake's tangent).
 ///
 /// At rest the brake's tangent and the three drags each fix the wheel's one rate: the stick
-/// of all four is singular, and on 1.24.0's step before 1.24.0 the split went to least-norm (the
+/// of all four is singular, and on 1.24.0's step before the rule the split went to least-norm (the
 /// brake 0.892 N, the bike's drag 0.103 N) and 27 steps to the regularized fallback (the
-/// binary of c9cdd580 on this scene); at 1.24.0's first two attempts the brake's tangent was
+/// binary of c9cdd580 on this scene); under the rule's first two forms the brake's tangent was
 /// never kept, the bike's drag (0.4 N) was kept and could not hold the hill, and the rule's
 /// choice went round (4 steps regularized, 0a4b1cde's binary).
 /// With the pressed contact's tangent kept before the drags, the brake holds and each drag is
@@ -1440,7 +1436,7 @@ impl Case for CouplingBrakeRest {
     }
 }
 
-// -- coplanar parallel-normal contacts as one patch (1.24.0's item 8, bin (b)) ----------------
+// -- coplanar parallel-normal contacts as one patch (1.24.0) ---------------------------------
 
 /// The least-norm split of a patch's load over its members (1.24.0): `N` at the load's
 /// centre `c`, over member points `p` in the patch's plane (normal `n`): the shares `l`
@@ -1501,14 +1497,14 @@ fn least_norm_shares(p: &[[f64; 3]], n: [f64; 3], c: [f64; 3], load: f64) -> Vec
         .collect()
 }
 
-/// GitHub #23's minimal scene (1.24.0; triage 0027, 1.24.0's bin (b): four normal rows on the
-/// three directions a plane holds), its meshes left out (`--no-check`), at 500 frames a
+/// GitHub #23's minimal scene (1.24.0; triage 0027, a stop of redundant rows: four normal rows
+/// on the three directions a plane holds), its meshes left out (`--no-check`), at 500 frames a
 /// second: a `Tote` (a free 0.4 kg box) seated on four coplanar pads (`tote_c1` to `tote_c4`,
 /// each a 4 mm face at a corner of its base, mu 0.25) on the `deck` of a `Tray`, a hinge whose
 /// `angle` table holds it level to 0.3 s and then tilts it by two rows of rising rate
 /// (0.0123 rad/s, then 0.0369 rad/s from 0.35 s) to its last row, 0.00246 rad at 0.4 s, held
-/// after.  On 1.23.1 and on 1.24.0's step before 1.24.0 the run stopped at 0.350303 s, a third of
-/// a millisecond past the rate's step: the least-norm split of the four rows sent a pad's
+/// after.  On 1.23.1 and on 1.24.0's step before the patch the run stopped at 0.350303 s, a
+/// third of a millisecond past the rate's step: the least-norm split of the four rows sent a pad's
 /// share through zero, its branch flipped and Newton cycled (both attempts, the rigid and the
 /// regularized, named a pad's normal row).  Solved as one patch, the four pads are one normal
 /// row and two tilts at the load's centre, their split the least-norm one written as rows.
@@ -1641,7 +1637,7 @@ impl Case for ContactCoplanarFour {
     }
 }
 
-/// GitHub #29's minimal scene (1.24.0; triage 0033, 1.24.0's bin (b): two parallel-normal
+/// GitHub #29's minimal scene (1.24.0; triage 0033, a stop of redundant rows: two parallel-normal
 /// contacts on one line), its meshes left out (`--no-check`), at 1000 frames a second: a
 /// `Can` (a free 0.0598 kg solid cylinder, its `band` of radius 16 mm) rolls from rest down
 /// the `shelf`, a face of the fixed `Frame` whose slope's sine is 0.149, onto the `plate`, a
@@ -1650,7 +1646,7 @@ impl Case for ContactCoplanarFour {
 /// plate's far end (0.4096 s): rounding that border's corner as it falls off is a lone
 /// contact's border, the borders family's (1.24.0's), whose halved steps the contacts' record
 /// books at the clock step's end where the step books each half.  On 1.23.1 the run stopped at 0.143010 s
-/// as the band reached the plate's back border, and on 1.24.0's step before 1.24.0 at 0.162613
+/// as the band reached the plate's back border, and on 1.24.0's step before the patch at 0.162613
 /// s, past the shelf's front border: over the overlap both rows are one row (one point, one
 /// normal), the shelf carried the whole load and the trap none, and handing it over as the
 /// shelf's border was rounded stalled Newton (both attempts named the trap's row).  Solved as
@@ -1826,8 +1822,8 @@ impl Case for ContactCoplanarHandover {
 /// overlaps it by 2 mm; contacts `shelf` and `trap`, mu 0.3 each; a cord `tie` between `Frame`
 /// and a fixed `Post` for the tendon mode.  The run is cut at 0.2 s, before the can's moment
 /// on the plate lifts the trap off its seat (0.315 s, the magnet's release): a part on a door
-/// that swings open is not the handover.  On the base (1.26.0's step and the batch's rungs
-/// before 1.27.0) the run stopped at 0.110766 s, the band's line 1.07 micrometres short of the
+/// that swings open is not the handover.  On the base (1.26.0's step and 1.27.0's
+/// before this fix) the run stopped at 0.110766 s, the band's line 1.07 micrometres short of the
 /// plate's back border, the trap's row closing by grazing on the shelf's loaded line (the
 /// full scene's stop at 1.835891 s, the same border), as 1.24.0's handover took faces on one body
 /// pair only.  1.27.0: the handover on any pair, the leaving face's rows released as the
@@ -2039,8 +2035,8 @@ impl Plate {
 /// `the_handover_rule_warns_where_the_ladder_case_stops_and_not_where_it_runs`, the same
 /// variants).
 ///
-/// And the older limit this bound leans on (1.26.0's too, 1.27.0's attempt 1's verifier's
-/// question 2), held so the page's sentence on it stays true: the band carried past the
+/// And the older limit this bound leans on (1.26.0's too, a question asked of this fix's
+/// first form in 1.27.0), held so the page's sentence on it stays true: the band carried past the
 /// shelf's border with nothing coplanar under it stops at the shelf's corner, within a step of
 /// the crossing (the plate lowered by ten `solver.stop_past`, and the trap's contact taken
 /// out), and the plate raised by ten `solver.stop_past` is a step the band strikes before the
@@ -2207,7 +2203,7 @@ fn table_at(rows: &[Json], t: f64) -> [f64; 3] {
     pick(r.len() - 1)
 }
 
-/// A tote seated on four coplanar pads of one body's face (1.24.0's attempt 2): the deck's
+/// A tote seated on four coplanar pads of one body's face (1.24.0): the deck's
 /// normal, the pads' points and the tote's centre of mass at the lay, each pad's frame (its
 /// guide's `u` made normal to the deck's normal, then the normal across it), its mu, and the
 /// load's split at the centre of mass's foot ([`least_norm_shares`]).
@@ -2270,12 +2266,12 @@ impl Pads {
     }
 }
 
-/// The twist about a patch's normal (1.24.0's attempt 2; the verifier's probe of attempt
-/// 1, written fresh): #23's tote on its four pads (mu 0.25) on the fixed `deck` of `Frame`,
+/// The twist about a patch's normal (1.24.0; a probe of the patch's first form, written
+/// fresh): #23's tote on its four pads (mu 0.25) on the fixed `deck` of `Frame`,
 /// level, turned by a world couple (`loads`, two opposite forces at 20 mm either side of its
 /// centre) of 0.008 N m to 0.2 s, then of 0.06 N m from 0.21 s, at 500 frames a second.  On
-/// 1.24.0's step before attempt 2 the patch had no friction about its normal and the tote
-/// turned under the first couple (the verifier's probe: 2.8 rad in 0.5 s), where 1.23.1 held
+/// 1.24.0's first form of the patch it had no friction about its normal and the tote
+/// turned under the first couple (the probe: 2.8 rad in 0.5 s), where 1.23.1 held
 /// it; with the patch's twist it holds, and slides under the second.  Derived from the scene,
 /// each pad's load `N_i` its least-norm share of `m g` ([`least_norm_shares`]), `s_i = mu_i
 /// N_i`, each pad's arm `r_i` from the tote's centre in its own frame:
@@ -2462,14 +2458,14 @@ impl Case for ContactCoplanarTwist {
     }
 }
 
-/// Pads of unequal mu on one patch (1.24.0's attempt 2; the verifier's probe of attempt 1,
-/// written fresh): #23's tote on its four pads, `tote_c1` and `tote_c2` at mu 0.1 and
+/// Pads of unequal mu on one patch (1.24.0; a probe of the patch's first form, written
+/// fresh): #23's tote on its four pads, `tote_c1` and `tote_c2` at mu 0.1 and
 /// `tote_c3` and `tote_c4` at 0.4, on the tray of `contact_coplanar_four` whose `angle` table
 /// tilts it from 0.35 s at 0.1 rad/s to 0.2 rad at 2.3 s and holds it, at 100 frames a
 /// second.  tan 0.2 is under the pads' mean mu, and their boxes hold the tote (the
 /// high-mu pads' forces across the slope taking the moment the low-mu pads leave).  On 1.24.0's
-/// step before attempt 2 the patch split its friction by the pads' loads, so the low-mu pads
-/// carried twice their own bound (the verifier's probe: 1.99 `mu N`); split by the pads'
+/// first form of the patch it split its friction by the pads' loads, so the low-mu pads
+/// carried twice their own bound (the probe: 1.99 `mu N`); split by the pads'
 /// bounds, every pad within its box.  Derived from the scene:
 ///
 /// - **every pad within its own box**: the largest excess over the run of a pad's friction
@@ -2584,10 +2580,10 @@ impl Case for ContactCoplanarMixedMu {
     }
 }
 
-/// Pads whose frames differ on one patch (1.24.0's attempt 3; the verifier's probe A of
-/// attempt 2, written fresh): `contact_coplanar_mixed_mu`'s tote, pads and tray, with
+/// Pads whose frames differ on one patch (1.24.0; a probe of the patch's second form,
+/// written fresh): `contact_coplanar_mixed_mu`'s tote, pads and tray, with
 /// `tote_c1`'s face's `u` turned 45 degrees about its normal (`[1, 1, 0]`), a valid scene
-/// whose pad 1.23.1 bound by its own frame.  On attempt 2's step the patch read every member's
+/// whose pad 1.23.1 bound by its own frame.  On the second form the patch read every member's
 /// box along the lead's tangents, so a pad carried friction past its own `mu N` along its own
 /// (the probe: `tote_c2` at 1.246 of its box); read in each member's own frame (a lead-frame
 /// box of half-width `mu_i lk_i / kappa_i` inside the member's own, `kappa_i` the turn's
@@ -2620,9 +2616,10 @@ impl Case for ContactCoplanarFrames {
 /// toward +x at 30 degrees and its top border lies 10 mm up its slope from the pin's tip;
 /// contact `tip`, mu 0.2.  The tip rides up the face and reaches its border at `t_c`; past it
 /// there is no face, and the pin, let go, falls to its spring's rest.  On 1.23.1 and on 1.24.0's
-/// step before 1.24.0 the run stopped at 0.866026 s, every halving of the crossing's step failing
-/// (released there, the tip's free path curves back under the extent within 7.8e-7 s, 1.5e-8 m
-/// behind the plane, where the face read a penetration; `involve_tendon::solver`'s `border`).
+/// step before the split the run stopped at 0.866026 s, every halving of the crossing's step
+/// failing (released there, the tip's free path curves back under the extent within 7.8e-7 s,
+/// 1.5e-8 m behind the plane, where the face read a penetration; `involve_tendon::solver`'s
+/// `border`).
 /// Derived from the scene, with `n` and `u` the face's normal and slope, `a_p` the pin's axis,
 /// `a_t` the table's and `V` its rate: the tip held on the plane moves along `a_p` at `v_z = V (n .
 /// a_t) / (n . a_p)`, so its point slides over the face at `w = v_z a_p - V a_t` and reaches the
@@ -2838,7 +2835,7 @@ fn regularized_any(out: &Out) -> f64 {
     if out.regularized.is_empty() { 0.0 } else { 1.0 }
 }
 
-/// GitHub #21's minimal scene (1.24.0; triage 0025, bin (c) of 1.24.0's derivation: a free
+/// GitHub #21's minimal scene (1.24.0; triage 0025, a stop with no rigid answer: a free
 /// body on two friction faces of a moving part), its meshes left out (`--no-check`): a free
 /// disc (the trebuchet's projectile, radius R) seated in a right-angle cup on an arm, a hinge
 /// whose axis runs through its frame's origin, against a wall and a floor, both mu 0.5,
@@ -3060,14 +3057,15 @@ impl Case for SoftCup {
     }
 }
 
-/// GitHub #22's minimal scene (1.24.0 as `soft_dead_point`, the fallback's; 1.24.0 as
-/// `dead_point_rub`, the rigid step's: triage 0026, 1.24.0's bin (b), a dead point's stuck
+/// GitHub #22's minimal scene (1.24.0, as `soft_dead_point` the fallback's and as
+/// `dead_point_rub` the rigid step's: triage 0026, a stop of redundant rows, a dead point's stuck
 /// friction row repeating a rate the loop's rows fix), its meshes left out (`--no-check`): a
 /// crank-rocker (a pin `knee` closing the coupler on the rocker) laid at its dead point, the
 /// crank's motor ramped in from rest, and on the rocker an arm, a hinge, whose pad rests by its
 /// weight on a fixed plate through the contact `rub` (mu 0.6).  On 1.23.1 the rigid step stopped
 /// at 0.0027 s ("the step does not converge", its worst row the loop's), the rocker at its dead
-/// point and the pad stuck; on 1.24.0 before 1.24.0 the fallback regularized 57 steps through it.
+/// point and the pad stuck; before the determined-row rule 1.24.0's fallback regularized 57
+/// steps through it.
 /// The pad's tangent rows read the rocker's and the arm's rates, which the loop's rows and the
 /// pad's own normal fix (the crank free on its motor: at the dead point the rocker's rate is
 /// zero whatever the crank's): its stuck row added a third row on two directions.  The
@@ -3198,7 +3196,7 @@ impl Case for DeadPointRub {
     }
 }
 
-/// GitHub #19's minimal scene (1.24.0; triage 0023, bin (c) of 1.24.0's derivation: a holding
+/// GitHub #19's minimal scene (1.24.0; triage 0023, a stop with no rigid answer: a holding
 /// face past the jam angle with the wheel arriving), its table moved down by the exhibit's 1e-5
 /// rad so the pawl is laid seated (`Law::all`'s rule for every law case: the same face, slope
 /// and depth), and run for 0.02 s at 2000 frames a second (the exhibit's 0.05 s at 10000: its
@@ -3210,7 +3208,7 @@ impl Case for DeadPointRub {
 /// light `Pawl` (a hinge) held up against the table by a weak spring, the law's friction mu.
 /// On 1.23.1 the rigid step stopped at 0.000526 s ("the step does not converge", its worst row
 /// the law's): the wheel reaches the crest with speed (30.5 rad/s in the run's frame at 0.0005
-/// s, a frame before its arrival: attempt 2's verifier's read), where the law's two rows both engage
+/// s, a frame before its arrival), where the law's two rows both engage
 /// and its friction row is opened (a third constraint on two coordinates for the box), so
 /// only a pull on the flat's row could keep the pawl from being cammed down, and there is no
 /// rigid answer.  The regularized step keeps the friction on the face's line there (the row
@@ -3221,7 +3219,7 @@ impl Case for DeadPointRub {
 /// columns of the two coordinates there, `e = a_b x (p - o_b)` and `u = a_a x (p - o_a)`, the
 /// face's tangent `t = f' e - u`, so the friction's columns `J_t = (-t^ . u, t^ . e)` and the
 /// normal force per unit multiplier `kappa = |t| / |e x u|` (`involve_tendon::law::slip`'s,
-/// 1.16.0's section 4.3).  The face jams iff the friction can hold the pawl against the face's
+/// 1.16.0).  The face jams iff the friction can hold the pawl against the face's
 /// push, `mu kappa |J_t[b]| > 1` (asserted).  Held at rest on the face alone (the flat's row
 /// open), each coordinate's balance, the load's moment `T_a` about the wheel's axis at the knot
 /// and the spring's `T_b = k (rest - f(knot))` on the pawl:
@@ -3473,7 +3471,7 @@ impl Case for SoftJam {
     }
 }
 
-// -- the laws' hold and gap rules (1.27.0's item 1) ------------------------------------------
+// -- the laws' hold and gap rules (1.27.0) --------------------------------------------------
 
 /// GitHub #32's minimal scene (triage 0037, a seat recliner; its meshes dropped, `--no-check`
 /// as its guides have no mesh): the seat `Back` on a hinge with a drag, a damper and two
@@ -3484,25 +3482,26 @@ impl Case for SoftJam {
 /// 1.23.1 ran it to its end, the lifted pawl's tip riding the tooth's face (the law closing and
 /// opening six times at 8 ms intervals from 0.4278 s); from 1.24.0 it stops at 0.427785 s on
 /// the law row of `ratchet`, residual 10.8, 2.18e9 times its floor, in the rigid step and the
-/// regularized one alike.  1.27.0 bisected the stop to the law row's own gam (de258c65, rung
-/// 1.24.0): with the old global gam the base runs it with 1.23.1's 19 law events.  Derived:
+/// regularized one alike.  1.27.0 bisected the stop to the law row's own gam (de258c65,
+/// 1.24.0's per-row gam): with the old global gam the base runs it with 1.23.1's 19 law
+/// events.  Derived:
 ///
 /// - **to its end**: the run's last frame at the scene's duration (a pawl re-catching a tooth as
 ///   a lever lifts it is the law's ordinary case, `docs/model.md`'s "Laws"; the report's "what
 ///   should happen").
 ///
 /// On `RED` (1.27.0), held by its stop: `involve run` exited 1 with the stop naming the law
-/// row of `ratchet` ([`red_check_at`]).  1.27.0: a law's rows with friction take the heavier
+/// row of `ratchet` ([`red_check_at`]).  A first fix: a law's rows with friction take the heavier
 /// of its two coordinates' masses (the back's 0.1456 kg m^2, not the pawl's 1.8556e-5), and at
 /// its own step the run goes to its end as on 1.23.1 (28001 steps, 1 halved, the law closing and
 /// opening 19 times), and at a quarter of it too; at half its step it stopped at 0.4563 s on the
 /// law friction row of `ratchet` (a grazing re-catch on the tooth's face past its jam, which
-/// 1.23.1 never ran at half its step either), so it stayed on `RED`, held by that stop.  Rung
-/// 1.27.0: at a catch past the jam, where the slip the trial points to is inconsistent (its
-/// friction at the bound turning the row's push on the pawl around: `slip_weff` 6.1e3 - 1.18e5
-/// there), the law's friction row takes its stick branch, the tangential impact the step's
-/// answer is, and the case runs at its step and half of it (and a third, a quarter and an
-/// eighth: the record) and left `RED`.  The re-catches' count 1.23.1 gave is no derived
+/// 1.23.1 never ran at half its step either), so it stayed on `RED`, held by that stop.  A second
+/// fix, in 1.27.0 too: at a catch past the jam, where the slip the trial points to is inconsistent
+/// (its friction at the bound turning the row's push on the pawl around: `slip_weff` 6.1e3 - 1.18e5
+/// there), the law's friction row takes its stick branch, the tangential impact the step's answer
+/// is, and the case runs at its step and half of it (and a third, a quarter and an
+/// eighth, as measured) and left `RED`.  The re-catches' count 1.23.1 gave is no derived
 /// answer and is not held.  Its scene draws the design check's `law ratchet: holding jam` WARN
 /// (its faces' slope past the jam angle at `mu` 0.15), one of the fallback family's.
 struct LawPawlRecatch;
@@ -3527,8 +3526,8 @@ impl Case for LawPawlRecatch {
 }
 
 /// GitHub #10's worm turntable (triage 0014, exhibit 0014's full scene, `scene.json`; GitHub
-/// #41's scene 30, report 0047, is the same file), re-cut by 1.27.0 so that it stops on the
-/// batch's base: its meshes and its magnet detent `detent` dropped, cut to 0.3 s.  A worm `Worm`
+/// #41's scene 30, report 0047, is the same file), re-cut in 1.27.0 so that it stops on that
+/// release's base: its meshes and its magnet detent `detent` dropped, cut to 0.3 s.  A worm `Worm`
 /// (a hinge, 2.92e-8 kg m^2) on a DC motor whose duty rises from 0 at 0.2 s to 0.6 at 0.25 s
 /// turns a table `Table` through the coupling `worm` (ratio 0.04, efficiency 0.3, so
 /// self-locking, backlash 0.006); the table carries a 29.6 g slug `Weight` 35 mm off its axle,
@@ -3544,10 +3543,10 @@ impl Case for LawPawlRecatch {
 ///
 /// On `RED` (1.27.0), held by its stop: `involve run` exits 1 with the stop naming the
 /// coupling loss row of `worm` ([`red_check_at`]'s arm, [`RED_STOPS`]), at its friction's
-/// corner since 1.27.0.  The fix was tried within the rung's three attempts and is not
-/// landed (the rung's record): the self-locking mesh's stuck answer ends at `(c - 1) |ratio|
-/// (G + D)` of motor torque, the drag D one term of it (the rule's split loads the drag along
-/// the slug up to its bound; without a drag the same stop comes at `D = 0`, attempt 2,
+/// corner since 1.27.0.  A fix was tried three ways in 1.27.0 and is not landed: the
+/// self-locking mesh's stuck answer ends at `(c - 1) |ratio| (G + D)` of motor torque, the
+/// drag D one term of it (the rule's split loads the drag along the slug up to its bound;
+/// without a drag the same stop comes at `D = 0`, the second try,
 /// [`a_self_locking_mesh_stops_where_its_bound_ends_the_stuck_answer`]), and the answers left
 /// (the worm slipping on a negative inertia, or the mesh jamming within the step) are a jump
 /// Newton does not make; a start of the step at the jam ran the case to its end only through
@@ -3575,9 +3574,9 @@ impl Case for CouplingLossyDragReversal {
 }
 
 /// GitHub #33's minimal scene (triage 0038, a wringer; its meshes dropped, `--no-check` as its
-/// guides have no mesh), cut to 4.5 s by 1.27.0 (the exhibit's 5.0 s stopped on 1.26.0 at
+/// guides have no mesh), cut to 4.5 s in 1.27.0 (the exhibit's 5.0 s stopped on 1.26.0 at
 /// 4.607100 s, on the law row of `top_gear`, residual 0.0346, 1.21e4 times its floor) and
-/// restored to the exhibit's 5.0 s by 1.27.0 at half the exhibit's output rate (500 frames a
+/// restored to the exhibit's 5.0 s with its fix at half the exhibit's output rate (500 frames a
 /// second: at 1000 its packed run passed `files.rs`'s 2,000,000-byte cap, 2,071,021 bytes; the
 /// law's events are counted at the step, so the rate reads the same answer), its bytes
 /// Involve's: two rollers on
@@ -3589,7 +3588,7 @@ impl Case for CouplingLossyDragReversal {
 /// 1.23.1 closed `top_gear` once, at 2.575 s, and it stayed closed; from 1.24.0 it opens and
 /// closes at sub-millisecond intervals from 3.787 s.  1.27.0 bisected the chatter to the
 /// determined rule keeping the stuck contact `top`'s tangent as a holder of the rate the
-/// closed law also holds (8278ed0a, 1.24.0's part A).  Derived:
+/// closed law also holds (8278ed0a, the rule's first part in 1.24.0).  Derived:
 ///
 /// - **closed under a steady load**: `top_gear`'s law events after its first close, none: a law
 ///   that closed and carries its follower at the rate its leader sets stays closed while the
@@ -3599,10 +3598,10 @@ impl Case for CouplingLossyDragReversal {
 /// - **to its end**: the run's last frame at the scene's duration.
 ///
 /// On `RED` (1.27.0), held by its miss: the run exits 0 and reads, and `top_gear`'s events
-/// after its first close are not none (408 on 1.26.0: 204 opens and 204 closes), until rung
-/// 1.27.0 holds the law closed and restores the exhibit's duration.
+/// after its first close are not none (408 on 1.26.0: 204 opens and 204 closes), until the
+/// fix holds the law closed and restores the exhibit's duration.
 ///
-/// 1.27.0: the chatter was the determined rule's order.  Once the load fell under the
+/// The fix (1.27.0): the chatter was the determined rule's order.  Once the load fell under the
 /// bottom roller's bound, the bottom's stuck tangent was kept first (the contacts in the model's
 /// order), the top's was determined, at rest and at force 0, the law carried nothing, and a
 /// closed law at zero load was decided by its gap's roundoff.  A closed law's follower's stuck
@@ -3612,8 +3611,8 @@ impl Case for CouplingLossyDragReversal {
 /// a second time by the stuck tangents and the coupling, holds its gap (`Solver::law_gref`).
 /// The run goes to its end at 5.0 s, `top_gear` closing once at 2.575 s and quiet after, at its
 /// step.  At half of it (the energy walk, which counts no events) and in the exhibit's scene at
-/// `newton_tol` 1e-8 (the record) the run goes to its end too, and the gear opens once for about
-/// 160 ms as the load falls under the top roller's bound (`docs/model.md`'s law section).
+/// `newton_tol` 1e-8 (measured in 1.27.0) the run goes to its end too, and the gear opens once
+/// for about 160 ms as the load falls under the top roller's bound (`docs/model.md`'s law section).
 struct LawGearSteady;
 
 impl LawGearSteady {
@@ -3701,7 +3700,7 @@ impl Case for LawGearSteady {
 /// (`bitting3`'s friction from -0.445066 to -0.403686 N), and with `strict` the run stopped
 /// there.  1.27.0: a loaded row's drifted gap has the band's edge for its reference, moved
 /// toward it by at most twice `newton_tol` times its row's gam a step (`seated_gref`), never
-/// snapped.  1.27.0's first attempt moved it by half that, a move the step accepted unmade:
+/// snapped.  The fix's first form moved it by half that, a move the step accepted unmade:
 /// the gap drifted on to 4.3e-12 m by the run's end, which the bound's two rows refuse.
 struct LawSeatedDrift;
 
@@ -3745,7 +3744,7 @@ fn seated_gaps(out: &Out) -> [f64; 2] {
 fn seated_law_expected(scene: &Json, h: f64) -> Vec<Expected> {
     let law_j = &arr(path(scene, &["laws"]))[0];
     let law = st(law_j, "name").to_string();
-    // the hold's bound (1.27.0's attempt 2, `seated_gref`): a converged step leaves a seated
+    // the hold's bound (1.27.0, `seated_gref`): a converged step leaves a seated
     // row within `newton_tol gam` of its reference, and a reference is within the band or at
     // its edge, so no seated row stands past `GAP_HOLD + newton_tol gam`, `law_reach`.  The
     // law's row moves the pin, a slide: its gam is h^2 over the pin's mass.  The contact's row
@@ -3823,9 +3822,9 @@ impl Case for LawSeatedDrift {
 ///
 /// 1.26.0 wrote a `law_open` at 1.552400 s and a `law_close` one step later on the pin pressed
 /// on its cut at 1.48 N: its gap 1.0000135e-12 m, just past `GAP_HOLD`, against a reach of
-/// `GAP_HOLD`.  1.27.0's reach from the row's reference already read it closed; 1.27.0
-/// makes the reach `GAP_HOLD + newton_tol gam` (`law_reach`), always past the band, so a loaded
-/// law just past it is decided by its force whatever its reference.
+/// `GAP_HOLD`.  1.27.0's reach from the row's reference (#33's fix) already read it closed; its fix
+/// of the seated drift makes the reach `GAP_HOLD + newton_tol gam` (`law_reach`), always past the
+/// band, so a loaded law just past it is decided by its force whatever its reference.
 struct LawOpenReachHalved;
 
 impl Case for LawOpenReachHalved {
@@ -3951,12 +3950,12 @@ fn run(scene: &Path, flags: &[String], tag: &str) -> Out {
     let (solved, failed) = regularized(&tel);
     let _ = std::fs::remove_file(&tel);
     // the guard on the fallback (1.24.0): every run of every other case takes its rigid step
-    // at every leaf, so its closed form is the rigid model's (1.24.0's section 5.5: the ladder's
-    // holding tolerances are newton_tol's, 2000 times under the fallback's creep)
+    // at every leaf, so its closed form is the rigid model's (the ladder's holding tolerances
+    // are newton_tol's, 2000 times under the fallback's creep)
     assert!(
         soft_case(tag) || (solved.is_empty() && failed == 0),
-        "{tag}: the regularized fallback fired ({} solved, {failed} failed): a finding (rung \
-         AI.2's stop condition), not a tolerance",
+        "{tag}: the regularized fallback fired ({} solved, {failed} failed): a finding (it never \
+         fires on a rigid case), not a tolerance",
         solved.len()
     );
     read.regularized = solved;
@@ -3994,7 +3993,7 @@ fn read_out(scene: &Path, out: &Path, wall: f64) -> Out {
 }
 
 /// `tests/cases/`, the cases' folders: the one path constant of this file
-/// (2.0.0: the folder was named for the ladders before 2.0.0).
+/// (the folder was named for the ladders before 2.0.0).
 fn cases_dir() -> PathBuf {
     involve_testkit::repo_root().join("tests/cases")
 }
@@ -4195,7 +4194,8 @@ fn convergence(case: &dyn Case) -> Vec<Row> {
         errs.push(mine.iter().map(Row::error).collect());
         rows.extend(mine);
     }
-    // the case moved (1.4.0, after 1.4.0's verifier's fault 2): the scene under
+    // the case moved (1.4.0, after the capstan's derivation was found reading its wrap's
+    // body-frame point and axis as world ones, right only at the origin): the scene under
     // the rigid motion the invariance tier uses, run at h; its derivation must
     // give what the scene's own gives, to the rounding of the moved geometry
     // ([`MOVED_DERIVATION`]), and its run must meet that derivation within
@@ -4265,10 +4265,10 @@ fn convergence(case: &dyn Case) -> Vec<Row> {
 }
 
 /// 1.10.0: a step-free quantity's errors at h, h / 2 and h / 4 and their
-/// ratios, printed for the record: a step-free answer's error is the solve's
+/// ratios, printed to be read: a step-free answer's error is the solve's
 /// rounding and the node drag's rate bias, the same at every step, so its
-/// ratio is not 2.  The owner's ruling of 2026-12-01 (option (a)): the bunch
-/// is held by 1.10.0's step-free rows (the three errors agree within each
+/// ratio is not 2.  Decided in 1.10.0: the bunch is held by the step-free
+/// rows (the three errors agree within each
 /// quantity's tolerance), no ratio applies to it, and these prints stay.
 fn step_free_ratios(name: &str, q: &str, e: &[f64]) {
     println!(
@@ -4430,9 +4430,8 @@ fn moved(scene: &Json, m: &Motion) -> Json {
             // a region and a reason, no place
             // the elements (version 19's top-level lists, the tendon section's until 2.0.0)
             // are in the bodies' frames (a node's point and axis); a stop names two bodies' face
-            // guides, in their frames (1.6.0's stop case); a contact (1.15.0, goal-v1.15.0's
-            // proposal) names two bodies' guides and a mu, nothing in the world's frame, so the
-            // motion leaves it as a stop
+            // guides, in their frames (1.6.0's stop case); a contact (1.15.0) names two bodies'
+            // guides and a mu, nothing in the world's frame, so the motion leaves it as a stop
             "involve_scene" | "friction" | "solver" | "mesh_deflection" | "drives"
             | "acknowledged" | "cords" | "joints" | "couplings" | "pins" | "slots" | "laws"
             | "stops" | "contacts" => {}
@@ -4507,7 +4506,7 @@ fn moved(scene: &Json, m: &Motion) -> Json {
                             | "guides" | "parent" | "pitch" | "hand" | "mesh" => {}
                             // a ball's and a universal's point is a world point, its axes world
                             // directions, at the scene's pose as a hinge's position and axis
-                            // are (1.19.0: 1.19.0's deferred note)
+                            // are (1.19.0)
                             "position" | "point" => *bv = jv3(m.point(v3(bv))),
                             "axis" | "axis_a" | "axis_b" => *bv = jv3(qrot(m.r, v3(bv))),
                             "quaternion" => {
@@ -4730,7 +4729,7 @@ fn coupled_rate(sc: &Json, name: &str, dur: f64, tol: f64, h: f64) -> f64 {
 
 #[expect(
     clippy::too_many_lines,
-    reason = "one bound a row, each from the scene's terms; rung AN.6 added the cordless scene's"
+    reason = "one bound a row, each from the scene's terms; 2.0.0 added the cordless scene's"
 )]
 fn bounds(out: &Out) -> Bounds {
     fn kind(b: &Json) -> &str {
@@ -4779,7 +4778,7 @@ fn bounds(out: &Out) -> Bounds {
     };
     // the least rest length over the whole run, not frame 0's: cord slips
     // over the nodes, so a segment's rest length changes as it runs, and the
-    // stiffest moment is the shortest (1.4.0's verifier's note; on these
+    // stiffest moment is the shortest (1.4.0; on these
     // cases the run's least is frame 0's, but nothing makes it so)
     let l0 = out
         .run
@@ -4991,9 +4990,9 @@ fn invariance(case: &dyn Case) -> Vec<Row> {
     let scene = read_json(&scene_path);
     let fl = flags(name);
     let base = run(&scene_path, &fl, &format!("{name}-base"));
-    // an invariance case that derives what its run must be (1.12.0,
-    // attempt 1's verifier's note: `coupling_arm`'s turns, -K theta and -rho
-    // K theta, were read only while it sat on RED) holds the run as written
+    // an invariance case that derives what its run must be (1.12.0, after
+    // `coupling_arm`'s turns, -K theta and -rho K theta, were found read only
+    // while it sat on RED) holds the run as written
     // to it, each quantity within its own tolerance; a case deriving
     // nothing (the trait's default) adds no row
     let derived = case.derive(&scene, step_of(&scene));
@@ -5121,9 +5120,9 @@ fn body_turn(b: &Json) -> [f64; 4] {
     })
 }
 
-/// The scene's cords, `cords` (`tendons.cables` until 2.0.0): none when
-/// the list is empty or left out (2.0.0, a scene with no cord), so the
-/// walk's readers of the cords read a cordless run as one with no segment.
+/// The scene's cords, `cords` (`tendons.cables` until 2.0.0, which also
+/// let a scene have no cord): none when the list is empty or left out, so
+/// the walk's readers of the cords read a cordless run as one with no segment.
 fn cords(scene: &Json) -> &[Json] {
     scene.get("cords").map_or(&[], arr)
 }
@@ -5169,11 +5168,10 @@ fn gravity(scene: &Json) -> [f64; 3] {
 /// sigma^2)) for the decay (-0.0129 at the scene's step: the ratio 1.9871
 /// against the run's 1.9865) and h `omega_d`^2 / (3 sigma) for the period
 /// (0.0512: 2 (1 + x) / (1 + x / 2) = 2.0500 against the run's 2.0495, the
-/// rest third order).  1.4.0's verifier wrote the period's term as h
+/// rest third order).  A review in 1.4.0 wrote the period's term as h
 /// (omega^2 / 3 + sigma^2) / sigma (0.0575, a ratio of 2.056); the exact
 /// eigenvalue's period, 2 pi over the imaginary part of -ln(1 - h lambda) /
-/// h, gives 2.0495 and bears out the form here (1.4.0; the check was
-/// a probe script of that rung's, not kept).
+/// h, gives 2.0495 and bears out the form here (a separate check, 1.4.0).
 ///
 /// The reader fits the run's travel, frame to frame (differences, which
 /// drop `x_eq`), to the two-term recurrence a sampled damped ringing obeys
@@ -5342,7 +5340,7 @@ impl CapstanSlip {
         let nodes = arr(path(cab, &["nodes"]));
         let w = &nodes[1];
         // the wrap's centre and axis are in the post's frame: into the world by
-        // the post's position and quaternion (1.4.0's verifier's fault 2: they
+        // the post's position and quaternion (a fault found in 1.4.0: they
         // were read as world quantities, right only for a post at the origin
         // unturned; the convergence tier's moved run holds this)
         let th = tangent_turn(
@@ -5362,7 +5360,7 @@ impl CapstanSlip {
 }
 
 /// `capstan_slip`'s fall over a post of capstan ratio e (split from
-/// `CapstanSlip::accelerations` at 1.26.0, its arithmetic as it was, for
+/// `CapstanSlip::accelerations` in 1.26.0, its arithmetic as it was, for
 /// [`CapstanShortSpan`]'s two vias): (`a_load`, `a_tail`), the load's fall
 /// k a2 and the tail's rise a2, by the fixed point `CapstanSlip`'s doc derives.
 fn capstan_slip_fall(scene: &Json, e: f64) -> (f64, f64) {
@@ -5425,22 +5423,22 @@ impl Case for CapstanSlip {
     }
 }
 
-/// Issue 0001's halvings in their smallest form (1.26.0's item 2;
-/// the trace is the rung's record, `1.26.0-cascade.md`): a load of 0.2 kg and a
-/// light tail of 1 g, as `capstan_slip`'s physics has them (its tail is 0.1
-/// kg, its cord EA 2000 N and damped; this one's EA 5900 N, undamped), the
-/// post's wrap replaced by two vias on the post, the first a
-/// capstan of `turns` 7 (the exhibit's A, its cords' node 6) and the second
-/// 0.14 mm beside it, frictionless (the exhibit's B seated at home, its via
-/// that far from A's), so the cord slips over the capstan into a span of
-/// 0.14 mm on the tail's side.  The physics is `capstan_slip`'s: with e the
-/// product over the vias of e^(mu (bend + 2 pi turns)) (the angle between the
-/// spans in and out by atan2, `mu` the friction table's for the cord and the
-/// via's material), M g > m g e, so the load falls at k a2 and the tail rises
-/// at a2, [`capstan_slip_fall`]'s fixed point, and from rest the load has
-/// travelled k a2 T^2 / 2 at T and the tail -a2 T^2 / 2; the error and its
-/// tolerance are `capstan_slip`'s (a h T / 2 exactly, held to a h T).  These
-/// rows held on 1.25.0's solver too: the case is live.
+/// Issue 0001's halvings in their smallest form (traced to its root cause in
+/// 1.26.0): a load of 0.2 kg and a light tail of 1 g, as `capstan_slip`'s
+/// physics has them (its tail is 0.1 kg, its cord EA 2000 N and damped; this
+/// one's EA 5900 N, undamped), the post's wrap replaced by two vias on the
+/// post, the first a capstan of `turns` 7 (the exhibit's A, its cords'
+/// node 6) and the second 0.14 mm beside it, frictionless (the exhibit's B
+/// seated at home, its via that far from A's), so the cord slips over the
+/// capstan into a span of 0.14 mm on the tail's side.  The physics is
+/// `capstan_slip`'s: with e the product over the vias of e^(mu (bend + 2 pi
+/// turns)) (the angle between the spans in and out by atan2, `mu` the
+/// friction table's for the cord and the via's material), M g > m g e, so the
+/// load falls at k a2 and the tail rises at a2, [`capstan_slip_fall`]'s fixed
+/// point, and from rest the load has travelled k a2 T^2 / 2 at T and the
+/// tail -a2 T^2 / 2; the error and its tolerance are `capstan_slip`'s (a h T
+/// / 2 exactly, held to a h T).  These rows held on 1.25.0's solver too: the
+/// case is live.
 ///
 /// What was red is the step (`a_capstan_into_a_short_span_slips_with_no_step_halved`,
 /// green since 1.26.0): while the cord slips, the capstan's node row
@@ -5454,7 +5452,7 @@ impl Case for CapstanSlip {
 /// it: the halvings that can help are none, and the derived count is 0.
 /// 1.25.0's solver took 493 halvings (483 of its 500 clock steps failing at
 /// h) and rescued 941 parts, each failed solve's worst row the capstan's node
-/// (1.26.0's record); since 1.26.0, whose coarse segment weighs the span by
+/// (measured in 1.26.0); since 1.26.0, whose coarse segment weighs the span by
 /// the node's factor e and lets a stalled step stand where every row is at
 /// its float floor or under `newton_tol`, it takes its 500 clock steps whole.
 struct CapstanShortSpan;
@@ -5806,7 +5804,7 @@ impl Case for SpunShaft {
 /// off its axis and its `inertia` given, held up by a damped stay from the
 /// frame and carrying a weight on a slide by a second damped cord, both
 /// laid at a pretension off their balance so it rings; its `Q`, `W` and
-/// `angle` move, so the turned runs compare a body that turns: at 1.6.0
+/// `angle` move, so the turned runs compare a body that turns: in 1.6.0
 /// at most 3.5e-15 rad, 7.8e-13 rad/s and 1.7e-15 a component of `Q`
 /// against bounds of 1.7e-7 rad, 5.5e-7 rad/s and 8.3e-8).
 struct Rigid(&'static str);
@@ -6661,17 +6659,17 @@ impl Case for SpringSlip {
     }
 }
 
-// -- the handover to friction and its reverse (1.7.1) -------------------------------------
+// -- the handover to friction and its reverse (1.7.1) ----------------------------------------------
 
-/// The hoist both 1.7.1 cases share (goal-v1.7.1's item 2, issue 0001's
-/// class): two slides stacked, B on the world and C on B (C's joint entry
-/// names B its `parent`), each with a constant `drag` and `mu` 0, on one
-/// axis; one cord, `line`, from a motor's drum up over the fixed A, down
-/// round B's foot and up again to a capstan on A (a via of several `turns`),
-/// then up over B's head and down to C's foot; and a second cord,
-/// `elastic`, from A up to C, laid at a pretension: the pull that falls
-/// with C's stroke (a spring in the mechanics' sense, made a cord because
-/// the format's `tendons.springs[]` cases are the spring's five: 1.6.0).
+/// The hoist both 1.7.1 cases share (issue 0001's class): two slides stacked,
+/// B on the world and C on B (C's joint entry names B its `parent`), each
+/// with a constant `drag` and `mu` 0, on one axis; one cord, `line`, from a
+/// motor's drum up over the fixed A, down round B's foot and up again to a
+/// capstan on A (a via of several `turns`), then up over B's head and down to
+/// C's foot; and a second cord, `elastic`, from A up to C, laid at a
+/// pretension: the pull that falls with C's stroke (a spring in the
+/// mechanics' sense, made a cord because the format's `tendons.springs[]`
+/// cases are the spring's five, laid in 1.6.0).
 ///
 /// The `line` is two things joined at the capstan.  From the drum to the
 /// capstan it is a lowering line on B by a 2:1 purchase (its two spans
@@ -6683,11 +6681,12 @@ impl Case for SpringSlip {
 /// bend plus 2 pi a turn.  Across a slipping via the tension changes by
 /// e^(mu theta), larger on the side the cord slides toward.
 ///
-/// Issue 0001's minimal scene has the same parts: its drum's `ACE` cords
-/// are lowering line and chain joined by a 7-turn capstan on A, and the
-/// bisection (`.external/handoff/report.md`) found this pair of slides the
-/// smallest shape that keeps its stop.  (The reverse, [`ChainCatch`], takes
-/// 14 turns: its doc says why.)
+/// Issue 0001's minimal scene has the same parts: its drum's `ACE` cords are
+/// lowering line and chain joined by a 7-turn capstan on A, and a bisection
+/// of that scene (1.7.1) found its stop needs the 7-turn capstan, the
+/// sections' friction on the vias, the motor and the weight along the axis,
+/// and this pair of slides the smallest shape that keeps it.  (The reverse,
+/// [`ChainCatch`], takes 14 turns: its doc says why.)
 struct Hoist {
     /// The slides' common unit axis, gravity's component along it.
     a: [f64; 3],
@@ -6959,7 +6958,7 @@ impl Hoist {
     }
 }
 
-/// 1.7.1's first case, the handover to friction (goal-v1.7.1's item 2):
+/// 1.7.1's first case, the handover to friction:
 /// the [`Hoist`] lowered at a steady speed by its motor (the duty ramped
 /// from 0 to 1 over its first row, then held), C pulled down by the elastic
 /// cord, both slides sliding at their drags.  Issue 0001's retraction, two
@@ -7044,9 +7043,8 @@ impl Hoist {
 /// and a tenth.  The row is Static's, not Convergence's: it holds the
 /// recurrence at h, not the error's order, and it must tell the recurrence
 /// from the continuous turn v / w, which is 1 / sqrt(rho) - 1 away: the
-/// tolerance is asserted under a quarter of that (1.7.1, attempt 2,
-/// after the verifier found attempt 1's tolerance, twice |1 - sqrt(rho)|
-/// plus w h, wider than the factor it tests).
+/// tolerance is asserted under a quarter of that (a first tolerance, twice
+/// |1 - sqrt(rho)| plus w h, was wider than the factor it tests).
 ///
 /// At rest both cords are slack and each joint's friction is **the load
 /// above it**: on C, -(P + `m_C` (g . a)); on B, -(P + (`m_B` + `m_C`) (g .
@@ -7199,7 +7197,7 @@ impl FrictionHandover {
     /// The steady lowering's two rows read from the run (the struct's
     /// doc): the chain's tension at C less its statics at the first frame,
     /// and the slack stroke its line through the two frames extends to.
-    /// Also [`HandoverCorner`]'s (1.7.1).
+    /// Also [`HandoverCorner`]'s.
     fn lowering_rows(out: &Out) -> (f64, f64) {
         let sc = &out.run.scene;
         let hs = Hoist::of(sc);
@@ -7351,31 +7349,30 @@ impl Case for FrictionHandover {
     }
 }
 
-/// 1.7.1's case, the handover at a corner (1.7.1, issue 0001's stall at
-/// 3.431337 s after 1.7.1's rescue): [`FrictionHandover`]'s hoist with its
-/// capstan at 14 turns where that case's has 7, run to 0.7 s, just past the
-/// handover.  The stall's class: as the line goes slack across the sliding
-/// slides, the chain's segment from the capstan to B's head comes to rest at
-/// its slack corner within one double of its strain (its route over its
-/// rest length 1 +- 2 ulp), while the residual stands on other rows (B's and
-/// C's momentum, 2.6e-7 N).  1.7.1's breakpoint search
+/// 1.7.1's third case, the handover at a corner (issue 0001's stall at
+/// 3.431337 s after the rescue 1.7.1 first added): [`FrictionHandover`]'s
+/// hoist with its capstan at 14 turns where that case's has 7, run to 0.7 s,
+/// just past the handover.  The stall's class: as the line goes slack across
+/// the sliding slides, the chain's segment from the capstan to B's head comes
+/// to rest at its slack corner within one double of its strain (its route
+/// over its rest length 1 +- 2 ulp), while the residual stands on other rows
+/// (B's and C's momentum, 2.6e-7 N).  That rescue's breakpoint search
 /// (`Solver::rescue_search`) stops at that corner every iteration (alpha
-/// ~6e-10), and on 1.7.0's solver with 1.7.1's rescue the run stops at
-/// 0.692223 s, "the step does not converge" (and at 0.693006 s at half the
-/// step).  The issue's minimal scene stops at 3.431337 s the same way, on
-/// another cord's 0.93 mm segment (1.7.1's notes, attempt 1's chain).  At 7
-/// turns the corner is not reached within a double and the case is
-/// [`FrictionHandover`]; at 11, 12 and 13 turns the scene runs on 1.7.0's
-/// solver too (1.7.1's scan, its record).
+/// ~6e-10), and on 1.7.0's solver with that rescue the run stops at 0.692223
+/// s, "the step does not converge" (and at 0.693006 s at half the step).  The
+/// issue's minimal scene stops at 3.431337 s the same way, on another cord's
+/// 0.93 mm segment (the stall's chain as traced).  At 7 turns the corner is
+/// not reached within a double and the case is [`FrictionHandover`]; at 11,
+/// 12 and 13 turns the scene runs on 1.7.0's solver too (a scan of the
+/// turns).
 ///
-/// **What the run does past the handover** (1.7.1, attempt 3, after
-/// attempt 2's verifier found its doc's "the chain slack after the
-/// handover" read on the last frame only).  Past `q_s` C no longer needs
-/// the chain, but the stack is not held: until C reaches the coast's
-/// centre `q_c` ([`FrictionHandover::centre`], where the elastic's pull and
-/// the stack's weight equal B's drag), their sum exceeds `d_B`, so B keeps
-/// sliding and the drum's line keeps lowering it.  The motor pays the line
-/// out at its speed; the line goes slack, B falls ahead of the drum, the
+/// **What the run does past the handover** (an earlier doc's "the chain slack
+/// after the handover" was read on the last frame only).  Past `q_s` C no
+/// longer needs the chain, but the stack is not held: until C reaches the
+/// coast's centre `q_c` ([`FrictionHandover::centre`], where the elastic's
+/// pull and the stack's weight equal B's drag), their sum exceeds `d_B`, so B
+/// keeps sliding and the drum's line keeps lowering it.  The motor pays the
+/// line out at its speed; the line goes slack, B falls ahead of the drum, the
 /// line catches it again and goes slack again (here slack from 0.6735 s,
 /// caught at 0.6875 to 0.6905 s with up to 0.43 N in the chain at C, slack
 /// again from 0.691 s).  The stall is in the second slack phase.
@@ -7554,26 +7551,28 @@ impl Case for HandoverCorner {
     }
 }
 
-/// 1.7.1's second case, the reverse (goal-v1.7.1's item 2): the [`Hoist`]
-/// at rest, both slides held by their drags (C under the elastic cord's
-/// pull and its weight, `P` + `m_C` |g . a| under `d_C`), the line laid
-/// **slack** by s (its `slack`: the whole cord, line and chain, longer than
-/// its route), and the motor winding in at a constant small duty u from t =
-/// 0.  The drum takes the slack in while every tension is zero; the line
-/// then comes taut over the stuck slides, slides over each via toward the
-/// drum and pulls the chain taut through the capstan, which slips (the chain
-/// is anchored on the stuck C), and the stack does not move: the motor
-/// stalls.  Issue 0001's other half: a slack chain coming taut across stuck
-/// sections (mk2's bare cycle stopped on 1.4.0 at its chains' catch).
+/// 1.7.1's second case, the reverse: the [`Hoist`] at rest, both slides held
+/// by their drags (C under the elastic cord's pull and its weight, `P` +
+/// `m_C` |g . a| under `d_C`), the line laid **slack** by s (its `slack`: the
+/// whole cord, line and chain, longer than its route), and the motor winding
+/// in at a constant small duty u from t = 0.  The drum takes the slack in
+/// while every tension is zero; the line then comes taut over the stuck
+/// slides, slides over each via toward the drum and pulls the chain taut
+/// through the capstan, which slips (the chain is anchored on the stuck C),
+/// and the stack does not move: the motor stalls.  Issue 0001's other half: a
+/// slack chain coming taut across stuck sections (mk2's bare cycle stopped on
+/// 1.4.0 at its chains' catch).
 ///
-/// The capstan's 14 turns are twice the issue's 7 (1.7.1, attempt 2):
-/// the issue's own minimal scene, its chains laid slack, stops at its catch
-/// with its 7 and 3 turns in series, and this shape needs one capstan of
-/// about 13.5 turns at mu 0.1 for the same; `.external/handoff/report.md`
-/// gives the bisection.  On 1.7.0 the scene stops *at* the catch (at or
-/// after `t_s`, below, with the chain at C taut: 1.46e-5 N on its last
-/// frame).  Its one-number neighbours (1.7.1, attempt 3) do not all stop
-/// there, and which do is part of the case's meaning:
+/// The capstan's 14 turns are twice the issue's 7: the issue's own minimal
+/// scene, its chains laid slack, stops at its catch with its 7 and 3 turns in
+/// series, and this shape needs one capstan of about 13.5 turns at mu 0.1 for
+/// the same.  A bisection of that scene (1.7.1) kept the stop without its
+/// joints' stops, its sections' friction or its fairlead's and drum's, and with its
+/// motor made a table, and lost it only with the capstans' friction or turns
+/// taken away.  On 1.7.0 the scene stops *at* the catch (at or after `t_s`,
+/// below, with the chain at C taut: 1.46e-5 N on its last frame).  Its
+/// one-number neighbours do not all stop there, and which do is part of the
+/// case's meaning:
 ///
 /// - **at the catch** (the stop at or after their own `t_s`, the chain at C
 ///   taut): slack 1e-3 m, duty -0.003, drag 0.8 N, the elastic cord's
@@ -7588,9 +7587,9 @@ impl Case for HandoverCorner {
 ///   drag and the line comes taut within 0.01 s).
 ///
 /// So the case's red is the catch on six axes, not a lone tuned number.
-/// (Attempt 1 laid the line at rest, zero slack and zero tension: that run
-/// stopped in its first step, a start that is not a catch, and any slack
-/// from 1e-12 m on ran at 7 turns.)
+/// (A line laid at rest, zero slack and zero tension, stops in its first
+/// step, a start that is not a catch, and any slack from 1e-12 m on runs at 7
+/// turns.)
 ///
 /// **The catch.**  Unloaded, the motor's drum (inertia I, the motor's
 /// damping `c_m` = `T_s` / w0) spins up to |u| w0 with the time constant
@@ -7600,7 +7599,7 @@ impl Case for HandoverCorner {
 /// last frame before `t_s` and holds it at zero to the drum row's acceptance,
 /// `newton_tol` / r (the slack is an event of the run, not its start:
 /// `t_s` is asserted at least ten frames in).  What 1.7.0 does there is
-/// measured, not derived (1.7.1, attempt 3, frames at 10 kHz): in every
+/// measured, not derived (frames at 10 kHz): in every
 /// neighbour above that reached it, from about 0.987 `t_s` on (a lead of
 /// 1.28 to 1.34 % of `t_s`, across slack and duty) the line at the drum
 /// carries 1e-7 to 3e-6 N while the chain at C carries none, and the
@@ -7820,22 +7819,21 @@ impl Case for ChainCatch {
 // -- the twisted segment (1.9.0) --------------------------------------------------------------
 
 /// The event a twisted segment's slack raises, by the name the stroke case
-/// reads it by: goal-v1.9.0's item 4, "the cord's slack over a twisted
-/// segment is an event of its own (the fabric bunching), one per spell".
-/// 1.9.0 writes it; a rung that names it otherwise renames it here.
+/// reads it by: the cord's slack over a twisted segment, an event of its own
+/// (the fabric bunching) raised once a spell.  The run writes it (1.9.0); a
+/// change that names it otherwise renames it here.
 const TWIST_SLACK: &str = "twist_slack";
 
-/// A twisted segment as its scene lays it (goal-v1.9.0's item 1): the
-/// cord's first segment, between two `end` nodes, the first carrying the
-/// `twist` (`radius` r, `turns` n0, `axis` u in its body's frame).  At
-/// coordinates q1 (the first node's body's) and q2 (the second's), the
-/// twist is theta = 2 pi n0 + q1 (a1 . u) - q2 (a2 . u), a a hinge's
-/// axis (a slide or a fixed body turns nothing; the owner's ruling 1 of
-/// 2026-11-25: the hinges' coordinates since the lay along each chain,
-/// projected on the twist's axis, a hinge about another axis refused), the
-/// reach is S = u . (p2 - p1), the nodes' points moved by their slides'
-/// travel (S0 at the lay; signed, as only S^2 enters), and the helix's
-/// length is P = sqrt(S^2 + (r theta)^2).  The cord is laid as every
+/// A twisted segment as its scene lays it (1.9.0): the cord's first segment,
+/// between two `end` nodes, the first carrying the `twist` (`radius` r,
+/// `turns` n0, `axis` u in its body's frame).  At coordinates q1 (the first
+/// node's body's) and q2 (the second's), the twist is theta = 2 pi n0 + q1
+/// (a1 . u) - q2 (a2 . u), a a hinge's axis (a slide or a fixed body turns
+/// nothing; decided in 1.9.0: the hinges' coordinates since the lay along
+/// each chain, projected on the twist's axis, a hinge about another axis
+/// refused), the reach is S = u . (p2 - p1), the nodes' points moved by their
+/// slides' travel (S0 at the lay; signed, as only S^2 enters), and the
+/// helix's length is P = sqrt(S^2 + (r theta)^2).  The cord is laid as every
 /// segment is ("Cords"), from P0 = P at the lay: at rest L0 = P0, at a
 /// `pretension` T0 L0 = P0 / (1 + T0 / `EA`), with `slack` s L0 = P0 + s.
 /// Its tension is the cord's law on P: `EA` (P / L0 - 1) when P > L0, else
@@ -7900,7 +7898,7 @@ impl Twist {
         for t in turn {
             assert!(
                 t == 0.0 || (t.abs() - 1.0).abs() <= 1e-12,
-                "a hinge turning about the twist's axis (the owner's ruling 1)"
+                "a hinge turning about the twist's axis (one about another axis is refused)"
             );
         }
         let r = num(path(tw, &["radius"]));
@@ -8158,7 +8156,7 @@ fn hang_read(out: &Out) -> Vec<f64> {
     ]
 }
 
-/// The twisted string's statics (goal-v1.9.0's item 3, the first case): a
+/// The twisted string's statics (1.9.0's first twisted case): a
 /// hinge ring held at its laid angle by an angle table, a weight on a
 /// slide hung below it on a damped cord twisted n0 turns at radius r, laid
 /// at rest (L0 = P0), released.  It falls, rings and settles where the
@@ -8194,7 +8192,7 @@ impl Case for TwistStatics {
     }
 }
 
-/// The actuator (goal-v1.9.0's item 3, the third case): the statics'
+/// The actuator (1.9.0's third twisted case): the statics'
 /// hang, untwisted at the lay (n0 = 0) and laid at a `pretension` T0 equal
 /// to the weight along the slide (asserted to `newton_tol`: the lay is the
 /// balance, nothing rings before the ring turns), then the ring turned by
@@ -8274,12 +8272,12 @@ impl Case for TwistActuator {
     }
 }
 
-/// The stroke (goal-v1.9.0's item 3, the second case; the sheath's): a
+/// The stroke (1.9.0's second twisted case; the sheath's): a
 /// hinge ring and a slide each driven by an angle table through one
 /// stroke, both linear over the same rows [`t_a`, `t_b`] and held either side,
 /// the ring untwisting the cord laid n0 turns at a `pretension` while the
 /// slide draws it out; no free coordinate, so every length is the tables'
-/// (the owner's ruling 3: Static).  With s = (t - `t_a`) / (`t_b` - `t_a`) the
+/// (so its tier is Static, decided in 1.9.0).  With s = (t - `t_a`) / (`t_b` - `t_a`) the
 /// stroke's share, theta = theta0 + phi1 (a1 . u) s and S = S0 + x1 (a2 .
 /// u) s, so
 ///
@@ -8451,7 +8449,7 @@ impl Case for TwistStroke {
     }
 }
 
-/// The swing (goal-v1.9.0's item 3; the owner's ruling 3: the case that
+/// The swing (1.9.0's fourth twisted case, decided then to be the one that
 /// carries the convergence tier, from its closed-form period): a weight on
 /// a slide hung from a fixed ring by a damped cord twisted n0 turns
 /// (negative and fractional: only theta^2 enters), laid at a `pretension`
@@ -8556,14 +8554,14 @@ impl Case for TwistSwing {
     }
 }
 
-/// 1.9.0: each twisted case's derivation runs on its scene and on the
-/// scene moved (the convergence and static tiers' third motion), and the
-/// two agree to [`MOVED_DERIVATION`], at every step its tier takes, before
-/// any run.  The harness checks this only after a run, and until 1.9.0
-/// the model refuses each (`RED`).  So this is where the derivations, their
-/// asserts (settled, the window inside the stroke, the swing's second order
-/// and nonlinearity) and their numbers are held, and printed for the
-/// record.
+/// Each twisted case's derivation runs on its scene and on the scene moved
+/// (the convergence and static tiers' third motion), and the two agree to
+/// [`MOVED_DERIVATION`], at every step its tier takes, before any run
+/// (1.9.0).  The harness checks this only after a run, and until the model
+/// took a twisted segment (later in 1.9.0) it refused each (`RED`).  So this
+/// is where the derivations, their asserts (settled, the window inside the
+/// stroke, the swing's second order and nonlinearity) and their numbers are
+/// held, and printed for the record.
 #[test]
 fn every_twist_case_derives_on_its_scene_and_moved() {
     let m = motions()[2];
@@ -8611,20 +8609,20 @@ fn every_twist_case_derives_on_its_scene_and_moved() {
     }
 }
 
-/// 1.16.0: each law case's derivation runs on its scene and on the scene
+/// Each law case's derivation (1.16.0) runs on its scene and on the scene
 /// under each of the invariance tier's three motions, at every step its
 /// tier takes, and the two agree to [`MOVED_DERIVATION`] (of the value, or
 /// of the tolerance for a value of zero), before any run, as the twist
 /// cases' test above holds theirs.  The harness checks a moved derivation
-/// only after a run, and until the law runs (the reader at 1.16.0, the
-/// model at 1.16.0) each case is on `RED`.  So this is where the derivations,
+/// only after a run, and until the law ran (its reader, then its model,
+/// later in 1.16.0) each case was on `RED`.  So this is where the derivations,
 /// their asserts (the threshold's pair either side of the lift-off speed,
 /// its scan and the fast follower's flight, the ratchet's loads either side
 /// of its holding moment, the pawl's fall past mid-tooth, the wedge's
 /// landings, every law's e and u in one plane) and their numbers are held,
 /// and printed for the record.  The cases are every case whose scene has
 /// `tendons.laws` (read from the scenes, so a law case added later is
-/// walked too; five at 1.16.0, asserted).
+/// walked too; five in 1.16.0, eighteen now, asserted).
 #[test]
 fn every_law_case_derives_on_its_scene_and_moved() {
     let laws: Vec<&&dyn Case> = CASES
@@ -8656,14 +8654,14 @@ fn every_law_case_derives_on_its_scene_and_moved() {
             "law_seated_drift",
             "law_open_reach_halved"
         ],
-        "the law's eighteen cases (rung Z.3: law_wedge's mu = 0 quantity a case of its own; rung \
-         Z.4: ratchet_clicks at a tenth of its output rate and with friction, and the wedges left \
-         to themselves; rung Z.8: the escapement-like catch; rung AE.1: issue 0003's escapement, \
-         its pallet still coming down at the strike; rung AI.2: #19's jam, the regularized \
-         fallback's; rung AI.6: #25's law held at gap 0 beside a pin laid open; rung AM.2: #33's law \
-         closed under a steady load and #32's pawl re-catching a tooth, on RED; rung AM.3c: the \
-         pawl off it; rung AM.3b: the gear off it; rung AM.4: #38's lock held still, at its step \
-         and at half of it; rung AM.6: issue 0006's escapement at a step under its crossover)"
+        "the law's eighteen cases (1.16.0: law_wedge's mu = 0 quantity a case of its own, \
+         ratchet_clicks at a tenth of its output rate and with friction, the wedges left to \
+         themselves, the escapement-like catch; 1.21.0: issue 0003's escapement, its pallet still \
+         coming down at the strike; 1.24.0: #19's jam, the regularized fallback's, #25's law held \
+         at gap 0 beside a pin laid open; 1.27.0: #33's law closed under a steady load and #32's \
+         pawl re-catching a tooth, on RED, then the pawl off it and the gear off it, #38's lock \
+         held still, at its step and at half of it, issue 0006's escapement at a step under its \
+         crossover)"
     );
     for c in laws {
         let scene = read_json(&folder(c.name()).join("scene.json"));
@@ -8840,18 +8838,18 @@ fn label(s: String) -> &'static str {
     Box::leak(s.into_boxed_str())
 }
 
-/// A sleeve as its scene lays it (goal-v1.10.0's items 1 and 4; 1.10.0's
-/// derivation under the owner's ruling (d) of 2026-12-01).  A cord whose
-/// route is an `end` (the ring), M - 1 `runner` nodes, and an `end` on a
-/// slide (the tip); the ring and every runner on one fixed body (the core),
-/// every runner naming the same `cylinder` guide of it (radius r, axis u,
-/// `point` c0), and every segment twisted: segment j (1..M, from the ring)
-/// starts at node j - 1, whose `twist` gives its laid turns `n_j`, `phi0_j` = 2
-/// pi `n_j`.  The ring's twist carries 1.9.0's own cylinder (`radius`, `axis`,
-/// `point`): asserted to be the guide's (one surface), as a runner's
-/// segment lies on the runner's guide.
+/// A sleeve as its scene lays it (1.10.0).  A cord whose route is an `end`
+/// (the ring), M - 1 `runner` nodes, and an `end` on a slide (the tip); the
+/// ring and every runner on one fixed body (the core), every runner naming
+/// the same `cylinder` guide of it (radius r, axis u, `point` c0), and every
+/// segment twisted: segment j (1..M, from the ring) starts at node j - 1,
+/// whose `twist` gives its laid turns `n_j`, `phi0_j` = 2 pi `n_j`.  The
+/// ring's twist carries 1.9.0's own cylinder (`radius`, `axis`, `point`):
+/// asserted to be the guide's (one surface), as a runner's segment lies on
+/// the runner's guide.
 ///
-/// A runner is a material point of the sleeve (ruling (d)): the fabric does
+/// A runner is a material point of the sleeve (decided in 1.10.0, as a
+/// fabric's material does not slip through its own points): the fabric does
 /// not run through it, so every segment's rest length `L0_j` is the lay's and
 /// fixed (from `P0_j = sqrt(S0_j^2 + (r phi0_j)^2)` as every segment is laid:
 /// at rest L0 = P0, at a `pretension` T0 L0 = P0 / (1 + T0 / `EA`)); its
@@ -8859,7 +8857,7 @@ fn label(s: String) -> &'static str {
 /// u; segment j's reach is `S_j` = `z_j` - z_{j-1}, its twist `phi_j` = `phi0_j` +
 /// psi_{j-1} - `psi_j` (the ring and the tip do not turn), its helix `P_j` =
 /// `sqrt(S_j^2 + (r phi_j)^2)`, its tension `T_j` = `EA` (`P_j` / `L0_j` - 1) when
-/// taut, else zero.  From the segments' energy (1.10.0 §7):
+/// taut, else zero.  From the segments' energy:
 ///
 /// ```text
 /// F_z,k   = T_{k+1} S_{k+1} / P_{k+1} - T_k S_k / P_k          (along u)
@@ -8869,7 +8867,7 @@ fn label(s: String) -> &'static str {
 ///
 /// `N_k` the pressure the two half-segments beside runner k put on the core
 /// (a fibre at tension T presses by T sin^2(a) / r a unit length, summed
-/// over a segment T r phi^2 / P, half to each end: 1.10.0 §4), and each of z
+/// over a segment T r phi^2 / P, half to each end), and each of z
 /// and psi held by Coulomb friction in the slide row's box: |`F_z`| <= mu
 /// `N_k`, |`F_psi`| <= mu r `N_k`, mu the friction table's for the cord's
 /// material and the core's.  `z_k` is read at the scene's pose as the
@@ -8891,7 +8889,7 @@ struct Sleeve {
     /// runners', the tip's.
     z: Vec<f64>,
     /// The tip's body, its slide's share of u (w = a . u), its drive's rows.
-    /// 1.10.0: the tip may instead be a ring, a hinge about the core's
+    /// The tip may instead be a ring, a hinge about the core's
     /// axis whose table turns it (the twist feed): then w is 0 (its place
     /// does not move) and `feed` = a . u, the share of its turn the last
     /// segment's twist loses (`phi_M` = `2 pi n_M` + `turn_{M-1}` - `turn_M`, the
@@ -8994,7 +8992,7 @@ impl Sleeve {
         let tip = st(&nodes[m], "body").to_string();
         let kind = st(body(scene, &tip), "kind");
         let a = axis_of(scene, &tip);
-        // 1.10.0: a ring at the far end, a hinge on the core's axis (its axis along u and its
+        // a ring at the far end, a hinge on the core's axis (its axis along u and its
         // place on the axis), feeds twist; a slide along u draws the tip
         let (w, feed) = match kind {
             "slide" => (dot(a, u), 0.0),
@@ -9089,7 +9087,7 @@ impl Sleeve {
     fn q_end(&self) -> f64 {
         self.table[self.table.len() - 1].1
     }
-    /// The drive's progress at the tip's coordinate q (1.10.0): a slide's
+    /// The drive's progress at the tip's coordinate q: a slide's
     /// travel toward the ring, -w q (m); a ring's turn against the lay,
     /// `feed` q (rad), what segment M's twist has lost.
     fn progress(&self, q: f64) -> f64 {
@@ -9100,7 +9098,7 @@ impl Sleeve {
         }
     }
     /// Segment M's reach and twist with runner M - 1 at `z_prev` and the
-    /// tip at its coordinate q (1.10.0).
+    /// tip at its coordinate q.
     fn last_at(&self, z_prev: f64, q: f64) -> (f64, f64) {
         let m = self.m();
         (self.tip_z(q) - z_prev, self.phi0[m - 1] - self.feed * q)
@@ -9110,29 +9108,27 @@ impl Sleeve {
         self.ea * (self.helix(s, phi) / self.l0[j] - 1.0).max(0.0)
     }
     /// The columns a run writes for the sleeve's runners and segments
-    /// (goal-v1.10.0's item 5; 1.10.0's reading of it, in notes.md: the meta's
-    /// `runners` names `cable:k`, a node of the route; `segments` and
-    /// `twists` name `cable:j`, j from 0 at the ring).
+    /// (1.10.0: the meta's `runners` names `cable:k`, a node of the route;
+    /// `segments` and `twists` name `cable:j`, j from 0 at the ring).
     ///
-    /// 1.10.0: the solver solves the runner, and the run writes each of
-    /// the sleeve's segments' tension, twist angle and helix (`tension`,
-    /// `twist_angle`, `twist_length`, a column a segment); the runner's own
-    /// columns (`runner_z`, `runner_normal`, `runner_friction`) are item 5's,
-    /// written through the output crate at 1.10.0.  Until a run has them, a
-    /// runner's are taken from its segments, at every frame, by the
-    /// struct's own laws (every reach positive, the nodes laid in order; the
-    /// ring on the fixed core; the friction the massless runner's balance):
+    /// The solver solves the runner, and the run writes each of the
+    /// sleeve's segments' tension, twist angle and helix (`tension`,
+    /// `twist_angle`, `twist_length`, a column a segment) and the runner's
+    /// own columns (`runner_z`, `runner_normal`, `runner_friction`), through
+    /// the output crate.  Where a run lacks them, a runner's are taken from its
+    /// segments, at every frame, by the struct's own laws (every reach positive,
+    /// the nodes laid in order; the ring on the fixed core; the friction the
+    /// massless runner's balance):
     ///
     /// ```text
     /// S_j = sqrt(P_j^2 - (r phi_j)^2),   z_k = z_0 + S_1 + ... + S_k
     /// N_k = T_{k-1} th_{k-1} + T_k th_k,  -F_z = T_{k-1} S_{k-1} / P_{k-1} - T_k S_k / P_k
     /// ```
     ///
-    /// 1.10.0 holds its columns to these.
+    /// The output crate's columns are held to these.
     ///
-    /// 1.10.0: the run writes them, named by `meta.runners` as
-    /// `cord:k:body:guide` (the pass line's name, ruled by the owner on
-    /// 2026-12-01 over `cord:k`), so the runner is found by its `cord:k:`
+    /// The run names them by `meta.runners` as `cord:k:body:guide` (the
+    /// name 1.10.0 settled on, over `cord:k`), so the runner is found by its `cord:k:`
     /// prefix, whatever its body and guide; exactly one name may carry it.
     fn runner_col(&self, out: &Out, array: &str, k: usize) -> Vec<f64> {
         if out.run.arrays.contains_key(array) {
@@ -9196,16 +9192,15 @@ fn every_body_held(scene: &Json) {
 }
 
 /// The places' tolerance on a sleeve whose runners balance their rows to
-/// `newton_tol` (1.10.0 §6.1): a residual of tol in a runner's along-axis row
-/// moves it by tol / k, k = d `F_z` / d z, at least the stiffest-against-it
-/// segment's axial stiffness `EA` (S / P)^2 / L0 + T (r phi)^2 / P^3 (the
-/// helix's d(T S / P)/dS), so a route of M segments places each runner to
-/// within M tol / `k_min`; and a tension to `EA` S / (P L0) times twice that
-/// (its two ends) plus the row's own tol.  Only the first `taut` segments
-/// count in `k_min` (1.10.0, attempt 2, the verifier's question 2): a slack
-/// segment has no stiffness, so it cannot stiffen a runner against its row;
-/// every runner the rows place has a taut segment beside it (asserted by the
-/// caller), so `k_min` over the taut ones bounds each.
+/// `newton_tol`: a residual of tol in a runner's along-axis row moves it by
+/// tol / k, k = d `F_z` / d z, at least the stiffest-against-it segment's
+/// axial stiffness `EA` (S / P)^2 / L0 + T (r phi)^2 / P^3 (the helix's
+/// d(T S / P)/dS), so a route of M segments places each runner to within
+/// M tol / `k_min`; and a tension to `EA` S / (P L0) times twice that (its two ends)
+/// plus the row's own tol.  Only the first `taut` segments count in `k_min`:
+/// a slack segment has no stiffness, so it cannot stiffen a runner against
+/// its row; every runner the rows place has a taut segment beside it
+/// (asserted by the caller), so `k_min` over the taut ones bounds each.
 fn chain_tol(sl: &Sleeve, s: &[f64], taut: usize, tol: f64) -> (f64, Vec<f64>) {
     assert!(taut > 0 && taut <= sl.m(), "{}: a taut segment", sl.cable);
     let k_min = (0..taut)
@@ -9226,19 +9221,19 @@ fn chain_tol(sl: &Sleeve, s: &[f64], taut: usize, tol: f64) -> (f64, Vec<f64>) {
     (dz, dt)
 }
 
-/// A sleeve held by friction (goal-v1.10.0's item 4, the first case; 1.10.0
-/// §7.1, ruling (d)): M twisted segments over M - 1 runners on a fixed
-/// core's cylinder guide, the ring an `end` on the core (its angle held),
-/// the tip an `end` on a slide along the axis whose table draws it away
-/// from the ring, monotonically from the lay (laid at rest, L0 = P0) to a
-/// travel q1 and held.  The lay has phi0 >= 2 / mu on every segment
-/// (asserted), so no runner's angle reaches its bound (1.10.0 §6.1: between
-/// taut neighbours the angle's demand over its bound is (2 / (mu phi))
-/// (`T_high` - `T_low`) / (`T_high` + `T_low`) < 1, also asserted at the end) and psi stays
-/// 0; and S0 > S* = mu r phi0^2 / 2 (y < 1), so a runner beside an unloaded
-/// segment cannot hold it: as the tip draws, each runner slides toward it
-/// in turn, from the tip's, and at the end every one sits at its bound,
-/// the friction toward the ring:
+/// A sleeve held by friction (1.10.0's first sleeve case, each runner a
+/// material point of the sleeve): M twisted segments over M - 1 runners on a
+/// fixed core's cylinder guide, the ring an `end` on the core (its angle
+/// held), the tip an `end` on a slide along the axis whose table draws it
+/// away from the ring, monotonically from the lay (laid at rest, L0 = P0) to
+/// a travel q1 and held.  The lay has phi0 >= 2 / mu on every segment
+/// (asserted), so no runner's angle reaches its bound (between taut
+/// neighbours the angle's demand over its bound is (2 / (mu phi)) (`T_high` -
+/// `T_low`) / (`T_high` + `T_low`) < 1, also asserted at the end) and psi
+/// stays 0; and S0 > S* = mu r phi0^2 / 2 (y < 1), so a runner beside an
+/// unloaded segment cannot hold it: as the tip draws, each runner slides
+/// toward it in turn, from the tip's, and at the end every one sits at its
+/// bound, the friction toward the ring:
 ///
 /// ```text
 /// T_M S_M / P_M = W                                              (the tip's pull)
@@ -9251,16 +9246,16 @@ fn chain_tol(sl: &Sleeve, s: &[f64], taut: usize, tol: f64) -> (f64, Vec<f64>) {
 /// with S); then `z_k` = `z_0` + `S_1` + ... + `S_k`.  The tip's pull W is what
 /// the table's travel asks: the root of `z_0` + `S_1(W)` + ... + `S_M(W)` = `z_M` +
 /// w q1, `z_tip` increasing in W (the tension falls along the sleeve as the
-/// capstan's exponential divided by max(cos a, sin a): 1.10.0 §5, a factor of
+/// capstan's exponential divided by max(cos a, sin a), a factor of
 /// (1 - y) / (1 + y) a runner, y = mu theta / (2 cos a); the ring carries
 /// the residue `T_1`).
 ///
-/// Why the tip is driven, not loaded as 1.10.0 has it: a loaded tip has mass,
-/// rings when its load starts and stops, and a ringing over-slips a chain
-/// (a slip does not come back), a path error no static tolerance absorbs;
-/// a driven tip on massless runners has no inertia anywhere
+/// Why the tip is driven, not loaded as 1.10.0's plan had it: a loaded tip
+/// has mass, rings when its load starts and stops, and a ringing over-slips a
+/// chain (a slip does not come back), a path error no static tolerance
+/// absorbs; a driven tip on massless runners has no inertia anywhere
 /// ([`every_body_held`]), so each step's answer is its balance, and the
-/// monotone travel walks the same states as 1.10.0's monotone load.
+/// monotone travel walks the same states as the plan's monotone load.
 ///
 /// The quantities, at the last frame: each runner's place `z_k`, each
 /// segment's tension, each runner's normal force `N_k` and its friction
@@ -9333,7 +9328,7 @@ impl Case for SleeveFriction {
         let m = sl.m();
         assert!(
             sl.mu > 0.0 && sl.phi0.iter().all(|p| *p >= 2.0 / sl.mu),
-            "phi0 >= 2 / mu on every segment: the angles hold (K.0 §6.1)"
+            "phi0 >= 2 / mu on every segment: the angles hold"
         );
         assert!(
             sl.l0
@@ -9420,8 +9415,8 @@ impl Case for SleeveFriction {
     }
 }
 
-/// How a runner of the bunch stands (1.10.0 §7.2's classes, read from its
-/// ring-side segment k: S*_k = mu r `phi_k^2` / 2, `S_slack,k` its slack reach).
+/// How a runner of the bunch stands (its class, read from its ring-side
+/// segment k: S*_k = mu r `phi_k^2` / 2, `S_slack,k` its slack reach).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Stand {
     /// `phi_k` >= 2 / mu and `S0_k` <= S*_k: never moves.
@@ -9445,16 +9440,17 @@ struct Bunch {
     d_on: f64,
 }
 
-/// The bunch (goal-v1.10.0's item 4, the second case; 1.10.0 §7.2, ruling
-/// (d)): two sleeves (a third, fed by its ring, below: 1.10.0), each laid taut at a `pretension` T0
-/// (`L0_j = P0_j / (1 + T0 / EA)`) over M - 1 runners on its own fixed core, its tip driven
-/// toward the ring by a table, d from 0 to past the onset, and held; one
-/// core rough (mu > 0), one smooth (mu = 0, the limit, its own quantities).
+/// The bunch (1.10.0's second sleeve case, each runner a material point of
+/// the sleeve): two sleeves (a third, fed by its ring, below), each laid
+/// taut at a `pretension` T0 (`L0_j = P0_j / (1 + T0 / EA)`) over M - 1
+/// runners on its own fixed core, its tip driven toward the ring by a
+/// table, d from 0 to past the onset, and held; one core rough (mu > 0),
+/// one smooth (mu = 0, the limit, its own quantities).
 ///
 /// Rough.  A runner k between a taut ring-side segment (T) and a slack one
 /// carries `N_k` = T `th_k` and holds axially iff `S_k` <= S*_k = mu r `phi_k^2` /
 /// 2, whatever T is, and in angle iff `phi_k` >= 2 / mu (asserted for every
-/// segment, so no angle slips: rule 8 of 1.10.0's notes).  So, from the ring
+/// segment, so no angle slips).  So, from the ring
 /// ([`Stand`]): a runner locked at its lay never moves; a window runner
 /// slides toward the ring as its tip side unloads and locks at S*_k; a
 /// runner that cannot lock slides until its ring-side segment is at its
@@ -9466,12 +9462,12 @@ struct Bunch {
 /// (`z_k* = z_{k*-1} + S0_k*` at its lay, `+ S*_k*` in the window), a travel
 /// `d_on` = `z_M` - `z_on`.  Past it a runner beyond k* has both its segments
 /// slack, no normal force and no force along the axis, so nothing in the
-/// statics places it (1.10.0's verify note 2: where it stays is the hold rule's,
-/// 1.10.0's).  So the rough sleeve is laid with every runner locking, k* = M - 1
-/// (asserted; 1.10.0, attempt 2, the verifier's question 2): the runners
-/// before it at their lays (S0 <= S*), the runner nearest the tip in the
-/// window, so past the onset each runner has a taut ring-side segment and a
-/// normal force T `th_k` > 0, and holds at its bound or under it by friction
+/// statics places it (where it stays is the solver's hold rule's, for a
+/// runner with no normal force).  So the rough sleeve is laid with every
+/// runner locking, k* = M - 1 (asserted): the runners before it at their
+/// lays (S0 <= S*), the runner nearest the tip in the window, so past the
+/// onset each runner has a taut ring-side segment and a normal force T
+/// `th_k` > 0, and holds at its bound or under it by friction
 /// it is shown to have; the class that cannot lock is the smooth sleeve's,
 /// read before its onset.  At the end the runners are at their onset
 /// places, segments 1..k* keep their tensions (the lay's T0, the window's
@@ -9490,7 +9486,7 @@ struct Bunch {
 /// `z_k = z_tip (L0_1 + ... + L0_k) / sum L0`, T = `EA` eps, `phi_j` = `L0_j` (1 + eps) sin a / r:
 /// explicit at every frame before the onset, eps = 0, `d_on` = `z_M` -
 /// sqrt((sum L0)^2 - (r Phi)^2), where the whole sleeve gathers evenly to
-/// one helix angle (1.10.0's "the even spread").  Past it every tension is
+/// one helix angle (the even spread).  Past it every tension is
 /// zero and nothing places a runner, so the smooth sleeve is read at its
 /// last taut frame (and its onset), not at the end.
 ///
@@ -9506,11 +9502,10 @@ struct Bunch {
 /// reach a tension of tol stretches, tol L0 P / (`EA` S) a segment; a
 /// count exact.
 ///
-/// Fed (1.10.0, goal-v1.10.0's item 1 under twist feed: "a sleeve pushed
-/// by its ring's twist"): a third sleeve laid as the rough one on its own
-/// rough core, its far end on a ring (a hinge on the core's axis) whose
-/// table turns it back against the lay, from 0 to past the onset, and
-/// holds; the tip does not move.  Segment M's twist falls as the ring
+/// Fed (a sleeve pushed by its ring's twist): a third sleeve laid as the
+/// rough one on its own rough core, its far end on a ring (a hinge on the
+/// core's axis) whose table turns it back against the lay, from 0 to past
+/// the onset, and holds; the tip does not move.  Segment M's twist falls as the ring
 /// turns, `phi_M` = `phi0_M` - theta ([`Sleeve`]'s `feed`), so its helix
 /// shortens at its reach and it unloads: runner M - 1 sees what the rough
 /// sleeve's sees, a taut ring-side segment beside an unloading one, and
@@ -9521,14 +9516,14 @@ struct Bunch {
 /// and its slack at the end `L0_M` - P(`S_M`, `phi0_M` - `theta_end`), the
 /// twist kept of the lay's sign (asserted: the unloading is monotone).
 ///
-/// Which end locks first (1.10.0, both locked sleeves): the runners at
+/// Which end locks first (both locked sleeves): the runners at
 /// the fixed end, locked at their lays, never move, so each stays from
 /// frame 0; the window runner beside the driven end sticks until the drive
 /// reaches its slip ([`SleeveBunch::slip`], a scalar root), slides while
 /// segment M unloads, and locks at S* at the onset, so it stays from the
 /// onset's frame; and the slack piles beside the driven end.  Each is a
 /// frame index (exact), told apart by the places' tolerance
-/// ([`SleeveBunch::locked_tol`], the window runner's its own: 1.10.0).
+/// ([`SleeveBunch::locked_tol`], the window runner's its own).
 struct SleeveBunch;
 
 impl SleeveBunch {
@@ -9570,7 +9565,7 @@ impl SleeveBunch {
             };
             z.push(at);
         }
-        // 1.10.0: a ring at the far end unloads segment M by its twist at its onset reach
+        // a ring at the far end unloads segment M by its twist at its onset reach
         // (S_M = z_M - z_k*): P_M = L0_M at r phi_M = sqrt(L0_M^2 - S_M^2), a turn phi0_M - phi_M
         // against the lay
         if sl.mu > 0.0 && sl.feed != 0.0 {
@@ -9652,7 +9647,7 @@ impl SleeveBunch {
     /// dz, what a slack segment beside adds (`beside`), and the window
     /// runner's own (`window`), with the tensions'.
     ///
-    /// The window runner (1.10.0, measured on the rough sleeve: 8.5e-11 m
+    /// The window runner (measured on the rough sleeve: 8.5e-11 m
     /// short of S* from its lock to the next solve that polished it, past
     /// `chain_tol`'s 5.4e-11): it locks beside a slack segment at its bound,
     /// where its ring-side segment's pull equals its friction (c = mu th at
@@ -9697,7 +9692,7 @@ impl SleeveBunch {
         (dz, beside, window, dt)
     }
 
-    /// The window runner's slip (1.10.0, item 1's stick-slip): runner k* =
+    /// The window runner's slip (the runner's stick-slip): runner k* =
     /// M - 1 in the window holds at its lay while its far side carries
     /// `T_M (c_M + mu th_M) >= T0_{M-1} (c_{M-1} - mu th_{M-1})` (its two
     /// segments' pulls along u against mu `N_k`, its ring-side segment at the
@@ -9742,8 +9737,8 @@ impl SleeveBunch {
         sl.progress(0.5 * (a + b))
     }
 
-    /// A locked sleeve's rows (1.10.0's rough sleeve, tip-driven; rung
-    /// 1.10.0's fed sleeve, its ring turned against the lay): every runner
+    /// A locked sleeve's rows (the rough sleeve, tip-driven; the fed
+    /// sleeve, its ring turned against the lay): every runner
     /// locks, k* = M - 1 (asserted), so past the onset each runner has a
     /// taut ring-side segment and a normal force.
     #[expect(
@@ -9755,16 +9750,16 @@ impl SleeveBunch {
         let m = sl.m();
         assert!(
             sl.mu > 0.0 && sl.phi0.iter().all(|p| *p >= 2.0 / sl.mu),
-            "{name}: phi0 >= 2 / mu on every segment (no angle slips: K.0's rule 8)"
+            "{name}: phi0 >= 2 / mu on every segment (no angle slips)"
         );
         let bn = Self::bunch(&sl);
         println!(
             "{name}: the runners stand {:?}, k* = {}",
             bn.stands, bn.kstar
         );
-        // every runner locks (1.10.0, attempt 2): past the onset a runner beyond k* has both
-        // its segments slack, no normal force and no axial force, so nothing in the statics
-        // places it (1.10.0's verify note 2, the hold rule 1.10.0's); the sleeve is laid so the
+        // every runner locks: past the onset a runner beyond k* has both its segments slack,
+        // no normal force and no axial force, so nothing in the statics places it (the
+        // solver's hold rule does, for a forceless runner); the sleeve is laid so the
         // runner nearest the tip is k*, its ring side taut at its lock, held by a normal force
         assert_eq!(
             bn.kstar,
@@ -9773,7 +9768,7 @@ impl SleeveBunch {
         );
         let d_end = sl.progress(sl.q_end());
         assert!(d_end > bn.d_on, "{name}: the table passes the onset");
-        // 1.10.0: the ring turns segment M's twist down without passing through zero, so its
+        // the ring turns segment M's twist down without passing through zero, so its
         // helix shortens monotonically (the chains' rule is a monotone path's)
         assert!(
             sl.last_at(sl.z[m - 1], sl.q_end()).1 >= 0.0,
@@ -9822,7 +9817,7 @@ impl SleeveBunch {
             value: d_frame,
             tol: 1e-12,
         });
-        // 1.10.0, which end locks first (item 1's stick-slip): the runners locked at their
+        // which end locks first (the runner's stick-slip): the runners locked at their
         // lays never move, so each stays from frame 0; the window runner sticks until the
         // drive reaches its slip ([`SleeveBunch::slip`]), slides, and locks at S* at the
         // onset, so it stays from the onset's frame; frames are told apart by the places'
@@ -9960,7 +9955,7 @@ impl SleeveBunch {
         );
         let t = sl.ea * eps;
         // the free runners' tolerance: a residual of tol in z's row moves a runner tol / k_z, in
-        // psi's (N m) tol / k_psi, k_psi = EA (r^2 phi / P)^2 / L0 + T r^2 S^2 / P^3 (1.10.0 §6.1: the
+        // psi's (N m) tol / k_psi, k_psi = EA (r^2 phi / P)^2 / L0 + T r^2 S^2 / P^3 (the
         // geometric term kept); a turn dpsi moves a place by about r^2 phi / S times it
         let (mut kz, mut kpsi, mut lever) = (f64::INFINITY, f64::INFINITY, 0.0_f64);
         for j in 0..m {
@@ -10046,7 +10041,7 @@ impl Case for SleeveBunch {
         let tol = newton_tol_of(scene);
         let mut rows = Self::locked(scene, "rough", tol);
         rows.extend(Self::smooth(scene, tol));
-        // 1.10.0: the third sleeve, fed by its ring's twist
+        // the third sleeve, fed by its ring's twist
         rows.extend(Self::locked(scene, "fed", tol));
         rows
     }
@@ -10090,8 +10085,8 @@ impl Case for SleeveBunch {
 /// stopped (the derivation asserts it stops 0.1 s before at the latest).
 const HOLD_WINDOW: f64 = 0.2;
 
-/// The strings' friction (goal-v1.10.0's item 4, the third case; 1.10.0 §7.3,
-/// item 3's `bears_on`): a cord (the strings) from an `end` on a weight W's
+/// The strings' friction (1.10.0's third sleeve case, the sleeve's pressure
+/// borne on a via by `bears_on`): a cord (the strings) from an `end` on a weight W's
 /// slide over a `via` V on a fixed core to an `end` on a counterweight m's
 /// slide, each slide along its strand (asserted: the turn at V holds as
 /// they move), the turn `theta_v` at V the strands' angle, `e = e^(mu_v theta_v)`,
@@ -10100,15 +10095,15 @@ const HOLD_WINDOW: f64 = 0.2;
 /// ring (a hinge about the core's axis, turned by its table), laid at rest
 /// untwisted on the core's `cylinder` guide (its twist's cylinder, asserted
 /// the guide's), declaring `bears_on` V.  Its pressure on the core, N = T r
-/// phi^2 / P (1.10.0 §4: T = `EA` (P / L0 - 1), P = sqrt(S^2 + (r phi)^2),
+/// phi^2 / P (T = `EA` (P / L0 - 1), P = sqrt(S^2 + (r phi)^2),
 /// phi the ring's turn), is the via's added normal force: V holds while
 ///
 /// ```text
 /// F_w <= e F_c + mu_v N,    F_w = W (g . a_w),  F_c = m (g . a_c),
 /// ```
 ///
-/// and slips at that bound otherwise (1.10.0 §7.3's rule, as the 1.10.0 row is to
-/// state it).  Before the ring turns (N = 0) `F_w` > e `F_c` (asserted), so the
+/// and slips at that bound otherwise (the rule the via's friction row
+/// states).  Before the ring turns (N = 0) `F_w` > e `F_c` (asserted), so the
 /// weight falls as `capstan_slip`'s load does: with the strands' strain
 /// factor k = (1 + e `T_c` / `EA`) / (1 + `T_c` / `EA`), `T_c` = m ((g . `a_c`) +
 /// `a_c`), the counterweight rises at `a_c` = (`F_w` - e `F_c` - `mu_v` N) / (W k + e
@@ -10462,9 +10457,9 @@ impl Case for SleeveStrings {
 }
 
 /// The share of a sleeve's `node` energy by which its runners' booking may
-/// differ from their friction's work, the owner's ruling 3 of 2026-11-25
-/// (two frictions on one contact: if the over-count passes 5 % of the bunch
-/// case's node energy, the record says so and the question is ruled again).
+/// differ from their friction's work (decided in 1.10.0, when two frictions
+/// stood on one contact: an over-count past 5 % of the bunch case's node
+/// energy reopens how the runners' slip is booked).
 const RUNNER_BOOKING_SHARE: f64 = 0.05;
 
 /// The scene with one cable alone: its nodes' bodies, their drives, the
@@ -10493,18 +10488,17 @@ fn cable_alone(scene: &Json, name: &str) -> Json {
     one
 }
 
-/// 1.10.0 (the owner's ruling 3 of 2026-11-25, for question 2's
-/// decision): each runner's slip is booked as `node` by the elastic energy
-/// it releases (1.10.0), which for a massless runner at its bound is its
-/// friction's work, `mu N_k |dz|` along the axis and `mu r N_k |dpsi|` about
-/// it, plus the node drag's `NODE_DRAG v dz`.  Each locked sleeve of the
-/// bunch (the rough one, tip-driven; the fed one, its ring turned) is run
-/// alone at its step, so the run's `node` account is its runners' alone,
-/// and the sum over its runners of `mu N_k |dz_k| + mu r N_k |dpsi_k|` over
-/// the frames (N by the trapezoid; a runner's place and turn from its
-/// segments: z by `runner_col`, `psi_k = psi_{k-1} + phi0_{k-1} - phi_{k-1}`
-/// from the ring's turn 0, the runner's law) is held to the account within
-/// [`RUNNER_BOOKING_SHARE`] of it.  Each runner's share is printed.
+/// Each runner's slip is booked as `node` by the elastic energy it releases
+/// (1.10.0), which for a massless runner at its bound is its friction's work,
+/// `mu N_k |dz|` along the axis and `mu r N_k |dpsi|` about it, plus the node
+/// drag's `NODE_DRAG v dz`.  Each locked sleeve of the bunch (the rough one,
+/// tip-driven; the fed one, its ring turned) is run alone at its step, so the
+/// run's `node` account is its runners' alone, and the sum over its runners
+/// of `mu N_k |dz_k| + mu r N_k |dpsi_k|` over the frames (N by the
+/// trapezoid; a runner's place and turn from its segments: z by `runner_col`,
+/// `psi_k = psi_{k-1} + phi0_{k-1} - phi_{k-1}` from the ring's turn 0, the
+/// runner's law) is held to the account within [`RUNNER_BOOKING_SHARE`] of
+/// it.  Each runner's share is printed.
 #[test]
 #[expect(
     clippy::many_single_char_names,
@@ -10572,7 +10566,7 @@ fn each_runners_slip_is_booked_as_its_friction_s_work() {
     }
 }
 
-/// 1.10.0: each sleeve case's derivation runs on its scene and on the
+/// Each sleeve case's derivation (1.10.0) runs on its scene and on the
 /// scene moved (the convergence and static tiers' third motion), and the
 /// two agree to [`MOVED_DERIVATION`], at every step its tier takes, before
 /// any run.  1.9.0's reader refuses the three scenes (a runner, `bears_on`:
@@ -10629,8 +10623,8 @@ fn every_sleeve_case_derives_on_its_scene_and_moved() {
 
 // -- the maker's mechanisms that run today (1.11.0) ---------------------------------------
 
-/// The roots of the polynomial `c[0] z^n + c[1] z^(n-1) + ... + c[n]` (rung
-/// 1.11.0: the winch's modes), by the Durand-Kerner iteration from the points
+/// The roots of the polynomial `c[0] z^n + c[1] z^(n-1) + ... + c[n]`
+/// (1.11.0: the winch's modes), by the Durand-Kerner iteration from the points
 /// of a spiral inside Cauchy's bound `1 + max |c[i] / c[0]|`; each root's
 /// residual is asserted at the rounding of the polynomial's largest term.
 #[expect(
@@ -11335,8 +11329,8 @@ impl Case for GimbalAngles {
     }
 }
 
-// 1.19.0: the gimbal on one joint, goal-v1.19.0's item 3's second case, on RED.  The
-// proposal (goal-v1.19.0's item 2; 1.19.0-derive's sections 4 and 9, stop flag S4):
+// 1.19.0: the gimbal on one joint, the second of the release's three cases, on RED.  The
+// proposal (1.19.0's reader, as derived for it):
 //
 //   bodies[] = {"name": "Platform", "kind": "universal", "point": c, "axis_a": a, "axis_b": b, ...}
 //   drives[] = {"body": "Platform", "type": "angle", "on": "a" | "b", "angle": [[t, th], ...]}
@@ -11344,28 +11338,28 @@ impl Case for GimbalAngles {
 // - a `universal` body turns about `point` (in the world at the scene's pose, moving with its
 //   `parent`'s) by two angles: alpha about `axis_a` (on the parent) and beta about `axis_b`
 //   (carried by alpha), `R_own = rot(a, alpha) rot(b, beta)`, the axes across each other;
-// - an `angle` drive's `on` names the coordinate it gives, `a` or `b` (1.19.0's stop flag S4).
+// - an `angle` drive's `on` names the coordinate it gives, `a` or `b` (1.19.0's plan had named
+//   none for the universal).
 //
 // Until 1.19.0 the reader refused the body's first field it did not know, before its kind
 // (`bodies[2](Platform).point: expected one of body's fields: ...; found "point": [0, 0, 0], a
-// field the format's body does not have`, exit 65), so its `RED` row named `point`.  Since rung
+// field the format's body does not have`, exit 65), so its `RED` row named `point`.  Since
 // 1.19.0 the reader reads the universal, its `point`, `axis_a` and `axis_b` and the
 // drives' `on`, and `Model::new` refuses its kind: `bodies[2](Platform).kind: expected a joint the
 // tendon mode steps (slide, hinge, driven, screw or fixed): it reads a universal body, of 2
 // coordinates (a, b), but has no step for them yet; found "universal"` (exit 65), so its row
 // named `universal`.  1.19.0 steps the universal, and the case left `RED`.
 
-/// Goal-v1.19.0's item 3 (1.19.0), "the gimbal's inner body under two
-/// angle tables" on one `universal` joint: `Platform` turns about its
-/// `point` by alpha(t) about `axis_a` (`n_o`) and beta(t) about `axis_b`
-/// (`n_i`, carried by alpha), each given by an `angle` table naming its
-/// coordinate with `on`.  Its turn since the scene's pose is 1.19.0's section
-/// 8.2's composition q(`n_o`, alpha) q(`n_i`, beta), the outer applied after
-/// the inner: the universal's own map `R_own = rot(a, alpha) rot(b, beta)`
-/// (1.19.0's section 4), so the answer is [`GimbalAngles`]' on two hinges in
-/// series, derived by the same [`gimbal_expected`] and read by the same
-/// [`gimbal_read`] at each table row past zero and half way between.
-///
+/// 1.19.0's case "the gimbal's inner body under two angle tables" on one
+/// `universal` joint: `Platform` turns about its `point` by alpha(t) about
+/// `axis_a` (`n_o`) and beta(t) about `axis_b` (`n_i`, carried by alpha),
+/// each given by an `angle` table naming its coordinate with `on`.  Its turn
+/// since the scene's pose is the composition q(`n_o`, alpha) q(`n_i`, beta)
+/// (1.19.0), the outer applied after the inner: the universal's own map
+/// `R_own = rot(a, alpha) rot(b, beta)`, so the answer is [`GimbalAngles`]'
+/// on two hinges in series, derived by the same [`gimbal_expected`] and read
+/// by the same [`gimbal_read`] at each table row past zero and half way
+/// between.
 /// From the scene's own numbers (`n_o` = z, `n_i` = x, alpha's table
 /// [[0, 0], [1, 1], [2, 2.5]], beta's [[0, 0], [1, 0.5], [2, -0.7]]), the
 /// derivation gives 1.19.0's table, in the frame (`n_o`, `n_i`, `n_o` x
@@ -11379,7 +11373,7 @@ impl Case for GimbalAngles {
 /// | 1.5 | 1.75 | -0.1 | 0.766584272723 | -0.032036490476 | -0.038361186621 | 0.640195779003 |
 /// | 2.0 | 2.5 | -0.7 | 0.891450256334 | -0.108123346707 | -0.325404745286 | 0.296205222985 |
 ///
-/// Static (the owner's plan, "Static at poses"): every coordinate is given,
+/// Static at poses (as 1.19.0 set it): every coordinate is given,
 /// so the pose at a frame is the tables' whatever the step and a ratio of
 /// errors has nothing to hold; each component is held to [`QUAT_ROUND`]
 /// plus the tables' rounding ([`gimbal_expected`]), at the scene's step and
@@ -11439,12 +11433,12 @@ impl Case for Gimbal {
 /// . R(th) `r_c`, its derivative U' = W |g| (P - V) . (n x R `r_p`) / l - m g
 /// . (n x R `r_c`) and U'' its derivative again, in closed form.  The lid
 /// is released closed (th = 0).  The eye stands in front of and above the
-/// hinge, outside the circle the lid's point sweeps (1.11.0, section 2.3), so
-/// U' < 0 at 0, > 0 at phi (the turn that points `r_p` at V), with one sign
+/// hinge, outside the circle the lid's point sweeps (1.11.0), so U' < 0 at
+/// 0, > 0 at phi (the turn that points `r_p` at V), with one sign
 /// change between (asserted on 10^4 points) at th*, where U'' > 0: a
 /// minimum, the rest angle without friction.  Past phi U' turns back to
 /// zero at a maximum `th_max`, which the release cannot reach: U(`th_max`) >
-/// U(0) is asserted (1.11.0's verifier's note 4).
+/// U(0) is asserted (1.11.0).
 ///
 /// The hinge's `drag` `M_f` is a constant friction torque, so the lid stops
 /// at its first rest where |U'| <= `M_f`, anywhere in the band from the root
@@ -11702,7 +11696,7 @@ impl Case for CounterweightLid {
 /// l0)`, the span pulls the load along the slide with `T Y / l` and loads
 /// the drum with `xs (T + T^2 / (2 EA)) + T cz d / l`: the rest length's
 /// share, the strain-order term `T^2 / (2 EA)` with it, and the lean's.
-/// The scene takes both up in its geometry (attempt 2; its
+/// The scene takes both up in its geometry (1.21.1's second fix; its
 /// `make_meshes.py` derives them), so the case's answer is 1.21.0's: the
 /// drum's `radius` is `sqrt(R^2 - cz^2)`, xs the lever R that 1.21.0's
 /// `radius` was, and the end sits along the axis where the take-off is at
@@ -11758,8 +11752,8 @@ impl Case for CounterweightLid {
 /// the drum's rate left; the stop's force at a frame, the slide's row's
 /// `newton_tol` and the load's momentum's change over the step, its gap
 /// held within `newton_tol gam`, gam the stop's own (`h^2 / m`, 1.24.0),
-/// 4 `newton_tol` more (rung
-/// 1.21.1: the force dithers by 1e-8 N from frame to frame, and the last
+/// 4 `newton_tol` more
+/// (1.21.1: the force dithers by 1e-8 N from frame to frame, and the last
 /// frame read 1.0012e-8 under its balance).  The catch is the energy
 /// walk's ([`CATCHES`]).
 struct WinchStall;
@@ -12118,7 +12112,7 @@ impl Case for WinchStall {
         }
         let (half, speed) = wi.speed_written(wi.lift / 2.0, h);
         let (stalled, pull, lean) = wi.stall();
-        // 1.21.1 (attempt 2): the pitch leaves 1.21.0's answer where it was, because the
+        // 1.21.1 (its second fix): the pitch leaves 1.21.0's answer where it was, because the
         // scene takes the helix up in its geometry (make_meshes.py): the drum's `radius` is
         // derived so the helix's radius xs is the lever 1.21.0 had, and the load hangs plumb
         // under the take-off at the stall.  So the stall is the flat drum's at xs, `T = EA
@@ -12206,39 +12200,39 @@ impl Case for WinchStall {
     }
 }
 
-// -- the coupling (1.11.0, red; 1.12.0: renamed into this batch's fields, seven) ----
+// -- the coupling (1.11.0, red; 1.12.0: renamed into that release's fields, seven) ----
 
-// The coupling as goal-v1.12.0 writes it (its item 2; 1.12.0's derivation, `.external`'s record of
-// 1.12.0, sections 0 to 8), which the 1.11.0 cases' proposal is renamed into (1.12.0: 1.11.0's four
-// cases, `gear_hoist`, `rack_pinion`, `worm_hold` and `backlash_reversal`, are `coupling_hoist`,
-// `coupling_rack`, `coupling_worm` and `coupling_backlash`, and three are added, `coupling_arm`,
-// `coupling_backdrive` and `coupling_train`):
+// The coupling as 1.12.0's reader takes it and its law (q_b - rho q_a held within a band, a loss
+// on a's coordinate) states it, which the 1.11.0 cases' proposal is renamed into (1.12.0:
+// 1.11.0's four cases, `gear_hoist`, `rack_pinion`, `worm_hold` and `backlash_reversal`, are
+// `coupling_hoist`, `coupling_rack`, `coupling_worm` and `coupling_backlash`, and three are
+// added, `coupling_arm`, `coupling_backdrive` and `coupling_train`):
 //
 //   "tendons": {"couplings": [{"name": N, "body_a": A, "body_b": B, "ratio": rho,
 //                              "efficiency": eta, "backlash": b,
 //                              "pitch_radius_a": r_a?, "pitch_radius_b": r_b?}]}
 //
 // - the coupling holds q_b - rho q_a = d, d within [-b/2, b/2] (the band centred at the scene's pose:
-//   the owner's ruling 3 (a)), each coordinate about or along its own body's axis relative to its
+//   decided in 1.12.0), each coordinate about or along its own body's axis relative to its
 //   parent, through a multiplier lam, the force or torque on b (the reaction -rho lam on a).
-//   `ratio` is rho, **q_b per q_a** (the goal's words; 1.11.0 wrote q_a per q_b): every typed ratio
+//   `ratio` is rho, **q_b per q_a** (1.12.0's reader; 1.11.0 wrote q_a per q_b): every typed ratio
 //   below terminates in binary (0.5, 0.25, 0.03125, a 32-tooth wheel's single-start worm), and
 //   the others are derived from pitch radii, so no ratio is a transcribed decimal;
-// - `pitch_radius_a` and `pitch_radius_b` (ruling 2 (a)): with `ratio` left out, two hinges on
+// - `pitch_radius_a` and `pitch_radius_b` (optional, 1.12.0): with `ratio` left out, two hinges on
 //   parallel axes meshing at the centre distance r_a + r_b (external) have rho = -(r_a / r_b)
 //   sign(u_a . u_b), at |r_b - r_a| (internal) +(r_a / r_b) sign(u_a . u_b); a hinge a driving a
 //   slide b (a rack) has |rho| = r_a, metres of rack a radian, its sign from the pose, rho = s r_a
 //   with s = -sign((p_b - c_a) . (u_a x e_b)), p_b the rack's `position` on its pitch line, which
-//   lies r_a from a's axis ([`Coupling::named`], 1.12.0's section 8);
+//   lies r_a from a's axis ([`Coupling::named`]);
 // - `efficiency` eta in (0, 1], default 1: the mesh's loss, a friction on a's coordinate bounded
-//   by c |rho lam|, c = 1 / eta - 1 (1.12.0's section 5).  Driving from a, a's torque is rho lam (1 +
+//   by c |rho lam|, c = 1 / eta - 1 (1.12.0).  Driving from a, a's torque is rho lam (1 +
 //   c), so eta of a's power reaches b; driving from b, a receives (1 - c) = 2 - 1 / eta of b's
 //   ([`Coupling::back_share`]); at eta <= 1/2 that is not positive and the mesh holds b with a free
 //   (a worm's self-locking, a consequence of the bound, not a flag).  The loss is booked in the
-//   energy record's `slide` (1.12.0's section 6);
+//   energy record's `slide` (1.12.0);
 // - `backlash` b (default 0), in b's units (rad at a hinge, m along a rack).
 //
-// The outputs a case reads that the coupling's batch adds (its item 4): `tendon.npz`'s
+// The outputs a case reads that the coupling's release (1.12.0) adds: `tendon.npz`'s
 // `coupling_force`, a column a coupling (lam, N m on a hinge b, N on a slide b), named by
 // `meta.couplings`, as the spring's `spring_force` and `meta.springs` (1.6.0)
 // ([`coupling_force`]).
@@ -12249,9 +12243,9 @@ impl Case for WinchStall {
 // rings, which would put a mode the step damps into every reading, so each load rides a rack (a
 // coupling to a vertical slide at the drum's pitch radius) and every closed form below is exact.
 // Each scene keeps the tie cord between two fixed bodies that every tendon scene needed before
-// 2.0.0 (2.0.0: a scene with a coupling needs none now).
+// 2.0.0 (since then a scene with a coupling needs none).
 
-/// A scene's coupling, as goal-v1.12.0's reader takes it (the section's
+/// A scene's coupling, as 1.12.0's reader takes it (the section's
 /// head): its bodies, rho (`q_b` per `q_a`, signed), its efficiency and its
 /// backlash.
 struct Coupling {
@@ -12268,7 +12262,7 @@ impl Coupling {
     /// section's head says.  The centre distance a pitch radius implies is
     /// held to 1e-12 of it (the scenes write it to the digit, and the
     /// motion's rounding is a few 1e-17 m), and a mesh it does not meet
-    /// fails, as the design check will refuse it (ruling 2 (a)).
+    /// fails, as the design check will refuse it (decided in 1.12.0).
     fn named(scene: &Json, name: &str) -> Coupling {
         let cs = arr(path(scene, &["couplings"]));
         let c = cs
@@ -12360,9 +12354,9 @@ impl Coupling {
 
 /// A coupling's multiplier lam at every frame (`tendon.npz`'s
 /// `coupling_force`, its column named in `meta.couplings`: the outputs the
-/// coupling's batch adds, the section's head; 1.12.0 writes it).  The
-/// rack's force and the train's mesh torque are read from it since rung
-/// 1.12.0 (1.12.0 read them through their motors' balances).
+/// coupling's release adds, the section's head; 1.12.0 writes it).  The
+/// rack's force and the train's mesh torque are read from it since 1.12.0
+/// (which had first read them through their motors' balances).
 fn coupling_force(out: &Out, name: &str) -> Vec<f64> {
     out.run
         .a("coupling_force")
@@ -12457,7 +12451,7 @@ fn table_time(rows: &[(f64, f64)], angle: f64) -> f64 {
 /// motor on its line at full duty (stall torque `T_s`, no-load speed `w0`,
 /// so k = `T_s` / `w0`), drives `Rack`, a level slide of mass m, through
 /// a coupling of pitch radius r: the rack travels r a radian of the
-/// pinion (|rho| = r, its sign from the pose: 1.12.0's section 8).  The
+/// pinion (|rho| = r, its sign from the pose, 1.12.0).  The
 /// pinion and the rack move as one inertia at the pinion, M = `I_a` + m
 /// r^2, from rest, so the pinion's speed approaches `w0` at the time
 /// constant tau = M / k ([`approach`]):
@@ -12468,7 +12462,7 @@ fn table_time(rows: &[(f64, f64)], angle: f64) -> f64 {
 ///   (`w0` / tau) e^(-T / tau).
 ///
 /// The force is the coupling's own multiplier at the last frame,
-/// `tendon.npz`'s `coupling_force` (1.12.0, goal-v1.12.0's item 4).  1.12.0
+/// `tendon.npz`'s `coupling_force` (1.12.0's outputs).  1.12.0 first
 /// read it through the pinion's balance (the motor's own torque split as
 /// the coupled inertia splits it), which backward Euler's step makes the
 /// same step's lam; the column gives the same errors to four digits
@@ -12482,11 +12476,11 @@ fn table_time(rows: &[(f64, f64)], angle: f64) -> f64 {
 /// The tolerance is twice backward Euler's own error at the step, computed
 /// in closed form, so nothing else may enter: the rack is level (no weight
 /// along it) and the mesh is ideal (efficiency 1, no backlash), both held.
-/// Read at the last frame, T the duration.  1.12.0's check
-/// (`.external`'s `1.12.0-check.py`) stepped the reduced system at h, h / 2
-/// and h / 4: errors 3.686e-05, 1.844e-05, 9.221e-06 m on the travel
-/// (ratios 1.9990, 1.9995) and 6.092e-04, 3.047e-04, 1.524e-04 N on the
-/// force.  Red until the coupling ran (1.12.0 took it off `RED`).
+/// Read at the last frame, T the duration.  A separate check (1.12.0) stepped
+/// the reduced system at h, h / 2 and h / 4: errors 3.686e-05, 1.844e-05,
+/// 9.221e-06 m on the travel (ratios 1.9990, 1.9995) and 6.092e-04,
+/// 3.047e-04, 1.524e-04 N on the force.  Red until the coupling ran (1.12.0
+/// took it off `RED`).
 struct CouplingRack;
 
 impl CouplingRack {
@@ -12570,8 +12564,8 @@ impl Case for CouplingRack {
 ///   `th_c`**.
 /// - **The dwell**: the driven rests until the driver has crossed the band
 ///   less the coast, (b - `th_c`) / rho of it at `w_2`: **(b - `th_c`) / (rho
-///   `w_2`)** after the turn, the pass line's b / (|ratio| `w_a`) less the
-///   coast's share.  Then the teeth meet on the other flank, d at +b/2, and
+///   `w_2`)** after the turn, the band's own dwell b / (|ratio| `w_a`) less
+///   the coast's share.  Then the teeth meet on the other flank, d at +b/2, and
 ///   the driven goes back at rho `w_2`.
 ///
 /// The step.  The coast is a constant deceleration: backward Euler's rate
@@ -12585,10 +12579,10 @@ impl Case for CouplingRack {
 /// each held to twice it.  The read takes no event's frame: the rest is
 /// the driven's angle half way through the dwell, and the dwell's end is
 /// where the return's line (two frames after it, exact on the edge) meets
-/// that rest.  1.12.0's check stepped it: the dwell's errors 5.0e-4, 2.5e-4,
+/// that rest.  A separate check (1.12.0) stepped it: the dwell's errors 5.0e-4, 2.5e-4,
 /// 1.25e-4 s, ratios 2.  The catch at each meeting of the teeth (1/2 I
 /// (rho w)^2 lost) is the energy walk's to name in `CATCHES` when the case
-/// runs (ruling 3 (a)): it is, since 1.12.0 took the case off `RED`.
+/// runs: it is, since 1.12.0 took the case off `RED`.
 struct CouplingBacklash;
 
 /// The reversal's numbers: (rho, b, I, `M_f`, `w_1`, `th_1`, `t_1`, `w_2`,
@@ -12699,11 +12693,11 @@ impl Case for CouplingBacklash {
 // tendons.couplings[] = {"name": "mesh", "body_a": "Pinion", "body_b": "Gear", "pitch_radius_a":
 // r_a, "pitch_radius_b": r_b, "efficiency": 1, "backlash": 0}, both gears on `Arm`; runs since
 // 1.12.0 (off RED).
-/// Two gears on a swinging arm (1.12.0, an invariance case: goal-v1.12.0's
-/// item 3, "a coupling on a chain"): `Arm`, a driven hinge on an angle
+/// Two gears on a swinging arm (1.12.0, an invariance case, "a coupling on
+/// a chain"): `Arm`, a driven hinge on an angle
 /// table, carries `Pinion` and `Gear`, hinges whose `parent` is `Arm`, on
 /// axes parallel to the arm's, meshing externally at `r_a` + `r_b` (rho =
-/// -`r_a` / `r_b`, derived: ruling 2 (a)).  Each gear's centre of mass is on
+/// -`r_a` / `r_b`, derived from the pitch radii).  Each gear's centre of mass is on
 /// its own axis, so gravity has no moment on either coordinate and only
 /// the arm's turning moves them: a gear's turn in the world is the arm's
 /// theta plus its own q, so with `I_a` and `I_b` about their axes,
@@ -12711,15 +12705,15 @@ impl Case for CouplingBacklash {
 ///   `I_a` (theta'' + `q_a`'') = -rho lam,   `I_b` (theta'' + `q_b`'') = lam,
 ///   `q_b` = rho `q_a`
 ///
-/// (the coupling's force in the relative coordinates, J^T lam: 1.12.0's
-/// section 7), whence (`I_a` + rho^2 `I_b`) `q_a`'' = -(`I_a` + rho `I_b`)
+/// (the coupling's force in the relative coordinates, J^T lam, 1.12.0),
+/// whence (`I_a` + rho^2 `I_b`) `q_a`'' = -(`I_a` + rho `I_b`)
 /// theta'' and, from rest at the pose, **`q_a` = -K theta, `q_b` = -rho K
 /// theta, K = (`I_a` + rho `I_b`) / (`I_a` + rho^2 `I_b`)**.
 ///
 /// The relation is linear in the arm's given angle, and backward Euler
 /// keeps it at every step whatever the step (each step's rates are the
 /// table's difference over h, the same linear map): the derivation is
-/// step-free (1.12.0's check: |`q_a` + K theta| at most 3.2e-14 rad over the
+/// step-free (a separate check, 1.12.0: |`q_a` + K theta| at most 3.2e-14 rad over the
 /// run at h / 4).  The tier is invariance (the gears' turns, the arm's and
 /// every world quantity the same moved, turned and translated); the derive
 /// is what `red_check` holds of a red case, the gears' turns at the
@@ -12842,13 +12836,13 @@ impl Case for CouplingArm {
 /// - the load's lift a T^2 / 2 and the pinion's turn alpha T^2 / 2;
 /// - the spur's loss to T, c `rho_1` `lam_1` theta(T), `lam_1` = `I_b` `rho_1` alpha +
 ///   `r_d` m (g + a) the spur's torque on the gear (constant), booked in
-///   the energy record's `slide` (1.12.0's section 6).
+///   the energy record's `slide` (1.12.0).
 ///
 /// The step.  The acceleration is constant, so backward Euler's rates are
 /// exact and each position's error is exactly its acceleration times h T /
 /// 2 (the capstan's form, D = 0); the loss is a constant force times the
 /// pinion's turn, the same.  Each is held to twice it.  The energy tier
-/// holds `slide` to the loss's booking at every frame.  1.12.0's check: the
+/// holds `slide` to the loss's booking at every frame.  A check (1.12.0): the
 /// lift's errors 8.752e-05, 4.376e-05, 2.188e-05 m, ratios 2.  Red until
 /// the coupling's loss ran (1.12.0 took it off `RED`).
 struct CouplingHoist;
@@ -12926,7 +12920,7 @@ impl Case for CouplingHoist {
             *ecol(&out.run, "slide").last().unwrap(),
         ]
     }
-    /// The spur's loss row's work at t (1.12.0's pass line: the energy tier
+    /// The spur's loss row's work at t (1.12.0: the energy tier
     /// holds `slide` to it): c `rho_1` `lam_1` times the pinion's turn, which
     /// under a constant acceleration backward Euler gives exactly, its rates
     /// exact, alpha t (t + h) / 2 (the sum of h alpha `t_k` over the steps).
@@ -12959,15 +12953,15 @@ impl Case for CouplingHoist {
 ///   `r_d` rho w.
 /// - Motor off: the load would drive the wheel, and the share reaching the
 ///   worm is 2 - 1 / eta = -0.5: not positive, so the mesh's loss holds the
-///   load with the worm free (1.12.0's section 5: c = 1.5, the friction's bound
+///   load with the worm free (1.12.0's loss: c = 1.5, the friction's bound
 ///   c rho lam covers the transmitted rho lam).  **The wheel's drift is 0,
 ///   the load's speed 0, the worm's motor torque 0** (at rest the line
 ///   gives none, and a brake is not what holds it: lowering would take
 ///   rho `M_d` (1 / eta - 2) on the worm).
 ///
 /// Two guards from the scene: eta < 1/2 (else the case is not this
-/// mechanism), and `I_w` > (c - 1) rho^2 (`I_wheel` + m `r_d`^2): 1.12.0's verify's
-/// note 2, with c > 1 a worm coasting forward with its motor off has a
+/// mechanism), and `I_w` > (c - 1) rho^2 (`I_wheel` + m `r_d`^2): found in
+/// 1.12.0, with c > 1 a worm coasting forward with its motor off has a
 /// second solution (the load driving it, Painleve's) when its inertia is
 /// under that; above it the coast-down is unique and ends in the lock.
 ///
@@ -13075,7 +13069,7 @@ impl Case for CouplingWorm {
         let (rho, eta, c) = (wo.c.rho.abs(), wo.c.efficiency, wo.c.loss());
         assert!(
             eta < 0.5 && wo.c.back_share() < 0.0,
-            "the back-drive criterion eta < 1/2: eta = {eta}, 2 - 1 / eta = {}",
+            "the back-drive condition eta < 1/2: eta = {eta}, 2 - 1 / eta = {}",
             wo.c.back_share()
         );
         let (i_w, side) = (hinge_inertia(scene, "Worm"), wo.wheel_side(scene));
@@ -13162,7 +13156,7 @@ impl Case for CouplingWorm {
 /// `rack` (pitch radius r, efficiency eta = 0.7) with `Pinion`, a free hinge
 /// of inertia `I_a`, and falls from rest.  The power goes from the load to
 /// the pinion, so of the torque r |lam| the mesh puts on the pinion its
-/// loss takes c r |lam| (1.12.0's section 5): the pinion gets (2 - 1 / eta) of
+/// loss takes c r |lam| (1.12.0's loss): the pinion gets (2 - 1 / eta) of
 /// it, `I_a` theta'' = (2 - 1 / eta) r |lam|, while the load's m a = m g -
 /// |lam| and a = r theta''.  So the load **lowers at**
 ///
@@ -13181,8 +13175,8 @@ impl Case for CouplingWorm {
 ///
 /// The step: a constant acceleration, the error exactly a h T / 2 and c
 /// |lam| a h T / 2 (D = 0), each held to twice it.  With c < 1 the step's
-/// branch is unique (1.12.0's verify's note 2 needs c > 1).  1.12.0's check: the
-/// fall's errors 4.328e-04, 2.164e-04, 1.082e-04 m, ratios 2.  Red until the
+/// branch is unique (the worm's second solution needs c > 1).  A separate
+/// check (1.12.0): the fall's errors 4.328e-04, 2.164e-04, 1.082e-04 m, ratios 2.  Red until the
 /// coupling's loss ran (1.12.0 took it off `RED`).
 struct CouplingBackdrive;
 
@@ -13243,11 +13237,11 @@ impl Case for CouplingBackdrive {
 // tendons.couplings[] = [{"name": "first", "body_a": "A", "body_b": "B", "ratio": rho_1,
 // "efficiency": eta_1}, {"name": "second", "body_a": "B", "body_b": "C", "pitch_radius_a": r_B,
 // "pitch_radius_b": r_C, "efficiency": eta_2}]; runs since 1.12.0 (off RED).
-/// A train of three gears (1.12.0, `coupling_train`, a convergence case:
-/// goal-v1.12.0's item 3, "a gear train of three"): `A`, a hinge with a
+/// A train of three gears (1.12.0, `coupling_train`, a convergence case,
+/// "a gear train of three"): `A`, a hinge with a
 /// motor on its line (k = `T_s` / `w0`), drives `B` through `first` (`rho_1`,
 /// typed, `eta_1`), and `B` drives `C` through `second` (`rho_2` = -`r_B` / `r_C`, an
-/// external mesh, derived from the pitch radii: ruling 2 (a)); `C` carries
+/// external mesh, derived from the pitch radii); `C` carries
 /// a drag `M_f`.  The power flows A to B to C, so each stage's loss is on
 /// its driver: with |`lam_2`| = `I_C` |`alpha_C`| + `M_f` and |`lam_1`| = `I_B` |`alpha_B`| +
 /// |`rho_2`| |`lam_2`| / `eta_2`,
@@ -13275,13 +13269,13 @@ impl Case for CouplingBackdrive {
 /// The step: as the rack's ([`CouplingRack`]), backward Euler's answer
 /// is the same closed form in (1 + h / tau)^-(T / h), each held to twice
 /// its error at the step, the ratio predicted first order
-/// ([`first_order`]; D h / C of order h / tau, 0.0084 here).  1.12.0's check:
-/// C's speed's errors -3.451e-02, -1.727e-02, -8.637e-03 rad/s, ratios
-/// 1.9986, 1.9993.  The mesh torque is `second`'s own multiplier on C,
-/// `tendon.npz`'s `coupling_force` (1.12.0, goal-v1.12.0's item 4), at
-/// the last frame: 1.12.0 read it through A's balance, an affine function of
-/// A's torque that measured nothing of `second`'s own row (1.12.0 attempt 1's
-/// verifier's note 3); read from the column, it is the row's multiplier,
+/// ([`first_order`]; D h / C of order h / tau, 0.0084 here).  A separate
+/// check (1.12.0): C's speed's errors -3.451e-02, -1.727e-02, -8.637e-03
+/// rad/s, ratios 1.9986, 1.9993.  The mesh torque is `second`'s own multiplier on C,
+/// `tendon.npz`'s `coupling_force` (1.12.0's outputs), at the last frame:
+/// 1.12.0 first read it through A's balance, an affine function of A's
+/// torque that measured nothing of `second`'s own row (found in 1.12.0);
+/// read from the column, it is the row's multiplier,
 /// held to the same closed form at the same tolerance (1.12.0: errors
 /// 1.155e-5, 5.778e-6, 2.890e-6 N m against 2.310e-5, 1.156e-5,
 /// 5.780e-6).  Red until the coupling's loss ran (1.12.0 took it off
@@ -13400,11 +13394,10 @@ impl Case for CouplingTrain {
     }
 }
 
-// -- the closed loop (1.11.0: red, each case waiting for the closed loop; 1.13.0,
-// 1.13.0: in goal-v1.13.0's fields and 1.13.0's derivation; 1.13.0: green but the crank-slider) ---
+// -- the closed loop (1.11.0: red, each case waiting for the closed loop; 1.13.0: in its
+// fields and on its derivation, then green but the crank-slider, then green) -----------------
 
-// goal-v1.13.0's fields (its item 3; 1.13.0 rewrote 1.11.0's proposal of goal-v1.11.0's item 4 into
-// them, under the owner's rulings of 2026-11-30 and 1.13.0's derivation):
+// 1.13.0's fields (into which 1.13.0 rewrote the fields 1.11.0 had proposed for these cases):
 //
 //   "tendons": {"pins":  [{"name": N, "body_a": A, "point_a": [x, y, z], "body_b": B,
 //                          "point_b": [x, y, z], "axis": n}],
@@ -13412,14 +13405,15 @@ impl Case for CouplingTrain {
 //                          "line_dir": d, "axis": n}]}
 //
 // - a pin makes `body_a`'s `point_a` and `body_b`'s `point_b` (each in its body's frame) one point
-//   in the plane normal to `axis` (declared in `body_a`'s frame, 1.13.0's finding F3): two rows
-//   between two bodies of the tree, which turn about it freely (the loop joint of Featherstone's
-//   chapter 8, the tree a spanning tree of the linkage and the pin its cut joint, the maker's
-//   choice; MuJoCo's `connect` less the row out of the plane).  A planar linkage's third row is
-//   zero at every pose (1.13.0-derive's section 5: every hinge about the axis, every slide normal
-//   to it), so it is never formed; a spatial loop is refused by name (the owner's ruling 7 (a));
+//   in the plane normal to `axis` (declared in `body_a`'s frame, 1.13.0, so the invariance motion
+//   needs no change): two rows between two bodies of the tree, which turn about it freely (the loop
+//   joint of Featherstone's chapter 8, the tree a spanning tree of the linkage and the pin its cut
+//   joint, the maker's choice; MuJoCo's `connect` less the row out of the plane).  A planar
+//   linkage's third row is zero at every pose (1.13.0's derivation: every hinge about the axis,
+//   every slide normal to it), so it is never formed; a spatial loop is refused by name (decided in
+//   1.13.0);
 // - the scene's pose closes every pin (its two points one in the world, within `eps_p` =
-//   [`PIN_PRECISION`] for the reader, refused beyond and never snapped: ruling 4 (a) with (i)),
+//   [`PIN_PRECISION`] for the reader, refused beyond and never snapped, as 1.13.0 decided),
 //   as a cord's laid route is the scene's: a pin is not an assembly step, and each case below
 //   holds its pins closed at the pose within [`PIN_CLOSED`] ([`loop_pins`]) so its closed form
 //   starts where the scene does;
@@ -13434,11 +13428,11 @@ impl Case for CouplingTrain {
 // mechanism, their cross product), so its derivation is the same under the invariance motion
 // (`the_loop_cases_derive_the_same_moved`).  Each case holds its read poses off the dead
 // points 1.13.0's measure finds (sigma_free over `sqrt(eps_p / L)`, [`singular_bound`]) where a
-// closed form gives it.  Since 1.13.0 the reader reads `pins` and `slots`; since 1.13.0 the
-// step holds their rows (`involve_tendon::loops`), and the five cases run green, the
-// crank-slider's reaction read from tendon.npz's `pin_force` (1.13.0's second attempt, the
-// owner's ruling: the column goal-v1.13.0's item 5 names, written with the rows); its first
-// order through two turns is held in process too, by `crates/tendon/tests/crank_slider.rs`.
+// closed form gives it.  Since 1.13.0 the reader reads `pins` and `slots` and the step holds
+// their rows (`involve_tendon::loops`), and the five cases run green, the crank-slider's reaction
+// read from tendon.npz's `pin_force` (the column 1.13.0's outputs name, written with the rows, as
+// decided in 1.13.0); its first order through two turns is held in process too, by
+// `crates/tendon/tests/crank_slider.rs`.
 
 /// How far apart a pin's two points may lie at the scene's pose (m): the
 /// scenes' coordinates are written to 17 digits from their link lengths,
@@ -13503,19 +13497,18 @@ fn wrap(x: f64) -> f64 {
 }
 
 /// How far apart a pin's two points may lie at the scene's pose for the
-/// reader (m): goal-v1.13.0's `eps_p`, the owner's ruling 4 (a) with (i), an
-/// absolute bound, refused beyond and never snapped (1.13.0-derive's section
-/// 9).  A coordinate typed or exported to six significant digits is
-/// rounded by at most half a unit in the sixth, 0.5e-6 of it, so 0.5e-6 m
-/// on a maker's mechanism under a metre from the origin; a pin's two points
-/// each carry that, so a pin drawn closed is open by at most twice it.  Rung
-/// 1.13.0 gave the reader that bound (`validate::PIN_GAP`, `involve limits`'
-/// `scene_bounds.PIN_GAP`), and the cases derive from it (1.13.0's verify,
-/// note 5), so the two cannot drift apart.
+/// reader (m): 1.13.0's `eps_p`, an absolute bound (1e-6 m), refused beyond
+/// and never snapped, as 1.13.0 decided.  A coordinate typed or exported to
+/// six significant digits is rounded by at most half a unit in the sixth,
+/// 0.5e-6 of it, so 0.5e-6 m on a maker's mechanism under a metre from the
+/// origin; a pin's two points each carry that, so a pin drawn closed is open
+/// by at most twice it.  1.13.0 gave the reader that bound
+/// (`validate::PIN_GAP`, `involve limits`' `scene_bounds.PIN_GAP`), and the
+/// cases derive from it, so the two cannot drift apart.
 const PIN_PRECISION: f64 = involve_scene::validate::PIN_GAP.hi;
 
-/// The singular bound `sigma_s` of a loop whose span is `span` (m; the owner's
-/// ruling 3 (a), 1.13.0-derive's section 9): near a simple dead point the
+/// The singular bound `sigma_s` of a loop whose span is `span` (m; the
+/// bound derived and decided in 1.13.0): near a simple dead point the
 /// closure is quadratic in the coordinate's distance alpha from it (the
 /// toggle's jaw stands L alpha^2 short of straight), so a pose with L
 /// alpha^2 under `eps_p` cannot be told from the dead point at the scene's
@@ -13538,7 +13531,7 @@ fn least_singular2(det: f64, frob2: f64) -> f64 {
 }
 
 /// How far the solve's residual moves a drive's force read through a
-/// closed loop's multipliers (1.13.0; 1.13.0's verify, question 2): at a
+/// closed loop's multipliers (1.13.0): at a
 /// hold every free coordinate's momentum row is held within `newton_tol`
 /// (N m on a hinge), and by virtual work the drive's force on its
 /// coordinate u takes each row's residual times that coordinate's rate per
@@ -13580,10 +13573,10 @@ fn relative_rates(
         .sum()
 }
 
-/// A pin as goal-v1.13.0's reader takes it (item 3; 1.13.0): its `name`,
+/// A pin as 1.13.0's reader takes it: its `name`,
 /// `body_a`'s `point_a` and `body_b`'s `point_b` (each in its body's frame)
 /// made one point in the plane normal to `axis`, declared in `body_a`'s
-/// frame (1.13.0-derive's finding F3: every `tendons` point and direction is
+/// frame (1.13.0: every `tendons` point and direction is
 /// in a body's frame, so the invariance motion moves it with its body and
 /// needs no branch of its own).
 struct LoopPin {
@@ -13642,7 +13635,7 @@ struct Plane {
 impl Plane {
     /// The frame of `pins`' loop with `line` (any length) its first
     /// direction: every pin's axis the first's (a planar loop: a spatial one
-    /// is refused, the owner's ruling 7 (a)) and `line` in the plane, each
+    /// is refused, as 1.13.0 decided) and `line` in the plane, each
     /// within roundoff (1e-12, the tolerance 1.11.0's `planar` held).
     fn of(pins: &[LoopPin], line: [f64; 3]) -> Plane {
         let n = pins[0].axis;
@@ -13668,8 +13661,8 @@ impl Plane {
     }
 
     /// Each named body a hinge (or driven) about n, in its sense, or a slide
-    /// along a direction of the plane: the linkage is planar (1.13.0-derive's
-    /// section 5: then the pin's third row is zero at every pose, which is
+    /// along a direction of the plane: the linkage is planar (1.13.0's
+    /// derivation: then the pin's third row is zero at every pose, which is
     /// why it is two rows), so its closed forms are the plane's.
     fn holds(&self, scene: &Json, names: &[&str]) {
         for name in names {
@@ -13690,7 +13683,7 @@ impl Plane {
     }
 }
 
-/// A loop's span L (m; 1.13.0-derive's section 8): the largest distance at the
+/// A loop's span L (m; 1.13.0): the largest distance at the
 /// pose from a hinge of the loop's coordinates (the named bodies that turn)
 /// to a pin's point, the length its hinge columns are divided by so that
 /// both singular measures are dimensionless and compare with
@@ -13724,7 +13717,7 @@ fn cos_range(lo: f64, hi: f64) -> (f64, f64) {
 }
 
 /// A four-bar's free Jacobian's least singular value over its crank's
-/// stroke (1.13.0-derive's sections 4 and 8, 1.13.0): the crank prescribed,
+/// stroke (1.13.0's derivation): the crank prescribed,
 /// the free coordinates the coupler's hinge at B and the rocker's at O4,
 /// and the pin's two rows at its point P.  A hinge's column at P is n x
 /// (P less its hinge), b and c long, normal to the coupler and to the rocker; over
@@ -13852,7 +13845,7 @@ impl FourBarSet {
             );
             -1.0
         };
-        // no toggle within the stroke (1.13.0-derive's finding F7): the free Jacobian's least
+        // no toggle within the stroke (found in 1.13.0's derivation): the free Jacobian's least
         // singular value over the crank's table above the bound the design check warns under
         assert!(
             set.least.0 > singular_bound(span),
@@ -13917,7 +13910,7 @@ fn crank_rows(scene: &Json) -> Vec<(f64, f64)> {
     vec![(0.0, 0.0), (t_end, w * t_end)]
 }
 
-// goal-v1.13.0's fields (1.13.0): tendons.pins[] = {"name": "coupler_rocker", "body_a":
+// 1.13.0's fields: tendons.pins[] = {"name": "coupler_rocker", "body_a":
 // "Coupler", "point_a": the coupler's far end, "body_b": "Rocker", "point_b": the rocker's end,
 // "axis": [0, -1, 0]}, the one pin closing the loop the tree (crank, coupler on the crank, rocker
 // on the world) leaves open; green since 1.13.0.
@@ -13925,7 +13918,7 @@ fn crank_rows(scene: &Json) -> Vec<(f64, f64)> {
 /// linkage": `Crank`, a driven hinge on an angle table (one turn), carries
 /// `Coupler` on a hinge at its end; `Rocker`, a hinge on the world, meets
 /// the coupler's far end at the pin `coupler_rocker` (two rows normal to
-/// its axis, 1.13.0-derive's sections 4 and 5).  The links' lengths a
+/// its axis, 1.13.0's derivation).  The links' lengths a
 /// (crank), b (coupler), c (rocker) and d (ground) are read from the scene
 /// (the hinges' positions and the pin's points: 0.02, 0.07, 0.05, 0.06), a
 /// Grashof crank-rocker.  The rocker's angle t4 at the crank's t2 is the
@@ -13934,19 +13927,18 @@ fn crank_rows(scene: &Json) -> Vec<(f64, f64)> {
 ///   K1 cos(phi) - K2 cos(psi) + K3 = cos(phi - psi), phi = t4, psi = t2,
 ///   K1 = d / a, K2 = d / c, K3 = (a^2 - b^2 + c^2 + d^2) / (2 a c),
 ///
-/// (here K1 = 3, K2 = 1.2 and K3 = 0.8 to rounding, as
-/// [`FourBarSet::rocker`] evaluates it: 1.13.0-derive's section 6;
-/// its verify's minor note 1: the last digit of K3 is the evaluation
-/// order's), its branch the one the scene's pose lies on (the "+" root of
-/// t4 = atan2(Q, P) +- acos(R / sqrt(P^2 + Q^2)) here: the rocker above the
-/// ground line, the loop open, not crossed; the pose's 1.36944 rad is that
-/// root at t2 = 0, and the derive holds the other root away from it); the
-/// coupler's angle t3 from the loop's closure ([`FourBarSet::coupler`]).
+/// (here K1 = 3, K2 = 1.2 and K3 = 0.8 to rounding, as [`FourBarSet::rocker`]
+/// evaluates it, as 1.13.0's derivation does; the last digit of K3 is the
+/// evaluation order's), its branch the one the scene's pose lies on (the "+"
+/// root of t4 = atan2(Q, P) +- acos(R / sqrt(P^2 + Q^2)) here: the rocker
+/// above the ground line, the loop open, not crossed; the pose's 1.36944 rad
+/// is that root at t2 = 0, and the derive holds the other root away from it);
+/// the coupler's angle t3 from the loop's closure ([`FourBarSet::coupler`]).
 /// Read at the crank turned a quarter, a half and three quarters from the
 /// pose (t2 = pi/2, pi, 3 pi/2): the rocker at 1.50481, 2.09440, 2.14831
 /// rad and the coupler at 0.44119, 0.66695, 1.08469 rad, each angle in the
 /// loop's plane from the ground line, turning as the hinges do.  No toggle
-/// within the turn (1.13.0's F7): the transmission angle mu between the
+/// within the turn (found in 1.13.0's derivation): the transmission angle mu between the
 /// coupler and the rocker stays at or above its least, acos((b^2 + c^2 -
 /// (d - a)^2) / (2 b c)) = 34.05 deg at t2 = 0, and the free Jacobian's
 /// least singular value over the turn ([`four_bar_least_sigma`]) is 0.2773
@@ -13955,7 +13947,7 @@ fn crank_rows(scene: &Json) -> Vec<(f64, f64)> {
 ///
 /// Static (step-free): a kinematic loop, the crank's table fixing every
 /// angle and the loop closed at each step's end to the solve's tolerance
-/// (1.13.0-derive's section 4: phi(q1) = 0 within `newton_tol` gam), so the
+/// (1.13.0's derivation: phi(q1) = 0 within `newton_tol` gam), so the
 /// step does not move them; each held within the turn a residual of
 /// `newton_tol` makes on the link over the time read, `newton_tol` T^2 /
 /// (m l).  Green since 1.13.0.
@@ -14017,20 +14009,20 @@ impl Case for FourBar {
 }
 
 /// A pin's reaction at frame `i` of a run (1.13.0): the world force the
-/// pin applies to its `body_a` (N), its negative on `body_b` (1.13.0-derive's
-/// section 4: `lp_1 t1 + lp_2 t2`, the multipliers on the pin's two rows).
+/// pin applies to its `body_a` (N), its negative on `body_b` (1.13.0's
+/// derivation: `lp_1 t1 + lp_2 t2`, the multipliers on the pin's two rows).
 /// Read from tendon.npz's `pin_force`, three columns a pin (x, y, z) in the
 /// order of the meta's `pins` then `slots` (as `coupling_force` is read by
-/// `couplings`, 1.12.0), written since 1.13.0 (goal-v1.13.0's item 5).
+/// `couplings`, 1.12.0), written since 1.13.0 (its outputs).
 fn pin_force(out: &Out, name: &str, i: usize) -> [f64; 3] {
     // the array first, so a run that does not write it fails naming it, as [`Out::array`] does
-    // trajectory.npz's (`RED`'s third column; the crank-slider waited on it at 1.13.0's
-    // first attempt)
+    // trajectory.npz's (`RED`'s third column; the crank-slider waited on it partway through
+    // 1.13.0)
     let Some(a) = out.run.arrays.get("pin_force") else {
         panic!("tendon.npz has no pin_force")
     };
     // the triples are the meta's `pins` then its `slots`, each entry an object with its `name`
-    // (1.13.0; 1.13.0 wrote the names alone)
+    // (1.13.0 wrote the names alone)
     let names: Vec<String> = ["pins", "slots"]
         .iter()
         .filter_map(|key| out.run.meta.get(key))
@@ -14051,7 +14043,7 @@ fn pin_force(out: &Out, name: &str, i: usize) -> [f64; 3] {
 
 /// A truncated Taylor series in e, the coefficients of e^0 to e^4: the
 /// crank-slider's place and its derivatives to the fourth, exact to
-/// rounding, with no finite difference (1.13.0-derive's section 6 evaluates
+/// rounding, with no finite difference (1.13.0's derivation evaluates
 /// them the same way, by Taylor-mode arithmetic).
 type Jet = [f64; 5];
 
@@ -14071,12 +14063,12 @@ fn jet_sqrt(a: Jet) -> Jet {
     s
 }
 
-// goal-v1.13.0's fields (1.13.0): tendons.pins[] = {"name": "rod_slider", "body_a": "Rod",
+// 1.13.0's fields: tendons.pins[] = {"name": "rod_slider", "body_a": "Rod",
 // "point_a": the rod's far end, "body_b": "Slider", "point_b": its origin, "axis": [0, -1, 0]},
 // the pin closing crank, rod and slide; green since 1.13.0, its reaction read from tendon.npz's
 // pin_force.
-/// 1.11.0's row 18 (1.11.0; 1.13.0's derivation and the owner's
-/// ruling 5 (a)), "a crank and slider" (a piston): `Crank`, a driven hinge
+/// 1.11.0's row 18 (1.11.0; 1.13.0's derivation, and its decision that the
+/// place is step-free), "a crank and slider" (a piston): `Crank`, a driven hinge
 /// on an angle table (half a turn at the constant rate omega), carries
 /// `Rod` on a hinge at its end r from the crank's axis; the rod's far end,
 /// l along it, is pinned to `Slider` (the pin `rod_slider`), a slide whose
@@ -14096,10 +14088,9 @@ fn jet_sqrt(a: Jet) -> Jet {
 ///   R(t) = -`m_s` x''(t),   x^(k)(t) = omega^k d^k x / d th^k
 ///
 /// (`m_s` the slider's mass, 0.05 kg; the derivatives by [`Jet`]), read at
-/// th = pi/3 and pi/2: 0.0025929 N and -0.0023279 N (1.13.0-derive's section
-/// 6).
+/// th = pi/3 and pi/2: 0.0025929 N and -0.0023279 N (1.13.0's derivation).
 ///
-/// Convergence, ruling 5 (a): the place is step-free, the crank's table
+/// Convergence, as decided in 1.13.0: the place is step-free, the crank's table
 /// giving its angle at every step end and the pin closing the loop there
 /// to the solve's tolerance (`newton_tol` gam), so each `x_n` is exact and
 /// its three errors agree within `newton_tol` T^2 / `m_s`
@@ -14113,18 +14104,18 @@ fn jet_sqrt(a: Jet) -> Jet {
 /// N at least here),
 /// so a read is never at a dead centre (x''' = 0 there, the error second
 /// order) nor where x''' changes sign (near 5 pi/6).  And that the step
-/// divides the frame interval (1.13.0's finding F1: `steps_to` ends a frame
+/// divides the frame interval (found in 1.13.0's derivation: `steps_to` ends a frame
 /// with a short step otherwise, and a rate over unequal steps carries
 /// `(h_1 + h_0) / (2 h_1)`, 25 % of the reaction at the scene's 120 frames/s
 /// and 5e-4 s): the scene's step is 1/2400 s, 20, 40 and 80 steps a frame.
 /// The free Jacobian (the rod's hinge and the slider) keeps full rank
-/// through both dead centres (1.13.0's section 7): its determinant over the
+/// through both dead centres (1.13.0's derivation): its determinant over the
 /// span L is (l / L) cos(psi), psi the rod's angle off the line, cos(psi)
 /// at least sqrt(1 - r^2 / l^2) over the stroke, so its least singular value
 /// is 0.6984 against `sqrt(eps_p / L)` = 3.92e-3 (L = 0.065 m), which the
 /// derive asserts.  Green since 1.13.0, its reaction read from
-/// tendon.npz's `pin_force` (goal-v1.13.0's item 5, written with the rows
-/// by the owner's ruling on 1.13.0's first attempt);
+/// tendon.npz's `pin_force` (1.13.0's outputs, written with the rows, as
+/// decided in 1.13.0);
 /// `crates/tendon/tests/crank_slider.rs` holds the reaction's ratio in
 /// process too, over the scene's two turns.
 struct CrankSlider;
@@ -14187,7 +14178,7 @@ impl CrankSlider {
         );
         let at = |th: f64| (th, table_time(&rows, th));
         let span = loop_span(scene, &names, &ps);
-        // the free Jacobian (1.13.0-derive's section 7): det (l / L) cos(psi), Frobenius^2 (l / L)^2
+        // the free Jacobian (1.13.0's derivation): det (l / L) cos(psi), Frobenius^2 (l / L)^2
         // + 1, least where cos(psi)^2 = 1 - (r / l)^2 sin(th)^2 is, at th's largest sin^2 over the
         // table
         let (cmin, cmax) = cos_range(rows[0].1.min(rows[1].1), rows[0].1.max(rows[1].1));
@@ -14247,7 +14238,7 @@ impl Case for CrankSlider {
     fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
         let set = Self::setting(scene);
         let tol = newton_tol_of(scene);
-        // 1.13.0's finding F1: the step divides the frame interval, so no frame ends on a short step
+        // the step divides the frame interval (found in 1.13.0), so no frame ends on a short step
         let per = 1.0 / (num(path(scene, &["scenario", "output_rate"])) * h);
         assert!(
             (per - per.round()).abs() <= 1e-9 * per,
@@ -14317,7 +14308,7 @@ impl Case for CrankSlider {
     }
 }
 
-// goal-v1.13.0's fields (1.13.0): tendons.pins[] = {"name": "coupler_rocker", "body_a":
+// 1.13.0's fields: tendons.pins[] = {"name": "coupler_rocker", "body_a":
 // "Coupler", "point_a": its far end, "body_b": "Rocker", "point_b": the rocker's end, "axis": [0,
 // -1, 0]}; green since 1.13.0.
 /// 1.11.0's row 19 (1.11.0; 1.13.0's derivation), "a parallelogram
@@ -14335,8 +14326,8 @@ impl Case for CrankSlider {
 /// measurement, 3.5e-17 against 1.1e-17).  The branch is held: at a change point (the crank along
 /// the ground line, t2 = 0 or pi, all four links on one line) the
 /// antiparallelogram's branch meets this one and both of 1.13.0's singular
-/// measures fall to zero (as 0.36 sin(t2) near them, 1.13.0-derive's section
-/// 6), and the derive holds that the crank's table keeps t2 inside (0, pi)
+/// measures fall to zero (as 0.36 sin(t2) near them, 1.13.0's derivation),
+/// and the derive holds that the crank's table keeps t2 inside (0, pi)
 /// (here pi/4 to 3 pi/4) and, more, that the free Jacobian's least singular
 /// value over the table ([`four_bar_least_sigma`], the four-bar's: the
 /// transmission angle is the triangle's of b, c and the diagonal, on either
@@ -14620,7 +14611,7 @@ impl Scissor {
     }
 }
 
-// goal-v1.13.0's fields (1.13.0): tendons.pins[] = two pins, one a stage ("stage_1",
+// 1.13.0's fields: tendons.pins[] = two pins, one a stage ("stage_1",
 // "stage_2"), each joining the stage's two arms at their middles with its axis [0, -1, 0] (the
 // arms' ends joined by the tree: each upper arm a hinge on the lower arm of the other side);
 // green since 1.13.0.
@@ -14640,23 +14631,22 @@ impl Scissor {
 /// (by virtual work: W dH = F ds, the arms massless and no gravity, W = 5 N
 /// at the top, its height read along the loop's plane normal to the foot's
 /// line).  Read at the table's three holds, u = 0, 0.01 and 0.02 m: 0.16,
-/// 0.142829 and 0.12 m; 7.5, 9.80196 and 13.3333 N (1.13.0-derive's section 6
+/// 0.142829 and 0.12 m; 7.5, 9.80196 and 13.3333 N (1.13.0's derivation
 /// gives the same force from the pins' static multipliers, `J_f^T lam = -Q_f`,
 /// to 1e-9 of it: the loop's force path is the virtual work's).  The height
 /// falls as the actuator spreads the foot: the lift's whole stroke is the
 /// arms' angle, and the force grows as the arms lie down.  The free
 /// Jacobian (four hinges, four rows) is least at the last hold, 0.1039
-/// against `sqrt(eps_p / L)` = 2.84e-3 over the span L = 0.1237 m (1.13.0's
-/// section 8, by its probe: a 4 x 4 with no closed form; since 1.13.0 the
-/// derive computes it at each hold's closed pose and asserts the margin,
-/// [`scissor_least_sigma`], 1.13.0's verify minor note 4).
+/// against `sqrt(eps_p / L)` = 2.84e-3 over the span L = 0.1237 m (1.13.0,
+/// by a probe: a 4 x 4 with no closed form; since 1.13.0 the derive
+/// computes it at each hold's closed pose and asserts the margin,
+/// [`scissor_least_sigma`]).
 ///
 /// Static (step-free): the drive holds the loop still at each hold, so the
 /// force is the static one; the height held as [`CrankSlider`]'s place,
 /// the force, read through the pins' multipliers, within `newton_tol` times
 /// the arms' rates per unit travel of the foot ([`through_loop`],
-/// [`Scissor::influence`]: 1.13.0's verify question 2).  Green since
-/// 1.13.0.
+/// [`Scissor::influence`]).  Green since 1.13.0.
 struct ScissorLift;
 
 impl Case for ScissorLift {
@@ -14669,7 +14659,7 @@ impl Case for ScissorLift {
     fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
         let s = Scissor::of(scene);
         let tol = newton_tol_of(scene);
-        // the free Jacobian's margin at each hold (1.13.0; 1.13.0's verify, minor note 4): the
+        // the free Jacobian's margin at each hold (1.13.0): the
         // arms' four hinges against the pins' four rows, the foot given, at the closed pose
         let (least, span) = scissor_least_sigma(scene, &s);
         assert!(
@@ -14770,8 +14760,7 @@ fn least_root_eigen(mut a: Vec<Vec<f64>>) -> f64 {
 }
 
 /// The scissor's free Jacobian's least singular value over its holds, and
-/// the span L it is scaled by (1.13.0; 1.13.0-derive's section 8, 1.13.0's
-/// verify minor note 4): at each hold the pose with the pins closed
+/// the span L it is scaled by (1.13.0): at each hold the pose with the pins closed
 /// ([`closed_pose`]), the pins' rows over the arms' hinges ([`CornerPin`]'s
 /// rates, each hinge's column over L), J^T J's least eigenvalue's root
 /// ([`least_root_eigen`]).  A 4 x 4 with no closed form, computed so its
@@ -14912,8 +14901,8 @@ impl Toggle {
         c.acos()
     }
 
-    /// The free Jacobian's least singular value at alpha (1.13.0-derive's
-    /// sections 4 and 8): the jaw prescribed, the free coordinates `Link1`'s
+    /// The free Jacobian's least singular value at alpha (1.13.0's
+    /// derivation): the jaw prescribed, the free coordinates `Link1`'s
     /// hinge at O and `Link2`'s at the knee K, the pin's two rows at the jaw
     /// P.  In the plane's frame (e1 along the line) the columns at P are n x
     /// (P - O) = (0, 2 L cos(alpha)) and n x (P - K) = (L sin(alpha), L
@@ -14931,7 +14920,7 @@ impl Toggle {
     }
 }
 
-// goal-v1.13.0's fields (1.13.0): tendons.pins[] = {"name": "jaw", "body_a": "Link2",
+// 1.13.0's fields: tendons.pins[] = {"name": "jaw", "body_a": "Link2",
 // "point_a": its far end, "body_b": "Jaw", "point_b": its origin, "axis": [0, -1, 0]}, the pin
 // at the jaw; green since 1.13.0.
 /// 1.11.0's row 21 (1.11.0; 1.13.0's derivation), "a toggle clamp":
@@ -14950,7 +14939,7 @@ impl Toggle {
 /// the force amplification, read at the table's three holds, alpha = 10,
 /// 5 and 2.5 deg (the jaw moved 2 L (cos(alpha) - cos(alpha0)) toward the
 /// toggle, the table's rows computed so): 28.3564, 57.1503 and 114.519 N
-/// (1.13.0-derive's section 6 gives the same force from the pin's static
+/// (1.13.0's derivation gives the same force from the pin's static
 /// multipliers), the force doubling as alpha halves near the toggle (1/tan
 /// grows as 1/alpha).  The angles are read too: `Link1`'s at each hold, in
 /// the loop's plane from the jaw's line.
@@ -14958,20 +14947,20 @@ impl Toggle {
 /// Three poses short of the toggle, held so: at the toggle itself, `u_t` = 2
 /// L (1 - cos(alpha0)) = 3.0384e-3 m, the amplification is unbounded and the
 /// free Jacobian (`Link1` and `Link2`, the jaw prescribed) singular while
-/// the mechanism's own is not (1.13.0's section 8: `sigma_all` stays 1, the
+/// the mechanism's own is not (1.13.0: `sigma_all` stays 1, the
 /// drive meets a dead point); its least singular value
 /// ([`Toggle::sigma_free`]) falls as 0.454 alpha, and the derive asserts that
 /// at each hold it is above `sqrt(eps_p / L)` = 2.25e-3 over the span L =
 /// 0.19696 m (2 L cos(alpha0), O to the jaw), where the design check's
 /// `singular` WARN starts (alpha = 0.284 deg): 0.0788, 0.0396 and 0.0198 at
 /// the three holds.  The WARN itself needs a pose under 0.284 deg, a
-/// design-check variant of the scene (1.13.0's finding F2), the design check's
-/// rung's.
+/// design-check variant of the scene (1.13.0), which the design check's
+/// own tests hold.
 ///
 /// Static (step-free): the jaw's drive holds the loop still, so its force
 /// is the static clamp force, held within `newton_tol` times the links' rates
-/// per unit travel of the jaw, 3 / (2 L sin(alpha)) ([`through_loop`]: rung
-/// 1.13.0's verify question 2, 1.7e-6 N at 5 deg); the angle as
+/// per unit travel of the jaw, 3 / (2 L sin(alpha)) ([`through_loop`]:
+/// 1.7e-6 N at 5 deg, measured in 1.13.0); the angle as
 /// [`FourBar`]'s.  Green since 1.13.0.
 struct ToggleClamp;
 
@@ -15041,13 +15030,12 @@ impl Case for ToggleClamp {
 }
 
 // -- the screw joint and the joint spring (1.11.0: red, each case waiting for its
-// capability; 1.14.0: rewritten into goal-v1.14.0's fields on 1.14.0's derivation, the lid's
-// swing added, still red; 1.14.0: the screw's two cases green) -------------------------------------
+// capability; 1.14.0: rewritten into its fields on its derivation, the lid's swing added,
+// still red, then the screw's two cases green) -------------------------------------------------
 
-// The fields (goal-v1.14.0's items 1 and 2, under the owner's rulings 2 (a), 5, 6 (a) and 7 (a) of
-// 2026-11-30 and 1.14.0's derivation, `1.14.0-derive.md` sections d and e), as 1.14.0's reader reads
-// them (its pass line: the screw's `pitch` and `hand` on its body, its thread's mean `radius`, d_m
-// / 2, on its joint's entry):
+// The fields (1.14.0's screw and joint spring, as decided for 1.14.0 and on its derivation), as
+// 1.14.0's reader reads them (the screw's `pitch` and `hand` on its body, its thread's mean
+// `radius`, d_m / 2, on its joint's entry):
 //
 //   "bodies":  [{"name": NUT, "kind": "screw", "axis": u, "pitch": p, "hand": "right" | "left",
 //                "mass": m, "inertia": I}]
@@ -15055,36 +15043,37 @@ impl Case for ToggleClamp {
 //               "springs": [{"name": S, "joint": BODY, "stiffness": k, "damping": c,
 //                            "rest": q0 | "preload": P}]}
 //
-// - a body of kind `screw` has one coordinate, q, its travel along the unit `axis` from the pose (m,
-//   as a slide's), and turns about the same axis through its `position` by s 2 pi q / p as it
-//   travels, s = +1 for a `right` hand and -1 for a `left` (Drake's `ScrewJoint` with the travel for
-//   its coordinate; Simscape's `hand`): a right-hand screw turning positively about `axis` advances
-//   along +`axis`.  Its generalised mass is m + I (2 pi / p)^2, I its inertia about the axis;
-// - its thread is a square thread of lead p (the goal's `pitch`, metres a turn) on the pitch diameter
-//   `d_m` (its entry's `radius` r = `d_m` / 2), with the effective coefficient `mu_eff` = mu / cos(`alpha_n`) (ruling 2
-//   (a): the table's mu, the flank angle `alpha_n` optional, 0 left out): the lead angle lambda =
-//   atan(p / (pi `d_m`)) and the friction angle phi = atan(`mu_eff`).  Raising a load F along the axis
-//   takes the torque F r tan(lambda + phi) = F p / (2 pi eta), eta = tan(lambda) / tan(lambda + phi),
-//   and lowering it F r tan(phi - lambda), so at lambda <= phi it holds its load with no torque
-//   (self-locking): Shigley's power screw, 1.14.0-derive section d.4.  The thread's friction is a box
-//   row on the coordinate bounded by `mu_eff` |N| / sin(lambda), N the thread's normal force with its
-//   inertia term (section d.3), so the slip is unique only inside the thread's Painleve bound,
-//   `mu_eff` tan(lambda) |1 - rho| < tan(lambda)^2 + rho, rho = I / (m r^2) (section d.5): each case
-//   asserts its screws inside it;
-// - the thread's `pitch` and `hand` sit on the screw's body (1.14.0's reader; 1.14.0 had put
-//   them on the joint's entry while the reader refused a body's `pitch` before its kind), its `mu`,
-//   `radius` and `flank_angle` on its `tendons.joints[]` entry.  The reader takes the screw since
-//   1.14.0, and the step since 1.14.0: its thread's friction the slide's row on its travel,
-//   bounded by `mu_eff` |N| / sin(lambda) with N in the step (the owner's ruling 3 (a)), its work
-//   booked as `slide`; the screw's two cases left `RED` there;
+// - a body of kind `screw` has one coordinate, q, its travel along the unit `axis` from the pose
+//   (m, as a slide's), and turns about the same axis through its `position` by s 2 pi q / p as it
+//   travels, s = +1 for a `right` hand and -1 for a `left` (Drake's `ScrewJoint` with the travel
+//   for its coordinate; Simscape's `hand`): a right-hand screw turning positively about `axis`
+//   advances along +`axis`.  Its generalised mass is m + I (2 pi / p)^2, I its inertia about the
+//   axis;
+// - its thread is a square thread of lead p (the scene's `pitch`, metres a turn) on the pitch
+//   diameter `d_m` (its entry's `radius` r = `d_m` / 2), with the effective coefficient `mu_eff` =
+//   mu / cos(`alpha_n`) (1.14.0: the table's mu, the flank angle `alpha_n` optional, 0 left out):
+//   the lead angle lambda = atan(p / (pi `d_m`)) and the friction angle phi = atan(`mu_eff`).
+//   Raising a load F along the axis takes the torque F r tan(lambda + phi) = F p / (2 pi eta), eta
+//   = tan(lambda) / tan(lambda + phi), and lowering it F r tan(phi - lambda), so at lambda <= phi
+//   it holds its load with no torque (self-locking): Shigley's power screw.  The thread's friction
+//   is a box row on the coordinate bounded by `mu_eff` |N| / sin(lambda), N the thread's normal
+//   force with its inertia term, so the slip is unique only inside the thread's Painleve bound,
+//   `mu_eff` tan(lambda) |1 - rho| < tan(lambda)^2 + rho, rho = I / (m r^2) (1.14.0's derivation):
+//   each case asserts its screws inside it;
+// - the thread's `pitch` and `hand` sit on the screw's body (1.14.0's reader; the cases had first
+//   put them on the joint's entry while the reader refused a body's `pitch` before its kind), its
+//   `mu`, `radius` and `flank_angle` on its `tendons.joints[]` entry.  The reader and the step take
+//   the screw since 1.14.0: its thread's friction the slide's row on its travel, bounded by
+//   `mu_eff` |N| / sin(lambda) with N exact in the step (decided in 1.14.0), its work booked as
+//   `slide`; the screw's two cases left `RED` there;
 // - a spring naming `joint` in place of `body_a` and `point_a` is a joint spring on that body's own
 //   coordinate q (rad on a hinge, m on a slide or a screw): its moment (or force) M = k (q - q0) + c
 //   q', -M on the joint (MuJoCo's joint `stiffness`, `springref` and `damping`), q0 its `rest` or,
 //   from a `preload` P (its moment at the lay, q = 0, the point spring's sign: positive wound past
 //   its rest toward +q, so it pushes toward -q), q0 = -P / k; `rest` and `preload` are refused
-//   together (ruling 5), and neither gives q0 = 0, the spring at rest at the lay (1.14.0-derive section
-//   e).  A living hinge is such a spring of the beam's stiffness k = E b t^3 / (12 L), E, b, t, L the
-//   case's constants and `stiffness` the scene's (ruling 7 (a)).
+//   together (1.14.0), and neither gives q0 = 0, the spring at rest at the lay.  A living hinge is
+//   such a spring of the beam's stiffness k = E b t^3 / (12 L), E, b, t, L the case's constants and
+//   `stiffness` the scene's (1.14.0).
 //
 // The reader takes a spring's `joint` since 1.14.0, and the tendon model refuses it by name until
 // the step has its row (`tendons.springs[0](S).joint: expected ...`, exit 65), which `RED` expects
@@ -15096,7 +15085,7 @@ impl Case for ToggleClamp {
 struct Screw {
     name: &'static str,
     axis: [f64; 3],
-    /// The lead p (m a turn), the goal's `pitch`.
+    /// The lead p (m a turn), the scene's `pitch`.
     p: f64,
     /// The hand's sign s: +1 right, -1 left.
     hand: f64,
@@ -15216,7 +15205,7 @@ impl Screw {
     /// - across: -N sin lambda + mu N cos lambda = (I / r^2) s'' cos lambda;
     ///
     /// N eliminated, z'' = -g / (1 + (I / (m r^2)) cot(lambda) cot(lambda -
-    /// phi)) (1.14.0-derive section d.4 derived it again from the generalised
+    /// phi)) (1.14.0's derivation derived it again from the generalised
     /// friction `mu_eff` |N| / sin(lambda)); at mu = 0 the frictionless
     /// screw's g / (1 + I / (m (p / 2 pi)^2)).
     fn slip_acceleration(&self) -> f64 {
@@ -15229,7 +15218,7 @@ impl Screw {
     /// `a` (up positive) under its weight and the generalised drive `q_d`
     /// (the motor's s (2 pi / p) T): N = cos(lambda) (m - I / r^2) a - `F_z` /
     /// cos(lambda) + Q sin(lambda) tan(lambda), `F_z` = -m g, Q = `F_z` +
-    /// `q_d` (1.14.0-derive section d.3).
+    /// `q_d` (1.14.0's derivation).
     fn normal(&self, a: f64, q_d: f64) -> f64 {
         let l = self.lambda();
         let r = self.r();
@@ -15271,11 +15260,11 @@ impl Screw {
     }
 }
 
-/// 1.11.0's row 22 (1.11.0; 1.14.0 in goal-v1.14.0's fields), "a lead screw
+/// 1.11.0's row 22 (1.11.0; 1.14.0 in its fields), "a lead screw
 /// lifting a load": `Nut`, a right-hand screw with its axis up, carrying its
 /// load (its mass m, F = m g), is turned by a motor (stall torque `T_s` at
 /// duty u = 1 throughout, no-load speed `w0`).  In steady lift (the thread
-/// sliding, its friction at its bound, 1.14.0-derive section d.4):
+/// sliding, its friction at its bound, 1.14.0's derivation):
 ///
 /// - **the torque, tau = F p / (2 pi eta), eta = tan(lambda) / tan(lambda +
 ///   phi)**, lambda = atan(p / (pi `d_m`)), phi = atan(`mu_eff`) (the
@@ -15287,7 +15276,7 @@ impl Screw {
 /// - the load lifts at v = p w / (2 pi), read from its travel.
 ///
 /// Static: read at three quarters of the run, the lift steady.  The settle
-/// (1.14.0-derive section f.1, its notes' decision rule 3): with the thread at
+/// (1.14.0's derivation): with the thread at
 /// its bound the travel's rate obeys `M'` v' = (1 - `mu_eff` tan(lambda))
 /// (Q(v) - Q(v*)), linear in v, Q's slope the motor's -b = -(`T_s` / `w0`)
 /// / (r tan(lambda))^2 on the travel, `M'` = M + `mu_eff` cot(lambda) (m -
@@ -15425,7 +15414,7 @@ impl Case for ScrewLift {
     }
 }
 
-/// 1.11.0's row 23 (1.11.0; 1.14.0 in goal-v1.14.0's fields), "a lead screw
+/// 1.11.0's row 23 (1.11.0; 1.14.0 in its fields), "a lead screw
 /// that holds its load with the motor off", as **the self-locking
 /// threshold, lambda <= phi (`mu_eff` >= p / (pi `d_m`)), a hold and a slip
 /// on either side**: two right-hand screws, `Hold` and `Slip`, each with its
@@ -15540,8 +15529,7 @@ impl Case for ScrewLock {
     }
 }
 
-// -- a contact's push in a joint's friction bound (1.23.1's item 10; GitHub #27,
-// triage 0031) --------------------------------------------------------------------------------
+// -- a contact's push in a joint's friction bound (1.23.1; GitHub #27, triage 0031) ----------
 
 /// The one contact with an end on `name`: (its name, the body at its other
 /// end).
@@ -15673,9 +15661,10 @@ impl PressedSlide {
 /// Tolerances: a force row `newton_tol`; a rate `newton_tol` h / m (the
 /// stick row's residual k v, k = m / h); an acceleration from two frames'
 /// rates 2 `newton_tol` / m times the output rate's frames' steps (each
-/// step's residual a force).  Static.  On `RED` (the owner's ruling (a) of
-/// 1.21.0) from 1.23.1's first commit until the slide's bound read the
-/// contact (`Solver::contact_push`, the same rung).
+/// step's residual a force).  Static.  On `RED` (as a case that runs and
+/// misses its answer, the outcome 1.21.0 gave `RED`) from 1.23.1's first
+/// commit until the slide's bound read the contact (`Solver::contact_push`,
+/// later in 1.23.1).
 struct ContactSlidePress;
 
 impl ContactSlidePress {
@@ -15884,7 +15873,7 @@ impl PushedScrew {
 /// as [`ContactSlidePress`]'s).  Tolerances as [`ContactSlidePress`]'s, a
 /// rate's mass the screw's generalised mass with the ram's.  Static.  On
 /// `RED` from 1.23.1's first commit until the thread's normal force read
-/// the contact (`Solver::contact_push`, the same rung).
+/// the contact (`Solver::contact_push`, later in 1.23.1).
 struct ContactScrewPush;
 
 impl ContactScrewPush {
@@ -16009,8 +15998,8 @@ impl Case for ContactScrewPush {
     }
 }
 
-/// A held body's place after its first steps under a lagged push (rung
-/// 1.23.1; [`the_contact_pair_matches_its_bumper_twin_but_for_the_first_steps_slip`]):
+/// A held body's place after its first steps under a lagged push
+/// (1.23.1; [`the_contact_pair_matches_its_bumper_twin_but_for_the_first_steps_slip`]):
 /// backward Euler on its coordinate alone, `gm` its generalised mass with
 /// what moves with it, from rest at the step `h`, each step's friction the
 /// one that sticks (`gm (0 - v) / h - demand`) when that is within the
@@ -16323,7 +16312,7 @@ impl JointSpring {
         let c = spring.get("damping").map_or(0.0, num);
         assert!(c >= 0.0, "a damping >= 0");
         let q0 = match (spring.get("rest"), spring.get("preload")) {
-            (Some(_), Some(_)) => panic!("rest and preload are refused together (ruling 5)"),
+            (Some(_), Some(_)) => panic!("rest and preload are refused together (1.14.0)"),
             (Some(r), None) => num(r),
             // its moment at the lay, k (0 - q0): positive wound past its rest toward +q
             (None, Some(p)) => -num(p) / k,
@@ -16339,20 +16328,21 @@ impl JointSpring {
     }
 }
 
-/// 1.11.0's row 24 (1.11.0; 1.14.0 in goal-v1.14.0's fields), "a lid on a
-/// torsion spring": `Lid`, a hinge on the world (about [0, -1, 0] in the
-/// scene, its angle read in its own plane, [`TorsionLid::plane`]), level at
-/// the pose, its mass m at c from the axis, lifted by a joint spring of
-/// stiffness k toward its `rest` `th0`, with a damper, released at rest
-/// level.  It settles where the spring's moment holds its weight's:
+/// Row 24 of the ladder planned in 1.11.0 (written then, in 1.14.0's fields
+/// since 1.14.0), "a lid on a torsion spring": `Lid`, a hinge on the world
+/// (about [0, -1, 0] in the scene, its angle read in its own plane,
+/// [`TorsionLid::plane`]), level at the pose, its mass m at c from the axis,
+/// lifted by a joint spring of stiffness k toward its `rest` `th0`, with a
+/// damper, released at rest level.  It settles where the spring's moment holds
+/// its weight's:
 ///
 /// - **the rest angle, the root of k (`th0` - th) = m g c cos(th)** on (-pi/2,
-///   pi/2) (1.14.0's 0.982114 rad), one root there: the derivation asserts m g
+///   pi/2) (0.982114 rad in the scene), one root there: the derivation asserts m g
 ///   c < k, so k (`th0` - th) - m g c cos(th) falls monotonically, and `th0`
 ///   in (-pi/2, pi/2), so it changes sign; bisected to rounding ([`bisect`]);
 /// - a stable rest: the stiffness there, K = k + m g c sin(th), positive.
 ///
-/// Static: read at the run's end.  The settle (1.14.0-derive section f.3):
+/// Static: read at the run's end.  The settle:
 /// linearised at the rest, J th'' = -K (th - th*) - `c_d` th', J the lid's
 /// inertia about the axis, `c_d` the spring's damping, from the moment
 /// unbalanced at the release, |k `th0` - m g c|, its moment left after the
@@ -16362,9 +16352,9 @@ impl JointSpring {
 struct TorsionLid;
 
 impl TorsionLid {
-    /// The lid's own plane (1.14.0: 1.14.0's case read it in the world's x-z
-    /// plane, which the invariance motion turns, so its moved run failed
-    /// before it was read): its axis a, the level arm's direction e1 from the
+    /// The lid's own plane (1.14.0: the case as first written read it in the
+    /// world's x-z plane, which the invariance motion turns, so its moved run
+    /// failed before it was read): its axis a, the level arm's direction e1 from the
     /// axis to its centre of mass at the pose (across the axis), and e2 = a x
     /// e1, which a positive turn takes e1 toward; gravity asserted along -e2,
     /// so the lid lies level at the pose and lifts as it turns positively.
@@ -16443,17 +16433,18 @@ impl Case for TorsionLid {
     }
 }
 
-/// The living hinge's beam (ruling 7 (a) of goal-v1.14.0: the case's
-/// constants, the scene's `stiffness` asserted equal to the beam's): a
-/// polypropylene web, E = 1.5e9 Pa, b = 10 mm wide, t = 0.5 mm thick, L = 2 mm
-/// long ((E, b, t, L), 1.11.0's `flexure` numbers).
+/// The living hinge's beam (decided in 1.14.0: the case's constants, the
+/// scene's `stiffness` asserted equal to the beam's): a polypropylene web,
+/// E = 1.5e9 Pa, b = 10 mm wide, t = 0.5 mm thick, L = 2 mm long ((E, b, t,
+/// L), 1.11.0's `flexure` numbers).
 const LIVING_WEB: [f64; 4] = [1.5e9, 0.01, 5e-4, 2e-3];
 
-/// 1.11.0's row 25 (1.11.0; 1.14.0 in goal-v1.14.0's fields, under ruling 6
-/// (a)), "a living hinge": `Flap`, a hinge on the world printed flat (its
-/// spring's rest the pose), its centre of mass on its axis, bent by a weight
-/// on a drum: a cord laid at rest, wound on a drum of radius r on the flap
-/// about the flap's own axis, hangs straight down its tangent to `Weight`,
+/// Row 25 of the ladder planned in 1.11.0 (written then, in 1.14.0's fields
+/// since 1.14.0, its moment from a weight on a drum), "a living hinge":
+/// `Flap`, a hinge on the world printed flat (its spring's rest the pose),
+/// its centre of mass on its axis, bent by a weight on a drum: a cord laid
+/// at rest, wound on a drum of radius r on the flap about the flap's own
+/// axis, hangs straight down its tangent to `Weight`,
 /// m on a frictionless slide along gravity.  At rest the span's tension is
 /// m g, and the cord's moment on the drum is the model's r (T + T^2 / (2
 /// `EA`)) ([`WinchStall`]'s: the wound cord keeps the strain it was laid
@@ -16468,12 +16459,12 @@ const LIVING_WEB: [f64; 4] = [1.5e9, 0.01, 5e-4, 2e-3];
 ///   over the deflection, M from the span's tension;
 /// - **its deflection M / k** (0.188 rad at the scene's numbers), the web's
 ///   whole bend under an end moment (exact for an Euler-Bernoulli beam, not
-///   the pseudo-rigid-body model's approximation: 1.14.0's notes, Howell).
+///   the pseudo-rigid-body model's approximation, Howell's).
 ///
 /// The flap turns positively about the drum's axis as the weight pays the
 /// cord out (`docs/model.md`, "drum"); the drum's axis is the flap's, so the
 /// flap's coordinate is +th (measured on the base binary with the spring
-/// left out: 1.14.0's notes, decision rule 4).  Static: read at the run's end.
+/// left out, 1.14.0).  Static: read at the run's end.
 /// The settle: the flap (J), the cord's span (`k_c` = `EA` / L, its damper
 /// `damping` `k_c`) and the weight (m) are two coordinates, the flap's angle
 /// and the weight's travel, whose modes are the roots of det(M s^2 + C s +
@@ -16677,17 +16668,17 @@ impl Case for LivingHinge {
     }
 }
 
-/// Goal-v1.14.0's item 4's Convergence case (1.14.0-derive section
-/// f.5), "a lid released on its torsion spring, swinging to rest under its
-/// damper": `Lid`, a hinge on the world whose axis is along gravity (so its
-/// weight has no moment about it, and the swing is linear), its inertia J
+/// 1.14.0's Convergence case for the joint spring, "a lid released on its
+/// torsion spring, swinging to rest under its damper": `Lid`, a hinge on the
+/// world whose axis is along gravity (so its weight has no moment about it, and
+/// the swing is linear), its inertia J
 /// about the axis (the body's, plus m c^2 for its centre of mass c off the
 /// axis), on a joint spring of stiffness k and damping c laid at a
 /// `preload` P (its moment at the lay, so its rest is q0 = -P / k off the
 /// lay), released at rest at the lay.  It rings about q0: J q'' = -k (q -
 /// q0) - c q', [`SpringRing`]'s law on a hinge, its decay sigma = c / (2 J)
 /// and its period 2 pi / `omega_d`, `omega_d` = sqrt(k / J - sigma^2)
-/// (1.14.0's 1.3514 /s and 0.3835 s), each held as the damped hang's
+/// (1.3514 /s and 0.3835 s in the scene), each held as the damped hang's
 /// ([`ringing`]: backward Euler's decay sigma + h (`omega_d`^2 - sigma^2) /
 /// 2 and period P (1 + h sigma) to first order, each tolerance twice its
 /// leading term, D h / C asserted under a quarter of [`ORDER_BAND`]: -1.4e-3
@@ -16733,9 +16724,9 @@ impl Case for TorsionSwing {
     }
 }
 
-// -- a scene with no cord (2.0.0's item 3) ----------------------------------------------
+// -- a scene with no cord (2.0.0) -------------------------------------------------------
 
-/// A driven arm with nothing attached (2.0.0's item 3): `Arm`, a
+/// A driven arm with nothing attached (2.0.0): `Arm`, a
 /// hinge on the world, its centre of mass off its axis and gravity across
 /// the axis, turned by an `angle` table and nothing else: the scene has no
 /// cord (`tendons.cables` empty), no spring and no other element.  Until
@@ -16870,7 +16861,7 @@ impl Case for CordlessDrivenArm {
     }
 }
 
-/// A spring pendulum with no cord (2.0.0's item 3): `Bob`, a
+/// A spring pendulum with no cord (2.0.0): `Bob`, a
 /// hinge on the world with its axis along gravity (asserted: its weight has
 /// no moment), on a joint spring of stiffness k with no damper, laid off the
 /// spring's rest by its `preload` and released.  `torsion_swing` is the same
@@ -16960,19 +16951,18 @@ impl CordlessSpringPendulum {
     const PERIOD: &'static str = "period 2 pi sqrt(I / k) (s)";
 }
 
-// -- contact between patches (1.11.0: red; 1.15.0: in its batch's fields) ------
+// -- contact between patches (1.11.0: red; 1.15.0: in that release's fields) ---
 
-// The proposal (goal-v1.11.0's item 4; 1.11.0's appendix 1.4.1, under the owner's rulings of 2026-11-30:
-// `scenario.contacts[]`, beside the stops), rewritten at 1.15.0 into goal-v1.15.0's fields on
-// 1.15.0's derivation (its section 5's four pairs, its section 9's cases), which the rungs that run
-// it may still rename, the cases moving with it:
+// The field 1.11.0 proposed for contact (decided 2026-11-30: `scenario.contacts[]`, beside the
+// stops), rewritten in 1.15.0 into that release's fields on its derivation (the four pairs and
+// the cases below), which the work that runs it may still rename, the cases moving with it:
 //
 //   "scenario": {"contacts": [{"name": NAME, "body_a": A, "guide_a": G, "body_b": B,
 //                              "guide_b": F, "mu": mu?}]}
 //
 // - a contact names two declared guides on two bodies, as a stop names two faces and a cord its
 //   guides: `guide_a` the convex patch of `body_a`, `guide_b` the surface of `body_b` it meets.
-//   The pairs (1.15.0's section 5): a point on a face (`guide_a` a `face`, its `point` the point, as
+//   The pairs: a point on a face (`guide_a` a `face`, its `point` the point, as
 //   a stop's face a is); a cylinder on a face (its axis in the face's plane: a line contact); a
 //   cylinder in a bore (a full-turn bore, the axes parallel; the clearance their radii's
 //   difference); an edge on a face (`guide_a` an `edge`, a torus).  The two push apart along the
@@ -16982,24 +16972,24 @@ impl CordlessSpringPendulum {
 //   for the two bodies' materials (every case here gives it).  Nothing else collides: a part meets
 //   another only at a contact the scene declares;
 // - its outputs follow the stops' (`stop_gap`, `stop_force`): tendon.npz `contact_gap` (m) and
-//   `contact_normal` (the normal force on a, N), a column a contact, and (the owner's ruling 3 (a))
+//   `contact_normal` (the normal force on a, N), a column a contact, and (decided in 1.15.0)
 //   `contact_friction` (the friction force on body a, N) and `contact_point` (m), each a world
-//   vector, F x contacts x 3 (x, y, z; 1.15.0), `meta.contacts` naming them (each its `name`) in the
+//   vector, F x contacts x 3 (x, y, z), `meta.contacts` naming them (each its `name`) in the
 //   scene's order ([`contact_force`], [`contact_friction`]);
-// - (the snap-fit, 1.15.0's M1) each beam is 1.14.0's joint spring on its tip's slide, its
+// - (the snap-fit, 1.15.0) each beam is 1.14.0's joint spring on its tip's slide, its
 //   `stiffness` the cantilever's 3 E I / L^3 from the case's (E, b, t, L) ([`SNAP_BEAM`], as
-//   ruling 7 (a) of 1.14.0 made the living hinge's web the case's constants, [`LIVING_WEB`]), so
+//   1.14.0 made the living hinge's web the case's constants, [`LIVING_WEB`]), so
 //   the snap-fit waits for contact alone.
 //
 // Today `scenario` refuses a field it does not have by name (`scenario.contacts: expected one of
 // scenario's fields: gravity, duration, output_rate, loads, expect, taut, stops; found
 // "contacts": ...`, exit 65): `RED` expects `scenario.contacts` of all six.  Gravity is off in
 // all six, so each closed form is the contacts' alone.  1.15.0 renamed 1.11.0's five into these six
-// (the lever's split into its hold, Static, and its drag, Convergence: 1.15.0's M5), three of them
-// rewritten into the other pairs (1.15.0's M2: the latch's nose a point, the pin in a bore beside a
-// journal, the detent's nose an edge).
+// (the lever's split into its hold, Static, and its drag, Convergence), three of them rewritten
+// into the other pairs (the latch's nose a point, the pin in a bore beside a journal, the detent's
+// nose an edge).
 //
-// What the catalogue leaves out (goal-v1.11.0's boundary, goal-v1.15.0's): contact in these cases
+// What the catalogue leaves out (1.11.0's boundary, and 1.15.0's): contact in these cases
 // is between declared patches, the way a cord meets declared guides.  A mechanism whose parts meet
 // wherever their printed shapes touch, at points no one declares (a print-in-place chain's or
 // hinge's links knocking together, parts tumbling in a tray, gear teeth meshing as printed rather
@@ -17012,8 +17002,8 @@ impl CordlessSpringPendulum {
 /// static tier's `newton_tol` over any of their stiffnesses.
 const ONSET: f64 = 1e-6;
 
-/// The snap-fit's beam (1.11.0's row 30), the case's constants (1.15.0,
-/// 1.15.0's M1, as [`LIVING_WEB`] is the living hinge's): its modulus E (Pa),
+/// The snap-fit's beam (row 30 of the ladder planned in 1.11.0), the case's
+/// constants (1.15.0, as [`LIVING_WEB`] is the living hinge's): its modulus E (Pa),
 /// width b, thickness t and length L (m), a printed cantilever whose tip
 /// stiffness 3 E I / L^3, I = b t^3 / 12, each beam's joint spring's
 /// `stiffness` is asserted to be.
@@ -17033,8 +17023,7 @@ fn world_dir(scene: &Json, name: &str, v: [f64; 3]) -> [f64; 3] {
     scale(1.0 / norm(w), w)
 }
 
-/// The pair a contact's two guides make (1.15.0's section 5's table): `guide_a`'s
-/// kind, then `guide_b`'s.
+/// The pair a contact's two guides make: `guide_a`'s kind, then `guide_b`'s.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Pair {
     /// `face` (its `point`) on a `face`.
@@ -17091,7 +17080,7 @@ impl FaceAt {
 }
 
 /// A contact as the proposal writes it (the section's head), with its
-/// geometry at the pose by 1.15.0's section 5.
+/// geometry at the pose in closed form (1.15.0).
 struct Contact {
     name: String,
     a: String,
@@ -17126,16 +17115,16 @@ impl Contact {
     }
 }
 
-/// The scene's contacts, in its order, each one of 1.15.0's four pairs, its
-/// gap, normal and found point at the pose in closed form (1.15.0's sections
-/// 5.1 to 5.4), the found point within both patches.
+/// The scene's contacts, in its order, each one of the four pairs
+/// ([`Pair`]), its gap, normal and found point at the pose in closed form
+/// (derived in 1.15.0), the found point within both patches.
 #[expect(
     clippy::many_single_char_names,
     reason = "the derivation's quantities, named as in the doc"
 )]
 #[expect(
     clippy::too_many_lines,
-    reason = "the four pairs of Y.0's section 5, one arm each, read side by side"
+    reason = "the four pairs, one arm each, read side by side"
 )]
 fn contacts(scene: &Json) -> Vec<Contact> {
     arr(path(scene, &["contacts"]))
@@ -17153,7 +17142,7 @@ fn contacts(scene: &Json) -> Vec<Contact> {
             let centre = body_point(scene, a, ga.get("point").map_or([0.0; 3], v3));
             let (pair, n, p, r, big_r, axis, gap, face) = match (st(ga, "kind"), st(gb, "kind")) {
                 ("face", "face") => {
-                    // 1.15.0's 5.1: the stop's law, the face's extent clamping the found point
+                    // the stop's law, the face's extent clamping the found point
                     let f = FaceAt::of(scene, b, gb);
                     let h = dot(sub(centre, f.origin), f.n);
                     let p = sub(centre, scale(h, f.n));
@@ -17161,7 +17150,7 @@ fn contacts(scene: &Json) -> Vec<Contact> {
                     (Pair::Point, f.n, p, 0.0, 0.0, k, h, Some(f))
                 }
                 ("cylinder", "face") => {
-                    // 1.15.0's 5.2: the axis in the plane, the generator facing it
+                    // the axis in the plane, the generator facing it
                     let f = FaceAt::of(scene, b, gb);
                     let k = world_dir(scene, a, v3(path(ga, &["axis"])));
                     assert!(
@@ -17179,7 +17168,7 @@ fn contacts(scene: &Json) -> Vec<Contact> {
                     (Pair::Cylinder, f.n, p, r, 0.0, k, h - r, Some(f))
                 }
                 ("cylinder", "bore") => {
-                    // 1.15.0's 5.3: parallel axes, a full-turn bore, g = (R - r) - |d_perp|
+                    // parallel axes, a full-turn bore, g = (R - r) - |d_perp|
                     let k = world_dir(scene, a, v3(path(ga, &["axis"])));
                     let kb = world_dir(scene, b, v3(path(gb, &["axis"])));
                     assert!(
@@ -17224,8 +17213,8 @@ fn contacts(scene: &Json) -> Vec<Contact> {
                     )
                 }
                 ("edge", "face") => {
-                    // 1.15.0's 5.4: a torus, the rim's point furthest down the face's normal, the
-                    // tube's point below it
+                    // a torus, the rim's point furthest down the face's normal, the tube's point
+                    // below it
                     let f = FaceAt::of(scene, b, gb);
                     let k = world_dir(scene, a, v3(path(ga, &["axis"])));
                     let (rm, rho) = (
@@ -17246,7 +17235,7 @@ fn contacts(scene: &Json) -> Vec<Contact> {
                     let p = sub(m, scale(h, f.n));
                     (Pair::Edge, f.n, p, rho, 0.0, k, h - rho, Some(f))
                 }
-                (ka, kb) => panic!("{name}: a {ka} on a {kb} is no pair of Y.0's section 5"),
+                (ka, kb) => panic!("{name}: a {ka} on a {kb} is none of the four pairs"),
             };
             if let Some(f) = &face {
                 assert!(
@@ -17282,16 +17271,16 @@ fn contact_force(out: &Out, name: &str) -> Vec<f64> {
 }
 
 /// A contact's friction force on its body a at frame `i`, a world vector
-/// (tendon.npz's `contact_friction`, F x contacts x 3 since 1.15.0, read a
-/// row a frame with its trailing axes flattened, so three numbers a contact
-/// as 1.15.0 wrote it; the owner's ruling 3 (a)).
+/// (tendon.npz's `contact_friction`, a world vector as decided in 1.15.0, F x
+/// contacts x 3, read a row a frame with its trailing axes flattened, so
+/// three numbers a contact as the array was first written).
 fn contact_friction(out: &Out, name: &str, i: usize) -> [f64; 3] {
     let k = 3 * out.run.idx("contacts", name);
     let row = out.run.a("contact_friction").row(i);
     [row[k], row[k + 1], row[k + 2]]
 }
 
-/// A contact's force on its body a along `dir` at frame `i` (N; rung
+/// A contact's force on its body a along `dir` at frame `i` (N;
 /// 1.15.0): its normal force along the face's normal `n` (the world's, at the
 /// pose: the face's body a slide, so the normal does not turn) plus its
 /// friction (`contact_force`, `contact_friction`).  It is the push the face
@@ -17427,9 +17416,9 @@ fn onset_past(q: &[f64], eps: f64, f: impl Fn(usize) -> f64) -> f64 {
 }
 
 /// How far a part held by stuck contact friction may have moved and still be
-/// at rest (m; 1.15.0's verifier's note 3): a stick row holds its slip
+/// at rest (m; 1.15.0): a stick row holds its slip
 /// at zero to Newton's tolerance, so a stuck carriage moves by roundoff
-/// alone (1.15.0's verifier read |x| < 1e-18 m on the detent's to its release),
+/// alone (|x| < 1e-18 m was read on the detent's to its release, 1.15.0),
 /// and a part accelerating from rest under a ramp's excess reaches this only
 /// `(6 m REST / rate)^(1/3)` after its release, which [`ContactDetent`]'s
 /// derive holds under a tenth of its tolerance.
@@ -17450,9 +17439,9 @@ fn wedge(sin_a: f64, cos_a: f64, mu: f64) -> f64 {
     (sin_a + mu * cos_a) / (cos_a - mu * sin_a)
 }
 
-/// The lever and its block (1.11.0's row 26; 1.15.0's 9.1): the tip's normal
-/// force N = tau / arm, the pull F, the contact's mu, the block's mass,
-/// its slide's axis, and the run's length T.
+/// The lever and its block (row 26 of the ladder planned in 1.11.0): the
+/// tip's normal force N = tau / arm, the pull F, the contact's mu, the block's
+/// mass, its slide's axis, and the run's length T.
 struct LeverTip {
     contact: String,
     n: f64,
@@ -17535,13 +17524,13 @@ impl LeverTip {
 // The proposal (the section's head): scenario.contacts[] = {"name": "tip_on_block", "body_a":
 // "Lever", "guide_a": "tip", "body_b": "Block", "guide_b": "top", "mu": mu}; refused today naming
 // scenario.contacts (RED).
-/// 1.11.0's row 26 (1.11.0's `lever_block`; 1.15.0's 9.1), "a lever's
-/// round tip pressing a sliding block", the block held ([`LeverTip`]): the
-/// pull F under the friction's bound mu N, so the tip's friction holds the
-/// block where it is:
+/// Row 26 of the ladder planned in 1.11.0 (`lever_block` then, in 1.15.0's
+/// fields since), "a lever's round tip pressing a sliding block", the block
+/// held ([`LeverTip`]): the pull F under the friction's bound mu N, so the
+/// tip's friction holds the block where it is:
 ///
 /// - **the block's normal force, N = tau / arm**, the arm the face's
-///   normal's moment arm about the hinge (1.11.0's M / a = 5 N), read as the
+///   normal's moment arm about the hinge (the scene's M / a = 5 N), read as the
 ///   contact's `contact_normal` at the run's end;
 /// - **the block's drift, 0**: it sticks;
 /// - **the friction holding it, F** (along the slide, on the lever: the
@@ -17607,8 +17596,8 @@ impl Case for ContactLeverHold {
     }
 }
 
-/// 1.24.0 (1.24.0; GitHub #28's full scene, exhibit 0032's two-speed
-/// gearbox): a dog clutch's catch held, the contact's normal row closing on
+/// A dog clutch's catch held (1.24.0; GitHub #28's full scene, exhibit
+/// 0032's two-speed gearbox), the contact's normal row closing on
 /// a heavy output where one double of its gap, over the row's own gam, is
 /// coarser than `newton_tol`.  A light `Gear` (a hinge on its axis, its
 /// motor at full duty) carries a radial face `dog`; a heavy `Output`,
@@ -17628,8 +17617,8 @@ impl Case for ContactLeverHold {
 /// row's mass is the Output's, its inertia over r^2 (1.24.0's
 /// `gam_row`), and at the scene's step one double of the found points over
 /// that gam is over `newton_tol`; at the catch the gear's angle, tens of
-/// radians, resolves to `ulp(q)` times r more.  Before 1.24.0 the step
-/// stalled there at every halving and the run stopped at the catch ("the
+/// radians, resolves to `ulp(q)` times r more.  Before its fix (1.24.0) the
+/// step stalled there at every halving and the run stopped at the catch ("the
 /// contact row of contact \"dog\" ... not at float64's floor (2.83 times
 /// it)", 1.834471 s): the row's floor counted neither the coordinates'
 /// doubles nor that halving makes it coarser.
@@ -17716,10 +17705,10 @@ impl Case for ContactDogCatch {
 }
 
 // The proposal (the section's head): as `contact_lever_hold`'s, the pull over mu N.
-/// 1.11.0's row 26 dragging (1.15.0's 9.1 and its M5): the lever and
-/// block of [`ContactLeverHold`] ([`LeverTip`]), the pull F over mu N, so
-/// the block slides under the tip from rest, the tip's friction mu N its
-/// only resistance: it accelerates at a = (F - mu N) / m, and
+/// Row 26 of the ladder planned in 1.11.0, dragging (split from the hold in
+/// 1.15.0): the lever and block of [`ContactLeverHold`] ([`LeverTip`]), the
+/// pull F over mu N, so the block slides under the tip from rest, the tip's
+/// friction mu N its only resistance: it accelerates at a = (F - mu N) / m, and
 ///
 /// - **the block's travel at the run's end, a T^2 / 2**.  Backward Euler
 ///   gives `x_n = a T (T + h) / 2` exactly for a constant acceleration
@@ -17728,7 +17717,7 @@ impl Case for ContactDogCatch {
 ///   that term.
 ///
 /// The tip's found point moves along the block's face as it slides (a
-/// cylinder on a face, the point on b moving: 1.15.0's 5.2).  Convergence.
+/// cylinder on a face, the point on b moving).  Convergence.
 /// Runs since 1.15.0's friction rows.
 struct ContactLeverDrag;
 
@@ -17776,8 +17765,8 @@ impl Case for ContactLeverDrag {
     }
 }
 
-/// The pin in its slot (1.11.0's row 27; 1.15.0's 9.2): the slot's dead travel 2
-/// (R - r), the driver's turn time, the follower's mass, T.
+/// The pin in its slot (row 27 of the ladder planned in 1.11.0): the slot's
+/// dead travel 2 (R - r), the driver's turn time, the follower's mass, T.
 struct SlotPlay {
     /// The slot's radial clearance R - r, and the dead travel 2 (R - r).
     clearance: f64,
@@ -17808,7 +17797,7 @@ impl SlotPlay {
             "the pin bearing on the slot's forward wall at the pose, the clearance behind it"
         );
         // the pair's friction plane is the pin's axis and n x axis: neither moves a slide, so
-        // the slot's mu carries nothing and the dead travel is the clearance's alone (1.15.0's 9.2)
+        // the slot's mu carries nothing and the dead travel is the clearance's alone
         assert!(
             dot(slot.axis, s).abs() <= 1e-12 && dot(cross(slot.n, slot.axis), s).abs() <= 1e-12,
             "the slot's friction rows move neither slide"
@@ -17844,10 +17833,10 @@ impl SlotPlay {
     }
 }
 
-/// The journal in its bearing (1.11.0's row 27's second half; 1.15.0's 9.2, M2;
-/// 1.15.0 split it from the slot): the journal's normal force N (the
-/// bushing's pull), its mu, its radius r, the break-away torque mu N r and
-/// its motor's ramp.
+/// The journal in its bearing (the second half of row 27 of the ladder planned
+/// in 1.11.0, split from the slot in 1.15.0): the journal's normal force N (the
+/// bushing's pull), its mu, its radius r, the break-away torque mu N r and its
+/// motor's ramp.
 struct Journal {
     n: f64,
     mu: f64,
@@ -17924,8 +17913,8 @@ impl Journal {
 // The proposal (the section's head): scenario.contacts[] = {"name": "pin_in_slot", "body_a":
 // "Driver", "guide_a": "pin", "body_b": "Follower", "guide_b": "slot", "mu": 0.2}, a cylinder in
 // a bore; runs since 1.15.0 (off RED).
-/// 1.11.0's row 27 (1.11.0's `pin_slot`; 1.15.0's 9.2; 1.15.0 moved
-/// its journal to [`ContactJournal`]), "a pin in a slot with play"
+/// Row 27 of the ladder planned in 1.11.0 (`pin_slot` then; 1.15.0 moved its
+/// journal to [`ContactJournal`]), "a pin in a slot with play"
 /// ([`SlotPlay`]): `Driver`, a slide whose position a drive prescribes (an
 /// `angle` drive, read in metres on a slide), carries a pin of radius r (a
 /// `cylinder` across the travel) in `Follower`'s slot, a `bore` of radius
@@ -17933,13 +17922,14 @@ impl Journal {
 /// pin pushes it.  The driver pushes forward, the pin on the slot's forward
 /// wall, then reverses: it crosses the slot before it bears on the back wall
 /// and the follower comes back.  **The slot's dead travel, 2 (R - r)** (the
-/// radial clearance R - r is the pair's gap at concentric; 1.11.0's 0.001 m),
+/// radial clearance R - r is the pair's gap at concentric; 0.001 m here),
 /// read as the driver's back travel less the follower's, from the driver's
 /// turn to the run's end (whatever the follower coasted after the turn).
 /// The slot's friction moves neither slide (asserted): its two rows are
-/// null rows, so its `mu` (1.15.0's 0.2; 1.15.0 ran it at 0, before the
-/// friction rows, and 1.15.0 put it back) carries nothing, and the run is
-/// the same to the byte at 0 and at 0.2 (1.15.0's record).
+/// null rows, so its `mu` (0.2; it was 0 for a while in 1.15.0, before the
+/// friction rows, and was put back to test the claim rather than assume it)
+/// carries nothing, and the run is the same to the byte at 0 and at 0.2
+/// (measured in 1.15.0).
 ///
 /// Static.  Tolerance: the drift a residual of `newton_tol` makes on the
 /// follower over the run, `newton_tol` T^2 / m.
@@ -17976,8 +17966,8 @@ impl Case for ContactPinSlot {
 // The proposal (the section's head): scenario.contacts[] = {"name": "journal_in_bearing",
 // "body_a": "Shaft", "guide_a": "journal", "body_b": "Bushing", "guide_b": "bearing", "mu": mu},
 // a cylinder in a bore with friction; refused naming its mu (RED) until the contacts' friction.
-/// 1.11.0's row 27's second half (1.15.0's journal in `contact_pin_slot`,
-/// 1.15.0's 9.2 and its M2; 1.15.0 made it a case of its own, so that the
+/// The second half of row 27 of the ladder planned in 1.11.0 (the journal first
+/// written in `contact_pin_slot`; 1.15.0 made it a case of its own, so that the
 /// slot's dead travel runs on the normal row while this waits for the
 /// friction), "the torque to turn a shaft in its bearing" ([`Journal`]):
 /// `Shaft`, a hinge on the world about its journal's own axis, in
@@ -17985,8 +17975,8 @@ impl Case for ContactPinSlot {
 /// shaft by a constant load, so the journal carries N; a motor on the shaft
 /// ramps its torque from zero.  **The break-away torque, mu N r**, read as
 /// the motor's torque at the frame the shaft has turned [`ONSET`]: the
-/// friction of a pin in a bore (1.15.0's 5.3, its t2 = n x axis, the shaft's
-/// torque over r).
+/// friction of a pin in a bore (its t2 = n x axis, the shaft's torque over
+/// r).
 ///
 /// Static.  Tolerance: the ramp's step over one frame and `newton_tol` r.
 /// Runs since 1.15.0's friction rows.
@@ -18019,10 +18009,10 @@ impl Case for ContactJournal {
     }
 }
 
-/// The latch's numbers (1.11.0's row 28; 1.15.0's 9.3): the contact, the bar's
-/// pull F, the friction's arm d and the normal force's signed arm e in the
-/// opening sense, the tooth's mu, the release torque F (mu d - e), and its
-/// motor's ramp.
+/// The latch's numbers (row 28 of the ladder planned in 1.11.0): the contact,
+/// the bar's pull F, the friction's arm d and the normal force's signed arm e
+/// in the opening sense, the tooth's mu, the release torque F (mu d - e), and
+/// its motor's ramp.
 struct Latch {
     contact: String,
     f: f64,
@@ -18107,11 +18097,11 @@ impl Latch {
             bar_mass: mass(scene, "Bar"),
         }
     }
-    /// When the hold is read (1.11.0: 1.11.0's verify, minor note 2): where the motor's torque is
-    /// half the pull's own closing moment, `T_s` u = F |e| / 2, so the seat still carries the
-    /// other half and the hook is not on the edge of lifting (at half the release time, as 1.11.0 read
-    /// it, the torque was 0.5 F (mu d - e), which at 1.11.0's numbers is F |e| exactly, the seat's
-    /// reaction 0).
+    /// When the hold is read (1.11.0): where the motor's torque is half the pull's own closing
+    /// moment, `T_s` u = F |e| / 2, so the seat still carries the other half and the hook is not
+    /// on the edge of lifting (at half the release time, where it was first read, the torque was
+    /// 0.5 F (mu d - e), which at the case's numbers then is F |e| exactly, the seat's reaction
+    /// 0).
     fn hold_time(&self) -> f64 {
         -0.5 * self.f * self.e / self.rate
     }
@@ -18120,13 +18110,13 @@ impl Latch {
 // The proposal (the section's head): scenario.contacts[] = {"name": "nose_on_tooth", "body_a":
 // "Bar", "guide_a": "nose", "body_b": "Hook", "guide_b": "tooth", "mu": mu}, the nose a point (a
 // `face` guide of the bar, its `point`); refused today naming scenario.contacts (RED).
-/// 1.11.0's row 28 (1.11.0's `latch_hook`; 1.15.0's 9.3 and its M2:
+/// Row 28 of the ladder planned in 1.11.0 (`latch_hook` then; 1.15.0 made
 /// the nose a point on a face), "a latch hook catching a bar" ([`Latch`]):
 /// `Hook`, a hinge on the world closed on its seat (a stop), its `tooth`
 /// face across the travel of `Bar`, a slide pulled into the tooth by a
 /// constant load F at its nose, a point (the `point` of the bar's `nose`
 /// face).  The normal force's line passes the hinge on the closing side, at
-/// the signed arm e < 0 in the opening sense (1.11.0's -0.002 m), so the pull
+/// the signed arm e < 0 in the opening sense (the scene's -0.002 m), so the pull
 /// shuts the hook; opening it slides the tooth along the nose, the
 /// friction mu N at the arm d (0.01 m).  A motor on the hook ramps its
 /// torque from zero (`T_s` u(t), at stall):
@@ -18135,12 +18125,12 @@ impl Latch {
 ///   contact's normal force where the motor's torque is half F |e|, the
 ///   pull's own closing moment ([`Latch::hold_time`]: the seat still
 ///   carries the hook there), with the bar's drift 0 there;
-/// - **the release torque, F (mu d - e)** (1.11.0's 0.08 N m), read as the
+/// - **the release torque, F (mu d - e)** (the scene's 0.08 N m), read as the
 ///   motor's torque at the frame the hook leaves its seat by [`ONSET`].
 ///
 /// Static.  Tolerances: the static tier's `newton_tol` (a force on the
 /// bar; the drift it makes over the time, `newton_tol` t^2 / m), and on
-/// the release the ramp's step over one frame besides.  Runs since rung
+/// the release the ramp's step over one frame besides.  Runs since
 /// 1.15.0's friction rows.
 struct ContactLatch;
 
@@ -18200,8 +18190,8 @@ impl Case for ContactLatch {
     }
 }
 
-/// The detent's numbers (1.11.0's row 29; 1.15.0's 9.4): the flank the pull
-/// drives into the nose (its contact), the spring's preload P on the nose,
+/// The detent's numbers (row 29 of the ladder planned in 1.11.0): the flank the
+/// pull drives into the nose (its contact), the spring's preload P on the nose,
 /// the flank's angle a to the travel (its sine and cosine), the flank's
 /// mu, the flank's normal force N = P / (cos a - mu sin a) and the release
 /// force N (sin a + mu cos a), the carriage's pull's rate; the flank's
@@ -18302,7 +18292,7 @@ impl Notch {
 // {"name": "nose_on_left" | "nose_on_right", "body_a": "Plunger", "guide_a": "nose", "body_b":
 // "Carriage", "guide_b": "left" | "right", "mu": mu}, the nose an `edge` (a torus about the
 // plunger's axis); refused today naming scenario.contacts (RED).
-/// 1.11.0's row 29 (1.11.0's `detent`; 1.15.0's 9.4 and its M2: the
+/// Row 29 of the ladder planned in 1.11.0 (`detent` then; 1.15.0 made the
 /// nose an edge on a face), "a detent: a spring-loaded nose in a V notch"
 /// ([`Notch`]): `Plunger`, a slide across the travel pressed down by a
 /// spring at its preload P (a linear spring between points), seats its
@@ -18318,14 +18308,14 @@ impl Notch {
 ///   N = P / (cos a - mu sin a)**, read as its contact's `contact_normal` at
 ///   the release;
 /// - along it, **the release force F = N (sin a + mu cos a) = P (sin a + mu
-///   cos a) / (cos a - mu sin a)** (1.11.0's 4.39414 N; [`wedge`]), read as
+///   cos a) / (cos a - mu sin a)** (the scene's 4.39414 N; [`wedge`]), read as
 ///   the flank's own push on the nose along the travel, its normal force
 ///   and its friction ([`contact_push`]), at the frame the carriage has
 ///   moved [`ONSET`].
 ///
-/// 1.15.0's finding on 1.15.0's read, the load at that frame: the carriage
-/// is stuck until the load reaches F, then accelerates from rest under the
-/// load's excess over F, which grows at the ramp's rate, so it has moved
+/// What 1.15.0 found on the read first written, the load at that frame: the
+/// carriage is stuck until the load reaches F, then accelerates from rest under
+/// the load's excess over F, which grows at the ramp's rate, so it has moved
 /// `ONSET` only `(6 m ONSET / rate)^(1/3)` later (m the carriage's 0.1 kg
 /// with the plunger's share, `m_c + m_p W tan a` = 0.105 kg: 3.98 ms, the
 /// load 0.0398 N past F, four times the frame's step).  The run read
@@ -18333,8 +18323,8 @@ impl Notch {
 /// contact's.  The flank's push is the force the detent resists with, and
 /// the load's excess is not part of it.
 ///
-/// 1.15.0 (1.15.0's verifier's note 3): the flank's push is tied to its
-/// normal force by the friction law at its bound, `N (sin a + mu cos a)`, so
+/// As was found later in 1.15.0, the flank's push is tied to its normal
+/// force by the friction law at its bound, `N (sin a + mu cos a)`, so
 /// the two rows above check the friction's bound, not the load at which the
 /// carriage lets go.  A third row reads that load, `rate t` at the last
 /// frame the carriage is at rest (moved no more than [`REST`]) and the
@@ -18343,11 +18333,11 @@ impl Notch {
 /// above, is held under a tenth of the tolerance (the derive asserts it).
 ///
 /// The answer reads the flank's normal alone: the edge moves the found
-/// point (1.15.0's 5.4: 2.02 mm up the flank), not the force.  Static.
+/// point (2.02 mm up the flank), not the force.  Static.
 /// Tolerances: the ramp's step over one frame, carried onto N by N / F,
 /// besides the static tier's `newton_tol`.  The run ends 0.06 s past the
-/// release (1.15.0's deferred note: the plunger, with no floor, falls behind
-/// the flank once clear).  Runs since 1.15.0's friction rows.
+/// release (the plunger, with no floor, falls behind the flank once
+/// clear).  Runs since 1.15.0's friction rows.
 struct ContactDetent;
 
 impl Case for ContactDetent {
@@ -18411,9 +18401,9 @@ impl Case for ContactDetent {
     }
 }
 
-/// One of the snap-fit's two pairs (1.11.0's row 30; 1.15.0's 9.5): a tip, a
-/// slide across the insertion on its beam's joint spring, against one face
-/// of the lip on a catch pushed along by a ramping load.
+/// One of the snap-fit's two pairs (row 30 of the ladder planned in 1.11.0):
+/// a tip, a slide across the insertion on its beam's joint spring, against
+/// one face of the lip on a catch pushed along by a ramping load.
 struct SnapPair {
     spring: String,
     /// The beam's tip stiffness, 3 E I / L^3.
@@ -18427,7 +18417,7 @@ struct SnapPair {
     /// The push over the face, P (sin a + mu cos a) / (cos a - mu sin a).
     force: f64,
     rate: f64,
-    /// 1.15.0's read ([`SnapPair::push_at_crest`]): the contact's name,
+    /// The crest's read ([`SnapPair::push_at_crest`], 1.15.0): the contact's name,
     /// its face's normal, origin, first direction and end `u1` in the world
     /// at the pose, the catch and its push's direction.
     contact: String,
@@ -18453,7 +18443,7 @@ impl SnapPair {
     /// (the face carried with the catch, a slide).  On the face the push is
     /// `W (k z + m_t z'')`, linear in u but for the tip's inertia, so the
     /// line through two frames meets the crest's `W k y` within
-    /// `tip_inertia` (1.15.0's 9.5: nothing is read past the crest).
+    /// `tip_inertia` (nothing is read past the crest).
     fn push_at_crest(&self, out: &Out) -> f64 {
         let xc = out.run.dof("q", &self.catch);
         let travel = axis_of(&out.run.scene, &self.catch);
@@ -18581,32 +18571,32 @@ fn snap_pairs(scene: &Json) -> Vec<SnapPair> {
 // "nose", "body_b": "CatchIn" | "CatchOut", "guide_b": "lead_in" | "lead_out", "mu": mu}, and each
 // beam a joint spring (1.14.0's `joint`) on its tip's slide; refused today naming
 // scenario.contacts (RED).
-/// 1.11.0's row 30 (1.11.0's `snap_fit`; 1.15.0's 9.5 and its M1),
-/// "a snap-fit": the flexure's tip as a slide across the insertion, on a
-/// joint spring of the cantilever's tip stiffness k = 3 E I / L^3, I = b
-/// t^3 / 12 ([`SNAP_BEAM`], 1.11.0's beam, 4375 N/m), its round nose (a
-/// `cylinder`) against a face of the lip on a catch pushed along by a load
+/// Row 30 of the ladder planned in 1.11.0 (`snap_fit` then; 1.15.0 made each
+/// beam a joint spring), "a snap-fit": the flexure's tip as a slide across the
+/// insertion, on a joint spring of the cantilever's tip stiffness k = 3 E I /
+/// L^3, I = b t^3 / 12 ([`SNAP_BEAM`], 4375 N/m), its round nose (a `cylinder`)
+/// against a face of the lip on a catch pushed along by a load
 /// ramping from zero.  Two pairs, one lip (asserted: one beam, one undercut
 /// y): the tip in front of the lip pushed in over its insertion face (30
 /// deg to the travel), and the tip behind it pulled out over its retention
 /// face (60 deg).  As each catch moves the nose rides up its face, the beam
 /// pushing back P = k z at the deflection z, until the face ends at z = y
 /// and the tip snaps over (the crest is a corner, not declared; nothing is
-/// read past it: 1.15.0's 5.0 and 9.7):
+/// read past it):
 ///
 /// - **the beam's stiffness, 3 E I / L^3**, read as `joint_spring_moment`
 ///   over `joint_spring_q` halfway up the insertion face;
 /// - **the insertion force, P (tan a + mu) / (1 - mu tan a) with P = 3 E I
-///   y / L^3** at the insertion face's angle (1.11.0's 4.64251 N; [`wedge`]),
+///   y / L^3** at the insertion face's angle (the scene's 4.64251 N; [`wedge`]),
 ///   read as the face's own push on the nose along the catch's travel at
 ///   the crest ([`SnapPair::push_at_crest`]);
 /// - **the retention force**, the same at the retention face's angle
 ///   (18.5065 N).
 ///
-/// 1.15.0's finding on 1.15.0's read, the load at the frame of the tip's
-/// deepest deflection: that frame is past the crest, where the nose rounds
-/// the face's end as a corner (1.15.0's 9.5: nothing is read there), and the
-/// load there carries the catch's inertia: undamped, the catch and the tip
+/// What 1.15.0 found on the read first written, the load at the frame of the
+/// tip's deepest deflection: that frame is past the crest, where the nose
+/// rounds the face's end as a corner (nothing is read there), and the load
+/// there carries the catch's inertia: undamped, the catch and the tip
 /// are an oscillator on the face (`tip_inertia`'s), and the ramp from rest
 /// sets it swinging about the quasi-static path by `rate / w`, 0.217 N on
 /// the insertion's `w` = 230 rad/s.  The run read 4.875 N and 18.675 N
@@ -18691,10 +18681,10 @@ impl Case for ContactSnap {
     }
 }
 
-// -- a law between two joints (1.11.0; 1.16.0: in goal-v1.16.0's fields, red) ----------
+// -- a law between two joints (1.11.0; 1.16.0: in that release's fields, red) ---------
 
-// goal-v1.16.0's item 2 under the owner's rulings 2 (a) to 6 (a) (1.16.0-derive's mismatch M1: 1.11.0's
-// `driver`, `follower`, three-column `table`, `kind` and `teeth` give way to the batch's fields):
+// The law between two joints as 1.16.0 decided it (1.11.0's `driver`, `follower`, three-column
+// `table`, `kind` and `teeth` give way to that release's fields):
 //
 //   "tendons": {"laws": [{"name": NAME, "body_a": BODY, "body_b": BODY,
 //                         "profile": [[q_a, f], ...], "sense": ">=" | "<=",
@@ -18703,33 +18693,33 @@ impl Case for ContactSnap {
 //
 // - the law is one-sided, g = s (q_b - f(q_a)) >= 0 (s = +1 for ">=", -1 for "<="), its multiplier
 //   lam >= 0 the stop's: the generalised force s lam on b's coordinate and -s f'(q_a) lam on a's
-//   (1.16.0-derive's section 3, M8), so a follower pressed onto its profile can leave it;
+//   (derived in 1.16.0), so a follower pressed onto its profile can leave it;
 // - `profile`: rows of (q_a, f), q_a strictly increasing, read linearly between rows (the
-//   default) or, with `interp: "spline"`, as the natural cubic spline through them (1.16.0's section
-//   5, ruling 2 (a): the spline is what a lift-off claim needs), its moments M_i = f''(x_i) solved
+//   default) or, with `interp: "spline"`, as the natural cubic spline through them (decided in
+//   1.16.0: the spline is what a lift-off claim needs), its moments M_i = f''(x_i) solved
 //   once: f'' is linear on each piece and f''' constant, so max(-f'') is at a knot exactly;
-// - `period`: a table whose span is its period and which closes (its last row's f its first's,
-//   M3), q_a wrapped into it, a ratchet's tooth pitch; its face is rows of finite slope (M3), and
-//   the foot between a face and the next back a convex knot, which the model holds by the
-//   valley's two rows (M4);
-// - `mu`: Coulomb friction at the contact, bounded by mu F = mu kappa lam (M2; 1.16.0's section 4,
+// - `period`: a table whose span is its period and which closes (its last row's f its first's),
+//   q_a wrapped into it, a ratchet's tooth pitch; its face is rows of finite slope, and the foot
+//   between a face and the next back a convex knot, which the model holds by the valley's two
+//   rows;
+// - `mu`: Coulomb friction at the contact, bounded by mu F = mu kappa lam (1.16.0,
 //   kappa = |f' e - u| / |e x u|), F the contact's normal force and lam its generalised share on b;
-// - `point`: a point of body_b in its frame (ruling 4 (a)): the knife edge, the roller's centre,
-//   the pawl's tip; from it e = dp/dq_b and u, a's material velocity there per unit q_a, which
-//   lie in the plane of the motion ([`law_frame`], 1.16.0's verify note 11);
-// - outputs (M7): `law_force` (the law's generalised force on b, b's unit), `law_reaction` (on
+// - `point`: a point of body_b in its frame (decided in 1.16.0): the knife edge, the roller's
+//   centre, the pawl's tip; from it e = dp/dq_b and u, a's material velocity there per unit q_a,
+//   which lie in the plane of the motion ([`law_frame`], asserted since 1.16.0);
+// - outputs: `law_force` (the law's generalised force on b, b's unit), `law_reaction` (on
 //   a, a's unit, its normal and its friction together), `law_gap` (b's unit), one column a law,
 //   `meta.laws` naming them.
 //
-// Until 1.16.0 `tendons` refused the field by name (`tendons.laws: expected one of tendons
-// section's fields: ...`, exit 65); since 1.16.0 the reader takes it and the model refuses a law by
-// name (`tendons.laws: expected no law: ...`, exit 65), which `RED` expected of each case below
-// until 1.16.0 ran the frictionless law: since then cam_lift, ratchet_hold and law_wedge_smooth
-// run green; since 1.16.0 (the law's gap and its spells counted at the step, its friction row)
-// cam_liftoff, ratchet_clicks, ratchet_clicks_tenth and law_wedge too, and no law case is on
+// Before 1.16.0 `tendons` refused the field by name (`tendons.laws: expected one of tendons
+// section's fields: ...`, exit 65).  In 1.16.0 the reader took it first while the model refused a
+// law by name (`tendons.laws: expected no law: ...`, exit 65), which `RED` expected of each case
+// below; then the frictionless law ran, and cam_lift, ratchet_hold and law_wedge_smooth turned
+// green; then the law's gap and its spells were counted at the step and its friction row came,
+// and cam_liftoff, ratchet_clicks, ratchet_clicks_tenth and law_wedge did too: no law case is on
 // `RED`.
 
-/// A law as goal-v1.16.0 writes it (the section's head), with its spline's
+/// A law as 1.16.0 writes it (the section's head), with its spline's
 /// moments when it has one.
 struct Law {
     name: String,
@@ -18744,7 +18734,7 @@ struct Law {
     spline: bool,
     /// The point on `body_b`, in its frame.
     point: [f64; 3],
-    /// The natural spline's moments f''(`x_i`) (1.16.0's section 5); zero on a linear table.
+    /// The natural spline's moments f''(`x_i`); zero on a linear table.
     moments: Vec<f64>,
 }
 
@@ -18815,7 +18805,7 @@ impl Law {
                     let n = law.rows.len() - 1;
                     assert!(
                         (law.rows[n][1] - law.rows[0][1]).abs() <= 0.0,
-                        "{}: a periodic table closes (M3)",
+                        "{}: a periodic table closes",
                         law.name
                     );
                 }
@@ -18869,11 +18859,11 @@ impl Law {
             })
     }
 
-    /// Piece i's polynomial at x (its own, past its ends too): [f, f', f'', f'''] (1.16.0's section
-    /// 5; a linear piece's f'' and f''' are 0).
+    /// Piece i's polynomial at x (its own, past its ends too): [f, f', f'', f'''] (a linear
+    /// piece's f'' and f''' are 0).
     #[expect(
         clippy::many_single_char_names,
-        reason = "the derivation's symbols, named as in Z.0-derive's sections 5 and 6"
+        reason = "the derivation's symbols, named as in the doc"
     )]
     fn on(&self, i: usize, x: f64) -> [f64; 4] {
         let ([x0, y0], [x1, y1]) = (self.rows[i], self.rows[i + 1]);
@@ -18904,11 +18894,11 @@ impl Law {
         (i, x)
     }
 
-    /// [f, f', f'', f'''] at `q_a`: past a table without a period its end piece's line (1.16.0's
-    /// section 3: the line extended, f'' = f''' = 0 there).
+    /// [f, f', f'', f'''] at `q_a`: past a table without a period its end piece's line (the line
+    /// extended, f'' = f''' = 0 there).
     #[expect(
         clippy::many_single_char_names,
-        reason = "the derivation's symbols, named as in Z.0-derive's sections 5 and 6"
+        reason = "the derivation's symbols, named as in the doc"
     )]
     fn at(&self, q: f64) -> [f64; 4] {
         let (i, x) = self.piece(q);
@@ -18972,13 +18962,13 @@ impl Law {
     }
 }
 
-/// A natural cubic spline's moments through `rows` (1.16.0's section 5): `M_0 = M_n = 0` and, at
+/// A natural cubic spline's moments through `rows`: `M_0 = M_n = 0` and, at
 /// each interior knot, `h_{i-1} M_{i-1} + 2 (h_{i-1} + h_i) M_i + h_i M_{i+1} = 6 (s_i - s_{i-1})`,
 /// `s_i` the piece's chord slope; tridiagonal and diagonally dominant, solved by elimination down
 /// and back (no pivoting needed).
 #[expect(
     clippy::many_single_char_names,
-    reason = "the derivation's symbols, named as in Z.0-derive's sections 5 and 6"
+    reason = "the derivation's symbols, named as in the doc"
 )]
 fn natural_moments(rows: &[[f64; 2]]) -> Vec<f64> {
     let n = rows.len() - 1;
@@ -19009,7 +18999,7 @@ fn natural_moments(rows: &[[f64; 2]]) -> Vec<f64> {
 /// unique spline).
 #[expect(
     clippy::many_single_char_names,
-    reason = "the derivation's symbols, named as in Z.0-derive's sections 5 and 6"
+    reason = "the derivation's symbols, named as in the doc"
 )]
 fn periodic_moments(rows: &[[f64; 2]]) -> Vec<f64> {
     let n = rows.len() - 1;
@@ -19057,13 +19047,13 @@ fn periodic_moments(rows: &[[f64; 2]]) -> Vec<f64> {
 /// rounds a few times; 18-cam's tooth reads 3.5e-18 rad at 0 on a range of 0.188 rad, 0.08 ulp.
 const SEATED_ULPS: f64 = 4.0;
 
-/// The law's e and u at the pose (1.16.0's section 4): e = `dp/dq_b`, the velocity of b's `point` p
-/// per unit of b's coordinate, and u, a's material velocity at p per unit of a's: a slide's
-/// unit axis, or a hinge's axis crossed with p's arm from it.  Both lie in the plane of the
-/// motion, which each derive asserts (1.16.0's verify, note 11: 1.11.0's ratchet had its wheel and its
-/// pawl turning about crossed axes): a hinge's axis normal to the other body's vector, and e x u
-/// not zero, so the contact has a normal.  Read in the world from each body's turn, so the moved
-/// scene gives the same angles.
+/// The law's e and u at the pose (1.16.0): e = `dp/dq_b`, the velocity of b's `point` p per unit of
+/// b's coordinate, and u, a's material velocity at p per unit of a's: a slide's unit axis, or a
+/// hinge's axis crossed with p's arm from it.  Both lie in the plane of the motion, which each
+/// derive asserts (1.16.0: the ratchet as 1.11.0 wrote it had its wheel and its pawl turning about
+/// crossed axes): a hinge's axis normal to the other body's vector, and e x u not zero, so the
+/// contact has a normal.  Read in the world from each body's turn, so the moved scene gives the
+/// same angles.
 fn law_frame(scene: &Json, law: &Law) -> ([f64; 3], [f64; 3]) {
     let p = body_point(scene, &law.body_b, law.point);
     let hinge = |name: &str| match st(body(scene, name), "kind") {
@@ -19098,7 +19088,7 @@ fn law_frame(scene: &Json, law: &Law) -> ([f64; 3], [f64; 3]) {
 /// A cam's follower: a slide lifted against gravity, pressed onto its cam by a return spring laid
 /// compressed along it, so the force holding it on at the lift y is k (y + y0) + m g, y0 the
 /// spring's compression at the pose ([`on_slide`]: its other end above the follower, x0 = L - L0 <
-/// 0 the stretch at the pose, y0 = -x0).  No damper (1.16.0's M5: a damper's force c v adds a term
+/// 0 the stretch at the pose, y0 = -x0).  No damper (1.16.0: a damper's force c v adds a term
 /// whose D h / C is not zero, and C changes sign within a piece).  (m, k, y0, g.)
 fn cam_follower(scene: &Json, follower: &str) -> (f64, f64, f64, f64) {
     let g = gravity(scene);
@@ -19110,7 +19100,7 @@ fn cam_follower(scene: &Json, follower: &str) -> (f64, f64, f64, f64) {
         .into_iter()
         .find(|s| s.body_a == follower)
         .unwrap_or_else(|| panic!("{follower}: a return spring"));
-    assert!(sp.c <= 0.0, "{follower}'s return spring has no damper (M5)");
+    assert!(sp.c <= 0.0, "{follower}'s return spring has no damper");
     let (_, _, s) = on_slide(scene, &sp, follower);
     assert!(
         s > 0.0,
@@ -19161,7 +19151,7 @@ fn on_frame(scene: &Json, t: f64) -> usize {
     f.round() as usize
 }
 
-/// The step divides the frame interval (1.13.0's finding F1: no frame ends on a short step, so a
+/// The step divides the frame interval (found in 1.13.0: no frame ends on a short step, so a
 /// frame's three-step stencil is three whole steps).
 fn whole_steps(scene: &Json, h: f64) {
     let per = 1.0 / (num(path(scene, &["scenario", "output_rate"])) * h);
@@ -19172,8 +19162,9 @@ fn whole_steps(scene: &Json, h: f64) {
 }
 
 /// The law's column `array` (`law_force`, `law_reaction`, `law_gap`) of the law named `law`.
-/// An array the run does not write fails naming it as 1.11.0's `RED` rows read it (1.16.0: the
-/// force and the reaction run since 1.16.0, the gap is item 4's, 1.16.0's).
+/// An array the run does not write fails naming it as `RED`'s rows read it (1.11.0): the force
+/// and the reaction run since the law first ran in 1.16.0, the gap since its outputs, later in
+/// 1.16.0.
 fn law_col(out: &Out, array: &str, law: &str) -> Vec<f64> {
     let Some(a) = out.run.arrays.get(array) else {
         panic!("tendon.npz has no {array}")
@@ -19184,12 +19175,12 @@ fn law_col(out: &Out, array: &str, law: &str) -> Vec<f64> {
 // tendons.laws[] = {"name": "profile", "body_a": "Cam", "body_b": "Follower", "sense": ">=",
 // "interp": "spline", "point": the follower's foot, "profile": [[th_i, y_i], ...]}; runs since
 // 1.16.0 (off RED).
-/// 1.11.0's row 31 (1.11.0; 1.16.0 in goal-v1.16.0's fields on 1.16.0-derive's
-/// section 6.1), "a cam and follower": `Cam`, a driven hinge turned through
+/// Row 31 of the ladder planned in 1.11.0 (written then, in 1.16.0's fields
+/// since 1.16.0), "a cam and follower": `Cam`, a driven hinge turned through
 /// its rise at the constant rate w its table gives, lifts `Follower`, a
 /// slide up of mass m, held on by its weight and a return spring of
-/// stiffness k laid compressed by y0, without a damper (M5).  The law's
-/// profile is 1.11.0's harmonic rise (h = 0.01 m over beta = pi / 2, 9 rows at i
+/// stiffness k laid compressed by y0, without a damper.  The law's
+/// profile is a harmonic rise (h = 0.01 m over beta = pi / 2, 9 rows at i
 /// beta / 8), read as its natural cubic spline ([`natural_moments`]).
 ///
 /// - **the lift at each row's frame, the row's f**: engaged, the law holds
@@ -19204,15 +19195,15 @@ fn law_col(out: &Out, array: &str, law: &str) -> Vec<f64> {
 ///   y0) + m g`; for a cubic the second difference is f'' w^2 - h f''' w^3
 ///   exactly, so lam(h) = N + C h with N = m f''(th) w^2 + k (f(th) + y0) +
 ///   m g and `C = -m f'''_i w^3`, D = 0: the ratio is 2 exactly (the derive
-///   prints each piece's C h, m w^3 computed from the table's rate: 1.16.0's
-///   six figures, its verify's note 9).
+///   prints each piece's C h, m w^3 computed from the table's rate, to the
+///   six figures derived in 1.16.0).
 ///
 /// The derive asserts each mid-piece frame's stencil inside its piece,
 /// |C| h above 100 `newton_tol` (a first-order error the solve's tolerance
 /// does not hide), the step dividing the frame interval, and the follower
 /// on its cam everywhere: k (min f + y0) + m g above m max(-f'') w^2 (1.16.0:
-/// 2.4905 N against 4.65e-3 N).  Convergence.  Green since 1.16.0 ran
-/// the law (red on `RED` from 1.16.0).
+/// 2.4905 N against 4.65e-3 N).  Convergence.  Green since the law ran
+/// (1.16.0; on `RED` until then).
 struct CamLift;
 
 /// [`CamLift`]'s setting: the law, the cam's rate, the follower's (m, k,
@@ -19362,7 +19353,7 @@ struct CamRun {
     at: (f64, usize),
 }
 
-/// `cam_liftoff`'s threshold (1.16.0's section 6.2): -M* the most negative
+/// `cam_liftoff`'s threshold: -M* the most negative
 /// moment, at the knot th* (index `knot`), y* = f(th*), P* = k (y* + y0) +
 /// m g, w* = sqrt(P* / (m (-M*))), and f''' on the piece left of th*,
 /// which the step's stencil reads.
@@ -19380,7 +19371,7 @@ impl CamRun {
     fn of(scene: &Json, law: Law) -> CamRun {
         assert!(
             law.spline && law.period.is_none() && law.sense > 0.0,
-            "a cam's spline, the follower above it (ruling 2 (a): a lift-off claim reads the spline)"
+            "a cam's spline, the follower above it (a lift-off claim reads the spline)"
         );
         law_frame(scene, &law);
         let (rows, w) = cam_table(scene, &law.body_a);
@@ -19416,7 +19407,7 @@ impl CamRun {
         }
     }
 
-    /// The law's force at th* at rate `w` and step h, exactly (1.16.0's section 6.2: the stencil in
+    /// The law's force at th* at rate `w` and step h, exactly (the stencil in
     /// the piece left of th*): P* + m w^2 M* - h m w^3 f'''.
     fn force_at(&self, c: &Critical, w: f64, h: f64) -> f64 {
         c.p - self.m * w * w * c.curv - h * self.m * w.powi(3) * c.fppp
@@ -19430,32 +19421,32 @@ impl CamRun {
 }
 
 /// How far either side of a threshold "just under and just over" reaches
-/// (goal-v1.16.0's item 3): each speed within 5 % of the threshold.  A
+/// (1.16.0): each speed within 5 % of the threshold.  A
 /// pair that wide still reads the threshold's two sides (the derive holds
-/// each above 1.16.0's `eps_min`, the step's shift of the threshold and the
+/// each above `eps_min`, the step's shift of the threshold and the
 /// solve's tolerance); one wider would hold a lift-off speed nobody
-/// designed near (1.11.0's pair was 10.8 % either side).
+/// designed near (the pair as 1.11.0 wrote it was 10.8 % either side).
 const JUST: f64 = 0.05;
 
 // tendons.laws[] = [{"name": "slow", "body_a": "CamSlow", "body_b": "Slow", ...}, {"name": "fast",
 // "body_a": "CamFast", "body_b": "Fast", ...}], the one rise-and-return profile twice, each a
-// natural spline; runs since 1.16.0, green since 1.16.0 (off RED: the law's gap and its
-// opens counted at the step).
-/// 1.11.0's row 32 (1.11.0; 1.16.0 on 1.16.0-derive's section 6.2), "the
-/// speed at which the follower jumps off the cam": two pairs, each a cam (a
+// natural spline; runs and is green since 1.16.0 (off RED once the law's gap and its opens
+// were counted at the step).
+/// Row 32 of the ladder planned in 1.11.0 (written then, in 1.16.0's fields
+/// since 1.16.0), "the speed at which the follower jumps off the cam": two pairs, each a cam (a
 /// driven hinge at a constant rate w) lifting a follower (a slide up, m)
 /// against its weight and a return spring laid compressed by y0 (stiffness
-/// k, no damper), on one profile: 1.11.0's harmonic rise and its mirror return
+/// k, no damper), on one profile: a harmonic rise and its mirror return
 /// over [0, pi], 17 rows, its natural spline.  At a constant w the follower
 /// on its cam needs m f'' w^2, which the contact gives while lam = k (f +
 /// y0) + m g + m f'' w^2 >= 0, so:
 ///
 /// - **the lift-off speed, w* = sqrt(P* / (m (-M*)))**: f'' is linear on
 ///   each piece, so its most negative value is a moment M* at a knot th*
-///   (the rise's top, pi / 2: 1.16.0's `M_8` = -0.0202594 m/rad^2), y* its f
+///   (the rise's top, pi / 2: `M_8` = -0.0202594 m/rad^2), y* its f
 ///   there and P* = k (y* + y0) + m g; the derive asserts by a scan of
 ///   20,000 points a piece that no point lifts the follower at a lower
-///   speed (1.16.0: 58.70101 rad/s).  Read from `Slow` at th* through the
+///   speed (58.70101 rad/s).  Read from `Slow` at th* through the
 ///   force there (the next row);
 /// - **`Slow`'s force at th***, exactly P* + m `w_s`^2 M* - h m `w_s`^3
 ///   f''' (the stencil's three points in the piece left of th*, f''' that
@@ -19464,7 +19455,7 @@ const JUST: f64 = 0.05;
 ///   before th* and still off at th* (the derive asserts it by the free
 ///   flight from the first point where lam < 0, a harmonic about the
 ///   spring and gravity's rest, the gap at th* positive);
-/// - **no opening under w*** (1.16.0, the pass line): `Slow`'s opens
+/// - **no opening under w*** (1.16.0): `Slow`'s opens
 ///   over the run, counted at the steps (`law_opens`), 0;
 /// - **an opening at th* over it**: `Fast`'s first opening, its cam's angle
 ///   at the frame that first counts it, at th* within th* - `th_lo` + `w_f` /
@@ -19474,15 +19465,16 @@ const JUST: f64 = 0.05;
 ///   and, sharper, the same angle at `th_lo` within a frame's and a step's
 ///   turn, `w_f` (1 / rate + h).
 ///
-/// The pair is "just under and just over" (goal-v1.16.0's item 3): `w_s` <
+/// The pair is "just under and just over": `w_s` <
 /// w*(h) < `w_f`, w*(h) the step's threshold (the root of the force at th*,
 /// bisected), each side within [`JUST`] of w* and its margin above `eps_min`
-/// = |w*(h) / w* - 1| + `newton_tol` / (2 P*) (1.16.0: 1.14e-3 at h = 1e-4).
+/// = |w*(h) / w* - 1| + `newton_tol` / (2 P*) (1.14e-3 at h = 1e-4).
 /// Each cam's table reaches th* on a frame and the step divides the frame
 /// interval (asserted).  Static, a threshold.  Tolerances: `newton_tol` on a
 /// force, carried onto w* through its read, `newton_tol` w* / (2 m (-M*)
-/// `w_s`^2).  Red until the law's gap was written (`RED`, 1.16.0: the
-/// law ran, and the read failed naming `law_gap`; 1.16.0 wrote it).
+/// `w_s`^2).  Red until the law's gap was written (on `RED` in 1.16.0 once
+/// the law ran, the read failing naming `law_gap` until it was written later
+/// in that release).
 struct CamLiftoff;
 
 impl CamLiftoff {
@@ -19490,7 +19482,7 @@ impl CamLiftoff {
     /// point of the rise where the fast follower's lam < 0).
     #[expect(
         clippy::many_single_char_names,
-        reason = "the derivation's symbols, named as in Z.0-derive's sections 5 and 6"
+        reason = "the derivation's symbols, named as in the doc"
     )]
     fn setting(scene: &Json, h: f64) -> (CamRun, CamRun, Critical, f64) {
         let mut laws = Law::all(scene).into_iter();
@@ -19509,8 +19501,8 @@ impl CamLiftoff {
         );
         whole_steps(scene, h);
         let c = slow.critical();
-        // the pass line's form is the true lift-off speed: no point of the profile lifts the
-        // follower at a lower speed (1.16.0's scan, 20,000 points a piece)
+        // the closed form is the true lift-off speed: no point of the profile lifts the
+        // follower at a lower speed (a scan, 20,000 points a piece)
         let n = 20_000;
         for i in 0..slow.law.rows.len() - 1 {
             let (x0, x1) = (slow.law.rows[i][0], slow.law.rows[i + 1][0]);
@@ -19695,7 +19687,7 @@ impl Case for CamLiftoff {
     }
 }
 
-/// A ratchet's law and its pawl (1.16.0's section 6.3, M3 and M4): one tooth a
+/// A ratchet's law and its pawl (1.16.0): one tooth a
 /// period 2 pi / z of the wheel's turn, closed, from its foot at the pose
 /// (`q_a` = 0, f = 0: the pawl level, seated in the valley) up its back
 /// (slope `s_b` over P - delta) to its crest Delta, and down its face
@@ -19718,7 +19710,7 @@ struct Ratchet {
 impl Ratchet {
     #[expect(
         clippy::many_single_char_names,
-        reason = "the derivation's symbols, named as in Z.0-derive's sections 5 and 6"
+        reason = "the derivation's symbols, named as in the doc"
     )]
     fn of(scene: &Json, law: Law, rough: bool) -> Ratchet {
         let pitch = law
@@ -19806,16 +19798,16 @@ fn wheel_load(scene: &Json, wheel: &str) -> (f64, f64) {
 // tendons.laws[] = [{"name": "hold", "body_a": "WheelHold", "body_b": "PawlHold", "sense": ">=",
 // "period": 2 pi / z, "point": the pawl's tip, "profile": one tooth from its foot}, the same for
 // "slip"]; runs since 1.16.0 (off RED).
-/// 1.11.0's row 33 (1.11.0; 1.16.0 on 1.16.0-derive's section 6.3), "a
-/// ratchet and pawl holding a load": two pairs on one tooth ([`Ratchet`]),
+/// Row 33 of the ladder planned in 1.11.0 (written then, in 1.16.0's fields
+/// since 1.16.0), "a ratchet and pawl holding a load": two pairs on one tooth ([`Ratchet`]),
 /// each a wheel (a hinge) whose load, ramped and then held, turns it
 /// backward into a face with a moment T, and a pawl on its weight seated at
 /// the foot at the pose.  At the foot (a convex knot: the valley's two
-/// rows, M4) the law holds any wheel moment up to `s_f` tau(0), tau(`q_b`) =
+/// rows) the law holds any wheel moment up to `s_f` tau(0), tau(`q_b`) =
 /// m g c cos(`q_b`) the pawl's moment, and past it the pawl climbs the face,
 /// its moment falling, and goes over:
 ///
-/// - **the ratchet holds a load moment T iff T <= `s_f` m g c** (1.16.0's
+/// - **the ratchet holds a load moment T iff T <= `s_f` m g c** (the
 ///   threshold, the foot level); `WheelHold`'s T under it, `WheelSlip`'s
 ///   over it, each within [`JUST`] (asserted);
 /// - **`WheelHold`'s travel back at the end, 0** within r `newton_tol`
@@ -19828,8 +19820,8 @@ fn wheel_load(scene: &Json, wheel: &str) -> (f64, f64) {
 /// - **`WheelSlip` passes its face**: its travel back over the face's width
 ///   delta (1 when it does).
 ///
-/// Static, read at the run's end.  Green since 1.16.0 ran the law (its
-/// valley's two rows; red on `RED` from 1.16.0).
+/// Static, read at the run's end.  Green since the law ran (1.16.0: its
+/// valley's two rows; on `RED` until then).
 struct RatchetHold;
 
 impl RatchetHold {
@@ -19938,8 +19930,8 @@ impl Case for RatchetHold {
 // tendons.laws[] = {"name": "catch", "body_a": "Wheel", "body_b": "Pallet", "sense": ">=", "period":
 // 2 pi / z, "point": the pallet's tip, "profile": one tooth from its foot}, the wheel on a motor
 // at a constant negative duty, the pallet a driven hinge lifted by its angle table; 1.16.0.
-/// An escapement-like catch (1.16.0's "escapement-like catches";
-/// `docs/mechanisms.md`'s row): `Wheel`, an escape wheel of z teeth
+/// An escapement-like catch (1.16.0, `docs/mechanisms.md`'s row
+/// "escapement-like catches"): `Wheel`, an escape wheel of z teeth
 /// ([`Ratchet`]) wound backward into its tooth's face by a motor at a
 /// constant duty u < 0 (a clock's weight or mainspring: at rest it turns
 /// the wheel with `|u| T_s`, wherever the wheel stands, where a world load at
@@ -19956,10 +19948,9 @@ impl Case for RatchetHold {
 /// reached the next crest.  Coming down onto the back, at about the rate
 /// the back recedes under the running wheel (so its push is gentle), the
 /// pallet is at the foot's level before the wheel reaches the next face,
-/// which stops it there (1.16.0's finding: a pallet still part-way down
+/// which stops it there (found in 1.16.0: a pallet still part-way down
 /// when the wheel strikes the next face at 38 rad/s let the wheel through
-/// that face, the solver's and not this case's to answer; the report
-/// keeps its scene):
+/// that face, the solver's and not this case's to answer):
 ///
 /// - **the wheel's turn at the end, -n P** (P the pitch), within the
 ///   motor's residual over the run, `newton_tol T_run^2 / I`, `ratchet_hold`'s
@@ -20090,12 +20081,12 @@ impl Case for EscapementCatch {
 // 0.219 s to 0.3 s), so the wheel strikes the next face while the pallet is still coming down.
 // Issue 0003's exhibit (`issue-0003-escapement-tunnel.iscene`, kept outside the repository), its
 // scene written by `involve unpack` and held a fixed point of `involve pack` then `involve unpack`
-// (sha256 fa15320b...87f0492, the commands in 1.21.0's record; `Scene::to_json`'s form, every
-// default written out as null, is not the authored form this harness's readers take).  1.21.0
-// (1.21.0), on RED waiting for the strike to hold (goal-v1.21.0's item 3), red by its own number
-// (the owner's ruling (a)).
+// (sha256 fa15320b...87f0492; `Scene::to_json`'s form, every default written out as null, is
+// not the authored form this harness's readers take).  Written in 1.21.0, on RED waiting for the
+// strike to hold, red by its own number (decided in 1.21.0: the run exits 0 and reads, and its
+// quantity is out of tolerance).
 /// A ratchet wheel struck on a face its pallet is still being driven down
-/// onto (1.21.0, issue 0003; 1.21.0-derive's section 5): `Wheel`, an
+/// onto (1.21.0, issue 0003): `Wheel`, an
 /// escape wheel of z teeth ([`Ratchet`]: pitch P, a back up to the crest
 /// `y_c` and a face of width w down to the next foot) wound backward into
 /// its face by a motor at duty u = -1, and `Pallet`, a driven hinge lifted
@@ -20137,13 +20128,13 @@ impl Case for EscapementCatch {
 ///   -9.9e-12), which is why its miss was silent; the row holds the fix to
 ///   a hold, not a stop.
 ///
-/// Static, read at the run's end.  On `RED` (1.21.0, the owner's
-/// ruling (a)): the run exits 0 and reads, and the wheel's turn is out of
-/// its tolerance, -pi against -pi/2, which [`red_check`] holds and prints
-/// until the strike holds (1.21.0-derive's section 6, the batch's item 3).
+/// Static, read at the run's end.  On `RED` (decided in 1.21.0): the run
+/// exits 0 and reads, and the wheel's turn is out of its tolerance, -pi
+/// against -pi/2, which [`red_check`] holds and prints until the strike
+/// holds.
 struct EscapementStrike;
 
-/// One cycle's strike (1.21.0-derive's section 5), from the scene's numbers.
+/// One cycle's strike, from the scene's numbers.
 struct Strike {
     /// The pallet's lift past the crest's height, the wheel's free run's start (s).
     t_c: f64,
@@ -20166,7 +20157,7 @@ impl EscapementStrike {
     #[expect(
         clippy::many_single_char_names,
         clippy::too_many_lines,
-        reason = "AE.0-derive's section 5 in its symbols (q, w, t, s, the bracket's a and b), one \
+        reason = "the strike's derivation in its symbols (q, w, t, s, the bracket's a and b), one \
                   scan a lift with its asserts beside it"
     )]
     fn strikes(scene: &Json) -> (Ratchet, Vec<Strike>) {
@@ -20438,10 +20429,10 @@ impl Case for LawFineStep {
 
 // tendons.laws[] = {"name": "pawl", "body_a": "Wheel", "body_b": "Pawl", "sense": ">=", "period":
 // 2 pi / z, "point": the pawl's tip, "profile": one tooth from its foot}, the wheel driven, the
-// pawl on its weight and a joint spring; runs since 1.16.0, green since 1.16.0 (off RED: its
-// closes counted at the step); ratchet_clicks_tenth, the same scene at a tenth of the output rate.
-/// 1.11.0's row 34 (1.11.0; 1.16.0 on 1.16.0-derive's section 6.4), "the
-/// pawl's clicks as the wheel turns forward": `Wheel`, a driven hinge with
+// pawl on its weight and a joint spring; runs and is green since 1.16.0 (off RED once its closes
+// were counted at the step); ratchet_clicks_tenth, the same scene at a tenth of the output rate.
+/// Row 34 of the ladder planned in 1.11.0 (written then, in 1.16.0's fields
+/// since 1.16.0), "the pawl's clicks as the wheel turns forward": `Wheel`, a driven hinge with
 /// z teeth ([`Ratchet`]) turned forward through n whole turns at a constant
 /// rate w, then held; `Pawl` pressed on by its weight and a joint spring
 /// (stiffness k, rest `q_r` below the foot), seated at the foot at the pose.
@@ -20453,27 +20444,26 @@ impl Case for LawFineStep {
 ///   as the drive holds).
 ///
 /// A click is the pawl falling through its tooth's mid-height having ridden
-/// a quarter tooth above it (1.11.0's reading; in events, a `law_close` after a
-/// `law_open`).  The derive asserts each fall is one click: off a crest the
+/// a quarter tooth above it (the reading 1.11.0 wrote; in events, a `law_close`
+/// after a `law_open`).  The derive asserts each fall is one click: off a crest the
 /// pawl falls under at least alpha = (m g c cos(Delta) + k (0 - `q_r`)) /
 /// I, so it is at the foot's level within `t_f` <= delta / w + sqrt(2 Delta
-/// / alpha) (1.16.0's section 6.4), when the next back has risen at most `s_b`
+/// / alpha), when the next back has risen at most `s_b`
 /// w sqrt(2 Delta / alpha), asserted under Delta / 2.  Static: counts,
 /// each held exactly (half a click).  Red until the law's gap was written
-/// (`RED`, 1.16.0: the law ran, and the read failed naming `law_gap`).
+/// (on `RED` in 1.16.0 once the law ran, the read failing naming
+/// `law_gap`).
 ///
-/// 1.16.0 (the pass line: "closes counted at the step ... at the case's
-/// output rate and again at a tenth of it"): the clicks are the law's
-/// closes found at its steps (`law_closes`, `Solver::law_watch`), read at
-/// the run's last frame; `ratchet_clicks_tenth` is the same scene at a
-/// tenth of the output rate (its derive asserts it, against this case's
-/// file), whose frames are each ten of this one's and so cannot see a
-/// spell a frame might: the two counts are the same, exactly.  One struct,
-/// two cases, each named by its folder.
+/// Since 1.16.0 the clicks are the law's closes found at its steps
+/// (`law_closes`, `Solver::law_watch`), counted at the case's output rate and
+/// again at a tenth of it, read at the run's last frame; `ratchet_clicks_tenth`
+/// is the same scene at a tenth of the output rate (its derive asserts it,
+/// against this case's file), whose frames are each ten of this one's and so
+/// cannot see a spell a frame might: the two counts are the same, exactly.  One
+/// struct, two cases, each named by its folder.
 struct RatchetClicks(&'static str);
 
-/// The output rate's divisor of `ratchet_clicks_tenth` (the pass line's "a
-/// tenth").
+/// The output rate's divisor of `ratchet_clicks_tenth`.
 const TENTH: f64 = 10.0;
 
 impl RatchetClicks {
@@ -20577,21 +20567,21 @@ impl RatchetClicks {
 }
 
 impl RatchetClicks {
-    /// `ratchet_clicks_mu`'s back, not self-locking (1.16.0, attempt 2;
-    /// the batch's ruling 5): the wheel driven forward, the pawl's tip
-    /// slips over the back at `v_t = T w > 0` (T = |`s_b` e - u|, Slip's `tn`),
-    /// so the friction on it is `-mu kappa lam` along t^, and the pawl's
-    /// lift is `lam (1 - mu kappa J_b)`, `J_b = t^ . e`, `kappa = T / |e x
-    /// u|`: the law holds the pawl on the back only while `mu kappa J_b <
-    /// 1` (a pressure angle under 90 degrees less atan(mu)).  Asserted over
-    /// the pawl's whole ride, its tip turned about its axis by `q_b` in [0,
-    /// Delta] (e turns with it; u, the wheel's motion at the tip, is `w_a x
-    /// (p - o_a)` at any wheel angle), its largest printed.  Off the back the
-    /// pawl falls free (no normal, no friction), so its fall, the derive's
-    /// `t_f`, is the frictionless case's.
+    /// `ratchet_clicks_mu`'s back, not self-locking (1.16.0): the wheel
+    /// driven forward, the pawl's tip slips over the back at `v_t = T w > 0`
+    /// (T = |`s_b` e - u|, Slip's `tn`), so the friction on it is `-mu kappa
+    /// lam` along t^, and the pawl's lift is `lam (1 - mu kappa J_b)`, `J_b =
+    /// t^ . e`, `kappa = T / |e x u|`: the law holds the pawl on the back
+    /// only while `mu kappa J_b < 1` (a pressure angle under 90 degrees less
+    /// atan(mu)). Asserted over the pawl's whole ride, its tip turned about
+    /// its axis by `q_b` in [0, Delta] (e turns with it; u, the wheel's
+    /// motion at the tip, is `w_a x (p - o_a)` at any wheel angle), its
+    /// largest printed.  Off the back the pawl falls free (no normal, no
+    /// friction), so its fall, the derive's `t_f`, is the frictionless
+    /// case's.
     #[expect(
         clippy::many_single_char_names,
-        reason = "the derivation's symbols (Z.0-derive's section 4: e, u, t, p, r)"
+        reason = "the derivation's symbols (e, u, t, p, r)"
     )]
     fn rough(&self, scene: &Json, r: &Ratchet) {
         let mu = r.law.mu.unwrap_or_else(|| panic!("{}: its mu", self.0));
@@ -20649,8 +20639,8 @@ impl Case for RatchetClicks {
             },
         ]
     }
-    /// A click is the law's close after it opened (1.16.0's section 6.4: in events, a `law_close`
-    /// after a `law_open`), found at the steps (1.16.0: the law open where its gap is above
+    /// A click is the law's close after it opened (in events, a `law_close` after a
+    /// `law_open`), found at the steps (1.16.0: the law open where its gap is above
     /// `solver.gap_hold` at a step's end, closed at or under it) and counted to the run's last
     /// frame (`law_closes`).  The pawl starts seated (its gap 0 at the lay), so every close
     /// follows an open.
@@ -20670,15 +20660,15 @@ impl Case for RatchetClicks {
 
 // tendons.laws[] = {"name": "incline", "body_a": "Wedge", "body_b": "Follower", "sense": ">=",
 // "mu": mu, "point": the follower's foot, "profile": [[0, 0], [x, x tan(phi)]]}; refused naming its
-// .mu until the law's friction row (RED, 1.16.0), green since 1.16.0 (off RED: the friction
-// box at the law's point, bounded by mu kappa lam); law_wedge_smooth, without mu, runs.
-/// 1.16.0's fifth case (1.16.0-derive's section 6.5, M2), "a wedge pushed
-/// under a weighted follower": `Wedge`, a slide driven forward at a
+// .mu (RED) until the law's friction row, green since then (1.16.0: the friction box at the
+// law's point, bounded by mu kappa lam); law_wedge_smooth, without mu, runs.
+/// 1.16.0's fifth law case (new then: friction had no known answer in the
+/// other four), "a wedge pushed under a weighted follower": `Wedge`, a slide driven forward at a
 /// constant v, held, then back at a constant v; `Follower`, a slide
 /// normal to it on a frictionless guide, pressed down with P (its weight
 /// and its load along its axis); the law f(`q_a`) = `q_a` tan(phi), two
 /// rows, with friction mu at the contact.  Two orthogonal slides, so the
-/// pressure angle is phi (1.16.0's section 4.2: tan(phi) = f') and kappa = 1
+/// pressure angle is phi (tan(phi) = f') and kappa = 1
 /// / cos(phi); at a constant v the follower rises (or falls) at f' v, no
 /// acceleration, so its row is exact at every step:
 ///
@@ -20691,15 +20681,16 @@ impl Case for RatchetClicks {
 /// A run whose friction were bounded by mu lam (lam the normal's share on
 /// the follower) would read (tan(phi) + mu cos(phi)) / (1 - mu sin(phi)) P
 /// forward (1.16.0: 0.745571 P against 0.777778 P at tan(phi) = 0.5, mu =
-/// 0.2): the case M2 asks for.  The derive asserts the two slides normal,
-/// phi + atan(mu) under pi / 2 (no jam: ruling 5 (a)), the follower's
+/// 0.2): the error this case is there to catch.  The derive asserts the two slides normal,
+/// phi + atan(mu) under pi / 2 (no jam, which is refused), the follower's
 /// guide frictionless (no joint entry), the reads on frames and each
 /// stroke's landing (the follower thrown at f' v as the wedge stops, or
 /// left as it backs, lands within 2 f' v / a, a = P / m) inside its first
 /// half.  Static, step-free.  Tolerances: `newton_tol` (2 + tan(phi +
 /// atan(mu))), the follower's row and the drive's carried through the
-/// contact.  Red until the law's friction ran (`RED`, its `.mu`, 1.16.0;
-/// 1.16.0's friction row, its bound `mu kappa lam` from the law's point).
+/// contact.  Red until the law's friction ran (on `RED` naming its `.mu`
+/// until 1.16.0's friction row, its bound `mu kappa lam` from the law's
+/// point).
 ///
 /// 1.16.0: its mu = 0 quantity is a case of its own, `law_wedge_smooth`,
 /// the same scene without `mu` (the friction table has none for its
@@ -20721,7 +20712,7 @@ struct WedgeSet {
 impl LawWedge {
     #[expect(
         clippy::many_single_char_names,
-        reason = "the derivation's symbols, named as in Z.0-derive's sections 5 and 6"
+        reason = "the derivation's symbols, named as in the doc"
     )]
     fn setting(&self, scene: &Json) -> WedgeSet {
         let mut laws = Law::all(scene).into_iter();
@@ -20847,9 +20838,9 @@ impl Case for LawWedge {
 
 // tendons.laws[] = [{"name": "hold", "body_a": "WedgeHold", "body_b": "FollowerHold", "sense": ">=",
 // "mu": mu, "point": the follower's foot, "profile": [[-x, -x tan(phi_h)], [x, x tan(phi_h)]]},
-// {"name": "slip", ... phi_s}]; 1.16.0 (the pass line's "it self-locks below atan mu").
-/// 1.16.0's wedge left to itself (1.16.0's section 4.3: "it self-locks where
-/// phi < rho"): two wedges, each a free slide along x (mass M, no drive),
+// {"name": "slip", ... phi_s}]; 1.16.0 (it self-locks below atan mu).
+/// 1.16.0's wedge left to itself (it self-locks where phi < rho, the friction
+/// angle): two wedges, each a free slide along x (mass M, no drive),
 /// under a follower (a slide along z, mass m, its guide frictionless)
 /// pressed down with P, the incline's friction mu at the follower's foot,
 /// one incline under the friction angle and one over it, `tan(phi_h)` <
@@ -21032,10 +21023,9 @@ impl Case for LawWedgeLock {
     }
 }
 
-// -- the belt (1.11.0; reviewed at 1.18.0: red, each case waiting for the belt) ----
+// -- the belt (1.11.0; reviewed in 1.18.0: red, each case waiting for the belt) ----
 
-// The proposal (goal-v1.11.0's item 4; 1.11.0's appendix 1.4.1, under the owner's rulings of 2026-11-30),
-// which goal-v1.18.0 adopts (1.18.0-derive's section 1, the owner's ruling 1 (a) of 1.18.0):
+// The field 1.11.0 proposed for the belt (decided 2026-11-30), which 1.18.0 adopted:
 //
 //   "tendons": {"cables": [{"name": NAME, "closed": true, ..., "nodes": [WRAP, WRAP, ...]}]}
 //
@@ -21044,10 +21034,10 @@ impl Case for LawWedgeLock {
 //   on the pulleys (hinged bodies the belt wraps), laid at its `pretension` T0 (every span);
 // - each wrap's side is its `axis`: the belt wraps counter-clockwise about it (a right-handed
 //   turn), so wraps on parallel axes of one sense are an open belt, of opposed senses a crossed
-//   one (refused: 1.18.0-derive's section 8);
+//   one (refused);
 // - a wrap's friction is today's (the capstan law over its wrap, `capstan_slip`);
 // - a closed route of n nodes has n segments, segment j from node j to node j + 1 mod n
-//   (`cable:j`), and every node is inner (`cable:k`, k from 0: 1.18.0-derive's section 5); its
+//   (`cable:j`), and every node is inner (`cable:k`, k from 0); its
 //   outputs are today's cable's.
 //
 // Today a tendon cable holds name, EA, diameter, material, damping, pretension, slack, break_load,
@@ -21055,17 +21045,17 @@ impl Case for LawWedgeLock {
 // (`tendons.cables[0](belt).closed: expected one of tendon cable's fields: ...`, exit 65; it is
 // written before `nodes`, so it is the first unknown field the reader meets): that refusal is what
 // `RED` expects of each case below.  (Without `closed`, a route of wraps alone is refused as a
-// route without ends: the same proposal.)  1.18.0 read `closed` and 1.18.0 laid it; rung
-// 1.18.0 steps it, and the three cases below left `RED` there.
+// route without ends: the same proposal.)  In 1.18.0 the reader took `closed`, the model then
+// laid it and the step then stepped it, and the three cases below left `RED` there.
 //
 // Each segment of a two-pulley belt runs from one pulley's marker (its wrap's mid-arc) to the
 // other's, so it is a span and half of each wrap: the two are equal for an open belt, and with
-// the closed path's length held, sum_j L0_j T_j = T0 L (1.18.0-derive's section 6) gives T1 + T2 =
-// 2 T0 while both nodes hold.
+// the closed path's length held, sum_j L0_j T_j = T0 L gives T1 + T2 = 2 T0 while both nodes
+// hold.
 
-/// How far either side of its threshold a belt's pair runs (goal-v1.18.0's
-/// 1.18.0, the pass line's 0.98 and 1.02): the `hold` belt's motor at
-/// one less this of the slip torque, the `slip` belt's at one plus this.
+/// How far either side of its threshold a belt's pair runs (1.18.0: 0.98
+/// and 1.02): the `hold` belt's motor at one less this of the slip torque,
+/// the `slip` belt's at one plus this.
 /// The scene's duty is written to seven figures, so each is held to it
 /// within [`BELT_DUTY_FIGURES`].
 const BELT_JUST: f64 = 0.02;
@@ -21216,7 +21206,7 @@ fn drive_of<'a>(scene: &'a Json, name: &str, kind: &str) -> &'a Json {
 /// cord's damping, `c_own` each coordinate's own damping (a motor's `T_s` /
 /// w0), `force(t)` the generalized force at t.  A belt whose every node
 /// holds is this model exactly (its centres do not move, so each segment's
-/// length is linear in the coordinates: 1.18.0-derive's section 3).  Each
+/// length is linear in the coordinates, as derived in 1.18.0).  Each
 /// step: (M + h C + h^2 K) v1 = M v + h (f(t + h) - K q), q1 = q + h v1,
 /// K = G^T diag(k) G, C = beta K + diag(`c_own`).  Returns each step's
 /// segments' tension changes from the lay.
@@ -21392,8 +21382,8 @@ fn belt_side(name: &str, torque: f64, tau: f64, side: f64) {
 // The proposal (the section's head): tendons.cables[] = {"name": "belt", "closed": true, ...,
 // "nodes": [{"type": "wrap", "body": "Small", ...}, {"type": "wrap", "body": "Large", ...}]};
 // refused naming .closed (RED) until 1.18.0 stepped a closed cord.
-/// 1.11.0's row 38 (1.11.0; 1.18.0 on 1.18.0-derive's section 6.1, the
-/// owner's ruling 2 (a)), "a belt over two pulleys": `Small` (radius r1,
+/// Catalogued in 1.11.0 and stepped in 1.18.0 (a Convergence case, the ratio
+/// a step-free row), "a belt over two pulleys": `Small` (radius r1,
 /// inertia `I1` about its axis), a hinge on a motor, drives `Large` (r2,
 /// `I2`), a free hinge, through a closed belt laid at T0 (`EA`, damping
 /// beta).  The motor runs at its `torque_limit` tau the whole run (its
@@ -21416,9 +21406,9 @@ fn belt_side(name: &str, torque: f64, tau: f64, side: f64) {
 ///   (wn^2 / `omega_d`) e^(-sigma (T - dt)) dt (backward Euler damps each
 ///   mode of a linear system faster than e^(-sigma t) where `omega_d` >
 ///   sigma), and the solve's, 2 `newton_tol` / (r1 K) (`Small`'s torque row
-///   over the belt's stiffness).  Step-free (the owner's ruling 2 (a)): no
-///   creep while the nodes hold (the lumped model, 1.18.0-derive's section
-///   9), so every step gives r1 / r2 within that;
+///   over the belt's stiffness).  Step-free (decided in 1.18.0): no creep
+///   while the nodes hold (the lumped model), so every step gives r1 / r2
+///   within that;
 /// - **the ringing's decay rate sigma and its period 2 pi / `omega_d`**,
 ///   read from x at every frame by [`prony`] (its frame differences drop
 ///   `x_qs`), held as the damped hang's ([`ringing`]: backward Euler maps
@@ -21594,8 +21584,8 @@ impl SlipRun {
 
 // The proposal (the section's head): two closed belts, `hold` and `slip`, each over its pair's
 // wraps, the large pulley held; refused naming .closed (RED) until 1.18.0.
-/// 1.11.0's row 39 (1.11.0; 1.18.0 on 1.18.0-derive's section 6.2, a
-/// threshold run under and over), "the torque at which a belt slips": two
+/// Catalogued in 1.11.0 and stepped in 1.18.0 (a threshold run under and
+/// over), "the torque at which a belt slips": two
 /// belts of one make (`hold` over `SmallHold` and `LargeHold`, `slip` over
 /// `SmallSlip` and `LargeSlip`), each the pulleys r1 and r2 with centres C
 /// apart, the large one held (a driven hinge whose angle table holds it at
@@ -21608,8 +21598,8 @@ impl SlipRun {
 ///   tau* = 2 T0 r1 (e^(mu th1) - 1) / (e^(mu th1) + 1) = `T_slack` (e^(mu th1) - 1) r1
 ///
 /// (T1 / T2 = e^(mu th1) with T1 + T2 = 2 T0, [`Belt::slip_difference`];
-/// 1.18.0: 0.0784834 N m).  `hold`'s motor gives 1 - [`BELT_JUST`] of it and
-/// `slip`'s 1 + [`BELT_JUST`] (asserted).  So:
+/// 0.0784834 N m at the scene's numbers).  `hold`'s motor gives 1 -
+/// [`BELT_JUST`] of it and `slip`'s 1 + [`BELT_JUST`] (asserted).  So:
 ///
 /// - **`hold`: the spans' difference at rest, `T_s` u / r1**, an
 ///   equilibrium (the tension's change on the two spans, `hold:0` and
@@ -21829,7 +21819,7 @@ impl Case for BeltSlip {
 /// One of [`BeltTensioner`]'s two belts: a closed cable over `small`,
 /// `large` (held) and an idler (a free hinge carried by a slide, the
 /// carriage, loaded by a constant force away from the pulleys), checked as
-/// 1.18.0-derive's section 6.3 lays it.
+/// its derivation (1.18.0) lays it.
 struct TensionerRun {
     r1: f64,
     /// The idler's radius (C + r1 + r2) / 2.
@@ -21856,7 +21846,7 @@ struct TensionerRun {
 impl TensionerRun {
     #[expect(
         clippy::many_single_char_names,
-        reason = "the derivation's quantities, named as in AB.0-derive's section 6.3"
+        reason = "the derivation's quantities, named as the tensioner's derivation names them"
     )]
     fn of(scene: &Json, cable: &str, [small, large, carriage, idler]: [&str; 4]) -> TensionerRun {
         let (cab, nodes, axis, p) = closed_wraps(scene, cable, &[small, large, idler]);
@@ -21955,7 +21945,7 @@ impl TensionerRun {
 // The proposal (the section's head): two closed belts, `hold` and `slip`, each over its small
 // pulley, its large one (held) and an idler on a loaded carriage; refused naming .closed (RED)
 // until 1.18.0.
-/// 1.18.0-derive's section 6.3 (1.18.0, the batch's third case), "a
+/// The third belt case of 1.18.0, derived there, "a
 /// tensioner holds the slack side": two belts of one make (`hold` and
 /// `slip`), each over a small pulley (r1, a hinge on a motor), a large one
 /// (r2, held by its angle table) C away, and an idler of radius (C + r1 +
@@ -21973,7 +21963,7 @@ impl TensionerRun {
 /// and the small pulley (the smaller mu th: th1 = pi / 2 - asin((r2 - r1)
 /// / C) against the large one's pi / 2 + the same, asserted) slips at
 ///
-///   tau* = `T_slack` (e^(mu th1) - 1) r1   (1.18.0: 0.0513847 N m),
+///   tau* = `T_slack` (e^(mu th1) - 1) r1   (the scene's: 0.0513847 N m),
 ///
 /// the goal's form as it stands, independent of `EA` (on fixed centres the
 /// slack side falls as the tight side rises: [`BeltSlip`]).  `hold`'s motor
@@ -21986,8 +21976,8 @@ impl TensionerRun {
 ///   `hold:2`) = 0),
 ///   so `hold:2` = (F - `res_c` - `res_i` / ri) / 2, each residual under
 ///   `newton_tol`: `newton_tol` / 2 + `newton_tol` / (2 ri), and what the
-///   ramp leaves (1.18.0, attempt 2: the carriage's row alone understated it
-///   by the idler's share);
+///   ramp leaves (the carriage's row alone understates it by the idler's
+///   share, 1.18.0);
 /// - **`hold`: the tight side less the slack, `T_s` u / r1** (`hold:0`
 ///   less `hold:2`): `newton_tol` / r1 besides;
 /// - **`hold`: its node on `SmallHold` does not slide** ([`ONSET`]);
@@ -22191,8 +22181,8 @@ impl Case for BeltTensioner {
 // -- joint reactions (1.11.0: red, the chain running and its read waiting for the output,
 // the pin's friction refused) ------------------------------------------------------------------------
 
-// The proposal (goal-v1.11.0's item 4; 1.11.0's appendix 1.4.1, under the owner's ruling Q1 (a) of
-// 2026-11-30), which the batch that turns the case green may rename, the case moving with it:
+// The proposal (1.11.0's red cases, the case on `RED` naming the missing output), which the
+// release that turns the case green may rename, the case moving with it:
 //
 //   trajectory.npz "reaction_force": F x joints x 3 (N)
 //
@@ -22203,7 +22193,7 @@ impl Case for BeltTensioner {
 //   `reaction_torque`, and no case below reads it;
 // - a scene field it needs none: the chain is written in today's fields and runs (exit 0), and
 //   `reaction` (the particle solver's, per cord point, zero here) is not a joint's;
-// - friction from the reaction (1.11.0's appendix 1.4.1): a joint's `tendons.joints[]` entry may give
+// - friction from the reaction (as 1.11.0 proposed): a joint's `tendons.joints[]` entry may give
 //   `pin` = {"radius": r_p, "mu": mu_p}, a hinge's pin of radius r_p whose friction resists its
 //   turn with a torque up to mu_p r_p |R|, R the joint's reaction (`reaction_force`), as a slide's
 //   `mu` resists with mu times its normal force today; a hinge's `radius` with `mu` (a thrust
@@ -22214,18 +22204,18 @@ impl Case for BeltTensioner {
 // is refused today by name (`tendons.joints[0](Arm).pin: expected one of tendon joint's fields:
 // ...`, exit 65), which its row expects.
 
-// 1.17.0: goal-v1.17.0's item 5 renames the proposal, and the three cases below read
+// 1.17.0 renamed the proposal when it wrote the outputs, and the three cases below read
 // it so: tendon.npz's `reaction_force` (N) and `reaction_moment` (N m, about the joint's point: a
-// hinge's pivot, a slide's or a fixed body's frame origin, 1.17.0-derive's section 3.2), F x bodies
+// hinge's pivot, a slide's or a fixed body's frame origin, as 1.17.0 derived it), F x bodies
 // x 3, the bodies named by the meta's list [`REACTION_NAMES`], every body that moves or is held
 // (a fixed body on the world too: what the ground carries there), the force the parent (or the
 // world) exerts on the body through its joint, in the world frame.  `chain_reactions` reads it
-// since 1.17.0 ([`reaction`]); its derivation is 1.17.0's section 6.1 as 1.11.0 wrote it.
+// since 1.17.0 ([`reaction`]); its derivation is the statics 1.11.0 catalogued.
 
 /// The meta's list naming the bodies of tendon.npz's `reaction_force` and
-/// `reaction_moment` (1.17.0; the batch's item 5 says the arrays are
-/// "named by the meta" and leaves the key to the rung that writes them,
-/// which may rename it, the cases moving with it).
+/// `reaction_moment` (1.17.0: the arrays are named by the meta, the key
+/// left to the release that writes them, which may rename it, the cases
+/// moving with it).
 const REACTION_NAMES: &str = "reactions";
 
 /// A body's joint reaction at frame `i` (1.17.0): tendon.npz's `array`
@@ -22242,7 +22232,7 @@ fn reaction(out: &Out, array: &str, body: &str, i: usize) -> [f64; 3] {
     [a.at(i, 3 * k), a.at(i, 3 * k + 1), a.at(i, 3 * k + 2)]
 }
 
-/// The two-link chain as its scene lays it (1.11.0's row 35): two hinges on
+/// The two-link chain as its scene lays it (catalogued in 1.11.0): two hinges on
 /// parallel axes across gravity, `Link1` on the world and `Link2` on
 /// `Link1` at the elbow, each held by a vertical cord from a fixed body
 /// above (`elbow` on `Link1`, `tip` on `Link2`).
@@ -22370,20 +22360,20 @@ impl Chain {
     }
 }
 
-/// 1.11.0's row 35 (1.11.0), "a two-link arm: the force at each hinge":
+/// Catalogued in 1.11.0, "a two-link arm: the force at each hinge":
 /// `Link1` (mass m1, com c1 out along it, the elbow at l1), a hinge on the
 /// world, carries `Link2` (m2, com c2) on a hinge at its end; a vertical
 /// cord holds each level, `elbow` at the elbow, `tip` at `Link2`'s end
 /// (t2 from the elbow).  The statics ([`Chain::statics`]), each link's
 /// moment about its own hinge, outermost first:
 ///
-/// - **the elbow's reaction R2 = m2 g (1 - c2 / t2)** (1.11.0's 0.24525 N),
+/// - **the elbow's reaction R2 = m2 g (1 - c2 / t2)** (0.24525 N),
 ///   the force `Link1` exerts up on `Link2`;
 /// - **the shoulder's reaction R1 = m1 g + R2 - T1 = m1 g (1 - c1 / e1) +
-///   R2 (1 - l1 / e1)**, the elbow cord at the elbow (e1 = l1) giving 1.11.0's
+///   R2 (1 - l1 / e1)**, the elbow cord at the elbow (e1 = l1) giving
 ///   m1 g (1 - c1 / L1) = 0.4905 N;
 /// - the cords' tensions T1 = (m1 g c1 + R2 l1) / e1 and T2 = m2 g c2 /
-///   t2, which the run writes today (a probe at 1.11.0: 0.73575 and
+///   t2, which the run writes today (a probe in 1.11.0: 0.73575 and
 ///   0.24525001 N, the statics' 0.73575 and 0.24525).
 ///
 /// Static.  Every force is vertical, so the links' sag on their elastic
@@ -22391,9 +22381,9 @@ impl Chain {
 /// what is left is the cords' tilt as their points shift across
 /// ([`Chain::tilt_share`]), besides `newton_tol`.  Red until 1.17.0
 /// wrote `reaction_force` (`RED`, where it ran and its read failed naming
-/// the array; 1.17.0: tendon.npz's, [`reaction`]; the derive checked
-/// against 1.17.0's section 6.1, its four values the ones `red_check`'s "red
-/// derive" lines printed).
+/// the array; since 1.17.0 tendon.npz's, [`reaction`]; the derive checked
+/// against the catalogued statics, its four values the ones `red_check`'s
+/// "red derive" lines printed).
 ///
 /// Its step is 1e-4 s, the default, since 1.17.0 (it was 5e-4 s while
 /// red, when the energy walk left it out): the tip cord rings `Link2` about
@@ -22452,7 +22442,7 @@ impl Case for ChainReactions {
         let g = gravity(sc);
         let up = scale(-1.0 / norm(g), g);
         // the output first: until it exists, the read fails here, naming it (1.17.0: tendon.npz's,
-        // by the bodies' names, goal-v1.17.0's item 5, where 1.11.0 read trajectory.npz's by `dofs`)
+        // by the bodies' names, where 1.11.0 read trajectory.npz's by `dofs`)
         let last = out.run.t.len() - 1;
         let joint = |name: &str| dot(reaction(out, "reaction_force", name, last), up);
         let tension = out.run.a("tension").last();
@@ -22465,7 +22455,7 @@ impl Case for ChainReactions {
     }
 }
 
-/// A hinge whose pin rubs, in the batch's fields since 1.17.0 (the
+/// A hinge whose pin rubs, in the fields 1.17.0 gave it (the
 /// section's head): `Arm`, a hinge on the world with its com out across
 /// its axis, its `tendons.joints[]` entry's `pin_radius` `r_p` and `mu`
 /// `mu_p`,
@@ -22542,22 +22532,22 @@ impl Pin {
 // The proposal (the section's head) was tendons.joints[] = {"body": "Arm", "pin": {"radius": r_p,
 // "mu": mu_p}}; refused naming .pin until 1.17.0, which read the `pin` (its radius, material,
 // break_load and safety_factor) and refused the `mu` inside it by name, `.pin.mu` (RED).  1.17.0
-// wrote the case in the batch's fields, {"body": "Arm", "mu": mu_p, "pin_radius": r_p} (1.17.0-derive's
-// section 6.3), and took it off RED: a hinge on the world with a mu at a pin radius reads its
-// reaction (the owner's ruling 6 (a)).
-/// 1.11.0's row 37 (1.11.0), "a hinge whose friction grows with its load":
+// wrote the case in its own fields, {"body": "Arm", "mu": mu_p, "pin_radius": r_p}, and took it
+// off RED: a hinge on the world that declares a mu at a pin radius gets the reaction's term
+// (decided in 1.17.0).
+/// Catalogued in 1.11.0, "a hinge whose friction grows with its load":
 /// `Arm`, a hinge across gravity, its com c out from its axis, turns on a
 /// pin of radius `r_p` whose friction `mu_p` acts on the pin's reaction R
 /// (the proposal's `pin`: a friction torque up to `mu_p` `r_p` |R|, Drake's
 /// and Simscape's joint friction from the constraint force).  A motor holds
 /// the arm level from the start, its torque inside the pin's holding band
-/// (1.11.0's verify, minor note 2: the arm at rest from t = 0, not falling
-/// first), and its duty ramps up until the arm breaks away upward:
+/// (so the arm is at rest from t = 0, not falling first, as 1.11.0 found it
+/// must be), and its duty ramps up until the arm breaks away upward:
 ///
-/// - **the pin's reaction at rest, |R| = m g** (1.11.0's 1.962 N): the motor's
+/// - **the pin's reaction at rest, |R| = m g** (1.962 N): the motor's
 ///   torque is a pure torque and adds no force, so the pin carries the
 ///   weight, read from `reaction_force` before the breakaway;
-/// - **the breakaway torque, m g c + `mu_p` `r_p` m g** (1.11.0's 0.198554 N m),
+/// - **the breakaway torque, m g c + `mu_p` `r_p` m g** (0.198554 N m),
 ///   read as the motor's torque at the arm's onset.
 ///
 /// The onset is read where the arm has moved past [`REST`] (1.17.0: a
@@ -22640,12 +22630,12 @@ impl Case for PinFriction {
     }
 }
 
-// -- joint reactions, goal-v1.17.0 (1.17.0: red, waiting for the reactions and friction in chains;
-// 1.17.0 ran the reactions, 1.17.0 the friction)
+// -- joint reactions (1.17.0: red, waiting for the reactions and friction in chains, until it
+// ran the reactions, then the friction)
 
-// The proposal (goal-v1.17.0's items 2, 3 and 5; 1.17.0-derive's sections 4 C and 6.2, under the
-// owner's rulings 2 (a) and 6 (a) of 2026-12-06), which the batch's later rungs may rename, the
-// cases moving with it:
+// The proposal (1.17.0's friction in chains, its reader and its outputs: the last accepted step's
+// reaction in the bound, and a world hinge that declares a pin given the radial term), which
+// 1.17.0's later steps may rename, the cases moving with it:
 //
 // - a hinge's `tendons.joints[]` entry gives `pin_radius` r_p (m) beside its `mu`: the hinge's
 //   friction torque is bounded by mu r_p |R_perp| (plus a thrust bearing's mu `radius` |R . a|,
@@ -22653,15 +22643,15 @@ impl Case for PinFriction {
 //   `THRUST_LAG`'s), in the box form the world-joint's row has;
 // - `mu` on a joint in a chain is then no longer refused.
 //
-// Until 1.17.0 the reader refused the field (`tendons.joints[0](Bob).pin_radius: expected one
-// of tendon joint's fields: ...`, exit 65); since 1.17.0 the reader takes it and the model refuses
+// Before 1.17.0 the reader refused the field (`tendons.joints[0](Bob).pin_radius: expected one
+// of tendon joint's fields: ...`, exit 65); 1.17.0's reader took it first, and the model refused
 // the chained `mu` at it (`tendons.joints[](Bob).pin_radius: expected a joint in a chain without
 // a mu ...: ... the load on its pin ...; found mu 0.1 (joint friction on Bob: ...)`, exit 65),
-// which `RED` expected of `chain_pendulum` until 1.17.0 read the reaction in the step (the last
-// accepted step's, ruling 2 (a)) and took it off.  `world_reactions` ran and its read failed
-// naming `reaction_force` until 1.17.0 wrote it.
+// which `RED` expected of `chain_pendulum` until the step read the reaction (the last accepted
+// step's) and took it off.  `world_reactions` ran and its read failed naming `reaction_force`
+// until 1.17.0 wrote it.
 
-/// The chained pendulum as its scene lays it (1.17.0-derive's section 6.2):
+/// The chained pendulum as its scene lays it (as 1.17.0 derived it):
 /// `Bob`, a hinge whose parent is a fixed body on the world (`Mount`: a
 /// chain to the model, the world to the swing), its com c from the axis
 /// across gravity, released at rest th0 from the bottom; its joint's `mu`
@@ -22731,7 +22721,7 @@ impl PinSwing {
     }
 
     /// What D leaves out over the period about the mean turn `thbar`
-    /// (1.17.0-derive's section 6.2, E0): D (2/3)(1 - kappa + kappa^2 / 4)
+    /// (E0, derived in 1.17.0): D (2/3)(1 - kappa + kappa^2 / 4)
     /// thbar^2 + D mu'^2 (1/2 + kappa), kappa = `I_c` / I, mu' = mu `r_p` / c.
     fn left_out(&self, thbar: f64) -> f64 {
         let kappa = (self.inertia - self.m * self.c * self.c) / self.inertia;
@@ -22742,7 +22732,7 @@ impl PinSwing {
     }
 
     /// Backward Euler's swing at the step h with the lagged pin bound
-    /// (1.17.0-derive's section 5; `1.17.0-pendulum.py`'s `be`, ported): I
+    /// (derived in 1.17.0): I
     /// (`w_1` - `w_0`) = -h (m g c sin(`phi_0` + h `w_1`) + N sign(`w_1`)), N = mu
     /// `r_p` |R| of the last accepted step, R = m (`V_1` - `V_0`) / h - m g
     /// from the com's velocities at their own poses (c w (cos phi, sin
@@ -22817,7 +22807,7 @@ impl PinSwing {
     }
 }
 
-/// Goal-v1.17.0's item 4 (1.17.0, on 1.17.0-derive's section 6.2), "a
+/// One of the cases of 1.17.0, derived there, "a
 /// pendulum slowed by the friction on its pin": `Bob` (m, com c from its
 /// axis, `I_c` about its com) hangs on a hinge in a chain (its parent a
 /// fixed body, [`PinSwing`]; a chain to the model's refusal, but no parent
@@ -22833,21 +22823,22 @@ impl PinSwing {
 ///
 /// What D leaves out is E0 ([`PinSwing::left_out`]): |R| / (m g) departs
 /// from 1 at order th^2 (the swing's centripetal pull and gravity's
-/// slant) and at order mu'^2; 1.17.0's exact integration matched its
+/// slant) and at order mu'^2; an exact integration (1.17.0) matched its
 /// O(th^2) coefficient to 0.1 %.  The derivation asserts E0 under a tenth
 /// of the method's error less E0 at the step the tier runs, which at its
-/// finest, h / 4, is C h / 4 (1.17.0: 1.17.0 read the scene's step, which
-/// the tier rewrites), so the first-order ratio at h / 4 holds and a scene
-/// edited towards large swings fails here rather than by luck.
+/// finest, h / 4, is C h / 4 (not at the scene's step, which the tier
+/// rewrites, as it was first read in 1.17.0), so the first-order ratio at
+/// h / 4 holds and a scene edited towards large swings fails here rather
+/// than by luck.
 ///
 /// Backward Euler's map with the lagged bound ([`PinSwing::method`]) gives
 /// the error: it runs at h and h / 2 and its turns are read with the run's
 /// reader; the tolerance is twice the error at h, held first order
 /// ([`method_tol`]).  The lag of one step's own error is first order and
-/// six orders under the method's (1.17.0-derive's section 5; measured on
-/// the product by `involve-tendon`'s
-/// `the_lagged_pin_bound_keeps_the_pendulums_decay_and_its_steps`, rung
-/// 1.17.0).  Red until 1.17.0 (`RED`: the model refused the chained `mu`
+/// six orders under the method's (derived in 1.17.0; measured on the
+/// product by `involve-tendon`'s
+/// `the_lagged_pin_bound_keeps_the_pendulums_decay_and_its_steps`).
+/// Red until 1.17.0 (`RED`: the model refused the chained `mu`
 /// at `pin_radius`), which ran the pin's friction in a chain.
 struct ChainPendulum;
 
@@ -22867,12 +22858,13 @@ impl Case for ChainPendulum {
             PinSwing::drops(&s.method(h, dt, duration)),
             PinSwing::drops(&s.method(h / 2.0, dt, duration)),
         );
-        // the small-angle bound at the step the tier runs (1.17.0: the derivation runs on the
-        // tier's scene, its step rewritten, so the scene's own step is not there to read; 1.17.0
-        // read it and, at h / 4, divided the error at h / 4 by 4 again): E0 at the period's mean
-        // turn, th0 - (i + 1) D / 2 to leading order, under a tenth of the method's error at this
-        // h less E0.  The tier's finest run is at h / 4, so there this is 1.17.0's bound, E0 under a
-        // tenth of C h / 4; at h and h / 2 it is looser and implied by it.
+        // the small-angle bound at the step the tier runs (the derivation runs on the tier's
+        // scene, its step rewritten, so the scene's own step is not there to read; a first form
+        // in 1.17.0 read it and, at h / 4, divided the error at h / 4 by 4 again): E0 at the
+        // period's mean turn, th0 - (i + 1) D / 2 to leading order, under a tenth of the method's
+        // error at this h less E0.  The tier's finest run is at h / 4, so there this is the bound
+        // as first derived, E0 under a tenth of C h / 4; at h and h / 2 it is looser and implied
+        // by it.
         for (i, e) in b1.iter().enumerate() {
             #[expect(clippy::cast_precision_loss, reason = "a period's index, 0 to 2")]
             let e0 = s.left_out(s.th0 - (i as f64 + 1.0) * d / 2.0);
@@ -22914,8 +22906,8 @@ impl Case for ChainPendulum {
     }
 }
 
-/// The world-joint bodies as their scene lays them (goal-v1.17.0's item
-/// 4's third case, 1.17.0): `Lever`, a hinge on the world held near
+/// The world-joint bodies as their scene lays them (1.17.0's third
+/// reactions case): `Lever`, a hinge on the world held near
 /// level by `stay`, a cord from a point on it to a fixed `Bracket`;
 /// `Carriage`, a slide on the world across gravity with its com off its
 /// frame's origin and nothing along its axis; every point in the plane
@@ -23116,7 +23108,7 @@ impl Grounded {
     }
 }
 
-/// Goal-v1.17.0's item 4's third case (1.17.0), "the reactions of a
+/// The third reactions case of 1.17.0, "the reactions of a
 /// world-joint body against the force balance": at rest each body's
 /// reaction is what holds it, less nothing moving, R = -(sum of the forces
 /// on it), and its moment about its joint's point the same of their
@@ -23131,8 +23123,8 @@ impl Grounded {
 ///   its moment about its frame's origin, which the slide carries since it
 ///   cannot turn, is the opposite of gravity's, `r_c` x (-`m_c` g up), so
 ///   `m_c` g (`r_c` x up), read along (`r_c` x up) / |`r_c` x up| as +`m_c` g
-///   |`r_c` x up| (the world on the body, `REACTION_NAMES`' convention and
-///   1.17.0's 3.2; 1.17.0's first attempt expected it negated);
+///   |`r_c` x up| (the world on the body, `REACTION_NAMES`' convention as
+///   1.17.0 derived it; its first form expected it negated);
 /// - **`Bracket`**, fixed on the world and weightless, the stay's end: R =
 ///   T u, the pull it takes from the stay, its size T;
 /// - **the force balance**: the three together carry the two weights, (m +
@@ -23147,8 +23139,9 @@ impl Grounded {
 /// 1.17.0 wrote `reaction_force` (`RED`, where it ran and its read
 /// failed naming the array).  1.17.0 gives `Lever` a design-check `pin`
 /// (a radius, no `mu`: its joint unchanged), the printed lever's, which
-/// makes the run one that writes its reactions (the owner's ruling 5 (a):
-/// a scene with a chain or a pin); no number above moves with it.
+/// makes the run one that writes its reactions (decided in 1.17.0: the
+/// arrays are written for a scene with a chain or a pin); no number above
+/// moves with it.
 struct WorldReactions;
 
 impl Case for WorldReactions {
@@ -23252,8 +23245,8 @@ impl Case for WorldReactions {
 
 // -- a joint of more than one axis (1.11.0: red, each case waiting for its joint) ----------
 
-// The proposal (goal-v1.11.0's item 4; 1.11.0's appendix 1.4.1, under the owner's rulings of
-// 2026-11-30), which the batch that turns these cases green may rename, the cases moving with it:
+// The proposal (1.11.0's red cases), which the release that turns these cases green may rename,
+// the cases moving with it:
 //
 //   "bodies":  [{"name": BOB, "kind": "ball", "parent": P, "position": c, "quaternion": q, ...},
 //               {"name": PART, "kind": "free", "position": x, "quaternion": q, ...}]
@@ -23427,8 +23420,8 @@ impl Cone {
         tilt.min(self.c / iz)
     }
 
-    /// Backward Euler's lag of the bob's rate at the step h (1.19.0, the
-    /// owner's ruling 2 of 2026-12-07): a step's momentum difference is the
+    /// Backward Euler's lag of the bob's rate at the step h (found in
+    /// 1.19.0): a step's momentum difference is the
     /// chord of the bob's turn w h, not its tangent, so the step drags the
     /// com by a share w h / 2 of its centripetal force m w^2 r (r = L sin
     /// th*, the cone's radius), a moment (w h / 2) m w^2 r^2 about the
@@ -23448,8 +23441,8 @@ impl Cone {
 }
 
 /// The margin over [`Cone::rate_lag`] and [`Cone::angle_lag`] the conical
-/// pendulum's tolerance takes (the owner's ruling 2 of 2026-12-07: "the
-/// measured 0.0338 against 0.035 leaving little, so a margin of 2"): the
+/// pendulum's tolerance takes (decided in 1.19.0: the measured 0.0338 rad/s
+/// against the estimate's 0.035 leaves little, so a margin of 2): the
 /// estimate carries the drag's moment about the vertical alone, not its
 /// moment about the horizontal (L cos th* times the drag), which also
 /// enters the angle at first order.
@@ -23458,10 +23451,10 @@ const CONE_LAG_MARGIN: f64 = 2.0;
 // The proposal (the section's head): bodies[] = {"name": "Bob", "kind": "ball", "parent":
 // "Spindle", ...} with tendons.joints[] = {"body": "Bob", "damping": c}; refused today naming the
 // kind, found "ball" (RED): `bodies[3](Bob).kind: expected a body kind, one of fixed, free, slide,
-// hinge, driven, screw; found "ball"` (exit 65; 1.19.0 checked it at 1.18.0's tag).  The ball's
-// `point` (goal-v1.19.0's item 2) is left out: it defaults to the body's `position`, here the
-// world's origin on the spindle's axis (1.19.0's stop flag S3, its first resolution).
-/// 1.11.0's row 40 (1.11.0), "a conical pendulum on a ball joint":
+// hinge, driven, screw; found "ball"` (exit 65, checked at 1.18.0's tag).  The ball's `point`
+// (1.19.0's reader) is left out: it defaults to the body's `position`, here the world's origin
+// on the spindle's axis.
+/// Catalogued in 1.11.0, "a conical pendulum on a ball joint":
 /// `Spindle` turns about the vertical at w from rest; `Bob`, a small
 /// sphere on a ball joint on its axis, its com L below the ball, starts
 /// tilted th0 and at rest, and the joint's damping c drags it round until
@@ -23470,14 +23463,14 @@ const CONE_LAG_MARGIN: f64 = 2.0;
 /// - **the cone angle, cos th* = m g L / (w^2 (I1 - I3))** ([`Cone::angle`]),
 ///   I1 = m L^2 + `I_perp` and I3 = `I_axial`: a sphere's `I_perp` is its
 ///   `I_axial`, so I1 - I3 = m L^2 and **cos th* = g / (w^2 L)**, the point
-///   mass's (1.11.0's 1.11965 rad), read as the angle between the bob's rod
+///   mass's (1.11965 rad), read as the angle between the bob's rod
 ///   and the downward vertical at the run's end;
 /// - the bob's rate about the vertical, w: co-rotation, at which the
 ///   damping's torque, against the rate relative to the spindle, is zero,
 ///   so the cone is the undamped one.
 ///
-/// Convergence (the owner's ruling 2 of 2026-12-07, which amended the
-/// plan's Static: a steady turn is reached at the method's order, so a
+/// Convergence (decided in 1.19.0, where it had been planned Static: a
+/// steady turn is reached at the method's order, so a
 /// case whose answer is a steady motion is Convergence; Static is for a
 /// rest).  Backward Euler's turn lags the cone at first order in h: a
 /// step's momentum difference is the chord of the bob's turn w h, not its
@@ -23499,7 +23492,7 @@ const CONE_LAG_MARGIN: f64 = 2.0;
 /// e^(-sigma T) for the angle and w e^(-sigma T) for the rate, under a
 /// hundredth of the tolerance at the step.
 ///
-/// 1.19.0's section 8.1 from the scene's own numbers (1.19.0): w = 45 / 3
+/// The derivation from the scene's own numbers (1.19.0): w = 45 / 3
 /// = 15 rad/s (the angle table's one row), L = |`com`| = 0.1 m, m = 0.05 kg,
 /// `I_perp` = `I_axial` = 2e-6 kg m^2, g = 9.81, c = 0.01 N m s, th0 = 2
 /// asin(0.479425538604203) = 1.0 rad: **cos th* = g / (w^2 L) = 9.81 /
@@ -23634,7 +23627,7 @@ impl Drop {
 
 // The proposal (the section's head): bodies[] = {"name": "Part", "kind": "free", ...}; refused today
 // naming the kind, found "free" (RED).
-/// 1.11.0's row 42 (1.11.0), "a part dropped onto a cord": `Part`, a free
+/// Catalogued in 1.11.0, "a part dropped onto a cord": `Part`, a free
 /// body of mass m, hangs on a cord (`EA`, laid with slack s, so its rest
 /// length L0 is its route plus s) tied at its centre of mass, and falls
 /// from rest: it drops s free, then the cord catches it.  No damping, no
@@ -23642,9 +23635,9 @@ impl Drop {
 /// the release to the lowest point:
 ///
 /// - **the peak stretch x, the positive root of EA x^2 / (2 L0) = m g (s +
-///   x)** (1.11.0's 0.0043736 m), read as the cord's largest length less its
+///   x)** (0.0043736 m), read as the cord's largest length less its
 ///   rest length;
-/// - **the peak tension EA x / L0** (1.11.0's 10.934 N), read as its largest
+/// - **the peak tension EA x / L0** (10.934 N), read as its largest
 ///   tension.
 ///
 /// Convergence.  Backward Euler is behind on both, by first-order terms
@@ -23658,15 +23651,15 @@ impl Drop {
 /// spaced dt = max(1 / rate, h) (a frame a step at the scene's own step,
 /// the output rate 1 / h; one each step at the tier's h / 2 and h / 4,
 /// whose rate is unchanged), so a frame lies within dt / 2 of the peak
-/// and misses it by at most A W^2 dt^2 / 8, added to the lag (1.11.0:
-/// 1.11.0's verify, minor note 1, the derive asserting rate h = 1 would fail
-/// at the tier's halved steps).  A slide in place of the
-/// free body (the proposal taken out, 1.11.0's probe) gave the peak
+/// and misses it by at most A W^2 dt^2 / 8, added to the lag (found in
+/// 1.11.0: a derive asserting rate h = 1 would fail at the tier's halved
+/// steps).  A slide in place of the free body (the proposal taken out, a
+/// probe in 1.11.0) gave the peak
 /// tension 10.796, 10.865 and 10.899 N at h, h / 2 and h / 4, the derive's
 /// 10.934 less 0.138, 0.069 and 0.035: first order, inside the tolerance.
 /// Red until a joint of more than one axis ran (`RED`): 1.19.0
 /// steps the free body, and the run's 4.318e-3, 4.346e-3 and 4.360e-3 m and
-/// 10.796, 10.865 and 10.899 N at h, h / 2 and h / 4 are 1.11.0's above.
+/// 10.796, 10.865 and 10.899 N at h, h / 2 and h / 4 are the probe's above.
 struct FreeDrop;
 
 impl FreeDrop {
@@ -23741,10 +23734,10 @@ impl Case for FreeDrop {
     }
 }
 
-// 1.19.0: the dropped part, goal-v1.19.0's item 3's third case, on RED.  The proposal
+// 1.19.0: the dropped part, the third of its cases, on RED.  The proposal
 // is `free_drop`'s (the section's head): bodies[] = {"name": "Part", "kind": "free", ...}, refused
-// naming the kind: until 1.19.0 by the reader (`bodies[1](Part).kind: expected a tier-1 joint
-// in the tendon mode: slide, hinge, driven or fixed; found "free"`), since by `Model::new`
+// naming the kind: before 1.19.0 by the reader (`bodies[1](Part).kind: expected a tier-1 joint
+// in the tendon mode: slide, hinge, driven or fixed; found "free"`), then by `Model::new`
 // (`bodies[1](Part).kind: expected a joint the tendon mode steps (slide, hinge, driven, screw or
 // fixed): it reads a free body, of 6 coordinates (x, y, z, rx, ry, rz), but has no step for them
 // yet; found "free"`), exit 65 both.  1.19.0 steps the free body: the case and
@@ -23754,14 +23747,14 @@ impl Case for FreeDrop {
 /// [`Case::step_free_quantity`] knows it by.
 const DROPPED_SPIN: &str = "part's largest spin";
 
-/// Goal-v1.19.0's item 3 (1.19.0), "the dropped part caught by a cord":
+/// The third case of 1.19.0, "the dropped part caught by a cord":
 /// [`FreeDrop`]'s catch on a part whose centre of mass is off its origin
 /// (`com`) and which is released turned (its `quaternion` a third of a turn
 /// about (1, 1, 1)), the cord tied at the com (its node's point the `com`,
 /// in the part's frame), so the free body's six coordinates, its travel and
 /// its turn, each enter: a cord's column taken at the body's origin, or its
 /// point read in the world frame, pulls off the com and spins the part.
-/// 1.19.0's section 8.3, from the scene's own numbers (m = 0.12 kg, `EA` = 500
+/// Derived in 1.19.0 from the scene's own numbers (m = 0.12 kg, `EA` = 500
 /// N, s = 0.02 m, the com 0.18 m below the frame's point, so L0 = 0.18 +
 /// 0.02 = 0.20 m, a = `EA` / (2 L0) = 1250 N/m, g = 9.81):
 ///
@@ -23769,7 +23762,7 @@ const DROPPED_SPIN: &str = "part's largest spin";
 ///   0.004836304145990857 m**, the root of `EA` x^2 / (2 L0) = m g (s + x)
 ///   ([`Drop::peak`]);
 /// - **the peak tension `EA` x / L0 = 12.090760364977143 N**;
-/// - **the part's spin, zero** (the plan's "with the spin as a quantity"):
+/// - **the part's spin, zero** (a quantity of its own, as 1.19.0 planned):
 ///   the cord pulls through the com and gravity acts there, so no moment
 ///   acts and the turn, at rest at the release, stays at rest; read as the
 ///   largest |`W`| over the run.
@@ -23846,12 +23839,13 @@ impl Case for DroppedPart {
     }
 }
 
-// -- a force law (1.11.0: red, each case waiting for the force law; 1.20.0:
-// rewritten into goal-v1.20.0's fields on 1.20.0-derive's sections 3 and 4, the bumper added) -----
+// -- a force law (1.11.0: red, each case waiting for the force law; 1.20.0: rewritten into its
+// own fields on its derivation, the bumper added) -------------------------------------------------
 
-// The fields (goal-v1.20.0's items 1 and 2 under the owner's rulings 1 to 4, 7 and 9 of the planning
-// session; 1.11.0's proposal of 1.11.0, whose magnet's `axis` and gap `force` table rulings 4 (a) and
-// 2 (a) retired):
+// The fields (1.20.0's laws and reader, as decided there: `tendons.forces[]` with a `kind`, the
+// magnet's closed form or a table ending at 0, the damper a kind of its own, the gap the line's
+// length, the bumper never pulling, `bumper_settle` a third case; 1.11.0's proposal, whose
+// magnet's `axis` and gap `force` table 1.20.0 retired):
 //
 //   "tendons": {"forces": [{"kind": "magnet", "name": N, "body_a": A, "point_a": pa,
 //                           "body_b": B, "point_b": pb, "F0": F0, "g0": g0},
@@ -23865,29 +23859,29 @@ impl Case for DroppedPart {
 //   `LinearSpringDamper`, a two-point element), its value P a law of the line's length L and its
 //   rate (the spring's discrete (L - L_c) / h), read as the spring's is: P > 0 pulls the two points
 //   together (`docs/model.md`, "Springs");
-// - a `magnet` pulls F(g) at the gap g = L (ruling 4 (a)): F0 (g0 / (g0 + g))^2, a pot magnet's
+// - a `magnet` pulls F(g) at the gap g = L: F0 (g0 / (g0 + g))^2, a pot magnet's
 //   pull against its gap, so F0 is the pull with the two points together and g0 the gap at which
-//   it falls to a quarter (1.20.0-derive's R1), or its `table` of (gap, force) rows from gap 0, read
-//   piecewise linearly (Simscape's lookup-table force) and ending at force 0 (ruling 2 (a)); a
+//   it falls to a quarter, or its `table` of (gap, force) rows from gap 0, read
+//   piecewise linearly (Simscape's lookup-table force) and ending at force 0; a
 //   holding force is F at the seat's gap;
-// - a `damper` pulls c dL/dt, c > 0 and no stiffness (ruling 3 (a)): it resists the line's
+// - a `damper` pulls c dL/dt, c > 0 and no stiffness: it resists the line's
 //   opening and its closing (Modelica's `Damper`);
 // - a `bumper` pushes k (L0 - L) - c dL/dt while L < L0, held at zero where that would pull, and
-//   nothing while L >= L0 (ruling 7 (a), Modelica's `ElastoGap`): P = min(0, k (L - L0) + c dL/dt)
-//   while compressed, the spring's law gated on compression and clamped;
+//   nothing while L >= L0 (it never pulls; Modelica's `ElastoGap`): P = min(0, k (L - L0) +
+//   c dL/dt) while compressed, the spring's law gated on compression and clamped;
 // - its outputs (1.11.0's proposal, the names 1.20.0 kept and writes; [`law_force`] is the one
 //   place here that reads them): tendon.npz `force_law_force` (F x forces, N, P as above) and
-//   `force_law_length` (m), their columns named in `meta.forces` (1.20.0's names, goal-v1.20.0's
-//   item 4's: 1.20.0 wrote them `force_law` and `force_length`, `meta.forces` a list of names; since
-//   1.20.0 each entry is its `name` and `kind`).
+//   `force_law_length` (m), their columns named in `meta.forces` (1.20.0's names: it first wrote
+//   them `force_law` and `force_length`, `meta.forces` a list of names; later in 1.20.0 each entry
+//   became its `name` and `kind`).
 //
-// Until 1.20.0 the tendons section refused `forces` by name (`tendons.forces: expected one of
-// tendons section's fields: ...`, exit 65); since 1.20.0 the reader takes it and the model refuses a
-// force law by name (`tendons.forces: expected no force law: ...`, exit 65): that refusal is what
-// `RED` expected of each case below, until the step had the law.  Since 1.20.0 the step has the
+// Before 1.20.0 the tendons section refused `forces` by name (`tendons.forces: expected one of
+// tendons section's fields: ...`, exit 65); 1.20.0's reader took it first, and the model refused
+// a force law by name (`tendons.forces: expected no force law: ...`, exit 65): that refusal is
+// what `RED` expected of each case below, until the step had the law.  Then the step had the
 // magnet's and the damper's, and the model refused a bumper alone (`tendons.forces: expected no
-// bumper: ...`), what `RED` expected of `bumper_settle` until 1.20.0 gave the step its law;
-// 1.20.0 writes the force laws' columns (`meta.forces`) for a run with one.
+// bumper: ...`), what `RED` expected of `bumper_settle` until the step had its law too; 1.20.0
+// writes the force laws' columns (`meta.forces`) for a run with one.
 
 /// The scene's force law of `kind` (the section's head), the only one.
 fn force_law<'a>(scene: &'a Json, kind: &str) -> &'a Json {
@@ -23905,12 +23899,12 @@ fn law_ends(scene: &Json, law: &Json) -> ([f64; 3], [f64; 3]) {
     )
 }
 
-/// A magnet's pull at the gap `g` (the section's head, ruling 2 (a)): its
+/// A magnet's pull at the gap `g` (the section's head): its
 /// closed form F0 (g0 / (g0 + g))^2, or its table read piecewise linearly
 /// and 0 past its last row; the one or the other, never both, a table from
 /// gap 0 with its gaps increasing, its forces at or above zero and its last
-/// force 0 (so the pull meets the zero beyond it: 1.20.0-derive's section
-/// 3.1, the potential C1).
+/// force 0 (so the pull meets the zero beyond it and its potential is C1,
+/// as 1.20.0 derived it).
 fn magnet_pull(law: &Json, g: f64) -> f64 {
     match (law.get("F0"), law.get("table")) {
         (Some(f0), None) => {
@@ -23972,8 +23966,8 @@ fn law_force(out: &Out, name: &str) -> Vec<f64> {
     a.col(col)
 }
 
-/// 1.11.0's row 43 (1.11.0; 1.20.0 rewrote it on 1.20.0-derive's section
-/// 4.1, the owner's rulings 2 (a) and 4 (a)), "a magnetic catch": `Door`, a
+/// Catalogued in 1.11.0 and rewritten on its derivation in 1.20.0 (the gap
+/// the line's length), "a magnetic catch": `Door`, a
 /// slide seated against `Frame` by a stop, is held shut by a magnet from
 /// its back to a plate behind the seat, so seated its gap is the cover `L_s`
 /// between them (the line from the plate to the door along the opening:
@@ -24012,19 +24006,20 @@ fn law_force(out: &Out, name: &str) -> Vec<f64> {
 /// omega^3 l / r) (the ramp-driven start (r / (2 m omega^3)) e^(omega t')
 /// grown to l).  That is the second-order term's share D h / C of the
 /// balance, and the walk's bound holds it within [`ORDER_BAND`]
-/// (`docs/model.md`, "The energy balance"; the magnet's gain, 1.20.0-derive's
-/// finding F1, and the door's kinetic loss nearly cancel on the mode, which
+/// (`docs/model.md`, "The energy balance"; the magnet's gain and the door's
+/// kinetic loss nearly cancel on the mode, as 1.20.0 found, which
 /// leaves C small).  The scene's step, 0.125 ms, makes h omega omega t* =
-/// 0.163; at 0.5 ms (1.20.0's) it was 0.65, and the walk measured R / B(h) at
-/// 0.245 against [`RHO`] = 0.125 at t = 2.033 s, every frame's R shrinking
-/// fourfold a halving (no step-free part: the magnet's energy is booked
-/// whole).  The measured D h / C (2 R / B(h), at its worst frame) at 0.5,
+/// 0.163; at 0.5 ms (its step when 1.20.0 wrote it) it was 0.65, and the
+/// walk measured R / B(h) at 0.245 against [`RHO`] = 0.125 at t = 2.033 s,
+/// every frame's R shrinking fourfold a halving (no step-free part: the
+/// magnet's energy is booked whole).  The measured D h / C (2 R / B(h), at
+/// its worst frame) at 0.5,
 /// 0.25 and 0.125 ms was 0.49, 0.26 and 0.13 against the estimate's 0.65,
 /// 0.33 and 0.16: the estimate is the larger at each, and the derive asserts
 /// it within [`ORDER_BAND`] (at 0.125 ms the walk's R / B(h) is at most
-/// 0.066 against [`RHO`]).  Past the onset the pull falls under half of F0 (`magnet_release`, the owner's
-/// ruling 6 (a)) at the gap g0 (sqrt 2 - 1), 1.657 mm: goal-v1.20.0's item 4's
-/// event, not held here.  Red until a force law ran (`RED`); 1.20.0 ran the
+/// 0.066 against [`RHO`]).  Past the onset the pull falls under half of F0
+/// at the gap g0 (sqrt 2 - 1), 1.657 mm: the `magnet_release` event (1.20.0),
+/// not held here.  Red until a force law ran (`RED`); 1.20.0 ran the
 /// magnet and took it off.
 struct MagnetLatch;
 
@@ -24141,9 +24136,9 @@ impl Case for MagnetLatch {
 }
 
 // The proposal (the section's head): tendons.forces[] = {"kind": "damper", "body_a": "Part",
-// "body_b": "Frame", "damping": c}; refused naming tendons.forces (RED: by the reader until rung
+// "body_b": "Frame", "damping": c}; refused naming tendons.forces (RED: by the reader until
 // 1.20.0, by the model since).
-/// 1.11.0's row 44 (1.11.0), "a part falling against an air damper":
+/// Catalogued in 1.11.0, "a part falling against an air damper":
 /// `Part`, a slide down along gravity, of mass m, falls from rest against
 /// a linear damper c along its slide: m v' = m g - c v, so v(t) = `v_t` (1 -
 /// e^(-t / tau)), tau = m / c:
@@ -24154,16 +24149,16 @@ impl Case for MagnetLatch {
 /// Convergence.  Backward Euler takes `v_n` = `v_t` (1 - (1 + h / tau)^-n),
 /// behind the exact by `v_t` e^(-t / tau) t h / (2 tau^2) to first order: at
 /// tau, `v_t` h / (2 e tau), the tolerance twice it (its D h / C = (h / tau)
-/// (t / (4 tau) - 2 / 3), -(5 / 12) h / tau at tau, -0.0021 at the scene's h:
-/// 1.20.0-derive's section 4.2).  At the end, T, the derive asserts `v_t` (1 +
+/// (t / (4 tau) - 2 / 3), -(5 / 12) h / tau at tau, -0.0021 at the scene's h,
+/// derived in 1.20.0).  At the end, T, the derive asserts `v_t` (1 +
 /// h / tau)^(-T / h), the transient left, under a tenth of `newton_tol`
 /// (settled), so the terminal speed's error is the solve's, not the step's
-/// (1.20.0-derive's finding F2): a step-free quantity
+/// (found in 1.20.0): a step-free quantity
 /// ([`Case::step_free_quantity`]), its tolerance the solve's, a force
 /// residual of `newton_tol` leaving the settled speed off by `newton_tol` /
-/// c (the steady state's dv / dF = 1 / c), plus the transient left (rung
-/// 1.20.0's verify's minor note 6: `newton_tol` alone, 1e-8 m/s, was
-/// under that bound, 2e-8 m/s at c = 0.5 N s/m).  Red until a force law
+/// c (the steady state's dv / dF = 1 / c), plus the transient left
+/// (`newton_tol` alone, 1e-8 m/s, was under that bound, 2e-8 m/s at c =
+/// 0.5 N s/m, as found in 1.20.0).  Red until a force law
 /// ran (`RED`); 1.20.0 ran the damper and took it off.
 struct DamperTerminal;
 
@@ -24250,8 +24245,8 @@ impl Case for DamperTerminal {
 // The fields (the section's head): tendons.forces[] = {"kind": "bumper", "body_a": "Part",
 // "body_b": "Frame", "stiffness": k, "damping": c, "rest_length": L0}; refused naming
 // tendons.forces (RED: by the reader until 1.20.0, by the model since).
-/// 1.20.0 (goal-v1.20.0's third case, the owner's ruling 9;
-/// 1.20.0-derive's section 4.3), "a lid dropped onto a rubber bumper":
+/// The third force-law case, added and derived in 1.20.0, "a lid dropped
+/// onto a rubber bumper":
 /// `Part`, a slide down along gravity of mass m, falls from rest through
 /// the drop d = `L_lay` - L0 onto a bumper of stiffness k and damping c (its
 /// line along the slide, from a plate on `Frame` below up to the part),
@@ -24270,7 +24265,7 @@ impl Case for DamperTerminal {
 /// 0.0020574, a least push of 0.978982 N); for -1 <= beta <= 0 it is above
 /// zero without condition.  And x / `x_s` = 1 - e^-u (1 - beta u) >= 1 -
 /// e^-u (1 + u) > 0 for u > 0, beta >= -1: once struck the bumper never
-/// opens, and its clamp (the owner's ruling 7 (a): it never pulls) never
+/// opens, and its clamp (a bumper never pulls, 1.20.0) never
 /// acts, so the settle is rebound-free.  Held:
 ///
 /// - the part's drop at `t_1`, the last frame at or before `t_s` / 2: free
@@ -24296,10 +24291,10 @@ impl Case for DamperTerminal {
 /// step is engaged whole, so its damping impulse misses by c v0 h (1 -
 /// phi), phi the strike's phase in its step, a first-order error whose
 /// coefficient jumps with h (c h / m = 0.1 at the scene's h), whose ratio
-/// is not 2; `bumper_strike`'s time is the event's (goal-v1.20.0's item
-/// 4).  Energy: the bumper's elastic k min(0, L - L0)^2 / 2 is convex and
+/// is not 2; `bumper_strike`'s time is the event's (1.20.0's events).
+/// Energy: the bumper's elastic k min(0, L - L0)^2 / 2 is convex and
 /// C1, so the walk holds it as the springs', and its damping, c dL^2 / h a
-/// step while unclamped, is booked in `damp` (1.20.0-derive's section 3.3);
+/// step while unclamped, is booked in `damp` (as 1.20.0 derived it);
 /// [`from_state`] derives the elastic from the coordinates
 /// ([`bumper_compression`]).  On `RED` until 1.20.0 gave the step the
 /// bumper's law.
@@ -24466,10 +24461,10 @@ impl Case for BumperSettle {
 //
 // Four of 1.21.0's six issue reports (kept outside the repository, each scene under the exhibits
 // named below) are runs that exit 0 and give the wrong answer, or stop.  Each enters as a
-// capability does (the owner's ruling (a) of 1.21.0's escapement): its scene written by
-// `involve unpack` from the exhibit (a fixed point of `involve pack` then `involve unpack`, the
-// sha256 and commands in 1.21.1's record), its derivation 1.21.1's (1.21.1-derive's sections 2 to 5),
-// and the case on `RED` through `red_check`'s third outcome until its fix holds it.
+// capability does (a fix's case fails first, on `RED`, by its own number, as decided for
+// 1.21.0's escapement): its scene written by `involve unpack` from the exhibit (a fixed point of
+// `involve pack` then `involve unpack`), its derivation 1.21.1's, and the case on `RED` through
+// `red_check`'s third outcome until its fix holds it.
 
 /// One joint's friction entry in `tendons.joints`, on `name`: (its
 /// `drag`, its `mu`, its `radius`), each 0 when left out.
@@ -24497,9 +24492,10 @@ fn gravity_moment(scene: &Json, name: &str) -> f64 {
 
 // issue 0008's exhibit (`issue-0008-minimal.iscene`), unpacked: a hinge on a velocity drive with
 // a drag in tendons.joints.  1.21.1, on RED until the given coordinate's friction is
-// booked (the batch's item 2, the owner's ruling Q1 (b)); 1.21.1 booked it and took it off.
+// booked (in `drive`, in its `friction` row and in the energy's `slide`, as decided in 1.21.1);
+// 1.21.1 booked it and took it off.
 /// A hinge on a velocity drive with a drag at its joint (1.21.1, issue
-/// 0008; 1.21.1-derive's section 2): `Arm`, its centre of mass off the axis
+/// 0008): `Arm`, its centre of mass off the axis
 /// but gravity along it (asserted: no moment), turned at the given rate w
 /// by its drive, its joint's `drag` `M_f` and no `mu`.  The joint's law at
 /// a given rate is the slip's, `ff = -M_f sign(w)` (the rate is not
@@ -24515,8 +24511,8 @@ fn gravity_moment(scene: &Json, name: &str) -> f64 {
 ///   the run, within `newton_tol` |w| T and the sum's rounding over T / h
 ///   steps.
 ///
-/// Static, read at the end.  On `RED` from 1.21.1 (the owner's
-/// ruling (a) of 1.21.0): 1.21.0 dropped a given coordinate's friction from
+/// Static, read at the end.  On `RED` from 1.21.1 (red by its own number):
+/// 1.21.0 dropped a given coordinate's friction from
 /// every row, so the run exited 0 and read 0 in all three, `drive` 3.9e-12
 /// at most.  1.21.1 books it: the row on a given coordinate moving is the
 /// slip at the given rate's sign (`system`'s friction rows), and the case
@@ -24685,7 +24681,7 @@ impl ContactDrivenSlip {
 /// - **one open**, the step after the catch, the block at the jaw's speed;
 /// - **to its end**: the run's last frame at the scene's duration.
 ///
-/// Red on 1.26.0 and on the batch's base (four events: the catch's pair at 0.262 and 0.263 s,
+/// Red on 1.26.0 and until 1.27.0's fix (four events: the catch's pair at 0.262 and 0.263 s,
 /// and a second pair at 0.273 and 0.274 s, its close at 3.95247e-08 N, 3.95 times the open
 /// row's zero `newton_tol / CONTACT_OPEN_SCALE`, 1e-8 N here): the engaged row's force is a
 /// solved value that carries the step's rate noise (the pinion settling on its no-load speed,
@@ -24865,8 +24861,8 @@ impl Case for ContactDrivenSlip {
 /// the ram's 50 kg against the screw's 2.4 kg on its travel that lag
 /// cycled: the tip's normal swung between 0 and 758 N every few steps and
 /// the contact opened one step in four (884 times in the exhibit's 0.3 s).
-/// 1.27.0 takes the
-/// push in the step, a column on the contact's multiplier.  Derived
+/// 1.27.0 takes the push in the step, a column on the contact's
+/// multiplier.  Derived
 /// (asserted: no gravity, the ram along the axis, its load along it, the
 /// motor without a torque limit), steady raising at a constant rate, the
 /// ram's and the screw's accelerations 0:
@@ -25110,9 +25106,9 @@ impl Case for ScrewContactHeavy {
 
 // issue 0012's exhibit (`issue-0012-minimal.iscene`), unpacked: a gear with efficiency 0.8 and a
 // backlash between an angle-driven crank and a sash on joint friction.  1.21.1, on
-// RED until the catch's mesh loss is the mesh's (the batch's item 3, the owner's ruling Q2 (a)).
-/// A lossy gear taking up its backlash (1.21.1, issue 0012;
-/// 1.21.1-derive's section 3): `Crank` turned at the constant rate `w_a` by
+// RED until the catch's mesh loss is the mesh's slip work (decided in 1.21.1).
+/// A lossy gear taking up its backlash (1.21.1, issue 0012): `Crank`
+/// turned at the constant rate `w_a` by
 /// its angle table drives `Sash`, a hinge at rest (gravity along its
 /// axis: asserted), through the coupling `gear` (rho from the pitch radii,
 /// efficiency eta, backlash b, so the teeth meet when the band's edge b / 2
@@ -25120,8 +25116,8 @@ impl Case for ScrewContactHeavy {
 /// exhibit).  From there the sash is carried at `rho w_a`, `q_b` = sgn
 /// (|rho `w_a`| t - b / 2), against its joint's friction `M_f` = mu m g r
 /// (0.2 x 8 x 9.81 x 0.01 = 0.15696 N m), which is the force the mesh
-/// transmits once seated.  The mesh's loss is its slip work (the owner's
-/// ruling Q2 (a)), c = 1 / eta - 1 (0.25) times the transmitted force times
+/// transmits once seated.  The mesh's loss is its slip work (decided in
+/// 1.21.1), c = 1 / eta - 1 (0.25) times the transmitted force times
 /// the move after contact; the catch's own energy, the sash brought to
 /// speed in a step, is the impulse's and stays in `balance`.  So:
 ///
@@ -25136,8 +25132,8 @@ impl Case for ScrewContactHeavy {
 ///   reaction: `M_f` is mu r sqrt((m g)^2 + (m (rho `w_a`)^2 d)^2) at most.
 ///
 /// With eta 1 (c = 0) both are 0 (`a_catch_at_efficiency_one_books_no_mesh_loss`,
-/// the twin).  Static, read at its frames.  On `RED` (the owner's ruling
-/// (a) of 1.21.0): 1.21.0 books the catch's impulse at the step's end
+/// the twin).  Static, read at its frames.  On `RED` (red by its own
+/// number): 1.21.0 books the catch's impulse at the step's end
 /// force over the step, `coupling_loss` jumping by 0.1349 J at the catch,
 /// so the run exits 0 and misses both; the first is the row `red_check`
 /// holds and prints until the loss is the mesh's.
@@ -25271,8 +25267,8 @@ fn coupling_loss(out: &Out, name: &str) -> Vec<f64> {
         .col(out.run.idx("couplings", name))
 }
 
-/// [`CouplingCatchLoss`]'s twin (1.21.1, the batch's item 2's "0 with
-/// `efficiency` 1"): its scene with the gear's efficiency 1, run, each of
+/// [`CouplingCatchLoss`]'s twin (1.21.1: the case's quantities are 0 with
+/// `efficiency` 1): its scene with the gear's efficiency 1, run, each of
 /// its quantities 0 (c = 0) within its tolerance (the solve's share
 /// alone).  A test and not a folder: a live ladder folder needed its run in
 /// `examples/ladders/` (until 2.0.0), and this one's answer is the case's own at c = 0.
@@ -25306,8 +25302,8 @@ fn a_catch_at_efficiency_one_books_no_mesh_loss() {
     }
 }
 
-/// [`CouplingCatchLoss`] step by step (1.21.1's item 3, the
-/// owner's Q2 (a)): its scene written at a frame a step (`output_rate` 1 /
+/// [`CouplingCatchLoss`] step by step (1.21.1's fix of the catch's loss,
+/// the mesh's slip work): its scene written at a frame a step (`output_rate` 1 /
 /// h) over the catch, 0.03 s, and each step's `coupling_loss` against the
 /// mesh's slip work over that step, c `M_f` |`dq_b`| (`dq_b` the sash's
 /// move, read from its angle), within c (`M_f` most - `M_f`) |`dq_b`| (the
@@ -25396,15 +25392,15 @@ fn catch_steps(scene: &Json, k: &Catch, tag: &str) {
     );
 }
 
-/// [`CouplingCatchLoss`] with its load's inertia behind the sash (1.21.1,
-/// attempt 2; attempt 1's verifier's defect 1): the sash given the crank's
+/// [`CouplingCatchLoss`] with its load's inertia behind the sash (1.21.1, a
+/// sub-case its first fix missed): the sash given the crank's
 /// mass and inertia (a light gear, its centre on its axis), and its mass,
 /// centre, inertia and joint friction moved to a wheel the sash drives
 /// through an ideal coupling `idler` of ratio -1 (both pitch radii the
 /// gear's sash side, the wheel that far again along x).  The motion is the
 /// case's, and so must the gear's loss be: the catch's impulse now brings
 /// the wheel to speed through the idler's force, which is in `qtot` of the
-/// sash, so a load read as the sash's other forces (attempt 1's) booked the
+/// sash, so a load read as the sash's other forces (that first fix's) booked the
 /// catch's energy as 1.21.0 did (0.0789 and 0.0560 J at the catch's two
 /// steps, 0.1653 J at the end against the case's 0.0304).  Each step over
 /// the catch against the case's own [`Catch`] (`catch_steps`), and the end
@@ -25480,8 +25476,8 @@ fn a_catch_with_its_load_behind_a_train_books_the_meshs_slip_and_no_jump() {
     );
 }
 
-/// [`CouplingCatchLoss`] with the crank on a motor (1.21.1, attempt 2; the
-/// verifier's variant C): the crank free, a motor's stall torque well over
+/// [`CouplingCatchLoss`] with the crank on a motor (1.21.1, a variant found
+/// on its second fix): the crank free, a motor's stall torque well over
 /// the sash's friction through the ratio, so it crosses the play at speed
 /// and the loss is on its own coordinate (a free `body_a`).  Most of the
 /// catch step's move of the crank is its approach before the teeth meet
@@ -25515,7 +25511,7 @@ fn a_catch_books_the_cranks_move_after_the_teeth_meet_not_its_approach() {
 }
 
 /// [`CouplingCatchLoss`]'s scene with the crank free on a motor (the
-/// verifier's variant C of 1.21.1 attempt 2), its inertia (kg m², about
+/// variant found on 1.21.1's second fix), its inertia (kg m², about
 /// each axis) replaced where given, run `span` seconds at a frame a step:
 /// the gear's `coupling_loss` booked over each step.
 fn motor_crank_steps(inertia: Option<f64>, span: f64, tag: &str) -> Vec<f64> {
@@ -25549,11 +25545,11 @@ fn motor_crank_steps(inertia: Option<f64>, span: f64, tag: &str) -> Vec<f64> {
 }
 
 /// [`a_catch_books_the_cranks_move_after_the_teeth_meet_not_its_approach`]
-/// with a heavy crank (1.21.1 attempt 3; attempt 2's verifier's defect 1,
-/// its variant `K_heavy_crank`): the crank's inertia 0.01 kg m², a thousand
+/// with a heavy crank (1.21.1's third fix, for a sub-case its second
+/// missed): the crank's inertia 0.01 kg m², a thousand
 /// times the case's, so the loss is on a free `body_a` that carries inertia.
 /// The loss row's force on a, c |rho lc|, is itself impulsive at the catch
-/// and changes the mesh's relative rate; attempt 2 held it in the mesh's
+/// and changes the mesh's relative rate; the second fix held it in the mesh's
 /// compliance, took the loss's share of the impulse for the mesh's regular
 /// force, and booked 3.4e-5 and 4.1e-5 J on the catch's two steps against
 /// 7.3e-7 J steady (1.21.0: 6.4e-4 J over the catch).  Now each step from the
@@ -25591,10 +25587,10 @@ fn a_catch_on_a_heavy_crank_books_no_more_than_the_steady_step() {
 
 // issue 0007's exhibit (`issue-0007-minimal.iscene`), unpacked: a closed belt over a motor's
 // pulley and a pulley fixed to the frame.  1.21.1, on RED until the belt's material
-// coordinate is its own motion (the batch's item 4, the owner's ruling Q3 (a)); off RED at rung
-// 1.21.1, which rezones a slipping wrap after each step (`Solver::rezone`).
-/// A belt slipping on a motor's pulley, the other pulley fixed (rung
-/// 1.21.1, issue 0007; 1.21.1-derive's section 4): the closed cable `belt` laid
+// coordinate is its own motion (closed belts only, as decided for the patch); off RED once
+// 1.21.1 rezoned a slipping wrap after each step (`Solver::rezone`).
+/// A belt slipping on a motor's pulley, the other pulley fixed (1.21.1,
+/// issue 0007): the closed cable `belt` laid
 /// at T0 (`EA`, damping) over a wrap of radius r1 on `Motor`, a hinge on a
 /// motor at a constant duty u, and one of r2 > r1 on `Frame`, fixed,
 /// centres C apart, mu on each.  Each pulley's wrap is pi -+ 2 asin((r2 -
@@ -25621,8 +25617,8 @@ fn a_catch_on_a_heavy_crank_books_no_more_than_the_steady_step() {
 ///   (1 + e) `newton_tol` / (r1 `T_slack`) and the node's drag at the
 ///   fastest slide the motor allows, `node_drag` w0 r1 / `T_slack`.
 ///
-/// Static, read at its frames.  On `RED` from 1.21.1 (the
-/// owner's ruling (a) of 1.21.0): 1.21.0's node is a marker fixed on the
+/// Static, read at its frames.  On `RED` from 1.21.1 (red by its own
+/// number): 1.21.0's node is a marker fixed on the
 /// pulley, so the material coordinate advanced with the surface though the
 /// belt stood still, the spans traded rest length by the surface's travel
 /// (0.211 m over the run) and the grip decayed (4.48 N at 2 s).  Since
@@ -25805,14 +25801,13 @@ impl Case for BeltHoldSlip {
 // issue 0009's exhibit (`issue-0009-minimal.iscene`), unpacked, its duration cut from 7 s to 0.5 s
 // and nothing else.  1.21.1 cut it to end before the rocker's first reversal, where
 // 1.21.0 stops (exit 1), because red_check's third outcome needs a run that exits 0; 1.21.1
-// held the drag's row in the loop (the batch's item 5, the owner's ruling Q4: the hold first) and
+// held the drag's row in the loop (holding it was decided first, before any refusal) and
 // took the case off RED.  The cut stays, now for what the case reads: the drag's slip at one sign
 // of the rocker's rate, whose closed form is the derive's.  The reversal is held elsewhere:
 // `a_drag_inside_a_driven_loop_slips_at_the_loops_rate_through_a_reversal` runs this scene to
-// 0.6 s, past it, and 1.21.1's record ran the exhibit's 7 s whole (1.21.1: 1.21.1's verifier's
-// minor note 8).
+// 0.6 s, past it, and the exhibit's 7 s ran whole in 1.21.1.
 /// A four-bar on a velocity drive with a drag at its rocker (1.21.1,
-/// issue 0009; 1.21.1-derive's section 5): [`FourBar`]'s linkage
+/// issue 0009): [`FourBar`]'s linkage
 /// ([`FourBarSet`]: crank a, coupler b, rocker c, ground d from the scene,
 /// 0.05, 0.15, 0.1, 0.15 m, a Grashof crank-rocker), its crank turned at w by
 /// a velocity drive, the rocker's joint carrying a drag `M_f`.  The loop is
@@ -25832,8 +25827,8 @@ impl Case for BeltHoldSlip {
 ///   asserted by [`FourBarSet::of`]), so a drag's row that is held beside
 ///   the loop's rows leaves the step regular.
 ///
-/// Static, read at the end.  On `RED` from 1.21.1 (the owner's
-/// ruling (a) of 1.21.0): 1.21.0 adds the drag's stick row at the lay, at
+/// Static, read at the end.  On `RED` from 1.21.1 (red by its own number):
+/// 1.21.0 adds the drag's stick row at the lay, at
 /// rest, a third rate row on the loop's two free rates, so the lay's saddle
 /// is singular, the step takes the least-norm direction and writes
 /// `loop_singular` (sigma 0.305 against 0.0023, `least_norm=True`) at
@@ -25968,150 +25963,151 @@ const CATCHES: &[(&str, &str)] = &[
         "contact_touch_no_load",
         "#42's gripper: jaw A's pad, driven at its pinion's no-load speed, striking the block at \
          rest on its frictionless slide and bringing it to the jaw's speed in one step, the \
-         contact's catch (rung AM.13)",
+         contact's catch (1.27.0)",
     ),
     (
         "contact_dog_catch",
         "#28's dog clutch: the gear's dog, turning at its motor's speed, catching the Output's \
-         lug and stopped there at once, the contact's catch (rung AI.11b)",
+         lug and stopped there at once, the contact's catch (1.24.0)",
     ),
     (
         "contact_coplanar_handover",
         "#29's can, its band over the plate's back border, the plate's face taking half the load \
-         as the two faces become one patch (rung AI.8)",
+         as the two faces become one patch (1.24.0)",
     ),
     (
         "coupling_brake_rest",
         "#14's brake shoe, driven onto the wheel's tread by its load's ramp and caught there, the \
-         contact's catch (rung AI.7, attempt 3)",
+         contact's catch (1.24.0, once the determined-row rule kept a pressed contact's stuck \
+         tangent)",
     ),
     (
         "coupling_idle_band",
         "#17's gears, each caught at its band's edge as the motor's ramp spins the shaft up, and \
          G2 carried across its band by gravity's moment on its lug and caught at the far edge \
-         (rung AI.6)",
+         (1.24.0)",
     ),
     (
         "soft_jam",
         "#19's wheel arriving at its law's face past the jam angle and stopped there at once, the \
-         law's catch (rung AI.2: the step the regularized fallback takes)",
+         law's catch (1.24.0: the step the regularized fallback takes)",
     ),
     (
         "law_pawl_recatch",
         "#32's pawl, let down on its back's tooth and lifted off it by its lever, catching the \
          face again as it rides it (each a law's catch, the face past the jam: its friction \
-         sticks there, rung AM.3c), and the lever's tip landing on the pawl's tail (a \
+         sticks there, 1.27.0), and the lever's tip landing on the pawl's tail (a \
          contact's)",
     ),
     (
         "law_gear_steady",
         "#33's wringer: the guard's latch law landing on the cloth at the lay and again as the \
          cloth passes its step, and the top roller caught by its gear's law as the bottom roller \
-         turns up to it, 2.575 s (each a law's catch, rung AM.3b)",
+         turns up to it, 2.575 s (each a law's catch, 1.27.0)",
     ),
     (
         "law_seated_drift",
         "#38's lock: the plug turned by its bow until the pin's shoulder meets its shear face, \
-         1.006 s (a contact's catch, rung AM.4)",
+         1.006 s (a contact's catch, 1.27.0)",
     ),
     (
         "law_open_reach_halved",
         "#38's lock at half its step: the same catch of the plug on the pin's shoulder, 1.006 s \
-         (rung AM.4)",
+         (1.27.0)",
     ),
     (
         "determined_pair_at_bound",
         "#37's gripper: the two pads closing on the part as the carriage comes down, written at \
          0.780 s at the case's 100 frames a second (0.773 s at the exhibit's 1000; a contact's \
-         catch on each, rung AM.8)",
+         catch on each, 1.27.0)",
     ),
     (
         "soft_cup",
         "the disc thrown off the cup's wall and floor by the turn's start and landing back on \
-         each, the two faces trading its load (rung AI.2: the steps the regularized fallback \
+         each, the two faces trading its load (1.24.0: the steps the regularized fallback \
          takes)",
     ),
     (
         "cam_liftoff",
-        "the fast follower, lifted off its cam before th*, landing back on the return (rung Z.4: \
+        "the fast follower, lifted off its cam before th*, landing back on the return (1.16.0: \
          a law's catch, `law_touch`)",
     ),
     (
         "ratchet_clicks",
-        "the pawl falling off each tooth's face and landing at the next foot, one a click (rung \
-         Z.4: a law's catch, `law_touch`)",
+        "the pawl falling off each tooth's face and landing at the next foot, one a click \
+         (1.16.0: a law's catch, `law_touch`)",
     ),
     (
         "ratchet_clicks_tenth",
-        "ratchet_clicks at a tenth of its output rate: the same landings (rung Z.4)",
+        "ratchet_clicks at a tenth of its output rate: the same landings (1.16.0)",
     ),
     (
         "ratchet_clicks_mu",
-        "ratchet_clicks with friction at the pawl's tip: its landings on each back (rung Z.4)",
+        "ratchet_clicks with friction at the pawl's tip: its landings on each back (1.16.0)",
     ),
     (
         "escapement_catch",
         "the escape wheel, let go one tooth a lift, struck by the next tooth's face under the \
-         pallet's tip at its foot, one strike a lift (rung Z.8: a law's catch, `law_touch`)",
+         pallet's tip at its foot, one strike a lift (1.16.0: a law's catch, `law_touch`)",
     ),
     (
         "escapement_strike",
         "issue 0003's escapement: the wheel, let go one tooth a lift, struck by the next tooth's \
-         face at the pallet's height while the pallet still comes down, one strike a lift (rung \
-         AE.2: a law's catch, `law_touch`)",
+         face at the pallet's height while the pallet still comes down, one strike a lift \
+         (1.21.0: a law's catch, `law_touch`)",
     ),
     (
         "law_fine_step",
         "issue 0006's escapement under its crossover: the wheel, let go one tooth a lift, struck \
          by the next tooth's face while the pallet still comes down, and carried into the foot as \
-         the pallet's table reaches 0, one strike a lift (rung AM.6: a law's catch)",
+         the pallet's table reaches 0, one strike a lift (1.27.0: a law's catch)",
     ),
     (
         "ratchet_hold",
         "the slipping pawl over its face, struck by the next tooth's face under its tip as the \
-         wheel runs back, and landing at that tooth's foot (rung Z.3: a law's catch, `law_touch`)",
+         wheel runs back, and landing at that tooth's foot (1.16.0: a law's catch, `law_touch`)",
     ),
     (
         "friction_handover",
-        "the slack chain coming taut on C as it coasts on its elastic (rung G.3: a cord's catch, \
+        "the slack chain coming taut on C as it coasts on its elastic (1.7.1: a cord's catch, \
          `cord_catches`)",
     ),
     (
         "handover_corner",
         "friction_handover's hoist at 14 turns: its line laid at zero tension coming taut as the \
-         drum starts, and its chain's segments coming taut and slack across the handover (rung \
-         G.3b: the same run as friction_handover's to the handover at 0.668 s, R 3.8e-7 J at 0.0245 s \
-         in both)",
+         drum starts, and its chain's segments coming taut and slack across the handover \
+         (1.7.1: the same run as friction_handover's to the handover at 0.668 s, R 3.8e-7 J at \
+         0.0245 s in both)",
     ),
     (
         "spring_stop",
-        "the weight falls onto its stop on its spring (rung E.2)",
+        "the weight falls onto its stop on its spring (1.6.0)",
     ),
     (
         "drawer_slide",
-        "the drawer, pushed open by its spring, arrives at its open stop (rung Q.1)",
+        "the drawer, pushed open by its spring, arrives at its open stop (1.11.0)",
     ),
     (
         "winch_stall",
-        "the winch's load, lifted at its steady speed, arrives at its top stop (rung Q.1)",
+        "the winch's load, lifted at its steady speed, arrives at its top stop (1.11.0)",
     ),
     (
         "coupling_backlash",
         "the driver's teeth meet the driven's across the backlash, from the band's centre at the \
-         start and after the turn's dwell (rung U.3, the owner's ruling 3 (a): a coupling's \
-         catch, `coupling_catches`)",
+         start and after the turn's dwell (1.12.0: the dead band centred at the lay, a \
+         coupling's catch, `coupling_catches`)",
     ),
     (
         "coupling_catch_loss",
         "issue 0012's lossy gear: the given crank's teeth meet the resting sash's across half the \
-         backlash (rung AF.4: a coupling's catch, `coupling_catches`; its impulse in the balance, \
+         backlash (1.21.1: a coupling's catch, `coupling_catches`; its impulse in the balance, \
          not the mesh's loss)",
     ),
     (
         "contact_pin_slot",
         "the follower, at rest against the pin, taken to the driver's rate at the start, and the \
-         pin crossing the slot's play to strike its far wall at the turn (rung Y.3, Y.0's 9.2: a \
-         contact's catch, at most m_f v^2 / 2 a strike, as a stop's)",
+         pin crossing the slot's play to strike its far wall at the turn (1.15.0: a contact's \
+         catch, at most m_f v^2 / 2 a strike, as a stop's)",
     ),
     ("T1/stop", "the block falls onto its stop"),
     ("T1/step_stop_x0.5", "T1/stop at half its step"),
@@ -26122,12 +26118,12 @@ const CATCHES: &[(&str, &str)] = &[
         "docs/24-trigger",
         "the trigger group: the sear, let go by the hook, caught by its overtravel stop at \
          0.38745 s, and the hammer's face striking the firing pin's rear at 0.3917 s (a \
-         contact's catch; rung AN.15)",
+         contact's catch; 2.0.0)",
     ),
     (
         "docs/18-cam",
         "the pawl falling off its one tooth's crest and landing on the ramp past the face, once a \
-         turn: four while the duty is full and one as the shaft crawls past the face (rung Z.8: \
+         turn: four while the duty is full and one as the shaft crawls past the face (1.16.0: \
          a law's catch, `law_touch`, as ratchet_clicks')",
     ),
     ("L5/cycle", "mk2's carriage on its end stops"),
@@ -26145,19 +26141,19 @@ const CATCHES: &[(&str, &str)] = &[
     ("L5/sweep_mu0.06", "mk2's carriage on its end stops"),
     (
         "L5/sweep_mu0.07",
-        "mk2's carriage on its end stops, at a quarter of its step (C.4c)",
+        "mk2's carriage on its end stops, at a quarter of its step (1.4.0)",
     ),
     (
         "L5/sweep_mu0.08",
-        "mk2's carriage on its end stops, at a quarter of its step (C.4c)",
+        "mk2's carriage on its end stops, at a quarter of its step (1.4.0)",
     ),
     (
         "L5/sweep_mu0.09",
-        "mk2's carriage on its end stops, at a quarter of its step (C.4c)",
+        "mk2's carriage on its end stops, at a quarter of its step (1.4.0)",
     ),
     (
         "L5/sweep_mu0.1",
-        "mk2's carriage on its end stops, at a quarter of its step (C.4c)",
+        "mk2's carriage on its end stops, at a quarter of its step (1.4.0)",
     ),
     ("L5/sweep_mu0.11", "mk2's carriage on its end stops"),
     ("L5/sweep_mu0.12", "mk2's carriage on its end stops"),
@@ -26169,22 +26165,22 @@ const CATCHES: &[(&str, &str)] = &[
 /// The runs whose steps the regularized fallback takes (1.24.0, `Counters::regularized`),
 /// each with why: on those steps every friction row is the smooth law, not Coulomb's box, so
 /// the run at h and the run at h / 2 may take different steps on it, and the balance's
-/// step-free part carries what the law gives up, which is not first order in h.  Since rung
-/// 1.24.0 (1.24.0's item 7) a step solved soft is booked as a change of model at that step
+/// step-free part carries what the law gives up, which is not first order in h.  Since 1.24.0
+/// a step solved soft is booked as a change of model at that step
 /// ([`soft_so_far`]: from the first frame after it, by the steps the run took soft, read from
 /// its own telemetry), once for the run at h and twice for the run at h / 2, as a catch's,
 /// and the table names the term (`soft`: the steps at h and at h / 2; `soft (J)`: the term by
-/// the end).  1.24.0 took δ Σ mu N from the run's start; that hid `soft_cup`'s rest before
+/// the end).  1.24.0 first took δ Σ mu N from the run's start; that hid `soft_cup`'s rest before
 /// the turn, which the floor's rounding of gravity's work ([`weight_rounding`]) now holds.  A
 /// run named here that takes no soft step at either step fails the walk; the ladder's `run`
 /// and `regularized.rs` hold every other run to taking none.
 const REGULARIZED: &[(&str, &str)] = &[(
     "soft_cup",
     "#21's cup: two faces' friction holding the disc's turn, regularized from the faces' \
-         trade of its load on (rung AI.2)",
+         trade of its load on (1.24.0)",
 )];
 
-/// The regularized steps' term at each frame of `walked` (1.24.0's item 7, the
+/// The regularized steps' term at each frame of `walked` (1.24.0, the
 /// energy walk's booking of the switch): a step solved soft is a change of model at that step,
 /// booked from the first frame after its start (as a corner is, [`corners_so_far`]) and only
 /// by the steps the run took soft, not from the run's start.  The step of length `h_k` changes
@@ -26193,12 +26189,13 @@ const REGULARIZED: &[(&str, &str)] = &[(
 /// duration, `Soft::vt`), so the work the smooth law does that Coulomb's would not is at most
 /// the row's bound mu N times δ `h_k` / T.  The term is that summed over the scene's contacts,
 /// N the largest normal force up to the frame the step is booked at, and over the soft steps
-/// so far: at most 1.24.0's whole-run allowance δ Σ mu N (every step soft), and as much smaller
+/// so far: at most the whole-run allowance δ Σ mu N 1.24.0 first booked (every step soft), and
+/// as much smaller
 /// as the run's soft time is a share of T.  Its rows, a contact's tangent pair, are the
 /// fallback's on the walked runs (`soft_cup`, whose scene has contact friction only, and
-/// until 1.24.0 `soft_dead_point`, which the determined-row rule made rigid as
+/// `soft_dead_point` until the determined-row rule (1.24.0) made it rigid as
 /// `dead_point_rub`); a joint's, a law's or a coupling's friction is not in it.  A documented
-/// limit, not a check (1.24.0's verifier's minor 5): nothing here refuses a run named in
+/// limit, not a check (found in 1.24.0): nothing here refuses a run named in
 /// [`REGULARIZED`] whose scene has one of those, and naming such a run would need its rows
 /// added to the term first.
 fn soft_so_far(walked: &Walked) -> Vec<f64> {
@@ -26229,8 +26226,8 @@ fn soft_so_far(walked: &Walked) -> Vec<f64> {
 }
 
 /// The runs whose given motion has corners ([`corners`]), each with what
-/// gives it: the second jump the balance may make (1.4.0, the main session's
-/// ruling on 1.4.0's first finding).  An `angle` table at the scene's step,
+/// gives it: the second jump the balance may make, named per run as a catch is (decided in
+/// 1.4.0, when the energy walk first met corners).  An `angle` table at the scene's step,
 /// or a `velocity` drive starting at speed: once the step is at or below the
 /// table's spacing each corner is a jump in a given velocity, which takes
 /// 1/2 dv^T M dv whatever the step.  The walk derives the corners from the
@@ -26240,124 +26237,124 @@ const CORNERS: &[(&str, &str)] = &[
     (
         "cordless_driven_arm",
         "the arm's angle table, held, turned and held again: its two jumps in rate, the arm's own \
-         (rung AN.4)",
+         (2.0.0)",
     ),
     (
         "contact_driven_slip",
         "#36's pad, its velocity drive starting at speed: one jump in rate at the start, which \
-         moves nothing free (the block across the pad's axis) (rung AM.9)",
+         moves nothing free (the block across the pad's axis) (1.27.0)",
     ),
     (
         "contact_dog_catch",
         "#28's shifter's angle table, held at 0 to 1.6 s, moved to its stop and held there: its two \
-         jumps in rate carry the Output along its axis (rung AI.11b)",
+         jumps in rate carry the Output along its axis (1.24.0)",
     ),
     (
         "contact_border_drop",
         "#18's table, its velocity drive starting at speed: one jump in rate at the start, which \
-         carries the pin up the ramp's slope (rung AI.9)",
+         carries the pin up the ramp's slope (1.24.0)",
     ),
     (
         "law_pawl_recatch",
         "#32's handle's angle table, held, turned to wind the release cord, held, turned back and \
          turned again: each row a jump in its rate, which the cord carries to the lever and the \
-         pawl (rung AM.3c)",
+         pawl (1.27.0)",
     ),
     (
         "law_gear_steady",
         "#33's knob's and crank's angle tables, each row a jump in its rate: the knob's winds the \
          belt that turns the screw down on the press, the crank's turns the bottom roller through \
-         its coupling and the cloth and the top roller with it (rung AM.3b)",
+         its coupling and the cloth and the top roller with it (1.27.0)",
     ),
     (
         "law_seated_drift",
         "#38's hand's angle table, held, turned and held: each row a jump in its rate, which the \
-         bow carries to the plug (rung AM.4)",
+         bow carries to the plug (1.27.0)",
     ),
     (
         "law_open_reach_halved",
-        "#38's hand's angle table at half the step: the same two jumps in its rate (rung AM.4)",
+        "#38's hand's angle table at half the step: the same two jumps in its rate (1.27.0)",
     ),
     (
         "contact_coplanar_frames",
         "contact_coplanar_mixed_mu's tray's angle table, the pad tote_c1's frame turned 45 \
          degrees: its three jumps in rate carry the tote, which slips for a few steps at the stop \
-         (rung AI.8, attempt 3)",
+         (1.24.0: each pad's friction box read along its own face's tangents)",
     ),
     (
         "contact_coplanar_mixed_mu",
         "#23's tray's angle table with the pads at mu 0.1 and 0.4, held level to 0.3 s, tilted at \
          0.1 rad/s from 0.35 s and stopped at 2.3 s: its three jumps in rate carry the tote, which \
-         slips for a few steps at the stop (rung AI.8, attempt 2)",
+         slips for a few steps at the stop (1.24.0)",
     ),
     (
         "contact_coplanar_four",
         "#23's tray's angle table, held level to 0.3 s and then tilted by two rows of rising \
          rate to its last at 0.4 s: its three jumps in rate carry the tote, which lifts off for two \
-         steps at the second and lands flat (rung AI.8)",
+         steps at the second and lands flat (1.24.0)",
     ),
     (
         "contact_drag_held",
         "#20's blocker's angle table, held to 0.4 s and then turned: its jump in rate carries the \
-         head back (rung AI.7)",
+         head back (1.24.0)",
     ),
     (
         "coupling_idle_band",
         "#17's shifter's angle table, held at 0 to 0.3 s and then moving: its jump in rate \
-         (rung AI.6)",
+         (1.24.0)",
     ),
     (
         "soft_cup",
         "the arm's angle table, held and then turned at its last slope from rest: the cup's jump \
-         in rate catches the disc (rung AI.2)",
+         in rate catches the disc (1.24.0)",
     ),
     (
         "law_wedge",
         "law_wedge_smooth's table, the incline with friction: started, stopped and reversed, the \
-         follower thrown and landing within the step after each (rung Z.4)",
+         follower thrown and landing within the step after each (1.16.0)",
     ),
     (
         "escapement_catch",
         "the pallet's angle table, lifted and let down three times, each row a jump in its rate \
-         (rung Z.8)",
+         (1.16.0)",
     ),
     (
         "escapement_strike",
         "escapement_catch's pallet table with its descent slowed, lifted and let down three \
-         times, each row a jump in its rate (rung AE.2)",
+         times, each row a jump in its rate (1.21.0)",
     ),
     (
         "law_fine_step",
         "escapement_strike's pallet table with its dwells shortened, lifted and let down twice, \
-         each row a jump in its rate (rung AM.6)",
+         each row a jump in its rate (1.27.0)",
     ),
     (
         "cam_liftoff",
         "the two cams' angle tables, each from rest at its rate at t zero and held at pi: the \
-         cams' jumps (rung Z.4)",
+         cams' jumps (1.16.0)",
     ),
     (
         "ratchet_clicks",
-        "the wheel's angle table, from rest at its rate at t zero and held after its turns (rung \
-         Z.4)",
+        "the wheel's angle table, from rest at its rate at t zero and held after its turns \
+         (1.16.0)",
     ),
     (
         "ratchet_clicks_tenth",
-        "ratchet_clicks' wheel's table (rung Z.4)",
+        "ratchet_clicks' wheel's table (1.16.0)",
     ),
     (
         "ratchet_clicks_mu",
-        "ratchet_clicks' wheel's table (rung Z.4)",
+        "ratchet_clicks' wheel's table (1.16.0)",
     ),
     (
         "cam_lift",
         "the cam's angle table, from rest at its rate at t zero: the cam's jump, and the \
-         follower's by the natural spline's end slope, f'(0) w (rung Z.3; Z.0's section 5)",
+         follower's by the natural spline's end slope, f'(0) w (1.16.0)",
     ),
     (
         "law_wedge_smooth",
         "the wedge's table, rows at 0, 1, 1.5 and 2.5 s: started, stopped and reversed, the \
-         follower thrown and landing within the step after each (rung Z.3)",
+         follower thrown and landing within the step after each (1.16.0)",
     ),
     ("T1/drum_p0mm", T1_TABLE),
     ("T1/drum_p1.2mm", T1_TABLE),
@@ -26383,7 +26380,7 @@ const CORNERS: &[(&str, &str)] = &[
     ),
     (
         "contact_pin_slot",
-        "the driver's angle table (metres on a slide), rows at 0, 0.5 and 1.5 s (rung Y.3)",
+        "the driver's angle table (metres on a slide), rows at 0, 0.5 and 1.5 s (1.15.0)",
     ),
     (
         "docs/7-design-check",
@@ -26391,113 +26388,113 @@ const CORNERS: &[(&str, &str)] = &[
     ),
     (
         "chain_catch",
-        "the drum's motor from rest at duty -0.005, its spin-up under the step (rung G.3, \
+        "the drum's motor from rest at duty -0.005, its spin-up under the step (1.7.1, \
          `motor_start`)",
     ),
     (
         "twist_stroke",
-        "the ring's and the tip's angle tables, rows at 0.1 and 0.9 s (rung J.2)",
+        "the ring's and the tip's angle tables, rows at 0.1 and 0.9 s (1.9.0)",
     ),
     (
         "twist_actuator",
-        "the ring's angle table, rows at 0.05 and 0.25 s (rung J.2)",
+        "the ring's angle table, rows at 0.05 and 0.25 s (1.9.0)",
     ),
     (
         "sleeve_friction",
-        "the tip's angle table, rows at 0 and 0.2 s (rung K.3)",
+        "the tip's angle table, rows at 0 and 0.2 s (1.10.0)",
     ),
     (
         "sleeve_bunch",
-        "the two tips' angle tables, rows at 0 and 0.4 s (rung K.3), and the fed sleeve's \
-         ring's, rows at 0 and 0.4 s (rung K.5)",
+        "the two tips' angle tables, rows at 0 and 0.4 s, and the fed sleeve's ring's, rows at \
+         0 and 0.4 s (1.10.0)",
     ),
     (
         "sleeve_strings",
-        "the ring's angle table, rows at 0.05 and 0.75 s (rung K.4)",
+        "the ring's angle table, rows at 0.05 and 0.75 s (1.10.0)",
     ),
     (
         "gimbal_angles",
-        "the outer and the inner bodies' angle tables, rows at 0, 1 and 2 s (rung Q.1)",
+        "the outer and the inner bodies' angle tables, rows at 0, 1 and 2 s (1.11.0)",
     ),
     (
         "gimbal",
-        "the universal's two angle tables, on its a and its b, rows at 0, 1 and 2 s (rung AC.4)",
+        "the universal's two angle tables, on its a and its b, rows at 0, 1 and 2 s (1.19.0)",
     ),
     (
         "conical_pendulum",
         "the spindle's angle table, from rest at its rate w at t zero, the ball's bob carried \
-         with it (rung AC.4)",
+         with it (1.19.0)",
     ),
     (
         "coupling_backlash",
-        "the driver's angle table, rows at 0, 1 and 2.2 s (rung U.3)",
+        "the driver's angle table, rows at 0, 1 and 2.2 s (1.12.0)",
     ),
     (
         "coupling_arm",
         "the arm's angle table, rows at 0, 1 and 2 s, the gears it carries jumping with it by \
-         Kelvin's least energy (rung U.3, `corners`)",
+         Kelvin's least energy (1.12.0, `corners`)",
     ),
     (
         "docs/10-spring",
         "the hand's velocity drive pulling the carriage out against its spring, from rest to \
-         speed at t zero (rung E.3)",
+         speed at t zero (1.6.0)",
     ),
     (
         "fourbar",
         "the crank's angle table, rows at 0 and 2 s, the coupler and the rocker jumping with it \
-         as the pin holds them, by Kelvin's least energy at the closed pose (rung W.3, \
+         as the pin holds them, by Kelvin's least energy at the closed pose (1.13.0, \
          `corners`)",
     ),
     (
         "parallelogram",
         "the crank's angle table, rows at 0, 1, 2 and 3 s, the coupler and the rocker jumping \
-         with it as the pin holds them (rung W.3, `corners`)",
+         with it as the pin holds them (1.13.0, `corners`)",
     ),
     (
         "scissor_lift",
         "the foot's travel table, rows a second apart from 0 to 5 s, the arms jumping with it \
-         as the two pins hold them (rung W.3, `corners`)",
+         as the two pins hold them (1.13.0, `corners`)",
     ),
     (
         "toggle_clamp",
         "the jaw's travel table, rows a second apart from 0 to 5 s, the links jumping with it \
-         as the pin holds them (rung W.3, `corners`)",
+         as the pin holds them (1.13.0, `corners`)",
     ),
     (
         "crank_slider",
         "the crank's angle table, rows at 0 and 4 s, the rod and the slider jumping with it as \
-         the pin holds them (rung W.3, `corners`)",
+         the pin holds them (1.13.0, `corners`)",
     ),
     (
         "docs/15-linkage",
-        "the crank's motor from rest at full duty, its spin-up under the step (rung W.8, \
+        "the crank's motor from rest at full duty, its spin-up under the step (1.13.0, \
          `motor_start`), the coupler and the rocker jumping with it as the pin holds them, by \
          Kelvin's least energy (`corners`)",
     ),
     (
         "docs/21-gimbal",
         "the deck's and the gimbal's four angle tables, two on each universal's a and b, rows at \
-         0, 1, 2, 3 and 4 s, the camera carried with them (rung AC.10)",
+         0, 1, 2, 3 and 4 s, the camera carried with them (1.19.0)",
     ),
     (
         "spun_shaft",
-        "the shaft's angle table on its turn, from rest at its rate at t zero (rung AC.10)",
+        "the shaft's angle table on its turn, from rest at its rate at t zero (1.19.0)",
     ),
     (
         "drive_drag",
-        "the arm's velocity drive, from rest to speed at t zero (rung AF.1's exhibit, walked \
-         from rung AF.3, off RED)",
+        "the arm's velocity drive, from rest to speed at t zero (issue 0008's exhibit, 1.21.1, \
+         walked once its fix took it off RED)",
     ),
     (
         "coupling_catch_loss",
-        "the crank's angle table, from rest at its rate at t zero (rung AF.1's exhibit, walked \
-         from rung AF.4, off RED)",
+        "the crank's angle table, from rest at its rate at t zero (issue 0012's exhibit, 1.21.1, \
+         walked once its fix took it off RED)",
     ),
     (
         "fourbar_drag",
         "the crank's velocity drive, from rest to speed at t zero, the coupler and the rocker \
-         jumping with it as the pin holds them (rung AF.1's exhibit, walked from rung AF.6, off \
-         RED)",
+         jumping with it as the pin holds them (issue 0009's exhibit, 1.21.1, walked once its \
+         fix took it off RED)",
     ),
 ];
 
@@ -26508,9 +26505,10 @@ const T1_TABLE: &str = "the drum's angle table, a row every 1e-4 s";
 const MK2_TABLE: &str = "mk2's drum on its angle table, a row about every 2e-4 s from 0.02 s";
 
 /// The runs walked at half and a quarter of their scene's step, not at the
-/// step and half of it, each with why (1.4.0, the main session's ruling on
-/// 1.4.0's second finding): a pair is the scene's declaration, never a
-/// global change.  A name here that is no golden run fails the golden walk.
+/// step and half of it, each with why (decided in 1.4.0, for mk2's motor runs,
+/// whose duty ramp the scene's step does not resolve): a pair is the scene's
+/// declaration, never a global change.  A name here that is no golden run
+/// fails the golden walk.
 const FINE: &[(&str, &str)] = &[
     ("L5/cycle", COARSE),
     ("L5/cycle_down", COARSE),
@@ -26543,10 +26541,10 @@ const FINE: &[(&str, &str)] = &[
 const COARSE: &str = "mk2's scene step takes the motor's 1 ms duty ramp in one or two steps: \
      the step's damping is first order only from half that step";
 
-/// Why `L5/push_mu0` is in [`FINE`] (1.4.0's verifier's fault 4: it was
-/// given [`COARSE`], and it has no motor): its carriage is pushed by a load
+/// Why `L5/push_mu0` is in [`FINE`] (found in 1.4.0: it was once given
+/// [`COARSE`], and it has no motor): its carriage is pushed by a load
 /// ramped from 0.07 s, and at its scene's step the pair h, h / 2 leaves the
-/// bound after the push as the motor runs do after their ramp (1.4.0: 1.266
+/// bound after the push as the motor runs do after their ramp (1.4.0's walk: 1.266
 /// of it at 0.082 s), so it is walked with them at h / 2 and h / 4, where every
 /// frame outside [`PUSH_RINGING`] holds.
 const PUSHED: &str = "mk2's carriage pushed by a load ramped from 0.07 s, no motor: walked with the motor runs, \
@@ -26565,7 +26563,7 @@ fn pair_of(name: &str) -> (u32, u32) {
 /// Frames whose balance leaves the bound: findings (the solver's, the
 /// booking's or the bound's model's), each a run, the frames it leaves out
 /// of the verdict and its reason.  A finding exempts those frames, never
-/// the run (1.4.0's verifier's fault 3): every other frame of the run
+/// the run (1.4.0): every other frame of the run
 /// is held to the bound, and its records are held at every frame.
 /// `energy_findings_hold`, `#[ignore]`d, holds the named frames too and
 /// fails until each is answered.  Never a larger [`RHO`].
@@ -26619,7 +26617,7 @@ const ENERGY_FINDINGS: &[(&str, Frames, &str)] = &[
     ),
     // 1.27.0: #37's gripper, its carriage's damper at the first step
     ("determined_pair_at_bound", Frames::All, DAMPED_START),
-    // 1.24.0, attempt 2: the twist case's hold, nothing moving but its rows' creep
+    // 1.24.0: the twist case's hold, nothing moving but its rows' creep
     (
         "contact_coplanar_twist",
         Frames::Windows(TWIST_HELD),
@@ -26648,7 +26646,7 @@ enum Frames {
 }
 
 /// `L5/push_mu0`'s window, named for the phenomenon rather than fitted to the
-/// frames that failed (1.4.0's verifier's fault 7): after the push
+/// frames that failed (1.4.0): after the push
 /// starts at 0.07 s the carriage rings, under-damped, near 67 Hz, and over
 /// that ringing the step's damping at h / 2 is past first order (the ratio
 /// from a step to its half 1.72 to 1.90 there, [`PUSH_START`]).  1.4.0's walk
@@ -26716,7 +26714,7 @@ const RAMP_END: &str = "at h / 2 and h / 4 the frame at the motor's duty ramp's 
 /// the ratio from a step to its half is 1.95, 1.72, 1.87 and 1.88 there
 /// from 1 ms down to 62.5 us, and 1.77, 1.78, 1.84 and 1.90 at 0.1 s
 /// (the same probe of 1.4.0's): the step's part is not first order to the
-/// band at these steps, for a reason this rung did not find.
+/// band at these steps, for a reason 1.4.0 did not find.
 const PUSH_START: &str = "the push from rest without friction: at h / 2 and h / 4 the step's part of the balance \
      is not first order to the band from 0.072 s (ratio 1.72 there and 1.78 at 0.1 s, for 2)";
 
@@ -26730,13 +26728,12 @@ const PUSH_START: &str = "the push from rest without friction: at h / 2 and h / 
 /// energy is lost at both: the loss does not shrink with the step (B0, the
 /// bound's model's step-free part), as `L5/push_mu0`'s ringing is past first
 /// order over its window.  The walk's first out-of-bound frame is at 0.102 s
-/// and its worst at 0.1275 s, a share of 5.76 of the bound (1.15.0's verifier's
-/// note 1: 1.15.0 quoted the worst as the first); the window opens at the
+/// and its worst at 0.1275 s, a share of 5.76 of the bound; the window opens at the
 /// insertion's quasi-static crest, its push over its rate (`4.6425 / 50` =
 /// 0.0929 s).  Before it, the friction's booking on both faces (`slide`) is
 /// judged at every frame.  The retention's crest, at 0.37 s, rings the same
 /// way.  The retention's approach, inside the window, is not judged by the
-/// walk (1.15.0's verifier's note 2); its friction's work is held at every step
+/// walk; its friction's work is held at every step
 /// of the whole run by the record's dissipation (1.15.0,
 /// `the_contact_cases_record` in `crates/tendon/src/solver/contact_tests.rs`:
 /// the work booked against Coulomb's `sum mu lam |v_slip| h`).
@@ -26763,7 +26760,7 @@ const LATCH_RELEASE: &[(f64, f64)] = &[(0.728, 0.728)];
 /// one outside it (`walk`'s table); every frame before it, the hold and the
 /// tooth's slide with its friction booked in `slide`, and every frame after
 /// it, the lid's swing, are judged.  A rounded nose was tried for a release
-/// over a roll rather than an edge (1.15.0's report): a quarter round (a
+/// over a roll rather than an edge (1.15.0): a quarter round (a
 /// cylinder over a quarter turn) stalls Newton where its axis crosses the
 /// tooth's border (the arc's clamp and the beyond rule's full cylinder
 /// disagree there), and a keeper rod (a cylinder over three quarters) lets
@@ -26789,8 +26786,8 @@ const TRIGGER_RELEASE: &[(f64, f64)] = &[(0.3869, 0.39165)];
 /// The ten frames after it are inside the bound; from the sear's catch on its overtravel stop
 /// (named in [`CATCHES`], 0.55 ms after the release, one more corner of a force) every frame of
 /// the hammer's free swing is outside it until the strike's catch on the firing pin, 86 frames
-/// in all with the release's.  Measured, not traced further at 2.0.0 (its report's documented
-/// limit): the two corners 0.55 ms apart, each at a step's multiple, are where the swing's
+/// in all with the release's.  Measured, not traced further at 2.0.0 (a limit, documented
+/// as such): the two corners 0.55 ms apart, each at a step's multiple, are where the swing's
 /// balance at h and h / 2 part, and the strike's catch is where they meet again.  Every frame before the release (the
 /// hold, the pull, the nose's slip through the break with its friction booked in `slide`) and
 /// every frame from the strike on (the pin on the primer, its two strikes, the rest) is judged,
@@ -26811,12 +26808,12 @@ const PIN_LAID_OPEN: &str = "the pin laid open by 5e-8 m is closed by the loop's
      displacement whatever h, so that step's work is the same at h and h / 2 (5.36e-10 J from the first frame on): \
      the lay's, not a first-order part of the step";
 
-/// `contact_coplanar_twist`'s window (1.24.0, attempt 2): its hold, from the first frame
+/// `contact_coplanar_twist`'s window (1.24.0): its hold, from the first frame
 /// to the couple's step (0.2 to 0.21 s), the frames the walk finds outside the bound
 /// ([`HELD_CREEP`]); every frame after it, the tote sliding, is judged.
 const TWIST_HELD: &[(f64, f64)] = &[(0.0, 0.21)];
 
-/// A finding's reason (1.24.0, attempt 2, measured when the twist case joined the walk):
+/// A finding's reason (1.24.0, measured when the twist case joined the walk):
 /// held by its pads' twist against the first couple, the tote does not move, and every account
 /// but gravity's work is nil; that work is `m g` times the creep the patch's normal rows accept
 /// within `newton_tol gam` a step (the tote's height creeping by 1.2e-13 m by 0.2 s at h, by
@@ -26846,7 +26843,7 @@ const PRESSED_START: &[(f64, f64)] = &[(0.001, 0.003)];
 /// the first frame is 2.80 and 2.50 (h, h / 2, h / 4) on `slide_pressed`
 /// and 3.94 and 3.89 on `thread_pushed`, and R = 2 B(h / 2) - B(h) is
 /// -4.488e-8 J and -9.69e-6 J there and the same at the run's end (-4.488e-8
-/// and -1.034e-5 J), where B(h) is 1.363e-5 and 7.640e-5 J (a probe of rung
+/// and -1.034e-5 J), where B(h) is 1.363e-5 and 7.640e-5 J (a probe of
 /// 1.23.1's, not kept: the two cases' scenes at h, h / 2 and h / 4).  An h^2
 /// term in B reads as -1/2 of itself in R, which the bound's model (B the
 /// sum of C h and B0) takes for a step-free part.  `slide_pressed`'s first-order balance
@@ -26890,7 +26887,7 @@ const BREAKAWAY_FRAMES: &str = "#35's self-locking thread breaking away under a 
      duty ramping through the torque that lifts it: the two frames after it are not first order (ratios 3.07 \
      and 2.33 for 2, B 2e-9 and 1.6e-8 J), the run's balance first order from 0.0536 s";
 
-/// A finding's reason (1.4.0's verifier's fault 2): `T1/faults` starts
+/// A finding's reason (1.4.0): `T1/faults` starts
 /// with body B 1 mm into its stop, and the first step pushes it out, an
 /// energy of 1/2 m (1e-3 / h)^2 that grows as the step shrinks (0.025,
 /// 0.1, 0.4 J at h, h / 2, h / 4): its frame-1 balance is 0.1380, 0.0627,
@@ -26916,7 +26913,7 @@ const START_PUSH: &str = "a stop pushing B out of a 1 mm start overlap in one st
 /// after the first is outside the bound (4.73 of it at 0.001 s, 1.67 at 2
 /// s), while the slip itself books first order (R does not grow over the
 /// 2 s of slip).  1.21.0's binary walks it the same (R 1.0037e-6 J at the
-/// end, 4.731 of the bound at 0.001 s: 1.21.1's record), so the finding is
+/// end, 4.731 of the bound at 0.001 s, measured in 1.21.1), so the finding is
 /// the exhibit's start, not the rezone.
 const MOTOR_STEP: &str = "issue 0007's motor at full duty from t = 0 on a 5e-6 kg m^2 rotor under a damped belt: \
      its first step's balance is not first order (ratio 1.32 for 2), and that share stays the run's";
@@ -26989,8 +26986,8 @@ fn segment_ea(run: &Run) -> Vec<f64> {
 }
 
 /// Each spring's stretch past its rest length (m) and its length's rounding
-/// scale (m) at frame `i`, from the run's coordinates (1.6.0: the
-/// spring's own arrays in tendon.npz are the next rung's): its points at
+/// scale (m) at frame `i`, from the run's coordinates (1.6.0, written before
+/// tendon.npz had the spring's own arrays): its points at
 /// the lay moved by their slides' travel, so written for slides and fixed
 /// bodies (the energy derivation's [`from_state`] asserts them).  The
 /// rounding scale is |a| + |b| + L0: the length is a difference of the two
@@ -27015,8 +27012,8 @@ fn spring_stretch(run: &Run, sps: &[Spring], i: usize) -> Vec<(f64, f64)> {
 }
 
 /// Each bumper's compression min(0, L - L0) (m, negative while it is
-/// closed, 0 open) and its length's rounding scale at frame `i` (rung
-/// 1.20.0), [`spring_stretch`]'s on the compressed side alone: the bumper's
+/// closed, 0 open) and its length's rounding scale at frame `i`
+/// (1.20.0), [`spring_stretch`]'s on the compressed side alone: the bumper's
 /// elastic energy is k x^2 / 2 of it, and its rounding k |x| times the
 /// length's, as a spring's.
 fn bumper_compression(run: &Run, bps: &[Spring], i: usize) -> Vec<(f64, f64)> {
@@ -27045,7 +27042,7 @@ fn bumper_compression(run: &Run, bps: &[Spring], i: usize) -> Vec<(f64, f64)> {
 /// 2 pi / pitch a metre, I about its axis) and a point r from its axis moving `sqrt(1 + (k
 /// r)^2)` a metre of it, so `(1 + (k r)^2) / (m + I k^2)` bounds its `J^2 / m`.  A contact with a
 /// body of another kind, or one on a chain, adds nothing (no ladder run's held contact has one).
-/// 2.0.0: the given and the screw bodies read nothing until then, and two held contacts went
+/// Until 2.0.0 the given and the screw bodies read nothing, and two held contacts went
 /// unbooked, `contact_drag_held`'s on its driven blocker and `screw_contact_heavy`'s on its screw,
 /// under the floor their stays laid: each case's cord between two fixed bodies, slack by 0.05 m
 /// at EA 2000 N, whose strain's rounding is 8.88e-14 J a frame, twice in each run's floor, in
@@ -27182,8 +27179,8 @@ fn scale_and_floor(run: &Run) -> (Vec<f64>, Vec<f64>) {
             / 4.0
             * f64::EPSILON
     };
-    // a spring's (1.6.0): its stretch's rounding, k |x| times the length's; a bumper's (rung
-    // 1.20.0) the same of its compression (a spring's rounding of the stretch it has, which is 0
+    // a spring's (1.6.0): its stretch's rounding, k |x| times the length's; a bumper's
+    // (1.20.0) the same of its compression (a spring's rounding of the stretch it has, which is 0
     // open)
     let sps = springs(&run.scene);
     let bps = bumpers(&run.scene);
@@ -27229,7 +27226,7 @@ fn scale_and_floor(run: &Run) -> (Vec<f64>, Vec<f64>) {
     (out_s, out_f)
 }
 
-/// The stops' catches (1.4.0's verifier's fault 1): at each frame the
+/// The stops' catches (1.4.0): at each frame the
 /// most the stops' catches so far can have taken, and the engagements'
 /// times.  An engagement is a stop that was open the frame before (its gap
 /// above `solver.gap_hold`, its force zero) and pushes now.
@@ -27254,7 +27251,7 @@ fn scale_and_floor(run: &Run) -> (Vec<f64>, Vec<f64>) {
 /// or not, is `in` + `start` less what is left (kinetic + elastic, never
 /// below zero), so the sum is cut to `in` + `start` there.
 ///
-/// 1.4.0's term took the whole mechanism's kinetic and elastic energy plus
+/// 1.4.0's first term took the whole mechanism's kinetic and elastic energy plus
 /// the frame's work at every engagement and summed them without limit: on
 /// mk2's rattling carriage (L5/cycle at h / 2: 1,249 engagements) 13.0 J
 /// against `in` 6.6 J, so a catch run was judged by its first engagement
@@ -27275,7 +27272,7 @@ fn catches(walked: &Walked) -> (Vec<f64>, Vec<f64>) {
         "{}: a stop in the scene for each of tendon.npz's stops",
         walked.name
     );
-    // a contact's catch (1.15.0; 1.15.0's section 11), read as a stop's: its force from zero
+    // a contact's catch (1.15.0), read as a stop's: its force from zero
     // where its gap was open the frame before, from tendon.npz's `contact_normal` and
     // `contact_gap` (written only for a run with a contact)
     let touch = match (
@@ -27381,7 +27378,7 @@ fn catches(walked: &Walked) -> (Vec<f64>, Vec<f64>) {
 struct LawTouch {
     force: Vec<f64>,
     gap: Vec<f64>,
-    /// The follower's gap at the table's convex knots at each frame ([`Law::knot_gap`], rung
+    /// The follower's gap at the table's convex knots at each frame ([`Law::knot_gap`],
     /// 1.24.0).
     knot: Vec<f64>,
     /// The law's closes so far at each frame (tendon.npz's `law_closes`, 1.27.0: a catch
@@ -27391,8 +27388,8 @@ struct LawTouch {
 }
 
 /// Each law of `run` ([`LawTouch`]), the scene's order (`meta.laws`'s);
-/// none for a run without `law_force` (1.16.0: the gap's own column is
-/// 1.16.0's, so the walk computes it).
+/// none for a run without `law_force` (1.16.0: the gap's own column came
+/// later in 1.16.0, so the walk computes it).
 fn law_touch(run: &Run) -> Vec<LawTouch> {
     let Some(f) = run.arrays.get("law_force") else {
         return Vec::new();
@@ -27440,7 +27437,7 @@ fn law_touch(run: &Run) -> Vec<LawTouch> {
         .collect()
 }
 
-/// A coupling's catches (1.12.0, the owner's ruling 3 (a)), for a run
+/// A coupling's catches (1.12.0: the band centred at the lay), for a run
 /// named in [`CATCHES`] only: at each frame where a coupling with a
 /// backlash stands at its band's edge and stood inside the band the frame
 /// before - the teeth meeting across the play - what the catch can take,
@@ -27481,7 +27478,7 @@ fn coupling_catches(
     let [inn, st_] = ["in", "start"].map(|c| ecol(run, c));
     for c in cs {
         // each coupling's own running sum of its catches' bounds, added to k
-        // once a frame (1.12.0 attempt 1's verifier's note 6: one sum across
+        // once a frame (1.12.0: one sum across
         // the couplings would add the first's catches again with the second's)
         let mut acc = 0.0;
         let cp = Coupling::named(&run.scene, st(c, "name"));
@@ -27542,11 +27539,11 @@ const BAND_EDGE: f64 = 1e-6;
 /// it lies between sqrt(5900 / (0.58 x 0.006)) x 1e-4 = 0.13, the whole
 /// line's rest length L (0.569 to 0.577 m at its catches, the run's `rest`)
 /// on C's mass alone, and sqrt(5900 / (1e-3 x 0.006)) x 1e-4 = 3.1 on the
-/// line's shortest span, the 1 mm between B's vias (1.7.1 attempt 4: attempt
-/// 3's doc had 1e6 rad/s and w h = 100, and a bounce taken in one or two
+/// line's shortest span, the 1 mm between B's vias (an earlier text of this
+/// doc in 1.7.1 had 1e6 rad/s and w h = 100, and a bounce taken in one or two
 /// steps; the run's kinetic energy falls from 0.686 to 0.689 s and from
 /// 0.725 to 0.728 s, 3 ms over h = 1e-4 s, 30 steps each).  So the
-/// energy a catch takes stays in R (attempt 1's walk without this term,
+/// energy a catch takes stays in R (1.7.1's walk without this term,
 /// `R` = 1.19e-5 J at 0.7265 s, 3.2 times its bound) and is bounded as a
 /// stop's catch is, by what the bodies the cord reaches had and gained.
 /// Only for a named run, so that the runs walked before 1.7.1, whose cords
@@ -27759,16 +27756,16 @@ fn body_gain(scene: &Json, traj: &Traj, t: &[f64]) -> Vec<f64> {
     out
 }
 
-/// The rounding of gravity's work at each frame of `walked`, summed from the start (1.24.0,
-/// 1.24.0's notes decision rule E3; E2, which took `FLOOR_ULPS` ulps, was reverted): each step a
+/// The rounding of gravity's work at each frame of `walked`, summed from the start (1.24.0;
+/// a rule of `FLOOR_ULPS` ulps a step was tried and reverted, too wide): each step a
 /// body's position is held to about one ulp of itself, so the work gravity books over a step
 /// carries `m |g| eps |X|` of rounding, which neither the travel's term (`newton_tol` times
 /// what moved, nothing at rest) nor the energy scale's (the run's energies, about zero at
 /// rest) holds.  Each step one ulp, `eps` times the sum over the bodies of `m |g| |X|` at the
 /// frame, the frame's steps counted as [`scale_and_floor`] counts them.  Found on `soft_cup`'s disc at rest in its cup before the turn: its position
 /// rounds one ulp a step (5e-15 m over 0.05 s at |X| 0.05 m), and the run at h books 6e-16 J
-/// of gravity's work on it that the run at h / 2 does not, against a floor of 2e-22 J; rung
-/// 1.24.0's allowance, taken from the run's start, hid it.
+/// of gravity's work on it that the run at h / 2 does not, against a floor of 2e-22 J; the
+/// allowance 1.24.0 first made, taken from the run's start, hid it.
 fn weight_rounding(walked: &Walked) -> Vec<f64> {
     let run = &walked.run;
     let model = involve_scene::Scene::from_json(&run.scene, None).unwrap();
@@ -27860,8 +27857,8 @@ fn links(scene: &Json) -> (Vec<String>, Vec<Link>) {
     (names, links)
 }
 
-/// The links with each `universal` body split into the two hinges in series it is (1.19.0;
-/// 1.19.0-derive section 4, `R_own = rot(a, alpha) rot(b, beta)`, Drake's `UniversalJoint`): an
+/// The links with each `universal` body split into the two hinges in series it is (1.19.0:
+/// `R_own = rot(a, alpha) rot(b, beta)`, Drake's `UniversalJoint`): an
 /// outer hinge about its `axis_a` through its `point`, on the body's parent, with no mass,
 /// appended and named `<body>:a`, and the body itself a hinge about its `axis_b` through the
 /// point, on the outer one, so its `b` turns about `axis_b` as `a` carries it.  The corners'
@@ -27998,8 +27995,8 @@ fn given_motions(scene: &Json, names: &[String]) -> (Vec<(usize, Given)>, Vec<Ju
                     .collect();
                 // a motor on the joint takes over at the table's end
                 let motor = drives.iter().any(|e| of(e) == body && kind(e) == "motor");
-                // each rate with its own rounding (1.4.0's verifier's latent
-                // fault): the rest either side of the table is exact
+                // each rate with its own rounding (1.4.0): the rest either side of the table
+                // is exact
                 let mut rate = vec![(0.0, 0.0)];
                 for w in rows.windows(2) {
                     assert!(w[1].0 > w[0].0, "an angle table's times increase");
@@ -28074,9 +28071,9 @@ fn motor_start(scene: &Json, d: &Json, body: usize) -> Option<f64> {
 
 /// An angle table's rate between two rows (t0, a0) and (t1, a1), and the
 /// rounding it carries in epsilons' worth, so that a jump between two rates
-/// is a corner only past the rounding both carry (1.4.0's verifier's
-/// latent fault: the threshold was `FLOOR_ULPS` eps of the larger rate,
-/// which a table at large angles exceeds by its rounding alone).  The rate
+/// is a corner only past the rounding both carry (1.4.0: the threshold was
+/// `FLOOR_ULPS` eps of the larger rate, which a table at large angles
+/// exceeds by its rounding alone).  The rate
 /// is (a1 - a0) / (t1 - t0) of four doubles, each the written number
 /// rounded, so each carries up to eps / 2 of itself: the angles' share over
 /// dt = t1 - t0 is eps (|a0| + |a1|) / 2 dt, the times' share |rate| eps
@@ -28728,7 +28725,7 @@ struct Bound {
     /// the run.
     judged: f64,
     judged_at: f64,
-    /// How many frames are outside the bound (1.4.0), and their times (1.4.0).
+    /// How many frames are outside the bound, and their times (1.4.0).
     outside: usize,
     outside_at: Vec<f64>,
     frames: (usize, usize),
@@ -29675,12 +29672,12 @@ fn books(case: &dyn Case) -> Vec<Row> {
     rows
 }
 
-/// The capabilities a ladder case may wait for, in goal-v1.11.0's item 1's
-/// words (1.11.0): a [`RED`] row's second column is one of them, and
+/// The capabilities a ladder case may wait for, in the words of 1.11.0's
+/// catalogue of mechanisms: a [`RED`] row's second column is one of them, and
 /// `docs/mechanisms.md`'s test reads this list, so the harness and the page
-/// cannot spell a capability two ways.  "none" is a live case's.  Rung
-/// 1.21.0 (1.21.0, the owner's ruling (a)): a fix enters as a capability does,
-/// its case red first, so "a strike on a driven follower" (issue 0003: a
+/// cannot spell a capability two ways.  "none" is a live case's.  Since
+/// 1.21.0 a fix enters as a capability does, its case red first, by its own
+/// number, so "a strike on a driven follower" (issue 0003: a
 /// one-sided law's face reaching a follower its drive is still lowering)
 /// is one, until the step holds it.  1.21.1: four more, each
 /// a fix of 1.21.1's (issues 0007, 0008, 0012 and 0009): a belt slipping on
@@ -29692,9 +29689,9 @@ fn books(case: &dyn Case) -> Vec<Row> {
 /// (GitHub #27: a contact pressing a world slide across its axis, or a
 /// screw along it, in the bound of the joint's friction).  1.27.0: one more, a fix
 /// of 1.27.0's (GitHub #33, a regression of 1.24.0's law row): a law closed under a steady load
-/// (a law that closed and carries its follower stays closed); and one more (GitHub #32): a pawl
-/// re-catching a tooth (a law closing again on a tooth's face as a lever lifts its follower).
-/// 1.27.0: one more (GitHub #10): a lossy mesh under a drag at a reversal (a
+/// (a law that closed and carries its follower stays closed); one more (GitHub #32): a pawl
+/// re-catching a tooth (a law closing again on a tooth's face as a lever lifts its follower);
+/// and one more (GitHub #10): a lossy mesh under a drag at a reversal (a
 /// self-locking mesh whose driven body carries a drag, driven through the reversal of its
 /// torque).
 const CAPABILITIES: [&str; 21] = [
@@ -29721,55 +29718,54 @@ const CAPABILITIES: [&str; 21] = [
     "a handover between faces of bodies that move apart",
 ];
 
-/// The cases that wait for a capability the model does not have (rung
-/// 1.11.0; `CONTRIBUTING.md`, "Adding a capability"): (the case, the
-/// capability in [`CAPABILITIES`]' words, or (1.11.0) several of them
+/// The cases that wait for a capability the model does not have (1.11.0;
+/// `CONTRIBUTING.md`, "Adding a capability"): (the case, the
+/// capability in [`CAPABILITIES`]' words, or several of them
 /// joined by " and " for a case that waits for each, the proposed field or
 /// kind the reader's refusal must name).  Each is written in
 /// its capability's proposed fields, and the reader refuses it by name
 /// today: `every_ladder_case_holds` runs no tier on a `RED` case, derives
 /// it on its raw `scene.json` (every value and tolerance finite, printed
 /// with got = NaN) and holds that `involve run` exits 65 with a message
-/// naming the third column ([`red_check`]: the refusal's path ends in it), or (1.11.0) that a
+/// naming the third column ([`red_check`]: the refusal's path ends in it), or that a
 /// case whose scene runs today fails its `read` naming the third column, an output the run does
-/// not write yet (the joint reactions' `reaction_force`), or (1.21.0, the
-/// owner's ruling (a) of 1.21.0: a fix's case is red first, by its own
-/// number) that a case whose scene runs and reads misses the quantity the
+/// not write yet (the joint reactions' `reaction_force`), or (since 1.21.0, a fix's case being
+/// red first, by its own number) that a case whose scene runs and reads misses the quantity the
 /// third column names, its value printed; a case on the list that
 /// runs and reads its answer fails, so a case leaves `RED` in the commit that turns it green.
 /// `files.rs`'s examples page and asset, `fixtures.rs`'s ladder walk and
 /// `tools/pack_examples.sh` read this list
 /// (one row a line, three string literals) and skip its cases; the energy
 /// walk leaves them out and says so.  The cases outlive a release:
-/// goal-v1.11.0's catalogue waits here for the batches that add each
-/// capability (1.10.0's `REFUSED`, red within its own batch, is gone, its
+/// 1.11.0's catalogue waits here for the releases that add each
+/// capability (1.10.0's `REFUSED`, a list red within its own release, is gone, its
 /// pattern not used again).
 // 1.7.1's RED (a case that ran and failed a row) emptied at 1.9.0; 1.11.0: three columns, the
-// coupling's four (1.12.0: renamed coupling_*, and three more, seven; 1.12.0 took three off,
-// 1.12.0 the last four, so the coupling waits for nothing); 1.11.0: the closed loop's five (1.13.0 took them off: four with the rows, the crank-slider,
+// coupling's four (1.12.0 renamed them coupling_* and added three, seven, then took three off and
+// then the last four, so the coupling waits for nothing); 1.11.0: the closed loop's five (1.13.0 took them off: four with the rows, the crank-slider,
 // which waited beside the joint reactions' output row on tendon.npz's pin_force, with the
 // column); 1.11.0: the screw joint's two (refused
-// naming the kind, `screw`) and the torsion spring's two (1.14.0: the screw's two renamed
-// screw_lift and screw_lock, and the torsion spring's swing added, naming `.joint`; 1.14.0
-// took the screw's two off, 1.14.0 the torsion spring's three); 1.11.0: contact between patches' five,
+// naming the kind, `screw`) and the torsion spring's two (1.14.0 renamed the screw's two
+// screw_lift and screw_lock and added the torsion spring's swing, naming `.joint`, then
+// took the screw's two off, and then the torsion spring's three); 1.11.0: contact between patches' five,
 // the snap-fit's capability two of CAPABILITIES joined by " and " (it waits for both; the reader
 // refuses the first it meets, `scenario` before `tendons`; 1.15.0 renamed the five contact_* and
 // split the lever's in two, six, and the snap-fit, its beam now 1.14.0's joint spring, waits for
-// contact alone: `the_snap_fit_waits_for_its_contacts_alone`; 1.15.0 ran the contacts' normal
+// contact alone: `the_snap_fit_waits_for_its_contacts_alone`; then 1.15.0 ran the contacts' normal
 // row, took the pin's slot off and put its journal on as a case of its own, each of the six
-// refused at its contact's `.mu` until the contacts' friction; 1.15.0 ran the friction rows and
+// refused at its contact's `.mu` until the contacts' friction; then it ran the friction rows and
 // took the six off, with `the_snap_fit_waits_for_its_contacts_alone`, which held the snap-fit's
 // row to contact alone while it waited); 1.11.0: a law between two coordinates'
-// four (refused naming tendons.laws; 1.16.0 rewrote them in goal-v1.16.0's fields and added
-// law_wedge, five: the reader refused laws until 1.16.0, the model refuses them until 1.16.0) and the belt's two
+// four (refused naming tendons.laws; 1.16.0 rewrote them in the fields it gave a law and added
+// law_wedge, five: the reader refused laws until 1.16.0 read them, the model until 1.16.0 stepped them) and the belt's two
 // (naming the cable's .closed); 1.11.0:
 // joint reactions' chain (it runs; its read fails naming reaction_force) and pin (naming .pin; 1.17.0: .pin.mu), a joint of more than
 // one axis' two (refused naming the kinds, `ball` and `free`) and a force law's two (naming
-// tendons.forces); 1.17.0: joint reactions' chained pendulum (naming the pin's `pin_radius`: the reader's refusal until 1.17.0, the model's since)
-// and world-joint bodies (it runs; its read fails naming reaction_force); 1.17.0 wrote the
-// reactions and took the chain's and the world-joint bodies' off; 1.17.0 ran a joint's mu on its
+// tendons.forces); 1.17.0: joint reactions' chained pendulum (naming the pin's `pin_radius`: the reader's refusal until it read the field, the model's after)
+// and world-joint bodies (it runs; its read fails naming reaction_force); then 1.17.0 wrote the
+// reactions and took the chain's and the world-joint bodies' off, and then ran a joint's mu on its
 // reaction and took the pin's and the chained pendulum's off; 1.18.0: the belt's third,
-// the tensioner (naming the cable's .closed, as the two); 1.18.0 stepped a closed cord and took
+// the tensioner (naming the cable's .closed, as the two); then 1.18.0 stepped a closed cord and took
 // the belt's three off; 1.20.0: the force law's third, the bumper (naming
 // tendons.forces, as the two).  Not formatted by rustfmt: the list's
 // readers (`files.rs`, `fixtures.rs`, `docs_mechanisms.rs` and `tools/pack_examples.sh`; until
@@ -29777,39 +29773,39 @@ const CAPABILITIES: [&str; 21] = [
 // (the snap-fit's) over four
 #[rustfmt::skip]
 const RED: &[(&str, &str, &str)] = &[
-    // the law's five left (1.16.0; 1.16.0 ran the frictionless law and took cam_lift and
-    // ratchet_hold off, and law_wedge's mu = 0 quantity as law_wedge_smooth; 1.16.0 wrote the
+    // the law's five left (1.16.0: it ran the frictionless law and took cam_lift and
+    // ratchet_hold off, and law_wedge's mu = 0 quantity as law_wedge_smooth; then it wrote the
     // law's gap and its spells, and took cam_liftoff and ratchet_clicks off, and ran the law's
-    // friction row and took law_wedge off).  The belt's three left at 1.18.0 (1.18.0: the
+    // friction row and took law_wedge off).  The belt's three left at 1.18.0 (the
     // step solves a closed cord).  The ball's was first, a refused case, which
     // `a_wrong_red_row_fails_by_name` reads there (the force law's first now).  1.19.0: the reader reads the
     // ball, the universal, a drive's `on` and the tendon mode's free body, and `Model::new`
     // refuses each at its kind by its value (each refusal quoted at its case); the conical
     // pendulum is refused by the reader still, at its ball's joint `damping` (a field 1.11.0
-    // proposed, which 1.19.0's pass line does not name), until 1.19.0 read it (the owner's
-    // ruling 1 of 2026-12-07) and stepped the ball: the pendulum left.  1.20.0: the
-    // force law's two rewritten into goal-v1.20.0's fields and the bumper's added, the three
-    // refused naming tendons.forces until the reader reads them; 1.20.0: the reader reads them
+    // proposed, left out of the fields 1.19.0's reader first took), until 1.19.0 read it too
+    // and stepped the ball: the pendulum left.  1.20.0: the
+    // force law's two rewritten into the fields 1.20.0 gave it and the bumper's added, the three
+    // refused naming tendons.forces until the reader reads them; then the reader reads them
     // and `Model::new` refuses each at tendons.forces (`expected no force law: ...`) until the step
-    // has its law; 1.20.0: the step has the magnet's and the damper's, magnet_latch and
+    // has its law; then the step has the magnet's and the damper's, magnet_latch and
     // damper_terminal left, and `Model::new` refuses the bumper at tendons.forces (`expected no
-    // bumper: ...`) until 1.20.0; 1.20.0: the step has the bumper's law and bumper_settle
+    // bumper: ...`) until the step has the bumper's law too, and bumper_settle
     // left, the list empty for the first time (its readers take an empty list: each reads the
     // rows between this line and the closing one, and finds none).  1.21.0: issue
-    // 0003's escapement, the first case of the owner's ruling (a): it runs (exit 0) and its read
+    // 0003's escapement, the first fix red by its own number: it runs (exit 0) and its read
     // holds, and the quantity the third column names is out of its tolerance (the wheel ends at
-    // -pi, -6 P, against -3 P = -pi/2), until the batch's item 3 holds the strike.  1.21.0:
-    // the step halves a step that carries the wheel past one crest with the follower below it,
+    // -pi, -6 P, against -3 P = -pi/2), until the step holds the strike.  Then 1.21.0's
+    // step halves a step that carries the wheel past one crest with the follower below it,
     // struck off its own line (`Solver::law_passed`), and the wheel ends at -3 P; the case left,
     // the list empty again.  1.21.1: four of 1.21.0's issue reports, each red by its
     // own number as the escapement was (each runs, exit 0, reads, and misses the quantity the
-    // third column names), until the batch's items 2 to 5 hold them.  1.21.1: the given
+    // third column names), until 1.21.1's fixes hold them: the given
     // coordinate's friction is booked (its row the slip at the given rate's sign), and drive_drag
-    // left.  1.21.1: a catch step books the mesh's slip at the load it passes, the catch's
-    // impulse left in the balance (`Solver::loss_booking`), and coupling_catch_loss left.  Rung
-    // 1.21.1: a closed cord's wrap that slid is rezoned after the step (`Solver::rezone`), its marker
-    // held in its place on the arc and the material it moved remapped, and belt_hold_slip left.
-    // 1.21.1: a joint's friction row whose rate a loop's rows fix takes the slip at that
+    // left; a catch step books the mesh's slip at the load it passes, the catch's
+    // impulse left in the balance (`Solver::loss_booking`), and coupling_catch_loss left; a
+    // closed cord's wrap that slid is rezoned after the step (`Solver::rezone`), its marker
+    // held in its place on the arc and the material it moved remapped, and belt_hold_slip left;
+    // a joint's friction row whose rate a loop's rows fix takes the slip at that
     // rate's sign, never a stick that repeats the loop's rows (`Solver::loop_determined`), and
     // fourbar_drag left, the list empty again (its readers take an empty list, as at 1.20.0).
     // 1.23.1: #27's pair (triage 0031), each red by its own number (each ran, exit
@@ -29817,21 +29813,21 @@ const RED: &[(&str, &str, &str)] = &[
     // left in the commit whose world slide and thread read the contact's push
     // (`Solver::contact_push`), the list empty again.  1.27.0: #33's gear (triage
     // 0038), held red by its miss (exit 0, its law's events after its first close not none).
-    // 1.27.0: a closed law's follower's stuck tangent is kept before its leader's, a contact's
+    // Then a closed law's follower's stuck tangent is kept before its leader's, a contact's
     // tangent at its bound judged after its peer is clamped there, and a law row in a cycle of
     // stuck rows holds its gap; the gear closes once and stays closed, at the exhibit's 5.0 s, and
     // it left
-    // 1.27.0, attempt 3: #32's pawl (triage 0037), held red by its stop (exit 1, the stop
-    // naming the law row of the third column's law: [`red_check_at`]'s arm of 1.27.0).  Rung
-    // 1.27.0: a law's rows with friction on the heavier of its two coordinates' masses, it ran at
+    // 1.27.0: #32's pawl (triage 0037), held red by its stop (exit 1, the stop
+    // naming the law row of the third column's law: [`red_check_at`]'s arm for a stop).  Then
+    // a law's rows took their friction on the heavier of its two coordinates' masses; it ran at
     // its own step and was held red by its stop at half its step on the law friction row of the
-    // same law (1.27.0's `RED_HALVED` arm).  1.27.0: a law's friction row at a catch past its
+    // same law (the `RED_HALVED` arm).  Then a law's friction row at a catch past its
     // jam takes its stick branch where the slip is inconsistent, the pawl runs at h and h / 2,
-    // and it left (with the arm, which held it alone); 1.27.0's arm is reached through a scene
+    // and it left (with the arm, which held it alone); the stop's arm is reached through a scene
     // written in `a_wrong_red_row_fails_by_name`
     // 1.27.0: #10's worm turntable (triage 0014), re-cut from its full scene, held
     // red by its stop (exit 1, the stop naming the coupling loss row of the third column's
-    // coupling: [`RED_STOPS`]); the fix was not landed (the rung's record), the page says what the
+    // coupling: [`RED_STOPS`]); the fix was not landed, and the page says what the
     // run does (`docs/model.md`, "A self-locking mesh driven past its hold")
     ("coupling_lossy_drag_reversal", "a lossy mesh under a drag at a reversal", "worm"),
     // 1.27.0: #29's full scene re-cut with its trap on its hinge (triage 0033),
@@ -29842,7 +29838,7 @@ const RED: &[(&str, &str, &str)] = &[
 
 /// The row a [`RED`] case held by its stop names (1.27.0): the case, and the stop line's
 /// words before the third column's quoted name, `{row} of {element}`.  A case red by its stop that
-/// is not listed is a law's, `the law row of law` (1.27.0's arm).
+/// is not listed is a law's, `the law row of law` (the arm 1.27.0 added first).
 /// 1.27.0's `contact_handover_hinged` was held so by `the momentum row of body` "Can"
 /// until its fix took it off.
 const RED_STOPS: &[(&str, &str)] = &[(
@@ -29869,8 +29865,8 @@ fn the_energy_balance_holds_on_every_ladder_case() {
 }
 
 /// The method's loss on the spring's five cases (1.6.0): the
-/// integrator decision's input (the 1.6.0 batch left the integrator alone;
-/// its loss on springs decides whether the next batch changes it).
+/// integrator decision's input (1.6.0 left the integrator alone; its loss on
+/// springs decides whether a later release changes it).
 ///
 /// Backward Euler's loss is the record's `balance` (the module's doc, "The
 /// energy bound": never negative, in no account), B(h) = C h + D h^2 + B0.
@@ -30070,12 +30066,12 @@ fn the_energy_balance_holds_on_every_golden_run() {
 }
 
 /// The findings ([`ENERGY_FINDINGS`]), held to the bound at every frame:
-/// fails until each is answered (by the solver, the booking, or the owner's
-/// ruling on an accepted contributor), when it leaves the list.  `T1/faults`
+/// fails until each is answered (by the solver, the booking, or a decision
+/// that accepts the contributor), when it leaves the list.  `T1/faults`
 /// passes it as it fails nothing: its finding is that it holds by a
 /// cancellation ([`START_PUSH`]), which no bound can see.
 #[test]
-#[ignore = "the energy tier's findings (C.4b, C.4c), each with its reason in ENERGY_FINDINGS"]
+#[ignore = "the energy tier's findings (since 1.4.0), each with its reason in ENERGY_FINDINGS"]
 fn energy_findings_hold() {
     let scenes: Vec<(String, PathBuf, Vec<String>)> = docs_scenes()
         .into_iter()
@@ -30090,18 +30086,18 @@ fn energy_findings_hold() {
     walk("findings", &scenes, true);
 }
 
-/// The catch term's probe (1.4.0's verifier's fault 1): `L5/cycle_h0.5ms`,
+/// The catch term's probe (1.4.0): `L5/cycle_h0.5ms`,
 /// whose carriage rattles on its stops (63 engagements at h / 2), walked,
 /// then its record altered so that from the second engagement on each run's
-/// balance carries one catch more, as 1.4.0's term counted a catch: the
+/// balance carries one catch more, as 1.4.0's first term counted a catch: the
 /// mechanism's kinetic and elastic energy the frame before plus the frame's
 /// work in.  A step-free loss of that size is what the bound is for.  Under
-/// 1.4.0's term, which summed that at every engagement, the altered run
+/// 1.4.0's first term, which summed that at every engagement, the altered run
 /// still held; under [`catches`] it fails.  A true catch cannot be probed
 /// by doubling it: R's weights let a catch show from minus one to two of
 /// its take, so the bound gives three, and a catch that took twice its
-/// bodies' energy still sits inside it (1.4.0; the 1.4.0 section
-/// of `CHANGELOG.md`, "The catch term bounded").
+/// bodies' energy still sits inside it (the 1.4.0 section of
+/// `CHANGELOG.md`, "The catch term bounded").
 #[test]
 #[expect(
     clippy::many_single_char_names,
@@ -30130,7 +30126,7 @@ fn a_catch_counted_twice_leaves_the_bound() {
         .unwrap();
     let [inn, kin, el] = ["in", "kinetic", "elastic"].map(|k| ecol(&a.run, k));
     let extra = kin[i2 - 1] + el[i2 - 1] + inn[i2] - inn[i2 - 1];
-    // 1.4.0's term on the run as written: every engagement's kinetic and
+    // 1.4.0's first term on the run as written: every engagement's kinetic and
     // elastic the frame before plus the frame's work in, summed
     let old = |x: &Walked| -> Vec<f64> {
         let (f, g) = (x.run.a("stop_force"), x.run.a("stop_gap"));
@@ -30159,7 +30155,7 @@ fn a_catch_counted_twice_leaves_the_bound() {
         }
     }
     let probed = Walk::of(&a, &b);
-    // the altered pair under 1.4.0's term: R against RHO |B(h)| + F + K
+    // the altered pair under 1.4.0's first term: R against RHO |B(h)| + F + K
     let (ba, bb) = (ecol(&a.run, "balance"), ecol(&b.run, "balance"));
     let ((_, fa), (_, fb)) = (scale_and_floor(&a.run), scale_and_floor(&b.run));
     let old_worst = (0..a.run.t.len().min(b.run.t.len()))
@@ -30169,13 +30165,13 @@ fn a_catch_counted_twice_leaves_the_bound() {
         })
         .fold(0.0, f64::max);
     println!(
-        "{name}: the second engagement at {} s, a catch as C.4b counted it {extra:e} J; \
-         the bound's worst share as written {:.3e}, altered {:.3e}, altered under C.4b's term {old_worst:.3e}",
+        "{name}: the second engagement at {} s, a catch as 1.4.0 first counted it {extra:e} J; \
+         the bound's worst share as written {:.3e}, altered {:.3e}, altered under 1.4.0's first term {old_worst:.3e}",
         times[1], held.bound.worst, probed.bound.worst
     );
     assert!(
         within(old_worst, 1.0),
-        "under C.4b's term the altered run held (the fault the probe shows): {old_worst}"
+        "under 1.4.0's first term the altered run held (the fault the probe shows): {old_worst}"
     );
     assert!(
         !within(probed.bound.worst, 1.0),
@@ -30184,8 +30180,8 @@ fn a_catch_counted_twice_leaves_the_bound() {
     );
 }
 
-/// The damped catch at h, h / 2 and h / 4 (1.6.0, goal-v1.6.0's item 1;
-/// 1.4.0's finding, held `#[ignore]`d until this rung): the case as
+/// The damped catch at h, h / 2 and h / 4 (1.6.0, the first of the harness's
+/// needs it met; 1.4.0's finding, held `#[ignore]`d until then): the case as
 /// committed, its cord damped 2 ms, run to its end at each step with no
 /// step halved.  Before 1.6.0 it ran at 1e-4 s and failed at 2e-4, 8e-5,
 /// 5e-5, 4e-5 and 2.5e-5: at 5e-5 s the step where the anchor's slack
@@ -30198,7 +30194,7 @@ fn a_catch_counted_twice_leaves_the_bound() {
 /// 25 degrees across its slide and its 2 ms damper moves the bound 16 N per
 /// m/s, which Newton's direction did not see (the solver's `Eval::dnf` and
 /// its unit test `a_slipping_slides_friction_row_carries_its_bounds_derivative`).
-/// The measured runs at this rung: 3000, 6000 and 12000 steps, 0 halved
+/// The measured runs at 1.6.0: 3000, 6000 and 12000 steps, 0 halved
 /// (4568, 8650 and 16739 Newton iterations; at h 5817 before the fix).
 #[test]
 fn a_damped_catch_over_a_rough_via_onto_a_rough_slide_runs_at_h_and_its_halves() {
@@ -30225,7 +30221,7 @@ fn a_damped_catch_over_a_rough_via_onto_a_rough_slide_runs_at_h_and_its_halves()
     }
 }
 
-/// 1.7.2's guard on issue 0001's crawl (1.7.2): `handover_corner`'s
+/// 1.7.2's guard on issue 0001's crawl: `handover_corner`'s
 /// handover, where every clock step's first solve fails at h and fails the
 /// same way at each halving, may cost at most `solver.halvings` halvings for
 /// each clock step that failed at h, one path down the step's halving tree,
@@ -30299,8 +30295,8 @@ fn handover_corners_crawl_halves_each_failed_clock_step_at_most_solver_halvings_
     );
 }
 
-/// 1.26.0's red case (1.26.0's item 2, part 1; the trace is the rung's
-/// record, `1.26.0-cascade.md`): [`CapstanShortSpan`] run at its step h, the
+/// 1.26.0's red case (the halving cascade's root cause, traced in 1.26.0 on
+/// issue 0001's minimal scene): [`CapstanShortSpan`] run at its step h, the
 /// halvings it takes held to the count its derivation gives, none.  The
 /// derivation, from the scene's numbers (nothing is a literal): the capstan's
 /// node row resolves no finer than rho = e `EA` (1 + beta / h) / `L0` ulp(s)
@@ -30377,8 +30373,8 @@ fn a_capstan_into_a_short_span_slips_with_no_step_halved() {
     );
 }
 
-/// `docs/model.md`'s "The step" quotes [`CapstanShortSpan`]'s figures (rung
-/// 1.26.0: the pass line's item, 1.26.0's verifier's note 2): the capstan's
+/// `docs/model.md`'s "The step" quotes [`CapstanShortSpan`]'s figures
+/// (1.26.0): the capstan's
 /// turns, its factor e, the span's rest length, the cord's `EA`, the span's
 /// own resolution `EA / L0 ulp(s)` and the node row's rho, each computed
 /// here from the scene by [`CapstanShortSpan::floor`] (the derivation the
@@ -30592,19 +30588,19 @@ fn is_red(name: &str) -> bool {
 
 /// One [`RED`] row held (1.11.0), or why not: the case is a case of
 /// [`CASES`] (so a folder: `every_ladder_case_holds` holds the two equal),
-/// its capability one of [`CAPABILITIES`] and not "none" (or, 1.11.0,
-/// several, joined by " and ", none twice); its `derive` on
+/// its capability one of [`CAPABILITIES`] and not "none" (or several,
+/// joined by " and ", none twice); its `derive` on
 /// its raw `scene.json` (as JSON: the reader refuses the scene, so nothing
 /// else reads it) gives at least one quantity, every value and tolerance
 /// finite and every tolerance above zero, returned as rows with got = NaN
 /// for the table; and `involve run` on the scene with the case's flags
 /// exits 65 (the reader's refusal, `docs/cli.md`'s exit statuses) with a
 /// message whose named path (the first line's, before ": expected") ends
-/// in `field`.  Or (1.11.0's question 1 ruled (a)) `field` is an
-/// output the run does not write yet: the scene runs (exit 0) and the
+/// in `field`.  Or (1.11.0, for a case whose scene runs, as the joint reactions'
+/// chain's) `field` is an output the run does not write yet: the scene runs (exit 0) and the
 /// case's `read`, on that run, fails with "trajectory.npz has no {field}"
-/// ([`Out::array`]), whole.  Or (1.21.0, the owner's ruling (a): a fix
-/// enters red as a capability does) the scene runs (exit 0), the case's
+/// ([`Out::array`]), whole.  Or (1.21.0: a fix enters red as a capability
+/// does, by its own number) the scene runs (exit 0), the case's
 /// `read` holds, and `field` names one of its derived quantities (a part of
 /// exactly one quantity's words) whose value is outside its tolerance: the
 /// rows are returned with what the run gave, and the miss printed.  A run
@@ -30616,7 +30612,7 @@ fn is_red(name: &str) -> bool {
 /// `field` (`the law row of law "{field}"`): the rows returned with got = NaN, as a refusal's;
 /// a stop on any other row fails, and a run that goes through is read as above.  Not moved: the
 /// motion refuses a field it does not know ([`moved`]), and a proposal is
-/// such a field; the rung that turns a case green holds it moved through
+/// such a field; the commit that turns a case green holds it moved through
 /// its tier.
 fn red_check(row: (&'static str, &str, &str)) -> Result<Vec<Row>, String> {
     let name = row.0;
@@ -30626,8 +30622,8 @@ fn red_check(row: (&'static str, &str, &str)) -> Result<Vec<Row>, String> {
     red_check_at(row, &folder(name).join("scene.json"), &flags(name))
 }
 
-/// [`red_check`] on the scene at `scene_path`, run with `flags` (rung
-/// 1.21.0): the case's own folder's for a `RED` row, or a scene written in a
+/// [`red_check`] on the scene at `scene_path`, run with `flags`
+/// (1.21.0): the case's own folder's for a `RED` row, or a scene written in a
 /// test, so `a_wrong_red_row_fails_by_name` reaches a refusal that names
 /// another field whether or not a ladder case is refused today.
 fn red_check_at(
@@ -30644,11 +30640,11 @@ fn red_check_at(
 }
 
 /// [`red_check_at`] with the row an exit 1's stop line must name, `stop_row` (1.27.0): `the
-/// law row of law` (1.27.0's arm, a case red by its stop) or another row's words (1.27.0's
-/// half-step arm, `the law friction row of law`, which 1.27.0 retired with the one case it
-/// held and 1.27.0 holds again in `a_wrong_red_row_fails_by_name`, the pawl's stop at one
-/// Newton iteration having moved to it; 1.27.0's `the coupling loss row of coupling`,
-/// [`RED_STOPS`]), each `{stop_row} "{field}"`, the stop's own words.
+/// law row of law` (the arm for a case red by its stop) or another row's words (the half-step
+/// arm, `the law friction row of law`, retired with the one case it held and held again in
+/// `a_wrong_red_row_fails_by_name`, the pawl's stop at one Newton iteration having moved to
+/// it; `the coupling loss row of coupling`, [`RED_STOPS`]), each `{stop_row} "{field}"`, the
+/// stop's own words.
 fn red_check_stop(
     (name, capability, field): (&'static str, &str, &str),
     scene_path: &Path,
@@ -30702,7 +30698,7 @@ fn red_check_stop(
         .args(flags)
         .output()
         .expect("the binary runs");
-    // (1.11.0's question 1 ruled (a)) a run that exits 0 is read back before its folder
+    // (1.11.0) a run that exits 0 is read back before its folder
     // goes: a third column that is an output the run lacks is held by the case's read failing
     // naming it; (1.21.0) a read that holds gives the values the third column's quantity is
     // held out of its tolerance by
@@ -30711,15 +30707,14 @@ fn red_check_stop(
     // The refusal starts with the scene's path, which holds `ladders`,
     // `scene` and the case's own name: the field is looked for in what
     // follows the path, so a third column that is part of the path cannot
-    // pass whatever the refusal names (1.11.0, attempt 1's verify, note 3).
+    // pass whatever the refusal names (1.11.0).
     let said = String::from_utf8_lossy(&o.stderr);
     let named = said.replace(&scene_path.display().to_string(), "");
     let first = said.lines().next().unwrap_or("");
     // What the refusal names is the field's path, the first line's last `: `-separated part
     // before ": expected" (`tendons.pins`, `bodies[1](Nut).lead`); the rest of the message
     // echoes the refused value, whose keys (`body_a`, `ratio`) are not what it names, so the
-    // third column must end that path, not merely appear in the message (1.11.0: 1.11.0's verify,
-    // minor note 1).
+    // third column must end that path, not merely appear in the message (1.11.0).
     let path_named = named
         .lines()
         .next()
@@ -30730,8 +30725,9 @@ fn red_check_stop(
     // is the kind, so a third column passes there as the found value ending a path that ends in
     // `.kind`, and only so: `kind` itself would pass any kind's refusal (1.11.0, the screw
     // joint; the later `ball` and `free` cases the same).
-    // The finding ends before the adjustment 1.25.0 appends (`; adjust: ...`, the owner's
-    // Q8), which names kinds of its own (`set `kind` to one of ...`).
+    // The finding ends before the adjustment 1.25.0 appends after it (`; adjust: ...`, the
+    // `path: expected X; found Y` before it unchanged), which names kinds of its own
+    // (`set `kind` to one of ...`).
     let finding = first.split_once("; adjust: ").map_or(first, |(f, _)| f);
     let refusal_names = |field: &str| {
         if path_named
@@ -30761,14 +30757,14 @@ fn red_check_stop(
         (Some(0), Some(Err(why))) => Err(format!(
             "{name}: involve run exits 0 and its read fails, but not naming {awaited:?}: {why}"
         )),
-        // (1.21.0's verify minor note 2) no arm for (Some(0), None): `read` is Some
+        // (1.21.0) no arm for (Some(0), None): `read` is Some
         // exactly when the run exits 0, so a run that exits 0 is one of the three arms above
         (Some(0), Some(Ok(got))) => red_miss(name, capability, field, derived, &got),
         (Some(65), _) if refusal_names(field) => {
             println!("red run: {name}: exit 65: {first}");
             Ok(red_table_rows(name, capability, derived))
         }
-        // (1.27.0's item 1) a fix's case red by its stop: the run exits 1 (the run
+        // (1.27.0) a fix's case red by its stop: the run exits 1 (the run
         // stopped, `docs/cli.md`'s exit statuses) and its stop line names the law row of the third
         // column's law, as GitHub #32's pawl stops on `ratchet`'s; a stop on another row, or one
         // that names no row, is no red of this row's, and a run that goes through reads (above)
@@ -30786,7 +30782,7 @@ fn red_check_stop(
     }
 }
 
-/// A [`RED`] case that runs and reads (1.21.0, the owner's ruling (a)):
+/// A [`RED`] case that runs and reads (1.21.0):
 /// held when `field` is a part of exactly one derived quantity's words and
 /// that quantity's value is outside its tolerance (printed, with how far),
 /// the rows returned with what the run gave; else why not, every message
@@ -30821,7 +30817,7 @@ fn red_miss(
         ));
     };
     let (e, g) = (&derived[k], got[k]);
-    // (1.21.0's verify note 3) a read that broke and gave NaN is no miss: `NaN <= tol`
+    // (1.21.0) a read that broke and gave NaN is no miss: `NaN <= tol`
     // is false, so it would have held the case red, printed as missing by NaN
     if !g.is_finite() {
         return Err(format!(
@@ -30890,19 +30886,18 @@ fn red_read(case: &dyn Case, scene: &Path, out: &Path) -> Result<Vec<f64>, Strin
     })
 }
 
-/// A law's profile is its table's (1.16.0 on 1.16.0-derive's section 5; rung
-/// 1.11.0 held its Hermite's): on every law of the ladder's scenes, each piece
-/// passes through its two rows; a linear table's piece is its chord (f''
-/// and f''' zero); a spline's end moments are zero (natural), its f' and
-/// f'' agree across each interior knot (the two pieces' polynomials there),
-/// and a scan of f'' at 10^4 points a piece finds no -f'' above
-/// [`Law::most_negative_moment`]'s, which is attained at its knot: f'' is
-/// linear on each piece, so `cam_liftoff`'s w* is the profile's, not a
-/// grid's.
+/// A law's profile is its table's (1.16.0; 1.11.0 had held its Hermite's): on
+/// every law of the ladder's scenes, each piece passes through its two rows;
+/// a linear table's piece is its chord (f'' and f''' zero); a spline's end
+/// moments are zero (natural), its f' and f'' agree across each interior knot
+/// (the two pieces' polynomials there), and a scan of f'' at 10^4 points a
+/// piece finds no -f'' above [`Law::most_negative_moment`]'s, which is
+/// attained at its knot: f'' is linear on each piece, so `cam_liftoff`'s w*
+/// is the profile's, not a grid's.
 #[test]
 #[expect(
     clippy::many_single_char_names,
-    reason = "the derivation's symbols, named as in Z.0-derive's sections 5 and 6"
+    reason = "the derivation's symbols, named as the spline's derivation names them"
 )]
 fn a_law_s_profile_is_its_table_s_spline() {
     let (mut seen, mut splines) = (0, 0);
@@ -30996,7 +30991,7 @@ fn a_law_s_profile_is_its_table_s_spline() {
     assert_eq!(
         (seen, splines),
         (8, 3),
-        "the eight laws of the six cases, three of them splines (rung Z.3: law_wedge_smooth's \
+        "the eight laws of the six cases, three of them splines (1.16.0: law_wedge_smooth's \
          incline the eighth)"
     );
 }
@@ -31008,7 +31003,7 @@ fn a_law_s_profile_is_its_table_s_spline() {
 /// zero), as the Static and Convergence tiers hold it of a moved run once
 /// the case runs.  `moved` is pure, so this held while the cases were on
 /// [`RED`] and no run was made: a derivation that read world x and z (1.11.0's
-/// did) failed here, by case and quantity, before the green rung met it.
+/// did) failed here, by case and quantity, before the commit that ran them met it.
 /// Since 1.13.0 none is on `RED` (asserted), and the cases walked are
 /// every case whose scene has a pin or a slot (read from the scenes, so a
 /// loop case added later is walked too; five at 1.13.0, asserted not fewer).
@@ -31016,7 +31011,7 @@ fn a_law_s_profile_is_its_table_s_spline() {
 fn the_loop_cases_derive_the_same_moved() {
     assert!(
         !RED.iter().any(|r| r.1 == "the closed loop"),
-        "rung W.3 took the closed loop's cases off RED: {RED:?}"
+        "1.13.0 took the closed loop's cases off RED: {RED:?}"
     );
     let loops: Vec<&str> = CASES
         .iter()
@@ -31071,8 +31066,8 @@ fn the_loop_cases_derive_the_same_moved() {
 /// [`moved`] leaves them as it leaves the stops; a derivation that read a
 /// world axis for a body one, or asserted a geometric zero exactly, fails
 /// here by case and quantity.  1.15.0 read the cases from `RED` while they
-/// waited; 1.15.0 ran them all, so they are the cases named `contact_*`
-/// (seven since 1.15.0's journal, asserted not fewer).
+/// waited, then ran them all, so they are the cases named `contact_*`
+/// (seven since the pin's journal joined in 1.15.0, asserted not fewer).
 #[test]
 fn the_contact_cases_derive_the_same_moved() {
     let cases: Vec<&str> = CASES
@@ -31122,7 +31117,7 @@ fn the_contact_cases_derive_the_same_moved() {
 /// no tier runs them moved yet; a derivation that read a world axis for a
 /// body one (the wraps' axes, the carriage's slide, its load) fails here by
 /// case and quantity before the belt runs.  Every `belt_*` folder's case
-/// (asserted: 1.18.0's three and, 1.21.1, issue 0007's
+/// (asserted: 1.18.0's three and, since 1.21.1, issue 0007's
 /// `belt_hold_slip`, the count read from the folders).
 #[test]
 fn the_belt_cases_derive_the_same_moved() {
@@ -31181,23 +31176,21 @@ fn the_belt_cases_derive_the_same_moved() {
 /// whose derive gives nothing (an invariance case), a case that runs (a
 /// live case: the run exits 0), and a name that is no case; a field
 /// that is only in the scene's path (the case's own name), which the
-/// refusal does not name; (1.11.0) a key of the refused array's echo,
-/// `body_a`, which the message shows but does not name; and (1.11.0)
-/// for a refused kind, another kind, `pitch` (1.14.0; 1.11.0's `lead`: on the
-/// joint's entry, not read before the kind is refused) and the bare `.kind`; and (1.11.0) a
-/// capability of several whose parts are not each one of [`CAPABILITIES`]
-/// but "none", or name one twice; and (1.11.0) the belt's `.closed` on a
-/// law's case, which its refusal (`tendons.laws`) does not name; and (rung
-/// 1.11.0) on the chain, whose run exits 0 and whose read fails naming
-/// `reaction_force`, another array and a part of the name, and on the
-/// ball's and the free part's cases each other's kind; and (1.19.0) the
-/// gimbal's kind, `universal`, which its refusal (at its first field,
-/// `point`) did not name, and on the dropped part another kind; and (rung
-/// 1.19.0) the gimbal's `point`, which the reader reads now (its refusal
-/// names its kind), and the conical pendulum's kind, `ball`, which its
-/// refusal (at its joint's `damping`) did not name; and (1.19.0) every
-/// row of the pendulum, which runs; and (1.21.0, the owner's ruling (a))
-/// on a case that runs, reads and misses (`escapement_strike`), a third
+/// refusal does not name; a key of the refused array's echo, `body_a`,
+/// which the message shows but does not name; for a refused kind, another
+/// kind, `pitch` (1.14.0; 1.11.0's `lead`: on the joint's entry, not read
+/// before the kind is refused) and the bare `.kind`; a capability of several
+/// whose parts are not each one of [`CAPABILITIES`] but "none", or name one
+/// twice; the belt's `.closed` on a law's case, which its refusal
+/// (`tendons.laws`) does not name; on the chain, whose run exits 0 and whose
+/// read fails naming `reaction_force`, another array and a part of the name,
+/// and on the ball's and the free part's cases each other's kind; and
+/// (1.19.0) the gimbal's kind, `universal`, which its refusal (at its first
+/// field, `point`) did not name, and on the dropped part another kind; then
+/// the gimbal's `point`, which the reader reads now (its refusal names its
+/// kind), and the conical pendulum's kind, `ball`, which its refusal (at its
+/// joint's `damping`) did not name; then every row of the pendulum, which
+/// runs; and (1.21.0) on a case that runs, reads and misses (`escapement_strike`), a third
 /// column naming a quantity within its tolerance, naming none and naming
 /// two, and on a live case one naming a quantity it reads; and the "not 65
 /// naming" branch reached through a scene written here, a case's with a
@@ -31205,25 +31198,26 @@ fn the_belt_cases_derive_the_same_moved() {
 /// the row's (the row naming it holds, so the branch is not reached by
 /// another refusal); and (1.27.0) on a case red by its miss (`law_gear_steady`, a live
 /// case since 1.27.0) a quantity it meets, and on a case red by its stop (`law_pawl_recatch`) a law its stop does
-/// not name and a part of the one it does (1.27.0: the pawl runs, so through its scene
+/// not name and a part of the one it does (the pawl runs now, so through its scene
 /// written with one Newton iteration a step, which stops on its law's row).
 #[test]
 #[expect(
     clippy::too_many_lines,
-    reason = "one table of wrong rows, each with the comment that says why it is wrong (rung AC.1 added two, AC.2 one, AE.1 four and the written scene's pair)"
+    reason = "one table of wrong rows, each with the comment that says why it is wrong (1.19.0 added three, 1.21.0 four and the written scene's pair)"
 )]
 fn a_wrong_red_row_fails_by_name() {
     // (1.20.0) RED emptied: the rows that took RED's first case take the last case to leave
-    // it, bumper_settle, which runs.  1.21.0: a RED case may run and miss (the owner's ruling
-    // (a)), so a row of a case that runs fails where its run exits 0 and its read holds, and the
-    // third column names none of its quantities (or names one the run meets): each such message
-    // holds "runs (exit 0)", which the rows of bumper_settle and of the other live cases below
-    // expect.  No ladder case is refused today (escapement_strike, on RED again, runs), so
-    // `red_check`'s "not 65 naming" branch is reached through the scene written at the end, which
-    // does not depend on RED, and stays reached when RED empties again.  1.21.0: the step holds
-    // the strike and escapement_strike left RED, which is empty again; its rows below run it as a
-    // live case (each fails at `red_miss`, as a row of a case that runs), and the outcome a RED
-    // case that runs and misses holds is reached by `red_miss` itself, given issue 0003's miss
+    // it, bumper_settle, which runs.  1.21.0: a RED case may run and miss (a fix's case red
+    // first, by its own number), so a row of a case that runs fails where its run exits 0 and
+    // its read holds, and the third column names none of its quantities (or names one the run
+    // meets): each such message holds "runs (exit 0)", which the rows of bumper_settle and of
+    // the other live cases below expect.  No ladder case is refused today (escapement_strike, on
+    // RED again, runs), so `red_check`'s "not 65 naming" branch is reached through the scene
+    // written at the end, which does not depend on RED, and stays reached when RED empties
+    // again.  Later in 1.21.0 the step holds the strike and escapement_strike left RED, which is
+    // empty again; its rows below run it as a live case (each fails at `red_miss`, as a row of a
+    // case that runs), and the outcome a RED case that runs and misses holds is reached by
+    // `red_miss` itself, given issue 0003's miss
     let red = "bumper_settle";
     assert!(
         RED.iter().all(|(n, ..)| *n != red),
@@ -31239,10 +31233,10 @@ fn a_wrong_red_row_fails_by_name() {
         "no capability's words hold \" and \", RED's joiner: {CAPABILITIES:?}"
     );
     let wrong: [((&'static str, &str, &str), &str); 34] = [
-        // (1.12.0) the coupling's cases left RED, so its first case was the closed loop's; (rung
-        // 1.13.0) the closed loop's left RED or wait for an output (RED's rows awaiting an output sit
-        // with the joint reactions'), so it is the screw joint's, whose refusal names the kind:
-        // the coupling's section is a field it does not name
+        // (1.12.0) the coupling's cases left RED, so its first case was the closed loop's;
+        // (1.13.0) the closed loop's left RED or wait for an output (RED's rows awaiting an
+        // output sit with the joint reactions'), so it is the screw joint's, whose refusal names
+        // the kind: the coupling's section is a field it does not name
         ((red, "the coupling", "tendons.couplings"), "runs (exit 0)"),
         // the case's own name was in the refusal's path, not in what it named (a refused case's
         // row); since 1.20.0 bumper_settle runs, and the row fails as a row of a case that
@@ -31252,16 +31246,16 @@ fn a_wrong_red_row_fails_by_name() {
         // same since 1.20.0: a row of a case that runs, naming none of its quantities
         ((red, "the coupling", "body_a"), "runs (exit 0)"),
         // (1.11.0) a refused kind is named by its value: another kind, the key the thread's
-        // lead sits under (1.14.0: goal-v1.14.0's `pitch`, on the body), and the bare
+        // lead sits under (1.14.0's `pitch`, on the body), and the bare
         // `kind` are not what the refusal names.  1.14.0 took the screw's cases off RED, so
         // the rows were the ball's, refused by its kind's value ("ball") with the kinds the
         // reader takes listed in its words; 1.19.0 moved them to the gimbal, refused by
         // `Model::new` at its kind's value ("universal") with the kinds the step takes listed in
         // its words (the ball's refusal is its joint's `damping` now): another kind there, the
-        // screw (which runs) and the bare `kind` are not what it names.  1.19.0 steps the
+        // screw (which runs) and the bare `kind` are not what it names.  Then 1.19.0 steps the
         // universal (the gimbal runs), so the rows were the conical pendulum's, refused at its
-        // joint's `damping`: no kind is what it names.  1.19.0's second attempt reads that
-        // field and steps the ball, so no RED case is refused at a kind any more: the rows
+        // joint's `damping`: no kind is what it names.  Then 1.19.0 reads that field and steps
+        // the ball, so no RED case is refused at a kind any more: the rows
         // stay, each failing as a row of a case that runs
         (
             ("conical_pendulum", "a joint of more than one axis", "hinge"),
@@ -31302,8 +31296,8 @@ fn a_wrong_red_row_fails_by_name() {
             "is not one of",
         ),
         // (1.11.0) a law's refusal did not name the belt's field (1.16.0: on the wedge's,
-        // refused at its .mu); (1.16.0) the wedge runs, its friction the row it waited for; and
-        // cam_lift runs; ratchet_clicks runs, its read the law_gap it waited for
+        // refused at its .mu); later in 1.16.0 the wedge runs, its friction the row it waited
+        // for; and cam_lift runs; ratchet_clicks runs, its read the law_gap it waited for
         (
             ("law_wedge", "a law between two coordinates", ".mu"),
             "runs (exit 0)",
@@ -31339,9 +31333,9 @@ fn a_wrong_red_row_fails_by_name() {
             ("free_drop", "a joint of more than one axis", "ball"),
             "runs (exit 0)",
         ),
-        // (1.19.0) the gimbal was refused at its universal's first field, before its kind; rung
-        // 1.19.0 reads the field, and its refusal names the kind: the field is not what it names;
-        // nor is the dropped part's another kind; nor (1.19.0) the conical pendulum's kind,
+        // (1.19.0) the gimbal was refused at its universal's first field, before its kind; then
+        // the reader reads the field, and its refusal names the kind: the field is not what it
+        // names; nor is the dropped part's another kind; nor the conical pendulum's kind,
         // its refusal being its joint's `damping`'s
         (
             ("gimbal", "a joint of more than one axis", "point"),
@@ -31367,11 +31361,11 @@ fn a_wrong_red_row_fails_by_name() {
             ("no_such_case", "the coupling", "tendons.couplings"),
             "no case of CASES",
         ),
-        // (1.21.0, the owner's ruling (a)) a case that runs, reads and misses: the third
+        // (1.21.0) a case that runs, reads and misses: the third
         // column names the quantity it misses, once.  `law_past` names its count of law_past
         // events, which issue 0003's run meets (0: the miss is silent), so it is not what the
         // case waits for; a column naming no quantity is not one, nor one naming two (`the wheel`
-        // is in both its quantities' words).  1.21.0: the step holds the strike, so the
+        // is in both its quantities' words).  Later in 1.21.0 the step holds the strike, so the
         // quantity it waited for is met too, and a row naming it is one to take off
         ((strike, strike_cap, "law_past"), "within its tolerance"),
         (
@@ -31397,8 +31391,8 @@ fn a_wrong_red_row_fails_by_name() {
             "within its tolerance",
         ),
         // (1.27.0) a case red by its miss (#33's gear): its run's end is met, so a row naming it
-        // is one to take off.  1.27.0: the gear holds and left RED, so the row fails as a live
-        // case's naming a quantity it meets
+        // is one to take off.  Later in 1.27.0 the gear holds and left RED, so the row fails as
+        // a live case's naming a quantity it meets
         (
             (
                 "law_gear_steady",
@@ -31409,8 +31403,8 @@ fn a_wrong_red_row_fails_by_name() {
         ),
         // (1.27.0) a case red by its stop (#32's pawl, exit 1 on the law row of `ratchet`):
         // the stop names that law's row, not the contact's beside it, nor a part of the law's
-        // name (the stop line quotes it whole).  1.27.0: the pawl was held at half its step,
-        // the same two rows failing there by name.  1.27.0: the pawl runs at h and h / 2 and
+        // name (the stop line quotes it whole).  Then the pawl was held at half its step, the
+        // same two rows failing there by name.  Then the pawl runs at h and h / 2 and
         // left RED, so the two rows fail as a live case's; the stop's arm is reached through the
         // scene written below
         (
@@ -31452,15 +31446,15 @@ fn a_wrong_red_row_fails_by_name() {
             "{row:?} fails, but not saying {says:?}: {e}"
         );
     }
-    // (1.27.0) 1.27.0's arm, a case red by its stop, reached without RED: the pawl's scene
+    // (1.27.0) the arm for a case red by its stop, reached without RED: the pawl's scene
     // with one Newton iteration a step (`newton_max` 1, written here) stops on a row of
     // `ratchet`, so the row naming that law holds, and a row naming the contact beside it, a
-    // part of the law's name, or another row of the law's name (`red_check_stop`'s, 1.27.0's: the
-    // stop's row read and not the law's name alone) fails by name.  1.27.0: the stop was the
-    // law row of `ratchet` at 0.709 s, at its float floor (0.00404 times it) and refused, the
-    // shape 1.27.0 lets off (a law's engaged rows among the coarse gap rows); the run now stops at
-    // 1.1195 s on the law friction row of `ratchet` (1.8e15 times its floor, as at newton_tol
-    // 1e-7, 1e-6 and 1e-5), so the arm is held at that row's words, 1.27.0's half-step arm's
+    // part of the law's name, or another row of the law's name (`red_check_stop`'s: the stop's
+    // row read and not the law's name alone) fails by name.  The stop was at first the law row
+    // of `ratchet` at 0.709 s, at its float floor (0.00404 times it) and refused, the shape a
+    // later step of 1.27.0 lets off (a law's engaged rows among the coarse gap rows); the run now
+    // stops at 1.1195 s on the law friction row of `ratchet` (1.8e15 times its floor, as at
+    // newton_tol 1e-7, 1e-6 and 1e-5), so the arm is held at that row's words, the half-step arm's
     let pawl = ("law_pawl_recatch", "a pawl re-catching a tooth", "ratchet");
     let row = "the law friction row of law";
     let root = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "ladders-red-pawl-row");
@@ -31572,8 +31566,8 @@ fn a_wrong_red_row_fails_by_name() {
     );
 }
 
-/// 1.19.0 (the owner's ruling 2 of 2026-12-07): the conical
-/// pendulum's chord lags at its scene's step, held to the digits
+/// The conical pendulum's chord lags at its scene's step (1.19.0, which made the case a
+/// Convergence one, its error at its step bounded by that lag times a margin), held to the digits
 /// [`ConicalPendulum`]'s doc quotes them with, and its tolerances their
 /// [`CONE_LAG_MARGIN`] multiples, so a scene edited or the derivation
 /// changed cannot leave the doc's numbers stale.
@@ -31592,15 +31586,15 @@ fn the_conical_pendulums_chord_lag_is_its_doc_s() {
     assert!((d[1].tol - CONE_LAG_MARGIN * dw).abs() <= 0.0);
 }
 
-/// 1.19.0's numbers for goal-v1.19.0's three cases (1.19.0), held: each
-/// case's derive on its committed scene gives the numbers its doc quotes
-/// from 1.19.0-derive's section 8 (printed there by a script on the scenes'
-/// fields), so a scene edited or a derivation changed cannot leave a doc's
-/// number stale.  Each number is compared to the digits it is quoted with.
+/// The numbers of 1.19.0's three multi-axis cases, held: each case's derive
+/// on its committed scene gives the numbers its doc quotes (1.19.0's, each
+/// printed by a script from the scenes' fields), so a scene edited or a
+/// derivation changed cannot leave a doc's number stale.  Each number is
+/// compared to the digits it is quoted with.
 #[test]
 fn the_multi_axis_cases_derive_ac0_s_numbers() {
     let scene = |name: &str| read_json(&folder(name).join("scene.json"));
-    // the conical pendulum (1.19.0's section 8.1)
+    // the conical pendulum
     let cone = Cone::of(&scene("conical_pendulum"));
     let th = cone.angle();
     let left = (-cone.settling() * cone.duration).exp();
@@ -31613,7 +31607,7 @@ fn the_multi_axis_cases_derive_ac0_s_numbers() {
     assert!((left - 1.05e-13).abs() <= 5e-16, "left {left:e}");
     let d = ConicalPendulum.derive(&scene("conical_pendulum"), 5e-4);
     assert!((d[0].value - th).abs() <= 0.0, "the derive's cone angle");
-    // the gimbal (1.19.0's section 8.2): (t, along n_o, along n_i, across, w)
+    // the gimbal: (t, along n_o, along n_i, across, w)
     let table = [
         (
             0.5,
@@ -31670,7 +31664,7 @@ fn the_multi_axis_cases_derive_ac0_s_numbers() {
         }
     }
     // the hinges' gimbal derives the same table from its own scene (the universal's answer is
-    // the two hinges' in series, 1.19.0's section 8.2)
+    // the two hinges' in series)
     let ga = GimbalAngles.derive(&scene("gimbal_angles"), 5e-4);
     assert_eq!(ga.len(), g.len(), "the two gimbals read the same times");
     for (a, b) in ga.iter().zip(&g) {
@@ -31681,7 +31675,7 @@ fn the_multi_axis_cases_derive_ac0_s_numbers() {
             b.quantity
         );
     }
-    // the dropped part (1.19.0's section 8.3 on its own scene's numbers)
+    // the dropped part (on its own scene's numbers)
     let dp = scene("dropped_part");
     let drop = Drop::of(&dp);
     let x = drop.peak();
@@ -31802,8 +31796,8 @@ impl SelfLock {
 /// GitHub #10, triage 0014): a self-locking mesh whose motor drives it the way its load pulls
 /// stops at its loss row's corner where the motor's torque reaches [`self_lock_bound`]'s, and
 /// never before it.  `coupling_lossy_drag_reversal` (on [`RED`]) at its drag of 0.003 N m and at
-/// a third of it, and with no friction on the table at all (attempt 2, the verifier's defect 1:
-/// the drag is one term of the bound, not the cause) at ten times its slug and at an efficiency
+/// a third of it, and with no friction on the table at all (the drag is one term of the bound,
+/// not the cause) at ten times its slug and at an efficiency
 /// of 0.2, each stops within one step of the halving's floor (and the stop line's six decimals)
 /// of its bound, on the coupling loss row of `worm` at its friction's corner; with no friction at
 /// a slug of 0.05 kg it slips past its bound and stops at the corner of a later catch, after it.
