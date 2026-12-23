@@ -147,18 +147,18 @@ describe("buildTree", () => {
     const REF_FACTOR = 3;
     const runs: RunListing[] = [];
     for (let i = 0; i < 5000; i++) {
-      const p = i % 3 === 0 ? `sweep${i % 7}/batch${i % 50}/case${i}/trajectory.npz` : i % 3 === 1 ? `c/${i % 40}/r${i}.isim` : `s/${i % 9}/s${i}.json`;
+      const p = i % 3 === 0 ? `sweep${i % 7}/set${i % 50}/case${i}/trajectory.npz` : i % 3 === 1 ? `c/${i % 40}/r${i}.isim` : `s/${i % 9}/s${i}.json`;
       runs.push(entry(i % 2, p));
     }
     buildTree(["/a", "/b"], runs); // warm the JIT
-    // The bound is wall time on a shared host (1.2.0's record, the owner's ruling
-    // of 2026-11-13 on timing limits): the build is timed as the least of
+    // The bound is wall time on a shared host (a rule for timing limits set
+    // in 1.2.0): the build is timed as the least of
     // three, against the greater of 50 ms and a few times a reference
     // measured in the same run - the same paths split and sorted, O(n log n)
     // work of the same order as the build - so a loaded host scales the
     // bound with itself and a quadratic build still fails by a wide margin.
-    // The reference is timed as the build is (rung M.4a; M.3's verifier,
-    // fault 4): warmed once, then the least of three.  Timed once and cold
+    // The reference is timed as the build is (1.2.0):
+    // warmed once, then the least of three.  Timed once and cold
     // it read high under load (49 ms against the build's 67 ms, a bound of
     // 147 ms), so the bound rose further than the host's load explained.
     const paths = runs.map((r) => r.path);
@@ -183,7 +183,7 @@ describe("buildTree", () => {
     expect(ms).toBeLessThan(bound);
     // the rows of a fully open tree, and a filter over it, are as quick:
     // under the same 50 ms, timed as the least of three after a warm-up
-    // (rung M.4a: one cold measure was the other wall-clock read here)
+    // (1.2.0: one cold measure was the other wall-clock read here)
     visibleRows(t, () => true);
     filterTree(t, "case4");
     let rowsMs = Infinity;
