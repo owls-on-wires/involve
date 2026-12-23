@@ -1,11 +1,10 @@
-//! `involve limits [--json]` (1.2.0; work-list item 7, the
-//! owner's of 2026-11-13): the binary's constants, so that an agent or a
+//! `involve limits [--json]` (1.2.0): the binary's constants, so that an agent or a
 //! scene builder reads them instead of guessing.  As text, a section a
 //! line each; with `--json`, one document (`docs/limits.md` names every
 //! key and its unit).
 //!
 //! Derived, never transcribed: every value below is the constant the code
-//! enforces (but the `scale` section's, what the release measured: rung
+//! enforces (but the `scale` section's, what the release measured:
 //! 1.26.0), named where it is defined (`involve_viewer::config::URL_MAX`,
 //! `involve_scene::validate::LIMITS`, ...), never a number written again
 //! here.  [`TABLE`] is the one table the command and its tests read; the
@@ -37,8 +36,8 @@ pub const DOCUMENT_VERSION: i64 = 1;
 
 /// What `docs/limits.md` writes in a scene bound's Fields cell when the bound
 /// holds no field of the format (its `fields` is empty): the particle solver's
-/// bounds, whose fields left the format at 2.0.0 and whose keys stay printed
-/// (2.0.0).
+/// bounds, whose fields left the format at 2.0.0 and whose keys stay
+/// printed.
 pub const UNFIELDED: &str = "bounds no field since 2.0.0; kept for readers of `involve limits`";
 
 /// One constant's value, as the document writes it.
@@ -179,10 +178,10 @@ const FORMATS: &[Constant] = &[
         "scene_written",
         Value::Int(involve_scene::FORMAT_VERSION),
         "",
-        // 1.7.0 and 1.24.0 named here the least version the writer chose for a scene's fields
-        // (a spring's, a colour's, a twist's ... the strict setting's); 2.0.0 (2.0.0's item
-        // 2) made the writer write one version, whatever the scene holds, and the old writer's
-        // choice is `involve_scene::legacy::version`'s
+        // from 1.7.0 to 1.24.0 this named the least version the writer chose for a scene's
+        // fields (a spring's, a colour's, a twist's ... the strict setting's); 2.0.0 made the
+        // writer write one version, whatever the scene holds, and the old writer's choice is
+        // `involve_scene::legacy::version`'s
         "the version `Scene::to_json` (the scene crate's writer) writes every scene as, whatever \
          it holds and whichever version it was read as (since 2.0.0: one version; \
          the old writer chose the least version that held a scene's fields, and `involve \
@@ -265,7 +264,7 @@ const MESH: &[Constant] = &[
         "the most a scene's meshes may take together (facet_bytes a facet), the engine's hard cap, with no flag and separate from run.max_memory_default (the frames'): past it involve run, involve check and involve pack refuse the scene before reading a mesh (2), naming the total, and involve guides a mesh it is given alone; involve export reads no mesh; the viewer's server.mesh_cache is another bound, on the decimated display meshes it keeps, which it evicts past it and never refuses for",
         "crates/scene/src/stl.rs: MESHES_MOST",
     ),
-    // 1.26.0 (1.26.0's item 5): the start checks' peak beside the cap, and the address
+    // 1.26.0: the start checks' peak beside the cap, and the address
     // space a facet is reckoned at against `ulimit -v`
     c(
         "facet_bytes_checks",
@@ -457,7 +456,7 @@ const SOLVER: &[Constant] = &[
         "a stop's gap below minus this is `joint_past_stop`, a contact's is `contact_past`, and a law's (in its body_b coordinate's unit, m or rad) is `law_past`",
         "crates/geom/src/consts.rs: STOP_PAST",
     ),
-    // 1.24.0 (1.24.0, the ruling's item 3): the fallback's creep bound, a key as every
+    // 1.24.0: the fallback's creep bound, a key as every
     // constant of consts.rs is
     c(
         "soft_creep",
@@ -571,7 +570,7 @@ const SOLVER: &[Constant] = &[
         "a coupling given by pitch radii has its sign from the scene's pose, which must fit the radii within this share of them (two hinges' axes parallel at a centre distance of the radii's sum or their difference, a rack's axis across the pinion's with its pitch line r_a from the pinion's axis); otherwise the run refuses the coupling (65)",
         "crates/geom/src/consts.rs: MESH_FIT",
     ),
-    // 1.18.0 (1.18.0; attempt 1's gate): the belt's parallel wraps, a key as every
+    // 1.18.0: the belt's parallel wraps, a key as every
     // constant of consts.rs is
     c(
         "belt_parallel",
@@ -823,7 +822,7 @@ const DESIGN: &[Constant] = &[
         "the most sub-steps between two poses (past it, a note says so)",
         "crates/design/src/stroke.rs: MAX_SUBSTEPS",
     ),
-    // 1.7.0 (the owner's ruling on attempt 5's question 4): the spring class's two sizes
+    // 1.7.0: the spring class's two sizes
     // rules, keys as every other public constant of the design check
     c(
         "spring_end_coils",
@@ -842,7 +841,7 @@ const DESIGN: &[Constant] = &[
          warned: the coil has no bore)",
         "crates/design/src/springs.rs: WIRE_SHARE",
     ),
-    // 1.17.0 (1.17.0; the owner's ruling 3 (a)): the pin's WARN share
+    // 1.17.0: the pin's WARN share of its limit, `break_load / safety_factor`
     c(
         "pin_load_share",
         Value::Float(involve_design::pin_loads::PIN_LOAD_SHARE),
@@ -1278,7 +1277,7 @@ const EXPORT: &[Constant] = &[
     ),
 ];
 
-// The scale ladder's laws (1.26.0, its item 1): what this
+// The scale ladder's laws (1.26.0): what this
 // release measured, not a bound it enforces.  Four synthetic families
 // (`involve_testkit::scalegen`: N pendulums linked in series by cords, N
 // cords over one drum, N contacts on one face, a mesh of N facets under
@@ -1292,13 +1291,13 @@ const EXPORT: &[Constant] = &[
 // that moves one fails until the constant is moved with it.
 
 /// The peak heap the scale ladder's largest sizes stay under (bytes):
-/// the batch's decision, 4e9 B of DHAT's t-gmax, so the stress test runs
+/// chosen in 1.26.0, 4e9 B of DHAT's t-gmax, so the stress test runs
 /// on a CI runner.  A whole number of bytes, so the page prints it as
-/// every other byte count (1.26.0's verifier's note on its first attempt's
-/// `4000000000.0`); the tests take their `f64` from it.
+/// every other byte count (not `4000000000.0`, as a float once printed);
+/// the tests take their `f64` from it.
 pub const SCALE_HEAP_UNDER: u64 = 4_000_000_000;
 /// The share of [`SCALE_HEAP_UNDER`] a family's largest size keeps clear
-/// of it (the owner's ruling on 1.26.0's record: a size within 3 % of the
+/// of it (decided in 1.26.0: a size within 3 % of the
 /// cap, the drum's 2496 at 1.1 % under, gives way to the next measured
 /// below, so a re-measurement on another host stays under).
 pub const SCALE_MARGIN: f64 = 0.03;
@@ -1317,7 +1316,7 @@ pub const SCALE_CHAIN_LARGEST: usize = 5632;
 pub const SCALE_CHAIN_HEAP: u64 = 3_647_507_442;
 /// The chain's instructions a step grow as N to this power.
 pub const SCALE_CHAIN_STEP: f64 = 2.275;
-// 2.0.0 (attempt 4): 1.967 until then.  The stress rows of at4gb.csv
+// 2.0.0: 1.967 until then.  The stress rows of at4gb.csv
 // were re-measured on version 19's reader, which holds a scene in fewer
 // bytes (chain 5632: 1.8e-3 less); the rows beside them (4096, 6144) are
 // 1.25.0's, so the fit near the largest size is over two readers, and
@@ -1712,7 +1711,7 @@ fn value_text(v: Value) -> String {
     match v {
         Value::Int(i) => i.to_string(),
         // the shortest decimal that reads back, as the JSON writes it (1e-12, not
-        // 9.9999999999999998e-13: 1.2.0's verifier's fault 4)
+        // 9.9999999999999998e-13; 1.2.0)
         Value::Float(x) => involve_scene::json::py_float_repr(x),
         Value::Ints(xs) => xs
             .iter()
@@ -1744,7 +1743,7 @@ pub fn text() -> String {
     for (name, l) in LIMITS {
         let _ = writeln!(t, "  {name:<14} {}", l.expected());
     }
-    // the key column as wide as the longest key (1.2.0's verifier's fault 4: 26 was one short of
+    // the key column as wide as the longest key (1.2.0: a fixed 26 was one short of
     // `scene_written_without_tendons`)
     let kw = TABLE
         .iter()
@@ -1812,7 +1811,7 @@ pub fn reference() -> String {
     );
     for (name, l) in LIMITS {
         let f = fields_of(name);
-        // (2.0.0: the particle solver's bounds lost their fields with the format's 2.0.0;
+        // (the particle solver's bounds lost their fields with the format's 2.0.0;
         // their keys stay printed, `tests/limits_keys.txt`, so the page says why a row is here
         // with no field rather than point at a scene-format row that does not exist)
         let fields = if f.is_empty() {

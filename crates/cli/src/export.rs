@@ -1,7 +1,7 @@
 //! `involve export RUN [--table NAME] [--columns a,b] [--frames F..T] -o
-//! x.csv` (1.22.0, release 1.22.0's item 2: a number out of a run
-//! without NumPy): one table of a run's outputs, or named columns of it,
-//! as the viewer's CSV, from an `.isim` or a run folder alike.
+//! x.csv` (1.22.0: a number out of a run without NumPy): one table of a
+//! run's outputs, or named columns of it, as the viewer's CSV, from an
+//! `.isim` or a run folder alike.
 //!
 //! **The names.**  The tables and their columns are the claims notation's
 //! (`docs/building-scenes.md`'s claims, `ARRAY[NAME]`), read by
@@ -170,7 +170,7 @@ impl Run {
 pub type Table = (Vec<usize>, Vec<f64>);
 
 /// A run's outputs as the claims notation names them (moved here from
-/// `crates/involve/tests/docs_examples.rs` at 1.22.0, so the docs'
+/// `crates/involve/tests/docs_examples.rs` in 1.22.0, so the docs'
 /// claims and `involve export` read one resolver): every table of both
 /// files by name (its shape, its f64 elements), and the column names their
 /// metas give; `alias`, a second name for a table's columns (1.19.0:
@@ -191,8 +191,8 @@ pub struct Outputs {
 
 /// The arrays a body of more than one coordinate shares with every body,
 /// a column a coordinate, named by `meta.coords` (`Gimbal:a`) beside
-/// `meta.dofs`, which repeats the body's name once a coordinate (rung
-/// 1.19.0's layout; 1.19.0, the gimbal's claims).
+/// `meta.dofs`, which repeats the body's name once a coordinate (1.19.0's
+/// layout, for the gimbal's claims).
 const COORD_ARRAYS: [&str; 3] = ["q", "v", "drive"];
 
 /// `tendon.npz`'s arrays and the meta list that names their columns.
@@ -386,8 +386,8 @@ fn xyz(list: &[String]) -> Vec<String> {
 
 /// A body's tilt (rad) from its orientation quaternion (x, y, z, w): the
 /// angle between its frame's z axis and the world's, `2 asin(sqrt(x^2 +
-/// y^2))`, since the z axis' z component is `1 - 2 (x^2 + y^2)` (rung
-/// 1.19.0: the gimbal's level camera).
+/// y^2))`, since the z axis' z component is `1 - 2 (x^2 + y^2)`
+/// (1.19.0: the gimbal's level camera).
 #[must_use]
 pub fn tilt_of(q: &[f64]) -> f64 {
     match q {
@@ -861,7 +861,7 @@ fn scientific(text: &str) -> (String, i64) {
 /// ECMAScript's choice among them: the one closest to `x`, and of two as
 /// close the even one.  Rust's shortest mode (`{:e}`) gives the closest
 /// but breaks that tie upward: 577750129299967.25 is `...967.3` to Rust and
-/// `...967.2` to JavaScript (246 of 200 000 random doubles at 1.22.0,
+/// `...967.2` to JavaScript (246 of 200 000 random doubles in 1.22.0,
 /// each such a tie).  A tie is `x` exactly halfway between two candidates
 /// of the shortest length k: its exact expansion is those k digits and a
 /// 5.  The k + 1 digit rounding finds a candidate tie cheaply; the exact
@@ -1256,7 +1256,7 @@ mod tests {
 
     /// ECMAScript's `Number::toString`, case by case: the exponent's edges
     /// (1e21 the first with one, 1e-7 too, 1e-6 the last without), -0, and
-    /// the empty cell for a value not finite (1.22.0's pass line).
+    /// the empty cell for a value not finite (as 1.22.0 required).
     #[test]
     fn numbers_are_written_as_javascript_writes_them() {
         let cases: [(f64, &str); 20] = [

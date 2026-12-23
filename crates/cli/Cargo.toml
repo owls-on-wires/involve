@@ -1,6 +1,6 @@
 [package]
 name = "involve-cli"
-description = "Involve's command line: run, check, serve, version (Involve, phase R)"
+description = "Involve's command line: the involve binary's commands"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -33,16 +33,16 @@ involve-atomic.workspace = true
 # `termination` adds SIGTERM and SIGHUP to SIGINT.
 ctrlc = { version = "=3.5.2", features = ["termination"] }
 # Runs side by side (`involve run a.json b.json ... --jobs N`, 0.2.0):
-# phase R's crate table names rayon for the sweeps, one run per thread.
+# rayon for the sweeps, one run per thread.
 # Pure Rust; each run stays serial on its thread.
 rayon = "=1.12.0"
-# The GPU probe of `involve version` (phase R's plan, 0.2.0: wgpu is wired in during
-# phase R only as far as a device probe).  Vulkan, Metal and DX12 only: the
+# The GPU probe of `involve version` (0.2.0: wgpu is wired in only as far
+# as a device probe).  Vulkan, Metal and DX12 only: the
 # loaders are opened at run time (dlopen / LoadLibrary), never linked, so a
 # machine without them still runs the binary and the probe reports "none".
 # Not the GL backend: it would add EGL / WGL loading for no adapter the
 # three native ones miss on the four targets.  No shader front end (wgsl):
-# the probe compiles nothing; R.P turns it on.
+# the probe compiles nothing; a mode that computes on the GPU would turn it on.
 # Optional (0.2.0): the `gpu` feature, on by default, off in the static
 # Linux release binaries, which cannot load a Vulkan loader (src/gpu.rs).
 wgpu = { version = "=30.0.1", default-features = false, features = ["std", "parking_lot", "vulkan", "metal", "dx12"], optional = true }

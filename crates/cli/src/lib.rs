@@ -1,17 +1,17 @@
 //! Involve's command line: `involve run`, `check`, `serve` and `version`
-//! (phase R's plan, 0.2.0, "Boundary": the CLI).
+//! (0.2.0), and the commands added since, each with the release that added it.
 //!
 //! ```text
-//! involve run scene.json --out DIR [--duration S] [--no-check]   (0.2.0 - 0.2.0)
+//! involve run scene.json --out DIR [--duration S] [--no-check]   (0.2.0)
 //! involve run a.json b.json ... --out DIR [--jobs N] [...]       (0.2.0: runs side by side)
 //! involve check scene.json [--out DIR]                            (0.2.0)
-//! involve serve [--port P] [--root DIR|FILE ...] [--cache DIR] [--host H] [--decimate-jobs N]   (0.2.0; files: 1.0.0; bounds: 1.0.0)
+//! involve serve [--port P] [--root DIR|FILE ...] [--cache DIR] [--host H] [--decimate-jobs N]   (0.2.0; files and bounds: 1.0.0)
 //! involve version                                                 (0.2.0)
 //! involve pack SCENE_DIR_OR_JSON -o x.iscene|x.isim [--name N]    (1.0.0)
 //! involve unpack x.iscene|x.isim -o DIR                           (1.0.0)
 //! involve view FILE [--port P]                                    (1.0.0)
 //! involve export RUN [--table T] [--columns a,b] [--frames F..T] -o x.csv   (1.22.0)
-//! involve guides MESH.stl [--deflection D] [--kinds K,...] [--json]   (1.25.0: the fitter; 1.25.0: --kinds)
+//! involve guides MESH.stl [--deflection D] [--kinds K,...] [--json]   (1.25.0)
 //! involve run ... [--force] [--max-steps N] [--max-wall S] [--max-memory SIZE]
 //!                 [--dry-run] [-q|--quiet] [--progress]            (1.0.0: runctl)
 //! ```
@@ -19,26 +19,26 @@
 //! Wherever a scene is taken (`run`, `check`), it may be a loose scene file
 //! or a one-file container (`.iscene`, `.isim`: the `involve-container`
 //! crate), read in memory, never extracted.  `involve run x.iscene` writes
-//! `x.isim` beside it, and a loose scene `<name>.isim` in its folder (rung
-//! 1.5.0); `--out y.isim` writes that file, `--out DIR` the four loose files
+//! `x.isim` beside it, and a loose scene `<name>.isim` in its folder
+//! (1.5.0); `--out y.isim` writes that file, `--out DIR` the four loose files
 //! as before.
 //!
 //! The arguments are parsed here by hand: four commands and a handful of
-//! flags do not need a parser crate, and every crate the binary links is one
-//! phase R's table names.
+//! flags do not need a parser crate, and the binary links only the few
+//! crates its `Cargo.toml` names, each with why.
 //!
-//! Exit statuses (1.0.0; `involve --help` lists them): the Python
-//! runner's where it has one (the Python engine's `involve/run.py`: 0 ran,
-//! 1 the run stopped, 2 refused to start), and sysexits.h's for the rest,
+//! Exit statuses (1.0.0; `involve --help` lists them): 0 ran, 1 the run
+//! stopped, 2 refused to start (the statuses scenes and scripts written
+//! before 1.0.0 relied on), and sysexits.h's for the rest,
 //! so a script can tell whose fault a failure is: 64 the command line
 //! (`EX_USAGE`), 65 the input read and not valid (`EX_DATAERR`: a scene, a
 //! container, a mesh), 70 a bug in Involve (`EX_SOFTWARE`: the panic
 //! hook, [`install_panic_hook`]), 74 the system refused to read or write
 //! (`EX_IOERR`: a file not there or not readable, a folder not writable, a
 //! port taken), 69 this CPU cannot run this build (`EX_UNAVAILABLE`: an
-//! x86-64 binary built for x86-64-v3 on a CPU without AVX2 and FMA, rung
-//! 1.0.0, [`cpu`]); and 130 a run ended by a second interrupt (1.0.0,
-//! [`runctl::EXIT_KILLED`]).
+//! x86-64 binary built for x86-64-v3 on a CPU without AVX2 and FMA,
+//! [`cpu`]); and 130 a run ended by a second interrupt
+//! ([`runctl::EXIT_KILLED`]).
 
 use std::io::Write;
 
@@ -63,9 +63,10 @@ pub const COMMIT: &str = env!("INVOLVE_GIT_COMMIT");
 pub const TARGET: &str = env!("INVOLVE_TARGET");
 
 /// Exit status of a run that stopped (the step failed, an interrupt, a
-/// cap: 1.0.0; its frames up to then are written): `involve.run`'s 1.
+/// cap, 1.0.0; its frames up to then are written): 1, as runs exited
+/// before 1.0.0.
 pub const EXIT_STOPPED: i32 = 1;
-/// Exit status of a run refused to start (`involve.run`'s 2): the start
+/// Exit status of a run refused to start (2, as before 1.0.0): the start
 /// checks refused the scene, or its frames would pass `--max-frames` or
 /// `--max-memory` (1.0.0).
 pub const EXIT_REFUSED: i32 = 2;
@@ -303,9 +304,9 @@ fn schema_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 
     }
     match involve_scene::schema::text(involve_geom::consts::ref_fallback_deg()) {
         Ok(text) => {
-            // `main` says why stdout failed, once (attempt 2 of 1.25.0: a
-            // line of the command's own beside it said it twice, where
-            // `involve limits` says it once)
+            // `main` says why stdout failed, once (in 1.25.0 a line of the
+            // command's own beside it said it twice, where `involve limits`
+            // says it once)
             if write!(out, "{text}").and_then(|()| out.flush()).is_err() {
                 return EXIT_IO;
             }
@@ -383,7 +384,7 @@ pub fn install_panic_hook() {
     std::panic::set_hook(Box::new(|info| {
         // the GPU probe's thread: a driver's panic (code Involve does not
         // own) unwinds to the probe's boundary, which reports "none" with
-        // its message; no bug report (the ruling during 1.0.0)
+        // its message; no bug report (decided in 1.0.0)
         if gpu::in_probe() {
             return;
         }
@@ -506,8 +507,8 @@ fn title(scene: &str, tendon: bool) -> String {
     )
 }
 
-/// Each event as `involve.run` prints a refusal's on stderr: the monitor,
-/// the cable and the body, the values.
+/// Each event of a refusal on stderr, in the first engine's form: the
+/// monitor, the cable and the body, the values.
 fn print_events(err: &mut dyn Write, events: &[involve_monitors::Event]) {
     for e in events {
         let _ = writeln!(
@@ -521,7 +522,7 @@ fn print_events(err: &mut dyn Write, events: &[involve_monitors::Event]) {
     }
 }
 
-/// The start checks' warnings (rung V.F's `guide_uncovered`), one line
+/// The start checks' warnings (`guide_uncovered`, 1.0.0), one line
 /// each on stderr, `WARN ` before the event as [`print_events`] prints
 /// one: a warning does not refuse a start and is not written into the
 /// run's files (they are the physics' alone, and bit-equal to the golden
@@ -559,9 +560,9 @@ type Hinted = (
 /// the guide's kind the fitter finds nearest it on its mesh, or that none
 /// is near, and that patch as a guides[] entry named as the guide.  The
 /// event's line, events.csv and summary.md do not move.  `involve pack`
-/// prints it too (its lines are check's); `involve run` does not (the
-/// owner's Q6 (a): the hint is check's, and a run's start is not slowed by
-/// a fit).
+/// prints it too (its lines are check's); `involve run` does not (decided
+/// in 1.25.0: the hint is check's, and a run's start is not slowed by a
+/// fit).
 fn checks_hinted(
     sc: &involve_scene::Scene,
     scene: &str,
@@ -651,13 +652,13 @@ fn design_report(
     })
 }
 
-/// `involve check` on a scene the tendon model cannot be built from (rung
-/// 1.12.0): when the design report refuses (its `coupling` class judges from
+/// `involve check` on a scene the tendon model cannot be built from
+/// (1.12.0): when the design report refuses (its `coupling` class judges from
 /// the scene alone, so a rack not across its pinion, which the model
 /// refuses by name too, is reached here), the whole report is written to
 /// `out` first, as `check` writes it on a scene that builds.  Then, as
 /// `involve run` would (1.1.0's rule: what run refuses, check refuses with
-/// run's words and status; 1.12.0 attempt 1's verifier's defect 1): enforced
+/// run's words and status): enforced
 /// (`--design` or the scene's `design_check`), run's design gate refuses
 /// before the model is built, so check gives `Some(2)`, its refusal's
 /// events.csv and summary.md written into `dir` when given; not enforced,
@@ -794,8 +795,8 @@ fn design_gate(
     Ok(lines)
 }
 
-/// The scene's path as Python prints `sc.path` (as given; None without
-/// one).
+/// The scene's path as given, or `None` without one: the note's form
+/// since the format's first writer.
 fn scene_path(sc: &involve_scene::Scene) -> String {
     sc.path
         .as_ref()
@@ -803,8 +804,7 @@ fn scene_path(sc: &involve_scene::Scene) -> String {
 }
 
 /// `involve run scene.json --out DIR [--duration S] [--no-check]`: the
-/// tendon mode's run into DIR (`python3 -m involve.run`, its dispatch to
-/// `run_tendon`).  The start checks first (`path_invalid`,
+/// tendon mode's run into DIR.  The start checks first (`path_invalid`,
 /// `guides_on_mesh`; `--no-check` skips them): any event and the run
 /// refuses to start, DIR getting events.csv and summary.md naming each
 /// (exit 2).  Then the run, the route monitors checked at every output
@@ -814,13 +814,13 @@ fn scene_path(sc: &involve_scene::Scene) -> String {
 /// not one the tendon mode runs), 74 a file not read or written.
 ///
 /// Several scenes (`involve run a.json b.json ... --out DIR [--jobs N]`,
-/// 0.2.0: phase R's sweeps, "parallelism is across runs") are run
+/// 0.2.0: a sweep's parallelism is across runs) are run
 /// side by side on a pool of N threads (default: one per core), each run
 /// on one thread from start to end, exactly as it runs alone: nothing is
 /// shared between runs but the read-only command line, so each run's files
 /// are the bytes its run alone writes (bar summary.md's measured wall
-/// time), whatever N is and whatever else runs (the rung's bench holds
-/// that, `tools/bench.py --sweep`).  Each run writes into its own folder
+/// time), whatever N is and whatever else runs (`tools/bench.py --sweep`
+/// holds that).  Each run writes into its own folder
 /// under DIR, named [`run_folders`]' way.  What each run prints is printed
 /// after all have finished, in the order the scenes were given, so the
 /// output does not depend on which finished first.  The exit status is the
@@ -1033,8 +1033,8 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
 }
 
 /// `--no-pack`'s usage error when the run would write the `.isim` `f`:
-/// the flag keeps a folder run's `NAME.isim` out of `--out DIR` (rung
-/// 1.22.0), and a run into an `.isim` is nothing but the pack.
+/// the flag keeps a folder run's `NAME.isim` out of `--out DIR`
+/// (1.22.0), and a run into an `.isim` is nothing but the pack.
 fn no_pack_for(f: &std::path::Path) -> String {
     format!(
         "--no-pack is for --out DIR (it leaves the four files alone); this run writes {}",
@@ -1205,8 +1205,8 @@ pub fn target_of(scene: &str, out: Option<&str>) -> Result<Target, String> {
     }
 }
 
-/// The `.isim` a loose scene runs into without `--out` (1.5.0,
-/// goal-v1.5.0 item 1; 1.4.1 refused the run, 64): in the scene file's
+/// The `.isim` a loose scene runs into without `--out` (1.5.0; 1.4.1
+/// refused the run, 64): in the scene file's
 /// folder, named as `involve pack` names the scene when `--name` is not
 /// given ([`involve_container::default_name`]: the file's name without
 /// `.json`, or its folder's for a `scene.json`), so the file's name and
@@ -1251,7 +1251,7 @@ pub fn load_scene(
     let p = std::path::Path::new(scene);
     if involve_container::is_container(p) {
         let c = involve_container::Container::open(p)?;
-        // an input command's scene (2.0.0, decision 9): versions 1 to 18
+        // an input command's scene (2.0.0): versions 1 to 18
         // refused by name, with the remedy `involve migrate`
         let sc = c.input_scene()?;
         return Ok((sc, Some(c), scene.to_string()));
@@ -1271,7 +1271,7 @@ pub fn load_scene(
     // the reader, then Involve's input rules (1.0.0): a NaN, a zero
     // mass or a step of 1e-30 s refused here, by field, not at t = 0; a
     // scene of versions 1 to 18 is refused first, by name, with the remedy
-    // `involve migrate` (2.0.0, decision 9)
+    // `involve migrate` (2.0.0)
     let sc = involve_scene::Scene::load_input(&file)
         .and_then(|s| {
             s.validate().map_err(|e| e.in_file(&file))?;
@@ -1283,8 +1283,8 @@ pub fn load_scene(
 
 /// The notes `check` and `run` print for a scene's top-level keys that the
 /// format does not have and that are within two edits of a field it has
-/// (`involve_scene::format::near_misses`; 1.2.0, the stranger's walk 2: a
-/// misspelled `desgin_check` was kept unread and the run went on with no
+/// (`involve_scene::format::near_misses`; 1.2.0: a misspelled
+/// `desgin_check` was kept unread and the run went on with no
 /// design check and no word of why).  A note only: the scene is read and
 /// run as written, and no output file changes.  `scene` is the path
 /// [`load_scene`] gave, `container` the container it came from.
@@ -1332,7 +1332,7 @@ fn setup_status(e: &involve_tendon::Error) -> i32 {
 /// left there: a run's four files, or a refusal's two; nothing when the
 /// run failed before writing.
 ///
-/// 1.0.0's order: the scene read; its frame count against
+/// The order (set in 1.0.0): the scene read; its frame count against
 /// `--max-frames`; the
 /// meshes' bytes against `mesh.memory_most` (1.26.0, sized from their
 /// files: `meshes_within_cap`); the
@@ -1384,7 +1384,7 @@ fn run_one(
         return EXIT_REFUSED;
     }
     // the address space they and the process need against `ulimit -v`, before any mesh is
-    // read (1.26.0, the owner's Q4 (a)): past the limit an allocation aborts (134)
+    // read (1.26.0): past the limit an allocation aborts (134)
     if let Err(msg) = address_within_limit(&sc, &meshes, !opts.no_check) {
         let _ = writeln!(err, "involve run: {scene}: {msg}");
         return EXIT_REFUSED;
@@ -1517,8 +1517,8 @@ fn frames_within_cap(
 }
 
 /// Refuses a scene whose meshes would take more than
-/// [`involve_scene::stl::MESHES_MOST`] read and indexed (1.26.0,
-/// 1.26.0's item 4; the owner's Q2 (a): a fixed cap, no flag), naming the
+/// [`involve_scene::stl::MESHES_MOST`] read and indexed (1.26.0: a
+/// fixed cap, no flag), naming the
 /// total, the cap, the largest mesh and what to do.  `meshes` is
 /// [`involve_scene::Scene::mesh_bytes`]: sized from the files' headers (an
 /// ASCII STL's text), so a scene past the cap is refused before any of its
@@ -1554,7 +1554,7 @@ pub(crate) fn meshes_within_cap(
 }
 
 /// The meshes' memory, as `--dry-run` prints it and a refusal names it
-/// ("1 mesh", "2 meshes": 1.26.0's verifier's note 4).
+/// ("1 mesh", "2 meshes"; 1.26.0).
 pub(crate) fn meshes_text(meshes: &[involve_scene::MeshSize]) -> String {
     use involve_output::estimate::human;
     let facets = meshes.iter().fold(0u64, |t, m| t.saturating_add(m.facets));
@@ -1576,14 +1576,13 @@ pub(crate) fn meshes_text(meshes: &[involve_scene::MeshSize]) -> String {
 }
 
 /// Refuses a run whose meshes and floor would need more address space than
-/// the process may map (1.26.0's item 5; the owner's Q4 (a)):
+/// the process may map (1.26.0):
 /// [`involve_output::address::need`] against the soft limit `ulimit -v`
 /// sets, read from `/proc/self/limits`.  `checks` is whether the start
 /// checks will be made, whose guide judgment holds more a facet than the
 /// run, and the largest guide's samples beside it.  No limit, or one not
 /// known (not Linux), passes; `--dry-run` says which.  `--no-check` is
-/// offered only where its own need is within the limit (attempt 2's
-/// verifier's note 4).
+/// offered only where its own need is within the limit.
 fn address_within_limit(
     sc: &involve_scene::Scene,
     meshes: &[involve_scene::MeshSize],
@@ -1679,8 +1678,8 @@ fn estimate_text(e: &involve_output::estimate::Estimate, limit: u64) -> String {
 /// memory printed beside what the process holds then; nothing stepped or
 /// written.  0, or 2 when the checks refuse the scene or the run would be
 /// refused for its memory.  The meshes' total (`meshes`, already held
-/// under their cap by `run_one`) is printed beside the frames' (rung
-/// 1.26.0).
+/// under their cap by `run_one`) is printed beside the frames'
+/// (1.26.0).
 fn dry_run(
     sc: &involve_scene::Scene,
     scene: &str,
@@ -1890,15 +1889,15 @@ fn run_into(
         )
     };
     progress.clear(err);
-    // the run's first regularized step (1.24.0's item 2): its event, in time order
+    // the run's first regularized step (1.24.0): its event, in time order
     // among the monitors' (`friction_regularized`); none in a run that took none, so its
     // events.csv is the bytes it always was
     if let Some(ev) = soft_event(&run.solver.soft_log) {
         let at = mon.events.partition_point(|e| e.t <= ev.t);
         mon.events.insert(at, ev);
     }
-    // the run's first step solved on a thread's push of the step before (1.27.0, attempt 5:
-    // the halving floor's last try recorded as the regularized step is, `push_lagged`); none in
+    // the run's first step solved on a thread's push of the step before (1.27.0: the
+    // halving floor's last try recorded as the regularized step is, `push_lagged`); none in
     // a run that took none, so its events.csv is the bytes it always was
     if let Some(ev) = push_lag_event(run.solver.push_lag_first.as_ref()) {
         let at = mon.events.partition_point(|e| e.t <= ev.t);
@@ -1911,21 +1910,21 @@ fn run_into(
     // every file to its .part, fsynced, then all renamed, summary.md last
     // (1.0.0): a kill or a full disk leaves no half file under a final
     // name
-    let mut batch = involve_atomic::Batch::new(&dir);
+    let mut staged = involve_atomic::Batch::new(&dir);
     let mut wall = 0.0;
-    let written = batch
+    let written = staged
         .write_with("trajectory.npz", |w| {
             involve_output::trajectory::write_trajectory(w, &run).map(|_| ())
         })
         .and_then(|()| {
             runctl::pause_in_write();
-            batch.write_with("tendon.npz", |w| {
+            staged.write_with("tendon.npz", |w| {
                 involve_output::tendon::write_tendon(w, &run).map(|_| ())
             })
         })
         .and_then(|()| {
             wall = t0.elapsed().as_secs_f64();
-            batch.write(
+            staged.write(
                 "events.csv",
                 involve_output::events::events_csv(&mon.events).as_bytes(),
             )
@@ -1938,13 +1937,13 @@ fn run_into(
             };
             let mut notes = involve_output::tendon::run_notes(&run, &route, wall);
             notes.extend(design_notes.iter().cloned());
-            batch.write(
+            staged.write(
                 "summary.md",
                 involve_output::events::summary_text(&mon.events, &title(scene, true), &notes)
                     .as_bytes(),
             )
         })
-        .and_then(|()| batch.commit());
+        .and_then(|()| staged.commit());
     runctl::report_peak(err);
     if let Err(e) = written {
         let _ = writeln!(err, "involve run: {e}");
@@ -1975,7 +1974,7 @@ fn run_into(
         );
         return EXIT_STOPPED;
     }
-    // 1.2.0 (the stranger's walk 1): a run whose design check did not
+    // 1.2.0: a run whose design check did not
     // run says so, since a scene the check would refuse runs by default and
     // nothing else on the terminal tells you.  On stdout, before the run's
     // own line, so that line stays the last; no test or digest holds run's
@@ -2004,22 +2003,22 @@ fn run_into(
     } else {
         String::new()
     };
-    // steps the rescue solved (1.7.2; 1.7.1's rescue, and 1.7.2's above the floor), named only when
+    // steps the rescue solved (1.7.1's rescue, and since 1.7.2 above the floor), named only when
     // there were any, so a run that never rescues prints the line it always did
     let rescued = if c.rescued > 0 {
         format!(", {} rescued", c.rescued)
     } else {
         String::new()
     };
-    // steps the regularized fallback solved (1.24.0's item 2), named only when there
+    // steps the regularized fallback solved (1.24.0), named only when there
     // were any, after the rescued, so a run that never needs it prints the line it always did
     let regularized = if c.regularized > 0 {
         format!(", {} regularized", c.regularized)
     } else {
         String::new()
     };
-    // a coplanar patch's steps solved again (1.24.0, the owner's ruling 3 on its second
-    // attempt: shown beside the other fallbacks'), named only when there were any, after the
+    // a coplanar patch's steps solved again (1.24.0: shown beside the other
+    // fallbacks'), named only when there were any, after the
     // regularized, so a run with no patch prints the line it always did
     let patch = if c.patch_releases + c.patch_splits > 0 {
         format!(
@@ -2039,16 +2038,16 @@ fn run_into(
     } else {
         String::new()
     };
-    // steps a screw's thread solved on its contacts' push of the step before (1.27.0,
-    // attempt 3: the halving floor's last try, `Counters::push_lagged`), named only when there
+    // steps a screw's thread solved on its contacts' push of the step before (1.27.0:
+    // the halving floor's last try, `Counters::push_lagged`), named only when there
     // were any, after the border's, so a run without one prints the line it always did
     let lagged = if c.push_lagged > 0 {
         format!(", {} on a thread's push of the step before", c.push_lagged)
     } else {
         String::new()
     };
-    // each count's noun as many as it counts (1.2.0, the stranger's walk 2:
-    // "1 events"); summary.md's own line is an output file and keeps its
+    // each count's noun as many as it counts (1.2.0: not "1 events");
+    // summary.md's own line is an output file and keeps its
     // "event(s)"
     let _ = writeln!(
         out,
@@ -2065,8 +2064,8 @@ fn run_into(
     0
 }
 
-/// The `friction_regularized` event (1.24.0's item 2: "an event marks the first
-/// such step with the row it softened"), None in a run that took no regularized step.  At the
+/// The `friction_regularized` event (1.24.0: it marks the first such step with
+/// the row it softened), None in a run that took no regularized step.  At the
 /// first regularized step's end; its `where` the body the softened row moves; its values the
 /// row's kind (`row`, its words joined by `_`: `friction`, `contact_friction`,
 /// `law_friction`, `coupling_loss`), the value naming its element as that element's own
@@ -2110,13 +2109,13 @@ pub fn soft_event(log: &involve_tendon::solver::SoftLog) -> Option<involve_monit
     })
 }
 
-/// The `push_lagged` event (1.27.0, attempt 5; `docs/model.md`'s screw section): the
+/// The `push_lagged` event (1.27.0; `docs/model.md`'s screw section): the
 /// run's first step that the halving floor's last try solved with a screw's thread reading its
 /// contacts' push of the step before (`involve_tendon::solver::PushLagFirst`), None in a run
 /// that took none.  At that step's end, on the screw's body, its values the contact pushing it
 /// (`contact`), the step (`h`, s, the halving's floor) and how it solved (`how`, `rigid` or
 /// `regularized`); made here, beside [`soft_event`], for the same reason.  The screw and the
-/// contact are `PushLagFirst::pushed`'s (1.27.0, attempt 6): the largest push on a thread,
+/// contact are `PushLagFirst::pushed`'s (1.27.0): the largest push on a thread,
 /// never a contact that carried none; where no contact pushed a screw, the event has no body
 /// and no `contact`.
 #[must_use]
@@ -2130,7 +2129,7 @@ pub fn push_lag_event(
         monitor: "push_lagged".into(),
         cable: None,
         body: f.pushed.as_ref().map(|(body, _)| body.clone()),
-        // the contact left out where none pushed a screw (1.27.0, attempt 6), as
+        // the contact left out where none pushed a screw (1.27.0), as
         // `contact_open` leaves out its normal
         detail: f
             .pushed
@@ -2155,8 +2154,8 @@ pub fn counted(n: usize, noun: &str) -> String {
     }
 }
 
-/// `involve check --json`'s document when the start checks refuse (rung
-/// 1.25.0): the count of events, and each guide off its mesh with
+/// `involve check --json`'s document when the start checks refuse
+/// (1.25.0): the count of events, and each guide off its mesh with
 /// the patch the fitter finds nearest it (`Hint::json`).
 fn refusal_json(events: usize, hints: &[Option<involve_monitors::fit::Hint>]) -> String {
     let list: Vec<String> = hints
@@ -2174,8 +2173,8 @@ fn refusal_json(events: usize, hints: &[Option<involve_monitors::fit::Hint>]) ->
 
 /// `involve check scene.json [--out DIR] [--design] [--json]`: the start
 /// checks (`check.start_checks`: `path_invalid`, then `guides_on_mesh`), as
-/// `involve run` makes them before a start, then the design check (rung
-/// 1.0.0), its findings a table on stdout (`--json`: a JSON document, and the
+/// `involve run` makes them before a start, then the design check
+/// (1.0.0), its findings a table on stdout (`--json`: a JSON document, and the
 /// start checks' line goes to stderr).  Each start-check event is printed on
 /// stderr; with `--out`, a refusal's events.csv and summary.md are written
 /// into DIR as `involve run` leaves them.  The exit status says what
@@ -2190,7 +2189,7 @@ fn refusal_json(events: usize, hints: &[Option<involve_monitors::fit::Hint>]) ->
 #[expect(
     clippy::too_many_lines,
     reason = "one command's flow in its order: the arguments, the scene, the start checks, the \
-              lay's refusals, then the lay (rung AK.11) or the design check"
+              lay's refusals, then the lay (1.25.0) or the design check"
 )]
 fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
@@ -2208,8 +2207,8 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     while let Some(a) = it.next() {
         match a.as_str() {
             // a value that starts with `-` is the next option, not a file or a folder
-            // (1.25.0's verifier's note 2: `--lay-svg --json` wrote a file named
-            // `--json`), refused by name (1.25.0)
+            // (`--lay-svg --json` once wrote a file named `--json`), refused by
+            // name (1.25.0)
             "--out" => match it.next() {
                 Some(d) if d.starts_with('-') => {
                     return usage(err, &format!("--out needs a folder, not the option {d:?}"));
@@ -2246,7 +2245,7 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let Some(scene) = scene else {
         return usage(err, "a scene");
     };
-    // 1.25.0 (attempt 1's verifier's note 2): --lay does not run the design check,
+    // 1.25.0: --lay does not run the design check,
     // so a --design beside it would be dropped without a word; refused by name instead
     if lay && design {
         return usage(
@@ -2295,15 +2294,14 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         }
         Ok(None) => {
             // What `involve run` would refuse before its first step, refused
-            // here with run's own words and status (1.1.0, the viewer
-            // batch: 1.1.0's finding 2, ruled in 1.1.0).  The case seen: a driven
+            // here with run's own words and status (1.1.0).  The case seen: a driven
             // drum with no `inertia`, which the tendon mode takes as zero
             // (not the mesh's, as the particle mode does), so it "moves on
             // its joint with no mass" - check passed it and run refused it
             // (65).  Only a scene the tendon model cannot be built from (its
             // Scene errors, among them since 1.3.0 a body's mass from its
-            // mesh and density, which check passed and run refused: 1.3.0's
-            // item 4): a scene with no `tendons` section is the
+            // mesh and density, which check passed and run refused): a
+            // scene with no `tendons` section is the
             // particle mode's, which check has always judged without one.
             //
             // 1.23.1 (GitHub #24, triage 0028): the lay's own refusals
@@ -2318,7 +2316,7 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                     involve_tendon::Model::new(&sc, None)
                         .and_then(|m| involve_tendon::lay_refusals(&m))
             {
-                // 1.25.0 (attempt 1's verifier's defect 1): under --lay the design
+                // 1.25.0: under --lay the design
                 // check is not run, refused or not, so stdout holds the lay or nothing;
                 // the lay's refusal on stderr with its status
                 if lay {
@@ -2368,16 +2366,16 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     }
 }
 
-/// `involve serve`: the viewer's server (the Python server's `serve.py`) on a
-/// loopback address, over the roots given - folders, or `.isim` / `.iscene`
-/// files, each served alone (1.0.0); a root that is not there is refused
-/// (default: the working directory; the Python server's defaults are this workspace's folders,
-/// which a design-blind binary does not know).  `--cache DIR` keeps the run
+/// `involve serve`: the viewer's server on a loopback address, over the
+/// roots given - folders, or `.isim` / `.iscene` files, each served alone
+/// (1.0.0); a root that is not there is refused (default: the working
+/// directory; the first engine's server defaulted to its workspace's
+/// folders, which a binary does not know).  `--cache DIR` keeps the run
 /// index and decimated meshes on disk across restarts (in memory only
-/// without it).  The port defaults to `INVOLVE_UI_PORT` or 8790, as
-/// serve.py's does.  `--decimate-jobs N` (1 to [`MAX_DECIMATE_JOBS`]) sets
-/// how many meshes are decimated at once (default: half the cores, rung
-/// 1.0.0).  Serves until SIGINT or SIGTERM, then shuts down gracefully
+/// without it).  The port defaults to `INVOLVE_UI_PORT` or 8790, as the
+/// first engine's server did.  `--decimate-jobs N` (1 to
+/// [`MAX_DECIMATE_JOBS`]) sets how many meshes are decimated at once
+/// (default: half the cores, 1.0.0).  Serves until SIGINT or SIGTERM, then shuts down gracefully
 /// ([`serve_until_signalled`]).
 fn serve_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
@@ -2583,7 +2581,7 @@ mod tests {
         )
     }
 
-    /// 1.27.0, attempt 6: the `push_lagged` event names the screw and the contact
+    /// 1.27.0: the `push_lagged` event names the screw and the contact
     /// `PushLagFirst::pushed` names, and where it names none, no body and no `contact`, rather
     /// than a contact that pushed nothing.
     #[test]

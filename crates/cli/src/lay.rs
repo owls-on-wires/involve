@@ -1,4 +1,4 @@
-//! `involve check --lay` (1.25.0, the batch's item 9): the
+//! `involve check --lay` (1.25.0): the
 //! laid scene as text, so an agent, or anyone without a browser, inspects
 //! where the cords go before a run.
 //!
@@ -10,8 +10,8 @@
 //! **Where it comes from.**  Nothing here is computed twice.  The lay is
 //! `involve_tendon::prepare`'s solver, the one `involve run` steps, read
 //! before its first step, which is exactly what a run records as frame 0
-//! (`Prepared::run` pushes `tstate()` before it steps: the owner's Q9 (a),
-//! no static solve).  So the segments' numbers are `tendon.npz`'s
+//! (`Prepared::run` pushes `tstate()` before it steps; decided in 1.25.0:
+//! the lay is frame 0, no static solve).  So the segments' numbers are `tendon.npz`'s
 //! `length`, `rest` and `tension` at frame 0, and the contacts' gaps its
 //! `contact_gap`.  A node's places are its world data from the same
 //! evaluation, by its kind as `involve_geom::route::cable_geometry` lays
@@ -20,7 +20,7 @@
 //! (`involve_viewer::lay::laid`) is that polyline; `crates/involve/tests/
 //! lay.rs` holds both equalities for every docs example with a cord.
 //!
-//! **The springs** (1.27.0's item 9): each point spring
+//! **The springs** (1.27.0): each point spring
 //! (`springs[]` with two ends) and each force law
 //! (`forces[]`: a magnet, a damper, a bumper), in the model's
 //! order, which is `tendon.npz`'s `meta.springs` then `meta.forces`: its two
@@ -51,7 +51,7 @@ use involve_scene::json::{DumpOptions, Json, dumps};
 /// a cord's, a node's, a segment's and a contact's.  The help names
 /// each (a unit test holds it to [`crate::help::CHECK`]).
 /// 1.27.0 added `springs`, `kind` and `bodies` (a spring's), at the end.
-/// 2.0.0 (2.0.0, format 2.0) renamed `cables` to `cords`, the scene's
+/// 2.0.0 (format 2.0) renamed `cables` to `cords`, the scene's
 /// own list, and dropped `tendons` (true for every scene of version 19,
 /// which always has the model's lists).
 pub const KEYS: [&str; 17] = [
@@ -496,8 +496,8 @@ impl Lay {
     /// law (its kind, its two ends' bodies, its length, rest length, `-`
     /// for none, and tension), then its two ends' places; nothing without
     /// one.  The name and body columns are [`SPRING_COLUMN`] wide, or as
-    /// wide as their longest entry (1.27.0's verifier's note 3:
-    /// a 31-character name pushed every later cell of its row out of
+    /// wide as their longest entry (in 1.27.0 a 31-character name
+    /// pushed every later cell of its row out of
     /// line), so every row's cells stand under their headings.
     fn springs_table(&self, s: &mut String) {
         if self.springs.is_empty() {
@@ -581,8 +581,8 @@ const BAND: f64 = 0.12;
 /// and digits run about 0.55 em on average (`DejaVu Sans`, Helvetica), so 0.6
 /// bounds the label's run, and the label is written `textLength` long,
 /// its characters at this advance, so every renderer draws it that long.
-/// Its font is sized so that length fits its own view's width (rung
-/// 1.25.0's verifier's note 1: sized to the whole lay, 5-drum's
+/// Its font is sized so that length fits its own view's width (1.25.0:
+/// sized to the whole lay, 5-drum's
 /// narrow front view's label ran over the side view's and the top's off
 /// the page).
 const GLYPH: f64 = 0.6;
@@ -592,7 +592,7 @@ const GLYPH: f64 = 0.6;
 /// inch, 10 px is 10 * 72 / 96 = 7.5 pt, about the smallest type set to be
 /// read (a footnote's 7-8 pt).  Sized only to its view, 5-drum's side
 /// label was drawn at about 7 px (`each_views_label_fits_its_view`'s
-/// font times the picture's pixels a metre, before this rung) and read
+/// font times the picture's pixels a metre, before 1.26.0) and read
 /// as specks.  A label that would be smaller is
 /// written shorter instead ([`labels`]), never smaller.
 pub const LABEL_FLOOR_PX: f64 = 10.0;
@@ -605,8 +605,8 @@ const POINT_EXTENT: f64 = 0.01;
 /// drawing itself is in metres, its `viewBox`).
 const PIXELS: f64 = 960.0;
 
-/// A float in the picture: Python's repr, the shortest digits that read
-/// back to the same number, as `--lay --json` writes its places.
+/// A float in the picture: the shortest digits that read back to the
+/// same number, as `--lay --json` writes its places.
 fn num(x: f64) -> String {
     involve_scene::json::py_float_repr(x)
 }
@@ -1087,8 +1087,8 @@ mod tests {
     }
 
     /// A long spring name or body widens its column, so every row's
-    /// cells stand under their headings (1.27.0's verifier's
-    /// note 3); names within [`SPRING_COLUMN`] keep its width.
+    /// cells stand under their headings (1.27.0); names within
+    /// [`SPRING_COLUMN`] keep its width.
     #[test]
     fn a_long_spring_name_widens_its_column() {
         let spring = |name: &str, body: &str| Spring {
@@ -1161,8 +1161,8 @@ mod tests {
 
     /// Every key the document writes is one [`KEYS`] lists, and every
     /// one of [`KEYS`] is named in `involve help check` as a quoted key
-    /// (the pass line: the keys are written
-    /// in the help, and so in docs/cli.md, which is the help).
+    /// (the keys are written in the help, and so in docs/cli.md, which is
+    /// the help).
     #[test]
     fn every_key_the_document_writes_is_in_the_help() {
         let lay = Lay {

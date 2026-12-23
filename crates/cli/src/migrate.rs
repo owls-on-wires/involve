@@ -1,4 +1,4 @@
-//! `involve migrate SCENE|CONTAINER [-o OUT]` (2.0.0's item 2):
+//! `involve migrate SCENE|CONTAINER [-o OUT]` (2.0.0):
 //! a scene of any earlier format version rewritten as version 19 by
 //! `involve_scene::migrate`, with the record of what was dropped and
 //! moved printed a line a field.  A container's scene member is rewritten

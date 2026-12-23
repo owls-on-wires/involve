@@ -16,8 +16,8 @@ use crate::{EXIT_DATA, EXIT_IO, EXIT_USAGE, Failure};
 /// run's four files, or a refusal's two.  `Ok(false)` when the run left
 /// neither (it failed before writing anything): no file is written.
 ///
-/// `duration` is a `--duration` that differs from the scene's own (rung
-/// 1.22.0): the recorded scene is then the scene as run, that duration
+/// `duration` is a `--duration` that differs from the scene's own
+/// (1.22.0): the recorded scene is then the scene as run, that duration
 /// written into its `scenario` ([`scene_as_run`]), so `involve run` of the
 /// `.isim` writes the same four files.  `None` records the scene's bytes as
 /// they are.  The caps and `--jobs` describe the host and are never
@@ -165,14 +165,14 @@ fn value<'a>(it: &mut std::slice::Iter<'a, String>, flag: &str) -> Result<&'a St
     it.next().ok_or_else(|| format!("{flag} needs a value"))
 }
 
-/// The checks `involve pack` makes before it writes (1.22.0, the
-/// batch's item 5): the start checks and the design check, by the
+/// The checks `involve pack` makes before it writes (1.22.0): the
+/// start checks and the design check, by the
 /// functions `involve check` makes them with (`checks`,
 /// `design_report`), their lines on stderr in check's order
 /// (check splits them over stdout and stderr; pack's stdout is its own
 /// "written" line, so the whole report goes to stderr).  Ok(()) packs.
-/// A start-check event refuses (2, question 5's ruling (b): as `run`
-/// refuses its start), as does a design REFUSE when the check is enforced
+/// A start-check event refuses (2, as `run` refuses its start),
+/// as does a design REFUSE when the check is enforced
 /// (`--design` or the scene's `design_check`), the last line naming
 /// `--no-check`, since a packed scene is also how a fault is reported.
 /// The tendon model is not built: a scene `run` refuses at the model (65)
@@ -287,7 +287,7 @@ pub fn pack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
             &format!("{src} is packed already (involve unpack opens it into a folder)"),
         );
     }
-    // an input command's scene (2.0.0, decision 9): a scene of versions 1
+    // an input command's scene (2.0.0): a scene of versions 1
     // to 18 is refused by name with the remedy `involve migrate`, --no-check
     // or not (pack would otherwise copy the old text into the container)
     if let Some(msg) = earlier_version(&src) {
@@ -295,7 +295,7 @@ pub fn pack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
         return crate::EXIT_DATA;
     }
     // the meshes' memory from their headers before any is read, as run and check hold it
-    // (1.26.0's verifier's note 2: the checks below read every mesh, and a scene
+    // (1.26.0: the checks below read every mesh, and a scene
     // past mesh.memory_most is refused here with run's words and status, --no-check or not);
     // a scene that does not load is left to the reader below, as pack_checks leaves it
     if let Ok((sc, _, scene)) = crate::load_scene(&src)
@@ -451,8 +451,8 @@ fn openers() -> Vec<(&'static str, Vec<&'static str>)> {
     }
 }
 
-/// Asks the desktop's opener to open `url` and does not wait for it (rung
-/// 1.2.0, walk 4's finding 2: in a container `xdg-open` can hang, and the
+/// Asks the desktop's opener to open `url` and does not wait for it
+/// (1.2.0: in a container `xdg-open` can hang, and the
 /// command used to wait five seconds and then say the browser had opened):
 /// Ok(the opener) when one started, else Err(what each said).  Whether a
 /// browser shows the page is the opener's to do; a thread of its own reaps

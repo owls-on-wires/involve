@@ -3,9 +3,9 @@
 //! The commit is read from git at build time (`git rev-parse --short=12
 //! HEAD`), with `-dirty` after it when a tracked file of the sources the
 //! binary is built from (`crates/`, the workspace's `Cargo.toml` and
-//! `Cargo.lock`, the web app's `ui/src/`) differs from that commit (rung
-//! 1.3.0's verifier's fault 4: 1.3.0's golden digests named the commit
-//! before the change they were written with, as clean).  A build from a
+//! `Cargo.lock`, the web app's `ui/src/`) differs from that commit (the
+//! golden digests of 1.3.0 named the commit before the change they were
+//! written with, as clean).  A build from a
 //! source tarball, or a CI job that wants to name the commit itself, sets
 //! `INVOLVE_GIT_COMMIT`, which wins; with neither the binary says "unknown".
 //! Cargo re-runs this script when HEAD moves (the HEAD file, the branch's

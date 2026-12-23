@@ -10,10 +10,10 @@
 //! its documentation, nor documentation outlive its flag.
 
 /// The overview: `involve`, `involve --help`, `involve help`.  Its last
-/// two lines name the documentation folder and where it is: until rung
-/// 2.0.0 the release's tarball of it (1.2.1), since 2.0.0
-/// (2.0.0's item 6b) the folder `docs/` beside the binary in the release's
-/// one folder, with `examples/` (`tools/pack_release.sh` lays it out so).
+/// two lines name the documentation folder and where it is: from 1.2.1
+/// until 2.0.0 the release's tarball of it, since 2.0.0 the folder `docs/`
+/// beside the binary in the release's one folder, with `examples/`
+/// (`tools/pack_release.sh` lays it out so).
 pub const OVERVIEW: &str = "\
 Involve: a mechanism simulator for makers.
 
@@ -827,9 +827,8 @@ mod tests {
     /// `run`'s and `check`'s help say what the start checks judge: a
     /// particle cable through a part (`path_invalid`), which no scene has
     /// since 2.0.0, never a cord, which the run reports as
-    /// `route_through_body` and the design check as `cord_clearance` (1.2.1,
-    /// 1.2.1's oddity 1, reworded in 1.2.1; 2.0.0: one solver, its cords no
-    /// longer called tendon cords).
+    /// `route_through_body` and the design check as `cord_clearance`
+    /// (1.2.1; 2.0.0: one solver, its cords no longer called tendon cords).
     #[test]
     fn the_start_checks_are_said_to_judge_particle_cables_only() {
         for (name, text) in [("run", RUN), ("check", CHECK)] {

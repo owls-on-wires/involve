@@ -1,20 +1,19 @@
 //! The GPU probe `involve version` reports.
 //!
-//! Phase R needs no GPU: the tendon mode's systems have a few dozen
-//! unknowns and the CPU wins (phase R's plan, 0.2.0, "GPU in phase R").  `wgpu` is
-//! wired in now only as far as this probe, so that the fallback path - no
-//! GPU, no driver, no Vulkan loader, a static binary that cannot load one -
-//! is exercised from the first rung, before R.P (particles) and phase C
-//! (contact) depend on a device.
+//! The tendon mode needs no GPU: its systems have a few dozen unknowns and
+//! the CPU wins (0.2.0).  `wgpu` is wired in only as far as this probe, so
+//! that the fallback path - no GPU, no driver, no Vulkan loader, a static
+//! binary that cannot load one - is exercised from the first release, before
+//! anything (particles, contact) depends on a device.
 //!
 //! The probe never fails the command.  Whatever goes wrong - no adapter,
 //! no loader library, a driver that panics or hangs - it reports "none,
 //! CPU" with the reason, after at most [`PROBE_TIMEOUT`].
 //!
 //! A driver's panic is caught by the probe thread's `catch_unwind`, the
-//! second of Involve's two boundaries (1.0.0's record, "Ruling during 1.0.0: the
-//! GPU probe's `catch_unwind` stays"): a wall around code Involve does not
-//! own, as the viewer's request boundary is around a request.  The panic
+//! second of Involve's two boundaries (kept by a decision of 1.0.0): a wall
+//! around code Involve does not own, as the viewer's request boundary is
+//! around a request.  The panic
 //! hook, which ends the process with 70 on any other thread, asks
 //! [`in_probe`] and lets the panic unwind to it.  Tested end to end with
 //! `INVOLVE_TEST_GPU_PANIC` set, which makes the probe panic on purpose.
@@ -26,9 +25,8 @@
 //! at all; glibc's can, but the loader brings the system's shared libc
 //! into a process that already holds a static one), so there `involve
 //! version` prints `gpu: none (static build, no probe)` ([`NO_PROBE`],
-//! 1.0.0's wording) and wgpu is not linked.  The
-//! dynamically linked build (`cargo build --release`) keeps it; R.P, which
-//! needs the GPU, builds on that.
+//! worded in 1.0.0) and wgpu is not linked.  The dynamically linked build
+//! (`cargo build --release`) keeps it, for whatever later needs the GPU.
 
 #[cfg(feature = "gpu")]
 use std::future::Future;
@@ -258,7 +256,7 @@ fn names(b: wgpu::Backends) -> String {
 /// A minimal executor for the one future the probe awaits: wgpu's native
 /// adapter request completes on its first poll, so this parks only in the
 /// unusual case it does not.  (Not the `pollster` crate: ten lines of std
-/// do the same, and the dependency table stays the goal's.)
+/// do the same, and the dependency table stays as it is.)
 #[cfg(feature = "gpu")]
 fn block_on<F: Future>(fut: F) -> F::Output {
     struct Unpark(Thread);

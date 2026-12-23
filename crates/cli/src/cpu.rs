@@ -2,13 +2,14 @@
 //!
 //! The x86-64 release binary is built for x86-64-v3 (`.cargo/config.toml`:
 //! AVX2, FMA, BMI1/2, LZCNT, MOVBE, F16C; Intel Haswell and AMD Excavator,
-//! 2013 - 2015, and later): from 0.2.0 and 1.4.0 because the Newton step's
+//! 2013 - 2015, and later): from 0.2.0 to 1.4.0 because the Newton step's
 //! LU was OpenBLAS's arithmetic to the bit and every one of its fused
 //! multiply-adds was then one `vfmadd` instead of a call into libm's software
 //! `fma`; since 1.4.0, whose LU is plain Rust, for a few per cent of speed (the
-//! measurement in `.cargo/config.toml`). The owner's ruling of 2026-11-10:
-//! the v3 binary is the one shipped, no v2 artefact. The compiler may use those instructions anywhere in Involve's
-//! own code, so on an older CPU the binary used to die of an illegal
+//! measurement in `.cargo/config.toml`). Decided on 2026-11-10: the v3
+//! binary is the one shipped, no v2 artefact. The compiler may use those
+//! instructions anywhere in Involve's own code, so on an older CPU the
+//! binary used to die of an illegal
 //! instruction (SIGILL) at whatever line first used one. [`refuse`] asks the
 //! CPU instead, and stops the process with [`crate::EXIT_UNAVAILABLE`] and a
 //! message naming what is missing and the build-from-source route.
@@ -20,7 +21,7 @@
 //! Westmere and Sandy Bridge models, then dies of SIGILL). The CPUID
 //! instruction itself is `unsafe` in Rust 1.93 (`core::arch::x86_64::__cpuid`;
 //! the workspace forbids `unsafe`), so it is reached through `raw-cpuid`'s
-//! `native_cpuid::cpuid_count` (1.0.0's record, 1.0.0).
+//! `native_cpuid::cpuid_count` (1.0.0).
 //!
 //! **Why it is written the way it is**: the check runs on the CPU it is
 //! judging, and every function compiled in this workspace is compiled for
@@ -233,7 +234,7 @@ pub fn write_message(lacking: u32, put: &mut dyn FnMut(&'static str)) {
     } else {
         "    RUSTFLAGS=\"-C target-cpu=x86-64\" cargo build --release\n"
     });
-    // what such a build gives (1.0.0's record, 1.0.0): to the bit on a CPU
+    // what such a build gives (measured in 1.0.0): to the bit on a CPU
     // with AVX2 and FMA (the 58 golden runs); on one without, glibc's maths
     // functions take their non-FMA variants and some last bits differ,
     // within the tolerances every other platform is held to
