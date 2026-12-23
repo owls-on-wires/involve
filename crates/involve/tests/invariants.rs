@@ -1,4 +1,4 @@
-//! The invariant tester (rung AI.10, 1.24.0's item 9): random valid scenes
+//! The invariant tester (1.24.0's item 9): random valid scenes
 //! from the format's grammar, run, and held to invariants that need no known
 //! answer.  A gate step independent of the ladder: the ladder's cases are
 //! closed forms a person derived, these are scenes nobody looked at, and the
@@ -125,7 +125,7 @@ const FLOOR_ULPS: f64 = 16.0;
 
 /// The seeds that fail at landing, each with the issue the owner's delegate
 /// filed for it (the owner's ruling Q4 (b)): skipped, counted and printed.
-/// Empty at rung AI.10: every scene of [`SEED`]'s [`SCENES`] held.
+/// Empty at 1.24.0: every scene of [`SEED`]'s [`SCENES`] held.
 const ALLOWLIST: &[(u64, &str)] = &[];
 
 /// Every generated point lies within this distance of the origin (m): the
@@ -193,7 +193,7 @@ fn read_one(scene: &Path, out: &Path) -> Done {
     Done { run, x, soft }
 }
 
-/// Scene `g`'s `variant` as version 19 writes it (rung AN.6): the generator
+/// Scene `g`'s `variant` as version 19 writes it (2.0.0): the generator
 /// writes the old layout (version 16), which `involve run` refuses, so the
 /// text is read by the library's legacy reader and written by
 /// `Scene::to_json`, which drops nothing but the particle solver's fields (a
@@ -426,7 +426,7 @@ fn inverse_mass(scene: &Json, name: &str) -> f64 {
 
 /// A list of the scene's at `keys`, empty where it is not given.  The keys
 /// name the old layout (`tendons.cables`, `scenario.contacts`); on a scene
-/// of version 19 (rung AN.6: the runs' scenes, [`scene_text`]) `path` finds
+/// of version 19 (2.0.0: the runs' scenes, [`scene_text`]) `path` finds
 /// the list where version 19 holds it, an absent list section empty.
 fn list<'a>(scene: &'a Json, keys: &[&str]) -> &'a [Json] {
     if involve_scene::migrate::is_current(scene) {
@@ -1250,7 +1250,7 @@ fn full_tier_only() -> Option<()> {
     }
 }
 
-/// The pass line's test (rung AI.10): [`SCENES`] scenes from [`SEED`], each
+/// The pass line's test (1.24.0): [`SCENES`] scenes from [`SEED`], each
 /// valid, run four times and held to the five invariants; a failing scene
 /// written as an exhibit and failing the test unless listed; the four runs'
 /// solver steps together within `tests/budgets.toml`'s `[steps.invariants]`,
@@ -1422,7 +1422,7 @@ fn random_scenes_keep_the_invariants() {
     );
     let (limit, file_nominal) = (budget("fail_at_steps"), budget("nominal_steps"));
     // the record's measured count, printed beside this run's so that a move
-    // shows in the log (AI.10's verifier's minor note 6, at AI.12: a key no
+    // shows in the log (1.24.0's verifier's minor note 6, at 1.24.0: a key no
     // code read went stale silently); a record, not held
     let measured = budget("measured_steps");
     let _ = writeln!(
@@ -1486,13 +1486,13 @@ fn random_scenes_keep_the_invariants() {
     );
 }
 
-/// A press with no law keeps its contacts' box rows (rung AM.6, the AM.6
+/// A press with no law keeps its contacts' box rows (1.27.0, the 1.27.0
 /// checkpoint's full tier): each of [`SEED`]'s [`SCENES`] scenes that draws
 /// presses and nothing else, run at h, h / 2 and h / 4 (and perturbed),
 /// spends at most [`HALVED_MAX`] of its time at halved steps at each, as on
 /// 1.26.0 (a press's first steps, 8 halvings at each step, are under it).
 ///
-/// Why: AM.3b's second pass of the determined rule (a contact's tangent at
+/// Why: 1.27.0's second pass of the determined rule (a contact's tangent at
 /// its bound judged again after every contact's first turn, the first on
 /// its stick holding the rate and the others clamped at their bounds) ran
 /// on every iterate with a contact.  On a press, the nose's rows on the
@@ -1569,7 +1569,7 @@ fn bump(run: &mut Run, name: &str, col: usize, from: usize, by: f64) {
     }
 }
 
-/// Each invariant can fail (rung AI.10's guard on the guard): one generated
+/// Each invariant can fail (1.24.0's guard on the guard): one generated
 /// scene with a belt, a press and a lift, run four times, holds all five,
 /// its perturbed run moved by its loads; then the runs read back again with
 /// one defect written in, and each defect raises its own invariant's
@@ -1735,7 +1735,7 @@ fn the_refinements_terms_are_their_derivations() {
         let Json::Object(top) = sc else {
             panic!("the scene")
         };
-        // version 19's `cords` (rung AN.6: the run's scene is the generator's
+        // version 19's `cords` (2.0.0: the run's scene is the generator's
         // written as version 19 by `scene_text`)
         let cords = top.iter_mut().find(|(k, _)| k == "cords").unwrap();
         let Json::Array(cs) = &mut cords.1 else {

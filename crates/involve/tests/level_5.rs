@@ -1,7 +1,7 @@
 //! Level 5 (the Python ladder's `tests/test_level5.py`: mk2 in the tendon
 //! mode, rungs 5.1 - 5.5, 5.2r and 5.D) as Rust tests over the binary's
 //! outputs: the same forty-two tests, the same tolerances and the same
-//! derivations (rung V.0 of 1.0.0).
+//! derivations (1.0.0).
 //!
 //! Each test runs the binary on the frozen L5 scene its Python fixture
 //! built (`reference/L5/<run>/scene.json`, the scene the freeze wrote from
@@ -18,7 +18,7 @@
 //! The design's winding geometry (`level5.drum_path`) is ported here and
 //! run on the exporter's lay scenes (`reference/fixtures/level_5/lay_f*`).
 //!
-//! The derivations here are the authority (goal-v1.4.0, rung C.4b): the
+//! The derivations here are the authority (goal-v1.4.0): the
 //! cross-checks that asked whether they equal the Python test's are gone:
 //! the tolerance table the freeze recorded from `test_level5.py` (each
 //! constant below against `expected.json`'s `tolerances`), the ported
@@ -44,7 +44,7 @@
 //! its CPU for one serial run; a batch's wall for the side-by-side runs,
 //! as the Python's).
 //!
-//! What it proves and what it cannot (rung P.3, 1.3.1's item 5): it
+//! What it proves and what it cannot (1.3.1's item 5): it
 //! holds Involve's mk2 to the figures mk2's design code gives, which are
 //! the figures the Python tests asserted; where the two engines still do
 //! the same thing, it asks what the Python ladder asked.  Involve differs from the
@@ -59,7 +59,7 @@
 //! angle reads as zero in the capstan law, where Python used the negative
 //! angle).  mk2's cords are undamped, so no segment's catch is split and
 //! no node between two damped segments relaxes, and no mk2 wrap comes off.
-//! The energy array's move at rung P.2 (`node` up, `balance` down, at most
+//! The energy array's move at 1.3.1 (`node` up, `balance` down, at most
 //! 2.2e-13 J on all 22 runs) is the rule that leaves a term within the node
 //! row's resolution to the balance, which these tests do not read.  Where
 //! the differences are exercised: `crates/tendon/tests/calibrations.rs`
@@ -92,15 +92,15 @@ use involve_geom::consts::ROUTE_CLEARANCE_RADII;
 use involve_scene::json::{DumpOptions, Json, dumps};
 
 // -- tolerances (test_level5.py's, each with its reason) --------------------------------------------
-/// m: A.1 "within 1 mm".
+/// m: 1.4.1 "within 1 mm".
 const IN_STEP: f64 = 1e-3;
-/// m: A.2 "within 0.5 mm".
+/// m: 1.4.1 "within 0.5 mm".
 const WINDING_TOL: f64 = 0.5e-3;
 /// m: `test_5_D_winding_fit` - mechanics' winding fit against the exported
 /// routes' geometry, the same construction since rung 5.D: two
 /// computations' agreement, not a model allowance.
 const FIT_GEOM_TOL: f64 = 1e-6;
-/// m: A.2 "`L.string_bias` slack within 2 mm".
+/// m: 1.4.1 "`L.string_bias` slack within 2 mm".
 const BIAS_TOL: f64 = 2e-3;
 /// Of `L.run_hub_tension`: rung 4.4's "the strings carry no tension during extension".
 const STRING_SLACK: f64 = 0.01;
@@ -109,20 +109,20 @@ const SEAT_GAP: f64 = 1e-6;
 /// N: a stop "carries no load" - under the solver's own force resolution
 /// (a step is accepted at a `NEWTON_TOL` residual).
 const NO_LOAD: f64 = NEWTON_TOL;
-/// Of `lock_take_up`'s S: A.1's seat clause as restated (rung 5.D), "within 20 %".
+/// Of `lock_take_up`'s S: 1.4.1's seat clause as restated (rung 5.D), "within 20 %".
 const SEAT_TAKEUP_TOL: f64 = 0.2;
 /// Of `lock_take_up`'s S: rung 5.1's angle-driven lock (the ruling of
 /// 2026-11-09) - the play never larger than predicted, one-sided.
 const SEAT_PLAY_MAX: f64 = 1.0 + SEAT_TAKEUP_TOL;
 /// s: the rung's "target under 5 min CPU".
 const RUNTIME_CPU: f64 = 300.0;
-/// A.3: "within 20 %".
+/// 1.4.1: "within 20 %".
 const STAT_TOL: f64 = 0.2;
-/// A.4: "within 20 %" (`level5.TIME_WINDOW`: the same number sizes the scene's windows).
+/// 1.4.1: "within 20 %" (`level5.TIME_WINDOW`: the same number sizes the scene's windows).
 const TIME_TOL: f64 = 0.2;
-/// m: A.6 "B's base on the foot lip within 0.1 mm".
+/// m: 1.4.1 "B's base on the foot lip within 0.1 mm".
 const HOME_LIP_TOL: f64 = 0.1e-3;
-/// m: A.6 "every other section flush with B's top within 0.2 mm".
+/// m: 1.4.1 "every other section flush with B's top within 0.2 mm".
 const HOME_FLUSH_TOL: f64 = 0.2e-3;
 /// Motor time constants after a ramp before the cruise is read (e^-5 of the transient).
 const SETTLE_TAU: f64 = 5.0;
@@ -130,23 +130,23 @@ const SETTLE_TAU: f64 = 5.0;
 const STEP_TOL: f64 = 1e-3;
 /// s: `test_5_2_step`'s run - the ramp, the motor's transient and the cruise's start.
 const STEP_WINDOW: f64 = 0.4;
-/// m: `test_5_2_half_step` - half A.6's tightest band.
+/// m: `test_5_2_half_step` - half 1.4.1's tightest band.
 const HOME_STEP_TOL: f64 = 0.5 * HOME_LIP_TOL;
-/// Relative: `test_5_2_half_step` - a twentieth of A.4's band (the ruling of 2026-11-09).
+/// Relative: `test_5_2_half_step` - a twentieth of 1.4.1's band (the ruling of 2026-11-09).
 const TIME_STEP_TOL: f64 = TIME_TOL / 20.0;
 /// s: the cycle's CPU, the tendon mode's "a stroke in a few minutes".
 const RUNTIME_CPU_52: f64 = 300.0;
-/// A.5: "moves it by `L.tip_hit_give` within 20 %" (A.3's band).
+/// 1.4.1: "moves it by `L.tip_hit_give` within 20 %" (1.4.1's band).
 const GIVE_TOL: f64 = STAT_TOL;
-/// Relative: the play's cost to the give - a twentieth of A.5's band.
+/// Relative: the play's cost to the give - a twentieth of 1.4.1's band.
 const PLAY_GIVE_TOL: f64 = GIVE_TOL / 20.0;
-/// m: "the blade returns" - to A.6's resolution.
+/// m: "the blade returns" - to 1.4.1's resolution.
 const RETURN_TOL: f64 = HOME_LIP_TOL;
 /// m/s (rad/s on the drum): the stack at rest where a give is read.
 const SETTLED_SPEED: f64 = 1e-4;
 /// rad: the drum unmoved through the push (roundoff).
 const DRUM_HELD: f64 = 1e-9;
-/// m: A.7 - each cable's per-segment rest lengths cycle to cycle.
+/// m: 1.4.1 - each cable's per-segment rest lengths cycle to cycle.
 const DRIFT_TOL: f64 = 0.1e-3;
 /// counts: the firmware's re-zero lands within the encoder's resolution.
 const ENCODER_COUNTS: f64 = 1.0;
@@ -164,11 +164,11 @@ const RUNTIME_WALL_55: f64 = 1200.0;
 const CYCLE_STEP: f64 = 1e-3;
 /// level5.CYCLES.
 const CYCLES: usize = 3;
-/// `level5.SWEEP_MU` and `SWEEP_STEP`: B.1's lip frictions, 0.05 - 0.15 by 0.01.
+/// `level5.SWEEP_MU` and `SWEEP_STEP`: 1.5.0's lip frictions, 0.05 - 0.15 by 0.01.
 const SWEEP_MU: (f64, f64) = (0.05, 0.15);
 /// `level5.SWEEP_STEP`.
 const SWEEP_STEP: f64 = 0.01;
-/// B.2's three orientations (the exporter's scene.BLADE keys) and their runs.
+/// 1.5.0's three orientations (the exporter's scene.BLADE keys) and their runs.
 const BLADES: [(&str, &str); 3] = [
     ("up", "cycle"),
     ("down", "cycle_down"),
@@ -300,7 +300,7 @@ fn zof<'a>(z: &'a [(String, Vec<f64>)], k: &str) -> &'a [f64] {
         .1
 }
 
-/// Per frame: the largest |own travel - B's| over the sections (A.1's in step).
+/// Per frame: the largest |own travel - B's| over the sections (1.4.1's in step).
 fn in_step(z: &[(String, Vec<f64>)]) -> Vec<f64> {
     let n = z[0].1.len();
     let zb = &z[0].1;
@@ -838,7 +838,7 @@ fn at(v: &[f64], i: usize, w: f64) -> f64 {
     v[i] + w * (v[i + 1] - v[i])
 }
 
-/// The A.2 windings at the drum's stroke angle (frame i, weight w) from
+/// The 1.4.1 windings at the drum's stroke angle (frame i, weight w) from
 /// frame i0: each winding against mechanics' and the geometry's.  Failures.
 fn windings_check(x: &R5, i0: usize, i: usize, w: f64, label: &str) -> Vec<String> {
     let r = &x.run;
@@ -1146,7 +1146,7 @@ fn test_5_1_string_slack() {
     let e = stroke_end(&x);
     let st_ = path(x.ans(), &["stroke"]);
     let (t0, te) = (num(path(st_, &["t0"])), num(path(st_, &["t_end"])));
-    // the extension's frames after its start (rung S.1, 1.3.0's rule 5): the frame at t0
+    // the extension's frames after its start (1.3.0's rule 5): the frame at t0
     // is the strings at their lay, run_hub_tension x STRING_SLACK to 4e-10 N (by the exporter's
     // design), before the stroke has moved; the summed clock put that frame at
     // 0.019999999999999976 s and so outside `t >= t0` by its roundoff, the counted one at
@@ -2611,7 +2611,7 @@ fn test_5_4_runtime() {
 
 // == rung 5.5 =========================================================================================
 
-/// B.1's grid (`level5.sweep_mus`): 0.05, 0.06, ..., 0.15, rounded to 10 digits.
+/// 1.5.0's grid (`level5.sweep_mus`): 0.05, 0.06, ..., 0.15, rounded to 10 digits.
 #[expect(
     clippy::cast_possible_truncation,
     reason = "a test's counts, indices and rounded values, well inside each type's range"

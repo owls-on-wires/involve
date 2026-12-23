@@ -1,4 +1,4 @@
-//! The exit statuses (rung V.2, 1.0.0), one test each against the
+//! The exit statuses (1.0.0), one test each against the
 //! binary, every one asking that the message names what it is about (the
 //! file, the field or the request); the panic hook by the hidden flag that
 //! panics on purpose; the viewer's request boundary by the request that
@@ -37,7 +37,7 @@ fn tmp(name: &str) -> PathBuf {
 }
 
 /// A case's scene (`tests/cases/<case>/scene.json`) as one line of JSON
-/// (rung AN.6: the files are the version-19 writer's, one item a line; the
+/// (2.0.0: the files are the version-19 writer's, one item a line; the
 /// edits below are written against an element on one line, as the scenes
 /// were hand-written before the rewrite).
 fn case_text(case: &str) -> String {
@@ -146,7 +146,7 @@ fn exit_2_a_scene_the_start_checks_refuse() {
     expect(&o, 2, &["guide_off_mesh", "refused to start"]);
     let o = run(&[&"run", &sc, &"--out", &d.join("out")]);
     expect(&o, 2, &["refused to start; see ", "summary.md"]);
-    // rung AG.3: pack refuses it too, no file written, and its help's exit
+    // 1.22.0: pack refuses it too, no file written, and its help's exit
     // status line says 2
     let x = d.join("x.iscene");
     let o = run(&[&"pack", &sc, &"-o", &x]);
@@ -181,7 +181,7 @@ fn sparse_stl(p: &Path, n: u64) {
 #[test]
 fn exit_2_a_scene_whose_meshes_pass_their_cap() {
     use involve_scene::stl::{FACET_BYTES, MESHES_MOST};
-    // rung AL.11: T1/stop's two meshes replaced by sparse STLs of half the cap's facets and
+    // 1.26.0: T1/stop's two meshes replaced by sparse STLs of half the cap's facets and
     // one more each, so together they pass it; refused before either is read (their NaN
     // would be a 65), by run, its dry run and check alike, and nothing written
     let d = tmp("exit2-meshes");
@@ -227,7 +227,7 @@ fn exit_64_a_command_line_that_is_wrong() {
         (vec!["check"], vec!["involve check: a scene"]),
         (vec!["serve", "--port", "x"], vec!["--port \"x\""]),
         (vec!["pack", "x", "-o", "y.zip"], vec!["-o y.zip"]),
-        // rung V.3: --duration within the scene's own bound (1e300 ran
+        // 1.0.0: --duration within the scene's own bound (1e300 ran
         // until killed)
         (
             vec!["run", "a.json", "--out", "d", "--duration", "1e300"],
@@ -248,7 +248,7 @@ fn exit_64_a_command_line_that_is_wrong() {
 
 /// An argument that is not UTF-8 (a Unix path can be any bytes): a usage
 /// error naming the argument, never `std::env::args`'s panic, which
-/// before V.2's second pass aborted the process (134) when the panic
+/// before 1.0.0's second pass aborted the process (134) when the panic
 /// hook read the arguments the same way.
 #[cfg(unix)]
 #[test]
@@ -302,7 +302,7 @@ fn exit_65_an_input_that_is_not_valid() {
     let sc = edited("T1/stop", &d.join("mesh"), |t| t + " ");
     std::fs::remove_file(d.join("mesh/A.stl")).unwrap();
     expect(&run(&[&"check", &sc]), 65, &["A.stl"]);
-    // a mesh that is not an STL (rung V.3; V.2 read it as an empty mesh
+    // a mesh that is not an STL (1.0.0; 1.0.0 read it as an empty mesh
     // and refused the guide on it, 2): the file named, the reason said
     let sc = edited("T1/stop", &d.join("notstl"), |t| t + " ");
     std::fs::write(d.join("notstl/A.stl"), b"twenty bytes of text").unwrap();
@@ -312,7 +312,7 @@ fn exit_65_an_input_that_is_not_valid() {
     ] {
         expect(&o, 65, &["notstl/A.stl", "not an STL: 20 bytes"]);
     }
-    // a scene's number that is not finite (rung V.3: "mass": NaN stopped
+    // a scene's number that is not finite (1.0.0: "mass": NaN stopped
     // the run at t = 0 with "SVD did not converge"): refused at load, the
     // body named; check and run alike
     let sc = edited("T1/stop", &d.join("nan"), |t| {
@@ -342,12 +342,12 @@ fn exit_65_an_input_that_is_not_valid() {
         65,
         &[
             sc.to_str().unwrap(),
-            // the version-19 reader's path (rung AN.6: `tendons.settings` is `solver`)
+            // the version-19 reader's path (2.0.0: `tendons.settings` is `solver`)
             "solver.step",
             "a step >= 1e-7 and <= 1 s",
         ],
     );
-    // a guide's extent beyond any sample count (rung V.2's second pass:
+    // a guide's extent beyond any sample count (1.0.0's second pass:
     // `u0 = 1e308` overflowed `ceil(x) + 1`, exit 70): the scene file, the
     // body's guide by its place in the file, the step
     let sc = edited("T1/stop", &d.join("u0"), |t| {
@@ -369,17 +369,17 @@ fn exit_65_an_input_that_is_not_valid() {
             65,
             &[
                 sc.to_str().unwrap(),
-                // since rung V.3 the input rules refuse it at load, by its
+                // since 1.0.0 the input rules refuse it at load, by its
                 // field (GUIDE's bound); the count's own bound, which
-                // refused it in V.2, stays behind them (guides::tests)
+                // refused it in 1.0.0, stays behind them (guides::tests)
                 "bodies[0](A).guides[0](land).u0",
                 "a guide's number >= -1000 and <= 1000",
             ],
         );
     }
-    // the design check asked for: refused by name until rung V.7, run
+    // the design check asked for: refused by name until 1.0.0, run
     // since (tests/design.rs); T1/stop's one finding is a WARN, so it passes
-    // (rung AN.6: version 19's writer leaves a false `design_check` out, so it is added)
+    // (2.0.0: version 19's writer leaves a false `design_check` out, so it is added)
     let sc = edited("T1/stop", &d.join("design"), |t| {
         assert!(!t.contains("design_check"), "{t}");
         edit_doc(&t, |top| {
@@ -397,7 +397,7 @@ fn exit_65_an_input_that_is_not_valid() {
 }
 
 /// A scene's text with `edit` applied to its top-level members, written as
-/// Involve writes a scene (rung AN.6: version 19's writer leaves a null and
+/// Involve writes a scene (2.0.0: version 19's writer leaves a null and
 /// a false `design_check` out, so a field is set in the document rather than
 /// by replacing its `null` in the text).
 fn edit_doc(t: &str, edit: impl FnOnce(&mut Vec<(String, Json)>)) -> String {
@@ -428,7 +428,7 @@ fn set(kv: &mut Vec<(String, Json)>, key: &str, v: Json) {
     }
 }
 
-/// 1.1.0 (the viewer batch), N.0's finding 2, ruled in N.6: `involve
+/// 1.1.0 (the viewer batch), 1.1.0's finding 2, ruled in 1.1.0: `involve
 /// check` passed a driven drum with no `inertia` that `involve run` then
 /// refused before its first step ("moves on its joint with no mass"; the
 /// tendon mode takes a left-out inertia as zero).  Check now refuses it
@@ -474,7 +474,7 @@ fn exit_65_check_refuses_what_run_refuses() {
     };
     assert_eq!(tail(&c), tail(&r));
     let _ = std::fs::remove_dir_all(&d);
-    // Rung AJ.4 (1.23.1, GitHub #24, triage 0028): the lay's own refusals
+    // 1.23.1 (1.23.1, GitHub #24, triage 0028): the lay's own refusals
     // (`involve_tendon::lay_refusals`, what `Solver::new` refuses as it lays),
     // which check passed (0) and run refused (65).  docs/examples/10-spring
     // with its design check off (so neither command's design gate speaks
@@ -483,7 +483,7 @@ fn exit_65_check_refuses_what_run_refuses() {
     // 5); a pretension list off the cord's one segment (the scene's reader
     // refuses it first, at the field, for both commands); the spring's far
     // end on the carriage's point; and a magnet laid the same way.
-    // one line (rung AN.6, as `case_text`), and the design check left out: version 19's writer
+    // one line (2.0.0, as `case_text`), and the design check left out: version 19's writer
     // leaves out a `false` one
     let spring = one_line(&repo_text("docs/examples/10-spring/scene.json")).replacen(
         r#", "design_check": true"#,
@@ -508,7 +508,7 @@ fn exit_65_check_refuses_what_run_refuses() {
         (
             "pretension",
             spring.replacen(r#""pretension": 2"#, r#""pretension": [2, 2]"#, 1),
-            // the version-19 reader's path (rung AN.6)
+            // the version-19 reader's path (2.0.0)
             "cords[0](pull).pretension",
             "a tension for each of the route's 1 segments",
         ),
@@ -561,7 +561,7 @@ fn exit_65_check_refuses_what_run_refuses() {
     }
 }
 
-/// Rung AF.7 (1.21.1, the owner's ruling Q5 (a)): a stop whose face's
+/// 1.21.1 (1.21.1, the owner's ruling Q5 (a)): a stop whose face's
 /// normal is written flipped is refused by the stop's own rule, naming the
 /// stop, by `involve check` and `involve run` alike (65, the same words
 /// after the command's name), and never as the `guide_off_mesh` that
@@ -604,7 +604,7 @@ fn exit_65_a_flipped_stop_normal_names_the_stop() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// Rung AA.4 (1.17.0): a joint's `mu` that reads its reaction where the
+/// 1.17.0: a joint's `mu` that reads its reaction where the
 /// reaction cannot give it is refused by `involve check` and `involve run`
 /// alike (65), each naming the joint's field and the reason, the same
 /// words after the command's name: the ladder's chained pendulum with its
@@ -615,7 +615,7 @@ fn exit_65_a_flipped_stop_normal_names_the_stop() {
 fn exit_65_a_pins_friction_the_reaction_cannot_give() {
     let pendulum = case_text("chain_pendulum");
     let geared = case_text("coupling_arm");
-    // each edit below takes (rung AN.6: a version-19 scene's step is its `solver`'s and its
+    // each edit below takes (2.0.0: a version-19 scene's step is its `solver`'s and its
     // joints a top-level list)
     assert!(pendulum.contains(r#""mu": 0.1, "pin_radius": 0.00125"#));
     assert!(geared.contains(r#""solver": {"step": 0.0005}"#));
@@ -667,7 +667,7 @@ fn exit_65_a_pins_friction_the_reaction_cannot_give() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// Rung AJ.3 (GitHub #16, triage 0020): a `mu` that reads its joint's
+/// 1.23.1 (GitHub #16, triage 0020): a `mu` that reads its joint's
 /// reaction is refused only where an element the reactions leave out acts
 /// across the subtree the joint carries.  #16's two minimal scenes, as the
 /// report packed them (a world slide with mu carrying a hinge, or a chained
@@ -724,14 +724,14 @@ fn exit_65_a_reaction_read_mu_only_beside_an_element_across_its_joint() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// Rung AB.3 (1.18.0): a closed cord is laid by the model before it is
+/// 1.18.0: a closed cord is laid by the model before it is
 /// refused, so what its lay finds is what `involve check` and `involve
 /// run` say (65), each naming the cord's field and the reason, the same
 /// words after the command's name, no run written: the ladder's belt with
 /// Large's wrap tilted 1e-3 rad off Small's (the wraps not parallel, the
 /// owner's ruling 5 (a)), at that wrap's `axis`; with Large's wrap reversed
 /// (a crossed belt: its two spans cross in the plane normal to the axis),
-/// at the cord's `nodes`, both spans named; and (rung AB.4, the step
+/// at the cord's `nodes`, both spans named; and (1.18.0, the step
 /// solving a closed cord) as written, checked and run (0), a run written.
 #[test]
 fn exit_65_a_belt_tilted_or_crossed() {
@@ -791,7 +791,7 @@ fn exit_65_a_belt_tilted_or_crossed() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// Rung J.1 (1.9.0): the scene format reads a twisted segment; rung J.3:
+/// 1.9.0: the scene format reads a twisted segment; 1.9.0:
 /// the tendon mode runs one.  `involve run` and `involve check` take the
 /// scene crate's twisted fixture, a sleeve from a ring to a tip (0, a run
 /// written); a twist out of its bounds is refused as every field is, by
@@ -805,7 +805,7 @@ fn a_twisted_segment_runs_and_one_out_of_its_bounds_or_its_axis_is_refused_65() 
     let d = tmp("exit65twist");
     std::fs::create_dir_all(&d).unwrap();
     let src = involve_testkit::repo_root().join("crates/scene/tests/fixtures/twist_scene.json");
-    // one line (rung AN.6): the edits below name a body's members on one line
+    // one line (2.0.0): the edits below name a body's members on one line
     let text = one_line(&std::fs::read_to_string(&src).unwrap());
     let sc = d.join("scene.json");
     std::fs::write(&sc, &text).unwrap();
@@ -824,12 +824,12 @@ fn a_twisted_segment_runs_and_one_out_of_its_bounds_or_its_axis_is_refused_65() 
         &["nodes[0](Ring).twist.radius", "a twist's radius > 0"],
     );
     assert!(!d.join("out2").join("tendon.npz").exists(), "a run written");
-    // rung J.3, attempt 3: the ring and the tip tilted 30 degrees about x,
+    // 1.9.0, attempt 3: the ring and the tip tilted 30 degrees about x,
     // every axis and the quaternion written to 7 decimals, runs (the
     // parallel tolerance is the scene's precision); its refusal below names
     // the angle off
     let tilt = d.join("tilt.json");
-    // (rung AN.6: set in the document, the writer having written each body's members in the
+    // (2.0.0: set in the document, the writer having written each body's members in the
     // table's order)
     let vec = |t: &str| involve_scene::json::loads(t).unwrap();
     let edited = edit_doc(&text, |top| {
@@ -858,7 +858,7 @@ fn a_twisted_segment_runs_and_one_out_of_its_bounds_or_its_axis_is_refused_65() 
     std::fs::write(&tilted, edited).unwrap();
     let out3 = d.join("out3");
     let names = [
-        // rung AK.10: the field's path as the reader writes it, and an adjustment
+        // 1.25.0: the field's path as the reader writes it, and an adjustment
         "cords[0](sleeve).nodes[0](Ring).twist: expected",
         "; adjust: write body Ring's `axis` parallel to the twist's `axis`",
         "body Ring's hinge turns about an axis not parallel to the twist's: 1.000e-3 rad off it",
@@ -871,12 +871,12 @@ fn a_twisted_segment_runs_and_one_out_of_its_bounds_or_its_axis_is_refused_65() 
 
 /// A body whose mass would come from its `density` and mesh: `involve run`
 /// refuses it (65) with words that say what to give it, and no history of
-/// the engine (1.2.1, D.3's oddity 2, reworded in D.4), and since
-/// rung S.3 `involve check` refuses it with the same words and status
+/// the engine (1.2.1's oddity 2, reworded in 1.2.1), and since
+/// 1.3.0 `involve check` refuses it with the same words and status
 /// (1.3.0's item 4: check passed it, exit 0).  T1/stop's slide B, its
 /// mass replaced by a density.  And the other kind: the same body with its
 /// mass and the density both given, which both take (the mass is the
-/// body's; the density is not read), exit 0.  Since rung S.4 (S.3's
+/// body's; the density is not read), exit 0.  Since 1.3.0 (1.3.0's
 /// verifier's fault 5) the words carry no `NotPorted:`, and a fixed body
 /// is judged by what its mass is for: carried by a parent (T1/stop's
 /// fixed A on B), refused with words about its mass alone; on the world,
@@ -887,9 +887,9 @@ fn a_twisted_segment_runs_and_one_out_of_its_bounds_or_its_axis_is_refused_65() 
     reason = "each case beside its edit; rung AN.6 added the version-19 refusal and the migration's"
 )]
 fn a_mass_from_density_is_refused_saying_to_give_the_mass() {
-    // Version 19 (rung AN.6, the owner's ruling of 2026-12-19 on AN.5's question 2): `density`
+    // Version 19 (2.0.0, the owner's ruling of 2026-12-19 on 2.0.0's question 2): `density`
     // left the format, so a scene that gives it is refused by name; the refusal the run made of a
-    // density beside a mesh with no mass (rung AK.10's words) is now `involve migrate`'s, made of
+    // density beside a mesh with no mass (1.25.0's words) is now `involve migrate`'s, made of
     // the scene as it was written for version 18, so a scene that did not run before does not
     // run after.  The old text is the smoke scene's old written form (`Scene::legacy_doc`).
     let dir0 = tmp("density_v19");
@@ -937,7 +937,7 @@ fn a_mass_from_density_is_refused_saying_to_give_the_mass() {
         assert!(!stderr(&migrated).contains(stale), "{}", stderr(&migrated));
     }
     // a fixed body that a parent carries weighs on it: its mass, and nothing about turning
-    // (rung S.4, S.3's verifier's fault 5)
+    // (1.3.0's verifier's fault 5)
     let dir3 = tmp("density_carried");
     let fixed_a = "\"mass\": null,\n   \"com\": null,\n   \"inertia\": null,\n   \"density\": null";
     let sc3 = edited("T1/stop", &dir3, |t| {
@@ -1020,7 +1020,7 @@ fn a_mass_from_density_is_refused_saying_to_give_the_mass() {
     }
 }
 
-/// A version-19 scene's text as the old writer wrote it (rung AN.6): its old
+/// A version-19 scene's text as the old writer wrote it (2.0.0): its old
 /// written form (`Scene::legacy_doc`), which `involve migrate` reads back to
 /// the same scene, for a test of what the migration does with a field
 /// version 19 no longer has.
@@ -1069,7 +1069,7 @@ fn exit_74_a_file_that_cannot_be_read_or_written() {
         "{}",
         stderr(&o)
     );
-    // standard output that cannot be written (rung V.2's second pass: a
+    // standard output that cannot be written (1.0.0's second pass: a
     // report lost to a full disk used to exit 0)
     if Path::new("/dev/full").exists() {
         for args in [
@@ -1091,7 +1091,7 @@ fn exit_74_a_file_that_cannot_be_read_or_written() {
             expect(&o, 74, &["standard output could not be written"]);
         }
         // involve schema says it once, in main's line, as involve limits
-        // does (AK.8's verifier's note: rung AK.13b holds it)
+        // does (1.25.0's verifier's note: 1.25.0 holds it)
         let said: Vec<String> = ["schema", "limits"]
             .iter()
             .map(|cmd| {
@@ -1204,7 +1204,7 @@ fn exit_74_a_port_in_use() {
     expect(&o, 74, &[&format!("127.0.0.1:{port}"), "os error"]);
 }
 
-/// Rung AD.4 (1.20.0; goal-v1.20.0's item 2): a bumper laid compressed
+/// 1.20.0 (1.20.0; goal-v1.20.0's item 2): a bumper laid compressed
 /// beyond its rest length without `preload` is refused by name at the lay,
 /// exit 65, no run written: the ladder's `bumper_settle` (laid open, its
 /// line `L_lay` = 11 mm against `rest_length` 10 mm) with its rest length
@@ -1261,7 +1261,7 @@ fn exit_65_a_bumper_laid_compressed_without_preload() {
     }
 }
 
-/// Rung AG.4: `involve export` refuses by name what the run has not (64):
+/// 1.22.0: `involve export` refuses by name what the run has not (64):
 /// a table, a column (the names it has listed), a table of codes (`ctype`,
 /// `cbody`), a frame past the run's last.
 #[test]
@@ -1313,7 +1313,7 @@ fn exit_64_an_export_of_what_the_run_has_not() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// Rung AG.4: `involve export` of a run with no trajectory is refused by
+/// 1.22.0: `involve export` of a run with no trajectory is refused by
 /// name (65): a refused run's record (its `.isim` and its folder) and an
 /// `.iscene`, a scene with no run; a run not there is 74.
 #[test]
@@ -1380,7 +1380,7 @@ fn stl_of(tris: &[[[f64; 3]; 3]]) -> Vec<u8> {
 
 #[test]
 fn involve_guides_exits_0_64_65_and_74_by_name() {
-    // rung AK.4: `involve guides` exits as `involve check` does, each
+    // 1.25.0: `involve guides` exits as `involve check` does, each
     // refusal naming what it is about
     let d = tmp("guides-exits");
     std::fs::create_dir_all(&d).unwrap();
@@ -1405,7 +1405,7 @@ fn involve_guides_exits_0_64_65_and_74_by_name() {
     );
     // 65: bytes that are no STL, a NaN coordinate, and a mesh so far from
     // its origin that its float32 floor (2 U32 |p|max) is past the format's
-    // bound on a deflection (AK.2's verifier's note 1: one facet at 100 km)
+    // bound on a deflection (1.25.0's verifier's note 1: one facet at 100 km)
     let junk = d.join("junk.stl");
     std::fs::write(&junk, b"solid nothing here\nendsolid\x00\x01").unwrap();
     expect(&run(&[&"guides", &junk]), 65, &[junk.to_str().unwrap()]);
@@ -1449,13 +1449,13 @@ fn involve_guides_exits_0_64_65_and_74_by_name() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// `involve migrate` (rung AN.5): 0 written, with the versions and the
+/// `involve migrate` (2.0.0): 0 written, with the versions and the
 /// record on stdout; 64 the command line (no scene, an unknown option, a
 /// container written as another kind); 65 a scene its version's reader
 /// refuses, or text that is not JSON; 74 a scene that cannot be read and an
 /// `-o` that exists.  A docs example (`17-latch`, version 11, a stay and
 /// its `Anchor`) is migrated loose and packed: the written scene reads, runs
-/// and migrates again to the same bytes.  Since rung AN.6 the example's file
+/// and migrates again to the same bytes.  Since 2.0.0 the example's file
 /// is version 19, so its version-11 text is the migrate fuzz target's seed of
 /// that version (`fuzz/corpus/migrate`, the file before the rewrite), beside
 /// the example's meshes; and since `involve pack` refuses version 11 the old

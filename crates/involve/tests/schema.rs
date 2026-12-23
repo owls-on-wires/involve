@@ -1,6 +1,6 @@
-//! The scene format's JSON Schema (rung AK.8 of 1.25.0) on the packed
+//! The scene format's JSON Schema (1.25.0) on the packed
 //! examples: every `.iscene` of the release folder's `examples/` (since rung
-//! AN.2 built here by `tools/pack_examples.sh` with this binary, from
+//! 2.0.0 built here by `tools/pack_examples.sh` with this binary, from
 //! `docs/examples/` and `tests/cases/`; until then the committed
 //! `examples/` and its ladder runs), unpacked here, holds a scene the
 //! reader takes (`Container::scene`: read and validated) and the schema
@@ -8,8 +8,8 @@
 //! `involve schema`).  The loose scenes (`docs/examples/`, `tests/`, the fixtures)
 //! are the scene crate's `tests/schema.rs`.
 //!
-//! Rung AN.7 regenerated the schema for version 19, so each member is held
-//! to it as packed (through AN.6 the schema described versions 1 to 18 and
+//! 2.0.0 regenerated the schema for version 19, so each member is held
+//! to it as packed (through 2.0.0 the schema described versions 1 to 18 and
 //! took each example's old written form, `Scene::legacy_doc`).
 
 #![allow(
@@ -49,7 +49,7 @@ fn containers(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// The examples folder `tools/pack_examples.sh` writes with this binary
-/// under `dir` (the release archive's `examples/` since rung AN.15b, a
+/// under `dir` (the release archive's `examples/` since 2.0.0, a
 /// tarball of its own before).
 fn examples_asset(dir: &Path) -> PathBuf {
     let o = Command::new("bash")
@@ -69,7 +69,7 @@ fn examples_asset(dir: &Path) -> PathBuf {
 }
 
 /// Every packed example's scene is taken by the reader and by the schema
-/// as the docs folder ships it, the member itself (rung AN.7).
+/// as the docs folder ships it, the member itself (2.0.0).
 #[test]
 fn every_packed_example_validates_against_the_shipped_schema() {
     let text = std::fs::read_to_string(root().join("docs/scene.schema.json")).unwrap();

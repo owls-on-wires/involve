@@ -25,34 +25,34 @@ involve-viewer.workspace = true
 # The level 5 tests read the engine's own constants (the route clearance,
 # the Newton tolerance) rather than copies of them.
 involve-geom.workspace = true
-# Where the reference set is (rung V.0: one helper for every test).
+# Where the reference set is (1.0.0: one helper for every test).
 involve-testkit.workspace = true
-# The one-file formats (rung V.1): the tests pack scenes and read .isim files.
+# The one-file formats (1.0.0): the tests pack scenes and read .isim files.
 involve-container.workspace = true
-# The golden digests' definition (rung C.3): golden.rs compares what
+# The golden digests' definition (1.4.0): golden.rs compares what
 # crates/golden's regen-golden writes, by the same functions (tools/golden
-# until rung AN.2).
+# until 2.0.0).
 involve-golden.workspace = true
 
 [features]
 default = ["gpu"]
 # The GPU probe (involve-cli's `gpu`, wgpu).  The static Linux release
 # binaries are built with --no-default-features (tools/release.sh): a
-# static executable cannot load a Vulkan loader (rung R.8).
+# static executable cannot load a Vulkan loader (0.2.0).
 gpu = ["involve-cli/gpu"]
-# The performance budgets (rung V.6, tests/budgets.rs and
-# tests/budgets.toml; every one a count since rung AL.2, none a wall
+# The performance budgets (1.0.0, tests/budgets.rs and
+# tests/budgets.toml; every one a count since 1.26.0, none a wall
 # time): callgrind's instruction counts, DHAT's heap peak and allocations,
 # and the startup to the first IVF1 chunk as two counts (callgrind's
 # instructions and the bytes the server read); scale.rs' stress test is
 # behind it
 # too.  Off by default: they need the release profile, the reference set
 # and valgrind, and take minutes.  The budgets file's parser is not: the
-# fast tier's tests/budgets_file.rs parses it (rung AL.13).
+# fast tier's tests/budgets_file.rs parses it (1.26.0).
 #   cargo test --release -p involve --features budgets --test budgets
 budgets = []
-# The full tier (rung V.6's `reference`, the testkit's), named here too so
-# this crate's tests alone run it (rung AI.10: the invariant tester,
+# The full tier (1.0.0's `reference`, the testkit's), named here too so
+# this crate's tests alone run it (1.24.0: the invariant tester,
 # `cargo test -p involve --features reference --test invariants`); the
 # workspace's `cargo test --all --features reference` turns on both.
 reference = ["involve-testkit/reference"]

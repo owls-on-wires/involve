@@ -1,4 +1,4 @@
-//! The release body (rung E.5, 1.6.0): CI's publish job sends the
+//! The release body (1.6.0): CI's publish job sends the
 //! version's own `CHANGELOG.md` section as the release's notes, cut by
 //! `tools/release_notes.sh`.  1.5.0's job sent the whole file (132,359
 //! characters) and GitHub refused it, over its limit of

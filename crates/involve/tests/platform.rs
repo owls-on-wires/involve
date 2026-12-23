@@ -1,4 +1,4 @@
-//! The platforms (rung V.8): a binary run on reference scenes and its
+//! The platforms (1.0.0): a binary run on reference scenes and its
 //! outputs judged by phase R's tolerances (1.0.0's plan, "Acceptance"), the
 //! comparison phase R made with its Python tool, written here so that every
 //! platform's CI job can make it with nothing but this repository.
@@ -31,7 +31,7 @@
 //!   its text and integers equal and its numbers (the cables' rest arc
 //!   lengths `s`, the duration) at the coordinate tolerance: they are
 //!   computed from the geometry by the platform's libm like `x` is (rung
-//!   C.1: Windows's CRT put another last bit into r4's `s`).
+//!   1.4.0: Windows's CRT put another last bit into r4's `s`).
 //! - the steps: the same frames and steps; a reference with no halving
 //!   needs none, else the halvings within 1 % of the reference's over the
 //!   run (the reference records totals only, so the per-step rule "within
@@ -48,11 +48,11 @@
 //! worst difference in units of the tolerance, as phase R reported them.
 //!
 //! Two tests: the smoke subset (fast tier, committed: the T1 hang, capstan,
-//! drum, stop, faults and (since rung E.5) spring scenes, r4's stroke and
+//! drum, stop, faults and (since 1.6.0) spring scenes, r4's stroke and
 //! its broken route), and the
-//! 38 runs R.8 ran under qemu (T1's 34, T2's two, L5's `push_mu0` and
+//! 38 runs 0.2.0 ran under qemu (T1's 34, T2's two, L5's `push_mu0` and
 //! `stroke`), against this build's own outputs held to the golden digests,
-//! when `INVOLVE_PLATFORM_BIN` names another binary (rung C.3).
+//! when `INVOLVE_PLATFORM_BIN` names another binary (1.4.0).
 
 #![allow(
     clippy::unwrap_used,
@@ -652,15 +652,15 @@ fn the_smoke_runs_within_the_tolerances() {
         }
     }
     scenes.sort();
-    // eight since rung E.5 (1.6.0) added T1/spring
+    // eight since 1.6.0 added T1/spring
     assert_eq!(scenes.len(), 8, "the smoke subset's eight runs");
     let bits = bin.bits();
     run_and_compare(&bin, "platform-smoke", &scenes, bits);
 }
 
-/// The 38 runs R.8 ran on arm64: T1's 34, T2's two, L5's `push_mu0` and
+/// The 38 runs 0.2.0 ran on arm64: T1's 34, T2's two, L5's `push_mu0` and
 /// `stroke`, each started as the manifest says its start checks pass
-/// (plainly, the checks run), within the tolerances.  From rung C.3 the
+/// (plainly, the checks run), within the tolerances.  From 1.4.0 the
 /// scenes are the committed golden ones (`tests/golden/`) and the outputs
 /// the binary is held to are this build's own (one writer for every frozen
 /// output: the reference set no longer holds T1's, T2's and L5's), first
@@ -765,7 +765,7 @@ fn the_tolerances_judge_what_they_should() {
             .is_infinite()
     );
     // the meta: numbers at the coordinate tolerance, the rest equal, a
-    // number's last bit making it not the reference's bits (rung C.1)
+    // number's last bit making it not the reference's bits (1.4.0)
     let meta_of = |s: &str| loads(s).unwrap();
     let judge = |r: &str, g: &str| {
         let mut m = MetaDiff::default();

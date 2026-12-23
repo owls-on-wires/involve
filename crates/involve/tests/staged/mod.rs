@@ -1,12 +1,12 @@
-//! The measured runs' one copy of the binary (rung AL.5, the owner's
+//! The measured runs' one copy of the binary (1.26.0, the owner's
 //! ruling on its first attempt), shared by `budgets.rs`' stages and
 //! `scale.rs`' stress stages.  A test module rather than the testkit's:
-//! AL.5's pass line keeps every file under `crates/*/src` as it was.
+//! 1.26.0's pass line keeps every file under `crates/*/src` as it was.
 
 use std::path::{Path, PathBuf};
 
 /// The one copy of the binary `bin` a measuring test process stages its
-/// runs from (rung AL.5, the owner's ruling on AL.5's first attempt):
+/// runs from (1.26.0, the owner's ruling on 1.26.0's first attempt):
 /// `/tmp/` + `prefix` + ten digits + `/involve`, the digits this process's
 /// id times 1000 plus 999, so the folder's name has the length of the
 /// stages' (`prefix` and ten digits, none of a stage's ending in 999).  The
@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 /// writing while the process spawns.
 ///
 /// The race this closes (`budgets.rs`' `startup_to_the_first_frame_within_its_budget`,
-/// "Text file busy" at AL.5's first gate, one run in five): each stage
+/// "Text file busy" at 1.26.0's first gate, one run in five): each stage
 /// copied the binary while the other tests' threads spawned their
 /// processes; a child forked during a copy inherits the copy's write
 /// descriptor until it execs (a descriptor closes on exec, not on fork),
@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 /// process is gone (no `/proc/<pid>`): at most one per live test process
 /// remains.
 ///
-/// A `/tmp` mounted `noexec` is refused here, by name (rung AL.13; AL.2's
+/// A `/tmp` mounted `noexec` is refused here, by name (1.26.0; 1.26.0's
 /// verifier's note 6): every measured run executes its stage's link to
 /// this copy, which such a mount refuses at the exec ("Permission denied"
 /// from valgrind or the spawn, naming `./involve` and not the mount).  So
@@ -94,7 +94,7 @@ pub fn staged_binary(bin: &Path, prefix: &str) -> PathBuf {
 /// ancestor of it, the last listed of that point, which is the one on
 /// top), as `(mount point, its options)`, when its per-mount options
 /// (`/proc/self/mountinfo`'s sixth field) hold `noexec`; `None` when they
-/// do not (rung AL.13).  `path` is taken as written: `/tmp`, which the
+/// do not (1.26.0).  `path` is taken as written: `/tmp`, which the
 /// stages name, is no link.
 fn noexec_mount<'a>(mountinfo: &'a str, path: &Path) -> Option<(&'a str, &'a str)> {
     let mut best: Option<(&str, &str)> = None;

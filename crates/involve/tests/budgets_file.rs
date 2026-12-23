@@ -1,4 +1,4 @@
-//! `tests/budgets.toml` in the fast tier (rung AL.13): the budgets
+//! `tests/budgets.toml` in the fast tier (1.26.0): the budgets
 //! themselves need valgrind and the release profile and run with the full
 //! tier (`budgets.rs`, `--features budgets`), but the file they read is
 //! parsed here on every CI run, by the budgets' own parser
@@ -83,7 +83,7 @@ fn the_budgets_file_parses_whole() {
 }
 
 /// A key the section's kind does not take is refused by its line, with
-/// the key and the section named (rung AL.2).
+/// the key and the section named (1.26.0).
 #[test]
 fn an_unknown_key_is_refused_by_its_line() {
     let text = "# a comment\n\n[heap.r4_stroke]\nbaseline = 1\nbaseline_date = \"d\"\n\
@@ -214,7 +214,7 @@ fn a_malformed_budgets_file_is_refused_by_its_line() {
 
 /// The file's section kinds are the parser's (every one of `SCHEMA`'s
 /// kinds has a section, and no other), so a kind added or dropped on one
-/// side fails here until the other follows (rung AL.13). Until 2026-12-22
+/// side fails here until the other follows (1.26.0). Until 2026-12-22
 /// this test also held the developer guide's **Budgets** paragraph to the
 /// kinds; that page left the repository with the public CONTRIBUTING.md.
 #[test]

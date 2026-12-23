@@ -1,7 +1,7 @@
 //! Level T (the Python ladder's `tests/test_levelT.py`, rungs T.1 and T.2)
 //! as Rust tests over the binary's outputs: the same thirty tests, one Rust
 //! test each (a parametrised Python test is one Rust test per parameter),
-//! the same tolerances and the same derivations (rung V.0 of 1.0.0).
+//! the same tolerances and the same derivations (1.0.0).
 //!
 //! Each test runs `involve run` on the frozen scene the Python test built
 //! (`reference/T1/<run>/scene.json`, `reference/T2/r4_*`: the scene the
@@ -10,7 +10,7 @@
 //! Python test did (the geometry, masses, stiffness and friction table, the
 //! analytic hang, capstan, tackle, drum and stop answers) and asserts the
 //! run against it.  The derivation here is the authority: until goal-v1.4.0
-//! (rung C.4b) each test also checked that its derivation equalled the
+//! (1.4.0) each test also checked that its derivation equalled the
 //! figure the freeze recorded from the Python test (T.1's `expected.json`,
 //! 1e-12 relative), that each tolerance was the one the freeze recorded,
 //! and that the route test's event set was the freeze's; those
@@ -75,7 +75,7 @@ const WORK_TOL: f64 = 1e-3;
 const STEP_TOL: f64 = 1e-3;
 /// m: the stop's face to the step's resolution (`NEWTON_TOL` over the stop's scale).
 const STOP_SETTLE: f64 = 1e-9;
-/// m: A.1 / rung 4.4 - every section in step within 1 mm at every output.
+/// m: 1.4.1 / rung 4.4 - every section in step within 1 mm at every output.
 const T2_IN_STEP: f64 = 1e-3;
 /// m: rung 4.4's payout / intake tolerance.
 const T2_WINDING_TOL: f64 = 0.5e-3;
@@ -747,7 +747,7 @@ fn t_1_format() {
     };
     let src = read_json(&scene);
     let sc = involve_scene::Scene::load(&scene).expect("the tackle loads");
-    // the old writer's text (rung AN.5: `Scene::to_json` writes version 19's layout, and this
+    // the old writer's text (2.0.0: `Scene::to_json` writes version 19's layout, and this
     // test is the Python T.1's, of the format it wrote)
     let old =
         |s: &involve_scene::Scene| involve_scene::legacy::written(s).expect("read as version 3");
@@ -845,7 +845,7 @@ struct T2 {
 /// `levelT.r4_stroke` run once (`run_tendon`: `--no-check`), with the freeze's
 /// expected.json (the exporter's answer, the layout, mechanics' figures: the
 /// numbers mk2's design code gave, read as frozen; its `tolerances` table,
-/// the Python test's, is no longer compared, C.4b).
+/// the Python test's, is no longer compared, 1.4.0).
 fn r4_run() -> Option<T2> {
     let root = reference()?;
     let dir = root.join("T2/r4_stroke");
@@ -1033,7 +1033,7 @@ fn t_2_windings() {
     assert!(worst < T2_WINDING_TOL);
     let st = path(ex, &["exporter", "stroke"]);
     let (t0, tt) = (num(path(st, &["t0"])), num(path(st, &["T"])));
-    // the extension's frames after its start (rung S.1, 1.3.0's rule 5): the frame at t0
+    // the extension's frames after its start (1.3.0's rule 5): the frame at t0
     // is the strings at their lay, 1 % of the hub's tension by the exporter's design, before the
     // stroke has moved; the summed clock put it a roundoff before t0, outside `t >= t0`, the
     // counted one at t0 exactly (level_5.rs's test_5_1_string_slack, the same)

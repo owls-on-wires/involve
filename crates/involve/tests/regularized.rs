@@ -1,9 +1,9 @@
-//! The regularized fallback's guard (rung AI.2, 1.24.0's item 1): the fallback
+//! The regularized fallback's guard (1.24.0's item 1): the fallback
 //! (`Solver::regularize`, counted in `Counters::regularized`) replaces every friction row's
 //! Coulomb box with a smooth law on a step whose rigid solve and rescue both failed at the
 //! halving's floor, and what that step gives up is a creep of up to `stop_past` at the
 //! farthest point a stuck row carries.  The ladder's closed forms, the docs examples' claims
-//! and the smoke subset's bytes are the rigid model's, to `newton_tol` (AI.0's derivation,
+//! and the smoke subset's bytes are the rigid model's, to `newton_tol` (1.24.0's derivation,
 //! section 5.5: the ladder's holding tolerances are 2000 times under that creep), so none of
 //! them may take a regularized step: each is run here once, as its own test runs it, with
 //! `INVOLVE_TELEMETRY` naming a file, and its `solver.regularized` events (tried, solved or
@@ -45,7 +45,7 @@ fn scene_folders(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// The cases on `ladders.rs`'s `RED` (its rows one a line, each `("case", "capability",
-/// "field"),`, the first string of each), as `fixtures.rs` reads them (rung AM.2): a red case
+/// "field"),`, the first string of each), as `fixtures.rs` reads them (1.27.0): a red case
 /// is held by its own row there (#33's gear misses its count), so the guard leaves it out until
 /// the commit that takes it off `RED`, which brings it here.
 fn red_cases() -> Vec<String> {
@@ -135,7 +135,7 @@ fn regularized(g: &Guarded, k: usize) -> usize {
     n
 }
 
-/// The pass line's guard (rung AI.2): every ladder case, every docs example and every smoke
+/// The pass line's guard (1.24.0): every ladder case, every docs example and every smoke
 /// run takes no regularized step, and each of the fallback's own cases (`tests/cases/soft_*`)
 /// takes at least one.  Run side by side, as many at once as the machine has threads.
 #[test]
@@ -186,15 +186,15 @@ fn no_run_but_the_fallbacks_cases_regularizes_a_step() {
         "{rest} runs regularized none (every ladder case, docs example and smoke run but the \
          fallback's); the fallback's cases: {soft:?}"
     );
-    // the pass line's bin-c cases (rung AI.2): #21's cup and #19's jam; #22's dead point was
-    // the third until rung AI.7's determined-row rule settled it rigidly (`dead_point_rub`,
+    // the pass line's bin-c cases (1.24.0): #21's cup and #19's jam; #22's dead point was
+    // the third until 1.24.0's determined-row rule settled it rigidly (`dead_point_rub`,
     // which regularizes none, as the rest)
     assert!(soft.len() >= 2, "the fallback's cases: {soft:?}");
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
 /// What the summary says of the regularized steps of one run of a fallback's own case (rung
-/// AM.13, GitHub #41, triage 0047): the run's summary.md lines from the count's on, and its
+/// 1.27.0, GitHub #41, triage 0047): the run's summary.md lines from the count's on, and its
 /// `friction_regularized` row.
 fn soft_said(case: &str) -> (Vec<String>, String) {
     let root = involve_testkit::repo_root();
@@ -229,7 +229,7 @@ fn soft_said(case: &str) -> (Vec<String>, String) {
     (notes, row)
 }
 
-/// Rung AM.13 (GitHub #41, triage 0047): the regularized summary's new lines, on the
+/// 1.27.0 (GitHub #41, triage 0047): the regularized summary's new lines, on the
 /// fallback's own cases (`soft_cup`, `soft_jam`; no other run regularizes, as the guard above
 /// holds).  The count line names the first step's end and the rigid attempt's worst row there
 /// (booked since 1.24.0, printed nowhere until 1.26.0), the `friction_regularized` row
@@ -253,7 +253,7 @@ fn the_fallbacks_cases_say_each_softened_row_and_the_rigid_worst_row() {
             .split_once(" s, where the rigid step's worst row was the ")
             .unwrap_or_else(|| panic!("{case}: {first}"));
         let (kind, element) = rigid.split_once(" row of ").unwrap();
-        // rung AM.15 (report 0043's sentence, `docs/model.md`'s "The step"): a rigid worst row
+        // 1.27.0 (report 0043's sentence, `docs/model.md`'s "The step"): a rigid worst row
         // that is a normal row does not keep the fallback from solving the step: soft_jam's is
         // its law's own row, and the step is solved with the frictions smoothed
         if case == "soft_jam" {

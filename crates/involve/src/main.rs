@@ -7,7 +7,7 @@ fn main() {
     // for x86-64-v3 and the compiler may use AVX2 and FMA anywhere after
     // this line, so a CPU without them is refused by name (exit 69) rather
     // than killed by an illegal instruction wherever one first appears
-    // (rung V.8; involve_cli::cpu says why the check is safe to run there)
+    // (1.0.0; involve_cli::cpu says why the check is safe to run there)
     involve_cli::cpu::refuse();
     run();
 }

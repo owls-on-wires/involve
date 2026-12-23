@@ -1,4 +1,4 @@
-//! The one-file commands against the binary (rung V.1, 1.0.0): where a
+//! The one-file commands against the binary (1.0.0): where a
 //! run of a container goes, a refusal packed as an `.isim`, `check` on
 //! containers, `pack` / `unpack`, and `serve` / `view` on a file printing
 //! the URL they serve.  The smoke subset's scenes; the fast tier.
@@ -77,7 +77,7 @@ fn a_run_of_a_container_goes_beside_it_or_where_out_says() {
     let o = run(&[&"run", &iscene]);
     assert!(o.status.success(), "{}", text(&o));
     assert!(d.join("stop.isim").is_file());
-    // --out DIR: the four loose files, as before, and (rung AG.2) the
+    // --out DIR: the four loose files, as before, and (1.22.0) the
     // .isim the manifest names beside them
     let o = run(&[&"run", &iscene, &"--out", &d.join("dir")]);
     assert!(o.status.success(), "{}", text(&o));
@@ -116,7 +116,7 @@ fn a_run_of_a_container_goes_beside_it_or_where_out_says() {
         assert!(y.read(m).unwrap() == l.read(m).unwrap(), "{m}");
     }
     // no .isim written over its own scene, no .iscene as a run's output;
-    // an .isim's scene still needs --out (rung B.1: a loose scene no longer
+    // an .isim's scene still needs --out (1.5.0: a loose scene no longer
     // does, `a_loose_scene_runs_into_its_isim_in_its_folder`)
     for (args, why) in [
         (
@@ -234,7 +234,7 @@ fn listing(d: &Path) -> Vec<String> {
     v
 }
 
-/// Rung B.1 (goal-v1.5.0 item 1): `involve run` on a loose scene file, or
+/// 1.5.0 (goal-v1.5.0 item 1): `involve run` on a loose scene file, or
 /// a folder holding one, with no `--out` writes `<name>.isim` in the
 /// scene's folder, `<name>` as `pack --name` names it
 /// (`involve_container::default_name`: the file's name without `.json`,
@@ -327,7 +327,7 @@ fn a_loose_scene_runs_into_its_isim_in_its_folder() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// Rung B.1: the words that state where a run without `--out` goes say
+/// 1.5.0: the words that state where a run without `--out` goes say
 /// the new rule, each with the example a test runs or computes, and none
 /// still states 1.4.1's refusal of a loose scene.  The sentences, the
 /// files that hold them and what holds each:
@@ -409,7 +409,7 @@ fn the_words_say_where_a_run_goes() {
 /// the loose-scene test runs a scene in a folder of this name.
 const WHEEL: &str = "wheel";
 
-/// Rung B.1: the forms 1.4.1 wrote write what they wrote.  An `x.iscene`
+/// 1.5.0: the forms 1.4.1 wrote write what they wrote.  An `x.iscene`
 /// with no `--out` still writes `x.isim` beside it, the same file as
 /// `--out y.isim` gives; the run inside an `.isim` (which still needs
 /// `--out`) writes what its `.iscene` writes; `--out y.isim` from a
@@ -471,7 +471,7 @@ fn a_refused_start_packs_its_refusal() {
     let o = run(&[&"run", &scene, &"--out", &d.join("folder")]);
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
     let iscene = d.join("lifted.iscene");
-    // rung AG.3: pack refuses what the start checks refuse; --no-check
+    // 1.22.0: pack refuses what the start checks refuse; --no-check
     // packs it, since a packed scene is also how a fault is reported
     assert!(
         run(&[&"pack", &scene, &"-o", &iscene, &"--no-check"])
@@ -739,7 +739,7 @@ fn serve_and_view_on_a_file_print_the_url_they_serve() {
 }
 
 /// `involve view` asks the desktop's opener to open the address and does not wait for it (rung
-/// M.6, walk 4's finding 2: in a container `xdg-open` hung, and the command waited five seconds
+/// 1.2.0, walk 4's finding 2: in a container `xdg-open` hung, and the command waited five seconds
 /// and then said "opened in the browser (xdg-open)").  A stand-in `xdg-open` first on the PATH:
 /// one that hangs is not waited for and the line says what was asked; one that fails says so on
 /// stderr with the address.
@@ -827,12 +827,12 @@ fn view_asks_the_opener_and_does_not_wait_for_it() {
 }
 
 // ---------------------------------------------------------------------------
-// The examples.  From rung E.4 (1.6.0) to 1.27.0 the repository held them
-// packed, `examples/<name>.iscene` and, from rung F.1 (1.7.0), each ladder
+// The examples.  From 1.6.0 to 1.27.0 the repository held them
+// packed, `examples/<name>.iscene` and, from 1.7.0, each ladder
 // case as `examples/ladders/<case>.iscene`, each with its run beside it,
 // one writer (`tools/run_examples.sh`) and their guards here (every run
 // what the binary writes, the README's rows, the release named, the
-// documented rerun, each run opened in the viewer).  Since rung AN.2
+// documented rerun, each run opened in the viewer).  Since 2.0.0
 // (2.0.0, item 1) the folder is gone: the release folder's `examples/` is
 // built from the sources, `docs/examples/` and `tests/cases/`, by
 // `tools/pack_examples.sh`, and what guards it is its build here (twice,
@@ -840,7 +840,7 @@ fn view_asks_the_opener_and_does_not_wait_for_it() {
 
 /// The eight scenes 1.27.0 shipped packed as `examples/<name>.iscene`, each
 /// with its one hand-edited source (`involve pack SOURCE --name NAME` gave
-/// the committed file byte for byte, measured at rung AN.2); the e2e
+/// the committed file byte for byte, measured at 2.0.0); the e2e
 /// suite's `SHIPPED_SOURCES` (`ui/e2e/support.ts`) is the same list, and
 /// `the_shipped_scenes_are_listed_alike_everywhere` holds the copies.  The
 /// tests of a run of an `.iscene` pack them here.
@@ -877,7 +877,7 @@ fn listed_pairs(rel: &str, start: &str, end: &str) -> Vec<(String, String)> {
     out
 }
 
-/// AN.2's verifier's minor note 11 (rung AN.3): the eight scenes 1.27.0
+/// 2.0.0's verifier's minor note 11 (2.0.0): the eight scenes 1.27.0
 /// shipped are listed in four places, and this holds the copies to
 /// [`SHIPPED_SOURCES`]: `docs.rs`'s `EXAMPLES` (the five golden ones, by run)
 /// and `DOCS_EXAMPLES` (the three docs examples, by folder), the viewer's
@@ -946,7 +946,7 @@ fn shipped_scene(name: &str, dir: &Path) -> PathBuf {
 }
 
 /// `tests/cases/`, the ladder's cases: the one place this file names the
-/// folder (AN.1's verifier's minor note, fixed at rung AN.2).
+/// folder (2.0.0's verifier's minor note, fixed at 2.0.0).
 fn cases_dir() -> PathBuf {
     involve_testkit::repo_root().join("tests/cases")
 }
@@ -959,8 +959,8 @@ fn ladder_case_dir(case: &str) -> PathBuf {
 /// The ladder cases that ship: the folders under `tests/cases/`, sorted
 /// (the harness, `ladders.rs`'s `every_ladder_case_holds`, holds each
 /// folder to its case), but the cases committed red ([`red_ladder_cases`]):
-/// a red case's run stops (rung J.2's four, refused by the model until
-/// rung J.3), so it has no run to ship, and it ships, with its README row,
+/// a red case's run stops (1.9.0's four, refused by the model until
+/// 1.9.0), so it has no run to ship, and it ships, with its README row,
 /// in the change that takes it off `RED`.
 fn ladder_cases() -> Vec<String> {
     let red = red_ladder_cases();
@@ -977,8 +977,8 @@ fn ladder_cases() -> Vec<String> {
 
 /// The cases `ladders.rs` commits red, read from its `RED` list (one place:
 /// the harness holds each refused by name, and the change that turns one
-/// green takes it off), each a folder under `tests/cases/` (rung J.2).
-/// From rung Q.2 a row has three columns, (the case, the capability it
+/// green takes it off), each a folder under `tests/cases/` (1.9.0).
+/// From 1.11.0 a row has three columns, (the case, the capability it
 /// waits for, the field the refusal names), one row a line: each is parsed
 /// as three string literals and held to be three, non-empty, so a row
 /// written another way fails here rather than being skipped.
@@ -1045,9 +1045,9 @@ fn ladder_flags(case: &str) -> Vec<String> {
         .collect()
 }
 
-/// Rung AN.2: `docs/examples.md`, the page the release folder's `examples/` ships as its
+/// 2.0.0: `docs/examples.md`, the page the release folder's `examples/` ships as its
 /// README (2.0.0's item 1 folds `examples/README.md` into `docs/`), has the
-/// section "The ladder cases" as `examples/README.md` had (rung F.1, item 8;
+/// section "The ladder cases" as `examples/README.md` had (1.7.0, item 8;
 /// question 1 ruled (a)): one row per case, in the folder's order, each
 /// saying in words what the mechanism is and pointing at where the harness
 /// derives its answer: `Type::derive` for a case with a closed form, the
@@ -1055,10 +1055,10 @@ fn ladder_flags(case: &str) -> Vec<String> {
 /// (the invariance tier's `Rigid`, the energy tier's `Books`), its entry in
 /// `CASES` as written, whose impl has none.  No row quotes an expected
 /// value (the ruling: a number there would be a copy of the derivation's).
-/// Until AN.2 a row also gave the committed scene's and run's sizes and the
+/// Until 2.0.0 a row also gave the committed scene's and run's sizes and the
 /// run's frames and events; nothing packed is committed now, so a row gives
 /// what the case's folder says instead: the flags it runs with, its `flags`
-/// file's but `--quiet` (rung AN.2), "no flags" for none.
+/// file's but `--quiet` (2.0.0), "no flags" for none.
 #[test]
 fn the_examples_page_has_a_row_per_ladder_case_held_to_its_folder() {
     let readme =
@@ -1153,7 +1153,7 @@ fn the_examples_page_has_a_row_per_ladder_case_held_to_its_folder() {
 
 /// `tools/pack_examples.sh OUT` with this binary (`INVOLVE_BIN`) and the
 /// cap `cap` (`INVOLVE_EXAMPLES_MAX_BYTES`, the script's own when `None`):
-/// its output, and the folder it writes, `OUT/examples` (since rung AN.15b
+/// its output, and the folder it writes, `OUT/examples` (since 2.0.0
 /// the folder the release archive holds; a tarball of its own until then).
 fn pack_examples(out: &Path, cap: Option<u64>) -> (Output, PathBuf) {
     let mut c = Command::new("bash");
@@ -1194,8 +1194,8 @@ fn files_under(dir: &Path) -> Vec<String> {
 
 /// Each docs example packed in the folder `un/examples` (`<step>.iscene`)
 /// holds its folder's scene, as a JSON value, but the mesh paths pack
-/// rewrites to `meshes/<file>`, and each mesh is its source's bytes (AN.2's
-/// verifier's minor note 12, rung AN.3: the cases were held so, the docs
+/// rewrites to `meshes/<file>`, and each mesh is its source's bytes (2.0.0's
+/// verifier's minor note 12, 2.0.0: the cases were held so, the docs
 /// examples were not).
 fn docs_examples_are_their_sources(un: &Path, docs: &Path) {
     let value = |bytes: &[u8]| involve_scene::json::loads(&String::from_utf8_lossy(bytes)).unwrap();
@@ -1248,10 +1248,10 @@ fn docs_examples_are_their_sources(un: &Path, docs: &Path) {
     }
 }
 
-/// Rung AN.2 (2.0.0's item 1): the release's examples are built from the
+/// 2.0.0 (2.0.0's item 1): the release's examples are built from the
 /// sources, nothing packed committed.  `tools/pack_examples.sh` packs each
 /// step of `docs/examples/` and each case of `tests/cases/` (but the RED
-/// ones) with this binary into the folder `examples/` (since rung AN.15b
+/// ones) with this binary into the folder `examples/` (since 2.0.0
 /// the folder the release archive holds, `tools/pack_release.sh`'s; until
 /// then a tarball of its own), which holds `README.md`
 /// (`docs/examples.md`, byte for byte), one `<step>.iscene` per docs
@@ -1351,7 +1351,7 @@ fn the_examples_asset_is_built_from_its_sources() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// Rung AN.2: `docs/examples.md`, the README of the release folder's `examples/`, says how to
+/// 2.0.0: `docs/examples.md`, the README of the release folder's `examples/`, says how to
 /// run and view a scene of the folder, in these words, and its two commands
 /// name a scene the asset holds (a docs example's, and a case's run with its
 /// folder's `--no-check`).
@@ -1401,7 +1401,7 @@ fn listing_dirs(d: &Path) -> Vec<String> {
 /// T1/stop as a loose scene with a value the program keeps as read and
 /// does not read (`scenario.expect`, the particle solver's strokes, kept as
 /// read), packed as `d/x.iscene`: the scene item 4's tests run, its kept
-/// value one the record must keep.  Until rung AN.6 the value was a
+/// value one the record must keep.  Until 2.0.0 the value was a
 /// top-level field the format does not have; version 19 refuses such a
 /// field by name, so the kept value is one the format keeps unread.
 fn stop_with_unknowns(d: &Path) -> PathBuf {
@@ -1474,7 +1474,7 @@ fn reproduced_digests(dir: &Path, scratch: &Path) -> Vec<String> {
         .collect()
 }
 
-/// Rung AG.1 (goal-v1.22.0 item 4): a run given `--duration D` other than
+/// 1.22.0 (goal-v1.22.0 item 4): a run given `--duration D` other than
 /// the scene's own records the scene as run, `scenario.duration` D and
 /// every other field (unknown ones too) in its place, written as `pack`
 /// writes a scene; and running that `.isim` writes what the command line
@@ -1546,7 +1546,7 @@ fn a_run_records_its_duration_and_its_isim_reruns_it() {
     );
 }
 
-/// Rung AG.1: a run with no override, an override equal to the scene's
+/// 1.22.0: a run with no override, an override equal to the scene's
 /// own duration, or only a cap records the scene's bytes as they are (a
 /// container's member unchanged; a loose scene as `pack` packs it): the
 /// caps and `--jobs` describe the host and are not recorded.
@@ -1594,12 +1594,12 @@ fn a_run_without_an_override_records_the_scene_unchanged() {
     );
 }
 
-/// Rung AL.7 (the owner's note of 2026-12-10, ruling Q8 (b)): `involve
+/// 1.26.0 (the owner's note of 2026-12-10, ruling Q8 (b)): `involve
 /// run X.iscene` copies the scene's deflated members into `X.isim` raw
 /// (`involve_container::write_run_entries`), and the file is byte for byte
 /// the one the writer before the copy gave: `write_run`, every member
 /// deflated anew from its content, which a loose scene's run still uses.
-/// For every scene 1.27.0 shipped as `examples/*.iscene` (since rung AN.2
+/// For every scene 1.27.0 shipped as `examples/*.iscene` (since 2.0.0
 /// packed here from its source, [`shipped_scene`]) run as it shipped, and for
 /// `stop.iscene` with a `--duration` that rewrites its `scene.json` (that
 /// member deflated anew, its meshes copied); each `.isim`'s scene members
@@ -1691,7 +1691,7 @@ fn stored_deflate(data: &[u8]) -> Vec<u8> {
     out
 }
 
-/// AL.7's verifier's note 3 (minor; fixed at AL.8): the binary's own run
+/// 1.26.0's verifier's note 3 (minor; fixed at 1.26.0): the binary's own run
 /// of an `.iscene` takes the raw copy, which
 /// `a_run_of_an_iscene_packs_what_the_deflating_writer_packs` cannot see
 /// (the copy and the deflating writer give the same bytes for a member
@@ -1783,7 +1783,7 @@ fn a_run_of_an_iscene_copies_its_members_as_they_are_compressed() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// Rung AG.1, attempt 2 (the verifier's defect 1): the checks judge the
+/// 1.22.0, attempt 2 (the verifier's defect 1): the checks judge the
 /// scene as run.  The ladder case `cam_liftoff` with `design_check: true`
 /// (enforced, its WARNs written into summary.md's notes) has a design
 /// finding at a time inside the scene's own duration and past a shorter
@@ -1888,7 +1888,7 @@ fn unpacks_to(isim: &Path, dir: &Path, files: &[&str], scratch: &Path) {
 
 const RUN4: [&str; 4] = ["trajectory.npz", "tendon.npz", "events.csv", "summary.md"];
 
-/// Rung AG.2, item 1: `involve run SCENE --out DIR` leaves the four files
+/// 1.22.0, item 1: `involve run SCENE --out DIR` leaves the four files
 /// and `DIR/NAME.isim` (NAME `default_name`'s, or an `.iscene`'s manifest
 /// name), which `involve unpack` opens into the same four files byte for
 /// byte; several scenes each their own; a refusal its two files and an
@@ -1984,7 +1984,7 @@ fn a_folder_run_leaves_its_isim_beside_its_files() {
         "the forced run is the 0.1 s one"
     );
 
-    // --force --no-pack over that folder (AG.2 attempt 3, the verifier's
+    // --force --no-pack over that folder (1.22.0 attempt 3, the verifier's
     // defect 1): the four files are this run's, NAME.isim is left (the
     // run writes no .isim) and named in the claim's note, since it holds
     // the 0.1 s run and not this one
@@ -2090,7 +2090,7 @@ fn a_folder_run_leaves_its_isim_beside_its_files() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// Rung AG.2, item 1: `involve pack SCENE -o x.isim --run DIR` packs a
+/// 1.22.0, item 1: `involve pack SCENE -o x.isim --run DIR` packs a
 /// run folder that is not beside the scene (the four files, or a
 /// refusal's two), the same members as the `.isim` `run --out DIR` left;
 /// refused (64) with an `.iscene` output, and (65, the file named) when
@@ -2125,7 +2125,7 @@ fn pack_takes_a_run_folder_from_anywhere() {
     let o = run(&[&"run", &refused, &"--out", &r, &"-q", &"--no-pack"]);
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
     let y = d.join("y.isim");
-    // the start checks refuse the scene, so pack does too (rung AG.3) but
+    // the start checks refuse the scene, so pack does too (1.22.0) but
     // under --no-check: a packed scene is also how a fault is reported
     let o = run(&[&"pack", &refused, &"-o", &y, &"--run", &r]);
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
@@ -2158,7 +2158,7 @@ fn pack_takes_a_run_folder_from_anywhere() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// Rung AG.3 (the batch's item 5): `involve pack` prints on stderr the
+/// 1.22.0 (the batch's item 5): `involve pack` prints on stderr the
 /// lines `involve check` prints for the start checks and the design
 /// check, from the same functions: on `docs/examples/7-design-check` (a
 /// NOTED finding, the check not enforced) pack's stderr is check's
@@ -2235,7 +2235,7 @@ fn pack_prints_the_checks_lines_and_refuses_a_start_check_event() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// Rung AG.4: `involve export` reads an `.isim` and a run folder alike
+/// 1.22.0: `involve export` reads an `.isim` and a run folder alike
 /// (the folder run's `DIR/NAME.isim` and `DIR` give the same bytes), the
 /// file is RFC 4180's with CRLF ends and the header `t (s),frame,NAME...`,
 /// a row a frame of the run, and every cell reads back to the npz's own
@@ -2368,7 +2368,7 @@ fn export_reads_an_isim_and_its_run_folder_alike() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// Rung AN.3 (2.0.0's item 1): `tests/README.md` has a row for each entry
+/// 2.0.0 (2.0.0's item 1): `tests/README.md` has a row for each entry
 /// of `tests/` and of the two folders that hold folders, `tests/golden/`
 /// and `tests/fixtures/` (a folder with its `/`), and names no entry that
 /// is not there.  Dot-entries (an editor's or an agent's leftovers, never
@@ -2410,7 +2410,7 @@ fn every_folder_under_tests_has_its_row() {
     );
 }
 
-/// Rung AN.3 (2.0.0's item 1): the smoke runs whose scene is a docs
+/// 2.0.0 (2.0.0's item 1): the smoke runs whose scene is a docs
 /// example (`involve_testkit::SMOKE_DOCS_SCENES`, the golden index's rows
 /// outside `tests/golden/`) keep no copy beside their outputs, have no
 /// golden twin, and their docs example's scene is a file; the fuzz crate,

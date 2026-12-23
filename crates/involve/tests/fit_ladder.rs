@@ -1,4 +1,4 @@
-//! The fit ladder (rung AK.1, 1.25.0's item 4; the owner's Q1 (a)): meshes
+//! The fit ladder (1.25.0's item 4; the owner's Q1 (a)): meshes
 //! generated from their parameters, whose analytic patches are therefore
 //! known exactly, against `involve guides MESH --json`, the fitter that
 //! turns a facetted CAD export into ready `guides[]` entries.  Committed red
@@ -34,7 +34,7 @@
 //! - a helical sweep's section arc of at least `MIN_ARC_CHORDS` chords,
 //!   each turning under the start check's tessellation bound (pi / 3, even
 //!   past [`CURVE_DIHEDRAL`]: a helicoid strip is no face), concave and
-//!   straddling the inward radial, is a `helix` (rung AK.6, the owner's Q10
+//!   straddling the inward radial, is a `helix` (1.25.0, the owner's Q10
 //!   (a): the groove's tube, its extent the arc's half-angle, no crest).
 //!
 //! **The comparison** is geometric, never the numbers one writer chose: an
@@ -48,7 +48,7 @@
 //! fitted number differences two of them); directions within `tol_len /
 //! L_min`, `L_min` the run's shortest mesh edge.
 //!
-//! **The fitter's document** (the contract AK.3's command implements):
+//! **The fitter's document** (the contract 1.25.0's command implements):
 //! `involve guides MESH --json [--deflection D]` prints one JSON object,
 //! `guides` (the entries), `mesh_deflection` (inferred, or the one given)
 //! and `patches` (one a guide, in its order: `name`, `kind`, `facets` or
@@ -58,11 +58,11 @@
 //! they say `red`, and the test prints whether they would all hold (`red
 //! (holds)`: the case may leave RED at its rung).  The command itself must
 //! run on it (exit 0, a document): that row keeps its state, so a fitter
-//! that crashes on a red case fails.  Until rung AK.2 the command did not
+//! that crashes on a red case fails.  Until 1.25.0 the command did not
 //! exist and a red case was held by its refusal (`unknown command
 //! "guides"`, exit 64); since then the fitter runs on every case, and a
-//! case leaves RED only by its rung, when its rows hold.  Since rung AK.3
-//! RED is empty between rungs (the grooved coil entered on it at AK.6 and
+//! case leaves RED only by its rung, when its rows hold.  Since 1.25.0
+//! RED is empty between rungs (the grooved coil entered on it at 1.25.0 and
 //! left in the same rung): every case's rows must hold, and
 //! `each_fit_case_prints_the_same_bytes_twice` holds each run's output to
 //! the same bytes on a second run.
@@ -111,11 +111,11 @@ const FULL: f64 = TWO_PI - 1e-12;
 const CURVE_DIHEDRAL: f64 = 0.5;
 
 /// The cases committed red, and what each waits for in 1.25.0's plan.
-/// Emptied as the fitter passes them: the prism left at rung AK.2 (faces,
-/// cylinders, sharp edges and the deflection), the other four at AK.3 (the
+/// Emptied as the fitter passes them: the prism left at 1.25.0 (faces,
+/// cylinders, sharp edges and the deflection), the other four at 1.25.0 (the
 /// tube's rims, the fillet as a straight edge, the aperture, the torus),
-/// the grooved coil at AK.6 (the helix), which entered on it red, and the
-/// prism and the plain block at AK.7 (the body's `shape`), which entered
+/// the grooved coil at 1.25.0 (the helix), which entered on it red, and the
+/// prism and the plain block at 1.25.0 (the body's `shape`), which entered
 /// on it red for their shape rows.
 const RED: &[(&str, &str)] = &[];
 
@@ -163,10 +163,10 @@ struct Run {
     shape: Shape,
     pose: Pose,
     deflection: Option<f64>,
-    /// `--kinds`, when the run asks only for some (rung AK.6: the grooved
+    /// `--kinds`, when the run asks only for some (1.25.0: the grooved
     /// coil's helix; its land and sides are the other cases' kinds).
     kinds: Option<&'static str>,
-    /// The body's `shape` the whole mesh is (rung AK.7): a cylinder (the
+    /// The body's `shape` the whole mesh is (1.25.0): a cylinder (the
     /// prism of fine sides) or a box (the plain block); none for every
     /// other run, which `involve guides` must not offer one on.
     body: Option<Body>,
@@ -189,7 +189,7 @@ struct Want {
     hull: Option<(Vec<V3>, f64)>,
 }
 
-/// A body's `shape` the whole mesh is (rung AK.7), placed: a cylinder by
+/// A body's `shape` the whole mesh is (1.25.0), placed: a cylinder by
 /// its centre and axis (either sign), a box by its centre and its three
 /// sides' directions (either sign, any order).
 #[derive(Clone, Copy, Debug)]
@@ -311,7 +311,7 @@ enum Patch {
         arc: Arc,
         plane: (V3, V3),
     },
-    /// A groove's tube (rung AK.6): the centre line of `radius` about `axis`
+    /// A groove's tube (1.25.0): the centre line of `radius` about `axis`
     /// through `point`, at `phase` from `e1` when `z` is `z.0`, advancing
     /// `pitch` a turn of `hand`.
     Helix {
@@ -1403,7 +1403,7 @@ fn prism(p: &Json) -> Result<Vec<Run>, String> {
         deflection: None,
         kinds: None,
         // the whole prism is its cylinder: about its axis, centred half its
-        // height up (AK.7)
+        // height up (1.25.0)
         body: Some(Body::Cylinder {
             centre: pose.place([0.0, 0.0, h / 2.0]),
             axis: pose.turn(Z),
@@ -1771,7 +1771,7 @@ fn holed_plate(p: &Json) -> Result<Vec<Run>, String> {
     }])
 }
 
-/// The grooved coil (rung AK.6, 1.25.0's item 5): its groove's tube, a
+/// The grooved coil (1.25.0's item 5): its groove's tube, a
 /// `helix` (no crest: the land is not asked for), in three runs: `segments`
 /// chords across the groove, each turning under [`CURVE_DIHEDRAL`] (one
 /// smooth region), and `segments_coarse`, each turning by more but under
@@ -1896,7 +1896,7 @@ fn drum_groove(p: &Json) -> Result<Vec<Run>, String> {
     Ok(out)
 }
 
-/// The plain block (rung AK.7): six rectangles, each its whole face (two
+/// The plain block (1.25.0): six rectangles, each its whole face (two
 /// facets), and twelve sharp straight edges of one mesh edge each; no
 /// curve, so the deflection inferred is the float32 floor `2 U32 |p|max`,
 /// `|p|max` the farthest posed corner; and the whole mesh is one box, the
@@ -1975,7 +1975,7 @@ fn params(case: &Case) -> Json {
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let p = loads(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     // the case is chosen by its folder's name; the file's `shape` names it
-    // too, held equal so the two never drift (AK.1's verifier's minor note)
+    // too, held equal so the two never drift (1.25.0's verifier's minor note)
     assert_eq!(
         p.get("shape").and_then(Json::as_str),
         Some(case.name),
@@ -2226,7 +2226,7 @@ fn quat_turn(q: [f64; 4], v: V3) -> V3 {
     add(add(v, scale(w, t)), cross(u, t))
 }
 
-/// The document's `shape` (rung AK.7) against the run's body: its type,
+/// The document's `shape` (1.25.0) against the run's body: its type,
 /// sizes, centre and axes within the run's tolerances, or absent where the
 /// run has none.
 fn shape_row(case: &str, run: &Run, got: Option<&Json>) -> Row {
@@ -2378,9 +2378,9 @@ fn fit_folders_and_cases_match_one_for_one() {
 
 /// A scene whose fixed body `Part` has the run's STL as its mesh and
 /// `guides` as its guides, beside the least a tendon scene needed before
-/// 2.0.0 (two slides and a cord between them, far from the part; rung AN.4
+/// 2.0.0 (two slides and a cord between them, far from the part; 2.0.0
 /// lets a scene go without the cord), for `involve check`; in version 19's
-/// layout (rung AN.6: the check refuses an earlier version), the cord in
+/// layout (2.0.0: the check refuses an earlier version), the cord in
 /// `cords`.
 fn oracle_scene(run: &Run, stl: &Path, guides: &[String]) -> String {
     format!(
@@ -2460,7 +2460,7 @@ fn every_fit_case_holds() {
     );
 }
 
-/// The fitter's output is a function of the mesh alone (rung AK.3's pass
+/// The fitter's output is a function of the mesh alone (1.25.0's pass
 /// line): each run of each case, fitted twice, prints the same bytes on
 /// stdout and on stderr.
 #[test]
@@ -2601,7 +2601,7 @@ fn derived_doc(run: &Run, shift: V3) -> Json {
     loads(&text).unwrap_or_else(|e| panic!("{e}: {text}"))
 }
 
-/// The shape `involve guides` offers (rung AK.7's pass line), put in the
+/// The shape `involve guides` offers (1.25.0's pass line), put in the
 /// part's place with its mesh removed, is a scene `involve check` reads
 /// and validates: the oracle's scene with `"shape"` for `"mesh"` and no
 /// guides.  Every run with a body offers one (the prism's cylinder and the
@@ -2790,7 +2790,7 @@ fn helices_at(shape: &Shape, pose: &Pose, dir: &Path) -> Fitted {
     Ok((len("guides"), len("unfitted")))
 }
 
-/// The least lead (rung AK.13b): each of `drum_groove`'s runs, its width a
+/// The least lead (1.25.0): each of `drum_groove`'s runs, its width a
 /// fixed share of its pitch (`params.json`'s width over its pitch), has its
 /// lead halved from `params.json`'s until the coil prints no helix (or
 /// the generator refuses it: halved once, the section is wider than the
@@ -2936,7 +2936,7 @@ fn the_coil_fits_down_to_its_least_lead_as_one_helix() {
 
 // ---------------------------------------------------------- the steepest lead
 
-/// The steep sweep's factor from one lead to the next (rung AL.13): fine
+/// The steep sweep's factor from one lead to the next (1.26.0): fine
 /// enough that a lead the coil does not fit between two it does is seen
 /// (1.25.0's verifier saw leads above about 0.18 of a turn a
 /// circumference print no helix at some leads and one at others; the
@@ -3004,7 +3004,7 @@ fn polyline_distance(p: Sec, pts: &[Sec]) -> f64 {
         .fold(f64::INFINITY, f64::min)
 }
 
-/// The steep bound's derivation (rung AL.13): what the start check's rule
+/// The steep bound's derivation (1.26.0): what the start check's rule
 /// sees of a coil's printed helix, from the generator's parameters and
 /// the judge's own rules.
 struct Steep {
@@ -3058,7 +3058,7 @@ impl Steep {
     }
 }
 
-/// The steepest lead (rung AL.13, 1.25.0's carried note): each of
+/// The steepest lead (1.26.0, 1.25.0's carried note): each of
 /// `drum_groove`'s runs of 48 stations a turn (the drums' coil, at its 3
 /// coarse chords and its 4 fine), its width the ladder's share of its
 /// pitch, has its lead raised from `params.json`'s by [`STEEP_STEP`] until
@@ -3369,7 +3369,7 @@ fn radial(d: V3, axis: V3) -> V3 {
 }
 
 /// The lead at which 1.26.0's record found the one-turn coil of 16
-/// stations printing no helix (its CHANGELOG's known limit; rung AM.18
+/// stations printing no helix (its CHANGELOG's known limit; 1.27.0
 /// re-measured it on 1.26.0's fitter: that lead fits there, and leads
 /// scattered about it do not, 5 of 251 between 0.050 and 0.075 m by 1e-4).
 const SHORT_MISS: f64 = 0.0618;
@@ -3381,7 +3381,7 @@ const SHORT_MISS: f64 = 0.0618;
 const SHORT_BAND: f64 = 1.25;
 const SHORT_STEPS: f64 = 1000.0;
 
-/// The one-turn coil of 16 stations (rung AM.18, 1.26.0's carried note):
+/// The one-turn coil of 16 stations (1.27.0, 1.26.0's carried note):
 /// `drum_groove`'s short run (its 3 coarse chords, one turn of
 /// `stations_short`, its width the ladder's share of its pitch) prints one
 /// helix, every field of it within the ladder's tolerances

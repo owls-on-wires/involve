@@ -1,4 +1,4 @@
-//! The workflow the docs teach, run as the pages write it (rung AG.6,
+//! The workflow the docs teach, run as the pages write it (1.22.0,
 //! 1.22.0, item 6):
 //! `docs/building-scenes.md`'s *Checking and running a step* and
 //! `docs/cli.md`'s *A worked session* teach one path, in this order: the
@@ -135,7 +135,7 @@ fn is_binary(w: &str) -> bool {
 /// command block is refused when it sits among the binary's lines, since
 /// the lines after it would run elsewhere.  Other programs' lines
 /// (README's step 1 downloads with `sha256sum`, `chmod`, `mv`) are not
-/// run and not refused: they leave the folder where it is (AG.6's
+/// run and not refused: they leave the folder where it is (1.22.0's
 /// verifier's note 2 narrowed this comment to what the code does).
 fn commands(lines: &[&str]) -> Result<Vec<Line>, String> {
     let mut out: Vec<Line> = Vec::new();
@@ -143,7 +143,7 @@ fn commands(lines: &[&str]) -> Result<Vec<Line>, String> {
     while i < lines.len() {
         // An indented fence (inside a list item) would be skipped by the
         // column-0 test below and its lines never run: refused by name
-        // (AG.6's verifier's note 5).
+        // (1.22.0's verifier's note 5).
         if !lines[i].starts_with("```") && lines[i].trim_start().starts_with("```") {
             return Err(format!(
                 "{:?}: an indented fence; its commands would not be run (start the fence at \
@@ -237,7 +237,7 @@ fn run_all(dir: &Path, lines: &[Line]) -> Result<(), String> {
             let p = Path::new(input);
             // A `..` component would leave docs/examples/ behind a prefix
             // that names it, or reach out of the scratch copy to a file
-            // of the checkout no earlier line wrote (AG.6's verifier's
+            // of the checkout no earlier line wrote (1.22.0's verifier's
             // note 3): refused by name.
             if p.components().any(|c| c == std::path::Component::ParentDir) {
                 return Err(format!(
@@ -526,7 +526,7 @@ fn the_order_is_the_paths() {
     }
 }
 
-// -- rung AN.7: the repository's own pages, README.md and ISSUES.md --------------------------------
+// -- 2.0.0: the repository's own pages, README.md and ISSUES.md --------------------------------
 
 /// The pages at the repository's top that quote scenes or a run.
 const TOP_PAGES: [&str; 2] = ["README.md", "ISSUES.md"];

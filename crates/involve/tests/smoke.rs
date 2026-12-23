@@ -1,7 +1,7 @@
 //! The smoke subset (`tests/golden/smoke/README.md`): eight runs committed with
 //! their outputs, run by the binary and compared for bit equality without
 //! `reference/` - the fast tier's, and CI's on every push.  The outputs are
-//! the binary's own, written by `regen-golden` with the goldens (rung C.3
+//! the binary's own, written by `regen-golden` with the goldens (1.4.0
 //! of goal-v1.4.0: one writer for every frozen file).
 //!
 //! - `events.csv` to the byte;
@@ -123,8 +123,8 @@ fn the_smoke_runs_are_the_references_bits() {
             "drum_p1.2mm",
             "faults",
             "hang_down",
-            // rung E.5 (1.6.0): the spring's run, docs/examples/10-spring's
-            // scene (a written-form copy until rung AN.3, the example since)
+            // 1.6.0: the spring's run, docs/examples/10-spring's
+            // scene (a written-form copy until 2.0.0, the example since)
             "spring",
             "stop",
             "r4_broken",
@@ -170,7 +170,7 @@ fn the_smoke_runs_are_the_references_bits() {
             }
         }
         // the one field the comparison above sets aside that this binary
-        // writes: the meta's stamp is its own version (rung V.9: 1.0.0; rung N.7: 1.1.0)
+        // writes: the meta's stamp is its own version (1.0.0: 1.0.0; 1.1.0: 1.1.0)
         assert_eq!(
             stamp(&out.join("trajectory.npz")),
             env!("CARGO_PKG_VERSION"),
@@ -189,7 +189,7 @@ fn the_smoke_runs_are_the_references_bits() {
 }
 
 /// What two runs of one scene cannot share when one ran from a folder and
-/// one from its `.iscene` (rung V.1): the scene's file, which the summary
+/// one from its `.iscene` (1.0.0): the scene's file, which the summary
 /// names in its title and its `- scene:` line, and the npz metadata in its
 /// `scene` field.  Everything else is compared to the byte.
 fn masked_title(p: &Path) -> String {
@@ -236,7 +236,7 @@ fn members_but_scene(p: &Path) -> Vec<(String, Vec<u8>)> {
         .collect()
 }
 
-/// Rung V.1: each smoke run packed into an `.iscene` and run from it
+/// 1.0.0: each smoke run packed into an `.iscene` and run from it
 /// (`involve run x.iscene`, which writes `x.isim` beside it) gives the
 /// outputs the folder run gives - `events.csv` to the byte, every npz
 /// member the same array (the metadata's `scene` path aside), summary.md
@@ -340,9 +340,9 @@ fn the_smoke_runs_from_their_iscene_are_the_folder_runs() {
     }
 }
 
-/// Rung E.5 (1.6.0): every text that states the smoke set's size in words
-/// states the number of runs on the disk. E.5's spring run made eight where
-/// seven had stood since V.8, and one sentence (README.md's fast tier) kept
+/// 1.6.0: every text that states the smoke set's size in words
+/// states the number of runs on the disk. 1.6.0's spring run made eight where
+/// seven had stood since 1.0.0, and one sentence (README.md's fast tier) kept
 /// "seven" into a tagged release: a count in prose is a literal that goes
 /// stale, so this test derives it from `runs()` and asks each sentence for it.
 #[test]

@@ -1,4 +1,4 @@
-//! The CPU check (rung V.8, `involve_cli::cpu`): the x86-64 binary is
+//! The CPU check (1.0.0, `involve_cli::cpu`): the x86-64 binary is
 //! built for x86-64-v3 and refuses, by name and with exit 69, a CPU
 //! without AVX2 and FMA, instead of dying of an illegal instruction.
 //!

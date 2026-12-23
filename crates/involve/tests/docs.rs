@@ -1,29 +1,29 @@
-//! The published documentation and examples held to the code (rung V.9),
+//! The published documentation and examples held to the code (1.0.0),
 //! in the fast tier:
 //!
 //! - `docs/scene-format.md` is what `involve_scene::format::reference`
 //!   writes from the scene crate's own tables, byte for byte
 //!   (`INVOLVE_WRITE_DOCS=1` rewrites it: `tools/gen_format_docs.sh`), and
-//!   (rung AN.7) `docs/migrating.md` what `involve_scene::migrate::page`
+//!   (2.0.0) `docs/migrating.md` what `involve_scene::migrate::page`
 //!   writes;
 //! - the format's defaults for the step are the solver's constants;
 //! - each scene 1.27.0 shipped as `examples/*.iscene`, a smoke scene
 //!   packed by this binary (`involve pack`), runs, and gives the smoke
-//!   run's events; or (rung J.8, 1.9.0) its docs example packed, which runs
+//!   run's events; or (1.9.0) its docs example packed, which runs
 //!   and gives the events the example's `claims.json` lists (since rung
-//!   AN.2 packed here alone: the committed folder is gone);
-//! - (rung D.1 of 1.2.1) `docs/viewer.md` and `docs/protocol.md` are
+//!   2.0.0 packed here alone: the committed folder is gone);
+//! - (1.2.1) `docs/viewer.md` and `docs/protocol.md` are
 //!   `ui/README.md`'s "Using the viewer" and `ui/PROTOCOL.md` copied in,
-//!   `docs/README.md` names every page of the folder, and (rung AN.15b)
+//!   `docs/README.md` names every page of the folder, and (2.0.0)
 //!   `tools/pack_release.sh`'s archive is one folder holding the binary,
-//!   the docs folder file for file and the examples, and (rung AN.15c)
+//!   the docs folder file for file and the examples, and (2.0.0)
 //!   README's Download section and `docs/install.md` name its assets
 //!   and nothing else, with no version number in the README's commands;
-//! - (rung D.2) `docs/cli.md` is what the binary writes: its help, the
+//! - (1.2.1) `docs/cli.md` is what the binary writes: its help, the
 //!   flags' numbers from `involve limits --json`, the exit statuses, the
 //!   environment variables the crates read, and a session on the docs
 //!   folder's capstan (step 3).
-//! - (rung AO.1) no public page (the README, the notes beside it, the
+//! - (2.0.1) no public page (the README, the notes beside it, the
 //!   `docs/` folder, the viewer's README and protocol, the VS Code
 //!   extension's README) cites the development record: no rung's name and
 //!   none of its words, the pages still to be scrubbed listed with why;
@@ -56,10 +56,10 @@ const EXAMPLES: [(&str, &str); 5] = [
     ("stop", "T1/stop"),
 ];
 
-/// The examples packed from a docs example (rung J.8, 1.9.0): (name, its
+/// The examples packed from a docs example (1.9.0): (name, its
 /// folder under `docs/examples/`).  The twisted segment's two, a
 /// twisted-string actuator and a sheath's stroke, ship as runs a reader
-/// opens without running anything, as the five smoke scenes do; rung AH.9
+/// opens without running anything, as the five smoke scenes do; 1.23.0
 /// (1.23.0) adds a mechanism from shapes alone, no mesh file.
 const DOCS_EXAMPLES: [(&str, &str); 3] = [
     ("shapes", "23-shapes"),
@@ -88,7 +88,7 @@ fn the_scene_format_reference_is_what_the_code_writes() {
     );
 }
 
-/// Rung AN.7: `docs/migrating.md`, the one page that names the layout of
+/// 2.0.0: `docs/migrating.md`, the one page that names the layout of
 /// versions 1 to 18, is what `involve_scene::migrate::page` writes from
 /// `involve migrate`'s own tables, byte for byte (`INVOLVE_WRITE_DOCS=1`
 /// rewrites it: `tools/gen_format_docs.sh`).
@@ -109,7 +109,7 @@ fn the_migration_page_is_what_the_code_writes() {
     );
 }
 
-/// Rung P.3 (1.3.1's item 7): the angle within which an axis takes y
+/// 1.3.1 (1.3.1's item 7): the angle within which an axis takes y
 /// as its default `ref` is printed from its rule, `REF_FALLBACK_X` (0.9, an
 /// axis's x part), as `acos` of it to one decimal: the scene format's page
 /// says it twice (a guide's angles, a node's `ref`) and the model page once
@@ -134,7 +134,7 @@ fn the_refs_fallback_angle_is_acos_of_its_share() {
     assert!(model.contains(&said), "docs/model.md does not say {said:?}");
 }
 
-/// `docs/limits.md` (rung M.4a) is what `involve_cli::limits::reference`
+/// `docs/limits.md` (1.2.0) is what `involve_cli::limits::reference`
 /// writes from the command's table, byte for byte, as the scene format's
 /// page is (`INVOLVE_WRITE_DOCS=1`, `tools/gen_format_docs.sh`).
 #[test]
@@ -154,7 +154,7 @@ fn the_limits_reference_is_what_the_code_writes() {
     );
 }
 
-/// `docs/scene.schema.json` (rung AK.8 of 1.25.0) is what `involve schema`
+/// `docs/scene.schema.json` (1.25.0) is what `involve schema`
 /// prints, byte for byte, and that is what the scene crate's generator
 /// writes (`involve_scene::schema::text`) from the tables the format's
 /// page is written from (`INVOLVE_WRITE_DOCS=1`, `tools/gen_format_docs.sh`).
@@ -261,10 +261,10 @@ fn event_rows(csv: &[u8]) -> Vec<String> {
 }
 
 /// Each scene 1.27.0 shipped as `examples/<name>.iscene`, packed by this
-/// binary from its source (a smoke scene, or since rung J.8 a docs
+/// binary from its source (a smoke scene, or since 1.9.0 a docs
 /// example), runs from the folder it is in and gives its source's events:
 /// the smoke run's `events.csv`, or the docs example's `claims.json` list.
-/// Until rung AN.2 the committed file was also held to be that pack byte
+/// Until 2.0.0 the committed file was also held to be that pack byte
 /// for byte; the folder is gone, and the release folder's `examples/` is built
 /// from the sources (`files.rs`, `the_examples_asset_is_built_from_its_sources`).
 #[test]
@@ -338,7 +338,7 @@ fn the_shipped_scenes_packed_run_and_give_their_sources_events() {
 }
 
 // ---------------------------------------------------------------------------
-// rungs D.1 and D.2 of 1.2.1: the folder `docs/` whole on its own, its
+// 1.2.1: the folder `docs/` whole on its own, its
 // index, its tarball, and the command line's page.  Each generated page is
 // written by its test with `INVOLVE_WRITE_DOCS=1` (tools/gen_format_docs.sh)
 // and compared byte for byte otherwise, as the scene format's page is.
@@ -367,7 +367,7 @@ fn generated(rel: &str, want: &str, by: &str) {
 
 /// `docs/viewer.md`: `ui/README.md`'s "Using the viewer" (its level-2
 /// section, to the next level-2 heading) word for word under a title and a
-/// line saying where it comes from (rung D.1).
+/// line saying where it comes from (1.2.1).
 fn viewer_page() -> String {
     let src = read("ui/README.md");
     let head = "\n## Using the viewer\n";
@@ -387,7 +387,7 @@ fn viewer_page() -> String {
 }
 
 /// `docs/protocol.md`: `ui/PROTOCOL.md` word for word, a line under its
-/// title saying where it comes from (rung D.1).
+/// title saying where it comes from (1.2.1).
 fn protocol_page() -> String {
     let src = read("ui/PROTOCOL.md");
     let (title, rest) = src
@@ -437,25 +437,25 @@ fn tree(base: &Path, dir: &Path) -> Vec<String> {
 
 /// Two paths in the order `tar --sort=name` lists them: name by name down
 /// the folders, so a folder's files come before a sibling whose name
-/// extends the folder's (`examples/...` before `examples.md`, rung AN.2),
+/// extends the folder's (`examples/...` before `examples.md`, 2.0.0),
 /// where the strings' own order puts `.` before `/`.
 fn by_name(a: &str, b: &str) -> std::cmp::Ordering {
     a.split('/').cmp(b.split('/'))
 }
 
-/// `docs/README.md` is the folder's index (rung D.1): every file of the
+/// `docs/README.md` is the folder's index (1.2.1): every file of the
 /// folder is a row of its table, every row is a file of the folder or a
 /// page still to come (its row says so and names its rung), and a row says
 /// "generated" exactly when its page carries the generator's line.  The
 /// folder holds pages (`*.md`), the scene format's JSON Schema
-/// (`scene.schema.json`, rung AK.8, its generator's line its `$comment`)
+/// (`scene.schema.json`, 1.25.0, its generator's line its `$comment`)
 /// and, under `examples/`, the examples: nothing else ships in the tarball.
 #[test]
 fn the_index_names_every_page_of_the_folder() {
     let docs = root().join("docs");
     let files = tree(&docs, &docs);
     for f in &files {
-        // rung AK.8: the scene format's JSON Schema, generated beside its page
+        // 1.25.0: the scene format's JSON Schema, generated beside its page
         assert!(
             (Path::new(f).extension().is_some_and(|x| x == "md") && !f.contains('/'))
                 || f == "scene.schema.json"
@@ -500,7 +500,7 @@ fn the_index_names_every_page_of_the_folder() {
             let gen_line = text.lines().take(4).any(|l| {
                 l.starts_with("<!-- Generated")
                         || l.starts_with("<!-- Copied")
-                        // a JSON file says it in its `$comment` (rung AK.8)
+                        // a JSON file says it in its `$comment` (1.25.0)
                         || l.trim_start().starts_with("\"$comment\": \"Generated")
             });
             assert_eq!(
@@ -513,7 +513,7 @@ fn the_index_names_every_page_of_the_folder() {
     }
 }
 
-/// What the release's folder holds at its root (rung AN.15b, 2.0.0's item
+/// What the release's folder holds at its root (2.0.0's item
 /// 6b): the binary, the four files beside it, and the two folders.  The
 /// list is the rule `tools/pack_release.sh` is held to, written here and
 /// not read from the script, so a file the script adds to the root fails
@@ -594,7 +594,7 @@ fn members(archive: &Path) -> Vec<String> {
         .collect()
 }
 
-/// Rung AN.15b (2.0.0's item 6b; until then rung D.1's docs tarball): the
+/// 2.0.0 (2.0.0's item 6b; until then 1.2.1's docs tarball): the
 /// release of a platform is one archive, `tools/pack_release.sh`'s, which
 /// unpacks to one folder `involve-<version>/` holding the binary as
 /// `involve` (`involve.exe` on Windows), `README.md`, `CHANGELOG.md`,
@@ -679,7 +679,7 @@ fn the_release_archive_is_one_folder() {
         zip, listing,
         "the zip holds what the tar.gz holds, the binary as involve.exe"
     );
-    // rung AN.15c: README's Linux block, run as written in a fresh folder
+    // 2.0.0: README's Linux block, run as written in a fresh folder
     // with its first command (the download) replaced by a copy of the
     // archive, runs the binary it unpacked with `version`
     let block = &download_blocks()[0];
@@ -774,7 +774,7 @@ fn the_release_archive_is_one_folder() {
 }
 
 /// Where a release's assets are fetched from: the newest release's, by
-/// the asset's name (rung AN.15c), so the README's links never go stale.
+/// the asset's name (2.0.0), so the README's links never go stale.
 const DOWNLOAD: &str = "https://github.com/owls-on-wires/involve/releases/latest/download/";
 
 /// `tools/pack_release.sh --names`: the four assets' names, the one place
@@ -862,7 +862,7 @@ fn version_numbers(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Rung AN.15c (2.0.0's item 6b, part 2): README's Download section is the
+/// 2.0.0 (2.0.0's item 6b, part 2): README's Download section is the
 /// four badges, each linking to its asset under `releases/latest/download/`,
 /// and three blocks (Linux, macOS, Windows) of three commands each (fetch,
 /// unpack, `involve version`) with no version number anywhere in the
@@ -970,7 +970,7 @@ fn the_download_scan_finds_what_it_looks_for() {
 }
 
 // ---------------------------------------------------------------------------
-// Rung D.2: `docs/cli.md`, written from what the binary prints: its help,
+// 1.2.1: `docs/cli.md`, written from what the binary prints: its help,
 // `involve limits --json`, and a session run on the docs folder's capstan
 // (step 3).
 
@@ -995,7 +995,7 @@ const FLAG_LIMITS: [(&str, &str, &[&str]); 8] = [
         "--max-frames",
         &["run.max_frames_default", "run.max_frames_most"],
     ),
-    // rung AG.4: the export's cell cap, which these two narrow to
+    // 1.22.0: the export's cell cap, which these two narrow to
     ("export", "--columns", &["export.cells_most"]),
     ("export", "--frames", &["export.cells_most"]),
     ("serve", "--port", &["server.port_default"]),
@@ -1366,9 +1366,9 @@ fn shown(cmd: &str, printed: &str, code: i32) -> String {
 
 /// The worked session on step 3's scene of `docs/building-scenes.md`,
 /// `docs/examples/3-capstan/scene.json` (the folder ships it; the fix
-/// round after D.4's verification, F4), run by this test in a scratch
+/// round after 1.2.1's verification, F4), run by this test in a scratch
 /// folder holding a copy of it under `docs/examples/3-capstan/`.  Rung
-/// AG.6 put the path first and the loose folder after it: the folder,
+/// 1.22.0 put the path first and the loose folder after it: the folder,
 /// pack, run, view's address line, export; then check, run --out DIR,
 /// unpack, the summary; pack again, limits (`docs_workflow.rs` runs every
 /// line again from a copy of `docs/` and holds that order).  Wall times, the port and the build's commit and target are
@@ -1392,7 +1392,7 @@ fn session(doc: &involve_scene::json::Json) -> String {
     let step = |s: &mut String, title: &str, words: &str, cmd: &str, args: &[&str]| {
         let (printed, code) = merged(&tmp, args);
         // the export's CSV ends its lines CRLF (RFC 4180): the page shows
-        // them as its own lines (rung AG.4)
+        // them as its own lines (1.22.0)
         let printed = printed.replace("\r\n", "\n");
         let printed = stable(&printed, ", ", " s -> ", "<seconds>");
         let printed = stable(&printed, "wall time ", " s", "<seconds>");
@@ -1404,7 +1404,7 @@ fn session(doc: &involve_scene::json::Json) -> String {
         )
         .unwrap();
     };
-    // rung AG.6: the path first (the folder, pack, run, view, export),
+    // 1.22.0: the path first (the folder, pack, run, view, export),
     // then the loose folder (check, run --out DIR, unpack, the summary)
     let ls = |s: &mut String, dir: &str, words: &str| {
         let names: Vec<String> = files(&tmp.join(dir)).into_iter().map(|(n, _)| n).collect();
@@ -1478,7 +1478,7 @@ fn session(doc: &involve_scene::json::Json) -> String {
         )
         .unwrap();
     }
-    // rung AG.4: a number out of the run without NumPy, the first frames
+    // 1.22.0: a number out of the run without NumPy, the first frames
     // of the cords' tensions as CSV on stdout
     step(
         &mut s,
@@ -1607,7 +1607,7 @@ fn session(doc: &involve_scene::json::Json) -> String {
     s
 }
 
-/// `docs/cli.md`, as the binary writes it (rung D.2).
+/// `docs/cli.md`, as the binary writes it (1.2.1).
 #[expect(clippy::too_many_lines, reason = "the page's sections, in its order")]
 fn cli_page() -> String {
     use std::fmt::Write as _;
@@ -1800,7 +1800,7 @@ fn the_cli_page_is_what_the_binary_writes() {
 }
 
 /// Every environment variable the crates read is a row of the page's
-/// table, and every row is one they read (rung D.2): each `"INVOLVE_..."`
+/// table, and every row is one they read (1.2.1): each `"INVOLVE_..."`
 /// literal in the crates' sources and build scripts (the test kit aside: the
 /// tests' own), and every `env::var` / `env::var_os` call's argument either
 /// such a literal or one of [`ENV_OTHER`].
@@ -1865,7 +1865,7 @@ fn every_environment_variable_read_is_on_the_cli_page() {
 }
 
 // ---------------------------------------------------------------------------
-// The exemplar (rung AN.15, 2.0.0's item 6): `docs/examples/24-trigger`, a
+// The exemplar (2.0.0's item 6): `docs/examples/24-trigger`, a
 // rifle's trigger group built as its parts, its meshes written by the
 // `make.py` in its folder and quoted by building-scenes.md ("A trigger
 // group, whole", and "The scene as the parts"'s housing).  docs_examples.rs

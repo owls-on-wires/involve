@@ -1,4 +1,4 @@
-//! The regularized step's jam beyond its ladder case (rung AI.2, attempt 3): GitHub #19's
+//! The regularized step's jam beyond its ladder case (1.24.0, attempt 3): GitHub #19's
 //! ratchet, the ladder's `soft_jam`, run at the loads, friction coefficients and frame grids
 //! on which attempt 2's knot rule stopped the run, both attempts failing on the law's rows
 //! (its verifier's probes and this attempt's): the load at 1, 2, 3, 3.5, 4.1 and 6 N
@@ -13,10 +13,10 @@
 //! there, each within the creep bound at its lever, as `soft_jam` holds them.
 //!
 //! The pages (docs/model.md, docs/mechanisms.md, and docs/examples.md, the release folder's examples/
-//! README since rung AN.2, which folded examples/README.md into it) say that each variant
+//! README since 2.0.0, which folded examples/README.md into it) say that each variant
 //! here holds at the load and friction it names, and nothing more: the hold depends on the
 //! phase at which the wheel arrives at the knot, so the pages say nothing of a value no
-//! variant names (rung AI.2, attempt 6's ruling: no page quotes a stop, a bound or a range
+//! variant names (1.24.0, attempt 6's ruling: no page quotes a stop, a bound or a range
 //! between variants; `the_pages_quote_no_stop_of_the_jam` holds them to it).  A
 //! change to the knot rule that loses one of these variants fails here, not in a user's run.
 
@@ -197,13 +197,13 @@ fn the_jam_holds_across_its_loads_friction_and_grids() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// The pages say what the variants above prove and nothing more (rung AI.2, attempt 6's
-/// ruling, kept by rung AI.6's).  Until rung AI.6 a second test here pinned 17 frictions of
+/// The pages say what the variants above prove and nothing more (1.24.0, attempt 6's
+/// ruling, kept by 1.24.0's).  Until 1.24.0 a second test here pinned 17 frictions of
 /// the face (1.28 to 9) at which the jam stopped, both attempts named, and the pages said
 /// that a load or friction no variant names could stop the run so.  With each row's gam in
 /// its own units (1.24.0's item 8, bin (a)) every one of them runs (exit 0 at each, this
 /// rung's report), so the list went and with it the sentences it proved.  #19's ceiling
-/// sentence ("may still stop the run: #19's ceiling") went at rung AI.12: AI.11's re-run of
+/// sentence ("may still stop the run: #19's ceiling") went at 1.24.0: 1.24.0's re-run of
 /// the report's exhibits (exhibit 0023's minimal, scene and fine) finished each, through one
 /// or two regularized steps.  This test keeps the pages from saying again what no test
 /// shows: none of the phrases that ordered or bounded a stop of the jam against a value

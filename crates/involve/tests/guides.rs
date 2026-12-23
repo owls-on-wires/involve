@@ -1,4 +1,4 @@
-//! `involve guides MESH` against `involve check` (rung AK.4 of 1.25.0, item
+//! `involve guides MESH` against `involve check` (1.25.0, item
 //! 2's guarantees): what the fitter prints, pasted into a scene with the
 //! mesh it came from at the deflection it printed, is what the start check
 //! takes, on every valid mesh the repository ships and on the verifiers'
@@ -103,7 +103,7 @@ fn text(s: &str) -> String {
 
 /// The scene a user pasting `guides` (a JSON array's text) at `deflection`
 /// (a JSON number's text) beside the mesh `stl` writes: in version 19's
-/// layout (rung AN.6: `involve check` refuses an earlier version), the cord
+/// layout (2.0.0: `involve check` refuses an earlier version), the cord
 /// far from the part in `cords`.
 fn scene_with(stl: &Path, guides: &str, deflection: &str) -> String {
     format!(
@@ -168,7 +168,7 @@ fn round_trip_given(stl: &Path, dir: &Path, tag: &str, flags: &[&str]) -> Result
             "involve check refuses the printed guides (exit {status}):\n{check_out}{check_err}"
         ));
     }
-    // rung AK.7: a body's shape, where offered, draws the part with the mesh
+    // 1.25.0: a body's shape, where offered, draws the part with the mesh
     // removed: the same scene, `"shape"` for `"mesh"` and no guides, is one
     // `involve check` reads and validates
     if let Some(shape) = doc.get("shape") {
@@ -292,7 +292,7 @@ fn every_valid_mesh_gives_guides_involve_check_takes() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A golden scene's drum nodes on its body `Drum` (rung AK.6): each
+/// A golden scene's drum nodes on its body `Drum` (1.25.0): each
 /// node's axis and the point its winding starts at (body frame), the
 /// cord's radius about the axis and its pitch.
 struct DrumNode {
@@ -326,7 +326,7 @@ fn drum_nodes(scene: &Path) -> (PathBuf, Vec<DrumNode>) {
         .unwrap()
         .join(drum.get("mesh").and_then(Json::as_str).unwrap());
     let mut nodes = Vec::new();
-    // version 19's `cords` (rung AN.6: the golden scene is written so)
+    // version 19's `cords` (2.0.0: the golden scene is written so)
     let Some(Json::Array(cables)) = sc.get("cords") else {
         panic!("{}: no cords", scene.display())
     };
@@ -388,7 +388,7 @@ fn holds(h: &Json, n: &DrumNode, tol: f64) -> bool {
         && (f("z0") - tol..=f("z1") + tol).contains(&along)
 }
 
-/// The pass line of rung AK.6: the drums of the golden T2 and L5 runs (the
+/// The pass line of 1.25.0: the drums of the golden T2 and L5 runs (the
 /// example kit's, a hub and a blade, three grooves each, a cord wound in
 /// each) print their hub's three grooves as helices that `involve check`
 /// takes (the round trip of the every-mesh test), each holding the golden
@@ -478,8 +478,8 @@ fn the_drums_hub_grooves_print_as_helices_check_takes() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A helix moved off its groove names the helix fitted there (rung AK.6,
-/// on AK.5's hint: a helix had no distance before, and its hint said none
+/// A helix moved off its groove names the helix fitted there (1.25.0,
+/// on 1.25.0's hint: a helix had no distance before, and its hint said none
 /// was fitted): L5's drum's first fitted groove with its radius 0.3 mm
 /// larger is refused, the line after the event names the helix of its
 /// groove's radius and pitch, and the entry it prints, pasted back, passes.
@@ -578,8 +578,8 @@ fn a_helix_off_its_drum_names_the_helix_fitted_there() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A probe mesh of the verifiers' (AK.3's third verifier, kept by the
-/// owner's ruling 2 for AK.4's every-mesh test): its part, its pose, its
+/// A probe mesh of the verifiers' (1.25.0's third verifier, kept by the
+/// owner's ruling 2 for 1.25.0's every-mesh test): its part, its pose, its
 /// true chordal sagitta and the kinds it must print.
 struct Probe {
     name: &'static str,
@@ -692,7 +692,7 @@ fn the_verifiers_probe_meshes_round_trip_and_infer_their_own_sagitta_or_the_floo
             );
         }
         if p.kinds == ["edge"] {
-            // one fillet, no run of short ones (AK.3's third verifier,
+            // one fillet, no run of short ones (1.25.0's third verifier,
             // note 4)
             let fillets = match t.doc.get("guides") {
                 Some(Json::Array(v)) => v
@@ -707,7 +707,7 @@ fn the_verifiers_probe_meshes_round_trip_and_infer_their_own_sagitta_or_the_floo
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Rung AK.4, attempt 2 (its first attempt's verifier, defect 1, the three
+/// 1.25.0, attempt 2 (its first attempt's verifier, defect 1, the three
 /// reproductions): a mesh the STL reader takes past the format's bound on
 /// a guide's numbers (`validate::GUIDE`, ±1000 m) prints only guides
 /// `involve check` takes, the rest withheld by the validator's words; a
@@ -785,11 +785,11 @@ fn a_mesh_past_the_formats_bound_prints_only_guides_check_takes() {
 }
 
 // ---------------------------------------------------------------------
-// `guide_off_mesh` names the fix (rung AK.5 of 1.25.0, the batch's item 3)
+// `guide_off_mesh` names the fix (1.25.0, the batch's item 3)
 
 /// `docs/examples/8-mesh` copied into `dir` with each of `edits` (text
 /// replaced) applied to its scene: the scene's path.  The edits are made
-/// on the scene's compact form (rung AN.6: the file is written by version
+/// on the scene's compact form (2.0.0: the file is written by version
 /// 19's writer, one item a line; the compact form is one line, `", "` and
 /// `": "` as the old file and the example's claims write a field), which is
 /// the copy written.
@@ -865,7 +865,7 @@ fn decimals_of(step: f64) -> usize {
 /// (`start.guide_tolerance_deflections` times `d`, read from `involve
 /// limits --json`), the axis at that tolerance over the patch's size.  The
 /// help's quoted example is the same line, as is `docs/model.md`'s and the block
-/// `docs/building-scenes.md`'s step 8 shows (rung AK.13), and the entry printed after it,
+/// `docs/building-scenes.md`'s step 8 shows (1.25.0), and the entry printed after it,
 /// pasted over the guide, passes `involve check`.  Under `--json` the
 /// refusal's document holds the same in `guide_off_mesh`.
 #[test]
@@ -952,8 +952,8 @@ fn a_guide_off_its_mesh_names_the_cylinder_fitted_there() {
         "docs/model.md quotes {want:?}"
     );
     // and the manual's step 8 shows it as the line after the event's, a block of its own in
-    // the 'a millimetre off' paragraph (rung AK.13), the block inside step 8's lines and the
-    // sentence after it naming the `as a guide:` entry that follows (rung AK.13b, AK.13's
+    // the 'a millimetre off' paragraph (1.25.0), the block inside step 8's lines and the
+    // sentence after it naming the `as a guide:` entry that follows (1.25.0's
     // verifier's note 4: the block was held anywhere on the page)
     let manual =
         std::fs::read_to_string(involve_testkit::repo_root().join("docs/building-scenes.md"))
@@ -1044,7 +1044,7 @@ fn a_guide_off_its_mesh_names_the_cylinder_fitted_there() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A kind with no fitted patch near says so (rung AK.5): on 8-mesh's
+/// A kind with no fitted patch near says so (1.25.0): on 8-mesh's
 /// post, a `bore` where the bar is (no bore is fitted on a solid post: it
 /// is refused facing the wrong way), and the bar's cylinder moved 0.2 m
 /// along x, farther from the post's one cylinder than its own size (half
@@ -1097,7 +1097,7 @@ fn a_guide_with_no_patch_of_its_kind_near_says_so() {
 // Recall of the reference scenes' guides (the full tier)
 
 /// A guide on its patch's surface whose range runs past the patch is told
-/// the overrun (rung AK.13b, AK.5's verifier's note 3): 8-mesh's `bar`
+/// the overrun (1.25.0's verifier's note 3): 8-mesh's `bar`
 /// with `z1` 0.05 lies on the post's cylinder and runs past its end, which
 /// "no cylinder is fitted within" its own size misread.  The overrun is
 /// derived from the entry printed after the line: the guide's end
@@ -1172,7 +1172,7 @@ fn a_guide_whose_range_overruns_its_cylinder_is_told_by_how_much() {
     assert_eq!(entry.get("name").and_then(Json::as_str), Some("bar"));
     // docs/model.md quotes this line in its start checks' section, and the
     // overrun beside it as the post's cylinder ending that far before the
-    // guide's z1 (rung AL.13, 1.25.0's carried note: the quote had no test)
+    // guide's z1 (1.26.0, 1.25.0's carried note: the quote had no test)
     let model =
         std::fs::read_to_string(involve_testkit::repo_root().join("docs/model.md")).unwrap();
     let model = model.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -1187,7 +1187,7 @@ fn a_guide_whose_range_overruns_its_cylinder_is_told_by_how_much() {
 
 /// A guide where the fitter fits a patch of its kind and the start check's
 /// rule withholds it is told that none is kept, not that none is fitted
-/// (rung AK.13b, AK.5's verifier's note 5): L5's part A carries its face
+/// (1.25.0's verifier's note 5): L5's part A carries its face
 /// `top` (the annulus at z 0.197 about +z), whose fitted rectangles at
 /// that plane `involve guides --kinds face` withholds; the guide moved 0.3
 /// mm along its normal reads "no face is kept within".  The scene is one
@@ -1236,7 +1236,7 @@ fn a_guide_on_a_withheld_patch_says_none_is_kept() {
     println!("on top's plane: {withheld} withheld, {kept} kept");
     assert!(withheld > 0 && kept == 0, "{out}");
     let scene = dir.join("scene.json");
-    // version 19 (rung AN.6: `involve check` refuses an earlier version),
+    // version 19 (2.0.0: `involve check` refuses an earlier version),
     // which refuses a scene of bodies alone: two slides far from the part
     // and a cord between them, as `scene_with` lays them
     std::fs::write(
@@ -1669,7 +1669,7 @@ fn the_reference_scenes_guides_recall_by_kind() {
         pct(tot[2], tot[0])
     );
     assert!(tot[0] > 0, "no oracle guides under {}", root.display());
-    // the recall measured at rung AK.4 (its record, .external's report:
+    // the recall measured at 1.25.0 (its record, .external's report:
     // 99 found inferred and 171 given of 1082), a floor so a fitter change
     // that loses guides fails here rather than going unseen; a change that
     // finds more raises it in its own record
@@ -1681,13 +1681,13 @@ fn the_reference_scenes_guides_recall_by_kind() {
     );
 }
 
-/// The reference scenes' guides found at rung AK.4, inferred and with the
+/// The reference scenes' guides found at 1.25.0, inferred and with the
 /// declared deflection given (the floor
 /// `the_reference_scenes_guides_recall_by_kind` holds).
 const RECALL_AK4: [usize; 2] = [99, 171];
 
 // ---------------------------------------------------------------------
-// A body's `shape` from the fitter, and the command's flags (rung AK.7)
+// A body's `shape` from the fitter, and the command's flags (1.25.0)
 
 /// `involve guides` with `args`, from the repository's root.
 fn guides_at(args: &[&str]) -> (i32, String, String) {
@@ -1696,7 +1696,7 @@ fn guides_at(args: &[&str]) -> (i32, String, String) {
     involve(&a)
 }
 
-/// The pass line of rung AK.7 on the docs' own meshes: the manual's post
+/// The pass line of 1.25.0 on the docs' own meshes: the manual's post
 /// (step 8's prism of 256 sides, radius 0.015 m, 0.03 m long about y) is
 /// one cylinder, the latch's frame one box, and its hook (a box with a
 /// notch) none; under `--json` the document has `shape` only where there
@@ -1787,8 +1787,8 @@ fn the_whole_mesh_is_offered_as_a_shape_only_where_it_is_one() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A flag given twice is refused by name, 64 (AK.4's first verifier's
-/// note, ruled for AK.7), not the last one taken.
+/// A flag given twice is refused by name, 64 (1.25.0's first verifier's
+/// note, ruled for 1.25.0), not the last one taken.
 #[test]
 fn a_flag_given_twice_is_refused_by_name() {
     let post = involve_testkit::repo_root()
@@ -1814,7 +1814,7 @@ fn a_flag_given_twice_is_refused_by_name() {
 }
 
 /// An inferred deflection past the format's bound names the remedy that
-/// fits its source (AK.4's first verifier's note, ruled for AK.7): a
+/// fits its source (1.25.0's first verifier's note, ruled for 1.25.0): a
 /// coarse curve's sagitta (a 24-sided prism 2 m in radius near its origin:
 /// `2 (1 - cos(pi / 24))` m, past `DEFLECTION`'s bound) is told a finer
 /// chordal tolerance and `--deflection`, never to move the mesh, which
@@ -1870,10 +1870,10 @@ fn an_unbounded_deflection_names_the_remedy_of_its_source() {
 }
 
 /// A withheld patch's reason names the patch by its kind and facet count,
-/// never by the one-guide scene's path the judge read it in (AK.4's third
+/// never by the one-guide scene's path the judge read it in (1.25.0's third
 /// verifier's note 5: `guides[0](edge-11)` repeated across withheld lines
-/// and equalled a printed guide's name; AK.7 named it `withheld-K`, rung
-/// AK.13b drops the provisional name): on a box from 999 to 1001 m some
+/// and equalled a printed guide's name; 1.25.0 named it `withheld-K`, rung
+/// 1.25.0 drops the provisional name): on a box from 999 to 1001 m some
 /// patches are withheld by the format's bound on a guide's numbers, whose
 /// refusal gives the field, and others print.  No withheld reason, in the
 /// document or on stderr, contains a printed guide's name; each entry is
@@ -1952,7 +1952,7 @@ fn a_withheld_patchs_reason_names_it_by_kind_and_facets() {
 }
 
 /// A helix's printed `phase` is in `[0, 2 pi)` and reads 0, not 2 pi, for
-/// a coil swept from phase 0 (AK.6's verifier's minor note 3: a coil of
+/// a coil swept from phase 0 (1.25.0's verifier's minor note 3: a coil of
 /// one turn in 13 stations printed 6.2831853): a phase within the vertex
 /// tolerance's angle (`tol / |k|`) of a whole turn is the turn's start.
 #[test]
@@ -1998,7 +1998,7 @@ fn a_helix_swept_from_phase_zero_prints_phase_zero() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// An open mesh is offered no shape (AK.7 attempt 2's verifier's defect):
+/// An open mesh is offered no shape (1.25.0 attempt 2's verifier's defect):
 /// a box 0.03 x 0.02 x 0.01 m missing any one of its twelve triangles,
 /// and a 64-sided prism (the ladder's cylinder) missing one side facet or
 /// the two of one quad, each gives no `shape` key under `--json` and no
@@ -2087,7 +2087,7 @@ fn an_open_mesh_is_offered_no_shape() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Rung AM.15 (GitHub #44's item 5, triage 0050): a rectangle `involve guides` prints is
+/// 1.27.0 (GitHub #44's item 5, triage 0050): a rectangle `involve guides` prints is
 /// written from a corner, its `u0` and `v0` zero, so its `point` is that corner and not its
 /// centre, as `docs/cli.md` (the help) and the format's `guide_a` row say.  On a box (the
 /// design fixture `law/closed_beside`'s gate, its six faces whole rectangles) each printed

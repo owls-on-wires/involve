@@ -1,7 +1,7 @@
-//! `involve check --lay` (rung AK.11 of 1.25.0, the batch's item 9): the
+//! `involve check --lay` (1.25.0, the batch's item 9): the
 //! laid scene as text, held to what a run and the viewer lay.
 //!
-//! For every docs example with a `tendons` section (since rung AN.6 every
+//! For every docs example with a `tendons` section (since 2.0.0 every
 //! one: version 19 has the tendon model alone), `involve check SCENE
 //! --lay --json`'s document against
 //!
@@ -23,7 +23,7 @@
 //! and each run's frame 0 is checked to be at t = 0.
 //!
 //! And a scene with no `tendons` section: `--lay` said so and exited 0, as
-//! a line and as a document; since rung AN.6 (version 19: one mode, no
+//! a line and as a document; since 2.0.0 (version 19: one mode, no
 //! `tendons` section, an earlier version refused by name) a scene with no
 //! element lays nothing and exits 0.
 
@@ -58,7 +58,7 @@ fn involve(args: &[&str]) -> (i32, String, String) {
     )
 }
 
-/// Every docs example whose scene has a `tendons` section: since rung AN.6
+/// Every docs example whose scene has a `tendons` section: since 2.0.0
 /// (version 19, which has no `tendons` section and one mode) every scene the
 /// reader takes has the tendon model, so it is every example whose read
 /// scene has one (`Scene::tendons`), each of them as the files stand.
@@ -78,7 +78,7 @@ fn tendon_examples() -> Vec<PathBuf> {
     v
 }
 
-/// The scene file at `p` as one line (rung AN.6: the repository's scenes
+/// The scene file at `p` as one line (2.0.0: the repository's scenes
 /// are written by version 19's writer, one item a line; a test's text edit
 /// is made on the compact form, `", "` and `": "` as the old files wrote
 /// them).
@@ -162,7 +162,7 @@ fn the_lay_is_the_runs_frame_0_and_the_viewers_lay() {
             .unwrap()
             .to_string_lossy();
         let doc = lay_doc(scene);
-        // no `tendons` key since rung AN.7: every version-19 scene has the model
+        // no `tendons` key since 2.0.0: every version-19 scene has the model
         assert_eq!(doc.get("tendons"), None, "{name}");
         // one output interval: frame 0 and the next
         let rate = common::num(common::path(
@@ -207,10 +207,10 @@ fn the_lay_is_the_runs_frame_0_and_the_viewers_lay() {
 
         // the contacts: each gap is contact_gap at frame 0
         let contacts = arr(doc.get("contacts").unwrap());
-        // AK.11's verifier's minor note 2 (rung AK.12): the count held whatever it
+        // 1.25.0's verifier's minor note 2 (1.25.0): the count held whatever it
         // is, so a document that dropped every contact of a run that has some fails
         // (a run with none writes no `contacts` list in its meta)
-        // (rung AK.13b: the count is run.names("contacts")' itself, held before
+        // (1.25.0: the count is run.names("contacts")' itself, held before
         // any contact is read, none where the meta has no list)
         let names = match run.meta.get("contacts") {
             Some(Json::Array(_)) => run.names("contacts"),
@@ -248,14 +248,14 @@ fn the_lay_is_the_runs_frame_0_and_the_viewers_lay() {
     println!("{}", rows.join("\n"));
     // the gaps' equality is tested on at least one example (17-latch's)
     assert!(contacts_seen > 0, "no docs example with a contact");
-    // rung AM.17: a point spring (10-spring's) and a bumper (22-lid's) at least
+    // 1.27.0: a point spring (10-spring's) and a bumper (22-lid's) at least
     assert!(
         springs_seen[0] > 0 && springs_seen[1] > 0,
         "no docs example with a point spring and one with a bumper: {springs_seen:?}"
     );
 }
 
-/// Rung AM.17: a bumper pushing at the lay.  22-lid's `pad` is laid open
+/// 1.27.0: a bumper pushing at the lay.  22-lid's `pad` is laid open
 /// (its tension 0, which any reading of the lay would give), so the scene
 /// is copied with the pad's `rest_length` replaced by a `preload` P (its
 /// push at the lay, N): the lay's tension is then -P (a push, negative),
@@ -317,7 +317,7 @@ fn a_bumper_pushing_at_the_lay_is_its_preload_and_frame_0() {
 }
 
 /// The scene's `newton_tol` (N), or the engine's default: in version 19's
-/// `solver` (rung AN.6; the old layout's `tendons.settings`).
+/// `solver` (2.0.0; the old layout's `tendons.settings`).
 fn newton_tol(scene: &Path) -> f64 {
     common::read_json(scene)
         .get("solver")
@@ -326,7 +326,7 @@ fn newton_tol(scene: &Path) -> f64 {
         .unwrap_or(involve_geom::consts::NEWTON_TOL)
 }
 
-/// Rung AM.17 (the pass line): the document's `springs` are tendon.npz's
+/// 1.27.0 (the pass line): the document's `springs` are tendon.npz's
 /// point springs (`meta.springs`, kind `spring`, `spring_force` and
 /// `spring_length`) then its force laws (`meta.forces`, each its kind,
 /// `force_law_force` and `force_law_length`), in that order, each one's
@@ -426,7 +426,7 @@ fn the_table_names_each_cord_and_a_wraps_three_places() {
     }
 }
 
-/// Rung AM.17 (the pass line's springs section): on every docs example
+/// 1.27.0 (the pass line's springs section): on every docs example
 /// with a point spring or a force law, the table's springs section has a
 /// row a spring in `--lay --json`'s order, with its name, its kind, its
 /// bodies (the world's written `(world)`), its length, rest (`-` for none)
@@ -529,13 +529,13 @@ fn bare_scene(dir: &Path) -> PathBuf {
 }
 
 /// A scene with no `tendons` section was said, exit 0, as a line and as a
-/// document with `tendons` false.  Since rung AN.6 there is no such input:
+/// document with `tendons` false.  Since 2.0.0 there is no such input:
 /// version 19 has one mode and no `tendons` section, and the commands
 /// refuse a scene of versions 1 to 18 (the fixture, version 2 with bodies
 /// alone) by name with the remedy `involve migrate`, 65; a version-19 scene
 /// with no element (a hinge and its drive, [`bare_scene`]) has the tendon
 /// model and lays nothing: no cord, contact or spring, exit 0, as a line and
-/// as a document with its lists empty (rung AN.7: `cords`, no `tendons` key).
+/// as a document with its lists empty (2.0.0: `cords`, no `tendons` key).
 #[test]
 fn a_scene_with_no_tendons_says_so_and_exits_0() {
     let scene = root().join("crates/scene/tests/fixtures/scene_v2_body.json");
@@ -589,7 +589,7 @@ fn refused_lever(tag: &str, force: bool) -> PathBuf {
     for m in ["frame.stl", "lever.stl"] {
         std::fs::copy(src.join(m), dir.join(m)).unwrap();
     }
-    // version 19's layout (rung AN.6), edited on the scene's compact form:
+    // version 19's layout (2.0.0), edited on the scene's compact form:
     // the force list at the top level, the drive as the writer writes it
     // (its `stall_fraction` written out)
     let text = compact_text(&src.join("scene.json"));
@@ -688,7 +688,7 @@ fn under_lay_a_start_checks_refusal_is_on_stderr_only() {
     for m in ["frame.stl", "lever.stl"] {
         std::fs::copy(src.join(m), dir.join(m)).unwrap();
     }
-    // the scene's compact form (rung AN.6: the file is written one item a line)
+    // the scene's compact form (2.0.0: the file is written one item a line)
     let text = compact_text(&src.join("scene.json"));
     let from = "\"point\": [0.175, 0, 0.1086603]";
     assert_eq!(text.matches(from).count(), 1);
@@ -713,7 +713,7 @@ fn under_lay_a_start_checks_refusal_is_on_stderr_only() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-// ---- rung AK.12: `--lay-svg FILE`, the lay drawn ----
+// ---- 1.25.0: `--lay-svg FILE`, the lay drawn ----
 
 /// One element of the picture: its tag name, the view it is in (its
 /// `data-view`, `data-across` and `data-up`), and the tag's text.
@@ -784,7 +784,7 @@ const VIEWS: [(&str, usize, usize); 3] = [("front", 0, 2), ("top", 0, 1), ("side
 /// the view's projection, bit for bit; each curved node (a wrap's three
 /// places, or a drum) has its circle, and its places mapped back through
 /// the circle's matrix are on the unit circle (seen edge-on, on its
-/// segment); each spring and force law (rung AM.17) a `<line>` between its
+/// segment); each spring and force law (1.27.0) a `<line>` between its
 /// two ends projected, bit for bit; no raster.  The count of polyline
 /// points, circles and spring lines checked.
 fn the_picture_is_the_documents(name: &str, svg: &str, doc: &Json) -> (usize, usize, usize) {
@@ -841,7 +841,7 @@ fn the_picture_is_the_documents(name: &str, svg: &str, doc: &Json) -> (usize, us
             points += got.len();
         }
         // the curved nodes' circles
-        // (rung AM.17: a spring's `<line>` is not a circle; the circles' carry `data-cord`)
+        // (1.27.0: a spring's `<line>` is not a circle; the circles' carry `data-cord`)
         let mut drawn: Vec<&Element> = here("circle");
         drawn.extend(
             here("line")
@@ -884,7 +884,7 @@ fn the_picture_is_the_documents(name: &str, svg: &str, doc: &Json) -> (usize, us
     (points, circles, spring_lines)
 }
 
-/// Rung AM.17: in one view (its name, across and up axes), each spring's
+/// 1.27.0: in one view (its name, across and up axes), each spring's
 /// and force law's `<line>` (`data-spring`, in the document's `springs`
 /// order, its `data-kind` the document's) runs between its two ends
 /// projected, bit for bit; the count of lines.
@@ -1019,7 +1019,7 @@ fn the_svg_is_the_lays_places_projected_and_the_same_bytes_twice() {
 }
 
 /// A scene with nothing laid writes the three views, empty, and exits 0 (a
-/// scene with no tendons section until rung AN.6; since, version 19's scene
+/// scene with no tendons section until 2.0.0; since, version 19's scene
 /// with no element, [`bare_scene`]); a picture not written is 74 with stdout
 /// empty; `--lay-svg` with no file, or beside `--design`, is usage (64).
 #[test]
@@ -1063,7 +1063,7 @@ fn the_svg_of_no_tendons_is_three_empty_views_and_a_file_not_written_is_74() {
 }
 
 /// A file or folder that starts with `-` is the next option, refused by
-/// name with 64 (AK.12's verifier's note 2: `check S --lay-svg --json`
+/// name with 64 (1.25.0's verifier's note 2: `check S --lay-svg --json`
 /// exited 0 and wrote a file named `--json`; `--out --json` did the same):
 /// `check`'s `--lay-svg` and `--out`, and `run`'s `--out`, say which
 /// option they were given, and nothing is written in the working folder.
@@ -1102,7 +1102,7 @@ fn an_option_given_as_a_file_is_refused_by_name() {
     }
 }
 
-/// Each view's label fits its own view (rung AK.13b, AK.12's verifier's
+/// Each view's label fits its own view (1.25.0's verifier's
 /// note 1: on 5-drum the front's label ran over the side's and the top's
 /// off the page, its size the whole lay's): for every docs example with
 /// tendons, each `<text>` is written `textLength` long (so every renderer
@@ -1114,7 +1114,7 @@ fn an_option_given_as_a_file_is_refused_by_name() {
 /// headless Chromium, for 5-drum and 20-belt.
 ///
 /// And each label's font, in the picture's own pixels as shown at its
-/// `width` and `height`, is at least `LABEL_FLOOR_PX` (rung AL.13: sized
+/// `width` and `height`, is at least `LABEL_FLOOR_PX` (1.26.0: sized
 /// to its view alone, 5-drum's side label was about 7 px), its text one of
 /// its view's `labels` (a view too narrow for the long one at the floor
 /// written a shorter one, not smaller).  5-drum looked at again under

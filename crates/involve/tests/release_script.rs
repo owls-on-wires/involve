@@ -1,4 +1,4 @@
-//! `tools/release.sh`'s last line (rung AM.18, 1.26.0's carried note): a
+//! `tools/release.sh`'s last line (1.27.0, 1.26.0's carried note): a
 //! release is built twice and the two runs' logs compared, and 1.26.0's
 //! second log ended at the script's `release: OUT` with no line saying
 //! how its run ended (the first had one only because its caller wrote

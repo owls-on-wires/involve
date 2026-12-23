@@ -1,4 +1,4 @@
-//! The scale ladder (rung AL.3, 1.26.0's item 1): the four families of
+//! The scale ladder (1.26.0's item 1): the four families of
 //! `involve_testkit::scalegen` held valid, each held to the bound it meets
 //! first, and their measured counts fitted to a power of N.
 //!
@@ -35,19 +35,19 @@
 //!   [`HEAP_CAP`] from the heap's law.  Nothing here asserts a measured
 //!   exponent: a rung that lowers one re-measures the points, and the
 //!   printed table moves with them.
-//! - **The law on the limits page** (rung AL.4): `involve limits`' `scale`
+//! - **The law on the limits page** (1.26.0): `involve limits`' `scale`
 //!   section (`crates/cli/src/limits.rs`' `SCALE_*` constants, written
 //!   into `docs/limits.md` by `tools/gen_format_docs.sh`) states each
 //!   family's largest size, its heap there, and the exponents its
 //!   instructions a step and its heap grow by; every tier holds each
 //!   constant against the committed measurement it comes from
 //!   (`the_limits_page_holds_the_measured_laws`).
-//! - **The stress test** (rung AL.4, the `budgets` feature: the release
+//! - **The stress test** (1.26.0, the `budgets` feature: the release
 //!   profile and a C compiler, about an hour natively): each family run
 //!   one step at its largest size (`stress_size`: `at4gb.csv`'s largest
 //!   one-step size whose heap keeps `SCALE_MARGIN` clear of the cap), its
 //!   instructions counted by the CPU's own counter and its peak heap by
-//!   AL.3's DHAT-equal counter (`tests/fixtures/scale/counters/`), both held to the
+//!   1.26.0's DHAT-equal counter (`tests/fixtures/scale/counters/`), both held to the
 //!   family's `[scale.*]` budget in `tests/budgets.toml`, never its wall
 //!   time:
 //!
@@ -86,7 +86,7 @@ const BIN: &str = env!("CARGO_BIN_EXE_involve");
 
 /// The heap the scale ladder's largest size stays under (bytes): the
 /// batch's decision, 4 GB of DHAT's t-gmax, so the stress test runs on
-/// the runner; the limits page's `scale.heap_under` since AL.4.
+/// the runner; the limits page's `scale.heap_under` since 1.26.0.
 const HEAP_CAP: f64 = lim::SCALE_HEAP_UNDER as f64;
 
 /// The size at which the chain's, the drum's and the contacts' texts are
@@ -94,7 +94,7 @@ const HEAP_CAP: f64 = lim::SCALE_HEAP_UNDER as f64;
 /// each family's largest measured size under [`HEAP_CAP`]
 /// (`tests/fixtures/scale/at4gb.csv`; `the_largest_size_under_4_gb` holds it) and
 /// above the heap law's size.  Not higher: the reader's time
-/// grows faster than N (AL.3 measured the three texts read and validated
+/// grows faster than N (1.26.0 measured the three texts read and validated
 /// in about 6 s at 2^14 and 233 s at 2^16), a finding of the record.
 const NO_BOUND_TO: usize = 16_384;
 
@@ -112,7 +112,7 @@ fn read_valid(text: &str, path: &Path) -> Result<Scene, String> {
     Scene::load_valid(path).map_err(|e| e.to_string())
 }
 
-/// `w` with its scene written as version 19 (rung AN.6): `scalegen` writes
+/// `w` with its scene written as version 19 (2.0.0): `scalegen` writes
 /// the old layout, which `involve check` and `run` refuse, so its text is
 /// read by the library's legacy reader and written by `Scene::to_json`,
 /// which drops nothing but the particle solver's fields (a stay is kept; a
@@ -279,7 +279,7 @@ impl Point {
 }
 
 /// The scale ladder's committed measurements and its two counters (rung
-/// AN.1 moved their folder under `tests/fixtures/`).
+/// 2.0.0 moved their folder under `tests/fixtures/`).
 fn scale_dir() -> PathBuf {
     involve_testkit::repo_root().join("tests/fixtures/scale")
 }
@@ -485,9 +485,9 @@ fn peaks() -> Vec<Peak> {
 /// Where two tools measured one run, they agree within this fraction:
 /// both count the live heap's requested bytes.  The csv's pairs were run
 /// under `env -i` from one folder, and agree to the byte; the environment
-/// and the paths' lengths move both counts (AL.3's verifier measured
+/// and the paths' lengths move both counts (1.26.0's verifier measured
 /// DHAT without `env -i` about 370 kB, 9e-5, under the csv's contacts
-/// 2752 and 2816; AL.4 the counter 4.2e-4 apart at contacts 512 between
+/// 2752 and 2816; 1.26.0 the counter 4.2e-4 apart at contacts 512 between
 /// two folders, [`LAYOUTS_AGREE`]), so a pair re-measured elsewhere is
 /// taken under `env -i` from one folder too.
 const TOOLS_AGREE: f64 = 1e-4;
@@ -594,7 +594,7 @@ fn the_largest_size_under_4_gb() {
 /// folder's path, the environment: `at4gb.csv`'s rows in the record's
 /// folders, the stress test's in its stage), their heaps agree within
 /// this fraction: the run keeps strings of its paths, so the heap moves
-/// with their lengths (AL.4 measured contacts 512 at 144,864,052 B from a
+/// with their lengths (1.26.0 measured contacts 512 at 144,864,052 B from a
 /// one-letter folder and 144,925,612 B from a 61-letter one, 4.2e-4
 /// apart, and 5.4e-4 from the csv's row; at the stress sizes the share
 /// is under 1e-4).
@@ -613,7 +613,7 @@ fn one_step(all: &[Peak], family: Family) -> Vec<&Peak> {
     one
 }
 
-/// A family's stress size (the owner's ruling on AL.3's record): its
+/// A family's stress size (the owner's ruling on 1.26.0's record): its
 /// largest one-step size measured in `at4gb.csv` whose heap keeps
 /// `SCALE_MARGIN` of the cap clear, so a size within 3 % of the cap (the
 /// drum's 2496, 1.1 % under) gives way to the next measured below it.
@@ -675,7 +675,7 @@ fn heap_law_near(all: &[Peak], family: Family, n: usize) -> Law {
     Law::fit(&pts).unwrap()
 }
 
-/// One `[scale.<family>]` section of `tests/budgets.toml` (rung AL.4), its
+/// One `[scale.<family>]` section of `tests/budgets.toml` (1.26.0), its
 /// keys as written.  `budgets.rs` parses the whole file under its schema
 /// (`[scale.*]`'s keys among it); this reads the scale sections alone.
 #[derive(Debug, Default)]
@@ -792,7 +792,7 @@ fn the_limits_page_holds_the_measured_laws() {
     }
     // The page's `heap_under` says the bound is requested bytes, not
     // resident memory, which "can be less": the contacts' resident memory
-    // near their largest size "about half" their heap (AL.4's verifier's
+    // near their largest size "about half" their heap (1.26.0's verifier's
     // defect on the first attempt's out-of-memory sentence).  "About
     // half" held as within [0.4, 0.6] of the heap, at the stress size's
     // own row of at4gb.csv; a re-measurement that moves it past that
@@ -841,14 +841,14 @@ fn the_limits_page_holds_the_measured_laws() {
 #[cfg(feature = "budgets")]
 mod staged;
 
-/// The stress test (rung AL.4): each family run one step at its largest
+/// The stress test (1.26.0): each family run one step at its largest
 /// size, its instructions and its peak heap held to its `[scale.*]`
 /// budget.  Callgrind and DHAT would take hours to days at these sizes
-/// (AL.3's record: DHAT 2 to 10 h a run; the drum's step alone is about
+/// (1.26.0's record: DHAT 2 to 10 h a run; the drum's step alone is about
 /// 2e12 instructions), so both are counted natively, each by a counter
 /// the record checked against the valgrind tool:
 ///
-/// - the heap by `tests/fixtures/scale/counters/peakheap.c` (AL.3's, preloaded):
+/// - the heap by `tests/fixtures/scale/counters/peakheap.c` (1.26.0's, preloaded):
 ///   the requested bytes live at once, DHAT's t-gmax, equal to it to the
 ///   byte on seven runs across the families (`at4gb.csv`'s pairs);
 /// - the instructions by `tests/fixtures/scale/counters/instructions.c`: the user
@@ -941,12 +941,12 @@ mod stress {
     /// A run's folder, as `budgets.rs`' `Stage`: `/tmp/is` and ten digits,
     /// one length on every host; removed when dropped.  Its `involve` is a
     /// hard link to the process's one copy ([`BINARY`]), made before the
-    /// first stage, as `budgets.rs`' stages are (rung AL.5: a copy per
+    /// first stage, as `budgets.rs`' stages are (1.26.0: a copy per
     /// stage, open for writing while another thread spawned, could be
     /// refused at its exec with "Text file busy").
     struct Stage(PathBuf);
 
-    /// The process's one copy of the binary the stages link (rung AL.5).
+    /// The process's one copy of the binary the stages link (1.26.0).
     static BINARY: OnceLock<PathBuf> = OnceLock::new();
 
     impl Stage {
@@ -1001,7 +1001,7 @@ mod stress {
     /// picks its string functions by CPU; a `rep` counts as one), so a
     /// baseline holds on the CPU it was counted on only.  Elsewhere the
     /// run is refused by name, never held to another CPU's count with an
-    /// untested margin (AL.4's verifier's question on the first attempt;
+    /// untested margin (1.26.0's verifier's question on the first attempt;
     /// running it on the runner needs the runner's own baselines, the
     /// owner's to order).
     fn same_cpu(budget: &super::ScaleBudget, family: Family) {
@@ -1030,7 +1030,7 @@ mod stress {
         same_cpu(&budget, family);
         let stage = Stage::new();
         // one step writing two frames: the solver's step as the duration,
-        // its inverse as the output rate (AL.3's one-step scene)
+        // its inverse as the output rate (1.26.0's one-step scene)
         let step = involve_geom::consts::STEP;
         let mut written = family.scene(n, step).unwrap();
         let rate = format!("\"output_rate\": {:?}", (1.0 / step).round());

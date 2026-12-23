@@ -1,4 +1,4 @@
-//! `docs/building-scenes.md` and its examples (rung D.4 of 1.2.1), in
+//! `docs/building-scenes.md` and its examples (1.2.1), in
 //! the fast tier.  Every folder `docs/examples/<n>-<name>/` holds a
 //! `scene.json` (and the meshes it names) and a `claims.json`; for each:
 //!
@@ -12,7 +12,7 @@
 //!   `claims.json` as the page writes them;
 //! - each variant (the scene edited by text replacements, each a pair of
 //!   the text and its replacement, or none, made on the scene written on
-//!   one line, rung AN.6) gives the exit status and the
+//!   one line, 2.0.0) gives the exit status and the
 //!   words `claims.json` says, and its own events and claims, if any, are
 //!   read from the outputs of its first command that writes them (`OUT`);
 //! - the page holds each claim's and variant's `says` word for word, with
@@ -29,33 +29,33 @@
 //! point of that cord).  FRAME is `first`, `last` or `t=SECONDS` (a frame's
 //! time); `max(ARRAY[NAME])` and `min(...)` are over every frame, and
 //! `max(ARRAY[NAME] from SECONDS)` over the frames from that time on.  In a
-//! run with a twisted segment (rung J.8, 1.9.0) `twist_angle[CORD:K]` and
+//! run with a twisted segment (1.9.0) `twist_angle[CORD:K]` and
 //! `twist_length[CORD:K]` too, and three reads of a time: `at_min(ARRAY[NAME])`,
 //! the time of the column's least, at the vertex of the parabola through the
 //! least frame and its two neighbours; `first_below(ARRAY[NAME], X)` and
 //! `last_below(ARRAY[NAME], X)`, the times where the column first falls under X
 //! and last comes back over it, each linear between the two frames either side
 //! (a slack window's edges, read between frames, not at them).  In a run
-//! with a runner (rung K.9, 1.10.0) `runner_z[CORD:K:BODY:GUIDE]`,
+//! with a runner (1.10.0) `runner_z[CORD:K:BODY:GUIDE]`,
 //! `runner_friction[...]` and `runner_normal[...]`, named by `meta.runners`.
-//! In a run with a coupling (rung U.8, 1.12.0) `coupling_force[NAME]`,
+//! In a run with a coupling (1.12.0) `coupling_force[NAME]`,
 //! `coupling_d[NAME]` and `coupling_loss[NAME]`, named by `meta.couplings`.
-//! In a run with a pin or a slot (rung W.8, 1.13.0) `pin_force[NAME.x]` (`.y`,
+//! In a run with a pin or a slot (1.13.0) `pin_force[NAME.x]` (`.y`,
 //! `.z`: the force on its `body_a`, in the world) and `pin_force[NAME]`, that
 //! force's size, the root of the sum of its three components' squares (a
 //! loop's peak reaction is a size, and the grammar has no root); a pin's
 //! `pin_reaction[NAME:0]` and `pin_reaction[NAME:1]` (along its two normals)
 //! and a slot's `slot_reaction[NAME]`, every name read from `meta.pins` and
 //! `meta.slots`, whose entries are objects (`{name, normals}`).
-//! In a run with a screw (rung X.8, 1.14.0) `screw_turn[BODY]` and
+//! In a run with a screw (1.14.0) `screw_turn[BODY]` and
 //! `screw_torque[BODY]`, named by `meta.screws`, and with a joint spring
 //! `joint_spring_moment[NAME]` and `joint_spring_q[NAME]`, named by
 //! `meta.joint_springs`.
-//! In a run with a force law (rung AD.8, 1.20.0) `force_law_force[NAME]`
+//! In a run with a force law (1.20.0) `force_law_force[NAME]`
 //! (N, positive a pull) and `force_law_length[NAME]` (m, a magnet's gap),
 //! every name read from `meta.forces`, whose entries are objects
 //! (`{name, kind}`).
-//! In a run with a contact (rung Y.9, 1.15.0) `contact_normal[NAME]` and
+//! In a run with a contact (1.15.0) `contact_normal[NAME]` and
 //! `contact_gap[NAME]`, `contact_friction[NAME.x]` (`.y`, `.z`: the friction
 //! on its `body_a`, in the world) and `contact_friction[NAME]`, that
 //! vector's size, and `contact_point[NAME.x]` (`.y`, `.z`), every name read
@@ -63,22 +63,22 @@
 //! `at(ARRAY[NAME], SECONDS)`, linear between the frames either side (a
 //! motor's torque where another column crosses a value, the time any of the
 //! reads above gives).
-//! In a run with a law (rung Z.8, 1.16.0) `law_force[NAME]`,
+//! In a run with a law (1.16.0) `law_force[NAME]`,
 //! `law_reaction[NAME]`, `law_gap[NAME]`, `law_opens[NAME]` and
 //! `law_closes[NAME]`, and `law_friction[NAME]` where one of its laws has
 //! friction, every name read from `meta.laws`.
-//! In a run with a chained body or a joint's pin (rung AA.8, 1.17.0)
+//! In a run with a chained body or a joint's pin (1.17.0)
 //! `reaction_force[BODY.x]` (`.y`, `.z`: what its parent or the world
 //! exerts on the body through its joint, in the world) and
 //! `reaction_force[BODY]`, that force's size, and `reaction_moment[...]`
 //! alike, every name read from `meta.reactions`.
-//! In a run with a joint of more than one coordinate (rung AC.10, 1.19.0)
+//! In a run with a joint of more than one coordinate (1.19.0)
 //! `q`, `v` and `drive` by each coordinate's name in `meta.coords` too,
 //! `q[Gimbal:a]` (`meta.dofs` repeats the body's name once a coordinate);
 //! and in every run `tilt[BODY]`, the angle between the body's z axis and
 //! the world's from its `Q` (rad), `2 asin(sqrt(x^2 + y^2))`.
 //! These combine with numbers, `+ - * /`, brackets and `sqrt(...)` (rung
-//! Z.8: a speed read from a force that goes as its square, the cam's
+//! 1.16.0: a speed read from a force that goes as its square, the cam's
 //! lift-off speed).
 
 #![allow(
@@ -170,7 +170,7 @@ fn number(c: &Json, key: &str) -> (String, f64) {
 }
 
 /// A run's outputs as the claims notation names them: the shared resolver
-/// (`involve_cli::export::Outputs`, moved out of this file at rung AG.4 so
+/// (`involve_cli::export::Outputs`, moved out of this file at 1.22.0 so
 /// `involve export` reads the same names the claims do), every table read.
 fn read_outputs(out: &Path) -> Outputs {
     let run = Run::open(out).unwrap_or_else(|f| panic!("{}: {}", out.display(), f.message));
@@ -329,7 +329,7 @@ impl Expr<'_> {
             };
             return at;
         }
-        // `sqrt(EXPR)` (rung Z.8): a speed from a force that goes as its square
+        // `sqrt(EXPR)` (1.16.0): a speed from a force that goes as its square
         if w == "sqrt" && self.peek() == Some(b'(') {
             self.i += 1;
             let x = self.sum();
@@ -337,7 +337,7 @@ impl Expr<'_> {
             assert!(x >= 0.0, "sqrt of {x}, under zero");
             return x.sqrt();
         }
-        // `at(ARRAY[NAME], SECONDS)` (rung Y.9): the column at a time, linear between frames
+        // `at(ARRAY[NAME], SECONDS)` (1.15.0): the column at a time, linear between frames
         if w == "at" && self.peek() == Some(b'(') {
             self.i += 1;
             let (array, name) = self.column();
@@ -382,7 +382,7 @@ impl Expr<'_> {
     }
 }
 
-/// The time of `xs`' least (rung J.8): the vertex of the parabola through
+/// The time of `xs`' least (1.9.0): the vertex of the parabola through
 /// its least frame and the frames either side, frames evenly spaced; at a
 /// first or last frame, that frame's time.
 fn at_min(xs: &[f64], t: &[f64]) -> f64 {
@@ -403,7 +403,7 @@ fn at_min(xs: &[f64], t: &[f64]) -> f64 {
 }
 
 /// `xs` at the time `time`, linear between the frame before and the frame
-/// after it (rung Y.9); a time on a frame is that frame's value.
+/// after it (1.15.0); a time on a frame is that frame's value.
 fn value_at(xs: &[f64], t: &[f64], time: f64) -> f64 {
     assert!(
         time >= t[0] && time <= t[t.len() - 1],
@@ -417,7 +417,7 @@ fn value_at(xs: &[f64], t: &[f64], time: f64) -> f64 {
 }
 
 /// The time where `xs` first falls under `x` (`first`) or last comes back
-/// over it, linear between the frame before and the frame after (rung J.8).
+/// over it, linear between the frame before and the frame after (1.9.0).
 fn crossing(xs: &[f64], t: &[f64], x: f64, first: bool) -> f64 {
     let under: Vec<usize> = (0..xs.len()).filter(|k| xs[*k] < x).collect();
     let (Some(&lo), Some(&hi)) = (under.first(), under.last()) else {
@@ -595,7 +595,7 @@ fn variants_hold(name: &str, dir: &Path, claims: &Json, scratch: &Path, said: &m
             let p = e.unwrap().path();
             std::fs::copy(&p, d.join(p.file_name().unwrap())).unwrap();
         }
-        // (rung AN.6) the example's scene is version 19 in the writer's form, an item a line;
+        // (2.0.0) the example's scene is version 19 in the writer's form, an item a line;
         // the replacements are made on it written on one line (`json.dumps`' defaults), where a
         // pair reads as the fields do, `"axis": [0, 1, 0], "radius": 0.02`
         let mut scene = involve_scene::json::dumps(
@@ -780,14 +780,14 @@ fn every_example_runs_and_holds_what_the_page_claims() {
     );
 }
 
-/// Rung AG.5 (1.22.0), rewritten at rung AN.4 (2.0.0's item 3): "What
+/// 1.22.0, rewritten at 2.0.0 (2.0.0's item 3): "What
 /// every scene needs" states the no-cord rule as it is.  A tendon scene
 /// with no cable and a drive is checked, run and packed (exit 0); one of
 /// bodies alone, its cables empty or left out, is refused by name with exit
 /// 65 by `check`, `run` and `pack` (with `--no-check` too), and so is one
 /// with no tendons section: the reader's words, which the page quotes.
-/// Until AN.4 every scene with no cable was refused ("a tendons section
-/// with at least one cable").  Since rung AN.6 the binary reads version 19
+/// Until 2.0.0 every scene with no cable was refused ("a tendons section
+/// with at least one cable").  Since 2.0.0 the binary reads version 19
 /// only, so the scenes are version 19's: `cords` empty or left out, and a
 /// scene with no tendons section is the one left out (the layout has no
 /// such section), refused with `cords` named.
@@ -906,10 +906,10 @@ fn a_claims_quantity_is_read_as_written() {
     assert_eq!(e("1e-3 * 1000"), 1.0);
     assert_eq!(e("max(q[A] from 0.5) - min(q[A] from 0.5)"), 2.0);
     assert_eq!(e("min(q[B|] from 1)"), 5.0);
-    // rung Z.8: a root, of a sum and inside one
+    // 1.16.0: a root, of a sum and inside one
     assert_eq!(e("sqrt(q[B|]@last + 4)"), 3.0);
     assert_eq!(e("2 * sqrt(9) - 1"), 5.0);
-    // rung AC.10: a column by its coordinate's name, where meta.dofs names it otherwise
+    // 1.19.0: a column by its coordinate's name, where meta.dofs names it otherwise
     assert_eq!(e("q[B:y]@last - q[A:x]@first"), 5.0);
     assert_eq!(e("q[B|]@last"), e("q[B:y]@last"));
     // a body's tilt: a turn of 0.3 rad about x, then about a level axis between x and y,
@@ -919,7 +919,7 @@ fn a_claims_quantity_is_read_as_written() {
     assert!((tilt_of(&[h, 0.0, 0.0, c]) - 0.3).abs() < 1e-15);
     assert!((tilt_of(&[h * r, h * r, 0.0, c]) - 0.3).abs() < 1e-15);
     assert_eq!(tilt_of(&[0.0, 0.0, h, c]), 0.0);
-    // rung J.8: the times a column crosses a value and has its least
+    // 1.9.0: the times a column crosses a value and has its least
     let mut arrays = BTreeMap::new();
     let mut columns = BTreeMap::new();
     // y = (t - 0.3)^2 - 0.01 over t = 0, 0.1, ..., 0.6: under 0 between 0.2 and 0.4
@@ -967,16 +967,16 @@ const MAKERS_SECTIONS: [&str; 16] = [
     "cords[].nodes[]",
     "cords[].nodes[].twist",
     "joints[]",
-    // rung U.8 (1.12.0): the gearbox's meshes
+    // 1.12.0: the gearbox's meshes
     "couplings[]",
-    // rung W.8 (1.13.0): the linkage's pin, and its peer the slot
+    // 1.13.0: the linkage's pin, and its peer the slot
     "pins[]",
     "slots[]",
-    // rung Z.8 (1.16.0): the cam's and the ratchet's laws
+    // 1.16.0: the cam's and the ratchet's laws
     "laws[]",
 ];
 
-/// A section's heading path in format 2.0's layout (rung AN.7): the page
+/// A section's heading path in format 2.0's layout (2.0.0): the page
 /// is regenerated from the reader's tables, and a heading still written in
 /// the layout before it (`tendons.cables[]`, `scenario.stops[]`) names the
 /// same section, so the list above holds either way; the particle solver's
@@ -997,7 +997,7 @@ fn layout_2(head: &str) -> Option<String> {
 
 /// Fields with no default a scene needs all the same (a moving body's
 /// `mass`, a slide's `axis`, a drive's table), and the ones the fix round
-/// after D.4's verification (F14) found missing: each named in "From a
+/// after 1.2.1's verification (F14) found missing: each named in "From a
 /// sketch to the fields".
 const MAKERS_FIELDS: [&str; 15] = [
     "mass",
@@ -1044,7 +1044,7 @@ fn the_sketch_to_fields_names_every_field_a_maker_must_set() {
             let cells: Vec<&str> = line.split('|').map(str::trim).collect();
             // ["", `field`, type, left out, bounds, what, ""]
             let field = cells[1].trim_matches('`');
-            // the old layout's section, which format 2.0 has not (rung AN.7), on a page not yet
+            // the old layout's section, which format 2.0 has not (2.0.0), on a page not yet
             // regenerated
             if head == "The document" && field == "tendons" {
                 continue;
@@ -1089,7 +1089,7 @@ fn the_sketch_to_fields_names_every_field_a_maker_must_set() {
     );
 }
 
-// -- rung J.8 (1.9.0): the twisted segment's examples, derived from their scenes ------------------
+// -- 1.9.0: the twisted segment's examples, derived from their scenes ------------------
 
 /// `v`'s member at `path` (object keys, or list indices as numbers).
 fn at<'a>(v: &'a Json, path: &[&str]) -> &'a Json {
@@ -1310,7 +1310,7 @@ fn common_point(cord: &Json, k: usize) -> Vec<f64> {
     xs.iter().map(|x| x.as_f64().unwrap()).collect()
 }
 
-// -- rung K.9 (1.10.0): the sheath on its core, derived from its scene ---------------------------
+// -- 1.10.0: the sheath on its core, derived from its scene ---------------------------
 
 /// The scene's cord `name`.
 fn cord<'a>(sc: &'a Json, name: &str) -> &'a Json {
@@ -1337,7 +1337,7 @@ fn table_mu(sc: &Json, a: &str, b: &str) -> f64 {
 
 /// docs/examples/13-sheath-core: each runner at rest presses on the stack
 /// by the half segment either side of it, `T0 r phi^2 / (2 P)` twice
-/// (rung K.0 section 4: a fibre of tension T at helix angle a presses by
+/// (1.10.0 section 4: a fibre of tension T at helix angle a presses by
 /// `T sin^2(a) / r` a unit length, `T r phi^2 / P` over a segment), so the
 /// bearing runner adds `mu N` to the strings' via, mu the via's own pair's;
 /// the bunch's middle is half runner 1's laid place (it never moves); and
@@ -1461,7 +1461,7 @@ fn the_sheath_cores_pressure_bunch_and_runner_count_are_derived_from_its_scene()
     );
 }
 
-// -- rung U.8 (1.12.0): the gearbox's example, derived from its scene ---------------------------
+// -- 1.12.0: the gearbox's example, derived from its scene ---------------------------
 
 /// `docs/examples/14-gearbox/README.md`, read once.
 fn gearbox_readme() -> String {
@@ -1556,7 +1556,7 @@ fn the_gearboxs_operating_point_is_derived_from_its_scene() {
         "the rope is an ideal mesh"
     );
     let rd = f(rope, &["pitch_radius_a"]);
-    // the bodies by name (rung AN.6: `involve migrate` dropped the stay and the Frame and
+    // the bodies by name (2.0.0: `involve migrate` dropped the stay and the Frame and
     // Bracket only it named, so the bodies' places in the list moved)
     let m = f(body_of(&sc, "Load"), &["mass"]);
     let g = -f(&sc, &["scenario", "gravity", "2"]);
@@ -1604,7 +1604,7 @@ fn the_gearboxs_operating_point_is_derived_from_its_scene() {
     let Some(Json::Array(cs)) = claims_json.get("claims") else {
         panic!("{name}: no claims")
     };
-    // the loss's window opens where its claim reads `slide` (rung U.9, U.8's verifier's note 7:
+    // the loss's window opens where its claim reads `slide` (1.12.0's verifier's note 7:
     // read from claims.json, not typed)
     let window: f64 = {
         let of = at(&cs[4], &["of"]).as_str().unwrap();
@@ -1629,7 +1629,7 @@ fn the_gearboxs_operating_point_is_derived_from_its_scene() {
     }
     // the held variant: too weak to lift through the locking stage, and back-driven at 0.9 the
     // gearbox would bring the motor more than its stall
-    // the variant's two numbers as it writes them into the scene (rung U.9, U.8's verifier's
+    // the variant's two numbers as it writes them into the scene (1.12.0's verifier's
     // note 7): the weak motor's stall torque and the locking stage's efficiency
     let Some(Json::Array(variants)) = claims_json.get("variants") else {
         panic!("{name}: no variants")
@@ -1715,7 +1715,7 @@ fn the_gearboxs_operating_point_is_derived_from_its_scene() {
     );
 }
 
-// -- rung W.8 (1.13.0): the linkage's example, derived from its scene ----------------------------
+// -- 1.13.0: the linkage's example, derived from its scene ----------------------------
 
 /// The scene's body named `name`.
 fn body_of<'a>(sc: &'a Json, name: &str) -> &'a Json {
@@ -2111,7 +2111,7 @@ fn the_linkages_sweep_and_peak_reaction_are_derived_from_its_scene() {
     assert_eq!(s0, 0.0, "the load is along the frame's line");
     let deg = |x: f64| x.to_degrees();
     // which way the crank points at the peak, from A's distance to O4 there: the words the claim
-    // and the README say it in are held to the pose, not written beside it (W.8, attempt 2's
+    // and the README say it in are held to the pose, not written beside it (1.13.0, attempt 2's
     // pages said "away from" where the crank points at the pivot)
     let a_o4 = norm2(sub2(fb.o4, fb.kin(peak_at).0));
     let toward = if (a_o4 - (d - a)).abs() < (a_o4 - (d + a)).abs() {
@@ -2197,7 +2197,7 @@ fn the_linkages_sweep_and_peak_reaction_are_derived_from_its_scene() {
     }
 }
 
-// -- rung X.8 (1.14.0): the lead screw's example, derived from its scene --------------------------
+// -- 1.14.0: the lead screw's example, derived from its scene --------------------------
 
 /// The claims of a variant `k` of an example, their `expect`s in order.
 fn variant_expects(name: &str, k: usize) -> Vec<String> {
@@ -2211,7 +2211,7 @@ fn variant_expects(name: &str, k: usize) -> Vec<String> {
 
 /// A lead screw's numbers, from its body and its thread's entry (the
 /// square thread of Shigley's "the mechanics of power screws", the
-/// ladder's `Screw` in `ladders.rs`, X.0-derive section d).
+/// ladder's `Screw` in `ladders.rs`, 1.14.0-derive section d).
 struct LeadScrew {
     /// The lead, m a turn.
     p: f64,
@@ -2495,7 +2495,7 @@ fn guide_of(sc: &Json, body: &str, name: &str, key: &str) -> [f64; 3] {
 }
 
 /// Whether a body is laid unturned: its `quaternion` left out or the
-/// identity (rung AN.6: the writer writes a default out, so a version 19
+/// identity (2.0.0: the writer writes a default out, so a version 19
 /// scene names the identity a scene of the old layout left out).
 fn unturned(b: &Json) -> bool {
     b.get("quaternion").is_none_or(|q| match q {
@@ -2737,7 +2737,7 @@ fn the_latchs_hold_release_and_open_lid_are_derived_from_its_scene() {
 
 /// The moments of the periodic cubic spline through `x`, `y` (rows, the
 /// last row's `y` the first's), `m[i]` its second derivative at row i and
-/// `m[n] = m[0]`, solved densely (rung Z.8: the test's own arithmetic, not
+/// `m[n] = m[0]`, solved densely (1.16.0: the test's own arithmetic, not
 /// the solver's Sherman and Morrison, for the same unique spline).
 #[expect(
     clippy::many_single_char_names,
@@ -2805,7 +2805,7 @@ fn law_rows(law: &Json) -> (Vec<f64>, Vec<f64>) {
     rows.iter().map(|r| (f(r, &["0"]), f(r, &["1"]))).unzip()
 }
 
-/// docs/examples/18-cam (rung Z.8, 1.16.0's item 6): a motor turns a shaft
+/// docs/examples/18-cam (1.16.0's item 6): a motor turns a shaft
 /// carrying an eccentric's table (`lift`, a spline, periodic in a turn)
 /// under a follower on a slide, pressed down by its compression spring and
 /// its weight, and a one-tooth ratchet (`hold`, a sawtooth whose face is on
@@ -2994,7 +2994,7 @@ fn the_cams_lift_lift_off_speed_and_hold_are_derived_from_its_scene() {
     let f_hold = return_at(lift_f);
     let t_hold = f_hold * slope_f;
     rounds_to("the hold's torque", t_hold, &ex[4]);
-    // AI.6: the reaction is read off the cam's own balance, a row solved to
+    // 1.24.0: the reaction is read off the cam's own balance, a row solved to
     // newton_tol in its own unit (N m) since each row's gam is its own, so
     // the claim holds it within newton_tol, the default the scene keeps.
     assert!(
@@ -3076,7 +3076,7 @@ fn the_cams_lift_lift_off_speed_and_hold_are_derived_from_its_scene() {
 }
 
 /// The share over its weights a pin's peak load is held within in
-/// `docs/examples/19-arm` (rung AA.8): the claims read each pin's peak as
+/// `docs/examples/19-arm` (1.17.0): the claims read each pin's peak as
 /// the band from its static load to this share over it, under what
 /// `design.pin_load_share` (0.5) leaves a pin the check passes.
 const ARM_PEAK_SHARE: f64 = 0.1;
@@ -3119,7 +3119,7 @@ fn carried(sc: &Json, joint: &str) -> Vec<(f64, f64, f64)> {
     out
 }
 
-/// docs/examples/19-arm (rung AA.8, 1.17.0): a two-link printed arm lifted
+/// docs/examples/19-arm (1.17.0): a two-link printed arm lifted
 /// by a motor at each joint, friction at both pins.  At rest a pin's load is
 /// the weights its joint carries (`reaction_force` at the first frame and
 /// the last); its peak over the lift within `ARM_PEAK_SHARE` over them;
@@ -3251,7 +3251,7 @@ fn the_arms_pin_loads_friction_and_hold_are_derived_from_its_scene() {
         mu * r * md / ia
     };
     let (g_u, g_f) = (gain("Upper", mu_u, r_u), gain("Fore", mu_f, r_f));
-    // the limits the binary states, read rather than quoted (AA.8 attempt 1's verify, note 4)
+    // the limits the binary states, read rather than quoted (1.17.0 attempt 1's verify, note 4)
     let limits = {
         let o = Command::new(BIN)
             .args(["limits", "--json"])
@@ -3331,7 +3331,7 @@ fn is_carried(sc: &Json, body: &str, joint: &str) -> bool {
     }
 }
 
-/// docs/examples/20-belt (rung AB.8, 1.18.0): a turntable driven by a
+/// docs/examples/20-belt (1.18.0): a turntable driven by a
 /// gearmotor through a round belt, a sprung idler on a slide holding its
 /// slack side, loaded until it slips.  The pulleys lie in the plane z = 0
 /// on the x axis, the idler's two spans along its slide (+y), so:
@@ -3342,7 +3342,7 @@ fn is_carried(sc: &Json, body: &str, joint: &str) -> bool {
 ///   belt slips on the motor's pulley (the smaller mu theta) at e = e^(mu
 ///   theta1);
 /// - the slack side is the spring's pull over two (the carriage's balance);
-/// - the grip is the design check's tensioner on the slack side (AB.5's
+/// - the grip is the design check's tensioner on the slack side (1.18.0's
 ///   `belts.rs`), `dT = T0 (e - 1) / (1 + (e - 1) L_t / (L + kappa))`, T0
 ///   the spring's preload over c = 2, kappa = EA c^2 / k, `L_t` and L the
 ///   tight side's and the whole rest length from the lay (the spans and the
@@ -3584,7 +3584,7 @@ fn the_belts_ratio_and_slip_torque_are_derived_from_its_scene() {
     );
 }
 
-// -- rung AC.10 (1.19.0): the gimbal, derived from its scene ---------------------------------------
+// -- 1.19.0: the gimbal, derived from its scene ---------------------------------------
 
 /// A 3 x 3 matrix, rows first.
 type M3 = [[f64; 3]; 3];
@@ -3696,8 +3696,8 @@ fn the_gimbals_level_tilt_and_holding_torque_are_derived_from_its_scene() {
     let of = |k: usize| at(claim(k), &["of"]).as_str().unwrap().to_string();
     let says = |k: usize| at(claim(k), &["says"]).as_str().unwrap().to_string();
     let tol = |k: usize| number(claim(k), "tol").1;
-    // the version: a scene with a universal is written as the joints' (rung AC.2), and since
-    // rung AN.6 every scene of the repository as the one version 19 the writer writes
+    // the version: a scene with a universal is written as the joints' (1.19.0), and since
+    // 2.0.0 every scene of the repository as the one version 19 the writer writes
     assert_eq!(
         at(&sc, &["involve_scene"]),
         &Json::Int(involve_scene::FORMAT_VERSION)
@@ -3850,7 +3850,7 @@ fn the_gimbals_level_tilt_and_holding_torque_are_derived_from_its_scene() {
     );
 }
 
-// -- rung AD.8 (1.20.0): the lid's example, derived from its scene ------------------------------
+// -- 1.20.0: the lid's example, derived from its scene ------------------------------
 
 /// The lid's force law `name` in `sc`: its lid point's x (the lever along
 /// the lid, the point on the lid's frame line) and its world point's depth
@@ -3909,7 +3909,7 @@ fn lid_line(x: f64, depth: f64, phi: f64) -> (f64, f64) {
 ///   (`model.md`, "Force laws"), integrated by fourth-order Runge-Kutta at
 ///   a step a hundredth of the run's from the lay at rest; the run's
 ///   backward Euler is first order, its error at the strike measured at
-///   3.5e-5 s, under a tenth of the claim's tolerance (AD.8's record);
+///   3.5e-5 s, under a tenth of the claim's tolerance (1.20.0's record);
 /// - the release force in closed form: at the seat every line is vertical
 ///   and the bumper's push has fallen to zero as the lid lifts off, so the
 ///   finger's pull P at the front edge r balances the weight's moment, the
@@ -3931,7 +3931,7 @@ fn lid_line(x: f64, depth: f64, phi: f64) -> (f64, f64) {
 fn the_lids_closing_time_and_release_force_are_derived_from_its_scene() {
     let name = "22-lid";
     let (sc, ex) = scene_and_expects(name);
-    // by name (rung AN.6: `involve migrate` dropped the stay and the Box and Bracket only it
+    // by name (2.0.0: `involve migrate` dropped the stay and the Box and Bracket only it
     // named, so the lid is no longer the list's third body)
     let lid = body_of(&sc, "Lid");
     assert_eq!(at(lid, &["kind"]).as_str(), Some("hinge"));
@@ -4062,7 +4062,7 @@ fn the_lids_closing_time_and_release_force_are_derived_from_its_scene() {
     );
 }
 
-/// docs/examples/23-shapes (rung AH.9, 1.23.0's item 5): a car and a
+/// docs/examples/23-shapes (1.23.0's item 5): a car and a
 /// counterweight over a fixed sheave under a beam, every body drawn from
 /// its `shape` and none from a mesh file.  The pair is Atwood's machine:
 /// a = g (Mc - Mw) / (Mc + Mw), so in the run's duration t the car drops
@@ -4152,10 +4152,10 @@ fn py_3e(x: f64) -> String {
     format!("{m}e{}{:02}", if e < 0 { '-' } else { '+' }, e.abs())
 }
 
-/// The command step 8 runs to derive the post's guide (rung AK.13).
+/// The command step 8 runs to derive the post's guide (1.25.0).
 const STEP_8_GUIDES: &str = "involve guides docs/examples/8-mesh/post.stl";
 
-/// Rung AK.13 (1.25.0, item 10): step 8 derives the post's guide with
+/// 1.25.0 (1.25.0, item 10): step 8 derives the post's guide with
 /// `involve guides` rather than by hand.  The page shows the command, then
 /// its standard output and its standard error as two blocks, each the
 /// binary's bytes (the streams apart: their interleaving is a pipe's, not
@@ -4304,7 +4304,7 @@ fn step_8_derives_the_posts_guide_with_involve_guides() {
         ),
         format!("is `z0` {} to `z1` {}", at_dec(bz0), at_dec(bz1)),
         format!("{d:.3e} m, which is {} (1 - cos(pi / {sides}))", at_dec(r)),
-        // the script's own print of it, Python's `.3e` (rung AK.13b, AK.13's verifier's
+        // the script's own print of it, Python's `.3e` (1.25.0's verifier's
         // note 5: the page said "what the script prints" beside Rust's form)
         format!(
             "the value the script prints for its {sides} sides in Python's form, `{}`",

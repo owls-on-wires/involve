@@ -1,4 +1,4 @@
-//! The tendon settings' `strict` in a run (rung AI.3, 1.24.0's item 4, the
+//! The tendon settings' `strict` in a run (1.24.0's item 4, the
 //! decision "`strict` restores the stop"): the rigid verdict.
 //!
 //! - `soft_cup` (#21's cup, whose run the regularized fallback finishes)
@@ -21,7 +21,7 @@ use std::process::Output;
 
 use involve_scene::json::{self, DumpOptions, Json};
 
-/// The ladder case the fallback finishes (rung AI.2).
+/// The ladder case the fallback finishes (1.24.0).
 const CUP: &str = "tests/cases/soft_cup";
 /// A ladder case no step of which needs the fallback (`regularized.rs` holds
 /// every such case to none): the counterweight lid.
@@ -44,7 +44,7 @@ fn scene_with(dir: &Path, value: Option<&str>, to: &Path) -> PathBuf {
         let Json::Object(top) = &mut d else {
             panic!("an object")
         };
-        // version 19's `solver` (rung AN.6: the old `tendons.settings`), at the
+        // version 19's `solver` (2.0.0: the old `tendons.settings`), at the
         // top level, added where the scene leaves it out
         if !top.iter().any(|(k, _)| k == "solver") {
             top.push(("solver".into(), Json::Object(Vec::new())));

@@ -1,13 +1,13 @@
 //! `docs/mechanisms.md`, "what Involve models" (goal-v1.11.0's item 5, rung
-//! Q.2): the catalogue of the mechanisms a maker prints, each row's state
+//! 1.11.0): the catalogue of the mechanisms a maker prints, each row's state
 //! held to the ladder harness's own lists (ground rule 9: a page's facts
 //! come from the code).
 //!
 //! The lists are read from `crates/involve/tests/ladders.rs`'s text, as
 //! `files.rs` reads `RED`: `RED`'s rows (the case, the capability it waits
 //! for, the field its refusal names), one a line, and `CAPABILITIES`, the
-//! eleven words of the goal's item 1 and (rung AE.1, 1.21.0) a fix's, "a
-//! strike on a driven follower", and (rung AF.1, 1.21.1) four more fixes,
+//! eleven words of the goal's item 1 and (1.21.0) a fix's, "a
+//! strike on a driven follower", and (1.21.1) four more fixes,
 //! each red by its own number.  The live cases are the folders under
 //! `tests/cases/` less `RED`'s (`every_ladder_case_holds` holds the folders
 //! and the harness's `CASES` equal, so the folders are the cases).
@@ -24,7 +24,7 @@
 //! 4. a row's state not the lists' ("runs" for a live case, "waits for
 //!    {capability}" for a `RED` one);
 //! 5. a row's capability not the lists' (not one of `CAPABILITIES`, or,
-//!    rung Q.5, several of them joined by " and ", as a case that waits
+//!    1.11.0, several of them joined by " and ", as a case that waits
 //!    for each is on `RED`; a waiting row's not its `RED` row's; a running
 //!    row's not "none").
 //!
@@ -200,7 +200,7 @@ fn mismatches(page: &str, l: &Lists) -> Vec<String> {
             out.push(format!("no case: {mechanism:?} names no case"));
         }
         let known: Vec<&String> = cases.iter().filter(|n| named(n, &mut out)).collect();
-        // (rung Q.5) a row waiting for several capabilities names each, joined by " and " as its
+        // (1.11.0) a row waiting for several capabilities names each, joined by " and " as its
         // RED row does (the snap-fit's): each part one of CAPABILITIES
         if !capability
             .split(" and ")
@@ -268,9 +268,9 @@ fn table_free_section<'a>(page: &'a str, title: &str) -> &'a str {
 }
 
 /// The catalogue's least size: goal-v1.11.0's item 1, "at least twenty
-/// mechanisms a maker prints" (rung Q.7's pass line, "the page has at least
+/// mechanisms a maker prints" (1.11.0's pass line, "the page has at least
 /// twenty rows"), held so the page cannot shrink under it unnoticed (moved
-/// above the test's own doc at rung Q.8: Q.7's verify, minor note 2).
+/// above the test's own doc at 1.11.0: 1.11.0's verify, minor note 2).
 const CATALOGUE_AT_LEAST: usize = 20;
 
 /// The page lists every case, each in the state and with the capability
@@ -303,12 +303,12 @@ fn the_mechanisms_page_is_the_harness_s_lists() {
 /// made on the real page: a `RED` case's row taken out, a live case's row
 /// taken out, a case renamed to no case, a waiting row's state written
 /// "runs", and a waiting row's capability written as another, and (rung
-/// Q.6) a row waiting for two whose second is written as no capability
-/// ("the gears"; rung Y.1: written on a waiting row of one, as no `RED`
+/// 1.11.0) a row waiting for two whose second is written as no capability
+/// ("the gears"; 1.15.0: written on a waiting row of one, as no `RED`
 /// case waits for two now).  Each must give a mismatch of its kind naming the case,
 /// or the capability that is none.
 ///
-/// Rung AD.4 (1.20.0): `RED` emptied, the bumper's case the last to leave
+/// 1.20.0: `RED` emptied, the bumper's case the last to leave
 /// it.  The mismatches of a waiting row are made on a staged page and
 /// lists: `bumper_settle` put back on a copy of `RED` waiting for a force
 /// law, its row written as a waiting row, the pair first held to have no
@@ -355,8 +355,8 @@ fn the_check_fails_on_each_mismatch() {
         .find(|c| *c != red_cap && *c != "none")
         .unwrap();
     let red_row = row_of(red);
-    // (rung Q.6: Q.5's verify, minor note 4) a waiting row of several capabilities, one part of
-    // which is no capability.  Rung Y.1: the snap-fit, the one RED case that waited for two, waits
+    // (1.11.0: 1.11.0's verify, minor note 4) a waiting row of several capabilities, one part of
+    // which is no capability.  1.15.0: the snap-fit, the one RED case that waited for two, waits
     // for contact alone (its beam 1.14.0's joint spring), so the row of several is written on a
     // waiting row of one: its capability and "the gears", which the page's reader must split and
     // refuse whether or not any RED row has two
@@ -414,7 +414,7 @@ fn the_check_fails_on_each_mismatch() {
     }
 }
 
-/// The page writes down what the catalogue leaves out (rung Q.5,
+/// The page writes down what the catalogue leaves out (1.11.0,
 /// goal-v1.11.0's boundary): a mechanism whose parts meet wherever their
 /// printed shapes touch needs collision between meshes, which no case
 /// builds; the finding is on the page, under its own heading, naming it.
@@ -448,10 +448,10 @@ fn anchor(heading: &str) -> String {
         .collect()
 }
 
-/// Rung AD.8 (1.20.0's item 6): every link of the page, `[words](PAGE.md#ANCHOR)`,
+/// 1.20.0 (1.20.0's item 6): every link of the page, `[words](PAGE.md#ANCHOR)`,
 /// names a page of the folder and a heading of it (the folder needs
 /// nothing outside itself, so a link out of it fails here too), and each
-/// catalogue row whose case gives `forces` and (rung AM.2) no law
+/// catalogue row whose case gives `forces` and (1.27.0) no law
 /// (the magnet's, the damper's and the bumper's, read from the folders) links the model
 /// page's "Force laws", the section whose Proved by names its case: a
 /// section renamed or moved leaves no row pointing at nothing.
@@ -482,10 +482,10 @@ fn every_link_names_a_heading_of_the_folder_and_the_force_law_rows_link_their_pr
         );
         links += 1;
     }
-    // (rung AM.2, 1.27.0) a force law's case gives `forces` and no law: a maker's
+    // (1.27.0) a force law's case gives `forces` and no law: a maker's
     // mechanism cut from an exhibit (#33's wringer) carries a bumper beside the law its row is
-    // about, and its row is the law's, not a force law's; (rung AM.8) nor a contact: #37's
-    // gripper seats its part on a bumper beside the two pads its row is about; (rung AN.6) the
+    // about, and its row is the law's, not a force law's; (1.27.0) nor a contact: #37's
+    // gripper seats its part on a bumper beside the two pads its row is about; (2.0.0) the
     // cases are version 19's layout, `forces`, `laws` and `contacts` each a top-level section
     let forced = |case: &str| {
         std::fs::read_to_string(root().join("tests/cases").join(case).join("scene.json"))
@@ -514,11 +514,11 @@ fn every_link_names_a_heading_of_the_folder_and_the_force_law_rows_link_their_pr
 }
 
 /// The last of `CAPABILITIES` that adds to what a scene can say (rung
-/// AN.14): the ones after it are fixes of how a mechanism runs, and the
+/// 2.0.0): the ones after it are fixes of how a mechanism runs, and the
 /// page says so.
 const LAST_ELEMENT: &str = "a force law";
 
-/// Rung AN.14 (2.0.0's item 6): "Where each capability is in the scene"
+/// 2.0.0 (2.0.0's item 6): "Where each capability is in the scene"
 /// reads against the format 2.0.  Its rows are `CAPABILITIES` from the first
 /// after "none" to [`LAST_ELEMENT`], in their order; each backticked name of
 /// a row is a field of the format (`involve_scene::format::FIELDS`' path), a

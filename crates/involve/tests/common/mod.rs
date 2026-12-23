@@ -1,4 +1,4 @@
-//! What the level T and level 5 tests share (rung V.0: the Python ladder's
+//! What the level T and level 5 tests share (1.0.0: the Python ladder's
 //! assertions as Rust tests over the binary's outputs): running `involve run`
 //! on reference scenes, reading what a run wrote (tendon.npz's arrays and
 //! metadata, events.csv, summary.md's counts), the scenes' fields, and the
@@ -196,7 +196,7 @@ pub fn reference() -> Option<PathBuf> {
     involve_testkit::reference("the physics checks")
 }
 
-/// The scene the binary is given for `scene` (rung AN.6, decision 9): the
+/// The scene the binary is given for `scene` (2.0.0, decision 9): the
 /// file itself when it says version 19; for a scene of versions 1 to 18 (the
 /// reference set's, which is never rewritten), its migration in memory: the
 /// legacy reader's scene written as version 19 by `Scene::to_json`, which
@@ -260,12 +260,12 @@ pub fn read_json(p: &Path) -> Json {
 }
 
 /// An empty list: what a version-19 scene's absent list section holds
-/// (its writer leaves an empty list out, rung AN.5).
+/// (its writer leaves an empty list out, 2.0.0).
 static EMPTY: Json = Json::Array(Vec::new());
 
 /// `v[k0][k1]...`, the keys named in the old layout (`tendons.cables`,
 /// `tendons.settings`, `scenario.stops`), which the reference set's scenes
-/// keep.  On a scene of version 19 (rung AN.6: the repository's, rewritten by
+/// keep.  On a scene of version 19 (2.0.0: the repository's, rewritten by
 /// `involve migrate`) the same field is found where version 19 holds it
 /// (`cords`, `solver`, `stops`: `involve_scene::migrate::ELEMENTS` and
 /// `RISEN`), and a list section the writer left out for being empty reads as
@@ -371,7 +371,7 @@ pub fn body<'a>(scene: &'a Json, name: &str) -> &'a Json {
 )]
 pub fn mu(scene: &Json, a: &str, b: &str) -> f64 {
     let Some(table) = scene.get("friction") else {
-        // a version-19 scene leaves an empty table out (rung AN.6)
+        // a version-19 scene leaves an empty table out (2.0.0)
         return 0.0;
     };
     for row in arr(table) {
@@ -669,9 +669,9 @@ pub fn read_run(scene: &Path, out: &Path, wall: f64) -> Run {
             t = data;
             continue;
         }
-        // a row a frame: a three-dimensional array (rung Y.6: a contact's friction and point,
+        // a row a frame: a three-dimensional array (1.15.0: a contact's friction and point,
         // F x contacts x 3) is read with its trailing axes flattened, its frame's row the same
-        // numbers in the same order as Y.4's F x 3 contacts
+        // numbers in the same order as 1.15.0's F x 3 contacts
         let (rows, cols) = match a.shape.as_slice() {
             [r, c] => (*r, *c),
             [r] => (*r, 1),
@@ -776,7 +776,7 @@ pub fn richardson(coarse: f64, fine: f64, ratio: f64, order: i32) -> f64 {
 
 /// `a` equal to the frozen figure `b` to 1e-12 relative (a derivation here
 /// against a figure the freeze recorded from mk2's design code, or a value
-/// against the one it was derived from; until rung C.4b also against the
+/// against the one it was derived from; until 1.4.0 also against the
 /// Python test's own derivations).
 #[expect(
     clippy::float_cmp,

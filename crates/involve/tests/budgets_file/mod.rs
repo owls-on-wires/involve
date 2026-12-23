@@ -1,4 +1,4 @@
-//! `tests/budgets.toml`'s one parser and its types (rung AL.13), shared
+//! `tests/budgets.toml`'s one parser and its types (1.26.0), shared
 //! by `budgets.rs` (the budgets themselves, `--features budgets`) and
 //! `budgets_file.rs` (the fast tier): the file is parsed and its refusals
 //! held on every CI run, not only on the full tier's, so a malformed
@@ -29,7 +29,7 @@ pub struct Section {
 /// `tests/budgets.toml` as `kind.name -> section`.
 pub type Budgets = BTreeMap<String, Section>;
 
-/// The keys a section kind takes (rung AL.2): `(kind, required, optional)`.
+/// The keys a section kind takes (1.26.0): `(kind, required, optional)`.
 /// A key outside both is refused by its line, as a misspelt baseline would
 /// otherwise be read as absent and its budget never held; a section kind
 /// outside the list is refused by its header's.  `[steps.*]` is
@@ -81,7 +81,7 @@ pub const SCHEMA: &[(&str, &[&str], &[&str])] = &[
         ],
         &[],
     ),
-    // `[scale.*]` is `scale.rs`'s (rung AL.4: the scale ladder's stress
+    // `[scale.*]` is `scale.rs`'s (1.26.0: the scale ladder's stress
     // test reads it itself), listed so the file is checked whole here
     (
         "scale",

@@ -1,20 +1,20 @@
-//! The performance budgets (rung V.6, 1.0.0; `tests/budgets.toml` holds
+//! The performance budgets (1.0.0; `tests/budgets.toml` holds
 //! each baseline with its date and commit), every one a count, none a
-//! clock (the owner, 2026-12-12; rung AL.2 turned the last wall-clock
+//! clock (the owner, 2026-12-12; 1.26.0 turned the last wall-clock
 //! budget, the startup's, into one):
 //!
 //! - `[instructions.*]`: valgrind's callgrind count of one `involve run`
 //!   (or `involve guides` on a mesh), `fail_over` over the baseline fails;
-//! - `[heap.*]` and `[allocations.*]` (rung AL.2): DHAT's bytes live at
+//! - `[heap.*]` and `[allocations.*]` (1.26.0): DHAT's bytes live at
 //!   t-gmax and its total blocks for the same command as the
 //!   `[instructions.*]` section of the same name;
-//! - `[startup.*]` (rung AL.2, the owner's Q1 (a)): callgrind's count from
+//! - `[startup.*]` (1.26.0, the owner's Q1 (a)): callgrind's count from
 //!   `involve serve`'s start to the last byte of the first IVF1 chunk, and
 //!   the bytes the server read by then (`/proc/PID/io`'s `rchar`, from a
 //!   native start).
 //!
-//! `[scale.*]` (rung AL.4) is `scale.rs`'s stress test's, which reads it
-//! itself; the parser (`budgets_file/mod.rs`, rung AL.13: shared with the
+//! `[scale.*]` (1.26.0) is `scale.rs`'s stress test's, which reads it
+//! itself; the parser (`budgets_file/mod.rs`, 1.26.0: shared with the
 //! fast tier's `budgets_file.rs`, which holds its refusals) checks its
 //! keys with the rest.
 //!
@@ -26,13 +26,13 @@
 //! cargo test --release -p involve --features budgets --test budgets
 //! ```
 //!
-//! Every measured process runs in a fixed layout (rung AL.2, AL.1's
+//! Every measured process runs in a fixed layout (1.26.0's
 //! verifier's note 1; [`Stage`]): an empty environment, from a folder of
 //! one length on any host (`/tmp/ib` and ten digits) holding a copy of the
 //! binary and links to the repository and the reference set, every path
 //! it is given relative.  The count moves with the environment's bytes and
 //! the paths' lengths (the stack's start and the buffers' alignment move
-//! with them): up to 2.5 M instructions (0.04 %) on r4's stroke at AL.2,
+//! with them): up to 2.5 M instructions (0.04 %) on r4's stroke at 1.26.0,
 //! where two stages of this layout agree within 2 k.
 //! Each test prints its numbers whether it passes or not (`--nocapture`
 //! shows them), and the wall time beside them, never held.
@@ -63,7 +63,7 @@ use involve_scene::json::{DumpOptions, Json, dumps, loads};
 const BIN: &str = env!("CARGO_BIN_EXE_involve");
 
 /// `tests/budgets.toml`'s parser, shared with the fast tier's
-/// `budgets_file.rs` (rung AL.13): one parser, held on every CI run.
+/// `budgets_file.rs` (1.26.0): one parser, held on every CI run.
 #[path = "budgets_file/mod.rs"]
 mod budgets_file;
 
@@ -99,9 +99,9 @@ fn tool(name: &str) -> PathBuf {
         })
 }
 
-/// A command in the budgets' fixed environment (rung AL.2): none at all
+/// A command in the budgets' fixed environment (1.26.0): none at all
 /// (the binary reads no variable on these paths but its hidden test
-/// hooks, which must stay unset).  AL.2 measured the environment's bytes
+/// hooks, which must stay unset).  1.26.0 measured the environment's bytes
 /// moving r4's stroke by 1.9 M instructions at one working folder and 3 k
 /// at another: the move is the stack's alignment, not a reading.
 fn fixed(program: &Path) -> Command {
@@ -111,10 +111,10 @@ fn fixed(program: &Path) -> Command {
 }
 
 /// The stages this process has asked for names, for their names (rung
-/// AL.13: a candidate a stage found taken is counted too).
+/// 1.26.0: a candidate a stage found taken is counted too).
 static STAGES: AtomicU64 = AtomicU64::new(0);
 
-/// A measured process's folder (rung AL.2): `/tmp/ib` and ten digits, one
+/// A measured process's folder (1.26.0): `/tmp/ib` and ten digits, one
 /// length on every host and checkout (the counts move with the paths'
 /// lengths, the header of `tests/budgets.toml` measures by how much, so
 /// the name's length is fixed and its digits are not), holding `involve`
@@ -125,14 +125,14 @@ static STAGES: AtomicU64 = AtomicU64::new(0);
 /// paths reaches the process.  `tools/profile.sh` stages its runs the same
 /// way, so its rows are these counts.  Removed when dropped.
 ///
-/// A `/tmp` mounted `noexec` fails every budget by name (rung AL.13;
-/// AL.2's verifier's note 6): the stages run their binary from `/tmp`, so
+/// A `/tmp` mounted `noexec` fails every budget by name (1.26.0;
+/// 1.26.0's verifier's note 6): the stages run their binary from `/tmp`, so
 /// the process's copy of it (`staged::staged_binary`, made before the
 /// first stage) reads `/proc/self/mountinfo` and refuses, naming the mount
 /// and its options and saying the exec would be refused, before any run
 /// could fail with valgrind's bare "Permission denied" on `./involve`.
 ///
-/// The names never collide (rung AL.13, where AL.3 wrote that a process
+/// The names never collide (1.26.0, where 1.26.0 wrote that a process
 /// making 1000 stages would reach the next process id's names): the
 /// `k`-th name a process asks for is `pid * 1000 + k + k / 999`, the
 /// `k / 999` skipping every name whose last three digits are 999 (those
@@ -148,19 +148,19 @@ static STAGES: AtomicU64 = AtomicU64::new(0);
 /// The binary is copied once a process, before any stage exists
 /// ([`BINARY`], `staged::staged_binary`, in a `/tmp/ib` folder of the same
 /// name length, the index 999), and each stage hard-links that copy (rung
-/// AL.5, the owner's ruling on its first attempt): a copy made per stage
+/// 1.26.0, the owner's ruling on its first attempt): a copy made per stage
 /// was open for writing while the other tests' threads spawned, a child
 /// forked then held its write descriptor until its exec, and the stage's
 /// own exec of the copy was refused with "Text file busy"
 /// (`startup_to_the_first_frame_within_its_budget`, one gate in five).
 struct Stage(PathBuf);
 
-/// The process's one copy of the binary the stages link (rung AL.5).
+/// The process's one copy of the binary the stages link (1.26.0).
 static BINARY: OnceLock<PathBuf> = OnceLock::new();
 
 /// How many taken names in a row a stage passes over before it fails,
 /// naming them: a live stage holds one name, so this many taken at once
-/// is a `/tmp` full of folders killed processes left (rung AL.13: a
+/// is a `/tmp` full of folders killed processes left (1.26.0: a
 /// refusal by name, not a search without end).
 const TAKEN_MOST: u32 = 10_000;
 
@@ -224,8 +224,8 @@ fn command_of(name: &str, b: &Section, stage: &Stage) -> Vec<OsString> {
     let mut args: Vec<OsString> = Vec::new();
     match (b.keys.get("scene"), b.keys.get("mesh")) {
         (Some(_), None) => {
-            // R.8's definition is the run's cost: the folder run's pack of
-            // DIR/NAME.isim (rung AG.2; 19 % of a budget at AG.0) is not
+            // 0.2.0's definition is the run's cost: the folder run's pack of
+            // DIR/NAME.isim (1.22.0; 19 % of a budget at 1.22.0) is not
             // counted, so every run budget passes --no-pack
             assert!(
                 flags.split_whitespace().any(|f| f == "--no-pack"),
@@ -420,7 +420,7 @@ fn instruction_counts_within_their_budgets() {
     assert!(over.is_empty(), "over budget:\n{}", over.join("\n"));
 }
 
-/// `[heap.*]` and `[allocations.*]` (rung AL.2): DHAT's bytes live at
+/// `[heap.*]` and `[allocations.*]` (1.26.0): DHAT's bytes live at
 /// t-gmax and total blocks for the command of the `[instructions.*]`
 /// section of the same name, each within its own `fail_over`.  One DHAT
 /// run gives both; a name in one kind and not the other, or without its
@@ -489,7 +489,7 @@ fn heap_and_allocations_within_their_budgets() {
 }
 
 /// `involve guides` on the largest mesh of the reference set under
-/// callgrind (rung AK.4 of 1.25.0, the owner's Q2 (b)): its `Collected`
+/// callgrind (1.25.0, the owner's Q2 (b)): its `Collected`
 /// count within `fail_over` of the baseline, and under Q2's bound, four
 /// times `involve check`'s cost of reading that mesh with one guide (the
 /// plan's measurement, `check_one_guide` times `bound_factor`); the
@@ -562,7 +562,7 @@ impl Drop for Server {
 /// One `GET` over HTTP/1.0 (so the answer is never chunked): the status
 /// and the body, read to the connection's end.  The timeout allows for
 /// a server under callgrind on a contended host (a first chunk took
-/// about 3 s there at AL.2).
+/// about 3 s there at 1.26.0).
 fn get(port: u16, target: &str) -> (u16, Vec<u8>) {
     let mut c = TcpStream::connect(("127.0.0.1", port)).unwrap();
     c.set_read_timeout(Some(Duration::from_secs(300))).unwrap();
@@ -613,7 +613,7 @@ fn port_of(child: &mut Child) -> u16 {
 }
 
 /// The viewer's path to the first frame: GET /api/runs, /api/run and
-/// /api/frames with the server's own `chunk_frames` (R.8's bench); the
+/// /api/frames with the server's own `chunk_frames` (0.2.0's bench); the
 /// chunk's frames and bytes.
 fn first_chunk(port: u16) -> (i64, usize) {
     let runs = json(port, "/api/runs");
@@ -698,7 +698,7 @@ fn dump_now(pid: u32, out: &Path) -> u64 {
 /// the server read by then, from a native start (`rchar`; under valgrind
 /// the process would count valgrind's own reads of the binary too).  The
 /// idle workers' polls (100 ms) add a few thousand instructions a tick,
-/// which is the dump's spread: 26,643 in 295 M between two starts at AL.2.
+/// which is the dump's spread: 26,643 in 295 M between two starts at 1.26.0.
 #[test]
 fn startup_to_the_first_frame_within_its_budget() {
     release_profile();
@@ -707,9 +707,9 @@ fn startup_to_the_first_frame_within_its_budget() {
     assert!(!starts.is_empty(), "budgets.toml: no startup budget");
     let mut over = Vec::new();
     for (name, b) in starts {
-        // a root with the run alone and a link to its meshes, as R.8's
+        // a root with the run alone and a link to its meshes, as 0.2.0's
         // bench; the run's outputs written there by the binary first
-        // (rung C.3: the reference set no longer holds L5's outputs).  Each
+        // (1.4.0: the reference set no longer holds L5's outputs).  Each
         // start in a stage of its own (`viewer` and `meshes` in it), so
         // the server is given `--root viewer` from the stage, both alike
         let src = involve_testkit::repo_root().join(st(b, "run"));
@@ -725,8 +725,8 @@ fn startup_to_the_first_frame_within_its_budget() {
             let o = stage
                 .involve()
                 .args(["run", "viewer/scene.json", "--out", "viewer"])
-                // the folder run alone, as R.8's root held it: no NAME.isim
-                // beside it for the index to list too (rung AG.2)
+                // the folder run alone, as 0.2.0's root held it: no NAME.isim
+                // beside it for the index to list too (1.22.0)
                 .args(["--force", "-q", "--no-pack"])
                 .output()
                 .unwrap();
