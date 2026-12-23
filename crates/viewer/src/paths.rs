@@ -1,20 +1,19 @@
-//! Roots, and the one rule every file the server reads obeys
-//! (`ui/server/paths.py`): its real path (symlinks resolved) lies under one
-//! of the configured roots.  Nothing the client sends is ever joined to a
-//! path unchecked: run ids are looked up in the index, and a mesh path comes
-//! from a scene file and is checked here (a scene can name
+//! Roots, and the one rule every file the server reads obeys: its real
+//! path (symlinks resolved) lies under one of the configured roots.
+//! Nothing the client sends is ever joined to a path unchecked: run ids
+//! are looked up in the index, and a mesh path comes from a scene file
+//! and is checked here (a scene can name
 //! `"../meshes/A.stl"`, legitimately, or `"../../../etc/x"`).
 //!
-//! Paths are compared as text, as Python compares them: `os.path.realpath`
-//! then a prefix test on the root's text plus `/`.  Python's `os.path`
-//! functions this module stands in for (`realpath`, `abspath`, `relpath`)
-//! are written to POSIX's rules; on Windows `std::path` gives the native
-//! equivalents.
+//! Paths are compared as text, as the first engine's server compared them:
+//! the real path ([`real`]) then a prefix test on the root's text plus `/`.
+//! The path functions here ([`real`], [`abspath`], [`relpath`]) are written
+//! to POSIX's rules; on Windows `std::path` gives the native equivalents.
 
 use std::path::{Component, Path, PathBuf};
 
-/// A path outside every root, or a malformed id (`paths.Refused`; HTTP 400
-/// for an id, 403 for a file).
+/// A path outside every root, or a malformed id (HTTP 400 for an id, 403
+/// for a file).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Refused(pub String);
 
@@ -24,7 +23,7 @@ impl std::fmt::Display for Refused {
     }
 }
 
-/// `os.path.abspath`: joined to the working directory and normalised
+/// `p` made absolute: joined to the working directory and normalised
 /// lexically (`.` dropped, `..` taking off the part before it), without
 /// resolving links.
 #[must_use]
@@ -32,8 +31,8 @@ pub fn abspath(p: &Path) -> PathBuf {
     involve_scene::absolute(p)
 }
 
-/// `os.path.realpath` (non-strict), as CPython 3.11's
-/// `posixpath._joinrealpath` walks it: the path joined to the working
+/// The real path of `p`, non-strict (a name that does not exist is no
+/// error): the path joined to the working
 /// directory *without* lexical normalisation, then each component taken in
 /// order - `.` dropped; `..` taking off the part resolved so far; a name
 /// appended and, if it is a symlink, replaced by its target resolved the
@@ -44,12 +43,12 @@ pub fn abspath(p: &Path) -> PathBuf {
 /// after (what `canonicalize` of an `abspath` does) reads
 /// `<root>/run/lnk/../A.stl` as `<root>/run/A.stl`, under the root, while
 /// the OS opens `<target of lnk>/../A.stl`, which can be anywhere: a scene's
-/// mesh path could then read a file outside every root.  The Python server
-/// refused it for that reason, and so does this.
+/// mesh path could then read a file outside every root.  The first engine's
+/// server refused it for that reason, and so does this.
 ///
-/// A symlink loop is answered as Python 3.11 answers it: the looping link
-/// and the rest of the path kept as written (the open then fails, as it
-/// would).  Hop count is bounded by the `seen` map, as in Python.
+/// A symlink loop stops the walk: the looping link and the rest of the path
+/// are kept as written (the open then fails, as it would).  Hop count is
+/// bounded by the `seen` map.
 #[must_use]
 pub fn real(p: &Path) -> PathBuf {
     let start = if p.is_absolute() {
@@ -60,13 +59,13 @@ pub fn real(p: &Path) -> PathBuf {
     let mut seen: std::collections::HashMap<PathBuf, Option<PathBuf>> =
         std::collections::HashMap::new();
     let (out, _) = join_real(start, p, &mut seen);
-    // Python ends with abspath, which only normalises what is left; the walk
-    // already left no `.` or `..` behind except above the filesystem root.
+    // `abspath` last only normalises what is left: the walk already left no
+    // `.` or `..` behind except above the filesystem root.
     abspath(&out)
 }
 
 /// One step of `real`: `rest` resolved onto the already-real `path`;
-/// false when a symlink loop stopped the walk (`_joinrealpath`'s `ok`).
+/// false when a symlink loop stopped the walk.
 fn join_real(
     mut path: PathBuf,
     rest: &Path,
@@ -142,7 +141,7 @@ pub fn text(p: &Path) -> String {
     p.to_string_lossy().into_owned()
 }
 
-/// The root `path` lies under (its real path), else None (`paths.under`).
+/// The root `path` lies under (its real path), else None.
 #[must_use]
 pub fn under(path: &Path, roots: &[PathBuf]) -> Option<PathBuf> {
     let rp = text(&real(path));
@@ -157,7 +156,7 @@ pub fn under(path: &Path, roots: &[PathBuf]) -> Option<PathBuf> {
     None
 }
 
-/// `path` if it lies under a root, else Refused (`paths.check`).
+/// `path` if it lies under a root, else Refused.
 ///
 /// # Errors
 ///
@@ -172,7 +171,7 @@ pub fn check<'a>(path: &'a Path, roots: &[PathBuf]) -> Result<&'a Path, Refused>
     Ok(path)
 }
 
-/// A client-sent relative path (`paths.safe_rel`): refused if absolute,
+/// A client-sent relative path: refused if absolute,
 /// empty, or holding `..` / `.` / empty components, a backslash or a NUL -
 /// before any lookup, so a traversal attempt is answered the same way
 /// whether or not the target exists.
@@ -194,7 +193,7 @@ pub fn safe_rel(rel: &str) -> Result<&str, Refused> {
     Ok(rel)
 }
 
-/// `os.path.relpath(path, start)`: both made absolute (lexically), the
+/// `path` relative to `start`: both made absolute (lexically), the
 /// common leading components dropped, `..` for each component of `start`
 /// left, then the rest of `path`; `.` when they are the same.
 #[must_use]
@@ -263,8 +262,8 @@ mod tests {
         std::fs::remove_dir_all(&d).unwrap();
     }
 
-    /// The attempt-1 escape: a symlink then `..`.  The link is resolved
-    /// before the `..` is applied, as `os.path.realpath` does, so
+    /// The escape the first version of this walk let through (0.2.0): a
+    /// symlink then `..`.  The link is resolved before the `..` is applied, so
     /// `root/run/lnk/../A.stl` with `lnk -> ../../outside/sub` is
     /// `outside/A.stl` and refused - not `root/run/A.stl`.
     #[cfg(unix)]
@@ -297,7 +296,7 @@ mod tests {
             real(&d.join("root/run/sub/../A.stl")),
             canon("root/run/A.stl")
         );
-        // An absolute link target, and a loop (kept as written, as Python).
+        // An absolute link target, and a loop (kept as written).
         std::os::unix::fs::symlink(d.join("outside"), d.join("root/abs")).unwrap();
         assert_eq!(real(&d.join("root/abs/A.stl")), canon("outside/A.stl"));
         std::os::unix::fs::symlink("loop", d.join("root/loop")).unwrap();

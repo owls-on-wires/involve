@@ -1,13 +1,13 @@
-//! A trajectory file as the viewer reads it (`ui/server/frames.py`'s
-//! `read_head` and `TrajectoryView`): the meta and the time axis first, each
+//! A trajectory file as the viewer reads it ([`read_head`] and
+//! [`TrajectoryView`]): the meta and the time axis first, each
 //! display field loaded only when first asked for and held at the
 //! display's precision (float32, the contact state as uint8).
 //!
-//! The checks are Python's: the format version member and its value
-//! (`TRAJECTORY_VERSION`), and for each field the dtype and per-frame shape
-//! of `involve.trajectory.FIELDS` and one row per frame; the contact state
-//! must fit a byte.  A refusal is a [`TrajectoryError`] with Python's
-//! message, which the server answers with 422.
+//! The checks are the trajectory format's: the format version member and
+//! its value (`TRAJECTORY_VERSION`), and for each field the format's dtype
+//! and per-frame shape and one row per frame; the contact state must fit a
+//! byte.  A refusal is a [`TrajectoryError`] with the message the frozen
+//! responses hold, which the server answers with 422.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -30,12 +30,12 @@ impl std::fmt::Display for TrajectoryError {
     }
 }
 
-/// The display fields (`frames.DISPLAY_FIELDS`), in the order a frame
+/// The display fields, in the order a frame
 /// record holds them.
 pub const DISPLAY_FIELDS: [&str; 6] = ["X", "Q", "angle", "x", "tension", "ctype"];
 
-/// The display fields (`frames.DISPLAY_FIELDS`) with the trajectory
-/// format's dtype and per-frame shape for each (`trajectory.FIELDS`):
+/// The display fields with the trajectory format's dtype and per-frame
+/// shape for each:
 /// `(name, float64?, shape from (nb, n))`.
 fn field_spec(k: &str, nb: usize, n: usize) -> Option<(Dtype, Vec<usize>)> {
     Some(match k {
@@ -111,8 +111,8 @@ enum Src {
 fn read_head_of(src: &Src, path: &Path) -> Result<(Json, Vec<f64>), TrajectoryError> {
     let mut z = open(src, path)?;
     check_version(path, &mut z)?;
-    // a member's refusal names the member; the file is named here (rung
-    // 1.0.0: "meta: dtype |O is not read here" said which array, not where)
+    // a member's refusal names the member; the file is named here
+    // (1.0.0: "meta: dtype |O is not read here" said which array, not where)
     let named = |e: crate::npz::NpzError| TrajectoryError(format!("{}: {e}", path.display()));
     let meta = z.array("meta").map_err(named)?;
     let text = meta
@@ -171,11 +171,12 @@ pub fn list_len(meta: &Json, k: &str) -> usize {
     }
 }
 
-/// A JSON number as an integer (`int(x)`), truncating a float.
+/// A JSON number as an integer, truncating a float toward zero (a bool is 0
+/// or 1).
 #[must_use]
 #[expect(
     clippy::cast_possible_truncation,
-    reason = "Python's int(x) of a finite float: `as` saturates beyond i64, which no index the meta holds reaches"
+    reason = "a finite float truncated toward zero: `as` saturates beyond i64, which no index the meta holds reaches"
 )]
 pub fn json_int(v: Option<&Json>) -> Option<i64> {
     match v? {
@@ -200,9 +201,9 @@ pub struct TrajectoryView {
     pub nb: usize,
     /// Each cable's particle range `(start, end)` in the meta's order.
     pub cables: Vec<(usize, usize)>,
-    /// Whether each cable is closed, in the meta's order (1.18.0,
-    /// 1.18.0): its meta entry's `closed`, which the writer gives `true` on
-    /// a closed cord (a belt, 1.18.0) and leaves out on every other, so
+    /// Whether each cable is closed, in the meta's order (1.18.0): its
+    /// meta entry's `closed`, which the writer gives `true` on a closed
+    /// cord (a belt) and leaves out on every other, so
     /// `false` where it is absent; a `closed` that is not a bool is
     /// refused by name when the file is opened.
     pub closed: Vec<bool>,
@@ -250,7 +251,7 @@ impl TrajectoryView {
         let mut closed = Vec::new();
         if let Some(Json::Array(cs)) = meta.get("cables") {
             for (k, c) in cs.iter().enumerate() {
-                // 1.18.0: a closed cord's entry says so (`closed`: true, 1.18.0), any
+                // 1.18.0: a closed cord's entry says so (`closed`: true), any
                 // other leaves the key out; a value of another type is the meta's error, named
                 closed.push(match c.get("closed") {
                     None => false,
@@ -303,7 +304,7 @@ impl TrajectoryView {
         // shapes hold, read from their headers now: the frames are sized
         // from the meta's ranges (`record_bytes`) before a field is loaded,
         // so a meta that claims more particles than the file has must be
-        // refused here, by name (1.0.0's third pass: a forged
+        // refused here, by name (found in 1.0.0: a forged
         // cables[0].end of 2^62 overflowed the record size).  A field that
         // is missing or whose header cannot be read is left to its own load
         // ([`TrajectoryView::field`]), which refuses it with its message.
@@ -416,7 +417,7 @@ impl TrajectoryView {
             }
             Field::U8(v.into_iter().map(|x| x as u8).collect())
         } else {
-            // np.ascontiguousarray(a, dtype=float32): round to nearest.
+            // to float32, C order, each rounded to nearest.
             // The dtype is float64 (checked above): each element straight
             // from its bytes, without a float64 copy of the whole field
             // between (1.0.0: a field's load holds the member's bytes
@@ -455,7 +456,7 @@ impl TrajectoryView {
             let mut m = 0.0f32;
             for f in 0..self.len() {
                 for &x in &t[f * n + s..f * n + hi] {
-                    // numpy's max propagates NaN
+                    // a NaN anywhere makes the max NaN
                     if x.is_nan() || m.is_nan() {
                         m = f32::NAN;
                     } else if x > m {
@@ -465,12 +466,12 @@ impl TrajectoryView {
             }
             per.push(m);
         }
-        // Python's max(per, default=0.0)
+        // the largest of `per` (`first_max`), or 0 with no frames
         Ok((if per.is_empty() { 0.0 } else { first_max(&per) }, per))
     }
 }
 
-/// A shape as Python prints a tuple: `(3,)`, `(2, 3)`, `()`.
+/// A shape as the frozen messages print it: `(3,)`, `(2, 3)`, `()`.
 fn fmt_shape(s: &[usize]) -> String {
     match s {
         [one] => format!("({one},)"),
@@ -484,8 +485,8 @@ fn fmt_shape(s: &[usize]) -> String {
     }
 }
 
-/// Python's `max(per, default=0.0)` over floats: the first element, replaced
-/// by each later one that compares greater.
+/// The largest of `v` as the frozen answers reckon it: the first element,
+/// replaced by each later one that compares greater (so a NaN first stays).
 fn first_max(v: &[f32]) -> f32 {
     let mut m = v[0];
     for &x in &v[1..] {

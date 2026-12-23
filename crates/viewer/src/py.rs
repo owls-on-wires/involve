@@ -1,20 +1,21 @@
-//! The few pieces of Python's text behaviour the server's answers carry:
-//! `repr` of a string and of a JSON value (the error details quote the id
-//! the client sent, `f"no run {rid!r}"`), `int()` and `float()` of a
-//! string (events.csv's values, `events._num`), and the integer a query
-//! parameter is read as (FastAPI's pydantic validation).  Each is written to
-//! the rules of the CPython / pydantic it stands in for, with the edges the
-//! server can meet; each function says where it stops short.
+//! The few pieces of the first engine's text behaviour the server's
+//! answers carry, which the frozen responses hold byte for byte: the quoted
+//! form (`repr`) of a string and of a JSON value (the error details quote
+//! the id the client sent, `no run '0/x'`), the integer and the float read
+//! of a string (events.csv's values), and the integer a query parameter is
+//! read as (FastAPI's pydantic validation).  Each is written to the rules
+//! of the reader or writer it stands in for, with the edges the server can
+//! meet; each function says where it stops short.
 
 use involve_scene::json::{Json, py_float_repr};
 
-/// Whether `c` is printable in `str.isprintable`'s sense, for `repr`.
+/// Whether `c` stands as itself in the quoted form ([`str_repr`]), not escaped.
 /// ASCII exactly; beyond it, the categories that are not printable (Cc,
 /// Cf, Zs, Zl, Zp, Co, Cs, Cn) for the code points a run id or a CSV value
 /// can plausibly hold - the C1 controls, the no-break and typographic
 /// spaces, the format characters, private use and noncharacters.  An
-/// unassigned code point elsewhere is taken as printable (Python would
-/// escape it); no file name the index meets has one.
+/// unassigned code point elsewhere is taken as printable (the first engine
+/// escaped it); no file name the index meets has one.
 fn printable(c: char) -> bool {
     let u = c as u32;
     if u < 0x7f {
@@ -29,7 +30,7 @@ fn printable(c: char) -> bool {
         && (u & 0xfffe) != 0xfffe
 }
 
-/// `repr(s)` of a Python `str`: single quotes unless the text holds a
+/// `s` in the first engine's quoted form: single quotes unless the text holds a
 /// single quote and no double one, `\\`, `\t`, `\n`, `\r`, `\xhh` for the
 /// other controls, `\xhh` / `\uhhhh` / `\Uhhhhhhhh` for what is not printable.
 #[must_use]
@@ -66,9 +67,10 @@ pub fn str_repr(s: &str) -> String {
     out
 }
 
-/// `repr()` of the Python object `json.loads` makes of `v` (a list of
-/// names in the 409 detail): `None`, `True`, ints, float repr, `'str'`,
-/// `[a, b]`, `{'k': v}`.
+/// `v` in the first engine's quoted form, as it printed the value it read
+/// (a list of names in the 409 detail): `None`, `True`, integers, a float
+/// at its shortest round-trip decimal (`nan`, `inf`), `'str'`, `[a, b]`,
+/// `{'k': v}`.
 pub fn json_repr(v: &Json) -> String {
     match v {
         Json::Null => "None".into(),
@@ -104,17 +106,17 @@ pub fn json_repr(v: &Json) -> String {
     }
 }
 
-/// Python's `str.isspace` for one character (the whitespace `str.strip`,
-/// `int()` and `float()` drop): Unicode `White_Space` plus the four
-/// information separators 0x1c..0x1f, which Python counts and Rust's
-/// `char::is_whitespace` does not.
+/// Whether `c` is whitespace to the first engine's text reads (the
+/// whitespace trimmed around a value before it is read as a number):
+/// Unicode `White_Space` plus the four information separators 0x1c..0x1f,
+/// which that engine counted and Rust's `char::is_whitespace` does not.
 #[must_use]
 pub fn is_space(c: char) -> bool {
     c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
 }
 
-/// Digits with single underscores between them (Python's numeric literal
-/// rule for `int()` and `float()`), returned without the underscores; None
+/// Digits with single underscores between them (the number reads' rule:
+/// `1_000` is 1000), returned without the underscores; None
 /// if empty, if an underscore leads, trails or doubles, or if anything else
 /// is in it.
 fn digits_with_underscores(s: &str) -> Option<String> {
@@ -128,7 +130,7 @@ fn digits_with_underscores(s: &str) -> Option<String> {
 }
 
 /// A decimal digit string (no sign) as JSON: an `Int` when it fits i64,
-/// else a `BigInt` of its digits, leading zeros dropped as `int()` drops them.
+/// else a `BigInt` of its digits, leading zeros dropped.
 fn int_json(neg: bool, digits: &str) -> Json {
     let d = digits.trim_start_matches('0');
     let d = if d.is_empty() { "0" } else { d };
@@ -143,10 +145,11 @@ fn int_json(neg: bool, digits: &str) -> Json {
     }
 }
 
-/// Python's `int(s)` (base 10) as JSON: surrounding whitespace, a sign,
-/// ASCII digits with single underscores between them.  None where `int()`
-/// raises.  (Python also takes the other scripts' decimal digits; a CSV
-/// value written by Involve never has them.)
+/// `s` read as a base-10 integer, as JSON, to the rules of events.csv's
+/// first reader: surrounding whitespace, a sign, ASCII digits with single
+/// underscores between them.  None for anything else.  (That reader also
+/// took the other scripts' decimal digits; a CSV value written by Involve
+/// never has them.)
 pub fn py_int(s: &str) -> Option<Json> {
     let t = s.trim_matches(is_space);
     let (neg, body) = match t.as_bytes().first() {
@@ -158,10 +161,11 @@ pub fn py_int(s: &str) -> Option<Json> {
     Some(int_json(neg, &d))
 }
 
-/// Python's `float(s)`: surrounding whitespace, a sign, `inf`, `infinity`
-/// and `nan` in any case, or a decimal with optional fraction and exponent
-/// whose digit runs may hold single underscores.  None where `float()`
-/// raises.  The value is correctly rounded (Rust's parser is, as Python's).
+/// `s` read as a float, to the same reader's rules: surrounding
+/// whitespace, a sign, `inf`, `infinity` and `nan` in any case, or a
+/// decimal with optional fraction and exponent whose digit runs may hold
+/// single underscores.  None for anything else.  The value is correctly
+/// rounded (Rust's parser is).
 pub fn py_float(s: &str) -> Option<f64> {
     let t = s.trim_matches(is_space);
     let (neg, body) = match t.as_bytes().first() {
@@ -210,8 +214,8 @@ pub fn py_float(s: &str) -> Option<f64> {
             let ed = digits_with_underscores(eb)?;
             text.push('e');
             text.push_str(en);
-            // an exponent beyond any double's: the value is 0 or inf as
-            // Python makes it; Rust's parser saturates the same way
+            // an exponent beyond any double's: the value is 0 or inf,
+            // which Rust's parser gives by saturating
             text.push_str(&ed);
         }
         text.parse::<f64>().ok()?
@@ -223,7 +227,7 @@ pub fn py_float(s: &str) -> Option<f64> {
 /// string: surrounding whitespace dropped, a sign, digits with single
 /// underscores, and a fraction of zeros only (`"2.0"` is 2, `"1.5"` and
 /// `"1e2"` are refused).  The value as JSON (`Int`, or `BigInt` beyond
-/// i64, as Python keeps it); None where pydantic reports `int_parsing`.
+/// i64, kept whole); None where pydantic reports `int_parsing`.
 pub fn pydantic_int(s: &str) -> Option<Json> {
     let t = s.trim_matches(is_space);
     let (neg, body) = match t.as_bytes().first() {

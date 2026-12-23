@@ -1,18 +1,18 @@
 //! Quadric edge-collapse decimation to a face budget: the server's levels
-//! of detail (`ui/server/meshes.py`'s `decimate`, which calls VTK's
+//! of detail (the first engine's server called VTK's
 //! `vtkQuadricDecimation` with volume preservation on).  Written in-tree
-//! (phase R's plan, 0.2.0: no runtime dependencies; quadric decimation is small).
+//! (0.2.0: no runtime dependencies; quadric decimation is small).
 //!
 //! **What it must do.**  The meshes it meets are CAD tessellations, up to
 //! 0.3 M faces, made largely of slivers: a 1024-section cylinder's cap
 //! fan, a revolved section's walls.  A collapse rule that refuses any move
 //! leaving a triangle with near-parallel edges (`fast_simplification`'s, tried
-//! first in Python) removes almost nothing from such a mesh.  So nothing
+//! first) removes almost nothing from such a mesh.  So nothing
 //! here looks at a triangle's shape: a collapse is refused only if it
 //! would fold a face, or pinch the surface (the link condition), and
 //! even those refusals give way, last, rather than leave the mesh over its
-//! budget (the budget is the contract: 0.2.0, "within the same
-//! face budget").
+//! budget (the budget is the contract, since 0.2.0: the same face budget
+//! as VTK's levels).
 //!
 //! **The method** (Garland and Heckbert 1997, with Lindstrom's placement,
 //! and an error bound measured against the mesh as written):
@@ -44,8 +44,8 @@
 //!   the retries skip the checks.
 //! - **The error bound.**  The quadric is a proxy: it sums squared
 //!   distances to planes, and a CAD mesh's quadrics let a collapse cut
-//!   across a thin wall or a fillet cheaply.  What the rung measures is the
-//!   Hausdorff distance, so each collapse is also measured against it,
+//!   across a thin wall or a fillet cheaply.  What the comparison with VTK
+//!   measures is the Hausdorff distance, so each collapse is also measured against it,
 //!   locally: the mesh as written is tracked as points (its vertices and
 //!   face centroids), each assigned to the current face nearest it of
 //!   those around it, and a collapse is made only if every point of the
@@ -57,10 +57,10 @@
 //!   waiting, each time no collapse is left within it; so the collapses
 //!   are made in rounds of rising error, cheapest quadric first within a
 //!   round.  This is what makes the result's Hausdorff distance no worse
-//!   than VTK's on the V reference (the numbers: 0.2.0); its
+//!   than VTK's on the V reference (measured in 0.2.0); its
 //!   cost is time, the error measurements dominating (47 s for the largest
-//!   reference mesh, 0.3 M faces, the server caching the result).  Rung
-//!   1.2.0 profiled it: the tracked points' reassignment after each
+//!   reference mesh, 0.3 M faces, the server caching the result).  Profiled
+//!   in 1.2.0, the tracked points' reassignment after each
 //!   collapse was most of it (every moved point measured against every
 //!   face around the merged vertex), and it now skips the faces a box
 //!   shows cannot be the nearest, for the same answer (`nearest_face`);
@@ -69,7 +69,7 @@
 //!   reads where a clock would be load-dependent.
 //!
 //! The arithmetic is f64 on the float32 input; the output is rounded to
-//! float32, the wire's precision, as VTK's output is by `astype(float32)`.
+//! float32, the wire's precision, as the first server rounded VTK's output.
 
 use std::cell::Cell;
 use std::cmp::Ordering;
@@ -92,8 +92,8 @@ pub const VOLUME_RIDGE: f64 = 1e-3;
 /// (an area, as the faces' planes are weighted).
 pub const BOUNDARY_WEIGHT: f64 = 1.0;
 /// Whether the volume is preserved.  VTK's `VolumePreservationOn` (as
-/// `meshes.py` sets it) is here, but off: measured over the V reference's
-/// 23 decimations it made the worst Hausdorff ratio to Python's worse, the
+/// the first server set it) is here, but off: measured over the V reference's
+/// 23 decimations it made the worst Hausdorff ratio to VTK's worse, the
 /// error bound holding the surface better than the volume step does.
 pub const VOLUME_PRESERVATION: bool = false;
 /// A collapse keeps one of its two vertices where it is when that costs
@@ -399,8 +399,8 @@ fn group_candidates(
 /// be nearest); `start` is a triangle already asked and its distance.
 /// `boxes` are the triangles' [`guard_box`]es.
 ///
-/// 1.2.0, "Decimation time": this is the tracked points' reassignment
-/// after each collapse, which was the decimation's cost (2.36 G of its
+/// This is the tracked points' reassignment after each collapse, which
+/// was the decimation's cost when profiled in 1.2.0 (2.36 G of its
 /// 3.73 G closest points on mk2's drum to 50,000 faces: 20.5 M points
 /// moved, each measured against every face around the merged vertex, 115
 /// on average, a thousand at a cap's centre).  It gives the face the loop
@@ -478,7 +478,7 @@ impl Ord for Entry {
     }
 }
 
-/// What a decimation did, counted (1.2.0, "Decimation time"): a
+/// What a decimation did, counted (1.2.0): a
 /// measure of its work that does not depend on the host's load, so a test
 /// can pin a speed-up where a wall-clock bound would be flaky (the host is
 /// shared at load 15-40).  Counting changes no step: the counters are
@@ -847,9 +847,9 @@ impl Mesh {
             for &pi in &self.face_pts[f as usize] {
                 let p = self.pts[pi as usize];
                 // A point is asked first of the new triangle its own face
-                // becomes, where it most often is (1.2.0, "Decimation
-                // time"): the answer is an "any" over the new triangles, so
-                // the order they are asked in changes no decision and no
+                // becomes, where it most often is (1.2.0): the answer is an
+                // "any" over the new triangles, so the order they are asked
+                // in changes no decision and no
                 // byte, only how many are asked before the one that says
                 // yes.  On mk2's drum to 50,000 faces the checks took
                 // 1.37 G closest points before and 0.12 G with this.
@@ -911,8 +911,8 @@ impl Mesh {
             })
             .collect();
         let boxes: Vec<(V, V)> = tris.iter().map(guard_box).collect();
-        // Each point goes to the face nearest it, as it always has; rung
-        // 1.2.0 ("Decimation time") only stops measuring the faces that
+        // Each point goes to the face nearest it, as it always has; since
+        // 1.2.0 the search only stops measuring the faces that
         // cannot be that face (`group_candidates`, `nearest_face`).  On
         // mk2's drum to 50,000 faces this loop measured 2.36 G closest
         // points (20.5 M points moved against 115 faces each, on average)
@@ -1065,11 +1065,11 @@ pub fn decimate_counted(
 )]
 #[expect(
     clippy::too_many_lines,
-    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+    reason = "one procedure, in the method's order; split, its parts would pass most of its locals between them"
 )]
 #[expect(
     clippy::cast_possible_truncation,
-    reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL)"
+    reason = "a mesh's face, vertex and node indices fit u32 below the reader's size cap (1.0.0; 4 G faces is 200 GB of STL)"
 )]
 fn decimate_work(
     verts: &[[f32; 3]],
@@ -1220,7 +1220,7 @@ fn decimate_work(
                 // infinity (a collapse that leaves no surface, as the last
                 // two faces of a closed mesh asked for one face).  The
                 // state no longer changes, so another round would be the
-                // same round for ever (1.0.0's fuzzing: a budget of 1
+                // same round for ever (found fuzzing, 1.0.0: a budget of 1
                 // face on a 12-face box never returned).  The mesh stays
                 // over its budget; a finite error is always reached first.
                 if !bound.is_finite() && !collapsed_since_growth {
@@ -1371,7 +1371,7 @@ mod tests {
         (v, f)
     }
 
-    /// 1.0.0 (found by probing `/api/mesh?faces=1`): a budget no
+    /// Found by probing `/api/mesh?faces=1` (1.0.0): a budget no
     /// collapse can reach - one face of a closed box, or none - returns
     /// with the mesh over it, where it looped for ever.
     #[test]

@@ -1,23 +1,23 @@
 //! Meshes: a body's STL as an indexed triangle mesh, decimated on request,
-//! cached (`ui/server/meshes.py`), and the mesh encoding `IVM1`:
+//! cached, and the mesh encoding `IVM1`:
 //!
 //! ```text
 //! mesh := "IVM1"  u32 nv  u32 nf  f32 vertices[nv][3]  u32 faces[nf][3]
 //! ```
 //!
 //! Body frame, metres, little-endian.  A binary STL is read as its float32
-//! triangles; an ASCII one as trimesh reads it (each coordinate parsed as a
-//! double, then rounded to float32 by `np.asarray(.., float32)`).  Vertices
-//! are welded by exact coordinate: identical float32 triples are one
-//! vertex, ordered as `np.unique` orders the triples' 12 bytes
+//! triangles; an ASCII one's coordinates are each parsed as a double, then
+//! rounded to float32.  Vertices are welded by exact coordinate: identical
+//! float32 triples are one vertex, ordered by the triples' 12 bytes
 //! (lexicographically, byte by byte; -0.0 and 0.0 differ), each face its
 //! three indices into that order.  So a mesh served as written is the
-//! Python server's to the byte.
+//! frozen responses' to the byte (the first engine's server read it with
+//! trimesh and welded it so).
 //!
 //! A mesh over the request's face budget is decimated by quadric edge
-//! collapse ([`crate::decimate`]); the Python server uses VTK's
+//! collapse ([`crate::decimate`]); the first engine's server used VTK's
 //! `vtkQuadricDecimation` there, and the two need not pick the same
-//! collapses (0.2.0: the same budget, a Hausdorff distance no
+//! collapses (since 0.2.0: the same budget, a Hausdorff distance no
 //! worse).  The result is cached in memory, and on disk when the server has
 //! a cache folder, keyed on the STL's real path, size, mtime and the budget,
 //! so a re-exported mesh is never served stale.
@@ -32,7 +32,7 @@ use crate::paths::{Refused, check, real, text};
 
 /// The mesh's magic.
 pub const MAGIC: &[u8; 4] = b"IVM1";
-/// The default level of detail: faces per body (`meshes.DISPLAY_FACES`).  A
+/// The default level of detail: faces per body.  A
 /// dozen bodies at this is ~0.6 M triangles on the GPU - a laptop's browser
 /// renders that at frame rate - and 50 k faces still shows a drum's grooves.
 pub const DISPLAY_FACES: usize = 50_000;
@@ -107,11 +107,11 @@ pub fn stl_face_count_bytes(bytes: &[u8], label: &Path) -> Result<usize, MeshErr
     }
 }
 
-/// The triangles' corners of an ASCII STL, as trimesh's loader parses them
-/// (every `vertex x y z` line, in order), rounded to float32.
+/// The triangles' corners of an ASCII STL (every `vertex x y z` line, in
+/// order), each coordinate parsed as a double and rounded to float32.
 #[expect(
     clippy::cast_possible_truncation,
-    reason = "an ASCII STL's coordinate parsed as Python's float, then stored as the f32 IVM1 holds"
+    reason = "an ASCII STL's coordinate parsed as a double, then stored as the f32 IVM1 holds"
 )]
 fn ascii_triangles(path: &Path, bytes: &[u8]) -> Result<Vec<[f32; 3]>, MeshError> {
     let txt = String::from_utf8_lossy(bytes);
@@ -185,7 +185,7 @@ pub fn read_stl_bytes(bytes: &[u8], path: &Path) -> Result<TriMesh, MeshError> {
         }
         None => ascii_triangles(path, bytes)?,
     };
-    // 1.0.0's rules, as the scene's reader has them: a mesh is facets,
+    // the scene reader's rules (1.0.0): a mesh is facets,
     // each corner a finite point (NaN would weld, decimate and reach the
     // app as a vertex nowhere)
     if tri.is_empty() {
@@ -210,7 +210,7 @@ pub fn read_stl_bytes(bytes: &[u8], path: &Path) -> Result<TriMesh, MeshError> {
     Ok(weld(&tri))
 }
 
-/// The 12 bytes of a float32 triple, as `np.unique` compares them.
+/// The 12 bytes of a float32 triple: the key the weld orders vertices by.
 fn key(v: &[f32; 3]) -> [u8; 12] {
     let mut k = [0u8; 12];
     for j in 0..3 {
@@ -219,12 +219,12 @@ fn key(v: &[f32; 3]) -> [u8; 12] {
     k
 }
 
-/// Welds triangle corners into a vertex list and faces (`np.unique` over
-/// the corners' bytes with `return_inverse`): the unique triples in byte
-/// order, each corner its triple's index there.
+/// Welds triangle corners into a vertex list and faces (the corners sorted
+/// by their bytes, equal ones merged): the unique triples in byte order,
+/// each corner its triple's index there.
 #[expect(
     clippy::cast_possible_truncation,
-    reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL)"
+    reason = "a mesh's face, vertex and node indices fit u32 below the reader's size cap (1.0.0; 4 G faces is 200 GB of STL)"
 )]
 pub fn weld(tri: &[[f32; 3]]) -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
     let keys: Vec<[u8; 12]> = tri.iter().map(key).collect();
@@ -246,7 +246,7 @@ pub fn weld(tri: &[[f32; 3]]) -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
 #[must_use]
 #[expect(
     clippy::cast_possible_truncation,
-    reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL)"
+    reason = "a mesh's face, vertex and node indices fit u32 below the reader's size cap (1.0.0; 4 G faces is 200 GB of STL)"
 )]
 pub fn encode(verts: &[[f32; 3]], faces: &[[u32; 3]]) -> Vec<u8> {
     let mut out = Vec::with_capacity(12 + 12 * verts.len() + 12 * faces.len());
@@ -436,9 +436,9 @@ pub struct Decimation {
     pub faces: usize,
 }
 
-/// Faces a decimation's state holds per face of its mesh, measured (rung
-/// 1.0.0: the drum, 218,763 faces, peaked at about 100 MB): for the record
-/// and [`Decimation::faces`]' default.
+/// Bytes a decimation's state holds per face of its mesh, measured (1.0.0:
+/// the drum, 218,763 faces, peaked at about 100 MB): what `involve limits`
+/// reports, and what [`Decimation::faces`]' default is reckoned with.
 pub const BYTES_PER_FACE: usize = 460;
 
 /// A mesh read and welded without a decimation slot when it is at most this
@@ -696,7 +696,7 @@ pub const MEMORY_CACHE_BYTES: u64 = 512 << 20;
 
 impl MeshCache {
     /// A cache, on disk under `dir/meshes-rs` when given (a folder of its
-    /// own: the Python server's `meshes/` beside it holds VTK's decimations,
+    /// own: the first engine's server's `meshes/` beside it holds VTK's decimations,
     /// which this server must not serve as its own), its decimations
     /// bounded by `decimation`.
     #[must_use]
@@ -978,7 +978,7 @@ fn pause_in_cache_write(entry: &Path) {
     std::thread::sleep(Duration::from_secs(120));
 }
 
-/// A file's modification time in nanoseconds since the epoch (`st_mtime_ns`).
+/// A file's modification time in nanoseconds since the epoch.
 #[must_use]
 #[expect(
     clippy::cast_possible_wrap,

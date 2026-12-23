@@ -1,6 +1,6 @@
 //! A tendon scene's cords as laid, and their nodes' own geometry: what the
-//! viewer draws for a scene alone and for a body with no mesh (rung
-//! 1.1.0).
+//! viewer draws for a scene alone and for a body with no mesh
+//! (1.1.0).
 //!
 //! **Why.**  A tendon scene's cords are under `tendons.cables`, as routes
 //! of nodes; the top-level `cables` (the particle solver's polylines) is
@@ -40,7 +40,7 @@
 //! for byte as before.  Its polyline at the lay closes (its last point is its
 //! first's place), the sketch's too.
 //!
-//! **The springs** ([`springs_json`], `/api/nodes?springs=1`, 1.6.0,
+//! **The springs** ([`springs_json`], `/api/nodes?springs=1`,
 //! 1.6.0): each of `tendons.springs` with its two ends as the scene writes
 //! them (a body's point in its frame, or the world's), its stiffness and
 //! damping, its travel, and its rest length as the solver sets it at the
@@ -48,13 +48,13 @@
 //! it).  The app draws a spring between its ends as it places a node, and
 //! names it under the pointer.
 //!
-//! **The pins and slots** ([`pins_json`], `/api/nodes?pins=1`, 1.13.0,
+//! **The pins and slots** ([`pins_json`], `/api/nodes?pins=1`,
 //! 1.13.0): each of `tendons.pins` and `tendons.slots` with its bodies, its
 //! points in their frames as the scene writes them, its axis and a slot's
 //! line made unit, only in a scene with one: what the app draws a pin and a
 //! slot from.
 //!
-//! **The contacts** ([`contacts_json`], `/api/nodes?contacts=1`, 1.15.0,
+//! **The contacts** ([`contacts_json`], `/api/nodes?contacts=1`,
 //! 1.15.0): each of `scenario.contacts` with its two bodies, each side's
 //! guide as data in its body's frame (its kind, its shape and the
 //! parameters that shape has, the reader's defaults applied, directions
@@ -210,8 +210,8 @@ pub enum Bends {
 }
 
 /// A display length as `display=1` answers it (1.23.0): the
-/// scene's number (1.23.0's `DISPLAY_LENGTH`, already bounded by its
-/// reader), or null where it gives none.
+/// scene's number (already bounded by its reader, `DISPLAY_LENGTH`), or
+/// null where it gives none.
 fn display_num(v: Option<f64>) -> Json {
     v.map_or(Json::Null, Json::Float)
 }
@@ -299,7 +299,7 @@ fn cable_nodes(
                 o.push(("e1".into(), opt3(ci.map(|c| c.e1))));
                 o.push(("radius".into(), Json::Float(*radius)));
                 o.push(("turns".into(), Json::Int(*turns)));
-                // 1.18.0: a toothed wrap (a timing belt's pulley, 1.18.0) says
+                // 1.18.0: a toothed wrap (a timing belt's pulley) says
                 // so; a smooth one has no key, so a scene without teeth answers as it did
                 if n.teeth {
                     o.push(("teeth".into(), Json::Bool(true)));
@@ -343,7 +343,7 @@ fn cable_nodes(
         ("diameter".into(), Json::Float(c.diameter)),
         ("nodes".into(), Json::Array(out)),
     ];
-    // 1.18.0: a closed cord (a belt, 1.18.0) says so as its last key: its last
+    // 1.18.0: a closed cord (a belt) says so as its last key: its last
     // node joins its first, and no node is an `end`.  An open cord has no key, so a scene
     // without a belt answers as it did
     if c.closed {
@@ -447,7 +447,7 @@ pub fn nodes_json(sc: &Scene, bends: Bends) -> Json {
 
 /// [`nodes_json`], with `display` (1.23.0, `/api/nodes?display=1`)
 /// each `wrap` node's `width` and `color` and each `drum` node's `length`
-/// and `color` (1.23.0's display fields), null where the scene gives
+/// and `color` (the display fields), null where the scene gives
 /// none, after the node's other fields; without it the answer is
 /// [`nodes_json`]'s, byte for byte.
 #[must_use]
@@ -545,7 +545,7 @@ pub fn springs_json(sc: &Scene, cap: usize) -> Result<Json, TooManySprings> {
 
 /// [`springs_json`], with `looks` (1.7.0, `/api/nodes?looks=1`)
 /// adding to each spring, after its other fields, the scene's optional
-/// `diameter`, `wire_diameter`, `turns` and `color` (1.7.0), each null
+/// `diameter`, `wire_diameter`, `turns` and `color`, each null
 /// where the scene leaves it out; the four count in the cap.  Without
 /// `looks` it is [`springs_json`]'s answer.
 ///
@@ -812,11 +812,11 @@ fn coupled_frame(sc: &Scene, name: &str) -> Option<Frame> {
     Frame::new(joint, b.position, b.quaternion, b.axis, Some(0)).ok()
 }
 
-/// One side's pitch geometry in its body's own frame (1.12.0; the
-/// owner's ruling 2 (a) on goal-v1.12.0): `{axis, point}`, the joint's unit
+/// One side's pitch geometry in its body's own frame (1.12.0: what a
+/// scene's pitch radii and a rack's sign are read from): `{axis, point}`, the joint's unit
 /// axis and a point of its pitch circle's centre (a hinge) or of its pitch
 /// line (a slide), from `own` and the other side's frame `other` at the
-/// scene's pose, as `Model::new` reads the mesh (1.12.0's `coupling_ratio`:
+/// scene's pose, as `Model::new` reads the mesh (its `coupling_ratio`:
 /// every length the scene's pose's, q = 0).  `first` is whether `own` is
 /// `body_a`.
 ///
@@ -849,8 +849,8 @@ fn pitch_json(own: &Frame, other: &Frame, first: bool) -> Json {
     ])
 }
 
-/// `/api/nodes`' `couplings` (1.12.0, goal-v1.12.0's item 5, its server
-/// half; `ui/PROTOCOL.md` has the fields): every coupling of the scene's
+/// `/api/nodes`' `couplings` (1.12.0; `ui/PROTOCOL.md` has the fields):
+/// every coupling of the scene's
 /// `tendons.couplings` in its order (an empty list for a scene with none,
 /// or with no `tendons`), each with its two bodies by name and index and
 /// their joints (`hinge` or `slide`: a `driven` body is a hinge; null for a
@@ -879,8 +879,9 @@ pub fn couplings_json(sc: &Scene, cap: usize) -> Result<Json, TooManyCouplings> 
 /// `/api/nodes?couplings=1&display=1`) each coupling's display fields after
 /// its others: `face_width`, `teeth_a`, `teeth_b`, `drawn_radius_a`,
 /// `drawn_radius_b` (each side's pitch radius as the scene gives it,
-/// deriving the ratio or drawn beside a typed one, ruling Q2 (a)) and
-/// `color`, each null where the scene gives none, counted in the same cap.
+/// deriving the ratio, or drawn only beside a typed one, which rules the
+/// solver) and `color`, each null where the scene gives none, counted in
+/// the same cap.
 ///
 /// # Errors
 ///
@@ -1015,12 +1016,11 @@ fn unit3(v: [f64; 3]) -> [f64; 3] {
     if n > 0.0 { v.map(|x| x / n) } else { v }
 }
 
-/// `/api/nodes`' `pins` and `slots` (1.13.0, goal-v1.13.0's item
-/// 6, its server half; `ui/PROTOCOL.md` has the fields): the fields to add,
-/// `pins` for a scene with a pin and `slots` for one with a slot, each in
-/// the scene's order (none for a scene with neither, whose answer is then
-/// what it was: the run's `meta.pins` and `meta.slots` follow the same
-/// rule, `docs/outputs.md`).  A pin: its `name`, `body_a` by name and
+/// `/api/nodes`' `pins` and `slots` (1.13.0; `ui/PROTOCOL.md` has the
+/// fields): the fields to add, `pins` for a scene with a pin and `slots`
+/// for one with a slot, each in the scene's order (none for a scene with
+/// neither, whose answer is then what it was: the run's `meta.pins` and
+/// `meta.slots` follow the same rule, `docs/outputs.md`).  A pin: its `name`, `body_a` by name and
 /// index with `point_a` in its frame, `body_b` likewise with `point_b`, and
 /// its `axis` in `body_a`'s frame, made unit; a slot: its `name`, `body_a`
 /// by name and index with `point_a` in its frame, `body_b` likewise, and
@@ -1040,7 +1040,7 @@ pub fn pins_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>, TooManyP
 
 /// [`pins_json`], with `display` (1.23.0,
 /// `/api/nodes?pins=1&display=1`) each pin's and slot's `diameter` (its
-/// pin's, 1.23.0), null where the scene gives none, after its other
+/// pin's), null where the scene gives none, after its other
 /// fields, counted in the same cap.
 ///
 /// # Errors
@@ -1177,8 +1177,7 @@ fn within(key: &str, items: Vec<Json>, cap: usize) -> Result<Vec<(String, Json)>
     })
 }
 
-/// `/api/nodes`' `screws` (1.14.0, goal-v1.14.0's item 6, its
-/// server half; `ui/PROTOCOL.md` has the fields): the field to add,
+/// `/api/nodes`' `screws` (1.14.0; `ui/PROTOCOL.md` has the fields): the field to add,
 /// `screws`, for a scene with a `kind: "screw"` body (none for a scene
 /// without one, whose answer is then what it was: the run's
 /// `meta.screws` follows the same rule, `docs/outputs.md`), each screw in
@@ -1202,7 +1201,7 @@ pub fn screws_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>, TooMan
 
 /// [`screws_json`], with `display` (1.23.0,
 /// `/api/nodes?screws=1&display=1`) each screw's thread `diameter` (its
-/// `tendons.joints[]` entry's, 1.23.0's ruling Q7 (a)), null where the
+/// `tendons.joints[]` entry's, beside the thread's `radius`), null where the
 /// scene gives none, after its other fields, counted in the same cap.
 ///
 /// # Errors
@@ -1274,8 +1273,7 @@ fn joint_rests(sc: &Scene, td: &involve_scene::tendons::Tendons) -> Vec<f64> {
         .collect()
 }
 
-/// `/api/nodes`' `joint_springs` (1.14.0, goal-v1.14.0's item 6,
-/// its server half; `ui/PROTOCOL.md` has the fields): the field to add,
+/// `/api/nodes`' `joint_springs` (1.14.0; `ui/PROTOCOL.md` has the fields): the field to add,
 /// `joint_springs`, for a scene with a spring on a joint (none for a scene
 /// without one, whose answer is then what it was), each in the scene's
 /// order with its `name`, its `body` by name and `body_index`, its body's
@@ -1355,9 +1353,9 @@ pub fn joint_springs_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>,
 
 /// `v`'s part off the unit direction `k`, made unit, as the solver takes a
 /// face's `u` and a guide's `ref` (`involve_tendon::model`'s rectangle arms
-/// and `arc_of`: `unit(v - (v.k) k)`; 1.15.0, attempt 2: attempt 1
-/// answered the scene's vector made unit, which the reader accepts tilted
-/// off the plane, so the outline it implied left the face).  Null where
+/// and `arc_of`: `unit(v - (v.k) k)`; in 1.15.0 the scene's vector made
+/// unit was answered at first, but the reader accepts it tilted off the
+/// plane, so the outline it implied left the face).  Null where
 /// the part is zero (the reader refuses it; the viewer not trusting it).
 fn in_plane(v: [f64; 3], k: [f64; 3]) -> Json {
     let d = v.iter().zip(&k).map(|(a, b)| a * b).sum::<f64>();
@@ -1369,9 +1367,9 @@ fn in_plane(v: [f64; 3], k: [f64; 3]) -> Json {
     }
 }
 
-/// A guide's angle origin `e1` as the solver takes it (`arc_of`, rung
-/// 1.15.0): the scene's `ref` off the unit axis `k` made unit, else
-/// `pose::perp(k)`, the default the solver and `guides.default_ref` have.
+/// A guide's angle origin `e1` as the solver takes it (`arc_of`, 1.15.0):
+/// the scene's `ref` off the unit axis `k` made unit, else `pose::perp(k)`,
+/// the default the solver and `involve_geom::fit::default_ref` have.
 fn origin(k: [f64; 3], reference: Option<[f64; 3]>) -> Json {
     match reference {
         Some(r) => in_plane(r, k),
@@ -1519,8 +1517,7 @@ fn shape_fields(g: &involve_scene::guides::Guide) -> (&'static str, Vec<(&'stati
     }
 }
 
-/// `/api/nodes`' `contacts` (1.15.0, goal-v1.15.0's item 5, its
-/// server half; `ui/PROTOCOL.md` has the fields): the field to add,
+/// `/api/nodes`' `contacts` (1.15.0; `ui/PROTOCOL.md` has the fields): the field to add,
 /// `contacts`, every contact of `scenario.contacts` in the scene's order
 /// (an empty list for a scene with none, as `springs` answers), each with
 /// its `name`, `body_a` by name and `body_a_index`, `guide_a` as data
@@ -1543,8 +1540,8 @@ pub fn contacts_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>, TooM
 }
 
 /// [`contacts_json`], with `display` (1.23.0,
-/// `/api/nodes?contacts=1&display=1`) each contact's mark's `color` (rung
-/// 1.23.0; its size stays its force's), null where the scene gives none,
+/// `/api/nodes?contacts=1&display=1`) each contact's mark's `color` (its
+/// size stays its force's), null where the scene gives none,
 /// after its other fields, counted in the same cap.
 ///
 /// # Errors
@@ -1613,7 +1610,8 @@ pub fn contacts_json_with(
 pub const LAW_DRAW_TURN: f64 = std::f64::consts::PI / 180.0;
 
 /// The fewest chords a spline table's piece is drawn with (1.16.0): the
-/// spline bends inside a piece (its overshoot, 1.16.0's WARN, is there), so a
+/// spline bends inside a piece (its overshoot, which the design check WARNs
+/// of, is there), so a
 /// piece is never drawn as its two rows' chord alone.
 pub const LAW_SPLINE_CHORDS: usize = 8;
 
@@ -1659,8 +1657,7 @@ fn law_chords(sc: &Scene, l: &involve_scene::tendons::TendonLaw) -> Vec<usize> {
         .collect()
 }
 
-/// A law's profile as drawn (1.16.0, `.external` 1.16.0's derivation,
-/// section 4.4): the locus of `body_b`'s `point` (its origin where the
+/// A law's profile as drawn (1.16.0): the locus of `body_b`'s `point` (its origin where the
 /// scene gives none) in `body_a`'s frame as `q_a` runs over the table's
 /// rows with `q_b = f(q_a)` (the solver's own table, [`involve_tendon::law::Law::at`]),
 /// every other coordinate held where a run starts; each piece split into
@@ -1702,8 +1699,7 @@ fn law_profile(
     Some(Json::Array(pts))
 }
 
-/// `/api/nodes`' `laws` (1.16.0, goal-v1.16.0's item 5, its
-/// server half; `ui/PROTOCOL.md` has the fields): every law of the scene's
+/// `/api/nodes`' `laws` (1.16.0; `ui/PROTOCOL.md` has the fields): every law of the scene's
 /// `tendons.laws` in its order (`[]` for a scene with none, as `springs`
 /// answers), each with its `name`, `body_a` and `body_b` by name and index,
 /// `body_a`'s joint `axis` (unit) and a point of it (`axis_point`, the
@@ -1803,10 +1799,9 @@ pub const FORCE_COLOURS: [(&str, &str); 3] = [
 /// length of their own): the solver's own (`Solver::new` lays each bumper's
 /// `l0` from its `preload` or its `rest_length`, refusing one laid
 /// compressed without a preload), or `None` throughout where the tendon
-/// model refuses the scene or its lay fails (1.20.0, the pass line's
-/// "null where the model refuses the scene": a bumper the lay refuses is
-/// most often refused for its rest length, so the scene's number is not a
-/// length at the lay).  The lay is paid only for a scene with a bumper.
+/// model refuses the scene or its lay fails (1.20.0: a bumper the lay
+/// refuses is most often refused for its rest length, so the scene's
+/// number is not a length at the lay).  The lay is paid only for a scene with a bumper.
 fn force_rest_lengths(
     sc: &Scene,
     list: &[involve_scene::tendons::TendonForce],
@@ -1839,8 +1834,7 @@ fn force_rest_lengths(
         .collect()
 }
 
-/// `/api/nodes`' `forces` (1.20.0, goal-v1.20.0's item 5, its
-/// server half; `ui/PROTOCOL.md` has the fields): every force law of the
+/// `/api/nodes`' `forces` (1.20.0; `ui/PROTOCOL.md` has the fields): every force law of the
 /// scene's `tendons.forces` in its order (`[]` for a scene with none, as
 /// `springs` answers), each with its `name`, its `kind` (one of
 /// `involve_scene::tendons::FORCE_KINDS`), its two ends as the scene writes
@@ -1872,7 +1866,7 @@ pub fn forces_json(
 
 /// [`forces_json`], with `display` (1.23.0,
 /// `/api/nodes?forces=1&display=1`) each force law's glyph's `size` and
-/// the scene's own colour as `scene_color` (1.23.0), each null where the
+/// the scene's own colour as `scene_color`, each null where the
 /// scene gives none, after its other fields (after `looks`' `color` when
 /// both are asked), counted in the same cap.  Named apart from `color`,
 /// which `looks=1` already gives a force law: its kind's palette colour
@@ -1987,8 +1981,7 @@ pub fn forces_json_with(
     )])
 }
 
-/// `/api/nodes`' `stops` (1.23.0, goal-v1.23.0's item 1, its
-/// server half; `ui/PROTOCOL.md` has the fields): the field to add,
+/// `/api/nodes`' `stops` (1.23.0; `ui/PROTOCOL.md` has the fields): the field to add,
 /// `stops`, every stop of `scenario.stops` in the scene's order (an empty
 /// list for a scene with none, as `contacts` answers), each with its
 /// `name` as the run names it (`A.fa|B.fb`: tendon.npz's `meta.stops` and
@@ -2017,7 +2010,7 @@ pub fn stops_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>, TooMany
 
 /// [`stops_json`], with `display` (1.23.0,
 /// `/api/nodes?stops=1&display=1`) each stop's drawn block's `depth` behind
-/// its face and its `color` (1.23.0), each null where the scene gives
+/// its face and its `color`, each null where the scene gives
 /// none, after its other fields, counted in the same cap.
 ///
 /// # Errors
@@ -2082,7 +2075,7 @@ pub fn stops_json_with(
     Ok(vec![("stops".to_string(), Json::Array(items))])
 }
 
-/// `/api/nodes`' `loads` (2.0.0's item 4, `&loads=1`;
+/// `/api/nodes`' `loads` (2.0.0, `&loads=1`;
 /// `ui/PROTOCOL.md` has the fields): each of the scene's loads in its order,
 /// what the app draws its arrow from.  `name` is `load <k>` by its place
 /// (1 first: the scene names no load), `body` by name and `body_index`
@@ -2145,7 +2138,7 @@ pub fn loads_json_with(
     Ok(vec![("loads".to_string(), Json::Array(items))])
 }
 
-/// `/api/nodes`' `draw` (2.0.0's item 4, `&draw=1`): what each
+/// `/api/nodes`' `draw` (2.0.0, `&draw=1`): what each
 /// entry of every kind the answer `j` holds says of its own `draw`, as its
 /// last field: `true` or `false` as the scene gives it, null where it gives
 /// none (the app's default for the kind then holds, `docs/viewer.md`, "What
@@ -2266,7 +2259,7 @@ fn capped(fields: &[(String, Json)], cap: usize) -> Result<(), (String, TooManyI
     Ok(())
 }
 
-/// `/api/nodes`' `form` (2.0.0's item 4, `&form=1`): each spring's
+/// `/api/nodes`' `form` (2.0.0, `&form=1`): each spring's
 /// and each joint spring's drawn form, as its last fields (after `draw` when
 /// both are asked): `form` (`"helical"`, `"spiral"`, `"leaf"` or `"strut"`),
 /// `length`, `width` and `rod` (m), each null where the scene gives none (the
@@ -2325,7 +2318,7 @@ pub fn with_forms(j: &mut Json, sc: &Scene, cap: usize) -> Result<(), (String, T
     capped(fields, cap)
 }
 
-/// `/api/nodes`' `sizes` (2.0.0's item 4, `&sizes=1`): the sizes
+/// `/api/nodes`' `sizes` (2.0.0, `&sizes=1`): the sizes
 /// the scene gives each element the viewer would otherwise size by its rule,
 /// as its last fields (after `draw` when both are asked), each null where the
 /// scene gives none (the app's rule then sizes it, and its read-out says
@@ -2407,7 +2400,7 @@ pub fn with_sizes(j: &mut Json, sc: &Scene, cap: usize) -> Result<(), (String, T
                         ),
                     ]
                 }
-                // the pins, the springs, the stops and the rest: no size of this rung's
+                // the pins, the springs, the stops and the rest: no size of 2.0.0's
                 _ => break,
             };
             o.extend(added);

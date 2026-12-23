@@ -1,15 +1,16 @@
-//! events.csv as JSON (`ui/server/events.py`).  `monitors.write_events_csv`
+//! events.csv as JSON.  `involve_output::events::write_events_csv`
 //! writes four columns: time, kind (the monitor), where (`cable/body`,
 //! either part absent), value (the detail as space-separated `key=value`
 //! pairs, floats at 6 significant digits).  `where` is split back into
 //! cable and body by the scene's names (a part naming neither is kept in
-//! `where` only).  A value is an int if `int()` takes it, else a float if
-//! `float()` does and it is finite, else the text: JSON has no inf or nan
+//! `where` only).  A value is an int if it reads as a base-10 integer
+//! ([`py_int`]), else a float if it reads as a finite number ([`py_float`]),
+//! else the text: JSON has no inf or nan
 //! (`route_through_body` writes `depth=inf` for a segment wholly inside a
 //! part), so those are kept as written.
 //!
-//! The CSV is read as Python's `csv.DictReader` reads it (the excel
-//! dialect): quoted fields with doubled quotes and embedded line breaks,
+//! The CSV is read in the excel dialect, its header naming the fields:
+//! quoted fields with doubled quotes and embedded line breaks,
 //! `\r\n`, `\n` or `\r` ending a row, blank rows skipped, a short row's
 //! missing columns absent.
 
@@ -17,11 +18,11 @@ use involve_scene::json::Json;
 
 use crate::py::{is_space, py_float, py_int};
 
-/// The rows of a CSV text, as `csv.reader` (excel dialect, not strict).
+/// The rows of a CSV text, in the excel dialect (not strict).
 #[must_use]
 #[expect(
     clippy::too_many_lines,
-    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+    reason = "one procedure, a state machine in one place; split, its parts would pass most of its locals between them"
 )]
 pub fn csv_rows(text: &str) -> Vec<Vec<String>> {
     #[derive(PartialEq)]
@@ -155,8 +156,8 @@ pub fn csv_rows(text: &str) -> Vec<Vec<String>> {
     rows
 }
 
-/// `events._num`: an int if `int()` takes it, else a finite float if
-/// `float()` takes it, else the text.
+/// A value: an int if it reads as a base-10 integer ([`py_int`]), else a
+/// finite float if it reads as a number ([`py_float`]), else the text.
 fn num(v: &str) -> Json {
     if let Some(i) = py_int(v) {
         return i;
@@ -167,8 +168,9 @@ fn num(v: &str) -> Json {
     }
 }
 
-/// `re.findall(r"(\w+)=(\S+)", s)`: each word run followed by `=` and at
-/// least one non-space, left to right, not overlapping.
+/// The `key=value` pairs of a value text, as the pattern `(\w+)=(\S+)`
+/// finds them: each word run followed by `=` and at least one non-space,
+/// left to right, not overlapping.
 fn pairs(s: &str) -> Vec<(String, String)> {
     let word = |c: char| c.is_alphanumeric() || c == '_';
     let cs: Vec<char> = s.chars().collect();
@@ -195,7 +197,8 @@ fn pairs(s: &str) -> Vec<(String, String)> {
     out
 }
 
-/// Why events.csv could not be read (Python raises: a 500 there).
+/// Why events.csv could not be read: a 422 naming the row (the first engine's
+/// server failed with a 500).
 #[derive(Clone, Debug)]
 pub struct EventsError(pub String);
 
@@ -205,7 +208,7 @@ pub struct EventsError(pub String);
 /// names.  Given, each event gains a last field, `cord`: the first part of
 /// `where` that names one of them, or null.  A tendon run's cords are not
 /// the scene's top-level `cables`, so its events' `cable` is null (the
-/// Python server's answer, kept byte for byte without the parameter) and
+/// frozen responses' answer, kept byte for byte without the parameter) and
 /// the cord's name was left in `where` for the app to find.
 ///
 /// # Errors

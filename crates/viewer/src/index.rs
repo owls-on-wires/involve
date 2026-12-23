@@ -1,4 +1,4 @@
-//! Finding runs under the roots, lazily (`ui/server/index.py`).
+//! Finding runs under the roots, lazily.
 //!
 //! A run is a folder holding a `trajectory.npz` (and the scene it ran: the
 //! path the trajectory's meta names, else the scene file beside it), or a
@@ -23,7 +23,8 @@
 //! The walk only lists directories; nothing is parsed until a listing asks,
 //! and each run's details are cached on the file's (size, mtime) and its
 //! events.csv's, in memory and, when the server has a cache folder, in
-//! `index-rs.json` there (Python's `index.json` format, a file of its own),
+//! `index-rs.json` there (the format of the first engine's server's
+//! `index.json`, in a file of its own),
 //! so a restart re-reads only what changed.  Meshes are never opened here.
 
 use std::collections::{BTreeMap, HashMap};
@@ -45,7 +46,7 @@ const SKIP_DIRS: [&str; 3] = ["ui-cache", "__pycache__", "node_modules"];
 const SKIP_JSON: [&str; 1] = ["expected.json"];
 const INDEX_FILE: &str = "index-rs.json";
 /// The details cache's version: 2 since a scene alone is read as opening
-/// it reads it (1.2.0, walk 3's finding 2), so a version 1 cache, whose
+/// it reads it (1.2.0, `Opened::Checked`), so a version 1 cache, whose
 /// entries for a refused scene hold no `error`, is read afresh.
 const INDEX_VERSION: i64 = 2;
 
@@ -67,7 +68,7 @@ pub fn is_scene_file(path: &Path) -> bool {
 #[must_use]
 #[expect(
     clippy::case_sensitive_file_extension_comparisons,
-    reason = "the names are the formats' own, in lower case as the Python engine matched them"
+    reason = "the names are the formats' own, matched in lower case"
 )]
 pub fn scene_files(folder: &Path, names: &[String]) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = names
@@ -100,7 +101,7 @@ impl Kind {
     }
 }
 
-/// One entry of the index (`index.Run`).
+/// One entry of the index.
 #[derive(Clone, Debug)]
 pub struct Run {
     /// `<root number>/<path under the root>`.
@@ -166,7 +167,7 @@ fn sig(p: &Path) -> std::io::Result<[i128; 2]> {
 /// details).
 type Details = (Vec<i128>, Vec<(String, Json)>);
 
-/// The index of runs under the roots (`index.Index`).
+/// The index of runs under the roots.
 pub struct Index {
     /// The roots, real paths, in order (a run id's number is its root's place).
     pub roots: Vec<PathBuf>,
@@ -177,7 +178,7 @@ pub struct Index {
     dirty: bool,
 }
 
-/// Python's `os.walk` (top-down, not following links to folders) over one
+/// A top-down walk (not following links to folders) over one
 /// root, with the index's pruning: hidden folders and `SKIP_DIRS` are not
 /// entered, the others in name order.  Calls `visit(folder, file names)`.
 fn walk(folder: &Path, visit: &mut dyn FnMut(&Path, &[String])) {
@@ -188,8 +189,8 @@ fn walk(folder: &Path, visit: &mut dyn FnMut(&Path, &[String])) {
     let mut files: Vec<String> = Vec::new();
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
-        // os.walk's is_dir follows a link, so a link to a folder is listed
-        // as a folder - and then not walked into (followlinks=False)
+        // whether it is a folder follows a link, so a link to a folder is
+        // listed as a folder - and then not walked into (links not followed)
         let is_dir = std::fs::metadata(e.path())
             .map(|m| m.is_dir())
             .unwrap_or(false);
@@ -619,15 +620,15 @@ enum Opened {
     /// The JSON, then the scene reader and the input rules, as opening it
     /// reads it (`Scene::load_valid`, a container's `scene()`): a scene
     /// alone that opening would refuse is listed with the refusal as its
-    /// `error`, and the tree greys it with the reason (1.2.0, walk 3's
-    /// finding 2: the stranger's `typo3.json`, refused by `check`, was
+    /// `error`, and the tree greys it with the reason (1.2.0: a first-time
+    /// user's `typo3.json`, refused by `check`, was
     /// listed as "a scene alone, 2 bodies, 1 cable" and failed only once
     /// opened).  Every scene of the reference set's V runs reads, so no
     /// frozen listing moves.
     Checked,
 }
 
-/// A scene's details from its JSON (`_scene_details`): its path, counts
+/// A scene's details from its JSON: its path, counts
 /// and the scenario's duration as written.
 fn scene_details(path: &Path, opened: Opened) -> Result<Vec<(String, Json)>, String> {
     let raw = std::fs::read(path).map_err(|e| format!("OSError: {e}"))?;
@@ -658,7 +659,7 @@ fn scene_details_of(
         Some(sc) => sc.get("duration").cloned().unwrap_or(Json::Null),
         None => Json::Null,
     };
-    // a tendon scene's cords are `tendons.cables` (1.1.0, fault 1: the
+    // a tendon scene's cords are `tendons.cables` (fixed in 1.1.0: the
     // top-level list, which such a scene leaves empty, was counted, and
     // the listing said "0 cables"); read from the JSON as the rest of the
     // listing is, so listing a root stays light.  A trajectory's count is
@@ -684,8 +685,7 @@ fn scene_details_of(
     ])
 }
 
-/// The data rows of a CSV file: its non-blank lines less the header
-/// (`_count_rows`).
+/// The data rows of a CSV file: its non-blank lines less the header.
 fn count_rows(p: &Path) -> usize {
     let Ok(b) = std::fs::read(p) else { return 0 };
     count_rows_of(&b)
@@ -742,7 +742,7 @@ pub fn scene_of(
         } else {
             run.folder.join(np)
         });
-        // os.path.basename: the text after the last '/' (empty for a name
+        // the base name: the text after the last '/' (empty for a name
         // ending in one: the folder itself, never a file)
         let base = named.rsplit('/').next().unwrap_or("");
         cands.push(if base.is_empty() {

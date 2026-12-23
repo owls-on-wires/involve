@@ -1,4 +1,5 @@
-//! One decimation, timed (1.2.0, "Decimation time"): an STL read and
+//! One decimation, timed (1.2.0, which cut a cold decimation's 13 to 56 s
+//! on the largest runs without changing a decimated mesh's bytes): an STL read and
 //! welded as the server reads it, decimated to a face budget with the
 //! server's options, and its `IVM1` bytes digested, so a change to the
 //! decimation's speed is checked against the bytes it gave before.

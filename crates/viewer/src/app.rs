@@ -1,4 +1,4 @@
-//! The server's endpoints (`ui/server/app.py`), as a function from a
+//! The server's endpoints, as a function from a
 //! request (method, path, query) to a reply, so every endpoint is tested
 //! without a socket and the HTTP layer ([`crate::server`]) only carries
 //! bytes.
@@ -43,8 +43,8 @@
 //!                                        from tendon.npz (1.1.0); &joints=1 adds each
 //!                                        joint's drive and each stop's force (1.1.0);
 //!                                        &springs=1 each spring's force and length (1.7.0);
-//!                                        &twists=1 each twisted segment's angle and length (1.9.0);
-//!                                        &runners=1 each runner's place, normal force and
+//!                                        &twists=1 each twisted segment's angle and length
+//!                                        (1.9.0); &runners=1 each runner's place, normal force and
 //!                                        friction (1.10.0); &couplings=1 each coupling's
 //!                                        force, d and loss (1.12.0); &pins=1 each pin's and
 //!                                        slot's reaction (1.13.0); &screws=1 each screw's turn
@@ -70,15 +70,16 @@
 //! run's frames or text files past what the viewer holds in memory are
 //! refused (422) naming the numbers.
 //!
-//! The answers are the Python server's to the byte: the JSON as FastAPI
-//! writes it (`ensure_ascii=False`, no spaces, Python's float repr), the
+//! The answers are the first engine's server's to the byte (the 150 frozen
+//! responses): the JSON as FastAPI writes it (`ensure_ascii=False`, no
+//! spaces, each float its shortest round-trip decimal), the
 //! same status codes and `{"detail": ...}` bodies for a bad id (400), an
 //! unknown run or body (404), a file outside the roots (403), a frame past
 //! the end (416), a run whose files this reader refuses (422), and
 //! FastAPI's validation errors for a missing or malformed query parameter
 //! (422, pydantic's wording).  Two messages are this reader's own: a
 //! scene's or trajectory's refusal (422) quotes the Rust reader, whose
-//! words are not Python's, and a broken run in the listing names the
+//! words are not the first engine's, and a broken run in the listing names the
 //! error the same way.  `/api/docs` (FastAPI's generated OpenAPI page) is
 //! not served.
 //!
@@ -110,7 +111,7 @@ use crate::turns::{
     Runners, Screws, Springs, TENDON, Turns, TurnsError, Twists,
 };
 
-/// Body colours by kind (`app.KIND_COLOURS`): the one place they are set
+/// Body colours by kind: the one place they are set
 /// (the app reads them from the summary).  Fixed parts recede (grey), the
 /// moving kinds stand apart.  The screw (1.14.0) follows the
 /// five protocol 1 always lists, and after it the joints of more than one
@@ -138,11 +139,10 @@ const ALWAYS_LISTED: usize = 5;
 
 /// `/api/nodes`' integer parameters and their defaults, in the order its
 /// handler reads them by index (1.14.0 named the list, its ninth and
-/// tenth the screws' and joint springs'; 1.15.0 the contacts'; rung
-/// 1.16.0 the laws'; 1.20.0 the force laws'; 1.23.0 the stops'; rung
-/// 1.23.0 the display fields'; 2.0.0 the `draw` switches'; 2.0.0 the
-/// springs' drawn `form`; 2.0.0 the sizes from the scene; 2.0.0
-/// its last, the loads).
+/// tenth the screws' and joint springs'; 1.15.0 the contacts'; 1.16.0 the
+/// laws'; 1.20.0 the force laws'; 1.23.0 the stops' and the display
+/// fields'; 2.0.0 the `draw` switches', the springs' drawn `form`, the
+/// sizes from the scene and, its last, the loads).
 const NODES_PARAMS: [(&str, Option<i64>); 17] = [
     ("bends", Some(0)),
     ("springs", Some(0)),
@@ -205,8 +205,8 @@ fn kind_colours<'a>(kinds: impl Iterator<Item = &'a str>) -> Json {
             .collect(),
     )
 }
-/// The particle solver's per-point contact states (`solver.C_FREE ...
-/// C_SLIP = 0 .. 4`; the Python server reads them from solver.py's source).
+/// The particle solver's per-point contact states, by the number the
+/// solver gives each (free 0 .. slip 4), as the summary lists them.
 pub const CONTACT_STATES: [(i64, &str); 5] = [
     (0, "free"),
     (1, "fixed"),
@@ -227,8 +227,8 @@ pub const T_AXIS_MAX: usize = 200_000;
 /// Trajectories held loaded (LRU).
 pub const VIEWS_KEPT: usize = 4;
 /// The most numbers one `/api/turns` answer carries (frames x the run's
-/// wraps and drums; 1.1.0): about 20 MB of JSON at Python's float repr,
-/// so an answer is bounded whatever `count` asks.  The app asks for a
+/// wraps and drums; 1.1.0): about 20 MB of JSON at the shortest
+/// round-trip decimals, so an answer is bounded whatever `count` asks.  The app asks for a
 /// frame chunk's worth at a time (mk2's cycle: 18 numbers a frame).
 pub const TURNS_VALUES_MAX: usize = 1 << 20;
 /// Scenes held loaded (LRU).
@@ -243,7 +243,7 @@ pub struct Reply {
     pub status: u16,
     /// The `content-type`.
     pub content_type: String,
-    /// Other headers, as the Python server sends them (`x-involve-*`,
+    /// Other headers, as the frozen responses carry them (`x-involve-*`,
     /// `cache-control`, `etag`, `allow`).
     pub headers: Vec<(String, String)>,
     /// The body.
@@ -262,7 +262,8 @@ impl Reply {
 
     fn json(status: u16, v: &Json) -> Reply {
         if has_non_finite(v) {
-            // json.dumps(allow_nan=False) raises: Starlette's 500
+            // a non-finite number has no JSON form: a bare 500, as the first
+            // engine's server answered
             return Reply::new(
                 500,
                 "text/plain; charset=utf-8",
@@ -491,9 +492,9 @@ impl Later {
             + self.forces.as_ref().map_or(0, |f| f.per_frame())
     }
 
-    /// Their fields for frames `start .. start + count`, in order: rung
+    /// Their fields for frames `start .. start + count`, in order:
     /// 1.14.0's screws' series, then the joint springs' (neither for a run
-    /// with none), then 1.15.0's contacts', 1.16.0's laws', rung
+    /// with none), then 1.15.0's contacts', 1.16.0's laws',
     /// 1.17.0's reactions', 1.19.0's coordinates' and 1.20.0's force
     /// laws' (each `[]` for a run with none, as the springs' answer), each
     /// the last field when asked.
@@ -703,7 +704,7 @@ pub fn unquote(s: &str, plus: bool) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// The last value given for a parameter (Starlette's `QueryParams.get`).
+/// The last value given for a parameter (a repeated one is read as its last).
 fn param<'a>(q: &'a [(String, String)], k: &str) -> Option<&'a str> {
     q.iter()
         .rev()
@@ -711,18 +712,19 @@ fn param<'a>(q: &'a [(String, String)], k: &str) -> Option<&'a str> {
         .map(|(_, v)| v.as_str())
 }
 
-/// Python's `X0[i] - position` then `quat_rotate_inv(q, v)`: R(q)^T v for
-/// q = x y z w, in NumPy's operation order (the cross products' two
-/// products rounded apart, no fused multiply-add), with Python's numeric
-/// types: an int component is negated as an int (no -0.0) and then made a
-/// float, as `np.array([-x, -y, -z])` makes it.
+/// The body frame's centre of mass from `v`, frame 0's `X0[i] - position`:
+/// R(q)^T v for q = x y z w, as v + w t + u x t with u = -(x, y, z) and
+/// t = 2 u x v, in the frozen responses' operation order (each cross
+/// product's two products rounded apart, no fused multiply-add) so every
+/// digit matches; an integer component of q is made the nearest double,
+/// then negated.
 #[expect(
     clippy::many_single_char_names,
     reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
 )]
 #[expect(
     clippy::cast_precision_loss,
-    reason = "Python's float(-i): rounded to the nearest double"
+    reason = "an integer component of q made the nearest double (exact below 2^53)"
 )]
 fn com_of(q: &[Json], v: [f64; 3]) -> Option<[f64; 3]> {
     if q.len() != 4 {
@@ -1392,9 +1394,9 @@ impl App {
     /// `display` (1.23.0, `&display=1`, read as `looks` is) adds
     /// to each cable a last field, `width` (after `looks`' `color` when both
     /// are asked): a tendon cord's display width (`tendons.cables[].width`,
-    /// 1.23.0's ruling Q6 (a), so a flat belt reads as one), or null where
-    /// the scene gives none and for a particle cable.  Since 1.23.0
-    /// (1.23.0) it adds to each body a last field, `shape` (after its
+    /// on every tendon cord, open or closed, so a flat belt reads as one), or
+    /// null where the scene gives none and for a particle cable.  Since
+    /// 1.23.0 it adds to each body a last field, `shape` (after its
     /// `joint`, when it has one): the box or cylinder the scene gives it to
     /// draw where it has no mesh (`bodies[].shape`), as the scene's written
     /// form holds it (`type`, a box's `size` or a cylinder's `radius` and
@@ -1405,7 +1407,7 @@ impl App {
     )]
     #[expect(
         clippy::too_many_lines,
-        reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+        reason = "one procedure in the order its reply's fields are written; split, its parts would pass most of its locals between them"
     )]
     #[expect(
         clippy::cast_sign_loss,
@@ -1435,7 +1437,7 @@ impl App {
         // the old written form (2.0.0): a scene read as version 19
         // answers as the scene it was migrated from, so the response's
         // `scenario` (its loads, stops and contacts) and a cord's diameter
-        // (from `tendons.cables`) are the same bytes (ground rule 4)
+        // (from `tendons.cables`) are the same bytes as the frozen responses
         let legacy = sc.legacy_doc();
         let doc: &Json = &legacy;
         let empty = Vec::new();
@@ -1598,7 +1600,7 @@ impl App {
             if looks {
                 body.push(("color".into(), colour_json(b.color.as_deref())));
             }
-            // 1.19.0 (1.19.0's item 5): a tendon scene's body of more
+            // 1.19.0: a tendon scene's body of more
             // than one coordinate (a ball, a cylindrical, a universal, the
             // tendon mode's free body) carries its joint as a last field:
             // its kind, its coordinates' names in q's order (the run's
@@ -1677,13 +1679,14 @@ impl App {
                     )));
                 }
             },
-            // a scene alone in the tendon mode (1.1.0, fault 1): its
+            // a scene alone in the tendon mode (1.1.0): its
             // cords are `tendons.cables`, in the order a run's meta would
             // list them, each drawn as laid (`lay.rs`).  Protocol 1 listed
             // the top-level `cables` here, which a tendon scene leaves
             // empty, so such a scene showed "0 cables": a correction, the
-            // one exception 1.1.0's ground rule 2 allows; no answer for
-            // a run moves (a run's cables are its trajectory's meta)
+            // one change to an existing answer allowed (the protocol
+            // otherwise only grows); no answer for a run moves (a run's
+            // cables are its trajectory's meta)
             None if crate::lay::is_tendon(&sc) => tendon_cables
                 .iter()
                 .map(|c| {
@@ -2029,8 +2032,8 @@ impl App {
         }
         let sc = self.scene_of(r)?;
         // the scene's particle cables and its bodies (`sc.cables`: a
-        // tendon scene's cords are not among them, so in the Python server
-        // a tendon event's cable part stays in `where`; ported as it is)
+        // tendon scene's cords are not among them, so a tendon event's
+        // cable part stays in `where`, as the frozen responses have it)
         let cables: Vec<String> = sc.as_ref().map_or(Vec::new(), |s| {
             s.cables.iter().map(|c| c.name.clone()).collect()
         });
@@ -2039,7 +2042,7 @@ impl App {
         });
         let txt = self.run_file(r, "events.csv")?.unwrap_or_default();
         // 1.0.0: a damaged events.csv is refused naming the file and the
-        // row (the Python server raised: a bare 500)
+        // row (the first engine's server answered a bare 500)
         let at = self.file_label(r, "events.csv")?;
         let txt = String::from_utf8(txt)
             .map_err(|e| Stop(Reply::detail(422, format!("{at}: not UTF-8 ({e})"))))?;
@@ -2160,7 +2163,7 @@ impl App {
     /// byte what it was.
     ///
     /// `display` (1.23.0, `&display=1`, read as `looks` is) adds
-    /// to each entry of every kind asked its display fields (1.23.0), each
+    /// to each entry of every kind asked its display fields, each
     /// null where the scene gives none, after every other field of the
     /// entry: a `wrap` node's `width` and `color`, a `drum` node's `length`
     /// and `color` ([`crate::lay::nodes_json_with`]); a coupling's
@@ -2172,7 +2175,7 @@ impl App {
     /// Without it, or with `display=0`, the answer is byte for byte what it
     /// was.
     ///
-    /// `draw` (2.0.0's item 4, `&draw=1`, read as `display` is)
+    /// `draw` (2.0.0, `&draw=1`, read as `display` is)
     /// adds to each entry of every kind asked its scene `draw` (`true`,
     /// `false`, null where the scene gives none), as the entry's last field,
     /// after the display fields ([`crate::lay::with_draws`]): what the app's
@@ -2180,14 +2183,14 @@ impl App {
     /// each kind's cap; without it, or with `draw=0`, the answer is byte for
     /// byte what it was.
     ///
-    /// `form` (2.0.0's item 4, `&form=1`, read as `draw` is) adds
+    /// `form` (2.0.0, `&form=1`, read as `draw` is) adds
     /// to each spring and each joint spring its drawn `form`, `length`,
     /// `width` and `rod` (each null where the scene gives none), as its last
     /// fields, after `draw` when both are asked ([`crate::lay::with_forms`]).
     /// Counted in each list's cap; without it, or with `form=0`, the answer
     /// is byte for byte what it was.
     ///
-    /// `sizes` (2.0.0's item 4, `&sizes=1`, read as `form` is)
+    /// `sizes` (2.0.0, `&sizes=1`, read as `form` is)
     /// adds the sizes from the scene, each null where the scene gives none,
     /// as each entry's last fields, after `draw` when both are asked
     /// ([`crate::lay::with_sizes`]): a slot's `length`, a contact's and a
@@ -2195,7 +2198,7 @@ impl App {
     /// `z` and `point`.  Counted in each list's cap; without it, or with
     /// `sizes=0`, the answer is byte for byte what it was.
     ///
-    /// `loads` (2.0.0's item 4, `&loads=1`, read as `stops` is)
+    /// `loads` (2.0.0, `&loads=1`, read as `stops` is)
     /// adds a last field `loads` (after `stops` when both are asked): each
     /// load's name (`load 1`, `load 2`, ... by its place: the scene names
     /// none), its body by name and index, its point in the body's frame (the
@@ -2312,8 +2315,8 @@ impl App {
     }
 
     /// The passes that add each entry's last fields, in the protocol's
-    /// order: `draw` (2.0.0), then `form` (2.0.0), then `sizes`
-    /// (2.0.0), each where asked.
+    /// order (all 2.0.0's): `draw`, then `form`, then `sizes`, each where
+    /// asked.
     fn last_fields(r: &Run, sc: &Scene, ties: Ties, j: &mut Json) -> R<()> {
         if ties.draw {
             Self::with_draws(r, sc, j)?;
@@ -2849,8 +2852,8 @@ impl App {
         Ok(t)
     }
 
-    /// `/api/summary`: summary.md as text, its line ends made `\n` as
-    /// Python's text-mode read makes them.
+    /// `/api/summary`: summary.md as text, its line ends (`\r\n`, `\r`) made
+    /// `\n`, as the frozen responses have them.
     fn summary(&self, r: &Run) -> R<Reply> {
         let Some(txt) = self.run_file(r, "summary.md")? else {
             return Err(Stop(Reply::detail(404, "no summary.md")));
@@ -2892,8 +2895,8 @@ impl App {
     }
 }
 
-/// What an address the server does not have is answered with (1.2.0;
-/// walk 6: `/nosuchpage` gave a browser the API's raw `{"detail":"Not
+/// What an address the server does not have is answered with (1.2.0,
+/// where `/nosuchpage` was found to give a browser the API's raw `{"detail":"Not
 /// Found"}`).  Under `/api` it is the API's answer as it always was, a
 /// program's to read; anywhere else a person typed or followed it, and
 /// gets a page saying so with a link back to the viewer at `/`.  The path

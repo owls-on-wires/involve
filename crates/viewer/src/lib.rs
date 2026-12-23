@@ -1,10 +1,9 @@
 //! The viewer: the HTTP server's endpoints (`/api/runs`, `/api/run`,
 //! `/api/frames`, `/api/mesh`, `/api/events`, `/api/summary`, and
-//! `/api/nodes`, added within protocol 1 by 1.1.0, and `/api/turns`
-//! by 1.1.0) with the
-//! same JSON and the same binary encodings as the Python server
-//! (the Python server, `ui/PROTOCOL.md`: frames `IVF1`, meshes
-//! `IVM1`), the run index, path safety under the roots, quadric mesh
+//! `/api/nodes` and `/api/turns`, added within protocol 1 in 1.1.0) with
+//! the same JSON and the same binary encodings as the first engine's
+//! server, whose answers are frozen byte for byte (`ui/PROTOCOL.md`:
+//! frames `IVF1`, meshes `IVM1`), the run index, path safety under the roots, quadric mesh
 //! decimation, and the TypeScript app compiled into the binary
 //! (`involve serve`; 0.2.0).
 //!
@@ -27,7 +26,7 @@
 //! - [`server`]: the HTTP layer; [`assets`]: the embedded app;
 //! - [`config`]: the bounds the server answers within (1.0.0);
 //! - [`hausdorff`]: measuring a decimation (tests and reports only);
-//! - [`py`]: the pieces of Python's text behaviour the answers carry.
+//! - [`py`]: the pieces of the first engine's text behaviour the answers carry.
 
 pub mod app;
 pub mod assets;

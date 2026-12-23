@@ -1,7 +1,8 @@
 //! Reading `.npz` files (a zip of `.npy` members, stored or deflated) as
-//! `np.load` does, for the members the viewer reads: numeric arrays of any
-//! shape, 0-d integers, and the 0-d unicode string a trajectory's `meta`
-//! is.  The `.npy` header is the dict literal NumPy writes
+//! NumPy, the format's writer, reads them, for the members the viewer
+//! reads: numeric arrays of any shape, 0-d integers, and the 0-d unicode
+//! string a trajectory's `meta` is.  The `.npy` header is the dict literal
+//! NumPy writes
 //! (`{'descr': '<f8', 'fortran_order': False, 'shape': (351, 1, 3), }`);
 //! data in Fortran order is returned in C order, as NumPy's indexing would
 //! see it.
@@ -99,11 +100,11 @@ impl Array {
         self.len() == 0
     }
 
-    /// The elements as f64 (`np.asarray(a, np.float64)`), for a numeric dtype.
+    /// The elements as f64, each the nearest double, for a numeric dtype.
     #[must_use]
     #[expect(
         clippy::cast_precision_loss,
-        reason = "np.asarray(int64, float64): rounded to the nearest double, as NumPy does"
+        reason = "an int64 as a float64 is rounded to the nearest double"
     )]
     pub fn to_f64(&self) -> Option<Vec<f64>> {
         let d = &self.data;
@@ -215,7 +216,7 @@ impl std::fmt::Display for NpzError {
 }
 
 impl Npz {
-    /// Opens `path` (`np.load` of an npz: the zip's directory only).
+    /// Opens `path` (the zip's directory only: a member is read when asked).
     ///
     /// # Errors
     ///
@@ -369,8 +370,8 @@ pub fn parse_npy(b: &[u8]) -> Result<Array, String> {
     parse_npy_vec(b.to_vec())
 }
 
-/// [`parse_npy`] of a member read into `b`, its data kept in place (rung
-/// 1.0.0: the header cut off the front, not the data copied out, so a
+/// [`parse_npy`] of a member read into `b`, its data kept in place
+/// (1.0.0: the header cut off the front, not the data copied out, so a
 /// member's load holds its bytes once).
 ///
 /// # Errors
@@ -475,7 +476,7 @@ fn parse_header(b: &[u8]) -> Result<Header, String> {
         .split(',')
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        // Python 2's NumPy printed a shape's longs with their suffix,
+        // old versions of NumPy printed a shape's longs with their suffix,
         // `(41L, 3L)` (1.0.0: NumPy reads such a file, so this does)
         .map(|s| s.strip_suffix(['L', 'l']).unwrap_or(s))
         .map(|s| {

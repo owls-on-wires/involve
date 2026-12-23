@@ -1,4 +1,4 @@
-//! The load test of 1.0.0 (1.0.0; `tools/load.sh` runs it): `N`
+//! The load test of 1.0.0 (`tools/load.sh` runs it): `N`
 //! clients at once against a running `involve serve`, each asking what the
 //! web app asks for a run - `/api/run`, every chunk of `/api/frames` from
 //! frame 0 with its chunk of `/api/turns` (1.1.0: the run must be a

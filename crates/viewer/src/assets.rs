@@ -1,7 +1,7 @@
 //! The web app compiled into the binary (build.rs copies the app's built
-//! `dist/` into `OUT_DIR/app`), served at `/` as the Python server's
-//! `StaticFiles(directory=app_dist, html=True)` serves it, with
-//! `app.py`'s `_no_stale_app` cache headers: the page itself is never
+//! `dist/` into `OUT_DIR/app`), served at `/` as a static folder whose
+//! folders answer with their `index.html`, the way the first engine's server
+//! served it, with the same cache headers: the page itself is never
 //! cached (it names the hashed bundle, so a cached page would keep a
 //! browser on an old build after a rebuild - seen 2026-11-08), and the
 //! hashed assets are cached for good.
@@ -16,7 +16,7 @@ pub fn built() -> bool {
     APP.get_file("index.html").is_some()
 }
 
-/// The page served at `/` when the app is not built (`app.py`'s placeholder).
+/// The page served at `/` when the app is not built (as the first engine's server had it).
 pub const PLACEHOLDER: &str = "<!doctype html><meta charset=utf-8><title>Involve UI</title>\
 <p>The web app is not built (ui/app/dist). The API is up: \
 <a href='/api/runs'>/api/runs</a>, <a href='/api/docs'>/api/docs</a>.</p>";
@@ -26,7 +26,7 @@ pub const PLACEHOLDER: &str = "<!doctype html><meta charset=utf-8><title>Involve
 #[must_use]
 #[expect(
     clippy::case_sensitive_file_extension_comparisons,
-    reason = "the names are the formats' own, in lower case as the Python engine matched them"
+    reason = "the extensions are the formats' own, matched in lower case as the app's build writes them"
 )]
 pub fn get(path: &str) -> Option<(&'static [u8], &'static str, Option<&'static str>)> {
     let rel = path.trim_start_matches('/');
@@ -49,8 +49,8 @@ pub fn get(path: &str) -> Option<(&'static [u8], &'static str, Option<&'static s
     Some((f.contents(), content_type(&rel), cache))
 }
 
-/// The content type Starlette's `FileResponse` gives a file (Python's
-/// `mimetypes`, `; charset=utf-8` on text types).
+/// The content type a file is served with, by its extension (the types the
+/// frozen responses carry, `; charset=utf-8` on text types).
 #[must_use]
 pub fn content_type(name: &str) -> &'static str {
     let ext = name
@@ -74,8 +74,8 @@ pub fn content_type(name: &str) -> &'static str {
     }
 }
 
-/// A strong validator for a file (its FNV-1a 64 hash): what Starlette's
-/// `etag` is for, a browser revalidating the never-cached page.
+/// A strong validator for a file (its FNV-1a 64 hash): an `ETag`, for a
+/// browser revalidating the never-cached page.
 #[must_use]
 pub fn etag(bytes: &[u8]) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;

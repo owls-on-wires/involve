@@ -14,7 +14,7 @@
 //! the angles resolves it: a wrap's `theta` is `dth / sf` (`route.rs`:
 //! the arc's angle in its plane over the helix's slope factor), a drum's
 //! `wound` is `xs (psi - anchor)` (the length on the drum, m).  Nothing is
-//! added to any output file (ground rule 1): both are columns `tendon.npz`
+//! added to any output file: both are columns `tendon.npz`
 //! already writes (`docs/outputs.md`).
 //!
 //! **What is read.**  The meta (its `nodes` and `drums` lists, checked
@@ -147,8 +147,8 @@ fn names(meta: &Json, path: &Path, k: &str) -> Result<Vec<String>, TurnsError> {
     }
 }
 
-/// The meta's list `k` of `{name, kind}` objects (1.20.0: `meta.forces`,
-/// 1.20.0's), each a string name and a string kind.
+/// The meta's list `k` of `{name, kind}` objects (`meta.forces`, since
+/// 1.20.0), each a string name and a string kind.
 fn kinded_names(meta: &Json, path: &Path, k: &str) -> Result<Vec<(String, String)>, TurnsError> {
     let Some(Json::Array(a)) = meta.get(k) else {
         return Err(refuse(path, format!("meta has no list {k}")));
@@ -213,7 +213,7 @@ fn moving(scene: &Scene) -> Vec<(&str, &'static [&'static str])> {
         .collect()
 }
 
-/// What `meta.dofs` must be for `scene` (1.19.0's item 5): a
+/// What `meta.dofs` must be for `scene` (1.19.0): a
 /// file without `meta.coords` names each moving body once, as every run
 /// before 1.19.0 did and every run whose bodies have one coordinate each
 /// still does; a file with it (the writer's rule since 1.19.0: written
@@ -435,8 +435,8 @@ impl Turns {
 
 /// What a run's `tendon.npz` says of its joints, frame by frame: each
 /// moving body's drive force or torque (`drive`) and each stop's contact
-/// force (`stop_force`) - the forces 1.1.0's read-out (F-1) and plot
-/// (F-2) show beside a body's coordinate and speed (`/api/turns?joints=1`).
+/// force (`stop_force`) - the forces the app's read-out and plot (1.1.0)
+/// show beside a body's coordinate and speed (`/api/turns?joints=1`).
 ///
 /// **Why from this file.**  The coordinate and the speed the app works out
 /// from the frames it already has (a hinge's angle, a slide's centre of
@@ -445,10 +445,10 @@ impl Turns {
 /// body with a joint in the scene's order: a prescribed joint's force or
 /// torque, a motor's own torque where its joint runs free, 0 for a joint
 /// nothing drives) and `stop_force` (frames x `meta.stops`, named
-/// `A.face_a|B.face_b`).  Nothing is added to any file (ground rule 1).
+/// `A.face_a|B.face_b`).  Nothing is added to any file.
 /// A particle run writes no `tendon.npz`: its drive and stop forces are in
 /// no file the viewer reads (its trajectory's `motor_torque` is a hinge
-/// motor's alone, and not read here: 1.1.0's record, 1.1.0 part 2).
+/// motor's alone, and not read here).
 ///
 /// **What is checked.**  The columns are matched to the scene, as the
 /// turns' are: `meta.dofs` must be the scene's bodies that are not fixed,
@@ -662,7 +662,7 @@ impl Joints {
 /// **Why.**  The app works a joint's speed out from the frames, by the
 /// difference of a frame's neighbours; at the run's first and last frames
 /// there is one neighbour only, and the one-sided difference lags half a
-/// frame: the stranger's walk 1 read `speed: -5.3018 mm/s` at frame 0 for
+/// frame: a first-time user read `speed: -5.3018 mm/s` at frame 0 for
 /// the counterweight's car, released from rest.  The solver writes the
 /// rate itself, and the app takes it there.  Nothing is added to any file.
 ///
@@ -742,7 +742,7 @@ impl Rates {
 /// its two ends' places, but not its force (the damping's share needs the
 /// rate, the rest length the solver's lay); the solver writes both, and
 /// the app shows its numbers, never a second reckoning.  Nothing is added
-/// to any file (ground rule 1).
+/// to any file.
 ///
 /// **What is checked.**  As [`Joints::read`]: `meta.springs` must be the
 /// scene's `tendons.springs` by name in order, so a force is never shown on
@@ -876,8 +876,8 @@ const TWIST_PAIR: Pair = Pair {
     absent_is_none: false,
 };
 
-/// The runners' columns (1.10.0): tendon.npz's `RUNNER_FIELDS` (rung
-/// 1.10.0, `crates/output/src/tendon.rs`), in the file's order.
+/// The runners' columns (1.10.0): tendon.npz's `RUNNER_FIELDS`
+/// (`crates/output/src/tendon.rs`), in the file's order.
 const RUNNER_PAIR: Pair = Pair {
     key: "runners",
     noun: "runners",
@@ -887,9 +887,8 @@ const RUNNER_PAIR: Pair = Pair {
     absent_is_none: false,
 };
 
-/// The couplings' columns (1.12.0, goal-v1.12.0's item 5):
-/// tendon.npz's `COUPLING_FIELDS` (1.12.0, `crates/output/src/tendon.rs`),
-/// in the file's order.
+/// The couplings' columns (1.12.0): tendon.npz's `COUPLING_FIELDS`
+/// (`crates/output/src/tendon.rs`), in the file's order.
 const COUPLING_PAIR: Pair = Pair {
     key: "couplings",
     noun: "couplings",
@@ -921,7 +920,7 @@ fn pair_read(
 }
 
 /// [`pair_read`], the meta's list read as `{name, kind}` objects where
-/// `kinds` is given (1.20.0: `meta.forces`, 1.20.0's), each entry's name
+/// `kinds` is given (`meta.forces`, since 1.20.0), each entry's name
 /// and kind matched to `want` and `kinds` in order, so a force is never
 /// shown on a law of another kind that shares its name; `None` reads a list
 /// of names, as every series before it.
@@ -1035,7 +1034,7 @@ struct PairCols {
 /// frames: a body's pose gives its turn modulo a turn, and the laid turns
 /// and the hinges' shares are the solver's; the length it could, but the
 /// app shows the solver's numbers, never a second reckoning.  Nothing is
-/// added to any file (ground rule 1).
+/// added to any file.
 ///
 /// **What is checked.**  As [`Springs::read`]: `meta.twists` must be the
 /// scene's twisted segments in order, each named `cable:k` (the segment
@@ -1090,7 +1089,7 @@ impl Twists {
         // the writer's names (`crates/tendon/src/run.rs`, `tendon_meta`):
         // each twisted segment `cable:k`, the segment its node k starts, cable
         // by cable in route order (1.9.0's one a cable `cable:0`; a sleeve's
-        // every segment, 1.10.0, read here since 1.10.0)
+        // every segment, read here since 1.10.0)
         let want: Vec<String> = scene
             .tendons
             .as_ref()
@@ -1149,7 +1148,7 @@ impl Twists {
 /// body's pose gives it, and the trajectory keeps a sleeve's drawn points,
 /// not the place along the guide; its forces are the solver's evaluation.
 /// The app shows the solver's numbers, never a second reckoning.  Nothing
-/// is added to any file (ground rule 1).
+/// is added to any file.
 ///
 /// **What is checked.**  As [`Springs::read`]: `meta.runners` must be the
 /// scene's runners in order, each named `cable:k:body:guide` (the writer's
@@ -1268,17 +1267,16 @@ impl Runners {
 
 /// Each coupling's transmitted force, relative coordinate and loss, frame
 /// by frame, from a run's `tendon.npz` (`coupling_force`, `coupling_d` and
-/// `coupling_loss`, frames x `meta.couplings`; `docs/outputs.md`, rung
-/// 1.12.0) - what `/api/turns?couplings=1` adds as its last field (1.12.0,
-/// goal-v1.12.0's item 5, its server half): the app names a coupling
-/// under the pointer with its torque and its band state, and plots and
-/// exports the three.
+/// `coupling_loss`, frames x `meta.couplings`; `docs/outputs.md`, 1.12.0):
+/// what `/api/turns?couplings=1` adds as its last field.  The app names a
+/// coupling under the pointer with its torque and its band state, and plots
+/// and exports the three.
 ///
 /// **Why from this file.**  The multiplier is the solver's unknown (no
 /// pose gives it), `d` is read against the band's centre at the lay (the
-/// solver's own, the owner's ruling 3 (a)), and the loss is the energy
+/// solver's own: the band is centred at the lay), and the loss is the energy
 /// record's booking; the app shows the solver's numbers, never a second
-/// reckoning.  Nothing is added to any file (ground rule 1).
+/// reckoning.  Nothing is added to any file.
 ///
 /// **What is checked.**  As [`Springs::read`]: `meta.couplings` must be
 /// the scene's `tendons.couplings` by name in order, so a torque is never
@@ -1380,9 +1378,8 @@ impl Couplings {
     }
 }
 
-/// The screws' columns (1.14.0, goal-v1.14.0's item 6): tendon.npz's
-/// `SCREW_FIELDS` (1.14.0, `crates/output/src/tendon.rs`), in the file's
-/// order.
+/// The screws' columns (1.14.0): tendon.npz's `SCREW_FIELDS`
+/// (`crates/output/src/tendon.rs`), in the file's order.
 const SCREW_PAIR: Pair = Pair {
     key: "screws",
     noun: "screws",
@@ -1393,7 +1390,7 @@ const SCREW_PAIR: Pair = Pair {
 };
 
 /// The joint springs' columns (1.14.0): tendon.npz's
-/// `JOINT_SPRING_FIELDS` (1.14.0), in the file's order.
+/// `JOINT_SPRING_FIELDS`, in the file's order.
 const JOINT_SPRING_PAIR: Pair = Pair {
     key: "joint_springs",
     noun: "joint springs",
@@ -1406,8 +1403,7 @@ const JOINT_SPRING_PAIR: Pair = Pair {
 /// Each screw's turn and friction torque, frame by frame, from a run's
 /// `tendon.npz` (`screw_turn` and `screw_torque`, frames x `meta.screws`;
 /// `docs/outputs.md`, 1.14.0) - what `/api/turns?screws=1` adds as its
-/// last field (1.14.0, goal-v1.14.0's item 6, its server half):
-/// the app turns a screw's pitch line by its turn and names it under the
+/// last field: the app turns a screw's pitch line by its turn and names it under the
 /// pointer with its turn and torque, and plots and exports both.
 ///
 /// **Why from this file.**  The turn is the travel times `2 pi / pitch`
@@ -1435,8 +1431,8 @@ pub struct Screws {
     pub torque: Vec<f64>,
 }
 
-/// The scene's screws as `meta.screws` names them (1.14.0's
-/// `screw_names`): each `kind: "screw"` body's name, in the scene's order.
+/// The scene's screws as `meta.screws` names them (1.14.0): each
+/// `kind: "screw"` body's name, in the scene's order.
 #[must_use]
 pub fn screw_names(scene: &Scene) -> Vec<String> {
     scene
@@ -1521,23 +1517,22 @@ impl Screws {
 
 /// Each joint spring's moment (or force) and its joint's coordinate, frame
 /// by frame, from a run's `tendon.npz` (`joint_spring_moment` and
-/// `joint_spring_q`, frames x `meta.joint_springs`; `docs/outputs.md`, rung
-/// 1.14.0) - what `/api/turns?joint_springs=1` adds as its last field (rung
-/// 1.14.0, goal-v1.14.0's item 6, its server half): the app colours a
+/// `joint_spring_q`, frames x `meta.joint_springs`; `docs/outputs.md`,
+/// 1.14.0) - what `/api/turns?joint_springs=1` adds as its last field: the
+/// app colours a
 /// joint spring's coil by its moment and names it under the pointer, and
 /// plots and exports both.
 ///
 /// **Why from this file.**  The moment is `k (q - q0) + c dq/dt`, whose
 /// rate term is the solver's; the app shows the solver's numbers, never a
-/// second reckoning.  Nothing is added to any file (ground rule 1).
+/// second reckoning.  Nothing is added to any file.
 ///
 /// **What is checked.**  As [`Springs::read`]: `meta.joint_springs` must be
 /// the scene's `tendons.springs[]` entries that name a `joint` (the
-/// reader's `Tendons::joint_springs`, the owner's ruling 8 (a): arrays of
-/// their own), by name in order; a run with none writes neither array nor
-/// the meta's list (1.14.0); the shapes are checked from the headers before
-/// any data is read, and the two arrays within
-/// [`crate::config::VIEW_FIELDS_MAX`].
+/// reader's `Tendons::joint_springs`, written in arrays of their own), by
+/// name in order; a run with none writes neither array nor the meta's list
+/// (1.14.0); the shapes are checked from the headers before any data is
+/// read, and the two arrays within [`crate::config::VIEW_FIELDS_MAX`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct JointSprings {
     /// The number of frames.
@@ -1630,10 +1625,9 @@ impl JointSprings {
     }
 }
 
-/// The contacts' columns (1.15.0, goal-v1.15.0's item 5): tendon.npz's
-/// `CONTACT_FIELDS` (1.15.0, `crates/output/src/tendon.rs`),
-/// in the file's order: the normal force and the gap F x contacts, the
-/// friction force on body a and the contact point world vectors, F x
+/// The contacts' columns (1.15.0): tendon.npz's `CONTACT_FIELDS`
+/// (`crates/output/src/tendon.rs`), in the file's order: the normal force
+/// and the gap F x contacts, the friction force on body a and the contact point world vectors, F x
 /// contacts x 3.
 const CONTACT_PAIR: Pair = Pair {
     key: "contacts",
@@ -1653,15 +1647,14 @@ const CONTACT_PAIR: Pair = Pair {
 /// frame by frame, from a run's `tendon.npz` (`contact_normal` and
 /// `contact_gap`, F x `meta.contacts`; `contact_friction` and
 /// `contact_point`, F x contacts x 3; `docs/outputs.md`, 1.15.0) -
-/// what `/api/turns?contacts=1` adds as its last field (1.15.0,
-/// goal-v1.15.0's item 5, its server half): the app draws a closed contact
+/// what `/api/turns?contacts=1` adds as its last field: the app draws a closed contact
 /// as a mark at its point, sized or coloured by its force, names it under
 /// the pointer with its normal and friction, and plots and exports them.
 ///
 /// **Why from this file.**  The forces are the solver's multipliers and the
-/// point is the one the step found on the patches (1.15.0's section 5): no
+/// point is the one the step found on the patches: no
 /// body's pose gives them, and the app shows the solver's numbers, never a
-/// second reckoning.  Nothing is added to any file (ground rule 1).
+/// second reckoning.  Nothing is added to any file.
 ///
 /// **What is checked.**  As [`Springs::read`]: `meta.contacts` must be the
 /// scene's `scenario.contacts` by name in order, so a force is never shown
@@ -1793,9 +1786,9 @@ impl Contacts {
     }
 }
 
-/// The joints' reactions' columns (1.17.0, goal-v1.17.0's item 6):
-/// tendon.npz's `JOINT_REACTION_FIELDS` (1.17.0,
-/// `crates/output/src/tendon.rs`), in the file's order, each a world
+/// The joints' reactions' columns (1.17.0): tendon.npz's
+/// `JOINT_REACTION_FIELDS` (`crates/output/src/tendon.rs`), in the file's
+/// order, each a world
 /// vector a body a frame (F x bodies x 3).
 const REACTION_PAIR: Pair = Pair {
     key: "reactions",
@@ -1809,22 +1802,20 @@ const REACTION_PAIR: Pair = Pair {
 /// Each body's joint reaction, force and moment, frame by frame, from a
 /// run's `tendon.npz` (`reaction_force` and `reaction_moment`, F x
 /// `meta.reactions` x 3; `docs/outputs.md`, 1.17.0) - what
-/// `/api/turns?reactions=1` adds as its last field (1.17.0,
-/// goal-v1.17.0's item 6, its server half): the app plots and exports what
+/// `/api/turns?reactions=1` adds as its last field: the app plots and exports what
 /// each joint carries and names it on the body's hover.
 ///
 /// **Why from this file.**  A reaction is the solver's backward pass over
 /// each chain, the acceleration read from the step's change of momentum
 /// (1.17.0): the frames cannot give it, and the app shows the solver's
-/// numbers, never a second reckoning.  Nothing is added to any file
-/// (ground rule 1).
+/// numbers, never a second reckoning.  Nothing is added to any file.
 ///
 /// **What is checked.**  `meta.reactions` must be the scene's bodies by
 /// name in order (the writer names every body), so a force is never shown
 /// on the wrong body; a list that is not is refused naming the file.  A
 /// run whose scene has neither a chain nor a pin writes neither the arrays
-/// nor the list (ruling 5 (a)), and neither does a run written before
-/// 1.17.0: a file without the list reads as none, whatever the scene (the
+/// nor the list (1.17.0, so no earlier run's files moved), and neither
+/// does a run written before 1.17.0: a file without the list reads as none, whatever the scene (the
 /// one series whose absent list is not refused, its list never empty).
 /// The arrays' shapes are checked from their headers before any data is
 /// read, and the two within [`crate::config::VIEW_FIELDS_MAX`] together.
@@ -1934,8 +1925,8 @@ impl Reactions {
     }
 }
 
-/// A body of more than one coordinate's columns of `q` and `v` (rung
-/// 1.19.0): its name, its kind, its `meta.coords` entries and its first
+/// A body of more than one coordinate's columns of `q` and `v` (1.19.0):
+/// its name, its kind, its `meta.coords` entries and its first
 /// column.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CoordBody {
@@ -1952,8 +1943,7 @@ pub struct CoordBody {
 /// Each body of more than one coordinate's `q` and `v`, frame by frame,
 /// from a run's `tendon.npz` (F x `meta.dofs`, the body's n adjacent
 /// columns named by `meta.coords`; `docs/outputs.md`, 1.19.0) - what
-/// `/api/turns?coords=1` adds as its last field (1.19.0's item
-/// 5, its server half): the app shows a ball's, a cylindrical's, a
+/// `/api/turns?coords=1` adds as its last field: the app shows a ball's, a cylindrical's, a
 /// universal's and a free body's coordinates on its hover and plots and
 /// exports them, as `joints=1` gives a hinge's drive and `rates=1` its rate.
 ///
@@ -1962,8 +1952,9 @@ pub struct CoordBody {
 /// turn and travel or a universal's two angles are each the solver's own
 /// coordinates, its `q` and its `v` (a ball's angular velocity relative to
 /// its parent, in its parent's frame, not its rotation vector's rate), and
-/// the app shows the solver's numbers, never a second reckoning (ruling 5
-/// (a): `angle` stays a hinge's).  Nothing is added to any file.
+/// the app shows the solver's numbers, never a second reckoning (decided in
+/// 1.19.0: `angle` stays a hinge's, the other coordinates come through
+/// `coords=1`).  Nothing is added to any file.
 ///
 /// **What is checked.**  As [`Joints::read`] (`want_dofs`): `meta.coords`
 /// must be the scene's `body:coordinate` names in order and `meta.dofs`
@@ -2159,8 +2150,7 @@ impl Coords {
 /// wrapped into its table, frame by frame, from a run's `tendon.npz`
 /// (`law_force`, `law_gap` and, in a run where a law has friction,
 /// `law_friction`, F x `meta.laws`; `q`, F x `meta.dofs`; `docs/outputs.md`,
-/// 1.16.0) - what `/api/turns?laws=1` adds as its last field
-/// (1.16.0, goal-v1.16.0's item 5, its server half): the app puts
+/// 1.16.0) - what `/api/turns?laws=1` adds as its last field: the app puts
 /// the follower's point on the drawn profile at the frame's `q_a`, names
 /// the law under the pointer with its force and state (the gap open or
 /// closed), and plots and exports them.
@@ -2171,7 +2161,7 @@ impl Coords {
 /// The wrapped `q_a` is `body_a`'s column of `q` through the solver's own
 /// wrap ([`involve_tendon::law::Law::wrap`], the table's period its span),
 /// so the point the app places on a ratchet's one drawn tooth is the tooth
-/// the solver read.  Nothing is added to any file (ground rule 1).
+/// the solver read.  Nothing is added to any file.
 ///
 /// **What is checked.**  As [`Springs::read`]: `meta.laws` must be the
 /// scene's `tendons.laws` by name in order, so a force is never shown on the
@@ -2403,16 +2393,15 @@ fn law_columns(
 /// `tendon.npz` (`pin_reaction`, frames x 2 pins, two columns a pin side by
 /// side, and `slot_reaction`, frames x slots, named by `meta.pins` and
 /// `meta.slots`; `docs/outputs.md`, 1.13.0) - what `/api/turns?pins=1`
-/// adds as its last fields (1.13.0, goal-v1.13.0's item 6, its
-/// server half): the app names a pin under the pointer with its reaction
-/// and plots and exports each component, as it does a spring's force.
+/// adds as its last fields: the app names a pin under the pointer with its
+/// reaction and plots and exports each component, as it does a spring's force.
 ///
 /// **Why from this file.**  A reaction is the solver's multiplier: no
 /// body's pose gives it.  The app shows the solver's numbers, never a
 /// second reckoning, and the directions they are along travel with them
 /// (each meta entry's `normals`: a pin's two, fixed for the run, a slot's
 /// one at the scene's pose, which turns with `body_b`).  Nothing is added
-/// to any file (ground rule 1).
+/// to any file.
 ///
 /// **What is checked.**  As [`Springs::read`], for two lists: `meta.pins`
 /// must be the scene's `tendons.pins` and `meta.slots` its `tendons.slots`,
@@ -2751,9 +2740,8 @@ fn pair_json(
     )
 }
 
-/// The force laws' columns (1.20.0, goal-v1.20.0's item 5):
-/// tendon.npz's `FORCE_FIELDS` (1.20.0,
-/// `crates/output/src/tendon.rs`), in the file's order.
+/// The force laws' columns (1.20.0): tendon.npz's `FORCE_FIELDS`
+/// (`crates/output/src/tendon.rs`), in the file's order.
 const FORCE_PAIR: Pair = Pair {
     key: "forces",
     noun: "force laws",
@@ -2774,7 +2762,7 @@ const FORCE_PAIR: Pair = Pair {
 /// from its two ends' places, but not its force (a damper's and a bumper's
 /// need the rate over the step, a bumper's its free length at the lay); the
 /// solver writes both, and the app shows its numbers, never a second
-/// reckoning.  Nothing is added to any file (ground rule 1).
+/// reckoning.  Nothing is added to any file.
 ///
 /// **What is checked.**  As [`Springs::read`], with `meta.forces` a list of
 /// `{name, kind}` objects (1.20.0): each entry must be the scene's

@@ -1,7 +1,7 @@
 //! The Hausdorff distance between two triangle meshes, measured: how a
 //! decimated level of detail is judged against the mesh as written
-//! (0.2.0: "Hausdorff distance to the full mesh no worse than
-//! the Python result's").
+//! (since 0.2.0 its Hausdorff distance to the full mesh is to be no worse
+//! than that of VTK's decimation, which the first engine's server used).
 //!
 //! Each direction is the largest distance from a point of one surface to
 //! the other surface.  The points are a lattice on every face of the first
@@ -9,8 +9,8 @@
 //! `samples` in all, at least the six corner and mid-edge points of every
 //! face); the distance is exact to the second surface (the closest point on
 //! each candidate triangle, `involve_geom::mesh::closest_on_triangle`,
-//! through a bounding-volume hierarchy).  The same sampling measures the
-//! Python server's result and this one's, so the comparison is fair even
+//! through a bounding-volume hierarchy).  The same sampling measures
+//! VTK's result and this one's, so the comparison is fair even
 //! where the sampling misses a maximum.  Measurement only: the server never
 //! calls this.
 
@@ -60,7 +60,7 @@ impl Surface {
     #[must_use]
     #[expect(
         clippy::cast_possible_truncation,
-        reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL)"
+        reason = "a mesh's face, vertex and node indices fit u32 below the reader's size cap (1.0.0; 4 G faces is 200 GB of STL)"
     )]
     pub fn new(verts: &[[f32; 3]], faces: &[[u32; 3]]) -> Surface {
         let tri: Vec<[V; 3]> = faces
@@ -101,7 +101,7 @@ impl Surface {
 
     #[expect(
         clippy::cast_possible_truncation,
-        reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL)"
+        reason = "a mesh's face, vertex and node indices fit u32 below the reader's size cap (1.0.0; 4 G faces is 200 GB of STL)"
     )]
     fn build(&mut self, lo_i: usize, hi_i: usize) -> u32 {
         let (lo, hi) = self.bounds(lo_i, hi_i);

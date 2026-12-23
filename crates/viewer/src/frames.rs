@@ -1,5 +1,5 @@
-//! The frame chunk encoding, `IVF1` (`ui/PROTOCOL.md`, "Frames";
-//! `ui/server/frames.py`'s `encode_record` / `encode_chunk`), byte for byte.
+//! The frame chunk encoding, `IVF1` (`ui/PROTOCOL.md`, "Frames"), byte for
+//! byte as the frozen responses hold it.
 //!
 //! ```text
 //! chunk   := "IVF1"  u32 H  header[H]  u32 offsets[count + 1]  record*count
@@ -14,13 +14,13 @@
 //! hinge angle, then each cable as a polyline of m points with its m - 1
 //! segment tensions (segment i joins points i and i + 1, newtons) and a
 //! contact-state byte per point.  The time is the trajectory's float64 time
-//! rounded to float32, as `struct.pack("<f", t)` rounds it.
+//! rounded to float32, to nearest.
 
 use crate::traj::{TrajectoryError, TrajectoryView};
 
-/// The frame protocol's version (`frames.PROTOCOL`).
+/// The frame protocol's version.
 pub const PROTOCOL: i64 = 1;
-/// Every binary block is aligned to this (`frames.ALIGN`).
+/// Every binary block is aligned to this.
 pub const ALIGN: usize = 4;
 /// The chunk's magic.
 pub const MAGIC: &[u8; 4] = b"IVF1";
@@ -93,7 +93,7 @@ pub fn encode_record(
         out.extend_from_slice(&(m as u32).to_le_bytes());
         put_f32s(out, &x.f32()[(i * n + s) * 3..(i * n + e.max(s)) * 3]);
         // a cable's tension entries: one per particle, segment j joining j
-        // and j + 1, the last 0 (trajectory.py): its m - 1 segments
+        // and j + 1, the last 0 (the trajectory's layout): its m - 1 segments
         put_f32s(
             out,
             &ten.f32()[i * n + s..i * n + e.saturating_sub(1).max(s)],
@@ -132,7 +132,7 @@ pub fn encode_chunk(
     } else {
         (0, 0)
     };
-    // json.dumps(..., separators=(",", ":")): the five ints in this order
+    // compact JSON, no spaces: the five ints in this order
     let mut head =
         format!("{{\"protocol\":{PROTOCOL},\"first\":{first},\"count\":{count},\"bodies\":{nb},\"cables\":{nc}}}")
             .into_bytes();

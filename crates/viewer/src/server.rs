@@ -1,10 +1,10 @@
 //! The HTTP layer: `tiny_http` on a loopback address, worker threads
 //! taking requests from it (so a mesh being decimated does not stall a
-//! chunk of frames, as uvicorn's thread pool does not), each answered by
+//! chunk of frames), each answered by
 //! [`crate::app::App::answer`].
 //!
 //! It binds a loopback interface only: there is no authentication, so the
-//! server must not listen on a public interface (`ui/serve.py`'s rule).  A
+//! server must not listen on a public interface.  A
 //! HEAD request gets a GET's headers without the body (`tiny_http` drops the
 //! body for HEAD).
 //!
@@ -30,8 +30,8 @@ use std::time::{Duration, Instant};
 use crate::app::App;
 use crate::config::Config;
 
-/// The default port (`serve.py`'s `DEFAULT_PORT`; `INVOLVE_UI_PORT`
-/// overrides it there and here).
+/// The default port (the first engine's server's; `INVOLVE_UI_PORT`
+/// overrides it, as it did there).
 pub const DEFAULT_PORT: u16 = 8790;
 /// Worker threads for the answers that are not decimations; the server
 /// adds one for each decimation slot and each place in its queue.
@@ -64,7 +64,7 @@ pub const PANIC_PATH: &str = "/api/__panic_for_test";
 /// `involve: test sleep N ms` on stderr when it starts.
 pub const SLEEP_PATH: &str = "/api/__sleep_for_test";
 
-/// Whether `host` is a loopback name or address (`serve.loopback`).
+/// Whether `host` is a loopback name or address.
 #[must_use]
 pub fn loopback(host: &str) -> bool {
     if host == "localhost" {
@@ -260,7 +260,7 @@ impl Read for Body {
 /// Answers one request.  A panic in the answer is a bug (no input is meant
 /// to reach one: 1.0.0), and it is caught here, one of
 /// Involve's two `catch_unwind`s (the other the GPU probe's, around a
-/// driver; the ruling during 1.0.0): the guide's rule is to let a panic end the
+/// driver, allowed in 1.0.0): the project's rule is to let a panic end the
 /// process, and this boundary is the exception it allows, defense in depth
 /// for a long-running server, so one bad request answers 500 (the hook
 /// having printed the report on stderr) and the others go on.  The state
@@ -352,13 +352,12 @@ fn bug_reply(method: &str, path: &str) -> crate::app::Reply {
     }
 }
 
-/// Revalidation of the app's files, as Starlette's `StaticFiles` answers it
-/// (`is_not_modified` / `NotModifiedResponse`): a 200 that carries an `ETag`
-/// the request's `If-None-Match` names (a comma list, each tag stripped of
-/// spaces, `W/` and quotes' surroundings as Starlette's `strip(" W/")`
-/// does) becomes a 304 with no body, keeping only the headers Starlette
-/// keeps (`etag`, `cache-control`; the others it keeps are never set here).
-/// `/` is `no-cache` (`app.py`'s `_no_stale_app`): the browser revalidates
+/// Revalidation of the app's files, as the first engine's server answered
+/// it: a 200 that carries an `ETag` the request's `If-None-Match` names (a
+/// comma list, `*` naming any, each tag stripped of its surrounding spaces
+/// and of a weak tag's `W/`) becomes a 304 with no body, keeping only the
+/// headers a 304 keeps (`etag`, `cache-control`; the others it may keep are
+/// never set here).  `/` is `no-cache`: the browser revalidates
 /// it on every load, and this answers that cheaply when nothing changed.
 #[must_use]
 pub fn not_modified(reply: crate::app::Reply, if_none_match: &str) -> crate::app::Reply {
