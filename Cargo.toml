@@ -42,7 +42,7 @@ edition = "2024"
 rust-version = "1.93"
 publish = false
 repository = "https://github.com/owls-on-wires/involve"
-authors = ["Chandler Freeman <chandler@mnty.sh>"]
+authors = ["owls <owls@mnty.sh>"]
 
 [workspace.lints.rust]
 # Every crate and public item documented, and no unsafe code: nothing in
