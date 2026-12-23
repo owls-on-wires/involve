@@ -13,7 +13,8 @@
 //!   hook's step: nothing under a final name, no `.part`, and the next run
 //!   into the folder needs no `--force`;
 //! - the address space taken from it (`ulimit -v`): a limit under what the
-//!   binary reckons (`involve_output::address`, the owner's Q4 (a)) refused
+//!   binary reckons (`involve_output::address`, which reads the limit on
+//!   Linux; elsewhere the limit is not known) refused
 //!   before it starts, by name (2), and the limit at the reckoning passing;
 //! - a scene at the format's bounds, every count and size limit at its most
 //!   at once, read, checked and run or refused by name.
@@ -45,7 +46,7 @@ const LISTENER: u32 = 1;
 /// `involve ARGS` started under `ulimit -n` with `free` descriptors free
 /// above the three standard ones.  The shell first closes every other
 /// descriptor it inherited, so the limit is `STANDARD + free` whatever the
-/// test harness left open.  1.4.0: the limit was counted from the
+/// test harness left open.  Before 1.4.0 the limit was counted from the
 /// highest descriptor the shell held, which assumed they were numbered
 /// without a gap.  GitHub's runner hands its children a pipe pair numbered
 /// 142 and 145 (CI run 43767628483's diagnostic), so the limit came out at
@@ -119,7 +120,7 @@ fn a_server_out_of_descriptors_waits_and_answers_when_they_are_free() {
     // so with an odd count free one accept takes the last descriptor and
     // its clone has none.  The vendored tiny_http panicked there (its
     // `try_clone().unwrap()`), the server ended and the next connection
-    // was refused: 1.2.0's verifier saw it once under load 38 at 24 spare,
+    // was refused: it was seen once (1.2.0) under load 38 at 24 spare,
     // when another descriptor (the root's walk, a moment's file) was held
     // as the connections came and made the count odd.  Run at 23 and 25 it
     // failed every time; the patch (vendor/README.md) closes that
@@ -239,7 +240,7 @@ fn full_tier_only() -> Option<()> {
         Some(())
     } else {
         println!(
-            "SKIPPED: the resource drills of rung AL.12 are the full tier's (`--features reference`)"
+            "SKIPPED: the resource drills (1.26.0) are the full tier's (`--features reference`)"
         );
         None
     }
@@ -287,8 +288,8 @@ fn names(d: &std::path::Path) -> Vec<String> {
     v
 }
 
-/// A run's four files and the `.isim` a folder run packs beside them (rung
-/// 1.22.0), sorted as [`names`] lists them.
+/// A run's four files and the `.isim` a folder run packs beside them
+/// (since 1.22.0), sorted as [`names`] lists them.
 fn run_files(isim: &str) -> Vec<String> {
     let mut v: Vec<String> = [
         "events.csv",
@@ -497,13 +498,15 @@ fn reckoned(scene: &std::path::Path, flags: &[&str]) -> Reckoning {
 }
 
 /// The address space taken from the process (1.26.0's second drill,
-/// the owner's Q4 (a), Linux): `ulimit -v` set under and at what the binary
-/// reckons for the scale ladder's mesh family at 65,536 facets (one
-/// cylinder guide on the mesh, so the start checks' guide judgment runs).
-/// The reckoning is the floor (1.26.0's `VmPeak` at the first step) and
-/// each facet at the checks' figure, the larger (the delegate's ruling
-/// after 1.26.0: the checks hold up to `mesh.facet_bytes_checks` a facet of
-/// heap, against the tree's `mesh.facet_bytes`); the floor and both
+/// Linux, where the binary reads the limit): `ulimit -v` set under and at
+/// what the binary reckons for the scale ladder's mesh family at 65,536
+/// facets (one cylinder guide on the mesh, so the start checks' guide
+/// judgment runs).  The reckoning is the floor (the `VmPeak` at the first
+/// step, measured in 1.26.0) and each facet at the checks' figure, the
+/// larger: the start checks' guide judgment holds up to
+/// `mesh.facet_bytes_checks` a facet of heap, against the run's
+/// `mesh.facet_bytes`, so a scene under the mesh cap can peak during
+/// `check` near 3.4 times what the run's figure reckons; the floor and both
 /// figures are the `involve limits` keys the line is held to.  One
 /// KiB under it, `run` and `check` are refused before a mesh is read, by
 /// name, 2, the refusal offering `--no-check` (its need fits); at it, the
@@ -613,8 +616,7 @@ fn a_run_under_ulimit_v_is_refused_by_name_or_runs_as_its_reckoning_says() {
             );
         } else {
             // under what the run needs without the checks, the same run with them is
-            // refused and --no-check is not offered: it would not fit either (1.26.0,
-            // 1.26.0's second verifier's note 4)
+            // refused and --no-check is not offered: it would not fit either (1.26.0)
             let (code, _, e) = involve(&mut under_ulimit_v(
                 under,
                 &format!("run '{}' --out '{}'", sc.display(), out.display()),
@@ -634,9 +636,8 @@ fn a_run_under_ulimit_v_is_refused_by_name_or_runs_as_its_reckoning_says() {
         ));
         assert_eq!(code, Some(0), "{flag} at {at} KiB: {e}");
         assert_eq!(names(&out), run_files("scene.isim"));
-        // the reckoning's three terms named, each with its count (1.26.0's third
-        // verifier's note 2: the samples' term, most of the total with the checks, was named
-        // only after the outcome)
+        // the reckoning's three terms named, each with its count (1.26.0: the samples'
+        // term, most of the total with the checks, was once named only after the outcome)
         println!(
             "{n} facets{}: reckoned {need} B = the floor {floor} B + {n} facets x {per} B + {}: \
              ulimit -v {under} KiB refused 2 by name{}, {at} KiB ran 0",
@@ -659,8 +660,8 @@ fn a_run_under_ulimit_v_is_refused_by_name_or_runs_as_its_reckoning_says() {
     }
 }
 
-/// A small mesh under a large guide (attempt 2's verifier's question 2,
-/// Linux): `tests/golden/T1/stop` with a cylinder guide of radius 0.15 m
+/// A small mesh under a large guide (a case found in 1.26.0, Linux):
+/// `tests/golden/T1/stop` with a cylinder guide of radius 0.15 m
 /// over -0.5 to 0.5 m added, off its meshes (24 facets), 10,481,905 samples (under
 /// `start.guide_samples_most`).  Counted by its facets alone the reckoning
 /// was 154 MB, and `involve check` aborted (134) under `ulimit -v 400000`;
@@ -787,8 +788,8 @@ fn most(l: &involve_scene::validate::Limit) -> usize {
 ///   axis, reference, angles, radius and axial range.  At the default
 ///   spacing it asks for some 10^14 samples, which the start checks refuse
 ///   by name with the count and `start.guide_samples_most` (65) before a
-///   sample is made: before 1.26.0 bounded the product of the
-///   directions' counts (`start.guide_samples_most`),
+///   sample is made: before that bound on the product of the
+///   directions' counts (1.26.0, `start.guide_samples_most`),
 ///   `involve check` was killed by the host (143), or aborted (134) under
 ///   `ulimit -v`;
 /// - `faces_most`: `big` names meshes for bodies of their own (the caller
@@ -906,8 +907,8 @@ fn sparse_stl(p: &std::path::Path, n: usize) {
 /// - With two meshes of `faces_most` facets each beside it, every command
 ///   refuses it before reading a mesh (2), naming `mesh.memory_most` (one
 ///   such mesh is under the cap; read and checked it took 197 s and 5.9 GB
-///   on the development machine, and was refused by name, 2: the report
-///   records it, and no test pays for it).
+///   on the development machine, and was refused by name, 2: measured
+///   once in 1.26.0, and no test pays for it).
 #[test]
 fn a_scene_at_every_bound_at_once_is_run_or_refused_by_name() {
     use involve_scene::validate::{CHAIN, FORCE_TABLE_ROWS, GUIDE, LAW_ROWS, PINS};

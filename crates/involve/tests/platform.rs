@@ -1,7 +1,8 @@
 //! The platforms (1.0.0): a binary run on reference scenes and its
-//! outputs judged by phase R's tolerances (1.0.0's plan, "Acceptance"), the
-//! comparison phase R made with its Python tool, written here so that every
-//! platform's CI job can make it with nothing but this repository.
+//! outputs judged by the tolerances 0.2.0 set for the port, the comparison
+//! it made with a tool of the first engine, the earlier Python program, written
+//! here so that every platform's CI job can make it with nothing but this
+//! repository.
 //!
 //! The binary is this build's, or the one `INVOLVE_PLATFORM_BIN` names
 //! (a release binary, another target's); `INVOLVE_PLATFORM_RUNNER` is put in
@@ -12,8 +13,8 @@
 //! within the tolerances** (another libm, another CPU's FMA: the same
 //! equations, a different last bit).
 //!
-//! The tolerances, each with phase R's reason (phase R's plan, 0.2.0, "Acceptance
-//! against the reference"; the Python tool's documentation, kept here):
+//! The tolerances, each with its reason (0.2.0's acceptance against the
+//! reference; the comparison tool's documentation, kept here):
 //!
 //! - `q` (m, rad) and `tension` (N) at every output frame: |got - ref| <=
 //!   max(abs, 1e-6 |ref|), abs 1e-9 for coordinates and `NEWTON_TOL` (taken
@@ -30,8 +31,8 @@
 //!   metadata key for key, the scene's path and the writer's version aside,
 //!   its text and integers equal and its numbers (the cables' rest arc
 //!   lengths `s`, the duration) at the coordinate tolerance: they are
-//!   computed from the geometry by the platform's libm like `x` is (rung
-//!   1.4.0: Windows's CRT put another last bit into r4's `s`).
+//!   computed from the geometry by the platform's libm like `x` is
+//!   (1.4.0: Windows's CRT put another last bit into r4's `s`).
 //! - the steps: the same frames and steps; a reference with no halving
 //!   needs none, else the halvings within 1 % of the reference's over the
 //!   run (the reference records totals only, so the per-step rule "within
@@ -45,7 +46,7 @@
 //!   correct engines may take another iteration to the same tolerance).
 //!
 //! The other tendon arrays (`v`, `s`, `slide`, ...) are reported with their
-//! worst difference in units of the tolerance, as phase R reported them.
+//! worst difference in units of the tolerance, as 0.2.0 reported them.
 //!
 //! Two tests: the smoke subset (fast tier, committed: the T1 hang, capstan,
 //! drum, stop, faults and (since 1.6.0) spring scenes, r4's stroke and
@@ -689,7 +690,7 @@ fn the_reference_runs_within_the_tolerances() {
                     || r.name == "L5/stroke"
             })
             .collect();
-    assert_eq!(runs.len(), 38, "R.8's 38 runs");
+    assert_eq!(runs.len(), 38, "the 38 runs 0.2.0 ran on arm64");
     assert!(
         runs.iter().all(|r| !r.no_check),
         "the 38 runs' start checks pass"

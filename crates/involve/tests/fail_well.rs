@@ -1,13 +1,13 @@
 //! Runs that fail well (1.0.0), against the binary: the
 //! outputs written whole or not at all under a full disk (the byte-budget
-//! double; a real filled tmpfs, /dev/shm, was run by hand by 1.0.0's
-//! verifier: 1.0.0's record, corrected), a
+//! double; a real filled tmpfs, /dev/shm, was also run by hand in
+//! 1.0.0), a
 //! read-only target, a target that is a file or cannot be made; SIGINT
 //! and SIGTERM at a fixed step (the hidden pause hook holds the run there
 //! until the signal arrives), a second signal in the write, SIGKILL in the
 //! write; the output policy and `--force`; the caps; the frame and memory
-//! refusals and `--dry-run`; the progress line.  Every message the rung
-//! adds is asserted here.  The smoke subset's `T1/stop` (2000 steps of 0.1
+//! refusals and `--dry-run`; the progress line.  Every message these
+//! failures print is asserted here.  The smoke subset's `T1/stop` (2000 steps of 0.1
 //! ms, 41 frames at 200 a second) is the scene; the fast tier, but for the
 //! last two tests (the reference set's L5: the estimate against the
 //! measured peak, and the start checks' dense resampling cap).
@@ -176,7 +176,7 @@ fn run_signalled(
 #[expect(
     clippy::too_many_lines,
     reason = "a full disk at every point of one run's writes: the files, the folder's pack \
-              (rung AG.2), an .isim"
+              (since 1.22.0), an .isim"
 )]
 fn a_full_disk_leaves_no_file_under_a_final_name() {
     let d = tmp("v4-full");
@@ -405,7 +405,7 @@ fn a_target_in_use_is_refused_unless_forced() {
             out.display()
         )
     );
-    // a .part a run left, and a file of the owner's
+    // a .part a run left, and a file of the user's
     std::fs::write(out.join("tendon.npz.part"), "half").unwrap();
     std::fs::write(out.join("notes.txt"), "mine").unwrap();
     let o = run(&[&"run", &sc, &"--out", &out], &[]);
@@ -430,7 +430,7 @@ fn a_target_in_use_is_refused_unless_forced() {
     assert_eq!(names(&out), and(&FOUR, &["notes.txt", "stop.isim"]));
     assert_eq!(std::fs::read(out.join("notes.txt")).unwrap(), b"mine");
     // a refusal over a run, forced: the old npz files go with it, the
-    // owner's file stays (the folder holds one result).  r4_broken (its
+    // user's file stays (the folder holds one result).  r4_broken (its
     // meshes) runs; with a face guide half a metre off A it is refused.
     let broken = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T2/r4_broken");
     let out = d.join("r4");
@@ -823,7 +823,7 @@ fn caps_stop_a_run_as_an_interrupt_does() {
     }
 }
 
-/// The frame cap is a flag (1.0.0; the owner's ruling during 1.0.0).
+/// The frame cap is a flag (1.0.0).
 #[test]
 fn the_frame_cap_is_a_flag() {
     let d = tmp("v9-max-frames");
@@ -881,8 +881,8 @@ fn the_frame_cap_is_a_flag() {
 #[test]
 #[expect(
     clippy::too_many_lines,
-    reason = "every cap of the frames and the dry run's lines (the meshes', rung AL.11, and the \
-              address space's, rung AL.12) in one place"
+    reason = "every cap of the frames and the dry run's lines (the meshes' and the address \
+              space's, both since 1.26.0) in one place"
 )]
 fn frames_past_the_caps_are_refused_before_the_run() {
     let d = tmp("v4-frames");
@@ -960,7 +960,7 @@ fn frames_past_the_caps_are_refused_before_the_run() {
     // the address space against `ulimit -v` (1.26.0; its arithmetic held in resources.rs)
     let address = format!("{}: address space ", sc.display());
     // the facets, and with the start checks the largest guide's samples (the face `land`, flat:
-    // its first pass alone, attempt 3 of the rung)
+    // its first pass alone: only a curved guide adds its dense pass)
     let counted = " B, 24 facets x ";
     assert!(
         lines[2].starts_with(&address)
@@ -1075,11 +1075,11 @@ fn sparse_stl(p: &Path, n: u64) {
     f.write_all(&head).unwrap();
 }
 
-/// A scene whose meshes would take more than `mesh.memory_most` (rung
-/// 1.26.0's item 4): refused before any mesh is read (its meshes'
+/// A scene whose meshes would take more than `mesh.memory_most` (since
+/// 1.26.0): refused before any mesh is read (its meshes'
 /// first records are NaN, which the reader refuses with 65), with the
 /// total, the cap and the largest mesh named, by `run`, its `--dry-run`
-/// and `check`, and since 1.26.0 (1.26.0's verifier's note 2) by `pack`,
+/// and `check`, and by `pack` (a bound a reader holds wherever it is called),
 /// with its checks and with `--no-check`, in the same words and status;
 /// nothing written.  `involve guides` refuses one such mesh given alone,
 /// its line saying "1 mesh".
@@ -1165,8 +1165,8 @@ fn a_scene_whose_meshes_pass_their_cap_is_refused_before_they_are_read() {
     assert_eq!(o.stdout, b"");
 }
 
-/// `involve export` reads no mesh (1.26.0's verifier's note 2
-/// named it among the readers of meshes the cap did not hold): a run's
+/// `involve export` reads no mesh (it was once counted, 1.26.0, among
+/// the readers of meshes the cap did not hold): a run's
 /// tables are its npz members, and a container opens with its manifest and
 /// its scene alone, so the mesh cap has nothing to bound there.  Shown on
 /// 8-mesh's run packed again with its mesh member replaced by a file the
@@ -1206,8 +1206,8 @@ fn export_reads_no_mesh_so_the_cap_has_nothing_to_hold_there() {
     );
 }
 
-/// A scene of one mesh is said to have "1 mesh" by `run --dry-run` (rung
-/// 1.26.0's verifier's note 4: it said "1 meshes"): 8-mesh's post.
+/// A scene of one mesh is said to have "1 mesh" by `run --dry-run` (until
+/// 1.26.0 it said "1 meshes"): 8-mesh's post.
 #[test]
 fn a_scene_of_one_mesh_is_said_to_have_one_mesh() {
     let sc = involve_testkit::repo_root().join("docs/examples/8-mesh/scene.json");
@@ -1227,8 +1227,8 @@ fn a_scene_of_one_mesh_is_said_to_have_one_mesh() {
 
 /// The meshes' total `--dry-run` prints for mk2's cycle (the reference
 /// set's L5, nine meshes of 235,602 facets) against the heap's peak of the
-/// same dry run (1.26.0's acceptance: within a fifth), the peak counted
-/// by 1.26.0's `tests/fixtures/scale/counters/peakheap.c` (preloaded; DHAT's t-gmax to
+/// same dry run (within a fifth, 1.26.0), the peak counted
+/// by the scale ladder's `tests/fixtures/scale/counters/peakheap.c` (preloaded; DHAT's t-gmax to
 /// the byte, `tests/fixtures/scale/at4gb.csv`'s pairs), so the test needs `cc`, as the
 /// budgets' stress test does.  The meshes are the peak's most: the rest is
 /// the model, its frames not yet made.
@@ -1285,7 +1285,7 @@ fn the_meshes_estimate_is_within_a_fifth_of_the_heaps_peak_on_mk2() {
 }
 
 /// The estimate `--dry-run` prints for L5's three cycles against the peak
-/// the run itself measures (`VmHWM`): within 20 % (the rung's acceptance).
+/// the run itself measures (`VmHWM`): within 20 % (1.0.0's acceptance).
 #[cfg(target_os = "linux")]
 #[test]
 fn the_estimate_is_within_a_fifth_of_the_peak_on_cycles3() {
@@ -1372,9 +1372,9 @@ fn a_guide_far_off_a_coarse_mesh_is_not_resampled_past_the_cap() {
     assert!(secs < 10.0, "{secs} s");
 }
 
-/// 1.3.1 (1.3.1's verifier's fault 6): a telemetry file that cannot be opened (a directory that is
-/// not there) or written (`/dev/full`) is said once on stderr, naming it and why, and the run goes
-/// on: exit 0, its four files written.  The scene is a weight caught on a heavily damped cord,
+/// Since 1.3.1 (the writer had failed silently): a telemetry file that cannot be opened (a
+/// directory that is not there) or written (`/dev/full`) is said once on stderr, naming it and
+/// why, and the run goes on: exit 0, its four files written.  The scene is a weight caught on a heavily damped cord,
 /// whose step is split (one `solver.split` event and the locate's), so `/dev/full` meets a write.
 /// A run with no events (`T1/stop`) leaves the file there and empty.
 #[test]
@@ -1430,27 +1430,27 @@ fn a_telemetry_file_that_cannot_be_written_is_said_and_the_run_goes_on() {
     assert_eq!(std::fs::metadata(&t).unwrap().len(), 0);
 }
 
-/// The stop names its row (1.23.1, goal-v1.23.1's item 1), and since 1.24.0 (1.24.0's
-/// item 1) both attempts: the rigid step's at the halving's floor, and its regularized
+/// The stop names its row (1.23.1), and since 1.24.0 both attempts: the rigid step's at
+/// the halving's floor, and its regularized
 /// fallback's, tried there after the rescue (`Solver::regularize`), each its worst row in the
 /// same words: its kind and element by the scene's names, its residual, and its ratio to
-/// float64's floor, which a residual that is real (not roundoff) leaves above 1; since rung
+/// float64's floor, which a residual that is real (not roundoff) leaves above 1; since
 /// 1.27.0 the rigid step's row, a coupling's loss row stalled at its box's corner, says the
 /// corner in place of the ratio.
 ///
 /// The scene is GitHub #10's worm turntable (`tests/stall/worm_overhauled.json`, exhibit
 /// 0014's full scene written fresh from its numbers, its meshes left out: no body has a
 /// guide): a self-locking worm (efficiency 0.3) whose table, carrying a slug off its axle
-/// and a drag, overhauls it and runs into the band's far edge.  The owner's ruling on 1.24.0
-/// accepts it as a configuration with no rigid answer below a step of about 6e-5 s (a
+/// and a drag, overhauls it and runs into the band's far edge.  It was accepted in 1.24.0
+/// as a configuration with no rigid answer below a step of about 6e-5 s (a
 /// negative effective inertia), which the regularized fallback does not take either (the
 /// smooth law reaches the coupling's loss row too, and the regularized step still fails, on
 /// the table's drag), so the run stops at 1.343513 s
 /// and the message names both attempts: the rigid step's on the coupling's loss row, the
-/// regularized step's on the table's drag.  Until 1.24.0 this test ran #15's latch
-/// (triage 0019), in 1.24.0's first form #19's jam (triage 0023), and from 1.24.0 to 1.24.0 #23's
-/// tote on four coplanar pads (`tests/design/contact/coplanar_four`), each of which the
-/// step now finishes (the tote since 1.24.0, its pads one patch).
+/// regularized step's on the table's drag.  Before 1.24.0 this test ran #15's latch
+/// (triage 0019), and during 1.24.0 #19's jam (triage 0023), then #23's tote on four
+/// coplanar pads (`tests/design/contact/coplanar_four`), each of which the step now
+/// finishes (the tote since its pads became one patch, 1.24.0).
 #[test]
 fn a_stop_that_does_not_converge_names_its_worst_row() {
     let scene = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/stall/worm_overhauled.json");
@@ -1493,7 +1493,7 @@ fn a_stop_that_does_not_converge_names_its_worst_row() {
         .unwrap_or_else(|_| panic!("the residual: {tail}"));
     assert!(resid > 0.0 && resid.is_finite(), "{tail}");
     // (1.27.0) the loss row stalls at its box's corner, the worm still turning: the corner's
-    // words in place of the floor ratio, 2.17e15 there, which said nothing (1.27.0's record)
+    // words in place of the floor ratio, 2.17e15 there, which said nothing
     assert_eq!(
         floor,
         "at its friction's corner (its stick and its slip leave the same residual, body \"Worm\" \
@@ -1515,7 +1515,7 @@ fn a_stop_that_does_not_converge_names_its_worst_row() {
     );
 }
 
-/// 2.0.0 (2.0.0's item 2, decision 9): a scene written for an earlier
+/// Since 2.0.0, a scene written for an earlier
 /// version of the format is refused by every input command (`run`, `check`,
 /// `pack`, loose or packed) before anything is read or written: exit 65, the
 /// field `involve_scene` and the value found, every earlier version by

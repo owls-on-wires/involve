@@ -1,9 +1,10 @@
-//! What the level T and level 5 tests share (1.0.0: the Python ladder's
-//! assertions as Rust tests over the binary's outputs): running `involve run`
+//! What the level T and level 5 tests share (1.0.0: the assertions of the
+//! first engine's ladder, the earlier Python program's, as Rust tests over
+//! the binary's outputs): running `involve run`
 //! on reference scenes, reading what a run wrote (tendon.npz's arrays and
 //! metadata, events.csv, summary.md's counts), the scenes' fields, and the
-//! few numerical helpers the Python tests took from NumPy (`polyfit`,
-//! `interp`) - written here so each test reads as its Python original.
+//! few numerical helpers those tests used (`polyfit`, `interp`) - written
+//! here so each test reads as its original.
 //!
 //! Frames and conventions are the tendon mode's (tendon.npz, format 1):
 //! `q` per degree of freedom (a slide's travel along its axis in m, a
@@ -26,11 +27,11 @@ use std::time::Instant;
 
 use involve_scene::json::{Json, loads};
 
-/// `tendon.NEWTON_TOL` (`involve_geom::consts::NEWTON_TOL`, the Python
-/// engine's constant): a step is accepted at this residual.
+/// The Newton tolerance (`involve_geom::consts::NEWTON_TOL`): a step is
+/// accepted at this residual.
 pub const NEWTON_TOL: f64 = 1e-8;
 
-/// A matrix of f64, one row a frame (C order, as NumPy's).
+/// A matrix of f64, one row a frame (C order).
 #[derive(Clone, Debug)]
 pub struct Mat {
     /// Rows (frames).
@@ -72,7 +73,7 @@ impl Mat {
         assert!(m > f64::NEG_INFINITY, "max of an empty selection");
         m
     }
-    /// The largest element (`a.max()`), NaN-propagating as NumPy's.
+    /// The largest element (`a.max()`), a NaN propagating.
     pub fn max(&self) -> f64 {
         self.data.iter().copied().fold(f64::NEG_INFINITY, |a, b| {
             if a.is_nan() || b.is_nan() {
@@ -107,7 +108,7 @@ pub struct Event {
 }
 
 impl Event {
-    /// A detail as a number (`inf` reads as infinity, as Python's `float()`).
+    /// A detail as a number (`inf` reads as infinity).
     pub fn num(&self, k: &str) -> Option<f64> {
         self.detail
             .iter()
@@ -143,8 +144,8 @@ pub struct Run {
     pub route_checks: usize,
     /// The route checks' CPU (s).
     pub route_cpu: f64,
-    /// The wall time of the process that made it (s; a batch's when run
-    /// side by side).
+    /// The wall time of the process that made it (s; the whole group's when
+    /// run side by side).
     pub wall: f64,
 }
 
@@ -180,7 +181,7 @@ impl Run {
     pub fn rate(&self) -> f64 {
         num(path(&self.scene, &["scenario", "output_rate"]))
     }
-    /// `np.arange(len(t)) / rate`: the frame times the Python tests built.
+    /// The frame times: each frame's index over the output rate.
     #[expect(
         clippy::cast_precision_loss,
         reason = "a test's counts, indices and rounded values, well inside each type's range"
@@ -196,7 +197,7 @@ pub fn reference() -> Option<PathBuf> {
     involve_testkit::reference("the physics checks")
 }
 
-/// The scene the binary is given for `scene` (2.0.0, decision 9): the
+/// The scene the binary is given for `scene` (2.0.0): the
 /// file itself when it says version 19; for a scene of versions 1 to 18 (the
 /// reference set's, which is never rewritten), its migration in memory: the
 /// legacy reader's scene written as version 19 by `Scene::to_json`, which
@@ -363,8 +364,8 @@ pub fn body<'a>(scene: &'a Json, name: &str) -> &'a Json {
         .unwrap_or_else(|| panic!("no body named {name}"))
 }
 
-/// `Scene.mu(a, b)`: the friction table's coefficient for the pair, 0 when
-/// the table has none (the Python engine's rule).
+/// The friction table's coefficient for the pair `a`, `b`, 0 when the
+/// table has none (a pair not listed has no friction).
 #[expect(
     clippy::many_single_char_names,
     reason = "a test's quantities, named as in its derivation"
@@ -423,7 +424,7 @@ pub fn norm(a: [f64; 3]) -> f64 {
     dot(a, a).sqrt()
 }
 
-// -- NumPy's helpers the tests used --------------------------------------------------------------
+// -- The numerical helpers the tests use ---------------------------------------------------------
 
 /// The index of the first largest element (`np.argmax`; a NaN wins, as there).
 pub fn argmax(v: &[f64]) -> usize {
@@ -671,7 +672,7 @@ pub fn read_run(scene: &Path, out: &Path, wall: f64) -> Run {
         }
         // a row a frame: a three-dimensional array (1.15.0: a contact's friction and point,
         // F x contacts x 3) is read with its trailing axes flattened, its frame's row the same
-        // numbers in the same order as 1.15.0's F x 3 contacts
+        // numbers in the same order as a two-dimensional F x 3 contacts array
         let (rows, cols) = match a.shape.as_slice() {
             [r, c] => (*r, *c),
             [r] => (*r, 1),
@@ -767,7 +768,7 @@ pub fn run_once(scene: &Path, extra: &[&str]) -> Arc<Run> {
     .clone()
 }
 
-/// `richardson(coarse, fine, ratio, order)` (`test_level5.py`, rung 5.2r):
+/// Richardson extrapolation of `coarse` and `fine` by `ratio` and `order`:
 /// a converged reading from steps h and h / ratio, the error leading as
 /// C h^order: g* = g(h/r) + (g(h/r) - g(h)) / (r^p - 1).
 pub fn richardson(coarse: f64, fine: f64, ratio: f64, order: i32) -> f64 {
@@ -777,7 +778,7 @@ pub fn richardson(coarse: f64, fine: f64, ratio: f64, order: i32) -> f64 {
 /// `a` equal to the frozen figure `b` to 1e-12 relative (a derivation here
 /// against a figure the freeze recorded from mk2's design code, or a value
 /// against the one it was derived from; until 1.4.0 also against the
-/// Python test's own derivations).
+/// first engine's tests' own derivations).
 #[expect(
     clippy::float_cmp,
     reason = "a value read back or computed by the same arithmetic must equal its expectation to the bit"

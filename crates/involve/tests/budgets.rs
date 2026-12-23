@@ -1,14 +1,15 @@
 //! The performance budgets (1.0.0; `tests/budgets.toml` holds
 //! each baseline with its date and commit), every one a count, none a
-//! clock (the owner, 2026-12-12; 1.26.0 turned the last wall-clock
-//! budget, the startup's, into one):
+//! clock (decided 2026-12-12: a count holds on a contended host and a
+//! runner alike; 1.26.0 turned the last wall-clock budget, the startup's,
+//! into one):
 //!
 //! - `[instructions.*]`: valgrind's callgrind count of one `involve run`
 //!   (or `involve guides` on a mesh), `fail_over` over the baseline fails;
 //! - `[heap.*]` and `[allocations.*]` (1.26.0): DHAT's bytes live at
 //!   t-gmax and its total blocks for the same command as the
 //!   `[instructions.*]` section of the same name;
-//! - `[startup.*]` (1.26.0, the owner's Q1 (a)): callgrind's count from
+//! - `[startup.*]` (1.26.0): callgrind's count from
 //!   `involve serve`'s start to the last byte of the first IVF1 chunk, and
 //!   the bytes the server read by then (`/proc/PID/io`'s `rchar`, from a
 //!   native start).
@@ -26,8 +27,8 @@
 //! cargo test --release -p involve --features budgets --test budgets
 //! ```
 //!
-//! Every measured process runs in a fixed layout (1.26.0's
-//! verifier's note 1; [`Stage`]): an empty environment, from a folder of
+//! Every measured process runs in a fixed layout (1.26.0; [`Stage`]):
+//! an empty environment, from a folder of
 //! one length on any host (`/tmp/ib` and ten digits) holding a copy of the
 //! binary and links to the repository and the reference set, every path
 //! it is given relative.  The count moves with the environment's bytes and
@@ -110,8 +111,8 @@ fn fixed(program: &Path) -> Command {
     c
 }
 
-/// The stages this process has asked for names, for their names (rung
-/// 1.26.0: a candidate a stage found taken is counted too).
+/// The stages this process has asked for names, for their names (since
+/// 1.26.0 a candidate a stage found taken is counted too).
 static STAGES: AtomicU64 = AtomicU64::new(0);
 
 /// A measured process's folder (1.26.0): `/tmp/ib` and ten digits, one
@@ -125,15 +126,15 @@ static STAGES: AtomicU64 = AtomicU64::new(0);
 /// paths reaches the process.  `tools/profile.sh` stages its runs the same
 /// way, so its rows are these counts.  Removed when dropped.
 ///
-/// A `/tmp` mounted `noexec` fails every budget by name (1.26.0;
-/// 1.26.0's verifier's note 6): the stages run their binary from `/tmp`, so
+/// A `/tmp` mounted `noexec` fails every budget by name (1.26.0): the
+/// stages run their binary from `/tmp`, so
 /// the process's copy of it (`staged::staged_binary`, made before the
 /// first stage) reads `/proc/self/mountinfo` and refuses, naming the mount
 /// and its options and saying the exec would be refused, before any run
 /// could fail with valgrind's bare "Permission denied" on `./involve`.
 ///
-/// The names never collide (1.26.0, where 1.26.0 wrote that a process
-/// making 1000 stages would reach the next process id's names): the
+/// The names never collide (1.26.0; before, a process making 1000 stages
+/// would have reached the next process id's names): the
 /// `k`-th name a process asks for is `pid * 1000 + k + k / 999`, the
 /// `k / 999` skipping every name whose last three digits are 999 (those
 /// are the processes' copies of the binary, which `staged_binary` removes
@@ -147,8 +148,8 @@ static STAGES: AtomicU64 = AtomicU64::new(0);
 ///
 /// The binary is copied once a process, before any stage exists
 /// ([`BINARY`], `staged::staged_binary`, in a `/tmp/ib` folder of the same
-/// name length, the index 999), and each stage hard-links that copy (rung
-/// 1.26.0, the owner's ruling on its first attempt): a copy made per stage
+/// name length, the index 999), and each stage hard-links that copy
+/// (1.26.0): a copy made per stage
 /// was open for writing while the other tests' threads spawned, a child
 /// forked then held its write descriptor until its exec, and the stage's
 /// own exec of the copy was refused with "Text file busy"
@@ -224,12 +225,12 @@ fn command_of(name: &str, b: &Section, stage: &Stage) -> Vec<OsString> {
     let mut args: Vec<OsString> = Vec::new();
     match (b.keys.get("scene"), b.keys.get("mesh")) {
         (Some(_), None) => {
-            // 0.2.0's definition is the run's cost: the folder run's pack of
-            // DIR/NAME.isim (1.22.0; 19 % of a budget at 1.22.0) is not
-            // counted, so every run budget passes --no-pack
+            // a run budget is the run's cost (0.2.0's definition): the folder
+            // run's pack of DIR/NAME.isim (since 1.22.0; 19 % of a budget when
+            // measured) is not counted, so every run budget passes --no-pack
             assert!(
                 flags.split_whitespace().any(|f| f == "--no-pack"),
-                "budgets.toml:{}: {name}'s flags {flags:?} lack --no-pack (rung AG.2)",
+                "budgets.toml:{}: {name}'s flags {flags:?} lack --no-pack (no pack counted)",
                 b.line
             );
             let scene = scene_for(st(b, "scene"), num(b, "duration"), &stage.0);
@@ -489,10 +490,10 @@ fn heap_and_allocations_within_their_budgets() {
 }
 
 /// `involve guides` on the largest mesh of the reference set under
-/// callgrind (1.25.0, the owner's Q2 (b)): its `Collected`
-/// count within `fail_over` of the baseline, and under Q2's bound, four
-/// times `involve check`'s cost of reading that mesh with one guide (the
-/// plan's measurement, `check_one_guide` times `bound_factor`); the
+/// callgrind (1.25.0): its `Collected` count within `fail_over` of the
+/// baseline, and under the fitter's bound, four times `involve check`'s
+/// cost of reading that mesh with one guide (`check_one_guide`, measured,
+/// times `bound_factor`); the
 /// mesh's facet count held to the one measured, so a changed reference
 /// set is said rather than measured against the wrong baseline.  Wall time
 /// is printed, not budgeted: nothing depends on it.
@@ -534,13 +535,13 @@ fn guides_instructions_within_their_budget() {
     )]
     let nf = n as f64;
     println!(
-        "budget: guides_largest: Q2's bound {bound:.4e} ({:.1} % of it); {:.0} s under callgrind",
+        "budget: guides_largest: its bound {bound:.4e} ({:.1} % of it); {:.0} s under callgrind",
         100.0 * nf / bound,
         started.elapsed().as_secs_f64()
     );
     assert!(
         limit <= bound,
-        "budgets.toml: guides_largest's limit {limit:.4e} is past Q2's bound {bound:.4e}"
+        "budgets.toml: guides_largest's limit {limit:.4e} is past the fitter's bound {bound:.4e}"
     );
     assert!(
         !is_over,
