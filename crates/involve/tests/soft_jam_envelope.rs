@@ -65,8 +65,8 @@ fn edits() -> Vec<(String, Vec<(String, String)>)> {
     // once mu kappa |J_t[b]| is large, so the friction left the face's line); 1.05, 3 and 4.75
     // ran on both.  No bound of the face's friction separates the runs that hold from those
     // that stop: the ones beside each stop of a sweep at 0.05 steps hold here; the neighbours
-    // of a later sweep's stops at 0.01 steps are listed, with every
-    // stop, in `the_jam_at_some_frictions_stops_naming_both_attempts`'s comment, not run here
+    // of a later sweep's stops at 0.01 steps (1.24.0, whose test of the stops is gone with
+    // them) are not run here
     for mu in [
         "0.2", "0.5", "1.05", "1.1", "1.2", "1.5", "1.52", "1.54", "1.56", "1.58", "1.65", "1.7",
         "2", "2.8", "2.95", "3", "3.3", "3.4", "3.6", "3.75", "4", "4.75", "6", "10",
