@@ -1,11 +1,11 @@
-//! The regularized step's jam beyond its ladder case (1.24.0, attempt 3): GitHub #19's
+//! The regularized step's jam beyond its ladder case (1.24.0): GitHub #19's
 //! ratchet, the ladder's `soft_jam`, run at the loads, friction coefficients and frame grids
-//! on which attempt 2's knot rule stopped the run, both attempts failing on the law's rows
-//! (its verifier's probes and this attempt's): the load at 1, 2, 3, 3.5, 4.1 and 6 N
-//! (`soft_jam`'s 3.92), the face's mu at 0.2 and 0.5 (its 0.15), and 50000 frames a second
-//! over 0.001 and 0.005 s (its 2000 over 0.02); and (attempt 4) the face's mu from 1.05 to
-//! 10, most of which attempt 3's rule stopped, and mu 1.2 at 1 N, 10 N and 100000 frames a
-//! second (its verifier's probes); and (attempt 5) the neighbours attempt 4's verifier found
+//! on which a first version of the knot rule stopped the run, the rigid and the regularized
+//! attempts both failing on the law's rows (probes of the scene): the load at 1, 2, 3, 3.5,
+//! 4.1 and 6 N (`soft_jam`'s 3.92), the face's mu at 0.2 and 0.5 (its 0.15), and 50000
+//! frames a second over 0.001 and 0.005 s (its 2000 over 0.02); the face's mu from 1.05 to
+//! 10, most of which the rule's second version stopped, and mu 1.2 at 1 N, 10 N and 100000
+//! frames a second (probes of that version); and the neighbours a later sweep found
 //! holding beside the frictions that stop (1.52 to 1.58, 1.65, 1.7, 2.8, 2.95, 3.3, 3.4, 3.6
 //! and 3.75).  Each variant is the case's scene with those fields
 //! changed; each jams (`mu kappa |J_t[b]|` grows with mu and does not read the
@@ -16,7 +16,7 @@
 //! README since 2.0.0, which folded examples/README.md into it) say that each variant
 //! here holds at the load and friction it names, and nothing more: the hold depends on the
 //! phase at which the wheel arrives at the knot, so the pages say nothing of a value no
-//! variant names (1.24.0, attempt 6's ruling: no page quotes a stop, a bound or a range
+//! variant names (decided in 1.24.0: no page quotes a stop, a bound or a range
 //! between variants; `the_pages_quote_no_stop_of_the_jam` holds them to it).  A
 //! change to the knot rule that loses one of these variants fails here, not in a user's run.
 
@@ -46,8 +46,8 @@ fn variant(base: &str, edits: &[(String, String)]) -> String {
 }
 
 /// The variants, each its name and its edits (a field's text in `soft_jam`'s scene, its text
-/// in the variant): the loads, the face's mu and the frame grids at which attempt 2's knot
-/// rule stopped the run.
+/// in the variant): the loads, the face's mu and the frame grids at which a first version of
+/// the knot rule stopped the run.
 fn edits() -> Vec<(String, Vec<(String, String)>)> {
     // (name, [(a field's text in the scene, its text in the variant)])
     let field = |k: &str, v: &str| format!("\"{k}\": {v}");
@@ -60,12 +60,12 @@ fn edits() -> Vec<(String, Vec<(String, String)>)> {
             )
         })
         .collect();
-    // 0.2 and 0.5 stopped attempt 2's rule; 1.1 to 2, 4, 6 and 10 attempt 3's (its verifier's,
-    // and attempt 4's sweep: the flat's contact force passing the face's at the solved knot
+    // 0.2 and 0.5 stopped the knot rule's first version; 1.1 to 2, 4, 6 and 10 its second (a
+    // probe's and a sweep's: the flat's contact force passing the face's at the solved knot
     // once mu kappa |J_t[b]| is large, so the friction left the face's line); 1.05, 3 and 4.75
     // ran on both.  No bound of the face's friction separates the runs that hold from those
-    // that stop: the ones beside each stop of attempt 4's verifier's sweep at 0.05 steps hold
-    // here; the neighbours of attempt 5's verifier's stops at 0.01 steps are listed, with every
+    // that stop: the ones beside each stop of a sweep at 0.05 steps hold here; the neighbours
+    // of a later sweep's stops at 0.01 steps are listed, with every
     // stop, in `the_jam_at_some_frictions_stops_naming_both_attempts`'s comment, not run here
     for mu in [
         "0.2", "0.5", "1.05", "1.1", "1.2", "1.5", "1.52", "1.54", "1.56", "1.58", "1.65", "1.7",
@@ -76,7 +76,7 @@ fn edits() -> Vec<(String, Vec<(String, String)>)> {
             vec![(field("mu", "0.15"), field("mu", mu))],
         ));
     }
-    // attempt 3's verifier's: mu 1.2 at 1 N and 10 N, and at 100000 frames a second
+    // the second version's probes: mu 1.2 at 1 N and 10 N, and at 100000 frames a second
     for f in ["1", "10"] {
         edits.push((
             format!("mu_1.2_load_{f}"),
@@ -197,17 +197,17 @@ fn the_jam_holds_across_its_loads_friction_and_grids() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// The pages say what the variants above prove and nothing more (1.24.0, attempt 6's
-/// ruling, kept by 1.24.0's).  Until 1.24.0 a second test here pinned 17 frictions of
+/// The pages say what the variants above prove and nothing more (decided in 1.24.0).
+/// Until 1.24.0 a second test here pinned 17 frictions of
 /// the face (1.28 to 9) at which the jam stopped, both attempts named, and the pages said
 /// that a load or friction no variant names could stop the run so.  With each row's gam in
-/// its own units (1.24.0's item 8, bin (a)) every one of them runs (exit 0 at each, this
-/// rung's report), so the list went and with it the sentences it proved.  #19's ceiling
-/// sentence ("may still stop the run: #19's ceiling") went at 1.24.0: 1.24.0's re-run of
+/// its own units (the tolerances derived per row, 1.24.0) every one of them runs (exit 0
+/// at each), so the list went and with it the sentences it proved.  #19's ceiling
+/// sentence ("may still stop the run: #19's ceiling") went too: a re-run of
 /// the report's exhibits (exhibit 0023's minimal, scene and fine) finished each, through one
 /// or two regularized steps.  This test keeps the pages from saying again what no test
 /// shows: none of the phrases that ordered or bounded a stop of the jam against a value
-/// that holds (attempts 2 to 5), none that said the jam stops at a value no variant names,
+/// that holds (as the pages' drafts did), none that said the jam stops at a value no variant names,
 /// and not the ceiling.
 #[test]
 fn the_pages_quote_no_stop_of_the_jam() {

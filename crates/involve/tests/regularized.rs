@@ -1,10 +1,10 @@
-//! The regularized fallback's guard (1.24.0's item 1): the fallback
+//! The regularized fallback's guard (1.24.0): the fallback
 //! (`Solver::regularize`, counted in `Counters::regularized`) replaces every friction row's
 //! Coulomb box with a smooth law on a step whose rigid solve and rescue both failed at the
 //! halving's floor, and what that step gives up is a creep of up to `stop_past` at the
 //! farthest point a stuck row carries.  The ladder's closed forms, the docs examples' claims
-//! and the smoke subset's bytes are the rigid model's, to `newton_tol` (1.24.0's derivation,
-//! section 5.5: the ladder's holding tolerances are 2000 times under that creep), so none of
+//! and the smoke subset's bytes are the rigid model's, to `newton_tol` (derived in 1.24.0:
+//! the ladder's holding tolerances are 2000 times under that creep), so none of
 //! them may take a regularized step: each is run here once, as its own test runs it, with
 //! `INVOLVE_TELEMETRY` naming a file, and its `solver.regularized` events (tried, solved or
 //! not) are counted.  The fallback's own cases, the ladder's `soft_*` folders, must take at
@@ -135,7 +135,7 @@ fn regularized(g: &Guarded, k: usize) -> usize {
     n
 }
 
-/// The pass line's guard (1.24.0): every ladder case, every docs example and every smoke
+/// The fallback's guard (1.24.0): every ladder case, every docs example and every smoke
 /// run takes no regularized step, and each of the fallback's own cases (`tests/cases/soft_*`)
 /// takes at least one.  Run side by side, as many at once as the machine has threads.
 #[test]
@@ -186,15 +186,15 @@ fn no_run_but_the_fallbacks_cases_regularizes_a_step() {
         "{rest} runs regularized none (every ladder case, docs example and smoke run but the \
          fallback's); the fallback's cases: {soft:?}"
     );
-    // the pass line's bin-c cases (1.24.0): #21's cup and #19's jam; #22's dead point was
-    // the third until 1.24.0's determined-row rule settled it rigidly (`dead_point_rub`,
-    // which regularizes none, as the rest)
+    // the cases with no rigid answer (1.24.0's bin c): #21's cup and #19's jam; #22's dead
+    // point was the third until 1.24.0's determined-row rule settled it rigidly
+    // (`dead_point_rub`, which regularizes none, as the rest)
     assert!(soft.len() >= 2, "the fallback's cases: {soft:?}");
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// What the summary says of the regularized steps of one run of a fallback's own case (rung
-/// 1.27.0, GitHub #41, triage 0047): the run's summary.md lines from the count's on, and its
+/// What the summary says of the regularized steps of one run of a fallback's own case
+/// (1.27.0, GitHub #41, triage 0047): the run's summary.md lines from the count's on, and its
 /// `friction_regularized` row.
 fn soft_said(case: &str) -> (Vec<String>, String) {
     let root = involve_testkit::repo_root();
@@ -237,7 +237,7 @@ fn soft_said(case: &str) -> (Vec<String>, String) {
 /// softened row has its line, `regularized the K row of E: N steps, slip at its bound P m,
 /// creep below it C m`, its steps at most the run's; the largest creep's row is one of them,
 /// with that creep; neither case's creep passes `soft_creep`, so neither writes the line
-/// that says so.  The exhibits the pass line names (0047's control, 0043's lock) are run by
+/// that says so.  The issues' exhibits (0047's control, 0043's lock) are run by
 /// hand: nothing in the gate reads the exhibits.
 #[test]
 fn the_fallbacks_cases_say_each_softened_row_and_the_rigid_worst_row() {

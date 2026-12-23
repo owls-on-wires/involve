@@ -1,4 +1,4 @@
-//! The invariant tester (1.24.0's item 9): random valid scenes
+//! The invariant tester (1.24.0): random valid scenes
 //! from the format's grammar, run, and held to invariants that need no known
 //! answer.  A gate step independent of the ladder: the ladder's cases are
 //! closed forms a person derived, these are scenes nobody looked at, and the
@@ -57,8 +57,8 @@
 //! A scene that fails is written whole as an exhibit under
 //! `out/invariants/<seed>/` (its four scenes and what failed, the numbers
 //! beside each), and fails the test unless its seed is on [`ALLOWLIST`],
-//! which names the issue the owner's delegate filed for it (the owner's
-//! ruling Q4 (b) of 1.24.0): the list is printed and counted, a listed seed
+//! which names the issue filed for it (decided in 1.24.0: never silent, never
+//! a block): the list is printed and counted, a listed seed
 //! that passes fails the test until it leaves the list, and a release with
 //! a non-empty list names it in its CHANGELOG section.
 //!
@@ -123,8 +123,8 @@ const RHO: f64 = 0.2 / (2.0 * (1.0 - 0.2));
 /// the energy scale a step's arithmetic may leave.
 const FLOOR_ULPS: f64 = 16.0;
 
-/// The seeds that fail at landing, each with the issue the owner's delegate
-/// filed for it (the owner's ruling Q4 (b)): skipped, counted and printed.
+/// The seeds that fail at landing, each with the issue filed for it:
+/// skipped, counted and printed.
 /// Empty at 1.24.0: every scene of [`SEED`]'s [`SCENES`] held.
 const ALLOWLIST: &[(u64, &str)] = &[];
 
@@ -848,7 +848,7 @@ fn events_and_gaps(d: &Done) -> (usize, Vec<String>) {
             let (f, g) = (normal.at(i, k), gap.at(i, k));
             // pushing: above the solver's zero, `newton_tol` on the open
             // branch's row, which is the force itself (docs/model.md, "The
-            // events"); a force at or under it is open (the first attempt
+            // events"); a force at or under it is open (a first version
             // read 0 here, and failed seed 17281666458309235429's lifted pin
             // at 4.1e-25 N: this check's own exact-zero threshold)
             let pushing = f > NEWTON_TOL;
@@ -973,8 +973,8 @@ fn same_frames(a: &Done, p: &Done) -> bool {
 }
 
 /// Invariant 5: the perturbed run's events are the run's, and its frames
-/// are not (a load that moves nothing perturbs nothing: the verifier's
-/// defect 1 of attempt 1, 128 of 500 runs their base runs to the bit).
+/// are not (a load that moves nothing perturbs nothing: a first version
+/// of the tester let 128 of 500 runs be their base runs to the bit).
 fn metamorphic(a: &Done, p: &Done, perturb: &[Perturb]) -> Vec<String> {
     let mut faults = Vec::new();
     if same_frames(a, p) {
@@ -1151,8 +1151,8 @@ fn judge(g: &Generated, done: &[Done], tri: Result<[usize; 3], String>) -> Verdi
 }
 
 /// `tests/budgets.toml`'s `[steps.invariants]` key `key`: the tester's
-/// step budget, a count the test reads and fails over (the owner's
-/// direction of 2026-12-12: nothing in a test depends on the clock).
+/// step budget, a count the test reads and fails over (decided
+/// on 2026-12-12: nothing in a test depends on the clock).
 fn budget(key: &str) -> u64 {
     let p = involve_testkit::repo_root().join("tests/budgets.toml");
     let text = std::fs::read_to_string(&p).unwrap();
@@ -1250,7 +1250,7 @@ fn full_tier_only() -> Option<()> {
     }
 }
 
-/// The pass line's test (1.24.0): [`SCENES`] scenes from [`SEED`], each
+/// The tester's gate (1.24.0): [`SCENES`] scenes from [`SEED`], each
 /// valid, run four times and held to the five invariants; a failing scene
 /// written as an exhibit and failing the test unless listed; the four runs'
 /// solver steps together within `tests/budgets.toml`'s `[steps.invariants]`,
@@ -1261,7 +1261,7 @@ fn full_tier_only() -> Option<()> {
 #[test]
 #[expect(
     clippy::too_many_lines,
-    reason = "the run, its table and its verdicts, read top to bottom as the record quotes them"
+    reason = "the run, its table and its verdicts, read top to bottom as the summary prints them"
 )]
 fn random_scenes_keep_the_invariants() {
     let Some(()) = full_tier_only() else {
@@ -1421,9 +1421,9 @@ fn random_scenes_keep_the_invariants() {
         failed.len()
     );
     let (limit, file_nominal) = (budget("fail_at_steps"), budget("nominal_steps"));
-    // the record's measured count, printed beside this run's so that a move
-    // shows in the log (1.24.0's verifier's minor note 6, at 1.24.0: a key no
-    // code read went stale silently); a record, not held
+    // the budget file's measured count, printed beside this run's so that a
+    // move shows in the log (a key no code read went stale silently, found
+    // in 1.24.0); printed, not held
     let measured = budget("measured_steps");
     let _ = writeln!(
         head,
@@ -1486,8 +1486,8 @@ fn random_scenes_keep_the_invariants() {
     );
 }
 
-/// A press with no law keeps its contacts' box rows (1.27.0, the 1.27.0
-/// checkpoint's full tier): each of [`SEED`]'s [`SCENES`] scenes that draws
+/// A press with no law keeps its contacts' box rows (1.27.0, the full
+/// tier): each of [`SEED`]'s [`SCENES`] scenes that draws
 /// presses and nothing else, run at h, h / 2 and h / 4 (and perturbed),
 /// spends at most [`HALVED_MAX`] of its time at halved steps at each, as on
 /// 1.26.0 (a press's first steps, 8 halvings at each step, are under it).
@@ -1569,19 +1569,19 @@ fn bump(run: &mut Run, name: &str, col: usize, from: usize, by: f64) {
     }
 }
 
-/// Each invariant can fail (1.24.0's guard on the guard): one generated
+/// Each invariant can fail (the guard on the guard, 1.24.0): one generated
 /// scene with a belt, a press and a lift, run four times, holds all five,
 /// its perturbed run moved by its loads; then the runs read back again with
 /// one defect written in, and each defect raises its own invariant's
 /// faults and no other's: an unbooked loss (`in` and the balance up at
 /// h, h/2 and h/4) the energy balance's; a belt's rest length moved the
 /// closed cord's; a slide loss that jumps at h/4 alone (booked against
-/// `in`, so the balance and the record are untouched: attempt 1 booked it
-/// against the balance, which raised the energy balance and the balance's
+/// `in`, so the balance and the record are untouched: booked
+/// against the balance, it would raise the energy balance and the balance's
 /// loss beside it) the loss's, `loss slide`; a close at an open gap the
 /// events'; the perturbed run's first event a frame late the metamorphic
 /// check's; the perturbed run replaced by the run itself (a load that moves
-/// nothing, attempt 1's defect) the metamorphic check's "moved nothing".
+/// nothing, a defect the tester once had) the metamorphic check's "moved nothing".
 /// The fast tier's proof that the tester's checks are live (the scene's
 /// four runs take about a second); the full tier's 500 scenes are
 /// [`random_scenes_keep_the_invariants`].
