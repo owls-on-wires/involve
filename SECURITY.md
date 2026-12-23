@@ -1,7 +1,7 @@
 # Security
 
 A fault that lets a file or a request someone else wrote do harm through
-Involve is reported by mail to <involve@mnty.sh>, not through the public
+Involve is reported by mail to <owls+involve@mnty.sh>, not through the public
 issue tracker, so that a fix can ship before the fault is described in
 public. Anything else is an ordinary issue ([ISSUES.md](ISSUES.md)).
 

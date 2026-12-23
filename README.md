@@ -367,10 +367,10 @@ Bug reports, feature requests and questions go through
 [ISSUES.md](ISSUES.md) says what a report holds (the command, its output,
 the smallest scene that shows it), what a feature request needs, the
 labels, and what happens after one is filed. Anything else, mail to
-<involve@mnty.sh>.
+<owls+involve@mnty.sh>.
 
 ## License
 
 Involve is released under the Apache License 2.0 (`LICENSE`, `NOTICE`).
 
-<p align="center"><sub>Created by <a href="https://github.com/owls-on-wires">Chandler Freeman</a> · <a href="mailto:involve@mnty.sh">involve@mnty.sh</a></sub></p>
+<p align="center"><sub>Created by <a href="https://github.com/owls-on-wires">Chandler Freeman</a> · <a href="mailto:owls+involve@mnty.sh">owls+involve@mnty.sh</a></sub></p>
