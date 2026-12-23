@@ -1,4 +1,4 @@
-//! Rung AM.13 (GitHub #42, triage 0048): a contact's zero, the force the step's rate resolution
+//! 1.27.0 (GitHub #42, triage 0048): a contact's zero, the force the step's rate resolution
 //! puts through the touch, `law_reach(newton_tol, gam) / gam` (`Solver::contact_zero`), on the
 //! ladder's `contact_touch_no_load` (#42's gripper pad, its minimal scene as written by Involve).
 
@@ -23,8 +23,8 @@ fn frames() -> (Vec<(f64, f64, f64)>, f64) {
         tol = sol.model.newton_tol;
         let (zero, gam) = (sol.contact_zero(0), sol.contact_gam(0, sol.model.h));
         let want = law_reach(tol, gam) / gam;
-        // the monitor's batch form (1.27.0's close, `Solver::contact_zeros`) is the same
-        // number to the bit
+        // the monitor's form for every contact at once (`Solver::contact_zeros`, 1.27.0) is the
+        // same number to the bit
         let each: Vec<u64> = (0..sol.model.contacts.len())
             .map(|k| sol.contact_zero(k).to_bits())
             .collect();
@@ -52,7 +52,7 @@ fn frames() -> (Vec<(f64, f64, f64)>, f64) {
 /// CONTACT_OPEN_SCALE` (`contact_force_tol`), by `GAP_HOLD / gam`; at the catch's frame (the first whose force passes the open row's
 /// zero) the force is over its zero, a close; at every frame after the catch's next, the block
 /// riding with the jaw under no load, the force is under its zero, and at least one such frame
-/// is over the open row's zero (on the batch's base the frame at 0.273 s read 3.95247e-08 N
+/// is over the open row's zero (before 1.27.0 the frame at 0.273 s read 3.95247e-08 N
 /// against the open row's 1e-8 N and wrote a close and an open): the zero there is the
 /// engaged row's, past that force.
 #[test]
@@ -92,7 +92,7 @@ fn an_engaged_touch_under_no_load_is_under_its_zero_and_the_catch_over_it() {
 fn resting(h: f64) -> Vec<(f64, f64)> {
     let path = involve_testkit::repo_root().join("tests/cases/contact_driven_slip/scene.json");
     let text = std::fs::read_to_string(&path).unwrap();
-    // version 19 (rung AN.6): the scenario's last field closes it, and the step is the
+    // version 19 (2.0.0): the scenario's last field closes it, and the step is the
     // top-level `solver` section's
     for key in [
         "\"duration\": 0.1,",
@@ -128,7 +128,7 @@ fn resting(h: f64) -> Vec<(f64, f64)> {
     out
 }
 
-/// The zero's stated bound (rung AM.13; `docs/model.md`, "The events"): a contact whose steady
+/// The zero's stated bound (1.27.0; `docs/model.md`, "The events"): a contact whose steady
 /// load is under `GAP_HOLD m / h^2` reads open, so a body resting by its weight alone reads
 /// open at a scene step under `h* = sqrt(GAP_HOLD / g)` (3.19e-7 s) and closed over it.  Held at
 /// `1.25 h*` (its weight over its zero at every frame) and `0.8 h*` (under it at every frame),

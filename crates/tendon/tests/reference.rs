@@ -1,14 +1,13 @@
-//! The rung R.3 reference runs (phase R's ladder: T.1's hang,
-//! capstan, tackle, drum and stop scenes, and `test_T_1_step`'s half- and
-//! double-step runs of them) and rung R.4's (T.1's work balance with its
-//! half- and double-step runs, T.2's r4 stroke) run through the library: each must run to its
+//! The reference runs of 0.2.0 (`R3`: the run set `T1`'s hang, capstan, tackle, drum and stop
+//! scenes, and their half- and double-step runs; `R4`: `T1`'s work balance with its half- and
+//! double-step runs, and `T2`'s r4 stroke) run through the library: each must run to its
 //! end with the binary's step count, frame count and halvings as the golden
 //! digests record them (`tests/golden_digests.json`'s `counts`, from each
 //! run's summary.md: "N steps of h s (H halved), I Newton iterations, F
-//! frames"; phase R's step outcome: a run with no halving needs
-//! none; from C.3 every count equal, the binary running this library).  Until
-//! rung C.3 the counts were the reference set's summary.md files (the
-//! Python engine's, then Involve's from S.1 on); from C.3 the scenes are the
+//! frames"; at first only that a run with no halving have
+//! none; from 1.4.0 every count equal, the binary running this library).  Until
+//! 1.4.0 the counts were the reference set's summary.md files (the
+//! first engine's, then Involve's from 1.3.0 on); from 1.4.0 the scenes are the
 //! committed golden ones (`tests/golden/`) and the counts the digests', so
 //! the test runs in the fast tier.  The arrays themselves are held to the
 //! bit by `crates/involve/tests/golden.rs` (the digests) and the smoke
@@ -27,7 +26,7 @@ use std::path::PathBuf;
 use involve_scene::Scene;
 use involve_scene::json::{Json, loads};
 
-/// The golden runs' scenes, committed (rung C.3).
+/// The golden runs' scenes, committed (1.4.0).
 fn golden_root() -> PathBuf {
     involve_testkit::repo_root().join("tests/golden")
 }
@@ -66,7 +65,7 @@ const R3: [&str; 10] = [
     "step_stop_",
 ];
 
-/// Rung R.4's runs, `<set>/<name>`.
+/// The runs 0.2.0 added with the motor and the joints' friction, `<set>/<name>`.
 const R4: [&str; 4] = [
     "T1/work",
     "T1/step_work_x0.5",
@@ -130,8 +129,8 @@ fn steps_as_the_reference(root: &std::path::Path, names: &[String]) {
         assert_eq!(r.frames.len(), frames, "{n}");
         assert_eq!(c.steps, steps, "{n}");
         // the binary runs this library: the same arithmetic, the same
-        // counts (rung C.3; against the Python reference, phase R allowed
-        // the halvings 1 %)
+        // counts (1.4.0; against the first engine's runs the halvings
+        // were allowed 1 %)
         assert_eq!(c.halvings, halved, "{n}: halvings");
         assert_eq!(c.newton_iters, iters, "{n}: Newton iterations");
     }

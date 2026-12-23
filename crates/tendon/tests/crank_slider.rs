@@ -1,11 +1,11 @@
 //! The crank-slider's pin reaction converges at first order through two
-//! turns (rung W.3, goal-v1.13.0's item 1 and its pass line; the owner's
-//! ruling 5 (a)): the ladder's `crank_slider` scene (`tests/cases/`), run
+//! turns (1.13.0; the slider's place is exact at every step, so what converges is the pin
+//! reaction, not the position): the ladder's `crank_slider` scene (`tests/cases/`), run
 //! in process at its step h, h / 2 and h / 4, its pin `rod_slider`'s
 //! reaction on the rod along the slider's line (the multipliers through
 //! `Loop::force`) read at the crank's every 15 degrees over its two turns.
 //!
-//! The derivation (W.0-derive's section 6; the ladder's `CrankSlider` doc):
+//! The derivation (the ladder's `CrankSlider` doc):
 //! the crank is the table's at every step end and the pin closes the loop
 //! there, so each slider place `x_n` is exact, and the slider (alone on a
 //! frictionless slide, gravity across it) is held along its line by the pin

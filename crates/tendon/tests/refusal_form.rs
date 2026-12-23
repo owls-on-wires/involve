@@ -1,4 +1,4 @@
-//! Rung AK.10 (1.25.0's item 8, part 2): the tendon model's refusals take
+//! 1.25.0: the tendon model's refusals take
 //! the scene reader's form, `field: expected X; found Y; adjust: Z`, the
 //! field's path the document's as the reader writes it
 //! (`cords[0](rope).nodes[2](Core)`, `bodies[1](Load).mass`) and
@@ -126,7 +126,7 @@ fn holds_the_form(m: &str, path: &str) {
 #[test]
 fn each_section_s_refusal_names_its_field_and_an_adjustment() {
     // the edits are on version 19's layout: the elements, `stops` and `solver` at the top level
-    // (rung AN.6); the paths are the model's, which names the old ones
+    // (2.0.0); the paths are the model's, which names the old ones
     let settings = r#""solver": {"step": 0.0001}"#;
     let cases: [(&[(&str, &str)], &str); 6] = [
         // a body that moves with no mass (bodies[].mass)
@@ -193,9 +193,8 @@ fn each_section_s_refusal_names_its_field_and_an_adjustment() {
 
 /// A point spring's place in `springs` (the list that holds the joint
 /// springs too) is the scene crate's `Tendons::spring_index`, called by
-/// model.rs's `spring_at`, and model.rs counts it no other way (AK.10's
-/// verifier's note 2: one fact, one place; AK.11 made the call, rung
-/// AK.13b holds it).
+/// model.rs's `spring_at`, and model.rs counts it no other way (one fact, one
+/// place, since 1.25.0).
 #[test]
 fn a_point_springs_place_is_the_scene_crates_spring_index() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/model.rs");

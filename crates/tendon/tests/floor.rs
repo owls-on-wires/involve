@@ -1,10 +1,10 @@
-//! A step whose Newton stalls at float64's floor, end to end (rung C.2b, C.2's verifier's
-//! fault 4): the path through `Solver::step_in`, `floor_may` and `accept_stalled` that a run
-//! takes there, which the unit tests of `at_float_floor` and `fixed_reach` hold only as
-//! arithmetic.  Until rung AI.11b this scene's stop stalled at every depth and only the
-//! halving's floor (`floor_ok`, depth `HALVINGS`, rung M.4a) took it; since AI.11b its row is a
-//! coarse gap row (`Solver::coarse_gap_rows`: its gap's resolution over its own gam over
-//! `newton_tol`, more so at each halving), taken where it stalls, at the scene's step.
+//! A step whose Newton stalls at float64's floor, end to end (since 1.4.0): the path through
+//! `Solver::step_in`, `floor_may` and `accept_stalled` that a run takes there, which the unit
+//! tests of `at_float_floor` and `fixed_reach` hold only as arithmetic.  Until 1.24.0 this scene's
+//! stop stalled at every depth and only the halving's floor (`floor_ok`, depth `HALVINGS`, 1.2.0)
+//! took it; since 1.24.0 its row is a coarse gap row (`Solver::coarse_gap_rows`: its gap's
+//! resolution over its own gam over `newton_tol`, more so at each halving), taken where it stalls,
+//! at the scene's step.
 
 #![allow(
     clippy::unwrap_used,
@@ -36,19 +36,19 @@ use involve_tendon::run;
 /// not zero: 4.5e-17 m at the scene's step (the telemetry's first stall,
 /// 4.45e-7 N, 45 times `newton_tol`).  Halving the step does not refine
 /// the gap's grid and multiplies its weight by four, so a part converges
-/// only where its own gap happens to land nearer; most do not.  Until rung
-/// AI.11b the floor took it, and only at the last halving: with the tether
+/// only where its own gap happens to land nearer; most do not.  Until
+/// 1.24.0 the floor took it, and only at the last halving: with the tether
 /// slack no segment is taut, so neither of `floor_may`'s doors but depth
-/// opened (a damped cord's step, rung S.3; a coarse segment, rung C.2), and
+/// opened (a damped cord's step, 1.3.0; a coarse segment, 1.4.0), and
 /// the first stall's residual was already within the float floor's reach (its
 /// ratio 3.9e-4), refused above the floor by depth alone, and the step went
-/// down all `HALVINGS` halvings for it.  Since AI.11b the stop's own door
+/// down all `HALVINGS` halvings for it.  Since 1.24.0 the stop's own door
 /// opens: one double of its two points 100 m out over its gam is about
 /// 1.4e-14 m x 100 kg / (1e-4 s)^2 = 1.4e-4 N, over `newton_tol`, so the step
 /// is taken at its size where it stalls (`Solver::coarse_gap_rows`).  The same block
 /// tilted at 0.9 m, or on an axis-aligned slide at 0.9 m and 10 m,
 /// converges at the step: the gap can reach zero there
-/// (C.2b's probe's sweep, not kept).
+/// (1.4.0's probe's sweep, not kept).
 const SCENE: &str = r#"{"involve_scene": 19,
  "bodies": [{"name": "A", "kind": "fixed", "position": [0.31, -0.27, 100.0],
              "guides": [{"kind": "face", "name": "land", "point": [0, 0, 0],
@@ -87,7 +87,7 @@ fn field(line: &str, key: &str) -> f64 {
 
 /// The run completes with its stall taken at float64's floor at the scene's
 /// step, never halved, the tether slack throughout; and its telemetry, from a
-/// child process, has its stalls (`solver.stall`, rung C.2) at the scene's
+/// child process, has its stalls (`solver.stall`, 1.4.0) at the scene's
 /// step only, none with `floor_ok` (the halving's floor is not what takes
 /// it), within the floor's reach, and as many as the steps at the floor:
 /// each one taken where it stalled.  The steps to 20.8 ms converge at their
