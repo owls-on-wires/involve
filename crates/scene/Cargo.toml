@@ -1,6 +1,6 @@
 [package]
 name = "involve-scene"
-description = "Read and write Involve's scene format, version 19 (2.0); versions 1 to 18 through the legacy reader, for `involve migrate` and old runs (Involve, phase R; rung AN.5)"
+description = "Read and write Involve's scene format, version 19 (2.0); versions 1 to 18 through the legacy reader, for `involve migrate` and old runs"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -13,5 +13,5 @@ workspace = true
 [dependencies]
 
 [dev-dependencies]
-# Where the reference set is (rung V.0: one helper for every test).
+# Where the reference set is (1.0.0: one helper for every test).
 involve-testkit.workspace = true

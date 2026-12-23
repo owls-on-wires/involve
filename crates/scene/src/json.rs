@@ -1,61 +1,59 @@
-//! JSON as Python's `json` module reads and writes it, so that a scene this
-//! crate writes is byte for byte the scene the Python engine's `Scene.save`
-//! writes (`json.dump(d, f, indent=1)`), and the JSON documents later rungs
-//! write (trajectory meta, the viewer's responses) can be made equal too.
+//! JSON as the scene format reads and writes it, so that a scene this
+//! crate writes is byte for byte the scene as the format writes it (one
+//! space a level, `,` after an item and `: ` after a key; scenes written
+//! before 1.0.0 write back unchanged), and the other JSON documents
+//! (trajectory meta, the viewer's responses) are written by the same rules.
 //!
 //! Why not `serde_json`: a byte-identical writer needs four things serde's
-//! `Value` does not keep or do the way Python does, and each would be a
+//! `Value` does not keep or do as the format does, and each would be a
 //! patch round it:
 //!
-//! - **Integers and floats apart.** Python's loader gives `1` an `int` and
-//!   `1.0` a `float`, and its writer gives them back as `1` and `1.0`.  A
-//!   scene that says `"turns": 2` must be written `2`, one that says
-//!   `"mass": 1.0` must be written `1.0`.  [`Json::Int`] and [`Json::Float`]
-//!   keep them apart; an integer beyond `i64` keeps its digits
-//!   ([`Json::BigInt`]), as a Python `int` would.
-//! - **Key order.** A Python `dict` keeps insertion order, and the nested
-//!   free-form sections (`tendons`, `guides`, `loads`) are written in the
-//!   order they were read.  [`Json::Object`] is a vector of pairs; a repeated
-//!   key keeps its first place and takes the last value, as `dict` does.
-//! - **Float text.** Python writes a float as `float.__repr__`: the shortest
-//!   digits that read back to the same double, in fixed notation from
-//!   1e-4 up to 1e16 (`0.0001`, `1000000000000000.0`) and exponent notation
-//!   outside it with a sign and at least two exponent digits (`1e-05`,
-//!   `1e+16`).  [`py_float_repr`] reproduces it.
-//! - **NaN and Infinity.** Python reads and writes the bare words `NaN`,
-//!   `Infinity` and `-Infinity` (not JSON, but what `json.dump` emits for a
-//!   non-finite float by default); so does this module.
+//! - **Integers and floats apart.** `1` is read as an integer and `1.0` as
+//!   a float, and they are written back as `1` and `1.0`.  A scene that
+//!   says `"turns": 2` must be written `2`, one that says `"mass": 1.0`
+//!   must be written `1.0`.  [`Json::Int`] and [`Json::Float`] keep them
+//!   apart; an integer beyond `i64` keeps its digits ([`Json::BigInt`]).
+//! - **Key order.** The nested free-form sections (`tendons`, `guides`,
+//!   `loads`) are written in the order they were read.  [`Json::Object`]
+//!   is a vector of pairs; a repeated key keeps its first place and takes
+//!   the last value.
+//! - **Float text.** A float is written as the shortest decimal that reads
+//!   back to the same double, in fixed notation from 1e-4 up to 1e16
+//!   (`0.0001`, `1000000000000000.0`) and exponent notation outside it with
+//!   a sign and at least two exponent digits (`1e-05`, `1e+16`).
+//!   [`py_float_repr`] writes it.
+//! - **NaN and Infinity.** The bare words `NaN`, `Infinity` and
+//!   `-Infinity` are read and written for a non-finite float (not JSON,
+//!   but what the format has always written).
 //!
-//! The reader follows `json.loads`: the same number grammar (`-?(0|[1-9]\d*)
-//! (\.\d+)?([eE][-+]?\d+)?`; an integer without fraction or exponent is an
-//! int), the same escapes, control characters refused inside strings
-//! (`strict=True`), whitespace `' \t\n\r'` only, nothing after the value.
-//! One difference, refused rather than mimicked: a lone UTF-16 surrogate in
-//! a `\u` escape, which Python keeps in its `str` and a Rust `String` cannot
-//! hold.  No scene has one.
+//! The reader takes the number grammar `-?(0|[1-9]\d*)(\.\d+)?([eE][-+]?\d+)?`
+//! (an integer without fraction or exponent is an integer), JSON's
+//! escapes, no control character inside a string, whitespace `' \t\n\r'`
+//! only, and nothing after the value.  A lone UTF-16 surrogate in a `\u`
+//! escape is refused: a Rust `String` cannot hold it, and no scene has
+//! one.
 
 use std::fmt;
 
-/// A JSON value as Python's `json` module models it (see the module docs).
+/// A JSON value as the format reads it (see the module docs).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Json {
-    /// `null` (Python `None`).
+    /// `null`.
     Null,
     /// `true` / `false`.
     Bool(bool),
-    /// An integer that fits in `i64` (Python `int`).
+    /// An integer that fits in `i64`.
     Int(i64),
     /// An integer beyond `i64`, kept as its decimal digits (with a leading
     /// `-` if negative) so it is written back unchanged.
     BigInt(String),
-    /// A number with a fraction or an exponent, or `NaN` / `Infinity`
-    /// (Python `float`).
+    /// A number with a fraction or an exponent, or `NaN` / `Infinity`.
     Float(f64),
     /// A string.
     Str(String),
-    /// An array (Python `list`).
+    /// An array.
     Array(Vec<Json>),
-    /// An object (Python `dict`), its keys in insertion order.
+    /// An object, its keys in insertion order.
     Object(Vec<(String, Json)>),
 }
 
@@ -71,8 +69,8 @@ impl Json {
 
     /// Sets `key` to `value` in an object: in the key's own place when it
     /// is there (the order the scene was written in kept), appended when it
-    /// is not, as a Python `dict`'s `d[key] = value` does.  False, and
-    /// nothing changed, when `self` is not an object.  Rung AG.1: the scene
+    /// is not.  False, and
+    /// nothing changed, when `self` is not an object.  1.22.0: the scene
     /// recorded in an `.isim` gets a `--duration` written in this way, every
     /// other field (unknown ones too) where it was.
     pub fn set(&mut self, key: &str, value: Json) -> bool {
@@ -86,13 +84,13 @@ impl Json {
         true
     }
 
-    /// The value as a number (`Int`, `BigInt` or `Float`), as Python's
-    /// `float(x)` takes it; `None` for anything else (a bool included:
-    /// Python would take `True` as 1.0, a scene never means that).
+    /// The value as a number (`Int`, `BigInt` or `Float`, an integer as the
+    /// double nearest it); `None` for anything else (a bool included: a
+    /// scene never means `true` as 1.0).
     #[must_use]
     #[expect(
         clippy::cast_precision_loss,
-        reason = "Python's float(int): rounded to the nearest double, as the reference does"
+        reason = "an integer is read as the double nearest it, as the format has always read it"
     )]
     pub fn as_f64(&self) -> Option<f64> {
         match self {
@@ -112,11 +110,10 @@ impl Json {
         }
     }
 
-    /// Python's truth value of the object `json.loads` would make: `None`,
-    /// `False`, `0`, `0.0`, `""`, `[]` and `{}` are false, everything else
-    /// (NaN included) true.  The Python reads several optional fields as
-    /// `if x:` (`tendon.validate`: `slack` and `pretension`), so the port
-    /// asks the same question.
+    /// Whether the value counts as given: `null`, `false`, `0`, `0.0`,
+    /// `""`, `[]` and `{}` do not, everything else (NaN included) does.  A
+    /// few optional fields (a cord's `slack` and `pretension`) take effect
+    /// only when given in this sense, as in scenes written before 1.0.0.
     #[must_use]
     pub fn truthy(&self) -> bool {
         match self {
@@ -161,10 +158,10 @@ impl Json {
 
 // -- reading -------------------------------------------------------------------
 
-/// Where and why a document is not JSON as Python reads it.
+/// Where and why a document is not JSON as the format reads it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ParseError {
-    /// What was wrong, in `json.JSONDecodeError`'s words where it has them.
+    /// What was wrong ("Expecting value", "Extra data", ...).
     pub message: String,
     /// The 1-based line of the offending character.
     pub line: usize,
@@ -186,11 +183,11 @@ impl fmt::Display for ParseError {
 
 impl std::error::Error for ParseError {}
 
-/// Parses `text` as Python's `json.loads` would (see the module docs).
+/// Parses `text` as the format reads JSON (see the module docs).
 ///
 /// # Errors
 ///
-/// Text that is not JSON: the error gives the message and position Python's would.
+/// Text that is not JSON: the error gives what was wrong and where.
 pub fn loads(text: &str) -> Result<Json, ParseError> {
     let mut p = Parser {
         s: text.as_bytes(),
@@ -212,8 +209,8 @@ struct Parser<'a> {
     text: &'a str,
 }
 
-/// Nesting deeper than this is refused (Python's limit is its recursion
-/// limit, about a thousand; a scene nests six deep).
+/// Nesting deeper than this is refused (a scene nests six deep; the bound
+/// keeps a hostile document from exhausting the stack).
 pub const MAX_DEPTH: usize = 512;
 
 impl Parser<'_> {
@@ -329,7 +326,7 @@ impl Parser<'_> {
         }
         let lex = &self.text[start..self.i];
         if float {
-            // Rust's parse is correctly rounded, as Python's float() is ("1e400" is inf in both)
+            // Rust's parse is correctly rounded ("1e400" is inf)
             Ok(Json::Float(
                 lex.parse::<f64>().map_err(|_| self.err("Bad number"))?,
             ))
@@ -388,7 +385,7 @@ impl Parser<'_> {
                         b'u' => {
                             let u = self.hex4()?;
                             let ch = if (0xd800..0xdc00).contains(&u) {
-                                // a high surrogate: Python pairs it with a following \u low one
+                                // a high surrogate: paired with a following \u low one
                                 if self.s[self.i..].starts_with(b"\\u") {
                                     self.i += 2;
                                     let lo = self.hex4()?;
@@ -484,30 +481,29 @@ impl Parser<'_> {
 
 // -- writing -------------------------------------------------------------------
 
-/// The options of Python's `json.dumps` this port uses, with its defaults
-/// for `ensure_ascii` (true) and `allow_nan` (true).
+/// How a document is written: the indent, key order, separators and
+/// escaping.  Non-finite floats are written as `NaN` / `Infinity`.
 #[derive(Clone, Debug)]
 pub struct DumpOptions {
     /// `indent`: `None` writes everything on one line; `Some(n)` puts each
     /// item on its own line, indented `n` spaces a level.
     pub indent: Option<usize>,
-    /// `sort_keys`: objects written in key order (Python's string order:
-    /// by code point, which for UTF-8 is byte order).
+    /// `sort_keys`: objects written in key order (by code point, which for
+    /// UTF-8 is byte order).
     pub sort_keys: bool,
-    /// The separator after an item (Python: `", "` without indent, `","`
-    /// with it).
+    /// The separator after an item (`", "` without indent, `","` with it).
     pub item_sep: String,
     /// The separator between a key and its value (`": "`).
     pub key_sep: String,
     /// `ensure_ascii`: every character outside printable ASCII escaped as
-    /// `\uxxxx` (Python's default, the scene writer's); false writes them
-    /// as they are, escaping only `"`, `\` and the controls below 0x20
-    /// (FastAPI's JSON responses, the viewer's).
+    /// `\uxxxx` (the scene writer's); false writes them as they are,
+    /// escaping only `"`, `\` and the controls below 0x20 (the viewer's
+    /// responses).
     pub ensure_ascii: bool,
 }
 
 impl DumpOptions {
-    /// `json.dump(d, f, indent=1)`: the scene writer's (`Scene.save`).
+    /// The scene writer's: one space a level, `,` and `: `, ASCII only.
     #[must_use]
     pub fn scene() -> Self {
         DumpOptions {
@@ -519,7 +515,7 @@ impl DumpOptions {
         }
     }
 
-    /// `json.dumps(d)` with its defaults: one line, `", "` and `": "`.
+    /// One line, `", "` and `": "`, ASCII only.
     #[must_use]
     pub fn compact() -> Self {
         DumpOptions {
@@ -531,10 +527,9 @@ impl DumpOptions {
         }
     }
 
-    /// FastAPI's `JSONResponse.render`: `json.dumps(content,
-    /// ensure_ascii=False, allow_nan=False, indent=None, separators=(",",
-    /// ":"))` (the caller refuses a non-finite float, as `allow_nan=False`
-    /// raises on one).
+    /// The viewer's responses: one line, `,` and `:`, characters outside
+    /// ASCII written as they are (the caller refuses a non-finite float,
+    /// which a response never carries).
     #[must_use]
     pub fn fastapi() -> Self {
         DumpOptions {
@@ -547,7 +542,7 @@ impl DumpOptions {
     }
 }
 
-/// `v` as Python's `json.dumps(v, ...)` writes it under `opts`.
+/// `v` written under `opts`.
 #[must_use]
 pub fn dumps(v: &Json, opts: &DumpOptions) -> String {
     let mut out = String::new();
@@ -612,11 +607,10 @@ fn write_value(v: &Json, opts: &DumpOptions, level: usize, out: &mut String) {
     }
 }
 
-/// A string as `json.dumps` writes it with `ensure_ascii=True`
-/// (`py_encode_basestring_ascii`): `"` and `\` escaped, the five short
-/// control escapes, every other character outside `' '..='~'` as `\uxxxx`
-/// (lowercase hex; a character beyond the BMP as its surrogate pair).
-/// Without `ensure_ascii` (`py_encode_basestring`), only the controls below
+/// A string as the writer writes it with `ensure_ascii`: `"` and `\`
+/// escaped, the five short control escapes, every other character outside
+/// `' '..='~'` as `\uxxxx` (lowercase hex; a character beyond the BMP as
+/// its surrogate pair).  Without `ensure_ascii`, only the controls below
 /// 0x20 are `\u00xx`; every other character is written as it is.
 fn write_str(s: &str, ensure_ascii: bool, out: &mut String) {
     out.push('"');
@@ -643,8 +637,9 @@ fn write_str(s: &str, ensure_ascii: bool, out: &mut String) {
     out.push('"');
 }
 
-/// A float as `json.dumps` writes it: `float.__repr__`, and the words
-/// `NaN`, `Infinity`, `-Infinity` for the non-finite.
+/// A float as the writer writes it: the shortest round-trip decimal
+/// ([`py_float_repr`]), and the words `NaN`, `Infinity`, `-Infinity` for
+/// the non-finite.
 #[must_use]
 pub fn py_float_json(x: f64) -> String {
     if x.is_nan() {
@@ -658,12 +653,12 @@ pub fn py_float_json(x: f64) -> String {
     }
 }
 
-/// Python's `format(x, ".<p>g")` (and `"%.<p>g" % x`): `p` significant
-/// digits (at least 1), fixed notation when the decimal exponent of the
-/// rounded value is in [-4, p), else `d.ddde+XX`; trailing zeros and a
-/// bare point dropped; `nan`, `inf`, `-inf`.  The summary's numbers
-/// (`{:.6g}`) and the messages' (`{:.3g}`).  Both languages round the
-/// exact binary value to the nearest decimal, a tie to even.
+/// `x` to `p` significant digits in C's `%g` form: `p` digits (at least
+/// 1), fixed notation when the decimal exponent of the rounded value is in
+/// [-4, p), else `d.ddde+XX`; trailing zeros and a bare point dropped;
+/// `nan`, `inf`, `-inf`.  The summary's numbers (6 digits) and the
+/// messages' (3).  The exact binary value is rounded to the nearest
+/// decimal, a tie to even.
 #[must_use]
 #[expect(
     clippy::cast_sign_loss,
@@ -714,20 +709,20 @@ pub fn py_format_g(x: f64, p: usize) -> String {
     }
 }
 
-/// Python's `repr(x)` of a finite float (`float_repr_style` 'short',
-/// `PyOS_double_to_string(x, 'r', 0, Py_DTSF_ADD_DOT_0)`).
+/// A finite float as the format writes it: the shortest round-trip
+/// decimal.
 ///
 /// The digits are the shortest that read back to `x`, and among those the
 /// closest to `x` (David Gay's dtoa, mode 0).  Rust's `{:e}` with no
 /// precision gives the same digits but in one case: when `x` lies exactly
-/// halfway between two shortest candidates, Gay's dtoa takes the one whose
-/// last digit is even and Rust's the upper one (found by the committed
-/// fixture: 948594993710564.25 is `948594993710564.2` in Python, `.3` in
-/// Rust).  `shortest_digits` (private) settles that case as Python does.  With the
-/// value written
-/// 0.d1d2...dn x 10^decpt, Python chooses exponent notation when decpt <=
-/// -4 or decpt > 16, else fixed notation with at least one digit after the
-/// point.  Exponent notation is `d1[.d2...dn]e<sign><at least two digits>`.
+/// halfway between two shortest candidates, the format takes the one whose
+/// last digit is even and Rust's `{:e}` the upper one (found by the
+/// committed fixture: 948594993710564.25 is written `948594993710564.2`,
+/// where `{:e}` gives `.3`).  `shortest_digits` (private) settles that
+/// case.  With the value written 0.d1d2...dn x 10^decpt, exponent notation
+/// is chosen when decpt <= -4 or decpt > 16, else fixed notation with at
+/// least one digit after the point.  Exponent notation is
+/// `d1[.d2...dn]e<sign><at least two digits>`.
 #[must_use]
 #[expect(
     clippy::cast_sign_loss,
@@ -819,7 +814,7 @@ fn parse_digits(digits: &str, exp: i32) -> f64 {
 /// rounds a tie up).  So: if D - 1 (same length) also reads back to `x`,
 /// and `x`'s exact decimal expansion (Rust's exact formatting, to 800
 /// digits: every double's expansion is shorter) is D - 1 followed by a 5,
-/// the even one of the two is Python's.  The neighbour D + 1 cannot be the
+/// the even one of the two is the format's.  The neighbour D + 1 cannot be the
 /// tie's other side, since Rust chose the upper one.
 #[expect(
     clippy::similar_names,
@@ -884,7 +879,8 @@ mod tests {
     )]
     #[test]
     fn float_repr_as_python() {
-        // each pair checked against CPython 3.11's repr()
+        // each pair as the format writes it: the shortest round-trip decimal, fixed from
+        // 1e-4 up to 1e16, else exponent notation with a sign and two digits at least
         for (x, s) in [
             (0.0, "0.0"),
             (-0.0, "-0.0"),
@@ -906,7 +902,7 @@ mod tests {
             (2.5, "2.5"),
             (100.0, "100.0"),
             (1e100, "1e+100"),
-            // a tie between two shortest candidates: the even digit, as Gay's dtoa
+            // a tie between two shortest candidates: the even digit
             (948_594_993_710_564.25, "948594993710564.2"),
             (0.125, "0.125"),
         ] {
@@ -916,7 +912,7 @@ mod tests {
 
     #[test]
     fn dumps_indent_one_as_python() {
-        // json.dumps({"a": [1, 2.0, {}], "b": {"c": None, "d": []}, "e": "\u00e9\n"}, indent=1)
+        // the scene writer's form: one space a level, `,` after an item, non-ASCII escaped
         let v =
             loads(r#"{"a": [1, 2.0, {}], "b": {"c": null, "d": []}, "e": "\u00e9\n"}"#).unwrap();
         let want = "{\n \"a\": [\n  1,\n  2.0,\n  {}\n ],\n \"b\": {\n  \"c\": null,\n  \"d\": []\n },\n \"e\": \"\\u00e9\\n\"\n}";
@@ -948,7 +944,7 @@ mod tests {
             loads(r#""\ud83d\ude00""#).unwrap(),
             Json::Str("\u{1f600}".into())
         );
-        // what json.loads refuses
+        // what is not JSON, refused
         for bad in [
             "01",
             "1.",
