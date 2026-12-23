@@ -1,4 +1,4 @@
-// Rung S.1 of 1.3.0 (item 3): a segment run out, the route
+// 1.3.0: a segment run out, the route
 // monitor's `route_run_out`, in words.  The event names its cord in
 // `where` and its segment and node in its values; the viewer says it as
 // a sentence, "cord slips's segment 1 ran out at node 1", before the
@@ -14,7 +14,7 @@ afterEach(() => setUnits(STANDARD_UNITS));
 // rest=0.0260307 step_failed=False"
 const RUNOUT = { kind: "route_run_out", where: "slips/Smooth", values: { segment: 1, node: 1, span: 2.05808e-5, length: 0.0260635, rest: 0.0260307, step_failed: "False" } };
 
-describe("a segment run out in words (rung S.1)", () => {
+describe("a segment run out in words (1.3.0)", () => {
   it("says which segment ran out at which node, then its lengths", () => {
     expect(eventSentence(RUNOUT)).toBe("cord slips's segment 1 ran out at node 1");
     const line = eventLine("457.900 ms", RUNOUT);

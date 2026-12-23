@@ -1,4 +1,4 @@
-// coords.ts (rung AC.9, 1.19.0): the joints of more than one coordinate
+// coords.ts (1.19.0): the joints of more than one coordinate
 // read from the run's summary, each one's mark (a ball's socket, a
 // universal's cross, a cylindrical's rail and ring; a free body's none) in
 // its two bodies' frames and laid by their poses, the coords series
@@ -210,7 +210,7 @@ describe("the mark laid by its bodies' poses (markInFrames, layMark)", () => {
 });
 
 /** The gimbal's answer at frames 100 and 101 as `/api/turns?coords=1&
- *  joints=1&rates=1` gave it on the ladder's packed run (rung AC.8's
+ *  joints=1&rates=1` gave it on the ladder's packed run (1.19.0's
  *  shape; the numbers are what the run wrote). */
 const answer = {
   count: 2,
@@ -235,7 +235,7 @@ describe("the coordinates' series (decodeCoords, coordReadings)", () => {
     // a value JSON could not carry (null) is NaN, never a zero
     expect(decodeCoords({ count: 1, coords: [{ body: "B", kind: "ball", names: ["B:rx", "B:ry", "B:rz"], q: [[null, 1, 2]], v: [[0, 0]] }] })!.frames[0]).toEqual({ q: [[NaN, 1, 2]], v: [[0, 0, NaN]] });
   });
-  it("keeps each joints column's coordinate (parseJoints, rung AC.8's coord), and none on a run without it", () => {
+  it("keeps each joints column's coordinate (parseJoints, 1.19.0's coord), and none on a run without it", () => {
     expect(parseJoints(answer)!.meta.dofs).toEqual([
       { body: "Platform", driven: true, coord: "a" },
       { body: "Platform", driven: true, coord: "b" },

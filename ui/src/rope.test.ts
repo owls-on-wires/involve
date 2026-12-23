@@ -255,7 +255,7 @@ describe("a drum", () => {
     for (let s = 0; s < r.kind.length; s++) if (r.kind[s] === SEG_STORED) expect(dist(vert(r, s), vert(r, s + 1))).toBeGreaterThan(0.5 * dd.step * R);
     expect(r.kind.filter((k) => k === SEG_STORED).length).toBe(dd.perTurn);
     // and every chord of it is "turn 1 of 1": the hair is not a second turn
-    // (it said "of 2" until N.6)
+    // (it said "of 2" until 1.1.0)
     const words = new Set<string>();
     for (let s = 0; s < r.kind.length; s++) if (r.kind[s] === SEG_STORED) words.add(describePlace(r.places[r.place[s]!]!, nodes));
     expect([...words]).toEqual(["wound on B, turn 1 of 1"]);
@@ -271,16 +271,16 @@ describe("a drum", () => {
   });
 });
 
-// Rung AH.2 (1.23.0): item 1's drum, from a scene's own numbers.  AH.0's
-// audit found the drum's wound turns already drawn from its fields (by the
+// 1.23.0: the drum, from a scene's own numbers.  An audit at its
+// start found the drum's wound turns already drawn from its fields (by the
 // cord, rope.ts `winding`: a helix of `radius` rising `pitch` a turn, from
 // the anchor's angle and place, `wound` / 2 pi turns of it), and its barrel
-// on a mesh-less body at its radius (glyphs.ts `planGlyphs`), so the rung
+// on a mesh-less body at its radius (glyphs.ts `planGlyphs`), so 1.23.0
 // adds no drawing.  This test ties that to the shipped mesh-less example
 // docs/examples/5-drum: every number it expects is computed from that
 // file's fields, read at test time, so a change to the example or to the
 // drawing that parts them fails here.
-describe("a drum from docs/examples/5-drum's numbers (rung AH.2)", () => {
+describe("a drum from docs/examples/5-drum's numbers (1.23.0)", () => {
   interface SceneNode { type: string; body: string; point: V3; axis: V3; radius: number; pitch: number; wound: number; anchor?: number; z?: number }
   interface SceneBody { name: string; kind: string; position?: V3 }
   const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "docs", "examples", "5-drum", "scene.json"), "utf8")) as {
@@ -434,7 +434,7 @@ describe("a via", () => {
   });
 });
 
-// A wrap come off (rung M.4a): a pulley of radius R on the z axis, the
+// A wrap come off (1.2.0): a pulley of radius R on the z axis, the
 // cord's ends at (-d, -h) and (d, -h) with h > R, the line between them
 // clear of the pulley.  route.rs's `wrap` then finds its tangent points on
 // the far side (tin from A, tout to B, dth = tout - tin < 0), and the
@@ -511,7 +511,7 @@ describe("a wrap come off", () => {
   });
 });
 
-// A belt (rung AB.7, 1.18.0): a closed cord over two pulleys on the z axis,
+// A belt (1.18.0): a closed cord over two pulleys on the z axis,
 // A at the origin and B at SPAN along x, each of radius R, the cord turning
 // positively about z round each (the half wrap above, twice).  The
 // polyline is the server's (PROTOCOL.md, "A belt"): each wrap's
@@ -532,7 +532,7 @@ const beltT = [SLACK, TIGHT, TIGHT, TIGHT, SLACK, SLACK];
 const belt = (extra: Partial<Parameters<typeof layRope>[0]> = {}): Rope =>
   layRope({ nodes: beltNodes, diameter: D, points: beltPts, tension: beltT, pose: () => fixed, turns: null, chord: TOL, closed: true, ...extra });
 
-describe("a closed cord (a belt, AB.7)", () => {
+describe("a closed cord (a belt, 1.18.0)", () => {
   it("is laid round both pulleys, its first and last points joined, with no end", () => {
     const r = belt();
     expect(r.exact).toBe(true);
@@ -600,7 +600,7 @@ describe("a closed cord (a belt, AB.7)", () => {
   });
 
   it("is drawn through its points where it is not said to be closed, or its points are not a closed route's", () => {
-    // an answer without the summary's `closed` (a server before AB.6): the
+    // an answer without the summary's `closed` (a server before 1.18.0): the
     // polyline holds one point more than the nodes' and is drawn as given
     const open = layRope({ nodes: beltNodes, diameter: D, points: beltPts, tension: beltT, pose: () => fixed, turns: null, chord: TOL });
     expect(open.exact).toBe(false);
@@ -618,13 +618,13 @@ describe("a closed cord (a belt, AB.7)", () => {
   });
 });
 
-// A closed cord's every node an inner node (rung AB.7, attempt 2): the
+// A closed cord's every node an inner node (1.18.0): the
 // lay starts at the first node it can draw with no neighbour's help (not a
 // wrap come off, not a via with a fillet), so node 0 is laid as any inner
-// node is.  Attempt 1 started at node 0 whatever it was: its verifier's
-// probes, a node 0 come off drawn as a chord across its pulley and a node
+// node is.  A lay that started at node 0 whatever it was failed two
+// cases, a node 0 come off drawn as a chord across its pulley and a node
 // 0 with a bend radius drawn as a corner, are the first two cases here.
-describe("a closed cord's node 0 is an inner node (AB.7)", () => {
+describe("a closed cord's node 0 is an inner node (1.18.0)", () => {
   // A closed route from a list of nodes: a via's point, or a pulley of
   // radius R at a centre, the cord turning positively about z round it
   // (its tangent points from the drawn neighbours either side).  Its
@@ -676,7 +676,7 @@ describe("a closed cord's node 0 is an inner node (AB.7)", () => {
   const words = (r: Rope, ns: NodeInfo[]): string[] => r.places.map((p) => describePlace(p, ns));
   const last = (r: Rope): V3 => vert(r, r.points.length / 3 - 1);
 
-  // A pulley clear of the line between its neighbours (the M.4a case
+  // A pulley clear of the line between its neighbours (the 1.2.0 case
   // above, closed by a third via below): A and B at h = 1.1 R under it, so
   // its tangent points are on the far side and its arc negative.
   const d = 0.03;
@@ -856,10 +856,10 @@ describe("/api/turns", () => {
   });
 });
 
-// Rung AH.6 (goal-v1.23.0's item 3, the owner's ruling Q6 (a)): a cord's
+// 1.23.0: a cord's
 // spans at the scene's `width`, a band; without it round at its diameter,
-// as N.3 drew it (radius half the diameter, none for no diameter).
-describe("a cord's section: round, or a band at its width (rung AH.6)", () => {
+// as 1.1.0 drew it (radius half the diameter, none for no diameter).
+describe("a cord's section: round, or a band at its width (1.23.0)", () => {
   it("is round at half its diameter without a width, absent or null, as before", () => {
     for (const w of [undefined, null, 0, -1, NaN]) {
       expect(cordSection(0.003, w)).toEqual({ radius: 0.0015, half: null });
@@ -889,7 +889,7 @@ describe("a cord's section: round, or a band at its width (rung AH.6)", () => {
   });
 });
 
-// rung AN.4 (2.0.0's item 3): a run with no cord.  /api/turns answers its
+// 2.0.0: a run with no cord.  /api/turns answers its
 // chunks with `cables: []` and /api/nodes with `cables: []`; each frame then
 // has no cord's turns, and no rope is laid: nothing drawn, nothing refused.
 describe("a run with no cord", () => {

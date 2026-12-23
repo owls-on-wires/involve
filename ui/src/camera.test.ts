@@ -29,8 +29,8 @@ import {
 
 const dist = (a: V3, b: V3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-// U-2: the home view centred the model behind the panels.
-describe("largestFree and viewOffset (U-2)", () => {
+// The home view once centred the model behind the panels.
+describe("largestFree and viewOffset", () => {
   // the wide layout at 1400 x 900: files 10..290, bodies 300..550 (to 330
   // down), controls 1120..1390 (to 600 down), timeline 10..1390 from 810
   const panels: Rect[] = [
@@ -68,8 +68,8 @@ describe("largestFree and viewOffset (U-2)", () => {
   });
 });
 
-// U-8: the zoom had no bounds.
-describe("zoomBounds and dolly (U-8)", () => {
+// The zoom once had no bounds.
+describe("zoomBounds and dolly", () => {
   it("bounds the distance by the model's size, the far plane past the outer bound", () => {
     const b = zoomBounds(100, 120);
     expect(b.min).toBeCloseTo(0.5, 12);
@@ -97,8 +97,8 @@ describe("zoomBounds and dolly (U-8)", () => {
   });
 });
 
-// U-4: the camera from the keyboard.
-describe("orbit and pan (U-4)", () => {
+// The camera from the keyboard.
+describe("orbit and pan", () => {
   it("turns about the target at the same distance", () => {
     const t: V3 = [1, 2, 3];
     const p: V3 = [1, 2, 13];
@@ -120,14 +120,14 @@ describe("orbit and pan (U-4)", () => {
   });
 });
 
-// U-3: a cord thinner than a pixel showed no colour. Rung F.7: the tube is
+// A cord thinner than a pixel showed no colour. Since 1.7.0 the tube is
 // at its true size at any distance, and a hairline carries the colour
 // where the tube is under HAIRLINE_BELOW_PX on screen.
-describe("cordRadius (rung F.7: the true radius at any distance)", () => {
+describe("cordRadius (the true radius at any distance)", () => {
   it("is the cord's own radius times the width factor, whatever a pixel's size", () => {
     const px = pixelSize(100, 75, 900);
     expect(px).toBeCloseTo((2 * 100 * Math.tan((75 * Math.PI) / 360)) / 900, 12);
-    // the radiant-strike case (the goal's numbers): a 0.36 mm cord, 1.3 m
+    // the radiant-strike saber's case: a 0.36 mm cord, 1.3 m
     // across about 900 px, was drawn 12 times too thick by the floor; it is
     // its own 0.18 mm now
     for (const r of [0.00018, 0.01, 0.5]) {
@@ -143,7 +143,7 @@ describe("cordRadius (rung F.7: the true radius at any distance)", () => {
   });
 });
 
-describe("the guide's hairline sentence (rung F.7)", () => {
+describe("the guide's hairline sentence", () => {
   it("states the threshold and the width from the constants", () => {
     const text = fs.readFileSync(path.resolve(__dirname, "..", "README.md"), "utf8").replace(/\s+/g, " ");
     expect(text).toContain(`Where a tube would be under ${HAIRLINE_BELOW_PX} px across on screen, a hairline ${HAIRLINE_PX} px wide`);
@@ -151,7 +151,7 @@ describe("the guide's hairline sentence (rung F.7)", () => {
   });
 });
 
-describe("hairlineShown (rung F.7)", () => {
+describe("hairlineShown", () => {
   it("is drawn exactly while the tube is under HAIRLINE_BELOW_PX across on screen", () => {
     expect(HAIRLINE_PX).toBeLessThan(HAIRLINE_BELOW_PX);
     const r = 0.001;
@@ -178,7 +178,7 @@ describe("hairlineShown (rung F.7)", () => {
 
 import { VIEW_POLE_TILT, standardOffset, triad, triadMarks } from "./camera";
 
-describe("standardOffset (F-4)", () => {
+describe("standardOffset", () => {
   const up: V3 = [0, 0, 1];
   it("puts the camera on the axis's + side, looking along -X, -Y", () => {
     expect(standardOffset(0, up)).toEqual([1, 0, 0]);
@@ -198,7 +198,7 @@ describe("standardOffset (F-4)", () => {
   });
 });
 
-describe("triad (F-5)", () => {
+describe("triad", () => {
   // the camera looking along -Y from +Y with z up: x to the screen's left
   // (the camera's right is -x), z up, y toward the viewer
   const rot = [-1, 0, 0, 0, 0, 1, 0, 1, 0];
@@ -227,12 +227,12 @@ describe("triad (F-5)", () => {
   });
 });
 
-// Rung B.3: the orbit about a pivot the user fixes.  The pivot is
+// The orbit about a pivot the user fixes (1.5.0).  The pivot is
 // projected by three's own camera (lookAt with +y up, as OrbitControls
-// leaves it, and a view offset as U-2's framing sets one) before and
-// after each turn: it may not move by a pixel (the pass line); the
+// leaves it, and a view offset as the home view's framing sets one) before
+// and after each turn: it may not move by a pixel; the
 // rotation is exact, so the bound held is a millionth of one.
-describe("the orbit about a fixed pivot (B.3)", () => {
+describe("the orbit about a fixed pivot", () => {
   const W = 1000;
   const H = 800;
   const shoot = (pos: V3, target: V3, p: V3): [number, number] => {
@@ -297,9 +297,9 @@ describe("the orbit about a fixed pivot (B.3)", () => {
   });
 });
 
-// rung B.3, attempt 3: a double-click on a cord fixes the pivot under the
+// A double-click on a cord fixes the pivot under the
 // pointer at the cord's depth.  Held through three's own Raycaster and
-// projection, perspective and orthographic, each with a view offset (U-2):
+// projection, perspective and orthographic, each with a view offset:
 // the point is on the pixel it was asked for and at the depth asked.
 describe("alongRayToDepth", () => {
   const cameras = (): THREE.Camera[] => {
@@ -341,7 +341,7 @@ describe("alongRayToDepth", () => {
   });
 });
 
-// ---- rung F.2: every zoom path keeps U-8's promise; the grab -----------------
+// ---- every zoom path keeps the bounded zoom's carry-forward; the grab ----
 //
 // These drive Involve's copy of OrbitControls itself (src/vendor/), on a
 // stand-in for the canvas: its pointer and wheel events are handed to the
@@ -413,7 +413,7 @@ function wallPoint(cam: THREE.PerspectiveCamera, x: number, y: number, z: number
 
 const wheel = (el: FakeCanvas, x: number, y: number, deltaY: number): void => el.fire("wheel", { clientX: x, clientY: y, deltaY, deltaMode: 0 });
 
-describe("zoomStep: every zoom path's step (rung F.2, U-8)", () => {
+describe("zoomStep: every zoom path's step", () => {
   it("is OrbitControls' own step within the bounds, and the keys' dolly agrees with it", () => {
     const s = zoomStep(10, 0.95, 0.5, 1000);
     expect(s.radius).toBe(10 * 0.95);
@@ -470,7 +470,7 @@ describe("zoomStep: every zoom path's step (rung F.2, U-8)", () => {
   });
 });
 
-describe("the vendored OrbitControls never stuck at a bound (rung F.2)", () => {
+describe("the vendored OrbitControls never stuck at a bound", () => {
   const MIN = 0.5;
   // the wheel 50 notches in, starting a few notches off the inner bound:
   // the camera moves on every notch, the distance stays on the bound
@@ -487,7 +487,7 @@ describe("the vendored OrbitControls never stuck at a bound (rung F.2)", () => {
         expect(cam.position.distanceTo(ctl.target)).toBeGreaterThanOrEqual(MIN * (1 - 1e-12));
       }
       const least = Math.min(...travel);
-      console.log(`F.2: the wheel at the inner bound${grabbed ? " over a wall" : ""}: least travel a notch ${least.toExponential(3)} (min x 0.05 = ${(MIN * 0.05).toExponential(3)}), the camera at z ${cam.position.z.toFixed(3)} from 0.7`);
+      console.log(`the wheel at the inner bound${grabbed ? " over a wall" : ""}: least travel a notch ${least.toExponential(3)} (min x 0.05 = ${(MIN * 0.05).toExponential(3)}), the camera at z ${cam.position.z.toFixed(3)} from 0.7`);
       // every notch moves the camera forward, at least min (1 - 0.95)
       expect(least).toBeGreaterThan(MIN * 0.05 * (1 - 1e-9));
     });
@@ -499,7 +499,7 @@ describe("the vendored OrbitControls never stuck at a bound (rung F.2)", () => {
     expect(cam.position.z).toBeCloseTo(MIN, 12);
     expect(ctl.target.z).toBe(0);
   });
-  it("the wheel out stops at the outer bound (U-8 bounds it that way)", () => {
+  it("the wheel out stops at the outer bound (the zoom's bounds hold it there)", () => {
     const { cam, ctl, el } = rig([0, 0, 900], [0, 0, 0], MIN, 1000);
     ctl.enableDamping = false;
     for (let k = 0; k < 50; k++) wheel(el, 400, 300, 100);
@@ -544,7 +544,7 @@ describe("the vendored OrbitControls never stuck at a bound (rung F.2)", () => {
   });
 });
 
-describe("the grab: the point grabbed stays under the pointer (rung F.2)", () => {
+describe("the grab: the point grabbed stays under the pointer", () => {
   // after a deep zoom toward the pointer the target sits 0.5 ahead of the
   // camera, and the part the pointer is on (a wall) 50 ahead
   const right = (x: number, y: number, id = 1): Record<string, unknown> => ({ pointerId: id, pointerType: "mouse", button: 2, clientX: x, clientY: y, pageX: x, pageY: y });
@@ -579,7 +579,7 @@ describe("the grab: the point grabbed stays under the pointer (rung F.2)", () =>
       for (let k = 0; k < 2000 && damping; k++) ctl.update();
       const q = toPx(cam, P);
       const off = Math.hypot(q[0] - to[0], q[1] - to[1]);
-      console.log(`F.2: a ${Math.hypot(to[0] - from[0], to[1] - from[1]).toFixed(0)} px pan over a wall 100 target distances away${damping ? " (damped)" : ""}: the grabbed point ${off.toExponential(2)} px off the pointer at the end, ${worst.toExponential(2)} px at worst through it`);
+      console.log(`a ${Math.hypot(to[0] - from[0], to[1] - from[1]).toFixed(0)} px pan over a wall 100 target distances away${damping ? " (damped)" : ""}: the grabbed point ${off.toExponential(2)} px off the pointer at the end, ${worst.toExponential(2)} px at worst through it`);
       expect(off).toBeLessThan(1);
       expect(worst).toBeLessThan(1);
     });
@@ -595,7 +595,7 @@ describe("the grab: the point grabbed stays under the pointer (rung F.2)", () =>
     // a point 100 times the target's distance away moves a hundredth of
     // the pointer's 284 px
     const asked = Math.hypot(220, 180);
-    console.log(`F.2: the same pan without a grab moves the wall's point ${moved.toFixed(2)} px of the pointer's ${asked.toFixed(0)}`);
+    console.log(`the same pan without a grab moves the wall's point ${moved.toFixed(2)} px of the pointer's ${asked.toFixed(0)}`);
     expect(moved / asked).toBeCloseTo(0.5 / 50, 3);
     // and the target, as the original: a pixel is the target distance's
     // pixel, 2 r tan(fov / 2) / H
@@ -611,7 +611,7 @@ describe("the grab: the point grabbed stays under the pointer (rung F.2)", () =>
     for (let k = 0; k < 30; k++) wheel(el, at[0], at[1], -100);
     const q = toPx(cam, P);
     const depth = cam.position.z + 40;
-    console.log(`F.2: 30 notches over a wall 50 ahead: its depth ${depth.toFixed(3)} (50 x 0.95^30 = ${(50 * 0.95 ** 30).toFixed(3)}), its point ${Math.hypot(q[0] - at[0], q[1] - at[1]).toExponential(2)} px off the pointer`);
+    console.log(`30 notches over a wall 50 ahead: its depth ${depth.toFixed(3)} (50 x 0.95^30 = ${(50 * 0.95 ** 30).toFixed(3)}), its point ${Math.hypot(q[0] - at[0], q[1] - at[1]).toExponential(2)} px off the pointer`);
     expect(Math.hypot(q[0] - at[0], q[1] - at[1])).toBeLessThan(1e-6);
     expect(depth).toBeCloseTo(50 * 0.95 ** 30, 6);
     // the target's distance as the wheel always took it: x0.95 a notch
@@ -619,7 +619,7 @@ describe("the grab: the point grabbed stays under the pointer (rung F.2)", () =>
   });
 });
 
-describe("the middle-drag over a surface (rung F.2, attempt 3)", () => {
+describe("the middle-drag over a surface", () => {
   const mid = (x: number, y: number): Record<string, unknown> => ({ pointerId: 1, pointerType: "mouse", button: 1, clientX: x, clientY: y, pageX: x, pageY: y });
   // 30 px up a move: dollyIn by 0.95^0.3 (wheel.ts reads a drag's pixels
   // as a wheel's), the factor each move asks of the distance
@@ -641,7 +641,7 @@ describe("the middle-drag over a surface (rung F.2, attempt 3)", () => {
       expect(ctl.target.distanceTo(t0)).toBeLessThan(1e-12);
     }
     const depth = cam.position.z + 40;
-    console.log(`F.2: a middle-drag of ${moves} moves over a wall 50 ahead: its depth ${depth.toFixed(4)} (50 x ${F.toFixed(4)}^${moves} = ${(50 * F ** moves).toFixed(4)}); without the grab the camera would have closed ${(5 * (1 - F ** moves)).toFixed(4)}`);
+    console.log(`a middle-drag of ${moves} moves over a wall 50 ahead: its depth ${depth.toFixed(4)} (50 x ${F.toFixed(4)}^${moves} = ${(50 * F ** moves).toFixed(4)}); without the grab the camera would have closed ${(5 * (1 - F ** moves)).toFixed(4)}`);
     expect(Math.abs(depth / (50 * F ** moves) - 1)).toBeLessThan(1e-9);
     expect(Math.hypot(cam.position.x, cam.position.y)).toBeLessThan(1e-12);
     // on: past the inner bound the target is carried, the camera never stops

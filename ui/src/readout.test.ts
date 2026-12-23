@@ -122,7 +122,7 @@ describe("readout's words (F-1)", () => {
     expect(fmtNumber(1300.27)).toBe("1300.3");
     expect(fmtNumber(0)).toBe("0");
     expect(fmtNumber(NaN)).toBe("-");
-    // a plain decimal under a thousandth since M.3 (round 5: "-3.785e-4
+    // a plain decimal under a thousandth since 1.2.0 (the walk-through's round 5 saw "-3.785e-4
     // m/s"), four figures; exponent form only under a millionth
     expect(fmtNumber(2e-5)).toBe("0.00002000");
     expect(fmtNumber(-3.785e-4)).toBe("-0.0003785");
@@ -149,9 +149,9 @@ describe("forcesWhy (F-1: why no forces are shown)", () => {
   });
 });
 
-// ---- a cord's and a spring's read-out (rung F.8) -------------------------------
+// ---- a cord's and a spring's read-out (1.7.0) -------------------------------
 
-describe("a cable's read-out (rung F.8)", () => {
+describe("a cable's read-out (1.7.0)", () => {
   it("gives the tension, the most along it, the limit's share and the length with what is wound on drums", () => {
     const r = cableReadout({ name: "hoist", scene: false, tension: 12.5, slack: false, length: { total: 0.75, stored: 0.25 }, limit: 50 });
     expect(r.title).toBe("hoist (cable)");
@@ -166,7 +166,7 @@ describe("a cable's read-out (rung F.8)", () => {
     expect(n.lines[0]).toBe("tension, the most along it: - (not loaded yet)");
     expect(n.lines[1]).toBe("overload limit: 10.0 N");
   });
-  // rung J.7 (1.9.0): a twisted segment is read out with its cord
+  // 1.9.0: a twisted segment is read out with its cord
   it("a cord carrying a twisted segment: its twist in turns, its helix length and its slack or stretch", () => {
     const TAU = 2 * Math.PI;
     const slack = cableReadout({ name: "sleeve", scene: false, tension: 0, slack: true, length: { total: 0.28, stored: 0 }, limit: null, twists: [{ segment: 0, angle: 2.5 * TAU, length: 0.28, rest: 0.3 }] });
@@ -178,7 +178,7 @@ describe("a cable's read-out (rung F.8)", () => {
     const unread = cableReadout({ name: "sleeve", scene: false, tension: null, slack: false, length: null, limit: null, twists: [{ segment: 0, angle: null, length: null, rest: null }] });
     expect(unread.lines[2]).toBe("twisted segment 0: -, length -");
   });
-  // rung K.8 (1.10.0): a sleeve's runners are read out with their cord
+  // 1.10.0: a sleeve's runners are read out with their cord
   it("a sleeve: each runner's place, normal force and friction after its twisted segments", () => {
     const r = cableReadout({ name: "rough", scene: false, tension: 25, slack: false, length: { total: 0.44, stored: 0 }, limit: null, runners: [{ node: 1, z: 0.1, normal: 2.5, friction: -0.75 }, { node: 2, z: null, normal: null, friction: null }] });
     expect(r.lines.slice(2)).toEqual([`runner 1: z ${fmtLength(0.1)}, normal force ${formatNewtons(2.5)}, friction ${formatNewtons(-0.75)}`, "runner 2: z -, normal force -, friction -"]);
@@ -203,7 +203,7 @@ describe("a cable's read-out (rung F.8)", () => {
   });
 });
 
-describe("a spring's read-out (rung F.8)", () => {
+describe("a spring's read-out (1.7.0)", () => {
   const hang = { name: "hang", stiffness: 50, rest_length: 0.08 };
   it("gives the run's force, the length and k", () => {
     const r = springReadout({ ...hang, scene: false, force: 1.5, length: 0.11 });
@@ -227,7 +227,7 @@ describe("a spring's read-out (rung F.8)", () => {
   });
 });
 
-describe("the pinned frame's comparison of a cable or a spring (rung F.8)", () => {
+describe("the pinned frame's comparison of a cable or a spring (1.7.0)", () => {
   it("each value now, pinned and the difference", () => {
     const now = springReadout({ name: "hang", stiffness: 50, rest_length: null, scene: false, force: 2, length: 0.12 });
     const then = springReadout({ name: "hang", stiffness: 50, rest_length: null, scene: false, force: 0.5, length: 0.09 });
@@ -245,11 +245,11 @@ describe("the pinned frame's comparison of a cable or a spring (rung F.8)", () =
   });
 });
 
-// Rung X.7 (1.14.0): a screw is a linear joint with a turn.  Its frame's
+// 1.14.0: a screw is a linear joint with a turn.  Its frame's
 // `angle` is its turn (crates/tendon traj.rs), not its coordinate: its
 // coordinate is its travel along its axis, measured as a slide's (a turn
 // about the axis leaves the axial component of X - X0 as it was).
-describe("a screw read out as a slide (rung X.7)", () => {
+describe("a screw read out as a slide (1.14.0)", () => {
   const nut: JointBody = { name: "Nut", kind: "screw", axis: [0, 0, 1], position: [0, 0, 0.1], quaternion: [0, 0, 0, 1], com: [0.01, 0, 0] };
   it("is a joint, linear, measured along its axis whatever its turn", () => {
     expect(hasJoint("screw")).toBe(true);
@@ -265,8 +265,8 @@ describe("a screw read out as a slide (rung X.7)", () => {
   });
 });
 
-// rung AN.10: every size a symbol is drawn at, named the scene's or the rule's
-describe("sizeWords: the read-out's sizes and whose (rung AN.10)", () => {
+// 2.0.0: every size a symbol is drawn at, named the scene's or the rule's
+describe("sizeWords: the read-out's sizes and whose (2.0.0)", () => {
   it("a size the scene gives is the scene's, one it leaves out the rule's", async () => {
     const { sizeOr, sizeWords, fromWords } = await import("./readout");
     expect(sizeOr(0.08, 0.5)).toEqual({ value: 0.08, from: "scene" });

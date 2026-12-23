@@ -1,6 +1,5 @@
-// Rung M.6's third fix round, after the stranger's walk 3 (1.2.0's
-// record, "M.6, walk 3" and "M.6, fix round 3"): the pure parts of its
-// viewer fixes, with the runs and the words the walk saw.
+// The pure parts of the viewer's fixes after a stranger's third walk
+// through it (1.2.0), with the runs and the words the walk saw.
 import { describe, expect, it } from "vitest";
 import type { RunListing } from "./api";
 import { markGroups, markTitle, nextOfMark } from "./events";
@@ -9,7 +8,7 @@ import { settingFields, settingName } from "./settings";
 import { buildTree, leafMeta, leafTitle, locate } from "./tree";
 import { STANDARD_UNITS, clockTime, playheadTime } from "./units";
 
-describe("a scene the server refuses is greyed and called a scene (finding 2)", () => {
+describe("a scene the server refuses is greyed and called a scene", () => {
   // the server's listing of the stranger's typo3.json (crates/viewer/tests/listing.rs)
   const refused: RunListing = {
     id: "0/typo3.json",
@@ -47,7 +46,7 @@ describe("a scene the server refuses is greyed and called a scene (finding 2)", 
   });
 });
 
-describe("events at one time share one mark that chooses each in turn (finding 3)", () => {
+describe("events at one time share one mark that chooses each in turn", () => {
   // the shipped faults run's events.csv: two at 0 ms, two at 50 ms
   const faults = [0, 0, 0.01, 0.05, 0.05, 0.14];
   it("groups them by their time, in the file's order", () => {
@@ -71,7 +70,7 @@ describe("events at one time share one mark that chooses each in turn (finding 3
   });
 });
 
-describe("every time is written as the clock writes it (finding 5)", () => {
+describe("every time is written as the clock writes it", () => {
   const u = { ...STANDARD_UNITS };
   it("the walk's own scene: 70 ms, as the clock, not 70.0 ms", () => {
     // mine/scene.json: 0.5 s at 400 frames a second
@@ -86,7 +85,7 @@ describe("every time is written as the clock writes it (finding 5)", () => {
   });
 });
 
-describe("no two comboboxes share a name (finding 12)", () => {
+describe("no two comboboxes share a name", () => {
   const fields = settingFields(["real time (1x)"], ["50,000 faces (full)"]);
   it("a control a run opens with says so", () => {
     const speed = fields.find((f) => f.id === "speed")!;

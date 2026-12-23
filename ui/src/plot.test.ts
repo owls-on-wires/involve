@@ -88,9 +88,9 @@ describe("the strip (F-2)", () => {
   });
 });
 
-// ---- a spring's force and length (rung F.6, 1.7.0) ----------------------------
+// ---- a spring's force and length (1.7.0) ----------------------------
 
-describe("a spring's force and length (F.6)", () => {
+describe("a spring's force and length (1.7.0)", () => {
   const springs = { names: ["hang", "side"] };
   // the springs a frame: hang's force rises 0.5 N a frame, its length 0.1 m + 2 mm a frame
   const sf = (k: number): PlotFrame => ({ ...frames[k]!, springs: { force: [0.5 * k, -1], length: [0.1 + 0.002 * k, 0.05] } });
@@ -143,9 +143,9 @@ describe("a spring's force and length (F.6)", () => {
   });
 });
 
-// ---- a spring's travel across its length's strip (F.6, the owner's ruling on attempt 1)
+// ---- a spring's travel limits across its length's strip, as a cord's overload limit (1.7.0)
 
-describe("the ratings drawn across the strip (F.6)", () => {
+describe("the ratings drawn across the strip (1.7.0)", () => {
   const meta = { names: ["hang", "side"] };
   // the scene's springs in another order than the file's: matched by name
   const info = [

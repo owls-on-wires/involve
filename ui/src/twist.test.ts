@@ -1,4 +1,4 @@
-// The twisted segment as drawn (rung J.6, 1.9.0; twist.ts): the rings, the
+// The twisted segment as drawn (1.9.0; twist.ts): the rings, the
 // fibre helices and the folds, derived from the ladder's stroke scene's own
 // numbers (tests/cases/twist_stroke/scene.json, read here, not copied),
 // and the colour rules.
@@ -231,7 +231,7 @@ describe("the folds (foldPlan)", () => {
     }
   });
 
-  it("over the stroke's slack window the folds fill the segment's own span, the drawn wall longer than it by the slack (rung K.8: 1.9.0's gathering at the ring's end removed)", () => {
+  it("over the stroke's slack window the folds fill the segment's own span, the drawn wall longer than it by the slack (1.10.0: 1.9.0's gathering at the ring's end removed)", () => {
     // the window: where the helix sqrt(S^2 + (r theta)^2) is under L0
     let seen = 0;
     for (let k = 0; k <= 100; k++) {
@@ -323,7 +323,7 @@ describe("the colours", () => {
       expect(stretchWords(info, sleeveColour(info, mid, "tension", false, p))).toMatch(/the viewer's/);
     });
 
-    it(`${theme}: a colour the cord's row was given for the session (rung AH.7) over the stretch's, the scene's and the route's`, () => {
+    it(`${theme}: a colour the cord's row was given for the session (1.23.0) over the stretch's, the scene's and the route's`, () => {
       const hex = "#13a5c7";
       const want = { colour: hex, source: "session", fraction: null, slack: false };
       // loaded, slack, a scene alone, by the scene with a colour of its own
@@ -392,7 +392,7 @@ describe("ui/README.md's words for the twisted tube", () => {
     expect(FOLD_WAVELENGTH_RADII, "the README says a fold is about the sleeve's radius long").toBe(1);
     expect(text).toContain("round ridges of the wall about the sleeve's radius long, as many as fit the span");
   });
-  // rung J.7: the peer surfaces' words held to the code that makes them
+  // 1.9.0: the peer surfaces' words held to the code that makes them
   it("names the cage, the plot's quantities and the event as the code has them", () => {
     expect(text).toContain(`rings at both ends and between, ${WORDS[MARK_CAGE_LINES]!.toLowerCase()} lines along it`);
     expect(MARK_CAGE_RINGS, "the README's rings: both ends and one between").toBe(3);
@@ -411,7 +411,7 @@ describe("ui/README.md's words for the twisted tube", () => {
     expect(text).toContain("The fibres are white or black, whichever stands further from the tube as it is lit.");
     expect([FIBRE_LIGHT, FIBRE_DARK]).toEqual(["#ffffff", "#000000"]);
   });
-  it("states that the folds' shape is a drawing, their span and slack the run's, and no longer gathers them (rung K.8)", () => {
+  it("states that the folds' shape is a drawing, their span and slack the run's, and no longer gathers them (1.10.0)", () => {
     expect(text).toContain("**Each segment's slack is drawn in its own span.**");
     expect(text).toContain("**the folds' shape is a drawing**");
     // 1.9.0's convention, gone from the words as from the code (foldPlan's
@@ -421,7 +421,7 @@ describe("ui/README.md's words for the twisted tube", () => {
   });
 });
 
-// Rung J.7 (1.9.0): the legend says the tube's stretch scale beside the
+// 1.9.0: the legend says the tube's stretch scale beside the
 // cables' tension, the colours the view draws (sleeveColour) at its ends.
 describe("the legend's stretch scale (stretchLegend)", () => {
   for (const [name, p] of Object.entries(PALETTES)) {
@@ -449,7 +449,7 @@ describe("the legend's stretch scale (stretchLegend)", () => {
   });
 });
 
-// Rung J.7: a marked tube's cage (the selection's, the event's), lines
+// 1.9.0: a marked tube's cage (the selection's, the event's), lines
 // round the wall as a selected body's box is.
 describe("a marked tube's cage (markCage, twistMarkOn)", () => {
   const a = at(0.5);

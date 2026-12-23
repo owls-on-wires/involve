@@ -1,11 +1,13 @@
-// symbols.ts (rung AN.8, 2.0.0's item 4): what the viewer draws by
+// symbols.ts (2.0.0): what the viewer draws by
 // default, the scene's `draw` and the View's symbols switches.
 //
 // - docs/viewer.md's "What the scene controls" table is SYMBOL_ROWS, row
 //   by row, cell by cell, in order (the page is ui/README.md's "Using the
 //   viewer" section copied, held to it by crates/involve/tests/docs.rs);
 // - the rule: a switch over the scene, the scene's `draw` over the
-//   default, a "meshless" part drawn only off a part (decision 11);
+//   default, a "meshless" part drawn only off a part (a body with no mesh
+//   or shape keeps every rule-drawn symbol, so box-and-cord scenes stay
+//   legible);
 // - the server's own answer (ui/src/fixtures/draws.json, written by
 //   crates/viewer/tests/draws.rs) decodes to each entry's `draw`.
 import * as fs from "node:fs";
@@ -37,7 +39,7 @@ function table(page: string, heading: string): string[][] {
 
 /** A row as the page writes it, from the module. */
 function written(r: (typeof SYMBOL_ROWS)[number]): string[] {
-  // rung AN.11: a row with no switch (a body, a drive) says "none"
+  // 2.0.0: a row with no switch (a body, a drive) says "none"
   const label = r.kind === null ? "none" : (SYMBOL_KINDS.find((k) => k.kind === r.kind)?.label ?? "?");
   const changed = r.changedBy ?? ["draw"];
   return [
@@ -66,7 +68,7 @@ describe("docs/viewer.md's What the scene controls is the module", () => {
     const kinds = new Set(SYMBOL_ROWS.map((r) => r.kind).filter((k) => k !== null));
     expect(SYMBOL_KINDS.map((k) => k.kind).sort()).toEqual([...kinds].sort());
     // each row's list has a `draw` row in its section of the format's page (a row with no
-    // switch, a body's or a drive's, none: rung AN.11)
+    // switch, a body's or a drive's, none: 2.0.0)
     const format = fs.readFileSync(path.join(REPO, "docs", "scene-format.md"), "utf8");
     const sections = format.split("\n## ");
     for (const r of SYMBOL_ROWS) {
@@ -80,7 +82,7 @@ describe("docs/viewer.md's What the scene controls is the module", () => {
   });
 });
 
-// Rung AN.11 (the pass line's "the viewer.md table is complete"): every
+// 2.0.0: docs/viewer.md's table is complete: every
 // element kind the format has, each top-level list of objects in the schema
 // (`docs/scene.schema.json`, written from the format's table), is a row's
 // list or the list its row names a part of (`cords[].nodes[]`).  Two lists

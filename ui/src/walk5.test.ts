@@ -1,7 +1,7 @@
-// The closing walk-through's round 5 (rung N.7, 1.1.0): the pure parts
-// of its fixes.  Must-fix: a flag and an angle in an event's words (item
-// 1), a marked body's edges kept seen (item 3; item 2, the Bodies panel at
-// 360 px, is CSS and held in walk5.spec.ts).  Of the may-stand items: the
+// The closing walk-through's round 5 (1.1.0): the pure parts
+// of its fixes.  Must-fix: a flag and an angle in an event's words, a
+// marked body's edges kept seen (the other, the Bodies panel at 360 px, is
+// CSS and held in walk5.spec.ts).  Of the may-stand items: the
 // time's decimals from the frame step, the speed at rest, the track's
 // ends, the events' line held, the "more below" cue.  The numbers are the
 // ones the walk-through saw.
@@ -24,8 +24,8 @@ afterEach(() => setUnits(STANDARD_UNITS));
 const UNWRAP = { kind: "route_unwrap", where: "unwrap/Post", values: { node: 1, wrap_deg: -0.194301, inside: "False" } };
 const FOLD = { kind: "route_fold", where: "fold/Plate", values: { node: 1, in_deg: 0, out_deg: 90 } };
 
-describe("an event's flag and angles in words (item 1)", () => {
-  it("no Python boolean: the unwrap reads what `inside` means", () => {
+describe("an event's flag and angles in words", () => {
+  it("no bare True or False: the unwrap reads what `inside` means", () => {
     expect(eventValues(UNWRAP.values)).toBe("node 1, wrap -0.194 deg, no neighbouring point inside the circle");
     expect(eventLine("140 ms", UNWRAP)).toBe("140 ms  route_unwrap  unwrap/Post: node 1, wrap -0.194 deg, no neighbouring point inside the circle");
     expect(eventLine("140 ms", UNWRAP)).not.toMatch(/False|True/);
@@ -50,7 +50,7 @@ describe("an event's flag and angles in words (item 1)", () => {
   });
 });
 
-describe("a marked body's edges (item 3)", () => {
+describe("a marked body's edges", () => {
   // the relay's Frame at frame 130, 1400 x 900, as drawn (both themes
   // light it alike): 79, 82, 87; hovered, 101, 103, 107 (the walk-through's
   // and walk5.spec's screenshots)
@@ -86,7 +86,7 @@ describe("a marked body's edges (item 3)", () => {
       for (const c of [p.ramp[0]!, p.ramp[p.ramp.length - 1]!, p.slack, p.stored]) expect(deltaE(p.markedEdges, c)).toBeGreaterThan(10);
     }
   });
-  // rung F.9: a scene may colour a body anything (drawn as given, question
+  // 1.7.0: a scene may colour a body anything (drawn as given, question
   // 5 ruled (a)), so the marked edges are measured over a generated spread
   // of colours, each lit across the view's range (theme.ts litFactors),
   // as well as over the palettes' colours the spread holds
@@ -104,10 +104,11 @@ describe("a marked body's edges (item 3)", () => {
       for (const c of spread) {
         const edges = bodyMarks(p, { colour: c, source: kinds.includes(c) ? "kind" : "scene" }).edges;
         if (edges !== p.markedEdges) moved++;
-        // a fallback is a candidate (the ruling on attempt 3's question 4)
-        // where neither white nor black held: counted by candidate, and
-        // lost if it is not one, does not stand off the body lit at its
-        // middle and the background, or does not hold the edges below
+        // a fallback is a candidate (the first of a fixed list to stand off
+        // the drawn colour and the background, 1.7.0) where neither white
+        // nor black held: counted by candidate, and lost if it is not one,
+        // does not stand off the body lit at its middle and the background,
+        // or does not hold the edges below
         const m = markedEdgesMark(p, c);
         if (m.chosen === "fallback") {
           fallbacks[m.colour] = (fallbacks[m.colour] ?? 0) + 1;

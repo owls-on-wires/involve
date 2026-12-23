@@ -1,7 +1,7 @@
-// The closing walk-through's round 3 (rung N.7, 1.1.0): the pure parts
-// of its fixes - the plot made again in new units (item 1), the detail
-// menu's levels (item 2), the file tree's scroll that leaves the Tab
-// order alone (item 3), and the error page's hint for a 400 (item 4).
+// The closing walk-through's round 3 (1.1.0): the pure parts
+// of its fixes - the plot made again in new units, the detail menu's
+// levels, the file tree's scroll that leaves the Tab order alone, and the
+// error page's hint for a 400.
 // The numbers in the tests are the ones the walk-through saw.
 import { afterEach, describe, expect, it } from "vitest";
 import { STANDARD_UNITS, setUnits, units } from "./units";
@@ -17,7 +17,7 @@ const bodies: JointBody[] = [
   { name: "Car", kind: "slide", axis: [0, 0, 1], position: [0, 0, 0], quaternion: [0, 0, 0, 1], com: [0, 0, 0] },
 ];
 
-describe("the plot in the units now in force (item 1)", () => {
+describe("the plot in the units now in force", () => {
   // the counterweight's car: 60 mm up to 80 mm down
   const zs = [0, 0.06, -0.08];
   const frame = (k: number): PlotFrame | undefined => ({ X: [0, 0, 0, 0, 0, zs[k]!], angle: [0, 0], cables: [] });
@@ -69,7 +69,7 @@ describe("the plot in the units now in force (item 1)", () => {
   });
 });
 
-describe("the detail menu offers only levels that differ (item 2)", () => {
+describe("the detail menu offers only levels that differ", () => {
   // the meshes' faces as the server lists them, its display level 50,000
   const relay = [4372, 12, 12, 276, 1092];
   const tackle = [5104, 1548, 1416, 3052, 1416];
@@ -81,7 +81,7 @@ describe("the detail menu offers only levels that differ (item 2)", () => {
     expect(offeredLevels(r)).toEqual([0]);
     const t = levelFaces(tackle, 50000, F);
     expect(t).toEqual([12536, 12536, 12432]);
-    // rung M.3 (walk 6): 12,432 is 0.8 % under full, near-alike, not offered
+    // 1.2.0 (walk 6): 12,432 is 0.8 % under full, near-alike, not offered
     // (it was [0, 2] until then)
     expect(offeredLevels(t)).toEqual([0]);
     expect(offeredLevels([10000, 9001, 9000])).toEqual([0, 2]);
@@ -99,7 +99,7 @@ describe("the detail menu offers only levels that differ (item 2)", () => {
     const r = levelFaces(relay, 50000, F);
     expect([0, 1, 2].map((l) => shownLevel(r, l))).toEqual([0, 0, 0]);
     const t = levelFaces(tackle, 50000, F);
-    // near-alike (rung M.3): drawn and shown as full ([0, 0, 2] until then)
+    // near-alike (1.2.0): drawn and shown as full ([0, 0, 2] until then)
     expect([0, 1, 2].map((l) => shownLevel(t, l))).toEqual([0, 0, 0]);
     expect([0, 1, 2].map((l) => shownLevel([10000, 9001, 9000], l))).toEqual([0, 0, 2]);
     const b = levelFaces(big, 50000, F);
@@ -118,7 +118,7 @@ describe("the detail menu offers only levels that differ (item 2)", () => {
   });
 });
 
-describe("the tree scrolls to the open run by the least movement (item 3)", () => {
+describe("the tree scrolls to the open run by the least movement", () => {
   // a box from 100 to 400 on the page, scrolled 50; rows 22 px
   it("leaves an item in view where it is", () => {
     expect(nearestScroll(50, 100, 300, 150, 22)).toBe(50);
@@ -135,7 +135,7 @@ describe("the tree scrolls to the open run by the least movement (item 3)", () =
   });
 });
 
-describe("the error page's hint for a 400 (item 4)", () => {
+describe("the error page's hint for a 400", () => {
   it("says a malformed id is one, not a request past the limits", () => {
     const h = errorHint(400, "400 bad run id 'nope/x.isim'");
     expect(h).not.toMatch(/limits/);

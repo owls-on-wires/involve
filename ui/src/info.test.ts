@@ -5,7 +5,7 @@ import { couplingTip, couplingsOf } from "./coupling";
 import { forceTip, forcesOf } from "./forcelaw";
 import { bodiesLine, brandText, cablesLine, couplingsLine, forcesLine, pinsLine, stopsLine, loadsLine, detailLabel, emptyRootText, meshFailure, meshProgress, peakTensionLine, springsLine, widthNote } from "./info";
 
-describe("the info panel's lines (B-9)", () => {
+describe("the info panel's lines", () => {
   it("counts what is shown, not what is hidden", () => {
     expect(bodiesLine(5, 5, 7922, 0)).toBe("Bodies: 5 (7,922 faces drawn)");
     expect(bodiesLine(5, 0, 0, 0)).toBe("Bodies: 5 (0 of 5 shown, 0 faces drawn)");
@@ -13,7 +13,7 @@ describe("the info panel's lines (B-9)", () => {
     expect(cablesLine(3, 3, 15)).toBe("Cables: 3 (15 points drawn)");
     expect(cablesLine(3, 0, 0)).toBe("Cables: 3 (0 of 3 shown)");
   });
-  // rung F.5 (1.7.0): the springs counted as the cables are, the shown
+  // 1.7.0: the springs counted as the cables are, the shown
   // ones only when some are hidden; no line for a run without a spring
   it("counts the springs shown, as the cables", () => {
     expect(springsLine(2, 2)).toBe("Springs: 2");
@@ -21,13 +21,13 @@ describe("the info panel's lines (B-9)", () => {
     expect(springsLine(2, 0)).toBe("Springs: 2 (0 of 2 shown)");
     expect(springsLine(0, 0)).toBe("");
   });
-  // rung W.7 (1.13.0): the pins and slots counted as the springs, their peer
+  // 1.13.0: the pins and slots counted as the springs, their peer
   it("counts the pins and slots shown, as the springs", () => {
     expect(pinsLine(2, 2)).toBe("Pins: 2");
     expect(pinsLine(2, 1)).toBe("Pins: 2 (1 of 2 shown)");
     expect(pinsLine(0, 0)).toBe("");
   });
-  // rung U.7 (1.12.0): the couplings counted as the springs, their peer
+  // 1.12.0: the couplings counted as the springs, their peer
   it("counts the couplings shown, as the springs", () => {
     expect(couplingsLine(2, 2)).toBe("Couplings: 2");
     expect(couplingsLine(2, 1)).toBe("Couplings: 2 (1 of 2 shown)");
@@ -35,7 +35,7 @@ describe("the info panel's lines (B-9)", () => {
     expect(couplingsLine(0, 0)).toBe("");
   });
 
-  // rung F.7: every cable and spring at its true size; the card says so
+  // 1.7.0: every cable and spring at its true size; the card says so
   // when the width control draws them wider
   it("says when the width control draws the cables and the springs' wire wider than they are", () => {
     expect(cablesLine(3, 3, 15, 1)).toBe("Cables: 3 (15 points drawn)");
@@ -49,7 +49,7 @@ describe("the info panel's lines (B-9)", () => {
   });
 });
 
-describe("the mesh words (U-10, U-11, B-8)", () => {
+describe("the mesh words", () => {
   it("names a level short enough for its menu", () => {
     expect(detailLabel(50000, true)).toBe("50,000 faces (full)");
     expect(detailLabel(5000, false)).toBe("5,000 faces");
@@ -66,7 +66,7 @@ describe("the mesh words (U-10, U-11, B-8)", () => {
   });
 });
 
-describe("the empty root (U-12)", () => {
+describe("the empty root", () => {
   it("names the roots and says what to put there", () => {
     const t = emptyRootText(["/data/runs"]);
     expect(t).toContain("/data/runs");
@@ -78,11 +78,11 @@ describe("the empty root (U-12)", () => {
 
 import { bodyTip, gridText } from "./info";
 
-describe("bodyTip and gridText (F-3, F-5)", () => {
+describe("bodyTip and gridText", () => {
   it("names a body and its kind, and says when it has no mesh", () => {
     expect(bodyTip("LoadB", "slide", true)).toEqual({ name: "LoadB", detail: "slide" });
     expect(bodyTip("Post", "fixed", false).detail).toBe("fixed (no mesh: drawn from the scene)");
-    // rung AH.9: a body drawn as its shape says so, in the words given
+    // 1.23.0: a body drawn as its shape says so, in the words given
     expect(bodyTip("Car", "slide", false, "no mesh: drawn as its shape, a box 30.00 x 30.00 x 80.00 mm").detail).toBe("slide (no mesh: drawn as its shape, a box 30.00 x 30.00 x 80.00 mm)");
   });
   it("gives the grid's square in mm", () => {
@@ -93,7 +93,7 @@ describe("bodyTip and gridText (F-3, F-5)", () => {
   });
 });
 
-// rung N.7: the title's version is the server's, never the app's own
+// 1.1.0: the title's version is the server's, never the app's own
 describe("brandText", () => {
   it("names the version and the commit; says when the server did not", () => {
     expect(brandText("1.1.0", "abc123def456")).toEqual({ version: "1.1.0", title: "Involve 1.1.0, commit abc123def456" });
@@ -102,11 +102,11 @@ describe("brandText", () => {
   });
 });
 
-// Rung U.7 (1.12.0): a coupling under the pointer is named with its ratio,
+// 1.12.0: a coupling under the pointer is named with its ratio,
 // what it carries at the frame shown and its band state (coupling.ts
 // couplingTip; main.ts writes it into the tooltip, the e2e coupling.spec
 // reads it there).  The ladder's backlash pair, as the server answers it.
-describe("a coupling's tooltip (rung U.7)", () => {
+describe("a coupling's tooltip", () => {
   const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "coupling_backlash", "scene.json"), "utf8"));
   const c0 = scene.couplings[0];
   const [c] = couplingsOf({ couplings: [{ ...c0, body_a_index: 2, body_b_index: 3, joint_a: "hinge", joint_b: "hinge", pitch_a: null, pitch_b: null }] });
@@ -123,23 +123,23 @@ describe("a coupling's tooltip (rung U.7)", () => {
   });
 });
 
-// Rung AD.7 (1.20.0): a force law, the spring's peer, counted on the card
+// 1.20.0: a force law, the spring's peer, counted on the card
 // as the springs are and named under the pointer with its kind's law, its
 // ends, its state, force and length at the frame shown (forcelaw.ts
 // forceTip, main.ts writing it under the pointer).  The ladder's three force
 // laws, read from tests/cases; the numbers each case's frame shows.
-describe("a force law counted and hovered (rung AD.7)", () => {
+describe("a force law counted and hovered", () => {
   it("counts the force laws shown, as the springs", () => {
     expect(forcesLine(3, 3)).toBe("Force laws: 3");
     expect(forcesLine(3, 1)).toBe("Force laws: 3 (1 of 3 shown)");
     expect(forcesLine(0, 0)).toBe("");
   });
-  // rung AH.1: the stops counted as the contacts
+  // 1.23.0: the stops counted as the contacts
   it("counts the stops shown, as the contacts", () => {
     expect(stopsLine(2, 2)).toBe("Stops: 2");
     expect(stopsLine(2, 1)).toBe("Stops: 2 (1 of 2 shown)");
     expect(stopsLine(0, 0)).toBe("");
-    // rung AN.11: the loads counted as their peer the stops are
+    // 2.0.0: the loads counted as their peer the stops are
     expect(loadsLine(2, 2)).toBe("Loads: 2");
     expect(loadsLine(2, 1)).toBe("Loads: 2 (1 of 2 shown)");
     expect(loadsLine(0, 0)).toBe("");
@@ -171,7 +171,7 @@ describe("a force law counted and hovered (rung AD.7)", () => {
   });
 });
 
-// rung AN.4 (2.0.0's item 3): a scene may have no cord
+// 2.0.0: a scene may have no cord
 describe("the peak tension line", () => {
   const n = (v: number): string => `${v} N`;
   it("states the run's peak, or none for a scene alone, where there is a cord", () => {

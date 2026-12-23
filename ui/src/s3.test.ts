@@ -1,4 +1,4 @@
-// Rung S.3 of 1.3.0 (item 6): the motor monitors, `motor_stall` and
+// 1.3.0: the motor monitors, `motor_stall` and
 // `motor_current` (crates/monitors' motor.rs), in words.  Their `limit` is
 // a current, so their values are in the event kind's units (amperes,
 // newton metres, radians a second, seconds), not the overload's newtons.
@@ -8,11 +8,11 @@ import { STANDARD_UNITS, setUnits } from "./units";
 
 afterEach(() => setUnits(STANDARD_UNITS));
 
-// S.3's probe stall.json's events.csv (not kept) (a motor's arm held by a cord)
+// the events.csv of a probe scene run in 1.3.0, stall.json (not kept): a motor's arm held by a cord
 const CURRENT = { kind: "motor_current", where: "Arm", values: { current: 1.59572, limit: 1.5, torque: 0.393612, duty: 1, speed: 2.12777 } };
 const STALL = { kind: "motor_stall", where: "Arm", values: { speed: 0.0297941, threshold: 0.5, noload: 10, duty: 1, since: 0.18, window: 0.05, torque: 0.50149, current: 2.00566 } };
 
-describe("the motor monitors' events in words (rung S.3)", () => {
+describe("the motor monitors' events in words (1.3.0)", () => {
   it("a current over its limit reads in amperes, not newtons", () => {
     const line = eventLine("110.000 ms", CURRENT);
     expect(line.startsWith("110.000 ms  motor_current  Arm: current ")).toBe(true);

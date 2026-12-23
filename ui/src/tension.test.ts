@@ -45,7 +45,7 @@ describe("TensionScale", () => {
     }
   });
 
-  it("labels its ticks from 0 to the peak (rung M.3: the low end read the slack threshold)", () => {
+  it("labels its ticks from 0 to the peak (1.2.0: the low end read the slack threshold)", () => {
     const t = s.ticks(5);
     expect(t.length).toBe(5);
     expect(t[0]!.value).toBe(0);
@@ -84,8 +84,8 @@ describe("hasLoad", () => {
   });
 });
 
-// Rung B.2 of 1.5.0: a cable drawn at one colour a frame (the owner,
-// IDEAS.md: "a cable one colour and diameter along its length").
+// 1.5.0: a cable drawn at one colour a frame, one colour and one
+// diameter along its length.
 describe("cableLook", () => {
   const s = new TensionScale(2.0);
   const SPAN = 0;
@@ -130,7 +130,7 @@ describe("cableLook", () => {
   });
 });
 
-// rung AN.4 (2.0.0's item 3): a scene may have no cord, and the cord
+// 2.0.0: a scene may have no cord, and the cord
 // legend of its run or of the scene alone is then empty, not an error
 describe("legendMode", () => {
   it("shows nothing for a run or a scene with no cord, whatever the colouring or the peak", () => {

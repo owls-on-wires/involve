@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { BIG_STEP, CAMERA_SCHEMES, DOUBLE_MS, DoubleClick, DOUBLE_PX, TOUCH_BINDINGS, bindingsText, cameraKey, dragAction, isDouble, keyOwner, mouseButtons, pageStep, timelineKey, touchText, wrapFocus, type MouseScheme } from "./keys";
 
-// B-2 and U-5: the timeline took the keys of a focused slider, checkbox or
-// button.
-describe("keyOwner (B-2, U-5)", () => {
+// The timeline took the keys of a focused slider, checkbox or button.
+describe("keyOwner", () => {
   it("gives a slider its arrows, Home, End and pages", () => {
     for (const k of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"])
       expect(keyOwner({ tag: "INPUT", type: "range" }, k)).toBe("control");
@@ -53,7 +52,7 @@ describe("timelineKey and cameraKey", () => {
   });
 });
 
-// The closing walk-through, round 2, item 3: the timeline's track took no
+// A walk-through of the viewer found the timeline's track took no
 // focus; now it is a slider in the Tab order, with a slider's keys.
 describe("the track as a slider", () => {
   it("is the timeline's: a div takes the keys as the page does", () => {
@@ -98,8 +97,8 @@ describe("wrapFocus", () => {
   });
 });
 
-// Rung B.3: the mouse's two schemes and the double-click, from one table.
-describe("the mouse's schemes (B.3)", () => {
+// 1.5.0: the mouse's two schemes and the double-click, from one table.
+describe("the mouse's schemes", () => {
   const schemes = Object.keys(CAMERA_SCHEMES) as MouseScheme[];
   it("offers Involve's (1.4.1's bindings) and Fusion 360's", () => {
     expect(schemes).toEqual(["involve", "fusion"]);
@@ -157,7 +156,7 @@ describe("the mouse's schemes (B.3)", () => {
     expect(isDouble(a, { x: 100 + DOUBLE_PX + 1, y: 100, t: 1100 })).toBe(false);
     expect(isDouble(a, { x: 100, y: 100, t: 999 })).toBe(false);
   });
-  it("takes no drag between two clicks for a double-click (attempt 1's note 7)", () => {
+  it("takes no drag between two clicks for a double-click", () => {
     const d = new DoubleClick();
     expect(d.click(100, 100, 1000)).toBe(false);
     expect(d.click(102, 101, 1200)).toBe(true);

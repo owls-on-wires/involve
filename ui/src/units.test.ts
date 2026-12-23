@@ -75,7 +75,7 @@ describe("a unit or digits chosen", () => {
   });
 });
 
-describe("rung M.3: small numbers and the clock", () => {
+describe("1.2.0: small numbers and the clock", () => {
   it("writes a number under a thousandth as a plain decimal of four figures", () => {
     expect(fmtNumber(-3.785e-4)).toBe("-0.0003785");
     expect(fmtNumber(9.99996e-4)).toBe("0.001000");

@@ -4,9 +4,9 @@ import { GRID_CELLS, gridPlan, isRound, roundCell } from "./grid";
 const MM = 1e-3;
 const IN = 0.0254;
 
-describe("the grid's squares in round numbers (M.2)", () => {
+describe("the grid's squares in round numbers", () => {
   it("rounds to 1, 2 or 5 times a power of ten in the unit, nearest on a log scale", () => {
-    expect(roundCell(0.0237, MM)).toBeCloseTo(0.02, 12); // F-5's 23.7 mm square
+    expect(roundCell(0.0237, MM)).toBeCloseTo(0.02, 12); // a 23.7 mm square
     expect(roundCell(0.00481, MM)).toBeCloseTo(0.005, 12);
     // the boundary between 2 and 5 is sqrt(10) = 3.162 on a log scale
     expect(roundCell(0.0031, MM)).toBeCloseTo(0.002, 12);

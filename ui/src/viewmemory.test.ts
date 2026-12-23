@@ -1,7 +1,6 @@
-// The springs kept hidden across a reload (rung F.5, 1.7.0: the owner's
-// ruling on attempt 1's defect 3, the peer rule - a hidden spring is
-// remembered as a hidden cable is).  The rest of the memory's reading is
-// held by view.test.ts (rung M.2).
+// The springs kept hidden across a reload (1.7.0, by the peer rule: a
+// hidden spring is remembered as a hidden cable is).  The rest of the memory's reading is
+// held by view.test.ts (1.2.0).
 
 import { describe, expect, it } from "vitest";
 import { MEMORY_NAMES, fadedOf, opacityOf, readMemory, writeMemory, type ViewMemory } from "./viewmemory";
@@ -29,9 +28,9 @@ describe("the springs hidden, kept across a reload", () => {
   });
 });
 
-// Rung L.3 (1.8.0, the owner's ruling 5 (a)): a body's opacity kept across
+// 1.8.0: a body's opacity kept across
 // a reload, by name, only where it is below 1.
-describe("the bodies' opacity, kept across a reload (rung L.3)", () => {
+describe("the bodies' opacity, kept across a reload (1.8.0)", () => {
   it("is written only for the bodies below 1, and left out when none is", () => {
     expect(fadedOf([{ name: "Frame", opacity: 0.35 }, { name: "Drum", opacity: 1 }, { name: "Hook", opacity: 0 }])).toEqual({ Frame: 0.35, Hook: 0 });
     expect(fadedOf([{ name: "Frame", opacity: 1 }])).toBeUndefined();
@@ -62,9 +61,9 @@ describe("the bodies' opacity, kept across a reload (rung L.3)", () => {
   });
 });
 
-// Rung U.7 (1.12.0): the couplings kept hidden as the springs are, the
+// 1.12.0: the couplings kept hidden as the springs are, the
 // field written only where one is hidden.
-describe("the couplings hidden, kept across a reload (rung U.7)", () => {
+describe("the couplings hidden, kept across a reload (1.12.0)", () => {
   it("reads back the couplings it wrote hidden; a memory with none is the bytes it was", () => {
     const k: ViewMemory = { ...m, hiddenCouplings: ["mesh"] };
     expect(readMemory(writeMemory(k), run)).toEqual(k);
@@ -73,9 +72,9 @@ describe("the couplings hidden, kept across a reload (rung U.7)", () => {
   });
 });
 
-// Rung W.7 (1.13.0): the pins and slots kept hidden as the couplings are,
+// 1.13.0: the pins and slots kept hidden as the couplings are,
 // the field written only where one is hidden.
-describe("the pins hidden, kept across a reload (rung W.7)", () => {
+describe("the pins hidden, kept across a reload (1.13.0)", () => {
   it("reads back the pins it wrote hidden; a memory with none is the bytes it was", () => {
     const k: ViewMemory = { ...m, hiddenPins: ["coupler_rocker"] };
     expect(readMemory(writeMemory(k), run)).toEqual(k);
@@ -85,17 +84,17 @@ describe("the pins hidden, kept across a reload (rung W.7)", () => {
   });
 });
 
-// Rung AH.1 (1.23.0): the stops kept hidden as the contacts are, their
+// 1.23.0: the stops kept hidden as the contacts are, their
 // peer, the field written only where one is hidden, so a memory written
 // before 1.23.0 reads as it did.
-describe("the stops hidden, kept across a reload (rung AH.1)", () => {
+describe("the stops hidden, kept across a reload (1.23.0)", () => {
   it("reads back the stops it wrote hidden; a memory with none is the bytes it was", () => {
     const k: ViewMemory = { ...m, hiddenStops: ["Cabinet.end|Drawer.front"] };
     expect(readMemory(writeMemory(k), run)).toEqual(k);
     expect(writeMemory(m)).not.toContain("hiddenStops");
     expect(readMemory(writeMemory(m), run)!.hiddenStops).toBeUndefined();
     for (const bad of [[1], "x", null, new Array(MEMORY_NAMES + 1).fill("s")]) expect(readMemory(JSON.stringify({ ...m, hiddenStops: bad }), run)).toBeNull();
-    // rung AN.11: the loads hidden, as the stops
+    // 2.0.0: the loads hidden, as the stops
     const ld: ViewMemory = { ...m, hiddenLoads: ["load 2"] };
     expect(readMemory(writeMemory(ld), run)).toEqual(ld);
     expect(readMemory(writeMemory(m), run)!.hiddenLoads).toBeUndefined();
@@ -103,11 +102,11 @@ describe("the stops hidden, kept across a reload (rung AH.1)", () => {
   });
 });
 
-// Rung AH.7 (1.23.0, ruling Q3 (a)): the colours chosen in Components for
+// 1.23.0: the colours chosen in Components for
 // the session, kept in the tab's memory with the hidden boxes, the field
 // written only where one is chosen, so a memory written before reads as
 // it did.
-describe("the session's colours, kept across a reload (rung AH.7)", () => {
+describe("the session's colours, kept across a reload (1.23.0)", () => {
   it("reads back the colours it wrote; a memory with none is the bytes it was; anything else no memory", () => {
     const k: ViewMemory = { ...m, colours: { bodies: { Frame: "#123456" }, stops: { "A.fa|B.fb": "#abcdef" } } };
     expect(readMemory(writeMemory(k), run)).toEqual(k);
@@ -119,10 +118,10 @@ describe("the session's colours, kept across a reload (rung AH.7)", () => {
   });
 });
 
-// Rung AD.7 (1.20.0): the force laws kept hidden as the springs are, their
+// 1.20.0: the force laws kept hidden as the springs are, their
 // peer, the field written only where one is hidden, so a memory written
 // before 1.20.0 reads as it did.
-describe("the force laws hidden, kept across a reload (rung AD.7)", () => {
+describe("the force laws hidden, kept across a reload (1.20.0)", () => {
   it("reads back the force laws it wrote hidden; a memory with none is the bytes it was", () => {
     const k: ViewMemory = { ...m, hiddenForces: ["catch", "pad"] };
     expect(readMemory(writeMemory(k), run)).toEqual(k);

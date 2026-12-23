@@ -1,4 +1,4 @@
-// forcelaw.ts (rung AD.7, 1.20.0): each force law's glyph between its
+// forcelaw.ts (1.20.0): each force law's glyph between its
 // points, and its words, held to the ladder's three scenes
 // (tests/cases/magnet_latch, damper_terminal, bumper_settle), read here.
 //
@@ -295,11 +295,11 @@ describe("ui/README.md's words on the glyphs", () => {
   });
 });
 
-// A force law's events (rung AD.5's magnet_release and bumper_strike, their
+// A force law's events (magnet_release and bumper_strike, their
 // rows as docs/outputs.md's example events.csv writes them, read from there):
 // marked on the force law their `force_law` names, no body boxed (the dot at
 // the glyph says where), and their forces and lengths in the settings' units.
-describe("a force law's events marked and said (rung AD.7)", () => {
+describe("a force law's events marked and said", () => {
   const docs = fs.readFileSync(path.join(REPO, "docs", "outputs.md"), "utf8");
   const row = (kind: string): { t: number; where: string; values: Record<string, number | string> } => {
     const line = docs.split("\n").find((l) => new RegExp(`^[\\d.]+,${kind},`).test(l))!;
@@ -331,10 +331,10 @@ describe("a force law's events marked and said (rung AD.7)", () => {
   }
 });
 
-// Rung AH.6 (goal-v1.23.0's item 3): the scene's `size` (across its line)
+// 1.23.0: the scene's `size` (across its line)
 // and `color` (`display=1`'s `scene_color`); without them each glyph drawn
 // as before, point for point, for each of the ladder's three kinds.
-describe("a force law's display fields (rung AH.6)", () => {
+describe("a force law's display fields", () => {
   const CASES = ["magnet_latch", "damper_terminal", "bumper_settle"] as const;
   const withFields = (c: string, display: Record<string, unknown> | null): ForceInfo => {
     const a = answerOf(c);
@@ -350,7 +350,7 @@ describe("a force law's display fields (rung AH.6)", () => {
       const plain = withFields(c, null);
       const nulls = withFields(c, { size: null, scene_color: null });
       expect(nulls.display).toEqual({ size: null, color: null });
-      // AD.7's call: the radius FORCE_GLYPH_SCENE_FRACTION of the scene's size
+      // as drawn since 1.20.0: the radius FORCE_GLYPH_SCENE_FRACTION of the scene's size
       const r = FORCE_GLYPH_SCENE_FRACTION * size;
       const rule = plain.kind === "magnet" ? magnetGlyph(A, B, r) : plain.kind === "damper" ? damperGlyph(A, B, r, lay) : bumperGlyph(A, B, r, plain.rest_length);
       const { display: _d, ...bare } = plain;
@@ -399,9 +399,9 @@ describe("a force law's display fields (rung AH.6)", () => {
   });
 });
 
-// rung AN.10: a damper's barrel is its `length` along its line (the scene of
+// 2.0.0: a damper's barrel is its `length` along its line (the scene of
 // every size as this server answers it: src/fixtures/sizes.json)
-describe("a damper's barrel from the scene (rung AN.10)", () => {
+describe("a damper's barrel from the scene", () => {
   const answer = JSON.parse(fs.readFileSync(path.resolve(__dirname, "fixtures", "sizes.json"), "utf8"));
   const dashpot = forcesOf(answer).find((f) => f.name === "dashpot")!;
   const mm = (m: number): string => `${Number((m * 1000).toFixed(3))} mm`;

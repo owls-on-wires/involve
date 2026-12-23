@@ -1,8 +1,8 @@
-// The guide's quoted words for the showing fixture (rung AH.6; ui/README.md,
+// The guide's quoted words for the showing fixture (1.23.0; ui/README.md,
 // "Using the viewer", copied to docs/viewer.md): made here from
 // ui/e2e/fixtures/showing.json's own fields by the app's words and its
 // length formatter (units.ts, the default units), so each quote stays what
-// the app says of that scene, as turningcases.test.ts holds AH.5's; and the
+// the app says of that scene, as turningcases.test.ts holds 1.23.0's; and the
 // band's thickness share in words held to BAND_THICKNESS_SHARE.
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
@@ -12,7 +12,7 @@ import { forceDisplayWords } from "./forcelaw";
 import { BAND_THICKNESS_SHARE, bandWords } from "./rope";
 import { fmtLength } from "./units";
 
-describe("the guide's quotes of the showing fixture (rung AH.6)", () => {
+describe("the guide's quotes of the showing fixture (1.23.0)", () => {
   const repo = path.resolve(__dirname, "..", "..");
   const fixture = JSON.parse(fs.readFileSync(path.join(repo, "ui", "e2e", "fixtures", "showing.json"), "utf8")) as Record<string, Record<string, Record<string, unknown>>>;
   const guide = fs.readFileSync(path.join(repo, "ui", "README.md"), "utf8").replace(/\s+/g, " ");

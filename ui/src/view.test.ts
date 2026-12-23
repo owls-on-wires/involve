@@ -1,4 +1,4 @@
-// Rung M.2's smaller pieces, each pure: Escape's order (keys.ts), Settings'
+// 1.2.0's smaller pieces, each pure: Escape's order (keys.ts), Settings'
 // Up warning (settings.ts), a drum with cord on it picked (pick.ts), the
 // markers' least size and the orthographic picture (camera.ts), the
 // view kept across a reload (viewmemory.ts).
@@ -9,14 +9,14 @@ import { clickChooses, pickWinner } from "./pick";
 import { upWarning } from "./settings";
 import { MEMORY_MAX_CHARS, MEMORY_NAMES, readMemory, restores, writeMemory, type ViewMemory } from "./viewmemory";
 
-describe("escapeAction (M.2: Escape clears the selection)", () => {
+describe("escapeAction (1.2.0: Escape clears the selection)", () => {
   const s = { inColumn: false, columnOpen: false, rulerOn: false, rulerPoints: 0, selected: false };
   it("lets the chosen body go before it closes the column", () => {
     expect(escapeAction({ ...s, selected: true, columnOpen: true })).toBe("selection");
     expect(escapeAction({ ...s, columnOpen: true })).toBe("column");
     expect(escapeAction(s)).toBeNull();
   });
-  it("inside the column it closes the column, as M.1's did", () => {
+  it("inside the column it closes the column, as it did before", () => {
     expect(escapeAction({ ...s, inColumn: true, columnOpen: true, selected: true, rulerOn: true, rulerPoints: 1 })).toBe("column");
   });
   it("a measure's points first, then the ruler, then the body", () => {
@@ -25,7 +25,7 @@ describe("escapeAction (M.2: Escape clears the selection)", () => {
   });
 });
 
-describe("the + key: a fixed fraction a press (M.2, walk 6)", () => {
+describe("the + key: a fixed fraction a press (1.2.0)", () => {
   it("is the distance times ZOOM_STEP, a tenth closer, - its inverse", () => {
     expect(ZOOM_STEP).toBe(0.9);
     expect(cameraKey("+", true)).toEqual({ kind: "zoom", factor: ZOOM_STEP });
@@ -34,7 +34,7 @@ describe("the + key: a fixed fraction a press (M.2, walk 6)", () => {
   });
 });
 
-describe("upWarning (M.2, walk 6: +Y up on a Z-up scene)", () => {
+describe("upWarning (1.2.0: +Y up on a Z-up scene)", () => {
   it("says so beside a world axis that is not gravity's", () => {
     const w = upWarning("y", [0, 0, -9.81]);
     expect(w).toContain("along -Z");
@@ -54,7 +54,7 @@ describe("upWarning (M.2, walk 6: +Y up on a Z-up scene)", () => {
   });
 });
 
-describe("a drum with cord on it (M.2, rounds 1 and 3)", () => {
+describe("a drum with cord on it (1.2.0)", () => {
   const drum = { body: 3, depth: 50 };
   const turn = (offPx: number, radiusPx = 1.5) => ({ depth: 49.6, radius: 0.2, ends: [] as number[], drum: 3, offPx, radiusPx });
   it("the drum's own surface off the turn as drawn is the drum's", () => {
@@ -67,7 +67,7 @@ describe("a drum with cord on it (M.2, rounds 1 and 3)", () => {
     // another body under the pointer, behind the turn: the turn, as any
     // cord over a part
     expect(pickWinner(turn(4), { body: 1, depth: 60 })).toBe("cord");
-    // rung L.1: another body in front of the turn hides it, and is what
+    // 1.8.0: another body in front of the turn hides it, and is what
     // the pointer is on (1.7.1 gave the turn the pointer here: a body at
     // depth 10 in front of it, and the test said "cord")
     expect(pickWinner(turn(4), { body: 1, depth: 10 })).toBe("body");
@@ -84,7 +84,7 @@ describe("a drum with cord on it (M.2, rounds 1 and 3)", () => {
   });
 });
 
-describe("the markers' least size and the orthographic picture (M.2)", () => {
+describe("the markers' least size and the orthographic picture (1.2.0)", () => {
   it("a marker is drawn at least MIN_MARKER_PX in radius, else its true size", () => {
     expect(MIN_MARKER_PX).toBe(4);
     // round 4's faults markers: 0.3 display units where a pixel is 0.15
@@ -103,7 +103,7 @@ describe("the markers' least size and the orthographic picture (M.2)", () => {
   });
 });
 
-describe("the view kept across a reload (M.2, U-7's deferral)", () => {
+describe("the view kept across a reload (1.2.0)", () => {
   const m: ViewMemory = { run: "0/a/run.isim", hiddenBodies: ["Frame"], hiddenCables: [], camera: { position: [0.1, 0.2, 0.3], target: [0, 0, 0.05] }, orthographic: true };
   it("reads back what it wrote, for its run only", () => {
     expect(readMemory(writeMemory(m), m.run)).toEqual(m);

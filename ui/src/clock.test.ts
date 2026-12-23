@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { clockNote } from "./clock";
 
-// B-3 and U-17: the clock's note.
-describe("clockNote (B-3, U-17)", () => {
+// The clock's note.
+describe("clockNote", () => {
   it("says nothing once playback has shown the frame and all is loaded", () => {
     expect(clockNote({ frame: 199, want: 199, wantLoaded: true, buffering: false, loaded: 310, frames: 310 })).toBe("");
     // a frame asked for that is loaded is not "loading"

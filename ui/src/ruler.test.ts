@@ -4,7 +4,7 @@ import { RULER_OFF, cordSnapPoints, SNAP_PX, addPoint, angle, complete, distance
 const at = (x: number, y: number, z: number, kind: Snap["kind"] = "frame", body: number | null = 0): Snap => ({ kind, world: [x, y, z], body, label: `p(${x},${y},${z})` });
 const cand = (sx: number, sy: number, s: Snap): Candidate => ({ ...s, x: sx, y: sy });
 
-describe("the ruler's modes and points (M.2)", () => {
+describe("the ruler's modes and points (1.2.0)", () => {
   it("a distance takes two points, an angle three; a click after a full measure starts anew", () => {
     expect(needed("distance")).toBe(2);
     expect(needed("angle")).toBe(3);
@@ -78,10 +78,10 @@ describe("the measures", () => {
     expect(rulerText(a, [[1, 0, 0], [0, 0, 0], [0, 1, 0]], mm, deg).reading).toBe("angle 90.0 deg");
     expect(rulerText(RULER_OFF, [], mm, deg)).toEqual({ reading: "", title: "", prompt: "" });
   });
-  it("an angle whose corner is on an end says it is undefined, not 'click a point' (M.3)", () => {
+  it("an angle whose corner is on an end says it is undefined, not 'click a point' (1.2.0)", () => {
     const mm = (m: number): string => `${(m * 1000).toFixed(2)} mm`;
     const deg = (d: number): string => d.toFixed(1);
-    // three clicks on one frame (M.2's verifier): no line, no angle
+    // three clicks on one frame (a case found in 1.2.0): no line, no angle
     const a = addPoint(addPoint(addPoint(setMode(RULER_OFF, "angle"), at(1, 0, 0)), at(1, 0, 0)), at(1, 0, 0));
     const t = rulerText(a, [[1, 0, 0], [1, 0, 0], [1, 0, 0]], mm, deg);
     expect(t.reading).toBe("angle undefined");
@@ -93,7 +93,7 @@ describe("the measures", () => {
   });
 });
 
-describe("a cord's points offered to snap to (rung AE.5, AB.7's note 4)", () => {
+describe("a cord's points offered to snap to, a closed cord's repeated point once (1.21.0)", () => {
   // three points, x, y, z in a row as a frame gives them
   const open = [0, 0, 0, 1, 0, 0, 1, 1, 0];
   // the same cord laid closed: its polyline holds its first point again

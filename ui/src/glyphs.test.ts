@@ -48,7 +48,7 @@ const capstanCords: CableNodes[] = [
 ];
 
 describe("planGlyphs", () => {
-  // rung AN.8 (symbols.ts): a sheave or a barrel as its symbol says, the plan before it
+  // 2.0.0 (symbols.ts): a sheave or a barrel as its symbol says, the plan before it
   // without the hook
   it("plans a sheave as its symbol says: off a meshless body, on a meshed one, and as before without the hook", () => {
     const wraps = (p: ReturnType<typeof planGlyphs>): number => p.glyphs.filter((g) => g.role === "wrap").length;
@@ -167,7 +167,7 @@ describe("planGlyphs", () => {
     expect(p.glyphs.filter((g) => g.body === 0).map((g) => g.role).sort()).toEqual(["end", "via"]);
   });
 
-  it("draws no knot at a runner's laid point: its sleeve draws it where the solve puts it (rung K.8)", () => {
+  it("draws no knot at a runner's laid point: its sleeve draws it where the solve puts it", () => {
     // tests/cases/sleeve_bunch's rough sleeve: an end on the core, three
     // runners on its guide, an end on the tip
     const guide = { name: "sleeve", axis: [0, 0, 1] as V3, point: [0, 0, 0] as V3, radius: 0.01, z0: 0, z1: 0.5 };
@@ -225,10 +225,10 @@ describe("frames", () => {
   });
 });
 
-// A toothed wrap (rung AB.7, 1.18.0): a timing belt's pulley, the node's
-// `teeth: true` (/api/nodes, rung AB.6), drawn with its teeth as solid
+// A toothed wrap (1.18.0): a timing belt's pulley, the node's
+// `teeth: true` (/api/nodes), drawn with its teeth as solid
 // ridges across its face; a smooth wrap as before.
-describe("a toothed wrap's glyph (AB.7)", () => {
+describe("a toothed wrap's glyph", () => {
   const hinge = (x: number): GlyphBody => body("hinge", [x, 0, 0], false, [x, 0, 0]);
   const w = (body_index: number, teeth?: boolean) => ({ type: "wrap" as const, body: `P${body_index}`, body_index, point: [0, 0, 0] as V3, axis: [0, 1, 0] as V3, e1: [1, 0, 0] as V3, radius: 0.01, turns: 0, ...(teeth ? { teeth } : {}) });
   const plan = planGlyphs([hinge(0), hinge(0.1)], [{ name: "belt", diameter: 0.001, nodes: [w(0, true), w(1)], closed: true }]);
@@ -252,20 +252,20 @@ describe("a toothed wrap's glyph (AB.7)", () => {
   });
 });
 
-// ---- rung AH.5: the sheave's width, the drum's barrel, their colours --------------
+// ---- the sheave's width, the drum's barrel, their colours (1.23.0) -------------
 
 import * as glyphs from "./glyphs";
 import { GLYPH_BODIES, GLYPH_CABLES, defaults, part, recorded } from "./turningcases";
 
-describe("a sheave and a drum drawn from the scene's display fields (rung AH.5)", () => {
+describe("a sheave and a drum drawn from the scene's display fields", () => {
   const mm = (m: number): string => `${Number((m * 1000).toPrecision(4))} mm`;
 
-  it("draws a scene without them as before, point for point (the record, a8a50c37's)", () => {
+  it("draws a scene without them as before, point for point (the drawing recorded from a8a50c37)", () => {
     expect(part(defaults(), "glyphs")).toEqual(part(recorded(), "glyphs"));
     expect(part(defaults(true), "glyphs")).toEqual(part(recorded(), "glyphs"));
   });
 
-  // the record's hoist: a drum on Drum (body 1) to a sheave on body 0, each
+  // the recorded case's hoist: a drum on Drum (body 1) to a sheave on body 0, each
   // given its display fields as /api/nodes?display=1 answers them
   const WIDTH = 0.008;
   const LENGTH = 0.02;

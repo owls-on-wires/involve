@@ -1,7 +1,6 @@
-// Rung M.6's second fix round, after the stranger's walk 2 (1.2.0's
-// record, "M.6, walk 2" and "M.6, fix round 2"): the pure parts of its
-// viewer fixes, with the numbers the walk saw.  (Finding 1's framing is in
-// eventframe.test.ts.)
+// The pure parts of the viewer's fixes after a stranger's second walk
+// through it (1.2.0), with the numbers the walk saw.  (The event's framing
+// is in eventframe.test.ts.)
 import { describe, expect, it } from "vitest";
 import { compareLines } from "./compare";
 import { readout, type JointBody } from "./readout";
@@ -9,7 +8,7 @@ import { STANDARD_UNITS, clockTime, frameStep, playheadTime, setUnits } from "./
 
 const car: JointBody = { name: "Car", kind: "slide", axis: [1, 0, 0], X0: [0, 0, 0], Q0: [1, 0, 0, 0] } as unknown as JointBody;
 
-describe("the plot's line writes the time as the clock does (finding 6)", () => {
+describe("the plot's line writes the time as the clock does", () => {
   it("drops the zeros the clock drops, at the walk's runs' steps", () => {
     const u = { ...STANDARD_UNITS };
     // [t, the run's span, its frame step, what the clock read]: the
@@ -34,7 +33,7 @@ describe("the plot's line writes the time as the clock does (finding 6)", () => 
   });
 });
 
-describe("no drive compared for a body nothing drives (finding 7)", () => {
+describe("no drive compared for a body nothing drives", () => {
   it("leaves the pinned block's drive line out when neither frame's body is driven", () => {
     setUnits({ ...STANDARD_UNITS });
     // the counterweight's car: the run's file holds a drive column of

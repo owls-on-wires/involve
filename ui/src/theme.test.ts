@@ -65,7 +65,7 @@ describe("the themes", () => {
   }
 });
 
-// ---- the scene's colours (rung F.9) -----------------------------------------------
+// ---- the scene's colours (1.7.0) -----------------------------------------------
 
 
 /** The kinds' colours as the server sends them (crates/viewer/src/app.rs's
@@ -77,11 +77,11 @@ function kindColours(): string[] {
   return out;
 }
 
-// Rung U.7 (1.12.0): a coupling's brass, held to what theme.ts says it
+// 1.12.0: a coupling's brass, held to what theme.ts says it
 // was searched for: apart from every colour the theme keeps apart (the
 // closest pair above holds it with them) and from its marks, the ruler,
 // the route and the edges, and as legible as text on its background.
-describe("a coupling's colour (rung U.7)", () => {
+describe("a coupling's colour (1.12.0)", () => {
   for (const name of ["dark", "light"] as const) {
     it(`${name}: told from the marks, the ruler, the route and the edges, and read on the background`, () => {
       const p = PALETTES[name];
@@ -91,12 +91,12 @@ describe("a coupling's colour (rung U.7)", () => {
   }
 });
 
-// Rung W.7 (1.13.0): a pin's colour, held to what theme.ts says it was
+// 1.13.0: a pin's colour, held to what theme.ts says it was
 // searched for: apart from every colour the theme keeps apart (the
 // coupling's among them; the closest pair above holds it with them) and
 // from its marks, the ruler, the route and the edges, at the coupling's
 // contrasts with the background.
-describe("a pin's colour (rung W.7)", () => {
+describe("a pin's colour (1.13.0)", () => {
   for (const name of ["dark", "light"] as const) {
     it(`${name}: told from the marks, the ruler, the route, the edges and the coupling, and read on the background`, () => {
       const p = PALETTES[name];
@@ -118,7 +118,7 @@ describe("a lit surface's range (litFactors, from the viewer's lights)", () => {
     expect(f).toBeLessThan(hi!);
     expect(lit("#000000", hi!)).toEqual([0, 0, 0]);
   });
-  it(`the spread: every channel at ${SPREAD_LEVELS} levels (the owner's delegate's ruling: at least 16), black, white and the greys, and each palette's colours`, () => {
+  it(`the spread: every channel at ${SPREAD_LEVELS} levels (at least 16: a coarser grid missed colours whose marks were lost), black, white and the greys, and each palette's colours`, () => {
     const s = colourSpread();
     expect(SPREAD_LEVELS).toBeGreaterThanOrEqual(16);
     expect(s.length).toBeGreaterThanOrEqual(SPREAD_LEVELS ** 3);
@@ -155,14 +155,14 @@ describe("the colour used and its source", () => {
   });
 });
 
-describe("the marks over any colour (question 5 ruled (a): the colour drawn as given, the mark adapts)", () => {
-  // the ruling's grid, with the 8- and 12-level grids attempt 2's verifier
-  // probed (their blue-greys, #6d92b6 and #5d8bb9, are on them, not on the
+describe("the marks over any colour (1.7.0: the colour drawn as given, the mark adapts)", () => {
+  // the 16-level grid, with the 8- and 12-level grids where lost marks
+  // were first found (their blue-greys, #6d92b6 and #5d8bb9, are on them, not on the
   // 16-level one)
   const spread = [...new Set([...colourSpread(), ...colourSpread(8), ...colourSpread(12)])];
   for (const name of ["dark", "light"] as const) {
     const p = PALETTES[name];
-    it(`${name}: the palette's fixed marks lose some of the spread (the red F.9 began from)`, () => {
+    it(`${name}: the palette's fixed marks lose some of the spread (the red 1.7.0 began from)`, () => {
       const edgesLost = spread.filter((c) => !Object.values(MARK_EMISSIVE).every((e) => markHoldsEdgesLit(p, c, e, p.markedEdges)));
       const boxLost = spread.filter((c) => !boxShows(p, p.selection, c, MARK_EMISSIVE.selected));
       console.log(`${name}: of ${spread.length} colours the fixed marked edges lose ${edgesLost.length}, the fixed selection box ${boxLost.length}`);
@@ -198,7 +198,7 @@ describe("the marks over any colour (question 5 ruled (a): the colour drawn as g
       const lost = spread.filter((c) => deltaE(lineMarkColour(c, p), c) < MIN_DELTA_E);
       expect(lost).toEqual([]);
     });
-    it(`${name}: a body by its kind gets the marks measured on its colour, as a scene's colour does (the palettes' kinds hold, attempt 1's lost boxes and edges do not recur)`, () => {
+    it(`${name}: a body by its kind gets the marks measured on its colour, as a scene's colour does (the palettes' kinds hold; the fixed marks' lost boxes and edges do not recur)`, () => {
       // the kinds' colours are measured as any colour: the same drawn
       // colour gets the same marks whatever gave it
       const lost: string[] = [];
@@ -209,8 +209,8 @@ describe("the marks over any colour (question 5 ruled (a): the colour drawn as g
         if (!boxShows(p, byKind.selection, k, MARK_EMISSIVE.selected)) lost.push(`selection on ${k}`);
         if (!boxShows(p, byKind.event, k, "#000000")) lost.push(`event on ${k}`);
       }
-      // what the palette's fixed marks would have given (attempt 1 kept
-      // them for a kind's colour): the light theme's box 3.3 off a
+      // what the palette's fixed marks would have given (an earlier version
+      // kept them for a kind's colour): the light theme's box 3.3 off a
       // selected slide body
       const fixedLost = kindColours().filter((k) => !boxShows(p, p.selection, k, MARK_EMISSIVE.selected) || !Object.values(MARK_EMISSIVE).every((e) => markHoldsEdgesLit(p, k, e, p.markedEdges)));
       const slide = deltaE(p.selection, withEmissive(lit("#4f8fd8", litFactors()[1]!), MARK_EMISSIVE.selected));
@@ -241,7 +241,7 @@ describe("the marks over any colour (question 5 ruled (a): the colour drawn as g
           }
           expect(m.selection.opacity === MARK_SLEEVE_OPACITY || m.selection.chosen === "fallback").toBe(true);
           expect(m.eventDot.opacity).toBe(1);
-          // question 2: the opaque mark measured as if seen
+          // a sleeve measured opaque would pass where its blend, as seen, fails
           if (lineMarkShows(p, p.selection, c, drawn, 1) && !lineMarkShows(p, p.selection, c, drawn)) opaqueWouldPass++;
         }
         for (const c of tension) if (cordMarks(p, c, drawn).selection.chosen !== "palette" || cordMarks(p, c, drawn).event.chosen !== "palette") moved++;
@@ -251,7 +251,7 @@ describe("the marks over any colour (question 5 ruled (a): the colour drawn as g
       }
       console.log(`${name}: of ${spread.length} spread and ${tension.length} tension colours: ${report.join("; ")}`);
       // the palette's own event colour as a cable's, a hairline: the fixed
-      // mark is ΔE 0 off it (attempt 1's defect); the measured one is not
+      // mark is ΔE 0 off it, so it vanishes; the measured one does not
       expect(lineMarkShows(p, p.eventMark, p.eventMark, "hairline")).toBe(false);
       expect(cordMarks(p, p.eventMark, "hairline").event.colour).not.toBe(p.eventMark);
       expect(lost).toEqual([]);
@@ -259,7 +259,7 @@ describe("the marks over any colour (question 5 ruled (a): the colour drawn as g
   }
 });
 
-describe("attempt 2's lost marks (the verifier's defect 1 and question 2)", () => {
+describe("the lost marks: a sleeve on a blue-grey tube, and a sleeve measured on its blend", () => {
   const p = PALETTES.light;
   it("the light selection blue over a blue-grey tube: no step shows, so a candidate, opaque, stands off it at every light and off the background", () => {
     for (const c of ["#6d92b6", "#5d8bb9", "#4992b6"]) {
@@ -286,17 +286,17 @@ describe("attempt 2's lost marks (the verifier's defect 1 and question 2)", () =
   });
 });
 
-describe("the fallback's candidates (the ruling on attempt 3's question 4)", () => {
+describe("the fallback's candidates (a fixed list: the first that stands off both the cord and the background)", () => {
   it("are, in order, the palette's mark, the ink, the paper, the event mark, then the hues", () => {
     for (const p of Object.values(PALETTES)) {
       expect([p.ink, p.paper].sort()).toEqual(["#000000", "#ffffff"]);
       expect(fallbackCandidates(p, p.selection)).toEqual([...new Set([p.selection, p.ink, p.paper, p.eventMark, ...FALLBACK_HUES])]);
     }
   });
-  it("the first that stands off the line and the background, not the paper on its own background (attempt 3's defect 1)", () => {
+  it("the first that stands off the line and the background, not the paper on its own background (which once hid the cord)", () => {
     const d = PALETTES.dark;
     const l = PALETTES.light;
-    // attempt 3's cases: a black cable on the light theme, a white one on
+    // the cases where the paper was taken: a black cable on the light theme, a white one on
     // the dark, both as tubes; the paper was drawn and hid the cord
     for (const [p, c] of [[l, "#000000"], [d, "#ffffff"]] as const) {
       for (const drawn of ["tube", "hairline"] as const) {
@@ -343,7 +343,7 @@ describe("the README's words on the marks' grid", () => {
   });
 });
 
-// ---- a joint's mark over its own body (rung AE.5, AC.9's note 3) ------------------
+// ---- a joint's mark over its own body (1.21.0; drawn in its body's own colour before) ----
 
 /** Every body colour the server's palette gives (crates/viewer/src/app.rs's
  *  KIND_COLOURS, every row: the five protocol 1 lists, the screw and the
@@ -357,11 +357,11 @@ function allKindColours(): Map<string, string> {
   return new Map(rows);
 }
 
-describe("a joint's mark over its own body (rung AE.5: chosen against the body's colour, every joint kind alike)", () => {
+describe("a joint's mark over its own body (1.21.0: chosen against the body's colour, every joint kind alike)", () => {
   const kinds = allKindColours();
   const spread = colourSpread();
   /** The lights the test sweeps, independent of the code's ON_BODY_LIGHTS
-   *  (AE.5's verifier, minor note 3: a dip between three samples). */
+   *  (three samples missed a dip below the floor between them). */
   const ON_BODY_SWEEP = 201;
   const sweep = onBodyFactors(ON_BODY_SWEEP);
   /** The least CIEDE2000 between a line and its body as drawn at each
@@ -405,7 +405,7 @@ describe("a joint's mark over its own body (rung AE.5: chosen against the body's
       expect(lost).toEqual([]);
     });
   }
-  it("the red attempt 2 began from: the light theme's hovered universal mark measured against the body unhovered (attempt 1's) loses its body as drawn hovered", () => {
+  it("the hover's red case: the light theme's hovered universal mark measured against the body unhovered loses its body as drawn hovered", () => {
     const olive = kinds.get("universal")!;
     const p = PALETTES.light;
     const line = onBodyMark(p, olive).colour;
@@ -413,7 +413,7 @@ describe("a joint's mark over its own body (rung AE.5: chosen against the body's
     expect(leastOff(unhoveredRule, olive, MARK_EMISSIVE.hovered)).toBeLessThan(MIN_DELTA_E);
     expect(leastOff(jointMarkColours(p, olive).hovered.colour, olive, MARK_EMISSIVE.hovered)).toBeGreaterThanOrEqual(MIN_DELTA_E);
   });
-  it("the red AE.5 began from: the gimbal's cross in its body's own colour, the universal's olive, loses its brightest face in the dark theme", () => {
+  it("the red 1.21.0 began from: the gimbal's cross in its body's own colour, the universal's olive, loses its brightest face in the dark theme", () => {
     const olive = kinds.get("universal")!;
     expect(leastOff(olive, olive)).toBeLessThan(MIN_DELTA_E);
     // the box's measure, the body at the middle light, passes it: why the

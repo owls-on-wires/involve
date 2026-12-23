@@ -1,4 +1,4 @@
-// Rung M.4b, serial joints in the viewer: a chained body's coordinate is
+// Serial joints in the viewer (1.2.0): a chained body's coordinate is
 // its own on its parent, and the read-out and the Bodies view name the
 // parent.  The frames are world poses (PROTOCOL.md), so the parent's
 // motion has to be taken off a chained slide's travel.
@@ -44,7 +44,7 @@ function frame(th: number, s: number, phi: number): { X: number[]; Q: number[]; 
   return { X: [...Xa, ...Xc, ...Xt], Q: Qs.flat(), angle: [th, 0, phi] };
 }
 
-describe("a chained body's coordinate (rung M.4b)", () => {
+describe("a chained body's coordinate", () => {
   it("is a chained slide's travel on its parent, whatever the parent's turn", () => {
     for (const [th, s] of [[0, 0], [0.6, 0.03], [-1.2, 0.08], [2.5, -0.05]] as const) {
       expect(bodyCoordinate(bodies, 1, frame(th, s, 0))).toBeCloseTo(s, 12);
@@ -78,7 +78,7 @@ describe("a chained body's coordinate (rung M.4b)", () => {
   });
 });
 
-describe("the read-out names the parent (rung M.4b)", () => {
+describe("the read-out names the parent", () => {
   it("says what a chained body is on, in its kind's words and its coordinate's", () => {
     expect(kindWords(tip)).toBe("hinge on Carriage");
     expect(kindWords(arm)).toBe("hinge");

@@ -1,4 +1,4 @@
-// shape.ts (rung AH.9): a body's shape read as `/api/run?display=1` gives
+// shape.ts (1.23.0): a body's shape read as `/api/run?display=1` gives
 // it, and the triangles it is drawn with held to the scene's numbers: the
 // vertices' extents to the sides, radius and length, their centre to the
 // offset's position, the axis to the offset's quaternion, the winding

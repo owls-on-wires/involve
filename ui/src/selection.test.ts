@@ -1,4 +1,4 @@
-// The selection model (rung F.8, selection.ts) and what a click chooses
+// The selection model (1.7.0, selection.ts) and what a click chooses
 // (pick.ts, clickChooses with the line under the pointer).
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -42,29 +42,29 @@ describe("the selection: a kind and an index", () => {
     expect(validSelection(body(0.5), counts)).toBeNull();
     expect(validSelection({ kind: "damper" as never, index: 0 }, counts)).toBeNull();
     expect(validSelection(null, counts)).toBeNull();
-    // rung U.7: a coupling as a spring
+    // 1.12.0: a coupling as a spring
     expect(validSelection({ kind: "coupling", index: 0 }, counts)).toEqual({ kind: "coupling", index: 0 });
     expect(validSelection({ kind: "coupling", index: 1 }, counts)).toBeNull();
-    // rung X.7: a joint spring as a spring
+    // 1.14.0: a joint spring as a spring
     expect(validSelection({ kind: "joint_spring", index: 0 }, counts)).toEqual({ kind: "joint_spring", index: 0 });
     expect(validSelection({ kind: "joint_spring", index: 1 }, counts)).toBeNull();
-    // rung Z.7: a law as a contact
+    // 1.16.0: a law as a contact
     expect(validSelection({ kind: "law", index: 0 }, counts)).toEqual({ kind: "law", index: 0 });
     expect(validSelection({ kind: "law", index: 1 }, counts)).toBeNull();
-    // rung AD.7: a force law as a spring
+    // 1.20.0: a force law as a spring
     expect(validSelection({ kind: "force_law", index: 1 }, counts)).toEqual({ kind: "force_law", index: 1 });
     expect(validSelection({ kind: "force_law", index: 2 }, counts)).toBeNull();
   });
   it("gives each kind its section in the column, in the column's order", () => {
     expect(SELECTION_KINDS).toEqual(["body", "cable", "spring", "coupling", "pin", "joint_spring", "contact", "law", "force_law", "stop", "load"]);
-    // rung X.7: a joint spring's rows are Springs', after the point springs';
-    // rung Y.8: a contact's are Contacts', a section of its own; rung Z.7:
-    // a law's Laws'; rung AD.7: a force law's Force laws'; rung AH.1: a
+    // 1.14.0: a joint spring's rows are Springs', after the point springs';
+    // 1.15.0: a contact's are Contacts', a section of its own; 1.16.0:
+    // a law's Laws'; 1.20.0: a force law's Force laws'; 1.23.0: a
     // stop's Stops'
     expect(SELECTION_KINDS.map((k) => kindSection(k).list)).toEqual(["bodyList", "cableList", "springList", "couplingList", "pinList", "springList", "contactList", "lawList", "forceList", "stopList", "loadList"]);
     expect(SELECTION_KINDS.map((k) => kindSection(k).head)).toEqual(["secBodies", "secCables", "secSprings", "secCouplings", "secPins", "secSprings", "secContacts", "secLaws", "secForces", "secStops", "secLoads"]);
     expect(kindRows("stop")).toBe("#stopList .component-item");
-    // rung AN.11 (attempt 4): a load's Loads'
+    // 2.0.0: a load's Loads'
     expect(kindRows("load")).toBe("#loadList .component-item");
     expect(kindRows("contact")).toBe("#contactList .component-item");
     expect(kindRows("law")).toBe("#lawList .component-item");
@@ -74,8 +74,8 @@ describe("the selection: a kind and an index", () => {
     expect(kindRows("joint_spring")).toBe(`#springList .component-item.${JOINT_SPRING_ROW}`);
     expect(kindRows("pin")).toBe("#pinList .component-item");
     // each id one of index.html's (the Couplings section's there since
-    // rung U.9): the section a selection unfolds
-    // (rung AH.1: the Stops section's from components.ts stopSectionHtml,
+    // 1.12.0): the section a selection unfolds
+    // (1.23.0: the Stops section's from components.ts stopSectionHtml,
     // which main.ts lays after the Force laws' at start)
     const html = readFileSync(path.resolve(__dirname, "..", "index.html"), "utf8") + stopSectionHtml() + loadSectionHtml();
     for (const k of SELECTION_KINDS) {
@@ -94,8 +94,8 @@ describe("the selection: a kind and an index", () => {
   });
 });
 
-// rung L.2 (1.8.0's item 2): until then a click on nothing changed nothing
-describe("the selection after a click or a tap on the view (rung L.2)", () => {
+// 1.8.0: until then a click on nothing changed nothing
+describe("the selection after a click or a tap on the view (1.8.0)", () => {
   const click = (c: Partial<{ moved: number; ruler: boolean; double: boolean; chooses: Selection | null }>) => ({ moved: 0, ruler: false, double: false, chooses: null, ...c });
   it("the background lets go, as Escape does", () => {
     expect(clickSelection(cable(1), null, click({}))).toBeNull();
@@ -159,7 +159,7 @@ describe("the plot's default follows the selection", () => {
     expect(plotDefault(body(1))).toBeNull();
     expect(plotDefault(null)).toBeNull();
   });
-  it("a coupling (rung U.7) plots its force or torque by its index in the turns' series, and reads out its three", () => {
+  it("a coupling (1.12.0) plots its force or torque by its index in the turns' series, and reads out its three", () => {
     const coupling = (index: number): Selection => ({ kind: "coupling", index });
     const at = (k: number): { index: number; linear: boolean } | null => [{ index: 1, linear: false }, { index: 0, linear: true }][k] ?? null;
     expect(plotDefault(coupling(0), undefined, at)).toEqual({ kind: "coupling_force", coupling: 1, linear: false });
@@ -171,7 +171,7 @@ describe("the plot's default follows the selection", () => {
     expect(plotAfterSelect(coupling(1), null, false, all, undefined, at)).toEqual({ plot: { kind: "coupling_force", coupling: 0, linear: true }, auto: true });
     expect(clearWords(coupling(0))).toBe("clear the selected coupling");
   });
-  it("a pin (rung W.7) plots its reaction's first component by its index in the turns' series, and reads out every component; a slot its one", () => {
+  it("a pin (1.13.0) plots its reaction's first component by its index in the turns' series, and reads out every component; a slot its one", () => {
     const pin = (index: number): Selection => ({ kind: "pin", index });
     const at = (k: number) => ([{ index: 1, kind: "pin" as const, components: 2 }, { index: 0, kind: "slot" as const, components: 1 }][k] ?? null);
     expect(plotDefault(pin(0), undefined, undefined, at)).toEqual({ kind: "pin_reaction", pin: 1, component: 0 });
@@ -183,7 +183,7 @@ describe("the plot's default follows the selection", () => {
     expect(plotAfterSelect(pin(0), null, false, all, undefined, undefined, at)).toEqual({ plot: { kind: "pin_reaction", pin: 1, component: 0 }, auto: true });
     expect(clearWords(pin(0))).toBe("clear the selected pin");
   });
-  it("a joint spring (rung X.7) plots its moment by its index in the turns' series, and reads out its moment and q", () => {
+  it("a joint spring (1.14.0) plots its moment by its index in the turns' series, and reads out its moment and q", () => {
     const js = (index: number): Selection => ({ kind: "joint_spring", index });
     const at = (k: number) => ([{ index: 1, linear: false }, { index: 0, linear: true }][k] ?? null);
     expect(plotDefault(js(0), undefined, undefined, undefined, at)).toEqual({ kind: "joint_spring_moment", spring: 1, linear: false });
@@ -246,7 +246,7 @@ describe("the reveal scrolls the column the least distance", () => {
     expect(revealScroll({ top: 368, bottom: 390 }, box, 500, { max: 500, cue: 30 })).toBe(500);
   });
   it("what is left below the row no more than the cue: scrolled to the end, where the cue is gone", () => {
-    // rung F.8's case: 185 px of 210 shown, the last row's bottom 4 px
+    // 1.7.0's case: 185 px of 210 shown, the last row's bottom 4 px
     // short of the content's end, the cue 30 px
     expect(revealScroll({ top: 381, bottom: 403 }, box, 0, { max: 25, cue: 30 })).toBe(25);
   });
@@ -262,7 +262,7 @@ describe("an event's Frame selects the cord or the spring it names", () => {
   it("a spring_travel event: the spring its value names (its where names the body)", () => {
     expect(eventSelection(ev("Weight", { spring: "hang", length: 0.4 }), mark(null, 2), ["hang", "side"])).toEqual(spring(0));
   });
-  // attempt 2's verifier: a name is unique only within its kind
+  // a name is unique only within its kind
   // (validate.rs duplicate, per list), and no monitor writes a spring's
   // name into `where` (route.rs: spring_travel's where is its body, the
   // spring in its values), so a part of `where` that equals a spring's
@@ -272,7 +272,7 @@ describe("an event's Frame selects the cord or the spring it names", () => {
     expect(eventSelection(ev("tie/Plate", { segment: 0 }), mark(0, 1), ["tie"])).toEqual(cable(0));
     expect(eventSelection(ev("side/Frame"), mark(null, 1), ["hang", "side"])).toBeNull();
   });
-  it("a loop_singular event (rung W.7): the first pin or slot its pins value names, by that value alone", () => {
+  it("a loop_singular event (1.13.0): the first pin or slot its pins value names, by that value alone", () => {
     const p = (index: number): Selection => ({ kind: "pin", index });
     const loop = (pins: string, where = "Coupler"): RunEvent => ({ t: 0, kind: "loop_singular", cable: null, body: null, where, values: { pins, sigma: 0.003, bound: 0.003 } });
     expect(eventSelection(loop("coupler_rocker"), null, [], [], ["coupler_rocker"])).toEqual(p(0));
@@ -281,7 +281,7 @@ describe("an event's Frame selects the cord or the spring it names", () => {
     expect(eventSelection({ ...loop("coupler_rocker"), kind: "x" }, null, [], [], ["coupler_rocker"])).toBeNull();
     expect(eventSelection(ev("coupler_rocker"), null, [], [], ["coupler_rocker"])).toBeNull();
   });
-  it("a spring_travel on a joint spring (rung X.7): the joint spring its value names, by that value alone", () => {
+  it("a spring_travel on a joint spring (1.14.0): the joint spring its value names, by that value alone", () => {
     const travel = ev("Lid", { spring: "torsion", q: -0.31, deflection: -0.31, max_deflection: 0.3 });
     expect(eventSelection({ ...travel, kind: "spring_travel" }, null, [], [], [], ["torsion"])).toEqual({ kind: "joint_spring", index: 0 });
     // a point spring of the name is the point spring's (one tendons.springs
@@ -290,7 +290,7 @@ describe("an event's Frame selects the cord or the spring it names", () => {
     // its body named in the where is not the spring
     expect(eventSelection(ev("torsion"), mark(null, 1), [], [], [], ["torsion"])).toBeNull();
   });
-  it("a coupling_band event (rung U.7): the coupling its value names, by that value alone", () => {
+  it("a coupling_band event (1.12.0): the coupling its value names, by that value alone", () => {
     const c = (index: number): Selection => ({ kind: "coupling", index });
     expect(eventSelection(ev("Driven", { coupling: "mesh", edge: "upper", d: 0.025 }), null, [], ["first", "mesh"])).toEqual(c(1));
     // a body named as a coupling in the where is not the coupling
@@ -300,7 +300,7 @@ describe("an event's Frame selects the cord or the spring it names", () => {
   it("a cord's event: the cord its mark is on", () => {
     expect(eventSelection(ev("lift/Wall", { segment: 0 }), mark(0, 3), [])).toEqual(cable(0));
   });
-  // rung J.7 (1.9.0): a twisted segment is carried by its cord, so its
+  // 1.9.0: a twisted segment is carried by its cord, so its
   // twist_slack (where "cord/body", as the server sends the ladder's
   // stroke's: e2e/selection.spec.ts) selects the cord, never its body
   it("a twist_slack event: the cord carrying the twisted segment", () => {
@@ -311,7 +311,7 @@ describe("an event's Frame selects the cord or the spring it names", () => {
     expect(eventSelection(ev("B"), mark(null, 1), ["hang"])).toBeNull();
     expect(eventSelection(null, null, [])).toBeNull();
   });
-  it("a joint_past_stop (rung AH.1): the stop its `stop` value names, by that value alone", () => {
+  it("a joint_past_stop (1.23.0): the stop its `stop` value names, by that value alone", () => {
     const past: RunEvent = { t: 0, kind: "joint_past_stop", cable: null, body: "B", where: "B", values: { stop: "A.land|B.collar", gap: -0.001 } };
     expect(eventSelection(past, mark(null, 1), [], [], [], [], [], [], [], ["A.land|B.collar"])).toEqual({ kind: "stop", index: 0 });
     // a stop the run does not list: nothing, as before (its body boxed)
@@ -334,7 +334,7 @@ describe("the CSV export's read-out table carries the selected cable or spring (
     const cols = tableColumns("readout", opts(), null, bodies, STANDARD_UNITS, keys);
     expect(cols.map((c) => c.header).slice(2)).toEqual(["hang: spring force (N)", "hang: spring length (mm)"]);
   });
-  it("a cord carrying a twisted segment: its tension, then the twist and the twisted length (rung J.7)", () => {
+  it("a cord carrying a twisted segment: its tension, then the twist and the twisted length (1.9.0)", () => {
     const twisted = quantityOptions(bodies, [{ name: "lift" }], null, { names: ["hang"] }, [{ name: "lift:0", cable: "lift" }]);
     const keys = selectionQuantities(cable(0), undefined, (j) => (j === 0 ? [0] : []));
     expect(keys).toEqual(["tension:0", "twist_angle:0", "twist_length:0"]);
@@ -361,12 +361,12 @@ describe("the CSV export's read-out table carries the selected cable or spring (
   });
 });
 
-// Rung AD.7 (1.20.0): a force law selected as a spring is, from its glyph,
+// 1.20.0: a force law selected as a spring is, from its glyph,
 // its row or its event's Frame: its force plotted by default, its force and
 // length carried by the read-out table, a magnet_release or bumper_strike
 // selecting the force law its `force_law` value names (its `where` is
 // body_a, a body the event does not select).
-describe("a force law selected (rung AD.7)", () => {
+describe("a force law selected (1.20.0)", () => {
   const fl = (index: number): Selection => ({ kind: "force_law", index });
   // the series names the column's second force law first
   const at = (k: number): number | null => (k === 1 ? 0 : k === 0 ? 1 : null);
@@ -390,10 +390,10 @@ describe("a force law selected (rung AD.7)", () => {
   });
 });
 
-// Rung AH.1 (1.23.0): a stop selected as a contact is, from its blocks or
+// 1.23.0: a stop selected as a contact is, from its blocks or
 // its row: its force (the joints series' `stop_force`, the plot's `stop`
 // quantity) plotted by default and carried by the read-out table.
-describe("a stop selected (rung AH.1)", () => {
+describe("a stop selected (1.23.0)", () => {
   const st = (index: number): Selection => ({ kind: "stop", index });
   // the joints series names the column's second stop first
   const at = (k: number): number | null => (k === 1 ? 0 : k === 0 ? 1 : null);
@@ -408,10 +408,10 @@ describe("a stop selected (rung AH.1)", () => {
   });
 });
 
-// Rung AN.11, attempt 4: a load selected as its peer the stop is, from its
+// 2.0.0: a load selected as its peer the stop is, from its
 // arrow or its row: its force from the scene's table (the plot's `load`
 // quantity) plotted by default and carried by the read-out table.
-describe("a load selected (rung AN.11)", () => {
+describe("a load selected (2.0.0)", () => {
   const ld = (index: number): Selection => ({ kind: "load", index });
   const force = [[0, 0, 0, -1], [1, 0, 0, -2]] as const;
   const q = (k: number) => (k === 1 ? { kind: "load" as const, load: 1, force } : null);
@@ -427,12 +427,12 @@ describe("a load selected (rung AN.11)", () => {
 });
 
 describe("the read-out's hint", () => {
-  it("names the contact, runner, screw and joint spring too, nine kinds a click reads (rung AH.6)", () => {
-    // rung U.8: the coupling (U.7's verifier's note 1), the spring's peer;
-    // rung W.7: the pin, its peer too; rung AH.6: the contact, the runner,
-    // the screw and the joint spring (goal-v1.23.0's item 3).  Until AH.6
+  it("names the contact, runner, screw and joint spring too, nine kinds a click reads (1.23.0)", () => {
+    // 1.12.0: the coupling, the spring's peer; 1.13.0: the pin, its peer
+    // too; 1.23.0: the contact, the runner, the screw and the joint
+    // spring.  Until 1.23.0
     // it was held no longer than index.html's 1.6.0 hint, the card's
-    // height framing the home view; since AH.6 the card keeps its height
+    // height framing the home view; since 1.23.0 the card keeps its height
     // by the hint staying on one line in the wide layout (style.css), which
     // view.spec.ts holds on the page
     for (const w of ["body", "cable", "spring", "coupling", "pin", "contact", "runner", "screw", "joint spring"]) expect(READOUT_HINT).toContain(w);

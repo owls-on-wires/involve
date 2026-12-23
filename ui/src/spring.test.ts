@@ -1,4 +1,4 @@
-// The springs as drawn and named (rung E.3, 1.6.0; spring.ts), and the
+// The springs as drawn and named (1.6.0; spring.ts), and the
 // pick between a cord and a spring (pick.ts, cordOrSpring).
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -49,7 +49,7 @@ describe("a spring's ends", () => {
   });
 });
 
-describe("the coil's size (rung F.7, issue 0002)", () => {
+describe("the coil's size (1.7.0, issue 0002)", () => {
   it("is the scene's diameter, wire and turns when given", () => {
     const z = coilSize({ diameter: 0.006, wire_diameter: 0.0006, turns: 12 }, 1.3);
     expect(z).toEqual({ diameter: 0.006, wire: 0.0006, turns: 12, from: { diameter: "scene", wire: "scene", turns: "scene" } });
@@ -180,7 +180,7 @@ describe("the tooltip's words", () => {
     expect(springTip(spring({ rest_length: null, min_length: 0.02 }), 0.01, mm, N).lines[1]).toBe("shorter than its travel's 20.0 mm");
   });
 
-  it("names the coil's sizes and whether they are the scene's or the viewer's (rung F.7)", () => {
+  it("names the coil's sizes and whether they are the scene's or the viewer's (1.7.0)", () => {
     const given = coilSize({ diameter: 0.006, wire_diameter: 0.0006, turns: 12 }, 1);
     const t = springTip(spring({ rest_length: null }), 0.1, mm, N, given);
     expect(t.lines.slice(1)).toEqual(["drawn 6.0 mm across, wire 0.6 mm, 12 turns", "the scene's sizes"]);
@@ -224,7 +224,7 @@ describe("the pick", () => {
   });
 });
 
-// rung F.7: the viewer's guide (ui/README.md, copied to docs/viewer.md)
+// 1.7.0: the viewer's guide (ui/README.md, copied to docs/viewer.md)
 // says what is drawn; its numbers are these constants', so a change to one
 // fails here until the words follow
 describe("the guide's coil sentence", () => {
@@ -238,7 +238,7 @@ describe("the guide's coil sentence", () => {
   });
 });
 
-// ---- the real spring (rung AN.9, 2.0.0's item 4) ---------------------------------------
+// ---- the real spring (2.0.0) ---------------------------------------
 
 
 describe("a spring's form as the app reads it (formLooks, drawnForm)", () => {
@@ -310,7 +310,7 @@ describe("a spring between two points drawn as its form (springTube): hand value
     const coilZ = coilSize({ diameter: 0.02, wire_diameter: null, turns: null }, 1);
     expect(formLines(formSize("strut", coilZ, looks({ form: "strut", rod: 0.008 }), false, 0.1), fmt)).toEqual(["a strut: barrel 20 mm across (the scene's), 50 mm long (the rule's); rod 8 mm (the scene's)"]);
     expect(formLines(formSize("helical", coilZ, looks({}), false), fmt)).toEqual([]);
-    // the width control's factor beside the sizes it scales (AN.9's verifier's note 4): a strut's
+    // the width control's factor beside the sizes it scales: a strut's
     // barrel and rod, a leaf's band; a coil's is coilLines' own line, a factor of 1 says nothing
     const strut = formSize("strut", coilZ, looks({ form: "strut", rod: 0.008 }), false, 0.1);
     expect(formLines(strut, fmt, 2).at(-1)).toBe(`barrel and rod drawn ${formatFactor(2)}× their diameters`);

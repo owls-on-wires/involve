@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ADDRESS_INTERVAL_MS, addressDue, clampFrame, frameParam, historyAction, readAddress, runAddress } from "./address";
 
-// B-1: `frame=abc` and `frame=12.7` never opened the run (NaN and a
+// `frame=abc` and `frame=12.7` once never opened the run (NaN and a
 // fraction passed the clamp); -5 and 99999 already worked.
-describe("frameParam and clampFrame (B-1)", () => {
+describe("frameParam and clampFrame", () => {
   it("reads a garbled frame as 0 and a fraction as the nearest frame", () => {
     expect(frameParam("abc")).toBe(0);
     expect(frameParam("")).toBe(0);
@@ -31,12 +31,12 @@ describe("frameParam and clampFrame (B-1)", () => {
     expect(readAddress(runAddress(id, 7))).toEqual({ run: id, frame: 7, theme: null });
     expect(readAddress("?run=0%2Fa.isim&frame=abc")).toEqual({ run: "0/a.isim", frame: 0, theme: null });
   });
-  // N.6's second pass, S-1: `?run=` opened nothing beside a full tree
+  // an empty `?run=` once opened nothing beside a full tree
   it("reads an empty run as none named (the first run opens)", () => {
     expect(readAddress("?run=").run).toBeNull();
     expect(readAddress("?run=&frame=3")).toEqual({ run: null, frame: 3, theme: null });
   });
-  // rung N.7: the VS Code pane names the editor's theme; a reload keeps it
+  // 1.1.0: the VS Code pane names the editor's theme; a reload keeps it
   it("reads and keeps a theme, light or dark only", () => {
     expect(readAddress("?run=a&theme=light").theme).toBe("light");
     expect(readAddress("?run=a&theme=dark").theme).toBe("dark");
@@ -46,9 +46,9 @@ describe("frameParam and clampFrame (B-1)", () => {
   });
 });
 
-// U-7 and U-19: opening a run replaced the history entry, so Back left
+// Opening a run replaced the history entry, so Back left
 // the viewer.
-describe("historyAction (U-7, U-19)", () => {
+describe("historyAction", () => {
   it("adds an entry for a run opened by the user, and only then", () => {
     expect(historyAction("user", false)).toBe("push");
     expect(historyAction("user", true)).toBe("replace");
@@ -58,8 +58,8 @@ describe("historyAction (U-7, U-19)", () => {
   });
 });
 
-// B-11: the address was not written while playing.
-describe("addressDue (B-11)", () => {
+// The address was once not written while playing.
+describe("addressDue", () => {
   it("writes when paused, and while playing once a second", () => {
     expect(addressDue(false, 0, 1)).toBe(true);
     expect(addressDue(true, 1000, 1000 + ADDRESS_INTERVAL_MS - 1)).toBe(false);

@@ -1,4 +1,4 @@
-// A sleeve's runners as drawn (rung K.8, 1.10.0; runner.ts): laid at their
+// A sleeve's runners as drawn (1.10.0; runner.ts): laid at their
 // places along the guide, their angles chained from the solver's twists,
 // the tube's sections at them, the collar, the words of the hover, and the
 // polyline split at them.  The sleeve is tests/cases/sleeve_bunch's

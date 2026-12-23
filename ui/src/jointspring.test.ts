@@ -1,4 +1,4 @@
-// jointspring.ts (rung X.7, 1.14.0): the joint springs read from the
+// jointspring.ts (1.14.0): the joint springs read from the
 // server's answer, each one's coil about its joint's axis, its colour's
 // scale, and its words.  The spring is the ladder's torsion lid's
 // (tests/cases/torsion_lid/scene.json, read from there; the answer's
@@ -28,7 +28,7 @@ const fmt = { force: (n: number): string => `${Number(n.toPrecision(4))} N`, tor
 describe("the answer's joint springs (jointSpringsOf)", () => {
   it("reads each one's body, joint, axis, numbers and looks as given", () => {
     const [js] = jointSpringsOf(answer);
-    // rung AN.6: the migration to version 19 dropped the lid's stay (its
+    // 2.0.0: the migration to version 19 dropped the lid's stay (its
     // cord "tie" from Frame to Anchor) and those two fixed bodies, so the
     // lid is body 0, not 2
     expect(js).toEqual({ name: "torsion", body: "Lid", body_index: 0, joint: "hinge", axis: [0, -1, 0], point: [0, 0, 0], stiffness: 0.2, damping: 0.02, rest: 1.2, travel: null, diameter: null, wire_diameter: null, turns: null, color: null, form: { form: null, length: null, width: null, rod: null } });
@@ -128,7 +128,7 @@ describe("the words", () => {
   });
 });
 
-// ---- the real spring (rung AN.9, 2.0.0's item 4) ---------------------------------------
+// ---- the real spring (2.0.0) -----------------------------------------------
 
 
 const near = (a: ArrayLike<number>, b: ArrayLike<number>, tol = 1e-9): void => {
@@ -215,7 +215,7 @@ describe("a joint spring drawn as its form: hand values", () => {
       const p = pointsOf(jointSpringSegments(js, z));
       expect(Math.max(...p.map((q) => q[2])) - Math.min(...p.map((q) => q[2]))).toBeCloseTo(0.03, 7);
     }
-    // without it, two wires a turn (rung X.7)
+    // without it, two wires a turn (1.14.0)
     const js = formed({ diameter: 0.01, wire_diameter: 0.001, turns: 4 });
     const p = pointsOf(jointSpringSegments(js, jointFormSize(js, 1)));
     expect(Math.max(...p.map((q) => q[2])) - Math.min(...p.map((q) => q[2]))).toBeCloseTo(4 * JOINT_COIL_PITCH_WIRES * 0.001, 7);

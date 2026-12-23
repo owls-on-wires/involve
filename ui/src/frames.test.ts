@@ -1,5 +1,5 @@
-// FrameStore's refusals (rung F.6, 1.7.0; the owner's ruling on attempt 1:
-// the branch the e2e cannot reach on its fixture).  A chunk's /api/turns
+// FrameStore's refusals (1.7.0): the branches the e2e cannot reach on its
+// fixture.  A chunk's /api/turns
 // carries the joints and the springs on one request; a 422 of it is asked
 // again without the springs, and refused again, the joints are what the
 // server refuses, so the springs are asked alone.  Each branch here costs
@@ -13,7 +13,7 @@ import { ApiError } from "./api";
 const asked: string[] = [];
 let refuse: (url: string) => boolean = () => false;
 /** A request the stand-in server answers 503 (busy: `involve serve` past
- *  its response time), each such URL once (rung AE.3). */
+ *  its response time), each such URL once (1.21.0). */
 let busy: (url: string) => boolean = () => false;
 const busyOnce = new Set<string>();
 
@@ -31,8 +31,8 @@ function answer(url: string): unknown {
       { name: "side", force: col(-1), length: col(0.05) },
     ];
   }
-  // rung AA.7: each body's joint reaction where the run wrote them, `[]`
-  // where it wrote none (AA.6's answer)
+  // 1.17.0: each body's joint reaction where the run wrote them, `[]`
+  // where it wrote none (as the server answers since 1.17.0)
   if (u.searchParams.get("reactions") === "1") {
     const start = Number(u.searchParams.get("start"));
     out.reactions = reactionBodies.map((name, k) => ({
@@ -90,7 +90,7 @@ afterEach(() => {
   vi.spyOn(console, "warn").mockRestore();
 });
 
-describe("FrameStore's turns, joints and springs (F.6)", () => {
+describe("FrameStore's turns, joints and springs", () => {
   it("asks the joints and the springs beside each chunk's turns, and keeps both", async () => {
     const st = await load(6, 3);
     expect(asked).toHaveLength(2);
@@ -147,11 +147,11 @@ describe("FrameStore's turns, joints and springs (F.6)", () => {
   });
 });
 
-// Rung AA.7 (1.17.0): the joints' reactions on a request of their own each
+// 1.17.0: the joints' reactions on a request of their own each
 // chunk (the laws' rule), asked of a run before it is known whether it
 // wrote them; a run that wrote none answers `[]`, and no chunk after that
 // answer asks again; a refusal costs the reactions alone.
-describe("FrameStore's joint reactions (AA.7)", () => {
+describe("FrameStore's joint reactions", () => {
   const CHUNKS = 4;
   const CHUNK = 3;
   /** A store of CHUNKS chunks with the reactions asked, loaded. */
@@ -185,7 +185,7 @@ describe("FrameStore's joint reactions (AA.7)", () => {
     for (let i = 0; i < CHUNKS * CHUNK; i++) expect(st.frames[i]?.reactions, `frame ${i}`).toBeUndefined();
   });
 
-  it("refused (a server before AA.6): the reactions alone lost, never asked again, the turns kept", async () => {
+  it("refused (a server before 1.17.0): the reactions alone lost, never asked again, the turns kept", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     reactionBodies = ["Frame", "Link1"];
     refuse = (u) => u.includes("reactions=1");
@@ -204,16 +204,16 @@ describe("FrameStore's joint reactions (AA.7)", () => {
   });
 });
 
-// Rung AE.3 (issue 0005, CI run 48186832515's F-2): a chunk's /api/turns
+// 1.21.0 (issue 0005, seen on a CI run): a chunk's /api/turns
 // that failed for a reason the server may get over (a 503: `involve serve`
 // past its response time) fails the chunk, which is asked again as its
 // frames are (retry.ts), so its frames come in with their turns and their
-// joints and `complete` is false until they do.  Before AE.3 the failure
+// joints and `complete` is false until they do.  Before 1.21.0 the failure
 // was kept in `turnsError` and the chunk counted loaded without them: the
-// plot's stop force was null over that chunk for good (AE.0 derive,
-// section 7: nulls 491..981 on mk2).  A refusal (a 422 of the turns
+// plot's stop force was null over that chunk for good (nulls 491..981 on
+// mk2).  A refusal (a 422 of the turns
 // themselves) is kept and not asked again, as before.
-describe("FrameStore's turns asked again after a busy server (AE.3)", () => {
+describe("FrameStore's turns asked again after a busy server", () => {
   const CHUNK = 3;
   const TOTAL = 2 * CHUNK;
   const turnsAsks = (start: number): string[] => asked.filter((u) => u.includes("/turns") && u.includes(`start=${start}&`));

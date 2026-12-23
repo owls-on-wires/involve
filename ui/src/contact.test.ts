@@ -1,4 +1,4 @@
-// contact.ts (rung Y.8, 1.15.0): the contacts read from the server's
+// contact.ts (1.15.0): the contacts read from the server's
 // answers, each one's mark (its size and its colour's share from its
 // normal force), its patches' outlines, its words, and the surfaces it
 // shares with its peers: the stop's comparison (compare.ts, readout.ts),
@@ -78,7 +78,7 @@ describe("the answer's contacts (contactsOf)", () => {
   it("reads each one's bodies, guides and friction coefficient as given", () => {
     const [c] = contactsOf(answer);
     expect(c!.name).toBe("nose_on_tooth");
-    // rung AN.6: the migration to version 19 dropped the latch's stay (its
+    // 2.0.0: the migration to version 19 dropped the latch's stay (its
     // cord "tie" from Frame to Anchor) and the Anchor only it named, so the
     // bar and the hook are bodies 2 and 1, not 3 and 2
     expect([c!.body_a, c!.body_a_index, c!.body_b, c!.body_b_index]).toEqual(["Bar", 2, "Hook", 1]);
@@ -113,7 +113,7 @@ describe("the contacts' series (decodeContacts)", () => {
     expect(d.frames[1]!.point[0]!.every(Number.isNaN)).toBe(true);
     expect(d.frames[0]!.point).toEqual([[0.01, 0, 0.002]]);
   });
-  it("is none for an answer without the list (a server before Y.7)", () => {
+  it("is none for an answer without the list (a server before 1.15.0)", () => {
     expect(decodeContacts({ count: 2 })).toBeNull();
     expect(decodeContacts({ count: 0, contacts: [] })).toEqual({ names: [], frames: [] });
   });
@@ -237,7 +237,7 @@ describe("the words", () => {
   });
 });
 
-describe("compared as the stop is (ruling 2 (a))", () => {
+describe("compared as the stop is", () => {
   const [c] = contactsOf(answer);
   const bar: JointBody = { name: "Bar", kind: "slide", axis: [1, 0, 0], position: [0.008, 0, 0.002], quaternion: [0, 0, 0, 1], com: [0, 0, 0] };
   it("lists each contact on a body, either side of it, with its normal force at the frame", () => {
@@ -302,7 +302,7 @@ describe("the guide's words for the contact's mark", () => {
   });
 });
 
-// Y.8 attempt 2 (the verifier's defect 1): a contact event's normal and
+// A contact event's normal and
 // friction are forces and its gap a length, in the settings' units as the
 // runner's `runner_end` says its own (RUNNER_UNITS), never bare newtons.
 describe("its events' values in the settings' units, as the runner's", () => {
@@ -340,7 +340,7 @@ describe("its events' values in the settings' units, as the runner's", () => {
   });
 });
 
-// The verifier's note 3: the outline's fallback perpendicular takes y where
+// The outline's fallback perpendicular takes y where
 // crates/geom's pose::perp does, its threshold read from the Rust source.
 describe("the fallback ref's threshold is crates/geom's REF_FALLBACK_X", () => {
   it("equals the constant in crates/geom/src/consts.rs", () => {
@@ -351,9 +351,9 @@ describe("the fallback ref's threshold is crates/geom's REF_FALLBACK_X", () => {
   });
 });
 
-// Rung AH.6 (goal-v1.23.0's item 3): the scene's `color` of the mark; its
+// 1.23.0: the scene's `color` of the mark; its
 // size stays its force's.  Without it the mark is on the ramp as before.
-describe("a contact's display field, its mark's colour (rung AH.6)", () => {
+describe("a contact's display field, its mark's colour", () => {
   const ramp = (x: number): string => `ramp(${x})`;
   const plain = contactsOf(answer)[0]!;
   const nulls = contactsOf({ contacts: [{ ...answer.contacts[0], color: null }] })[0]!;
@@ -382,9 +382,9 @@ describe("a contact's display field, its mark's colour (rung AH.6)", () => {
   });
 });
 
-// rung AN.10: a contact's mark is its `size` across at its largest force
+// 2.0.0: a contact's mark is its `size` across at its largest force
 // (the scene of every size as this server answers it: src/fixtures/sizes.json)
-describe("a contact's mark size from the scene (rung AN.10)", () => {
+describe("a contact's mark size from the scene", () => {
   const answer = JSON.parse(fs.readFileSync(path.resolve(__dirname, "fixtures", "sizes.json"), "utf8"));
   const touch = contactsOf(answer).find((c) => c.name === "touch")!;
   const mm = (m: number): string => `${Number((m * 1000).toFixed(3))} mm`;

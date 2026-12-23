@@ -94,7 +94,7 @@ describe("a cord's tube", () => {
   });
 });
 
-// Rung B.2 of 1.5.0: a cable at one colour and one diameter along its
+// 1.5.0: a cable at one colour and one diameter along its
 // whole length, its turns on a drum included.
 describe("a cable's tube (addCable)", () => {
   const BLUE: RGB = [0.1, 0.2, 0.9];
@@ -139,11 +139,11 @@ describe("a cable's tube (addCable)", () => {
   });
 });
 
-// Rung AH.6: a cord the scene gives a `width` is drawn as a band; one it
+// 1.23.0: a cord the scene gives a `width` is drawn as a band; one it
 // does not is drawn as before, vertex for vertex: each case's arrays as
 // 34c172d1's tube.ts made them (fixtures/tube_defaults.json, written by
 // that file before the band), with no band passed and with null.
-describe("a cord's band at the scene's width (rung AH.6)", () => {
+describe("a cord's band at the scene's width (1.23.0)", () => {
   const record = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "tube_defaults.json"), "utf8")) as { name: string; position: number[]; normal: number[]; index: number[] }[];
   it("draws a cord without a width as before, vertex for vertex", () => {
     expect(record.map((r) => r.name)).toEqual(TUBE_DEFAULT_CASES.map((c) => c.name));

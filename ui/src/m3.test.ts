@@ -1,6 +1,6 @@
-// Rung M.3's pure parts: the loop, the pin and its words, the table and the
-// picture's sizes, the limit's label, the event row's order, the pick among
-// a wrap's coils (rung M.3, 1.2.0).
+// The pure parts of the viewer's 1.2.0 work: the loop, the pin and its
+// words, the table and the picture's sizes, the limit's label, the event
+// row's order, the pick among a wrap's coils.
 import { describe, expect, it } from "vitest";
 import { compareLines, pinTitle, plotCompare, signed, togglePin } from "./compare";
 import { ROW_LONG_CHARS, eventValues, rowValues } from "./events";
@@ -160,7 +160,7 @@ describe("the picture", () => {
     expect(imageScales(1400, 830, 16384, 1400 * 830 * 4)).toEqual([1, 2]);
     expect(imageScales(0, 830, 16384)).toEqual([]);
     // under Chromium's drawing-buffer budget of about 2^25 pixels (the
-    // verifier's 8145 x 4072 for a request of 8192 x 4096)
+    // 8145 x 4072 measured for a request of 8192 x 4096)
     expect(IMAGE_MAX_PIXELS).toBeLessThan(8145 * 4072);
     expect(IMAGE_MAX_PIXELS).toBeGreaterThan(0.9 * 8145 * 4072);
     // a 2560 x 1600 window: 3x (7680 x 4800, 36.9 M) is not offered, 2x is
@@ -191,7 +191,7 @@ describe("the limit's label", () => {
     const flat = new Float64Array(100).fill(2);
     expect(limitLabelPlace(flat, range, 11, 0.2, 0.15)).toMatchObject({ side: "right", above: true, crossings: 0 });
   });
-  it("moves off a trace that spikes through it at the right (walk 6, the faults run)", () => {
+  it("moves off a trace that spikes through it at the right (as on the faults run)", () => {
     const v = new Float64Array(100).fill(2);
     // a spike up through the line in the last tenth
     v[95] = 19;
@@ -239,11 +239,11 @@ describe("the pick among a wrap's coils", () => {
   });
 });
 
-describe("the stored swatch against every step of the load ramp (walk 6)", () => {
+describe("the stored swatch against every step of the load ramp", () => {
   it("is told apart from each, the dark ramp's top included, by CIEDE2000", () => {
-    // measured at M.3: dark #ffffd4 (the top) 29.21, #fdcc8a 23.37,
+    // measured at 1.2.0: dark #ffffd4 (the top) 29.21, #fdcc8a 23.37,
     // #fc8d59 23.14, #e34a33 27.18, #b2182b 34.64; light, 23.83 the least.
-    // The finding was the top's pale yellow beside the stored grey-brown in
+    // The worry was the top's pale yellow beside the stored grey-brown in
     // the legend: 29 is well past MIN_DELTA_E, so the palette stands and
     // this holds every step to it, not only the ends and the middle
     for (const name of ["dark", "light"] as const) {

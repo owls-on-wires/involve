@@ -1,12 +1,11 @@
-// pin.ts (rung W.7, 1.13.0): the pins and slots read from the server's
+// pin.ts (1.13.0): the pins and slots read from the server's
 // answer, laid from their bodies' poses, their series decoded, and named
 // under the pointer with the reaction's magnitude and components.  The
 // pin is the ladder's four-bar's (tests/cases/fourbar/scene.json, read
 // from there: the server's /api/nodes?pins=1 answer gives its fields as
 // the scene writes them, the axis made unit, crates/viewer/tests/pins.rs);
 // the series' shape is PROTOCOL.md's "The pins' and slots' series", its
-// numbers the four-bar run's frame 50 as `involve serve` answered it
-// (printed in this rung's notes).
+// numbers the four-bar run's frame 50 as `involve serve` answered it.
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -24,7 +23,7 @@ const answer = {
   exact: true,
   pins: [{ name: pin0.name, body_a: pin0.body_a, body_a_index: names.indexOf(pin0.body_a), point_a: pin0.point_a, body_b: pin0.body_b, body_b_index: names.indexOf(pin0.body_b), point_b: pin0.point_b, axis: pin0.axis }],
 };
-/** A slot as the protocol gives one: the slotted crank of W.4's variant
+/** A slot as the protocol gives one: the slotted crank variant
  *  (crank_slider's pin made a slot), its line along x, its axis -y. */
 const slotAnswer = { name: "slot", body_a: "Slider", body_a_index: 2, point_a: [0, 0, 0], body_b: "Crank", body_b_index: 1, line_point: [0.01, 0, 0], line_dir: [1, 0, 0], axis: [0, -1, 0] };
 const fmtN = (n: number): string => `${Number(n.toPrecision(4))} N`;
@@ -39,7 +38,7 @@ describe("the answer's pins and slots, one list (pinsOf)", () => {
       ["pin", pin0.name],
       ["slot", "slot"],
     ]);
-    // rung AN.6: the migration to version 19 dropped the four-bar's stay
+    // 2.0.0: the migration to version 19 dropped the four-bar's stay
     // (its cord "tie" from Frame to Anchor) and the two fixed bodies only it
     // named, so the coupler and the rocker are bodies 1 and 2, not 3 and 4
     expect(list[0]).toEqual({ kind: "pin", name: pin0.name, body_a: pin0.body_a, body_a_index: 1, point_a: pin0.point_a, body_b: pin0.body_b, body_b_index: 2, point_b: pin0.point_b, line_point: null, line_dir: null, axis: pin0.axis, display: { diameter: null } });
@@ -59,7 +58,7 @@ describe("a pin laid from its body_a's pose (pinAt)", () => {
   it("is point_a at X + R(Q) (p - com) of body_a, its axis turned by body_a", () => {
     // the coupler turned a quarter about -y and moved
     const pose: BodyPose = { X: [0.1, 0.2, 0.3], Q: quat([0, -1, 0], Math.PI / 2), com: [0.025, 0, 0.0245] };
-    // the coupler is body 1 (3 before rung AN.6 dropped the stay's Frame and Anchor)
+    // the coupler is body 1 (3 before 2.0.0 dropped the stay's Frame and Anchor)
     const at = pinAt(p, (i) => (i === 1 ? pose : null))!;
     const d: V3 = [p.point_a[0] - 0.025, p.point_a[1], p.point_a[2] - 0.0245];
     // the right-hand rule about -y by +90 deg takes +x to +z and +z to -x
@@ -70,7 +69,7 @@ describe("a pin laid from its body_a's pose (pinAt)", () => {
   });
   it("meets point_b of body_b where the two bodies' poses close the loop", () => {
     // the scene's pose: each body at its frame's origin, com as written
-    // bodies 1 and 2 (3 and 4 before rung AN.6 dropped the stay's Frame and Anchor)
+    // bodies 1 and 2 (3 and 4 before 2.0.0 dropped the stay's Frame and Anchor)
     const coupler = scene.bodies[1];
     const rocker = scene.bodies[2];
     const lay = (i: number): BodyPose | null => {
@@ -150,7 +149,7 @@ describe("the series (decodePins)", () => {
   });
 });
 
-// The pass line's first peer surface: hovered and named with the
+// The first of the surfaces a pin shares with its peers: hovered and named with the
 // reaction's magnitude and components.
 describe("a pin under the pointer, named with its reaction (pinTip)", () => {
   const [p] = pinsOf(answer) as [PinInfo];
@@ -222,21 +221,21 @@ describe("the guide's words for the pin's sizes", () => {
   it("names the pin's diameter, its length in diameters, its least radius on screen and the slot's length as the code has them", async () => {
     const { PIN_MIN_PX } = await import("./viewer");
     const pct = (f: number): string => `${Number((f * 100).toPrecision(3))} %`;
-    // rung AH.5: at the scene's `diameter` where it gives one
+    // 1.23.0: at the scene's `diameter` where it gives one
     expect(text).toContain(`A pin is drawn at the scene's \`diameter\`, or ${pct(PIN_DIAMETER_SCENE_FRACTION)} of the scene's size across where it gives none, and ${PIN_LENGTH_DIAMETERS} of its diameters long, never under ${PIN_MIN_PX} px in radius on screen, and a slot's line ${pct(SLOT_SCENE_FRACTION)} of the scene's size long`);
   });
 });
 
-// ---- rung AH.5: the pin's and the slot's diameters ------------------------------------
+// ---- the pin's and the slot's diameters (1.23.0) -----------------------------------
 
 import { PIN_POSITIONS, defaults, layOf, part, recorded } from "./turningcases";
 import { diameterWords, pinSizeOf, slotLines } from "./pin";
 
-describe("a pin and a slot drawn at their diameters (rung AH.5)", () => {
+describe("a pin and a slot drawn at their diameters", () => {
   const mm = (m: number): string => `${Number((m * 1000).toPrecision(4))} mm`;
   const N = (n: number): string => `${n} N`;
 
-  it("draws them without it as before, point for point (the record, a8a50c37's)", () => {
+  it("draws them without it as before, point for point (the drawing recorded from a8a50c37)", () => {
     expect(part(defaults(), "pin@")).toEqual(part(recorded(), "pin@"));
     expect(part(defaults(true), "pin@")).toEqual(part(recorded(), "pin@"));
   });
@@ -284,10 +283,10 @@ describe("a pin and a slot drawn at their diameters (rung AH.5)", () => {
   });
 });
 
-// rung AN.10: a slot's drawn line is its `length` (the scene of every size,
+// 2.0.0: a slot's drawn line is its `length` (the scene of every size,
 // ui/e2e/fixtures/sizes.json, as this server answers it with `sizes=1`:
 // src/fixtures/sizes.json); left out, the rule's half the scene
-describe("a slot's length from the scene (rung AN.10)", () => {
+describe("a slot's length from the scene", () => {
   const answer = JSON.parse(fs.readFileSync(path.resolve(__dirname, "fixtures", "sizes.json"), "utf8"));
   const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "e2e", "fixtures", "sizes.json"), "utf8")) as { bodies: { position: [number, number, number] }[] };
   const lay = (i: number): BodyPose | null => (scene.bodies[i] ? { X: scene.bodies[i]!.position, Q: [0, 0, 0, 1], com: [0, 0, 0] } : null);

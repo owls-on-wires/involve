@@ -1,8 +1,8 @@
-// reaction.ts (rung AA.7, 1.17.0): the joints' reactions as the app reads
-// them from /api/turns?reactions=1 (rung AA.6's answer, ui/PROTOCOL.md "The
-// joints' reactions"), their size, and the body's hover line (the owner's
-// ruling 7 (a): a body hovered names its joint's reaction, force in N and
-// moment in N m, at the frame shown).
+// reaction.ts (1.17.0): the joints' reactions as the app reads
+// them from /api/turns?reactions=1 (the server's answer, ui/PROTOCOL.md "The
+// joints' reactions"), their size, and the body's hover line (a body
+// hovered names its joint's reaction, force in N and moment in N m, at the
+// frame shown).
 import { describe, expect, it } from "vitest";
 import { decodeReactions, reactionAt, reactionLine, reactionSize, reactionsAsked } from "./reaction";
 import { fmtForce, fmtTorque, setUnits, units } from "./units";
@@ -22,7 +22,7 @@ const answer = {
   ],
 };
 
-describe("decodeReactions (AA.6's answer)", () => {
+describe("decodeReactions (the server's answer since 1.17.0)", () => {
   it("reads the names in the series' order and a frame each, a null as NaN", () => {
     const d = decodeReactions(answer)!;
     expect(d.names).toEqual(["Frame", "Link1", "Link2"]);
@@ -36,7 +36,7 @@ describe("decodeReactions (AA.6's answer)", () => {
     expect(d.names).toEqual([]);
     expect(d.frames.every((f) => f.force.length === 0 && f.moment.length === 0)).toBe(true);
   });
-  it("an answer without the list (a server before AA.6, or not asked): null", () => {
+  it("an answer without the list (a server before 1.17.0, or not asked): null", () => {
     expect(decodeReactions({ start: 0, count: 1 })).toBeNull();
     expect(decodeReactions(null)).toBeNull();
     expect(decodeReactions({ reactions: "no" })).toBeNull();

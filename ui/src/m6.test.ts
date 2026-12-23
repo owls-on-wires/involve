@@ -1,12 +1,11 @@
-// Rung M.6's first fix round, after the stranger's walk 1 (1.2.0's
-// record, "M.6, walk 1" and "M.6, fix round 1"): the pure parts of its
-// viewer fixes, with the numbers and names the walk saw.
+// The pure parts of the viewer's fixes after a stranger's first walk
+// through it (1.2.0), with the numbers and names the walk saw.
 import { describe, expect, it } from "vitest";
 import { errorHint, runLabel, runNotFound } from "./info";
 import { SPEEDS } from "./playback";
 import { parseJoints, solverRate, speedAt } from "./readout";
 
-describe("the run's name when a folder is served (finding 8)", () => {
+describe("the run's name when a folder is served", () => {
   it("says the folder once when the file's name is the folder's", () => {
     expect(runLabel("relay/relay")).toEqual({ text: "relay", title: "relay/relay" });
     expect(runLabel("tackle/tackle").text).toBe("tackle");
@@ -20,7 +19,7 @@ describe("the run's name when a folder is served (finding 8)", () => {
   });
 });
 
-describe("a mistyped run address (finding 11)", () => {
+describe("a mistyped run address", () => {
   it("names the run the address asked for, not as moved or deleted only", () => {
     const h = errorHint(404, "404 no run 0/relai/relay.isim", "0/relai/relay.isim");
     expect(h).toMatch(/^There is no run named "relai\/relay.isim" here/);
@@ -35,7 +34,7 @@ describe("a mistyped run address (finding 11)", () => {
   });
 });
 
-describe("the speed menu's words (finding 7)", () => {
+describe("the speed menu's words", () => {
   it("are short in the menu and whole in its title and the Settings", () => {
     // "1/100 slow motion" was cut to "1/100 slow mo..." on every run at
     // 1400 px; e2e/m6.spec.ts measures each choice in the menu's own font
@@ -52,7 +51,7 @@ describe("the speed menu's words (finding 7)", () => {
   });
 });
 
-describe("a speed at the run's ends is the solver's rate (finding 10)", () => {
+describe("a speed at the run's ends is the solver's rate", () => {
   // the counterweight's car: released from rest, its frames' forward
   // difference at frame 0 read -5.3018 mm/s; tendon.npz's v there is 0
   const coord = [0, -2.65134953e-5, -1.0e-4, -2.2e-4];

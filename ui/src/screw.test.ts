@@ -1,4 +1,4 @@
-// screw.ts (rung X.7, 1.14.0): the screws read from the server's answer,
+// screw.ts (1.14.0): the screws read from the server's answer,
 // each one's pitch line (a helix of its pitch along its axis, in its body's
 // frame) and spoke, its series decoded, and named under the pointer with
 // its turn and friction torque.  The screw is the ladder's lead screw
@@ -25,9 +25,9 @@ const quat = (axis: V3, a: number): [number, number, number, number] => [axis[0]
 describe("the answer's screws (screwsOf)", () => {
   it("reads each screw's body, axis, point, pitch, hand and thread radius as given", () => {
     const [s] = screwsOf(answer);
-    // rung AH.5: its display field read beside (none given: null, drawn
+    // 1.23.0: its display field read beside (none given: null, drawn
     // by the rule)
-    // rung AN.6: the migration to version 19 dropped the lift's stay (its
+    // 2.0.0: the migration to version 19 dropped the lift's stay (its
     // cord "tie" from Frame to Anchor) and those two fixed bodies, so the
     // nut is body 0, not 2
     expect(s).toEqual({ name: "Nut", index: 0, axis: [0, 0, 1], point: [0, 0, 0], pitch: 0.002, hand: "right", radius: 0.004, display: { diameter: null } });
@@ -151,12 +151,12 @@ describe("the guide's words for the screw's and the joint spring's sizes", () =>
   });
 });
 
-// ---- rung AH.5: the thread's diameter ------------------------------------------------
+// ---- 1.23.0: the thread's diameter ------------------------------------------------
 
 import { SCREWS, defaults, part, recorded } from "./turningcases";
 import { threadWords } from "./screw";
 
-describe("a screw's thread drawn at its diameter (rung AH.5)", () => {
+describe("a screw's thread drawn at its diameter (1.23.0)", () => {
   it("draws a screw without it as before, point for point (the record, a8a50c37's)", () => {
     expect(part(defaults(), "screw@")).toEqual(part(recorded(), "screw@"));
     expect(part(defaults(true), "screw@")).toEqual(part(recorded(), "screw@"));

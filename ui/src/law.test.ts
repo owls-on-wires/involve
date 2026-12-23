@@ -1,4 +1,4 @@
-// law.ts (rung Z.7, 1.16.0): the laws read from the server's answers, each
+// law.ts (1.16.0): the laws read from the server's answers, each
 // one's profile as the view lays it (a polar curve about body_a's axis,
 // its periodic copies turned back by the period, along the axis for a
 // slide), its follower's point, its state and colour's share from the
@@ -95,7 +95,7 @@ const camAnswer = {
  *  pawl's angle f(q) about its own pivot, seen in the wheel's frame
  *  turned by q about the wheel's axis (-y in this sketch): a curve that
  *  closes over the period (its last point the first turned by -P about the
- *  axis), Z.6's property, by construction here. */
+ *  axis), as a periodic table wraps, by construction here. */
 const P: number = pawlLaw.period;
 const AXIS: V3 = [0, -1, 0];
 const PIVOT: V3 = [0.05, 0, 0];
@@ -144,7 +144,7 @@ describe("lawsOf reads /api/nodes?laws=1", () => {
     expect(p!.point).toEqual(pawlLaw.point);
     expect(p!.mu).toBe(0.2);
   });
-  it("drops a malformed entry, nulls a profile not of its kind, reads none from a server before Z.6", () => {
+  it("drops a malformed entry, nulls a profile not of its kind, reads none from a server before 1.16.0", () => {
     expect(lawsOf({ cables: [] })).toEqual([]);
     expect(lawsOf(null)).toEqual([]);
     expect(lawsOf({ laws: [{ name: 1 }, null, { name: "x", body_a: "A" }] })).toEqual([]);
@@ -199,7 +199,7 @@ describe("the profile, a polar curve about body_a's axis (profileLines)", () => 
       expect(dist(prev[prev.length - 1]!, next[0]!)).toBeLessThan(1e-12);
     }
     // turned the other way (+period), the teeth do not join: the sign is
-    // the polar plot's (Z.6's verifier, note 1)
+    // the polar plot's
     const wrong = turnAbout(l!.profile![0]!, [0, 0, 0], AXIS, P);
     expect(dist(lines[0]![lines[0]!.length - 1]!, wrong)).toBeGreaterThan(1e-3);
   });
@@ -297,8 +297,8 @@ describe("the series (decodeLaws), the state and the colour's share", () => {
   });
 });
 
-// The verifier's pattern of Y.8 (note 3): the open threshold is
-// crates/geom's GAP_HOLD, read from the Rust source.
+// As the contact's fallback threshold is (contact.test.ts), the open
+// threshold is crates/geom's GAP_HOLD, read from the Rust source.
 describe("the open threshold is crates/geom's GAP_HOLD", () => {
   it("equals the constant in crates/geom/src/consts.rs", () => {
     const src = fs.readFileSync(path.resolve(__dirname, "..", "..", "crates", "geom", "src", "consts.rs"), "utf8");
@@ -379,7 +379,7 @@ describe("its events, selection, plot, card line and memory (the contact's peer 
   });
 });
 
-// The Z.7 verifier's defect 2: a law, `q_b >= f(q_a)`, is a stop on
+// A law, `q_b >= f(q_a)`, is a stop on
 // body_b's coordinate, so it is read and compared in its bodies' read-out
 // as its peer the contact is (contact.test.ts "compared as the stop is"):
 // its force after the stops and contacts, in body_b's unit, and on
@@ -424,7 +424,7 @@ describe("read and compared in its bodies' read-out, as a stop is", () => {
   });
 });
 
-// The Z.7 verifier's defect 1: a law's event values in their bodies'
+// A law's event values in their bodies'
 // units, as the contact's are in the settings' (events.ts KIND_UNITS):
 // law_open's and law_close's q_a in body_a's, law_past's gap in body_b's.
 describe("its events' values in their bodies' units", () => {
@@ -465,9 +465,9 @@ describe("the guide's words for the law's drawing", () => {
   });
 });
 
-// rung AN.10: a law's follower mark is its `size` across (the scene of every
+// 2.0.0: a law's follower mark is its `size` across (the scene of every
 // size as this server answers it: src/fixtures/sizes.json)
-describe("a law's mark size from the scene (rung AN.10)", () => {
+describe("a law's mark size from the scene", () => {
   const answer = JSON.parse(fs.readFileSync(path.resolve(__dirname, "fixtures", "sizes.json"), "utf8"));
   const lift = lawsOf(answer).find((l) => l.name === "lift")!;
   const mm = (m: number): string => `${Number((m * 1000).toFixed(3))} mm`;

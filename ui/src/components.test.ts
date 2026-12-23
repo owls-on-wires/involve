@@ -1,4 +1,4 @@
-// The side column's builder (components.ts, rung F.5) held to the server's
+// The side column's builder (components.ts, 1.7.0) held to the server's
 // own answers, the vitest twin of the e2e test (a) (e2e/components.spec.ts):
 // every kind the answers report has its section, with one row per element,
 // by name, in order.  The answers are fixtures the server wrote
@@ -93,7 +93,7 @@ describe("a spring's row", () => {
     expect(w.title).toContain(`travel - to ${fmt(s.max_length!)}`);
   });
 
-  // rung AN.10 (AN.9's verifier's note 3): its drawn form, as a joint spring's row says
+  // 2.0.0: its drawn form, as a joint spring's row says
   it("says what it is drawn as: a coil with no form, else its form", () => {
     expect(springWords(s, fmt).title).toContain("drawn as a coil between its ends");
     expect(springWords({ ...s, form: "leaf" }, fmt).title).toContain("drawn as a leaf between its ends");
@@ -137,7 +137,7 @@ describe("a hovered spring's colour (springMarkColour)", () => {
   });
 });
 
-describe("each row's colour and its source (rung F.9)", () => {
+describe("each row's colour and its source", () => {
   const p = PALETTES.dark;
   const run = {
     bodies: [{ colour: "#8a8f98", color: "#C0FFEE" }, { colour: "#4f8fd8", color: null }, { colour: "#5cb85c" }],
@@ -162,7 +162,7 @@ describe("each row's colour and its source (rung F.9)", () => {
   });
 });
 
-// Rung J.7 (1.9.0): a twisted segment is carried by its cord.  The
+// 1.9.0: a twisted segment is carried by its cord.  The
 // server's `/api/nodes?twists=1` reports `twists`, a list of named objects
 // (`"sleeve:0"`), each naming its cord (PROTOCOL.md), so the derivation
 // finds a kind; the column lists it through its cord's row, hidden and
@@ -224,7 +224,7 @@ describe("a twisted segment, carried by its cord", () => {
   });
 });
 
-// Rung K.8 (1.10.0): a sleeve's runners are carried by its cord as its
+// 1.10.0: a sleeve's runners are carried by its cord as its
 // twisted segments are: no list of their own in the answers (they are
 // nodes of the cord's route), shown and hidden with the cord's row, the
 // whole cord, and counted in its row's title.  The sleeve is
@@ -274,14 +274,14 @@ describe("a sleeve's runners, carried by its cord", () => {
   });
 });
 
-// Rung U.7 (1.12.0): a coupling is an element of its own, the spring's
+// 1.12.0: a coupling is an element of its own, the spring's
 // peer: `/api/nodes?couplings=1` reports `couplings`, a list of named
 // objects, so the derivation finds a kind, and the column lists it in a
 // section of its own after Springs, a row each, in the server's order.
 // The couplings are the ladder's train's (tests/cases/coupling_train,
 // read from there); e2e/components.spec.ts holds the same against the
 // server's own answer.
-describe("the couplings, a section after Springs (rung U.7)", () => {
+describe("the couplings, a section after Springs", () => {
   const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "coupling_train", "scene.json"), "utf8"));
   const couplings = (scene.couplings as { name: string }[]).map((c) => ({ name: c.name }));
   const trainRun = { bodies: (scene.bodies as { name: string }[]).map((b) => ({ name: b.name })), cables: ((scene.cords ?? []) as { name: string }[]).map((c) => ({ name: c.name })) };
@@ -314,10 +314,10 @@ describe("the couplings, a section after Springs (rung U.7)", () => {
   });
 });
 
-// rung U.7: the Couplings section is the springs' markup with the
-// couplings' ids and title, so the two fold, count and list alike; rung U.9
-// wrote it into index.html after the springs' (U.7 laid it from the script)
-// and the page's titles name the couplings.
+// The Couplings section (1.12.0) is the springs' markup with the
+// couplings' ids and title, so the two fold, count and list alike; it is
+// written into index.html after the springs' (it was first laid from the
+// script) and the page's titles name the couplings.
 describe("index.html's Couplings section", () => {
   const html = readFileSync(path.resolve(__dirname, "..", "index.html"), "utf8");
   const section = (id: string, list: string) =>
@@ -337,17 +337,17 @@ describe("index.html's Couplings section", () => {
     expect(html.match(/id="couplingList"/g)).toHaveLength(1);
   });
   it("and the page's titles name the couplings", () => {
-    // rung AH.1: the page's own (it may not change the page), main.ts
+    // the page's own (1.23.0 left the page as it was), main.ts
     // setting the module's, which add the stops, over them
     expect(html).toContain(`<h2 id="componentsTitle" title="${PAGE_COMPONENTS_TITLE}">`);
     expect(html).toContain(`title="${PAGE_COMPONENTS_ICON_TITLE}"`);
-    // rung AN.11: and the loads after the stops
+    // 2.0.0: and the loads after the stops
     expect(COMPONENTS_TITLE).toBe(PAGE_COMPONENTS_TITLE.replace(" and force laws", ", force laws, stops and loads"));
     expect(COMPONENTS_ICON_TITLE).toBe(`${PAGE_COMPONENTS_ICON_TITLE}, stops, loads`);
   });
 });
 
-// Rung W.7 (1.13.0): a pin and a slot are elements of one section, the
+// 1.13.0: a pin and a slot are elements of one section, the
 // spring's peer: `/api/nodes?pins=1` reports `pins` and `slots` (each only
 // in a scene with one), and the column lists both in a Pins section after
 // the Couplings (so after Springs), the pins' rows first; `slots` is a
@@ -355,7 +355,7 @@ describe("index.html's Couplings section", () => {
 // The pins are the ladder's four-bar's (tests/cases/fourbar, read from
 // there); e2e/components.spec.ts holds the same against the server's own
 // answer.
-describe("the pins and slots, a section after Springs (rung W.7)", () => {
+describe("the pins and slots, a section after Springs", () => {
   const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "fourbar", "scene.json"), "utf8"));
   const pins = (scene.pins as { name: string }[]).map((p) => ({ name: p.name }));
   const slots = [{ name: "slot" }];
@@ -410,12 +410,12 @@ describe("index.html's Pins section", () => {
   });
 });
 
-// Rung X.7 (1.14.0): a screw is carried by its body (its pitch line shown
+// 1.14.0: a screw is carried by its body (its pitch line shown
 // and hidden with the body's row, chosen as the body), a joint spring is a
 // row in Springs after the point springs', the spring's peer.  The scenes
 // are the ladder's lead screw and torsion lid (tests/cases/screw_lift
 // and torsion_lid), their answers' shapes PROTOCOL.md's.
-describe("a screw, carried by its body, and a joint spring, a row in Springs (rung X.7)", () => {
+describe("a screw, carried by its body, and a joint spring, a row in Springs", () => {
   const read = (name: string) => JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", name, "scene.json"), "utf8"));
   const lift = read("screw_lift");
   const lid = read("torsion_lid");
@@ -460,13 +460,13 @@ describe("a screw, carried by its body, and a joint spring, a row in Springs (ru
   });
 });
 
-// Rung Y.8 (1.15.0): a contact is an element of its own, the spring's
+// 1.15.0: a contact is an element of its own, the spring's
 // peer: `/api/nodes?contacts=1` reports `contacts` (`[]` in a scene with
 // none), and the column lists it in a Contacts section after the Pins, a
 // row each, coloured by its normal force on the cords' ramp.  The contact
 // is the ladder's latch's (tests/cases/contact_latch, read from there);
 // e2e/components.spec.ts holds the same against the server's own answer.
-describe("the contacts, a section after the Pins (rung Y.8)", () => {
+describe("the contacts, a section after the Pins", () => {
   const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", "contact_latch", "scene.json"), "utf8"));
   const contacts = (scene.contacts as { name: string }[]).map((c) => ({ name: c.name }));
   const run = { bodies: (scene.bodies as { name: string }[]).map((b) => ({ name: b.name })), cables: ((scene.cords ?? []) as { name: string }[]).map((c) => ({ name: c.name })) };
@@ -516,14 +516,14 @@ describe("index.html's Contacts section", () => {
   });
 });
 
-// Rung Z.7 (1.16.0): a law is an element of its own, the contact's peer:
+// 1.16.0: a law is an element of its own, the contact's peer:
 // `/api/nodes?laws=1` reports `laws` (`[]` in a scene with none), and the
 // column lists it in a Laws section after the Contacts, a row each,
 // coloured by its force on the cords' ramp in a run and in the coupling's
 // colour in a scene alone.  The laws are the ladder's cam's and ratchet's
 // (tests/cases/cam_lift and ratchet_clicks, read from there);
 // e2e/components.spec.ts holds the same against the server's own answer.
-describe("the laws, a section after the Contacts (rung Z.7)", () => {
+describe("the laws, a section after the Contacts", () => {
   const read = (c: string) => JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", c, "scene.json"), "utf8"));
   for (const c of ["cam_lift", "ratchet_clicks"]) {
     const scene = read(c);
@@ -545,8 +545,8 @@ describe("the laws, a section after the Contacts (rung Z.7)", () => {
       const sections = columnSections(run, [], [], [], [], [], laws);
       const titles = sections.map((s) => s.title);
       expect(titles.indexOf("Laws")).toBe(titles.indexOf("Contacts") + 1);
-      // rung AD.7: the Force laws after it (rung AH.1: and the Stops; rung
-      // AN.11: the Loads last)
+      // 1.20.0: the Force laws after it (1.23.0: and the Stops;
+      // 2.0.0: the Loads last)
       expect(titles.at(-1)).toBe("Loads");
       expect(titles.indexOf("Force laws")).toBe(titles.indexOf("Laws") + 1);
       expect(sections.find((s) => s.kind === "laws")!.names).toEqual(laws.map((l) => l.name));
@@ -583,7 +583,7 @@ describe("index.html's Laws section", () => {
   });
 });
 
-// Rung AD.7 (1.20.0): a force law is an element of its own, the spring's
+// 1.20.0: a force law is an element of its own, the spring's
 // peer: `/api/nodes?forces=1` reports `forces` (`[]` in a scene with none),
 // and the column lists it in a Force laws section after the Laws (its title
 // SECTION_TITLES', not its key's "Forces"), a row each in its kind's colour
@@ -592,7 +592,7 @@ describe("index.html's Laws section", () => {
 // and bumper's (tests/cases/magnet_latch, damper_terminal and
 // bumper_settle, read from there); e2e/components.spec.ts holds the same
 // against the server's own answer.
-describe("the force laws, a section after the Laws (rung AD.7)", () => {
+describe("the force laws, a section after the Laws", () => {
   const read = (c: string) => JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", c, "scene.json"), "utf8"));
   for (const c of ["magnet_latch", "damper_terminal", "bumper_settle"]) {
     const scene = read(c);
@@ -651,10 +651,10 @@ describe("index.html's Force laws section", () => {
   });
 });
 
-// The stops (rung AH.1, 1.23.0): the ladder's scenes with a stop, each as
+// The stops (1.23.0): the ladder's scenes with a stop, each as
 // `/api/nodes?stops=1` names it (`A.fa|B.fb`, the run's name), cut to what
 // the column reads.
-describe("the stops, a section after the Force laws (rung AH.1)", () => {
+describe("the stops, a section after the Force laws", () => {
   const read = (c: string) => JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "cases", c, "scene.json"), "utf8"));
   for (const c of ["drawer_slide", "spring_stop", "magnet_latch"]) {
     const scene = read(c);
@@ -676,7 +676,7 @@ describe("the stops, a section after the Force laws (rung AH.1)", () => {
       const titles = sections.map((s) => s.title);
       expect(sectionTitle("stops")).toBe("Stops");
       expect(titles.indexOf("Stops")).toBe(titles.indexOf("Force laws") + 1);
-      // rung AN.11: the Loads after it, the last
+      // 2.0.0: the Loads after it, the last
       expect(titles.indexOf("Loads")).toBe(titles.indexOf("Stops") + 1);
       expect(titles.at(-1)).toBe("Loads");
       expect(sections.find((s) => s.kind === "stops")!.names).toEqual(stops.map((s) => s.name));
@@ -699,11 +699,11 @@ describe("the stops, a section after the Force laws (rung AH.1)", () => {
   });
 });
 
-// Rung AN.11, attempt 4 (its verifier's defect 2: the stop's peer
-// surfaces): the loads a section of the column, after the Stops, the last;
+// The loads (2.0.0), surfaced as their peer the stop is: a section of the
+// column, after the Stops, the last;
 // derived from the server's own answer (src/fixtures/loads.json), each row
 // in the scene's colour or the loads' own, so its swatch carries a picker.
-describe("the loads, a section after the Stops (rung AN.11)", () => {
+describe("the loads, a section after the Stops", () => {
   const nd = JSON.parse(readFileSync(path.resolve(__dirname, "fixtures", "loads.json"), "utf8")) as { loads: { name: string; color?: string | null }[] };
   const run = { bodies: [{ name: "Drum" }, { name: "Weight" }], cables: [{ name: "cord" }] };
   const answers = [run, { cables: [], loads: nd.loads }];
@@ -740,7 +740,7 @@ describe("the loads, a section after the Stops (rung AN.11)", () => {
   });
 });
 
-describe("the Stops section's markup, laid by main.ts (rung AH.1)", () => {
+describe("the Stops section's markup, laid by main.ts", () => {
   const html = readFileSync(path.resolve(__dirname, "..", "index.html"), "utf8");
   const section = (id: string, list: string) =>
     new RegExp(`<div class="section">\\s*<h3 class="section-title"><button id="${id}"[\\s\\S]*?<div id="${list}" class="section-body"><\\/div>\\s*<\\/div>`).exec(html);
@@ -751,19 +751,19 @@ describe("the Stops section's markup, laid by main.ts (rung AH.1)", () => {
     // module's written without it
     const as = springs![0].replaceAll("secSprings", "secStops").replaceAll("springList", "stopList").replaceAll("springCount", "stopCount").replace("<span>Springs</span>", "<span>Stops</span>").replace(/>\s+</g, "><");
     expect(stopSectionHtml()).toBe(as);
-    // not in the page (the rung may not change it): main.ts lays it once
+    // not in the page itself (1.23.0 left it as it was): main.ts lays it once
     expect(html).not.toContain('id="stopList"');
     expect(COMPONENTS_TITLE).toContain("stops");
     expect(COMPONENTS_ICON_TITLE).toContain("stops");
   });
 });
 
-// A belt (rung AB.7, 1.18.0): the ladder's belt_slip as the server answers
+// A belt (1.18.0): the ladder's belt_slip as the server answers
 // it (`/api/run`'s cables, each `closed: true` after its `tension_max`;
 // `/api/nodes`' cords, each `closed: true` after its `nodes`), cut to what
 // the column reads.  Its peer is the cable: a row in Cables, no kind of its
 // own.
-describe("a belt's row (AB.7)", () => {
+describe("a belt's row", () => {
   const wrap = (body: string, body_index: number, radius: number, teeth?: boolean): NodeInfo => ({ type: "wrap", body, body_index, point: [0, 0, 0], axis: [0, 1, 0], e1: [1, 0, 0], radius, turns: 0, ...(teeth ? { teeth } : {}) });
   const beltRun = {
     bodies: ["Frame", "SmallHold", "LargeHold", "SmallSlip", "LargeSlip"].map((name) => ({ name })),
@@ -801,13 +801,13 @@ describe("a belt's row (AB.7)", () => {
   });
 });
 
-// Rung AC.9 (1.19.0): a joint of more than one coordinate's mark is carried
+// 1.19.0: a joint of more than one coordinate's mark is carried
 // by its body's row, as a screw's pitch line is: the row's box shows and
 // hides it, and the row's title says what the joint is and how it is
 // drawn.  A free body is drawn as itself, so its row carries no mark.  The
 // bodies are the scene crate's fixture of every kind (crates/scene/tests/
 // fixtures/joints_scene.json), each `joint` as `/api/run` gives it.
-describe("a joint's mark carried by its body's row (rung AC.9)", () => {
+describe("a joint's mark carried by its body's row", () => {
   const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "crates", "scene", "tests", "fixtures", "joints_scene.json"), "utf8"));
   const COORDS: Record<string, string[]> = { ball: ["rx", "ry", "rz"], cylindrical: ["turn", "travel"], universal: ["a", "b"], free: ["x", "y", "z", "rx", "ry", "rz"] };
   const bodies = (scene.bodies as Record<string, any>[]).map((b) => (COORDS[b.kind] ? { name: b.name, joint: { kind: b.kind, coords: COORDS[b.kind], point: b.point ?? null, axis: b.kind === "cylindrical" ? b.axis : null, axis_a: b.axis_a ?? null, axis_b: b.axis_b ?? null } } : { name: b.name }));

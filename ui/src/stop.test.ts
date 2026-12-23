@@ -1,4 +1,4 @@
-// stop.ts (rung AH.1, 1.23.0): the stops read from the server's answer,
+// stop.ts (1.23.0): the stops read from the server's answer,
 // each face's block behind it at the face's extent (a rectangle's, a
 // bounded annulus's radius_out, an unbounded one's named share of the
 // scene, a sector), placed by its body's pose, its colour's share from its
@@ -75,7 +75,7 @@ describe("the stops read from the answer", () => {
     const s = stopsOf(drawerAnswer());
     expect(s.length).toBe(1);
     expect(s[0]!.name).toBe("Cabinet.end|Drawer.front");
-    // rung AN.6: the migration to version 19 dropped the drawer's stay
+    // 2.0.0: the migration to version 19 dropped the drawer's stay
     // (its cord "frame") and the Post only it named, so the drawer is body
     // 1, not 2
     expect([s[0]!.body_a_index, s[0]!.body_b_index]).toEqual([0, 1]);
@@ -130,7 +130,7 @@ describe("a rectangle's block", () => {
     // behind: every back point on the face's inner side
     for (const p of b.back) expect(dot(sub(p, g.point), n)).toBeCloseTo(-b.depth, 15);
     expect(b.depth).toBeCloseTo(STOP_DEPTH_SHARE * 0.005, 15);
-    // a given depth (goal-v1.23.0's item 2's field) is used as given
+    // a given depth (the scene's `depth`) is used as given
     expect(stopBlock(g, S, 0.002)!.depth).toBe(0.002);
   });
 });
@@ -201,7 +201,7 @@ describe("a stop placed by its bodies' poses", () => {
     const s = stopsOf(drawerAnswer())[0]!;
     const S = 0.3;
     const q = Math.SQRT1_2;
-    // the cabinet body 0, the drawer body 1 (rung AN.6: the migration to
+    // the cabinet body 0, the drawer body 1 (2.0.0: the migration to
     // version 19 dropped the stay "frame" and the Post only it named, body 1)
     const poses = [{ X: [1, 2, 3] as V3, Q: [0, 0, q, q] as [number, number, number, number], com: [0, 0, 0] as V3 }, { X: [0.01, 0, 0] as V3, Q: [0, 0, 0, 1] as [number, number, number, number], com: [0.1, 0, 0] as V3 }];
     const d = stopDrawn(s, S, (i) => poses[i] ?? null);
@@ -248,7 +248,7 @@ describe("the colour and the words", () => {
   });
 });
 
-describe("its event (attempt 3: joint_past_stop names its stop)", () => {
+describe("its event (joint_past_stop names its stop)", () => {
   const s: StopInfo = stopsOf(drawerAnswer())[0]!;
   it("finds the stop by the event's `stop` value alone, on joint_past_stop alone", () => {
     expect(stopOfEvent("joint_past_stop", { stop: s.name, gap: -0.001 }, ["other", s.name])).toBe(1);
@@ -272,16 +272,15 @@ describe("its event (attempt 3: joint_past_stop names its stop)", () => {
 });
 
 // The viewer's guide (ui/README.md, copied to docs/viewer.md) on the stop
-// (rung AH.2, the owner's ruling 2 on AH.1: the paragraph AH.1's paths
-// could not hold), its numbers held to the constants they come from, as
+// (1.23.0), its numbers held to the constants they come from, as
 // forcelaw.test.ts holds the force laws' (a share that moves fails here,
 // not in a reader's eye).
-describe("ui/README.md's words on the stop (rung AH.2)", () => {
+describe("ui/README.md's words on the stop (1.23.0)", () => {
   const readme = fs.readFileSync(path.resolve(__dirname, "..", "README.md"), "utf8").replace(/\s+/g, " ");
   const share = (f: number): string => ({ 0.25: "a quarter", 0.5: "half" })[f] ?? String(f);
   it("says the block's sizes the code draws and the card's count as it reads", () => {
-    // rung AH.6 (AH.2's verifier's note 2, the owner's ruling 1 on AH.2):
     // the sentence says the code's rule, a hole's radii beside the share
+    // (1.23.0)
     const radii = ({ 2: "twice" } as Record<number, string>)[STOP_UNBOUNDED_HOLE_RADII] ?? `${STOP_UNBOUNDED_HOLE_RADII} times`;
     expect(readme).toContain(`at ${STOP_UNBOUNDED_SCENE_FRACTION * 100} % of the scene's size, or ${radii} its inner radius if that is larger, where the scene leaves it unbounded`);
     expect(readme).toContain(`its depth ${share(STOP_DEPTH_SHARE)} of the face's least span`);
@@ -291,9 +290,9 @@ describe("ui/README.md's words on the stop (rung AH.2)", () => {
   });
 });
 
-// Rung AH.6 (goal-v1.23.0's item 3): the scene's `depth` (face a's block)
+// 1.23.0: the scene's `depth` (face a's block)
 // and `color`; without them each stop drawn as before, point for point.
-describe("a stop's display fields (rung AH.6)", () => {
+describe("a stop's display fields (1.23.0)", () => {
   const plain = stopsOf(drawerAnswer())[0]!;
   const withFields = (display: unknown): StopInfo => {
     const a = drawerAnswer() as { stops: Record<string, unknown>[] };
@@ -302,13 +301,13 @@ describe("a stop's display fields (rung AH.6)", () => {
   };
   const S = 0.3;
   const q = Math.SQRT1_2;
-  // the cabinet body 0, the drawer body 1 (rung AN.6: the migration to
+  // the cabinet body 0, the drawer body 1 (2.0.0: the migration to
   // version 19 dropped the stay "frame" and the Post only it named, body 1)
   const poses = [{ X: [1, 2, 3] as V3, Q: [0, 0, q, q] as [number, number, number, number], com: [0, 0, 0] as V3 }, { X: [0.01, 0, 0] as V3, Q: [0, 0, 0, 1] as [number, number, number, number], com: [0.1, 0, 0] as V3 }];
   const pose = (i: number) => poses[i] ?? null;
 
   it("draws a stop without them as before, point for point, absent or null", () => {
-    // the rule's call, as AH.1 drew it: each face's block at blockDepth
+    // the rule's call, as 1.23.0 drew it: each face's block at blockDepth
     const rule = {
       a: { lines: placeLines(blockLines(stopBlock(plain.face_a!, S)!), poses[0]!), centre: endAt(stopBlock(plain.face_a!, S)!.centre, poses[0]!) },
       b: { lines: placeLines(blockLines(stopBlock(plain.face_b!, S)!), poses[1]!), centre: endAt(stopBlock(plain.face_b!, S)!.centre, poses[1]!) },
@@ -354,7 +353,7 @@ describe("a stop's display fields (rung AH.6)", () => {
   });
 });
 
-describe("an unbounded annulus with a hole (AH.2's verifier's note 2)", () => {
+describe("an unbounded annulus with a hole (1.23.0)", () => {
   it("is drawn out to the scene's share or its hole's radii, the larger", () => {
     const S = 1;
     const g = (rIn: number): ContactGuide => ({ name: "h", kind: "face", shape: "annulus", point: [0, 0, 0], normal: [0, 0, 1], radius_in: rIn, radius_out: 1e30 });

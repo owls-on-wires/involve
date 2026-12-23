@@ -1,4 +1,4 @@
-// loads.ts (rung AN.11, 2.0.0's item 4): each load an arrow at its point,
+// loads.ts (2.0.0): each load an arrow at its point,
 // along its force, its length its force's share of the run's largest load
 // times the scale; and the modelled drum of the same fixture, whose node
 // says `draw: true`, planned with its barrel at the scene's `length`.
@@ -133,7 +133,7 @@ describe("the loads as the server answers them", () => {
   });
 });
 
-// Attempt 3's verifier, defect 1: F_max is the largest load the run
+// F_max is the largest load the run
 // applies, over its span, not the largest row of a table that runs past it
 // (docs/examples/20-belt's table reaches 3.0 N where its 1.2 s run reaches
 // 2.1 N).
@@ -162,7 +162,7 @@ describe("the run's largest load, over the run's span", () => {
 
   it("holds for the repository's scenes whose tables run past their duration", () => {
     const repo = path.resolve(__dirname, "..", "..");
-    // attempt 3's verifier's probe: [scene, the largest over the run, the largest row]
+    // each: [scene, the largest over the run, the largest row]
     for (const [file, run, rows] of [
       ["docs/examples/20-belt/scene.json", 2.1, 3],
       ["tests/cases/contact_detent/scene.json", 5, 10],
@@ -184,7 +184,7 @@ describe("the run's largest load, over the run's span", () => {
   });
 });
 
-describe("a load selected (attempt 4, the stop's peer)", () => {
+describe("a load selected (as its peer the stop is)", () => {
   it("reads out its force at the frame's time from the table, where and how big", () => {
     const peak = peakLoad(loads, SPAN);
     const r = loadReadout(loads[0]!, 0.5, peak, SPAN, fmt);
@@ -238,7 +238,7 @@ describe("a modelled drum whose node says draw: true", () => {
     expect(plain.glyphs.some((g) => g.role === "drum")).toBe(false);
   });
 
-  // attempt 3's verifier, note 4: a wrap's sheave on a meshed body takes
+  // a wrap's sheave on a meshed body takes
   // the same branch, at the node's `width`
   it("draws a wrap's sheave on its meshed body at the scene's width", () => {
     const pulley = { ...answer.cables[0]!.nodes[0]!, type: "wrap", radius: 0.012, width: 0.008, draw: true, turns: 0 } as unknown as CableNodes["nodes"][number];
@@ -254,7 +254,7 @@ describe("a modelled drum whose node says draw: true", () => {
   });
 });
 
-// The page says the rule's numbers (ground rule 9): ui/README.md's "What the
+// The page says the rule's numbers: ui/README.md's "What the
 // scene controls", copied into docs/viewer.md, from this module's constants.
 describe("the page's numbers are the module's", () => {
   it("states the arrow's scale and head from their constants", () => {

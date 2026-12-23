@@ -215,7 +215,7 @@ group("the references offered and the default", () => {
     expect(referenceOptions([coaxial[0]!]).map((o) => o.key)).toEqual(["world:0", "world:1", "world:2", "view"]);
   });
 
-  it("a screw (rung X.7): a body with an axis, and a sliding one, its axis the default's", () => {
+  it("a screw (1.14.0): a body with an axis, and a sliding one, its axis the default's", () => {
     const lift: SectionBody[] = [coaxial[0]!, { name: "Nut", kind: "screw", axis: [0, 0, 1], position: [0, 0, 0.1], quaternion: I }];
     expect(referenceOptions(lift).map((o) => o.key)).toEqual(["world:0", "world:1", "world:2", "body:1", "view"]);
     expect(referenceOptions(lift)[3]!.label).toBe("Nut (screw)");
@@ -225,13 +225,13 @@ group("the references offered and the default", () => {
   it("slides sharing one axis: that axis, so a telescoping mechanism opens as it did", () => {
     const d = defaultReference(coaxial, [0, 0, 1]);
     expect(d.reference).toEqual({ kind: "body", body: 1 });
-    expect(d.reason).toContain("shared by both sliding bodies"); // two: "both", not "all 2" (N.6)
+    expect(d.reason).toContain("shared by both sliding bodies"); // two: "both", not "all 2" (1.1.0)
   });
 
   it("parallel slides on different lines, or slides on different axes: world up, and says why", () => {
     const parallel = [...coaxial.slice(0, 2), { ...coaxial[2]!, position: [0.1, 0, 0.2] as V3 }];
     expect(defaultReference(parallel, [0, 0, 1]).reference).toEqual({ kind: "world", axis: 2 });
-    // rung M.3 (walk 6, the mast): parallel side by side is said so, not
+    // 1.2.0 (walk 6, the mast): parallel side by side is said so, not
     // "do not share one axis"
     expect(defaultReference(parallel, [0, 0, 1]).reason).toBe("world Z (up), the direction both sliding bodies share (side by side, not on one line)");
     // along a world axis that is not up: that axis
@@ -305,13 +305,13 @@ group("clampOffset (B-6)", () => {
   });
 });
 
-// Rung AC.9 (1.19.0): the hinge's peer surfaces.  The section tool takes a
+// 1.19.0: the hinge's peer surfaces.  The section tool takes a
 // cylindrical joint's axis (the body's own `axis`, through its position, as
 // a hinge's) and a universal's `axis_a` through its `point` (the summary's
-// `joint`, rung AC.8); a ball and a free body have no axis to offer.  The
+// `joint`); a ball and a free body have no axis to offer.  The
 // bodies are the scene crate's fixture of every kind (crates/scene/tests/
 // fixtures/joints_scene.json), its universal off the origin.
-group("a cylindrical's axis and a universal's axis_a (rung AC.9)", () => {
+group("a cylindrical's axis and a universal's axis_a (1.19.0)", () => {
   const shaft = sectionBodyOf({ name: "Shaft", kind: "cylindrical", axis: [0, 1, 0], position: [0.3, 0, 0], quaternion: I, joint: { kind: "cylindrical", coords: ["turn", "travel"], point: null, axis: [0, 1, 0], axis_a: null, axis_b: null } });
   // the universal's frame and its point apart, so the line is seen to run
   // through the point, not the position

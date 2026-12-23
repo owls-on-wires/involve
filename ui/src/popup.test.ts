@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import type { Box } from "./layout";
 import { POPUP_GAP_PX, POPUP_KINDS, alongLine, boxCorner, clipSegment, lineCorner, nearestOnLine, seenBox, within, placePopup, popupAfter, popupContent, tabIntoPopup, type PopupAnchor, type PopupState } from "./popup";
 
-// Rung L.3 (1.8.0's item 3): the selection popup's logic.
+// The selection popup's logic (1.8.0).
 const G = POPUP_GAP_PX;
 const VIEW: Box = { x: 0, y: 0, w: 1400, h: 800 };
 const W = 200;
 const H = 100;
 
-describe("placePopup: where the popup goes (rung L.3)", () => {
+describe("placePopup: where the popup goes (1.8.0)", () => {
   it("by mouse, wholly up and right of the pointer: its left edge the gap right, its bottom the gap above", () => {
     const p = placePopup({ x: 600, y: 400 }, W, H, VIEW, VIEW, null, "mouse")!;
     expect(p).toEqual({ left: 600 + G, top: 400 - G - H });
@@ -97,7 +97,7 @@ describe("placePopup: where the popup goes (rung L.3)", () => {
   });
 });
 
-describe("seenBox and within: the view less the open column (rung L.3)", () => {
+describe("seenBox and within: the view less the open column (1.8.0)", () => {
   it("takes the column's width off the view's left; closed, the view whole", () => {
     expect(seenBox(VIEW, null)).toEqual(VIEW);
     expect(seenBox(VIEW, { x: 48, y: 0, w: 300, h: 800 })).toEqual({ x: 348, y: 0, w: 1052, h: 800 });
@@ -120,7 +120,7 @@ describe("seenBox and within: the view less the open column (rung L.3)", () => {
   });
 });
 
-describe("popupContent: what the popup shows for each kind (rung L.3)", () => {
+describe("popupContent: what the popup shows for each kind (1.8.0)", () => {
   it("a body: its name, the opacity slider with the row's value and words, the show box, Hide", () => {
     const c = popupContent({ kind: "body", name: "Drum", shown: true, opacity: 0.35 });
     expect(c.title).toBe("Drum");
@@ -133,7 +133,7 @@ describe("popupContent: what the popup shows for each kind (rung L.3)", () => {
     expect(popupContent({ kind: "body", name: "B", shown: true, opacity: 1.5 }).opacity?.value).toBe(1);
     expect(popupContent({ kind: "body", name: "B", shown: true, opacity: -1 }).opacity?.text).toBe("0%");
   });
-  it("a cable and a spring: their rows' controls, the show box and Hide, no slider (a cord has a thickness, not an opacity; rung L.4)", () => {
+  it("a cable and a spring: their rows' controls, the show box and Hide, no slider (a cord has a thickness, not an opacity; 1.8.0)", () => {
     for (const kind of ["cable", "spring"] as const) {
       for (const shown of [true, false]) {
         const c = popupContent({ kind, name: "hang", shown, opacity: 0.5 });
@@ -147,7 +147,7 @@ describe("popupContent: what the popup shows for each kind (rung L.3)", () => {
   });
 });
 
-describe("popupAfter: when the popup comes and goes (rung L.3)", () => {
+describe("popupAfter: when the popup comes and goes (1.8.0)", () => {
   const at: PopupAnchor = { kind: "point", local: [1, 2, 3] };
   const open: PopupState = { sel: { kind: "body", index: 2 }, anchor: at, pointer: "mouse" };
   it("comes with a body chosen, at the anchor asked, and again with the next", () => {
@@ -162,30 +162,30 @@ describe("popupAfter: when the popup comes and goes (rung L.3)", () => {
     expect(popupAfter(open, { kind: "body", index: 2 }, "kept")).toBe(open);
     expect(popupAfter(null, { kind: "body", index: 4 }, "kept")).toEqual({ sel: { kind: "body", index: 4 }, anchor: { kind: "box" }, pointer: "mouse" });
   });
-  it("for every kind chosen: a body (L.3), a cable and a spring (rung L.4; at L.3 these had none)", () => {
+  it("for every kind chosen: a body, a cable and a spring (the popup first came for bodies alone, 1.8.0)", () => {
     expect(POPUP_KINDS).toEqual(["body", "cable", "spring", "coupling", "pin", "joint_spring", "contact", "law", "force_law", "stop", "load"]);
-    // rung AN.11 (attempt 4): a load, the stop's peer, as a stop: a box, no slider
+    // 2.0.0: a load, the stop's peer, as a stop: a box, no slider
     expect(popupAfter(null, { kind: "load", index: 1 }, "chosen")).toEqual({ sel: { kind: "load", index: 1 }, anchor: { kind: "box" }, pointer: "mouse" });
     expect(popupContent({ kind: "load", name: "load 2", shown: true, opacity: 1 }).opacity).toBeNull();
-    // rung AH.1: a stop, the contact's peer, as a contact: a box, no slider
+    // 1.23.0: a stop, the contact's peer, as a contact: a box, no slider
     expect(popupAfter(null, { kind: "stop", index: 0 }, "chosen")).toEqual({ sel: { kind: "stop", index: 0 }, anchor: { kind: "box" }, pointer: "mouse" });
     expect(popupContent({ kind: "stop", name: "Cabinet.end|Drawer.front", shown: true, opacity: 1 }).opacity).toBeNull();
-    // rung AD.7: a force law, the spring's peer, as a spring: a box, no slider
+    // 1.20.0: a force law, the spring's peer, as a spring: a box, no slider
     expect(popupAfter(null, { kind: "force_law", index: 0 }, "chosen")).toEqual({ sel: { kind: "force_law", index: 0 }, anchor: { kind: "box" }, pointer: "mouse" });
     expect(popupContent({ kind: "force_law", name: "catch", shown: true, opacity: 1 }).opacity).toBeNull();
-    // rung Y.8: a contact, the spring's peer, as a spring: a box, no slider
+    // 1.15.0: a contact, the spring's peer, as a spring: a box, no slider
     expect(popupAfter(null, { kind: "contact", index: 0 }, "chosen")).toEqual({ sel: { kind: "contact", index: 0 }, anchor: { kind: "box" }, pointer: "mouse" });
     expect(popupContent({ kind: "contact", name: "nose_on_tooth", shown: true, opacity: 1 }).opacity).toBeNull();
-    // rung Z.7: a law, the contact's peer
+    // 1.16.0: a law, the contact's peer
     expect(popupAfter(null, { kind: "law", index: 0 }, "chosen")).toEqual({ sel: { kind: "law", index: 0 }, anchor: { kind: "box" }, pointer: "mouse" });
     expect(popupContent({ kind: "law", name: "pawl", shown: true, opacity: 1 }).opacity).toBeNull();
-    // rung X.7: a joint spring, the spring's peer, as a spring: a box, no slider
+    // 1.14.0: a joint spring, the spring's peer, as a spring: a box, no slider
     expect(popupAfter(null, { kind: "joint_spring", index: 0 }, "chosen")).toEqual({ sel: { kind: "joint_spring", index: 0 }, anchor: { kind: "box" }, pointer: "mouse" });
     expect(popupContent({ kind: "joint_spring", name: "torsion", shown: true, opacity: 1 }).opacity).toBeNull();
-    // rung W.7: a pin or slot, the spring's peer, as a spring
+    // 1.13.0: a pin or slot, the spring's peer, as a spring
     expect(popupAfter(null, { kind: "pin", index: 0 }, "chosen")).toEqual({ sel: { kind: "pin", index: 0 }, anchor: { kind: "box" }, pointer: "mouse" });
     expect(popupContent({ kind: "pin", name: "coupler_rocker", shown: true, opacity: 1 }).opacity).toBeNull();
-    // rung U.7: a coupling, the spring's peer, as a spring
+    // 1.12.0: a coupling, the spring's peer, as a spring
     expect(popupAfter(null, { kind: "coupling", index: 0 }, "chosen")).toEqual({ sel: { kind: "coupling", index: 0 }, anchor: { kind: "box" }, pointer: "mouse" });
     expect(popupContent({ kind: "coupling", name: "mesh", shown: true, opacity: 1 }).opacity).toBeNull();
     const along: PopupAnchor = { kind: "along", f: 0.25 };
@@ -199,7 +199,7 @@ describe("popupAfter: when the popup comes and goes (rung L.3)", () => {
   });
 });
 
-describe("tabIntoPopup and boxCorner (rung L.3)", () => {
+describe("tabIntoPopup and boxCorner (1.8.0)", () => {
   it("the first Tab after the popup opens moves into it; Shift+Tab, a modifier or the focus already in it do not", () => {
     const none = { shift: false, other: false };
     expect(tabIntoPopup(true, "Tab", none, false)).toBe(true);
@@ -215,7 +215,7 @@ describe("tabIntoPopup and boxCorner (rung L.3)", () => {
   });
 });
 
-describe("nearestOnLine, alongLine and lineCorner: a cable's or a spring's anchor (rung L.4)", () => {
+describe("nearestOnLine, alongLine and lineCorner: a cable's or a spring's anchor (1.8.0)", () => {
   // a cord drawn on screen as an L: (100, 300) to (300, 300) to (300, 100)
   const L = [{ x: 100, y: 300 }, { x: 300, y: 300 }, { x: 300, y: 100 }];
   it("nearestOnLine: the line's point nearest a point, and its fraction along the points", () => {

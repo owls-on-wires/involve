@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { COLUMN_DEFAULT_PX, COLUMN_MIN_PX, NARROW_LAYOUT_PX, PLAYER_MIN_PX, activeOf, activityKey, columnWidth, isNarrow, only, placeCorner, placeTip, relayout, startPanels, startView, tapTipStays, togglePanel } from "./layout";
 
-// U-6: the tooltip stays in the window.
-describe("placeTip (U-6)", () => {
+// The tooltip stays in the window.
+describe("placeTip", () => {
   it("goes below and right of the pointer, or to its other side at an edge", () => {
     expect(placeTip(100, 100, 200, 50, 800, 600)).toEqual({ left: 114, top: 114 });
     expect(placeTip(700, 100, 200, 50, 800, 600)).toEqual({ left: 486, top: 114 });
@@ -12,11 +12,11 @@ describe("placeTip (U-6)", () => {
   });
 });
 
-// U-1 and U-14: in a narrow window the panels covered each other and the
-// clock; they folded to strips and opened one at a time.  Rung M.1: the
+// In a narrow window the panels covered each other and the
+// clock; they folded to strips and opened one at a time.  Since 1.2.0 the
 // workbench shell - one view in the side column at a time at every width,
 // chosen on the activity bar, the column closed to start in a narrow window.
-describe("the shell's views (U-1, U-14; M.1)", () => {
+describe("the shell's views", () => {
   it("is narrow under the stated width, which holds the VS Code pane", () => {
     expect(isNarrow(360)).toBe(true);
     expect(isNarrow(950)).toBe(true);
@@ -68,7 +68,7 @@ describe("the shell's views (U-1, U-14; M.1)", () => {
   });
 });
 
-describe("the column's width and the activity bar's keys (M.1)", () => {
+describe("the column's width and the activity bar's keys", () => {
   it("holds the sash's width between a floor and the room the player keeps", () => {
     // the default at the standard text size and at "Larger"
     expect(columnWidth(null, 1400, 48, 1, false)).toBe(COLUMN_DEFAULT_PX);
@@ -98,9 +98,9 @@ describe("the column's width and the activity bar's keys (M.1)", () => {
   });
 });
 
-// rung N.7: N.6's second pass found the triad over the info panel at 360
-// and 420 px (S-2) and a tap's tip over the read-out at 390 px
-describe("placeCorner and placeTip's avoid (N.7)", () => {
+// The triad was found over the info panel at 360 and 420 px, and a tap's
+// tip over the read-out at 390 px (1.1.0)
+describe("placeCorner and placeTip's avoid", () => {
   it("puts the corner mark in the free part's lower right, clear of the info panel", () => {
     const free = { x: 54, y: 10, w: 252, h: 500 };
     expect(placeCorner(free, 88, 6, null)).toEqual({ left: 212, top: 416 });
@@ -129,7 +129,7 @@ describe("placeCorner and placeTip's avoid (N.7)", () => {
   });
 });
 
-// The closing walk-through, round 2, item 5: a tap's tooltip stayed after
+// A walk-through of the viewer found a tap's tooltip stayed after
 // a tap on the timeline.
 describe("tapTipStays", () => {
   it("keeps a tap's tip for a press in the view (the next tap picks again) and drops it for any other", () => {

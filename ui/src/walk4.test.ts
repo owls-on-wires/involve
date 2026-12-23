@@ -1,7 +1,7 @@
-// The closing walk-through's round 4 (rung N.7, 1.1.0): the pure parts
+// The closing walk-through's round 4 (1.1.0): the pure parts
 // of its three fixes - what the pointer takes when a cord and a body are
-// both under it (item 1), the events list's height (item 2), an infinite
-// depth in words (item 3).  The numbers are the ones the walk-through saw.
+// both under it, the events list's height, an infinite depth in words.
+// The numbers are the ones the walk-through saw.
 import { afterEach, describe, expect, it } from "vitest";
 import { pickWinner, type CordDepth } from "./pick";
 import { EVENT_LIST_MIN_PX, eventListCap } from "./layout";
@@ -11,11 +11,11 @@ import { gridText } from "./info";
 
 afterEach(() => setUnits(STANDARD_UNITS));
 
-// the rope's drawn radius at M1's middle on the verifier's phone, in
+// the rope's drawn radius at M1's middle on a 360 x 740 phone, in
 // display units (walk4.spec 1c logs it: 0.5649)
 const RADIUS_360 = 0.565;
 
-describe("a cord and a body under the pointer (item 1)", () => {
+describe("a cord and a body under the pointer", () => {
   // body 1 is the capstan's M1, the rope's end 0 fixed at its centre
   const end = (depth: number, radius = 0.1): CordDepth => ({ depth, radius, ends: [1] });
   it("the body where the cord's end is buried in it: the middle of a marker", () => {
@@ -24,7 +24,7 @@ describe("a cord and a body under the pointer (item 1)", () => {
     // front of the centre
     expect(pickWinner(end(100), { body: 1, depth: 98.9 })).toBe("body");
   });
-  it("at any size the marker is drawn: the verifier's phone at 360 x 740, its 8 px marker", () => {
+  it("at any size the marker is drawn: a phone at 360 x 740, its 8 px marker", () => {
     // M1's middle on a phone: the cord's end at depth 226.80, the ball's
     // front at 223.24 (3.56 nearer, 8 px).  Round 4's first form took the
     // cord's radius plus HOVER_PIXELS at that depth (4.33 in all) and gave
@@ -38,11 +38,11 @@ describe("a cord and a body under the pointer (item 1)", () => {
     expect(pickWinner(end(100.11), { body: 1, depth: 100 })).toBe("body");
     expect(pickWinner(end(90), { body: 1, depth: 100 })).toBe("cord");
   });
-  it("rung L.1: any other body in front of the cord by more than its radius is the body's; behind it, the cord's", () => {
+  it("1.8.0: any other body in front of the cord by more than its radius is the body's; behind it, the cord's", () => {
     // 1.7.1 gave the cord the pointer over any other body however deep (a
     // wrap, a via, a part seen through, another cord's end): these two
-    // said "cord".  The owner's rulings 1 and 2 on L.1 give them to the
-    // part drawn in front (pick.ts)
+    // said "cord".  Since 1.8.0 they go to the part drawn in front
+    // (pick.ts)
     expect(pickWinner({ depth: 100, radius: 0.1, ends: [] }, { body: 0, depth: 90 })).toBe("body");
     expect(pickWinner(end(100), { body: 2, depth: 90 })).toBe("body");
     // the same cords in front of those bodies: the cord's, as before
@@ -56,7 +56,7 @@ describe("a cord and a body under the pointer (item 1)", () => {
   });
 });
 
-describe("the events list takes the panel's free height (item 2)", () => {
+describe("the events list takes the panel's free height", () => {
   it("the faults run at 1400 x 860: six events in a 160 px box, about 180 px free", () => {
     // the panel's limit 724 px, its content 544 px with the list at 160
     expect(eventListCap(160, 724, 544)).toBe(340);
@@ -79,7 +79,7 @@ describe("the events list takes the panel's free height (item 2)", () => {
   });
 });
 
-describe("an infinite depth in words (item 3)", () => {
+describe("an infinite depth in words", () => {
   it("the faults run's route_through_body, as the server sends it", () => {
     expect(eventValues({ segment: 0, depth: "inf", clearance: 0.00025 })).toBe(`segment 0, depth ${DEEP_WORDS}, clearance 0.250 mm`);
     expect(DEEP_WORDS).toBe("over 4 cord radii (deep inside the part)");

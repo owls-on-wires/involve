@@ -1,7 +1,7 @@
-// The closing walk-through's round 1 (rung N.7, 1.1.0): the pure parts
-// of its fixes - the solver's residue read as 0 (item 1), the detail
-// menu's counts (item 2), an event's values in words and a cord's limit
-// (item 3).  The numbers in the tests are the ones the walk-through saw.
+// The closing walk-through's round 1 (1.1.0): the pure parts
+// of its fixes - the solver's residue read as 0, the detail menu's
+// counts, an event's values in words and a cord's limit.  The numbers in
+// the tests are the ones the walk-through saw.
 import { afterEach, describe, expect, it } from "vitest";
 import { NOISE_FRACTION, STANDARD_UNITS, quiet, setUnits } from "./units";
 import { overloadLimit, plotRange, quantityScale, runForceScale, yOfValue, type PlotFrame, type RunScale } from "./plot";
@@ -19,7 +19,7 @@ const bodies: JointBody[] = [
 // a model 0.4 m across, a 2 s run, its largest force 20 N
 const run: RunScale = { size: 0.4, duration: 2, force: 20 };
 
-describe("quiet: the solver's residue reads 0 (item 1)", () => {
+describe("quiet: the solver's residue reads 0", () => {
   it("is 0 within a millionth of the scale, the value itself past it", () => {
     expect(quiet(1e-7, 1)).toBe(0);
     expect(quiet(-1e-6, 1)).toBe(0);
@@ -101,7 +101,7 @@ describe("the read-out with its scales", () => {
   });
 });
 
-describe("the detail menu counts what is drawn (item 2)", () => {
+describe("the detail menu counts what is drawn", () => {
   // tackle's five meshes and relay's, as the server lists them
   const tackle = [5104, 1548, 1416, 3052, 1416];
   const relay = [4372, 12, 12, 276, 1092];
@@ -116,7 +116,7 @@ describe("the detail menu counts what is drawn (item 2)", () => {
   });
 });
 
-describe("an event's values in words (item 3)", () => {
+describe("an event's values in words", () => {
   it("forces and lengths in the viewer's units, indices and names as they are", () => {
     expect(eventValues({ segment: 0, tension: 13.2092, limit: 11.1333 })).toBe("segment 0, tension 13.2 N, limit 11.1 N");
     expect(eventValues({ segment: 0, depth: 0.000505252, clearance: 0.0005 })).toBe("segment 0, depth 0.505 mm, clearance 0.500 mm");
@@ -126,12 +126,12 @@ describe("an event's values in words (item 3)", () => {
   });
   it("a key it does not know, or a value that is not a finite number, as the file gives it", () => {
     expect(eventValueWords("ratio", 0.5)).toBe("ratio 0.50000");
-    // (an infinite depth is worded since round 4, item 3: walk4.test.ts;
+    // (an infinite depth is worded since round 4: walk4.test.ts;
     // any other key's infinity, and a depth that is not a number, stay
     // as the file gives them)
     expect(eventValueWords("gap", "inf")).toBe("gap inf");
     expect(eventValueWords("depth", "nan")).toBe("depth nan");
-    // (a flag is worded since round 5, item 1: walk5.test.ts; a word
+    // (a flag is worded since round 5: walk5.test.ts; a word
     // that is not one stays as the file gives it)
     expect(eventValueWords("side", "left")).toBe("side left");
   });
@@ -147,7 +147,7 @@ describe("an event's values in words (item 3)", () => {
   });
 });
 
-describe("a cord's overload limit (item 3)", () => {
+describe("a cord's overload limit", () => {
   it("is the break load over the safety factor, 1 when none", () => {
     expect(overloadLimit({ break_load: 33.4, safety_factor: 3 })).toBeCloseTo(11.1333, 4);
     expect(overloadLimit({ break_load: 5, safety_factor: null })).toBe(5);

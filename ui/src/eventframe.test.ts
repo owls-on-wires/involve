@@ -33,7 +33,7 @@ describe("the frame key", () => {
   });
 });
 
-describe("eventState (the audit's A-1)", () => {
+describe("eventState", () => {
   it("keeps a chosen event while its frame is asked for, and marks it only once that frame is shown", async () => {
     const { eventState } = await import("./eventframe");
     // chosen, its frame (7615) still loading: kept, not marked
@@ -47,7 +47,7 @@ describe("eventState (the audit's A-1)", () => {
   });
 });
 
-describe("eventFramePoints (M.6, walk 2's finding 1)", () => {
+describe("eventFramePoints", () => {
   it("frames the sleeved segment alone when one is drawn, the body's box only when none is", async () => {
     const { eventFramePoints } = await import("./eventframe");
     const box = [[-0.3, -0.2, 0], [0.3, 0.2, 1.1]];

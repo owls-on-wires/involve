@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { NO_DEBTS, decide, type Cause, type Debts, type Now } from "./framing";
 
-// The framing rule (1.2.0's item 1, rung M.1): the view framed only when
+// The framing rule (1.2.0): the view framed only when
 // the user asks, or for the run's own framing before the user has moved
-// the camera.  Each sequence below is a path M.1's verifications found.
+// the camera.  Each sequence below is a path found when it was checked.
 
 /** Runs causes in order from a run just opened; each step's decision. */
 function walk(steps: [Cause, Now][]): { refit: boolean; frame: boolean; measure: boolean; debts: Debts }[] {
@@ -123,7 +123,7 @@ describe("decide: the window resized", () => {
   });
 });
 
-describe("decide: a late mesh and a load's measures (M.2)", () => {
+describe("decide: a late mesh and a load's measures", () => {
   it("a mesh come on a retry after the framing is owed to the user, never paid by the app", () => {
     const [, late, reload, stroke] = walk([
       ["meshesIn", inUntouched], // framed on the meshes, one failed

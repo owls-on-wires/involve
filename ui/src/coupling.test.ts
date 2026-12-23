@@ -1,4 +1,4 @@
-// coupling.ts (rung U.7, 1.12.0): the pitch circles and lines laid on
+// coupling.ts (1.12.0): the pitch circles and lines laid on
 // their bodies and turned with them, the radii drawn where the scene
 // gives none (and the words saying whose), the band state, and the words
 // of the tooltip and the row.  The geometry is the ladder's own
@@ -41,8 +41,8 @@ const ladder = (name: string): { bodies: { name: string; kind: string; position?
 
 /** A scene's couplings as the server answers them: the pitch point at the
  *  body's own origin (each ladder body's pitch circle is centred on its
- *  axis through its position: the U.6 answers printed in this rung's
- *  notes), the ratio as given (the train's second by its radii, below). */
+ *  axis through its position, as the server's answers showed in 1.12.0),
+ *  the ratio as given (the train's second by its radii, below). */
 function answered(name: string, ratios: Record<string, number> = {}): { info: CouplingInfo[]; lay: (i: number) => BodyPose | null; scene: ReturnType<typeof ladder> } {
   const scene = ladder(name);
   const names = scene.bodies.map((b) => b.name);
@@ -109,7 +109,7 @@ describe("pitchRadii: the radius drawn, and whose", () => {
     expect(r.a).toEqual({ radius: second.pitch_radius_a, from: "scene" });
     expect(r.b).toEqual({ radius: second.pitch_radius_b, from: "scene" });
     // they meet: the scene's radii sum to the centre distance (the design
-    // check's rule, ruling 2 (a))
+    // check's rule)
     expect(r.a!.radius + r.b!.radius).toBeCloseTo(dist(pos("B"), pos("C")), 12);
   });
 
@@ -294,7 +294,7 @@ describe("the band state and the words", () => {
     expect(couplingWords({ ...info[0]!, backlash: 0.05 }, mm, deg).title).toContain("backlash 2.86 deg");
   });
 
-  it("d in the driven body's unit: degrees to three figures on a hinge, the settings' length on a slide (rung U.8)", () => {
+  it("d in the driven body's unit: degrees to three figures on a hinge, the settings' length on a slide", () => {
     const gear = answered("coupling_train", { second: -0.4 }).info[0]!;
     const rack = answered("coupling_rack", { mesh: -0.01 }).info[0]!;
     expect([gear.joint_b, rack.joint_b]).toEqual(["hinge", "slide"]);
@@ -321,9 +321,8 @@ describe("decodeCouplings: the series a frame at a time", () => {
 });
 
 // The viewer's guide (ui/README.md, copied to docs/viewer.md) says what is
-// drawn; its numbers are these constants' (ground rule 9), so a change to
-// one fails here until the words follow (rung U.7's block, restored at U.8
-// with the paragraph, U.7's verifier's note 2).
+// drawn; its numbers are these constants', so a change to one fails here
+// until the words follow.
 describe("the guide's coupling sentences", () => {
   const text = readFileSync(path.resolve(__dirname, "..", "README.md"), "utf8").replace(/\s+/g, " ");
   it("states the rack's length and ticks, the lines' width and the viewer's radius from the constants", () => {
@@ -331,7 +330,7 @@ describe("the guide's coupling sentences", () => {
     expect(text).toContain(`The lines are ${COUPLING_PX} px wide at any zoom`);
     expect(text).toContain(`two gears on one axis at ${DEFAULT_PITCH_SCENE_FRACTION * 100} % of the scene's size`);
   });
-  // rung AH.5: the gears' numbers from the constants that draw them
+  // 1.23.0: the gears' numbers from the constants that draw them
   it("states the teeth's addendum and dedendum and the faces' joining lines from the constants", () => {
     const modules = (n: number): string => (n === 1 ? "one module" : `${n} modules`);
     expect(text).toContain(`each reaching ${modules(gears.ADDENDUM_MODULES)} past the circle and ${modules(gears.DEDENDUM_MODULES)} inside it`);
@@ -339,23 +338,23 @@ describe("the guide's coupling sentences", () => {
   });
 });
 
-// ---- rung AH.5: the gears (the display fields) ------------------------------------
+// ---- the gears (the display fields, 1.23.0) ------------------------------------
 
 import * as gears from "./coupling";
 import { decodeDisplay } from "./api";
 import { COUPLING_POSITIONS, SIZES, defaults, layOf, part, recorded } from "./turningcases";
 import { couplingColour, PALETTES } from "./theme";
 
-describe("the gears drawn from the scene's display fields (rung AH.5)", () => {
+describe("the gears drawn from the scene's display fields", () => {
   const mm = (m: number): string => `${Number((m * 1000).toPrecision(4))} mm`;
-  it("draws a coupling without them as before, point for point (the record, a8a50c37's)", () => {
+  it("draws a coupling without them as before, point for point (the drawing recorded from a8a50c37)", () => {
     expect(part(defaults(), "coupling@")).toEqual(part(recorded(), "coupling@"));
     expect(part(defaults(true), "coupling@")).toEqual(part(recorded(), "coupling@"));
     expect(Object.keys(part(recorded(), "coupling@")).length).toBe(SIZES.length);
   });
 
   // the ladder train's first pair, given its gears: a typed ratio 0.5 with
-  // the radii drawn beside it (ruling Q2 (a)), 20 and 40 teeth, a face
+  // the radii drawn beside it (the ratio rules the solver), 20 and 40 teeth, a face
   // width, a colour; as /api/nodes?couplings=1&display=1 answers it
   const lay = layOf(COUPLING_POSITIONS);
   const RA = 0.01;
@@ -482,14 +481,14 @@ describe("the gears drawn from the scene's display fields (rung AH.5)", () => {
   });
 });
 
-// ---- rung AN.10: sizes from the scene ------------------------------------------------------
+// ---- sizes from the scene (2.0.0) ------------------------------------------------------
 //
 // The scene of every size (ui/e2e/fixtures/sizes.json, which the e2e spec
 // draws) as this server answers it with `sizes=1` (src/fixtures/sizes.json,
 // held to the server by crates/viewer/tests/sizes.rs), each body at its
 // position with no turn (the lay).  Every number checked below is worked by
 // hand from the scene's file, not read back from the module.
-describe("the sizes from the scene (rung AN.10)", () => {
+describe("the sizes from the scene", () => {
   type SceneBody = { name: string; position: V3 };
   const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "e2e", "fixtures", "sizes.json"), "utf8")) as { bodies: SceneBody[]; couplings: Record<string, unknown>[] };
   const answer = JSON.parse(readFileSync(path.resolve(__dirname, "fixtures", "sizes.json"), "utf8"));
@@ -685,9 +684,9 @@ describe("the sizes from the scene (rung AN.10)", () => {
   });
 });
 
-// rung AN.10: the guide's sentence on the rule's sizes, each number from the
-// constant that draws it (ground rule 9)
-describe("the guide's sentence on the rule's sizes (rung AN.10)", () => {
+// 2.0.0: the guide's sentence on the rule's sizes, each number from the
+// constant that draws it
+describe("the guide's sentence on the rule's sizes", () => {
   const text = readFileSync(path.resolve(__dirname, "..", "README.md"), "utf8").replace(/\s+/g, " ");
   const share = (x: number): string => (x === 0.5 ? "half" : x === 0.25 ? "a quarter" : `${x}`);
   const turns = (n: number): string => (n === 1 ? "one turn" : `${n} turns`);

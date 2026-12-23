@@ -1,5 +1,5 @@
-// The turning parts' default record (rung AH.5; turningcases.ts): written
-// by the modules before AH.5 changed them, with
+// The turning parts' default record (turningcases.ts): written by the
+// modules before 1.23.0 gave them display fields, with
 // `INVOLVE_WRITE_DEFAULTS=1 npx vitest run src/turningcases.test.ts`, and
 // compared here as a whole (each module's own test compares its part with
 // and without the display fields).
@@ -8,7 +8,7 @@ import * as fs from "node:fs";
 import { DEFAULTS_FILE, PINS, PIN_POSITIONS, SIZES, defaults, layOf, recorded } from "./turningcases";
 import { pinSizeOf, slotLines } from "./pin";
 
-describe("the turning parts' defaults (rung AH.5)", () => {
+describe("the turning parts' defaults (1.23.0)", () => {
   it.runIf(process.env.INVOLVE_WRITE_DEFAULTS === "1")("writes the record", () => {
     fs.writeFileSync(DEFAULTS_FILE, JSON.stringify(defaults()) + "\n");
   });
@@ -21,7 +21,7 @@ describe("the turning parts' defaults (rung AH.5)", () => {
     expect(JSON.parse(JSON.stringify(defaults(true)))).toEqual(recorded());
   });
 
-  // AH.5's verifier's note 3 (minor, fixed at AH.6): the viewer draws a pin
+  // the viewer draws a pin
   // through pinSizeOf and a slot through slotLines, which the record's
   // cases (pinSize, slotLine) do not call; with every display field null
   // they make the record's pins, a slot's one line its only wall
@@ -50,7 +50,7 @@ import { couplingsOf, drawnWords } from "./coupling";
 import { glyphWords, planGlyphs } from "./glyphs";
 import { fmtLength } from "./units";
 
-describe("the guide's quotes of the turning fixture (rung AH.5)", () => {
+describe("the guide's quotes of the turning fixture (1.23.0)", () => {
   const repo = path.resolve(__dirname, "..", "..");
   const scene = JSON.parse(fs.readFileSync(path.join(repo, "ui", "e2e", "fixtures", "turning.json"), "utf8"));
   const guide = fs.readFileSync(path.join(repo, "ui", "README.md"), "utf8").replace(/\s+/g, " ");

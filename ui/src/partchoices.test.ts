@@ -1,4 +1,4 @@
-// The Components panel's choices (partchoices.ts, rung AH.7) held to the
+// The Components panel's choices (partchoices.ts, 1.23.0) held to the
 // server's own answers: every kind they report has its choices (a kind the
 // panel misses fails here), "as the rule sizes" draws exactly what the same
 // answer without its display fields draws, and the session's colours are
@@ -134,10 +134,10 @@ describe("as the rule sizes (ruleSized)", () => {
     for (const a of all) expect(asDrawn(a, "rule")).toEqual(ruleSized(a));
   });
 
-  // AJ.12 (goal-v1.23.1 item 11, AH.9's open question): a body's `shape` is
+  // 1.23.1, a question 1.23.0 left open: a body's `shape` is
   // its geometry where it has no mesh, not a display field; the rule sizes
   // glyphs and parts drawn from display fields and never drops a mesh, so
-  // it never drops a shape either.  `bodies` has `sizes: []` (AJ.0's audit),
+  // it never drops a shape either.  `bodies` has `sizes: []` (as audited in 1.23.1),
   // so this holds with no code change; the test keeps it so.
   it("keeps a body's shape (and its mesh), while every size field of the table is still nulled", () => {
     const shapes = [

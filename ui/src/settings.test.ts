@@ -102,8 +102,8 @@ describe("what system means", () => {
   });
 });
 
-// Rung B.3: the mouse's scheme in the View group, 1.4.1's the default.
-describe("the mouse setting (B.3)", () => {
+// 1.5.0: the mouse's scheme in the View group, 1.4.1's the default.
+describe("the mouse setting (1.5.0)", () => {
   const f = FIELDS.find((x) => x.id === "mouse")!;
   it("offers Involve's bindings, the default, and Fusion 360's", () => {
     expect(f.group).toBe("View");
@@ -127,7 +127,7 @@ describe("the mouse setting (B.3)", () => {
   });
 });
 
-// rung F.7: the width control reads an explicit factor over the true size
+// 1.7.0: the width control reads an explicit factor over the true size
 describe("the width control's words", () => {
   it("reads drawn N× its diameter, 1× by default, and the setting's choices say the same", () => {
     expect(widthLabel("1")).toBe("drawn 1× its diameter");
@@ -139,7 +139,7 @@ describe("the width control's words", () => {
   });
 });
 
-// rung F.9: the cables' colouring, a control a run opens with
+// 1.7.0: the cables' colouring, a control a run opens with
 describe("the cables' colouring", () => {
   it("opens by tension; its choices are the two the viewer draws; a stored scene choice is kept and anything else is the default", () => {
     expect(DEFAULT_SETTINGS.cableColours).toBe("tension");
@@ -153,7 +153,7 @@ describe("the cables' colouring", () => {
   });
 });
 
-// rung AH.7 (ruling Q3 (a)): "Parts drawn", beside "Cable colours" and kept
+// 1.23.0: "Parts drawn", beside "Cable colours" and kept
 // as it is
 describe("the parts drawn", () => {
   it("opens as the scene says; its two choices; right after the cables' colours; a stored choice kept and anything else the default", () => {
