@@ -29740,37 +29740,41 @@ const CAPABILITIES: [&str; 21] = [
 /// 1.11.0's catalogue waits here for the releases that add each
 /// capability (1.10.0's `REFUSED`, a list red within its own release, is gone, its
 /// pattern not used again).
-// 1.7.1's RED (a case that ran and failed a row) emptied at 1.9.0; 1.11.0: three columns, the
-// coupling's four (1.12.0 renamed them coupling_* and added three, seven, then took three off and
-// then the last four, so the coupling waits for nothing); 1.11.0: the closed loop's five (1.13.0 took them off: four with the rows, the crank-slider,
-// which waited beside the joint reactions' output row on tendon.npz's pin_force, with the
-// column); 1.11.0: the screw joint's two (refused
-// naming the kind, `screw`) and the torsion spring's two (1.14.0 renamed the screw's two
-// screw_lift and screw_lock and added the torsion spring's swing, naming `.joint`, then
-// took the screw's two off, and then the torsion spring's three); 1.11.0: contact between patches' five,
-// the snap-fit's capability two of CAPABILITIES joined by " and " (it waits for both; the reader
-// refuses the first it meets, `scenario` before `tendons`; 1.15.0 renamed the five contact_* and
-// split the lever's in two, six, and the snap-fit, its beam now 1.14.0's joint spring, waits for
-// contact alone: `the_snap_fit_waits_for_its_contacts_alone`; then 1.15.0 ran the contacts' normal
-// row, took the pin's slot off and put its journal on as a case of its own, each of the six
-// refused at its contact's `.mu` until the contacts' friction; then it ran the friction rows and
-// took the six off, with `the_snap_fit_waits_for_its_contacts_alone`, which held the snap-fit's
-// row to contact alone while it waited); 1.11.0: a law between two coordinates'
-// four (refused naming tendons.laws; 1.16.0 rewrote them in the fields it gave a law and added
-// law_wedge, five: the reader refused laws until 1.16.0 read them, the model until 1.16.0 stepped them) and the belt's two
-// (naming the cable's .closed); 1.11.0:
-// joint reactions' chain (it runs; its read fails naming reaction_force) and pin (naming .pin; 1.17.0: .pin.mu), a joint of more than
-// one axis' two (refused naming the kinds, `ball` and `free`) and a force law's two (naming
-// tendons.forces); 1.17.0: joint reactions' chained pendulum (naming the pin's `pin_radius`: the reader's refusal until it read the field, the model's after)
-// and world-joint bodies (it runs; its read fails naming reaction_force); then 1.17.0 wrote the
-// reactions and took the chain's and the world-joint bodies' off, and then ran a joint's mu on its
-// reaction and took the pin's and the chained pendulum's off; 1.18.0: the belt's third,
-// the tensioner (naming the cable's .closed, as the two); then 1.18.0 stepped a closed cord and took
-// the belt's three off; 1.20.0: the force law's third, the bumper (naming
-// tendons.forces, as the two).  Not formatted by rustfmt: the list's
-// readers (`files.rs`, `fixtures.rs`, `docs_mechanisms.rs` and `tools/pack_examples.sh`; until
-// 2.0.0 `tools/run_examples.sh` too) read one row a line, and rustfmt breaks a row past its tuple width
-// (the snap-fit's) over four
+// 1.7.1's RED (a case that ran and failed a row) emptied at 1.9.0.  1.11.0 gave it three
+// columns and these groups:
+// - the coupling's four (1.12.0 renamed them coupling_* and added three, seven, then took three
+//   off and then the last four, so the coupling waits for nothing);
+// - the closed loop's five (1.13.0 took them off: four with the rows, the crank-slider, which
+//   waited beside the joint reactions' output row on tendon.npz's pin_force, with the column);
+// - the screw joint's two (refused naming the kind, `screw`) and the torsion spring's two (1.14.0
+//   renamed the screw's two screw_lift and screw_lock and added the torsion spring's swing,
+//   naming `.joint`, then took the screw's two off, and then the torsion spring's three);
+// - contact between patches' five, the snap-fit's capability two of CAPABILITIES joined by
+//   " and " (it waits for both; the reader refuses the first it meets, `scenario` before
+//   `tendons`; 1.15.0 renamed the five contact_* and split the lever's in two, six, and the
+//   snap-fit, its beam now 1.14.0's joint spring, waits for contact alone:
+//   `the_snap_fit_waits_for_its_contacts_alone`; then 1.15.0 ran the contacts' normal row, took
+//   the pin's slot off and put its journal on as a case of its own, each of the six refused at
+//   its contact's `.mu` until the contacts' friction; then it ran the friction rows and took the
+//   six off, with `the_snap_fit_waits_for_its_contacts_alone`, which held the snap-fit's row to
+//   contact alone while it waited);
+// - a law between two coordinates' four (refused naming tendons.laws; 1.16.0 rewrote them in
+//   the fields it gave a law and added law_wedge, five: the reader refused laws until 1.16.0
+//   read them, then the model refused them until it stepped them) and the belt's two (naming
+//   the cable's .closed);
+// - joint reactions' chain (it runs; its read fails naming reaction_force) and pin (naming .pin;
+//   1.17.0: .pin.mu), a joint of more than one axis' two (refused naming the kinds, `ball` and
+//   `free`) and a force law's two (naming tendons.forces).
+// 1.17.0 added joint reactions' chained pendulum (naming the pin's `pin_radius`: the reader's
+// refusal until it read the field, the model's after) and world-joint bodies (it runs; its read
+// fails naming reaction_force); then 1.17.0 wrote the reactions and took the chain's and the
+// world-joint bodies' off, and then ran a joint's mu on its reaction and took the pin's and the
+// chained pendulum's off.  1.18.0 added the belt's third, the tensioner (naming the cable's
+// .closed, as the two), then stepped a closed cord and took the belt's three off.  1.20.0 added
+// the force law's third, the bumper (naming tendons.forces, as the two).  Not formatted by
+// rustfmt: the list's readers (`files.rs`, `fixtures.rs`, `docs_mechanisms.rs` and
+// `tools/pack_examples.sh`; until 2.0.0 `tools/run_examples.sh` too) read one row a line, and
+// rustfmt breaks a row past its tuple width (the snap-fit's) over four
 #[rustfmt::skip]
 const RED: &[(&str, &str, &str)] = &[
     // the law's five left (1.16.0: it ran the frictionless law and took cam_lift and
