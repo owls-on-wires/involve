@@ -1,11 +1,11 @@
-//! `involve check --lay` (1.25.0, the batch's item 9): the
+//! `involve check --lay` (1.25.0): the
 //! laid scene as text, held to what a run and the viewer lay.
 //!
 //! For every docs example with a `tendons` section (since 2.0.0 every
 //! one: version 19 has the tendon model alone), `involve check SCENE
 //! --lay --json`'s document against
 //!
-//! - **the run's frame 0** (the owner's Q9 (a): the tension at rest is the
+//! - **the run's frame 0** (decided in 1.25.0: the tension at rest is the
 //!   run's first frame, no static solve): each segment's `length`, `rest`
 //!   and `tension` are `tendon.npz`'s `length`, `rest` and `tension` at
 //!   frame 0, column for column in `meta.segments`' order, and each
@@ -207,11 +207,11 @@ fn the_lay_is_the_runs_frame_0_and_the_viewers_lay() {
 
         // the contacts: each gap is contact_gap at frame 0
         let contacts = arr(doc.get("contacts").unwrap());
-        // 1.25.0's verifier's minor note 2 (1.25.0): the count held whatever it
-        // is, so a document that dropped every contact of a run that has some fails
-        // (a run with none writes no `contacts` list in its meta)
-        // (1.25.0: the count is run.names("contacts")' itself, held before
-        // any contact is read, none where the meta has no list)
+        // the count held whatever it is, so a document that dropped every
+        // contact of a run that has some fails (a run with none writes no
+        // `contacts` list in its meta; the count is run.names("contacts")'
+        // itself, held before any contact is read, none where the meta has no
+        // list)
         let names = match run.meta.get("contacts") {
             Some(Json::Array(_)) => run.names("contacts"),
             _ => Vec::new(),
@@ -326,7 +326,7 @@ fn newton_tol(scene: &Path) -> f64 {
         .unwrap_or(involve_geom::consts::NEWTON_TOL)
 }
 
-/// 1.27.0 (the pass line): the document's `springs` are tendon.npz's
+/// 1.27.0: the document's `springs` are tendon.npz's
 /// point springs (`meta.springs`, kind `spring`, `spring_force` and
 /// `spring_length`) then its force laws (`meta.forces`, each its kind,
 /// `force_law_force` and `force_law_length`), in that order, each one's
@@ -426,7 +426,7 @@ fn the_table_names_each_cord_and_a_wraps_three_places() {
     }
 }
 
-/// 1.27.0 (the pass line's springs section): on every docs example
+/// 1.27.0, the table's springs section: on every docs example
 /// with a point spring or a force law, the table's springs section has a
 /// row a spring in `--lay --json`'s order, with its name, its kind, its
 /// bodies (the world's written `(world)`), its length, rest (`-` for none)
@@ -578,7 +578,8 @@ fn a_scene_with_no_tendons_says_so_and_exits_0() {
 }
 
 /// 4-lever made a scene whose design check refuses and is enforced: the
-/// lever driven through an angle (attempt 1's verifier's finding 1).  With
+/// lever driven through an angle (the scene a lay refusal once let through
+/// to the design check, found in 1.25.0).  With
 /// `force`, a magnet laid with its two ends at one point, which the tendon
 /// model refuses as it lays (`involve_tendon::lay_refusals`).  The folder
 /// is the test's own under the temporary directory, the meshes copied.
@@ -631,7 +632,8 @@ fn refused_lever(tag: &str, force: bool) -> PathBuf {
 }
 
 /// Under `--lay` the design check is not run, refused or not, and stdout
-/// holds the lay or nothing (attempt 1's verifier's defect 1): a lay the
+/// holds the lay or nothing (1.25.0: a refused lay once ran the design check
+/// and printed its document, exit 2): a lay the
 /// tendon model refuses is its refusal on stderr and 65, though the design
 /// check, enforced, would refuse the scene (2) without `--lay`; and
 /// `--design` beside `--lay` is refused by name (64), not dropped.
@@ -778,7 +780,7 @@ fn nums(s: &str) -> Vec<f64> {
 /// top (x, y), side (y, z).
 const VIEWS: [(&str, usize, usize); 3] = [("front", 0, 2), ("top", 0, 1), ("side", 1, 2)];
 
-/// `--lay-svg`'s picture against `--lay --json`'s document (the pass line):
+/// `--lay-svg`'s picture against `--lay --json`'s document:
 /// three views, as the help names them; in each, a cord's `<polyline>`
 /// points are its places (a closed cord's first again at its end) under
 /// the view's projection, bit for bit; each curved node (a wrap's three
@@ -968,7 +970,7 @@ fn on_circle(name: &str, view: &str, el: &Element, p: [f64; 2]) {
     }
 }
 
-/// The pass line: for every docs example with tendons, `check --lay-svg
+/// For every docs example with tendons, `check --lay-svg
 /// FILE` writes the picture of `--lay --json`'s places under each view's
 /// projection, with stdout `--lay --json`'s own; two runs write the same
 /// bytes.
@@ -1063,7 +1065,7 @@ fn the_svg_of_no_tendons_is_three_empty_views_and_a_file_not_written_is_74() {
 }
 
 /// A file or folder that starts with `-` is the next option, refused by
-/// name with 64 (1.25.0's verifier's note 2: `check S --lay-svg --json`
+/// name with 64 (found in 1.25.0: `check S --lay-svg --json`
 /// exited 0 and wrote a file named `--json`; `--out --json` did the same):
 /// `check`'s `--lay-svg` and `--out`, and `run`'s `--out`, say which
 /// option they were given, and nothing is written in the working folder.
@@ -1102,11 +1104,11 @@ fn an_option_given_as_a_file_is_refused_by_name() {
     }
 }
 
-/// Each view's label fits its own view (1.25.0's verifier's
-/// note 1: on 5-drum the front's label ran over the side's and the top's
-/// off the page, its size the whole lay's): for every docs example with
-/// tendons, each `<text>` is written `textLength` long (so every renderer
-/// draws it that long), and that run, from the label's `x`, ends inside
+/// Each view's label fits its own view (found in 1.25.0: on 5-drum the
+/// front's label ran over the side's and the top's off the page, its size
+/// the whole lay's): for every docs example with tendons, each `<text>`
+/// is written `textLength` long (so every renderer draws it that long),
+/// and that run, from the label's `x`, ends inside
 /// the box drawn after it (its view's) and inside the page; its baseline
 /// sits above the box and its font's em inside the page.  Two labels in
 /// one row (the front's and the side's) then cannot meet, their views

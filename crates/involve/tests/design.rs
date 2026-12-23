@@ -22,7 +22,7 @@ use std::process::{Command, Output};
 use involve_scene::json::{Json, loads};
 
 /// `tests/cases/`, the ladder's cases: the one place this file names the
-/// folder (2.0.0's verifier's minor note, fixed at 2.0.0).
+/// folder.
 fn cases_dir() -> std::path::PathBuf {
     involve_testkit::repo_root().join("tests/cases")
 }
@@ -101,7 +101,7 @@ fn each_class_triggers_and_just_does_not() {
         "pin/fixtures.json",
         "singular/fixtures.json",
         // 1.15.0: the stop class extended to the contacts (`contact/`); 1.23.1
-        // (1.23.1, GitHub #21, #23, #29): the WARNs on several contacts, each triage minimal and
+        // (GitHub #21, #23, #29): the WARNs on several contacts, each triage minimal and
         // its twin, matched by region (`contact/several.py`)
         "contact/fixtures.json",
         // 1.16.0: the laws' class (`law/`, made by `law/make.py`); 1.23.1 (GitHub
@@ -110,7 +110,7 @@ fn each_class_triggers_and_just_does_not() {
         // 1.17.0: a pin's load, either side of its limit and of the share of it
         // (`pin/load/`, made by `pin/load/make.py`)
         "pin/load/fixtures.json",
-        // 1.23.1 (1.23.1, GitHub #25's pin side): a pin laid open within eps_p beside a law
+        // 1.23.1 (GitHub #25's pin side): a pin laid open within eps_p beside a law
         // held at gap 0, #25's minimal and its closed twin (`pin/law/`, its meshes dropped);
         // since 1.24.0 none of the three is warned, the WARN retired
         "pin/law/fixtures.json",
@@ -126,12 +126,12 @@ fn each_class_triggers_and_just_does_not() {
         // (`force/`, made by `force/make.py`); 1.23.1 (GitHub #30): the magnet's relative
         // tolerance either side and #30's minimal scene, a gate resting on a contact
         "force/fixtures.json",
-        // 2.0.0 (2.0.0's item 5): two bodies' meshes overlapping, a shaft through a wall,
+        // 2.0.0: two bodies' meshes overlapping, a shaft through a wall,
         // a pin missing its bore, an arm turned into a block along the stroke and report 0052's
         // buried Anchor, beside a shaft just short, a pin in its bore and report 0051's scene
         // (`interference/`, made by `interference/make.py` and `involve migrate`)
         "interference/fixtures.json",
-        // 2.0.0 (2.0.0's item 5): the rows the check notes itself, a law with no point, a
+        // 2.0.0: the rows the check notes itself, a law with no point, a
         // force law's point off its part and a cord touching nothing, each beside its clean
         // peer (`noted/`, made by `noted/make.py`)
         "noted/fixtures.json",
@@ -201,7 +201,7 @@ fn each_class_triggers_and_just_does_not() {
         "stop",
         "plausible",
         "units",
-        // 1.6.0: the class 1.6.0 added, its pair under
+        // 1.6.0: the class added then, its pair under
         // tests/design/spring/
         "spring",
         // 1.9.0: a twisted segment past its max_stretch, under
@@ -237,7 +237,7 @@ fn each_class_triggers_and_just_does_not() {
             );
         }
     }
-    // 2.0.0 (2.0.0's item 5): each class that notes a row itself has a fixture that wants
+    // 2.0.0: each class that notes a row itself has a fixture that wants
     // it noted (beside its clean peer, counted above)
     for class in ["law", "spring", "cord_clearance"] {
         assert!(
@@ -247,7 +247,7 @@ fn each_class_triggers_and_just_does_not() {
     }
 }
 
-/// 2.0.0 (2.0.0's item 5): the three rows the check notes itself, on
+/// 2.0.0: the three rows the check notes itself, on
 /// their fixtures under `tests/design/noted/`, through the binary: each a
 /// NOTED row counted in `noted` (never a warning or a refusal, so `check
 /// --design` passes), its `noted` saying the check noted it, its words the
@@ -462,7 +462,7 @@ fn run_not_enforced_is_untouched() {
     ]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
     assert!(!text(&o.stderr).contains("design"), "{}", text(&o.stderr));
-    // 1.2.0 (the stranger's walk 1): the run says on stdout that the
+    // 1.2.0 (from a newcomer's walk through the manual): the run says on stdout that the
     // check was not run, first, the run's own line still the last
     let lines: Vec<String> = text(&o.stdout).lines().map(str::to_string).collect();
     assert_eq!(lines.len(), 2, "{lines:?}");
@@ -543,7 +543,7 @@ fn copy_with(sc: &Path, d: &Path, edit: impl Fn(String) -> String) -> PathBuf {
 
 #[test]
 fn a_near_miss_at_the_top_is_refused_naming_the_field_meant() {
-    // 1.2.0, the stranger's walk 2: `desgin_check` and `acknowleged` were kept unread with no
+    // 1.2.0, from a newcomer's walk: `desgin_check` and `acknowleged` were kept unread with no
     // word; from 1.2.0 to 1.27.0 check and run noted each with the field meant and ran the scene
     // as written.  Version 19 (2.0.0's reader, the repository's scenes since 2.0.0)
     // holds its top level to the format's fields: a field it does not have is refused by name
@@ -587,7 +587,7 @@ fn a_near_miss_at_the_top_is_refused_naming_the_field_meant() {
 
 #[test]
 fn the_run_line_counts_in_words() {
-    // 1.2.0, the stranger's walk 2: "201 frames, 1 events, 5000 steps"
+    // 1.2.0, from a newcomer's walk: "201 frames, 1 events, 5000 steps"
     assert_eq!(involve_cli::counted(1, "event"), "1 event");
     assert_eq!(involve_cli::counted(0, "event"), "0 events");
     assert_eq!(
@@ -619,8 +619,8 @@ fn the_run_line_counts_in_words() {
 
 #[test]
 fn a_slides_mu_without_its_parent_is_taken_by_check_and_run() {
-    // 1.2.0, the stranger's walk 4, finding 1: `"joints": [{"body": "Block", "mu": 0.3}]` on a
-    // slide was refused by fix round 3 while the same joint with a drag of 1e-9 ran with its
+    // 1.2.0, from a newcomer's walk: `"joints": [{"body": "Block", "mu": 0.3}]` on a
+    // slide was refused by an earlier fix while the same joint with a drag of 1e-9 ran with its
     // mu in full; it acts against the world now.  check and run take it (exit 0), and the run
     // spends the same energy in the slide's friction as the run with the parent named
     let sc = involve_testkit::repo_root().join("crates/scene/tests/fixtures/walk4_slide_mu.json");
@@ -662,8 +662,8 @@ fn a_slides_mu_without_its_parent_is_taken_by_check_and_run() {
 /// beyond, 5 mm), one of 65 mm never is: the class triggers and just does
 /// not.  Enforced, the run refuses to start and its events.csv holds the
 /// finding as a `spring` event on the spring's first body.  (The class's
-/// fixtures are here rather than under `tests/design/`, whose files are
-/// outside 1.6.0's paths.)
+/// fixtures were written here rather than under `tests/design/` when the
+/// class was added, in 1.6.0.)
 #[test]
 fn the_spring_class_triggers_along_the_stroke_and_just_does_not() {
     let d = tmp("design_spring");
@@ -1131,7 +1131,7 @@ fn a_twisted_segment_is_refused_past_its_max_stretch_and_its_slack_is_noted() {
     );
 }
 
-// ---- 1.10.0 (1.10.0's item 5): a sleeve's pressure, the friction it adds, its segments ----
+// ---- 1.10.0: a sleeve's pressure, the friction it adds, its segments ----
 
 /// A closed cylinder's binary STL at `path`: radius `r`, from z0 to z1 on
 /// the z axis, `n` facets round, its sides' sagitta `r (1 - cos(pi / n))`
@@ -1393,7 +1393,7 @@ fn a_sleeves_stretch_is_judged_segment_by_segment() {
     assert_eq!(code, Some(0), "nothing else refuses the sleeve on its core");
 }
 
-// ---- 1.12.0 (1.12.0's item 4): the coupling class ----
+// ---- 1.12.0: the coupling class ----
 
 /// The `coupling` findings of `check --json` on `sc`: its status and each
 /// finding of the class.
@@ -1418,8 +1418,8 @@ fn coupling_findings(sc: &Path) -> (Option<i32>, Vec<Json>) {
 /// stderr, as `run` does (the design report on stdout first: the model
 /// cannot be built, so the stroke's classes say nothing); enforced
 /// (`--design`) `check` gives `run --design`'s status, 2, and writes the
-/// same refusal files under `--out` (1.12.0 attempt 1's verifier's defect 1:
-/// 1.1.0's rule, check refuses what run refuses with run's status); at k^2
+/// same refusal files under `--out` (1.1.0's rule, check refuses what run
+/// refuses with run's status, which 1.12.0 first missed here); at k^2
 /// = `MESH_FIT` / 2 (a quarter of it) there is no finding and the scene
 /// checks clean.
 #[test]
@@ -1650,7 +1650,7 @@ fn vec3(j: &Json, path: &[&str]) -> [f64; 3] {
     })
 }
 
-/// 1.13.0's `pin` REFUSE (item 5): the parallelogram (the ladder's case)
+/// 1.13.0's `pin` REFUSE: the parallelogram (the ladder's case)
 /// with its rocker driven too, by the crank's table but its last angle
 /// further, is over-constrained past t = 2 s.  Its pin's gap at a pose,
 /// the least-squares closure over the coupler's one free angle, is the
@@ -1748,7 +1748,7 @@ fn a_pin_the_drives_leave_open_is_refused_at_the_first_pose_past_eps_p() {
     let (code, _) = check_json(&open, &["--design"]);
     assert_eq!(code, Some(2), "enforced, the pin's REFUSE refuses");
     // enforced, check and run agree and write the same refusal, carrying
-    // `pin`, as the coupling's do (1.13.0: 1.13.0's verifier's minor note 1)
+    // `pin`, as the coupling's do (1.13.0)
     let d = tmp("pin-open-out");
     let (cout, rout) = (d.join("check-design"), d.join("run-design"));
     let checked = run(&[&"check", &open, &"--design", &"--out", &cout]);
@@ -1826,8 +1826,8 @@ fn a_pin_the_drives_leave_open_is_refused_at_the_first_pose_past_eps_p() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// 1.13.0's `singular` WARN (item 2's design half, the toggle case's
-/// finding): the toggle clamp's ladder scene, its jaw held at 10 and 5 deg
+/// 1.13.0's `singular` WARN (the design check's half of the singular
+/// poses, the toggle case's finding): the toggle clamp's ladder scene, its jaw held at 10 and 5 deg
 /// short of straight, draws no `singular`; the same scene with its jaw
 /// driven on to the toggle (`singular/toggle`, the links straight at its
 /// last pose) draws it at that pose and none before it (the class keeps
@@ -2011,7 +2011,8 @@ fn a_self_locking_screw_is_noted_with_its_motor_and_warned_without_one() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// 1.27.0 (GitHub #35, triage 0040; attempt 1's verifier's defect 1): a
+/// 1.27.0 (GitHub #35, triage 0040; a self-locking screw lowering a heavy
+/// ram through its tip contact cycled, found in 1.27.0): a
 /// screw loaded through a contact by a body of one coordinate on the world
 /// carries that body's mass in its thread's normal while the contact is
 /// closed (the push a column of the step since 1.27.0), so its thread is
@@ -2322,17 +2323,17 @@ fn a_pin_past_its_limit_is_refused_and_past_its_share_warned() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-// ---- 1.23.1 (1.23.1, GitHub #25's pin side): a pin laid open beside a held law ----
+// ---- 1.23.1 (GitHub #25's pin side): a pin laid open beside a held law ----
 
 /// GitHub #25's pin side (triage 0029): `pin/law/open` (#25's minimal, `heel_pin` laid 5e-8 m
 /// open beside law `esc_fixed` held at gap 0), its closed twin `pin/law/closed`, and
 /// `pin/law/driven` (the closed twin with the Key's drive at 0.002 rad at t = 0, the pin
 /// 0.128 mm open at the start).  1.23.1 warned the first and third (region `pin heel_pin:
 /// law esc_fixed`), predicting the stop each run made on the law's row in its first step.
-/// 1.24.0 (1.24.0's item 8, bin (a)) gives each row its own gam, the law's its follower's
+/// 1.24.0 gives each row its own gam, the law's its follower's
 /// mass, not the scene's largest, and the step settles the pin's closing: all three run their
 /// whole duration with no step halved, so the WARN, predicting a stop the step no longer
-/// makes, was retired (the owner's ruling on 1.24.0; #30's lesson: a finding is what its
+/// makes, was retired (decided in 1.24.0; #30's lesson: a finding is what its
 /// fixture's run does).  Held here both ways: no `pin` finding on any of the three, and each
 /// run exits 0 with no step halved (a change that brings the stop back fails here).
 #[test]
@@ -2350,7 +2351,7 @@ fn a_pin_laid_open_beside_a_held_law_runs_and_is_not_warned() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-// ---- 1.18.0 (1.18.0's item 4): a belt's grip ----
+// ---- 1.18.0: a belt's grip ----
 
 /// The `belt` findings' grip in N m, as their reason prints it
 /// (`grips <body> for <x> N m`).
@@ -2362,7 +2363,7 @@ fn grip_of(f: &Json) -> f64 {
 }
 
 /// 1.18.0: the design check's capstan limit at rest is each ladder
-/// case's derived slip threshold (1.18.0-derive sections 6 and 7), from the
+/// case's derived slip threshold (derived in 1.18.0), from the
 /// scene's own numbers, to the reason's nine decimals:
 ///
 /// - `belt_slip` (two pulleys on fixed centres at `pretension` T0, mu on
@@ -2445,7 +2446,8 @@ fn a_belts_grip_is_its_ladder_cases_derived_slip_threshold() {
     }
 }
 
-/// 1.21.0 (1.18.0's note 6): a belt that slips is told the adjustment of
+/// 1.21.0 (found in 1.18.0: a frictionless pulley was told the belt was
+/// slack): a belt that slips is told the adjustment of
 /// its cause, each fixture made by `tests/design/belt/make.py`:
 ///
 /// - `belt/frictionless` (no friction pair for the belt, so mu 0 and
@@ -2560,7 +2562,7 @@ fn a_belt_the_derivation_does_not_cover_is_not_judged_and_an_end_is_refused() {
     );
 }
 
-/// 1.20.0 (goal-v1.20.0's item 4): the force laws' findings, in the
+/// 1.20.0: the force laws' findings, in the
 /// spring class, each region `force <name>`, on the law's `body_a`, at rest
 /// (`tests/design/force/`, `make.py`'s derivation):
 ///
@@ -2665,7 +2667,7 @@ fn force_magnets() {
     force_touching(&warn, &load, &hold_of);
 }
 
-/// A magnet laid touching (1.20.0's attempt 2, its verify's defect 1):
+/// A magnet laid touching (1.20.0: it was once warned a false need):
 /// its gap under the check's difference step `FD_STEP` (1e-6 m), the
 /// latch's plate 1e-9 m behind the door's point, its seat kept, so the need
 /// is the load itself, as at 1 mm (the length's own difference read L / h
@@ -2898,7 +2900,7 @@ fn force_bumpers() {
     assert!(findings_of(&force("bumper_touching"), "spring").is_empty());
 }
 
-/// 1.22.0 (the batch's item 5): `involve pack` runs the design check
+/// 1.22.0: `involve pack` runs the design check
 /// after the start checks and prints its report on stderr, the lines
 /// `involve check` prints (check's stdout and stderr, pack's stderr
 /// alone, since pack's stdout is its own "written" line).  Not enforced,
@@ -2966,7 +2968,7 @@ fn pack_reports_the_design_check_and_refuses_only_when_enforced() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-// ---- 1.24.0 (1.24.0's item 6): the WARNs at the lay name `strict` and the fallback ----
+// ---- 1.24.0: the WARNs at the lay name `strict` and the fallback ----
 
 /// A fixture's folder with its scene's solver settings (`solver`, version 19's place for the
 /// old tendon settings, 2.0.0) given `strict` true, written into `to` beside links to the
@@ -3001,12 +3003,12 @@ fn strict_twin(dir: &Path, to: &Path) -> PathBuf {
 /// GitHub #23's and #29's minimals (`contact/coplanar_four`, a free tote on four coplanar
 /// pads on a tray an angle table tilts; `contact/handover`, a can rolled from a fixed shelf
 /// onto a coplanar fixed plate).  1.23.1 warned both (regions `contacts
-/// tote_c1|tote_c2|tote_c3|tote_c4: coplanar` and `contacts shelf|trap: handover`), and rung
+/// tote_c1|tote_c2|tote_c3|tote_c4: coplanar` and `contacts shelf|trap: handover`), and
 /// 1.24.0 held #23's WARN here to its run, which stopped at 0.350303 s with both attempts named
 /// (`the_fallbacks_warns_say_what_the_run_does`).  Since 1.24.0 the step solves the four
 /// pads as one patch and takes the can from the shelf to the plate (the face it is past held
 /// open, the two one patch over the overlap), so both run rigidly; a WARN predicting a stop the
-/// step no longer makes is a wrong one (the owner's rule since 1.24.0, #30's lesson), and the two
+/// step no longer makes is a wrong one (the rule since 1.24.0, #30's lesson), and the two
 /// rules leave the sets the step settles unwarned.  Held here both ways: no finding of either
 /// rule's region on either, and each run exits 0 with no step regularized, as laid and with
 /// `strict` true (a change that brings the stop back fails here).
@@ -3038,12 +3040,12 @@ fn the_coplanar_pads_and_the_handover_run_and_are_not_warned() {
 
 /// GitHub #22 (triage 0026): `singular/dead_friction` (#22's minimal, a crank-rocker laid at
 /// its dead point with a pad's friction on the rocker), its twins `singular/dead_friction_past`
-/// (the crank laid 0.25 rad past) and `singular/dead_friction_mu0` (the pad at mu 0).  Rung
+/// (the crank laid 0.25 rad past) and `singular/dead_friction_mu0` (the pad at mu 0).
 /// 1.23.1 warned the first (region `loop knee: friction of contact rub`), predicting the stop
-/// its run made 2.7 ms in; 1.24.0's fallback ran it with regularized steps, and rung
+/// its run made 2.7 ms in; 1.24.0's fallback ran it with regularized steps, and
 /// 1.24.0's determined-row rule (the pad's stuck row repeats a rate the loop's rows and the
 /// pad's normal fix, so it takes the slip at its rate's sign) runs it rigidly.  A WARN
-/// predicting a stop the step no longer makes is a wrong one, so the owner's ruling on 1.24.0
+/// predicting a stop the step no longer makes is a wrong one, so 1.24.0
 /// retired it, as 1.23.1's pin WARN was at 1.24.0 (#30's lesson).  Held here both ways: no
 /// `singular` finding on any of the three, and each run exits 0 with no step regularized,
 /// the minimal with `strict` true too (a change that brings the stop back fails here).
@@ -3082,7 +3084,7 @@ fn run_count(line: &str, what: &str) -> usize {
         .map_or(0, |n| n.parse().unwrap())
 }
 
-/// 1.27.0 (GitHub #44's item 7, triage 0050): a law and a contact both closed at the lay
+/// 1.27.0 (GitHub #44, point 7, triage 0050): a law and a contact both closed at the lay
 /// on the law's follower coordinate are warned (`law NAME|contact CONTACT: both closed`, the
 /// fallback family's fifth configuration, `crates/design/src/laws.rs`), and the peer with the
 /// contact laid open by twice `STOP_PAST` is not.  The WARN's ground is the run's: the closed
@@ -3090,7 +3092,7 @@ fn run_count(line: &str, what: &str) -> usize {
 /// 1.27.0 a rescue, 16 halvings and 2427 least-norm directions against one halving and 39),
 /// held here as at least ten times the peer's least-norm directions and more halvings.  Both
 /// run to their end: #44's scene 27, which stopped its first step on 1.25.0, is not in the
-/// report's attachments, and no lay of the configuration built for this rung stops on 1.24.0
+/// report's attachments, and no lay of the configuration built in 1.27.0 stops on 1.24.0
 /// or after, so the WARN says the step may not settle it, not that it stops.
 #[test]
 fn a_law_and_a_contact_closed_together_are_warned_and_their_peer_is_not() {
@@ -3144,7 +3146,7 @@ fn mesh_extent(sc: &Path, name: &str, k: usize) -> (f64, f64) {
     (lo, hi)
 }
 
-/// 2.0.0 (2.0.0's item 5): an `interference` row names the two bodies (its region
+/// 2.0.0: an `interference` row names the two bodies (its region
 /// `A|B`, its body the first), the pose (at rest, or the stroke's time) and the depth in the
 /// table's millimetres, derived here from the fixture's meshes: the shaft through the wall at
 /// rest, half the wall's thickness deep; the arm turned into the block at the stroke's last

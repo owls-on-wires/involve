@@ -1,4 +1,4 @@
-//! The fit ladder (1.25.0's item 4; the owner's Q1 (a)): meshes
+//! The fit ladder (1.25.0): meshes
 //! generated from their parameters, whose analytic patches are therefore
 //! known exactly, against `involve guides MESH --json`, the fitter that
 //! turns a facetted CAD export into ready `guides[]` entries.  Committed red
@@ -14,8 +14,8 @@
 //! `fit_folders_and_cases_match_one_for_one` holds the folders and
 //! [`CASES`] equal.
 //!
-//! **The rules the derivations state** (`.external`-free: the batch's
-//! decisions, the owner's rulings Q3 to Q5 on 1.25.0's plan):
+//! **The rules the derivations state** (decided in 1.25.0, before the
+//! fitter was written):
 //!
 //! - a run of facets turning by less than [`CURVE_DIHEDRAL`] (0.5 rad,
 //!   OCCT `BRepMesh`'s default angular deflection) from one to the next is a
@@ -34,8 +34,8 @@
 //! - a helical sweep's section arc of at least `MIN_ARC_CHORDS` chords,
 //!   each turning under the start check's tessellation bound (pi / 3, even
 //!   past [`CURVE_DIHEDRAL`]: a helicoid strip is no face), concave and
-//!   straddling the inward radial, is a `helix` (1.25.0, the owner's Q10
-//!   (a): the groove's tube, its extent the arc's half-angle, no crest).
+//!   straddling the inward radial, is a `helix` (1.25.0: the
+//!   groove's tube alone, its extent the arc's half-angle, no crest).
 //!
 //! **The comparison** is geometric, never the numbers one writer chose: an
 //! axis up to its sign, a cylinder's `point` anywhere on its axis and its
@@ -56,14 +56,14 @@
 //!
 //! **Red.**  A case on [`RED`] is compared but its patch rows do not fail:
 //! they say `red`, and the test prints whether they would all hold (`red
-//! (holds)`: the case may leave RED at its rung).  The command itself must
+//! (holds)`: the case may leave RED).  The command itself must
 //! run on it (exit 0, a document): that row keeps its state, so a fitter
 //! that crashes on a red case fails.  Until 1.25.0 the command did not
 //! exist and a red case was held by its refusal (`unknown command
 //! "guides"`, exit 64); since then the fitter runs on every case, and a
-//! case leaves RED only by its rung, when its rows hold.  Since 1.25.0
-//! RED is empty between rungs (the grooved coil entered on it at 1.25.0 and
-//! left in the same rung): every case's rows must hold, and
+//! case leaves RED only when its rows hold.  Since 1.25.0 RED is empty
+//! (the grooved coil entered on it red and left it within 1.25.0's work):
+//! every case's rows must hold, and
 //! `each_fit_case_prints_the_same_bytes_twice` holds each run's output to
 //! the same bytes on a second run.
 //!
@@ -105,18 +105,17 @@ const TWO_PI: f64 = 2.0 * PI;
 const FULL: f64 = TWO_PI - 1e-12;
 
 /// The dihedral under which neighbouring facets are a curve's chords
-/// without a `--deflection` (the owner's Q3 (a)): OCCT `BRepMesh`'s default
+/// without a `--deflection` (decided in 1.25.0): OCCT `BRepMesh`'s default
 /// angular deflection, 0.5 rad.  A hexagonal prism's 60 degrees (1.047 rad)
 /// is above it: six faces.
 const CURVE_DIHEDRAL: f64 = 0.5;
 
-/// The cases committed red, and what each waits for in 1.25.0's plan.
-/// Emptied as the fitter passes them: the prism left at 1.25.0 (faces,
-/// cylinders, sharp edges and the deflection), the other four at 1.25.0 (the
-/// tube's rims, the fillet as a straight edge, the aperture, the torus),
-/// the grooved coil at 1.25.0 (the helix), which entered on it red, and the
-/// prism and the plain block at 1.25.0 (the body's `shape`), which entered
-/// on it red for their shape rows.
+/// The cases committed red, and what each waits for.  Emptied in 1.25.0
+/// as the fitter passed them: first the prism (faces, cylinders, sharp
+/// edges and the deflection), then the other four (the tube's rims, the
+/// fillet as a straight edge, the aperture, the torus), the grooved coil
+/// (the helix), which entered on it red, and the prism and the plain block
+/// (the body's `shape`), which entered on it red for their shape rows.
 const RED: &[(&str, &str)] = &[];
 
 /// A case: its folder's name and its derivation.
@@ -1771,7 +1770,7 @@ fn holed_plate(p: &Json) -> Result<Vec<Run>, String> {
     }])
 }
 
-/// The grooved coil (1.25.0's item 5): its groove's tube, a
+/// The grooved coil (1.25.0): its groove's tube, a
 /// `helix` (no crest: the land is not asked for), in three runs: `segments`
 /// chords across the groove, each turning under [`CURVE_DIHEDRAL`] (one
 /// smooth region), and `segments_coarse`, each turning by more but under
@@ -1975,7 +1974,7 @@ fn params(case: &Case) -> Json {
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let p = loads(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     // the case is chosen by its folder's name; the file's `shape` names it
-    // too, held equal so the two never drift (1.25.0's verifier's minor note)
+    // too, held equal so the two never drift (1.25.0)
     assert_eq!(
         p.get("shape").and_then(Json::as_str),
         Some(case.name),
@@ -2460,8 +2459,8 @@ fn every_fit_case_holds() {
     );
 }
 
-/// The fitter's output is a function of the mesh alone (1.25.0's pass
-/// line): each run of each case, fitted twice, prints the same bytes on
+/// The fitter's output is a function of the mesh alone (1.25.0): each
+/// run of each case, fitted twice, prints the same bytes on
 /// stdout and on stderr.
 #[test]
 fn each_fit_case_prints_the_same_bytes_twice() {
@@ -2507,7 +2506,7 @@ fn each_fit_case_prints_the_same_bytes_twice() {
 
 /// The oracle's check is not vacuous: the tube's outside a millimetre
 /// larger than the mesh's is refused by `involve check` with
-/// `guide_off_mesh` (the batch's own example of a guide off its mesh).
+/// `guide_off_mesh` (1.25.0's own example of a guide off its mesh).
 #[test]
 fn a_patch_off_its_mesh_is_refused_by_the_oracle_check() {
     let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "fit-oracle-off");
@@ -2601,7 +2600,7 @@ fn derived_doc(run: &Run, shift: V3) -> Json {
     loads(&text).unwrap_or_else(|e| panic!("{e}: {text}"))
 }
 
-/// The shape `involve guides` offers (1.25.0's pass line), put in the
+/// The shape `involve guides` offers (1.25.0), put in the
 /// part's place with its mesh removed, is a scene `involve check` reads
 /// and validates: the oracle's scene with `"shape"` for `"mesh"` and no
 /// guides.  Every run with a body offers one (the prism's cylinder and the
@@ -2938,8 +2937,8 @@ fn the_coil_fits_down_to_its_least_lead_as_one_helix() {
 
 /// The steep sweep's factor from one lead to the next (1.26.0): fine
 /// enough that a lead the coil does not fit between two it does is seen
-/// (1.25.0's verifier saw leads above about 0.18 of a turn a
-/// circumference print no helix at some leads and one at others; the
+/// (in 1.25.0 leads above about 0.18 of a turn a circumference were seen
+/// to print no helix at some leads and one at others; the
 /// refinement's early stop, `fit/helix.rs`'s `refine`), and coarse enough
 /// that the walk from the ladder's pitch to the bound is a hundred runs.
 const STEEP_STEP: f64 = 1.025;
@@ -3058,7 +3057,7 @@ impl Steep {
     }
 }
 
-/// The steepest lead (1.26.0, 1.25.0's carried note): each of
+/// The steepest lead (1.26.0; 1.25.0 measured the least only): each of
 /// `drum_groove`'s runs of 48 stations a turn (the drums' coil, at its 3
 /// coarse chords and its 4 fine), its width the ladder's share of its
 /// pitch, has its lead raised from `params.json`'s by [`STEEP_STEP`] until
@@ -3368,7 +3367,7 @@ fn radial(d: V3, axis: V3) -> V3 {
     sub(d, scale(dot(d, a), a))
 }
 
-/// The lead at which 1.26.0's record found the one-turn coil of 16
+/// The lead at which 1.26.0 found the one-turn coil of 16
 /// stations printing no helix (its CHANGELOG's known limit; 1.27.0
 /// re-measured it on 1.26.0's fitter: that lead fits there, and leads
 /// scattered about it do not, 5 of 251 between 0.050 and 0.075 m by 1e-4).
@@ -3381,7 +3380,7 @@ const SHORT_MISS: f64 = 0.0618;
 const SHORT_BAND: f64 = 1.25;
 const SHORT_STEPS: f64 = 1000.0;
 
-/// The one-turn coil of 16 stations (1.27.0, 1.26.0's carried note):
+/// The one-turn coil of 16 stations (1.27.0; 1.26.0 left it a known limit):
 /// `drum_groove`'s short run (its 3 coarse chords, one turn of
 /// `stations_short`, its width the ladder's share of its pitch) prints one
 /// helix, every field of it within the ladder's tolerances
