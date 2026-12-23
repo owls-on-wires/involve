@@ -28,6 +28,10 @@ on:
         type: choice
         options: [linux, extra, all]
         default: linux
+      full:
+        description: "also run the full tier (reference set, budgets, e2e) and the fuzz targets, as the weekly schedule does: about five runner hours"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -116,7 +120,9 @@ jobs:
 
   full:
     name: full tier (reference set), budgets
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    # weekly, or by hand only when asked (`-f full=true`): a dispatch for the
+    # extra release targets alone used to pay these four runner hours for nothing
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full)
     runs-on: ubuntu-24.04
     needs: app
     env:
@@ -190,10 +196,10 @@ jobs:
 
   fuzz:
     # every fuzz target two minutes, on the weekly schedule (and
-    # by hand); a crash, a timeout over 10 s or a resident set over 2 GB
-    # fails the job and its input is kept as an artifact (fuzz/README.md)
+    # by hand with `-f full=true`); a crash, a timeout over 10 s or a resident
+    # set over 2 GB fails the job and its input is kept as an artifact (fuzz/README.md)
     name: fuzz (2 min a target)
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full)
     runs-on: ubuntu-24.04
     needs: app
     timeout-minutes: 60
