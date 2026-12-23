@@ -1,6 +1,6 @@
 [package]
 name = "involve-tendon"
-description = "The mechanism's model and implicit step: bodies, joints, cords, springs, couplings, laws and contacts (Involve, phase R; one solver, no mode, since 2.0.0)"
+description = "The mechanism's model and implicit step: bodies, joints, cords, springs, couplings, laws and contacts (Involve; one solver, no mode, since 2.0.0)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

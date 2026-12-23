@@ -1,6 +1,6 @@
 [package]
 name = "involve-output"
-description = "The run's files: trajectory.npz, tendon.npz, events.csv, summary.md (Involve, phase R)"
+description = "The run's files: trajectory.npz, tendon.npz, events.csv, summary.md (Involve)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

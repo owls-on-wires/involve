@@ -458,8 +458,8 @@ fn a_run_repeats_to_the_byte() {
 
 /// 0.2.0: several runs side by side (`involve run a b ... --jobs N`, one
 /// run per thread) write the very bytes each writes alone - the
-/// "parallel == serial bit for bit" phase R's ground rule 5 asks of
-/// parallelism across runs.  Six T.1 scenes on three threads, so threads
+/// "parallel == serial bit for bit" asked of parallelism across runs
+/// since 0.2.0.  Six T.1 scenes on three threads, so threads
 /// are shared and runs finish out of order.
 #[test]
 fn side_by_side_runs_are_the_lone_runs_bytes() {

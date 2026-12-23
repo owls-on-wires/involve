@@ -1,6 +1,6 @@
 [package]
 name = "involve"
-description = "Involve: a mechanism simulator for makers, one binary (phase R)"
+description = "Involve: a mechanism simulator for makers, one binary"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

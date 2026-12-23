@@ -1,6 +1,6 @@
 //! The `involve` binary: the command line of `involve-cli`, nothing else,
 //! so every command is testable as a library call and the binary is the
-//! one file a maker downloads (phase R's ground rule 6, 0.2.0).
+//! one file a maker downloads (a single static binary, since 0.2.0).
 
 fn main() {
     // First, before any of Involve's own code: the x86-64 binary is built
